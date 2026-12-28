@@ -2,7 +2,7 @@
 // write them, refusing to overwrite. Exit codes and rendering stay with the front ends.
 
 import { EffectedConfigSchema } from "@effected/bundler";
-import { AtomicFile } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { ErrorText, PathContainment } from "@effected/kit";
 import { sealSpan } from "@effected/telemetry";
 import * as Effect from "effect/Effect";

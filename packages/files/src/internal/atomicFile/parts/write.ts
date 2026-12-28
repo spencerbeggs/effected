@@ -3,16 +3,16 @@
 import type * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
-import type { AtomicFileConfinementReason, AtomicFileLinkLeads } from "./AtomicFileConfinement.js";
-import { linkLeadsOf, reasonOf, refused } from "./internal/atomicFile/refusal.js";
-import { withCause } from "./internal/atomicFile/withCause.js";
+import { linkLeadsOf, reasonOf, refused } from "../refusal.js";
+import { withCause } from "../withCause.js";
+import type { ConfinementReason, LinkLeads } from "./confinement.js";
 
 /**
  * Options for {@link AtomicFile.write}.
  *
  * @public
  */
-export interface AtomicFileOptions {
+export interface WriteOptions {
 	/**
 	 * What a symbolic link at `target` itself means. Defaults to `"follow"`.
 	 *
@@ -48,7 +48,7 @@ export interface AtomicFileOptions {
 	 * the root down to the target's directory must be a real directory, not a
 	 * symbolic link, and the target must not be a link either: under a confined
 	 * write a link at the target is refused unless `links` is `"replace"`, in
-	 * which case the link entry is replaced as {@link AtomicFileOptions.links}
+	 * which case the link entry is replaced as {@link AtomicFile.WriteOptions.links}
 	 * describes. Passing `links: "follow"` with `confineTo` is a defect, since
 	 * following the link is what confinement refuses.
 	 *
@@ -58,7 +58,7 @@ export interface AtomicFileOptions {
 	 * before the rename: every directory below the root is still not a link, the
 	 * directory's `realPath` still equals the planned real path (so it is still
 	 * inside the root's real path), and the target has not become a link. Any
-	 * refusal fails {@link AtomicFileWriteError} with `operation: "confine"`,
+	 * refusal fails {@link AtomicFile.AtomicFileWriteError} with `operation: "confine"`,
 	 * its `cause` a `PlatformError` whose reason is a `SystemError` tagged
 	 * `PermissionDenied`, with `module: "AtomicFile"` and `method: "write"`, so
 	 * a confinement refusal is told apart from the filesystem's own by its
@@ -136,9 +136,9 @@ export interface AtomicFileOptions {
 	 *
 	 * @remarks
 	 * The directory is opened for reading and synced, so it must be readable as well as writable. This happens after the
-	 * rename: a failure is an {@link AtomicFileWriteError} with `operation: "sync"` and `replaced: true`, and the target
-	 * already holds the new content. Windows cannot sync a directory opened for reading, so the option fails that way
-	 * there.
+	 * rename: a failure is an {@link AtomicFile.AtomicFileWriteError} with `operation: "sync"` and `replaced: true`,
+	 * and the target already holds the new content. Windows cannot sync a directory opened for reading, so the option
+	 * fails that way there.
 	 *
 	 * Only the directory that holds the file is synced, not the ones above it: a directory created just before the write
 	 * can itself be lost. Under `links: "follow"`, a link `realPath` cannot follow is written through directly, and that
@@ -148,7 +148,7 @@ export interface AtomicFileOptions {
 }
 
 /**
- * The step of {@link AtomicFile.write} a failure happened in, as {@link AtomicFileWriteError} names it.
+ * The step of {@link AtomicFile.write} a failure happened in, as {@link AtomicFile.AtomicFileWriteError} names it.
  *
  * @remarks
  * - `"confine"`: under `confineTo`, the root's `realPath` and every run of the confinement check (before the write,
@@ -162,17 +162,18 @@ export interface AtomicFileOptions {
  * - `"open"`: the exclusive create of the temp file beside the target. Unconfined, an absent parent directory is a
  *   `NotFound` here, a directory the caller may not write is `PermissionDenied`, and a taken temp name is
  *   `AlreadyExists`.
- * - `"write"`, `"sync"`: writing the bytes to the temp, and syncing it. Under {@link AtomicFileOptions.syncDirectory},
- *   `"sync"` is also the sync of the target's directory after the rename, and the error then has `replaced: true`.
- * - `"chmod"`: setting {@link AtomicFileOptions.mode}, or the existing file's permission bits, on the temp.
+ * - `"write"`, `"sync"`: writing the bytes to the temp, and syncing it. Under
+ *   {@link AtomicFile.WriteOptions.syncDirectory}, `"sync"` is also the sync of the target's directory after the
+ *   rename, and the error then has `replaced: true`.
+ * - `"chmod"`: setting {@link AtomicFile.WriteOptions.mode}, or the existing file's permission bits, on the temp.
  * - `"rename"`: the rename of the temp over the target; a temp or directory removed or moved since the `open` fails
  *   here.
  * - `"write-through"`: under `links: "follow"`, the direct, non-atomic write through a link `realPath` cannot
- *   follow, setting {@link AtomicFileOptions.mode} on the file it leads to included.
+ *   follow, setting {@link AtomicFile.WriteOptions.mode} on the file it leads to included.
  *
  * @public
  */
-export type AtomicFileWriteStep =
+export type WriteStep =
 	"confine" | "resolve" | "stat" | "access" | "open" | "write" | "sync" | "chmod" | "rename" | "write-through";
 
 /**
@@ -208,8 +209,8 @@ export class AtomicFileWriteError extends Schema.TaggedError<AtomicFileWriteErro
 		"write-through",
 	]),
 	/**
-	 * `true` when the target already holds the new content and only {@link AtomicFileOptions.syncDirectory}'s sync of
-	 * its directory failed, so the write may not survive a power loss. Absent for every other failure.
+	 * `true` when the target already holds the new content and only {@link AtomicFile.WriteOptions.syncDirectory}'s
+	 * sync of its directory failed, so the write may not survive a power loss. Absent for every other failure.
 	 */
 	replaced: Schema.optionalKey(Schema.Literal(true)),
 	/** The file being written, as passed. */
@@ -245,7 +246,7 @@ export class AtomicFileWriteError extends Schema.TaggedError<AtomicFileWriteErro
 	 * @remarks
 	 * The answer is {@link AtomicFile.refusalReason} of `cause`.
 	 */
-	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
+	get refusalReason(): Option.Option<ConfinementReason> {
 		return reasonOf(this.cause);
 	}
 
@@ -253,9 +254,9 @@ export class AtomicFileWriteError extends Schema.TaggedError<AtomicFileWriteErro
 	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
 	 *
 	 * @remarks
-	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFile.LinkLeads} says which refusals carry it.
 	 */
-	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+	get linkLeads(): Option.Option<LinkLeads> {
 		return linkLeadsOf(this.cause);
 	}
 }

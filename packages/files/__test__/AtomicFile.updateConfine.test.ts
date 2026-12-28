@@ -8,7 +8,6 @@ import { MemoryFileSystem } from "@effected/memfs";
 import type { PlatformError } from "effect";
 import { Deferred, Effect, Fiber, FileSystem, Option } from "effect";
 import { TestClock } from "effect/testing";
-import type { AtomicFileUpdateError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/root/git/a";
@@ -27,7 +26,7 @@ const outside = Effect.map(MemoryFileSystem.Volume, (volume) => volume.readDirec
 /** Let forked fibers run until they block. */
 const settle = Effect.yieldNow.pipe(Effect.repeat({ times: 200 }));
 
-const assertRefused = (error: AtomicFileUpdateError, operation: "lock" | "write") => {
+const assertRefused = (error: AtomicFile.UpdateError, operation: "lock" | "write") => {
 	assert.strictEqual(error._tag, "AtomicFileStepError");
 	if (error._tag !== "AtomicFileStepError") return;
 	assert.strictEqual(error.operation, operation);

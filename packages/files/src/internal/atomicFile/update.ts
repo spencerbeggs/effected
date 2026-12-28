@@ -4,19 +4,19 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schedule from "effect/Schedule";
-import { AtomicFileLockConflictError } from "../../AtomicFileLock.js";
-import { AtomicFileReadError } from "../../AtomicFileRead.js";
-import type { AtomicFileUpdateError, AtomicFileUpdateOptions, AtomicFileUpdateStep } from "../../AtomicFileUpdate.js";
+import { absentAsNone } from "./absent.js";
+import { confineLock } from "./confinedLock.js";
+import { AtomicFileLockConflictError } from "./parts/lock.js";
+import { AtomicFileReadError } from "./parts/read.js";
+import type { UpdateError, UpdateOptions, UpdateStep } from "./parts/update.js";
 import {
 	AtomicFileChangedError,
 	AtomicFileGoneError,
 	AtomicFileLockedError,
 	AtomicFileStepError,
-} from "../../AtomicFileUpdate.js";
-import type { AtomicFileOptions } from "../../AtomicFileWrite.js";
-import { AtomicFileWriteError } from "../../AtomicFileWrite.js";
-import { absentAsNone } from "./absent.js";
-import { confineLock } from "./confinedLock.js";
+} from "./parts/update.js";
+import type { WriteOptions } from "./parts/write.js";
+import { AtomicFileWriteError } from "./parts/write.js";
 import { readText } from "./readText.js";
 import { sameBytes } from "./sameBytes.js";
 import { validate, validateMode } from "./validate.js";
@@ -30,8 +30,8 @@ export const updateWith = <E, R>(
 	target: string,
 	mayCreate: boolean,
 	transform: (text: Option.Option<string>) => Effect.Effect<string, E, R>,
-	options: AtomicFileUpdateOptions | undefined,
-): Effect.Effect<void, E | AtomicFileUpdateError, R | FileSystem.FileSystem | Path.Path> =>
+	options: UpdateOptions | undefined,
+): Effect.Effect<void, E | UpdateError, R | FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const confineTo: unknown = options?.confineTo;
 		const given: unknown = options?.mayCreate;
@@ -44,7 +44,7 @@ export const updateWith = <E, R>(
 		const mode = options?.mode;
 		yield* validateMode("AtomicFile.update", mode);
 		const confine = typeof confineTo === "string" ? { confineTo } : undefined;
-		const written: AtomicFileOptions = {
+		const written: WriteOptions = {
 			...confine,
 			...(mode === undefined ? {} : { mode }),
 			syncDirectory: options?.syncDirectory === true,
@@ -57,7 +57,7 @@ export const updateWith = <E, R>(
 		 * any other error passes through.
 		 */
 		const inStep = <A, E2, R2>(
-			operation: AtomicFileUpdateStep,
+			operation: UpdateStep,
 			effect: Effect.Effect<A, E2 | PlatformError.PlatformError | AtomicFileReadError | AtomicFileWriteError, R2>,
 		): Effect.Effect<
 			A,

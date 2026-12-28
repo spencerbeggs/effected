@@ -5,7 +5,6 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Option, PlatformError } from "effect";
-import type { AtomicFileBytesError, AtomicFileLinkLeads, AtomicFileNotRegularError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 import { onLinux } from "./openedFiles.js";
 
@@ -22,10 +21,12 @@ const tree: MemoryFileSystemSeed = {
 const seeded = (seed: MemoryFileSystemSeed, faults?: MemoryFileSystemFaults) =>
 	MemoryFileSystem.layerWithPath(seed, faults === undefined ? {} : { faults });
 
-type Leads = Option.Option<AtomicFileLinkLeads>;
+type Leads = Option.Option<AtomicFile.LinkLeads>;
 
 /** The step error of a bounded read, which must not be the not-a-regular-file answer here. */
-const stepError = (error: AtomicFileBytesError | AtomicFileNotRegularError): AtomicFileBytesError => {
+const stepError = (
+	error: AtomicFile.AtomicFileBytesError | AtomicFile.AtomicFileNotRegularError,
+): AtomicFile.AtomicFileBytesError => {
 	if (error._tag !== "AtomicFileBytesError") throw new Error(`expected AtomicFileBytesError, got ${error._tag}`);
 	return error;
 };

@@ -5,7 +5,6 @@ import type { MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option } from "effect";
-import type { AtomicFileBytesError, AtomicFileReadError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const seed: MemoryFileSystemSeed = {
@@ -24,7 +23,11 @@ const confined = { confineTo: "/root" } as const;
 const resolve = { confineTo: "/root", links: "resolve" } as const;
 
 type Options = typeof confined | typeof resolve;
-type Failure = Effect.Effect<AtomicFileReadError | AtomicFileBytesError, unknown, FileSystem.FileSystem | Path.Path>;
+type Failure = Effect.Effect<
+	AtomicFile.AtomicFileReadError | AtomicFile.AtomicFileBytesError,
+	unknown,
+	FileSystem.FileSystem | Path.Path
+>;
 const reads: ReadonlyArray<readonly [string, string, (target: string, options: Options) => Failure]> = [
 	["readText", "read", (target, options) => Effect.flip(AtomicFile.readText(target, options))],
 	[

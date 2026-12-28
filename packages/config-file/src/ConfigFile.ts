@@ -1,4 +1,4 @@
-import { AtomicFile } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { sealSpan } from "@effected/telemetry";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -516,7 +516,7 @@ export interface ConfigFileOptions<A, I, RR, CE = ConfigCodecError> {
 	readonly links?: "follow" | "replace";
 	/**
 	 * A directory every file `write`, `save` and `update` write must stay
-	 * inside, as `AtomicFileOptions.confineTo` on `AtomicFile.write`. Unset,
+	 * inside, as `AtomicFile.WriteOptions.confineTo` on `AtomicFile.write`. Unset,
 	 * writes are not confined.
 	 *
 	 * @remarks

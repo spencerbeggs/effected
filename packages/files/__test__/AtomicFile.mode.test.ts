@@ -6,7 +6,6 @@ import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effec
 import { MemoryFileSystem } from "@effected/memfs";
 import type { Path } from "effect";
 import { Effect, Exit, FileSystem, PlatformError } from "effect";
-import type { AtomicFileOptions, AtomicFileWriteError } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/work/tokens.json";
@@ -71,7 +70,7 @@ describe("AtomicFile.write mode", () => {
 		}).pipe(Effect.provide(MemoryFileSystem.layerWithPath({ "/work": MemoryFileSystem.directory() }))),
 	);
 
-	const existing: ReadonlyArray<readonly [string, AtomicFileOptions]> = [
+	const existing: ReadonlyArray<readonly [string, AtomicFile.WriteOptions]> = [
 		["followed", {}],
 		['links: "replace"', { links: "replace" }],
 		["confined", { confineTo: "/work" }],
@@ -281,7 +280,9 @@ describe("AtomicFile.write mode", () => {
 		});
 	});
 
-	const diesUntouched = (write: Effect.Effect<void, AtomicFileWriteError, FileSystem.FileSystem | Path.Path>) =>
+	const diesUntouched = (
+		write: Effect.Effect<void, AtomicFile.AtomicFileWriteError, FileSystem.FileSystem | Path.Path>,
+	) =>
 		Effect.gen(function* () {
 			const exit = yield* Effect.exit(write);
 			assert.isTrue(Exit.hasDies(exit));

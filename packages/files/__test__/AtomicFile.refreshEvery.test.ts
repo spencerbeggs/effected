@@ -6,13 +6,12 @@ import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effec
 import { MemoryFileSystem } from "@effected/memfs";
 import { Deferred, Effect, Exit, Fiber, FileSystem, Option, PlatformError } from "effect";
 import { TestClock } from "effect/testing";
-import type { AtomicFileWithLockOptions } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const LOCK = "/work/a.lock";
 const WORK: MemoryFileSystemSeed = { "/work": MemoryFileSystem.directory() };
 const MINUTE = 60_000;
-const refreshing: AtomicFileWithLockOptions = { staleAfter: "15 minutes", refreshEvery: "5 minutes" };
+const refreshing: AtomicFile.WithLockOptions = { staleAfter: "15 minutes", refreshEvery: "5 minutes" };
 
 const seeded = (faults?: MemoryFileSystemFaultsFactory) =>
 	MemoryFileSystem.layerWithPath(WORK, faults === undefined ? {} : { faults });
@@ -21,7 +20,7 @@ const seeded = (faults?: MemoryFileSystemFaultsFactory) =>
 const settle = Effect.yieldNow.pipe(Effect.repeat({ times: 200 }));
 
 /** A holder that keeps the lock until `done`, forked and already inside. */
-const holding = Effect.fnUntraced(function* (options: AtomicFileWithLockOptions) {
+const holding = Effect.fnUntraced(function* (options: AtomicFile.WithLockOptions) {
 	const inside = yield* Deferred.make<void>();
 	const done = yield* Deferred.make<void, string>();
 	const fiber = yield* AtomicFile.withLock(

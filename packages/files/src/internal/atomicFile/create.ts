@@ -3,11 +3,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Random from "effect/Random";
-import type { AtomicFileCreateOptions, AtomicFileCreateStep } from "../../AtomicFileCreate.js";
-import { AtomicFileCreateError, AtomicFileExistsError } from "../../AtomicFileCreate.js";
 import { syncEntry } from "../syncEntry.js";
 import { planConfined, refusing } from "./confinement.js";
 import { checkOpened, checkTemp } from "./openedFile.js";
+import type { CreateOptions, CreateStep } from "./parts/create.js";
+import { AtomicFileCreateError, AtomicFileExistsError } from "./parts/create.js";
 import { validate, validateMode } from "./validate.js";
 
 /**
@@ -19,7 +19,7 @@ export const createWith = (
 	method: "create" | "withLock",
 	target: string,
 	content: string | Uint8Array,
-	options: AtomicFileCreateOptions | undefined,
+	options: CreateOptions | undefined,
 ): Effect.Effect<void, AtomicFileCreateError | AtomicFileExistsError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const confineTo: unknown = options?.confineTo;
@@ -28,7 +28,7 @@ export const createWith = (
 		yield* validateMode(`AtomicFile.${method}`, mode);
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const at = <A, R>(operation: AtomicFileCreateStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+		const at = <A, R>(operation: CreateStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
 			Effect.mapError(effect, (cause) => AtomicFileCreateError.make({ operation, path: target, cause }));
 		const exists = AtomicFileExistsError.make({ path: target });
 		const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;

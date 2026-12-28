@@ -1,4 +1,4 @@
-import { AtomicFile } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { sealSpan } from "@effected/telemetry";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -133,7 +133,7 @@ export interface ManagedSectionOptions {
 	readonly links?: "follow" | "replace";
 	/**
 	 * A directory every synced file must stay inside, as
-	 * `AtomicFileOptions.confineTo` on `AtomicFile.write`. Unset, writes are
+	 * `AtomicFile.WriteOptions.confineTo` on `AtomicFile.write`. Unset, writes are
 	 * not confined.
 	 *
 	 * @remarks

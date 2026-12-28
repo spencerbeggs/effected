@@ -1,5 +1,5 @@
-import type { AtomicFileWriteError } from "@effected/files";
-import { AtomicDirectory, AtomicFile } from "@effected/files";
+import * as AtomicDirectory from "@effected/files/AtomicDirectory";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { sealSpan } from "@effected/telemetry";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -185,7 +185,8 @@ export class PersistLocal {
 			}
 			const failingAt = (at: string) =>
 				Effect.mapError(
-					(cause: PlatformError.PlatformError | AtomicFileWriteError) => new PersistLocalError({ path: at, cause }),
+					(cause: PlatformError.PlatformError | AtomicFile.AtomicFileWriteError) =>
+						new PersistLocalError({ path: at, cause }),
 				);
 
 			yield* fs.makeDirectory(outputPath, { recursive: true }).pipe(failingAt(outputPath));

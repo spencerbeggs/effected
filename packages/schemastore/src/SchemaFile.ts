@@ -3,7 +3,7 @@
 // provides a platform implementation (`@effect/platform-node`) at the edge.
 // Mirrors `@effected/package-json`'s `PackageJsonFile` pattern.
 
-import { AtomicFile } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { sealSpan } from "@effected/telemetry";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -184,7 +184,7 @@ export interface SchemaWriteOptions extends CanonicalJsonOptions {
 	 */
 	readonly links?: "follow" | "replace";
 	/**
-	 * A directory `write` must stay inside, as `AtomicFileOptions.confineTo` on
+	 * A directory `write` must stay inside, as `AtomicFile.WriteOptions.confineTo` on
 	 * `AtomicFile.write`. Unset, the write is not confined.
 	 *
 	 * @remarks

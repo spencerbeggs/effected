@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { AtomicFileWriteError } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Path, PlatformError } from "effect";
 import { Package } from "../src/Package.js";
@@ -107,8 +107,8 @@ describe("PackageJsonFile.write — atomicity", () => {
 			assert.instanceOf(error, PackageJsonWriteError);
 			assert.strictEqual(error.path, TARGET);
 			// The cause is AtomicFile's own error, naming the step that failed.
-			assert.instanceOf(error.cause, AtomicFileWriteError);
-			assert.strictEqual((error.cause as AtomicFileWriteError).operation, "rename");
+			assert.instanceOf(error.cause, AtomicFile.AtomicFileWriteError);
+			assert.strictEqual((error.cause as AtomicFile.AtomicFileWriteError).operation, "rename");
 			assert.strictEqual(handle.volume.text(TARGET), STALE);
 			assert.deepStrictEqual(handle.volume.paths(), [TARGET]);
 		}),

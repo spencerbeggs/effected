@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { AtomicFileWriteError } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Exit, Layer } from "effect";
 import { ManagedSection, SectionFileError } from "../src/index.js";
@@ -27,8 +27,8 @@ const assertRefused = (error: unknown) => {
 	assert.instanceOf(error, SectionFileError);
 	assert.strictEqual((error as SectionFileError).operation, "write");
 	const failure = (error as SectionFileError).cause;
-	assert.instanceOf(failure, AtomicFileWriteError);
-	if (!(failure instanceof AtomicFileWriteError)) return;
+	assert.instanceOf(failure, AtomicFile.AtomicFileWriteError);
+	if (!(failure instanceof AtomicFile.AtomicFileWriteError)) return;
 	assert.strictEqual(failure.operation, "confine");
 	const cause = failure.cause;
 	assert.strictEqual(cause.reason._tag, "PermissionDenied");

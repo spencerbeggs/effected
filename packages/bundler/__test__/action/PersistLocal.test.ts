@@ -1,6 +1,6 @@
 // Ported from @savvy-web/github-action-builder __test__/services/persist-local.test.ts, over memfs.
 import { assert, describe, it } from "@effect/vitest";
-import { AtomicFileWriteError } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Yaml } from "@effected/yaml";
 import type { Path } from "effect";
@@ -490,8 +490,8 @@ jobs:
 			assert.instanceOf(error, PersistLocalError);
 			if (!(error instanceof PersistLocalError)) return;
 			assert.strictEqual(error.path, `${CWD}/action.yml`);
-			assert.instanceOf(error.cause, AtomicFileWriteError);
-			assert.strictEqual((error.cause as AtomicFileWriteError).operation, "rename");
+			assert.instanceOf(error.cause, AtomicFile.AtomicFileWriteError);
+			assert.strictEqual((error.cause as AtomicFile.AtomicFileWriteError).operation, "rename");
 			assert.include(error.message, "atomic file write failed at rename");
 		}),
 	);

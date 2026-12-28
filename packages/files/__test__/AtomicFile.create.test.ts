@@ -5,7 +5,6 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, FileSystem, PlatformError, Result } from "effect";
-import type { AtomicFileCreateStep } from "../src/index.js";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/work/settle.lock";
@@ -160,7 +159,7 @@ describe("AtomicFile.create", () => {
 
 	describe("each step names itself and keeps its cause", () => {
 		const cases: ReadonlyArray<
-			readonly [AtomicFileCreateStep, (error: PlatformError.PlatformError) => MemoryFileSystemFaultsFactory]
+			readonly [AtomicFile.CreateStep, (error: PlatformError.PlatformError) => MemoryFileSystemFaultsFactory]
 		> = [
 			["open", (error) => () => ({ open: () => Effect.fail(error) })],
 			[

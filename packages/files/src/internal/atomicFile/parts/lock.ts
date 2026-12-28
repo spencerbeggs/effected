@@ -5,9 +5,9 @@ import type * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import type * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import type { AtomicFileConfinementReason, AtomicFileLinkLeads } from "./AtomicFileConfinement.js";
-import { linkLeadsOf, reasonOf, refused } from "./internal/atomicFile/refusal.js";
-import { withCause } from "./internal/atomicFile/withCause.js";
+import { linkLeadsOf, reasonOf, refused } from "../refusal.js";
+import { withCause } from "../withCause.js";
+import type { ConfinementReason, LinkLeads } from "./confinement.js";
 
 /**
  * Who a lock belongs to and how to ask whether another holder is still running, for {@link AtomicFile.withLock}.
@@ -20,7 +20,7 @@ import { withCause } from "./internal/atomicFile/withCause.js";
  *
  * @public
  */
-export interface AtomicFileLockOwner {
+export interface LockOwner {
 	/** This process's id, recorded in the lock. */
 	readonly pid: number;
 	/**
@@ -37,25 +37,25 @@ export interface AtomicFileLockOwner {
 }
 
 /**
- * What a lock file records about its holder, as {@link AtomicFileLockBusyError} reports it.
+ * What a lock file records about its holder, as {@link AtomicFile.AtomicFileLockBusyError} reports it.
  *
  * @remarks
- * It is read from any lock file judged by its content, as {@link AtomicFileWithLockOptions.staleAfter} defines it:
+ * It is read from any lock file judged by its content, as {@link AtomicFile.WithLockOptions.staleAfter} defines it:
  * this package's own record, or another tool's `{ pid, at }` record with no token. A lock file judged by its
  * modification time records no holder.
  *
  * @public
  */
-export interface AtomicFileLockHolder {
+export interface LockHolder {
 	/**
 	 * The holder's process id, or `0` when it took the lock through this package without an
-	 * {@link AtomicFileLockOwner}. Another tool's record always names a positive safe integer.
+	 * {@link AtomicFile.LockOwner}. Another tool's record always names a positive safe integer.
 	 */
 	readonly pid: number;
 	/** The holder's host name, when it recorded one. */
 	readonly host?: string;
 	/**
-	 * When the lock was taken, or last refreshed under {@link AtomicFileWithLockOptions.refreshEvery}, in epoch
+	 * When the lock was taken, or last refreshed under {@link AtomicFile.WithLockOptions.refreshEvery}, in epoch
 	 * milliseconds by the holder's clock.
 	 */
 	readonly at: number;
@@ -66,10 +66,10 @@ export interface AtomicFileLockHolder {
  *
  * @public
  */
-export interface AtomicFileWithLockOptions {
+export interface WithLockOptions {
 	/**
-	 * A root the lock file must stay inside, by {@link AtomicFileOptions.confineTo}'s rule. Unset, the lock is not
-	 * confined.
+	 * A root the lock file must stay inside, by {@link AtomicFile.WriteOptions.confineTo}'s rule. Unset, the lock is
+	 * not confined.
 	 */
 	readonly confineTo?: string;
 	/**
@@ -81,7 +81,7 @@ export interface AtomicFileWithLockOptions {
 	 * tool's, when the record names this host or no host and its process id is a positive safe integer. A record that
 	 * names another host is never probed, and neither is a lock file that holds no record.
 	 */
-	readonly owner?: AtomicFileLockOwner;
+	readonly owner?: LockOwner;
 	/**
 	 * How old a lock may be before it is stale and may be taken over. Defaults to 15 minutes.
 	 *
@@ -127,7 +127,7 @@ export interface AtomicFileWithLockOptions {
 	readonly clockSkew?: Duration.Input;
 	/**
 	 * The longest to wait for a lock another holder has. Unset, there is no wait: a held lock fails
-	 * {@link AtomicFileLockBusyError} at once.
+	 * {@link AtomicFile.AtomicFileLockBusyError} at once.
 	 *
 	 * @remarks
 	 * It bounds `retry` by elapsed time (`Schedule.upTo`). The bound is read on the schedule's next step, so the wait
@@ -136,7 +136,7 @@ export interface AtomicFileWithLockOptions {
 	readonly timeout?: Duration.Input;
 	/** When to try again for a held lock while `timeout` allows. Defaults to every 25 milliseconds. */
 	readonly retry?: Schedule.Schedule<unknown>;
-	/** The lock file's permission bits, as {@link AtomicFileCreateOptions.mode}. */
+	/** The lock file's permission bits, as {@link AtomicFile.CreateOptions.mode}. */
 	readonly mode?: number;
 }
 
@@ -178,7 +178,7 @@ export class AtomicFileLockBusyError extends Schema.TaggedError<AtomicFileLockBu
  *
  * @public
  */
-export type AtomicFileLockStep = "confine" | "create" | "inspect" | "takeover";
+export type LockStep = "confine" | "create" | "inspect" | "takeover";
 
 /**
  * A filesystem call inside {@link AtomicFile.withLock} failed while taking the lock: `operation` says which step,
@@ -207,8 +207,8 @@ export class AtomicFileLockError extends Schema.TaggedError<AtomicFileLockError>
 	 *
 	 * @remarks
 	 * `true` only with `operation: "confine"`, and not for every such failure, since that step also covers the calls
-	 * the check makes. A link at the lock path is not a refusal here: it fails {@link AtomicFileLockConflictError}.
-	 * The answer is {@link AtomicFile.isConfinementRefusal} of `cause`.
+	 * the check makes. A link at the lock path is not a refusal here: it fails
+	 * {@link AtomicFile.AtomicFileLockConflictError}. The answer is {@link AtomicFile.isConfinementRefusal} of `cause`.
 	 */
 	get isConfinementRefusal(): boolean {
 		return refused(this.cause);
@@ -220,7 +220,7 @@ export class AtomicFileLockError extends Schema.TaggedError<AtomicFileLockError>
 	 * @remarks
 	 * The answer is {@link AtomicFile.refusalReason} of `cause`.
 	 */
-	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
+	get refusalReason(): Option.Option<ConfinementReason> {
 		return reasonOf(this.cause);
 	}
 
@@ -228,9 +228,9 @@ export class AtomicFileLockError extends Schema.TaggedError<AtomicFileLockError>
 	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
 	 *
 	 * @remarks
-	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFile.LinkLeads} says which refusals carry it.
 	 */
-	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+	get linkLeads(): Option.Option<LinkLeads> {
 		return linkLeadsOf(this.cause);
 	}
 }
@@ -242,8 +242,8 @@ export class AtomicFileLockError extends Schema.TaggedError<AtomicFileLockError>
  * @remarks
  * A lock is a regular file, so a writer waiting for one only waits while a regular file holds the path. Any other
  * entry is not a lock another writer will release, so waiting out the timeout would only report it late as
- * {@link AtomicFileLockedError}; this fails at once instead, the first time the exclusive create finds the path
- * taken. Under `confineTo`, a symbolic link at the lock path fails this rather than the confinement refusal, since
+ * {@link AtomicFile.AtomicFileLockedError}; this fails at once instead, the first time the exclusive create finds the
+ * path taken. Under `confineTo`, a symbolic link at the lock path fails this rather than the confinement refusal, since
  * the link is the lock path's own entry. Nothing was read, transformed or written, and the entry is left as found.
  *
  * @public
@@ -274,9 +274,9 @@ export class AtomicFileLockConflictError extends Schema.TaggedError<AtomicFileLo
 
 /**
  * Every failure of {@link AtomicFile.withLock} apart from the effect's own: the lock is held, the lock path holds
- * something that is not a lock file ({@link AtomicFileLockConflictError}, its `path` the lock as passed and its
- * `lock` the entry found), or a filesystem call failed.
+ * something that is not a lock file ({@link AtomicFile.AtomicFileLockConflictError}, its `path` the lock as passed and
+ * its `lock` the entry found), or a filesystem call failed.
  *
  * @public
  */
-export type AtomicFileWithLockError = AtomicFileLockBusyError | AtomicFileLockConflictError | AtomicFileLockError;
+export type WithLockError = AtomicFileLockBusyError | AtomicFileLockConflictError | AtomicFileLockError;

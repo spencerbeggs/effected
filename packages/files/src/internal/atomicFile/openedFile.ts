@@ -7,10 +7,10 @@ import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
-import type { AtomicFileLinkLeads } from "../../AtomicFileConfinement.js";
 import { truePathOf } from "../openFile.js";
 import { absentAsNone, lstatOrAbsent } from "./absent.js";
 import { inside, lexicalUnder } from "./confinement.js";
+import type { LinkLeads } from "./parts/confinement.js";
 import type { Refused } from "./refusal.js";
 import { refuse } from "./refusal.js";
 
@@ -60,7 +60,7 @@ const leadsNow = (
 	confineTo: string,
 	plan: { readonly realRoot: string; readonly absolute: string },
 	now: string,
-): AtomicFileLinkLeads | undefined =>
+): LinkLeads | undefined =>
 	now === (lexicalUnder(path, confineTo, plan.realRoot, plan.absolute) ?? plan.absolute)
 		? undefined
 		: inside(path, plan.realRoot, now) === undefined

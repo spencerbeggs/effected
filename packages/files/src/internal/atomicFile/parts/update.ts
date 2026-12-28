@@ -5,17 +5,17 @@ import type * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import type * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import type { AtomicFileConfinementReason, AtomicFileLinkLeads } from "./AtomicFileConfinement.js";
-import type { AtomicFileLockConflictError } from "./AtomicFileLock.js";
-import { linkLeadsOf, reasonOf, refused } from "./internal/atomicFile/refusal.js";
-import { withCause } from "./internal/atomicFile/withCause.js";
+import { linkLeadsOf, reasonOf, refused } from "../refusal.js";
+import { withCause } from "../withCause.js";
+import type { ConfinementReason, LinkLeads } from "./confinement.js";
+import type { AtomicFileLockConflictError } from "./lock.js";
 
 /**
  * Options for the lock {@link AtomicFile.(update:1)} holds while it reads, transforms and writes.
  *
  * @public
  */
-export interface AtomicFileLockOptions {
+export interface LockOptions {
 	/**
 	 * The lock file. Defaults to the target's path with `.lock` appended, a sibling in the target's own directory.
 	 *
@@ -23,7 +23,7 @@ export interface AtomicFileLockOptions {
 	 * The lock is an empty file created with the exclusive `wx` flag, so of any number of cooperating writers exactly
 	 * one creates it; it is removed when the update ends. Every writer of the same file must name the same lock, so
 	 * change it only to match a lock another tool already takes. Under `confineTo` it must lie inside the root, by
-	 * {@link AtomicFileOptions.confineTo}'s rule.
+	 * {@link AtomicFile.WriteOptions.confineTo}'s rule.
 	 *
 	 * The default is named from the target as passed, not from its real path: two writers that reach one file
 	 * through different paths (a symbolic link and its destination) take different locks unless both name this
@@ -54,10 +54,10 @@ export interface AtomicFileLockOptions {
  *
  * @public
  */
-export interface AtomicFileUpdateOptions {
+export interface UpdateOptions {
 	/**
-	 * A root the read, the write and the lock must stay inside, as {@link AtomicFileOptions.confineTo}. Unset, nothing
-	 * is confined.
+	 * A root the read, the write and the lock must stay inside, as {@link AtomicFile.WriteOptions.confineTo}. Unset,
+	 * nothing is confined.
 	 *
 	 * @remarks
 	 * The read runs as `AtomicFile.readText(target, { confineTo })` and the write as
@@ -65,22 +65,23 @@ export interface AtomicFileUpdateOptions {
 	 * path is checked by the same rule before each attempt to create it and again before it is removed: a directory above
 	 * it that became a link during the wait is refused, and a refused removal leaves the lock file where its directory
 	 * went. The read tries once more when the file is replaced during it; the write never does. Every refusal is the same
-	 * `PermissionDenied` `PlatformError` those entry points carry, here as {@link AtomicFileStepError}'s `cause`.
+	 * `PermissionDenied` `PlatformError` those entry points carry, here as {@link AtomicFile.AtomicFileStepError}'s
+	 * `cause`.
 	 */
 	readonly confineTo?: string;
 	/**
 	 * Whether a target that does not exist may be created. Defaults to `false`.
 	 *
 	 * @remarks
-	 * Unset or `false`, an absent target fails {@link AtomicFileGoneError} before the transform runs, so a file a
-	 * user deleted is never recreated from nothing, and the transform receives the text as a `string`. `true` hands
-	 * the transform `Option.none()` for an absent target and `Option.some(text)` for an existing one, and writes
+	 * Unset or `false`, an absent target fails {@link AtomicFile.AtomicFileGoneError} before the transform runs, so a
+	 * file a user deleted is never recreated from nothing, and the transform receives the text as a `string`. `true`
+	 * hands the transform `Option.none()` for an absent target and `Option.some(text)` for an existing one, and writes
 	 * whatever it returns.
 	 */
 	readonly mayCreate?: boolean;
 	/**
-	 * The written file's permission bits, such as `0o600`, as {@link AtomicFileOptions.mode}. Unset, an existing file
-	 * keeps its bits and a new one gets the platform's default.
+	 * The written file's permission bits, such as `0o600`, as {@link AtomicFile.WriteOptions.mode}. Unset, an existing
+	 * file keeps its bits and a new one gets the platform's default.
 	 *
 	 * @remarks
 	 * They are the written file's alone: the file is read whatever its bits are, and the lock file, which is empty, is
@@ -88,16 +89,16 @@ export interface AtomicFileUpdateOptions {
 	 */
 	readonly mode?: number;
 	/**
-	 * `true` also syncs the target's directory after the rename, as {@link AtomicFileOptions.syncDirectory}: the same
-	 * limits, and the same exception for a link that is written through directly.
+	 * `true` also syncs the target's directory after the rename, as {@link AtomicFile.WriteOptions.syncDirectory}: the
+	 * same limits, and the same exception for a link that is written through directly.
 	 *
 	 * @remarks
-	 * A failure is an {@link AtomicFileStepError} with `operation: "write"`, `innerOperation: "sync"` and
+	 * A failure is an {@link AtomicFile.AtomicFileStepError} with `operation: "write"`, `innerOperation: "sync"` and
 	 * `replaced: true`: the target already holds the transform's text. The directory is synced while the lock is held.
 	 */
 	readonly syncDirectory?: boolean;
 	/** The lock file and how long to wait for it. */
-	readonly lock?: AtomicFileLockOptions;
+	readonly lock?: LockOptions;
 }
 
 /**
@@ -106,12 +107,12 @@ export interface AtomicFileUpdateOptions {
  *
  * @remarks
  * Name this type for options built apart from the call; the overload it selects is the one whose transform takes a
- * `string`. Every field is {@link AtomicFileUpdateOptions}'.
+ * `string`. Every field is {@link AtomicFile.UpdateOptions}'.
  *
  * @public
  */
-export interface AtomicFileUpdateExistingOptions extends AtomicFileUpdateOptions {
-	/** Unset or `false`: an absent target fails {@link AtomicFileGoneError} before the transform runs. */
+export interface UpdateExistingOptions extends UpdateOptions {
+	/** Unset or `false`: an absent target fails {@link AtomicFile.AtomicFileGoneError} before the transform runs. */
 	readonly mayCreate?: false;
 }
 
@@ -121,11 +122,11 @@ export interface AtomicFileUpdateExistingOptions extends AtomicFileUpdateOptions
  *
  * @remarks
  * Name this type for options built apart from the call; the overload it selects is the one whose transform takes an
- * `Option<string>`. Every other field is {@link AtomicFileUpdateOptions}'.
+ * `Option<string>`. Every other field is {@link AtomicFile.UpdateOptions}'.
  *
  * @public
  */
-export interface AtomicFileUpdateCreateOptions extends AtomicFileUpdateOptions {
+export interface UpdateCreateOptions extends UpdateOptions {
 	/** `true`: an absent target reaches the transform as `Option.none()` and is created. */
 	readonly mayCreate: true;
 }
@@ -201,7 +202,7 @@ export class AtomicFileGoneError extends Schema.TaggedError<AtomicFileGoneError>
  *
  * @public
  */
-export type AtomicFileUpdateStep = "lock" | "read" | "write";
+export type UpdateStep = "lock" | "read" | "write";
 
 /**
  * A filesystem call inside {@link AtomicFile.(update:1)} failed: `operation` says which step, `cause` is the
@@ -215,7 +216,7 @@ export type AtomicFileUpdateStep = "lock" | "read" | "write";
  * with `module: "AtomicFile"`, as `AtomicFile.write` and `AtomicFile.readText` carry it in their own errors.
  *
  * When the failure came from the read or the write themselves, `innerOperation` names the step inside them, as
- * {@link AtomicFileReadError} and {@link AtomicFileWriteError} name it: `operation: "write"` with
+ * {@link AtomicFile.AtomicFileReadError} and {@link AtomicFile.AtomicFileWriteError} name it: `operation: "write"` with
  * `innerOperation: "rename"` is a failed rename, `"read"` with `"decode"` a file that is not UTF-8. It is absent for
  * every `"lock"` failure and for the read of the target just before the rename, which are `update`'s own calls.
  *
@@ -230,8 +231,8 @@ export class AtomicFileStepError extends Schema.TaggedError<AtomicFileStepError>
 	/** The step that failed. */
 	operation: Schema.Literals(["lock", "read", "write"]),
 	/**
-	 * The step inside the read or the write that failed, an {@link AtomicFileReadStep} or {@link AtomicFileWriteStep};
-	 * absent when `update` made the failing call itself.
+	 * The step inside the read or the write that failed, an {@link AtomicFile.ReadStep} or
+	 * {@link AtomicFile.WriteStep}; absent when `update` made the failing call itself.
 	 */
 	innerOperation: Schema.optionalKey(
 		Schema.Literals([
@@ -250,8 +251,9 @@ export class AtomicFileStepError extends Schema.TaggedError<AtomicFileStepError>
 		]),
 	),
 	/**
-	 * `true` when the target already holds the transform's text and only {@link AtomicFileUpdateOptions.syncDirectory}'s
-	 * sync of its directory failed, as {@link AtomicFileWriteError}'s `replaced`. Absent for every other failure.
+	 * `true` when the target already holds the transform's text and only
+	 * {@link AtomicFile.UpdateOptions.syncDirectory}'s sync of its directory failed, as
+	 * {@link AtomicFile.AtomicFileWriteError}'s `replaced`. Absent for every other failure.
 	 */
 	replaced: Schema.optionalKey(Schema.Literal(true)),
 	/** The file being updated, as passed. */
@@ -287,7 +289,7 @@ export class AtomicFileStepError extends Schema.TaggedError<AtomicFileStepError>
 	 * @remarks
 	 * The answer is {@link AtomicFile.refusalReason} of `cause`.
 	 */
-	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
+	get refusalReason(): Option.Option<ConfinementReason> {
 		return reasonOf(this.cause);
 	}
 
@@ -295,21 +297,21 @@ export class AtomicFileStepError extends Schema.TaggedError<AtomicFileStepError>
 	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
 	 *
 	 * @remarks
-	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFile.LinkLeads} says which refusals carry it.
 	 */
-	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+	get linkLeads(): Option.Option<LinkLeads> {
 		return linkLeadsOf(this.cause);
 	}
 }
 
 /**
- * Every failure of {@link AtomicFile.(update:1)} apart from the transform's own: an {@link AtomicFileStepError} for a
- * filesystem failure in the lock, the read or the write (a confinement refusal included), or one of the four update
- * errors.
+ * Every failure of {@link AtomicFile.(update:1)} apart from the transform's own: an
+ * {@link AtomicFile.AtomicFileStepError} for a filesystem failure in the lock, the read or the write (a confinement
+ * refusal included), or one of the four update errors.
  *
  * @public
  */
-export type AtomicFileUpdateError =
+export type UpdateError =
 	| AtomicFileStepError
 	| AtomicFileLockedError
 	| AtomicFileLockConflictError

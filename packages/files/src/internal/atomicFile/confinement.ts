@@ -8,14 +8,14 @@ import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
-import type {
-	AtomicFileConfinement,
-	AtomicFileConfinementReason,
-	AtomicFileLinkLeads,
-	AtomicFileReadRefusalReason,
-	AtomicFileRefusalReason,
-} from "../../AtomicFileConfinement.js";
 import { lstatOrAbsent } from "./absent.js";
+import type {
+	Confinement,
+	ConfinementReason,
+	LinkLeads,
+	ReadRefusalReason,
+	RefusalReason,
+} from "./parts/confinement.js";
 import type { Refused } from "./refusal.js";
 import { refuse } from "./refusal.js";
 
@@ -23,7 +23,7 @@ import { refuse } from "./refusal.js";
  * A refusal as data: what {@link AtomicFile.checkConfined} and {@link AtomicFile.checkReadable} report, and the write
  * and the read turn into their `PlatformError`.
  */
-interface Refusal<Reason extends AtomicFileReadRefusalReason = AtomicFileRefusalReason> {
+interface Refusal<Reason extends ReadRefusalReason = RefusalReason> {
 	readonly reason: Reason;
 	readonly description: string;
 	readonly path: string;
@@ -34,7 +34,7 @@ interface Refusal<Reason extends AtomicFileReadRefusalReason = AtomicFileRefusal
 	/** Where an absent target would land, when the check already walked it (`resolves-outside` of an absent target). */
 	readonly landed?: Landing;
 	/** Where the link behind the refusal leads, when the check already knows (`resolves-outside`). */
-	readonly linkLeads?: AtomicFileLinkLeads;
+	readonly linkLeads?: LinkLeads;
 	/** The dangling link that kept the target from resolving, when the check already walked it. */
 	readonly danglingLink?: string | undefined;
 }
@@ -50,14 +50,10 @@ interface Verdict {
 }
 
 /** The refusals whose link is judged by where the whole target leads, which the check that raised them never resolved. */
-const LINKED: ReadonlySet<AtomicFileConfinementReason> = new Set([
-	"linked-target",
-	"linked-directory",
-	"resolved-elsewhere",
-]);
+const LINKED: ReadonlySet<ConfinementReason> = new Set(["linked-target", "linked-directory", "resolved-elsewhere"]);
 
 /**
- * {@link AtomicFileLinkLeads}' rule over a target already placed: its real path (`resolved`), else where it would land
+ * {@link LinkLeads}' rule over a target already placed: its real path (`resolved`), else where it would land
  * (`landed`), which a dangling link on the way, or no landing at all, makes `"outside"`.
  */
 const leadsOf = (
@@ -65,7 +61,7 @@ const leadsOf = (
 	realRoot: string,
 	resolved: string | undefined,
 	landed: Landing | undefined,
-): AtomicFileLinkLeads => {
+): LinkLeads => {
 	const location = resolved ?? (landed?.danglingLink === undefined ? landed?.path : undefined);
 	return location !== undefined && inside(path, realRoot, location) !== undefined ? "inside" : "outside";
 };
@@ -382,13 +378,13 @@ interface Landing {
  * one (a dangling link, an absent file) omits the field, since the refusal stands either way. When `resolved` is
  * absent, `landing` places the target (`wouldResolve`, `danglingLink`), unless the check already walked it.
  */
-export const reportRefusal = <Reason extends AtomicFileReadRefusalReason>(
+export const reportRefusal = <Reason extends ReadRefusalReason>(
 	fs: FileSystem.FileSystem,
 	path: Path.Path,
 	target: string,
 	root: string,
 	refusal: Refusal<Reason>,
-): Effect.Effect<AtomicFileConfinement<Reason>> =>
+): Effect.Effect<Confinement<Reason>> =>
 	Effect.gen(function* () {
 		const real = (entry: string) => realOrUndefined(fs, path, entry);
 		const leads = refusal.reason === "outside" ? undefined : (refusal.target ?? (yield* real(refusal.path)));

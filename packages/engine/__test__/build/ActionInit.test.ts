@@ -18,7 +18,7 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
 import { ActionConfig, ActionValidation, EffectedConfigSchema } from "@effected/bundler";
-import { AtomicFileWriteError } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Path, PlatformError, Schema } from "effect";
 import {
@@ -470,8 +470,8 @@ describe("ActionInit.write after its checks", () => {
 			assert.deepStrictEqual([...write.written], ["effected.toml", "action.yml"]);
 			assert.include(write.message, "already written: effected.toml, action.yml");
 			// The cause is AtomicFile's own error, naming the step, and the message reads through it.
-			assert.instanceOf(write.cause, AtomicFileWriteError);
-			assert.strictEqual((write.cause as AtomicFileWriteError).operation, "rename");
+			assert.instanceOf(write.cause, AtomicFile.AtomicFileWriteError);
+			assert.strictEqual((write.cause as AtomicFile.AtomicFileWriteError).operation, "rename");
 			assert.include(write.message, "atomic file write failed at rename");
 			assert.isTrue(handle.volume.has("/a/action.yml"));
 			assert.isFalse(handle.volume.has("/a/src/main.ts"));

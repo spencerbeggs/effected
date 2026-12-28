@@ -3,18 +3,18 @@
 import type * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
-import type { AtomicFileConfinementReason, AtomicFileLinkLeads } from "./AtomicFileConfinement.js";
-import { linkLeadsOf, reasonOf, refused } from "./internal/atomicFile/refusal.js";
-import { withCause } from "./internal/atomicFile/withCause.js";
+import { linkLeadsOf, reasonOf, refused } from "../refusal.js";
+import { withCause } from "../withCause.js";
+import type { ConfinementReason, LinkLeads } from "./confinement.js";
 
 /**
  * Options for {@link AtomicFile.readText}.
  *
  * @public
  */
-export interface AtomicFileReadOptions {
+export interface ReadOptions {
 	/**
-	 * A root the read must stay inside, by {@link AtomicFileOptions.confineTo}'s
+	 * A root the read must stay inside, by {@link AtomicFile.WriteOptions.confineTo}'s
 	 * rule unless `links` is `"resolve"`. Under that rule a symbolic link at the
 	 * target or below the root is always refused: a read has no link to replace.
 	 * Unset, the read is not confined.
@@ -52,7 +52,7 @@ export interface AtomicFileReadOptions {
  *
  * @public
  */
-export interface AtomicFileText {
+export interface Text {
 	/**
 	 * The file decoded as UTF-8, a leading byte order mark kept as `U+FEFF`, so
 	 * `AtomicFile.write(target, text)` writes the same bytes back.
@@ -63,7 +63,7 @@ export interface AtomicFileText {
 }
 
 /**
- * The step of {@link AtomicFile.readText} a failure happened in, as {@link AtomicFileReadError} names it.
+ * The step of {@link AtomicFile.readText} a failure happened in, as {@link AtomicFile.AtomicFileReadError} names it.
  *
  * @remarks
  * - `"confine"`: under `confineTo`, the root's `realPath`, the confinement check before and after the read (under
@@ -77,7 +77,7 @@ export interface AtomicFileText {
  *
  * @public
  */
-export type AtomicFileReadStep = "confine" | "read" | "decode";
+export type ReadStep = "confine" | "read" | "decode";
 
 /**
  * {@link AtomicFile.readText} failed: `operation` names the step, `path` the target as passed, and `cause` is the
@@ -106,7 +106,7 @@ export class AtomicFileReadError extends Schema.TaggedError<AtomicFileReadError>
 	 * It tells a file that is not there from a link to nothing. Under `links: "resolve"` a `NotFound` with it set met a
 	 * link, at the target or at a directory above it, whose destination does not exist and would be inside the root;
 	 * without it no link is in the way and the file is only missing. A refusal carries it too when its path does not
-	 * resolve for that reason. It is the first such link on the way, named as {@link AtomicFileAbsent.danglingLink}
+	 * resolve for that reason. It is the first such link on the way, named as {@link AtomicFile.Absent.danglingLink}
 	 * names it. Never set by an unconfined read, which does not look.
 	 */
 	danglingLink: Schema.optionalKey(Schema.String),
@@ -133,7 +133,7 @@ export class AtomicFileReadError extends Schema.TaggedError<AtomicFileReadError>
 	 * @remarks
 	 * The answer is {@link AtomicFile.refusalReason} of `cause`.
 	 */
-	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
+	get refusalReason(): Option.Option<ConfinementReason> {
 		return reasonOf(this.cause);
 	}
 
@@ -141,9 +141,9 @@ export class AtomicFileReadError extends Schema.TaggedError<AtomicFileReadError>
 	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
 	 *
 	 * @remarks
-	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFile.LinkLeads} says which refusals carry it.
 	 */
-	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+	get linkLeads(): Option.Option<LinkLeads> {
 		return linkLeadsOf(this.cause);
 	}
 }
@@ -153,7 +153,7 @@ export class AtomicFileReadError extends Schema.TaggedError<AtomicFileReadError>
  *
  * @public
  */
-export interface AtomicFileReadBytesOptions {
+export interface ReadBytesOptions {
 	/**
 	 * The most bytes to read. A file longer than this is read up to the cap and answered with `truncated: true`.
 	 *
@@ -163,11 +163,11 @@ export interface AtomicFileReadBytesOptions {
 	 */
 	readonly maxBytes: number;
 	/**
-	 * A root the read must stay inside, as {@link AtomicFileReadOptions.confineTo}. Unset, the read is not confined
+	 * A root the read must stay inside, as {@link AtomicFile.ReadOptions.confineTo}. Unset, the read is not confined
 	 * and a symbolic link at the target or above it is followed.
 	 */
 	readonly confineTo?: string;
-	/** `"resolve"` judges a confined read by real paths, as {@link AtomicFileReadOptions.links}. */
+	/** `"resolve"` judges a confined read by real paths, as {@link AtomicFile.ReadOptions.links}. */
 	readonly links?: "resolve";
 }
 
@@ -176,7 +176,7 @@ export interface AtomicFileReadBytesOptions {
  *
  * @public
  */
-export interface AtomicFileBytes {
+export interface Bytes {
 	/** The file's first bytes, at most `maxBytes` of them, exactly as on disk: nothing is decoded or validated. */
 	readonly bytes: Uint8Array;
 	/**
@@ -198,7 +198,7 @@ export interface AtomicFileBytes {
  *
  * @public
  */
-export interface AtomicFilePrefix {
+export interface Prefix {
 	/**
 	 * The file's first bytes, exactly as on disk: at most `maxBytes` of them, and never more than `size`. Nothing is
 	 * decoded or validated.
@@ -222,10 +222,10 @@ export interface AtomicFilePrefix {
 
 /**
  * The step of {@link AtomicFile.readBytes} or {@link AtomicFile.readPrefix} a failure happened in, as
- * {@link AtomicFileBytesError} names it.
+ * {@link AtomicFile.AtomicFileBytesError} names it.
  *
  * @remarks
- * - `"confine"`: under `confineTo`, the same calls and refusals as {@link AtomicFileReadStep}'s `"confine"`.
+ * - `"confine"`: under `confineTo`, the same calls and refusals as {@link AtomicFile.ReadStep}'s `"confine"`.
  * - `"stat"`: the `stat` (or, confined without `links`, `lstat`) that learns what kind of entry the target is, and
  *   the same question asked of the open handle. An absent target is a `NotFound` here.
  * - `"open"`: opening the file for reading.
@@ -233,7 +233,7 @@ export interface AtomicFilePrefix {
  *
  * @public
  */
-export type AtomicFileBytesStep = "confine" | "stat" | "open" | "read";
+export type BytesStep = "confine" | "stat" | "open" | "read";
 
 /**
  * {@link AtomicFile.readBytes} or {@link AtomicFile.readPrefix} failed: `operation` names the step, `path` the target
@@ -244,7 +244,7 @@ export type AtomicFileBytesStep = "confine" | "stat" | "open" | "read";
  * `PermissionDenied` cause whose `module` is `"AtomicFile"` and `method` is `"readBytes"` or `"readPrefix"`, by the
  * rule and with the
  * descriptions {@link AtomicFile.checkReadable} answers as data. An entry that is not a regular file is not this
- * error: it is {@link AtomicFileNotRegularError}.
+ * error: it is {@link AtomicFile.AtomicFileNotRegularError}.
  *
  * @public
  */
@@ -262,7 +262,7 @@ export class AtomicFileBytesError extends Schema.TaggedError<AtomicFileBytesErro
 	 * It tells a file that is not there from a link to nothing. Under `links: "resolve"` a `NotFound` with it set met a
 	 * link, at the target or at a directory above it, whose destination does not exist and would be inside the root;
 	 * without it no link is in the way and the file is only missing. A refusal carries it too when its path does not
-	 * resolve for that reason. It is the first such link on the way, named as {@link AtomicFileAbsent.danglingLink}
+	 * resolve for that reason. It is the first such link on the way, named as {@link AtomicFile.Absent.danglingLink}
 	 * names it. Never set by an unconfined read, which does not look.
 	 */
 	danglingLink: Schema.optionalKey(Schema.String),
@@ -288,7 +288,7 @@ export class AtomicFileBytesError extends Schema.TaggedError<AtomicFileBytesErro
 	 * @remarks
 	 * The answer is {@link AtomicFile.refusalReason} of `cause`.
 	 */
-	get refusalReason(): Option.Option<AtomicFileConfinementReason> {
+	get refusalReason(): Option.Option<ConfinementReason> {
 		return reasonOf(this.cause);
 	}
 
@@ -296,16 +296,16 @@ export class AtomicFileBytesError extends Schema.TaggedError<AtomicFileBytesErro
 	 * Where the link behind the refusal leads, or `None` when this failure is not a refusal or no link caused it.
 	 *
 	 * @remarks
-	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFileLinkLeads} says which refusals carry it.
+	 * The answer is {@link AtomicFile.linkLeads} of `cause`; {@link AtomicFile.LinkLeads} says which refusals carry it.
 	 */
-	get linkLeads(): Option.Option<AtomicFileLinkLeads> {
+	get linkLeads(): Option.Option<LinkLeads> {
 		return linkLeadsOf(this.cause);
 	}
 }
 
 /**
- * {@link AtomicFile.readBytes} or {@link AtomicFile.readPrefix} found something other than a regular file at the target: a directory, a FIFO, a
- * socket, a device or, where links are not followed, a symbolic link.
+ * {@link AtomicFile.readBytes} or {@link AtomicFile.readPrefix} found something other than a regular file at the
+ * target: a directory, a FIFO, a socket, a device or, where links are not followed, a symbolic link.
  *
  * @remarks
  * No byte of the entry was read, and an entry found by the examination before the `open` was not opened, so a FIFO

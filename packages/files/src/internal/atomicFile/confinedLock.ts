@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
-import { AtomicFileLockConflictError } from "../../AtomicFileLock.js";
 import { planConfined, refusing } from "./confinement.js";
+import { AtomicFileLockConflictError } from "./parts/lock.js";
 import type { Refused } from "./refusal.js";
 
 /**

@@ -3,16 +3,16 @@
 
 /**
  * Options for {@link AtomicFile.checkConfined}: the confinement half of
- * {@link AtomicFileOptions}.
+ * {@link AtomicFile.WriteOptions}.
  *
  * @public
  */
-export interface AtomicFileConfineOptions {
-	/** The root the write must stay inside, as {@link AtomicFileOptions.confineTo}. */
+export interface ConfineOptions {
+	/** The root the write must stay inside, as {@link AtomicFile.WriteOptions.confineTo}. */
 	readonly confineTo: string;
 	/**
 	 * `"replace"` accepts a link at the target, which the write would replace,
-	 * as {@link AtomicFileOptions.links}. Unset, a link at the target is
+	 * as {@link AtomicFile.WriteOptions.links}. Unset, a link at the target is
 	 * refused. `"follow"` is a defect, as it is on a confined write.
 	 */
 	readonly links?: "replace";
@@ -41,22 +41,22 @@ export interface AtomicFileConfineOptions {
  *
  * @public
  */
-export interface AtomicFileParentsOptions {
-	/** The root the directories must stay inside, as {@link AtomicFileOptions.confineTo}. */
+export interface ParentsOptions {
+	/** The root the directories must stay inside, as {@link AtomicFile.WriteOptions.confineTo}. */
 	readonly confineTo: string;
 }
 
 /**
- * Options for {@link AtomicFile.checkReadable}: {@link AtomicFileReadOptions}
+ * Options for {@link AtomicFile.checkReadable}: {@link AtomicFile.ReadOptions}
  * with the root required.
  *
  * @public
  */
-export interface AtomicFileReadableOptions {
-	/** The root the read must stay inside, as {@link AtomicFileReadOptions.confineTo}. */
+export interface ReadableOptions {
+	/** The root the read must stay inside, as {@link AtomicFile.ReadOptions.confineTo}. */
 	readonly confineTo: string;
 	/**
-	 * `"resolve"` judges by real paths, as {@link AtomicFileReadOptions.links}.
+	 * `"resolve"` judges by real paths, as {@link AtomicFile.ReadOptions.links}.
 	 * Unset, every link below the root is refused. Any other value is a defect.
 	 */
 	readonly links?: "resolve";
@@ -76,32 +76,32 @@ export interface AtomicFileReadableOptions {
  *
  * @public
  */
-export type AtomicFileRefusalReason = "outside" | "linked-directory" | "resolved-elsewhere" | "linked-target";
+export type RefusalReason = "outside" | "linked-directory" | "resolved-elsewhere" | "linked-target";
 
 /**
  * Why a confined read is refused, as {@link AtomicFile.checkReadable} reports
- * it: every {@link AtomicFileRefusalReason}, which the default read rule
+ * it: every {@link AtomicFile.RefusalReason}, which the default read rule
  * shares with the write, and one of its own.
  *
  * @remarks
  * - `"resolves-outside"`: under `links: "resolve"`, the target's real path is
  *   not strictly below the root's real path, or is the root's real path; or
  *   the target does not exist and where it would land (see
- *   {@link AtomicFileConfinement}'s `wouldResolve`) is not.
+ *   {@link AtomicFile.Confinement}'s `wouldResolve`) is not.
  *
  * Under `links: "resolve"` this is the only reason; without it the four
  * write reasons apply, `"linked-target"` for any link at the target.
  *
  * @public
  */
-export type AtomicFileReadRefusalReason = AtomicFileRefusalReason | "resolves-outside";
+export type ReadRefusalReason = RefusalReason | "resolves-outside";
 
 /**
  * Which confinement rule an operation failed on: what the `refusalReason` of
  * a step error and {@link AtomicFile.refusalReason} answer.
  *
  * @remarks
- * Every {@link AtomicFileReadRefusalReason}, with the meaning it has there,
+ * Every {@link AtomicFile.ReadRefusalReason}, with the meaning it has there,
  * and two that only a running operation meets, so neither
  * {@link AtomicFile.checkConfined} nor {@link AtomicFile.checkReadable}
  * reports them:
@@ -123,7 +123,7 @@ export type AtomicFileReadRefusalReason = AtomicFileRefusalReason | "resolves-ou
  *
  * @public
  */
-export type AtomicFileConfinementReason = AtomicFileReadRefusalReason | "opened-outside" | "changed";
+export type ConfinementReason = ReadRefusalReason | "opened-outside" | "changed";
 
 /**
  * Where the link behind a confinement refusal leads, judged against the
@@ -140,7 +140,7 @@ export type AtomicFileConfinementReason = AtomicFileReadRefusalReason | "opened-
  * landing cannot be found (a link cycle): nothing proves where a later write
  * through it would land.
  *
- * Which refusals carry it, by {@link AtomicFileConfinementReason}:
+ * Which refusals carry it, by {@link AtomicFile.ConfinementReason}:
  *
  * - `"linked-target"`, `"linked-directory"`, `"resolved-elsewhere"`: always,
  *   by the rule above.
@@ -157,21 +157,21 @@ export type AtomicFileConfinementReason = AtomicFileReadRefusalReason | "opened-
  *
  * @public
  */
-export type AtomicFileLinkLeads = "inside" | "outside";
+export type LinkLeads = "inside" | "outside";
 
 /**
  * The answer of {@link AtomicFile.checkConfined} and
  * {@link AtomicFile.checkReadable}: the write or read would act on `path`, or
  * it would be refused. `checkReadable` under `links: "resolve"` has a third
- * answer for an absent target, {@link AtomicFileAbsent}.
+ * answer for an absent target, {@link AtomicFile.Absent}.
  *
  * @typeParam Reason - The refusal reasons the answering check can report:
- * {@link AtomicFileRefusalReason} for `checkConfined`,
- * {@link AtomicFileReadRefusalReason} for `checkReadable`.
+ * {@link AtomicFile.RefusalReason} for `checkConfined`,
+ * {@link AtomicFile.ReadRefusalReason} for `checkReadable`.
  *
  * @public
  */
-export type AtomicFileConfinement<Reason extends string = AtomicFileRefusalReason> =
+export type Confinement<Reason extends string = RefusalReason> =
 	| {
 			/** The write or read would be allowed. */
 			readonly _tag: "Confined";
@@ -197,7 +197,7 @@ export type AtomicFileConfinement<Reason extends string = AtomicFileRefusalReaso
 			 * Absent when an entry exists at the target, a link included: under
 			 * `links: "replace"` a link is the entry the write replaces at `path`.
 			 * Never present under `links: "resolve"`, whose absent target is the
-			 * {@link AtomicFileAbsent} answer instead.
+			 * {@link AtomicFile.Absent} answer instead.
 			 */
 			readonly wouldResolve?: string;
 	  }
@@ -306,7 +306,7 @@ export type AtomicFileConfinement<Reason extends string = AtomicFileRefusalReaso
 			 */
 			readonly danglingLink?: string;
 			/**
-			 * Where the link behind the refusal leads, by {@link AtomicFileLinkLeads}'
+			 * Where the link behind the refusal leads, by {@link AtomicFile.LinkLeads}'
 			 * rule, which says for which `reason` it is present.
 			 *
 			 * @remarks
@@ -315,7 +315,7 @@ export type AtomicFileConfinement<Reason extends string = AtomicFileRefusalReaso
 			 * running operation's refusal carries for the same path, unless the path
 			 * changed between the two.
 			 */
-			readonly linkLeads?: AtomicFileLinkLeads;
+			readonly linkLeads?: LinkLeads;
 	  };
 
 /**
@@ -334,7 +334,7 @@ export type AtomicFileConfinement<Reason extends string = AtomicFileRefusalReaso
  *
  * @public
  */
-export interface AtomicFileAbsent {
+export interface Absent {
 	/** Nothing exists at the target, and it would resolve inside the root. */
 	readonly _tag: "Absent";
 	/**

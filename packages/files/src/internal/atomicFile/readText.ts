@@ -4,12 +4,12 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
-import type { AtomicFileReadOptions, AtomicFileReadStep, AtomicFileText } from "../../AtomicFileRead.js";
-import { AtomicFileReadError } from "../../AtomicFileRead.js";
 import { drain } from "./cappedRead.js";
 import { planConfined, planResolved, refusing, unresolved } from "./confinement.js";
 import type { Replaced } from "./openedFile.js";
 import { checkOpened, movedSince, replaced, settle, twiceIfReplaced } from "./openedFile.js";
+import type { ReadOptions, ReadStep, Text } from "./parts/read.js";
+import { AtomicFileReadError } from "./parts/read.js";
 import type { Refused } from "./refusal.js";
 import { danglingLinkOf } from "./refusal.js";
 import { validateRead } from "./validate.js";
@@ -17,15 +17,15 @@ import { validateRead } from "./validate.js";
 /** The body and the span of {@link AtomicFile.readText}, which `update` reads its target with too. */
 export const readText: (
 	target: string,
-	options?: AtomicFileReadOptions,
-) => Effect.Effect<AtomicFileText, AtomicFileReadError, FileSystem.FileSystem | Path.Path> = Effect.fn(
+	options?: ReadOptions,
+) => Effect.Effect<Text, AtomicFileReadError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 	"effected.files.AtomicFile.readText",
-)(function* (target: string, options?: AtomicFileReadOptions) {
+)(function* (target: string, options?: ReadOptions) {
 	const confineTo: unknown = options?.confineTo;
 	const links: unknown = options?.links;
 	yield* validateRead("AtomicFile.readText", confineTo, links);
 	const fs = yield* FileSystem.FileSystem;
-	const at = <A, R>(operation: AtomicFileReadStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+	const at = <A, R>(operation: ReadStep, effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
 		Effect.mapError(effect, (cause) =>
 			AtomicFileReadError.make({ operation, path: target, cause, ...danglingLinkOf(cause) }),
 		);

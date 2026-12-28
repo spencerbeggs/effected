@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { AtomicFileReadError, AtomicFileWriteError } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Cause, Effect, Exit, Layer, Option, Path, PlatformError } from "effect";
 import { ManagedSection } from "../src/index.js";
@@ -327,8 +327,8 @@ describe("ManagedSection", () => {
 						return;
 					}
 					assert.strictEqual(error.operation, "read");
-					assert.instanceOf(error.cause, AtomicFileReadError);
-					if (!(error.cause instanceof AtomicFileReadError)) {
+					assert.instanceOf(error.cause, AtomicFile.AtomicFileReadError);
+					if (!(error.cause instanceof AtomicFile.AtomicFileReadError)) {
 						return;
 					}
 					assert.strictEqual(error.cause.operation, "decode");
@@ -353,7 +353,7 @@ describe("ManagedSection", () => {
 						return;
 					}
 					assert.strictEqual(error.operation, "write");
-					assert.instanceOf(error.cause, AtomicFileWriteError);
+					assert.instanceOf(error.cause, AtomicFile.AtomicFileWriteError);
 				}),
 			);
 		});

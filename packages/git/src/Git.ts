@@ -1,4 +1,4 @@
-import { AtomicFile } from "@effected/files";
+import * as AtomicFile from "@effected/files/AtomicFile";
 import { ByteOrderMark } from "@effected/source";
 import { unveiled, veil } from "@effected/telemetry";
 import * as ByteSize from "effect/ByteSize";
