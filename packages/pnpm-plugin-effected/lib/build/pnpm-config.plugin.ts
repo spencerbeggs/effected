@@ -377,8 +377,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@effected/sbom": {
-					dependency: "^0.25.2",
-					peer: { value: "^0.25.0", strategy: "lock-minor" },
+					dependency: "^0.26.0",
+					peer: { value: "^0.26.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@effected/schema-org": {
