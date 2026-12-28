@@ -1,4 +1,6 @@
-import { Cause, Effect, Predicate } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 
 // A span ends with the exit of the effect it wraps, and a tracer may inspect or serialize that exit object, not only
 // render its message. So a veiled span never wraps the real result: `veil`, applied inside the span, swaps the success

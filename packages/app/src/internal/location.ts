@@ -1,6 +1,8 @@
 import type { AppDirKind } from "@effected/xdg";
 import { AppDirs, AppDirsError } from "@effected/xdg";
-import { Effect, FileSystem, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { badFilename, badSubdir } from "./filename.js";
 
 /** The app directories a database file may live in. */

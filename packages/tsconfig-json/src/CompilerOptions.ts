@@ -20,7 +20,8 @@
 //     one ("decodes enum values case-insensitively" / "rejects an unknown
 //     enum value").
 
-import { Schema, SchemaTransformation } from "effect";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /**
  * Case-insensitive literal-union decode; canonical lowercase encode. Module-

@@ -10,7 +10,15 @@
 import { DependencyResolutionError, WorkspaceResolver } from "@effected/npm";
 import { PackageJsonFormat } from "@effected/package-json";
 import { sealSpan } from "@effected/telemetry";
-import { Context, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import { WORKSPACE_DISCOVERY_KEY } from "./internal/discoveryKey.js";
 import type { EnumerationFailureKind } from "./internal/enumerate.js";
 import { enumerate } from "./internal/enumerate.js";

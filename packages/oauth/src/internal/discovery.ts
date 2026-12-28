@@ -1,9 +1,10 @@
 // Finding an issuer's endpoints in the metadata it publishes.
 
 import { sealSpan } from "@effected/telemetry";
-import type { Duration } from "effect";
-import { Effect, Schema } from "effect";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
+import * as Schema from "effect/Schema";
 import { addressesOf, checkEndpoints, checkIssuer, metadataError } from "./endpoints.js";
 import { send } from "./request.js";
 

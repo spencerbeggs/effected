@@ -18,7 +18,7 @@
 // The `format` range-filter posture still diverges: this module and toml use
 // owning-node/expression intersection, yaml requires edits fully within range.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A single path segment: a `number` for child indices in the node tree, or a

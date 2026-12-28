@@ -1,5 +1,9 @@
 import { AtomicFile } from "@effected/files";
-import { Effect, FileSystem, Option, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import type { ActionConfig } from "../config/ActionConfig.js";
 import { PersistPathError } from "./ActionErrors.js";
 

@@ -1,7 +1,14 @@
 import { LineSplitter } from "@effected/source";
-import type { Cause } from "effect";
-import { Context, Effect, Fiber, Layer, References, Runtime, Stdio, Stream } from "effect";
 import { McpSchema } from "effect/ai";
+import type * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as References from "effect/References";
+import * as Runtime from "effect/Runtime";
+import * as Stdio from "effect/Stdio";
+import * as Stream from "effect/Stream";
 
 /**
  * The line-length cap core's stdio NDJSON decoder applies, with the same

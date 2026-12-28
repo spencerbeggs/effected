@@ -1,9 +1,14 @@
 import { CatalogResolver } from "@effected/npm";
 import { causeMessage, unveiled, veil } from "@effected/telemetry";
-import type { FileSystem, Path } from "effect";
-import { Cause, Effect, Exit, Option, Schema } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import type * as FileSystem from "effect/FileSystem";
 import * as Fs from "effect/FileSystem";
+import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 import * as PathService from "effect/Path";
+import * as Schema from "effect/Schema";
 import type { Plugin } from "rolldown";
 import type { BundlerPhase } from "./BundlerError.js";
 import { BundlerError } from "./BundlerError.js";

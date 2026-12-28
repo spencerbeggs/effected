@@ -1,6 +1,7 @@
 import type { NpmWorkspacePatternsError, PackageLockDocument } from "@effected/npm";
 import { NpmWorkspacePatterns } from "@effected/npm";
-import { Effect, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import { LockfileImporter } from "../LockfileImporter.js";
 import { ResolvedPackage } from "../ResolvedPackage.js";
 import type { LockfileFields, ParseFailure, WorkspaceEntry } from "./shared.js";

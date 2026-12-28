@@ -1,7 +1,14 @@
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
 import { errorTypeOf, sealSpan } from "@effected/telemetry";
-import type { Duration } from "effect";
-import { Cause, Context, DateTime, Effect, Layer, Option, PubSub, Schema } from "effect";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import { bytesToUtf8, utf8ToBytes } from "./Bytes.js";

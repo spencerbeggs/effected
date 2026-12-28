@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { PnpmMajor, PnpmSettingUnset } from "../PnpmSetting.js";
 
 // What pnpm hands an `updateConfig` hook for a setting no source sets. pnpm

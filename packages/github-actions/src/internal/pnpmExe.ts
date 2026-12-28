@@ -10,9 +10,10 @@
 // `@pnpm/exe.*` package), never by major version. A pnpm artifact
 // declaring none is not provisionable.
 
-import { Option, Result } from "effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Hex from "effect/encoding/Hex";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 
 /** The prefix every native-binary package name carries. @internal */
 export const PNPM_EXE_PREFIX = "@pnpm/exe.";

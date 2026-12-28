@@ -9,7 +9,13 @@ import { CatalogResolver, DependencySpecifier, WorkspaceResolver } from "@effect
 import type { InvalidVersionError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
 import { sealSpan, unveiled, veil } from "@effected/telemetry";
-import { Effect, Function as Fn, HashMap, Option, Pipeable, Schema, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Fn from "effect/Function";
+import * as HashMap from "effect/HashMap";
+import * as Option from "effect/Option";
+import * as Pipeable from "effect/Pipeable";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Dependency } from "./Dependency.js";
 import { DevEnginesSchema } from "./DevEngines.js";
 import { Funding } from "./Funding.js";

@@ -17,7 +17,10 @@ import type {
 } from "@effected/engine/schema";
 import { ConfigLoader, Report, SchemaRun, SchemastoreConfigLoadError } from "@effected/engine/schema";
 import { sealSpan } from "@effected/telemetry";
-import { Cause, DateTime, Effect, Option } from "effect";
+import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { fromSchemaRun, initialSchema, reduceSchema } from "../../render/from/schema.js";
 import { runLive } from "../live.js";
 import type { CommandServices, ConflictingLevelError } from "../output.js";

@@ -1,7 +1,10 @@
 import { observeExit, observeSpawn } from "@effected/telemetry";
-import type { Duration, PlatformError } from "effect";
-import { Clock, Effect, Stream } from "effect";
+import * as Clock from "effect/Clock";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Stream from "effect/Stream";
 import { spawns } from "./metrics.js";
 
 /**

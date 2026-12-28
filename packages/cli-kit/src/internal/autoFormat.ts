@@ -1,6 +1,7 @@
 import type { AudienceKind } from "@effected/env";
 import { CurrentRuntimeEnv } from "@effected/env";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 /**
  * Whether the environment says the program runs under GitHub Actions, whose runner reads workflow commands out of

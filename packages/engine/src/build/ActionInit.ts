@@ -5,8 +5,13 @@ import { EffectedConfigSchema } from "@effected/bundler";
 import { AtomicFile } from "@effected/files";
 import { ErrorText, PathContainment } from "@effected/kit";
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { NotAPackageError } from "./BuildRun.js";
 
 /**

@@ -1,8 +1,11 @@
 import { HttpRedaction } from "@effected/crypto";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Redacted, Result, Schema } from "effect";
 import type { Signature } from "effect/crypto";
+import * as Effect from "effect/Effect";
 import { Jwks as CoreJwks, Jws as CoreJws, Jwt as CoreJwt } from "effect/jose";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { fatalUtf8 } from "./internal/bytes.js";
 import { asymmetricAlgorithms, keySetFor, makeState, toJwtError } from "./internal/jose.js";
 import { observeVerification } from "./internal/metrics.js";

@@ -1,5 +1,9 @@
-import type { Cause } from "effect";
-import { Effect, Layer, Option, Queue, Terminal } from "effect";
+import type * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Terminal from "effect/Terminal";
 
 /**
  * One key press for {@link TestTerminal}.

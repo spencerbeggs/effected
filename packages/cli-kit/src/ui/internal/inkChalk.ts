@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 
 /**
  * A chalk colour level: 0 none, 1 basic, 2 256 colours, 3 truecolor.

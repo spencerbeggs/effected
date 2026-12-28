@@ -7,8 +7,9 @@
 // the host default rather than a failure, so merely composing a layer outside
 // Actions never fails.
 
-import type { Path } from "effect";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 import type { ActionEnvironmentShape } from "../ActionEnvironment.js";
 
 /** The runner's operating system in Node's spelling. */

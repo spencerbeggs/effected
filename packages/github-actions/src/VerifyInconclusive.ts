@@ -1,4 +1,4 @@
-import { Data } from "effect";
+import * as Data from "effect/Data";
 
 /**
  * What a `verify` fails with to say "I could not check this entry": the call fails, and the entry is kept.

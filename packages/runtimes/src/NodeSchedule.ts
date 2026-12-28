@@ -1,7 +1,11 @@
 // The Node.js release schedule and the lifecycle phases derived from it.
 
 import { sealSpan } from "@effected/telemetry";
-import { DateTime, Effect, Option, Order, Schema } from "effect";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Order from "effect/Order";
+import * as Schema from "effect/Schema";
 
 /**
  * Lifecycle phase of a Node.js major release line.

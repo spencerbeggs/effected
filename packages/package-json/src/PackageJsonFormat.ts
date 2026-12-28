@@ -27,7 +27,10 @@ import type { JsoncPath } from "@effected/jsonc";
 import { JsoncEdit, JsoncModifier } from "@effected/jsonc";
 import { ByteOrderMark } from "@effected/source";
 import { causeMessage, sealSpan } from "@effected/telemetry";
-import { Effect, Predicate, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { detectIndent, renderJson, resolveIndent, sortKeys } from "./internal/format.js";
 
 /**

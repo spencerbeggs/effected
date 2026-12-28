@@ -12,7 +12,7 @@
 // member), not lifted from folklore (pnpm's macOS store is NOT the Linux XDG
 // path).
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The package managers the default-cache table has a row for.

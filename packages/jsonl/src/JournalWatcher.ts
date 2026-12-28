@@ -1,5 +1,8 @@
-import type { Effect, PlatformError, Scope, Stream } from "effect";
-import { Context } from "effect";
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
+import type * as Scope from "effect/Scope";
+import type * as Stream from "effect/Stream";
 
 /**
  * The service shape behind {@link JournalWatcher}.

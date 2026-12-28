@@ -1,5 +1,5 @@
-import type { Duration } from "effect";
-import { Context } from "effect";
+import * as Context from "effect/Context";
+import type * as Duration from "effect/Duration";
 
 /**
  * Per-scope options applied to every `git` spawn a {@link Git} member makes

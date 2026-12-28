@@ -1,4 +1,11 @@
-import { Cause, Context, Effect, Exit, Layer, Logger, Option, Tracer } from "effect";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
+import * as Tracer from "effect/Tracer";
 
 /**
  * One error of a failure, as an OTLP exporter would ship it: the input of a {@link TelemetryRedactor}.

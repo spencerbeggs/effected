@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { Bool, Str, StringArray, UnknownRecord, entry } from "./schemas.js";
 
 /** The settings `docs/settings/other.md` documents, and `savePeer`, the `pnpm add` switch beside `saveExact` and `savePrefix`. */

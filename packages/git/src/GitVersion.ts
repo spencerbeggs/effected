@@ -1,4 +1,6 @@
-import { Option, Order, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Order from "effect/Order";
+import * as Schema from "effect/Schema";
 
 /**
  * A git release as `major.minor.patch`, parsed from `git version` output.

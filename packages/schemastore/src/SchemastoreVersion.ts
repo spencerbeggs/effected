@@ -1,4 +1,5 @@
-import { Option, Predicate } from "effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import { VERSION, VERSION_STAMP } from "./internal/version.js";
 
 /**

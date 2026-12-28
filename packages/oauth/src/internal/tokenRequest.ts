@@ -1,6 +1,6 @@
 // One form with secrets in it, posted to the issuer once.
-import type { Duration } from "effect";
-import { Effect } from "effect";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
 import { HttpClientRequest } from "effect/http";
 import { OAuthRequestFailed } from "../OAuthError.js";

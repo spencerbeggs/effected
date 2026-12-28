@@ -26,7 +26,8 @@
 // runtime while `TsEnumCodec` type-imports it back — a conceptual inversion and
 // a `noImportCycles` risk. This module imports both; nothing imports it.
 
-import { Schema, SchemaTransformation } from "effect";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { CompilerOptions } from "./CompilerOptions.js";
 import { TsEnumCodec } from "./TsEnumCodec.js";
 

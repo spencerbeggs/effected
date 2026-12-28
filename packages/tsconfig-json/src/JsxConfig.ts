@@ -7,7 +7,8 @@
 // them there). `"preserve"` and `"react-native"` leave JSX untransformed, so
 // they project to `Option.none()` alongside an absent `jsx`.
 
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { CompilerOptions } from "./CompilerOptions.js";
 
 /**

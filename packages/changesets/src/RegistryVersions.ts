@@ -1,7 +1,10 @@
 import type { NpmConfig, RegistryReadError } from "@effected/npm";
 import { NpmRegistry } from "@effected/npm";
 import { sealSpan } from "@effected/telemetry";
-import { Context, Effect, Layer, Option } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
 /**
  * The {@link RegistryVersions} service shape.

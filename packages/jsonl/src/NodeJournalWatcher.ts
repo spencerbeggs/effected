@@ -3,8 +3,14 @@
 
 import * as NFS from "node:fs";
 import type * as Jsonl from "@effected/jsonl";
-import type { Scope, Stream as StreamType } from "effect";
-import { Cause, Effect, Layer, PlatformError, Queue, Stream } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
+import * as Queue from "effect/Queue";
+import type * as Scope from "effect/Scope";
+import type * as StreamType from "effect/Stream";
+import * as Stream from "effect/Stream";
 import { JournalWatcher } from "./JournalWatcher.js";
 
 /** The `SystemErrorTag` an errno code maps to, after core's Node filesystem mapping. */

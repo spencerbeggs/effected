@@ -1,4 +1,5 @@
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /**
  * One object in a listing: a `Contents` entry of a `ListBucketResult`.

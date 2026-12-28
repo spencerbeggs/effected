@@ -7,7 +7,7 @@
 // Leaf module: imports only `effect`. The scanner constructs these, value
 // stringify prints them, and the corpus harness compares them.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /** Zero-pad `value` to `width` digits (never truncates a wider value). */
 function pad(value: number, width: number): string {

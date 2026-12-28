@@ -1,9 +1,16 @@
 import { GlobPattern, GlobSet } from "@effected/glob";
 import { unveiled, veil } from "@effected/telemetry";
 import { PosixPath } from "@effected/walker";
-import { Context, Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Schema from "effect/Schema";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import type { BlobTransferError, FileBlobTransfer } from "./BlobTransfer.js";
 import type { CacheKey } from "./CacheKey.js";

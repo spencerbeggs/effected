@@ -1,6 +1,8 @@
-import type { Schema } from "effect";
-import { Effect, Layer, Option } from "effect";
+import * as Effect from "effect/Effect";
 import { HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Schema from "effect/Schema";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import { BlobEnvelope } from "./BlobEnvelope.js";
 import type { BlobStoreShape, StoredBlob } from "./BlobStore.js";

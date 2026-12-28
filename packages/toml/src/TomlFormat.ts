@@ -19,7 +19,9 @@
 
 import { ByteOrderMark, LineEnding } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { TomlErrorCodeRaw } from "./internal/diagnostics.js";
 import { isRawTomlError } from "./internal/diagnostics.js";
 import { MAX_NESTING_DEPTH, isGuardExceeded } from "./internal/limits.js";

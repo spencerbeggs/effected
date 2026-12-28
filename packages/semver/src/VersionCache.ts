@@ -1,5 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import { Context, Effect, Layer, Option, Ref, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import type { InvalidRangeError, RangeOptions } from "./Range.js";
 import { Range } from "./Range.js";
 import { SemVer } from "./SemVer.js";

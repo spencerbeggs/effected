@@ -1,7 +1,9 @@
 // What a confinement refusal is: the one place that builds the `PlatformError` a
 // refusal fails with, and the readers that take its rule and its link back out.
 
-import { Option, PlatformError, Predicate } from "effect";
+import * as Option from "effect/Option";
+import * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
 import type { AtomicFileConfinementReason, AtomicFileLinkLeads } from "../../AtomicFileConfinement.js";
 
 /** What an error says about a refusal: the rule, and the sentence. */

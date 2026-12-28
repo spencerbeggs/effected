@@ -1,8 +1,14 @@
 import type { AudienceKind, ColorLevel, StreamEnv } from "@effected/env";
 import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
-import type { Effect, Layer, LogLevel, Stdio, Terminal } from "effect";
-import { ConfigProvider, Layer as LayerModule, Option } from "effect";
+import * as ConfigProvider from "effect/ConfigProvider";
 import type { CliOutput } from "effect/cli";
+import type * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
+import * as LayerModule from "effect/Layer";
+import type * as LogLevel from "effect/LogLevel";
+import * as Option from "effect/Option";
+import type * as Stdio from "effect/Stdio";
+import type * as Terminal from "effect/Terminal";
 import type { CliHelpFlags } from "./CliColor.js";
 import { CliInteractive } from "./CliInteractive.js";
 import type { CliLinks, EditorLinks } from "./CliLinks.js";

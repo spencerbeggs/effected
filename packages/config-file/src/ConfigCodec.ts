@@ -1,6 +1,7 @@
 import type { SourceDiagnostic } from "@effected/source";
-import type { Effect } from "effect";
-import { Option, Schema } from "effect";
+import type * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 	typeof value === "object" && value !== null;

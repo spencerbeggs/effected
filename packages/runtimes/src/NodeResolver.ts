@@ -2,8 +2,14 @@
 
 import type { InvalidRangeError } from "@effected/semver";
 import { sealSpan } from "@effected/telemetry";
-import { Context, DateTime, Effect, Layer, Option, Ref, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import type { GitHubReleaseFeedError } from "./GitHub.js";
 import { nodeDefaults, nodeScheduleDefaults } from "./internal/defaults/node.js";
 import { buildNodeReleases, fetchNodeReleases, fetchNodeSchedule } from "./internal/feeds.js";

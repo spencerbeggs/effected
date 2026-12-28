@@ -1,6 +1,12 @@
-import type { PlatformError } from "effect";
-import { Cause, Clock, Effect, Exit, Metric, Option, Result } from "effect";
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
 import type { ChildProcessSpawner } from "effect/process";
+import * as Result from "effect/Result";
 
 /**
  * How a spawn ended, the value of the `exit_class` tag.

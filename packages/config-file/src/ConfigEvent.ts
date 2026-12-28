@@ -1,4 +1,8 @@
-import { Context, Effect, Layer, PubSub, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
 
 /**
  * A reference to one configuration source that contributed to a load.

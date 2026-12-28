@@ -1,6 +1,14 @@
-import { Context, Duration, Effect, Layer, Option, Schema, Scope, Stream, SubscriptionRef } from "effect";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as Layer from "effect/Layer";
 import { NetAddress } from "effect/net";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { walkAncestors } from "./internal/ancestors.js";
 import type { OtlpExportedLog, OtlpExportedSpan, OtlpRequest } from "./OtlpCapture.js";
 import { exportedLogs, exportedSpans, pathOf } from "./OtlpCapture.js";

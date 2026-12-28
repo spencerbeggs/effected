@@ -19,7 +19,7 @@
 
 import type { Image, ImageReference, MarkdownNode } from "@effected/markdown";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import type { LintContext } from "../LintContext.js";
 import { contentInContainers } from "./containers.js";
 import { paragraphBreaks } from "./directives.js";

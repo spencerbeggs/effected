@@ -5,7 +5,7 @@
 // edits to the text.
 
 import { ByteOrderMark, LineEnding } from "@effected/source";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { LintDiagnostic } from "../LintDiagnostic.js";
 import { PositionMapping } from "../PositionMapping.js";
 import { LINE_BREAK } from "./line-endings.js";

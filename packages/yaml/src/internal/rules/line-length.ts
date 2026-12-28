@@ -2,7 +2,7 @@
 // a line can only be shortened by reflowing content, and reflowing is
 // formatting, not fixing.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { YamlRule } from "../../YamlLintRule.js";
 import { StyleFloor, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
 import { nonNegativeIntegerOption } from "./util.js";

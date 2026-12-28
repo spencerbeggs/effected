@@ -5,7 +5,10 @@
 // src/lib.rs`), with the name rule from `package-name/src/lib.rs`.
 
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
 /**
  * Why an {@link OverrideKey} could not be parsed.

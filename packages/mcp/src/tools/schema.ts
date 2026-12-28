@@ -8,8 +8,14 @@ import { ConfigLoader, SchemaRun, SchemaRunResult, SchemaValidate, ValidateRepor
 import type { ExclusiveTimeout } from "@effected/kit";
 import { Exclusive } from "@effected/kit";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
-import { Cause, Effect, FileSystem, Option, Path, Ref, Schema } from "effect";
 import { Tool } from "effect/ai";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import { findRoot, inside } from "../root.js";
 
 const CONFIG_DESCRIPTION =

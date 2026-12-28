@@ -1,5 +1,6 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import type { ConfigDependencyLock } from "./ConfigDependencyLock.js";
 import { readPnpmConfigDependencies, readPnpmPackageManager } from "./internal/pnpmEnv.js";
 import type { ParseFailure } from "./internal/shared.js";

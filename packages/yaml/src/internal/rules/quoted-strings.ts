@@ -8,7 +8,7 @@
 // quote character of the target style in the content, no tag/anchor on the
 // node); otherwise the diagnostic ships without a fix.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { YamlEdit } from "../../YamlEdit.js";
 import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";

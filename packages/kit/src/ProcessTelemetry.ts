@@ -1,4 +1,8 @@
-import { Effect, Layer, Logger, ManagedRuntime, References } from "effect";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as References from "effect/References";
 import { TelemetryRedaction } from "./TelemetryRedaction.js";
 
 const SECOND_SERVER =

@@ -1,6 +1,6 @@
 // What a store can say before a sign-in begins. The public service has no such step: `protection` answers for a file that
 // is there, and asks the keychain also where a plain file would do.
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import type { TokenStoreError, TokenStoreShape } from "../TokenStore.js";
 
 /**

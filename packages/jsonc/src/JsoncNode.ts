@@ -8,7 +8,8 @@
 // (`toValue`) is a pure total function per the package Effect-wrapping
 // policy.
 
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 
 /**

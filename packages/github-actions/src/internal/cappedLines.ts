@@ -1,5 +1,5 @@
 import { LineSplitter } from "@effected/source";
-import { Stream } from "effect";
+import * as Stream from "effect/Stream";
 
 /**
  * What a piece of a cut line starts with: every piece after the first, so a reader sees where the line was cut and that

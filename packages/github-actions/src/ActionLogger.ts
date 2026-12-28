@@ -1,27 +1,26 @@
 import type { AnnotationProperties } from "@effected/github-commands";
 import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
 import { observeExit, observeSpawn } from "@effected/telemetry";
-import type { Cause, PlatformError } from "effect";
-import {
-	Cause as CauseModule,
-	Clock,
-	Console,
-	Context,
-	Deferred,
-	Duration,
-	Effect,
-	Exit,
-	Fiber,
-	Inspectable,
-	Layer,
-	LogLevel,
-	Logger,
-	References,
-	Schema,
-	Stream,
-} from "effect";
+import type * as Cause from "effect/Cause";
+import * as CauseModule from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Console from "effect/Console";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Inspectable from "effect/Inspectable";
+import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as LogLevel from "effect/LogLevel";
+import type * as PlatformError from "effect/PlatformError";
 import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner, CommandLine } from "effect/process";
+import * as References from "effect/References";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import * as CappedLines from "./internal/cappedLines.js";
 import { causeReason } from "./internal/causeReason.js";

@@ -26,7 +26,13 @@
 import { CorepackIntegrityHash } from "@effected/npm";
 import { Range, SemVer } from "@effected/semver";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Exit, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import type { DevEngine } from "./DevEngines.js";
 
 /**

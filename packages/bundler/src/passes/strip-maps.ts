@@ -2,8 +2,11 @@
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
 import type { DescendError } from "@effected/walker";
 import { descend } from "@effected/walker";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Result } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 
 /** `.d.ts.map` / `.d.cts.map` at any depth, dot-directories included. */
 const STRIPPABLE_MAPS = Result.getOrThrow(

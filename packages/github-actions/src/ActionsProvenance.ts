@@ -1,6 +1,7 @@
 import { SlsaProvenance } from "@effected/sbom";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { ActionEnvironment } from "./ActionEnvironment.js";
 import type { OidcTokenError } from "./OidcTokenIssuer.js";
 import { OidcTokenIssuer } from "./OidcTokenIssuer.js";

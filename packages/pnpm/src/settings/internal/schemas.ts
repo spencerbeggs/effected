@@ -2,7 +2,11 @@
 // entry. Not exported from the `./settings` entry: an entry's `schema` is the
 // public surface, these are how the areas spell it.
 
-import { Effect, Option, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { booleanFromValue, integerFromValue, unsignedFromValue } from "../../internal/coerce.js";
 import type { PnpmSetting, PnpmSettingEnvFormat, PnpmSettingKind, PnpmSettingLocation } from "../PnpmSetting.js";
 import { deprecationOf } from "./deprecations.js";

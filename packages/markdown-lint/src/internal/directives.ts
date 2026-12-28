@@ -8,7 +8,7 @@
 // or the front matter is no directive: micromark never reads one there.
 
 import type { MarkdownNode } from "@effected/markdown";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { LintContext } from "../LintContext.js";
 import { contentInContainers, flowNodes } from "./containers.js";
 import { mathFlowLines } from "./math-flow.js";

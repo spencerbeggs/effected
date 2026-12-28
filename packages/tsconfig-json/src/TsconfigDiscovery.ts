@@ -1,6 +1,8 @@
 import { Walker } from "@effected/walker";
-import type { FileSystem, Option } from "effect";
-import { Effect, Path } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Option from "effect/Option";
+import * as Path from "effect/Path";
 
 /**
  * Options for {@link TsconfigDiscovery.findNearest}.

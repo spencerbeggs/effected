@@ -12,7 +12,8 @@
 // modules' business.
 
 import { ByteOrderMark } from "@effected/source";
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { scanRawFence } from "./internal/blocks/frontmatter.js";
 import { contentStart } from "./internal/preprocess.js";
 import { FrontmatterFormat } from "./MarkdownNode.js";

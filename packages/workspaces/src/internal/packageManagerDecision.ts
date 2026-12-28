@@ -15,7 +15,9 @@
 // depend on this — it reads `package.json#workspaces` for any root.
 
 import { PackageManager } from "@effected/package-json";
-import { Option, Predicate, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 /** The marker FILES the decision may ask about, in the order it asks. */
 export const MARKER_FILES = [

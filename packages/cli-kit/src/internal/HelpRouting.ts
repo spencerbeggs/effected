@@ -1,6 +1,8 @@
 import { TerminalEnv } from "@effected/env";
-import { Console, Effect, Option } from "effect";
+import * as Console from "effect/Console";
 import { CliOutput } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import type { CliHelpFlags } from "../CliColor.js";
 
 /**

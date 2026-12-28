@@ -26,8 +26,9 @@
 // that same first failure, so a name with two problems names the one git
 // would have hit first.
 
-import type { SchemaAST } from "effect";
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import type * as SchemaAST from "effect/SchemaAST";
 
 /**
  * The rule a ref name breaks, named for git's own check.

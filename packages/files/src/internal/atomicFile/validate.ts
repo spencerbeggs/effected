@@ -1,6 +1,6 @@
 // The options every `AtomicFile` entry point refuses as a defect.
 
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 
 /** The options every entry point rejects as a defect. */
 export const validate = (method: string, confineTo: unknown, given: unknown): Effect.Effect<void> => {

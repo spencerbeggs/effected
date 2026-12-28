@@ -1,6 +1,12 @@
-import type { Stdio as StdioModule, Terminal as TerminalModule } from "effect";
-import { Context, Effect, Layer, Option, Stdio, Terminal } from "effect";
+import * as Context from "effect/Context";
 import type { TerminalCapabilities } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as StdioModule from "effect/Stdio";
+import * as Stdio from "effect/Stdio";
+import type * as TerminalModule from "effect/Terminal";
+import * as Terminal from "effect/Terminal";
 import type { ColorLevel } from "./ColorLevel.js";
 import { colorDepth, colorKeys } from "./internal/colorDepth.js";
 import { normalizeEnv, readEnv } from "./internal/envRecord.js";

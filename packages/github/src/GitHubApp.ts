@@ -1,25 +1,23 @@
 import { Jwt, JwtKey } from "@effected/jwt";
 import { sealSpan } from "@effected/telemetry";
-import type { Scope } from "effect";
-import {
-	Cause,
-	Clock,
-	Context,
-	DateTime,
-	Deferred,
-	Duration,
-	Effect,
-	Layer,
-	Option,
-	Redacted,
-	Ref,
-	Result,
-	Schema,
-	Semaphore,
-	Stream,
-} from "effect";
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import { Signature } from "effect/crypto";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import { HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 import type { GitHubClientShape } from "./GitHubClient.js";
 import { GitHubClient, makeClientShape, resolveApiVersion } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";

@@ -14,8 +14,16 @@
 import * as NFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeUrl from "node:url";
-import type { PlatformError as PlatformErrorNs } from "effect";
-import { BigInt as BI, ByteSize, Effect, FileSystem, Layer, Option, Path, PlatformError, Stream } from "effect";
+import * as BI from "effect/BigInt";
+import * as ByteSize from "effect/ByteSize";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformErrorNs from "effect/PlatformError";
+import * as PlatformError from "effect/PlatformError";
+import * as Stream from "effect/Stream";
 import { errnoTag } from "./internal/errno.js";
 
 type PlatformErrorType = PlatformErrorNs.PlatformError;

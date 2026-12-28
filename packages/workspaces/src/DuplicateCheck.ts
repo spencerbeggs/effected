@@ -15,7 +15,7 @@
 // or "(" would re-introduce the format knowledge this module exists without.
 
 import type { Lockfile, ResolvedPackage } from "@effected/lockfiles";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { indexInstances, rootInstances } from "./internal/roots.js";
 
 /** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */

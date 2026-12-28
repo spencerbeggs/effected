@@ -1,8 +1,12 @@
 import { HttpRedaction, SigV4 } from "@effected/crypto";
-import type { Redacted, Schema } from "effect";
-import { DateTime, Effect, Layer, Option } from "effect";
 import { Digest, Mac } from "effect/crypto";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
+import type * as Schema from "effect/Schema";
 import type { ActionOutputs } from "./ActionOutputs.js";
 import { BlobEnvelope } from "./BlobEnvelope.js";
 import type { BlobStoreShape, StoredBlob } from "./BlobStore.js";

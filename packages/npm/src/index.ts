@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-import { Layer } from "effect";
+import * as Layer from "effect/Layer";
 import { CatalogResolver } from "./CatalogResolver.js";
 import { WorkspaceResolver } from "./WorkspaceResolver.js";
 

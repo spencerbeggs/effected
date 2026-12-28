@@ -3,8 +3,11 @@
 // created under the same rules. Its checks answer data; only `refusing` and
 // `makeParentsConfined` fail with a refusal.
 
-import type { FileSystem, Path, PlatformError } from "effect";
-import { Effect, Result } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 import type {
 	AtomicFileConfinement,
 	AtomicFileConfinementReason,

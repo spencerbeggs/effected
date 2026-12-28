@@ -2,9 +2,16 @@ import type { SigV4Credentials } from "@effected/crypto";
 import { HttpRedaction, SigV4 } from "@effected/crypto";
 import { HttpMetrics, HttpTracing } from "@effected/http";
 import { sealSpan } from "@effected/telemetry";
-import { Context, DateTime, Effect, Layer, Option, Redacted, Result, Stream } from "effect";
+import * as Context from "effect/Context";
 import type { Digest, Mac } from "effect/crypto";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Stream from "effect/Stream";
 import type { S3Address } from "./internal/address.js";
 import {
 	bucketPath,

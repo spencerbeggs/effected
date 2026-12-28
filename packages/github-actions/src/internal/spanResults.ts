@@ -1,4 +1,8 @@
-import { Cause, Context, Exit, Layer, Tracer } from "effect";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Tracer from "effect/Tracer";
 
 /**
  * `layer` with the tracer it installs, if any, handed no live value in the exit a span ends with. A success holds

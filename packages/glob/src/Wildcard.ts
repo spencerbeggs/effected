@@ -9,7 +9,7 @@
 // exponent, while the simulation costs at most pattern tokens × candidate code
 // points, and consecutive stars collapse to one token.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * Options for {@link Wildcard.compile}. Invalid options are a wiring error and

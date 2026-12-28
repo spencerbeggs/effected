@@ -6,7 +6,7 @@
 // the shape. The media-type constants are therefore written out rather than
 // re-exported from `@sigstore/bundle`.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The Sigstore bundle media type this package produces.

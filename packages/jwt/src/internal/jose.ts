@@ -7,10 +7,11 @@
 // `Jwks` service so `verifyWithKeySet` does the parsing, the algorithm
 // allowlist and the signature check.
 
-import type { Duration } from "effect";
-import { Effect, Schema } from "effect";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import type { Jws as CoreJws } from "effect/jose";
 import { Jwk as CoreJwk, Jwks as CoreJwks, JoseError } from "effect/jose";
+import * as Schema from "effect/Schema";
 import type { Jwk } from "../Jwk.js";
 import { JwtError } from "../JwtError.js";
 import type { VerificationKey } from "../JwtKey.js";

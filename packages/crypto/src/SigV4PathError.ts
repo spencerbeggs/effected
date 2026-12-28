@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A SigV4 request path holds a segment that is exactly `.` or `..`, so it

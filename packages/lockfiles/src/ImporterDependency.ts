@@ -1,5 +1,5 @@
 import { DependencyField, DependencySpecifier } from "@effected/npm";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * One declared dependency of one workspace importer, as the lockfile records it.

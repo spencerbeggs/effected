@@ -1,5 +1,7 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { EXTENSIONS, ImageFormat, ImageMimeTypeSchema, MIME_TYPES } from "./ImageFormat.js";
 import { ImageParseError } from "./ImageParseError.js";
 import { readAvif } from "./internal/avif.js";

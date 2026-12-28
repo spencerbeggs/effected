@@ -1,8 +1,11 @@
-import { Clock, Duration, Effect, Layer } from "effect";
+import * as Clock from "effect/Clock";
 import { Digest } from "effect/crypto";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import { Base64Url } from "effect/encoding";
 import type { HttpBody, HttpClientRequest } from "effect/http";
 import { HttpClient, HttpClientError, HttpClientResponse, UrlParams } from "effect/http";
+import * as Layer from "effect/Layer";
 import { addressesOf, isSecure, isSecureEndpoint } from "./internal/endpoints.js";
 import type { OAuthEndpoints } from "./OAuthClient.js";
 

@@ -1,4 +1,4 @@
-import type { JsonSchema } from "effect";
+import type * as JsonSchema from "effect/JsonSchema";
 
 /**
  * One JSON-RPC 2.0 frame as an MCP test client sees it.

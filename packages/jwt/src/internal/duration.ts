@@ -2,7 +2,8 @@
 // is zero, not `None`, so a raw non-finite number is refused before the
 // conversion; an infinite `Duration` is refused after it.
 
-import { Duration, Option } from "effect";
+import * as Duration from "effect/Duration";
+import * as Option from "effect/Option";
 
 /**
  * The milliseconds `input` names, or `undefined` when it is unparseable or

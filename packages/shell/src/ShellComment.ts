@@ -1,6 +1,6 @@
 // A `#` comment: never a word, never an argument.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A comment, from an unquoted `#` at the start of a word to the end of its

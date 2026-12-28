@@ -6,9 +6,13 @@ import { CliInteractive, CliRuntime, Doc, Glyphs, Render } from "@effected/cli-k
 import { StepSummary } from "@effected/engine/schema";
 import type { TerminalEnv } from "@effected/env";
 import { Audience } from "@effected/env";
-import type { FileSystem, Path } from "effect";
-import { Console, Effect, Option, Schema } from "effect";
+import * as Console from "effect/Console";
 import { Flag } from "effect/cli";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import { renderLines } from "../render/Lines.js";
 import type { Level, RunView, Setting } from "../render/RunView.js";
 import { renderSummary } from "../render/Summary.js";

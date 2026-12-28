@@ -8,7 +8,17 @@
 // below. Nothing platform-shaped is imported here.
 
 import { unveil, veil } from "@effected/telemetry";
-import { Clock, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Random, Redacted, Result } from "effect";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Random from "effect/Random";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import type { MachineConfig, MachineOutcome, Request, Responses } from "./internal/runOnceMachine.js";
 import { runOnceMachine, validate } from "./internal/runOnceMachine.js";
 import { describe } from "./internal/spawnCause.js";

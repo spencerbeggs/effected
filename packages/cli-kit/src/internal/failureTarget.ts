@@ -1,8 +1,12 @@
 import type { AudienceShape } from "@effected/env";
 import { Audience, TerminalEnv } from "@effected/env";
 import { CommandNeutralizer } from "@effected/github-commands";
-import type { Cause } from "effect";
-import { Config, Context, Effect, MutableRef, Option } from "effect";
+import type * as Cause from "effect/Cause";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as MutableRef from "effect/MutableRef";
+import * as Option from "effect/Option";
 import { CliFailure } from "../CliFailure.js";
 import { CliLinks } from "../CliLinks.js";
 import { CliTheme } from "../CliTheme.js";

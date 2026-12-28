@@ -1,6 +1,10 @@
 import type { HttpBodyTooLargeError } from "@effected/http";
 import { sealSpan } from "@effected/telemetry";
-import { ByteSize, Context, Effect, Layer, Schema } from "effect";
+import * as ByteSize from "effect/ByteSize";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import { downloadOf } from "./internal/downloads.js";

@@ -4,7 +4,7 @@
 // tsconfig names its base and file set by the canonical path tsgo looks projects up by, so these names must be the
 // native ones. They name host-disk files tsgo reads, so no provided filesystem can stand in for them.
 import { realpathSync } from "node:fs";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 
 /**
  * The host's realpath(3) of `path`, failing with whatever `realpathSync.native` throws.

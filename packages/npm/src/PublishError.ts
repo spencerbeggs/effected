@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { PNPM_PROVENANCE_FLOOR } from "./internal/pnpmFloor.js";
 import { isCommandError, tail, withheldText } from "./internal/resolverOutput.js";
 

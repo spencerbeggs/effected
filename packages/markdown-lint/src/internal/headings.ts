@@ -3,7 +3,7 @@
 // top-level blocks the title rules read.
 
 import type { Heading, MarkdownNode } from "@effected/markdown";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { LintContext } from "../LintContext.js";
 import { codeBlockLines } from "./code-blocks.js";
 import { flowNodes } from "./containers.js";

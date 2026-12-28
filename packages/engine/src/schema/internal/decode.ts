@@ -1,8 +1,8 @@
 // The decode helpers the loader and the runner share, so a forged config and
 // an unreadable catalog slice report their Schema issues in one spelling.
 
-import type { Result } from "effect";
-import { Schema } from "effect";
+import type * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
 /**
  * JSON text to an untyped value, failing typed (never throwing) on text that

@@ -15,7 +15,7 @@
 // treat absent and undefined members alike). Unspanned: the facades own any
 // span.
 
-import { Result } from "effect";
+import * as Result from "effect/Result";
 
 /**
  * What the walk refused, and where: `path` is JSON-pointer-like (`""` is the root).

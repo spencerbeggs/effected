@@ -1,7 +1,11 @@
 import type { AudienceKind, ColorLevel } from "@effected/env";
 import { TerminalEnv } from "@effected/env";
-import { Config, Context, Effect, Layer, Option } from "effect";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
 import { Prompt } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import type { GlyphSet } from "./Glyphs.js";
 import { Glyphs } from "./Glyphs.js";
 import { openSequence, paintStyle } from "./internal/ansi.js";

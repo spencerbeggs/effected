@@ -5,7 +5,8 @@
 import { ByteOrderMark } from "@effected/source";
 import type { YamlStringifyOptions } from "@effected/yaml";
 import { YamlDocument, YamlMap, YamlPair, YamlScalar } from "@effected/yaml";
-import { Predicate, Result } from "effect";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
 
 type Mapping = Record<string, unknown>;
 type Same = (a: unknown, b: unknown) => boolean;

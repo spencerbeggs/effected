@@ -1,7 +1,8 @@
 import type { DurationWordsOptions, UntrustedTextSpan } from "@effected/kit";
 import { DurationWords, ErrorText, UntrustedText } from "@effected/kit";
 import { EditDistance } from "@effected/source";
-import { Duration, Option } from "effect";
+import * as Duration from "effect/Duration";
+import * as Option from "effect/Option";
 import { displayWidth, graphemes, isEscapeOnly, stripAnsi } from "./internal/displayWidth.js";
 
 /**

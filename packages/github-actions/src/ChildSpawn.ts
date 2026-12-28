@@ -1,6 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import type { Duration, PlatformError, Scope } from "effect";
-import { Effect, FileSystem, Path } from "effect";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import type * as Scope from "effect/Scope";
 import type { RunnerFileName, WithheldVariables, WithholdOptions } from "./ChildEnv.js";
 import { ChildEnv } from "./ChildEnv.js";
 

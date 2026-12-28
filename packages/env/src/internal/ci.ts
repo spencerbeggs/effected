@@ -1,7 +1,7 @@
 // CI detection from a pure env record. The provider set and its detection variables are transcribed from std-env
 // 4.3.0 (dist/index.mjs), minus the rows std-env itself marks `ci: false` and the runtime hosts listed below; the run
 // coordinates are each provider's documented build variables.
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { CiName } from "../CiName.js";
 import type { Env } from "./types.js";
 

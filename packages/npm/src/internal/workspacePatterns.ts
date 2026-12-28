@@ -8,7 +8,7 @@
 // rows and "the parser": a row is one directory the matcher is asked about.
 
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { NpmWorkspacePatternsError } from "../NpmWorkspacePatternsError.js";
 
 /**

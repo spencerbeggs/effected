@@ -28,7 +28,9 @@
 // honestly advertises the strategy's requirements. That capture, shared by two
 // call sites, is why this stays a helper rather than an inline call.
 
-import { Duration, Effect, Exit } from "effect";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 
 /**
  * Capture `effect`'s requirements now; return a gated effect that runs it at

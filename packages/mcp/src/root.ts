@@ -3,7 +3,10 @@
 import { PathContainment } from "@effected/kit";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
 import { Walker } from "@effected/walker";
-import { Effect, FileSystem, Option, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 
 /** The nearest pnpm workspace, otherwise the nearest git checkout, otherwise where the server started. */
 export const findRoot = (cwd: string) =>

@@ -6,20 +6,18 @@
 import type { EffectedConfigError } from "@effected/bundler";
 import { EffectedConfigFile, PersistTarget } from "@effected/bundler";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import type { Duration } from "effect";
-import {
-	Deferred,
-	Effect,
-	FiberMap,
-	FileSystem,
-	Layer,
-	Option,
-	Path,
-	PlatformError,
-	Queue,
-	Semaphore,
-	Stream,
-} from "effect";
+import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FiberMap from "effect/FiberMap";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Queue from "effect/Queue";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 import { NotAnActionError } from "./ActionRun.js";
 import type { NotAPackageError } from "./BuildRun.js";
 import { readPackageName, workspaceRootOf } from "./BuildRun.js";

@@ -10,7 +10,7 @@
 // workerd-safe `./schema` entry, whose graph must not reach discovery's
 // filesystem, YAML and package-manager modules.
 
-import { Context } from "effect";
+import * as Context from "effect/Context";
 import type { WorkspaceDiscovery, WorkspaceDiscoveryShape } from "../WorkspaceDiscovery.js";
 
 /** The key string `WorkspaceDiscovery` is declared with, shared so the two handles cannot drift. */

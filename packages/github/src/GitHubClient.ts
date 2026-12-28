@@ -1,7 +1,14 @@
 import { sealSpan } from "@effected/telemetry";
-import type { Redacted } from "effect";
-import { Clock, Config, Context, Effect, Layer, Option, Schema, Stream } from "effect";
+import * as Clock from "effect/Clock";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import { HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { GitHubError } from "./GitHubError.js";
 import type { GraphQLDocument } from "./GraphQL.js";
 import { GitHubGraphQLError } from "./GraphQL.js";

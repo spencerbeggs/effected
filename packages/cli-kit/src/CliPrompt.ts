@@ -1,7 +1,11 @@
-import type { Cause } from "effect";
-import { Context, Effect, Layer, Queue, Terminal } from "effect";
+import type * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
 import type { Param } from "effect/cli";
 import { CliConfig, GlobalFlag, Prompt } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Terminal from "effect/Terminal";
 import { Cancelled } from "./Cancelled.js";
 import { CliInteractive } from "./CliInteractive.js";
 import { answerWithoutPerson } from "./internal/fallbackAnswer.js";

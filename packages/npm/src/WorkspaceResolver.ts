@@ -8,7 +8,11 @@
 // dependency edge runs `CatalogResolver -> WorkspaceResolver` one way and
 // `noImportCycles` stays satisfied.
 
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /**
  * Raised when a `catalog:` or `workspace:` specifier cannot be resolved

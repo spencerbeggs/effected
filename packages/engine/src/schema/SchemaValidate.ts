@@ -10,8 +10,16 @@ import type { InstanceValidatorError, SchemastoreConfig } from "@effected/schema
 import { InstanceValidator } from "@effected/schemastore";
 import { ByteOrderMark, LineIndex } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, JsonPointer, Option, Path, Predicate, Result, Schema, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as JsonPointer from "effect/JsonPointer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { AjvInstanceValidator } from "./AjvInstanceValidator.js";
 import type { ConfigNotFoundError, SchemastoreConfigLoadError } from "./ConfigLoader.js";
 import { ConfigLoader } from "./ConfigLoader.js";

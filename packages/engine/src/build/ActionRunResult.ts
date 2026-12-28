@@ -1,5 +1,5 @@
 import { ActionBuildResult, GroupSize } from "@effected/bundler";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * One action build's answer: the verdict a front end maps to an exit code or returns as data, and what the build did.

@@ -17,9 +17,11 @@
 // toJSON) are opt-in per value kind and inert for plain JSON input.
 
 import { causeMessage, sealSpan } from "@effected/telemetry";
-import { Effect, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
+import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 
 /**

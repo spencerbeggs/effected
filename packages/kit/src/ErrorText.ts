@@ -1,5 +1,7 @@
 import { causeMessage } from "@effected/telemetry";
-import { Cause, Exit, Predicate } from "effect";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Predicate from "effect/Predicate";
 
 /** One value as error text: its cause chain's messages, else `describe`. */
 const text = (value: unknown): string => causeMessage(value) ?? describe(value);

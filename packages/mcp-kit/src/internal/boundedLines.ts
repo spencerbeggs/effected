@@ -3,7 +3,7 @@
 // no MCP peer reads, so it is reported once and dropped rather than cut.
 import type { LineOverflow } from "@effected/source";
 import { LineSplitter } from "@effected/source";
-import { Stream } from "effect";
+import * as Stream from "effect/Stream";
 import { ToolFailure } from "../ToolFailure.js";
 import { MAX_FRAME_LENGTH } from "./StdinFrames.js";
 

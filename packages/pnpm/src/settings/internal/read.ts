@@ -4,7 +4,9 @@
 
 import type { PnpmSettings } from "@effected/pnpm";
 import { PnpmSettingsError } from "@effected/pnpm";
-import { Option, Result, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { integerFromText } from "../../internal/coerce.js";
 import type { PnpmSetting, PnpmSettingLocation } from "../PnpmSetting.js";
 

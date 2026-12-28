@@ -1,5 +1,7 @@
-import type { FileSystem, PlatformError } from "effect";
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 
 /**
  * The file in a cached entry that records what its install verified, shared by `ToolInstaller`'s `provision*` calls

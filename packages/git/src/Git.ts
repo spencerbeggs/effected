@@ -1,25 +1,23 @@
 import { AtomicFile } from "@effected/files";
 import { ByteOrderMark } from "@effected/source";
 import { unveiled, veil } from "@effected/telemetry";
-import {
-	ByteSize,
-	Clock,
-	Config,
-	Context,
-	DateTime,
-	Duration,
-	Effect,
-	FileSystem,
-	Layer,
-	Option,
-	Path,
-	PlatformError,
-	Result,
-	Schema,
-	SynchronizedRef,
-} from "effect";
+import * as ByteSize from "effect/ByteSize";
+import * as Clock from "effect/Clock";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { dual } from "effect/Function";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SynchronizedRef from "effect/SynchronizedRef";
 import { ConflictMarker } from "./ConflictMarker.js";
 import { conflictMarkerKind } from "./conflict-marker.js";
 import type {

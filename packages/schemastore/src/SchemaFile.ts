@@ -5,7 +5,13 @@
 
 import { AtomicFile } from "@effected/files";
 import { sealSpan } from "@effected/telemetry";
-import { Context, Effect, FileSystem, Layer, Path, Result, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { CanonicalJsonError, CanonicalJsonOptions } from "./CanonicalJson.js";
 import type { SchemaChange } from "./DocumentDiff.js";
 import { DocumentDiff } from "./DocumentDiff.js";

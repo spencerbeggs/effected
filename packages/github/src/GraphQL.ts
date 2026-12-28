@@ -1,5 +1,8 @@
 import { HttpRedaction } from "@effected/crypto";
-import { Effect, Option, Schema, Stream } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import type { GitHubClientShape } from "./GitHubClient.js";
 import { retryAfterMillisFrom } from "./internal/headers.js";
 import type { PageSource } from "./internal/paginate.js";

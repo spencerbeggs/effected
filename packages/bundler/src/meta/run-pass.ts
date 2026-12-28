@@ -1,5 +1,8 @@
-import type { FileSystem, PlatformError } from "effect";
-import { Cause, Effect, Path } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import { resolveNextVersions as realResolveNextVersions } from "../changesets/next-versions.js";
 import type { DeclarationsMode } from "../config/BuildConfig.js";
 import type { OwnSpecifiers } from "../dts/export-graph.js";

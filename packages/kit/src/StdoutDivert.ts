@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
-import type { LogLevel, Scope } from "effect";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
+import type * as LogLevel from "effect/LogLevel";
+import type * as Scope from "effect/Scope";
 
 /**
  * Anything with a Node-shaped `write`: a stream (Node's `process.stdout` and

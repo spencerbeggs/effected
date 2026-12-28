@@ -1,4 +1,5 @@
-import { Duration, Schema } from "effect";
+import * as Duration from "effect/Duration";
+import * as Schema from "effect/Schema";
 
 /** A secret that the set's own JSON encoding refuses to write. */
 const Secret = Schema.Redacted(Schema.String, { disallowJsonEncode: true });

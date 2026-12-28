@@ -1,7 +1,9 @@
 import { win32 } from "node:path";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Schema from "effect/Schema";
 import { isSecure } from "./internal/endpoints.js";
 import { Platform, SystemRoot } from "./internal/platform.js";
 

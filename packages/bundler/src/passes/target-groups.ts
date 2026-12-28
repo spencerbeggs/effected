@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SemVer } from "@effected/semver";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 
 /**
  * A build group id: "dev" or any prod byte-variant id (e.g. "npm", "github", a custom key).

@@ -29,7 +29,9 @@
 // `NestingDepthExceeded` diagnostic and ends, never a defect and never a
 // stream failure (the yaml visitor's diagnostics-as-events precedent).
 
-import { Data, Option, Stream } from "effect";
+import * as Data from "effect/Data";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import { MarkdownDiagnostic } from "./MarkdownDiagnostic.js";
 import type { MarkdownPath } from "./MarkdownEdit.js";

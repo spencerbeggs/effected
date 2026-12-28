@@ -5,8 +5,12 @@
 import { ActionInit, ActionInitResult, ActionRun, ActionRunResult } from "@effected/engine/build";
 import type { Exclusive, ExclusiveTimeout } from "@effected/kit";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
-import { Cause, Effect, FileSystem, Path, Schema } from "effect";
 import { Tool } from "effect/ai";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import { findRoot, inside } from "../root.js";
 import type { PackageToolOptions } from "./package.js";
 import { platformErrorHint } from "./package.js";

@@ -1,8 +1,9 @@
 import { Hash } from "@effected/crypto";
-import { Effect, Redacted } from "effect";
 import type { Digest } from "effect/crypto";
 import { SecureRandom } from "effect/crypto";
+import * as Effect from "effect/Effect";
 import { Base64Url } from "effect/encoding";
+import * as Redacted from "effect/Redacted";
 
 const challengeOf = (verifier: Redacted.Redacted<string>): Effect.Effect<string, never, Digest.Digest> =>
 	Hash.digest({ algorithm: "SHA-256", message: Redacted.value(verifier), encoding: "base64url" });

@@ -8,7 +8,10 @@
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Redacted, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { requireFrom, requireResolve, toPath } from "./internal/anchor.js";
 import { errorCode, errorCodeField } from "./internal/errorCode.js";
 import { dynamicImport } from "./internal/importer.js";

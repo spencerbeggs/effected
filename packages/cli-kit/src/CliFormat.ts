@@ -1,6 +1,7 @@
 import type { Audience, TerminalEnv } from "@effected/env";
-import { Console, Effect } from "effect";
+import * as Console from "effect/Console";
 import { Flag } from "effect/cli";
+import * as Effect from "effect/Effect";
 import type { CliLinks } from "./CliLinks.js";
 import type { CliTheme } from "./CliTheme.js";
 import type { Document } from "./Doc.js";

@@ -1,7 +1,7 @@
 // The one door to the live frame. `../render/LiveView.js` imports Ink and React, so it is imported here, dynamically,
 // and only for a run a person is watching.
 
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import type { RunView } from "../render/RunView.js";
 
 /** A walk, and the view its progress draws. */

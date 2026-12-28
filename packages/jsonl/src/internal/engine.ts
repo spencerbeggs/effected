@@ -5,23 +5,24 @@
 // is what keeps the engine free of casts.
 
 import { sealSpan } from "@effected/telemetry";
-import type { Duration as DurationType, PlatformError, Scope, Take } from "effect";
-import {
-	ByteSize,
-	Channel,
-	DateTime,
-	Deferred,
-	Duration,
-	Effect,
-	Exit,
-	FileSystem,
-	Option,
-	PubSub,
-	Result,
-	Semaphore,
-	Stream,
-	SubscriptionRef,
-} from "effect";
+import * as ByteSize from "effect/ByteSize";
+import * as Channel from "effect/Channel";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import type * as DurationType from "effect/Duration";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
+import * as PubSub from "effect/PubSub";
+import * as Result from "effect/Result";
+import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import type * as Take from "effect/Take";
 import type { EnvelopeUnion, Frame } from "../Envelope.js";
 import { Envelope, completeResult, frameResult } from "../Envelope.js";
 import { JournalWatcher } from "../JournalWatcher.js";

@@ -7,8 +7,12 @@
 // and an edge to it would give every consumer of this package the `glob` peer.
 
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import { Attr } from "./internal/telemetry.js";
 
 /**

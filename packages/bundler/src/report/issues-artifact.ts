@@ -1,5 +1,9 @@
-import type { PlatformError } from "effect";
-import { Clock, Effect, FileSystem, Path, Schema } from "effect";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import type { BuildReport } from "./schema.js";
 import { DiagnosticEntry } from "./schema.js";
 

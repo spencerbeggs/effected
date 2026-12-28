@@ -1,8 +1,10 @@
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import type { NpmConfig } from "@effected/npm";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, FileSystem, Layer } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import type { HttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
 import type { PackageManagerRules } from "./internal/originDispatcher.js";
 import { OriginDispatcher, hasUnusableProxy, transportFiles } from "./internal/originDispatcher.js";
 import { NpmTransportError } from "./NpmTransportError.js";

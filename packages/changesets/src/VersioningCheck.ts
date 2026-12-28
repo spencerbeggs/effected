@@ -1,6 +1,7 @@
 import type { VersioningConfig } from "@effected/pnpm";
 import type { WorkspacePackage } from "@effected/workspaces";
-import { Result, Schema } from "effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { VersioningError } from "./errors.js";
 import { checkPnpm } from "./internal/pnpmPlan.js";
 

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { Bool, Str, StringArray, Unsigned, entry } from "./schemas.js";
 
 /** The network, proxy and request settings (`docs/settings/network.md`), the registry keys an `.npmrc` also carries, and `scope`, the default scope of `pnpm login`. */

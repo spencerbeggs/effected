@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { ClosingKeyword } from "./IssueReferences.js";
 import { CLOSING_KEYWORDS } from "./IssueReferences.js";
 

@@ -61,7 +61,8 @@
  * cannot drift.
  */
 
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 // The vscode-json-languageservice extension set (exact names).
 const VSCODE_KEYWORDS = new Set([

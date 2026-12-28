@@ -1,4 +1,4 @@
-import { Graph } from "effect";
+import * as Graph from "effect/Graph";
 import type { AtomRegistry } from "effect/reactivity";
 import type { SnapshotNode } from "../FactGraph.js";
 

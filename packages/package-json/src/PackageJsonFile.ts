@@ -9,19 +9,17 @@ import { AtomicFile } from "@effected/files";
 import type { JsoncPath } from "@effected/jsonc";
 import { ByteOrderMark } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import {
-	Context,
-	Effect,
-	FileSystem,
-	Layer,
-	Option,
-	Path,
-	PlatformError,
-	Predicate,
-	Result,
-	Schema,
-	SchemaIssue,
-} from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { substituteEveryStar, substituteFirstStar } from "./internal/exports.js";
 import type { PackageFormatOptions } from "./Package.js";
 import { Package, PackageDecodeError } from "./Package.js";

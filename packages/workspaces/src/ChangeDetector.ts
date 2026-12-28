@@ -9,7 +9,10 @@
 import { OutputVeil } from "@effected/commands";
 import type { GitCommandError, NotARepositoryError, UnknownRefError } from "@effected/git";
 import { Git } from "@effected/git";
-import { Context, Effect, Layer, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { DependencyGraph } from "./DependencyGraph.js";
 import { veiledGit } from "./internal/catalogVeil.js";
 import { Attr } from "./internal/telemetry.js";

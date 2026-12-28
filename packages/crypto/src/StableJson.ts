@@ -1,4 +1,4 @@
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { STRICT_MAX_DEPTH, strictText } from "./internal/canonical.js";
 import { StableJsonError } from "./StableJsonError.js";
 

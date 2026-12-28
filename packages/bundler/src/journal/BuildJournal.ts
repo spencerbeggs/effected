@@ -4,8 +4,14 @@
 import type { AppendError, JournalWatcher } from "@effected/jsonl";
 import { Journal, JsonlEvent } from "@effected/jsonl";
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { BuildIssuesSchema, PlainDiagnosticSchema } from "../report/issues-artifact.js";
 
 /** Each journal's place under the workspace root. */

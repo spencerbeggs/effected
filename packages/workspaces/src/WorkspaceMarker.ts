@@ -2,7 +2,7 @@
 // facade. Kept apart from `WorkspaceRoot.ts` so the sync module does not reach
 // `@effected/walker` or the service through it.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A file that marks a workspace root: a `pnpm-workspace.yaml`, or a

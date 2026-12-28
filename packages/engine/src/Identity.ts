@@ -1,6 +1,7 @@
 import { DistributionField } from "@effected/kit";
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
 import effectPackage from "effect/package.json" with { type: "json" };
+import * as Schema from "effect/Schema";
 
 /**
  * What the `effected` tool reports about itself.

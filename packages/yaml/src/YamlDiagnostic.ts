@@ -14,7 +14,7 @@
 
 import type { SourceIndex } from "@effected/source";
 import { LineIndex } from "@effected/source";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import {
 	YAML_COMPOSE_ERROR_CODES,
 	YAML_LEX_ERROR_CODES,

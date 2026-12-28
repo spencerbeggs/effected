@@ -1,5 +1,7 @@
-import type { ConfigProvider } from "effect";
-import { Config, Effect, Option } from "effect";
+import * as Config from "effect/Config";
+import type * as ConfigProvider from "effect/ConfigProvider";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import type { Env } from "./types.js";
 
 /**

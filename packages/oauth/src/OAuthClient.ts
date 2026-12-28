@@ -1,6 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import { Clock, Context, Duration, Effect, Redacted } from "effect";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import { HttpClient } from "effect/http";
+import * as Redacted from "effect/Redacted";
 import { errorCodeOf, tokensOf } from "./internal/answer.js";
 import { callbackIssuerOf, expectIssuer } from "./internal/callbackIssuer.js";
 import { discover } from "./internal/discovery.js";

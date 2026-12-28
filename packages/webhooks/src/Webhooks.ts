@@ -1,5 +1,6 @@
-import type { Duration } from "effect";
-import { DateTime, Effect } from "effect";
+import * as DateTime from "effect/DateTime";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import { checkFresh, DEFAULT_TOLERANCE as defaultTolerance } from "./internal/verify.js";
 import type { WebhookPreset, WebhookVerificationError } from "./WebhookVerificationError.js";
 

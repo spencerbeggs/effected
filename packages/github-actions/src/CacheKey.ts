@@ -2,7 +2,12 @@ import { StableJson } from "@effected/crypto";
 import { GlobSet } from "@effected/glob";
 import { sealSpan } from "@effected/telemetry";
 import { descend } from "@effected/walker";
-import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { MAX_KEY_LENGTH } from "./internal/cacheKeyLimits.js";
 import { sha256, sha256Hex } from "./internal/digest.js";
 

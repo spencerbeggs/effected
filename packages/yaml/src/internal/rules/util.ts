@@ -1,7 +1,7 @@
 // Shared rule helpers: span queries over the eager token array, the
 // scalar walk the style rules share, and the bounded numeric option schema.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { LintLine, YamlLintContext } from "../../YamlLintRule.js";
 import type { YamlNode, YamlScalar } from "../../YamlNode.js";
 import { YamlScalar as Scalar, YamlMap, YamlSeq } from "../../YamlNode.js";

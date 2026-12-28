@@ -1,6 +1,9 @@
 import { TerminalEnv } from "@effected/env";
-import { Config, Effect, Layer, Option } from "effect";
+import * as Config from "effect/Config";
 import { TerminalCapabilities } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
 /**
  * Installs core's `TerminalCapabilities` from the ambient `TerminalEnv`, through `TerminalEnv.capabilities`, so core's

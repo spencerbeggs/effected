@@ -1,4 +1,7 @@
-import { Effect, FileSystem, Option, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 
 /** The manifest fields the build reads of another package; none is trusted to have its type. */
 export interface PackageManifest {

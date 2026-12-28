@@ -1,5 +1,10 @@
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import type { GitConfigEditError, GitConfigParseError } from "./GitConfig.js";
 import { GitConfig } from "./GitConfig.js";
 import { serializeHeader, serializeValue } from "./internal/config.js";

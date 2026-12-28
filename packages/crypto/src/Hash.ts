@@ -1,5 +1,5 @@
-import { Effect } from "effect";
 import { Digest } from "effect/crypto";
+import * as Effect from "effect/Effect";
 import type { HmacEncoding, HmacMessage, HmacStringEncoding } from "./Hmac.js";
 import { messageBytes } from "./internal/bytes.js";
 import { encodeBytes } from "./internal/encoding.js";

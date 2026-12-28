@@ -1,4 +1,5 @@
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { ActionConfig } from "./ActionConfig.js";
 
 // Every `title`, `description`, `default`, `examples` and `x-taplo` below is

@@ -1,6 +1,6 @@
 // A heredoc body: the input text a `<<` or `<<-` redirection feeds a command.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { removeContinuations } from "./internal/raw.js";
 import { ShellExpansionPart } from "./ShellWordPart.js";
 

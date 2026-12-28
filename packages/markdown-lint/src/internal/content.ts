@@ -5,7 +5,8 @@
 import type { MarkdownNode } from "@effected/markdown";
 import { Mdast } from "@effected/markdown";
 import { ByteOrderMark } from "@effected/source";
-import { Option, Result } from "effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import type { LintDiagnostic } from "../LintDiagnostic.js";
 import { applyFixes } from "./apply-fixes.js";
 import type { ParseSettings } from "./host.js";

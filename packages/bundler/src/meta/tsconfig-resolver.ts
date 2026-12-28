@@ -1,7 +1,8 @@
 // packages/tsdown-plugins/src/meta/tsconfig-resolver.ts
 import { PortableTsconfig, TsconfigLoader } from "@effected/tsconfig-json";
-import type { FileSystem } from "effect";
-import { Effect, Path } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { existsLikeNode } from "../internal/exists.js";
 import { TsconfigResolveError } from "../TsconfigResolveError.js";
 

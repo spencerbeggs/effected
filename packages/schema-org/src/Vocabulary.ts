@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import {
 	DOMAIN_PROPERTIES,
 	PROPERTY_INDEX,

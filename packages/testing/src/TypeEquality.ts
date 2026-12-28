@@ -1,4 +1,4 @@
-import type { Types } from "effect";
+import type * as Types from "effect/Types";
 
 /**
  * The constraint {@link assertSame} puts on its type arguments when they differ, so the compiler's error names both:

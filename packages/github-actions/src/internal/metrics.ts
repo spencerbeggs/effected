@@ -1,6 +1,6 @@
 import type { HttpInstruments } from "@effected/http";
 import type { SpawnInstruments } from "@effected/telemetry";
-import { Metric } from "effect";
+import * as Metric from "effect/Metric";
 
 /**
  * Metric instruments this package emits.

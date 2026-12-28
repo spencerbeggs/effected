@@ -1,8 +1,10 @@
 import type { ReleaseContext } from "@effected/changesets";
 import { ChangesetConfig, ReleasePlan } from "@effected/changesets";
 import { WorkspaceDiscovery, Workspaces } from "@effected/workspaces";
-import type { FileSystem, Path } from "effect";
-import { Effect, Result } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
+import * as Result from "effect/Result";
 
 /**
  * Result of resolving next release versions for a workspace.

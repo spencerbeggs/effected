@@ -1,5 +1,5 @@
-import { Effect } from "effect";
 import { CliError, Prompt } from "effect/cli";
+import * as Effect from "effect/Effect";
 
 /**
  * The parameter a fallback stands in for, and its default when there is no one to ask: the shape of

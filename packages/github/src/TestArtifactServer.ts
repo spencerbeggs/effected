@@ -1,5 +1,6 @@
-import { Effect, Layer } from "effect";
+import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import * as Layer from "effect/Layer";
 
 /**
  * What a {@link TestArtifactServer} does with one request for an artifact.

@@ -7,7 +7,9 @@
 // and `SchemaValidator`, which compose through `R` for free. A service would
 // add a layer to wire for no capability the consumer does not already have.
 
-import { Effect, Option, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { CanonicalJsonError } from "./CanonicalJson.js";
 import { DocumentDiff } from "./DocumentDiff.js";
 import { DocumentLint } from "./DocumentLint.js";

@@ -12,7 +12,12 @@
 
 import { SemVer } from "@effected/semver";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Exit, Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { CorepackIntegrityHash } from "./IntegrityHash.js";
 
 /**

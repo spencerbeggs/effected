@@ -16,7 +16,7 @@
 // timestamp is an argument, and so is the copyright year.
 
 import type { Package, Person } from "@effected/package-json";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import type { ComponentType } from "./SbomDocument.js";
 import { Component, Contact, ExternalReference, SbomMetadata, Supplier } from "./SbomDocument.js";
 

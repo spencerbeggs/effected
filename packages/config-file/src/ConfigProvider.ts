@@ -1,5 +1,7 @@
-import type { Context, Layer } from "effect";
-import { ConfigProvider, Effect } from "effect";
+import * as ConfigProvider from "effect/ConfigProvider";
+import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
 import type { ConfigCodecError } from "./ConfigCodec.js";
 import type { ConfigFileShape, ConfigLoadError } from "./ConfigFile.js";
 

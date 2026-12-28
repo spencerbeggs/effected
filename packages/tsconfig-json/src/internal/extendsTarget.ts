@@ -14,8 +14,11 @@
 
 import { Jsonc } from "@effected/jsonc";
 import { Walker } from "@effected/walker";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 
 /** Conditions honored in an `exports` condition object, plus the always-eligible `default`. */
 const CONDITIONS = new Set(["require", "types", "node"]);

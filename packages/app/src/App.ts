@@ -1,8 +1,9 @@
 import type { Cache, CacheError, Store, StoreError, StoreMigrationError } from "@effected/store";
 import type { AppDirsError, AppDirsOptions, XdgEnvError } from "@effected/xdg";
 import { AppDirs, Xdg } from "@effected/xdg";
-import type { FileSystem, Path } from "effect";
-import { Layer } from "effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as Path from "effect/Path";
 import type { AppCacheOptions } from "./AppCache.js";
 import { AppCache } from "./AppCache.js";
 import type { AppStoreOptions } from "./AppStore.js";

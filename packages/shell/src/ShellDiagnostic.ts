@@ -1,7 +1,7 @@
 // The diagnostic a parse records about input it could not finish. Never a
 // failure: a script is always produced, and its diagnostics say what was odd.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { SHELL_DIAGNOSTIC_CODES } from "./internal/raw.js";
 
 /**

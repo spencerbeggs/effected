@@ -1,5 +1,6 @@
 import { LockfileDocumentError } from "@effected/npm";
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The lowest pnpm `lockfileVersion` read. Older lockfiles record resolution

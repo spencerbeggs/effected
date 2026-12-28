@@ -1,4 +1,4 @@
-import { Runtime } from "effect";
+import * as Runtime from "effect/Runtime";
 
 /**
  * The failure `LspStdio.launch` re-raises after reporting a failed server on

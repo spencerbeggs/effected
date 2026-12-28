@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * Raised when a `workspaces` field cannot be read the way npm reads it: it

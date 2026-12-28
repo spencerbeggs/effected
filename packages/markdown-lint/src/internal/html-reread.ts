@@ -6,7 +6,7 @@
 
 import type { Code, MarkdownNode } from "@effected/markdown";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { CONTAINERS } from "./containers.js";
 
 const reparseOptions = MarkdownParseOptions.make({ dialect: "gfm", frontmatter: false });

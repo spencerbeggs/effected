@@ -4,8 +4,12 @@
 import { HttpRedaction, Sha256Hex } from "@effected/crypto";
 import { HttpMetrics, ResponseBody } from "@effected/http";
 import { sealSpan } from "@effected/telemetry";
-import { Duration, Effect, Option, Schedule, Schema } from "effect";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import { HttpClient } from "effect/http";
+import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import { outbound, outboundClient } from "./internal/metrics.js";
 import { shownUrl } from "./internal/shownUrl.js";
 

@@ -1,6 +1,6 @@
 // A `( … )` group: a subshell's span in the source and the group it sits in.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * One `( … )` group of a script: a subshell, so a `cd` inside it changes

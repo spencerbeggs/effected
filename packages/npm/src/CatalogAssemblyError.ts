@@ -9,7 +9,7 @@
 // import cycle (`noImportCycles` is an error here).
 
 import { causeMessage } from "@effected/telemetry";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { CAUSE_DEPTH, isCommandError, read, tail, withheldText } from "./internal/resolverOutput.js";
 import { DependencyResolutionError } from "./WorkspaceResolver.js";
 

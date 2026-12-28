@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A SigV4 request component holds a lone UTF-16 surrogate, so it cannot be

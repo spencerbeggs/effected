@@ -1,7 +1,12 @@
 import { TomlCodec } from "@effected/config-file/toml";
 import { causeMessage, sealSpan } from "@effected/telemetry";
 import { WorkspaceDiscovery } from "@effected/workspaces";
-import { Effect, FileSystem, Path, Predicate, Schema, SchemaIssue } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { VALIDATION_WARNINGS } from "../action/validation-codes.js";
 import { EffectedConfig, PackageConfig } from "./BuildConfig.js";
 import { merge } from "./merge.js";

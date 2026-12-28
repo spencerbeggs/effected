@@ -4,7 +4,7 @@
 // This layer knows JSON, not envelopes: a malformed *envelope* and a malformed
 // *line* stay distinguishable failures one layer up.
 
-import { Result } from "effect";
+import * as Result from "effect/Result";
 import { utf8Length } from "./internal/utf8.js";
 import { MalformedLine } from "./JsonlError.js";
 import type { LineSlice } from "./LineSlice.js";

@@ -16,8 +16,11 @@ import type {
 	WorkspaceResolver,
 } from "@effected/npm";
 import { sealSpan } from "@effected/telemetry";
-import type { FileSystem, Path } from "effect";
-import { Effect, Layer, Option } from "effect";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChangeDetector } from "./ChangeDetector.js";
 import type { ConfigDependencyHooksSubprocessOptions } from "./ConfigDependencyHooks.js";

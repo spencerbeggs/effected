@@ -2,7 +2,7 @@
 // package-manager constraint) and the `DevEnginesSchema` struct grouping the
 // `packageManager` / `runtime` / `os` / `cpu` / `libc` constraint slots.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * A single `devEngines` constraint with a name and optional `version` / `onFail`.

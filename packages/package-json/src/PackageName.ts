@@ -4,8 +4,9 @@
 // `PackageName.isScoped`), and the `InvalidPackageNameError` the concept
 // raises.
 
-import type { Brand } from "effect";
-import { Option, Schema } from "effect";
+import type * as Brand from "effect/Brand";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /**
  * Indicates that a string could not be used as a valid npm package name.

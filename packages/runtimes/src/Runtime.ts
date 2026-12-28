@@ -2,7 +2,7 @@
 // (the distribution tables) does not pull in the resolution model and the Node
 // schedule behind it.
 
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * The JavaScript runtime a resolver targets.

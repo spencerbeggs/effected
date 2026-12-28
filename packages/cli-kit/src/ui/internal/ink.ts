@@ -1,6 +1,7 @@
 import type { ColorLevel } from "@effected/env";
-import type { Scope } from "effect";
-import { Effect, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import type * as Scope from "effect/Scope";
 import type * as Ink from "ink";
 import type React from "react";
 import type { ChalkLevel, InkChalk } from "./inkChalk.js";

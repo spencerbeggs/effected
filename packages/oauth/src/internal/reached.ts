@@ -1,5 +1,5 @@
 // What a step of `OAuthClient` tells `Session`, which its errors do not say.
-import { Context } from "effect";
+import * as Context from "effect/Context";
 
 /**
  * - `granted`: the issuer answered a refresh with new tokens, so the one that was sent is spent. A `validate` may fail

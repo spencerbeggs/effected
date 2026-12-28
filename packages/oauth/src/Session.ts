@@ -1,8 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { sealSpan } from "@effected/telemetry";
-import { Cause, Clock, Duration, Effect, Exit, Option, Redacted, Schema } from "effect";
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import type { Digest, SecureRandom } from "effect/crypto";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import type { ChildProcessSpawner } from "effect/process";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type { BrowserError } from "./Browser.js";
 import { Browser } from "./Browser.js";
 import { callbackIssuerOf } from "./internal/callbackIssuer.js";

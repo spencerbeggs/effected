@@ -1,6 +1,7 @@
 import { Audience } from "@effected/env";
 import { CommandNeutralizer } from "@effected/github-commands";
-import { Console, Effect } from "effect";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
 import { CliTheme } from "./CliTheme.js";
 import { sanitize } from "./Fmt.js";
 import { underGithubActions } from "./internal/autoFormat.js";

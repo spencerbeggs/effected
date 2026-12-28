@@ -1,7 +1,7 @@
 // Path arithmetic on strings alone, for `CliPath` and for a link target that names a file under a base. Nothing here
 // reads the working directory, the host or a `Path` service, and nothing throws: a path is text a program was handed.
 
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { DRIVE, UNC } from "./linkTarget.js";
 
 /** How the separators of a path are read: `/` alone, or `/` and `\` with a drive or UNC root. */

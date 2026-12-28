@@ -10,8 +10,13 @@ import type {
 import { ConfigFile, ConfigResolver, MergeStrategy } from "@effected/config-file";
 import type { Xdg } from "@effected/xdg";
 import { AppDirs, XdgConfig } from "@effected/xdg";
-import type { Context, FileSystem, Path, Schema, SchemaAST } from "effect";
-import { Effect, Layer } from "effect";
+import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as Path from "effect/Path";
+import type * as Schema from "effect/Schema";
+import type * as SchemaAST from "effect/SchemaAST";
 import { badFilename } from "./internal/filename.js";
 
 /**

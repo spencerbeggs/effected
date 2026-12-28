@@ -15,7 +15,14 @@
 // layers, so there is no memoization to poison across calls with different
 // options).
 
-import { Cause, Effect, Exit, FileSystem, Option, Path, PlatformError, Result } from "effect";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 import type { CompilerOptions } from "./CompilerOptions.js";
 import type { ResolvedTsconfig } from "./ResolvedTsconfig.js";
 import type { TsconfigJson } from "./TsconfigJson.js";

@@ -11,8 +11,11 @@ import { GlobPattern } from "@effected/glob";
 import { WorkspaceManifest } from "@effected/lockfiles";
 import { Package, PackageJsonFormat } from "@effected/package-json";
 import { sealSpan } from "@effected/telemetry";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import { PublishConfig } from "./PublishConfig.js";
 
 const EMPTY: Record<string, string> = Object.freeze(Object.create(null) as Record<string, string>);

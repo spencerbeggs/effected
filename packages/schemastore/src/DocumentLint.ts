@@ -1,4 +1,6 @@
-import { JsonPointer, Predicate, Schema } from "effect";
+import * as JsonPointer from "effect/JsonPointer";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import { KeywordFamilies } from "./KeywordFamilies.js";
 import type { StoreDocument } from "./StoreDocument.js";

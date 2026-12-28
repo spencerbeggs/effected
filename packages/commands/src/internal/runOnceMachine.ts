@@ -7,7 +7,8 @@
 // cannot drift (the same move `WorkspacesSync` makes with one traversal state
 // machine for both worlds). Pure: no IO, no clock, no platform.
 
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /** What a lock file holds: who owns it, and the nonce that proves it. */
 export const OwnerRecord = Schema.Struct({

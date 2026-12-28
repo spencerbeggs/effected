@@ -9,7 +9,10 @@
 import type { SourceIndex } from "@effected/source";
 import { LineIndex } from "@effected/source";
 import { sealSpan } from "@effected/telemetry";
-import { Effect, Option, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { FrontmatterFenceState } from "./FrontmatterSource.js";
 import { scanFrontmatter, scanRawFence } from "./internal/blocks/frontmatter.js";
 import { imageDescriptionOf } from "./internal/imageDescriptions.js";

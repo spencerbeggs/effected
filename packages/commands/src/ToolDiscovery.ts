@@ -1,6 +1,14 @@
 import { unveiled, veil } from "@effected/telemetry";
-import { Cache, Context, Duration, Effect, Exit, Layer, Option, Result, Schema } from "effect";
+import * as Cache from "effect/Cache";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { Attr } from "./internal/telemetry.js";
 import type { Evidence, Probe } from "./internal/toolResolution.js";
 import {

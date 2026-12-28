@@ -9,8 +9,9 @@
 // binds it to Node, anchored at the caller's module: `require.resolve` finds an
 // optional dependency only from inside the package that declares it.
 
-import { Result, Schema } from "effect";
 import { ChildProcess } from "effect/process";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { errorCode } from "./internal/errorCode.js";
 import { isInstalled } from "./internal/installed.js";
 

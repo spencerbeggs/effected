@@ -6,7 +6,7 @@
 // carries the defect, so the death surfaces where every other outcome of the
 // effect does rather than as an exception escaping the call site.
 
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 
 /**
  * The die-on-call members of `<double>.makeTest`: `dies("sign")` is an `Effect`

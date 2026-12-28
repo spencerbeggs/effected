@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * One config dependency a `pnpm-lock.yaml` records, with the integrity pnpm

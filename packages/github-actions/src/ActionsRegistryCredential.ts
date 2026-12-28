@@ -1,7 +1,7 @@
 import type { WorkloadCredential } from "@effected/npm";
 import { workloadCredential } from "@effected/npm";
 import { sealSpan } from "@effected/telemetry";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import type { ActionOutputs } from "./ActionOutputs.js";
 import { Attr } from "./internal/telemetry.js";
 import type { OidcTokenError } from "./OidcTokenIssuer.js";

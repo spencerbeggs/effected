@@ -24,8 +24,10 @@
 // tiers normalize to `PackageDecodeError` at their decode boundary — rather
 // than as a degradation, which is `LenientManifest`'s job alone.
 
-import type { SchemaIssue } from "effect";
-import { Effect, Schema, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /** The wire value a single funding entry was decoded from. */
 type EntryWire = string | { readonly [k: string]: unknown };

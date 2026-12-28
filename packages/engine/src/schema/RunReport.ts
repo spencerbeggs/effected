@@ -3,7 +3,8 @@
 // is the order `RunReport.Json` emits.
 
 import { ChangeRules, KeywordChanges, PipelineFinding, SchemaVersion } from "@effected/schemastore";
-import { Schema, SchemaTransformation } from "effect";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /**
  * One line of a {@link DocumentLineDiff} hunk, mirroring `LineDiffLine` from

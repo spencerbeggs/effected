@@ -1,7 +1,10 @@
 // packages/bundler/src/passes/build-target-groups.ts
 import type { DescendError } from "@effected/walker";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import type { InputOptions, Plugin } from "rolldown";
 import type { CopyEntry, DeclarationsMode, WarningSuppressionRule } from "../config/BuildConfig.js";
 import { packageNameOf, resolveBundledSiblings, siblingPaths } from "../dts/bundled-siblings.js";

@@ -1,7 +1,10 @@
 // packages/bundler/src/manifest/emit-manifest.ts
 import { DependencySpecifier } from "@effected/npm";
-import type { Context, PlatformError } from "effect";
-import { Effect, FileSystem, Path } from "effect";
+import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import type { Plugin } from "rolldown";
 import type { ManifestLike, ResolveManifestError } from "../catalog/resolve-catalogs.js";
 import { resolveManifest } from "../catalog/resolve-catalogs.js";
