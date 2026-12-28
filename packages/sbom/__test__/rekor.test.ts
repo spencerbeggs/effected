@@ -397,6 +397,15 @@ describe("createEntry", () => {
 			for (const echo of [PAYLOAD, base64(PAYLOAD)]) {
 				assert.strictEqual(yield* refusal(`rejected ${echo}`), "Rekor answered with status 400");
 			}
+			// A payload whose base64 has the characters that base64url writes differently.
+			const payload = '{"a":"??>>~~ÿÿ"}';
+			const url = Buffer.from(payload).toString("base64url");
+			assert.match(url, /[-_]/);
+			const http = scripted({ status: 400, body: { code: 400, message: `rejected ${url}` } });
+			const error = yield* Effect.flip(call({ ...ENVELOPE, payload: new TextEncoder().encode(payload) })).pipe(
+				Effect.provide(http.layer),
+			);
+			assert.strictEqual((error.cause as Error).message, "Rekor answered with status 400");
 		}),
 	);
 

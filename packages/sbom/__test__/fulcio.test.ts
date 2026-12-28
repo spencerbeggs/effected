@@ -4,6 +4,7 @@
 import { verify } from "node:crypto";
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
+import { MetricSnapshot } from "@effected/testing";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -260,6 +261,50 @@ describe("requestCertificate", () => {
 		}),
 	);
 
+	it.effect("reports the status alone when the refusal repeats the token or a segment of it in base64", () =>
+		Effect.gen(function* () {
+			for (const secret of [TOKEN, ...TOKEN.split(".")]) {
+				// What stands around the secret shifts it within the encoding's groups of three bytes.
+				for (const text of [secret, `x${secret}y`, `{"token":"${secret}"}`, `??>${secret}>>?`]) {
+					const padded = Buffer.from(text).toString("base64");
+					const url = Buffer.from(text).toString("base64url");
+					for (const echo of [padded, padded.replace(/=+$/, ""), url, `${url.slice(0, 9)}\n${url.slice(9)}`]) {
+						const http = scripted({ status: 400, body: { code: 3, message: `could not parse ${echo}` } });
+						const error = yield* Effect.flip(call(stubKey)).pipe(Effect.provide(http.layer));
+						assert.strictEqual((error.cause as Error).message, "Fulcio answered with status 400", echo);
+					}
+				}
+			}
+			// Control: other base64 is no reason to withhold a message.
+			const other = Buffer.from("some other text, as long as a segment").toString("base64");
+			const http = scripted({ status: 400, body: { message: other } });
+			const error = yield* Effect.flip(call(stubKey)).pipe(Effect.provide(http.layer));
+			assert.strictEqual((error.cause as Error).message, `Fulcio answered with status 400 (${other})`);
+		}),
+	);
+
+	it.effect("reports the status of a refusal whose body never ends, and retries a 5xx", () =>
+		Effect.gen(function* () {
+			for (const [status, requests] of [
+				[503, 3],
+				[403, 1],
+			] as const) {
+				let sent = 0;
+				const client = HttpClient.make((request) =>
+					Effect.sync(() => {
+						sent++;
+						return HttpClientResponse.fromWeb(request, new Response(new ReadableStream(), { status }));
+					}),
+				);
+				const error = yield* failureAfterRetries(
+					call(stubKey).pipe(Effect.provideService(HttpClient.HttpClient, client)),
+				);
+				assert.strictEqual((error.cause as Error).message, `Fulcio answered with status ${status}`);
+				assert.strictEqual(sent, requests);
+			}
+		}),
+	);
+
 	it.effect("replaces a defect of the transport, which may hold the request", () =>
 		Effect.gen(function* () {
 			for (const client of [
@@ -317,7 +362,10 @@ describe("requestCertificate", () => {
 			assert.strictEqual(http.sent.length, 3);
 
 			assert.deepStrictEqual(yield* Fiber.join(fiber), ISSUED);
-		}),
+			assert.deepStrictEqual<unknown>(yield* MetricSnapshot.series("effected.sbom.http.retries"), [
+				{ attributes: { unit: "{retry}", "http.request.method": "POST" }, state: { count: 2, incremental: true } },
+			]);
+		}).pipe(MetricSnapshot.isolated),
 	);
 
 	it.effect("gives up after two retries, keeping the token out of the failure", () =>

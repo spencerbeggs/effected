@@ -9,6 +9,7 @@
 
 import { HttpMetrics, ResponseBody } from "@effected/http";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import type { HttpClientRequest, HttpClientResponse } from "effect/http";
 import { FetchHttpClient, HttpClient, HttpClientError } from "effect/http";
 import * as Option from "effect/Option";
@@ -19,6 +20,9 @@ import { outbound, outboundClient } from "./metrics.js";
 
 /** The most of an answer that is read. A certificate chain, or a log entry with its proof, is a few KiB. */
 const ANSWER_LIMIT = "1 MiB";
+
+/** How long a refusal's body may take. Past it the status stands alone, and a transient one is still retried. */
+const REFUSAL_TIMEOUT = "3 seconds";
 
 /** The most of a refusal's message that is kept, in characters. */
 const MESSAGE_LIMIT = 500;
@@ -31,7 +35,10 @@ const MESSAGE_LIMIT = 500;
 export interface Service {
 	/** Its name, as a failure says it. */
 	readonly name: string;
-	/** What was sent that no failure may repeat. A refusal whose message holds one of these is reported by its status alone. */
+	/**
+	 * What was sent that no failure may repeat. A refusal whose message holds one of these, as it is or in base64 or
+	 * base64url, is reported by its status alone.
+	 */
 	readonly withheld: ReadonlyArray<string>;
 }
 
@@ -58,23 +65,44 @@ const BLANK = /[\s\p{C}]+/gu;
 
 const squeeze = (text: string): string => text.replace(BLANK, "");
 
+/**
+ * The base64 characters that `text` alone decides, at each of the three places it can start within a group of three
+ * bytes. Text that holds `text` holds one of these in its base64, whatever surrounds it and however it is padded.
+ */
+const base64Cores = (text: string): ReadonlyArray<string> => {
+	const bytes = new TextEncoder().encode(text);
+	return [0, 1, 2].map((offset) => {
+		const shifted = new Uint8Array(offset + bytes.length);
+		shifted.set(bytes, offset);
+		// A character is six bits: skip those the bytes before `text` reach, and stop before one that the bytes after it do.
+		return Base64.encode(shifted).slice(Math.ceil((offset * 8) / 6), Math.floor((shifted.length * 8) / 6));
+	});
+};
+
+/** Whether `message` holds `secret`, as it is or encoded. */
+const holds = (message: string, secret: string): boolean => {
+	// Without blanks, so an echo that was wrapped or spaced out is found too.
+	const squeezed = squeeze(message);
+	const base64 = squeezed.replaceAll("-", "+").replaceAll("_", "/");
+	return squeezed.includes(squeeze(secret)) || base64Cores(secret).some((core) => base64.includes(core));
+};
+
 /** What a refusal's body adds to its status: its numeric code and its message, on one line, or nothing. */
 const explanation = (text: string, withheld: ReadonlyArray<string>): string => {
 	const refusal = decodeRefusal(text);
 	if (Result.isFailure(refusal)) return "";
 	const { code, message = "" } = refusal.success;
-	// Without blanks, so an echo that was wrapped or spaced out is found too.
-	const squeezed = squeeze(message);
-	if (withheld.some((secret) => squeezed.includes(squeeze(secret)))) return "";
+	if (withheld.some((secret) => holds(message, secret))) return "";
 	const line = Array.from(message.replace(BLANK, " ").trim()).slice(0, MESSAGE_LIMIT).join("");
 	const parts = [...(code === undefined ? [] : [`code ${code}`]), ...(line === "" ? [] : [line])];
 	return parts.length === 0 ? "" : ` (${parts.join(": ")})`;
 };
 
-/** A refusal as a failed attempt. A body that cannot be read leaves the status, which says enough. */
+/** A refusal as a failed attempt. A body that cannot be read, or not in time, leaves the status, which says enough. */
 const refused = (service: Service, response: HttpClientResponse.HttpClientResponse): Effect.Effect<never, Attempt> => {
 	const { status, headers } = response;
 	return ResponseBody.readLimitedText(response, { maxBytes: ANSWER_LIMIT }).pipe(
+		Effect.timeout(REFUSAL_TIMEOUT),
 		Effect.orElseSucceed(() => ""),
 		Effect.flatMap((text) =>
 			Effect.fail(

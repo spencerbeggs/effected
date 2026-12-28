@@ -149,7 +149,7 @@ Effect.runPromise(program.pipe(Effect.provide(SignerLayer))).then(console.log);
 
 Signing uses WebCrypto and the `HttpClient` you provide, so it runs on any runtime that has both. One `sign` takes at most 60 seconds, retries included. `SigstoreSigner.layerWith` changes that with `timeout`, and points the signer at another Sigstore instance with `fulcioBaseUrl` and `rekorBaseUrl`: `https://fulcio.sigstage.dev` and `https://rekor.sigstage.dev` are the staging one.
 
-The request to Fulcio carries the identity token, so no redirect is followed. Do not provide a client wrapped in `HttpClient.followRedirects`: it would send the token wherever an answer names.
+The request to Fulcio carries the identity token, so no redirect is followed. Do not provide a client wrapped in `HttpClient.followRedirects`: it would send the token wherever an answer names. Over `fetch`, options such as a proxy's dispatcher belong in the `FetchHttpClient.RequestInit` where `sign` runs: options provided to the client's own layer alone are replaced by the ones that stop redirects.
 
 `IdentityToken` lives in `@effected/oidc`, whose contract module imports nothing but `effect`, so signing links no JWT code. It is a narrow, one-method contract deliberately smaller than any real issuer's surface, so several things can satisfy it. On a GitHub runner that is `ActionsIdentityToken.layer`, which `@effected/github-actions` ships over its own `OidcTokenIssuer` — the dependency points that way so signing never drags the Actions runtime into a consumer that only emits an SBOM. A CI system that mints its own token works the same way through `IdentityToken.layerStatic`.
 
