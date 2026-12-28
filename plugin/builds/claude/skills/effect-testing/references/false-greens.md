@@ -555,23 +555,21 @@ interface ConfigEvent {
 class ConfigEvents extends Context.Service<
   ConfigEvents,
   { readonly events: PubSub.PubSub<ConfigEvent> }
->()("ConfigEvents") {
-  static readonly layer = Layer.effect(
-    ConfigEvents,
-    Effect.gen(function* () {
-      const events = yield* PubSub.unbounded<ConfigEvent>();
-      return { events };
-    }),
-  );
-}
+>()("ConfigEvents") {}
+
+const layer = Layer.effect(
+  ConfigEvents,
+  Effect.gen(function* () {
+    const events = yield* PubSub.unbounded<ConfigEvent>();
+    return { events };
+  }),
+);
 
 const runTheOperation = Effect.gen(function* () {
   const svc = yield* ConfigEvents;
   yield* PubSub.publish(svc.events, { _tag: "Discovered" } as const);
   yield* PubSub.publish(svc.events, { _tag: "Loaded" } as const);
 });
-
-const layers = ConfigEvents.layer;
 
 it.effect("emits the events", () =>
   Effect.gen(function* () {
@@ -580,7 +578,7 @@ it.effect("emits the events", () =>
     yield* runTheOperation;
     const events = yield* PubSub.takeUpTo(sub, Number.MAX_SAFE_INTEGER);
     assert.deepStrictEqual(events.map((e) => e._tag), ["Discovered", "Loaded"]);
-  }).pipe(Effect.scoped, Effect.provide(layers)),
+  }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 ```
 
