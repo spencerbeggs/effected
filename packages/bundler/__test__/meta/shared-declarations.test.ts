@@ -8,7 +8,7 @@ const exportsOf = (
 	names: ReadonlyArray<ExportedName>,
 	namespaces: Readonly<Record<string, string>> = {},
 	module = "/d/entry.d.ts",
-): EntryExports => ({ module, names, namespaces: new Map(Object.entries(namespaces)) });
+): EntryExports => ({ module, names, namespaces: new Map(Object.entries(namespaces)), locals: new Map() });
 
 const token = (text: string, canonicalReference?: string) =>
 	canonicalReference === undefined ? { kind: "Content", text } : { kind: "Reference", text, canonicalReference };

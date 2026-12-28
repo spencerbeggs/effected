@@ -76,6 +76,10 @@ const namespaceItem = (name: string, members: ReadonlyArray<Item>): Item => ({
 
 type Entries = ReadonlyArray<readonly [name: string, members: ReadonlyArray<Item>]>;
 
+/** Names an entry exports under the names they are declared as. */
+const own = (...names: ReadonlyArray<string>): ReadonlyMap<string, string> =>
+	new Map(names.map((name) => [name, name]));
+
 let written = 0;
 /** Writes a model of `pkg` holding one entry point per pair, documented by `docComment`, and answers its path. */
 const write = (entries: Entries, docComment = ""): string => {
@@ -152,7 +156,7 @@ describe("checkLinks", () => {
 				modelPath: write([["", [...namespaces, user]]]),
 				packageName: "pkg",
 				namespaceOfEntry: () => ({ exportPath: ".", name: "Lock" }),
-				exportedNames: () => new Set(["Lock"]),
+				exportedNames: () => own("Lock"),
 			}).map(({ target }) => target);
 		const renamed = namespaceItem("Lock_2", [functionItem("close")]);
 		assert.deepStrictEqual(deadIn(renamed), ["pkg/Lock#missing"]);
@@ -178,7 +182,7 @@ describe("checkLinks", () => {
 				]),
 				packageName: "pkg",
 				namespaceOfEntry: () => ({ exportPath: ".", name: "Lock" }),
-				exportedNames: () => new Set(["Lock", "Other", "Root"]),
+				exportedNames: () => own("Lock", "Other", "Root"),
 			});
 			assert.deepStrictEqual(
 				found.map(({ item, target }) => [item, target]),
@@ -196,7 +200,7 @@ describe("checkLinks", () => {
 		const found = checkLinks({
 			modelPath: write([["", [exact, namespaceItem("Lock_2", [functionItem("close")])]]]),
 			packageName: "pkg",
-			exportedNames: () => new Set(["Lock"]),
+			exportedNames: () => own("Lock"),
 		});
 		assert.deepStrictEqual(
 			found.map(({ target }) => target),
@@ -205,7 +209,7 @@ describe("checkLinks", () => {
 		// One the entry holds and does not export is nobody's to name.
 		const copy = { ...namespaceItem("Lock_2", [functionItem("close")]), canonicalReference: "pkg!~Lock_2:namespace" };
 		const user = interfaceItem("User", ["Lock.close"]);
-		const names = new Set(["Lock", "User"]);
+		const names = own("Lock", "User");
 		assert.strictEqual(
 			checkLinks({ modelPath: write([["", [copy, user]]]), packageName: "pkg", exportedNames: () => names }).length,
 			1,
@@ -245,10 +249,113 @@ describe("checkLinks", () => {
 			checkLinks({
 				modelPath: write([["", items]]),
 				packageName: "pkg",
-				exportedNames: () => new Set(names),
+				exportedNames: () => own(...names),
 			}).map(({ target }) => target);
 		assert.deepStrictEqual(deadGiven(["File", "Request", "Range", "Lib", "Req_2", "Go_2", "User"], members), dead);
 		assert.deepStrictEqual(deadGiven(["User"], [interfaceItem("User", ["File"])]), ["File"]);
+	});
+
+	describe("an item under another name than it is declared under", () => {
+		/** The bare links `items` leave dead, for an entry exporting `names`, or whose names are not known. */
+		const deadGiven = (
+			items: ReadonlyArray<Item>,
+			links: ReadonlyArray<string>,
+			names?: ReadonlyArray<readonly [exported: string, local: string]>,
+		) =>
+			checkLinks({
+				modelPath: write([["", [...items, interfaceItem("User", links)]]]),
+				packageName: "pkg",
+				...(names === undefined ? {} : { exportedNames: () => new Map([...names, ["User", "User"]]) }),
+			}).map(({ target }) => target);
+
+		// `export { impl as one, impl as two }`, `export { solo as renamed }` and `export default class Def`. The model
+		// holds an item with one name of its own by that name, and any other by the name it is declared under.
+		const items = [
+			interfaceItem("impl", [], [propertyItem("a")]),
+			{ ...functionItem("solo"), name: "renamed", canonicalReference: "pkg!renamed:function(1)" },
+			interfaceItem("Def", [], [propertyItem("d")]),
+		];
+		const names = [
+			["one", "impl"],
+			["two", "impl"],
+			["renamed", "solo"],
+			["default", "Def"],
+		] as const;
+
+		it("answers to each name the entry exports, and to no other", () => {
+			const live = ["one", "two", "renamed", "default", "one.a", "two.a", "default.d", "pkg#one"];
+			const dead = ["impl", "solo", "Def", "one.b", "impl.a", "pkg#impl", "default.a"];
+			assert.deepStrictEqual(deadGiven(items, [...live, ...dead], names), dead);
+		});
+
+		it("answers to the model's name alone when the entry's names are not known", () => {
+			const links = ["one", "two", "renamed", "default", "impl", "solo", "Def"];
+			assert.deepStrictEqual(deadGiven(items, links), ["one", "two", "default", "solo"]);
+		});
+
+		it("answers to its declared name too when that is exported", () => {
+			assert.deepStrictEqual(deadGiven(items, ["impl", "one", "Def", "default"], [...names, ["impl", "impl"]]), [
+				"Def",
+			]);
+		});
+
+		it("answers when API Extractor numbered the declared name", () => {
+			const numbered = [interfaceItem("File_2", [], [propertyItem("a")])];
+			const several = [
+				["one", "File"],
+				["two", "File"],
+			] as const;
+			assert.deepStrictEqual(deadGiven(numbered, ["one.a", "two.a", "File", "File_2"], several), ["File", "File_2"]);
+			// A name the entry exports is its own item, however it ends.
+			assert.deepStrictEqual(deadGiven(numbered, ["one.a", "File_2.a"], [...several, ["File_2", "Other"]]), ["one.a"]);
+		});
+
+		it("answers to a global's name and not to the model's number for it", () => {
+			const file = [interfaceItem("File_2", [], [propertyItem("size")])];
+			const links = ["File", "File.size", "File_2", "File_2.size"];
+			assert.deepStrictEqual(deadGiven(file, links, [["File", "File"]]), ["File_2", "File_2.size"]);
+			assert.deepStrictEqual(deadGiven(file, links), ["File", "File.size"]);
+		});
+
+		it("finds a module exported as a namespace under two names", () => {
+			// `import * as vault from "./Vault.js"` and `export { vault as V, vault as W }`.
+			const vault = [namespaceItem("vault", [functionItem("open")])];
+			const several = [
+				["V", "vault"],
+				["W", "vault"],
+			] as const;
+			assert.deepStrictEqual(deadGiven(vault, ["V", "W.open", "W.gone", "vault"], several), ["W.gone", "vault"]);
+		});
+
+		it("finds the item exported as a name another item is declared under", () => {
+			// `export { X as one, X as two }` beside `export { Y as X, Y as Z }`: the model calls the first `X_2`.
+			const both = [interfaceItem("X_2", [], [propertyItem("x")]), interfaceItem("Y", [], [propertyItem("y")])];
+			const exported = [
+				["one", "X"],
+				["two", "X"],
+				["X", "Y"],
+				["Z", "Y"],
+			] as const;
+			assert.deepStrictEqual(deadGiven(both, ["one.x", "X.y", "Z.y", "Z.x", "Y"], exported), ["Z.x", "Y"]);
+		});
+
+		it("finds a root export from a second entry", () => {
+			const exported = new Map([
+				[".", new Map<string, string>(names)],
+				["./testing", own("Fake")],
+			]);
+			assert.deepStrictEqual(
+				checkLinks({
+					modelPath: write([
+						["", items],
+						["testing", [interfaceItem("Fake", ["one", "pkg#two", "impl", "pkg/testing#one"])]],
+					]),
+					packageName: "pkg",
+					exportedNames: (exportPath) => exported.get(exportPath),
+				}).map(({ target }) => target),
+				["impl", "pkg/testing#one"],
+			);
+		});
 	});
 
 	it("reports a dead member of a live namespace", () => {

@@ -257,12 +257,9 @@ export const generateMeta: (
 	const modelPaths = onlyEntry !== undefined && otherEntries.length === 0 ? { [onlyEntry]: "." } : exportPaths;
 	const sharedDeclarations = collectShared(entryExports, modelPaths);
 	const scopeAt = new Map([...scopes].map(([name, scope]) => [modelPaths[name] ?? exportPathFor(name), scope]));
-	/** The names each entry exports, by its export path. A namespace of nothing of the package's own holds no names. */
+	/** The names each entry exports, by its export path, each with the name it is declared under. */
 	const exportedNames = new Map(
-		[...entryExports].map(([name, { names, namespaces }]) => [
-			modelPaths[name] ?? exportPathFor(name),
-			new Set([...namespaces.keys(), ...names.map(({ path }) => path[0] as string)]),
-		]),
+		[...entryExports].map(([name, { locals }]) => [modelPaths[name] ?? exportPathFor(name), locals]),
 	);
 	/** The namespaces that export something each declaration file declares. */
 	const namespacesOf = new Map<string, NamespaceHome[]>();

@@ -36,21 +36,19 @@ pattern against this text.
 | a private member, or an `@internal` member or export | live | dead |
 | an item no entry exports | dead | dead |
 
-Four limits to know:
+**A link answers to the names an entry exports, and to no other, in both
+layouts.** With `export { impl as one, impl as two }`, `{@link one}` and
+`{@link two}` are live and `{@link impl}` is dead. `{@link default}` is live
+when the entry has a default export. The model names such an item once, by the
+name it is declared under, so a docs site built from the model lands on `impl`.
+
+Three limits to know:
 
 - **A member inherited from another package's class is never reported,** right
   or wrong, because the model does not hold its members.
-- **An item exported under several names answers to the name it is declared
-  under,** whatever the order of the exports and even when that name is not
-  exported. With `export { impl as one, impl as two }`, `{@link one}` and
-  `{@link two}` are reported, and `{@link impl}` passes the check although no
-  consumer can import `impl`: write backticks. An item exported under one new
-  name, `export { Route as RestRoute }`, answers to that name alone. Under a
-  rollup every exported name resolves, and an unexported declared name does
-  not.
 - **A name that is also a TypeScript global, such as `File`, is `File_2` in the
-  model.** `{@link File}` still resolves, when the entry exports `File` and no
-  `File_2`.
+  model.** Link `{@link File}`: it resolves, and `{@link File_2}` is dead, when
+  the entry exports `File` and no `File_2`.
 - **A comment on an `@internal` item is not checked.**
 
 ## Six ways a name fails the rule

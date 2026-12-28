@@ -111,6 +111,29 @@ describe("entryExports and entryModule", () => {
 		}),
 	);
 
+	it.effect("answers the name each export of the entry's own is declared under", () =>
+		Effect.gen(function* () {
+			const { locals } = yield* read({
+				"index.d.ts": [
+					'import * as AtomicFile_d_exports from "./AtomicFile.js";',
+					"export { AtomicFile_d_exports as AtomicFile, AtomicFile_d_exports as Again };",
+					'export { local as one, local as two, default } from "./Git.js";',
+					'export * as Direct from "./Git.js";',
+				].join("\n"),
+				"Git.d.ts": "declare const local: 1;\nexport { local };\nexport default class Def {}\n",
+				"AtomicFile.d.ts": ATOMIC,
+			});
+			assert.deepStrictEqual(Object.fromEntries(locals), {
+				Again: "AtomicFile_d_exports",
+				AtomicFile: "AtomicFile_d_exports",
+				Direct: "Direct",
+				default: "Def",
+				one: "local",
+				two: "local",
+			});
+		}),
+	);
+
 	it.effect("resolves a facade entry to its module", () => {
 		const files = {
 			"index.d.ts": 'export * as Star from "./star.js";\n',
@@ -177,7 +200,12 @@ describe("entriesToModel", () => {
 	const entries = { testing: "/p/testing.d.ts", A: "/p/A.d.ts", index: "/p/index.d.ts" };
 
 	it("models the index and the entries it does not namespace", () => {
-		const index: EntryExports = { module: "/p/index.d.ts", names: [], namespaces: new Map([["A", "/p/A.d.ts"]]) };
+		const index: EntryExports = {
+			module: "/p/index.d.ts",
+			names: [],
+			namespaces: new Map([["A", "/p/A.d.ts"]]),
+			locals: new Map(),
+		};
 		assert.deepStrictEqual(entriesToModel(index, entries), ["index", "testing"]);
 	});
 
@@ -186,6 +214,7 @@ describe("entriesToModel", () => {
 			module: "/p/index.d.ts",
 			names: [],
 			namespaces: new Map([["Self", "/p/index.d.ts"]]),
+			locals: new Map(),
 		};
 		assert.deepStrictEqual(entriesToModel(index, entries), ["index", "testing", "A"]);
 	});

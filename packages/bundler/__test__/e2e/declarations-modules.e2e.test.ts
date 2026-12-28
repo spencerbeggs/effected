@@ -1043,6 +1043,54 @@ export class Far extends Error {}
 	);
 
 	it.effect(
+		"a link answers to the names an entry exports, as a rollup build's does",
+		() =>
+			Effect.gen(function* () {
+				const links = ["one", "two", "renamed", "default", "File", "impl", "solo", "Def", "File_2"];
+				const commentOf = (targets: ReadonlyArray<string>) =>
+					`/** ${targets.map((link) => `{@link ${link}}`).join(" ")} @public */`;
+				const files = {
+					"src/index.ts": `export { impl as one, impl as two } from "./impl.js";
+export { solo as renamed } from "./solo.js";
+export { default } from "./Def.js";
+export * as V from "./node.js";
+export * as W from "./node.js";
+/** A TypeScript global's name. @public */
+export class File {}
+${commentOf(links)}
+export const links = 1;
+`,
+					"src/impl.ts": "/** I. @public */\nexport const impl = (): number => 1;\n",
+					"src/solo.ts": "/** S. @public */\nexport const solo = (): number => 1;\n",
+					"src/Def.ts": "/** D. @public */\nexport default class Def {}\n",
+					"src/node.ts": "/** N. @public */\nexport const n = 1;\n",
+				};
+				const deadUnder = (declarations: "modules" | "rollup", testing: string) =>
+					Effect.gen(function* () {
+						const pkg = yield* build({ declarations, meta: {} }, { ...files, "src/testing.ts": testing });
+						// API Extractor's own wording names the package first.
+						return issuesOf(pkg)
+							.warnings.filter(isLink)
+							.map(({ file, text }) => {
+								const named = [...text.replace(/, in the comment of .*$/, "").matchAll(/"([^"]+)"/g)].at(-1);
+								return `${file?.split("/").at(-1)} ${named?.[1]}`;
+							})
+							.sort();
+					});
+				const dead = ["Def", "File_2", "impl", "solo"];
+				const inIndex = dead.map((name) => `index.ts ${name}`);
+				assert.deepStrictEqual(yield* deadUnder("rollup", "export {};\n"), inIndex);
+				// Only this layout reads the root's names from a second entry, and a link to a namespace.
+				const second = `${commentOf([...links, "V", "W.n"])}\nexport const fake = 1;\n`;
+				assert.deepStrictEqual(yield* deadUnder("modules", second), [
+					...inIndex,
+					...dead.map((name) => `testing.ts ${name}`),
+				]);
+			}),
+		TIMEOUT,
+	);
+
+	it.effect(
 		"a build that fails still reports its dead links",
 		() =>
 			Effect.gen(function* () {

@@ -42,6 +42,11 @@ export interface EntryExports {
 	readonly names: ReadonlyArray<ExportedName>;
 	/** Each namespace the entry itself exports, by name, with the declaration file it holds. */
 	readonly namespaces: ReadonlyMap<string, string>;
+	/**
+	 * The name each export of the entry's own is declared under, by its exported name: `impl` for `one` of
+	 * `export { impl as one }`. A namespace is declared by its import, `V` in `import * as V`.
+	 */
+	readonly locals: ReadonlyMap<string, string>;
 }
 
 /**
@@ -77,7 +82,7 @@ export interface ModuleScope {
 type Binding =
 	| { readonly _tag: "Local"; readonly name: string }
 	| { readonly _tag: "Imported"; readonly specifier: string; readonly name: string }
-	| { readonly _tag: "Namespace"; readonly specifier: string };
+	| { readonly _tag: "Namespace"; readonly specifier: string; readonly local: string };
 
 /** One declaration file's exports, read without following anything. */
 interface ModuleExports {
@@ -97,7 +102,7 @@ interface ModuleExports {
 /** Where a name leads once every re-export is followed. */
 type Target =
 	| { readonly _tag: "Declaration"; readonly file: string; readonly local: string }
-	| { readonly _tag: "Namespace"; readonly file: string };
+	| { readonly _tag: "Namespace"; readonly file: string; readonly local: string };
 
 /** The bindings a module's imports make. rolldown writes a re-export as an import and an `export { … }`. */
 const importedBindings = (sf: SourceFile): ReadonlyMap<string, Binding> => {
@@ -115,7 +120,7 @@ const importedBindings = (sf: SourceFile): ReadonlyMap<string, Binding> => {
 				imported.set(el.name.text, { _tag: "Imported", specifier, name: (el.propertyName ?? el.name).text });
 			}
 		} else {
-			imported.set(named.name.text, { _tag: "Namespace", specifier });
+			imported.set(named.name.text, { _tag: "Namespace", specifier, local: named.name.text });
 		}
 	}
 	return imported;
@@ -157,7 +162,9 @@ const moduleExports = (source: string, fileName: string): ModuleExports =>
 				if (clause === undefined) {
 					if (specifier !== undefined) stars.push(specifier);
 				} else if (isNamespaceExport(clause)) {
-					if (specifier !== undefined) bindings.set(clause.name.text, { _tag: "Namespace", specifier });
+					if (specifier !== undefined) {
+						bindings.set(clause.name.text, { _tag: "Namespace", specifier, local: clause.name.text });
+					}
 				} else {
 					for (const el of clause.elements) {
 						const name = (el.propertyName ?? el.name).text;
@@ -291,7 +298,7 @@ const makeGraph = Effect.fnUntraced(function* (own: OwnSpecifiers) {
 			const target = yield* locate(file, binding.specifier);
 			if (target === undefined) return undefined;
 			return binding._tag === "Namespace"
-				? { _tag: "Namespace", file: yield* moduleOf(target) }
+				? { _tag: "Namespace", file: yield* moduleOf(target), local: binding.local }
 				: yield* lookup(target, binding.name, seen);
 		});
 
@@ -316,6 +323,7 @@ const makeGraph = Effect.fnUntraced(function* (own: OwnSpecifiers) {
 		Effect.gen(function* () {
 			const names: ExportedName[] = [];
 			const namespaces = new Map<string, string>();
+			const locals = new Map<string, string>();
 			/** `open` holds the namespaces being read, which is what ends one that contains itself. */
 			const collect = (file: string, prefix: ReadonlyArray<string>, open: ReadonlySet<string>): Read<void> =>
 				Effect.gen(function* () {
@@ -323,6 +331,7 @@ const makeGraph = Effect.fnUntraced(function* (own: OwnSpecifiers) {
 						const target = yield* lookup(file, name);
 						if (target === undefined) continue;
 						const at = [...prefix, name];
+						if (prefix.length === 0) locals.set(name, target.local);
 						if (target._tag === "Declaration") {
 							names.push({ file: target.file, local: target.local, path: at });
 							continue;
@@ -333,7 +342,7 @@ const makeGraph = Effect.fnUntraced(function* (own: OwnSpecifiers) {
 				});
 			const entry = yield* moduleOf(path.resolve(entryDts));
 			yield* collect(entry, [], new Set([entry]));
-			return { module: entry, names, namespaces };
+			return { module: entry, names, namespaces, locals };
 		});
 
 	/** The sources a file's declaration map names, or none when no map lies beside it. */
