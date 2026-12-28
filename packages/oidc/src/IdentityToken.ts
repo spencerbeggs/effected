@@ -77,9 +77,13 @@ const TEST_TOKEN = "test-identity-token";
  * import { IdentityToken } from "@effected/oidc";
  * import { SigstoreSigner } from "@effected/sbom";
  * import { Layer } from "effect";
+ * import { FetchHttpClient } from "effect/http";
  *
  * const token = process.env.OIDC_TOKEN ?? "";
- * const layer = SigstoreSigner.layer.pipe(Layer.provide(IdentityToken.layerStatic(token)));
+ * const layer = SigstoreSigner.layer.pipe(
+ *   Layer.provide(IdentityToken.layerStatic(token)),
+ *   Layer.provide(FetchHttpClient.layer),
+ * );
  * ```
  *
  * @public

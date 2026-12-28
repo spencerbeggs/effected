@@ -1,18 +1,19 @@
-// Signing, without keys, without OIDC and without a network.
-//
-// `@sigstore/sign` is built for this: `DSSEBundleBuilder` takes its `Signer`
-// and `Witness` by interface, so a test supplies stubs for those two and the
-// code under test is the REAL builder — genuine DSSE pre-authentication
-// encoding, genuine envelope assembly, genuine protobuf serialization. Nothing
-// about the bundle path is mocked away; only the certificate authority and the
-// transparency log are.
+// The signer end to end, over an in-memory `HttpClient` that answers as Fulcio
+// and Rekor do. The keys, the signatures and the envelope are real; `node:crypto`
+// is the independent oracle for them. The clients' own wire behaviour is held by
+// `fulcio.test.ts` and `rekor.test.ts`.
 
+import { verify } from "node:crypto";
+import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { IdentityToken, IdentityTokenError } from "@effected/oidc";
+import { MetricSnapshot, SpanCapture } from "@effected/testing";
 import { BUNDLE_V03_MEDIA_TYPE } from "@sigstore/bundle";
-import type { Signer, Witness } from "@sigstore/sign";
-import { Cause, Effect, Layer, Redacted } from "effect";
-import type { Sha256Digest } from "../src/index.js";
+import { Cause, Deferred, Effect, Exit, Fiber, Layer, Redacted } from "effect";
+import type { HttpClientRequest } from "effect/http";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import { TestClock } from "effect/testing";
+import type { Sha256Digest, SigstoreSignerOptions } from "../src/index.js";
 import {
 	IN_TOTO_PAYLOAD_TYPE,
 	InTotoStatement,
@@ -21,6 +22,7 @@ import {
 	SigstoreBundle,
 	SigstoreSigner,
 } from "../src/index.js";
+import logEntry from "./fixtures/rekor/entry.json" with { type: "json" };
 
 const HEX = "6a13657ec19f43b1d7b95c2f0a1c1e5b8d4f7a206a13657ec19f43b1d7b95c2f";
 
@@ -28,48 +30,71 @@ const statement = InTotoStatement.forSubject({
 	name: "pkg:npm/%40effected/sbom@0.1.0",
 	digest: HEX as Sha256Digest,
 	predicateType: "https://example.test/predicate/v1",
-	predicate: { built: true },
+	predicate: { built: "zoë" },
 });
 
-/**
- * A PEM whose body is arbitrary base64. `pem.toDER` strips the armour and
- * base64-decodes; nothing in the bundle path parses X.509, so a real
- * certificate would prove nothing this does not.
- */
-const CERTIFICATE = ["-----BEGIN CERTIFICATE-----", "c3RhbmQtaW4tY2VydGlmaWNhdGU=", "-----END CERTIFICATE-----"].join(
-	"\n",
-);
+const base64 = (text: string, from: BufferEncoding = "utf8"): string => Buffer.from(text, from).toString("base64");
 
-const stubSigner = (onSign?: (data: Buffer) => void): Signer => ({
-	sign: async (data: Buffer) => {
-		onSign?.(data);
-		return { signature: Buffer.from("stub-signature"), key: { $case: "x509Certificate", certificate: CERTIFICATE } };
-	},
-});
+const base64Url = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-const failingSigner = (error: unknown): Signer => ({
-	sign: () => Promise.reject(error),
-});
+const SUBJECT = "repo:effected-dev/effected:ref:refs/heads/main";
 
-const stubWitness = (): Witness => ({
-	testify: async () => ({
-		tlogEntries: [
-			{
-				logIndex: "1",
-				logId: { keyId: Buffer.from("stub-log") },
-				kindVersion: { kind: "dsse", version: "0.0.1" },
-				integratedTime: "1753401600",
-				inclusionPromise: { signedEntryTimestamp: Buffer.from("stub-set") },
-				inclusionProof: undefined,
-				canonicalizedBody: Buffer.from("stub-body"),
-			},
-		],
-	}),
-});
+const TOKEN = [base64Url({ alg: "RS256" }), base64Url({ sub: SUBJECT }), "dG9rZW4tc2lnbmF0dXJl"].join(".");
 
-const failingWitness = (error: unknown): Witness => ({
-	testify: () => Promise.reject(error),
-});
+const CERTIFICATE_DER = base64("stand-in-certificate");
+
+/** Not what a PEM encoder would write, so a rebuilt text would differ. */
+const CERTIFICATE = `-----BEGIN CERTIFICATE-----\n${CERTIFICATE_DER}\n-----END CERTIFICATE-----`;
+
+const ENTRY = Object.values(logEntry)[0] as (typeof logEntry)[keyof typeof logEntry];
+
+const PROOF = ENTRY.verification.inclusionProof;
+
+interface Answer {
+	readonly status: number;
+	readonly body: unknown;
+}
+
+const issued: Answer = {
+	status: 200,
+	body: { signedCertificateEmbeddedSct: { chain: { certificates: [CERTIFICATE] } } },
+};
+
+const recorded: Answer = { status: 201, body: logEntry };
+
+const refused: Answer = { status: 400, body: { code: 3, message: "no" } };
+
+type Endpoint = (request: HttpClientRequest.HttpClientRequest) => Effect.Effect<Answer>;
+
+/** A client that records every request and answers for the two services by host. */
+const sigstore = (endpoints: { readonly fulcio?: Endpoint; readonly rekor?: Endpoint } = {}) => {
+	const { fulcio = () => Effect.succeed(issued), rekor = () => Effect.succeed(recorded) } = endpoints;
+	const sent: Array<{ readonly url: string; readonly body: string }> = [];
+	const client = HttpClient.make((request, url) =>
+		Effect.suspend(() => {
+			const body = request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+			sent.push({ url: url.toString(), body });
+			return url.host.startsWith("fulcio.") ? fulcio(request) : rekor(request);
+		}).pipe(
+			Effect.map(({ status, body }) =>
+				HttpClientResponse.fromWeb(request, new Response(JSON.stringify(body), { status })),
+			),
+		),
+	);
+	return { sent, layer: Layer.succeed(HttpClient.HttpClient, client) };
+};
+
+const holding = (token: string) => IdentityToken.layerStatic(Redacted.make(token));
+
+const signWith = (
+	http: { readonly layer: Layer.Layer<HttpClient.HttpClient> },
+	options: SigstoreSignerOptions = {},
+	identity: Layer.Layer<IdentityToken> = holding(TOKEN),
+) =>
+	Effect.gen(function* () {
+		const signer = yield* SigstoreSigner;
+		return yield* signer.sign(statement);
+	}).pipe(Effect.provide(SigstoreSigner.layerWith(options).pipe(Layer.provide([identity, http.layer]))));
 
 const CANNED_BUNDLE = SigstoreBundle.make({
 	mediaType: SIGSTORE_BUNDLE_V0_3_MEDIA_TYPE,
@@ -78,167 +103,342 @@ const CANNED_BUNDLE = SigstoreBundle.make({
 });
 
 interface Envelope {
-	readonly payload: string;
-	readonly payloadType: string;
-	readonly signatures: ReadonlyArray<{ readonly sig: string; readonly keyid: string }>;
+	readonly signatures: ReadonlyArray<{ readonly sig: string }>;
 }
 
-const signWith = (
-	options: Parameters<typeof SigstoreSigner.layerWith>[0],
-	identity: Layer.Layer<IdentityToken> = IdentityToken.layerTest(),
-) =>
-	Effect.gen(function* () {
-		const signer = yield* SigstoreSigner;
-		return yield* signer.sign(statement);
-	}).pipe(Effect.provide(SigstoreSigner.layerWith(options).pipe(Layer.provide(identity))));
+const signatureOf = (bundle: SigstoreBundle): string => (bundle.dsseEnvelope as Envelope).signatures[0]?.sig ?? "";
+
+/** Every string a value holds at any depth, with bytes read as text: a request body is bytes. */
+const held = (value: unknown, seen: Set<unknown> = new Set()): Array<string> => {
+	if (typeof value === "string") return [value];
+	if (value instanceof Uint8Array) return [new TextDecoder().decode(value)];
+	if (typeof value !== "object" || value === null || seen.has(value)) return [];
+	seen.add(value);
+	return Reflect.ownKeys(value).flatMap((key) => held(Reflect.get(value, key), seen));
+};
+
+const assertNoToken = (value: unknown): void => {
+	const shown = [inspect(value, { depth: null, showHidden: true }), ...held(value)].join("\n");
+	for (const secret of [TOKEN, ...TOKEN.split(".")]) assert.notInclude(shown, secret);
+};
 
 describe("the media type constant", () => {
 	it("matches the one @sigstore/bundle publishes", () => {
-		// `SigstoreBundle.ts` must not import `@sigstore/*` — that is the whole
-		// confinement claim — so the constant is written out there and checked
-		// against the real package HERE, where importing it is allowed.
 		assert.strictEqual(SIGSTORE_BUNDLE_V0_3_MEDIA_TYPE, BUNDLE_V03_MEDIA_TYPE);
 	});
 });
 
-describe("SigstoreSigner.sign — the real DSSE builder", () => {
-	it.effect("produces a bundle carrying the statement as its DSSE payload", () =>
+describe("SigstoreSigner.sign", () => {
+	it.effect("produces a v0.3 bundle of the certificate, the log entry and the envelope", () =>
 		Effect.gen(function* () {
-			const bundle = yield* signWith({ signer: stubSigner(), witnesses: [stubWitness()] });
+			const bundle = yield* signWith(sigstore());
+
 			assert.instanceOf(bundle, SigstoreBundle);
-			assert.strictEqual(bundle.mediaType, SIGSTORE_BUNDLE_V0_3_MEDIA_TYPE);
-
-			const envelope = bundle.dsseEnvelope as Envelope;
-			assert.strictEqual(envelope.payloadType, IN_TOTO_PAYLOAD_TYPE);
-			assert.strictEqual(Buffer.from(envelope.payload, "base64").toString("utf8"), statement.toJson());
-			assert.strictEqual(Buffer.from(envelope.signatures[0]?.sig ?? "", "base64").toString("utf8"), "stub-signature");
-		}),
-	);
-
-	it.effect("signs the DSSE pre-authentication encoding, not the raw statement", () =>
-		Effect.gen(function* () {
-			// The discriminating assertion that the REAL builder ran: DSSE signs
-			// `DSSEv1 <len(type)> <type> <len(body)> <body>`, never the payload
-			// alone. A hand-rolled fake would sign the JSON.
-			const signed: Array<string> = [];
-			yield* signWith({ signer: stubSigner((data) => signed.push(data.toString("utf8"))), witnesses: [] });
-			assert.lengthOf(signed, 1);
-			const blob = signed[0] ?? "";
-			assert.isTrue(
-				blob.startsWith(`DSSEv1 ${IN_TOTO_PAYLOAD_TYPE.length} ${IN_TOTO_PAYLOAD_TYPE} `),
-				blob.slice(0, 60),
+			// The text, so member order and every left-out member count too.
+			assert.strictEqual(
+				JSON.stringify(bundle),
+				JSON.stringify({
+					mediaType: "application/vnd.dev.sigstore.bundle.v0.3+json",
+					verificationMaterial: {
+						certificate: { rawBytes: CERTIFICATE_DER },
+						tlogEntries: [
+							{
+								logIndex: "123456789",
+								logId: { keyId: base64(ENTRY.logID, "hex") },
+								kindVersion: { kind: "dsse", version: "0.0.1" },
+								integratedTime: "1780000000",
+								inclusionPromise: { signedEntryTimestamp: ENTRY.verification.signedEntryTimestamp },
+								inclusionProof: {
+									logIndex: "1234567",
+									rootHash: base64(PROOF.rootHash, "hex"),
+									treeSize: "1234570",
+									hashes: PROOF.hashes.map((hash) => base64(hash, "hex")),
+									checkpoint: { envelope: PROOF.checkpoint },
+								},
+								canonicalizedBody: ENTRY.body,
+							},
+						],
+						timestampVerificationData: {},
+					},
+					dsseEnvelope: {
+						payload: base64(statement.toJson()),
+						payloadType: IN_TOTO_PAYLOAD_TYPE,
+						signatures: [{ sig: signatureOf(bundle) }],
+					},
+				}),
 			);
-			assert.include(blob, statement.toJson());
 		}),
 	);
 
-	it.effect("accepts statically-undefined options under exactOptionalPropertyTypes", () =>
+	it.effect("signs the subject and the pre-authentication encoding with the certified key, a new one each time", () =>
 		Effect.gen(function* () {
-			// The #664 widening, applied here: a Fulcio/Rekor URL read out of config
-			// arrives as `string | undefined` and must forward without a spread. The
-			// stub signer and witnesses keep the builder off the network.
-			const config: { fulcioBaseUrl: string | undefined; rekorBaseUrl: string | undefined } = {
+			const keys: Array<string> = [];
+			for (let run = 0; run < 2; run++) {
+				const http = sigstore();
+				const bundle = yield* signWith(http);
+				const { publicKey, proofOfPossession } = JSON.parse(http.sent[0]?.body ?? "").publicKeyRequest;
+				assert.isTrue(
+					verify("sha256", Buffer.from(SUBJECT), publicKey.content, Buffer.from(proofOfPossession, "base64")),
+				);
+
+				const payload = Buffer.from(statement.toJson());
+				const signed = `DSSEv1 28 application/vnd.in-toto+json ${payload.length} ${statement.toJson()}`;
+				const signature = Buffer.from(signatureOf(bundle), "base64");
+				assert.isTrue(verify("sha256", Buffer.from(signed), publicKey.content, signature));
+				assert.isFalse(verify("sha256", payload, publicKey.content, signature));
+				keys.push(publicKey.content);
+			}
+			assert.notStrictEqual(keys[0], keys[1]);
+		}),
+	);
+
+	it.effect("records the bundle's own envelope, with the certificate exactly as Fulcio sent it", () =>
+		Effect.gen(function* () {
+			const http = sigstore();
+			const bundle = yield* signWith(http);
+			assert.strictEqual(http.sent.length, 2);
+			const { envelope, verifiers } = JSON.parse(http.sent[1]?.body ?? "").spec.proposedContent;
+			assert.strictEqual(envelope, JSON.stringify(bundle.dsseEnvelope));
+			assert.deepStrictEqual(verifiers, [base64(CERTIFICATE)]);
+		}),
+	);
+
+	it.effect("uses the public-good instances, and the endpoints it is given", () =>
+		Effect.gen(function* () {
+			const byDefault = sigstore();
+			// Statically undefined options stand for the defaults.
+			const unset: { fulcioBaseUrl: string | undefined; rekorBaseUrl: string | undefined } = {
 				fulcioBaseUrl: undefined,
 				rekorBaseUrl: undefined,
 			};
-			const bundle = yield* signWith({ ...config, signer: stubSigner(), witnesses: [stubWitness()] });
-			assert.instanceOf(bundle, SigstoreBundle);
+			yield* signWith(byDefault, { ...unset, transparencyLog: undefined, timeout: undefined });
+			assert.deepStrictEqual(
+				byDefault.sent.map(({ url }) => url),
+				["https://fulcio.sigstore.dev/api/v2/signingCert", "https://rekor.sigstore.dev/api/v1/log/entries"],
+			);
+
+			const staging = sigstore();
+			yield* signWith(staging, {
+				fulcioBaseUrl: "https://fulcio.sigstage.dev",
+				rekorBaseUrl: "https://rekor.sigstage.dev",
+			});
+			assert.deepStrictEqual(
+				staging.sent.map(({ url }) => url),
+				["https://fulcio.sigstage.dev/api/v2/signingCert", "https://rekor.sigstage.dev/api/v1/log/entries"],
+			);
 		}),
 	);
 
-	it.effect("carries the witness's transparency-log entries into the verification material", () =>
+	it.effect("SigstoreSigner.layer signs as layerWith with no options does", () =>
 		Effect.gen(function* () {
-			const bundle = yield* signWith({ signer: stubSigner(), witnesses: [stubWitness()] });
-			const material = bundle.verificationMaterial as { readonly tlogEntries: ReadonlyArray<{ logIndex: string }> };
-			assert.lengthOf(material.tlogEntries, 1);
-			assert.strictEqual(material.tlogEntries[0]?.logIndex, "1");
+			const http = sigstore();
+			const signer = yield* Effect.provide(
+				SigstoreSigner,
+				SigstoreSigner.layer.pipe(Layer.provide([holding(TOKEN), http.layer])),
+			);
+			assert.instanceOf(yield* signer.sign(statement), SigstoreBundle);
+			assert.strictEqual(http.sent.length, 2);
 		}),
 	);
 
-	it.effect("signs without a transparency log when there are no witnesses", () =>
+	it.effect("signs without a transparency log when asked to, and sends Rekor nothing", () =>
 		Effect.gen(function* () {
-			// Worth pinning rather than assuming: protobuf JSON omits empty repeated
-			// fields, so an unwitnessed bundle has NO `tlogEntries` key at all — not
-			// an empty array. A consumer that reads `.tlogEntries.length` blindly
-			// would throw on a legitimately unwitnessed bundle.
-			const bundle = yield* signWith({ signer: stubSigner(), witnesses: [] });
-			const material = bundle.verificationMaterial as { readonly tlogEntries?: ReadonlyArray<unknown> };
-			assert.isUndefined(material.tlogEntries);
-			assert.property(material, "certificate");
+			const http = sigstore();
+			const bundle = yield* signWith(http, { transparencyLog: false });
+			assert.strictEqual(http.sent.length, 1);
+			// Protobuf JSON leaves an empty list out, so there is no `tlogEntries` at all.
+			assert.deepStrictEqual(bundle.verificationMaterial, {
+				certificate: { rawBytes: CERTIFICATE_DER },
+				timestampVerificationData: {},
+			});
 		}),
 	);
 
 	it.effect("asks the identity contract for a token with Sigstore's audience", () =>
 		Effect.gen(function* () {
-			// The audience constant belongs to the signing protocol, so `sign` takes
-			// only a statement and asks for the token itself. This is the assertion
-			// that keeps that promise honest.
 			const audiences: Array<string> = [];
 			const recording = IdentityToken.layerTest({
-				// Suspended: a stub that records eagerly logs calls that were only
-				// DESCRIBED, never run.
 				token: (audience) =>
-					Effect.suspend(() => {
+					Effect.sync(() => {
 						audiences.push(audience);
-						return Effect.succeed(Redacted.make("test-identity-token"));
+						return Redacted.make(TOKEN);
 					}),
 			});
-			yield* signWith({ signer: stubSigner(), witnesses: [] }, recording);
+			yield* signWith(sigstore(), {}, recording);
 			assert.deepStrictEqual(audiences, ["sigstore"]);
 		}),
 	);
+
+	it.effect("sends the token in the body of the request to Fulcio and nowhere else", () =>
+		Effect.gen(function* () {
+			const http = sigstore();
+			const { exit, spans } = yield* SpanCapture.run(signWith(http));
+			assert.isTrue(Exit.isSuccess(exit));
+			assert.deepStrictEqual(
+				http.sent.map(({ body }) => body.split(TOKEN).length - 1),
+				[1, 0],
+			);
+			assert.deepStrictEqual(
+				spans.map(({ name }) => name),
+				["effected.sbom.SigstoreSigner.sign"],
+			);
+			assertNoToken([exit, spans]);
+		}),
+	);
+
+	it.effect("counts each request it sends", () =>
+		MetricSnapshot.isolated(
+			Effect.gen(function* () {
+				yield* signWith(sigstore());
+				yield* Effect.flip(signWith(sigstore({ fulcio: () => Effect.succeed(refused) })));
+				const requests = yield* MetricSnapshot.series("effected.sbom.http.requests");
+				assert.sameDeepMembers(
+					[...requests],
+					[
+						{
+							attributes: { unit: "{request}", "http.request.method": "POST", status_class: "2xx" },
+							state: { count: 2, incremental: true },
+						},
+						{
+							attributes: { unit: "{request}", "http.request.method": "POST", status_class: "4xx" },
+							state: { count: 1, incremental: true },
+						},
+					],
+				);
+				assert.strictEqual((yield* MetricSnapshot.histogram("effected.sbom.http.duration")).count, 3);
+				assert.deepStrictEqual(yield* MetricSnapshot.series("effected.sbom.http.retries"), []);
+			}),
+		),
+	);
 });
 
-describe("SigstoreSigner.sign — failures, attributed", () => {
-	it.effect("an identity failure is kind `identity`", () =>
+describe("SigstoreSigner.sign failures", () => {
+	it.effect("a refused identity token is kind `identity`, and nothing is sent", () =>
 		Effect.gen(function* () {
 			const failing = IdentityToken.layerTest({
 				token: (audience) => Effect.fail(new IdentityTokenError({ audience, cause: new Error("no token service") })),
 			});
-			const error = yield* Effect.flip(signWith({ signer: stubSigner(), witnesses: [] }, failing));
+			const http = sigstore();
+			const error = yield* Effect.flip(signWith(http, {}, failing));
 			assert.instanceOf(error, SigningError);
 			assert.strictEqual(error.kind, "identity");
 			assert.instanceOf(error.cause, IdentityTokenError);
+			assert.strictEqual(http.sent.length, 0);
 		}),
 	);
 
-	it.effect("a certificate-authority failure is kind `certificate`", () =>
+	it.effect("a token with no subject and a refusal of Fulcio's are kind `certificate`", () =>
 		Effect.gen(function* () {
-			// `@sigstore/sign` codes its own failures; reading `code` is what lets
-			// the predecessor's 30-line message-scraping cause walker be deleted.
-			const cause = Object.assign(new Error("error creating signing certificate"), {
-				code: "CA_CREATE_SIGNING_CERTIFICATE_ERROR",
-			});
-			const error = yield* Effect.flip(signWith({ signer: failingSigner(cause), witnesses: [] }));
+			const unreadable = sigstore();
+			const noSubject = yield* Effect.flip(signWith(unreadable, {}, holding("not-a-jwt")));
+			assert.strictEqual(noSubject.kind, "certificate");
+			assert.strictEqual(unreadable.sent.length, 0);
+
+			const http = sigstore({ fulcio: () => Effect.succeed(refused) });
+			const error = yield* Effect.flip(signWith(http));
 			assert.strictEqual(error.kind, "certificate");
-			assert.strictEqual(error.cause, cause);
+			assert.include(Cause.pretty(Cause.fail(error)), "Fulcio answered with status 400 (code 3: no)");
+			assert.strictEqual(http.sent.length, 1);
 		}),
 	);
 
-	it.effect("a transparency-log failure is kind `transparencyLog`", () =>
+	it.effect("a refusal of Rekor's and an entry with no inclusion proof are kind `transparencyLog`", () =>
 		Effect.gen(function* () {
-			const cause = Object.assign(new Error("error creating tlog entry"), { code: "TLOG_CREATE_ENTRY_ERROR" });
-			const error = yield* Effect.flip(signWith({ signer: stubSigner(), witnesses: [failingWitness(cause)] }));
+			const refusal = yield* Effect.flip(signWith(sigstore({ rekor: () => Effect.succeed(refused) })));
+			assert.strictEqual(refusal.kind, "transparencyLog");
+
+			const { inclusionProof: _, ...verification } = ENTRY.verification;
+			const unproven: Answer = { status: 201, body: { abc: { ...ENTRY, verification } } };
+			const error = yield* Effect.flip(signWith(sigstore({ rekor: () => Effect.succeed(unproven) })));
 			assert.strictEqual(error.kind, "transparencyLog");
+			assert.include(Cause.pretty(Cause.fail(error)), "Rekor's entry has no inclusion proof");
 		}),
 	);
 
-	it.effect("an unattributable failure is kind `bundle`, not a guess", () =>
+	it.effect("a statement that is not JSON is kind `bundle`, and costs no token", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(signWith({ signer: failingSigner(new Error("something else entirely")) }));
-			assert.strictEqual(error.kind, "bundle");
-		}),
-	);
-
-	it.effect("keeps the original failure structurally rather than as a message", () =>
-		Effect.gen(function* () {
-			const cause = Object.assign(new Error("fulcio said no"), {
-				code: "CA_CREATE_SIGNING_CERTIFICATE_ERROR",
-				statusCode: 403,
+			const signer = yield* SigstoreSigner;
+			const circular: Record<string, unknown> = {};
+			circular.self = circular;
+			const unwritable = InTotoStatement.forSubject({
+				name: "widget",
+				digest: HEX as Sha256Digest,
+				predicateType: "https://example.test/predicate/v1",
+				predicate: circular,
 			});
-			const error = yield* Effect.flip(signWith({ signer: failingSigner(cause), witnesses: [] }));
-			// The predecessor flattened this into a string and lost the status code.
-			assert.strictEqual((error.cause as { statusCode?: number }).statusCode, 403);
+			const error = yield* Effect.flip(signer.sign(unwritable));
+			assert.strictEqual(error.kind, "bundle");
+			assert.instanceOf(error.cause, TypeError);
+		}).pipe(
+			Effect.provide(
+				SigstoreSigner.layer.pipe(
+					Layer.provide([IdentityToken.layerTest({ token: () => Effect.die("asked for a token") }), sigstore().layer]),
+				),
+			),
+		),
+	);
+
+	it.effect("keeps the token out of every failure and of the span that ends with it", () =>
+		Effect.gen(function* () {
+			const echo: Answer = { status: 403, body: { code: 7, message: `rejected ${TOKEN}` } };
+			const failing = [
+				sigstore({ fulcio: () => Effect.succeed(echo) }),
+				sigstore({ rekor: () => Effect.succeed(refused) }),
+				sigstore({ fulcio: (request) => Effect.die(request) }),
+			];
+			for (const [index, http] of failing.entries()) {
+				const { exit, spans } = yield* SpanCapture.run(signWith(http));
+				assert.isTrue(Exit.isFailure(exit), `${index}`);
+				if (!Exit.isFailure(exit)) return;
+				assert.notInclude(Cause.pretty(exit.cause), TOKEN, `${index}`);
+				assertNoToken([exit, spans]);
+			}
+		}),
+	);
+});
+
+describe("SigstoreSigner.sign time limit", () => {
+	/** An effect that never ends, and tells `reached` that it began. */
+	const stalled = (reached: Deferred.Deferred<void>) =>
+		Effect.andThen(Deferred.succeed(reached, undefined), Effect.never);
+
+	it.effect("fails with the kind of the step that was running when 60 seconds have passed", () =>
+		Effect.gen(function* () {
+			for (const kind of ["identity", "certificate", "transparencyLog"] as const) {
+				const reached = yield* Deferred.make<void>();
+				const stall = () => stalled(reached);
+				const http = sigstore({
+					...(kind === "certificate" ? { fulcio: stall } : {}),
+					...(kind === "transparencyLog" ? { rekor: stall } : {}),
+				});
+				const identity = kind === "identity" ? IdentityToken.layerTest({ token: stall }) : holding(TOKEN);
+				const fiber = yield* Effect.forkChild(Effect.flip(signWith(http, {}, identity)));
+				yield* Deferred.await(reached);
+
+				yield* TestClock.adjust("59999 millis");
+				assert.isUndefined(fiber.pollUnsafe(), kind);
+				yield* TestClock.adjust("1 millis");
+
+				const error = yield* Fiber.join(fiber);
+				assert.strictEqual(error.kind, kind);
+				assert.isTrue(Cause.isTimeoutError(error.cause));
+			}
+		}),
+	);
+
+	it.effect("takes another limit, which bounds the retries too", () =>
+		Effect.gen(function* () {
+			const reached = yield* Deferred.make<void>();
+			const unavailable: Answer = { status: 503, body: {} };
+			const http = sigstore({ fulcio: () => Effect.as(Deferred.succeed(reached, undefined), unavailable) });
+			const fiber = yield* Effect.forkChild(Effect.flip(signWith(http, { timeout: "1 second" })));
+			yield* Deferred.await(reached);
+			yield* TestClock.adjust("1 second");
+
+			const error = yield* Fiber.join(fiber);
+			assert.strictEqual(error.kind, "certificate");
+			assert.isTrue(Cause.isTimeoutError(error.cause));
+			assert.strictEqual(http.sent.length, 2);
 		}),
 	);
 });

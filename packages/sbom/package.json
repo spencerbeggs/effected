@@ -36,13 +36,14 @@
 		"@effected/oidc": "workspace:^",
 		"@effected/package-json": "workspace:^",
 		"@effected/spdx": "workspace:^",
-		"@effected/telemetry": "workspace:^",
-		"@sigstore/bundle": "^5.0.0",
-		"@sigstore/sign": "^5.0.0"
+		"@effected/telemetry": "workspace:^"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
+		"@effected/testing": "workspace:*",
+		"@sigstore/bundle": "^5.0.0",
+		"@sigstore/sign": "^5.0.0",
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"typescript": "catalog:effected"

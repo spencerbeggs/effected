@@ -5,7 +5,7 @@
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org/)
 
-Supply-chain artifacts for [Effect](https://effect.website) v4: a CycloneDX 1.6 SBOM, an NTIA minimum-elements report, in-toto statements, SLSA provenance, and Sigstore DSSE signing. `Sbom.generate` and `Sbom.toJson` are total, plain functions — assembling and serializing a document cannot fail, so the package's only error channel belongs to `Sbom.write`, the one member that touches a filesystem. Signing is a separate, deliberately walled-off capability: a consumer that only ever emits an SBOM never reaches `@sigstore/*` or its Fulcio/Rekor network calls.
+Supply-chain artifacts for [Effect](https://effect.website) v4: a CycloneDX 1.6 SBOM, an NTIA minimum-elements report, in-toto statements, SLSA provenance, and Sigstore DSSE signing. `Sbom.generate` and `Sbom.toJson` are total, plain functions — assembling and serializing a document cannot fail, so the package's only error channel belongs to `Sbom.write`, the one member that touches a filesystem. Signing is a separate, deliberately walled-off capability: a consumer that only ever emits an SBOM never reaches the Fulcio and Rekor clients.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, built on stable
 > Effect v4 (`effect` `~4.1.0`) and still in `0.x` development. Stable Effect
@@ -23,7 +23,7 @@ Supply-chain artifacts for [Effect](https://effect.website) v4: a CycloneDX 1.6 
 
 `@cyclonedx/cyclonedx-library` is 6.6 MB with seven optional peer dependencies for around ten symbols this package actually needs — an object model and a JSON normalizer. The parts that would justify the weight (XML output, ajv validation, SPDX expression parsing) are exactly the parts an emitter never calls, and its `spdx-expression-parse` peer would install a second SPDX engine beside `@effected/spdx`. This package owns its CycloneDX 1.6 model directly instead, conformance-tested against the published schema rather than promised by a dependency.
 
-Emitting an SBOM and signing one are different kinds of work — pure computation over a manifest versus network-bound cryptography against Fulcio and Rekor — and the module boundary follows that split exactly. `SbomDocument`, `Sbom`, `SbomMetadataSource`, `NtiaReport`, `InTotoStatement` and `SlsaProvenance` reach nothing but `effect`, `@effected/spdx`, `@effected/crypto` (the `Sha256Hex` digest schema) and (as a type-only import) `@effected/package-json`. Only `SigstoreSigner.ts` imports `@sigstore/*`, and it is walked by a reachability test rather than left to convention: a namespace object gathering `generate` and `sign` together would make every SBOM consumer reachable to Fulcio's HTTP stack, silently, which is why none exists here.
+Emitting an SBOM and signing one are different kinds of work — pure computation over a manifest versus network-bound cryptography against Fulcio and Rekor — and the module boundary follows that split exactly. `SbomDocument`, `Sbom`, `SbomMetadataSource`, `NtiaReport`, `InTotoStatement` and `SlsaProvenance` reach nothing but `effect`, `@effected/spdx`, `@effected/crypto` (the `Sha256Hex` digest schema) and (as a type-only import) `@effected/package-json`. Only `SigstoreSigner.ts` reaches the Fulcio and Rekor clients, and it is walked by a reachability test rather than left to convention: a namespace object gathering `generate` and `sign` together would make every SBOM consumer reachable to those clients, silently, which is why none exists here.
 
 A license is a CycloneDX **expression** field with three legal shapes — `{license:{id}}` for a catalog identifier, a one-element `[{expression}]` tuple for an expression like `MIT OR Apache-2.0`, and `{license:{name}}` for anything else — and choosing between them is `@effected/spdx`'s job (`License.isKnownId`, `isValidExpression`), never a local regex. Emitting every value as an `id` produces a document that looks right and fails validation.
 
@@ -122,12 +122,13 @@ const program = Effect.gen(function* () {
 
 ## Signing
 
-`SigstoreSigner` fetches an identity token, exchanges it with Fulcio for a certificate, signs the statement, and (unless `witnesses: []`) logs it to Rekor — all behind one method, `sign`, over `@effected/oidc`'s `IdentityToken`:
+`SigstoreSigner` fetches an identity token, exchanges it with Fulcio for a certificate, signs the statement, and (unless `transparencyLog: false`) logs it to Rekor — all behind one method, `sign`, over `@effected/oidc`'s `IdentityToken` and core's `HttpClient`:
 
 ```ts
 import { IdentityToken } from "@effected/oidc";
 import { InTotoStatement, SigstoreSigner } from "@effected/sbom";
 import { Effect, Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
 
 declare const oidcToken: string;
 declare const statement: InTotoStatement;
@@ -137,11 +138,18 @@ const program = Effect.gen(function* () {
   return yield* signer.sign(statement);
 });
 
-const SignerLayer = SigstoreSigner.layer.pipe(Layer.provide(IdentityToken.layerStatic(oidcToken)));
+const SignerLayer = SigstoreSigner.layer.pipe(
+  Layer.provide(IdentityToken.layerStatic(oidcToken)),
+  Layer.provide(FetchHttpClient.layer),
+);
 
 Effect.runPromise(program.pipe(Effect.provide(SignerLayer))).then(console.log);
 // SigstoreBundle: { mediaType, verificationMaterial, dsseEnvelope }
 ```
+
+Signing uses WebCrypto and the `HttpClient` you provide, so it runs on any runtime that has both. One `sign` takes at most 60 seconds, retries included. `SigstoreSigner.layerWith` changes that with `timeout`, and points the signer at another Sigstore instance with `fulcioBaseUrl` and `rekorBaseUrl`: `https://fulcio.sigstage.dev` and `https://rekor.sigstage.dev` are the staging one.
+
+The request to Fulcio carries the identity token, so no redirect is followed. Do not provide a client wrapped in `HttpClient.followRedirects`: it would send the token wherever an answer names.
 
 `IdentityToken` lives in `@effected/oidc`, whose contract module imports nothing but `effect`, so signing links no JWT code. It is a narrow, one-method contract deliberately smaller than any real issuer's surface, so several things can satisfy it. On a GitHub runner that is `ActionsIdentityToken.layer`, which `@effected/github-actions` ships over its own `OidcTokenIssuer` — the dependency points that way so signing never drags the Actions runtime into a consumer that only emits an SBOM. A CI system that mints its own token works the same way through `IdentityToken.layerStatic`.
 
@@ -162,7 +170,7 @@ const program = sign.pipe(Effect.catchTag("SigningError", (error) => Effect.logE
 
 ## Testing
 
-`SigstoreSigner.makeTest().sign` **dies** rather than fabricating a bundle: a signature-shaped lie is exactly the failure an attestation exists to prevent. A test that needs a real bundle without a network drives the real `DSSEBundleBuilder` through `SigstoreSigner.layerWith({ signer, witnesses })`. `IdentityToken.makeTest`, by contrast, **answers** — a fabricated OIDC token is a real answer to "give me a token":
+`SigstoreSigner.makeTest().sign` **dies** rather than fabricating a bundle: a signature-shaped lie is exactly the failure an attestation exists to prevent. A test that needs a real bundle without a network runs the real signer, through `SigstoreSigner.layerWith`, over an `HttpClient` that answers as Fulcio and Rekor do. `IdentityToken.makeTest`, by contrast, **answers** — a fabricated OIDC token is a real answer to "give me a token":
 
 ```ts
 import { IdentityToken } from "@effected/oidc";
@@ -181,8 +189,8 @@ const TestToken = IdentityToken.layerTest({
 - `NtiaReport` — the seven NTIA minimum elements as a total report (`compliant`, `missing`).
 - `InTotoStatement` — `of` / `forSubject`, over `InTotoSubject` and a validated `Sha256Digest`.
 - `SlsaProvenance` — `forGitHubWorkflow`, a total projection to a SLSA Provenance v1 predicate.
-- `SigstoreSigner` — DSSE signing against Fulcio and Rekor over `@effected/oidc`'s `IdentityToken`, `layerWith` for a supplied signer/witnesses/endpoints, and a die-on-unstubbed test double.
-- `SigstoreBundle` — the bundle value and media-type constants, importing nothing from `@sigstore/*`.
+- `SigstoreSigner` — DSSE signing against Fulcio and Rekor over `@effected/oidc`'s `IdentityToken` and core's `HttpClient`, `layerWith` for other endpoints, a time limit or no transparency log, and a die-on-unstubbed test double.
+- `SigstoreBundle` — the bundle value and media-type constants, reachable without the signer.
 
 ## License
 
