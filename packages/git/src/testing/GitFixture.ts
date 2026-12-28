@@ -1,5 +1,5 @@
-// The recorder's signatures name `Git` and `GitShape` through the package's own name, so this entry's declarations
-// refer to the root's types instead of carrying a copy (`dtsExternals` in effected.toml); the runtime `Git` is local.
+// The recorder's signatures name `Git` and `GitShape` through the package's own name, and this entry's declarations
+// import the root's own modules, never a copy; the runtime `Git` is local.
 import type { GitRunOptions, Git as GitService, GitShape, GitUntrustedOptions } from "@effected/git";
 import { unveil, unveiled, veil } from "@effected/telemetry";
 import type { PlatformError, Scope } from "effect";

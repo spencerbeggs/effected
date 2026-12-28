@@ -5,6 +5,28 @@
 * Updated Per-module declarations and pure marks cut the kit's forced full build from about 107 s to 70 s, with no package slower
 * Updated The kit has one build target, and workspace links point at package roots
 * Added The release build reads no turbo remote cache, and every one of its tasks had already run on the release pull request
+* Updated @effected/bundler
+* Updated @effected/images
+* Updated @effected/jsonl
+* Updated @effected/jwt
+* Updated @effected/markdown
+* Updated @effected/markdown-lint
+* Updated @effected/testing
+* Updated A package that names its own root types once showed one warning or none, until the bundler resolved the self-reference to declarations
+* Updated A second published entrypoint is a measured cost, not a convenience
+* Updated Every package carries the same manifest shape and file set
+* Updated Never hand-edit the construct index — regenerate it
+* Added Per-module declarations are the kit default
+* Updated The build artifacts: dist/prod, targets.json, issues.json and the journals
+* Updated The ui declarations reference the root's types by the package's own name
+* Updated ae-forgotten-export on _base looks like a real export bug; it is a synthesized, un-nameable symbol
+* Updated config-file
+* Updated construct-annotations.json
+* Updated effected.toml: the build config's tables, defaults and discovery
+* Updated git
+* Updated npm
+* Updated pnpm
+* Updated The release build reads no turbo remote cache, and its 120 cacheable tasks of 122 had already run on the release pull request
 
 ## 2026-12-27
 

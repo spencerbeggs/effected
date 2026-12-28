@@ -27,21 +27,27 @@ sources:
     resource: ../../packages/bundler/__test__/e2e/runtime-subdir.e2e.test.ts
   - id: bundled-e2e
     resource: ../../packages/bundler/__test__/e2e/bundled-closure.e2e.test.ts
+  - id: declarations
+    resource: ../../packages/bundler/__test__/e2e/declarations-modules.e2e.test.ts
+  - id: pure-calls
+    resource: ../../packages/bundler/__test__/e2e/pure-calls.e2e.test.ts
+  - id: wildcards
+    resource: ../../packages/bundler/__test__/entries/expand-wildcards.test.ts
   - id: schema-config
     resource: ../../packages/bundler/lib/configs/schemastore.config.ts
   - id: validation-codes
     resource: ../../packages/bundler/src/action/validation-codes.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-12-26T23:48:12Z
+  at: 2026-12-28T00:36:12Z
 x-okfit-integrity:
   generated:
-    body: fce04ed2d3270ee3
+    body: 848bdf8cfb49e416
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
 
-`effected.toml` is what [`effected package build` and `effected action build`](build-commands.md) read. [Why it is the only build config](../decisions/effected-toml-is-the-build-config.md) is a Decision; this is what a config author can rely on. Every key has a default or may be absent, so no file at all is a complete config, and most packages need none.
+`effected.toml` is what [`effected package build` and `effected action build`](build-commands.md) read. [Why it is the only build config](../decisions/effected-toml-is-the-build-config.md) is a Decision; this is what a config author can rely on. Every key has a default or may be absent, so no file at all is a complete config, and most packages need none. In this repository the root file sets the kit's build defaults, and a package adds its own only to differ from them.
 
 ## JSON Schema
 
@@ -76,10 +82,12 @@ The merged document decodes once, strictly. An unknown key is a failure rather t
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `format` | `["esm"]` | Output module formats, `esm` and `cjs` |
+| `declarations` | `"rollup"` | How the `.d.ts` files are laid out: [`"rollup"` or `"modules"`](#declarations-one-file-per-entry-or-per-module) |
+| `pureCalls` | `false` | [Marks top-level calls as pure](#pure-marks-on-top-level-calls): `false`, `true` or `{ exclude = [...] }` |
 | `externals` | `[]` | Packages kept external |
 | `bundle` | `[]` | Packages force-bundled into the JS output; a bare name covers the package and every subpath, a glob covers what it matches and every subpath under that, a subpath is matched as written. [An inlined package leaves the manifest](#carrying-a-dependency-inside-the-build). Declarations are not inlined by this |
 | `bundledPackages` | `[]` | External packages whose declarations are inlined into the bundled `.d.ts`. [A workspace sibling inlines from its build](#inlining-a-workspace-sibling) |
-| `dtsExternals` | `[]` | Packages externalized in the declaration pass only; declare them as dependencies so consumers can resolve the emitted imports |
+| `dtsExternals` | `[]` | Packages externalized in the declaration pass only; declare them as dependencies so consumers can resolve the emitted imports. The package's own name belongs here only with rolled-up declarations |
 | `bundleNodeModules` | `false` | Bundles non-external `node_modules` and workspace dependencies into the JS and the declarations |
 | `minify` | `false` | Minifies the output |
 | `emitDts` | `true` | Runs the declaration pass and, with it, the meta pass |
@@ -94,6 +102,62 @@ The merged document decodes once, strictly. An unknown key is a failure rather t
 | `exe` | absent | One single-executable binary to compile |
 
 An override's `entries` is required and each must be a canonical export path, `"."` or `"./sub"`. It may set `format`, `bundle`, `externals`, `bundleNodeModules`, `bundledPackages`, `dtsExternals`, `platform` (`node` when absent, or `browser`, `neutral`), `css` and `outSubdir`. An unset key means the base build's value.[^build-config]
+
+### Declarations: one file per entry or per module
+
+`declarations` decides what a consumer's TypeScript reads. The default is the bundler's; [the kit's root config sets `"modules"`](../decisions/per-module-declarations-are-the-kit-default.md).
+
+- **`"rollup"` bundles one self-contained `.d.ts` per entry.** A type two entries reach is declared in each, and TypeScript refuses one copy of a class for the other when the class has a private member.
+- **`"modules"` writes one `.d.ts` per source module, which every entry imports.** A type is declared once. Under a dual `format` the `.cjs` and `.d.cts` files are one per module too.[^declarations]
+
+`"modules"` refuses, as `BuildConfigError`:
+
+| What | Path | When |
+| --- | --- | --- |
+| a non-empty `bundle` or `bundledPackages`, or `bundleNodeModules = true` | the key, such as `bundle` or `overrides[1].bundle` | before any pass |
+| two export keys naming one source file | `exports."<key>"` | before any pass |
+| a type from a package that the manifest does not list in `dependencies` or `peerDependencies` | `declarations` | in the declaration pass |
+| two override partitions that trim a module they share, and cannot build together because their `platform` or `css` differs or one has an `outSubdir` | `overrides` | in the JS pass |
+
+A package that names its own root in a subpath's types (`import type * as Root from "@scope/pkg"`) needs `dtsExternals = ["@scope/pkg"]` only under `"rollup"`. `"modules"` follows that import to the root's module.
+
+What the choice changes elsewhere is in [the module page](../modules/bundler.md#the-two-declaration-layouts): the published files, API Extractor's reports, and [the link check](../modules/bundler.md#links-checked-against-the-finished-model).
+
+### Pure marks on top-level calls
+
+`pureCalls = true` marks each call or `new` that a published module makes while it loads, and binds to something, as `/* @__PURE__ */`, so a consumer's bundler can drop it with its unused binding. It assumes that such a call does nothing a consumer needs but answer its value. A module where that is false is named in `exclude`:
+
+```toml
+[package.build]
+pureCalls = { exclude = ["src/Registry.ts"] }
+```
+
+- **A path is a source file relative to the package.** The table form requires `exclude`. One that names no module the build wrote is a `pure-calls-exclude-unmatched` warning, `source: "config"`, once per build.
+- **Look for a binding whose call changes something else,** such as `Object.assign(target, ...)` or `Object.defineProperty(target, ...)` on an object other code reads, or `register(x)`. Exclude its module, or make the call a statement of its own, which is never marked.
+- **An excluded module leaves the whole output file it is in unmarked.** That is one module's file, except for the `.cjs` of a dual build with rolled-up declarations, which holds an entry's every module.[^pure-calls]
+
+[The module page](../modules/bundler.md#pure-marks-on-the-published-javascript) has the calls that take no mark and what the marks cannot do.
+
+### Publishing every module with a wildcard
+
+A `*` export key over a source pattern publishes one key per module. It is `package.json`, not `effected.toml`, and it works with either layout:
+
+```json
+"exports": {
+  ".": "./src/index.ts",
+  "./*": "./src/*.ts",
+  "./internal/*": null
+}
+```
+
+- **Only a bare string `./<dir>/*.ts` or `./<dir>/*.tsx` under a key ending in `/*` expands.** `"./rules/*": "./src/rules/*.ts"` is one too. The emitted manifest lists each key it became in place of the pattern.
+- **It takes the files directly in the directory,** not those below it. `src/index.ts`, declaration files, `*.test.ts`, `*.test.tsx` and dotfiles are skipped.
+- **A file with another extension is left out and nothing says so.** `./src/*.ts` publishes no `.tsx` or `.mts` file. Give `.tsx` files a pattern of their own; `.mts` has none and needs an explicit key.
+- **An explicit key over the same source wins,** and the wildcard adds no second one. A `null` key keeps what it covers private, by Node's own matching: `"./Draft*": null` hides `src/Draft.ts`.
+- **Every published name starts with an uppercase letter,** so a module key cannot be mistaken for a special entry such as `./testing`. A lowercase file is refused; move it to `internal/`, or give it an explicit key.
+- **Refused as `BuildConfigError`:** a pattern that matches no module, a source two patterns publish, a module that is a symbolic link, a name such as `X.json.ts`, because the build reads a `.json` key as a data file, and two keys that differ only in case once a wildcard expanded.[^wildcards]
+
+Two hand-written keys whose files differ only in case, `.` counting as `./index`, warn `exports-case-collision` (`source: "config"`) instead, because on macOS and Windows they are one file.
 
 ### Carrying a dependency inside the build
 
@@ -203,7 +267,7 @@ copy = ["../shared/schemas", { from = "assets/*.png", to = "img" }]
 
 An `exports` or `bin` target that names no file in the emitted package is a `warn` in `issues.json`, with `source: "config"` and code `exports-pattern-unmatched`: a pattern such as `./schemas/*.json` that matches nothing, or a literal path that does not exist. The single-executable path is exempt, so a `--no-exe` build does not warn. It does not fail the build. An `exports` `*` spans `/` (Node semantics), so a file at a deeper path than intended still satisfies the pattern and the warning cannot catch a wrongly nested copy.
 
-A literal export or `bin` target written as the built file, such as `./dist/foo.js`, is rewritten to the file the build emits for it, including an executable's entry, which points at the binary. A `*` pattern over build sources (`./dist/*.js`, `./src/*.ts`), a `*` export key over a literal build source, and a condition object naming the executable source fail `BuildConfigError` before any pass.
+A literal export or `bin` target written as the built file, such as `./dist/foo.js`, is rewritten to the file the build emits for it, including an executable's entry, which points at the binary. A `*` pattern over build sources that [does not expand](#publishing-every-module-with-a-wildcard) (`./dist/*.js`, or any inside a condition object), a `*` export key over a literal build source, and a condition object naming the executable source fail `BuildConfigError` before any pass.
 
 ### Inlining a workspace sibling
 
@@ -319,4 +383,7 @@ drop = ["dependencies"]
 [^built-condition]: `packages/bundler/src/manifest/built-condition.ts`: the condition's checks, the strip and the target check.
 [^runtime-e2e]: `packages/bundler/__test__/e2e/runtime-subdir.e2e.test.ts`: the runtime tree, the renamed manifest and plain-Node resolution through the condition, end to end.
 [^bundled-e2e]: `packages/bundler/__test__/e2e/bundled-closure.e2e.test.ts`: the per-package stamp, the pruned manifest and the licence file, end to end.
+[^declarations]: `packages/bundler/__test__/e2e/declarations-modules.e2e.test.ts`: both layouts compiled against by a consumer, and the refusals a pass makes; those before any pass are in `__test__/config/BuildConfig.test.ts` and `__test__/Bundler.test.ts`.
+[^pure-calls]: `packages/bundler/__test__/e2e/pure-calls.e2e.test.ts`: an excluded module, a dual package and an unmatched exclude, end to end.
+[^wildcards]: `packages/bundler/__test__/entries/expand-wildcards.test.ts`: every expansion and refusal; the built package is in `__test__/e2e/wildcard-exports.e2e.test.ts`.
 [^schema-config]: `packages/bundler/lib/configs/schemastore.config.ts`: the hosted identity, the catalog entry and the `drift: "open"` hold.

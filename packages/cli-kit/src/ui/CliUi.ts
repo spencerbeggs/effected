@@ -1,5 +1,5 @@
-// Root types are named through the package's own name, so the emitted ui.d.ts imports them from "@effected/cli-kit"
-// (kept external by dtsExternals) instead of carrying copies a consumer's root layers cannot satisfy.
+// Root types are named through the package's own name, never a value import from the root. The emitted declarations
+// import the root's own modules, so a consumer's root layers satisfy these signatures.
 import type * as Cli from "@effected/cli-kit";
 import { Audience } from "@effected/env";
 import type { Layer, Scope } from "effect";

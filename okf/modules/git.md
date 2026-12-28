@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T00:36:12Z
 x-okfit-integrity:
   generated:
-    body: 70f17fa122951979
+    body: db20900066d46083
 ---
 
 # git
@@ -2228,11 +2228,11 @@ already-built instance that captured the unwrapped `Git`, and the recorder
 stays empty while an absence assertion passes for the wrong reason (okfit's
 hand-written wrapper did exactly that; the trap is pinned as a test). Pair an
 absence assertion with a positive `called`. The `./testing` entry names `Git`
-and `GitShape` through the package's own name (`dtsExternals = ["@effected/git"]`
-in `packages/git/effected.toml`, the `@effected/npm` `./node` precedent), with
-an `ae-forgotten-export` suppression scoped to `entry point testing\.d\.ts$`
-and the `_base` rule restated; `__test__/testing-declarations.test.ts` pins what
-that suppression could hide. `GitFixture.layer`'s TSDoc shows
+and `GitShape` through the package's own name, the `@effected/npm` `./node`
+precedent, and [per-module
+declarations](../decisions/per-module-declarations-are-the-kit-default.md) keep
+them the root's own; `__test__/testing-declarations.test.ts` pins that each is
+declared once and that a consumer gets the root's `Git` from a recorder. `GitFixture.layer`'s TSDoc shows
 `Git.layerRunOptions(GitFixture.runOptions)` as the intended spelling when the
 options are merged with a suite's own.
 

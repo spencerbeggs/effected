@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/mcp-kit/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T00:11:59Z
+  at: 2026-12-28T00:36:12Z
 x-okfit-integrity:
   generated:
-    body: cf4aa074461c510f
+    body: daed734d0e5d1a7b
   verified:
     by: human:spencer
     at: 2026-12-02T00:23:24Z
@@ -95,16 +95,24 @@ The wiring is three parts:
 
 1. One extra `exports` key, for example `"./validate": "./src/conformance-entry.ts"`.
 2. One entry file beside `src/index.ts`, re-exports only, carrying a
-   `@packageDocumentation` block stating why the split exists.
+   `@packageDocumentation` block stating why the split exists. It is a source
+   file of its own: with per-module declarations two keys cannot name one file.
 3. Nothing else — turbo, the bundler and the api-extractor model path are
-   per-package, not per-entrypoint.
+   per-package, not per-entrypoint, and
+   [per-module declarations](per-module-declarations-are-the-kit-default.md)
+   let the two entries share the types they both name.
 
-A type named by the second entrypoint's signatures must be exported
-**from that entrypoint**, not merely from `.`. Type-only re-exports
+A type named by the second entrypoint's signatures should be exported
+**from that entrypoint**, so a consumer of the subpath can name it from where it
+imports. The kit's build does not enforce this: a type the root exports is the
+same declaration through either entry, and API Extractor's `ae-forgotten-export`
+for it is recorded as suppressed. A type that **no** entry exports is still an
+error under CI. A package that sets `declarations = "rollup"` keeps the stricter
+rule, because there each entry is a closed surface. Type-only re-exports
 (`export type { … }`) are erased at runtime and cost the split nothing,
-but where API Extractor needs the class value and not just its type — a
-class used as a parameter type of an exported function — the value
-re-export is required and is the honest cost of the split. Record which
+but under a rollup, where API Extractor needs the class value and not just
+its type — a class used as a parameter type of an exported function — the
+value re-export is required and is the honest cost of the split. Record which
 one it is and why, at the re-export site.
 
 The corollary is a test obligation: review cannot enforce a reachability
@@ -120,8 +128,8 @@ self-reference to `@effected/app/testing`, type-only imports included, and
 mcp's that nothing reachable from `.` or `./testing` reaches `node.ts` or
 `StdioCapture.ts`; all three have the positive control.
 
-A subpath that needs a built-declaration test (the one that pins an
-entry-scoped `ae-forgotten-export` suppression, such as
+A subpath that needs a built-declaration test (one that pins what the entry
+exports and that the root's types are declared once, such as
 `@effected/git/testing`'s `testing-declarations.test.ts`) makes its package
 read its own build, so the package must be in `READS_OWN_BUILD` in
 `lib/scripts/test-builds.ts`. A package missing from it still passes locally

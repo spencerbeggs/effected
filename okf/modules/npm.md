@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T00:36:12Z
 x-okfit-integrity:
   generated:
-    body: eaaa3390ca37cb57
+    body: 2fb043dd3e1e13e0
 ---
 
 # npm
@@ -171,6 +171,6 @@ Suites in `__test__/` per concept. Shared layers are provided through a top-leve
 
 ## Build
 
-Every Effect class factory is inline with no exported `*_base` const; the bundler's default config suppresses `ae-forgotten-export` for the `_base` pattern, so a clean `dist/prod/issues.json` carries empty `warnings`/`errors` and one `suppressed` entry per such class. An empty `suppressed` means the meta pass did not run. `pnpm build --filter @effected/npm` runs the build [through turbo](../conventions/build-through-turbo-only.md).
+Every Effect class factory is inline with no exported `*_base` const; the bundler's default config suppresses `ae-forgotten-export` for the `_base` pattern, so a clean `dist/prod/issues.json` carries empty `warnings`/`errors` and at least one `suppressed` entry per such class. The bucket also holds the root types that `./node` names and does not export: [per-module declarations](../decisions/per-module-declarations-are-the-kit-default.md) declare each of them once, `__test__/node-declarations.test.ts` pins it for `NpmConfig`, and the package needs no `effected.toml`. An empty `suppressed` means the meta pass did not run. `pnpm build --filter @effected/npm` runs the build [through turbo](../conventions/build-through-turbo-only.md).
 
 [^package-lock-document-ts]: `packages/npm/src/PackageLockDocument.ts` and `LockfileDocumentError.ts`; the tests are `__test__/PackageLockDocument.test.ts`, over copies of `lockfiles`' fixtures with a provenance README.

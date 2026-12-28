@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-28T00:36:12Z
 x-okfit-integrity:
   generated:
-    body: 384b5db20da478d3
+    body: a6a91e11f876ac23
 ---
 
 # `@effected/markdown`
@@ -95,10 +95,9 @@ never reaches. That is the shape of
 for the same reason: a root re-export of a codec made `import
 "@effected/markdown"` die with `ERR_MODULE_NOT_FOUND` wherever its optional
 peer was not installed. `__test__/subpaths.test.ts` walks the built module
-graph, so the package is in the pre-test build's `READS_OWN_BUILD` list, and
-`effected.toml` keeps the self-referencing `@effected/markdown` type import
-external in the codec declarations, with an `ae-forgotten-export` suppression
-scoped to the three codec entry points. `"sideEffects": false`.
+graph, so the package is in the pre-test build's `READS_OWN_BUILD` list. The
+codecs import `FrontmatterCodec` as a type from `@effected/markdown`, and the
+same test pins that their declarations name the root's own. `"sideEffects": false`.
 
 The HTML5 named character references ship as a committed TypeScript map
 generated from the WHATWG HTML standard's entity document
@@ -883,8 +882,8 @@ layers is deferred; see the [frontmatter interface](../interfaces/markdown-front
 
 ## Build
 
-Standard package-scaffold mechanics, with the narrow
-`ae-forgotten-export`/`_base` API Extractor suppression, building only via
+Standard package-scaffold mechanics and no `effected.toml`, so the bundler's
+default `ae-forgotten-export`/`_base` suppression applies, building only via
 `pnpm build --filter @effected/markdown`. The `commonmark` oracle package is
 an exact-pinned devDependency — never in `dependencies`, and never drifting
 from the ported CommonMark version.

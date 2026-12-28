@@ -4,6 +4,48 @@ Every case below is an instance of one rule: `{@link}` resolves **only to
 symbols the entry point exports, under the name it exports them by**.
 Everything else is a backtick span.
 
+**The `{@link}` sections after the next one describe
+`declarations = "rollup"`, the default, where API Extractor resolves links.**
+The two `tsdoc-*` sections at the end hold in both layouts.
+
+## With per-module declarations
+
+With `declarations = "modules"` the build checks each `{@link}` against the
+finished API model, because API Extractor cannot follow a link through a module
+exported as a namespace. A dead link is still an `ae-unresolved-link` warning,
+with one text for every cause:
+
+```text
+The @link reference could not be resolved: "Vault.missing", in the comment of "linked"
+```
+
+**A `suppressWarnings` `pattern` written for API Extractor's wording, such as
+`does not have an export`, stops matching.** Fix the link, or rewrite the
+pattern against this text.
+
+| Link | Under a rollup | Under `"modules"` |
+| --- | --- | --- |
+| `{@link File.read}`, through `export * as File from "./File.js"` | dead | live |
+| a bare link to an overloaded function or a merged value and type | ambiguous | live |
+| a link with a kind or an overload index | must match one declaration | live when any declaration matches |
+| a root export, linked from `./testing` | dead | live, bare or as `@scope/pkg#Name` |
+| an export of `./testing`, linked by its path, `@scope/pkg/testing#Name` | looked up in the entry being built | looked up in that entry |
+| a `Schema.Class` field | dead | live |
+| a member inherited from a class or interface of this package | dead | live |
+| a static that Effect's factory gives a class, `{@link Foo.make}` | dead | dead: write backticks |
+| a private, `@internal` or unexported item | dead | dead |
+
+Four limits to know:
+
+- **A member inherited from another package's class is never reported,** right
+  or wrong, because the model does not hold its members.
+- **An item exported under two names answers to one of them.** A link by the
+  other name is reported: link by the first, or write backticks.
+- **A name that is also a TypeScript global, such as `File`, is `File_2` in the
+  model.** `{@link File}` still resolves, when the entry exports `File` and no
+  `File_2`.
+- **A comment on an `@internal` item is not checked.**
+
 ## Six ways a name fails the rule
 
 - **A schema-declared `Schema.Class` field** — the class owns it, but only

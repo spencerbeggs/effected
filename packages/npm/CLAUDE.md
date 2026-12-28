@@ -52,8 +52,8 @@ Everything durable about this package lives in `okf/`, not here. Start at
   `node:https` servers over certificates the `openssl` CLI generates into a
   temporary directory at test time (never commit PEM or key fixtures: they
   trip secret scanning), so they read files through the real
-  `NodeFileSystem`; tests with no handshake use `@effected/memfs`. The
-  `effected.toml` suppression for `node.d.ts` is pinned by
+  `NodeFileSystem`; tests with no handshake use `@effected/memfs`. That
+  `./node` names the root's own `NpmConfig` is pinned by
   `__test__/node-declarations.test.ts`, which reads the built declarations
   (the root `vitest.setup.ts` builds this package first).
 - Package-manager support window (which npm majors `PackagePublish` must

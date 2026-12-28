@@ -83,8 +83,9 @@ pnpm build --filter @effected/markdown
   engine's `parseResult`/`stringifyResult`) are the primitives; `decode` and
   `encode` are `Effect.fn` spans over `Effect.fromResult` of them. Never call
   the engine's `Effect` form from a codec again.
-- `effected.toml` carries two API Extractor suppressions: `ae-forgotten-export`
-  / `_base` for inline class-factory heritage symbols, and one scoped to the
-  three codec entry points, whose self-referencing `@effected/markdown` type
-  import the second pass reports as forgotten. **Never widen either.** `package.json` stays `"private": true` — the bundler
+- The package has no `effected.toml`: the bundler's default suppresses
+  `ae-forgotten-export` / `_base` for inline class-factory heritage symbols.
+  **Never widen it.** The codecs name `FrontmatterCodec` through a type-only
+  import of `@effected/markdown`, and per-module declarations, the kit default,
+  declare it once. `package.json` stays `"private": true` — the bundler
   emits the publishable manifest.
