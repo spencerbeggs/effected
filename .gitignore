@@ -67,3 +67,11 @@ scratchpad/__test__/*.test.ts
 
 # okfit migration scratch
 .okfit-migration/
+
+# Agent skill links — pnpm links the skills of packages granted `skills: true` into these directories on
+# install and writes a managed .gitignore beside them. Both are install output, never committed.
+.agent/skills/
+.agents/skills/
+.cursor/skills/
+.gemini/skills/
+.github/skills/
