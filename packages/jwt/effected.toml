@@ -1,8 +1,0 @@
-#:schema https://raw.githubusercontent.com/spencerbeggs/effected/main/schemas/1.0/config.json
-
-[package.build.meta.tsdoc]
-suppressWarnings = [
-  # The narrow, house-standard suppression for the anonymous heritage types Effect's class factories synthesize
-  # (Schema.Class, TaggedError, Context.Service). Scoped to `_base` ONLY: never widen it.
-  { messageId = "ae-forgotten-export", pattern = "_base" },
-]
