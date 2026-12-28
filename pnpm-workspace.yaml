@@ -28,7 +28,7 @@ catalogs:
     "@effect/sql-sqlite-node": 4.2.2
     "@effect/sql-sqlite-react-native": 4.2.2
     "@effect/sql-sqlite-wasm": 4.2.2
-    "@effect/tsgo": 0.79.0
+    "@effect/tsgo": 0.80.0
     "@effect/vitest": 4.2.2
     "@effected/app": ^0.53.2
     "@effected/bundler": ^0.17.0
@@ -246,7 +246,7 @@ catalogs:
     "@effect/sql-sqlite-node": 4.2.2
     "@effect/sql-sqlite-react-native": 4.2.2
     "@effect/sql-sqlite-wasm": 4.2.2
-    "@effect/tsgo": 0.79.0
+    "@effect/tsgo": 0.80.0
     "@effect/vitest": 4.2.2
     "@effected/app": 0.53.2
     "@effected/bundler": 0.17.0
