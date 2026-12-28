@@ -3,6 +3,8 @@
 ## 2026-12-28
 
 * Updated Per-module declarations and pure marks cut the kit's forced full build from about 107 s to 70 s, with no package slower
+* Updated The kit has one build target, and workspace links point at package roots
+* Added The release build reads no turbo remote cache, and every one of its tasks had already run on the release pull request
 
 ## 2026-12-27
 
