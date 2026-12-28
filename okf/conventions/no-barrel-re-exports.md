@@ -18,21 +18,23 @@ sources:
     resource: ../../__test__/index-reach.test.ts
   - id: special-entries
     resource: ../../__test__/special-entries.test.ts
+  - id: files-pilot
+    resource: ../measurements/files-pilot-conversion.md
   - id: module-re-exports
     resource: ../../__test__/module-re-exports.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T22:22:39Z
+  at: 2026-12-28T23:24:56Z
 x-okfit-integrity:
   generated:
-    body: 5d94b33152954ca0
+    body: 3cb5e1f6188b10c1
 ---
 
 # Only entry files re-export; never a barrel or a namespace object literal
 
 ## Rule
 
-An entry file may re-export: `src/index.ts` and any published subpath entry. It
+Only an entry file may re-export: `src/index.ts` and any published subpath entry. It
 holds `export * as X from "./X.js"` lines, one per module, and no other
 re-export. Every other module imports the values and types it uses from the
 module that defines them. Never write an intermediate barrel file, an
@@ -41,7 +43,8 @@ module that defines them. Never write an intermediate barrel file, an
 A converted package has one other case. A module file re-exports, by name, a
 part of its own package's `src/internal/` that `internal/` constructs, so the
 part is reached through the module's namespace. A declaration is re-exported by
-one module, and a file in `internal/` re-exports nothing.
+one module, and any other file re-exports nothing, in `internal/` or in a folder
+of its own.
 
 Three root tests hold this in a converted package:
 
@@ -50,8 +53,8 @@ Three root tests hold this in a converted package:
 - `__test__/special-entries.test.ts`: `src/node.ts`, `src/bun.ts` and
   `src/testing.ts` hold only `export * as` lines.[^special-entries]
 - `__test__/module-re-exports.test.ts`: a module file re-exports only named
-  parts of its own `src/internal/`, with no star
-  re-export.[^module-re-exports]
+  parts of its own `src/internal/`, with no star re-export, and a file that is
+  neither a module nor an entry file re-exports nothing.[^module-re-exports]
 
 Review holds any other entry file, and what a re-exported part may be. The rest
 of the shape is in [the module shape](module-shape.md).
@@ -62,8 +65,11 @@ entry files still re-export by name, and it keeps its static-class and
 
 ## `export * as X` is not a namespace object
 
-`export * as X from "./X.js"` names a module. A bundler sees through it and
-keeps only the members a consumer uses, so it is the form an entry file uses.
+`export * as X from "./X.js"` names a module, and it is the form an entry file
+uses. Rolldown sees through it and keeps only the members a consumer uses.
+esbuild keeps every member of a namespace it reaches this way, and drops the
+unused ones only when the consumer imports the module by its
+subpath.[^files-pilot]
 
 `export const Codecs = { json, jsonc, yaml, toml }` is an object literal. It is
 a **single live binding**: a consumer that names it at all can reach every
@@ -113,6 +119,8 @@ bundle.
     codecs "are free-standing named exports, one per module."
 [^module-index]: `__test__/module-index.test.ts`: its header and
     `moduleListProblems`.
+[^files-pilot]: [The pilot's measurement](../measurements/files-pilot-conversion.md):
+    its results and the esbuild reproduction.
 [^index-reach]: `__test__/index-reach.test.ts`: its header.
 [^special-entries]: `__test__/special-entries.test.ts`: its header, and
     `specialEntryProblems` in `__test__/support/special-entries.ts`.

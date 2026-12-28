@@ -29,6 +29,10 @@ sources:
     resource: ../../__test__/special-entries.test.ts
   - id: module-re-exports
     resource: ../../__test__/module-re-exports.test.ts
+  - id: kit-specifiers
+    resource: ../../__test__/kit-specifiers.test.ts
+  - id: files-pilot
+    resource: ../measurements/files-pilot-conversion.md
   - id: exports-case
     resource: ../../__test__/exports-case.test.ts
   - id: bundle-budgets
@@ -41,10 +45,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T22:22:39Z
+  at: 2026-12-28T23:24:56Z
 x-okfit-integrity:
   generated:
-    body: ed11e09fb3197cfc
+    body: 0794f294d8cc2450
 ---
 
 # A converted package publishes one namespace per module
@@ -83,9 +87,11 @@ is stable and conversions follow it.
 - Declare a part that `internal/` constructs, such as an error class or a
   result class, under `src/internal/`. The concept's module re-exports it by
   name, so a caller reaches it through that module's
-  namespace.[^owner-layout-ruling]
+  namespace.[^owner-layout-ruling] A type that `internal/` names may be declared
+  there too, and is re-exported the same way.
 - A module makes no other re-export, and a name has one home: one module
-  re-exports it.[^module-re-exports]
+  re-exports it. A file that is neither a module nor an entry file, in any
+  folder of `src/`, re-exports nothing.[^module-re-exports]
 - Put what is not public under `src/internal/`. A public signature never names
   an unexported internal type.
 
@@ -136,6 +142,12 @@ Name such a file with letters and digits only, so that its name can be a
 namespace. A path with a folder in it, such as `@effected/x/sub/Foo`, resolves
 in the workspace and is never published, so do not import one.
 
+No key publishes a file of `src/internal/`. A key more specific than
+`"./internal/*": null` wins over it, so an added `"./internal/parts"` or
+`"./parts"` would reopen what the null key closes.[^module-index] When a
+consumer cannot name an internal type, re-export the type from its concept's
+module instead.
+
 Give a module file no explicit key but its own name. The build publishes a file
 an explicit key names under that key alone, so `"./foo": "./src/Foo.ts"` takes
 `./Foo` away.
@@ -144,8 +156,8 @@ A module that reaches an optional peer or a heavy dependency is
 **subpath-only**. It is published under `./*` and left out of the index, and
 nothing the index lists may reach it. `subpathOnlyModules` computes which
 modules these are, so there is no list to maintain.[^reach] A guarded lazy
-`import()` counts as reach, so a module that lazy-loads an optional dependency
-is subpath-only.[^owner-layout-ruling][^index-reach]
+`import()` counts as reach, so a module that lazy-loads an optional peer or a
+heavy dependency is subpath-only.[^owner-layout-ruling][^index-reach]
 
 Kit source imports a converted kit package by module subpath, never through its
 index:[^owner-layout-ruling]
@@ -153,6 +165,11 @@ index:[^owner-layout-ruling]
 ```ts
 import * as AtomicFile from "@effected/files/AtomicFile";
 ```
+
+A module behind a special entry has no subpath. Import its namespace from the
+entry: `import { NodeJournalWatcher } from "@effected/jsonl/node"`. The
+workspace link resolves `@effected/jsonl/node/NodeJournalWatcher` too, and an
+installed copy does not.[^kit-specifiers]
 
 ### Special entries
 
@@ -173,8 +190,13 @@ takes the prefix: `NodeGit` beside `Git`, and `BunGit` in `src/bun/`. A module
 that exists only there keeps its own name. No module in `src/node/` or
 `src/bun/` shares a name with a module in `src/`.[^owner-layout-ruling]
 
-Nothing in `src/` or `src/internal/` imports a special entry file or anything
-behind one. A type-only import is erased and does not count.[^special-entries]
+Such a folder holds its modules, each named in PascalCase, and an `internal/`
+folder for what they share. It holds no other source file and no other
+folder.[^special-entries]
+
+Nothing else in `src/`, in any folder, imports a special entry file or anything
+behind one, by path or by the package's own name. A type-only import is erased
+and does not count.[^special-entries]
 
 - `./testing` holds test doubles, fixtures and test layers that are too heavy
   or too specific to tests for the production module. A small `layerTest`,
@@ -189,23 +211,25 @@ behind one. A type-only import is erased and does not count.[^special-entries]
   package known to load Node modules is denied by name, in
   `NODE_ONLY_PACKAGES`, because the walk does not enter a third-party
   package.[^main-entry]
-- A main entry imports no module a sibling keeps unpublished, such as one
-  closed by `"./internal/*": null`. The workspace link resolves it, and an
-  installed copy does not.[^main-entry]
+- No source file imports a module a sibling keeps unpublished, such as one
+  closed by `"./internal/*": null`, not even for its types. The workspace link
+  resolves it, and an installed copy does not.[^kit-specifiers]
 - Any other lowercase entry marks a program or asset boundary.
 
 ### Spans
 
 A public operation keeps its span, named
 `effected.<segment>.<Module>.<operation>`, as the
-[observability standards](observability-standards.md) say. The module shape
-changes no span name.
+[observability standards](observability-standards.md) say. `<Module>` and
+`<operation>` are the code identifiers, so a span keeps its name unless the
+ruleset renames its module or its operation. Then the span takes the new name.
 
 ## Why
 
 - A consumer that imports one member should ship about that member. A bundler
   drops the unused exports of a module, but keeps every static of a class it
-  keeps.
+  keeps. Rolldown drops them through the index too. esbuild does so only when
+  the consumer imports the module subpath.[^files-pilot]
 - An unbundled Node consumer has no tree-shaker. A subpath per module lets it
   load one module and not the whole index.
 - A reader who knows Effect already knows this shape.
@@ -230,20 +254,25 @@ Root tests, run by `pnpm vitest run --project effected`:
 - `__test__/module-index.test.ts`: a converted package's `src/index.ts` holds
   only namespace lines and lists every module that is not subpath-only, each
   published file has a name a namespace can have, the manifest closes
-  `./internal/*`, and the `"./*"` value is `./src/*.ts` or
-  `./src/*.tsx`.[^module-index]
+  `./internal/*`, no other key publishes a file of `src/internal/`, and the
+  `"./*"` value is `./src/*.ts` or `./src/*.tsx`.[^module-index]
 - `__test__/special-entries.test.ts`: in a converted package, each of `./node`,
   `./bun` and `./testing` is the file `src/<entry>.ts`, holds only
   `export * as` lines and lists exactly the modules of its folder. No module in
   `src/node/` or `src/bun/` has the name of a module in `src/`. Where both
   entries exist, each module `./node` lists has a twin in `./bun`, under the
-  same name or with `Bun` for `Node`. Nothing in `src/` or `src/internal/`
-  imports an entry file or a path behind one, type-only imports
-  aside.[^special-entries]
+  same name or with `Bun` for `Node`. An entry's folder holds nothing but module
+  files and `internal/`. No other file under `src/` imports an entry file or a
+  path behind one, type-only imports aside, whether or not the manifest has the
+  entry's key.[^special-entries]
 - `__test__/module-re-exports.test.ts`: in a converted package, a module file
   re-exports only named parts of its own `src/internal/`, with no star
-  re-export. A file in `internal/` re-exports nothing, and a declaration is
-  re-exported by one module. Entry files are not read.[^module-re-exports]
+  re-export. Every other file under `src/` re-exports nothing, `internal/`
+  included, and a declaration is re-exported by one module. An entry file, one
+  an explicit export key names, is not read.[^module-re-exports]
+- `__test__/kit-specifiers.test.ts`: in every package, converted or not, an
+  `@effected/` specifier in any file under `src/` names something the target
+  package publishes, type-only imports included.[^kit-specifiers]
 - `__test__/main-entry-runtime.test.ts`: a main entry reaches no Node-only or
   Bun-only module, and no sibling module that its package does not
   publish.[^main-entry]
@@ -255,9 +284,11 @@ Root tests, run by `pnpm vitest run --project effected`:
 - `__test__/effect-subpath-imports.test.ts`: kit source
   [imports Effect modules by subpath](effect-modules-by-subpath.md).
 
-`__test__/bundle-budgets.test.ts` holds four one-member consumers to the sizes
-in `lib/configs/bundle-budgets.json`, one per bundler. It measures built
-packages, so it runs in the `e2e` tier.[^bundle-budgets]
+`__test__/bundle-budgets.test.ts` holds a set of one-member consumers to the
+sizes in `lib/configs/bundle-budgets.json`, one per bundler. An entry's `absent`
+lists strings of code the member does not use, which the bundle must not hold
+and the built package must. It measures built packages, so it runs in the `e2e`
+tier.[^bundle-budgets]
 
 The main-entry and index-reach gates read every package, converted or not, and
 each has a `KNOWN` list of the packages that break it today. Never add to
@@ -268,6 +299,12 @@ No gate checks these rules. Review holds them:
 
 - A public class has no computed member key.
 - A module holds no static-only class and no namespace object.
+- A module does not pass on another module's member through a constant, as
+  `export const walk = Walk.walk` or `export const All = Walk` would. A name has
+  one home.
+- What a subpath-only module or a special entry reaches in Node or Bun. The
+  runtime gate walks main entries only, so a green run says nothing of the
+  others.
 - Each function is declared under its public name.
 - Names follow the [naming ruleset](naming-ruleset.md).
 - Kit source imports a converted kit package by module subpath.
@@ -287,6 +324,10 @@ No gate checks these rules. Review holds them:
     `__test__/support/special-entries.ts`: `specialEntryProblems`.
 [^module-re-exports]: `__test__/module-re-exports.test.ts` and
     `__test__/support/re-exports.ts`: `reExportProblems`.
+[^kit-specifiers]: `__test__/kit-specifiers.test.ts` and
+    `__test__/support/reach.ts`: `kitSpecifierProblems`.
+[^files-pilot]: [The pilot's measurement](../measurements/files-pilot-conversion.md):
+    its results and the esbuild reproduction.
 [^module-index]: `__test__/module-index.test.ts`: its header and
     `moduleListProblems`.
 [^main-entry]: `__test__/main-entry-runtime.test.ts`: its header, `EXEMPT` and
