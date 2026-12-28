@@ -143,15 +143,15 @@ describe("SigstoreSigner.sign", () => {
 						certificate: { rawBytes: CERTIFICATE_DER },
 						tlogEntries: [
 							{
-								logIndex: "123456789",
+								logIndex: "700000000",
 								logId: { keyId: base64(ENTRY.logID, "hex") },
 								kindVersion: { kind: "dsse", version: "0.0.1" },
-								integratedTime: "1780000000",
+								integratedTime: "1763058895",
 								inclusionPromise: { signedEntryTimestamp: ENTRY.verification.signedEntryTimestamp },
 								inclusionProof: {
-									logIndex: "1234567",
+									logIndex: "578095738",
 									rootHash: base64(PROOF.rootHash, "hex"),
-									treeSize: "1234570",
+									treeSize: "4225160524",
 									hashes: PROOF.hashes.map((hash) => base64(hash, "hex")),
 									checkpoint: { envelope: PROOF.checkpoint },
 								},

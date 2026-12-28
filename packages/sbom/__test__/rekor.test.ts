@@ -29,15 +29,15 @@ const base64 = (text: string, from: BufferEncoding = "utf8"): string => Buffer.f
 
 /** The fixture's entry as a bundle carries it, in the order the library writes it. */
 const MAPPED = {
-	logIndex: "123456789",
+	logIndex: "700000000",
 	logId: { keyId: base64(ENTRY.logID, "hex") },
 	kindVersion: { kind: "dsse", version: "0.0.1" },
-	integratedTime: "1780000000",
+	integratedTime: "1763058895",
 	inclusionPromise: { signedEntryTimestamp: ENTRY.verification.signedEntryTimestamp },
 	inclusionProof: {
-		logIndex: "1234567",
+		logIndex: "578095738",
 		rootHash: base64(ENTRY.verification.inclusionProof.rootHash, "hex"),
-		treeSize: "1234570",
+		treeSize: "4225160524",
 		hashes: ENTRY.verification.inclusionProof.hashes.map((hash) => base64(hash, "hex")),
 		checkpoint: { envelope: ENTRY.verification.inclusionProof.checkpoint },
 	},
@@ -165,6 +165,21 @@ describe("createEntry", () => {
 		}),
 	);
 
+	it.effect("sends a payload that is not ASCII, nor even text, byte for byte", () =>
+		Effect.gen(function* () {
+			const payload = Uint8Array.of(...new TextEncoder().encode("zoë 署名 🔏"), 0x00, 0xff, 0xc3, 0x0a);
+			const http = scripted(created);
+
+			yield* call({ ...ENVELOPE, payload }).pipe(Effect.provide(http.layer));
+
+			const request = http.sent[0]?.request;
+			assert.isDefined(request);
+			if (request === undefined) return;
+			const envelope = JSON.parse(JSON.parse(sentBody(request)).spec.proposedContent.envelope);
+			assert.deepStrictEqual([...Buffer.from(envelope.payload, "base64")], [...payload]);
+		}),
+	);
+
 	it.effect("maps the entry into the form a bundle carries", () =>
 		Effect.gen(function* () {
 			const http = scripted(created);
@@ -238,14 +253,36 @@ describe("createEntry", () => {
 
 	it.effect("fails a 409 that names no entry, and asks for nothing else", () =>
 		Effect.gen(function* () {
-			const locations = [undefined, "", "/api/v1/log/entries/", "/api/v1/log/entries/..", "/x/abc?a=1"];
-			for (const location of locations) {
+			const unusable = "Rekor answered with status 409 and a Location that names no entry";
+			const cases = [
+				[undefined, "Rekor answered with status 409"],
+				["", unusable],
+				["/api/v1/log/entries/", unusable],
+				["/api/v1/log/entries/..", unusable],
+				["/x/abc?a=1", unusable],
+			] as const;
+			for (const [location, sentence] of cases) {
 				const http = scripted({ status: 409, ...(location === undefined ? {} : { headers: { location } }) }, created);
 				const error = yield* failureAfterRetries(call().pipe(Effect.provide(http.layer)));
 				assert.strictEqual(error._tag, "RekorFailure");
-				assert.include(rendered(error), "409");
+				assert.strictEqual((error.cause as Error).message, sentence, `${location}`);
 				assert.strictEqual(http.sent.length, 1, `${location}`);
 			}
+		}),
+	);
+
+	it.effect("asks its own Rekor for an entry whose Location is on another origin", () =>
+		Effect.gen(function* () {
+			const elsewhere = { status: 409, headers: { location: `https://elsewhere.test/api/v1/log/entries/${UUID}` } };
+			const http = scripted(elsewhere, { status: 200, body: response });
+
+			const entry = yield* call().pipe(Effect.provide(http.layer));
+
+			assert.deepStrictEqual(entry, MAPPED);
+			assert.deepStrictEqual(
+				http.sent.map(({ url }) => url),
+				["https://rekor.test/api/v1/log/entries", `https://rekor.test/api/v1/log/entries/${UUID}`],
+			);
 		}),
 	);
 
@@ -282,9 +319,22 @@ describe("createEntry", () => {
 				answered((entry) => {
 					entry.body = Buffer.from("not json").toString("base64");
 				}),
-				answered((entry) => {
-					entry.body = Buffer.from('{"kind":"dsse"}').toString("base64");
-				}),
+				...['{"kind":"dsse"}', '{"kind":"","apiVersion":"0.0.1"}', '{"kind":"dsse","apiVersion":""}'].map((body) =>
+					answered((entry) => {
+						entry.body = base64(body);
+					}),
+				),
+				...[
+					{ rootHash: "not hex" },
+					{ rootHash: "abc" },
+					{ hashes: ["not hex"] },
+					{ hashes: ["abc"] },
+					{ checkpoint: undefined },
+				].map((change) =>
+					answered((entry) => {
+						Object.assign(verification(entry).inclusionProof as Record<string, unknown>, change);
+					}),
+				),
 				answered((entry) => {
 					entry.logIndex = 1.5;
 				}),

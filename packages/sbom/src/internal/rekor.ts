@@ -13,8 +13,8 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { DsseEnvelope } from "./dsse.js";
 import { envelopeJson } from "./dsse.js";
-import type { Attempt, Service } from "./send.js";
-import { send } from "./send.js";
+import type { Service } from "./send.js";
+import { Attempt, send } from "./send.js";
 
 /** A Rekor entry's UUID is hex, and it goes into a request path. */
 const UUID = /^[0-9a-f]+$/i;
@@ -84,7 +84,7 @@ const LogEntry = Schema.Struct({
 const decodeAnswer = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Record(Schema.String, LogEntry)));
 
 const decodeBody = Schema.decodeUnknownResult(
-	Schema.fromJsonString(Schema.Struct({ kind: Schema.String, apiVersion: Schema.String })),
+	Schema.fromJsonString(Schema.Struct({ kind: Schema.NonEmptyString, apiVersion: Schema.NonEmptyString })),
 );
 
 /** The one entry of Rekor's answer, as a bundle carries it. */
@@ -122,11 +122,16 @@ const logEntry = (text: string): Result.Result<TransparencyLogEntry, string> => 
 };
 
 /** The answer for the entry the log already holds, at the UUID ending `location`. */
-const fetchExisting = (rekor: Service, entries: string, location: string, conflict: Attempt) => {
+const fetchExisting = (rekor: Service, entries: string, location: string) => {
 	const uuid = location.slice(location.lastIndexOf("/") + 1);
 	return UUID.test(uuid)
 		? send(rekor, HttpClientRequest.get(`${entries}/${uuid}`).pipe(HttpClientRequest.acceptJson))
-		: Effect.fail(conflict);
+		: Effect.fail(
+				new Attempt({
+					detail: "Rekor answered with status 409 and a Location that names no entry",
+					transient: false,
+				}),
+			);
 };
 
 /**
@@ -166,9 +171,7 @@ export const createEntry = (options: {
 		};
 		const text = yield* send(rekor, request).pipe(
 			Effect.catch((failure) =>
-				failure.existing === undefined
-					? Effect.fail(failure)
-					: fetchExisting(rekor, entries, failure.existing, failure),
+				failure.existing === undefined ? Effect.fail(failure) : fetchExisting(rekor, entries, failure.existing),
 			),
 			Effect.mapError((failure) => RekorFailure.make({ cause: new Error(failure.detail) })),
 		);
