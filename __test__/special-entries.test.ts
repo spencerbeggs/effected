@@ -143,6 +143,12 @@ describe("the special-entry check", () => {
 		assert.deepStrictEqual(problemsOf("other-key-node"), ['other-key-node: "./x" publishes a file behind ./node']);
 	});
 
+	it("names another key that publishes an entry's own file (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("other-key-entry-file"), [
+			'other-key-entry-file: "./doubles" publishes the file of ./testing; only that key may',
+		]);
+	});
+
 	it("an entry's own key is not another key", () => {
 		assert.deepStrictEqual(problemsOf("node-key-alone"), []);
 	});

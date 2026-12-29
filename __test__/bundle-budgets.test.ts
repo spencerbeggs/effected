@@ -170,9 +170,7 @@ describe("a budget the gate must judge", () => {
 		assert.throws(() => parseBudgets([{ ...semver, absent: { rollup: ["x"] } }]), /rollup/);
 	});
 
-	it("does not find a budget's marker in a consumer of another member, so the marker proves the member", {
-		timeout: 60_000,
-	}, async () => {
+	describe("a consumer of another member", () => {
 		const others: Readonly<Record<string, string>> = {
 			"@effected/files": "OpenFile",
 			"@effected/files/AtomicFile": "readFileStringOption",
@@ -196,11 +194,14 @@ describe("a budget the gate must judge", () => {
 		for (const budget of budgets) {
 			const specifier = budget.package + budget.entry.slice(1);
 			const member = others[specifier] as string;
-			for (const bundler of rolldownOnly.has(specifier) ? (["rolldown"] as const) : BUNDLERS) {
-				const code = await Effect.runPromise(bundle({ ...budget, member }, bundler));
-				assert.isAbove(code.length, 0, member);
-				assert.notInclude(code, budget.marker, `a consumer of ${member} under ${bundler}`);
-			}
+			const bundlers = rolldownOnly.has(specifier) ? (["rolldown"] as const) : BUNDLERS;
+			it(`of ${specifier}, ${member}, does not hold the marker of ${budget.member}, so the marker proves the member`, async () => {
+				for (const bundler of bundlers) {
+					const code = await Effect.runPromise(bundle({ ...budget, member }, bundler));
+					assert.isAbove(code.length, 0, member);
+					assert.notInclude(code, budget.marker, `a consumer of ${member} under ${bundler}`);
+				}
+			});
 		}
 	});
 });
@@ -209,9 +210,12 @@ describe("a budget the gate must judge", () => {
 const builtManifest = (name: string): Readonly<Record<string, unknown>> =>
 	JSON.parse(readFileSync(join(packageDir(name, ROOT), "dist", "prod", "npm", "pkg", "package.json"), "utf8"));
 
-/** Each specifier `code` imports, by `from`, a bare `import` or `import()`. */
+/**
+ * Each specifier `code` imports, by `from`, a bare `import` or `import()`. The `from` of an import is no member and is
+ * not called, which tells it from the one in `Buffer.from("abc")`.
+ */
 const specifiersOf = (code: string): ReadonlyArray<string> =>
-	[...code.matchAll(/\b(?:from|import)\s*\(?\s*["'`]([^"'`]+)["'`]/g)].map(([, from]) => from as string);
+	[...code.matchAll(/(?:(?<![\w$.])from|\bimport\s*\(?)\s*["'`]([^"'`]+)["'`]/g)].map(([, from]) => from as string);
 
 /** Whether an install of a package with `manifest` brings nothing else with it. */
 const declaresNoDependency = (manifest: Readonly<Record<string, unknown>>): boolean =>
@@ -247,6 +251,14 @@ describe("the control over a bundle's imports", () => {
 		]);
 	});
 
+	it("reads no import in a call of a function named from, nor in a name that ends in from", () => {
+		for (const code of ['Buffer.from("abc");', 'Array.from("abc");', "a.from`abc`;", '$from"abc"', 'from("abc");']) {
+			assert.deepStrictEqual(specifiersOf(code), [], code);
+		}
+		// positive control: the same reading finds an import beside such a call
+		assert.deepStrictEqual(specifiersOf('import{a as from}from"effect/A";Buffer.from("abc");'), ["effect/A"]);
+	});
+
 	it("accepts a bundle with no import from a package that declares no dependency", () => {
 		assert.doesNotThrow(() => assertImports("globalThis.keep=1;", none, "a"));
 	});
@@ -273,18 +285,16 @@ describe("the control over a bundle's imports", () => {
 });
 
 describe("a measured bundle", () => {
-	it("holds no path of this machine and imports nothing but effect and node, or nothing for a package with no dependency", {
-		timeout: 60_000,
-	}, async () => {
-		for (const budget of budgets) {
+	for (const budget of budgets) {
+		it(`of ${budget.package}${budget.entry.slice(1)} ${budget.member} holds no path of this machine and imports nothing but effect and node, or nothing for a package with no dependency`, async () => {
 			for (const bundler of BUNDLERS) {
 				const at = `${budget.member} under ${bundler}`;
 				const code = await Effect.runPromise(bundle(budget, bundler));
 				for (const path of [ROOT, tmpdir(), "node_modules"]) assert.notInclude(code, path, at);
 				assertImports(code, builtManifest(budget.package), at);
 			}
-		}
-	});
+		});
+	}
 
 	describe("without a sibling's build", () => {
 		let root: string;

@@ -253,7 +253,8 @@ const reExports = (text: string): ReadonlyArray<ReExport> => {
 /**
  * What is wrong with the re-exports of `pkg`, one message each. Only a converted package is read, and of it every source
  * file but the entry files: the one the `"."` key names, and each special entry's file that its own key names. A file
- * that another explicit key names is read, and a module file is judged as one even when a key names it. A file that is neither, wherever it sits, re-exports nothing, as no file of `src/internal/` does.
+ * that another explicit key names is read, and a module file is judged as one even when a key names it. A file that is
+ * neither, wherever it sits, re-exports nothing, as no file of `src/internal/` does.
  */
 export const reExportProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 	if (!pkg.converted) return [];

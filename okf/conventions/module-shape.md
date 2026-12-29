@@ -45,10 +45,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:37:38Z
+  at: 2026-12-29T04:33:50Z
 x-okfit-integrity:
   generated:
-    body: 7dc0353bdfa7c992
+    body: b1eed850b388ca5a
 ---
 
 # A converted package publishes one namespace per module
@@ -268,8 +268,8 @@ Root tests, run by `pnpm vitest run --project effected`:
   same name or with `Bun` for `Node`. An entry's folder holds nothing but module
   files and `internal/`. No other file under `src/` imports an entry file or a
   path behind one, type-only imports aside, whether or not the manifest has the
-  entry's key. No export key but an entry's own publishes a file of that
-  entry's folder, whether or not the manifest has the entry's key.[^special-entries]
+  entry's key. No export key but an entry's own publishes the entry's file or a
+  file of its folder, whether or not the manifest has the entry's key.[^special-entries]
 - `__test__/module-re-exports.test.ts`: in a converted package, a module file
   re-exports only named parts of its own `src/internal/`, with no star
   re-export. Every other file under `src/` re-exports nothing, `internal/`
@@ -304,6 +304,25 @@ lists strings of code the member does not use, which the bundle must not hold
 and the built package must. It measures built packages, so it runs in the `e2e`
 tier.[^bundle-budgets]
 
+The re-export gate reads tokens, not types, and these spellings pass it today.
+None is allowed, and review looks for them:[^module-re-exports]
+
+- An imported name in parentheses: `export default (Walk)` and
+  `export const { walk } = (Walk)`.
+- A pattern after the first declarator: `export const a = 1, { walk } = Walk`.
+- A default export of a member or of a spread: `export default Walk.walk` and
+  `export default { ...Walk }`.
+- A constant that holds an import: `export const walk = Walk.walk`,
+  `export const All = Walk` and `export const All = { ...Walk }`.
+- `export declare const { walk }: typeof Walk`, and
+  `export declare const walk: typeof Walk.walk`.
+- An alias exported on its own line: `import All = Walk; export { All }`.
+- A bare `require`: `export const All = require("./Walk.js")`.
+- An awaited import: `export const { walk } = await import("./Walk.js")`.
+
+The kit-specifier gate does not read a bare `require("@effected/x/Y")` or a
+`declare module "@effected/x/Y"`.[^kit-specifiers]
+
 The main-entry and index-reach gates read every package, converted or not, and
 each has a `KNOWN` list of the packages that break it today. Never add to
 those lists. The gates call a package converted when its manifest has the
@@ -313,9 +332,8 @@ No gate checks these rules. Review holds them:
 
 - A public class has no computed member key.
 - A module holds no static-only class and no namespace object.
-- A module does not pass on another module's member through a constant, as
-  `export const walk = Walk.walk` or `export const All = Walk` would, or through
-  `import All = Walk` followed by `export { All }`. A name has one home. A type
+- A module does not pass on another module's member in one of the spellings the
+  re-export gate does not read, listed above. A name has one home. A type
   alias such as `export type W = Walk.W` is not checked either: it is how a
   module names a part's type.
 - What a subpath-only module or a special entry reaches in Node or Bun. The

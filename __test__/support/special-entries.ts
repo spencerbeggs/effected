@@ -49,8 +49,13 @@ export const specialEntryProblems = (pkg: KitPackage): ReadonlyArray<string> => 
 	for (const [key, value] of Object.entries(exports)) {
 		for (const entry of ENTRIES) {
 			if (key === `./${entry}`) continue;
-			if (!exportTargets(value).some((target) => target.startsWith(`./src/${entry}/`))) continue;
-			problems.push(`${pkg.name}: "${key}" publishes a file behind ./${entry}`);
+			const targets = exportTargets(value);
+			if (targets.some((target) => target.startsWith(`./src/${entry}/`))) {
+				problems.push(`${pkg.name}: "${key}" publishes a file behind ./${entry}`);
+			}
+			if (targets.some((target) => target.replace(/\.[cm]?[jt]sx?$/, "") === `./src/${entry}`)) {
+				problems.push(`${pkg.name}: "${key}" publishes the file of ./${entry}; only that key may`);
+			}
 		}
 	}
 
