@@ -26,9 +26,11 @@ import { basicCredentialFromPairResult } from "./RegistryCredential.js";
  * read (`path`, with the platform failure as `cause`). A missing file is not an
  * error: npm skips it, and so does {@link NpmConfig.load}.
  *
- * The message never carries a value from the file or the environment, only
+ * No field or message carries a value from the file or the environment, only
  * key, variable and path names, because the values this error is about are
- * credentials.
+ * credentials. `key` is as written, before `${VAR}` expansion. `variable` is
+ * absent when the name is not all upper case (letters, digits and `_`),
+ * because it may then be a token pasted inside `${}`.
  *
  * @public
  */
@@ -37,9 +39,9 @@ export class NpmConfigError extends Schema.TaggedError<NpmConfigError>()("NpmCon
 	reason: Schema.Literals(["missing-env", "read"]),
 	/** The npmrc file involved, when there is one. */
 	path: Schema.optionalKey(Schema.String),
-	/** The unset environment variable, for `"missing-env"`. */
+	/** The unset environment variable, for `"missing-env"`, when it is written in upper case. */
 	variable: Schema.optionalKey(Schema.String),
-	/** The config key whose value named it, for `"missing-env"`. */
+	/** The config key that named it, as written in the file, for `"missing-env"`. */
 	key: Schema.optionalKey(Schema.String),
 	/** The underlying failure, for `"read"`. */
 	cause: Schema.optionalKey(Schema.Defect()),
@@ -47,7 +49,7 @@ export class NpmConfigError extends Schema.TaggedError<NpmConfigError>()("NpmCon
 	override get message(): string {
 		const where = this.path === undefined ? "the environment" : this.path;
 		return this.reason === "missing-env"
-			? `npm config ${this.key ?? "value"} in ${where} names environment variable ${this.variable ?? "(unknown)"}, which is not set`
+			? `npm config ${this.key ?? "value"} in ${where} names ${this.variable === undefined ? "an environment variable" : `environment variable ${this.variable}`} that is not set`
 			: `Could not read npm config file ${where}`;
 	}
 }
@@ -167,71 +169,119 @@ const declaresWorkspaces = (text: string): boolean => {
 };
 
 /**
- * Whether a key holds a secret: its last `:`-segment is a credential field, or
- * an inline client key or certificate (`key`, `cert`, PEM text in the npmrc).
- * A trailing `"` is the closing quote of a quoted key that did not decode.
+ * The setting a key names: what follows its registry (`//host/:`), scope or `[section]` (`section.`), lowercased.
+ * A quote before it, and whatever follows a character no setting name has, belong to a quoted key that did not decode.
+ */
+const settingName = (key: string): string => {
+	const last = key.slice(Math.max(key.lastIndexOf(":"), key.lastIndexOf(".")) + 1).replace(/^["'\s]+/, "");
+	return (/^[A-Za-z0-9_-]*/.exec(last)?.[0] ?? "").toLowerCase();
+};
+
+/**
+ * The credentials whose names do not start with `_`: an inline client key or certificate, the ones npm's `config list`
+ * protects, and a one-time password. npm also hides `username`, `email`, `certfile` and `keyfile`, which name a person
+ * or a path rather than grant anything; they stay plain settings.
+ */
+const SECRET_NAMES = new Set(["auth", "authtoken", "password", "otp", "key", "cert"]);
+
+/**
+ * Whether a key holds a secret: the setting it names starts with `_` (`_authToken`, `_auth`, `_password` and any
+ * other, in any case, as npm protects them) or is one of {@link SECRET_NAMES}. A key that itself starts with `__`
+ * (`__proto__`) is not one.
  */
 const isSecretKey = (key: string): boolean => {
-	const field = key.slice(key.lastIndexOf(":") + 1).replace(/"$/, "");
-	return field === "_authToken" || field === "_auth" || field === "_password" || field === "key" || field === "cert";
+	const name = settingName(key);
+	return (name.startsWith("_") && !key.startsWith("__")) || SECRET_NAMES.has(name);
 };
 
-/**
- * A URL's `scheme://`, after any quote or space: an npmrc value whose double quotes do not decode keeps them, and one
- * that decodes may begin with a space.
- */
-const URL_SCHEME = /^["\s]*[A-Za-z][A-Za-z0-9+.-]*:\/\//;
-
-/** An authority that is a host and an optional port, and nothing else. */
-const HOST_AND_PORT = /^(?:\[[^\]]*\]|[^:]*)(?::[0-9]*)?$/;
-
-/**
- * A URL-valued setting with its userinfo removed, or `undefined` when it
- * carries none. Textual, so the rest of the value is kept exactly as written.
- *
- * The userinfo ends at the last `@` before the first `/`, `?` or `#`. With no
- * `@` there, an authority that is not a host and port is a password holding
- * one of those characters unescaped (`http://u:pw#x@host`), and the userinfo
- * ends at the value's last `@`. An `@` in the path of a well-formed URL
- * (`https://host/@scope/`) is kept.
- */
-const withoutUserinfo = (value: string): string | undefined => {
-	const scheme = URL_SCHEME.exec(value)?.[0];
-	if (scheme === undefined) return undefined;
-	const rest = value.slice(scheme.length);
-	const end = rest.search(/[/?#]/);
-	const authority = end === -1 ? rest : rest.slice(0, end);
-	let at = authority.lastIndexOf("@");
-	if (at === -1 && !HOST_AND_PORT.test(authority)) at = rest.lastIndexOf("@");
-	return at === -1 ? undefined : `${scheme}${rest.slice(at + 1)}`;
-};
+/** A credential npm reads, under its exact name: the ones whose unset variable is a failure. */
+const isReadCredential = (key: string): boolean => /(?:^|:)(?:_authToken|_auth|_password|key|cert)"?$/.test(key);
 
 /** The proxy settings: their values are URLs that may be written without a scheme. */
-const PROXY_KEYS = new Set(["proxy", "https-proxy", "http-proxy"]);
+const PROXY_NAMES = new Set(["proxy", "https-proxy", "http-proxy"]);
 
-/** What a proxy value may have before its userinfo: a kept quote or a space, then `scheme://` or `//`. */
-const PROXY_PREFIX = /^["\s]*(?:(?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/)?/;
+const isProxyKey = (key: string): boolean => PROXY_NAMES.has(settingName(key).replaceAll("_", "-"));
+
+/** What a value may have before its URL: a quote that did not decode, `<` or a space. */
+const URL_LEAD = /^["'<\s]*/;
 
 /**
- * A proxy URL with its userinfo removed, or `undefined` when it carries none.
- * It may be written without a scheme (`alice:pw@proxy:3128`,
- * `//alice:pw@proxy:3128`), the form pnpm accepts by giving the request's
- * scheme to it. A proxy has no path, query or fragment to keep, so everything
- * up to the last `@` is userinfo, whatever characters the password holds.
+ * A URL up to its authority: {@link URL_LEAD}, then `scheme://` or `//`. `http:` and `https:` need no slashes and may
+ * have backslashes, because a URL parser accepts both.
  */
-const withoutProxyUserinfo = (value: string): string | undefined => {
-	const at = value.lastIndexOf("@");
-	return at === -1 ? undefined : `${PROXY_PREFIX.exec(value)?.[0] ?? ""}${value.slice(at + 1)}`;
-};
+const URL_PREFIX = /^["'<\s]*(?:https?:[\\/]*|[A-Za-z][A-Za-z0-9+.-]*:\/\/|\/\/)/i;
 
 /**
- * A setting's value with any userinfo removed, or `undefined` when it carries
- * none: a URL's (`scheme://user:pass@host`) for every key, and a scheme-less
- * authority's too for a proxy key. A non-proxy value is not read scheme-less,
+ * An authority that is a host and an optional port, an unset `${VAR}` port included, and nothing else but a closing
+ * quote. No two repeats that can match the same character are adjacent, so a hostile value costs linear time.
+ */
+const HOST_AND_PORT =
+	/^(?:\[[^\]]*\](?::(?:[0-9]+|\$\{[^{}]*\}))?["'>\s]*|[^:]*(?::(?:[0-9]+|\$\{[^{}]*\})["'>\s]*)?)$/;
+
+/**
+ * A setting's value with any URL userinfo removed, or `undefined` when it
+ * carries none. Textual, so the rest of the value is kept exactly as written.
+ *
+ * - The userinfo of a URL ends at the last `@` before its first `/` or `?`. An
+ *   `@` in the path of a well-formed URL (`https://host/@scope/`) is kept.
+ * - An authority with no host and port after that is a password holding a `/`, `?`
+ *   or `#` unescaped, so the userinfo ends at the value's last `@`. With no `@`
+ *   at all, the value is a credential cut short, and nothing after the scheme
+ *   is kept.
+ * - `cut` is what a `#` or `;` touching the value removed from it. An `@` in it
+ *   that still belongs to the authority means the value stops inside the
+ *   userinfo (`https://u:12#34@host` reads as `https://u:12`): again nothing
+ *   after the scheme is kept.
+ *
+ * A proxy may be written without a scheme (`alice:pw@proxy:3128`), the form
+ * pnpm accepts, and has no path, query or fragment to keep: everything up to
+ * its last `@` is userinfo. Another key's value is not read scheme-less,
  * because `email=me@example.com` is not userinfo.
  */
-const withoutCredentials = (key: string, value: string): string | undefined =>
-	PROXY_KEYS.has(key) ? withoutProxyUserinfo(value) : withoutUserinfo(value);
+const withoutCredentials = (key: string, value: string, cut = ""): string | undefined => {
+	const proxy = isProxyKey(key);
+	const prefix = URL_PREFIX.exec(value)?.[0] ?? (proxy ? (URL_LEAD.exec(value)?.[0] ?? "") : undefined);
+	if (prefix === undefined) return undefined;
+	const rest = value.slice(prefix.length);
+	const upTo = (text: string, end: RegExp): string => {
+		const index = text.search(end);
+		return index === -1 ? text : text.slice(0, index);
+	};
+	const uncut = proxy ? `${rest}${cut}` : upTo(`${rest}${upTo(cut, /\s/)}`, /[/?]/);
+	if (uncut.lastIndexOf("@") >= rest.length) return prefix;
+	let at = upTo(rest, /[/?]/).lastIndexOf("@");
+	const host = upTo(rest.slice(at + 1), /[/?#]/);
+	const wellFormed = HOST_AND_PORT.test(host) && (at === -1 || host !== "");
+	if (proxy || !wellFormed) at = rest.lastIndexOf("@");
+	if (at !== -1) return `${prefix}${rest.slice(at + 1)}`;
+	return !wellFormed && (proxy || /https?:/i.test(prefix)) ? prefix : undefined;
+};
+
+/** A credential's name with more text after it, parted by a space or a `:` rather than `=`. */
+const RUN_ON_CREDENTIAL =
+	/(?:^|[:.])["'\s]*(?:_[^\s:"'.]*|auth|authtoken|password|otp|key|cert)["']?(?:\s*:\s+|\s+)\S|(?:^|:)["'\s]*(?:_[^\s:"'.]*|auth|authtoken|password|otp|key|cert)["']?:\S/i;
+
+/**
+ * Whether a key holds a secret in its own text, which no plain field can hide:
+ * a credential's name run on into its value (`//host/:_authToken abc`, no
+ * `=`), or a URL with userinfo. No package manager reads such a key.
+ */
+const keyHoldsSecret = (key: string): boolean => {
+	if (RUN_ON_CREDENTIAL.test(key)) return true;
+	const parts = key.split(/\s+/);
+	const named = (parts[0] as string).replace(/:$/, "");
+	return parts.some((part, index) => {
+		if (index > 0 && isProxyKey(named)) return withoutCredentials(named, part) !== undefined;
+		const prefix = URL_PREFIX.exec(part)?.[0];
+		if (prefix === undefined) return false;
+		// `//host:_authToken` is a registry's key, so only an `@` marks userinfo there.
+		const authority = part.slice(prefix.length).split(/[/?#]/, 1)[0] as string;
+		return authority.includes("@") || (!isSecretKey(key) && withoutCredentials("", part) !== undefined);
+	});
+};
+
+/** A line of a PEM block's body or its end, as a key written over several lines leaves it. */
+const PEM_BODY = /^(?:[A-Za-z0-9+/]+={0,2}|-----END [^-]*-----|Proc-Type:.*|DEK-Info:.*)["']?$/;
 
 /**
  * The one setting whose value npm's typing changes the meaning of here. npm types an npmrc value as it is
@@ -240,45 +290,69 @@ const withoutCredentials = (key: string, value: string): string | undefined =>
  */
 const RELEASE_AGE = "min-release-age";
 
+/** One setting of a source: its value, and the value to hold in plain when that differs. */
+interface Pair {
+	readonly key: string;
+	readonly value: string;
+	readonly array: boolean;
+	/** The value without its userinfo, or `undefined` when it carries none. */
+	readonly stripped: string | undefined;
+}
+
+/** A name written the way an environment variable is. A pasted token rarely is, and the error does not repeat it. */
+const VARIABLE_NAME = /^[A-Z_][A-Z0-9_]*$/;
+
 /**
  * One npmrc's text as key/value pairs, with the credential rule on top:
  * a credential key or value naming an unset variable fails `"missing-env"`, since npm
  * would send the literal `${VAR}` text as the token, which is never a credential.
+ *
+ * A line whose key holds a secret in its own text is left out, and so are the
+ * lines after the first of a PEM block, which `ini` reads as a key each.
  */
 const parseSource = (
 	source: NpmConfigSource,
 	env: Readonly<Record<string, string | undefined>>,
 	typed = true,
-): Result.Result<ReadonlyArray<readonly [string, string, boolean]>, NpmConfigError> => {
-	const pairs: Array<readonly [string, string, boolean]> = [];
+): Result.Result<ReadonlyArray<Pair>, NpmConfigError> => {
+	const pairs: Array<Pair> = [];
+	const add = (key: string, value: string, array: boolean, cut: string): void => {
+		pairs.push({ key, value, array, stripped: withoutCredentials(key, value, cut) });
+	};
+	let inPem = false;
 	let ageIsNull = false;
-	for (const { entry, written } of parseNpmrcLines(source.text, env)) {
+	for (const { entry, line, written, writtenKey, cut } of parseNpmrcLines(source.text, env)) {
+		inPem = inPem && PEM_BODY.test(line);
+		if (inPem || keyHoldsSecret(entry.key)) continue;
+		inPem = isSecretKey(entry.key) && entry.value.includes("-----BEGIN ") && !entry.value.includes("-----END ");
 		if (typed && entry.key === RELEASE_AGE) {
 			ageIsNull = !entry.array && written === "null";
 			const value = entry.array ? written : written === "true" ? "1" : written === "false" ? "0" : entry.value;
-			pairs.push([entry.key, value, entry.array]);
+			add(entry.key, value, entry.array, cut);
 			continue;
 		}
 		// An array line (`ca[]=`) is a list value: no credential lookup reads it, so its unset variable is no failure.
 		if (entry.array) {
-			pairs.push([entry.key, entry.value, true]);
+			add(entry.key, entry.value, true, cut);
 			continue;
 		}
-		if (isSecretKey(entry.key) && entry.unset.length > 0) {
+		if (isReadCredential(entry.key) && entry.unset.length > 0) {
+			const variable = entry.unset[0] as string;
 			return Result.fail(
 				new NpmConfigError({
 					reason: "missing-env",
-					variable: entry.unset[0] as string,
-					key: entry.key,
+					...(VARIABLE_NAME.test(variable) ? { variable } : {}),
+					// As written: an expanded variable in the key may be a secret.
+					key: writtenKey,
 					...(source.path === undefined ? {} : { path: source.path }),
 				}),
 			);
 		}
-		pairs.push([entry.key, entry.value, false]);
+		add(entry.key, entry.value, false, cut);
 	}
 	// A `null` that is not one line of a list does not shadow the file below.
-	const skipAge = ageIsNull && !pairs.some(([key, , array]) => array && key === RELEASE_AGE);
-	return Result.succeed(skipAge ? pairs.filter(([key]) => key !== RELEASE_AGE) : pairs);
+	const skipAge = ageIsNull && !pairs.some(({ key, array }) => array && key === RELEASE_AGE);
+	return Result.succeed(skipAge ? pairs.filter(({ key }) => key !== RELEASE_AGE) : pairs);
 };
 
 /**
@@ -341,8 +415,9 @@ export interface ProxyForOptions {
  * (`http://user:pass@proxy:3128`, or `user:pass@proxy:3128` written without
  * a scheme, as pnpm accepts). The plain `NpmConfig.settings` record holds
  * every proxy URL with its userinfo removed, in either form and whether or not
- * the value kept its quotes: everything between the `//`, or the start of the
- * value, and its last `@`. An empty, `false` or `null` proxy URL is
+ * the value kept its quotes: everything between the scheme, or the start of
+ * the value, and its last `@`. Where a `#` or `;` ends the value inside the
+ * password, it holds only the scheme. An empty, `false` or `null` proxy URL is
  * absent, as both managers read it. `cafile` is a path as written: its file
  * is not read and the path is not resolved (pnpm resolves a relative one
  * against the npmrc's directory). Not held: the per-registry `//host/:…` TLS
@@ -717,14 +792,18 @@ const pnpmTlsKeys = (parsed: URL): ReadonlyArray<string> => {
 export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 	/**
 	 * Every non-credential setting, after precedence and substitution, as text.
+	 * A URL is held without its userinfo. A line whose key holds a secret in its
+	 * own text (`//host/:_authToken abc` with no `=`, a URL with userinfo, or the
+	 * body of a multi-line PEM `key`) is in neither this record nor `secrets`.
 	 * `min-release-age` is held as npm types it: a `true` in an npmrc is `"1"`,
 	 * a `false` is `"0"`, and a `null` leaves the value of the source below.
 	 */
 	settings: Schema.Record(Schema.String, Schema.String),
 	/**
-	 * Every secret setting, redacted: `_authToken`, `_auth`, `_password`,
-	 * an inline `key` or `cert`, and the as-written value of any URL setting
-	 * whose userinfo was removed from `settings`. The `key[]=v` form of either
+	 * Every secret setting, redacted: any whose name (after `//host/:` or a
+	 * section) starts with `_`, such as `_authToken`; `auth`, `authToken`,
+	 * `password`, `otp`, and an inline `key` or `cert`, all in any case; and the
+	 * value of any URL setting whose userinfo was removed from `settings`. The `key[]=v` form of either
 	 * is held under `key[]`, as the JSON text of the array of its values as
 	 * written; {@link NpmConfig.credentialFor} and {@link NpmConfig.transport}
 	 * read only the scalar form.
@@ -850,9 +929,10 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 		// The proxy as written, userinfo included: `settings` holds it stripped
 		// and `secrets` holds the original under the same key.
 		const proxy = (key: string): Redacted.Redacted<string> | undefined => {
-			const stripped = text(key);
-			if (stripped === undefined || stripped === "false" || stripped === "null") return undefined;
-			return this.secret(key) ?? Redacted.make(stripped);
+			const held = this.secret(key);
+			if (held !== undefined) return held;
+			const plain = text(key);
+			return plain === undefined || plain === "false" || plain === "null" ? undefined : Redacted.make(plain);
 		};
 		const optional = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } =>
 			(value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
@@ -1073,21 +1153,22 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 			if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
 			if (source.path !== undefined) files.push(source.path);
 			// A source shadows a key of the sources below it as a whole.
-			const arrayKeys = new Set(parsed.success.filter(([, , array]) => array).map(([key]) => key));
-			const own: Record<string, Array<string>> = {};
+			const arrayKeys = new Set(parsed.success.filter(({ array }) => array).map(({ key }) => key));
+			const own: Record<string, Array<Pair>> = {};
 			// `ini` folds a key into a list at its first `[]` line: a scalar line
 			// before that replaces the scalar it follows, a later one is appended.
 			const folded = new Set<string>();
-			for (const key of new Set(parsed.success.map(([key]) => key))) {
+			for (const key of new Set(parsed.success.map(({ key }) => key))) {
 				delete lists[key];
 				delete secrets[`${key}[]`];
 			}
-			for (const [key, value, array] of parsed.success) {
+			for (const pair of parsed.success) {
+				const { key, value, array, stripped } = pair;
 				if (arrayKeys.has(key)) {
 					if (array) folded.add(key);
-					const before = Object.hasOwn(own, key) && folded.has(key) ? (own[key] as Array<string>) : [];
+					const before = Object.hasOwn(own, key) && folded.has(key) ? (own[key] as Array<Pair>) : [];
 					Object.defineProperty(own, key, {
-						value: [...before, value],
+						value: [...before, pair],
 						writable: true,
 						enumerable: true,
 						configurable: true,
@@ -1110,22 +1191,20 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 				// for a scheme-less proxy) is a password in the clear: the
 				// setting keeps the URL without it, and the value as written is
 				// held redacted under the same key.
-				const stripped = withoutCredentials(key, value);
 				if (stripped !== undefined) define(secrets, Redacted.make(value));
 				define(settings, stripped ?? value);
 			}
 			for (const key of Object.keys(own)) {
-				const values = own[key] as ReadonlyArray<string>;
+				const values = own[key] as ReadonlyArray<Pair>;
 				const secret = isSecretKey(key);
 				// The rule for a scalar, line by line: a credential's list is not held
 				// plain at all, and a URL's userinfo is removed from its line.
-				const stripped = values.map((value) => withoutCredentials(key, value));
-				if (secret || stripped.some((value) => value !== undefined)) {
-					secrets[`${key}[]`] = Redacted.make(JSON.stringify(values));
+				if (secret || values.some(({ stripped }) => stripped !== undefined)) {
+					secrets[`${key}[]`] = Redacted.make(JSON.stringify(values.map(({ value }) => value)));
 				}
 				if (secret) continue;
 				Object.defineProperty(lists, key, {
-					value: values.map((value, index) => stripped[index] ?? value),
+					value: values.map(({ value, stripped }) => stripped ?? value),
 					writable: true,
 					enumerable: true,
 					configurable: true,
@@ -1181,7 +1260,7 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 				if (Result.isFailure(parsed)) continue;
 				// The last occurrence wins within a file, as in the merge.
 				let found: string | undefined;
-				for (const [name, value] of parsed.success) if (name === key) found = value;
+				for (const { key: name, value } of parsed.success) if (name === key) found = value;
 				if (found !== undefined) return found;
 			}
 			return undefined;

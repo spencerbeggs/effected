@@ -17,7 +17,7 @@ Everything durable about this package lives in `okf/`, not here. Start at
   error and a doubtful exclude entry holds its package back; the gate fails
   closed), or any of `NpmRegistry`, `PackageTarball`,
   `RegistryCredential`, `PackagePublish`, `NpmExecutor`, `RegistryKind`, or
-  `NpmConfig` (npmrc resolution; a credential never goes to another host; `fromSourcesResult`'s `npmEnvironment: false` is the seam `@effected/pnpm`'s `PnpmNpmConfig` builds on).
+  `NpmConfig` (npmrc resolution; a credential never goes to another host, and no part of one sits in `settings`, `lists` or an error; `fromSourcesResult`'s `npmEnvironment: false` is the seam `@effected/pnpm`'s `PnpmNpmConfig` builds on).
 - The dependency guardrail (pure vocabulary never reaches IO; `index.ts` exports
   individually; the escalation answer is a split, never an external dependency) →
   `okf/decisions/npm-tier-guardrail.md`,

@@ -23,9 +23,16 @@ const substitute = (
 	return { value, missing };
 };
 
+/** An ini value, and the text from the `;` or `#` that ended it when that touches the value (`a#b`, not `a # b`). */
+interface IniValue {
+	readonly value: string;
+	readonly cut: string;
+}
+
 /** An unquoted ini value: stops at an unescaped `;` or `#`, as the `ini` package npm uses does. */
-const unquoted = (raw: string): string => {
+const unquoted = (raw: string): IniValue => {
 	let out = "";
+	let cut = "";
 	for (let index = 0; index < raw.length; index++) {
 		const char = raw[index] as string;
 		if (char === "\\" && index + 1 < raw.length && ";#\\".includes(raw[index + 1] as string)) {
@@ -33,25 +40,28 @@ const unquoted = (raw: string): string => {
 			index++;
 			continue;
 		}
-		if (char === ";" || char === "#") break;
+		if (char === ";" || char === "#") {
+			if (out === out.trimEnd()) cut = raw.slice(index);
+			break;
+		}
 		out += char;
 	}
-	return out.trim();
+	return { value: out.trim(), cut };
 };
 
 /** An ini value: `"…"` decoded as JSON, or kept with its quotes where it is not valid JSON, `'…'` stripped, else unquoted. */
-const iniValue = (raw: string): string => {
+const iniValue = (raw: string): IniValue => {
 	const value = raw.trim();
 	if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
 		try {
 			const parsed: unknown = JSON.parse(value);
-			if (typeof parsed === "string") return parsed;
+			if (typeof parsed === "string") return { value: parsed, cut: "" };
 		} catch {
 			// Not valid JSON: `ini` keeps the text, quotes included.
 		}
-		return value;
+		return { value, cut: "" };
 	}
-	if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1);
+	if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return { value: value.slice(1, -1), cut: "" };
 	return unquoted(value);
 };
 
@@ -83,18 +93,27 @@ export class NpmrcEntry extends Schema.Class<NpmrcEntry>("@effected/npm/NpmrcEnt
 }) {}
 
 /**
- * One entry with its value before `${VAR}` expansion. npm types a value as `ini` reads it, before it expands
- * anything, so a `null` in the file is not a `null` from the environment.
+ * One entry with the text it was read from.
  *
  * @internal
  */
 export interface NpmrcLine {
 	readonly entry: NpmrcEntry;
+	/** The line, trimmed. */
+	readonly line: string;
+	/** The key before `${VAR}` expansion, so it holds nothing from the environment. */
+	readonly writtenKey: string;
+	/**
+	 * The value before `${VAR}` expansion. npm types a value as `ini` reads it, before it expands anything, so a
+	 * `null` in the file is not a `null` from the environment.
+	 */
 	readonly written: string;
+	/** What a `;` or `#` touching the value cut off it, that character included, expanded; empty when nothing. */
+	readonly cut: string;
 }
 
 /**
- * {@link parseNpmrc} with each value as written beside the entry.
+ * {@link parseNpmrc} with the text of each entry beside it.
  *
  * @internal
  */
@@ -115,15 +134,23 @@ export const parseNpmrcLines = (
 		const equals = line.indexOf("=");
 		const rawKey = (equals === -1 ? line : line.slice(0, equals)).trim();
 		if (rawKey === "") continue;
-		const decodedKey = iniValue(rawKey);
+		const decodedKey = iniValue(rawKey).value;
 		const array = decodedKey.endsWith("[]");
-		const named = substitute(array ? decodedKey.slice(0, -2) : decodedKey, env);
+		const bareKey = array ? decodedKey.slice(0, -2) : decodedKey;
+		const named = substitute(bareKey, env);
 		if (named.value === "") continue;
-		const fullKey = section === "" ? named.value : `${section}.${named.value}`;
-		const rawValue = equals === -1 ? "true" : iniValue(line.slice(equals + 1));
+		const prefix = section === "" ? "" : `${section}.`;
+		const fullKey = `${prefix}${named.value}`;
+		const { value: rawValue, cut } = equals === -1 ? { value: "true", cut: "" } : iniValue(line.slice(equals + 1));
 		const { value, missing } = substitute(rawValue, env);
 		const entry = NpmrcEntry.make({ key: fullKey, value, unset: [...named.missing, ...missing], array });
-		lines.push({ entry, written: rawValue });
+		lines.push({
+			entry,
+			line,
+			writtenKey: `${prefix}${bareKey}`,
+			written: rawValue,
+			cut: cut === "" ? "" : substitute(cut, env).value,
+		});
 	}
 	return lines;
 };
