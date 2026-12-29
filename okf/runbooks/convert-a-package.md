@@ -25,10 +25,10 @@ sources:
     resource: ../measurements/foundation-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T04:41:04Z
+  at: 2026-12-29T14:12:25Z
 x-okfit-integrity:
   generated:
-    body: ab5e2ac00d5d46cc
+    body: ffb662d583ea718c
 ---
 
 # Convert a package to one namespace per module
@@ -124,7 +124,32 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - Drop the old spelling from each scanner of step 4, its messages and its tests.
    - Correct the suite titles and comments that still say an old name. No compiler and no codemod reads them, and a comment that a scanner prints, such as a `span-seal-allow` reason, reaches a generated page.
 
-   Use the shared codemod under `lib/scripts` once it exists; it is the first task of the next wave. Until then write one in your scratch directory and never commit it. The rules, which hold for a script that rewrites the package's own modules too:
+   Use the shared codemod, `lib/scripts/convert-imports.ts`. It rewrites the files that import `@effected/<pkg>` and not the package's own modules. Run it without `--write` first, which changes nothing. It exits 1 when it refuses a file:
+
+   ```bash
+   pnpm convert:imports --table <file.json> packages lib __test__
+   pnpm convert:imports --table <file.json> --write packages lib __test__
+   ```
+
+   The table is step 2's, as JSON in your scratch directory. Never commit it:
+
+   ```json
+   {
+     "package": "@effected/semver",
+     "names": {
+       "SemVer": { "module": "SemVer", "member": null, "inherited": ["make", "fields"] },
+       "InvalidVersionError": { "module": "SemVer", "member": "InvalidVersionError" }
+     }
+   }
+   ```
+
+   - `names` has every old export, types included. `member` is its new name in `module`. It is `null` when the old name is now the namespace and also the class or type in it.
+   - `inherited` lists the statics that stay on such a class. Leave it out when there are none.
+   - `special`, beside `names`, gives the entry of each module that is imported from one: `"special": { "NodeGit": "node" }`. Leave it out when there are none.
+   - The table cannot say that a member was renamed (`X.old` to `X.new`) or that a call takes other arguments. The typecheck reports the first. For the second, leave the name out of the table, and the tool refuses each file that uses it.
+   - Run it with `--write` once. After that, a special entry's module and a namespace imported from the root look like old names.
+
+   Extend the tool, with a failing fixture first, when it refuses a shape you meet more than twice. Its rules, which hold for a script that rewrites the package's own modules too:
 
    - Parse. Never rewrite source with a regular expression. The installed TypeScript 7 has no JavaScript compiler API, so load the TypeScript 6.0.3 copy by path, `node_modules/.pnpm/typescript@6.0.3/node_modules/typescript`. A program made with `noResolve` and `noLib` gives a type checker that resolves each identifier to the import that binds it, which keeps a shadowing local untouched.
    - Edit identifiers only. Never touch a string, a template or a regular expression.
