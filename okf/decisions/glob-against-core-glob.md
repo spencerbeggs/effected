@@ -35,11 +35,13 @@ x-okfit-integrity:
     body: 598fda3695dd4667
   verified:
     by: human:spencer
-    at: 2026-12-29T05:17:50Z
-    content: 31ee560fc1d7e316
+    at: 2026-12-29T18:49:32Z
+    content: 814b5635d0ea752a
 verified:
   - by: human:spencer
     at: 2026-12-29T05:17:50Z
+  - by: human:spencer
+    at: 2026-12-29T18:49:32Z
 ---
 
 # @effected/glob evaluated against core Glob
