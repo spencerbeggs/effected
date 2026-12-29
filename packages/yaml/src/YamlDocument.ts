@@ -327,6 +327,10 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 * Reconstruct the plain JavaScript value of this document's contents,
 	 * resolving anchors and aliases. `null` for an empty document. Pure and
 	 * total.
+	 *
+	 * With no error channel, it cannot refuse a mapping or a sequence used as a
+	 * key, and writes one as `""`. `Yaml.parse` fails on such a key: use it
+	 * where the value must be complete, and read the key from `contents`.
 	 */
 	toValue(): unknown {
 		if (this.contents === null) return null;

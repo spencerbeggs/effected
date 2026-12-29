@@ -261,19 +261,6 @@ const toDiagnostics = (text: string, records: ReadonlyArray<RawDiagnostic>): Rea
 };
 
 /**
- * Build the fatal {@link YamlParseError} for an alias-expansion "billion
- * laughs" blow-up. The offending expansion has no source span, so the
- * diagnostic carries zero offsets.
- */
-const aliasCountExceededError = (message: string, text: string): YamlParseError =>
-	new YamlParseError({
-		diagnostics: [
-			YamlDiagnostic.make({ code: "AliasCountExceeded", message, offset: 0, length: 0, line: 0, character: 0 }),
-		],
-		input: text,
-	});
-
-/**
  * Map an internal stringifier throw to its typed {@link YamlStringifyError},
  * or return `undefined` for any other defect (which the caller re-throws).
  * Shared by every stringify path — `Yaml.stringify`/`stringifyResult`, the
@@ -332,16 +319,42 @@ const parseResultImpl = (text: string, options?: YamlParseOptions): Result.Resul
 	if (failures.length > 0) {
 		return Result.fail(new YamlParseError({ diagnostics: toDiagnostics(text, failures), input: text }));
 	}
-	// An empty map lets nodeToJsValue register anchors incrementally, so aliases
-	// resolve to the most recent anchor at the point of use.
-	const anchors = new Map<string, YamlNode>();
-	return Result.try({
-		try: () => nodeToJsValue(doc.contents, anchors, options?.maxAliasCount ?? 100),
-		catch: (defect) => {
-			if (defect instanceof AliasExpansionBudgetExceeded) return aliasCountExceededError(defect.message, text);
-			throw defect;
-		},
-	});
+	return readValue(doc.contents, options?.maxAliasCount ?? 100).pipe(
+		Result.mapError((records) => new YamlParseError({ diagnostics: toDiagnostics(text, records), input: text })),
+	);
+};
+
+/**
+ * Read one composed document's contents into a plain value, against its own
+ * anchor map. The map starts empty and `nodeToJsValue` registers anchors as it
+ * walks, so an alias resolves to the most recent anchor at the point of use.
+ * Fails with the raw diagnostics of what a plain value cannot hold: an alias
+ * expansion past the budget, or a mapping or sequence used as a key.
+ */
+const readValue = (
+	contents: YamlNode | null,
+	maxAliasCount: number,
+): Result.Result<unknown, ReadonlyArray<RawDiagnostic>> => {
+	const keys: Array<YamlNode> = [];
+	let value: unknown;
+	try {
+		value = nodeToJsValue(contents, new Map<string, YamlNode>(), maxAliasCount, keys);
+	} catch (defect) {
+		if (!(defect instanceof AliasExpansionBudgetExceeded)) throw defect;
+		// The expansion as a whole is past the budget, so there is no span to name.
+		return Result.fail([{ code: "AliasCountExceeded", message: defect.message, offset: 0, length: 0 }]);
+	}
+	return keys.length === 0
+		? Result.succeed(value)
+		: Result.fail(
+				keys.map(({ offset, length }) => ({
+					code: "CollectionKey",
+					message:
+						"A mapping or a sequence used as a key has no place in a plain value; read the document with YamlDocument.parse",
+					offset,
+					length,
+				})),
+			);
 };
 
 /**
@@ -370,23 +383,16 @@ const parseAllResultImpl = (
 	}
 	const maxAliasCount = options?.maxAliasCount ?? 100;
 	const values: Array<unknown> = [];
+	const unreadable: Array<RawDiagnostic> = [];
 	for (const d of documents) {
-		// Per-document anchor map (anchors are document-scoped in a stream). An
-		// empty map lets nodeToJsValue register anchors incrementally, exactly
-		// like parseResultImpl — a pre-built map would resolve aliases that
-		// extraction never re-registers (e.g. an anchor on a complex mapping
-		// key), diverging from the single-document result.
-		const anchors = new Map<string, YamlNode>();
-		try {
-			values.push(nodeToJsValue(d.contents, anchors, maxAliasCount));
-		} catch (defect) {
-			if (defect instanceof AliasExpansionBudgetExceeded) {
-				return Result.fail(aliasCountExceededError(defect.message, text));
-			}
-			throw defect;
-		}
+		const read = readValue(d.contents, maxAliasCount);
+		if (Result.isFailure(read)) unreadable.push(...read.failure);
+		else values.push(read.success);
 	}
-	return Result.succeed(values as ReadonlyArray<unknown>);
+	if (unreadable.length > 0) {
+		return Result.fail(new YamlParseError({ diagnostics: toDiagnostics(text, unreadable), input: text }));
+	}
+	return Result.succeed(values);
 };
 
 /**
@@ -478,6 +484,10 @@ export class Yaml {
 	 * resolved size grows exponentially relative to `maxAliasCount`) also
 	 * fails through {@link YamlParseError} with an `AliasCountExceeded`
 	 * diagnostic, never as an unhandled defect.
+	 *
+	 * A JavaScript object has string keys only, so a mapping or a sequence used
+	 * as a key (`{a: 1}: 2`), or an alias of one, fails with a `CollectionKey`
+	 * diagnostic at the key. `YamlDocument.parse` represents such a key.
 	 *
 	 * Defined in terms of {@link Yaml.parseResult} — synchronous callers can
 	 * use that variant directly.
@@ -921,18 +931,12 @@ function parseForEquality(text: string): { readonly malformed: boolean; readonly
 	if (doc.errors.length > 0 || doc.warnings.some((w) => w.code === "DuplicateKey")) {
 		return { malformed: true, value: undefined };
 	}
-	const anchors = new Map<string, YamlNode>();
-	try {
-		return { malformed: false, value: nodeToJsValue(doc.contents, anchors, 100) };
-	} catch (err) {
-		// A "billion laughs" alias bomb parses clean but blows up on expansion;
-		// treat it as malformed (never equal to anything) rather than letting the
-		// budget guard escape as a defect.
-		if (err instanceof AliasExpansionBudgetExceeded) {
-			return { malformed: true, value: undefined };
-		}
-		throw err;
-	}
+	// An alias bomb parses clean but blows up on expansion, and a collection
+	// used as a key has no plain value: both are malformed here.
+	return Result.match(readValue(doc.contents, 100), {
+		onFailure: () => ({ malformed: true, value: undefined }),
+		onSuccess: (value) => ({ malformed: false, value }),
+	});
 }
 
 /**

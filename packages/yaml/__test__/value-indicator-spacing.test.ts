@@ -10,7 +10,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml } from "../src/index.js";
+import { Yaml, YamlDocument } from "../src/index.js";
 
 const parsed = (text: string): string => {
 	const result = Yaml.parseAllResult(text);
@@ -64,8 +64,8 @@ describe("a block mapping on the line of an implicit key", () => {
 	});
 
 	it("the compact forms after an explicit indicator still parse", () => {
-		// The inner key is the mapping `b: 1`, which a plain value spells "".
-		assert.strictEqual(parsed("? a\n: ? b: 1"), '[{"a":{"":null}}]');
+		// The inner key is the mapping `b: 1`, which only a document can hold.
+		assert.isTrue(Result.isSuccess(YamlDocument.parseResult("? a\n: ? b: 1")));
 		assert.strictEqual(parsed("? a\n:  ? b\n   : c"), '[{"a":{"b":"c"}}]');
 		assert.strictEqual(parsed("? a\n: ? b\n  : c"), '[{"a":{"b":"c"}}]');
 		assert.strictEqual(parsed("- ? a\n  : b"), '[[{"a":"b"}]]');

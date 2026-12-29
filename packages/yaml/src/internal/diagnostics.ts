@@ -34,7 +34,11 @@ export const YAML_PARSE_ERROR_CODES = [
 	"NestingDepthExceeded",
 ] as const;
 
-/** Error codes emitted by the composer stage. */
+/**
+ * Error codes emitted by the composer stage, and by reading its document into
+ * a plain value: `CollectionKey` is a mapping or a sequence used as a key,
+ * which a document holds and a JavaScript object cannot.
+ */
 export const YAML_COMPOSE_ERROR_CODES = [
 	"UndefinedAlias",
 	"DuplicateAnchor",
@@ -42,6 +46,7 @@ export const YAML_COMPOSE_ERROR_CODES = [
 	"UnresolvedTag",
 	"InvalidTagValue",
 	"AliasCountExceeded",
+	"CollectionKey",
 	"InvalidDirective",
 ] as const;
 
@@ -141,6 +146,7 @@ export const FATAL_CODES: ReadonlySet<YamlErrorCode> = new Set([
 	"UndefinedAlias",
 	"DuplicateAnchor",
 	"AliasCountExceeded",
+	"CollectionKey",
 	"UnexpectedToken",
 	"InvalidDirective",
 	"MalformedFlowCollection",

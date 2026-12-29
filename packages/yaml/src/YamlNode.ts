@@ -209,6 +209,10 @@ export class YamlScalar extends Schema.TaggedClass<YamlScalar>()("YamlScalar", {
 	 * through `anchors` (anchors encountered during the walk register
 	 * incrementally, so an alias sees the most recent definition at its point
 	 * of use); unresolvable aliases yield `null`. Pure and total.
+	 *
+	 * With no error channel, it cannot refuse a mapping or a sequence used as a
+	 * key, and writes one as `""`. `Yaml.parse` fails on such a key: use it
+	 * where the value must be complete.
 	 */
 	toValue(anchors?: Map<string, YamlNode>): unknown {
 		return nodeToValue(this, anchors, defaultBudget());
@@ -614,6 +618,12 @@ const DEFAULT_ALIAS_EXPANSION_LIMIT = aliasExpansionLimit(100);
 interface ExpansionBudget {
 	count: number;
 	readonly limit: number;
+	/**
+	 * Collects the mappings and sequences found in key position, which a plain
+	 * value cannot hold. Absent for a direct `toValue()` call, which has no
+	 * error channel and writes such a key as `""`.
+	 */
+	readonly collectionKeys?: Array<YamlNode>;
 }
 
 /** A fresh default budget for a direct `toValue()` call. */
@@ -625,12 +635,22 @@ function defaultBudget(): ExpansionBudget {
  * Value extraction with an explicit alias-expansion budget derived from
  * `maxAliasCount`. The facade drives this so a `maxAliasCount` from parse
  * options bounds the "billion laughs" expansion; throws
- * {@link AliasExpansionBudgetExceeded} when the cap is exceeded. Not
- * re-exported from the package entry point.
+ * {@link AliasExpansionBudgetExceeded} when the cap is exceeded. Every
+ * mapping or sequence used as a key, or alias of one, is pushed onto
+ * `collectionKeys`: the returned value has lost it, so a caller with an entry
+ * there must fail. Not re-exported from the package entry point.
  */
-export function nodeToJsValue(node: YamlNode | null, anchors: Map<string, YamlNode>, maxAliasCount: number): unknown {
-	return nodeToValue(node, anchors, { count: 0, limit: aliasExpansionLimit(maxAliasCount) });
+export function nodeToJsValue(
+	node: YamlNode | null,
+	anchors: Map<string, YamlNode>,
+	maxAliasCount: number,
+	collectionKeys: Array<YamlNode>,
+): unknown {
+	return nodeToValue(node, anchors, { count: 0, limit: aliasExpansionLimit(maxAliasCount), collectionKeys });
 }
+
+const isCollection = (node: YamlNode | null | undefined): node is YamlMap | YamlSeq =>
+	node instanceof YamlMap || node instanceof YamlSeq;
 
 function nodeToValue(
 	node: YamlNode | null,
@@ -659,6 +679,15 @@ function nodeToValue(
 	if (node instanceof YamlMap) {
 		const result: Record<string, unknown> = {};
 		for (const pair of node.items) {
+			// Expanding an alias (counting) repeats keys already found where the
+			// anchored node stands.
+			if (budget?.collectionKeys !== undefined && !counting) {
+				const target = pair.key instanceof YamlAlias ? anchors?.get(pair.key.name) : pair.key;
+				if (isCollection(target)) {
+					budget.collectionKeys.push(pair.key);
+					continue;
+				}
+			}
 			let key: string;
 			if (pair.key instanceof YamlScalar) {
 				// Register key anchor before resolving value

@@ -53,7 +53,10 @@ export const YamlParseErrorCode = Schema.Literals(YAML_PARSE_ERROR_CODES);
 export type YamlParseErrorCode = typeof YamlParseErrorCode.Type;
 
 /**
- * Error codes emitted by the composer stage.
+ * Error codes emitted by the composer stage, and by reading a composed
+ * document into a plain value: `CollectionKey` reports a mapping or a sequence
+ * used as a mapping key, which a `YamlDocument` represents and a JavaScript
+ * object cannot.
  *
  * @public
  */

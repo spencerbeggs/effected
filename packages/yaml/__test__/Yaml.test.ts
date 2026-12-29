@@ -383,17 +383,16 @@ describe("Yaml", () => {
 			assert.isTrue(result.failure.diagnostics.some((d) => d.code === "UndefinedAlias"));
 		});
 
-		it("an anchor on a complex mapping key resolves identically to parseResult (incremental registration)", () => {
-			// A pre-built anchor map would resolve `*x` to `["k"]` even though
-			// extraction never re-registers non-scalar mapping keys; parseResult's
-			// incremental registration yields null. The two paths must agree.
-			const text = "{ &x [k]: *x }";
-			const all = Yaml.parseAllResult(text);
-			const one = Yaml.parseResult(text);
-			if (!Result.isSuccess(all) || !Result.isSuccess(one)) {
-				assert.fail("both parse paths must succeed on a complex-key anchor");
-			}
-			assert.deepStrictEqual(all.success, [one.success]);
+		it("resolves an alias to the latest anchor at the point of use, and refuses what parseResult refuses", () => {
+			// A pre-built anchor map would resolve both aliases to the last `&x`.
+			const text = "a: &x 1\nb: *x\nc: &x 2\nd: *x\n";
+			const one = Result.getOrThrow(Yaml.parseResult(text));
+			assert.deepStrictEqual(one, { a: 1, b: 1, c: 2, d: 2 });
+			assert.deepStrictEqual(Result.getOrThrow(Yaml.parseAllResult(text)), [one]);
+			const all = Yaml.parseAllResult("{ &x [k]: *x }");
+			const single = Yaml.parseResult("{ &x [k]: *x }");
+			if (Result.isSuccess(all) || Result.isSuccess(single)) return assert.fail("a sequence as a key must fail");
+			assert.deepStrictEqual(all.failure, single.failure);
 		});
 
 		it("fails on the fatal stream errors the format path refuses — one predicate, one contract", () => {

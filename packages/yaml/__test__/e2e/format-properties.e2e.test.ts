@@ -22,10 +22,22 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml, YamlFormat } from "../../src/index.js";
+import { Yaml, YamlDocument, YamlFormat } from "../../src/index.js";
 import { loadAllTestCases } from "./support/suite.js";
 
 const allCases = loadAllTestCases();
+
+/**
+ * The values of a stream, or `undefined` when it does not parse. A document
+ * with a mapping or a sequence as a key has no plain value, so its nodes'
+ * total reading stands in: the formatter must keep such a document too.
+ */
+function meaning(text: string): ReadonlyArray<unknown> | undefined {
+	const values = Yaml.parseAllResult(text);
+	if (Result.isSuccess(values)) return values.success;
+	if (values.failure.diagnostics.some((d) => d.code !== "CollectionKey")) return undefined;
+	return Result.getOrThrow(YamlDocument.parseAllResult(text)).map((d) => d.toValue());
+}
 
 /** Deep comparison that treats NaN as equal to itself (parity with the conformance harness). */
 function deepEqual(a: unknown, b: unknown): boolean {
@@ -93,11 +105,11 @@ describe("format properties over the yaml-test-suite corpus", () => {
 	it("format preserves meaning on every parseable corpus input (modulo the pinned ledger)", () => {
 		const failures: string[] = [];
 		for (const tc of allCases) {
-			const before = Yaml.parseAllResult(tc.yaml);
-			if (Result.isFailure(before)) continue; // unparseable input — idempotence above still covers it
+			const before = meaning(tc.yaml);
+			if (before === undefined) continue; // unparseable input — idempotence above still covers it
 			const formatted = YamlFormat.formatToString(tc.yaml);
-			const after = Yaml.parseAllResult(formatted);
-			if (Result.isFailure(after) || !deepEqual(Result.getOrThrow(after), Result.getOrThrow(before))) {
+			const after = meaning(formatted);
+			if (after === undefined || !deepEqual(after, before)) {
 				failures.push(tc.id);
 			}
 		}

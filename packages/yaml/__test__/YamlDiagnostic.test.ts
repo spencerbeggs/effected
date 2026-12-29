@@ -96,6 +96,7 @@ describe("YamlDiagnostic", () => {
 				// Hardening additions beyond the v3 lists:
 				"UnexpectedCharacter",
 				"NestingDepthExceeded",
+				"CollectionKey",
 			] as const;
 			for (const code of fatal) {
 				assert.isTrue(YamlDiagnostic.isFatal(code), `${code} should be fatal`);
