@@ -1,7 +1,7 @@
 // @module-tag hostile
 // How the refusal of a text grows with what the text lists: one pass over the
 // keys a plain value cannot hold. `input-sized.test.ts` holds the answers. And
-// how reading grows with the entries one collection holds.
+// how reading grows with the entries one line or one collection holds.
 
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
@@ -45,5 +45,26 @@ describe("explicit keys", () => {
 
 	it("are refused in linear time where a line holds stray text", () => {
 		linear("after an entry", "a: 1\n", "b\n");
+	});
+});
+
+describe("a flow collection on one line", () => {
+	it("is read in linear time", () => {
+		linear("scalars", "a: [", "1, ", "]\n");
+		linear("quoted scalars", "[", "'a', ", "]\n");
+		linear("pairs", "{", "a: 1, ", "}\n");
+		linear("lists", "[", "[1], ", "]\n");
+		linear("mappings", "[", "{a: 1}, ", "]\n");
+		linear("single pairs", "[", "a: 1, ", "]\n");
+	});
+
+	it("is read in linear time under a long blank line", () => {
+		Growth.assertOrder(
+			(units) => {
+				const text = `a:\n${" ".repeat(units)}\n  [${"1, ".repeat(units)}]\n`;
+				return () => Yaml.parseResult(text);
+			},
+			{ from: 5000, order: 1 },
+		);
 	});
 });

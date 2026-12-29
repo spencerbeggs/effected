@@ -46,6 +46,7 @@
 import type { YamlNode } from "../node.js";
 import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "../node.js";
 import { isBlank } from "../white-space.js";
+import { getLineStarts, isBlankLine, lineAt, lineCol, sameLine } from "./state.js";
 
 /** The comment field triple accepted by {@link withCommentFields}. */
 export interface CommentFields {
@@ -67,8 +68,7 @@ export function hasBlankLineBetween(text: string, start: number, end: number): b
 
 /** True when there is no line break between `start` and `end` in `text`. */
 export function sameLineSpan(text: string, start: number, end: number): boolean {
-	if (start < 0) return false;
-	return !text.slice(Math.max(0, start), Math.max(0, end)).includes("\n");
+	return start >= 0 && sameLine(text, start, end);
 }
 
 /**
@@ -131,12 +131,8 @@ export function hasBlankLineAbove(text: string, offset: number): boolean {
  * (e.g. to test whether it falls inside a preceding scalar token's span).
  */
 export function blankLineAboveStart(text: string, offset: number): number {
-	const lineBreak = text.lastIndexOf("\n", Math.max(0, offset - 1));
-	if (lineBreak < 0) return -1;
-	const prevBreak = text.lastIndexOf("\n", lineBreak - 1);
-	// A byte order mark opening the text is framing, so a line holding only it is blank.
-	const lineStart = prevBreak < 0 && text.startsWith("\uFEFF") ? 1 : prevBreak + 1;
-	return isBlank(text.slice(lineStart, lineBreak)) ? prevBreak + 1 : -1;
+	const line = lineAt(text, offset);
+	return line > 0 && isBlankLine(text, line - 1) ? (getLineStarts(text)[line - 1] as number) : -1;
 }
 
 /**
@@ -233,10 +229,7 @@ export function joinComments(a: string | undefined, b: string): string {
  * terminal own-line comment is not mistaken for one escaping a nested map.
  */
 export function columnAt(text: string, offset: number): number {
-	if (offset <= 0) return 0;
-	const lineStart = text.lastIndexOf("\n", offset - 1) + 1;
-	const bom = text[lineStart] === "\uFEFF" && offset > lineStart ? 1 : 0;
-	return offset - lineStart - bom;
+	return lineCol(text, offset).column;
 }
 
 /**

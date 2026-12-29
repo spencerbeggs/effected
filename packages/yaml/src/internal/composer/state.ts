@@ -8,6 +8,7 @@ import { Range } from "../edit.js";
 import { normalizeLineBreaks } from "../line-breaks.js";
 import type { YamlMap, YamlNode, YamlSeq } from "../node.js";
 import type { ParseOptionsInput } from "../options.js";
+import { isBlank } from "../white-space.js";
 import type { EscapedComment } from "./comments.js";
 
 // ---------------------------------------------------------------------------
@@ -32,40 +33,56 @@ export function getLineStarts(text: string): ReadonlyArray<number> {
 	return starts;
 }
 
+/** Zero-based line of `offset`. */
+export function lineAt(text: string, offset: number): number {
+	const starts = getLineStarts(text);
+	// Binary search for the greatest line start <= offset.
+	let lo = 0;
+	let hi = starts.length - 1;
+	while (lo < hi) {
+		const mid = (lo + hi + 1) >> 1;
+		if ((starts[mid] as number) <= offset) {
+			lo = mid;
+		} else {
+			hi = mid - 1;
+		}
+	}
+	return lo;
+}
+
+// Single-entry memo: every entry of a flow collection asks about the line above
+// it, and all the entries of one line ask about the same one.
+let blankLine = { text: "", line: -1, blank: false };
+
+/** True when `line` of `text` holds only spaces, tabs or a byte order mark opening the text. */
+export function isBlankLine(text: string, line: number): boolean {
+	if (blankLine.line !== line || blankLine.text !== text) {
+		const starts = getLineStarts(text);
+		const start = starts[line] as number;
+		const from = start === 0 && text.startsWith("\uFEFF") ? 1 : start;
+		blankLine = { text, line, blank: isBlank(text.slice(from, starts[line + 1])) };
+	}
+	return blankLine.blank;
+}
+
 /**
  * Zero-based line and column of `offset`. A byte-order mark at the line start
  * occupies no column, matching the lexer and `columnAt`, so a
  * diagnostic's `character` behind a BOM equals the BOM-less document's.
  */
 export function lineCol(text: string, offset: number): { line: number; column: number } {
-	const starts = getLineStarts(text);
 	const pos = Math.min(Math.max(offset, 0), text.length);
-	// Binary search for the greatest line start <= pos.
-	let lo = 0;
-	let hi = starts.length - 1;
-	while (lo < hi) {
-		const mid = (lo + hi + 1) >> 1;
-		if ((starts[mid] as number) <= pos) {
-			lo = mid;
-		} else {
-			hi = mid - 1;
-		}
-	}
-	const lineStart = starts[lo] as number;
+	const line = lineAt(text, pos);
+	const lineStart = getLineStarts(text)[line] as number;
 	const bom = text[lineStart] === "\uFEFF" && pos > lineStart ? 1 : 0;
-	return { line: lo, column: pos - lineStart - bom };
+	return { line, column: pos - lineStart - bom };
 }
 
 /**
  * Returns true if offsetA and offsetB are on the same source line (no newline between them).
  */
 export function sameLine(text: string, offsetA: number, offsetB: number): boolean {
-	const lo = Math.min(offsetA, offsetB);
-	const hi = Math.max(offsetA, offsetB);
-	for (let i = lo; i < hi && i < text.length; i++) {
-		if (text[i] === "\n") return false;
-	}
-	return true;
+	return lineAt(text, offsetA) === lineAt(text, offsetB);
 }
 
 /** Returns true if there is non-whitespace content before `offset` on the same line. */
