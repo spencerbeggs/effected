@@ -4,9 +4,9 @@
 // layout rule must not corrupt values, and its fix certainly must not).
 
 import * as Schema from "effect/Schema";
-import { YamlEdit } from "../../YamlEdit.js";
-import type { YamlRule } from "../../YamlLintRule.js";
-import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
+import { YamlEdit } from "../edit.js";
+import type { YamlRule } from "../lintRule.js";
+import { YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
 import { insideComposedScalar, insideScalarSpan } from "./util.js";
 
 /** Options for `trailing-spaces` (severity only — nothing to tune). */

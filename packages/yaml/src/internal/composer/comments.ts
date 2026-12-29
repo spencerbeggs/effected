@@ -43,8 +43,8 @@
 //    rather than the preceding document's trailer, depending on CST document
 //    splitting.
 
-import type { YamlNode } from "../../YamlNode.js";
-import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "../../YamlNode.js";
+import type { YamlNode } from "../node.js";
+import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "../node.js";
 import { isBlank } from "../white-space.js";
 
 /** The comment field triple accepted by {@link withCommentFields}. */

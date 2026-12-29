@@ -13,12 +13,12 @@ import type * as SourceIndex from "@effected/source/SourceIndex";
 import * as Data from "effect/Data";
 import * as Stream from "effect/Stream";
 import { composeAllDocuments } from "./internal/composer/document.js";
+import type { YamlPath } from "./internal/edit.js";
+import type { CollectionStyle, ScalarStyle, YamlNode, YamlPair } from "./internal/node.js";
+import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "./internal/node.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
+import { YamlDiagnostic, lazyLineIndex } from "./internal/yamlDiagnostic.js";
 import type { YamlParseOptions } from "./Yaml.js";
-import { YamlDiagnostic, lazyLineIndex } from "./YamlDiagnostic.js";
-import type { YamlPath } from "./YamlEdit.js";
-import type { CollectionStyle, ScalarStyle, YamlNode, YamlPair } from "./YamlNode.js";
-import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "./YamlNode.js";
 
 /**
  * The discriminated union of YAML AST visitor events. Every variant carries

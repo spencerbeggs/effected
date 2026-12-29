@@ -1,7 +1,7 @@
 // The lint engine: the rule-aware config schema and the `YamlLint`
 // facade (`run`, `fix`, `builtins`). The rule model (`YamlLintContext`,
-// `YamlRule`, `YamlLintDiagnostic`) lives in `YamlLintRule.ts` — see the
-// cycle-firewall note there.
+// `YamlRule`, `YamlLintDiagnostic`) is declared in `internal/lintRule.ts` — see
+// the cycle-firewall note there — and re-exported here by name.
 //
 // The governing constraint: this is the pure half only. No file discovery, no
 // config-file loading, no IO, no CLI — strings in, diagnostics or a fixed
@@ -13,16 +13,19 @@ import * as Schema from "effect/Schema";
 import { composeAllDocuments, composeFirstDocument, nestsTooDeep } from "./internal/composer/document.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
+import { YamlEdit } from "./internal/edit.js";
+import type { LintLine, StyleObservation, YamlLintContext, YamlLintSeverity, YamlRule } from "./internal/lintRule.js";
+import { YamlLintDiagnostic } from "./internal/lintRule.js";
+import type { YamlNode } from "./internal/node.js";
+import { YamlAlias, YamlMap, YamlScalar } from "./internal/node.js";
 import { builtinOptionsSchemas, builtinRules } from "./internal/rules/catalog.js";
 import { endsWithLineBreak } from "./internal/rules/util.js";
+import { tokensOf } from "./internal/yamlToken.js";
 import { YamlParseError } from "./Yaml.js";
 import { documentFromRaw } from "./YamlDocument.js";
-import { YamlEdit } from "./YamlEdit.js";
-import type { LintLine, StyleObservation, YamlLintContext, YamlLintSeverity, YamlRule } from "./YamlLintRule.js";
-import { YamlLintDiagnostic } from "./YamlLintRule.js";
-import type { YamlNode } from "./YamlNode.js";
-import { YamlAlias, YamlMap, YamlScalar } from "./YamlNode.js";
-import { tokensOf } from "./YamlToken.js";
+
+export type { LintLine, StyleObservation, YamlLintContext, YamlRule } from "./internal/lintRule.js";
+export { StyleFloor, StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "./internal/lintRule.js";
 
 /** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
 const NUL = String.fromCodePoint(0);

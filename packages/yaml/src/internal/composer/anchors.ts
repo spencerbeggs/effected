@@ -2,9 +2,9 @@
 // name scanning, plus the anchor-map/value-extraction helpers the facade and
 // compliance harness drive (`buildAnchorMap`, `getNodeValue`).
 
-import type { YamlNode } from "../../YamlNode.js";
-import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
+import type { YamlNode } from "../node.js";
+import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "../node.js";
 import type { ComposerState, NodeMeta } from "./state.js";
 
 /**

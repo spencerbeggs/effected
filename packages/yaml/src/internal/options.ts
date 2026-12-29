@@ -3,7 +3,7 @@
 // `YamlFormattingOptions`); the engine takes these plain records so it never
 // imports the facade. Defaults are applied where consumed (`?? default`).
 
-import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle } from "../YamlNode.js";
+import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle } from "./node.js";
 
 /** Parse options as consumed by the composer. All fields optional. */
 export interface ParseOptionsInput {

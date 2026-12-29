@@ -2,9 +2,9 @@
 // inserts one — a zero-length surgical edit at end-of-input.
 
 import * as Schema from "effect/Schema";
-import { YamlEdit } from "../../YamlEdit.js";
-import type { YamlRule } from "../../YamlLintRule.js";
-import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
+import { YamlEdit } from "../edit.js";
+import type { YamlRule } from "../lintRule.js";
+import { YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
 import { endsWithLineBreak } from "./util.js";
 
 /** Options for `eof-newline` (severity only — nothing to tune). */

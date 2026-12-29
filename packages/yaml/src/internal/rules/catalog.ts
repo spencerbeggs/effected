@@ -7,7 +7,7 @@
 // design doc).
 
 import type * as Schema from "effect/Schema";
-import type { YamlRule } from "../../YamlLintRule.js";
+import type { YamlRule } from "../lintRule.js";
 import { colonSpacing, colonSpacingOptions } from "./colon-spacing.js";
 import { commentsSpacing, commentsSpacingOptions } from "./comments-spacing.js";
 import { documentEnd, documentEndOptions } from "./document-end.js";

@@ -4,9 +4,9 @@
 // skipped. The fix deletes the excess lines surgically.
 
 import * as Schema from "effect/Schema";
-import { YamlEdit } from "../../YamlEdit.js";
-import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
-import { StyleFloor, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
+import { YamlEdit } from "../edit.js";
+import type { YamlLintContext, YamlRule } from "../lintRule.js";
+import { StyleFloor, YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
 import { insideComposedScalar, insideScalarSpan, nonNegativeIntegerOption } from "./util.js";
 
 /**

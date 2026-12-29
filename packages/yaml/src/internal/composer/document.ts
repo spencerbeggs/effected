@@ -7,11 +7,11 @@
 // — it is the only composer module that imports both `block.ts` and
 // `flow.ts`, and nothing in the engine imports it back.
 
-import type { YamlNode } from "../../YamlNode.js";
-import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
 import { parseCSTStream } from "../cst-parser.js";
 import type { RawDiagnostic } from "../diagnostics.js";
+import type { YamlNode } from "../node.js";
+import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import type { ParseOptionsInput } from "../options.js";
 import type { RawDirective, RawYamlDocument } from "../raw-document.js";
 import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./anchors.js";

@@ -1,16 +1,16 @@
 // The lint rule model: the context handed to every rule, the public
 // rule interface, the severity vocabulary and the lint diagnostic.
 //
-// Cycle firewall: built-in rules must construct `YamlLintDiagnostic` while the
-// facade must import the built-in catalog — one module owning both would close the cycle
-// `YamlLint → rules → YamlLint` (`noImportCycles` is error-level). So the
-// model lives here, `src/internal/rules/*` import it, and `YamlLint.ts`
-// (config + facade) imports both. Nothing imports this module back.
+// Cycle firewall: built-in rules must construct `YamlLintDiagnostic` while
+// `YamlLint.ts` must import the built-in catalog — one module owning both would
+// close the cycle `YamlLint → rules → YamlLint` (`noImportCycles` is
+// error-level). So the model is declared here, `src/internal/rules/*` import
+// it, and `YamlLint.ts` re-exports its public names.
 
 import * as Schema from "effect/Schema";
-import type { YamlDocument } from "./YamlDocument.js";
-import { YamlEdit } from "./YamlEdit.js";
-import type { YamlToken } from "./YamlToken.js";
+import type { YamlDocument } from "../YamlDocument.js";
+import { YamlEdit } from "./edit.js";
+import type { YamlToken } from "./yamlToken.js";
 
 /**
  * Lint diagnostic severities. `"off"` is a config-level disable only and

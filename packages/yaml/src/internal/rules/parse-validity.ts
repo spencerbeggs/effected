@@ -7,8 +7,8 @@
 // and its options schema accepts no options.
 
 import * as Schema from "effect/Schema";
-import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
-import { YamlLintDiagnostic } from "../../YamlLintRule.js";
+import type { YamlLintContext, YamlRule } from "../lintRule.js";
+import { YamlLintDiagnostic } from "../lintRule.js";
 
 /**
  * parse-validity accepts no options; the config layer additionally rejects

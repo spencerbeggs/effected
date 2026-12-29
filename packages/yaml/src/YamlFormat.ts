@@ -34,6 +34,10 @@ import { MAX_NESTING_DEPTH } from "./internal/composer/state.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
 import { computeEdits } from "./internal/diff.js";
+import type { YamlPath, YamlSegment } from "./internal/edit.js";
+import { YamlEdit, YamlRange } from "./internal/edit.js";
+import type { ScalarStyle, YamlNode } from "./internal/node.js";
+import { YamlMap, YamlPair, YamlScalar, YamlSeq } from "./internal/node.js";
 import { describeUnrepresentable, isPlainObject, isValidDate } from "./internal/object-form.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import { requoteScalarText } from "./internal/requote.js";
@@ -45,12 +49,8 @@ import {
 	stringifyValue,
 	stripNodeComments,
 } from "./internal/stringifier.js";
+import { YamlDiagnostic, lazyLineIndex } from "./internal/yamlDiagnostic.js";
 import { YamlStringifyOptions, stringifyDefectToError } from "./Yaml.js";
-import { YamlDiagnostic, lazyLineIndex } from "./YamlDiagnostic.js";
-import type { YamlPath, YamlSegment } from "./YamlEdit.js";
-import { YamlEdit, YamlRange } from "./YamlEdit.js";
-import type { ScalarStyle, YamlNode } from "./YamlNode.js";
-import { YamlMap, YamlPair, YamlScalar, YamlSeq } from "./YamlNode.js";
 
 /**
  * A range accepted at the `format`/`formatToString`/etc. call sites: either a

@@ -10,9 +10,9 @@
 // explicit intent and never flagged.
 
 import * as Schema from "effect/Schema";
-import { YamlEdit } from "../../YamlEdit.js";
-import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
-import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
+import { YamlEdit } from "../edit.js";
+import type { YamlLintContext, YamlRule } from "../lintRule.js";
+import { YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
 import { positionAt, walkScalars } from "./util.js";
 
 /**

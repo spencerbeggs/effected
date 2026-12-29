@@ -28,8 +28,8 @@
 // Like the stringifier, this module consumes the public AST *types* only;
 // nothing public imports it back, so the cycle firewall holds.
 
-import type { ScalarStyle } from "../YamlNode.js";
 import { isControlChar } from "./fold.js";
+import type { ScalarStyle } from "./node.js";
 import { renderDoubleQuoted, renderSingleQuoted } from "./stringifier.js";
 
 /**

@@ -288,7 +288,7 @@ describe("fix routes only through YamlEdit.applyAll — structural pin", () => {
 		const srcDir = new URL("../src/", import.meta.url);
 		const files = [
 			"YamlLint.ts",
-			"YamlLintRule.ts",
+			"internal/lintRule.ts",
 			...readdirSync(new URL("internal/rules/", srcDir))
 				.filter((f) => f.endsWith(".ts"))
 				.map((f) => `internal/rules/${f}`),

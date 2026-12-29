@@ -15,13 +15,13 @@ import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { composeAllDocuments, composeOnlyDocument } from "./internal/composer/document.js";
 import { isFatalCode } from "./internal/diagnostics.js";
+import type { YamlNode as YamlNodeType } from "./internal/node.js";
+import { YamlNode } from "./internal/node.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import { stringifyDocument } from "./internal/stringifier.js";
+import { YamlDiagnostic, lazyLineIndex } from "./internal/yamlDiagnostic.js";
 import type { YamlParseOptions, YamlStringifyError, YamlStringifyOptions } from "./Yaml.js";
 import { YamlParseError, stringifyDefectToError } from "./Yaml.js";
-import { YamlDiagnostic, lazyLineIndex } from "./YamlDiagnostic.js";
-import type { YamlNode as YamlNodeType } from "./YamlNode.js";
-import { YamlNode } from "./YamlNode.js";
 
 /**
  * A YAML directive appearing before a document (e.g. `%YAML 1.2` or

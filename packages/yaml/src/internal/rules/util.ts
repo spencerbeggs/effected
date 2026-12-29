@@ -2,11 +2,11 @@
 // scalar walk the style rules share, and the bounded numeric option schema.
 
 import * as Schema from "effect/Schema";
-import type { LintLine, YamlLintContext } from "../../YamlLintRule.js";
-import type { YamlNode, YamlScalar } from "../../YamlNode.js";
-import { YamlScalar as Scalar, YamlMap, YamlSeq } from "../../YamlNode.js";
-import type { YamlToken } from "../../YamlToken.js";
 import { composeAllDocuments } from "../composer/document.js";
+import type { LintLine, YamlLintContext } from "../lintRule.js";
+import type { YamlNode, YamlScalar } from "../node.js";
+import { YamlScalar as Scalar, YamlMap, YamlSeq } from "../node.js";
+import type { YamlToken } from "../yamlToken.js";
 
 /**
  * Whether `text` ends in a line break. A bare `\r` counts, as it does

@@ -7,8 +7,6 @@
 // formatting with support for block/flow styles, scalar quoting rules, and
 // round-trip preservation of AST node styles.
 
-import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle, YamlNode } from "../YamlNode.js";
-import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../YamlNode.js";
 import { MAX_NESTING_DEPTH } from "./composer/state.js";
 import type { YamlStringifyStageErrorCode } from "./diagnostics.js";
 import {
@@ -21,6 +19,8 @@ import {
 	renderBlockLiteral,
 	renderSingleQuotedMultiline,
 } from "./fold.js";
+import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle, YamlNode } from "./node.js";
+import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "./node.js";
 import { describeUnrepresentable, isPlainObject, isValidDate } from "./object-form.js";
 import type { StringifyOptionsInput } from "./options.js";
 import type { RawDirective, RawYamlDocument } from "./raw-document.js";

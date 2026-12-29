@@ -14,8 +14,8 @@
 // not block indentation. No fix: reindenting is formatting.
 
 import * as Schema from "effect/Schema";
-import type { LintLine, YamlLintContext, YamlRule } from "../../YamlLintRule.js";
-import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
+import type { LintLine, YamlLintContext, YamlRule } from "../lintRule.js";
+import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
 import { trimWhiteEnd, trimWhiteStart } from "../white-space.js";
 import { coveringToken, isScalarContinuationLine, nonNegativeIntegerOption } from "./util.js";
 

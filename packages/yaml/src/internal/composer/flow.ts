@@ -3,9 +3,9 @@
 // from `block.ts`; block composition reaches these composers through
 // `state.flow` so the import stays one-directional (flow → block).
 
-import type { CollectionStyle, ScalarStyle, YamlNode, YamlPair } from "../../YamlNode.js";
-import { YamlMap, YamlScalar, YamlSeq } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
+import type { CollectionStyle, ScalarStyle, YamlNode, YamlPair } from "../node.js";
+import { YamlMap, YamlScalar, YamlSeq } from "../node.js";
 import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./anchors.js";
 import type { SemanticItem } from "./block.js";
 import { buildPairs, checkDuplicateKeys, checkMultilineImplicitKeys } from "./block.js";

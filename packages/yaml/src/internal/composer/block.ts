@@ -5,9 +5,9 @@
 // Cross-seam recursion into flow composition goes through `state.flow` (see
 // `FlowComposers` in `state.ts`) so this module never imports `flow.ts`.
 
-import type { CollectionStyle, ScalarStyle, YamlNode } from "../../YamlNode.js";
-import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
+import type { CollectionStyle, ScalarStyle, YamlNode } from "../node.js";
+import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import { isBlank } from "../white-space.js";
 import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./anchors.js";
 import type { CommentFields, EscapedComment } from "./comments.js";

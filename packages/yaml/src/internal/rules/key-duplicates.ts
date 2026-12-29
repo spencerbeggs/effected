@@ -6,11 +6,11 @@
 // No fix: dropping a pair changes what the document means.
 
 import * as Schema from "effect/Schema";
-import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
-import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
-import type { YamlNode } from "../../YamlNode.js";
-import { YamlMap, YamlScalar, YamlSeq } from "../../YamlNode.js";
 import { keyIdentity } from "../composer/block.js";
+import type { YamlLintContext, YamlRule } from "../lintRule.js";
+import { YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { YamlNode } from "../node.js";
+import { YamlMap, YamlScalar, YamlSeq } from "../node.js";
 import { positionAt } from "./util.js";
 
 /** Options for `key-duplicates` (severity only — duplicates are duplicates). */

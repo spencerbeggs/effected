@@ -52,23 +52,29 @@ export { YamlEdit, YamlRange } from "./YamlEdit.js";
 export type { YamlRangeLike } from "./YamlFormat.js";
 export { YamlFormat, YamlFormattingOptions, YamlModificationError } from "./YamlFormat.js";
 export type {
+	LintLine,
+	StyleObservation,
+	YamlLintContext,
 	YamlLintFixReport,
 	YamlLintInference,
 	YamlLintWithheldFix,
 	YamlLintWithheldReason,
+	YamlRule,
 } from "./YamlLint.js";
 export {
 	StyleConflict,
 	StyleEvidence,
+	StyleFloor,
 	StyleFloorTally,
+	StyleVote,
 	StyleVoteTally,
 	YamlLint,
 	YamlLintConfig,
+	YamlLintDiagnostic,
 	YamlLintRuleSetting,
+	YamlLintSeverity,
 	YamlStyleConflictError,
 } from "./YamlLint.js";
-export type { LintLine, StyleObservation, YamlLintContext, YamlRule } from "./YamlLintRule.js";
-export { StyleFloor, StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "./YamlLintRule.js";
 export type { YamlAliasEncoded, YamlMapEncoded, YamlScalarEncoded, YamlSeqEncoded } from "./YamlNode.js";
 export {
 	CollectionStyle,

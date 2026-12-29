@@ -4,9 +4,9 @@
 // block/flow/document seams (placed here because this is the lowest seam
 // that uses them — everything above already imports this module).
 
-import type { ScalarStyle } from "../../YamlNode.js";
-import { YamlScalar } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
+import type { ScalarStyle } from "../node.js";
+import { YamlScalar } from "../node.js";
 import { trimWhite, trimWhiteEnd, trimWhiteStart } from "../white-space.js";
 import { registerAnchor } from "./anchors.js";
 import { rawCommentText } from "./comments.js";

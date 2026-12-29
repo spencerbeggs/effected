@@ -23,11 +23,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { composeAllDocuments, composeOnlyDocument } from "./internal/composer/document.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
-import type { ParseOptionsInput, StringifyOptionsInput } from "./internal/options.js";
-import type { RawYamlDocument } from "./internal/raw-document.js";
-import { StringifyDepthExceeded, StringifyFailure, stringifyValue } from "./internal/stringifier.js";
-import { YamlDiagnostic, lazyLineIndex } from "./YamlDiagnostic.js";
-import type { YamlNode } from "./YamlNode.js";
+import type { YamlNode } from "./internal/node.js";
 import {
 	AliasExpansionBudgetExceeded,
 	CollectionStyle,
@@ -35,7 +31,11 @@ import {
 	QuoteStyle,
 	ScalarStyle,
 	nodeToJsValue,
-} from "./YamlNode.js";
+} from "./internal/node.js";
+import type { ParseOptionsInput, StringifyOptionsInput } from "./internal/options.js";
+import type { RawYamlDocument } from "./internal/raw-document.js";
+import { StringifyDepthExceeded, StringifyFailure, stringifyValue } from "./internal/stringifier.js";
+import { YamlDiagnostic, lazyLineIndex } from "./internal/yamlDiagnostic.js";
 
 /**
  * Options controlling parse behavior. All fields are omissible; absent fields

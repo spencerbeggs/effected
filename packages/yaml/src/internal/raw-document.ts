@@ -3,8 +3,8 @@
 // `Schema.Class` carrying materialized `YamlDiagnostic` arrays) is built from
 // this record by the facade; the engine never constructs public classes.
 
-import type { YamlNode } from "../YamlNode.js";
 import type { RawDiagnostic } from "./diagnostics.js";
+import type { YamlNode } from "./node.js";
 
 /** A YAML directive as raw name/parameter strings (e.g. `%YAML 1.2`). */
 export interface RawDirective {

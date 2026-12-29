@@ -9,10 +9,10 @@
 // node); otherwise the diagnostic ships without a fix.
 
 import * as Schema from "effect/Schema";
-import { YamlEdit } from "../../YamlEdit.js";
-import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
-import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
-import type { YamlScalar } from "../../YamlNode.js";
+import { YamlEdit } from "../edit.js";
+import type { YamlLintContext, YamlRule } from "../lintRule.js";
+import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { YamlScalar } from "../node.js";
 import { requoteScalarText } from "../requote.js";
 import { positionAt, walkScalars } from "./util.js";
 

@@ -2,11 +2,11 @@
 // across the composer seams. Imports nothing from the other composer modules
 // so every seam can depend on it without cycles.
 
-import { YamlRange } from "../../YamlEdit.js";
-import type { YamlMap, YamlNode, YamlSeq } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
 import type { RawDiagnostic } from "../diagnostics.js";
+import { YamlRange } from "../edit.js";
 import { normalizeLineBreaks } from "../line-breaks.js";
+import type { YamlMap, YamlNode, YamlSeq } from "../node.js";
 import type { ParseOptionsInput } from "../options.js";
 import type { EscapedComment } from "./comments.js";
 

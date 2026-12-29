@@ -7,10 +7,10 @@
 // Opt-in: absent from both presets.
 
 import * as Schema from "effect/Schema";
-import { YamlEdit } from "../../YamlEdit.js";
-import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
-import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
-import type { YamlToken } from "../../YamlToken.js";
+import { YamlEdit } from "../edit.js";
+import type { YamlLintContext, YamlRule } from "../lintRule.js";
+import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { YamlToken } from "../yamlToken.js";
 import { endsWithLineBreak } from "./util.js";
 
 /** Options for `document-end`: require (`true`, default) or forbid the marker. */
