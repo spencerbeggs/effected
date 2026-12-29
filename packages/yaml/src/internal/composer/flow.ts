@@ -177,9 +177,7 @@ export function composeFlowMap(
 	parentBlockColumn?: number,
 ): YamlMap {
 	// Nesting-depth guard: unbounded recursion is a stack-overflow DoS vector.
-	if (!enterNesting(state, cst)) {
-		return new YamlMap({ items: [], style: "flow", offset: cst.offset, length: cst.length });
-	}
+	enterNesting(state, cst);
 	try {
 		return composeFlowMapInner(cst, state, meta, parentBlockColumn);
 	} finally {
@@ -429,9 +427,7 @@ export function composeFlowSeq(
 	parentBlockColumn?: number,
 ): YamlSeq {
 	// Nesting-depth guard: unbounded recursion is a stack-overflow DoS vector.
-	if (!enterNesting(state, cst)) {
-		return new YamlSeq({ items: [], style: "flow", offset: cst.offset, length: cst.length });
-	}
+	enterNesting(state, cst);
 	try {
 		return composeFlowSeqInner(cst, state, meta, parentBlockColumn);
 	} finally {

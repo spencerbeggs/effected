@@ -73,9 +73,7 @@ export function composeBlockMap(
 	meta?: NodeMeta,
 ): YamlMap {
 	// Nesting-depth guard: unbounded recursion is a stack-overflow DoS vector.
-	if (!enterNesting(state, blockMapCst)) {
-		return new YamlMap({ items: [], style: "block", offset: blockMapCst.offset, length: blockMapCst.length });
-	}
+	enterNesting(state, blockMapCst);
 	try {
 		return composeBlockMapInner(blockMapCst, state, externalFirstKey, meta);
 	} finally {
@@ -1755,9 +1753,7 @@ function validatePropertyContinuationColumn(
 
 export function composeBlockSeq(cst: CstNode, state: ComposerState, meta?: NodeMeta): YamlSeq {
 	// Nesting-depth guard: unbounded recursion is a stack-overflow DoS vector.
-	if (!enterNesting(state, cst)) {
-		return new YamlSeq({ items: [], style: "block", offset: cst.offset, length: cst.length });
-	}
+	enterNesting(state, cst);
 	try {
 		return composeBlockSeqInner(cst, state, meta);
 	} finally {

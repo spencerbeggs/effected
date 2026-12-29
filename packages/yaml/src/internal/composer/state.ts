@@ -270,26 +270,26 @@ export function createState(text: string, flow: FlowComposers, options?: ParseOp
  */
 export const MAX_NESTING_DEPTH = 256;
 
-/**
- * Enter one collection-nesting level. Returns `false` — after recording a
- * single fatal `NestingDepthExceeded` diagnostic — when the depth budget is
- * exhausted; the caller must then return a leaf placeholder instead of
- * recursing. Balance every `true` return with {@link exitNesting}.
- */
-export function enterNesting(state: ComposerState, cst: CstNode): boolean {
-	if (state.depth >= MAX_NESTING_DEPTH) {
-		if (!state.errors.some((e) => e.code === "NestingDepthExceeded")) {
-			state.errors.push({
-				code: "NestingDepthExceeded",
-				message: `Nesting depth exceeded maximum of ${MAX_NESTING_DEPTH}`,
-				offset: cst.offset,
-				length: 1,
-			});
-		}
-		return false;
+/** Thrown by {@link enterNesting} to end the composition of a document that nests too deep. */
+export class NestingLimitReached extends Error {
+	/** Where the first collection past the limit starts. */
+	readonly offset: number;
+	constructor(offset: number) {
+		super(`Nesting depth exceeded maximum of ${MAX_NESTING_DEPTH}`);
+		this.name = "NestingLimitReached";
+		this.offset = offset;
 	}
+}
+
+/**
+ * Enter one collection-nesting level. Throws {@link NestingLimitReached} when
+ * the depth budget is exhausted: the engine entry points in `document.ts`
+ * catch it and answer with that one diagnostic, so no other module sees it.
+ * Balance every call with {@link exitNesting}.
+ */
+export function enterNesting(state: ComposerState, cst: CstNode): void {
+	if (state.depth >= MAX_NESTING_DEPTH) throw new NestingLimitReached(cst.offset);
 	state.depth++;
-	return true;
 }
 
 /** Leave one collection-nesting level. */

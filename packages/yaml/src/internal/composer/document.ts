@@ -10,7 +10,7 @@
 import type { YamlNode } from "../../YamlNode.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
-import { parseCSTAll } from "../cst-parser.js";
+import { parseCSTStream } from "../cst-parser.js";
 import type { RawDiagnostic } from "../diagnostics.js";
 import type { ParseOptionsInput } from "../options.js";
 import type { RawDirective, RawYamlDocument } from "../raw-document.js";
@@ -36,6 +36,7 @@ import {
 } from "./scalars.js";
 import type { ComposerState, FlowComposers, NodeMeta } from "./state.js";
 import {
+	NestingLimitReached,
 	clearMeta,
 	commentProps,
 	copyProperties,
@@ -1100,6 +1101,37 @@ export const EMPTY_DOCUMENT: RawYamlDocument = {
 	hasDocumentStartTab: false,
 };
 
+/** Whether a document was refused for its nesting, with nothing read past it. */
+const nestsTooDeep = (doc: RawYamlDocument): boolean => doc.errors[0]?.code === "NestingDepthExceeded";
+
+/**
+ * Compose one document, or answer with an empty one that carries a single
+ * `NestingDepthExceeded` diagnostic when it nests past the limit. What was
+ * recorded before the limit was met goes with it: most of it is the unclosed
+ * levels themselves. `cutAt` is set for a document whose CST stops short.
+ */
+function composeWithinLimit(
+	cst: CstNode,
+	state: ComposerState,
+	text: string,
+	nextDocCst: CstNode | undefined,
+	cutAt: number | undefined,
+): RawYamlDocument {
+	let reached: NestingLimitReached;
+	try {
+		const doc = composeDocument(cst, state, nextDocCst !== undefined, nextDocCst);
+		if (cutAt === undefined) return decorateDocumentSourceMultiline(doc, text);
+		reached = new NestingLimitReached(cutAt);
+	} catch (error) {
+		if (!(error instanceof NestingLimitReached)) throw error;
+		reached = error;
+	}
+	return {
+		...EMPTY_DOCUMENT,
+		errors: [{ code: "NestingDepthExceeded", message: reached.message, offset: reached.offset, length: 1 }],
+	};
+}
+
 /**
  * Compose the first document of `text` with full error recovery, with no
  * fatal-code filtering (the facade applies `isFatalCode` to the returned
@@ -1117,7 +1149,8 @@ export function composeFirstDocument(text: string, options?: ParseOptionsInput):
  * walk, and correct where a regex on `---` is not (a `---` inside a block
  * scalar or quoted string is content, not a document marker). Callers that
  * must refuse multi-document input (the `YamlFormat` single-document
- * contract) read `documentCount` instead of re-parsing.
+ * contract) read `documentCount` instead of re-parsing. It is 1 when the
+ * first document nests past the limit, since reading stops there.
  */
 export function composeFirstDocumentCounted(
 	text: string,
@@ -1128,7 +1161,7 @@ export function composeFirstDocumentCounted(
 	/** Where the second document starts: its first directive or marker, or its first token. */
 	readonly secondDocumentOffset?: number;
 } {
-	const cstNodes = parseCSTAll(text);
+	const { documents: cstNodes, cutAt } = parseCSTStream(text);
 	const state = createState(text, FLOW, options);
 
 	// Validate cross-document directive placement
@@ -1139,9 +1172,10 @@ export function composeFirstDocumentCounted(
 		return { document: EMPTY_DOCUMENT, documentCount: 0 };
 	}
 
-	const result = composeDocument(doc, state, cstNodes.length > 1, cstNodes[1]);
+	const document = composeWithinLimit(doc, state, text, cstNodes[1], cstNodes.length === 1 ? cutAt : undefined);
+	if (nestsTooDeep(document)) return { document, documentCount: 1 };
 	return {
-		document: decorateDocumentSourceMultiline(result, text),
+		document,
 		documentCount: cstNodes.length,
 		...(cstNodes[1] !== undefined ? { secondDocumentOffset: cstNodes[1].offset } : {}),
 	};
@@ -1172,12 +1206,13 @@ export function composeOnlyDocument(
  * fatal-code filtering. Each document is composed with a fresh state; the
  * cross-document directive validation runs in its own state whose errors
  * are returned unfiltered as `streamErrors` (the facade applies its filter).
+ * A document that nests past the limit is the last one composed.
  */
 export function composeAllDocuments(
 	text: string,
 	options?: ParseOptionsInput,
 ): { readonly documents: ReadonlyArray<RawYamlDocument>; readonly streamErrors: ReadonlyArray<RawDiagnostic> } {
-	const cstNodes = parseCSTAll(text);
+	const { documents: cstNodes, cutAt } = parseCSTStream(text);
 	const documents: RawYamlDocument[] = [];
 
 	// Validate cross-document directive placement in an isolated state.
@@ -1188,8 +1223,10 @@ export function composeAllDocuments(
 		const cst = cstNodes[i];
 		if (!cst) continue;
 		const state = createState(text, FLOW, options);
-		const doc = composeDocument(cst, state, i < cstNodes.length - 1, cstNodes[i + 1]);
-		documents.push(decorateDocumentSourceMultiline(doc, text));
+		const next = cstNodes[i + 1];
+		const doc = composeWithinLimit(cst, state, text, next, next === undefined ? cutAt : undefined);
+		documents.push(doc);
+		if (nestsTooDeep(doc)) break;
 	}
 
 	return { documents, streamErrors: crossDocState.errors };

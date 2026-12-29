@@ -552,6 +552,9 @@ const compositionOf = (text: string): string => {
 	const { documents, streamErrors } = composeAllDocuments(text, {});
 	const fatalCodes = (records: ReadonlyArray<RawDiagnostic>): ReadonlyArray<string> =>
 		records.filter((record) => isFatalCode(record.code)).map((record) => record.code);
+	// Reading stops at a document that nests past the limit, so no change in it
+	// or after it would show: the text itself stands for what was not read.
+	if (documents.at(-1)?.errors[0]?.code === "NestingDepthExceeded") return text;
 	return JSON.stringify([
 		fatalCodes(streamErrors),
 		documents.map((document) => [

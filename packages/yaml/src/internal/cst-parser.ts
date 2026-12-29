@@ -19,6 +19,8 @@ interface ParserState {
 	pos: number;
 	/** Current collection-nesting depth — see {@link guardDepth}. */
 	depth: number;
+	/** Where the depth budget ran out and the parse stopped. */
+	cutAt?: number;
 }
 
 /**
@@ -31,18 +33,17 @@ interface ParserState {
 const MAX_CST_DEPTH = 256 + 8;
 
 /**
- * When the depth budget is exhausted, consume the current token and return
- * a flat error node instead of recursing. Returns null when within budget.
+ * When the depth budget is exhausted, end the parse here: note the offset, skip
+ * every token left and return an empty error node instead of recursing. The
+ * document is refused whole, so nothing after this point is worth a node.
+ * Returns null when within budget.
  */
 function guardDepth(state: ParserState): CstNode | null {
 	if (state.depth < MAX_CST_DEPTH) return null;
-	const token = advance(state);
-	return {
-		type: "error",
-		source: token?.value ?? "",
-		offset: token?.offset ?? state.text.length,
-		length: token?.length ?? 0,
-	};
+	const offset = peek(state)?.offset ?? state.text.length;
+	state.cutAt = offset;
+	state.pos = state.tokens.length;
+	return { type: "error", source: "", offset, length: 0 };
 }
 
 function atEnd(state: ParserState): boolean {
@@ -1153,16 +1154,23 @@ function findNextNonTrivia(state: ParserState): YamlToken | undefined {
 	return undefined;
 }
 
+/** The CST documents of a text. */
+interface CstStream {
+	readonly documents: ReadonlyArray<CstNode>;
+	/** Set when the last document nests past the budget: where the parse stopped inside it. */
+	readonly cutAt?: number;
+}
+
 /**
  * Parse all documents from the token stream.
  */
-function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstNode[] {
+function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStream {
 	const state: ParserState = { tokens, text, pos: 0, depth: 0 };
 	const documents: CstNode[] = [];
 
 	if (atEnd(state)) {
 		// Empty input — return a single empty document
-		return [{ type: "document", source: "", offset: 0, length: 0, children: [] }];
+		return { documents: [{ type: "document", source: "", offset: 0, length: 0, children: [] }] };
 	}
 
 	while (!atEnd(state)) {
@@ -1187,7 +1195,7 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstNode
 		}
 	}
 
-	return documents;
+	return state.cutAt === undefined ? { documents } : { documents, cutAt: state.cutAt };
 }
 
 // ---------------------------------------------------------------------------
@@ -1202,6 +1210,14 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstNode
  * occurs at this stage — `true` is still the string `"true"`.
  */
 export function parseCSTAll(source: string): ReadonlyArray<CstNode> {
+	return parseCSTStream(source).documents;
+}
+
+/**
+ * {@link parseCSTAll}, with the offset the parse stopped at when a document
+ * nests past the depth budget. That document is the last one, and incomplete.
+ */
+export function parseCSTStream(source: string): CstStream {
 	const text = normalizeLineBreaks(source);
 	return parseDocuments(lexAll(text), text);
 }
