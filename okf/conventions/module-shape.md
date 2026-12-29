@@ -47,10 +47,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T17:03:30Z
+  at: 2026-12-29T17:09:53Z
 x-okfit-integrity:
   generated:
-    body: 0a58fc638d366be9
+    body: f4f317d7406ffb44
 ---
 
 # A converted package publishes one namespace per module
@@ -94,9 +94,10 @@ is stable and conversions follow it.
   namespace.[^owner-layout-ruling] A type that `internal/` names may be declared
   there too, and is re-exported the same way.
 - Declare a class that two modules reach into, or build through a function that is
-  not public, under `src/internal/`, beside that function. A `static {}` block
-  hands a `#private` field to that function. `glob`'s `internal/pattern.ts` and
-  `jsonc`'s `internal/node.ts` are examples.
+  not public, under `src/internal/`, beside that function. When the
+  function needs a `#private` field, a `static {}` block in the class hands it
+  over, as in `glob`'s `internal/pattern.ts`. When it only skips validation, no
+  such block is needed, as in `jsonc`'s `internal/node.ts`.
 - A namespace publishes every export of its module, one tagged `@internal`
   included. Keep such a function under `src/internal/`.
 - A module makes no other re-export, and a name has one home: one module

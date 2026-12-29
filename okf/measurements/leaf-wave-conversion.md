@@ -19,10 +19,10 @@ sources:
     resource: ../../lib/scripts/convert-imports.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T17:03:30Z
+  at: 2026-12-29T17:09:53Z
 x-okfit-integrity:
   generated:
-    body: 7c06778bffbc090c
+    body: 2ed1d156bf1cad76
 ---
 
 # Converting five leaf packages cut a one-member bundle under rolldown, raised it at the root under esbuild, and needed one fix round
@@ -148,7 +148,7 @@ Minor findings of two reviewers are added together. The two Important ones:
 - The codemod rewrote a class read through a cast that it should have refused. Its fix round took five of the Minor findings too.
 - `jsonc`: the generated construct table of a dependent, `tsconfig-json`, still named a removed function. `pnpm constructs:check` does not compare the tables and was green; `pnpm ci:construct-index` does and was red.
 
-The Minor findings not fixed at once were mostly prose that used a namespace's name as a type, and forms of import that an upgrade-ledger pattern does not find. When this page was written the records held no second review of the `jsonc` fix.
+The Minor findings not fixed at once were mostly prose that used a namespace's name as a type, and forms of import that an upgrade-ledger pattern does not find. A second review, of the `jsonc` fix round alone, found both of the findings it took addressed and nothing newly broken, and approved it.
 
 ## What it rules in or out
 
@@ -156,7 +156,7 @@ The Minor findings not fixed at once were mostly prose that used a namespace's n
 - **A root namespace costs an esbuild consumer, and more than the flat name did.** Against the old flat import it added 339 bytes in `semver`, 252 in `glob` and 787 in `jsonc`. Against the subpath of the same module it costs 418 bytes in `http`, 965 in `glob`, 2,585 in `semver`, 3,471 in `jsonc` and 4,446 in `crypto`, where it is eight times the size.
 - **A subpath import beats the old flat import under both bundlers** in the three packages measured on both sides. Under esbuild it saved 2,246 bytes in `semver`, 713 in `glob` and 2,684 in `jsonc`.
 - **A subpath does not always give both bundlers the same bundle.** They differ by at most 127 bytes in `http`, `semver` and `crypto`, as in the foundation wave, but by 765 in `glob` and 4,418 in `jsonc`, where esbuild ships more. The records do not explain the difference.
-- **A static that reads `this` is rare.** None of the statics the kit declares on the `Schema` classes of `semver`, `crypto`, `glob` and `jsonc` does, so each became an export of its module.
+- **No static that reads `this` was found.** The records list the statics the kit declared on the `Schema` classes of `semver`, `crypto`, `glob` and `jsonc`, and none reads it, so none had to stay on its class. They hold no such list for `http`, and say nothing of packages not yet converted.
 - **The defects that reach a review are still in names, prose and generated files.** No reviewer found one in the logic of a converted function. A probe of 490 cases against `jsonc` before its conversion found no difference.
 
 Not measured: sizes before conversion for `http` and `crypto`; `jsonc` before its conversion with the defects fixed; build time; the size of the published package; any consumer outside this repository; bundlers other than rolldown and esbuild; and the time a conversion took.
