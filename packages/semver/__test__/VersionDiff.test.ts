@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { SemVer, VersionDiff } from "../src/index.js";
+import { SemVer } from "../src/index.js";
+import * as VersionDiff from "../src/VersionDiff.js";
 
 describe("VersionDiff", () => {
 	describe("between", () => {
@@ -33,8 +34,8 @@ describe("VersionDiff", () => {
 		it.effect("round-trips through its encoded form with the tag preserved", () =>
 			Effect.gen(function* () {
 				const diff = VersionDiff.between(SemVer.of(1, 0, 0), SemVer.of(2, 0, 0));
-				const encoded = yield* Schema.encodeUnknownEffect(VersionDiff)(diff);
-				const decoded = yield* Schema.decodeUnknownEffect(VersionDiff)(encoded);
+				const encoded = yield* Schema.encodeUnknownEffect(VersionDiff.VersionDiff)(diff);
+				const decoded = yield* Schema.decodeUnknownEffect(VersionDiff.VersionDiff)(encoded);
 				assert.strictEqual(decoded._tag, "VersionDiff");
 				assert.strictEqual(decoded.type, "major");
 				assert.instanceOf(decoded.from, SemVer);

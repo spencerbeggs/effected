@@ -1,11 +1,11 @@
 /**
  * Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas.
  *
- * Domain classes carry their own behavior — instance methods are the
- * canonical API, cross-cutting operations are dual statics on the owning
- * class, and each class doubles as its schema (`SemVer.FromString`,
- * `Range.FromString`, `Comparator.FromString` transform to and from the
- * canonical strings).
+ * Domain classes carry their own behavior: instance methods are the canonical
+ * API, and each class doubles as its schema. An operation that needs no
+ * instance is a function beside the class, dual where it takes two values.
+ * `SemVer.FromString`, `Range.FromString`, `Comparator.FromString` and
+ * `VersionSpecifier.FromString` transform to and from the canonical strings.
  *
  * @example
  * ```ts
@@ -29,7 +29,8 @@
  * @packageDocumentation
  */
 
-export { Comparator, InvalidComparatorError } from "./Comparator.js";
+/** One operator applied to one version, such as `>=1.2.3`. */
+export * as Comparator from "./Comparator.js";
 export {
 	type ComparatorSet,
 	InvalidRangeError,
@@ -45,5 +46,7 @@ export {
 	type VersionCacheShape,
 	VersionNotFoundError,
 } from "./VersionCache.js";
-export { VersionDiff } from "./VersionDiff.js";
-export { InvalidVersionSpecifierError, VersionSpecifier } from "./VersionSpecifier.js";
+/** The classified difference between two versions, with signed deltas. */
+export * as VersionDiff from "./VersionDiff.js";
+/** A dependency specifier of one operator and one complete version, the operator kept as written. */
+export * as VersionSpecifier from "./VersionSpecifier.js";

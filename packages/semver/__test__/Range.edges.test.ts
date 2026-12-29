@@ -7,7 +7,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Result } from "effect";
-import { Comparator, InvalidRangeError, Range, SemVer, UnsatisfiableConstraintError } from "../src/index.js";
+import * as Comparator from "../src/Comparator.js";
+import { InvalidRangeError, Range, SemVer, UnsatisfiableConstraintError } from "../src/index.js";
 
 const range = (input: string): Range => Result.getOrThrow(Range.parseResult(input));
 const version = (input: string): SemVer => Result.getOrThrow(SemVer.parseResult(input));
@@ -138,7 +139,7 @@ describe("Range edge semantics", () => {
 		});
 
 		it("a comparator built with make prints without its build metadata", () => {
-			const comparator = Comparator.make({ operator: ">=", version: SemVer.of(1, 2, 3, [], ["b"]) });
+			const comparator = Comparator.Comparator.make({ operator: ">=", version: SemVer.of(1, 2, 3, [], ["b"]) });
 			assert.strictEqual(comparator.toString(), ">=1.2.3");
 			assert.strictEqual(Range.make({ sets: [[comparator]] }).toString(), ">=1.2.3");
 		});

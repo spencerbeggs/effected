@@ -54,26 +54,28 @@ export class VersionDiff extends Schema.TaggedClass<VersionDiff>()("VersionDiff"
 	/** Signed delta of the patch component (`to.patch - from.patch`). */
 	patch: Schema.Number,
 }) {
-	/**
-	 * Compute the diff from `a` to `b`.
-	 *
-	 * @param a - the earlier version
-	 * @param b - the later version
-	 * @returns the classified diff with signed numeric deltas
-	 */
-	static between(a: SemVer, b: SemVer): VersionDiff {
-		return VersionDiff.make({
-			type: classifyDiff(a, b),
-			from: a,
-			to: b,
-			major: b.major - a.major,
-			minor: b.minor - a.minor,
-			patch: b.patch - a.patch,
-		});
-	}
-
 	/** Human-readable summary, e.g. `major (1.2.3 → 2.0.0)`. */
 	override toString(): string {
 		return `${this.type} (${this.from.toString()} → ${this.to.toString()})`;
 	}
+}
+
+/**
+ * Compute the diff from `a` to `b`.
+ *
+ * @param a - the earlier version
+ * @param b - the later version
+ * @returns the classified diff with signed numeric deltas
+ *
+ * @public
+ */
+export function between(a: SemVer, b: SemVer): VersionDiff {
+	return VersionDiff.make({
+		type: classifyDiff(a, b),
+		from: a,
+		to: b,
+		major: b.major - a.major,
+		minor: b.minor - a.minor,
+		patch: b.patch - a.patch,
+	});
 }

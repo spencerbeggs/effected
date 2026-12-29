@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import type { InvalidRangeError, RangeOptions } from "./Range.js";
 import { Range } from "./Range.js";
 import { SemVer } from "./SemVer.js";
-import { VersionDiff } from "./VersionDiff.js";
+import * as VersionDiff from "./VersionDiff.js";
 
 /**
  * Indicates that an extremum (`latest`/`oldest`) was requested from an empty
@@ -102,7 +102,7 @@ export interface VersionCacheShape {
 	 */
 	readonly filter: (range: Range) => Effect.Effect<ReadonlyArray<SemVer>>;
 	/** Diff two cached versions. Fails with {@link VersionNotFoundError} when either is missing. */
-	readonly diff: (a: SemVer, b: SemVer) => Effect.Effect<VersionDiff, VersionNotFoundError>;
+	readonly diff: (a: SemVer, b: SemVer) => Effect.Effect<VersionDiff.VersionDiff, VersionNotFoundError>;
 	/** The next higher cached version, `Option.none()` at the upper boundary. */
 	readonly next: (version: SemVer) => Effect.Effect<Option.Option<SemVer>, VersionNotFoundError>;
 	/** The next lower cached version, `Option.none()` at the lower boundary. */

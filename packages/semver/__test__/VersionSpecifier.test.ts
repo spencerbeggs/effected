@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Result, Schema } from "effect";
-import { InvalidVersionSpecifierError, SemVer, VersionSpecifier } from "../src/index.js";
+import { SemVer } from "../src/index.js";
+import * as VersionSpecifier from "../src/VersionSpecifier.js";
 
 const OPERATORS = ["", "^", "~", ">=", ">", "<=", "<", "="] as const;
 
@@ -57,7 +58,7 @@ describe("VersionSpecifier", () => {
 				const result = VersionSpecifier.parseResult(input);
 				assert.isTrue(Result.isFailure(result));
 				if (Result.isFailure(result)) {
-					assert.instanceOf(result.failure, InvalidVersionSpecifierError);
+					assert.instanceOf(result.failure, VersionSpecifier.InvalidVersionSpecifierError);
 					assert.strictEqual(result.failure.input, input);
 				}
 			});
@@ -77,7 +78,7 @@ describe("VersionSpecifier", () => {
 
 	describe("withVersion", () => {
 		it("keeps the operator and swaps the version", () => {
-			const spec = VersionSpecifier.make({ operator: "^", version: SemVer.of(1, 2, 3) });
+			const spec = VersionSpecifier.VersionSpecifier.make({ operator: "^", version: SemVer.of(1, 2, 3) });
 			assert.strictEqual(spec.withVersion(SemVer.of(2, 0, 0)).toString(), "^2.0.0");
 		});
 	});
@@ -93,7 +94,7 @@ describe("VersionSpecifier", () => {
 			assert.throws(() => Schema.decodeUnknownSync(VersionSpecifier.FromString)(">=1.2.3 <2.0.0"));
 		});
 
-		it.effect.prop("round-trips decode(encode(v))", [VersionSpecifier], ([v]) =>
+		it.effect.prop("round-trips decode(encode(v))", [VersionSpecifier.VersionSpecifier], ([v]) =>
 			Effect.gen(function* () {
 				const text = Schema.encodeSync(VersionSpecifier.FromString)(v);
 				const back = yield* Schema.decodeEffect(VersionSpecifier.FromString)(text);

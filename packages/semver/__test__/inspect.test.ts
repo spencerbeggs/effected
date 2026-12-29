@@ -1,7 +1,9 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Comparator, Range, SemVer, VersionSpecifier } from "../src/index.js";
+import * as Comparator from "../src/Comparator.js";
+import { Range, SemVer } from "../src/index.js";
+import * as VersionSpecifier from "../src/VersionSpecifier.js";
 
 const values = [
 	["SemVer", Result.getOrThrow(SemVer.parseResult("1.2.3-rc.1+sha")), "1.2.3-rc.1+sha"],

@@ -6,7 +6,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { Comparator } from "./Comparator.js";
+import * as Comparator from "./Comparator.js";
 import { formatRange, parseRange } from "./internal/grammar.js";
 import { inspectAsString } from "./internal/inspect.js";
 import { normalizeSets } from "./internal/normalize.js";
@@ -41,7 +41,7 @@ export class InvalidRangeError extends Schema.TaggedError<InvalidRangeError>()("
  *
  * @public
  */
-export type ComparatorSet = ReadonlyArray<Comparator>;
+export type ComparatorSet = ReadonlyArray<Comparator.Comparator>;
 
 /**
  * Options accepted by {@link Range.parse}, {@link Range.parseResult} and
@@ -124,7 +124,7 @@ export interface RangeOptions {
 export class Range extends /* @__PURE__ */ inspectAsString(
 	Schema.Class<Range>("Range")({
 		/** Comparator sets combined with OR semantics; a version matches when it satisfies any set. */
-		sets: Schema.Array(Schema.Array(Comparator)),
+		sets: Schema.Array(Schema.Array(Comparator.Comparator)),
 		/**
 		 * Whether prerelease versions match on bounds alone, with no tuple rule
 		 * (see {@link RangeOptions.includePrerelease}). Defaults to `false` both
@@ -207,7 +207,7 @@ export class Range extends /* @__PURE__ */ inspectAsString(
 		return Result.succeed(
 			Range.make({
 				sets: normalizeSets(result.value).map((set) =>
-					set.map((c) => Comparator.make({ operator: c.operator, version: SemVer.make(c.version) })),
+					set.map((c) => Comparator.Comparator.make({ operator: c.operator, version: SemVer.make(c.version) })),
 				),
 				includePrerelease,
 			}),
@@ -303,7 +303,7 @@ export class Range extends /* @__PURE__ */ inspectAsString(
 		}
 		return Result.succeed(
 			writtenSets(result.value, includePrerelease).map((set) =>
-				set.map((c) => Comparator.make({ operator: c.operator, version: SemVer.make(c.version) })),
+				set.map((c) => Comparator.Comparator.make({ operator: c.operator, version: SemVer.make(c.version) })),
 			),
 		);
 	}
@@ -661,9 +661,9 @@ const isLowestVersion = (v: SemVer): boolean =>
 	v.major === 0 && v.minor === 0 && v.patch === 0 && v.prerelease.length === 1 && v.prerelease[0] === 0;
 
 const isSetSatisfiable = (set: ComparatorSet): boolean => {
-	const lowers: Array<Comparator> = [];
-	const uppers: Array<Comparator> = [];
-	const equals: Array<Comparator> = [];
+	const lowers: Array<Comparator.Comparator> = [];
+	const uppers: Array<Comparator.Comparator> = [];
+	const equals: Array<Comparator.Comparator> = [];
 
 	for (const c of set) {
 		// `<0.0.0-0` admits nothing: no version sorts below the lowest one
@@ -716,7 +716,7 @@ const isSetSatisfiable = (set: ComparatorSet): boolean => {
 	return true;
 };
 
-const isComparatorImplied = (set: ComparatorSet, comp: Comparator): boolean => {
+const isComparatorImplied = (set: ComparatorSet, comp: Comparator.Comparator): boolean => {
 	for (const s of set) {
 		const cmp = s.version.compare(comp.version);
 		switch (comp.operator) {

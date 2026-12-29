@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Result, Schema } from "effect";
-import { Comparator, InvalidComparatorError, SemVer } from "../src/index.js";
+import * as Comparator from "../src/Comparator.js";
+import { SemVer } from "../src/index.js";
 
 describe("Comparator", () => {
 	describe("parse", () => {
@@ -22,7 +23,7 @@ describe("Comparator", () => {
 		it.effect("rejects wildcards and range sugar", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Comparator.parse(">=1.x"));
-				assert.instanceOf(error, InvalidComparatorError);
+				assert.instanceOf(error, Comparator.InvalidComparatorError);
 				assert.strictEqual(error._tag, "InvalidComparatorError");
 				assert.strictEqual(error.input, ">=1.x");
 			}),
@@ -40,13 +41,13 @@ describe("Comparator", () => {
 		it.effect("decodes and encodes canonically", () =>
 			Effect.gen(function* () {
 				const c = yield* Schema.decodeUnknownEffect(Comparator.FromString)("<=2.0.0");
-				assert.instanceOf(c, Comparator);
+				assert.instanceOf(c, Comparator.Comparator);
 				const encoded = yield* Schema.encodeUnknownEffect(Comparator.FromString)(c);
 				assert.strictEqual(encoded, "<=2.0.0");
 			}),
 		);
 
-		it.effect.prop("round-trips decode(encode(c))", [Comparator], ([c]) =>
+		it.effect.prop("round-trips decode(encode(c))", [Comparator.Comparator], ([c]) =>
 			Effect.gen(function* () {
 				const encoded = yield* Schema.encodeUnknownEffect(Comparator.FromString)(c);
 				const decoded = yield* Schema.decodeUnknownEffect(Comparator.FromString)(encoded);
@@ -119,7 +120,7 @@ describe("Comparator", () => {
 			if (Result.isFailure(result)) {
 				return assert.fail("expected a successful parse");
 			}
-			assert.instanceOf(result.success, Comparator);
+			assert.instanceOf(result.success, Comparator.Comparator);
 			assert.strictEqual(result.success.operator, ">=");
 			assert.strictEqual(result.success.version.toString(), "1.2.3");
 		});
@@ -129,7 +130,7 @@ describe("Comparator", () => {
 			if (Result.isSuccess(result)) {
 				return assert.fail("expected a typed parse failure");
 			}
-			assert.instanceOf(result.failure, InvalidComparatorError);
+			assert.instanceOf(result.failure, Comparator.InvalidComparatorError);
 			assert.strictEqual(result.failure.input, "~>1.2.3");
 		});
 	});
