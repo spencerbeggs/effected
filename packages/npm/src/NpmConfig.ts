@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import { nerfDartKeys } from "./internal/nerfDartKeys.js";
 import type { RegistryTarget } from "./NpmRegistry.js";
 import { DEFAULT_REGISTRY } from "./NpmRegistry.js";
-import { parseNpmrc } from "./Npmrc.js";
+import { parseNpmrcLines } from "./Npmrc.js";
 import type { RegistryCredential } from "./RegistryCredential.js";
 import { basicCredentialFromPairResult } from "./RegistryCredential.js";
 
@@ -213,6 +213,13 @@ const withoutCredentials = (key: string, value: string): string | undefined => {
 };
 
 /**
+ * The one setting whose value npm's typing changes the meaning of here. npm types an npmrc value as it is
+ * written: `true` is one day, `false` none, and `null` leaves the file below it in force. It expands no `${VAR}`
+ * in a `[]` line of it. An environment variable is never typed, so its `true` stays text and is not a number.
+ */
+const RELEASE_AGE = "min-release-age";
+
+/**
  * One npmrc's text as key/value pairs, with the credential rule on top:
  * a credential key or value naming an unset variable fails `"missing-env"`, since npm
  * would send the literal `${VAR}` text as the token, which is never a credential.
@@ -220,9 +227,17 @@ const withoutCredentials = (key: string, value: string): string | undefined => {
 const parseSource = (
 	source: NpmConfigSource,
 	env: Readonly<Record<string, string | undefined>>,
+	typed = true,
 ): Result.Result<ReadonlyArray<readonly [string, string, boolean]>, NpmConfigError> => {
 	const pairs: Array<readonly [string, string, boolean]> = [];
-	for (const entry of parseNpmrc(source.text, env)) {
+	let ageIsNull = false;
+	for (const { entry, written } of parseNpmrcLines(source.text, env)) {
+		if (typed && entry.key === RELEASE_AGE) {
+			ageIsNull = !entry.array && written === "null";
+			const value = entry.array ? written : written === "true" ? "1" : written === "false" ? "0" : entry.value;
+			pairs.push([entry.key, value, entry.array]);
+			continue;
+		}
 		// An array line (`ca[]=`) is a list value, never a credential or a scalar setting.
 		if (entry.array) {
 			pairs.push([entry.key, entry.value, true]);
@@ -240,7 +255,9 @@ const parseSource = (
 		}
 		pairs.push([entry.key, entry.value, false]);
 	}
-	return Result.succeed(pairs);
+	// A `null` that is not one line of a list does not shadow the file below.
+	const skipAge = ageIsNull && !pairs.some(([key, , array]) => array && key === RELEASE_AGE);
+	return Result.succeed(skipAge ? pairs.filter(([key]) => key !== RELEASE_AGE) : pairs);
 };
 
 /**
@@ -675,7 +692,11 @@ const pnpmTlsKeys = (parsed: URL): ReadonlyArray<string> => {
  * @public
  */
 export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
-	/** Every non-credential setting, after precedence and substitution. */
+	/**
+	 * Every non-credential setting, after precedence and substitution, as text.
+	 * `min-release-age` is held as npm types it: a `true` in an npmrc is `"1"`,
+	 * a `false` is `"0"`, and a `null` leaves the value of the source below.
+	 */
 	settings: Schema.Record(Schema.String, Schema.String),
 	/**
 	 * Every secret setting, redacted: `_authToken`, `_auth`, `_password`,
@@ -1016,9 +1037,10 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 		const secrets: Record<string, Redacted.Redacted<string>> = {};
 		const files: Array<string> = [];
 		const lists: Record<string, Array<string>> = {};
-		const layers = options.npmEnvironment === false ? sources : [...sources, { text: envLayer(env) }];
-		for (const source of layers) {
-			const parsed = parseSource(source, env);
+		const variables: NpmConfigSource | undefined =
+			options.npmEnvironment === false ? undefined : { text: envLayer(env) };
+		for (const source of variables === undefined ? sources : [...sources, variables]) {
+			const parsed = parseSource(source, env, source !== variables);
 			if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
 			if (source.path !== undefined) files.push(source.path);
 			// A source shadows a key of the sources below it as a whole.

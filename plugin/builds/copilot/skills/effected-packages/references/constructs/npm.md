@@ -50,6 +50,7 @@
 | `NpmRegistryShape` | Interface | The `NpmRegistry` service shape. | |
 | `NpmRegistryTls` | Class | One registry's own TLS settings: the `//host/:…` keys of an npmrc. | per-registry ca, cert and key settings for one registry url, client certificate |
 | `NpmReleaseAge` | Class | npm's release-age window: `min-release-age` (days; `None` means off) and `min-release-age-exclude` (package names or name patterns exempt from it). | read npm min-release-age and its exclude list, hold back fresh versions |
+| `NpmReleaseAgeError` | Class | `min-release-age` is set to something that is not a number of days, such as `7d`. npm refuses to install on such a value, so it is never read as "no window". | handle a min-release-age that is not a number of days |
 | `NpmTransportError` | Class | An npm transport setting could not be applied, so no HTTP client was built. | from `@effected/npm/node` — handle unreadable npmrc cafile, certfile or keyfile, unparseable proxy url |
 | `NpmTransportSettings` | Class | npm's and pnpm's transport settings, as the configuration holds them: proxies, the proxy bypass lists, TLS trust, a client certificate and the local address. | read npmrc proxy, noproxy, strict-ssl, ca and client cert settings, npm and pnpm superset |
 | `NpmWorkspacePatterns` | Class | npm's reading of a `workspaces` field: which directories it declares as workspaces, decided the way `@npmcli/map-workspaces` 5 decides them. | decide which directories an npm workspaces field declares, map-workspaces rules, ordered negations, package-lock link rows |

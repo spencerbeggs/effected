@@ -1316,6 +1316,7 @@
 		"NpmRegistryTls": "per-registry ca, cert and key settings for one registry url, client certificate",
 		"NpmHttpClient": "node http client honouring npmrc proxy, cafile, client certificates, strict-ssl",
 		"NpmReleaseAge": "read npm min-release-age and its exclude list, hold back fresh versions",
+		"NpmReleaseAgeError": "handle a min-release-age that is not a number of days",
 		"NpmTransportError": "handle unreadable npmrc cafile, certfile or keyfile, unparseable proxy url",
 		"LockfileDocumentError": "handle an unreadable lockfile document: syntax, framing, shape or too-old lockfileVersion",
 		"PackageLockDocument": "read a package-lock.json as written, decode npm's native lockfile document, lockfileVersion 3 gate"

@@ -18,6 +18,8 @@ const npmConfig = (text: string, env: Record<string, string> = {}): NpmConfig =>
 	return result.success;
 };
 
+const npmReleaseAge = (config: NpmConfig): NpmReleaseAge => Result.getOrThrow(NpmReleaseAge.fromConfigResult(config));
+
 const pnpmSettings = (env: Record<string, string>): PnpmSettings => {
 	const result = PnpmSettings.fromSourcesResult({ env });
 	if (Result.isFailure(result)) throw new Error("pnpm settings failed");
@@ -32,7 +34,7 @@ describe("release age: npm counts days, pnpm counts minutes", () => {
 	// definitions.js:1542, npm 11.21.2 :1473. Excludes are minimatch globs.
 	// pnpm: `minimumReleaseAge` in minutes, default 1440 — docs/settings/
 	// dependency-resolution.md; excludes use @pnpm/matcher.
-	const npm = NpmReleaseAge.fromConfig(npmConfig("min-release-age=1"));
+	const npm = npmReleaseAge(npmConfig("min-release-age=1"));
 	const pnpm = ReleaseAgeGate.combine({ ageMinutes: 1440 });
 	const times = (published: Date): Record<string, string> => ({ "1.0.0": published.toISOString() });
 	const pnpmAdmits = (published: Date): boolean =>
@@ -48,13 +50,13 @@ describe("release age: npm counts days, pnpm counts minutes", () => {
 	});
 
 	it("npm is off by default and pnpm is on at 1440", () => {
-		assert.isTrue(Option.isNone(NpmReleaseAge.fromConfig(npmConfig("")).days));
+		assert.isTrue(Option.isNone(npmReleaseAge(npmConfig("")).days));
 		assert.deepStrictEqual(PnpmSettingsCatalog.entries.minimumReleaseAge.default, Option.some(1440));
 	});
 
 	it("the exclude dialects differ: minimatch `*` stops at `/`, @pnpm/matcher's does not", () => {
 		const young = new Date(now.getTime() - 1000);
-		const npmStar = NpmReleaseAge.fromConfig(npmConfig("min-release-age=1\nmin-release-age-exclude=*"));
+		const npmStar = npmReleaseAge(npmConfig("min-release-age=1\nmin-release-age-exclude=*"));
 		assert.isFalse(npmStar.admits("@scope/pkg", young, now));
 		assert.isTrue(npmStar.admits("pkg", young, now));
 		const pnpmStar = ReleaseAgeGate.combine({ ageMinutes: 1440, exclude: ["*"] });

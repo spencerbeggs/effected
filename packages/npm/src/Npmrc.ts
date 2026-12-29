@@ -83,6 +83,52 @@ export class NpmrcEntry extends Schema.Class<NpmrcEntry>("@effected/npm/NpmrcEnt
 }) {}
 
 /**
+ * One entry with its value before `${VAR}` expansion. npm types a value as `ini` reads it, before it expands
+ * anything, so a `null` in the file is not a `null` from the environment.
+ *
+ * @internal
+ */
+export interface NpmrcLine {
+	readonly entry: NpmrcEntry;
+	readonly written: string;
+}
+
+/**
+ * {@link parseNpmrc} with each value as written beside the entry.
+ *
+ * @internal
+ */
+export const parseNpmrcLines = (
+	text: string,
+	env: Readonly<Record<string, string | undefined>>,
+): ReadonlyArray<NpmrcLine> => {
+	const lines: Array<NpmrcLine> = [];
+	let section = "";
+	for (const rawLine of text.split(/\r?\n/)) {
+		const line = rawLine.trim();
+		if (line === "" || line.startsWith(";") || line.startsWith("#")) continue;
+		const header = /^\[([^\]]*)\]$/.exec(line);
+		if (header !== null) {
+			section = (header[1] as string).trim();
+			continue;
+		}
+		const equals = line.indexOf("=");
+		const rawKey = (equals === -1 ? line : line.slice(0, equals)).trim();
+		if (rawKey === "") continue;
+		const decodedKey = iniValue(rawKey);
+		const array = decodedKey.endsWith("[]");
+		const named = substitute(array ? decodedKey.slice(0, -2) : decodedKey, env);
+		if (named.value === "") continue;
+		const fullKey = section === "" ? named.value : `${section}.${named.value}`;
+		const rawValue = equals === -1 ? "true" : iniValue(line.slice(equals + 1));
+		const { value, missing } = substitute(rawValue, env);
+		const entry = NpmrcEntry.make({ key: fullKey, value, unset: [...named.missing, ...missing], array });
+		lines.push({ entry, written: rawValue });
+	}
+	return lines;
+};
+
+/**
  * Parses one `.npmrc` text into its settings, in file order, expanding `${VAR}`
  * from `env`. A pure function: no IO, and no failure — a malformed line is
  * read the way the `ini` package npm uses reads it.
@@ -125,31 +171,7 @@ export class NpmrcEntry extends Schema.Class<NpmrcEntry>("@effected/npm/NpmrcEnt
 export const parseNpmrc = (
 	text: string,
 	env: Readonly<Record<string, string | undefined>>,
-): ReadonlyArray<NpmrcEntry> => {
-	const entries: Array<NpmrcEntry> = [];
-	let section = "";
-	for (const rawLine of text.split(/\r?\n/)) {
-		const line = rawLine.trim();
-		if (line === "" || line.startsWith(";") || line.startsWith("#")) continue;
-		const header = /^\[([^\]]*)\]$/.exec(line);
-		if (header !== null) {
-			section = (header[1] as string).trim();
-			continue;
-		}
-		const equals = line.indexOf("=");
-		const rawKey = (equals === -1 ? line : line.slice(0, equals)).trim();
-		if (rawKey === "") continue;
-		const decodedKey = iniValue(rawKey);
-		const array = decodedKey.endsWith("[]");
-		const named = substitute(array ? decodedKey.slice(0, -2) : decodedKey, env);
-		if (named.value === "") continue;
-		const fullKey = section === "" ? named.value : `${section}.${named.value}`;
-		const rawValue = equals === -1 ? "true" : iniValue(line.slice(equals + 1));
-		const { value, missing } = substitute(rawValue, env);
-		entries.push(NpmrcEntry.make({ key: fullKey, value, unset: [...named.missing, ...missing], array }));
-	}
-	return entries;
-};
+): ReadonlyArray<NpmrcEntry> => parseNpmrcLines(text, env).map((line) => line.entry);
 
 /**
  * The value of `key` in parsed entries, or `Option.none()` when the file does
