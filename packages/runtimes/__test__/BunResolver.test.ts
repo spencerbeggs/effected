@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { InvalidRangeError } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
 import { Effect, Layer } from "effect";
 import {
 	BunResolver,
@@ -160,7 +160,7 @@ describe("BunResolver", () => {
 					return yield* resolver.resolve({ range: "%%%" });
 				}).pipe(Effect.provide(BunResolver.layerOffline)),
 			);
-			assert.instanceOf(error, InvalidRangeError);
+			assert.instanceOf(error, Range.InvalidRangeError);
 		}),
 	);
 

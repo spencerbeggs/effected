@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Hash, Option, Order, Result, Schema } from "effect";
-import { InvalidVersionError, SemVer } from "../src/index.js";
+import * as SemVer from "../src/SemVer.js";
 
 describe("SemVer", () => {
 	describe("parse", () => {
@@ -18,7 +18,7 @@ describe("SemVer", () => {
 		it.effect("fails with InvalidVersionError carrying input and position", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(SemVer.parse("01.2.3"));
-				assert.instanceOf(error, InvalidVersionError);
+				assert.instanceOf(error, SemVer.InvalidVersionError);
 				assert.strictEqual(error._tag, "InvalidVersionError");
 				assert.strictEqual(error.input, "01.2.3");
 				assert.strictEqual(error.position, 0);
@@ -38,7 +38,7 @@ describe("SemVer", () => {
 		it.effect("decodes a version string to a SemVer instance", () =>
 			Effect.gen(function* () {
 				const v = yield* Schema.decodeUnknownEffect(SemVer.FromString)("2.0.0-rc.1");
-				assert.instanceOf(v, SemVer);
+				assert.instanceOf(v, SemVer.SemVer);
 				assert.strictEqual(v.major, 2);
 				assert.deepStrictEqual([...v.prerelease], ["rc", 1]);
 			}),
@@ -59,7 +59,7 @@ describe("SemVer", () => {
 			}),
 		);
 
-		it.effect.prop("round-trips decode(encode(v))", [SemVer], ([v]) =>
+		it.effect.prop("round-trips decode(encode(v))", [SemVer.SemVer], ([v]) =>
 			Effect.gen(function* () {
 				const encoded = yield* Schema.encodeUnknownEffect(SemVer.FromString)(v);
 				const decoded = yield* Schema.decodeUnknownEffect(SemVer.FromString)(encoded);
@@ -71,19 +71,19 @@ describe("SemVer", () => {
 
 	describe("make validation", () => {
 		it("rejects negative components", () => {
-			assert.throws(() => SemVer.make({ major: -1, minor: 0, patch: 0, prerelease: [], build: [] }));
+			assert.throws(() => SemVer.SemVer.make({ major: -1, minor: 0, patch: 0, prerelease: [], build: [] }));
 		});
 
 		it("rejects fractional components", () => {
-			assert.throws(() => SemVer.make({ major: 1.5, minor: 0, patch: 0, prerelease: [], build: [] }));
+			assert.throws(() => SemVer.SemVer.make({ major: 1.5, minor: 0, patch: 0, prerelease: [], build: [] }));
 		});
 
 		it("rejects malformed prerelease identifiers", () => {
-			assert.throws(() => SemVer.make({ major: 1, minor: 0, patch: 0, prerelease: ["not ok"], build: [] }));
+			assert.throws(() => SemVer.SemVer.make({ major: 1, minor: 0, patch: 0, prerelease: ["not ok"], build: [] }));
 		});
 
 		it("rejects all-digit string prerelease identifiers", () => {
-			assert.throws(() => SemVer.make({ major: 1, minor: 0, patch: 0, prerelease: ["007"], build: [] }));
+			assert.throws(() => SemVer.SemVer.make({ major: 1, minor: 0, patch: 0, prerelease: ["007"], build: [] }));
 		});
 	});
 
@@ -102,18 +102,18 @@ describe("SemVer", () => {
 			}),
 		);
 
-		it("has no static that shares a name with an instance comparison", () => {
-			// A same-named static and instance member cannot be targeted by {@link};
-			// the instance method is the only spelling.
+		it("has no function that repeats an instance comparison", () => {
+			// The instance method is the only spelling; a data-last form comes from Order.
 			for (const name of ["compare", "equal", "gt", "gte", "lt", "lte", "neq"]) {
-				assert.isFalse(Object.hasOwn(SemVer, name), `SemVer.${name} static reintroduced`);
-				assert.isFunction((SemVer.prototype as unknown as Record<string, unknown>)[name]);
+				assert.notProperty(SemVer, name);
+				assert.isFalse(Object.hasOwn(SemVer.SemVer, name), `SemVer.SemVer.${name} static reintroduced`);
+				assert.isFunction((SemVer.SemVer.prototype as unknown as Record<string, unknown>)[name]);
 			}
 		});
 
 		it("derives data-last comparisons from Order", () => {
-			const a = SemVer.of(1, 0, 0);
-			const b = SemVer.of(2, 0, 0);
+			const a = SemVer.make(1, 0, 0);
+			const b = SemVer.make(2, 0, 0);
 			// Data-last: isGreaterThan(O)(that)(self) tests self > that.
 			assert.isTrue(Order.isGreaterThan(SemVer.Order)(a)(b));
 			assert.isTrue(Order.isLessThan(SemVer.Order)(a, b));
@@ -121,8 +121,8 @@ describe("SemVer", () => {
 		});
 
 		it("Order ignores build metadata; OrderWithBuild breaks ties", () => {
-			const plain = SemVer.of(1, 0, 0);
-			const withBuild = SemVer.of(1, 0, 0, [], ["abc"]);
+			const plain = SemVer.make(1, 0, 0);
+			const withBuild = SemVer.make(1, 0, 0, [], ["abc"]);
 			assert.strictEqual(SemVer.Order(plain, withBuild), 0);
 			assert.isBelow(SemVer.OrderWithBuild(plain, withBuild), 0);
 		});
@@ -130,157 +130,168 @@ describe("SemVer", () => {
 
 	describe("equality and hashing", () => {
 		it("ignores build metadata but not prerelease (SemVer §10/§11)", () => {
-			const a = SemVer.of(1, 2, 3, ["alpha", 1], ["build", "1"]);
-			const b = SemVer.of(1, 2, 3, ["alpha", 1], ["build", "2"]);
-			const c = SemVer.of(1, 2, 3, ["alpha", 2], ["build", "1"]);
+			const a = SemVer.make(1, 2, 3, ["alpha", 1], ["build", "1"]);
+			const b = SemVer.make(1, 2, 3, ["alpha", 1], ["build", "2"]);
+			const c = SemVer.make(1, 2, 3, ["alpha", 2], ["build", "1"]);
 			assert.isTrue(Equal.equals(a, b));
 			assert.isFalse(Equal.equals(a, c));
 		});
 
 		it("hash agrees with equality across build metadata", () => {
-			const a = SemVer.of(1, 2, 3, ["alpha", 1], ["build", "1"]);
-			const b = SemVer.of(1, 2, 3, ["alpha", 1], ["build", "2"]);
+			const a = SemVer.make(1, 2, 3, ["alpha", 1], ["build", "1"]);
+			const b = SemVer.make(1, 2, 3, ["alpha", 1], ["build", "2"]);
 			assert.strictEqual(Hash.hash(a), Hash.hash(b));
 		});
 	});
 
 	describe("predicates", () => {
 		it("isStable / isPrerelease", () => {
-			assert.isTrue(SemVer.of(1, 0, 0).isStable);
-			assert.isFalse(SemVer.of(1, 0, 0).isPrerelease);
-			assert.isTrue(SemVer.of(1, 0, 0, ["rc", 1]).isPrerelease);
-			assert.isFalse(SemVer.of(1, 0, 0, ["rc", 1]).isStable);
+			assert.isTrue(SemVer.make(1, 0, 0).isStable);
+			assert.isFalse(SemVer.make(1, 0, 0).isPrerelease);
+			assert.isTrue(SemVer.make(1, 0, 0, ["rc", 1]).isPrerelease);
+			assert.isFalse(SemVer.make(1, 0, 0, ["rc", 1]).isStable);
 		});
 	});
 
 	describe("bump", () => {
 		it("major/minor/patch reset lower components and metadata", () => {
-			const v = SemVer.of(1, 2, 3, ["beta", 1], ["build"]);
+			const v = SemVer.make(1, 2, 3, ["beta", 1], ["build"]);
 			assert.strictEqual(v.bump.major().toString(), "2.0.0");
 			assert.strictEqual(v.bump.minor().toString(), "1.3.0");
 			assert.strictEqual(v.bump.patch().toString(), "1.2.4");
 		});
 
 		it("prerelease bump on a stable version starts the next patch prerelease", () => {
-			assert.strictEqual(SemVer.of(1, 0, 0).bump.prerelease().toString(), "1.0.1-0");
-			assert.strictEqual(SemVer.of(1, 0, 0).bump.prerelease("alpha").toString(), "1.0.1-alpha.0");
+			assert.strictEqual(SemVer.make(1, 0, 0).bump.prerelease().toString(), "1.0.1-0");
+			assert.strictEqual(SemVer.make(1, 0, 0).bump.prerelease("alpha").toString(), "1.0.1-alpha.0");
 		});
 
 		it("prerelease bump increments a trailing numeric identifier", () => {
-			assert.strictEqual(SemVer.of(1, 0, 1, ["alpha", 0]).bump.prerelease().toString(), "1.0.1-alpha.1");
-			assert.strictEqual(SemVer.of(1, 0, 1, ["alpha", 0]).bump.prerelease("alpha").toString(), "1.0.1-alpha.1");
+			assert.strictEqual(SemVer.make(1, 0, 1, ["alpha", 0]).bump.prerelease().toString(), "1.0.1-alpha.1");
+			assert.strictEqual(SemVer.make(1, 0, 1, ["alpha", 0]).bump.prerelease("alpha").toString(), "1.0.1-alpha.1");
 		});
 
 		it("prerelease bump increments the right-most numeric identifier, wherever it sits", () => {
 			// Only the LAST identifier used to be inspected; a string tail fell
 			// through to appending `.0`, so `1.0.0-1.beta` became `1.0.0-1.beta.0`
 			// where core and node-semver answer `1.0.0-2.beta`.
-			assert.strictEqual(SemVer.of(1, 0, 0, [1, "beta"]).bump.prerelease().toString(), "1.0.0-2.beta");
-			assert.strictEqual(SemVer.of(1, 0, 0, ["alpha", 1, "beta"]).bump.prerelease().toString(), "1.0.0-alpha.2.beta");
+			assert.strictEqual(SemVer.make(1, 0, 0, [1, "beta"]).bump.prerelease().toString(), "1.0.0-2.beta");
+			assert.strictEqual(SemVer.make(1, 0, 0, ["alpha", 1, "beta"]).bump.prerelease().toString(), "1.0.0-alpha.2.beta");
 			assert.strictEqual(
-				SemVer.of(1, 0, 0, ["alpha", 1, "beta"]).bump.prerelease("alpha").toString(),
+				SemVer.make(1, 0, 0, ["alpha", 1, "beta"]).bump.prerelease("alpha").toString(),
 				"1.0.0-alpha.2.beta",
 			);
-			assert.strictEqual(SemVer.of(1, 0, 0, [1, "beta", 2]).bump.prerelease().toString(), "1.0.0-1.beta.3");
+			assert.strictEqual(SemVer.make(1, 0, 0, [1, "beta", 2]).bump.prerelease().toString(), "1.0.0-1.beta.3");
 		});
 
 		it("switching prerelease identifiers resets the counter", () => {
-			assert.strictEqual(SemVer.of(1, 0, 1, ["alpha", 4]).bump.prerelease("beta").toString(), "1.0.1-beta.0");
+			assert.strictEqual(SemVer.make(1, 0, 1, ["alpha", 4]).bump.prerelease("beta").toString(), "1.0.1-beta.0");
 		});
 
 		it("appends a counter only when no identifier is numeric", () => {
-			assert.strictEqual(SemVer.of(1, 0, 1, ["alpha"]).bump.prerelease().toString(), "1.0.1-alpha.0");
-			assert.strictEqual(SemVer.of(1, 0, 1, ["alpha", "beta"]).bump.prerelease().toString(), "1.0.1-alpha.beta.0");
+			assert.strictEqual(SemVer.make(1, 0, 1, ["alpha"]).bump.prerelease().toString(), "1.0.1-alpha.0");
+			assert.strictEqual(SemVer.make(1, 0, 1, ["alpha", "beta"]).bump.prerelease().toString(), "1.0.1-alpha.beta.0");
 		});
 
 		it("reads an all-digit identifier as numeric, so the bump still increases", () => {
 			// A string-only prefix comparison saw "1" !== 1, restarted at [1, 0]
 			// and returned the receiver unchanged — a bump that did not bump.
-			const receiver = SemVer.of(1, 2, 3, [1, 0]);
+			const receiver = SemVer.make(1, 2, 3, [1, 0]);
 			const bumped = receiver.bump.prerelease("1");
 			assert.strictEqual(bumped.toString(), "1.2.3-1.1");
 			assert.isTrue(bumped.gt(receiver));
-			assert.strictEqual(SemVer.of(1, 2, 3, [0]).bump.prerelease("0").toString(), "1.2.3-1");
-			assert.strictEqual(SemVer.of(1, 2, 3).bump.prerelease("1").toString(), "1.2.4-1.0");
-			assert.deepStrictEqual([...SemVer.of(1, 2, 3).bump.prerelease("1").prerelease], [1, 0]);
+			assert.strictEqual(SemVer.make(1, 2, 3, [0]).bump.prerelease("0").toString(), "1.2.3-1");
+			assert.strictEqual(SemVer.make(1, 2, 3).bump.prerelease("1").toString(), "1.2.4-1.0");
+			assert.deepStrictEqual([...SemVer.make(1, 2, 3).bump.prerelease("1").prerelease], [1, 0]);
 		});
 
 		it("switching from a numeric to a different numeric identifier restarts at it", () => {
-			assert.strictEqual(SemVer.of(1, 2, 3, [1, 4]).bump.prerelease("2").toString(), "1.2.3-2.0");
+			assert.strictEqual(SemVer.make(1, 2, 3, [1, 4]).bump.prerelease("2").toString(), "1.2.3-2.0");
 		});
 
 		it("a malformed identifier throws naming the identifier, not overflow", () => {
 			for (const id of ["a.b", "", "01", "rc+1", "9007199254740992"]) {
-				for (const receiver of [SemVer.of(1, 2, 3), SemVer.of(1, 2, 3, ["rc", 0])]) {
+				for (const receiver of [SemVer.make(1, 2, 3), SemVer.make(1, 2, 3, ["rc", 0])]) {
 					try {
 						receiver.bump.prerelease(id);
 						assert.fail(`expected bump.prerelease(${JSON.stringify(id)}) to throw`);
 					} catch (e) {
 						assert.instanceOf(e, Error);
-						const message = (e as Error).message;
-						assert.include(message, "malformed prerelease identifier");
-						assert.include(message, JSON.stringify(id));
-						assert.notInclude(message, "MAX_SAFE_INTEGER");
+						assert.strictEqual(
+							(e as Error).message,
+							`SemVer.bump.prerelease: malformed prerelease identifier ${JSON.stringify(id)} — expected a non-empty [0-9A-Za-z-] identifier whose numeric form has no leading zeros`,
+						);
 					}
 				}
 			}
 		});
 
 		it("release strips prerelease and build", () => {
-			assert.strictEqual(SemVer.of(1, 2, 3, ["rc", 1], ["meta"]).bump.release().toString(), "1.2.3");
+			assert.strictEqual(SemVer.make(1, 2, 3, ["rc", 1], ["meta"]).bump.release().toString(), "1.2.3");
 		});
 
 		it("major/minor/patch bump a prerelease version's numeric core directly — diverges from node-semver", () => {
 			// node-semver: inc("2.0.0-beta.1", "major") === "2.0.0" (drops the prerelease
 			// without incrementing, since the release target is already ahead of it).
 			// This package always increments the requested component, prerelease or not.
-			assert.strictEqual(SemVer.of(2, 0, 0, ["beta", 1]).bump.major().toString(), "3.0.0");
-			assert.strictEqual(SemVer.of(1, 2, 3, ["beta", 1]).bump.minor().toString(), "1.3.0");
-			assert.strictEqual(SemVer.of(1, 2, 3, ["beta", 1]).bump.patch().toString(), "1.2.4");
+			assert.strictEqual(SemVer.make(2, 0, 0, ["beta", 1]).bump.major().toString(), "3.0.0");
+			assert.strictEqual(SemVer.make(1, 2, 3, ["beta", 1]).bump.minor().toString(), "1.3.0");
+			assert.strictEqual(SemVer.make(1, 2, 3, ["beta", 1]).bump.patch().toString(), "1.2.4");
 		});
 	});
 
 	describe("bump overflow", () => {
 		const MAX = Number.MAX_SAFE_INTEGER;
 
+		/** The whole message `bump` throws: `assert.throws` compares a string as a substring. */
+		const thrownMessage = (bump: () => SemVer.SemVer): string => {
+			try {
+				bump();
+			} catch (e) {
+				assert.instanceOf(e, Error);
+				return (e as Error).message;
+			}
+			return assert.fail("expected the bump to throw");
+		};
+
 		it("major throws an invariant error naming the component and the cap", () => {
-			assert.throws(
-				() => SemVer.of(MAX, 0, 0).bump.major(),
-				new RegExp(`SemVerBump invariant violated: bumping "major".*${MAX}`),
+			assert.strictEqual(
+				thrownMessage(() => SemVer.make(MAX, 0, 0).bump.major()),
+				'SemVer.bump invariant violated: bumping "major" would exceed Number.MAX_SAFE_INTEGER (9007199254740991)',
 			);
 		});
 
 		it("minor throws an invariant error naming the component and the cap", () => {
-			assert.throws(
-				() => SemVer.of(0, MAX, 0).bump.minor(),
-				new RegExp(`SemVerBump invariant violated: bumping "minor".*${MAX}`),
+			assert.strictEqual(
+				thrownMessage(() => SemVer.make(0, MAX, 0).bump.minor()),
+				'SemVer.bump invariant violated: bumping "minor" would exceed Number.MAX_SAFE_INTEGER (9007199254740991)',
 			);
 		});
 
 		it("patch throws an invariant error naming the component and the cap", () => {
-			assert.throws(
-				() => SemVer.of(0, 0, MAX).bump.patch(),
-				new RegExp(`SemVerBump invariant violated: bumping "patch".*${MAX}`),
+			assert.strictEqual(
+				thrownMessage(() => SemVer.make(0, 0, MAX).bump.patch()),
+				'SemVer.bump invariant violated: bumping "patch" would exceed Number.MAX_SAFE_INTEGER (9007199254740991)',
 			);
 		});
 
 		it("prerelease's trailing numeric identifier throws an invariant error naming the component and the cap", () => {
-			assert.throws(
-				() => SemVer.of(1, 0, 0, ["alpha", MAX]).bump.prerelease(),
-				new RegExp(`SemVerBump invariant violated: bumping "prerelease".*${MAX}`),
+			assert.strictEqual(
+				thrownMessage(() => SemVer.make(1, 0, 0, ["alpha", MAX]).bump.prerelease()),
+				'SemVer.bump invariant violated: bumping "prerelease" would exceed Number.MAX_SAFE_INTEGER (9007199254740991)',
 			);
 		});
 
 		it("starting a prerelease from a stable version at the patch cap throws naming patch", () => {
-			assert.throws(
-				() => SemVer.of(1, 0, MAX).bump.prerelease(),
-				new RegExp(`SemVerBump invariant violated: bumping "patch".*${MAX}`),
+			assert.strictEqual(
+				thrownMessage(() => SemVer.make(1, 0, MAX).bump.prerelease()),
+				'SemVer.bump invariant violated: bumping "patch" would exceed Number.MAX_SAFE_INTEGER (9007199254740991)',
 			);
 		});
 
 		it("carries the underlying schema failure as the error's cause", () => {
 			try {
-				SemVer.of(MAX, 0, 0).bump.major();
+				SemVer.make(MAX, 0, 0).bump.major();
 				assert.fail("expected bump.major() to throw");
 			} catch (e) {
 				assert.instanceOf(e, Error);
@@ -289,16 +300,16 @@ describe("SemVer", () => {
 		});
 
 		it("one below the cap bumps normally (control)", () => {
-			assert.strictEqual(SemVer.of(MAX - 1, 0, 0).bump.major().major, MAX);
-			assert.strictEqual(SemVer.of(0, MAX - 1, 0).bump.minor().minor, MAX);
-			assert.strictEqual(SemVer.of(0, 0, MAX - 1).bump.patch().patch, MAX);
-			assert.strictEqual([...SemVer.of(1, 0, 0, ["alpha", MAX - 1]).bump.prerelease().prerelease][1], MAX);
+			assert.strictEqual(SemVer.make(MAX - 1, 0, 0).bump.major().major, MAX);
+			assert.strictEqual(SemVer.make(0, MAX - 1, 0).bump.minor().minor, MAX);
+			assert.strictEqual(SemVer.make(0, 0, MAX - 1).bump.patch().patch, MAX);
+			assert.strictEqual([...SemVer.make(1, 0, 0, ["alpha", MAX - 1]).bump.prerelease().prerelease][1], MAX);
 		});
 	});
 
 	describe("truncate", () => {
 		it("truncates to release or to prerelease-with-no-build", () => {
-			const v = SemVer.of(1, 2, 3, ["alpha", 1], ["build"]);
+			const v = SemVer.make(1, 2, 3, ["alpha", 1], ["build"]);
 			assert.strictEqual(SemVer.truncate(v, "prerelease").toString(), "1.2.3");
 			assert.strictEqual(SemVer.truncate(v, "build").toString(), "1.2.3-alpha.1");
 			assert.strictEqual(SemVer.truncate("build")(v).toString(), "1.2.3-alpha.1");
@@ -306,7 +317,12 @@ describe("SemVer", () => {
 	});
 
 	describe("collections", () => {
-		const versions = [SemVer.of(2, 0, 0), SemVer.of(1, 0, 0, ["alpha"]), SemVer.of(1, 0, 0), SemVer.of(1, 5, 0)];
+		const versions = [
+			SemVer.make(2, 0, 0),
+			SemVer.make(1, 0, 0, ["alpha"]),
+			SemVer.make(1, 0, 0),
+			SemVer.make(1, 5, 0),
+		];
 
 		it("sort ascending / rsort descending", () => {
 			assert.deepStrictEqual(SemVer.sort(versions).map(String), ["1.0.0-alpha", "1.0.0", "1.5.0", "2.0.0"]);
@@ -321,27 +337,27 @@ describe("SemVer", () => {
 		});
 
 		it("groupBy returns an immutable record keyed by strategy", () => {
-			const grouped = SemVer.groupBy([SemVer.of(1, 0, 0), SemVer.of(1, 5, 0), SemVer.of(2, 0, 0)], "major");
+			const grouped = SemVer.groupBy([SemVer.make(1, 0, 0), SemVer.make(1, 5, 0), SemVer.make(2, 0, 0)], "major");
 			assert.deepStrictEqual(Object.keys(grouped), ["1", "2"]);
 			assert.deepStrictEqual(grouped["1"].map(String), ["1.0.0", "1.5.0"]);
 		});
 
 		it("latestByMajor / latestByMinor keep the highest per group", () => {
 			const input = [
-				SemVer.of(1, 0, 0),
-				SemVer.of(1, 5, 0),
-				SemVer.of(1, 5, 9),
-				SemVer.of(2, 0, 0),
-				SemVer.of(2, 1, 0),
+				SemVer.make(1, 0, 0),
+				SemVer.make(1, 5, 0),
+				SemVer.make(1, 5, 9),
+				SemVer.make(2, 0, 0),
+				SemVer.make(2, 1, 0),
 			];
 			assert.deepStrictEqual(SemVer.latestByMajor(input).map(String), ["1.5.9", "2.1.0"]);
 			assert.deepStrictEqual(SemVer.latestByMinor(input).map(String), ["1.0.0", "1.5.9", "2.0.0", "2.1.0"]);
 		});
 	});
 
-	describe("of", () => {
+	describe("make", () => {
 		it("constructs positionally with validation", () => {
-			assert.strictEqual(SemVer.of(1, 2, 3, ["rc", 1], ["sha"]).toString(), "1.2.3-rc.1+sha");
+			assert.strictEqual(SemVer.make(1, 2, 3, ["rc", 1], ["sha"]).toString(), "1.2.3-rc.1+sha");
 		});
 	});
 
@@ -377,7 +393,7 @@ describe("SemVer", () => {
 			if (Result.isFailure(result)) {
 				return assert.fail("expected a successful parse");
 			}
-			assert.instanceOf(result.success, SemVer);
+			assert.instanceOf(result.success, SemVer.SemVer);
 			assert.strictEqual(result.success.toString(), "1.2.3-beta.1+build.42");
 		});
 
@@ -386,7 +402,7 @@ describe("SemVer", () => {
 			if (Result.isSuccess(result)) {
 				return assert.fail("expected a typed parse failure");
 			}
-			assert.instanceOf(result.failure, InvalidVersionError);
+			assert.instanceOf(result.failure, SemVer.InvalidVersionError);
 			assert.strictEqual(result.failure.input, "01.2.3");
 			assert.strictEqual(result.failure.position, 0);
 		});
@@ -473,7 +489,7 @@ describe("SemVer", () => {
 
 	describe("JSON Schema export", () => {
 		it("prerelease and build identifiers export their patterns", () => {
-			const document = Schema.toJsonSchemaDocument(SemVer);
+			const document = Schema.toJsonSchemaDocument(SemVer.SemVer);
 			assert.nestedPropertyVal(
 				document,
 				"definitions.SemVerEncoded.properties.prerelease.items.anyOf[0].pattern",

@@ -5,7 +5,7 @@
 
 import { posix, win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, Layer, Path, Result } from "effect";
 import type { DescendOptions } from "../src/Descend.js";
@@ -34,8 +34,8 @@ const handle = MemoryFileSystem.makeSync(TREE);
 const platform = Layer.mergeAll(handle.layer, Path.layer);
 const ops = { fileSystem: handle.sync, path: posix };
 
-const compile = (source: string): GlobPattern =>
-	Result.getOrThrow(GlobPattern.compileResult(source, GlobPatternOptions.make({ dot: true })));
+const compile = (source: string): GlobPattern.GlobPattern =>
+	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.Options.make({ dot: true })));
 
 type Outcome = { readonly ok: unknown } | { readonly defect: string };
 

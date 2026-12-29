@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { HttpBodyTooLargeError } from "@effected/http";
+import * as ResponseBody from "@effected/http/ResponseBody";
 import type { ByteSize } from "effect";
 import { Duration, Effect, Fiber, Layer, Redacted } from "effect";
 import { HttpClient } from "effect/http";
@@ -85,7 +85,7 @@ describe("TestArtifactServer", () => {
 				const answer = { bytes: ZIP, ...(declareLength === undefined ? {} : { declareLength }) };
 				const server = TestArtifactServer.make({ artifacts: { 77: [answer] } });
 				const error = yield* Effect.flip(download(server, 77, ZIP.length - 1));
-				assert.instanceOf(error, HttpBodyTooLargeError);
+				assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
 				assert.strictEqual(error.reason, reason);
 			}
 		}),

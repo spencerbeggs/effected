@@ -7,7 +7,7 @@
 // transport. It is also what lets a caller build, inspect and
 // serialize a statement in a test with no layers at all.
 
-import { Sha256Hex } from "@effected/crypto";
+import * as Sha256Hex from "@effected/crypto/Sha256Hex";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -64,7 +64,7 @@ export class InvalidSha256DigestError extends Schema.TaggedError<InvalidSha256Di
 /** The `sha256:` prefix a caller may have carried in from a digest reference. */
 const SHA256_PREFIX_RE = /^sha256:/i;
 
-const decodeHex = Schema.decodeUnknownResult(Sha256Hex);
+const decodeHex = Schema.decodeUnknownResult(Sha256Hex.Sha256Hex);
 
 /**
  * Statics attached to the {@link (Sha256Digest:variable)} schema.
@@ -94,19 +94,19 @@ const parseResult = (value: string): Result.Result<Sha256Digest, InvalidSha256Di
  * algorithm prefix.
  *
  * @remarks
- * The schema is `@effected/crypto`'s `Sha256Hex`: decoding accepts the 64
+ * The schema is `@effected/crypto`'s `Sha256Hex.Sha256Hex`: decoding accepts the 64
  * digits in any case and lowers them, and encoding writes lower case, so a
  * digest from a checksum file that prints upper case decodes to the same value
  * the kit computes. The schema itself takes no `sha256:` prefix; the statics
  * strip one, then decode the same way. A value is interchangeable with a
- * `Sha256Hex` from `@effected/crypto`.
+ * `Sha256Hex.Sha256Hex` from `@effected/crypto`.
  *
  * @public
  */
 export const Sha256Digest: Schema.decodeTo<Schema.brand<Schema.String, "Sha256Hex">, Schema.String> &
 	Sha256DigestStatics = Object.assign(
 	// A copy, so the statics never land on crypto's exported schema.
-	Sha256Hex.annotate({}),
+	Sha256Hex.Sha256Hex.annotate({}),
 	{
 		isValid: (value: string): boolean => Result.isSuccess(parseResult(value)),
 		parseResult,
@@ -119,11 +119,11 @@ export const Sha256Digest: Schema.decodeTo<Schema.brand<Schema.String, "Sha256He
 
 /**
  * A SHA-256 digest as 64 lowercase hexadecimal characters: `@effected/crypto`'s
- * `Sha256Hex`.
+ * `Sha256Hex.Sha256Hex`.
  *
  * @public
  */
-export type Sha256Digest = Sha256Hex;
+export type Sha256Digest = Sha256Hex.Sha256Hex;
 
 /**
  * A content-addressed artifact an attestation is about.

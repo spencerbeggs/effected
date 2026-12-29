@@ -10,7 +10,7 @@
 
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Result } from "effect";
 import { descendSync } from "../src/DescendSync.js";
@@ -66,7 +66,7 @@ describe("skipsHiddenDirectories over every short pattern", () => {
 				for (const level of LEVELS) {
 					for (const matchBase of [false, true]) {
 						for (const noglobstar of [false, true]) {
-							const options = GlobPatternOptions.make({
+							const options = GlobPattern.Options.make({
 								matchBase,
 								noglobstar,
 								...(level !== undefined && { optimizationLevel: level }),
@@ -100,7 +100,7 @@ describe("skipsHiddenDirectories over every short pattern", () => {
 // The same space, walked, over a wider alphabet: every bound the walk applies (the literal fast path, the roots glob
 // reports, the depth bound, the hidden-directory bound) only ever skips reads, so `descendSync` over a fixed tree must
 // answer exactly the files a brute-force filter keeps. The filter is independent of glob's enumerator getters: it
-// tests every file of the tree through `GlobPattern.matches`, bare, `./`-led, and re-spelled through the source's
+// tests every file of the tree through `GlobPattern.GlobPattern.matches`, bare, `./`-led, and re-spelled through the source's
 // own leading literal segments (matching is spelling-sensitive: `./*.js` does not match `a.js`, and `x/../*.js` at
 // level 0 matches `x/../a.js`). `matchBase` is where the bounds once went wrong: `*.js` and `x/../*.js` match
 // `b/d/f/g.js` by basename, four levels down. A second leg walks every bounded pattern (no globstar, not negated,
@@ -183,7 +183,7 @@ const resolvesPhysically = (spelling: string): boolean => {
 	return true;
 };
 
-const bruteForce = (pattern: GlobPattern, source: string, dotLed: boolean): Array<string> => {
+const bruteForce = (pattern: GlobPattern.GlobPattern, source: string, dotLed: boolean): Array<string> => {
 	const spellings: Array<{ readonly spelling: string; readonly prefix: string }> = [{ spelling: "", prefix: "" }];
 	if (dotLed) spellings.push({ spelling: "./", prefix: "" });
 	for (const alternative of alternatives(source)) {
@@ -246,7 +246,7 @@ describe("descend over every short pattern", () => {
 				for (const level of LEVELS) {
 					for (const matchBase of [false, true]) {
 						for (const dot of [false, true]) {
-							const options = GlobPatternOptions.make({
+							const options = GlobPattern.Options.make({
 								matchBase,
 								dot,
 								...(level !== undefined && { optimizationLevel: level }),

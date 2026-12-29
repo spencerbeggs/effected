@@ -1,14 +1,14 @@
 // The compile+expand recipe: one call, one typed error, both causes intact.
 
 import { assert, layer } from "@effect/vitest";
-import { GlobPatternError, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import { Effect } from "effect";
 import { DescendError } from "../src/Descend.js";
 import { GlobExpansionError, compileAndExpand } from "../src/Expand.js";
 import { platform } from "./fixtures.js";
 
 /** The defaults, spelled out — what a caller passes to mean "no option refinements". */
-const defaults = GlobPatternOptions.make({});
+const defaults = GlobPattern.Options.make({});
 
 const tree = {
 	"/proj/readme.md": "",
@@ -46,7 +46,7 @@ layer(platform(tree))("compileAndExpand, expansion", (it) => {
 		Effect.gen(function* () {
 			const withDot = yield* compileAndExpand("src/*.ts", {
 				cwd: "/proj",
-				glob: GlobPatternOptions.make({ dot: true }),
+				glob: GlobPattern.Options.make({ dot: true }),
 			});
 			const withDefaults = yield* compileAndExpand("src/*.ts", { cwd: "/proj", glob: defaults });
 
@@ -83,7 +83,7 @@ layer(platform(tree))("compileAndExpand, compile failure", (it) => {
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(compileAndExpand("{a,b}".repeat(17), { cwd: "/proj", glob: defaults }));
 			assert.strictEqual(error.cause._tag, "GlobPatternError");
-			assert.instanceOf(error.cause, GlobPatternError);
+			assert.instanceOf(error.cause, GlobPattern.GlobPatternError);
 			if (error.cause._tag !== "GlobPatternError") return;
 			assert.strictEqual(error.cause.reason, "ExpansionBudgetExceeded");
 			assert.isAbove(error.cause.actual, 0);

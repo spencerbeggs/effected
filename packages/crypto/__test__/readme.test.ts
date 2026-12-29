@@ -6,8 +6,7 @@ import { Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { CryptoError } from "effect/crypto";
 import { Digest, Mac, SecureRandom } from "effect/crypto";
 import { HttpClient, HttpClientError } from "effect/http";
-import type { FingerprintError, SigV4Credentials, SigV4EncodingError, SigV4PathError } from "../src/index.js";
-import { ConstantTime, Fingerprint, Hash, Hmac, HttpRedaction, Sha256Hex, SigV4 } from "../src/index.js";
+import { ConstantTime, Fingerprint, Hmac, HttpRedaction, MessageDigest, Sha256Hex, SigV4 } from "../src/index.js";
 
 // README: What to provide
 export const CryptoLive: Layer.Layer<Mac.Mac | Digest.Digest> = Layer.mergeAll(
@@ -39,11 +38,11 @@ export const verifyDelivery = (
 
 // README: Hash a message
 export const archiveKey = (window: number, body: Uint8Array): Effect.Effect<string, never, Digest.Digest> =>
-	Hash.digest({ algorithm: "SHA-256", message: [`${window}.`, body], encoding: "hex" });
+	MessageDigest.digest({ algorithm: "SHA-256", message: [`${window}.`, body], encoding: "hex" });
 
 // README: Validate a SHA-256 hex digest
 const checksumLine = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  empty.txt";
-export const published = Schema.decodeUnknownOption(Sha256Hex)(checksumLine.slice(0, 64));
+export const published = Schema.decodeUnknownOption(Sha256Hex.Sha256Hex)(checksumLine.slice(0, 64));
 
 // README: Compare in constant time
 const expectedHex = "9f86d081884c7d65";
@@ -58,13 +57,13 @@ export const checkApiKey = (
 
 // README: Sign an S3 request
 export const readFirstBytes = (
-	credentials: SigV4Credentials,
+	credentials: SigV4.Credentials,
 	host: string,
 	key: string,
 	now: Date,
 ): Effect.Effect<
 	{ readonly url: string; readonly headers: Record<string, string> },
-	SigV4PathError | SigV4EncodingError | CryptoError.CryptoError,
+	SigV4.SigV4PathError | SigV4.SigV4EncodingError | CryptoError.CryptoError,
 	Digest.Digest | Mac.Mac
 > =>
 	SigV4.sign(
@@ -89,12 +88,12 @@ export const plan = (
 	applied: string | undefined,
 	live: unknown,
 	desired: unknown,
-): Effect.Effect<string, FingerprintError, Digest.Digest> =>
+): Effect.Effect<string, Fingerprint.FingerprintError, Digest.Digest> =>
 	Effect.gen(function* () {
 		const decision = Fingerprint.decide({
 			applied,
-			live: yield* Fingerprint.of(live),
-			desired: yield* Fingerprint.of(desired),
+			live: yield* Fingerprint.fromUnknown(live),
+			desired: yield* Fingerprint.fromUnknown(desired),
 		});
 		switch (decision._tag) {
 			case "Apply":
@@ -122,7 +121,7 @@ export const fetchManifest = (
 export const redactedUrl: string = HttpRedaction.url("https://user:pw@registry.test/pkg?token=abc&page=2");
 
 // The AWS documented GET Object example (2013-05-24, the AKIAIOSFODNN7EXAMPLE pair).
-const awsExample: SigV4Credentials = {
+const awsExample: SigV4.Credentials = {
 	accessKeyId: "AKIAIOSFODNN7EXAMPLE",
 	secretAccessKey: Redacted.make("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
 	region: "us-east-1",
@@ -192,7 +191,7 @@ describe("README examples", () => {
 
 			it.effect("plans Apply, Unchanged and Drift from fingerprints", () =>
 				Effect.gen(function* () {
-					const applied = yield* Fingerprint.of({ name: "main", rules: ["a"] });
+					const applied = yield* Fingerprint.fromUnknown({ name: "main", rules: ["a"] });
 					assert.strictEqual(yield* plan(undefined, {}, { name: "main" }), "apply");
 					assert.strictEqual(
 						yield* plan(applied, { rules: ["a"], name: "main" }, { name: "main", rules: ["a"] }),
@@ -220,7 +219,7 @@ describe("README examples", () => {
 	it("decodes a checksum file's upper-case digest to lower case", () => {
 		assert.deepStrictEqual(
 			published,
-			Option.some(Sha256Hex.make("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")),
+			Option.some(Sha256Hex.Sha256Hex.make("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")),
 		);
 	});
 

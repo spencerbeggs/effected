@@ -296,7 +296,7 @@ const dropAfter = <K>(keys: Iterable<K>, keep: number, remove: (key: K) => void)
 
 /**
  * Hand back the work charged since `mark`, and forget the regexps and
- * validations it paid for: a compile that is abandoned and redone (a `GlobSet`
+ * validations it paid for: a compile that is abandoned and redone (a `GlobSet.GlobSet`
  * include that stays whole after its alternatives were built) is charged once,
  * and the redo pays for whatever it builds again.
  */

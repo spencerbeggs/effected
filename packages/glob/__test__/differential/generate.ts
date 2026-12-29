@@ -2,7 +2,7 @@
 // options) from a weighted alphabet of token classes. Pure and deterministic
 // for a seed, so a divergence reproduces from its seed and index.
 
-import type { EngineOptions } from "../../src/internal/minimatch.js";
+import type { EngineOptions } from "../../src/internal/types.js";
 
 export interface Triple {
 	readonly pattern: string;

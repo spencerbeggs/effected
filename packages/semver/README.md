@@ -5,7 +5,7 @@
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org/)
 
-Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas. `SemVer`, `Comparator` and `Range` are `Schema.Class`es, so a version is a validated value with methods on it rather than a string you re-parse at every call site, and each one carries a `FromString` codec that decodes the canonical form and encodes back to it. Parsing is strict: no `v` prefix, no `=` prefix, no leading zeros on numeric identifiers, no partially consumed input. Every failure is a tagged error carrying the offending string and the character position where the grammar gave up. Its one runtime dependency is `@effected/telemetry`, which itself depends only on `effect`, and there is no IO.
+Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas. `SemVer.SemVer`, `Range.Range`, `Comparator.Comparator` and `VersionSpecifier.VersionSpecifier` are `Schema.Class`es, so a version is a validated value with methods on it rather than a string you re-parse at every call site, and each of those four modules has a `FromString` codec that decodes the canonical form and encodes back to it. Parsing is strict: no `v` prefix, no `=` prefix, no leading zeros on numeric identifiers, no partially consumed input. Every failure is a tagged error carrying the offending string and the character position where the grammar gave up. Its one runtime dependency is `@effected/telemetry`, which itself depends only on `effect`, and there is no IO.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, built on stable
 > Effect v4 (`effect` `~4.1.0`) and still in `0.x` development. Stable Effect
@@ -21,7 +21,7 @@ Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas. `SemVer`
 
 ## Why @effected/semver
 
-The version parsers most projects reach for are lenient by default. They coerce `v1.2.3` and `=1.2.3` into a version, then hand back `null` — or throw — when they finally decide something is wrong, leaving you to reconstruct what failed and where. Once parsed, the result is a bag of numbers you stringify to store and re-parse to compare. This package inverts that. The class *is* the schema, so a version field anywhere in your own schemas decodes to a real `SemVer` and re-encodes to its canonical string with no glue code, and the operations you want live on the value you already have.
+The version parsers most projects reach for are lenient by default. They coerce `v1.2.3` and `=1.2.3` into a version, then hand back `null` — or throw — when they finally decide something is wrong, leaving you to reconstruct what failed and where. Once parsed, the result is a bag of numbers you stringify to store and re-parse to compare. This package inverts that. The class *is* the schema, so a version field anywhere in your own schemas decodes to a real `SemVer.SemVer` and re-encodes to its canonical string with no glue code, and the operations you want live on the value you already have.
 
 Failures are `Schema.TaggedError` values you route with `Effect.catchTag`, each one structured rather than stringly: `InvalidVersionError` carries `input` and `position`, `UnsatisfiedRangeError` carries the range *and* every version that was available to match against it. The strictness is deliberate. Coercion is a decision about your data taken inside a library you did not write, and it is where version bugs hide. `Range.intersect` holds the same line: intersecting `^1.0.0` with `^2.0.0` does not quietly hand back a range that matches nothing, it fails with `UnsatisfiableConstraintError` carrying both constraints. Nothing here repairs your input behind your back.
 
@@ -40,6 +40,23 @@ Requires Node.js >=24.11.0.
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 
 `effect` v4 is the only peer dependency, and the one runtime dependency is `@effected/telemetry`, which itself depends only on `effect` — no parser, no polyfill, no platform package rides in behind it. There is no IO here, so there is nothing to provide at the edge either: the whole surface runs under `Effect.runSync`, apart from `VersionCache`, which brings its own layer.
+
+## Modules
+
+The package is six modules, each a namespace of plain functions, constants and types with its main class under the module's own name:
+
+| Module | Main class | Holds |
+| ------ | ---------- | ----- |
+| `SemVer` | `SemVer.SemVer` | exact versions: the parses, ordering, `make`, and the operations on a list of versions |
+| `Range` | `Range.Range` | range expressions: the parses, matching and the range algebra |
+| `Comparator` | `Comparator.Comparator` | one operator applied to one complete version |
+| `VersionDiff` | `VersionDiff.VersionDiff` | the classified difference between two versions |
+| `VersionSpecifier` | `VersionSpecifier.VersionSpecifier` | a dependency specifier of one operator and one version |
+| `VersionCache` | `VersionCache.VersionCache` | a service holding a sorted set of versions, and its layer |
+
+Import them from the root, as below, or by subpath (`import * as SemVer from "@effected/semver/SemVer"`). Rolldown drops the members you do not use either way. Under esbuild, import the subpath to leave them out of your bundle.
+
+A name on its own is the namespace, so a type or a schema field names both parts: `(version: SemVer.SemVer) => ...`, `Schema.Struct({ version: SemVer.SemVer })`.
 
 ## Quick start
 
@@ -60,11 +77,11 @@ console.log(Effect.runSync(program));
 // => ["1.3.0", true, false]
 ```
 
-Instance methods are the canonical API: compare with `a.gt(b)`, `a.compare(b)`, `range.filter(versions)`. Operations with no instance counterpart are dual statics on the owning class, so `Range.satisfies(version, range)` and `version.pipe(Range.satisfies(range))` both typecheck and mean the same thing. For a data-last comparison, derive one from `SemVer.Order`: `Arr.filter(versions, Order.isGreaterThan(SemVer.Order)(floor))`.
+Instance methods are the canonical API: compare with `a.gt(b)`, `a.compare(b)`, `range.filter(versions)`. Operations with no instance counterpart are functions of the module, and those that take two values are dual, so `Range.satisfies(version, range)` and `version.pipe(Range.satisfies(range))` both typecheck and mean the same thing. Two are plain and take their arguments data-first only: `SemVer.groupBy(versions, strategy)` and `VersionDiff.between(a, b)`. For a data-last comparison, derive one from `SemVer.Order`: `Arr.filter(versions, Order.isGreaterThan(SemVer.Order)(floor))`.
 
 ## Versions
 
-`SemVer`'s fields are validated in the schema — non-negative safe integers for the components, well-formed prerelease and build identifiers — so `SemVer.make` cannot produce an invalid version. Use `SemVer.parse` for a string and `SemVer.of(1, 2, 3)` for the positional form.
+`SemVer`'s fields are validated in the schema — non-negative safe integers for the components, well-formed prerelease and build identifiers — so no constructor can produce an invalid version. Use `SemVer.parse` for a string, `SemVer.make(1, 2, 3)` for the positional form, and the class's own `SemVer.SemVer.make({ major, minor, patch, prerelease, build })` when you hold the fields.
 
 ```ts
 import { SemVer } from "@effected/semver";
@@ -87,13 +104,13 @@ console.log(Effect.runSync(program));
 
 Bumping is node-semver compatible: a stable version starts a prerelease of the *next* patch, switching identifiers resets the counter, and the right-most numeric identifier increments wherever it sits (`1.0.0-1.beta` becomes `1.0.0-2.beta`), with `0` appended only when there is none. Build metadata never survives a bump.
 
-Equality follows the spec rather than the string. `Equal.equals` ignores build metadata (§10) and includes prerelease identifiers (§11), and `SemVer` overrides `[Hash.symbol]` to agree with that, so two versions differing only in build metadata are one value in a `HashSet` and one slot in `VersionCache`. `SemVer.Order` sorts by precedence; `SemVer.OrderWithBuild` adds a lexical tiebreak on build metadata when you need a total order over distinct version strings.
+Equality follows the spec rather than the string. `Equal.equals` ignores build metadata (§10) and includes prerelease identifiers (§11), and `SemVer.SemVer` implements `Hash` to agree with that, so two versions differing only in build metadata are one value in a `HashSet` and one slot in `VersionCache`. `SemVer.Order` sorts by precedence; `SemVer.OrderWithBuild` adds a lexical tiebreak on build metadata when you need a total order over distinct version strings.
 
-Collection operations are statics: `sort`, `rsort`, `max`, `min`, `groupBy` (by major, minor or patch), `latestByMajor` and `latestByMinor`.
+The collection operations are functions of the module: `sort`, `rsort`, `max`, `min`, `groupBy` (by major, minor or patch), `latestByMajor` and `latestByMinor`.
 
 ## Ranges and comparators
 
-A `Range` is a union (OR) of comparator sets (AND). Parsing accepts the node-semver dialect — hyphen ranges, X-ranges, tilde, caret and `||` — desugars it into primitive comparators and normalizes the result. A `Comparator` is one operator applied to one complete version, with no wildcards and no sugar; that vocabulary belongs to `Range`.
+A `Range.Range` is a union (OR) of comparator sets (AND). Parsing accepts the node-semver dialect — hyphen ranges, X-ranges, tilde, caret and `||` — desugars it into primitive comparators and normalizes the result. A `Comparator.Comparator` is one operator applied to one complete version, with no wildcards and no sugar; that vocabulary belongs to `Range`.
 
 ```ts
 import { Range, SemVer } from "@effected/semver";
@@ -103,21 +120,21 @@ const program = Effect.gen(function* () {
   const caret = yield* Range.parse("^1.0.0");
   const floor = yield* Range.parse(">=1.5.0");
   const both = yield* Range.intersect(caret, floor);
-  const versions = [SemVer.of(1, 2, 0), SemVer.of(1, 6, 0), SemVer.of(2, 0, 0)];
-  return [both.test(SemVer.of(1, 6, 0)), caret.filter(versions).map((v) => v.toString())] as const;
+  const versions = [SemVer.make(1, 2, 0), SemVer.make(1, 6, 0), SemVer.make(2, 0, 0)];
+  return [both.test(SemVer.make(1, 6, 0)), caret.filter(versions).map((v) => v.toString())] as const;
 });
 
 console.log(Effect.runSync(program));
 // => [true, ["1.2.0", "1.6.0"]]
 ```
 
-Matching implements node-semver's prerelease restriction: a prerelease version satisfies a set only when some comparator in that set carries a prerelease on the same `major.minor.patch` tuple. That is what keeps `^1.2.3` from unexpectedly matching `1.2.4-alpha`. Pass `Range.parse(input, { includePrerelease: true })` (also accepted by `Range.parseResult` and `VersionCache.resolveString`) to lift that rule: wildcard floors are lowered to their first prerelease (`^1.2` becomes `>=1.2.0-0 <2.0.0-0`) and the parsed `Range` records the choice in its `includePrerelease` field, so every matcher built on it honours it. `Range.FromString` cannot carry the flag; the struct form round-trips it.
+Matching implements node-semver's prerelease restriction: a prerelease version satisfies a set only when some comparator in that set carries a prerelease on the same `major.minor.patch` tuple. That is what keeps `^1.2.3` from unexpectedly matching `1.2.4-alpha`. Pass `Range.parse(input, { includePrerelease: true })` (also accepted by `Range.parseResult` and the cache's `resolveString`) to lift that rule: wildcard floors are lowered to their first prerelease (`^1.2` becomes `>=1.2.0-0 <2.0.0-0`) and the parsed range records the choice in its `includePrerelease` field, so every matcher built on it honours it. `Range.FromString` cannot carry the flag; the struct form round-trips it.
 
 The range algebra is `union`, `intersect`, `isSubset`, `equivalent` and `simplify`. `isSubset` is a deliberate conservative approximation: it can report `false` for a range that is technically a subset, when the sub-range straddles comparator-set boundaries in the sup-range. False negatives are safe, because all they do is decline a simplification.
 
 ## Comparing two versions
 
-`VersionDiff.between(a, b)` classifies a change and carries the signed component deltas. It is a `Schema.TaggedClass`, so a diff serializes as cleanly as it computes.
+`VersionDiff.between(a, b)` classifies a change and carries the signed component deltas. The result is a `Schema.TaggedClass`, so a diff serializes as cleanly as it computes.
 
 ```ts
 import { SemVer, VersionDiff } from "@effected/semver";
@@ -138,15 +155,15 @@ console.log(Effect.runSync(program));
 
 ## Version cache
 
-`VersionCache` is a `Context.Service` over a sorted, deduplicated set of versions — pure state in a `Ref`, no IO. Reach for it when you hold a list of published versions and a range to resolve against them.
+`VersionCache.VersionCache` is a `Context.Service` over a sorted, deduplicated set of versions — pure state in a `Ref`, no IO. Reach for it when you hold a list of published versions and a range to resolve against them.
 
 ```ts
 import { SemVer, VersionCache } from "@effected/semver";
 import { Effect } from "effect";
 
 const program = Effect.gen(function* () {
-  const cache = yield* VersionCache;
-  yield* cache.load([SemVer.of(1, 0, 0), SemVer.of(1, 4, 2), SemVer.of(2, 0, 0)]);
+  const cache = yield* VersionCache.VersionCache;
+  yield* cache.load([SemVer.make(1, 0, 0), SemVer.make(1, 4, 2), SemVer.make(2, 0, 0)]);
   const latest = yield* cache.latest();
   const resolved = yield* cache.resolveString("^1.0.0");
   return [latest.toString(), resolved.toString()] as const;
@@ -160,19 +177,20 @@ The two kinds of absence stay apart. `next` and `prev` fail with `VersionNotFoun
 
 ## Errors
 
-Every failure is a `Schema.TaggedError` routed with `Effect.catchTag`, carrying structured fields. The `message` getter is derived from those fields, never stored.
+Every failure is a `Schema.TaggedError` routed with `Effect.catchTag`, carrying structured fields. Each error class lives in the module that raises it, such as `SemVer.InvalidVersionError`. The `message` getter is derived from those fields, never stored.
 
 | Tag | Raised by | Carries |
 | --- | --------- | ------- |
 | `InvalidVersionError` | `SemVer.parse` | `input`, and the `position` where the grammar failed |
 | `InvalidComparatorError` | `Comparator.parse` | `input`, `position` |
-| `InvalidRangeError` | `Range.parse`, `VersionCache.resolveString` | `input`, `position` |
+| `InvalidRangeError` | `Range.parse`, the cache's `resolveString` | `input`, `position` |
+| `InvalidVersionSpecifierError` | `VersionSpecifier.parse` | `input` |
 | `UnsatisfiableConstraintError` | `Range.intersect` | `constraints`, the ranges whose intersection is empty |
-| `EmptyCacheError` | `VersionCache.latest`, `VersionCache.oldest` | nothing; the cache is empty |
-| `VersionNotFoundError` | `VersionCache.diff`, `next`, `prev` | `version`, the pivot that is not cached |
-| `UnsatisfiedRangeError` | `VersionCache.resolve`, `resolveString` | `range`, plus `available`, the versions that were there to match |
+| `EmptyCacheError` | the cache's `latest` and `oldest` | nothing; the cache is empty |
+| `VersionNotFoundError` | the cache's `diff`, `next` and `prev` | `version`, the pivot that is not cached |
+| `UnsatisfiedRangeError` | the cache's `resolve` and `resolveString` | `range`, plus `available`, the versions that were there to match |
 
-The `FromString` codecs report the same failures through a generic `Schema` parse error carrying the same message, so schema decoding and the `parse` statics never disagree about what is valid.
+The `FromString` codecs report the same failures through a generic `Schema` parse error carrying the same message, so schema decoding and the `parse` functions never disagree about what is valid.
 
 ```ts
 import { SemVer } from "@effected/semver";
@@ -187,13 +205,14 @@ console.log(Effect.runSync(program));
 
 ## Features
 
-- `SemVer` — the version model: schema-validated fields, `parse` / `of` / `make` construction, bumping through `version.bump`, comparison as instance methods and dual statics, spec-correct `Equal` and `Hash`, and the collection statics (`sort`, `max`, `groupBy`, `latestByMajor`, …).
+- `SemVer` — the version model: schema-validated fields, `parse` and `make`, bumping through `version.bump`, comparison as instance methods and an `Order`, spec-correct `Equal` and `Hash`, and the collection functions (`sort`, `max`, `groupBy`, `latestByMajor`, …).
 - `Comparator` — a single operator-plus-version constraint, and the primitive that range sugar desugars into.
 - `Range` — the node-semver range dialect parsed into normalized comparator sets, with matching (`test`, `filter`, `maxSatisfying`, `minSatisfying`) and algebra (`union`, `intersect`, `isSubset`, `equivalent`, `simplify`).
 - `VersionDiff` — the classified difference between two versions with signed component deltas, serializable as a tagged class.
 - `VersionCache` — a sorted in-memory version set with range resolution and neighbor navigation, provided by `VersionCache.layer`.
-- `SemVer.FromString`, `Comparator.FromString`, `Range.FromString` — codecs between the canonical strings and the models, usable as fields inside your own schemas.
-- Seven tagged errors, each carrying the structured payload a caller needs to report what actually went wrong.
+- `VersionSpecifier` — a dependency specifier of one operator and one version, whose `withVersion` swaps the version and keeps the operator as written.
+- `SemVer.FromString`, `Comparator.FromString`, `Range.FromString`, `VersionSpecifier.FromString` — codecs between the canonical strings and the models, usable as fields inside your own schemas.
+- Eight tagged errors, each carrying the structured payload a caller needs to report what actually went wrong.
 
 ## License
 

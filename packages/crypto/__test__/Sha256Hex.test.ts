@@ -1,16 +1,16 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
 import { Digest } from "effect/crypto";
-import { Sha256Hex } from "../src/Sha256Hex.js";
+import * as Sha256Hex from "../src/Sha256Hex.js";
 
 /** SHA-256 of the empty string, the digest every case below spells. */
 const LOWER = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 const UPPER = LOWER.toUpperCase();
 const MIXED = [...LOWER].map((char, index) => (index % 2 === 0 ? char.toUpperCase() : char)).join("");
 
-const decode = Schema.decodeUnknownEffect(Sha256Hex);
-const encode = Schema.encodeEffect(Sha256Hex);
-const decodeOption = Schema.decodeUnknownOption(Sha256Hex);
+const decode = Schema.decodeUnknownEffect(Sha256Hex.Sha256Hex);
+const encode = Schema.encodeEffect(Sha256Hex.Sha256Hex);
+const decodeOption = Schema.decodeUnknownOption(Sha256Hex.Sha256Hex);
 
 describe("Sha256Hex", () => {
 	it("spells the fixtures as the case each test claims", () => {
@@ -80,10 +80,10 @@ describe("Sha256Hex", () => {
 	);
 
 	it("make takes the lower-case form and refuses any other", () => {
-		assert.strictEqual(Sha256Hex.make(LOWER), LOWER);
-		assert.throws(() => Sha256Hex.make(UPPER));
-		assert.isTrue(Schema.is(Sha256Hex)(LOWER));
-		assert.isFalse(Schema.is(Sha256Hex)(UPPER));
+		assert.strictEqual(Sha256Hex.Sha256Hex.make(LOWER), LOWER);
+		assert.throws(() => Sha256Hex.Sha256Hex.make(UPPER));
+		assert.isTrue(Schema.is(Sha256Hex.Sha256Hex)(LOWER));
+		assert.isFalse(Schema.is(Sha256Hex.Sha256Hex)(UPPER));
 	});
 
 	it.effect("decodes core Digest.digestHex output unchanged", () =>
@@ -96,7 +96,7 @@ describe("Sha256Hex", () => {
 	);
 
 	it("publishes a unicode pattern in its JSON Schema", () => {
-		const document = Schema.toJsonSchemaDocument(Sha256Hex);
+		const document = Schema.toJsonSchemaDocument(Sha256Hex.Sha256Hex);
 		// The pattern pins the length; no minLength/maxLength pair is published beside it.
 		assert.deepStrictEqual<unknown>(document.schema, {
 			type: "string",

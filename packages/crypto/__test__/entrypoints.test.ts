@@ -13,25 +13,18 @@ const specifiersOf = (file: string): ReadonlyArray<string> => ModuleGraph.specif
 const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".ts" }).modules;
 
 describe("root entrypoint", () => {
-	it("exports the public surface and nothing from src/internal", async () => {
+	it("exports one namespace per module and nothing from src/internal", async () => {
 		const main = await import("../src/index.js");
 		assert.deepStrictEqual(Object.keys(main).sort(), [
 			"ConstantTime",
-			"DriftApply",
 			"DriftDecision",
-			"DriftDetected",
-			"DriftUnchanged",
 			"Fingerprint",
-			"FingerprintError",
-			"Hash",
 			"Hmac",
 			"HttpRedaction",
+			"MessageDigest",
 			"Sha256Hex",
 			"SigV4",
-			"SigV4EncodingError",
-			"SigV4PathError",
 			"StableJson",
-			"StableJsonError",
 		]);
 		const reexported = specifiersOf(resolve(SRC, "index.ts"));
 		assert.isTrue(reexported.length > 0);

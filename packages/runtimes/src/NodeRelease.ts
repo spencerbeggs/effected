@@ -1,6 +1,6 @@
 // A published Node.js release.
 
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import type * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -36,9 +36,9 @@ import { isLtsPhase } from "./NodeSchedule.js";
  */
 export class NodeRelease extends Schema.Class<NodeRelease>("NodeRelease")({
 	/** The released version. */
-	version: SemVer,
+	version: SemVer.SemVer,
 	/** The npm version bundled with it. */
-	npm: SemVer,
+	npm: SemVer.SemVer,
 	/** When it was published. */
 	date: Schema.DateTimeUtc,
 }) {

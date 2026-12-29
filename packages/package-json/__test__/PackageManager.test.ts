@@ -9,7 +9,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { CorepackIntegrityHash, IntegrityHash } from "@effected/npm";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import { Effect, Option, Result, Schema } from "effect";
 import { PackageManager } from "../src/PackageManager.js";
 

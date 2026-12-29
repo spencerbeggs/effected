@@ -1,7 +1,8 @@
 import { posix } from "node:path";
 import type { VersioningConfig } from "@effected/pnpm";
 import { PnpmSettings } from "@effected/pnpm";
-import { InvalidVersionError, Range, SemVer } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
+import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { WorkspaceRootNotFoundError } from "@effected/workspaces";
 import { WorkspaceDiscovery, WorkspaceDiscoveryError, WorkspacePackage } from "@effected/workspaces";
@@ -65,7 +66,7 @@ type AssembleError =
 	| UnknownPackageError
 	| AmbiguousPackageError
 	| ChangesetConfigError
-	| InvalidVersionError
+	| SemVer.InvalidVersionError
 	| SnapshotPreModeError
 	| SnapshotTemplateError
 	| VersioningError;
@@ -136,7 +137,7 @@ const snapshotSuffix = (
 	return filled;
 };
 
-const parseVersion = (version: string): SemVer => {
+const parseVersion = (version: string): SemVer.SemVer => {
 	const parsed = SemVer.parseResult(cleanVersion(version));
 	if (Result.isFailure(parsed)) throw new Halt(parsed.failure);
 	return parsed.success;
@@ -238,7 +239,7 @@ const groupError = (
 /** `n` in a `-<tag>.<n>` prerelease, plus one: the number the next pre-release takes. */
 const nextPreNumber = (version: string): number => {
 	const number = parseVersion(version).prerelease[1] ?? -1;
-	if (typeof number !== "number") throw new Halt(new InvalidVersionError({ input: version }));
+	if (typeof number !== "number") throw new Halt(new SemVer.InvalidVersionError({ input: version }));
 	return number + 1;
 };
 
@@ -426,7 +427,7 @@ export class PlannedRelease extends Schema.Class<PlannedRelease>("PlannedRelease
  *   single leading `v` are dropped, so `v1.0.0` bumps to `1.0.1` and is still
  *   reported as `v1.0.0`, and a `v` before a version in a range is accepted.
  * - A bump a prerelease is already heading for completes it, as `semver.inc`
- *   does: a `major` of `2.0.0-rc.1` is `2.0.0`, where `SemVerBump` answers
+ *   does: a `major` of `2.0.0-rc.1` is `2.0.0`, where `SemVer.Bump` answers
  *   `3.0.0`.
  * - The options `bumpVersionsWithWorkspaceProtocolOnly` and
  *   `___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH.updateInternalDependents`
@@ -645,7 +646,7 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 		| UnknownPackageError
 		| AmbiguousPackageError
 		| ChangesetConfigError
-		| InvalidVersionError
+		| SemVer.InvalidVersionError
 		| SnapshotPreModeError
 		| SnapshotTemplateError
 		| VersioningError
@@ -744,7 +745,7 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 	static edits(
 		plan: ReleasePlan,
 		input: { readonly packages: ReadonlyArray<WorkspacePackage>; readonly config: ChangesetConfig },
-	): Result.Result<ReleaseEdits, MissingPackageError | InvalidVersionError | AmbiguousPackageError> {
+	): Result.Result<ReleaseEdits, MissingPackageError | SemVer.InvalidVersionError | AmbiguousPackageError> {
 		return computeEdits(plan, input);
 	}
 
@@ -804,7 +805,10 @@ export class ReleasePlan extends Schema.Class<ReleasePlan>("ReleasePlan")({
 	static breakingFloors(
 		plan: ReleasePlan,
 		input: { readonly packages: ReadonlyArray<WorkspacePackage>; readonly config: ChangesetConfig },
-	): Result.Result<ReadonlyArray<BreakingFloor>, MissingPackageError | InvalidVersionError | AmbiguousPackageError> {
+	): Result.Result<
+		ReadonlyArray<BreakingFloor>,
+		MissingPackageError | SemVer.InvalidVersionError | AmbiguousPackageError
+	> {
 		return computeBreakingFloors(plan, input.packages, input.config);
 	}
 
@@ -1224,7 +1228,7 @@ const assembleOrHalt = (input: {
 	 * stays `v1.3.0`), over every member with a version; the first of equals wins.
 	 */
 	const highestVersion = (group: ReadonlyArray<string>): string | undefined => {
-		let highest: { readonly parsed: SemVer; readonly written: string } | undefined;
+		let highest: { readonly parsed: SemVer.SemVer; readonly written: string } | undefined;
 		for (const name of group) {
 			const version = byName.get(name)?.version;
 			if (version === undefined) continue;

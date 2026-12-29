@@ -5,7 +5,8 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { formatVersion } from "./internal/grammar.js";
-import { SemVer } from "./SemVer.js";
+import { inspectAsString } from "./internal/inspect.js";
+import * as SemVer from "./SemVer.js";
 
 /**
  * Indicates that a string is not exactly one operator followed by one
@@ -34,8 +35,8 @@ const OPERATORS = [">=", "<=", "^", "~", ">", "<", "="] as const;
 
 /**
  * A dependency specifier that is one operator and one complete version:
- * `1.2.3`, `^1.2.3`, `~1.2.3`, `>=1.2.3`, and so on. Unlike a `Range`, it
- * keeps the operator as written (a caret stays a caret) and refuses anything
+ * `1.2.3`, `^1.2.3`, `~1.2.3`, `>=1.2.3`, and so on. Unlike a
+ * `Range.Range`, it keeps the operator as written (a caret stays a caret) and refuses anything
  * compound, partial or padded, so a caller can rewrite the version without
  * ever dropping part of a range.
  *
@@ -52,92 +53,23 @@ const OPERATORS = [">=", "<=", "^", "~", ">", "<", "="] as const;
  *
  * const parsed = VersionSpecifier.parseResult("^1.2.3");
  * if (Result.isSuccess(parsed)) {
- *   console.log(parsed.success.withVersion(SemVer.of(2, 0, 0)).toString());
+ *   console.log(parsed.success.withVersion(SemVer.make(2, 0, 0)).toString());
  *   // => "^2.0.0"
  * }
  * ```
  *
  * @public
  */
-export class VersionSpecifier extends Schema.Class<VersionSpecifier>("VersionSpecifier")({
-	/** The operator as written; `""` means a bare version. */
-	operator: Schema.Literals(["", "^", "~", ">=", ">", "<=", "<", "="]),
-	/** The one version the operator applies to. */
-	version: SemVer,
-}) {
-	// ── Schema ──────────────────────────────────────────────────────────
-
-	/**
-	 * Schema transformation between the specifier string (e.g. `"^1.2.3"`)
-	 * and {@link VersionSpecifier}.
-	 */
-	static readonly FromString: Schema.Codec<VersionSpecifier, string> = Schema.String.pipe(
-		Schema.decodeTo(
-			VersionSpecifier,
-			SchemaTransformation.transformEffect({
-				decode: (input: string) => {
-					const result = VersionSpecifier.parseResult(input);
-					return Result.isSuccess(result)
-						? Effect.succeed({
-								operator: result.success.operator,
-								version: {
-									major: result.success.version.major,
-									minor: result.success.version.minor,
-									patch: result.success.version.patch,
-									prerelease: result.success.version.prerelease,
-									build: result.success.version.build,
-								},
-							})
-						: Effect.fail(new SchemaIssue.InvalidValue({ message: result.failure.message }, input));
-				},
-				encode: (parts) => Effect.succeed(`${parts.operator}${formatVersion(parts.version)}`),
-			}),
-		),
-	);
-
-	// ── Construction ────────────────────────────────────────────────────
-
-	/**
-	 * Parse a specifier string synchronously, returning a `Result`.
-	 *
-	 * @remarks
-	 * Strips the longest matching operator, then requires the remainder to be
-	 * one exact version with no surrounding whitespace. {@link VersionSpecifier.parse}
-	 * is defined in terms of this function.
-	 *
-	 * @param input - the specifier string to parse
-	 * @returns a `Result` succeeding with the parsed {@link VersionSpecifier},
-	 * or failing with {@link InvalidVersionSpecifierError}.
-	 */
-	static parseResult(input: string): Result.Result<VersionSpecifier, InvalidVersionSpecifierError> {
-		const operator = OPERATORS.find((op) => input.startsWith(op)) ?? "";
-		const rest = input.slice(operator.length);
-		if (!SemVer.isValid(rest)) {
-			return Result.fail(new InvalidVersionSpecifierError({ input }));
-		}
-		const version = SemVer.parseResult(rest);
-		return Result.isSuccess(version)
-			? Result.succeed(VersionSpecifier.make({ operator, version: version.success }))
-			: Result.fail(new InvalidVersionSpecifierError({ input }));
-	}
-
-	/**
-	 * Parse a specifier string. Defined in terms of
-	 * {@link VersionSpecifier.parseResult}.
-	 *
-	 * @param input - the specifier string to parse
-	 * @returns the parsed {@link VersionSpecifier}. Fails with
-	 * {@link InvalidVersionSpecifierError}.
-	 */
-	static readonly parse = Effect.fn("effected.semver.VersionSpecifier.parse")(
-		(input: string) => Effect.fromResult(VersionSpecifier.parseResult(input)),
-		SpanSeal.seal,
-	);
-
-	// ── Instance ────────────────────────────────────────────────────────
-
+export class VersionSpecifier extends /* @__PURE__ */ inspectAsString(
+	Schema.Class<VersionSpecifier>("VersionSpecifier")({
+		/** The operator as written; `""` means a bare version. */
+		operator: Schema.Literals(["", "^", "~", ">=", ">", "<=", "<", "="]),
+		/** The one version the operator applies to. */
+		version: SemVer.SemVer,
+	}),
+) {
 	/** A specifier with the same operator and a different version. */
-	withVersion(next: SemVer): VersionSpecifier {
+	withVersion(next: SemVer.SemVer): VersionSpecifier {
 		return VersionSpecifier.make({ operator: this.operator, version: next });
 	}
 
@@ -145,9 +77,75 @@ export class VersionSpecifier extends Schema.Class<VersionSpecifier>("VersionSpe
 	override toString(): string {
 		return `${this.operator}${this.version.toString()}`;
 	}
-
-	/** @internal */
-	[Symbol.for("nodejs.util.inspect.custom")](): string {
-		return this.toString();
-	}
 }
+
+/**
+ * Schema transformation between the specifier string (e.g. `"^1.2.3"`)
+ * and {@link VersionSpecifier.VersionSpecifier}.
+ *
+ * @public
+ */
+export const FromString: Schema.Codec<VersionSpecifier, string> = Schema.String.pipe(
+	Schema.decodeTo(
+		VersionSpecifier,
+		SchemaTransformation.transformEffect({
+			decode: (input: string) => {
+				const result = parseResult(input);
+				return Result.isSuccess(result)
+					? Effect.succeed({
+							operator: result.success.operator,
+							version: {
+								major: result.success.version.major,
+								minor: result.success.version.minor,
+								patch: result.success.version.patch,
+								prerelease: result.success.version.prerelease,
+								build: result.success.version.build,
+							},
+						})
+					: Effect.fail(new SchemaIssue.InvalidValue({ message: result.failure.message }, input));
+			},
+			encode: (parts) => Effect.succeed(`${parts.operator}${formatVersion(parts.version)}`),
+		}),
+	),
+);
+
+/**
+ * Parse a specifier string synchronously, returning a `Result`.
+ *
+ * @remarks
+ * Strips the longest matching operator, then requires the remainder to be
+ * one exact version with no surrounding whitespace. {@link VersionSpecifier.parse}
+ * is defined in terms of this function.
+ *
+ * @param input - the specifier string to parse
+ * @returns a `Result` succeeding with the parsed {@link VersionSpecifier.VersionSpecifier},
+ * or failing with {@link VersionSpecifier.InvalidVersionSpecifierError}.
+ *
+ * @public
+ */
+export function parseResult(input: string): Result.Result<VersionSpecifier, InvalidVersionSpecifierError> {
+	const operator = OPERATORS.find((op) => input.startsWith(op)) ?? "";
+	const rest = input.slice(operator.length);
+	if (!SemVer.isValid(rest)) {
+		return Result.fail(new InvalidVersionSpecifierError({ input }));
+	}
+	const version = SemVer.parseResult(rest);
+	return Result.isSuccess(version)
+		? Result.succeed(VersionSpecifier.make({ operator, version: version.success }))
+		: Result.fail(new InvalidVersionSpecifierError({ input }));
+}
+
+/**
+ * Parse a specifier string. Defined in terms of
+ * {@link VersionSpecifier.parseResult}.
+ *
+ * @param input - the specifier string to parse
+ * @returns the parsed {@link VersionSpecifier.VersionSpecifier}. Fails with
+ * {@link VersionSpecifier.InvalidVersionSpecifierError}.
+ *
+ * @public
+ */
+export const parse = Effect.fn("effected.semver.VersionSpecifier.parse")(
+	(input: string) => Effect.fromResult(parseResult(input)),
+	SpanSeal.seal,
+);

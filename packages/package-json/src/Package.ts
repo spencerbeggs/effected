@@ -6,8 +6,7 @@
 // `@effected/npm` resolver contracts.
 
 import { CatalogResolver, DependencySpecifier, WorkspaceResolver } from "@effected/npm";
-import type { InvalidVersionError } from "@effected/semver";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Effect from "effect/Effect";
@@ -346,8 +345,8 @@ export class Package extends Schema.Class<Package>("Package")({
 
 	/** Set the version from a string. Fails with `InvalidVersionError`. Dual API. */
 	static readonly setVersion: {
-		(version: string): (pkg: Package) => Effect.Effect<Package, InvalidVersionError>;
-		(pkg: Package, version: string): Effect.Effect<Package, InvalidVersionError>;
+		(version: string): (pkg: Package) => Effect.Effect<Package, SemVer.InvalidVersionError>;
+		(pkg: Package, version: string): Effect.Effect<Package, SemVer.InvalidVersionError>;
 	} = Fn.dual(
 		2,
 		Effect.fn("effected.package_json.Package.setVersion")(function* (pkg: Package, version: string) {

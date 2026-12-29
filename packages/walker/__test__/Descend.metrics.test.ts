@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { GlobPattern } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import { MetricSnapshot } from "@effected/testing";
 import { Effect } from "effect";
 import { descend, descendEntries } from "../src/Descend.js";

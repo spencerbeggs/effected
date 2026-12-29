@@ -7,7 +7,7 @@ import type { SourceRange } from "./SourceRange.js";
  * its start (`line`, `character`, zero-based).
  *
  * @remarks
- * The positional core of every kit diagnostic. `JsoncParseErrorDetail`
+ * The positional core of every kit diagnostic. `Jsonc.ParseErrorDetail`
  * satisfies it, and so do `YamlDiagnostic`, `TomlDiagnostic`,
  * `MarkdownDiagnostic` and `YamlToken`. {@link LineIndex.LineIndex.locationOf} builds
  * one from a range.
@@ -27,7 +27,7 @@ export interface SourceLocation extends SourceRange, SourcePosition {}
  * already share, so a consumer (an LSP server, a CLI printing annotations, a
  * lint host) can be written once over any of them. `YamlDiagnostic`,
  * `TomlDiagnostic` and `MarkdownDiagnostic` satisfy it as they stand.
- * `JsoncParseErrorDetail` carries no `message`, so it satisfies
+ * `Jsonc.ParseErrorDetail` carries no `message`, so it satisfies
  * {@link SourceLocation} only.
  *
  * `Code` narrows the code union for a consumer that knows which package the

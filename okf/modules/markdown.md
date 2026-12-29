@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:13:09Z
+  at: 2026-12-29T16:46:57Z
 x-okfit-integrity:
   generated:
-    body: 7477bac5ccb50696
+    body: b6eb41c784fa3241
 ---
 
 # `@effected/markdown`
@@ -552,7 +552,7 @@ reported[^issue-1189][^footnote-unresolved-tests].
 Every lookup that can miss returns `Option`
 ([lookups return Option](../conventions/lookups-return-option.md)): `find`, `firstSection`,
 `sectionByHeading` and the `frontmatter` getter, matching the sibling format
-packages' tree lookups (`JsoncNode.find`, `YamlNode.find`). A derived getter
+packages' tree lookups (the `find` of `JsoncNode.JsoncNode`, `YamlNode.find`). A derived getter
 counts as a lookup, not a data field, because it recomputes from the tree on
 each access; the optional fields of the node classes themselves keep mdast's
 `T | undefined` shape, since they are data. The rule reaches inside a

@@ -37,6 +37,8 @@ sources:
     resource: ../../__test__/exports-case.test.ts
   - id: bundle-budgets
     resource: ../../__test__/bundle-budgets.test.ts
+  - id: span-scanner
+    resource: ../../lib/scripts/span-index.ts
   - id: expand-wildcards
     resource: ../../packages/bundler/src/entries/expand-wildcards.ts
   - id: effect-equal
@@ -45,10 +47,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T04:33:50Z
+  at: 2026-12-29T17:09:53Z
 x-okfit-integrity:
   generated:
-    body: b1eed850b388ca5a
+    body: f4f317d7406ffb44
 ---
 
 # A converted package publishes one namespace per module
@@ -91,6 +93,13 @@ is stable and conversions follow it.
   name, so a caller reaches it through that module's
   namespace.[^owner-layout-ruling] A type that `internal/` names may be declared
   there too, and is re-exported the same way.
+- Declare a class that two modules reach into, or build through a function that is
+  not public, under `src/internal/`, beside that function. When the
+  function needs a `#private` field, a `static {}` block in the class hands it
+  over, as in `glob`'s `internal/pattern.ts`. When it only skips validation, no
+  such block is needed, as in `jsonc`'s `internal/node.ts`.
+- A namespace publishes every export of its module, one tagged `@internal`
+  included. Keep such a function under `src/internal/`.
 - A module makes no other re-export, and a name has one home: one module
   re-exports it. A file that is neither a module nor an entry file, in any
   folder of `src/`, re-exports nothing.[^module-re-exports]
@@ -298,6 +307,11 @@ Root tests, run by `pnpm vitest run --project effected`:
 - `__test__/effect-subpath-imports.test.ts`: kit source
   [imports Effect modules by subpath](effect-modules-by-subpath.md).
 
+`pnpm spans:check` holds one form of the subpath rule: the type of an instrument
+family is written through a namespace import of its kit module's subpath, as in
+`satisfies HttpMetrics.Instruments`. A bare imported type is a
+violation.[^span-scanner]
+
 `__test__/bundle-budgets.test.ts` holds a set of one-member consumers to the
 sizes in `lib/configs/bundle-budgets.json`, one per bundler. An entry's `absent`
 lists strings of code the member does not use, which the bundle must not hold
@@ -341,7 +355,8 @@ No gate checks these rules. Review holds them:
   others.
 - Each function is declared under its public name.
 - Names follow the [naming ruleset](naming-ruleset.md).
-- Kit source imports a converted kit package by module subpath.
+- Kit source imports a converted kit package by module subpath. The span
+  scanner checks the type of an instrument family and nothing else.
 - A module behind `./node` or `./bun` that supplies a main-entry service's layer
   takes the prefix.
 - A module file name does not collide with an export of Effect's root, unless
@@ -371,6 +386,7 @@ No gate checks these rules. Review holds them:
     `HEAVY`.
 [^exports-case]: `__test__/exports-case.test.ts`: its header.
 [^bundle-budgets]: `__test__/bundle-budgets.test.ts`: its header.
+[^span-scanner]: `lib/scripts/span-index.ts`: `resolveFamilies`.
 [^expand-wildcards]: `packages/bundler/src/entries/expand-wildcards.ts`:
     `expandWildcardExports`.
 [^effect-equal]: `.repos/effect/packages/effect/src/Equal.ts`: `symbol` and the

@@ -6,7 +6,7 @@
 // there is no cap to get wrong. It is bounded by depth, by a visited-directory
 // budget, and by an unconditional node_modules / .git prune.
 
-import type { GlobPattern } from "@effected/glob";
+import type * as GlobPattern from "@effected/glob/GlobPattern";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -36,8 +36,8 @@ export interface EnumerateOptions {
 	readonly maxDepth?: number;
 }
 
-/** Strip a trailing slash from `GlobPattern.enumerationPrefix` to get a relative directory. */
-const baseOf = (pattern: GlobPattern): string => pattern.enumerationPrefix.replace(/\/$/, "");
+/** Strip a trailing slash from `GlobPattern.GlobPattern.enumerationPrefix` to get a relative directory. */
+const baseOf = (pattern: GlobPattern.GlobPattern): string => pattern.enumerationPrefix.replace(/\/$/, "");
 
 /**
  * Enumerate the workspace directories a membership selects.

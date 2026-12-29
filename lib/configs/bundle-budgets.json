@@ -25,26 +25,75 @@
 	{
 		"package": "@effected/semver",
 		"entry": ".",
-		"member": "SemVer",
+		"member": "SemVer.parse",
 		"marker": "effected.semver.SemVer.parse",
-		"rolldown": 10000,
-		"esbuild": 9500
+		"absent": {
+			"rolldown": ["Expected an exact SemVer 2.0.0 version string", "effected.semver.Range.parse"]
+		},
+		"rolldown": 7500,
+		"esbuild": 10000
+	},
+	{
+		"package": "@effected/semver",
+		"entry": "./SemVer",
+		"member": "parse",
+		"marker": "effected.semver.SemVer.parse",
+		"absent": {
+			"rolldown": ["Expected an exact SemVer 2.0.0 version string"],
+			"esbuild": ["Expected an exact SemVer 2.0.0 version string"]
+		},
+		"rolldown": 7500,
+		"esbuild": 7500
 	},
 	{
 		"package": "@effected/jsonc",
 		"entry": ".",
 		"member": "Jsonc.parse",
 		"marker": "effected.jsonc.Jsonc.parse",
-		"rolldown": 19000,
-		"esbuild": 19000
+		"absent": {
+			"rolldown": [
+				"effected.jsonc.Jsonc.stringify",
+				"effected.jsonc.JsoncFingerprint.canonicalize",
+				"JSONC stringify failed"
+			]
+		},
+		"rolldown": 12000,
+		"esbuild": 19500
+	},
+	{
+		"package": "@effected/jsonc",
+		"entry": "./Jsonc",
+		"member": "parse",
+		"marker": "effected.jsonc.Jsonc.parse",
+		"absent": {
+			"rolldown": ["effected.jsonc.Jsonc.stringify", "JSONC stringify failed"],
+			"esbuild": ["effected.jsonc.Jsonc.stringify", "JSONC stringify failed"]
+		},
+		"rolldown": 12000,
+		"esbuild": 16500
 	},
 	{
 		"package": "@effected/glob",
 		"entry": ".",
 		"member": "GlobPattern.compile",
 		"marker": "effected.glob.GlobPattern.compile",
-		"rolldown": 50500,
-		"esbuild": 49500
+		"absent": {
+			"rolldown": ["effected.glob.GlobSet.compile", "[$&]"]
+		},
+		"rolldown": 50000,
+		"esbuild": 50000
+	},
+	{
+		"package": "@effected/glob",
+		"entry": "./GlobPattern",
+		"member": "compile",
+		"marker": "effected.glob.GlobPattern.compile",
+		"absent": {
+			"rolldown": ["[$&]"],
+			"esbuild": ["[$&]"]
+		},
+		"rolldown": 50000,
+		"esbuild": 49000
 	},
 	{
 		"package": "@effected/manifest",
@@ -171,5 +220,51 @@
 		},
 		"rolldown": 47000,
 		"esbuild": 52000
+	},
+	{
+		"package": "@effected/http",
+		"entry": ".",
+		"member": "ResponseBody.readLimited",
+		"marker": "effected.http.ResponseBody.readLimited",
+		"absent": {
+			"rolldown": ["effected.http.ResponseBody.readLimitedText", "status_class"]
+		},
+		"rolldown": 3500,
+		"esbuild": 3500
+	},
+	{
+		"package": "@effected/http",
+		"entry": "./ResponseBody",
+		"member": "readLimited",
+		"marker": "effected.http.ResponseBody.readLimited",
+		"absent": {
+			"rolldown": ["effected.http.ResponseBody.readLimitedText"],
+			"esbuild": ["effected.http.ResponseBody.readLimitedText"]
+		},
+		"rolldown": 3500,
+		"esbuild": 3500
+	},
+	{
+		"package": "@effected/crypto",
+		"entry": ".",
+		"member": "HttpRedaction.url",
+		"marker": "X-Goog-Signature",
+		"absent": {
+			"rolldown": ["private-token", "a value that could not be read"]
+		},
+		"rolldown": 1000,
+		"esbuild": 6000
+	},
+	{
+		"package": "@effected/crypto",
+		"entry": "./HttpRedaction",
+		"member": "url",
+		"marker": "X-Goog-Signature",
+		"absent": {
+			"rolldown": ["private-token", "a value that could not be read"],
+			"esbuild": ["private-token", "a value that could not be read"]
+		},
+		"rolldown": 1000,
+		"esbuild": 1500
 	}
 ]

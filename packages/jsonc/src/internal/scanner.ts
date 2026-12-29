@@ -4,10 +4,10 @@
 // is no public tokenizer surface.
 // Reference: Microsoft's jsonc-parser scanner design (MIT).
 //
-// Line/character tracking is intentionally dropped here: the `Jsonc` facade
-// derives `line`/`character` from a token `offset` against the source text
-// when it materializes a `JsoncParseErrorDetail`, so the scanner only needs
-// to track byte offsets.
+// Line/character tracking is intentionally dropped here: `toDetails` in
+// `internal/parseErrorDetail.ts` derives `line`/`character` from a token
+// `offset` against the source text when it materializes a
+// `Jsonc.ParseErrorDetail`, so the scanner only needs to track offsets.
 
 /** Token kinds produced by the scanner. Internal — not a public vocabulary. */
 export type SyntaxKind =
@@ -56,10 +56,25 @@ export interface Scanner {
 	getTokenError(): ScanError;
 }
 
-const isWhitespace = (ch: number): boolean =>
-	ch === 0x20 || ch === 0x09 || ch === 0x0b || ch === 0x0c || ch === 0xa0 || ch === 0xfeff;
+/** The space and the tab: with the two line ends, all the white space JSON allows between tokens. */
+const isWhitespace = (ch: number): boolean => ch === 0x20 || ch === 0x09;
 
-/** The scanner's and formatter's rule for what ends a line: `\n`, `\r`, U+2028 and U+2029. */
+/**
+ * Characters that look like white space or a line end and are neither in JSON:
+ * vertical tab, form feed, no-break space, U+2028, U+2029 and the byte order
+ * mark. Between tokens they scan as `Trivia` with an `InvalidCharacter` error:
+ * refused by every reader, and still skipped over, so that navigation of a
+ * refused text finds the value and not the character in front of it.
+ */
+const isRefusedSpace = (ch: number): boolean =>
+	ch === 0x0b || ch === 0x0c || ch === 0xa0 || ch === 0x2028 || ch === 0x2029 || ch === 0xfeff;
+
+/**
+ * The scanner's and formatter's rule for what ends a `//` comment: `\n`, `\r`,
+ * U+2028 and U+2029. The last two are refused where they then stand, between
+ * tokens. Inside a string JSON allows them as ordinary characters, so
+ * `scanString` has a rule of its own.
+ */
 export const isLineBreak = (ch: number): boolean => ch === 0x0a || ch === 0x0d || ch === 0x2028 || ch === 0x2029;
 
 const isDigit = (ch: number): boolean => ch >= 0x30 && ch <= 0x39;
@@ -175,7 +190,8 @@ export const createScanner = (text: string, ignoreTrivia = false): Scanner => {
 						break;
 				}
 				start = pos;
-			} else if (isLineBreak(ch)) {
+			} else if (ch === 0x0a || ch === 0x0d) {
+				// Not `isLineBreak`: U+2028 and U+2029 are string content.
 				tokenError = "UnexpectedEndOfString";
 				return finish(pos);
 			} else if (ch <= 0x1f) {
@@ -268,7 +284,7 @@ export const createScanner = (text: string, ignoreTrivia = false): Scanner => {
 		}
 
 		// Line breaks
-		if (isLineBreak(ch)) {
+		if (ch === 0x0a || ch === 0x0d) {
 			tokenOffset = pos;
 			pos++;
 			if (ch === 0x0d && pos < len && text.charCodeAt(pos) === 0x0a) {
@@ -411,6 +427,20 @@ export const createScanner = (text: string, ignoreTrivia = false): Scanner => {
 							tokenError = "InvalidSymbol";
 							return token;
 					}
+				}
+				if (isRefusedSpace(ch)) {
+					if (ch === 0xfeff && pos === 0) {
+						// One leading byte order mark is allowed; a second is refused.
+						pos++;
+					} else {
+						do {
+							pos++;
+						} while (pos < len && isRefusedSpace(text.charCodeAt(pos)));
+						tokenError = "InvalidCharacter";
+					}
+					tokenValue = text.substring(tokenOffset, pos);
+					token = "Trivia";
+					return token;
 				}
 				pos++;
 				tokenValue = text.substring(tokenOffset, pos);

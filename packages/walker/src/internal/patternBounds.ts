@@ -9,7 +9,7 @@
 // `matches`, and `matchesByBasename`. Each errs towards reading: an answer this
 // module cannot prove is "no bound".
 
-import type { GlobPattern } from "@effected/glob";
+import type * as GlobPattern from "@effected/glob/GlobPattern";
 
 /** Characters whose glob meaning the probe below does not model: classes, braces, extglobs, escapes, a comment. */
 const UNMODELLED = /[[\]{}()!+@\\#]/;
@@ -26,7 +26,7 @@ const withoutTrailingSlash = (source: string): string =>
  * it is exact however the source is spelled: `x/../*.js` counts, and
  * `src/[ab]/*.ts` does not.
  */
-export const matchesByBasename = (pattern: GlobPattern): boolean => pattern.matchesByBasename;
+export const matchesByBasename = (pattern: GlobPattern.GlobPattern): boolean => pattern.matchesByBasename;
 
 /**
  * An upper bound on the number of path segments any match of `pattern` has,
@@ -43,7 +43,7 @@ export const matchesByBasename = (pattern: GlobPattern): boolean => pattern.matc
  * no directory of the walk. Any `**` — even one that is not a whole segment,
  * or one `noglobstar` reads as `*` — means no bound.
  */
-export const segmentBound = (pattern: GlobPattern): number | undefined => {
+export const segmentBound = (pattern: GlobPattern.GlobPattern): number | undefined => {
 	if (pattern.negated || matchesByBasename(pattern)) return undefined;
 	let source = pattern.source;
 	if (source.includes("**")) return undefined;
@@ -79,7 +79,7 @@ export const segmentBound = (pattern: GlobPattern): number | undefined => {
  * under every optimization level, `matchBase` and `noglobstar`, and pins
  * that nothing this bound prunes matches a path inside a hidden directory.
  */
-export const skipsHiddenDirectories = (pattern: GlobPattern): boolean => {
+export const skipsHiddenDirectories = (pattern: GlobPattern.GlobPattern): boolean => {
 	if (pattern.negated || matchesByBasename(pattern)) return false;
 	let source = pattern.source;
 	const trailing = source.endsWith("/");

@@ -8,8 +8,8 @@ import { Depth } from "@effected/testing";
 import { Arbitrary, Effect, Schema } from "effect";
 import type { MinimatchOptions } from "minimatch/raw";
 import { minimatch as oracle } from "minimatch/raw";
-import type { EngineOptions } from "../src/internal/minimatch.js";
 import { Minimatch } from "../src/internal/minimatch.js";
+import type { EngineOptions } from "../src/internal/types.js";
 
 const engine = (pattern: string, candidate: string, options?: EngineOptions): boolean =>
 	new Minimatch(pattern, { platform: "posix", ...options }).match(candidate);

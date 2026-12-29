@@ -45,6 +45,36 @@
 * Updated Convert a package to one namespace per module
 * Added Converting five foundation packages moved no span, gave both bundlers a similar bundle from a module subpath, and needed a fix round in four of them
 * Updated One name per concept across the kit
+* Updated @effected/http
+* Updated @effected/spdx
+* Updated semver
+* Updated @effected/crypto
+* Updated A public name must not collide with an effect root export
+* Updated actions-storage
+* Updated runtimes
+* Updated sbom
+* Updated @effected/workspaces discovery and detection
+* Updated @effected/workspaces snapshots
+* Updated @effected/workspaces/testing: the repo-shape checks
+* Updated glob
+* Updated glob does not bound total matching work on hostile patterns
+* Updated pnpm
+* Updated walker
+* Updated Each format package keeps its own options type
+* Updated Format entry points never return Effect
+* Updated Format-package convention
+* Updated Format-package naming is `*Format`, not `*Unvalidated`
+* Updated Input-hardening standards
+* Updated Only package-json needs a tolerant formatting seam
+* Updated Treat line endings as a first-class invariant in any file-rewriting code
+* Updated jsonc's engine/facade split is a cycle firewall
+* Updated package-json
+* Updated Sync-primitive policy
+* Updated The sync form is named `*Result`, never `*Sync`
+* Added Converting five leaf packages cut a one-member bundle under rolldown, raised it at the root under esbuild, and needed one fix round
+* Updated @effected/schemastore
+* Updated @effected/workspaces catalogs and the config-dependency seam
+* Updated lockfiles
 
 ## 2026-12-28
 

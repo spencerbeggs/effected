@@ -7,7 +7,7 @@
 // The ceilings were measured over lockfile link rows, so their notes speak of
 // rows and "the parser": a row is one directory the matcher is asked about.
 
-import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as Result from "effect/Result";
 import { NpmWorkspacePatternsError } from "../NpmWorkspacePatternsError.js";
 
@@ -108,7 +108,7 @@ const MAX_WILDCARD_ALTERNATIVES = 256;
  * compiled with `nocomment`, so a leading `#` is counted as text, never as a
  * comment's zero, and the expansion stops one past the budget.
  */
-const COUNT_OPTIONS = GlobPatternOptions.make({
+const COUNT_OPTIONS = GlobPattern.Options.make({
 	nocomment: true,
 	nonegate: true,
 	braceExpandMax: MAX_WILDCARD_ALTERNATIVES + 1,
@@ -134,7 +134,7 @@ export interface BraceWeight {
 /**
  * Weigh a pattern's brace alternatives against {@link MAX_WILDCARD_ALTERNATIVES}.
  *
- * The count is `GlobPattern.alternativeCount`, which runs the compile's own
+ * The count is `GlobPattern.alternativeCountResult`, which runs the compile's own
  * expansion and builds nothing. It stops one past the budget, so a hostile
  * pattern costs no more than that many results to weigh; there, the weight is
  * where counting stopped and `stopped` is true. Any other failure of the
@@ -156,7 +156,7 @@ export interface BraceWeight {
  * @internal
  */
 export const braceWeight = (pattern: string): BraceWeight => {
-	const counted = GlobPattern.alternativeCount(pattern, COUNT_OPTIONS);
+	const counted = GlobPattern.alternativeCountResult(pattern, COUNT_OPTIONS);
 	let weight: number;
 	let stopped = false;
 	let ranged = false;
@@ -233,8 +233,8 @@ export const stripTrailingDot = (pattern: string): string => {
 export const compileGlob = (
 	index: number,
 	source: string,
-	options?: GlobPatternOptions,
-): Result.Result<GlobPattern, NpmWorkspacePatternsError> =>
+	options?: GlobPattern.Options,
+): Result.Result<GlobPattern.GlobPattern, NpmWorkspacePatternsError> =>
 	Result.mapError(
 		GlobPattern.compileResult(source, options),
 		(error) =>
@@ -251,7 +251,7 @@ export const compileGlob = (
  * glob's ignore options, which npm's negated workspace patterns are matched
  * under: always `dot`, never comment or negation.
  */
-const IGNORE_OPTIONS = GlobPatternOptions.make({ dot: true, nocomment: true, nonegate: true });
+const IGNORE_OPTIONS = GlobPattern.Options.make({ dot: true, nocomment: true, nonegate: true });
 
 /**
  * One negated workspace pattern, compiled once when it is read: `plain` under
@@ -261,8 +261,8 @@ const IGNORE_OPTIONS = GlobPatternOptions.make({ dot: true, nocomment: true, non
  */
 interface Negation {
 	readonly pattern: string;
-	readonly plain: GlobPattern;
-	readonly ignore: GlobPattern;
+	readonly plain: GlobPattern.GlobPattern;
+	readonly ignore: GlobPattern.GlobPattern;
 }
 
 /**
@@ -402,7 +402,7 @@ export const workspaceMatcher = (raw: unknown): Result.Result<(path: string) => 
 	// wildcard pattern, whatever the literal count.
 	const surviving = positives.filter(({ pattern }) => !negations.some((negation) => negation.plain.matches(pattern)));
 	const literalIncludes = new Set<string>();
-	const includes: Array<GlobPattern> = [];
+	const includes: Array<GlobPattern.GlobPattern> = [];
 	for (const { index, pattern } of surviving) {
 		// A positive pattern ending in `/.` (or `/./`) names the directory
 		// itself to npm — glob's walk resolves the trailing `.` — so the
@@ -421,7 +421,7 @@ export const workspaceMatcher = (raw: unknown): Result.Result<(path: string) => 
 	}
 	if (includes.length === 0 && literalIncludes.size === 0) return Result.succeed(() => false);
 	const literalIgnores = new Set<string>();
-	const ignores: Array<GlobPattern> = [];
+	const ignores: Array<GlobPattern.GlobPattern> = [];
 	for (const negation of negations) {
 		const key = literalKey(negation.pattern);
 		if (key !== undefined) literalIgnores.add(key);

@@ -1,4 +1,5 @@
-import { HttpMetrics, HttpTracing } from "@effected/http";
+import * as HttpMetrics from "@effected/http/HttpMetrics";
+import * as HttpTracing from "@effected/http/HttpTracing";
 import type * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
 import { outbound } from "./metrics.js";

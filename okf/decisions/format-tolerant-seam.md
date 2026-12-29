@@ -8,10 +8,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-29T16:46:57Z
 x-okfit-integrity:
   generated:
-    body: e816aafe3e82278b
+    body: 2ad0f0f625d40595
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -34,7 +34,7 @@ tolerant seam needs to be added at all.
 
 Only `package-json` needs a new tolerant seam. `yaml`, `toml`, `jsonc` and
 `markdown` add no new surface: their formatters (`YamlFormat.format`,
-`TomlFormat.format`, `JsoncFormatter.format`, `MarkdownFormat.format`) are
+`TomlFormat.format`, `JsoncFormat.format`, `MarkdownFormat.format`) are
 already total, already edit-based, already identity-degrading on unparseable
 input. `config-file` is out of scope entirely, deliberately.
 

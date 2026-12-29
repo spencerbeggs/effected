@@ -32,7 +32,7 @@ sources:
     resource: ../../packages/workspaces/src/internal/packageManagerDecision.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-13T06:27:13Z
+  at: 2026-12-29T16:03:22Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:49.503Z
@@ -48,13 +48,15 @@ verified:
     at: 2026-11-16T16:59:20Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-29T18:43:57Z
 x-okfit-integrity:
   generated:
-    body: 8370245e358fbaa1
+    body: 323c5dd470514577
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 2b9765e9b275ce9a
+    at: 2026-12-29T18:43:57Z
+    content: 5f09f29e59e8adec
 ---
 
 # @effected/workspaces discovery and detection
@@ -77,7 +79,7 @@ can, testing each visited directory's root-relative POSIX path against the
 pattern. The set it walks and the test each candidate must pass come from
 one membership (`internal/membership.ts`): on an npm root, npm's own
 `NpmWorkspacePatterns` predicate over the field's normalized positives;
-elsewhere, one `GlobSet`, whose excludes drop candidates after positive
+elsewhere, one `GlobSet.GlobSet`, whose excludes drop candidates after positive
 matching. A directory counts as a workspace package only if it holds a
 manifest. The npm rules and their six measured differences are in
 [the module](../modules/workspaces.md#npm-roots-npms-rules-not-globset-semantics).
@@ -159,7 +161,7 @@ empty or fallback answer would read as "no packages": a pattern source that
 exists but cannot be read or parsed (`pnpm-workspace.yaml`, or the root
 `package.json` in its absence) throws the `WorkspaceDiscoveryError` (kind
 `read`, `invalidYaml` or `invalidJson`), and a `packages:` set that does not compile as
-one `GlobSet`, or an npm root's field past an `NpmWorkspacePatterns` ceiling,
+one `GlobSet.GlobSet`, or an npm root's field past an `NpmWorkspacePatterns` ceiling,
 throws the `WorkspacePatternError` (kind `uncompilable`) —
 each the error `WorkspaceDiscovery` fails with on that root (#1292).
 

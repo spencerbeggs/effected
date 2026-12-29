@@ -1,3 +1,59 @@
+/**
+ * Credential-free copies of core HTTP client values, for keeping as an error's
+ * `cause` or field.
+ *
+ * @remarks
+ * Core's `HttpClientError` keeps the live request — and so its
+ * `authorization`, `cookie` and `proxy-authorization` headers — as a plain
+ * readable field. Core redacts them only when *rendering* (`toJSON`,
+ * inspect); a logger, serializer or consumer that walks the object reads the
+ * token. A kit error that keeps an `HttpClientError` (or its request) as
+ * `cause` therefore leaks it. Sanitize at the point the cause is kept:
+ * `cause: HttpRedaction.cause(cause)`.
+ *
+ * Every copy keeps what a human debugs with — the method, the URL (userinfo
+ * and sensitive query values replaced by `REDACTED`), the status, and the
+ * response headers minus `set-cookie` and `cookie` — and drops request and
+ * response bodies and a request's separate `hash`. A fragment written into the
+ * URL string is kept, with its query-shaped sensitive values (an implicit-grant
+ * `access_token`, say) replaced by `REDACTED`. Sensitive header values (`authorization`,
+ * `proxy-authorization`, `cookie`, `set-cookie`, `x-api-key`,
+ * `private-token` and the `x-*-token` / `x-*-api-key` / `x-*-signature`
+ * family) read `REDACTED`. Sensitive query parameters are core's own
+ * redaction list (the SigV4 presigned set, `Signature`, Azure SAS `sig`)
+ * plus `token`, `*_token`, `api_key`, `client_secret`, `secret`, `password`
+ * and `code`.
+ *
+ * A foreign cause nested inside an HTTP error (the `TypeError` a fetch
+ * rejects with) is rebuilt on the same prototype — `instanceof` still
+ * answers — with its message and stack passed through
+ * {@link text} and its primitive fields (`code`, `errno`,
+ * `syscall`, `port`) kept; object-valued fields are dropped, since nothing
+ * can vouch for what they hold. A `DOMException` stays one, so the
+ * `AbortError` of an aborted request keeps its name and code.
+ *
+ * A `SyntaxError`, which core's `json` keeps when a body is not JSON, quotes
+ * the start of that body in its message and its stack: ten characters of a
+ * token, or all of a short one. Its copy is a `SyntaxError` that quotes
+ * nothing and keeps the stack's frames. It says `invalid JSON`, with the
+ * position when the engine gave one, `Unexpected end of JSON input` unchanged
+ * for text that stops early, or `invalid syntax` when the original message
+ * does not mention JSON.
+ *
+ * Pure and dependency-free beyond core `effect/http`: no `node:` import, so
+ * it runs on Cloudflare Workers.
+ *
+ * @example
+ * ```ts
+ * import { HttpRedaction } from "@effected/crypto";
+ *
+ * console.log(HttpRedaction.url("https://user:pw@registry.test/pkg?token=abc&page=2"));
+ * // => "https://REDACTED:REDACTED@registry.test/pkg?token=REDACTED&page=2"
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 import { Headers, HttpBody, HttpClientError, HttpClientRequest, HttpClientResponse, UrlParams } from "effect/http";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -39,9 +95,20 @@ const SENSITIVE_QUERY_NAMES: ReadonlyArray<string | RegExp> = [
 	"code",
 ];
 
-const isSensitiveHeader = (name: string): boolean => Headers.isRedactedName(name, SENSITIVE_HEADERS);
+/**
+ * Whether a header name carries a credential (case-insensitive).
+ *
+ * @public
+ */
+export const isSensitiveHeader = (name: string): boolean => Headers.isRedactedName(name, SENSITIVE_HEADERS);
 
-const url = (raw: string): string => {
+/**
+ * A URL with its userinfo and sensitive query (and query-shaped fragment)
+ * values replaced by `REDACTED`; every other character is preserved.
+ *
+ * @public
+ */
+export const url = (raw: string): string => {
 	const hash = raw.indexOf("#");
 	const head = UrlParams.redactUrl(hash === -1 ? raw : raw.slice(0, hash), SENSITIVE_QUERY_NAMES);
 	if (hash === -1) return head;
@@ -103,7 +170,25 @@ const INNER_UPPER = /[A-Z]/;
  */
 const isCredentialShaped = (value: string): boolean => CREDENTIAL_MARK.test(value) || INNER_UPPER.test(value.slice(1));
 
-const text = (raw: string): string =>
+/**
+ * Free text with every embedded URL redacted as {@link url}
+ * does and every `Bearer`, `Basic` or `token` credential replaced.
+ *
+ * @remarks
+ * The scheme word matches in any case (`bearer`, `Token`). The run after it
+ * — at least 8 characters of `A-Z a-z 0-9 . _ ~ + / = -` — is replaced only
+ * when it reads as a credential: it carries a digit, `_`, `+`, `/` or `=`,
+ * or an uppercase letter after its first character. That covers npm
+ * (`npm_…`), GitHub (`ghp_…`, `ghs_…`, `github_pat_…`), JWTs and Basic
+ * credentials, and leaves prose alone: "invalid token provided by" is
+ * unchanged. An all-lowercase, letters-only credential is not recognised.
+ *
+ * Linear in the length of the text: a server's error body is attacker-sized
+ * input, so no step rescans it.
+ *
+ * @public
+ */
+export const text = (raw: string): string =>
 	urlsInText(raw).replace(CREDENTIAL_IN_TEXT, (match, scheme: string, value: string) =>
 		isCredentialShaped(value) ? `${scheme} ${REDACTED}` : match,
 	);
@@ -117,7 +202,14 @@ const headers = (input: Headers.Headers, options?: { readonly dropCookies?: bool
 	return Headers.fromInput(out);
 };
 
-const request = (input: HttpClientRequest.HttpClientRequest): HttpClientRequest.HttpClientRequest =>
+/**
+ * A copy of a request with sensitive header and query values redacted,
+ * the URL redacted (see {@link url}), and the body and the
+ * separate `hash` dropped.
+ *
+ * @public
+ */
+export const request = (input: HttpClientRequest.HttpClientRequest): HttpClientRequest.HttpClientRequest =>
 	HttpClientRequest.makeWith(
 		input.method,
 		url(input.url),
@@ -134,9 +226,9 @@ const request = (input: HttpClientRequest.HttpClientRequest): HttpClientRequest.
 		HttpBody.empty,
 	);
 
-const response = (
+const responseWith = (
 	input: HttpClientResponse.HttpClientResponse,
-	scrubbedRequest: HttpClientRequest.HttpClientRequest = request(input.request),
+	scrubbedRequest: HttpClientRequest.HttpClientRequest,
 ): HttpClientResponse.HttpClientResponse => {
 	const source = new Response(null, { headers: headers(input.headers, { dropCookies: true }) });
 	// `Response` refuses a status outside 200–599 at construction; the stand-in
@@ -145,6 +237,16 @@ const response = (
 	Object.defineProperty(source, "url", { value: input.url === "" ? "" : url(input.url) });
 	return HttpClientResponse.fromWeb(scrubbedRequest, source);
 };
+
+/**
+ * A body-less copy of a response: its status, its redacted final URL, its
+ * headers minus `set-cookie` and `cookie` with sensitive values redacted,
+ * and a redacted copy of its request.
+ *
+ * @public
+ */
+export const response = (input: HttpClientResponse.HttpClientResponse): HttpClientResponse.HttpClientResponse =>
+	responseWith(input, request(input.request));
 
 const isResponse = (u: unknown): u is HttpClientResponse.HttpClientResponse =>
 	Predicate.hasProperty(u, HttpClientResponse.TypeId);
@@ -226,7 +328,7 @@ const syntaxError = (input: object): SyntaxError => {
 
 // How to copy a value this module knows the shape of, or `undefined` for one it does not.
 const copierOf = (value: unknown, depth: number): (() => unknown) | undefined => {
-	if (HttpClientError.isHttpClientError(value)) return () => error(value, depth);
+	if (HttpClientError.isHttpClientError(value)) return () => errorAt(value, depth);
 	if (HttpClientRequest.isHttpClientRequest(value)) return () => request(value);
 	if (isResponse(value)) return () => response(value);
 	if (isSyntaxError(value)) return () => syntaxError(value);
@@ -316,15 +418,15 @@ const reason = (input: HttpClientError.HttpClientErrorReason, depth: number): Ht
 		case "InvalidUrlError":
 			return new HttpClientError.InvalidUrlError(base);
 		case "StatusCodeError":
-			return new HttpClientError.StatusCodeError({ ...base, response: response(input.response, scrubbedRequest) });
+			return new HttpClientError.StatusCodeError({ ...base, response: responseWith(input.response, scrubbedRequest) });
 		case "DecodeError":
-			return new HttpClientError.DecodeError({ ...base, response: response(input.response, scrubbedRequest) });
+			return new HttpClientError.DecodeError({ ...base, response: responseWith(input.response, scrubbedRequest) });
 		case "EmptyBodyError":
-			return new HttpClientError.EmptyBodyError({ ...base, response: response(input.response, scrubbedRequest) });
+			return new HttpClientError.EmptyBodyError({ ...base, response: responseWith(input.response, scrubbedRequest) });
 	}
 };
 
-const error = (input: HttpClientError.HttpClientError, depth = 0): HttpClientError.HttpClientError =>
+const errorAt = (input: HttpClientError.HttpClientError, depth: number): HttpClientError.HttpClientError =>
 	attempt(() => new HttpClientError.HttpClientError({ reason: reason(input.reason, depth) }), undefined) ??
 	// Only a malformed or hostile error gets here. It keeps nothing of the
 	// input, and stays the type the caller's error channel says.
@@ -333,134 +435,32 @@ const error = (input: HttpClientError.HttpClientError, depth = 0): HttpClientErr
 	});
 
 /**
- * Credential-free copies of core HTTP client values, for keeping as an error's
- * `cause` or field.
+ * A copy of an `HttpClientError` whose request, response and nested cause
+ * are all redacted copies. Its `_tag`, reason `_tag`, status and message
+ * shape are unchanged.
  *
  * @remarks
- * Core's `HttpClientError` keeps the live request — and so its
- * `authorization`, `cookie` and `proxy-authorization` headers — as a plain
- * readable field. Core redacts them only when *rendering* (`toJSON`,
- * inspect); a logger, serializer or consumer that walks the object reads the
- * token. A kit error that keeps an `HttpClientError` (or its request) as
- * `cause` therefore leaks it. Sanitize at the point the cause is kept:
- * `cause: HttpRedaction.cause(cause)`.
- *
- * Every copy keeps what a human debugs with — the method, the URL (userinfo
- * and sensitive query values replaced by `REDACTED`), the status, and the
- * response headers minus `set-cookie` and `cookie` — and drops request and
- * response bodies and a request's separate `hash`. A fragment written into the
- * URL string is kept, with its query-shaped sensitive values (an implicit-grant
- * `access_token`, say) replaced by `REDACTED`. Sensitive header values (`authorization`,
- * `proxy-authorization`, `cookie`, `set-cookie`, `x-api-key`,
- * `private-token` and the `x-*-token` / `x-*-api-key` / `x-*-signature`
- * family) read `REDACTED`. Sensitive query parameters are core's own
- * redaction list (the SigV4 presigned set, `Signature`, Azure SAS `sig`)
- * plus `token`, `*_token`, `api_key`, `client_secret`, `secret`, `password`
- * and `code`.
- *
- * A foreign cause nested inside an HTTP error (the `TypeError` a fetch
- * rejects with) is rebuilt on the same prototype — `instanceof` still
- * answers — with its message and stack passed through
- * {@link HttpRedaction.text} and its primitive fields (`code`, `errno`,
- * `syscall`, `port`) kept; object-valued fields are dropped, since nothing
- * can vouch for what they hold. A `DOMException` stays one, so the
- * `AbortError` of an aborted request keeps its name and code.
- *
- * A `SyntaxError`, which core's `json` keeps when a body is not JSON, quotes
- * the start of that body in its message and its stack: ten characters of a
- * token, or all of a short one. Its copy is a `SyntaxError` that quotes
- * nothing and keeps the stack's frames. It says `invalid JSON`, with the
- * position when the engine gave one, `Unexpected end of JSON input` unchanged
- * for text that stops early, or `invalid syntax` when the original message
- * does not mention JSON.
- *
- * Pure and dependency-free beyond core `effect/http`: no `node:` import, so
- * it runs on Cloudflare Workers.
- *
- * @example
- * ```ts
- * import { HttpRedaction } from "@effected/crypto";
- *
- * console.log(HttpRedaction.url("https://user:pw@registry.test/pkg?token=abc&page=2"));
- * // => "https://REDACTED:REDACTED@registry.test/pkg?token=REDACTED&page=2"
- * ```
+ * It never throws. An error whose request or reason cannot be read is
+ * replaced by a `TransportError` that says so and keeps nothing of it.
  *
  * @public
  */
-export class HttpRedaction {
-	private constructor() {}
+export const error = (input: HttpClientError.HttpClientError): HttpClientError.HttpClientError => errorAt(input, 0);
 
-	/**
-	 * Whether a header name carries a credential (case-insensitive).
-	 */
-	static readonly isSensitiveHeader: (name: string) => boolean = isSensitiveHeader;
-
-	/**
-	 * A URL with its userinfo and sensitive query (and query-shaped fragment)
-	 * values replaced by `REDACTED`; every other character is preserved.
-	 */
-	static readonly url: (url: string) => string = url;
-
-	/**
-	 * Free text with every embedded URL redacted as {@link HttpRedaction.url}
-	 * does and every `Bearer`, `Basic` or `token` credential replaced.
-	 *
-	 * @remarks
-	 * The scheme word matches in any case (`bearer`, `Token`). The run after it
-	 * — at least 8 characters of `A-Z a-z 0-9 . _ ~ + / = -` — is replaced only
-	 * when it reads as a credential: it carries a digit, `_`, `+`, `/` or `=`,
-	 * or an uppercase letter after its first character. That covers npm
-	 * (`npm_…`), GitHub (`ghp_…`, `ghs_…`, `github_pat_…`), JWTs and Basic
-	 * credentials, and leaves prose alone: "invalid token provided by" is
-	 * unchanged. An all-lowercase, letters-only credential is not recognised.
-	 *
-	 * Linear in the length of the text: a server's error body is attacker-sized
-	 * input, so no step rescans it.
-	 */
-	static readonly text: (text: string) => string = text;
-
-	/**
-	 * A copy of a request with sensitive header and query values redacted,
-	 * the URL redacted (see {@link HttpRedaction.url}), and the body and the
-	 * separate `hash` dropped.
-	 */
-	static readonly request: (request: HttpClientRequest.HttpClientRequest) => HttpClientRequest.HttpClientRequest = (
-		input,
-	) => request(input);
-
-	/**
-	 * A body-less copy of a response: its status, its redacted final URL, its
-	 * headers minus `set-cookie` and `cookie` with sensitive values redacted,
-	 * and a redacted copy of its request.
-	 */
-	static readonly response: (response: HttpClientResponse.HttpClientResponse) => HttpClientResponse.HttpClientResponse =
-		(input) => response(input);
-
-	/**
-	 * A copy of an `HttpClientError` whose request, response and nested cause
-	 * are all redacted copies. Its `_tag`, reason `_tag`, status and message
-	 * shape are unchanged.
-	 *
-	 * @remarks
-	 * It never throws. An error whose request or reason cannot be read is
-	 * replaced by a `TransportError` that says so and keeps nothing of it.
-	 */
-	static readonly error: (error: HttpClientError.HttpClientError) => HttpClientError.HttpClientError = (input) =>
-		error(input);
-
-	/**
-	 * Sanitize a value about to be kept as a `cause`: an `HttpClientError`,
-	 * one of its reasons, a request or a response becomes its redacted copy,
-	 * and a `SyntaxError`, which `JSON.parse` throws with a piece of its input
-	 * in the message, becomes one that quotes nothing.
-	 * Anything else — a `SchemaError`, a kit error, a plain `Error`, a string
-	 * — is returned unchanged, by identity, so the call is safe at a site
-	 * whose cause is only sometimes an HTTP value.
-	 *
-	 * @remarks
-	 * It never throws. An HTTP value that cannot be read (a getter that throws,
-	 * say) is replaced by an `Error` that says so and keeps nothing of it, and
-	 * so is a proxy that will not say whether it is one.
-	 */
-	static readonly cause = (cause: unknown): unknown => known(cause, 0) ?? cause;
-}
+/**
+ * Sanitize a value about to be kept as a `cause`: an `HttpClientError`,
+ * one of its reasons, a request or a response becomes its redacted copy,
+ * and a `SyntaxError`, which `JSON.parse` throws with a piece of its input
+ * in the message, becomes one that quotes nothing.
+ * Anything else — a `SchemaError`, a kit error, a plain `Error`, a string
+ * — is returned unchanged, by identity, so the call is safe at a site
+ * whose cause is only sometimes an HTTP value.
+ *
+ * @remarks
+ * It never throws. An HTTP value that cannot be read (a getter that throws,
+ * say) is replaced by an `Error` that says so and keeps nothing of it, and
+ * so is a proxy that will not say whether it is one.
+ *
+ * @public
+ */
+export const cause = (value: unknown): unknown => known(value, 0) ?? value;

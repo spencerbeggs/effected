@@ -5,10 +5,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import type { InvalidRangeError, RangeOptions } from "./Range.js";
-import { Range } from "./Range.js";
-import { SemVer } from "./SemVer.js";
-import { VersionDiff } from "./VersionDiff.js";
+import * as Range from "./Range.js";
+import * as SemVer from "./SemVer.js";
+import * as VersionDiff from "./VersionDiff.js";
 
 /**
  * Indicates that an extremum (`latest`/`oldest`) was requested from an empty
@@ -30,7 +29,7 @@ export class EmptyCacheError extends Schema.TaggedError<EmptyCacheError>()("Empt
  */
 export class VersionNotFoundError extends Schema.TaggedError<VersionNotFoundError>()("VersionNotFoundError", {
 	/** The version that was not found. */
-	version: SemVer,
+	version: SemVer.SemVer,
 }) {
 	override get message(): string {
 		return `Version not found in cache: ${this.version.toString()}`;
@@ -46,9 +45,9 @@ export class VersionNotFoundError extends Schema.TaggedError<VersionNotFoundErro
  */
 export class UnsatisfiedRangeError extends Schema.TaggedError<UnsatisfiedRangeError>()("UnsatisfiedRangeError", {
 	/** The range that could not be satisfied. */
-	range: Range,
+	range: Range.Range,
 	/** The versions that were available for matching. */
-	available: Schema.Array(SemVer),
+	available: Schema.Array(SemVer.SemVer),
 }) {
 	override get message(): string {
 		const count = this.available.length;
@@ -57,7 +56,7 @@ export class UnsatisfiedRangeError extends Schema.TaggedError<UnsatisfiedRangeEr
 }
 
 /**
- * Operations of the {@link VersionCache} service.
+ * Operations of the {@link VersionCache.VersionCache} service.
  *
  * Every query is a thunk; queries over the whole cache (`versions`,
  * `filter`) never fail and return `[]` when nothing matches, while
@@ -68,51 +67,54 @@ export class UnsatisfiedRangeError extends Schema.TaggedError<UnsatisfiedRangeEr
  *
  * @public
  */
-export interface VersionCacheShape {
+export interface Shape {
 	/** Replace all cached versions with the given array. */
-	readonly load: (versions: ReadonlyArray<SemVer>) => Effect.Effect<void>;
+	readonly load: (versions: ReadonlyArray<SemVer.SemVer>) => Effect.Effect<void>;
 	/** Add a single version to the cache. */
-	readonly add: (version: SemVer) => Effect.Effect<void>;
+	readonly add: (version: SemVer.SemVer) => Effect.Effect<void>;
 	/** Remove a single version from the cache. */
-	readonly remove: (version: SemVer) => Effect.Effect<void>;
+	readonly remove: (version: SemVer.SemVer) => Effect.Effect<void>;
 	/** All cached versions in ascending order; `[]` when empty. */
-	readonly versions: () => Effect.Effect<ReadonlyArray<SemVer>>;
-	/** The highest cached version. Fails with {@link EmptyCacheError} when empty. */
-	readonly latest: () => Effect.Effect<SemVer, EmptyCacheError>;
-	/** The lowest cached version. Fails with {@link EmptyCacheError} when empty. */
-	readonly oldest: () => Effect.Effect<SemVer, EmptyCacheError>;
+	readonly versions: () => Effect.Effect<ReadonlyArray<SemVer.SemVer>>;
+	/** The highest cached version. Fails with {@link VersionCache.EmptyCacheError} when empty. */
+	readonly latest: () => Effect.Effect<SemVer.SemVer, EmptyCacheError>;
+	/** The lowest cached version. Fails with {@link VersionCache.EmptyCacheError} when empty. */
+	readonly oldest: () => Effect.Effect<SemVer.SemVer, EmptyCacheError>;
 	/**
 	 * The highest cached version satisfying a range. Fails with
-	 * {@link UnsatisfiedRangeError} when none match. Prereleases match the
-	 * way the range was parsed to: see `RangeOptions.includePrerelease`.
+	 * {@link VersionCache.UnsatisfiedRangeError} when none match. Prereleases match the
+	 * way the range was parsed to: see `Range.ParseOptions.includePrerelease`.
 	 */
-	readonly resolve: (range: Range) => Effect.Effect<SemVer, UnsatisfiedRangeError>;
+	readonly resolve: (range: Range.Range) => Effect.Effect<SemVer.SemVer, UnsatisfiedRangeError>;
 	/**
-	 * Parse a range expression with `options` (see `RangeOptions`) and resolve
-	 * it. Fails with {@link InvalidRangeError} when `input` does not parse, or
-	 * {@link UnsatisfiedRangeError} when it parses but nothing matches.
+	 * Parse a range expression with `options` (see `Range.ParseOptions`) and
+	 * resolve it. Fails with {@link Range.InvalidRangeError} when `input` does not parse, or
+	 * {@link VersionCache.UnsatisfiedRangeError} when it parses but nothing matches.
 	 */
 	readonly resolveString: (
 		input: string,
-		options?: RangeOptions,
-	) => Effect.Effect<SemVer, InvalidRangeError | UnsatisfiedRangeError>;
+		options?: Range.ParseOptions,
+	) => Effect.Effect<SemVer.SemVer, Range.InvalidRangeError | UnsatisfiedRangeError>;
 	/**
 	 * All cached versions satisfying a range; `[]` when empty or none match.
 	 * Prereleases match the way the range was parsed to.
 	 */
-	readonly filter: (range: Range) => Effect.Effect<ReadonlyArray<SemVer>>;
-	/** Diff two cached versions. Fails with {@link VersionNotFoundError} when either is missing. */
-	readonly diff: (a: SemVer, b: SemVer) => Effect.Effect<VersionDiff, VersionNotFoundError>;
+	readonly filter: (range: Range.Range) => Effect.Effect<ReadonlyArray<SemVer.SemVer>>;
+	/** Diff two cached versions. Fails with {@link VersionCache.VersionNotFoundError} when either is missing. */
+	readonly diff: (a: SemVer.SemVer, b: SemVer.SemVer) => Effect.Effect<VersionDiff.VersionDiff, VersionNotFoundError>;
 	/** The next higher cached version, `Option.none()` at the upper boundary. */
-	readonly next: (version: SemVer) => Effect.Effect<Option.Option<SemVer>, VersionNotFoundError>;
+	readonly next: (version: SemVer.SemVer) => Effect.Effect<Option.Option<SemVer.SemVer>, VersionNotFoundError>;
 	/** The next lower cached version, `Option.none()` at the lower boundary. */
-	readonly prev: (version: SemVer) => Effect.Effect<Option.Option<SemVer>, VersionNotFoundError>;
+	readonly prev: (version: SemVer.SemVer) => Effect.Effect<Option.Option<SemVer.SemVer>, VersionNotFoundError>;
 }
 
 // Membership and ordering follow SemVer precedence (build metadata ignored):
 // versions differing only in build metadata occupy one slot.
 
-const search = (arr: ReadonlyArray<SemVer>, target: SemVer): { readonly found: boolean; readonly index: number } => {
+const search = (
+	arr: ReadonlyArray<SemVer.SemVer>,
+	target: SemVer.SemVer,
+): { readonly found: boolean; readonly index: number } => {
 	let lo = 0;
 	let hi = arr.length - 1;
 	while (lo <= hi) {
@@ -125,14 +127,14 @@ const search = (arr: ReadonlyArray<SemVer>, target: SemVer): { readonly found: b
 	return { found: false, index: lo };
 };
 
-const dedupeSorted = (versions: ReadonlyArray<SemVer>): ReadonlyArray<SemVer> => {
+const dedupeSorted = (versions: ReadonlyArray<SemVer.SemVer>): ReadonlyArray<SemVer.SemVer> => {
 	const sorted = SemVer.sort(versions);
 	return sorted.filter((v, i) => i === 0 || v.neq(sorted[i - 1]));
 };
 
 /**
  * An in-memory sorted version cache: mutation, query, resolution and
- * navigation over a set of {@link SemVer} versions ordered by SemVer
+ * navigation over a set of {@link SemVer.SemVer} versions ordered by SemVer
  * precedence. Pure state (a `Ref` of a sorted array) — no IO. Versions that
  * differ only in build metadata occupy one slot.
  *
@@ -144,8 +146,8 @@ const dedupeSorted = (versions: ReadonlyArray<SemVer>): ReadonlyArray<SemVer> =>
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const cache = yield* VersionCache;
- *   yield* cache.load([SemVer.of(1, 0, 0), SemVer.of(2, 0, 0)]);
+ *   const cache = yield* VersionCache.VersionCache;
+ *   yield* cache.load([SemVer.make(1, 0, 0), SemVer.make(2, 0, 0)]);
  *   const latest = yield* cache.latest();
  *   return latest.toString();
  * }).pipe(Effect.provide(VersionCache.layer));
@@ -156,110 +158,112 @@ const dedupeSorted = (versions: ReadonlyArray<SemVer>): ReadonlyArray<SemVer> =>
  *
  * @public
  */
-export class VersionCache extends Context.Service<VersionCache, VersionCacheShape>()("@effected/semver/VersionCache") {
-	/**
-	 * Live implementation backed by a `Ref` of a sorted, deduplicated array.
-	 * Requires nothing: range strings are parsed with {@link Range.parse}
-	 * directly.
-	 */
-	static readonly layer: Layer.Layer<VersionCache> = Layer.effect(
-		VersionCache,
-		Effect.gen(function* () {
-			const ref = yield* Ref.make<ReadonlyArray<SemVer>>([]);
+export class VersionCache extends Context.Service<VersionCache, Shape>()("@effected/semver/VersionCache") {}
 
-			const requireNonEmpty = Effect.gen(function* () {
-				const arr = yield* Ref.get(ref);
-				if (arr.length === 0) {
-					return yield* new EmptyCacheError();
+/**
+ * Live implementation backed by a `Ref` of a sorted, deduplicated array.
+ * Requires nothing: range strings are parsed with {@link Range.parse}
+ * directly.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<VersionCache> = Layer.effect(
+	VersionCache,
+	Effect.gen(function* () {
+		const ref = yield* Ref.make<ReadonlyArray<SemVer.SemVer>>([]);
+
+		const requireNonEmpty = Effect.gen(function* () {
+			const arr = yield* Ref.get(ref);
+			if (arr.length === 0) {
+				return yield* new EmptyCacheError();
+			}
+			return arr;
+		});
+
+		const resolve = Effect.fn("effected.semver.VersionCache.resolve")(function* (range: Range.Range) {
+			const arr = yield* Ref.get(ref);
+			for (let i = arr.length - 1; i >= 0; i--) {
+				if (range.test(arr[i])) {
+					return arr[i];
 				}
-				return arr;
-			});
+			}
+			return yield* new UnsatisfiedRangeError({ range, available: arr });
+		}, SpanSeal.seal);
 
-			const resolve = Effect.fn("effected.semver.VersionCache.resolve")(function* (range: Range) {
+		const locate = (arr: ReadonlyArray<SemVer.SemVer>, version: SemVer.SemVer) => {
+			const result = search(arr, version);
+			return result.found ? Option.some(result.index) : Option.none();
+		};
+
+		return {
+			load: (versions) => Ref.set(ref, dedupeSorted(versions)),
+
+			add: (version) =>
+				Ref.update(ref, (arr) => {
+					const result = search(arr, version);
+					if (result.found) return arr;
+					return [...arr.slice(0, result.index), version, ...arr.slice(result.index)];
+				}),
+
+			remove: (version) =>
+				Ref.update(ref, (arr) => {
+					const result = search(arr, version);
+					if (!result.found) return arr;
+					return [...arr.slice(0, result.index), ...arr.slice(result.index + 1)];
+				}),
+
+			versions: () => Ref.get(ref),
+
+			latest: Effect.fn("effected.semver.VersionCache.latest")(function* () {
+				const arr = yield* requireNonEmpty;
+				return arr[arr.length - 1];
+			}, SpanSeal.seal),
+
+			oldest: Effect.fn("effected.semver.VersionCache.oldest")(function* () {
+				const arr = yield* requireNonEmpty;
+				return arr[0];
+			}, SpanSeal.seal),
+
+			resolve,
+
+			resolveString: Effect.fn("effected.semver.VersionCache.resolveString")(function* (
+				input: string,
+				options?: Range.ParseOptions,
+			) {
+				const range = yield* Range.parse(input, options);
+				return yield* resolve(range);
+			}, SpanSeal.seal),
+
+			filter: (range) => Effect.map(Ref.get(ref), (arr) => arr.filter((v) => range.test(v))),
+
+			diff: Effect.fn("effected.semver.VersionCache.diff")(function* (a: SemVer.SemVer, b: SemVer.SemVer) {
 				const arr = yield* Ref.get(ref);
-				for (let i = arr.length - 1; i >= 0; i--) {
-					if (range.test(arr[i])) {
-						return arr[i];
-					}
+				if (Option.isNone(locate(arr, a))) {
+					return yield* new VersionNotFoundError({ version: a });
 				}
-				return yield* new UnsatisfiedRangeError({ range, available: arr });
-			}, SpanSeal.seal);
+				if (Option.isNone(locate(arr, b))) {
+					return yield* new VersionNotFoundError({ version: b });
+				}
+				return VersionDiff.between(a, b);
+			}, SpanSeal.seal),
 
-			const locate = (arr: ReadonlyArray<SemVer>, version: SemVer) => {
-				const result = search(arr, version);
-				return result.found ? Option.some(result.index) : Option.none();
-			};
+			next: Effect.fn("effected.semver.VersionCache.next")(function* (version: SemVer.SemVer) {
+				const arr = yield* Ref.get(ref);
+				const index = locate(arr, version);
+				if (Option.isNone(index)) {
+					return yield* new VersionNotFoundError({ version });
+				}
+				return index.value < arr.length - 1 ? Option.some(arr[index.value + 1]) : Option.none();
+			}, SpanSeal.seal),
 
-			return {
-				load: (versions) => Ref.set(ref, dedupeSorted(versions)),
-
-				add: (version) =>
-					Ref.update(ref, (arr) => {
-						const result = search(arr, version);
-						if (result.found) return arr;
-						return [...arr.slice(0, result.index), version, ...arr.slice(result.index)];
-					}),
-
-				remove: (version) =>
-					Ref.update(ref, (arr) => {
-						const result = search(arr, version);
-						if (!result.found) return arr;
-						return [...arr.slice(0, result.index), ...arr.slice(result.index + 1)];
-					}),
-
-				versions: () => Ref.get(ref),
-
-				latest: Effect.fn("effected.semver.VersionCache.latest")(function* () {
-					const arr = yield* requireNonEmpty;
-					return arr[arr.length - 1];
-				}, SpanSeal.seal),
-
-				oldest: Effect.fn("effected.semver.VersionCache.oldest")(function* () {
-					const arr = yield* requireNonEmpty;
-					return arr[0];
-				}, SpanSeal.seal),
-
-				resolve,
-
-				resolveString: Effect.fn("effected.semver.VersionCache.resolveString")(function* (
-					input: string,
-					options?: RangeOptions,
-				) {
-					const range = yield* Range.parse(input, options);
-					return yield* resolve(range);
-				}, SpanSeal.seal),
-
-				filter: (range) => Effect.map(Ref.get(ref), (arr) => arr.filter((v) => range.test(v))),
-
-				diff: Effect.fn("effected.semver.VersionCache.diff")(function* (a: SemVer, b: SemVer) {
-					const arr = yield* Ref.get(ref);
-					if (Option.isNone(locate(arr, a))) {
-						return yield* new VersionNotFoundError({ version: a });
-					}
-					if (Option.isNone(locate(arr, b))) {
-						return yield* new VersionNotFoundError({ version: b });
-					}
-					return VersionDiff.between(a, b);
-				}, SpanSeal.seal),
-
-				next: Effect.fn("effected.semver.VersionCache.next")(function* (version: SemVer) {
-					const arr = yield* Ref.get(ref);
-					const index = locate(arr, version);
-					if (Option.isNone(index)) {
-						return yield* new VersionNotFoundError({ version });
-					}
-					return index.value < arr.length - 1 ? Option.some(arr[index.value + 1]) : Option.none();
-				}, SpanSeal.seal),
-
-				prev: Effect.fn("effected.semver.VersionCache.prev")(function* (version: SemVer) {
-					const arr = yield* Ref.get(ref);
-					const index = locate(arr, version);
-					if (Option.isNone(index)) {
-						return yield* new VersionNotFoundError({ version });
-					}
-					return index.value > 0 ? Option.some(arr[index.value - 1]) : Option.none();
-				}, SpanSeal.seal),
-			} satisfies VersionCacheShape;
-		}),
-	);
-}
+			prev: Effect.fn("effected.semver.VersionCache.prev")(function* (version: SemVer.SemVer) {
+				const arr = yield* Ref.get(ref);
+				const index = locate(arr, version);
+				if (Option.isNone(index)) {
+					return yield* new VersionNotFoundError({ version });
+				}
+				return index.value > 0 ? Option.some(arr[index.value - 1]) : Option.none();
+			}, SpanSeal.seal),
+		} satisfies Shape;
+	}),
+);

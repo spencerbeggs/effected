@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Stream } from "effect";
-import { Jsonc, JsoncParseOptions, JsoncVisitor, JsoncVisitorEvent } from "../src/index.js";
+import * as Jsonc from "../src/Jsonc.js";
+import * as JsoncVisitor from "../src/JsoncVisitor.js";
 
 describe("JsoncVisitor", () => {
 	describe("visit", () => {
@@ -15,7 +16,7 @@ describe("JsoncVisitor", () => {
 		it.effect("carries path context on literal events", () =>
 			Effect.gen(function* () {
 				const events = yield* Stream.runCollect(JsoncVisitor.visit('{ "a": { "b": 42 } }'));
-				const literal = events.find(JsoncVisitorEvent.$is("LiteralValue"));
+				const literal = events.find(JsoncVisitor.Event.$is("LiteralValue"));
 				assert.isDefined(literal);
 				assert.deepStrictEqual([...(literal?.path ?? [])], ["a", "b"]);
 				assert.strictEqual(literal?.value, 42);
@@ -25,7 +26,7 @@ describe("JsoncVisitor", () => {
 		it.effect("filter + take enables early termination", () =>
 			Effect.gen(function* () {
 				const events = yield* JsoncVisitor.visit('{ "a": 1, "b": 2, "c": 3 }').pipe(
-					Stream.filter(JsoncVisitorEvent.$is("LiteralValue")),
+					Stream.filter(JsoncVisitor.Event.$is("LiteralValue")),
 					Stream.take(1),
 					Stream.runCollect,
 				);
@@ -37,26 +38,26 @@ describe("JsoncVisitor", () => {
 		it.effect("surfaces malformed input as Error events in the union", () =>
 			Effect.gen(function* () {
 				const events = yield* Stream.runCollect(JsoncVisitor.visit("{ bad }"));
-				assert.isTrue(events.some(JsoncVisitorEvent.$is("Error")));
+				assert.isTrue(events.some(JsoncVisitor.Event.$is("Error")));
 			}),
 		);
 
 		it.effect("emits Comment events by default and Error when comments are disallowed", () =>
 			Effect.gen(function* () {
 				const withComments = yield* Stream.runCollect(JsoncVisitor.visit('{ "a": 1 } // c'));
-				assert.isTrue(withComments.some(JsoncVisitorEvent.$is("Comment")));
+				assert.isTrue(withComments.some(JsoncVisitor.Event.$is("Comment")));
 
 				const disallowed = yield* Stream.runCollect(
-					JsoncVisitor.visit('{ "a": 1 } // c', JsoncParseOptions.make({ disallowComments: true })),
+					JsoncVisitor.visit('{ "a": 1 } // c', Jsonc.ParseOptions.make({ disallowComments: true })),
 				);
-				assert.isTrue(disallowed.some((e) => JsoncVisitorEvent.$is("Error")(e) && e.code === "InvalidCommentToken"));
+				assert.isTrue(disallowed.some((e) => JsoncVisitor.Event.$is("Error")(e) && e.code === "InvalidCommentToken"));
 			}),
 		);
 	});
 
 	describe("event constructors", () => {
 		it("build tagged, structurally-equal events", () => {
-			const event = JsoncVisitorEvent.Comment({ offset: 0, length: 3 });
+			const event = JsoncVisitor.Event.Comment({ offset: 0, length: 3 });
 			assert.strictEqual(event._tag, "Comment");
 			assert.strictEqual(event.offset, 0);
 		});
@@ -99,23 +100,25 @@ describe("JsoncVisitor", () => {
 				const result = yield* Effect.result(Stream.runCollect(JsoncVisitor.visit(deep)));
 				assert.isTrue(result._tag === "Success");
 				const events = yield* Stream.runCollect(JsoncVisitor.visit(deep));
-				assert.isTrue(events.some((e) => JsoncVisitorEvent.$is("Error")(e) && e.code === "NestingDepthExceeded"));
+				assert.isTrue(events.some((e) => JsoncVisitor.Event.$is("Error")(e) && e.code === "NestingDepthExceeded"));
 			}),
 		);
 
 		it.effect("keeps literal values stable for trailing-backslash unterminated strings", () =>
 			Effect.gen(function* () {
 				const withPrefix = yield* Stream.runCollect(JsoncVisitor.visit('"abc\\'));
-				const withPrefixLiteral = withPrefix.find(JsoncVisitorEvent.$is("LiteralValue"));
+				const withPrefixLiteral = withPrefix.find(JsoncVisitor.Event.$is("LiteralValue"));
 				assert.isDefined(withPrefixLiteral);
 				assert.strictEqual(withPrefixLiteral?._tag === "LiteralValue" ? withPrefixLiteral.value : undefined, "abc");
-				assert.isTrue(withPrefix.some((e) => JsoncVisitorEvent.$is("Error")(e) && e.code === "UnexpectedEndOfString"));
+				assert.isTrue(withPrefix.some((e) => JsoncVisitor.Event.$is("Error")(e) && e.code === "UnexpectedEndOfString"));
 
 				const emptyPrefix = yield* Stream.runCollect(JsoncVisitor.visit('"\\'));
-				const emptyPrefixLiteral = emptyPrefix.find(JsoncVisitorEvent.$is("LiteralValue"));
+				const emptyPrefixLiteral = emptyPrefix.find(JsoncVisitor.Event.$is("LiteralValue"));
 				assert.isDefined(emptyPrefixLiteral);
 				assert.strictEqual(emptyPrefixLiteral?._tag === "LiteralValue" ? emptyPrefixLiteral.value : undefined, "");
-				assert.isTrue(emptyPrefix.some((e) => JsoncVisitorEvent.$is("Error")(e) && e.code === "UnexpectedEndOfString"));
+				assert.isTrue(
+					emptyPrefix.some((e) => JsoncVisitor.Event.$is("Error")(e) && e.code === "UnexpectedEndOfString"),
+				);
 			}),
 		);
 	});
@@ -124,7 +127,7 @@ describe("JsoncVisitor", () => {
 		it.effect("Stream.filter + runCollect covers the dropped convenience", () =>
 			Effect.gen(function* () {
 				const props = yield* JsoncVisitor.visit('{ "name": "x", "age": 1 }').pipe(
-					Stream.filter(JsoncVisitorEvent.$is("ObjectProperty")),
+					Stream.filter(JsoncVisitor.Event.$is("ObjectProperty")),
 					Stream.map((e) => e.property),
 					Stream.runCollect,
 				);

@@ -30,10 +30,10 @@ sources:
     title: "LSP 3.17 Position: zero-based, UTF-16 by default, line endings \\n, \\r\\n and \\r"
 generated:
   by: "claude-code/sonnet-5.6"
-  at: 2026-12-29T04:27:01Z
+  at: 2026-12-29T17:03:30Z
 x-okfit-integrity:
   generated:
-    body: abf7c8e47304fbda
+    body: 5f47a60e61a45b18
 ---
 
 # @effected/source
@@ -300,7 +300,7 @@ and `LineIndex` clamps them where the loops do not.
   value.
 - **Not a bug: markdown's two conversions.** The diagnostic loop and the AST
   index agree on line breaks; one is zero-based and one-based by design.
-- `JsoncParseErrorDetail` has no `message` field, so it satisfies
+- `Jsonc.ParseErrorDetail` has no `message` field, so it satisfies
   `SourceLocation` and not `SourceDiagnostic`.
 
 ## Testing

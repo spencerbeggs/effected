@@ -1,4 +1,4 @@
-import type { HttpInstruments } from "@effected/http";
+import type * as HttpMetrics from "@effected/http/HttpMetrics";
 import type * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
 import * as Metric from "effect/Metric";
 
@@ -66,4 +66,4 @@ export const outbound = {
 	requests: httpRequests,
 	duration: httpDuration,
 	retries: httpRetries,
-} satisfies HttpInstruments;
+} satisfies HttpMetrics.Instruments;

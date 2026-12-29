@@ -5,13 +5,23 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `HttpAttemptStatus` | TypeAlias | What one request attempt came to: the response status, or `"no-response"` when no complete response came back. | |
-| `HttpBodyDecodeError` | Class | A message body read as text is not valid UTF-8. | handle a response body that is not valid utf-8, strict text decode failure |
-| `HttpBodyTooLargeError` | Class | A message body is larger than the cap a bounded read allows. | handle a response body over the size limit, declared content-length too large or streamed overrun, body too big |
-| `HttpInstruments` | Interface | The outbound HTTP instruments of one package, which it declares in its own `src/internal/metrics.ts` and hands to `HttpMetrics`. | |
-| `HttpMethodTag` | TypeAlias | The value of the `http.request.method` tag: a standard method in upper case, or `_OTHER`, the OpenTelemetry semantic-convention value for any other. | |
-| `HttpMetrics` | Class | Records the kit's outbound HTTP metric family over core's `HttpClient`: one count and one duration per request attempt, by method and status class, and one count per retry. | count outbound http requests by method and status class, time an http request attempt, record http retries, http client metrics, instrument an HttpClient with request count and duration histogram |
-| `HttpStatusClass` | TypeAlias | The value of the `status_class` tag: a final status by its hundreds, `error` for an attempt with no complete response or a status outside 200 to 599, and `cancelled` for an interrupted attempt, a timeout included. | |
-| `HttpTracing` | Class | Trace-context controls for a core `HttpClient` that talks to third parties. | stop sending traceparent and b3 headers to a third party, turn off trace propagation for an http client, keep trace context in, TracerPropagationEnabled false on a client |
-| `ResponseBody` | Class | Bounded reads of an HTTP message body: the whole body, refused once it passes a byte cap. | read an http response body with a size limit, cap bytes read from a fetch, bounded body read, refuse oversized content-length, stop reading a stream past max bytes, read response text under a cap |
-| `ResponseBodyReadOptions` | Interface | Options for `ResponseBody.readLimited` and `ResponseBody.readLimitedText`. | |
+| `HttpMetrics` | Namespace | Records the kit's outbound HTTP metric family over core's `HttpClient`: one count and one duration per request attempt, by method and status class, and one count per retry. | count and time outbound http requests |
+| `HttpMetrics.AttemptStatus` | TypeAlias | What one request attempt came to: the response status, or `"no-response"` when no complete response came back. | |
+| `HttpMetrics.Instruments` | Interface | The outbound HTTP instruments of one package, which it declares in its own `src/internal/metrics.ts` and hands to `instrument` and the other recorders here. | |
+| `HttpMetrics.MethodTag` | TypeAlias | The value of the `http.request.method` tag: a standard method in upper case, or `_OTHER`, the OpenTelemetry semantic-convention value for any other. | |
+| `HttpMetrics.StatusClass` | TypeAlias | The value of the `status_class` tag: a final status by its hundreds, `error` for an attempt with no complete response or a status outside 200 to 599, and `cancelled` for an interrupted attempt, a timeout included. | |
+| `HttpMetrics.countRetries` | Function | Runs `retry` over `attempt`, counting each run of `attempt` after the first as one retry of a `method` request on `instruments.retries`. | record http retries, count each retry of an Effect.retry pipeline |
+| `HttpMetrics.instrument` | Function | A client that counts and times every attempt it sends, until the response headers arrive. | count outbound http requests by method and status class, http client metrics, instrument an HttpClient with request count and duration histogram, time a request until its headers |
+| `HttpMetrics.instrumentWithBody` | Function | A client that reads every response body whole inside the attempt, and counts and times the attempt through that read. | time an http request through its whole body, count a buffered response, metrics for a client that reads every body |
+| `HttpMetrics.methodTag` | Function | The `http.request.method` tag value of `method`: the upper-case method when it is one of `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS`, else `_OTHER`. | http.request.method tag value, close a method label's cardinality |
+| `HttpMetrics.observeAttempt` | Function | Counts and times one request attempt. | time an http request attempt, count an attempt the client transforms do not fit |
+| `HttpMetrics.recordRetry` | Function | Counts one retry of a request with `method` on `instruments.retries`. | count one http retry by hand |
+| `HttpMetrics.statusClass` | Function | The `status_class` tag value of a final response status: an integer in 200 to 599 by its hundreds, anything else `error`. | status_class tag value, 2xx to 5xx from a response status |
+| `HttpTracing` | Namespace | Trace-context controls for a core `HttpClient` that talks to third parties. | control the trace context an http client sends |
+| `HttpTracing.withoutPropagation` | Function | A client that sends no trace context: every request it sends runs with core's `HttpClient.TracerPropagationEnabled` off. | stop sending traceparent and b3 headers to a third party, turn off trace propagation for an http client, keep trace context in, TracerPropagationEnabled false on a client |
+| `ResponseBody` | Namespace | Bounded reads of an HTTP message body: the whole body, refused once it passes a byte cap. | read an http response body with a size limit |
+| `ResponseBody.HttpBodyDecodeError` | Class | A message body read as text is not valid UTF-8. | handle a response body that is not valid utf-8, strict text decode failure |
+| `ResponseBody.HttpBodyTooLargeError` | Class | A message body is larger than the cap a bounded read allows. | handle a response body over the size limit, declared content-length too large or streamed overrun, body too big |
+| `ResponseBody.Options` | Interface | Options for `readLimited` and `readLimitedText`. | |
+| `ResponseBody.readLimited` | Function | Read the whole body of `message` as bytes, refusing a body over `options.maxBytes`. | cap bytes read from a fetch, bounded body read, refuse oversized content-length, stop reading a stream past max bytes, read a download into memory under a limit |
+| `ResponseBody.readLimitedText` | Function | Read the whole body of `message` as UTF-8 text, refusing a body over `options.maxBytes`. | read response text under a cap, read a JWKS, checksum file or JSON body as utf-8 with a size limit |

@@ -7,10 +7,12 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Result } from "effect";
-import { Comparator, InvalidRangeError, Range, SemVer, UnsatisfiableConstraintError } from "../src/index.js";
+import * as Comparator from "../src/Comparator.js";
+import * as Range from "../src/Range.js";
+import * as SemVer from "../src/SemVer.js";
 
-const range = (input: string): Range => Result.getOrThrow(Range.parseResult(input));
-const version = (input: string): SemVer => Result.getOrThrow(SemVer.parseResult(input));
+const range = (input: string): Range.Range => Result.getOrThrow(Range.parseResult(input));
+const version = (input: string): SemVer.SemVer => Result.getOrThrow(SemVer.parseResult(input));
 
 describe("Range edge semantics", () => {
 	describe("wildcard-major sugar matches every release", () => {
@@ -109,7 +111,7 @@ describe("Range edge semantics", () => {
 			it.effect(`${input} fails with InvalidRangeError at position ${position}`, () =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(Range.parse(input));
-					assert.instanceOf(error, InvalidRangeError);
+					assert.instanceOf(error, Range.InvalidRangeError);
 					assert.strictEqual(error.position, position);
 				}),
 			);
@@ -138,9 +140,9 @@ describe("Range edge semantics", () => {
 		});
 
 		it("a comparator built with make prints without its build metadata", () => {
-			const comparator = Comparator.make({ operator: ">=", version: SemVer.of(1, 2, 3, [], ["b"]) });
+			const comparator = Comparator.Comparator.make({ operator: ">=", version: SemVer.make(1, 2, 3, [], ["b"]) });
 			assert.strictEqual(comparator.toString(), ">=1.2.3");
-			assert.strictEqual(Range.make({ sets: [[comparator]] }).toString(), ">=1.2.3");
+			assert.strictEqual(Range.Range.make({ sets: [[comparator]] }).toString(), ">=1.2.3");
 		});
 
 		it("a malformed build identifier still fails", () => {
@@ -153,7 +155,7 @@ describe("Range edge semantics", () => {
 		it.effect("intersect(>*, ^1) fails with UnsatisfiableConstraintError", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Range.intersect(range(">*"), range("^1")));
-				assert.instanceOf(error, UnsatisfiableConstraintError);
+				assert.instanceOf(error, Range.UnsatisfiableConstraintError);
 			}),
 		);
 

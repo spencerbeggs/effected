@@ -12,7 +12,7 @@ const PACKAGE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  * one is one line here.
  */
 const PLATFORM_FREE: ReadonlyArray<readonly [entry: string, behind: string]> = [
-	["src/index.ts", "@effected/http"],
+	["src/index.ts", "@effected/http/HttpTracing"],
 	["src/testing.ts", "effect/crypto"],
 ];
 
@@ -96,6 +96,6 @@ describe("entry points", () => {
 		const text =
 			'import "node:fs";\nimport "http";\nexport * from "@effected/files";\nawait import("@effected/commands/x");';
 		assert.lengthOf([...ModuleGraph.specifiers(text)].filter(isNodeOnly), 4);
-		assert.isFalse(isNodeOnly("@effected/http"));
+		assert.isFalse(isNodeOnly("@effected/http/HttpTracing"));
 	});
 });

@@ -2,7 +2,8 @@
 //
 // Bun and Deno are the same resolver pointed at a different repository.
 
-import type { InvalidRangeError, SemVer } from "@effected/semver";
+import type * as Range from "@effected/semver/Range";
+import type * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
@@ -38,12 +39,12 @@ export interface GitHubRuntimeShape {
 		options?: GitHubRuntimeOptions,
 	) => Effect.Effect<
 		ResolvedVersions,
-		InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
+		Range.InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
 	>;
 }
 
 /** What a resolver needs to know about its runtime, independent of strategy. */
-export interface GitHubRuntimeSpec<Self, R extends { readonly version: SemVer }> {
+export interface GitHubRuntimeSpec<Self, R extends { readonly version: SemVer.SemVer }> {
 	readonly tag: Context.Key<Self, GitHubRuntimeShape>;
 	readonly runtime: "bun" | "deno";
 	readonly owner: string;
@@ -51,7 +52,7 @@ export interface GitHubRuntimeSpec<Self, R extends { readonly version: SemVer }>
 	/** The resolver's own `Effect.fn(name)`: each resolver is a distinct public operation, named by its own literal. */
 	readonly traceResolve: Effect.fn.Traced;
 	readonly defaults: ReadonlyArray<RawRelease>;
-	readonly make: (fields: { readonly version: SemVer; readonly date: DateTime.Utc }) => R;
+	readonly make: (fields: { readonly version: SemVer.SemVer; readonly date: DateTime.Utc }) => R;
 }
 
 /**
@@ -69,7 +70,7 @@ export interface GitHubRuntimeSpec<Self, R extends { readonly version: SemVer }>
  * requires no `GitHubReleaseFeed`), and its error channel flows into `resolve`'s —
  * stated by the types, not asserted by a cast.
  */
-export const build = <Self, R extends { readonly version: SemVer }, E extends FreshnessError, RIn>(
+export const build = <Self, R extends { readonly version: SemVer.SemVer }, E extends FreshnessError, RIn>(
 	spec: GitHubRuntimeSpec<Self, R>,
 	strategy: (
 		index: ReleaseIndex.ReleaseIndex<R>,

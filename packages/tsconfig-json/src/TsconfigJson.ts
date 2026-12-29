@@ -5,12 +5,12 @@
 // (watchFile/watchDirectory/fallbackPolling) are defined here;
 // CompilerOptions.ts owns compilerOptions only.
 //
-// Every parse goes through `@effected/jsonc`'s `Jsonc.schema` — there is no
+// Every parse goes through `@effected/jsonc`'s `Jsonc.schemaFromString` — there is no
 // JSON-strict path. `TsconfigJsonFromString` is bound
 // once at module top level, per the house Schema-producing-function
-// discipline (`Jsonc.schema` derives fresh caches per call).
+// discipline (`Jsonc.schemaFromString` derives fresh caches per call).
 
-import { Jsonc } from "@effected/jsonc";
+import * as Jsonc from "@effected/jsonc/Jsonc";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { CompilerOptions } from "./CompilerOptions.js";
@@ -212,13 +212,14 @@ export declare namespace TsconfigJson {
 /**
  * Decodes a JSONC-encoded tsconfig.json document straight into
  * {@link (TsconfigJson:variable)}. Bound once at module top level —
- * `Jsonc.schema` is schema-producing, and this is the shared instance
+ * `Jsonc.schemaFromString` is schema-producing, and this is the shared instance
  * (`TsconfigJson` is a `Schema.StructWithRest` value rather than a
  * `Schema.Class`, so the codec is a sibling export, not a static).
  *
  * @public
  */
-export const TsconfigJsonFromString: Schema.Codec<typeof TsconfigJson.Type, string> = Jsonc.schema(TsconfigJson);
+export const TsconfigJsonFromString: Schema.Codec<typeof TsconfigJson.Type, string> =
+	Jsonc.schemaFromString(TsconfigJson);
 
 /**
  * Raised when a tsconfig.json document fails to parse or decode. `path` is

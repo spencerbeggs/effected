@@ -1,6 +1,6 @@
 // Root types are named through the package's own name, and the emitted ImageBackend.d.ts imports the root's own modules.
 
-import { Sha256Hex } from "@effected/crypto";
+import * as Sha256Hex from "@effected/crypto/Sha256Hex";
 import type * as Images from "@effected/images";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
@@ -71,10 +71,10 @@ const FILES = Object.entries(EXTENSIONS).map(
 /** Media type to extension. Read only through `Object.hasOwn`: a content type is caller input. */
 const EXTENSION_BY_TYPE: Readonly<Record<string, string>> = Object.fromEntries(FILES.map(([ext, type]) => [type, ext]));
 
-const decodeDigest = Schema.decodeUnknownOption(Sha256Hex);
+const decodeDigest = Schema.decodeUnknownOption(Sha256Hex.Sha256Hex);
 
 /** The key as the lower-case digest a file is named by, or a defect when it is not a SHA-256 hex digest. */
-const digestOf = (key: string): Effect.Effect<Sha256Hex> =>
+const digestOf = (key: string): Effect.Effect<Sha256Hex.Sha256Hex> =>
 	Option.match(decodeDigest(key), {
 		onNone: () => Effect.die(new TypeError(`image backend key ${JSON.stringify(key)} is not a 64-char hex digest`)),
 		onSome: Effect.succeed,
@@ -107,7 +107,7 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 	 * Writes go to a temp file in the same directory and are renamed into place, so a failed or interrupted write
 	 * never leaves a file that reads as a hit. Tags are accepted and ignored — a directory has no tag index. Keys must
 	 * be SHA-256 hex digests, 64 hex digits (as `ImageCacheKey` produces), decoded through `@effected/crypto`'s
-	 * `Sha256Hex`: an upper- or mixed-case key is lowered, so it names the same file as its lower-case spelling, and
+	 * `Sha256Hex.Sha256Hex`: an upper- or mixed-case key is lowered, so it names the same file as its lower-case spelling, and
 	 * anything else is a defect, so a key can never name a path outside the directory. No expiry or eviction.
 	 *
 	 * Each call mints a fresh layer; bind the result to a `const` or the backend builds twice.

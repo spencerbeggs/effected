@@ -2,8 +2,7 @@
 //
 // An invalid range fails as `InvalidRangeError`, never as "no versions found".
 
-import type { InvalidRangeError } from "@effected/semver";
-import { Range } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type { NodePhase } from "../NodeSchedule.js";
@@ -31,7 +30,7 @@ export const resolveWith = <R extends Versioned>(args: {
 	readonly defaultsToLts: boolean;
 	/** Recorded on the error, so a caller can see what the search was restricted to. */
 	readonly phases?: ReadonlyArray<NodePhase>;
-}): Effect.Effect<ResolvedVersions, InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError> =>
+}): Effect.Effect<ResolvedVersions, Range.InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError> =>
 	Effect.gen(function* () {
 		const { index, runtime, constraint, increments, defaultVersion, refine, pickLts, defaultsToLts, phases } = args;
 

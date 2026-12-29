@@ -14,7 +14,7 @@ The one dependency is `@effected/telemetry` (which itself depends only on `effec
 - `src/LicenseException.ts` — `LicenseException` (`Schema.Class`) with its own valid/deprecated catalog.
 - `src/SpdxExpression.ts` — `SpdxExpression` plus the tagged-union AST nodes `LicenseNode` / `LicenseRefNode` / `WithExceptionNode` / `AndNode` / `OrNode`, the sync predicate `isValidExpression`, and the expression-reading pair `primaryLicense` / `licensesOf`.
 
-`License` and `LicenseException` each carry validating constructors `parse` (Effect) and `parseResult` (Result) — **not `make`**, which `Schema.Class` reserves — an `of(...)` construct-from-parts helper mirroring `SemVer.of`, and the predicates `isKnownId`, `isDeprecatedId`, `isLicenseRef`.
+`License` and `LicenseException` each carry validating constructors `parse` (Effect) and `parseResult` (Result) — **not `make`**, which `Schema.Class` reserves — an `of(...)` construct-from-parts helper, and the predicates `isKnownId`, `isDeprecatedId`, `isLicenseRef`.
 
 `SpdxExpression` is a recursive tagged-union AST built with `Schema.suspend`, carrying a `FromString` codec, an Effect `parse`, the sync `isValidExpression`, and a canonical fully-parenthesized `.toString()`. The parser is hardened and depth-capped: malformed or unknown input fails through `InvalidSpdxExpressionError`, never as a defect.
 

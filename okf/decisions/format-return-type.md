@@ -9,10 +9,10 @@ tags:
   - compat
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-29T16:46:57Z
 x-okfit-integrity:
   generated:
-    body: e711180080bbff3c
+    body: d72fcd944d6488e5
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -37,7 +37,7 @@ synchronous consumer to build a runtime.
 A three-way rule, keyed on whether failure is possible:
 
 1. **Cannot fail → total.** Plain return, no wrapper — the shape every one
-   of `JsoncFormatter.format`, `YamlFormat.format`, `TomlFormat.format`,
+   of `JsoncFormat.format`, `YamlFormat.format`, `TomlFormat.format`,
    `MarkdownFormat.format` and `PackageJsonFormat.sortValue` takes.
 2. **Can fail, pure and sync → `Result`.** Lifted in one call by
    `Effect.fromResult` for an Effect host, so the `Result` return is strictly

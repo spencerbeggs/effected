@@ -13,8 +13,8 @@
 // TypeScript rules on top, and turns the engine's raw failure into
 // `PackageExportsError`.
 
-import type { SemVer } from "@effected/semver";
-import { Range } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
+import type * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -112,7 +112,7 @@ export interface PackageTypesOptions {
 	 * When omitted, no versioned `types@<range>` condition matches, and
 	 * `typesVersions` contributes only an entry whose range is `*`.
 	 */
-	readonly typeScriptVersion?: SemVer;
+	readonly typeScriptVersion?: SemVer.SemVer;
 }
 
 /**
@@ -339,7 +339,7 @@ const matcherOf = (conditions: ReadonlyArray<string>): ConditionMatcher => {
 };
 
 /** Does a `typesVersions` / `types@` selector admit the version? An unparseable selector admits nothing. */
-const selectorMatches = (selector: string, version: SemVer | undefined): boolean => {
+const selectorMatches = (selector: string, version: SemVer.SemVer | undefined): boolean => {
 	if (version === undefined) return selector.trim() === "*";
 	const range = Range.parseResult(selector);
 	return Result.isSuccess(range) && range.success.test(version);
@@ -451,7 +451,7 @@ const typesVersionsMatch = (
 const applyTypesVersions = (
 	typesVersions: unknown,
 	path: string,
-	version: SemVer | undefined,
+	version: SemVer.SemVer | undefined,
 ): ReadonlyArray<string> | undefined => {
 	if (!isRecord(typesVersions)) return undefined;
 	const selector = Object.keys(typesVersions).find((key) => selectorMatches(key, version));

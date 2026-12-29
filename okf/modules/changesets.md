@@ -32,10 +32,10 @@ sources:
     title: "The bundler research report and the owner's rulings"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-29T17:28:05Z
 x-okfit-integrity:
   generated:
-    body: 061f10afdd1fd531
+    body: ccac93852cf8ee67
 ---
 
 # @effected/changesets
@@ -83,7 +83,7 @@ The oracle is pnpm's applied runs on throwaway copies of `__test__/fixtures/pnpm
 
 ## Release application and changelogs
 
-`ReleasePlan.edits` is `changeset version` as data, held to `@changesets/apply-release-plan` run for real on temporary copies of the fixtures, the whole resulting tree compared. Its result has each manifest's new version and rewritten ranges, the changesets to delete, or in pre mode to move under `.changeset/pre/`, and the `pre.json` left behind. A pre-release consumes a changeset by moving its file and never lists an id in `pre.json`. `@effected/semver`'s `Range` is normalised (sorted comparators, `>=0.0.0` kept) where node-semver keeps the written order, so the edits read the engine's own view through `Range.writtenSetsResult` and `Range.isAny` rather than reconstructing it.
+`ReleasePlan.edits` is `changeset version` as data, held to `@changesets/apply-release-plan` run for real on temporary copies of the fixtures, the whole resulting tree compared. Its result has each manifest's new version and rewritten ranges, the changesets to delete, or in pre mode to move under `.changeset/pre/`, and the `pre.json` left behind. A pre-release consumes a changeset by moving its file and never lists an id in `pre.json`. `@effected/semver`'s `Range.Range` is normalised (sorted comparators, `>=0.0.0` kept) where node-semver keeps the written order, so the edits read the engine's own view through `Range.writtenSetsResult` and a range's `isAny()` rather than reconstructing it.
 
 `Changelog.entry` renders a release's block and `Changelog.insert` places it in a `CHANGELOG.md`, as `apply-release-plan` does. They are held to its written files, with `@changesets/changelog-git` as the module and each fixture copy made a git repository so commits resolve. The package takes a `ChangelogFunctions` value, structurally identical to `@changesets/types`' type (a compile-time test holds that both ways), so one module loads under `@changesets/cli` and here. A module's `packageJson` is the dependency's whole manifest as discovery read it, `WorkspacePackage.manifestRecord`, as the oracle hands it. A changeset's `_` front matter block reaches `getReleaseLine` and `getDependencyReleaseLine` as `changeset.metadata`, as `@changesets/read` 1.1 passes it through `assemble-release-plan` 7.1 and `apply-release-plan` 8.2, and is absent when the file has none; `@changesets/changelog-github` 2.0 reads its `pr`, `author` and `commit` overrides from there, which the kit leaves to the module. Loading the module, finding commits and formatting the output stay with the caller.
 

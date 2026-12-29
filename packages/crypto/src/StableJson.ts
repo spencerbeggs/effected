@@ -1,7 +1,3 @@
-import * as Result from "effect/Result";
-import { STRICT_MAX_DEPTH, strictText } from "./internal/canonical.js";
-import { StableJsonError } from "./StableJsonError.js";
-
 /**
  * One canonical JSON text per JSON value: sorted keys, no whitespace, and nothing that two
  * different values could share. For an identity, a cache key or a digest input.
@@ -33,33 +29,66 @@ import { StableJsonError } from "./StableJsonError.js";
  * `CanonicalJson`, a file formatter that keeps key insertion order.
  *
  * Pure and synchronous, so it has no `Effect` form. Hash the text with core `Digest`, or with
- * `Hash.digest` from this package.
+ * `MessageDigest.digest` from this package.
  *
  * @example
  * ```ts
  * import { StableJson } from "@effected/crypto";
  *
- * StableJson.encode({ b: [2, 1], a: undefined, c: { y: 1, x: 2 } });
+ * StableJson.encodeResult({ b: [2, 1], a: undefined, c: { y: 1, x: 2 } });
  * // Result.succeed('{"b":[2,1],"c":{"x":2,"y":1}}')
- * StableJson.encode({ when: new Date(0) });
+ * StableJson.encodeResult({ when: new Date(0) });
  * // Result.fail(StableJsonError { path: "/when", detail: "a Date (encode it to plain JSON first)" })
  * ```
  *
+ * @packageDocumentation
+ */
+
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import { STRICT_MAX_DEPTH, strictText } from "./internal/canonical.js";
+
+/**
+ * A value handed to `StableJson.encodeResult` has no stable JSON text.
+ *
+ * @remarks
+ * Raised for a `bigint`, a function or symbol anywhere, a top-level or array-element
+ * `undefined`, a non-finite number, a cycle, a value nested deeper than 256 levels, a getter
+ * that throws, and any object that is neither an array nor a plain object (a `Date`, a `Map`, a
+ * `Set`, a typed array, a class instance, an Effect data type such as `Option`). `path` locates
+ * the offending value as a JSON-pointer-like string (`""` is the root, `/rules/0/name` a nested
+ * member), and `detail` says what was found there. The text is decided by its input, so this is
+ * caller input: recover with `Effect.catchTag("StableJsonError", ...)`, or match `_tag` on a
+ * `Result`'s failure.
+ *
  * @public
  */
-export class StableJson {
-	private constructor() {}
-
-	/** How deep a value may sit, counting the root as 0: 256. */
-	static readonly maxDepth: number = STRICT_MAX_DEPTH;
-
-	/**
-	 * The stable JSON text of a value, or why it has none.
-	 *
-	 * @param value - A JSON value.
-	 * @returns A `Result` succeeding with the text, or failing with {@link StableJsonError}.
-	 */
-	static encode(value: unknown): Result.Result<string, StableJsonError> {
-		return Result.mapError(strictText(value), ({ path, detail }) => new StableJsonError({ path, detail }));
+export class StableJsonError extends Schema.TaggedError<StableJsonError>()("StableJsonError", {
+	/** Where the offending value sits: `""` for the root, `/a/0` for a nested member. */
+	path: Schema.String,
+	/** What was found there, such as `a bigint`, `undefined` or `a cycle`. */
+	detail: Schema.String,
+}) {
+	override get message(): string {
+		const where = this.path === "" ? "the root" : JSON.stringify(this.path);
+		return `cannot encode ${where} as stable JSON: ${this.detail} has no stable JSON form`;
 	}
 }
+
+/**
+ * How deep a value may sit, counting the root as 0: 256.
+ *
+ * @public
+ */
+export const MAX_DEPTH: number = STRICT_MAX_DEPTH;
+
+/**
+ * The stable JSON text of a value, or why it has none.
+ *
+ * @param value - A JSON value.
+ * @returns A `Result` succeeding with the text, or failing with {@link StableJsonError}.
+ *
+ * @public
+ */
+export const encodeResult = (value: unknown): Result.Result<string, StableJsonError> =>
+	Result.mapError(strictText(value), ({ path, detail }) => new StableJsonError({ path, detail }));

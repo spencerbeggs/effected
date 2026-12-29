@@ -204,8 +204,8 @@ describe("bundle reachability", () => {
 		// an object as: a pure module whose own graph is `effect` alone.
 		// `@effected/telemetry` is the span seal, on `effect` alone too.
 		assert.deepStrictEqual([...reachableBareImports("CacheKey.ts")].sort(), [
-			"@effected/crypto",
-			"@effected/glob",
+			"@effected/crypto/StableJson",
+			"@effected/glob/GlobSet",
 			"@effected/telemetry/SpanSeal",
 			"@effected/walker",
 			"effect",
@@ -219,9 +219,11 @@ describe("bundle reachability", () => {
 		// `node:crypto` at all. `@effected/http` is the outbound HTTP family and the
 		// propagation-off client (`internal/outbound.ts`): effect-only, no `node:`.
 		assert.deepStrictEqual([...reachableBareImports("BlobStore.s3.ts")].sort(), [
-			"@effected/crypto",
+			"@effected/crypto/HttpRedaction",
+			"@effected/crypto/SigV4",
 			"@effected/github-commands",
-			"@effected/http",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
 			"effect",
 			"effect/crypto",
 			"effect/http",
@@ -346,11 +348,14 @@ describe("bundle reachability", () => {
 		// above is what pins `ActionRuntime.layer` never linking this module.
 		assert.deepStrictEqual([...reachableBareImports("PackageManagerInstaller.ts")].sort(), [
 			// `@effected/crypto` for `HttpRedaction`: pure, effect-only, no Azure SDK.
-			"@effected/crypto",
+			"@effected/crypto/HttpRedaction",
+			// `Sha256Hex` decodes the digest ToolInstaller verifies an install against.
+			"@effected/crypto/Sha256Hex",
 			// `@effected/github-commands` for `show`'s quoting, through `internal/showLine.ts`: pure, side-effect free.
 			"@effected/github-commands",
 			// `@effected/http` for ToolInstaller's outbound HTTP family and propagation-off client: effect-only.
-			"@effected/http",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
 			"@effected/npm",
 			// `@effected/telemetry` for the span veils and the subprocess recording rule: pure, on `effect` alone.
 			"@effected/telemetry/SpanSeal",
@@ -375,15 +380,22 @@ describe("bundle reachability", () => {
 			[...reachableBareImports("internal/twirp.ts")].sort(),
 			// `@effected/crypto` for `HttpRedaction`, which scrubs a kept cause, and `@effected/http` for the retry
 			// counter (`internal/outbound.ts`): both effect-only.
-			["@effected/crypto", "@effected/http", "effect", "effect/http"],
+			[
+				"@effected/crypto/HttpRedaction",
+				"@effected/http/HttpMetrics",
+				"@effected/http/HttpTracing",
+				"effect",
+				"effect/http",
+			],
 			"the Twirp client speaks HTTP and nothing heavier",
 		);
 		// The cache-entry choreography shared by `ActionCache` and
 		// `BlobStore.githubCache` owns the three RPCs and NOT the blob transfer
 		// between them — that is the whole point of it being an internal.
 		assert.deepStrictEqual([...reachableBareImports("internal/cacheService.ts")].sort(), [
-			"@effected/crypto",
-			"@effected/http",
+			"@effected/crypto/HttpRedaction",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
 			"effect",
 			"effect/http",
 		]);
@@ -391,13 +403,14 @@ describe("bundle reachability", () => {
 		// arrives as a value from the caller.
 		// The url redactor the blob transport keeps on a failure.
 		assert.deepStrictEqual([...reachableBareImports("internal/blobCause.ts")].sort(), [
-			"@effected/crypto",
+			"@effected/crypto/HttpRedaction",
 			"effect/http",
 		]);
 		// The blob transport is `effect`, its own url redactor and the retry counter, nothing heavier.
 		assert.deepStrictEqual([...reachableBareImports("internal/blobTransport.ts")].sort(), [
-			"@effected/crypto",
-			"@effected/http",
+			"@effected/crypto/HttpRedaction",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
 			"effect",
 			"effect/http",
 		]);
@@ -431,10 +444,11 @@ describe("bundle reachability", () => {
 		// arrives through `Secret` -> `ActionOutputs`, because the issuer masks
 		// every token at issuance; it is the pure grammar, whose own graph is `@effected/source` alone.
 		assert.deepStrictEqual([...reachableBareImports("OidcTokenIssuer.ts")].sort(), [
-			"@effected/crypto",
+			"@effected/crypto/HttpRedaction",
 			"@effected/github",
 			"@effected/github-commands",
-			"@effected/http",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
 			"@effected/oidc",
 			"@effected/telemetry/SpanSeal",
 			"@effected/telemetry/SpanVeil",
@@ -516,21 +530,18 @@ describe("bundle reachability", () => {
 		// `BlobStore` service class: a bundler keeps a class's statics with the class, so the former
 		// `BlobStore.layerS3` put SigV4 in every bundle that named the tag. Checked on the import graph:
 		// the module that imports SigV4 must be one that nothing but the S3 backend's users reach.
-		const named = (source: string, specifier: string): ReadonlyArray<string> => {
-			const code = source.replace(/(^|\n)\s*\/\/.*/g, "$1").replace(/\/\*[\s\S]*?\*\//g, "");
-			const names: Array<string> = [];
-			for (const match of code.matchAll(/(?:^|\n)\s*import\s+(?!type\b)\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
-				if (match[2] !== specifier) continue;
-				for (const name of (match[1] ?? "").split(",")) {
-					const trimmed = name.trim();
-					if (trimmed !== "" && !trimmed.startsWith("type ")) names.push(trimmed);
-				}
-			}
-			return names;
-		};
+		//
+		// The bare root counts as well: `@effected/crypto` lists SigV4 among its modules.
+		const importsSigV4 = (source: string): boolean =>
+			runtimeSpecifiers(source).some(
+				(specifier) => specifier === "@effected/crypto" || specifier === "@effected/crypto/SigV4",
+			);
+		assert.isTrue(importsSigV4('import * as SigV4 from "@effected/crypto/SigV4";'), "control: the subpath is caught");
+		assert.isTrue(importsSigV4('import { SigV4 } from "@effected/crypto";'), "control: the bare root is caught");
+		assert.isFalse(importsSigV4('import * as Hmac from "@effected/crypto/Hmac";'), "control: a sibling module is not");
 		const importers = (readdirSync(SRC, { recursive: true }) as Array<string>)
 			.filter((file) => file.endsWith(".ts"))
-			.filter((file) => named(readFileSync(resolve(SRC, file), "utf8"), "@effected/crypto").includes("SigV4"))
+			.filter((file) => importsSigV4(readFileSync(resolve(SRC, file), "utf8")))
 			.map((file) => file.split("\\").join("/"))
 			.sort();
 		assert.deepStrictEqual(importers, ["BlobStore.s3.ts"], "positive control: the walker sees the S3 module's import");

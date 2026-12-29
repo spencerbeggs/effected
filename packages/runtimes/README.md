@@ -136,7 +136,7 @@ The Node schedule is keyed by release *line*, not by major — `nodejs/Release` 
 
 | Tag | Means | Recovery |
 | --- | --- | --- |
-| `InvalidRangeError` | The semver range is malformed. Raised by `@effected/semver` and imported from there. | A typo in a range is a typo, not a not-found. Report it as one. |
+| `InvalidRangeError` | The semver range is malformed. Raised by `@effected/semver`, whose `Range` module exports it. | A typo in a range is a typo, not a not-found. Report it as one. |
 | `NoMatchingVersionError` | The range is fine and nothing matched it. Carries `runtime`, `constraint` and the `phases` searched. | Widen the range, or accept more phases. |
 | `UnresolvableDefaultError` | An explicit `defaultVersion` was asked for and nothing matched it. Carries `runtime` and `defaultVersion`. | Distinct from the above, because Node's default otherwise falls back to the LTS pick — silently dropping it would hand you LTS as though you had asked for it. |
 | `FreshnessError` | A `resolve` under `layerFresh` could not reach the feed. Carries `runtime` and the structural `cause`. | Retry the resolve (a failed fetch is not memoized), or fall back to `layer` and accept a snapshot. |

@@ -1,4 +1,4 @@
-import { HttpRedaction } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Signature } from "effect/crypto";
 import * as Effect from "effect/Effect";

@@ -13,7 +13,7 @@
 // the version half — see that module for why.
 
 import { SriIntegrityHash } from "@effected/npm";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -62,9 +62,9 @@ export class InvalidConfigDependencySpecError extends Schema.TaggedError<Invalid
 // so a constructed version with build identifiers would encode to a string
 // that re-parses differently. Rejecting it at the field keeps decode/encode
 // sound — the same rule `@effected/npm`'s `PackageManagerPin` applies.
-const specVersion = SemVer.pipe(
+const specVersion = SemVer.SemVer.pipe(
 	Schema.check(
-		Schema.makeFilter((version: SemVer) =>
+		Schema.makeFilter((version: SemVer.SemVer) =>
 			version.build.length === 0 ? undefined : "Expected a version without build metadata",
 		),
 	),
@@ -88,7 +88,7 @@ const specVersion = SemVer.pipe(
  * is not an SRI hash fails with `reason: "integrity"` rather than falling back
  * to build-metadata parsing.
  *
- * `version` is `@effected/semver`'s `SemVer`: prerelease versions are
+ * `version` is `@effected/semver`'s `SemVer.SemVer`: prerelease versions are
  * accepted, ranges (`^0.11.1`), partial versions, dist-tags, a `v` prefix and
  * padded values are not.
  *

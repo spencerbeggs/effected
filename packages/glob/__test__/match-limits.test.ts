@@ -1,11 +1,12 @@
 // The bounds on matching: the maxGlobstarRecursion ceiling and the stack
-// overflow answer in GlobPattern.matches (#1242), and braceExpandMax as the
+// overflow answer of a pattern's `matches` (#1242), and braceExpandMax as the
 // caller's lever against a hostile brace pattern (#1241).
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
 import { minimatch } from "minimatch/raw";
-import { GlobPattern, GlobPatternError, GlobPatternOptions, GlobSet } from "../src/index.js";
+import * as GlobPattern from "../src/GlobPattern.js";
+import * as GlobSet from "../src/GlobSet.js";
 
 // `n` body sections between the first and last `**`, and a candidate that
 // walks every one of them.
@@ -14,16 +15,16 @@ const sections = (n: number): { readonly pattern: string; readonly candidate: st
 	candidate: `${"a/".repeat(n)}b`,
 });
 
-const atCeiling = GlobPatternOptions.make({ maxGlobstarRecursion: 1000 });
+const atCeiling = GlobPattern.Options.make({ maxGlobstarRecursion: 1000 });
 
 describe("maxGlobstarRecursion ceiling", () => {
 	it("accepts the ceiling and rejects one past it as a schema error", () => {
 		assert.strictEqual(atCeiling.maxGlobstarRecursion, 1000);
-		assert.throws(() => GlobPatternOptions.make({ maxGlobstarRecursion: 1001 }));
-		const decoded = Schema.decodeUnknownResult(GlobPatternOptions)({ maxGlobstarRecursion: 1001 });
+		assert.throws(() => GlobPattern.Options.make({ maxGlobstarRecursion: 1001 }));
+		const decoded = Schema.decodeUnknownResult(GlobPattern.Options)({ maxGlobstarRecursion: 1001 });
 		assert.isTrue(Result.isFailure(decoded));
 		if (Result.isFailure(decoded)) assert.strictEqual(decoded.failure._tag, "SchemaError");
-		assert.isTrue(Result.isSuccess(Schema.decodeUnknownResult(GlobPatternOptions)({ maxGlobstarRecursion: 1000 })));
+		assert.isTrue(Result.isSuccess(Schema.decodeUnknownResult(GlobPattern.Options)({ maxGlobstarRecursion: 1000 })));
 	});
 
 	it.effect("answers with a boolean for thousands of ** sections at the ceiling", () =>
@@ -42,11 +43,11 @@ describe("maxGlobstarRecursion ceiling", () => {
 	);
 });
 
-describe("GlobPattern.matches under a stack overflow", () => {
+describe("GlobPattern.GlobPattern.matches under a stack overflow", () => {
 	// Call matches at ever deeper points of the caller's own stack until the
 	// caller itself overflows. Near the end the engine runs out of stack before
 	// the caller does; matches must answer there, not throw.
-	const sweep = (compiled: GlobPattern, candidate: string): ReadonlyArray<string> => {
+	const sweep = (compiled: GlobPattern.GlobPattern, candidate: string): ReadonlyArray<string> => {
 		const outcomes: Array<string> = [];
 		const descend = (depth: number): void => {
 			if (depth % 25 === 0) {
@@ -100,8 +101,8 @@ describe("braceExpandMax against a hostile brace pattern", () => {
 		Effect.gen(function* () {
 			// Control: under the default budget the pattern compiles (and is slow to match).
 			assert.isTrue(Result.isSuccess(GlobPattern.compileResult(hostile)));
-			const e = yield* Effect.flip(GlobPattern.compile(hostile, GlobPatternOptions.make({ braceExpandMax: 100 })));
-			assert.instanceOf(e, GlobPatternError);
+			const e = yield* Effect.flip(GlobPattern.compile(hostile, GlobPattern.Options.make({ braceExpandMax: 100 })));
+			assert.instanceOf(e, GlobPattern.GlobPatternError);
 			assert.strictEqual(e.reason, "ExpansionBudgetExceeded");
 			assert.strictEqual(e.limit, 100);
 		}),
@@ -110,7 +111,7 @@ describe("braceExpandMax against a hostile brace pattern", () => {
 	it("leaves a numeric range of 100 or more values to the matcher, which expands nothing", () => {
 		// minimatch 11 matches {0..999} as one portion, so no budget applies to it
 		const range = "**/a/**/*{0..999}*";
-		const compiled = GlobPattern.compileResult(range, GlobPatternOptions.make({ braceExpandMax: 1 }));
+		const compiled = GlobPattern.compileResult(range, GlobPattern.Options.make({ braceExpandMax: 1 }));
 		assert.isTrue(Result.isSuccess(compiled));
 		if (Result.isSuccess(compiled)) {
 			for (const path of ["x/a/y/q500z", "x/a/q", "a/7"]) {
@@ -124,10 +125,10 @@ describe("optimizationLevel 2 against a hostile **/.. pattern (GHSA-g3hv-75wg-m2
 	it("fails typed at compile, and the pattern stays valid at default options", () => {
 		const hostile = `${"**/../a/b/".repeat(17)}z`;
 		assert.isTrue(Result.isSuccess(GlobPattern.compileResult(hostile)));
-		const compiled = GlobPattern.compileResult(hostile, GlobPatternOptions.make({ optimizationLevel: 2 }));
+		const compiled = GlobPattern.compileResult(hostile, GlobPattern.Options.make({ optimizationLevel: 2 }));
 		assert.isTrue(Result.isFailure(compiled));
 		if (Result.isFailure(compiled)) {
-			assert.instanceOf(compiled.failure, GlobPatternError);
+			assert.instanceOf(compiled.failure, GlobPattern.GlobPatternError);
 			assert.strictEqual(compiled.failure.reason, "ExpansionBudgetExceeded");
 			assert.strictEqual(compiled.failure.limit, 1_000_000);
 		}

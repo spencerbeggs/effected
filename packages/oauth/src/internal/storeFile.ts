@@ -1,5 +1,5 @@
 // What a sign-in's file is called and holds, in its plain and its encrypted form.
-import { Hash } from "@effected/crypto";
+import * as MessageDigest from "@effected/crypto/MessageDigest";
 import type { Digest } from "effect/crypto";
 import { Aead, SecureRandom } from "effect/crypto";
 import * as Effect from "effect/Effect";
@@ -12,7 +12,7 @@ import { TokenSet } from "../TokenSet.js";
 
 /** The 32 hex digits that name a sign-in, or a place, without saying which it is. */
 export const shortDigest = (message: string): Effect.Effect<string, never, Digest.Digest> =>
-	Effect.map(Hash.digest({ algorithm: "SHA-256", message, encoding: "hex" }), (hex) => hex.slice(0, 32));
+	Effect.map(MessageDigest.digest({ algorithm: "SHA-256", message, encoding: "hex" }), (hex) => hex.slice(0, 32));
 
 const VERSION = Schema.Literal(1);
 

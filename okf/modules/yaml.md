@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:13:09Z
+  at: 2026-12-29T16:46:57Z
 x-okfit-integrity:
   generated:
-    body: 4c1f17a4202a2754
+    body: e3d0f8a1854af52d
 ---
 
 # @effected/yaml
@@ -398,7 +398,7 @@ tractable. `YamlFormattingOptions` derives its shared fields at runtime by
 spreading `YamlStringifyOptions.fields` (v4 classes expose `.fields`),
 adding its own on top. Because those mechanics differ from jsonc's
 hand-derived shape, it is deliberately *not* structurally identical to
-`JsoncFormattingOptions` even though field names and semantics line up — the
+`JsoncEdit.FormattingOptions` even though field names and semantics line up — the
 recorded parity exception. The spread earns its keep: `indentSequences` was
 added to the stringify options alone and appeared on the formatting options
 derived, not hand-duplicated — exactly the drift it exists to prevent. See

@@ -1,11 +1,11 @@
 // Task 5: the GlobPattern public module — compile (the fallible boundary),
 // total matching, the enumerator metadata getters, the schema-validated
-// options surface, the FromString codec and the escape statics.
+// options surface, the FromString codec and the escapes.
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
 import { Minimatch } from "minimatch/raw";
-import { GlobPattern, GlobPatternError, GlobPatternOptions } from "../src/index.js";
+import * as GlobPattern from "../src/GlobPattern.js";
 
 describe("GlobPattern.compile", () => {
 	it.effect("compiles and matches with segment-scoped star", () =>
@@ -28,7 +28,7 @@ describe("GlobPattern.compile", () => {
 
 	it.effect("honours options: dot", () =>
 		Effect.gen(function* () {
-			const p = yield* GlobPattern.compile("*", GlobPatternOptions.make({ dot: true }));
+			const p = yield* GlobPattern.compile("*", GlobPattern.Options.make({ dot: true }));
 			assert.isTrue(p.matches(".hidden"));
 			const q = yield* GlobPattern.compile("*");
 			assert.isFalse(q.matches(".hidden"));
@@ -37,14 +37,14 @@ describe("GlobPattern.compile", () => {
 
 	it.effect("honours options: nocase", () =>
 		Effect.gen(function* () {
-			const p = yield* GlobPattern.compile("AbC", GlobPatternOptions.make({ nocase: true }));
+			const p = yield* GlobPattern.compile("AbC", GlobPattern.Options.make({ nocase: true }));
 			assert.isTrue(p.matches("abc"));
 		}),
 	);
 
 	it.effect("honours options: platform win32 splits backslashes; posix default does not", () =>
 		Effect.gen(function* () {
-			const win = yield* GlobPattern.compile("a/b", GlobPatternOptions.make({ platform: "win32" }));
+			const win = yield* GlobPattern.compile("a/b", GlobPattern.Options.make({ platform: "win32" }));
 			assert.isTrue(win.matches("a\\b"));
 			const posix = yield* GlobPattern.compile("a/b");
 			assert.isFalse(posix.matches("a\\b"));
@@ -54,7 +54,7 @@ describe("GlobPattern.compile", () => {
 	it.effect("fails typed with PatternTooLong past 64KB", () =>
 		Effect.gen(function* () {
 			const e = yield* Effect.flip(GlobPattern.compile("a".repeat(65_537)));
-			assert.instanceOf(e, GlobPatternError);
+			assert.instanceOf(e, GlobPattern.GlobPatternError);
 			assert.strictEqual(e._tag, "GlobPatternError");
 			assert.strictEqual(e.reason, "PatternTooLong");
 			assert.strictEqual(e.limit, 65_536);
@@ -84,15 +84,17 @@ describe("GlobPattern.compile", () => {
 			// Decision 4: nobrace masks the bomb from the effective engine, but a
 			// GlobPattern value must always be defaults-compilable — the same typed
 			// error, never a defect.
-			const e = yield* Effect.flip(GlobPattern.compile("{a,b}".repeat(17), GlobPatternOptions.make({ nobrace: true })));
-			assert.instanceOf(e, GlobPatternError);
+			const e = yield* Effect.flip(
+				GlobPattern.compile("{a,b}".repeat(17), GlobPattern.Options.make({ nobrace: true })),
+			);
+			assert.instanceOf(e, GlobPattern.GlobPatternError);
 			assert.strictEqual(e.reason, "ExpansionBudgetExceeded");
 		}),
 	);
 
 	it.effect("honours a lowered braceExpandMax typed", () =>
 		Effect.gen(function* () {
-			const e = yield* Effect.flip(GlobPattern.compile("{a,b}{c,d}", GlobPatternOptions.make({ braceExpandMax: 3 })));
+			const e = yield* Effect.flip(GlobPattern.compile("{a,b}{c,d}", GlobPattern.Options.make({ braceExpandMax: 3 })));
 			assert.strictEqual(e.reason, "ExpansionBudgetExceeded");
 			assert.strictEqual(e.limit, 3);
 		}),
@@ -106,7 +108,7 @@ describe("GlobPattern metadata", () => {
 			assert.isFalse((yield* GlobPattern.compile("packages/internal")).hasMagic);
 			assert.isTrue((yield* GlobPattern.compile("a?b")).hasMagic);
 			assert.isFalse((yield* GlobPattern.compile("{a,b}")).hasMagic);
-			assert.isTrue((yield* GlobPattern.compile("{a,b}", GlobPatternOptions.make({ magicalBraces: true }))).hasMagic);
+			assert.isTrue((yield* GlobPattern.compile("{a,b}", GlobPattern.Options.make({ magicalBraces: true }))).hasMagic);
 		}),
 	);
 
@@ -256,13 +258,13 @@ describe("GlobPattern metadata", () => {
 			assert.isFalse((yield* GlobPattern.compile("*.js")).crossesSegments);
 			assert.isTrue((yield* GlobPattern.compile("packages/*/x")).crossesSegments);
 			assert.isFalse(
-				(yield* GlobPattern.compile("a/**", GlobPatternOptions.make({ noglobstar: true }))).crossesSegments,
+				(yield* GlobPattern.compile("a/**", GlobPattern.Options.make({ noglobstar: true }))).crossesSegments,
 			);
 		}),
 	);
 
 	it("crossesSegments is measured against the shared enumerationPrefix of a brace set (#1282)", () => {
-		const compile = (source: string): GlobPattern => Result.getOrThrow(GlobPattern.compileResult(source));
+		const compile = (source: string): GlobPattern.GlobPattern => Result.getOrThrow(GlobPattern.compileResult(source));
 		// Alternatives with different prefixes share `""`, and their matches lie two or three levels below it.
 		for (const [source, deepest] of [
 			["{apps,packages}/*", "packages/a"],
@@ -284,8 +286,8 @@ describe("GlobPattern metadata", () => {
 	});
 
 	it("matchBase: an alternative compiled to one portion matches by basename and is deep from the base", () => {
-		const compile = (source: string, matchBase: boolean): GlobPattern =>
-			Result.getOrThrow(GlobPattern.compileResult(source, GlobPatternOptions.make({ matchBase })));
+		const compile = (source: string, matchBase: boolean): GlobPattern.GlobPattern =>
+			Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.Options.make({ matchBase })));
 		// #1261: `*.js` and `x/../*.js` match `b/d/f/g.js` by basename, so they are deep from `""`.
 		for (const source of ["*.js", "x/../*.js", "a.js", "**/**"]) {
 			const pattern = compile(source, true);
@@ -323,7 +325,7 @@ describe("GlobPattern metadata", () => {
 		assert.strictEqual(compile("src", true).literalPrefix, "");
 		assert.strictEqual(compile("src", false).literalPrefix, "src");
 		// make, decode and FromString compile under default options.
-		assert.isFalse(GlobPattern.make({ source: "*.js" }).matchesByBasename);
+		assert.isFalse(GlobPattern.GlobPattern.make({ source: "*.js" }).matchesByBasename);
 	});
 
 	it("matchBase: every path a short pattern matches lies inside one of its enumeration roots", () => {
@@ -343,7 +345,7 @@ describe("GlobPattern metadata", () => {
 			for (const level of [0, 1, 2]) {
 				const compiled = GlobPattern.compileResult(
 					source,
-					GlobPatternOptions.make({ matchBase: true, optimizationLevel: level }),
+					GlobPattern.Options.make({ matchBase: true, optimizationLevel: level }),
 				);
 				if (Result.isFailure(compiled)) continue;
 				const pattern = compiled.success;
@@ -351,7 +353,7 @@ describe("GlobPattern metadata", () => {
 				// Exactness: when no alternative matches by basename, matchBase changes no answer.
 				if (!pattern.matchesByBasename) {
 					const plain = Result.getOrThrow(
-						GlobPattern.compileResult(source, GlobPatternOptions.make({ optimizationLevel: level })),
+						GlobPattern.compileResult(source, GlobPattern.Options.make({ optimizationLevel: level })),
 					);
 					for (const path of paths)
 						if (plain.matches(path) !== pattern.matches(path))
@@ -379,10 +381,10 @@ describe("GlobPattern metadata", () => {
 	});
 });
 
-describe("GlobPattern.alternativeCount", () => {
+describe("GlobPattern.alternativeCountResult", () => {
 	it("counts the alternatives a compile matches, without compiling, as minimatch 11.0.8 expands them", () => {
-		const count = (source: string, options?: GlobPatternOptions): number =>
-			Result.getOrThrow(GlobPattern.alternativeCount(source, options));
+		const count = (source: string, options?: GlobPattern.Options): number =>
+			Result.getOrThrow(GlobPattern.alternativeCountResult(source, options));
 		assert.strictEqual(count("packages/{a,b}/{src,lib}/*.ts"), 4);
 		assert.strictEqual(count("{a,b}{c,d}{e,f}{g,h}{i,j}"), 32);
 		assert.strictEqual(count("{1..99}{a,b}"), 198);
@@ -390,20 +392,20 @@ describe("GlobPattern.alternativeCount", () => {
 		assert.strictEqual(count("{0..999}"), 1);
 		assert.strictEqual(count("{a,a}"), 1);
 		assert.strictEqual(count("#{a,b}"), 0);
-		assert.strictEqual(count("#{a,b}", GlobPatternOptions.make({ nocomment: true })), 2);
+		assert.strictEqual(count("#{a,b}", GlobPattern.Options.make({ nocomment: true })), 2);
 		assert.strictEqual(count(""), 0);
 		assert.strictEqual(count("!{a,b}"), 2);
-		assert.strictEqual(count("{a,b}", GlobPatternOptions.make({ nobrace: true })), 1);
+		assert.strictEqual(count("{a,b}", GlobPattern.Options.make({ nobrace: true })), 1);
 		for (const source of ["{a,b}/{c,d}", "a{b,c{d,e}f}g{h,i}", "{x,y}{1..3}{a..c}", "\\{a,b}", "{a},b}"])
 			assert.strictEqual(count(source), new Minimatch(source, { platform: "linux" }).globSet.length, source);
 	});
 
 	it("is bounded and total: every guard fails typed, and the cap applies before duplicates are dropped", () => {
-		const reason = (source: string, options?: GlobPatternOptions): string => {
-			const counted = GlobPattern.alternativeCount(source, options);
+		const reason = (source: string, options?: GlobPattern.Options): string => {
+			const counted = GlobPattern.alternativeCountResult(source, options);
 			return Result.isFailure(counted) ? counted.failure.reason : "counted";
 		};
-		const capped = GlobPatternOptions.make({ braceExpandMax: 256 });
+		const capped = GlobPattern.Options.make({ braceExpandMax: 256 });
 		assert.strictEqual(reason("{a,b}".repeat(9), capped), "ExpansionBudgetExceeded");
 		// 1,024 results before duplicates are dropped, though the distinct count is 1 (the empty string)
 		assert.strictEqual(reason("{,}".repeat(10), capped), "ExpansionBudgetExceeded");
@@ -417,30 +419,30 @@ describe("GlobPattern.alternativeCount", () => {
 
 describe("GlobPattern construction and schema", () => {
 	it("make succeeds on a compilable pattern and matches lazily", () => {
-		const p = GlobPattern.make({ source: "*test*" });
+		const p = GlobPattern.GlobPattern.make({ source: "*test*" });
 		assert.isTrue(p.matches("vitest"));
 		assert.isFalse(p.matches("vite"));
 	});
 
 	it("make throws on an uncompilable pattern (wiring defect at construction)", () => {
-		assert.throws(() => GlobPattern.make({ source: "{a,b}".repeat(17) }));
-		assert.throws(() => GlobPattern.make({ source: "a".repeat(65_537) }));
+		assert.throws(() => GlobPattern.GlobPattern.make({ source: "{a,b}".repeat(17) }));
+		assert.throws(() => GlobPattern.GlobPattern.make({ source: "a".repeat(65_537) }));
 	});
 
 	it.effect("class decode produces a working instance and encode emits only source", () =>
 		Effect.gen(function* () {
-			const p = yield* Schema.decodeUnknownEffect(GlobPattern)({ source: "@scope/*" });
-			assert.instanceOf(p, GlobPattern);
+			const p = yield* Schema.decodeUnknownEffect(GlobPattern.GlobPattern)({ source: "@scope/*" });
+			assert.instanceOf(p, GlobPattern.GlobPattern);
 			assert.isFalse(p.matches("somepkg"));
 			assert.isTrue(p.matches("@scope/x"));
-			const encoded = yield* Schema.encodeEffect(GlobPattern)(p);
+			const encoded = yield* Schema.encodeEffect(GlobPattern.GlobPattern)(p);
 			assert.deepStrictEqual(encoded, { source: "@scope/*" });
 		}),
 	);
 
 	it.effect("class decode rejects an uncompilable pattern as SchemaError", () =>
 		Effect.gen(function* () {
-			const e = yield* Effect.flip(Schema.decodeUnknownEffect(GlobPattern)({ source: "{a,b}".repeat(17) }));
+			const e = yield* Effect.flip(Schema.decodeUnknownEffect(GlobPattern.GlobPattern)({ source: "{a,b}".repeat(17) }));
 			assert.strictEqual(e._tag, "SchemaError");
 		}),
 	);
@@ -448,7 +450,7 @@ describe("GlobPattern construction and schema", () => {
 	it.effect("FromString decodes a bare string into a working instance and encodes back to source", () =>
 		Effect.gen(function* () {
 			const p = yield* Schema.decodeUnknownEffect(GlobPattern.FromString)("@scope/*");
-			assert.instanceOf(p, GlobPattern);
+			assert.instanceOf(p, GlobPattern.GlobPattern);
 			assert.isFalse(p.matches("somepkg"));
 			assert.strictEqual(yield* Schema.encodeEffect(GlobPattern.FromString)(p), "@scope/*");
 		}),
@@ -462,28 +464,28 @@ describe("GlobPattern construction and schema", () => {
 	);
 });
 
-describe("GlobPatternOptions", () => {
+describe("GlobPattern.Options", () => {
 	it("rejects an explicit undefined for an optionalKey field", () => {
-		assert.throws(() => GlobPatternOptions.make({ dot: undefined as unknown as boolean }));
+		assert.throws(() => GlobPattern.Options.make({ dot: undefined as unknown as boolean }));
 	});
 
 	it("rejects an unknown platform", () => {
-		assert.throws(() => GlobPatternOptions.make({ platform: "vms" as unknown as "posix" }));
+		assert.throws(() => GlobPattern.Options.make({ platform: "vms" as unknown as "posix" }));
 	});
 
 	it("rejects out-of-range or non-integer caps as wiring defects", () => {
-		assert.throws(() => GlobPatternOptions.make({ braceExpandMax: 0 }));
-		assert.throws(() => GlobPatternOptions.make({ braceExpandMax: 1.5 }));
-		assert.throws(() => GlobPatternOptions.make({ braceExpandMax: Number.NaN }));
-		assert.throws(() => GlobPatternOptions.make({ braceExpandMax: 100_001 }));
-		assert.throws(() => GlobPatternOptions.make({ maxGlobstarRecursion: 0 }));
-		assert.throws(() => GlobPatternOptions.make({ maxExtglobRecursion: 0 }));
-		assert.throws(() => GlobPatternOptions.make({ optimizationLevel: 3 }));
-		assert.throws(() => GlobPatternOptions.make({ optimizationLevel: -1 }));
+		assert.throws(() => GlobPattern.Options.make({ braceExpandMax: 0 }));
+		assert.throws(() => GlobPattern.Options.make({ braceExpandMax: 1.5 }));
+		assert.throws(() => GlobPattern.Options.make({ braceExpandMax: Number.NaN }));
+		assert.throws(() => GlobPattern.Options.make({ braceExpandMax: 100_001 }));
+		assert.throws(() => GlobPattern.Options.make({ maxGlobstarRecursion: 0 }));
+		assert.throws(() => GlobPattern.Options.make({ maxExtglobRecursion: 0 }));
+		assert.throws(() => GlobPattern.Options.make({ optimizationLevel: 3 }));
+		assert.throws(() => GlobPattern.Options.make({ optimizationLevel: -1 }));
 	});
 
 	it("accepts the full valid surface", () => {
-		const o = GlobPatternOptions.make({
+		const o = GlobPattern.Options.make({
 			nobrace: true,
 			nocomment: true,
 			nonegate: true,
@@ -510,7 +512,7 @@ describe("GlobPatternOptions", () => {
 	});
 });
 
-describe("GlobPattern statics", () => {
+describe("GlobPattern escapes", () => {
 	it.effect("escape produces a pattern matching exactly the literal", () =>
 		Effect.gen(function* () {
 			const p = yield* GlobPattern.compile(GlobPattern.escape("has*star"));
@@ -526,7 +528,7 @@ describe("GlobPattern statics", () => {
 	});
 
 	it("escape honours windowsPathsNoEscape bracket style", () => {
-		assert.strictEqual(GlobPattern.escape("a*b", GlobPatternOptions.make({ windowsPathsNoEscape: true })), "a[*]b");
+		assert.strictEqual(GlobPattern.escape("a*b", GlobPattern.Options.make({ windowsPathsNoEscape: true })), "a[*]b");
 	});
 });
 
@@ -544,7 +546,7 @@ describe("GlobPattern.compileResult", () => {
 		const r = GlobPattern.compileResult("a".repeat(65_537));
 		assert.isTrue(Result.isFailure(r));
 		if (!Result.isFailure(r)) return;
-		assert.instanceOf(r.failure, GlobPatternError);
+		assert.instanceOf(r.failure, GlobPattern.GlobPatternError);
 		assert.strictEqual(r.failure.reason, "PatternTooLong");
 	});
 
@@ -566,7 +568,7 @@ describe("GlobPattern.compileResult", () => {
 	// giving two glob semantics inside one package. Both spellings must agree
 	// exactly, so the sync form is never the reason the semantics drift.
 	it("honours options identically to compile: the dot divergence", () => {
-		const withDot = GlobPattern.compileResult("*", GlobPatternOptions.make({ dot: true }));
+		const withDot = GlobPattern.compileResult("*", GlobPattern.Options.make({ dot: true }));
 		const withDefaults = GlobPattern.compileResult("*");
 		assert.isTrue(Result.isSuccess(withDot));
 		assert.isTrue(Result.isSuccess(withDefaults));
@@ -574,7 +576,7 @@ describe("GlobPattern.compileResult", () => {
 		assert.isTrue(withDot.success.matches(".hidden"));
 		assert.isFalse(withDefaults.success.matches(".hidden"));
 
-		const effDot = Effect.runSync(GlobPattern.compile("*", GlobPatternOptions.make({ dot: true })));
+		const effDot = Effect.runSync(GlobPattern.compile("*", GlobPattern.Options.make({ dot: true })));
 		const effDefaults = Effect.runSync(GlobPattern.compile("*"));
 		assert.strictEqual(withDot.success.matches(".hidden"), effDot.matches(".hidden"));
 		assert.strictEqual(withDefaults.success.matches(".hidden"), effDefaults.matches(".hidden"));
@@ -592,14 +594,14 @@ describe("GlobPattern.compileResult", () => {
 	});
 
 	it("still rejects a defaults-uncompilable pattern under permissive options", () => {
-		const r = GlobPattern.compileResult("{a,b}".repeat(17), GlobPatternOptions.make({ nobrace: true }));
+		const r = GlobPattern.compileResult("{a,b}".repeat(17), GlobPattern.Options.make({ nobrace: true }));
 		assert.isTrue(Result.isFailure(r));
 	});
 });
 
 describe("GlobPattern extglobBang (#1172)", () => {
-	const on = GlobPatternOptions.make({ extglobBang: true });
-	const check = (source: string, candidate: string, options?: GlobPatternOptions): boolean =>
+	const on = GlobPattern.Options.make({ extglobBang: true });
+	const check = (source: string, candidate: string, options?: GlobPattern.Options): boolean =>
 		Result.getOrThrow(GlobPattern.compileResult(source, options)).matches(candidate);
 
 	it("reads a leading !( as an extglob when on", () => {
@@ -621,8 +623,8 @@ describe("GlobPattern extglobBang (#1172)", () => {
 	it("is off by default and under noext", () => {
 		assert.isTrue(check("!(src)/**", "src/x.ts"));
 		assert.isFalse(check("!(a)", "(a)"));
-		assert.isTrue(check("!(a)", "a", GlobPatternOptions.make({ extglobBang: false })));
-		assert.isTrue(check("!(a)", "a", GlobPatternOptions.make({ extglobBang: true, noext: true })));
+		assert.isTrue(check("!(a)", "a", GlobPattern.Options.make({ extglobBang: false })));
+		assert.isTrue(check("!(a)", "a", GlobPattern.Options.make({ extglobBang: true, noext: true })));
 	});
 
 	it("keeps (? group openers as negation", () => {
@@ -639,7 +641,7 @@ describe("GlobPattern extglobBang (#1172)", () => {
 	});
 });
 
-describe("GlobPattern.literalPrefix (#1200)", () => {
+describe("GlobPattern.GlobPattern.literalPrefix (#1200)", () => {
 	const table: ReadonlyArray<readonly [string, string]> = [
 		["src/lib/**/*.ts", "src/lib"],
 		["*.ts", ""],
@@ -671,13 +673,13 @@ describe("GlobPattern.literalPrefix (#1200)", () => {
 
 	it("is the same under options that reach the per-segment check", () => {
 		const prefix = (source: string, options: Record<string, boolean>): string =>
-			Result.getOrThrow(GlobPattern.compileResult(source, GlobPatternOptions.make(options))).literalPrefix;
+			Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.Options.make(options))).literalPrefix;
 		assert.strictEqual(prefix("src/lib/**", { nocase: true }), "src/lib");
 		assert.strictEqual(prefix("src/a.ts", { nocase: true }), "src/a.ts");
 		// Spelling only: case is never folded, so this is no safe walk root on a case-sensitive filesystem.
 		assert.strictEqual(prefix("SRC/Lib/**", { nocase: true }), "SRC/Lib");
 		const folded = Result.getOrThrow(
-			GlobPattern.compileResult("SRC/Lib/**", GlobPatternOptions.make({ nocase: true })),
+			GlobPattern.compileResult("SRC/Lib/**", GlobPattern.Options.make({ nocase: true })),
 		);
 		assert.isTrue(folded.matches("src/lib/a.ts"));
 		assert.strictEqual(folded.enumerationPrefix, "");
@@ -691,7 +693,7 @@ describe("GlobPattern.literalPrefix (#1200)", () => {
 	});
 
 	it("treats a brace as literal under nobrace", () => {
-		const p = Result.getOrThrow(GlobPattern.compileResult("src/{a,b}/x", GlobPatternOptions.make({ nobrace: true })));
+		const p = Result.getOrThrow(GlobPattern.compileResult("src/{a,b}/x", GlobPattern.Options.make({ nobrace: true })));
 		assert.strictEqual(p.literalPrefix, "src/{a,b}/x");
 	});
 });

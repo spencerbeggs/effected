@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import { Option, Result, Schema } from "effect";
 import type { PnpmMajor, PnpmSetting } from "../../src/settings.js";
 import { PnpmSettingsCatalog } from "../../src/settings.js";
@@ -233,7 +233,7 @@ describe("convertDeprecated", () => {
 // ran `pnpm install --lockfile-only` over the successor, and over a badly typed
 // one, which fails only where pnpm reads the key.
 describe("convertDeprecated for a full version", () => {
-	const version = (text: string): SemVer => Result.getOrThrow(SemVer.parseResult(text));
+	const version = (text: string): SemVer.SemVer => Result.getOrThrow(SemVer.parseResult(text));
 
 	it.each([
 		["catalogPrune", true, "12.24.0", "12.23.0"],

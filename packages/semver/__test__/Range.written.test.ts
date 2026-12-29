@@ -13,7 +13,8 @@
 import { createRequire } from "node:module";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
-import { InvalidRangeError, Range, SemVer } from "../src/index.js";
+import * as Range from "../src/Range.js";
+import * as SemVer from "../src/SemVer.js";
 
 /** The slice of node-semver's `Range` this test reads. */
 interface NodeRange {
@@ -130,7 +131,7 @@ describe("Range.writtenSetsResult against node-semver", () => {
 	it("fails InvalidRangeError on input the grammar rejects", () => {
 		const result = Range.writtenSetsResult("1.*.3");
 		assert.isTrue(Result.isFailure(result));
-		if (Result.isFailure(result)) assert.instanceOf(result.failure, InvalidRangeError);
+		if (Result.isFailure(result)) assert.instanceOf(result.failure, Range.InvalidRangeError);
 	});
 
 	it.effect("Range.writtenSets is the Effect form of the same answer", () =>
@@ -143,12 +144,12 @@ describe("Range.writtenSetsResult against node-semver", () => {
 				[["<=2.0.0", ">1.0.0"]],
 			);
 			const error = yield* Effect.flip(Range.writtenSets(">>1.0.0"));
-			assert.instanceOf(error, InvalidRangeError);
+			assert.instanceOf(error, Range.InvalidRangeError);
 		}),
 	);
 });
 
-describe("Range.isAny against node-semver", () => {
+describe("Range.Range.isAny against node-semver", () => {
 	for (const [input, includePrerelease] of CASES) {
 		it(`${label(input, includePrerelease)} is node-semver's range === "", and agrees with the written sets`, () => {
 			const expected = node(input, includePrerelease).range === "";

@@ -4,7 +4,7 @@
 // hosts, mirroring the two shapes `sort-package-json` offers.
 //
 // The class shape and the `formatToString` name are the kit formatter
-// convention, already spelled the same way by `JsoncFormatter`, `YamlFormat`
+// convention, already spelled the same way by `JsoncFormat`, `YamlFormat`
 // and `TomlFormat` — a consumer who has met one kit formatter has met all
 // four. `sortValue` carries the value→value shape that only this package
 // needs.
@@ -23,8 +23,9 @@
 // `author` shorthand above all) survive untouched because they are never
 // looked at.
 
-import type { JsoncPath } from "@effected/jsonc";
-import { JsoncEdit, JsoncModifier } from "@effected/jsonc";
+import * as JsoncEdit from "@effected/jsonc/JsoncEdit";
+import * as JsoncFormat from "@effected/jsonc/JsoncFormat";
+import type * as JsoncNode from "@effected/jsonc/JsoncNode";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -421,10 +422,10 @@ export class PackageJsonFormat {
 	 */
 	static modifyResult(
 		source: string,
-		path: JsoncPath,
+		path: JsoncNode.Path,
 		value: unknown,
 		options?: PackageModifyOptions,
-	): Result.Result<ReadonlyArray<JsoncEdit>, PackageJsonSyntaxError | PackageJsonModifyError> {
+	): Result.Result<ReadonlyArray<JsoncEdit.JsoncEdit>, PackageJsonSyntaxError | PackageJsonModifyError> {
 		// package.json is strict JSON; a syntactic precondition keeps garbage
 		// input a typed failure instead of undefined scanner behavior.
 		return Result.flatMap(PackageJsonFormat.parseObjectResult(source), () => {
@@ -435,7 +436,7 @@ export class PackageJsonFormat {
 				eol: source.includes("\r\n") ? "\r\n" : "\n",
 			};
 			return Result.mapError(
-				JsoncModifier.modifyResult(source, path, value, { ...options, formattingOptions }),
+				JsoncFormat.modifyResult(source, path, value, { ...options, formattingOptions }),
 				// Both jsonc failures — JsoncModificationError (navigation) and
 				// JsoncStringifyError (serialization) — become this package's error.
 				(cause) => new PackageJsonModifyError({ path, cause }),
@@ -458,7 +459,7 @@ export class PackageJsonFormat {
 	 *   {@link PackageJsonFormat.modifyToString} for the applied text in one step
 	 */
 	static readonly modify = Effect.fn("effected.package_json.PackageJsonFormat.modify")(
-		(source: string, path: JsoncPath, value: unknown, options?: PackageModifyOptions) =>
+		(source: string, path: JsoncNode.Path, value: unknown, options?: PackageModifyOptions) =>
 			Effect.fromResult(PackageJsonFormat.modifyResult(source, path, value, options)),
 		SpanSeal.seal,
 	);
@@ -491,7 +492,7 @@ export class PackageJsonFormat {
 	 */
 	static modifyToStringResult(
 		source: string,
-		path: JsoncPath,
+		path: JsoncNode.Path,
 		value: unknown,
 		options?: PackageModifyOptions,
 	): Result.Result<string, PackageJsonSyntaxError | PackageJsonModifyError> {
@@ -522,7 +523,7 @@ export class PackageJsonFormat {
 	 * ```
 	 */
 	static readonly modifyToString = Effect.fn("effected.package_json.PackageJsonFormat.modifyToString")(
-		(source: string, path: JsoncPath, value: unknown, options?: PackageModifyOptions) =>
+		(source: string, path: JsoncNode.Path, value: unknown, options?: PackageModifyOptions) =>
 			Effect.fromResult(PackageJsonFormat.modifyToStringResult(source, path, value, options)),
 		SpanSeal.seal,
 	);

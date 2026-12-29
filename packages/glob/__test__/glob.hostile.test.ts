@@ -8,7 +8,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { Arbitrary, Effect, Result, Schema } from "effect";
 import * as oracle from "minimatch/raw";
-import { GlobPattern, GlobPatternOptions, GlobSet } from "../src/index.js";
+import * as GlobPattern from "../src/GlobPattern.js";
+import * as GlobSet from "../src/GlobSet.js";
 import { compileBudget, markBudget, rewindBudget } from "../src/internal/ast.js";
 import { expand } from "../src/internal/braceExpansion.js";
 import { GuardExceeded } from "../src/internal/limits.js";
@@ -574,7 +575,7 @@ describe("hostility: matches is total", () => {
 					() => [g.literalPrefix, g.enumerationPrefix, g.enumerationRoots, g.crossesSegments, g.hasMagic, g.negated],
 					`getters of ${source}`,
 				);
-				const folded = GlobPattern.compileResult(source, GlobPatternOptions.make({ nocase }));
+				const folded = GlobPattern.compileResult(source, GlobPattern.Options.make({ nocase }));
 				if (Result.isSuccess(folded)) noThrow(() => folded.success.matches(path));
 			}),
 		// up to eight 6,000-character atoms, each compiled twice: seconds of work,
@@ -936,7 +937,7 @@ describe("hostility: GlobSet and kept numeric ranges", () => {
 		for (let i = 0; i < 400; i++) {
 			let pattern = "";
 			for (let j = 1 + next(8); j > 0; j--) pattern += pieces[next(pieces.length)];
-			let set: GlobSet | undefined;
+			let set: GlobSet.GlobSet | undefined;
 			noThrow(() => {
 				const compiled = GlobSet.compileResult([pattern, `!${pattern}x`]);
 				if (Result.isSuccess(compiled)) set = compiled.success;
@@ -1020,10 +1021,10 @@ describe("hostility: regexp work of one compile", () => {
 		// 5,000,000 units under defaults: it compiles, and with `nocase` its second engine passes the one budget.
 		const source = `${"[[:digit:]]".repeat(16)}{${Array.from({ length: 200 }, (_, i) => `q${i}`).join(",")}}`;
 		assert.isTrue(Result.isSuccess(GlobPattern.compileResult(source)));
-		const nocase = GlobPattern.compileResult(source, GlobPatternOptions.make({ nocase: true }));
+		const nocase = GlobPattern.compileResult(source, GlobPattern.Options.make({ nocase: true }));
 		assert.isTrue(Result.isFailure(nocase) && nocase.failure.reason === "CompileBudgetExceeded");
 		// Options that change no validation source share every check: `dot` builds the same regexps, charged once.
-		assert.isTrue(Result.isSuccess(GlobPattern.compileResult(source, GlobPatternOptions.make({ dot: false }))));
+		assert.isTrue(Result.isSuccess(GlobPattern.compileResult(source, GlobPattern.Options.make({ dot: false }))));
 	});
 
 	it("validates a portion repeated across a set once, so members sharing one POSIX-class portion compile", () => {
@@ -1101,7 +1102,7 @@ describe("hostility: matcher graphs of one compile", () => {
 		const many = GlobSet.compileResult(Array.from({ length: 20 }, (_, i) => member(i, 8)));
 		assert.isTrue(Result.isFailure(many) && many.failure.reason === "CompileBudgetExceeded");
 		if (Result.isFailure(many)) assert.strictEqual(many.failure.pattern, member(1, 8));
-		assert.throws(() => GlobSet.make({ patterns: Array.from({ length: 20 }, (_, i) => member(i, 8)) }));
+		assert.throws(() => GlobSet.GlobSet.make({ patterns: Array.from({ length: 20 }, (_, i) => member(i, 8)) }));
 		// a few compile, and match through the engines built for them
 		const few = GlobSet.compileResult([member(0, 7), member(1, 7), `!${member(2, 2)}`]);
 		assert.isTrue(Result.isSuccess(few));

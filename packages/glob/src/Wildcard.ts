@@ -1,7 +1,46 @@
-// The Wildcard facade: a matcher for `*` and `?` alone, with no path,
-// separator, brace, class or dotfile semantics. It is not a glob dialect and
-// shares nothing with the vendored minimatch engine; it is here because it is
-// the other pure string-to-predicate compiler a pattern consumer reaches for.
+/**
+ * Wildcard matching with `*` and `?` and nothing else: `*` matches any run of
+ * zero or more characters other than whitespace, `?` matches exactly one
+ * character other than whitespace, and every other character matches only
+ * itself. It is not a glob dialect.
+ *
+ * @remarks
+ * There is no separator: `*` crosses `/`, so `agent:*` matches
+ * `agent:okfit/claude-code`. `[`, `]`, `{`, `}`, `!`, `\` and a leading `.` are
+ * ordinary characters, with no classes, braces, negation, escapes or dotfile
+ * rule, so there is no way to match a literal `*` or `?`. For path matching use
+ * `GlobPattern`; for the minimatch dialect without separator semantics there
+ * is nothing in this package.
+ *
+ * Characters are code points: `?` matches one emoji, and whitespace is what a
+ * regular expression's `\s` matches under the `u` flag (Unicode White_Space,
+ * the line terminators and U+FEFF). An empty pattern matches only the empty
+ * string.
+ *
+ * Compilation and matching are pure, synchronous and total: neither throws, for
+ * any pattern or candidate. Consecutive stars collapse to one, and matching
+ * never backtracks: it costs at most the pattern's length times the
+ * candidate's, so a pattern of 100,000 stars compiles to one token and a
+ * pattern of many stars and literals stays polynomial.
+ *
+ * @example
+ * ```ts
+ * import { Wildcard } from "@effected/glob";
+ *
+ * const isAgent = Wildcard.compile("agent:*");
+ * console.log(isAgent("agent:okfit/claude-code"), isAgent("agent: x"));
+ * // => true false
+ *
+ * const loose = Wildcard.compile("HUMAN:?pencer", Wildcard.Options.make({ nocase: true }));
+ * console.log(loose("human:spencer"));
+ * // => true
+ * ```
+ *
+ * @packageDocumentation
+ */
+
+// It shares nothing with the vendored minimatch engine; it is here because it
+// is the other pure string-to-predicate compiler a pattern consumer reaches for.
 //
 // Matching is a Thompson-style simulation over the pattern's tokens, never a
 // regular expression built from the pattern: a backtracking regex such as
@@ -13,11 +52,11 @@ import * as Schema from "effect/Schema";
 
 /**
  * Options for {@link Wildcard.compile}. Invalid options are a wiring error and
- * throw at `make`, as for `GlobPatternOptions`.
+ * throw at `make`, as for `GlobPattern.Options`.
  *
  * @public
  */
-export class WildcardOptions extends Schema.Class<WildcardOptions>("WildcardOptions")({
+export class Options extends Schema.Class<Options>("WildcardOptions")({
 	/**
 	 * Match case-insensitively. Literal characters compare under Unicode simple
 	 * case folding, as a regular expression with the `i` and `u` flags compares
@@ -124,62 +163,22 @@ const predicate = (tokens: ReadonlyArray<Token>): ((candidate: string) => boolea
 };
 
 /**
- * Wildcard matching with `*` and `?` and nothing else: `*` matches any run of
- * zero or more characters other than whitespace, `?` matches exactly one
- * character other than whitespace, and every other character matches only
- * itself. It is not a glob dialect.
- *
- * @remarks
- * There is no separator: `*` crosses `/`, so `agent:*` matches
- * `agent:okfit/claude-code`. `[`, `]`, `{`, `}`, `!`, `\` and a leading `.` are
- * ordinary characters, with no classes, braces, negation, escapes or dotfile
- * rule, so there is no way to match a literal `*` or `?`. For path matching use
- * `GlobPattern`; for the minimatch dialect without separator semantics there
- * is nothing in this package.
- *
- * Characters are code points: `?` matches one emoji, and whitespace is what a
- * regular expression's `\s` matches under the `u` flag (Unicode White_Space,
- * the line terminators and U+FEFF). An empty pattern matches only the empty
- * string.
- *
- * Compilation and matching are pure, synchronous and total: neither throws, for
- * any pattern or candidate. Consecutive stars collapse to one, and matching
- * never backtracks: it costs at most the pattern's length times the
- * candidate's, so a pattern of 100,000 stars compiles to one token and a
- * pattern of many stars and literals stays polynomial.
- *
- * @example
- * ```ts
- * import { Wildcard, WildcardOptions } from "@effected/glob";
- *
- * const isAgent = Wildcard.compile("agent:*");
- * console.log(isAgent("agent:okfit/claude-code"), isAgent("agent: x"));
- * // => true false
- *
- * const loose = Wildcard.compile("HUMAN:?pencer", WildcardOptions.make({ nocase: true }));
- * console.log(loose("human:spencer"));
- * // => true
- * ```
+ * Compile `pattern` to a predicate over candidate strings. Compile once and
+ * reuse the predicate: it holds the tokenized pattern, and with `nocase` the
+ * per-character folding testers.
  *
  * @public
  */
-export class Wildcard {
-	private constructor() {}
+export function compile(pattern: string, options?: Options): (candidate: string) => boolean {
+	return predicate(tokenize(pattern, options?.nocase === true));
+}
 
-	/**
-	 * Compile `pattern` to a predicate over candidate strings. Compile once and
-	 * reuse the predicate: it holds the tokenized pattern, and with `nocase` the
-	 * per-character folding testers.
-	 */
-	static compile(pattern: string, options?: WildcardOptions): (candidate: string) => boolean {
-		return predicate(tokenize(pattern, options?.nocase === true));
-	}
-
-	/**
-	 * Whether `candidate` matches `pattern`. Compiles the pattern on every call;
-	 * use {@link Wildcard.compile} to match many candidates against one pattern.
-	 */
-	static matches(pattern: string, candidate: string, options?: WildcardOptions): boolean {
-		return Wildcard.compile(pattern, options)(candidate);
-	}
+/**
+ * Whether `candidate` matches `pattern`. Compiles the pattern on every call;
+ * use {@link Wildcard.compile} to match many candidates against one pattern.
+ *
+ * @public
+ */
+export function matches(pattern: string, candidate: string, options?: Options): boolean {
+	return compile(pattern, options)(candidate);
 }

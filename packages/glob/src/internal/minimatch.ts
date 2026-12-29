@@ -79,11 +79,6 @@ import { EXPANSION_MAX, GuardExceeded, MAX_GLOBSTAR_RECURSION, MAX_SPLIT_CELLS, 
 import type { EngineOptions, MMRegExp, ParseReturn, ParseReturnFiltered, Platform } from "./types.js";
 import { GLOBSTAR } from "./types.js";
 
-export { escape } from "./escape.js";
-export type { EngineOptions, MMRegExp, ParseReturn, ParseReturnFiltered, Platform } from "./types.js";
-export { unescape } from "./unescape.js";
-export { GLOBSTAR };
-
 // a Windows drive letter portion, like `c:`
 const isDrive = (p: ParseReturn | undefined): boolean => typeof p === "string" && /^[a-z]:$/i.test(p);
 

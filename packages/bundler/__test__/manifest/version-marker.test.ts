@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Range, SemVer } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
+import * as SemVer from "@effected/semver/SemVer";
 import { Effect } from "effect";
 import { markedVersion } from "../../src/manifest/version-marker.js";
 

@@ -15,6 +15,7 @@
 // treat absent and undefined members alike). Unspanned: the facades own any
 // span.
 
+import * as JsonPointer from "effect/JsonPointer";
 import * as Result from "effect/Result";
 
 /**
@@ -29,8 +30,7 @@ export class Refusal {
 	) {}
 }
 
-const pointer = (parent: string, key: string | number): string =>
-	`${parent}/${String(key).replaceAll("~", "~0").replaceAll("/", "~1")}`;
+const pointer = (parent: string, key: string | number): string => `${parent}/${JsonPointer.escapeToken(String(key))}`;
 
 /** The remedy every non-plain object refusal carries. */
 const ENCODE_FIRST = "(encode it to plain JSON first)";

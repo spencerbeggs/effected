@@ -1,5 +1,5 @@
 import type { ConfigCodec } from "@effected/config-file";
-import { Jsonc } from "@effected/jsonc";
+import * as Jsonc from "@effected/jsonc/Jsonc";
 import * as Effect from "effect/Effect";
 import { ConfigCodecError } from "./ConfigCodec.js";
 
@@ -8,10 +8,9 @@ import { ConfigCodecError } from "./ConfigCodec.js";
  * trailing commas.
  *
  * @remarks
- * `@effected/jsonc` does not expose a `stringify` — its schema layer's encode
- * direction is `JSON.stringify` (comments never survive a round-trip encode;
- * see `Jsonc.fromString`'s remarks), so `stringify` here calls `JSON.stringify`
- * directly and wraps a thrown defect the same way `JsonCodec` does.
+ * Comments never survive a round-trip encode: `@effected/jsonc` writes a value
+ * as plain JSON, so `stringify` here calls `JSON.stringify` directly and wraps
+ * a thrown defect the same way `JsonCodec` does.
  * Both directions preserve the underlying failure structurally in `cause` —
  * never stringified.
  *

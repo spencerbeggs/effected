@@ -22,13 +22,13 @@ Core `effect/crypto` already computes and checks MACs (`Mac`), hashes bytes (`Di
 Reach for this package when you need what core leaves to you:
 
 - **The shapes webhooks and APIs use.** `Hmac` takes a `Redacted` string or raw bytes as the key, and a string, bytes or a list of parts as the message, so `${timestamp}.` plus a raw body is signed without building the joined buffer yourself. It returns, or verifies, `hex`, `base64` or `base64url` as well as bytes. A received signature that does not decode answers `false` instead of failing.
-- **Hashing a prefix plus a body.** `Hash.digest` takes the same messages and returns the same encodings as `Hmac.sign`, over core's `Digest`, so `sha256(window + "." + body)` is one call and hashes exactly what `node:crypto`'s `createHash().update(a).update(b)` hashes.
+- **Hashing a prefix plus a body.** `MessageDigest.digest` takes the same messages and returns the same encodings as `Hmac.sign`, over core's `Digest`, so `sha256(window + "." + body)` is one call and hashes exactly what `node:crypto`'s `createHash().update(a).update(b)` hashes.
 - **Comparing a shared secret.** `ConstantTime.secretsEqual` MACs both sides under a fresh random key before comparing them, so neither the secret's length nor a matching prefix leaks.
 - **AWS SigV4.** `SigV4.sign` signs a request for S3 or any S3-compatible store (R2, MinIO, Spaces), and returns the exact encoded path and query it signed.
-- **Drift detection.** `Fingerprint.of` hashes a canonical JSON form of a value, and `Fingerprint.decide` turns three fingerprints into `Apply`, `Unchanged` or `Drift`.
+- **Drift detection.** `Fingerprint.fromUnknown` hashes a canonical JSON form of a value, and `Fingerprint.decide` turns three fingerprints into `Apply`, `Unchanged` or `Drift`.
 - **Keeping HTTP errors safely.** Core's `HttpClientError` keeps the live request, `authorization` header included, as a readable field. `HttpRedaction.cause` returns a copy with the credentials replaced.
 
-Every failure is core's `CryptoError` or one of this package's three tagged input errors; nothing in it reads the clock.
+Every failure is core's `CryptoError` or one of this package's four tagged input errors; nothing in it reads the clock.
 
 ## Install
 
@@ -42,6 +42,18 @@ pnpm add @effected/crypto effect
 
 On Node, requires Node.js >=24.11.0; it also runs on any other WebCrypto runtime, Cloudflare Workers included. `effect` v4 is the only peer, and the one runtime dependency is `@effected/telemetry`, which itself depends only on `effect`. All `@effected/*` packages are ESM-only.
 
+## Import
+
+```ts
+import { Hmac, SigV4 } from "@effected/crypto";
+```
+
+The package exports one namespace per module: `ConstantTime`, `DriftDecision`, `Fingerprint`, `Hmac`, `HttpRedaction`, `MessageDigest`, `Sha256Hex`, `SigV4` and `StableJson`. A type, an error and a function are all members of the module that owns them, as `SigV4.Credentials` and `SigV4.SigV4PathError`. The `Sha256Hex` and `DriftDecision` schemas sit under their module's own name: `Sha256Hex.Sha256Hex`, `DriftDecision.DriftDecision`.
+
+`StableJson.encodeResult` writes one canonical JSON text per JSON value, for an identity, a cache key or a digest input. It is stricter than the text `Fingerprint` hashes: a value that text would coerce, such as a `Date`, is refused.
+
+Rolldown drops the members you do not use from a root import. Under esbuild, import the module subpath (`import * as Hmac from "@effected/crypto/Hmac"`) to get the same.
+
 ## What to provide
 
 The keyed and hashing operations require core services in `R`, which you provide once at your program's edge:
@@ -50,9 +62,9 @@ The keyed and hashing operations require core services in `R`, which you provide
 | --- | --- |
 | `Hmac.sign`, `Hmac.verify`, `ConstantTime.secretsEqual`, `SigV4.signingKey` | `Mac.Mac` |
 | `SigV4.sign` | `Mac.Mac` and `Digest.Digest` |
-| `Hash.digest`, `SigV4.canonicalize`, `Fingerprint.of` | `Digest.Digest` |
+| `MessageDigest.digest`, `SigV4.canonicalize`, `Fingerprint.fromUnknown` | `Digest.Digest` |
 
-`ConstantTime.equal`, `SigV4.encodePath`, `Fingerprint.decide`, `Fingerprint.canonicalizeResult` and every `HttpRedaction` method are pure and need nothing.
+`ConstantTime.equal`, `SigV4.encodePath`, `Fingerprint.decide`, `Fingerprint.canonicalizeResult`, `StableJson.encodeResult` and every `HttpRedaction` function are pure and need nothing.
 
 | Service | Any WebCrypto runtime (Workers included) | Node |
 | --- | --- | --- |
@@ -91,10 +103,10 @@ const verifyDelivery = (secret: Redacted.Redacted<string>, timestamp: string, bo
 ## Hash a message
 
 ```ts
-import { Hash } from "@effected/crypto";
+import { MessageDigest } from "@effected/crypto";
 
 const archiveKey = (window: number, body: Uint8Array) =>
-  Hash.digest({ algorithm: "SHA-256", message: [`${window}.`, body], encoding: "hex" });
+  MessageDigest.digest({ algorithm: "SHA-256", message: [`${window}.`, body], encoding: "hex" });
 // Effect<string, never, Digest>
 ```
 
@@ -106,11 +118,11 @@ const archiveKey = (window: number, body: Uint8Array) =>
 import { Sha256Hex } from "@effected/crypto";
 import { Schema } from "effect";
 
-const published = Schema.decodeUnknownOption(Sha256Hex)(checksumLine.slice(0, 64));
-// Option<Sha256Hex>, lower case whatever case the file used
+const published = Schema.decodeUnknownOption(Sha256Hex.Sha256Hex)(checksumLine.slice(0, 64));
+// Option<Sha256Hex.Sha256Hex>, lower case whatever case the file used
 ```
 
-`Sha256Hex` is a schema, not an effect: 64 hexadecimal digits in either case decode to lower case, branded `Sha256Hex`, and encode as lower case. A `sha256:` prefix, surrounding whitespace or any other length is refused, never trimmed. Core's `Digest.digestHex` and `Hash.digest` with `encoding: "hex"` already write lower case, so their output decodes unchanged. Use it as a `Schema.Class` field, or decode through core's `Schema.decodeUnknownResult` or `Schema.decodeUnknownOption` where the caller is synchronous.
+`Sha256Hex.Sha256Hex` is a schema, not an effect: 64 hexadecimal digits in either case decode to lower case, branded `Sha256Hex`, and encode as lower case. A `sha256:` prefix, surrounding whitespace or any other length is refused, never trimmed. Core's `Digest.digestHex` and `MessageDigest.digest` with `encoding: "hex"` already write lower case, so their output decodes unchanged. Use it as a `Schema.Class` field, or decode through core's `Schema.decodeUnknownResult` or `Schema.decodeUnknownOption` where the caller is synchronous.
 
 ## Compare in constant time
 
@@ -133,11 +145,10 @@ const checkApiKey = (expected: Redacted.Redacted<string>, received: string) =>
 ## Sign an S3 request
 
 ```ts
-import type { SigV4Credentials } from "@effected/crypto";
 import { SigV4 } from "@effected/crypto";
 import { Effect } from "effect";
 
-const readFirstBytes = (credentials: SigV4Credentials, host: string, key: string, now: Date) =>
+const readFirstBytes = (credentials: SigV4.Credentials, host: string, key: string, now: Date) =>
   SigV4.sign(
     {
       method: "GET",
@@ -154,10 +165,10 @@ const readFirstBytes = (credentials: SigV4Credentials, host: string, key: string
       headers: signed.headers,
     })),
   );
-// Effect<{ url: string; headers: Record<string, string> }, SigV4PathError | SigV4EncodingError | CryptoError, Digest | Mac>
+// Effect<{ url: string; headers: Record<string, string> }, SigV4.SigV4PathError | SigV4.SigV4EncodingError | CryptoError, Digest | Mac>
 ```
 
-`SigV4Credentials` holds `accessKeyId`, a `Redacted` `secretAccessKey`, an optional `Redacted` `sessionToken` (sent as `x-amz-security-token`), `region` (`auto` for R2) and `service`. The request carries its own signing instant in `now`, as a `Date` or a `DateTime`, so a signature is reproducible. Pass `path` and `query` unencoded: `sign` encodes the path one segment at a time (escaping `!'()*`, which `encodeURIComponent` leaves alone), sorts and encodes the query, and returns the strings it signed as `path` and `query`. Send exactly those; re-encoding them breaks the signature.
+`SigV4.Credentials` holds `accessKeyId`, a `Redacted` `secretAccessKey`, an optional `Redacted` `sessionToken` (sent as `x-amz-security-token`), `region` (`auto` for R2) and `service`. The request carries its own signing instant in `now`, as a `Date` or a `DateTime`, so a signature is reproducible. Pass `path` and `query` unencoded: `sign` encodes the path one segment at a time (escaping `!'()*`, which `encodeURIComponent` leaves alone), sorts and encodes the query, and returns the strings it signed as `path` and `query`. Send exactly those; re-encoding them breaks the signature.
 
 The payload hash is the SHA-256 of `body` unless you pass `payloadHash`: `SigV4.EMPTY_PAYLOAD_HASH` for an empty body, `SigV4.UNSIGNED_PAYLOAD` for a streamed upload, or a hash you computed. The returned `headers` are yours, names lower-cased, plus `host`, `x-amz-date`, `x-amz-content-sha256`, the session token when there is one, and `authorization`.
 
@@ -173,8 +184,8 @@ const plan = (applied: string | undefined, live: unknown, desired: unknown) =>
   Effect.gen(function* () {
     const decision = Fingerprint.decide({
       applied,
-      live: yield* Fingerprint.of(live),
-      desired: yield* Fingerprint.of(desired),
+      live: yield* Fingerprint.fromUnknown(live),
+      desired: yield* Fingerprint.fromUnknown(desired),
     });
     switch (decision._tag) {
       case "Apply":
@@ -185,12 +196,12 @@ const plan = (applied: string | undefined, live: unknown, desired: unknown) =>
         return `changed outside this tool: ${decision.applied} is now ${decision.live}`;
     }
   });
-// Effect<string, FingerprintError, Digest>
+// Effect<string, Fingerprint.FingerprintError, Digest>
 ```
 
 A fingerprint is the lower-case SHA-256 hex of a canonical JSON text: object keys sorted at every depth, array order kept, and `undefined` members dropped, so an absent key and an `undefined` one fingerprint alike. Otherwise it follows `JSON.stringify`, with a `Date` written as its ISO string. A value with no faithful JSON form is refused with `FingerprintError`, never coerced: a `bigint`, function, symbol, non-finite number, cycle, or any object that is not a `Date`, an array or a plain object. That includes a `Map`, a class instance, and Effect data types such as `Option`, whatever `toJSON` they carry; encode them to plain JSON first, for example with their `Schema`. `Fingerprint.canonicalizeResult` returns the canonical text as a `Result`, for explaining a drift report.
 
-`decide` applies its rules in order. With no `applied` baseline it answers `Apply`. A `live` that differs from `applied` is `Drift`, carrying both, even when `desired` changed too, because that is when you most want to be told before anything is overwritten. Otherwise, a `desired` that differs from `applied` is `Apply`, and anything else is `Unchanged`. After an `Apply`, persist the desired fingerprint as the next run's `applied`. The three cases are `DriftApply`, `DriftUnchanged` and `DriftDetected`, and `DriftDecision` is their schema union, so a decision can be logged or stored and decoded again.
+`decide` applies its rules in order. With no `applied` baseline it answers `Apply`. A `live` that differs from `applied` is `Drift`, carrying both, even when `desired` changed too, because that is when you most want to be told before anything is overwritten. Otherwise, a `desired` that differs from `applied` is `Apply`, and anything else is `Unchanged`. After an `Apply`, persist the desired fingerprint as the next run's `applied`. The three cases are `DriftDecision.DriftApply`, `DriftDecision.DriftUnchanged` and `DriftDecision.DriftDetected`, and `DriftDecision.DriftDecision` is their schema union, so a decision can be logged or stored and decoded again.
 
 ## Keep an HTTP error without its credentials
 
@@ -222,11 +233,12 @@ The copy keeps the method, the status and the URL, with userinfo and sensitive q
 | --- | --- | --- |
 | `CryptoError` (core, `effect/crypto`), reason `InvalidKey` | `Hmac.sign`, `Hmac.verify` | The key is empty. |
 | `CryptoError` (core), any reason | `Hmac`, `ConstantTime.secretsEqual`, `SigV4.sign`, `SigV4.signingKey` | The `Mac` layer refused or mishandled a key it should accept. A well-behaved layer does not reach this from `secretsEqual` or SigV4, whose keys are never empty. |
-| `SigV4PathError` | `SigV4.sign`, `SigV4.canonicalize` | The path has a segment that is exactly `.` or `..`. Carries `path` and `segment`. |
-| `SigV4EncodingError` | `SigV4.sign`, `SigV4.canonicalize` | A method, host, path, query key or value, or header name or value holds a lone UTF-16 surrogate; a string `body` is not checked. Carries `component` (`method`, `host`, `path`, `query-key`, `query-value`, `header-name`, `header-value`) and, when there is one, the `subject` (query key or header name). |
-| `FingerprintError` | `Fingerprint.of`, `Fingerprint.canonicalizeResult` | The value has no canonical JSON form. Carries `path` (a JSON-pointer-like location, `""` for the root) and `detail` (what was found there). |
+| `SigV4.SigV4PathError` | `SigV4.sign`, `SigV4.canonicalize` | The path has a segment that is exactly `.` or `..`. Carries `path` and `segment`. |
+| `SigV4.SigV4EncodingError` | `SigV4.sign`, `SigV4.canonicalize` | A method, host, path, query key or value, or header name or value holds a lone UTF-16 surrogate; a string `body` is not checked. Carries `component` (`method`, `host`, `path`, `query-key`, `query-value`, `header-name`, `header-value`) and, when there is one, the `subject` (query key or header name). |
+| `Fingerprint.FingerprintError` | `Fingerprint.fromUnknown`, `Fingerprint.canonicalizeResult` | The value has no canonical JSON form. Carries `path` (a JSON-pointer-like location, `""` for the root) and `detail` (what was found there). |
+| `StableJson.StableJsonError` | `StableJson.encodeResult` | The value has no stable JSON text. Carries `path` and `detail`, as `FingerprintError` does. |
 
-`CryptoError` means the wiring is wrong, so turn it into a defect with `Effect.orDie`. The tagged errors are caller input: recover with `Effect.catchTag("SigV4PathError", ...)`, `Effect.catchTag("SigV4EncodingError", ...)` or `Effect.catchTag("FingerprintError", ...)`. This package does not re-export `CryptoError`; import it from `effect/crypto`. On the WebCrypto layers, a runtime with no `crypto.subtle` is not a failure at all: the effect dies. `Hmac.verify` reports a malformed signature as `false`, never as an error.
+`CryptoError` means the wiring is wrong, so turn it into a defect with `Effect.orDie`. The tagged errors are caller input: recover with `Effect.catchTag("SigV4PathError", ...)`, `Effect.catchTag("SigV4EncodingError", ...)` or `Effect.catchTag("FingerprintError", ...)`; `catchTag` takes the class name alone. `StableJson.encodeResult` answers a `Result`, so match on its failure. This package does not re-export `CryptoError`; import it from `effect/crypto`. On the WebCrypto layers, a runtime with no `crypto.subtle` is not a failure at all: the effect dies. `Hmac.verify` reports a malformed signature as `false`, never as an error.
 
 ## Testing
 
@@ -234,7 +246,7 @@ The package ships no test double, because none is needed: provide the WebCrypto 
 
 ## What it does not do
 
-- **Hash a stream.** `Hash` and `Digest` hash bytes already in memory, and no WebCrypto primitive hashes a stream, so hashing a file without holding it in memory needs `node:crypto`.
+- **Hash a stream.** `MessageDigest` and `Digest` hash bytes already in memory, and no WebCrypto primitive hashes a stream, so hashing a file without holding it in memory needs `node:crypto`.
 - **Seal a box.** The libsodium sealed box that GitHub's secrets API needs lives in [`@effected/github`](https://www.npmjs.com/package/@effected/github), because its engines would add runtime dependencies here.
 - **Fingerprint by RFC 8785.** `Fingerprint` drops `undefined` members, which RFC 8785 refuses; for RFC 8785 canonical JSON, use `JsoncFingerprint` from [`@effected/jsonc`](https://www.npmjs.com/package/@effected/jsonc).
 - **Verify webhooks.** The vendor schemes (GitHub, Stripe, Standard Webhooks, Sanity) live in [`@effected/webhooks`](https://www.npmjs.com/package/@effected/webhooks), which is built on this package.

@@ -2,8 +2,7 @@ import { createHash } from "node:crypto";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
 import { Digest } from "effect/crypto";
-import type { JsoncDigest } from "../src/index.js";
-import { JsoncCanonicalizeError, JsoncFingerprint, JsoncTextHashOptions } from "../src/index.js";
+import * as JsoncFingerprint from "../src/JsoncFingerprint.js";
 
 // A real SHA-256 backend: core's WebCrypto-backed Digest layer, the same
 // service contract consumers provide (Digest.layerWebCrypto, or a platform
@@ -11,9 +10,9 @@ import { JsoncCanonicalizeError, JsoncFingerprint, JsoncTextHashOptions } from "
 const DigestTest = Digest.layerWebCrypto;
 
 // The consumer-side platform binding the sync twins take, written exactly as
-// the JsoncDigest docs tell a Node consumer to write it. Node's Buffer IS a
+// the JsoncFingerprint.Digest docs tell a Node consumer to write it. Node's Buffer IS a
 // Uint8Array, so no copy is needed.
-const nodeDigest: JsoncDigest = (bytes) => createHash("sha256").update(bytes).digest();
+const nodeDigest: JsoncFingerprint.Digest = (bytes) => createHash("sha256").update(bytes).digest();
 
 const provideDigest = <A, E>(effect: Effect.Effect<A, E, Digest.Digest>): Effect.Effect<A, E> =>
 	Effect.provide(effect, DigestTest);
@@ -113,7 +112,7 @@ describe("JsoncFingerprint", () => {
 	});
 
 	describe("canonicalize typed failures", () => {
-		const failure = (value: unknown): JsoncCanonicalizeError => {
+		const failure = (value: unknown): JsoncFingerprint.JsoncCanonicalizeError => {
 			const result = JsoncFingerprint.canonicalizeResult(value);
 			assert.isTrue(Result.isFailure(result));
 			if (Result.isFailure(result)) {
@@ -274,7 +273,7 @@ describe("JsoncFingerprint", () => {
 		it.effect("the Effect twin fails with the same error", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(JsoncFingerprint.canonicalize({ a: undefined }));
-				assert.instanceOf(error, JsoncCanonicalizeError);
+				assert.instanceOf(error, JsoncFingerprint.JsoncCanonicalizeError);
 				assert.strictEqual(error._tag, "JsoncCanonicalizeError");
 				assert.strictEqual(error.code, "UnrepresentableValue");
 				assert.strictEqual(error.path, "/a");
@@ -312,7 +311,7 @@ describe("JsoncFingerprint", () => {
 		it.effect("normalizes CRLF and bare CR to LF when normalizeEol is set", () =>
 			provideDigest(
 				Effect.gen(function* () {
-					const options = JsoncTextHashOptions.make({ normalizeEol: true });
+					const options = JsoncFingerprint.HashTextOptions.make({ normalizeEol: true });
 					const crlf = yield* JsoncFingerprint.hashText("a\r\nb\rc", options);
 					const lf = yield* JsoncFingerprint.hashText("a\nb\nc", options);
 					assert.strictEqual(crlf, lf);
@@ -378,8 +377,8 @@ describe("JsoncFingerprint", () => {
 			provideDigest(
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(JsoncFingerprint.hash({ bad: undefined }));
-					assert.instanceOf(error, JsoncCanonicalizeError);
-					if (error instanceof JsoncCanonicalizeError) {
+					assert.instanceOf(error, JsoncFingerprint.JsoncCanonicalizeError);
+					if (error instanceof JsoncFingerprint.JsoncCanonicalizeError) {
 						assert.strictEqual(error.path, "/bad");
 					}
 				}),
@@ -392,6 +391,11 @@ describe("JsoncFingerprint", () => {
 			assert.strictEqual(JsoncFingerprint.normalizeEol("a\r\nb\rc\nd"), "a\nb\nc\nd");
 			assert.strictEqual(JsoncFingerprint.normalizeEol("no line endings"), "no line endings");
 			assert.strictEqual(JsoncFingerprint.normalizeEol(""), "");
+		});
+
+		it("reads a CRLF pair as one break, a CR before it as another, and no break in U+2028 or U+2029", () => {
+			assert.strictEqual(JsoncFingerprint.normalizeEol("a\r\r\nb\n\rc\r"), "a\n\nb\n\nc\n");
+			assert.strictEqual(JsoncFingerprint.normalizeEol("a\u2028b\u2029c"), "a\u2028b\u2029c");
 		});
 	});
 
@@ -414,7 +418,7 @@ describe("JsoncFingerprint", () => {
 		it.effect("agrees with hashText byte for byte, normalizeEol included", () =>
 			provideDigest(
 				Effect.gen(function* () {
-					const options = JsoncTextHashOptions.make({ normalizeEol: true });
+					const options = JsoncFingerprint.HashTextOptions.make({ normalizeEol: true });
 					const text = "line one\r\nline two\rline three";
 					assert.deepStrictEqual(
 						JsoncFingerprint.hashTextResult(text, nodeDigest),
@@ -449,7 +453,7 @@ describe("JsoncFingerprint", () => {
 			const failure = JsoncFingerprint.hashResult({ a: { b: undefined } }, nodeDigest);
 			assert.isTrue(Result.isFailure(failure));
 			if (Result.isFailure(failure)) {
-				assert.instanceOf(failure.failure, JsoncCanonicalizeError);
+				assert.instanceOf(failure.failure, JsoncFingerprint.JsoncCanonicalizeError);
 				assert.strictEqual(failure.failure.code, "UnrepresentableValue");
 				assert.strictEqual(failure.failure.path, "/a/b");
 			}
@@ -458,7 +462,7 @@ describe("JsoncFingerprint", () => {
 		it("fails typed with InvalidDigest when the supplied digest is not 32 bytes wide", () => {
 			// A SHA-1 binding, the realistic mistake: 20 bytes, would have
 			// emitted a plausible-looking 40-character hex string.
-			const sha1: JsoncDigest = (bytes) => createHash("sha1").update(bytes).digest();
+			const sha1: JsoncFingerprint.Digest = (bytes) => createHash("sha1").update(bytes).digest();
 			for (const failure of [
 				JsoncFingerprint.hashResult({ a: 1 }, sha1),
 				JsoncFingerprint.hashTextResult("abc", sha1),
@@ -480,7 +484,7 @@ describe("JsoncFingerprint", () => {
 			// hypothetical: "sha-256" (hyphenated) IS accepted by this Node.
 			// Escaping, the throw would crash the synchronous host these twins
 			// exist to be called from.
-			const unknownAlgorithm: JsoncDigest = (bytes) => createHash("sha256x").update(bytes).digest();
+			const unknownAlgorithm: JsoncFingerprint.Digest = (bytes) => createHash("sha256x").update(bytes).digest();
 			assert.throws(() => createHash("sha256x"));
 			for (const failure of [
 				JsoncFingerprint.hashResult({ a: 1 }, unknownAlgorithm),

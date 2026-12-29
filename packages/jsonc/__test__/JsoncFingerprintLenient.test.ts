@@ -1,4 +1,4 @@
-// The lenient canonicalization rules of `JsoncCanonicalizeOptions` (#1121):
+// The lenient canonicalization rules of `JsoncFingerprint.CanonicalizeOptions` (#1121):
 // each value kind's rule, its strict default, its inertness on plain JSON,
 // and cycles under the lenient walk.
 
@@ -6,50 +6,60 @@ import { createHash } from "node:crypto";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
-import type { JsoncDigest } from "../src/index.js";
-import { JsoncCanonicalizeError, JsoncCanonicalizeOptions, JsoncFingerprint } from "../src/index.js";
+import * as JsoncFingerprint from "../src/JsoncFingerprint.js";
 
-const ALL = JsoncCanonicalizeOptions.make({ bigint: "number", undefined: "omit", nonFinite: "null", toJSON: "all" });
+const ALL = JsoncFingerprint.CanonicalizeOptions.make({
+	bigint: "number",
+	undefined: "omit",
+	nonFinite: "null",
+	toJSON: "all",
+});
 
-const text = (value: unknown, options?: JsoncCanonicalizeOptions): string => {
+const text = (value: unknown, options?: JsoncFingerprint.CanonicalizeOptions): string => {
 	const result = JsoncFingerprint.canonicalizeResult(value, options);
 	if (Result.isSuccess(result)) return result.success;
 	return assert.fail(`expected success, got ${result.failure.message}`);
 };
 
-const failure = (value: unknown, options?: JsoncCanonicalizeOptions): JsoncCanonicalizeError => {
+const failure = (
+	value: unknown,
+	options?: JsoncFingerprint.CanonicalizeOptions,
+): JsoncFingerprint.JsoncCanonicalizeError => {
 	const result = JsoncFingerprint.canonicalizeResult(value, options);
 	if (Result.isFailure(result)) return result.failure;
 	return assert.fail(`expected failure, got ${result.success}`);
 };
 
-const nodeDigest: JsoncDigest = (bytes) => createHash("sha256").update(bytes).digest();
+const nodeDigest: JsoncFingerprint.Digest = (bytes) => createHash("sha256").update(bytes).digest();
 
 const DigestTest = Digest.layerWebCrypto;
 
-describe("JsoncCanonicalizeOptions", () => {
+describe("JsoncFingerprint.CanonicalizeOptions", () => {
 	describe("bigint", () => {
 		const big = 123456789012345678901n;
 
 		it("fails BigIntValue by default and under bigint: fail", () => {
 			assert.strictEqual(failure({ n: big }).code, "BigIntValue");
-			assert.strictEqual(failure({ n: big }, JsoncCanonicalizeOptions.make({ bigint: "fail" })).code, "BigIntValue");
+			assert.strictEqual(
+				failure({ n: big }, JsoncFingerprint.CanonicalizeOptions.make({ bigint: "fail" })).code,
+				"BigIntValue",
+			);
 		});
 
 		it("writes the bare decimal literal under bigint: number, at any depth", () => {
-			const options = JsoncCanonicalizeOptions.make({ bigint: "number" });
+			const options = JsoncFingerprint.CanonicalizeOptions.make({ bigint: "number" });
 			assert.strictEqual(text({ ticket: big, list: [-big] }, options), `{"list":[-${big}],"ticket":${big}}`);
 			assert.strictEqual(text(big, options), String(big));
 		});
 
 		it("never collides with the same digits as a string, and equals the number of the same value", () => {
-			const options = JsoncCanonicalizeOptions.make({ bigint: "number" });
+			const options = JsoncFingerprint.CanonicalizeOptions.make({ bigint: "number" });
 			assert.notStrictEqual(text({ n: big }, options), text({ n: String(big) }, options));
 			assert.strictEqual(text({ n: 5n }, options), text({ n: 5 }, options));
 		});
 
 		it("equals the number of the same value only up to the safe-integer bound", () => {
-			const options = JsoncCanonicalizeOptions.make({ bigint: "number" });
+			const options = JsoncFingerprint.CanonicalizeOptions.make({ bigint: "number" });
 			// Inside the bound both write every digit.
 			for (const n of [Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER, 0]) {
 				assert.strictEqual(text(BigInt(n), options), text(n, options), String(n));
@@ -65,7 +75,7 @@ describe("JsoncCanonicalizeOptions", () => {
 	});
 
 	describe("undefined", () => {
-		const omit = JsoncCanonicalizeOptions.make({ undefined: "omit" });
+		const omit = JsoncFingerprint.CanonicalizeOptions.make({ undefined: "omit" });
 
 		it("fails UnrepresentableValue by default", () => {
 			assert.strictEqual(failure({ a: undefined }).code, "UnrepresentableValue");
@@ -101,7 +111,7 @@ describe("JsoncCanonicalizeOptions", () => {
 		});
 
 		it("writes NaN and both infinities as null under nonFinite: null", () => {
-			const options = JsoncCanonicalizeOptions.make({ nonFinite: "null" });
+			const options = JsoncFingerprint.CanonicalizeOptions.make({ nonFinite: "null" });
 			assert.strictEqual(
 				text({ a: Number.NaN, b: [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY] }, options),
 				'{"a":null,"b":[null,null]}',
@@ -120,11 +130,14 @@ describe("JsoncCanonicalizeOptions", () => {
 		it("is ignored by default: a Date and a toJSON-bearing class fail NonPlainObject", () => {
 			assert.strictEqual(failure({ at: new Date(0) }).code, "NonPlainObject");
 			assert.strictEqual(failure(new Money(5)).code, "NonPlainObject");
-			assert.strictEqual(failure({ at: new Date(0) }, JsoncCanonicalizeOptions.make({ toJSON: "ignore" })).path, "/at");
+			assert.strictEqual(
+				failure({ at: new Date(0) }, JsoncFingerprint.CanonicalizeOptions.make({ toJSON: "ignore" })).path,
+				"/at",
+			);
 		});
 
 		it("honours a Date only under toJSON: date, valid and invalid", () => {
-			const options = JsoncCanonicalizeOptions.make({ toJSON: "date" });
+			const options = JsoncFingerprint.CanonicalizeOptions.make({ toJSON: "date" });
 			assert.strictEqual(
 				text({ at: new Date(0), bad: new Date(Number.NaN) }, options),
 				'{"at":"1970-01-01T00:00:00.000Z","bad":null}',
@@ -133,7 +146,7 @@ describe("JsoncCanonicalizeOptions", () => {
 		});
 
 		it("honours any toJSON under toJSON: all, canonicalizing its result", () => {
-			const options = JsoncCanonicalizeOptions.make({ toJSON: "all" });
+			const options = JsoncFingerprint.CanonicalizeOptions.make({ toJSON: "all" });
 			assert.strictEqual(
 				text({ m: new Money(5), at: new Date(0) }, options),
 				'{"at":"1970-01-01T00:00:00.000Z","m":{"cents":5}}',
@@ -152,8 +165,8 @@ describe("JsoncCanonicalizeOptions", () => {
 					return 0;
 				},
 			};
-			text({ k: probe, l: [probe] }, JsoncCanonicalizeOptions.make({ toJSON: "all" }));
-			text(probe, JsoncCanonicalizeOptions.make({ toJSON: "all" }));
+			text({ k: probe, l: [probe] }, JsoncFingerprint.CanonicalizeOptions.make({ toJSON: "all" }));
+			text(probe, JsoncFingerprint.CanonicalizeOptions.make({ toJSON: "all" }));
 			assert.deepStrictEqual(keys, ["k", "0", ""]);
 		});
 
@@ -161,19 +174,19 @@ describe("JsoncCanonicalizeOptions", () => {
 			const inner = { toJSON: () => "inner was called" };
 			const outer = { toJSON: () => inner };
 			// The result's own toJSON is a function member, which never canonicalizes.
-			const error = failure(outer, JsoncCanonicalizeOptions.make({ toJSON: "all" }));
+			const error = failure(outer, JsoncFingerprint.CanonicalizeOptions.make({ toJSON: "all" }));
 			assert.strictEqual(error.code, "UnrepresentableValue");
 			assert.strictEqual(error.path, "/toJSON");
 		});
 
 		it("applies the other rules to toJSON's result, undefined omission included", () => {
-			const options = JsoncCanonicalizeOptions.make({ toJSON: "all", undefined: "omit", bigint: "number" });
+			const options = JsoncFingerprint.CanonicalizeOptions.make({ toJSON: "all", undefined: "omit", bigint: "number" });
 			assert.strictEqual(
 				text({ gone: { toJSON: () => undefined }, kept: { toJSON: () => 7n } }, options),
 				'{"kept":7}',
 			);
 			assert.strictEqual(
-				failure({ n: { toJSON: () => 7n } }, JsoncCanonicalizeOptions.make({ toJSON: "all" })).code,
+				failure({ n: { toJSON: () => 7n } }, JsoncFingerprint.CanonicalizeOptions.make({ toJSON: "all" })).code,
 				"BigIntValue",
 			);
 		});
@@ -184,7 +197,7 @@ describe("JsoncCanonicalizeOptions", () => {
 					throw new Error("hostile toJSON");
 				},
 			};
-			const error = failure({ a: [hostile] }, JsoncCanonicalizeOptions.make({ toJSON: "all" }));
+			const error = failure({ a: [hostile] }, JsoncFingerprint.CanonicalizeOptions.make({ toJSON: "all" }));
 			assert.strictEqual(error.code, "UnrepresentableValue");
 			assert.strictEqual(error.path, "/a/0");
 			assert.include(error.detail, "toJSON");
@@ -210,7 +223,7 @@ describe("JsoncCanonicalizeOptions", () => {
 
 	describe("inert on plain JSON", () => {
 		it("an empty options value is the strict default", () => {
-			assert.strictEqual(failure({ n: 1n }, JsoncCanonicalizeOptions.make({})).code, "BigIntValue");
+			assert.strictEqual(failure({ n: 1n }, JsoncFingerprint.CanonicalizeOptions.make({})).code, "BigIntValue");
 		});
 
 		it.prop(
@@ -225,7 +238,7 @@ describe("JsoncCanonicalizeOptions", () => {
 	});
 
 	describe("hashing threads the options through", () => {
-		const options = JsoncCanonicalizeOptions.make({ bigint: "number", undefined: "omit" });
+		const options = JsoncFingerprint.CanonicalizeOptions.make({ bigint: "number", undefined: "omit" });
 		const value = { ticket: 123456789012345678901n, note: undefined };
 
 		it("hashResult fingerprints the lenient canonical text", () => {
@@ -249,7 +262,7 @@ describe("JsoncCanonicalizeOptions", () => {
 				assert.strictEqual(yield* JsoncFingerprint.hash(value, options), expected);
 				assert.strictEqual(yield* JsoncFingerprint.canonicalize(value, options), text(value, options));
 				const error = yield* Effect.flip(JsoncFingerprint.hash(value));
-				assert.instanceOf(error, JsoncCanonicalizeError);
+				assert.instanceOf(error, JsoncFingerprint.JsoncCanonicalizeError);
 			}).pipe(Effect.provide(DigestTest)),
 		);
 	});

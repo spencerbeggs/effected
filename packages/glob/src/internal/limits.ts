@@ -52,7 +52,7 @@ export const MAX_GLOBSTAR_RECURSION = 200;
  * recursion beneath it, and 1,600 under `--stack-size=500` (half the default).
  * A walk at 1,000 uses under a third of the default stack and about 62% of the
  * halved one, so it leaves a margin in every measured case.
- * GlobPattern.matches still absorbs an overflow as the cap's false negative,
+ * A pattern's `matches` absorbs an overflow as the cap's false negative,
  * for callers whose stack is deeper or smaller than measured.
  */
 export const MAX_GLOBSTAR_RECURSION_CEILING = 1000;

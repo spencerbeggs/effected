@@ -1,6 +1,6 @@
 // Desugaring of range sugar (caret, tilde, X-ranges, hyphen ranges) into
 // primitive comparator sets, matching node-semver semantics. Operates on
-// structural parts; the `Range` schema materializes classes from the result.
+// structural parts; the `Range.Range` schema materializes classes from the result.
 
 import type { ComparatorOperator, ComparatorParts, VersionParts } from "./order.js";
 
@@ -14,7 +14,7 @@ import type { ComparatorOperator, ComparatorParts, VersionParts } from "./order.
  *
  * There is no build field: build metadata never affects precedence
  * (SemVer §10), so the grammar consumes and drops it inside ranges and
- * comparators rather than carrying dead data into `Range.toString`.
+ * comparators rather than carrying dead data into `Range.Range.toString`.
  */
 export interface PartialParts {
 	readonly major: number | null;

@@ -21,7 +21,7 @@
 // `PackageManager` class remarks carry that decision and its evidence.
 
 import { CorepackIntegrityHash } from "@effected/npm";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";

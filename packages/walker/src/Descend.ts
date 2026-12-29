@@ -9,7 +9,7 @@
 // options, it only reads `hasMagic` / `negated` / `enumerationRoots` and calls
 // `matches`.
 
-import type { GlobPattern } from "@effected/glob";
+import type * as GlobPattern from "@effected/glob/GlobPattern";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -356,7 +356,7 @@ const kindOf = (info: FileSystem.File.Info): "File" | "Directory" | "Other" =>
  * `DescendSync.ts` answers the same requests from a synchronous port.
  */
 const walkCounting = (
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendAnyOptions,
 	visited: { entries: number },
 ): Effect.Effect<
@@ -436,7 +436,7 @@ const walkCounting = (
  * One top-level walk, observed once: the entries its directory reads returned are counted as they come, and the
  * count is recorded when the walk completes.
  */
-const walk = (pattern: GlobPattern, options: DescendAnyOptions) =>
+const walk = (pattern: GlobPattern.GlobPattern, options: DescendAnyOptions) =>
 	Effect.suspend(() => {
 		const visited = { entries: 0 };
 		return walkCounting(pattern, options, visited).pipe(observeWalk(() => visited.entries));
@@ -444,7 +444,7 @@ const walk = (pattern: GlobPattern, options: DescendAnyOptions) =>
 
 /** Not exported — `descend`'s overloads below carry the public documentation. */
 const descendImpl = Effect.fn("effected.walker.Walker.descend")(function* (
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendAnyOptions,
 ) {
 	const { entries, unreadable, links } = yield* walk(pattern, options);
@@ -454,7 +454,7 @@ const descendImpl = Effect.fn("effected.walker.Walker.descend")(function* (
 
 /** Not exported — `descendEntries`' overloads below carry the public documentation. */
 const descendEntriesImpl = Effect.fn("effected.walker.Walker.descendEntries")(function* (
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendAnyOptions,
 ) {
 	const { entries, unreadable, links } = yield* walk(pattern, options);
@@ -479,7 +479,7 @@ const descendEntriesImpl = Effect.fn("effected.walker.Walker.descendEntries")(fu
  * @public
  */
 export function descend(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendRecordOptions,
 ): Effect.Effect<DescendResult, DescendError, FileSystem.FileSystem | Path.Path>;
 /**
@@ -500,7 +500,7 @@ export function descend(
  * left in that path resolves as a real stat does, only after a real
  * directory, so `f.js/x/..` at level 0 is `[]` where a lexical join would
  * reach `f.js`. A magic pattern walks each of its
- * `GlobPattern.enumerationRoots`, reading each directory once however many
+ * `GlobPattern.GlobPattern.enumerationRoots`, reading each directory once however many
  * alternatives spell it; a NEGATED pattern can match paths outside those
  * roots, so it walks from `cwd` itself. A missing `cwd` or
  * base directory (absent, a file, a dangling link) is likewise an empty
@@ -558,11 +558,11 @@ export function descend(
  * @public
  */
 export function descend(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendOptions,
 ): Effect.Effect<ReadonlyArray<string>, DescendError, FileSystem.FileSystem | Path.Path>;
 export function descend(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendOptions | DescendRecordOptions,
 ): Effect.Effect<ReadonlyArray<string> | DescendResult, DescendError, FileSystem.FileSystem | Path.Path> {
 	return descendImpl(pattern, options);
@@ -575,7 +575,7 @@ export function descend(
  * @public
  */
 export function descendEntries(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendRecordOptions,
 ): Effect.Effect<DescendEntriesResult, DescendError, FileSystem.FileSystem | Path.Path>;
 /**
@@ -591,12 +591,12 @@ export function descendEntries(
  *
  * @example
  * ```ts
- * import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+ * import { GlobPattern } from "@effected/glob";
  * import { descendEntries } from "@effected/walker";
  * import { Effect, Option } from "effect";
  *
  * const signature = Effect.gen(function* () {
- * 	const pattern = yield* GlobPattern.compile("**", GlobPatternOptions.make({ dot: true }));
+ * 	const pattern = yield* GlobPattern.compile("**", GlobPattern.Options.make({ dot: true }));
  * 	const entries = yield* descendEntries(pattern, { cwd: "/repo/src", boundaries: ["package.json"] });
  * 	return entries.map((e) => `${e.path}:${Option.match(e.info.mtime, { onNone: () => "", onSome: (d) => d.getTime() })}`).join("|");
  * });
@@ -605,11 +605,11 @@ export function descendEntries(
  * @public
  */
 export function descendEntries(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendOptions,
 ): Effect.Effect<ReadonlyArray<DescendEntry>, DescendError, FileSystem.FileSystem | Path.Path>;
 export function descendEntries(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendOptions | DescendRecordOptions,
 ): Effect.Effect<ReadonlyArray<DescendEntry> | DescendEntriesResult, DescendError, FileSystem.FileSystem | Path.Path> {
 	return descendEntriesImpl(pattern, options);

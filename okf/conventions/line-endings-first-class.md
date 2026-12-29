@@ -7,10 +7,10 @@ stale_after: "2027-03-13T00:00:00Z"
 tags: [dx]
 generated:
   by: "claude-code/sonnet-5.6"
-  at: 2026-12-27T19:16:01Z
+  at: 2026-12-29T16:46:57Z
 x-okfit-integrity:
   generated:
-    body: 16ef916cd6ac039c
+    body: 01d2036e21dc90ea
 ---
 
 # Treat line endings as a first-class invariant in any file-rewriting code
@@ -60,6 +60,6 @@ leave it unless the change is what is wanted:
 
 | Rule | Sites |
 | --- | --- |
-| The first `\n` or `\r\n` wins (a bare `\r` is not counted) | `jsonc`'s modifier (`JsoncModifier.ts`), `git` (`Git.ts`) |
+| The first `\n` or `\r\n` wins (a bare `\r` is not counted) | `jsonc`'s `modify` (`JsoncFormat.ts`), `git` (`Git.ts`) |
 | Any CRLF wins | `templates` (`internal/scan.ts`), `package-json`'s modify (`PackageJsonFormat.ts`), `pnpm` (`PnpmWorkspaceFile.ts`) |
 | The first of the three breaks wins | `markdown`'s outline (`MarkdownOutline.ts`) |

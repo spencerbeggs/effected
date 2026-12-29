@@ -10,7 +10,7 @@
  * read the Tests line, not the exit code.
  */
 import { assert, describe, it } from "@effect/vitest";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import { Effect, Result } from "effect";
 import { assertSuccess } from "./utils/assert-result.js";
 

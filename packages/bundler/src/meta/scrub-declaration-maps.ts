@@ -1,5 +1,5 @@
 // packages/tsdown-plugins/src/meta/scrub-declaration-maps.ts
-import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import type { DescendError } from "@effected/walker";
 import { descend } from "@effected/walker";
 import { decode, encode } from "@jridgewell/sourcemap-codec";
@@ -11,7 +11,7 @@ import * as Result from "effect/Result";
 
 /** Every declaration map, at any depth, dot-directories included. */
 const DECLARATION_MAPS = Result.getOrThrow(
-	GlobPattern.compileResult("**/*.d.{ts,cts,mts}.map", GlobPatternOptions.make({ dot: true })),
+	GlobPattern.compileResult("**/*.d.{ts,cts,mts}.map", GlobPattern.Options.make({ dot: true })),
 );
 
 /**

@@ -5,7 +5,7 @@
 // live in their own module rather than inside the signer.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Sha256Hex } from "@effected/crypto";
+import * as Sha256Hex from "@effected/crypto/Sha256Hex";
 import { Effect, Result, Schema } from "effect";
 import {
 	IN_TOTO_STATEMENT_V1,
@@ -104,9 +104,9 @@ describe("Sha256Digest as a schema", () => {
 	});
 
 	it("is interchangeable with crypto's Sha256Hex and leaves that schema untouched", () => {
-		const fromCrypto: Sha256Hex = digestOf(HEX);
+		const fromCrypto: Sha256Hex.Sha256Hex = digestOf(HEX);
 		assert.strictEqual(fromCrypto, HEX);
-		assert.isFalse("parse" in Sha256Hex, "the statics must not be assigned onto crypto's exported schema");
+		assert.isFalse("parse" in Sha256Hex.Sha256Hex, "the statics must not be assigned onto crypto's exported schema");
 	});
 });
 

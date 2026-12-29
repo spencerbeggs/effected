@@ -6,7 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Effect, Schema } from "effect";
 import { minimatch as oracle } from "minimatch/raw";
-import { GlobPattern } from "../src/index.js";
+import * as GlobPattern from "../src/GlobPattern.js";
 
 describe("GlobPattern oracle (public seam)", () => {
 	// Literal and magic segments are two equal-weight groups (a Union of two

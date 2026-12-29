@@ -37,7 +37,7 @@ The oracle's rules are not the obvious ones. These have each been written wrong 
 - `privatePackages.version` defaults to `false`.
 - `ignore` entries are globs, with `!` negation applied in order.
 - A skipped package is still listed `none` when it depends on anything in the plan, and a `none` entry bumps nothing.
-- A bump from a prerelease follows `semver.inc`, not `SemVerBump`: a `major` of `2.0.0-rc.1` is `2.0.0`.
+- A bump from a prerelease follows `semver.inc`, not `SemVer.Bump`: a `major` of `2.0.0-rc.1` is `2.0.0`.
 - A fixed or linked member's `oldVersion` is the **group's** highest current version, not its own, and a skipped fixed member's version still counts.
 - A ripple can pull a group along, whose new member ripples again: the loop must repeat until nothing changes (`fixed-ripple` pins it).
 - In pre mode a dependent's range is checked against the prerelease version, which no plain range admits.
@@ -60,7 +60,7 @@ The test's expected `name -> type` table is what stops a fixture agreeing with t
 
 `@changesets/apply-release-plan` is the authority on `ReleasePlan.edits`. `__test__/ReleaseEdits.oracle.test.ts` copies each fixture to a temporary directory with `changelog: false`, computes our edits, runs the oracle's `changeset version` there (its reads, `assembleReleasePlan`, `applyReleasePlan`), and requires the tree it leaves to equal the original tree with our edits applied: every manifest, every changeset file and `pre.json`. Snapshot and pre-mode cases are included. `range-edits` and `range-edits-gated` pin the range-rewriting rules. Three things are easy to get wrong here:
 
-- `@effected/semver`'s `Range` is normalised: it sorts comparators and keeps the `>=0.0.0` that `*` desugars to. node-semver keeps the written order and drops `>=0.0.0`, so `ReleaseEdits.ts` reads the two-comparator rule from `Range.writtenSetsResult` (node-semver's `Range#set`) and the match-any rule from `Range.isAny`. Never read either rule off a parsed `Range`'s `sets`.
+- `@effected/semver`'s `Range.Range` is normalised: it sorts comparators and keeps the `>=0.0.0` that `*` desugars to. node-semver keeps the written order and drops `>=0.0.0`, so `ReleaseEdits.ts` reads the two-comparator rule from `Range.writtenSetsResult` (node-semver's `Range#set`) and the match-any rule from `Range.Range.isAny`. Never read either rule off a parsed `Range.Range`'s `sets`.
 - Pre mode consumes a changeset by **moving** its file to `.changeset/pre/` (`moveChangesets`), the directory `PendingChangesets` reads back as `pre/<file>`. `pre.json` is left unchanged and lists no ids: never look for consumed ids there.
 - `workspace:^`, `workspace:~`, `workspace:*` and `workspace:` paths are never rewritten, and neither is a package outside the plan, even one whose range the release leaves.
 

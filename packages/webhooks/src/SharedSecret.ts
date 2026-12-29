@@ -1,4 +1,5 @@
-import { ConstantTime, Hmac } from "@effected/crypto";
+import * as ConstantTime from "@effected/crypto/ConstantTime";
+import * as Hmac from "@effected/crypto/Hmac";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Mac } from "effect/crypto";
 import * as Effect from "effect/Effect";

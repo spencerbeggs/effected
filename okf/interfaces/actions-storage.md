@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T19:16:01Z
+  at: 2026-12-29T18:01:36Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: 61715a692fd9449f
+    body: 68e94dadaeb9a154
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -219,7 +219,7 @@ outside `1..64` is wiring, not data, and throws a `RangeError`. An object
 input is digested as its `@effected/crypto` `StableJson` text, so two
 objects that differ only in key order share a digest; one with no stable
 text throws its `StableJsonError`, and a caller holding unvouched data calls
-`StableJson.encode` itself and digests the text. The service compares keys
+`StableJson.encodeResult` itself and digests the text. The service compares keys
 without regard to case and `encodeSegment` keeps case, so a segment whose
 case matters goes through `digest`, whose lowercase hex no comparison can
 fold; an encoding that marks upper case was rejected as a second
@@ -475,7 +475,7 @@ A hit is not re-hashed; it is checked against a record. An install by
 whichever installer wrote it and a record an earlier release wrote reads
 unchanged. `ToolInstaller.integrityRecordName` names the file;
 `ToolInstaller.integrityRecord(sha256)` (pure, over `@effected/crypto`'s
-branded `Sha256Hex`) answers its text and
+branded `Sha256Hex.Sha256Hex`) answers its text and
 `ToolInstaller.writeIntegrityRecord(directory, sha256)` (a plain string,
 decoded, `integrityUnverifiable` when malformed) writes it at `0644`, for a
 harness seeding a real tool cache. `provisionBuild` runs the caller's build at

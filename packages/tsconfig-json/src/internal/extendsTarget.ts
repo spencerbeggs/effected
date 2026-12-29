@@ -12,7 +12,7 @@
  * error channel.
  */
 
-import { Jsonc } from "@effected/jsonc";
+import * as Jsonc from "@effected/jsonc/Jsonc";
 import { Walker } from "@effected/walker";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

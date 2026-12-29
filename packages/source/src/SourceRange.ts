@@ -3,7 +3,7 @@
  * units: the characters `[offset, offset + length)`.
  *
  * @remarks
- * The shape every kit format package uses for a range (`JsoncRange`,
+ * The shape every kit format package uses for a range (`JsoncEdit.Range`,
  * `YamlRange`, `TomlRange`, `MarkdownRange`) and for the positional part of an
  * edit, so any of them satisfies this interface as it stands. A `length` of
  * `0` is an empty span, an insertion point.

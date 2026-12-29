@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T21:05:23Z
+  at: 2026-12-29T15:29:08Z
 x-okfit-integrity:
   generated:
-    body: e6f67d43bf13748a
+    body: 1737a34d5de94836
 ---
 
 # sbom
@@ -56,7 +56,7 @@ point's re-export of `Package`, `Person` and `Repository`, because a
 caller assembling components must be able to name its parameter type
 without declaring an edge on a package it only touches through this one.
 [`crypto`](crypto.md) supplies the digest: `Sha256Digest` is its
-`Sha256Hex` schema with the `sha256:`-stripping statics added, so upper
+`Sha256Hex.Sha256Hex` schema with the `sha256:`-stripping statics added, so upper
 case decodes and is lowered at every site (`isValid`, `parseResult`,
 `parse` and a schema decode alike), as the kit's other digest sites do,
 and a digest `runtimes` or `Fingerprint` computes is the same type.
@@ -89,7 +89,7 @@ naming an in-toto subject needs the same encoder.
 | `Sbom.ts` | the emitter facade: `generate`, `toJson` (both total), `write` (the package's only IO, over core `FileSystem`) | `SbomDocument.ts` only |
 | `SbomMetadataSource.ts` | derivation from a `Package` manifest plus explicit overrides, and the purl encoder | package-json (types) |
 | `NtiaReport.ts` | the seven-element report | — |
-| `InTotoStatement.ts` | statements, subjects, digests, predicate types | crypto (`Sha256Hex`) |
+| `InTotoStatement.ts` | statements, subjects, digests, predicate types | crypto (`Sha256Hex.Sha256Hex`) |
 | `SlsaProvenance.ts` | the typed SLSA Provenance v1 predicate and its GitHub-workflow constructor | — |
 | `SigstoreBundle.ts` | the DSSE bundle value and its media types | — |
 | `SigstoreSigner.ts` | the signer service, its layers, `SigningError` | oidc, telemetry, `src/internal/` |

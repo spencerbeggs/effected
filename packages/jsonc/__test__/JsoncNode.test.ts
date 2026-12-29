@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Hash, Option } from "effect";
-import { Jsonc, JsoncNode } from "../src/index.js";
+import * as Jsonc from "../src/Jsonc.js";
+import * as JsoncNode from "../src/JsoncNode.js";
 
 describe("JsoncNode", () => {
 	describe("construction", () => {
 		it("constructs via make", () => {
-			const node = JsoncNode.make({ type: "number", offset: 0, length: 2, value: 42 });
+			const node = JsoncNode.JsoncNode.make({ type: "number", offset: 0, length: 2, value: 42 });
 			assert.strictEqual(node.type, "number");
 			assert.strictEqual(node.value, 42);
 			assert.strictEqual(node.children, undefined);
@@ -103,9 +104,9 @@ describe("JsoncNode", () => {
 
 	describe("structural equality and hashing", () => {
 		it("Equal.equals holds for structurally-identical nodes; hash agrees", () => {
-			const a = JsoncNode.make({ type: "string", offset: 0, length: 3, value: "x" });
-			const b = JsoncNode.make({ type: "string", offset: 0, length: 3, value: "x" });
-			const c = JsoncNode.make({ type: "string", offset: 0, length: 3, value: "y" });
+			const a = JsoncNode.JsoncNode.make({ type: "string", offset: 0, length: 3, value: "x" });
+			const b = JsoncNode.JsoncNode.make({ type: "string", offset: 0, length: 3, value: "x" });
+			const c = JsoncNode.JsoncNode.make({ type: "string", offset: 0, length: 3, value: "y" });
 			assert.isTrue(Equal.equals(a, b));
 			assert.isFalse(Equal.equals(a, c));
 			assert.strictEqual(Hash.hash(a), Hash.hash(b));

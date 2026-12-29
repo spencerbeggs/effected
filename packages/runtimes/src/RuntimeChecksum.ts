@@ -1,8 +1,10 @@
 // Fetching and reading a publisher's checksum file: the effectful half of a runtime digest, behind
 // `@effected/runtimes/checksum`. The pure descriptor says where the file is; this module reads it.
 
-import { HttpRedaction, Sha256Hex } from "@effected/crypto";
-import { HttpMetrics, ResponseBody } from "@effected/http";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
+import * as Sha256Hex from "@effected/crypto/Sha256Hex";
+import * as HttpMetrics from "@effected/http/HttpMetrics";
+import * as ResponseBody from "@effected/http/ResponseBody";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -147,14 +149,14 @@ export type RuntimeChecksumError = ChecksumFetchError | ChecksumFileError;
 
 /** One entry of a checksum file: a lowercase digest, and the file it names when it names one. */
 interface Entry {
-	readonly digest: Sha256Hex;
+	readonly digest: Sha256Hex.Sha256Hex;
 	readonly name?: string;
 }
 
 /** A line's shape only: the digest token is validated, and lowered, by `digestOf`. */
 const SHA256SUM_LINE = /^(\S+)(?:[ \t][ *](.+))?$/;
 const POWERSHELL_LINE = /^(Algorithm|Hash|Path)[ \t]*:[ \t]*(.*)$/;
-const digestOf = Schema.decodeUnknownOption(Sha256Hex);
+const digestOf = Schema.decodeUnknownOption(Sha256Hex.Sha256Hex);
 
 type Parsed = { readonly entries: ReadonlyArray<Entry> } | { readonly malformed: number };
 
@@ -210,7 +212,7 @@ const fileError = (source: ChecksumLocation, reason: ChecksumFileError["reason"]
 	ChecksumFileError.make({ url: source.url, name: source.name, reason, ...(line !== undefined ? { line } : {}) });
 
 /** Read the one digest a checksum file holds for `name`. */
-const digestFor = (text: string, source: ChecksumLocation): Effect.Effect<Sha256Hex, ChecksumFileError> => {
+const digestFor = (text: string, source: ChecksumLocation): Effect.Effect<Sha256Hex.Sha256Hex, ChecksumFileError> => {
 	const lines = text.split(/\r?\n/);
 	const powerShell = lines.some((line) => line.trimStart().startsWith("Algorithm"));
 	const parsed = powerShell ? parsePowerShell(lines) : parseSha256sum(lines);
@@ -325,7 +327,7 @@ export class RuntimeChecksum {
 	static readonly retries: number = RETRIES;
 
 	/**
-	 * The archive's SHA-256 digest as a `Sha256Hex` from `@effected/crypto`
+	 * The archive's SHA-256 digest as a `Sha256Hex.Sha256Hex` from `@effected/crypto`
 	 * (64 lowercase hex digits), from the publisher's checksum file.
 	 *
 	 * @remarks
@@ -366,12 +368,12 @@ export class RuntimeChecksum {
 	static readonly sha256: (
 		distribution: ChecksumSubject,
 		options?: RuntimeChecksumOptions,
-	) => Effect.Effect<Option.Option<Sha256Hex>, RuntimeChecksumError, HttpClient.HttpClient> = Effect.fn(
+	) => Effect.Effect<Option.Option<Sha256Hex.Sha256Hex>, RuntimeChecksumError, HttpClient.HttpClient> = Effect.fn(
 		"effected.runtimes.RuntimeChecksum.sha256",
 	)(function* (distribution: ChecksumSubject, options?: RuntimeChecksumOptions) {
 		const bounds = yield* boundsOf(options);
 		const source = distribution.checksum;
-		if (source === undefined) return Option.none<Sha256Hex>();
+		if (source === undefined) return Option.none<Sha256Hex.Sha256Hex>();
 		const text = yield* fetchText(source, bounds);
 		return Option.some(yield* digestFor(text, source));
 	}, SpanSeal.seal);

@@ -138,9 +138,9 @@ surfaces in the **prod** build's `issues.json`.
 
 ## Four cases where only a backtick span works
 
-1. **Inherited members** — `{@link SemVer.make}` where `make` comes from the
+1. **Inherited members** — `{@link SemVer.SemVer.make}` where `make` comes from the
    synthesized base. There is no selector for a member the declaration does not
-   own. Write `` `SemVer.make` ``.
+   own. Write `` `SemVer.SemVer.make` ``.
 2. **Cross-package symbols you only `import type`.** A selector disambiguates
    *between local declarations*; it cannot reach a symbol API Extractor never
    rolled up into this package entry point. An adapter that does
@@ -166,7 +166,8 @@ surfaces in the **prod** build's `issues.json`.
    selector*. The advice in the diagnostic is a dead end. The house answer is
    to **not create the collision**: keep the instance method canonical and
    drop the static (derive a data-last form from an `Order` or a lambda), or
-   give the static a distinct name, as `@effected/semver` does. Where a
+   make the second one a function of the module, as `@effected/semver` does with
+   `Range.satisfies`. A module function may share a name with an instance member. Where a
    collision cannot be avoided, write the name in backticks.
 
 ## Overloaded exported functions: the index selector, parenthesized

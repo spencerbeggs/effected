@@ -16,7 +16,7 @@ sources:
     resource: ../../packages/workspaces/src/ChangeDetector.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-11T20:31:08Z
+  at: 2026-12-29T16:03:22Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:06.249Z
@@ -26,13 +26,15 @@ verified:
     at: 2026-11-16T16:59:20Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-29T18:43:59Z
 x-okfit-integrity:
   generated:
-    body: 54ff4efc1040e118
+    body: 96d7fdd623b4f518
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 4d692b8cfaaa09f8
+    at: 2026-12-29T18:43:59Z
+    content: d3cd51459784ab2e
 ---
 
 # @effected/workspaces snapshots
@@ -61,7 +63,7 @@ the pnpm workspace file is absent at that ref, because without it a bun or
 npm workspace collapses to the root package alone and a diff reads every
 dependency as newly added with no error; package directories come from
 discovery's own membership (npm's rules on an npm root, decided over the
-ref's root-level files; a `GlobSet` elsewhere) matched against tree
+ref's root-level files; a `GlobSet.GlobSet` elsewhere) matched against tree
 entries, never a live directory descent; a path absent at the ref is skipped, never an error; and the root
 manifest's inline bun catalogs are read unconditionally, not gated on a bun
 lockfile's presence, since gating them would reintroduce the same

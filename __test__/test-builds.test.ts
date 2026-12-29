@@ -116,7 +116,7 @@ describe("the packages a selected run builds (#1487)", () => {
 	const root = "/repo";
 	const names: Readonly<Record<string, string>> = {
 		"/repo/packages/git": "@effected/git",
-		"/repo/packages/semver": "@effected/semver",
+		"/repo/packages/testing": "@effected/testing",
 		"/repo/packages/plugin": "@effected/plugin",
 		"/repo/packages/engine": "@effected/engine",
 	};
@@ -127,13 +127,13 @@ describe("the packages a selected run builds (#1487)", () => {
 			[
 				"/repo/packages/git/__test__/Git.test.ts",
 				"/repo/packages/git/__test__/deep/a.test.ts",
-				"/repo/packages/semver/__test__/Range.test.ts",
+				"/repo/packages/testing/__test__/Growth.test.ts",
 				"/repo/__test__/test-tiers.test.ts",
 			],
 			root,
 			nameOf,
 		);
-		assert.deepStrictEqual(selection, { projects: ["@effected/git", "@effected/semver"], packedInstall: false });
+		assert.deepStrictEqual(selection, { projects: ["@effected/git", "@effected/testing"], packedInstall: false });
 	});
 
 	it("marks the packed-install e2e when it is selected", () => {
@@ -152,13 +152,13 @@ describe("the packages a selected run builds (#1487)", () => {
 	});
 
 	it("builds only what the selected projects read, so a listed sibling outside the run is never built", () => {
-		const filters = buildFilters(undefined, { projects: ["@effected/git", "@effected/semver"], packedInstall: false });
+		const filters = buildFilters(undefined, { projects: ["@effected/git", "@effected/testing"], packedInstall: false });
 		assert.deepStrictEqual(filters, ["--filter=@effected/git"]);
 	});
 
 	it("builds nothing for a selection that reads no build, in every tier", () => {
 		for (const tier of ["fast", "e2e", "okf", "slow", "hostile", "full", undefined] as const) {
-			assert.deepStrictEqual(buildFilters(tier, { projects: ["@effected/semver"], packedInstall: false }), [], tier);
+			assert.deepStrictEqual(buildFilters(tier, { projects: ["@effected/testing"], packedInstall: false }), [], tier);
 			assert.deepStrictEqual(buildFilters(tier, { projects: [], packedInstall: false }), [], tier);
 		}
 	});

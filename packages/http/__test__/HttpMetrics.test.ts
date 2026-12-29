@@ -4,7 +4,7 @@ import { Deferred, Effect, Fiber, Metric } from "effect";
 import type { HttpClientRequest } from "effect/http";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { HttpMetrics } from "../src/index.js";
+import * as HttpMetrics from "../src/HttpMetrics.js";
 
 /**
  * The outbound HTTP family's shared recording, over instruments declared here as a package declares its own.

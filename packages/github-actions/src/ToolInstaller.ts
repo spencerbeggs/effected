@@ -1,4 +1,5 @@
-import { HttpRedaction, Sha256Hex } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
+import * as Sha256Hex from "@effected/crypto/Sha256Hex";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Context from "effect/Context";
@@ -1677,11 +1678,11 @@ const placeEntry = (
 	);
 };
 
-/** Decode a `sha256` option as `@effected/crypto`'s {@link Sha256Hex}: 64 hex digits in either case, lowered. */
-const decodeSha256 = Schema.decodeUnknownOption(Sha256Hex);
+/** Decode a `sha256` option as `@effected/crypto`'s {@link Sha256Hex.Sha256Hex}: 64 hex digits in either case, lowered. */
+const decodeSha256 = Schema.decodeUnknownOption(Sha256Hex.Sha256Hex);
 
 /** A `sha256` option as lowercase hex, or `undefined` when it is not 64 hex digits. */
-const normalizeSha256 = (value: string): Sha256Hex | undefined => Option.getOrUndefined(decodeSha256(value));
+const normalizeSha256 = (value: string): Sha256Hex.Sha256Hex | undefined => Option.getOrUndefined(decodeSha256(value));
 
 /** How many times a retryable download is retried before giving up. */
 const DOWNLOAD_RETRIES = 2;
@@ -3109,8 +3110,8 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 *
 	 * @remarks
 	 * Pure and total. The text is the installer's own encoding, so a hit for a call with the same `sha256` (in either
-	 * case) counts an entry holding it. The digest is `@effected/crypto`'s `Sha256Hex`, already lowercase: decode a
-	 * plain string with `Schema.decodeUnknownSync(Sha256Hex)`, or use {@link ToolInstaller.writeIntegrityRecord},
+	 * case) counts an entry holding it. The digest is `@effected/crypto`'s `Sha256Hex.Sha256Hex`, already lowercase: decode a
+	 * plain string with `Schema.decodeUnknownSync(Sha256Hex.Sha256Hex)`, or use {@link ToolInstaller.writeIntegrityRecord},
 	 * which takes the plain string and decodes it. Write the file at mode `0644`, as the installer does, so a later
 	 * reader running as another user can read it.
 	 *
@@ -3120,12 +3121,13 @@ export class ToolInstaller extends Context.Service<ToolInstaller, ToolInstallerS
 	 * import { ToolInstaller } from "@effected/github-actions";
 	 * import { Schema } from "effect";
 	 *
-	 * const digest = Schema.decodeUnknownSync(Sha256Hex)("E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855");
+	 * const digest = Schema.decodeUnknownSync(Sha256Hex.Sha256Hex)("E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855");
 	 * ToolInstaller.integrityRecord(digest);
 	 * // => {"package":"sha256.e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
 	 * ```
 	 */
-	static readonly integrityRecord = (sha256: Sha256Hex): string => integrityRecordText(toolInstallerRecord(sha256));
+	static readonly integrityRecord = (sha256: Sha256Hex.Sha256Hex): string =>
+		integrityRecordText(toolInstallerRecord(sha256));
 
 	/**
 	 * Write the integrity record of `sha256` into the entry at `directory`, at mode `0644` whatever the process umask:

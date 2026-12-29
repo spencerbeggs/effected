@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import { ModuleGraph } from "@effected/testing";
 import { Effect, Option, Result, Schema } from "effect";
 import { parseSync } from "oxc-parser";
@@ -323,7 +323,7 @@ describe("RuntimeDistribution.nodeResult", () => {
 
 	it("accepts a parsed SemVer", () => {
 		assert.strictEqual(
-			succeed(RuntimeDistribution.nodeResult({ version: SemVer.of(24, 11, 0), os: "linux", arch: "x64" })).url,
+			succeed(RuntimeDistribution.nodeResult({ version: SemVer.make(24, 11, 0), os: "linux", arch: "x64" })).url,
 			`${NODE}/node-v24.11.0-linux-x64.tar.gz`,
 		);
 	});
@@ -612,7 +612,7 @@ describe("module isolation", () => {
 	it("the entry reaches only effect, semver, the span seal, the telemetry keys and the Runtime vocabulary, never the resolution model", () => {
 		assert.deepStrictEqual(reach("distribution.ts"), {
 			files: ["Runtime.ts", "RuntimeDistribution.ts", "distribution.ts", "internal/telemetry.ts"],
-			packages: ["@effected/semver", "@effected/telemetry/SpanSeal", "effect"],
+			packages: ["@effected/semver/SemVer", "@effected/telemetry/SpanSeal", "effect"],
 		});
 	});
 
@@ -621,7 +621,16 @@ describe("module isolation", () => {
 	it("the checksum entry reaches the HTTP metrics alone, never the resolvers, the GitHub client or snapshots", () => {
 		assert.deepStrictEqual(reach("checksum.ts"), {
 			files: ["RuntimeChecksum.ts", "checksum.ts", "internal/metrics.ts", "internal/shownUrl.ts"],
-			packages: ["@effected/crypto", "@effected/http", "@effected/telemetry/SpanSeal", "effect", "effect/http"],
+			packages: [
+				"@effected/crypto/HttpRedaction",
+				"@effected/crypto/Sha256Hex",
+				"@effected/http/HttpMetrics",
+				"@effected/http/HttpTracing",
+				"@effected/http/ResponseBody",
+				"@effected/telemetry/SpanSeal",
+				"effect",
+				"effect/http",
+			],
 		});
 	});
 });

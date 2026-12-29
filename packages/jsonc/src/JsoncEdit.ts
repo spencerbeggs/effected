@@ -1,26 +1,29 @@
-// The non-mutating text-edit vocabulary shared by the formatter and modifier:
-// `JsoncEdit`, `JsoncRange` and `JsoncFormattingOptions`.
-//
-// Edits describe replacements as `offset`/`length`/`content`; applying them in
-// reverse-offset order is byte-minimal and preserves comments and whitespace —
-// the core value proposition over `JSON.parse`/`JSON.stringify` round-trips.
-//
-// `JsoncEdit`, `JsoncRange`, `JsoncPath`, `JsoncSegment` and
-// `JsoncFormattingOptions` are bound by the jsonc/yaml parity convention:
-// their `Yaml*`, `Toml*` and `Markdown*` counterparts are structurally
-// identical (same field names, types, optionality and semantics) so consumer
-// code can be written once over "a document codec's Edit/Range/Path".
+/**
+ * The text edits of the package: the edit itself, the range and the options an edit entry point takes, and
+ * {@link JsoncEdit.applyAll}.
+ *
+ * An edit replaces `length` characters at `offset` with `content`. Applying edits instead of writing a value back out
+ * is what keeps comments and white space.
+ *
+ * @packageDocumentation
+ */
+
+// `JsoncEdit`, `Range` and `FormattingOptions` here, and `Path` and `Segment`
+// of `JsoncNode.ts`, are bound by the parity convention of the format packages:
+// their yaml, toml and markdown counterparts are structurally identical (same
+// field names, types, optionality and semantics) so consumer code can be
+// written once over "a document codec's Edit/Range/Path".
 
 import * as Schema from "effect/Schema";
 
 /**
  * A range within a JSONC document, expressed as a zero-based character
- * `offset` and a `length` in UTF-16 code units. Pass to `JsoncFormatter.format`
+ * `offset` and a `length` in UTF-16 code units. Pass to `JsoncFormat.format`
  * to restrict formatting to a region.
  *
  * @public
  */
-export class JsoncRange extends Schema.Class<JsoncRange>("JsoncRange")({
+export class Range extends Schema.Class<Range>("JsoncRange")({
 	offset: Schema.Number,
 	length: Schema.Number,
 }) {}
@@ -33,9 +36,9 @@ export class JsoncRange extends Schema.Class<JsoncRange>("JsoncRange")({
  * - `insertSpaces` — indent with spaces (`tabSize` of them) when `true`, or a
  *   single tab character when `false`. Defaults to `true`.
  * - `eol` — the line-ending string inserted between formatted tokens.
- *   `JsoncFormatter` defaults it to the most common break of the whole document
+ *   `JsoncFormat.format` defaults it to the most common break of the whole document
  *   (a tie goes to `"\n"`, then `"\r\n"`; `"\n"` when it has none).
- *   `JsoncModifier` takes the document's first break.
+ *   `JsoncFormat.modify` takes the document's first break.
  * - `insertFinalNewline` — append `eol` at the end of the document if it
  *   doesn't already end with one. Defaults to `false`.
  * - `keepLines` — preserve existing line breaks (including blank lines)
@@ -44,7 +47,7 @@ export class JsoncRange extends Schema.Class<JsoncRange>("JsoncRange")({
  *
  * @public
  */
-export class JsoncFormattingOptions extends Schema.Class<JsoncFormattingOptions>("JsoncFormattingOptions")({
+export class FormattingOptions extends Schema.Class<FormattingOptions>("JsoncFormattingOptions")({
 	tabSize: Schema.optionalKey(Schema.Number),
 	insertSpaces: Schema.optionalKey(Schema.Boolean),
 	eol: Schema.optionalKey(Schema.String),
@@ -54,15 +57,15 @@ export class JsoncFormattingOptions extends Schema.Class<JsoncFormattingOptions>
 
 /**
  * Formatting options accepted at call sites: either a
- * {@link JsoncFormattingOptions} instance or a plain literal with the same
+ * {@link JsoncEdit.FormattingOptions} instance or a plain literal with the same
  * fields (the two are structurally interchangeable — only the option fields
  * are read). A caller can pass `{ insertSpaces: false, tabSize: 2 }` without constructing
- * the class. `JsoncFormattingOptions` remains the canonical decoded form.
+ * the class. `JsoncEdit.FormattingOptions` remains the canonical decoded form.
  *
  * @public
  */
-export type JsoncFormattingOptionsLike =
-	| JsoncFormattingOptions
+export type FormattingOptionsLike =
+	| FormattingOptions
 	| {
 			readonly tabSize?: number;
 			readonly insertSpaces?: boolean;
@@ -81,32 +84,34 @@ export class JsoncEdit extends Schema.Class<JsoncEdit>("JsoncEdit")({
 	offset: Schema.Number,
 	length: Schema.Number,
 	content: Schema.String,
-}) {
-	/**
-	 * Apply `edits` to `text`, producing a new string. Edits are applied in
-	 * reverse-offset order so earlier offsets stay valid; the input `edits`
-	 * array is not mutated. Overlapping edits are a programmer error and throw
-	 * as a defect — `JsoncFormatter` never produces them.
-	 *
-	 * @param text - The source text to edit.
-	 * @param edits - The edits to apply, in any order.
-	 * @returns The edited text.
-	 */
-	static applyAll(text: string, edits: ReadonlyArray<JsoncEdit>): string {
-		const sorted = [...edits].sort((a, b) => b.offset - a.offset);
-		for (let i = 0; i + 1 < sorted.length; i++) {
-			const upper = sorted[i];
-			const lower = sorted[i + 1];
-			if (lower.offset + lower.length > upper.offset) {
-				throw new Error(
-					`JsoncEdit.applyAll received overlapping edits at offsets ${lower.offset} and ${upper.offset} — overlapping edits are a programmer error`,
-				);
-			}
+}) {}
+
+/**
+ * Apply `edits` to `text`, producing a new string. Edits are applied in
+ * reverse-offset order so earlier offsets stay valid; the input `edits`
+ * array is not mutated. Overlapping edits are a programmer error and throw
+ * as a defect — `JsoncFormat` never produces them.
+ *
+ * @param text - The source text to edit.
+ * @param edits - The edits to apply, in any order.
+ * @returns The edited text.
+ *
+ * @public
+ */
+export function applyAll(text: string, edits: ReadonlyArray<JsoncEdit>): string {
+	const sorted = [...edits].sort((a, b) => b.offset - a.offset);
+	for (let i = 0; i + 1 < sorted.length; i++) {
+		const upper = sorted[i];
+		const lower = sorted[i + 1];
+		if (lower.offset + lower.length > upper.offset) {
+			throw new Error(
+				`JsoncEdit.applyAll received overlapping edits at offsets ${lower.offset} and ${upper.offset} — overlapping edits are a programmer error`,
+			);
 		}
-		let result = text;
-		for (const edit of sorted) {
-			result = result.substring(0, edit.offset) + edit.content + result.substring(edit.offset + edit.length);
-		}
-		return result;
 	}
+	let result = text;
+	for (const edit of sorted) {
+		result = result.substring(0, edit.offset) + edit.content + result.substring(edit.offset + edit.length);
+	}
+	return result;
 }

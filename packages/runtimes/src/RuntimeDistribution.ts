@@ -1,7 +1,6 @@
 // Where a runtime release is downloaded from: the tables and the pure lookups behind `@effected/runtimes/distribution`.
 
-import type { InvalidVersionError } from "@effected/semver";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -115,13 +114,13 @@ export class RuntimeHost extends Schema.Class<RuntimeHost>("RuntimeHost")({
  * @remarks
  * `version` is a strict SemVer 2.0.0 version, without a `v` prefix, as a
  * resolver's `ResolvedVersions.latest` returns it, or an already parsed
- * `SemVer`. A {@link RuntimeHost} spreads into the other two fields.
+ * `SemVer.SemVer`. A {@link RuntimeHost} spreads into the other two fields.
  *
  * @public
  */
 export interface DistributionRequest {
 	/** The release to download, such as `24.11.0`. */
-	readonly version: string | SemVer;
+	readonly version: string | SemVer.SemVer;
 	/** The host operating system. */
 	readonly os: RuntimeOs;
 	/** The host CPU architecture. */
@@ -210,7 +209,7 @@ export class UnsupportedVersionError extends Schema.TaggedError<UnsupportedVersi
  *
  * @public
  */
-export type DistributionError = InvalidVersionError | UnsupportedVersionError | UnsupportedHostError;
+export type DistributionError = SemVer.InvalidVersionError | UnsupportedVersionError | UnsupportedHostError;
 
 type Version = readonly [major: number, minor: number, patch: number];
 
@@ -226,15 +225,15 @@ interface Target {
 	readonly spans?: ReadonlyArray<Span>;
 }
 
-const at = (version: Version): SemVer => SemVer.of(version[0], version[1], version[2]);
+const at = (version: Version): SemVer.SemVer => SemVer.make(version[0], version[1], version[2]);
 
 /** The release a version belongs to: a prerelease of `27.0.0` carries what the `27.0.0` line publishes. */
-const releaseOf = (version: SemVer): SemVer => SemVer.of(version.major, version.minor, version.patch);
+const releaseOf = (version: SemVer.SemVer): SemVer.SemVer => SemVer.make(version.major, version.minor, version.patch);
 
-const within = (span: Span, release: SemVer): boolean =>
+const within = (span: Span, release: SemVer.SemVer): boolean =>
 	(span.from === undefined || release.gte(at(span.from))) && (span.before === undefined || release.lt(at(span.before)));
 
-const published = (target: Target, release: SemVer): boolean =>
+const published = (target: Target, release: SemVer.SemVer): boolean =>
 	target.spans === undefined || target.spans.some((span) => within(span, release));
 
 const hostKey = (os: RuntimeOs, arch: RuntimeArch): string => `${os}-${arch}`;
@@ -316,7 +315,7 @@ const EMULATED_BY: ReadonlyMap<string, RuntimeArch> = new Map([
 /** What a lookup found: the release, the target's name, and whether it is a build the host runs under emulation. */
 interface Found {
 	readonly version: string;
-	readonly release: SemVer;
+	readonly release: SemVer.SemVer;
 	readonly target: string;
 	readonly emulated: boolean;
 }
@@ -387,7 +386,7 @@ export class RuntimeChecksumSource extends Schema.Class<RuntimeChecksumSource>("
 /** The checksum source, when the publisher ships one for this release. */
 const checksumOf = (
 	span: Span,
-	release: SemVer,
+	release: SemVer.SemVer,
 	url: string,
 	name: string,
 ): { readonly checksum?: RuntimeChecksumSource } =>

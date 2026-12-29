@@ -1,4 +1,5 @@
-import { Sha256Hex, StableJson } from "@effected/crypto";
+import * as Sha256Hex from "@effected/crypto/Sha256Hex";
+import * as StableJson from "@effected/crypto/StableJson";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Digest } from "effect/crypto";
 import * as Effect from "effect/Effect";
@@ -30,10 +31,10 @@ export interface ImageCacheKeyOptions {
 export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")({
 	/**
 	 * Lower-case hex SHA-256 of `salt`, a NUL, and the canonical JSON of the encoded params
-	 * (`@effected/crypto`'s `StableJson`). Decoding accepts the digits
-	 * in any case and lowers them (`@effected/crypto`'s `Sha256Hex`).
+	 * (`@effected/crypto`'s `StableJson.encodeResult`). Decoding accepts the digits
+	 * in any case and lowers them (`@effected/crypto`'s `Sha256Hex.Sha256Hex`).
 	 */
-	digest: Sha256Hex,
+	digest: Sha256Hex.Sha256Hex,
 	/** The salt the digest was derived with. */
 	salt: Schema.String,
 	/** The grouping tag. */
@@ -57,7 +58,7 @@ export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")(
 			const encoded = yield* Schema.encodeEffect(schema)(params).pipe(
 				Effect.mapError((cause) => new ImageCacheKeyError({ reason: "encode", detail: cause.message, cause })),
 			);
-			const canonical = StableJson.encode(encoded);
+			const canonical = StableJson.encodeResult(encoded);
 			if (Result.isFailure(canonical))
 				return yield* new ImageCacheKeyError({ reason: "non-json", detail: canonical.failure.message });
 			const digest = yield* Digest.Digest;
@@ -65,7 +66,11 @@ export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")(
 				Digest.sha256,
 				new TextEncoder().encode(`${options.salt}${NUL}${canonical.success}`),
 			);
-			return ImageCacheKey.make({ digest: Sha256Hex.make(hex), salt: options.salt, namespace: options.namespace });
+			return ImageCacheKey.make({
+				digest: Sha256Hex.Sha256Hex.make(hex),
+				salt: options.salt,
+				namespace: options.namespace,
+			});
 		}).pipe(
 			SpanSeal.seal,
 			Effect.withSpan("effected.images.ImageCacheKey.fromParams", {

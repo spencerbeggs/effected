@@ -68,16 +68,16 @@ describe("root entrypoint", () => {
 		assert.deepStrictEqual(
 			[...bare].filter(
 				(specifier) =>
-					specifier !== "@effected/crypto" &&
-					specifier !== "@effected/http" &&
+					!specifier.startsWith("@effected/crypto/") &&
+					!specifier.startsWith("@effected/http/") &&
 					!specifier.startsWith("@effected/telemetry/") &&
 					specifier !== "effect" &&
 					!specifier.startsWith("effect/"),
 			),
 			[],
 		);
-		assert.isTrue(bare.has("@effected/crypto"));
-		assert.isTrue(bare.has("@effected/http"));
+		assert.isTrue(bare.has("@effected/crypto/SigV4"));
+		assert.isTrue(bare.has("@effected/http/HttpMetrics"));
 	});
 
 	it("the walker sees a node: import in every import form, and not in a comment", () => {

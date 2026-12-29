@@ -17,7 +17,7 @@
 // Range detection decodes `@effected/semver`'s `Range.FromString` purely via
 // `Schema.decodeUnknownExit` — no `Effect.runSync` inside a getter.
 
-import { Range } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
 import type * as Brand from "effect/Brand";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -87,7 +87,7 @@ const isUrl = (value: string): boolean => value.startsWith("http://") || value.s
 
 // Pure Option-returning range parse: decode `Range.FromString` synchronously via
 // an Exit, never running an Effect inside a getter.
-const parseRange = (value: string): Option.Option<Range> => {
+const parseRange = (value: string): Option.Option<Range.Range> => {
 	const exit = Schema.decodeUnknownExit(Range.FromString)(value);
 	return Exit.isSuccess(exit) ? Option.some(exit.value) : Option.none();
 };
@@ -298,8 +298,8 @@ const fromString: Schema.Codec<ClassifiedSpecifier, string> = Schema.String.pipe
 export interface DependencySpecifierStatics {
 	/** Classify a specifier into a single protocol; `"unknown"` for unrecognized input. */
 	readonly protocolOf: (value: string) => DependencyProtocol;
-	/** Parse the specifier as a semver `Range`, `None` when it is not a range. Pure. */
-	readonly parseRange: (value: string) => Option.Option<Range>;
+	/** Parse the specifier as a semver `Range.Range`, `None` when it is not a range. Pure. */
+	readonly parseRange: (value: string) => Option.Option<Range.Range>;
 	/** Whether the specifier is a parseable semver range. */
 	readonly isRange: (value: string) => boolean;
 	/** Whether the specifier is a dist-tag (`latest`, `next`, ...). */

@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
  * `count` says what `actual` is: an `exact` sum of alternatives, the point
  * where counting `stopped` (a lower bound), an `inexact` weight (a numeric
  * range weighed by its value count, an upper bound), or `unbounded`. For
- * `uncompilable`, `cause` is glob's own `GlobPatternError`, whose `limit` and
+ * `uncompilable`, `cause` is glob's own `GlobPattern.GlobPatternError`, whose `limit` and
  * `actual` are copied here.
  *
  * @public
@@ -40,7 +40,7 @@ export class NpmWorkspacePatternsError extends Schema.TaggedError<NpmWorkspacePa
 		limit: Schema.Number,
 		/** For `tooManyAlternatives`: what kind of figure `actual` is. */
 		count: Schema.optionalKey(Schema.Literals(["exact", "stopped", "inexact", "unbounded"])),
-		/** For `uncompilable`: glob's `GlobPatternError`. */
+		/** For `uncompilable`: glob's `GlobPattern.GlobPatternError`. */
 		cause: Schema.optionalKey(Schema.Defect()),
 	},
 ) {

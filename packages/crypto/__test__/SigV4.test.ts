@@ -3,17 +3,14 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { DateTime, Effect, Layer, Redacted } from "effect";
 import { Digest, Mac, SecureRandom } from "effect/crypto";
-import type { SigV4Credentials, SigV4Request } from "../src/SigV4.js";
-import { SigV4 } from "../src/SigV4.js";
-import { SigV4EncodingError } from "../src/SigV4EncodingError.js";
-import { SigV4PathError } from "../src/SigV4PathError.js";
+import * as SigV4 from "../src/SigV4.js";
 
 // The oracle is AWS's own published examples, never this implementation's
 // output. "Authenticating Requests: Using the Authorization Header (AWS
 // Signature Version 4)" for Amazon S3 signs with this key pair, bucket and
 // instant. Its secret has "/bPx"; the IAM key-derivation example below uses
 // a different documented secret with "+bPx".
-const s3Example: SigV4Credentials = {
+const s3Example: SigV4.Credentials = {
 	accessKeyId: "AKIAIOSFODNN7EXAMPLE",
 	secretAccessKey: Redacted.make("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
 	region: "us-east-1",
@@ -25,7 +22,7 @@ const host = "examplebucket.s3.amazonaws.com";
 const sha256Hex = (value: string): string => createHash("sha256").update(value).digest("hex");
 const signatureOf = (headers: Record<string, string>): string => headers.authorization?.split("Signature=")[1] ?? "";
 
-const getObject: SigV4Request = {
+const getObject: SigV4.Request = {
 	method: "GET",
 	host,
 	path: "/test.txt",
@@ -147,7 +144,7 @@ for (const [family, live] of families) {
 
 		it.effect("signs GET Bucket (list objects) with a sorted query string", () =>
 			Effect.gen(function* () {
-				const request: SigV4Request = {
+				const request: SigV4.Request = {
 					method: "GET",
 					host,
 					path: "/",
@@ -181,13 +178,13 @@ for (const [family, live] of families) {
 }
 
 layer(NodeCryptoLive)("SigV4 merged behaviour", (it) => {
-	const credentials: SigV4Credentials = {
+	const credentials: SigV4.Credentials = {
 		accessKeyId: "AK",
 		secretAccessKey: Redacted.make("SK"),
 		region: "us-east-1",
 		service: "s3",
 	};
-	const base: SigV4Request = {
+	const base: SigV4.Request = {
 		method: "PUT",
 		host: "example.test",
 		path: "bucket/key",
@@ -308,13 +305,13 @@ layer(NodeCryptoLive)("SigV4 merged behaviour", (it) => {
 });
 
 layer(NodeCryptoLive)("SigV4.sign's request target", (it) => {
-	const credentials: SigV4Credentials = {
+	const credentials: SigV4.Credentials = {
 		accessKeyId: "AK",
 		secretAccessKey: Redacted.make("SK"),
 		region: "us-east-1",
 		service: "s3",
 	};
-	const base: SigV4Request = {
+	const base: SigV4.Request = {
 		method: "GET",
 		host: "example.test",
 		path: "bucket/key",
@@ -323,7 +320,7 @@ layer(NodeCryptoLive)("SigV4.sign's request target", (it) => {
 	};
 
 	/** The path and query lines of the canonical request: what the signature actually covers. */
-	const coveredTarget = (request: SigV4Request) =>
+	const coveredTarget = (request: SigV4.Request) =>
 		Effect.map(SigV4.canonicalize(request, credentials), (canonical) => {
 			const [, path, query] = canonical.canonicalRequest.split("\n");
 			return { path, query };
@@ -331,7 +328,7 @@ layer(NodeCryptoLive)("SigV4.sign's request target", (it) => {
 
 	it.effect("returns the encoded path and canonical query the signature covers", () =>
 		Effect.gen(function* () {
-			const request: SigV4Request = {
+			const request: SigV4.Request = {
 				...base,
 				path: "/bucket/it's (a)*!/.../.a/ü",
 				query: [
@@ -365,7 +362,7 @@ layer(NodeCryptoLive)("SigV4.sign's request target", (it) => {
 				const fromCanonicalize = yield* Effect.flip(SigV4.canonicalize({ ...base, path }, credentials));
 				const segment = path.split("/").find((part) => part === "." || part === "..");
 				for (const error of [fromSign, fromCanonicalize]) {
-					assert.instanceOf(error, SigV4PathError, path);
+					assert.instanceOf(error, SigV4.SigV4PathError, path);
 					assert.strictEqual(error._tag, "SigV4PathError", path);
 					if (error._tag === "SigV4PathError") {
 						assert.strictEqual(error.path, path);
@@ -385,7 +382,7 @@ layer(NodeCryptoLive)("SigV4.sign's request target", (it) => {
 			// A lone high one, a lone low one, and a high one at the very end.
 			for (const lone of ["a\uD800b", "a\uDC00b", "ab\uD800"]) {
 				const cases: ReadonlyArray<
-					readonly [string, Partial<SigV4Request>, SigV4EncodingError["component"], string | undefined]
+					readonly [string, Partial<SigV4.Request>, SigV4.SigV4EncodingError["component"], string | undefined]
 				> = [
 					["method", { method: lone }, "method", undefined],
 					["host", { host: lone }, "host", undefined],
@@ -402,7 +399,7 @@ layer(NodeCryptoLive)("SigV4.sign's request target", (it) => {
 					const fromCanonicalize = yield* Effect.flip(SigV4.canonicalize(request, credentials));
 					for (const error of [fromSign, fromCanonicalize]) {
 						const where = `${label} ${JSON.stringify(lone)}`;
-						assert.instanceOf(error, SigV4EncodingError, where);
+						assert.instanceOf(error, SigV4.SigV4EncodingError, where);
 						assert.strictEqual(error._tag, "SigV4EncodingError", where);
 						assert.strictEqual(error.component, component, where);
 						assert.strictEqual(error.subject, subject, where);

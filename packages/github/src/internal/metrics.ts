@@ -1,5 +1,4 @@
-import type { HttpInstruments } from "@effected/http";
-import { HttpMetrics } from "@effected/http";
+import * as HttpMetrics from "@effected/http/HttpMetrics";
 import * as Metric from "effect/Metric";
 
 /**
@@ -44,7 +43,7 @@ export const outbound = {
 	requests: httpRequests,
 	duration: httpDuration,
 	retries: httpRetries,
-} satisfies HttpInstruments;
+} satisfies HttpMetrics.Instruments;
 
 /** The method tag value of an octokit route such as `GET /repos/{owner}/{repo}`; a bare path is a GET. */
 export const routeMethod = (route: string): string => HttpMetrics.methodTag(/^(\S+)\s/.exec(route)?.[1] ?? "GET");

@@ -1,33 +1,49 @@
-// The `JsoncFingerprint` facade: canonical JSON serialization (RFC 8785, JSON
-// Canonicalization Scheme) and SHA-256 content fingerprints over it.
-//
-// The pure core is the JCS emitter — compact output, object keys sorted by
-// UTF-16 code units, ES number serialization — with the package's usual
-// `Result` primitive / spanned `Effect` twin arrangement. Hashing is the one
-// effectful edge: it requires core's `Digest.Digest` service in `R` and owns
-// no backend, so consumers provide `Digest.layerWebCrypto` from
-// `effect/crypto` (or a platform family layer such as `NodeCrypto.layerDigest`)
-// at the application edge.
-//
-// This is a deliberately different contract from `Jsonc.stringify` (plain
-// `JSON.stringify` semantics — nested unrepresentables dropped or nulled):
-// fingerprints must never silently alter the document, so every non-JSON
-// value is a typed failure carrying the JSON-pointer path to fix. The lenient
-// rules in `JsoncCanonicalizeOptions` (bigint, undefined, non-finite numbers,
-// toJSON) are opt-in per value kind and inert for plain JSON input.
+/**
+ * Canonical JSON serialization (RFC 8785, the JSON Canonicalization Scheme) and SHA-256 content fingerprints over it.
+ *
+ * Canonicalization is pure. {@link JsoncFingerprint.hash} and {@link JsoncFingerprint.hashText} require core's
+ * `Digest.Digest` service in `R` and own no backend: provide `Digest.layerWebCrypto` from `effect/crypto` (any runtime
+ * with WebCrypto) or a platform family layer such as `@effect/platform-node`'s `NodeCrypto.layerDigest` at the
+ * application edge.
+ *
+ * This is a different contract from `Jsonc.stringify`, which follows `JSON.stringify` and drops or nulls a nested value
+ * JSON cannot hold. A fingerprint must never silently alter the document, so every non-JSON value is a typed failure
+ * carrying the JSON-pointer path to fix. The rules of {@link JsoncFingerprint.CanonicalizeOptions} accept one kind of
+ * value each, and change nothing for plain JSON input.
+ *
+ * @example
+ * ```ts
+ * import { JsoncFingerprint } from "@effected/jsonc";
+ * import { Effect } from "effect";
+ *
+ * const program = Effect.gen(function* () {
+ *   // Key order never matters: both values fingerprint identically.
+ *   const a = yield* JsoncFingerprint.hash({ b: 2, a: 1 });
+ *   const b = yield* JsoncFingerprint.hash({ a: 1, b: 2 });
+ *   return a === b; // true
+ * });
+ * // Provide a Digest layer at the edge, e.g. Digest.layerWebCrypto from
+ * // "effect/crypto".
+ * ```
+ *
+ * @packageDocumentation
+ */
 
+import * as LineEnding from "@effected/source/LineEnding";
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import { Digest } from "effect/crypto";
+import { Digest as EffectDigest } from "effect/crypto";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
+import * as JsonPointer from "effect/JsonPointer";
+import * as Order from "effect/Order";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 
 /**
  * The public canonicalize-error code vocabulary, appearing as the `code` field
- * of {@link JsoncCanonicalizeError}:
+ * of {@link JsoncFingerprint.JsoncCanonicalizeError}:
  *
  * - `UnrepresentableValue` — an `undefined`, function or symbol anywhere in
  *   the value. Unlike `Jsonc.stringify` (which follows `JSON.stringify`'s
@@ -47,15 +63,15 @@ import { MAX_NESTING_DEPTH } from "./internal/limits.js";
  * - `NonPlainObject` — an object that is neither an array nor a plain object
  *   (a `Date`, `Map`, class instance, …). `toJSON` methods are ignored by
  *   default; encode domain values to plain JSON (e.g. via `Schema`) first,
- *   or opt in with {@link JsoncCanonicalizeOptions}' `toJSON` rule.
+ *   or opt in with {@link JsoncFingerprint.CanonicalizeOptions}' `toJSON` rule.
  *
  * The `UnrepresentableValue` (for `undefined`), `BigIntValue` and
  * `NonFiniteNumber` failures are the strict default too; each has a
- * {@link JsoncCanonicalizeOptions} rule that accepts the value instead.
+ * {@link JsoncFingerprint.CanonicalizeOptions} rule that accepts the value instead.
  * - `NestingDepthExceeded` — the value nests deeper than the package
  *   hardening cap, which also intercepts cyclic values before they can
  *   recurse forever.
- * - `InvalidDigest` — the {@link JsoncDigest} supplied to
+ * - `InvalidDigest` — the {@link JsoncFingerprint.Digest} supplied to
  *   {@link JsoncFingerprint.hashResult} or
  *   {@link JsoncFingerprint.hashTextResult} threw, or returned something
  *   other than a 32-byte SHA-256 digest. The `path` is `""`: the failure is
@@ -63,7 +79,7 @@ import { MAX_NESTING_DEPTH } from "./internal/limits.js";
  *
  * @public
  */
-export const JsoncCanonicalizeErrorCode = Schema.Literals([
+export const CanonicalizeErrorCode = Schema.Literals([
 	"UnrepresentableValue",
 	"BigIntValue",
 	"NonFiniteNumber",
@@ -78,10 +94,10 @@ export const JsoncCanonicalizeErrorCode = Schema.Literals([
  *
  * @public
  */
-export type JsoncCanonicalizeErrorCode = typeof JsoncCanonicalizeErrorCode.Type;
+export type CanonicalizeErrorCode = typeof CanonicalizeErrorCode.Type;
 
 /**
- * Canonicalization failure: a `JsoncCanonicalizeErrorCode` naming the
+ * Canonicalization failure: a `JsoncFingerprint.CanonicalizeErrorCode` naming the
  * failure mode, the JSON-pointer `path` to the offending value (`""` is the
  * document root) and a human-readable `detail`. Raised by
  * {@link JsoncFingerprint.canonicalize},
@@ -92,7 +108,7 @@ export type JsoncCanonicalizeErrorCode = typeof JsoncCanonicalizeErrorCode.Type;
  * @public
  */
 export class JsoncCanonicalizeError extends Schema.TaggedError<JsoncCanonicalizeError>()("JsoncCanonicalizeError", {
-	code: JsoncCanonicalizeErrorCode,
+	code: CanonicalizeErrorCode,
 	path: Schema.String,
 	detail: Schema.String,
 }) {
@@ -112,13 +128,13 @@ export class JsoncCanonicalizeError extends Schema.TaggedError<JsoncCanonicalize
  *
  * @public
  */
-export class JsoncTextHashOptions extends Schema.Class<JsoncTextHashOptions>("JsoncTextHashOptions")({
+export class HashTextOptions extends Schema.Class<HashTextOptions>("JsoncTextHashOptions")({
 	normalizeEol: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 /**
  * Options relaxing {@link JsoncFingerprint.canonicalizeResult} (and the
- * `canonicalize`, `hash` and `hashResult` statics built on it) for values
+ * `canonicalize`, `hash` and `hashResult` functions built on it) for values
  * that are not plain JSON. Every field is omissible and defaults to the
  * strict RFC 8785 behaviour, so an empty options value changes nothing.
  *
@@ -171,10 +187,10 @@ export class JsoncTextHashOptions extends Schema.Class<JsoncTextHashOptions>("Js
  *
  * @example
  * ```ts
- * import { JsoncCanonicalizeOptions, JsoncFingerprint } from "@effected/jsonc";
+ * import { JsoncFingerprint } from "@effected/jsonc";
  * import { Result } from "effect";
  *
- * const lenient = JsoncCanonicalizeOptions.make({ bigint: "number", undefined: "omit", toJSON: "date" });
+ * const lenient = JsoncFingerprint.CanonicalizeOptions.make({ bigint: "number", undefined: "omit", toJSON: "date" });
  * const text = JsoncFingerprint.canonicalizeResult(
  *   { ticket: 123456789012345678901n, note: undefined, at: new Date(0) },
  *   lenient,
@@ -187,7 +203,7 @@ export class JsoncTextHashOptions extends Schema.Class<JsoncTextHashOptions>("Js
  *
  * @public
  */
-export class JsoncCanonicalizeOptions extends Schema.Class<JsoncCanonicalizeOptions>("JsoncCanonicalizeOptions")({
+export class CanonicalizeOptions extends Schema.Class<CanonicalizeOptions>("JsoncCanonicalizeOptions")({
 	bigint: Schema.optionalKey(Schema.Literals(["fail", "number"])),
 	undefined: Schema.optionalKey(Schema.Literals(["fail", "omit"])),
 	nonFinite: Schema.optionalKey(Schema.Literals(["fail", "null"])),
@@ -202,12 +218,6 @@ export class JsoncCanonicalizeOptions extends Schema.Class<JsoncCanonicalizeOpti
 class CanonicalizeFailure {
 	constructor(readonly error: JsoncCanonicalizeError) {}
 }
-
-const escapePointerSegment = (segment: string): string => segment.replace(/~/g, "~0").replace(/\//g, "~1");
-
-// RFC 8785 §3.2.3: object members sort by the UTF-16 code units of their
-// (unescaped) keys — exactly what `<` on JS strings compares.
-const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 // Member and element reads go through this guard. An accessor property is
 // invoked, matching `JSON.stringify` semantics — a benign getter's value
@@ -240,7 +250,7 @@ interface Policy {
 	readonly toJSON: "ignore" | "date" | "all";
 }
 
-const toPolicy = (options?: JsoncCanonicalizeOptions): Policy => ({
+const toPolicy = (options?: CanonicalizeOptions): Policy => ({
 	bigintAsNumber: options?.bigint === "number",
 	omitUndefined: options?.undefined === "omit",
 	nonFiniteAsNull: options?.nonFinite === "null",
@@ -377,10 +387,12 @@ const emit = (value: unknown, path: string, depth: number, policy: Policy): stri
 		);
 	}
 	const record = value as Record<string, unknown>;
-	const keys = Object.keys(record).sort(compareCodeUnits);
+	// RFC 8785 §3.2.3: object members sort by the UTF-16 code units of their
+	// (unescaped) keys — exactly what `<` on JS strings, and so `Order.String`, compares.
+	const keys = Object.keys(record).sort(Order.String);
 	const members: Array<string> = [];
 	for (const key of keys) {
-		const memberPath = `${path}/${escapePointerSegment(key)}`;
+		const memberPath = `${path}/${JsonPointer.escapeToken(key)}`;
 		// Member keys are strings too: an unpaired surrogate in a key is the
 		// same RFC 8785 I-JSON violation as one in a value.
 		if (!key.isWellFormed()) {
@@ -426,9 +438,9 @@ const canonicalizeWith = (value: unknown, policy: Policy): Result.Result<string,
  *
  * ```ts
  * import { createHash } from "node:crypto";
- * import type { JsoncDigest } from "@effected/jsonc";
+ * import type { JsoncFingerprint } from "@effected/jsonc";
  *
- * const digest: JsoncDigest = (bytes) => createHash("sha256").update(bytes).digest();
+ * const digest: JsoncFingerprint.Digest = (bytes) => createHash("sha256").update(bytes).digest();
  * ```
  *
  * The platform binding is entirely the caller's — the same shape
@@ -447,17 +459,17 @@ const canonicalizeWith = (value: unknown, policy: Policy): Result.Result<string,
  *
  * @public
  */
-export type JsoncDigest = (bytes: Uint8Array) => Uint8Array;
+export type Digest = (bytes: Uint8Array) => Uint8Array;
 
 const encoder = new TextEncoder();
 
 // SHA-256 produces 32 bytes. The `Digest.Digest` path cannot return anything
-// else; the caller-supplied `JsoncDigest` can, so the sync twins check it
+// else; the caller-supplied `JsoncFingerprint.Digest` can, so the sync twins check it
 // rather than quietly emitting a digest of the wrong width under a contract
 // that promises 64 hex characters.
 const SHA256_DIGEST_BYTES = 32;
 
-const digestHexResult = (text: string, digest: JsoncDigest): Result.Result<string, JsoncCanonicalizeError> =>
+const digestHexResult = (text: string, digest: Digest): Result.Result<string, JsoncCanonicalizeError> =>
 	// A caller's platform binding can fail two ways, and both must arrive as a
 	// `Result`: the digest can THROW (`createHash("sha-256")` — hyphenated —
 	// throws `ERR_CRYPTO_UNKNOWN_DIGEST` on Node), and it can return the wrong
@@ -486,20 +498,239 @@ const digestHexResult = (text: string, digest: JsoncDigest): Result.Result<strin
 					),
 	);
 
-const digestHex = (text: string): Effect.Effect<string, never, Digest.Digest> =>
-	Digest.Digest.use((digest) => digest.digestHex(Digest.sha256, encoder.encode(text)));
+const digestHex = (text: string): Effect.Effect<string, never, EffectDigest.Digest> =>
+	EffectDigest.Digest.use((digest) => digest.digestHex(EffectDigest.sha256, encoder.encode(text)));
 
-// ── Facade ──────────────────────────────────────────────────────────────────
+// ── Operations ──────────────────────────────────────────────────────────────────
 
 /**
- * Static entry points for canonical JSON serialization (RFC 8785, the JSON
- * Canonicalization Scheme) and SHA-256 content fingerprints. Not instantiable.
+ * Serialize a JSON value to its RFC 8785 canonical text, synchronously,
+ * returning a `Result` instead of an `Effect`: compact output (no
+ * whitespace), object keys sorted lexicographically by UTF-16 code units,
+ * ECMAScript number serialization and `JSON.stringify` string escaping.
+ * Equal JSON values canonicalize to equal strings.
  *
- * Canonicalization is pure; the two hashing statics require core's
- * `Digest.Digest` service in `R` and own no backend — provide
- * `Digest.layerWebCrypto` from `effect/crypto` (any runtime with WebCrypto)
- * or a platform family layer such as `@effect/platform-node`'s
- * `NodeCrypto.layerDigest` at the application edge.
+ * Unlike {@link Jsonc.stringify} — which follows `JSON.stringify`'s
+ * documented drop/null semantics for nested unrepresentables — every
+ * non-JSON value fails typed here, carrying the JSON-pointer path to fix:
+ * a fingerprint of a silently altered document would be a lie.
+ *
+ * @remarks
+ * {@link JsoncFingerprint.canonicalize} is defined in terms of this
+ * function; the two never diverge. Reach for the `Effect` variant inside
+ * Effect code — it carries the `JsoncFingerprint.canonicalize` tracing
+ * span — and for this one at synchronous boundaries.
+ *
+ * @example
+ * ```ts
+ * import { JsoncFingerprint } from "@effected/jsonc";
+ * import { Result } from "effect";
+ *
+ * const ok = JsoncFingerprint.canonicalizeResult({ b: 2, a: 1 });
+ * if (Result.isSuccess(ok)) {
+ *   console.log(ok.success); // => '{"a":1,"b":2}'
+ * }
+ *
+ * const bad = JsoncFingerprint.canonicalizeResult({ a: { b: undefined } });
+ * if (Result.isFailure(bad)) {
+ *   console.log(bad.failure.code); // => "UnrepresentableValue"
+ *   console.log(bad.failure.path); // => "/a/b"
+ * }
+ * ```
+ *
+ * Pass {@link JsoncFingerprint.CanonicalizeOptions} to accept a `bigint`, an
+ * `undefined`, a non-finite number or a `toJSON`-bearing value instead of
+ * failing; each option states its rule, and none changes the output for
+ * plain JSON input.
+ *
+ * @param value - The plain JSON value (`null`, booleans, finite numbers,
+ *   strings, arrays, plain objects) to serialize.
+ * @param options - Optional {@link JsoncFingerprint.CanonicalizeOptions}; omitted, every
+ *   non-JSON value fails as RFC 8785 requires.
+ * @returns A `Result` succeeding with the canonical JSON text, or failing
+ *   with a {@link JsoncFingerprint.JsoncCanonicalizeError}.
+ *
+ * @public
+ */
+export function canonicalizeResult(
+	value: unknown,
+	options?: CanonicalizeOptions,
+): Result.Result<string, JsoncCanonicalizeError> {
+	return canonicalizeWith(value, toPolicy(options));
+}
+
+/**
+ * Serialize a JSON value to its RFC 8785 canonical text. Fails with
+ * {@link JsoncFingerprint.JsoncCanonicalizeError} on any non-JSON value (`undefined`,
+ * functions, symbols, `bigint`, non-finite numbers, strings or member keys
+ * with unpaired surrogates, non-plain objects) and
+ * on nesting past the hardening cap (which also intercepts cycles), unless
+ * a {@link JsoncFingerprint.CanonicalizeOptions} rule accepts it.
+ * Defined in terms of {@link JsoncFingerprint.canonicalizeResult} —
+ * synchronous callers can use that variant directly.
+ *
+ * @param value - The plain JSON value to serialize.
+ * @param options - Optional {@link JsoncFingerprint.CanonicalizeOptions}.
+ * @returns An `Effect` that succeeds with the canonical JSON text, or
+ *   fails with a {@link JsoncFingerprint.JsoncCanonicalizeError}.
+ *
+ * @public
+ */
+export const canonicalize = Effect.fn("effected.jsonc.JsoncFingerprint.canonicalize")(
+	(value: unknown, options?: CanonicalizeOptions) => Effect.fromResult(canonicalizeResult(value, options)),
+	SpanSeal.seal,
+);
+
+/**
+ * Normalize line endings for hashing: `\r\n` and bare `\r` become `\n`.
+ * Pure and total — exactly the normalization
+ * {@link JsoncFingerprint.hashText} applies when its `normalizeEol` option
+ * is set, exposed so split/inspect flows can share it.
+ *
+ * @param text - The text to normalize.
+ * @returns The text with all line endings as `\n`.
+ *
+ * @public
+ */
+export function normalizeEol(text: string): string {
+	return LineEnding.normalize(text);
+}
+
+/**
+ * The content fingerprint of a JSON value, computed synchronously through
+ * a caller-supplied digest and returned as a `Result` instead of an
+ * `Effect`: the lowercase-hex SHA-256 of the UTF-8 bytes of the value's
+ * RFC 8785 canonical serialization.
+ *
+ * Byte-for-byte the same answer {@link JsoncFingerprint.hash} gives, for
+ * callers with no fiber to run one in — a bundler plugin's synchronous
+ * hook, a cache `read`/`write` invoked from inside a host's sync
+ * callback. Hashing is the one place the package cannot stay pure on its
+ * own, so the caller binds the platform: pass a {@link JsoncFingerprint.Digest}
+ * wrapping `node:crypto`'s `createHash` (or any SHA-256 implementation),
+ * exactly as a `Digest` layer is provided at the edge for the `Effect`
+ * variant.
+ *
+ * @example
+ * ```ts
+ * import { createHash } from "node:crypto";
+ * import { JsoncFingerprint } from "@effected/jsonc";
+ * import { Result } from "effect";
+ *
+ * const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest();
+ *
+ * const fingerprint = JsoncFingerprint.hashResult({ b: 2, a: 1 }, digest);
+ * if (Result.isSuccess(fingerprint)) {
+ *   console.log(fingerprint.success); // 64 lowercase hex characters
+ * }
+ * ```
+ *
+ * @param value - The plain JSON value to fingerprint.
+ * @param digest - The consumer's SHA-256 implementation; see
+ *   {@link JsoncFingerprint.Digest}.
+ * @param options - Optional {@link JsoncFingerprint.CanonicalizeOptions}, applied to the
+ *   canonicalization the digest is taken over.
+ * @returns A `Result` succeeding with the 64-character lowercase-hex
+ *   SHA-256, or failing with a {@link JsoncFingerprint.JsoncCanonicalizeError} — the same
+ *   canonicalization failures {@link JsoncFingerprint.canonicalizeResult}
+ *   raises, plus `InvalidDigest` if `digest` threw or returned a
+ *   wrong-width result.
+ *
+ * @public
+ */
+export function hashResult(
+	value: unknown,
+	digest: Digest,
+	options?: CanonicalizeOptions,
+): Result.Result<string, JsoncCanonicalizeError> {
+	return Result.flatMap(canonicalizeResult(value, options), (text) => digestHexResult(text, digest));
+}
+
+/**
+ * The content fingerprint of a JSON value: the lowercase-hex SHA-256 of
+ * the UTF-8 bytes of its RFC 8785 canonical serialization. Values that
+ * differ only in object key order fingerprint identically; any non-JSON
+ * value fails with the same typed errors as
+ * {@link JsoncFingerprint.canonicalize}.
+ *
+ * Requires core's `Digest.Digest` service — provide
+ * `Digest.layerWebCrypto` from `effect/crypto` (or a platform family layer
+ * such as `NodeCrypto.layerDigest`) at the application edge. The digest
+ * itself cannot fail with a typed error.
+ * Synchronous callers with no fiber to run this in reach for
+ * {@link JsoncFingerprint.hashResult} instead, supplying their own
+ * digest; the two agree byte for byte.
+ *
+ * The output format is a guarantee: exactly 64 lowercase hexadecimal
+ * characters, with no `sha256:` (or other) algorithm prefix — the digest
+ * vocabulary `@effected/sbom`'s `Sha256Digest` schema decodes, so
+ * fingerprints flow into attestation subjects downstream without this
+ * package taking any edge on `sbom`.
+ *
+ * @param value - The plain JSON value to fingerprint.
+ * @param options - Optional {@link JsoncFingerprint.CanonicalizeOptions}, applied to the
+ *   canonicalization the digest is taken over.
+ * @returns An `Effect` requiring `Digest.Digest` that succeeds with the
+ *   64-character lowercase-hex SHA-256, or fails with a
+ *   {@link JsoncFingerprint.JsoncCanonicalizeError}.
+ *
+ * @public
+ */
+export const hash = Effect.fn("effected.jsonc.JsoncFingerprint.hash")(
+	(value: unknown, options?: CanonicalizeOptions): Effect.Effect<string, JsoncCanonicalizeError, EffectDigest.Digest> =>
+		Effect.flatMap(Effect.fromResult(canonicalizeResult(value, options)), digestHex),
+	SpanSeal.seal,
+);
+
+/**
+ * The content fingerprint of raw text, computed synchronously through a
+ * caller-supplied digest and returned as a `Result` instead of an
+ * `Effect`: the lowercase-hex SHA-256 of its UTF-8 bytes, with the same
+ * opt-in line-ending normalization {@link JsoncFingerprint.hashText}
+ * applies.
+ *
+ * Byte-for-byte the same answer `hashText` gives, for callers with no
+ * fiber to run one in. The caller binds the platform by passing a
+ * {@link JsoncFingerprint.Digest}; see {@link JsoncFingerprint.hashResult}.
+ *
+ * @param text - The text content to fingerprint.
+ * @param digest - The consumer's SHA-256 implementation; see
+ *   {@link JsoncFingerprint.Digest}.
+ * @param options - Optional {@link JsoncFingerprint.HashTextOptions}; defaults apply
+ *   for omitted fields.
+ * @returns A `Result` succeeding with the 64-character lowercase-hex
+ *   SHA-256, or failing with a {@link JsoncFingerprint.JsoncCanonicalizeError} carrying
+ *   the `InvalidDigest` code if `digest` threw or returned a wrong-width
+ *   result.
+ *
+ * @public
+ */
+export function hashTextResult(
+	text: string,
+	digest: Digest,
+	options?: HashTextOptions,
+): Result.Result<string, JsoncCanonicalizeError> {
+	return digestHexResult(options?.normalizeEol === true ? normalizeEol(text) : text, digest);
+}
+
+/**
+ * The content fingerprint of raw text: the lowercase-hex SHA-256 of its
+ * UTF-8 bytes, with opt-in line-ending normalization (`\r\n`/`\r` → `\n`)
+ * for file content that must fingerprint identically across checkout
+ * line-ending settings.
+ *
+ * Requires core's `Digest.Digest` service — provide
+ * `Digest.layerWebCrypto` from `effect/crypto` (or a platform family layer
+ * such as `NodeCrypto.layerDigest`) at the application edge.
+ * Synchronous callers reach for
+ * {@link JsoncFingerprint.hashTextResult} instead, supplying their own
+ * digest; the two agree byte for byte.
+ *
+ * The output format is a guarantee: exactly 64 lowercase hexadecimal
+ * characters, with no `sha256:` (or other) algorithm prefix — the digest
+ * vocabulary `@effected/sbom`'s `Sha256Digest` schema decodes, so
+ * fingerprints flow into attestation subjects downstream without this
+ * package taking any edge on `sbom`.
  *
  * @example
  * ```ts
@@ -507,263 +738,23 @@ const digestHex = (text: string): Effect.Effect<string, never, Digest.Digest> =>
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   // Key order never matters: both values fingerprint identically.
- *   const a = yield* JsoncFingerprint.hash({ b: 2, a: 1 });
- *   const b = yield* JsoncFingerprint.hash({ a: 1, b: 2 });
+ *   const options = JsoncFingerprint.HashTextOptions.make({ normalizeEol: true });
+ *   const a = yield* JsoncFingerprint.hashText("line one\r\nline two", options);
+ *   const b = yield* JsoncFingerprint.hashText("line one\nline two", options);
  *   return a === b; // true
  * });
- * // Provide a Digest layer at the edge, e.g. Digest.layerWebCrypto from
- * // "effect/crypto".
  * ```
+ *
+ * @param text - The text content to fingerprint.
+ * @param options - Optional {@link JsoncFingerprint.HashTextOptions}; defaults apply
+ *   for omitted fields.
+ * @returns An `Effect` requiring `Digest.Digest` that succeeds with the
+ *   64-character lowercase-hex SHA-256; it has no typed failure.
  *
  * @public
  */
-export class JsoncFingerprint {
-	private constructor() {}
-
-	/**
-	 * Serialize a JSON value to its RFC 8785 canonical text, synchronously,
-	 * returning a `Result` instead of an `Effect`: compact output (no
-	 * whitespace), object keys sorted lexicographically by UTF-16 code units,
-	 * ECMAScript number serialization and `JSON.stringify` string escaping.
-	 * Equal JSON values canonicalize to equal strings.
-	 *
-	 * Unlike {@link Jsonc.stringify} — which follows `JSON.stringify`'s
-	 * documented drop/null semantics for nested unrepresentables — every
-	 * non-JSON value fails typed here, carrying the JSON-pointer path to fix:
-	 * a fingerprint of a silently altered document would be a lie.
-	 *
-	 * @remarks
-	 * {@link JsoncFingerprint.canonicalize} is defined in terms of this
-	 * function; the two never diverge. Reach for the `Effect` variant inside
-	 * Effect code — it carries the `JsoncFingerprint.canonicalize` tracing
-	 * span — and for this one at synchronous boundaries.
-	 *
-	 * @example
-	 * ```ts
-	 * import { JsoncFingerprint } from "@effected/jsonc";
-	 * import { Result } from "effect";
-	 *
-	 * const ok = JsoncFingerprint.canonicalizeResult({ b: 2, a: 1 });
-	 * if (Result.isSuccess(ok)) {
-	 *   console.log(ok.success); // => '{"a":1,"b":2}'
-	 * }
-	 *
-	 * const bad = JsoncFingerprint.canonicalizeResult({ a: { b: undefined } });
-	 * if (Result.isFailure(bad)) {
-	 *   console.log(bad.failure.code); // => "UnrepresentableValue"
-	 *   console.log(bad.failure.path); // => "/a/b"
-	 * }
-	 * ```
-	 *
-	 * Pass {@link JsoncCanonicalizeOptions} to accept a `bigint`, an
-	 * `undefined`, a non-finite number or a `toJSON`-bearing value instead of
-	 * failing; each option states its rule, and none changes the output for
-	 * plain JSON input.
-	 *
-	 * @param value - The plain JSON value (`null`, booleans, finite numbers,
-	 *   strings, arrays, plain objects) to serialize.
-	 * @param options - Optional {@link JsoncCanonicalizeOptions}; omitted, every
-	 *   non-JSON value fails as RFC 8785 requires.
-	 * @returns A `Result` succeeding with the canonical JSON text, or failing
-	 *   with a {@link JsoncCanonicalizeError}.
-	 */
-	static canonicalizeResult(
-		value: unknown,
-		options?: JsoncCanonicalizeOptions,
-	): Result.Result<string, JsoncCanonicalizeError> {
-		return canonicalizeWith(value, toPolicy(options));
-	}
-
-	/**
-	 * Serialize a JSON value to its RFC 8785 canonical text. Fails with
-	 * {@link JsoncCanonicalizeError} on any non-JSON value (`undefined`,
-	 * functions, symbols, `bigint`, non-finite numbers, strings or member keys
-	 * with unpaired surrogates, non-plain objects) and
-	 * on nesting past the hardening cap (which also intercepts cycles), unless
-	 * a {@link JsoncCanonicalizeOptions} rule accepts it.
-	 * Defined in terms of {@link JsoncFingerprint.canonicalizeResult} —
-	 * synchronous callers can use that variant directly.
-	 *
-	 * @param value - The plain JSON value to serialize.
-	 * @param options - Optional {@link JsoncCanonicalizeOptions}.
-	 * @returns An `Effect` that succeeds with the canonical JSON text, or
-	 *   fails with a {@link JsoncCanonicalizeError}.
-	 */
-	static readonly canonicalize = Effect.fn("effected.jsonc.JsoncFingerprint.canonicalize")(
-		(value: unknown, options?: JsoncCanonicalizeOptions) =>
-			Effect.fromResult(JsoncFingerprint.canonicalizeResult(value, options)),
-		SpanSeal.seal,
-	);
-
-	/**
-	 * Normalize line endings for hashing: `\r\n` and bare `\r` become `\n`.
-	 * Pure and total — exactly the normalization
-	 * {@link JsoncFingerprint.hashText} applies when its `normalizeEol` option
-	 * is set, exposed so split/inspect flows can share it.
-	 *
-	 * @param text - The text to normalize.
-	 * @returns The text with all line endings as `\n`.
-	 */
-	static normalizeEol(text: string): string {
-		return text.replace(/\r\n?/g, "\n");
-	}
-
-	/**
-	 * The content fingerprint of a JSON value, computed synchronously through
-	 * a caller-supplied digest and returned as a `Result` instead of an
-	 * `Effect`: the lowercase-hex SHA-256 of the UTF-8 bytes of the value's
-	 * RFC 8785 canonical serialization.
-	 *
-	 * Byte-for-byte the same answer {@link JsoncFingerprint.hash} gives, for
-	 * callers with no fiber to run one in — a bundler plugin's synchronous
-	 * hook, a cache `read`/`write` invoked from inside a host's sync
-	 * callback. Hashing is the one place the package cannot stay pure on its
-	 * own, so the caller binds the platform: pass a {@link JsoncDigest}
-	 * wrapping `node:crypto`'s `createHash` (or any SHA-256 implementation),
-	 * exactly as a `Digest` layer is provided at the edge for the `Effect`
-	 * variant.
-	 *
-	 * @example
-	 * ```ts
-	 * import { createHash } from "node:crypto";
-	 * import { JsoncFingerprint } from "@effected/jsonc";
-	 * import { Result } from "effect";
-	 *
-	 * const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest();
-	 *
-	 * const fingerprint = JsoncFingerprint.hashResult({ b: 2, a: 1 }, digest);
-	 * if (Result.isSuccess(fingerprint)) {
-	 *   console.log(fingerprint.success); // 64 lowercase hex characters
-	 * }
-	 * ```
-	 *
-	 * @param value - The plain JSON value to fingerprint.
-	 * @param digest - The consumer's SHA-256 implementation; see
-	 *   {@link JsoncDigest}.
-	 * @param options - Optional {@link JsoncCanonicalizeOptions}, applied to the
-	 *   canonicalization the digest is taken over.
-	 * @returns A `Result` succeeding with the 64-character lowercase-hex
-	 *   SHA-256, or failing with a {@link JsoncCanonicalizeError} — the same
-	 *   canonicalization failures {@link JsoncFingerprint.canonicalizeResult}
-	 *   raises, plus `InvalidDigest` if `digest` threw or returned a
-	 *   wrong-width result.
-	 */
-	static hashResult(
-		value: unknown,
-		digest: JsoncDigest,
-		options?: JsoncCanonicalizeOptions,
-	): Result.Result<string, JsoncCanonicalizeError> {
-		return Result.flatMap(JsoncFingerprint.canonicalizeResult(value, options), (text) => digestHexResult(text, digest));
-	}
-
-	/**
-	 * The content fingerprint of a JSON value: the lowercase-hex SHA-256 of
-	 * the UTF-8 bytes of its RFC 8785 canonical serialization. Values that
-	 * differ only in object key order fingerprint identically; any non-JSON
-	 * value fails with the same typed errors as
-	 * {@link JsoncFingerprint.canonicalize}.
-	 *
-	 * Requires core's `Digest.Digest` service — provide
-	 * `Digest.layerWebCrypto` from `effect/crypto` (or a platform family layer
-	 * such as `NodeCrypto.layerDigest`) at the application edge. The digest
-	 * itself cannot fail with a typed error.
-	 * Synchronous callers with no fiber to run this in reach for
-	 * {@link JsoncFingerprint.hashResult} instead, supplying their own
-	 * digest; the two agree byte for byte.
-	 *
-	 * The output format is a guarantee: exactly 64 lowercase hexadecimal
-	 * characters, with no `sha256:` (or other) algorithm prefix — the digest
-	 * vocabulary `@effected/sbom`'s `Sha256Digest` schema decodes, so
-	 * fingerprints flow into attestation subjects downstream without this
-	 * package taking any edge on `sbom`.
-	 *
-	 * @param value - The plain JSON value to fingerprint.
-	 * @param options - Optional {@link JsoncCanonicalizeOptions}, applied to the
-	 *   canonicalization the digest is taken over.
-	 * @returns An `Effect` requiring `Digest.Digest` that succeeds with the
-	 *   64-character lowercase-hex SHA-256, or fails with a
-	 *   {@link JsoncCanonicalizeError}.
-	 */
-	static readonly hash = Effect.fn("effected.jsonc.JsoncFingerprint.hash")(
-		(
-			value: unknown,
-			options?: JsoncCanonicalizeOptions,
-		): Effect.Effect<string, JsoncCanonicalizeError, Digest.Digest> =>
-			Effect.flatMap(Effect.fromResult(JsoncFingerprint.canonicalizeResult(value, options)), digestHex),
-		SpanSeal.seal,
-	);
-
-	/**
-	 * The content fingerprint of raw text, computed synchronously through a
-	 * caller-supplied digest and returned as a `Result` instead of an
-	 * `Effect`: the lowercase-hex SHA-256 of its UTF-8 bytes, with the same
-	 * opt-in line-ending normalization {@link JsoncFingerprint.hashText}
-	 * applies.
-	 *
-	 * Byte-for-byte the same answer `hashText` gives, for callers with no
-	 * fiber to run one in. The caller binds the platform by passing a
-	 * {@link JsoncDigest}; see {@link JsoncFingerprint.hashResult}.
-	 *
-	 * @param text - The text content to fingerprint.
-	 * @param digest - The consumer's SHA-256 implementation; see
-	 *   {@link JsoncDigest}.
-	 * @param options - Optional {@link JsoncTextHashOptions}; defaults apply
-	 *   for omitted fields.
-	 * @returns A `Result` succeeding with the 64-character lowercase-hex
-	 *   SHA-256, or failing with a {@link JsoncCanonicalizeError} carrying
-	 *   the `InvalidDigest` code if `digest` threw or returned a wrong-width
-	 *   result.
-	 */
-	static hashTextResult(
-		text: string,
-		digest: JsoncDigest,
-		options?: JsoncTextHashOptions,
-	): Result.Result<string, JsoncCanonicalizeError> {
-		return digestHexResult(options?.normalizeEol === true ? JsoncFingerprint.normalizeEol(text) : text, digest);
-	}
-
-	/**
-	 * The content fingerprint of raw text: the lowercase-hex SHA-256 of its
-	 * UTF-8 bytes, with opt-in line-ending normalization (`\r\n`/`\r` → `\n`)
-	 * for file content that must fingerprint identically across checkout
-	 * line-ending settings.
-	 *
-	 * Requires core's `Digest.Digest` service — provide
-	 * `Digest.layerWebCrypto` from `effect/crypto` (or a platform family layer
-	 * such as `NodeCrypto.layerDigest`) at the application edge.
-	 * Synchronous callers reach for
-	 * {@link JsoncFingerprint.hashTextResult} instead, supplying their own
-	 * digest; the two agree byte for byte.
-	 *
-	 * The output format is a guarantee: exactly 64 lowercase hexadecimal
-	 * characters, with no `sha256:` (or other) algorithm prefix — the digest
-	 * vocabulary `@effected/sbom`'s `Sha256Digest` schema decodes, so
-	 * fingerprints flow into attestation subjects downstream without this
-	 * package taking any edge on `sbom`.
-	 *
-	 * @example
-	 * ```ts
-	 * import { JsoncFingerprint, JsoncTextHashOptions } from "@effected/jsonc";
-	 * import { Effect } from "effect";
-	 *
-	 * const program = Effect.gen(function* () {
-	 *   const options = JsoncTextHashOptions.make({ normalizeEol: true });
-	 *   const a = yield* JsoncFingerprint.hashText("line one\r\nline two", options);
-	 *   const b = yield* JsoncFingerprint.hashText("line one\nline two", options);
-	 *   return a === b; // true
-	 * });
-	 * ```
-	 *
-	 * @param text - The text content to fingerprint.
-	 * @param options - Optional {@link JsoncTextHashOptions}; defaults apply
-	 *   for omitted fields.
-	 * @returns An `Effect` requiring `Digest.Digest` that succeeds with the
-	 *   64-character lowercase-hex SHA-256; it has no typed failure.
-	 */
-	static readonly hashText = Effect.fn("effected.jsonc.JsoncFingerprint.hashText")(
-		(text: string, options?: JsoncTextHashOptions): Effect.Effect<string, never, Digest.Digest> =>
-			digestHex(options?.normalizeEol === true ? JsoncFingerprint.normalizeEol(text) : text),
-		SpanSeal.seal,
-	);
-}
+export const hashText = Effect.fn("effected.jsonc.JsoncFingerprint.hashText")(
+	(text: string, options?: HashTextOptions): Effect.Effect<string, never, EffectDigest.Digest> =>
+		digestHex(options?.normalizeEol === true ? normalizeEol(text) : text),
+	SpanSeal.seal,
+);

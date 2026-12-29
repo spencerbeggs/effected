@@ -6,7 +6,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import { GlobPattern, GlobPatternError, GlobSet } from "../src/index.js";
+import * as GlobPattern from "../src/GlobPattern.js";
+import * as GlobSet from "../src/GlobSet.js";
 
 describe("GlobSet: the workspaces contract (inherited glob-core table)", () => {
 	it.effect("1. classifies literals and wildcards", () =>
@@ -167,7 +168,7 @@ describe("GlobSet: classification per expanded alternative (pinned decision)", (
 				["{$,a}{0..199}-{0..199}", ["$5-7", "a1-199"], ["$5-200"], ["{$,a}{0..199}-{0..199}"]],
 			] as const) {
 				const set = yield* GlobSet.compile([pattern]);
-				const whole = GlobPattern.make({ source: pattern });
+				const whole = GlobPattern.GlobPattern.make({ source: pattern });
 				assert.deepStrictEqual(
 					set.wildcards.map((w) => w.source),
 					[...sources],
@@ -237,7 +238,7 @@ describe("GlobSet: set semantics truth table", () => {
 		Effect.gen(function* () {
 			const set = yield* GlobSet.compile(["a/*", "!a/x", "!a/y-*"]);
 			assert.lengthOf(set.excludes, 2);
-			assert.instanceOf(set.excludes[0], GlobPattern);
+			assert.instanceOf(set.excludes[0], GlobPattern.GlobPattern);
 			assert.strictEqual(set.excludes[0]?.source, "a/x");
 			assert.strictEqual(set.excludes[1]?.source, "a/y-*");
 		}),
@@ -249,7 +250,7 @@ describe("GlobSet: construction and failure", () => {
 		Effect.gen(function* () {
 			const bomb = "{a,b}".repeat(17);
 			const e = yield* Effect.flip(GlobSet.compile(["fine/*", bomb, "also-fine"]));
-			assert.instanceOf(e, GlobPatternError);
+			assert.instanceOf(e, GlobPattern.GlobPatternError);
 			assert.strictEqual(e.reason, "ExpansionBudgetExceeded");
 			assert.strictEqual(e.pattern, bomb);
 		}),
@@ -263,11 +264,11 @@ describe("GlobSet: construction and failure", () => {
 	);
 
 	it("make throws when any member is uncompilable (wiring defect)", () => {
-		assert.throws(() => GlobSet.make({ patterns: ["ok", "{a,b}".repeat(17)] }));
+		assert.throws(() => GlobSet.GlobSet.make({ patterns: ["ok", "{a,b}".repeat(17)] }));
 	});
 
 	it("make succeeds and matches lazily", () => {
-		const set = GlobSet.make({ patterns: ["packages/*", "!packages/internal"] });
+		const set = GlobSet.GlobSet.make({ patterns: ["packages/*", "!packages/internal"] });
 		assert.isTrue(set.matches("packages/a"));
 		assert.isFalse(set.matches("packages/internal"));
 	});
@@ -275,15 +276,15 @@ describe("GlobSet: construction and failure", () => {
 	it.effect("encode round-trips the patterns array", () =>
 		Effect.gen(function* () {
 			const set = yield* GlobSet.compile(["a/*", "!a/x"]);
-			const encoded = yield* Schema.encodeEffect(GlobSet)(set);
+			const encoded = yield* Schema.encodeEffect(GlobSet.GlobSet)(set);
 			assert.deepStrictEqual(encoded, { patterns: ["a/*", "!a/x"] });
 		}),
 	);
 
 	it.effect("class decode produces a working instance", () =>
 		Effect.gen(function* () {
-			const set = yield* Schema.decodeUnknownEffect(GlobSet)({ patterns: ["x/*"] });
-			assert.instanceOf(set, GlobSet);
+			const set = yield* Schema.decodeUnknownEffect(GlobSet.GlobSet)({ patterns: ["x/*"] });
+			assert.instanceOf(set, GlobSet.GlobSet);
 			assert.isTrue(set.matches("x/y"));
 		}),
 	);
@@ -373,7 +374,7 @@ describe("GlobSet.compileResult", () => {
 		const r = GlobSet.compileResult(["ok/*", "a".repeat(65_537)]);
 		assert.isTrue(Result.isFailure(r));
 		if (!Result.isFailure(r)) return;
-		assert.instanceOf(r.failure, GlobPatternError);
+		assert.instanceOf(r.failure, GlobPattern.GlobPatternError);
 		assert.strictEqual(r.failure.reason, "PatternTooLong");
 	});
 

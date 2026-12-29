@@ -8,10 +8,9 @@
  * @packageDocumentation
  */
 
-export { HttpBodyDecodeError } from "./HttpBodyDecodeError.js";
-export { HttpBodyTooLargeError } from "./HttpBodyTooLargeError.js";
-export type { HttpAttemptStatus, HttpInstruments, HttpMethodTag, HttpStatusClass } from "./HttpMetrics.js";
-export { HttpMetrics } from "./HttpMetrics.js";
-export { HttpTracing } from "./HttpTracing.js";
-export type { ResponseBodyReadOptions } from "./ResponseBody.js";
-export { ResponseBody } from "./ResponseBody.js";
+/** Records the outbound HTTP metric family on the caller's instruments. */
+export * as HttpMetrics from "./HttpMetrics.js";
+/** A client that sends no trace context to a third party. */
+export * as HttpTracing from "./HttpTracing.js";
+/** Bounded reads of an HTTP message body, and the errors they fail with. */
+export * as ResponseBody from "./ResponseBody.js";

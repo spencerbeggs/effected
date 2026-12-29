@@ -10,7 +10,7 @@
 // `sha512.abc`, and a malformed tail after a `+` is a typed failure, never a
 // fallback to build-metadata parsing.
 
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -104,9 +104,9 @@ const isPinName = (value: string): value is PackageManagerPinName =>
 // grammar cannot express it (the first `+` always begins the integrity), so a
 // constructed version carrying build identifiers would encode to a string that
 // re-parses differently. Rejecting it at the field keeps decode/encode sound.
-const pinVersion = SemVer.pipe(
+const pinVersion = SemVer.SemVer.pipe(
 	Schema.check(
-		Schema.makeFilter((version: SemVer) =>
+		Schema.makeFilter((version: SemVer.SemVer) =>
 			version.build.length === 0 ? undefined : "Expected a version without build metadata",
 		),
 	),
@@ -136,7 +136,7 @@ export interface PackageManagerInstallArgumentsOptions {
  * A corepack package-manager pin: the `<name>@<version>[+<integrity>]` triple
  * (e.g. `pnpm@11.17.0+sha512.abc…`), independent of any `package.json` field.
  *
- * `version` is an exact `@effected/semver` `SemVer` — prerelease versions are
+ * `version` is an exact `@effected/semver` `SemVer.SemVer` — prerelease versions are
  * pinnable (`pnpm@10.0.0-rc.1` is a valid pin), ranges, partial versions and
  * dist-tags are not, and build metadata is impossible by grammar: the first
  * `+` after the version always begins the integrity component, so

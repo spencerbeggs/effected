@@ -5,7 +5,8 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { formatComparator, parseComparator } from "./internal/grammar.js";
-import { SemVer } from "./SemVer.js";
+import { inspectAsString } from "./internal/inspect.js";
+import * as SemVer from "./SemVer.js";
 
 /**
  * Indicates that a string could not be parsed as a single comparator.
@@ -51,93 +52,16 @@ export class InvalidComparatorError extends Schema.TaggedError<InvalidComparator
  *
  * @public
  */
-export class Comparator extends Schema.Class<Comparator>("Comparator")({
-	/** The relational operator applied to `version`; a missing prefix in the source string means `=`. */
-	operator: Schema.Literals(["=", ">", ">=", "<", "<="]),
-	/** The version the operator is applied against. */
-	version: SemVer,
-}) {
-	// ── Schema ──────────────────────────────────────────────────────────
-
-	/**
-	 * Schema transformation between the comparator string (e.g. `">=1.2.3"`)
-	 * and {@link Comparator}.
-	 */
-	static readonly FromString: Schema.Codec<Comparator, string> = Schema.String.pipe(
-		Schema.decodeTo(
-			Comparator,
-			SchemaTransformation.transformEffect({
-				decode: (input: string) => {
-					const result = parseComparator(input);
-					return result.ok
-						? Effect.succeed(result.value)
-						: Effect.fail(
-								new SchemaIssue.InvalidValue(
-									{ message: `Invalid comparator: "${result.input}" at position ${result.position}` },
-									input,
-								),
-							);
-				},
-				encode: (parts) => Effect.succeed(formatComparator(parts)),
-			}),
-		),
-	);
-
-	// ── Construction ────────────────────────────────────────────────────
-
-	/**
-	 * Parse a comparator string (e.g. `">=1.2.3"`), synchronously, returning a
-	 * `Result` instead of an `Effect`.
-	 *
-	 * @remarks
-	 * {@link Comparator.parse} is defined in terms of this function; the two
-	 * never diverge. Reach for the `Effect` variant inside Effect code — it
-	 * carries the `Comparator.parse` tracing span — and for this one at
-	 * synchronous boundaries.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Comparator } from "@effected/semver";
-	 * import { Result } from "effect";
-	 *
-	 * const ok = Comparator.parseResult(">=1.2.3");
-	 * if (Result.isSuccess(ok)) {
-	 *   console.log(ok.success.operator); // => ">="
-	 * }
-	 * ```
-	 *
-	 * @param input - the comparator string to parse
-	 * @returns a `Result` succeeding with the parsed {@link Comparator}, or
-	 * failing with {@link InvalidComparatorError}.
-	 */
-	static parseResult(input: string): Result.Result<Comparator, InvalidComparatorError> {
-		const result = parseComparator(input);
-		if (!result.ok) {
-			return Result.fail(new InvalidComparatorError({ input: result.input, position: result.position }));
-		}
-		return Result.succeed(
-			Comparator.make({ operator: result.value.operator, version: SemVer.make(result.value.version) }),
-		);
-	}
-
-	/**
-	 * Parse a comparator string (e.g. `">=1.2.3"`). Defined in terms of
-	 * {@link Comparator.parseResult} — synchronous callers can use that variant
-	 * directly.
-	 *
-	 * @param input - the comparator string to parse
-	 * @returns the parsed {@link Comparator}. Fails with
-	 * {@link InvalidComparatorError}.
-	 */
-	static readonly parse = Effect.fn("effected.semver.Comparator.parse")(
-		(input: string) => Effect.fromResult(Comparator.parseResult(input)),
-		SpanSeal.seal,
-	);
-
-	// ── Instance ────────────────────────────────────────────────────────
-
+export class Comparator extends /* @__PURE__ */ inspectAsString(
+	Schema.Class<Comparator>("Comparator")({
+		/** The relational operator applied to `version`; a missing prefix in the source string means `=`. */
+		operator: Schema.Literals(["=", ">", ">=", "<", "<="]),
+		/** The version the operator is applied against. */
+		version: SemVer.SemVer,
+	}),
+) {
 	/** Test whether a version satisfies this comparator. */
-	test(version: SemVer): boolean {
+	test(version: SemVer.SemVer): boolean {
 		const cmp = version.compare(this.version);
 		switch (this.operator) {
 			case "=":
@@ -157,9 +81,83 @@ export class Comparator extends Schema.Class<Comparator>("Comparator")({
 	override toString(): string {
 		return formatComparator(this);
 	}
-
-	/** @internal */
-	[Symbol.for("nodejs.util.inspect.custom")](): string {
-		return this.toString();
-	}
 }
+
+/**
+ * Schema transformation between the comparator string (e.g. `">=1.2.3"`)
+ * and {@link Comparator.Comparator}.
+ *
+ * @public
+ */
+export const FromString: Schema.Codec<Comparator, string> = Schema.String.pipe(
+	Schema.decodeTo(
+		Comparator,
+		SchemaTransformation.transformEffect({
+			decode: (input: string) => {
+				const result = parseComparator(input);
+				return result.ok
+					? Effect.succeed(result.value)
+					: Effect.fail(
+							new SchemaIssue.InvalidValue(
+								{ message: `Invalid comparator: "${result.input}" at position ${result.position}` },
+								input,
+							),
+						);
+			},
+			encode: (parts) => Effect.succeed(formatComparator(parts)),
+		}),
+	),
+);
+
+/**
+ * Parse a comparator string (e.g. `">=1.2.3"`), synchronously, returning a
+ * `Result` instead of an `Effect`.
+ *
+ * @remarks
+ * {@link Comparator.parse} is defined in terms of this function; the two
+ * never diverge. Reach for the `Effect` variant inside Effect code — it
+ * carries the `Comparator.parse` tracing span — and for this one at
+ * synchronous boundaries.
+ *
+ * @example
+ * ```ts
+ * import { Comparator } from "@effected/semver";
+ * import { Result } from "effect";
+ *
+ * const ok = Comparator.parseResult(">=1.2.3");
+ * if (Result.isSuccess(ok)) {
+ *   console.log(ok.success.operator); // => ">="
+ * }
+ * ```
+ *
+ * @param input - the comparator string to parse
+ * @returns a `Result` succeeding with the parsed {@link Comparator.Comparator}, or
+ * failing with {@link Comparator.InvalidComparatorError}.
+ *
+ * @public
+ */
+export function parseResult(input: string): Result.Result<Comparator, InvalidComparatorError> {
+	const result = parseComparator(input);
+	if (!result.ok) {
+		return Result.fail(new InvalidComparatorError({ input: result.input, position: result.position }));
+	}
+	return Result.succeed(
+		Comparator.make({ operator: result.value.operator, version: SemVer.SemVer.make(result.value.version) }),
+	);
+}
+
+/**
+ * Parse a comparator string (e.g. `">=1.2.3"`). Defined in terms of
+ * {@link Comparator.parseResult} — synchronous callers can use that variant
+ * directly.
+ *
+ * @param input - the comparator string to parse
+ * @returns the parsed {@link Comparator.Comparator}. Fails with
+ * {@link Comparator.InvalidComparatorError}.
+ *
+ * @public
+ */
+export const parse = Effect.fn("effected.semver.Comparator.parse")(
+	(input: string) => Effect.fromResult(parseResult(input)),
+	SpanSeal.seal,
+);

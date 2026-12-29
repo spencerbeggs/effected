@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { GlobSet } from "@effected/glob";
+import * as GlobSet from "@effected/glob/GlobSet";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path } from "effect";
 import { enumerate } from "../src/internal/enumerate.js";

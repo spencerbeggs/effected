@@ -1,10 +1,13 @@
 import * as Schema from "effect/Schema";
-import { SemVer } from "./SemVer.js";
+import * as SemVer from "./SemVer.js";
 
 const arraysEqual = (a: ReadonlyArray<string | number>, b: ReadonlyArray<string | number>): boolean =>
 	a.length === b.length && a.every((v, i) => v === b[i]);
 
-const classifyDiff = (a: SemVer, b: SemVer): "major" | "minor" | "patch" | "prerelease" | "build" | "none" => {
+const classifyDiff = (
+	a: SemVer.SemVer,
+	b: SemVer.SemVer,
+): "major" | "minor" | "patch" | "prerelease" | "build" | "none" => {
 	if (a.major !== b.major) return "major";
 	if (a.minor !== b.minor) return "minor";
 	if (a.patch !== b.patch) return "patch";
@@ -14,7 +17,7 @@ const classifyDiff = (a: SemVer, b: SemVer): "major" | "minor" | "patch" | "prer
 };
 
 /**
- * The difference between two {@link SemVer} versions: the classification of
+ * The difference between two {@link SemVer.SemVer} versions: the classification of
  * the change plus signed numeric deltas. A `Schema.TaggedClass`, so a serialized
  * diff carries a `_tag` discriminator.
  *
@@ -44,9 +47,9 @@ export class VersionDiff extends Schema.TaggedClass<VersionDiff>()("VersionDiff"
 	/** The highest-precedence field that differs between `from` and `to`; see the class doc for the classification order. */
 	type: Schema.Literals(["major", "minor", "patch", "prerelease", "build", "none"]),
 	/** The earlier version being compared. */
-	from: SemVer,
+	from: SemVer.SemVer,
 	/** The later version being compared. */
-	to: SemVer,
+	to: SemVer.SemVer,
 	/** Signed delta of the major component (`to.major - from.major`). */
 	major: Schema.Number,
 	/** Signed delta of the minor component (`to.minor - from.minor`). */
@@ -54,26 +57,28 @@ export class VersionDiff extends Schema.TaggedClass<VersionDiff>()("VersionDiff"
 	/** Signed delta of the patch component (`to.patch - from.patch`). */
 	patch: Schema.Number,
 }) {
-	/**
-	 * Compute the diff from `a` to `b`.
-	 *
-	 * @param a - the earlier version
-	 * @param b - the later version
-	 * @returns the classified diff with signed numeric deltas
-	 */
-	static between(a: SemVer, b: SemVer): VersionDiff {
-		return VersionDiff.make({
-			type: classifyDiff(a, b),
-			from: a,
-			to: b,
-			major: b.major - a.major,
-			minor: b.minor - a.minor,
-			patch: b.patch - a.patch,
-		});
-	}
-
 	/** Human-readable summary, e.g. `major (1.2.3 → 2.0.0)`. */
 	override toString(): string {
 		return `${this.type} (${this.from.toString()} → ${this.to.toString()})`;
 	}
+}
+
+/**
+ * Compute the diff from `a` to `b`.
+ *
+ * @param a - the earlier version
+ * @param b - the later version
+ * @returns the classified diff with signed numeric deltas
+ *
+ * @public
+ */
+export function between(a: SemVer.SemVer, b: SemVer.SemVer): VersionDiff {
+	return VersionDiff.make({
+		type: classifyDiff(a, b),
+		from: a,
+		to: b,
+		major: b.major - a.major,
+		minor: b.minor - a.minor,
+		patch: b.patch - a.patch,
+	});
 }

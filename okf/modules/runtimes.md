@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T15:29:08Z
 x-okfit-integrity:
   generated:
-    body: 02904b82d9a02c6f
+    body: 8131bac9ea559999
 ---
 
 # runtimes
@@ -46,7 +46,7 @@ consumer provides the platform layer at the edge. `peerDependencies` is
 (`packages/runtimes/package.json`), for all version math, and
 `@effected/crypto`, whose pure `HttpRedaction` scrubs the GitHub token out
 of the `HttpClientError` a `NetworkError` or `ResponseParseError` keeps as
-its `cause` and whose `Sha256Hex` validates and lowers every digest the
+its `cause` and whose `Sha256Hex.Sha256Hex` validates and lowers every digest the
 checksum subpath reads, and [`@effected/http`](http.md), whose
 `ResponseBody.readLimitedText` reads a checksum file under its byte cap, and
 [`@effected/telemetry`](telemetry.md), which depends on `effect` alone.
@@ -158,13 +158,13 @@ resolver fails it.
 `@effected/runtimes/checksum` is the effectful half of a runtime digest.
 `RuntimeChecksum.sha256(distribution, options?)` needs `HttpClient` alone.
 It fetches the file a distribution's `checksum` names and answers the
-archive's digest as `@effected/crypto`'s branded `Sha256Hex` (64 lowercase
+archive's digest as `@effected/crypto`'s branded `Sha256Hex.Sha256Hex` (64 lowercase
 hex digits), ready for `ToolInstaller.provisionArchive`'s `sha256`. It
 reads two forms: `sha256sum` lines (`<hex>  <name>`, or one bare `<hex>`
 as a per-archive file's only entry), and the PowerShell
 `Get-FileHash | Format-List` block that Deno's Windows assets are, whose
 `Path` must end in the entry's name. Every digest, in either form, goes
-through `Sha256Hex`: either case is accepted and lowered, as at every kit
+through `Sha256Hex.Sha256Hex`: either case is accepted and lowered, as at every kit
 site that reads a SHA-256 (#1700). The line regex checks only a line's
 shape.
 

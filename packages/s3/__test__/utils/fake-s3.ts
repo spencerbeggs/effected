@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { SigV4 } from "@effected/crypto";
+import * as SigV4 from "@effected/crypto/SigV4";
 import { Effect, Layer, Redacted } from "effect";
 import { Digest, Mac, SecureRandom } from "effect/crypto";
 import type { HttpClientRequest } from "effect/http";

@@ -3,8 +3,7 @@
 // The feeds differ only in the URL and how a tag name is stripped, so each is a
 // small function.
 
-import type { InvalidVersionError } from "@effected/semver";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
@@ -51,10 +50,10 @@ const decodeDate = Schema.decodeUnknownEffect(Schema.DateTimeUtcFromString);
  * candidates, `bun-v1.0.0-canary`, ancient `0.0.0-N` Deno tags). One of them is
  * not a reason to fail the whole load; it is a reason to skip that entry.
  */
-export const tryParseSemVer = (raw: string): Effect.Effect<Option.Option<SemVer>> =>
+export const tryParseSemVer = (raw: string): Effect.Effect<Option.Option<SemVer.SemVer>> =>
 	SemVer.parse(raw).pipe(
 		Effect.map(Option.some),
-		Effect.catchTag("InvalidVersionError", () => Effect.succeed(Option.none<SemVer>())),
+		Effect.catchTag("InvalidVersionError", () => Effect.succeed(Option.none<SemVer.SemVer>())),
 	);
 
 const tryParseDate = (raw: string): Effect.Effect<Option.Option<DateTime.Utc>> =>
@@ -100,7 +99,7 @@ export const fetchNodeSchedule = (): Effect.Effect<NodeScheduleData, GitHubRelea
 /** Build Node releases, skipping entries this package cannot parse. */
 export const buildNodeReleases = (
 	raw: ReadonlyArray<RawNodeRelease>,
-): Effect.Effect<ReadonlyArray<NodeRelease>, InvalidVersionError> =>
+): Effect.Effect<ReadonlyArray<NodeRelease>, SemVer.InvalidVersionError> =>
 	Effect.gen(function* () {
 		const releases: Array<NodeRelease> = [];
 		for (const entry of raw) {
@@ -144,7 +143,7 @@ export const fetchGitHubReleases = (
 /** Build a release list of `{ version, date }` records, skipping unparseable entries. */
 export const buildReleases = <R>(
 	raw: ReadonlyArray<RawRelease>,
-	make: (fields: { readonly version: SemVer; readonly date: DateTime.Utc }) => R,
+	make: (fields: { readonly version: SemVer.SemVer; readonly date: DateTime.Utc }) => R,
 ): Effect.Effect<ReadonlyArray<R>> =>
 	Effect.gen(function* () {
 		const releases: Array<R> = [];

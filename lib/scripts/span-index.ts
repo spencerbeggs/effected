@@ -44,9 +44,11 @@
  * A recording rule shared across packages (`@effected/http`'s `HttpMetrics`) writes its tag sites against a member of
  * the instruments it is handed (`Metric.withAttributes(instruments.requests, { ... })`). A package hands its own
  * instruments to it through a family declared in its `metrics.ts`, `const outbound = { requests: httpRequests, ... }
- * satisfies HttpInstruments`, and the scanner copies each role's tag sites from the file exporting that interface onto
- * the instrument handed the role, so the package's index lists the tags as if it recorded them itself. A family whose
- * type no file exports, a role with no tag site and a member that is no instrument of the file are violations.
+ * satisfies HttpMetrics.Instruments`, and the scanner copies each role's tag sites from the file exporting that
+ * interface onto the instrument handed the role, so the package's index lists the tags as if it recorded them itself.
+ * The type is written through a namespace import of the kit module's subpath, because several modules export an
+ * `Instruments`. A family whose type is written another way or exported by no file, a role with no tag site and a
+ * member that is no instrument of the file are violations.
  *
  * Metric tag keys are deliberately not held to the span-attribute key rule. They are short unprefixed snake_case names
  * (`status_class`, `hit`, `outcome`) or a semantic-convention key (`http.request.method`), declared next to the
@@ -1690,11 +1692,11 @@ export interface MetricFamily {
 	readonly pkg: string;
 	readonly file: string;
 	readonly line: number;
-	/** The interface the object satisfies, such as `HttpInstruments` or `SpawnMetrics.Instruments`. */
+	/** The interface the object satisfies, as written: `HttpMetrics.Instruments`. */
 	readonly type: string;
 	/**
-	 * For a type reached through a namespace of a kit module subpath, the key of that module's interface,
-	 * `<path>#<name>`; a bare type is looked up by its name alone.
+	 * The key of the kit module's interface the type names, `<path>#<name>`. Absent when the type is not written through
+	 * a namespace import of a module subpath, so it names no interface the scanner can find.
 	 */
 	readonly lookup?: string;
 	/** Each role of the family and the instrument binding the package hands it. */
@@ -1760,7 +1762,7 @@ export function scanMetricFamilies(pkg: string, file: string, text: string): Rea
 	return out.sort((a, b) => a.line - b.line);
 }
 
-/** The interfaces a text exports, by name: the candidates for a family's type. */
+/** The interfaces a text exports, by name: the candidates for a family's type once keyed by their file. */
 export function scanExportedInterfaces(text: string): ReadonlyArray<string> {
 	return [...blankComments(text).matchAll(/\bexport\s+interface\s+([A-Za-z_$][\w$]*)/g)].map(
 		(match) => match[1] as string,
@@ -1782,12 +1784,11 @@ export function scanUntaggedUpdates(path: string, text: string): ReadonlyArray<s
  * Attributes a shared family's tag sites to the instruments each package hands it.
  *
  * @remarks
- * A family's type is found as the interface some scanned file exports under that name, or, for a member of a kit
- * module's namespace (`SpawnMetrics.Instruments`), as the interface that module exports; that file is the family's
- * recording module. Its member tag sites (`Metric.withAttributes(instruments.requests, ...)`) are its roles: each is
+ * A family's type is found as the interface the kit module it names exports (`SpawnMetrics.Instruments`), `interfaces`
+ * being keyed `<path>#<name>`; that module's file is the family's recording module. Its member tag sites (`Metric.withAttributes(instruments.requests, ...)`) are its roles: each is
  * copied onto every instrument a family declaration hands that role, in the declaring package, and the original is
  * re-targeted as a `role` site so the recording module's own index names it as shared rather than unread. A family
- * whose type no file exports, a member whose role has no tag site, and a member whose binding is no instrument of the
+ * whose type names no module or no exported interface, a member whose role has no tag site, and a member whose binding is no instrument of the
  * declaring file are problems. A member the recording module updates with no tag (`untagged`, as
  * {@link scanUntaggedUpdates} keys them) has no tag site to copy and is no problem: a duration histogram is one.
  */
@@ -1803,7 +1804,13 @@ export function resolveFamilies(
 	const claimed = new Map<MetricTagSite, { type: string; role: string }>();
 	for (const family of families) {
 		const where = `${family.file}:${family.line}`;
-		const home = interfaces.get(family.lookup ?? family.type);
+		if (family.lookup === undefined) {
+			problems.push(
+				`${where}: instrument family type ${family.type} is not written through a namespace import of its kit module's subpath`,
+			);
+			continue;
+		}
+		const home = interfaces.get(family.lookup);
 		if (home === undefined) {
 			problems.push(`${where}: instrument family type ${family.type} is exported by no packages/*/src file`);
 			continue;
@@ -2581,10 +2588,7 @@ export function scanAll(root: string): RepositoryScan {
 		metrics.push(...scanMetrics(pkg, path, text));
 		tags.push(...scanMetricTags(pkg, path, text));
 		families.push(...scanMetricFamilies(pkg, path, text));
-		for (const name of scanExportedInterfaces(text)) {
-			if (!interfaces.has(name)) interfaces.set(name, path);
-			interfaces.set(`${path}#${name}`, path);
-		}
+		for (const name of scanExportedInterfaces(text)) interfaces.set(`${path}#${name}`, path);
 		if (path === `packages/${pkg}/src/internal/telemetry.ts`) {
 			const { registry, problem } = classifyTelemetryFile(pkg, path, text);
 			if (registry !== undefined) registries.set(pkg, registry);

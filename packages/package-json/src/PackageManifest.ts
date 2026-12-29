@@ -20,7 +20,7 @@
 //                        for mid-build resolution.
 //   PackageJsonFormat  — decode-free text path: anything syntactically JSON.
 
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

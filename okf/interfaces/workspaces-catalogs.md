@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/workspaces/src/internal/configDependencySpecGrammar.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T17:28:05Z
 x-okfit-integrity:
   generated:
-    body: 35eb248d0c8fb99e
+    body: c5a2700c43ecdc2e
 ---
 
 # @effected/workspaces catalogs and the config-dependency seam
@@ -116,7 +116,7 @@ pnpm 12's catalog crates; see
 ## ConfigDependencySpec — one configDependencies value
 
 `ConfigDependencySpec` models one `configDependencies` value from
-`pnpm-workspace.yaml`: an exact `version` (`@effected/semver`'s `SemVer`,
+`pnpm-workspace.yaml`: an exact `version` (`@effected/semver`'s `SemVer.SemVer`,
 prereleases allowed, build metadata refused) and an optional SRI
 `integrity`.[^config-dependency-spec-ts] It reads the bare form pnpm 11 and
 12 write (`0.11.1`, the integrity living in the lockfile) and the deprecated

@@ -20,9 +20,9 @@ runtime dependency is `@effected/telemetry` (which itself depends only on
 through the `R` channel from `effect` core, so the consumer's platform layer is
 the single place POSIX-vs-win32 semantics are chosen. Requiring core services
 costs no dependency. The `@effected/glob` peer is mostly type-and-property —
-`descend` imports `GlobPattern` as a type and calls `matches()`. The one value
+`descend` imports `GlobPattern.GlobPattern` as a type and calls `matches()`. The one value
 import is `compileAndExpand` (in `Expand.ts`), which calls
-`GlobPattern.compileResult` and references `GlobPatternError`; the peer was
+`GlobPattern.compileResult` and references `GlobPattern.GlobPatternError`; the peer was
 already declared, so the dependency graph is unchanged.
 
 Walker needs **no platform package, even in tests** — core's `Path.layer` plus a real in-memory volume from `@effected/memfs` (a devDependency). Do not add `@effect/platform-node`, and do not hand-roll a `FileSystem.layerNoop` tree: `__test__/fixtures.ts` seeds files and symlinks into the volume, and injects the unreadable and vanished directories as `readDirectory` faults — and an unresolvable link as a `realPath` fault — that decline for every other path. The volume owns the parent-directory arithmetic and the symlink semantics `descend` reads, so neither is re-derived in the fixture. The upward suites in `Walker.test.ts` do the same: `findUpward`'s fixtures seed a volume via `MemoryFileSystem.layerWith`, and the denied probe is an `exists` fault on a candidate that is genuinely present — so disarming the fault moves the answer.
@@ -60,8 +60,8 @@ one typed error in the package is `descend`'s `DescendError` — see below.
 
 ## `descend` — the downward glob-file walker
 
-`descend(pattern, options)` expands a compiled `@effected/glob` `GlobPattern`
-under `options.cwd`, returning matching FILE paths relative to `cwd`, POSIX
+`descend(pattern, options)` expands a compiled `@effected/glob`
+`GlobPattern.GlobPattern` under `options.cwd`, returning matching FILE paths relative to `cwd`, POSIX
 separators, sorted. The walker is **semantics-free**: dotfile behavior and
 every other matching option are carried by the compiled pattern the caller
 hands in — never re-derived here.

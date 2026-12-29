@@ -1,4 +1,4 @@
-import { GlobSet } from "@effected/glob";
+import * as GlobSet from "@effected/glob/GlobSet";
 import { DependencyField } from "@effected/npm";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
@@ -162,7 +162,7 @@ export class WorkspaceLayering {
 	static readonly check = (graph: LayeringGraph, policy: LayerPolicy): LayeringReport => {
 		const fields = new Set<DependencyField>(policy.effectiveFields);
 		const edges = graph.edges.filter((e) => fields.has(e.field));
-		const unconstrained = GlobSet.make({ patterns: policy.unconstrained });
+		const unconstrained = GlobSet.GlobSet.make({ patterns: policy.unconstrained });
 		const layerOf = new Map<string, number>();
 		const declared = new Map<string, number>();
 		const count = (name: string): void => {

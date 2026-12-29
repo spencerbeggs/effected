@@ -9,7 +9,7 @@
 import nodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Git, LsTreeEntry } from "@effected/git";
-import { GlobPatternError } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { CatalogAssemblyError, NpmWorkspacePatternsError } from "@effected/npm";
 import { Effect, Layer, Option } from "effect";
@@ -232,7 +232,7 @@ describe("a GlobSet compile failure still carries glob's error as its cause", ()
 			assert.instanceOf(failure, WorkspacePatternError);
 			if (failure instanceof WorkspacePatternError) {
 				assert.strictEqual(failure.kind, "uncompilable");
-				assert.instanceOf(failure.cause, GlobPatternError);
+				assert.instanceOf(failure.cause, GlobPattern.GlobPatternError);
 			}
 		}).pipe(Effect.provide(discoveryOver(treeFor("yarn", [`packages/${"*".repeat(70_000)}`])))),
 	);

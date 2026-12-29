@@ -1,5 +1,6 @@
 import { DependencyField } from "@effected/npm";
-import { Range, SemVer } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
+import * as SemVer from "@effected/semver/SemVer";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { DEP_TYPES, isWorkspaceSpecifier } from "./internal/shared.js";

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { Range, SemVer } from "../src/index.js";
+import * as Range from "../src/Range.js";
+import * as SemVer from "../src/SemVer.js";
 import {
 	comparisonPairs,
 	includePrereleaseTests,

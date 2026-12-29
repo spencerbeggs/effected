@@ -673,7 +673,7 @@ export interface GetWorkspacePackagesSyncOptions extends WorkspacesSyncOptions {
  * report it) `package.json#workspaces` is read the way npm reads it, through
  * `@effected/npm`'s `NpmWorkspacePatterns` — ordered negation, a trailing
  * `/`, an even `!` run, a backslash as a separator — and on every other root
- * as one `GlobSet`.
+ * as one `GlobSet.GlobSet`.
  *
  * The one deliberate difference is what happens at a bound: the Effect surface
  * fails typed (`depthExceeded` / `budgetExceeded`), while this one truncates.
@@ -683,7 +683,7 @@ export interface GetWorkspacePackagesSyncOptions extends WorkspacesSyncOptions {
  * positive integer throws a `RangeError`, matching the enumerator's defect.
  *
  * **A pattern set that does not compile throws.** The patterns compile as one
- * `GlobSet`, and when that fails — one malformed member, or members that each
+ * `GlobSet.GlobSet`, and when that fails — one malformed member, or members that each
  * compile alone but together exhaust the set's shared compile budget, or an
  * npm root's `workspaces` field past one of `NpmWorkspacePatterns`' ceilings —
  * there is no partial answer to degrade to: every pattern is lost at once. Returning
@@ -719,7 +719,7 @@ export interface GetWorkspacePackagesSyncOptions extends WorkspacesSyncOptions {
  *   `"read"` or `"invalidJson"`) when the root `package.json` is the pattern
  *   source and exists but cannot be read or parsed;
  *   `WorkspacePatternError` (kind `"uncompilable"`, `cause` the typed error)
- *   when the workspace's `packages:` patterns do not compile as one `GlobSet`
+ *   when the workspace's `packages:` patterns do not compile as one `GlobSet.GlobSet`
  *   or, on an npm root, pass an `NpmWorkspacePatterns` ceiling; `RangeError` for a
  *   `maxDepth` that is not a positive integer.
  *

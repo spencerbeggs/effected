@@ -81,8 +81,17 @@ cut across packages.
 
 ## Cross-cutting facts
 
-- Every package publishes a flat CODE entrypoint (`@effected/<pkg>`), and a
-  few add a code subpath that the main entry never re-exports:
+- Every package has a code entrypoint, `@effected/<pkg>`, in one of two shapes.
+  The Import section of the package's reference page shows which, and so does the `exports` field of
+  its installed `package.json`:
+  - With **no key for each module**, the root exports its functions, classes and types by name.
+  - With **a PascalCase key for each module** (`"./SemVer"`), the root exports one namespace per
+    module, and each module is a subpath of its own:
+    `import * as SemVer from "@effected/semver/SemVer"` gives the same namespace as
+    `import { SemVer } from "@effected/semver"`. Rolldown drops the members you do not use from
+    either import; esbuild does so only from the subpath.
+- A lowercase subpath is a special entry, which the main entry never re-exports. The `exports` field
+  lists all of a package's; these are the ones most often needed:
   `@effected/workspaces/node-sync` (Node bindings for the synchronous escape
   hatch), `@effected/workspaces/testing` (the repo-shape checks),
   `@effected/memfs/node` (`NodeSyncFileSystem`, a read-only synchronous
@@ -105,9 +114,8 @@ cut across packages.
   never reaches), `@effected/oauth/node` (`Session`, `TokenStore`,
   `LoopbackCallback`, `Browser`) and `@effected/oauth/testing`
   (`TestAuthServer`), and `@effected/schema-org/validate` (offline
-  conformance validation). Everywhere else, no code subpath imports (each
-  package also exports its own `./package.json` for tooling; that is
-  metadata, not API).
+  conformance validation). Each package also exports its own `./package.json`
+  for tooling; that is metadata, not API.
 - One platform layer at the edge discharges all IO: `NodeFileSystem.layer` +
   `NodePath.layer` for the fs-only packages (walker, xdg, config-file,
   package-json, tsconfig-json, workspaces), `NodeServices.layer` when
@@ -115,7 +123,7 @@ cut across packages.
   `Workspaces.layerWithConfigDependenciesSubprocess`), or
   the `@effect/platform-bun` equivalents. **`NodeServices.layer` carries no
   crypto service**, `Digest.Digest` included: a package that requires it
-  (`@effected/crypto`'s `Hash`, `SigV4` and `Fingerprint`, `@effected/s3`,
+  (`@effected/crypto`'s `MessageDigest`, `SigV4` and `Fingerprint`, `@effected/s3`,
   `@effected/images/cache`, `JsoncFingerprint.hash`, `@effected/npm`'s
   `PackageTarball` and `PackagePublish`, `@effected/oauth`, which needs
   `SecureRandom` too, `@effected/github-actions`'

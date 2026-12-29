@@ -26,7 +26,7 @@ statically, with its source text.
 
 | Metric | Tag key | Values |
 | --- | --- | --- |
-| (shared: HttpInstruments.duration, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
-| (shared: HttpInstruments.requests, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
-| (shared: HttpInstruments.requests, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `error`, `cancelled` |
-| (shared: HttpInstruments.retries, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| (shared: HttpMetrics.Instruments.duration, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| (shared: HttpMetrics.Instruments.requests, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |
+| (shared: HttpMetrics.Instruments.requests, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `error`, `cancelled` |
+| (shared: HttpMetrics.Instruments.retries, recorded on each instrument a family hands it) in `packages/http/src/HttpMetrics.ts` | `http.request.method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `_OTHER` |

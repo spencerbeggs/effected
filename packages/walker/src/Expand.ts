@@ -11,8 +11,7 @@
 // (`compileResult`); every other reference in the package is type-and-property
 // only.
 
-import type { GlobPatternOptions } from "@effected/glob";
-import { GlobPattern, GlobPatternError } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -39,10 +38,10 @@ export interface CompileAndExpandOptions extends DescendOptions {
 	 * has two glob dialects that nothing makes visible. Required means every
 	 * call site states its dialect in its own source, so a divergence is a
 	 * visible difference between two spellings rather than the absence of one.
-	 * Pass `GlobPatternOptions.make({})` to mean "the defaults" — that is a
+	 * Pass `GlobPattern.Options.make({})` to mean "the defaults" — that is a
 	 * deliberate choice being written down, not boilerplate.
 	 */
-	readonly glob: GlobPatternOptions;
+	readonly glob: GlobPattern.Options;
 }
 
 /**
@@ -67,7 +66,7 @@ export class GlobExpansionError extends Schema.TaggedError<GlobExpansionError>()
 	/** The glob pattern's source text, as handed to {@link compileAndExpand}. */
 	pattern: Schema.String,
 	/** The underlying typed failure, intact: a compile guard trip or a descent failure. */
-	cause: Schema.Union([GlobPatternError, DescendError]),
+	cause: Schema.Union([GlobPattern.GlobPatternError, DescendError]),
 }) {
 	/**
 	 * Which phase failed — `"compile"` when the pattern itself was rejected,
@@ -113,7 +112,7 @@ export class GlobExpansionError extends Schema.TaggedError<GlobExpansionError>()
  *
  * @example
  * ```ts
- * import { GlobPatternOptions } from "@effected/glob";
+ * import { GlobPattern } from "@effected/glob";
  * import { compileAndExpand } from "@effected/walker";
  * import { Effect } from "effect";
  *
@@ -121,7 +120,7 @@ export class GlobExpansionError extends Schema.TaggedError<GlobExpansionError>()
  * 	// Sorted, cwd-relative POSIX paths; fails with `GlobExpansionError`.
  * 	return yield* compileAndExpand("src/*.ts", {
  * 		cwd: "/repo",
- * 		glob: GlobPatternOptions.make({ dot: true }),
+ * 		glob: GlobPattern.Options.make({ dot: true }),
  * 	});
  * });
  * // Requires `FileSystem` and `Path` from the platform layer.

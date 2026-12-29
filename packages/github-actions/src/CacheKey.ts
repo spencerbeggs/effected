@@ -1,5 +1,5 @@
-import { StableJson } from "@effected/crypto";
-import { GlobSet } from "@effected/glob";
+import * as StableJson from "@effected/crypto/StableJson";
+import * as GlobSet from "@effected/glob/GlobSet";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { descend } from "@effected/walker";
 import * as Effect from "effect/Effect";
@@ -570,14 +570,14 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * than the caller believes it got.
 	 *
 	 * **An object is digested as its stable JSON text**, `@effected/crypto`'s
-	 * `StableJson.encode`: keys sorted at every depth, `undefined` members
+	 * `StableJson.encodeResult`: keys sorted at every depth, `undefined` members
 	 * dropped, array order kept. So two objects that differ only in key order
 	 * share a digest, and `digest(value)` equals `digest(text)` where `text` is
-	 * `StableJson.encode(value)`'s success. A value with no stable JSON text (a
+	 * `StableJson.encodeResult(value)`'s success. A value with no stable JSON text (a
 	 * `Date`, a class instance, a non-finite number, an `undefined` array
 	 * element, nesting past 256 levels) **throws** its `StableJsonError`: build
 	 * the object from plain data you control. For an object that holds data
-	 * you cannot vouch for, call `StableJson.encode` yourself and digest the
+	 * you cannot vouch for, call `StableJson.encodeResult` yourself and digest the
 	 * text, which keeps the refusal a `Result`.
 	 *
 	 * @example
@@ -596,7 +596,8 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 		if (!Number.isInteger(length) || length < 1 || length > 64) {
 			throw new RangeError(`A digest length must be an integer between 1 and 64, got ${length}`);
 		}
-		const text = typeof input === "string" ? input : Result.getOrThrowWith(StableJson.encode(input), (error) => error);
+		const text =
+			typeof input === "string" ? input : Result.getOrThrowWith(StableJson.encodeResult(input), (error) => error);
 		return sha256Hex(text).slice(0, length);
 	}
 

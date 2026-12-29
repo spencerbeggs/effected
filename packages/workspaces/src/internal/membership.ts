@@ -10,14 +10,14 @@
 // a separator. The two disagree on real fields, and npm's answer is what npm
 // installs and records.
 //
-// A membership is two things. `candidates` is the `GlobSet` an enumerator
+// A membership is two things. `candidates` is the `GlobSet.GlobSet` an enumerator
 // walks — for npm, the field's positive patterns normalized the way npm reads
 // them, with no exclusions, so it is a superset of the members. `matches` is
 // the whole decision for one root-relative directory, applied to every
 // candidate (and, at a git ref, to every directory `ls-tree` lists).
 
-import type { GlobPatternError } from "@effected/glob";
-import { GlobSet } from "@effected/glob";
+import type * as GlobPattern from "@effected/glob/GlobPattern";
+import * as GlobSet from "@effected/glob/GlobSet";
 import type { NpmWorkspacePatternsError } from "@effected/npm";
 import { NpmWorkspacePatterns } from "@effected/npm";
 import * as Option from "effect/Option";
@@ -28,7 +28,7 @@ import { decidePackageManager } from "./packageManagerDecision.js";
 /** The directories a root's patterns declare: what to enumerate, and what to keep. */
 export interface Membership {
 	/** The set an enumerator walks: its literals and wildcards bound the descent. */
-	readonly candidates: GlobSet;
+	readonly candidates: GlobSet.GlobSet;
 	/** Whether a root-relative POSIX directory is a member. The whole decision. */
 	readonly matches: (relative: string) => boolean;
 }
@@ -41,10 +41,10 @@ export interface Membership {
 export interface MembershipFailure {
 	readonly pattern: string;
 	readonly detail: string;
-	readonly cause: GlobPatternError | NpmWorkspacePatternsError;
+	readonly cause: GlobPattern.GlobPatternError | NpmWorkspacePatternsError;
 }
 
-/** How the patterns are read: as a `GlobSet`, or as npm reads a `workspaces` field. */
+/** How the patterns are read: as a `GlobSet.GlobSet`, or as npm reads a `workspaces` field. */
 export type MembershipRules = { readonly _tag: "glob" } | { readonly _tag: "npm"; readonly field: unknown };
 
 /** The rules for a root that is not npm's. */
@@ -70,7 +70,7 @@ export const rulesFor = (
 };
 
 /**
- * A positive npm pattern as npm reads it, as a `GlobSet` include, or
+ * A positive npm pattern as npm reads it, as a `GlobSet.GlobSet` include, or
  * `undefined` for a negation or an empty pattern: an even `!` run dropped, one
  * leading `./` or `/` run stripped, backslashes turned to `/`, and a trailing
  * `/.` run and `/` dropped (npm matches directories, so `packages/*\/` is
@@ -94,8 +94,8 @@ const npmCandidateOf = (entry: string): string | undefined => {
 	return pattern === "" ? undefined : pattern;
 };
 
-/** The `GlobSet` compile failure, materialized. */
-const globFailure = (error: GlobPatternError): MembershipFailure => ({
+/** The `GlobSet.compile` failure, materialized. */
+const globFailure = (error: GlobPattern.GlobPatternError): MembershipFailure => ({
 	pattern: error.pattern,
 	detail: error.message,
 	cause: error,
@@ -104,7 +104,7 @@ const globFailure = (error: GlobPatternError): MembershipFailure => ({
 /**
  * The membership `patterns` declare under `rules`, or the failure that stops
  * them being read. There is no fallback reading: an npm field past one of
- * `NpmWorkspacePatterns`' ceilings fails rather than being read as a `GlobSet`,
+ * `NpmWorkspacePatterns`' ceilings fails rather than being read as a `GlobSet.GlobSet`,
  * which would silently decide members by other rules.
  */
 export const membershipOf = (

@@ -86,7 +86,7 @@ export class WorkspacePatternError extends Schema.TaggedError<WorkspacePatternEr
 	detail: Schema.String,
 	/**
 	 * For `uncompilable`: the typed error that stopped the patterns being read —
-	 * glob's `GlobPatternError`, or `@effected/npm`'s `NpmWorkspacePatternsError`
+	 * glob's `GlobPattern.GlobPatternError`, or `@effected/npm`'s `NpmWorkspacePatternsError`
 	 * when an npm root's `workspaces` field passes one of npm's pattern ceilings.
 	 */
 	cause: Schema.optionalKey(Schema.Defect()),

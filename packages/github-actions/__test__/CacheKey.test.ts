@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { StableJson } from "@effected/crypto";
+import * as StableJson from "@effected/crypto/StableJson";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Option, Path, Result, Schema } from "effect";
@@ -389,7 +389,10 @@ describe("CacheKey", () => {
 				CacheKey.digest(value),
 				CacheKey.digest('{"args":["-O2"],"env":{"AR":"ar","CC":"clang"},"tool":"jq"}'),
 			);
-			assert.strictEqual(CacheKey.digest(value, 64), CacheKey.digest(Result.getOrThrow(StableJson.encode(value)), 64));
+			assert.strictEqual(
+				CacheKey.digest(value, 64),
+				CacheKey.digest(Result.getOrThrow(StableJson.encodeResult(value)), 64),
+			);
 		});
 
 		it("does not depend on key order, and does depend on array order and values", () => {

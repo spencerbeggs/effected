@@ -2,12 +2,15 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { Hmac } from "@effected/crypto";
+import * as Hmac from "@effected/crypto/Hmac";
 import { Effect, Exit } from "effect";
 import { vi } from "vitest";
 import { AttestationContextError, SharedSecret } from "../src/SharedSecret.js";
 import type { WebhookRequest } from "../src/WebhookRequest.js";
 import { MacLive, bytes, hmac, request } from "./helpers.js";
+
+// A module's exports cannot be replaced one at a time, so the whole module is spied on. Each spy calls through.
+vi.mock("@effected/crypto/Hmac", { spy: true });
 
 const SECRET = "coolify-route-secret";
 const BODY = '{"event":"deploy.finished"}';
@@ -208,7 +211,7 @@ layer(MacLive)("SharedSecret.verifyAttested", (it) => {
 		Effect.gen(function* () {
 			const attestation = yield* attestOf();
 			const calls = yield* Effect.acquireUseRelease(
-				Effect.sync(() => vi.spyOn(Hmac, "verify")),
+				Effect.sync(() => vi.mocked(Hmac.verify).mockClear()),
 				(spy) =>
 					Effect.gen(function* () {
 						yield* verifyAttested(archived(attestation));
@@ -216,7 +219,7 @@ layer(MacLive)("SharedSecret.verifyAttested", (it) => {
 						yield* verifyAttested(request({ [SECRET_HEADER]: SECRET }, bytes(BODY), SECRET, 0));
 						return { afterAttestation, afterLive: spy.mock.calls.length, input: spy.mock.calls[0]?.[0] };
 					}),
-				(spy) => Effect.sync(() => spy.mockRestore()),
+				(spy) => Effect.sync(() => spy.mockClear()),
 			);
 			assert.strictEqual(calls.afterAttestation, 1);
 			// The live-secret path compares with ConstantTime.secretsEqual instead; no Hmac.verify.

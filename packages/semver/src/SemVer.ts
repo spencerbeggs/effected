@@ -1,15 +1,16 @@
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
+import type * as Equal from "effect/Equal";
 import * as Fn from "effect/Function";
 import * as Hash from "effect/Hash";
 import * as Option from "effect/Option";
-import * as Order from "effect/Order";
+import * as EffectOrder from "effect/Order";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { formatVersion, parseVersion } from "./internal/grammar.js";
+import { inspectAsString } from "./internal/inspect.js";
 import { compareBuild, comparePrereleaseIdentifier } from "./internal/order.js";
 
 /**
@@ -57,11 +58,11 @@ const buildIdentifier = Schema.String.check(Schema.isPattern(/^[0-9A-Za-z-]+$/u)
 /**
  * A parsed SemVer 2.0.0 version: an Effect `Schema.Class` whose fields are
  * validated in-schema (non-negative integer components, well-formed
- * identifiers), so `SemVer.make` only produces valid versions.
+ * identifiers), so `SemVer.SemVer.make` only produces valid versions.
  *
- * Instance methods are the canonical API ({@link SemVer.gt}, {@link SemVer.compare});
+ * Instance methods are the canonical API ({@link SemVer.SemVer.gt}, {@link SemVer.SemVer.compare});
  * operations with no instance counterpart, such as {@link SemVer.truncate},
- * are dual statics on the class. For a data-last comparison, derive one from
+ * are functions beside the class. For a data-last comparison, derive one from
  * {@link SemVer.Order} (`Order.isGreaterThan(SemVer.Order)(that)`). The string
  * representation is the schema's encoded form via {@link SemVer.FromString}.
  *
@@ -83,343 +84,23 @@ const buildIdentifier = Schema.String.check(Schema.isPattern(/^[0-9A-Za-z-]+$/u)
  * @see {@link https://semver.org | SemVer 2.0.0 Specification}
  * @public
  */
-export class SemVer extends Schema.Class<SemVer>("SemVer")({
-	/** The major version component; incompatible API changes. */
-	major: nonNegativeInteger,
-	/** The minor version component; backward-compatible functionality. */
-	minor: nonNegativeInteger,
-	/** The patch version component; backward-compatible fixes. */
-	patch: nonNegativeInteger,
-	/** Prerelease identifiers, most-significant first; `[]` for a stable version. */
-	prerelease: Schema.Array(prereleaseIdentifier),
-	/** Build metadata identifiers; ignored by precedence comparisons (§10). */
-	build: Schema.Array(buildIdentifier),
-}) {
-	// ── Schema ──────────────────────────────────────────────────────────
-
-	/**
-	 * Schema transformation between the canonical version string and
-	 * {@link SemVer}: decoding parses with the strict grammar, encoding
-	 * prints `major.minor.patch[-prerelease][+build]`.
-	 */
-	static readonly FromString: Schema.Codec<SemVer, string> = Schema.String.pipe(
-		Schema.decodeTo(
-			SemVer,
-			SchemaTransformation.transformEffect({
-				decode: (input: string) => {
-					const result = parseVersion(input);
-					return result.ok
-						? Effect.succeed(result.value)
-						: Effect.fail(
-								new SchemaIssue.InvalidValue(
-									{ message: `Invalid version string: "${result.input}" at position ${result.position}` },
-									input,
-								),
-							);
-				},
-				encode: (parts) => Effect.succeed(formatVersion(parts)),
-			}),
-		),
-	);
-
-	/**
-	 * `Schema.String` refined by {@link SemVer.isValid}: an exact SemVer 2.0.0
-	 * version string whose type stays `string`.
-	 *
-	 * @remarks
-	 * For consumer structs whose field must remain a plain string — a manifest
-	 * model, an action input — while still refusing everything that is not
-	 * exactly one version: ranges, partial versions, dist-tags, and padded
-	 * input (see {@link SemVer.isValid} for the whitespace posture). Build
-	 * metadata is valid grammar and passes; reach for
-	 * {@link SemVer.PinnableVersionString} when the `+` position is spoken for.
-	 * Decode to a {@link SemVer} instance with {@link SemVer.FromString}
-	 * instead when the parsed components are wanted.
-	 */
-	static readonly ExactVersionString: Schema.String = Schema.String.pipe(
-		Schema.check(
-			Schema.makeFilter((value) =>
-				SemVer.isValid(value)
-					? undefined
-					: "Expected an exact SemVer 2.0.0 version string (ranges, partial versions, dist-tags and surrounding whitespace are not valid)",
-			),
-		),
-	);
-
-	/**
-	 * `Schema.String` refined by {@link SemVer.isPinnable}: an exact,
-	 * build-metadata-free SemVer 2.0.0 version string whose type stays
-	 * `string`.
-	 *
-	 * @remarks
-	 * The corepack-pinnable notion: what the `<name>@<version>[+<integrity>]`
-	 * pin grammar can express in its version position, where the first `+`
-	 * always begins the integrity component. `@effected/package-json`'s
-	 * `PackageManager` field model uses this schema directly.
-	 */
-	static readonly PinnableVersionString: Schema.String = Schema.String.pipe(
-		Schema.check(
-			Schema.makeFilter((value) =>
-				SemVer.isPinnable(value)
-					? undefined
-					: "Expected an exact SemVer version with no build metadata (ranges, partial versions, dist-tags and surrounding whitespace are not pinnable)",
-			),
-		),
-	);
-
-	// ── Construction ────────────────────────────────────────────────────
-
-	/**
-	 * Parse a strict SemVer 2.0.0 version string, synchronously, returning a
-	 * `Result` instead of an `Effect`.
-	 *
-	 * Rejects `v`/`V` prefixes, `=` prefixes, leading zeros on numeric
-	 * identifiers and partially consumed input.
-	 *
-	 * @remarks
-	 * **Surrounding whitespace is TRIMMED before parsing**, matching
-	 * node-semver's constructor: `" 1.2.3"` parses successfully. When padded
-	 * input should be the caller's error rather than silently canonicalized,
-	 * reach for {@link SemVer.isValid} / {@link SemVer.ExactVersionString}
-	 * (or their pinnable twins), which deliberately reject it.
-	 *
-	 * {@link SemVer.parse} is defined in terms of this function; the two never
-	 * diverge. Reach for the `Effect` variant inside Effect code — it carries
-	 * the `SemVer.parse` tracing span — and for this one at synchronous
-	 * boundaries.
-	 *
-	 * @example
-	 * ```ts
-	 * import { SemVer } from "@effected/semver";
-	 * import { Result } from "effect";
-	 *
-	 * const ok = SemVer.parseResult("1.2.3");
-	 * if (Result.isSuccess(ok)) {
-	 *   console.log(ok.success.major); // => 1
-	 * }
-	 *
-	 * const bad = SemVer.parseResult("v1.2.3");
-	 * if (Result.isFailure(bad)) {
-	 *   console.log(bad.failure._tag); // => "InvalidVersionError"
-	 * }
-	 * ```
-	 *
-	 * @param input - the version string to parse
-	 * @returns a `Result` succeeding with the parsed {@link SemVer}, or failing
-	 * with {@link InvalidVersionError} when `input` is not a valid version
-	 * string.
-	 */
-	static parseResult(input: string): Result.Result<SemVer, InvalidVersionError> {
-		const result = parseVersion(input);
-		if (!result.ok) {
-			return Result.fail(new InvalidVersionError({ input: result.input, position: result.position }));
-		}
-		return Result.succeed(SemVer.make(result.value));
-	}
-
-	/**
-	 * Parse a strict SemVer 2.0.0 version string. Defined in terms of
-	 * {@link SemVer.parseResult} — synchronous callers can use that variant
-	 * directly.
-	 *
-	 * @param input - the version string to parse
-	 * @returns the parsed {@link SemVer}. Fails with {@link InvalidVersionError}
-	 * when `input` is not a valid version string.
-	 */
-	static readonly parse = Effect.fn("effected.semver.SemVer.parse")(
-		(input: string) => Effect.fromResult(SemVer.parseResult(input)),
-		SpanSeal.seal,
-	);
-
-	// ── Validation ──────────────────────────────────────────────────────
-
-	/**
-	 * Whether `input` is a valid SemVer 2.0.0 version string, exactly as
-	 * given.
-	 *
-	 * @remarks
-	 * Strict grammar validity — the same grammar as {@link SemVer.parseResult}
-	 * — with one deliberate divergence: surrounding whitespace is **rejected**.
-	 * `parseResult` trims its input (matching node-semver, whose `SemVer`
-	 * constructor trims), so `" 1.2.3"` parses; this predicate answers a
-	 * different question — "is this string, byte for byte, a version?" — and a
-	 * padded input is the caller's bug to surface, not this package's to hide.
-	 * Build metadata is valid grammar (`isValid("1.2.3+build")` is `true`);
-	 * reach for {@link SemVer.isPinnable} when the `+` position must stay
-	 * free.
-	 *
-	 * @param input - the candidate version string
-	 * @returns `true` when `input` is a valid version string with no
-	 * surrounding whitespace.
-	 */
-	static isValid(input: string): boolean {
-		return input === input.trim() && Result.isSuccess(SemVer.parseResult(input));
-	}
-
-	/**
-	 * Whether `input` is a corepack-pinnable version string: valid by
-	 * {@link SemVer.isValid} **and** carrying no build metadata.
-	 *
-	 * @remarks
-	 * The notion the `<name>@<version>[+<integrity>]` pin grammar needs: there
-	 * the first `+` after the version always begins the integrity component,
-	 * so a version carrying build identifiers would encode to a string that
-	 * re-parses differently. Prerelease versions are pinnable; the whitespace
-	 * posture is {@link SemVer.isValid}'s.
-	 *
-	 * @param input - the candidate version string
-	 * @returns `true` when `input` is a valid version string with no
-	 * surrounding whitespace (the string equals its own trim) and whose
-	 * build metadata is empty.
-	 */
-	static isPinnable(input: string): boolean {
-		if (input !== input.trim()) {
-			return false;
-		}
-		const parsed = SemVer.parseResult(input);
-		return Result.isSuccess(parsed) && parsed.success.build.length === 0;
-	}
-
-	/**
-	 * Positional convenience constructor: `SemVer.of(1, 2, 3)`.
-	 *
-	 * @param major - the major version component
-	 * @param minor - the minor version component
-	 * @param patch - the patch version component
-	 * @param prerelease - prerelease identifiers, most-significant first; defaults to none
-	 * @param build - build metadata identifiers; defaults to none
-	 * @returns the constructed {@link SemVer}
-	 */
-	static of(
-		major: number,
-		minor: number,
-		patch: number,
-		prerelease: ReadonlyArray<string | number> = [],
-		build: ReadonlyArray<string> = [],
-	): SemVer {
-		return SemVer.make({ major, minor, patch, prerelease, build });
-	}
-
-	// ── Ordering ────────────────────────────────────────────────────────
-
-	/**
-	 * `Order` instance following SemVer 2.0.0 precedence (§11); build
-	 * metadata is ignored (§10).
-	 */
-	static readonly Order: Order.Order<SemVer> = Order.make((a, b) => a.compare(b));
-
-	/**
-	 * `Order` instance that additionally compares build metadata lexically
-	 * when versions are otherwise equal, producing a total order over
-	 * distinct version strings. Not spec precedence — use {@link SemVer.Order}
-	 * unless a deterministic tiebreak across build metadata is required.
-	 */
-	static readonly OrderWithBuild: Order.Order<SemVer> = Order.make((a, b) => {
-		const base = a.compare(b);
-		return base !== 0 ? base : compareBuild(a.build, b.build);
-	});
-
-	/**
-	 * Strip components below the given level: `"prerelease"` keeps only
-	 * `major.minor.patch`, `"build"` keeps the prerelease but drops build
-	 * metadata. Dual API.
-	 */
-	static readonly truncate: {
-		(level: "prerelease" | "build"): (self: SemVer) => SemVer;
-		(self: SemVer, level: "prerelease" | "build"): SemVer;
-	} = Fn.dual(
-		2,
-		(self: SemVer, level: "prerelease" | "build"): SemVer =>
-			level === "prerelease"
-				? SemVer.make({ major: self.major, minor: self.minor, patch: self.patch, prerelease: [], build: [] })
-				: SemVer.make({
-						major: self.major,
-						minor: self.minor,
-						patch: self.patch,
-						prerelease: self.prerelease,
-						build: [],
-					}),
-	);
-
-	// ── Collection statics ──────────────────────────────────────────────
-
-	/** Sort versions ascending by SemVer precedence. Returns a new array. */
-	static sort(versions: ReadonlyArray<SemVer>): Array<SemVer> {
-		return [...versions].sort(SemVer.Order);
-	}
-
-	/** Sort versions descending by SemVer precedence. Returns a new array. */
-	static rsort(versions: ReadonlyArray<SemVer>): Array<SemVer> {
-		return [...versions].sort((a, b) => b.compare(a));
-	}
-
-	/** Highest version, or `Option.none()` if the array is empty. */
-	static max(versions: ReadonlyArray<SemVer>): Option.Option<SemVer> {
-		let best: SemVer | undefined;
-		for (const v of versions) {
-			if (best === undefined || v.gt(best)) best = v;
-		}
-		return best === undefined ? Option.none() : Option.some(best);
-	}
-
-	/** Lowest version, or `Option.none()` if the array is empty. */
-	static min(versions: ReadonlyArray<SemVer>): Option.Option<SemVer> {
-		let best: SemVer | undefined;
-		for (const v of versions) {
-			if (best === undefined || v.lt(best)) best = v;
-		}
-		return best === undefined ? Option.none() : Option.some(best);
-	}
-
-	/**
-	 * Group versions by major (`"1"`), major.minor (`"1.2"`) or
-	 * major.minor.patch (`"1.2.3"`) key. Groups and their members are in
-	 * ascending precedence order. Pure derivation — an immutable record, not
-	 * a service operation.
-	 */
-	static groupBy(
-		versions: ReadonlyArray<SemVer>,
-		strategy: "major" | "minor" | "patch",
-	): Record<string, ReadonlyArray<SemVer>> {
-		const grouped: Record<string, Array<SemVer>> = {};
-		for (const version of SemVer.sort(versions)) {
-			let key: string;
-			switch (strategy) {
-				case "major":
-					key = `${version.major}`;
-					break;
-				case "minor":
-					key = `${version.major}.${version.minor}`;
-					break;
-				case "patch":
-					key = `${version.major}.${version.minor}.${version.patch}`;
-					break;
-			}
-			const group = grouped[key] ?? [];
-			group.push(version);
-			grouped[key] = group;
-		}
-		return grouped;
-	}
-
-	/** The highest version for each distinct major version, ascending. */
-	static latestByMajor(versions: ReadonlyArray<SemVer>): ReadonlyArray<SemVer> {
-		const latest = new Map<number, SemVer>();
-		for (const version of SemVer.sort(versions)) {
-			latest.set(version.major, version);
-		}
-		return Array.from(latest.values());
-	}
-
-	/** The highest version for each distinct major.minor pair, ascending. */
-	static latestByMinor(versions: ReadonlyArray<SemVer>): ReadonlyArray<SemVer> {
-		const latest = new Map<string, SemVer>();
-		for (const version of SemVer.sort(versions)) {
-			latest.set(`${version.major}.${version.minor}`, version);
-		}
-		return Array.from(latest.values());
-	}
-
+export class SemVer
+	extends /* @__PURE__ */ inspectAsString(
+		Schema.Class<SemVer>("SemVer")({
+			/** The major version component; incompatible API changes. */
+			major: nonNegativeInteger,
+			/** The minor version component; backward-compatible functionality. */
+			minor: nonNegativeInteger,
+			/** The patch version component; backward-compatible fixes. */
+			patch: nonNegativeInteger,
+			/** Prerelease identifiers, most-significant first; `[]` for a stable version. */
+			prerelease: Schema.Array(prereleaseIdentifier),
+			/** Build metadata identifiers; ignored by precedence comparisons (§10). */
+			build: Schema.Array(buildIdentifier),
+		}),
+	)
+	implements Equal.Equal
+{
 	// ── Instance: comparison ────────────────────────────────────────────
 
 	/** Compare `this` to `that` per SemVer 2.0.0 precedence. Returns `-1`, `0`, or `1`. */
@@ -489,17 +170,19 @@ export class SemVer extends Schema.Class<SemVer>("SemVer")({
 	// ── Instance: bump ──────────────────────────────────────────────────
 
 	/** Version bumping operations, grouped for discoverability. */
-	get bump(): SemVerBump {
-		return new SemVerBump(this);
+	get bump(): Bump {
+		return new Bump(this);
 	}
 
 	// ── Equality & hashing ──────────────────────────────────────────────
 
 	// Structural equality deliberately ignores build metadata (SemVer §10)
 	// while including exact prerelease identifiers (§11). Hash must agree:
-	// Equal.equals short-circuits on hash mismatch.
+	// Equal.equals short-circuits on hash mismatch. The keys are the values of
+	// `Equal.symbol` and `Hash.symbol`, written out because a computed key keeps
+	// the class in an esbuild bundle that never uses it.
 
-	[Equal.symbol](that: unknown): boolean {
+	"~effect/Equal"(that: unknown): boolean {
 		if (!(that instanceof SemVer)) return false;
 		return (
 			this.major === that.major &&
@@ -510,7 +193,7 @@ export class SemVer extends Schema.Class<SemVer>("SemVer")({
 		);
 	}
 
-	[Hash.symbol](): number {
+	"~effect/Hash"(): number {
 		return Hash.string(
 			formatVersion({
 				major: this.major,
@@ -528,35 +211,398 @@ export class SemVer extends Schema.Class<SemVer>("SemVer")({
 	override toString(): string {
 		return formatVersion(this);
 	}
+}
 
-	/** @internal */
-	[Symbol.for("nodejs.util.inspect.custom")](): string {
-		return this.toString();
+/**
+ * Schema transformation between the canonical version string and
+ * {@link SemVer.SemVer}: decoding parses with the strict grammar, encoding
+ * prints `major.minor.patch[-prerelease][+build]`.
+ *
+ * @public
+ */
+export const FromString: Schema.Codec<SemVer, string> = Schema.String.pipe(
+	Schema.decodeTo(
+		SemVer,
+		SchemaTransformation.transformEffect({
+			decode: (input: string) => {
+				const result = parseVersion(input);
+				return result.ok
+					? Effect.succeed(result.value)
+					: Effect.fail(
+							new SchemaIssue.InvalidValue(
+								{ message: `Invalid version string: "${result.input}" at position ${result.position}` },
+								input,
+							),
+						);
+			},
+			encode: (parts) => Effect.succeed(formatVersion(parts)),
+		}),
+	),
+);
+
+/**
+ * `Schema.String` refined by {@link SemVer.isValid}: an exact SemVer 2.0.0
+ * version string whose type stays `string`.
+ *
+ * @remarks
+ * For consumer structs whose field must remain a plain string — a manifest
+ * model, an action input — while still refusing everything that is not
+ * exactly one version: ranges, partial versions, dist-tags, and padded
+ * input (see {@link SemVer.isValid} for the whitespace posture). Build
+ * metadata is valid grammar and passes; reach for
+ * {@link SemVer.PinnableVersionString} when the `+` position is spoken for.
+ * Decode to a {@link SemVer.SemVer} instance with {@link SemVer.FromString}
+ * instead when the parsed components are wanted.
+ *
+ * @public
+ */
+export const ExactVersionString: Schema.String = Schema.String.pipe(
+	Schema.check(
+		Schema.makeFilter((value) =>
+			isValid(value)
+				? undefined
+				: "Expected an exact SemVer 2.0.0 version string (ranges, partial versions, dist-tags and surrounding whitespace are not valid)",
+		),
+	),
+);
+
+/**
+ * `Schema.String` refined by {@link SemVer.isPinnable}: an exact,
+ * build-metadata-free SemVer 2.0.0 version string whose type stays
+ * `string`.
+ *
+ * @remarks
+ * The corepack-pinnable notion: what the `<name>@<version>[+<integrity>]`
+ * pin grammar can express in its version position, where the first `+`
+ * always begins the integrity component. `@effected/package-json`'s
+ * `PackageManager` field model uses this schema directly.
+ *
+ * @public
+ */
+export const PinnableVersionString: Schema.String = Schema.String.pipe(
+	Schema.check(
+		Schema.makeFilter((value) =>
+			isPinnable(value)
+				? undefined
+				: "Expected an exact SemVer version with no build metadata (ranges, partial versions, dist-tags and surrounding whitespace are not pinnable)",
+		),
+	),
+);
+
+/**
+ * Parse a strict SemVer 2.0.0 version string, synchronously, returning a
+ * `Result` instead of an `Effect`.
+ *
+ * Rejects `v`/`V` prefixes, `=` prefixes, leading zeros on numeric
+ * identifiers and partially consumed input.
+ *
+ * @remarks
+ * **Surrounding whitespace is TRIMMED before parsing**, matching
+ * node-semver's constructor: `" 1.2.3"` parses successfully. When padded
+ * input should be the caller's error rather than silently canonicalized,
+ * reach for {@link SemVer.isValid} / {@link SemVer.ExactVersionString}
+ * (or their pinnable twins), which deliberately reject it.
+ *
+ * {@link SemVer.parse} is defined in terms of this function; the two never
+ * diverge. Reach for the `Effect` variant inside Effect code — it carries
+ * the `SemVer.parse` tracing span — and for this one at synchronous
+ * boundaries.
+ *
+ * @example
+ * ```ts
+ * import { SemVer } from "@effected/semver";
+ * import { Result } from "effect";
+ *
+ * const ok = SemVer.parseResult("1.2.3");
+ * if (Result.isSuccess(ok)) {
+ *   console.log(ok.success.major); // => 1
+ * }
+ *
+ * const bad = SemVer.parseResult("v1.2.3");
+ * if (Result.isFailure(bad)) {
+ *   console.log(bad.failure._tag); // => "InvalidVersionError"
+ * }
+ * ```
+ *
+ * @param input - the version string to parse
+ * @returns a `Result` succeeding with the parsed {@link SemVer.SemVer}, or failing
+ * with {@link SemVer.InvalidVersionError} when `input` is not a valid version
+ * string.
+ *
+ * @public
+ */
+export function parseResult(input: string): Result.Result<SemVer, InvalidVersionError> {
+	const result = parseVersion(input);
+	if (!result.ok) {
+		return Result.fail(new InvalidVersionError({ input: result.input, position: result.position }));
 	}
+	return Result.succeed(SemVer.make(result.value));
+}
+
+/**
+ * Parse a strict SemVer 2.0.0 version string. Defined in terms of
+ * {@link SemVer.parseResult} — synchronous callers can use that variant
+ * directly.
+ *
+ * @param input - the version string to parse
+ * @returns the parsed {@link SemVer.SemVer}. Fails with {@link SemVer.InvalidVersionError}
+ * when `input` is not a valid version string.
+ *
+ * @public
+ */
+export const parse = Effect.fn("effected.semver.SemVer.parse")(
+	(input: string) => Effect.fromResult(parseResult(input)),
+	SpanSeal.seal,
+);
+
+/**
+ * Whether `input` is a valid SemVer 2.0.0 version string, exactly as
+ * given.
+ *
+ * @remarks
+ * Strict grammar validity — the same grammar as {@link SemVer.parseResult}
+ * — with one deliberate divergence: surrounding whitespace is **rejected**.
+ * `parseResult` trims its input (matching node-semver, whose `SemVer`
+ * constructor trims), so `" 1.2.3"` parses; this predicate answers a
+ * different question — "is this string, byte for byte, a version?" — and a
+ * padded input is the caller's bug to surface, not this package's to hide.
+ * Build metadata is valid grammar (`isValid("1.2.3+build")` is `true`);
+ * reach for {@link SemVer.isPinnable} when the `+` position must stay
+ * free.
+ *
+ * @param input - the candidate version string
+ * @returns `true` when `input` is a valid version string with no
+ * surrounding whitespace.
+ *
+ * @public
+ */
+export function isValid(input: string): boolean {
+	return input === input.trim() && Result.isSuccess(parseResult(input));
+}
+
+/**
+ * Whether `input` is a corepack-pinnable version string: valid by
+ * {@link SemVer.isValid} **and** carrying no build metadata.
+ *
+ * @remarks
+ * The notion the `<name>@<version>[+<integrity>]` pin grammar needs: there
+ * the first `+` after the version always begins the integrity component,
+ * so a version carrying build identifiers would encode to a string that
+ * re-parses differently. Prerelease versions are pinnable; the whitespace
+ * posture is {@link SemVer.isValid}'s.
+ *
+ * @param input - the candidate version string
+ * @returns `true` when `input` is a valid version string with no
+ * surrounding whitespace (the string equals its own trim) and whose
+ * build metadata is empty.
+ *
+ * @public
+ */
+export function isPinnable(input: string): boolean {
+	if (input !== input.trim()) {
+		return false;
+	}
+	const parsed = parseResult(input);
+	return Result.isSuccess(parsed) && parsed.success.build.length === 0;
+}
+
+/**
+ * Positional convenience constructor: `SemVer.make(1, 2, 3)`.
+ *
+ * @remarks
+ * The class has a `make` of its own that takes the fields as one object:
+ * `SemVer.SemVer.make({ major, minor, patch, prerelease, build })`. Both
+ * validate, and throw on a component or an identifier that is not valid.
+ *
+ * @param major - the major version component
+ * @param minor - the minor version component
+ * @param patch - the patch version component
+ * @param prerelease - prerelease identifiers, most-significant first; defaults to none
+ * @param build - build metadata identifiers; defaults to none
+ * @returns the constructed {@link SemVer.SemVer}
+ *
+ * @public
+ */
+export function make(
+	major: number,
+	minor: number,
+	patch: number,
+	prerelease: ReadonlyArray<string | number> = [],
+	build: ReadonlyArray<string> = [],
+): SemVer {
+	return SemVer.make({ major, minor, patch, prerelease, build });
+}
+
+/**
+ * `Order` instance following SemVer 2.0.0 precedence (§11); build
+ * metadata is ignored (§10).
+ *
+ * @public
+ */
+export const Order: EffectOrder.Order<SemVer> = EffectOrder.make((a, b) => a.compare(b));
+
+/**
+ * `Order` instance that additionally compares build metadata lexically
+ * when versions are otherwise equal, producing a total order over
+ * distinct version strings. Not spec precedence — use {@link SemVer.Order}
+ * unless a deterministic tiebreak across build metadata is required.
+ *
+ * @public
+ */
+export const OrderWithBuild: EffectOrder.Order<SemVer> = EffectOrder.make((a, b) => {
+	const base = a.compare(b);
+	return base !== 0 ? base : compareBuild(a.build, b.build);
+});
+
+/**
+ * Strip components below the given level: `"prerelease"` keeps only
+ * `major.minor.patch`, `"build"` keeps the prerelease but drops build
+ * metadata. Dual API.
+ *
+ * @public
+ */
+export const truncate: {
+	(level: "prerelease" | "build"): (self: SemVer) => SemVer;
+	(self: SemVer, level: "prerelease" | "build"): SemVer;
+} = Fn.dual(
+	2,
+	(self: SemVer, level: "prerelease" | "build"): SemVer =>
+		level === "prerelease"
+			? SemVer.make({ major: self.major, minor: self.minor, patch: self.patch, prerelease: [], build: [] })
+			: SemVer.make({
+					major: self.major,
+					minor: self.minor,
+					patch: self.patch,
+					prerelease: self.prerelease,
+					build: [],
+				}),
+);
+
+/**
+ * Sort versions ascending by SemVer precedence. Returns a new array.
+ *
+ * @public
+ */
+export function sort(versions: ReadonlyArray<SemVer>): Array<SemVer> {
+	return [...versions].sort(Order);
+}
+
+/**
+ * Sort versions descending by SemVer precedence. Returns a new array.
+ *
+ * @public
+ */
+export function rsort(versions: ReadonlyArray<SemVer>): Array<SemVer> {
+	return [...versions].sort((a, b) => b.compare(a));
+}
+
+/**
+ * Highest version, or `Option.none()` if the array is empty.
+ *
+ * @public
+ */
+export function max(versions: ReadonlyArray<SemVer>): Option.Option<SemVer> {
+	let best: SemVer | undefined;
+	for (const v of versions) {
+		if (best === undefined || v.gt(best)) best = v;
+	}
+	return Option.fromUndefinedOr(best);
+}
+
+/**
+ * Lowest version, or `Option.none()` if the array is empty.
+ *
+ * @public
+ */
+export function min(versions: ReadonlyArray<SemVer>): Option.Option<SemVer> {
+	let best: SemVer | undefined;
+	for (const v of versions) {
+		if (best === undefined || v.lt(best)) best = v;
+	}
+	return Option.fromUndefinedOr(best);
+}
+
+/**
+ * Group versions by major (`"1"`), major.minor (`"1.2"`) or
+ * major.minor.patch (`"1.2.3"`) key. Groups and their members are in
+ * ascending precedence order. Pure derivation — an immutable record, not
+ * a service operation.
+ *
+ * @public
+ */
+export function groupBy(
+	versions: ReadonlyArray<SemVer>,
+	strategy: "major" | "minor" | "patch",
+): Record<string, ReadonlyArray<SemVer>> {
+	const grouped: Record<string, Array<SemVer>> = {};
+	for (const version of sort(versions)) {
+		let key: string;
+		switch (strategy) {
+			case "major":
+				key = `${version.major}`;
+				break;
+			case "minor":
+				key = `${version.major}.${version.minor}`;
+				break;
+			case "patch":
+				key = `${version.major}.${version.minor}.${version.patch}`;
+				break;
+		}
+		const group = grouped[key] ?? [];
+		group.push(version);
+		grouped[key] = group;
+	}
+	return grouped;
+}
+
+/**
+ * The highest version for each distinct major version, ascending.
+ *
+ * @public
+ */
+export function latestByMajor(versions: ReadonlyArray<SemVer>): ReadonlyArray<SemVer> {
+	const latest = new Map<number, SemVer>();
+	for (const version of sort(versions)) {
+		latest.set(version.major, version);
+	}
+	return Array.from(latest.values());
+}
+
+/**
+ * The highest version for each distinct major.minor pair, ascending.
+ *
+ * @public
+ */
+export function latestByMinor(versions: ReadonlyArray<SemVer>): ReadonlyArray<SemVer> {
+	const latest = new Map<string, SemVer>();
+	for (const version of sort(versions)) {
+		latest.set(`${version.major}.${version.minor}`, version);
+	}
+	return Array.from(latest.values());
 }
 
 // Raised in place of `SemVer.make`'s raw schema failure when a bump would
 // increment a component past `Number.MAX_SAFE_INTEGER`. This is an arithmetic
-// invariant, not malformed input — `SemVerBump` only ever increments
+// invariant, not malformed input — `Bump` only ever increments
 // components already validated on the receiver — so it stays a thrown defect
 // rather than a typed `Effect` failure, matching every other
-// `SemVer`/`SemVerBump` method's synchronous, non-`Effect` signature. The
+// `SemVer`/`Bump` method's synchronous, non-`Effect` signature. The
 // original `SemVer.make` schema failure rides as `cause`.
 function overflow(component: "major" | "minor" | "patch" | "prerelease", cause: unknown): never {
 	throw new Error(
-		`SemVerBump invariant violated: bumping "${component}" would exceed Number.MAX_SAFE_INTEGER (${Number.MAX_SAFE_INTEGER})`,
+		`SemVer.bump invariant violated: bumping "${component}" would exceed Number.MAX_SAFE_INTEGER (${Number.MAX_SAFE_INTEGER})`,
 		{ cause },
 	);
 }
 
-// Raised when `SemVerBump.prerelease` is handed an identifier that is not a
+// Raised when `Bump.prerelease` is handed an identifier that is not a
 // valid SemVer prerelease identifier. Identifiers are programmer-written
 // literals, so a malformed one is a contract violation — a thrown defect, as
 // core `SemVer.bumpPrerelease` throws — never a typed failure every call site
 // would have to handle. Its message names the identifier, never overflow.
 function malformedPrereleaseIdentifier(id: string): never {
 	throw new Error(
-		`SemVerBump.prerelease: malformed prerelease identifier ${JSON.stringify(id)} — expected a non-empty [0-9A-Za-z-] identifier whose numeric form has no leading zeros`,
+		`SemVer.bump.prerelease: malformed prerelease identifier ${JSON.stringify(id)} — expected a non-empty [0-9A-Za-z-] identifier whose numeric form has no leading zeros`,
 	);
 }
 
@@ -578,10 +624,10 @@ const normalizePrereleaseIdentifier = (id: string): string | number => {
 };
 
 /**
- * Grouped bump operations returned by the {@link SemVer.bump} accessor
- * (`v.bump.minor()`) — `bump` is an instance **getter**, not a static, so it
- * is always reached through a `SemVer` instance. Every operation returns a
- * new {@link SemVer}; build metadata never survives a bump.
+ * Grouped bump operations returned by the {@link SemVer.SemVer.bump} accessor
+ * (`v.bump.minor()`) — `bump` is an instance **getter**, so it is always
+ * reached through a version. Every operation returns a
+ * new {@link SemVer.SemVer}; build metadata never survives a bump.
  *
  * `major`/`minor`/`patch` always increment the requested component, whether
  * or not the receiver is a prerelease — this deliberately diverges from
@@ -593,7 +639,7 @@ const normalizePrereleaseIdentifier = (id: string): string | number => {
  * ```ts
  * import { SemVer } from "@effected/semver";
  *
- * const v = SemVer.of(1, 2, 3);
+ * const v = SemVer.make(1, 2, 3);
  * v.bump.patch().toString(); // => "1.2.4"
  * v.bump.minor().toString(); // => "1.3.0"
  * v.bump.prerelease("rc").toString(); // => "1.2.4-rc.0"
@@ -601,7 +647,7 @@ const normalizePrereleaseIdentifier = (id: string): string | number => {
  *
  * @public
  */
-export class SemVerBump {
+export class Bump {
 	constructor(private readonly v: SemVer) {}
 
 	/** Bump major (resets minor, patch, prerelease, build). */
@@ -660,7 +706,7 @@ export class SemVerBump {
 	 * is a defect rather than a typed failure.
 	 *
 	 * @param id - the prerelease identifier prefix (e.g. `"rc"`); when omitted, only the right-most numeric identifier is bumped
-	 * @returns the bumped {@link SemVer}
+	 * @returns the bumped {@link SemVer.SemVer}
 	 */
 	prerelease(id?: string): SemVer {
 		// Validate before any arithmetic, so a malformed identifier is never

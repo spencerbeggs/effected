@@ -8,10 +8,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-23T22:03:44Z
+  at: 2026-12-29T16:46:57Z
 x-okfit-integrity:
   generated:
-    body: 85a12f08f3eb5664
+    body: fd328143ee5c6081
   verified:
     by: human:spencer
     at: 2026-10-25T20:04:29Z
@@ -40,7 +40,7 @@ shipped and became unchangeable.
 The `*Format` concept class with total statics is the kit's naming
 convention. `formatToString` is the shared name for the bytes→bytes shape, so
 a consumer who has met one kit formatter has met them all
-(`packages/jsonc/src/JsoncFormatter.ts:56`, `packages/yaml/src/YamlFormat.ts:865`,
+(`packages/jsonc/src/JsoncFormat.ts`, `packages/yaml/src/YamlFormat.ts:865`,
 `packages/toml/src/TomlFormat.ts:819`, `packages/markdown/src/MarkdownFormat.ts:707`,
 `packages/package-json/src/PackageJsonFormat.ts:309`). A package-specific
 shape gets a package-specific name instead of being forced into the shared
@@ -64,7 +64,7 @@ is the guarantee a consumer is actually shopping for.
 
 ## Consequences
 
-A reader who has used `JsoncFormatter.formatToString` recognizes
+A reader who has used `JsoncFormat.formatToString` recognizes
 `YamlFormat.formatToString` on sight, and can predict that a package with a
 genuinely different shape (`package-json`) will diverge in the value-path
 name while keeping the shared text-path name. New format surfaces added to

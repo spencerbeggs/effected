@@ -4,7 +4,7 @@
 // request surface, and `WorkflowArtifact` reaches it through this module-private
 // carrier, as `GitHubRelease.uploadAsset` reaches the one in `uploads.ts`.
 
-import type { HttpBodyTooLargeError } from "@effected/http";
+import type * as ResponseBody from "@effected/http/ResponseBody";
 import type * as ByteSize from "effect/ByteSize";
 import type * as Effect from "effect/Effect";
 import type { GitHubError } from "../GitHubError.js";
@@ -14,7 +14,7 @@ export type Download = (
 	route: string,
 	params: Record<string, unknown>,
 	limit: ByteSize.ByteSize,
-) => Effect.Effect<Uint8Array, GitHubError | HttpBodyTooLargeError>;
+) => Effect.Effect<Uint8Array, GitHubError | ResponseBody.HttpBodyTooLargeError>;
 
 const DOWNLOAD: unique symbol = Symbol("@effected/github/download");
 

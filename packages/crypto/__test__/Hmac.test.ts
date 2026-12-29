@@ -3,8 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, layer } from "@effect/vitest";
 import { Effect, Exit, Layer, Redacted } from "effect";
 import { Mac, SecureRandom, WebCrypto } from "effect/crypto";
-import type { HmacAlgorithm } from "../src/Hmac.js";
-import { Hmac } from "../src/Hmac.js";
+import * as Hmac from "../src/Hmac.js";
 
 interface Vector {
 	readonly case: number;
@@ -32,7 +31,7 @@ const NoSubtle = Layer.fresh(Mac.layerWebCrypto).pipe(
 	Layer.provide([SecureRandom.layerWebCrypto, WebCrypto.layer({} as typeof globalThis.crypto)]),
 );
 
-const algorithms: ReadonlyArray<readonly [HmacAlgorithm, "sha256" | "sha512"]> = [
+const algorithms: ReadonlyArray<readonly [Hmac.Algorithm, "sha256" | "sha512"]> = [
 	["SHA-256", "sha256"],
 	["SHA-512", "sha512"],
 ];

@@ -13,4 +13,4 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.jsonc.JsoncFingerprint.canonicalize` | Info | sealed | `packages/jsonc/src/JsoncFingerprint.ts` |
 | `effected.jsonc.JsoncFingerprint.hash` | Info | sealed | `packages/jsonc/src/JsoncFingerprint.ts` |
 | `effected.jsonc.JsoncFingerprint.hashText` | Info | sealed | `packages/jsonc/src/JsoncFingerprint.ts` |
-| `effected.jsonc.JsoncModifier.modify` | Info | sealed | `packages/jsonc/src/JsoncModifier.ts` |
+| `effected.jsonc.JsoncModifier.modify` | Info | sealed | `packages/jsonc/src/JsoncFormat.ts` |

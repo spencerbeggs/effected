@@ -1,3 +1,10 @@
+/**
+ * The outcome of a three-way drift comparison, as `Fingerprint.decide`
+ * returns it, and its three cases.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
 
 /**

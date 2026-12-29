@@ -1,5 +1,5 @@
 import type { PeerDependencyRules, PnpmSettings, PnpmSettingsError, VersioningConfig } from "@effected/pnpm";
-import type { SemVer } from "@effected/semver";
+import type * as SemVer from "@effected/semver/SemVer";
 import type * as Option from "effect/Option";
 import type * as Result from "effect/Result";
 import { build } from "./internal/build.js";
@@ -213,7 +213,7 @@ export class PnpmSettingsCatalog {
 	 */
 	static convertDeprecated(
 		settings: Readonly<Record<string, unknown>>,
-		target: PnpmMajor | SemVer,
+		target: PnpmMajor | SemVer.SemVer,
 	): PnpmSettingsConversion {
 		return convertDeprecated(settings, target);
 	}

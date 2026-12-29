@@ -5,45 +5,70 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `ConstantTime` | Class | Comparison whose running time does not depend on where two values differ. | constant-time compare bytes or strings, timing-safe secret or mac equality |
-| `DriftApply` | Class | Apply the desired value: there is no baseline yet, or the desired value changed and the live value still matches what was last applied. | drift decision to apply desired config, no baseline or desired changed |
-| `DriftDecision` | Variable + TypeAlias | The outcome of a three-way drift comparison: `Apply`, `Unchanged` or `Drift`, as returned by `Fingerprint.decide`. | three-way drift outcome apply unchanged or drift, reconcile declared config against a remote |
-| `DriftDetected` | Class | Somebody else changed the resource: its live fingerprint no longer matches the one last applied. | drift decision, live resource changed out of band, carries applied and live fingerprints |
-| `DriftUnchanged` | Class | Leave the resource alone: the live value matches the baseline, and the desired value is the one that was applied. | drift decision to leave a resource alone, live matches applied and desired |
-| `Fingerprint` | Class | Stable fingerprints of JSON-shaped values, and the three-way drift decision built on them. | stable sha256 fingerprint of a json value, three-way drift detection applied live desired, canonical json text with sorted keys (stable json, canonicalizeResult) beside the digest |
-| `FingerprintDecideInput` | Interface | The three fingerprints `Fingerprint.decide` compares. | |
-| `FingerprintError` | Class | A value handed to `Fingerprint` has no canonical JSON form, so it cannot be fingerprinted. | handle a value with no canonical json form, bigint cycle map or class instance refused |
-| `Hash` | Class | Message digests over core's `Digest` service, taking the same messages and returning the same encodings as `Hmac.sign`. | digest a multi-part message, hash bytes to hex or base64, sha-256 sha-512 md5 |
-| `HashAlgorithm` | TypeAlias | The digest algorithms `Hash.digest` computes: every algorithm core's `Digest` service supports. | |
-| `HashDigestBytesOptions` | Interface | The input to `Hash.digest` for a raw-bytes digest. | |
-| `HashDigestOptions` | TypeAlias | The input to `Hash.digest`. | |
-| `HashDigestStringOptions` | Interface | The input to `Hash.digest` for an encoded-string digest. | |
-| `HashEncoding` | TypeAlias | How a digest is returned: the same encodings as `HmacEncoding`. | |
-| `HashInput` | Interface | What every digest takes: the algorithm and the message. | |
-| `HashMessage` | TypeAlias | A message to hash: bytes, a string, or a list of parts. | |
-| `HashStringEncoding` | TypeAlias | The string encodings of a digest: every `HashEncoding` but `bytes`. | |
-| `Hmac` | Class | HMAC sign and verify (RFC 2104) with SHA-256 or SHA-512, over core's `Mac` service. | compute or verify hmac-sha256 or sha512, redacted key, hex base64 base64url output, over core mac |
-| `HmacAlgorithm` | TypeAlias | The hash an HMAC is computed over. | |
-| `HmacEncoding` | TypeAlias | How an HMAC is returned, or how a received one is encoded. | |
-| `HmacInput` | Interface | What every HMAC operation takes: the hash, the key and the message. | |
-| `HmacKey` | TypeAlias | HMAC key material: raw bytes, or a `Redacted` string used as its UTF-8 bytes. | |
-| `HmacMessage` | TypeAlias | An HMAC message: bytes, a string, or a list of parts. | |
-| `HmacSignBytesOptions` | Interface | The input to `Hmac.sign` for a raw-bytes HMAC. | |
-| `HmacSignOptions` | TypeAlias | The input to `Hmac.sign`. | |
-| `HmacSignStringOptions` | Interface | The input to `Hmac.sign` for an encoded-string HMAC. | |
-| `HmacStringEncoding` | TypeAlias | The string encodings of an HMAC: every `HmacEncoding` but `bytes`. | |
-| `HmacVerifyBytesOptions` | Interface | The input to `Hmac.verify` for a signature held as raw bytes. | |
-| `HmacVerifyOptions` | TypeAlias | The input to `Hmac.verify`. | |
-| `HmacVerifyStringOptions` | Interface | The input to `Hmac.verify` for a signature held as an encoded string. | |
-| `HttpRedaction` | Class | Credential-free copies of core HTTP client values, for keeping as an error's `cause` or field. | scrub credentials from a kept http error cause, redact authorization cookie api key headers, redact url userinfo token query, safe HttpClientError request response copy for logs |
-| `SecretInput` | TypeAlias | Secret material for `ConstantTime.secretsEqual`: bytes, a string, or a `Redacted` string. | |
-| `Sha256Hex` | Variable + TypeAlias | A SHA-256 digest as 64 hexadecimal digits in lower case, with no algorithm prefix. | validate a sha-256 hex digest, 64 hex digits, accept upper case and lowercase it, branded checksum schema |
-| `SigV4` | Class | AWS Signature Version 4 request signing, for S3 and S3-compatible stores such as R2, MinIO and Spaces. | sign an aws or s3-compatible request, sigv4 authorization header, signing key |
-| `SigV4Canonical` | Interface | The canonical form of a request, as `SigV4.canonicalize` returns it. | |
-| `SigV4Credentials` | Interface | The access key, optional session token and scope a signature needs. | |
-| `SigV4EncodingError` | Class | A SigV4 request component holds a lone UTF-16 surrogate, so it cannot be percent-encoded or signed. | sigv4 refused a lone surrogate in a path, query, header or method |
-| `SigV4PathError` | Class | A SigV4 request path holds a segment that is exactly `.` or `..`, so it cannot be sent as signed. | handle an s3 key or sigv4 path with a dot segment that a url would collapse |
-| `SigV4Request` | Interface | One request to sign. | |
-| `SigV4Signed` | Interface | What `SigV4.sign` returns: the headers to send and the request target they were signed for. | |
-| `StableJson` | Class | One canonical JSON text per JSON value: sorted keys, no whitespace, and nothing that two different values could share. For an identity, a cache key or a digest input. | canonical json text with sorted keys (stable json) for an identity, cache key or digest input, undefined members dropped, date class instance and non-finite numbers refused, depth cap; not a file formatter, keys sorted where schemastore CanonicalJson keeps insertion order |
-| `StableJsonError` | Class | A value handed to `StableJson.encode` has no stable JSON text. | handle a value with no stable canonical json text, where it sits and what was found |
+| `ConstantTime` | Namespace | Comparison whose running time does not depend on where two values differ. | compare in constant time, no timing leak |
+| `ConstantTime.SecretInput` | TypeAlias | Secret material for `secretsEqual`: bytes, a string, or a `Redacted` string. | |
+| `ConstantTime.equal` | Function | Whether `a` and `b` hold the same bytes. | constant-time compare bytes or strings, timing-safe mac or digest equality |
+| `ConstantTime.secretsEqual` | Function | Whether two secrets are equal, compared through their HMACs under a fresh random key. | timing-safe secret equality, compare a shared secret or api key without leaking its length |
+| `DriftDecision` | Namespace | The outcome of a three-way drift comparison, as `Fingerprint.decide` returns it, and its three cases. | drift outcome of a declared resource |
+| `DriftDecision.DriftApply` | Class | Apply the desired value: there is no baseline yet, or the desired value changed and the live value still matches what was last applied. | drift decision to apply desired config, no baseline or desired changed |
+| `DriftDecision.DriftDecision` | Variable + TypeAlias | The outcome of a three-way drift comparison: `Apply`, `Unchanged` or `Drift`, as returned by `Fingerprint.decide`. | three-way drift outcome apply unchanged or drift, reconcile declared config against a remote |
+| `DriftDecision.DriftDetected` | Class | Somebody else changed the resource: its live fingerprint no longer matches the one last applied. | drift decision, live resource changed out of band, carries applied and live fingerprints |
+| `DriftDecision.DriftUnchanged` | Class | Leave the resource alone: the live value matches the baseline, and the desired value is the one that was applied. | drift decision to leave a resource alone, live matches applied and desired |
+| `Fingerprint` | Namespace | Stable fingerprints of JSON-shaped values, and the three-way drift decision built on them. | stable fingerprint of a json value for drift detection |
+| `Fingerprint.DecideInput` | Interface | The three fingerprints `decide` compares. | |
+| `Fingerprint.FingerprintError` | Class | A value handed to `Fingerprint` has no canonical JSON form, so it cannot be fingerprinted. | handle a value with no canonical json form, bigint cycle map or class instance refused |
+| `Fingerprint.canonicalizeResult` | Function | The canonical JSON text a fingerprint is computed over, synchronously. | canonical json text with sorted keys (stable json) that a fingerprint hashes, explain a drift report |
+| `Fingerprint.decide` | Function | Decide what to do with a resource from three fingerprints: the one last applied, the live one, and the desired one. | three-way drift detection, compare applied live and desired fingerprints |
+| `Fingerprint.fromUnknown` | Function | The fingerprint of a JSON-shaped value: the lowercase SHA-256 hex digest of its canonical JSON text. | stable sha256 fingerprint of a json value, detect a config change |
+| `Hmac` | Namespace | HMAC sign and verify (RFC 2104) with SHA-256 or SHA-512, over core's `Mac` service. | hmac-sha256 or sha512 with a redacted key, over core mac |
+| `Hmac.Algorithm` | TypeAlias | The hash an HMAC is computed over. | |
+| `Hmac.Encoding` | TypeAlias | How an HMAC is returned, or how a received one is encoded. | |
+| `Hmac.Input` | Interface | What every HMAC operation takes: the hash, the key and the message. | |
+| `Hmac.Key` | TypeAlias | HMAC key material: raw bytes, or a `Redacted` string used as its UTF-8 bytes. | |
+| `Hmac.Message` | TypeAlias | An HMAC message: bytes, a string, or a list of parts. | |
+| `Hmac.SignBytesOptions` | Interface | The input to `sign` for a raw-bytes HMAC. | |
+| `Hmac.SignOptions` | TypeAlias | The input to `sign`. | |
+| `Hmac.SignStringOptions` | Interface | The input to `sign` for an encoded-string HMAC. | |
+| `Hmac.StringEncoding` | TypeAlias | The string encodings of an HMAC: every `Encoding` but `bytes`. | |
+| `Hmac.VerifyBytesOptions` | Interface | The input to `verify` for a signature held as raw bytes. | |
+| `Hmac.VerifyOptions` | TypeAlias | The input to `verify`. | |
+| `Hmac.VerifyStringOptions` | Interface | The input to `verify` for a signature held as an encoded string. | |
+| `Hmac.sign` | Function | Compute the HMAC of `message` under `key`. | compute hmac-sha256 or sha512, hex base64 base64url output, sign a multi-part message |
+| `Hmac.verify` | Function | Whether `signature` is the HMAC of `message` under `key`. | verify an hmac signature in constant time, hex base64 or base64url signature |
+| `HttpRedaction` | Namespace | Credential-free copies of core HTTP client values, for keeping as an error's `cause` or field. | scrub credentials from http values before they are logged or kept |
+| `HttpRedaction.cause` | Function | Sanitize a value about to be kept as a `cause`: an `HttpClientError`, one of its reasons, a request or a response becomes its redacted copy, and a `SyntaxError`, which `JSON.parse` throws with a piece of its input in the message, becomes one that quotes nothing. Anything else — a `SchemaError`, a kit error, a plain `Error`, a string — is returned unchanged, by identity, so the call is safe at a site whose cause is only sometimes an HTTP value. | scrub credentials from a kept http error cause, safe HttpClientError copy for logs, json parse error that quotes no body |
+| `HttpRedaction.error` | Function | A copy of an `HttpClientError` whose request, response and nested cause are all redacted copies. Its `_tag`, reason `_tag`, status and message shape are unchanged. | redacted copy of an HttpClientError |
+| `HttpRedaction.isSensitiveHeader` | Function | Whether a header name carries a credential (case-insensitive). | check whether a header name carries a credential, authorization cookie api key token headers |
+| `HttpRedaction.request` | Function | A copy of a request with sensitive header and query values redacted, the URL redacted (see `url`), and the body and the separate `hash` dropped. | copy of an http request with authorization, cookie and api key headers redacted |
+| `HttpRedaction.response` | Function | A body-less copy of a response: its status, its redacted final URL, its headers minus `set-cookie` and `cookie` with sensitive values redacted, and a redacted copy of its request. | body-less copy of an http response with cookies and credentials dropped |
+| `HttpRedaction.text` | Function | Free text with every embedded URL redacted as `url` does and every `Bearer`, `Basic` or `token` credential replaced. | redact bearer tokens and url credentials inside free text or an error message |
+| `HttpRedaction.url` | Function | A URL with its userinfo and sensitive query (and query-shaped fragment) values replaced by `REDACTED`; every other character is preserved. | redact url userinfo and token query parameters |
+| `MessageDigest` | Namespace | Message digests over core's `Digest` service, taking the same messages and returning the same encodings as `Hmac.sign`. | hash a message in memory, checksum bytes |
+| `MessageDigest.Algorithm` | TypeAlias | The digest algorithms `digest` computes: every algorithm core's `Digest` service supports. | |
+| `MessageDigest.BytesOptions` | Interface | The input to `digest` for a raw-bytes digest. | |
+| `MessageDigest.Encoding` | TypeAlias | How a digest is returned: the same encodings as `Hmac.Encoding`. | |
+| `MessageDigest.Input` | Interface | What every digest takes: the algorithm and the message. | |
+| `MessageDigest.Message` | TypeAlias | A message to hash: bytes, a string, or a list of parts. | |
+| `MessageDigest.Options` | TypeAlias | The input to `digest`. | |
+| `MessageDigest.StringEncoding` | TypeAlias | The string encodings of a digest: every `Encoding` but `bytes`. | |
+| `MessageDigest.StringOptions` | Interface | The input to `digest` for an encoded-string digest. | |
+| `MessageDigest.digest` | Function | Compute the digest of `message`. | digest a multi-part message, hash bytes to hex or base64, sha-256 sha-512 md5 |
+| `Sha256Hex` | Namespace | The schema of a SHA-256 digest written as lower-case hexadecimal, decoded from either case. Pure: it computes no digest and needs no service. | sha-256 checksum as hex text |
+| `Sha256Hex.Sha256Hex` | Variable + TypeAlias | A SHA-256 digest as 64 hexadecimal digits in lower case, with no algorithm prefix. | validate a sha-256 hex digest, 64 hex digits, accept upper case and lowercase it, branded checksum schema |
+| `SigV4` | Namespace | AWS Signature Version 4 request signing, for S3 and S3-compatible stores such as R2, MinIO and Spaces. | aws signature version 4 request signing |
+| `SigV4.Canonical` | Interface | The canonical form of a request, as `canonicalize` returns it. | |
+| `SigV4.Credentials` | Interface | The access key, optional session token and scope a signature needs. | |
+| `SigV4.EMPTY_PAYLOAD_HASH` | Variable | The hex SHA-256 of an empty body: the payload hash of every GET, HEAD and list request. | sha-256 of an empty body, payload hash of a get or head |
+| `SigV4.Request` | Interface | One request to sign. | |
+| `SigV4.SigV4EncodingError` | Class | A SigV4 request component holds a lone UTF-16 surrogate, so it cannot be percent-encoded or signed. | sigv4 refused a lone surrogate in a path, query, header or method |
+| `SigV4.SigV4PathError` | Class | A SigV4 request path holds a segment that is exactly `.` or `..`, so it cannot be sent as signed. | handle an s3 key or sigv4 path with a dot segment that a url would collapse |
+| `SigV4.Signed` | Interface | What `sign` returns: the headers to send and the request target they were signed for. | |
+| `SigV4.UNSIGNED_PAYLOAD` | Variable | The payload hash that signs no body, for streamed or presigned uploads. | sign a streamed upload without hashing its body |
+| `SigV4.canonicalize` | Function | The canonical request and the headers it covers. | canonical request and signed headers of a sigv4 request, pin against aws test vectors |
+| `SigV4.encodePath` | Function | Percent-encode a path one segment at a time, keeping the slashes. | percent-encode an s3 key or path one segment at a time |
+| `SigV4.sign` | Function | Sign a request, returning the headers to send and the target they cover. | sign an aws or s3-compatible request, sigv4 authorization header |
+| `SigV4.signingKey` | Function | Derive the signing key: four nested HMAC-SHA256s over the date, region, service and the literal `aws4_request`. | derive the sigv4 signing key |
+| `StableJson` | Namespace | One canonical JSON text per JSON value: sorted keys, no whitespace, and nothing that two different values could share. For an identity, a cache key or a digest input. | one canonical json text per value |
+| `StableJson.MAX_DEPTH` | Variable | How deep a value may sit, counting the root as 0: 256. | nesting cap of the stable json text |
+| `StableJson.StableJsonError` | Class | A value handed to `StableJson.encodeResult` has no stable JSON text. | handle a value with no stable canonical json text, where it sits and what was found |
+| `StableJson.encodeResult` | Function | The stable JSON text of a value, or why it has none. | canonical json text with sorted keys (stable json) for an identity, cache key or digest input, undefined members dropped, date class instance and non-finite numbers refused, depth cap; not a file formatter, keys sorted where schemastore CanonicalJson keeps insertion order |

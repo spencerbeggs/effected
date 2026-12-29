@@ -64,7 +64,7 @@ it("the root never reaches the optional markdown peers", () => {
 		ModuleGraph.walk(fileURLToPath(new URL(entry, import.meta.url)), { extension: ".ts" });
 	const root = walk("../src/index.ts");
 	assert.isAbove(root.modules.length, 5);
-	assert.include(root.packages, "@effected/semver");
+	assert.include(root.packages, "@effected/semver/Range");
 	assert.isFalse(root.packages.some((specifier) => specifier.startsWith("@effected/markdown")));
 	assert.include(walk("../src/lint.ts").packages, "@effected/markdown-lint");
 });

@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T16:50:11Z
 x-okfit-integrity:
   generated:
-    body: b7693c49ff412d33
+    body: 45b890b93d0a8bf2
 ---
 
 # Sync-primitive policy
@@ -99,7 +99,7 @@ The rule holds even where the `Effect` twin is not merely a span.
 so its synchronous twin is not a free derivation — it takes the digest from
 the caller — and the accuracy argument above does not strictly apply, since
 the `Effect` form really is the effectful one. It is still spelled
-`hashResult` (`packages/jsonc/src/JsoncFingerprint.ts:648`), on the
+`hashResult` (`packages/jsonc/src/JsoncFingerprint.ts:640`), on the
 precedent and naming-collision arguments: `Result` is what the kit's readers
 have been taught to look for, and `*Sync` would still collide with the
 workspaces meaning. A sync twin that needs the caller to supply the platform
