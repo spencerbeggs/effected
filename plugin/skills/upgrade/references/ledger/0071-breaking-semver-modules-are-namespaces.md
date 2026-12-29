@@ -15,6 +15,7 @@ exclude: ["*.md"]
 - The members every `Schema.Class` supplies stay on the class: `Range.Range.make({ sets })`, `SemVer.SemVer.pipe(...)`, `SemVer.SemVer.fields`.
 - `SemVer.of(1, 2, 3)` is `SemVer.make(1, 2, 3)`. The old `SemVer.make({ major, minor, patch, prerelease, build })` is `SemVer.SemVer.make({ ... })`. Change the second before the first, or the two look alike.
 - Each error's fields, message and `_tag` are unchanged, so `Effect.catchTag("InvalidVersionError", ...)` stays as it is. The messages a bump throws still begin with `SemVerBump`.
+- No pattern finds `RangeOptions`, `ComparatorSet` or `VersionNotFoundError` alone on a line of an import of several lines, because other packages use those names too. Nor does one find a flat name read through a namespace import of the root or a dynamic `import("@effected/semver")`. After `import * as S from "@effected/semver"`, the old `S.InvalidVersionError` is `S.SemVer.InvalidVersionError`, and `S.SemVer.of(1, 2, 3)` is `S.SemVer.make(1, 2, 3)`. Nor does one find a line of an import of several lines that holds several names, such as `InvalidVersionError, InvalidRangeError,` or `Range, SemVerBump } from "@effected/semver";`. The typecheck reports them all.
 - In a file that also uses the DOM's own `Range`, import the namespace under another name.
 - Where another entry names one of the old types or errors, write the new name.
 - Under esbuild, import the module subpath to drop the members you do not use.

@@ -55,7 +55,7 @@ export class InvalidScheduleDateError extends Schema.TaggedError<InvalidSchedule
 /**
  * The parts of a version that decide which release line it belongs to.
  *
- * Structural, so a `SemVer` satisfies it without this module naming one.
+ * Structural, so a `SemVer.SemVer` satisfies it without this module naming one.
  *
  * @public
  */

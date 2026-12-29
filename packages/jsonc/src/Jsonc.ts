@@ -226,7 +226,8 @@ export interface BoundCodec<T, RD = never, RE = never> {
  * line feed and the carriage return. Any other character there, a no-break
  * space, U+2028 or U+2029 among them, is an `InvalidCharacter` error at its
  * position. One leading byte order mark (U+FEFF) is skipped, and a second one
- * is refused.
+ * is refused. A `//` comment ends at a line feed, a carriage return, U+2028 or
+ * U+2029, and U+2028 or U+2029 there is refused as well.
  *
  * @remarks
  * {@link Jsonc.parse} is defined in terms of this function; the two never
@@ -287,7 +288,7 @@ export const parse = Effect.fn("effected.jsonc.Jsonc.parse")(
 );
 
 /**
- * Parse JSONC into an immutable {@link JsoncNode} AST, synchronously,
+ * Parse JSONC into an immutable {@link JsoncNode.JsoncNode} AST, synchronously,
  * returning a `Result` instead of an `Effect`. `Option.none()` for empty
  * input (with `allowEmptyContent`); the aggregate {@link Jsonc.JsoncParseError}
  * for malformed input. Pure — parsing is fundamentally synchronous, so
@@ -338,7 +339,7 @@ export function parseTreeResult(
 }
 
 /**
- * Parse JSONC into an immutable {@link JsoncNode} AST. `Option.none()` for
+ * Parse JSONC into an immutable {@link JsoncNode.JsoncNode} AST. `Option.none()` for
  * empty input (with `allowEmptyContent`); the aggregate
  * {@link Jsonc.JsoncParseError} for malformed input. Defined in terms of
  * {@link Jsonc.parseTreeResult} — synchronous callers can use that variant

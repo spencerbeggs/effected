@@ -148,10 +148,10 @@ export const toEngineOptions = (o?: GlobPatternOptions): EngineOptions => ({
 	...(o?.maxExtglobRecursion !== undefined && { maxExtglobRecursion: o.maxExtglobRecursion }),
 });
 
-// The options a pattern built without any carries: `make`, decode and a `GlobSet` member.
+// The options a pattern built without any carries: `make`, decode and a member of a `GlobSet.GlobSet`.
 const NO_OPTIONS = GlobPatternOptions.make({});
 
-// The effective options as a canonical record for `GlobPattern.key`: every option at its default dropped, the rest
+// The effective options as a canonical record for a pattern's `key`: every option at its default dropped, the rest
 // in name order. Each row reads one option's effective value and names its default; the `Record` over
 // `keyof EngineOptions` makes a new option a compile error here until it has a row. Only `"win32"` is a platform the
 // engine reads (every other is POSIX), and only there does `windowsNoMagicRoot` matter, defaulting to `nocase`.

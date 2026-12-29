@@ -5,7 +5,7 @@
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org/)
 
-Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas. `SemVer.SemVer`, `Comparator.Comparator` and `Range.Range` are `Schema.Class`es, so a version is a validated value with methods on it rather than a string you re-parse at every call site, and each module has a `FromString` codec that decodes the canonical form and encodes back to it. Parsing is strict: no `v` prefix, no `=` prefix, no leading zeros on numeric identifiers, no partially consumed input. Every failure is a tagged error carrying the offending string and the character position where the grammar gave up. Its one runtime dependency is `@effected/telemetry`, which itself depends only on `effect`, and there is no IO.
+Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas. `SemVer.SemVer`, `Range.Range`, `Comparator.Comparator` and `VersionSpecifier.VersionSpecifier` are `Schema.Class`es, so a version is a validated value with methods on it rather than a string you re-parse at every call site, and each of those four modules has a `FromString` codec that decodes the canonical form and encodes back to it. Parsing is strict: no `v` prefix, no `=` prefix, no leading zeros on numeric identifiers, no partially consumed input. Every failure is a tagged error carrying the offending string and the character position where the grammar gave up. Its one runtime dependency is `@effected/telemetry`, which itself depends only on `effect`, and there is no IO.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, built on stable
 > Effect v4 (`effect` `~4.1.0`) and still in `0.x` development. Stable Effect
@@ -77,7 +77,7 @@ console.log(Effect.runSync(program));
 // => ["1.3.0", true, false]
 ```
 
-Instance methods are the canonical API: compare with `a.gt(b)`, `a.compare(b)`, `range.filter(versions)`. Operations with no instance counterpart are functions of the module, and those that take two arguments are dual, so `Range.satisfies(version, range)` and `version.pipe(Range.satisfies(range))` both typecheck and mean the same thing. For a data-last comparison, derive one from `SemVer.Order`: `Arr.filter(versions, Order.isGreaterThan(SemVer.Order)(floor))`.
+Instance methods are the canonical API: compare with `a.gt(b)`, `a.compare(b)`, `range.filter(versions)`. Operations with no instance counterpart are functions of the module, and those that take two values are dual, so `Range.satisfies(version, range)` and `version.pipe(Range.satisfies(range))` both typecheck and mean the same thing. Two are plain and take their arguments data-first only: `SemVer.groupBy(versions, strategy)` and `VersionDiff.between(a, b)`. For a data-last comparison, derive one from `SemVer.Order`: `Arr.filter(versions, Order.isGreaterThan(SemVer.Order)(floor))`.
 
 ## Versions
 

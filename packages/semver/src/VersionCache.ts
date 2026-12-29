@@ -83,12 +83,12 @@ export interface Shape {
 	/**
 	 * The highest cached version satisfying a range. Fails with
 	 * {@link VersionCache.UnsatisfiedRangeError} when none match. Prereleases match the
-	 * way the range was parsed to: see `RangeOptions.includePrerelease`.
+	 * way the range was parsed to: see `Range.RangeOptions.includePrerelease`.
 	 */
 	readonly resolve: (range: Range.Range) => Effect.Effect<SemVer.SemVer, UnsatisfiedRangeError>;
 	/**
-	 * Parse a range expression with `options` (see `RangeOptions`) and resolve
-	 * it. Fails with {@link Range.InvalidRangeError} when `input` does not parse, or
+	 * Parse a range expression with `options` (see `Range.RangeOptions`) and
+	 * resolve it. Fails with {@link Range.InvalidRangeError} when `input` does not parse, or
 	 * {@link VersionCache.UnsatisfiedRangeError} when it parses but nothing matches.
 	 */
 	readonly resolveString: (

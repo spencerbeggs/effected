@@ -4,10 +4,10 @@
 // is no public tokenizer surface.
 // Reference: Microsoft's jsonc-parser scanner design (MIT).
 //
-// Line/character tracking is intentionally dropped here: the `Jsonc` facade
-// derives `line`/`character` from a token `offset` against the source text
-// when it materializes a `Jsonc.ParseErrorDetail`, so the scanner only needs
-// to track byte offsets.
+// Line/character tracking is intentionally dropped here: `toDetails` in
+// `internal/parseErrorDetail.ts` derives `line`/`character` from a token
+// `offset` against the source text when it materializes a
+// `Jsonc.ParseErrorDetail`, so the scanner only needs to track offsets.
 
 /** Token kinds produced by the scanner. Internal — not a public vocabulary. */
 export type SyntaxKind =

@@ -35,8 +35,8 @@ const OPERATORS = [">=", "<=", "^", "~", ">", "<", "="] as const;
 
 /**
  * A dependency specifier that is one operator and one complete version:
- * `1.2.3`, `^1.2.3`, `~1.2.3`, `>=1.2.3`, and so on. Unlike a `Range`, it
- * keeps the operator as written (a caret stays a caret) and refuses anything
+ * `1.2.3`, `^1.2.3`, `~1.2.3`, `>=1.2.3`, and so on. Unlike a
+ * `Range.Range`, it keeps the operator as written (a caret stays a caret) and refuses anything
  * compound, partial or padded, so a caller can rewrite the version without
  * ever dropping part of a range.
  *

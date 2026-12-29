@@ -8,7 +8,7 @@
 import { formatComparator } from "./grammar.js";
 import type { ComparatorParts } from "./order.js";
 
-/** The fields of a comparator the set rules read; both `ComparatorParts` and a `Comparator` have them. */
+/** The fields of a comparator the set rules read; both `ComparatorParts` and a `Comparator.Comparator` have them. */
 interface ComparatorLike {
 	readonly operator: string;
 	readonly version: {

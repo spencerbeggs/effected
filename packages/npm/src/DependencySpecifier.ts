@@ -298,7 +298,7 @@ const fromString: Schema.Codec<ClassifiedSpecifier, string> = Schema.String.pipe
 export interface DependencySpecifierStatics {
 	/** Classify a specifier into a single protocol; `"unknown"` for unrecognized input. */
 	readonly protocolOf: (value: string) => DependencyProtocol;
-	/** Parse the specifier as a semver `Range`, `None` when it is not a range. Pure. */
+	/** Parse the specifier as a semver `Range.Range`, `None` when it is not a range. Pure. */
 	readonly parseRange: (value: string) => Option.Option<Range.Range>;
 	/** Whether the specifier is a parseable semver range. */
 	readonly isRange: (value: string) => boolean;

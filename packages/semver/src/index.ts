@@ -3,7 +3,8 @@
  *
  * Domain classes carry their own behavior: instance methods are the canonical
  * API, and each class doubles as its schema. An operation that needs no
- * instance is a function beside the class, dual where it takes two values.
+ * instance is a function beside the class, dual where it takes two values. Two
+ * are plain: `SemVer.groupBy` and `VersionDiff.between`.
  * `SemVer.FromString`, `Range.FromString`, `Comparator.FromString` and
  * `VersionSpecifier.FromString` transform to and from the canonical strings.
  *

@@ -13,6 +13,7 @@ exclude: ["*.md"]
 - Calls such as `ResponseBody.readLimited(response, { maxBytes })`, `HttpMetrics.instrument(client, instruments)` and `HttpTracing.withoutPropagation(client)` keep their spelling. None of the three is a class any more, so code that uses one as a type does not compile.
 - The two error classes and the types are members of a namespace, per the table below. Their fields, their messages and each `_tag` are unchanged, so `Effect.catchTag("HttpBodyTooLargeError", ...)` stays as it is.
 - Where another entry names one of the old types or errors, write the new name.
+- No pattern finds a flat name read through a namespace import of the root or a dynamic `import("@effected/http")`. After `import * as Http from "@effected/http"`, the old `Http.HttpBodyTooLargeError` is `Http.ResponseBody.HttpBodyTooLargeError`. Nor does one find a line of an import of several lines that holds several names, such as `HttpBodyTooLargeError, HttpBodyDecodeError,` or `ResponseBody, HttpInstruments } from "@effected/http";`. The typecheck reports them all.
 - Under esbuild, import the module subpath to drop the members you do not use.
 - Rename:
 

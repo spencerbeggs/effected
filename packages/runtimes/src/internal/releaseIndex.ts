@@ -1,6 +1,6 @@
 // The release index: releases plus the provenance of the load that produced them.
 //
-// Generic over any release carrying a `SemVer`, so one implementation serves
+// Generic over any release carrying a `SemVer.SemVer`, so one implementation serves
 // Node, Bun and Deno.
 //
 // - **Provenance** (`"api"` or `"cache"`) is part of the index's state, set by

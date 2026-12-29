@@ -136,7 +136,7 @@ export interface PackageManagerInstallArgumentsOptions {
  * A corepack package-manager pin: the `<name>@<version>[+<integrity>]` triple
  * (e.g. `pnpm@11.17.0+sha512.abc…`), independent of any `package.json` field.
  *
- * `version` is an exact `@effected/semver` `SemVer` — prerelease versions are
+ * `version` is an exact `@effected/semver` `SemVer.SemVer` — prerelease versions are
  * pinnable (`pnpm@10.0.0-rc.1` is a valid pin), ranges, partial versions and
  * dist-tags are not, and build metadata is impossible by grammar: the first
  * `+` after the version always begins the integrity component, so

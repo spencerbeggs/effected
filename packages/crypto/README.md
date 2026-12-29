@@ -50,6 +50,8 @@ import { Hmac, SigV4 } from "@effected/crypto";
 
 The package exports one namespace per module: `ConstantTime`, `DriftDecision`, `Fingerprint`, `Hmac`, `HttpRedaction`, `MessageDigest`, `Sha256Hex`, `SigV4` and `StableJson`. A type, an error and a function are all members of the module that owns them, as `SigV4.Credentials` and `SigV4.SigV4PathError`. The `Sha256Hex` and `DriftDecision` schemas sit under their module's own name: `Sha256Hex.Sha256Hex`, `DriftDecision.DriftDecision`.
 
+`StableJson.encode` writes one canonical JSON text per JSON value, for an identity, a cache key or a digest input. It is stricter than the text `Fingerprint` hashes: a value that text would coerce, such as a `Date`, is refused.
+
 Rolldown drops the members you do not use from a root import. Under esbuild, import the module subpath (`import * as Hmac from "@effected/crypto/Hmac"`) to get the same.
 
 ## What to provide
@@ -62,7 +64,7 @@ The keyed and hashing operations require core services in `R`, which you provide
 | `SigV4.sign` | `Mac.Mac` and `Digest.Digest` |
 | `MessageDigest.digest`, `SigV4.canonicalize`, `Fingerprint.fromUnknown` | `Digest.Digest` |
 
-`ConstantTime.equal`, `SigV4.encodePath`, `Fingerprint.decide`, `Fingerprint.canonicalizeResult` and every `HttpRedaction` function are pure and need nothing.
+`ConstantTime.equal`, `SigV4.encodePath`, `Fingerprint.decide`, `Fingerprint.canonicalizeResult`, `StableJson.encode` and every `HttpRedaction` function are pure and need nothing.
 
 | Service | Any WebCrypto runtime (Workers included) | Node |
 | --- | --- | --- |

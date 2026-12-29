@@ -1,7 +1,7 @@
 // The located workspace member: a package.json projection plus where it lives.
 //
 // Deliberately a TOLERANT projection rather than `@effected/package-json`'s
-// `Package` — that model requires a `PackageName` and a strict `SemVer`, so a
+// `Package` — that model requires a `PackageName` and a strict `SemVer.SemVer`, so a
 // single member with a non-semver version would fail discovery for the whole
 // repo. The strict model is one method away (`manifest()`), so nothing is
 // duplicated semantically: `WorkspacePackage` is a *located member*, `Package`

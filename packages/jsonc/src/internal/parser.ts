@@ -565,7 +565,7 @@ export const parseValue = (text: string, flags: ParseFlags): ParseValueResult =>
 	return { value, errors };
 };
 
-/** Parse into a {@link JsoncNode} AST, recovering from and collecting every error. */
+/** Parse into a {@link JsoncNode.JsoncNode} AST, recovering from and collecting every error. */
 export const parseTree = (text: string, flags: ParseFlags): ParseTreeResult => {
 	const { root, errors } = run(text, flags, true);
 	return { root, errors };

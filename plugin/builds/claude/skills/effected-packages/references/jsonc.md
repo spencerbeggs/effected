@@ -70,7 +70,7 @@ None exported.
 
 ## Gotchas
 
-- Only the space, tab, line feed and carriage return count as white space between tokens. A no-break space, vertical tab, form feed, U+2028 or U+2029 there, or a second byte order mark, is an `InvalidCharacter` error at its position; one leading mark is skipped. `JsoncFormat.format` replaces such a character when it rewrites the gap holding it, so formatting can repair a refused file. `JsoncFormat.modify` leaves it in place.
+- Only the space, tab, line feed and carriage return count as white space between tokens. A no-break space, vertical tab, form feed, U+2028 or U+2029 there, or a second byte order mark, is an `InvalidCharacter` error at its position; one leading mark is skipped. A `//` comment ends at U+2028 or U+2029 as it does at a line break, and that character is then refused. `JsoncFormat.format` replaces such a character when it rewrites the gap holding it, so formatting can repair a refused file. `JsoncFormat.modify` leaves one in place outside the span it replaces.
 - `Jsonc.schemaFromString(Target, options)` returns a FRESH schema per call, and v4 derivation caches by reference — bind the produced schema to a `const`; use `Jsonc.FromString` for `unknown` under the default options.
 - `allowTrailingComma` defaults to `true`.
 - `equals`/`equalsValue` return `false` whenever either side has parse errors — malformed input is never equal to anything, including itself.

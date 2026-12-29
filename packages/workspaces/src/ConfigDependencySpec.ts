@@ -88,7 +88,7 @@ const specVersion = SemVer.SemVer.pipe(
  * is not an SRI hash fails with `reason: "integrity"` rather than falling back
  * to build-metadata parsing.
  *
- * `version` is `@effected/semver`'s `SemVer`: prerelease versions are
+ * `version` is `@effected/semver`'s `SemVer.SemVer`: prerelease versions are
  * accepted, ranges (`^0.11.1`), partial versions, dist-tags, a `v` prefix and
  * padded values are not.
  *

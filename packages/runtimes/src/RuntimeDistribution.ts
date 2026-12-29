@@ -114,7 +114,7 @@ export class RuntimeHost extends Schema.Class<RuntimeHost>("RuntimeHost")({
  * @remarks
  * `version` is a strict SemVer 2.0.0 version, without a `v` prefix, as a
  * resolver's `ResolvedVersions.latest` returns it, or an already parsed
- * `SemVer`. A {@link RuntimeHost} spreads into the other two fields.
+ * `SemVer.SemVer`. A {@link RuntimeHost} spreads into the other two fields.
  *
  * @public
  */
