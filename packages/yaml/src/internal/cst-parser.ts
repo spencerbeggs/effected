@@ -1040,7 +1040,9 @@ function parseDocument(state: ParserState): CstNode {
 		const token = peek(state);
 		if (!token) break;
 
-		if (token.kind === "directive") {
+		// A byte order mark belongs to the document it opens (YAML 1.2 §9.1.1):
+		// ending the prefix at it would read an empty document before a `---`.
+		if (token.kind === "directive" || token.kind === "byte-order-mark") {
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
 			continue;
@@ -1139,12 +1141,12 @@ function parseDocument(state: ParserState): CstNode {
 }
 
 /**
- * Find the next non-trivia token without consuming.
+ * Find the next token that is neither trivia nor a byte order mark, without consuming.
  */
 function findNextNonTrivia(state: ParserState): YamlToken | undefined {
 	for (let i = state.pos; i < state.tokens.length; i++) {
 		const t = state.tokens[i];
-		if (t && !isTrivia(t)) return t;
+		if (t && !isTrivia(t) && t.kind !== "byte-order-mark") return t;
 	}
 	return undefined;
 }

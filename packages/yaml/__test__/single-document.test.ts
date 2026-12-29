@@ -97,6 +97,28 @@ describe("reading one document from a stream of several", () => {
 		}
 	});
 
+	it("a byte order mark ahead of the document marker adds no document", () => {
+		const marked = [
+			"\uFEFF---\na: 1\n",
+			"\uFEFF---\r\na: 1\r\n",
+			"\uFEFF\n---\na: 1\n",
+			"\uFEFF# c\n---\na: 1\n",
+			"# c\n\uFEFF---\na: 1\n",
+			"\uFEFF%YAML 1.2\n---\na: 1\n",
+		];
+		for (const text of marked) {
+			const why = JSON.stringify(text);
+			assert.deepStrictEqual(Result.getOrThrow(Yaml.parseResult(text)), { a: 1 }, why);
+			assert.deepStrictEqual(Result.getOrThrow(Yaml.parseAllResult(text)), [{ a: 1 }], why);
+			assert.deepStrictEqual(Result.getOrThrow(YamlDocument.parseResult(text)).errors, [], why);
+			const formatted = YamlFormat.formatToString(text);
+			assert.deepStrictEqual(Result.getOrThrow(Yaml.parseAllResult(formatted)), [{ a: 1 }], JSON.stringify(formatted));
+		}
+		const stream = "\uFEFF---\na: 1\n...\n\uFEFF---\nb: 2\n";
+		assert.deepStrictEqual(Result.getOrThrow(Yaml.parseAllResult(stream)), [{ a: 1 }, { b: 2 }]);
+		assert.include(failureOf(Yaml.parseResult(stream)).message, "found 2");
+	});
+
 	it("the linter and the formatter still take a stream", () => {
 		const text = "a:  1\n---\nb:  2\n";
 		const found = YamlLint.run(text, YamlLint.builtins, YamlLintConfig.default);
