@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: "@effected/jsonc evaluated against core Jsonc"
-description: "Proposed: keep @effected/jsonc as it is, because core's effect/encoding/Jsonc only reads a value and has no editing, formatting, node tree or fingerprint; the price is 3.5 times the code and 3 times the reading time, and the kit wrongly refuses U+2028 in a string."
+description: "Proposed: keep @effected/jsonc as it is, because core's effect/encoding/Jsonc only reads a value and has no editing, formatting, node tree or fingerprint; the price is 3.5 times the code and 3 times the reading time, and the kit has a defect with U+2028 and U+2029 in a string: it refuses to read them, and an edit after one can corrupt the file."
 status: draft
 tags:
   - architecture

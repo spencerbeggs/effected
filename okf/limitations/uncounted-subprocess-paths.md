@@ -19,10 +19,10 @@ sources:
     resource: ../../packages/oauth/src/Browser.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:19:23Z
+  at: 2026-12-29T03:22:37Z
 x-okfit-integrity:
   generated:
-    body: e1560708a793d8c8
+    body: f7bb2004134fdb3f
 ---
 
 # Some subprocess paths record no spawn metric
@@ -33,11 +33,12 @@ x-okfit-integrity:
 `effected.<segment>.spawn.count` (tagged `exit_class`) and
 `effected.<segment>.spawn.duration` through two helpers of
 `@effected/telemetry`: `SpawnMetrics.observeSpawn`, which wraps the spawn and counts a typed failure to
-start as `spawn_failed`, and `SpawnMetrics.observeExit`, which wraps the wait for the
+start as `spawn_failed`, and one that wraps the wait for the
 process's end and counts `zero`, `nonzero`, `signal` or
-`cancelled`. `commands` waits on the handle's exit status, so a
-signal exit is read from the status itself; `git` and `github-actions` wait
-on its exit code. The sites are `commands`' collecting `Run` members and `Run.stream`, `git`'s
+`cancelled`. That one is `SpawnMetrics.observeExit` in `git` and
+`github-actions`, which wait on the handle's exit code, and
+`SpawnMetrics.observeExitStatus` in `commands`, which waits on its exit
+status, so a signal exit is read from the status itself. The sites are `commands`' collecting `Run` members and `Run.stream`, `git`'s
 runner (its availability probe included), and `github-actions`'
 `ActionLogger.command` and `spawnOnce`. A process started any other way is
 not counted, whether it runs or fails to start:[^commands-metrics]
@@ -97,7 +98,7 @@ would be a value only `commands` can emit, which is an owner call on the
 tag's closed value set.
 
 [^commands-metrics]: `packages/commands/src/internal/metrics.ts` —
-    `SpawnMetrics.observeSpawn`, `SpawnMetrics.observeExit` and their classes.
+    `SpawnMetrics.observeSpawn`, `SpawnMetrics.observeExitStatus` and their classes.
 [^commands-run]: `packages/commands/src/Run.ts` — `detach`, `detachSettled`.
 [^gha-detached]: `packages/github-actions/src/DetachedProcess.ts`
 [^gha-installer]: `packages/github-actions/src/PackageManagerInstaller.ts`

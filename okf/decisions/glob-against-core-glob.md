@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: "@effected/glob evaluated against core Glob"
-description: "Proposed, on narrow grounds: keep @effected/glob as it is, because npm's workspace patterns need minimatch's full syntax and walker and workspaces need to know where a pattern can match, which core's experimental effect/Glob does not tell; the price is 6 times the code."
+description: "Proposed, on narrow grounds: keep @effected/glob as it is, because npm's workspace patterns need minimatch's full syntax and walker and workspaces need to know where a pattern can match, which core's experimental effect/Glob does not tell; GlobSet may still have to change for github-actions, and the price is 6 times the code."
 status: draft
 tags:
   - architecture
@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/npm/src/NpmReleaseAge.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:10:41Z
+  at: 2026-12-29T03:22:37Z
 x-okfit-integrity:
   generated:
-    body: 40dd122991a5b03a
+    body: 854e978ed248cfaa
 ---
 
 # @effected/glob evaluated against core Glob
@@ -66,6 +66,10 @@ program that bundles it pays. Two reasons carry it: npm's workspace patterns use
 syntax core does not have, and `walker` and `workspaces` need to know which
 directories a pattern could match in, which core does not tell. Matching GitHub's
 `hashFiles` is not a reason: core comes closer to it than the kit does.
+
+"As it is" may not last for `GlobSet`. It takes no options and lets an exclusion win
+wherever it stands, so `github-actions` has to stop using it, or it has to gain
+options and a rule for order.
 
 ## What each one offers
 
@@ -661,7 +665,8 @@ into `npm` would be cheaper for almost everyone.
 
 ## Recommendation
 
-Keep `@effected/glob` as it is, and convert it. The price is about 6 times the code
+Keep `@effected/glob` as it is, and convert it. `GlobSet` is the exception: it may
+have to change if `github-actions` goes on using it. The price is about 6 times the code
 (50 KB against 8.5 KB) and 2 to 5 times the matching and compiling time (under a
 fiftieth of a millisecond for a pattern), paid by every program that bundles it,
 however plain its patterns are.
