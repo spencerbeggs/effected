@@ -392,6 +392,11 @@ describe("JsoncFingerprint", () => {
 			assert.strictEqual(JsoncFingerprint.normalizeEol("no line endings"), "no line endings");
 			assert.strictEqual(JsoncFingerprint.normalizeEol(""), "");
 		});
+
+		it("reads a CRLF pair as one break, a CR before it as another, and no break in U+2028 or U+2029", () => {
+			assert.strictEqual(JsoncFingerprint.normalizeEol("a\r\r\nb\n\rc\r"), "a\n\nb\n\nc\n");
+			assert.strictEqual(JsoncFingerprint.normalizeEol("a\u2028b\u2029c"), "a\u2028b\u2029c");
+		});
 	});
 
 	describe("hashResult / hashTextResult (synchronous, caller-supplied digest)", () => {

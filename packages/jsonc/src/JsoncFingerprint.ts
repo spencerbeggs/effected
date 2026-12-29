@@ -29,6 +29,7 @@
  * @packageDocumentation
  */
 
+import * as LineEnding from "@effected/source/LineEnding";
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Digest as EffectDigest } from "effect/crypto";
@@ -592,7 +593,7 @@ export const canonicalize = Effect.fn("effected.jsonc.JsoncFingerprint.canonical
  * @public
  */
 export function normalizeEol(text: string): string {
-	return text.replace(/\r\n?/g, "\n");
+	return LineEnding.normalize(text);
 }
 
 /**
