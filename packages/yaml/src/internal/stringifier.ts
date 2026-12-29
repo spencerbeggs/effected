@@ -336,8 +336,8 @@ export function renderSingleQuoted(s: string): string {
  * to {@link requiresQuoting} and falls back to `quoteStyle` (single-quoted by
  * default, double-quoted when the caller asked for it) — or to double-quoted
  * regardless when the value needs YAML escapes single quotes cannot express.
- * Block literal and block folded styles are always accepted for single-line
- * strings even though the output is unusual.
+ * Block literal and block folded styles are accepted for single-line strings
+ * in a block collection, even though the output is unusual.
  */
 function renderString(
 	s: string,
@@ -357,26 +357,23 @@ function renderString(
 	// indentation indicator is normalized away only under forceDefaultStyles.
 	const fidelity = !canonical;
 	const fidelityIndent = fidelity ? explicitIndent : undefined;
+	// Only a double-quoted scalar can escape a carriage return or a control
+	// character. Every other style writes it raw, for the reader to refuse or
+	// to take for a line break.
+	for (let i = 0; i < s.length; i++) {
+		const code = s.charCodeAt(i);
+		if (code === 0x0d || isControlChar(code)) return renderDoubleQuoted(s, canonical);
+	}
+	const blockStyle = style === "block-literal" || style === "block-folded";
+	// A flow collection is written on one line, and a block scalar cannot
+	// stand in one: its text would read back as a plain scalar.
+	if (inFlow && (blockStyle || s.includes("\n"))) return renderDoubleQuoted(s, canonical);
 	if (s.includes("\n")) {
-		// A flow collection is written on one line, and a block scalar cannot
-		// stand in one: its text would read back as a plain scalar.
-		if (inFlow) return renderDoubleQuoted(s, canonical);
-		// If the value contains C0 control chars (except tab) or carriage
-		// returns, block styles can't represent them — use double-quoted
-		let hasControl = false;
-		for (let i = 0; i < s.length; i++) {
-			const code = s.charCodeAt(i);
-			if (isControlChar(code) || code === 0x0d) {
-				hasControl = true;
-				break;
-			}
-		}
-		if (hasControl) return renderDoubleQuoted(s, canonical);
 		// If the value is only spaces and newlines (no text/tab content),
 		// block scalars can't represent it faithfully — use double-quoted.
-		// Exception: when the original style is block-literal with keep-chomp
-		// content (newline-only is a valid `|+` body), preserve block style.
-		if (/^[\n ]*$/.test(s) && style !== "block-literal" && style !== "block-folded") {
+		// Exception: a block scalar whose source spelled keep-chomp (newline-only
+		// is a valid `|+` body) stays in block style.
+		if (/^[\n ]*$/.test(s) && !(blockStyle && explicitChomp === "keep")) {
 			return renderDoubleQuoted(s, canonical);
 		}
 		// In canonical mode, multi-line block content with trailing whitespace
@@ -385,7 +382,7 @@ function renderString(
 		// (e.g. `\t\n`) is tolerated by block style. Uses imperative scans
 		// instead of regexes to avoid polynomial-time matching on adversarial
 		// inputs containing many trailing newlines.
-		if (canonical && (style === "block-literal" || style === "block-folded")) {
+		if (canonical && blockStyle) {
 			if (hasInteriorTrailingWhitespace(s)) {
 				return renderDoubleQuoted(s, canonical);
 			}
@@ -417,22 +414,15 @@ function renderString(
 		return renderDoubleQuoted(s, true);
 	}
 	// Empty strings in block styles should use quoted style instead
-	if (s === "" && (style === "block-literal" || style === "block-folded")) {
+	if (s === "" && blockStyle) {
 		return renderDoubleQuoted(s, canonical);
 	}
 	switch (style) {
 		case "plain":
 			if (requiresQuoting(s, ignoreType, quoteCompat, inFlow)) {
-				// Chars needing YAML escapes (tab, CR, control chars) force
-				// double-quoted under either quoteStyle — single quotes cannot
-				// express them. Backslashes are literal in single-quoted YAML
-				// and do NOT need double-quoting.
-				if (s.includes("\t") || s.includes("\r")) {
-					return renderDoubleQuoted(s, canonical);
-				}
-				for (let i = 0; i < s.length; i++) {
-					if (isControlChar(s.charCodeAt(i))) return renderDoubleQuoted(s, canonical);
-				}
+				// A tab forces double-quoted under either quoteStyle. Backslashes
+				// are literal in single-quoted YAML and do NOT need double-quoting.
+				if (s.includes("\t")) return renderDoubleQuoted(s, canonical);
 				// Otherwise the caller's fallback preference decides: single-quoted
 				// by default (the released byte-compatible form), double-quoted
 				// when `quoteStyle` asks for it.

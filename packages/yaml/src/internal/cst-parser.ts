@@ -309,10 +309,10 @@ function parseBlockScalar(state: ParserState): CstNode {
 }
 
 /**
- * Check if the current position has a block scalar indicator in the original text.
+ * Check if the token at `index`, the current position by default, has a block scalar indicator in the original text.
  */
-function isBlockScalarToken(state: ParserState): boolean {
-	const token = peek(state);
+function isBlockScalarToken(state: ParserState, index = state.pos): boolean {
+	const token = state.tokens[index];
 	if (token?.kind !== "scalar") return false;
 	const ch = state.text[token.offset];
 	return ch === "|" || ch === ">";
@@ -789,6 +789,8 @@ function hasImplicitMapAhead(state: ParserState, seqIndent: number): boolean {
 		}
 		if (flowDepth > 0) continue;
 		if (t.kind === "newline") return false;
+		// A block scalar is no key, and its token holds the line break that would end the search.
+		if (isBlockScalarToken(state, i)) return false;
 		if (isDocumentBoundary(t)) return false;
 		if (t.kind === "block-seq-entry" && t.column <= seqIndent) return false;
 		if (t.kind === "block-map-value") return true;

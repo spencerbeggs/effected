@@ -69,7 +69,10 @@ function deepEqual(a: unknown, b: unknown): boolean {
 // Classification, verified against origin/main (the released 0.7.0 engine) on
 // 2026-08-12:
 // - PRE-EXISTING on main (tag-only and block-scalar edge shapes; independent
-//   of this branch): WZ62 (idempotence); F6MC, R4YG, WZ62, X38W (meaning).
+//   of this branch): WZ62 (idempotence); WZ62, X38W (meaning).
+//
+// F6MC and R4YG left when the folded writer stopped adding a blank line after a
+// more-indented one, whose break the reader keeps as it is.
 //
 // M2N8/00 and M2N8/01 left when an explicit key in compact position became a
 // mapping of its own (#1585). T26H and T4YY (a `--- |2` header read its indent
@@ -85,7 +88,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
 // a SINGLE pass. Both fixed; ids removed from this ledger.
 const KNOWN_NON_IDEMPOTENT: ReadonlyArray<string> = ["WZ62"];
 
-const KNOWN_MEANING_CHANGES: ReadonlyArray<string> = ["F6MC", "R4YG", "WZ62", "X38W"];
+const KNOWN_MEANING_CHANGES: ReadonlyArray<string> = ["WZ62", "X38W"];
 
 describe("format properties over the yaml-test-suite corpus", () => {
 	it("format is idempotent on every corpus input (modulo the pinned ledger)", () => {

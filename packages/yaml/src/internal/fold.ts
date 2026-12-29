@@ -71,9 +71,10 @@ export function foldScalarLine(
 	let prev: string | undefined;
 	for (let i = 0; i < text.length; i++) {
 		const ch = text[i];
-		if (ch === " " && prev !== undefined && prev !== " ") {
+		// White space on either side of the break would be stripped, or read as indentation.
+		if (ch === " " && prev !== undefined && prev !== " " && prev !== "\t") {
 			const next = text[i + 1];
-			if (next !== undefined && next !== " " && keepsWithPrevious?.has(next) !== true) split = i;
+			if (next !== undefined && next !== " " && next !== "\t" && keepsWithPrevious?.has(next) !== true) split = i;
 		}
 		if (i >= end && split !== undefined) {
 			folds.push(split);
@@ -208,12 +209,12 @@ export function hasNewlineSpacesTab(s: string): boolean {
  * source needs N+1 consecutive source newlines (i.e., one extra to account
  * for the bare newline that would otherwise fold to a space).
  *
- * Continuation lines are prefixed with the given indent. Leading whitespace
- * on continuation lines after the indent is preserved as part of the content
- * because empty lines precede them, suppressing the fold-to-space rule.
+ * Continuation lines are prefixed with the given indent.
  *
  * Returns null if the content cannot safely be represented as single-quoted
- * (carriage returns or non-tab control characters).
+ * (carriage returns or non-tab control characters, white space beside a line
+ * break, which folding strips, or a break at the end, which would leave the
+ * closing quote alone at the parent's column).
  */
 export function renderSingleQuotedMultiline(s: string, indent: string): string | null {
 	// CR or non-tab control chars cannot be represented in single-quoted
@@ -221,6 +222,7 @@ export function renderSingleQuotedMultiline(s: string, indent: string): string |
 		const code = s.charCodeAt(i);
 		if (code === 0x0d || isControlChar(code)) return null;
 	}
+	if (/[ \t]\n|\n[ \t]|\n$/.test(s)) return null;
 	const escaped = s.replace(/'/g, "''");
 	let result = "";
 	let i = 0;
@@ -430,8 +432,9 @@ export function renderBlockFolded(
 				}
 				pendingCompensation = false;
 			}
-			if (prevNonEmpty && !isMoreIndented) {
-				// Fold break: insert empty line between consecutive content lines
+			if (prevNonEmpty && !prevMoreIndented && !isMoreIndented) {
+				// Fold break: insert empty line between consecutive content lines.
+				// The reader keeps the break after a more-indented line as it is.
 				outputLines.push("");
 			}
 			outputLines.push(`${indent}${line}`);

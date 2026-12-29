@@ -2,94 +2,30 @@
 // plain value loses those two at its ends and keeps every other character,
 // and the writer quotes any string that would not read back as itself.
 //
-// The sweeps cover every UTF-16 code unit. What each one expects is stated
-// here from the specification, not taken from this package's output.
+// What each case expects is stated from the specification, not taken from this
+// package's output. The sweeps over every code unit are in
+// `white-space.property.test.ts`.
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import { Yaml, YamlFormat, YamlLint, YamlLintConfig, YamlStringifyOptions } from "../src/index.js";
 
-const LF = 0x0a;
-const CR = 0x0d;
 const BOM = String.fromCodePoint(0xfeff);
 const NBSP = String.fromCodePoint(0xa0);
 const LS = String.fromCodePoint(0x2028);
-
-/** The 29 control characters YAML 1.2.2 §5.1 does not allow raw in a document. */
-const isRefused = (code: number): boolean => code < 0x20 && code !== 0x09 && code !== LF && code !== CR;
-const isLineBreak = (code: number): boolean => code === LF || code === CR;
-/** ASCII punctuation is syntax at the start of a plain value, and has its own tests. */
-const isPunctuation = (code: number): boolean =>
-	code > 0x20 && code < 0x7f && !/[A-Za-z0-9]/.test(String.fromCharCode(code));
-
-const strip = (text: string): string => text.replace(/^[ \t]+|[ \t]+$/g, "");
-const hex = (code: number): string => `U+${code.toString(16).toUpperCase().padStart(4, "0")}`;
-
-/** The code units for which `wrong` answers true, over all 65,536. */
-const sweep = (wrong: (character: string, code: number) => boolean): ReadonlyArray<string> => {
-	const failed: Array<string> = [];
-	for (let code = 0; code <= 0xffff; code++) {
-		if (wrong(String.fromCharCode(code), code)) failed.push(hex(code));
-	}
-	return failed;
-};
+/** The characters a JavaScript `trim` takes for white space and YAML does not. */
+const FOREIGN = [
+	0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029,
+	0x202f, 0x205f, 0x3000, 0xfeff,
+].map((code) => String.fromCodePoint(code));
 
 const read = (text: string): unknown => Result.getOrThrow(Yaml.parseResult(text));
 
-/** Whether `parse(stringify(value))` is `value`, for a value of strings, arrays and plain objects. */
-const survives = (value: unknown, options?: YamlStringifyOptions): boolean => {
-	const written = Yaml.stringifyResult(value, options);
-	if (Result.isFailure(written)) return false;
-	const reread = Yaml.parseResult(written.success);
-	return Result.isSuccess(reread) && JSON.stringify(reread.success) === JSON.stringify(value);
-};
-
 describe("reading: only the space and the tab are white space", () => {
-	/** The scalar with `c` at the start, inside, at the end and at both ends. */
-	const scalars = (c: string): ReadonlyArray<string> => [`${c}q`, `q${c}q`, `q${c}`, `${c}q${c}`];
-	/** Whether a list of `sources` reads as `expected`: one document for each code unit keeps the sweep short. */
-	const readsAs = (sources: ReadonlyArray<string>, expected: ReadonlyArray<string>): boolean => {
-		const result = Yaml.parseResult(`- ${sources.join("\n- ")}\n`);
-		return Result.isSuccess(result) && JSON.stringify(result.success) === JSON.stringify(expected);
-	};
-
-	it("a plain value loses the space and the tab at its ends, and no other character anywhere", () => {
-		const failed = sweep((c, code) => {
-			if (isLineBreak(code) || isRefused(code)) return false;
-			const [start, inside, end, both] = scalars(c) as [string, string, string, string];
-			const plain = isPunctuation(code)
-				? // `q:` ends in the value indicator.
-					code === 0x3a
-					? [inside]
-					: [inside, end]
-				: [start, inside, end, both];
-			return !readsAs(plain, plain.map(strip));
-		});
-		assert.deepStrictEqual(failed, []);
-	}, 60_000);
-
-	it("a quoted string loses no character", () => {
-		const failed = sweep((c, code) => {
-			if (isLineBreak(code) || isRefused(code)) return false;
-			const single = c === "'" ? [] : scalars(c);
-			const double = c === '"' || c === "\\" ? [] : scalars(c);
-			return !readsAs([...single.map((t) => `'${t}'`), ...double.map((t) => `"${t}"`)], [...single, ...double]);
-		});
-		assert.deepStrictEqual(failed, []);
-	}, 60_000);
-
-	it("the 29 control characters are refused everywhere", () => {
-		let checked = 0;
-		for (let code = 0; code < 0x20; code++) {
-			if (!isRefused(code)) continue;
-			checked++;
-			for (const text of scalars(String.fromCharCode(code))) {
-				for (const source of [text, `'${text}'`, `"${text}"`]) {
-					assert.isTrue(Result.isFailure(Yaml.parseResult(source)), hex(code));
-				}
-			}
+	it("a plain value loses those two at its ends and keeps every other", () => {
+		for (const c of FOREIGN) {
+			assert.deepStrictEqual(read(`- \t${c}q \t\n- q${c} \n-  ${c}q${c}\n`), [`${c}q`, `q${c}`, `${c}q${c}`]);
 		}
-		assert.strictEqual(checked, 29);
 	});
 
 	it("a mapping value, a key, a list item and a flow item keep them too", () => {
@@ -157,27 +93,14 @@ describe("a byte order mark is framing only where a document may start", () => {
 });
 
 describe("writing: a string reads back as itself", () => {
-	const strings = (c: string): ReadonlyArray<string> => [c, `${c}x`, `x${c}y`, `x${c}`, `x ${c} y`];
-	const styles: ReadonlyArray<readonly [name: string, options: YamlStringifyOptions | undefined]> = [
-		["in block collections", undefined],
-		["in flow collections", YamlStringifyOptions.make({ defaultCollectionStyle: "flow" })],
-		["folded to a narrow line", YamlStringifyOptions.make({ lineWidth: 4 })],
-	];
-
-	for (const [name, options] of styles) {
-		it(`every code unit, as values, keys and list items ${name}`, () => {
-			const failed = sweep((c) => {
-				const all = strings(c);
-				return !survives([all, Object.fromEntries(all.map((s) => [s, s])), { k: { [c]: c } }], options);
-			});
-			assert.deepStrictEqual(failed, []);
-		}, 60_000);
-	}
-
-	it("every code unit, at the start of the whole document and of its first key", () => {
-		const failed = sweep((c) => !survives(`${c}x`) || !survives({ [`${c}x`]: c }));
-		assert.deepStrictEqual(failed, []);
-	}, 60_000);
+	it("each character that is a space elsewhere, at every place in a value, a key and an item", () => {
+		for (const c of FOREIGN) {
+			for (const text of [c, `${c}x`, `x${c}y`, `x${c}`]) {
+				const value = { [text]: text, items: [text], k: 1 };
+				assert.deepStrictEqual(read(Result.getOrThrow(Yaml.stringifyResult(value))), value);
+			}
+		}
+	});
 
 	it("a string with a line break stays one string in a flow collection", () => {
 		assert.strictEqual(YamlFormat.formatToString("a: ['x\n\n  y', z]\n"), 'a: ["x\\ny", z]\n');

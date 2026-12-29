@@ -91,10 +91,13 @@ export class YamlParseOptions extends Schema.Class<YamlParseOptions>("YamlParseO
  * package's `singleQuote: false` output. It is a fallback selector only:
  * scalars that need no quoting stay plain, and an explicit
  * `defaultScalarStyle` of `"single-quoted"` or `"double-quoted"` still wins.
- * On that plain fallback path, values carrying a tab, a carriage return or
- * any other C0 control character are always emitted double-quoted whichever
- * `quoteStyle` is set, since only double quotes can escape them into a form
- * that round-trips exactly.
+ *
+ * A string the requested scalar style cannot hold is written in one that can,
+ * so it reads back exactly. A carriage return or another C0 control character
+ * always makes it double-quoted, as does a block style inside a flow
+ * collection, and so does a tab on the plain fallback path. A string with
+ * line breaks is a block scalar where one is requested as plain or
+ * single-quoted.
  *
  * Construct with the validated `YamlStringifyOptions.make({ ... })` static —
  * the kit convention (never `new`). Call sites that take a

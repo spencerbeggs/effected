@@ -1176,9 +1176,10 @@ function validateBlockScalarLeadingEmpties(cst: CstNode, state: ComposerState): 
 
 export function makeScalar(cst: CstNode, state: ComposerState, meta?: NodeMeta): YamlScalar {
 	const style = getScalarStyle(cst);
-	if (style === "block-literal" || style === "block-folded") {
+	if ((style === "block-literal" || style === "block-folded") && getBlockIndent(cst) === undefined) {
 		// 5LLU, S98Z, W9L4: leading empty lines in a block scalar must not be
-		// indented beyond the first content line's indent.
+		// indented beyond the first content line's indent. An explicit indicator
+		// sets the indent itself, and a longer line of spaces is content.
 		validateBlockScalarLeadingEmpties(cst, state);
 	}
 	const rawValue = getScalarValue(cst, state.text);
