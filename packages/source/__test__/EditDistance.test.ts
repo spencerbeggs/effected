@@ -58,4 +58,11 @@ describe("EditDistance.suggest", () => {
 		assert.throws(() => EditDistance.suggest("a", ["b"], { maxDistance: -1 }), RangeError);
 		assert.throws(() => EditDistance.suggest("a", ["b"], { maxDistance: Number.NaN }), RangeError);
 	});
+
+	it("names itself in the RangeError", () => {
+		assert.throws(
+			() => EditDistance.suggest("a", ["b"], { maxDistance: -1 }),
+			"EditDistance.suggest: maxDistance must be a non-negative integer, received -1",
+		);
+	});
 });

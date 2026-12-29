@@ -91,7 +91,7 @@ export function suggest(input: string, candidates: Iterable<string>, options?: S
 	const option = options?.maxDistance ?? 2;
 	const max = typeof option === "function" ? option(input) : option;
 	if (!Number.isInteger(max) || max < 0) {
-		throw new RangeError(`suggest: maxDistance must be a non-negative integer, received ${max}`);
+		throw new RangeError(`EditDistance.suggest: maxDistance must be a non-negative integer, received ${max}`);
 	}
 	let best = max + 1;
 	let found: Array<string> = [];

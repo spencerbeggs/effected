@@ -3,7 +3,17 @@
 // declarations a consumer's own build emits from it. The root globalSetup rebuilds `dist/prod` before every run.
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	readdirSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -56,6 +66,18 @@ const missingTargets = (directory: string, exports: Exports): ReadonlyArray<stri
 					.map((file) => `${key}: ${file}`),
 	);
 
+/** Each specifier a `.js` file under `directory` imports, comments aside, that is not one of the package's own files. */
+const outsideImports = (directory: string): ReadonlyArray<string> =>
+	readdirSync(directory, { recursive: true, encoding: "utf8" })
+		.filter((file) => file.endsWith(".js"))
+		.flatMap((file) => {
+			const code = readFileSync(join(directory, file), "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+			return [...code.matchAll(/\b(?:from|import)\s*\(?\s*["'`]([^"'`]+)["'`]/g)]
+				.map(([, specifier]) => specifier as string)
+				.filter((specifier) => !specifier.startsWith("."))
+				.map((specifier) => `${file}: ${specifier}`);
+		});
+
 /** The built module an `exports` key names, imported as Node would load it. */
 const entry = async (key: string): Promise<Record<string, unknown>> => {
 	const target = exportsOfBuild()[key];
@@ -98,6 +120,24 @@ describe("the built package", () => {
 		assert.deepStrictEqual(missingTargets(copy, exportsOfBuild()), ["./LineIndex: ./LineIndex.d.ts"]);
 	});
 
+	it("the built package has no dependency, and imports no node: module or other package", () => {
+		const manifest = json<Readonly<Record<string, unknown>>>(join(built(), "package.json"));
+		for (const field of ["dependencies", "peerDependencies", "optionalDependencies"]) {
+			assert.isUndefined(manifest[field], field);
+		}
+		assert.deepStrictEqual(outsideImports(built()), []);
+		const copy = join(scratch, "with-an-import");
+		cpSync(built(), copy, { recursive: true });
+		writeFileSync(
+			join(copy, "Foreign.js"),
+			'/* from "x" */\nimport "node:fs";\nexport { x } from "effect/Effect";\nimport("node:os");\n',
+		);
+		assert.deepStrictEqual(
+			outsideImports(copy).filter((found) => found.startsWith("Foreign.js")),
+			["Foreign.js: node:fs", "Foreign.js: effect/Effect", "Foreign.js: node:os"],
+		);
+	});
+
 	it("a function or class is one instance across the built entries", async () => {
 		const root = (await entry(".")) as Readonly<Record<string, Record<string, unknown>>>;
 		for (const name of MODULES) {
@@ -112,7 +152,9 @@ describe("the built package", () => {
 	it("a text built by one entry is an instance of the other's class", async () => {
 		const root = (await entry(".")) as { readonly LineIndex: { readonly make: (text: string) => object } };
 		const module = (await entry("./LineIndex")) as { readonly LineIndex: new () => object };
-		assert.isTrue(root.LineIndex.make("a\nb") instanceof module.LineIndex);
+		const index = root.LineIndex.make("a\nb");
+		assert.instanceOf(index, module.LineIndex);
+		assert.strictEqual(index.constructor, module.LineIndex);
 	});
 
 	it("a consumer's inferred exports name the namespace", { timeout: 60_000 }, () => {

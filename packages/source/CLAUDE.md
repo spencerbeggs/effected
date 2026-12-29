@@ -15,7 +15,7 @@ No `effect` (not even a peer), no `node:` import, no service, no dependency of a
 - **`LineSplitter` is the kit's one bounded line splitter.** `@effected/commands`, `@effected/github-actions` and `@effected/mcp-kit` each wrap it in a `Stream.mapAccum`; what a line past the limit becomes is the `overflow` parameter, so never fork the split for a fourth policy. A `NaN` limit throws: it would bound nothing.
 - **`TerminalText` holds only what every caller agrees on.** The runner's grammar stays in `@effected/github-commands`, the lines and the text profiles in `@effected/kit`'s `UntrustedText`. `HIDDEN_CONTROLS` is a regular-expression class body in printable ASCII, so both build their patterns from it.
 - **A non-integer argument throws `RangeError`.** Never clamp `NaN`.
-- **No module function that duplicates an instance method** (no `LineIndex.positionAt(text, offset)`). `LineIndex.make` builds the class through `Reflect.construct`, which keeps the constructor private.
+- **No module function that duplicates an instance method** (no `LineIndex.positionAt(text, offset)`). Build an index with `LineIndex.make`; the class's constructor takes a line table already built and checks nothing about it.
 - **The differential tests' oracles share no code with `LineIndex` or `LineSplitter`.** Keep each a regular-expression splitter; never make it call `src/`.
 - **Write astral and separator characters as escapes** (`\u2028`, `\u{1F600}`) in source and tests, never literally.
 

@@ -70,4 +70,7 @@ describe("@effected/source surface", () => {
 	it("builds the class the module names", () => {
 		assert.isTrue(LineIndex.make("a\nb") instanceof LineIndex.LineIndex);
 	});
+	it("LineIndex has an ordinary constructor, which make fills from a scan of the text", () => {
+		assert.deepStrictEqual(new LineIndex.LineIndex("a\nb", "lsp", [0, 2]), LineIndex.make("a\nb"));
+	});
 });

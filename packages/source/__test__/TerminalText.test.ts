@@ -53,7 +53,7 @@ describe("TerminalText's classes", () => {
 	});
 });
 
-describe("TerminalText.replaceUnsafe", () => {
+describe("TerminalText.replaceUnsafeCodePoints", () => {
 	const name = (codePoint: number): string => `<${codePoint.toString(16)}>`;
 
 	it("replaces each unsafe character where it stands and keeps everything else", () => {

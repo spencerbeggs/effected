@@ -16,7 +16,7 @@ exclude: ["*.md"]
 - A type import is rewritten to the module's member, per the table below.
 - `LineIndex` and the five `Source*` names keep their spelling and now name a namespace, so a type annotation `LineIndex` or `SourcePosition` no longer compiles. Write `LineIndex.LineIndex` or `SourcePosition.SourcePosition`. The typecheck reports each one.
 - The same holds for `LineIndex` imported from `@effected/markdown` or `@effected/yaml`, which re-export the namespace: `LineIndex.make(text)` keeps working and the class is `LineIndex.LineIndex`. Their other re-exported names are unchanged.
-- `ByteOrderMark.restore(text, bom)` is `ByteOrderMark.restore(text, { bom })`. The value `split` answers can be passed as the second argument whole.
+- `ByteOrderMark.restore(text, bom)` is `ByteOrderMark.restore(text, { bom })`. The value `split` answers can be passed as the second argument whole. An untyped caller still passing `true` now gets the text back without the mark, and nothing reports it.
 - Under esbuild, import the module subpath to drop the members you do not use.
 - The search does not find a type-only name of `LineOverflow`, `LineNotUtf8`, `LineBreaks`, `LineIndexOptions` or a `Source*` type on its own line of a multi-line import, nor a `LineIndex` or `Source*` annotation. Let the typecheck report them.
 - Nor does it find a `restore` call that spans several lines.

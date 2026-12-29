@@ -30,10 +30,10 @@ sources:
     title: "LSP 3.17 Position: zero-based, UTF-16 by default, line endings \\n, \\r\\n and \\r"
 generated:
   by: "claude-code/sonnet-5.6"
-  at: 2026-12-29T02:13:09Z
+  at: 2026-12-29T02:23:39Z
 x-okfit-integrity:
   generated:
-    body: ba13402fd727d3ec
+    body: 7d8bb6e2e00278dd
 ---
 
 # @effected/source
@@ -114,10 +114,11 @@ a class beside its factory, and the five `Source*` modules are types only.
 | `SourceSpan` | `SourceSpan` | `{ start, end }` positions, `end` exclusive: an LSP `Range`. |
 | `SourceDiagnostic` | `SourceDiagnostic`, `SourceLocation` | The positional core (`SourceRange` plus the start's `SourcePosition`), and that core with `code` and `message`. |
 
-`LineIndex.LineIndex` is a class with a private constructor, built by the
-module function `LineIndex.make`, which calls it through `Reflect.construct`
-so that the constructor stays private. No module function duplicates an
-instance method (no `LineIndex.positionAt(text, offset)`), so a one-shot
+`LineIndex.LineIndex` is a class with an ordinary constructor that takes a
+line table already built and checks nothing about it. Callers use the module
+function `LineIndex.make`, which builds the table from the text. No module
+function duplicates an instance method (no
+`LineIndex.positionAt(text, offset)`), so a one-shot
 conversion is `LineIndex.make(text).positionAt(offset)`; building the table
 costs the same single scan the hand-rolled loops cost.
 

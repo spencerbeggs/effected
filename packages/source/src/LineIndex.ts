@@ -130,7 +130,11 @@ export class LineIndex implements SourceIndex {
 
 	// Plain fields, not parameter properties: Node's type stripping cannot erase those, and a package that depends on
 	// this one must still load its source in a plain `node` child.
-	private constructor(text: string, lineBreaks: LineBreaks, starts: ReadonlyArray<number>) {
+	/**
+	 * Takes a line table that is already built; use {@link LineIndex.make}, which builds it from the text. Nothing
+	 * here checks that `starts` describes `text` under `lineBreaks`.
+	 */
+	constructor(text: string, lineBreaks: LineBreaks, starts: ReadonlyArray<number>) {
 		this.text = text;
 		this.lineBreaks = lineBreaks;
 		this.starts = starts;
@@ -347,6 +351,5 @@ export function make(text: string, options?: MakeOptions): LineIndex {
 			starts.push(i + 1);
 		}
 	}
-	// The constructor is private to keep `make` the one way in; `Reflect.construct` calls it from outside the class.
-	return Reflect.construct(LineIndex, [text, lineBreaks, starts]) as LineIndex;
+	return new LineIndex(text, lineBreaks, starts);
 }
