@@ -15,10 +15,10 @@ closed:
 | --- | --- | --- |
 | 1 | `internal/parser.ts` value mode (`parseValue`→`parseArray`/`parseObject`) | cap |
 | 2 | `internal/parser.ts` tree mode (`parseValueTree`→`…Tree`) | cap |
-| 3 | `JsoncNode.evaluateNode` (backs `toValue`) | cap |
-| 4 | `JsoncVisitor.visitGen` | cap |
-| 5 | `Jsonc.deepEqual` | cap |
-| 6 | `internal/navigate.skipValue` | **rewritten iteratively** |
+| 3 | `internal/node.ts` `evaluateNode` (backs `toValue`) | cap |
+| 4 | `JsoncVisitor.ts` `visitGen` (backs `visit`) | cap |
+| 5 | `Jsonc.ts` `deepEqual` (backs `equals`) | cap |
+| 6 | `internal/navigate.ts` `skipValue` (backs `modify`) | **rewritten iteratively** |
 
 The surfaces a two-stage frame does not predict — `toValue`, `equals`,
 `visit`, `modify` — are where an incomplete hardening pass leaves the facade

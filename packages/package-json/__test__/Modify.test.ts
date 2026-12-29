@@ -9,7 +9,7 @@
 // there); these fixtures can.
 
 import { assert, describe, it } from "@effect/vitest";
-import { JsoncEdit } from "@effected/jsonc";
+import * as JsoncEdit from "@effected/jsonc/JsoncEdit";
 import { Effect, Result } from "effect";
 import { PackageJsonFormat, PackageJsonModifyError, PackageJsonSyntaxError } from "../src/PackageJsonFormat.js";
 

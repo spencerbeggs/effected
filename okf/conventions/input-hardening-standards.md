@@ -24,10 +24,10 @@ sources:
     resource: ../../packages/commands/src/Run.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-30T23:22:27Z
+  at: 2026-12-29T16:46:57Z
 x-okfit-integrity:
   generated:
-    body: 6300813ae6f4a2a4
+    body: c887202d89dd26e5
 ---
 
 # Input-hardening standards
@@ -140,7 +140,7 @@ What is specific to this repository stays here:
 - **`@effected/jsonc`'s `navigate.skipValue` is the worked example of removing
   the recursion.** It skips a value by counting bracket depth over the flat
   token stream (`packages/jsonc/src/internal/navigate.ts`, `skipValue`), so
-  `navigate` and `JsoncModifier` need no cap.[^jsonc-navigate]
+  `navigate` and `JsoncFormat.modify` need no cap.[^jsonc-navigate]
 
 [^jsonc-limits]: `packages/jsonc/src/internal/limits.ts:22` —
     `MAX_NESTING_DEPTH = 256`, imported by every recursive surface in

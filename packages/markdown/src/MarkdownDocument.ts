@@ -348,7 +348,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 *
 	 * An `Option` rather than `Frontmatter | undefined` because this is a
 	 * lookup that can miss, and the kit's lookups return `Option` — the same
-	 * shape as the sibling format packages' tree lookups (`JsoncNode.find`,
+	 * shape as the sibling format packages' tree lookups (`JsoncNode.JsoncNode`'s `find`,
 	 * `YamlNode.find`). A derived getter is a lookup, not a data field: it
 	 * recomputes from the tree on every access.
 	 */

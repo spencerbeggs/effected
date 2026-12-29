@@ -60,6 +60,8 @@ export const READS_OWN_BUILD = [
 	"@effected/glob",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/http",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/jsonc",
 	"@effected/kit",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/manifest",
@@ -93,6 +95,8 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/glob": ["@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, http's one kit dependency.
 	"@effected/http": ["@effected/telemetry"],
+	// The built-package test's consumer installs the builds of source and telemetry, jsonc's two kit dependencies.
+	"@effected/jsonc": ["@effected/source", "@effected/telemetry"],
 	// The plugin's entry test loads the engine's built build entry; the engine's own tests read no build.
 	"@effected/plugin": ["@effected/engine"],
 	// The built-package test's consumer installs the build of telemetry, semver's one kit dependency.

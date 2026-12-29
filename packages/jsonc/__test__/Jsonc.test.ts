@@ -1,13 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Option, Result, Schema } from "effect";
-import {
-	Jsonc,
-	JsoncNode,
-	JsoncParseError,
-	JsoncParseOptions,
-	JsoncStringifyError,
-	JsoncStringifyOptions,
-} from "../src/index.js";
+import * as Jsonc from "../src/Jsonc.js";
+import * as JsoncNode from "../src/JsoncNode.js";
 
 const deeplyNested = `${"[".repeat(20000)}1${"]".repeat(20000)}`;
 
@@ -37,7 +31,7 @@ describe("Jsonc", () => {
 		it.effect("fails with an aggregate JsoncParseError carrying positioned details", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Jsonc.parse("{ bad }"));
-				assert.instanceOf(error, JsoncParseError);
+				assert.instanceOf(error, Jsonc.JsoncParseError);
 				assert.strictEqual(error._tag, "JsoncParseError");
 				assert.isAbove(error.errors.length, 0);
 				assert.strictEqual(error.input, "{ bad }");
@@ -50,7 +44,7 @@ describe("Jsonc", () => {
 		it.effect("renders the message position 1-based while the detail fields stay 0-based", () =>
 			Effect.gen(function* () {
 				const e = yield* Effect.flip(Jsonc.parse('{ "a": }'));
-				assert.instanceOf(e, JsoncParseError);
+				assert.instanceOf(e, Jsonc.JsoncParseError);
 				assert.strictEqual(e.errors[0].code, "ValueExpected");
 				assert.strictEqual(e.errors[0].line, 0);
 				assert.strictEqual(e.errors[0].character, 7);
@@ -76,7 +70,7 @@ describe("Jsonc", () => {
 		it.effect("rejects comments when disallowComments is set", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(
-					Jsonc.parse('{ "a": 1 } // no', JsoncParseOptions.make({ disallowComments: true })),
+					Jsonc.parse('{ "a": 1 } // no', Jsonc.ParseOptions.make({ disallowComments: true })),
 				);
 				assert.strictEqual(error._tag, "JsoncParseError");
 				assert.isTrue(error.errors.some((e) => e.code === "InvalidCommentToken"));
@@ -98,7 +92,7 @@ describe("Jsonc", () => {
 			assert.isTrue(Result.isFailure(result));
 			if (Result.isFailure(result)) {
 				const error = result.failure;
-				assert.instanceOf(error, JsoncParseError);
+				assert.instanceOf(error, Jsonc.JsoncParseError);
 				assert.strictEqual(error._tag, "JsoncParseError");
 				assert.isAbove(error.errors.length, 0);
 				assert.strictEqual(error.input, "{ bad }");
@@ -108,8 +102,8 @@ describe("Jsonc", () => {
 			}
 		});
 
-		it("honors JsoncParseOptions", () => {
-			const result = Jsonc.parseResult('{ "a": 1 } // no', JsoncParseOptions.make({ disallowComments: true }));
+		it("honors Jsonc.ParseOptions", () => {
+			const result = Jsonc.parseResult('{ "a": 1 } // no', Jsonc.ParseOptions.make({ disallowComments: true }));
 			assert.isTrue(Result.isFailure(result));
 			if (Result.isFailure(result)) {
 				assert.isTrue(result.failure.errors.some((e) => e.code === "InvalidCommentToken"));
@@ -151,7 +145,7 @@ describe("Jsonc", () => {
 				const maybe = yield* Jsonc.parseTree('{ "a": [1, 2] }');
 				assert.isTrue(Option.isSome(maybe));
 				const root = Option.getOrThrow(maybe);
-				assert.instanceOf(root, JsoncNode);
+				assert.instanceOf(root, JsoncNode.JsoncNode);
 				assert.strictEqual(root.type, "object");
 				assert.strictEqual(root.children?.length, 1);
 				assert.deepStrictEqual(root.toValue(), { a: [1, 2] });
@@ -160,7 +154,7 @@ describe("Jsonc", () => {
 
 		it.effect("returns Option.none() for empty input with allowEmptyContent", () =>
 			Effect.gen(function* () {
-				const maybe = yield* Jsonc.parseTree("", JsoncParseOptions.make({ allowEmptyContent: true }));
+				const maybe = yield* Jsonc.parseTree("", Jsonc.ParseOptions.make({ allowEmptyContent: true }));
 				assert.isTrue(Option.isNone(maybe));
 			}),
 		);
@@ -194,33 +188,33 @@ describe("Jsonc", () => {
 			}),
 		);
 
-		it.effect("parser-built nodes are structurally equal to JsoncNode.make-built ones (#13)", () =>
+		it.effect("parser-built nodes are structurally equal to JsoncNode.JsoncNode.make-built ones (#13)", () =>
 			Effect.gen(function* () {
 				const maybe = yield* Jsonc.parseTree('{"a": [1]}');
 				const parsed = Option.getOrThrow(maybe);
-				const handBuilt = JsoncNode.make({
+				const handBuilt = JsoncNode.JsoncNode.make({
 					type: "object",
 					offset: 0,
 					length: 10,
 					children: [
-						JsoncNode.make({
+						JsoncNode.JsoncNode.make({
 							type: "property",
 							offset: 1,
 							length: 8,
 							colonOffset: 4,
 							children: [
-								JsoncNode.make({ type: "string", offset: 1, length: 3, value: "a" }),
-								JsoncNode.make({
+								JsoncNode.JsoncNode.make({ type: "string", offset: 1, length: 3, value: "a" }),
+								JsoncNode.JsoncNode.make({
 									type: "array",
 									offset: 6,
 									length: 3,
-									children: [JsoncNode.make({ type: "number", offset: 7, length: 1, value: 1 })],
+									children: [JsoncNode.JsoncNode.make({ type: "number", offset: 7, length: 1, value: 1 })],
 								}),
 							],
 						}),
 					],
 				});
-				assert.instanceOf(parsed, JsoncNode);
+				assert.instanceOf(parsed, JsoncNode.JsoncNode);
 				assert.isTrue(Equal.equals(parsed, handBuilt));
 				assert.deepStrictEqual(parsed.toValue(), handBuilt.toValue());
 			}),
@@ -234,7 +228,7 @@ describe("Jsonc", () => {
 			if (Result.isSuccess(result)) {
 				assert.isTrue(Option.isSome(result.success));
 				const root = Option.getOrThrow(result.success);
-				assert.instanceOf(root, JsoncNode);
+				assert.instanceOf(root, JsoncNode.JsoncNode);
 				assert.strictEqual(root.type, "object");
 				assert.strictEqual(root.children?.length, 1);
 				assert.deepStrictEqual(root.toValue(), { a: [1, 2] });
@@ -242,7 +236,7 @@ describe("Jsonc", () => {
 		});
 
 		it("succeeds with Option.none() for empty input with allowEmptyContent", () => {
-			const result = Jsonc.parseTreeResult("", JsoncParseOptions.make({ allowEmptyContent: true }));
+			const result = Jsonc.parseTreeResult("", Jsonc.ParseOptions.make({ allowEmptyContent: true }));
 			assert.isTrue(Result.isSuccess(result));
 			if (Result.isSuccess(result)) {
 				assert.isTrue(Option.isNone(result.success));
@@ -254,7 +248,7 @@ describe("Jsonc", () => {
 			assert.isTrue(Result.isFailure(result));
 			if (Result.isFailure(result)) {
 				const error = result.failure;
-				assert.instanceOf(error, JsoncParseError);
+				assert.instanceOf(error, Jsonc.JsoncParseError);
 				assert.strictEqual(error._tag, "JsoncParseError");
 				assert.isAbove(error.errors.length, 0);
 				assert.strictEqual(error.input, "{ bad }");
@@ -373,15 +367,15 @@ describe("Jsonc", () => {
 		it("honors the tabSize and insertSpaces knobs", () => {
 			const value = { a: [1] };
 			assert.strictEqual(
-				Result.getOrThrow(Jsonc.stringifyResult(value, JsoncStringifyOptions.make({ tabSize: 4 }))),
+				Result.getOrThrow(Jsonc.stringifyResult(value, Jsonc.StringifyOptions.make({ tabSize: 4 }))),
 				JSON.stringify(value, null, 4),
 			);
 			assert.strictEqual(
-				Result.getOrThrow(Jsonc.stringifyResult(value, JsoncStringifyOptions.make({ insertSpaces: false }))),
+				Result.getOrThrow(Jsonc.stringifyResult(value, Jsonc.StringifyOptions.make({ insertSpaces: false }))),
 				JSON.stringify(value, null, "\t"),
 			);
 			assert.strictEqual(
-				Result.getOrThrow(Jsonc.stringifyResult(value, JsoncStringifyOptions.make({ tabSize: 0 }))),
+				Result.getOrThrow(Jsonc.stringifyResult(value, Jsonc.StringifyOptions.make({ tabSize: 0 }))),
 				JSON.stringify(value),
 			);
 		});
@@ -402,7 +396,7 @@ describe("Jsonc", () => {
 				const text = yield* Jsonc.stringify({ a: 1 });
 				assert.strictEqual(text, JSON.stringify({ a: 1 }, null, 2));
 				const error = yield* Effect.flip(Jsonc.stringify(1n));
-				assert.instanceOf(error, JsoncStringifyError);
+				assert.instanceOf(error, Jsonc.JsoncStringifyError);
 				assert.strictEqual(error._tag, "JsoncStringifyError");
 				assert.strictEqual(error.code, "BigIntValue");
 				assert.include(error.message, "JSONC stringify failed");
@@ -476,7 +470,7 @@ describe("Jsonc", () => {
 		it.effect("deeply nested input fails with NestingDepthExceeded, not a stack-overflow defect (parse)", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Jsonc.parse(deeplyNested));
-				assert.instanceOf(error, JsoncParseError);
+				assert.instanceOf(error, Jsonc.JsoncParseError);
 				assert.isTrue(error.errors.some((e) => e.code === "NestingDepthExceeded"));
 				// Effect.result proves the failure is a typed Failure, never a defect.
 				const result = yield* Effect.result(Jsonc.parse(deeplyNested));
@@ -487,7 +481,7 @@ describe("Jsonc", () => {
 		it.effect("deeply nested input fails with NestingDepthExceeded, not a stack-overflow defect (parseTree)", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Jsonc.parseTree(deeplyNested));
-				assert.instanceOf(error, JsoncParseError);
+				assert.instanceOf(error, Jsonc.JsoncParseError);
 				assert.isTrue(error.errors.some((e) => e.code === "NestingDepthExceeded"));
 				const result = yield* Effect.result(Jsonc.parseTree(deeplyNested));
 				assert.isTrue(Result.isFailure(result));
@@ -513,24 +507,37 @@ describe("Jsonc", () => {
 	describe("schema pipeline", () => {
 		const Config = Schema.Struct({ name: Schema.String, version: Schema.Number });
 
-		it.effect("JsoncFromString decodes commented input to unknown", () =>
+		it.effect("FromString decodes commented input to unknown", () =>
 			Effect.gen(function* () {
-				const value = yield* Schema.decodeUnknownEffect(Jsonc.JsoncFromString)('{ "k": 42 // c\n}');
+				const value = yield* Schema.decodeUnknownEffect(Jsonc.FromString)('{ "k": 42 // c\n}');
 				assert.deepStrictEqual(value, { k: 42 });
 			}),
 		);
 
-		it.effect("schema(Target) decodes JSONC straight into a domain value", () =>
+		it.effect("schemaFromString(Target) decodes JSONC straight into a domain value", () =>
 			Effect.gen(function* () {
-				const ConfigFromJsonc = Jsonc.schema(Config);
-				const config = yield* Schema.decodeUnknownEffect(ConfigFromJsonc)('{ "name": "app", "version": 1 /* v1 */ }');
+				const ConfigFromString = Jsonc.schemaFromString(Config);
+				const config = yield* Schema.decodeUnknownEffect(ConfigFromString)('{ "name": "app", "version": 1 /* v1 */ }');
 				assert.deepStrictEqual(config, { name: "app", version: 1 });
+			}),
+		);
+
+		it.effect("schemaFromString applies its parse options, to Schema.Unknown as to a target", () =>
+			Effect.gen(function* () {
+				const options = Jsonc.ParseOptions.make({ disallowComments: true });
+				const text = '{ "name": "app", "version": 1 } // c';
+				for (const target of [Schema.Unknown, Config]) {
+					const lenient = yield* Schema.decodeUnknownEffect(Jsonc.schemaFromString(target))(text);
+					assert.deepStrictEqual(lenient, { name: "app", version: 1 });
+					const error = yield* Effect.flip(Schema.decodeUnknownEffect(Jsonc.schemaFromString(target, options))(text));
+					assert.include(String(error), "JSONC parse failed");
+				}
 			}),
 		);
 
 		it.effect("encodes a value back to JSON", () =>
 			Effect.gen(function* () {
-				const encoded = yield* Schema.encodeUnknownEffect(Jsonc.JsoncFromString)({ a: 1 });
+				const encoded = yield* Schema.encodeUnknownEffect(Jsonc.FromString)({ a: 1 });
 				assert.strictEqual(JSON.parse(encoded).a, 1);
 			}),
 		);
@@ -539,7 +546,7 @@ describe("Jsonc", () => {
 			Effect.gen(function* () {
 				const value: Record<string, unknown> = {};
 				value.self = value;
-				const error = yield* Effect.flip(Schema.encodeUnknownEffect(Jsonc.JsoncFromString)(value));
+				const error = yield* Effect.flip(Schema.encodeUnknownEffect(Jsonc.FromString)(value));
 				assert.strictEqual(error._tag, "SchemaError");
 				assert.include(String(error), "JSONC stringify failed");
 			}),
@@ -554,23 +561,25 @@ describe("Jsonc", () => {
 
 		it.effect("schema decode surfaces a SchemaError carrying the aggregate parse message", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(Schema.decodeUnknownEffect(Jsonc.JsoncFromString)("{ bad }"));
+				const error = yield* Effect.flip(Schema.decodeUnknownEffect(Jsonc.FromString)("{ bad }"));
 				assert.strictEqual(error._tag, "SchemaError");
 				assert.include(String(error), "JSONC parse failed");
 			}),
 		);
 
-		it.effect("schema(Target) surfaces a SchemaError when TARGET validation fails, distinct from a parse failure", () =>
-			Effect.gen(function* () {
-				const ConfigFromJsonc = Jsonc.schema(Config);
-				// Well-formed JSONC (parse succeeds) but the wrong shape for Config —
-				// the failure comes from the target schema, not the JSONC parser.
-				const error = yield* Effect.flip(
-					Schema.decodeUnknownEffect(ConfigFromJsonc)('{ "name": "app", "version": "not-a-number" }'),
-				);
-				assert.strictEqual(error._tag, "SchemaError");
-				assert.notInclude(String(error), "JSONC parse failed");
-			}),
+		it.effect(
+			"schemaFromString(Target) surfaces a SchemaError when TARGET validation fails, distinct from a parse failure",
+			() =>
+				Effect.gen(function* () {
+					const ConfigFromString = Jsonc.schemaFromString(Config);
+					// Well-formed JSONC (parse succeeds) but the wrong shape for Config —
+					// the failure comes from the target schema, not the JSONC parser.
+					const error = yield* Effect.flip(
+						Schema.decodeUnknownEffect(ConfigFromString)('{ "name": "app", "version": "not-a-number" }'),
+					);
+					assert.strictEqual(error._tag, "SchemaError");
+					assert.notInclude(String(error), "JSONC parse failed");
+				}),
 		);
 	});
 
@@ -610,11 +619,13 @@ describe("Jsonc", () => {
 			}),
 		);
 
-		it.effect("schema is the Jsonc.schema composition, usable with generic Schema machinery", () =>
-			Effect.gen(function* () {
-				const value = yield* Schema.decodeUnknownEffect(config.schema)('{ "name": "app", "version": 2, }');
-				assert.deepStrictEqual(value, { name: "app", version: 2 });
-			}),
+		it.effect(
+			"bind(Target).schema is the Jsonc.schemaFromString composition, usable with generic Schema machinery",
+			() =>
+				Effect.gen(function* () {
+					const value = yield* Schema.decodeUnknownEffect(config.schema)('{ "name": "app", "version": 2, }');
+					assert.deepStrictEqual(value, { name: "app", version: 2 });
+				}),
 		);
 	});
 
@@ -640,10 +651,10 @@ describe("Jsonc", () => {
 			}),
 		);
 
-		it.effect.prop("JsoncFromString round-trips decode(encode(v)) back to the original value", [Sample], ([value]) =>
+		it.effect.prop("FromString round-trips decode(encode(v)) back to the original value", [Sample], ([value]) =>
 			Effect.gen(function* () {
-				const encoded = yield* Schema.encodeUnknownEffect(Jsonc.JsoncFromString)(value);
-				const decoded = yield* Schema.decodeUnknownEffect(Jsonc.JsoncFromString)(encoded);
+				const encoded = yield* Schema.encodeUnknownEffect(Jsonc.FromString)(value);
+				const decoded = yield* Schema.decodeUnknownEffect(Jsonc.FromString)(encoded);
 				assert.deepStrictEqual(decoded, value);
 			}),
 		);

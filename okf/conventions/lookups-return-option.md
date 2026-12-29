@@ -12,7 +12,7 @@ sources:
     author: human:spencer
     last_modified: "2026-10-23T00:00:00Z"
   - id: jsonc-node
-    resource: ../../packages/jsonc/src/JsoncNode.ts
+    resource: ../../packages/jsonc/src/internal/node.ts
   - id: git-config
     resource: ../../packages/git/src/GitConfig.ts
   - id: workspace-package
@@ -29,10 +29,10 @@ sources:
     resource: ../../packages/markdown/src/FrontmatterResolver.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:59:23Z
+  at: 2026-12-29T16:46:57Z
 x-okfit-integrity:
   generated:
-    body: 07849bf84a74b248
+    body: be974daf1c6ac506
 ---
 
 # A public lookup that can miss returns Option, never T | undefined
@@ -43,7 +43,7 @@ kit value or service, and every getter derived from one. The absent case is
 `Option.none()`, never `undefined`.[^owner-ruling]
 
 This is already the kit's majority shape. The sibling format packages'
-tree lookups return `Option` (`JsoncNode.find`, `findAtOffset`,
+tree lookups return `Option` (jsonc's node: `find`, `findAtOffset`,
 `pathAt`),[^jsonc-node] as do `GitConfig.get`[^git-config] and the
 derived `WorkspacePackage.scope` getter.[^workspace-package] The rule names
 that shape so a new surface does not need a survey to find it, and so a
@@ -140,7 +140,7 @@ there an omitted ceiling would have meant an unbounded walk, while
 [^owner-ruling]: conversation with the repository owner, 2026-10-23 —
     ruling 1 of the breaking kit wave: Option for public lookups, with
     named exemptions.
-[^jsonc-node]: `packages/jsonc/src/JsoncNode.ts` — `find`,
+[^jsonc-node]: `packages/jsonc/src/internal/node.ts` — `find`,
     `findAtOffset` and `pathAt` each return `Option.Option`.
 [^git-config]: `packages/git/src/GitConfig.ts` — `get(section,
     subsection, key)` returns `Option.Option<string>`.

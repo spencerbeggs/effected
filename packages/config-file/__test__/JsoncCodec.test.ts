@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { JsoncParseError } from "@effected/jsonc";
+import * as Jsonc from "@effected/jsonc/Jsonc";
 import { Cause, Effect, Exit, Option } from "effect";
 import { ConfigCodecError } from "../src/ConfigCodec.js";
 import { JsoncCodec } from "../src/JsoncCodec.js";
@@ -24,7 +24,7 @@ describe("JsoncCodec", () => {
 			assert.isDefined(error.cause);
 			assert.notStrictEqual(typeof error.cause, "string");
 			// The underlying JsoncParseError survives structurally, not as prose.
-			assert.instanceOf(error.cause, JsoncParseError);
+			assert.instanceOf(error.cause, Jsonc.JsoncParseError);
 		}),
 	);
 

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Stream } from "effect";
-import { Jsonc, JsoncParseOptions } from "../src/index.js";
+import * as Jsonc from "../src/Jsonc.js";
 import * as JsoncVisitor from "../src/JsoncVisitor.js";
 
 describe("JsoncVisitor", () => {
@@ -48,7 +48,7 @@ describe("JsoncVisitor", () => {
 				assert.isTrue(withComments.some(JsoncVisitor.Event.$is("Comment")));
 
 				const disallowed = yield* Stream.runCollect(
-					JsoncVisitor.visit('{ "a": 1 } // c', JsoncParseOptions.make({ disallowComments: true })),
+					JsoncVisitor.visit('{ "a": 1 } // c', Jsonc.ParseOptions.make({ disallowComments: true })),
 				);
 				assert.isTrue(disallowed.some((e) => JsoncVisitor.Event.$is("Error")(e) && e.code === "InvalidCommentToken"));
 			}),

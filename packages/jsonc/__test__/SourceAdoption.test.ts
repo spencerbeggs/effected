@@ -1,17 +1,17 @@
-// `@effected/source` adoption: `JsoncParseErrorDetail` positions come from one
+// `@effected/source` adoption: `Jsonc.ParseErrorDetail` positions come from one
 // `LineIndex` per parse under the `"unicode"` rule, and the class satisfies
 // `SourceLocation` structurally (but not `SourceDiagnostic`: no `message`).
 
 import { assert, describe, it } from "@effect/vitest";
 import type * as SourceDiagnostic from "@effected/source/SourceDiagnostic";
 import { Result } from "effect";
-import { JsoncParseErrorDetail } from "../src/index.js";
-import { Jsonc, toDetails } from "../src/Jsonc.js";
+import { toDetails } from "../src/internal/parseErrorDetail.js";
+import * as Jsonc from "../src/Jsonc.js";
 
 const LS = String.fromCodePoint(0x2028);
 const PS = String.fromCodePoint(0x2029);
 
-describe("JsoncParseErrorDetail positions (LineIndex, unicode rule)", () => {
+describe("Jsonc.ParseErrorDetail positions (LineIndex, unicode rule)", () => {
 	it("reads an offset at the \\n of a \\r\\n as the end of its line, never character -1", () => {
 		// No parse reaches this offset (the scanner consumes \r\n as one
 		// token), so the materializer is driven directly. Before adoption the
@@ -54,9 +54,9 @@ describe("JsoncParseErrorDetail positions (LineIndex, unicode rule)", () => {
 	});
 });
 
-describe("JsoncParseErrorDetail satisfies @effected/source shapes", () => {
+describe("Jsonc.ParseErrorDetail satisfies @effected/source shapes", () => {
 	it("is assignable to SourceLocation, and not to SourceDiagnostic", () => {
-		const detail = JsoncParseErrorDetail.make({ code: "InvalidSymbol", offset: 3, length: 1, line: 0, character: 3 });
+		const detail = Jsonc.ParseErrorDetail.make({ code: "InvalidSymbol", offset: 3, length: 1, line: 0, character: 3 });
 		const location: SourceDiagnostic.SourceLocation = detail;
 		// @ts-expect-error -- no `message` field, so not a SourceDiagnostic.
 		const diagnostic: SourceDiagnostic.SourceDiagnostic = detail;

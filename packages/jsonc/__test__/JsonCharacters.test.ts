@@ -3,7 +3,9 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option, Result, Stream } from "effect";
-import { Jsonc, JsoncEdit, JsoncModifier, JsoncParseOptions } from "../src/index.js";
+import * as Jsonc from "../src/Jsonc.js";
+import * as JsoncEdit from "../src/JsoncEdit.js";
+import * as JsoncFormat from "../src/JsoncFormat.js";
 import * as JsoncVisitor from "../src/JsoncVisitor.js";
 
 /** The code units, in hex, for which `differs` is true. */
@@ -25,7 +27,7 @@ const native = (text: string): string => {
 	}
 };
 
-const noTrailingComma = JsoncParseOptions.make({ allowTrailingComma: false });
+const noTrailingComma = Jsonc.ParseOptions.make({ allowTrailingComma: false });
 
 /** What `Jsonc.parseResult` answers without trailing commas, as text, or `"refused"`. */
 const kit = (text: string): string =>
@@ -35,7 +37,7 @@ const kit = (text: string): string =>
 	});
 
 /** Each error of a refused parse, as `[code, offset, length, line, character]`. */
-const errors = (text: string, options?: JsoncParseOptions) => {
+const errors = (text: string, options?: Jsonc.ParseOptions) => {
 	const result = Jsonc.parseResult(text, options);
 	return Result.isSuccess(result)
 		? []
@@ -153,7 +155,7 @@ describe("a character between two tokens", () => {
 
 		it(`an edit to text holding ${name} between tokens still lands on the value`, () => {
 			const text = `{"a":${character}1}`;
-			const edits = Result.getOrThrow(JsoncModifier.modifyResult(text, ["a"], 2));
+			const edits = Result.getOrThrow(JsoncFormat.modifyResult(text, ["a"], 2));
 			assert.strictEqual(JsoncEdit.applyAll(text, edits), `{"a":${character}2}`);
 		});
 	}
@@ -172,7 +174,7 @@ describe("a character between two tokens", () => {
 	});
 
 	it("text holding only such a character is not empty content", () => {
-		const allowEmpty = JsoncParseOptions.make({ allowEmptyContent: true });
+		const allowEmpty = Jsonc.ParseOptions.make({ allowEmptyContent: true });
 		assert.deepStrictEqual(errors("\u00a0", allowEmpty), [["InvalidCharacter", 0, 1, 0, 0]]);
 		assert.deepStrictEqual(errors(" \t\r\n", allowEmpty), []);
 	});
@@ -183,7 +185,7 @@ describe("a leading byte order mark", () => {
 		for (const text of ["\ufeff[1]", "\ufeff \n[1]", "\ufeff// c\n[1]"]) {
 			assert.deepStrictEqual(Result.getOrThrow(Jsonc.parseResult(text)), [1]);
 		}
-		assert.deepStrictEqual(errors("\ufeff", JsoncParseOptions.make({ allowEmptyContent: true })), []);
+		assert.deepStrictEqual(errors("\ufeff", Jsonc.ParseOptions.make({ allowEmptyContent: true })), []);
 	});
 
 	it("a second one is refused where it stands", () => {

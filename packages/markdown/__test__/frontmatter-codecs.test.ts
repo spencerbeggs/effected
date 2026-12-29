@@ -11,7 +11,7 @@
 // value so the json codec fails typed on an empty capture.
 
 import { assert, describe, it } from "@effect/vitest";
-import { JsoncParseError } from "@effected/jsonc";
+import * as Jsonc from "@effected/jsonc/Jsonc";
 import { TomlParseError } from "@effected/toml";
 import { YamlParseError } from "@effected/yaml";
 import { Effect, Result } from "effect";
@@ -78,8 +78,8 @@ describe("FrontmatterDecodeError.diagnostics", () => {
 
 	it("gives a json entry its code as the message, since the jsonc engine records none", () => {
 		const json = decodeFailure(JsonFrontmatter, '{"a": }');
-		assert.instanceOf(json.cause, JsoncParseError);
-		const [expected] = (json.cause as JsoncParseError).errors;
+		assert.instanceOf(json.cause, Jsonc.JsoncParseError);
+		const [expected] = (json.cause as Jsonc.JsoncParseError).errors;
 		assert.isDefined(expected);
 		assert.deepStrictEqual(json.diagnostics[0], { ...expected, message: expected?.code });
 	});
@@ -194,7 +194,7 @@ describe("frontmatter codecs", () => {
 				const error = yield* Effect.flip(JsonFrontmatter.decode(capture("json", "")));
 				assert.instanceOf(error, FrontmatterDecodeError);
 				assert.strictEqual(error.format, "json");
-				assert.instanceOf(error.cause, JsoncParseError);
+				assert.instanceOf(error.cause, Jsonc.JsoncParseError);
 			}),
 		);
 
@@ -203,7 +203,7 @@ describe("frontmatter codecs", () => {
 				const error = yield* Effect.flip(JsonFrontmatter.decode(capture("json", "{a: \n")));
 				assert.instanceOf(error, FrontmatterDecodeError);
 				assert.strictEqual(error.format, "json");
-				assert.instanceOf(error.cause, JsoncParseError);
+				assert.instanceOf(error.cause, Jsonc.JsoncParseError);
 			}),
 		);
 
@@ -302,7 +302,7 @@ describe("frontmatter codecs", () => {
 				invalid: "{ bad",
 				other: "yaml",
 				unencodable: 10n,
-				parseError: JsoncParseError,
+				parseError: Jsonc.JsoncParseError,
 			},
 		];
 

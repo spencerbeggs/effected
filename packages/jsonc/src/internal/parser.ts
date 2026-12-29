@@ -4,26 +4,26 @@
 // This module owns the single copy of the scan-error to parse-code mapping
 // (`scanErrorToCode`), consumed by both this parser and the visitor. It
 // returns plain results plus raw error records (`{ code, offset, length }`)
-// and MUST NOT import from `Jsonc.ts`: the facade maps raw records into
-// `JsoncParseErrorDetail` (computing `line`/`character` from `offset`) and
-// constructs the aggregate `JsoncParseError` itself, so the dependency edge
-// runs facade to parser only — never the reverse (a cycle would trip the
-// error-level `noImportCycles` lint).
+// and MUST NOT import from `Jsonc.ts` or `parseErrorDetail.ts`: the latter maps
+// raw records into `ParseErrorDetail` (computing `line`/`character` from
+// `offset`) and `Jsonc.ts` constructs the aggregate `JsoncParseError`, so the
+// dependency edge runs from them to the parser only — never the reverse (a cycle
+// would trip the error-level `noImportCycles` lint).
 //
 // Reference: Microsoft's jsonc-parser parser design (MIT).
 
-import type { JsoncNode } from "../JsoncNode.js";
-import { makeNodeUnsafe } from "../JsoncNode.js";
 import { MAX_NESTING_DEPTH } from "./limits.js";
+import type { JsoncNode } from "./node.js";
+import { makeNodeUnsafe } from "./node.js";
 import type { ScanError, SyntaxKind } from "./scanner.js";
 import { createScanner } from "./scanner.js";
 import type { SkipCursor } from "./skip.js";
 import { skipBalancedValue } from "./skip.js";
 
 /**
- * The public parse-error code vocabulary. The facade builds its `@public`
- * `JsoncParseErrorCode` schema from this array; the parser produces these codes
- * as plain strings so the schema stays facade-owned without an import cycle.
+ * The public parse-error code vocabulary. `parseErrorDetail.ts` builds the
+ * `@public` `Jsonc.ParseErrorCode` schema from this array; the parser produces
+ * these codes as plain strings, so it needs no schema.
  */
 export const JSONC_PARSE_ERROR_CODES = [
 	"InvalidSymbol",
@@ -48,14 +48,14 @@ export const JSONC_PARSE_ERROR_CODES = [
 /** A single parse-error code. */
 export type ParseCode = (typeof JSONC_PARSE_ERROR_CODES)[number];
 
-/** A raw parse error record — position only; the facade derives line/character. */
+/** A raw parse error record — position only; `toDetails` derives line/character. */
 export interface RawParseError {
 	readonly code: ParseCode;
 	readonly offset: number;
 	readonly length: number;
 }
 
-/** Plain flags accepted by the parser, decoded from `JsoncParseOptions` by the facade. */
+/** Plain flags accepted by the parser, read from a `Jsonc.ParseOptions` by `Jsonc.ts`. */
 export interface ParseFlags {
 	readonly disallowComments?: boolean | undefined;
 	readonly allowTrailingComma?: boolean | undefined;

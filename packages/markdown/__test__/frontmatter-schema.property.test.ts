@@ -14,7 +14,7 @@
 // so the property excludes it.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Jsonc } from "@effected/jsonc";
+import * as Jsonc from "@effected/jsonc/Jsonc";
 import { Depth } from "@effected/testing";
 import { Toml } from "@effected/toml";
 import { Yaml } from "@effected/yaml";

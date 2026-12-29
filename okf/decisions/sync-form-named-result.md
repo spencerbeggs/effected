@@ -9,10 +9,10 @@ tags:
   - compat
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-31T18:50:20Z
+  at: 2026-12-29T16:50:11Z
 x-okfit-integrity:
   generated:
-    body: e8a8ade93492c88a
+    body: acfc5966d0f879e0
   verified:
     by: human:spencer
     at: 2026-10-31T19:39:48Z
@@ -58,7 +58,7 @@ ascending order of force:
 The rule holds even where the `Effect` twin is not merely a span wrapper.
 `@effected/jsonc`'s `JsoncFingerprint.hash` requires core's `Digest.Digest`,
 so its synchronous twin, `hashResult`
-(`packages/jsonc/src/JsoncFingerprint.ts:648`), is not a free derivation — it
+(`packages/jsonc/src/JsoncFingerprint.ts:640`), is not a free derivation — it
 takes the digest from the caller instead of the service. Argument 2 does not
 strictly apply here, since the `Effect` form really is the effectful one, but
 arguments 1 and 3 still hold: `Result` is what the kit's readers have been

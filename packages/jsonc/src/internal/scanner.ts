@@ -6,7 +6,7 @@
 //
 // Line/character tracking is intentionally dropped here: the `Jsonc` facade
 // derives `line`/`character` from a token `offset` against the source text
-// when it materializes a `JsoncParseErrorDetail`, so the scanner only needs
+// when it materializes a `Jsonc.ParseErrorDetail`, so the scanner only needs
 // to track byte offsets.
 
 /** Token kinds produced by the scanner. Internal — not a public vocabulary. */

@@ -20,7 +20,7 @@ sources:
   - id: kit-jsonc
     resource: ../../packages/jsonc/src/Jsonc.ts
   - id: kit-jsonc-modifier
-    resource: ../../packages/jsonc/src/JsoncModifier.ts
+    resource: ../../packages/jsonc/src/JsoncFormat.ts
 generated:
   by: "okfit/claude-code"
   at: 2026-12-29T04:41:04Z

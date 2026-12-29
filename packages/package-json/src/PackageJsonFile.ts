@@ -6,7 +6,7 @@
 // (compose `Package.resolve` explicitly).
 
 import * as AtomicFile from "@effected/files/AtomicFile";
-import type { JsoncPath } from "@effected/jsonc";
+import type * as JsoncNode from "@effected/jsonc/JsoncNode";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
@@ -130,7 +130,7 @@ export class PackageJsonWriteError extends Schema.TaggedError<PackageJsonWriteEr
  */
 export interface PackageFieldEdit extends PackageModifyOptions {
 	/** The field path, e.g. `["packageManager"]` or `["devEngines", "runtime", "version"]`. */
-	readonly path: JsoncPath;
+	readonly path: JsoncNode.Path;
 	/** The plain JSON value to write, or `undefined` to delete the target key. */
 	readonly value: unknown;
 }

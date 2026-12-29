@@ -50,8 +50,27 @@
 		"entry": ".",
 		"member": "Jsonc.parse",
 		"marker": "effected.jsonc.Jsonc.parse",
-		"rolldown": 19000,
-		"esbuild": 19000
+		"absent": {
+			"rolldown": [
+				"effected.jsonc.Jsonc.stringify",
+				"effected.jsonc.JsoncFingerprint.canonicalize",
+				"JSONC stringify failed"
+			]
+		},
+		"rolldown": 12000,
+		"esbuild": 19500
+	},
+	{
+		"package": "@effected/jsonc",
+		"entry": "./Jsonc",
+		"member": "parse",
+		"marker": "effected.jsonc.Jsonc.parse",
+		"absent": {
+			"rolldown": ["effected.jsonc.Jsonc.stringify", "JSONC stringify failed"],
+			"esbuild": ["effected.jsonc.Jsonc.stringify", "JSONC stringify failed"]
+		},
+		"rolldown": 12000,
+		"esbuild": 16500
 	},
 	{
 		"package": "@effected/glob",

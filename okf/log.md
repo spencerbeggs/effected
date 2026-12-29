@@ -60,6 +60,17 @@
 * Updated glob does not bound total matching work on hostile patterns
 * Updated pnpm
 * Updated walker
+* Updated Each format package keeps its own options type
+* Updated Format entry points never return Effect
+* Updated Format-package convention
+* Updated Format-package naming is `*Format`, not `*Unvalidated`
+* Updated Input-hardening standards
+* Updated Only package-json needs a tolerant formatting seam
+* Updated Treat line endings as a first-class invariant in any file-rewriting code
+* Updated jsonc's engine/facade split is a cycle firewall
+* Updated package-json
+* Updated Sync-primitive policy
+* Updated The sync form is named `*Result`, never `*Sync`
 
 ## 2026-12-28
 

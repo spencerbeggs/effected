@@ -27,7 +27,8 @@
  * @packageDocumentation
  */
 
-export { JsoncEdit, type JsoncPath } from "@effected/jsonc";
+export * as JsoncEdit from "@effected/jsonc/JsoncEdit";
+export type { Path as JsoncPath } from "@effected/jsonc/JsoncNode";
 export {
 	type DependencyKind,
 	type DependencyProtocol,

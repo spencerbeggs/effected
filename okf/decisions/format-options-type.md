@@ -8,10 +8,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-29T16:46:57Z
 x-okfit-integrity:
   generated:
-    body: b71add744643e74d
+    body: fb77a9fe6764e608
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -32,7 +32,7 @@ the entry-point names do.
 
 ## Decision
 
-Each package keeps its own options type (`JsoncFormattingOptions`,
+Each package keeps its own options type (`JsoncEdit.FormattingOptions`,
 `YamlFormattingOptions`, `TomlFormattingOptions`,
 `MarkdownFormattingOptions`). No shared kit-wide formatter options shape
 exists or is planned.

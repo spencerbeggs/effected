@@ -1,4 +1,4 @@
-import { Jsonc } from "@effected/jsonc";
+import * as Jsonc from "@effected/jsonc/Jsonc";
 import { LockfileDocumentError } from "@effected/npm";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";

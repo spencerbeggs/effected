@@ -4,10 +4,10 @@
 // string search that breaks on keys containing quote characters: the matching
 // property's key offset is captured directly from the key token, never
 // guessed from the source text. `navigate` returns a plain structural result;
-// `JsoncModifier` synthesizes edits and constructs `JsoncModificationError`
-// from it, so this module never imports the facade or the edit vocabulary.
+// `JsoncFormat` synthesizes edits and constructs its `JsoncModificationError`
+// from it, so this module never imports `JsoncFormat.ts` or the edit vocabulary.
 
-import type { JsoncPath } from "../JsoncNode.js";
+import type { Path } from "./node.js";
 import { createScanner } from "./scanner.js";
 import type { SkipCursor } from "./skip.js";
 import { skipBalancedValue } from "./skip.js";
@@ -90,7 +90,7 @@ export interface NoOp {
 	readonly _tag: "NoOp";
 }
 
-/** The outcome of navigating a {@link JsoncPath} through JSONC source. */
+/** The outcome of navigating a {@link Path} through JSONC source. */
 export type NavigateResult = Located | Insert | MissingAncestor | Mismatch | NoOp;
 
 export const isLineBreak = (char: string): boolean => char === "\n" || char === "\r";
@@ -119,7 +119,7 @@ const lineIndent = (text: string, offset: number): string => {
  * when the object receiving it holds that key, and after the last member
  * otherwise. Under a missing ancestor, that object is the deepest one existing.
  */
-export function navigate(text: string, path: JsoncPath, insertAfter?: string): NavigateResult {
+export function navigate(text: string, path: Path, insertAfter?: string): NavigateResult {
 	if (path.length === 0) {
 		return { _tag: "NoOp" };
 	}
@@ -137,9 +137,9 @@ export function navigate(text: string, path: JsoncPath, insertAfter?: string): N
 
 	// Cursor adapter for the shared iterative bracket-balance skip (see
 	// internal/skip.ts). Being non-recursive, the skip cannot overflow the
-	// stack on hostile deeply-nested input, so `navigate` (and `JsoncModifier`)
+	// stack on hostile deeply-nested input, so `navigate` (and `JsoncFormat.modify`)
 	// need no separate depth cap. Malformed input can route a non-value token
-	// here (JsoncModifier.modify passes raw text straight to navigate(), so a
+	// here (JsoncFormat.modify passes raw text straight to navigate(), so a
 	// value slot may hold a closer, e.g. `{"k":}`) — the helper's guard leaves
 	// the cursor untouched in that case.
 	const skipCursor: SkipCursor = {

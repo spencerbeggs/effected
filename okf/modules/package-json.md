@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T16:46:57Z
 x-okfit-integrity:
   generated:
-    body: f9a4da4071b90145
+    body: 319d69742f08dfda
 ---
 
 # package-json
@@ -45,7 +45,7 @@ Module-per-concept, one class or concept per file:
 - `internal/format.ts` — the pure canonical-key-order, map-alphabetizing and empty-map-stripping functions shared by the write options, the model's serializer and the format seam.
 - `internal/wire.ts` — the `rest`-partitioning wire codec builder, shared by `Package` and `PackageManifest` so the two tiers cannot drift on what round-trips.
 
-The package ships a single entry point; there is no `./schema` subpath. `DependencySpecifier` is not defined here — the specifier taxonomy lives in `@effected/npm`, because `@effected/lockfiles` is its second consumer — and `index.ts` re-exports it for surface compatibility, alongside `@effected/jsonc`'s `JsoncEdit`/`JsoncPath` since a caller applying `modify`'s edits needs them without declaring a jsonc edge of their own.
+The package ships a single entry point; there is no `./schema` subpath. `DependencySpecifier` is not defined here — the specifier taxonomy lives in `@effected/npm`, because `@effected/lockfiles` is its second consumer — and `index.ts` re-exports it for surface compatibility, alongside the `JsoncEdit` namespace of `@effected/jsonc` and its `JsoncNode.Path` (as `JsoncPath`), since a caller applying `modify`'s edits needs them without declaring a jsonc edge of their own.
 
 ## Effect-wrapping policy
 

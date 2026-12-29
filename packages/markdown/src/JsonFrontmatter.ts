@@ -1,4 +1,4 @@
-import { Jsonc } from "@effected/jsonc";
+import * as Jsonc from "@effected/jsonc/Jsonc";
 import type { FrontmatterCodec, Frontmatter as FrontmatterNode } from "@effected/markdown";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";

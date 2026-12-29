@@ -11,13 +11,13 @@
 import * as Data from "effect/Data";
 import * as Stream from "effect/Stream";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
+import type { Path, Segment } from "./internal/node.js";
 import { scanErrorToCode } from "./internal/parser.js";
 import type { SyntaxKind } from "./internal/scanner.js";
 import { createScanner } from "./internal/scanner.js";
 import type { SkipCursor } from "./internal/skip.js";
 import { skipBalancedValue } from "./internal/skip.js";
-import type { JsoncParseErrorCode, JsoncParseOptions } from "./Jsonc.js";
-import type { JsoncPath, JsoncSegment } from "./JsoncNode.js";
+import type * as Jsonc from "./Jsonc.js";
 
 /**
  * The discriminated union of JSONC visitor events. Every variant carries
@@ -32,25 +32,25 @@ import type { JsoncPath, JsoncSegment } from "./JsoncNode.js";
  *   `value` is the decoded JS value.
  * - `Separator` — a `,` or `:` token; `character` is which one.
  * - `Comment` — a line or block comment span.
- * - `Error` — a recovered parse error; `code` is its `JsoncParseErrorCode`.
+ * - `Error` — a recovered parse error; `code` is its `Jsonc.ParseErrorCode`.
  *
  * @public
  */
 export type Event = Data.TaggedEnum<{
-	ObjectBegin: { readonly offset: number; readonly length: number; readonly path: JsoncPath };
+	ObjectBegin: { readonly offset: number; readonly length: number; readonly path: Path };
 	ObjectEnd: { readonly offset: number; readonly length: number };
 	ObjectProperty: {
 		readonly property: string;
 		readonly offset: number;
 		readonly length: number;
-		readonly path: JsoncPath;
+		readonly path: Path;
 	};
-	ArrayBegin: { readonly offset: number; readonly length: number; readonly path: JsoncPath };
+	ArrayBegin: { readonly offset: number; readonly length: number; readonly path: Path };
 	ArrayEnd: { readonly offset: number; readonly length: number };
-	LiteralValue: { readonly value: unknown; readonly offset: number; readonly length: number; readonly path: JsoncPath };
+	LiteralValue: { readonly value: unknown; readonly offset: number; readonly length: number; readonly path: Path };
 	Separator: { readonly character: string; readonly offset: number; readonly length: number };
 	Comment: { readonly offset: number; readonly length: number };
-	Error: { readonly code: JsoncParseErrorCode; readonly offset: number; readonly length: number };
+	Error: { readonly code: Jsonc.ParseErrorCode; readonly offset: number; readonly length: number };
 }>;
 
 /**
@@ -81,7 +81,7 @@ export const Event = Data.taggedEnum<Event>();
  * ```
  *
  * @param text - The JSONC source to visit.
- * @param options - Optional {@link JsoncParseOptions}; only comment handling
+ * @param options - Optional {@link Jsonc.ParseOptions}; only comment handling
  *   is consulted.
  * @returns A lazy `Stream` of `JsoncVisitor.Event`, infallible at the type
  *   level — malformed input surfaces as in-band `Error` events rather than
@@ -89,13 +89,13 @@ export const Event = Data.taggedEnum<Event>();
  *
  * @public
  */
-export function visit(text: string, options?: JsoncParseOptions): Stream.Stream<Event> {
+export function visit(text: string, options?: Jsonc.ParseOptions): Stream.Stream<Event> {
 	return Stream.fromIterable(visitGen(text, options?.disallowComments ?? false));
 }
 
 function* visitGen(text: string, disallowComments: boolean): Generator<Event> {
 	const scanner = createScanner(text, false);
-	const path: Array<JsoncSegment> = [];
+	const path: Array<Segment> = [];
 	// Current collection-nesting depth. Deeply-nested input would otherwise
 	// overflow the stack via visitObject/visitArray recursion — a defect when the
 	// stream is pulled. At the cap the visitor emits one in-band Error event and

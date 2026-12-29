@@ -47,7 +47,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the twenty-two one-member consumers, each with a number per bundler", () => {
+	it("cover the twenty-three one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -56,6 +56,7 @@ describe("the budgets", () => {
 				"@effected/semver SemVer.parse",
 				"@effected/semver/SemVer parse",
 				"@effected/jsonc Jsonc.parse",
+				"@effected/jsonc/Jsonc parse",
 				"@effected/glob GlobPattern.compile",
 				"@effected/glob/GlobPattern compile",
 				"@effected/manifest BundleManifest.decode",
@@ -183,7 +184,8 @@ describe("a budget the gate must judge", () => {
 			"@effected/files/AtomicFile": "readFileStringOption",
 			"@effected/semver": "VersionCache.EmptyCacheError",
 			"@effected/semver/SemVer": "InvalidVersionError",
-			"@effected/jsonc": "JsoncRange",
+			"@effected/jsonc": "JsoncEdit.Range",
+			"@effected/jsonc/Jsonc": "ParseErrorCode",
 			"@effected/glob": "Wildcard.WildcardOptions",
 			"@effected/glob/GlobPattern": "GlobPatternError",
 			"@effected/manifest": "BundleManifest.isKnownRegistryType",

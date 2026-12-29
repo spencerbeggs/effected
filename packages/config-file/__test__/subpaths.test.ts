@@ -16,9 +16,9 @@ const TSC = join(PACKAGE, "node_modules", ".bin", "tsc");
 /** The three format engines, each an optional peer reachable from its own subpath only. */
 const ENGINES = ["@effected/jsonc", "@effected/toml", "@effected/yaml"] as const;
 
-/** Each codec subpath, its built entry, the codec it exports and the one engine it may load. */
+/** Each codec subpath, its built entry, the codec it exports and the one engine module it may load. */
 const SUBPATHS = [
-	{ subpath: "./jsonc", entry: "jsonc", codec: "JsoncCodec", engine: "@effected/jsonc" },
+	{ subpath: "./jsonc", entry: "jsonc", codec: "JsoncCodec", engine: "@effected/jsonc/Jsonc" },
 	{ subpath: "./toml", entry: "toml", codec: "TomlCodec", engine: "@effected/toml" },
 	{ subpath: "./yaml", entry: "yaml", codec: "YamlCodec", engine: "@effected/yaml" },
 ] as const;
@@ -31,6 +31,10 @@ const packagesReachedFrom = (entry: string, read?: ModuleGraphRead): ReadonlyArr
 const kitPackages = (packages: ReadonlyArray<string>): ReadonlyArray<string> =>
 	packages.filter((name) => name.startsWith("@effected/"));
 
+/** What `packages` holds of `engine`, from its root or from one of its modules. */
+const engineReached = (packages: ReadonlyArray<string>, engine: string): ReadonlyArray<string> =>
+	packages.filter((name) => name === engine || name.startsWith(`${engine}/`));
+
 describe("the built module graph", () => {
 	it("keeps the root entry off every format engine: it reaches @effected/files, @effected/telemetry, @effected/walker and effect only", () => {
 		const reached = packagesReachedFrom(join(BUILT, "index.js"));
@@ -40,7 +44,7 @@ describe("the built module graph", () => {
 			"@effected/telemetry/SpanSeal",
 			"@effected/walker",
 		]);
-		for (const engine of ENGINES) assert.notInclude(reached, engine, engine);
+		for (const engine of ENGINES) assert.deepStrictEqual(engineReached(reached, engine), [], engine);
 	});
 
 	it("lets each codec subpath reach its own engine and no other", () => {
@@ -58,6 +62,17 @@ describe("the built module graph", () => {
 		};
 		const read = ModuleGraph.files(files);
 		assert.deepStrictEqual(packagesReachedFrom("/pkg/index.js", read), ["@effected/toml", "effect"]);
+	});
+
+	it("mutation control: an engine is found by its root and by a module subpath, and not by a longer package name", () => {
+		const read = ModuleGraph.files({
+			"/pkg/index.js":
+				'import "@effected/jsonc";\nimport * as Jsonc from "@effected/jsonc/Jsonc";\nimport "@effected/jsonc-extra";',
+		});
+		assert.deepStrictEqual(engineReached(packagesReachedFrom("/pkg/index.js", read), "@effected/jsonc"), [
+			"@effected/jsonc",
+			"@effected/jsonc/Jsonc",
+		]);
 	});
 });
 

@@ -4,8 +4,8 @@
 // `$schema` names the local committed document and no network is involved. Each
 // finding carries the payload file, line and column of the value it points at.
 
-import type { JsoncNode } from "@effected/jsonc";
-import { Jsonc } from "@effected/jsonc";
+import * as Jsonc from "@effected/jsonc/Jsonc";
+import type * as JsoncNode from "@effected/jsonc/JsoncNode";
 import type { InstanceValidatorError, SchemastoreConfig } from "@effected/schemastore";
 import { InstanceValidator } from "@effected/schemastore";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
@@ -317,14 +317,14 @@ const withoutSchemaRef = (payload: unknown, document: Record<string, unknown>): 
 // The value node a pointer names, or the deepest node on the way to it. A
 // property resolves to its value, so a type error points at the value itself.
 // Duplicate keys resolve to the last, as `JSON.parse` does.
-const nodeAt = (root: JsoncNode, pointer: string): JsoncNode => {
+const nodeAt = (root: JsoncNode.JsoncNode, pointer: string): JsoncNode.JsoncNode => {
 	if (pointer === "") {
 		return root;
 	}
 	let current = root;
 	for (const raw of pointer.slice(1).split("/")) {
 		const token = JsonPointer.unescapeToken(raw);
-		let next: JsoncNode | undefined;
+		let next: JsoncNode.JsoncNode | undefined;
 		if (current.type === "object") {
 			next = current.children?.findLast((child) => child.type === "property" && child.children?.[0]?.value === token)
 				?.children?.[1];

@@ -1,23 +1,217 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, Result, Schema } from "effect";
-import type { JsoncModifyOptions } from "../src/index.js";
-import {
-	Jsonc,
-	JsoncEdit,
-	JsoncFormattingOptions,
-	JsoncModificationError,
-	JsoncModifier,
-	JsoncStringifyError,
-} from "../src/index.js";
+import * as Jsonc from "../src/Jsonc.js";
+import * as JsoncEdit from "../src/JsoncEdit.js";
+import * as JsoncFormat from "../src/JsoncFormat.js";
 
-const apply = (text: string, edits: ReadonlyArray<JsoncEdit>) => JsoncEdit.applyAll(text, edits);
+describe("JsoncFormat formatting", () => {
+	describe("range restriction", () => {
+		it("the final-newline edit respects a range that excludes the document end", () => {
+			const text = '{"a":1}';
+			const options = JsoncEdit.FormattingOptions.make({ insertFinalNewline: true });
+			const range = JsoncEdit.Range.make({ offset: 0, length: 3 });
+			const edits = JsoncFormat.format(text, range, options);
+			assert.isFalse(edits.some((e) => e.content === "\n" && e.offset >= text.length - 1));
+		});
 
-describe("JsoncModifier", () => {
+		it("the final-newline edit is produced when the range covers the document end", () => {
+			const text = '{"a":1}';
+			const options = JsoncEdit.FormattingOptions.make({ insertFinalNewline: true });
+			const range = JsoncEdit.Range.make({ offset: 0, length: text.length });
+			const out = JsoncFormat.formatToString(text, range, options);
+			assert.isTrue(out.endsWith("\n"));
+		});
+	});
+
+	describe("format / formatToString", () => {
+		it("reflows a compact object with default options", () => {
+			assert.strictEqual(JsoncFormat.formatToString('{"a":1,"b":2}'), '{\n  "a": 1,\n  "b": 2\n}');
+		});
+
+		it("honors tabSize and tabs", () => {
+			const options = JsoncEdit.FormattingOptions.make({ insertSpaces: false });
+			assert.strictEqual(JsoncFormat.formatToString('{"a":1}', undefined, options), '{\n\t"a": 1\n}');
+		});
+
+		it("preserves comments while reformatting", () => {
+			const out = JsoncFormat.formatToString('{"a":1 // note\n}');
+			assert.include(out, "// note");
+			assert.include(out, '"a": 1');
+		});
+
+		it("format returns edits only within a range", () => {
+			const text = '{"a":1,"b":2}';
+			const range = JsoncEdit.Range.make({ offset: 0, length: 4 });
+			const edits = JsoncFormat.format(text, range);
+			assert.isTrue(edits.every((e) => e.offset + e.length <= 4));
+		});
+
+		it("appends a final newline when requested", () => {
+			const out = JsoncFormat.formatToString(
+				'{"a":1}',
+				undefined,
+				JsoncEdit.FormattingOptions.make({ insertFinalNewline: true }),
+			);
+			assert.isTrue(out.endsWith("\n"));
+		});
+
+		it("computes edits as JsoncEdit instances", () => {
+			const edits = JsoncFormat.format('{"a":1}');
+			assert.isTrue(edits.every((e) => e instanceof JsoncEdit.JsoncEdit));
+		});
+	});
+
+	describe("line endings", () => {
+		it("formats a CRLF document with CRLF", () => {
+			assert.strictEqual(JsoncFormat.formatToString('{"a":1,\r\n"b":2}\r\n'), '{\r\n  "a": 1,\r\n  "b": 2\r\n}\r\n');
+		});
+
+		it("keeps a mark before a CRLF document", () => {
+			assert.strictEqual(JsoncFormat.formatToString('\uFEFF{"a":1}\r\n'), '\uFEFF{\r\n  "a": 1\r\n}\r\n');
+		});
+
+		it("an explicit eol wins", () => {
+			const out = JsoncFormat.formatToString('{"a":1}\r\n', undefined, JsoncEdit.FormattingOptions.make({ eol: "\n" }));
+			assert.strictEqual(out, '{\n  "a": 1\n}\r\n');
+		});
+
+		it("formats a CR document with bare CR only", () => {
+			assert.strictEqual(JsoncFormat.formatToString('{"a":1,\r"b":2}\r'), '{\r  "a": 1,\r  "b": 2\r}\r');
+		});
+
+		it("appends the document's ending as the final newline", () => {
+			assert.strictEqual(
+				JsoncFormat.formatToString(
+					'{"a":1,\r\n"b":2}',
+					undefined,
+					JsoncEdit.FormattingOptions.make({ insertFinalNewline: true }),
+				),
+				'{\r\n  "a": 1,\r\n  "b": 2\r\n}\r\n',
+			);
+		});
+
+		it("takes the whole document's ending under a range", () => {
+			const text = '{"a":{"b":1},\r\n"c":2}\r\n';
+			// `{"b":1}` holds no break of its own.
+			const range = JsoncEdit.Range.make({ offset: text.indexOf('{"b"'), length: '{"b":1}'.length });
+			assert.strictEqual(JsoncFormat.formatToString(text, range), '{"a": {\r\n    "b": 1\r\n  },\r\n"c":2}\r\n');
+		});
+	});
+
+	describe("a bare CR is a line break", () => {
+		it.effect("keeps a block comment out of the line comment before it", () =>
+			Effect.gen(function* () {
+				const out = JsoncFormat.formatToString('{\r  // a\r  /* b\r     c */\r  "k": 1\r}');
+				assert.strictEqual(out, '{\r  // a\r  /* b\r     c */\r  "k": 1\r}');
+				assert.deepStrictEqual(yield* Jsonc.parse(out), { k: 1 });
+			}),
+		);
+
+		it("keeps the line comment after a value on separate lines", () => {
+			assert.strictEqual(
+				JsoncFormat.formatToString('{\r  "k": 1\r  // a\r  // b\r}'),
+				'{\r  "k": 1\r  // a\r  // b\r}',
+			);
+		});
+
+		it.effect("keeps a multi-line block comment after a trailing line comment parseable", () =>
+			Effect.gen(function* () {
+				const out = JsoncFormat.formatToString('{"a":1 // one\r/* two\rthree */\r}');
+				assert.strictEqual(out, '{\r  "a": 1 // one\r  /* two\rthree */\r}');
+				assert.deepStrictEqual(yield* Jsonc.parse(out), { a: 1 });
+			}),
+		);
+
+		it("keeps a blank line between members under keepLines", () => {
+			const text = '{\r  "a": 1,\r\r  "b": 2\r}';
+			assert.strictEqual(JsoncFormat.formatToString(text, undefined, { keepLines: true }), text);
+		});
+
+		const documents = {
+			CR: '{\r"a":1, // x\r/* y */\r"b":2\r}',
+			CRLF: '{\r\n"a":1, // x\r\n/* y */\r\n"b":2\r\n}',
+			"mixed, CR the most common": '{\r"a":1\r// x\n// y\r,\r"b":2\r}',
+		};
+
+		for (const [name, text] of Object.entries(documents)) {
+			it(`formatting twice is formatting once: ${name}`, () => {
+				const once = JsoncFormat.formatToString(text);
+				assert.strictEqual(JsoncFormat.formatToString(once), once);
+			});
+		}
+
+		it("ends a CRLF document with exactly one CRLF when it ends in a lone LF", () => {
+			assert.strictEqual(
+				JsoncFormat.formatToString('{\r\n  "a": 1,\r\n  "b": 2\r\n}\n', undefined, { insertFinalNewline: true }),
+				'{\r\n  "a": 1,\r\n  "b": 2\r\n}\r\n',
+			);
+		});
+	});
+
+	describe("the Unicode separators end a line, as the scanner reads them", () => {
+		for (const [name, separator] of [
+			["U+2028", "\u2028"],
+			["U+2029", "\u2029"],
+		] as const) {
+			const text = `{"a":1, // x${separator}/* y${separator}z */${separator}"b":2}`;
+
+			it.effect(`keeps a block comment out of the line comment before ${name}`, () =>
+				Effect.gen(function* () {
+					const out = JsoncFormat.formatToString(text);
+					assert.strictEqual(out, `{\n  "a": 1,\n  // x\n  /* y${separator}z */\n  "b": 2\n}`);
+					assert.deepStrictEqual(yield* Jsonc.parse(out), { a: 1, b: 2 });
+				}),
+			);
+
+			it(`formatting twice is formatting once: ${name}`, () => {
+				const once = JsoncFormat.formatToString(text);
+				assert.strictEqual(JsoncFormat.formatToString(once), once);
+			});
+
+			it(`keeps a gap whose only break is ${name} under keepLines`, () => {
+				assert.strictEqual(
+					JsoncFormat.formatToString(`{"a":1,${separator}"b":2}`, undefined, { keepLines: true }),
+					`{\n  "a": 1,${separator}"b": 2\n}`,
+				);
+			});
+		}
+	});
+
+	describe("options", () => {
+		it("accepts a plain object literal", () => {
+			assert.strictEqual(
+				JsoncFormat.formatToString('{"a":1}', undefined, { insertSpaces: false, eol: "\r\n" }),
+				'{\r\n\t"a": 1\r\n}',
+			);
+		});
+	});
+
+	describe("idempotence (property)", () => {
+		const Sample = Schema.Struct({
+			name: Schema.String,
+			count: Schema.Int,
+			nested: Schema.Struct({ flag: Schema.Boolean }),
+			items: Schema.Array(Schema.Int),
+		});
+
+		it.effect.prop("formatting a formatted document is a no-op", [Sample], ([value]) =>
+			Effect.sync(() => {
+				const once = JsoncFormat.formatToString(JSON.stringify(value));
+				const twice = JsoncFormat.formatToString(once);
+				assert.strictEqual(twice, once);
+			}),
+		);
+	});
+});
+
+const apply = (text: string, edits: ReadonlyArray<JsoncEdit.JsoncEdit>) => JsoncEdit.applyAll(text, edits);
+
+describe("JsoncFormat modification", () => {
 	describe("replace", () => {
 		it.effect("updates an existing object property", () =>
 			Effect.gen(function* () {
 				const text = '{ "a": 1 }';
-				const edits = yield* JsoncModifier.modify(text, ["a"], 2);
+				const edits = yield* JsoncFormat.modify(text, ["a"], 2);
 				assert.strictEqual(apply(text, edits), '{ "a": 2 }');
 			}),
 		);
@@ -25,7 +219,7 @@ describe("JsoncModifier", () => {
 		it.effect("updates a nested array element", () =>
 			Effect.gen(function* () {
 				const text = '{ "xs": [1, 2, 3] }';
-				const edits = yield* JsoncModifier.modify(text, ["xs", 1], 99);
+				const edits = yield* JsoncFormat.modify(text, ["xs", 1], 99);
 				assert.strictEqual(apply(text, edits), '{ "xs": [1, 99, 3] }');
 			}),
 		);
@@ -33,7 +227,7 @@ describe("JsoncModifier", () => {
 		it.effect("preserves comments and surrounding whitespace (byte-minimal)", () =>
 			Effect.gen(function* () {
 				const text = '{\n  "a": 1, // keep\n  "b": 2\n}';
-				const edits = yield* JsoncModifier.modify(text, ["b"], 5);
+				const edits = yield* JsoncFormat.modify(text, ["b"], 5);
 				const out = apply(text, edits);
 				assert.include(out, "// keep");
 				assert.include(out, '"b": 5');
@@ -45,14 +239,14 @@ describe("JsoncModifier", () => {
 		it.effect("appends a new property after the last one", () =>
 			Effect.gen(function* () {
 				const text = '{ "a": 1 }';
-				const edits = yield* JsoncModifier.modify(text, ["b"], 2);
+				const edits = yield* JsoncFormat.modify(text, ["b"], 2);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply(text, edits)), { a: 1, b: 2 });
 			}),
 		);
 
 		it.effect("inserts into an empty object", () =>
 			Effect.gen(function* () {
-				const edits = yield* JsoncModifier.modify("{}", ["a"], 1);
+				const edits = yield* JsoncFormat.modify("{}", ["a"], 1);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply("{}", edits)), { a: 1 });
 			}),
 		);
@@ -62,7 +256,7 @@ describe("JsoncModifier", () => {
 		it.effect("removes an object property and its comma", () =>
 			Effect.gen(function* () {
 				const text = '{ "a": 1, "b": 2 }';
-				const edits = yield* JsoncModifier.modify(text, ["a"], undefined);
+				const edits = yield* JsoncFormat.modify(text, ["a"], undefined);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply(text, edits)), { b: 2 });
 			}),
 		);
@@ -70,14 +264,14 @@ describe("JsoncModifier", () => {
 		it.effect("removes an array element", () =>
 			Effect.gen(function* () {
 				const text = "[1, 2, 3]";
-				const edits = yield* JsoncModifier.modify(text, [1], undefined);
+				const edits = yield* JsoncFormat.modify(text, [1], undefined);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply(text, edits)), [1, 3]);
 			}),
 		);
 
 		it.effect("deleting a missing key is a no-op", () =>
 			Effect.gen(function* () {
-				const edits = yield* JsoncModifier.modify('{ "a": 1 }', ["missing"], undefined);
+				const edits = yield* JsoncFormat.modify('{ "a": 1 }', ["missing"], undefined);
 				assert.deepStrictEqual(edits, []);
 			}),
 		);
@@ -86,7 +280,7 @@ describe("JsoncModifier", () => {
 	describe("whole-document replace", () => {
 		it.effect("replaces the entire document at the empty path", () =>
 			Effect.gen(function* () {
-				const edits = yield* JsoncModifier.modify('{ "old": 1 }', [], { new: true });
+				const edits = yield* JsoncFormat.modify('{ "old": 1 }', [], { new: true });
 				assert.deepStrictEqual(yield* Jsonc.parse(apply('{ "old": 1 }', edits)), { new: true });
 			}),
 		);
@@ -96,7 +290,7 @@ describe("JsoncModifier", () => {
 		it.effect("deletes a key that contains a quote character without corrupting siblings", () =>
 			Effect.gen(function* () {
 				const text = '{ "a\\"b": 1, "c": 2 }';
-				const edits = yield* JsoncModifier.modify(text, ['a"b'], undefined);
+				const edits = yield* JsoncFormat.modify(text, ['a"b'], undefined);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply(text, edits)), { c: 2 });
 			}),
 		);
@@ -104,7 +298,7 @@ describe("JsoncModifier", () => {
 		it.effect("replaces the value of a quote-containing key", () =>
 			Effect.gen(function* () {
 				const text = '{ "a\\"b": 1 }';
-				const edits = yield* JsoncModifier.modify(text, ['a"b'], 42);
+				const edits = yield* JsoncFormat.modify(text, ['a"b'], 42);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply(text, edits)), { 'a"b': 42 });
 			}),
 		);
@@ -114,7 +308,7 @@ describe("JsoncModifier", () => {
 		it.effect("deleting a key preceded by a comma-bearing block comment does not corrupt the document", () =>
 			Effect.gen(function* () {
 				const text = '{ "a": 1, /* x, y */ "b": 2 }';
-				const edits = yield* JsoncModifier.modify(text, ["b"], undefined);
+				const edits = yield* JsoncFormat.modify(text, ["b"], undefined);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply(text, edits)), { a: 1 });
 			}),
 		);
@@ -125,7 +319,7 @@ describe("JsoncModifier", () => {
 				// so it is removed with the entry — what must never happen is a cut
 				// INSIDE the comment leaving a corrupt half-comment behind.
 				const text = '{\n  "a": 1, // keep, please\n  "b": 2\n}';
-				const edits = yield* JsoncModifier.modify(text, ["b"], undefined);
+				const edits = yield* JsoncFormat.modify(text, ["b"], undefined);
 				const out = apply(text, edits);
 				assert.deepStrictEqual(yield* Jsonc.parse(out), { a: 1 });
 				assert.notInclude(out, "please");
@@ -135,7 +329,7 @@ describe("JsoncModifier", () => {
 		it.effect("deleting the first property of a nested object leaves earlier siblings intact", () =>
 			Effect.gen(function* () {
 				const text = '{ "z": [1, 2], "o": { "a": 1, "b": 2 } }';
-				const edits = yield* JsoncModifier.modify(text, ["o", "a"], undefined);
+				const edits = yield* JsoncFormat.modify(text, ["o", "a"], undefined);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply(text, edits)), { z: [1, 2], o: { b: 2 } });
 			}),
 		);
@@ -143,7 +337,7 @@ describe("JsoncModifier", () => {
 		it.effect("deleting the last array element leaves no dangling comma", () =>
 			Effect.gen(function* () {
 				const text = "[1, 2, 3]";
-				const edits = yield* JsoncModifier.modify(text, [2], undefined);
+				const edits = yield* JsoncFormat.modify(text, [2], undefined);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply(text, edits)), [1, 2]);
 			}),
 		);
@@ -151,7 +345,7 @@ describe("JsoncModifier", () => {
 		it.effect("deleting the first array element sees the separator through a comment", () =>
 			Effect.gen(function* () {
 				const text = "[ 1 /* c */, 2 ]";
-				const edits = yield* JsoncModifier.modify(text, [0], undefined);
+				const edits = yield* JsoncFormat.modify(text, [0], undefined);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply(text, edits)), [2]);
 			}),
 		);
@@ -161,7 +355,7 @@ describe("JsoncModifier", () => {
 		it.effect("JSON-escapes inserted keys containing special characters", () =>
 			Effect.gen(function* () {
 				const key = 'he"y\\there';
-				const edits = yield* JsoncModifier.modify("{}", [key], 1);
+				const edits = yield* JsoncFormat.modify("{}", [key], 1);
 				const parsed = yield* Jsonc.parse(apply("{}", edits));
 				assert.deepStrictEqual(parsed, { [key]: 1 });
 			}),
@@ -169,8 +363,8 @@ describe("JsoncModifier", () => {
 
 		it.effect("honors insertSpaces: false in serialized values", () =>
 			Effect.gen(function* () {
-				const options = { formattingOptions: JsoncFormattingOptions.make({ insertSpaces: false }) };
-				const edits = yield* JsoncModifier.modify("{}", ["a"], { b: 1 }, options);
+				const options = { formattingOptions: JsoncEdit.FormattingOptions.make({ insertSpaces: false }) };
+				const edits = yield* JsoncFormat.modify("{}", ["a"], { b: 1 }, options);
 				assert.include(edits[0].content, '\t"b"');
 				assert.deepStrictEqual(yield* Jsonc.parse(apply("{}", edits)), { a: { b: 1 } });
 			}),
@@ -178,7 +372,7 @@ describe("JsoncModifier", () => {
 
 		it.effect("accepts formattingOptions as a plain literal, identically to an instance", () =>
 			Effect.gen(function* () {
-				const viaLiteral = yield* JsoncModifier.modify(
+				const viaLiteral = yield* JsoncFormat.modify(
 					"{}",
 					["a"],
 					{ b: 1 },
@@ -186,12 +380,12 @@ describe("JsoncModifier", () => {
 						formattingOptions: { insertSpaces: false, tabSize: 2 },
 					},
 				);
-				const viaInstance = yield* JsoncModifier.modify(
+				const viaInstance = yield* JsoncFormat.modify(
 					"{}",
 					["a"],
 					{ b: 1 },
 					{
-						formattingOptions: JsoncFormattingOptions.make({ insertSpaces: false, tabSize: 2 }),
+						formattingOptions: JsoncEdit.FormattingOptions.make({ insertSpaces: false, tabSize: 2 }),
 					},
 				);
 				assert.deepStrictEqual(viaLiteral, viaInstance);
@@ -201,7 +395,7 @@ describe("JsoncModifier", () => {
 
 		it.effect("a literal eol is honored in generated content", () =>
 			Effect.gen(function* () {
-				const edits = yield* JsoncModifier.modify("{}", ["a"], 1, {
+				const edits = yield* JsoncFormat.modify("{}", ["a"], 1, {
 					formattingOptions: { eol: "\r\n" },
 				});
 				assert.include(edits[0].content, "\r\n");
@@ -214,8 +408,12 @@ describe("JsoncModifier", () => {
 	// line endings are the contract under test, and a parse-equal check cannot
 	// see either.
 	describe("formatting of edits", () => {
-		const edited = (text: string, path: ReadonlyArray<string | number>, value: unknown, options?: JsoncModifyOptions) =>
-			Effect.map(JsoncModifier.modify(text, path, value, options), (edits) => apply(text, edits));
+		const edited = (
+			text: string,
+			path: ReadonlyArray<string | number>,
+			value: unknown,
+			options?: JsoncFormat.ModifyOptions,
+		) => Effect.map(JsoncFormat.modify(text, path, value, options), (edits) => apply(text, edits));
 
 		describe("insert", () => {
 			it.effect("an inserted multi-line value lands at its member's depth, with and without formattingOptions", () =>
@@ -406,7 +604,7 @@ describe("JsoncModifier", () => {
 			it.effect("a replace on a one-line scalar stays byte-minimal", () =>
 				Effect.gen(function* () {
 					const text = '{\n\t"a": 1, // keep\n\t"b": 2\n}\n';
-					const edits = yield* JsoncModifier.modify(text, ["b"], 3);
+					const edits = yield* JsoncFormat.modify(text, ["b"], 3);
 					assert.strictEqual(edits.length, 1);
 					assert.strictEqual(edits[0].offset, text.indexOf("2"));
 					assert.strictEqual(edits[0].length, 1);
@@ -513,7 +711,7 @@ describe("JsoncModifier", () => {
 
 		describe("insertAfter", () => {
 			const after = (text: string, key: string, value: unknown, insertAfter: string) =>
-				Effect.map(JsoncModifier.modify(text, [key], value, { insertAfter }), (edits) => apply(text, edits));
+				Effect.map(JsoncFormat.modify(text, [key], value, { insertAfter }), (edits) => apply(text, edits));
 
 			it.effect("insertAfter places the new key directly after the sibling", () =>
 				Effect.gen(function* () {
@@ -571,7 +769,7 @@ describe("JsoncModifier", () => {
 			it.effect("insertAfter is ignored by an array", () =>
 				Effect.gen(function* () {
 					const text = "[\n  1,\n  2\n]\n";
-					const edits = yield* JsoncModifier.modify(text, [2], 3, { insertAfter: "0" });
+					const edits = yield* JsoncFormat.modify(text, [2], 3, { insertAfter: "0" });
 					assert.strictEqual(apply(text, edits), "[\n  1,\n  2,\n  3\n]\n");
 				}),
 			);
@@ -720,7 +918,7 @@ describe("JsoncModifier", () => {
 				text: string,
 				path: ReadonlyArray<string | number>,
 				value: unknown,
-				options?: JsoncModifyOptions,
+				options?: JsoncFormat.ModifyOptions,
 			) => edited(text, path, value, { createParents: true, ...options });
 
 			it.effect('createParents builds ["catalogs","silk","effect"] with correct indentation', () =>
@@ -751,7 +949,7 @@ describe("JsoncModifier", () => {
 					Effect.gen(function* () {
 						for (const length of [300, 257, 20_000]) {
 							const path = Array.from({ length }, (_, i) => `k${i}`);
-							const error = yield* Effect.flip(JsoncModifier.modify("{}", path, 1, { createParents: true }));
+							const error = yield* Effect.flip(JsoncFormat.modify("{}", path, 1, { createParents: true }));
 							if (error._tag !== "JsoncModificationError") return assert.fail(`got ${error._tag}`);
 							assert.strictEqual(error.expected, "object");
 							assert.strictEqual(error.depth, 257);
@@ -759,7 +957,7 @@ describe("JsoncModifier", () => {
 							assert.include(error.message, "256");
 						}
 						const text = '{ "a": 1 }';
-						const result = JsoncModifier.modifyResult(
+						const result = JsoncFormat.modifyResult(
 							text,
 							Array.from({ length: 300 }, (_, i) => `k${i}`),
 							1,
@@ -775,7 +973,7 @@ describe("JsoncModifier", () => {
 				Effect.gen(function* () {
 					const nested = `${'{"a":'.repeat(100)}{}${"}".repeat(100)}`;
 					const deep = [...Array.from({ length: 100 }, () => "a"), ...Array.from({ length: 157 }, (_, i) => `k${i}`)];
-					const error = yield* Effect.flip(JsoncModifier.modify(nested, deep, 1, { createParents: true }));
+					const error = yield* Effect.flip(JsoncFormat.modify(nested, deep, 1, { createParents: true }));
 					if (error._tag !== "JsoncModificationError") return assert.fail(`got ${error._tag}`);
 					assert.strictEqual(error.depth, 257);
 				}),
@@ -788,7 +986,7 @@ describe("JsoncModifier", () => {
 					const parsed = yield* Jsonc.parse(out);
 					assert.isDefined(parsed);
 					const over = Array.from({ length: 257 }, (_, i) => `k${i}`);
-					const error = yield* Effect.flip(JsoncModifier.modify("{}", over, 1, { createParents: true }));
+					const error = yield* Effect.flip(JsoncFormat.modify("{}", over, 1, { createParents: true }));
 					assert.strictEqual(error._tag, "JsoncModificationError");
 				}),
 			);
@@ -813,31 +1011,31 @@ describe("JsoncModifier", () => {
 
 			it.effect("createParents off keeps today's exact error", () =>
 				Effect.gen(function* () {
-					const error = yield* Effect.flip(JsoncModifier.modify('{ "z": 1 }', ["catalogs", "silk", "effect"], "^4"));
+					const error = yield* Effect.flip(JsoncFormat.modify('{ "z": 1 }', ["catalogs", "silk", "effect"], "^4"));
 					assert.strictEqual(error._tag, "JsoncModificationError");
 					assert.strictEqual(
 						error.message,
 						"Modification failed at path [catalogs, silk, effect]: expected object at depth 2",
 					);
-					const numeric = yield* Effect.flip(JsoncModifier.modify('{ "z": 1 }', ["a", 0], 1));
+					const numeric = yield* Effect.flip(JsoncFormat.modify('{ "z": 1 }', ["a", 0], 1));
 					assert.strictEqual(numeric.message, "Modification failed at path [a, 0]: expected array at depth 2");
-					const del = yield* Effect.flip(JsoncModifier.modify('{ "z": 1 }', ["a", "b"], undefined));
+					const del = yield* Effect.flip(JsoncFormat.modify('{ "z": 1 }', ["a", "b"], undefined));
 					assert.strictEqual(del.message, "Modification failed at path [a, b]: expected object at depth 2");
 				}),
 			);
 
 			it.effect("createParents does not overwrite a wrong-typed ancestor", () =>
 				Effect.gen(function* () {
-					const error = yield* Effect.flip(JsoncModifier.modify('{ "a": 1 }', ["a", "b"], 2, { createParents: true }));
+					const error = yield* Effect.flip(JsoncFormat.modify('{ "a": 1 }', ["a", "b"], 2, { createParents: true }));
 					assert.strictEqual(error.message, "Modification failed at path [a, b]: expected object at depth 2");
 				}),
 			);
 
 			it.effect("createParents refuses a numeric segment under a missing ancestor", () =>
 				Effect.gen(function* () {
-					const direct = yield* Effect.flip(JsoncModifier.modify("{}", ["a", 0], 1, { createParents: true }));
+					const direct = yield* Effect.flip(JsoncFormat.modify("{}", ["a", 0], 1, { createParents: true }));
 					assert.strictEqual(direct.message, "Modification failed at path [a, 0]: expected array at depth 2");
-					const deeper = yield* Effect.flip(JsoncModifier.modify("{}", ["a", "b", 0], 1, { createParents: true }));
+					const deeper = yield* Effect.flip(JsoncFormat.modify("{}", ["a", "b", 0], 1, { createParents: true }));
 					assert.strictEqual(deeper.message, "Modification failed at path [a, b, 0]: expected array at depth 3");
 				}),
 			);
@@ -845,7 +1043,7 @@ describe("JsoncModifier", () => {
 			it.effect("createParents does not invent a missing array element", () =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(
-						JsoncModifier.modify('{ "xs": [1] }', ["xs", 5, "a"], 2, { createParents: true }),
+						JsoncFormat.modify('{ "xs": [1] }', ["xs", 5, "a"], 2, { createParents: true }),
 					);
 					assert.strictEqual(error.message, "Modification failed at path [xs, 5, a]: expected object at depth 3");
 				}),
@@ -862,7 +1060,7 @@ describe("JsoncModifier", () => {
 
 			it.effect("a delete under a missing ancestor is a no-op and creates nothing", () =>
 				Effect.gen(function* () {
-					const edits = yield* JsoncModifier.modify('{ "z": 1 }', ["a", "b"], undefined, { createParents: true });
+					const edits = yield* JsoncFormat.modify('{ "z": 1 }', ["a", "b"], undefined, { createParents: true });
 					assert.deepStrictEqual(edits, []);
 				}),
 			);
@@ -874,8 +1072,8 @@ describe("JsoncModifier", () => {
 						[Symbol("s"), "TopLevelUnrepresentable"],
 						[10n, "BigIntValue"],
 					] as const) {
-						const error = yield* Effect.flip(JsoncModifier.modify("{}", ["a", "b"], value, { createParents: true }));
-						assert.instanceOf(error, JsoncStringifyError);
+						const error = yield* Effect.flip(JsoncFormat.modify("{}", ["a", "b"], value, { createParents: true }));
+						assert.instanceOf(error, Jsonc.JsoncStringifyError);
 						if (error._tag === "JsoncStringifyError") assert.strictEqual(error.code, code);
 					}
 				}),
@@ -883,7 +1081,7 @@ describe("JsoncModifier", () => {
 
 			it.effect("a numeric refusal wins over an unserializable value", () =>
 				Effect.gen(function* () {
-					const error = yield* Effect.flip(JsoncModifier.modify("{}", ["a", 0], 10n, { createParents: true }));
+					const error = yield* Effect.flip(JsoncFormat.modify("{}", ["a", 0], 10n, { createParents: true }));
 					assert.strictEqual(error._tag, "JsoncModificationError");
 				}),
 			);
@@ -988,7 +1186,7 @@ describe("JsoncModifier", () => {
 							.split("\n")
 							.map((line) => `${line} // about, this`)
 							.join(layout.eol);
-						const edits = yield* JsoncModifier.modify(text, ["fresh"], value, { insertAfter: sibling });
+						const edits = yield* JsoncFormat.modify(text, ["fresh"], value, { insertAfter: sibling });
 						const out = apply(text, edits);
 						assert.deepStrictEqual(yield* Jsonc.parse(out), normal({ ...doc, fresh: value }));
 						assert.strictEqual(out.split("// about, this").length, text.split("// about, this").length);
@@ -1023,8 +1221,8 @@ describe("JsoncModifier", () => {
 	describe("errors", () => {
 		it.effect("fails with JsoncModificationError on a structural mismatch", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(JsoncModifier.modify('{ "a": 1 }', ["a", "b"], 2));
-				assert.instanceOf(error, JsoncModificationError);
+				const error = yield* Effect.flip(JsoncFormat.modify('{ "a": 1 }', ["a", "b"], 2));
+				assert.instanceOf(error, JsoncFormat.JsoncModificationError);
 				assert.strictEqual(error._tag, "JsoncModificationError");
 				assert.deepStrictEqual([...error.path], ["a", "b"]);
 				assert.strictEqual(error.expected, "object");
@@ -1042,9 +1240,9 @@ describe("JsoncModifier", () => {
 				// `a`; its skip is iterative, so hostile nesting cannot overflow.
 				const deep = `${"[".repeat(20000)}1${"]".repeat(20000)}`;
 				const text = `{ "d": ${deep}, "a": 1 }`;
-				const result = yield* Effect.result(JsoncModifier.modify(text, ["a"], 2));
+				const result = yield* Effect.result(JsoncFormat.modify(text, ["a"], 2));
 				assert.isTrue(result._tag === "Success");
-				const edits = yield* JsoncModifier.modify(text, ["a"], 2);
+				const edits = yield* JsoncFormat.modify(text, ["a"], 2);
 				assert.strictEqual(JsoncEdit.applyAll(text, edits).includes('"a": 2'), true);
 			}),
 		);
@@ -1057,7 +1255,7 @@ describe("JsoncModifier", () => {
 				// bracket level past zero and splices the `}` into the edit range,
 				// corrupting the document.
 				const text = '{"k":}';
-				const edits = yield* JsoncModifier.modify(text, ["k"], 5);
+				const edits = yield* JsoncFormat.modify(text, ["k"], 5);
 				const out = JsoncEdit.applyAll(text, edits);
 				assert.strictEqual(out.endsWith("}"), true);
 				assert.deepStrictEqual(yield* Jsonc.parse(out), { k: 5 });
@@ -1090,8 +1288,8 @@ describe("JsoncModifier", () => {
 			for (const row of values) {
 				it.effect(`${branch.name} with ${row.name} fails typed with ${row.code}`, () =>
 					Effect.gen(function* () {
-						const error = yield* Effect.flip(JsoncModifier.modify(branch.text, branch.path, row.value()));
-						assert.instanceOf(error, JsoncStringifyError);
+						const error = yield* Effect.flip(JsoncFormat.modify(branch.text, branch.path, row.value()));
+						assert.instanceOf(error, Jsonc.JsoncStringifyError);
 						assert.strictEqual(error._tag, "JsoncStringifyError");
 						if (error._tag === "JsoncStringifyError") {
 							assert.strictEqual(error.code, row.code);
@@ -1106,7 +1304,7 @@ describe("JsoncModifier", () => {
 				// Regression: raw JSON.stringify returned undefined here and the insert
 				// template interpolated it, reporting success with `"b": undefined`.
 				const text = '{\n  "a": 1\n}';
-				const result = JsoncModifier.modifyResult(text, ["b"], () => 1);
+				const result = JsoncFormat.modifyResult(text, ["b"], () => 1);
 				assert.isTrue(Result.isFailure(result));
 				if (Result.isSuccess(result)) {
 					assert.fail(`expected a failure, got ${JsoncEdit.applyAll(text, result.success)}`);
@@ -1116,28 +1314,28 @@ describe("JsoncModifier", () => {
 
 		it.effect("a function nested inside an object still drops by JSON semantics (positive control)", () =>
 			Effect.gen(function* () {
-				const edits = yield* JsoncModifier.modify("{}", ["a"], { x: () => 1 });
+				const edits = yield* JsoncFormat.modify("{}", ["a"], { x: () => 1 });
 				assert.deepStrictEqual(yield* Jsonc.parse(apply("{}", edits)), { a: {} });
 			}),
 		);
 
 		it.effect("a navigation mismatch wins over an unserializable value", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(JsoncModifier.modify('{ "a": 1 }', ["a", "b"], 10n));
+				const error = yield* Effect.flip(JsoncFormat.modify('{ "a": 1 }', ["a", "b"], 10n));
 				assert.strictEqual(error._tag, "JsoncModificationError");
 			}),
 		);
 
 		it.effect("a delete never serializes: undefined at an existing key succeeds and removes it", () =>
 			Effect.gen(function* () {
-				const edits = yield* JsoncModifier.modify('{ "a": 1, "b": 2 }', ["a"], undefined);
+				const edits = yield* JsoncFormat.modify('{ "a": 1, "b": 2 }', ["a"], undefined);
 				assert.deepStrictEqual(yield* Jsonc.parse(apply('{ "a": 1, "b": 2 }', edits)), { b: 2 });
 			}),
 		);
 
 		it.effect("a tab indent survives serialization through stringifyResult", () =>
 			Effect.gen(function* () {
-				const edits = yield* JsoncModifier.modify(
+				const edits = yield* JsoncFormat.modify(
 					'{ "a": 1 }',
 					["a"],
 					{ b: [1] },
@@ -1165,13 +1363,13 @@ describe("JsoncModifier", () => {
 		for (const row of rows) {
 			it.effect(`${row.name}: the Effect form agrees with the Result form`, () =>
 				Effect.gen(function* () {
-					const exit = yield* Effect.exit(JsoncModifier.modify(row.text, row.path, row.value));
-					const result = JsoncModifier.modifyResult(row.text, row.path, row.value);
+					const exit = yield* Effect.exit(JsoncFormat.modify(row.text, row.path, row.value));
+					const result = JsoncFormat.modifyResult(row.text, row.path, row.value);
 					if (Result.isSuccess(result)) {
 						assert.isTrue(Exit.isSuccess(exit));
 						if (Exit.isSuccess(exit)) assert.deepStrictEqual(exit.value, result.success);
 					} else {
-						const flipped = yield* Effect.flip(JsoncModifier.modify(row.text, row.path, row.value));
+						const flipped = yield* Effect.flip(JsoncFormat.modify(row.text, row.path, row.value));
 						assert.deepStrictEqual(flipped, result.failure);
 					}
 				}),
@@ -1203,7 +1401,7 @@ describe("JsoncModifier", () => {
 				for (const [label, value, key, next] of cases) {
 					it(`${label}: ${name}, ${layout}`, () => {
 						const text = JSON.stringify(value, null, indent);
-						const out = apply(text, Result.getOrThrow(JsoncModifier.modifyResult(text, [key], next)));
+						const out = apply(text, Result.getOrThrow(JsoncFormat.modifyResult(text, [key], next)));
 						const { [key]: _, ...others } = value;
 						assert.deepStrictEqual(JSON.parse(out), next === undefined ? others : { ...value, [key]: next });
 						// JSON.parse hides a duplicate, so count the copies in the text.
@@ -1214,7 +1412,7 @@ describe("JsoncModifier", () => {
 
 			it(`does not take the indentation unit from spaces after ${name} in a string`, () => {
 				const text = `{"a":"x${separator}      y"}`;
-				const out = apply(text, Result.getOrThrow(JsoncModifier.modifyResult(text, ["b"], { c: 1 })));
+				const out = apply(text, Result.getOrThrow(JsoncFormat.modifyResult(text, ["b"], { c: 1 })));
 				assert.strictEqual(out, `{"a":"x${separator}      y",\n  "b": {\n    "c": 1\n  }}`);
 			});
 		}

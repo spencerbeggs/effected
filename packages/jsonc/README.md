@@ -23,7 +23,7 @@ Zero-dependency JSONC parsing, editing and formatting expressed as Effect schema
 
 JSONC is JSON with comments and trailing commas: the format behind `tsconfig.json`, VS Code settings and much of the JavaScript toolchain. Those files are written by humans, and humans leave comments in them. A `JSON.parse` then `JSON.stringify` round-trip destroys every one of them, so any tool that rewrites a `tsconfig.json` that way hands the user back a file they did not recognize.
 
-This package treats the source text as the document. Modifications are computed as edits against the original bytes rather than re-serialized from a parsed object, so a change to one key leaves every comment, blank line and indentation choice untouched. Parsing recovers from errors and aggregates every diagnostic into one `JsoncParseError` carrying `code`, `offset`, `length`, `line` and `character` per error, instead of throwing on the first. A string holds what JSON lets it hold: U+2028 and U+2029 are ordinary characters there, read as `JSON.parse` reads them, though both still count as line breaks in an error's `line` and `character`. Between tokens only the white space JSON allows is accepted: the space, the tab, the line feed and the carriage return. A no-break space, a vertical tab, a form feed, U+2028 or U+2029 there is an `InvalidCharacter` error at its position. One leading byte order mark is skipped, and a second is refused the same way. And `Jsonc.schema` composes with a domain schema so a JSONC string decodes into a validated value in a single step.
+This package treats the source text as the document. Modifications are computed as edits against the original bytes rather than re-serialized from a parsed object, so a change to one key leaves every comment, blank line and indentation choice untouched. Parsing recovers from errors and aggregates every diagnostic into one `Jsonc.JsoncParseError` carrying `code`, `offset`, `length`, `line` and `character` per error, instead of throwing on the first. A string holds what JSON lets it hold: U+2028 and U+2029 are ordinary characters there, read as `JSON.parse` reads them, though both still count as line breaks in an error's `line` and `character`. Between tokens only the white space JSON allows is accepted: the space, the tab, the line feed and the carriage return. A no-break space, a vertical tab, a form feed, U+2028 or U+2029 there is an `InvalidCharacter` error at its position. One leading byte order mark is skipped, and a second is refused the same way. And `Jsonc.schemaFromString` composes with a domain schema so a JSONC string decodes into a validated value in a single step.
 
 Everything is a pure function or a schema. No IO, no owned services and no runtime dependency outside the kit: the scanner, parser and navigator are vendored into the package with attribution rather than pulled in as a dependency. The one effectful edge is fingerprint hashing, and the package ships no backend for it: `JsoncFingerprint.hash` and `hashText` require core's `Digest.Digest` service (`effect/crypto`) in `R`, provided by the consumer at the application edge, while their `hashResult` / `hashTextResult` twins take the digest as a plain function argument so a synchronous caller can fingerprint with no runtime at all.
 
@@ -43,17 +43,19 @@ All `@effected/*` packages are ESM-only: the exports maps publish only `import` 
 
 ## Quick start
 
-Compose your schema with `Jsonc.schema` to decode JSONC straight into a validated domain value:
+The package is six namespaces: `Jsonc` parses, stringifies and holds the string codecs, `JsoncEdit` is the text edit and its options, `JsoncFormat` formats a document and modifies it by path, `JsoncNode` is the AST, `JsoncVisitor` streams events, and `JsoncFingerprint` hashes. A type is a member of its namespace, so the node's class is `JsoncNode.JsoncNode` and an edit's is `JsoncEdit.JsoncEdit`. Import the namespaces from the root, as below, or by subpath (`import * as Jsonc from "@effected/jsonc/Jsonc"`). Rolldown drops the members you do not use either way. Under esbuild, import the subpath to leave them out of your bundle.
+
+Compose your schema with `Jsonc.schemaFromString` to decode JSONC straight into a validated domain value:
 
 ```ts
 import { Jsonc } from "@effected/jsonc";
 import { Effect, Schema } from "effect";
 
 const Config = Schema.Struct({ port: Schema.Number });
-const ConfigFromJsonc = Jsonc.schema(Config);
+const ConfigFromString = Jsonc.schemaFromString(Config);
 
 const program = Effect.gen(function* () {
-  return yield* Schema.decodeUnknownEffect(ConfigFromJsonc)(`{
+  return yield* Schema.decodeUnknownEffect(ConfigFromString)(`{
     // dev server
     "port": 3000
   }`);
@@ -70,9 +72,9 @@ import { Jsonc } from "@effected/jsonc";
 import { Effect } from "effect";
 
 Effect.runPromise(Effect.result(Jsonc.parse('{ "a": }'))).then(console.log);
-// Failure with JsoncParseError:
+// Failure with Jsonc.JsoncParseError:
 // "JSONC parse failed with 1 error: ValueExpected at 1:8"
-// The `errors` field carries one JsoncParseErrorDetail per recovered error,
+// The `errors` field carries one Jsonc.ParseErrorDetail per recovered error,
 // each with code, offset, length, line and character.
 ```
 
@@ -91,10 +93,10 @@ console.log(Result.isSuccess(result) ? result.success : result.failure);
 
 ## Editing without losing comments
 
-`JsoncModifier.modify` returns a `JsoncEdit` array — offset, length and replacement content — that `JsoncEdit.applyAll` splices into the original text. Only the bytes covered by an edit change:
+`JsoncFormat.modify` returns a `JsoncEdit.JsoncEdit` array — offset, length and replacement content — that `JsoncEdit.applyAll` splices into the original text. Only the bytes covered by an edit change:
 
 ```ts
-import { JsoncEdit, JsoncModifier } from "@effected/jsonc";
+import { JsoncEdit, JsoncFormat } from "@effected/jsonc";
 import { Effect } from "effect";
 
 const source = `{
@@ -103,7 +105,7 @@ const source = `{
 }`;
 
 const program = Effect.gen(function* () {
-  const edits = yield* JsoncModifier.modify(source, ["port"], 8080);
+  const edits = yield* JsoncFormat.modify(source, ["port"], 8080);
   return JsoncEdit.applyAll(source, edits);
 });
 
@@ -118,7 +120,7 @@ Generated text follows the document it lands in. A new member lines up with its 
 
 A new member goes last unless `insertAfter` names the sibling it should follow, and that sibling keeps a comment trailing it. `createParents` builds missing object ancestors instead of failing; it never overwrites a value of the wrong type and never invents an array.
 
-`JsoncFormatter.format` produces the same kind of edit array for whitespace normalization, so a formatter pass is a diff rather than a rewrite.
+`JsoncFormat.format` produces the same kind of edit array for whitespace normalization, so a formatter pass is a diff rather than a rewrite.
 
 > **Migrating from `jsonc-effect` 0.3.x?** That library's value spans over-reached
 > trailing content ([jsonc-effect#62](https://github.com/spencerbeggs/jsonc-effect/issues/62)),
@@ -128,7 +130,7 @@ A new member goes last unless `insertAfter` names the sibling it should follow, 
 
 ## Comments and round-trips
 
-There is no comment-preserving `stringify` in this package, and that is deliberate rather than an oversight. `Jsonc.stringify` and its synchronous twin `Jsonc.stringifyResult` emit plain JSON — comments live in the document and edit layer (`JsoncNode`, `JsoncEdit`, `JsoncFormatter`), never in a plain JavaScript value. The encode direction of `Jsonc.schema`, `Jsonc.fromString` and `Jsonc.JsoncFromString` is that same emission. **Comments do not survive a decode then encode round trip** — once a document has been reduced to a plain JavaScript value, the comments are already gone and no honest encoder can put them back.
+There is no comment-preserving `stringify` in this package, and that is deliberate rather than an oversight. `Jsonc.stringify` and its synchronous twin `Jsonc.stringifyResult` emit plain JSON — comments live in the document and edit layer (`JsoncNode`, `JsoncEdit`, `JsoncFormat`), never in a plain JavaScript value. The encode direction of `Jsonc.schemaFromString` and `Jsonc.FromString` is that same emission. **Comments do not survive a decode then encode round trip** — once a document has been reduced to a plain JavaScript value, the comments are already gone and no honest encoder can put them back.
 
 Values JSON cannot represent fail through a typed channel rather than throwing:
 
@@ -147,11 +149,11 @@ console.log(Result.isFailure(bad) ? bad.failure.code : "");
 // BigIntValue
 ```
 
-Preserving comments requires the original source text, which is exactly what `JsoncModifier` and `JsoncFormatter` take. If you need to write a JSONC file back out with its comments intact, edit the text: parse for reading, and modify for writing.
+Preserving comments requires the original source text, which is exactly what `JsoncFormat.modify` and `JsoncFormat.format` take. If you need to write a JSONC file back out with its comments intact, edit the text: parse for reading, and modify for writing.
 
 ## Canonical JSON and content fingerprints
 
-`JsoncFingerprint` produces RFC 8785 canonical JSON (the JSON Canonicalization Scheme) and SHA-256 fingerprints over it: compact output, object keys sorted by UTF-16 code units, ECMAScript number serialization. Two values that differ only in key order canonicalize — and fingerprint — identically. Unlike `Jsonc.stringify`, which follows `JSON.stringify`'s drop/null semantics for nested unrepresentables, canonicalization refuses to alter the document: an `undefined`, a function, a symbol, a `bigint`, a non-finite number, a string or member key containing an unpaired surrogate, or a non-plain object (a `Date`, a `Map`, a class instance) fails typed with a `JsoncCanonicalizeError` naming the JSON-pointer `path` to fix, rather than being silently dropped or nulled. `toJSON` methods are ignored on purpose — encode `Schema` classes and `Date`s to plain JSON first (the same error carries one code that is not about the document, `InvalidDigest`, for a synchronous caller's own digest function — see below):
+`JsoncFingerprint` produces RFC 8785 canonical JSON (the JSON Canonicalization Scheme) and SHA-256 fingerprints over it: compact output, object keys sorted by UTF-16 code units, ECMAScript number serialization. Two values that differ only in key order canonicalize — and fingerprint — identically. Unlike `Jsonc.stringify`, which follows `JSON.stringify`'s drop/null semantics for nested unrepresentables, canonicalization refuses to alter the document: an `undefined`, a function, a symbol, a `bigint`, a non-finite number, a string or member key containing an unpaired surrogate, or a non-plain object (a `Date`, a `Map`, a class instance) fails typed with a `JsoncFingerprint.JsoncCanonicalizeError` naming the JSON-pointer `path` to fix, rather than being silently dropped or nulled. `toJSON` methods are ignored on purpose — encode `Schema` classes and `Date`s to plain JSON first (the same error carries one code that is not about the document, `InvalidDigest`, for a synchronous caller's own digest function — see below):
 
 ```ts
 import { JsoncFingerprint } from "@effected/jsonc";
@@ -183,37 +185,37 @@ Effect.runPromise(program.pipe(Effect.provide(Digest.layerWebCrypto))).then(cons
 // true
 ```
 
-`hashResult` and `hashTextResult` are the synchronous twins of those two, for callers with no fiber to run an `Effect` in — a bundler plugin's synchronous hook, a cache `read`/`write` invoked from inside a host callback. They agree byte for byte with the `Effect` forms. Since a `Digest` layer cannot be provided from inside a synchronous callback, the digest itself is the argument: pass a `JsoncDigest`, `(bytes: Uint8Array) => Uint8Array`. This package still imports nothing from `node:*` and assumes no runtime, so a Node consumer binds the platform in one line:
+`hashResult` and `hashTextResult` are the synchronous twins of those two, for callers with no fiber to run an `Effect` in — a bundler plugin's synchronous hook, a cache `read`/`write` invoked from inside a host callback. They agree byte for byte with the `Effect` forms. Since a `Digest` layer cannot be provided from inside a synchronous callback, the digest itself is the argument: pass a `JsoncFingerprint.JsoncDigest`, `(bytes: Uint8Array) => Uint8Array`. This package still imports nothing from `node:*` and assumes no runtime, so a Node consumer binds the platform in one line:
 
 ```ts
 import { createHash } from "node:crypto";
-import { JsoncFingerprint, type JsoncDigest } from "@effected/jsonc";
+import { JsoncFingerprint } from "@effected/jsonc";
 import { Result } from "effect";
 
-const digest: JsoncDigest = (bytes) => createHash("sha256").update(bytes).digest();
+const digest: JsoncFingerprint.JsoncDigest = (bytes) => createHash("sha256").update(bytes).digest();
 
 const fingerprint = JsoncFingerprint.hashResult({ b: 2, a: 1 }, digest);
 console.log(Result.isSuccess(fingerprint) ? fingerprint.success : "");
 // 64 lowercase hex characters — the same answer `hash` gives
 ```
 
-A digest that throws, or that returns anything other than 32 bytes, fails typed with `JsoncCanonicalizeError`'s `InvalidDigest` code at path `""` rather than escaping into the host or emitting a plausible-looking digest of the wrong width — a SHA-1 binding would otherwise have produced 40 hex characters. No check can catch a *different* 32-byte algorithm; that much is the caller's to get right.
+A digest that throws, or that returns anything other than 32 bytes, fails typed with the `InvalidDigest` code of `JsoncFingerprint.JsoncCanonicalizeError` at path `""` rather than escaping into the host or emitting a plausible-looking digest of the wrong width — a SHA-1 binding would otherwise have produced 40 hex characters. No check can catch a *different* 32-byte algorithm; that much is the caller's to get right.
 
 Digests are always exactly 64 lowercase hexadecimal characters, with no `sha256:` or other algorithm prefix — the same format `@effected/sbom`'s `Sha256Digest` schema decodes, so a fingerprint flows straight into an attestation subject without this package taking a dependency edge on `sbom`. `hashText`'s (and `hashTextResult`'s) `normalizeEol: true` option normalizes `\r\n` and bare `\r` to `\n` before hashing — reach for it when the same file content must fingerprint identically across checkouts with different line-ending settings; `JsoncFingerprint.normalizeEol` exposes the same normalization as a pure, total function.
 
 ## Features
 
-- `Jsonc.parse` / `Jsonc.parseTree` — error-recovery parsing to a plain value or an offset-preserving `JsoncNode` AST, aggregating every recovered error into one `JsoncParseError` rather than failing on the first.
+- `Jsonc.parse` / `Jsonc.parseTree` — error-recovery parsing to a plain value or an offset-preserving `JsoncNode.JsoncNode` AST, aggregating every recovered error into one `Jsonc.JsoncParseError` rather than failing on the first.
 - `Jsonc.parseResult` / `Jsonc.parseTreeResult` — the synchronous `Result` variants of `parse` and `parseTree` for callers outside an Effect runtime; the Effect forms are defined in terms of them, so the pairs never diverge.
-- `Jsonc.stringify` / `Jsonc.stringifyResult` — value-level JSON emission with configurable indent, failing with a typed `JsoncStringifyError` whose `code` names the mode: `CircularReference`, `BigIntValue` or `TopLevelUnrepresentable`.
+- `Jsonc.stringify` / `Jsonc.stringifyResult` — value-level JSON emission with configurable indent, failing with a typed `Jsonc.JsoncStringifyError` whose `code` names the mode: `CircularReference`, `BigIntValue` or `TopLevelUnrepresentable`.
 - `Jsonc.stripComments` — pure comment removal yielding valid JSON; pass a replacement character to keep every byte offset stable.
 - `Jsonc.equals` / `Jsonc.equalsValue` — semantic equality that ignores comments, whitespace, formatting and object key order, while keeping array order significant.
-- `Jsonc.schema` / `Jsonc.fromString` / `Jsonc.JsoncFromString` — string→domain schema factories that decode JSONC directly into a validated Effect `Schema` value.
-- `JsoncFormatter` / `JsoncModifier` — compute byte-minimal `JsoncEdit` arrays for formatting and path-based modification, so callers apply the smallest possible diff instead of re-serializing the document.
+- `Jsonc.schemaFromString` / `Jsonc.FromString` — the codec from a JSONC string straight into your own schema, and the one to `unknown` under the default options.
+- `JsoncFormat.format` / `JsoncFormat.modify` — compute byte-minimal `JsoncEdit.JsoncEdit` arrays for formatting and path-based modification, so callers apply the smallest possible diff instead of re-serializing the document.
 - `JsoncVisitor` — walk a parsed document as a `Stream` of visitor events, with `Stream.take` early termination on large inputs.
-- `JsoncFingerprint` — RFC 8785 canonical JSON (`canonicalize` / `canonicalizeResult`) and SHA-256 content fingerprints over it (`hash`, `hashText`), failing typed with `JsoncCanonicalizeError` rather than silently dropping or altering non-JSON values; `hash`/`hashText` require core's `Digest.Digest` service.
-- `JsoncFingerprint.hashResult` / `JsoncFingerprint.hashTextResult` — the synchronous `Result` variants of `hash` and `hashText` for callers outside an Effect runtime, taking the caller's own `JsoncDigest` instead of a `Digest` layer so a synchronous host hook can fingerprint at all.
-- `JsoncParseError` / `JsoncModificationError` — tagged errors carrying structured, positional payloads rather than opaque messages. Hostile input (deep nesting, unterminated literals) fails through the error channel, never as a stack overflow.
+- `JsoncFingerprint` — RFC 8785 canonical JSON (`canonicalize` / `canonicalizeResult`) and SHA-256 content fingerprints over it (`hash`, `hashText`), failing typed with `JsoncFingerprint.JsoncCanonicalizeError` rather than silently dropping or altering non-JSON values; `hash`/`hashText` require core's `Digest.Digest` service.
+- `JsoncFingerprint.hashResult` / `JsoncFingerprint.hashTextResult` — the synchronous `Result` variants of `hash` and `hashText` for callers outside an Effect runtime, taking the caller's own `JsoncFingerprint.JsoncDigest` instead of a `Digest` layer so a synchronous host hook can fingerprint at all.
+- `Jsonc.JsoncParseError` / `JsoncFormat.JsoncModificationError` — tagged errors carrying structured, positional payloads rather than opaque messages. Hostile input (deep nesting, unterminated literals) fails through the error channel, never as a stack overflow.
 
 ## License
 
