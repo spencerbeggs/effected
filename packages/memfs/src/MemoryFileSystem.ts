@@ -1226,8 +1226,8 @@ export interface InterleaveOptions {
 }
 
 /**
- * A point in a program a test can name, to arm a
- * {@link MemoryFileSystem.makeInterleave} there. Built by
+ * A point in a program a test can name, to arm there an interleave built by
+ * {@link MemoryFileSystem.makeInterleave}. Built by
  * {@link MemoryFileSystem.makeMarker}.
  *
  * @public
@@ -1869,7 +1869,7 @@ export const failTimes = (times: number, error: PlatformError.PlatformError): Tr
  * writes the volume for real. See {@link MemoryFileSystem.Gate}.
  *
  * It composes with the rest of the fault model: a spy on the same member
- * (`options.spies`, a {@link MemoryFileSystem.makeRecorder}) observes the call
+ * (`options.spies`, a recorder's from {@link MemoryFileSystem.makeRecorder}) observes the call
  * when it arrives, before it is held; a gate on a derived member
  * (`readFileString`) runs, once released, through the core member and any
  * fault on it (`readFile`); and a gate on a core member holds its derived
@@ -2004,9 +2004,9 @@ export const makeInterleave = (
 ): Interleave => makeInterleaveBody(run, options);
 
 /**
- * A marker that arms an {@link MemoryFileSystem.makeInterleave} from a point in the
- * program, for a change that belongs after a phase and not beside a call the
- * test can name.
+ * A marker that arms an interleave built by
+ * {@link MemoryFileSystem.makeInterleave} from a point in the program, for a
+ * change that belongs after a phase and not beside a call the test can name.
  *
  * @remarks
  * Call `mark()` where the phase ends: in the test between two effects, in a
@@ -2046,9 +2046,9 @@ export const makeInterleave = (
 export const makeMarker = (): Marker => makeMarkerBody();
 
 /**
- * A fault map with one {@link MemoryFileSystem.makeInterleave} on every member
- * that answers an `Effect`, for a change that must land beside the next call
- * whatever it is.
+ * A fault map with one interleave built by
+ * {@link MemoryFileSystem.makeInterleave} on every member that answers an
+ * `Effect`, for a change that must land beside the next call whatever it is.
  *
  * @remarks
  * A derived member (`exists`, `readFileString`, `glob`, `stream` and the like)
