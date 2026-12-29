@@ -27,10 +27,10 @@ sources:
     resource: ../../packages/yaml/__test__/e2e/yaml-test-suite.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:37:38Z
+  at: 2026-12-29T03:51:17Z
 x-okfit-integrity:
   generated:
-    body: 7f543a066d7e2f2c
+    body: c5b4dc76b44a7a38
 ---
 
 # @effected/yaml evaluated against core Yaml
@@ -662,23 +662,46 @@ Five of them lose data without an error:
    is the space and the tab only. The kit also strips the no-break space, U+2028,
    U+3000, U+FEFF and others, so valid YAML reads as the wrong value. Its writer
    leaves such a string unquoted, so the kit cannot read back its own output.
+
+   Expected after the fix: only the space and the tab are stripped. A plain value keeps
+   the no-break space, U+2028, U+3000, U+FEFF and the rest, and the writer quotes any
+   string that would not read back as itself.
 2. **`Yaml.stringifyResult` writes a `Date`, `Map` or `Set` as `{}`.** So does any
    object with no properties of its own. Core writes the date and refuses the
    others.
+
+   Awaiting the owner. Recommendation: do as core does. Write a `Date` as a YAML
+   timestamp, and refuse a `Map`, a `Set` and the other objects core refuses with a
+   typed error.
 3. **A mapping or list used as a key becomes the empty string.** Two such keys
    collide, and the first entry is lost.
+
+   Awaiting the owner. Recommendation: refuse such a key with a typed error when the
+   document is read into a plain value.
 4. **A second document is dropped.** `Yaml.parseResult` returns the first and
    `YamlDocument.parseResult` reports no error and no warning.
+
+   Awaiting the owner. Recommendation: a function that reads one document fails on a
+   stream of several, with an error that names `parseAll`. The lint engine relies on
+   reading the first document (`buildContext` in `YamlLint.ts`, stated on
+   `YamlLintContext` in `YamlLintRule.ts`) and moves to the multi-document functions.
 5. **Removing the first key of a document also removes the header comment above
    it.**
+
+   Expected after the fix: the header comment stays.
 
 The rest are not silent losses of data:
 
 1. **Only replacing one scalar with another is a local edit.** Adding a key,
    appending to a list, removing a key or writing a list prints the whole document
    again: spacing is normalized, lists are re-indented and CRLF becomes LF.
+
+   Awaiting the owner. Recommendation: a structural edit keeps CRLF line ends and the
+   header comment. Making every structural edit local is out of scope for the rewrite.
 2. **A document past the nesting limit reports one error for each extra level,**
    99,737 of them at 100,000 levels.
+
+   Expected after the fix: it reports one error and stops.
 
 The script also shows a document with 101 aliases being refused. That is not a
 defect: `maxAliasCount` is documented, its default of 100 guards against denial of
@@ -746,6 +769,7 @@ maintainer who had only `pnpm` to serve would not write 19,396 lines for it.
 
 - The package is converted to the new module shape, and the defects above are fixed
   when it converts, in commits of their own. The five that lose data come first.
+  Those marked as awaiting the owner wait for that answer.
 - A program that only reads or writes ordinary YAML, and has no other reason to
   depend on the kit, is better served by core today.
 - Reading speed is worth its own investigation.

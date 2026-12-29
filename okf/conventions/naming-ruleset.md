@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T03:37:38Z
+  at: 2026-12-29T03:51:17Z
 x-okfit-integrity:
   generated:
-    body: b277b8e7d7bb825d
+    body: 7890f4e6213f8642
   verified:
     by: human:spencer
     at: 2026-12-28T23:38:40Z
@@ -336,7 +336,9 @@ Inside a namespace:[^owner-prefix-ruling]
 - A union alias of errors drops it.
 - A type keeps the prefix when the short name is already taken in its module.
 - The options type of a module's one main operation is `Options`, and that of a
-  named operation is `<Operation>Options`.
+  named operation is `<Operation>Options`. The variants of one operation, such as
+  `parse` and `parseResult`, count as one. A type that serves different operations
+  keeps its full name and is reported to the owner.
 
 839 public names start with their module's name, and 98 of them are errors.
 

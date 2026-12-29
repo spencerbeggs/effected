@@ -23,10 +23,10 @@ sources:
     resource: ../../packages/jsonc/src/JsoncModifier.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:37:38Z
+  at: 2026-12-29T03:51:17Z
 x-okfit-integrity:
   generated:
-    body: 13b0bf6527624992
+    body: 7f22563f9b9f2ee8
 ---
 
 # @effected/jsonc evaluated against core Jsonc
@@ -367,6 +367,11 @@ accept the files they accept now.
 1. **Valid JSON with a raw U+2028 or U+2029 in a string is refused.** JSON allows
    both characters there, and `JSON.stringify` writes them unescaped, so the kit
    cannot read back its own output. The scanner treats them as line breaks.
+
+   Expected after the fix: inside a string both are ordinary characters, so the text
+   reads as `JSON.parse` reads it, and the kit reads back what it writes. Positions
+   still count both as line breaks, as the owner ruled for
+   [the module](../modules/jsonc.md).
 2. **Editing such a document can go wrong without an error.** The editor uses the
    same scanner, so it loses its place at the character. Edits to keys before the
    character are correct. What happens to the others depends on the layout:
@@ -379,8 +384,16 @@ accept the files they accept now.
    - *Removing a key after the character* silently does nothing in both layouts.
 
    `package-json` is affected, because it edits through this function.
+
+   Expected after the fix: every edit in the second script below prints `correct`, in
+   both layouts and for both characters.
 3. **Characters JSON does not count as white space are accepted between tokens,**
    and so is a second byte order mark.
+
+   Awaiting the owner. Recommendation: refuse them with the usual typed parse error, as
+   core does, because JSON allows only the space, the tab and the two line ends there.
+   The case against is that the scanner is a port of `jsonc-parser` and files that load
+   today would stop loading.
 
 The first script reproduces the first defect. The second runs each kind of edit
 through `package-json`, on one-line and on indented text:
@@ -460,7 +473,7 @@ U+2029 gives the same results: true
 ```
 
 The probe that shows the third is quoted in the
-[toml evaluation](toml-against-core-toml.md#defects-found-in-the-kit-package).
+[toml evaluation](toml-against-core-toml.md#refusals-found-in-the-kit-package).
 
 ## Alternatives rejected
 
@@ -493,7 +506,7 @@ been there.
 ## Consequences
 
 - The package is converted to the new module shape, and the defects above are fixed
-  when it converts, in commits of their own. The second one can write a broken or a
+  when it converts, in commits of their own, except the third, which awaits the owner. The second one can write a broken or a
   wrong file, so it comes first.
 - A program that only reads JSONC, and is content with one message on failure,
   may use core with `allowTrailingComma: true`.

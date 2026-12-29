@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/toml/__test__/e2e/toml-test.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:37:38Z
+  at: 2026-12-29T03:51:17Z
 x-okfit-integrity:
   generated:
-    body: 80e29f4fe50bbd3a
+    body: 84ed682e00b84133
 ---
 
 # @effected/toml evaluated against core Toml
@@ -56,8 +56,8 @@ built that way is recorded in
 
 Keep the kit package. The owner accepted this recommendation on
 2026-12-28.[^owner-ruling] Kit packages that only read through it are not moved
-to core in this rewrite. The defects found are fixed when the package that holds
-them converts, test first and in commits apart from the conversion.
+to core in this rewrite. The evaluation found nothing in the
+package to fix.
 
 The kit package costs about 3.6 times the code of core's module and takes 2 to 4
 times as long to read a file, and every program that bundles it pays.
@@ -313,15 +313,19 @@ No kit package uses the editing half. One known consumer outside the kit does:
 `TomlFormat.insertTableResult` and `TomlFormat.insertTableToStringResult` in its
 source to change configuration files that people wrote.
 
-## Defects found in the kit package
+## Refusals found in the kit package
 
 The evaluation found no case where the kit loses data without an error. It found
-one deliberate departure from the TOML specification and one low limit:
+two valid inputs that the kit refuses on purpose. Neither finding is a defect to fix:
+U+FFFD stays refused and the cap stays 256.
 
 1. **A genuine U+FFFD in a document is refused.** The character is legal TOML. The
-   kit treats it as proof of damaged UTF-8. Its own writer escapes the character,
-   so what it writes can be read back.
-2. **More than 256 nested arrays are refused,** as shown in the first probe above.
+   kit treats it as proof of damaged UTF-8, and the toml-test suite expects such
+   text to be refused. Its own writer escapes the character, so what it writes can
+   be read back.
+2. **More than 256 nested arrays are refused,** as shown in the first probe above. The cap is the
+   nesting limit the [input-hardening standard](../conventions/input-hardening-standards.md)
+   asks for.
 
 This script tried the inputs that exposed faults in the kit's other two formats:
 
@@ -415,8 +419,8 @@ and refuse large integers.
 
 ## Consequences
 
-- The package is converted to the new module shape, and the two findings above are
-  dealt with when it converts, in commits of their own.
+- The package is converted to the new module shape. The conversion changes no
+  behaviour: U+FFFD stays refused and the cap stays 256.
 - A program that only reads TOML and holds no dates or large integers may use
   core.
 - Core is a good second opinion for the kit's tests. A differential test like the
@@ -433,7 +437,7 @@ a millisecond for a small file), paid by every program that bundles it, includin
 those that only read.
 
 [^owner-ruling]: conversation with the repository owner, 2026-12-28: the recommendations
-    of the four evaluations are accepted, and the defects are fixed at conversion.
+    of the four evaluations are accepted.
 [^core-toml]: `.repos/effect/packages/effect/src/encoding/Toml.ts`, the class
     `TomlParser` and the one export.
 [^core-toml-test]: `.repos/effect/packages/effect/test/encoding/Toml.test.ts`.

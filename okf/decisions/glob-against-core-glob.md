@@ -29,10 +29,10 @@ sources:
     resource: ../../packages/npm/src/NpmReleaseAge.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:37:38Z
+  at: 2026-12-29T03:51:17Z
 x-okfit-integrity:
   generated:
-    body: d56bbf6f091f2755
+    body: b1a48d5e3d55cfe5
 ---
 
 # @effected/glob evaluated against core Glob
@@ -515,12 +515,22 @@ cannot use it correctly. The first defect below follows from that.
    and compiles its own patterns, or `GlobSet` changes. The comment that claims the
    same dialect is wrong. GitHub's package was run directly; the `hashFiles` function
    of a workflow was not.
+
+   Expected after the fix: for the same patterns, `matchingFiles` returns the files
+   GitHub's package returns, for every row of the first script. Which of the two
+   repairs to make awaits the owner. Recommendation: `CacheKey` compiles its own
+   patterns and applies them in order, because no other user of `GlobSet` then changes.
 2. **`CacheKey.hashFiles` sorts the files and GitHub does not,** so the hash differs
    whenever the two orders do. That is common: `**/package.json` over `packages/cli`
    and `packages/cli-kit` is enough. GitHub visits the directory `cli` first, and the
    kit's sort puts `cli-kit/` before `cli/`. So is naming `b.lock` before `a.lock`.
    One file, or directories named `a` and `b`, hash the same. The comment says
    GitHub's paths are sorted.
+
+   Expected after the fix: for the same patterns, `hashMatching` gives GitHub's hash, so
+   every row of the script below prints `same`. What `hashFiles` does with a list the
+   caller made awaits the owner. Recommendation: it hashes the files in the order given,
+   without duplicates, and `matchingFiles` returns GitHub's order.
 3. **`NpmReleaseAge.admits` in `npm` let some packages skip the release-age wait.
    This has been corrected:** exclusion now sets the same three options as npm and
    reads entries as npm does, except that an entry holding a backslash exempts only
@@ -533,6 +543,8 @@ cannot use it correctly. The first defect below follows from that.
    it back. Applications that called `admits` were affected. npm's own installs were
    not, and no other kit package calls it. The probes here record what was found before that, when `fromConfig`
    returned the window itself.
+
+   Expected: nothing more to fix.
 
 This script shows the second:
 
@@ -620,7 +632,8 @@ Without min-release-age, exclude !foo, package bar: kit true (there is no wait t
 
 `ActionCache` in `github-actions` compiles the paths to cache with the same
 `GlobSet`, so by its source it should have the first defect as well. That was not
-run.
+run. Expected: run it when `github-actions` converts, and if it differs it selects the
+files GitHub's package selects, as `CacheKey` does.
 
 ## Alternatives rejected
 

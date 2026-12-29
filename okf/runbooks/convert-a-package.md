@@ -25,10 +25,10 @@ sources:
     resource: ../measurements/foundation-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:37:52Z
+  at: 2026-12-29T03:51:17Z
 x-okfit-integrity:
   generated:
-    body: 1820bc7c332a0585
+    body: 83671a40a4ac62ad
 ---
 
 # Convert a package to one namespace per module
@@ -79,10 +79,10 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - Give a pure decoder that has only an `Effect` form a `Result` twin. This adds public API on purpose. Name it `decodeResult` or `parseResult` by the ruleset, define the `Effect` form from it with `Effect.fromResult`, so the error is built in one place, and test that both forms give the same error for the same bad input. Name the twin in the ledger entry.
    - Move test servers and spawners off the main entry, behind `./testing`.
    - Check every kit package in `peerDependencies`: an edge stays a peer only when an instance of a class or a service from the dependency crosses the package boundary at run time. Any other becomes a regular dependency.
-   - Fix the defects the evaluations against Effect's own modules list: [yaml](../decisions/yaml-against-core-yaml.md), [toml](../decisions/toml-against-core-toml.md), [jsonc](../decisions/jsonc-against-core-jsonc.md) and [glob](../decisions/glob-against-core-glob.md). The kit keeps all four packages, and no dependent moves to core in this rewrite. Each defect is fixed when the package that holds it converts, so `glob`'s two in `CacheKey` belong to `github-actions`, and an edit made through `package-json` is a test case for `jsonc`'s.
+   - Fix the defects the evaluations against Effect's own modules list: [yaml](../decisions/yaml-against-core-yaml.md), [jsonc](../decisions/jsonc-against-core-jsonc.md) and [glob](../decisions/glob-against-core-glob.md). [`toml`](../decisions/toml-against-core-toml.md) has none. The kit keeps all four packages, and no dependent moves to core in this rewrite. Each defect is fixed when the package that holds it converts, so `glob`'s two in `CacheKey` belong to `github-actions`, and an edit made through `package-json` is a test case for `jsonc`'s. Where the evaluation gives no expected result, or marks one as awaiting the owner, ask before writing the test.
    - For `npm`, fix [the ways its npmrc reader differs from npm](../modules/npm.md#npmrc-differences-to-fix).
 
-   Fix each defect test first, in a commit of its own apart from the conversion, with a ledger entry of its own. Make those commits before step 5, so that the conversion moves code that is already right.
+   Fix each defect test first, in a commit of its own apart from the conversion, with a ledger entry of its own. Make those commits before step 5, so that the conversion moves code that is already right. Run step 5's commands before each, and commit its ledger entry with the rebuilt `plugin/builds`.
 
    Expected: each item has a list of sites or the word none. A duplicate whose other copy sits in a package not yet converted may wait for that package's conversion; record it in the commit body.
 
@@ -100,7 +100,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - A class that has instances stays. Its `static make` becomes the module's `make`, which calls `new X(...)`, so the constructor cannot stay private: leave it public and document it as "use `make`". Do not reach a private constructor through `Reflect.construct`, which is untyped.
    - Leave every span name as it is ([span names](../conventions/observability-standards.md#span-names)).
    - A service becomes a `Context.Service` class with an empty body, and its layers and helpers become exports beside it. `Git` is then reached as `Git.Git`, so every `yield* Git` changes: a package that uses the service is an importer to update, which puts the module in step 6 ([module files](../conventions/module-shape.md#module-files)).
-   - A Schema or Data class stays a class, reached as `SemVer.SemVer`. A static that only names the class, such as `FromString`, `parseResult` or `Order`, becomes an export of the module, so callers write `SemVer.parse`. A static stays only when it reads `this`. The statics that `Schema.Class` supplies (`make`, `fields`, `annotate`) stay on the class and are not exports of the module: `SemVer.make({ ... })` becomes `SemVer.SemVer.make({ ... })`, and a module `make` that came from `of` is a different function. The six packages converted so far had no Schema class, so read this rule against your first one and report what it misses ([module files](../conventions/module-shape.md#module-files)).
+   - A Schema or Data class stays a class, reached as `SemVer.SemVer`. A static that only names the class, such as `FromString`, `parseResult` or `Order`, becomes an export of the module, so callers write `SemVer.parse`. A static stays only when it reads `this`. The statics that `Schema.Class` supplies (`make`, `fields`, `annotate`) stay on the class and are not exports of the module: `SemVer.make({ ... })` becomes `SemVer.SemVer.make({ ... })`, and a module `make` that came from `of` is a different function. Alias an Effect import whose name an export now takes: `semver` exports `Order` and imports `effect/Order`. Report what this rule misses on your first Schema class ([module files](../conventions/module-shape.md#module-files)).
    - Remove each computed member key of a public class except a well-known symbol such as `[Symbol.iterator]` ([no computed member keys](../conventions/module-shape.md#no-computed-member-keys)). No gate checks this, so read every class for one.
    - In the same edit, change the module's lines in `src/index.ts` to one `export * as X from "./X.js"` with a doc comment, and rename its types, members, errors and module by the table of step 2. The old `export { X } from "./X.js"` no longer compiles. Keep the index's `@packageDocumentation` header, or add one. In the TSDoc, correct every word that describes the old shape, such as "class", "statics" or "see the class notes".
    - An error's `_tag` changes with its class name, and a `catchTag` string is checked only where the error type is known, so grep the kit for the old tag as well.
@@ -183,7 +183,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - in `others`, for each new entry, another member of the package whose code does not hold the marker;
    - in `rolldownOnly`, the package, only when every namespace a root consumer could name holds the marker's code. esbuild then keeps the marker whatever the member, so it cannot tell two members apart, and rolldown can.
 
-   `semver`'s entry is also the test's own fixture. The label `@effected/semver SemVer` in its expected messages and the `EmptyCacheError` in `others` are data too, and change with the entry. The `effected.semver.*` markers do not change, because they are span names.
+   `semver`: use `SemVer.parse` as the member, and keep the root entry first. The entry is also the test's own fixture: the test takes the first `semver` entry and needs its marker. The label `@effected/semver SemVer` in its expected messages and the `EmptyCacheError` in `others` are data too, and change with the entry. The `effected.semver.*` markers do not change, because they are span names.
 
    Change data there and nothing else: never the control's logic, and never a timeout. If the gate cannot judge your package, report it. A package that declares no dependency must show no import at all in its bundles, which the test reads from the built manifest. A budget for a package with a third-party runtime dependency cannot be measured, because the consumer gets only `effect` and the kit; report that too.
 
