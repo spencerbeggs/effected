@@ -1,0 +1,13 @@
+{
+	"name": "@effected/private-import",
+	"private": true,
+	"publishConfig": {
+		"access": "public"
+	},
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	}
+}

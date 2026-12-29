@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-29
+
+* Updated A converted package publishes one namespace per module
+
 ## 2026-12-28
 
 * Updated Per-module declarations and pure marks cut the kit's forced full build from about 107 s to 70 s, with no package slower

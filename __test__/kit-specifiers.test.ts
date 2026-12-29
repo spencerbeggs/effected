@@ -5,7 +5,7 @@
  * @remarks
  * The rules are {@link kitSpecifierProblems}'s. Every package is read, converted or not, in every source file, so an
  * import behind `./node` or `./testing` is held as one in the main entry is. A type-only import counts: it stays in the
- * published declarations. The fixtures under `__test__/fixtures/kit-specifiers/` hold the gate to what it must reject.
+ * published declarations. A converted package also names no package that is never published. The fixtures under `__test__/fixtures/kit-specifiers/` hold the gate to what it must reject.
  */
 import { join } from "node:path";
 import { assert, describe, it } from "vitest";
@@ -69,6 +69,20 @@ describe("the kit-specifier check", () => {
 			"@effected/unresolved: src/index.ts imports @effected/provider/Gone, which resolves to nothing",
 			"@effected/unresolved: src/index.ts imports @effected/absent, which resolves to nothing",
 		]);
+	});
+
+	it("names an import of a package that is never published (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("private-import"), [
+			"@effected/private-import: src/Git.ts imports @effected/testing/Depth, but @effected/testing is not published",
+		]);
+	});
+
+	it("does not hold an unconverted package to it, which may inline a private one at build", () => {
+		assert.deepStrictEqual(problemsOf("inlines"), []);
+	});
+
+	it("resolves a conditions object through import, then default", () => {
+		assert.deepStrictEqual(problemsOf("conditions"), []);
 	});
 });
 

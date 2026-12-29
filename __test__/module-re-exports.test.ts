@@ -106,8 +106,33 @@ describe("the re-export check", () => {
 		]);
 	});
 
-	it("does not read a file an explicit key names, unless it is a module file (positive control)", () => {
-		assert.deepStrictEqual(problemsOf("entry-files"), [outside("entry-files", "src/Git.ts", "./all.js")]);
+	it("reads a file a lowercase key names, unless it is a special entry file (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("entry-files"), [
+			outside("entry-files", "src/Git.ts", "./all.js"),
+			"entry-files: src/all.ts re-exports; it is neither a module nor an entry file",
+		]);
+	});
+
+	it("names a barrel a lowercase key publishes (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("shared-barrel"), [
+			"shared-barrel: src/shared/all.ts re-exports; it is neither a module nor an entry file",
+		]);
+	});
+
+	it("names an exported import alias of a namespace (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("export-import"), [
+			"export-import: src/Git.ts has a star re-export; only an entry file may",
+		]);
+	});
+
+	it("names a namespace taken apart into exports (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("destructured"), [outside("destructured", "src/Git.ts", "./Walk.js")]);
+	});
+
+	it("names an imported namespace exported as the default (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("default-export"), [
+			"default-export: src/Git.ts has a star re-export; only an entry file may",
+		]);
 	});
 
 	it("counts one declaration under two spellings of its file as one (positive control)", () => {

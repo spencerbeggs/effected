@@ -45,10 +45,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T23:59:35Z
+  at: 2026-12-29T00:03:46Z
 x-okfit-integrity:
   generated:
-    body: 9c511b059fed6d52
+    body: 27979ef34870192e
 ---
 
 # A converted package publishes one namespace per module
@@ -269,11 +269,20 @@ Root tests, run by `pnpm vitest run --project effected`:
 - `__test__/module-re-exports.test.ts`: in a converted package, a module file
   re-exports only named parts of its own `src/internal/`, with no star
   re-export. Every other file under `src/` re-exports nothing, `internal/`
-  included, and a declaration is re-exported by one module. An entry file, one
-  an explicit export key names, is not read.[^module-re-exports]
+  included, and a declaration is re-exported by one module. Besides
+  `export … from` and an exported import, a re-export is an `export default` of
+  an imported name or namespace, an `export import` alias of one, and an
+  `export const { … }` that takes a namespace import apart. The only files not
+  read are the entry files: the one the `"."` key names, and each special
+  entry's file that its own key names. A file another lowercase key names is
+  held like any other.[^module-re-exports]
 - `__test__/kit-specifiers.test.ts`: in every package, converted or not, an
   `@effected/` specifier in any file under `src/` names something the target
-  package publishes, type-only imports included.[^kit-specifiers]
+  package publishes, type-only imports included. A target in the `exports` map
+  may be a conditions object, read through `import`, then `default`. A converted
+  package also names no other package that is never published, one that is
+  `private` without public `publishConfig.access`. An unconverted package is not
+  held to that last rule: `@effected/plugin` inlines `@effected/testing`.[^kit-specifiers]
 - `__test__/main-entry-runtime.test.ts`: a main entry reaches no Node-only or
   Bun-only module, and no sibling module that its package does not
   publish.[^main-entry]
@@ -301,8 +310,10 @@ No gate checks these rules. Review holds them:
 - A public class has no computed member key.
 - A module holds no static-only class and no namespace object.
 - A module does not pass on another module's member through a constant, as
-  `export const walk = Walk.walk` or `export const All = Walk` would. A name has
-  one home.
+  `export const walk = Walk.walk` or `export const All = Walk` would, or through
+  `import All = Walk` followed by `export { All }`. A name has one home. A type
+  alias such as `export type W = Walk.W` is not checked either: it is how a
+  module names a part's type.
 - What a subpath-only module or a special entry reaches in Node or Bun. The
   runtime gate walks main entries only, so a green run says nothing of the
   others.
