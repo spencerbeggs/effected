@@ -25,10 +25,10 @@ sources:
     resource: ../measurements/foundation-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:51:17Z
+  at: 2026-12-29T04:41:04Z
 x-okfit-integrity:
   generated:
-    body: 83671a40a4ac62ad
+    body: ab5e2ac00d5d46cc
 ---
 
 # Convert a package to one namespace per module
@@ -79,7 +79,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - Give a pure decoder that has only an `Effect` form a `Result` twin. This adds public API on purpose. Name it `decodeResult` or `parseResult` by the ruleset, define the `Effect` form from it with `Effect.fromResult`, so the error is built in one place, and test that both forms give the same error for the same bad input. Name the twin in the ledger entry.
    - Move test servers and spawners off the main entry, behind `./testing`.
    - Check every kit package in `peerDependencies`: an edge stays a peer only when an instance of a class or a service from the dependency crosses the package boundary at run time. Any other becomes a regular dependency.
-   - Fix the defects the evaluations against Effect's own modules list: [yaml](../decisions/yaml-against-core-yaml.md), [jsonc](../decisions/jsonc-against-core-jsonc.md) and [glob](../decisions/glob-against-core-glob.md). [`toml`](../decisions/toml-against-core-toml.md) has none. The kit keeps all four packages, and no dependent moves to core in this rewrite. Each defect is fixed when the package that holds it converts, so `glob`'s two in `CacheKey` belong to `github-actions`, and an edit made through `package-json` is a test case for `jsonc`'s. Where the evaluation gives no expected result, or marks one as awaiting the owner, ask before writing the test.
+   - Fix the defects the evaluations against Effect's own modules list: [yaml](../decisions/yaml-against-core-yaml.md), [jsonc](../decisions/jsonc-against-core-jsonc.md) and [glob](../decisions/glob-against-core-glob.md). [`toml`](../decisions/toml-against-core-toml.md) has none. The kit keeps all four packages, and no dependent moves to core in this rewrite. Each defect is fixed when the package that holds it converts, so `glob`'s two in `CacheKey` belong to `github-actions`, and an edit made through `package-json` is a test case for `jsonc`'s. Where the evaluation gives no expected result, ask before writing the test.
    - For `npm`, fix [the ways its npmrc reader differs from npm](../modules/npm.md#npmrc-differences-to-fix).
 
    Fix each defect test first, in a commit of its own apart from the conversion, with a ledger entry of its own. Make those commits before step 5, so that the conversion moves code that is already right. Run step 5's commands before each, and commit its ledger entry with the rebuilt `plugin/builds`.

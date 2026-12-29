@@ -29,10 +29,10 @@ sources:
     resource: ../../packages/npm/src/NpmReleaseAge.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:51:17Z
+  at: 2026-12-29T04:41:04Z
 x-okfit-integrity:
   generated:
-    body: b1a48d5e3d55cfe5
+    body: 6be3a158c0177bcd
 ---
 
 # @effected/glob evaluated against core Glob
@@ -506,20 +506,21 @@ it spells.
 The evaluation found no fault in the matching engine of `@effected/glob`, which
 agreed with minimatch on every row tried. It did find a gap in the package:
 **`GlobSet` takes no options,** so a caller whose tool reads patterns differently
-cannot use it correctly. The first defect below follows from that.
+cannot use it correctly. The first defect below follows from that. The repository
+owner ruled on 2026-12-28 on the repair of the first and on the order `hashFiles`
+uses.[^owner-ruling]
 
 1. **`CacheKey.matchingFiles` and `CacheKey.hashMatching` in `github-actions` do
    not select the files GitHub's `hashFiles` selects,** as the first script above
    shows. A key made to equal GitHub's misses its cache, or is built from too few
-   files. Passing options cannot fix this: either `CacheKey` stops using `GlobSet`
-   and compiles its own patterns, or `GlobSet` changes. The comment that claims the
+   files. Passing options cannot fix this. The comment that claims the
    same dialect is wrong. GitHub's package was run directly; the `hashFiles` function
    of a workflow was not.
 
    Expected after the fix: for the same patterns, `matchingFiles` returns the files
-   GitHub's package returns, for every row of the first script. Which of the two
-   repairs to make awaits the owner. Recommendation: `CacheKey` compiles its own
-   patterns and applies them in order, because no other user of `GlobSet` then changes.
+   GitHub's package returns, for every row of the first script. `CacheKey` compiles its
+   own patterns and applies them in order. `GlobSet` does not change, so no other user
+   of it does.
 2. **`CacheKey.hashFiles` sorts the files and GitHub does not,** so the hash differs
    whenever the two orders do. That is common: `**/package.json` over `packages/cli`
    and `packages/cli-kit` is enough. GitHub visits the directory `cli` first, and the
@@ -528,9 +529,8 @@ cannot use it correctly. The first defect below follows from that.
    GitHub's paths are sorted.
 
    Expected after the fix: for the same patterns, `hashMatching` gives GitHub's hash, so
-   every row of the script below prints `same`. What `hashFiles` does with a list the
-   caller made awaits the owner. Recommendation: it hashes the files in the order given,
-   without duplicates, and `matchingFiles` returns GitHub's order.
+   every row of the script below prints `same`. `hashFiles` hashes a list the caller made
+   in the order given, without duplicates, and `matchingFiles` returns GitHub's order.
 3. **`NpmReleaseAge.admits` in `npm` let some packages skip the release-age wait.
    This has been corrected:** exclusion now sets the same three options as npm and
    reads entries as npm does, except that an entry holding a backslash exempts only
@@ -541,8 +541,9 @@ cannot use it correctly. The first defect below follows from that.
    three as plain text. One such entry was enough, whatever else was in the list. An
    entry such as `#foo` erred the other way: npm exempts that name and the kit held
    it back. Applications that called `admits` were affected. npm's own installs were
-   not, and no other kit package calls it. The probes here record what was found before that, when `fromConfig`
-   returned the window itself.
+   not, and no other kit package calls it. The probe of release-age exclusion under
+   [What npm does](#what-npm-does) records what was found before that. The one below prints
+   what the corrected code does.
 
    Expected: nothing more to fix.
 
@@ -596,7 +597,10 @@ rmSync(root, { recursive: true });
   kit    a.lock
 ```
 
-This one shows the third, reading the settings from the text of an `.npmrc` file:
+This one shows the third as corrected, reading the settings from the text of an
+`.npmrc` file. As found, the kit admitted the package in every row whose entry holds
+a `!` or a `*(`, except `!foo` against `foo`. The `#foo` row differs because npm's
+function is given the entry itself, while in an `.npmrc` file the `#` starts a comment:
 
 ```ts
 // NPM names the npm 11.21.3 that ships with Node 26.15.
@@ -606,7 +610,7 @@ import { Result } from "effect";
 
 const { isReleaseAgeExcluded } = createRequire(`${process.env.NPM}/package.json`)(`${process.env.NPM}/node_modules/@npmcli/arborist/lib/release-age-exclude.js`);
 const now = new Date("2026-01-10"), dayOld = new Date("2026-01-09");
-const admits = (npmrc: string, name: string) => NpmReleaseAge.fromConfig(Result.getOrThrow(NpmConfig.fromSourcesResult([{ text: npmrc }], {}))).admits(name, dayOld, now);
+const admits = (npmrc: string, name: string) => Result.getOrThrow(NpmReleaseAge.fromConfigResult(Result.getOrThrow(NpmConfig.fromSourcesResult([{ text: npmrc }], {})))).admits(name, dayOld, now);
 console.log("A one-day-old package under min-release-age=7: is it admitted?");
 for (const [exclude, name] of [["!foo", "bar"], ["!foo", "@o/bar"], ["!foo", "foo"], ["!@o/*", "bar"], ["!(foo)", "bar"], ["@o/!(x)", "@o/y"], ["*(a|b)", "a"], ["!!foo", "foo"], ["left-pad,!foo", "bar"], ["#foo", "#foo"], ["@o/*", "@o/y"], ["left-pad", "bar"]] as const)
   console.log(`  exclude ${exclude}, package ${name}: npm ${isReleaseAgeExcluded(name, exclude.split(","))}, kit ${admits(`min-release-age=7\nmin-release-age-exclude=${exclude}`, name)}`);
@@ -615,15 +619,15 @@ console.log(`Without min-release-age, exclude !foo, package bar: kit ${admits("m
 
 ```text
 A one-day-old package under min-release-age=7: is it admitted?
-  exclude !foo, package bar: npm false, kit true
-  exclude !foo, package @o/bar: npm false, kit true
+  exclude !foo, package bar: npm false, kit false
+  exclude !foo, package @o/bar: npm false, kit false
   exclude !foo, package foo: npm false, kit false
-  exclude !@o/*, package bar: npm false, kit true
-  exclude !(foo), package bar: npm false, kit true
-  exclude @o/!(x), package @o/y: npm false, kit true
-  exclude *(a|b), package a: npm false, kit true
-  exclude !!foo, package foo: npm false, kit true
-  exclude left-pad,!foo, package bar: npm false, kit true
+  exclude !@o/*, package bar: npm false, kit false
+  exclude !(foo), package bar: npm false, kit false
+  exclude @o/!(x), package @o/y: npm false, kit false
+  exclude *(a|b), package a: npm false, kit false
+  exclude !!foo, package foo: npm false, kit false
+  exclude left-pad,!foo, package bar: npm false, kit false
   exclude #foo, package #foo: npm true, kit false
   exclude @o/*, package @o/y: npm true, kit true
   exclude left-pad, package bar: npm false, kit false
@@ -675,9 +679,8 @@ into `npm` would be cheaper for almost everyone.
   two defects in `CacheKey` are fixed when `github-actions` converts. `npm`
   has been fixed by passing `GlobPattern` three options, so release-age exclusion now
   reads entries as npm does, except that an entry holding a backslash exempts only
-  the name it spells. `github-actions` cannot: it
-  has to stop using `GlobSet`, or `GlobSet` has to gain options and a rule for order.
-  So "as it is" may not last for `GlobSet`.
+  the name it spells. `github-actions` cannot: `CacheKey` stops using `GlobSet`, which
+  stays as it is.
 - New kit code that matches a fixed, plain pattern of its own may use core once the
   module is no longer experimental. Before then a patch release of Effect could
   change what the pattern matches.

@@ -27,10 +27,10 @@ sources:
     resource: ../../packages/yaml/__test__/e2e/yaml-test-suite.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:51:17Z
+  at: 2026-12-29T04:41:04Z
 x-okfit-integrity:
   generated:
-    body: c5b4dc76b44a7a38
+    body: f5b424008288f268
 ---
 
 # @effected/yaml evaluated against core Yaml
@@ -656,6 +656,10 @@ Errors reported for nested lists
   100000 levels: kit 99737
 ```
 
+The repository owner ruled on 2026-12-28 on the results that were open: the writing
+of dates and collections, keys that are not scalars, a second document and structural
+edits.[^owner-ruling]
+
 Five of them lose data without an error:
 
 1. **Reading drops characters at the ends of a plain value.** YAML's white space
@@ -670,21 +674,23 @@ Five of them lose data without an error:
    object with no properties of its own. Core writes the date and refuses the
    others.
 
-   Awaiting the owner. Recommendation: do as core does. Write a `Date` as a YAML
-   timestamp, and refuse a `Map`, a `Set` and the other objects core refuses with a
+   Expected after the fix: a `Date` is written as its quoted ISO 8601 string, as core
+   writes it. A `Map`, a `Set` and the other objects core refuses are refused with a
    typed error.
 3. **A mapping or list used as a key becomes the empty string.** Two such keys
    collide, and the first entry is lost.
 
-   Awaiting the owner. Recommendation: refuse such a key with a typed error when the
-   document is read into a plain value.
+   Expected after the fix: a mapping or list used as a key is refused with a typed
+   error when the document is read into a plain value.
 4. **A second document is dropped.** `Yaml.parseResult` returns the first and
    `YamlDocument.parseResult` reports no error and no warning.
 
-   Awaiting the owner. Recommendation: a function that reads one document fails on a
-   stream of several, with an error that names `parseAll`. The lint engine relies on
-   reading the first document (`buildContext` in `YamlLint.ts`, stated on
-   `YamlLintContext` in `YamlLintRule.ts`) and moves to the multi-document functions.
+   Expected after the fix: a function that reads one document fails on a stream of
+   several, with an error that names the multi-document functions. The lint engine does
+   not change: `buildContext` in `YamlLint.ts` reads the first document through the
+   internal `composeFirstDocument`, not through `Yaml.parse`. Only the comments that say
+   its scope matches `Yaml.parse` change, in `YamlLint.ts` and on `YamlLintContext` in
+   `YamlLintRule.ts`.
 5. **Removing the first key of a document also removes the header comment above
    it.**
 
@@ -696,8 +702,8 @@ The rest are not silent losses of data:
    appending to a list, removing a key or writing a list prints the whole document
    again: spacing is normalized, lists are re-indented and CRLF becomes LF.
 
-   Awaiting the owner. Recommendation: a structural edit keeps CRLF line ends and the
-   header comment. Making every structural edit local is out of scope for the rewrite.
+   Expected after the fix: a structural edit keeps CRLF line ends and the header
+   comment. Making every structural edit local is out of scope for the rewrite.
 2. **A document past the nesting limit reports one error for each extra level,**
    99,737 of them at 100,000 levels.
 
@@ -769,7 +775,6 @@ maintainer who had only `pnpm` to serve would not write 19,396 lines for it.
 
 - The package is converted to the new module shape, and the defects above are fixed
   when it converts, in commits of their own. The five that lose data come first.
-  Those marked as awaiting the owner wait for that answer.
 - A program that only reads or writes ordinary YAML, and has no other reason to
   depend on the kit, is better served by core today.
 - Reading speed is worth its own investigation.

@@ -23,10 +23,10 @@ sources:
     resource: ../../packages/jsonc/src/JsoncModifier.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:51:17Z
+  at: 2026-12-29T04:41:04Z
 x-okfit-integrity:
   generated:
-    body: 7f22563f9b9f2ee8
+    body: 019173fa9dbbb435
 ---
 
 # @effected/jsonc evaluated against core Jsonc
@@ -390,10 +390,10 @@ accept the files they accept now.
 3. **Characters JSON does not count as white space are accepted between tokens,**
    and so is a second byte order mark.
 
-   Awaiting the owner. Recommendation: refuse them with the usual typed parse error, as
-   core does, because JSON allows only the space, the tab and the two line ends there.
-   The case against is that the scanner is a port of `jsonc-parser` and files that load
-   today would stop loading.
+   Expected after the fix: both are refused with the usual typed parse error, as core
+   does, because JSON allows only the space, the tab and the two line ends there. The
+   repository owner ruled so on 2026-12-28.[^owner-ruling] The case against was that the
+   scanner is a port of `jsonc-parser` and files that load today will stop loading.
 
 The first script reproduces the first defect. The second runs each kind of edit
 through `package-json`, on one-line and on indented text:
@@ -506,7 +506,7 @@ been there.
 ## Consequences
 
 - The package is converted to the new module shape, and the defects above are fixed
-  when it converts, in commits of their own, except the third, which awaits the owner. The second one can write a broken or a
+  when it converts, in commits of their own. The second one can write a broken or a
   wrong file, so it comes first.
 - A program that only reads JSONC, and is content with one message on failure,
   may use core with `allowTrailingComma: true`.

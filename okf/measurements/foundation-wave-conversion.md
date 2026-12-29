@@ -17,10 +17,10 @@ sources:
     resource: ../../lib/configs/bundle-budgets.json
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T03:37:52Z
+  at: 2026-12-29T04:41:04Z
 x-okfit-integrity:
   generated:
-    body: 32a32e1dc7e9ab36
+    body: 7229fad3e62ae280
 ---
 
 # Converting five foundation packages moved no span, gave both bundlers a similar bundle from a module subpath, and needed a fix round in four of them
@@ -35,7 +35,7 @@ Five packages with no kit dependency, converted one after another to [the module
 | `facts` | `91cab9f08` | `6d3c82b20` | `37e45a5ed`, `f2cefa9b3` |
 | `telemetry` | `f2cefa9b3` | `1e0bfd152`, `eb509d790`, `fdbeffba6` | `0baf5afe2` |
 | `source` | `fdbeffba6` | `55a4a2923` | `0587bd5be`, `0e9eb2aeb` |
-| `memfs` | `3d71d7a8a` | `b3a732bb6` | `72c802db3` |
+| `memfs` | `3d71d7a8a` | `b3a732bb6` | `72c802db3`, `8213d4b0e` |
 
 Each base is the parent of the conversion's first commit. The span scanner learned the new spelling in `1b6e1de1c`, before `telemetry` converted.
 
