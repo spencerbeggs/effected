@@ -224,6 +224,12 @@ const HOST_AND_PORT = /^(?:\[[^\]]*\](?::(?:[0-9]*|\$\{[^{}]*\}))?["'>]*|[^:]*(?
 /** A host that no user name is likely to be: a dotted name or address, `localhost` or an IPv6 address. */
 const HOST_NAME = /^(?:localhost|[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+|\[[^\]]*\])$/;
 
+/** `localhost` and its port. A dotted name before a port may be a user name (`first.last:12#34@host`); this is not. */
+const LOCALHOST_AND_PORT = /^localhost:[0-9]+$/;
+
+/** A path that starts with a scope and holds no other `@`: were it the end of a password, that would be a lone `/`. */
+const SCOPE_PATH = /^\/@[^@]*$/;
+
 /** The settings that are a list of hosts or free text. A URL in one is a part of it, not the value. */
 const NOT_A_URL = new Set(["noproxy", "no-proxy", "message"]);
 
@@ -243,13 +249,14 @@ const upTo = (text: string, end: RegExp): string => {
  * - An authority with no host and port after that is a password holding a `/`,
  *   `?` or `#` unescaped, so the userinfo ends at the value's last `@`. With no
  *   `@` at all, a registry or a proxy is a credential cut short, and nothing
- *   after the scheme is kept.
+ *   after the scheme is kept. In a registry, a name with an empty port
+ *   before a {@link SCOPE_PATH} is a host (`https://verdaccio:/@scope/`).
  * - `cut` is what a `#` or `;` touching the value removed from it. An `@` after
  *   the `#`, before any `/`, `?` or space, may end a password
  *   (`https://u:12#34@host`) or stand in a comment (`https://reg.corp#me@x`).
- *   A dotted host name with no port is taken as the host and kept. Anything
- *   else keeps nothing after the scheme, never the text after the `@`, which
- *   would name another host.
+ *   A dotted host name with no port is taken as the host and kept, and so is
+ *   `localhost` with one in a registry. Anything else keeps nothing after the
+ *   scheme, never the text after the `@`, which would name another host.
  *
  * A proxy may be written without a scheme (`alice:pw@proxy:3128`), the form
  * pnpm accepts, and has no path, query or fragment to keep: everything up to
@@ -271,10 +278,12 @@ const withoutCredentials = (key: string, value: string, cut = ""): string | unde
 	const authority = upTo(rest, /[/?#]/);
 	const userEnd = authority.lastIndexOf("@");
 	const host = authority.slice(userEnd + 1);
-	const named = HOST_NAME.test(userEnd === -1 ? host : host.replace(/:[0-9]+$/, ""));
+	const named =
+		HOST_NAME.test(userEnd === -1 ? host : host.replace(/:[0-9]+$/, "")) || (registry && LOCALHOST_AND_PORT.test(host));
 	// With an `@` somewhere, an empty port or a space after the port may belong to a password.
 	const doubtful = `${rest}${cut}`.includes("@");
-	const emptyPort = doubtful && host.endsWith(":") && !HOST_NAME.test(host.slice(0, -1));
+	const scoped = registry && userEnd === -1 && SCOPE_PATH.test(`${rest}${cut}`.slice(authority.length));
+	const emptyPort = doubtful && host.endsWith(":") && !scoped && !HOST_NAME.test(host.slice(0, -1));
 	const wellFormed =
 		HOST_AND_PORT.test(doubtful ? host : host.trimEnd()) && !emptyPort && (userEnd === -1 || host !== "");
 
@@ -452,12 +461,14 @@ export interface ProxyForOptions {
  * `key` are `Redacted`, a proxy URL with its userinfo included, because a
  * corporate proxy URL commonly carries a password
  * (`http://user:pass@proxy:3128`, or `user:pass@proxy:3128` written without
- * a scheme, as pnpm accepts). The plain `NpmConfig.settings` record holds
- * every proxy URL with its userinfo removed, in either form and whether or not
- * the value kept its quotes: everything between the scheme, or the start of
- * the value, and its last `@`. Where a `#` or `;` ends the value inside the
- * password, it holds only the scheme. An empty, `false` or `null` proxy URL is
- * absent, as both managers read it. `cafile` is a path as written: its file
+ * a scheme, as pnpm accepts). The plain `NpmConfig.settings` record holds a
+ * proxy URL with its userinfo removed, in either form and whether or not the
+ * value kept its quotes: everything between the scheme, or the start of the
+ * value, and its last `@`. Where a `#` or `;` ends the value before that `@`,
+ * it holds only the scheme, unless what is left reads as a host and a path: a
+ * token with dots in it (`https://a.b.token#x@host`) and the text after an `@`
+ * in a password that goes on with a `/` are held. An empty, `false` or `null`
+ * proxy URL is absent, as both managers read it. `cafile` is a path as written: its file
  * is not read and the path is not resolved (pnpm resolves a relative one
  * against the npmrc's directory). Not held: the per-registry `//host/:…` TLS
  * settings (see {@link NpmConfig.tlsFor}). The `ca[]` and `noproxy[]` array
@@ -815,8 +826,11 @@ const pnpmTlsKeys = (parsed: URL): ReadonlyArray<string> => {
  *
  * **Only recognized forms are redacted.** A credential under a key that does
  * not name one (`auth-token`, `//host/_authToken` with no `:`), in a URL's
- * path or query, or in a URL with no scheme outside the proxy settings stays
- * in `settings` as plain text. Treat a printed configuration as sensitive.
+ * path or query, in a URL that does not start the value, or in a URL with no
+ * scheme outside the proxy settings stays in `settings` as plain text. So does
+ * a password or a token that reads as a host, a port or a path where an
+ * unescaped `/`, `?`, `#`, `;` or `@` follows it. Treat a printed
+ * configuration as sensitive.
  *
  * @example
  * ```ts
@@ -837,8 +851,8 @@ const pnpmTlsKeys = (parsed: URL): ReadonlyArray<string> => {
 export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 	/**
 	 * Every non-credential setting, after precedence and substitution, as text.
-	 * A URL is held without its userinfo. A line whose key holds a secret in its
-	 * own text (`//host/:_authToken abc` with no `=`, a URL with userinfo, or the
+	 * A URL is held without the userinfo the class notes say is recognized. A
+	 * line whose key holds a secret in its own text (`//host/:_authToken abc` with no `=`, a URL with userinfo, or the
 	 * body of a multi-line PEM `key`) is in neither this record nor `secrets`.
 	 * `min-release-age` is held as npm types it: a `true` in an npmrc is `"1"`,
 	 * a `false` is `"0"`, and a `null` leaves the value of the source below.
@@ -859,8 +873,10 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 	/**
 	 * The list settings: every `key[]=v` line of a key, and the scalar lines
 	 * folded in with them, in file order (see {@link NpmConfig.list}). Read them with
-	 * {@link NpmConfig.list}. A credential key has no list here, and a URL is
-	 * held without its userinfo: `secrets` holds both under `key[]`.
+	 * {@link NpmConfig.list}. A credential key has no list here, and a URL that
+	 * starts a value is held without the userinfo the class notes say is
+	 * recognized: `secrets` holds both under `key[]`. A URL further into a value
+	 * is held whole (`noproxy[]=a.com,http://user:pass@host`).
 	 */
 	lists: Schema.Record(Schema.String, Schema.Array(Schema.String)).pipe(
 		Schema.withConstructorDefault(Effect.succeed({})),
@@ -871,8 +887,9 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 	 * the `key[]=v` lines of the highest-precedence source that defines the
 	 * key, else the key's scalar value as a one-element list, else an empty
 	 * list. Values are as written (a comma-packed value is not split), except
-	 * that a URL has its userinfo removed. A credential key such as
-	 * `_authToken` answers the empty list.
+	 * that a URL that starts a value loses its recognized userinfo, as in
+	 * {@link NpmConfig.lists}. A credential key such as `_authToken` answers the
+	 * empty list.
 	 *
 	 * @remarks
 	 * Matches npm's own layering: each source shadows the key of the sources

@@ -293,6 +293,20 @@ describe("NpmConfig holds no part of a credential plain, however the line is mal
 		});
 	}
 
+	it.each([
+		// Not `localhost`, so the port may be the start of a password and the `#` inside it.
+		`https://u:12#${SECRET}@h/`,
+		`https://first.last:12#${SECRET}@h/`,
+		`https://localhost.${SECRET}:12#x@h/`,
+		// Not a lone `@` right after the `/`, so the password may hold the `/`.
+		`https://u:/${SECRET}@h/`,
+		`https://u:/@${SECRET}@h/`,
+		`https://u:/@${SECRET}/x@h/`,
+		`https://u:${SECRET}@b:/@h/`,
+	])("a password that starts like a port or a scope: %s", (value) => {
+		assert.notInclude(everything(config([`registry="${value}"\nother="${value}"`])), SECRET);
+	});
+
 	it("an @ after a # names no other host, except in a proxy, where everything before it is userinfo", () => {
 		const c = config([`registry="https://${SECRET}#x@h/"\nproxy="https://${SECRET}#x@h/"`]);
 		assert.notInclude(everything(c), SECRET);
@@ -434,8 +448,14 @@ describe("NpmConfig holds no part of a credential plain, however the line is mal
 	});
 });
 
-// Each row is what `NpmConfig` answered before it looked for a credential in a malformed value. None holds one, so
-// looking changes none of them. `proxies` is what npm's and pnpm's rules send each of two URLs through.
+// Each row is what `NpmConfig` answered before it looked for a credential in a malformed value: the source at commit
+// 27fffb0e2 wrote it. None holds one, so looking changes none of them. `proxies` is what npm's and pnpm's rules send
+// each of two URLs through. To write the rows again, or to answer a row added with its `npmrc` alone, run this from the
+// repository root:
+//
+//   mkdir packages/npm/old && git archive 27fffb0e2:packages/npm src | tar -x -C packages/npm/old
+//   node --import tsx packages/npm/__test__/fixtures/credential-free-npmrc.mts packages/npm/old/src/NpmConfig.ts
+//   rm -r packages/npm/old
 describe("NpmConfig leaves a value that holds no credential as it is", () => {
 	const PROXIED = ["https://npm.corp.example/x", "http://localhost:4873/x"];
 	const proxiesOf = (c: NpmConfig): ReadonlyArray<string | null> =>
@@ -483,6 +503,10 @@ describe("NpmConfig leaves a value that holds no credential as it is", () => {
 		['registry="https://reg.corp#me@x"', "https://reg.corp#me@x"],
 		[`registry=https://reg.corp:${ref("PORT?")}/`, "https://reg.corp:/"],
 		["registry=https://reg.corp:/", "https://reg.corp:/"],
+		["registry=http://localhost:4873#me@x", "http://localhost:4873"],
+		['registry="http://localhost:4873#me@x"', "http://localhost:4873#me@x"],
+		["registry=https://verdaccio:/@s/", "https://verdaccio:/@s/"],
+		[`registry=https://verdaccio:${ref("PORT?")}/@s/`, "https://verdaccio:/@s/"],
 	])("%s keeps its host", (npmrc, registry) => {
 		assert.strictEqual(config([npmrc]).registry, registry);
 	});

@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T04:10:12Z
+  at: 2026-12-29T04:38:03Z
 x-okfit-integrity:
   generated:
-    body: 8c60c052c133072b
+    body: 7ebe0605c237fb49
 ---
 
 # npm
@@ -127,12 +127,17 @@ Three services replace a shelled-out `npm` CLI wherever the work can be done str
 
 `NpmConfig` leaves a credential in `settings`, `lists`, a key or an error when it is written in one of these forms. Each was found by review and left for the package's conversion:
 
-- **A URL with no scheme**, on any key but a proxy: `registry=user:pw@host`, and `socks-proxy` and `all-proxy` in the same form.
-- **A password that reads as a port, or as nothing, before a delimiter**: `https://user:12/rest@host`, `https://user:12?rest@host`, `https://first.last:/rest@host` (a dotted name with an empty port), and `https://user:12#rest` with a later `/` or `?` when quoted.
-- **A password holding `@` and a later `/` or `?`**: `https://user:a@b/rest@host` keeps the text after the first `@`. In a proxy, only when a comment also cuts the value.
+- **A URL with no scheme**, on any key but `proxy`, `https-proxy` and `http-proxy`: `registry=user:pw@host`, and `socks-proxy`, `all-proxy` and `git-proxy` in the same form.
+- **A password that reads as a port before a delimiter**: `https://user:12/rest@host`, `https://user:12?rest@host`, and `"https://user:12#rest/x@host"` when quoted.
+- **A dotted user name with an empty port**: `https://first.last:/rest@host`.
+- **A password that starts with a `/` and holds a comment mark after a space**: `https://user:/rest ;@host` and `//user:/rest ;@host`, on any key, proxies included.
+- **A password holding `@` and a later `/`**: `https://user:a@b/rest@host` keeps the text after the first `@`. In a proxy, only when a comment after a space also cuts the value.
 - **A token as the user name**: `https://token/rest@host`, `https://token #x@host`, and `https://a.dotted.token#x@host`, which reads as a host name.
-- **No `@` at all**, outside a registry and an `http` or `https` proxy: `ftp://user:pw`, `//user:pw`, and `http://user:pw` in `noproxy` or any other key.
-- **A URL that does not start the value**: `noproxy=a.com,http://u:pw@h`, `node-options=--x http://u:pw@h`, two URLs on one line.
+- **No `@` in the value read**: `ftp://user:pw` and `//user:pw`, and outside a registry or a proxy `http://user:pw`, also as `http://user:pw #x@h`.
+- **A `#` before the URL's `@`, in `noproxy` or `message`**: `https://token#x@h`, `"https://u:12#pw@h"` and `https://u:a@pw#x@h`.
+- **A quoted value with a space in the password and no strict `scheme://`**, outside a registry or a proxy: `"//u:x pw@h"` and `"http:/u:x pw@h"`.
+- **A URL that does not start the value**: `noproxy=a.com,http://u:pw@h`, `node-options=--x http://u:pw@h`, `message=see http://u:pw@h`.
+- **A mistyped scheme**: `https//u:pw@h`.
 - **A token in a URL's path or query**: `registry=https://h/TOKEN/npm/`, `?token=TOKEN`.
 - **A key outside the naming rule**: `auth-token` (also `NPM_CONFIG_AUTH_TOKEN`), `token`, `//h/:token`, `NPM_TOKEN=...`, and a secret in `username` or `tokenHelper`.
 - **A mistyped credential key**: `//registry.npmjs.org/_authToken=x` with no colon, the likeliest here; `npm config set _authToken=x`; `\_authToken=x`; a zero-width character before the `_`; a JSON object pasted in.
@@ -140,6 +145,8 @@ Three services replace a shelled-out `npm` CLI wherever the work can be done str
 - **Two settings read as one line**: a file with only carriage returns, or U+2028 or a space between two settings, leaves the second inside the first value.
 - **`min-release-age=${SECRET}`**: in `settings` and in `NpmReleaseAgeError.value`.
 - **`NpmConfigError`**: `variable` repeats an upper-case token pasted in `${}`, and `key` repeats secret text written in the key.
+
+Two more forms are held in a registry because a real address is spelled the same way. `http://localhost:4873#me@x` is a local registry and a comment, so `https://localhost:12#rest@host` stays whole when quoted. `https://verdaccio:/@scope/` is a host with an empty port, so `https://token:/@host` keeps a token used as the user name with the password `/`.
 
 ### npmrc departures kept on purpose
 
