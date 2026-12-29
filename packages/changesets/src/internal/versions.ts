@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { GlobPattern } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as Range from "@effected/semver/Range";
 import * as SemVer from "@effected/semver/SemVer";
 import type { WorkspacePackage } from "@effected/workspaces";

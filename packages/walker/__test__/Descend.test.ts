@@ -1,5 +1,5 @@
 import { assert, describe, it, layer } from "@effect/vitest";
-import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import { Cause, Effect } from "effect";
 import type { DescendOptions, DescendRecordOptions, DescendResult } from "../src/Descend.js";
 import { descend } from "../src/Descend.js";
@@ -86,7 +86,7 @@ layer(platform(mainTree))("descend, magic patterns", (it) => {
 		Effect.gen(function* () {
 			// Dotfile semantics live in the COMPILED pattern, never in the walker.
 			const plain = yield* GlobPattern.compile("src/*.ts");
-			const dotted = yield* GlobPattern.compile("src/*.ts", GlobPatternOptions.make({ dot: true }));
+			const dotted = yield* GlobPattern.compile("src/*.ts", GlobPattern.GlobPatternOptions.make({ dot: true }));
 			assert.deepStrictEqual(yield* descend(plain, { cwd: "/proj" }), ["src/index.ts"]);
 			assert.deepStrictEqual(yield* descend(dotted, { cwd: "/proj" }), ["src/.hidden.ts", "src/index.ts"]);
 		}),
@@ -563,7 +563,7 @@ const gitlinkTree = {
 layer(platform(gitlinkTree))("descend, prune is directory-only", (it) => {
 	it.effect("a file named by a prune entry still matches; the directory of the same name never descends", () =>
 		Effect.gen(function* () {
-			const pattern = yield* GlobPattern.compile("**/*", GlobPatternOptions.make({ dot: true }));
+			const pattern = yield* GlobPattern.compile("**/*", GlobPattern.GlobPatternOptions.make({ dot: true }));
 			const found = yield* descend(pattern, { cwd: "/proj" });
 			assert.include(found, "sub/.git");
 			assert.include(found, "sub/main.ts");
@@ -581,7 +581,10 @@ layer(platform(gitlinkTree))("descend, prune is directory-only", (it) => {
 describe("descend — overload resolution", () => {
 	it("resolves each options shape to the right return type", () => {
 		type SuccessOf<T> = T extends Effect.Effect<infer A, unknown, unknown> ? A : never;
-		const pattern = GlobPattern.compile("**/*", GlobPatternOptions.make({})) as unknown as GlobPattern;
+		const pattern = GlobPattern.compile(
+			"**/*",
+			GlobPattern.GlobPatternOptions.make({}),
+		) as unknown as GlobPattern.GlobPattern;
 
 		// An inline literal carrying "record" selects the DescendResult overload.
 		const inline = descend(pattern, { cwd: "/x", onUnreadable: "record" });

@@ -9,8 +9,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MinimatchOptions } from "minimatch/raw";
 import { minimatch as oracle } from "minimatch/raw";
-import type { EngineOptions } from "../src/internal/minimatch.js";
 import { Minimatch } from "../src/internal/minimatch.js";
+import type { EngineOptions } from "../src/internal/types.js";
 
 type Row = readonly [pattern: string, candidate: string, expected: boolean, options?: EngineOptions];
 

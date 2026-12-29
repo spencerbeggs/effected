@@ -6,7 +6,7 @@
 //
 // The oracle is a brute-force filter over the real tree: every entry an `lstat`-classified recursive
 // `readdirSync` reaches (links listed, never entered), re-spelled through each leading literal run of the
-// pattern, kept when `GlobPattern.matches` accepts the spelling AND that spelling resolves physically
+// pattern, kept when `GlobPattern.GlobPattern.matches` accepts the spelling AND that spelling resolves physically
 // under `lstatSync`. Both drivers run against it: `descendSync` over real `node:fs`, and the same walk over
 // a memfs volume holding the same tree, which answers `.`/`..` after a file as node does (#1284).
 
@@ -14,7 +14,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symli
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Result } from "effect";
 import type { DescendOptions } from "../../src/Descend.js";
@@ -92,7 +92,7 @@ const enumerate = (root: string, follow: boolean): Array<{ readonly path: string
 	return out;
 };
 
-const bruteForce = (root: string, pattern: GlobPattern, options: RowOptions): Map<string, Set<string>> => {
+const bruteForce = (root: string, pattern: GlobPattern.GlobPattern, options: RowOptions): Map<string, Set<string>> => {
 	const follow = options.followSymlinks ?? false;
 	const match = options.match ?? "file";
 	const raw = pattern.source.split("/");
@@ -130,7 +130,7 @@ const bruteForce = (root: string, pattern: GlobPattern, options: RowOptions): Ma
 /** An answer's canonical path: its `.`, `..` and empty segments folded. */
 const canonicalOf = (answer: string): string => resolveSegments(answer.split("/"))?.join("/") ?? answer;
 
-const level0 = GlobPatternOptions.make({ optimizationLevel: 0 });
+const level0 = GlobPattern.GlobPatternOptions.make({ optimizationLevel: 0 });
 const compile = (source: string) => Result.getOrThrow(GlobPattern.compileResult(source, level0));
 
 /** Each row: a source compiled at optimization level 0, the walk options, and the answer the oracle gives. */

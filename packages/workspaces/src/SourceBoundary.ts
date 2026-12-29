@@ -1,5 +1,5 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the shipped fixtures are source text, and a template substitution inside one is the point
-import { GlobSet } from "@effected/glob";
+import * as GlobSet from "@effected/glob/GlobSet";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -1330,7 +1330,7 @@ export class SourceBoundary {
 		const unmatchable = unmatchableEntry(options.rules);
 		if (unmatchable !== undefined) return yield* Effect.fail(unmatchable);
 		const allow = yield* GlobSet.compile(options.allow ?? []);
-		const allowRules = new Map<string, GlobSet>();
+		const allowRules = new Map<string, GlobSet.GlobSet>();
 		for (const [rule, patterns] of Object.entries(options.allowRules ?? {})) {
 			if (patterns !== undefined) allowRules.set(rule, yield* GlobSet.compile(patterns));
 		}

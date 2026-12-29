@@ -2,7 +2,7 @@
 // dotfile semantics, whitespace never matched by a wildcard.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Wildcard, WildcardOptions } from "../src/index.js";
+import * as Wildcard from "../src/Wildcard.js";
 
 describe("Wildcard star", () => {
 	it("matches any run of non-whitespace, across a slash", () => {
@@ -86,14 +86,14 @@ describe("Wildcard empty pattern", () => {
 
 describe("Wildcard nocase", () => {
 	it("folds case on literals", () => {
-		const loose = Wildcard.compile("HUMAN:?pencer", WildcardOptions.make({ nocase: true }));
+		const loose = Wildcard.compile("HUMAN:?pencer", Wildcard.WildcardOptions.make({ nocase: true }));
 		assert.isTrue(loose("human:spencer"));
 		assert.isTrue(loose("Human:Spencer"));
 		assert.isFalse(loose("human:s pencer"));
 	});
 
 	it("uses simple case folding", () => {
-		const nocase = WildcardOptions.make({ nocase: true });
+		const nocase = Wildcard.WildcardOptions.make({ nocase: true });
 		assert.isTrue(Wildcard.matches("k", "K", nocase));
 		assert.isTrue(Wildcard.matches("K", "K", nocase));
 		assert.isTrue(Wildcard.matches("s", "ſ", nocase));
@@ -102,8 +102,8 @@ describe("Wildcard nocase", () => {
 	});
 
 	it("rejects an invalid option at make", () => {
-		assert.throws(() => WildcardOptions.make({ nocase: "yes" as unknown as boolean }));
-		assert.throws(() => WildcardOptions.make({ nocase: undefined as unknown as boolean }));
+		assert.throws(() => Wildcard.WildcardOptions.make({ nocase: "yes" as unknown as boolean }));
+		assert.throws(() => Wildcard.WildcardOptions.make({ nocase: undefined as unknown as boolean }));
 	});
 });
 
@@ -125,7 +125,7 @@ describe("Wildcard hardening", () => {
 
 	it("never throws on lone surrogates or control characters", () => {
 		assert.isTrue(Wildcard.matches("\ud800*", "\ud800x"));
-		assert.isTrue(Wildcard.matches("\ud800", "\ud800", WildcardOptions.make({ nocase: true })));
+		assert.isTrue(Wildcard.matches("\ud800", "\ud800", Wildcard.WildcardOptions.make({ nocase: true })));
 		assert.isTrue(Wildcard.matches("\u0000?", "\u0000x"));
 	});
 });

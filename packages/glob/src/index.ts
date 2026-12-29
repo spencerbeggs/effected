@@ -8,7 +8,9 @@
  * @packageDocumentation
  */
 
-export type { EnumerationRoot } from "./GlobPattern.js";
-export { GlobPattern, GlobPatternError, GlobPatternOptions } from "./GlobPattern.js";
-export { GlobSet } from "./GlobSet.js";
-export { Wildcard, WildcardOptions } from "./Wildcard.js";
+/** One compiled pattern: its compiles, its total `matches`, the metadata a directory walker reads, and the escapes. */
+export * as GlobPattern from "./GlobPattern.js";
+/** Several patterns as one include/exclude set, where a leading `!` excludes. */
+export * as GlobSet from "./GlobSet.js";
+/** Matching with `*` and `?` alone, with no path separators: not a glob dialect. */
+export * as Wildcard from "./Wildcard.js";

@@ -1,4 +1,4 @@
-import { GlobSet } from "@effected/glob";
+import * as GlobSet from "@effected/glob/GlobSet";
 import { DependencyField } from "@effected/npm";
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";

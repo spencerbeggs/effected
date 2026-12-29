@@ -48,10 +48,10 @@ sources:
     resource: ../../packages/workspaces/__test__/e2e/PackedInstall.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-17T18:30:15Z
+  at: 2026-12-29T16:03:22Z
 x-okfit-integrity:
   generated:
-    body: 02b3f1158180b673
+    body: fd9867e85ac3e426
 ---
 
 # @effected/workspaces/testing: the repo-shape checks
@@ -291,7 +291,7 @@ An `allowRules` glob, keyed by an `OffenceRule`, exempts a file from that one
 rule and leaves it checked against every other; the `"forbidImports"` key
 covers every `{ forbidImports }` rule. Both compile through the same
 `GlobSet` and match the same relative path, and an uncompilable glob of
-either kind fails the scan with `GlobPatternError`. A file `allow` matches is
+either kind fails the scan with `GlobPattern.GlobPatternError`. A file `allow` matches is
 never checked, so nothing in it is waived.[^source-boundary-ts]
 
 `roots` scans several directories instead of the whole of `root`, each

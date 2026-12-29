@@ -12,9 +12,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Minimatch as OracleMinimatch, minimatch as oracle } from "minimatch/raw";
+import { escape as escapePattern } from "../src/internal/escape.js";
 import { GuardExceeded } from "../src/internal/limits.js";
-import type { EngineOptions } from "../src/internal/minimatch.js";
-import { Minimatch, escape as escapePattern, unescape as unescapePattern } from "../src/internal/minimatch.js";
+import { Minimatch } from "../src/internal/minimatch.js";
+import type { EngineOptions } from "../src/internal/types.js";
+import { unescape as unescapePattern } from "../src/internal/unescape.js";
 import { bracketsAcrossAlternatives, oracleAnswer, oracleOpts, oracleTooManyExtglobs } from "./support/oracle.js";
 
 type Row = readonly [pattern: string, candidate: string, expected: boolean, options?: EngineOptions];

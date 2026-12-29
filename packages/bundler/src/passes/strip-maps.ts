@@ -1,5 +1,5 @@
 // packages/bundler/src/passes/strip-maps.ts
-import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import type { DescendError } from "@effected/walker";
 import { descend } from "@effected/walker";
 import * as Effect from "effect/Effect";
@@ -10,7 +10,7 @@ import * as Result from "effect/Result";
 
 /** `.d.ts.map` / `.d.cts.map` at any depth, dot-directories included. */
 const STRIPPABLE_MAPS = Result.getOrThrow(
-	GlobPattern.compileResult("**/*.d.{ts,cts}.map", GlobPatternOptions.make({ dot: true })),
+	GlobPattern.compileResult("**/*.d.{ts,cts}.map", GlobPattern.GlobPatternOptions.make({ dot: true })),
 );
 
 /** The `sourceMappingURL` comment that ends a declaration file, with the newline it keeps in front of it. */

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { GlobPattern } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import { Option, Result } from "effect";
 import { confineRealSync } from "../../src/ConfineReal.js";
 import { descendEntriesSync, descendSync } from "../../src/DescendSync.js";

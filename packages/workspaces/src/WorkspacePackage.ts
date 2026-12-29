@@ -7,7 +7,7 @@
 // duplicated semantically: `WorkspacePackage` is a *located member*, `Package`
 // is a *decoded manifest*.
 
-import { GlobPattern } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import { WorkspaceManifest } from "@effected/lockfiles";
 import { Package, PackageJsonFormat } from "@effected/package-json";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -264,7 +264,7 @@ export class WorkspacePackage extends Schema.Class<WorkspacePackage>("WorkspaceP
 	 * `pattern`, using `@effected/glob`.
 	 *
 	 * @remarks
-	 * A `GlobPattern` is total and free to test. A `string` is compiled on every
+	 * A `GlobPattern.GlobPattern` is total and free to test. A `string` is compiled on every
 	 * call and an **uncompilable** literal throws: a glob written into a call
 	 * site is developer wiring, not untrusted input, so it belongs in the defect
 	 * channel rather than widening the typed channel every caller must branch
@@ -273,8 +273,8 @@ export class WorkspacePackage extends Schema.Class<WorkspacePackage>("WorkspaceP
 	 *
 	 * @param pattern - A compiled pattern, or a source string to compile.
 	 */
-	matchesDependency(pattern: GlobPattern | string): boolean {
-		const compiled = typeof pattern === "string" ? GlobPattern.make({ source: pattern }) : pattern;
+	matchesDependency(pattern: GlobPattern.GlobPattern | string): boolean {
+		const compiled = typeof pattern === "string" ? GlobPattern.GlobPattern.make({ source: pattern }) : pattern;
 		return Object.keys(this.allDependencies).some((dependency) => compiled.matches(dependency));
 	}
 

@@ -205,7 +205,7 @@ describe("bundle reachability", () => {
 		// `@effected/telemetry` is the span seal, on `effect` alone too.
 		assert.deepStrictEqual([...reachableBareImports("CacheKey.ts")].sort(), [
 			"@effected/crypto/StableJson",
-			"@effected/glob",
+			"@effected/glob/GlobSet",
 			"@effected/telemetry/SpanSeal",
 			"@effected/walker",
 			"effect",

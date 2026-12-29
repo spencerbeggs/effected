@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { GlobPattern } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import { Result } from "effect";
 import { bundlePatterns, bundledEverywhere, bundlesPackage, pruneBundled } from "../../src/passes/bundled-deps.js";
 

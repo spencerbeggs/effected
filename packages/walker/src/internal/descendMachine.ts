@@ -11,7 +11,7 @@
 // Pure: no IO, no platform. Path joining and the absoluteness test are
 // caller-supplied functions, not requests, because they are pure in both worlds.
 
-import type { GlobPattern } from "@effected/glob";
+import type * as GlobPattern from "@effected/glob/GlobPattern";
 import { isPinnedAbsolute } from "./absolute.js";
 import { matchesByBasename, segmentBound, skipsHiddenDirectories } from "./patternBounds.js";
 import { resolveSegments } from "./segments.js";
@@ -137,7 +137,7 @@ type Walk<A> = Generator<DescendRequest, A, unknown>;
 
 /** The walk. */
 export function* descendMachine<S, C>(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendMachineOptions,
 	path: DescendPathOps,
 ): Walk<DescendMachineResult<S, C>> {
@@ -491,7 +491,7 @@ export function* descendMachine<S, C>(
 
 /** The typed error a `Fail` result describes — the one conversion both drivers share. */
 export const failureOf = <S, C>(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	result: Extract<DescendMachineResult<S, C>, { readonly _tag: "Fail" }>,
 ): {
 	readonly pattern: string;

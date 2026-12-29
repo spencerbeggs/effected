@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/workspaces/src/schema.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-29T16:03:22Z
 x-okfit-integrity:
   generated:
-    body: f14bfc7d810a29e0
+    body: 5b0c8f86af01dcf3
 ---
 
 # @effected/workspaces: monorepo tooling
@@ -382,7 +382,7 @@ continue phase 2's A1–A10:
 
 ## npm roots: npm's rules, not GlobSet semantics
 
-On an npm root, discovery reads `package.json#workspaces` through npm's own `@npmcli/map-workspaces` rules, which `@effected/npm` ships as `NpmWorkspacePatterns` and `@effected/lockfiles` reads npm link rows with (#1286, #1329). pnpm, yarn and bun roots read their patterns as one `GlobSet`. A root is npm's when the shared package-manager decision (`internal/packageManagerDecision.ts`, the one `PackageManagerDetector` runs) says so over the root manifest and the root-level marker files. It is consulted only when the manifest is the pattern source, since a `pnpm-workspace.yaml` already makes the root pnpm's.
+On an npm root, discovery reads `package.json#workspaces` through npm's own `@npmcli/map-workspaces` rules, which `@effected/npm` ships as `NpmWorkspacePatterns` and `@effected/lockfiles` reads npm link rows with (#1286, #1329). pnpm, yarn and bun roots read their patterns as one `GlobSet.GlobSet`. A root is npm's when the shared package-manager decision (`internal/packageManagerDecision.ts`, the one `PackageManagerDetector` runs) says so over the root manifest and the root-level marker files. It is consulted only when the manifest is the pattern source, since a `pnpm-workspace.yaml` already makes the root pnpm's.
 
 `WorkspaceDiscovery`, `WorkspacesSync` and `WorkspaceSnapshots` take the decision from ONE module, `src/internal/membership.ts`, so the three cannot disagree about a root.[^membership-ts] A membership is a `candidates` set and a `matches` predicate. Both enumerators walk `candidates` and keep the directories `matches` accepts; `WorkspaceSnapshots.at` applies `matches` to the `ls-tree` listing. On an npm root, `candidates` is the field's positive patterns normalized the way npm reads them (an even `!` run dropped, a leading `./` or `/` stripped, a backslash turned to `/`, a trailing `/.` or `/` dropped) with no exclusions, which makes it a superset of the members. `matches` is npm's predicate. The two readings disagree on these six fields, measured over the directories `packages/a`, `packages/b` and `apps/c`:
 
@@ -422,7 +422,7 @@ one unusable manifest enumerated as a plausible empty array, indistinguishable
 from "no workspaces configured" — the failure mode issue #605 named.
 
 Degraded-skip holds only where a partial answer exists. The `packages:`
-patterns compile as ONE `GlobSet` (on an npm root, a field past an
+patterns compile as ONE `GlobSet.GlobSet` (on an npm root, a field past an
 `NpmWorkspacePatterns` ceiling fails the same way), and a set can fail even when every member
 compiles alone: the members share one compile budget, so 1,288 patterns
 that each carry their own `[[:word:]]` portion exhaust it. That failure loses

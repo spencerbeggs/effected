@@ -1,7 +1,14 @@
-// The GlobSet facade: multi-pattern include/exclude sets with glob-core's SET
-// semantics — a leading bang marks an exclusion filter applied after positive
-// matching. This is deliberately distinct from minimatch's whole-pattern
-// negation: both exist, at different levels, on purpose.
+/**
+ * Several patterns as one include/exclude set: the compiles, and the set class with its `matches` and the parts a
+ * directory enumerator reads.
+ *
+ * @packageDocumentation
+ */
+
+// Multi-pattern include/exclude sets with glob-core's SET semantics: a leading
+// bang marks an exclusion filter applied after positive matching. This is
+// deliberately distinct from minimatch's whole-pattern negation: both exist, at
+// different levels, on purpose.
 //
 // GlobSet pins DEFAULT options internally and takes no options surface of its
 // own, so a set means the same thing everywhere. Braced patterns classify per
@@ -14,12 +21,12 @@ import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import type { GlobPattern } from "./GlobPattern.js";
-import { GlobPatternError, patternWithEngine } from "./GlobPattern.js";
+import * as GlobPattern from "./GlobPattern.js";
 import type { CompileBudget } from "./internal/ast.js";
 import { compileBudget, markBudget, rewindBudget } from "./internal/ast.js";
 import { isGuardExceeded } from "./internal/limits.js";
 import { Minimatch, braceAlternatives } from "./internal/minimatch.js";
+import { patternWithEngine } from "./internal/pattern.js";
 
 // Strip exactly ONE leading bang: the set-level exclusion marker. A remaining
 // bang is then ordinary minimatch whole-pattern negation inside the exclude —
@@ -29,8 +36,8 @@ const exclusionTarget = (pattern: string): string | undefined =>
 
 interface Classified {
 	readonly literals: ReadonlyArray<string>;
-	readonly wildcards: ReadonlyArray<GlobPattern>;
-	readonly excludes: ReadonlyArray<GlobPattern>;
+	readonly wildcards: ReadonlyArray<GlobPattern.GlobPattern>;
+	readonly excludes: ReadonlyArray<GlobPattern.GlobPattern>;
 	readonly literalSet: ReadonlySet<string>;
 }
 
@@ -44,12 +51,12 @@ const classifyInclude = (
 	pattern: string,
 	budget: CompileBudget,
 	whole: Minimatch,
-): { readonly literals: Array<string>; readonly wildcards: Array<GlobPattern> } | undefined => {
+): { readonly literals: Array<string>; readonly wildcards: Array<GlobPattern.GlobPattern> } | undefined => {
 	const alternatives = braceAlternatives(pattern, {});
 	if (alternatives === undefined) return undefined;
 	const mark = markBudget(budget);
 	const literals: Array<string> = [];
-	const wildcards: Array<GlobPattern> = [];
+	const wildcards: Array<GlobPattern.GlobPattern> = [];
 	for (const alternative of alternatives) {
 		let engine: Minimatch;
 		try {
@@ -86,8 +93,8 @@ const classify = (patterns: ReadonlyArray<string>, onMember: (pattern: string) =
 	const budget = compileBudget();
 	const literals: Array<string> = [];
 	const seenLiterals = new Set<string>();
-	const wildcards: Array<GlobPattern> = [];
-	const excludes: Array<GlobPattern> = [];
+	const wildcards: Array<GlobPattern.GlobPattern> = [];
+	const excludes: Array<GlobPattern.GlobPattern> = [];
 	for (const pattern of patterns) {
 		onMember(pattern);
 		const target = exclusionTarget(pattern);
@@ -133,6 +140,9 @@ const allCompileUnderDefaults = (patterns: ReadonlyArray<string>): true | string
 	return true;
 };
 
+// Set by GlobSet's static block, which can reach its private field.
+let adoptClassified: (patterns: ReadonlyArray<string>, classified: Classified) => GlobSet;
+
 /**
  * A compiled multi-pattern include/exclude set: `matches(candidate)` is true
  * when some include accepts it and no exclude does. One encoded field,
@@ -141,7 +151,7 @@ const allCompileUnderDefaults = (patterns: ReadonlyArray<string>): true | string
  *
  * @remarks
  * A member starting with `!` is an exclusion, applied after positive matching.
- * This is set-level exclusion, distinct from a single {@link GlobPattern}'s
+ * This is set-level exclusion, distinct from a single {@link GlobPattern.GlobPattern}'s
  * whole-pattern negation. Exclusions are order-independent: an exclusion
  * removes what it matches whatever its place in `patterns`, before or after
  * the includes it filters, and no later include puts a path back. npm's
@@ -151,8 +161,8 @@ const allCompileUnderDefaults = (patterns: ReadonlyArray<string>): true | string
  * drops it here). A caller reproducing npm's rule applies its patterns in
  * order itself.
  *
- * The structural accessors ({@link GlobSet.literals},
- * {@link GlobSet.wildcards}, {@link GlobSet.excludes}) serve directory
+ * The structural accessors ({@link GlobSet.GlobSet.literals},
+ * {@link GlobSet.GlobSet.wildcards}, {@link GlobSet.GlobSet.excludes}) serve directory
  * enumerators: literals fast-path an exact lookup, wildcards drive directory
  * reads from their `enumerationPrefix`, and `crossesSegments` triggers a
  * bounded recursive descent.
@@ -189,6 +199,15 @@ export class GlobSet extends Schema.Class<GlobSet>("GlobSet")(
 ) {
 	#classified: Classified | undefined;
 
+	static {
+		// The members were just classified: the schema check would only classify them again.
+		adoptClassified = (patterns, classified) => {
+			const set = new GlobSet({ patterns }, { disableChecks: true });
+			set.#classified = classified;
+			return set;
+		};
+	}
+
 	// Lazy for `make`/decode-constructed sets: the schema check already
 	// classified the same members, so this can not fail. `compileResult`
 	// classifies eagerly and hands its result over. Classification is per
@@ -213,67 +232,6 @@ export class GlobSet extends Schema.Class<GlobSet>("GlobSet")(
 	#literals(): ReadonlySet<string> {
 		return this.#classify().literalSet;
 	}
-
-	/**
-	 * Compile a pattern set, synchronously — the primitive form, mirroring
-	 * {@link GlobPattern.compileResult}. Set compilation is pure
-	 * string→predicate work with no IO and no async step, so the sync form is
-	 * the real primitive and {@link GlobSet.compile} is derived from it.
-	 *
-	 * Total: never throws for pattern input. Fails on the FIRST uncompilable
-	 * member, coming back as a `Result` failure whose {@link GlobPatternError}
-	 * names the offending source pattern in `pattern` (bang included for
-	 * exclusions).
-	 *
-	 * @remarks
-	 * For synchronous call sites that cannot host an Effect — a lint-staged
-	 * handler, a config predicate — this removes the
-	 * `Effect.runSync(Effect.result(...))` escape hatch: pair it with
-	 * `Result.isSuccess` and read `.success` directly. Effect call sites should
-	 * prefer {@link GlobSet.compile}, which carries the tracing span.
-	 */
-	static compileResult(patterns: ReadonlyArray<string>): Result.Result<GlobSet, GlobPatternError> {
-		// Classified now, so every guard trips here, typed, and never in matches.
-		let current = "";
-		const classified = Result.try({
-			try: () =>
-				classify(patterns, (pattern) => {
-					current = pattern;
-				}),
-			catch: (e) => {
-				// Only a guard trip is a typed failure; anything else rethrows as a defect.
-				if (isGuardExceeded(e)) {
-					return new GlobPatternError({ pattern: current, reason: e.reason, limit: e.limit, actual: e.actual });
-				}
-				throw e;
-			},
-		});
-		if (Result.isFailure(classified)) return Result.fail(classified.failure);
-		const set = GlobSet.#unchecked(patterns);
-		set.#classified = classified.success;
-		return Result.succeed(set);
-	}
-
-	// A set whose members were just classified: the schema check would only
-	// classify them again.
-	static #unchecked(patterns: ReadonlyArray<string>): GlobSet {
-		return new GlobSet({ patterns }, { disableChecks: true });
-	}
-
-	/**
-	 * Compile a pattern set — with {@link GlobPattern.compile}, the package's
-	 * only other fallible boundary, and the form Effect call sites should reach
-	 * for. Fails typed on the FIRST uncompilable member, with the error's
-	 * `pattern` field naming the offending source pattern (bang included for
-	 * exclusions).
-	 *
-	 * Defined in terms of {@link GlobSet.compileResult} — synchronous callers
-	 * can use that variant directly. Same semantics, same errors; this form
-	 * adds only the `GlobSet.compile` tracing span.
-	 */
-	static readonly compile = Effect.fn("effected.glob.GlobSet.compile")(function* (patterns: ReadonlyArray<string>) {
-		return yield* Effect.fromResult(GlobSet.compileResult(patterns));
-	}, SpanSeal.seal);
 
 	/**
 	 * Whether `candidate` matches the set: some include accepts it (literal
@@ -301,12 +259,74 @@ export class GlobSet extends Schema.Class<GlobSet>("GlobSet")(
 	 * alternative, plus the rare non-magic shapes an exact-string key cannot
 	 * represent (whole-pattern negation from a brace alternative).
 	 */
-	get wildcards(): ReadonlyArray<GlobPattern> {
+	get wildcards(): ReadonlyArray<GlobPattern.GlobPattern> {
 		return this.#classify().wildcards;
 	}
 
 	/** The exclusion patterns (leading bang stripped), compiled. */
-	get excludes(): ReadonlyArray<GlobPattern> {
+	get excludes(): ReadonlyArray<GlobPattern.GlobPattern> {
 		return this.#classify().excludes;
 	}
 }
+
+/**
+ * Compile a pattern set, synchronously — the primitive form, mirroring
+ * {@link GlobPattern.compileResult}. Set compilation is pure
+ * string→predicate work with no IO and no async step, so the sync form is
+ * the real primitive and {@link GlobSet.compile} is derived from it.
+ *
+ * Total: never throws for pattern input. Fails on the FIRST uncompilable
+ * member, coming back as a `Result` failure whose {@link GlobPattern.GlobPatternError}
+ * names the offending source pattern in `pattern` (bang included for
+ * exclusions).
+ *
+ * @remarks
+ * For synchronous call sites that cannot host an Effect — a lint-staged
+ * handler, a config predicate — this removes the
+ * `Effect.runSync(Effect.result(...))` escape hatch: pair it with
+ * `Result.isSuccess` and read `.success` directly. Effect call sites should
+ * prefer {@link GlobSet.compile}, which carries the tracing span.
+ *
+ * @public
+ */
+export function compileResult(patterns: ReadonlyArray<string>): Result.Result<GlobSet, GlobPattern.GlobPatternError> {
+	// Classified now, so every guard trips here, typed, and never in matches.
+	let current = "";
+	const classified = Result.try({
+		try: () =>
+			classify(patterns, (pattern) => {
+				current = pattern;
+			}),
+		catch: (e) => {
+			// Only a guard trip is a typed failure; anything else rethrows as a defect.
+			if (isGuardExceeded(e)) {
+				return new GlobPattern.GlobPatternError({
+					pattern: current,
+					reason: e.reason,
+					limit: e.limit,
+					actual: e.actual,
+				});
+			}
+			throw e;
+		},
+	});
+	if (Result.isFailure(classified)) return Result.fail(classified.failure);
+	return Result.succeed(adoptClassified(patterns, classified.success));
+}
+
+/**
+ * Compile a pattern set — with {@link GlobPattern.compile}, the package's
+ * only other fallible boundary, and the form Effect call sites should reach
+ * for. Fails typed on the FIRST uncompilable member, with the error's
+ * `pattern` field naming the offending source pattern (bang included for
+ * exclusions).
+ *
+ * Defined in terms of {@link GlobSet.compileResult} — synchronous callers
+ * can use that variant directly. Same semantics, same errors; this form
+ * adds only the `GlobSet.compile` tracing span.
+ *
+ * @public
+ */
+export const compile = Effect.fn("effected.glob.GlobSet.compile")(function* (patterns: ReadonlyArray<string>) {
+	return yield* Effect.fromResult(compileResult(patterns));
+}, SpanSeal.seal);

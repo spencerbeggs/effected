@@ -1,4 +1,5 @@
-import { GlobPattern, GlobSet } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
+import * as GlobSet from "@effected/glob/GlobSet";
 import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import { PosixPath } from "@effected/walker";
 import * as Context from "effect/Context";

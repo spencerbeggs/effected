@@ -1,5 +1,5 @@
 import * as StableJson from "@effected/crypto/StableJson";
-import { GlobSet } from "@effected/glob";
+import * as GlobSet from "@effected/glob/GlobSet";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { descend } from "@effected/walker";
 import * as Effect from "effect/Effect";

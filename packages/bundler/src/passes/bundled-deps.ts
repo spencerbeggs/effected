@@ -1,4 +1,4 @@
-import { GlobPattern } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as Result from "effect/Result";
 
 /** A bare package name, `name` or `@scope/name`, with no subpath and no glob syntax. */

@@ -5,7 +5,7 @@
 // is the IO shell that finds the two files and reads them through core
 // `FileSystem`.
 
-import { GlobSet } from "@effected/glob";
+import * as GlobSet from "@effected/glob/GlobSet";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Walker } from "@effected/walker";
 import { Yaml } from "@effected/yaml";

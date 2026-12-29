@@ -6,7 +6,7 @@
 
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, Option, PlatformError, Result } from "effect";
 import type { DescendOptions } from "../src/Descend.js";
@@ -106,8 +106,8 @@ const ops = {
 
 const platform = handle.layer;
 
-const compile = (source: string, dot = false): GlobPattern =>
-	Result.getOrThrow(GlobPattern.compileResult(source, GlobPatternOptions.make({ dot })));
+const compile = (source: string, dot = false): GlobPattern.GlobPattern =>
+	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.GlobPatternOptions.make({ dot })));
 
 type Normal = { readonly ok: unknown } | { readonly error: { reason: string; path: string; limit?: number } };
 
@@ -126,7 +126,7 @@ const normalOk = (value: unknown): unknown =>
 			}
 		: value;
 
-const viaEffect = (pattern: GlobPattern, options: Record<string, unknown>) =>
+const viaEffect = (pattern: GlobPattern.GlobPattern, options: Record<string, unknown>) =>
 	Effect.map(
 		Effect.exit(
 			descend(pattern, { cwd: "/repo", ...options } as unknown as DescendOptions).pipe(Effect.provide(platform)),
@@ -139,7 +139,7 @@ const viaEffect = (pattern: GlobPattern, options: Record<string, unknown>) =>
 		},
 	);
 
-const viaSync = (pattern: GlobPattern, options: Record<string, unknown>): Normal => {
+const viaSync = (pattern: GlobPattern.GlobPattern, options: Record<string, unknown>): Normal => {
 	const result = descendSync(pattern, { cwd: "/repo", ...options, ...ops } as unknown as Parameters<
 		typeof descendSync
 	>[1]);
@@ -442,8 +442,8 @@ describe("a literal pattern through a symlinked directory", () => {
 });
 
 describe("the literal fast path reads a literal as glob does (#1283)", () => {
-	const level0 = (source: string): GlobPattern =>
-		Result.getOrThrow(GlobPattern.compileResult(source, GlobPatternOptions.make({ optimizationLevel: 0 })));
+	const level0 = (source: string): GlobPattern.GlobPattern =>
+		Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.GlobPatternOptions.make({ optimizationLevel: 0 })));
 
 	it.effect("stats an escaped literal without its backslash, and answers it as it matches", () =>
 		Effect.gen(function* () {

@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T16:03:22Z
 sources:
   - id: package-manager-model-design
     resource: ../../docs/superpowers/specs/2026-11-12-package-manager-model-design.md
@@ -33,7 +33,7 @@ sources:
     resource: ../../packages/pnpm/__test__/fixtures/pnpm-settings.README.md
 x-okfit-integrity:
   generated:
-    body: c6d1470f784946d5
+    body: 6f53eb23b57de28f
 ---
 
 # pnpm
@@ -107,7 +107,7 @@ read in the pnpm 11 source and probed against both majors:
   root, `cwd` holds no `package.json`/`package.json5`/`package.yaml`, or
   `cwd` matches the `packages:` patterns. Membership matches
   `<dir>/package.json` against `<pattern>/package.json` through a
-  `GlobSet`, so `examples/**` excludes `examples` itself; a `!` pattern
+  `GlobSet.GlobSet`, so `examples/**` excludes `examples` itself; a `!` pattern
   excludes, a `/`-leading one is skipped, and an absent list is `["."]`, the
   root alone. A single-package repo with no `packages:` key therefore gives
   a nested project (an example app, a fixture) no workspace settings, as

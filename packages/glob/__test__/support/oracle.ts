@@ -7,7 +7,7 @@
 
 import type { MinimatchOptions } from "minimatch/raw";
 import { Minimatch as OracleMinimatch } from "minimatch/raw";
-import type { EngineOptions } from "../../src/internal/minimatch.js";
+import type { EngineOptions } from "../../src/internal/types.js";
 
 // Upstream's Platform union has no "posix" member (its posix default is the
 // ambient-detection fallback the port deletes). "linux" is behaviorally

@@ -8,7 +8,7 @@
 // and error rules, from the same code. It imports nothing platform-shaped:
 // `@effected/walker/node-sync` binds the port to `node:fs` / `node:path`.
 
-import type { GlobPattern } from "@effected/glob";
+import type * as GlobPattern from "@effected/glob/GlobPattern";
 import * as Result from "effect/Result";
 import type {
 	DescendEntriesResult,
@@ -171,7 +171,7 @@ const kindOf = (stats: WalkerSyncStats): "File" | "Directory" | "Other" =>
 
 /** The sync driver of the shared walk. Throws only for a defect (an invalid `maxDepth`). */
 const walkSync = (
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: AnySyncOptions,
 ): Result.Result<
 	{
@@ -245,7 +245,7 @@ const walkSync = (
  * @public
  */
 export function descendSync(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendSyncRecordOptions,
 ): Result.Result<DescendResult<unknown>, DescendError>;
 /**
@@ -275,11 +275,11 @@ export function descendSync(
  * @public
  */
 export function descendSync(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendSyncOptions,
 ): Result.Result<ReadonlyArray<string>, DescendError>;
 export function descendSync(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendSyncOptions | DescendSyncRecordOptions,
 ): Result.Result<ReadonlyArray<string> | DescendResult<unknown>, DescendError> {
 	return Result.map(walkSync(pattern, options), ({ entries, unreadable, links }) => {
@@ -296,7 +296,7 @@ export function descendSync(
  * @public
  */
 export function descendEntriesSync(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendSyncRecordOptions,
 ): Result.Result<DescendEntriesResult<WalkerSyncStats, unknown>, DescendError>;
 /**
@@ -306,11 +306,11 @@ export function descendEntriesSync(
  * @public
  */
 export function descendEntriesSync(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendSyncOptions,
 ): Result.Result<ReadonlyArray<DescendEntry<WalkerSyncStats>>, DescendError>;
 export function descendEntriesSync(
-	pattern: GlobPattern,
+	pattern: GlobPattern.GlobPattern,
 	options: DescendSyncOptions | DescendSyncRecordOptions,
 ): Result.Result<
 	ReadonlyArray<DescendEntry<WalkerSyncStats>> | DescendEntriesResult<WalkerSyncStats, unknown>,

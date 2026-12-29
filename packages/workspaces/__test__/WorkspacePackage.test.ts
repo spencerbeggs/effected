@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { GlobPattern } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import { Option, Schema } from "effect";
 import { PublishConfig, WorkspacePackage } from "../src/index.js";
 
@@ -98,7 +98,7 @@ describe("WorkspacePackage", () => {
 	// ── matchesDependency: the minimatch call site, now over @effected/glob ────
 
 	it("matchesDependency accepts a compiled GlobPattern", () => {
-		const pattern = GlobPattern.make({ source: "@types/*" });
+		const pattern = GlobPattern.GlobPattern.make({ source: "@types/*" });
 		assert.isTrue(utils.matchesDependency(pattern));
 	});
 

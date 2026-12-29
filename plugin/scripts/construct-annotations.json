@@ -907,12 +907,25 @@
 		"AtomicFile.WriteOptions": "replace a symlink atomically, follow or replace a symlinked target, untrusted checkout, permission bits of the written file"
 	},
 	"glob": {
-		"GlobPattern": "compile a glob pattern, test if a path matches, minimatch dialect",
-		"GlobPatternError": "handle malformed glob pattern, pattern too long, brace expansion budget exceeded, nesting depth exceeded",
-		"GlobPatternOptions": "configure glob matching: dialect, dot files, case sensitivity, brace expansion, extglob",
-		"GlobSet": "match a path against multiple include and exclude glob patterns, negated exclusion",
-		"Wildcard": "match `*` and `?` allow-list patterns, no path separators, not a glob",
-		"WildcardOptions": "case-insensitive wildcard matching, nocase option"
+		"GlobPattern": "match a path against one glob, full minimatch dialect, extglobs and braces, compile or escape a glob",
+		"GlobPattern.EnumerationRoot": "directory a walker starts from for one brace alternative of a glob, prefix, depth and spellings",
+		"GlobPattern.FromString": "glob pattern string field in a schema or config, decode to a compiled pattern",
+		"GlobPattern.GlobPattern": "a compiled glob pattern as a value, matches a path, static prefix, enumeration roots, cache key, hasMagic",
+		"GlobPattern.GlobPatternError": "handle malformed glob pattern, pattern too long, brace expansion budget exceeded, nesting depth exceeded",
+		"GlobPattern.GlobPatternOptions": "configure glob matching: dialect, dot files, case sensitivity, brace expansion, extglob",
+		"GlobPattern.alternativeCount": "count the brace alternatives of a glob without compiling it, weigh an untrusted pattern against a ceiling",
+		"GlobPattern.compile": "compile a glob pattern in an Effect, test if a path matches, minimatch dialect, with a tracing span",
+		"GlobPattern.compileResult": "compile a glob pattern synchronously, no runtime",
+		"GlobPattern.escape": "escape a literal path so its glob characters match themselves",
+		"GlobPattern.unescape": "undo glob escaping, back to the literal text",
+		"GlobSet": "match a path against several include and exclude globs, workspace patterns, leading ! excludes",
+		"GlobSet.GlobSet": "compiled include and exclude globs as a value, match a path against multiple patterns, literals and wildcards",
+		"GlobSet.compile": "compile a list of include and exclude glob patterns in an Effect, negated exclusion",
+		"GlobSet.compileResult": "compile a list of include and exclude glob patterns synchronously, no runtime",
+		"Wildcard": "`*` and `?` allow-list matching with no path separators, not a glob",
+		"Wildcard.WildcardOptions": "case-insensitive wildcard matching, nocase option",
+		"Wildcard.compile": "match `*` and `?` allow-list patterns, no path separators, not a glob, compile once and reuse",
+		"Wildcard.matches": "test one value against a `*` and `?` wildcard pattern, agent:* allow-list entry"
 	},
 	"images": {
 		"ImageFacts": "image width height and format from bytes, mime type of an image, image dimensions without image-size, sync image header read, file extension for an image (jpg for jpeg)",

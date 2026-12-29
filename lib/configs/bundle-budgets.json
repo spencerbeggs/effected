@@ -58,8 +58,23 @@
 		"entry": ".",
 		"member": "GlobPattern.compile",
 		"marker": "effected.glob.GlobPattern.compile",
-		"rolldown": 50500,
-		"esbuild": 49500
+		"absent": {
+			"rolldown": ["effected.glob.GlobSet.compile", "[$&]"]
+		},
+		"rolldown": 50000,
+		"esbuild": 50000
+	},
+	{
+		"package": "@effected/glob",
+		"entry": "./GlobPattern",
+		"member": "compile",
+		"marker": "effected.glob.GlobPattern.compile",
+		"absent": {
+			"rolldown": ["[$&]"],
+			"esbuild": ["[$&]"]
+		},
+		"rolldown": 50000,
+		"esbuild": 49000
 	},
 	{
 		"package": "@effected/manifest",

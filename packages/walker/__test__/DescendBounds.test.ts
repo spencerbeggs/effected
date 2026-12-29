@@ -6,7 +6,7 @@
 
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Result } from "effect";
 import type { DescendOptions } from "../src/Descend.js";
@@ -44,11 +44,15 @@ const volume = (tree: Readonly<Record<string, MemoryFileSystem.SeedEntry>>) => {
 
 const repo = volume(TREE);
 
-const compile = (source: string, dot = false, options: Omit<GlobPatternOptions, "dot"> = {}): GlobPattern =>
-	Result.getOrThrow(GlobPattern.compileResult(source, GlobPatternOptions.make({ ...options, dot })));
+const compile = (
+	source: string,
+	dot = false,
+	options: Omit<GlobPattern.GlobPatternOptions, "dot"> = {},
+): GlobPattern.GlobPattern =>
+	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.GlobPatternOptions.make({ ...options, dot })));
 
 /** Both drivers' matches and reads; the two must agree before either is returned. */
-const walk = (pattern: GlobPattern, options: Omit<DescendOptions, "cwd"> = {}, on = repo) =>
+const walk = (pattern: GlobPattern.GlobPattern, options: Omit<DescendOptions, "cwd"> = {}, on = repo) =>
 	Effect.gen(function* () {
 		const { effectReads, handle, syncReads, ops } = on;
 		effectReads.length = 0;
@@ -206,7 +210,7 @@ describe("descend reads only what the pattern can reach", () => {
 				// glob merges a run of adjacent globstars at every optimization level, leaving the one-segment row `**`, which
 				// `matchBase` matches by basename: `**/**` matches `.a/f.js` and `x/.h/g.js` though the source has a slash.
 				const tree = { "/repo/.a/f.js": "", "/repo/b/f.js": "", "/repo/x/keep.txt": "", "/repo/x/.h/g.js": "" };
-				const cases: ReadonlyArray<readonly [string, Omit<GlobPatternOptions, "dot">]> = [
+				const cases: ReadonlyArray<readonly [string, Omit<GlobPattern.GlobPatternOptions, "dot">]> = [
 					["**/**", { matchBase: true }],
 					["**/**/**", { matchBase: true }],
 					["**/./**", { matchBase: true, optimizationLevel: 2 }],

@@ -53,6 +53,13 @@
 * Updated actions-storage
 * Updated runtimes
 * Updated sbom
+* Updated @effected/workspaces discovery and detection
+* Updated @effected/workspaces snapshots
+* Updated @effected/workspaces/testing: the repo-shape checks
+* Updated glob
+* Updated glob does not bound total matching work on hostile patterns
+* Updated pnpm
+* Updated walker
 
 ## 2026-12-28
 

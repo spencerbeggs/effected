@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T16:03:22Z
 x-okfit-integrity:
   generated:
-    body: ee4ffe8cc3ff680f
+    body: 9de36eadaca938e8
 ---
 
 # walker
@@ -44,7 +44,7 @@ It does IO through core `FileSystem` and `Path`. `peerDependencies` is `effect` 
 platform layer, so a win32-versus-POSIX choice is made exactly once, at
 the consumer's edge. The `@effected/glob` edge is asymmetric across the
 two modules: `descend` alone is type-and-property only — it imports
-`GlobPattern` as a type and reads its metadata getters and `matches()` —
+`GlobPattern.GlobPattern` as a type and reads its metadata getters and `matches()` —
 so a consumer importing only `descend` pulls no matching engine.
 `compileAndExpand` value-imports glob's compiler, because owning the
 compile step is the whole point of that module.

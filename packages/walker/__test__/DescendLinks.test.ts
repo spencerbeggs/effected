@@ -5,7 +5,7 @@
 
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { GlobPattern, GlobPatternOptions } from "@effected/glob";
+import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Result } from "effect";
 import type { DescendOptions, DescendRecordOptions } from "../src/Descend.js";
@@ -41,8 +41,8 @@ const handle = MemoryFileSystem.makeSync(TREE);
 // memfs's own sync port, unadapted: it carries `readLink`, so it reports links as the node binding does.
 const ops = { fileSystem: handle.sync satisfies WalkerSyncFileSystem, path: posix };
 
-const compile = (source: string, dot = false): GlobPattern =>
-	Result.getOrThrow(GlobPattern.compileResult(source, GlobPatternOptions.make({ dot })));
+const compile = (source: string, dot = false): GlobPattern.GlobPattern =>
+	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.GlobPatternOptions.make({ dot })));
 
 type Options = Omit<DescendRecordOptions, "cwd" | "onUnreadable">;
 
