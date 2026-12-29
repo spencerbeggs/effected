@@ -5,7 +5,10 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `ConstantTime` | Class | Comparison whose running time does not depend on where two values differ. | constant-time compare bytes or strings, timing-safe secret or mac equality |
+| `ConstantTime` | Namespace | Comparison whose running time does not depend on where two values differ. | compare in constant time, no timing leak |
+| `ConstantTime.SecretInput` | TypeAlias | Secret material for `secretsEqual`: bytes, a string, or a `Redacted` string. | |
+| `ConstantTime.equal` | Function | Whether `a` and `b` hold the same bytes. | constant-time compare bytes or strings, timing-safe mac or digest equality |
+| `ConstantTime.secretsEqual` | Function | Whether two secrets are equal, compared through their HMACs under a fresh random key. | timing-safe secret equality, compare a shared secret or api key without leaking its length |
 | `DriftApply` | Class | Apply the desired value: there is no baseline yet, or the desired value changed and the live value still matches what was last applied. | drift decision to apply desired config, no baseline or desired changed |
 | `DriftDecision` | Variable + TypeAlias | The outcome of a three-way drift comparison: `Apply`, `Unchanged` or `Drift`, as returned by `Fingerprint.decide`. | three-way drift outcome apply unchanged or drift, reconcile declared config against a remote |
 | `DriftDetected` | Class | Somebody else changed the resource: its live fingerprint no longer matches the one last applied. | drift decision, live resource changed out of band, carries applied and live fingerprints |
@@ -35,8 +38,14 @@
 | `HmacVerifyBytesOptions` | Interface | The input to `Hmac.verify` for a signature held as raw bytes. | |
 | `HmacVerifyOptions` | TypeAlias | The input to `Hmac.verify`. | |
 | `HmacVerifyStringOptions` | Interface | The input to `Hmac.verify` for a signature held as an encoded string. | |
-| `HttpRedaction` | Class | Credential-free copies of core HTTP client values, for keeping as an error's `cause` or field. | scrub credentials from a kept http error cause, redact authorization cookie api key headers, redact url userinfo token query, safe HttpClientError request response copy for logs |
-| `SecretInput` | TypeAlias | Secret material for `ConstantTime.secretsEqual`: bytes, a string, or a `Redacted` string. | |
+| `HttpRedaction` | Namespace | Credential-free copies of core HTTP client values, for keeping as an error's `cause` or field. | scrub credentials from http values before they are logged or kept |
+| `HttpRedaction.cause` | Function | Sanitize a value about to be kept as a `cause`: an `HttpClientError`, one of its reasons, a request or a response becomes its redacted copy, and a `SyntaxError`, which `JSON.parse` throws with a piece of its input in the message, becomes one that quotes nothing. Anything else — a `SchemaError`, a kit error, a plain `Error`, a string — is returned unchanged, by identity, so the call is safe at a site whose cause is only sometimes an HTTP value. | scrub credentials from a kept http error cause, safe HttpClientError copy for logs, json parse error that quotes no body |
+| `HttpRedaction.error` | Function | A copy of an `HttpClientError` whose request, response and nested cause are all redacted copies. Its `_tag`, reason `_tag`, status and message shape are unchanged. | redacted copy of an HttpClientError |
+| `HttpRedaction.isSensitiveHeader` | Function | Whether a header name carries a credential (case-insensitive). | check whether a header name carries a credential, authorization cookie api key token headers |
+| `HttpRedaction.request` | Function | A copy of a request with sensitive header and query values redacted, the URL redacted (see `url`), and the body and the separate `hash` dropped. | copy of an http request with authorization, cookie and api key headers redacted |
+| `HttpRedaction.response` | Function | A body-less copy of a response: its status, its redacted final URL, its headers minus `set-cookie` and `cookie` with sensitive values redacted, and a redacted copy of its request. | body-less copy of an http response with cookies and credentials dropped |
+| `HttpRedaction.text` | Function | Free text with every embedded URL redacted as `url` does and every `Bearer`, `Basic` or `token` credential replaced. | redact bearer tokens and url credentials inside free text or an error message |
+| `HttpRedaction.url` | Function | A URL with its userinfo and sensitive query (and query-shaped fragment) values replaced by `REDACTED`; every other character is preserved. | redact url userinfo and token query parameters |
 | `Sha256Hex` | Variable + TypeAlias | A SHA-256 digest as 64 hexadecimal digits in lower case, with no algorithm prefix. | validate a sha-256 hex digest, 64 hex digits, accept upper case and lowercase it, branded checksum schema |
 | `SigV4` | Class | AWS Signature Version 4 request signing, for S3 and S3-compatible stores such as R2, MinIO and Spaces. | sign an aws or s3-compatible request, sigv4 authorization header, signing key |
 | `SigV4Canonical` | Interface | The canonical form of a request, as `SigV4.canonicalize` returns it. | |

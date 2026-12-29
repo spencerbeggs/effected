@@ -2,7 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { Effect, Exit, Layer, Redacted, Schema } from "effect";
 import { Mac, SecureRandom, WebCrypto } from "effect/crypto";
-import { ConstantTime } from "../src/ConstantTime.js";
+import * as ConstantTime from "../src/ConstantTime.js";
 
 const MacLive = Mac.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto));
 

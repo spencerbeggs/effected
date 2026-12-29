@@ -11,8 +11,8 @@
  * @packageDocumentation
  */
 
-export type { SecretInput } from "./ConstantTime.js";
-export { ConstantTime } from "./ConstantTime.js";
+/** Comparison of digests and secrets whose running time does not depend on where they differ. */
+export * as ConstantTime from "./ConstantTime.js";
 export { DriftApply, DriftDecision, DriftDetected, DriftUnchanged } from "./DriftDecision.js";
 export type { FingerprintDecideInput } from "./Fingerprint.js";
 export { Fingerprint } from "./Fingerprint.js";
@@ -43,7 +43,8 @@ export type {
 	HmacVerifyStringOptions,
 } from "./Hmac.js";
 export { Hmac } from "./Hmac.js";
-export { HttpRedaction } from "./HttpRedaction.js";
+/** Credential-free copies of core HTTP errors, requests and responses, for keeping as a cause. */
+export * as HttpRedaction from "./HttpRedaction.js";
 export { Sha256Hex } from "./Sha256Hex.js";
 export type { SigV4Canonical, SigV4Credentials, SigV4Request, SigV4Signed } from "./SigV4.js";
 export { SigV4 } from "./SigV4.js";
