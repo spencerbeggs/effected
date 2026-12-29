@@ -99,7 +99,7 @@ threw from `matches`. `maxGlobstarRecursion` is schema-bounded
 at `MAX_GLOBSTAR_RECURSION_CEILING = 1000` (`internal/limits.ts`): the
 body-section walk recurses once per `**` section, and on Node 26's default
 stack it first overflowed at about 3,250 sections (2,100 under 5,000 caller
-frames, 1,600 at `--stack-size=500`). `GlobPattern.matches` also catches a
+frames, 1,600 at `--stack-size=500`). `GlobPattern.GlobPattern.matches` also catches a
 `RangeError` (and only that) and answers the cap's no-match answer — `false`,
 or `true` for a negated pattern — for a caller with less stack than measured.
 Never widen that catch, and never raise the ceiling without re-measuring.
@@ -365,7 +365,7 @@ it); and `CompileBudgetExceeded`, a compile whose work passes
 `[[:alpha:]]{0..99}{0..99}`, or more than 256 POSIX-class properties in one
 portion), which 11 compiles because it builds its matchers lazily; a kept
 range copied into thousands of alternatives, which 11 refuses as too long;
-or a `GlobSet` whose members together pass it, where each alone compiles. Those are
+or a `GlobSet.GlobSet` whose members together pass it, where each alone compiles. Those are
 typed failures, never wrong answers.
 
 - **The oracle's brace merge** (an 11 defect, still in 11.0.21). minimatch 11 joins a

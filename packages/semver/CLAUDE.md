@@ -31,7 +31,8 @@ primitives) and `inspect.ts` (the `node:util` inspect mixin). Outside `index.ts`
   `VersionDiff.VersionDiff` is a `Schema.TaggedClass`. Each string form is the
   module's `FromString` transformation.
 - **Instance methods are canonical, and the rest are module functions**, dual
-  when they take two arguments (`Range.satisfies`, `SemVer.truncate`, ...).
+  when they take two values (`Range.satisfies`, `SemVer.truncate`, ...), except
+  `SemVer.groupBy` and `VersionDiff.between`, which are plain.
   No class declares a static: none reads `this`. Add no function that only
   repeats an instance comparison; a data-last one comes from `SemVer.Order`.
 - **`make` is two functions in `SemVer`.** `SemVer.make(1, 2, 3)` is the
@@ -71,8 +72,8 @@ primitives) and `inspect.ts` (the `node:util` inspect mixin). Outside `index.ts`
 
 ## Gotchas
 
-- `SemVer.diff` does **not** exist: `VersionDiff` fields reference `SemVer`, so
-  a delegating function would cycle (`noImportCycles` is error-level). Use
+- `SemVer.diff` does **not** exist: `VersionDiff.VersionDiff` fields reference
+  `SemVer.SemVer`, so a delegating function would cycle (`noImportCycles` is error-level). Use
   `VersionDiff.between(a, b)`.
 - `SemVer.SemVer` implements **both** `Equal` and `Hash`. Equality
   ignores build metadata (§10), includes prerelease identifiers (§11), and
@@ -81,11 +82,11 @@ primitives) and `inspect.ts` (the `node:util` inspect mixin). Outside `index.ts`
 - `prereleaseIdentifier` in `src/SemVer.ts` is **lookahead-free** on purpose:
   the native `Arbitrary` regex compiler rejects lookahead, and
   `Arbitrary.schema(SemVer.SemVer)` powers the `it.effect.prop` round-trip tests.
-- `Range.test` implements node-semver's prerelease restriction — a prerelease
+- `Range.Range.test` implements node-semver's prerelease restriction — a prerelease
   version matches a set only when some comparator carries a prerelease on the
   same `major.minor.patch` tuple. `includePrerelease` lifts it and is a
   **parse** option (`Range.parse(input, { includePrerelease: true })`,
-  the cache's `resolveString(input, options)`), recorded on the `Range` in
+  the cache's `resolveString(input, options)`), recorded on the `Range.Range` in
   its defaulted `includePrerelease` field: it also lowers wildcard floors to
   `-0` while desugaring, which a match-time flag cannot reconstruct from the
   stored comparators. `Range.FromString` cannot carry it; the struct form can.
@@ -102,7 +103,7 @@ primitives) and `inspect.ts` (the `node:util` inspect mixin). Outside `index.ts`
   empty part beside `||` (`||*`, `^1.0.0 ||`) matches every release as
   node-semver reads it, where core rejects it (EMPTY-OR-PART in the parity
   allowlist).
-- A `Range`'s `sets` are normalized (sorted, the `>=0.0.0` floor kept) and
+- A `Range.Range`'s `sets` are normalized (sorted, the `>=0.0.0` floor kept) and
   are **not** node-semver's view. `Range.writtenSetsResult` / `writtenSets`
   give node-semver's `Range#set` (written order, the any-version floor
   dropped, an any-version set empty), and `range.isAny()` is its

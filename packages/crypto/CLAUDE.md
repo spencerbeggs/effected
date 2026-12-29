@@ -13,7 +13,7 @@ HMAC, message digests (`MessageDigest`, the digest counterpart to `Hmac.sign`, s
 - Key material is `Redacted` or raw bytes; read a `Redacted` only where its bytes are handed to `Mac`. Never annotate a key, secret or signature on a span.
 - Time is caller-supplied, never `Date.now()`.
 - Each module is a namespace of plain functions, types and errors (`import * as Hmac from "@effected/crypto/Hmac"`), never grouped into a class or an object. Engines sit in `src/internal/`, an error lives in the module that raises it, and `index.ts` holds only the `export * as` lines. The digest module is `MessageDigest`, not `Hash`, because core's `effect/Hash` is structural hashing.
-- The span `effected.crypto.Fingerprint.of` (on `Fingerprint.fromUnknown`) and the defect text `Hash.digest: unsupported algorithm` keep their spelling: neither follows a rename.
+- The span `effected.crypto.Fingerprint.of` (on `Fingerprint.fromUnknown`) and the defect text `Hash.digest: unsupported algorithm` are fixed strings, and each differs from the name of its module or function. Leave both as they are.
 
 ```bash
 pnpm vitest run packages/crypto        # from the repo root
