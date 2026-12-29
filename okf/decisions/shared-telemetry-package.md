@@ -22,17 +22,17 @@ sources:
     resource: ../../packages/telemetry/__test__/SpanSeal.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-29T02:19:23Z
 x-okfit-integrity:
   generated:
-    body: 5da98320a3dc365e
+    body: 05a2474829bcdceb
 ---
 
 # A shared telemetry package, and still no wrapper around `Effect.fn`
 
 ## Context
 
-The kit telemetry design of 2026-12-04 ruled out a shared telemetry runtime package and a wrapper around `Effect.fn` or `Effect.withSpan`: each library calls Effect core's primitives and declares its own instruments. What the libraries still had in common was then copied. By 2026-12-26 nine packages carried a byte-identical output veil, thirteen a `CauseMessage.fromUnknown`, two an `ErrorType.fromCause` and three the subprocess recording module, with root tests whose only work was to fail when a copy drifted. The next rule, that a span ends without its success value, needed one more helper at about 500 sites.[^issue]
+The kit telemetry design of 2026-12-04 ruled out a shared telemetry runtime package and a wrapper around `Effect.fn` or `Effect.withSpan`: each library calls Effect core's primitives and declares its own instruments. What the libraries still had in common was then copied. By 2026-12-26 nine packages carried a byte-identical output veil, thirteen a `causeMessage`, two an `errorTypeOf` and three the subprocess recording module, with root tests whose only work was to fail when a copy drifted. The next rule, that a span ends without its success value, needed one more helper at about 500 sites.[^issue]
 
 ## Decision
 
@@ -46,7 +46,7 @@ The owner's ruling, 2026-12-26: one shared package, [`@effected/telemetry`](../m
 
 ## Alternatives rejected
 
-- **Keep copying, with drift tests.** Every new shared rule costs a copy per package and a root test, and the copies had already spread to modules that are not telemetry-shaped (`CauseMessage.fromUnknown`).
+- **Keep copying, with drift tests.** Every new shared rule costs a copy per package and a root test, and the copies had already spread to modules that are not telemetry-shaped (`causeMessage`).
 - **A wrapper that opens the span and seals it.** The scanner and grep would lose the literal name at the site, and `Effect.fn`'s own inference would be re-declared.
 - **A seal that ends the span early.** It ends the caller's span at a site that opened none; the module concept has the comparison.
 - **Put the helpers in `kit` or `source`.** `source` has no `effect` peer, and `kit` is the front ends' package, which no library may depend on.

@@ -5469,7 +5469,10 @@ const gitStandIn = (error: unknown): unknown => {
 	return error;
 };
 
-/** Applied inside every `Git` member's span, as the last `Effect.fn` argument: see `veil` in `@effected/telemetry`. */
+/**
+ * Applied inside every `Git` member's span, as the last `Effect.fn` argument: see `SpanVeil.veil` in
+ * `@effected/telemetry`.
+ */
 const veiled = SpanVeil.veil(gitStandIn);
 
 /**

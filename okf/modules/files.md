@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-29T02:19:23Z
 x-okfit-integrity:
   generated:
-    body: 05b573d7d286a70d
+    body: e4f60a536f222244
 ---
 
 # `@effected/files`
@@ -372,7 +372,7 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## AtomicDirectory
 
-`AtomicDirectory.write(root, files, options?)` replaces a directory with exactly a file set, staging in the sibling `.<name>.staging` and swapping it into place with two renames (live to `.<name>.old`, staging to live, then removing `.<name>.old`): the on-disk counterpart for consumers that cache whole trees (a type registry's per-package directory). It requires `FileSystem` and `Path` in `R` and adds no dependency. The siblings are load-bearing (elsewhere, a `rename` crosses filesystems and stops being atomic), as are clearing both leftovers first and creating staging even for an empty set. `root` is normalised and a basename of `.` or `..` is refused; every file path is validated before any IO. The old tree is removed only after it has left `root`, so no reader sees a half-deleted tree. The window between the two renames is documented: a reader sees absence, never a partial tree, and a crash there leaves both trees whole for the next call to clear. The fixed sibling names mean one writer per root. Failures are the tagged `AtomicDirectoryError` with `operation` `validate`, `clear`, `stage`, `write`, `promote` or `cleanup` (new tree live, old one not yet removed). Its `CauseMessage.fromUnknown` is a verbatim copy of the kit's, per [error standards](../conventions/error-standards.md).
+`AtomicDirectory.write(root, files, options?)` replaces a directory with exactly a file set, staging in the sibling `.<name>.staging` and swapping it into place with two renames (live to `.<name>.old`, staging to live, then removing `.<name>.old`): the on-disk counterpart for consumers that cache whole trees (a type registry's per-package directory). It requires `FileSystem` and `Path` in `R` and adds no dependency. The siblings are load-bearing (elsewhere, a `rename` crosses filesystems and stops being atomic), as are clearing both leftovers first and creating staging even for an empty set. `root` is normalised and a basename of `.` or `..` is refused; every file path is validated before any IO. The old tree is removed only after it has left `root`, so no reader sees a half-deleted tree. The window between the two renames is documented: a reader sees absence, never a partial tree, and a crash there leaves both trees whole for the next call to clear. The fixed sibling names mean one writer per root. Failures are the tagged `AtomicDirectoryError` with `operation` `validate`, `clear`, `stage`, `write`, `promote` or `cleanup` (new tree live, old one not yet removed). Its `message` reads the cause through `CauseMessage.fromUnknown`, per [error standards](../conventions/error-standards.md).
 
 ## Layout
 

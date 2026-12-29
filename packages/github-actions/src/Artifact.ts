@@ -128,7 +128,10 @@ const artifactStandIn = (error: unknown): unknown =>
 			})
 		: error;
 
-/** Applied inside `upload` and `download`, the two spans over an archiving tool: see `veil` in `@effected/telemetry`. */
+/**
+ * Applied inside `upload` and `download`, the two spans over an archiving tool: see `SpanVeil.veil`
+ * in `@effected/telemetry`.
+ */
 const veiled = SpanVeil.veil(artifactStandIn);
 
 /**

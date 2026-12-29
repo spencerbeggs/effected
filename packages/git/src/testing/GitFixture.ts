@@ -353,7 +353,7 @@ const fixtureStandIn = (error: unknown): unknown => {
 	});
 };
 
-/** Applied inside every fixture span: see `veil` in `@effected/telemetry`. */
+/** Applied inside every fixture span: see `SpanVeil.veil` in `@effected/telemetry`. */
 const veiled = SpanVeil.veil(fixtureStandIn);
 
 /**

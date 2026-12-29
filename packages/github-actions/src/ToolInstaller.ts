@@ -225,7 +225,7 @@ export const toolInstallerStandIn = (error: unknown): unknown =>
 			})
 		: error;
 
-/** Applied inside every span over an extraction: see `veil` in `@effected/telemetry`. */
+/** Applied inside every span over an extraction: see `SpanVeil.veil` in `@effected/telemetry`. */
 const veiled = SpanVeil.veil(toolInstallerStandIn);
 
 /**

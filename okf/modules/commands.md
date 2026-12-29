@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-29T02:19:23Z
 x-okfit-integrity:
   generated:
-    body: 14f57e269ee35c4d
+    body: fb901938e3b659a5
 ---
 
 # @effected/commands
@@ -653,12 +653,12 @@ that arrived as a defect in place beside it (a typed failure is dropped only
 when the interruption skips a recovery handler). A caller that records causes
 maps them regardless. `OutputVeil.commandStandInCause` is the public
 cause-level mapping (every `Fail` and `Die` through `commandStandIn`, kinds
-and annotations kept, interrupts passed), built on the private
+and annotations kept, interrupts passed), built on
 `SpanVeil.mapCauseValues`, for a caller that logs or records defects.
 
 `OutputVeil` is the public form of the same mechanism, for a span outside this
-package that encloses a command call: `SpanVeil.veil(standIn)` inside the span,
-`SpanVeil.unveil` or `SpanVeil.unveiled` outside it, and `commandStandIn` for a wrapper error
+package that encloses a command call: `OutputVeil.veil(standIn)` inside the span,
+`OutputVeil.unveil` or `OutputVeil.unveiled` outside it, and `commandStandIn` for a wrapper error
 that carries a command error as its cause. `@effected/npm`'s `PackagePublish`
 spans and `@effected/workspaces`' catalog, snapshot and `PackedInstall.run`
 spans use it, and inherit the guard: under a pending interruption their own

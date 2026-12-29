@@ -31,7 +31,7 @@ import { Bugs, Repository } from "./Repository.js";
 // What a resolve span may see in place of a failure or defect: `CatalogResolver.standIn`, which withholds whatever a
 // subprocess catalog resolver's child printed (an assembly error's hook cause, a resolution error's cause, a command
 // error elected to a defect). An error crosses every span above the one that veiled it, so `@effected/npm`'s own
-// veiled `Manifest.resolve` does not cover these spans. See `veil` in `@effected/telemetry`.
+// veiled `Manifest.resolve` does not cover these spans. See `SpanVeil.veil` in `@effected/telemetry`.
 const veiled = SpanVeil.veil(CatalogResolver.standIn);
 
 // ── Field codecs ────────────────────────────────────────────────────────────

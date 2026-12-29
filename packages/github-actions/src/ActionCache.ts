@@ -149,7 +149,7 @@ const actionCacheStandIn = (error: unknown): unknown =>
 			})
 		: error;
 
-/** Applied inside `save` and `restore`, the two spans over `tar`: see `veil` in `@effected/telemetry`. */
+/** Applied inside `save` and `restore`, the two spans over `tar`: see `SpanVeil.veil` in `@effected/telemetry`. */
 const veiled = SpanVeil.veil(actionCacheStandIn);
 
 /**

@@ -19,10 +19,10 @@ sources:
     resource: ../../packages/oauth/src/Browser.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-29T02:19:23Z
 x-okfit-integrity:
   generated:
-    body: 6a9e1f99b83b58c9
+    body: e1560708a793d8c8
 ---
 
 # Some subprocess paths record no spawn metric
@@ -31,8 +31,8 @@ x-okfit-integrity:
 
 `commands`, `git` and `github-actions` count child processes in
 `effected.<segment>.spawn.count` (tagged `exit_class`) and
-`effected.<segment>.spawn.duration` through two helpers each package
-copies: `SpawnMetrics.observeSpawn`, which wraps the spawn and counts a typed failure to
+`effected.<segment>.spawn.duration` through two helpers of
+`@effected/telemetry`: `SpawnMetrics.observeSpawn`, which wraps the spawn and counts a typed failure to
 start as `spawn_failed`, and `SpawnMetrics.observeExit`, which wraps the wait for the
 process's end and counts `zero`, `nonzero`, `signal` or
 `cancelled`. `commands` waits on the handle's exit status, so a

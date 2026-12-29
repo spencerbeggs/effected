@@ -628,7 +628,7 @@ export const commandStandIn = (error: unknown): unknown => {
 	return error;
 };
 
-/** Applied inside every `Run` span: see `veil` in `@effected/telemetry`. */
+/** Applied inside every `Run` span: see `SpanVeil.veil` in `@effected/telemetry`. */
 const veiled = SpanVeil.veil(commandStandIn);
 
 /** What one drained run produced, stdout in whatever form its collector made. */
@@ -764,9 +764,10 @@ const collectRaw = (
  * no `catch` absorbs the finalizer's defect either way) and would make the exit report a typed failure no `catch` can
  * reach. Any other typed failure is the spawner's and becomes kind `"spawn"`; any other defect is not ours and passes.
  *
- * It maps in an uninterruptible region (`catchCauseAlways`): with an interruption of the caller pending as that
- * finalizer dies, core skips every recovery handler of an interruptible region, and a plain `catchCause` here would let
- * the carrier out. The veil inside the span maps the same way, so the span ends with the classified error's stand-in.
+ * It maps in an uninterruptible region (`SpanVeil.catchCauseAlways`): with an interruption of the caller pending
+ * as that finalizer dies, core skips every recovery handler of an interruptible region, and a plain `catchCause` here
+ * would let the carrier out. The veil inside the span maps the same way, so the span ends with the classified error's
+ * stand-in.
  */
 const classify = <A>(
 	command: ChildProcess.Command,

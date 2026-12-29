@@ -29,10 +29,10 @@ sources:
     title: "TracerPropagationEnabled is a Context.Reference; core ships no client combinator for it and no HTTP metrics"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-29T02:19:23Z
 x-okfit-integrity:
   generated:
-    body: 52a3adda8e8f2e35
+    body: c503c0ff7e27ecae
   verified:
     by: human:spencer
     at: 2026-12-14T18:36:57Z
@@ -58,7 +58,7 @@ Both helpers move into [`@effected/http`](../modules/http.md), and every copy mo
 
 `@effected/http` is an HTTP package, not the telemetry package the earlier ruling forbade: it owns HTTP behaviour (bounded body reads, the client every third-party call goes through) and records only the HTTP family, on instruments it is handed. It stays boundary tier with `effect` its only peer and no `node:` import, so `jwt` and `s3` keep running on workerd. Each consumer takes it as a regular `workspace:^` dependency: it holds no service and no shared instance.
 
-The subprocess recording module (`SpawnMetrics.observeSpawn`, `SpawnMetrics.observeExit`) is not HTTP, so it did not move here. It stayed copied in `commands`, `git` and `github-actions` until [the shared telemetry package](shared-telemetry-package.md) was allowed, and lives there now. The two HTTP helpers stay in `http`.[^shared-package]
+The subprocess recording module (`observeSpawn`, `observeExit`) is not HTTP, so it did not move here. It stayed copied in `commands`, `git` and `github-actions` until [the shared telemetry package](shared-telemetry-package.md) was allowed, and lives there now. The two HTTP helpers stay in `http`.[^shared-package]
 
 ## Consequences
 

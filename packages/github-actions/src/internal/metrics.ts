@@ -34,7 +34,10 @@ export const spawnDuration = Metric.histogram("effected.github_actions.spawn.dur
 	boundaries: DURATION_BOUNDARIES,
 });
 
-/** The subprocess family, as `@effected/telemetry`'s `observeSpawn` and `observeExit` record it. */
+/**
+ * The subprocess family, as `@effected/telemetry`'s `SpawnMetrics.observeSpawn` and `SpawnMetrics.observeExit`
+ * record it.
+ */
 export const spawns = { count: spawnCount, duration: spawnDuration } satisfies SpawnMetrics.Instruments;
 
 /** One completed outbound request attempt, by method and status class. */

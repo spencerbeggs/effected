@@ -256,7 +256,7 @@ export class Manifest extends Schema.Class<Manifest>("Manifest")({
 // The resolution walk behind `Manifest.resolve`, module-private so the
 // instance method carries a named span (`Effect.fn` wraps functions; the
 // method delegates — the Package.ts house pattern). The span is veiled (see
-// `veil` in `@effected/telemetry`): a catalog resolver may run a subprocess, and its
+// `SpanVeil.veil` in `@effected/telemetry`): a catalog resolver may run a subprocess, and its
 // assembly failure carries what the child printed on its `cause`, which every
 // span the error crosses would otherwise end holding.
 const resolveManifest = SpanVeil.unveiled(
