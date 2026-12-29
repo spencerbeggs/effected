@@ -59,7 +59,11 @@ export interface Scanner {
 const isWhitespace = (ch: number): boolean =>
 	ch === 0x20 || ch === 0x09 || ch === 0x0b || ch === 0x0c || ch === 0xa0 || ch === 0xfeff;
 
-/** The scanner's and formatter's rule for what ends a line: `\n`, `\r`, U+2028 and U+2029. */
+/**
+ * The scanner's and formatter's rule for what ends a line outside a string:
+ * `\n`, `\r`, U+2028 and U+2029. Inside a string JSON allows the last two as
+ * ordinary characters, so `scanString` has a rule of its own.
+ */
 export const isLineBreak = (ch: number): boolean => ch === 0x0a || ch === 0x0d || ch === 0x2028 || ch === 0x2029;
 
 const isDigit = (ch: number): boolean => ch >= 0x30 && ch <= 0x39;
@@ -175,7 +179,8 @@ export const createScanner = (text: string, ignoreTrivia = false): Scanner => {
 						break;
 				}
 				start = pos;
-			} else if (isLineBreak(ch)) {
+			} else if (ch === 0x0a || ch === 0x0d) {
+				// Not `isLineBreak`: U+2028 and U+2029 are string content.
 				tokenError = "UnexpectedEndOfString";
 				return finish(pos);
 			} else if (ch <= 0x1f) {

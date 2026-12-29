@@ -63,10 +63,11 @@ export type JsoncParseErrorCode = typeof JsoncParseErrorCode.Type;
  * `"unicode"` rule: a line ends at `\n`, `\r\n`, a bare `\r`, U+2028 LINE
  * SEPARATOR or U+2029 PARAGRAPH SEPARATOR. Counting the two separators is
  * deliberate, for parity with VS Code's `jsonc-parser`, whose scanner this
- * package ports and which treats them as line breaks. An LSP client does not,
- * so after a separator a position here sits one line below where an editor
- * shows it; a consumer needing LSP positions rebuilds them from `offset` with
- * a default `LineIndex`. An offset at the `\n` of a `\r\n` reads as the end of
+ * package ports and which treats them as line breaks. One inside a string is
+ * ordinary content, as JSON has it, and is counted all the same. An LSP client
+ * does not count them, so after a separator a position here sits one line below
+ * where an editor shows it; a consumer needing LSP positions rebuilds them from
+ * `offset` with a default `LineIndex`. An offset at the `\n` of a `\r\n` reads as the end of
  * its line.
  *
  * @public
