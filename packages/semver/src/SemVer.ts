@@ -1,6 +1,6 @@
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
+import type * as Equal from "effect/Equal";
 import * as Fn from "effect/Function";
 import * as Hash from "effect/Hash";
 import * as Option from "effect/Option";
@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { formatVersion, parseVersion } from "./internal/grammar.js";
+import { inspectAsString } from "./internal/inspect.js";
 import { compareBuild, comparePrereleaseIdentifier } from "./internal/order.js";
 
 /**
@@ -83,18 +84,23 @@ const buildIdentifier = Schema.String.check(Schema.isPattern(/^[0-9A-Za-z-]+$/u)
  * @see {@link https://semver.org | SemVer 2.0.0 Specification}
  * @public
  */
-export class SemVer extends Schema.Class<SemVer>("SemVer")({
-	/** The major version component; incompatible API changes. */
-	major: nonNegativeInteger,
-	/** The minor version component; backward-compatible functionality. */
-	minor: nonNegativeInteger,
-	/** The patch version component; backward-compatible fixes. */
-	patch: nonNegativeInteger,
-	/** Prerelease identifiers, most-significant first; `[]` for a stable version. */
-	prerelease: Schema.Array(prereleaseIdentifier),
-	/** Build metadata identifiers; ignored by precedence comparisons (§10). */
-	build: Schema.Array(buildIdentifier),
-}) {
+export class SemVer
+	extends /* @__PURE__ */ inspectAsString(
+		Schema.Class<SemVer>("SemVer")({
+			/** The major version component; incompatible API changes. */
+			major: nonNegativeInteger,
+			/** The minor version component; backward-compatible functionality. */
+			minor: nonNegativeInteger,
+			/** The patch version component; backward-compatible fixes. */
+			patch: nonNegativeInteger,
+			/** Prerelease identifiers, most-significant first; `[]` for a stable version. */
+			prerelease: Schema.Array(prereleaseIdentifier),
+			/** Build metadata identifiers; ignored by precedence comparisons (§10). */
+			build: Schema.Array(buildIdentifier),
+		}),
+	)
+	implements Equal.Equal
+{
 	// ── Schema ──────────────────────────────────────────────────────────
 
 	/**
@@ -497,9 +503,11 @@ export class SemVer extends Schema.Class<SemVer>("SemVer")({
 
 	// Structural equality deliberately ignores build metadata (SemVer §10)
 	// while including exact prerelease identifiers (§11). Hash must agree:
-	// Equal.equals short-circuits on hash mismatch.
+	// Equal.equals short-circuits on hash mismatch. The keys are the values of
+	// `Equal.symbol` and `Hash.symbol`, written out because a computed key keeps
+	// the class in an esbuild bundle that never uses it.
 
-	[Equal.symbol](that: unknown): boolean {
+	"~effect/Equal"(that: unknown): boolean {
 		if (!(that instanceof SemVer)) return false;
 		return (
 			this.major === that.major &&
@@ -510,7 +518,7 @@ export class SemVer extends Schema.Class<SemVer>("SemVer")({
 		);
 	}
 
-	[Hash.symbol](): number {
+	"~effect/Hash"(): number {
 		return Hash.string(
 			formatVersion({
 				major: this.major,
@@ -527,11 +535,6 @@ export class SemVer extends Schema.Class<SemVer>("SemVer")({
 	/** The canonical `major.minor.patch[-prerelease][+build]` string. */
 	override toString(): string {
 		return formatVersion(this);
-	}
-
-	/** @internal */
-	[Symbol.for("nodejs.util.inspect.custom")](): string {
-		return this.toString();
 	}
 }
 

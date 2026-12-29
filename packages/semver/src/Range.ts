@@ -8,6 +8,7 @@ import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Comparator } from "./Comparator.js";
 import { formatRange, parseRange } from "./internal/grammar.js";
+import { inspectAsString } from "./internal/inspect.js";
 import { normalizeSets } from "./internal/normalize.js";
 import { isAnySet, writtenSets } from "./internal/written.js";
 import { SemVer } from "./SemVer.js";
@@ -120,19 +121,21 @@ export interface RangeOptions {
  *
  * @public
  */
-export class Range extends Schema.Class<Range>("Range")({
-	/** Comparator sets combined with OR semantics; a version matches when it satisfies any set. */
-	sets: Schema.Array(Schema.Array(Comparator)),
-	/**
-	 * Whether prerelease versions match on bounds alone, with no tuple rule
-	 * (see {@link RangeOptions.includePrerelease}). Defaults to `false` both
-	 * when constructing and when decoding a struct that omits the key.
-	 */
-	includePrerelease: Schema.Boolean.pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed(false)),
-		Schema.withConstructorDefault(Effect.succeed(false)),
-	),
-}) {
+export class Range extends /* @__PURE__ */ inspectAsString(
+	Schema.Class<Range>("Range")({
+		/** Comparator sets combined with OR semantics; a version matches when it satisfies any set. */
+		sets: Schema.Array(Schema.Array(Comparator)),
+		/**
+		 * Whether prerelease versions match on bounds alone, with no tuple rule
+		 * (see {@link RangeOptions.includePrerelease}). Defaults to `false` both
+		 * when constructing and when decoding a struct that omits the key.
+		 */
+		includePrerelease: Schema.Boolean.pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(false)),
+			Schema.withConstructorDefault(Effect.succeed(false)),
+		),
+	}),
+) {
 	// ── Schema ──────────────────────────────────────────────────────────
 
 	/**
@@ -603,11 +606,6 @@ export class Range extends Schema.Class<Range>("Range")({
 	/** The range expression string, `a b || c d`. */
 	override toString(): string {
 		return formatRange(this.sets);
-	}
-
-	/** @internal */
-	[Symbol.for("nodejs.util.inspect.custom")](): string {
-		return this.toString();
 	}
 }
 

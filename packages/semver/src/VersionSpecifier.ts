@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { formatVersion } from "./internal/grammar.js";
+import { inspectAsString } from "./internal/inspect.js";
 import { SemVer } from "./SemVer.js";
 
 /**
@@ -59,12 +60,14 @@ const OPERATORS = [">=", "<=", "^", "~", ">", "<", "="] as const;
  *
  * @public
  */
-export class VersionSpecifier extends Schema.Class<VersionSpecifier>("VersionSpecifier")({
-	/** The operator as written; `""` means a bare version. */
-	operator: Schema.Literals(["", "^", "~", ">=", ">", "<=", "<", "="]),
-	/** The one version the operator applies to. */
-	version: SemVer,
-}) {
+export class VersionSpecifier extends /* @__PURE__ */ inspectAsString(
+	Schema.Class<VersionSpecifier>("VersionSpecifier")({
+		/** The operator as written; `""` means a bare version. */
+		operator: Schema.Literals(["", "^", "~", ">=", ">", "<=", "<", "="]),
+		/** The one version the operator applies to. */
+		version: SemVer,
+	}),
+) {
 	// ── Schema ──────────────────────────────────────────────────────────
 
 	/**
@@ -144,10 +147,5 @@ export class VersionSpecifier extends Schema.Class<VersionSpecifier>("VersionSpe
 	/** The specifier string: the operator followed by the version. */
 	override toString(): string {
 		return `${this.operator}${this.version.toString()}`;
-	}
-
-	/** @internal */
-	[Symbol.for("nodejs.util.inspect.custom")](): string {
-		return this.toString();
 	}
 }

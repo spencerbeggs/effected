@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { formatComparator, parseComparator } from "./internal/grammar.js";
+import { inspectAsString } from "./internal/inspect.js";
 import { SemVer } from "./SemVer.js";
 
 /**
@@ -51,12 +52,14 @@ export class InvalidComparatorError extends Schema.TaggedError<InvalidComparator
  *
  * @public
  */
-export class Comparator extends Schema.Class<Comparator>("Comparator")({
-	/** The relational operator applied to `version`; a missing prefix in the source string means `=`. */
-	operator: Schema.Literals(["=", ">", ">=", "<", "<="]),
-	/** The version the operator is applied against. */
-	version: SemVer,
-}) {
+export class Comparator extends /* @__PURE__ */ inspectAsString(
+	Schema.Class<Comparator>("Comparator")({
+		/** The relational operator applied to `version`; a missing prefix in the source string means `=`. */
+		operator: Schema.Literals(["=", ">", ">=", "<", "<="]),
+		/** The version the operator is applied against. */
+		version: SemVer,
+	}),
+) {
 	// ── Schema ──────────────────────────────────────────────────────────
 
 	/**
@@ -156,10 +159,5 @@ export class Comparator extends Schema.Class<Comparator>("Comparator")({
 	/** The comparator string; the `=` operator is implicit. */
 	override toString(): string {
 		return formatComparator(this);
-	}
-
-	/** @internal */
-	[Symbol.for("nodejs.util.inspect.custom")](): string {
-		return this.toString();
 	}
 }
