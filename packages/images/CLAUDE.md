@@ -10,7 +10,7 @@ the contract this package implements.
 ## Dependencies and IO
 
 `effect` is the only peer. **Two runtime dependencies, `@effected/crypto`
-(`workspace:^`, for its `Sha256Hex` schema) and `@effected/telemetry` (for
+(`workspace:^`, for its `Sha256Hex.Sha256Hex` schema) and `@effected/telemetry` (for
 `CauseMessage.fromUnknown`), no other `@effected/*` edge, no
 third-party runtime dependency, and no `node:` import anywhere under `src/`** (`TextEncoder` is
 a global). `@effected/store`, `@effected/memfs` and `@effect/platform-node` are
@@ -58,7 +58,7 @@ file is ever reported `malformed` (a short prefix is `truncated`).
 - Generated output that is empty, unparseable or outside `accept` is never stored.
 - Backend errors are surfaced, never swallowed; the generator's own error passes through.
 - The directory backend writes a temp file then renames (atomic); every key decodes
-  through `@effected/crypto`'s `Sha256Hex`, so an upper- or mixed-case key is
+  through `@effected/crypto`'s `Sha256Hex.Sha256Hex`, so an upper- or mixed-case key is
   lowered and names the lower-case key's file, and a key that is not 64 hex
   digits is a defect so a key can never traverse a path.
 - The directory backend accepts and ignores `tags`.

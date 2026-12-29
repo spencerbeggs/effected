@@ -25,7 +25,7 @@ and nothing under `src/` may import them (`reachability.test.ts`).
 | `@effected/http` (`workspace:^`) | the capped body read, the outbound metric family, no trace context |
 | `@effected/telemetry` (`workspace:^`) | the sealed spans |
 | `@effected/spdx` (`workspace:^`) | license identifier vs expression, on components |
-| `@effected/crypto` (`workspace:^`) | `Sha256Digest` is its `Sha256Hex`: upper case lowered at every site, schema decode included |
+| `@effected/crypto` (`workspace:^`) | `Sha256Digest` is its `Sha256Hex.Sha256Hex`: upper case lowered at every site, schema decode included |
 | `@effected/package-json` (`workspace:^`) | manifest-derived metadata (**type-only** in `src/`; `Package` / `Person` / `Repository` re-exported from the entry point) |
 | `effect` (peer) | core |
 
@@ -77,7 +77,7 @@ stayed within each file — no new imports, so the reachability wall holds.
 
 - `NtiaReport.ts` — the seven minimum elements as a report.
 - `InTotoStatement.ts` — `Sha256Digest`, `InTotoSubject`, `InTotoStatement`.
-  `Sha256Digest` is crypto's `Sha256Hex` (a copy made with `.annotate({})`, so
+  `Sha256Digest` is crypto's `Sha256Hex.Sha256Hex` (a copy made with `.annotate({})`, so
   the statics never land on crypto's exported schema) plus statics that strip
   `sha256:`. The module reaches `effect` and `@effected/crypto` only, which
   the reachability suite pins.
