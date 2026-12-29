@@ -13,11 +13,13 @@ x-okfit-integrity:
     body: 068a4d0050129d5d
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: 0da6089385961b9c
+    at: 2026-12-29T18:44:05Z
+    content: efc8f3897fa62945
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-29T18:44:05Z
 ---
 
 # jsonc's engine/facade split is a cycle firewall

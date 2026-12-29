@@ -29,10 +29,10 @@ sources:
     resource: ../../packages/npm/src/NpmReleaseAge.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T05:04:36Z
+  at: 2026-12-29T18:45:45Z
 x-okfit-integrity:
   generated:
-    body: f075aef4c858b621
+    body: 598fda3695dd4667
   verified:
     by: human:spencer
     at: 2026-12-29T05:17:50Z
@@ -52,6 +52,9 @@ does not. Effect 4.2.2 ships a module for them, `effect/Glob`. In this document
 [`@effected/glob`](../modules/glob.md). The owner asked for a written comparison
 of the two before the kit package is converted to the new module shape, so that
 the package is converted only if it is worth keeping.
+
+The names, the scripts and every output in this document are of the kit as it was
+compared, before the conversion and under the names it exported then.
 
 There is no standard for glob syntax. The kit follows minimatch, the matcher npm
 uses: its engine is a copy of minimatch's, and its tests run the real package

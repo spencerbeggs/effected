@@ -48,13 +48,15 @@ verified:
     at: 2026-11-16T16:59:20Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-29T18:43:57Z
 x-okfit-integrity:
   generated:
     body: 323c5dd470514577
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 2b9765e9b275ce9a
+    at: 2026-12-29T18:43:57Z
+    content: 5f09f29e59e8adec
 ---
 
 # @effected/workspaces discovery and detection

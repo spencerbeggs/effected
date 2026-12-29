@@ -17,13 +17,15 @@ x-okfit-integrity:
     body: 621405c7a952d2a0
   verified:
     by: human:spencer
-    at: 2026-11-16T18:54:03Z
-    content: efebb7ca292bb87b
+    at: 2026-12-29T18:44:02Z
+    content: 342e3238b04fe8ac
 verified:
   - by: human:spencer
     at: 2026-11-08T18:25:54Z
   - by: human:spencer
     at: 2026-11-16T18:54:03Z
+  - by: human:spencer
+    at: 2026-12-29T18:44:02Z
 ---
 
 # glob does not bound total matching work on hostile patterns
