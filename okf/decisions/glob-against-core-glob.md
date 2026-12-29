@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/npm/src/NpmReleaseAge.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:22:37Z
+  at: 2026-12-29T03:31:51Z
 x-okfit-integrity:
   generated:
-    body: 854e978ed248cfaa
+    body: b931f4187a49125a
 ---
 
 # @effected/glob evaluated against core Glob
@@ -299,7 +299,7 @@ serve it?" is judged from each call site and from the two sections below.
 | Package | What it uses | Could core serve it? |
 | --- | --- | --- |
 | `npm`, workspaces | `GlobPattern.compileResult`, `GlobPattern.alternativeCount`, `GlobPatternOptions`, to decide which directories npm treats as workspaces | No. npm finds the directories with the `glob` package, passing negated patterns as ignores, and uses minimatch to order and cancel patterns. Both accept syntax core does not have |
-| `npm`, release age | `GlobPattern.compileResult`, for `min-release-age-exclude`[^npm-release-age] | Nearly. It is closer to npm than the kit's present code |
+| `npm`, release age | `GlobPattern.compileResult`, for `min-release-age-exclude`[^npm-release-age] | Nearly. It was closer to npm than the kit's code as evaluated, which has since been corrected (defect 3 below) |
 | `walker` | `matches`, `enumerationRoots`, `enumerationPrefix`, `matchesByBasename`, `negated`, `hasMagic`, `GlobPatternOptions`, `GlobPatternError` | No, unless it is replaced by core's own walk, `FileSystem.glob`, and that syntax |
 | `workspaces` | `GlobSet`, `GlobPattern`, `enumerationPrefix`, `crossesSegments`, `GlobPatternError`, to find workspace packages | No, for the same reason |
 | `pnpm` | `GlobSet.compileResult`, to decide whether a directory is a workspace member | Not without changing its order rule: `GlobSet` lets an exclusion win wherever it stands |
@@ -488,7 +488,9 @@ workspaces: minimatch with its default options, as @npmcli/map-workspaces calls 
 
 For workspace patterns npm accepts all of this syntax, and only the kit agrees with
 it. For `min-release-age-exclude` npm sets `nonegate`, `nocomment` and `noext`, and
-the kit sets none of them.
+the kit set none of them when this was run. It sets all three now, so exclusion reads
+entries as npm does, except that an entry holding a backslash exempts only the name
+it spells.
 
 ## Defects found in the kit package
 
@@ -510,17 +512,17 @@ cannot use it correctly. The first defect below follows from that.
    kit's sort puts `cli-kit/` before `cli/`. So is naming `b.lock` before `a.lock`.
    One file, or directories named `a` and `b`, hash the same. The comment says
    GitHub's paths are sorted.
-3. **`NpmReleaseAge.admits` in `npm` lets some packages skip the release-age wait.**
-   It happens when `min-release-age` is set and any one entry of
-   `min-release-age-exclude` matches the package's name only through negation or an
-   extended pattern. `!foo` exempts every package but `foo`, `!@o/*` every package
-   outside `@o`, and `@o/!(x)` the names it matches. npm reads all three as plain
-   text. One such entry is enough, whatever else is in the list. An entry such as
-   `#foo` errs the other way: npm exempts that name and the kit holds it back.
-   Applications that call `admits` are affected. npm's own installs are not, and no
-   other kit package calls it. The release-age exclusion now sets the same three
-   options as npm, and an entry holding a backslash exempts only the name it
-   spells. The probes here record what was found before that, when `fromConfig`
+3. **`NpmReleaseAge.admits` in `npm` let some packages skip the release-age wait.
+   This has been corrected:** exclusion now sets the same three options as npm and
+   reads entries as npm does, except that an entry holding a backslash exempts only
+   the name it spells. As found, it happened when `min-release-age` was set and any
+   one entry of `min-release-age-exclude` matched the package's name only through
+   negation or an extended pattern. `!foo` exempted every package but `foo`, `!@o/*`
+   every package outside `@o`, and `@o/!(x)` the names it matches. npm reads all
+   three as plain text. One such entry was enough, whatever else was in the list. An
+   entry such as `#foo` erred the other way: npm exempts that name and the kit held
+   it back. Applications that called `admits` were affected. npm's own installs were
+   not, and no other kit package calls it. The probes here record what was found before that, when `fromConfig`
    returned the window itself.
 
 This script shows the second:
@@ -637,8 +639,8 @@ for three reasons:
 
 The obvious reason for a copy of minimatch is to match as other tools do. Only one
 dependent needs all of its syntax, `npm`, and in only one of its two uses. `github-actions` would be more
-correct on core than it is on the kit, and `npm`'s other use is wrong because the
-kit's defaults are generous. Most patterns people write are plain, and there core
+correct on core than it is on the kit, and `npm`'s other use was wrong because the
+kit's defaults are generous, until it named npm's options. Most patterns people write are plain, and there core
 gives the same answers, except for a trailing `**`, in about a sixth of the code.
 The kit maintains 6,564 lines, most of them a copy of someone else's engine, for one
 npm rule and a handful of properties that say where to look. A package with core's
@@ -649,7 +651,9 @@ into `npm` would be cheaper for almost everyone.
 
 - The package is converted to the new module shape with its behaviour unchanged,
   and the three defects should be filed against `github-actions` and `npm`. `npm`
-  can be fixed by passing `GlobPattern` three options. `github-actions` cannot: it
+  has been fixed by passing `GlobPattern` three options, so release-age exclusion now
+  reads entries as npm does, except that an entry holding a backslash exempts only
+  the name it spells. `github-actions` cannot: it
   has to stop using `GlobSet`, or `GlobSet` has to gain options and a rule for order.
   So "as it is" may not last for `GlobSet`.
 - New kit code that matches a fixed, plain pattern of its own may use core once the
