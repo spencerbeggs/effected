@@ -1,12 +1,12 @@
-// SAX-style visitor: a demand-driven `Stream` of typed events over a JSONC
-// document, enabling early termination (`Stream.take`) without building an
-// AST.
-//
-// The event union is a `Data.TaggedEnum` — serializable tagged values with
-// structural equality, consistent with the rest of the library. Malformed
-// input surfaces as `Error` events inside the union, so the stream stays
-// infallible at the type level. There is no collecting variant:
-// `Stream.filter` + `Stream.runCollect` cover it.
+/**
+ * A lazy `Stream` of typed events over JSONC text (objects, properties, values, separators, comments and recovered
+ * errors) that builds no AST, so a consumer can stop early with `Stream.take`.
+ *
+ * Malformed input arrives as `Error` events inside the union, so the stream cannot fail. There is no collecting
+ * variant: `Stream.filter` with `Stream.runCollect` covers it.
+ *
+ * @packageDocumentation
+ */
 
 import * as Data from "effect/Data";
 import * as Stream from "effect/Stream";
@@ -36,7 +36,7 @@ import type { JsoncPath, JsoncSegment } from "./JsoncNode.js";
  *
  * @public
  */
-export type JsoncVisitorEvent = Data.TaggedEnum<{
+export type Event = Data.TaggedEnum<{
 	ObjectBegin: { readonly offset: number; readonly length: number; readonly path: JsoncPath };
 	ObjectEnd: { readonly offset: number; readonly length: number };
 	ObjectProperty: {
@@ -54,55 +54,46 @@ export type JsoncVisitorEvent = Data.TaggedEnum<{
 }>;
 
 /**
- * Constructors and matchers for the `JsoncVisitorEvent` union (e.g.
- * `JsoncVisitorEvent.ObjectBegin({ offset, length, path })`,
- * `JsoncVisitorEvent.$is("LiteralValue")`).
+ * Constructors and matchers for the `JsoncVisitor.Event` union (e.g.
+ * `JsoncVisitor.Event.ObjectBegin({ offset, length, path })`,
+ * `JsoncVisitor.Event.$is("LiteralValue")`).
  *
  * @public
  */
-export const JsoncVisitorEvent = Data.taggedEnum<JsoncVisitorEvent>();
+export const Event = Data.taggedEnum<Event>();
 
 /**
- * Walks JSONC text as a lazy `Stream` of typed events — objects, properties,
- * values, separators, comments and recovered errors — without building an AST.
- * Not instantiable.
+ * Create a lazy `Stream` of `JsoncVisitor.Event` from JSONC text. Events
+ * are produced on demand, so combining with `Stream.take` allows efficient
+ * partial scans of large documents.
  *
  * @example
  * ```ts
- * import { JsoncVisitor, JsoncVisitorEvent } from "@effected/jsonc";
+ * import { JsoncVisitor } from "@effected/jsonc";
  * import { Effect, Stream } from "effect";
  *
  * const keys = JsoncVisitor.visit('{ "a": 1, "b": 2 }').pipe(
- *   Stream.filter(JsoncVisitorEvent.$is("ObjectProperty")),
+ *   Stream.filter(JsoncVisitor.Event.$is("ObjectProperty")),
  *   Stream.map((event) => event.property),
  *   Stream.runCollect,
  * );
  * // Effect.runSync(keys) // => ["a", "b"]
  * ```
  *
+ * @param text - The JSONC source to visit.
+ * @param options - Optional {@link JsoncParseOptions}; only comment handling
+ *   is consulted.
+ * @returns A lazy `Stream` of `JsoncVisitor.Event`, infallible at the type
+ *   level — malformed input surfaces as in-band `Error` events rather than
+ *   failing the stream.
+ *
  * @public
  */
-export class JsoncVisitor {
-	private constructor() {}
-
-	/**
-	 * Create a lazy `Stream` of `JsoncVisitorEvent` from JSONC text. Events
-	 * are produced on demand, so combining with `Stream.take` allows efficient
-	 * partial scans of large documents.
-	 *
-	 * @param text - The JSONC source to visit.
-	 * @param options - Optional {@link JsoncParseOptions}; only comment handling
-	 *   is consulted.
-	 * @returns A lazy `Stream` of `JsoncVisitorEvent`, infallible at the type
-	 *   level — malformed input surfaces as in-band `Error` events rather than
-	 *   failing the stream.
-	 */
-	static visit(text: string, options?: JsoncParseOptions): Stream.Stream<JsoncVisitorEvent> {
-		return Stream.fromIterable(visitGen(text, options?.disallowComments ?? false));
-	}
+export function visit(text: string, options?: JsoncParseOptions): Stream.Stream<Event> {
+	return Stream.fromIterable(visitGen(text, options?.disallowComments ?? false));
 }
 
-function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisitorEvent> {
+function* visitGen(text: string, disallowComments: boolean): Generator<Event> {
 	const scanner = createScanner(text, false);
 	const path: Array<JsoncSegment> = [];
 	// Current collection-nesting depth. Deeply-nested input would otherwise
@@ -130,13 +121,13 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 		skipBalancedValue(skipCursor);
 	}
 
-	function* scanNext(): Generator<JsoncVisitorEvent, SyntaxKind> {
+	function* scanNext(): Generator<Event, SyntaxKind> {
 		for (;;) {
 			const t = scanner.scan();
 
 			const code = scanErrorToCode(scanner.getTokenError());
 			if (code !== undefined) {
-				yield JsoncVisitorEvent.Error({
+				yield Event.Error({
 					code,
 					offset: scanner.getTokenOffset(),
 					length: scanner.getTokenLength(),
@@ -147,13 +138,13 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 				case "LineComment":
 				case "BlockComment":
 					if (disallowComments) {
-						yield JsoncVisitorEvent.Error({
+						yield Event.Error({
 							code: "InvalidCommentToken",
 							offset: scanner.getTokenOffset(),
 							length: scanner.getTokenLength(),
 						});
 					} else {
-						yield JsoncVisitorEvent.Comment({
+						yield Event.Comment({
 							offset: scanner.getTokenOffset(),
 							length: scanner.getTokenLength(),
 						});
@@ -185,12 +176,12 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 		}
 	}
 
-	function* visitValue(): Generator<JsoncVisitorEvent, boolean> {
+	function* visitValue(): Generator<Event, boolean> {
 		const t = scanner.getToken();
 		switch (t) {
 			case "OpenBrace": {
 				if (depth >= MAX_NESTING_DEPTH) {
-					yield JsoncVisitorEvent.Error({
+					yield Event.Error({
 						code: "NestingDepthExceeded",
 						offset: scanner.getTokenOffset(),
 						length: scanner.getTokenLength(),
@@ -207,7 +198,7 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 			}
 			case "OpenBracket": {
 				if (depth >= MAX_NESTING_DEPTH) {
-					yield JsoncVisitorEvent.Error({
+					yield Event.Error({
 						code: "NestingDepthExceeded",
 						offset: scanner.getTokenOffset(),
 						length: scanner.getTokenLength(),
@@ -227,7 +218,7 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 			case "True":
 			case "False":
 			case "Null":
-				yield JsoncVisitorEvent.LiteralValue({
+				yield Event.LiteralValue({
 					value: literalValue(t, scanner.getTokenValue()),
 					offset: scanner.getTokenOffset(),
 					length: scanner.getTokenLength(),
@@ -236,7 +227,7 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 				yield* scanNext();
 				return true;
 			default: {
-				yield JsoncVisitorEvent.Error({
+				yield Event.Error({
 					code: "ValueExpected",
 					offset: scanner.getTokenOffset(),
 					length: scanner.getTokenLength(),
@@ -252,8 +243,8 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 		}
 	}
 
-	function* visitObject(): Generator<JsoncVisitorEvent, boolean> {
-		yield JsoncVisitorEvent.ObjectBegin({
+	function* visitObject(): Generator<Event, boolean> {
+		yield Event.ObjectBegin({
 			offset: scanner.getTokenOffset(),
 			length: scanner.getTokenLength(),
 			path: [...path],
@@ -264,7 +255,7 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 
 		while (scanner.getToken() !== "CloseBrace" && scanner.getToken() !== "EOF") {
 			if (scanner.getToken() === "Comma") {
-				yield JsoncVisitorEvent.Separator({
+				yield Event.Separator({
 					character: ",",
 					offset: scanner.getTokenOffset(),
 					length: scanner.getTokenLength(),
@@ -274,7 +265,7 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 					break; // trailing comma
 				}
 			} else if (needsComma) {
-				yield JsoncVisitorEvent.Error({
+				yield Event.Error({
 					code: "CommaExpected",
 					offset: scanner.getTokenOffset(),
 					length: scanner.getTokenLength(),
@@ -282,7 +273,7 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 			}
 
 			if (scanner.getToken() !== "String") {
-				yield JsoncVisitorEvent.Error({
+				yield Event.Error({
 					code: "PropertyNameExpected",
 					offset: scanner.getTokenOffset(),
 					length: scanner.getTokenLength(),
@@ -292,7 +283,7 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 			}
 
 			const key = scanner.getTokenValue();
-			yield JsoncVisitorEvent.ObjectProperty({
+			yield Event.ObjectProperty({
 				property: key,
 				offset: scanner.getTokenOffset(),
 				length: scanner.getTokenLength(),
@@ -302,14 +293,14 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 
 			yield* scanNext(); // skip key
 			if (scanner.getToken() === "Colon") {
-				yield JsoncVisitorEvent.Separator({
+				yield Event.Separator({
 					character: ":",
 					offset: scanner.getTokenOffset(),
 					length: scanner.getTokenLength(),
 				});
 				yield* scanNext(); // skip colon
 			} else {
-				yield JsoncVisitorEvent.Error({
+				yield Event.Error({
 					code: "ColonExpected",
 					offset: scanner.getTokenOffset(),
 					length: scanner.getTokenLength(),
@@ -322,13 +313,13 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 		}
 
 		if (scanner.getToken() === "CloseBrace") {
-			yield JsoncVisitorEvent.ObjectEnd({
+			yield Event.ObjectEnd({
 				offset: scanner.getTokenOffset(),
 				length: scanner.getTokenLength(),
 			});
 			yield* scanNext();
 		} else {
-			yield JsoncVisitorEvent.Error({
+			yield Event.Error({
 				code: "CloseBraceExpected",
 				offset: scanner.getTokenOffset(),
 				length: scanner.getTokenLength(),
@@ -338,8 +329,8 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 		return true;
 	}
 
-	function* visitArray(): Generator<JsoncVisitorEvent, boolean> {
-		yield JsoncVisitorEvent.ArrayBegin({
+	function* visitArray(): Generator<Event, boolean> {
+		yield Event.ArrayBegin({
 			offset: scanner.getTokenOffset(),
 			length: scanner.getTokenLength(),
 			path: [...path],
@@ -351,7 +342,7 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 
 		while (scanner.getToken() !== "CloseBracket" && scanner.getToken() !== "EOF") {
 			if (scanner.getToken() === "Comma") {
-				yield JsoncVisitorEvent.Separator({
+				yield Event.Separator({
 					character: ",",
 					offset: scanner.getTokenOffset(),
 					length: scanner.getTokenLength(),
@@ -361,7 +352,7 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 					break; // trailing comma
 				}
 			} else if (needsComma) {
-				yield JsoncVisitorEvent.Error({
+				yield Event.Error({
 					code: "CommaExpected",
 					offset: scanner.getTokenOffset(),
 					length: scanner.getTokenLength(),
@@ -376,13 +367,13 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 		}
 
 		if (scanner.getToken() === "CloseBracket") {
-			yield JsoncVisitorEvent.ArrayEnd({
+			yield Event.ArrayEnd({
 				offset: scanner.getTokenOffset(),
 				length: scanner.getTokenLength(),
 			});
 			yield* scanNext();
 		} else {
-			yield JsoncVisitorEvent.Error({
+			yield Event.Error({
 				code: "CloseBracketExpected",
 				offset: scanner.getTokenOffset(),
 				length: scanner.getTokenLength(),
@@ -396,7 +387,7 @@ function* visitGen(text: string, disallowComments: boolean): Generator<JsoncVisi
 	if (scanner.getToken() !== "EOF") {
 		yield* visitValue();
 		if (scanner.getToken() !== "EOF") {
-			yield JsoncVisitorEvent.Error({
+			yield Event.Error({
 				code: "EndOfFileExpected",
 				offset: scanner.getTokenOffset(),
 				length: scanner.getTokenLength(),

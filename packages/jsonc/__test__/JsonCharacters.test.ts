@@ -3,7 +3,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option, Result, Stream } from "effect";
-import { Jsonc, JsoncEdit, JsoncModifier, JsoncParseOptions, JsoncVisitor, JsoncVisitorEvent } from "../src/index.js";
+import { Jsonc, JsoncEdit, JsoncModifier, JsoncParseOptions } from "../src/index.js";
+import * as JsoncVisitor from "../src/JsoncVisitor.js";
 
 /** The code units, in hex, for which `differs` is true. */
 const sweep = (differs: (character: string) => boolean): ReadonlyArray<string> => {
@@ -142,7 +143,7 @@ describe("a character between two tokens", () => {
 			assert.isFalse(Jsonc.equalsValue(text, { a: 1 }));
 
 			const events = Effect.runSync(
-				JsoncVisitor.visit(text).pipe(Stream.filter(JsoncVisitorEvent.$is("Error")), Stream.runCollect),
+				JsoncVisitor.visit(text).pipe(Stream.filter(JsoncVisitor.Event.$is("Error")), Stream.runCollect),
 			);
 			assert.deepStrictEqual(
 				[...events].map((e) => [e.code, e.offset, e.length]),

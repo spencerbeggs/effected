@@ -38,15 +38,10 @@ export {
 } from "./Jsonc.js";
 export type { JsoncFormattingOptionsLike } from "./JsoncEdit.js";
 export { JsoncEdit, JsoncFormattingOptions, JsoncRange } from "./JsoncEdit.js";
-export {
-	JsoncCanonicalizeError,
-	JsoncCanonicalizeErrorCode,
-	JsoncCanonicalizeOptions,
-	type JsoncDigest,
-	JsoncFingerprint,
-	JsoncTextHashOptions,
-} from "./JsoncFingerprint.js";
+/** Canonical JSON text (RFC 8785) and SHA-256 content fingerprints over it. */
+export * as JsoncFingerprint from "./JsoncFingerprint.js";
 export { JsoncFormatter } from "./JsoncFormatter.js";
 export { JsoncModificationError, JsoncModifier, type JsoncModifyOptions } from "./JsoncModifier.js";
 export { JsoncNode, JsoncNodeType, type JsoncPath, type JsoncSegment } from "./JsoncNode.js";
-export { JsoncVisitor, JsoncVisitorEvent } from "./JsoncVisitor.js";
+/** A lazy `Stream` of typed events over JSONC text, with no AST. */
+export * as JsoncVisitor from "./JsoncVisitor.js";
