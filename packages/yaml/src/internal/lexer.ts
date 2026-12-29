@@ -74,6 +74,12 @@ export function createScanner(source: string): YamlScanner {
 	/** Set when the previous token was a quoted scalar (single or double quoted). */
 	let afterQuotedScalar = false;
 	let afterFlowCollectionEnd = false;
+	/**
+	 * Whether a document may still start here: true until the first token of a
+	 * document other than white space, line breaks, comments and byte order
+	 * marks, and again after a `...`. A byte order mark is framing only then.
+	 */
+	let inDocumentPrefix = true;
 	/** Buffer of tokens to emit before scanning the next real token. */
 	const pending: YamlToken[] = [];
 	/** Mutable holder for the most recently produced token, set by the public {@link scan} method. */
@@ -158,15 +164,26 @@ export function createScanner(source: string): YamlScanner {
 	 * followed by whitespace, newline, or EOF. Used inside quoted scalars
 	 * to detect unterminated strings broken by document boundaries.
 	 */
-	function isDocumentMarkerAhead(): boolean {
-		const c0 = peek();
-		const c1 = peek(1);
-		const c2 = peek(2);
-		const c3 = peek(3);
+	function isDocumentMarkerAhead(from = 0): boolean {
+		const c0 = peek(from);
+		const c1 = peek(from + 1);
+		const c2 = peek(from + 2);
+		const c3 = peek(from + 3);
 		if ((c0 === "-" && c1 === "-" && c2 === "-") || (c0 === "." && c1 === "." && c2 === ".")) {
 			return c3 === "" || c3 === " " || c3 === "\t" || c3 === "\n" || c3 === "\r";
 		}
 		return false;
+	}
+
+	/**
+	 * Whether the byte order mark at the current position is framing. YAML 1.2
+	 * §5.2 allows one where a document starts: at a line start ahead of the
+	 * document's first content, or ahead of a marker line. Anywhere else the
+	 * character is content, and dropping it would change a value.
+	 */
+	function isFramingByteOrderMark(): boolean {
+		if (pos > 0 && !isNewline(text[pos - 1] ?? "")) return false;
+		return inDocumentPrefix || isDocumentMarkerAhead(1);
 	}
 
 	/**
@@ -346,6 +363,7 @@ export function createScanner(source: string): YamlScanner {
 		const kind = marker === "---" ? "document-start" : "document-end";
 		// Reset block tracking so the next document gets fresh block-start tokens.
 		blockStarted.clear();
+		inDocumentPrefix = kind === "document-end";
 		return makeToken(kind, marker, start, sLine, sCol);
 	}
 
@@ -1108,13 +1126,13 @@ export function createScanner(source: string): YamlScanner {
 
 		const ch = peek();
 
-		// BOM (YAML 1.2 §5.2). Consumed WITHOUT `advance()`: the mark is
+		// A framing BOM (YAML 1.2 §5.2). Consumed WITHOUT `advance()`: the mark is
 		// invisible, so it must not occupy a column — otherwise the first
 		// line's content lexes one column deeper than every line that follows
 		// and the composer opens a second collection at that indent.
 		// The token still spans its real offset so node offsets stay indices
 		// into the original text.
-		if (ch === "\uFEFF") {
+		if (ch === "\uFEFF" && isFramingByteOrderMark()) {
 			const start = pos;
 			pos++;
 			return makeToken("byte-order-mark", "\uFEFF", start, line, col);
@@ -1154,6 +1172,7 @@ export function createScanner(source: string): YamlScanner {
 			}
 			// Falls through to plain scalar scanner
 		}
+		inDocumentPrefix = false;
 
 		// Document markers (only at column 0)
 		if (col === 0 && ch === "-" && peek(1) === "-" && peek(2) === "-") {
@@ -1497,6 +1516,7 @@ export function createScanner(source: string): YamlScanner {
 			afterEmptyBlockScalar = false;
 			afterQuotedScalar = false;
 			afterFlowCollectionEnd = false;
+			inDocumentPrefix = pos === 0;
 			state.currentToken = null;
 		},
 	};

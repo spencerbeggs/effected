@@ -3,6 +3,31 @@
 // scalars, plus the whitespace analyses that decide when block styles cannot
 // represent a value faithfully.
 
+/** The characters YAML reads as syntax at the start of a plain scalar. */
+export const INDICATOR_CHARS: ReadonlySet<string> = new Set([
+	":",
+	"#",
+	"{",
+	"}",
+	"[",
+	"]",
+	",",
+	"&",
+	"*",
+	"?",
+	"|",
+	"-",
+	"<",
+	">",
+	"=",
+	"!",
+	"%",
+	"@",
+	"`",
+	'"',
+	"'",
+]);
+
 /**
  * Column-based line folding for a single logical scalar line (YAML 1.2 flow
  * folding, §7.3 / §8.2.1). Breaks the content at "safe" single-space
@@ -22,8 +47,17 @@
  * width limit, the line overflows unwrapped rather than corrupting the value —
  * width folding is a best-effort presentation concern, never a correctness one.
  * A non-positive `lineWidth` (the default) returns the text unchanged.
+ *
+ * `keepsWithPrevious` names the characters no continuation line may begin
+ * with: the word that starts with one stays on the line before it.
  */
-export function foldScalarLine(text: string, indent: string, lineWidth: number, indentAtStart: number): string {
+export function foldScalarLine(
+	text: string,
+	indent: string,
+	lineWidth: number,
+	indentAtStart: number,
+	keepsWithPrevious?: ReadonlySet<string>,
+): string {
 	if (lineWidth <= 0) return text;
 	// Chars a continuation line can hold before reaching the width column. Guard
 	// against a pathological indent >= lineWidth (nothing would fit) by never
@@ -39,7 +73,7 @@ export function foldScalarLine(text: string, indent: string, lineWidth: number, 
 		const ch = text[i];
 		if (ch === " " && prev !== undefined && prev !== " ") {
 			const next = text[i + 1];
-			if (next !== undefined && next !== " ") split = i;
+			if (next !== undefined && next !== " " && keepsWithPrevious?.has(next) !== true) split = i;
 		}
 		if (i >= end && split !== undefined) {
 			folds.push(split);
@@ -108,8 +142,8 @@ export function foldRenderedScalar(rendered: string, indent: string, lineWidth: 
 		// +1 for the opening quote already consumed on the first line.
 		return `"${foldScalarLine(inner, indent, lineWidth, indent.length + 1)}"`;
 	}
-	// Plain scalar.
-	return foldScalarLine(rendered, indent, lineWidth, indent.length);
+	// Plain scalar. An indicator first on a line reads as syntax, not as text.
+	return foldScalarLine(rendered, indent, lineWidth, indent.length, INDICATOR_CHARS);
 }
 
 /**

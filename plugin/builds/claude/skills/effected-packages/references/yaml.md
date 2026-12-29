@@ -85,6 +85,7 @@ None exported (the yaml-test-suite compliance harness is internal CI, not shippe
 ## Gotchas
 
 - Duplicate keys fail by default (`uniqueKeys: true`).
+- White space is the space and the tab only. A plain value loses those at its ends and keeps everything else: a no-break space, U+2028 or U+3000 pasted beside a key or a value is part of it. A byte order mark is skipped where a document starts and is content anywhere else.
 - Per-node comments (`commentBefore`, `comment`, `spaceBefore` on every scalar, collection and alias) round-trip through the node path — `YamlDocument#stringify` and `YamlFormat`. The value path has no nodes to carry them: `Yaml.parse` → `Yaml.stringify` works on plain values and emits no comments.
 - `indentSequences` defaults to `false`: a block sequence nested under a mapping key sits at the key's own column, not indented one level under it. Code migrating from another YAML stringifier that indents sequences by default needs `{ indentSequences: true }` to match its byte output.
 - Adversarial input (including billion-laughs alias bombs) fails through typed errors — the alias-expansion budget guards materialization, not just input depth; composer nesting caps at 256.

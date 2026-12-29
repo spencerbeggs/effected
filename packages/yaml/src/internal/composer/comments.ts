@@ -45,6 +45,7 @@
 
 import type { YamlNode } from "../../YamlNode.js";
 import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "../../YamlNode.js";
+import { isBlank } from "../white-space.js";
 
 /** The comment field triple accepted by {@link withCommentFields}. */
 export interface CommentFields {
@@ -133,8 +134,9 @@ export function blankLineAboveStart(text: string, offset: number): number {
 	const lineBreak = text.lastIndexOf("\n", Math.max(0, offset - 1));
 	if (lineBreak < 0) return -1;
 	const prevBreak = text.lastIndexOf("\n", lineBreak - 1);
-	const prevLine = text.slice(prevBreak + 1, lineBreak);
-	return prevLine.trim() === "" ? prevBreak + 1 : -1;
+	// A byte order mark opening the text is framing, so a line holding only it is blank.
+	const lineStart = prevBreak < 0 && text.startsWith("\uFEFF") ? 1 : prevBreak + 1;
+	return isBlank(text.slice(lineStart, lineBreak)) ? prevBreak + 1 : -1;
 }
 
 /**
@@ -198,7 +200,7 @@ export function hasBlankLineBelow(text: string, offset: number): boolean {
 	if (lineEnd < 0) return false;
 	const nextEnd = text.indexOf("\n", lineEnd + 1);
 	if (nextEnd < 0) return false;
-	return text.slice(lineEnd + 1, nextEnd).trim() === "";
+	return isBlank(text.slice(lineEnd + 1, nextEnd));
 }
 
 /**

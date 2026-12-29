@@ -8,6 +8,7 @@
 import type { CollectionStyle, ScalarStyle, YamlNode } from "../../YamlNode.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
+import { isBlank } from "../white-space.js";
 import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./anchors.js";
 import type { CommentFields, EscapedComment } from "./comments.js";
 import {
@@ -190,7 +191,7 @@ function trimDisownedTrailingComments(
 	while (cut > offset && text[cut - 1] === "\n") {
 		const prevLineStart = text.lastIndexOf("\n", cut - 2) + 1;
 		if (prevLineStart <= offset) break;
-		if (text.slice(prevLineStart, cut - 1).trim() !== "") break;
+		if (!isBlank(text.slice(prevLineStart, cut - 1))) break;
 		cut = prevLineStart;
 	}
 	return cut;
@@ -311,7 +312,7 @@ export function flattenBlockMapChildren(
 		if (afterValueSep || previous === undefined || previous.length === 0) return;
 		// A collection's span can run into the indentation of the line below it.
 		let end = previous.offset + previous.length - 1;
-		while (end > previous.offset && /\s/.test(state.text[end] ?? "")) end--;
+		while (end > previous.offset && isBlank(state.text[end] ?? "")) end--;
 		if (!sameLine(state.text, end, offset)) return;
 		state.errors.push({
 			code: "UnexpectedToken",
@@ -1659,7 +1660,7 @@ export function validatePropertyNotBeforeExplicitKey(
 		// The next property looks for the same `?`: a look past it here would make a run of them quadratic.
 		if (next.type === "anchor" || next.type === "tag") return;
 		if (next.type === "whitespace" && next.source.trim() === "") continue;
-		const first = next.type === "block-map" ? next.children?.find((c) => c.source.trim() !== "") : next;
+		const first = next.type === "block-map" ? next.children?.find((c) => !isBlank(c.source)) : next;
 		if (first !== undefined && isExplicitKeyIndicator(first) && sameLine(state.text, property.offset, first.offset)) {
 			state.errors.push({
 				code: "UnexpectedToken",
@@ -1684,7 +1685,7 @@ function precededByExplicitKeyMarker(children: readonly CstNode[], idx: number):
 		if (!c) continue;
 		if (c.type === "whitespace" || c.type === "newline" || c.type === "comment") continue;
 		if (c.type === "block-seq" && c.length === 0) return true;
-		if (c.type === "block-map" && c.source.trimEnd() === "?") return true;
+		if (c.type === "block-map" && c.source.startsWith("?") && isBlank(c.source.slice(1))) return true;
 		return false;
 	}
 	return false;

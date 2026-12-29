@@ -8,6 +8,7 @@ import type { ScalarStyle } from "../../YamlNode.js";
 import { YamlScalar } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
 import { isDocumentStartDash } from "../line-breaks.js";
+import { trimWhite, trimWhiteEnd, trimWhiteStart } from "../white-space.js";
 import { registerAnchor } from "./anchors.js";
 import { rawCommentText } from "./comments.js";
 import type { ComposerState, NodeMeta } from "./state.js";
@@ -49,7 +50,7 @@ function safeParseInt(value: string, radix: number): number | bigint {
  * with how the value was resolved.
  */
 export function classifyPlainNumeric(raw: string): "int" | "float" | null {
-	const t = raw.trim();
+	const t = trimWhite(raw);
 	if (OCT_RE.test(t) || HEX_RE.test(t) || INT_RE.test(t)) return "int";
 	if (INF_RE.test(t) || NAN_RE.test(t) || FLOAT_RE.test(t)) return "float";
 	return null;
@@ -195,7 +196,7 @@ export function getScalarValue(node: CstNode, fullText?: string): string {
  * - Trailing whitespace before newlines trimmed
  */
 function decodePlainScalar(raw: string): string {
-	const trimmed = raw.trim();
+	const trimmed = trimWhite(raw);
 	if (!trimmed.includes("\n")) return trimmed;
 	return foldFlowLines(trimmed);
 }
@@ -361,13 +362,13 @@ export function foldFlowLines(text: string): string {
 		const line = lines[i] ?? "";
 		if (i === 0) {
 			// First line: trim trailing whitespace only
-			result += line.replace(/[ \t]+$/, "");
+			result += trimWhiteEnd(line);
 			continue;
 		}
 		// Continuation line: trim leading whitespace (indentation)
 		// Trim trailing whitespace only on non-last lines (before a line break)
 		const isLast = i === lines.length - 1;
-		const trimmed = isLast ? line.trimStart() : line.trim();
+		const trimmed = isLast ? trimWhiteStart(line) : trimWhite(line);
 		if (trimmed === "") {
 			if (isLast) {
 				// Last line empty after trimming indentation — just the closing
@@ -404,10 +405,10 @@ export function collectMultilineKey(
 ): { value: string; nextIdx: number } {
 	const first = children[startIdx];
 	if (first?.type !== "flow-scalar") {
-		return { value: first?.source.trim() ?? "", nextIdx: startIdx + 1 };
+		return { value: trimWhite(first?.source ?? ""), nextIdx: startIdx + 1 };
 	}
 
-	const parts: string[] = [first.source.trim()];
+	const parts: string[] = [trimWhite(first.source)];
 	let idx = startIdx + 1;
 
 	while (idx < children.length) {
@@ -421,7 +422,7 @@ export function collectMultilineKey(
 		// Stop at the value separator or comma (segment boundary)
 		if (child.type === "whitespace" && (child.source === ":" || child.source === ",")) break;
 		if (child.type === "flow-scalar" && getScalarStyle(child) === "plain") {
-			parts.push(child.source.trim());
+			parts.push(trimWhite(child.source));
 			idx++;
 			continue;
 		}
@@ -451,7 +452,7 @@ function extractLineContent(text: string, offset: number): { lineText: string; l
 	while (lineEnd < text.length && text[lineEnd] !== "\n" && text[lineEnd] !== "\r") {
 		lineEnd++;
 	}
-	return { lineText: text.slice(lineStart, lineEnd).trim(), lineEndOffset: lineEnd };
+	return { lineText: trimWhite(text.slice(lineStart, lineEnd)), lineEndOffset: lineEnd };
 }
 
 /**
@@ -502,7 +503,7 @@ export function collectMultilinePlainScalar(
 	const first = children[startIdx];
 	if (first?.type !== "flow-scalar") {
 		return {
-			value: first?.source.trim() ?? "",
+			value: trimWhite(first?.source ?? ""),
 			nextIdx: startIdx + 1,
 			partsCount: 1,
 			endOffset: first === undefined ? 0 : first.offset + first.length,
@@ -520,7 +521,7 @@ export function collectMultilinePlainScalar(
 		};
 	}
 
-	const parts: string[] = [first.source.trim()];
+	const parts: string[] = [trimWhite(first.source)];
 	let endOffset = first.offset + first.length;
 	let emptyLines = 0;
 	let idx = startIdx + 1;
@@ -571,7 +572,7 @@ export function collectMultilinePlainScalar(
 					parts.push("");
 				}
 			}
-			parts.push(child.source.trim());
+			parts.push(trimWhite(child.source));
 			endOffset = child.offset + child.length;
 			emptyLines = 0;
 			sawNewline = false;

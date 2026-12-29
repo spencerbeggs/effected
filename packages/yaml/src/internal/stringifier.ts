@@ -11,6 +11,7 @@ import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle, YamlNode } 
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../YamlNode.js";
 import { MAX_NESTING_DEPTH } from "./composer/state.js";
 import {
+	INDICATOR_CHARS,
 	foldRenderedScalar,
 	hasInteriorTrailingWhitespace,
 	hasNewlineSpacesTab,
@@ -102,33 +103,6 @@ const HEX_RE = /^0x[\dA-Fa-f]+$/;
 const FLOAT_RE = /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?$/;
 const INF_RE = /^[-+]?\.(?:inf|Inf|INF)$/;
 const NAN_RE = /^\.(?:nan|NaN|NAN)$/;
-
-/**
- * YAML indicator characters that require quoting when appearing in plain scalars.
- */
-const INDICATOR_CHARS = new Set([
-	":",
-	"#",
-	"{",
-	"}",
-	"[",
-	"]",
-	",",
-	"&",
-	"*",
-	"?",
-	"|",
-	"-",
-	"<",
-	">",
-	"=",
-	"!",
-	"%",
-	"@",
-	"`",
-	'"',
-	"'",
-]);
 
 /**
  * Returns true if a string value would be mis-resolved as a non-string YAML type.
@@ -234,9 +208,10 @@ function requiresQuoting(s: string, ignoreType = false, quoteCompat?: QuoteCompa
 	if (!ignoreType && wouldBeResolved(s)) return true;
 	// Would be coerced by the requested foreign dialect (same tag exemption)
 	if (!ignoreType && quoteCompat === "yaml-1.1" && wouldBeResolved11(s)) return true;
-	// Starts with whitespace (space/tab)
+	// Starts with whitespace (space/tab), or with a byte order mark, which the
+	// reader takes for framing where a document starts
 	const first = s[0];
-	if (first === " " || first === "\t") return true;
+	if (first === " " || first === "\t" || first === "\uFEFF") return true;
 	// Check leading indicator characters
 	if (first !== undefined && INDICATOR_CHARS.has(first)) {
 		// ':', '?', '-' only require quoting when followed by whitespace or at end of string
@@ -379,6 +354,9 @@ function renderString(
 	const fidelity = !canonical;
 	const fidelityIndent = fidelity ? explicitIndent : undefined;
 	if (s.includes("\n")) {
+		// A flow collection is written on one line, and a block scalar cannot
+		// stand in one: its text would read back as a plain scalar.
+		if (inFlow) return renderDoubleQuoted(s, canonical);
 		// If the value contains C0 control chars (except tab) or carriage
 		// returns, block styles can't represent them — use double-quoted
 		let hasControl = false;

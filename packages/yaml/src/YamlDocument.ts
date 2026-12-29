@@ -85,8 +85,9 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 *
 	 * @remarks
 	 * A leading byte order mark (U+FEFF) needs no option: YAML 1.2 (§5.2)
-	 * makes it stream framing, never content, so the parse always steps over
-	 * it, as `@effected/markdown`'s `bom: "skip"` does on request. Every node
+	 * makes it framing where a document starts, so the parse always steps over
+	 * it, as `@effected/markdown`'s `bom: "skip"` does on request. A mark
+	 * anywhere else is an ordinary character of the value it stands in. Every node
 	 * offset and diagnostic position stays relative to `text` as passed, mark
 	 * included: the mark is one UTF-16 code unit at offset 0, so a key behind
 	 * it sits at offset 1, and a line-0 diagnostic's `character` counts it. A

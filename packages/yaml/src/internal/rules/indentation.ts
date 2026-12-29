@@ -16,6 +16,7 @@
 import * as Schema from "effect/Schema";
 import type { LintLine, YamlLintContext, YamlRule } from "../../YamlLintRule.js";
 import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
+import { trimWhiteEnd, trimWhiteStart } from "../white-space.js";
 import { coveringToken, isScalarContinuationLine, nonNegativeIntegerOption } from "./util.js";
 
 /**
@@ -69,10 +70,10 @@ const contentLines = (ctx: YamlLintContext): ReadonlyArray<ContentLine> => {
 	const flowDepths = flowDepthAtLineStarts(ctx);
 	const content: Array<ContentLine> = [];
 	for (const source of ctx.lines) {
-		// `trimStart` counts a byte order mark as white space, and it is no indent.
+		// A byte order mark opening the text is framing: no indent, and no content.
 		const bom = source.offset === 0 && source.text.startsWith("\uFEFF");
 		const line = bom ? { ...source, text: source.text.slice(1), offset: 1 } : source;
-		const indent = line.text.length - line.text.trimStart().length;
+		const indent = line.text.length - trimWhiteStart(line.text).length;
 		const firstChar = line.text[indent];
 		if (firstChar === undefined) continue; // blank
 		if (firstChar === "#") continue; // comment lines are not block structure
@@ -104,7 +105,7 @@ const isKeyThenSeqEntry = (
 	if (coveringToken(ctx.tokens, curr.line.offset + curr.indent)?.kind !== "block-seq-entry") return false;
 	// The previous content line must open a mapping key (ends with `:`
 	// after stripping a trailing comment).
-	const prevText = prev.line.text.replace(/ #.*$/, "").trimEnd();
+	const prevText = trimWhiteEnd(prev.line.text.replace(/ #.*$/, ""));
 	if (!prevText.endsWith(":")) return false;
 	return curr.indent === prev.indent || curr.indent === prev.indent + (unit ?? curr.indent - prev.indent);
 };
