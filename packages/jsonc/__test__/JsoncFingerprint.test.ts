@@ -10,9 +10,9 @@ import * as JsoncFingerprint from "../src/JsoncFingerprint.js";
 const DigestTest = Digest.layerWebCrypto;
 
 // The consumer-side platform binding the sync twins take, written exactly as
-// the JsoncFingerprint.JsoncDigest docs tell a Node consumer to write it. Node's Buffer IS a
+// the JsoncFingerprint.Digest docs tell a Node consumer to write it. Node's Buffer IS a
 // Uint8Array, so no copy is needed.
-const nodeDigest: JsoncFingerprint.JsoncDigest = (bytes) => createHash("sha256").update(bytes).digest();
+const nodeDigest: JsoncFingerprint.Digest = (bytes) => createHash("sha256").update(bytes).digest();
 
 const provideDigest = <A, E>(effect: Effect.Effect<A, E, Digest.Digest>): Effect.Effect<A, E> =>
 	Effect.provide(effect, DigestTest);
@@ -457,7 +457,7 @@ describe("JsoncFingerprint", () => {
 		it("fails typed with InvalidDigest when the supplied digest is not 32 bytes wide", () => {
 			// A SHA-1 binding, the realistic mistake: 20 bytes, would have
 			// emitted a plausible-looking 40-character hex string.
-			const sha1: JsoncFingerprint.JsoncDigest = (bytes) => createHash("sha1").update(bytes).digest();
+			const sha1: JsoncFingerprint.Digest = (bytes) => createHash("sha1").update(bytes).digest();
 			for (const failure of [
 				JsoncFingerprint.hashResult({ a: 1 }, sha1),
 				JsoncFingerprint.hashTextResult("abc", sha1),
@@ -479,7 +479,7 @@ describe("JsoncFingerprint", () => {
 			// hypothetical: "sha-256" (hyphenated) IS accepted by this Node.
 			// Escaping, the throw would crash the synchronous host these twins
 			// exist to be called from.
-			const unknownAlgorithm: JsoncFingerprint.JsoncDigest = (bytes) => createHash("sha256x").update(bytes).digest();
+			const unknownAlgorithm: JsoncFingerprint.Digest = (bytes) => createHash("sha256x").update(bytes).digest();
 			assert.throws(() => createHash("sha256x"));
 			for (const failure of [
 				JsoncFingerprint.hashResult({ a: 1 }, unknownAlgorithm),

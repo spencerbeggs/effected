@@ -42,6 +42,6 @@ exclude: ["*.md"]
 | `JsoncNode` (the class) | `JsoncNode.JsoncNode` |
 | `JsoncNodeType`, `JsoncPath`, `JsoncSegment` | `JsoncNode.Type`, `JsoncNode.Path`, `JsoncNode.Segment` |
 | `JsoncVisitorEvent` | `JsoncVisitor.Event` |
-| `JsoncCanonicalizeError`, `JsoncDigest` | `JsoncFingerprint.JsoncCanonicalizeError`, `JsoncFingerprint.JsoncDigest` |
+| `JsoncCanonicalizeError`, `JsoncDigest` | `JsoncFingerprint.JsoncCanonicalizeError`, `JsoncFingerprint.Digest` |
 | `JsoncCanonicalizeErrorCode`, `JsoncCanonicalizeOptions` | `JsoncFingerprint.CanonicalizeErrorCode`, `JsoncFingerprint.CanonicalizeOptions` |
 | `JsoncTextHashOptions` | `JsoncFingerprint.HashTextOptions` |

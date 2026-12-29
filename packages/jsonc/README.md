@@ -185,14 +185,14 @@ Effect.runPromise(program.pipe(Effect.provide(Digest.layerWebCrypto))).then(cons
 // true
 ```
 
-`hashResult` and `hashTextResult` are the synchronous twins of those two, for callers with no fiber to run an `Effect` in — a bundler plugin's synchronous hook, a cache `read`/`write` invoked from inside a host callback. They agree byte for byte with the `Effect` forms. Since a `Digest` layer cannot be provided from inside a synchronous callback, the digest itself is the argument: pass a `JsoncFingerprint.JsoncDigest`, `(bytes: Uint8Array) => Uint8Array`. This package still imports nothing from `node:*` and assumes no runtime, so a Node consumer binds the platform in one line:
+`hashResult` and `hashTextResult` are the synchronous twins of those two, for callers with no fiber to run an `Effect` in — a bundler plugin's synchronous hook, a cache `read`/`write` invoked from inside a host callback. They agree byte for byte with the `Effect` forms. Since a `Digest` layer cannot be provided from inside a synchronous callback, the digest itself is the argument: pass a `JsoncFingerprint.Digest`, `(bytes: Uint8Array) => Uint8Array`. This package still imports nothing from `node:*` and assumes no runtime, so a Node consumer binds the platform in one line:
 
 ```ts
 import { createHash } from "node:crypto";
 import { JsoncFingerprint } from "@effected/jsonc";
 import { Result } from "effect";
 
-const digest: JsoncFingerprint.JsoncDigest = (bytes) => createHash("sha256").update(bytes).digest();
+const digest: JsoncFingerprint.Digest = (bytes) => createHash("sha256").update(bytes).digest();
 
 const fingerprint = JsoncFingerprint.hashResult({ b: 2, a: 1 }, digest);
 console.log(Result.isSuccess(fingerprint) ? fingerprint.success : "");
@@ -214,7 +214,7 @@ Digests are always exactly 64 lowercase hexadecimal characters, with no `sha256:
 - `JsoncFormat.format` / `JsoncFormat.modify` — compute byte-minimal `JsoncEdit.JsoncEdit` arrays for formatting and path-based modification, so callers apply the smallest possible diff instead of re-serializing the document.
 - `JsoncVisitor` — walk a parsed document as a `Stream` of visitor events, with `Stream.take` early termination on large inputs.
 - `JsoncFingerprint` — RFC 8785 canonical JSON (`canonicalize` / `canonicalizeResult`) and SHA-256 content fingerprints over it (`hash`, `hashText`), failing typed with `JsoncFingerprint.JsoncCanonicalizeError` rather than silently dropping or altering non-JSON values; `hash`/`hashText` require core's `Digest.Digest` service.
-- `JsoncFingerprint.hashResult` / `JsoncFingerprint.hashTextResult` — the synchronous `Result` variants of `hash` and `hashText` for callers outside an Effect runtime, taking the caller's own `JsoncFingerprint.JsoncDigest` instead of a `Digest` layer so a synchronous host hook can fingerprint at all.
+- `JsoncFingerprint.hashResult` / `JsoncFingerprint.hashTextResult` — the synchronous `Result` variants of `hash` and `hashText` for callers outside an Effect runtime, taking the caller's own `JsoncFingerprint.Digest` instead of a `Digest` layer so a synchronous host hook can fingerprint at all.
 - `Jsonc.JsoncParseError` / `JsoncFormat.JsoncModificationError` — tagged errors carrying structured, positional payloads rather than opaque messages. Hostile input (deep nesting, unterminated literals) fails through the error channel, never as a stack overflow.
 
 ## License

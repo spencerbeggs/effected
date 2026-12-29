@@ -31,7 +31,7 @@
 
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import { Digest } from "effect/crypto";
+import { Digest as EffectDigest } from "effect/crypto";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as JsonPointer from "effect/JsonPointer";
@@ -70,7 +70,7 @@ import { MAX_NESTING_DEPTH } from "./internal/limits.js";
  * - `NestingDepthExceeded` — the value nests deeper than the package
  *   hardening cap, which also intercepts cyclic values before they can
  *   recurse forever.
- * - `InvalidDigest` — the {@link JsoncFingerprint.JsoncDigest} supplied to
+ * - `InvalidDigest` — the {@link JsoncFingerprint.Digest} supplied to
  *   {@link JsoncFingerprint.hashResult} or
  *   {@link JsoncFingerprint.hashTextResult} threw, or returned something
  *   other than a 32-byte SHA-256 digest. The `path` is `""`: the failure is
@@ -439,7 +439,7 @@ const canonicalizeWith = (value: unknown, policy: Policy): Result.Result<string,
  * import { createHash } from "node:crypto";
  * import type { JsoncFingerprint } from "@effected/jsonc";
  *
- * const digest: JsoncFingerprint.JsoncDigest = (bytes) => createHash("sha256").update(bytes).digest();
+ * const digest: JsoncFingerprint.Digest = (bytes) => createHash("sha256").update(bytes).digest();
  * ```
  *
  * The platform binding is entirely the caller's — the same shape
@@ -458,17 +458,17 @@ const canonicalizeWith = (value: unknown, policy: Policy): Result.Result<string,
  *
  * @public
  */
-export type JsoncDigest = (bytes: Uint8Array) => Uint8Array;
+export type Digest = (bytes: Uint8Array) => Uint8Array;
 
 const encoder = new TextEncoder();
 
 // SHA-256 produces 32 bytes. The `Digest.Digest` path cannot return anything
-// else; the caller-supplied `JsoncFingerprint.JsoncDigest` can, so the sync twins check it
+// else; the caller-supplied `JsoncFingerprint.Digest` can, so the sync twins check it
 // rather than quietly emitting a digest of the wrong width under a contract
 // that promises 64 hex characters.
 const SHA256_DIGEST_BYTES = 32;
 
-const digestHexResult = (text: string, digest: JsoncDigest): Result.Result<string, JsoncCanonicalizeError> =>
+const digestHexResult = (text: string, digest: Digest): Result.Result<string, JsoncCanonicalizeError> =>
 	// A caller's platform binding can fail two ways, and both must arrive as a
 	// `Result`: the digest can THROW (`createHash("sha-256")` — hyphenated —
 	// throws `ERR_CRYPTO_UNKNOWN_DIGEST` on Node), and it can return the wrong
@@ -497,8 +497,8 @@ const digestHexResult = (text: string, digest: JsoncDigest): Result.Result<strin
 					),
 	);
 
-const digestHex = (text: string): Effect.Effect<string, never, Digest.Digest> =>
-	Digest.Digest.use((digest) => digest.digestHex(Digest.sha256, encoder.encode(text)));
+const digestHex = (text: string): Effect.Effect<string, never, EffectDigest.Digest> =>
+	EffectDigest.Digest.use((digest) => digest.digestHex(EffectDigest.sha256, encoder.encode(text)));
 
 // ── Operations ──────────────────────────────────────────────────────────────────
 
@@ -605,7 +605,7 @@ export function normalizeEol(text: string): string {
  * callers with no fiber to run one in — a bundler plugin's synchronous
  * hook, a cache `read`/`write` invoked from inside a host's sync
  * callback. Hashing is the one place the package cannot stay pure on its
- * own, so the caller binds the platform: pass a {@link JsoncFingerprint.JsoncDigest}
+ * own, so the caller binds the platform: pass a {@link JsoncFingerprint.Digest}
  * wrapping `node:crypto`'s `createHash` (or any SHA-256 implementation),
  * exactly as a `Digest` layer is provided at the edge for the `Effect`
  * variant.
@@ -626,7 +626,7 @@ export function normalizeEol(text: string): string {
  *
  * @param value - The plain JSON value to fingerprint.
  * @param digest - The consumer's SHA-256 implementation; see
- *   {@link JsoncFingerprint.JsoncDigest}.
+ *   {@link JsoncFingerprint.Digest}.
  * @param options - Optional {@link JsoncFingerprint.CanonicalizeOptions}, applied to the
  *   canonicalization the digest is taken over.
  * @returns A `Result` succeeding with the 64-character lowercase-hex
@@ -639,7 +639,7 @@ export function normalizeEol(text: string): string {
  */
 export function hashResult(
 	value: unknown,
-	digest: JsoncDigest,
+	digest: Digest,
 	options?: CanonicalizeOptions,
 ): Result.Result<string, JsoncCanonicalizeError> {
 	return Result.flatMap(canonicalizeResult(value, options), (text) => digestHexResult(text, digest));
@@ -676,7 +676,7 @@ export function hashResult(
  * @public
  */
 export const hash = Effect.fn("effected.jsonc.JsoncFingerprint.hash")(
-	(value: unknown, options?: CanonicalizeOptions): Effect.Effect<string, JsoncCanonicalizeError, Digest.Digest> =>
+	(value: unknown, options?: CanonicalizeOptions): Effect.Effect<string, JsoncCanonicalizeError, EffectDigest.Digest> =>
 		Effect.flatMap(Effect.fromResult(canonicalizeResult(value, options)), digestHex),
 	SpanSeal.seal,
 );
@@ -690,11 +690,11 @@ export const hash = Effect.fn("effected.jsonc.JsoncFingerprint.hash")(
  *
  * Byte-for-byte the same answer `hashText` gives, for callers with no
  * fiber to run one in. The caller binds the platform by passing a
- * {@link JsoncFingerprint.JsoncDigest}; see {@link JsoncFingerprint.hashResult}.
+ * {@link JsoncFingerprint.Digest}; see {@link JsoncFingerprint.hashResult}.
  *
  * @param text - The text content to fingerprint.
  * @param digest - The consumer's SHA-256 implementation; see
- *   {@link JsoncFingerprint.JsoncDigest}.
+ *   {@link JsoncFingerprint.Digest}.
  * @param options - Optional {@link JsoncFingerprint.HashTextOptions}; defaults apply
  *   for omitted fields.
  * @returns A `Result` succeeding with the 64-character lowercase-hex
@@ -706,7 +706,7 @@ export const hash = Effect.fn("effected.jsonc.JsoncFingerprint.hash")(
  */
 export function hashTextResult(
 	text: string,
-	digest: JsoncDigest,
+	digest: Digest,
 	options?: HashTextOptions,
 ): Result.Result<string, JsoncCanonicalizeError> {
 	return digestHexResult(options?.normalizeEol === true ? normalizeEol(text) : text, digest);
@@ -753,7 +753,7 @@ export function hashTextResult(
  * @public
  */
 export const hashText = Effect.fn("effected.jsonc.JsoncFingerprint.hashText")(
-	(text: string, options?: HashTextOptions): Effect.Effect<string, never, Digest.Digest> =>
+	(text: string, options?: HashTextOptions): Effect.Effect<string, never, EffectDigest.Digest> =>
 		digestHex(options?.normalizeEol === true ? normalizeEol(text) : text),
 	SpanSeal.seal,
 );

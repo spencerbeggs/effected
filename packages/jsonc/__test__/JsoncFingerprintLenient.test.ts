@@ -30,7 +30,7 @@ const failure = (
 	return assert.fail(`expected failure, got ${result.success}`);
 };
 
-const nodeDigest: JsoncFingerprint.JsoncDigest = (bytes) => createHash("sha256").update(bytes).digest();
+const nodeDigest: JsoncFingerprint.Digest = (bytes) => createHash("sha256").update(bytes).digest();
 
 const DigestTest = Digest.layerWebCrypto;
 
