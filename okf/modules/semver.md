@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T17:28:05Z
+  at: 2026-12-29T18:13:52Z
 x-okfit-integrity:
   generated:
-    body: 657e9e439d5207cc
+    body: f3d36ca241e74eb8
 ---
 
 # semver
@@ -43,11 +43,11 @@ String-level validity is a lexically paired surface: `SemVer.isValid` (boolean) 
 
 There is deliberately **no `SemVer.diff`**: `VersionDiff.VersionDiff`'s fields reference `SemVer.SemVer`, so a delegating function in `SemVer.ts` would create an import cycle, and `noImportCycles` is error-level. `VersionDiff.between(a, b)` is the single canonical diff entry point. Grouping (`groupBy`, `latestByMajor`, `latestByMinor`) lives in `SemVer` as pure functions rather than on `VersionCache`, since grouping needs no state and putting it on the service would force a pure operation to require a layer.
 
-`VersionCache.VersionCache` is a `Context.Service` over a `Ref<ReadonlyArray<SemVer.SemVer>>` kept sorted and deduplicated by SemVer precedence via binary search, with membership and dedupe ignoring build metadata; `VersionCache.layer` is bound once with `Layer.effect` (`Ref` construction is effectful) and requires nothing. Its absence semantics are the load-bearing design decision: "nothing is cached" and "the pivot version is not cached" are typed failures, while "the pivot sits at the boundary" and "no version matched" are `Option` and `[]` respectively — a caller that conflates the two mishandles an empty cache. Its lookups take a `Range.Range` and match the way that range was parsed to; `resolveString(input, options?)` forwards `RangeOptions` to the parse.
+`VersionCache.VersionCache` is a `Context.Service` over a `Ref<ReadonlyArray<SemVer.SemVer>>` kept sorted and deduplicated by SemVer precedence via binary search, with membership and dedupe ignoring build metadata; `VersionCache.layer` is bound once with `Layer.effect` (`Ref` construction is effectful) and requires nothing. Its absence semantics are the load-bearing design decision: "nothing is cached" and "the pivot version is not cached" are typed failures, while "the pivot sits at the boundary" and "no version matched" are `Option` and `[]` respectively — a caller that conflates the two mishandles an empty cache. Its lookups take a `Range.Range` and match the way that range was parsed to; `resolveString(input, options?)` forwards `Range.ParseOptions` to the parse.
 
 ## Prerelease matching
 
-A range's `test` method applies node-semver's default rule: a prerelease version satisfies a comparator set only when some comparator in it carries a prerelease on the same `major.minor.patch`, so `^1.2.3` never matches `1.2.4-alpha`. `includePrerelease` lifts that rule, and it is a **parse** option — `Range.parse(input, { includePrerelease: true })`, `Range.parseResult`, `Range.writtenSets` and the cache's `resolveString` take a `Range.RangeOptions` bag — because node-semver and core apply it while desugaring, not only while matching: a wildcard floor is lowered to its first prerelease (`^1.2` → `>=1.2.0-0 <2.0.0-0`, `*` → `>=0.0.0-0`, `1.2.3 - 2` → `>=1.2.3-0 <3.0.0-0`) while a literal full floor keeps its release form (`>=1.2.0` stays `>=1.2.0` and still rejects `1.2.0-alpha`). The kit stores desugared comparators, so that distinction is gone after parsing; a match-time flag could only drop the tuple rule and would disagree with core on every partial floor.
+A range's `test` method applies node-semver's default rule: a prerelease version satisfies a comparator set only when some comparator in it carries a prerelease on the same `major.minor.patch`, so `^1.2.3` never matches `1.2.4-alpha`. `includePrerelease` lifts that rule, and it is a **parse** option — `Range.parse(input, { includePrerelease: true })`, `Range.parseResult`, `Range.writtenSets` and the cache's `resolveString` take a `Range.ParseOptions` bag — because node-semver and core apply it while desugaring, not only while matching: a wildcard floor is lowered to its first prerelease (`^1.2` → `>=1.2.0-0 <2.0.0-0`, `*` → `>=0.0.0-0`, `1.2.3 - 2` → `>=1.2.3-0 <3.0.0-0`) while a literal full floor keeps its release form (`>=1.2.0` stays `>=1.2.0` and still rejects `1.2.0-alpha`). The kit stores desugared comparators, so that distinction is gone after parsing; a match-time flag could only drop the tuple rule and would disagree with core on every partial floor.
 
 The parsed `Range.Range` therefore records the choice in an `includePrerelease` schema field (constructor and decoding default `false`, so `Range.Range.make({ sets })` and a serialized `{ sets }` keep meaning the default rule), and every matcher — `test`, `filter`, `satisfies`, `maxSatisfying`, `minSatisfying`, the `VersionCache` lookups — reads it from the value rather than taking the option again. Two ranges with the same sets but different flags are not `Equal`, a prerelease-including range is never `isSubset` of a default one, and `union`, `intersect` and `simplify` carry `self`'s flag. The one lossy path is `Range.FromString`: the string form has no syntax for the flag, so decoding always yields the default rule and only the struct form round-trips it.
 

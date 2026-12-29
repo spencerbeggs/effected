@@ -29,6 +29,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-29T00:00:00Z"
+  - id: owner-options-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-29T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -37,10 +41,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T18:01:36Z
+  at: 2026-12-29T18:13:52Z
 x-okfit-integrity:
   generated:
-    body: aa8f4819980078ec
+    body: 7abacd04e8689b84
   verified:
     by: human:spencer
     at: 2026-12-29T05:17:39Z
@@ -350,8 +354,12 @@ Inside a namespace:[^owner-prefix-ruling]
 - A type keeps the prefix when the short name is already taken in its module.
 - The options type of a module's one main operation is `Options`, and that of a
   named operation is `<Operation>Options`. The variants of one operation, such as
-  `parse` and `parseResult`, count as one. A type that serves different operations
-  keeps its full name and is reported to the owner.
+  `parse` and `parseResult`, count as one. A type that several operations take is
+  `Options` when it configures the module's main operation and the others accept
+  the same bag, as `GlobPattern.Options` does. Otherwise it is
+  `<Operation>Options` after the operation that defines it: `Range.ParseOptions`,
+  which `writtenSets` takes too. It never carries the module's
+  prefix.[^owner-options-ruling]
 
 839 public names start with their module's name, and 98 of them are errors.
 
@@ -398,6 +406,8 @@ even when a schema and a type share it.
     secondary constructors, module constants, and frozen service keys and tags.
 [^owner-result-ruling]: conversation with the repository owner, 2026-12-29: a
     function that returns a `Result` takes the suffix without an `Effect` twin.
+[^owner-options-ruling]: conversation with the repository owner, 2026-12-29: the
+    name of an options type that several operations share.
 [^effect-src]: `.repos/effect/packages/effect/src`, Effect 4.2.2. Each row
     names its file and line.
 [^kit-src]: `packages/*/src`.

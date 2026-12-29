@@ -83,17 +83,17 @@ export interface Shape {
 	/**
 	 * The highest cached version satisfying a range. Fails with
 	 * {@link VersionCache.UnsatisfiedRangeError} when none match. Prereleases match the
-	 * way the range was parsed to: see `Range.RangeOptions.includePrerelease`.
+	 * way the range was parsed to: see `Range.ParseOptions.includePrerelease`.
 	 */
 	readonly resolve: (range: Range.Range) => Effect.Effect<SemVer.SemVer, UnsatisfiedRangeError>;
 	/**
-	 * Parse a range expression with `options` (see `Range.RangeOptions`) and
+	 * Parse a range expression with `options` (see `Range.ParseOptions`) and
 	 * resolve it. Fails with {@link Range.InvalidRangeError} when `input` does not parse, or
 	 * {@link VersionCache.UnsatisfiedRangeError} when it parses but nothing matches.
 	 */
 	readonly resolveString: (
 		input: string,
-		options?: Range.RangeOptions,
+		options?: Range.ParseOptions,
 	) => Effect.Effect<SemVer.SemVer, Range.InvalidRangeError | UnsatisfiedRangeError>;
 	/**
 	 * All cached versions satisfying a range; `[]` when empty or none match.
@@ -228,7 +228,7 @@ export const layer: Layer.Layer<VersionCache> = Layer.effect(
 
 			resolveString: Effect.fn("effected.semver.VersionCache.resolveString")(function* (
 				input: string,
-				options?: Range.RangeOptions,
+				options?: Range.ParseOptions,
 			) {
 				const range = yield* Range.parse(input, options);
 				return yield* resolve(range);

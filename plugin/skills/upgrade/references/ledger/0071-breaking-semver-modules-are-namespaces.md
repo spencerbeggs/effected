@@ -28,7 +28,7 @@ exclude: ["*.md"]
 | `SemVerBump` | `SemVer.Bump` |
 | `InvalidVersionError` | `SemVer.InvalidVersionError` |
 | `Range` (the class) | `Range.Range` |
-| `RangeOptions` | `Range.RangeOptions` |
+| `RangeOptions` | `Range.ParseOptions` |
 | `ComparatorSet` | `Range.ComparatorSet` |
 | `InvalidRangeError` | `Range.InvalidRangeError` |
 | `UnsatisfiableConstraintError` | `Range.UnsatisfiableConstraintError` |

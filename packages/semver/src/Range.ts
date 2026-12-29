@@ -62,7 +62,7 @@ export type ComparatorSet = ReadonlyArray<Comparator.Comparator>;
  *
  * @public
  */
-export interface RangeOptions {
+export interface ParseOptions {
 	/**
 	 * Let prerelease versions match any comparator set whose bounds contain
 	 * them, and lower wildcard floors to include prereleases. Defaults to
@@ -99,7 +99,7 @@ export interface RangeOptions {
  * Prerelease matching follows node-semver's default rule — a prerelease
  * version only satisfies a comparator set that carries a prerelease on the
  * same `major.minor.patch` — unless the range was parsed with
- * {@link Range.RangeOptions.includePrerelease}, which the range records in its
+ * {@link Range.ParseOptions.includePrerelease}, which the range records in its
  * `includePrerelease` field. Two ranges with the same comparator sets but
  * different `includePrerelease` are not `Equal`: they match different
  * versions.
@@ -127,7 +127,7 @@ export class Range extends /* @__PURE__ */ inspectAsString(
 		sets: Schema.Array(Schema.Array(Comparator.Comparator)),
 		/**
 		 * Whether prerelease versions match on bounds alone, with no tuple rule
-		 * (see {@link Range.RangeOptions.includePrerelease}). Defaults to `false` both
+		 * (see {@link Range.ParseOptions.includePrerelease}). Defaults to `false` both
 		 * when constructing and when decoding a struct that omits the key.
 		 */
 		includePrerelease: Schema.Boolean.pipe(
@@ -146,7 +146,7 @@ export class Range extends /* @__PURE__ */ inspectAsString(
 	 * satisfies the range when at least one comparator in the matching set
 	 * carries a prerelease on the same `major.minor.patch` tuple. This keeps
 	 * `^1.2.3` from unexpectedly matching `1.2.4-alpha`. A range parsed with
-	 * {@link Range.RangeOptions.includePrerelease} drops that rule and matches a
+	 * {@link Range.ParseOptions.includePrerelease} drops that rule and matches a
 	 * prerelease wherever its bounds contain one.
 	 */
 	test(version: SemVer.SemVer): boolean {
@@ -165,7 +165,7 @@ export class Range extends /* @__PURE__ */ inspectAsString(
 	 * @remarks
 	 * True when some set is empty or holds nothing but the any-version floor
 	 * `*` desugars to: `>=0.0.0`, or `>=0.0.0-0` for a range parsed with
-	 * {@link Range.RangeOptions.includePrerelease}. So `*`, `x`, the empty string,
+	 * {@link Range.ParseOptions.includePrerelease}. So `*`, `x`, the empty string,
 	 * `>=0.0.0` and `^1.0.0 || *` are any-version ranges, and `* <2.0.0` is
 	 * not. It does not mean every version satisfies the range: under the
 	 * default prerelease rule `*` still rejects `1.0.0-beta`, as in
@@ -202,7 +202,7 @@ export class Range extends /* @__PURE__ */ inspectAsString(
  * prints `a b || c d`.
  *
  * @remarks
- * The string form cannot carry {@link Range.RangeOptions.includePrerelease}, so
+ * The string form cannot carry {@link Range.ParseOptions.includePrerelease}, so
  * decoding always produces the default matching rule, and a range parsed
  * with `includePrerelease` does not survive an encode/decode round trip
  * through this codec — only its comparator sets do. Embed the class
@@ -252,13 +252,13 @@ export const FromString: Schema.Codec<Range, string> = Schema.String.pipe(
  * ```
  *
  * @param input - the range expression to parse
- * @param options - how the range treats prereleases; see {@link Range.RangeOptions}
+ * @param options - how the range treats prereleases; see {@link Range.ParseOptions}
  * @returns a `Result` succeeding with the parsed {@link Range.Range}, or failing
  * with {@link Range.InvalidRangeError}.
  *
  * @public
  */
-export function parseResult(input: string, options?: RangeOptions): Result.Result<Range, InvalidRangeError> {
+export function parseResult(input: string, options?: ParseOptions): Result.Result<Range, InvalidRangeError> {
 	const includePrerelease = options?.includePrerelease === true;
 	const result = parseRange(input, { includePrerelease });
 	if (!result.ok) {
@@ -296,13 +296,13 @@ export function parseResult(input: string, options?: RangeOptions): Result.Resul
  * ```
  *
  * @param input - the range expression to parse
- * @param options - how the range treats prereleases; see {@link Range.RangeOptions}
+ * @param options - how the range treats prereleases; see {@link Range.ParseOptions}
  * @returns the parsed {@link Range.Range}. Fails with {@link Range.InvalidRangeError}.
  *
  * @public
  */
 export const parse = Effect.fn("effected.semver.Range.parse")(
-	(input: string, options?: RangeOptions) => Effect.fromResult(parseResult(input, options)),
+	(input: string, options?: ParseOptions) => Effect.fromResult(parseResult(input, options)),
 	SpanSeal.seal,
 );
 
@@ -350,7 +350,7 @@ export const parse = Effect.fn("effected.semver.Range.parse")(
  * ```
  *
  * @param input - the range expression to parse
- * @param options - how the range treats prereleases; see {@link Range.RangeOptions}
+ * @param options - how the range treats prereleases; see {@link Range.ParseOptions}
  * @returns a `Result` succeeding with the comparator sets, or failing with
  * {@link Range.InvalidRangeError}.
  *
@@ -358,7 +358,7 @@ export const parse = Effect.fn("effected.semver.Range.parse")(
  */
 export function writtenSetsResult(
 	input: string,
-	options?: RangeOptions,
+	options?: ParseOptions,
 ): Result.Result<ReadonlyArray<ComparatorSet>, InvalidRangeError> {
 	const includePrerelease = options?.includePrerelease === true;
 	const result = parseRange(input, { includePrerelease });
@@ -388,13 +388,13 @@ export function writtenSetsResult(
  * ```
  *
  * @param input - the range expression to parse
- * @param options - how the range treats prereleases; see {@link Range.RangeOptions}
+ * @param options - how the range treats prereleases; see {@link Range.ParseOptions}
  * @returns the comparator sets. Fails with {@link Range.InvalidRangeError}.
  *
  * @public
  */
 export const writtenSets = Effect.fn("effected.semver.Range.writtenSets")(
-	(input: string, options?: RangeOptions) => Effect.fromResult(writtenSetsResult(input, options)),
+	(input: string, options?: ParseOptions) => Effect.fromResult(writtenSetsResult(input, options)),
 	SpanSeal.seal,
 );
 

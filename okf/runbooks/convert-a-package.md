@@ -27,10 +27,10 @@ sources:
     resource: ../measurements/leaf-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T17:28:05Z
+  at: 2026-12-29T18:13:52Z
 x-okfit-integrity:
   generated:
-    body: c6d0e5d514a4736a
+    body: 2fa347f8d531a8e3
 ---
 
 # Convert a package to one namespace per module
@@ -59,7 +59,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
 2. Write the table of names: every public name, its new name and the rule that gives it. Read every table of [the naming ruleset](../conventions/naming-ruleset.md), with [the new names](../conventions/naming-ruleset.md#new-names-for-each-retired-name) and [the modules that collide with an Effect root name](../conventions/naming-ruleset.md#modules-that-collide-with-an-effect-root-name). The ruleset outranks a plan or a brief that gives a different name: use the ruleset's and report the difference. Check these by hand, because no gate does:
 
-   - `Options` alone is for the options of the module's one main operation. A named operation takes `<Operation>Options`. The variants of one operation, such as `parse` and `parseResult`, count as one. A type that different operations share keeps its full name, and you report it: `RangeOptions` in `semver` is taken by `parse` and by `writtenSets`.
+   - `Options` alone is for the options of the module's one main operation. A named operation takes `<Operation>Options`. The variants of one operation, such as `parse` and `parseResult`, count as one. A type that several operations take is `Options` when it configures the main operation and the others accept the same bag, as `GlobPattern.Options` does, and otherwise `<Operation>Options` after the operation that defines it: `Range.ParseOptions` in `semver`, which `writtenSets` takes too. It never carries the module's prefix.
    - An error lives in the module that raises it, and is reached through that module. An error that several modules raise stays in the module that declares it. Make no module that holds only errors, and drop one the package has.
    - Every error class ends in `Error`: `XFailure` becomes `XError`, and a bare noun gains the suffix (`FactCycle` becomes `FactCycleError`). Its `_tag` changes with it.
    - The throwing twin of a function that returns a `Result` ends in `Unsafe`. This holds for instance methods too: `getOrThrow` beside a `get` that returns a `Result` is `getUnsafe`.
@@ -71,7 +71,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - A service key string and the `_tag` of a value that is not an error never change, even when the module or class is renamed. A change breaks at run time, with no type error, where two copies of a package meet.
    - A span name never changes in a conversion, even when the module that emits it moves or is renamed. Its `<Module>` part is the module's name when the span was added, so `effected.walker.Walker.confineRelative` stays although `Confine` emits it. Renaming a span breaks dashboards: do it on purpose, apart from a conversion, with its own ledger entry.
 
-   Where the ruleset has no clear row, keep the name and report it for the owner. The known cases are an options type shared by different operations, the module name for a `./node-sync` entry that exports plain ports, as `walker`'s does, and a function named like its module, such as `Descend.descend`.
+   Where the ruleset has no clear row, keep the name and report it for the owner. The known cases are the module name for a `./node-sync` entry that exports plain ports, as `walker`'s does, and a function named like its module, such as `Descend.descend`.
 
    Expected: a table with no name left out, and a list of names to report.
 
@@ -280,7 +280,7 @@ Either list, with `prototype`, is the `inherited` list of the codemod's table.
 
 **A name that an export now takes.** A static could not clash with an import, and an export does. Alias the import, whether it comes from Effect (`import * as EffectOrder from "effect/Order"` in `semver`'s `SemVer.ts`) or from `./internal/` (`writtenSets as toWrittenSets` in its `Range.ts`). For the type of a sibling module that a signature needs, use `import type * as Hmac`, as `crypto`'s `MessageDigest.ts` does. A public name that is also a global, such as `escape`, fails `noShadowRestrictedNames` once it is an `export function`: keep the name with an inline `biome-ignore` that gives the reason, as `glob`'s `GlobPattern.ts` does.
 
-**A second class with instances.** Only the class named after the module repeats the name. Any other class that is not an error drops the module's prefix, unless the short name is taken in its module or different operations share the type: `SemVerBump` is `SemVer.Bump`, and its thrown messages keep the old class name. An error class keeps the prefix: `StableJson.StableJsonError` ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)).
+**A second class with instances.** Only the class named after the module repeats the name. Any other class that is not an error drops the module's prefix, unless the short name is taken in its module: `SemVerBump` is `SemVer.Bump`, and its thrown messages keep the old class name. An error class keeps the prefix: `StableJson.StableJsonError` ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)).
 
 **A schema that is a constant.** A `const` with a type of the same name is named as a class is: `Sha256Hex.Sha256Hex`, `DriftDecision.DriftDecision`.
 
