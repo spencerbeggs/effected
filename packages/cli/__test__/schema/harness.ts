@@ -1,7 +1,6 @@
 // The command as `bin.ts` runs it, under `CliRuntime.main`, over an in-memory `Command.Environment`: argv through
 // `Stdio.layerTest`, one pinned memfs volume to read back, and an environment that never reads the host's.
-import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { SchemastoreConfig } from "@effected/schemastore";
 import { StoreDocument, defineConfig } from "@effected/schemastore";
 import type { FileSystem } from "effect";
@@ -97,8 +96,8 @@ export const environment = (
 	);
 
 export interface CliOptions {
-	readonly seed?: MemoryFileSystemSeed;
-	readonly faults?: MemoryFileSystemFaults;
+	readonly seed?: MemoryFileSystem.Seed;
+	readonly faults?: MemoryFileSystem.Faults;
 	readonly deps: SchemaCommandDeps;
 	readonly env?: Record<string, string>;
 	readonly ttys?: Ttys;

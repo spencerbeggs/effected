@@ -4,7 +4,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, FileSystem, Layer } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { denied } from "./helpers.js";
 
 describe("options.spies", () => {

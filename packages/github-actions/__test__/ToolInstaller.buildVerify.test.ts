@@ -5,8 +5,7 @@
 // layer runs over a memory volume with no subprocess.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Data, Effect, FileSystem, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
@@ -34,7 +33,7 @@ const serving = (body = "") => {
 };
 
 /** The live installer over a memory volume, and the volume's own `FileSystem` for a build to write with. */
-const live = (handle: MemoryFileSystemHandle, http = serving().layer) =>
+const live = (handle: MemoryFileSystem.Handle, http = serving().layer) =>
 	Layer.merge(
 		ToolInstaller.layer.pipe(
 			Layer.provide(
@@ -73,7 +72,7 @@ const building =
  * The caller's check, as the downstream's has it: passes when `lib/cov.js` reads `good`, fails `CheckFailed`
  * otherwise, and could not run at all when `cannotRun` says so. Records every entry it is handed.
  */
-const checking = (handle: MemoryFileSystemHandle, cannotRun: () => boolean = () => false) => {
+const checking = (handle: MemoryFileSystem.Handle, cannotRun: () => boolean = () => false) => {
 	const seen: Array<ToolEntry<undefined>> = [];
 	const verify = (entry: ToolEntry<undefined>) =>
 		Effect.gen(function* () {
@@ -89,7 +88,7 @@ const checking = (handle: MemoryFileSystemHandle, cannotRun: () => boolean = () 
 };
 
 /** Everything under the cache root but the entry's own tree: a `.staging-*` leftover shows here. */
-const outsideEntry = (handle: MemoryFileSystemHandle) =>
+const outsideEntry = (handle: MemoryFileSystem.Handle) =>
 	handle.volume.paths().filter((path) => !path.startsWith(`${ENTRY}/`) && path !== ENTRY);
 
 describe("ToolInstaller.provisionBuild naming neither a binary nor requires (live)", () => {

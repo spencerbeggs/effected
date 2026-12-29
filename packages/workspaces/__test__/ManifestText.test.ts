@@ -11,7 +11,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { PackageJsonSyntaxError } from "@effected/package-json";
 import { Cause, ConfigProvider, Effect, Exit, Layer, Path } from "effect";
 import { CatalogSet, WorkspaceRoot, WorkspaceRootNotFoundError } from "../src/index.js";

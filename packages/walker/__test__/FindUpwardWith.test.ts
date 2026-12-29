@@ -4,12 +4,11 @@
 // `FileSystem`, with chains from the Effect `ascend` forms.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, FileSystem, Option } from "effect";
 import { Walker } from "../src/Walker.js";
 
-const TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
+const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/repo/package.json": JSON.stringify({ name: "root" }),
 	"/repo/.git/HEAD": "ref",
 	// A malformed manifest between the start and the valid one: it must be climbed past.

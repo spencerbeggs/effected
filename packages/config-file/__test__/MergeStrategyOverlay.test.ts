@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
+import type * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { TomlLocalDate } from "@effected/toml";
 import { Effect, Layer, Option, Path, Schema } from "effect";
 import type { ConfigFileShape, ConfigValidationError } from "../src/ConfigFile.js";
@@ -44,7 +44,7 @@ const layerFor = (host: RecordingFs, strategy: MergeStrategy<Okfit> = MergeStrat
 
 /** Load or write okfit's pair under `strategy`, returning the result and the volume. */
 const runWith = <A, E>(
-	seed: MemoryFileSystemSeed,
+	seed: MemoryFileSystem.Seed,
 	strategy: MergeStrategy<Okfit>,
 	body: (cfg: ConfigFileShape<Okfit>) => Effect.Effect<A, E>,
 ) => {
@@ -55,13 +55,13 @@ const runWith = <A, E>(
 	}));
 };
 
-const run = <A, E>(seed: MemoryFileSystemSeed, body: (cfg: ConfigFileShape<Okfit>) => Effect.Effect<A, E>) =>
+const run = <A, E>(seed: MemoryFileSystem.Seed, body: (cfg: ConfigFileShape<Okfit>) => Effect.Effect<A, E>) =>
 	runWith(seed, MergeStrategy.overlay<Okfit>(), body);
 
 const highest = MergeStrategy.overlay<Okfit>({ newKeys: "highest" });
 const lowest = MergeStrategy.overlay<Okfit>({ newKeys: "lowest" });
 
-const failure = (seed: MemoryFileSystemSeed) =>
+const failure = (seed: MemoryFileSystem.Seed) =>
 	Effect.map(
 		run(seed, (cfg) => Effect.flip(cfg.load)),
 		({ result }) => result as ConfigValidationError,
@@ -384,7 +384,7 @@ describe("MergeStrategy.overlay newKeys", () => {
 });
 
 describe("ConfigResolver.localOverlay", () => {
-	const resolve = (seed: MemoryFileSystemSeed, target: string, infix?: string) =>
+	const resolve = (seed: MemoryFileSystem.Seed, target: string, infix?: string) =>
 		Effect.provide(
 			ConfigResolver.localOverlay(ConfigResolver.explicitPath(target), infix === undefined ? undefined : { infix })
 				.resolve,

@@ -1,7 +1,6 @@
 // `effected action init` as `bin.ts` runs it, under `CliRuntime.main`, over a pinned memfs volume.
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, PlatformError, Runtime } from "effect";
 import { TestConsole } from "effect/testing";
 import { run } from "../src/main.js";
@@ -13,11 +12,11 @@ const PLANNED = ["effected.toml", "action.yml", "src/main.ts", "src/program.ts",
 
 const cli = (
 	args: ReadonlyArray<string>,
-	files: MemoryFileSystemSeed = { "package.json": MANIFEST },
-	options: { readonly outside?: MemoryFileSystemSeed; readonly faults?: MemoryFileSystemFaults } = {},
+	files: MemoryFileSystem.Seed = { "package.json": MANIFEST },
+	options: { readonly outside?: MemoryFileSystem.Seed; readonly faults?: MemoryFileSystem.Faults } = {},
 ) =>
 	Effect.gen(function* () {
-		const seed: MemoryFileSystemSeed = Object.fromEntries(
+		const seed: MemoryFileSystem.Seed = Object.fromEntries(
 			Object.entries(files).map(([name, source]) => [`${CWD}/${name}`, source]),
 		);
 		const handle = yield* MemoryFileSystem.makeHandle(

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Exit, Fiber, Redacted, Result } from "effect";
 import { TestClock } from "effect/testing";

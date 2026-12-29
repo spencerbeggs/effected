@@ -4,7 +4,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Latch, Option, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 describe("watch calls WatchOptions.onReady — the port adaptation", () => {
 	it.effect("onReady fires once, and a write after it is delivered", () =>

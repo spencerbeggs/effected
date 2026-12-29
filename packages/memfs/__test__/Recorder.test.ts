@@ -6,7 +6,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { Scope } from "effect";
 import { Effect, FileSystem, Layer, PathFilter, Stream } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const seeded = { "/repo/a.txt": "a", "/repo/secret.txt": "s", "/repo/dir/b.txt": "b" };
 

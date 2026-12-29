@@ -12,7 +12,7 @@
 import nodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LocalExec, LocalExecError } from "@effected/commands";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option, Result } from "effect";
 import type { DetectedPackageManager, PackageManagerDetectionFailure, WorkspacesSyncOptions } from "../src/index.js";
 import {

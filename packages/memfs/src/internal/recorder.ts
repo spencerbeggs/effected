@@ -7,20 +7,13 @@
 // on `makeSpiesWith`, so the two cannot disagree on which members they spy.
 
 import type * as FileSystem from "effect/FileSystem";
-import type {
-	MemoryFileSystemCall,
-	MemoryFileSystemFaultMethod,
-	MemoryFileSystemOnCall,
-	MemoryFileSystemRecorder,
-	MemoryFileSystemRecorderOptions,
-	MemoryFileSystemSpies,
-} from "../MemoryFileSystem.js";
+import type * as MemoryFileSystem from "../MemoryFileSystem.js";
 
 // One path extractor per member. The mapped type is complete (no `?`), so a
 // member core adds to `FileSystem` later fails the typecheck here until it is
 // given one, rather than escaping the recording.
 type PathExtractors = {
-	readonly [Method in MemoryFileSystemFaultMethod]: (
+	readonly [Method in MemoryFileSystem.FaultMethod]: (
 		...args: Parameters<FileSystem.FileSystem[Method]>
 	) => ReadonlyArray<string>;
 };
@@ -80,28 +73,28 @@ const pathExtractors: PathExtractors = {
 type ErasedExtractor = (...args: ReadonlyArray<unknown>) => ReadonlyArray<string>;
 
 /** The path arguments among one call's arguments: what a recorded call's `paths` holds. */
-export const callPaths = (method: MemoryFileSystemFaultMethod, args: ReadonlyArray<unknown>): ReadonlyArray<string> =>
+export const callPaths = (method: MemoryFileSystem.FaultMethod, args: ReadonlyArray<unknown>): ReadonlyArray<string> =>
 	(pathExtractors[method] as ErasedExtractor)(...args);
 
 /** Every member the recorder spies, from its complete path table: every function-valued `FileSystem` member. */
-export const recordedMembers = Object.keys(pathExtractors) as ReadonlyArray<MemoryFileSystemFaultMethod>;
+export const recordedMembers = Object.keys(pathExtractors) as ReadonlyArray<MemoryFileSystem.FaultMethod>;
 
-export const makeSpiesWith = (onCall: MemoryFileSystemOnCall): MemoryFileSystemSpies => {
+export const makeSpiesWith = (onCall: MemoryFileSystem.OnCall): MemoryFileSystem.Spies => {
 	const spies: Record<string, (...args: ReadonlyArray<unknown>) => void> = {};
 	for (const method of recordedMembers) {
 		spies[method] = (...args) => {
 			onCall(method, callPaths(method, args), args);
 		};
 	}
-	return spies as MemoryFileSystemSpies;
+	return spies as MemoryFileSystem.Spies;
 };
 
-export const makeRecorder = (options?: MemoryFileSystemRecorderOptions): MemoryFileSystemRecorder => {
-	const calls: Array<MemoryFileSystemCall> = [];
+export const makeRecorder = (options?: MemoryFileSystem.RecorderOptions): MemoryFileSystem.Recorder => {
+	const calls: Array<MemoryFileSystem.Call> = [];
 	const onCall = options?.onCall;
 	const spies = makeSpiesWith((method, paths, args) => {
 		onCall?.(method, paths, args);
-		calls.push({ method, args, paths } as MemoryFileSystemCall);
+		calls.push({ method, args, paths } as MemoryFileSystem.Call);
 	});
 	return {
 		spies,

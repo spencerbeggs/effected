@@ -54,7 +54,7 @@ Nothing in it is hand-rolled. `ActionManifest` decodes `action.yml`,
 // __test__/unit/schema/manifest-sync.test.ts
 import { assert, describe, it } from "@effect/vitest";
 import { ActionInput, ActionManifest } from "@effected/github-actions";
-import { NodeSyncFileSystem } from "@effected/memfs/node-sync";
+import { NodeSyncFileSystem } from "@effected/memfs/node";
 import { Effect } from "effect";
 import { INPUT_NAMES, readInputs } from "../../../src/schema/inputs.js";
 import { OUTPUT_NAMES, emitOutputs } from "../../../src/schema/outputs.js";

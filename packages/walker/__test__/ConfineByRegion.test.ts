@@ -4,8 +4,7 @@
 
 import { posix, win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { Cause, Effect, Exit, Layer, Path, PlatformError, Result } from "effect";
 import type { ConfineRegion, RegionPath } from "../src/ConfineByRegion.js";
@@ -19,7 +18,7 @@ const link = MemoryFileSystem.symlink;
 const NUL = String.fromCodePoint(0);
 
 /** `/base/region` is mounted; `/base/region/inner` is mounted inside it. */
-const TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
+const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/outside/o.md": "",
 	"/base/own/secret.md": "",
 	"/base/own/into-region": link("../region/real"),
@@ -395,7 +394,7 @@ describe("the regions", () => {
 describe("the link limit", () => {
 	/** `/c/0 -> 1 -> ... -> n`, a plain file at the end. */
 	const chain = (count: number) => {
-		const seed: Record<string, MemoryFileSystemSeedEntry> = { [`/c/${count}`]: "" };
+		const seed: Record<string, MemoryFileSystem.SeedEntry> = { [`/c/${count}`]: "" };
 		for (let index = 0; index < count; index += 1) seed[`/c/${index}`] = link(String(index + 1));
 		return MemoryFileSystem.makeSync(seed);
 	};
@@ -523,7 +522,7 @@ const IDENTITIES: Readonly<Record<string, () => Identify>> = {
 };
 
 interface Layout {
-	readonly seed: Readonly<Record<string, MemoryFileSystemSeedEntry>>;
+	readonly seed: Readonly<Record<string, MemoryFileSystem.SeedEntry>>;
 	readonly regions: ReadonlyArray<ConfineRegion>;
 	/** Each target and its answer under true identities. */
 	readonly rows: ReadonlyArray<readonly [string, Outcome]>;

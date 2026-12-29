@@ -3,7 +3,7 @@
 // and the failure for a resolution that is not NotFound.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Option } from "effect";
 import type { GitRemoteForm } from "../src/GitRemote.js";
 import { GitRemote } from "../src/GitRemote.js";

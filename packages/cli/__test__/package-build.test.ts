@@ -3,8 +3,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
 import { JournalClosed, JournalNotFound, JournalWatcher, TerminalViolation } from "@effected/jsonl";
-import type { MemoryFileSystemHandle, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Effect, Exit, Fiber, Layer, Runtime, Stream } from "effect";
 import { TestClock, TestConsole } from "effect/testing";
 import { PackageRunError } from "../src/commands/package/errors.js";
@@ -27,7 +26,7 @@ const verdicts = (lines: ReadonlyArray<string>) =>
 
 const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 
-const workspace: MemoryFileSystemSeed = {
+const workspace: MemoryFileSystem.Seed = {
 	"/repo/package.json": JSON.stringify({ name: "root" }),
 	"/repo/pnpm-workspace.yaml": 'packages:\n  - "packages/*"\n',
 	[`${CWD}/package.json`]: JSON.stringify({ name: "@scope/a", version: "1.0.0" }),
@@ -58,7 +57,7 @@ const issuesOf = (
 };
 
 /** Every bundler side effect replaced; `diagnose` plays what the JS pass records. */
-const seamsFor = (handle: MemoryFileSystemHandle, diagnose: Diagnostics = () => {}, overrides: Seams = {}): Seams => ({
+const seamsFor = (handle: MemoryFileSystem.Handle, diagnose: Diagnostics = () => {}, overrides: Seams = {}): Seams => ({
 	readPackageJson: () => ({ name: "@scope/a", version: "1.0.0", exports: { ".": "./src/index.ts" } }),
 	readTsconfigJsx: () => ({}),
 	writeTsconfig: () => "/fake/tsconfig.json",
@@ -78,10 +77,10 @@ const seamsFor = (handle: MemoryFileSystemHandle, diagnose: Diagnostics = () => 
 const cli = (
 	args: ReadonlyArray<string>,
 	options: {
-		readonly seed?: MemoryFileSystemSeed;
+		readonly seed?: MemoryFileSystem.Seed;
 		readonly env?: Record<string, string>;
 		readonly diagnose?: Diagnostics;
-		readonly seams?: Seams | ((handle: MemoryFileSystemHandle) => Seams);
+		readonly seams?: Seams | ((handle: MemoryFileSystem.Handle) => Seams);
 		readonly deps?: Partial<PackageCommandDeps>;
 	} = {},
 ) =>
@@ -606,16 +605,16 @@ const until = (done: () => boolean, what: string) =>
 	});
 
 /** The workspace with a source file, so the package has a `src` directory to watch. */
-const watchedPackage: MemoryFileSystemSeed = { ...workspace, [`${CWD}/src/index.ts`]: "export {};\n" };
+const watchedPackage: MemoryFileSystem.Seed = { ...workspace, [`${CWD}/src/index.ts`]: "export {};\n" };
 
 /** `package build --watch` forked over a manual-events volume, with its output read on demand. */
 const watching = (
 	args: ReadonlyArray<string>,
 	options: {
-		readonly seed?: MemoryFileSystemSeed;
+		readonly seed?: MemoryFileSystem.Seed;
 		readonly env?: Record<string, string>;
 		readonly diagnose?: Diagnostics;
-		readonly seams?: (handle: MemoryFileSystemHandle) => Seams;
+		readonly seams?: (handle: MemoryFileSystem.Handle) => Seams;
 		/** How many watches to wait for: the package, `/repo`, and one per top-level directory of the package. */
 		readonly watchers?: number;
 	} = {},

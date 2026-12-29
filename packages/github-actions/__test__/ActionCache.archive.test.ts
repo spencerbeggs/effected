@@ -2,7 +2,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
 import type { SpawnScript } from "@effected/commands";
 import { ScriptedSpawner } from "@effected/commands";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
 import { FetchHttpClient } from "effect/http";
 import type { ActionCacheError, FileBlobTransfer } from "../src/index.js";

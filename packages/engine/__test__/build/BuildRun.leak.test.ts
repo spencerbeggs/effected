@@ -8,8 +8,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { BundlerSeams } from "@effected/bundler";
 import { flattenIssues, serializeIssues } from "@effected/bundler";
 import { JournalWatcher } from "@effected/jsonl";
-import type { MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Stream, Tracer } from "effect";
 import { BuildRun } from "../../src/build/BuildRun.js";
 import { BuildRunResult } from "../../src/build/BuildRunResult.js";
@@ -41,7 +40,7 @@ const commandFailure = () =>
 		messageWithOutput: () => `Command "node replay-pnpmfile.cjs" failed (exit 1):\n${MARK}`,
 	});
 
-const seamsFor = (handle: MemoryFileSystemHandle, thrown: unknown): Partial<BundlerSeams> => ({
+const seamsFor = (handle: MemoryFileSystem.Handle, thrown: unknown): Partial<BundlerSeams> => ({
 	readPackageJson: () => ({ name: "@scope/a", version: "1.0.0", exports: { ".": "./src/index.ts" } }),
 	readTsconfigJsx: () => ({}),
 	writeTsconfig: () => "/fake/tsconfig.json",

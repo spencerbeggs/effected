@@ -2,8 +2,7 @@
 // the steps a crash can interrupt.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaults } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Deferred, Effect, Fiber, Layer, Path, PlatformError } from "effect";
 import { AtomicDirectory } from "../src/index.js";
 
@@ -13,7 +12,7 @@ const OLD = "/cache/.pkg.old";
 
 const volume = (
 	seed: Record<string, string | ReturnType<typeof MemoryFileSystem.directory>>,
-	faults?: MemoryFileSystemFaults,
+	faults?: MemoryFileSystem.Faults,
 ) => Layer.merge(MemoryFileSystem.layerWith(seed, faults === undefined ? {} : { faults }), Path.layer);
 
 const failure = (method: string, path: string) =>

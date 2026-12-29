@@ -16,7 +16,7 @@ import {
 	EncryptedCodecKey,
 	JsonCodec,
 } from "@effected/config-file";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { AppDirs, CurrentPlatform, Xdg, XdgPaths } from "@effected/xdg";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Path, Schema } from "effect";

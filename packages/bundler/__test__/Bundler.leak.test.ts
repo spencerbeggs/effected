@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { CatalogAssemblyError, DependencyResolutionError } from "@effected/npm";
 import { Cause, Effect, Exit, Option, Schema, Tracer } from "effect";
 import { Bundler } from "../src/Bundler.js";

@@ -2,7 +2,7 @@ import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import type { ScriptResult } from "@effected/commands";
 import { LocalExec, ScriptedSpawner } from "@effected/commands";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
 import { PackagePublish } from "../src/PackagePublish.js";

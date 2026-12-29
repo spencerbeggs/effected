@@ -5,8 +5,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, Layer, PlatformError, Semaphore } from "effect";
-import type { MemoryFileSystemFaults } from "../src/index.js";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const seeded = { "/repo/a.txt": "a", "/repo/b.txt": "b" };
 
@@ -120,7 +119,7 @@ describe("MemoryFileSystem.gate", () => {
 
 	it.effect("a gate on a derived member runs, once released, through the fault on its core member", () => {
 		const gate = MemoryFileSystem.gate();
-		const faults: MemoryFileSystemFaults = {
+		const faults: MemoryFileSystem.Faults = {
 			readFileString: gate,
 			readFile: MemoryFileSystem.failTimes(1, busy("/repo/a.txt")),
 		};
@@ -177,7 +176,7 @@ describe("MemoryFileSystem.gate", () => {
 
 	it.effect("a gate on a lazy member is a wiring bug: RangeError at construction", () =>
 		Effect.gen(function* () {
-			const faults = { stream: MemoryFileSystem.gate() } as unknown as MemoryFileSystemFaults;
+			const faults = { stream: MemoryFileSystem.gate() } as unknown as MemoryFileSystem.Faults;
 			const exit = yield* Effect.exit(MemoryFileSystem.makeWith(seeded, { faults }));
 			assert.isTrue(Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof RangeError);
 		}),

@@ -20,10 +20,10 @@ sources:
     last_modified: 2026-10-26T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-27T13:22:20Z
+  at: 2026-12-29T02:59:23Z
 x-okfit-integrity:
   generated:
-    body: 738f3bcf43b3b742
+    body: c3545060ff660947
   verified:
     by: human:spencer
     at: 2026-10-29T00:43:21Z
@@ -38,7 +38,7 @@ verified:
 ## Context
 
 The hermetic control plane used to be `App.layerTest` on the root entry.
-Its output names `MemoryFileSystemVolume`, so `@effected/memfs` was a
+Its output names `MemoryFileSystem.Volume`, so `@effected/memfs` was a
 required runtime peer, and every production importer of `App` evaluated a
 test filesystem it never used: an unbundled Node consumer has no
 tree-shaker (see [a second published entrypoint is a measured

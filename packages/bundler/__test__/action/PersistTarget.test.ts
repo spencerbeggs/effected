@@ -1,8 +1,7 @@
 // node:path's win32 is allowed here only to build a win32 Path service, so the Windows spelling runs on any host.
 import { win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Path, Result, Schema } from "effect";
 import { ActionConfig, PersistPathError, PersistTarget, ResolvedPersist } from "../../src/index.js";
@@ -35,7 +34,7 @@ interface Platform {
 	readonly name: string;
 	/** A POSIX test path in this platform's spelling. */
 	readonly native: (posix: string) => string;
-	readonly layer: (seed: MemoryFileSystemSeed) => Layer.Layer<FileSystem.FileSystem | Path.Path>;
+	readonly layer: (seed: MemoryFileSystem.Seed) => Layer.Layer<FileSystem.FileSystem | Path.Path>;
 }
 
 const posix: Platform = {
@@ -72,7 +71,7 @@ const windows: Platform = {
 		),
 };
 
-const seed: MemoryFileSystemSeed = {
+const seed: MemoryFileSystem.Seed = {
 	"/ws/pnpm-workspace.yaml": "",
 	"/ws/actions/one/package.json": "{}",
 	"/ws/actions/two/package.json": "{}",
@@ -217,7 +216,7 @@ for (const platform of [posix, windows]) {
 }
 
 describe("PersistTarget.resolve through a symlinked ancestor", () => {
-	const resolveOver = (extra: MemoryFileSystemSeed, persistLocal: unknown = { base: "workspace" }) =>
+	const resolveOver = (extra: MemoryFileSystem.Seed, persistLocal: unknown = { base: "workspace" }) =>
 		PersistTarget.resolve(configOf(persistLocal), { cwd: "/ws/actions/one", root: "/ws" }).pipe(
 			Effect.provide(posix.layer({ ...seed, ...extra })),
 			Effect.result,

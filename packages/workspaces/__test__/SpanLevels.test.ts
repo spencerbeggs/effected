@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Layer, Path, Tracer } from "effect";
 import { SourceBoundary } from "../src/testing.js";

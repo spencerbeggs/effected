@@ -1,5 +1,5 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path, PlatformError } from "effect";
 import { PathContainment } from "../src/PathContainment.js";
 

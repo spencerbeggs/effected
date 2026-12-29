@@ -1,7 +1,7 @@
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/report/issues-artifact.test.ts on 2026-11-06
 import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, PlatformError } from "effect";
 import { flattenIssues, serializeIssues, writeIssuesArtifact } from "../../src/report/issues-artifact.js";
 import { BuildReport, DiagnosticEntry, ReportTimings, TargetGroupReport } from "../../src/report/schema.js";

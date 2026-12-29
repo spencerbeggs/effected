@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { JournalWatcher } from "@effected/jsonl";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, Option, PlatformError, Stream } from "effect";
 import { BuildJournal, IssueJournal } from "../../src/journal/BuildJournal.js";
 import type { BuildIssues, PlainDiagnostic } from "../../src/report/issues-artifact.js";

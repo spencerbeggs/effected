@@ -6,8 +6,7 @@
 // as the kernel does.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaults, MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Logger, PlatformError } from "effect";
 import { HttpClient } from "effect/http";
@@ -27,7 +26,7 @@ const goModuleCache = (under: string) => ({
 });
 
 /** The live installer over a memory volume, with no network and no subprocess. */
-const live = (handle: MemoryFileSystemHandle) =>
+const live = (handle: MemoryFileSystem.Handle) =>
 	ToolInstaller.layer.pipe(
 		Layer.provide(
 			Layer.mergeAll(
@@ -64,7 +63,7 @@ const denied = (method: string, pathOrDescriptor: string) =>
 /** The directory permission rule, and a `remove` that always refuses the paths `refused` picks, chmod or not. */
 const refusing =
 	(refused: (target: string) => boolean) =>
-	(base: FileSystem.FileSystem): MemoryFileSystemFaults => {
+	(base: FileSystem.FileSystem): MemoryFileSystem.Faults => {
 		// The permission rule over `base`, for the calls `refused` lets through.
 		const permitted = MemoryFileSystem.makeFaulty(base, MemoryFileSystem.directoryWritePermission);
 		return {
@@ -75,7 +74,7 @@ const refusing =
 	};
 
 /** Every `.staging-*` directory directly under the cache root. */
-const staging = (handle: MemoryFileSystemHandle) =>
+const staging = (handle: MemoryFileSystem.Handle) =>
 	(handle.volume.readDirectory(ROOT) ?? [])
 		.filter((name) => name.startsWith(".staging-"))
 		.map((name) => `${ROOT}/${name}`);

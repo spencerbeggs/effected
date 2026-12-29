@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SchemastoreVersion, defineConfig, isSchemastoreConfig } from "@effected/schemastore";
 import { Effect, Layer, Option, Path, Schema } from "effect";
 import { ConfigLoader, ConfigNotFoundError, SchemastoreConfigLoadError } from "../../src/schema/ConfigLoader.js";

@@ -15,7 +15,7 @@ import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { ScriptedSpawner } from "@effected/commands";
 import type { GitShape } from "@effected/git";
 import { Git, GitCommandError } from "@effected/git";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Layer, Logger, Option, Path, Redacted, References, Schedule, Schema, Tracer } from "effect";
 import { TestConsole } from "effect/testing";
 import { ActionEnvironment } from "../../src/ActionEnvironment.js";

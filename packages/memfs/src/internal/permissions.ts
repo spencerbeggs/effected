@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import type * as PlatformError from "effect/PlatformError";
-import type { MemoryFileSystemFaultHandlers } from "../MemoryFileSystem.js";
+import type * as MemoryFileSystem from "../MemoryFileSystem.js";
 import { errnoError } from "./errno.js";
 import { lexicallyNormalized } from "./lexical.js";
 
@@ -38,7 +38,7 @@ const creates = (flag: string): boolean => /[wa]/.test(flag);
  *
  * @internal
  */
-export const directoryWriteFaults = (base: FileSystem.FileSystem): MemoryFileSystemFaultHandlers => {
+export const directoryWriteFaults = (base: FileSystem.FileSystem): MemoryFileSystem.FaultHandlers => {
 	/** Whether an entry is at `path`, a link counting as one: any failure is "no", and the real call answers it. */
 	const present = (path: string): Effect.Effect<boolean> => Effect.map(Effect.option(base.lstat(path)), Option.isSome);
 

@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Console, Effect, Exit, Layer, Path, Queue, Runtime, Stdio, Terminal } from "effect";
 import { CliConfig, Command, GlobalFlag, Prompt } from "effect/cli";
 import type { CliEnvOptions } from "../src/index.js";

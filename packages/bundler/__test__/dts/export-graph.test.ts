@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect } from "effect";
 import type { EntryExports } from "../../src/dts/export-graph.js";
 import { NAMESPACE_LOCAL, entriesToModel, makeExportGraph, ownSpecifiersOf } from "../../src/dts/export-graph.js";

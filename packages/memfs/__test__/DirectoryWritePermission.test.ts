@@ -5,8 +5,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, PlatformError } from "effect";
-import type { MemoryFileSystemFaultHandlers } from "../src/index.js";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { directoryWriteSuite } from "./DirectoryWriteContract.js";
 import { denied } from "./helpers.js";
 
@@ -147,7 +146,7 @@ describe("MemoryFileSystem.directoryWritePermission", () => {
 				MemoryFileSystem.layerWith(
 					{ ...locked, "/open/busy": "b", "/open/free": "f" },
 					{
-						faults: (base): MemoryFileSystemFaultHandlers => {
+						faults: (base): MemoryFileSystem.FaultHandlers => {
 							const rule = MemoryFileSystem.directoryWritePermission(base);
 							return {
 								...rule,

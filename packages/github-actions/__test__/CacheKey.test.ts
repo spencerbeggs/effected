@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { StableJson } from "@effected/crypto";
-import type { MemoryFileSystemOptions, MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Option, Path, Result, Schema } from "effect";
 import { systemError } from "effect/PlatformError";
@@ -519,7 +518,7 @@ describe("CacheKey", () => {
 		// here is a stubbed directory listing asserting only the stub.
 		const WORKSPACE = "/ws";
 		const SEALED = "/ws/sealed/pnpm-lock.yaml";
-		const TREE: Record<string, MemoryFileSystemSeedEntry> = {
+		const TREE: Record<string, MemoryFileSystem.SeedEntry> = {
 			"/ws/pnpm-lock.yaml": "lock\n",
 			"/ws/packages/a/pnpm-lock.yaml": "inner\n",
 			"/ws/node_modules/dep/pnpm-lock.yaml": "vendored\n",
@@ -528,8 +527,8 @@ describe("CacheKey", () => {
 
 		const walking = <A, E>(
 			use: (root: string) => Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-			extra: Record<string, MemoryFileSystemSeedEntry> = {},
-			options: MemoryFileSystemOptions = {},
+			extra: Record<string, MemoryFileSystem.SeedEntry> = {},
+			options: MemoryFileSystem.Options = {},
 		) =>
 			use(WORKSPACE).pipe(
 				Effect.provide(Layer.mergeAll(MemoryFileSystem.layerWith({ ...TREE, ...extra }, options), Path.layer)),
@@ -558,7 +557,7 @@ describe("CacheKey", () => {
 		// The volume is seeded under the real working directory, because that is
 		// what core's `path.resolve` resolves a relative path against.
 		const cwd = process.cwd();
-		const underCwd: Record<string, MemoryFileSystemSeedEntry> = {
+		const underCwd: Record<string, MemoryFileSystem.SeedEntry> = {
 			[`${cwd}/ws/pnpm-lock.yaml`]: "lock\n",
 			[`${cwd}/ws/packages/a/pnpm-lock.yaml`]: "inner\n",
 			[`${cwd}/ws/node_modules/dep/pnpm-lock.yaml`]: "vendored\n",
@@ -765,7 +764,7 @@ describe("CacheKey", () => {
 		// the fixture is byte-identical across platforms. (A Windows tmpdir
 		// path mixed into memfs seeds produced spellings the volume's symlink
 		// resolver never matched, so the links silently read as dangling.)
-		const seed: Record<string, MemoryFileSystemSeedEntry> = {
+		const seed: Record<string, MemoryFileSystem.SeedEntry> = {
 			"/repo/src/a.ts": "alpha\n",
 			"/repo/shared/inner.ts": "inner\n",
 			"/repo/src/one": MemoryFileSystem.symlink("/repo/shared"),

@@ -4,7 +4,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, FileSystem, Sink, Stream } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const functionMembers = (service: object): ReadonlyArray<string> =>
 	Object.keys(service)

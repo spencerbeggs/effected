@@ -2,15 +2,14 @@
 // opens anything: a memory volume that answers as that adapter does.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, PlatformError } from "effect";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/root/a.bin";
 const confined = AtomicFile.readBytes(TARGET, { maxBytes: 100, confineTo: "/root" });
 
-const windows = (seed: MemoryFileSystemSeed, faults: MemoryFileSystemFaultsFactory = () => ({})) =>
+const windows = (seed: MemoryFileSystem.Seed, faults: MemoryFileSystem.FaultsFactory = () => ({})) =>
 	MemoryFileSystem.layerFaulty(() => ({
 		open: (_path, options) =>
 			options?.noFollow === true

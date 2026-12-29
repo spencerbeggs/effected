@@ -6,8 +6,7 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Sha256Hex } from "@effected/crypto";
-import type { MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Data, Deferred, Effect, Exit, Fiber, FileSystem, Layer, Logger, PlatformError, Schema, Tracer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
@@ -34,7 +33,7 @@ const serving = () => {
 };
 
 /** The live installer over a memory volume, and the volume's own `FileSystem` for a build to write with. */
-const live = (handle: MemoryFileSystemHandle, http = serving().layer) =>
+const live = (handle: MemoryFileSystem.Handle, http = serving().layer) =>
 	Layer.merge(
 		ToolInstaller.layer.pipe(
 			Layer.provide(
@@ -65,7 +64,7 @@ const installing =
 		});
 
 /** Everything under the cache root but the entry's own tree: a `.staging-*` leftover would show here. */
-const outsideEntry = (handle: MemoryFileSystemHandle) =>
+const outsideEntry = (handle: MemoryFileSystem.Handle) =>
 	handle.volume.paths().filter((path) => !path.startsWith(`${ENTRY}/`));
 
 const modeOf = (path: string) =>
@@ -90,7 +89,7 @@ const denied = (method: string, pathOrDescriptor: string) =>
 	PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method, pathOrDescriptor });
 
 /** Every `.staging-*` directory directly under the cache root: where a rollback that failed leaves an old entry. */
-const strandedEntries = (handle: MemoryFileSystemHandle) =>
+const strandedEntries = (handle: MemoryFileSystem.Handle) =>
 	(handle.volume.readDirectory(ROOT) ?? [])
 		.filter((name) => name.startsWith(".staging-"))
 		.map((name) => `${ROOT}/${name}`);

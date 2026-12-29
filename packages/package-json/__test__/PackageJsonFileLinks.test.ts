@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path } from "effect";
 import { Package } from "../src/Package.js";
 import type { PackageJsonFileShape } from "../src/PackageJsonFile.js";

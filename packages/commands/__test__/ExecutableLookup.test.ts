@@ -14,8 +14,7 @@ import { dirname, join } from "node:path";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import { Effect, FileSystem, Layer, Option, PlatformError } from "effect";
 import type { ExecutableSearch } from "../src/ExecutableLookup.js";
@@ -34,7 +33,7 @@ const plain = (search: ExecutableSearch) => ({
 type Faults = NonNullable<Parameters<typeof MemoryFileSystem.layerWithPath>[1]>["faults"];
 
 const find = (
-	seed: Readonly<Record<string, MemoryFileSystemSeedEntry>>,
+	seed: Readonly<Record<string, MemoryFileSystem.SeedEntry>>,
 	PATH: string,
 	exclude: ReadonlyArray<string> = [],
 	faults: Faults = {},
@@ -223,7 +222,7 @@ describe("ExecutableLookup.find", () => {
 
 describe("ExecutableLookup.find on Windows", () => {
 	/** The memory volume under `/C:/…`, read and answered in win32 spellings, as a Windows `FileSystem` is. */
-	const win32 = (seed: Readonly<Record<string, MemoryFileSystemSeedEntry>>) => {
+	const win32 = (seed: Readonly<Record<string, MemoryFileSystem.SeedEntry>>) => {
 		const inner = (path: string) => `/${path.replaceAll("\\", "/")}`;
 		const outer = (path: string) => (path === "/C:" ? "C:\\" : path.slice(1).replaceAll("/", "\\"));
 		const files = Layer.effect(

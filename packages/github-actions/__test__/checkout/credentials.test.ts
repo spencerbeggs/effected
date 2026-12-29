@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, FileSystem, Layer, Option, Path, PlatformError, Schema } from "effect";
 import { CredentialRecord, includeIfKeys, temporaryGlobalConfig } from "../../src/internal/checkout/credentials.js";
 

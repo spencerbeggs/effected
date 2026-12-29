@@ -2,12 +2,11 @@
 // a failure there says that the target already holds the new content.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, PlatformError } from "effect";
 import { AtomicFile } from "../src/index.js";
 
-const seed: MemoryFileSystemSeed = {
+const seed: MemoryFileSystem.Seed = {
 	"/work/a.json": "old",
 	"/other/real.json": "old",
 	"/work/link.json": MemoryFileSystem.symlink("/other/real.json"),
@@ -23,7 +22,7 @@ const recording = (failing?: {
 	readonly sync?: PlatformError.PlatformError;
 }) => {
 	const calls: Array<string> = [];
-	const faults: MemoryFileSystemFaultsFactory = (base) => ({
+	const faults: MemoryFileSystem.FaultsFactory = (base) => ({
 		rename: (_from, to) => {
 			calls.push(`rename ${to}`);
 			return undefined;

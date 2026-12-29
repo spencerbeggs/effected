@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect } from "effect";
 import { BuildConfigError } from "../../src/errors.js";
 import { copyPublicDir } from "../../src/passes/sync-public.js";
@@ -15,7 +14,7 @@ const src = join(root, "public");
 const out = join(root, "out", "pkg");
 
 /** A volume holding `seed` and an existing (empty) out dir, and the copy run over it. */
-const copy = (seed: MemoryFileSystemSeed, source: string = src) => {
+const copy = (seed: MemoryFileSystem.Seed, source: string = src) => {
 	const handle = MemoryFileSystem.makeSync({ [out]: MemoryFileSystem.directory(), ...seed });
 	return Effect.as(copyPublicDir(source, out).pipe(Effect.provide(handle.layer)), handle.volume);
 };

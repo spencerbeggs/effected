@@ -1,6 +1,5 @@
 // One machine for the store's tests: a disk and a keychain in memory, and the stores on them.
-import type { MemoryFileSystemOptions, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Context, Effect, Layer, Path, Redacted } from "effect";
 import { Aead, Digest, SecureRandom } from "effect/crypto";
 import { Platform } from "../../src/internal/platform.js";
@@ -40,8 +39,8 @@ export type FileLayer = "layer" | "layerFile" | "layerKeychain";
 
 export const makeMachine = (
 	platform = "linux",
-	seed: MemoryFileSystemSeed = {},
-	options?: Omit<MemoryFileSystemOptions, "root">,
+	seed: MemoryFileSystem.Seed = {},
+	options?: Omit<MemoryFileSystem.Options, "root">,
 ) =>
 	Effect.gen(function* () {
 		const disk = yield* MemoryFileSystem.makeHandle(seed, options);

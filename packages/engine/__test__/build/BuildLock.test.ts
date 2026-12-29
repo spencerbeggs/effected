@@ -3,8 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Deferred, Effect, Exit, Fiber, Option, Path, Ref } from "effect";
 import type { BuildLockHolder, BuildLockOptions } from "../../src/build/BuildLock.js";
 import { BuildLockTimeoutError, acquireBuildLock, buildLockPath } from "../../src/build/BuildLock.js";
@@ -19,7 +18,7 @@ const holderText = (pid: number) => JSON.stringify({ pid, startedAt: "2026-11-10
 
 /** Holds the lock until `release` completes, signalling `held` once it is taken. */
 const holdUntil = (
-	handle: MemoryFileSystemHandle,
+	handle: MemoryFileSystem.Handle,
 	options: BuildLockOptions,
 	held: Deferred.Deferred<void>,
 	release: Deferred.Deferred<void>,

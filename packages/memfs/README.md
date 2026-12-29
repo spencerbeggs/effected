@@ -35,6 +35,8 @@ Requires Node.js >=24.11.0. `effect` v4 is a peer dependency; the package itself
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 
+`MemoryFileSystem` is a module: take it as a namespace from `@effected/memfs`, as the examples below do, or take its members from `@effected/memfs/MemoryFileSystem`. Its types are `MemoryFileSystem.Seed`, `MemoryFileSystem.Handle` and so on. Rolldown drops the members you do not use from a root import. Under esbuild, import the module subpath: a root import keeps every member.
+
 ## Seeding
 
 A seed maps absolute paths to entries. Plain `string`/`Uint8Array` values are file contents; the tagged helpers let one literal describe a whole tree — empty directories, symlinks, initial permission modes and owners:
@@ -531,7 +533,7 @@ A suite moved onto memfs from `mkdtemp` directories or a hand-written `FileSyste
 - **A faulted path must exist in the seed.** A fault denying `exists`, `stat` or `access` on a path the seed never created can prove nothing: disarmed, the honest answer is `false` or `NotFound`, and code that folds every probe failure into "absent" (a discovery walk, an upward search) answers the same either way, so the test passes whether or not the fault fired. Seed the path as a real entry, then fault it, and check the test fails once the fault is removed.
 - **Spy counts can rise.** A spy on a core member also sees the derived members built on it — see [Spying on calls](#spying-on-calls).
 - **Separate provides are separate volumes.** Writes made under one `Effect.provide` are invisible to the next — see [Sharing a volume across tests](#sharing-a-volume-across-tests).
-- **`NodeSyncFileSystem.exists` can fail.** Coming from an `existsSync`-based bridge, which swallows every error and answers `false`, note that node-sync derives `exists` from `access`, exactly as core's `FileSystem.make` and the node adapter do: `NotFound` answers `false`, and any other error (`EACCES`, `ENOTDIR` through a file, a NUL byte) fails typed.
+- **`NodeSyncFileSystem.exists` can fail.** Coming from an `existsSync`-based bridge, which swallows every error and answers `false`, note that `NodeSyncFileSystem` derives `exists` from `access`, exactly as core's `FileSystem.make` and the node adapter do: `NotFound` answers `false`, and any other error (`EACCES`, `ENOTDIR` through a file, a NUL byte) fails typed.
 
 ## What the volume does not see
 
@@ -543,12 +545,12 @@ memfs implements one thing: Effect's `FileSystem` service. It installs no hooks,
 - **The current working directory.** The volume models no process cwd. Relative paths resolve from the virtual root `/`, so `"tmp/x"` means `/tmp/x` here and something else on a host filesystem. Seed and address paths absolutely, and pass the base directory into code under test rather than letting it read `process.cwd()`, which leaves the volume's model silently.
 - **The platform.** memfs virtualizes the filesystem, not the platform: code reading `process.platform` (for example `@effected/xdg`'s `AppDirs`) still branches on the host; see `@effected/xdg`'s Testing section.
 
-## Reading the real disk synchronously: node-sync
+## Reading the real disk synchronously
 
-`@effected/memfs/node-sync` is the one module in this package that touches the real disk, and the only one importing `node:*` — the main entry imports nothing from it. `NodeSyncFileSystem` is a read-only, synchronous `FileSystem` over `node:fs`'s sync API, for a program that must run under `Effect.runSync` — a config loader called from a synchronous entry point — yet still takes `FileSystem` from context:
+`@effected/memfs/node` is the one module in this package that touches the real disk, and the only one importing `node:*` — the main entry imports nothing from it. `NodeSyncFileSystem`, from that entry, is a read-only, synchronous `FileSystem` over `node:fs`'s sync API, for a program that must run under `Effect.runSync` — a config loader called from a synchronous entry point — yet still takes `FileSystem` from context:
 
 ```ts
-import { NodeSyncFileSystem } from "@effected/memfs/node-sync";
+import { NodeSyncFileSystem } from "@effected/memfs/node";
 import { Effect, FileSystem } from "effect";
 
 const program = Effect.gen(function* () {

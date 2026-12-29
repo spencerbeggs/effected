@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Result } from "effect";
 import type { DescendOptions } from "../../src/Descend.js";
 

@@ -7,15 +7,14 @@
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, Option, PlatformError, Result } from "effect";
 import type { DescendOptions } from "../src/Descend.js";
 import { DescendError, descend, descendEntries } from "../src/Descend.js";
 import type { WalkerSyncFileSystem } from "../src/DescendSync.js";
 import { descendEntriesSync, descendSync } from "../src/DescendSync.js";
 
-const TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
+const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/repo/package.json": "{}",
 	"/repo/readme.md": "",
 	"/repo/.env.ts": "",

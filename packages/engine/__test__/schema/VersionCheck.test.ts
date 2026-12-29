@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { HostedSchema, SchemastoreVersion, defineConfig } from "@effected/schemastore";
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import type { SchemaProgress, SchemaRunInput } from "../../src/schema/SchemaRun.js";
@@ -38,7 +37,7 @@ const withForeign = (version: string) =>
 		schemas: { app: { schema: Fixture, hosted: foreignHosted(version) } },
 	});
 
-const volume = (seed: MemoryFileSystemSeed = {}) =>
+const volume = (seed: MemoryFileSystem.Seed = {}) =>
 	Layer.merge(Path.layer, MemoryFileSystem.layerWith({ "/repo/schemastore.config.ts": "", ...seed }));
 
 const input = (versionMismatch: SchemaRunInput["versionMismatch"]): SchemaRunInput => ({

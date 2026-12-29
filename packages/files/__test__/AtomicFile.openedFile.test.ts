@@ -6,8 +6,7 @@
 // a real disk are in `integration/opened-file.int.test.ts`.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSpies } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { Path } from "effect";
 import { Effect, FileSystem, Layer, Option } from "effect";
 import { AtomicFile } from "../src/index.js";
@@ -25,7 +24,7 @@ const resolve = { confineTo: ROOT, links: "resolve" } as const;
  */
 const swapped = (twice = false, races = 1) => {
 	const state = { raced: 0 };
-	const faults: MemoryFileSystemFaultsFactory = (base) => {
+	const faults: MemoryFileSystem.FaultsFactory = (base) => {
 		const linked = <A, E, R>(call: Effect.Effect<A, E, R>) =>
 			Effect.acquireUseRelease(
 				Effect.andThen(base.rename("/root/sub", "/root/aside"), base.symlink("/outside", "/root/sub")),
@@ -340,7 +339,7 @@ describe("the opened file and the one at its path", () => {
 		const answering = (
 			opened: (info: FileSystem.File.Info) => FileSystem.File.Info,
 			named: (info: FileSystem.File.Info) => FileSystem.File.Info,
-			spies: MemoryFileSystemSpies = {},
+			spies: MemoryFileSystem.Spies = {},
 		) =>
 			MemoryFileSystem.layerWithPath(seed, {
 				spies,

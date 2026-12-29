@@ -22,7 +22,7 @@ assertion runs, how to fault it, and the traps that make a memfs test lie.
 | Drive watch events yourself | `watchEvents: "manual"` on `makeHandle`/`makeSync`, then `handle.emit(path, event)`; `handle.watcherCount()` |
 | A port driven by a win32 path implementation | `syncFileSystem(volume, { pathStyle: "win32" })` (or `promisesFileSystem`); seed under `/C:/…` |
 | The code also needs `Path` | `MemoryFileSystem.layerWithPath(seed, options)` — `layerWith` plus core's `Path.layer` |
-| Code must read the REAL disk under `Effect.runSync` | `NodeSyncFileSystem.layer` from `@effected/memfs/node-sync` — production code, not a double |
+| Code must read the REAL disk under `Effect.runSync` | `NodeSyncFileSystem.layer` from `@effected/memfs/node` — production code, not a double |
 
 Every memory layer (`layer`, `layerWith`, `handle.layer`) publishes
 `MemoryFileSystem.Volume` beside `FileSystem`, so there is no separate
@@ -652,7 +652,7 @@ provided. Two shapes follow:
   `Effect.ensuring`. Assert on the file existing at the expected path, not on
   an echoed option.
 
-`@effected/memfs/node-sync` is the one module that touches the real disk: a
+`@effected/memfs/node` is the one module that touches the real disk: a
 read-only synchronous `FileSystem` whose read members agree with
 `NodeFileSystem` value for value, and whose every other member is a **defect**,
 not a typed failure — a program that tries to write under it has a wiring bug.

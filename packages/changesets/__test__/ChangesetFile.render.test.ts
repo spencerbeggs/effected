@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, PlatformError, Result } from "effect";
 import type { ChangesetFileInput, ParsedChangeset } from "../src/ChangesetFile.js";
 import { ChangesetFile } from "../src/ChangesetFile.js";

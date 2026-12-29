@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
+import type * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, Layer, Option, Path, Schema, SchemaTransformation } from "effect";
 import type { ConfigValidationError } from "../src/ConfigFile.js";
 import { ConfigFile } from "../src/ConfigFile.js";
@@ -28,9 +28,9 @@ const LOCAL = "/repo/okfit.local.toml";
 const committed = `[checkouts.shared]\nrepo = "savvy-web/okf-sandbox"\npath = "bundles/shared"\n\n[checkouts.other]\nrepo = "a/b"\npath = "p"\n`;
 const local = `[checkouts.shared]\naccess = "read"\n`;
 
-const platform = (seed: MemoryFileSystemSeed) => Layer.mergeAll(recordingFs(seed).layer, Path.layer);
+const platform = (seed: MemoryFileSystem.Seed) => Layer.mergeAll(recordingFs(seed).layer, Path.layer);
 
-const readAll = (seed: MemoryFileSystemSeed, paths: ReadonlyArray<string> = [LOCAL, BASE]) =>
+const readAll = (seed: MemoryFileSystem.Seed, paths: ReadonlyArray<string> = [LOCAL, BASE]) =>
 	ConfigFile.readAll(paths, {
 		schema: Okfit,
 		codec: TomlCodec,
@@ -256,7 +256,7 @@ describe("ConfigFile.readAll", () => {
 
 describe("ConfigResolver.localOverlay with localPath", () => {
 	const CFG = "/repo/x.cfg";
-	const resolveWith = (seed: MemoryFileSystemSeed, localPath: (found: string) => string) =>
+	const resolveWith = (seed: MemoryFileSystem.Seed, localPath: (found: string) => string) =>
 		Effect.provide(
 			ConfigResolver.localOverlay(ConfigResolver.explicitPath(CFG), { localPath }).resolveMatch ??
 				Effect.die("resolveMatch missing"),

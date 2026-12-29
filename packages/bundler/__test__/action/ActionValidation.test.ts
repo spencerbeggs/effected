@@ -1,6 +1,6 @@
 // Ported from @savvy-web/github-action-builder __test__/services/validation-ci.test.ts and services.test.ts, over memfs.
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, PlatformError, Schema } from "effect";
 import { ActionConfig, ActionValidation, ValidationIssue, ValidationResult } from "../../src/index.js";
 

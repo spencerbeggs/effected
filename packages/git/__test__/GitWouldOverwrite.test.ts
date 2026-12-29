@@ -3,8 +3,7 @@
 // only show some of.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemOptions, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { ConfigProvider, Effect, Layer, Path, PlatformError } from "effect";
 import { Git, GitCommandError, OverwriteEntry } from "../src/Git.js";
 import { configBoolAnswer, scripted } from "./fixtures.js";
@@ -55,8 +54,8 @@ const answer = (repo: Repo, seen: Array<ReadonlyArray<string>>) => (args: Readon
 
 const wouldOverwrite = (
 	repo: Repo,
-	seed: MemoryFileSystemSeed,
-	options?: MemoryFileSystemOptions,
+	seed: MemoryFileSystem.Seed,
+	options?: MemoryFileSystem.Options,
 	narrow?: { readonly untrackedParents?: boolean; readonly submodules?: boolean },
 ) =>
 	Effect.gen(function* () {
@@ -308,7 +307,7 @@ describe("Git.wouldOverwrite (scripted)", () => {
 			const nfc = "café.txt";
 			const nfd = "café.txt";
 			// A normalization-insensitive volume, as APFS is: the precomposed lookup finds the decomposed entry.
-			const options: MemoryFileSystemOptions = { normalizationSensitive: false };
+			const options: MemoryFileSystem.Options = { normalizationSensitive: false };
 			const repo = { head: [blob(nfc)], target: [blob(nfc, "b".repeat(40))] };
 			const seed = { [`${TOP}/${nfd}`]: "x" };
 			assert.deepStrictEqual((yield* wouldOverwrite({ ...repo, precompose: "true" }, seed, options)).result, []);
@@ -324,7 +323,7 @@ describe("Git.wouldOverwrite (scripted)", () => {
 		Effect.gen(function* () {
 			const nfc = "caf\u00e9.txt";
 			const nfd = "cafe\u0301.txt";
-			const options: MemoryFileSystemOptions = { normalizationSensitive: false };
+			const options: MemoryFileSystem.Options = { normalizationSensitive: false };
 			const repo = { head: [blob(nfc)], target: [blob(nfc, "b".repeat(40))] };
 			const seed = { [`${TOP}/${nfd}`]: "x" };
 			const collision = [entry({ path: nfc, reason: "fold-collision", found: "file", onDisk: nfd })];

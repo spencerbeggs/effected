@@ -1,15 +1,6 @@
-/**
- * A read-only, synchronous `FileSystem` over `node:fs`'s sync API, for
- * programs that must run under `Effect.runSync` — a config loader called from
- * a synchronous entry point, a build-script shim — yet still take
- * `FileSystem.FileSystem` from context.
- *
- * Deliberately a separate subpath (`@effected/memfs/node-sync`): the main
- * entry imports nothing from `node:*`, and this module is the one place that
- * does. Import it only where Node's filesystem is the platform you mean.
- *
- * @packageDocumentation
- */
+// A read-only, synchronous `FileSystem` over `node:fs`'s sync API, for programs
+// that must run under `Effect.runSync` yet still take `FileSystem.FileSystem`
+// from context. Behind `./node`: the main entry imports nothing from `node:*`.
 
 import * as NFS from "node:fs";
 import * as NodePath from "node:path";
@@ -24,7 +15,7 @@ import * as Path from "effect/Path";
 import type * as PlatformErrorNs from "effect/PlatformError";
 import * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
-import { errnoTag } from "./internal/errno.js";
+import { errnoTag } from "../internal/errno.js";
 
 type PlatformErrorType = PlatformErrorNs.PlatformError;
 
@@ -139,9 +130,16 @@ const statWith =
 				}),
 		);
 
-// `make` derives `glob`, but it forks fibers, which the runs-under-`runSync`
-// promise does not cover, so it stays outside the read set.
-const make: FileSystem.FileSystem = FileSystem.FileSystem.of({
+/**
+ * The filesystem itself, for code that takes a `FileSystem` argument. A plain
+ * value (not an `Effect`, unlike `MemoryFileSystem.make`): there is no volume
+ * to build.
+ *
+ * @public
+ */
+// `FileSystem.make` derives `glob`, but it forks fibers, which the
+// runs-under-`runSync` promise does not cover, so it stays outside the read set.
+export const fileSystem: FileSystem.FileSystem = FileSystem.FileSystem.of({
 	...FileSystem.make({
 		access: (path, options) =>
 			attempt("access", path, () => {
@@ -213,10 +211,15 @@ const make: FileSystem.FileSystem = FileSystem.FileSystem.of({
 	glob: unsupported("glob"),
 });
 
-const layer: Layer.Layer<FileSystem.FileSystem> = Layer.succeed(FileSystem.FileSystem, make);
+/**
+ * The filesystem as a layer providing `FileSystem.FileSystem`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<FileSystem.FileSystem> = Layer.succeed(FileSystem.FileSystem, fileSystem);
 
 // The host's `Path`: `node:path` plus the two URL members it lacks. Typed so
-// the exported static is a plain layer, not `typeof` a local.
+// the exported constant is a plain layer, not `typeof` a local.
 const hostPath: Path.Path = Path.make({
 	sep: NodePath.sep,
 	basename: NodePath.basename,
@@ -244,77 +247,17 @@ const hostPath: Path.Path = Path.make({
 const hostPathLayer: Layer.Layer<Path.Path> = Layer.succeed(Path.Path, hostPath);
 
 /**
- * A read-only, synchronous `FileSystem` over `node:fs`.
+ * {@link NodeSyncFileSystem.layer} with the host's own `Path` merged in:
+ * provides `FileSystem.FileSystem` and `Path.Path` from one layer.
  *
  * @remarks
- * Every read member (`access`, `exists`, `stat`, `readFile`,
- * `readFileString`, `readDirectory`, `readLink`, `realPath`) calls `node:fs`'s
- * sync API, so a program using only those runs under `Effect.runSync`.
- * Successes and failures match `@effect/platform-node`'s `NodeFileSystem`:
- * the same `File.Info`, the same error tag, method and errno (on `cause`).
- * `realPath` resolves links but keeps the queried case, as the node adapter
- * does. The adapter's quirks are copied too: an invalid path argument (a NUL
- * byte, a non-string) is `BadArgument` for every member EXCEPT
- * `readDirectory`, which reports it as `Unknown` carrying node's
- * `ERR_INVALID_ARG_*` code, because that is what the adapter does. Every
- * other member — writes, `open` and the streams built on it, `glob`, `watch`,
- * temp files — is a defect (`Effect.die`), not a typed failure: this
- * filesystem never writes, and a caller that tries has a wiring bug
- * `Effect.catch` must not absorb.
- *
- * @example
- * ```ts
- * import { NodeSyncFileSystem } from "@effected/memfs/node-sync";
- * import { Effect, FileSystem } from "effect";
- *
- * const program = Effect.gen(function* () {
- *   const fs = yield* FileSystem.FileSystem;
- *   return yield* fs.readFileString("package.json");
- * });
- *
- * const text = Effect.runSync(program.pipe(Effect.provide(NodeSyncFileSystem.layer)));
- * ```
+ * The `Path` is built from `node:path` (win32 rules on Windows, POSIX
+ * elsewhere), with `fromFileUrl` and `toFileUrl` from `node:url` failing as
+ * `BadArgument`, the same shape the platform's own `Path` layer has. Every
+ * member is synchronous, so a program using both services still runs under
+ * `Effect.runSync`. It is not core's POSIX-only `Path.layer`, which would
+ * misread Windows paths beside the real filesystem.
  *
  * @public
  */
-export class NodeSyncFileSystem {
-	/**
-	 * The filesystem itself, for code that takes a `FileSystem` argument. A
-	 * plain value (not an `Effect`, unlike `MemoryFileSystem.make`): there is no
-	 * volume to build.
-	 */
-	static readonly fileSystem: FileSystem.FileSystem = make;
-
-	/** The filesystem as a layer providing `FileSystem.FileSystem`. */
-	static readonly layer: Layer.Layer<FileSystem.FileSystem> = layer;
-
-	/**
-	 * {@link NodeSyncFileSystem.layer} with the host's own `Path` merged in:
-	 * provides `FileSystem.FileSystem` and `Path.Path` from one layer.
-	 *
-	 * @remarks
-	 * The `Path` is built from `node:path` (win32 rules on Windows, POSIX
-	 * elsewhere), with `fromFileUrl` and `toFileUrl` from `node:url` failing as
-	 * `BadArgument`, the same shape the platform's own `Path` layer has. Every
-	 * member is synchronous, so a program using both services still runs under
-	 * `Effect.runSync`. It is not core's POSIX-only `Path.layer`, which would
-	 * misread Windows paths beside the real filesystem.
-	 */
-	static readonly layerWithPath: Layer.Layer<FileSystem.FileSystem | Path.Path> = Layer.merge(layer, hostPathLayer);
-
-	private constructor() {}
-}
-
-// This module is the `./node-sync` ENTRY POINT, so it re-exports the other
-// Node-only concept, and every type that concept's signature names:
-// api-extractor models each entry point as its own surface.
-export type {
-	MemoryFileSystemSeed,
-	MemoryFileSystemSeedDirectory,
-	MemoryFileSystemSeedEntry,
-	MemoryFileSystemSeedFile,
-	MemoryFileSystemSeedSpecial,
-	MemoryFileSystemSeedSymlink,
-	MemoryFileSystemSpecialType,
-} from "./MemoryFileSystem.js";
-export { NodeDirectorySeed, type NodeDirectorySeedOptions } from "./NodeDirectorySeed.js";
+export const layerWithPath: Layer.Layer<FileSystem.FileSystem | Path.Path> = Layer.merge(layer, hostPathLayer);

@@ -2,7 +2,7 @@
 
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, Layer, Option, Path } from "effect";
 import type { RelativeWithinOptions } from "../src/ConfineReal.js";
 import { relativeWithin, relativeWithinSync } from "../src/ConfineReal.js";

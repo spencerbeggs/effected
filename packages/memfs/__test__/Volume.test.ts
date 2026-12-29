@@ -6,8 +6,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
-import { MemoryFileSystem } from "../src/index.js";
 import * as internal from "../src/internal/volume.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { denied } from "./helpers.js";
 
 const encoder = new TextEncoder();

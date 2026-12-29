@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { McpHarness } from "@effected/mcp-kit/testing";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { SchemastoreConfig } from "@effected/schemastore";
 import { StoreDocument, defineConfig } from "@effected/schemastore";
 import { Deferred, Effect, Fiber, Layer, Result, Schema } from "effect";
@@ -55,12 +54,12 @@ const runOf = (result: ToolResult): RunResult => result.structuredContent as unk
 const textOf = (result: ToolResult): string => result.content?.map((part) => part.text ?? "").join("") ?? "";
 
 interface ServeOptions {
-	readonly seed?: MemoryFileSystemSeed;
+	readonly seed?: MemoryFileSystem.Seed;
 	readonly config?: unknown;
 	readonly cwd?: string;
 	readonly strictStdout?: boolean;
 	readonly importModule?: (path: string) => Promise<unknown>;
-	readonly faults?: MemoryFileSystemFaultsFactory;
+	readonly faults?: MemoryFileSystem.FaultsFactory;
 }
 
 // One volume, built once and handed to the server through `services`, so the test reads back what the tools wrote.
@@ -383,7 +382,7 @@ describe("schema tools", () => {
 
 	it.effect("the root is the pnpm workspace, otherwise .git, otherwise the server's directory", () =>
 		Effect.gen(function* () {
-			const refused = (seed: MemoryFileSystemSeed, cwd: string, payload: string) =>
+			const refused = (seed: MemoryFileSystem.Seed, cwd: string, payload: string) =>
 				Effect.gen(function* () {
 					const { harness } = yield* serve({ seed, cwd });
 					const result = resultOf(yield* harness.callTool("schema_validate", { payload }));
@@ -404,7 +403,7 @@ describe("schema tools", () => {
 
 	it.effect("a payload path escaping through .. is refused, and a symlinked root still works", () =>
 		Effect.gen(function* () {
-			const seed: MemoryFileSystemSeed = {
+			const seed: MemoryFileSystem.Seed = {
 				"/real/repo/pnpm-workspace.yaml": "",
 				"/real/repo/schemas/app.json": emitted(Fixture),
 				"/real/repo/data.json": '{ "name": "x" }',
@@ -514,7 +513,7 @@ describe("schema tools", () => {
 		const STRAY = "/top/schemastore.config.ts";
 		const AT_ROOT = `${CHECKOUT}/schemastore.config.ts`;
 		const BELOW = `${CHECKOUT}/pkg/schemastore.config.ts`;
-		const seedWith = (...configs: ReadonlyArray<string>): MemoryFileSystemSeed => ({
+		const seedWith = (...configs: ReadonlyArray<string>): MemoryFileSystem.Seed => ({
 			[`${CHECKOUT}/pnpm-workspace.yaml`]: "",
 			[`${CHECKOUT}/pkg/.keep`]: "",
 			[`${CHECKOUT}/data.json`]: "{}",

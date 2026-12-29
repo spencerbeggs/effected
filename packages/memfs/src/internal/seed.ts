@@ -7,12 +7,7 @@ import * as Option from "effect/Option";
 import type { PlatformError } from "effect/PlatformError";
 import { badArgument } from "effect/PlatformError";
 import * as Result from "effect/Result";
-import type {
-	MemoryFileSystemOptions,
-	MemoryFileSystemSeed,
-	MemoryFileSystemSeedEntry,
-	MemoryFileSystemSpecialType,
-} from "../MemoryFileSystem.js";
+import type * as MemoryFileSystem from "../MemoryFileSystem.js";
 
 /**
  * The engine's special-entry constructor: `FileSystem` has no `mknod`, so the
@@ -20,7 +15,7 @@ import type {
  */
 export type MakeSpecial = (
 	path: string,
-	kind: MemoryFileSystemSpecialType,
+	kind: MemoryFileSystem.SpecialType,
 	mode?: number,
 ) => Effect.Effect<void, PlatformError>;
 
@@ -44,7 +39,7 @@ const seedOwner = (
 
 export const seedVolume = (
 	fs: FileSystem.FileSystem,
-	seed: MemoryFileSystemSeed,
+	seed: MemoryFileSystem.Seed,
 	makeSpecial: MakeSpecial,
 ): Effect.Effect<void, PlatformError> =>
 	Effect.gen(function* () {
@@ -138,13 +133,13 @@ export interface SeedRootError {
  * error naming the offending value.
  */
 export const applyRoot = (
-	seed: MemoryFileSystemSeed,
+	seed: MemoryFileSystem.Seed,
 	root: string | undefined,
-): Result.Result<{ readonly seed: MemoryFileSystemSeed; readonly root: string | undefined }, SeedRootError> => {
+): Result.Result<{ readonly seed: MemoryFileSystem.Seed; readonly root: string | undefined }, SeedRootError> => {
 	if (root === undefined) return Result.succeed({ seed, root: undefined });
 	if (!root.startsWith("/")) return Result.fail({ description: `root must be absolute, got "${root}"`, subject: root });
 	const base = normalizeAbsolute(root);
-	const rooted: Record<string, MemoryFileSystemSeedEntry> = {};
+	const rooted: Record<string, MemoryFileSystem.SeedEntry> = {};
 	for (const [key, entry] of Object.entries(seed)) {
 		if (key.startsWith("/")) {
 			return Result.fail({
@@ -160,8 +155,8 @@ export const applyRoot = (
 /** Applies the root, creates it, then seeds. A root error is a typed `BadArgument`. */
 export const seedWith = (
 	fs: FileSystem.FileSystem,
-	seed: MemoryFileSystemSeed,
-	options: MemoryFileSystemOptions | undefined,
+	seed: MemoryFileSystem.Seed,
+	options: MemoryFileSystem.Options | undefined,
 	makeSpecial: MakeSpecial,
 ): Effect.Effect<void, PlatformError> =>
 	Effect.gen(function* () {

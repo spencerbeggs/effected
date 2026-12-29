@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path } from "effect";
 import { expandWildcardExports, readWildcardExports } from "../../src/entries/expand-wildcards.js";
 import { BuildConfigError } from "../../src/errors.js";

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Schema } from "effect";
 import { PublishConfig } from "../src/PublishConfig.js";
 import { WorkspaceDiscovery } from "../src/WorkspaceDiscovery.js";

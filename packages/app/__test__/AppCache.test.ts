@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { Cache, CacheShape } from "@effected/store";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import { Cause, Context, Effect, Exit, Layer, Option, Path } from "effect";

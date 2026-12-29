@@ -1,5 +1,5 @@
 import { assert, describe, it, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Option, Path, PlatformError, Ref } from "effect";
 import { Walker } from "../src/Walker.js";
 import { platform } from "./fixtures.js";

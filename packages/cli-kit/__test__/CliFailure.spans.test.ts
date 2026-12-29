@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Console, Context, Effect, Exit, Layer, Path, Stdio } from "effect";
 import { Command } from "effect/cli";
 import type { CliFailureOptions, CliLogOptions, FailureDetails } from "../src/index.js";

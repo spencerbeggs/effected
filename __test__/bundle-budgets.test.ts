@@ -46,7 +46,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the fourteen one-member consumers, each with a number per bundler", () => {
+	it("cover the sixteen one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -64,6 +64,8 @@ describe("the budgets", () => {
 				"@effected/telemetry/SpawnMetrics observeSpawn",
 				"@effected/source LineDiff.unified",
 				"@effected/source/LineDiff unified",
+				"@effected/memfs MemoryFileSystem.layer",
+				"@effected/memfs/MemoryFileSystem layer",
 			],
 		);
 		for (const budget of budgets) {
@@ -185,10 +187,12 @@ describe("a budget the gate must judge", () => {
 			"@effected/telemetry/SpawnMetrics": "observeExit",
 			"@effected/source": "EditDistance.suggest",
 			"@effected/source/LineDiff": "compute",
+			"@effected/memfs": "MemoryFileSystem.file",
+			"@effected/memfs/MemoryFileSystem": "file",
 		};
-		// esbuild keeps every member of a namespace reached through the root index, and neither of these packages has a
+		// esbuild keeps every member of a namespace reached through the root index, and none of these packages has a
 		// namespace that does not hold the marker's code, so only rolldown can tell its root members apart.
-		const rolldownOnly = new Set(["@effected/manifest", "@effected/facts"]);
+		const rolldownOnly = new Set(["@effected/manifest", "@effected/facts", "@effected/memfs"]);
 		for (const budget of budgets) {
 			const specifier = budget.package + budget.entry.slice(1);
 			const member = others[specifier] as string;

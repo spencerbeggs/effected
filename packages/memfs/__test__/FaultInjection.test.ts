@@ -6,7 +6,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Fiber, FileSystem, Layer, PlatformError, Sink, Stream } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { denied } from "./helpers.js";
 
 // The downstream lockdown shape: a real tree the walk must recurse into.

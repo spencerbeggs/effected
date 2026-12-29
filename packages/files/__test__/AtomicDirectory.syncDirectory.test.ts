@@ -2,8 +2,7 @@
 // the root after the second and before the old tree is removed.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, PlatformError } from "effect";
 import { AtomicDirectory } from "../src/index.js";
 
@@ -23,7 +22,7 @@ const failure = (path: string) =>
 const recording = (failing?: string) => {
 	const calls: Array<string> = [];
 	const cause = failure(failing ?? "");
-	const faults: MemoryFileSystemFaultsFactory = (base) => ({
+	const faults: MemoryFileSystem.FaultsFactory = (base) => ({
 		rename: (from, to) => {
 			calls.push(`rename ${from} ${to}`);
 			return undefined;

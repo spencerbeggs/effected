@@ -1,6 +1,6 @@
 import { builtinModules } from "node:module";
 import { assert, describe, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { DependencyField } from "@effected/npm";
 import { Effect, Layer, Path } from "effect";
 import { WorkspaceDiscovery, WorkspacePackage } from "../src/index.js";

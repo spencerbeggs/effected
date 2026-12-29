@@ -11,8 +11,7 @@ import { join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer } from "effect";
-import type { MemoryFileSystemRecorder } from "../../src/index.js";
-import { MemoryFileSystem } from "../../src/index.js";
+import * as MemoryFileSystem from "../../src/MemoryFileSystem.js";
 
 // realpath'd, so on macOS the fixture is spelled /private/var/..., the
 // spelling the program passes and the trace keeps.
@@ -40,11 +39,11 @@ const program = (base: string, readSecret: boolean) =>
 		if (readSecret) yield* fs.readFileString(`${base}/secret.txt`);
 	});
 
-const traced = (recorder: MemoryFileSystemRecorder, base: string) =>
+const traced = (recorder: MemoryFileSystem.Recorder, base: string) =>
 	recorder.calls.map((call) => `${call.method} ${call.paths.map((path) => path.replace(base, "<root>")).join(" ")}`);
 
 // The node adapter beneath the recorder's spies.
-const onDisk = (recorder: MemoryFileSystemRecorder) =>
+const onDisk = (recorder: MemoryFileSystem.Recorder) =>
 	MemoryFileSystem.layerSpied(recorder.spies).pipe(Layer.provide(NodeFileSystem.layer));
 
 describe("the recorder over NodeFileSystem", () => {

@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { HostedSchema, SchemastoreConfig } from "@effected/schemastore";
 import { InstanceFinding, InstanceValidator, StoreDocument, defineConfig } from "@effected/schemastore";
 import { Effect, Layer, Path, Result, Schema } from "effect";
@@ -15,7 +14,7 @@ import {
 } from "../../src/schema/SchemaValidate.js";
 import { VersionMismatch, VersionMismatchError } from "../../src/schema/VersionCheck.js";
 
-const volume = (seed: MemoryFileSystemSeed = {}) => Layer.merge(Path.layer, MemoryFileSystem.layerWith(seed));
+const volume = (seed: MemoryFileSystem.Seed = {}) => Layer.merge(Path.layer, MemoryFileSystem.layerWith(seed));
 
 const Config = Schema.Struct({ name: Schema.String });
 const emitted = (schema: Schema.Constraint, $id: string): string =>
@@ -47,7 +46,7 @@ const input = (overrides: Partial<SchemaValidateInput> = {}): SchemaValidateInpu
 	...overrides,
 });
 
-const configSeed = (payload: unknown): MemoryFileSystemSeed => ({
+const configSeed = (payload: unknown): MemoryFileSystem.Seed => ({
 	[CONFIG_PATH]: "",
 	[BASIC_PATH]: emitted(Config, BASIC_ID),
 	[PAYLOAD_PATH]: `${JSON.stringify(payload)}\n`,
@@ -55,7 +54,7 @@ const configSeed = (payload: unknown): MemoryFileSystemSeed => ({
 
 // A hand-written document and a raw payload text: the located cases need exact
 // control over whitespace, line breaks and BOMs, so they bypass JSON.stringify.
-const located = (document: object, payload: string): MemoryFileSystemSeed => ({
+const located = (document: object, payload: string): MemoryFileSystem.Seed => ({
 	[LOCAL_DOC]: JSON.stringify(document),
 	[PAYLOAD_PATH]: payload,
 });
@@ -561,7 +560,7 @@ describe("SchemaValidate.run", () => {
 			});
 		const target = mismatched().schemas[0]?.target;
 		const TARGET_ID = target?.$id ?? "";
-		const seed: MemoryFileSystemSeed = {
+		const seed: MemoryFileSystem.Seed = {
 			[CONFIG_PATH]: "",
 			[target?.path ?? ""]: emitted(Config, TARGET_ID),
 			[PAYLOAD_PATH]: '{"name":"x"}',

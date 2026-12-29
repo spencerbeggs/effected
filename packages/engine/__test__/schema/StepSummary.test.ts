@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Effect, FileSystem, Logger, Option, PlatformError, References } from "effect";
 import { StepSummary } from "../../src/schema/StepSummary.js";
 

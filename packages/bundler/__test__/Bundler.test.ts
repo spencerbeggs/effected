@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, afterEach, assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem, Layer, Path } from "effect";
 import { Effect, Schema } from "effect";
 import { vi } from "vitest";
@@ -47,7 +46,7 @@ const realBuildTargetGroups = (options: BuildTargetGroupsOptions): Promise<void>
 	Effect.runPromise(buildTargetGroups(options).pipe(Effect.provide(onDisk)));
 
 /** A volume and the package directory a case seeds in it. */
-const volume = (): { readonly handle: MemoryFileSystemHandle; readonly cwd: string } => ({
+const volume = (): { readonly handle: MemoryFileSystem.Handle; readonly cwd: string } => ({
 	handle: MemoryFileSystem.makeSync(),
 	cwd: "/ws/pkg",
 });
@@ -1312,7 +1311,7 @@ describe("Bundler.build exe", () => {
 		devDependencies: { typescript: "7.0.0" },
 		scripts: { build: "x" },
 	});
-	const readManifest = (handle: MemoryFileSystemHandle, cwd: string): Record<string, unknown> =>
+	const readManifest = (handle: MemoryFileSystem.Handle, cwd: string): Record<string, unknown> =>
 		JSON.parse(handle.volume.text(join(cwd, "dist", "prod", "npm", "pkg", "package.json")) ?? "");
 
 	it.effect("programs the manifest of an exe-only package and compiles into pkg/bin", () =>

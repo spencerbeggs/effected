@@ -7,8 +7,7 @@ import { join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, FileSystem, Layer } from "effect";
-import type { MemoryFileSystemFaults, MemoryFileSystemInterleave } from "../src/index.js";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const seed = { "/root/a.md": "inside", "/outside/a.md": "OUTSIDE" };
 
@@ -155,13 +154,13 @@ describe("MemoryFileSystem.interleave", () => {
 		}
 		const swap = MemoryFileSystem.interleave(() => Effect.void);
 		// @ts-expect-error a Stream-returning member takes no interleave
-		const faults: MemoryFileSystemFaults = { watch: swap };
+		const faults: MemoryFileSystem.Faults = { watch: swap };
 		assert.throws(() => Effect.runSync(MemoryFileSystem.makeWith({}, { faults })), RangeError, '"watch"');
 	});
 });
 
 describe("MemoryFileSystem.marker", () => {
-	const everywhere = (change: MemoryFileSystemInterleave) =>
+	const everywhere = (change: MemoryFileSystem.Interleave) =>
 		MemoryFileSystem.layerWith(seed, { faults: MemoryFileSystem.onEveryCall(change) });
 
 	it.effect("the change runs once, before the first call after the mark, whatever member that is", () =>

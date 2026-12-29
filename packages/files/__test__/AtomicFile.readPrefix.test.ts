@@ -2,19 +2,18 @@
 // reported, never asking the file for more than the cap, confined exactly as readBytes is.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Option } from "effect";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/work/blob.bin";
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-const seeded = (seed: MemoryFileSystemSeed, faults?: MemoryFileSystemFaultsFactory) =>
+const seeded = (seed: MemoryFileSystem.Seed, faults?: MemoryFileSystem.FaultsFactory) =>
 	MemoryFileSystem.layerWithPath(seed, faults === undefined ? {} : { faults });
 
 /** A volume whose opened files record the length of every buffer a read asks them to fill, `read` and `readAlloc` alike. */
-const recording = (seed: MemoryFileSystemSeed) => {
+const recording = (seed: MemoryFileSystem.Seed) => {
 	const asks: Array<number> = [];
 	const layer = seeded(seed, (base) => ({
 		open: (path, options) =>
@@ -179,9 +178,9 @@ describe("AtomicFile.readPrefix", () => {
 		const ROOT = "/root";
 		const INSIDE = "/root/a/one.md";
 		const SECRET = "/outside/secret.md";
-		const tree: MemoryFileSystemSeed = { [INSIDE]: "inside", [SECRET]: "secret" };
+		const tree: MemoryFileSystem.Seed = { [INSIDE]: "inside", [SECRET]: "secret" };
 
-		const same = (target: string, seed: MemoryFileSystemSeed, links?: "resolve") =>
+		const same = (target: string, seed: MemoryFileSystem.Seed, links?: "resolve") =>
 			Effect.gen(function* () {
 				const options = { maxBytes: 100, confineTo: ROOT, ...(links === undefined ? {} : { links }) };
 				const prefix = yield* Effect.flip(AtomicFile.readPrefix(target, options));

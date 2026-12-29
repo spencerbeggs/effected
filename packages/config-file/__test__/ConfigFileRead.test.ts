@@ -10,7 +10,7 @@
 // stringly mega-error.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Option, Path, Schema } from "effect";

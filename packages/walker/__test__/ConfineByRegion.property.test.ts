@@ -4,8 +4,7 @@
 // directory is an object and never a path.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Depth } from "@effected/testing";
 import { Effect, Result } from "effect";
 import type { ConfineRegion, RegionEscapeError, RegionPath } from "../src/ConfineByRegion.js";
@@ -158,7 +157,7 @@ const world = (r: Random) => {
 		all.push(made);
 		if (kind === "directory") directories.push(made);
 	}
-	const seed: Record<string, MemoryFileSystemSeedEntry> = {};
+	const seed: Record<string, MemoryFileSystem.SeedEntry> = {};
 	for (const made of all) {
 		seed[pathOf(made)] =
 			made.kind === "directory"

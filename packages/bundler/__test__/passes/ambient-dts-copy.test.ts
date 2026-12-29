@@ -2,8 +2,7 @@
 // packages/bundler/__test__/build/ambient-dts-copy.test.ts
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect } from "effect";
 import { BuildConfigError } from "../../src/errors.js";
 import type { CopyAmbientDtsOptions } from "../../src/passes/sync-public.js";
@@ -12,7 +11,7 @@ import { copyAmbientDts } from "../../src/passes/sync-public.js";
 const dir = "/ws/pkg";
 
 /** The package fixture: one ambient source under a long path and an existing out dir. */
-const fixture = (extra: MemoryFileSystemSeed = {}) =>
+const fixture = (extra: MemoryFileSystem.Seed = {}) =>
 	MemoryFileSystem.makeSync({
 		[join(dir, "src/long/path/input-file.d.ts")]: `declare module "pkg/virtual/x" {\n  export const y: number;\n}\n`,
 		[join(dir, "out")]: MemoryFileSystem.directory(),

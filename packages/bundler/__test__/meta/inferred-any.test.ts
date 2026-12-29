@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { encode } from "@jridgewell/sourcemap-codec";
 import { Effect } from "effect";
 import { anyTypedExports, findInferredAnyExports, sourceWritesAny } from "../../src/meta/inferred-any.js";

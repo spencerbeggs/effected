@@ -2,7 +2,7 @@
 // where and why it failed, read from the format package's own diagnostics.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import * as LineIndex from "@effected/source/LineIndex";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Option, Path, Schema } from "effect";

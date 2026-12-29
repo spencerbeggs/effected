@@ -2,7 +2,7 @@
 // the environment whether anything draws. The frame itself is `__test__/render/LiveView.test.ts`'s.
 import { assert, describe, it } from "@effect/vitest";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Console, Effect, Exit, Runtime } from "effect";
 import { run } from "../../src/main.js";
 import type { Ttys } from "./harness.js";

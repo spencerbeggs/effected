@@ -3,14 +3,14 @@
 // literal lookup (which also owns case folding); only `snapshot` and `paths`
 // walk the whole tree, because that is what they answer.
 
-import type { MemoryFileSystemVolume } from "../MemoryFileSystem.js";
+import type * as MemoryFileSystem from "../MemoryFileSystem.js";
 import { normalizeAbsolute } from "./seed.js";
 import type { InspectableFileSystem } from "./volume.js";
 import { VOLUME_DEVICE } from "./volume.js";
 
 const decoder = new TextDecoder();
 
-export const makeVolumeService = (engine: InspectableFileSystem): MemoryFileSystemVolume => {
+export const makeVolumeService = (engine: InspectableFileSystem): MemoryFileSystem.Volume => {
 	const at = (path: string) => engine.lookup(normalizeAbsolute(path));
 	return {
 		snapshot: () => {

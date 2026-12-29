@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Option } from "effect";
-import type { MemoryFileSystemHandle } from "../src/index.js";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const seeded = MemoryFileSystem.makeHandle({
 	"/d/a.txt": "abc",
@@ -14,7 +13,7 @@ const seeded = MemoryFileSystem.makeHandle({
 const ENTRIES = ["/", "/d", "/d/a.txt", "/d/b.txt", "/d/link", "/d/pipe", "/d/sub"];
 
 /** Runs `use` against the handle's own volume, as the code under test would hold it. */
-const withVolume = <A, E>(use: (handle: MemoryFileSystemHandle, fs: FileSystem.FileSystem) => Effect.Effect<A, E>) =>
+const withVolume = <A, E>(use: (handle: MemoryFileSystem.Handle, fs: FileSystem.FileSystem) => Effect.Effect<A, E>) =>
 	Effect.flatMap(seeded, (handle) =>
 		FileSystem.FileSystem.use((fs) => use(handle, fs)).pipe(Effect.provide(handle.layer)),
 	);

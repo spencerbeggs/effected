@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { PackageManagerPin } from "@effected/npm";
 import { Cause, Effect, Exit, Option, Schema } from "effect";
 import type { InstalledPackageManager, PackageManagerEntry } from "../src/index.js";

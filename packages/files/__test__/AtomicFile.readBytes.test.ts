@@ -2,8 +2,7 @@
 // readText. A FIFO, a device or a directory is refused without being opened.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed, MemoryFileSystemSpies } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, PlatformError } from "effect";
 import { AtomicFile } from "../src/index.js";
 
@@ -11,8 +10,8 @@ const TARGET = "/work/blob.bin";
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
 const seeded = (
-	seed: MemoryFileSystemSeed,
-	options: { readonly faults?: MemoryFileSystemFaultsFactory; readonly spies?: MemoryFileSystemSpies } = {},
+	seed: MemoryFileSystem.Seed,
+	options: { readonly faults?: MemoryFileSystem.FaultsFactory; readonly spies?: MemoryFileSystem.Spies } = {},
 ) => MemoryFileSystem.layerWithPath(seed, options);
 
 const failure = (method: string) =>
@@ -216,9 +215,9 @@ describe("AtomicFile.readBytes", () => {
 		const ROOT = "/root";
 		const INSIDE = "/root/a/one.md";
 		const SECRET = "/outside/secret.md";
-		const tree: MemoryFileSystemSeed = { [INSIDE]: "inside", [SECRET]: "secret" };
+		const tree: MemoryFileSystem.Seed = { [INSIDE]: "inside", [SECRET]: "secret" };
 
-		const refused = (target: string, seed: MemoryFileSystemSeed, links?: "resolve") =>
+		const refused = (target: string, seed: MemoryFileSystem.Seed, links?: "resolve") =>
 			Effect.gen(function* () {
 				const options = links === undefined ? { confineTo: ROOT } : { confineTo: ROOT, links };
 				const error = yield* Effect.flip(AtomicFile.readBytes(target, { maxBytes: 100, ...options }));

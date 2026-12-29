@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option, PlatformError, Redacted, Result } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import type { NpmConfigSource } from "../src/NpmConfig.js";

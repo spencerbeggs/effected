@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Context, Effect, Exit, Layer, Logger, Option, Schema, Tracer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
@@ -31,7 +30,7 @@ const serving = (body: string) => {
 };
 
 /** The live installer over a memory volume: no network but `http`, and no subprocess at all. */
-const live = (handle: MemoryFileSystemHandle, http: Layer.Layer<HttpClient.HttpClient>) =>
+const live = (handle: MemoryFileSystem.Handle, http: Layer.Layer<HttpClient.HttpClient>) =>
 	ToolInstaller.layer.pipe(
 		Layer.provide(
 			Layer.mergeAll(
@@ -52,7 +51,7 @@ const BIOME = { tool: "biome", version: "2.0.0", url: "https://h.test/biome", bi
  * A `verify` that reads the binary and passes only when it holds `wanted`, recording every entry it was handed. Its
  * failure carries {@link MARKER}, which the tests then look for everywhere the kit records anything.
  */
-const probing = (handle: MemoryFileSystemHandle, wanted: string) => {
+const probing = (handle: MemoryFileSystem.Handle, wanted: string) => {
 	const seen: Array<ToolEntry> = [];
 	const verify = (entry: ToolEntry) =>
 		Effect.suspend(() => {

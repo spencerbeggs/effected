@@ -12,7 +12,7 @@
 // stays, and a later caller takes it over once it is older than staleMs.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, PlatformError, Result } from "effect";
 import { TestClock } from "effect/testing";
 import type { RunOnceFileSystem, RunOnceSyncHost } from "../src/RunOnce.js";

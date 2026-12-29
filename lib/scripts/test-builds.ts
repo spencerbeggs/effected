@@ -61,6 +61,8 @@ export const READS_OWN_BUILD = [
 	"@effected/markdown",
 	"@effected/markdown-lint",
 	"@effected/mcp",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/memfs",
 	"@effected/npm",
 	"@effected/plugin",
 	"@effected/pnpm",

@@ -2,8 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { BundlerSeams } from "@effected/bundler";
 import { BuildReport, TargetGroupReport, flattenIssues, serializeIssues } from "@effected/bundler";
 import { JournalWatcher } from "@effected/jsonl";
-import type { MemoryFileSystemHandle, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { MetricSnapshot } from "@effected/testing";
 import { Effect, Fiber, Layer, Metric, Stream } from "effect";
 import { TestClock } from "effect/testing";
@@ -32,14 +31,14 @@ const durations = (id: string) =>
 
 const CWD = "/repo/packages/a";
 const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
-const workspace: MemoryFileSystemSeed = {
+const workspace: MemoryFileSystem.Seed = {
 	"/repo/package.json": JSON.stringify({ name: "root" }),
 	"/repo/pnpm-workspace.yaml": 'packages:\n  - "packages/*"\n',
 	[`${CWD}/package.json`]: JSON.stringify({ name: "@scope/a", version: "1.0.0", exports: { ".": "./src/index.ts" } }),
 };
 
 const seamsFor = (
-	handle: MemoryFileSystemHandle,
+	handle: MemoryFileSystem.Handle,
 	reports: ReadonlyArray<BuildReport> | undefined,
 	overrides: Partial<BundlerSeams> = {},
 ): Partial<BundlerSeams> => ({
@@ -68,7 +67,7 @@ const seamsFor = (
 });
 
 const run = (
-	handle: MemoryFileSystemHandle,
+	handle: MemoryFileSystem.Handle,
 	reports?: ReadonlyArray<BuildReport>,
 	deps: Partial<BuildRunDeps> = {},
 	overrides: Partial<BundlerSeams> = {},

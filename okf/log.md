@@ -35,6 +35,13 @@
 * Updated @effected/source
 * Updated @effected/yaml
 * Added @effected/glob evaluated against core Glob
+* Updated @effected/memfs
+* Updated A public lookup that can miss returns Option, never T | undefined
+* Updated A test needing FileSystem uses memfs, never a hand-rolled layerNoop stub
+* Updated Module layout is module-per-concept, not kind-based folders
+* Updated Testing standards
+* Updated app
+* Updated app's test layer lives behind ./testing, with memfs an optional peer
 
 ## 2026-12-28
 

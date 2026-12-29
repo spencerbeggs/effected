@@ -1,7 +1,7 @@
 // OpenFile: the typed read of an open file's descriptor, and where Linux says the file is.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Option, PlatformError } from "effect";
 import { OpenFile } from "../src/index.js";
 import { onLinux } from "./openedFiles.js";

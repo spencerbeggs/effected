@@ -3,8 +3,7 @@
 // from another holder's at the end of the link.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { PlatformError } from "effect";
 import { Deferred, Effect, Fiber, FileSystem, Option } from "effect";
 import { TestClock } from "effect/testing";
@@ -14,7 +13,7 @@ const TARGET = "/root/git/a";
 const LOCK = `${TARGET}.lock`;
 const confined = { confineTo: "/root" };
 
-const seeded = (seed: MemoryFileSystemSeed) =>
+const seeded = (seed: MemoryFileSystem.Seed) =>
 	MemoryFileSystem.layerWithPath({ [TARGET]: "old", "/outside/git/a": "theirs", ...seed });
 
 /** Move the target's directory aside and leave a link out of the root in its place. */

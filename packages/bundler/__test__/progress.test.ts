@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Schema } from "effect";
 import type { BundlerBuildOptions, BundlerSeams } from "../src/Bundler.js";
 import { Bundler } from "../src/Bundler.js";

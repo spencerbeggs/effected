@@ -3,18 +3,12 @@
 // docs cannot drift from the code.
 
 import { assert, describe, it } from "@effect/vitest";
-import type {
-	MemoryFileSystemFaultMethod,
-	MemoryFileSystemFaults,
-	MemoryFileSystemSeed,
-	MemoryFileSystemSpies,
-} from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, PlatformError } from "effect";
 import { AtomicFile } from "../src/index.js";
 
 /** Every FileSystem member the entry points could call; derived members route through these. */
-const MEMBERS: ReadonlyArray<MemoryFileSystemFaultMethod> = [
+const MEMBERS: ReadonlyArray<MemoryFileSystem.FaultMethod> = [
 	"access",
 	"chmod",
 	"chown",
@@ -51,7 +45,7 @@ const stable = (value: unknown) =>
  * A layer over `seed` that records each FileSystem call as `member path` (`rename from to`, `link from to`), and each `writeAll`,
  * `sync` and `truncate` on an opened file, in the order they execute. `faults` adds failures on top.
  */
-const recording = (seed: MemoryFileSystemSeed, faults: MemoryFileSystemFaults = {}) => {
+const recording = (seed: MemoryFileSystem.Seed, faults: MemoryFileSystem.Faults = {}) => {
 	const calls: Array<string> = [];
 	const spies = Object.fromEntries(
 		MEMBERS.map((member) => [
@@ -63,7 +57,7 @@ const recording = (seed: MemoryFileSystemSeed, faults: MemoryFileSystemFaults = 
 						: `${member} ${stable(args[0])}`,
 				),
 		]),
-	) as MemoryFileSystemSpies;
+	) as MemoryFileSystem.Spies;
 	const layer = MemoryFileSystem.layerWithPath(seed, {
 		spies,
 		faults: (base) => ({

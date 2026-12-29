@@ -1,5 +1,4 @@
-import type { MemoryFileSystemFaultHandler, MemoryFileSystemFaults } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { Cause, FileSystem, PlatformError } from "effect";
 import { Effect, Layer, Queue, Stream } from "effect";
 import { JournalWatcher } from "../../src/index.js";
@@ -205,7 +204,7 @@ const lastSeparator = (path: string): number => Math.max(path.lastIndexOf("/"), 
 export interface MemFsOptions {
 	readonly faults?: (
 		base: FileSystem.FileSystem,
-	) => Omit<MemoryFileSystemFaults, "open"> & { readonly open?: MemoryFileSystemFaultHandler<"open"> };
+	) => Omit<MemoryFileSystem.Faults, "open"> & { readonly open?: MemoryFileSystem.FaultHandler<"open"> };
 }
 
 export const makeMemFs = (options?: MemFsOptions): MemFs => {

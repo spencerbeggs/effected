@@ -1,8 +1,7 @@
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/jsx/config.test.ts on 2026-11-06
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect } from "effect";
 import { readTsconfigJsx, resolveJsxConfig } from "../../src/jsx/config.js";
 
@@ -46,7 +45,7 @@ describe("resolveJsxConfig", () => {
 });
 
 describe("readTsconfigJsx", () => {
-	const read = (seed: MemoryFileSystemSeed) =>
+	const read = (seed: MemoryFileSystem.Seed) =>
 		readTsconfigJsx("/ws/pkg").pipe(Effect.provide(MemoryFileSystem.makeSync(seed).layer));
 
 	it.effect("returns {} when tsconfig.json is absent", () =>

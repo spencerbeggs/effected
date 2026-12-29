@@ -1,15 +1,14 @@
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/build/strip-maps.test.ts on 2026-11-06
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect } from "effect";
 import { removeDeclarationMaps } from "../../src/passes/strip-maps.js";
 
 const dir = "/ws/pkg";
 
 const strip = (
-	seed: MemoryFileSystemSeed,
+	seed: MemoryFileSystem.Seed,
 	target: string = dir,
 	options?: Parameters<typeof removeDeclarationMaps>[1],
 ) => {

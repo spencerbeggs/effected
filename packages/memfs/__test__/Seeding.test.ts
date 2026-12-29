@@ -3,7 +3,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, FileSystem, Option } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { thrown } from "./helpers.js";
 
 describe("MemoryFileSystem.makeWith", () => {

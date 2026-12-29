@@ -9,7 +9,7 @@
 
 import nodePath from "node:path";
 import { assert, describe, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, Result } from "effect";
 import type { FindWorkspaceRootOptions } from "../src/index.js";
 import {

@@ -11,7 +11,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import type { PlatformError } from "effect/PlatformError";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const busy = (error: PlatformError, path: string) => {
 	assert.strictEqual(error.reason._tag, "Busy");

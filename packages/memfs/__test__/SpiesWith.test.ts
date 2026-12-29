@@ -5,13 +5,12 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer } from "effect";
-import type { MemoryFileSystemFaultMethod } from "../src/index.js";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const seeded = { "/repo/a.txt": "a", "/repo/b.txt": "b" };
 
 interface Seen {
-	readonly method: MemoryFileSystemFaultMethod;
+	readonly method: MemoryFileSystem.FaultMethod;
 	readonly paths: ReadonlyArray<string>;
 }
 
@@ -66,7 +65,7 @@ describe("MemoryFileSystem.spiesWith", () => {
 	});
 
 	it("a callback may take fewer than all three parameters", () => {
-		const methods: Array<MemoryFileSystemFaultMethod> = [];
+		const methods: Array<MemoryFileSystem.FaultMethod> = [];
 		const spies = MemoryFileSystem.spiesWith((method) => {
 			methods.push(method);
 		});

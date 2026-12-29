@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { MemoryFileSystem } from "../../src/index.js";
+import * as MemoryFileSystem from "../../src/MemoryFileSystem.js";
 
 let host: string;
 beforeAll(() => {

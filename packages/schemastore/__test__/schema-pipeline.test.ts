@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path, Result, Schema } from "effect";
 import type { SchemaVersion } from "../src/index.js";
 import {
@@ -123,9 +122,9 @@ const annotatedTarget = SchemaTarget.make({
 // provides. (Caught by the corrupted-file repair case, whose read-back is the
 // only assertion here that a fresh volume cannot satisfy.)
 const memLayers = (
-	seed: MemoryFileSystemSeed,
+	seed: MemoryFileSystem.Seed,
 	validator: Layer.Layer<SchemaValidator> = SchemaValidator.noop,
-	faults?: MemoryFileSystemFaults,
+	faults?: MemoryFileSystem.Faults,
 ) => {
 	const memory = MemoryFileSystem.layerWith(seed, { faults });
 	const base = Layer.mergeAll(memory, Path.layer);
@@ -134,7 +133,7 @@ const memLayers = (
 
 // Any write attempt dies — a defect the pipeline's error mapping cannot
 // absorb, so a "never written" proof cannot pass by a recovered failure.
-const noWrites = (reason: string): MemoryFileSystemFaults => ({
+const noWrites = (reason: string): MemoryFileSystem.Faults => ({
 	makeDirectory: MemoryFileSystem.die(new Error(reason)),
 	writeFile: MemoryFileSystem.die(new Error(reason)),
 	writeFileString: MemoryFileSystem.die(new Error(reason)),

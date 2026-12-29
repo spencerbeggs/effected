@@ -18,10 +18,10 @@ sources:
     resource: ../../__test__/import-cycles.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T22:22:39Z
+  at: 2026-12-29T02:59:23Z
 x-okfit-integrity:
   generated:
-    body: 2055943e13144a90
+    body: e132993b0654f396
 ---
 
 # Module layout is module-per-concept, not kind-based folders
@@ -108,7 +108,7 @@ errors and layer.
 [^config-file-src]: `packages/config-file/src/` — `ConfigCodec.ts`,
     `ConfigEvent.ts`, `ConfigFile.ts`, `ConfigResolver.ts`, the four
     codec modules.
-[^memfs-fs]: `packages/memfs/src/MemoryFileSystem.ts` — the class, its
+[^memfs-fs]: `packages/memfs/src/MemoryFileSystem.ts` — the module, its
     errors, and its `layer`/`layerWith` family in one module.
 [^checkout-error]: `packages/github-actions/src/CheckoutError.ts` and
     `CheckoutResult.ts` — imported by `internal/checkout/source.ts`,

@@ -4,7 +4,7 @@
 // behaviour against real git is integration/GitUntrusted*.int.test.ts.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path } from "effect";
 import type { RawScopedConfigEntry } from "../src/Git.js";
 import { Git, GitCommandError, untrustedOverridesFor } from "../src/Git.js";

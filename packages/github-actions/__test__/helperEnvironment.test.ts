@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { SpawnRecord } from "@effected/commands";
 import { ScriptedSpawner } from "@effected/commands";
 import { Git } from "@effected/git";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option, Path, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 import type { FileBlobTransfer } from "../src/index.js";

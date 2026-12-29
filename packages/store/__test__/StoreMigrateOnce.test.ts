@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, assert, describe, it } from "@effect/vitest";
-import { NodeSyncFileSystem } from "@effected/memfs/node-sync";
+import { NodeSyncFileSystem } from "@effected/memfs/node";
 import type { FileSystem, Path } from "effect";
 import { Cause, Deferred, Effect, Exit, Fiber } from "effect";
 import * as Migrator from "effect/sql/Migrator";

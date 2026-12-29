@@ -21,9 +21,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Option } from "effect";
-import { MemoryFileSystem } from "../../src/index.js";
-import { readSeedDirectory, readSeedFile } from "../../src/NodeDirectorySeed.js";
-import { NodeDirectorySeed } from "../../src/NodeSyncFileSystem.js";
+import * as MemoryFileSystem from "../../src/MemoryFileSystem.js";
+import { readSeedDirectory, readSeedFile } from "../../src/node/internal/readSeed.js";
+import { NodeDirectorySeed } from "../../src/node.js";
 
 let base: string;
 const fresh = (name: string): string => {

@@ -5,7 +5,7 @@
 // on the installed beta. The kit-owned errno-parity suite rides alongside it
 // on both sides.
 
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { errnoSuite } from "./ErrnoParityContract.js";
 import { suite } from "./FileSystemContract.js";
 

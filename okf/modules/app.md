@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/app/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T02:59:23Z
 x-okfit-integrity:
   generated:
-    body: bdb99d41a69e50fa
+    body: 881893b949289afb
 ---
 
 # app
@@ -52,7 +52,7 @@ because each appears in this package's public signature types — a second
 copy of any of them in a consumer's graph would mint two distinct service
 tags for one concept and the layer would silently fail to satisfy the
 requirement. `memfs` earns the edge through `AppTest.layer`, whose output
-names `MemoryFileSystemVolume` and whose `MemoryFileSystem.Volume` key a
+names `MemoryFileSystem.Volume` and whose `MemoryFileSystem.Volume` key a
 consumer's test resolves from its own import: a shared-instance contract,
 so a peer. It is an **optional** peer, reached only from the `./testing`
 entrypoint, so the root never loads it and a consumer that uses `AppTest`
@@ -181,7 +181,7 @@ scope, and `Command.provide` on only the commands that use it.
 they run on** with `R = never`: synthetic XDG paths (or `options.paths`),
 `:memory:` databases, and `Path.layer` plus a [memfs](memfs.md) volume
 seeded from `options.files`, all `provideMerge`d so the output is `Xdg |
-AppDirs | Store | Cache | FileSystem | Path | MemoryFileSystemVolume`
+AppDirs | Store | Cache | FileSystem | Path | MemoryFileSystem.Volume`
 (the `AppTestServices` alias), failing only with `StoreError |
 StoreMigrationError | CacheError`. A consumer's first test is one line and
 needs no platform package. This is sound because `AppTest.layer`

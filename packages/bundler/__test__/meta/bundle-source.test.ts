@@ -1,8 +1,7 @@
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/meta/bundle-source.test.ts on 2026-11-06
 import { join, relative as relativePath } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect } from "effect";
 import type { BundleManifestSources } from "../../src/meta/bundle-source.js";
 import { BundleManifestSourceError, loadBundleManifestSources } from "../../src/meta/bundle-source.js";
@@ -13,13 +12,16 @@ const r = "/ws/root";
 const pkg = join(r, "packages", "pkg");
 
 /** A standalone package directory: just a manifest. */
-const lonelySeed = (extra: MemoryFileSystemSeed = {}, manifest: object = { name: "lonely" }): MemoryFileSystemSeed => ({
+const lonelySeed = (
+	extra: MemoryFileSystem.Seed = {},
+	manifest: object = { name: "lonely" },
+): MemoryFileSystem.Seed => ({
 	[join(lonely, "package.json")]: JSON.stringify(manifest),
 	...extra,
 });
 
 /** A workspace root with one member, `packages/pkg`. */
-const workspaceSeed = (extra: MemoryFileSystemSeed = {}): MemoryFileSystemSeed => ({
+const workspaceSeed = (extra: MemoryFileSystem.Seed = {}): MemoryFileSystem.Seed => ({
 	// A version-less private root is a legal member as of @effected/workspaces 0.19.0; declare a version
 	// anyway so these fixtures describe an ordinary, fully-formed workspace.
 	[join(r, "package.json")]: JSON.stringify({ name: "root", version: "0.0.0", private: true }),
@@ -28,7 +30,7 @@ const workspaceSeed = (extra: MemoryFileSystemSeed = {}): MemoryFileSystemSeed =
 	...extra,
 });
 
-const load = (seed: MemoryFileSystemSeed, cwd: string): Effect.Effect<BundleManifestSources, unknown> =>
+const load = (seed: MemoryFileSystem.Seed, cwd: string): Effect.Effect<BundleManifestSources, unknown> =>
 	loadBundleManifestSources(cwd).pipe(Effect.provide(MemoryFileSystem.makeSync(seed).layer));
 
 describe("loadBundleManifestSources", () => {

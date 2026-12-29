@@ -14,10 +14,10 @@ sources:
     resource: ../../CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-30T01:39:09Z
+  at: 2026-12-29T02:59:23Z
 x-okfit-integrity:
   generated:
-    body: d4632c9697e6dfed
+    body: d242a6e1a9d088cb
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -90,7 +90,7 @@ on it die is the check that the fault was not decoration.
 [^claude-md]: `CLAUDE.md` §Testing — "A test needing `FileSystem`
     provides `@effected/memfs`, never a hand-rolled `FileSystem.layerNoop`
     double."
-[^memfs-fs]: `packages/memfs/src/MemoryFileSystem.ts:274,753` — contrasts
+[^memfs-fs]: `packages/memfs/src/MemoryFileSystem.ts:1017,1503` — contrasts
     the real-volume, delegate-by-default fault layers with
     `FileSystem.layerNoop`'s deny-by-default semantics.
 [^memfs-faultinjection-test]: `packages/memfs/__test__/FaultInjection.test.ts`

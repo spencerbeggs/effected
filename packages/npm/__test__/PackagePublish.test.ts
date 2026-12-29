@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { LocalExec } from "@effected/commands";
-import type { MemoryFileSystemFaults, MemoryFileSystemHandle, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Exit, Layer, PlatformError, Redacted, Result } from "effect";
 import { Attr } from "../src/internal/telemetry.js";
@@ -43,14 +42,14 @@ const packJsonNpm12 = JSON.stringify({ [packEntry.name]: packEntry });
 interface Harness {
 	readonly run: <A, E>(program: Effect.Effect<A, E, PackagePublish>) => Effect.Effect<A, E>;
 	readonly spawner: ReturnType<typeof scripted>;
-	readonly fs: MemoryFileSystemHandle;
+	readonly fs: MemoryFileSystem.Handle;
 }
 
 const harness = (options?: {
 	readonly script?: (command: string, args: ReadonlyArray<string>) => ScriptResult;
 	readonly local?: Layer.Layer<LocalExec>;
-	readonly files?: MemoryFileSystemSeed;
-	readonly faults?: MemoryFileSystemFaults;
+	readonly files?: MemoryFileSystem.Seed;
+	readonly faults?: MemoryFileSystem.Faults;
 }): Harness => {
 	const spawner = scripted(options?.script ?? (() => ({ stdout: packJson, exit: 0 })));
 	// The runner's home directory exists, as it does on a real runner: a write

@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T02:59:23Z
 x-okfit-integrity:
   generated:
-    body: 583a5ea9e352a5f6
+    body: 68d9a86687a47ec7
 ---
 
 # @effected/memfs
@@ -65,8 +65,8 @@ with neither queued, and the kit needed the capability immediately.
 **Sunset clause**: the release in which core's `effect` ships a
 `MemoryFileSystem` module, this package is deprecated in favor of it —
 the module name `MemoryFileSystem` deliberately mirrors upstream so the
-migration is an import-path change. **`node-sync` needs re-homing, not
-deletion**: it is not a memory filesystem, and its read-only sync
+migration is an import-path change. **`NodeSyncFileSystem` needs re-homing,
+not deletion**: it is not a memory filesystem, and its read-only sync
 contract is independent of the engine.
 
 The pins are the anti-drift record: re-evaluating against a newer
@@ -77,7 +77,7 @@ from `c0528bd5` is drift, not design.
 
 ## Dependencies and IO: a pure main entry plus one Node subpath, with a zero-@effected-edges law
 
-**Pure main entry, one Node subpath.** The package stays minimal: `effect` is its only peer, zero runtime dependencies, zero `@effected/*` edges. The `./node-sync` subpath (`src/NodeSyncFileSystem.ts`) is the single module allowed to import `node:*`, following the `@effected/workspaces/node-sync` precedent, and nothing reachable from `src/index.ts` imports it. Verify with an import-specifier grep or a module-graph walk — a bare `node:` grep is vacuous, since it matches prose and the substring in `Inode:`.
+**Pure main entry, one Node subpath.** The package stays minimal: `effect` is its only peer, zero runtime dependencies, zero `@effected/*` edges. The `./node` special entry (`src/node.ts`, listing the modules under `src/node/`, per [the module shape](../conventions/module-shape.md)) is the only place `node:*` may be imported, and nothing reachable from `src/index.ts` imports it. Verify with an import-specifier grep or a module-graph walk — a bare `node:` grep is vacuous, since it matches prose and the substring in `Inode:`.
 
 The main entry performs no host IO — the volume is immutable in-memory
 state (a `HashMap`-backed inode table) behind a one-permit semaphore —
@@ -104,22 +104,25 @@ differential-oracle integration tests.
 
 ## Public surface
 
-Two entry points. The main entry, `MemoryFileSystem`, provides core's
-`FileSystem` service and is pure — it imports nothing from `node:*`. The
-`./node-sync` subpath, `NodeSyncFileSystem`, is the one boundary module
-(see [node-sync](#node-sync-the-boundary-subpath)).
+Two entry points. The main entry is pure — it imports nothing from
+`node:*` — and holds one module, `MemoryFileSystem`, which is also the
+`./MemoryFileSystem` subpath; it provides core's `FileSystem` service. The
+`./node` entry holds the two modules that touch the real disk,
+`NodeSyncFileSystem` and `NodeDirectorySeed` (see [the node
+entry](#the-node-entry)). What the two Node modules share lives in
+`src/node/internal/`.
 
 Ten constructors, all in the main entry:
 
 - `make` / `layer` — a fresh empty volume, as an `Effect` and a `Layer`
   (fresh per build). The upstream mirror; the ported engine's own `make`.
 - `makeWith(seed?, options?)` / `layerWith(seed?, options?)` — a fresh
-  volume pre-populated from a `path → MemoryFileSystemSeedEntry` record;
+  volume pre-populated from a `path → MemoryFileSystem.SeedEntry` record;
   parents are created recursively, then each entry applied in the
   record's key order. The seed is optional.
 - `layerWithPath(seed?, options?)` — `layerWith` with core's `Path.layer`
   merged in, because the two services are almost always consumed together.
-- `makeHandle(seed?, options?)` — an `Effect<MemoryFileSystemHandle,
+- `makeHandle(seed?, options?)` — an `Effect<MemoryFileSystem.Handle,
   PlatformError>`; `makeSync(seed?, options?)` — the same handle built
   synchronously, throwing node-shaped errors.
 - `makeFaulty(base, faults)` / `layerFaulty(faults)` — decorators over
@@ -133,7 +136,7 @@ Ten constructors, all in the main entry:
   of assertions runs over the volume or the disk. The recorder's path table and
   `wrapFaulty`'s member objects are complete mapped types: a `FileSystem`
   member core adds later fails typecheck instead of passing through unseen.
-- `spiesWith(onCall)` — a complete `MemoryFileSystemSpies` with one spy per
+- `spiesWith(onCall)` — a complete `MemoryFileSystem.Spies` with one spy per
   member, each calling `onCall(method, paths, args)`, so a hook that changes
   the disk at a chosen call needs no cast or borrowed key list (#1481).
   `recorder({ onCall })` runs the same callback before each call is recorded.
@@ -173,7 +176,7 @@ contradictory seed dies in the layer forms (wiring-bug posture); the
 `make` forms keep seeding failures typed.
 
 **`Volume` is always published.** Every memory layer (`layer`,
-`layerWith`, `handle.layer`) provides `FileSystem | MemoryFileSystemVolume`.
+`layerWith`, `handle.layer`) provides `FileSystem | MemoryFileSystem.Volume`.
 Under `faults`, `Volume` inspects the raw volume, not the faulted
 service. Consumers that compose two memory layers with `Layer.merge` get
 two `Volume`s and the last wins — as `FileSystem` already behaves.
@@ -189,8 +192,8 @@ watch events ([ledger entry 16](#adaptation-ledger)); the handle's
 
 ### Seed entries
 
-A seed value is a `MemoryFileSystemSeedEntry`: plain `string |
-Uint8Array` contents, or one of four tagged entries built by statics —
+A seed value is a `MemoryFileSystem.SeedEntry`: plain `string |
+Uint8Array` contents, or one of four tagged entries built by module functions —
 `file(content, { mode?, uid?, gid?, mtime? })`,
 `directory({ mode?, uid?, gid? })`, `symlink(target)`, and
 `special(type, { mode?, uid?, gid?, mtime? })` for a
@@ -215,7 +218,7 @@ seeds beneath a directory other than `/`.
 
 ### The handle
 
-`makeHandle` / `makeSync` return a `MemoryFileSystemHandle`: `fileSystem`,
+`makeHandle` / `makeSync` return a `MemoryFileSystem.Handle`: `fileSystem`,
 `volume`, `layer` (FileSystem + Volume + `Path`, pinned to one volume and
 stable across provides), `sync`, `promises`, `root` (the normalized
 `options.root`, or `undefined`), `withFaults` and the mutators `write`,
@@ -302,13 +305,13 @@ arbitrary base:
   handle's `stat` and its first `read`. `wrapFile` has no filesystem to give
   `run`, and its `read` override that makes the change and then calls
   `file.read` is already that in one line.
-- `MemoryFileSystemFaultsFactory` — `(base) => faults`, where `base` is
+- `MemoryFileSystem.FaultsFactory` — `(base) => faults`, where `base` is
   the **unfaulted** filesystem, so a handler can rewrite arguments and
   delegate without re-entering its own fault.
 - `directoryWritePermission` — a ready-made fault factory answering
-  `MemoryFileSystemFaultHandlers` (handlers only, so every member is
+  `MemoryFileSystem.FaultHandlers` (handlers only, so every member is
   callable and a caller's own fault falls back to the rule by calling it,
-  effected#1718; assignable to `MemoryFileSystemFaults`)
+  effected#1718; assignable to `MemoryFileSystem.Faults`)
   (`src/internal/permissions.ts`, effected#1717) applying POSIX's directory
   write rule: an entry is added to or removed from a directory only when the
   directory's owner write bit (`0o200`) is set, else `PermissionDenied` with
@@ -388,7 +391,7 @@ so a test asserts on what a program *wrote* without an `Effect` read.
   `Context.Service("@effected/memfs/MemoryFileSystemVolume")` in function
   form, deliberately copying `FileSystem.FileSystem`'s own key pattern so
   the sunset clause stays an import-path change.
-- `MemoryFileSystemVolume` — `snapshot()`, `text`, `bytes`, `has`,
+- `MemoryFileSystem.Volume` — `snapshot()`, `text`, `bytes`, `has`,
   `paths`, `readDirectory`, `isDirectory`, `mtime`, `readLink` and
   `lstat`. Pure sync functions over the live state at call time, never a
   copy taken at build. Returned byte arrays are defensive copies.
@@ -492,9 +495,9 @@ default APFS); memfs does not model it. Listings, `paths()` and
 equivalent Unicode spellings the way APFS does, on either of its variants;
 set it beside `caseSensitive: false` to model default APFS.
 
-### node-sync: the boundary subpath
+### The node entry
 
-`@effected/memfs/node-sync` exports `NodeSyncFileSystem.fileSystem` (a
+`@effected/memfs/node` exports `NodeSyncFileSystem.fileSystem` (a
 `FileSystem` **value**, not an Effect; renamed from `make` before any
 release), `NodeSyncFileSystem.layer`, and `NodeSyncFileSystem.layerWithPath`
 (the same with the host's own synchronous `Path`, built from `node:path`, merged in).
@@ -521,10 +524,11 @@ release), `NodeSyncFileSystem.layer`, and `NodeSyncFileSystem.layerWithPath`
 ### Seeding from a real directory
 
 `NodeDirectorySeed.read(directory, { mountAt?, modes?, owners?, maxFileBytes? })`
-is the second Node-only concept on `./node-sync`
-(`packages/memfs/src/NodeDirectorySeed.ts`, re-exported by the entry with
-the seed types its signature names). It turns a fixture tree checked into a
-repository into a `MemoryFileSystemSeed`, replacing the recursive
+is the second module on `./node`
+(`packages/memfs/src/node/NodeDirectorySeed.ts`). The seed types its
+signature names are the main entry's, `MemoryFileSystem.Seed` and its
+entries; `./node` does not re-export them. It turns a fixture tree checked into a
+repository into a `MemoryFileSystem.Seed`, replacing the recursive
 `readdirSync` copier consumers had hand-rolled (okfit had two, effected#1125).
 It is synchronous because its caller is a suite building a volume at
 `describe` scope with `makeSync`, and it throws node-shaped errors (`code`,
@@ -587,12 +591,6 @@ It is synchronous because its caller is a suite building a volume at
   trimmed with a loop, because an end-anchored `/\/+$/` is quadratic on a
   run of slashes that is not trailing (CodeQL #39).
 
-The seed types' TSDoc names `MemoryFileSystem.file`, `directory` and
-`symlink` in backticks. `./node-sync` re-exports the types without the class,
-and a `{@link}` to the class would resolve there too, because [the build checks
-links against one model of the whole
-package](bundler.md#links-checked-against-the-finished-model).
-
 ## What the volume does not see
 
 See [what the volume does not see](../limitations/memfs-what-the-volume-does-not-see.md)
@@ -602,8 +600,8 @@ for the full limitation this bounds.
 
 The internal engine lives in `src/internal/volume.ts` (adapted from
 upstream's `internal/memoryFileSystem.ts`); `src/MemoryFileSystem.ts` is
-the facade carrying the kit extensions; `src/index.ts` is the only
-re-exporting module.
+the facade carrying the kit extensions; `src/index.ts` and `src/node.ts`
+are the only re-exporting modules, each holding `export * as` lines alone.
 
 ## Behavioral contracts
 
@@ -689,7 +687,7 @@ authoritative list.
    failing typed, guard-consistent with the format packages' own
    [input-hardening standards](../conventions/input-hardening-standards.md).
 3. **The seeding API** (`makeWith`/`layerWith`/`makeHandle`/`makeSync` and the
-   `MemoryFileSystemSeedEntry` union) is a kit extension; upstream has
+   `MemoryFileSystem.SeedEntry` union) is a kit extension; upstream has
    none.
 4. **`access` ignores its `readable`/`writable`/`ok` options** —
    inherited upstream posture, since there is no virtual process
@@ -809,7 +807,7 @@ authoritative list.
     `NodeSyncFileSystem` all import them. `errnoCodeForTag` became
     `fallbackErrnoForTag` — it is **not** the inverse of `errnoTag`, which
     is many-to-one. `nodeErrno` produces node's exact message, and
-    `MemoryFileSystemErrnoError.path` is optional because a descriptor
+    `MemoryFileSystem.ErrnoError.path` is optional because a descriptor
     syscall carries none. `integration/ports.int.test.ts` pins message and
     path equality against real `node:fs`.
 
@@ -1126,7 +1124,7 @@ An earlier design published `Volume` only from a doubled family of
 `layerFaulty*` stayed typed `Layer<FileSystem>`, pinned by a test. That
 is **superseded** (breaking change, approved under "breaking changes
 allowed where they improve DX"). Every memory layer now publishes `Volume`
-and is typed `Layer<FileSystem | MemoryFileSystemVolume>`. The opt-in axis
+and is typed `Layer<FileSystem | MemoryFileSystem.Volume>`. The opt-in axis
 doubled every constructor for a benefit — annotation stability — that
 variance already gives: `Layer`'s `ROut` is contravariant, so a wider
 layer is still assignable to `Layer<FileSystem>` and existing annotations
@@ -1136,7 +1134,7 @@ test was deleted as superseded.
 Migration from the removed names: `layerFaultyWith(seed, faults, o)` →
 `layerWith(seed, { ...o, faults })`; `layerInspectable[With]` → `layer` /
 `layerWith`; `makeInspectable[With]` → `makeHandle`; the
-`MemoryFileSystemInspectable` type → `MemoryFileSystemHandle`.
+`MemoryFileSystemInspectable` type → `MemoryFileSystem.Handle`.
 `promises.readFile(path)` now resolves a `Uint8Array`, as node's does.
 
 ## Provenance and refusals

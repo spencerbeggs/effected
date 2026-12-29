@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ActionsOidcClaims } from "@effected/github";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SlsaProvenance } from "@effected/sbom";
 import { Effect, Layer } from "effect";
 import { ActionEnvironment, ActionsProvenance, OidcTokenError, OidcTokenIssuer } from "../src/index.js";

@@ -8,7 +8,7 @@
 // if they were ever read.
 
 import { assert, describe, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option, Path } from "effect";
 import type { PnpmSettingsLoadOptions } from "../src/index.js";
 import { PnpmSettings } from "../src/index.js";

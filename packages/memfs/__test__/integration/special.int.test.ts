@@ -20,7 +20,7 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem } from "effect";
-import { MemoryFileSystem } from "../../src/index.js";
+import * as MemoryFileSystem from "../../src/MemoryFileSystem.js";
 
 const supported = process.platform === "linux" || process.platform === "darwin";
 

@@ -3,7 +3,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 describe("honest absence — the effected#249 contract", () => {
 	// THE FOUNDING CONTRACT. This package exists because a hand-stubbed

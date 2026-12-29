@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import type { MemoryFileSystemDirent } from "../src/index.js";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { thrown } from "./helpers.js";
 
 const seeded = MemoryFileSystem.makeHandle({
@@ -638,7 +637,7 @@ describe("MemoryFileSystem.syncFileSystem", () => {
 });
 
 describe("sync port readDirectory withFileTypes", () => {
-	const kinds = (d: MemoryFileSystemDirent) =>
+	const kinds = (d: MemoryFileSystem.Dirent) =>
 		`${d.name}:${d.isSymbolicLink() ? "symlink" : d.isDirectory() ? "directory" : d.isFile() ? "file" : "other"}`;
 
 	it.effect("lists literal dirents, as readdirSync(p, { withFileTypes: true }) does", () =>

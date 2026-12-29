@@ -6,7 +6,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { Layer } from "effect";
 import { Cause, Effect, Exit, FileSystem } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { denied } from "./helpers.js";
 
 describe("every memory layer publishes Volume", () => {

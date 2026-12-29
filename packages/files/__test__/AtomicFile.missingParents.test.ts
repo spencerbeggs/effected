@@ -1,12 +1,11 @@
 // `checkConfined` with `missingParents`: a target whose directory does not exist yet, judged by the directories that do.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect } from "effect";
 import { AtomicFile } from "../src/index.js";
 
-const seed: MemoryFileSystemSeed = {
+const seed: MemoryFileSystem.Seed = {
 	"/root/sub/a.md": "a",
 	"/root/alias": MemoryFileSystem.symlink("sub"),
 	"/root/out": MemoryFileSystem.symlink("/outside"),

@@ -2,18 +2,17 @@
 // no longer this call's, and the refresh has ended before the lock is released.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Deferred, Effect, Exit, Fiber, FileSystem, Option, PlatformError } from "effect";
 import { TestClock } from "effect/testing";
 import { AtomicFile } from "../src/index.js";
 
 const LOCK = "/work/a.lock";
-const WORK: MemoryFileSystemSeed = { "/work": MemoryFileSystem.directory() };
+const WORK: MemoryFileSystem.Seed = { "/work": MemoryFileSystem.directory() };
 const MINUTE = 60_000;
 const refreshing: AtomicFile.WithLockOptions = { staleAfter: "15 minutes", refreshEvery: "5 minutes" };
 
-const seeded = (faults?: MemoryFileSystemFaultsFactory) =>
+const seeded = (faults?: MemoryFileSystem.FaultsFactory) =>
 	MemoryFileSystem.layerWithPath(WORK, faults === undefined ? {} : { faults });
 
 /** Let forked fibers run until they block. */
@@ -87,7 +86,7 @@ describe("AtomicFile.withLock refreshEvery", () => {
 	);
 
 	it.effect("a clock set back leaves a shorter record that still parses", () => {
-		const faults: MemoryFileSystemFaultsFactory = (base) => ({
+		const faults: MemoryFileSystem.FaultsFactory = (base) => ({
 			open: (path, options) =>
 				path === LOCK && options?.flag === "r+"
 					? Effect.andThen(TestClock.setTime(5), base.open(path, options))
@@ -126,7 +125,7 @@ describe("AtomicFile.withLock refreshEvery", () => {
 		const theirs = JSON.stringify({ pid: 200, at: 1, token: "theirs" });
 		// Between the refresh's `open` and its read, a taker renames the lock away and creates its own.
 		let swapped = 0;
-		const faults: MemoryFileSystemFaultsFactory = (base) => ({
+		const faults: MemoryFileSystem.FaultsFactory = (base) => ({
 			open: (path, options) =>
 				path === LOCK && options?.flag === "r+"
 					? Effect.tap(base.open(path, options), () =>
@@ -154,7 +153,7 @@ describe("AtomicFile.withLock refreshEvery", () => {
 
 	it.effect("a refresh that fails is ignored, and the next one is made", () => {
 		let attempts = 0;
-		const faults: MemoryFileSystemFaultsFactory = () => ({
+		const faults: MemoryFileSystem.FaultsFactory = () => ({
 			open: (path, options) => {
 				if (path !== LOCK || options?.flag !== "r+") return undefined;
 				attempts += 1;
@@ -186,7 +185,7 @@ describe("AtomicFile.withLock refreshEvery", () => {
 	for (const end of ["succeeds", "fails", "is interrupted"] as const) {
 		it.effect(`no refresh is made once the effect ${end}`, () => {
 			let refreshes = 0;
-			const faults: MemoryFileSystemFaultsFactory = () => ({
+			const faults: MemoryFileSystem.FaultsFactory = () => ({
 				open: (path, options) => {
 					if (path === LOCK && options?.flag === "r+") refreshes += 1;
 					return undefined;
@@ -213,7 +212,7 @@ describe("AtomicFile.withLock refreshEvery", () => {
 			const started = yield* Deferred.make<void>();
 			const proceed = yield* Deferred.make<void>();
 			const calls: Array<string> = [];
-			const faults: MemoryFileSystemFaultsFactory = (base) => ({
+			const faults: MemoryFileSystem.FaultsFactory = (base) => ({
 				open: (path, options) =>
 					path === LOCK && options?.flag === "r+"
 						? Effect.map(base.open(path, options), (file) =>

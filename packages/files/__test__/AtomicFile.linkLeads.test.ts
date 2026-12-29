@@ -2,8 +2,7 @@
 // cause, and the `Refused` answer of the checks. Decided from the target's whole real path, against the root's.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Option, PlatformError } from "effect";
 import { AtomicFile } from "../src/index.js";
 import { onLinux } from "./openedFiles.js";
@@ -11,14 +10,14 @@ import { onLinux } from "./openedFiles.js";
 const ROOT = "/root";
 const INSIDE = "/root/a/one.md";
 const SECRET = "/outside/secret.md";
-const tree: MemoryFileSystemSeed = {
+const tree: MemoryFileSystem.Seed = {
 	[INSIDE]: "inside",
 	"/root/a/two.md": "two",
 	[SECRET]: "secret",
 	"/outside/one.md": "outside one",
 };
 
-const seeded = (seed: MemoryFileSystemSeed, faults?: MemoryFileSystemFaults) =>
+const seeded = (seed: MemoryFileSystem.Seed, faults?: MemoryFileSystem.Faults) =>
 	MemoryFileSystem.layerWithPath(seed, faults === undefined ? {} : { faults });
 
 type Leads = Option.Option<AtomicFile.LinkLeads>;
@@ -43,7 +42,7 @@ const refusals = (target: string) =>
 	});
 
 /** Asserts every entry point and both checks report `expected` for `target`, and the static reads the same cause. */
-const reports = (target: string, seed: MemoryFileSystemSeed, expected: Leads) =>
+const reports = (target: string, seed: MemoryFileSystem.Seed, expected: Leads) =>
 	Effect.gen(function* () {
 		const { read, bytes, prefix, write } = yield* refusals(target);
 		for (const error of [read, bytes, prefix, write]) {
@@ -147,7 +146,7 @@ describe("linkLeads", () => {
 	});
 
 	describe('links: "resolve"', () => {
-		const resolveBoth = (target: string, seed: MemoryFileSystemSeed, expected: Leads) =>
+		const resolveBoth = (target: string, seed: MemoryFileSystem.Seed, expected: Leads) =>
 			Effect.gen(function* () {
 				const options = { confineTo: ROOT, links: "resolve" } as const;
 				const read = yield* Effect.flip(AtomicFile.readText(target, options));
@@ -182,7 +181,7 @@ describe("linkLeads", () => {
 
 	describe('"changed": what stands at the path now', () => {
 		const ALIAS = "/root/a/alias.md";
-		const linked: MemoryFileSystemSeed = { ...tree, [ALIAS]: MemoryFileSystem.symlink("one.md") };
+		const linked: MemoryFileSystem.Seed = { ...tree, [ALIAS]: MemoryFileSystem.symlink("one.md") };
 		// Once the read has opened the real file, the alias is replaced: the re-resolve then sees what stands there now.
 		const replaceWith = (
 			put: (fs: Parameters<Parameters<typeof MemoryFileSystem.interleave>[0]>[0]) => Effect.Effect<void, unknown>,
@@ -266,7 +265,7 @@ describe("linkLeads", () => {
 		const CAP = 200;
 		const looping = (links: ReadonlyArray<string>) => {
 			const state = { calls: 0 };
-			const faults: MemoryFileSystemFaults = {
+			const faults: MemoryFileSystem.Faults = {
 				realPath: (path) => {
 					if (++state.calls > CAP) return Effect.die(new Error(`realPath called more than ${CAP} times`));
 					return links.some((link) => path === link || path.startsWith(`${link}/`))

@@ -3,7 +3,7 @@
 // volume keeps every name as its rule folds it.
 
 import { posix } from "node:path";
-import type { MemoryFileSystem } from "@effected/memfs";
+import type * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
 import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
 

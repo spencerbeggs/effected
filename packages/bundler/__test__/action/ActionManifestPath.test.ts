@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { Path } from "effect";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { persistedManifest } from "../../src/action/ActionManifestPath.js";

@@ -148,5 +148,28 @@
 		},
 		"rolldown": 1000,
 		"esbuild": 1000
+	},
+	{
+		"package": "@effected/memfs",
+		"entry": ".",
+		"member": "MemoryFileSystem.layer",
+		"marker": "@effected/memfs/MemoryFileSystemVolume",
+		"absent": {
+			"rolldown": ["failTimes: times must be", "and this program must not touch the filesystem"]
+		},
+		"rolldown": 47000,
+		"esbuild": 60000
+	},
+	{
+		"package": "@effected/memfs",
+		"entry": "./MemoryFileSystem",
+		"member": "layer",
+		"marker": "@effected/memfs/MemoryFileSystemVolume",
+		"absent": {
+			"rolldown": ["failTimes: times must be", "and this program must not touch the filesystem"],
+			"esbuild": ["failTimes: times must be", "and this program must not touch the filesystem"]
+		},
+		"rolldown": 47000,
+		"esbuild": 52000
 	}
 ]

@@ -2,8 +2,7 @@
 // opened, every link resolved, and answers `readLink("/proc/self/fd/<fd>")` with that. A real kernel also follows
 // later renames and marks a removed file ` (deleted)`; a test that needs either passes `rename`.
 
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option } from "effect";
 import { OpenFile } from "../src/index.js";
 
@@ -11,8 +10,8 @@ const PROC = "/proc/self/fd/";
 
 /** A layer over `seed` whose opened files have a true path. `faults` run above it, so they can stage a swap. */
 export const onLinux = (
-	seed: MemoryFileSystemSeed,
-	faults: MemoryFileSystemFaultsFactory = () => ({}),
+	seed: MemoryFileSystem.Seed,
+	faults: MemoryFileSystem.FaultsFactory = () => ({}),
 	rename: (truePath: string) => string = (truePath) => truePath,
 ) =>
 	MemoryFileSystem.layerFaulty(faults).pipe(

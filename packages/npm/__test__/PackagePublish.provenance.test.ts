@@ -2,8 +2,7 @@ import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import type { ScriptResult, SpawnRecord } from "@effected/commands";
 import { LocalExec, ScriptedSpawner } from "@effected/commands";
-import type { MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import { Cause, Effect, Exit, Fiber, Layer, Option, Redacted } from "effect";
 import { Attr } from "../src/internal/telemetry.js";
@@ -58,7 +57,7 @@ interface SeenAtPublish {
 }
 
 interface Harness {
-	readonly fs: MemoryFileSystemHandle;
+	readonly fs: MemoryFileSystem.Handle;
 	readonly spawns: ReadonlyArray<SpawnRecord>;
 	readonly seen: Array<SeenAtPublish>;
 	readonly layer: Layer.Layer<PackagePublish>;

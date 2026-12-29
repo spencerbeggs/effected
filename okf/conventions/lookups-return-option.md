@@ -29,10 +29,10 @@ sources:
     resource: ../../packages/markdown/src/FrontmatterResolver.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-02T15:49:39Z
+  at: 2026-12-29T02:59:23Z
 x-okfit-integrity:
   generated:
-    body: 549234f68aea48f2
+    body: 07849bf84a74b248
 ---
 
 # A public lookup that can miss returns Option, never T | undefined
@@ -151,7 +151,7 @@ there an omitted ceiling would have meant an unbounded walk, while
     `resolvedCurrent`, and `idFor`/`urlFor`/`fileNameFor` taking an
     optional `version`.
 [^memfs-volume]: `packages/memfs/src/MemoryFileSystem.ts` —
-    `MemoryFileSystemVolume`, whose inspectors return `undefined` for an
+    `MemoryFileSystem.Volume`, whose inspectors return `undefined` for an
     absent path.
 [^import-graph]: `packages/workspaces/src/ImportGraph.ts` —
     `followPackage` returns `undefined` to decline following a specifier.

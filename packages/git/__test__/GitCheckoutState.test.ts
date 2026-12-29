@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Effect, Exit, Layer, Option, Path } from "effect";
 import { vi } from "vitest";
 import type { GitShape } from "../src/Git.js";
@@ -72,7 +71,7 @@ const statePaths = (args: ReadonlyArray<string>, format = "files"): string => {
 const run = <A, E, R>(
 	program: Effect.Effect<A, E, R>,
 	byArgs: (args: ReadonlyArray<string>, env: Readonly<Record<string, string | undefined>>) => ScriptResult,
-	files: MemoryFileSystemSeed = { [`${cwd}/.git`]: MemoryFileSystem.directory() },
+	files: MemoryFileSystem.Seed = { [`${cwd}/.git`]: MemoryFileSystem.directory() },
 	ambient: Readonly<Record<string, string>> = {},
 ) =>
 	program.pipe(
@@ -213,7 +212,7 @@ describe("workTreeState", () => {
 	it.effect("operation names the first state path that exists, in git status's order", () =>
 		Effect.gen(function* () {
 			const clean = z(`# branch.oid ${SHA}`, "# branch.head (detached)");
-			const stateWith = (files: MemoryFileSystemSeed) =>
+			const stateWith = (files: MemoryFileSystem.Seed) =>
 				run(
 					call((git) => git.workTreeState(cwd)),
 					() => ({ stdout: clean }),
@@ -221,7 +220,7 @@ describe("workTreeState", () => {
 				);
 			// Control: no state file, no operation.
 			assert.isFalse("operation" in (yield* stateWith({ "/repo/.git/HEAD": SHA })));
-			const cases: ReadonlyArray<readonly [MemoryFileSystemSeed, string]> = [
+			const cases: ReadonlyArray<readonly [MemoryFileSystem.Seed, string]> = [
 				[{ "/repo/.git/MERGE_HEAD": SHA }, "merge"],
 				[{ "/repo/.git/rebase-merge/head-name": "refs/heads/main" }, "rebase"],
 				[{ "/repo/.git/rebase-apply/next": "1" }, "rebase"],
@@ -277,7 +276,7 @@ describe("workTreeState", () => {
 	it.effect("under reftable the pseudorefs come from one for-each-ref, and a files repository spawns none", () =>
 		Effect.gen(function* () {
 			const clean = z(`# branch.oid ${SHA}`, "# branch.head main");
-			const operationUnder = (format: string, rootRefs: string, files: MemoryFileSystemSeed = {}) =>
+			const operationUnder = (format: string, rootRefs: string, files: MemoryFileSystem.Seed = {}) =>
 				Effect.gen(function* () {
 					const seen: Array<ReadonlyArray<string>> = [];
 					const operation = yield* call((git) => git.operationInProgress(cwd)).pipe(
@@ -423,7 +422,7 @@ describe("operationInProgress", () => {
 	it.effect("answers what workTreeState's operation does, with no status spawn", () =>
 		Effect.gen(function* () {
 			const seen: Array<ReadonlyArray<string>> = [];
-			const cases: ReadonlyArray<readonly [MemoryFileSystemSeed, string | undefined]> = [
+			const cases: ReadonlyArray<readonly [MemoryFileSystem.Seed, string | undefined]> = [
 				[{ "/repo/.git/HEAD": SHA }, undefined],
 				[{ "/repo/.git/MERGE_HEAD": SHA }, "merge"],
 				[{ "/repo/.git/rebase-merge/done": "" }, "rebase"],
@@ -889,7 +888,7 @@ describe("untrusted-repository mode", () => {
 	/** Runs `add` under the mode with the discovery read answering `answer`, over `files`, with `env` in force. */
 	const addWith = (
 		answer: string,
-		files: MemoryFileSystemSeed,
+		files: MemoryFileSystem.Seed,
 		env: Readonly<Record<string, string>> = {},
 		ambient: Readonly<Record<string, string>> = {},
 	) => {

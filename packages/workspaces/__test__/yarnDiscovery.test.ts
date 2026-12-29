@@ -6,7 +6,7 @@
 
 import nodePath from "node:path";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Result } from "effect";
 import {
 	PackageManagerDetector,

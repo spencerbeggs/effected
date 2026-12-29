@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Effect, Exit, Layer, Option, Path, PlatformError } from "effect";
 import type { AppDirsOptions, XdgPlatform } from "../src/index.js";
 import { AppDirs, AppDirsError, CurrentPlatform, Xdg, XdgPaths } from "../src/index.js";

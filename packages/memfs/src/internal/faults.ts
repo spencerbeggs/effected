@@ -6,20 +6,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Predicate from "effect/Predicate";
-import type {
-	MemoryFileSystemCall,
-	MemoryFileSystemFaultMethod,
-	MemoryFileSystemFaults,
-	MemoryFileSystemFaultsFactory,
-	MemoryFileSystemFileFaults,
-	MemoryFileSystemGate,
-	MemoryFileSystemGateOptions,
-	MemoryFileSystemInterleave,
-	MemoryFileSystemInterleaveOptions,
-	MemoryFileSystemMarker,
-	MemoryFileSystemSpies,
-	MemoryFileSystemTransientFault,
-} from "../MemoryFileSystem.js";
+import type * as MemoryFileSystem from "../MemoryFileSystem.js";
 import { callPaths, recordedMembers } from "./recorder.js";
 
 // The armed form of a fault: per-method parameter and return typing is erased
@@ -27,7 +14,7 @@ import { callPaths, recordedMembers } from "./recorder.js";
 // Stream, a Sink, or undefined); `wrapFaulty` restores it at each call site.
 type ArmedHandler = (...args: ReadonlyArray<unknown>) => unknown;
 
-const armFault = (fault: ArmedHandler | MemoryFileSystemTransientFault): ArmedHandler => {
+const armFault = (fault: ArmedHandler | MemoryFileSystem.TransientFault): ArmedHandler => {
 	if (typeof fault === "function") {
 		return fault as ArmedHandler;
 	}
@@ -63,12 +50,12 @@ export const assertKnownFaultKeys = (faults: object, target: object, subject: st
 // matching execution (signal `arrived`, await `release`) and then runs the
 // member it intercepts. Its hold budget (`times`) is counted per build, like
 // `failTimes`; its two Deferreds belong to the gate value and are shared.
-type ArmedGate = (method: MemoryFileSystemFaultMethod, args: ReadonlyArray<unknown>) => boolean;
+type ArmedGate = (method: MemoryFileSystem.FaultMethod, args: ReadonlyArray<unknown>) => boolean;
 
-const isGate = (fault: unknown): fault is MemoryFileSystemGate =>
+const isGate = (fault: unknown): fault is MemoryFileSystem.Gate =>
 	typeof fault === "object" && fault !== null && (fault as { _tag?: unknown })._tag === "MemoryFileSystemGate";
 
-const isInterleave = (fault: unknown): fault is MemoryFileSystemInterleave =>
+const isInterleave = (fault: unknown): fault is MemoryFileSystem.Interleave =>
 	typeof fault === "object" && fault !== null && (fault as { _tag?: unknown })._tag === "MemoryFileSystemInterleave";
 
 const assertTimes = (subject: string, times: number | undefined): void => {
@@ -86,13 +73,13 @@ interface GateTracker {
 	inFlight: number;
 	peak: number;
 	holding: number;
-	readonly arrivals: Array<MemoryFileSystemCall>;
+	readonly arrivals: Array<MemoryFileSystem.Call>;
 }
 
 // Keyed by the gate value, so a hand-built gate literal is tracked too.
-const trackers = new WeakMap<MemoryFileSystemGate, GateTracker>();
+const trackers = new WeakMap<MemoryFileSystem.Gate, GateTracker>();
 
-const trackerOf = (gate: MemoryFileSystemGate): GateTracker => {
+const trackerOf = (gate: MemoryFileSystem.Gate): GateTracker => {
 	let tracker = trackers.get(gate);
 	if (tracker === undefined) {
 		tracker = { calls: 0, callsByPath: new Map(), inFlight: 0, peak: 0, holding: 0, arrivals: [] };
@@ -102,10 +89,10 @@ const trackerOf = (gate: MemoryFileSystemGate): GateTracker => {
 };
 
 /** The gate `MemoryFileSystem.gate` returns; throws on an invalid `times`. */
-export const makeGate = (options?: MemoryFileSystemGateOptions): MemoryFileSystemGate => {
+export const makeGate = (options?: MemoryFileSystem.GateOptions): MemoryFileSystem.Gate => {
 	const times = options?.times;
 	assertTimes("gate", times);
-	const gate: MemoryFileSystemGate = {
+	const gate: MemoryFileSystem.Gate = {
 		_tag: "MemoryFileSystemGate",
 		arrived: Deferred.makeUnsafe<void>(),
 		release: Deferred.makeUnsafe<void>(),
@@ -130,9 +117,9 @@ export const makeGate = (options?: MemoryFileSystemGateOptions): MemoryFileSyste
 // runs a change of the test's own right before or after the member it
 // intercepts, as another process could between two calls. Its budget is counted
 // per build, like a gate's; `ran` belongs to the value and is shared.
-const interleaveRuns = new WeakMap<MemoryFileSystemInterleave, { count: number }>();
+const interleaveRuns = new WeakMap<MemoryFileSystem.Interleave, { count: number }>();
 
-const runsOf = (interleave: MemoryFileSystemInterleave): { count: number } => {
+const runsOf = (interleave: MemoryFileSystem.Interleave): { count: number } => {
 	let runs = interleaveRuns.get(interleave);
 	if (runs === undefined) {
 		runs = { count: 0 };
@@ -143,9 +130,9 @@ const runsOf = (interleave: MemoryFileSystemInterleave): { count: number } => {
 
 /** The change `MemoryFileSystem.interleave` returns; throws on an invalid `times`. */
 export const makeInterleave = (
-	run: MemoryFileSystemInterleave["run"],
-	options?: MemoryFileSystemInterleaveOptions,
-): MemoryFileSystemInterleave => {
+	run: MemoryFileSystem.Interleave["run"],
+	options?: MemoryFileSystem.InterleaveOptions,
+): MemoryFileSystem.Interleave => {
 	assertTimes("interleave", options?.times);
 	const mark = options?.after?.mark ?? 1;
 	if (!Number.isInteger(mark) || mark < 1) {
@@ -155,7 +142,7 @@ export const makeInterleave = (
 	if (!Number.isInteger(nth) || nth < 1) {
 		throw new RangeError(`interleave: nth must be a positive integer, got ${String(nth)}`);
 	}
-	const interleave: MemoryFileSystemInterleave = {
+	const interleave: MemoryFileSystem.Interleave = {
 		_tag: "MemoryFileSystemInterleave",
 		run,
 		at: options?.at ?? "before",
@@ -172,7 +159,7 @@ export const makeInterleave = (
 };
 
 /** The marker `MemoryFileSystem.marker` returns. */
-export const makeMarker = (): MemoryFileSystemMarker => {
+export const makeMarker = (): MemoryFileSystem.Marker => {
 	let marks = 0;
 	return {
 		mark: () => {
@@ -185,7 +172,7 @@ export const makeMarker = (): MemoryFileSystemMarker => {
 };
 
 /** One interleave as the fault of every member that answers an `Effect`, the derived ones left to the calls they make. */
-export const onEveryCall = (interleave: MemoryFileSystemInterleave): MemoryFileSystemFaults =>
+export const onEveryCall = (interleave: MemoryFileSystem.Interleave): MemoryFileSystem.Faults =>
 	Object.fromEntries(
 		recordedMembers
 			.filter((method) => !DERIVED.has(method) && method !== "watch")
@@ -197,8 +184,8 @@ export const onEveryCall = (interleave: MemoryFileSystemInterleave): MemoryFileS
  * from the `nth` of them on. A call made before its marker has reached its mark is not counted.
  */
 const armSelection = (
-	gate: Pick<MemoryFileSystemGate, "path" | "when" | "times"> &
-		Partial<Pick<MemoryFileSystemInterleave, "nth" | "after">>,
+	gate: Pick<MemoryFileSystem.Gate, "path" | "when" | "times"> &
+		Partial<Pick<MemoryFileSystem.Interleave, "nth" | "after">>,
 ): ArmedGate => {
 	let passing = (gate.nth ?? 1) - 1;
 	let remaining = gate.times ?? Number.POSITIVE_INFINITY;
@@ -231,36 +218,36 @@ const DERIVED: ReadonlySet<string> = new Set<DerivedMember>([
 
 export const wrapFaulty = (
 	base: FileSystem.FileSystem,
-	registration: MemoryFileSystemFaults | MemoryFileSystemFaultsFactory,
-	spies?: MemoryFileSystemSpies,
+	registration: MemoryFileSystem.Faults | MemoryFileSystem.FaultsFactory,
+	spies?: MemoryFileSystem.Spies,
 ): FileSystem.FileSystem => {
 	const faults = typeof registration === "function" ? registration(base) : registration;
 	assertKnownFaultKeys(faults, base, "MemoryFileSystem faults");
 	if (spies !== undefined) assertKnownFaultKeys(spies, base, "MemoryFileSystem spies");
-	const armed = new Map<MemoryFileSystemFaultMethod, ArmedHandler>();
+	const armed = new Map<MemoryFileSystem.FaultMethod, ArmedHandler>();
 	const gates = new Map<
-		MemoryFileSystemFaultMethod,
-		{ readonly gate: MemoryFileSystemGate; readonly holds: ArmedGate; readonly tracker: GateTracker }
+		MemoryFileSystem.FaultMethod,
+		{ readonly gate: MemoryFileSystem.Gate; readonly holds: ArmedGate; readonly tracker: GateTracker }
 	>();
 	const interleaves = new Map<
-		MemoryFileSystemFaultMethod,
-		{ readonly interleave: MemoryFileSystemInterleave; readonly matches: ArmedGate }
+		MemoryFileSystem.FaultMethod,
+		{ readonly interleave: MemoryFileSystem.Interleave; readonly matches: ArmedGate }
 	>();
 	// "The first call after the mark" is one call, whichever member it is, so one selection serves every member.
-	const marked = new Map<MemoryFileSystemInterleave, ArmedGate>();
-	const selectionOf = (interleave: MemoryFileSystemInterleave): ArmedGate => {
+	const marked = new Map<MemoryFileSystem.Interleave, ArmedGate>();
+	const selectionOf = (interleave: MemoryFileSystem.Interleave): ArmedGate => {
 		const matches = marked.get(interleave) ?? armSelection(interleave);
 		if (interleave.after !== undefined) marked.set(interleave, matches);
 		return matches;
 	};
-	const assertEffectful = (method: MemoryFileSystemFaultMethod, what: string): void => {
+	const assertEffectful = (method: MemoryFileSystem.FaultMethod, what: string): void => {
 		if (method === "stream" || method === "sink" || method === "watch") {
 			throw new RangeError(
 				`MemoryFileSystem faults: ${what} an Effect-returning member, and "${method}" is not one (stream and sink run through "open", which takes one)`,
 			);
 		}
 	};
-	for (const method of Object.keys(faults) as Array<MemoryFileSystemFaultMethod>) {
+	for (const method of Object.keys(faults) as Array<MemoryFileSystem.FaultMethod>) {
 		const fault = faults[method];
 		if (isInterleave(fault)) {
 			assertEffectful(method, "an interleave runs beside");
@@ -269,14 +256,14 @@ export const wrapFaulty = (
 			assertEffectful(method, "a gate holds");
 			gates.set(method, { gate: fault, holds: armSelection(fault), tracker: trackerOf(fault) });
 		} else if (fault !== undefined) {
-			armed.set(method, armFault(fault as ArmedHandler | MemoryFileSystemTransientFault));
+			armed.set(method, armFault(fault as ArmedHandler | MemoryFileSystem.TransientFault));
 		}
 	}
 	// KIT EXTENSION (spies): a spy runs first and its return value is
 	// discarded, so it observes every call — one a fault then fails included —
 	// and can never replace one. It rides the same interception, so it runs per
 	// execution and propagates into derived members exactly as a fault does.
-	for (const method of Object.keys(spies ?? {}) as Array<MemoryFileSystemFaultMethod>) {
+	for (const method of Object.keys(spies ?? {}) as Array<MemoryFileSystem.FaultMethod>) {
 		const spy = spies?.[method] as ArmedHandler | undefined;
 		if (spy === undefined) continue;
 		const fault = armed.get(method);
@@ -288,7 +275,7 @@ export const wrapFaulty = (
 	// Effect-returning methods defer through Effect.suspend so each EXECUTION
 	// re-consults its handler — a retried effect re-decides, which is what lets
 	// failTimes count Effect.retry attempts rather than method invocations.
-	const intercept = <Method extends MemoryFileSystemFaultMethod>(
+	const intercept = <Method extends MemoryFileSystem.FaultMethod>(
 		method: Method,
 		target: FileSystem.FileSystem[Method],
 	): FileSystem.FileSystem[Method] => {
@@ -332,7 +319,7 @@ export const wrapFaulty = (
 					tracker.callsByPath.set(path, (tracker.callsByPath.get(path) ?? 0) + 1);
 				}
 				if (tracker.holding > 0) {
-					tracker.arrivals.push({ method, args, paths: callPaths(method, args) } as MemoryFileSystemCall);
+					tracker.arrivals.push({ method, args, paths: callPaths(method, args) } as MemoryFileSystem.Call);
 				}
 				tracker.inFlight += 1;
 				tracker.peak = Math.max(tracker.peak, tracker.inFlight);
@@ -430,7 +417,7 @@ export const wrapFaulty = (
 		watch: interceptLazy("watch", base.watch),
 		writeFile: intercept("writeFile", base.writeFile),
 	} satisfies {
-		readonly [Method in Exclude<MemoryFileSystemFaultMethod, DerivedMember>]: FileSystem.FileSystem[Method];
+		readonly [Method in Exclude<MemoryFileSystem.FaultMethod, DerivedMember>]: FileSystem.FileSystem[Method];
 	};
 	const core = FileSystem.make({ ...primitives, ...intercepted });
 	const derived = {
@@ -452,7 +439,7 @@ export const wrapFaulty = (
 const fileMethods = ["seek", "read", "readAlloc", "truncate", "write", "writeAll"] as const;
 const fileMembers: ReadonlyArray<string> = [...fileMethods, "stat", "sync"];
 
-export const wrapFile = (file: FileSystem.File, overrides: MemoryFileSystemFileFaults): FileSystem.File => {
+export const wrapFile = (file: FileSystem.File, overrides: MemoryFileSystem.FileFaults): FileSystem.File => {
 	const unknown = Object.keys(overrides).filter((key) => !fileMembers.includes(key));
 	if (unknown.length > 0) {
 		throw new RangeError(
@@ -461,7 +448,7 @@ export const wrapFile = (file: FileSystem.File, overrides: MemoryFileSystemFileF
 	}
 	const armed = new Map<string, ArmedHandler>();
 	for (const [key, fault] of Object.entries(overrides)) {
-		if (fault !== undefined) armed.set(key, armFault(fault as ArmedHandler | MemoryFileSystemTransientFault));
+		if (fault !== undefined) armed.set(key, armFault(fault as ArmedHandler | MemoryFileSystem.TransientFault));
 	}
 	type Delegate = (...args: ReadonlyArray<unknown>) => Effect.Effect<unknown, unknown>;
 	const method = (name: (typeof fileMethods)[number]) => {

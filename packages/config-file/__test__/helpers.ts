@@ -1,5 +1,4 @@
-import type { MemoryFileSystemSeed, MemoryFileSystemVolume } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem, Layer } from "effect";
 import { Effect, PlatformError } from "effect";
 
@@ -9,7 +8,7 @@ import { Effect, PlatformError } from "effect";
  */
 export interface RecordingFs {
 	readonly layer: Layer.Layer<FileSystem.FileSystem>;
-	readonly volume: MemoryFileSystemVolume;
+	readonly volume: MemoryFileSystem.Volume;
 	readonly mkdirs: ReadonlyArray<string>;
 }
 
@@ -19,7 +18,7 @@ export interface RecordingFs {
  * while the directory really is created. The spy runs when the call EXECUTES,
  * never when it is built.
  */
-export const recordingFs = (seed: MemoryFileSystemSeed = {}): RecordingFs => {
+export const recordingFs = (seed: MemoryFileSystem.Seed = {}): RecordingFs => {
 	const mkdirs: Array<string> = [];
 	const handle = MemoryFileSystem.makeSync(seed, {
 		spies: { makeDirectory: (path) => void mkdirs.push(path) },

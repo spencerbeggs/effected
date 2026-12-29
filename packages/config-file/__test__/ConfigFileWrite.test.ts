@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as AtomicFile from "@effected/files/AtomicFile";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path, PlatformError, Schema } from "effect";
 import type { ConfigCodec as ConfigCodecShape } from "../src/ConfigCodec.js";
 import { ConfigCodecError } from "../src/ConfigCodec.js";
@@ -280,7 +279,7 @@ describe("ConfigFile.update — concurrency", () => {
 	 * a test over a synchronous FileSystem passes whether or not `update` is
 	 * serialized, which proves nothing.
 	 */
-	const yieldingFs = (seed: MemoryFileSystemSeed) =>
+	const yieldingFs = (seed: MemoryFileSystem.Seed) =>
 		MemoryFileSystem.makeSync(seed, {
 			faults: (base) => ({
 				readFileString: (path, encoding) =>

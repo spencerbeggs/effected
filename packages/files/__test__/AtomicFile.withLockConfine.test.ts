@@ -4,8 +4,7 @@
 // always lands between two whole calls of `withLock`, never inside the window of a check and the call it guards.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Deferred, Effect, Fiber, FileSystem, Option, PlatformError } from "effect";
 import { TestClock } from "effect/testing";
 import { AtomicFile } from "../src/index.js";
@@ -13,13 +12,13 @@ import { AtomicFile } from "../src/index.js";
 const LOCK = "/root/git/a.lock";
 const GUARD = `${LOCK}.takeover`;
 const MOVED = "/outside/git/a.lock";
-const DIRECTORY: MemoryFileSystemSeed = {
+const DIRECTORY: MemoryFileSystem.Seed = {
 	"/root/git": MemoryFileSystem.directory(),
 	"/outside": MemoryFileSystem.directory(),
 };
 const confined = { confineTo: "/root" };
 
-const seeded = (seed: MemoryFileSystemSeed, faults?: MemoryFileSystemFaultsFactory) =>
+const seeded = (seed: MemoryFileSystem.Seed, faults?: MemoryFileSystem.FaultsFactory) =>
 	MemoryFileSystem.layerWithPath({ ...DIRECTORY, ...seed }, faults === undefined ? {} : { faults });
 
 /** Processes 100 and 200 are running and every other one is gone. */

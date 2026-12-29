@@ -85,7 +85,7 @@ cut across packages.
   few add a code subpath that the main entry never re-exports:
   `@effected/workspaces/node-sync` (Node bindings for the synchronous escape
   hatch), `@effected/workspaces/testing` (the repo-shape checks),
-  `@effected/memfs/node-sync` (`NodeSyncFileSystem`, a read-only synchronous
+  `@effected/memfs/node` (`NodeSyncFileSystem`, a read-only synchronous
   `FileSystem` over the real disk), `@effected/commands/node-sync` and
   `@effected/walker/node-sync` (Node bindings for their sync forms),
   `@effected/commands/node-bounded` (`runBounded`, a deadline-bounded child
