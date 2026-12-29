@@ -20,10 +20,10 @@ sources:
     title: "@tsdoctor/manifest 0.4.0, the package this schema came from"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T04:24:56Z
+  at: 2026-12-29T04:28:52Z
 x-okfit-integrity:
   generated:
-    body: d405a85ee0f627e7
+    body: f39c77291c57432b
 ---
 
 # @effected/manifest
@@ -69,7 +69,7 @@ subpath.
 | `BundleManifest` | `decode(input, path?)`, `decodeResult(input, path?)`, `encode(manifest)` | The reader's and writer's boundaries. All fail `BundleManifestError`. Encoding goes through the schema, so an emitted file is by construction one the decoder accepts. |
 | `BundleManifest` | `BundleManifestError` | A `Schema.TaggedError` for a present manifest that fails to parse or decode, carrying `path` (set only when a path was given) and the cause. A missing manifest is never this error. |
 | `BundleManifest` | `SPEC`, `FILENAME` | `1` and `"bundle.json"`: the emitted sidecar's name and the authoring files' name alike. No `tsdoctor.json` constant is exported. |
-| `BundleManifest` | `KNOWN_REGISTRY_TYPES`, `KnownRegistryType`, `isKnownRegistryType` | The registry protocol families a reader can do more than link to (`npm`, `jsr`), and the guard a reader branches on. |
+| `BundleManifest` | `knownRegistryTypes`, `KnownRegistryType`, `isKnownRegistryType` | The registry protocol families a reader can do more than link to (`npm`, `jsr`), and the guard a reader branches on. |
 | `ManifestSource` | `ManifestSource`, `decode`, `decodeResult` | The file an author checks in at a package or workspace root: the manifest minus `spec` and `project`, which the writer supplies when it flattens the tiers. Only a writer decodes it. |
 
 `ManifestSource` stays here rather than in the bundler because

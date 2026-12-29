@@ -16,7 +16,7 @@ The root is two namespaces, and each is also a subpath. Rolldown drops the membe
 - **`BundleManifest.decode(input, path?)`**: the reader's boundary over an already-parsed value. Fails `BundleManifest.BundleManifestError`, which carries `path` only when one was given. Parse the file yourself: the package does no IO. `BundleManifest.decodeResult` answers the same as a `Result`.
 - **`BundleManifest.encode(manifest)`**: the writer's boundary. Encoding through the schema means a written file is one the decoder accepts.
 - **`BundleManifest.FILENAME`** (`"bundle.json"`) and **`BundleManifest.SPEC`** (`1`).
-- **`BundleManifest.KNOWN_REGISTRY_TYPES`** (`npm`, `jsr`) and **`BundleManifest.isKnownRegistryType(type)`**: branch on this. An unknown registry type is not an error; render it as a plain link.
+- **`BundleManifest.knownRegistryTypes`** (`npm`, `jsr`) and **`BundleManifest.isKnownRegistryType(type)`**: branch on this. An unknown registry type is not an error; render it as a plain link.
 - **`ManifestSource.ManifestSource`**, with **`ManifestSource.decode`** and **`ManifestSource.decodeResult`**: the authoring shape, the manifest minus `spec` and `project`, which the writer supplies when it flattens the tiers. Only writers decode it.
 
 ## Rules

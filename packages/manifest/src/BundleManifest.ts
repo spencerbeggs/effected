@@ -14,14 +14,14 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export const KNOWN_REGISTRY_TYPES = ["npm", "jsr"] as const;
+export const knownRegistryTypes = ["npm", "jsr"] as const;
 
 /**
  * A registry protocol family this reader recognizes.
  *
  * @public
  */
-export type KnownRegistryType = (typeof KNOWN_REGISTRY_TYPES)[number];
+export type KnownRegistryType = (typeof knownRegistryTypes)[number];
 
 /**
  * Whether a registry `type` value is a protocol family this reader
@@ -31,7 +31,7 @@ export type KnownRegistryType = (typeof KNOWN_REGISTRY_TYPES)[number];
  * @public
  */
 export function isKnownRegistryType(type: string): type is KnownRegistryType {
-	return (KNOWN_REGISTRY_TYPES as ReadonlyArray<string>).includes(type);
+	return (knownRegistryTypes as ReadonlyArray<string>).includes(type);
 }
 
 /**
@@ -241,9 +241,7 @@ export class BundleManifestError extends Schema.TaggedError<BundleManifestError>
  * @public
  */
 export function decode(input: unknown, path?: string): Effect.Effect<BundleManifest, BundleManifestError> {
-	return Schema.decodeUnknownEffect(BundleManifest)(input).pipe(
-		Effect.mapError((cause) => new BundleManifestError({ ...(path !== undefined ? { path } : {}), cause })),
-	);
+	return Effect.fromResult(decodeResult(input, path));
 }
 
 /**

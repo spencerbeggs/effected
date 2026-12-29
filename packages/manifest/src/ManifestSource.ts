@@ -37,9 +37,7 @@ export type ManifestSource = typeof ManifestSource.Type;
  * @public
  */
 export function decode(input: unknown, path?: string): Effect.Effect<ManifestSource, BundleManifestError> {
-	return Schema.decodeUnknownEffect(ManifestSource)(input).pipe(
-		Effect.mapError((cause) => new BundleManifestError({ ...(path !== undefined ? { path } : {}), cause })),
-	);
+	return Effect.fromResult(decodeResult(input, path));
 }
 
 /**

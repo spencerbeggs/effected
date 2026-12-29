@@ -14,7 +14,6 @@ const BUNDLE_MANIFEST: Readonly<Record<Exclude<keyof typeof BundleManifest, Omit
 	BundleManifest: "BundleManifest",
 	BundleManifestError: "BundleManifestError",
 	FILENAME: "BUNDLE_MANIFEST_FILENAME",
-	KNOWN_REGISTRY_TYPES: "KNOWN_REGISTRY_TYPES",
 	OpenGraphConfig: "OpenGraphConfig",
 	OpenGraphImage: "OpenGraphImage",
 	ProjectIdentity: "ProjectIdentity",
@@ -24,6 +23,7 @@ const BUNDLE_MANIFEST: Readonly<Record<Exclude<keyof typeof BundleManifest, Omit
 	decode: "decodeBundleManifest",
 	encode: "encodeBundleManifest",
 	isKnownRegistryType: "isKnownRegistryType",
+	knownRegistryTypes: "KNOWN_REGISTRY_TYPES",
 };
 const MANIFEST_SOURCE: Readonly<Record<Exclude<keyof typeof ManifestSource, Omitted>, string>> = {
 	ManifestSource: "ManifestSource",

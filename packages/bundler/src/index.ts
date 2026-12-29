@@ -3,7 +3,6 @@ export {
 	BundleManifest,
 	BundleManifestError,
 	FILENAME as BUNDLE_MANIFEST_FILENAME,
-	KNOWN_REGISTRY_TYPES,
 	OpenGraphConfig,
 	OpenGraphImage,
 	ProjectIdentity,
@@ -13,6 +12,7 @@ export {
 	decode as decodeBundleManifest,
 	encode as encodeBundleManifest,
 	isKnownRegistryType,
+	knownRegistryTypes as KNOWN_REGISTRY_TYPES,
 } from "@effected/manifest/BundleManifest";
 export { ManifestSource, decode as decodeManifestSource } from "@effected/manifest/ManifestSource";
 export type { ActionBuilderError, ActionBuilderOptions } from "./action/ActionBuilder.js";

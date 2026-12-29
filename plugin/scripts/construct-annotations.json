@@ -180,7 +180,7 @@
 		"BundleManifest": "read and write the bundle.json docs sidecar, documentation bundle metadata",
 		"BundleManifest.BundleManifest": "bundle.json schema, metadata a docs site reads for a package api bundle, decode emitted sidecar",
 		"BundleManifest.BundleManifestError": "unparseable or invalid bundle.json sidecar failure",
-		"BundleManifest.KNOWN_REGISTRY_TYPES": "registry protocol families supported beyond a link, npm and jsr",
+		"BundleManifest.knownRegistryTypes": "registry protocol families supported beyond a link, npm and jsr",
 		"BundleManifest.SPEC": "spec version of bundle.json this package reads and writes",
 		"ManifestSource": "read the bundle.json source file an author checks in",
 		"ManifestSource.ManifestSource": "authoring tier of bundle.json, package or project source file schema",

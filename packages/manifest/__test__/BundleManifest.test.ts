@@ -108,7 +108,7 @@ describe("BundleManifest reader tolerance", () => {
 	);
 
 	it("names the known registry families", () => {
-		assert.deepStrictEqual([...BundleManifest.KNOWN_REGISTRY_TYPES], ["npm", "jsr"]);
+		assert.deepStrictEqual([...BundleManifest.knownRegistryTypes], ["npm", "jsr"]);
 		assert.isTrue(BundleManifest.isKnownRegistryType("npm"));
 		assert.isTrue(BundleManifest.isKnownRegistryType("jsr"));
 		assert.isFalse(BundleManifest.isKnownRegistryType("NPM"));

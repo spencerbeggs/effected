@@ -12,7 +12,6 @@ describe("the module surfaces", () => {
 				"BundleManifest",
 				"BundleManifestError",
 				"FILENAME",
-				"KNOWN_REGISTRY_TYPES",
 				"OpenGraphConfig",
 				"OpenGraphImage",
 				"ProjectIdentity",
@@ -23,6 +22,7 @@ describe("the module surfaces", () => {
 				"decodeResult",
 				"encode",
 				"isKnownRegistryType",
+				"knownRegistryTypes",
 			].sort(),
 		);
 	});
@@ -69,4 +69,21 @@ describe("the Result forms", () => {
 		if (!Result.isFailure(without)) assert.fail("a numeric name decoded");
 		assert.notProperty(without.failure, "path");
 	});
+	for (const [name, module, input] of [
+		["BundleManifest", BundleManifest, { spec: 9 }],
+		["ManifestSource", ManifestSource, { name: 42 }],
+	] as const) {
+		for (const path of ["/pkg/bundle.json", undefined]) {
+			it.effect(`${name}: decode and decodeResult give one error for one bad input, path ${path ?? "omitted"}`, () =>
+				Effect.gen(function* () {
+					const failed = yield* Effect.flip(module.decode(input, path));
+					const twin = module.decodeResult(input, path);
+					if (!Result.isFailure(twin)) return assert.fail("the bad input decoded");
+					assert.strictEqual(failed.path, path);
+					assert.deepStrictEqual(failed, twin.failure);
+					assert.strictEqual(String(failed.cause), String(twin.failure.cause));
+				}),
+			);
+		}
+	}
 });
