@@ -31,7 +31,7 @@ export type LineBreaks = "lsp" | "lf" | "unicode";
  *
  * @public
  */
-export interface MakeOptions {
+export interface Options {
 	/**
 	 * Which characters end a line. Defaults to `"lsp"`: `\n`, `\r\n` and a
 	 * bare `\r`.
@@ -327,12 +327,12 @@ export class LineIndex implements SourceIndex {
  * Build the line table for `text` with one forward scan.
  *
  * @param text - The source text.
- * @param options - Which characters end a line; see {@link MakeOptions}.
+ * @param options - Which characters end a line; see {@link Options}.
  * @returns The index.
  *
  * @public
  */
-export function make(text: string, options?: MakeOptions): LineIndex {
+export function make(text: string, options?: Options): LineIndex {
 	const lineBreaks = options?.lineBreaks ?? "lsp";
 	const starts: number[] = [0];
 	const length = text.length;

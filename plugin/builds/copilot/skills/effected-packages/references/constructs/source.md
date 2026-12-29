@@ -6,9 +6,9 @@
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
 | `ByteOrderMark` | Namespace | The UTF-8 byte-order mark: U+FEFF at the start of a string, `EF BB BF` at the start of bytes. | detect, strip or restore a UTF-8 byte order mark, BOM, U+FEFF, text or bytes |
+| `ByteOrderMark.BYTE_LENGTH` | Variable | How many bytes the mark takes in UTF-8. | |
 | `ByteOrderMark.RestoreOptions` | Interface | Options for `ByteOrderMark.restore`. A `ByteOrderMark.Split` satisfies it. | |
 | `ByteOrderMark.Split` | Interface | A text taken apart by `ByteOrderMark.split` or `ByteOrderMark.splitBytes`. | |
-| `ByteOrderMark.byteLength` | Variable | How many bytes the mark takes in UTF-8. | |
 | `ByteOrderMark.detect` | Function | Whether `text` starts with the mark. | |
 | `ByteOrderMark.detectBytes` | Function | Whether `bytes` start with the mark. | |
 | `ByteOrderMark.restore` | Function | `text` with a mark in front when `options.bom` is true, and `text` itself otherwise. It does not look at `text`, so the two halves of a `split` always give back the original. Pass only a text whose mark was removed: `AtomicFile.readText` in `@effected/files` keeps the mark in its `text`, so `split` that text first, or the result has two marks. | |
@@ -34,7 +34,7 @@
 | `LineIndex` | Namespace | A line table over one text: offset to line and character, and back. | convert offset to line and character, lsp position, count lines, line start end |
 | `LineIndex.LineBreaks` | TypeAlias | Which characters end a line, for `LineIndex.make`. | |
 | `LineIndex.LineIndex` | Class | A line table over one source text, built once and queried many times: offset to `{ line, character }` and back, the number of lines, and where each line starts and ends. | |
-| `LineIndex.MakeOptions` | Interface | Options for `LineIndex.make`. | |
+| `LineIndex.Options` | Interface | Options for `LineIndex.make`. | |
 | `LineIndex.make` | Function | Build the line table for `text` with one forward scan. | |
 | `LineSplitter` | Namespace | Splits the chunks of a stream into lines without ever holding more than a limit for the line not yet ended, whatever the stream carries. | split a stream of text or bytes into lines, bounded line length, max line bytes, truncate or drop a long line |
 | `LineSplitter.ChunkSplitter` | Interface | A splitter's state across the chunks of one stream. It is mutable: make one per stream. | |

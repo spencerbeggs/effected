@@ -36,7 +36,7 @@
  * @packageDocumentation
  */
 
-export type { LineBreaks, MakeOptions as LineIndexOptions } from "@effected/source/LineIndex";
+export type { LineBreaks, Options as LineIndexOptions } from "@effected/source/LineIndex";
 export * as LineIndex from "@effected/source/LineIndex";
 export type { SourceDiagnostic, SourceLocation } from "@effected/source/SourceDiagnostic";
 export type { SourceIndex } from "@effected/source/SourceIndex";

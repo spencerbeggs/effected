@@ -33,7 +33,7 @@ const MODULES = {
 describe("@effected/source surface", () => {
 	it("publishes each module's runtime members and no other", () => {
 		assert.deepStrictEqual(Object.fromEntries(Object.entries(MODULES).map(([name, module]) => [name, keys(module)])), {
-			ByteOrderMark: ["byteLength", "detect", "detectBytes", "restore", "split", "splitBytes", "strip", "stripBytes"],
+			ByteOrderMark: ["BYTE_LENGTH", "detect", "detectBytes", "restore", "split", "splitBytes", "strip", "stripBytes"],
 			EditDistance: ["between", "suggest"],
 			LineDiff: ["compute", "unified"],
 			LineEnding: ["apply", "detect", "normalize"],

@@ -31,8 +31,8 @@ describe("ByteOrderMark", () => {
 	it("knows the UTF-8 bytes, as many as it says", () => {
 		const marked = bytes(0xef, 0xbb, 0xbf, 0x61);
 		assert.isTrue(ByteOrderMark.detectBytes(marked));
-		assert.strictEqual(marked.length - ByteOrderMark.stripBytes(marked).length, ByteOrderMark.byteLength);
-		assert.strictEqual(new TextEncoder().encode(MARK).length, ByteOrderMark.byteLength);
+		assert.strictEqual(marked.length - ByteOrderMark.stripBytes(marked).length, ByteOrderMark.BYTE_LENGTH);
+		assert.strictEqual(new TextEncoder().encode(MARK).length, ByteOrderMark.BYTE_LENGTH);
 	});
 
 	it("strips the UTF-8 bytes and nothing shorter", () => {

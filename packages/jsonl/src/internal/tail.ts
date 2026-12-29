@@ -124,8 +124,8 @@ export const probeBomBytes = (
 ): Effect.Effect<number, PlatformError.PlatformError> =>
 	Effect.gen(function* () {
 		const file = yield* fs.open(path, { flag: "r" });
-		const head = yield* readAt(file, 0, ByteOrderMark.byteLength);
-		return ByteOrderMark.detectBytes(head) ? ByteOrderMark.byteLength : 0;
+		const head = yield* readAt(file, 0, ByteOrderMark.BYTE_LENGTH);
+		return ByteOrderMark.detectBytes(head) ? ByteOrderMark.BYTE_LENGTH : 0;
 	}).pipe(Effect.scoped);
 
 /**

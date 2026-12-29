@@ -40,7 +40,7 @@ export interface Split {
  *
  * @public
  */
-export const byteLength = 3;
+export const BYTE_LENGTH = 3;
 
 /**
  * Whether `text` starts with the mark.
@@ -75,7 +75,7 @@ export function strip(text: string): string {
  * @public
  */
 export function stripBytes(bytes: Uint8Array): Uint8Array {
-	return detectBytes(bytes) ? bytes.subarray(byteLength) : bytes;
+	return detectBytes(bytes) ? bytes.subarray(BYTE_LENGTH) : bytes;
 }
 
 /**

@@ -75,7 +75,7 @@ export interface Options {
 	 */
 	readonly limit: number;
 	/**
-	 * What ends a line, in the terms of {@link LineIndex.MakeOptions.lineBreaks}: `"lsp"`, the default, is `\n`, `\r\n` and
+	 * What ends a line, in the terms of {@link LineIndex.Options.lineBreaks}: `"lsp"`, the default, is `\n`, `\r\n` and
 	 * a bare `\r`, with a `\r\n` split across two chunks read as one break. `"lf"` is `\n` only, and a `\r` before it
 	 * stays in the line.
 	 */
