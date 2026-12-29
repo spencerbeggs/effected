@@ -32,6 +32,7 @@ const TABLE: Table = {
 };
 
 const RULES = [
+	"assignment-default",
 	"inherited-static",
 	"literals",
 	"merged-statements",
@@ -128,6 +129,45 @@ describe("the package conversion codemod", () => {
 		);
 	});
 
+	it("leaves a root import of the converted package's namespaces alone", () => {
+		const text = 'import { Range, SpanSeal } from "@effected/sample";\nSpanSeal.seal(Range);\n';
+		assert.deepStrictEqual(convertSource(text, "a.ts", TABLE), { text, refused: [], edits: 0 });
+	});
+
+	it("converts an old import beside a root import of namespaces, which it keeps", () => {
+		assert.deepStrictEqual(
+			convertSource(
+				'import { Range } from "@effected/sample";\nimport { sealSpan } from "@effected/sample";\nsealSpan(Range);\n',
+				"a.ts",
+				TABLE,
+			),
+			{
+				text: 'import { Range } from "@effected/sample";\nimport * as SpanSeal from "@effected/sample/SpanSeal";\nSpanSeal.seal(Range);\n',
+				refused: [],
+				edits: 2,
+			},
+		);
+	});
+
+	it("leaves a member, a key or a label with a module's name alone", () => {
+		const body =
+			"x.Range;\nconst a = { Range: 1 };\nclass B { Range = 1 }\ntype C = N.Range;\nRange: for (;;) break Range;\n";
+		const { text, refused } = convertSource(
+			`import type { InvalidRangeError } from "@effected/sample";\n${body}`,
+			"a.ts",
+			TABLE,
+		);
+		assert.deepStrictEqual(refused, []);
+		assert.strictEqual(text, `import type * as Range from "@effected/sample/Range";\n${body}`);
+	});
+
+	it("passes a namespace's class through a cast that nothing reads from", () => {
+		assert.strictEqual(
+			convertSource('import { SemVer } from "@effected/sample";\nuse(SemVer as unknown);\n', "a.ts", TABLE).text,
+			'import * as SemVer from "@effected/sample/SemVer";\nuse(SemVer.SemVer as unknown);\n',
+		);
+	});
+
 	const REFUSALS: ReadonlyArray<readonly [shape: string, source: string, reason: string]> = [
 		["a re-export", 'export { parse } from "@effected/sample";\n', 'line 1: a re-export of "@effected/sample"'],
 		["a star re-export", 'export * from "@effected/sample";\n', 'line 1: a re-export of "@effected/sample"'],
@@ -205,6 +245,161 @@ describe("the package conversion codemod", () => {
 			'import { SemVer } from "@effected/sample";\nvi.spyOn(SemVer, "parse");\n',
 			"line 2: vi.spyOn of SemVer, whose members are now module exports",
 		],
+		[
+			"a spy on a namespace behind as",
+			'import { SemVer } from "@effected/sample";\nvi.spyOn(SemVer as any, "parse");\n',
+			"line 2: vi.spyOn of SemVer, whose members are now module exports",
+		],
+		[
+			"a destructured namespace behind as",
+			'import { SemVer } from "@effected/sample";\nconst { parse: q } = SemVer as any;\n',
+			"line 2: SemVer is destructured, and its members are now in two places",
+		],
+		[
+			"a member read behind as",
+			'import { SemVer } from "@effected/sample";\n(SemVer as any).parse;\n',
+			"line 2: SemVer is read through a cast, and its members are now in two places",
+		],
+		[
+			"a spy on a namespace behind !",
+			'import { SemVer } from "@effected/sample";\nvi.spyOn(SemVer!, "parse");\n',
+			"line 2: vi.spyOn of SemVer, whose members are now module exports",
+		],
+		[
+			"a destructured namespace behind !",
+			'import { SemVer } from "@effected/sample";\nconst { parse: q } = SemVer!;\n',
+			"line 2: SemVer is destructured, and its members are now in two places",
+		],
+		[
+			"a member read behind !",
+			'import { SemVer } from "@effected/sample";\n(SemVer!).parse;\n',
+			"line 2: SemVer is read through a cast, and its members are now in two places",
+		],
+		[
+			"a spy on a namespace behind satisfies",
+			'import { SemVer } from "@effected/sample";\nvi.spyOn(SemVer satisfies object, "parse");\n',
+			"line 2: vi.spyOn of SemVer, whose members are now module exports",
+		],
+		[
+			"a destructured namespace behind satisfies",
+			'import { SemVer } from "@effected/sample";\nconst { parse: q } = SemVer satisfies object;\n',
+			"line 2: SemVer is destructured, and its members are now in two places",
+		],
+		[
+			"a member read behind satisfies",
+			'import { SemVer } from "@effected/sample";\n(SemVer satisfies object).parse;\n',
+			"line 2: SemVer is read through a cast, and its members are now in two places",
+		],
+		[
+			"a spy on a namespace behind <T>",
+			'import { SemVer } from "@effected/sample";\nvi.spyOn(<any>SemVer, "parse");\n',
+			"line 2: vi.spyOn of SemVer, whose members are now module exports",
+		],
+		[
+			"a destructured namespace behind <T>",
+			'import { SemVer } from "@effected/sample";\nconst { parse: q } = <any>SemVer;\n',
+			"line 2: SemVer is destructured, and its members are now in two places",
+		],
+		[
+			"a member read behind <T>",
+			'import { SemVer } from "@effected/sample";\n(<any>SemVer).parse;\n',
+			"line 2: SemVer is read through a cast, and its members are now in two places",
+		],
+		[
+			"a spy on a namespace behind parentheses",
+			'import { SemVer } from "@effected/sample";\nvi.spyOn((SemVer), "parse");\n',
+			"line 2: vi.spyOn of SemVer, whose members are now module exports",
+		],
+		[
+			"a destructured namespace behind parentheses",
+			'import { SemVer } from "@effected/sample";\nconst { parse: q } = (SemVer);\n',
+			"line 2: SemVer is destructured, and its members are now in two places",
+		],
+		[
+			"a member read behind parentheses",
+			'import { SemVer } from "@effected/sample";\n((SemVer)).parse;\n',
+			"line 2: SemVer is read through a cast, and its members are now in two places",
+		],
+		[
+			"a member read behind a double cast",
+			'import { SemVer } from "@effected/sample";\n(SemVer as unknown as { parse: () => void }).parse;\n',
+			"line 2: SemVer is read through a cast, and its members are now in two places",
+		],
+		[
+			"a non-null member read",
+			'import { SemVer } from "@effected/sample";\nSemVer!.parse;\n',
+			"line 2: SemVer is read through a cast, and its members are now in two places",
+		],
+		[
+			"a literal key read behind a cast",
+			'import { SemVer } from "@effected/sample";\n(SemVer as any)["parse"];\n',
+			"line 2: SemVer is read through a cast, and its members are now in two places",
+		],
+		[
+			"a computed key read behind a cast",
+			'import { SemVer } from "@effected/sample";\n(SemVer as any)[k];\n',
+			"line 2: SemVer is read through a cast, and its members are now in two places",
+		],
+		[
+			"a namespace in an assignment pattern",
+			'import { SemVer } from "@effected/sample";\nlet z;\n({ z } = SemVer);\n',
+			"line 3: SemVer is destructured, and its members are now in two places",
+		],
+		[
+			"a namespace in a cast assignment pattern",
+			'import { SemVer } from "@effected/sample";\nlet z;\n({ z } = SemVer as any);\n',
+			"line 3: SemVer is destructured, and its members are now in two places",
+		],
+		[
+			"a namespace as a destructured parameter's default",
+			'import { SemVer } from "@effected/sample";\nexport const f = ({ parse: q } = SemVer) => q;\n',
+			"line 2: SemVer is destructured, and its members are now in two places",
+		],
+		[
+			"a namespace as a nested pattern's default",
+			'import { SemVer } from "@effected/sample";\nconst { a: { parse: q } = SemVer } = x;\n',
+			"line 2: SemVer is destructured, and its members are now in two places",
+		],
+		[
+			"an old import nested in a module declaration",
+			'export {};\ndeclare module "x" {\n\timport { parse } from "@effected/sample";\n}\n',
+			'line 3: a nested import of "@effected/sample"',
+		],
+		[
+			"a global with a module's name",
+			'import type { InvalidRangeError } from "@effected/sample";\nnew Range();\n',
+			"line 2: Range is a global here, and the new import would take its name",
+		],
+		[
+			"a global type with a module's name",
+			'import type { InvalidRangeError } from "@effected/sample";\nexport type A = Range;\n',
+			"line 2: Range is a global here, and the new import would take its name",
+		],
+		[
+			"a shorthand global with a module's name",
+			'import type { InvalidRangeError } from "@effected/sample";\nexport const a = { Range };\n',
+			"line 2: Range is a global here, and the new import would take its name",
+		],
+		[
+			"a namespace beside an old name in one root import",
+			'import { Range, parse } from "@effected/sample";\nparse(Range);\n',
+			"line 1: the table lacks Range",
+		],
+		[
+			"a directive above the import, @ts-expect-error",
+			'import * as fs from "node:fs";\n// @ts-expect-error: why\nimport { parse } from "@effected/sample";\nparse(fs);\n',
+			"line 3: a directive comment above the import statement, which a rewrite would misplace",
+		],
+		[
+			"a directive above the import, biome-ignore",
+			'import * as fs from "node:fs";\n// biome-ignore lint/a/b: why\nimport { parse } from "@effected/sample";\nparse(fs);\n',
+			"line 3: a directive comment above the import statement, which a rewrite would misplace",
+		],
+		[
+			"a directive above the import, @effect-diagnostics-next-line",
+			'import * as fs from "node:fs";\n/* @effect-diagnostics-next-line x:off */\nimport { parse } from "@effected/sample";\nparse(fs);\n',
+			"line 3: a directive comment above the import statement, which a rewrite would misplace",
+		],
 		["a syntax error", 'import { parse } from "@effected/sample";\nparse(;\n', "line 2: ')' expected."],
 	];
 
@@ -238,10 +433,12 @@ describe("the package conversion codemod", () => {
 		);
 	});
 
-	it("throws on a table with an unknown key, a missing member or a bad module name", () => {
+	it("throws on a table with an unknown key, a missing member or a bad module or member name", () => {
 		const table = (name: unknown) => ({ package: "@effected/sample", names: { a: name } });
 		assert.throws(() => parseTable(table({ module: "A", member: "a", inherit: [] })));
 		assert.throws(() => parseTable(table({ module: "A" })));
 		assert.throws(() => parseTable(table({ module: "./A", member: "a" })));
+		assert.throws(() => parseTable(table({ module: "A", member: "" })));
+		assert.throws(() => parseTable(table({ module: "A", member: "a.b" })));
 	});
 });

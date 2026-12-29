@@ -25,10 +25,10 @@ sources:
     resource: ../measurements/foundation-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T14:12:25Z
+  at: 2026-12-29T14:19:08Z
 x-okfit-integrity:
   generated:
-    body: ffb662d583ea718c
+    body: e342b7fc55d163a4
 ---
 
 # Convert a package to one namespace per module
@@ -147,7 +147,8 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - `inherited` lists the statics that stay on such a class. Leave it out when there are none.
    - `special`, beside `names`, gives the entry of each module that is imported from one: `"special": { "NodeGit": "node" }`. Leave it out when there are none.
    - The table cannot say that a member was renamed (`X.old` to `X.new`) or that a call takes other arguments. The typecheck reports the first. For the second, leave the name out of the table, and the tool refuses each file that uses it.
-   - Run it with `--write` once. After that, a special entry's module and a namespace imported from the root look like old names.
+   - A root import that names only modules of the table, none of them an old name too, is the converted form, and the tool leaves it alone. A module whose name is also an old name, such as `SemVer`, looks old when it comes from the root or from an entry, so run the tool with `--write` once.
+   - It also refuses what it would rewrite wrongly: a `vi.mock` of the package, a namespace that is destructured, spied on or read through a cast or a computed key, a global with a module's name, and a directive comment above an import.
 
    Extend the tool, with a failing fixture first, when it refuses a shape you meet more than twice. Its rules, which hold for a script that rewrites the package's own modules too:
 

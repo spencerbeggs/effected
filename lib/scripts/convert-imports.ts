@@ -36,7 +36,7 @@ const TableSchema = Schema.Struct({
 		Schema.String,
 		Schema.Struct({
 			module: Schema.String.check(Schema.isPattern(/^[A-Z][A-Za-z0-9]*$/)),
-			member: Schema.NullOr(Schema.String),
+			member: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Za-z_$][\w$]*$/))),
 			inherited: Schema.optionalKey(Schema.Array(Schema.String)),
 		}),
 	),
@@ -125,6 +125,9 @@ const VI_MODULE_CALLS: ReadonlySet<string> = new Set([
 	"unmock",
 ]);
 
+/** A comment that speaks to the statement below it, so moving that statement changes what the comment does. */
+const DIRECTIVE = /@ts-|biome-ignore|@effect-diagnostics/;
+
 /** A program of the one file, whose checker binds identifiers and resolves nothing outside the file. */
 const programOf = (api: typeof ts, text: string, fileName: string): ts.Program => {
 	const options: ts.CompilerOptions = {
@@ -177,12 +180,53 @@ export const convertSource = (text: string, fileName: string, table: Table): Con
 	/** `the specifier` as the file writes it, for a reason. */
 	const quoted = (node: ts.Node): string => `"${(node as ts.StringLiteralLike).text}"`;
 
+	/** The outermost of the parentheses and casts around `node`, or `node` itself when it has none. */
+	const outermost = (node: ts.Expression): ts.Expression => {
+		let outer = node;
+		while (isWrapper(outer.parent) && outer.parent.expression === outer) outer = outer.parent;
+		return outer;
+	};
+	const isWrapper = (
+		node: ts.Node,
+	): node is
+		| ts.AsExpression
+		| ts.NonNullExpression
+		| ts.ParenthesizedExpression
+		| ts.SatisfiesExpression
+		| ts.TypeAssertion =>
+		api.isParenthesizedExpression(node) ||
+		api.isAsExpression(node) ||
+		api.isSatisfiesExpression(node) ||
+		api.isNonNullExpression(node) ||
+		api.isTypeAssertionExpression(node);
+
+	/**
+	 * Whether `statement` is how a consumer imports a converted package from its root: every name is a module the table
+	 * names, and none is also an old name.
+	 */
+	const isConverted = (statement: ts.ImportDeclaration): boolean => {
+		const clause = statement.importClause;
+		const names = clause?.namedBindings;
+		if ((statement.moduleSpecifier as ts.StringLiteral).text !== table.package || clause?.name !== undefined)
+			return false;
+		if (names === undefined || !api.isNamedImports(names) || names.elements.length === 0) return false;
+		return names.elements.every((element) => {
+			const { text: name } = element.propertyName ?? element.name;
+			return !Object.hasOwn(table.names, name) && Object.values(table.names).some(({ module }) => module === name);
+		});
+	};
+
 	const statements: Array<ts.ImportDeclaration> = [];
 	const bindings = new Map<ts.Node, Binding>();
 
 	const readImport = (statement: ts.ImportDeclaration): void => {
+		if (isConverted(statement)) return;
 		statements.push(statement);
 		const start = statement.getStart(source);
+		const comments = api.getLeadingCommentRanges(text, statement.getFullStart()) ?? [];
+		if (comments.some(({ pos, end }) => DIRECTIVE.test(text.slice(pos, end)))) {
+			refuse(start, "a directive comment above the import statement, which a rewrite would misplace");
+		}
 		const from = quoted(statement.moduleSpecifier);
 		const clause = statement.importClause;
 		if (clause === undefined) {
@@ -224,7 +268,8 @@ export const convertSource = (text: string, fileName: string, table: Table): Con
 	};
 
 	const readCall = (call: ts.CallExpression): void => {
-		const [first] = call.arguments;
+		let [first] = call.arguments;
+		while (first !== undefined && isWrapper(first)) first = first.expression;
 		if (first === undefined) return;
 		const callee = call.expression;
 		const start = call.getStart(source);
@@ -250,33 +295,66 @@ export const convertSource = (text: string, fileName: string, table: Table): Con
 
 	const uses: Array<Use> = [];
 
+	/** Whether `node` is the `a` of `{ a }`, and not the default of `({ x = a } = y)`, which has the same parent. */
+	const isShorthandName = (node: ts.Identifier): boolean =>
+		api.isShorthandPropertyAssignment(node.parent) && node.parent.name === node;
+
+	/** Whether `value` is taken apart by an object pattern: a declaration's, a parameter's, an assignment's or a default. */
+	const isDestructured = (value: ts.Expression): boolean => {
+		const { parent } = value;
+		if (api.isBinaryExpression(parent)) {
+			return (
+				parent.right === value &&
+				parent.operatorToken.kind === api.SyntaxKind.EqualsToken &&
+				api.isObjectLiteralExpression(parent.left)
+			);
+		}
+		return (
+			(api.isVariableDeclaration(parent) || api.isParameter(parent) || api.isBindingElement(parent)) &&
+			parent.initializer === value &&
+			api.isObjectBindingPattern(parent.name)
+		);
+	};
+
 	const readIdentifier = (node: ts.Identifier): void => {
-		const symbol = api.isShorthandPropertyAssignment(node.parent)
+		const symbol = isShorthandName(node)
 			? checker.getShorthandAssignmentValueSymbol(node.parent)
 			: checker.getSymbolAtLocation(node);
 		const binding = bindingOf(symbol);
 		if (binding === undefined) return;
 		if (binding.target.member === null) {
-			const { parent } = node;
+			const outer = outermost(node);
+			const { parent } = outer;
 			const twoPlaces = "and its members are now in two places";
-			if (api.isVariableDeclaration(parent) && parent.initializer === node && api.isObjectBindingPattern(parent.name)) {
+			if (isDestructured(outer)) {
 				refuse(node.getStart(source), `${binding.local} is destructured, ${twoPlaces}`);
 				return;
 			}
 			if (
-				api.isElementAccessExpression(parent) &&
-				parent.expression === node &&
-				!api.isStringLiteralLike(parent.argumentExpression)
+				(api.isPropertyAccessExpression(parent) || api.isElementAccessExpression(parent)) &&
+				parent.expression === outer
 			) {
-				refuse(node.getStart(source), `${binding.local} is read by a computed key, ${twoPlaces}`);
-				return;
+				if (outer !== node) {
+					refuse(node.getStart(source), `${binding.local} is read through a cast, ${twoPlaces}`);
+					return;
+				}
+				if (api.isElementAccessExpression(parent) && !api.isStringLiteralLike(parent.argumentExpression)) {
+					refuse(node.getStart(source), `${binding.local} is read by a computed key, ${twoPlaces}`);
+					return;
+				}
 			}
 		}
 		uses.push({ node, binding });
 	};
 
 	const visit = (node: ts.Node): void => {
-		if (api.isImportDeclaration(node)) return;
+		if (api.isImportDeclaration(node)) {
+			// The statements of the file itself are read above; one inside `declare module "x" { … }` is not.
+			if (node.parent !== source && isOld(node.moduleSpecifier)) {
+				refuse(node.getStart(source), `a nested import of ${quoted(node.moduleSpecifier)}`);
+			}
+			return;
+		}
 		if (api.isExportDeclaration(node)) {
 			if (node.moduleSpecifier !== undefined) {
 				if (isOld(node.moduleSpecifier)) {
@@ -314,16 +392,37 @@ export const convertSource = (text: string, fileName: string, table: Table): Con
 		return { text, refused: [`line ${line + 1}: ${message}`], edits: 0 };
 	}
 
+	/** The symbol `name` stands for at `at`, or `undefined` when the file declares none: then it is a global. */
+	const inScope = (name: string, at: ts.Node): ts.Symbol | undefined => {
+		const meaning = api.SymbolFlags.Value | api.SymbolFlags.Type | api.SymbolFlags.Namespace | api.SymbolFlags.Alias;
+		return checker.getSymbolsInScope(at, meaning).find((symbol) => symbol.name === name);
+	};
 	/** Refuses when `module`, read at `at`, would be some other binding than an import this rewrite removes. */
 	const checkFree = (module: string, at: ts.Node): void => {
-		const meaning = api.SymbolFlags.Value | api.SymbolFlags.Type | api.SymbolFlags.Namespace | api.SymbolFlags.Alias;
-		const taken = checker.getSymbolsInScope(at, meaning).find(({ name }) => name === module);
-		const declaration = taken?.declarations?.[0];
+		const declaration = inScope(module, at)?.declarations?.[0];
 		if (declaration === undefined || bindings.has(declaration)) return;
 		refuse(declaration.getStart(source), `${module} is already bound`);
 	};
 	for (const { target } of bindings.values()) checkFree(target.module, source);
 	for (const { node, binding } of uses) checkFree(binding.target.module, node);
+
+	/** Whether `node` reads a name, and is not the name of a member, a key, a declaration or a label. */
+	const isRead = (node: ts.Identifier): boolean => {
+		if (isShorthandName(node)) return true;
+		const { parent } = node;
+		if (api.isQualifiedName(parent)) return parent.left === node;
+		if (api.isImportTypeNode(parent)) return parent.qualifier !== node;
+		const roles = parent as { readonly name?: ts.Node; readonly propertyName?: ts.Node; readonly label?: ts.Node };
+		return roles.name !== node && roles.propertyName !== node && roles.label !== node;
+	};
+	const modules = new Set([...bindings.values()].map(({ target }) => target.module));
+	const checkGlobals = (node: ts.Node): void => {
+		if (api.isIdentifier(node) && modules.has(node.text) && isRead(node) && inScope(node.text, node) === undefined) {
+			refuse(node.getStart(source), `${node.text} is a global here, and the new import would take its name`);
+		}
+		api.forEachChild(node, checkGlobals);
+	};
+	checkGlobals(source);
 
 	if (refusals.size > 0) {
 		const refused = [...refusals].sort(([, a], [, b]) => a - b).map(([reason]) => reason);
@@ -376,18 +475,17 @@ export const convertSource = (text: string, fileName: string, table: Table): Con
 
 	/** The new import statements: one per module, in the order the file first named it, and one per special entry. */
 	const importLines = (): string => {
-		const modules = [...new Set([...bindings.values()].map(({ target }) => target.module))];
 		const entryOf = (module: string): string | undefined =>
 			table.special !== undefined && Object.hasOwn(table.special, module) ? table.special[module] : undefined;
-		const lines = modules
+		const lines = [...modules]
 			.filter((module) => entryOf(module) === undefined)
 			.map((module) => {
 				const type = valueModules.has(module) ? "" : "type ";
 				return `import ${type}* as ${module} from "${table.package}/${module}";`;
 			});
-		for (const entry of new Set(modules.map(entryOf))) {
+		for (const entry of new Set([...modules].map(entryOf))) {
 			if (entry === undefined) continue;
-			const behind = modules.filter((module) => entryOf(module) === entry);
+			const behind = [...modules].filter((module) => entryOf(module) === entry);
 			const isErased = behind.every((module) => !valueModules.has(module));
 			const names = behind.map((module) => (isErased || valueModules.has(module) ? module : `type ${module}`));
 			lines.push(`import ${isErased ? "type " : ""}{ ${names.join(", ")} } from "${table.package}/${entry}";`);
@@ -397,7 +495,7 @@ export const convertSource = (text: string, fileName: string, table: Table): Con
 
 	const edits: Array<Edit> = uses.map((use) => {
 		const start = use.node.getStart(source);
-		const key = api.isShorthandPropertyAssignment(use.node.parent) ? `${use.node.text}: ` : "";
+		const key = isShorthandName(use.node) ? `${use.node.text}: ` : "";
 		return { start, end: use.node.end, text: key + newNameOf(use) };
 	});
 	statements.forEach((statement, index) => {
@@ -462,7 +560,7 @@ const main = (): void => {
 	};
 	console.log(`${files.length} files read, ${rewritten.length + refusedCount} listed: they import ${table.package}.`);
 	section(values.write ? "rewritten" : "to rewrite (pass --write)", rewritten.length, rewritten);
-	section("untouched, the name is in a string or a comment only", untouched.length, untouched);
+	section("untouched, the name is in a string, a comment or a converted import only", untouched.length, untouched);
 	section("refused, convert by hand", refusedCount, refused);
 	if (refusedCount > 0) process.exitCode = 1;
 };
