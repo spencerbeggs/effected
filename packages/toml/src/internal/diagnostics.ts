@@ -1,7 +1,7 @@
 // The engine's raw diagnostic vocabulary. Public modules materialize these
 // into TomlDiagnostic (adding line/character); the engine never imports
-// public modules. See src/TomlDiagnostic.ts for the public side of the
-// engine/public firewall (yaml/jsonc precedent).
+// public modules. See ./tomlDiagnostic.ts for the public side of the
+// engine/public firewall.
 
 export const TOML_LEX_ERROR_CODES = [
 	"InvalidUtf8",

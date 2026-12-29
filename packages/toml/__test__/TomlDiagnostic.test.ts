@@ -7,8 +7,7 @@ import {
 	TOML_SEMANTIC_ERROR_CODES,
 	TOML_STRINGIFY_ERROR_CODES,
 } from "../src/internal/diagnostics.js";
-import type { TomlErrorCode } from "../src/TomlDiagnostic.js";
-import { TomlDiagnostic } from "../src/TomlDiagnostic.js";
+import * as TomlDiagnostic from "../src/TomlDiagnostic.js";
 
 describe("TomlDiagnostic", () => {
 	it("derives line and character from offset against LF source", () => {
@@ -60,7 +59,7 @@ describe("TomlDiagnostic", () => {
 	});
 	it("satisfies @effected/source's SourceDiagnostic and SourceLocation structurally", () => {
 		const d = TomlDiagnostic.fromRaw("a = ", { code: "ExpectedValue", message: "m", offset: 4, length: 0 });
-		const diagnostic: SourceDiagnostic.SourceDiagnostic<TomlErrorCode> = d;
+		const diagnostic: SourceDiagnostic.SourceDiagnostic<TomlDiagnostic.ErrorCode> = d;
 		const location: SourceDiagnostic.SourceLocation = d;
 		// @ts-expect-error -- the code union is closed: a foreign code is not a TomlErrorCode.
 		const foreign: SourceDiagnostic.SourceDiagnostic<"NotATomlCode"> = d;

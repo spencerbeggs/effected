@@ -5,7 +5,7 @@ import { isRawTomlError } from "../src/internal/diagnostics.js";
 import { parseExpressions } from "../src/internal/parser.js";
 import { analyze, buildValue } from "../src/internal/semantic.js";
 import { TomlLocalDate } from "../src/TomlDateTime.js";
-import type { TomlArrayTableHeader, TomlKeyValue, TomlTableHeader } from "../src/TomlNode.js";
+import type * as TomlNode from "../src/TomlNode.js";
 
 /** Parse and analyze, expecting success. */
 function analyzeSrc(src: string): void {
@@ -340,9 +340,9 @@ describe("semantic", () => {
 			]);
 		});
 		it("passes the header and key-value nodes to the callbacks", () => {
-			const headers: Array<TomlTableHeader | undefined> = [];
-			const arrayHeaders: Array<TomlArrayTableHeader> = [];
-			const keyValues: Array<TomlKeyValue> = [];
+			const headers: Array<TomlNode.TomlTableHeader | undefined> = [];
+			const arrayHeaders: Array<TomlNode.TomlArrayTableHeader> = [];
+			const keyValues: Array<TomlNode.TomlKeyValue> = [];
 			analyze(parseExpressions("[a]\nx=1\n[[b]]"), {
 				onTableStart: (_path, header) => {
 					headers.push(header);

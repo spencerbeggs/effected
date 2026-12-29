@@ -20,8 +20,8 @@ import { isGuardExceeded } from "./internal/limits.js";
 import { parseExpressions } from "./internal/parser.js";
 import { buildValue } from "./internal/semantic.js";
 import { stringifyValue } from "./internal/stringifyValue.js";
-import type { TomlDescribeOptions } from "./TomlDiagnostic.js";
-import { TomlDiagnostic } from "./TomlDiagnostic.js";
+import type { DescribeOptions } from "./internal/tomlDiagnostic.js";
+import { TomlDiagnostic, fromRaw } from "./internal/tomlDiagnostic.js";
 
 /**
  * Options controlling stringify behavior. The only knob is `newline` —
@@ -41,7 +41,7 @@ export class TomlStringifyOptions extends Schema.Class<TomlStringifyOptions>("To
 }) {}
 
 /**
- * Parse failure: the {@link TomlDiagnostic} entries describing why the
+ * Parse failure: the {@link TomlDiagnostic.TomlDiagnostic} entries describing why the
  * document was rejected (first violation wins, so there is one today; the
  * array shape matches `@effected/yaml`'s aggregate contract). Raised by
  * {@link Toml.parse} and the decode direction of the schema factories.
@@ -50,7 +50,7 @@ export class TomlStringifyOptions extends Schema.Class<TomlStringifyOptions>("To
  * The `message` renders the first diagnostic's position 1-based
  * (`line + 1:character + 1`) for human readers — a CLI printing this string
  * shows the line/column a person counts in their editor. The structured
- * {@link TomlDiagnostic} `line`/`character` fields stay 0-based (LSP
+ * {@link TomlDiagnostic.TomlDiagnostic} `line`/`character` fields stay 0-based (LSP
  * convention); the offset applies to the rendered message only.
  *
  * The `message` can quote the source: an invalid value, a number, a key. A
@@ -86,11 +86,11 @@ export class TomlParseError extends Schema.TaggedError<TomlParseError>()("TomlPa
 	 * );
 	 * ```
 	 *
-	 * @param options - Optional {@link TomlDescribeOptions}; `content`
+	 * @param options - Optional {@link TomlDiagnostic.DescribeOptions}; `content`
 	 *   defaults to `true`, which is the `message`.
 	 * @returns The rendered line.
 	 */
-	describe(options?: TomlDescribeOptions): string {
+	describe(options?: DescribeOptions): string {
 		const count = this.diagnostics.length;
 		const first = this.diagnostics[0];
 		const detail = first === undefined ? "" : `: ${first.describe(options)}`;
@@ -101,7 +101,7 @@ export class TomlParseError extends Schema.TaggedError<TomlParseError>()("TomlPa
 /**
  * Stringification failure: an unsupported value, an out-of-range integer, a
  * circular reference or a tripped depth guard, as one structured
- * {@link TomlDiagnostic} (offset `0` — there is no source text). Raised by
+ * {@link TomlDiagnostic.TomlDiagnostic} (offset `0` — there is no source text). Raised by
  * {@link Toml.stringify} and the encode direction of the schema factories.
  * The `message` can name a key or an integer of the value;
  * {@link TomlStringifyError.describe} with `{ content: false }` leaves both out.
@@ -119,11 +119,11 @@ export class TomlStringifyError extends Schema.TaggedError<TomlStringifyError>()
 	 * The failure as one line: the `message`, or with `content: false` the
 	 * code alone. There is no source text, so there is no position to give.
 	 *
-	 * @param options - Optional {@link TomlDescribeOptions}; `content`
+	 * @param options - Optional {@link TomlDiagnostic.DescribeOptions}; `content`
 	 *   defaults to `true`, which is the `message`.
 	 * @returns The rendered line.
 	 */
-	describe(options?: TomlDescribeOptions): string {
+	describe(options?: DescribeOptions): string {
 		const { code, message } = this.diagnostic;
 		return `TOML stringify failed: ${options?.content === false ? code : `${code} ${message}`}`;
 	}
@@ -147,12 +147,12 @@ export class TomlStringifyError extends Schema.TaggedError<TomlStringifyError>()
  */
 export const toTomlParseError = (text: string, defect: unknown): TomlParseError => {
 	if (isRawTomlError(defect)) {
-		return new TomlParseError({ diagnostics: [TomlDiagnostic.fromRaw(text, defect.diagnostic)] });
+		return new TomlParseError({ diagnostics: [fromRaw(text, defect.diagnostic)] });
 	}
 	if (isGuardExceeded(defect)) {
 		return new TomlParseError({
 			diagnostics: [
-				TomlDiagnostic.fromRaw(text, {
+				fromRaw(text, {
 					code: "NestingDepthExceeded",
 					message: defect.message,
 					offset: defect.offset,
@@ -176,11 +176,11 @@ const stringifyToResult = (value: unknown, options?: TomlStringifyOptions): Resu
 		try: () => stringifyValue(value, options?.newline ?? "\n"),
 		catch: (defect) => {
 			if (isRawTomlError(defect)) {
-				return new TomlStringifyError({ diagnostic: TomlDiagnostic.fromRaw("", defect.diagnostic) });
+				return new TomlStringifyError({ diagnostic: fromRaw("", defect.diagnostic) });
 			}
 			if (isGuardExceeded(defect)) {
 				return new TomlStringifyError({
-					diagnostic: TomlDiagnostic.fromRaw("", {
+					diagnostic: fromRaw("", {
 						code: "NestingDepthExceeded",
 						message: defect.message,
 						offset: 0,

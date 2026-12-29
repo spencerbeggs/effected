@@ -23,8 +23,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Schema } from "effect";
 import { Toml, TomlParseError, TomlStringifyError } from "../src/Toml.js";
-import { TomlDocument } from "../src/TomlDocument.js";
-import { TomlFormat, TomlModificationError } from "../src/TomlFormat.js";
+import * as TomlDocument from "../src/TomlDocument.js";
+import * as TomlFormat from "../src/TomlFormat.js";
 
 /**
  * The test timeout of the scale and path-depth rows: Vitest's default 5 s would abort them on a shared CI runner,
@@ -240,8 +240,8 @@ describe("hostile input", () => {
 				Effect.gen(function* () {
 					const path = Array.from({ length: 100_000 }, (_, i) => `k${i}`);
 					const error = yield* Effect.flip(TomlFormat.modify("a = 1\n", path, 2));
-					assert.instanceOf(error, TomlModificationError);
-					assert.strictEqual((error as TomlModificationError).diagnostic.code, "NestingDepthExceeded");
+					assert.instanceOf(error, TomlFormat.TomlModificationError);
+					assert.strictEqual((error as TomlFormat.TomlModificationError).diagnostic.code, "NestingDepthExceeded");
 				}),
 			SCALE_TIMEOUT_MS,
 		);

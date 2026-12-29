@@ -1,6 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Result, Stream } from "effect";
-import { Toml, TomlDocument, TomlFormat, TomlVisitor } from "../src/index.js";
+import { Toml } from "../src/Toml.js";
+import * as TomlDocument from "../src/TomlDocument.js";
+import * as TomlFormat from "../src/TomlFormat.js";
+import * as TomlVisitor from "../src/TomlVisitor.js";
 
 // Every Result twin must agree with its Effect form on BOTH channels: the
 // Effect form is defined in terms of the twin, so a divergence means a second

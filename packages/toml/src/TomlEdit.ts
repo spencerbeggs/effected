@@ -1,14 +1,17 @@
-// The non-mutating text-edit vocabulary shared by the formatter and the
-// modifier: TomlEdit, TomlRange, TomlPath and TomlSegment. Edits are text
-// splices computed against the linear CST's expression spans — applying them
-// in reverse-offset order is byte-minimal and preserves comments and layout,
-// the core value proposition over parse → re-stringify round trips.
-//
-// `TomlEdit`, `TomlRange`, `TomlPath` and `TomlSegment` are bound by the
-// cross-package parity convention: they are structurally identical to their
-// `Jsonc*`, `Yaml*` and `Markdown*` counterparts (same field names, types and
-// semantics) so consumer code can be written once over "a document codec's
-// Edit/Range/Path".
+/**
+ * The text edit, the range and the path every edit entry point of the package speaks in, and
+ * {@link TomlEdit.applyAll}.
+ *
+ * An edit replaces `length` characters at `offset` with `content`. Applying edits instead of writing a value back out
+ * is what keeps comments and layout.
+ *
+ * @packageDocumentation
+ */
+
+// `TomlEdit`, `Range`, `Path` and `Segment` are bound by the parity convention
+// of the format packages: their jsonc, yaml and markdown counterparts are
+// structurally identical (same field names, types and semantics) so consumer
+// code can be written once over "a document codec's Edit/Range/Path".
 
 import * as Schema from "effect/Schema";
 
@@ -18,15 +21,15 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export type TomlSegment = string | number;
+export type Segment = string | number;
 
 /**
- * An ordered sequence of {@link TomlSegment} values describing a location
+ * An ordered sequence of {@link TomlEdit.Segment} values describing a location
  * within a TOML document's semantic tree.
  *
  * @public
  */
-export type TomlPath = ReadonlyArray<TomlSegment>;
+export type Path = ReadonlyArray<Segment>;
 
 /**
  * A range within a TOML document, expressed as a zero-based character
@@ -35,7 +38,7 @@ export type TomlPath = ReadonlyArray<TomlSegment>;
  *
  * @public
  */
-export class TomlRange extends Schema.Class<TomlRange>("TomlRange")({
+export class Range extends Schema.Class<Range>("TomlRange")({
 	offset: Schema.Number,
 	length: Schema.Number,
 }) {}
@@ -56,32 +59,34 @@ export class TomlEdit extends Schema.Class<TomlEdit>("TomlEdit")({
 	offset: Schema.Number,
 	length: Schema.Number,
 	content: Schema.String,
-}) {
-	/**
-	 * Apply `edits` to `text`, producing a new string. Edits are applied in
-	 * reverse-offset order so earlier offsets stay valid; the input `edits`
-	 * array is not mutated. Overlapping edits are a programmer error and throw
-	 * as a defect — `TomlFormat` never produces them.
-	 *
-	 * @param text - The source text to edit.
-	 * @param edits - The edits to apply, in any order.
-	 * @returns The edited text.
-	 */
-	static applyAll(text: string, edits: ReadonlyArray<TomlEdit>): string {
-		const sorted = [...edits].sort((a, b) => b.offset - a.offset);
-		for (let i = 0; i + 1 < sorted.length; i++) {
-			const upper = sorted[i];
-			const lower = sorted[i + 1];
-			if (lower.offset + lower.length > upper.offset) {
-				throw new Error(
-					`TomlEdit.applyAll received overlapping edits at offsets ${lower.offset} and ${upper.offset} — overlapping edits are a programmer error`,
-				);
-			}
+}) {}
+
+/**
+ * Apply `edits` to `text`, producing a new string. Edits are applied in
+ * reverse-offset order so earlier offsets stay valid; the input `edits`
+ * array is not mutated. Overlapping edits are a programmer error and throw
+ * as a defect — `TomlFormat` never produces them.
+ *
+ * @param text - The source text to edit.
+ * @param edits - The edits to apply, in any order.
+ * @returns The edited text.
+ *
+ * @public
+ */
+export function applyAll(text: string, edits: ReadonlyArray<TomlEdit>): string {
+	const sorted = [...edits].sort((a, b) => b.offset - a.offset);
+	for (let i = 0; i + 1 < sorted.length; i++) {
+		const upper = sorted[i];
+		const lower = sorted[i + 1];
+		if (lower.offset + lower.length > upper.offset) {
+			throw new Error(
+				`TomlEdit.applyAll received overlapping edits at offsets ${lower.offset} and ${upper.offset} — overlapping edits are a programmer error`,
+			);
 		}
-		let result = text;
-		for (const edit of sorted) {
-			result = result.slice(0, edit.offset) + edit.content + result.slice(edit.offset + edit.length);
-		}
-		return result;
 	}
+	let result = text;
+	for (const edit of sorted) {
+		result = result.slice(0, edit.offset) + edit.content + result.slice(edit.offset + edit.length);
+	}
+	return result;
 }

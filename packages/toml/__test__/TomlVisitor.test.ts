@@ -7,7 +7,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Stream } from "effect";
 import { TomlParseError } from "../src/Toml.js";
-import { TomlVisitor, TomlVisitorEvent } from "../src/TomlVisitor.js";
+import * as TomlVisitor from "../src/TomlVisitor.js";
 
 const MIXED = [
 	"# top-level comment",
@@ -29,7 +29,7 @@ const MIXED = [
 ].join("\n");
 
 /** Map each event to a small tuple for a readable `deepStrictEqual` pin. */
-function tuple(event: TomlVisitorEvent): unknown {
+function tuple(event: TomlVisitor.Event): unknown {
 	switch (event._tag) {
 		case "TableStart":
 			return ["TableStart", event.path];
@@ -96,7 +96,7 @@ describe("TomlVisitor", () => {
 					["KeyValue", ["a"]],
 					["Comment", "trail"],
 				]);
-				const comments = events.filter(TomlVisitorEvent.$is("Comment"));
+				const comments = events.filter(TomlVisitor.Event.$is("Comment"));
 				assert.strictEqual(comments[0]?.offset, 0);
 				assert.strictEqual(comments[1]?.offset, 13);
 			}),
@@ -124,7 +124,7 @@ describe("TomlVisitor", () => {
 					["Comment", "between"],
 					["TableStart", ["b"]],
 				]);
-				const comment = events.find(TomlVisitorEvent.$is("Comment"));
+				const comment = events.find(TomlVisitor.Event.$is("Comment"));
 				assert.strictEqual(comment?.offset, 4);
 			}),
 		);
@@ -138,7 +138,7 @@ describe("TomlVisitor", () => {
 					["Comment", "c2"],
 					["TableStart", ["a"]],
 				]);
-				const comments = events.filter(TomlVisitorEvent.$is("Comment"));
+				const comments = events.filter(TomlVisitor.Event.$is("Comment"));
 				assert.strictEqual(comments[0]?.offset, 0);
 				assert.strictEqual(comments[1]?.offset, 5);
 			}),
@@ -153,7 +153,7 @@ describe("TomlVisitor", () => {
 					["Comment", "side"],
 					["KeyValue", ["a", "x"]],
 				]);
-				const comment = events.find(TomlVisitorEvent.$is("Comment"));
+				const comment = events.find(TomlVisitor.Event.$is("Comment"));
 				assert.strictEqual(comment?.offset, 4);
 			}),
 		);

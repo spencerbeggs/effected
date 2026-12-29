@@ -2,9 +2,10 @@
 // overlap rejection as a programmer-error defect, and input immutability.
 
 import { assert, describe, it } from "@effect/vitest";
-import { TomlEdit } from "../src/TomlEdit.js";
+import * as TomlEdit from "../src/TomlEdit.js";
 
-const edit = (offset: number, length: number, content: string): TomlEdit => TomlEdit.make({ offset, length, content });
+const edit = (offset: number, length: number, content: string): TomlEdit.TomlEdit =>
+	TomlEdit.TomlEdit.make({ offset, length, content });
 
 describe("TomlEdit", () => {
 	describe("applyAll", () => {

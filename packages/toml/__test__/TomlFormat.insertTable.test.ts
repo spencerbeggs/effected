@@ -8,8 +8,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
 import { Toml, TomlParseError } from "../src/Toml.js";
-import { TomlEdit } from "../src/TomlEdit.js";
-import { TomlFormat, TomlInsertTableOptions, TomlModificationError } from "../src/TomlFormat.js";
+import * as TomlEdit from "../src/TomlEdit.js";
+import * as TomlFormat from "../src/TomlFormat.js";
 
 const K = { k: 1 } as const;
 
@@ -18,7 +18,7 @@ const inserted = (
 	text: string,
 	path: ReadonlyArray<string>,
 	entries: Readonly<Record<string, unknown>>,
-	options?: TomlInsertTableOptions,
+	options?: TomlFormat.InsertTableOptions,
 ) =>
 	Effect.gen(function* () {
 		const out = yield* TomlFormat.insertTableToString(text, path, entries, options);
@@ -31,15 +31,15 @@ const refusal = (
 	text: string,
 	path: ReadonlyArray<string>,
 	entries: Readonly<Record<string, unknown>>,
-	options?: TomlInsertTableOptions,
+	options?: TomlFormat.InsertTableOptions,
 ) =>
 	Effect.gen(function* () {
 		const error = yield* Effect.flip(TomlFormat.insertTable(text, path, entries, options));
-		assert.instanceOf(error, TomlModificationError);
-		return (error as TomlModificationError).diagnostic.code;
+		assert.instanceOf(error, TomlFormat.TomlModificationError);
+		return (error as TomlFormat.TomlModificationError).diagnostic.code;
 	});
 
-const after = (path: ReadonlyArray<string>) => TomlInsertTableOptions.make({ after: path });
+const after = (path: ReadonlyArray<string>) => TomlFormat.InsertTableOptions.make({ after: path });
 
 describe("TomlFormat.insertTable", () => {
 	describe("placement", () => {
@@ -96,7 +96,7 @@ describe("TomlFormat.insertTable", () => {
 
 		it.effect('comments: "anchor" keeps a comment run touching the next header with the table above', () =>
 			Effect.gen(function* () {
-				const options = TomlInsertTableOptions.make({ comments: "anchor" });
+				const options = TomlFormat.InsertTableOptions.make({ comments: "anchor" });
 				assert.strictEqual(
 					yield* inserted("[a]\nx = 1\n# about x\n# more\n[z]\n", ["a", "b"], K, options),
 					"[a]\nx = 1\n# about x\n# more\n\n[a.b]\nk = 1\n\n[z]\n",
@@ -107,14 +107,14 @@ describe("TomlFormat.insertTable", () => {
 		it.effect('comments: "next" is the default spelled out', () =>
 			Effect.gen(function* () {
 				const text = "[a]\nx = 1\n# about z\n[z]\n";
-				const spelled = yield* inserted(text, ["a", "b"], K, TomlInsertTableOptions.make({ comments: "next" }));
+				const spelled = yield* inserted(text, ["a", "b"], K, TomlFormat.InsertTableOptions.make({ comments: "next" }));
 				assert.strictEqual(spelled, yield* inserted(text, ["a", "b"], K));
 			}),
 		);
 
 		it.effect('comments: "anchor" changes nothing where the run is not touching a header', () =>
 			Effect.gen(function* () {
-				const options = TomlInsertTableOptions.make({ comments: "anchor" });
+				const options = TomlFormat.InsertTableOptions.make({ comments: "anchor" });
 				// Ended by a blank line: the anchor's under either value.
 				assert.strictEqual(
 					yield* inserted("[a]\nx = 1\n# about x\n\n[z]\n", ["a", "b"], K, options),
@@ -135,7 +135,7 @@ describe("TomlFormat.insertTable", () => {
 
 		it.effect('comments: "anchor" composes with after and CRLF', () =>
 			Effect.gen(function* () {
-				const options = TomlInsertTableOptions.make({ comments: "anchor", after: ["a"] });
+				const options = TomlFormat.InsertTableOptions.make({ comments: "anchor", after: ["a"] });
 				assert.strictEqual(
 					yield* inserted("[a]\r\nx = 1\r\n# about x\r\n[z]\r\n", ["n"], K, options),
 					"[a]\r\nx = 1\r\n# about x\r\n\r\n[n]\r\nk = 1\r\n\r\n[z]\r\n",
@@ -243,7 +243,7 @@ describe("TomlFormat.insertTable", () => {
 
 		it.effect("options.newline overrides the inherited newline", () =>
 			Effect.gen(function* () {
-				const out = yield* inserted("a = 1\n", ["t"], K, TomlInsertTableOptions.make({ newline: "\r\n" }));
+				const out = yield* inserted("a = 1\n", ["t"], K, TomlFormat.InsertTableOptions.make({ newline: "\r\n" }));
 				assert.strictEqual(out, "a = 1\n\r\n[t]\r\nk = 1\r\n");
 			}),
 		);
