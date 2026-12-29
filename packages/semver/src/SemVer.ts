@@ -590,7 +590,7 @@ export function latestByMinor(versions: ReadonlyArray<SemVer>): ReadonlyArray<Se
 // original `SemVer.make` schema failure rides as `cause`.
 function overflow(component: "major" | "minor" | "patch" | "prerelease", cause: unknown): never {
 	throw new Error(
-		`SemVerBump invariant violated: bumping "${component}" would exceed Number.MAX_SAFE_INTEGER (${Number.MAX_SAFE_INTEGER})`,
+		`SemVer.bump invariant violated: bumping "${component}" would exceed Number.MAX_SAFE_INTEGER (${Number.MAX_SAFE_INTEGER})`,
 		{ cause },
 	);
 }
@@ -602,7 +602,7 @@ function overflow(component: "major" | "minor" | "patch" | "prerelease", cause: 
 // would have to handle. Its message names the identifier, never overflow.
 function malformedPrereleaseIdentifier(id: string): never {
 	throw new Error(
-		`SemVerBump.prerelease: malformed prerelease identifier ${JSON.stringify(id)} — expected a non-empty [0-9A-Za-z-] identifier whose numeric form has no leading zeros`,
+		`SemVer.bump.prerelease: malformed prerelease identifier ${JSON.stringify(id)} — expected a non-empty [0-9A-Za-z-] identifier whose numeric form has no leading zeros`,
 	);
 }
 

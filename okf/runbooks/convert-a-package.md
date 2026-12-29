@@ -27,10 +27,10 @@ sources:
     resource: ../measurements/leaf-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T18:13:52Z
+  at: 2026-12-29T18:15:59Z
 x-okfit-integrity:
   generated:
-    body: 2fa347f8d531a8e3
+    body: e0446b89f032ec87
 ---
 
 # Convert a package to one namespace per module
@@ -105,7 +105,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
    - In `packages/<pkg>/__test__/surface.test.ts`, deep-equal the sorted `Object.keys` of the module under its new names, run `pnpm vitest run packages/<pkg>/__test__/surface.test.ts` and see it fail on today's keys.
    - Turn each static into an export declared under its public name, with its annotation and TSDoc, and delete the static-only class. Give each one its own `@public` tag: a static inherits the class's and an export does not, so the build reports `ae-missing-release-tag` for each one left out. A self-reference such as `X.member(...)` in a body becomes `member(...)`, but an error message keeps its text exactly, including a prefix that names a renamed member. Changing a message is a change of behaviour with its own ledger entry, never a side effect of a conversion.
-   - A string that keeps an old spelling on purpose, such as a span name, the prefix of a defect or a schema identifier, is found by every later search for old names. Assert the whole string in a test, not a part of it or a pattern, as `packages/semver/__test__/SemVer.test.ts` and `packages/crypto/__test__/MessageDigest.test.ts` do, and name it in the package's context file as a spelling to leave alone, as `packages/semver/CLAUDE.md` does for the messages that begin with `SemVerBump`.
+   - A string that keeps an old spelling on purpose, such as a span name, the prefix of a defect or a schema identifier, is found by every later search for old names. Assert the whole string in a test, not a part of it or a pattern, as `packages/crypto/__test__/MessageDigest.test.ts` does for the defect that begins with `Hash.digest`, and name it in the package's context file as a spelling to leave alone.
    - A class that has instances stays. Its `static make` becomes the module's `make`, which calls `new X(...)`, so the constructor cannot stay private: leave it public and document it as "use `make`". Do not reach a private constructor through `Reflect.construct`, which is untyped.
    - Leave every span name as it is ([span names](../conventions/observability-standards.md#span-names)).
    - A service becomes a `Context.Service` class with an empty body, and its layers and helpers become exports beside it. `Git` is then reached as `Git.Git`, so every `yield* Git` changes: a package that uses the service is an importer to update, which puts the module in step 6 ([module files](../conventions/module-shape.md#module-files)).
@@ -280,7 +280,7 @@ Either list, with `prototype`, is the `inherited` list of the codemod's table.
 
 **A name that an export now takes.** A static could not clash with an import, and an export does. Alias the import, whether it comes from Effect (`import * as EffectOrder from "effect/Order"` in `semver`'s `SemVer.ts`) or from `./internal/` (`writtenSets as toWrittenSets` in its `Range.ts`). For the type of a sibling module that a signature needs, use `import type * as Hmac`, as `crypto`'s `MessageDigest.ts` does. A public name that is also a global, such as `escape`, fails `noShadowRestrictedNames` once it is an `export function`: keep the name with an inline `biome-ignore` that gives the reason, as `glob`'s `GlobPattern.ts` does.
 
-**A second class with instances.** Only the class named after the module repeats the name. Any other class that is not an error drops the module's prefix, unless the short name is taken in its module: `SemVerBump` is `SemVer.Bump`, and its thrown messages keep the old class name. An error class keeps the prefix: `StableJson.StableJsonError` ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)).
+**A second class with instances.** Only the class named after the module repeats the name. Any other class that is not an error drops the module's prefix, unless the short name is taken in its module: `SemVerBump` is `SemVer.Bump`. An error class keeps the prefix: `StableJson.StableJsonError` ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)).
 
 **A schema that is a constant.** A `const` with a type of the same name is named as a class is: `Sha256Hex.Sha256Hex`, `DriftDecision.DriftDecision`.
 

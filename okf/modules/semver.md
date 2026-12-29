@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T18:13:52Z
+  at: 2026-12-29T18:15:59Z
 x-okfit-integrity:
   generated:
-    body: f3d36ca241e74eb8
+    body: d57418bef6b5dc95
 ---
 
 # semver
@@ -35,7 +35,7 @@ Each module holds its class under the module's own name (`SemVer.SemVer`) and ev
 
 No class declares a static of its own, because none reads `this`. The statics `Schema.Class` supplies stay on the class, which gives `SemVer` two constructors: `SemVer.make(1, 2, 3)` takes the components by position, and `SemVer.SemVer.make({ … })` is the schema's own and takes the fields. Both validate; never use `new`. Inside `SemVer.ts` a bare `SemVer.make({ … })` is the class's.
 
-The bump operations are a second class of the `SemVer` module, `SemVer.Bump`, returned by the `bump` accessor. Its thrown messages still begin with `SemVerBump`, because converting the package renamed the class and left every error text alone.
+The bump operations are a second class of the `SemVer` module, `SemVer.Bump`, returned by the `bump` accessor. Its thrown messages begin with the accessor a caller wrote, `SemVer.bump`: `SemVer.bump.prerelease: …` for a malformed identifier and `SemVer.bump invariant violated: …` for an increment past `Number.MAX_SAFE_INTEGER`.
 
 The class *is* the schema: `SemVer.SemVer`, `Comparator.Comparator` and `Range.Range` are plain `Schema.Class` with no `_tag`, because each has a canonical string form via its own `FromString` transformation; `VersionDiff` is the one `Schema.TaggedClass`, the single concept where serialized tag discrimination earns its keep.
 
