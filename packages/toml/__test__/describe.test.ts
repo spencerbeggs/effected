@@ -122,7 +122,7 @@ describe("TomlParseError.describe", () => {
 		);
 	});
 
-	it("covers the failure TomlDocument's toValue raises", () => {
+	it("covers the failure a document's toValue raises", () => {
 		const doc = Result.getOrThrow(TomlDocument.parseResult(PLANTED.DuplicateKey.source));
 		const error = failureOf(doc.toValueResult());
 		assert.strictEqual(error.describe(NOTHING), "TOML parse failed with 1 error: DuplicateKey at 2:1");
@@ -178,7 +178,7 @@ describe("TomlModificationError.describe", () => {
 	});
 });
 
-describe("TomlDiagnostic.describe", () => {
+describe("TomlDiagnostic.TomlDiagnostic.describe", () => {
 	it("leaves the message out for every code, whatever it holds", () => {
 		assert.isAbove(ALL_CODES.length, 20);
 		for (const code of ALL_CODES) {

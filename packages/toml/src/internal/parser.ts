@@ -401,7 +401,7 @@ const parseHeaderExpression = (
 /**
  * Parse a TOML document into its linear CST: the flat, source-tiling list of
  * expressions. Throws RawTomlError on malformed input and GuardExceeded when
- * value nesting exceeds MAX_NESTING_DEPTH; the facade materializes
+ * value nesting exceeds MAX_NESTING_DEPTH; the public modules materialize
  * both into typed errors.
  */
 export const parseExpressions = (source: string): ReadonlyArray<Expression> => {

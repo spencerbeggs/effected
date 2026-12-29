@@ -94,36 +94,6 @@ export class TomlStringifyError extends Schema.TaggedError<TomlStringifyError>()
 	}
 }
 
-// ── Internal helpers ────────────────────────────────────────────────────────
-
-/** Run the parser and semantic pass, materializing failures via {@link toParseError}. */
-const parseToResult = (text: string): Result.Result<unknown, TomlParseError> =>
-	Result.try({
-		try: () => buildValue(parseExpressions(text)),
-		catch: (defect) => toParseError(text, defect),
-	});
-
-const stringifyToResult = (value: unknown, options?: StringifyOptions): Result.Result<string, TomlStringifyError> =>
-	Result.try({
-		try: () => stringifyValue(value, options?.newline ?? "\n"),
-		catch: (defect) => {
-			if (isRawTomlError(defect)) {
-				return new TomlStringifyError({ diagnostic: fromRaw("", defect.diagnostic) });
-			}
-			if (isGuardExceeded(defect)) {
-				return new TomlStringifyError({
-					diagnostic: fromRaw("", {
-						code: "NestingDepthExceeded",
-						message: defect.message,
-						offset: 0,
-						length: 0,
-					}),
-				});
-			}
-			throw defect;
-		},
-	});
-
 // ── Bound codec ─────────────────────────────────────────────────────────────
 
 /**
@@ -187,7 +157,10 @@ export interface BoundCodec<T, RD = never, RE = never> {
  * @public
  */
 export function parseResult(text: string): Result.Result<unknown, TomlParseError> {
-	return parseToResult(text);
+	return Result.try({
+		try: () => buildValue(parseExpressions(text)),
+		catch: (defect) => toParseError(text, defect),
+	});
 }
 
 /**
@@ -247,7 +220,25 @@ export const parse = Effect.fn("effected.toml.Toml.parse")(
  * @public
  */
 export function stringifyResult(value: unknown, options?: StringifyOptions): Result.Result<string, TomlStringifyError> {
-	return stringifyToResult(value, options);
+	return Result.try({
+		try: () => stringifyValue(value, options?.newline ?? "\n"),
+		catch: (defect) => {
+			if (isRawTomlError(defect)) {
+				return new TomlStringifyError({ diagnostic: fromRaw("", defect.diagnostic) });
+			}
+			if (isGuardExceeded(defect)) {
+				return new TomlStringifyError({
+					diagnostic: fromRaw("", {
+						code: "NestingDepthExceeded",
+						message: defect.message,
+						offset: 0,
+						length: 0,
+					}),
+				});
+			}
+			throw defect;
+		},
+	});
 }
 
 /**

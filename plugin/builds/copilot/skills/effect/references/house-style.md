@@ -49,7 +49,7 @@ these before inventing a local convention.
   subclasses); the facade catches, triages with ordered `isX` guards, and
   materializes the public Schema classes. The dependency edge runs facade →
   engine only. Sanctioned exception: the engine may import leaf value
-  classes with no outward edges (a `TomlNode` that imports only `effect`).
+  classes with no outward edges (a node class that imports only `effect`).
 - **File splits can be load-bearing for bundles, not just readability**: two
   sibling modules that must not drag each other's dependencies (config vs
   SQLite) simply never import each other — document that the split is

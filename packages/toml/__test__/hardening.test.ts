@@ -196,9 +196,9 @@ describe("hostile input", () => {
 		);
 	});
 
-	describe("facade surfaces on deep input", () => {
+	describe("public entry points on deep input", () => {
 		// TomlVisitor.visit against this exact bomb is pinned in
-		// TomlVisitor.test.ts; the remaining facade surfaces ride here.
+		// TomlVisitor.test.ts; the remaining entry points ride here.
 		const bomb = `a = ${"[".repeat(10_000)}`;
 
 		it.effect("TomlDocument.parse fails typed on the 10_000-bracket bomb", () =>

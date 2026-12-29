@@ -8,7 +8,7 @@
 // Error carriers per the engine firewall: RawTomlError for value errors
 // (UnsupportedValue, IntegerOutOfRange, CircularReference, LoneSurrogate —
 // offsets 0, there is no source text) and GuardExceeded for the nesting-depth cap. ONLY the
-// public facade catches them.
+// public modules catch them.
 
 import { LocalDate, LocalDateTime, LocalTime, OffsetDateTime } from "./dateTime.js";
 import type { TomlStringifyErrorCodeRaw } from "./diagnostics.js";

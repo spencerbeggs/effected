@@ -187,7 +187,7 @@ describe("Effect forms defer their work until run", () => {
 		assert.isFalse(Cause.hasFails(exit.cause));
 	};
 
-	it.effect("TomlDocument#toValue on a forged instance returns an Effect that dies", () =>
+	it.effect("a document's toValue on a forged instance returns an Effect that dies", () =>
 		Effect.gen(function* () {
 			const doc = yield* TomlDocument.parse("a = 1\n");
 			// Instances are not frozen: a forged expression list is a defect the

@@ -1,5 +1,5 @@
-// The Toml facade: parse, canonical value stringify, and the schema
-// factories, plus the boundary rows the emitter contract pins (int64 bigint
+// The Toml module: parse, canonical value stringify, and the string
+// codecs, plus the boundary rows the emitter contract pins (int64 bigint
 // bounds, integral-float-to-integer, -0.0, key quoting, canonical layout).
 
 import { assert, describe, it } from "@effect/vitest";
@@ -217,7 +217,7 @@ describe("Toml", () => {
 		);
 	});
 
-	describe("schema factories", () => {
+	describe("string codecs", () => {
 		const Config = Schema.Struct({ port: Schema.Number });
 
 		it.effect("FromString decodes TOML text", () =>
@@ -234,7 +234,7 @@ describe("Toml", () => {
 			}),
 		);
 
-		it.effect("schema(Target) decodes TOML straight into a domain value", () =>
+		it.effect("schemaFromString(Target) decodes TOML straight into a domain value", () =>
 			Effect.gen(function* () {
 				const ConfigFromToml = Toml.schemaFromString(Config);
 				const config = yield* Schema.decodeUnknownEffect(ConfigFromToml)("port = 8080\n");
