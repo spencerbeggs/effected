@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Option } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
-import { HttpTracing } from "../src/index.js";
+import * as HttpTracing from "../src/HttpTracing.js";
 
 /**
  * `it.effect` runs under core's native tracer, so core's client opens a span for each request and, with propagation

@@ -12,6 +12,7 @@ export { HttpBodyDecodeError } from "./HttpBodyDecodeError.js";
 export { HttpBodyTooLargeError } from "./HttpBodyTooLargeError.js";
 export type { HttpAttemptStatus, HttpInstruments, HttpMethodTag, HttpStatusClass } from "./HttpMetrics.js";
 export { HttpMetrics } from "./HttpMetrics.js";
-export { HttpTracing } from "./HttpTracing.js";
+/** A client that sends no trace context to a third party. */
+export * as HttpTracing from "./HttpTracing.js";
 export type { ResponseBodyReadOptions } from "./ResponseBody.js";
 export { ResponseBody } from "./ResponseBody.js";
