@@ -10,40 +10,46 @@ The `bundle.json` bundle manifest as an [Effect](https://effect.website) schema:
 pnpm add @effected/manifest effect
 ```
 
+## Modules
+
+The package is two namespaces, `BundleManifest` and `ManifestSource`, and each is also a subpath (`@effected/manifest/BundleManifest`). Rolldown drops the members you do not use when you import from the package root. Under esbuild, import the module subpath to get the same.
+
+`BundleManifest.decodeResult` and `ManifestSource.decodeResult` answer a `Result` for code outside an Effect.
+
 ## Read a manifest
 
 ```ts
-import { decodeBundleManifest, isKnownRegistryType } from "@effected/manifest";
+import { BundleManifest } from "@effected/manifest";
 import { Effect } from "effect";
 
 // `parsed` is the file's JSON, already parsed: this package does no IO
 const readManifest = (parsed: unknown) =>
   Effect.gen(function* () {
-    const manifest = yield* decodeBundleManifest(parsed, "meta/bundle.json");
+    const manifest = yield* BundleManifest.decode(parsed, "meta/bundle.json");
     for (const registry of manifest.registries ?? []) {
       // an unknown registry type decodes, and renders as a plain link
-      yield* Effect.log(registry.name, isKnownRegistryType(registry.type) ? "install" : "link only");
+      yield* Effect.log(registry.name, BundleManifest.isKnownRegistryType(registry.type) ? "install" : "link only");
     }
     return manifest;
   });
 ```
 
-`spec` is the only required field. A reader ignores unknown top-level fields and accepts unknown registry types and SBOM formats, so an older reader can still read a newer bundle. A manifest that is present but invalid fails with `BundleManifestError`. A missing manifest is not an error: the reader treats it as absent.
+`spec` is the only required field. A reader ignores unknown top-level fields and accepts unknown registry types and SBOM formats, so an older reader can still read a newer bundle. A manifest that is present but invalid fails with `BundleManifest.BundleManifestError`. A missing manifest is not an error: the reader treats it as absent.
 
 ## Write a manifest
 
 ```ts
-import { BUNDLE_MANIFEST_FILENAME, MANIFEST_SPEC, encodeBundleManifest } from "@effected/manifest";
+import { BundleManifest } from "@effected/manifest";
 import { Effect } from "effect";
 
 // Returns the file name and its text; writing it to disk is the caller's IO.
 const renderManifest = Effect.gen(function* () {
-  const encoded = yield* encodeBundleManifest({ spec: MANIFEST_SPEC, name: "My Library" });
-  return { file: BUNDLE_MANIFEST_FILENAME, text: `${JSON.stringify(encoded, null, 2)}\n` };
+  const encoded = yield* BundleManifest.encode({ spec: BundleManifest.SPEC, name: "My Library" });
+  return { file: BundleManifest.FILENAME, text: `${JSON.stringify(encoded, null, 2)}\n` };
 });
 ```
 
-Encoding goes through the schema, so a written file is by construction one `decodeBundleManifest` accepts. `ManifestSource` and `decodeManifestSource` decode the file an author checks in (no `spec`, no `project`), which a writer flattens into the emitted manifest.
+Encoding goes through the schema, so a written file is by construction one `BundleManifest.decode` accepts. `ManifestSource.decode` decodes the file an author checks in (no `spec`, no `project`), which a writer flattens into the emitted manifest.
 
 ## License
 

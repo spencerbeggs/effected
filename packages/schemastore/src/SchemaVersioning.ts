@@ -1,5 +1,5 @@
 import { SemVer } from "@effected/semver";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
@@ -224,7 +224,7 @@ export class SchemaVersioning {
 	static readonly parse = Effect.fn("effected.schemastore.SchemaVersioning.parse")(
 		(input: string): Effect.Effect<SchemaVersion, InvalidSchemaVersionError> =>
 			Effect.fromResult(SchemaVersioning.parseResult(input)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

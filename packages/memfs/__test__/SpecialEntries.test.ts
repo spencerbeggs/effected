@@ -7,11 +7,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { PlatformError } from "effect";
 import { Effect, Option } from "effect";
-import type { MemoryFileSystemSeed } from "../src/index.js";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { thrown } from "./helpers.js";
 
-const SEED: MemoryFileSystemSeed = {
+const SEED: MemoryFileSystem.Seed = {
 	"/dev/null": MemoryFileSystem.special("CharacterDevice", { mode: 0o666 }),
 	"/dev/disk0": MemoryFileSystem.special("BlockDevice"),
 	"/run/pipe": MemoryFileSystem.special("FIFO", { mtime: 1_700_000_000_000 }),

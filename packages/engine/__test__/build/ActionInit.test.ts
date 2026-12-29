@@ -19,7 +19,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
 import { ActionConfig, ActionValidation, EffectedConfigSchema } from "@effected/bundler";
 import * as AtomicFile from "@effected/files/AtomicFile";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path, PlatformError, Schema } from "effect";
 import {
 	ActionInit,

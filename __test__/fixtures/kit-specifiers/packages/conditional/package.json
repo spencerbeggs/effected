@@ -1,0 +1,20 @@
+{
+	"name": "@effected/conditional",
+	"private": true,
+	"publishConfig": {
+		"access": "public"
+	},
+	"type": "module",
+	"exports": {
+		".": {
+			"import": "./src/index.ts"
+		},
+		"./X": {
+			"import": "./src/X.ts"
+		},
+		"./Y": {
+			"types": "./src/Y.ts",
+			"default": "./src/Y.ts"
+		}
+	}
+}

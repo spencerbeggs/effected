@@ -71,7 +71,7 @@ describe("the ./schema entry", () => {
 				"schema.ts",
 			].sort(),
 		);
-		assert.deepStrictEqual(graph.packages, ["@effected/telemetry", "effect"]);
+		assert.deepStrictEqual(graph.packages, ["@effected/telemetry/SpanSeal", "effect"]);
 		assert.deepStrictEqual(ModuleGraph.nodeImports(graph), []);
 	});
 
@@ -85,7 +85,7 @@ describe("the ./schema entry", () => {
 				),
 			),
 		);
-		assert.deepStrictEqual(graph.packages, ["@effected/telemetry", "effect"]);
+		assert.deepStrictEqual(graph.packages, ["@effected/telemetry/SpanSeal", "effect"]);
 		assert.deepStrictEqual(ModuleGraph.nodeImports(graph), []);
 	});
 

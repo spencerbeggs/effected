@@ -1,4 +1,4 @@
-import { TerminalText } from "@effected/source";
+import * as TerminalText from "@effected/source/TerminalText";
 
 /**
  * Options for {@link UntrustedText.block}.
@@ -798,7 +798,7 @@ export class UntrustedText {
 	 * @param text - the name, path or id
 	 */
 	static verbatim(text: string): string {
-		return TerminalText.replaceUnsafe(text, () => "").replace(TAG, "");
+		return TerminalText.replaceUnsafeCodePoints(text, () => "").replace(TAG, "");
 	}
 
 	/**
@@ -852,7 +852,7 @@ export class UntrustedText {
 				length: char.length,
 				codePoint,
 				kind: hazardKind(codePoint, char),
-				verbatim: TerminalText.isUnsafe(codePoint) || UntrustedText.isTag(codePoint),
+				verbatim: TerminalText.isUnsafeCodePoint(codePoint) || UntrustedText.isTag(codePoint),
 			});
 		}
 		return hazards;

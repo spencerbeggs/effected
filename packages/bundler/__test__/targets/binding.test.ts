@@ -1,7 +1,7 @@
 // Ported from savvy-web/systems packages/tsdown-plugins/__test__/targets/binding.test.ts on 2026-11-06
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect } from "effect";
 import { writeTargetsBinding } from "../../src/targets/binding.js";
 

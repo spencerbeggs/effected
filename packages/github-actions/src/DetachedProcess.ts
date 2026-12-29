@@ -2,7 +2,7 @@ import { closeSync, openSync } from "node:fs";
 import * as NodeChildProcessSpawner from "@effect/platform-node/NodeChildProcessSpawner";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import { HttpClient } from "effect/http";
@@ -368,7 +368,7 @@ export class DetachedProcess {
 
 		yield* Effect.annotateCurrentSpan({ [Attr.processId]: pid });
 		return pid;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Poll a predicate until it holds.
@@ -398,7 +398,7 @@ export class DetachedProcess {
 		if (!ready) {
 			return yield* Effect.fail(new DetachedNotReadyError({}));
 		}
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * A readiness probe over HTTP: `true` when a `GET` answers 2xx.
@@ -473,7 +473,7 @@ export class DetachedProcess {
 					: Effect.fail(new DetachedSignalFailedError({ pid, cause }));
 			}
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * The real operations: the production default for a

@@ -3,8 +3,7 @@
 // both land, and the lock is released on success, failure and interruption.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Deferred, Effect, Fiber, FileSystem, Option, PlatformError } from "effect";
 import { TestClock } from "effect/testing";
 import { AtomicFile } from "../src/index.js";
@@ -12,7 +11,7 @@ import { AtomicFile } from "../src/index.js";
 const TARGET = "/work/config.json";
 const LOCK = `${TARGET}.lock`;
 
-const seeded = (seed: MemoryFileSystemSeed) => MemoryFileSystem.layerWithPath(seed);
+const seeded = (seed: MemoryFileSystem.Seed) => MemoryFileSystem.layerWithPath(seed);
 
 /** A transform that yields to the scheduler and the real clock before answering, so two runs interleave. */
 const increment = (text: string) => Effect.sleep("5 millis").pipe(Effect.as(String(Number(text) + 1)));

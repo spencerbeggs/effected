@@ -29,7 +29,7 @@
 // parseResult`/`Markdown.stringifyResult`) and the node classes; it never
 // imports the engine.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -806,7 +806,7 @@ export class MarkdownFormat {
 			);
 		}
 		return [MarkdownEdit.make({ offset: start, length: end - start, content })] as ReadonlyArray<MarkdownEdit>;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Modify `document` and apply the resulting edit in one step
@@ -827,5 +827,5 @@ export class MarkdownFormat {
 	) {
 		const edits = yield* MarkdownFormat.modify(document, target, replacement);
 		return MarkdownEdit.applyAll(document.source, edits);
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

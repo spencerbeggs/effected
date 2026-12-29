@@ -4,7 +4,7 @@
 // Reachable from `.`: `import()` is the language's, and the file's real path
 // comes through core's `FileSystem`, so nothing here is Node's.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -249,5 +249,5 @@ export class ModuleImport {
 						duration: options.timeout,
 						orElse: () => Effect.fail(new ModuleImportError({ reason: "timedOut" })),
 					});
-		}, sealSpan);
+		}, SpanSeal.seal);
 }

@@ -3,7 +3,7 @@
 
 import { describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
-import { LineDiff } from "../src/index.js";
+import * as LineDiff from "../src/LineDiff.js";
 
 const manyLines = (prefix: string, count: number): string =>
 	Array.from({ length: count }, (_, index) => `${prefix}${index}`).join("\n");

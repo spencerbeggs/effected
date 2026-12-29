@@ -5,20 +5,25 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `Change` | Interface | One source set to one value, for `commit`. Opaque; built only by `FactGraph`'s `set`. | |
-| `CommitResult` | Interface | What a commit did. | |
-| `Compute` | TypeAlias | A fact's compute function: synchronous, and reading the graph only through `read`. | |
-| `Fact` | Interface | A named derived value of a `FactGraph`. An opaque handle: pass it to the graph that issued it. | |
-| `FactCycle` | Class | A fact that reads itself, directly or through other facts: the `cause` of the `FactFailure` it leads to. | tell that memoized values read each other in a loop, circular dependency between derived values |
-| `FactFailure` | Class | A fact whose compute function threw, or that read a fact that had failed. | handle a derived value whose compute function threw, find which fact failed first behind a failed read |
-| `FactGraph` | Variable + Interface | Makes fact graphs and the changes they commit, and labels their nodes. | memoize derived values and recompute only what a change reaches, incremental computation, dependency graph of derived values, invalidate cached results when an input changes, early cutoff when a result is unchanged, per-document analysis in a language server, configure effect reactivity Atom and AtomRegistry as a derivation graph, keyed family of memoized values |
-| `FactGraphUsageError` | Class | The caller broke the fact graph's contract. | handle misuse of a fact graph, read outside a compute function, duplicate node name, source still in use, use after dispose |
-| `Family` | Interface | Facts of one shape, one per key, each created on first use and removed explicitly. | |
-| `NodeOptions` | Interface | Options of a source, a fact or a family. | |
-| `Read` | TypeAlias | Reads a node from inside a fact's compute function and records the dependency. | |
-| `Recomputed` | Interface | One run of a compute function, named by the fact and its family key. | |
-| `SnapshotNode` | Interface | One node of a graph's snapshot. | |
-| `Source` | Interface | A named input of a `FactGraph`. An opaque handle: pass it to the graph that issued it. | |
-| `SourceFamily` | Interface | Sources of one shape, one per key, each created on first use and removed explicitly. A member takes the name `name[key]` in its graph. | |
-| `UsageReason` | TypeAlias | Why a caller broke the fact graph's contract. | |
-| `Watch` | Interface | What a graph's `watch` noted since it was last taken. | |
+| `FactGraph` | Namespace | Makes fact graphs and the changes they commit, and labels their nodes. | memoize derived values and recompute only what a change reaches, incremental computation, dependency graph of derived values, invalidate cached results when an input changes, early cutoff when a result is unchanged, per-document analysis in a language server, configure effect reactivity Atom and AtomRegistry as a derivation graph, keyed family of memoized values |
+| `FactGraph.Change` | Interface | One source set to one value, for `commit`. Opaque; built only by `set`. | |
+| `FactGraph.CommitResult` | Interface | What a commit did. | |
+| `FactGraph.Compute` | TypeAlias | A fact's compute function: synchronous, and reading the graph only through `read`. | |
+| `FactGraph.Fact` | Interface | A named derived value of a `FactGraph`. An opaque handle: pass it to the graph that issued it. | |
+| `FactGraph.FactCycleError` | Class | A fact that reads itself, directly or through other facts: the `cause` of the `FactGraph.FactError` it leads to. | tell that memoized values read each other in a loop, circular dependency between derived values |
+| `FactGraph.FactError` | Class | A fact whose compute function threw, or that read a fact that had failed. | handle a derived value whose compute function threw, find which fact failed first behind a failed read |
+| `FactGraph.FactGraph` | Interface | A graph of named sources and memoized facts. A change recomputes only the facts it reaches, and stops at a fact whose new result equals its old one. | |
+| `FactGraph.FactGraphUsageError` | Class | The caller broke the fact graph's contract. | handle misuse of a fact graph, read outside a compute function, duplicate node name, source still in use, use after dispose |
+| `FactGraph.Family` | Interface | Facts of one shape, one per key, each created on first use and removed explicitly. | |
+| `FactGraph.NodeOptions` | Interface | Options of a source, a fact or a family. | |
+| `FactGraph.Read` | TypeAlias | Reads a node from inside a fact's compute function and records the dependency. | |
+| `FactGraph.Recomputed` | Interface | One run of a compute function, named by the fact and its family key. | |
+| `FactGraph.SnapshotNode` | Interface | One node of a graph's snapshot. | |
+| `FactGraph.Source` | Interface | A named input of a `FactGraph`. An opaque handle: pass it to the graph that issued it. | |
+| `FactGraph.SourceFamily` | Interface | Sources of one shape, one per key, each created on first use and removed explicitly. A member takes the name `name[key]` in its graph. | |
+| `FactGraph.UsageReason` | TypeAlias | Why a caller broke the fact graph's contract. | |
+| `FactGraph.Watch` | Interface | What a graph's `watch` noted since it was last taken. | |
+| `FactGraph.label` | Function | How the graph writes a node in `changed`, in messages and in cycle paths: its name, followed by its key in brackets for a family member (`title[a.md]`). | print a node's name with its family key, as cycle paths and changed lists write it |
+| `FactGraph.make` | Function | Makes an empty graph. | make a memoized derivation graph, an empty fact graph |
+| `FactGraph.nodeId` | Function | The id a `Watch` tells a node by. Takes a handle or a `SnapshotNode`. | tell which node a watch noted, stable id of a memoized value |
+| `FactGraph.set` | Function | Sets a source to a value, for `commit`. | set an input of a fact graph to a new value in a commit |

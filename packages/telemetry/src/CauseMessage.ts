@@ -50,7 +50,7 @@ const causeAt = (node: unknown): unknown => {
  *
  * @public
  */
-export const causeMessage = (cause: unknown): string | undefined => {
+export const fromUnknown = (cause: unknown): string | undefined => {
 	let message: string | undefined;
 	let node: unknown = cause;
 	for (let depth = 0; depth < CAUSE_DEPTH && node !== undefined && node !== null; depth++) {

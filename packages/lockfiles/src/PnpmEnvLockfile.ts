@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type { ConfigDependencyLock } from "./ConfigDependencyLock.js";
@@ -13,12 +13,12 @@ const materialize = Effect.mapError((failure: ParseFailure) => materializeFailur
 
 const packageManager = Effect.fn("effected.lockfiles.PnpmEnvLockfile.packageManager")(
 	(content: string) => readPnpmPackageManager(content).pipe(materialize, Effect.map(Option.fromUndefinedOr)),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 const configDependencies = Effect.fn("effected.lockfiles.PnpmEnvLockfile.configDependencies")(
 	(content: string) => readPnpmConfigDependencies(content).pipe(materialize),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 /**

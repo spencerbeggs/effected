@@ -1,4 +1,4 @@
-import type { OpenGraphImage, RegistryRef } from "@effected/manifest";
+import type * as BundleManifest from "@effected/manifest/BundleManifest";
 import type { BundleConfig } from "../config/BuildConfig.js";
 
 /**
@@ -46,7 +46,7 @@ export interface BundleMetaOptions {
 	readonly openGraph?:
 		| {
 				/** Static images, path (bundle-relative) or url. Listed after a generated image. */
-				readonly images?: ReadonlyArray<OpenGraphImage> | undefined;
+				readonly images?: ReadonlyArray<BundleManifest.OpenGraphImage> | undefined;
 				readonly themeColor?: string | undefined;
 				/** Render an image at build time; the bytes are written to `meta/og/<unscoped>.<png|jpg|webp>` and listed first. */
 				readonly generate?: OgImageGenerator | undefined;
@@ -60,7 +60,7 @@ export interface BundleMetaOptions {
 		  }
 		| undefined;
 	/** Registries; `false` disables the default derived from `targets.json`. */
-	readonly registries?: ReadonlyArray<RegistryRef> | false | undefined;
+	readonly registries?: ReadonlyArray<BundleManifest.RegistryRef> | false | undefined;
 }
 
 /**

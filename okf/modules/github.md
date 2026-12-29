@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 171635949ae9daad
+    body: 5d1955817cb81366
 ---
 
 # @effected/github
@@ -83,7 +83,7 @@ package named for it.
 | `@effected/github-references` (`workspace:^`) | the compat re-export of six issue-reference names — see [`github-references`](github-references.md) |
 | `@effected/http` (`workspace:^`) | `HttpMetrics` and `HttpTracing`, the outbound HTTP family's recording and the propagation-off client the transport in `src/internal/http.ts` is built from — see [`http`](http.md); with an `effect` peer only and no `node:` import |
 | `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `GitHubGraphQLError.fromThrowable` keeps a credential-free copy of a GraphQL failure — see [`crypto`](crypto.md); with an `effect` peer only and no IO. It pulls core's `effect/http` modules onto the error path |
-| `@effected/telemetry` (`workspace:^`) | `sealSpan`, which ends each span without the operation's success value; pure, with an `effect` peer only |
+| `@effected/telemetry` (`workspace:^`) | `SpanSeal.seal`, which ends each span without the operation's success value; pure, with an `effect` peer only |
 
 **`@octokit/core`, `@octokit/endpoint` and `@octokit/plugin-paginate-rest` are
 `devDependencies`, never runtime imports.** Route expansion

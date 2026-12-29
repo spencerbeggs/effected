@@ -35,10 +35,10 @@ sources:
     resource: ../../packages/npm/__test__/RegistryKind.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T18:03:48Z
+  at: 2026-12-29T02:59:23Z
 x-okfit-integrity:
   generated:
-    body: 936a1185c107130a
+    body: c43af7894ec5e53a
 ---
 
 # Testing standards
@@ -354,7 +354,7 @@ property that was never in doubt.
     `Comparator` schema arbitrary.
 [^memfs-faultinjection-test]: `packages/memfs/__test__/FaultInjection.test.ts`
     — fault-injection tests over `layerWith` `faults`.
-[^memfs-fs]: `packages/memfs/src/MemoryFileSystem.ts:274` — contrasts the
+[^memfs-fs]: `packages/memfs/src/MemoryFileSystem.ts:1017` — contrasts the
     delegate-by-default fault layers with `FileSystem.layerNoop`'s
     deny-by-default behavior.
 [^vitest-setup]: `vitest.setup.ts` — pins

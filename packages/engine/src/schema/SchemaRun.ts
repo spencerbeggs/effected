@@ -17,7 +17,7 @@ import type {
 	UndeclaredAnnotationKeyError,
 } from "@effected/schemastore";
 import { SchemaFile } from "@effected/schemastore";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -246,5 +246,5 @@ export class SchemaRun {
 			verdict: verdictOf(report),
 			...(Option.isSome(mismatch) ? { versionMismatch: mismatch.value } : {}),
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

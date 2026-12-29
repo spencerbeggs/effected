@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: d61498b7c678b716
+    body: 733008fb60c0af7a
 ---
 
 # @effected/lsp
@@ -178,7 +178,7 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
   `LspTestFailure`'s `message` names the step, the exit code or the frame
   rule and byte offset, never the server's output, which stays on `stderr`
   and `stdout`. The `effected.lsp.LspProbe.initialize` span is veiled with
-  `veil` from [`@effected/telemetry`](telemetry.md): it
+  `SpanVeil.veil` from [`@effected/telemetry`](telemetry.md): it
   ends with an empty stand-in for the result (which holds the server's
   messages and stderr) and with the failure stripped of `stderr` and
   `stdout`, and the caller receives both whole. The kit rule is in

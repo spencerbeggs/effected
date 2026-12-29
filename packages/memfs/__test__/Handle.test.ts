@@ -3,8 +3,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path, PlatformError } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
 import { runMutation } from "../src/internal/ports.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { denied, thrown } from "./helpers.js";
 
 describe("MemoryFileSystem.makeHandle", () => {

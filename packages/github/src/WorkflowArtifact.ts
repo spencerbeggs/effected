@@ -1,5 +1,5 @@
 import type { HttpBodyTooLargeError } from "@effected/http";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -147,5 +147,5 @@ const make = (client: GitHubClient["Service"]): WorkflowArtifactShape => ({
 				Effect.fail(error.status === 410 ? new ArtifactGoneError({ artifactId }) : error),
 			),
 		);
-	}, sealSpan),
+	}, SpanSeal.seal),
 });

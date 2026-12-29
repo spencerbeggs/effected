@@ -22,10 +22,10 @@ sources:
     resource: ../../packages/telemetry/__test__/SpanSeal.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T02:19:23Z
 x-okfit-integrity:
   generated:
-    body: 99b1ff81eeccc1c7
+    body: 05a2474829bcdceb
 ---
 
 # A shared telemetry package, and still no wrapper around `Effect.fn`
@@ -39,7 +39,7 @@ The kit telemetry design of 2026-12-04 ruled out a shared telemetry runtime pack
 The owner's ruling, 2026-12-26: one shared package, [`@effected/telemetry`](../modules/telemetry.md), holds those helpers.[^owner]
 
 - **No wrapper. That half of the earlier ruling stands.** The package ships pipeables and pure helpers. It never opens a span, names one or declares an instrument, so every span site keeps the literal name `pnpm spans:check` and grep read.
-- **`sealSpan` strips a success at the site, last inside the span; failures keep flowing.** It rewrites what the span's `end` receives and never ends the span.[^span-seal-test] The sites that already veil stay veiled.
+- **`SpanSeal.seal` strips a success at the site, last inside the span; failures keep flowing.** It rewrites what the span's `end` receives and never ends the span.[^span-seal-test] The sites that already veil stay veiled.
 - **`effect` is its only peer, it has no dependency, and it has no `node:` import**, so the packages that run on Cloudflare workerd take it.
 - **A regular `workspace:^` dependency, never a peer.** It holds no service and no shared-instance contract; [the module concept](../modules/telemetry.md#dependencies-and-io) covers the veil's `WeakMap`.
 - **Free-standing named exports, one module per concern**, so a package that wants one helper bundles one helper.

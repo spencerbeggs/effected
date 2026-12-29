@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -294,7 +294,7 @@ export class LspFrame {
 	/** The `Effect` form of {@link LspFrame.decodeResult}, behind the `LspFrame.decode` span. */
 	static readonly decode = Effect.fn("effected.lsp.LspFrame.decode")(
 		(bytes: Uint8Array, offset?: number) => Effect.fromResult(decodeResult(bytes, offset)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -312,7 +312,7 @@ export class LspFrame {
 	/** The `Effect` form of {@link LspFrame.decodeAllResult}, behind the `LspFrame.decodeAll` span. */
 	static readonly decodeAll = Effect.fn("effected.lsp.LspFrame.decodeAll")(
 		(input: Uint8Array | string) => Effect.fromResult(decodeAllResult(input)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

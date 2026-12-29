@@ -4,7 +4,7 @@
 // Mirrors `@effected/package-json`'s `PackageJsonFile` pattern.
 
 import * as AtomicFile from "@effected/files/AtomicFile";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -319,7 +319,7 @@ export class SchemaFile extends Context.Service<SchemaFile, SchemaFileShape>()("
 								: SchemaFileReadError.make({ path: target, cause }),
 						),
 					);
-			}, sealSpan);
+			}, SpanSeal.seal);
 
 			// A missing file is simply "different" (proceed to write); any
 			// other read failure — a BadArgument-reasoned PlatformError
@@ -402,7 +402,7 @@ export class SchemaFile extends Context.Service<SchemaFile, SchemaFileShape>()("
 					Effect.mapError((cause) => SchemaFileWriteError.make({ path: target, cause })),
 				);
 				return { outcome: "written", change } as const satisfies WriteResult;
-			}, sealSpan);
+			}, SpanSeal.seal);
 
 			const check = Effect.fn("effected.schemastore.SchemaFile.check")(function* (
 				target: string,
@@ -416,7 +416,7 @@ export class SchemaFile extends Context.Service<SchemaFile, SchemaFileShape>()("
 					generated: text,
 					...(existing !== undefined ? { existing } : {}),
 				} satisfies CheckResult;
-			}, sealSpan);
+			}, SpanSeal.seal);
 
 			return { read, write, check };
 		},

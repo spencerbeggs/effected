@@ -8,7 +8,7 @@
 // first failure forever and turns the retry step red; a per-call init (no
 // memo at all) turns the one-underlying-read count red.
 import { assert, describe, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path, PlatformError } from "effect";
 import { LockfileReader, WorkspaceCatalogs, WorkspaceDiscovery, Workspaces } from "../src/index.js";
 import type { Tree } from "./fixtures.js";

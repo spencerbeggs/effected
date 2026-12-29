@@ -184,10 +184,17 @@ const isSourceWildcard = (key: string, value: unknown): boolean =>
 /** A name the build publishes by source wildcard: a file directly in the directory, starting with an uppercase letter. */
 const WILDCARD_NAME = /^\p{Lu}[^/]*$/u;
 
+/** What a conditions object resolves to, through its `import` condition, else its `default`; any other value is kept. */
+const conditionTarget = (value: unknown): unknown => {
+	if (value === null || typeof value !== "object") return value;
+	const conditions = value as { readonly import?: unknown; readonly default?: unknown };
+	return conditionTarget(conditions.import === undefined ? conditions.default : conditions.import);
+};
+
 /**
  * The target `exports` gives `key`: its own entry, else the `*` pattern with the longest prefix that matches, a tie
- * going to the longer pattern as Node has it. `null` closes the key, and `undefined` means nothing names it. Source
- * manifests write each target as a string or `null`.
+ * going to the longer pattern as Node has it. `null` closes the key, and `undefined` means nothing names it. A target
+ * is a string, `null`, or a conditions object that {@link conditionTarget} resolves.
  *
  * @remarks
  * A source wildcard answers `null` for a name the build would not publish, though the workspace link resolves it: the
@@ -204,12 +211,13 @@ const exportTarget = (exports: Readonly<Record<string, unknown>>, key: string): 
 			.sort((a, b) => b.indexOf("*") - a.indexOf("*") || b.length - a.length);
 		if (pattern === undefined) return undefined;
 		const [prefix = "", suffix = ""] = pattern.split("*");
-		const value = exports[pattern];
+		const value = conditionTarget(exports[pattern]);
 		const match = key.slice(prefix.length, key.length - suffix.length);
 		if (isSourceWildcard(pattern, value) && !WILDCARD_NAME.test(match)) return null;
 		target = typeof value === "string" ? value.replaceAll("*", match) : value;
 	}
-	return target === null || typeof target === "string" ? target : undefined;
+	const resolved = conditionTarget(target);
+	return resolved === null || typeof resolved === "string" ? resolved : undefined;
 };
 
 /**
@@ -239,18 +247,44 @@ const kitResolver = (root: string): ((specifier: string, importer: string) => st
 	};
 };
 
+/** Whether a package never reaches a registry: it is private and nothing publishes it with public access. */
+const isUnpublished = ({ manifest }: KitPackage): boolean =>
+	manifest.private === true &&
+	(manifest.publishConfig as { readonly access?: unknown } | undefined)?.access !== "public";
+
+/** The one unpublished package each named importer may still name in `src/`, each with why. Never add one. */
+const MAY_NAME_UNPUBLISHED: ReadonlyMap<string, { readonly target: string; readonly reason: string }> = new Map([
+	["@effected/plugin", { target: "@effected/testing", reason: "the plugin inlines the test kit into its own build" }],
+]);
+
 /**
  * Each `@effected/` specifier a source file of `pkg` names that its package does not publish, or that resolves to
  * nothing, one message for each file and specifier. Kit packages are read from the `packages/` that holds `pkg`.
+ *
+ * @remarks
+ * No package may name another that is never published, but for the importers {@link MAY_NAME_UNPUBLISHED} lists, each
+ * for its one target.
  */
 export const kitSpecifierProblems = (pkg: KitPackage): ReadonlyArray<string> => {
-	const targetOf = kitTarget(resolve(pkg.dir, "..", ".."));
+	const root = resolve(pkg.dir, "..", "..");
+	const targetOf = kitTarget(root);
+	const unpublished = new Set(
+		kitPackages(root)
+			.filter(isUnpublished)
+			.map(({ name }) => name),
+	);
 	return sourceFiles(join(pkg.dir, "src")).flatMap((file) => {
 		const named = new Set(writtenSpecifiers(readFileSync(file, "utf8")));
 		return [...named].flatMap((specifier) => {
-			const target = specifier.startsWith("@effected/") ? targetOf(specifier) : file;
-			if (typeof target === "string") return [];
+			if (!specifier.startsWith("@effected/")) return [];
+			const owner = specifier.split("/").slice(0, 2).join("/");
 			const from = relative(pkg.dir, file).split(sep).join("/");
+			const excepted = MAY_NAME_UNPUBLISHED.get(pkg.name)?.target === owner;
+			if (unpublished.has(owner) && owner !== pkg.name && !excepted) {
+				return [`${pkg.name}: ${from} imports ${specifier}, but ${owner} is not published`];
+			}
+			const target = targetOf(specifier);
+			if (typeof target === "string") return [];
 			const why = target === null ? "which its package does not publish" : "which resolves to nothing";
 			return [`${pkg.name}: ${from} imports ${specifier}, ${why}`];
 		});

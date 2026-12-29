@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { DocumentLineEnding } from "../src/index.js";
-import { LineEnding } from "../src/index.js";
+import * as LineEnding from "../src/LineEnding.js";
 
 describe("LineEnding", () => {
 	it.each([
@@ -30,7 +29,7 @@ describe("LineEnding", () => {
 	});
 
 	it("re-applies a uniform document's own ending", () => {
-		const documents: ReadonlyArray<readonly [string, DocumentLineEnding]> = [
+		const documents: ReadonlyArray<readonly [string, LineEnding.DocumentLineEnding]> = [
 			["a\n\nb\n", "\n"],
 			["a\r\n\r\nb\r\n", "\r\n"],
 			["a\r\rb\r", "\r"],

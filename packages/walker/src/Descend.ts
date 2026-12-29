@@ -10,7 +10,7 @@
 // `matches`.
 
 import type { GlobPattern } from "@effected/glob";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -450,7 +450,7 @@ const descendImpl = Effect.fn("effected.walker.Walker.descend")(function* (
 	const { entries, unreadable, links } = yield* walk(pattern, options);
 	const matches = entries.map((entry) => entry.path);
 	return options.onUnreadable === "record" ? ({ matches, unreadable, links } satisfies DescendResult) : matches;
-}, sealSpan);
+}, SpanSeal.seal);
 
 /** Not exported — `descendEntries`' overloads below carry the public documentation. */
 const descendEntriesImpl = Effect.fn("effected.walker.Walker.descendEntries")(function* (
@@ -461,7 +461,7 @@ const descendEntriesImpl = Effect.fn("effected.walker.Walker.descendEntries")(fu
 	return options.onUnreadable === "record"
 		? ({ matches: entries, unreadable, links } satisfies DescendEntriesResult)
 		: entries;
-}, sealSpan);
+}, SpanSeal.seal);
 
 /**
  * Expand a compiled glob pattern against the filesystem under

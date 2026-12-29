@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -197,6 +197,6 @@ export class Exclusive {
 		);
 		return this.semaphore
 			.withPermit(Effect.uninterruptible(lane))
-			.pipe(sealSpan, Effect.withSpan("effected.kit.Exclusive.run"));
+			.pipe(SpanSeal.seal, Effect.withSpan("effected.kit.Exclusive.run"));
 	};
 }

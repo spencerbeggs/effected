@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigFile, JsonCodec, MergeStrategy } from "@effected/config-file";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option, Path, PlatformError, Schema } from "effect";
 import type { XdgPlatform } from "../src/index.js";
 import { AppDirs, CurrentPlatform, Xdg, XdgConfig, XdgPaths } from "../src/index.js";

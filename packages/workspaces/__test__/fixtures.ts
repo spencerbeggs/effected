@@ -10,7 +10,7 @@
 // A suite-boundary `layer(...)` cannot vary per test, so each distinct tree
 // gets its own `layer(...)` block — that is the house shape.
 
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Path, PlatformError } from "effect";
 

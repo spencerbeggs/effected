@@ -1,0 +1,11 @@
+{
+	"name": "@effected/plugin",
+	"private": true,
+	"publishConfig": {
+		"access": "public"
+	},
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	}
+}

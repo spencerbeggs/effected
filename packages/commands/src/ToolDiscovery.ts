@@ -1,4 +1,4 @@
-import { unveiled, veil } from "@effected/telemetry";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -223,17 +223,17 @@ const probeLocation = (
 /**
  * The failure the `resolve` span ends with in place of `error`: a version mismatch with both versions written as
  * `REDACTED`, because each was read out of what a probe printed. Its success ends as an empty token, so the versions
- * on a `ResolvedTool` never reach the span either (see `veil` in `@effected/telemetry`). A command error that reaches it as a
- * defect (a probe's run died) becomes its output-free stand-in.
+ * on a `ResolvedTool` never reach the span either (see `SpanVeil.veil` in `@effected/telemetry`). A command error that
+ * reaches it as a defect (a probe's run died) becomes its output-free stand-in.
  */
-const veiledResolution = veil((error) =>
+const veiledResolution = SpanVeil.veil((error) =>
 	error instanceof ToolVersionMismatchError
 		? new ToolVersionMismatchError({ tool: error.tool, globalVersion: REDACTED, localVersion: REDACTED })
 		: commandStandIn(error),
 );
 
 /** Applied inside the `isAvailable` span, whose only failure is a defect that may be a probe's command error. */
-const veiledAvailability = veil(commandStandIn);
+const veiledAvailability = SpanVeil.veil(commandStandIn);
 
 /**
  * Applies a tool's policy to its evidence, building the public result.
@@ -351,7 +351,7 @@ const make = Effect.fnUntraced(function* () {
 	const evidenceFor = (tool: Tool): Effect.Effect<Evidence, LocalExecError> =>
 		Cache.get(cache, EvidenceKey.make({ name: tool.name, probe: tool.version }));
 
-	const resolve = unveiled(
+	const resolve = SpanVeil.unveiled(
 		Effect.fn("effected.commands.ToolDiscovery.resolve")(function* (tool: Tool) {
 			yield* Effect.annotateCurrentSpan({ [Attr.toolName]: tool.name, [Attr.toolSource]: tool.source });
 			// Pre-spawn guard: argv position zero is not a place to accept a flag.
@@ -363,7 +363,7 @@ const make = Effect.fnUntraced(function* () {
 		}, veiledResolution),
 	);
 
-	const isAvailable = unveiled(
+	const isAvailable = SpanVeil.unveiled(
 		Effect.fn("effected.commands.ToolDiscovery.isAvailable")(function* (tool: Tool) {
 			return yield* resolve(tool).pipe(
 				Effect.map(() => true),

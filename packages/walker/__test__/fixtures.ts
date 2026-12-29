@@ -13,8 +13,7 @@
 // the sanctioned way to reach a permission failure (memfs records modes but
 // never enforces them).
 
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Path, PlatformError } from "effect";
 
@@ -70,7 +69,7 @@ export const fileSystem = (tree: Tree, options: FileSystemOptions = {}): Layer.L
 	const vanished = options.vanished ?? new Set<string>();
 	const unresolvable = options.unresolvable ?? {};
 
-	const seed: Record<string, MemoryFileSystemSeedEntry> = {};
+	const seed: Record<string, MemoryFileSystem.SeedEntry> = {};
 	for (const [path, contents] of Object.entries(tree)) seed[path] = contents;
 	for (const [link, target] of Object.entries(options.symlinks ?? {})) seed[link] = MemoryFileSystem.symlink(target);
 	// Seeded as real (empty) directories: the misbehavior is on the read, not on

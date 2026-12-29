@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
 import { Result } from "effect";
 import { pointAt } from "../src/internal/point.js";
 import { Markdown } from "../src/Markdown.js";

@@ -1,6 +1,6 @@
 import * as AtomicFile from "@effected/files/AtomicFile";
-import { ByteOrderMark } from "@effected/source";
-import { unveiled, veil } from "@effected/telemetry";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -5469,8 +5469,11 @@ const gitStandIn = (error: unknown): unknown => {
 	return error;
 };
 
-/** Applied inside every `Git` member's span, as the last `Effect.fn` argument: see `veil` in `@effected/telemetry`. */
-const veiled = veil(gitStandIn);
+/**
+ * Applied inside every `Git` member's span, as the last `Effect.fn` argument: see `SpanVeil.veil` in
+ * `@effected/telemetry`.
+ */
+const veiled = SpanVeil.veil(gitStandIn);
 
 /**
  * Builds the `Git.Service` shape over an already-resolved `ChildProcessSpawner`, `FileSystem` and `Path`, so every
@@ -5631,7 +5634,7 @@ const make = (
 			);
 		});
 
-	const show = unveiled(
+	const show = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.show")(function* (cwd: string, ref: string, path: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref, [Attr.path]: path });
 			yield* rejectOptionLikeRefs(cwd, [ref]);
@@ -5653,7 +5656,7 @@ const make = (
 		}, veiled),
 	);
 
-	const diffFile = unveiled(
+	const diffFile = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.diffFile")(function* (
 			cwd: string,
 			ref: string,
@@ -5697,7 +5700,7 @@ const make = (
 		}, veiled),
 	);
 
-	const lsTree = unveiled(
+	const lsTree = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.lsTree")(function* (
 			cwd: string,
 			ref: string,
@@ -5721,7 +5724,7 @@ const make = (
 		}, veiled),
 	);
 
-	const refExists = unveiled(
+	const refExists = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.refExists")(function* (cwd: string, ref: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
 			yield* rejectOptionLikeRefs(cwd, [ref]);
@@ -5745,7 +5748,7 @@ const make = (
 		}, veiled),
 	);
 
-	const mergeBase = unveiled(
+	const mergeBase = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.mergeBase")(function* (cwd: string, a: string, b: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: a, [Attr.rightRef]: b });
 			yield* rejectOptionLikeRefs(cwd, [a, b]);
@@ -5765,7 +5768,7 @@ const make = (
 		}, veiled),
 	);
 
-	const mergeBaseOption = unveiled(
+	const mergeBaseOption = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.mergeBaseOption")(function* (cwd: string, a: string, b: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: a, [Attr.rightRef]: b });
 			yield* rejectOptionLikeRefs(cwd, [a, b]);
@@ -5792,7 +5795,7 @@ const make = (
 		}, veiled),
 	);
 
-	const isAncestor = unveiled(
+	const isAncestor = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.isAncestor")(function* (cwd: string, a: string, b: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: a, [Attr.rightRef]: b });
 			yield* rejectOptionLikeRefs(cwd, [a, b]);
@@ -5808,7 +5811,7 @@ const make = (
 		}, veiled),
 	);
 
-	const changedFiles = unveiled(
+	const changedFiles = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.changedFiles")(function* (
 			cwd: string,
 			options: {
@@ -5886,7 +5889,7 @@ const make = (
 			}
 		});
 
-	const unstagedChanges = unveiled(
+	const unstagedChanges = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.unstagedChanges")(function* (
 			cwd: string,
 			options?: {
@@ -5910,7 +5913,7 @@ const make = (
 		}, veiled),
 	);
 
-	const stagedChanges = unveiled(
+	const stagedChanges = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.stagedChanges")(function* (
 			cwd: string,
 			options?: { readonly relative?: boolean; readonly renames?: boolean },
@@ -5935,7 +5938,7 @@ const make = (
 		}, veiled),
 	);
 
-	const untrackedFiles = unveiled(
+	const untrackedFiles = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.untrackedFiles")(function* (cwd: string, options?: { readonly relative?: boolean }) {
 			const relative = options?.relative ?? false;
 			yield* Effect.annotateCurrentSpan({ [Attr.relative]: relative });
@@ -5943,7 +5946,7 @@ const make = (
 		}, veiled),
 	);
 
-	const ignoredFiles = unveiled(
+	const ignoredFiles = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.ignoredFiles")(function* (
 			cwd: string,
 			options?: { readonly relative?: boolean; readonly directory?: boolean },
@@ -5955,7 +5958,7 @@ const make = (
 		}, veiled),
 	);
 
-	const workingChanges = unveiled(
+	const workingChanges = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.workingChanges")(function* (
 			cwd: string,
 			options?: { readonly relative?: boolean; readonly renames?: boolean },
@@ -5971,7 +5974,7 @@ const make = (
 		}, veiled),
 	);
 
-	const nameStatus = unveiled(
+	const nameStatus = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.nameStatus")(function* (
 			cwd: string,
 			options: {
@@ -6014,7 +6017,7 @@ const make = (
 		}, veiled),
 	);
 
-	const revParse = unveiled(
+	const revParse = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.revParse")(function* (cwd: string, ref: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
 			yield* rejectOptionLikeRefs(cwd, [ref]);
@@ -6034,7 +6037,7 @@ const make = (
 		}, veiled),
 	);
 
-	const checkout = unveiled(
+	const checkout = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.checkout")(function* (
 			cwd: string,
 			ref: string,
@@ -6079,7 +6082,7 @@ const make = (
 		}, veiled),
 	);
 
-	const reset = unveiled(
+	const reset = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.reset")(function* (
 			cwd: string,
 			options?: { readonly mode?: "soft" | "mixed" | "hard"; readonly ref?: string },
@@ -6105,7 +6108,7 @@ const make = (
 		}, veiled),
 	);
 
-	const clean = unveiled(
+	const clean = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.clean")(function* (
 			cwd: string,
 			options?: {
@@ -6138,7 +6141,7 @@ const make = (
 		}, veiled),
 	);
 
-	const restore = unveiled(
+	const restore = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.restore")(function* (
 			cwd: string,
 			paths: ReadonlyArray<string>,
@@ -6171,7 +6174,7 @@ const make = (
 		}, veiled),
 	);
 
-	const branchCreate = unveiled(
+	const branchCreate = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.branchCreate")(function* (
 			cwd: string,
 			name: string,
@@ -6206,7 +6209,7 @@ const make = (
 		}, veiled),
 	);
 
-	const branchDelete = unveiled(
+	const branchDelete = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.branchDelete")(function* (
 			cwd: string,
 			name: string,
@@ -6237,7 +6240,7 @@ const make = (
 		}, veiled),
 	);
 
-	const isShallow = unveiled(
+	const isShallow = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.isShallow")(function* (cwd: string) {
 			const classified = yield* runFor(GitCommand.isShallow(), cwd, "generic");
 			switch (classified._tag) {
@@ -6256,7 +6259,7 @@ const make = (
 		}, veiled),
 	);
 
-	const fetchRefspecs = unveiled(
+	const fetchRefspecs = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.fetchRefspecs")(function* (
 			cwd: string,
 			options: {
@@ -6318,7 +6321,7 @@ const make = (
 		}, veiled),
 	);
 
-	const fetchUnshallow = unveiled(
+	const fetchUnshallow = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.fetchUnshallow")(function* (cwd: string, options?: { readonly remote?: string }) {
 			const remote = options?.remote ?? "origin";
 			yield* rejectOptionLikeRefs(cwd, [remote]);
@@ -6395,7 +6398,7 @@ const make = (
 			}
 		});
 
-	const commitsThatAdd = unveiled(
+	const commitsThatAdd = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.commitsThatAdd")(function* (
 			cwd: string,
 			paths: ReadonlyArray<string>,
@@ -6456,7 +6459,7 @@ const make = (
 		}, veiled),
 	);
 
-	const fetch = unveiled(
+	const fetch = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.fetch")(function* (
 			cwd: string,
 			options: {
@@ -6515,7 +6518,7 @@ const make = (
 		}, veiled),
 	);
 
-	const fetchAny = unveiled(
+	const fetchAny = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.fetchAny")(function* (
 			cwd: string,
 			options: {
@@ -6543,7 +6546,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleUpdate = unveiled(
+	const submoduleUpdate = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleUpdate")(function* (
 			cwd: string,
 			options?: {
@@ -6593,7 +6596,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleAdd = unveiled(
+	const submoduleAdd = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleAdd")(function* (
 			cwd: string,
 			options: {
@@ -6637,7 +6640,7 @@ const make = (
 		}, veiled),
 	);
 
-	const sparseCheckoutSet = unveiled(
+	const sparseCheckoutSet = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.sparseCheckoutSet")(function* (
 			cwd: string,
 			patterns: ReadonlyArray<string>,
@@ -6664,7 +6667,7 @@ const make = (
 		}, veiled),
 	);
 
-	const sparseCheckoutDisable = unveiled(
+	const sparseCheckoutDisable = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.sparseCheckoutDisable")(function* (cwd: string) {
 			yield* runVoid("Git.sparseCheckoutDisable", GitCommand.sparseCheckoutDisable(), cwd, "sparse-checkout");
 			// Mirrors actions/checkout: also clear the worktree-config extension that
@@ -6682,7 +6685,7 @@ const make = (
 		}, veiled),
 	);
 
-	const sparseCheckoutList = unveiled(
+	const sparseCheckoutList = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.sparseCheckoutList")(function* (cwd: string) {
 			const listed = yield* runParsed(
 				"Git.sparseCheckoutList",
@@ -6715,7 +6718,7 @@ const make = (
 		}, veiled),
 	);
 
-	const clone = unveiled(
+	const clone = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.clone")(function* (
 			cwd: string,
 			options: {
@@ -6757,7 +6760,7 @@ const make = (
 		}, veiled),
 	);
 
-	const aheadBehind = unveiled(
+	const aheadBehind = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.aheadBehind")(function* (cwd: string, left: string, right: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.leftRef]: left, [Attr.rightRef]: right });
 			yield* rejectOptionLikeRefs(cwd, [left, right]);
@@ -6785,7 +6788,7 @@ const make = (
 		}, veiled),
 	);
 
-	const followState = unveiled(
+	const followState = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.followState")(function* (
 			cwd: string,
 			options?: { readonly branch?: string; readonly offline?: boolean },
@@ -6927,13 +6930,13 @@ const make = (
 			return undefined;
 		});
 
-	const operationInProgress = unveiled(
+	const operationInProgress = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.operationInProgress")(function* (cwd: string) {
 			return Option.fromUndefinedOr(yield* operationOf(cwd));
 		}, veiled),
 	);
 
-	const workTreeState = unveiled(
+	const workTreeState = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.workTreeState")(function* (
 			cwd: string,
 			options?: { readonly ignoreSubmodules?: GitIgnoreSubmodules },
@@ -6967,7 +6970,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleState = unveiled(
+	const submoduleState = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleState")(function* (cwd: string, path: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.submodulePath]: path });
 			const located = GitCommand.repoRoot();
@@ -7045,7 +7048,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleUrlBase = unveiled(
+	const submoduleUrlBase = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleUrlBase")(function* (cwd: string) {
 			const configInvocation = GitCommand.configList();
 			const [listed, head] = yield* Effect.all(
@@ -7087,7 +7090,7 @@ const make = (
 		}, veiled),
 	);
 
-	const mergeFastForward = unveiled(
+	const mergeFastForward = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.mergeFastForward")(function* (cwd: string, ref: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.ref]: ref });
 			yield* rejectOptionLikeRefs(cwd, [ref]);
@@ -7169,14 +7172,14 @@ const make = (
 			),
 		);
 
-	const infoExcludeList = unveiled(
+	const infoExcludeList = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.infoExcludeList")(function* (cwd: string) {
 			const { invocation, file } = yield* gitPathFile(cwd, "info/exclude");
 			return excludePatterns(yield* readExclude(invocation, cwd, file));
 		}, veiled),
 	);
 
-	const infoExcludeAdd = unveiled(
+	const infoExcludeAdd = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.infoExcludeAdd")(function* (cwd: string, pattern: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.ignorePattern]: pattern });
 			if (pattern.trim() === "" || pattern.includes("\n") || pattern.includes("\r") || pattern.startsWith("#")) {
@@ -7211,14 +7214,14 @@ const make = (
 		}, veiled),
 	);
 
-	const lfsInstall = unveiled(
+	const lfsInstall = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.lfsInstall")(function* (cwd: string, options?: { readonly local?: boolean }) {
 			yield* Effect.annotateCurrentSpan({ [Attr.local]: options?.local ?? false });
 			return yield* runVoid("Git.lfsInstall", GitCommand.lfsInstall(options?.local ?? false), cwd, "lfs");
 		}, veiled),
 	);
 
-	const lfsFetch = unveiled(
+	const lfsFetch = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.lfsFetch")(function* (
 			cwd: string,
 			options: { readonly remote?: string; readonly ref: string },
@@ -7243,7 +7246,7 @@ const make = (
 		}, veiled),
 	);
 
-	const remoteHead = unveiled(
+	const remoteHead = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.remoteHead")(function* (cwd: string, remote: string) {
 			// The remote is deliberately NOT annotated: it may be a URL.
 			yield* rejectOptionLikeRefs(cwd, [remote]);
@@ -7270,7 +7273,7 @@ const make = (
 		}, veiled),
 	);
 
-	const configSet = unveiled(
+	const configSet = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.configSet")(function* (
 			cwd: string,
 			key: string,
@@ -7303,7 +7306,7 @@ const make = (
 		}, veiled),
 	);
 
-	const configAdd = unveiled(
+	const configAdd = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.configAdd")(function* (
 			cwd: string,
 			key: string,
@@ -7320,7 +7323,7 @@ const make = (
 		}, veiled),
 	);
 
-	const init = unveiled(
+	const init = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.init")(function* (
 			cwd: string,
 			path: string,
@@ -7335,7 +7338,7 @@ const make = (
 		}, veiled),
 	);
 
-	const version = unveiled(
+	const version = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.version")(function* (cwd: string) {
 			const invocation = GitCommand.version();
 			const parsed = yield* runParsed("Git.version", invocation, cwd, "version", "generic", (output) => ({
@@ -7358,7 +7361,7 @@ const make = (
 		}, veiled),
 	);
 
-	const add = unveiled(
+	const add = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.add")(function* (cwd: string, paths: ReadonlyArray<string>) {
 			yield* Effect.annotateCurrentSpan({ [Attr.pathCount]: paths.length });
 			const classified = yield* runFor(GitCommand.add(paths), cwd, "generic");
@@ -7377,7 +7380,7 @@ const make = (
 		}, veiled),
 	);
 
-	const defaultBranch = unveiled(
+	const defaultBranch = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.defaultBranch")(function* (cwd: string, options?: { readonly remote?: string }) {
 			const remote = options?.remote ?? "origin";
 			yield* rejectOptionLikeRefs(cwd, [remote]);
@@ -7402,7 +7405,7 @@ const make = (
 		}, veiled),
 	);
 
-	const currentBranch = unveiled(
+	const currentBranch = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.currentBranch")(function* (cwd: string) {
 			const classified = yield* runFor(GitCommand.currentBranch(), cwd, "generic");
 			switch (classified._tag) {
@@ -7424,7 +7427,7 @@ const make = (
 		}, veiled),
 	);
 
-	const repoRoot = unveiled(
+	const repoRoot = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.repoRoot")(function* (cwd: string, options?: GitLocateOptions) {
 			const classified = yield* runFor(GitCommand.repoRoot(), cwd, "generic", locateUnset(options));
 			switch (classified._tag) {
@@ -7442,7 +7445,7 @@ const make = (
 		}, veiled),
 	);
 
-	const commonDir = unveiled(
+	const commonDir = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.commonDir")(function* (cwd: string, options?: GitLocateOptions) {
 			const invocation = GitCommand.commonDir();
 			const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
@@ -7476,7 +7479,7 @@ const make = (
 		}, veiled),
 	);
 
-	const gitDir = unveiled(
+	const gitDir = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.gitDir")(function* (cwd: string, options?: GitLocateOptions) {
 			const invocation = GitCommand.gitDir();
 			const classified = yield* runFor(invocation, cwd, "generic", locateUnset(options));
@@ -7507,7 +7510,7 @@ const make = (
 		}, veiled),
 	);
 
-	const stamp = unveiled(
+	const stamp = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.stamp")(function* (cwd: string, options?: GitLocateOptions) {
 			const invocation = GitCommand.stamp();
 			const unset = locateUnset(options);
@@ -7591,7 +7594,7 @@ const make = (
 		}, veiled),
 	);
 
-	const treeIdentity = unveiled(
+	const treeIdentity = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.treeIdentity")(function* (cwd: string, options?: GitLocateOptions) {
 			const invocation = GitCommand.treeIdentity();
 			const classified = yield* runFor(invocation, cwd, "tree", locateUnset(options));
@@ -7653,7 +7656,7 @@ const make = (
 			}
 		});
 
-	const upstream = unveiled(
+	const upstream = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.upstream")(function* (cwd: string) {
 			const head = yield* runFor(GitCommand.headRef(), cwd, "quiet");
 			let branchRef: string;
@@ -7676,7 +7679,7 @@ const make = (
 		}, veiled),
 	);
 
-	const upstreamOf = unveiled(
+	const upstreamOf = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.upstreamOf")(function* (cwd: string, branch: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.branchName]: branch });
 			yield* rejectOptionLikeRefs(cwd, [branch]);
@@ -7695,7 +7698,7 @@ const make = (
 		}, veiled),
 	);
 
-	const configGet = unveiled(
+	const configGet = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.configGet")(function* (
 			cwd: string,
 			key: string,
@@ -7724,7 +7727,7 @@ const make = (
 		}, veiled),
 	);
 
-	const remoteUrl = unveiled(
+	const remoteUrl = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.remoteUrl")(function* (
 			cwd: string,
 			options?: { readonly remote?: string; readonly asWritten?: boolean },
@@ -7757,7 +7760,7 @@ const make = (
 		}, veiled),
 	);
 
-	const commitInfo = unveiled(
+	const commitInfo = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.commitInfo")(function* (cwd: string, ref?: string) {
 			const target = ref ?? "HEAD";
 			yield* Effect.annotateCurrentSpan({ [Attr.ref]: target });
@@ -7778,7 +7781,7 @@ const make = (
 		}, veiled),
 	);
 
-	const log = unveiled(
+	const log = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.log")(function* (
 			cwd: string,
 			options?: {
@@ -7865,7 +7868,7 @@ const make = (
 		}, veiled),
 	);
 
-	const status = unveiled(
+	const status = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.status")(function* (
 			cwd: string,
 			options?: { readonly untrackedFiles?: GitUntrackedFilesMode },
@@ -7888,7 +7891,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleStatus = unveiled(
+	const submoduleStatus = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleStatus")(function* (
 			cwd: string,
 			options?: { readonly paths?: ReadonlyArray<string>; readonly recursive?: boolean },
@@ -7914,7 +7917,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleInit = unveiled(
+	const submoduleInit = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleInit")(function* (
 			cwd: string,
 			options?: { readonly paths?: ReadonlyArray<string> },
@@ -7935,7 +7938,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleDeinit = unveiled(
+	const submoduleDeinit = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleDeinit")(function* (
 			cwd: string,
 			options: { readonly paths?: ReadonlyArray<string>; readonly all?: boolean; readonly force?: boolean },
@@ -7973,7 +7976,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleSync = unveiled(
+	const submoduleSync = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleSync")(function* (
 			cwd: string,
 			options?: { readonly paths?: ReadonlyArray<string>; readonly recursive?: boolean },
@@ -7999,7 +8002,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleSetUrl = unveiled(
+	const submoduleSetUrl = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleSetUrl")(function* (cwd: string, path: string, url: string) {
 			// The url is deliberately NOT annotated: a URL can embed userinfo, and
 			// span annotations carry stable identifiers only (the redaction policy).
@@ -8020,7 +8023,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleSetBranch = unveiled(
+	const submoduleSetBranch = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleSetBranch")(function* (
 			cwd: string,
 			path: string,
@@ -8050,7 +8053,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleAbsorbgitdirs = unveiled(
+	const submoduleAbsorbgitdirs = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleAbsorbgitdirs")(function* (
 			cwd: string,
 			options?: { readonly paths?: ReadonlyArray<string> },
@@ -8071,7 +8074,7 @@ const make = (
 		}, veiled),
 	);
 
-	const submoduleForeach = unveiled(
+	const submoduleForeach = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.submoduleForeach")(function* (
 			cwd: string,
 			command: string,
@@ -8163,7 +8166,7 @@ const make = (
 			}
 		});
 
-	const lsRemote = unveiled(
+	const lsRemote = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.lsRemote")(function* (
 			cwd: string,
 			remote: string,
@@ -8203,7 +8206,7 @@ const make = (
 		}, veiled),
 	);
 
-	const remoteAdd = unveiled(
+	const remoteAdd = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.remoteAdd")(function* (cwd: string, name: string, url: string) {
 			// The url is deliberately NOT annotated.
 			yield* Effect.annotateCurrentSpan({ [Attr.remoteName]: name });
@@ -8212,7 +8215,7 @@ const make = (
 		}, veiled),
 	);
 
-	const remoteRemove = unveiled(
+	const remoteRemove = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.remoteRemove")(function* (cwd: string, name: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.remoteName]: name });
 			yield* rejectOptionLikeRefs(cwd, [name]);
@@ -8220,7 +8223,7 @@ const make = (
 		}, veiled),
 	);
 
-	const remoteSetUrl = unveiled(
+	const remoteSetUrl = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.remoteSetUrl")(function* (cwd: string, name: string, url: string) {
 			// The url is deliberately NOT annotated.
 			yield* Effect.annotateCurrentSpan({ [Attr.remoteName]: name });
@@ -8229,7 +8232,7 @@ const make = (
 		}, veiled),
 	);
 
-	const stashPush = unveiled(
+	const stashPush = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.stashPush")(function* (
 			cwd: string,
 			options?: {
@@ -8273,14 +8276,14 @@ const make = (
 			}
 		};
 
-	const stashPop = unveiled(
+	const stashPop = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.stashPop")(stashRestore("Git.stashPop", GitCommand.stashPop), veiled),
 	);
-	const stashApply = unveiled(
+	const stashApply = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.stashApply")(stashRestore("Git.stashApply", GitCommand.stashApply), veiled),
 	);
 
-	const stashDrop = unveiled(
+	const stashDrop = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.stashDrop")(function* (cwd: string, options?: { readonly index?: number }) {
 			yield* Effect.annotateCurrentSpan({ [Attr.stashIndex]: options?.index ?? 0 });
 			yield* rejectNonNaturalNumber(cwd, "a stash index", options?.index);
@@ -8288,13 +8291,13 @@ const make = (
 		}, veiled),
 	);
 
-	const stashList = unveiled(
+	const stashList = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.stashList")(function* (cwd: string) {
 			return yield* runParsed("Git.stashList", GitCommand.stashList(), cwd, "stash", "generic", parseStashList);
 		}, veiled),
 	);
 
-	const branchList = unveiled(
+	const branchList = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.branchList")(function* (
 			cwd: string,
 			options?: { readonly remotes?: boolean; readonly all?: boolean },
@@ -8314,7 +8317,7 @@ const make = (
 		}, veiled),
 	);
 
-	const tagCreate = unveiled(
+	const tagCreate = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.tagCreate")(function* (
 			cwd: string,
 			name: string,
@@ -8335,7 +8338,7 @@ const make = (
 		}, veiled),
 	);
 
-	const tagDelete = unveiled(
+	const tagDelete = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.tagDelete")(function* (cwd: string, name: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.tagName]: name });
 			yield* rejectOptionLikeRefs(cwd, [name]);
@@ -8343,7 +8346,7 @@ const make = (
 		}, veiled),
 	);
 
-	const tagList = unveiled(
+	const tagList = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.tagList")(function* (cwd: string, options?: { readonly pattern?: string }) {
 			yield* rejectOptionLikeRefs(cwd, options?.pattern !== undefined ? [options.pattern] : []);
 			return yield* runParsed("Git.tagList", GitCommand.tagList(options?.pattern), cwd, "tags", "generic", (output) =>
@@ -8352,7 +8355,7 @@ const make = (
 		}, veiled),
 	);
 
-	const forEachRef = unveiled(
+	const forEachRef = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.forEachRef")(function* (
 			cwd: string,
 			options?: { readonly patterns?: ReadonlyArray<string> },
@@ -8370,7 +8373,7 @@ const make = (
 		}, veiled),
 	);
 
-	const revList = unveiled(
+	const revList = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.revList")(function* (
 			cwd: string,
 			ref: string,
@@ -8393,7 +8396,7 @@ const make = (
 		}, veiled),
 	);
 
-	const commit = unveiled(
+	const commit = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.commit")(function* (
 			cwd: string,
 			message: string,
@@ -8439,7 +8442,7 @@ const make = (
 		}, veiled),
 	);
 
-	const workTreePatch = unveiled(
+	const workTreePatch = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.workTreePatch")(function* (
 			cwd: string,
 			ref: string,
@@ -8552,7 +8555,7 @@ const make = (
 		}, veiled),
 	);
 
-	const wouldOverwrite = unveiled(
+	const wouldOverwrite = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.wouldOverwrite")(function* (
 			cwd: string,
 			ref: string,
@@ -8804,7 +8807,7 @@ const make = (
 		}
 	});
 
-	const apply = unveiled(
+	const apply = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.apply")(function* (cwd: string, patch: Uint8Array | string, options?: ApplyOptions) {
 			const flags = yield* applyFlags(options);
 			// git refuses an empty patch (`No valid patches in input`); there is nothing to apply.
@@ -8830,7 +8833,7 @@ const make = (
 		}, veiled),
 	);
 
-	const applyReport = unveiled(
+	const applyReport = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.applyReport")(function* (
 			cwd: string,
 			patch: Uint8Array | string,
@@ -8893,7 +8896,7 @@ const make = (
 		}, veiled),
 	);
 
-	const raw = unveiled(
+	const raw = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.raw")(function* (
 			cwd: string,
 			args: ReadonlyArray<string>,
@@ -8940,7 +8943,7 @@ const make = (
 		}, veiled),
 	);
 
-	const objectInfo = unveiled(
+	const objectInfo = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.objectInfo")(function* (cwd: string, object: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.ref]: object });
 			const invocation = GitCommand.objectInfo(object);
@@ -8985,7 +8988,7 @@ const make = (
 		}, veiled),
 	);
 
-	const readObject = unveiled(
+	const readObject = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.readObject")(function* (cwd: string, oid: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.ref]: oid });
 			const invocation = GitCommand.readObject(oid);
@@ -9077,7 +9080,7 @@ const make = (
 			}
 		});
 
-	const hashObject = unveiled(
+	const hashObject = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.hashObject")(function* (
 			cwd: string,
 			content: Uint8Array | string,
@@ -9094,7 +9097,7 @@ const make = (
 		}, veiled),
 	);
 
-	const hashFile = unveiled(
+	const hashFile = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.hashFile")(function* (
 			cwd: string,
 			path: string,
@@ -9142,7 +9145,7 @@ const make = (
 		}, veiled),
 	);
 
-	const checkoutExpecting = unveiled(
+	const checkoutExpecting = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.checkoutExpecting")(function* (
 			cwd: string,
 			ref: string,
@@ -9456,7 +9459,7 @@ const make = (
 		}, veiled),
 	);
 
-	const conflictMarkers = unveiled(
+	const conflictMarkers = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.conflictMarkers")(function* (
 			cwd: string,
 			options?: { readonly paths?: ReadonlyArray<string>; readonly untracked?: boolean },
@@ -9509,7 +9512,7 @@ const make = (
 		}, veiled),
 	);
 
-	const workTreePatchEntries = unveiled(
+	const workTreePatchEntries = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.workTreePatchEntries")(function* (
 			cwd: string,
 			ref: string,
@@ -9535,7 +9538,7 @@ const make = (
 		}, veiled),
 	);
 
-	const push = unveiled(
+	const push = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.push")(function* (
 			cwd: string,
 			options?: {
@@ -9690,7 +9693,7 @@ const make = (
 		}, veiled),
 	);
 
-	const pull = unveiled(
+	const pull = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.pull")(function* (
 			cwd: string,
 			options?: {
@@ -9735,7 +9738,7 @@ const make = (
 		}, veiled),
 	);
 
-	const configList = unveiled(
+	const configList = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.configList")(function* (
 			cwd: string,
 			options?: { readonly file?: string; readonly scope?: GitConfigScope },
@@ -9757,7 +9760,7 @@ const make = (
 		}, veiled),
 	);
 
-	const configListWithScope = unveiled(
+	const configListWithScope = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.configListWithScope")(function* (cwd: string) {
 			const invocation = GitCommand.configListWithScope();
 			const classified = yield* runFor(invocation, cwd, "refFree");
@@ -9790,7 +9793,7 @@ const make = (
 		}, veiled),
 	);
 
-	const configGetAll = unveiled(
+	const configGetAll = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.configGetAll")(function* (
 			cwd: string,
 			key: string,
@@ -9812,7 +9815,7 @@ const make = (
 		}, veiled),
 	);
 
-	const configUnset = unveiled(
+	const configUnset = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.configUnset")(function* (
 			cwd: string,
 			key: string,
@@ -9831,7 +9834,7 @@ const make = (
 		}, veiled),
 	);
 
-	const configRemoveSection = unveiled(
+	const configRemoveSection = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.configRemoveSection")(function* (
 			cwd: string,
 			section: string,
@@ -9852,7 +9855,7 @@ const make = (
 		}, veiled),
 	);
 
-	const configRenameSection = unveiled(
+	const configRenameSection = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.configRenameSection")(function* (
 			cwd: string,
 			oldName: string,
@@ -9873,7 +9876,7 @@ const make = (
 		}, veiled),
 	);
 
-	const rm = unveiled(
+	const rm = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.rm")(function* (
 			cwd: string,
 			paths: ReadonlyArray<string>,
@@ -9892,7 +9895,7 @@ const make = (
 		}, veiled),
 	);
 
-	const mv = unveiled(
+	const mv = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.mv")(function* (
 			cwd: string,
 			source: string,
@@ -9905,7 +9908,7 @@ const make = (
 		}, veiled),
 	);
 
-	const checkIgnore = unveiled(
+	const checkIgnore = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.checkIgnore")(function* (cwd: string, paths: ReadonlyArray<string>) {
 			yield* Effect.annotateCurrentSpan({ [Attr.pathCount]: paths.length });
 			return yield* runParsed(
@@ -9920,7 +9923,7 @@ const make = (
 		}, veiled),
 	);
 
-	const worktreeAdd = unveiled(
+	const worktreeAdd = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.worktreeAdd")(function* (
 			cwd: string,
 			path: string,
@@ -9939,7 +9942,7 @@ const make = (
 		}, veiled),
 	);
 
-	const worktreeList = unveiled(
+	const worktreeList = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.worktreeList")(function* (cwd: string) {
 			return yield* runParsed(
 				"Git.worktreeList",
@@ -9952,7 +9955,7 @@ const make = (
 		}, veiled),
 	);
 
-	const worktreeRemove = unveiled(
+	const worktreeRemove = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.worktreeRemove")(function* (
 			cwd: string,
 			path: string,
@@ -9963,7 +9966,7 @@ const make = (
 		}, veiled),
 	);
 
-	const lsFiles = unveiled(
+	const lsFiles = SpanVeil.unveiled(
 		Effect.fn("effected.git.Git.lsFiles")(function* (
 			cwd: string,
 			options?: { readonly pathspec?: ReadonlyArray<string> },

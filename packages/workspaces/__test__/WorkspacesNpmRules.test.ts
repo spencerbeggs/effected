@@ -10,7 +10,7 @@ import nodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Git, LsTreeEntry } from "@effected/git";
 import { GlobPatternError } from "@effected/glob";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { CatalogAssemblyError, NpmWorkspacePatternsError } from "@effected/npm";
 import { Effect, Layer, Option } from "effect";
 import {

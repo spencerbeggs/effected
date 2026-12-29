@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as AtomicFile from "@effected/files/AtomicFile";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, Layer, PlatformError } from "effect";
 import { SchemaFile, SchemaFileWriteError, StoreDocument } from "../src/index.js";
 

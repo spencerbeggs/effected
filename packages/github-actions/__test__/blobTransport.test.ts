@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Option, Schedule, Stream } from "effect";
 import { HttpBody, HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";

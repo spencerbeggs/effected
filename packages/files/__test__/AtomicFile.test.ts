@@ -2,8 +2,7 @@
 // steps a crash can interrupt.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, Fiber, FileSystem, Latch, Option, Path, PlatformError, Random } from "effect";
 import { AtomicFile } from "../src/index.js";
 
@@ -20,7 +19,7 @@ const temps = Effect.gen(function* () {
 });
 
 /** A chain `/work/l0 -> l1 -> ... -> l<count-1> -> missing`, relative like a real link. */
-const linkChain = (count: number): MemoryFileSystemSeed => {
+const linkChain = (count: number): MemoryFileSystem.Seed => {
 	const seed: Record<string, ReturnType<typeof MemoryFileSystem.symlink>> = {};
 	for (let index = 0; index < count; index++) {
 		seed[`/work/l${index}`] = MemoryFileSystem.symlink(index === count - 1 ? "missing" : `l${index + 1}`);
@@ -30,7 +29,7 @@ const linkChain = (count: number): MemoryFileSystemSeed => {
 
 /** Replaces `writeAll` on every file opened, leaving the rest of the file real. */
 const withWriteAll =
-	(writeAll: () => Effect.Effect<void, PlatformError.PlatformError>): MemoryFileSystemFaultsFactory =>
+	(writeAll: () => Effect.Effect<void, PlatformError.PlatformError>): MemoryFileSystem.FaultsFactory =>
 	(base) => ({
 		open: (path, options) =>
 			Effect.map(base.open(path, options), (file) => MemoryFileSystem.wrapFile(file, { writeAll })),
@@ -950,7 +949,7 @@ describe("AtomicFile.write confineTo option", () => {
 	const swapAfterTempOpen =
 		(
 			swap: (fs: FileSystem.FileSystem) => Effect.Effect<void, PlatformError.PlatformError>,
-		): MemoryFileSystemFaultsFactory =>
+		): MemoryFileSystem.FaultsFactory =>
 		(base) => ({
 			open: (path, options) =>
 				path.includes(".effected-") ? Effect.tap(base.open(path, options), () => swap(base)) : undefined,
@@ -1222,7 +1221,7 @@ describe("AtomicFile.checkConfined", () => {
 	const ROOT = "/root";
 	const NESTED = "/root/sub/config.json";
 	const ESCAPE = "/outside/secret.json";
-	const seed: MemoryFileSystemSeed = {
+	const seed: MemoryFileSystem.Seed = {
 		[ESCAPE]: "secret",
 		[ROOT]: MemoryFileSystem.directory(),
 		"/rootling": MemoryFileSystem.directory(),
@@ -1274,7 +1273,7 @@ describe("AtomicFile.checkConfined", () => {
 
 	// Where a refusing entry leads: its realPath, read once after the verdict. Absent for "outside", and absent (not an
 	// error) when the entry does not resolve.
-	const leads: MemoryFileSystemSeed = {
+	const leads: MemoryFileSystem.Seed = {
 		...seed,
 		"/root/dangling": MemoryFileSystem.symlink("/nowhere"),
 		"/root/dangling.json": MemoryFileSystem.symlink("/nowhere.json"),
@@ -1527,7 +1526,7 @@ describe("AtomicFile.makeParents", () => {
 	);
 
 	// Each refusal matches checkConfined's description for the same path, and nothing is created past it.
-	const seed: MemoryFileSystemSeed = {
+	const seed: MemoryFileSystem.Seed = {
 		"/outside/keep": "keep",
 		"/root/inner": MemoryFileSystem.directory(),
 		"/root/a/alias": MemoryFileSystem.symlink("/root/inner"),

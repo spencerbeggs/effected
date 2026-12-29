@@ -13,8 +13,7 @@
 
 import nodePath from "node:path";
 import { afterEach, assert, describe, it, vi } from "@effect/vitest";
-import type { MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { PackageJsonSyntaxError } from "@effected/package-json";
 import { YamlParseError } from "@effected/yaml";
 import { Effect, Layer } from "effect";
@@ -166,7 +165,7 @@ const treeOfDepth = (depth: number) => {
 };
 
 /** The Effect enumerator over a handle's pinned volume, through the public discovery service. */
-const listPackagesOver = (handle: MemoryFileSystemHandle, options: { readonly maxDepth?: number } = {}) =>
+const listPackagesOver = (handle: MemoryFileSystem.Handle, options: { readonly maxDepth?: number } = {}) =>
 	Effect.gen(function* () {
 		const discovery = yield* WorkspaceDiscovery;
 		return yield* discovery.listPackages();
@@ -180,7 +179,7 @@ const listPackagesOver = (handle: MemoryFileSystemHandle, options: { readonly ma
 	);
 
 /** The Effect side's package names over the SAME volume the sync side reads. */
-const effectNames = (handle: MemoryFileSystemHandle, maxDepth: number) =>
+const effectNames = (handle: MemoryFileSystem.Handle, maxDepth: number) =>
 	listPackagesOver(handle, { maxDepth }).pipe(Effect.map((packages) => packages.map((pkg) => pkg.name)));
 
 describe("the sync hatch and the Effect enumerator agree at the depth boundary", () => {

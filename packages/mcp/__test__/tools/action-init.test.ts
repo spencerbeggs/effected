@@ -1,8 +1,7 @@
 // `action_init` in process, over a pinned memfs volume rooted at `/repo` by its `pnpm-workspace.yaml`.
 import { assert, describe, it } from "@effect/vitest";
 import { McpHarness } from "@effected/mcp-kit/testing";
-import type { MemoryFileSystemSeed, MemoryFileSystemVolume } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path } from "effect";
 import { SERVER_INSTRUCTIONS, ServerLayer } from "../../src/server.js";
 
@@ -25,8 +24,8 @@ const resultOf = (response: { readonly result?: unknown }): ToolResult => respon
 const textOf = (result: ToolResult): string => result.content?.map((part) => part.text ?? "").join("") ?? "";
 
 const serving = <A, E>(
-	files: MemoryFileSystemSeed,
-	use: (harness: McpHarness, volume: MemoryFileSystemVolume) => Effect.Effect<A, E>,
+	files: MemoryFileSystem.Seed,
+	use: (harness: McpHarness, volume: MemoryFileSystem.Volume) => Effect.Effect<A, E>,
 ) =>
 	Effect.gen(function* () {
 		const handle = yield* MemoryFileSystem.makeHandle({ [`${ROOT}/pnpm-workspace.yaml`]: "packages: []\n", ...files });
@@ -118,7 +117,7 @@ describe("action_init", () => {
 	);
 
 	// A committed link in an unreviewed checkout must not carry a write past the workspace root.
-	const links: ReadonlyArray<readonly [string, MemoryFileSystemSeed, Record<string, unknown>, string]> = [
+	const links: ReadonlyArray<readonly [string, MemoryFileSystem.Seed, Record<string, unknown>, string]> = [
 		[
 			"a dangling effected.toml link to outside the root",
 			{ [`${ACTION}/effected.toml`]: MemoryFileSystem.symlink("/outside/escaped.toml") },

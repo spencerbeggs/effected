@@ -6,7 +6,7 @@
 // `FileSystem`.
 
 import { GlobSet } from "@effected/glob";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Walker } from "@effected/walker";
 import { Yaml } from "@effected/yaml";
 import * as Effect from "effect/Effect";
@@ -604,7 +604,7 @@ export class PnpmSettings extends Schema.Class<PnpmSettings>("PnpmSettings")({
 	 */
 	static readonly load = Effect.fn("effected.pnpm.PnpmSettings.load")(function* (options: PnpmSettingsLoadOptions) {
 		return (yield* locatePnpmSettings(options)).settings;
-	}, sealSpan);
+	}, SpanSeal.seal);
 }
 
 /**

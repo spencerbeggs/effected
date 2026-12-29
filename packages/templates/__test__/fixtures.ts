@@ -1,6 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { MemoryFileSystemSeed, MemoryFileSystemVolume } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem, Layer } from "effect";
 import { Effect, PlatformError, Result } from "effect";
 import type { SectionParseError } from "../src/index.js";
@@ -9,7 +8,7 @@ import { CommentStyle, SectionDialect, SectionDocument, SectionId } from "../src
 /** A writable in-memory filesystem, built fresh per test. */
 export interface MemoryFs {
 	/** The volume's inspection surface — `text`, `bytes`, `has`, `paths`, `snapshot`. */
-	readonly volume: MemoryFileSystemVolume;
+	readonly volume: MemoryFileSystem.Volume;
 	/** The UTF-8 contents at `path`, or `undefined` when absent. `""` is an empty file. */
 	readonly text: (path: string) => string | undefined;
 	/** How many writes landed: one per rename of a temp file into place. */
@@ -43,7 +42,7 @@ const systemError = (tag: "NotFound" | "PermissionDenied", method: string, path:
  * later read reporting the pre-write contents.
  */
 export const memoryFs = (
-	initial: MemoryFileSystemSeed = {},
+	initial: MemoryFileSystem.Seed = {},
 	options: { readonly unreadable?: string; readonly unwritable?: string } = {},
 ): MemoryFs => {
 	let writeCount = 0;

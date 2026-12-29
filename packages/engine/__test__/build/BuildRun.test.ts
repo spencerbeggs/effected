@@ -10,8 +10,7 @@ import {
 	serializeIssues,
 } from "@effected/bundler";
 import { JournalWatcher } from "@effected/jsonl";
-import type { MemoryFileSystemHandle, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, Path, PlatformError, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import type { BuildProgress, BuildRunDeps } from "../../src/build/BuildRun.js";
@@ -26,14 +25,14 @@ const ISSUE_JOURNAL = `${ROOT}/.cache/effected/issues.jsonl`;
 
 const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 
-const workspace: MemoryFileSystemSeed = {
+const workspace: MemoryFileSystem.Seed = {
 	[`${ROOT}/package.json`]: JSON.stringify({ name: "root" }),
 	[`${ROOT}/pnpm-workspace.yaml`]: 'packages:\n  - "packages/*"\n',
 	[`${CWD}/package.json`]: JSON.stringify({ name: "@scope/a", version: "1.0.0", exports: { ".": "./src/index.ts" } }),
 };
 
 /** Every bundler side effect replaced: `issues.json` lands in the volume, and `onBuild` plays the passes. */
-const seamsFor = (handle: MemoryFileSystemHandle, overrides: Partial<BundlerSeams> = {}): Partial<BundlerSeams> => ({
+const seamsFor = (handle: MemoryFileSystem.Handle, overrides: Partial<BundlerSeams> = {}): Partial<BundlerSeams> => ({
 	readPackageJson: () => ({ name: "@scope/a", version: "1.0.0", exports: { ".": "./src/index.ts" } }),
 	readTsconfigJsx: () => ({}),
 	writeTsconfig: () => "/fake/tsconfig.json",
@@ -53,16 +52,16 @@ const seamsFor = (handle: MemoryFileSystemHandle, overrides: Partial<BundlerSeam
 	...overrides,
 });
 
-const run = (handle: MemoryFileSystemHandle, deps: Partial<BuildRunDeps> = {}) =>
+const run = (handle: MemoryFileSystem.Handle, deps: Partial<BuildRunDeps> = {}) =>
 	BuildRun.run(
 		{ noExe: false },
 		{ cwd: CWD, ci: false, journalWatcher: idleWatcher, seams: seamsFor(handle), ...deps },
 	).pipe(Effect.provide(handle.layer));
 
-const volume = (seed: MemoryFileSystemSeed = workspace) => MemoryFileSystem.makeHandle(seed);
+const volume = (seed: MemoryFileSystem.Seed = workspace) => MemoryFileSystem.makeHandle(seed);
 
 // biome-ignore lint/suspicious/noExplicitAny: a raw journal line, asserted on field by field
-const linesOf = (handle: MemoryFileSystemHandle, path: string): ReadonlyArray<any> =>
+const linesOf = (handle: MemoryFileSystem.Handle, path: string): ReadonlyArray<any> =>
 	(handle.volume.text(path) ?? "")
 		.split("\n")
 		.filter((line) => line !== "")

@@ -20,4 +20,4 @@ statically, with its source text.
 
 | Metric | Tag key | Values |
 | --- | --- | --- |
-| (shared: SpawnInstruments.count, recorded on each instrument a family hands it) in `packages/telemetry/src/SpawnMetrics.ts` | `exit_class` | `spawn_failed`, `zero`, `nonzero`, `signal`, `cancelled` |
+| (shared: SpawnMetrics.Instruments.count, recorded on each instrument a family hands it) in `packages/telemetry/src/SpawnMetrics.ts` | `exit_class` | `spawn_failed`, `zero`, `nonzero`, `signal`, `cancelled` |

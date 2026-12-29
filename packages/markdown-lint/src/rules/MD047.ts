@@ -3,7 +3,7 @@
 // empty remainder is one empty line, which is blank.
 
 import type * as Lint from "@effected/markdown-lint";
-import { LineEnding } from "@effected/source";
+import * as LineEnding from "@effected/source/LineEnding";
 import { firstContentLine, isBlankLine } from "../internal/lines.js";
 import { LintRule } from "../LintRule.js";
 

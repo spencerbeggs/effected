@@ -7,7 +7,7 @@
 // config-file loading, no IO, no CLI — strings in, diagnostics or a fixed
 // string out. The runner is someone else's tier.
 
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { composeAllDocuments, composeFirstDocument } from "./internal/composer/document.js";
@@ -155,7 +155,7 @@ export class YamlLintConfig extends Schema.Class<YamlLintConfig>("YamlLintConfig
  * segment after a trailing line break is not a line, and empty input has no lines:
  * rules that count blank lines must not see a phantom line.
  */
-const buildLines = (index: LineIndex): ReadonlyArray<LintLine> => {
+const buildLines = (index: LineIndex.LineIndex): ReadonlyArray<LintLine> => {
 	if (index.text === "") return [];
 	const count = endsWithLineBreak(index.text) ? index.lineCount - 1 : index.lineCount;
 	const lines: Array<LintLine> = [];

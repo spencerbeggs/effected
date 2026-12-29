@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -23,4 +23,4 @@ export const checkConfined: (
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	return yield* answerConfined(fs, path, target, confineTo, given === "replace", options.missingParents === true);
-}, sealSpan);
+}, SpanSeal.seal);

@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { NodeSyncFileSystem } from "@effected/memfs/node-sync";
+import { NodeSyncFileSystem } from "@effected/memfs/node";
 import { Effect, Result } from "effect";
 import type { RegionEscapeError, RegionPath } from "../../src/ConfineByRegion.js";
 import { confineByRegion, confineByRegionSync } from "../../src/ConfineByRegion.js";

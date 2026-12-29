@@ -1,7 +1,7 @@
 // Ported from @savvy-web/github-action-builder __test__/services/persist-local.test.ts, over memfs.
 import { assert, describe, it } from "@effect/vitest";
 import * as AtomicFile from "@effected/files/AtomicFile";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Yaml } from "@effected/yaml";
 import type { Path } from "effect";
 import { Effect, FileSystem, Logger, PlatformError, Schema } from "effect";

@@ -8,11 +8,11 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import type { MemoryFileSystemFaultMethod } from "../MemoryFileSystem.js";
+import type * as MemoryFileSystem from "../MemoryFileSystem.js";
 import type { DerivedMember } from "./faults.js";
 import { callPaths } from "./recorder.js";
 
-const defect = (method: MemoryFileSystemFaultMethod, args: ReadonlyArray<unknown>): Error => {
+const defect = (method: MemoryFileSystem.FaultMethod, args: ReadonlyArray<unknown>): Error => {
 	const paths = callPaths(method, args);
 	const named = paths.length === 0 ? "" : ` with ${paths.map((path) => JSON.stringify(path)).join(", ")}`;
 	return new Error(
@@ -22,7 +22,7 @@ const defect = (method: MemoryFileSystemFaultMethod, args: ReadonlyArray<unknown
 
 // Built per call, so the defect names the arguments of the call that died.
 const dies =
-	(method: MemoryFileSystemFaultMethod) =>
+	(method: MemoryFileSystem.FaultMethod) =>
 	(...args: ReadonlyArray<unknown>) =>
 		Effect.die(defect(method, args));
 const diesStream =
@@ -60,7 +60,7 @@ const core = {
 	watch: diesStream("watch"),
 	writeFile: dies("writeFile"),
 } satisfies {
-	readonly [Method in Exclude<MemoryFileSystemFaultMethod, DerivedMember>]: FileSystem.FileSystem[Method];
+	readonly [Method in Exclude<MemoryFileSystem.FaultMethod, DerivedMember>]: FileSystem.FileSystem[Method];
 };
 
 // The derived members die under their own names, never as the core member

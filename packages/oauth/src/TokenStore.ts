@@ -1,6 +1,6 @@
 import { nodeProcessLiveness } from "@effected/commands/node-sync";
 import * as AtomicFile from "@effected/files/AtomicFile";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import type { Aead, Digest, SecureRandom } from "effect/crypto";
 import * as Deferred from "effect/Deferred";
@@ -230,20 +230,20 @@ interface Parts extends Omit<TokenStoreShape, "withLock"> {
 
 /** The service over `parts`, with its spans. */
 const serviceOf = ({ read, write, clear, hold, protection }: Parts): TokenStoreShape => ({
-	read: read.pipe(sealSpan, Effect.withSpan("effected.oauth.TokenStore.read")),
-	write: Effect.fn("effected.oauth.TokenStore.write")((record: SignInRecord) => write(record), sealSpan),
-	clear: clear.pipe(sealSpan, Effect.withSpan("effected.oauth.TokenStore.clear")),
+	read: read.pipe(SpanSeal.seal, Effect.withSpan("effected.oauth.TokenStore.read")),
+	write: Effect.fn("effected.oauth.TokenStore.write")((record: SignInRecord) => write(record), SpanSeal.seal),
+	clear: clear.pipe(SpanSeal.seal, Effect.withSpan("effected.oauth.TokenStore.clear")),
 	// The effect's own end goes around the lock and not through it: the lock's spans would end with it, and it may be a
 	// token. It also keeps the effect's errors apart from the lock's.
 	withLock: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 		Effect.flatMap(Deferred.make<A, E>(), (ended) =>
 			hold(Deferred.into(effect, ended)).pipe(
-				sealSpan,
+				SpanSeal.seal,
 				Effect.withSpan("effected.oauth.TokenStore.withLock"),
 				Effect.andThen(Deferred.await(ended)),
 			),
 		),
-	protection: protection.pipe(sealSpan, Effect.withSpan("effected.oauth.TokenStore.protection")),
+	protection: protection.pipe(SpanSeal.seal, Effect.withSpan("effected.oauth.TokenStore.protection")),
 });
 
 /** The system keychain as one store uses it: each step asks it anew, and no key is kept between them. */

@@ -1,7 +1,8 @@
 // Commit-message rules as values, a runner over a ruleset, and the
 // Conventional Commits baseline `@commitlint/config-conventional` enforces.
 
-import { EditDistance, TerminalText } from "@effected/source";
+import * as EditDistance from "@effected/source/EditDistance";
+import * as TerminalText from "@effected/source/TerminalText";
 import * as Schema from "effect/Schema";
 import { CommitMessage } from "./CommitMessage.js";
 
@@ -141,7 +142,8 @@ const SGR: Record<CommitReportRole, readonly [string, string]> = {
 
 // A finding quotes the commit message, which is untrusted, so no control character, line separator or bidirectional
 // control in it may reach a terminal or a check-run summary as itself.
-const neutralize = (text: string): string => TerminalText.replaceUnsafe(text, (code) => `\\u{${code.toString(16)}}`);
+const neutralize = (text: string): string =>
+	TerminalText.replaceUnsafeCodePoints(text, (code) => `\\u{${code.toString(16)}}`);
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
 

@@ -2,7 +2,7 @@
 // fault handlers for the two realistic failures `PnpmSettings.load` must
 // surface typed rather than read as absence.
 
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Path, PlatformError } from "effect";
 

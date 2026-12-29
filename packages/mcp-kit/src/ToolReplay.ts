@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { KeyValueStore } from "effect/persistence";
@@ -236,7 +236,7 @@ export class ToolReplay {
 					}
 					return result;
 				}).pipe(
-					sealSpan,
+					SpanSeal.seal,
 					Effect.withSpan("effected.mcp_kit.ToolReplay.wrap", { attributes: { [Attr.toolName]: tool } }),
 				);
 				// The one narrowing: `KeyValueStore` leaves `R` exactly when `store` is given, the one case the body never

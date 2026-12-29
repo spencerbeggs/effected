@@ -6,15 +6,14 @@
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Result } from "effect";
 import type { DescendOptions, DescendRecordOptions } from "../src/Descend.js";
 import { descend, descendEntries } from "../src/Descend.js";
 import type { WalkerSyncFileSystem } from "../src/DescendSync.js";
 import { descendEntriesSync, descendSync } from "../src/DescendSync.js";
 
-const TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
+const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/proj/src/a.ts": "",
 	"/proj/real/dir/b.ts": "",
 	"/proj/real/file.ts": "",
@@ -200,7 +199,7 @@ describe("descend record mode: links", () => {
 // A link to something that is neither a file nor a directory (#1437): memfs seeds the device, FIFO and socket
 // themselves (stat-only entries), so both drivers read one plain volume — the FileSystem service and the
 // handle's unfaulted sync port. `/proj/sock` is a socket that is NOT a link: it is never reported.
-const SPECIAL_TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
+const SPECIAL_TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/dev/null": MemoryFileSystem.special("CharacterDevice", { mode: 0o666 }),
 	"/run/pipe": MemoryFileSystem.special("FIFO"),
 	"/proj/a.md": "",

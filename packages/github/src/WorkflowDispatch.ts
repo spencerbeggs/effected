@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -372,7 +372,7 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 			ref,
 			...(inputs !== undefined ? { inputs } : {}),
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const dispatchWithRun = Effect.fn("effected.github.WorkflowDispatch.dispatchWithRun")(function* (
 		workflow: string,
@@ -419,7 +419,7 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 			),
 		);
 		return Option.some(run);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const runStatus = Effect.fn("effected.github.WorkflowDispatch.runStatus")(function* (runId: number) {
 		const { owner, repo } = yield* Repo;
@@ -430,7 +430,7 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 			run_id: runId,
 		});
 		return statusOf(raw);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const list = Effect.fn("effected.github.WorkflowDispatch.list")(function* () {
 		const { owner, repo } = yield* Repo;
@@ -447,7 +447,7 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 				state: workflow.state,
 			}),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const cancelRun = Effect.fn("effected.github.WorkflowDispatch.cancelRun")(function* (runId: number) {
 		const { owner, repo } = yield* Repo;
@@ -462,7 +462,7 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 					() => Effect.succeed("alreadyCompleted" as const),
 				),
 			);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const rerun = Effect.fn("effected.github.WorkflowDispatch.rerun")(function* (runId: number, options?: RerunOptions) {
 		const { owner, repo } = yield* Repo;
@@ -482,7 +482,7 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 					}),
 				),
 			);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	return {
 		dispatch,
@@ -549,6 +549,6 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 				);
 			}
 			return settled.value;
-		}, sealSpan),
+		}, SpanSeal.seal),
 	};
 };

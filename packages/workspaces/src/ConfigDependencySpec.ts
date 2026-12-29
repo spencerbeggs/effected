@@ -14,7 +14,7 @@
 
 import { SriIntegrityHash } from "@effected/npm";
 import { SemVer } from "@effected/semver";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -191,7 +191,7 @@ export class ConfigDependencySpec extends Schema.Class<ConfigDependencySpec>("Co
 	 */
 	static readonly parse = Effect.fn("effected.workspaces.ConfigDependencySpec.parse")(
 		(input: string) => Effect.fromResult(ConfigDependencySpec.parseResult(input)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/** Whether the spec carries an inline integrity (the legacy form). */

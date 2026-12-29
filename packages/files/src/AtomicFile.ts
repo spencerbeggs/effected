@@ -13,7 +13,7 @@
 // Each function carries its contract; the bodies are in internal/atomicFile/, and the
 // options, answers and errors in its parts/, re-exported here by name.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -316,7 +316,7 @@ export const write: (
 )(
 	(target: string, content: string | Uint8Array, options?: WriteOptions) =>
 		writeWith(target, content, options, undefined),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 /**
@@ -476,7 +476,7 @@ export const checkReadable: (
 		} as const;
 	}
 	return { _tag: "Confined", path: plan.real, root: plan.realRoot } as const;
-}, sealSpan);
+}, SpanSeal.seal);
 
 /**
  * Create the missing directories between `confineTo` and `target`'s
@@ -542,7 +542,7 @@ export const makeParents: (
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	yield* makeParentsConfined(fs, path, target, confineTo);
-}, sealSpan);
+}, SpanSeal.seal);
 
 /**
  * Read `target` as UTF-8 text exactly as it is on disk, so an edit written
@@ -725,7 +725,7 @@ export const readFileStringOption: (
 		Effect.map(Option.some),
 		Effect.catchReason("PlatformError", "NotFound", () => Effect.succeedNone),
 	);
-}, sealSpan);
+}, SpanSeal.seal);
 
 /**
  * Create `target` with `content` only if nothing is there, so that of any number of concurrent creators exactly
@@ -784,7 +784,7 @@ export const create: (
 )(
 	(target: string, content: string | Uint8Array, options?: CreateOptions) =>
 		createWith("create", target, content, options),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 /**
@@ -850,7 +850,7 @@ export const readBytes: (
 	Effect.fn("effected.files.AtomicFile.readBytes")(function* (target: string, options: ReadBytesOptions) {
 		const read = yield* readBounded("readBytes", target, options);
 		return { bytes: read.bytes, truncated: read.truncated, size: read.size };
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 /**
  * Read at most `maxBytes` of `target` as bytes, and only if it is a regular file, answering the file's whole size
@@ -906,7 +906,7 @@ export const readPrefix: (
 	Effect.fn("effected.files.AtomicFile.readPrefix")(function* (target: string, options: ReadBytesOptions) {
 		const read = yield* readBounded("readPrefix", target, options, true);
 		return { bytes: read.bytes, size: read.size };
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 /**
  * Run `effect` while holding the lock file `lock`, taking over a lock whose holder is gone and releasing it on
@@ -1006,7 +1006,7 @@ export const withLock = <A, E, R>(
 	effect: Effect.Effect<A, E, R>,
 	options?: WithLockOptions,
 ): Effect.Effect<A, E | WithLockError, R | FileSystem.FileSystem | Path.Path> =>
-	withLockWith(lock, effect, options).pipe(sealSpan, Effect.withSpan("effected.files.AtomicFile.withLock"));
+	withLockWith(lock, effect, options).pipe(SpanSeal.seal, Effect.withSpan("effected.files.AtomicFile.withLock"));
 
 /**
  * Read `target`, hand its text to `transform`, and replace the file with the text it returns, holding a lock so
@@ -1142,5 +1142,5 @@ export function update<E, R>(
 		mayCreate === true,
 		(text) => (mayCreate === true ? call(text) : call(Option.getOrElse(text, () => ""))),
 		options,
-	).pipe(sealSpan, Effect.withSpan("effected.files.AtomicFile.update"));
+	).pipe(SpanSeal.seal, Effect.withSpan("effected.files.AtomicFile.update"));
 }

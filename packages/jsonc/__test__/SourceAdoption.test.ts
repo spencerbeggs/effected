@@ -3,7 +3,7 @@
 // `SourceLocation` structurally (but not `SourceDiagnostic`: no `message`).
 
 import { assert, describe, it } from "@effect/vitest";
-import type { SourceDiagnostic, SourceLocation } from "@effected/source";
+import type * as SourceDiagnostic from "@effected/source/SourceDiagnostic";
 import { Result } from "effect";
 import { JsoncParseErrorDetail } from "../src/index.js";
 import { Jsonc, toDetails } from "../src/Jsonc.js";
@@ -57,9 +57,9 @@ describe("JsoncParseErrorDetail positions (LineIndex, unicode rule)", () => {
 describe("JsoncParseErrorDetail satisfies @effected/source shapes", () => {
 	it("is assignable to SourceLocation, and not to SourceDiagnostic", () => {
 		const detail = JsoncParseErrorDetail.make({ code: "InvalidSymbol", offset: 3, length: 1, line: 0, character: 3 });
-		const location: SourceLocation = detail;
+		const location: SourceDiagnostic.SourceLocation = detail;
 		// @ts-expect-error -- no `message` field, so not a SourceDiagnostic.
-		const diagnostic: SourceDiagnostic = detail;
+		const diagnostic: SourceDiagnostic.SourceDiagnostic = detail;
 		assert.strictEqual(location.offset, 3);
 		assert.isDefined(diagnostic);
 	});

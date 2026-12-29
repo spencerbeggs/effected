@@ -23,9 +23,16 @@ const substitute = (
 	return { value, missing };
 };
 
+/** An ini value, and the text from the `;` or `#` that ended it when that touches the value (`a#b`, not `a # b`). */
+interface IniValue {
+	readonly value: string;
+	readonly cut: string;
+}
+
 /** An unquoted ini value: stops at an unescaped `;` or `#`, as the `ini` package npm uses does. */
-const unquoted = (raw: string): string => {
+const unquoted = (raw: string): IniValue => {
 	let out = "";
+	let cut = "";
 	for (let index = 0; index < raw.length; index++) {
 		const char = raw[index] as string;
 		if (char === "\\" && index + 1 < raw.length && ";#\\".includes(raw[index + 1] as string)) {
@@ -33,25 +40,28 @@ const unquoted = (raw: string): string => {
 			index++;
 			continue;
 		}
-		if (char === ";" || char === "#") break;
+		if (char === ";" || char === "#") {
+			if (out === out.trimEnd()) cut = raw.slice(index);
+			break;
+		}
 		out += char;
 	}
-	return out.trim();
+	return { value: out.trim(), cut };
 };
 
-/** An ini value, quoted (`"…"` decoded as JSON where it can be, `'…'` stripped) or not. */
-const iniValue = (raw: string): string => {
+/** An ini value: `"…"` decoded as JSON, or kept with its quotes where it is not valid JSON, `'…'` stripped, else unquoted. */
+const iniValue = (raw: string): IniValue => {
 	const value = raw.trim();
 	if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
 		try {
 			const parsed: unknown = JSON.parse(value);
-			if (typeof parsed === "string") return parsed;
+			if (typeof parsed === "string") return { value: parsed, cut: "" };
 		} catch {
-			// Not valid JSON: fall through to stripping the quotes.
+			// Not valid JSON: `ini` keeps the text, quotes included.
 		}
-		return value.slice(1, -1);
+		return { value, cut: "" };
 	}
-	if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1);
+	if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return { value: value.slice(1, -1), cut: "" };
 	return unquoted(value);
 };
 
@@ -83,9 +93,72 @@ export class NpmrcEntry extends Schema.Class<NpmrcEntry>("@effected/npm/NpmrcEnt
 }) {}
 
 /**
+ * One entry with the text it was read from.
+ *
+ * @internal
+ */
+export interface NpmrcLine {
+	readonly entry: NpmrcEntry;
+	/** The line, trimmed. */
+	readonly line: string;
+	/** The key before `${VAR}` expansion, so it holds nothing from the environment. */
+	readonly writtenKey: string;
+	/**
+	 * The value before `${VAR}` expansion. npm types a value as `ini` reads it, before it expands anything, so a
+	 * `null` in the file is not a `null` from the environment.
+	 */
+	readonly written: string;
+	/** What a `;` or `#` touching the value cut off it, that character included, expanded; empty when nothing. */
+	readonly cut: string;
+}
+
+/**
+ * {@link parseNpmrc} with the text of each entry beside it.
+ *
+ * @internal
+ */
+export const parseNpmrcLines = (
+	text: string,
+	env: Readonly<Record<string, string | undefined>>,
+): ReadonlyArray<NpmrcLine> => {
+	const lines: Array<NpmrcLine> = [];
+	let section = "";
+	for (const rawLine of text.split(/\r?\n/)) {
+		const line = rawLine.trim();
+		if (line === "" || line.startsWith(";") || line.startsWith("#")) continue;
+		const header = /^\[([^\]]*)\]$/.exec(line);
+		if (header !== null) {
+			section = (header[1] as string).trim();
+			continue;
+		}
+		const equals = line.indexOf("=");
+		const rawKey = (equals === -1 ? line : line.slice(0, equals)).trim();
+		if (rawKey === "") continue;
+		const decodedKey = iniValue(rawKey).value;
+		const array = decodedKey.endsWith("[]");
+		const bareKey = array ? decodedKey.slice(0, -2) : decodedKey;
+		const named = substitute(bareKey, env);
+		if (named.value === "") continue;
+		const prefix = section === "" ? "" : `${section}.`;
+		const fullKey = `${prefix}${named.value}`;
+		const { value: rawValue, cut } = equals === -1 ? { value: "true", cut: "" } : iniValue(line.slice(equals + 1));
+		const { value, missing } = substitute(rawValue, env);
+		const entry = NpmrcEntry.make({ key: fullKey, value, unset: [...named.missing, ...missing], array });
+		lines.push({
+			entry,
+			line,
+			writtenKey: `${prefix}${bareKey}`,
+			written: rawValue,
+			cut: cut === "" ? "" : substitute(cut, env).value,
+		});
+	}
+	return lines;
+};
+
+/**
  * Parses one `.npmrc` text into its settings, in file order, expanding `${VAR}`
- * from `env`. A pure function: no IO, and no failure — a malformed line is
- * read the way the `ini` package npm uses reads it.
+ * from `env`. A pure function: no IO, and no failure. Every line but a blank
+ * line, a comment, a section header and a line with an empty key is an entry.
  *
  * @remarks
  * **`${ENV}` expansion** follows npm's `env-replace`, in keys and values:
@@ -104,12 +177,18 @@ export class NpmrcEntry extends Schema.Class<NpmrcEntry>("@effected/npm/NpmrcEnt
  * never reads a sectioned key). A key written `key[]=v` is an array setting:
  * an entry with `array: true` and the key without `[]`, one per line, in file
  * order (read the list with {@link npmrcValues}). A key with
- * no `=` has the value `"true"`. A value in double quotes is decoded as JSON
- * where it is valid JSON, a single-quoted one is unquoted, and an unquoted one
- * ends at an unescaped `;` or `#`. A key repeated in the file is returned each
- * time; {@link npmrcValue} takes the last, as npm's merge does. Where a plain
+ * no `=` has the value `"true"`. A key or value in double quotes is decoded as
+ * JSON, and keeps its quotes where it is not valid JSON (`"a\#b"`, or a raw tab
+ * inside); a single-quoted one is unquoted, and an unquoted one ends at an
+ * unescaped `;` or `#`. A key repeated in the file is returned each time;
+ * {@link npmrcValue} takes the last, as npm's merge does. Where a plain
  * `key=v` and `key[]=v` share a name, `ini` folds both into one list; this
  * parser keeps them as separate entries.
+ *
+ * Also unlike `ini`: a header may be indented here, and `ini`
+ * reads an indented one as a key; an empty `[]` header ends the section, so the
+ * keys after it are top-level settings; and a line ends at LF or CRLF only, so
+ * a file whose lines end in a bare CR is read as one line.
  *
  * @example
  * ```ts
@@ -124,31 +203,7 @@ export class NpmrcEntry extends Schema.Class<NpmrcEntry>("@effected/npm/NpmrcEnt
 export const parseNpmrc = (
 	text: string,
 	env: Readonly<Record<string, string | undefined>>,
-): ReadonlyArray<NpmrcEntry> => {
-	const entries: Array<NpmrcEntry> = [];
-	let section = "";
-	for (const rawLine of text.split(/\r?\n/)) {
-		const line = rawLine.trim();
-		if (line === "" || line.startsWith(";") || line.startsWith("#")) continue;
-		const header = /^\[([^\]]*)\]$/.exec(line);
-		if (header !== null) {
-			section = (header[1] as string).trim();
-			continue;
-		}
-		const equals = line.indexOf("=");
-		const rawKey = (equals === -1 ? line : line.slice(0, equals)).trim();
-		if (rawKey === "") continue;
-		const decodedKey = iniValue(rawKey);
-		const array = decodedKey.endsWith("[]");
-		const named = substitute(array ? decodedKey.slice(0, -2) : decodedKey, env);
-		if (named.value === "") continue;
-		const fullKey = section === "" ? named.value : `${section}.${named.value}`;
-		const rawValue = equals === -1 ? "true" : iniValue(line.slice(equals + 1));
-		const { value, missing } = substitute(rawValue, env);
-		entries.push(NpmrcEntry.make({ key: fullKey, value, unset: [...named.missing, ...missing], array }));
-	}
-	return entries;
-};
+): ReadonlyArray<NpmrcEntry> => parseNpmrcLines(text, env).map((line) => line.entry);
 
 /**
  * The value of `key` in parsed entries, or `Option.none()` when the file does

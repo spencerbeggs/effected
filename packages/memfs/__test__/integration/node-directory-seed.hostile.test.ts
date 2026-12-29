@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { NodeDirectorySeed } from "../../src/NodeSyncFileSystem.js";
+import { NodeDirectorySeed } from "../../src/node.js";
 
 /**
  * Milliseconds of CPU time this process has spent (`process.cpuUsage`, user plus system): time the work spent, not

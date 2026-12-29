@@ -2,8 +2,7 @@
 // file with other bits.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { Path } from "effect";
 import { Effect, Exit, FileSystem, PlatformError } from "effect";
 import { AtomicFile } from "../src/index.js";
@@ -32,7 +31,7 @@ interface FirstWrite {
  */
 const watching = (narrowed: (mode: number) => number = (mode) => mode) => {
 	const writes: Array<FirstWrite> = [];
-	const faults: MemoryFileSystemFaultsFactory = (base) => ({
+	const faults: MemoryFileSystem.FaultsFactory = (base) => ({
 		open: (path, options) =>
 			Effect.map(
 				base.open(path, {
@@ -55,7 +54,7 @@ const watching = (narrowed: (mode: number) => number = (mode) => mode) => {
 };
 
 /** A link whose destination exists with loose bits. The tests that use it have `realPath` answer NotFound for it. */
-const LEXICAL: MemoryFileSystemSeed = {
+const LEXICAL: MemoryFileSystem.Seed = {
 	"/other/landing.json": MemoryFileSystem.file("a much longer old content", { mode: 0o644 }),
 	"/other/deep": MemoryFileSystem.directory(),
 	"/work/alias": MemoryFileSystem.symlink("/other/deep"),
@@ -301,7 +300,7 @@ describe("AtomicFile.write mode", () => {
 });
 
 describe("AtomicFile.update mode", () => {
-	const LOOSE: MemoryFileSystemSeed = { [TARGET]: MemoryFileSystem.file("old", { mode: 0o644 }) };
+	const LOOSE: MemoryFileSystem.Seed = { [TARGET]: MemoryFileSystem.file("old", { mode: 0o644 }) };
 	const append = (text: string) => Effect.succeed(`${text}+`);
 
 	for (const [what, options, bits] of [

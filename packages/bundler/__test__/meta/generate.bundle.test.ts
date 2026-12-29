@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { decodeBundleManifest } from "@effected/manifest";
+import * as BundleManifest from "@effected/manifest/BundleManifest";
 import { Effect, PlatformError } from "effect";
 import { BundleManifestEmitError } from "../../src/errors.js";
 import type { GenerateMetaOptions } from "../../src/meta/generate.js";
@@ -64,7 +64,7 @@ function baseOptions(s: ReturnType<typeof scaffold>): GenerateMetaOptions {
 }
 
 async function decodeAt(path: string): Promise<unknown> {
-	return Effect.runPromise(decodeBundleManifest(JSON.parse(readFileSync(path, "utf-8"))));
+	return Effect.runPromise(BundleManifest.decode(JSON.parse(readFileSync(path, "utf-8"))));
 }
 
 // Every case here runs a real API Extractor pass (about 1.5s locally, slower on CI runners), and the
@@ -200,7 +200,7 @@ describe("generateMeta bundle sidecar", { timeout: 60_000 }, () => {
 	it("wraps a sidecar that fails to encode as BundleManifestEmitError naming the path", async () => {
 		const s = scaffold({ private: true });
 		// A leaf image with neither path nor url violates the schema's XOR; the composer passes it
-		// through untouched, so encodeBundleManifest is what rejects it — inside generateMeta's wrapper.
+		// through untouched, so BundleManifest.encode is what rejects it — inside generateMeta's wrapper.
 		const err = await runGenerateMeta({
 			...baseOptions(s),
 			bundle: {

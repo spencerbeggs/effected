@@ -29,7 +29,7 @@ sources:
     title: "TracerPropagationEnabled is a Context.Reference; core ships no client combinator for it and no HTTP metrics"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-29T02:19:23Z
 x-okfit-integrity:
   generated:
     body: c503c0ff7e27ecae

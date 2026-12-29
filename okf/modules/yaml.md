@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T02:13:09Z
 x-okfit-integrity:
   generated:
-    body: 5a74eed8de74f880
+    body: 4c1f17a4202a2754
 ---
 
 # @effected/yaml
@@ -106,7 +106,8 @@ The lexer gives the mark no column, so indentation on line 0 is unaffected.
 - `YamlDiagnostic` satisfies `SourceDiagnostic<YamlErrorCode>` and
   `YamlToken` satisfies `SourceLocation`; both are pinned by type-level
   tests.
-- The entry point re-exports `@effected/source`'s surface (`LineIndex`,
+- The entry point re-exports `@effected/source`'s surface (the `LineIndex`
+  namespace, whose class is `LineIndex.LineIndex`,
   `LineBreaks`, `LineIndexOptions` and the position shapes), so a consumer
   computing positions over the same text it parsed
   ([#1126](https://github.com/spencerbeggs/effected/issues/1126)) writes

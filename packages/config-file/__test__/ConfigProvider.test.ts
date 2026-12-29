@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Config, ConfigProvider, Effect, Layer, Path, Schema } from "effect";
 import { ConfigFile } from "../src/ConfigFile.js";
 import { asConfigProvider, layerConfigProvider } from "../src/ConfigProvider.js";

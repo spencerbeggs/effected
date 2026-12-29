@@ -144,7 +144,7 @@ function mk<E extends FreshnessError, RIn>(
 			runtime: "deno",
 			owner: "denoland",
 			repo: "deno",
-			// span-seal-allow: internal/githubRuntime.ts passes sealSpan where it applies traceResolve.
+			// span-seal-allow: internal/githubRuntime.ts passes SpanSeal.seal where it applies traceResolve.
 			traceResolve: Effect.fn("effected.runtimes.DenoResolver.resolve"),
 			defaults: denoDefaults,
 			make: (fields) => DenoRelease.make(fields),

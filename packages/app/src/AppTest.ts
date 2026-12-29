@@ -1,5 +1,4 @@
-import type { MemoryFileSystemSeed, MemoryFileSystemVolume } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { CacheError, CacheOptions, StoreError, StoreMigrationError, StoreOptions } from "@effected/store";
 import { Cache, Store } from "@effected/store";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
@@ -30,7 +29,7 @@ export interface AppTestOptions {
 	 * loads it. Inspect what the program wrote through the
 	 * `MemoryFileSystem.Volume` service the layer also provides.
 	 */
-	readonly files?: MemoryFileSystemSeed;
+	readonly files?: MemoryFileSystem.Seed;
 	/** The in-memory state database's options. Default: no migrations. */
 	readonly store?: StoreOptions;
 	/** The in-memory cache's options. */
@@ -55,13 +54,13 @@ const testPaths = (): XdgPaths =>
  *
  * @remarks
  * `FileSystem` and `Path` are the memfs-backed platform the directories live
- * on, and `MemoryFileSystemVolume` is `@effected/memfs`'s synchronous view of
+ * on, and `MemoryFileSystem.Volume` is `@effected/memfs`'s synchronous view of
  * that same volume, resolved in a test with `yield* MemoryFileSystem.Volume`.
  *
  * @public
  */
 export type AppTestServices =
-	Xdg | AppDirs | Store | Cache | FileSystem.FileSystem | Path.Path | MemoryFileSystemVolume;
+	Xdg | AppDirs | Store | Cache | FileSystem.FileSystem | Path.Path | MemoryFileSystem.Volume;
 
 /**
  * The hermetic application control plane for tests, from

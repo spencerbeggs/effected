@@ -1,4 +1,4 @@
-import type { SourceDiagnostic } from "@effected/source";
+import type * as SourceDiagnostic from "@effected/source/SourceDiagnostic";
 import type * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -18,7 +18,7 @@ const isIndex = (value: unknown): value is number => typeof value === "number" &
  *
  * Read by shape, never by class, so this root module reaches no format engine.
  */
-const firstDiagnostic = (cause: unknown): Option.Option<SourceDiagnostic> => {
+const firstDiagnostic = (cause: unknown): Option.Option<SourceDiagnostic.SourceDiagnostic> => {
 	if (!isRecord(cause)) return Option.none();
 	const list = Array.isArray(cause.diagnostics) ? cause.diagnostics : Array.isArray(cause.errors) ? cause.errors : [];
 	const first: unknown = list[0];
@@ -123,7 +123,7 @@ export class ConfigCodecError extends Schema.TaggedError<ConfigCodecError>()("Co
 	 * );
 	 * ```
 	 */
-	get diagnostic(): Option.Option<SourceDiagnostic> {
+	get diagnostic(): Option.Option<SourceDiagnostic.SourceDiagnostic> {
 		return this.operation === "parse" ? firstDiagnostic(this.cause) : Option.none();
 	}
 

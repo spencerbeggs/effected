@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, Layer, Result } from "effect";
 import { TestClock } from "effect/testing";
 import { ProcessLiveness, RunOnce } from "../src/RunOnce.js";

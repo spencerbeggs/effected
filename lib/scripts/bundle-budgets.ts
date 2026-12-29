@@ -183,6 +183,13 @@ const consumerOf = (budget: Budget): string => {
 	return `import { ${imported} } from "${specifierOf(budget)}";\nglobalThis.keep = ${budget.member};\n`;
 };
 
+/**
+ * The name every scratch consumer directory starts with, under the system
+ * temporary directory. The budget test looks for it in a bundle: the bare
+ * temporary directory is `/tmp` on Linux, which a bundle may hold as data.
+ */
+export const CONSUMER_PREFIX = "bundle-budget-";
+
 /** The minified output of the one-member consumer of `budget` under `bundler`, from the builds under `root`. */
 export const bundle = (budget: Budget, bundler: Bundler, root: string = ROOT): Effect.Effect<string, BudgetError> =>
 	Effect.gen(function* () {
@@ -193,7 +200,7 @@ export const bundle = (budget: Budget, bundler: Bundler, root: string = ROOT): E
 			catch: fail,
 		});
 		const fs = yield* FileSystem.FileSystem;
-		const consumer = yield* fs.makeTempDirectoryScoped({ prefix: "bundle-budget-" });
+		const consumer = yield* fs.makeTempDirectoryScoped({ prefix: CONSUMER_PREFIX });
 		yield* fs.makeDirectory(join(consumer, "node_modules", "@effected"), { recursive: true });
 		for (const name of packages) {
 			const built = join(packageDir(name, root), "dist", "prod", "npm", "pkg");

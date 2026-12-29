@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { firstEvent } from "./helpers.js";
 import { NFC, NFD, normalizationInsensitiveSuite } from "./NormalizationInsensitiveContract.js";
 

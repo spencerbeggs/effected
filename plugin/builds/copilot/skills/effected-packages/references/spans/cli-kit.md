@@ -7,7 +7,7 @@ for each error, without the fields that can hold a secret or a child's output. T
 
 | Name | Level | Exit | File |
 | --- | --- | --- | --- |
-| `effected.cli_kit.CliRuntime.main` | Info | not read: `sealSpan` ends the body below, before the run span is provided as the parent. | `packages/cli-kit/src/CliRuntime.ts` |
+| `effected.cli_kit.CliRuntime.main` | Info | not read: `SpanSeal.seal` ends the body below, before the run span is provided as the parent. | `packages/cli-kit/src/CliRuntime.ts` |
 
 ## Exempt sites
 

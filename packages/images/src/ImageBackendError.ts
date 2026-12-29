@@ -1,4 +1,4 @@
-import { causeMessage } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as Schema from "effect/Schema";
 
 /**
@@ -29,7 +29,7 @@ export class ImageBackendError extends Schema.TaggedError<ImageBackendError>()("
 }) {
 	override get message(): string {
 		const summary = `Image backend ${this.operation} failed for key "${this.key}" (${this.reason})`;
-		const detail = causeMessage(this.cause);
+		const detail = CauseMessage.fromUnknown(this.cause);
 		return detail === undefined ? summary : `${summary}: ${detail}`;
 	}
 }

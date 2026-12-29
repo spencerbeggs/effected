@@ -6,8 +6,8 @@ import * as NodePathModule from "node:path";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
-import { NodeSyncFileSystem } from "../src/NodeSyncFileSystem.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
+import { NodeSyncFileSystem } from "../src/node.js";
 
 const Seeded = MemoryFileSystem.layerWithPath({ "/repo/a.txt": "a" });
 

@@ -18,7 +18,7 @@ const property = (value: unknown, key: string): unknown => {
  *
  * @public
  */
-export const errorTypeOf = (cause: Cause.Cause<unknown>): string | undefined => {
+export const fromCause = (cause: Cause.Cause<unknown>): string | undefined => {
 	if (Cause.hasInterruptsOnly(cause)) return undefined;
 	const error = Cause.squash(cause);
 	const tag = property(error, "_tag");

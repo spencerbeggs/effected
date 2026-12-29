@@ -37,7 +37,7 @@ describe("the built module graph", () => {
 		assert.include(reached, "effect", "the control: the root graph was walked");
 		assert.deepStrictEqual(kitPackages(reached), [
 			"@effected/files/AtomicFile",
-			"@effected/telemetry",
+			"@effected/telemetry/SpanSeal",
 			"@effected/walker",
 		]);
 		for (const engine of ENGINES) assert.notInclude(reached, engine, engine);

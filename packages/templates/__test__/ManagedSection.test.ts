@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as AtomicFile from "@effected/files/AtomicFile";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, Layer, Option, Path, PlatformError } from "effect";
 import { ManagedSection } from "../src/index.js";
 import { block, id, lines, memoryFs, section } from "./fixtures.js";

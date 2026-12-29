@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Mac } from "effect/crypto";
 import * as Effect from "effect/Effect";
 import { annotateOutcome, matchesAny, readHeader, reject } from "./internal/verify.js";
@@ -20,7 +20,7 @@ const verify = Effect.fn("effected.webhooks.GitHub.verify")(
 		}
 	},
 	annotateOutcome(PRESET),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 /**

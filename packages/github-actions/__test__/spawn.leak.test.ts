@@ -2,7 +2,7 @@ import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import type { ScriptResult } from "@effected/commands";
 import { ScriptedSpawner } from "@effected/commands";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { PackageManagerPin } from "@effected/npm";
 import { Cause, Effect, Exit, Layer, Logger, Option, Path, References, Tracer } from "effect";
 import { FetchHttpClient } from "effect/http";

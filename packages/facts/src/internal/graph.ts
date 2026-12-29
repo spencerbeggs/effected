@@ -3,7 +3,6 @@ import type * as Graph from "effect/Graph";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { Atom, AtomRegistry } from "effect/reactivity";
-import { FactCycle, FactFailure } from "../FactFailure.js";
 import type {
 	Change,
 	CommitResult,
@@ -19,8 +18,9 @@ import type {
 	SourceFamily,
 	Watch,
 } from "../FactGraph.js";
-import type { UsageReason } from "../FactGraphUsageError.js";
-import { FactGraphUsageError } from "../FactGraphUsageError.js";
+import { FactCycleError, FactError } from "./factError.js";
+import type { UsageReason } from "./factGraphUsageError.js";
+import { FactGraphUsageError } from "./factGraphUsageError.js";
 import { buildSnapshot } from "./snapshot.js";
 
 type Equals = (previous: unknown, next: unknown) => boolean;
@@ -55,12 +55,12 @@ interface FactRecord {
 	readonly kind: "fact";
 	readonly name: string;
 	readonly key: string | undefined;
-	/** Holds a `Result<A, FactFailure>`: a compute that threw is a failure value, never an exception. */
-	readonly atom: Atom.Atom<Result.Result<unknown, FactFailure>>;
+	/** Holds a `Result<A, FactError>`: a compute that threw is a failure value, never an exception. */
+	readonly atom: Atom.Atom<Result.Result<unknown, FactError>>;
 	/** The graph's revision clock at the last compute that gave a result unequal to the one before: `0` until the first. */
 	revision: number;
 	/** The result of the last compute, which the next one is compared with; `undefined` before the first. */
-	last: Result.Result<unknown, FactFailure> | undefined;
+	last: Result.Result<unknown, FactError> | undefined;
 	/** A family member's way out of its family, for `removeSource`; a plain fact has none and cannot be released. */
 	drop?: () => void;
 	/** Set when `removeSource` released the member with its source: every use of the handle is then a defect. */
@@ -122,12 +122,12 @@ const equalsOf =
  */
 const resultEquals =
 	(equals: Equals) =>
-	(previous: Result.Result<unknown, FactFailure>, next: Result.Result<unknown, FactFailure>): boolean => {
+	(previous: Result.Result<unknown, FactError>, next: Result.Result<unknown, FactError>): boolean => {
 		if (previous._tag === "Success") return next._tag === "Success" && equals(previous.success, next.success);
 		if (next._tag !== "Failure") return false;
 		return (
 			previous.failure === next.failure ||
-			(previous.failure.cause instanceof FactCycle && next.failure.cause instanceof FactCycle)
+			(previous.failure.cause instanceof FactCycleError && next.failure.cause instanceof FactCycleError)
 		);
 	};
 
@@ -139,12 +139,12 @@ interface Frame {
 	readonly record: FactRecord;
 	/** The graph the compute belongs to: a call on another graph from inside it is refused. */
 	readonly owner: object;
-	failure: FactFailure | undefined;
+	failure: FactError | undefined;
 }
 
 /**
  * The most times one fact's compute may run inside one outermost call (`get`, `commit`, `family.get`, or the settle
- * that follows one). Past it the fact does not run its function: it is failed with a `FactCycle` whose path is its own
+ * that follows one). Past it the fact does not run its function: it is failed with a `FactCycleError` whose path is its own
  * label (its name, and its key in brackets for a family member). A safety net, not the detection mechanism: it exists so
  * that a loop detection missed ends in a value instead of a hang, whatever order the registry rebuilds in. An acyclic
  * graph can reach it too, where a fact reads a long chain from its far end and is rebuilt once per link. The settle
@@ -228,7 +228,7 @@ export const makeGraph = (
 		const error = new FactGraphUsageError({ reason, detail, message: `${reason}: ${detail}` });
 		const frame = computing[computing.length - 1];
 		if (frame !== undefined) {
-			frame.failure ??= new FactFailure({ fact: frame.record.name, key: frame.record.key, cause: error });
+			frame.failure ??= new FactError({ fact: frame.record.name, key: frame.record.key, cause: error });
 		}
 		throw error;
 	};
@@ -415,7 +415,7 @@ export const makeGraph = (
 	): { readonly record: FactRecord; readonly handle: Fact<A> } => {
 		const same = resultEquals(equalsOf(options));
 		const readable = Atom.withEquality(same)(
-			Atom.readable((get): Result.Result<unknown, FactFailure> => {
+			Atom.readable((get): Result.Result<unknown, FactError> => {
 				if (record.last !== undefined && retiring?.has(record)) {
 					record.retired = true;
 					return record.last;
@@ -423,7 +423,7 @@ export const makeGraph = (
 				record.retired = false;
 				const frame: Frame = { record, owner, failure: undefined };
 				// Recorded on the frame as well as thrown: a compute that catches the throw is failed all the same.
-				const fail = (failure: FactFailure): never => {
+				const fail = (failure: FactError): never => {
 					frame.failure ??= failure;
 					throw failure;
 				};
@@ -440,7 +440,7 @@ export const makeGraph = (
 						const path = [...computing.slice(loop).map((entry) => labelOf(entry.record)), labelOf(target)];
 						// A fact that reads itself has nothing else to depend on, so it is never evaluated again.
 						if (target !== record && !settling) closers.add(record);
-						return fail(new FactFailure({ fact: name, key, cause: new FactCycle({ path }) }));
+						return fail(new FactError({ fact: name, key, cause: new FactCycleError({ path }) }));
 					}
 					// A fact that is failed with a cycle and has dependents looks again at every read: the facts around it may
 					// still hold the values they had before the loop, and reading one of those must not undo the failure. One
@@ -451,22 +451,22 @@ export const makeGraph = (
 					const held = get(target.atom);
 					// An ordinary failure on a new edge still gets the walk: the edge may be the one that closes a loop, and the
 					// loop is then the better answer. A cycle failure is already the answer, and needs no second walk.
-					if (held._tag === "Failure" && held.failure.cause instanceof FactCycle) return fail(held.failure);
+					if (held._tag === "Failure" && held.failure.cause instanceof FactCycleError) return fail(held.failure);
 					if (fresh) {
 						// A loop a commit created between memoized facts: the compute stack never held it.
 						const path = loopThrough(record, target);
 						if (path !== undefined) {
 							// Handed to `settle`, which looks again once every node is valid and so heals a transient find.
 							if (!settling) closers.add(record);
-							return fail(new FactFailure({ fact: name, key, cause: new FactCycle({ path }) }));
+							return fail(new FactError({ fact: name, key, cause: new FactCycleError({ path }) }));
 						}
 					}
 					if (held._tag === "Failure") return fail(held.failure);
 					return held.success;
 				}) as Read;
 				/** Notes whether the fact is now failed with a cycle, which is what makes it look for a loop at every read. */
-				const outcome = (result: Result.Result<unknown, FactFailure>): Result.Result<unknown, FactFailure> => {
-					record.looped = result._tag === "Failure" && result.failure.cause instanceof FactCycle;
+				const outcome = (result: Result.Result<unknown, FactError>): Result.Result<unknown, FactError> => {
+					record.looped = result._tag === "Failure" && result.failure.cause instanceof FactCycleError;
 					// Computed again through a handle kept after the member left its family: its node is back.
 					if (record.dropped) lingering.add(record);
 					// The registry's own cutoff test, so the revision moves exactly when dependents are told.
@@ -487,7 +487,7 @@ export const makeGraph = (
 						// reads what it reads and gives the registry its edges back.
 						if (!settling) closers.add(record);
 						return outcome(
-							Result.fail(new FactFailure({ fact: name, key, cause: new FactCycle({ path: [labelOf(record)] }) })),
+							Result.fail(new FactError({ fact: name, key, cause: new FactCycleError({ path: [labelOf(record)] }) })),
 						);
 					}
 				}
@@ -498,7 +498,7 @@ export const makeGraph = (
 					const value = compute(read);
 					return outcome(frame.failure === undefined ? Result.succeed(value) : Result.fail(frame.failure));
 				} catch (error) {
-					return outcome(Result.fail(frame.failure ?? new FactFailure({ fact: name, key, cause: error })));
+					return outcome(Result.fail(frame.failure ?? new FactError({ fact: name, key, cause: error })));
 				} finally {
 					computing.pop();
 					computingRecords.delete(record);
@@ -713,7 +713,7 @@ export const makeGraph = (
 		}
 	};
 
-	const get = <A>(node: Fact<A>): Result.Result<A, FactFailure> => {
+	const get = <A>(node: Fact<A>): Result.Result<A, FactError> => {
 		live();
 		if (computing.length > 0) usage("get-inside-compute", "get was called inside a fact's compute function; use read");
 		const record = recordOf(node);
@@ -723,7 +723,7 @@ export const makeGraph = (
 			registry.get(record.atom);
 			// Settled before the value is returned, so a closer's second evaluation is what the caller sees.
 			settle();
-			return registry.get(record.atom) as Result.Result<A, FactFailure>;
+			return registry.get(record.atom) as Result.Result<A, FactError>;
 		});
 	};
 
@@ -805,7 +805,7 @@ export const makeGraph = (
 		sourceFamily,
 		commit,
 		get,
-		getOrThrow: <A>(node: Fact<A>): A => {
+		getUnsafe: <A>(node: Fact<A>): A => {
 			const result = get(node);
 			if (result._tag === "Failure") throw result.failure;
 			return result.success;

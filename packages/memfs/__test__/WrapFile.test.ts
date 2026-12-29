@@ -5,7 +5,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Option, Predicate, Stream } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 import { denied } from "./helpers.js";
 
 const encoder = new TextEncoder();

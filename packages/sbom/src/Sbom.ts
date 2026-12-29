@@ -4,7 +4,7 @@
 // there is no third-party serializer whose failure they would need to surface.
 // Only `write` has an error channel, and it is the filesystem's.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -139,5 +139,5 @@ export class Sbom {
 		yield* fs
 			.writeFileString(path, Sbom.toJson(document, options))
 			.pipe(Effect.mapError((cause) => new SbomWriteError({ path, cause })));
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

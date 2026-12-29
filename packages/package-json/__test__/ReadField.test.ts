@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, Option, PlatformError, Result, Schema } from "effect";
 import { PackageDecodeError } from "../src/Package.js";
 import {
@@ -298,7 +298,7 @@ describe("PackageJsonFile.readField confineTo", () => {
 	);
 
 	it.effect("a directory swapped for a link between the check and the open is refused, never returned", () => {
-		const swap = MemoryFileSystem.interleave(
+		const swap = MemoryFileSystem.makeInterleave(
 			(fs) => fs.rename("/repo/plain", "/repo/was").pipe(Effect.andThen(fs.symlink("/outside", "/repo/plain"))),
 			{ path: "/repo/plain/package.json" },
 		);

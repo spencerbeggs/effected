@@ -7,7 +7,7 @@
 // ships as a `Result` primitive with an `Effect` twin derived from it (the
 // sync-primitive policy): a synchronous extractor needs no runtime to call it.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -260,5 +260,5 @@ export const confineRelative: (
 ) => Effect.Effect<string, PathEscapeError> = Effect.fn("effected.walker.Walker.confineRelative")(
 	(base: string, candidate: string, options?: ConfineOptions) =>
 		Effect.fromResult(confineRelativeResult(base, candidate, options)),
-	sealSpan,
+	SpanSeal.seal,
 );

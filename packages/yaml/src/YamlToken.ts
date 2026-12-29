@@ -8,7 +8,7 @@
 // facade's error type; nothing imports `YamlToken.ts` back except the lint
 // layer above it.
 
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -98,7 +98,7 @@ export class YamlToken extends Schema.Class<YamlToken>("YamlToken")({
  *
  * @internal
  */
-export const tokensOf = (index: LineIndex): ReadonlyArray<YamlToken> => {
+export const tokensOf = (index: LineIndex.LineIndex): ReadonlyArray<YamlToken> => {
 	const text = index.text;
 	return lexAll(text).map((token) => {
 		const { line, character } = index.positionAt(token.offset);

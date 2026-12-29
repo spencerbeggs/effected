@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { KitPackage } from "./packages.js";
-import { readIndex } from "./packages.js";
+import { exportTargets, readIndex } from "./packages.js";
 import { isModule, loadedSpecifiers, moduleFiles, sourceFiles } from "./reach.js";
 
 /** The special entries, each also the name of its folder in `src/`. */
@@ -45,6 +45,19 @@ export const specialEntryProblems = (pkg: KitPackage): ReadonlyArray<string> => 
 	const problems: Array<string> = [];
 	/** The namespaces each entry lists, for an entry whose file could be read. */
 	const namespaces = new Map<Entry, ReadonlyArray<string>>();
+
+	for (const [key, value] of Object.entries(exports)) {
+		for (const entry of ENTRIES) {
+			if (key === `./${entry}`) continue;
+			const targets = exportTargets(value);
+			if (targets.some((target) => target.startsWith(`./src/${entry}/`))) {
+				problems.push(`${pkg.name}: "${key}" publishes a file behind ./${entry}`);
+			}
+			if (targets.some((target) => target.replace(/\.[cm]?[jt]sx?$/, "") === `./src/${entry}`)) {
+				problems.push(`${pkg.name}: "${key}" publishes the file of ./${entry}; only that key may`);
+			}
+		}
+	}
 
 	for (const entry of ENTRIES) {
 		const folder = join(src, entry);

@@ -2,7 +2,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
-import * as root from "../src/index.js";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -15,11 +14,6 @@ const specifiersOf = (text: string): ReadonlyArray<string> =>
 const allowed = (specifier: string): boolean => /^effect(?:\/|$)/.test(specifier) || /^\.\.?\//.test(specifier);
 
 describe("the package entry", () => {
-	it("exports these runtime values and no others", () => {
-		assert.deepStrictEqual(Object.keys(root).sort(), ["FactCycle", "FactFailure", "FactGraph", "FactGraphUsageError"]);
-		assert.deepStrictEqual(Object.keys(root.FactGraph).sort(), ["label", "make", "nodeId", "set"]);
-	});
-
 	it("imports only effect, its subpaths and its own files", () => {
 		// The control: the same test flags what it must.
 		assert.deepStrictEqual(

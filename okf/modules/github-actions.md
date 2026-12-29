@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T20:44:03Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: d04ed6c2f174872b
+    body: 0cb9edc5be837a01
 ---
 
 # github-actions
@@ -375,8 +375,8 @@ and `effected.github_actions.spawn.duration`, and a spawn of theirs that
 produces no process counts as `spawn_failed` with no duration;
 `DetachedProcess` and `PackageManagerInstaller` count nothing (see
 [uncounted subprocess paths](../limitations/uncounted-subprocess-paths.md)).
-The recording rule is [`@effected/telemetry`](telemetry.md)'s `observeSpawn` and
-`observeExit`, over the instruments `src/internal/metrics.ts` declares.
+The recording rule is [`@effected/telemetry`](telemetry.md)'s `SpawnMetrics.observeSpawn` and
+`SpawnMetrics.observeExit`, over the instruments `src/internal/metrics.ts` declares.
 
 The package's own HTTP clients (`ActionCache` and `Artifact` with the blob
 transport behind them, `GitHubCacheBlobStore`, `S3BlobStore`, `ToolInstaller`
@@ -408,7 +408,7 @@ no home directory, an unusable pattern, an unreadable directory), never
 `tar`'s text. The spans over a tool (`ToolInstaller.extractTar`,
 `extractZip` and `provisionArchive`, `PackageManagerInstaller.install`,
 `ActionCache.save` and `restore`, `Artifact.upload` and `download`) are
-veiled with `veil` from [`@effected/telemetry`](telemetry.md): inside the span a withheld success value and a stand-in
+veiled with `SpanVeil.veil` from [`@effected/telemetry`](telemetry.md): inside the span a withheld success value and a stand-in
 error without `stderr` (`PackageManagerInstaller`'s with its `cause` passed
 through the `ToolInstallerError` stand-in), swapped back outside so the
 caller receives the real ones. `ActionLogger.command` writes the child's

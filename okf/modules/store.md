@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 2dfb7a51d51a11d8
+    body: bc7e880fc9016ddf
 ---
 
 # store
@@ -48,7 +48,7 @@ filename` without store knowing about either.
 
 The store is the one kit package that carries a SQLite driver. Its
 `dependencies` is `@effect/sql-sqlite-node` and the pure
-[`@effected/telemetry`](telemetry.md) (the guarded `causeMessage` read), and the
+[`@effected/telemetry`](telemetry.md) (the guarded `CauseMessage.fromUnknown` read), and the
 driver is its one external dependency — see
 [store is v4 SQLite](../decisions/store-v4-sqlite.md) for why that driver
 and not another. `peerDependencies` is `effect` alone, so the peer

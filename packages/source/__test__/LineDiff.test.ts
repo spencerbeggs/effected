@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Schema } from "effect";
-import type { LineDiffHunk } from "../src/index.js";
-import { LineDiff } from "../src/index.js";
+import * as LineDiff from "../src/LineDiff.js";
 
 interface OracleLine {
 	readonly text: string;
@@ -19,7 +18,7 @@ const render = (lines: ReadonlyArray<OracleLine>): string =>
 	lines.map((line) => (line.noNewline ? line.text : `${line.text}\n`)).join("");
 
 /** Test-local oracle: rebuild `after` from `before` and the hunks, checking every old line it consumes. */
-const applyHunks = (before: string, hunks: ReadonlyArray<LineDiffHunk>): string => {
+const applyHunks = (before: string, hunks: ReadonlyArray<LineDiff.Hunk>): string => {
 	const old = splitLines(before);
 	const out: Array<OracleLine> = [];
 	let cursor = 0;

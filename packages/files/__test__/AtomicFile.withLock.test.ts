@@ -3,18 +3,17 @@
 // one taker.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, PlatformError, Result } from "effect";
 import { TestClock } from "effect/testing";
 import { AtomicFile } from "../src/index.js";
 
 const LOCK = "/work/settle.lock";
 const GUARD = `${LOCK}.takeover`;
-const WORK: MemoryFileSystemSeed = { "/work": MemoryFileSystem.directory() };
+const WORK: MemoryFileSystem.Seed = { "/work": MemoryFileSystem.directory() };
 const MINUTE = 60 * 1000;
 
-const seeded = (seed: MemoryFileSystemSeed, faults?: MemoryFileSystemFaultsFactory) =>
+const seeded = (seed: MemoryFileSystem.Seed, faults?: MemoryFileSystem.FaultsFactory) =>
 	MemoryFileSystem.layerWithPath(seed, faults === undefined ? {} : { faults });
 
 /** The owner double: process 100 on host "here", with processes 100 and 200 running and every other one gone. */

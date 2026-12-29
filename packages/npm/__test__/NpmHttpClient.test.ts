@@ -21,7 +21,7 @@ import { join } from "node:path";
 import type { TLSSocket } from "node:tls";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { NpmHttpClient } from "@effected/npm/node";
 import { Context, Effect, Layer, Option, Result } from "effect";
 import { HttpClient } from "effect/http";

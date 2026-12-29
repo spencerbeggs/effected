@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -208,7 +208,7 @@ export class JsonLdDocument extends Schema.Class<JsonLdDocument>("JsonLdDocument
 	 */
 	static readonly build = Effect.fn("effected.schema_org.JsonLdDocument.build")(
 		(nodes: ReadonlyArray<JsonLdNode>) => Effect.fromResult(JsonLdDocument.buildResult(nodes)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/** The `@id` of every node in the graph. */

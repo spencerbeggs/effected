@@ -1,4 +1,4 @@
-import { causeMessage } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as Schema from "effect/Schema";
 import { CAUSE_DEPTH, read, tail } from "./internal/outputText.js";
 import { BuildReport } from "./report/schema.js";
@@ -70,7 +70,7 @@ export class BundlerError extends Schema.TaggedError<BundlerError>()("BundlerErr
 			}
 			node = read(node, "cause");
 		}
-		const full = causeMessage(this.cause);
+		const full = CauseMessage.fromUnknown(this.cause);
 		return full === undefined || this.message.includes(full) ? this.message : `${this.message}:\n${tail(full)}`;
 	}
 }

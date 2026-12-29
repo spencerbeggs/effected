@@ -1,5 +1,6 @@
 import { CatalogResolver } from "@effected/npm";
-import { causeMessage, unveiled, veil } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -129,9 +130,9 @@ const failureMessage = (err: unknown): string => {
 		if (CatalogResolver.standIn(node) !== node) break;
 		node = read(node, "cause");
 	}
-	// The walked messages relinked as a chain of their own, so `causeMessage` joins them as it joins any chain.
+	// The walked messages relinked as a chain of their own, so `CauseMessage.fromUnknown` joins them as it joins any chain.
 	const chain = messages.reduceRight<unknown>((cause, message) => ({ message, cause }), undefined);
-	return causeMessage(chain) ?? String(err);
+	return CauseMessage.fromUnknown(chain) ?? String(err);
 };
 
 /**
@@ -962,33 +963,34 @@ export class Bundler {
 	 */
 	static readonly build: (
 		options: BundlerBuildOptions,
-	) => Effect.Effect<BundlerBuildResult, BundlerError | BuildConfigError, FileSystem.FileSystem | Path.Path> = unveiled(
-		Effect.fn("effected.bundler.Bundler.build")(function* (options: BundlerBuildOptions) {
-			const collector = new BuildCollector();
-			const progress: BuildProgress = { phase: "validate", packageName: "unknown" };
-			const snapshot = (): BuildReport =>
-				collector.snapshot(progress.packageName)[0] ??
-				BuildReport.make({ package: progress.packageName, targetGroups: [] });
-			const tracker = new PassTracker(collector, options.onProgress);
-			const { issuesPath, targetsPath } = yield* runBuild(options, collector, progress, tracker).pipe(
-				// A typed failure and a thrown value alike end the build: the ported modules throw, the effectful ones fail.
-				Effect.catchCause((cause) => {
-					// An interrupt-only cause carries no failure, so it is re-raised as is.
-					if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause as Cause.Cause<never>);
-					const err = Cause.squash(cause);
-					return Effect.fail(
-						err instanceof BuildConfigError
-							? err
-							: BundlerError.make({
-									phase: progress.phase,
-									message: failureMessage(err),
-									cause: err,
-									report: snapshot(),
-								}),
-					);
-				}),
-			);
-			return BundlerBuildResult.make({ report: snapshot(), issuesPath, targetsPath });
-		}, veil(withoutOutput)),
-	);
+	) => Effect.Effect<BundlerBuildResult, BundlerError | BuildConfigError, FileSystem.FileSystem | Path.Path> =
+		SpanVeil.unveiled(
+			Effect.fn("effected.bundler.Bundler.build")(function* (options: BundlerBuildOptions) {
+				const collector = new BuildCollector();
+				const progress: BuildProgress = { phase: "validate", packageName: "unknown" };
+				const snapshot = (): BuildReport =>
+					collector.snapshot(progress.packageName)[0] ??
+					BuildReport.make({ package: progress.packageName, targetGroups: [] });
+				const tracker = new PassTracker(collector, options.onProgress);
+				const { issuesPath, targetsPath } = yield* runBuild(options, collector, progress, tracker).pipe(
+					// A typed failure and a thrown value alike end the build: the ported modules throw, the effectful ones fail.
+					Effect.catchCause((cause) => {
+						// An interrupt-only cause carries no failure, so it is re-raised as is.
+						if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause as Cause.Cause<never>);
+						const err = Cause.squash(cause);
+						return Effect.fail(
+							err instanceof BuildConfigError
+								? err
+								: BundlerError.make({
+										phase: progress.phase,
+										message: failureMessage(err),
+										cause: err,
+										report: snapshot(),
+									}),
+						);
+					}),
+				);
+				return BundlerBuildResult.make({ report: snapshot(), issuesPath, targetsPath });
+			}, SpanVeil.veil(withoutOutput)),
+		);
 }

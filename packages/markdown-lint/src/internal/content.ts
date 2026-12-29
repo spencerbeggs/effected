@@ -4,7 +4,7 @@
 
 import type { MarkdownNode } from "@effected/markdown";
 import { Mdast } from "@effected/markdown";
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import type { LintDiagnostic } from "../LintDiagnostic.js";

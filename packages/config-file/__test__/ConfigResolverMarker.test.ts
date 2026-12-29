@@ -3,7 +3,7 @@
 // planted ABOVE the project, so every fixture puts one there.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, Layer, Option, Path } from "effect";
 import type { UpwardWalkOptions } from "../src/ConfigResolver.js";
 import { ConfigResolver } from "../src/ConfigResolver.js";

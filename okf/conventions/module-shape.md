@@ -45,10 +45,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T23:24:56Z
+  at: 2026-12-29T04:33:50Z
 x-okfit-integrity:
   generated:
-    body: 0794f294d8cc2450
+    body: b1eed850b388ca5a
 ---
 
 # A converted package publishes one namespace per module
@@ -79,8 +79,10 @@ is stable and conversions follow it.
   helpers are exports beside it: `Git.Git`, `Git.layer`, `Git.layerTest`. See
   [services and layers](service-and-layer-standards.md).
 - A Schema or Data class stays a class in its module: `SemVer.SemVer`. A
-  static that does not need the class becomes a function in the module. A
-  static that is bound to the class stays.
+  static that only names the class (`parseResult`, `FromString`, `Order`) becomes
+  an export of the module. A static that reads `this` stays, and so do those
+  `Schema.Class` supplies, such as `make`: they are reached as
+  `SemVer.SemVer.make`.
 - An error lives in the module that raises it and is reached through that
   module's namespace. A name has one home: never export an error both flat and
   through a namespace.
@@ -221,8 +223,10 @@ and does not count.[^special-entries]
 A public operation keeps its span, named
 `effected.<segment>.<Module>.<operation>`, as the
 [observability standards](observability-standards.md) say. `<Module>` and
-`<operation>` are the code identifiers, so a span keeps its name unless the
-ruleset renames its module or its operation. Then the span takes the new name.
+`<operation>` are the names in the code when the span was added. A conversion
+changes no span name, even when the module that emits the span moves or is
+renamed, because dashboards and alerts query it. Renaming a span is a separate,
+deliberate change with its own ledger entry.
 
 ## Why
 
@@ -264,15 +268,25 @@ Root tests, run by `pnpm vitest run --project effected`:
   same name or with `Bun` for `Node`. An entry's folder holds nothing but module
   files and `internal/`. No other file under `src/` imports an entry file or a
   path behind one, type-only imports aside, whether or not the manifest has the
-  entry's key.[^special-entries]
+  entry's key. No export key but an entry's own publishes the entry's file or a
+  file of its folder, whether or not the manifest has the entry's key.[^special-entries]
 - `__test__/module-re-exports.test.ts`: in a converted package, a module file
   re-exports only named parts of its own `src/internal/`, with no star
   re-export. Every other file under `src/` re-exports nothing, `internal/`
-  included, and a declaration is re-exported by one module. An entry file, one
-  an explicit export key names, is not read.[^module-re-exports]
+  included, and a declaration is re-exported by one module. Besides
+  `export … from` and an exported import, a re-export is an `export default` of
+  an imported name or namespace, an `export import` alias of one, and an
+  `export const { … }` that takes a namespace import apart. The only files not
+  read are the entry files: the one the `"."` key names, and each special
+  entry's file that its own key names. A file another lowercase key names is
+  held like any other.[^module-re-exports]
 - `__test__/kit-specifiers.test.ts`: in every package, converted or not, an
   `@effected/` specifier in any file under `src/` names something the target
-  package publishes, type-only imports included.[^kit-specifiers]
+  package publishes, type-only imports included. A target in the `exports` map
+  may be a conditions object, read through `import`, then `default`. No package
+  names another that is never published, one that is `private` without public
+  `publishConfig.access`. The one exception is `@effected/plugin` naming
+  `@effected/testing`, which it inlines into its own build.[^kit-specifiers]
 - `__test__/main-entry-runtime.test.ts`: a main entry reaches no Node-only or
   Bun-only module, and no sibling module that its package does not
   publish.[^main-entry]
@@ -290,6 +304,25 @@ lists strings of code the member does not use, which the bundle must not hold
 and the built package must. It measures built packages, so it runs in the `e2e`
 tier.[^bundle-budgets]
 
+The re-export gate reads tokens, not types, and these spellings pass it today.
+None is allowed, and review looks for them:[^module-re-exports]
+
+- An imported name in parentheses: `export default (Walk)` and
+  `export const { walk } = (Walk)`.
+- A pattern after the first declarator: `export const a = 1, { walk } = Walk`.
+- A default export of a member or of a spread: `export default Walk.walk` and
+  `export default { ...Walk }`.
+- A constant that holds an import: `export const walk = Walk.walk`,
+  `export const All = Walk` and `export const All = { ...Walk }`.
+- `export declare const { walk }: typeof Walk`, and
+  `export declare const walk: typeof Walk.walk`.
+- An alias exported on its own line: `import All = Walk; export { All }`.
+- A bare `require`: `export const All = require("./Walk.js")`.
+- An awaited import: `export const { walk } = await import("./Walk.js")`.
+
+The kit-specifier gate does not read a bare `require("@effected/x/Y")` or a
+`declare module "@effected/x/Y"`.[^kit-specifiers]
+
 The main-entry and index-reach gates read every package, converted or not, and
 each has a `KNOWN` list of the packages that break it today. Never add to
 those lists. The gates call a package converted when its manifest has the
@@ -299,9 +332,10 @@ No gate checks these rules. Review holds them:
 
 - A public class has no computed member key.
 - A module holds no static-only class and no namespace object.
-- A module does not pass on another module's member through a constant, as
-  `export const walk = Walk.walk` or `export const All = Walk` would. A name has
-  one home.
+- A module does not pass on another module's member in one of the spellings the
+  re-export gate does not read, listed above. A name has one home. A type
+  alias such as `export type W = Walk.W` is not checked either: it is how a
+  module names a part's type.
 - What a subpath-only module or a special entry reaches in Node or Bun. The
   runtime gate walks main entries only, so a green run says nothing of the
   others.

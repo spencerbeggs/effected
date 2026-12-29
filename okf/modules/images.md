@@ -11,10 +11,10 @@ tags:
   - performance
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 85e168d21bffc6ab
+    body: 31e5892944abbd33
 ---
 
 # `@effected/images`
@@ -23,7 +23,7 @@ x-okfit-integrity:
 
 ## Dependencies and IO
 
-The `./cache` surface does IO with `FileSystem` and `Path` in `R`. `peerDependencies` is `effect` alone. It has two runtime dependencies: [`@effected/telemetry`](telemetry.md), for the guarded `causeMessage` read, and [`@effected/crypto`](crypto.md) (`workspace:^`, a regular dependency rather than a peer because a brand is a type, not a shared instance), for the `Sha256Hex` schema the cache key and the directory backend validate digests with; it has no third-party runtime dependency. [`@effected/store`](store.md) and [`@effected/memfs`](memfs.md) are devDependencies for tests only, and `@effect/platform-node` is a devDependency supplying `NodeCrypto.layer` for tests. No published declaration names a store type; see [the structural port decision](../decisions/image-backend-is-a-structural-port.md). The format readers are in-house, per [the in-house readers decision](../decisions/image-formats-read-in-house.md).
+The `./cache` surface does IO with `FileSystem` and `Path` in `R`. `peerDependencies` is `effect` alone. It has two runtime dependencies: [`@effected/telemetry`](telemetry.md), for the guarded `CauseMessage.fromUnknown` read, and [`@effected/crypto`](crypto.md) (`workspace:^`, a regular dependency rather than a peer because a brand is a type, not a shared instance), for the `Sha256Hex` schema the cache key and the directory backend validate digests with; it has no third-party runtime dependency. [`@effected/store`](store.md) and [`@effected/memfs`](memfs.md) are devDependencies for tests only, and `@effect/platform-node` is a devDependency supplying `NodeCrypto.layer` for tests. No published declaration names a store type; see [the structural port decision](../decisions/image-backend-is-a-structural-port.md). The format readers are in-house, per [the in-house readers decision](../decisions/image-formats-read-in-house.md).
 
 ## Subpath layout
 

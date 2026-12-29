@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -376,7 +376,7 @@ export class ChildSpawn {
 		options?: IsolateRunnerFilesOptions,
 	) {
 		return (yield* runnerFiles(directory, options?.share)).overlay;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Throwaway runner files for one child and the command options that point
@@ -442,5 +442,5 @@ export class ChildSpawn {
 					set: { ...files, ...spawn.set },
 				}),
 			};
-		}).pipe(sealSpan, Effect.withSpan("effected.github_actions.ChildSpawn.isolated"));
+		}).pipe(SpanSeal.seal, Effect.withSpan("effected.github_actions.ChildSpawn.isolated"));
 }

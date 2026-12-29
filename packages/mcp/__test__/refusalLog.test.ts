@@ -2,7 +2,7 @@
 // where an exporter's redactor reaches it, and never in the message.
 import { assert, describe, it } from "@effect/vitest";
 import { McpHarness } from "@effected/mcp-kit/testing";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Layer, Logger, Option, Path, References } from "effect";
 import { ServerLayer } from "../src/server.js";
 

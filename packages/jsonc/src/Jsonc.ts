@@ -13,8 +13,8 @@
 // `JsoncParseError`. The dependency edge runs facade → parser only, so
 // `noImportCycles` stays satisfied.
 
-import { LineIndex } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import * as LineIndex from "@effected/source/LineIndex";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -350,7 +350,7 @@ export class Jsonc {
 	 */
 	static readonly parse = Effect.fn("effected.jsonc.Jsonc.parse")(
 		(text: string, options?: JsoncParseOptions) => Effect.fromResult(Jsonc.parseResult(text, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -418,7 +418,7 @@ export class Jsonc {
 	 */
 	static readonly parseTree = Effect.fn("effected.jsonc.Jsonc.parseTree")(
 		(text: string, options?: JsoncParseOptions) => Effect.fromResult(Jsonc.parseTreeResult(text, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -520,7 +520,7 @@ export class Jsonc {
 	 */
 	static readonly stringify = Effect.fn("effected.jsonc.Jsonc.stringify")(
 		(value: unknown, options?: JsoncStringifyOptions) => Effect.fromResult(Jsonc.stringifyResult(value, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

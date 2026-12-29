@@ -9,7 +9,7 @@
 // TomlDateTime classes so the diagnostic carries the token's offset instead
 // of a schema check message.
 
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../TomlDateTime.js";
 import type { TomlErrorCodeRaw } from "./diagnostics.js";
 import { RawTomlError } from "./diagnostics.js";

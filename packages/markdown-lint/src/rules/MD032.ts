@@ -7,7 +7,7 @@
 
 import type { List, ListItem, MarkdownNode } from "@effected/markdown";
 import type * as Lint from "@effected/markdown-lint";
-import { LineEnding } from "@effected/source";
+import * as LineEnding from "@effected/source/LineEnding";
 import {
 	blockQuotePrefixText,
 	flowNodesWithAncestors,

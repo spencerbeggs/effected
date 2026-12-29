@@ -1,0 +1,11 @@
+{
+	"name": "other-key-testing",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./doubles": "./src/testing/Fake.ts",
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	}
+}

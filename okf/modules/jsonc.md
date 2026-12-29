@@ -17,10 +17,10 @@ sources:
     title: "jsonc: a lenient JsoncFingerprint canonicalization mode (bigint, undefined, toJSON)"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 632502b7ed53312f
+    body: 0e83fbc169c2a324
 ---
 
 # jsonc
@@ -31,7 +31,7 @@ x-okfit-integrity:
 
 ## Dependency posture
 
-`effect` is the only peer, no `@effect/platform*` imports, no `node:` imports, and two outbound `@effected` edges, both **regular dependencies**: [`@effected/source`](source.md), and [`@effected/telemetry`](telemetry.md) for the guarded `causeMessage` read. The edges are sound only because both are pure, neither has a dependency of its own and neither carries a shared-instance contract, which the [peer discipline](../conventions/peer-dependency-discipline.md) admits as a regular dependency. `config-file` and `workspaces` depend on this package, never the reverse. `"sideEffects": false`.
+`effect` is the only peer, no `@effect/platform*` imports, no `node:` imports, and two outbound `@effected` edges, both **regular dependencies**: [`@effected/source`](source.md), and [`@effected/telemetry`](telemetry.md) for the guarded `CauseMessage.fromUnknown` read. The edges are sound only because both are pure, neither has a dependency of its own and neither carries a shared-instance contract, which the [peer discipline](../conventions/peer-dependency-discipline.md) admits as a regular dependency. `config-file` and `workspaces` depend on this package, never the reverse. `"sideEffects": false`.
 
 ## Module layout
 

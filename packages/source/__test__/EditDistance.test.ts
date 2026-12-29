@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { EditDistance } from "../src/index.js";
+import * as EditDistance from "../src/EditDistance.js";
 
 describe("EditDistance.between", () => {
 	const cases: ReadonlyArray<readonly [string, string, number]> = [
@@ -57,5 +57,12 @@ describe("EditDistance.suggest", () => {
 		assert.throws(() => EditDistance.suggest("a", ["b"], { maxDistance: () => 1.5 }), RangeError);
 		assert.throws(() => EditDistance.suggest("a", ["b"], { maxDistance: -1 }), RangeError);
 		assert.throws(() => EditDistance.suggest("a", ["b"], { maxDistance: Number.NaN }), RangeError);
+	});
+
+	it("names itself in the RangeError", () => {
+		assert.throws(
+			() => EditDistance.suggest("a", ["b"], { maxDistance: -1 }),
+			"EditDistance.suggest: maxDistance must be a non-negative integer, received -1",
+		);
 	});
 });

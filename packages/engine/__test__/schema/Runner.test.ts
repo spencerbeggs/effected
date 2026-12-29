@@ -2,8 +2,7 @@
 // @effect-diagnostics schemaClassObjectLiteral:off
 import { assert, describe, it } from "@effect/vitest";
 import * as AtomicFile from "@effected/files/AtomicFile";
-import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { DriftTolerance } from "@effected/schemastore";
 import {
 	CatalogEntry,
@@ -35,13 +34,13 @@ import { RunOverride } from "../../src/schema/RunReport.js";
 // read the volume back afterwards. Every `Effect.provide` of a memfs layer
 // builds a fresh volume, so each test resolves the file system inside the
 // one program it provides.
-const layers = (seed: MemoryFileSystemSeed = {}, validator: Layer.Layer<SchemaValidator> = AjvValidator.layer) =>
+const layers = (seed: MemoryFileSystem.Seed = {}, validator: Layer.Layer<SchemaValidator> = AjvValidator.layer) =>
 	Layer.mergeAll(SchemaFile.layer, validator).pipe(
 		Layer.provideMerge(Layer.mergeAll(MemoryFileSystem.layerWith(seed), Path.layer)),
 	);
 
 // The same stack over a volume whose listed methods are fault-injected.
-const faultyLayers = (seed: MemoryFileSystemSeed, faults: MemoryFileSystemFaults) =>
+const faultyLayers = (seed: MemoryFileSystem.Seed, faults: MemoryFileSystem.Faults) =>
 	Layer.mergeAll(SchemaFile.layer, AjvValidator.layer).pipe(
 		Layer.provideMerge(Layer.mergeAll(MemoryFileSystem.layerWith(seed, { faults: faults }), Path.layer)),
 	);
@@ -82,7 +81,7 @@ const MERGED_PATH = "/repo/schemas/catalog.json";
 const CATALOG_PATHS = [SLICE_PATH, MERGED_PATH] as const;
 
 // Both catalog files seeded with one text.
-const catalogSeed = (text: string): MemoryFileSystemSeed => ({ [SLICE_PATH]: text, [MERGED_PATH]: text });
+const catalogSeed = (text: string): MemoryFileSystem.Seed => ({ [SLICE_PATH]: text, [MERGED_PATH]: text });
 
 // The one-config catalog report: the slice and the merged file agree on
 // entry count and outcome, and the merge reads only this config's slice.
@@ -117,7 +116,7 @@ const options = (mode: RunnerOptions["mode"], overrides: Partial<RunnerOptions> 
 });
 
 // Every seed carries the frozen 4.0.0 file: the runner refuses to advertise a 404.
-const frozenSeed: MemoryFileSystemSeed = { [FROZEN_PATH]: emitted(Config, `${BASE}/4.0.0/pinned-4.0.0.json`) };
+const frozenSeed: MemoryFileSystem.Seed = { [FROZEN_PATH]: emitted(Config, `${BASE}/4.0.0/pinned-4.0.0.json`) };
 
 // The catalog entry `defineConfig` assembled, as another tool would have
 // written it: compact, one line, key order preserved.
@@ -1465,7 +1464,7 @@ describe("Runner.run catalog slices", () => {
 
 	// A case-insensitive, case-preserving volume: `Docs.json` resolves to a
 	// stored `docs.json`, while the listing still names the stored file.
-	const caseInsensitiveLayers = (seed: MemoryFileSystemSeed) =>
+	const caseInsensitiveLayers = (seed: MemoryFileSystem.Seed) =>
 		Layer.mergeAll(SchemaFile.layer, AjvValidator.layer).pipe(
 			Layer.provideMerge(Layer.mergeAll(MemoryFileSystem.layerWith(seed, { caseSensitive: false }), Path.layer)),
 		);

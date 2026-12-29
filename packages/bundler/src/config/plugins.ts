@@ -1,7 +1,8 @@
 // `node:path` rather than `Path`: the resolved module goes straight to jiti (or the injected importer), which loads it
 // from the host disk, so the path must be the host's however the caller provides `FileSystem`.
 import { resolve } from "node:path";
-import { causeMessage, sealSpan } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -53,7 +54,7 @@ const pluginOf = (path: string, value: unknown): Effect.Effect<Plugin, PluginLoa
 		catch: (cause) =>
 			new PluginLoadError({
 				path,
-				reason: `the default export factory threw: ${causeMessage(cause) ?? String(cause)}`,
+				reason: `the default export factory threw: ${CauseMessage.fromUnknown(cause) ?? String(cause)}`,
 			}),
 	}).pipe(
 		Effect.flatMap((made) =>
@@ -89,7 +90,7 @@ export const loadPlugins = Effect.fn("effected.bundler.plugins.loadPlugins")(fun
 		const path = resolve(options.cwd, module);
 		return Effect.tryPromise({
 			try: () => importModule(path),
-			catch: (cause) => new PluginLoadError({ path, reason: causeMessage(cause) ?? String(cause) }),
+			catch: (cause) => new PluginLoadError({ path, reason: CauseMessage.fromUnknown(cause) ?? String(cause) }),
 		}).pipe(Effect.flatMap((value) => pluginOf(path, value)));
 	});
-}, sealSpan);
+}, SpanSeal.seal);

@@ -4,7 +4,7 @@
 
 import { assert, describe, it, layer } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const Fixture = MemoryFileSystem.layerWith({ "/config.json": "{}" });
 

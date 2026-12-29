@@ -1,5 +1,51 @@
 # Log
 
+## 2026-12-29
+
+* Updated A converted package publishes one namespace per module
+* Updated @effected/manifest
+* Updated The bundle manifest is its own pure package, @effected/manifest, emitted as a platform-neutral bundle.json
+* Updated @effected/facts
+* Added @effected/jsonc evaluated against core Jsonc
+* Added @effected/toml evaluated against core Toml
+* Added @effected/yaml evaluated against core Yaml
+* Updated @effected/bundler
+* Updated @effected/changesets
+* Updated @effected/commands
+* Updated @effected/files
+* Updated @effected/github
+* Updated @effected/images
+* Updated @effected/jsonl
+* Updated @effected/kit
+* Updated @effected/lsp
+* Updated @effected/telemetry
+* Updated @effected/workspaces: monorepo tooling
+* Updated A shared telemetry package, and still no wrapper around Effect.fn
+* Updated Error handling standards
+* Updated Observability standards
+* Updated Some subprocess paths record no spawn metric
+* Updated The outbound HTTP helpers live in @effected/http, an HTTP package, not a shared telemetry package
+* Updated effected
+* Updated git
+* Updated github-actions
+* Updated jsonc
+* Updated npm
+* Updated store
+* Updated @effected/markdown
+* Updated @effected/source
+* Updated @effected/yaml
+* Added @effected/glob evaluated against core Glob
+* Updated @effected/memfs
+* Updated A public lookup that can miss returns Option, never T | undefined
+* Updated A test needing FileSystem uses memfs, never a hand-rolled layerNoop stub
+* Updated Module layout is module-per-concept, not kind-based folders
+* Updated Testing standards
+* Updated app
+* Updated app's test layer lives behind ./testing, with memfs an optional peer
+* Updated Convert a package to one namespace per module
+* Added Converting five foundation packages moved no span, gave both bundlers a similar bundle from a module subpath, and needed a fix round in four of them
+* Updated One name per concept across the kit
+
 ## 2026-12-28
 
 * Updated Per-module declarations and pure marks cut the kit's forced full build from about 107 s to 70 s, with no package slower

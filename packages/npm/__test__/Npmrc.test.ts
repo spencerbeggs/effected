@@ -40,6 +40,16 @@ describe("parseNpmrc lines", () => {
 		]);
 	});
 
+	it("keeps the quotes of a double-quoted value that is not valid JSON, as ini does", () => {
+		assert.deepStrictEqual(pairs('a="*,\\#x"\nb="a,\t*"\nc="a","b"\nd="x\\ty"\ne="'), [
+			["a", '"*,\\#x"'],
+			["b", '"a,\t*"'],
+			["c", '"a","b"'],
+			["d", "x\ty"],
+			["e", '"'],
+		]);
+	});
+
 	it("skips a leading BOM", () => {
 		assert.deepStrictEqual(pairs("\uFEFFa=1\nb=2"), [
 			["a", "1"],
@@ -93,9 +103,11 @@ describe("parseNpmrc env expansion", () => {
 	});
 
 	it("honours an escape in a key", () => {
-		const [entry] = parseNpmrc(`"\\${ref("K")}"=v`, { K: "name" });
+		const [entry, quoted] = parseNpmrc(`\\${ref("K")}=v\n"\\${ref("K")}"=v`, { K: "name" });
 		assert.strictEqual(entry?.key, ref("K"));
 		assert.deepStrictEqual(entry?.unset, []);
+		// `"\$"` is not a JSON escape, so npm keeps this key's quotes.
+		assert.strictEqual(quoted?.key, `"${ref("K")}"`);
 	});
 
 	it("ignores a prototype name that the environment does not own", () => {

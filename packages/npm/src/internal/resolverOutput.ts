@@ -3,7 +3,7 @@
 // guardrail (`__test__/reachability.test.ts`) bars from reaching the subprocess runner. So a command error is
 // recognised by its `_tag`, never by `instanceof`, which also covers a second resolved copy of `commands`.
 
-import { causeMessage } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
 
 /** How many links of a cause chain a walk here reads, so a cyclic chain cannot spin. */
 export const CAUSE_DEPTH = 8;
@@ -102,7 +102,7 @@ export const commandStandIn = (error: unknown): unknown =>
  * first link that renders its own (a command error's or a nested assembly error's `messageWithOutput()`) after it.
  */
 export const withheldText = (cause: unknown): string | undefined => {
-	const messages = causeMessage(cause);
+	const messages = CauseMessage.fromUnknown(cause);
 	let node = cause;
 	for (let depth = 0; depth < CAUSE_DEPTH && node !== undefined && node !== null; depth++) {
 		const output = outputOf(node);

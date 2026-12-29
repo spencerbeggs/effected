@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect } from "effect";
 import type { UnmatchedExportPatternsOptions } from "../../src/manifest/export-patterns.js";
 import { unmatchedExportPatterns } from "../../src/manifest/export-patterns.js";
@@ -10,7 +9,7 @@ import { unmatchedExportPatterns } from "../../src/manifest/export-patterns.js";
 const pkgWith = (
 	exportsMap: unknown,
 	files: ReadonlyArray<string> = [],
-): { readonly handle: MemoryFileSystemHandle; readonly pkg: string } => {
+): { readonly handle: MemoryFileSystem.Handle; readonly pkg: string } => {
 	const pkg = "/ws/pkg";
 	const handle = MemoryFileSystem.makeSync({ [join(pkg, "package.json")]: JSON.stringify({ exports: exportsMap }) });
 	for (const file of files) handle.write(join(pkg, file), "{}");
@@ -18,7 +17,7 @@ const pkgWith = (
 };
 
 const unmatched = (
-	{ handle, pkg }: { readonly handle: MemoryFileSystemHandle; readonly pkg: string },
+	{ handle, pkg }: { readonly handle: MemoryFileSystem.Handle; readonly pkg: string },
 	options?: UnmatchedExportPatternsOptions,
 ) => unmatchedExportPatterns(pkg, options).pipe(Effect.provide(handle.layer));
 

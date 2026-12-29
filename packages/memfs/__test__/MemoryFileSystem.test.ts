@@ -11,7 +11,7 @@ import { assert, describe, layer } from "@effect/vitest";
 import type { PlatformError } from "effect";
 import { Effect, Fiber, FileSystem, Layer, Option, Result, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const encoder = new TextEncoder();
 

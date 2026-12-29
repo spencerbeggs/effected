@@ -1,6 +1,6 @@
 import type { JwksResolver, JwtError } from "@effected/jwt";
 import { Oidc } from "@effected/oidc";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Signature } from "effect/crypto";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -183,7 +183,7 @@ const verify = Effect.fn("effected.github.ActionsOidc.verify")(function* (
 		claims: ActionsOidcClaimsFromWire,
 		clockTolerance: options.clockTolerance,
 	});
-}, sealSpan);
+}, SpanSeal.seal);
 
 const testClaims = (overrides: Readonly<Record<string, unknown>> = {}): Record<string, unknown> => ({
 	iss: ISSUER,

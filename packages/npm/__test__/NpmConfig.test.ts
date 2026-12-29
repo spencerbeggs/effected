@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option, PlatformError, Redacted, Result } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import type { NpmConfigSource } from "../src/NpmConfig.js";
@@ -114,6 +115,400 @@ describe("NpmConfig without the npm_config_* layer", () => {
 		assert.strictEqual((npm as Result.Success<NpmConfig, NpmConfigError>).success.registry, "https://env.example/");
 		// The variable layer is gone, while `env` still serves `${VAR}` substitution.
 		assert.strictEqual((pnpm as Result.Success<NpmConfig, NpmConfigError>).success.registry, "https://file.example/");
+	});
+});
+
+// The answers are npm 11.21.3's: `@npmcli/config` loaded over the same npmrc texts.
+describe("NpmConfig.list folds one source and shadows the ones below it, as npm does", () => {
+	it.each<readonly [label: string, sources: ReadonlyArray<string>, expected: ReadonlyArray<string>]>([
+		["scalar then scalar", ["k=*\nk=a"], ["a"]],
+		["scalar then array", ["k=a\nk[]=c"], ["a", "c"]],
+		["two scalars then array", ["k=*\nk=a\nk[]=c"], ["a", "c"]],
+		["array then scalar", ["k[]=a\nk=b"], ["a", "b"]],
+		["array then two scalars", ["k[]=a\nk=b\nk=c"], ["a", "b", "c"]],
+		["scalars around an array", ["k=*\nk=a\nk[]=b\nk=c"], ["a", "b", "c"]],
+		["project scalar over user array", ["k[]=*", "k=p"], ["p"]],
+		["project array over user scalar", ["k=*", "k[]=p"], ["p"]],
+		["project scalars and array over user", ["k=*\nk[]=u", "k=*\nk=p\nk[]=q"], ["p", "q"]],
+		["user only", ["k=*\nk=u\nk[]=v", "other=1"], ["u", "v"]],
+	])("%s", (_label, sources, expected) => {
+		const named = sources.map((text) => text.replaceAll(/^k/gm, "min-release-age-exclude"));
+		assert.deepStrictEqual(config(named).list("min-release-age-exclude"), expected);
+	});
+
+	it("keeps a password out of settings when an undecodable quoted URL keeps its quotes", () => {
+		const c = config(['registry="https://user:hunter2@host/\\#x"']);
+		assert.strictEqual(c.settings.registry, '"https://host/\\#x"');
+		assert.isFalse(JSON.stringify(c.settings).includes("hunter2"));
+		const key = config(['"//host/\\#x/:_authToken"=hunter2']);
+		assert.isFalse(JSON.stringify(key.settings).includes("hunter2"));
+	});
+});
+
+describe("NpmConfig keeps a secret out of every plain field, whatever form it is written in", () => {
+	const SECRET = "hunter2_SECRET";
+	const plain = (c: NpmConfig): string => JSON.stringify([c.settings, c.lists, c.files]);
+
+	it.each<
+		readonly [label: string, text: string, secretKey: string, left: Partial<Record<"settings" | "lists", unknown>>]
+	>([
+		[
+			"an undecodable quoted proxy without a scheme",
+			`https-proxy="//CORP\\alice:${SECRET}@proxy:3128"`,
+			"https-proxy",
+			{ settings: { "https-proxy": '"//proxy:3128"' } },
+		],
+		[
+			"a quoted proxy followed by a comment",
+			`https-proxy="//alice:${SECRET}@p:3128" # note`,
+			"https-proxy",
+			{ settings: { "https-proxy": '"//p:3128"' } },
+		],
+		[
+			"an undecodable quoted proxy without slashes",
+			`proxy="CORP\\alice:${SECRET}@proxy:3128"`,
+			"proxy",
+			{ settings: { proxy: '"proxy:3128"' } },
+		],
+		["a bare proxy", `proxy=alice:${SECRET}@proxy:3128`, "proxy", { settings: { proxy: "proxy:3128" } }],
+		["a bare proxy after //", `proxy=//alice:${SECRET}@proxy:3128`, "proxy", { settings: { proxy: "//proxy:3128" } }],
+		["a proxy URL", `proxy=http://alice:${SECRET}@proxy:3128`, "proxy", { settings: { proxy: "http://proxy:3128" } }],
+		["a # in the password", `proxy="http://u:${SECRET}#x@p"`, "proxy", { settings: { proxy: "http://p" } }],
+		[
+			"a # after digits in the password",
+			`proxy="http://u:1#${SECRET}@p"`,
+			"proxy",
+			{ settings: { proxy: "http://p" } },
+		],
+		["a / in the password", `proxy=http://u:${SECRET}/x@p`, "proxy", { settings: { proxy: "http://p" } }],
+		["a ? and an @ in the password", `proxy=http://u:a@b?${SECRET}@p`, "proxy", { settings: { proxy: "http://p" } }],
+		["a # in a bare proxy's password", `proxy="u:${SECRET}#x@p"`, "proxy", { settings: { proxy: "p" } }],
+		[
+			"a # in a registry's password",
+			`registry="https://u:${SECRET}#x@r/"`,
+			"registry",
+			{ settings: { registry: "https://r/" } },
+		],
+		[
+			"leading space in the quotes",
+			`registry=" https://u:${SECRET}@r/"`,
+			"registry",
+			{ settings: { registry: " https://r/" } },
+		],
+		["a token on an array line", `//h/:_authToken[]=${SECRET}`, "//h/:_authToken[]", { settings: {}, lists: {} }],
+		["an inline key on an array line", `key[]=${SECRET}`, "key[]", { settings: {}, lists: {} }],
+		[
+			"a proxy on an array line",
+			`proxy[]=http://u:${SECRET}@p`,
+			"proxy[]",
+			{ settings: {}, lists: { proxy: ["http://p"] } },
+		],
+		[
+			"a proxy scalar folded into a list",
+			`proxy=http://u:${SECRET}@p\nproxy[]=http://q`,
+			"proxy[]",
+			{ settings: { proxy: "http://p" }, lists: { proxy: ["http://p", "http://q"] } },
+		],
+		[
+			"a token scalar folded into a list",
+			`//h/:_authToken=${SECRET}\n//h/:_authToken[]=x`,
+			"//h/:_authToken[]",
+			{ settings: {}, lists: {} },
+		],
+	])("%s", (_label, text, secretKey, left) => {
+		const c = config([text]);
+		for (const rendered of [
+			plain(c),
+			String(c),
+			JSON.stringify(c),
+			inspect(c, { depth: 10 }),
+			inspect(c.transport, { depth: 10 }),
+		]) {
+			assert.notInclude(rendered, SECRET);
+		}
+		if (left.settings !== undefined) assert.deepStrictEqual(c.settings, left.settings as typeof c.settings);
+		assert.deepStrictEqual(c.lists, (left.lists ?? {}) as typeof c.lists);
+		// The original is still there for a caller that unwraps it.
+		assert.include(Redacted.value(c.secrets[secretKey] ?? Redacted.make("")), SECRET);
+
+		const failed = NpmConfig.fromSourcesResult([{ text: `${text}\n//other/:_authToken=${ref("UNSET")}` }], {});
+		if (Result.isSuccess(failed)) return assert.fail("an unset credential variable must fail");
+		assert.notInclude(inspect(failed.failure, { depth: 10 }) + failed.failure.message, SECRET);
+	});
+
+	it("holds a list's original values as a JSON array, which a higher source replaces", () => {
+		const user = `proxy[]=http://u:${SECRET}@p\nproxy[]=http://q`;
+		const held = config([user]).secrets["proxy[]"] ?? Redacted.make("");
+		assert.deepStrictEqual(JSON.parse(Redacted.value(held)), [`http://u:${SECRET}@p`, "http://q"]);
+		for (const project of ["proxy=http://r", "proxy[]=http://r"]) {
+			const layered = config([user, project]);
+			assert.isFalse(Object.hasOwn(layered.secrets, "proxy[]"), project);
+			assert.deepStrictEqual(layered.list("proxy"), ["http://r"]);
+		}
+	});
+
+	it("leaves an @ that is not userinfo alone (control)", () => {
+		const c = config([
+			"registry=https://r.example:8443/@acme/npm/\nother=https://[::1]:4873/a@b\nemail=me@example.com\nca[]=a@b\nmin-release-age-exclude[]=@o/*",
+		]);
+		assert.strictEqual(c.registry, "https://r.example:8443/@acme/npm/");
+		assert.strictEqual(c.settings.other, "https://[::1]:4873/a@b");
+		assert.strictEqual(c.settings.email, "me@example.com");
+		assert.deepStrictEqual(c.lists, { ca: ["a@b"], "min-release-age-exclude": ["@o/*"] });
+		assert.deepStrictEqual(c.secrets, {});
+	});
+});
+
+describe("NpmConfig holds no part of a credential plain, however the line is malformed", () => {
+	const SECRET = "hunter2_SECRET";
+	const renderings = (value: unknown): string =>
+		[JSON.stringify(value), String(value), inspect(value, { depth: 10 })].join("\n");
+	const everything = (c: NpmConfig): string =>
+		[c.settings, c.lists, c, c.transport, c.targetFor("@s/a")].map(renderings).join("\n");
+
+	const URL_KEYS = ["registry", "@s:registry", "proxy", "https-proxy", "http-proxy", "other"];
+	const URLS: ReadonlyArray<readonly [value: string, left: string]> = [
+		// The comment cut splits the password: npm reads `https://u:hunter2_SECRET`.
+		[`https://u:${SECRET}#x@h/`, "https://"],
+		[`https://u:${SECRET};x@h/`, "https://"],
+		[`https://u:12#${SECRET}@h/`, "https://"],
+		[`https://u:a@${SECRET}#x@h/`, "https://"],
+		[`https://${SECRET}#x@h/`, "https://"],
+		[`'https://u:${SECRET}@h/' # n`, "'https://h/'"],
+		[`'https://u:${SECRET}@h/`, "'https://h/"],
+		[`"https://u:${SECRET}@h/" # n`, '"https://h/"'],
+		[`<https://u:${SECRET}@h/>`, "<https://h/>"],
+		[`https:/u:${SECRET}@h/`, "https:/h/"],
+		[`https:\\\\u:${SECRET}@h/`, "https:\\h/"],
+		[`https:u:${SECRET}@h`, "https:h"],
+	];
+	for (const key of URL_KEYS) {
+		it.each(URLS)(`${key}=%s`, (value, left) => {
+			const c = config([`${key}=${value}`]);
+			assert.notInclude(everything(c), SECRET);
+			assert.strictEqual(c.settings[key], left);
+			const listed = config([`${key}[]=${value}`]);
+			assert.notInclude(everything(listed), SECRET);
+			assert.deepStrictEqual(listed.list(key), [left]);
+		});
+	}
+
+	it.each([
+		// Not `localhost`, so the port may be the start of a password and the `#` inside it.
+		`https://u:12#${SECRET}@h/`,
+		`https://first.last:12#${SECRET}@h/`,
+		`https://localhost.${SECRET}:12#x@h/`,
+		// Not a lone `@` right after the `/`, so the password may hold the `/`.
+		`https://u:/${SECRET}@h/`,
+		`https://u:/@${SECRET}@h/`,
+		`https://u:/@${SECRET}/x@h/`,
+		`https://u:${SECRET}@b:/@h/`,
+	])("a password that starts like a port or a scope: %s", (value) => {
+		assert.notInclude(everything(config([`registry="${value}"\nother="${value}"`])), SECRET);
+	});
+
+	it("an @ after a # names no other host, except in a proxy, where everything before it is userinfo", () => {
+		const c = config([`registry="https://${SECRET}#x@h/"\nproxy="https://${SECRET}#x@h/"`]);
+		assert.notInclude(everything(c), SECRET);
+		assert.deepStrictEqual(c.settings, { registry: "https://", proxy: "https://h/" });
+	});
+
+	it.each(["registry", "@s:registry", "proxy", "https-proxy"])("a URL in %s that ends inside its userinfo", (key) => {
+		const c = config([`${key}=https://u:${SECRET}`]);
+		assert.notInclude(everything(c), SECRET);
+		assert.strictEqual(c.settings[key], "https://");
+	});
+
+	it.each<readonly [string, string]>([
+		["proxy", `u:${SECRET}#x@p`],
+		["proxy", `u:12#${SECRET}@p`],
+		["proxy", `u:${SECRET}`],
+		["https-proxy", `//u:${SECRET};x@p`],
+	])("a proxy without a scheme cut short: %s=%s", (key, value) => {
+		const c = config([`${key}=${value}`]);
+		assert.notInclude(everything(c), SECRET);
+		// What npm reads is still there, redacted, for the request.
+		const held = Redacted.value(c.secrets[key] ?? Redacted.make(""));
+		assert.strictEqual(held, value.replace(/[#;].*/, ""));
+		const proxied = c.proxyFor("https://r/x", {});
+		assert.strictEqual(Redacted.value(Option.getOrThrow(proxied)), held);
+	});
+
+	it.each([
+		"//h/:_authtoken",
+		"//h/:_AuthToken",
+		"//h/:_token",
+		"//h/:authToken",
+		"//h/:auth",
+		"//h/:password",
+		"_token",
+		"_authtoken",
+		"_password2",
+		"password",
+		"otp",
+		"KEY",
+		'"//h/:_authToken\\x"',
+		'"_auth\\x"',
+	])("the key %s is a secret", (key) => {
+		const c = config([`${key}=${SECRET}\n${key}[]=x`]);
+		assert.notInclude(everything(c), SECRET);
+		assert.deepStrictEqual(c.lists, {});
+		const single = config([`${key}=${SECRET}`]);
+		assert.deepStrictEqual(Object.values(single.secrets).map(Redacted.value), [SECRET]);
+	});
+
+	it.each(["NPM_CONFIG__AUTHTOKEN", "npm_config__authToken", "npm_config_password", "npm_config_//h/:_authtoken"])(
+		"the variable %s is a secret",
+		(name) => {
+			const c = config([], { [name]: SECRET });
+			assert.notInclude(everything(c), SECRET);
+			assert.deepStrictEqual(Object.values(c.secrets).map(Redacted.value), [SECRET]);
+		},
+	);
+
+	it.each([`[x]\n_auth=${SECRET}`, `[//h/]\n_authToken=${SECRET}`, `[x]\nproxy=u:${SECRET}@p`, `[x]\nkey=${SECRET}`])(
+		"a sectioned credential: %s",
+		(text) => {
+			assert.notInclude(everything(config([text])), SECRET);
+		},
+	);
+
+	it.each([
+		`//h/:_authToken ${SECRET}`,
+		`//h/:_authToken: ${SECRET}`,
+		`//h/:_authToken:${SECRET}`,
+		`//h/:_authToken a.${SECRET}`,
+		`_auth ${SECRET}==`,
+		`key: ${SECRET}`,
+		`registry https://u:${SECRET}@h/`,
+		`proxy u:${SECRET}@p`,
+		`https-proxy: u:${SECRET}@p`,
+		`https://u:${SECRET}@h/`,
+		`//u:${SECRET}@h/:username=bob`,
+		`//u:${SECRET}@h/:_authToken=t`,
+		`key="-----BEGIN PRIVATE KEY-----\n${SECRET.replace("_", "")}\nAA+/==\n-----END PRIVATE KEY-----"`,
+	])("a secret does not become a key: %s", (text) => {
+		const c = config([`registry=https://r/\n${text}\nafter=1`]);
+		assert.notInclude(everything(c), SECRET);
+		assert.deepStrictEqual(c.settings, { registry: "https://r/", after: "1" });
+	});
+
+	it("the missing-env error names neither a pasted token nor what a variable expanded to", () => {
+		const fail = (text: string, env: Record<string, string>): NpmConfigError => {
+			const result = NpmConfig.fromSourcesResult([{ text, path: "/p/.npmrc" }], env);
+			if (Result.isSuccess(result)) return assert.fail("an unset credential variable must fail");
+			return result.failure;
+		};
+		const pasted = fail(`//h/:_authToken=${ref(SECRET)}`, {});
+		assert.notInclude(renderings(pasted) + pasted.message, SECRET);
+		assert.isUndefined(pasted.variable);
+		assert.include(pasted.message, "//h/:_authToken");
+
+		const expanded = fail(`//${ref("T")}/:_authToken=${ref("UNSET")}`, { T: SECRET });
+		assert.notInclude(renderings(expanded) + expanded.message, SECRET);
+		assert.strictEqual(expanded.key, `//${ref("T")}/:_authToken`);
+		assert.strictEqual(expanded.variable, "UNSET");
+	});
+
+	it("leaves every legitimate value as written (controls)", () => {
+		const settings = {
+			registry: "https://r/@scope/",
+			"@scope:registry": "https://r/",
+			"@port:registry": "https://r.example:8443/@acme/npm/",
+			"@six:registry": "https://[::1]:4873/a@b",
+			"@quoted:registry": "'https://r.example:8443/'",
+			"@note:registry": "https://r.example:8443",
+			email: "me@example.com",
+			noproxy: "localhost,.corp.example",
+			"//h:4873/:username": "bob",
+			"//my.key:4873/:certfile": "/etc/c.pem",
+			"https-proxy": "http://p.example:3128",
+			"http-proxy": "p.example:3128",
+			"@unset:registry": `https://r:${ref("PORT")}/`,
+			"init-author-name": "A: b",
+		};
+		const text = Object.entries(settings).map(([key, value]) => {
+			const note = key === "@quoted:registry" || key === "@note:registry" ? " # ask me@example.com" : "";
+			return `${key}=${value}${key === "https-proxy" ? " ; ask me@example.com" : note}`;
+		});
+		const c = config([text.join("\n")]);
+		assert.deepStrictEqual(c.settings, settings);
+		assert.deepStrictEqual(c.secrets, {});
+	});
+
+	it("still answers the original proxy and registry credentials (controls)", () => {
+		const c = config([
+			"registry=https://r/\n//r/:_authToken=t\n//my.key:4873/:_authToken=k\n//bare:_authToken=b\nproxy=http://u:pw@p:3128",
+		]);
+		assert.strictEqual(secretOf(c.credentialFor("https://r/x")), "t");
+		assert.strictEqual(secretOf(c.credentialFor("https://my.key:4873/x")), "k");
+		assert.strictEqual(secretOf(c.credentialFor("https://bare/x")), "b");
+		assert.strictEqual(c.transport.proxy === undefined ? "" : Redacted.value(c.transport.proxy), "http://u:pw@p:3128");
+		assert.strictEqual(Redacted.value(Option.getOrThrow(c.proxyFor("https://r/x", {}))), "http://u:pw@p:3128");
+	});
+});
+
+// Each row is what `NpmConfig` answered before it looked for a credential in a malformed value: the source at commit
+// 27fffb0e2 wrote it. None holds one, so looking changes none of them. `proxies` is what npm's and pnpm's rules send
+// each of two URLs through. To write the rows again, or to answer a row added with its `npmrc` alone, run this from the
+// repository root:
+//
+//   mkdir packages/npm/old && git archive 27fffb0e2:packages/npm src | tar -x -C packages/npm/old
+//   node --import tsx packages/npm/__test__/fixtures/credential-free-npmrc.mts packages/npm/old/src/NpmConfig.ts
+//   rm -r packages/npm/old
+describe("NpmConfig leaves a value that holds no credential as it is", () => {
+	const PROXIED = ["https://npm.corp.example/x", "http://localhost:4873/x"];
+	const proxiesOf = (c: NpmConfig): ReadonlyArray<string | null> =>
+		PROXIED.flatMap((url) =>
+			(["npm", "pnpm"] as const).map((packageManager) =>
+				Option.getOrNull(Option.map(c.proxyFor(url, {}, { packageManager }), Redacted.value)),
+			),
+		);
+	const rows: ReadonlyArray<{
+		readonly npmrc: string;
+		readonly settings: Record<string, string>;
+		readonly lists: Record<string, ReadonlyArray<string>>;
+		readonly proxies: ReadonlyArray<string | null>;
+	}> = JSON.parse(readFileSync(new URL("./fixtures/credential-free-npmrc.json", import.meta.url), "utf8"));
+
+	it("has rows", () => {
+		assert.isAbove(rows.length, 200);
+	});
+
+	it.each(rows)("$npmrc", ({ npmrc, settings, lists, proxies }) => {
+		const c = config([npmrc]);
+		assert.deepStrictEqual({ ...c.settings }, settings);
+		assert.deepStrictEqual({ ...c.lists }, lists);
+		assert.deepStrictEqual(proxiesOf(c), proxies);
+	});
+
+	it.each([
+		"noproxy=http://localhost:4873,.corp.example",
+		"noproxy[]=http://localhost:4873,.corp.example",
+		"noproxy[]=http://localhost:4873\nnoproxy[]=.corp.example",
+		"noproxy=.corp.example,http://localhost:4873",
+		"noproxy=http://localhost:*,.corp.example",
+		"noproxy=http://localhost:4873,.corp.example#ask me@x",
+		'noproxy="http://localhost:4873, .corp.example"',
+	])("%s sends a bypassed host direct", (noproxy) => {
+		const c = config([`proxy=http://p:1\n${noproxy}`]);
+		for (const packageManager of ["npm", "pnpm"] as const) {
+			assert.isTrue(Option.isNone(c.proxyFor("https://npm.corp.example/x", {}, { packageManager })), packageManager);
+			assert.isTrue(Option.isSome(c.proxyFor("https://other.example/x", {}, { packageManager })), "control");
+		}
+	});
+
+	it.each([
+		["registry=https://reg.corp#me@x", "https://reg.corp"],
+		['registry="https://reg.corp#me@x"', "https://reg.corp#me@x"],
+		[`registry=https://reg.corp:${ref("PORT?")}/`, "https://reg.corp:/"],
+		["registry=https://reg.corp:/", "https://reg.corp:/"],
+		["registry=http://localhost:4873#me@x", "http://localhost:4873"],
+		['registry="http://localhost:4873#me@x"', "http://localhost:4873#me@x"],
+		["registry=https://verdaccio:/@s/", "https://verdaccio:/@s/"],
+		[`registry=https://verdaccio:${ref("PORT?")}/@s/`, "https://verdaccio:/@s/"],
+	])("%s keeps its host", (npmrc, registry) => {
+		assert.strictEqual(config([npmrc]).registry, registry);
 	});
 });
 

@@ -3,8 +3,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { JournalWatcher } from "@effected/jsonl";
 import { McpHarness } from "@effected/mcp-kit/testing";
-import type { MemoryFileSystemHandle, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Deferred, Effect, Fiber, Layer, Stream } from "effect";
 import { SERVER_INSTRUCTIONS, ServerLayer } from "../../src/server.js";
 import type { PackageToolOptions } from "../../src/tools/package.js";
@@ -15,7 +14,7 @@ const CWD = `${ROOT}/packages/a`;
 
 const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 
-const workspace: MemoryFileSystemSeed = {
+const workspace: MemoryFileSystem.Seed = {
 	[`${ROOT}/package.json`]: JSON.stringify({ name: "root" }),
 	[`${ROOT}/pnpm-workspace.yaml`]: 'packages:\n  - "packages/*"\n',
 	[`${CWD}/package.json`]: JSON.stringify({ name: "@scope/a", version: "1.0.0" }),
@@ -37,7 +36,7 @@ interface ToolResult {
 const resultOf = (response: { readonly result?: unknown }): ToolResult => response.result as ToolResult;
 const textOf = (result: ToolResult): string => result.content?.map((part) => part.text ?? "").join("") ?? "";
 
-const seamsFor = (handle: MemoryFileSystemHandle, overrides: Seams = {}): Seams => ({
+const seamsFor = (handle: MemoryFileSystem.Handle, overrides: Seams = {}): Seams => ({
 	readPackageJson: () => ({ name: "@scope/a", version: "1.0.0", exports: { ".": "./src/index.ts" } }),
 	readTsconfigJsx: () => ({}),
 	writeTsconfig: () => "/fake/tsconfig.json",
@@ -67,7 +66,7 @@ const seamsFor = (handle: MemoryFileSystemHandle, overrides: Seams = {}): Seams 
 
 const serve = (
 	options: {
-		readonly seed?: MemoryFileSystemSeed;
+		readonly seed?: MemoryFileSystem.Seed;
 		readonly cwd?: string;
 		readonly seams?: Seams;
 		readonly tool?: Partial<PackageToolOptions>;

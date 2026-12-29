@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { SchemastoreConfig } from "@effected/schemastore";
 import { SchemaValidator, StoreDocument, ValidationFinding, defineConfig } from "@effected/schemastore";
 import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Path, Result, Schema } from "effect";
@@ -11,7 +10,7 @@ import { SchemaRun } from "../../src/schema/SchemaRun.js";
 import { StepSummary } from "../../src/schema/StepSummary.js";
 
 const base = Path.layer;
-const volume = (seed: MemoryFileSystemSeed = {}) => Layer.merge(base, MemoryFileSystem.layerWith(seed));
+const volume = (seed: MemoryFileSystem.Seed = {}) => Layer.merge(base, MemoryFileSystem.layerWith(seed));
 
 const Fixture = Schema.Struct({ name: Schema.String, port: Schema.Number });
 const Changed = Schema.Struct({ name: Schema.String, port: Schema.Number, host: Schema.String });
@@ -41,7 +40,7 @@ const deps = (config: SchemastoreConfig, overrides: Partial<SchemaRunDeps> = {})
 	...overrides,
 });
 
-const seedConfig: MemoryFileSystemSeed = { [CONFIG_PATH]: "" };
+const seedConfig: MemoryFileSystem.Seed = { [CONFIG_PATH]: "" };
 
 describe("SchemaRun.run", () => {
 	it.effect("deps.discoveryCeiling bounds discovery", () =>

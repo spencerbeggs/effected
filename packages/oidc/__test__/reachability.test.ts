@@ -84,7 +84,7 @@ describe("bundle reachability", () => {
 		// the walker is broken rather than because the edge is absent.
 		assert.deepStrictEqual([...reachableBareImports("Oidc.ts")].sort(), [
 			"@effected/jwt",
-			"@effected/telemetry",
+			"@effected/telemetry/SpanSeal",
 			"effect",
 		]);
 		assert.deepStrictEqual([...reachableBareImports("IdTokenClaims.ts")].sort(), ["@effected/jwt", "effect"]);

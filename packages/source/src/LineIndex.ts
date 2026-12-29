@@ -31,7 +31,7 @@ export type LineBreaks = "lsp" | "lf" | "unicode";
  *
  * @public
  */
-export interface LineIndexOptions {
+export interface Options {
 	/**
 	 * Which characters end a line. Defaults to `"lsp"`: `\n`, `\r\n` and a
 	 * bare `\r`.
@@ -130,39 +130,14 @@ export class LineIndex implements SourceIndex {
 
 	// Plain fields, not parameter properties: Node's type stripping cannot erase those, and a package that depends on
 	// this one must still load its source in a plain `node` child.
-	private constructor(text: string, lineBreaks: LineBreaks, starts: ReadonlyArray<number>) {
+	/**
+	 * Takes a line table that is already built; use {@link LineIndex.make}, which builds it from the text. Nothing
+	 * here checks that `starts` describes `text` under `lineBreaks`.
+	 */
+	constructor(text: string, lineBreaks: LineBreaks, starts: ReadonlyArray<number>) {
 		this.text = text;
 		this.lineBreaks = lineBreaks;
 		this.starts = starts;
-	}
-
-	/**
-	 * Build the line table for `text` with one forward scan.
-	 *
-	 * @param text - The source text.
-	 * @param options - Which characters end a line; see {@link LineIndexOptions}.
-	 * @returns The index.
-	 */
-	static make(text: string, options?: LineIndexOptions): LineIndex {
-		const lineBreaks = options?.lineBreaks ?? "lsp";
-		const starts: number[] = [0];
-		const length = text.length;
-		for (let i = 0; i < length; i++) {
-			const code = text.charCodeAt(i);
-			if (code === LF) {
-				starts.push(i + 1);
-			} else if (code === CR) {
-				if (i + 1 < length && text.charCodeAt(i + 1) === LF) {
-					starts.push(i + 2);
-					i++;
-				} else if (lineBreaks !== "lf") {
-					starts.push(i + 1);
-				}
-			} else if ((code === LS || code === PS) && lineBreaks === "unicode") {
-				starts.push(i + 1);
-			}
-		}
-		return new LineIndex(text, lineBreaks, starts);
 	}
 
 	/** The number of lines, at least `1`. */
@@ -258,7 +233,7 @@ export class LineIndex implements SourceIndex {
 	 * The {@link SourceSpan} (LSP `Range`) of an offset range.
 	 *
 	 * @remarks
-	 * Each end is placed as {@link LineIndex.positionAt} places it, so an end
+	 * Each end is placed as {@link LineIndex.LineIndex.positionAt} places it, so an end
 	 * outside `[0, text.length]` or at the `\n` of a `\r\n` is clamped, and the
 	 * span can be narrower than the range, down to zero width. Two ranges a
 	 * parser reports often clamp: one character at the end of the text
@@ -266,7 +241,7 @@ export class LineIndex implements SourceIndex {
 	 * `\r` of a `\r\n`, whose end falls at the `\n`.
 	 *
 	 * The span carries no flag, because it is an LSP `Range` and has no room
-	 * for one. The clamp is observable through {@link LineIndex.rangeOf}
+	 * for one. The clamp is observable through {@link LineIndex.LineIndex.rangeOf}
 	 * instead: `rangeOf(spanOf(range))` is the range the span actually names,
 	 * and it equals `range` (the same `offset` and `length`) exactly when
 	 * neither end was clamped. A caller that must not show a zero-width span
@@ -297,7 +272,7 @@ export class LineIndex implements SourceIndex {
 
 	/**
 	 * The {@link SourceRange} of a {@link SourceSpan}, after each position is
-	 * clamped as {@link LineIndex.offsetAt} clamps it.
+	 * clamped as {@link LineIndex.LineIndex.offsetAt} clamps it.
 	 *
 	 * @param span - The span; `end` must not precede `start`.
 	 * @returns The offset and length.
@@ -314,11 +289,11 @@ export class LineIndex implements SourceIndex {
 	}
 
 	/**
-	 * The {@link SourceLocation} of a range: the range itself, unchanged,
+	 * The {@link SourceDiagnostic.SourceLocation} of a range: the range itself, unchanged,
 	 * with the position of its start. The shape a diagnostic carries.
 	 *
 	 * @param range - The range; its `length` must be a non-negative integer,
-	 *   as {@link LineIndex.spanOf} requires.
+	 *   as {@link LineIndex.LineIndex.spanOf} requires.
 	 * @returns `offset`, `length`, `line` and `character`.
 	 */
 	locationOf(range: SourceRange): SourceLocation {
@@ -346,4 +321,35 @@ export class LineIndex implements SourceIndex {
 		requireInteger("line", line);
 		return clamp(line, 0, this.starts.length - 1);
 	}
+}
+
+/**
+ * Build the line table for `text` with one forward scan.
+ *
+ * @param text - The source text.
+ * @param options - Which characters end a line; see {@link Options}.
+ * @returns The index.
+ *
+ * @public
+ */
+export function make(text: string, options?: Options): LineIndex {
+	const lineBreaks = options?.lineBreaks ?? "lsp";
+	const starts: number[] = [0];
+	const length = text.length;
+	for (let i = 0; i < length; i++) {
+		const code = text.charCodeAt(i);
+		if (code === LF) {
+			starts.push(i + 1);
+		} else if (code === CR) {
+			if (i + 1 < length && text.charCodeAt(i + 1) === LF) {
+				starts.push(i + 2);
+				i++;
+			} else if (lineBreaks !== "lf") {
+				starts.push(i + 1);
+			}
+		} else if ((code === LS || code === PS) && lineBreaks === "unicode") {
+			starts.push(i + 1);
+		}
+	}
+	return new LineIndex(text, lineBreaks, starts);
 }

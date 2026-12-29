@@ -1,4 +1,4 @@
-import { catchCauseAlways, mapCauseValues, unveil, unveiled, veil } from "@effected/telemetry";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import type * as Cause from "effect/Cause";
 import type * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
@@ -111,13 +111,13 @@ export class OutputVeil {
 	static readonly veil = (
 		standIn: (error: unknown) => unknown = commandStandIn,
 	): (<A, E, R>(self: Effect.Effect<A, E, R>, ...args: ReadonlyArray<unknown>) => Effect.Effect<A, E, R>) =>
-		veil(standIn);
+		SpanVeil.veil(standIn);
 
 	/**
 	 * Applied outside a span: the real success value, failures and defects back in place of the
 	 * {@link OutputVeil.veil}ed ones.
 	 */
-	static readonly unveil: <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R> = unveil;
+	static readonly unveil: <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R> = SpanVeil.unveil;
 
 	/**
 	 * `f` with {@link OutputVeil.unveil} applied to every effect it returns: the outside of an `Effect.fn` whose inside
@@ -125,7 +125,7 @@ export class OutputVeil {
 	 */
 	static readonly unveiled: <Args extends ReadonlyArray<unknown>, A, E, R>(
 		f: (...args: Args) => Effect.Effect<A, E, R>,
-	) => (...args: Args) => Effect.Effect<A, E, R> = unveiled;
+	) => (...args: Args) => Effect.Effect<A, E, R> = SpanVeil.unveiled;
 
 	/**
 	 * The failure a span may see in place of `error`: for a `CommandFailedError` or `CommandOutputError`, an error of
@@ -167,7 +167,7 @@ export class OutputVeil {
 	 * ```
 	 */
 	static readonly commandStandInCause: <E>(cause: Cause.Cause<E>) => Cause.Cause<E> = (cause) =>
-		mapCauseValues(cause, commandStandIn);
+		SpanVeil.mapCauseValues(cause, commandStandIn);
 
 	/**
 	 * `Effect.catchCause` whose handler cannot be skipped: `f` runs with the cause of every failure of `self`, even when
@@ -214,5 +214,5 @@ export class OutputVeil {
 			self: Effect.Effect<A, E, R>,
 			f: (cause: Cause.Cause<E>) => Effect.Effect<B, E2, R2>,
 		): Effect.Effect<A | B, E2, R | R2>;
-	} = dual(2, catchCauseAlways);
+	} = dual(2, SpanVeil.catchCauseAlways);
 }

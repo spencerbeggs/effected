@@ -2,15 +2,14 @@
 // of two creators of one path the second loses and no reader sees a partly written file.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, PlatformError, Result } from "effect";
 import { AtomicFile } from "../src/index.js";
 
 const TARGET = "/work/settle.lock";
-const WORK: MemoryFileSystemSeed = { "/work": MemoryFileSystem.directory() };
+const WORK: MemoryFileSystem.Seed = { "/work": MemoryFileSystem.directory() };
 
-const seeded = (seed: MemoryFileSystemSeed, faults?: MemoryFileSystemFaultsFactory) =>
+const seeded = (seed: MemoryFileSystem.Seed, faults?: MemoryFileSystem.FaultsFactory) =>
 	MemoryFileSystem.layerWithPath(seed, faults === undefined ? {} : { faults });
 
 const failure = (method: string, tag: PlatformError.SystemErrorTag = "PermissionDenied") =>
@@ -159,7 +158,7 @@ describe("AtomicFile.create", () => {
 
 	describe("each step names itself and keeps its cause", () => {
 		const cases: ReadonlyArray<
-			readonly [AtomicFile.CreateStep, (error: PlatformError.PlatformError) => MemoryFileSystemFaultsFactory]
+			readonly [AtomicFile.CreateStep, (error: PlatformError.PlatformError) => MemoryFileSystem.FaultsFactory]
 		> = [
 			["open", (error) => () => ({ open: () => Effect.fail(error) })],
 			[

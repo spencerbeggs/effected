@@ -1,4 +1,4 @@
-// The call recorder (#1471): `MemoryFileSystem.recorder()` is a full spy map
+// The call recorder (#1471): `MemoryFileSystem.makeRecorder()` is a full spy map
 // that appends every member call and its path arguments to one trace, and
 // `makeSpied` / `layerSpied` hang spies on ANY FileSystem. The real-disk run
 // is integration/recorder.int.test.ts.
@@ -6,13 +6,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { Scope } from "effect";
 import { Effect, FileSystem, Layer, PathFilter, Stream } from "effect";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const seeded = { "/repo/a.txt": "a", "/repo/secret.txt": "s", "/repo/dir/b.txt": "b" };
 
-describe("MemoryFileSystem.recorder", () => {
+describe("MemoryFileSystem.makeRecorder", () => {
 	it.effect("records the member, its real arguments and its path", () => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			yield* fs.stat("/repo/a.txt");
@@ -33,7 +33,7 @@ describe("MemoryFileSystem.recorder", () => {
 	});
 
 	it.effect("names both paths of a two-path member, glob's root, and a temp directory's parent", () => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			yield* fs.rename("/repo/a.txt", "/repo/c.txt");
@@ -58,7 +58,7 @@ describe("MemoryFileSystem.recorder", () => {
 	});
 
 	it.effect("a derived member records itself, then the core member it runs through", () => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			yield* fs.readFileString("/repo/a.txt");
@@ -71,7 +71,7 @@ describe("MemoryFileSystem.recorder", () => {
 	});
 
 	it.effect("records a failing call too: a trace shows what was attempted", () => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const error = yield* Effect.flip(fs.stat("/repo/missing"));
@@ -81,7 +81,7 @@ describe("MemoryFileSystem.recorder", () => {
 	});
 
 	it.effect("paths filters by member; calls is a copy; clear forgets", () => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			yield* fs.stat("/repo/a.txt");
@@ -103,7 +103,7 @@ describe("MemoryFileSystem.recorder", () => {
 describe("MemoryFileSystem.makeSpied / layerSpied", () => {
 	it.effect("makeSpied observes any FileSystem and still performs the call", () =>
 		Effect.gen(function* () {
-			const recorder = MemoryFileSystem.recorder();
+			const recorder = MemoryFileSystem.makeRecorder();
 			const base = yield* MemoryFileSystem.makeWith(seeded);
 			const fs = MemoryFileSystem.makeSpied(base, recorder.spies);
 			yield* fs.writeFileString("/repo/w.txt", "w");
@@ -114,7 +114,7 @@ describe("MemoryFileSystem.makeSpied / layerSpied", () => {
 
 	it.effect("every function-valued member is intercepted and has a recorder spy", () =>
 		Effect.gen(function* () {
-			const recorder = MemoryFileSystem.recorder();
+			const recorder = MemoryFileSystem.makeRecorder();
 			const base = yield* MemoryFileSystem.makeWith(seeded);
 			const fs = MemoryFileSystem.makeSpied(base, recorder.spies);
 			const members = Object.keys(base).filter(
@@ -139,7 +139,7 @@ describe("MemoryFileSystem.makeSpied / layerSpied", () => {
 	});
 
 	it.effect("layerSpied decorates the FileSystem provided beneath it", () => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		const Spied = MemoryFileSystem.layerSpied(recorder.spies).pipe(Layer.provide(MemoryFileSystem.layerWith(seeded)));
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
@@ -161,7 +161,7 @@ describe("what layerSpied records for one call", () => {
 		"/r/link": MemoryFileSystem.symlink("sub"),
 	};
 	const traceOf = (program: (fs: FileSystem.FileSystem) => Effect.Effect<unknown, unknown, Scope.Scope>) => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		const Spied = MemoryFileSystem.layerSpied(recorder.spies).pipe(Layer.provide(MemoryFileSystem.layerWith(tree)));
 		return Effect.gen(function* () {
 			yield* program(yield* FileSystem.FileSystem);

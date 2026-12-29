@@ -1,5 +1,5 @@
 import { ErrorText } from "@effected/kit";
-import type { LineOverflow } from "@effected/source";
+import type * as LineSplitter from "@effected/source/LineSplitter";
 import { McpProtocol } from "effect/ai";
 import type * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
@@ -441,7 +441,7 @@ export class McpHarness {
 			};
 			// A line past core's stdio frame cap is never held whole: it arrives as one overflow, routed as a line that is
 			// not JSON-RPC (a defect of the pending waits under strictStdout, dropped otherwise).
-			const routeOverflow = (overflow: LineOverflow): Effect.Effect<void> =>
+			const routeOverflow = (overflow: LineSplitter.LineOverflow): Effect.Effect<void> =>
 				strictStdout ? Effect.asVoid(Deferred.die(corrupt, new Error(overflowMessage(overflow)))) : Effect.void;
 			const router = yield* Stream.fromQueue(stdout).pipe(
 				Stream.map((chunk) => (typeof chunk === "string" ? chunk : stdoutDecoder.decode(chunk, { stream: true }))),

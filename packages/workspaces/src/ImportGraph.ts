@@ -1,5 +1,5 @@
 import { GlobSet } from "@effected/glob";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -570,7 +570,7 @@ export class ImportGraph {
 			offences: offences.sort(byPosition),
 			specifiers: [...specifiers].sort(byCodeUnit),
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Check every workspace package's runtime sources for imports its own
@@ -686,5 +686,5 @@ export class ImportGraph {
 				(a, b) => byCodeUnit(a.package, b.package) || byCodeUnit(a.file, b.file) || byPosition(a, b),
 			),
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

@@ -2,7 +2,7 @@
 // memfs is POSIX on every host, so the paths it hands back are joined the POSIX way.
 import { join } from "node:path/posix";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect } from "effect";
 import { buildTsdocConfig, writeTsdocConfig } from "../../src/meta/tsdoc-config.js";
 

@@ -1,6 +1,6 @@
 import { win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { ConfigProvider, Effect, Layer, Path } from "effect";
 import { UserDirectories } from "effect/persistence";
 import type { XdgPlatform } from "../src/index.js";

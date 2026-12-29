@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T02:19:23Z
 x-okfit-integrity:
   generated:
-    body: de471f618fb48fc6
+    body: fb901938e3b659a5
 ---
 
 # @effected/commands
@@ -547,7 +547,7 @@ versions are masked as `***` in the span's copy, since each was read out of
 what a probe printed. The span still covers the whole run and still ends as a
 failure. The caller owns its own spans and logs once it holds the output.
 
-The mechanism is `veil` from [`@effected/telemetry`](telemetry.md): inside the span the real value is parked
+The mechanism is `SpanVeil.veil` from [`@effected/telemetry`](telemetry.md): inside the span the real value is parked
 in a module-private `WeakMap` keyed by the token or stand-in, and outside the
 span it is swapped back, so nothing reachable from the exit points to it. It
 was chosen over stripping fields from the error because the caller's result
@@ -604,7 +604,7 @@ So a dying finalizer, a child a foreign signal ended and a pending
 interruption together used to skip both `catchCause`s and hand the carrier,
 with the child's stdout on it, to the span and the caller (found by
 `@savvy-web/silk-action`). `classify` and the veil now map in
-`catchCauseAlways` (`@effected/telemetry`): `uninterruptibleMask` with the work
+`SpanVeil.catchCauseAlways` (`@effected/telemetry`): `uninterruptibleMask` with the work
 restored and only the pure mapping uninterruptible. The two must move
 together: a guarded `classify` under an unguarded veil hands the span the
 classified error, output and all. The unveil stays an ordinary `catchCause`,
@@ -624,7 +624,7 @@ interruption that ends a running child is a different scenario: the run never
 fails, and the span and the caller both end `Interrupt` alone. Neither holds
 output (`Run.finalizer.test.ts` pins both).
 
-`OutputVeil.catchCauseAlways` is `catchCauseAlways` made public, in dual form
+`OutputVeil.catchCauseAlways` is `SpanVeil.catchCauseAlways` made public, in dual form
 and with a handler that may also succeed, for a caller whose own mapping of a
 cause must run. It is the only form that replaces the cause. `Effect.onExit`
 and `Effect.onError` always run, but they observe: the effect keeps its own
@@ -645,7 +645,7 @@ is a reading of core plus a sweep of 180 interruption points in
 between the two (an `ensuring` or `onExit` finalizer, a scope closing), an
 interruption that arrives there is pending when the failure leaves it: the
 plain handler is skipped with the real error, streams included, still in the
-cause, and `catchCauseAlways` maps it. The same test file pins both.
+cause, and `SpanVeil.catchCauseAlways` maps it. The same test file pins both.
 
 So an `Interrupt` reason in a caller's cause does not mean the errors beside
 it are stand-ins: an interruption after the un-veiling leaves a command error
@@ -653,12 +653,12 @@ that arrived as a defect in place beside it (a typed failure is dropped only
 when the interruption skips a recovery handler). A caller that records causes
 maps them regardless. `OutputVeil.commandStandInCause` is the public
 cause-level mapping (every `Fail` and `Die` through `commandStandIn`, kinds
-and annotations kept, interrupts passed), built on the private
-`mapCauseValues`, for a caller that logs or records defects.
+and annotations kept, interrupts passed), built on
+`SpanVeil.mapCauseValues`, for a caller that logs or records defects.
 
 `OutputVeil` is the public form of the same mechanism, for a span outside this
-package that encloses a command call: `veil(standIn)` inside the span,
-`unveil` or `unveiled` outside it, and `commandStandIn` for a wrapper error
+package that encloses a command call: `OutputVeil.veil(standIn)` inside the span,
+`OutputVeil.unveil` or `OutputVeil.unveiled` outside it, and `commandStandIn` for a wrapper error
 that carries a command error as its cause. `@effected/npm`'s `PackagePublish`
 spans and `@effected/workspaces`' catalog, snapshot and `PackedInstall.run`
 spans use it, and inherit the guard: under a pending interruption their own
@@ -669,14 +669,14 @@ is applied to: an error that carries output by design still reaches every span
 above one that veils it, so each enclosing span applies its own. The
 packages that veil their own spans without importing `OutputVeil` (`git`,
 `github-actions`, `lsp`, `npm`, `package-json`, `bundler`, `http`) take the same
-`veil` from `@effected/telemetry`; `effected.npm.Manifest.resolve` is veiled that way, with
+`SpanVeil.veil` from `@effected/telemetry`; `effected.npm.Manifest.resolve` is veiled that way, with
 `CatalogResolver.standIn` as its stand-in.
 
 Two traps when writing a stand-in or applying a veil. A `Schema.TaggedError`'s
 `cause` is non-enumerable, so a stand-in built with `{ ...error }` silently
 drops it and keeps every field you meant to drop; list the fields you keep,
 as every stand-in in the kit does. And passing a generic `Effect.fn` to
-`unveiled` with the veil as its last argument loses the function's type
+`SpanVeil.unveiled` with the veil as its last argument loses the function's type
 parameters, so a generic member veils inside its body instead
 (`return yield* veiled(...)`), as `GitFixture.recordSpawns` does.
 
@@ -1382,5 +1382,5 @@ spell the name in backticks.
     — each documented limit, over Node's own loader.
 [^local-exec-ts]: `packages/commands/src/LocalExec.ts` — `LocalExec.parse`
     and the alias table.
-[^veil-ts]: `packages/telemetry/src/SpanVeil.ts` — `veil`, `unveil` and
+[^veil-ts]: `packages/telemetry/src/SpanVeil.ts` — `SpanVeil.veil`, `SpanVeil.unveil` and
     the `WeakMap` holding the real values.

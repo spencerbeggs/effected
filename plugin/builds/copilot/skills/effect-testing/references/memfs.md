@@ -18,11 +18,11 @@ assertion runs, how to fault it, and the traps that make a memfs test lie.
 | A failure mid-run | `options.faults` on any seeded constructor; `handle.withFaults` for the ports |
 | Count or record calls without changing them | `options.spies` — void observers that always delegate |
 | Fail writes (or reads) on an opened handle | an `open` fault in factory form returning `MemoryFileSystem.wrapFile(file, overrides)` |
-| A path that changes between two calls, such as a file that becomes a link | `MemoryFileSystem.interleave(run, { path })` as the fault of the call it must land beside |
+| A path that changes between two calls, such as a file that becomes a link | `MemoryFileSystem.makeInterleave(run, { path })` as the fault of the call it must land beside |
 | Drive watch events yourself | `watchEvents: "manual"` on `makeHandle`/`makeSync`, then `handle.emit(path, event)`; `handle.watcherCount()` |
 | A port driven by a win32 path implementation | `syncFileSystem(volume, { pathStyle: "win32" })` (or `promisesFileSystem`); seed under `/C:/…` |
 | The code also needs `Path` | `MemoryFileSystem.layerWithPath(seed, options)` — `layerWith` plus core's `Path.layer` |
-| Code must read the REAL disk under `Effect.runSync` | `NodeSyncFileSystem.layer` from `@effected/memfs/node-sync` — production code, not a double |
+| Code must read the REAL disk under `Effect.runSync` | `NodeSyncFileSystem.layer` from `@effected/memfs/node` — production code, not a double |
 
 Every memory layer (`layer`, `layerWith`, `handle.layer`) publishes
 `MemoryFileSystem.Volume` beside `FileSystem`, so there is no separate
@@ -303,7 +303,7 @@ Never hand-throw `Object.assign(new Error(...), { code })` from a port stub:
 
 ## Recording, holding and forbidding calls
 
-**A recording layer is two calls.** `MemoryFileSystem.recorder()` is a spy on
+**A recording layer is two calls.** `MemoryFileSystem.makeRecorder()` is a spy on
 every member that keeps `{ method, args, paths }` per execution; hang its
 `spies` on the filesystem with `layerWith(seed, { spies: recorder.spies })`, or
 `MemoryFileSystem.layerSpied(recorder.spies)` over any other `FileSystem` (the
@@ -312,7 +312,7 @@ pass `MemoryFileSystem.spiesWith((method, paths, args) => …)` in the same
 place. Write no recording wrapper of your own.
 
 Read `recorder.calls` after the run, and never destructure it: it is a getter
-that answers a copy, so `const { calls, spies } = MemoryFileSystem.recorder()`
+that answers a copy, so `const { calls, spies } = MemoryFileSystem.makeRecorder()`
 keeps the empty list from before the first call, and an assertion that
 something was *not* called then passes whatever the code did.
 
@@ -330,7 +330,7 @@ records itself alone, whatever the implementation does beneath it.
 | `glob(pattern, { root })` | `glob pattern root`, then a `readDirectoryEntries` per directory it lists and a `stat` per symbolic link it meets |
 | `copy`, `realPath`, `makeTempDirectoryScoped`, … | the member alone; a scoped temp directory's removal at scope close is no `remove` |
 
-**Hold a call mid-flight with `MemoryFileSystem.gate`**, never a count of
+**Hold a call mid-flight with `MemoryFileSystem.makeGate`**, never a count of
 `Effect.yieldNow` turns or a faulted `Effect.sleep`. A gate is a fault value:
 register it under the member to hold, and a matching call completes
 `gate.arrived`, waits for `gate.release`, then runs the real member. Options
@@ -348,7 +348,7 @@ import { MemoryFileSystem } from "@effected/memfs";
 import { Deferred, Effect, Fiber, FileSystem } from "effect";
 
 it.effect("the second read does not wait for the first", () => {
-  const gate = MemoryFileSystem.gate({ path: "/repo/a.txt" });
+  const gate = MemoryFileSystem.makeGate({ path: "/repo/a.txt" });
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const first = yield* Effect.forkChild(fs.readFileString("/repo/a.txt"));
@@ -383,7 +383,7 @@ path, so a floor on it cannot show that each of several callers reached
 it. `gate.callsTo(path)` counts one path's calls. Both are live, so read
 one before and after each event to show that the event added at least
 one. For the order or arguments of the calls, keep
-`MemoryFileSystem.recorder()` beside the gate.
+`MemoryFileSystem.makeRecorder()` beside the gate.
 
 An empty `arrivedWhileHolding` proves "the second call did not start while the
 first was held" only if the second call ran before the release. A plain
@@ -398,7 +398,7 @@ import { MemoryFileSystem } from "@effected/memfs";
 import { Deferred, Effect, Fiber, FileSystem, Semaphore } from "effect";
 
 it.effect("two lookups never overlap", () => {
-  const gate = MemoryFileSystem.gate({ times: 1 });
+  const gate = MemoryFileSystem.makeGate({ times: 1 });
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const lock = yield* Semaphore.make(1);
@@ -421,7 +421,7 @@ notes map `Fiber.poll` to it). Wrap it in `Effect.sync` when the read must be
 sequenced as an effect. For work you did not fork yourself, complete a
 `Deferred` where it ends and read `Deferred.isDone`.
 
-**Change a path between two calls with `MemoryFileSystem.interleave`**, for
+**Change a path between two calls with `MemoryFileSystem.makeInterleave`**, for
 code that checks a path and then uses it. It is a fault value too: register it
 under the call the change must land beside. `at: "before"` (the default) lands
 it after everything the code did earlier, so the call itself meets the change,
@@ -434,7 +434,7 @@ import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, FileSystem } from "effect";
 
 it.effect("a link swapped in after the check is what gets read", () => {
-  const swap = MemoryFileSystem.interleave(
+  const swap = MemoryFileSystem.makeInterleave(
     (fs) => fs.remove("/root/a.md").pipe(Effect.andThen(fs.symlink("/outside/a.md", "/root/a.md"))),
     { path: "/root/a.md" },
   );
@@ -461,13 +461,13 @@ that opens the same path more than once. Over a real directory, hang it on the n
 `run` use the host's own `fs` if that is simpler:
 `MemoryFileSystem.layerFaulty({ rename: swap }).pipe(Layer.provide(NodeFileSystem.layer))`.
 
-**Arm the change at a point in the program with `MemoryFileSystem.marker()`**
+**Arm the change at a point in the program with `MemoryFileSystem.makeMarker()`**
 when it belongs after a phase ("right after the plan") and the test cannot name
 the call that comes next. Never count calls across members with a `when`.
 
 ```ts
-const planned = MemoryFileSystem.marker();
-const swap = MemoryFileSystem.interleave(change, { after: { marker: planned } });
+const planned = MemoryFileSystem.makeMarker();
+const swap = MemoryFileSystem.makeInterleave(change, { after: { marker: planned } });
 const layer = MemoryFileSystem.layerWith(seed, { faults: MemoryFileSystem.onEveryCall(swap) });
 ```
 
@@ -652,8 +652,10 @@ provided. Two shapes follow:
   `Effect.ensuring`. Assert on the file existing at the expected path, not on
   an echoed option.
 
-`@effected/memfs/node-sync` is the one module that touches the real disk: a
-read-only synchronous `FileSystem` whose read members agree with
+`@effected/memfs/node` is the one entry that touches the real disk. Its
+`NodeDirectorySeed.read(directory, options?)` copies a real fixture directory
+into a `MemoryFileSystem.Seed` for `layerWith` or `makeSync`. Its
+`NodeSyncFileSystem` is a read-only synchronous `FileSystem` whose read members agree with
 `NodeFileSystem` value for value, and whose every other member is a **defect**,
 not a typed failure — a program that tries to write under it has a wiring bug.
 Its `exists` derives from `access`, as core's does: only `NotFound` answers

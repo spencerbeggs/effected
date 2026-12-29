@@ -1,6 +1,6 @@
 // KIT EXTENSION (ports, errno fidelity). The synchronous path resolver behind
 // the `node:fs` ports, and node's JS `realpath` walk, over any LITERAL tree:
-// the inspection view (`MemoryFileSystemVolume`), or the engine's own state.
+// the inspection view (`MemoryFileSystem.Volume`), or the engine's own state.
 // Nothing here follows a link it was not asked to; `lstat` and `readLink` are
 // literal, and every link is followed by this module.
 

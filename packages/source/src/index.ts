@@ -6,7 +6,7 @@
  * terminators by default; {@link SourceIndex} is its public surface as a
  * structural interface, the type to name in a signature so that two
  * installed copies of this package interoperate. {@link SourcePosition}, {@link SourceRange},
- * {@link SourceSpan}, {@link SourceLocation} and {@link SourceDiagnostic} are
+ * {@link SourceSpan} and {@link SourceDiagnostic} (with its location) are
  * the structural shapes the kit's format packages already share, so a
  * consumer can be written once over any of them. {@link LineDiff} is a pure
  * line diff grouped into unified-diff hunks. {@link EditDistance} is a pure
@@ -20,29 +20,27 @@
  * @packageDocumentation
  */
 
-export { ByteOrderMark, type ByteOrderMarkSplit } from "./ByteOrderMark.js";
-export { EditDistance, type EditDistanceSuggestOptions } from "./EditDistance.js";
-export {
-	LineDiff,
-	type LineDiffHunk,
-	type LineDiffLine,
-	type LineDiffOptions,
-} from "./LineDiff.js";
-export { type DocumentLineEnding, LineEnding } from "./LineEnding.js";
-export { type LineBreaks, LineIndex, type LineIndexOptions } from "./LineIndex.js";
-export {
-	type ChunkSplitter,
-	type LineNotUtf8,
-	type LineOverflow,
-	LineSplitter,
-	type LineSplitterOptions,
-	type LineSplitterReportOptions,
-	type LineSplitterStrictOptions,
-	type LineSplitterTruncateOptions,
-} from "./LineSplitter.js";
-export type { SourceDiagnostic, SourceLocation } from "./SourceDiagnostic.js";
-export type { SourceIndex } from "./SourceIndex.js";
-export type { SourcePosition } from "./SourcePosition.js";
-export type { SourceRange } from "./SourceRange.js";
-export type { SourceSpan } from "./SourceSpan.js";
-export { TerminalText } from "./TerminalText.js";
+/** The UTF-8 byte-order mark, over decoded text and over bytes. */
+export * as ByteOrderMark from "./ByteOrderMark.js";
+/** Levenshtein edit distance and the "did you mean" list. */
+export * as EditDistance from "./EditDistance.js";
+/** A pure line diff, grouped into unified-diff hunks. */
+export * as LineDiff from "./LineDiff.js";
+/** The line ending of a whole document: detect it, normalize it and apply it. */
+export * as LineEnding from "./LineEnding.js";
+/** A line table over one text: offset to line and character, and back. */
+export * as LineIndex from "./LineIndex.js";
+/** A bounded line splitter over the chunks of a stream. */
+export * as LineSplitter from "./LineSplitter.js";
+/** The shape of a diagnostic about a source text, and of its location. */
+export * as SourceDiagnostic from "./SourceDiagnostic.js";
+/** The public surface of a line index, as a structural interface. */
+export * as SourceIndex from "./SourceIndex.js";
+/** A zero-based line and character, the shape of an LSP `Position`. */
+export * as SourcePosition from "./SourcePosition.js";
+/** A start offset and a length in UTF-16 code units. */
+export * as SourceRange from "./SourceRange.js";
+/** Two positions, the shape of an LSP `Range`. */
+export * as SourceSpan from "./SourceSpan.js";
+/** The characters that are unsafe to print in text from another party. */
+export * as TerminalText from "./TerminalText.js";

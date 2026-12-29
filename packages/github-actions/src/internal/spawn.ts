@@ -17,7 +17,7 @@
 // its own exit-code policy (the cache tolerates `tar -k`'s exit 1) and maps
 // the `PlatformError` into its own error class.
 
-import { observeExit, observeSpawn } from "@effected/telemetry";
+import * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type * as PlatformError from "effect/PlatformError";
@@ -43,9 +43,9 @@ export const spawnOnce = (
 	Effect.scoped(
 		Effect.gen(function* () {
 			const start = yield* Clock.currentTimeNanos;
-			const handle = yield* observeSpawn(spawns, spawner.spawn(command));
+			const handle = yield* SpawnMetrics.observeSpawn(spawns, spawner.spawn(command));
 			const output = yield* Stream.mkString(Stream.decodeText(handle.all));
-			const code = yield* observeExit(spawns, handle, start);
+			const code = yield* SpawnMetrics.observeExit(spawns, handle, start);
 			return { output, code };
 		}),
 	);

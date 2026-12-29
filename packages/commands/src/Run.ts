@@ -1,4 +1,5 @@
-import { catchCauseAlways, mapCauseValues, observeExitStatus, observeSpawn, unveiled, veil } from "@effected/telemetry";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
+import * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
 import * as Clock from "effect/Clock";
 import * as Data from "effect/Data";
 import * as Deferred from "effect/Deferred";
@@ -627,8 +628,8 @@ export const commandStandIn = (error: unknown): unknown => {
 	return error;
 };
 
-/** Applied inside every `Run` span: see `veil` in `@effected/telemetry`. */
-const veiled = veil(commandStandIn);
+/** Applied inside every `Run` span: see `SpanVeil.veil` in `@effected/telemetry`. */
+const veiled = SpanVeil.veil(commandStandIn);
 
 /** What one drained run produced, stdout in whatever form its collector made. */
 interface Drained<Out> {
@@ -690,7 +691,7 @@ const drain = <Out extends string | Uint8Array>(
 			const grace = killGraceOf(command, options);
 			// The grace backs the spawner's own release too, for an interruption from outside the run.
 			const spawned = grace === undefined ? command : backstopKill(command, grace);
-			const handle = yield* observeSpawn(spawns, spawner.spawn(spawned));
+			const handle = yield* SpawnMetrics.observeSpawn(spawns, spawner.spawn(spawned));
 			const limit = options?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
 			const out = tee === undefined ? handle.stdout : Stream.tapSink(handle.stdout, tee.stdout());
 			const err = tee === undefined ? handle.stderr : Stream.tapSink(handle.stderr, tee.stderr());
@@ -699,7 +700,7 @@ const drain = <Out extends string | Uint8Array>(
 			// buffer fills — the child blocks writing to a full pipe while the
 			// reader that would drain it is still waiting on the other stream.
 			const work = Effect.all(
-				[collectStdout(out, limit), collectBounded(err, limit), observeExitStatus(spawns, handle, start)],
+				[collectStdout(out, limit), collectBounded(err, limit), SpawnMetrics.observeExitStatus(spawns, handle, start)],
 				{
 					concurrency: "unbounded",
 				},
@@ -763,9 +764,10 @@ const collectRaw = (
  * no `catch` absorbs the finalizer's defect either way) and would make the exit report a typed failure no `catch` can
  * reach. Any other typed failure is the spawner's and becomes kind `"spawn"`; any other defect is not ours and passes.
  *
- * It maps in an uninterruptible region (`catchCauseAlways`): with an interruption of the caller pending as that
- * finalizer dies, core skips every recovery handler of an interruptible region, and a plain `catchCause` here would let
- * the carrier out. The veil inside the span maps the same way, so the span ends with the classified error's stand-in.
+ * It maps in an uninterruptible region (`SpanVeil.catchCauseAlways`): with an interruption of the caller pending
+ * as that finalizer dies, core skips every recovery handler of an interruptible region, and a plain `catchCause` here
+ * would let the carrier out. The veil inside the span maps the same way, so the span ends with the classified error's
+ * stand-in.
  */
 const classify = <A>(
 	command: ChildProcess.Command,
@@ -773,8 +775,8 @@ const classify = <A>(
 	raw: Effect.Effect<A, RawFailure, ChildProcessSpawner.ChildProcessSpawner>,
 ): Effect.Effect<A, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> => {
 	const classified = classifier(command, options);
-	return catchCauseAlways(raw, (cause) =>
-		Effect.failCause(mapCauseValues<RawFailure, RunCollectError>(cause, classified)),
+	return SpanVeil.catchCauseAlways(raw, (cause) =>
+		Effect.failCause(SpanVeil.mapCauseValues<RawFailure, RunCollectError>(cause, classified)),
 	);
 };
 
@@ -924,7 +926,7 @@ const streamed = (
 		const start = yield* Clock.currentTimeNanos;
 		const grace = killGraceOf(command, options);
 		const spawned = grace === undefined ? command : backstopKill(command, grace);
-		const handle = yield* observeSpawn(spawns, spawner.spawn(spawned));
+		const handle = yield* SpawnMetrics.observeSpawn(spawns, spawner.spawn(spawned));
 		const standard = ChildProcess.isStandardCommand(spawned) ? spawned.options : undefined;
 		const policy: StopPolicy = { killSignal: standard?.killSignal, forceKillAfter: standard?.forceKillAfter, grace };
 		const settled = yield* Ref.make(false);
@@ -933,7 +935,9 @@ const streamed = (
 		/** Stops the child, counting it by how it ended once its status could be read. */
 		const stop = (reason: StopReason): Effect.Effect<Stopped> =>
 			Effect.tap(stopChild(handle, policy, reason), (stopped) =>
-				stopped.status === undefined ? Effect.void : Effect.ignore(observeExitStatus(spawns, handle, start)),
+				stopped.status === undefined
+					? Effect.void
+					: Effect.ignore(SpawnMetrics.observeExitStatus(spawns, handle, start)),
 			);
 		// Added after the spawn, so it runs before the spawner's release: that release only signals, and on native time.
 		yield* Effect.addFinalizer(() =>
@@ -941,7 +945,7 @@ const streamed = (
 				if (!(yield* claim)) return;
 				const running = yield* Effect.catch(handle.isRunning, () => Effect.succeed(true));
 				if (running) yield* stop("closed");
-				else yield* Effect.ignore(observeExitStatus(spawns, handle, start));
+				else yield* Effect.ignore(SpawnMetrics.observeExitStatus(spawns, handle, start));
 			}),
 		);
 		const stopped = yield* Deferred.make<Stopped>();
@@ -983,7 +987,7 @@ const streamed = (
 				const status = yield* handle.exitStatus;
 				// The timeout claimed the child first: the stream is a timeout however the child then ended.
 				if (!(yield* claim)) return yield* deadline;
-				yield* Effect.ignore(observeExitStatus(spawns, handle, start));
+				yield* Effect.ignore(SpawnMetrics.observeExitStatus(spawns, handle, start));
 				const failed = exitError(command, status, options?.redact);
 				if (failed !== undefined) return yield* Effect.fail(failed);
 			}),
@@ -1160,7 +1164,7 @@ export class Run {
 	static readonly collect: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.collect")(function* (command: ChildProcess.Command, options?: RunOptions) {
 			yield* annotate(command);
 			return yield* collectClassified(command, options, undefined);
@@ -1181,13 +1185,14 @@ export class Run {
 	static readonly collectTee: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio> = unveiled(
-		Effect.fn("effected.commands.Run.collectTee")(function* (command: ChildProcess.Command, options?: RunOptions) {
-			yield* annotate(command);
-			const stdio = yield* Stdio.Stdio;
-			return yield* collectClassified(command, options, stdio);
-		}, veiled),
-	);
+	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio> =
+		SpanVeil.unveiled(
+			Effect.fn("effected.commands.Run.collectTee")(function* (command: ChildProcess.Command, options?: RunOptions) {
+				yield* annotate(command);
+				const stdio = yield* Stdio.Stdio;
+				return yield* collectClassified(command, options, stdio);
+			}, veiled),
+		);
 
 	/**
 	 * Runs `command` and resolves with its stdout as raw bytes on a zero exit —
@@ -1217,7 +1222,7 @@ export class Run {
 	static readonly bytes: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<Uint8Array, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+	) => Effect.Effect<Uint8Array, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.bytes")(function* (command: ChildProcess.Command, options?: RunOptions) {
 			yield* annotate(command);
 			const drained = yield* classify(command, options, drain(command, options, undefined, collectBoundedBytes));
@@ -1251,7 +1256,7 @@ export class Run {
 	static readonly text: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<string, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+	) => Effect.Effect<string, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.text")(function* (command: ChildProcess.Command, options?: RunOptions) {
 			yield* annotate(command);
 			const output = yield* collectClassified(command, options, undefined);
@@ -1271,7 +1276,7 @@ export class Run {
 	static readonly lines: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<Array<string>, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+	) => Effect.Effect<Array<string>, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.lines")(function* (command: ChildProcess.Command, options?: RunOptions) {
 			yield* annotate(command);
 			const output = yield* collectClassified(command, options, undefined);
@@ -1301,7 +1306,7 @@ export class Run {
 		command: ChildProcess.Command,
 		schema: Schema.Codec<A, I>,
 		options?: RunOptions,
-	) => Effect.Effect<A, RunJsonError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+	) => Effect.Effect<A, RunJsonError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.json")(function* <A, I>(
 			command: ChildProcess.Command,
 			schema: Schema.Codec<A, I>,
@@ -1367,7 +1372,7 @@ export class Run {
 		command: ChildProcess.Command,
 		schema: Schema.Codec<A, I>,
 		options?: RunOptions,
-	) => Effect.Effect<A, RunJsonLineError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+	) => Effect.Effect<A, RunJsonLineError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.jsonLine")(function* <A, I>(
 			command: ChildProcess.Command,
 			schema: Schema.Codec<A, I>,
@@ -1436,7 +1441,7 @@ export class Run {
 	static readonly exitCode: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<number, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+	) => Effect.Effect<number, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.exitCode")(function* (command: ChildProcess.Command, options?: RunOptions) {
 			yield* annotate(command);
 			const output = yield* collectClassified(command, options, undefined);
@@ -1452,7 +1457,7 @@ export class Run {
 	static readonly succeeds: (
 		command: ChildProcess.Command,
 		options?: RunOptions,
-	) => Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+	) => Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.succeeds")(function* (command: ChildProcess.Command, options?: RunOptions) {
 			yield* annotate(command);
 			return yield* collectClassified(command, options, undefined).pipe(
@@ -1548,27 +1553,28 @@ export class Run {
 	 */
 	static readonly detach: (
 		command: ChildProcess.Command,
-	) => Effect.Effect<ChildProcessSpawner.ProcessId, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
-		Effect.fn("effected.commands.Run.detach")(function* (command: ChildProcess.Command) {
-			yield* annotate(command);
-			return yield* classifySpawn(
-				command,
-				Effect.scoped(
-					Effect.gen(function* () {
-						const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-						const handle = yield* spawner.spawn(ignoringUnset(command, UNREAD));
-						// Order is the whole point of this helper: the Node backend's release
-						// checks an `isReferenced` flag and does NOT kill an unref'd child, so
-						// unref must run BEFORE this scope closes. Reversed, the child dies
-						// with the scope and nothing outlives the process.
-						// `unref` answers with the effect that would re-reference the child. Nothing here wants it.
-						yield* Effect.asVoid(handle.unref);
-						return handle.pid;
-					}),
-				),
-			);
-		}, veiled),
-	);
+	) => Effect.Effect<ChildProcessSpawner.ProcessId, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> =
+		SpanVeil.unveiled(
+			Effect.fn("effected.commands.Run.detach")(function* (command: ChildProcess.Command) {
+				yield* annotate(command);
+				return yield* classifySpawn(
+					command,
+					Effect.scoped(
+						Effect.gen(function* () {
+							const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+							const handle = yield* spawner.spawn(ignoringUnset(command, UNREAD));
+							// Order is the whole point of this helper: the Node backend's release
+							// checks an `isReferenced` flag and does NOT kill an unref'd child, so
+							// unref must run BEFORE this scope closes. Reversed, the child dies
+							// with the scope and nothing outlives the process.
+							// `unref` answers with the effect that would re-reference the child. Nothing here wants it.
+							yield* Effect.asVoid(handle.unref);
+							return handle.pid;
+						}),
+					),
+				);
+			}, veiled),
+		);
 
 	/**
 	 * Starts `command`, reports a failure that comes at once, and otherwise leaves the child running: {@link Run.detach}
@@ -1614,7 +1620,7 @@ export class Run {
 		Option.Option<ChildProcessSpawner.ProcessId>,
 		RunDetachSettledError,
 		ChildProcessSpawner.ChildProcessSpawner
-	> = unveiled(
+	> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.detachSettled")(function* (
 			command: ChildProcess.Command,
 			options: RunDetachSettledOptions,

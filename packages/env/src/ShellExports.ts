@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -551,7 +551,7 @@ export class ShellExports {
 	 */
 	static readonly parse = Effect.fn("effected.env.ShellExports.parse")(
 		(text: string) => Effect.fromResult(ShellExports.parseResult(text)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

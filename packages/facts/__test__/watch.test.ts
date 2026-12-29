@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { FactGraph } from "../src/index.js";
+import * as FactGraph from "../src/FactGraph.js";
 import { failed, failureUsageReason, macrotask, ok, usageReason } from "./utils/factGraph.js";
 
 describe("FactGraph watch", () => {
@@ -214,19 +214,19 @@ describe("FactGraph.label and nodeId with an optional key", () => {
 	});
 });
 
-describe("FactGraph getOrThrow and SourceFamily current", () => {
-	it("getOrThrow gives a fact's value, and throws the FactFailure a failed fact holds", () => {
+describe("FactGraph getUnsafe and SourceFamily current", () => {
+	it("getUnsafe gives a fact's value, and throws the FactError a failed fact holds", () => {
 		const g = FactGraph.make();
 		const a = g.source("a", 1);
 		const strict = g.fact("strict", (read) => {
 			if (read(a) < 0) throw new Error("negative");
 			return read(a) * 2;
 		});
-		assert.strictEqual(g.getOrThrow(strict), 2);
+		assert.strictEqual(g.getUnsafe(strict), 2);
 		g.commit([FactGraph.set(a, -1)]);
 		const held = failed(g.get(strict));
 		try {
-			g.getOrThrow(strict);
+			g.getUnsafe(strict);
 			assert.fail("expected a throw");
 		} catch (error) {
 			// The failure itself, not a wrapper: the one `get` answers.
@@ -237,7 +237,7 @@ describe("FactGraph getOrThrow and SourceFamily current", () => {
 		g.takeLog();
 		let drained: ReadonlyArray<{ readonly name: string }> = [];
 		try {
-			g.getOrThrow(late);
+			g.getUnsafe(late);
 		} catch {
 			// expected
 		} finally {
@@ -247,7 +247,7 @@ describe("FactGraph getOrThrow and SourceFamily current", () => {
 			drained.map((entry) => entry.name),
 			["late"],
 		);
-		const inside = g.fact("inside", () => g.getOrThrow(strict));
+		const inside = g.fact("inside", () => g.getUnsafe(strict));
 		assert.strictEqual(failureUsageReason(failed(g.get(inside))), "get-inside-compute");
 		g.dispose();
 	});

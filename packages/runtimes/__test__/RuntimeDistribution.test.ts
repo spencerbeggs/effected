@@ -612,7 +612,7 @@ describe("module isolation", () => {
 	it("the entry reaches only effect, semver, the span seal, the telemetry keys and the Runtime vocabulary, never the resolution model", () => {
 		assert.deepStrictEqual(reach("distribution.ts"), {
 			files: ["Runtime.ts", "RuntimeDistribution.ts", "distribution.ts", "internal/telemetry.ts"],
-			packages: ["@effected/semver", "@effected/telemetry", "effect"],
+			packages: ["@effected/semver", "@effected/telemetry/SpanSeal", "effect"],
 		});
 	});
 
@@ -621,7 +621,7 @@ describe("module isolation", () => {
 	it("the checksum entry reaches the HTTP metrics alone, never the resolvers, the GitHub client or snapshots", () => {
 		assert.deepStrictEqual(reach("checksum.ts"), {
 			files: ["RuntimeChecksum.ts", "checksum.ts", "internal/metrics.ts", "internal/shownUrl.ts"],
-			packages: ["@effected/crypto", "@effected/http", "@effected/telemetry", "effect", "effect/http"],
+			packages: ["@effected/crypto", "@effected/http", "@effected/telemetry/SpanSeal", "effect", "effect/http"],
 		});
 	});
 });

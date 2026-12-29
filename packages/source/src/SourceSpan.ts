@@ -6,8 +6,8 @@ import type { SourcePosition } from "./SourcePosition.js";
  *
  * @remarks
  * The line-and-character twin of {@link SourceRange}. An LSP server reports
- * and receives this shape; a parser reports offsets. {@link LineIndex.spanOf}
- * and {@link LineIndex.rangeOf} convert between them.
+ * and receives this shape; a parser reports offsets. {@link LineIndex.LineIndex.spanOf}
+ * and {@link LineIndex.LineIndex.rangeOf} convert between them.
  *
  * @public
  */

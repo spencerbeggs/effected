@@ -4,7 +4,7 @@ Two atomic writes, the read that feeds them, a locked read-modify-write over bot
 
 **Design doc:** `@./okf/modules/files.md`, load before changing the choreography or a ruling.
 
-`FileSystem` and `Path` are in `R`. `effect` is the only peer, the two dependencies are the pure `@effected/telemetry` (for `causeMessage`) and `@effected/source` (for `ByteOrderMark`), and there is no `node:` import. `@effected/memfs` is a devDependency for tests. Adopters take this as a regular `workspace:^` dependency.
+`FileSystem` and `Path` are in `R`. `effect` is the only peer, the two dependencies are the pure `@effected/telemetry` (for `CauseMessage.fromUnknown`) and `@effected/source` (for `ByteOrderMark`), and there is no `node:` import. `@effected/memfs` is a devDependency for tests. Adopters take this as a regular `workspace:^` dependency.
 
 ## Module layout
 
@@ -63,7 +63,7 @@ The bodies are in `src/internal/atomicFile/`, with no barrel:
 - **Whole-directory replacement over core `FileSystem` + `Path` in `R`** (normalise root, siblings `.<name>.staging` and `.<name>.old`, clear both leftovers, stage even when empty, write, rename live to `.old`, rename staging to live, remove `.old`). The sibling placement and the two-rename swap are the contract: never remove the live tree in place (a reader would see it half-deleted), and do not move either sibling elsewhere (the renames stop being same-filesystem).
 - **The absence window between the two renames cannot be closed portably**, since POSIX has no atomic directory exchange, so it stays documented.
 - **`syncDirectory` syncs the tree first, then the parent** (#1806). Without it nothing is synced, file content included, so syncing the parent alone could make a tree of empty files durable. Every staged file and directory is synced before the first rename (`write` on failure, `root` untouched). `dirname(target)` holds both renames, so one sync of it after the second covers both, and it must come before `.old` is removed. Its failure is `promote` with `replaced: true`, never `cleanup`, which the TSDoc lets a caller treat as success, and it keeps `.old`.
-- **Its error is the tagged `AtomicDirectoryError`**, as `AtomicFile`'s are tagged. Its `message` reads the cause through `causeMessage` from `@effected/telemetry`, per `okf/conventions/error-standards.md`.
+- **Its error is the tagged `AtomicDirectoryError`**, as `AtomicFile`'s are tagged. Its `message` reads the cause through `CauseMessage.fromUnknown` from `@effected/telemetry`, per `okf/conventions/error-standards.md`.
 - Tests run on `@effected/memfs` with faults on `rename`/`writeFile`/`remove`/`makeDirectory`.
 
 ```bash

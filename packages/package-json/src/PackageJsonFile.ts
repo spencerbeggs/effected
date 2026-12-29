@@ -7,8 +7,8 @@
 
 import * as AtomicFile from "@effected/files/AtomicFile";
 import type { JsoncPath } from "@effected/jsonc";
-import { ByteOrderMark } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -406,7 +406,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 
 			const read = Effect.fn("effected.package_json.PackageJsonFile.read")(function* (target: string) {
 				return yield* Package.decode(yield* readJson(target));
-			}, sealSpan);
+			}, SpanSeal.seal);
 
 			const write = Effect.fn("effected.package_json.PackageJsonFile.write")(function* (
 				target: string,
@@ -415,15 +415,15 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 			) {
 				const { links, confineTo, ...format } = options ?? {};
 				const preserved = yield* withPreservedSource(target, format);
-				yield* writeText(target, ByteOrderMark.restore(pkg.toJsonString(preserved.format), preserved.bom), {
+				yield* writeText(target, ByteOrderMark.restore(pkg.toJsonString(preserved.format), { bom: preserved.bom }), {
 					...(links !== undefined && { links }),
 					...(confineTo !== undefined && { confineTo }),
 				});
-			}, sealSpan);
+			}, SpanSeal.seal);
 
 			const readManifest = Effect.fn("effected.package_json.PackageJsonFile.readManifest")(function* (target: string) {
 				return yield* PackageManifest.decode(yield* readJson(target));
-			}, sealSpan);
+			}, SpanSeal.seal);
 
 			const writeManifest = Effect.fn("effected.package_json.PackageJsonFile.writeManifest")(function* (
 				target: string,
@@ -432,11 +432,15 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 			) {
 				const { links, confineTo, ...format } = options ?? {};
 				const preserved = yield* withPreservedSource(target, format);
-				yield* writeText(target, ByteOrderMark.restore(manifest.toJsonString(preserved.format), preserved.bom), {
-					...(links !== undefined && { links }),
-					...(confineTo !== undefined && { confineTo }),
-				});
-			}, sealSpan);
+				yield* writeText(
+					target,
+					ByteOrderMark.restore(manifest.toJsonString(preserved.format), { bom: preserved.bom }),
+					{
+						...(links !== undefined && { links }),
+						...(confineTo !== undefined && { confineTo }),
+					},
+				);
+			}, SpanSeal.seal);
 
 			const modify = Effect.fn("effected.package_json.PackageJsonFile.modify")(function* (
 				target: string,
@@ -459,10 +463,10 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				// A no-op edit set leaves the bytes alone entirely — no write, no
 				// mtime churn.
 				if (text !== source) {
-					yield* writeText(target, ByteOrderMark.restore(text, bom), writeOptions);
+					yield* writeText(target, ByteOrderMark.restore(text, { bom }), writeOptions);
 				}
 				return text;
-			}, sealSpan);
+			}, SpanSeal.seal);
 
 			return { read, write, readManifest, writeManifest, modify };
 		},
@@ -611,7 +615,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				Effect.catchTag("SchemaError", ({ issue }) => fieldError(field, issue)),
 			),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Every file of the package at `directory` that one of its exported
@@ -769,7 +773,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 			}
 		}
 		return found;
-	}, sealSpan);
+	}, SpanSeal.seal);
 }
 
 /**

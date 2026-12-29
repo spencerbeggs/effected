@@ -1,6 +1,7 @@
 import { GlobSet } from "@effected/glob";
 import { DependencyField } from "@effected/npm";
-import { causeMessage, sealSpan } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Result from "effect/Result";
@@ -38,7 +39,7 @@ export class LayerPolicyError extends Schema.TaggedError<LayerPolicyError>()("La
 				return `The layer policy${at} is not valid JSON`;
 			default: {
 				// The schema issue names every offending key and field; a bare "wrong shape" sends the reader hunting.
-				const detail = causeMessage(this.cause);
+				const detail = CauseMessage.fromUnknown(this.cause);
 				return `The layer policy${at} does not match the LayerPolicy shape${detail === undefined ? "" : `: ${detail}`}`;
 			}
 		}
@@ -124,7 +125,7 @@ export class LayerPolicy extends Schema.Class<LayerPolicy>("LayerPolicy")({
 				),
 			);
 		},
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/** Read, parse and decode the policy file at `path`; `options.allowKeys` is passed to `decode`. */
@@ -141,5 +142,5 @@ export class LayerPolicy extends Schema.Class<LayerPolicy>("LayerPolicy")({
 			catch: (cause) => new LayerPolicyError({ reason: "json", path, cause }),
 		});
 		return yield* LayerPolicy.decode(json, { path, allowKeys: options?.allowKeys });
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

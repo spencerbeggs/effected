@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, Option, Result } from "effect";
 import { AtomicFile, OpenFile } from "../../src/index.js";
 
@@ -130,7 +130,7 @@ describe("a confined read compares the file it opened with the one at the path",
 			it.effect(`readBytes${named}: a file replaced by a rename during ${replaces} of 2 attempts ${answer}`, () =>
 				Effect.gen(function* () {
 					const { root, sub, target } = yield* scene;
-					const save = MemoryFileSystem.interleave(
+					const save = MemoryFileSystem.makeInterleave(
 						() =>
 							Effect.promise(async () => {
 								await writeFile(join(sub, "new"), "saved");

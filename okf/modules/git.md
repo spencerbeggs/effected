@@ -10,10 +10,10 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: eae04fda2cb92f57
+    body: bea2a9c8d86f42db
 ---
 
 # git
@@ -509,7 +509,7 @@ last 2000 characters of `stderr`, or of `detail` when stderr holds no text,
 the same shape as `commands`' `CommandFailedError.messageWithOutput`.
 `SigningFailedError.message` is `could not sign the commit in <cwd>`, with
 the signing program's stderr only through its own `messageWithOutput()`.
-Every member wraps its `Effect.fn` with `veil` from
+Every member wraps its `Effect.fn` with `SpanVeil.veil` from
 [`@effected/telemetry`](telemetry.md): inside the span the success value becomes an empty
 `Withheld` token and each error a stand-in, swapped back outside the span so
 the caller receives the real value and error. `Git.standIn` is that stand-in

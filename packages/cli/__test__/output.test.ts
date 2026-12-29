@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CliInteractive, CliLinks, CliTheme } from "@effected/cli-kit";
 import { Audience, TerminalEnv } from "@effected/env";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Effect, Exit, Layer, Logger, Option, Runtime } from "effect";
 import { TestConsole } from "effect/testing";
 import type { Output } from "../src/commands/output.js";

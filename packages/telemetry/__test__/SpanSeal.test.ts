@@ -4,7 +4,7 @@ import type { CapturedSpan } from "@effected/testing";
 import { SpanCapture } from "@effected/testing";
 import { Cause, Deferred, Effect, Exit, Fiber, Logger, Option, References, Schema, Tracer } from "effect";
 import { TestClock } from "effect/testing";
-import { sealSpan } from "../src/index.js";
+import * as SpanSeal from "../src/SpanSeal.js";
 
 const SECRET = "s3cret-token";
 const value = { token: SECRET };
@@ -27,7 +27,7 @@ const assertSealed = (span: CapturedSpan): void => {
 	assert.notInclude(visible(span), SECRET);
 };
 
-describe("sealSpan keeps the success value from the span and not from the caller", () => {
+describe("SpanSeal.seal keeps the success value from the span and not from the caller", () => {
 	it.effect("control: an unsealed span ends with the value", () =>
 		Effect.gen(function* () {
 			const site = Effect.fn("Site.bare")(function* () {
@@ -46,7 +46,7 @@ describe("sealSpan keeps the success value from the span and not from the caller
 					return id;
 				},
 				(self, id) => Effect.map(self, (seen) => ({ token: SECRET, same: seen === id })),
-				sealSpan,
+				SpanSeal.seal,
 			);
 			const { exit, spans } = yield* SpanCapture.run(site(7));
 			assert.deepStrictEqual(exit, Exit.succeed({ token: SECRET, same: true }));
@@ -57,7 +57,7 @@ describe("sealSpan keeps the success value from the span and not from the caller
 
 	it.effect("over an Effect.fn body that returns an effect", () =>
 		Effect.gen(function* () {
-			const site = Effect.fn("Site.effect")(() => Effect.succeed(value), sealSpan);
+			const site = Effect.fn("Site.effect")(() => Effect.succeed(value), SpanSeal.seal);
 			const { exit, spans } = yield* SpanCapture.run(site());
 			assert.strictEqual(Exit.isSuccess(exit) && exit.value, value);
 			assertSealed(named(spans, "Site.effect"));
@@ -71,7 +71,7 @@ describe("sealSpan keeps the success value from the span and not from the caller
 				self: Effect.Effect<A>,
 			) {
 				return yield* self;
-			}, sealSpan);
+			}, SpanSeal.seal);
 			const { exit, spans } = yield* SpanCapture.run(site(Effect.succeed(value)));
 			assert.strictEqual(Exit.isSuccess(exit) && exit.value.token, SECRET);
 			assertSealed(named(spans, "Site.generic"));
@@ -81,7 +81,7 @@ describe("sealSpan keeps the success value from the span and not from the caller
 	it.effect("over a generic body inside the generator's effect, piped", () =>
 		Effect.gen(function* () {
 			const site = <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-				self.pipe(sealSpan, Effect.withSpan("Site.piped"));
+				self.pipe(SpanSeal.seal, Effect.withSpan("Site.piped"));
 			const { exit, spans } = yield* SpanCapture.run(site(Effect.succeed(value)));
 			assert.strictEqual(Exit.isSuccess(exit) && exit.value, value);
 			assertSealed(named(spans, "Site.piped"));
@@ -93,7 +93,7 @@ describe("sealSpan keeps the success value from the span and not from the caller
 			const { spans } = yield* SpanCapture.run(
 				Effect.scoped(
 					Effect.succeed(value).pipe(
-						sealSpan,
+						SpanSeal.seal,
 						Effect.withSpanScoped("Site.scoped"),
 						Effect.tap(() => TestClock.adjust("1 second")),
 					),
@@ -106,7 +106,7 @@ describe("sealSpan keeps the success value from the span and not from the caller
 	it.effect("one site at a time: a sealed span inside a bare one, and the reverse", () =>
 		Effect.gen(function* () {
 			const inner = Effect.succeed(value).pipe(
-				sealSpan,
+				SpanSeal.seal,
 				Effect.withSpan("Inner.sealed"),
 				Effect.withSpan("Outer.bare"),
 			);
@@ -116,7 +116,7 @@ describe("sealSpan keeps the success value from the span and not from the caller
 
 			const outer = Effect.succeed(value).pipe(
 				Effect.withSpan("Inner.bare"),
-				sealSpan,
+				SpanSeal.seal,
 				Effect.withSpan("Outer.sealed"),
 			);
 			const second = yield* SpanCapture.run(outer);
@@ -130,7 +130,7 @@ describe("sealSpan keeps the success value from the span and not from the caller
 			const site = Effect.fn("Site.many")(function* (n: number) {
 				yield* Effect.yieldNow;
 				return { n, token: SECRET };
-			}, sealSpan);
+			}, SpanSeal.seal);
 			const { exit, spans } = yield* SpanCapture.run(Effect.forEach([1, 2, 3], site, { concurrency: "unbounded" }));
 			assert.deepStrictEqual(exit, Exit.succeed([1, 2, 3].map((n) => ({ n, token: SECRET }))));
 			assert.lengthOf(spans, 3);
@@ -139,13 +139,13 @@ describe("sealSpan keeps the success value from the span and not from the caller
 	);
 });
 
-describe("sealSpan keeps the traced function's parameters", () => {
+describe("SpanSeal.seal keeps the traced function's parameters", () => {
 	it.effect("a body whose parameters are all optional still takes them", () =>
 		Effect.gen(function* () {
 			// The calls are the test: against a pipeable of one parameter, `Effect.fn` infers this function as taking none.
 			const optional = Effect.fn("Probe.optional")(
 				(n?: number, ...rest: ReadonlyArray<number>) => Effect.succeed((n ?? 1) + rest.length),
-				sealSpan,
+				SpanSeal.seal,
 			);
 			assert.strictEqual(yield* optional(), 1);
 			assert.strictEqual(yield* optional(2), 2);
@@ -154,13 +154,13 @@ describe("sealSpan keeps the traced function's parameters", () => {
 	);
 });
 
-describe("sealSpan passes everything that is not a success", () => {
+describe("SpanSeal.seal passes everything that is not a success", () => {
 	class Refused extends Schema.TaggedError<Refused>()("Refused", { detail: Schema.String }) {}
 
 	it.effect("a typed failure is the same error for the span and the caller", () =>
 		Effect.gen(function* () {
 			const refused = Refused.make({ detail: "no" });
-			const { exit, spans } = yield* SpanCapture.run(refused.pipe(sealSpan, Effect.withSpan("Site.fail")));
+			const { exit, spans } = yield* SpanCapture.run(refused.pipe(SpanSeal.seal, Effect.withSpan("Site.fail")));
 			const span = named(spans, "Site.fail");
 			assert.strictEqual(span.outcome, "failure");
 			assert.strictEqual(span.timesEnded, 1);
@@ -174,12 +174,12 @@ describe("sealSpan passes everything that is not a success", () => {
 	it.effect("a defect, and a finalizer that dies beside a failure, keep their whole cause", () =>
 		Effect.gen(function* () {
 			const boom = new Error("boom");
-			const died = yield* SpanCapture.run(Effect.die(boom).pipe(sealSpan, Effect.withSpan("Site.die")));
+			const died = yield* SpanCapture.run(Effect.die(boom).pipe(SpanSeal.seal, Effect.withSpan("Site.die")));
 			assert.strictEqual(named(died.spans, "Site.die").outcome, "defect");
 
 			for (const body of [Effect.succeed(value), Effect.fail("first")]) {
 				const both = yield* SpanCapture.run(
-					body.pipe(Effect.ensuring(Effect.die(boom)), sealSpan, Effect.withSpan("Site.finalizer")),
+					body.pipe(Effect.ensuring(Effect.die(boom)), SpanSeal.seal, Effect.withSpan("Site.finalizer")),
 				);
 				const span = named(both.spans, "Site.finalizer");
 				assert.strictEqual(span.timesEnded, 1);
@@ -203,7 +203,7 @@ describe("sealSpan passes everything that is not a success", () => {
 					const fiber = yield* Effect.forkChild(
 						Deferred.succeed(started, undefined).pipe(
 							Effect.andThen(Effect.never),
-							sealSpan,
+							SpanSeal.seal,
 							Effect.withSpan("Site.interrupt"),
 						),
 					);
@@ -220,7 +220,7 @@ describe("sealSpan passes everything that is not a success", () => {
 	it.effect("an interruption that lands as the span ends still leaves it sealed and ended once", () =>
 		Effect.gen(function* () {
 			const { exit, spans } = yield* SpanCapture.runForked(
-				Effect.succeed(value).pipe(sealSpan, Effect.withSpan("Site.late"), Effect.andThen(Effect.yieldNow)),
+				Effect.succeed(value).pipe(SpanSeal.seal, Effect.withSpan("Site.late"), Effect.andThen(Effect.yieldNow)),
 				{ onEnd: (span, interrupt) => (span.name === "Site.late" ? interrupt() : undefined) },
 			);
 			assert.isTrue(Exit.hasInterrupts(exit));
@@ -229,12 +229,12 @@ describe("sealSpan passes everything that is not a success", () => {
 	);
 });
 
-describe("sealSpan in Effect.useSpan", () => {
+describe("SpanSeal.seal in Effect.useSpan", () => {
 	it.effect("seals the span where the site provides it as the parent", () =>
 		Effect.gen(function* () {
 			const { exit, spans } = yield* SpanCapture.run(
 				Effect.useSpan("Site.used", (span) =>
-					Effect.succeed(value).pipe(sealSpan, Effect.provideService(Tracer.ParentSpan, span)),
+					Effect.succeed(value).pipe(SpanSeal.seal, Effect.provideService(Tracer.ParentSpan, span)),
 				),
 			);
 			assert.deepStrictEqual(exit, Exit.succeed(value));
@@ -243,15 +243,15 @@ describe("sealSpan in Effect.useSpan", () => {
 	);
 });
 
-describe("sealSpan never ends a span", () => {
+describe("SpanSeal.seal never ends a span", () => {
 	// Each site here opened no span of its own, so the span in reach is its caller's.
 	const bare = Effect.fn(function* () {
 		return yield* Effect.succeed(value);
-	}, sealSpan);
+	}, SpanSeal.seal);
 	const sites: ReadonlyArray<readonly [string, Effect.Effect<{ readonly token: string }>]> = [
 		["a bare Effect.fn body", bare()],
-		["an effect with no span", Effect.succeed(value).pipe(sealSpan)],
-		["a useSpan body", Effect.useSpan("Site.used", () => Effect.succeed(value).pipe(sealSpan))],
+		["an effect with no span", Effect.succeed(value).pipe(SpanSeal.seal)],
+		["a useSpan body", Effect.useSpan("Site.used", () => Effect.succeed(value).pipe(SpanSeal.seal))],
 	];
 
 	for (const [name, site] of sites) {
@@ -278,7 +278,7 @@ describe("sealSpan never ends a span", () => {
 		Effect.gen(function* () {
 			const { spans } = yield* SpanCapture.run(
 				Effect.succeed(value).pipe(
-					sealSpan,
+					SpanSeal.seal,
 					Effect.tap(() => Effect.annotateCurrentSpan("late", 1)),
 					Effect.andThen(Effect.fail("after the seal")),
 					Effect.withSpan("Site.after"),
@@ -305,7 +305,7 @@ describe("sealSpan never ends a span", () => {
 				},
 			});
 			yield* TestClock.adjust("2 seconds").pipe(
-				sealSpan,
+				SpanSeal.seal,
 				Effect.andThen(TestClock.adjust("3 seconds")),
 				Effect.withSpan("Site.timed"),
 				Effect.withTracer(tracer),
@@ -326,7 +326,7 @@ describe("sealSpan never ends a span", () => {
 					return span;
 				},
 			});
-			yield* Effect.succeed(value).pipe(sealSpan, Effect.withSpan("Site.statusless"), Effect.withTracer(tracer));
+			yield* Effect.succeed(value).pipe(SpanSeal.seal, Effect.withSpan("Site.statusless"), Effect.withTracer(tracer));
 			assert.deepStrictEqual(received, [Exit.void]);
 		}),
 	);
@@ -338,7 +338,7 @@ describe("sealSpan never ends a span", () => {
 				Effect.gen(function* () {
 					const span = yield* Effect.currentSpan;
 					for (let i = 0; i < 100; i++) {
-						yield* Effect.succeed(value).pipe(sealSpan);
+						yield* Effect.succeed(value).pipe(SpanSeal.seal);
 						seen.add(span.end);
 					}
 					return value;
@@ -350,10 +350,10 @@ describe("sealSpan never ends a span", () => {
 	);
 });
 
-describe("sealSpan with no span to seal", () => {
+describe("SpanSeal.seal with no span to seal", () => {
 	it.effect("answers the value with no span, with tracing disabled and under an external parent", () =>
 		Effect.gen(function* () {
-			const sealed = Effect.succeed(value).pipe(sealSpan);
+			const sealed = Effect.succeed(value).pipe(SpanSeal.seal);
 			const external = Tracer.externalSpan({ spanId: "0123456789abcdef", traceId: "0123456789abcdef0123456789abcdef" });
 			for (const program of [
 				sealed,
@@ -371,7 +371,7 @@ describe("sealSpan with no span to seal", () => {
 		Effect.gen(function* () {
 			const { spans } = yield* SpanCapture.run(
 				Effect.succeed(value).pipe(
-					sealSpan,
+					SpanSeal.seal,
 					Effect.withSpan("Site.off"),
 					Effect.withTracerEnabled(false),
 					Effect.withSpan("Caller"),
@@ -412,7 +412,7 @@ describe("sealSpan with no span to seal", () => {
 				});
 			});
 			const run = (name: string, tracer: Tracer.Tracer) =>
-				Effect.succeed(value).pipe(sealSpan, Effect.withSpan(name), Effect.withTracer(tracer));
+				Effect.succeed(value).pipe(SpanSeal.seal, Effect.withSpan(name), Effect.withTracer(tracer));
 			const seen = yield* Effect.all([
 				run("Site.frozen", frozen),
 				run("Site.frozen.again", frozen),

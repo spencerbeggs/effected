@@ -6,7 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { TestTerminal } from "@effected/cli-kit/testing";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
 import { RunReport } from "@effected/engine/schema";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Effect, Exit, Runtime, Schema } from "effect";
 import { run } from "../../src/main.js";
 import {

@@ -11,7 +11,7 @@
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Result } from "effect";
 import { descendSync } from "../src/DescendSync.js";
 import { skipsHiddenDirectories } from "../src/internal/patternBounds.js";

@@ -1,5 +1,5 @@
 import { assert, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option, Path, PlatformError } from "effect";
 import { TsconfigDiscovery } from "../src/TsconfigDiscovery.js";
 import { fixtureLayer } from "./fixtures.js";

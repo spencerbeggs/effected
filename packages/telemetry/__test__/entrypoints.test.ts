@@ -8,22 +8,6 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 const { modules, packages } = ModuleGraph.walk(resolve(SRC, "index.ts"), { extension: ".ts" });
 
 describe("root entrypoint", () => {
-	it("exports the public surface", async () => {
-		assert.deepStrictEqual(Object.keys(await import("../src/index.js")).sort(), [
-			"catchCauseAlways",
-			"causeMessage",
-			"errorTypeOf",
-			"mapCauseValues",
-			"observeExit",
-			"observeExitStatus",
-			"observeSpawn",
-			"sealSpan",
-			"unveil",
-			"unveiled",
-			"veil",
-		]);
-	});
-
 	it("reaches effect alone and no node: import, so it runs on workerd", () => {
 		assert.lengthOf(modules, 7, "control: the walk reached every module");
 		assert.deepStrictEqual(

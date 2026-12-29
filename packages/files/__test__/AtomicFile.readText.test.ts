@@ -3,8 +3,7 @@
 // byte-identical, where core readFileString drops the mark.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { PlatformError } from "effect";
 import { Effect, Exit, FileSystem } from "effect";
 import { AtomicFile } from "../src/index.js";
@@ -28,7 +27,7 @@ const seeded = (content: Uint8Array) => MemoryFileSystem.layerWithPath({ [TARGET
 const swapBeforeRead = (
 	read: string,
 	swap: (fs: FileSystem.FileSystem) => Effect.Effect<void, PlatformError.PlatformError>,
-): MemoryFileSystemFaults => ({ open: MemoryFileSystem.interleave(swap, { path: read }) });
+): MemoryFileSystem.Faults => ({ open: MemoryFileSystem.makeInterleave(swap, { path: read }) });
 
 describe("AtomicFile.readText", () => {
 	it.effect("keeps a leading BOM in the text and a rewrite is byte-identical", () => {
@@ -149,7 +148,7 @@ describe("AtomicFile.readText with confineTo", () => {
 	const ROOT = "/root";
 	const NESTED = "/root/sub/config.json";
 	const ESCAPE = "/outside/secret.json";
-	const seed: MemoryFileSystemSeed = {
+	const seed: MemoryFileSystem.Seed = {
 		[ESCAPE]: "secret",
 		[ROOT]: MemoryFileSystem.directory(),
 		"/rootling/secret.json": "sibling",
@@ -284,7 +283,7 @@ describe('AtomicFile.readText with links: "resolve"', () => {
 	const ROOT = "/root";
 	const NESTED = "/root/sub/config.json";
 	const ESCAPE = "/outside/secret.json";
-	const seed: MemoryFileSystemSeed = {
+	const seed: MemoryFileSystem.Seed = {
 		[ESCAPE]: "secret",
 		"/outside/config.json": "outside config",
 		"/rootling/secret.json": "sibling",
@@ -426,7 +425,7 @@ describe("AtomicFile.checkReadable", () => {
 	const ROOT = "/root";
 	const NESTED = "/root/sub/config.json";
 	const ESCAPE = "/outside/secret.json";
-	const seed: MemoryFileSystemSeed = {
+	const seed: MemoryFileSystem.Seed = {
 		[ESCAPE]: "secret",
 		"/outside/config.json": "outside config",
 		"/rootling/secret.json": "sibling",
@@ -596,7 +595,7 @@ describe("AtomicFile.checkReadable", () => {
 
 describe("AtomicFile checks place an absent target (wouldResolve)", () => {
 	const ROOT = "/root";
-	const seed: MemoryFileSystemSeed = {
+	const seed: MemoryFileSystem.Seed = {
 		"/root/sub/config.json": "inside",
 		"/root/inner/real.json": "inner",
 		"/root/alias": MemoryFileSystem.symlink("/root/inner"),

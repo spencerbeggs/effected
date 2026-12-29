@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ByteOrderMark } from "../src/index.js";
+import * as ByteOrderMark from "../src/ByteOrderMark.js";
 
 const MARK = "\uFEFF";
 const bytes = (...values: ReadonlyArray<number>) => Uint8Array.from(values);
@@ -24,15 +24,15 @@ describe("ByteOrderMark", () => {
 	it("restores what split took", () => {
 		for (const text of ["", MARK, `${MARK}${MARK}a`, `${MARK}a\r\nb`, "a"]) {
 			const { bom, text: rest } = ByteOrderMark.split(text);
-			assert.strictEqual(ByteOrderMark.restore(rest, bom), text);
+			assert.strictEqual(ByteOrderMark.restore(rest, { bom }), text);
 		}
 	});
 
 	it("knows the UTF-8 bytes, as many as it says", () => {
 		const marked = bytes(0xef, 0xbb, 0xbf, 0x61);
 		assert.isTrue(ByteOrderMark.detectBytes(marked));
-		assert.strictEqual(marked.length - ByteOrderMark.stripBytes(marked).length, ByteOrderMark.byteLength);
-		assert.strictEqual(new TextEncoder().encode(MARK).length, ByteOrderMark.byteLength);
+		assert.strictEqual(marked.length - ByteOrderMark.stripBytes(marked).length, ByteOrderMark.BYTE_LENGTH);
+		assert.strictEqual(new TextEncoder().encode(MARK).length, ByteOrderMark.BYTE_LENGTH);
 	});
 
 	it("strips the UTF-8 bytes and nothing shorter", () => {

@@ -20,10 +20,10 @@ sources:
     title: "@tsdoctor/manifest 0.4.0, the package this schema came from"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T04:28:52Z
 x-okfit-integrity:
   generated:
-    body: 672ab9c3b0aa1bb6
+    body: f39c77291c57432b
 ---
 
 # @effected/manifest
@@ -56,14 +56,21 @@ library. `@effected/bundler` is its one kit dependent, through a regular
 
 ## The surface
 
+The root is two namespaces, and each is also a subpath (`./BundleManifest`,
+`./ManifestSource`), following the
+[module shape](../conventions/module-shape.md). Rolldown drops the members a
+consumer of the root does not use; esbuild keeps every member of a namespace
+reached through `export * as`, so an esbuild consumer imports the module
+subpath.
+
 | Module | Exports | Concept |
 | --- | --- | --- |
 | `BundleManifest` | `BundleManifest`, `RegistryRef`, `OpenGraphImage`, `OpenGraphConfig`, `SbomRef`, `ProjectIdentity` | The spec-1 manifest and its parts, as `Schema.Struct`s with matching type aliases. `spec: 1` is the only required field. |
-| `BundleManifest` | `decodeBundleManifest(input, path?)`, `encodeBundleManifest(manifest)` | The reader's and writer's boundaries. Both fail `BundleManifestError`. Encoding goes through the schema, so an emitted file is by construction one the decoder accepts. |
+| `BundleManifest` | `decode(input, path?)`, `decodeResult(input, path?)`, `encode(manifest)` | The reader's and writer's boundaries. All fail `BundleManifestError`. Encoding goes through the schema, so an emitted file is by construction one the decoder accepts. |
 | `BundleManifest` | `BundleManifestError` | A `Schema.TaggedError` for a present manifest that fails to parse or decode, carrying `path` (set only when a path was given) and the cause. A missing manifest is never this error. |
-| `BundleManifest` | `MANIFEST_SPEC`, `BUNDLE_MANIFEST_FILENAME` | `1` and `"bundle.json"`: the emitted sidecar's name and the authoring files' name alike. No `tsdoctor.json` constant is exported. |
-| `BundleManifest` | `KNOWN_REGISTRY_TYPES`, `KnownRegistryType`, `isKnownRegistryType` | The registry protocol families a reader can do more than link to (`npm`, `jsr`), and the guard a reader branches on. |
-| `ManifestSource` | `ManifestSource`, `decodeManifestSource` | The file an author checks in at a package or workspace root: the manifest minus `spec` and `project`, which the writer supplies when it flattens the tiers. Only a writer decodes it. |
+| `BundleManifest` | `SPEC`, `FILENAME` | `1` and `"bundle.json"`: the emitted sidecar's name and the authoring files' name alike. No `tsdoctor.json` constant is exported. |
+| `BundleManifest` | `knownRegistryTypes`, `KnownRegistryType`, `isKnownRegistryType` | The registry protocol families a reader can do more than link to (`npm`, `jsr`), and the guard a reader branches on. |
+| `ManifestSource` | `ManifestSource`, `decode`, `decodeResult` | The file an author checks in at a package or workspace root: the manifest minus `spec` and `project`, which the writer supplies when it flattens the tiers. Only a writer decodes it. |
 
 `ManifestSource` stays here rather than in the bundler because
 `@tsdoctor/manifest` shipped it too, and tsdoctor deprecates that package
@@ -81,9 +88,11 @@ only once this one carries every name it had.
   rejecting the manifest.
 - **An Open Graph image has exactly one of `path` or `url`.** The schema
   enforces this with a filter.
-- **The bundler's root re-exports every name, as the same value.** No
-  bundler consumer breaks, and a manifest decoded through one entry is the
-  schema the other encodes.
+- **The bundler's root re-exports the values it has always carried, as the same
+  values.** It names each for its module (`decodeBundleManifest`,
+  `MANIFEST_SPEC`), so no bundler consumer breaks, and a manifest decoded
+  through one entry is the schema the other encodes. It gains no name when this
+  package does, so it carries neither `decodeResult`.
 
 ## Testing
 
@@ -92,10 +101,14 @@ only once this one carries every name it had.
 `project`, path in the error) plus the reader-tolerance rules above: minimal
 manifest, `spec: 2` rejected, unknown field ignored, unknown registry type
 and SBOM format accepted, an image with neither source rejected, and the error
-omitting `path` when none was given. `__test__/entrypoints.test.ts` pins the
-export list, checks that `src/` imports only `effect` and itself, and checks
+omitting `path` when none was given. `__test__/surface.test.ts` pins each
+module's export list and the `Result` forms. `__test__/entrypoints.test.ts`
+pins the index, checks that `src/` imports only `effect` and itself, and checks
 that the manifest peers `effect` alone. In the bundler,
 `__test__/meta/manifest-reexport.test.ts` pins the re-export identity.
+`__test__/integration/built-package.int.test.ts` reads the built package: its
+export map, one error class across the built entries and a consumer's
+declarations.
 
 [^issue-1301]: Issue 1301, `bundler: the tsdoctor.json manifest schema ships
     only inside @effected/bundler, so a reader installs the build toolchain`.

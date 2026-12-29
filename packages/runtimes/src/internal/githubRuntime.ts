@@ -3,7 +3,7 @@
 // Bun and Deno are the same resolver pointed at a different repository.
 
 import type { InvalidRangeError, SemVer } from "@effected/semver";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -112,7 +112,7 @@ export const build = <Self, R extends { readonly version: SemVer }, E extends Fr
 						refine: (releases) => releases,
 						pickLts: () => Option.none(),
 					});
-				}, sealSpan),
+				}, SpanSeal.seal),
 			};
 		}),
 	);

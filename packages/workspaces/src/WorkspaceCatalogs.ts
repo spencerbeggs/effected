@@ -11,7 +11,7 @@ import { filenameFor } from "@effected/lockfiles";
 import { CatalogAssemblyError, CatalogResolver, DependencyResolutionError } from "@effected/npm";
 import { PackageJsonFormat } from "@effected/package-json";
 import { PartialReleaseAgeGate, PeerDependencyRules, PnpmPackageMap, ReleaseAgeGate } from "@effected/pnpm";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Yaml } from "@effected/yaml";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -108,7 +108,7 @@ export class CatalogSet extends Schema.Class<CatalogSet>("CatalogSet")({
 			Effect.mapError((cause) => new CatalogAssemblyError({ source: "manifest", path: "pnpm-workspace.yaml", cause })),
 		);
 		return CatalogSet.fromCatalogs(inlineCatalogs(catalogBlocksOf(document)));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * The `catalogs:` section of a pnpm lockfile, whose entries are either a bare
@@ -183,7 +183,7 @@ export class CatalogSet extends Schema.Class<CatalogSet>("CatalogSet")({
 			const blocks = yield* manifestCatalogBlocks(manifest.workspaces);
 			return CatalogSet.fromBunBlocks(blocks);
 		},
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/** Merge sets. Later sets win per dependency within a catalog. */

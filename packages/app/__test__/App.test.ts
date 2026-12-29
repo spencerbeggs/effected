@@ -1,7 +1,6 @@
 import { assert, describe, it, layer } from "@effect/vitest";
 import { ConfigFile, JsonCodec } from "@effected/config-file";
-import type { MemoryFileSystemVolume } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { StoreMigration } from "@effected/store";
 import { Cache, Store, StoreError } from "@effected/store";
 import type { XdgEnvError } from "@effected/xdg";
@@ -111,7 +110,7 @@ describe("AppTest.layer", () => {
 	it("provides the platform and the volume beside the four services, with R = never", () => {
 		const live = AppTest.layer({ namespace: "myapp" });
 		const exact: Layer.Layer<
-			Xdg | AppDirs | Store | Cache | FileSystem.FileSystem | Path.Path | MemoryFileSystemVolume,
+			Xdg | AppDirs | Store | Cache | FileSystem.FileSystem | Path.Path | MemoryFileSystem.Volume,
 			AppError
 		> = live;
 		// Narrower outputs still hold: a consumer that only wants the four services is unaffected.

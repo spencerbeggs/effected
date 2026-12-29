@@ -16,7 +16,7 @@
 //   path-based — with node's message format.
 import type { PlatformError, SystemErrorTag } from "effect/PlatformError";
 import { systemError } from "effect/PlatformError";
-import type { MemoryFileSystemErrnoError } from "../MemoryFileSystem.js";
+import type * as MemoryFileSystem from "../MemoryFileSystem.js";
 
 export type ErrnoCode =
 	| "EACCES"
@@ -128,7 +128,7 @@ export const errnoError = (
  * properties. A descriptor-based syscall (`read`) has no path, and neither does
  * its error — pass `undefined`. An unmapped code's description is `"error"`.
  */
-export const nodeErrno = (code: string, syscall: string, path: string | undefined): MemoryFileSystemErrnoError => {
+export const nodeErrno = (code: string, syscall: string, path: string | undefined): MemoryFileSystem.ErrnoError => {
 	const description = (errnoMessages as Record<string, string | undefined>)[code] ?? "error";
 	const message = `${code}: ${description}, ${syscall}${path === undefined ? "" : ` '${path}'`}`;
 	return Object.assign(new Error(message), { code, syscall }, path === undefined ? {} : { path });

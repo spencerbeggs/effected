@@ -8,8 +8,7 @@
 
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { assertSame } from "@effected/testing";
 import { Cause, Context, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect";
 import type { WalkerSyncOps } from "../src/DescendSync.js";
@@ -17,7 +16,7 @@ import { Walker } from "../src/Walker.js";
 
 const ME = 501;
 
-const TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
+const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/home/me/repo/.git/HEAD": "ref",
 	// A nested directory carrying a marker somebody else planted.
 	"/home/me/repo/shared/.git/HEAD": "planted",

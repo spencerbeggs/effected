@@ -1,13 +1,12 @@
 // `danglingLink` on the read errors: a link to nothing told from a file that is not there.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option } from "effect";
 import { AtomicFile } from "../src/index.js";
 
-const seed: MemoryFileSystemSeed = {
+const seed: MemoryFileSystem.Seed = {
 	"/root/a.md": "a",
 	"/root/dir": MemoryFileSystem.directory(),
 	"/root/gone.md": MemoryFileSystem.symlink("later.md"),

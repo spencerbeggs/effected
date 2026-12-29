@@ -2,7 +2,7 @@
 // checks, so they cannot drift on symlink loops, node_modules, dangling
 // links, declaration files or what counts as a source file at all.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -88,4 +88,4 @@ export const walkSources = Effect.fn("effected.workspaces.sourceWalk.walkSources
 		}
 	}
 	return found;
-}, sealSpan);
+}, SpanSeal.seal);

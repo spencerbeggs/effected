@@ -1,8 +1,9 @@
 // @module-tag property
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
-import type * as Facts from "../src/index.js";
-import { FactCycle, FactGraph } from "../src/index.js";
+import type * as Facts from "../src/FactGraph.js";
+import * as FactGraph from "../src/FactGraph.js";
+import { FactCycleError } from "../src/FactGraph.js";
 import { RUN_CAP, macrotask, snapshotNodes } from "./utils/factGraph.js";
 
 /** A small seeded generator, so a failure names a seed that replays it. */
@@ -160,11 +161,11 @@ describe("FactGraph loop detection against a fresh graph and an independent loop
 							note("mismatch", `${label} value`);
 						}
 						if (left._tag === "Failure") failures++;
-						const cycle = left._tag === "Failure" && left.failure.cause instanceof FactCycle;
+						const cycle = left._tag === "Failure" && left.failure.cause instanceof FactCycleError;
 						// The bound is a safety net: it must never be what ends a loop here.
 						if (
 							left._tag === "Failure" &&
-							left.failure.cause instanceof FactCycle &&
+							left.failure.cause instanceof FactCycleError &&
 							left.failure.cause.path.length === 1
 						) {
 							note("tripped", label);

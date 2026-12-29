@@ -7,7 +7,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Run } from "@effected/commands";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, FileSystem, Logger, PlatformError, References, Scope } from "effect";
 import { ChildProcess } from "effect/process";
 import type { RunnerFileName } from "../src/index.js";

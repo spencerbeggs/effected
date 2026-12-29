@@ -1,21 +1,20 @@
-export type { KnownRegistryType } from "@effected/manifest";
+export type { KnownRegistryType } from "@effected/manifest/BundleManifest";
 export {
-	BUNDLE_MANIFEST_FILENAME,
 	BundleManifest,
 	BundleManifestError,
-	KNOWN_REGISTRY_TYPES,
-	MANIFEST_SPEC,
-	ManifestSource,
+	FILENAME as BUNDLE_MANIFEST_FILENAME,
 	OpenGraphConfig,
 	OpenGraphImage,
 	ProjectIdentity,
 	RegistryRef,
+	SPEC as MANIFEST_SPEC,
 	SbomRef,
-	decodeBundleManifest,
-	decodeManifestSource,
-	encodeBundleManifest,
+	decode as decodeBundleManifest,
+	encode as encodeBundleManifest,
 	isKnownRegistryType,
-} from "@effected/manifest";
+	knownRegistryTypes as KNOWN_REGISTRY_TYPES,
+} from "@effected/manifest/BundleManifest";
+export { ManifestSource, decode as decodeManifestSource } from "@effected/manifest/ManifestSource";
 export type { ActionBuilderError, ActionBuilderOptions } from "./action/ActionBuilder.js";
 export {
 	ActionBuildResult,

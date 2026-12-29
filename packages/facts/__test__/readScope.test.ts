@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import type * as Facts from "../src/index.js";
-import { FactGraph, FactGraphUsageError } from "../src/index.js";
+import type * as Facts from "../src/FactGraph.js";
+import * as FactGraph from "../src/FactGraph.js";
+import { FactGraphUsageError } from "../src/FactGraph.js";
 import { failed, failureUsageReason, ok, usageReason } from "./utils/factGraph.js";
 
 describe("a compute function's read works only while that function runs", () => {

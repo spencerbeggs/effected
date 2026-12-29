@@ -1,6 +1,6 @@
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import type { NpmConfig } from "@effected/npm";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import type { HttpClient } from "effect/http";
@@ -140,4 +140,4 @@ const makeDispatcher = Effect.fn("effected.npm.NpmHttpClient.layer")(function* (
 		Effect.sync(() => new OriginDispatcher({ config, env, packageManager, files })),
 		(dispatcher) => Effect.promise(() => dispatcher.destroy()),
 	);
-}, sealSpan);
+}, SpanSeal.seal);

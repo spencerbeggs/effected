@@ -9,21 +9,13 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import type * as PlatformError from "effect/PlatformError";
-import type {
-	MemoryFileSystemDirent,
-	MemoryFileSystemPortStats,
-	MemoryFileSystemPromisesFileSystem,
-	MemoryFileSystemReadFileEncoding,
-	MemoryFileSystemSyncFileSystem,
-	MemoryFileSystemVolume,
-	MemoryFileSystemVolumeStat,
-} from "../MemoryFileSystem.js";
+import type * as MemoryFileSystem from "../MemoryFileSystem.js";
 import { fallbackErrnoForTag, nodeErrno } from "./errno.js";
 import { assertKnownFaultKeys } from "./faults.js";
 import { realPathOf, resolvePath } from "./resolve.js";
 
 // The type predicates node's `Stats` and `Dirent` share, from a literal kind.
-const kindPredicates = (s: MemoryFileSystemVolumeStat | undefined) => ({
+const kindPredicates = (s: MemoryFileSystem.VolumeStat | undefined) => ({
 	isFile: () => s?.kind === "file",
 	isDirectory: () => s?.kind === "directory",
 	isSymbolicLink: () => s?.kind === "symlink",
@@ -33,7 +25,7 @@ const kindPredicates = (s: MemoryFileSystemVolumeStat | undefined) => ({
 	isSocket: () => s?.special === "Socket",
 });
 
-const portStats = (s: MemoryFileSystemVolumeStat): MemoryFileSystemPortStats => ({
+const portStats = (s: MemoryFileSystem.VolumeStat): MemoryFileSystem.PortStats => ({
 	...kindPredicates(s),
 	mtimeMs: s.mtimeMs,
 	size: s.size,
@@ -41,7 +33,7 @@ const portStats = (s: MemoryFileSystemVolumeStat): MemoryFileSystemPortStats => 
 	ino: s.ino,
 });
 
-const statOf = (volume: MemoryFileSystemVolume, path: string, syscall: "stat" | "lstat", follow: boolean) => {
+const statOf = (volume: MemoryFileSystem.Volume, path: string, syscall: "stat" | "lstat", follow: boolean) => {
 	const r = resolvePath(volume, path, follow);
 	if ("code" in r) throw nodeErrno(r.code, syscall, path);
 	const s = volume.lstat(r.path);
@@ -170,7 +162,7 @@ const decoder = new TextDecoder();
 
 // `readFileSync(path)`: the bytes of the regular file `path` resolves to, or
 // node's error — never fabricated content.
-const readBytes = (volume: MemoryFileSystemVolume, path: string): Uint8Array => {
+const readBytes = (volume: MemoryFileSystem.Volume, path: string): Uint8Array => {
 	const r = resolvePath(volume, path);
 	if ("code" in r) throw nodeErrno(r.code, "open", path);
 	const bytes = volume.bytes(r.path);
@@ -192,7 +184,10 @@ const readBytes = (volume: MemoryFileSystemVolume, path: string): Uint8Array => 
 // `lexical` selects node's win32 `realpath` walk, which folds `.` and `..`
 // lexically; the default is the POSIX one, which applies them to the resolved
 // prefix (./resolve.js). A `pathStyle: "win32"` port is built with it on.
-export const makeSyncFileSystem = (volume: MemoryFileSystemVolume, lexical = false): MemoryFileSystemSyncFileSystem => {
+export const makeSyncFileSystem = (
+	volume: MemoryFileSystem.Volume,
+	lexical = false,
+): MemoryFileSystem.SyncFileSystem => {
 	// `readdirSync`: the directory is reached through links; with
 	// `withFileTypes` its entries are reported literally — a link is a link,
 	// as node's dirents are.
@@ -200,18 +195,18 @@ export const makeSyncFileSystem = (volume: MemoryFileSystemVolume, lexical = fal
 	function readDirectory(
 		path: string,
 		options: { readonly withFileTypes: true },
-	): ReadonlyArray<MemoryFileSystemDirent>;
+	): ReadonlyArray<MemoryFileSystem.Dirent>;
 	function readDirectory(
 		path: string,
 		options?: { readonly withFileTypes?: boolean },
-	): ReadonlyArray<string> | ReadonlyArray<MemoryFileSystemDirent> {
+	): ReadonlyArray<string> | ReadonlyArray<MemoryFileSystem.Dirent> {
 		const r = resolvePath(volume, path);
 		if ("code" in r) throw nodeErrno(r.code, "scandir", path);
 		const names = volume.readDirectory(r.path);
 		if (names === undefined) throw nodeErrno("ENOTDIR", "scandir", path);
 		if (options?.withFileTypes !== true) return names;
 		const base = r.path === "/" ? "" : r.path;
-		return names.map((name): MemoryFileSystemDirent => {
+		return names.map((name): MemoryFileSystem.Dirent => {
 			return { name, ...kindPredicates(volume.lstat(`${base}/${name}`)) };
 		});
 	}
@@ -242,17 +237,17 @@ export const makeSyncFileSystem = (volume: MemoryFileSystemVolume, lexical = fal
 	};
 };
 
-export const makePromisesFileSystem = (volume: MemoryFileSystemVolume): MemoryFileSystemPromisesFileSystem => {
+export const makePromisesFileSystem = (volume: MemoryFileSystem.Volume): MemoryFileSystem.PromisesFileSystem => {
 	const sync = makeSyncFileSystem(volume);
 	function readdir(path: string): Promise<ReadonlyArray<string>>;
 	function readdir(
 		path: string,
 		options: { readonly withFileTypes: true },
-	): Promise<ReadonlyArray<MemoryFileSystemDirent>>;
+	): Promise<ReadonlyArray<MemoryFileSystem.Dirent>>;
 	function readdir(
 		path: string,
 		options?: { readonly withFileTypes?: boolean },
-	): Promise<ReadonlyArray<string> | ReadonlyArray<MemoryFileSystemDirent>> {
+	): Promise<ReadonlyArray<string> | ReadonlyArray<MemoryFileSystem.Dirent>> {
 		// Literal dirents come from the sync port, so the two ports cannot disagree.
 		return settle(() =>
 			options?.withFileTypes === true ? sync.readDirectory(path, { withFileTypes: true }) : sync.readDirectory(path),
@@ -260,8 +255,8 @@ export const makePromisesFileSystem = (volume: MemoryFileSystemVolume): MemoryFi
 	}
 	// node's overloads: bytes without an encoding, a string with one.
 	function readFile(path: string): Promise<Uint8Array>;
-	function readFile(path: string, encoding: MemoryFileSystemReadFileEncoding): Promise<string>;
-	function readFile(path: string, encoding?: MemoryFileSystemReadFileEncoding): Promise<Uint8Array | string> {
+	function readFile(path: string, encoding: MemoryFileSystem.ReadFileEncoding): Promise<string>;
+	function readFile(path: string, encoding?: MemoryFileSystem.ReadFileEncoding): Promise<Uint8Array | string> {
 		// Only a string encoding, or `{ encoding: string }`, selects the string
 		// form — as node does; `{ flag: "r" }`, `null` or `undefined` read bytes.
 		return settle(() => (isEncoded(encoding) ? sync.readFile(path) : readBytes(volume, path)));

@@ -16,7 +16,7 @@ capability belongs here versus in `@effected/cli-kit` or a consumer's own
 
 `effect` is the only peer, and there are two regular dependencies, both pure:
 `@effected/source` (`UntrustedText`'s terminal character classes) and
-`@effected/telemetry` (`ErrorText`'s `causeMessage`). `purity.test.ts` waives
+`@effected/telemetry` (`CauseMessage.fromUnknown`, which `ErrorText.causeMessage` is). `purity.test.ts` waives
 each in that file alone. No
 `process`, no `node:` import, no platform package — not even as a
 devDependency edge into `src/`. There is no IO here and nothing to provide
@@ -56,7 +56,7 @@ One module per concept. `src/index.ts` is the only re-exporting module.
   never mistaken for a failure's message. `@effected/cli-kit`'s `Fmt.describe`,
   `Fmt.causeMessage` and `Fmt.errorText` ARE these functions (delegation
   pinned by identity in cli's `Fmt.test.ts`), so a CLI and an MCP server
-  describe a failure alike. `ErrorText.causeMessage` is `causeMessage`
+  describe a failure alike. `ErrorText.causeMessage` is `CauseMessage.fromUnknown`
   from `@effected/telemetry`, the same function.
 - `src/DurationWords.ts` — `DurationWords` (`format`), `DurationWordsUnit`,
   `DurationWordsOptions`: a duration in words for a sentence (`2 hours 30

@@ -7,7 +7,7 @@
 // path whose real location lies outside the base's. The resolution rules live
 // once, in `internal/upwardMachine.ts`; this module only maps the outcome.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -137,7 +137,7 @@ export const confineReal: (
 		),
 	);
 	return yield* Effect.fromResult(toResult(candidate, outcome));
-}, sealSpan);
+}, SpanSeal.seal);
 
 /**
  * {@link confineReal}, synchronously, over a caller-supplied port.
@@ -244,7 +244,7 @@ export const relativeWithin: (
 		confineRealMachine<PlatformError.PlatformError>("Walker.relativeWithin", base, absolute, path, within(options)),
 	);
 	return outcome._tag === "Ok" ? Option.some(outcome.value) : Option.none();
-}, sealSpan);
+}, SpanSeal.seal);
 
 /**
  * {@link relativeWithin}, synchronously, over a caller-supplied port.

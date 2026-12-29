@@ -178,10 +178,10 @@ The metrics reach your collector only when your telemetry layer exports metrics:
   for you.
 - Name every span `Module.operation`, without the `effected.` prefix. Define a traced operation with
   `Effect.fn("Module.operation")`.
-- Apply `sealSpan` from `@effected/telemetry` to a span that can end with data, last inside the span:
-  `Effect.fn("Module.operation")(body, sealSpan)` or `self.pipe(sealSpan, Effect.withSpan("Module.operation"))`. The
+- Apply `SpanSeal.seal` from `@effected/telemetry` to a span that can end with data, last inside the span:
+  `Effect.fn("Module.operation")(body, SpanSeal.seal)` or `self.pipe(SpanSeal.seal, Effect.withSpan("Module.operation"))`. The
   span ends without the value and the caller keeps it. Where an error can hold a secret or a child's output, use
-  [`veil`](../../effected-packages/references/telemetry.md) instead.
+  [`SpanVeil.veil`](../../effected-packages/references/telemetry.md) instead.
 - Give detail spans `level: "Debug"`, so the trace level quietens yours with the kit's.
 - Follow the kit's attribute rules: low-cardinality facts, semantic-convention keys where one fits, and no content,
   tokens or resolved paths.

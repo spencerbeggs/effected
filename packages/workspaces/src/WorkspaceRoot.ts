@@ -6,7 +6,7 @@
 // root above it.
 
 import { PackageJsonFormat } from "@effected/package-json";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Walker } from "@effected/walker";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -269,7 +269,7 @@ export class WorkspaceRoot extends Context.Service<WorkspaceRoot, WorkspaceRootS
 				options?: FindWorkspaceRootOptions,
 			) {
 				return (yield* locateIn(cwd, options)).root;
-			}, sealSpan);
+			}, SpanSeal.seal);
 
 			return {
 				find: (cwd: string, options?: FindWorkspaceRootOptions) =>
@@ -323,7 +323,7 @@ export class WorkspaceRoot extends Context.Service<WorkspaceRoot, WorkspaceRootS
 		"effected.workspaces.WorkspaceRoot.locate",
 	)(function* (cwd: string, options?: FindWorkspaceRootOptions) {
 		return yield* locateIn(cwd, options);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/** The live layer. */
 	static readonly layer: Layer.Layer<WorkspaceRoot, never, FileSystem.FileSystem | Path.Path> = Layer.effect(

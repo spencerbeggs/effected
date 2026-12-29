@@ -1,8 +1,7 @@
 import { assert, describe, it, layer } from "@effect/vitest";
 import type { SpawnScript } from "@effected/commands";
 import { ScriptedSpawner } from "@effected/commands";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Duration, Effect, FileSystem, Layer, Path, PlatformError, Redacted } from "effect";
 import { WorkspaceDiscovery, WorkspaceInfo, WorkspacePackage } from "../src/index.js";
 import { InstalledConsumer, PackedInstall } from "../src/testing.js";
@@ -283,7 +282,7 @@ describe("PackedInstall.run past the pack", () => {
 	const CARRIER_TGZ = "/scratch/tarballs/0/x-carrier-1.0.0.tgz";
 	const LIB_TGZ = "/scratch/tarballs/1/x-lib-1.0.0.tgz";
 	const BIN = MemoryFileSystem.file("#!/usr/bin/env node\n", { mode: 0o755 });
-	const seedWith = (extra: MemoryFileSystemSeed = {}): MemoryFileSystemSeed => ({
+	const seedWith = (extra: MemoryFileSystem.Seed = {}): MemoryFileSystem.Seed => ({
 		"/repo/packages/carrier/dist/prod/npm/pkg/package.json": "{}",
 		"/repo/packages/lib/dist/prod/npm/pkg/package.json": "{}",
 		[SCRATCH]: MemoryFileSystem.directory(),
@@ -302,7 +301,7 @@ describe("PackedInstall.run past the pack", () => {
 		});
 	const installSuite = (
 		spawner: ScriptedSpawner,
-		seed: MemoryFileSystemSeed,
+		seed: MemoryFileSystem.Seed,
 		options?: { excludeTestServices: true },
 	) =>
 		layer(
@@ -613,7 +612,7 @@ describe("PackedInstall.run past the pack", () => {
 	// Overrides: packages from outside the workspace, a directory packed like the closure and a tarball used as it is.
 	const DIR_TGZ = "/scratch/tarballs/2/y-dir-9.0.0.tgz";
 	const EXT_TGZ = "/ext/y-tgz-9.0.0.tgz";
-	const overrideSeed = (extra: MemoryFileSystemSeed = {}) =>
+	const overrideSeed = (extra: MemoryFileSystem.Seed = {}) =>
 		seedWith({
 			"/ext/dir/package.json": "{}",
 			"/repo/vendor/y-dir/package.json": "{}",
@@ -641,7 +640,7 @@ describe("PackedInstall.run past the pack", () => {
 			listPackages: () => Effect.succeed([carrier, lib]),
 			info: () => Effect.succeed(WorkspaceInfo.make({ root, patterns: ["packages/*"] })),
 		});
-	const rootedSuite = (spawner: ScriptedSpawner, seed: MemoryFileSystemSeed, root = "/repo") =>
+	const rootedSuite = (spawner: ScriptedSpawner, seed: MemoryFileSystem.Seed, root = "/repo") =>
 		layer(
 			Layer.mergeAll(
 				MemoryFileSystem.layerWith(seed, { faults: { makeTempDirectoryScoped: () => Effect.succeed(SCRATCH) } }),
@@ -1160,7 +1159,7 @@ describe("InstalledConsumer.binProvenance", () => {
 	const NM = `${DIR}/node_modules`;
 	const at = (manager: "npm" | "pnpm", directory = DIR) =>
 		InstalledConsumer.make({ manager, managerVersion: "1.0.0", directory });
-	const SEED: MemoryFileSystemSeed = {
+	const SEED: MemoryFileSystem.Seed = {
 		// A named manifest AT the bound: a walk that passed the consumer directory would claim the orphan for it.
 		[`${DIR}/package.json`]: JSON.stringify({ name: "the-consumer", private: true }),
 		[`${NM}/@x/carrier/package.json`]: JSON.stringify({ name: "@x/carrier", version: "1.0.0" }),
@@ -1398,7 +1397,7 @@ describe("InstalledConsumer.carrierCommand and runCarrierBin", () => {
 			env: Redacted.make(env),
 			...(carrier === undefined ? {} : { carrier }),
 		});
-	const SEED: MemoryFileSystemSeed = {
+	const SEED: MemoryFileSystem.Seed = {
 		[`${NM}/@x/carrier/package.json`]: JSON.stringify({
 			name: "@x/carrier",
 			bin: { tool: "./dist/tool.js", gone: "./dist/gone.js" },

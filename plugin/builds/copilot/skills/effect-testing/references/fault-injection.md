@@ -161,7 +161,7 @@ console.log(await Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(D
 // => true — the seeded directory, at the fixed path, actually holds the write
 ```
 
-`makeTempDirectoryScoped` is a fault-eligible method — `MemoryFileSystemFaultMethod`
+`makeTempDirectoryScoped` is a fault-eligible method — `MemoryFileSystem.FaultMethod`
 covers every function-valued `FileSystem.FileSystem` member — and its handler's
 signature is exactly the method's own: `(options?) => Effect<string,
 PlatformError, Scope> | undefined`, so `() => Effect.succeed(FIXED)` typechecks

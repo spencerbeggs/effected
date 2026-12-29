@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/workspaces/src/schema.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 0c9432cfe344284a
+    body: f14bfc7d810a29e0
 ---
 
 # @effected/workspaces: monorepo tooling
@@ -72,7 +72,7 @@ Kit dependencies are `workspace:^`: `@effected/commands`, `@effected/git`,
 `@effected/glob`, `@effected/lockfiles`, `@effected/npm`,
 `@effected/package-json`, `@effected/pnpm` (`ReleaseAgeGate`,
 `PnpmMatcher`), `@effected/semver`,
-`@effected/telemetry` (`causeMessage`), `@effected/walker`, and `@effected/yaml` for `pnpm-workspace.yaml`; `effect` is a
+`@effected/telemetry` (`CauseMessage.fromUnknown`), `@effected/walker`, and `@effected/yaml` for `pnpm-workspace.yaml`; `effect` is a
 peer.[^package-json]
 
 ## Implementing @effected/npm's resolver contracts

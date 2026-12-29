@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T05:04:36Z
 x-okfit-integrity:
   generated:
-    body: 1c69e3d97dee6856
+    body: df80971521a12ccb
 ---
 
 # npm
@@ -24,7 +24,7 @@ x-okfit-integrity:
 
 ## Dependency posture
 
-The package performs IO itself through core-declared contracts (`HttpClient`, `ChildProcessSpawner`, `FileSystem`, `Path`, and `Digest` from `effect/crypto`) required in `R` — the same shape `walker`, `xdg` and `git` share. `peerDependencies` is `effect`, the optional `@effect/platform-node` and one `@effected/semver` edge, used only so the range case validates through `Range.FromString`. `dependencies` is `@effected/commands`, `@effected/crypto` (`HttpRedaction`, which scrubs the credential out of a kept HTTP cause), `@effected/glob` (pure, zero-dependency, for `NpmWorkspacePatterns`; a regular dependency because no glob value crosses this package's surface), `@effected/http` (for the outbound HTTP family and the propagation-off client), [`@effected/source`](source.md) (pure, for `ByteOrderMark`, so `setupAuth` keeps a mark on the npmrc) and [`@effected/telemetry`](telemetry.md) (pure, effect-only, for the span veil and `causeMessage`), and nothing else — zero external runtime dependencies. `@effected/package-json`, `@effected/lockfiles` and `@effected/workspaces` all depend on this package; the dependency arrows point at it, never away from it.
+The package performs IO itself through core-declared contracts (`HttpClient`, `ChildProcessSpawner`, `FileSystem`, `Path`, and `Digest` from `effect/crypto`) required in `R` — the same shape `walker`, `xdg` and `git` share. `peerDependencies` is `effect`, the optional `@effect/platform-node` and one `@effected/semver` edge, used only so the range case validates through `Range.FromString`. `dependencies` is `@effected/commands`, `@effected/crypto` (`HttpRedaction`, which scrubs the credential out of a kept HTTP cause), `@effected/glob` (pure, zero-dependency, for `NpmWorkspacePatterns`; a regular dependency because no glob value crosses this package's surface), `@effected/http` (for the outbound HTTP family and the propagation-off client), [`@effected/source`](source.md) (pure, for `ByteOrderMark`, so `setupAuth` keeps a mark on the npmrc) and [`@effected/telemetry`](telemetry.md) (pure, effect-only, for the span veil and `CauseMessage.fromUnknown`), and nothing else — zero external runtime dependencies. `@effected/package-json`, `@effected/lockfiles` and `@effected/workspaces` all depend on this package; the dependency arrows point at it, never away from it.
 
 This package did no IO until 2026-07-25, when the registry/tarball/publish services landed; a guardrail keeps it from taking an external runtime dependency — see [the dependency guardrail](../decisions/npm-tier-guardrail.md).
 
@@ -76,7 +76,11 @@ Every file a setting names is read through `FileSystem` when the layer is built,
 
 ## Release-age gates
 
-pnpm's `minimumReleaseAge` gate, `ReleaseAgeGate`, is pnpm's alone and lives in [`@effected/pnpm`](pnpm.md). npm's own `min-release-age` (days, minimatch excludes, off by default) is a different definition and stays here as `NpmReleaseAge`: `NpmReleaseAge.fromConfig(config)` reads `min-release-age` and `min-release-age-exclude` (array or scalar form, comma-split, trimmed, deduplicated), and the clock is the caller's.
+pnpm's `minimumReleaseAge` gate, `ReleaseAgeGate`, is pnpm's alone and lives in [`@effected/pnpm`](pnpm.md). npm's own `min-release-age` (days, minimatch excludes, off by default) is a different definition and stays here as `NpmReleaseAge`: `NpmReleaseAge.fromConfigResult(config)`, with `fromConfig` its Effect form, reads `min-release-age` and `min-release-age-exclude` (array or scalar form, comma-split, trimmed, deduplicated), and the clock is the caller's.
+
+The gate fails closed, by owner ruling. A `min-release-age` that is not a number of days (`7d`) is `NpmReleaseAgeError`, never "off", because npm refuses to install on one. npm types an npmrc value as `ini` reads it and never types an environment variable, so `NpmConfig` applies that to this one key: in a file `true` is 1, `false` is 0 and `null` leaves the file below in force, while an `npm_config_*` value of any of those words is an error. `NpmConfig` works from the value as written, before `${VAR}` expansion (`parseNpmrcLines`), so a `null` from a variable is an error too. One `[]` line reads as its number and several are an error. A scalar `0` is off, and a negative number is a cutoff after now.
+
+An exclude entry exempts the name it spells, or the names `@effected/glob` matches with `nonegate`, `nocomment` and `noext` set, the options of npm's `release-age-exclude.js`. So a leading `!` or `#` and the extglob openers are literal; npm sets the three because an entry only ever widens the exemption. An entry holding a backslash exempts only the name it spells, which departs from npm on purpose: npm's minimatch compares the text after a leading wildcard with the backslash still in it and the kit's engine does not, so `*\-cli` would exempt `x-cli` here and not in npm. `NpmWorkspacePatterns` reads negation, because npm does there.
 
 The `catalog:` and `workspace:` resolver contracts stay here because bun reads both protocols the way pnpm 12 does; see [the protocol-owner decision](../decisions/catalog-and-workspace-protocol-owner.md).
 
@@ -106,11 +110,47 @@ Three services replace a shelled-out `npm` CLI wherever the work can be done str
 
 **The scheme rule departs from npm on purpose: a credential goes over `https:` only.** npm matches the nerf-dart key and ignores the scheme, so a token configured for a host also goes to `http://` and `ws://` on that host, in cleartext. `credentialFor` answers `None` for any scheme but `https:`, except `http:` to a host and port that a configured registry (`registry` or an `@scope:registry`) itself names with an `http:` URL — the one explicit way a config says it means cleartext, which is what a local Verdaccio on `http://localhost:4873/` needs. A security review found the scheme gap; the fix is pinned in both directions.
 
-**Every secret-bearing setting is `Redacted`, not only the three credential fields.** `secrets` holds `_authToken`, `_auth`, `_password`, an inline `key` or `cert` (PEM text in the npmrc), and the as-written value of any setting whose URL carried userinfo (`registry=https://user:pass@host/`); `settings` keeps that URL with the userinfo removed, textually, so the rest is exactly as written. A higher layer replaces a key in both maps, so a lower layer's userinfo cannot outlive the URL that carried it. Userinfo is not turned into a credential: configure `_auth` for the host. Nothing reads `certfile`/`keyfile` contents (client certificates are unsupported), so only their paths are held, as settings.
+**Every recognized secret is `Redacted`, not only the three credential fields.** What is not recognized is listed under "Credential forms still held in plain" below. `secrets` holds every key whose name, after `//host/:` or a `[section]`, starts with `_`, plus `auth`, `authToken`, `password`, `otp` and an inline `key` or `cert` (PEM text in the npmrc), all in any case, and the value npm reads for any setting whose URL carried userinfo (`registry=https://user:pass@host/`); `settings` keeps that URL with the userinfo removed, textually, so the rest is exactly as written. A proxy value loses everything up to its last `@`, with or without a scheme and with or without quotes that did not decode. The value npm reads stops at an unquoted `#` or `;`, which can fall inside a password, so the decision looks at the text the cut removed. An `@` in it leaves only the scheme in plain, unless the value ends in a dotted host name with no port (`https://reg.corp#me@x`), which is taken as a comment. For a registry or a proxy, an authority that is not a host and port does the same. `noproxy` is a list and `message` is prose, so neither is shortened for that. npm's own `config list` also hides `username`, `email`, `certfile` and `keyfile`; here they stay plain, because lookups read them and they grant nothing. A line whose key itself holds a secret (no `=`, a URL as a key, the body of a multi-line PEM) is left out. The `key[]=v` lines follow the same rule: `lists` holds a URL without its userinfo and no credential key at all, and `secrets` holds both under `key[]` as the JSON text of the values. A higher layer replaces a key in both maps, so a lower layer's userinfo cannot outlive the URL that carried it. Userinfo is not turned into a credential: configure `_auth` for the host. Nothing reads `certfile`/`keyfile` contents (client certificates are unsupported), so only their paths are held, as settings.
 
-**`parseNpmrc` / `npmrcValue` / `NpmrcEntry`** (`src/Npmrc.ts`, root export — the package has one entrypoint, and the module is pure, so it costs a JSON-only consumer nothing) are the `.npmrc` text parser `NpmConfig` runs on, public for a consumer that needs one file's settings without the layered resolution (#1272). `parseNpmrc(text, env)` returns `NpmrcEntry` values (`key`, `value`, `unset`) in file order and cannot fail; `${VAR}` expansion follows npm's `env-replace` (unset `${VAR}` left as written and listed in `unset`, `${VAR?}` emptied, odd backslash run escapes). `unset` covers the key and the value. `key[]=v` lines come back as `array: true` entries (key without `[]`, as ini names it), and `NpmConfig` skips them. `npmrcValue(entries, key)` is the scalar lookup: `Option`, last occurrence wins, array entries never answer it; `npmrcValues` returns an array setting's values (empty list when absent). The `"missing-env"` credential rule stays in `NpmConfig`, built on `unset` (so an unset `${VAR}` in a credential key fails it too).
+**`parseNpmrc` / `npmrcValue` / `NpmrcEntry`** (`src/Npmrc.ts`, root export — the package has one entrypoint, and the module is pure, so it costs a JSON-only consumer nothing) are the `.npmrc` text parser `NpmConfig` runs on, public for a consumer that needs one file's settings without the layered resolution (#1272). `parseNpmrc(text, env)` returns `NpmrcEntry` values (`key`, `value`, `unset`) in file order and cannot fail; `${VAR}` expansion follows npm's `env-replace` (unset `${VAR}` left as written and listed in `unset`, `${VAR?}` emptied, odd backslash run escapes). A double-quoted key or value that is not valid JSON keeps its quotes, as `ini` and pnpm leave it. `unset` covers the key and the value. `key[]=v` lines come back as `array: true` entries (key without `[]`, as ini names it), and `NpmConfig` skips them. `npmrcValue(entries, key)` is the scalar lookup: `Option`, last occurrence wins, array entries never answer it; `npmrcValues` returns an array setting's values (empty list when absent). The `"missing-env"` credential rule stays in `NpmConfig`, built on `unset` (so an unset `${VAR}` in a credential key fails it too).
 
-Two deliberate departures from npm. A credential value naming an unset `${VAR}` fails `"missing-env"` naming the variable, key and file: npm leaves the literal `${VAR}` in place and sends it as the token, which turns a missing CI secret into a confusing 401; an ordinary setting keeps npm's literal behaviour. And credentials are stored as `Redacted` in a separate `secrets` map, so printing or serializing a config shows `<redacted>`, and the error message never carries a value, only names. Unsupported, and documented as such on the class: command-line flags, the builtin npmrc, client certificates and `always-auth`. Workspace-root discovery is opt-in rather than the default, because the default must stay npm's own lookup; it exists because a pnpm workspace run from a member package otherwise misses the root `.npmrc` pnpm honours there (effected#1170). Its ascent is done on core `FileSystem` and `Path` rather than `@effected/walker`, which this package does not depend on, and a `workspaces` field counts as a marker without matching its globs against `cwd` (npm checks membership; matching would need a glob dependency for a case the nearest-marker rule already gets right in practice). A `package.json` that cannot be read or parsed, or whose `workspaces` is not an array or object, is not a marker. Keys go through `Object.defineProperty`, so a `__proto__` line stays an own property.
+### npmrc differences to fix
+
+`parseNpmrcLines` and `NpmConfig` read four things differently from npm. None is deliberate, and each is fixed when the package converts:
+
+- A section header with a space before it, such as an indented `[s]`, starts a section here and does not in npm. A `min-release-age=7` below it applies in npm and reads as off here.
+- An empty header, `[]`, starts no section here, so the keys below it are read as settings. npm ignores them.
+- A file whose only line endings are carriage returns reads as one line here. npm splits it.
+- An `npm_config_min_release_age_exclude[]` environment variable is read here as an array line. npm does not read it as that setting.
+
+### Credential forms still held in plain
+
+`NpmConfig` leaves a credential in `settings`, `lists`, a key or an error when it is written in one of these forms. Each was found by review and left for the package's conversion:
+
+- **A URL with no scheme**, on any key but `proxy`, `https-proxy` and `http-proxy`: `registry=user:pw@host`, and `socks-proxy`, `all-proxy` and `git-proxy` in the same form.
+- **A password that reads as a port before a delimiter**: `https://user:12/rest@host`, `https://user:12?rest@host`, and `"https://user:12#rest/x@host"` when quoted.
+- **A dotted user name with an empty port**: `https://first.last:/rest@host`.
+- **A password that starts with a `/` and holds a comment mark after a space**: `https://user:/rest ;@host` and `//user:/rest ;@host`, on any key, proxies included.
+- **A password holding `@` and a later `/`**: `https://user:a@b/rest@host` keeps the text after the first `@`. In a proxy, only when a comment after a space also cuts the value.
+- **A token as the user name**: `https://token/rest@host`, `https://token #x@host`, and `https://a.dotted.token#x@host`, which reads as a host name.
+- **No `@` in the value read**: `ftp://user:pw` and `//user:pw`, and outside a registry or a proxy `http://user:pw`, also as `http://user:pw #x@h`.
+- **A `#` before the URL's `@`, in `noproxy` or `message`**: `https://token#x@h`, `"https://u:12#pw@h"` and `https://u:a@pw#x@h`.
+- **A quoted value with a space in the password and no strict `scheme://`**, outside a registry or a proxy: `"//u:x pw@h"` and `"http:/u:x pw@h"`.
+- **A URL that does not start the value**: `noproxy=a.com,http://u:pw@h`, `node-options=--x http://u:pw@h`, `message=see http://u:pw@h`.
+- **A mistyped scheme**: `https//u:pw@h`.
+- **A token in a URL's path or query**: `registry=https://h/TOKEN/npm/`, `?token=TOKEN`.
+- **A key outside the naming rule**: `auth-token` (also `NPM_CONFIG_AUTH_TOKEN`), `token`, `//h/:token`, `NPM_TOKEN=...`, and a secret in `username` or `tokenHelper`.
+- **A mistyped credential key**: `//registry.npmjs.org/_authToken=x` with no colon, the likeliest here; `npm config set _authToken=x`; `\_authToken=x`; a zero-width character before the `_`; a JSON object pasted in.
+- **A value on another line**: a credential on the line after its `=`, a PEM block that starts on the line after `key=`, and PEM lines ending in `\n\`. Each becomes a settings key.
+- **Two settings read as one line**: a file with only carriage returns, or U+2028 or a space between two settings, leaves the second inside the first value.
+- **`min-release-age=${SECRET}`**: in `settings` and in `NpmReleaseAgeError.value`.
+- **`NpmConfigError`**: `variable` repeats an upper-case token pasted in `${}`, and `key` repeats secret text written in the key.
+
+Two more forms are held in a registry because a real address is spelled the same way. `http://localhost:4873#me@x` is a local registry and a comment, so `https://localhost:12#rest@host` stays whole when quoted. `https://verdaccio:/@scope/` is a host with an empty port, so `https://token:/@host` keeps a token used as the user name with the password `/`. The second rule reaches only a scope path directly after the empty port: `https://verdaccio:/npm/@scope/` still reads as `https://scope/`, and a quoted `"https://verdaccio:/#me@x"` as `https://x`.
+
+### npmrc departures kept on purpose
+
+Two deliberate departures from npm. A credential value naming an unset `${VAR}` fails `"missing-env"` naming the variable, key and file: npm leaves the literal `${VAR}` in place and sends it as the token, which turns a missing CI secret into a confusing 401; an ordinary setting keeps npm's literal behaviour. And credentials are stored as `Redacted` in a separate `secrets` map, so printing or serializing a config shows `<redacted>`, and the error message carries names, not the value of the line. Unsupported, and documented as such on the class: command-line flags, the builtin npmrc, client certificates and `always-auth`. Workspace-root discovery is opt-in rather than the default, because the default must stay npm's own lookup; it exists because a pnpm workspace run from a member package otherwise misses the root `.npmrc` pnpm honours there (effected#1170). Its ascent is done on core `FileSystem` and `Path` rather than `@effected/walker`, which this package does not depend on, and a `workspaces` field counts as a marker without matching its globs against `cwd` (npm checks membership; matching would need a glob dependency for a case the nearest-marker rule already gets right in practice). A `package.json` that cannot be read or parsed, or whose `workspaces` is not an array or object, is not a marker. Keys go through `Object.defineProperty`, so a `__proto__` line stays an own property.
 
 Both services follow the kit's service conventions: all-effectful shapes, `static readonly layer` using `this`, named spans on public boundaries carrying package name, registry host and version — never a token, never argv, and never a filesystem location (`PackagePublish`'s package directory, tarball and npmrc paths are not recorded). Service `R` is discharged at construction, so every method's own `R` is `never`.
 
@@ -160,7 +200,7 @@ a stand-in cause, `@effected/commands`' `CommandFailedError` or
 the runner) as one with no captured stream, and any value whose cause chain
 holds one of those as a fixed explanatory error. Pass it to
 `OutputVeil.veil` from `@effected/commands`. `Manifest.resolve`'s span is
-veiled that way, with `veil` from
+veiled that way, with `SpanVeil.veil` from
 [`@effected/telemetry`](telemetry.md): an empty token for the manifest and
 `CatalogResolver.standIn` for each failure, while the caller receives the real
 ones (`__test__/Manifest.leak.test.ts`).

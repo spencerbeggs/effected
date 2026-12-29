@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -350,7 +350,7 @@ export class GitConfig extends Schema.Class<GitConfig>("GitConfig")({
 	 */
 	static readonly parse = Effect.fn("effected.git.GitConfig.parse")(
 		(text: string) => Effect.fromResult(GitConfig.parseResult(text)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/** The document's source text, byte-for-byte — identity for an unmodified document. */

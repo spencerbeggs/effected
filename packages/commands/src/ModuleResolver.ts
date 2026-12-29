@@ -7,7 +7,7 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -306,5 +306,5 @@ export class ModuleResolver {
 			catch: (thrown) => loadError("loadFailed", specifier, thrown),
 		});
 		return Option.some(namespace);
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

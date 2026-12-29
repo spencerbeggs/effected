@@ -8,7 +8,7 @@
 			"rolldown": ["effected.files.AtomicFile.withLock", "effected.files.AtomicFile.update"]
 		},
 		"rolldown": 11000,
-		"esbuild": 37000
+		"esbuild": 36500
 	},
 	{
 		"package": "@effected/files",
@@ -45,5 +45,131 @@
 		"marker": "effected.glob.GlobPattern.compile",
 		"rolldown": 50500,
 		"esbuild": 49500
+	},
+	{
+		"package": "@effected/manifest",
+		"entry": ".",
+		"member": "BundleManifest.decode",
+		"marker": "openGraph image source",
+		"absent": {
+			"rolldown": ["jsr"]
+		},
+		"rolldown": 2500,
+		"esbuild": 2500
+	},
+	{
+		"package": "@effected/manifest",
+		"entry": "./BundleManifest",
+		"member": "decode",
+		"marker": "openGraph image source",
+		"absent": {
+			"rolldown": ["jsr"],
+			"esbuild": ["jsr"]
+		},
+		"rolldown": 2500,
+		"esbuild": 2000
+	},
+	{
+		"package": "@effected/facts",
+		"entry": ".",
+		"member": "FactGraph.FactCycleError",
+		"marker": "facts read each other in a cycle: ",
+		"absent": {
+			"rolldown": ["membership a fact needs must come from a source"]
+		},
+		"rolldown": 1000,
+		"esbuild": 10500
+	},
+	{
+		"package": "@effected/facts",
+		"entry": "./FactGraph",
+		"member": "FactCycleError",
+		"marker": "facts read each other in a cycle: ",
+		"absent": {
+			"rolldown": ["membership a fact needs must come from a source"],
+			"esbuild": ["membership a fact needs must come from a source"]
+		},
+		"rolldown": 1000,
+		"esbuild": 1000
+	},
+	{
+		"package": "@effected/telemetry",
+		"entry": ".",
+		"member": "SpanSeal.seal",
+		"marker": "A span could not be sealed",
+		"absent": {
+			"rolldown": ["spawn_failed"]
+		},
+		"rolldown": 1500,
+		"esbuild": 1500
+	},
+	{
+		"package": "@effected/telemetry",
+		"entry": ".",
+		"member": "SpawnMetrics.observeSpawn",
+		"marker": "spawn_failed",
+		"absent": {
+			"rolldown": ["cancelled", "A span could not be sealed"]
+		},
+		"rolldown": 1000,
+		"esbuild": 2000
+	},
+	{
+		"package": "@effected/telemetry",
+		"entry": "./SpawnMetrics",
+		"member": "observeSpawn",
+		"marker": "spawn_failed",
+		"absent": {
+			"rolldown": ["cancelled"],
+			"esbuild": ["cancelled"]
+		},
+		"rolldown": 1000,
+		"esbuild": 1000
+	},
+	{
+		"package": "@effected/source",
+		"entry": ".",
+		"member": "LineDiff.unified",
+		"marker": "No newline at end of file",
+		"absent": {
+			"rolldown": ["maxEditDistance"]
+		},
+		"rolldown": 1000,
+		"esbuild": 3500
+	},
+	{
+		"package": "@effected/source",
+		"entry": "./LineDiff",
+		"member": "unified",
+		"marker": "No newline at end of file",
+		"absent": {
+			"rolldown": ["maxEditDistance"],
+			"esbuild": ["maxEditDistance"]
+		},
+		"rolldown": 1000,
+		"esbuild": 1000
+	},
+	{
+		"package": "@effected/memfs",
+		"entry": ".",
+		"member": "MemoryFileSystem.layer",
+		"marker": "@effected/memfs/MemoryFileSystemVolume",
+		"absent": {
+			"rolldown": ["failTimes: times must be", "and this program must not touch the filesystem"]
+		},
+		"rolldown": 47000,
+		"esbuild": 60000
+	},
+	{
+		"package": "@effected/memfs",
+		"entry": "./MemoryFileSystem",
+		"member": "layer",
+		"marker": "@effected/memfs/MemoryFileSystemVolume",
+		"absent": {
+			"rolldown": ["failTimes: times must be", "and this program must not touch the filesystem"],
+			"esbuild": ["failTimes: times must be", "and this program must not touch the filesystem"]
+		},
+		"rolldown": 47000,
+		"esbuild": 52000
 	}
 ]

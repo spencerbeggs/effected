@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CurrentRuntimeEnv } from "@effected/env";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { ConfigProvider, Effect, Layer, Option, Path } from "effect";
 import type { CliLinksShape, EditorLinks } from "../src/index.js";
 import { CliLinks } from "../src/index.js";

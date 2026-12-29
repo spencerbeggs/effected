@@ -42,10 +42,10 @@ describe("engine purity", () => {
 					assert.deepStrictEqual(
 						scan.waived.map((offence) => `${offence.file} ${offence.rule} ${offence.detail}`),
 						[
-							"ErrorText.ts forbidImports @effected/telemetry",
-							"Exclusive.ts forbidImports @effected/telemetry",
+							"ErrorText.ts forbidImports @effected/telemetry/CauseMessage",
+							"Exclusive.ts forbidImports @effected/telemetry/SpanSeal",
 							"StdoutDivert.ts forbidImports node:buffer",
-							"UntrustedText.ts forbidImports @effected/source",
+							"UntrustedText.ts forbidImports @effected/source/TerminalText",
 						],
 						"the licences waive exactly these four imports",
 					);

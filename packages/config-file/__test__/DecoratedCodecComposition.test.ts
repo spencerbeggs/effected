@@ -9,7 +9,7 @@
 // with it.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { ConfigProvider, FileSystem } from "effect";
 import { Effect, Layer, Path, PubSub, Schema } from "effect";
 import type { ConfigCodec, ConfigCodecError } from "../src/ConfigCodec.js";

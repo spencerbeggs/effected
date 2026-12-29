@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Option, PlatformError, Result } from "effect";
 import { Ledger, LedgerEntry } from "../src/Ledger.js";
 import { PendingChangeset, PendingChangesets } from "../src/PendingChangesets.js";

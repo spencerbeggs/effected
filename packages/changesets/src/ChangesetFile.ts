@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Yaml } from "@effected/yaml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -246,7 +246,7 @@ export class ChangesetFile {
 	 */
 	static readonly parse = Effect.fn("effected.changesets.ChangesetFile.parse")(
 		(text: string) => Effect.fromResult(ChangesetFile.parseResult(text)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -281,7 +281,7 @@ export class ChangesetFile {
 	 */
 	static readonly render = Effect.fn("effected.changesets.ChangesetFile.render")(
 		(changeset: ChangesetFileInput) => Effect.fromResult(ChangesetFile.renderResult(changeset)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -315,5 +315,5 @@ export class ChangesetFile {
 		yield* fs.makeDirectory(dir, { recursive: true });
 		yield* fs.writeFileString(target, text);
 		return target;
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

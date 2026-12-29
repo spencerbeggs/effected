@@ -13,7 +13,7 @@ import nodePath from "node:path";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { LocalExec, ScriptedSpawner } from "@effected/commands";
 import { Git, LsTreeEntry } from "@effected/git";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option } from "effect";
 import {
 	ConfigDependencyHooks,

@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { KeyFormat, Signature } from "effect/crypto";
 import * as Effect from "effect/Effect";
 import { Jwk as CoreJwk } from "effect/jose";
@@ -88,7 +88,7 @@ const fromPkcs8Pem = Effect.fn("effected.jwt.JwtKey.fromPkcs8Pem")(function* (
 		return yield* CoreJwk.importPkcs8(Redacted.make(der), options.alg, keyOptions).pipe(Effect.mapError(fail));
 	}
 	return yield* JwtError.of("key", `a ${label} PEM block cannot be imported as an ${options.alg} signing key`, extra);
-}, sealSpan);
+}, SpanSeal.seal);
 
 const fromJwk = Effect.fn("effected.jwt.JwtKey.fromJwk")(function* (
 	jwk: Jwk,
@@ -121,7 +121,7 @@ const fromJwk = Effect.fn("effected.jwt.JwtKey.fromJwk")(function* (
 			}),
 		),
 	);
-}, sealSpan);
+}, SpanSeal.seal);
 
 const verificationOf = Effect.fn("effected.jwt.JwtKey.verificationOf")(function* (signing: SigningKey) {
 	const extra = kidOf(signing.kid);
@@ -144,7 +144,7 @@ const verificationOf = Effect.fn("effected.jwt.JwtKey.verificationOf")(function*
 			),
 		),
 	);
-}, sealSpan);
+}, SpanSeal.seal);
 
 const generate = Effect.fn("effected.jwt.JwtKey.generate")(
 	function* (alg: JwtAlgorithm, options?: { readonly kid?: string }) {
@@ -156,7 +156,7 @@ const generate = Effect.fn("effected.jwt.JwtKey.generate")(
 		return { signing, verification, jwk };
 	},
 	Effect.mapError(toJwtError),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 /**

@@ -9,7 +9,7 @@
 // `TomlDiagnostic` instances and the tagged `TomlParseError`. The dependency
 // edge runs facade → engine only.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -120,7 +120,7 @@ export class TomlDocument extends Schema.Class<TomlDocument>("TomlDocument")({
 	 */
 	static readonly parse = Effect.fn("effected.toml.TomlDocument.parse")(
 		(text: string) => Effect.fromResult(TomlDocument.parseResult(text)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

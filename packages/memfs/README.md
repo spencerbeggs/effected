@@ -35,6 +35,8 @@ Requires Node.js >=24.11.0. `effect` v4 is a peer dependency; the package itself
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
 
+`MemoryFileSystem` is a module: take it as a namespace from `@effected/memfs`, as the examples below do, or take its members from `@effected/memfs/MemoryFileSystem`. Its types are `MemoryFileSystem.Seed`, `MemoryFileSystem.Handle` and so on. Rolldown drops the members you do not use from a root import. Under esbuild, import the module subpath: a root import keeps every member.
+
 ## Seeding
 
 A seed maps absolute paths to entries. Plain `string`/`Uint8Array` values are file contents; the tagged helpers let one literal describe a whole tree — empty directories, symlinks, initial permission modes and owners:
@@ -365,12 +367,12 @@ A spy observes; it must not throw. A throw is not swallowed: on an `Effect`-retu
 
 ### Recording a call trace, on the volume or a real disk
 
-`MemoryFileSystem.recorder()` is a spy on every member that appends each call — its `method`, real `args`, and the path arguments as `paths` — to one trace. Its `spies` go wherever spies do: `options.spies` on a memory volume, or `MemoryFileSystem.layerSpied(spies)` / `makeSpied(base, spies)` over any other `FileSystem`, so the same assertions run against the real disk with real symlinks:
+`MemoryFileSystem.makeRecorder()` is a spy on every member that appends each call — its `method`, real `args`, and the path arguments as `paths` — to one trace. Its `spies` go wherever spies do: `options.spies` on a memory volume, or `MemoryFileSystem.layerSpied(spies)` / `makeSpied(base, spies)` over any other `FileSystem`, so the same assertions run against the real disk with real symlinks:
 
 ```ts
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 
-const recorder = MemoryFileSystem.recorder();
+const recorder = MemoryFileSystem.makeRecorder();
 const OnDisk = MemoryFileSystem.layerSpied(recorder.spies).pipe(Layer.provide(NodeFileSystem.layer));
 // or, on the volume: MemoryFileSystem.layerWith(seed, { spies: recorder.spies })
 
@@ -382,10 +384,10 @@ assert.notInclude(recorder.paths("stat", "lstat", "readFile", "readDirectory"), 
 
 ### Changing a path between two calls
 
-`MemoryFileSystem.interleave(run, options)` is a fault value that changes the filesystem right before one real call, or right after it with `at: "after"`, as another process could. It stages a file that becomes a link after it was checked:
+`MemoryFileSystem.makeInterleave(run, options)` is a fault value that changes the filesystem right before one real call, or right after it with `at: "after"`, as another process could. It stages a file that becomes a link after it was checked:
 
 ```ts
-const swap = MemoryFileSystem.interleave(
+const swap = MemoryFileSystem.makeInterleave(
   (fs) => fs.remove("/root/a.md").pipe(Effect.andThen(fs.symlink("/outside/a.md", "/root/a.md"))),
   { path: "/root/a.md" },
 );
@@ -400,8 +402,8 @@ const Volume = MemoryFileSystem.layerWith(
 When the change belongs after a phase of the program and you cannot name the call that comes next, arm it with a marker. `onEveryCall` registers it on every member, and it still runs once:
 
 ```ts
-const planned = MemoryFileSystem.marker();
-const swap = MemoryFileSystem.interleave(change, { after: { marker: planned } });
+const planned = MemoryFileSystem.makeMarker();
+const swap = MemoryFileSystem.makeInterleave(change, { after: { marker: planned } });
 const Volume = MemoryFileSystem.layerWith(seed, { faults: MemoryFileSystem.onEveryCall(swap) });
 // planned.mark() where the phase ends: the next call, whatever it is, meets the change.
 ```
@@ -531,7 +533,7 @@ A suite moved onto memfs from `mkdtemp` directories or a hand-written `FileSyste
 - **A faulted path must exist in the seed.** A fault denying `exists`, `stat` or `access` on a path the seed never created can prove nothing: disarmed, the honest answer is `false` or `NotFound`, and code that folds every probe failure into "absent" (a discovery walk, an upward search) answers the same either way, so the test passes whether or not the fault fired. Seed the path as a real entry, then fault it, and check the test fails once the fault is removed.
 - **Spy counts can rise.** A spy on a core member also sees the derived members built on it — see [Spying on calls](#spying-on-calls).
 - **Separate provides are separate volumes.** Writes made under one `Effect.provide` are invisible to the next — see [Sharing a volume across tests](#sharing-a-volume-across-tests).
-- **`NodeSyncFileSystem.exists` can fail.** Coming from an `existsSync`-based bridge, which swallows every error and answers `false`, note that node-sync derives `exists` from `access`, exactly as core's `FileSystem.make` and the node adapter do: `NotFound` answers `false`, and any other error (`EACCES`, `ENOTDIR` through a file, a NUL byte) fails typed.
+- **`NodeSyncFileSystem.exists` can fail.** Coming from an `existsSync`-based bridge, which swallows every error and answers `false`, note that `NodeSyncFileSystem` derives `exists` from `access`, exactly as core's `FileSystem.make` and the node adapter do: `NotFound` answers `false`, and any other error (`EACCES`, `ENOTDIR` through a file, a NUL byte) fails typed.
 
 ## What the volume does not see
 
@@ -543,12 +545,12 @@ memfs implements one thing: Effect's `FileSystem` service. It installs no hooks,
 - **The current working directory.** The volume models no process cwd. Relative paths resolve from the virtual root `/`, so `"tmp/x"` means `/tmp/x` here and something else on a host filesystem. Seed and address paths absolutely, and pass the base directory into code under test rather than letting it read `process.cwd()`, which leaves the volume's model silently.
 - **The platform.** memfs virtualizes the filesystem, not the platform: code reading `process.platform` (for example `@effected/xdg`'s `AppDirs`) still branches on the host; see `@effected/xdg`'s Testing section.
 
-## Reading the real disk synchronously: node-sync
+## Reading the real disk synchronously
 
-`@effected/memfs/node-sync` is the one module in this package that touches the real disk, and the only one importing `node:*` — the main entry imports nothing from it. `NodeSyncFileSystem` is a read-only, synchronous `FileSystem` over `node:fs`'s sync API, for a program that must run under `Effect.runSync` — a config loader called from a synchronous entry point — yet still takes `FileSystem` from context:
+`@effected/memfs/node` is the one entry in this package that touches the real disk, and the only one importing `node:*` — the main entry imports nothing from it. It holds two modules: `NodeSyncFileSystem`, and `NodeDirectorySeed`, whose `read(directory, options?)` copies a real fixture directory into a `MemoryFileSystem.Seed` for `layerWith` or `makeSync`. `NodeSyncFileSystem` is a read-only, synchronous `FileSystem` over `node:fs`'s sync API, for a program that must run under `Effect.runSync` — a config loader called from a synchronous entry point — yet still takes `FileSystem` from context:
 
 ```ts
-import { NodeSyncFileSystem } from "@effected/memfs/node-sync";
+import { NodeSyncFileSystem } from "@effected/memfs/node";
 import { Effect, FileSystem } from "effect";
 
 const program = Effect.gen(function* () {

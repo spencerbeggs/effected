@@ -1,8 +1,8 @@
 import { LocalExec, OutputVeil, Run } from "@effected/commands";
 import { HttpRedaction } from "@effected/crypto";
 import { SemVer } from "@effected/semver";
-import { ByteOrderMark } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import { Digest } from "effect/crypto";
 import * as Effect from "effect/Effect";
@@ -658,13 +658,13 @@ const make = Effect.fnUntraced(function* () {
 		const separator = base === "" || base.endsWith("\n") ? "" : "\n";
 		const next = upserted.replaced ? base : `${base}${separator}${line}\n`;
 		yield* fs
-			.writeFileString(options.npmrcPath, ByteOrderMark.restore(next, existing.bom))
+			.writeFileString(options.npmrcPath, ByteOrderMark.restore(next, { bom: existing.bom }))
 			.pipe(
 				Effect.catch((cause) =>
 					Effect.fail(new PublishError({ kind: "auth", registry: HttpRedaction.url(options.registry), cause })),
 				),
 			);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const pack = OutputVeil.unveiled(
 		Effect.fn("effected.npm.PackagePublish.pack")(function* (packageDir: string, options?: PackOptions) {

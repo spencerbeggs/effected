@@ -157,7 +157,7 @@ describe("bundle reachability", () => {
 	it("the SBOM half reaches only effect and the kit packages it derives from", () => {
 		assert.deepStrictEqual([...reachableBareImports("Sbom.ts")].sort(), [
 			"@effected/spdx",
-			"@effected/telemetry",
+			"@effected/telemetry/SpanSeal",
 			"effect",
 		]);
 		assert.deepStrictEqual(
@@ -173,7 +173,7 @@ describe("bundle reachability", () => {
 		// the spans, peer only `effect`.
 		assert.deepStrictEqual(
 			[...reachableBareImports("InTotoStatement.ts")].sort(),
-			["@effected/crypto", "@effected/telemetry", "effect"],
+			["@effected/crypto", "@effected/telemetry/SpanSeal", "effect"],
 			"InTotoStatement.ts",
 		);
 		for (const entry of ["SlsaProvenance.ts", "NtiaReport.ts"]) {

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import type * as Facts from "../src/index.js";
-import { FactCycle, FactGraph } from "../src/index.js";
+import type * as Facts from "../src/FactGraph.js";
+import * as FactGraph from "../src/FactGraph.js";
+import { FactCycleError } from "../src/FactGraph.js";
 import { MAX_RECOMPUTES, makeGraph } from "../src/internal/graph.js";
 import { bounded, cyclePath, failed, ok } from "./utils/factGraph.js";
 
@@ -95,7 +96,7 @@ describe("FactGraph loops that close over a failure", () => {
 			g.commit([FactGraph.set(on, true)]);
 			for (const fact of facts) {
 				const failure = failed(g.get(fact));
-				assert.instanceOf(failure.cause, FactCycle, fact.name);
+				assert.instanceOf(failure.cause, FactCycleError, fact.name);
 			}
 			assert.isAtMost(Math.max(...Object.values(runs)), 4);
 			g.dispose();
@@ -176,9 +177,9 @@ describe("FactGraph hard recompute bound", () => {
 			for (const name of ["a", "b"]) assert.isAtMost(runs[name] ?? 0, 1 + 2 * MAX_RECOMPUTES, name);
 			assert.isAtLeast(runs.a ?? 0, MAX_RECOMPUTES);
 			const failure = failed(g.get(a));
-			assert.instanceOf(failure.cause, FactCycle);
+			assert.instanceOf(failure.cause, FactCycleError);
 			assert.deepStrictEqual(cyclePath(g.get(a)), ["a"]);
-			assert.instanceOf(failed(g.get(b)).cause, FactCycle);
+			assert.instanceOf(failed(g.get(b)).cause, FactCycleError);
 
 			// The graph still answers: both facts recover once the loop is broken. The bound stopped `a`, so it is a closer:
 			// the settle evaluates it again with a fresh count and it records the dependencies it reads, so `b` is
@@ -243,8 +244,8 @@ describe("FactGraph hard recompute bound", () => {
 			assert.strictEqual(ok(g.get(b)), 101);
 			g.commit([FactGraph.set(flag, true)]);
 			// The bound ended the loop: both facts are failed, and each ran far more than a healthy commit needs.
-			assert.instanceOf(failed(g.get(a)).cause, FactCycle);
-			assert.instanceOf(failed(g.get(b)).cause, FactCycle);
+			assert.instanceOf(failed(g.get(a)).cause, FactCycleError);
+			assert.instanceOf(failed(g.get(b)).cause, FactCycleError);
 			assert.isAtLeast(runs.a ?? 0, MAX_RECOMPUTES);
 			assert.isAtLeast(runs.b ?? 0, MAX_RECOMPUTES);
 

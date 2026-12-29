@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, PlatformError } from "effect";
 import { ImageBackend, ImageBackendError } from "../src/cache.js";
 import { fixture } from "./helpers.js";

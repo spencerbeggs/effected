@@ -7,7 +7,7 @@
 // `@effected/source`'s `LineIndex`. The dependency edge runs public modules →
 // engine only.
 
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
 import * as Schema from "effect/Schema";
 import {
 	TOML_LEX_ERROR_CODES,

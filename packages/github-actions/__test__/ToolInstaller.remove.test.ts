@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemHandle } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Deferred, Effect, Fiber, Layer, Option, PlatformError } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
@@ -26,7 +25,7 @@ const serving = (body: string) => {
 };
 
 /** The live installer over a memory volume: no network but `http`, and no subprocess at all. */
-const live = (handle: MemoryFileSystemHandle, http: Layer.Layer<HttpClient.HttpClient> = serving("").layer) =>
+const live = (handle: MemoryFileSystem.Handle, http: Layer.Layer<HttpClient.HttpClient> = serving("").layer) =>
 	ToolInstaller.layer.pipe(
 		Layer.provide(
 			Layer.mergeAll(
@@ -257,7 +256,7 @@ describe("the test double", () => {
 
 describe("ToolInstaller.place over a memory volume", () => {
 	/** Every path under a `.place-*` directory: what a failed place must not leave beside its target. */
-	const placeLeftovers = (handle: MemoryFileSystemHandle) =>
+	const placeLeftovers = (handle: MemoryFileSystem.Handle) =>
 		handle.volume.paths().filter((path) => path.includes("/.place-"));
 
 	it.effect("a copy refused only on the way in renames the old target back", () => {

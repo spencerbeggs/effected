@@ -87,7 +87,13 @@ The peer range covers one minor of `effect`, because the module underneath can c
 | `graph.sourceFamily(name, initial, options?)` | One source per string key, starting at `initial(key)`. A member has the family's `name` and its `key`, as a fact member does. |
 | `graph.family(name, build, options?)` | One fact per string key, computed by `build(key)`. |
 
-`FactGraph` is two things under one name: the value with `make` and `set`, and the type of the graph that `make` returns. `import { FactGraph }` gives both. `import type { FactGraph }` gives the type alone, so a file that also calls `FactGraph.set` needs the plain import.
+`FactGraph` is a namespace: `make`, `set`, `label`, `nodeId`, the types of the graph and its errors, `FactError`, `FactCycleError` and `FactGraphUsageError`. The graph that `make` returns has the type `FactGraph.FactGraph`.
+
+The namespace is also the subpath `@effected/facts/FactGraph`. Rolldown drops the members you do not use from a root import. esbuild keeps them all, so with esbuild import the module subpath:
+
+```ts
+import * as FactGraph from "@effected/facts/FactGraph";
+```
 
 Names are unique in a graph. `options.equals` replaces `Equal.equals` for that node.
 
@@ -100,7 +106,7 @@ Both families have the same four methods:
 
 A source family also has `current(key)`: an `Option` of the held member's value, which never creates a member.
 
-`graph.get(fact)` answers a `Result`. Where a failed fact is a bug in your program, `graph.getOrThrow(fact)` gives the value and throws the fact's `FactFailure`.
+`graph.get(fact)` answers a `Result`. Where a failed fact is a bug in your program, `graph.getUnsafe(fact)` gives the value and throws the fact's `FactGraph.FactError`.
 
 A fact family's `get` works inside a compute function, with one exception: when `build(key)` calls a source family's `get` for a member that does not exist yet, that call is refused (`get-inside-compute`), because a source cannot be created while a compute runs. The fact whose compute asked fails with that error, and the new member holds it too until `remove(key)` drops it. Create the source members first, as the first example does when it commits to `files.get("a.md")` before anything reads `contents`.
 
@@ -109,7 +115,7 @@ A fact family's `get` works inside a compute function, with one exception: when 
 ## Failures
 
 ```ts
-import { FactCycle, FactGraph } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import { Result } from "effect";
 
 const graph = FactGraph.make();
@@ -120,14 +126,14 @@ const size = graph.fact("size", (read) => Object.keys(read(parsed) as object).le
 const result = graph.get(size);
 if (Result.isFailure(result)) {
   console.log(result.failure.fact); // "parsed": the fact that threw, not the one you asked for
-  console.log(result.failure.cause instanceof FactCycle); // false: it is the SyntaxError
+  console.log(result.failure.cause instanceof FactGraph.FactCycleError); // false: it is the SyntaxError
 }
 
 graph.commit([FactGraph.set(json, '{"a":1}')]);
 console.log(Result.getOrThrow(graph.get(size))); // 1
 ```
 
-A misuse of the graph is a defect instead. It throws `FactGraphUsageError`, whose `reason` names the rule. Inside a compute function the same error becomes that fact's failure.
+A misuse of the graph is a defect instead. It throws `FactGraph.FactGraphUsageError`, whose `reason` names the rule. Inside a compute function the same error becomes that fact's failure.
 
 ## Releasing what you no longer need
 
@@ -167,7 +173,7 @@ A refusal removes nothing, so you can make the missing step and call again. `rem
 
 - **A fact can run more than once in one commit**, and an early run can see some inputs before they are brought up to date. Its last run sees them all. Keep compute functions free of side effects.
 - **Read a long chain from its near end.** A fact that reads the far end of a chain first runs about once for each link.
-- **A first read nests one call per fact.** A chain of about 1,000 facts that nothing has computed yet can overflow the stack. The fact then holds a `FactFailure` whose `cause` is a `RangeError`.
+- **A first read nests one call per fact.** A chain of about 1,000 facts that nothing has computed yet can overflow the stack. The fact then holds a `FactGraph.FactError` whose `cause` is a `RangeError`.
 - **Finding cycles has a cost you cannot read.** A commit that makes a fact read another for the first time can walk that other fact's dependencies. No call reports how often, and no option turns it off. `recomputed` and `takeLog` count the compute functions that ran, which is the number to assert on.
 - **Treat values as immutable.** The graph cannot see a value changed in place.
 - **Do not call `commit` inside an `Atom.batch` of your own.** The recompute waits for that batch to end, and reads until then can be stale.

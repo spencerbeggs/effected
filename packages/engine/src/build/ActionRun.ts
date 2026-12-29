@@ -18,7 +18,7 @@ import type {
 } from "@effected/bundler";
 import { ActionBuildResult, ActionBuilder, BuildJournal, BuildResult, EffectedConfigFile } from "@effected/bundler";
 import { NodeJournalWatcher } from "@effected/jsonl/node";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -207,5 +207,5 @@ export class ActionRun {
 			wallMs,
 			...(Option.isSome(previous) ? { previous: previous.value } : {}),
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

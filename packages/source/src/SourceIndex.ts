@@ -6,7 +6,7 @@ import type { SourceSpan } from "./SourceSpan.js";
 
 /**
  * The public surface of a line index, as a structural interface: what
- * {@link LineIndex} answers, with nothing that ties a value to one copy of
+ * {@link LineIndex.LineIndex} answers, with nothing that ties a value to one copy of
  * this package.
  *
  * @remarks
@@ -42,26 +42,26 @@ export interface SourceIndex {
 	readonly lineBreaks: LineBreaks;
 	/** The number of lines, at least `1`. */
 	readonly lineCount: number;
-	/** The zero-based line that contains `offset`; see {@link LineIndex.lineAt}. */
+	/** The zero-based line that contains `offset`; see {@link LineIndex.LineIndex.lineAt}. */
 	lineAt(offset: number): number;
-	/** The offset of the first character of `line`; see {@link LineIndex.lineStart}. */
+	/** The offset of the first character of `line`; see {@link LineIndex.LineIndex.lineStart}. */
 	lineStart(line: number): number;
-	/** The offset where `line`'s terminator starts; see {@link LineIndex.lineEnd}. */
+	/** The offset where `line`'s terminator starts; see {@link LineIndex.LineIndex.lineEnd}. */
 	lineEnd(line: number): number;
-	/** The text of `line`, without its terminator; see {@link LineIndex.lineText}. */
+	/** The text of `line`, without its terminator; see {@link LineIndex.LineIndex.lineText}. */
 	lineText(line: number): string;
-	/** The `{ line, character }` of `offset`; see {@link LineIndex.positionAt}. */
+	/** The `{ line, character }` of `offset`; see {@link LineIndex.LineIndex.positionAt}. */
 	positionAt(offset: number): SourcePosition;
-	/** The offset of a position; see {@link LineIndex.offsetAt}. */
+	/** The offset of a position; see {@link LineIndex.LineIndex.offsetAt}. */
 	offsetAt(position: SourcePosition): number;
 	/**
 	 * The span of an offset range, each end clamped; `rangeOf(spanOf(range))`
 	 * differs from `range` exactly when an end was clamped. See
-	 * {@link LineIndex.spanOf}.
+	 * {@link LineIndex.LineIndex.spanOf}.
 	 */
 	spanOf(range: SourceRange): SourceSpan;
-	/** The offset range of a span; see {@link LineIndex.rangeOf}. */
+	/** The offset range of a span; see {@link LineIndex.LineIndex.rangeOf}. */
 	rangeOf(span: SourceSpan): SourceRange;
-	/** The location of a range; see {@link LineIndex.locationOf}. */
+	/** The location of a range; see {@link LineIndex.LineIndex.locationOf}. */
 	locationOf(range: SourceRange): SourceLocation;
 }

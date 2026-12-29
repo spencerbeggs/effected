@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -161,7 +161,7 @@ const make = (client: GitHubClient["Service"]): CodeScanningShape => {
 			// route literal.
 			...body,
 		} as Rest.Params<"PATCH /repos/{owner}/{repo}/code-scanning/default-setup">);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const languages = Effect.fn("effected.github.CodeScanning.languages")(function* () {
 		const { owner, repo } = yield* Repo;
@@ -169,7 +169,7 @@ const make = (client: GitHubClient["Service"]): CodeScanningShape => {
 
 		const detected = yield* client.request("GET /repos/{owner}/{repo}/languages", { owner, repo });
 		return Object.keys(detected);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	return { configure, languages };
 };

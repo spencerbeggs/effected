@@ -244,7 +244,7 @@ describe("bundle reachability", () => {
 		const reachable = reachableBareImports("ActionsOidc.ts");
 		assert.isTrue(reachable.has("@effected/oidc"), "ActionsOidc reaches @effected/oidc");
 		assert.isFalse(reachable.has("@effected/http"), "ActionsOidc reaches the REST transport");
-		assert.deepStrictEqual([...reachable].sort(), ["@effected/oidc", "@effected/telemetry", "effect"]);
+		assert.deepStrictEqual([...reachable].sort(), ["@effected/oidc", "@effected/telemetry/SpanSeal", "effect"]);
 	});
 
 	it("the installation token store reaches neither the JWT signer nor the App module", () => {
@@ -284,7 +284,14 @@ describe("bundle reachability", () => {
 		);
 		assert.deepStrictEqual(
 			[...reachableBareImports("GitHubUserAuth.ts")].sort(),
-			["@effected/crypto", "@effected/http", "@effected/telemetry", "effect", "effect/encoding", "effect/http"],
+			[
+				"@effected/crypto",
+				"@effected/http",
+				"@effected/telemetry/SpanSeal",
+				"effect",
+				"effect/encoding",
+				"effect/http",
+			],
 			"GitHubUserAuth.ts",
 		);
 	});

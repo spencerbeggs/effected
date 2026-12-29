@@ -129,7 +129,7 @@ module, and the options bag is `arbitrary: { runs, size, … }`.
   `layer()` block.
 - **Never provide `TestClock.layer()` under `it.effect`, or call `TestClock.adjust` under `it.live`.**
 - **Stage an interleaving with latches, not sleeps.** A *leak* test needs two. Hold a filesystem call with
-  `MemoryFileSystem.gate`.
+  `MemoryFileSystem.makeGate`.
 - **A timeout cannot stop synchronous code.** Bound code that may never return from inside, with a run counter and a
   cap.
 

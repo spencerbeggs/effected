@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -132,7 +132,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 			...(stored.id !== undefined ? { id: stored.id } : {}),
 			url: `https://github.com/${owner}/${repo}/attestations/${stored.id ?? ""}`,
 		});
-	}, sealSpan),
+	}, SpanSeal.seal),
 
 	listForSubject: Effect.fn("effected.github.Attestation.listForSubject")(function* (
 		sha256: string,
@@ -171,5 +171,5 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 				}),
 			];
 		});
-	}, sealSpan),
+	}, SpanSeal.seal),
 });

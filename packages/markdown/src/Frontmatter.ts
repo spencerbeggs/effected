@@ -13,7 +13,7 @@
 // yaml and toml engines into their bundle (the config-file tree-shaking
 // rule, applied verbatim).
 
-import type { SourceDiagnostic } from "@effected/source";
+import type * as SourceDiagnostic from "@effected/source/SourceDiagnostic";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -51,7 +51,7 @@ export class FrontmatterFormatMismatchError extends Schema.TaggedError<Frontmatt
 
 // One entry of a format engine's failure, read by shape: naming the engines'
 // error classes here would put every engine in the root entry point's graph.
-const toDiagnostic = (entry: unknown): ReadonlyArray<SourceDiagnostic> => {
+const toDiagnostic = (entry: unknown): ReadonlyArray<SourceDiagnostic.SourceDiagnostic> => {
 	if (!Predicate.isObject(entry)) return [];
 	const { code, message, offset, length, line, character } = entry;
 	return typeof code === "string" &&
@@ -113,7 +113,7 @@ export class FrontmatterDecodeError extends Schema.TaggedError<FrontmatterDecode
 	 * };
 	 * ```
 	 */
-	get diagnostics(): ReadonlyArray<SourceDiagnostic> {
+	get diagnostics(): ReadonlyArray<SourceDiagnostic.SourceDiagnostic> {
 		const cause: unknown = this.cause;
 		if (!Predicate.isObject(cause)) return [];
 		// yaml and toml failures list `diagnostics`; the jsonc failure lists `errors`.

@@ -1,17 +1,16 @@
 // Uniform spies (#1481): `MemoryFileSystem.spiesWith(onCall)` builds a spy on
-// every FileSystem member from one callback, and `recorder({ onCall })` runs the
+// every FileSystem member from one callback, and `makeRecorder({ onCall })` runs the
 // same callback before each call is recorded. Both derive their member list and
 // path extraction from the recorder's one table.
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer } from "effect";
-import type { MemoryFileSystemFaultMethod } from "../src/index.js";
-import { MemoryFileSystem } from "../src/index.js";
+import * as MemoryFileSystem from "../src/MemoryFileSystem.js";
 
 const seeded = { "/repo/a.txt": "a", "/repo/b.txt": "b" };
 
 interface Seen {
-	readonly method: MemoryFileSystemFaultMethod;
+	readonly method: MemoryFileSystem.FaultMethod;
 	readonly paths: ReadonlyArray<string>;
 }
 
@@ -49,7 +48,7 @@ describe("MemoryFileSystem.spiesWith", () => {
 		const spies = MemoryFileSystem.spiesWith((method, paths, args) => {
 			seen.push({ method, paths, args });
 		});
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			yield* program.pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { spies })));
 			yield* program.pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { spies: recorder.spies })));
@@ -66,7 +65,7 @@ describe("MemoryFileSystem.spiesWith", () => {
 	});
 
 	it("a callback may take fewer than all three parameters", () => {
-		const methods: Array<MemoryFileSystemFaultMethod> = [];
+		const methods: Array<MemoryFileSystem.FaultMethod> = [];
 		const spies = MemoryFileSystem.spiesWith((method) => {
 			methods.push(method);
 		});
@@ -98,11 +97,11 @@ describe("MemoryFileSystem.spiesWith", () => {
 	});
 });
 
-describe("MemoryFileSystem.recorder({ onCall })", () => {
+describe("MemoryFileSystem.makeRecorder({ onCall })", () => {
 	it.effect("runs onCall before each call is recorded", () => {
 		const recordedBefore: Array<number> = [];
 		const seen: Array<Seen> = [];
-		const recorder = MemoryFileSystem.recorder({
+		const recorder = MemoryFileSystem.makeRecorder({
 			onCall: (method, paths) => {
 				recordedBefore.push(recorder.calls.length);
 				seen.push({ method, paths });

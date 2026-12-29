@@ -1,6 +1,6 @@
 import { GlobSet } from "@effected/glob";
 import { DependencyField } from "@effected/npm";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Graph from "effect/Graph";
 import * as Option from "effect/Option";
@@ -226,5 +226,5 @@ export class WorkspaceLayering {
 			{ names: packages.map((pkg) => pkg.name), edges: WorkspaceLayering.edgesOf(packages) },
 			policy,
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

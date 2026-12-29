@@ -7,7 +7,7 @@
 // it. The engine throws raw GuardExceeded records at compile time; ONLY this
 // facade materializes them into the typed GlobPatternError.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -515,7 +515,7 @@ export class GlobPattern extends Schema.Class<GlobPattern>("GlobPattern")(
 		options?: GlobPatternOptions,
 	) {
 		return yield* Effect.fromResult(GlobPattern.compileResult(source, options));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Whether `candidate` matches this pattern. Total: never throws. Time is

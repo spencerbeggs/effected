@@ -11,7 +11,7 @@ the contract this package implements.
 
 `effect` is the only peer. **Two runtime dependencies, `@effected/crypto`
 (`workspace:^`, for its `Sha256Hex` schema) and `@effected/telemetry` (for
-`causeMessage`), no other `@effected/*` edge, no
+`CauseMessage.fromUnknown`), no other `@effected/*` edge, no
 third-party runtime dependency, and no `node:` import anywhere under `src/`** (`TextEncoder` is
 a global). `@effected/store`, `@effected/memfs` and `@effect/platform-node` are
 devDependencies for tests only; no `src/` file imports them and no published

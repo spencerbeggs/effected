@@ -4,7 +4,7 @@
 import { EffectedConfigSchema } from "@effected/bundler";
 import * as AtomicFile from "@effected/files/AtomicFile";
 import { ErrorText, PathContainment } from "@effected/kit";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -565,7 +565,7 @@ export class ActionInit {
 			written.push(file.path);
 		}
 		return { written, overwritten: existing };
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Scaffolds the action in `deps.cwd`: reads `package.json` for the name and description not given, plans, and
@@ -619,5 +619,5 @@ export class ActionInit {
 			missingDevDependencies: scaffold.devDependencies.filter((dependency) => !manifest.declared.has(dependency)),
 			typeModule: manifest.typeModule,
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

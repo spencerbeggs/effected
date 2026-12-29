@@ -16,6 +16,7 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.npm.NpmRegistry.publishTimes` | Info | sealed | `packages/npm/src/NpmRegistry.ts` |
 | `effected.npm.NpmRegistry.version` | Info | sealed | `packages/npm/src/NpmRegistry.ts` |
 | `effected.npm.NpmRegistry.versions` | Info | sealed | `packages/npm/src/NpmRegistry.ts` |
+| `effected.npm.NpmReleaseAge.fromConfig` | Info | sealed | `packages/npm/src/NpmReleaseAge.ts` |
 | `effected.npm.PackageLockDocument.parse` | Info | sealed | `packages/npm/src/PackageLockDocument.ts` |
 | `effected.npm.PackageManagerPin.parse` | Info | sealed | `packages/npm/src/PackageManagerPin.ts` |
 | `effected.npm.PackagePublish.dryRun` | Info | veiled | `packages/npm/src/PackagePublish.ts` |

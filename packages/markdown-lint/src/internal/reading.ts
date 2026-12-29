@@ -5,7 +5,8 @@
 // its backtracking front-matter regular expression, which upstream only
 // tolerates by running it under re2.
 
-import { ByteOrderMark, LineEnding } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as LineEnding from "@effected/source/LineEnding";
 import { LINE_BREAK } from "./line-endings.js";
 
 const commentOpen = "<!--";

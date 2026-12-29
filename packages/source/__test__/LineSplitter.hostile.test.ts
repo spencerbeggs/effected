@@ -4,7 +4,7 @@
 
 import { describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
-import { LineSplitter } from "../src/index.js";
+import * as LineSplitter from "../src/LineSplitter.js";
 
 const encoder = new TextEncoder();
 const NO_LIMIT = Number.MAX_SAFE_INTEGER;

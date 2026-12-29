@@ -30,7 +30,7 @@ describe("entrypoint boundary", () => {
 	it("positive control: ./testing DOES reach AppTest and @effected/memfs", () => {
 		const { modules: files, packages: bare } = reachableFrom(resolve(SRC, "testing.ts"));
 		assert.isTrue(files.some((file) => /src\/AppTest\.ts$/.test(file)));
-		assert.isTrue(bare.includes("@effected/memfs"));
+		assert.isTrue(bare.includes("@effected/memfs/MemoryFileSystem"));
 	});
 
 	it("the walker resolves the main entry's modules, or it proves nothing", () => {

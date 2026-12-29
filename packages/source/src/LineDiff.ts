@@ -1,6 +1,11 @@
 /**
- * A pure line diff: Myers' shortest edit script over lines, grouped into
- * unified-diff hunks.
+ * Line diffs as plain values: no Effect, no JSON, no colour.
+ *
+ * Text is split on `\n`, one final `\n` terminating the last line rather than
+ * starting another. A last line without that terminator carries `noNewline`
+ * and does not equal the same text with it. A trailing `\r` stays in the line,
+ * so a CRLF difference is visible. Memory grows quadratically with the edit
+ * distance and is bounded by `maxEditDistance`.
  *
  * @packageDocumentation
  */
@@ -10,7 +15,7 @@
  *
  * @public
  */
-export interface LineDiffLine {
+export interface Line {
 	readonly kind: "context" | "add" | "remove";
 	readonly text: string;
 	/** 1-based line in the old text; absent on an `add`. */
@@ -26,12 +31,12 @@ export interface LineDiffLine {
  *
  * @public
  */
-export interface LineDiffHunk {
+export interface Hunk {
 	readonly oldStart: number;
 	readonly oldLines: number;
 	readonly newStart: number;
 	readonly newLines: number;
-	readonly lines: ReadonlyArray<LineDiffLine>;
+	readonly lines: ReadonlyArray<Line>;
 }
 
 /**
@@ -39,7 +44,7 @@ export interface LineDiffHunk {
  *
  * @public
  */
-export interface LineDiffOptions {
+export interface Options {
 	/** Context lines around each change. Default 3. */
 	readonly context?: number;
 	/** Past this edit distance the middle becomes one remove-all, add-all block. Default 4096. */
@@ -121,121 +126,114 @@ const myers = (a: ReadonlyArray<string>, b: ReadonlyArray<string>, max: number):
 };
 
 /**
- * Line diffs as plain values: no Effect, no JSON, no colour.
- *
- * Text is split on `\n`, one final `\n` terminating the last line rather than
- * starting another. A last line without that terminator carries `noNewline`
- * and does not equal the same text with it. A trailing `\r` stays in the line,
- * so a CRLF difference is visible. Memory grows quadratically with the edit
- * distance and is bounded by `maxEditDistance`.
+ * The hunks turning `before` into `after`; empty when they are equal.
  *
  * @public
  */
-export class LineDiff {
-	private constructor() {}
+export function compute(before: string, after: string, options?: Options): ReadonlyArray<Hunk> {
+	const context = Math.max(0, options?.context ?? 3);
+	const maxEditDistance = options?.maxEditDistance ?? 4096;
+	const a = splitLines(before);
+	const b = splitLines(after);
 
-	/** The hunks turning `before` into `after`; empty when they are equal. */
-	static compute(before: string, after: string, options?: LineDiffOptions): ReadonlyArray<LineDiffHunk> {
-		const context = Math.max(0, options?.context ?? 3);
-		const maxEditDistance = options?.maxEditDistance ?? 4096;
-		const a = splitLines(before);
-		const b = splitLines(after);
+	let prefix = 0;
+	while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
+	let suffix = 0;
+	while (
+		suffix < a.length - prefix &&
+		suffix < b.length - prefix &&
+		a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
+	)
+		suffix++;
 
-		let prefix = 0;
-		while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
-		let suffix = 0;
-		while (
-			suffix < a.length - prefix &&
-			suffix < b.length - prefix &&
-			a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
-		)
-			suffix++;
+	const midA = a.slice(prefix, a.length - suffix);
+	const midB = b.slice(prefix, b.length - suffix);
+	const middle: ReadonlyArray<Op> = myers(midA, midB, maxEditDistance) ?? [
+		...midA.map((text): Op => ({ kind: "remove", text })),
+		...midB.map((text): Op => ({ kind: "add", text })),
+	];
 
-		const midA = a.slice(prefix, a.length - suffix);
-		const midB = b.slice(prefix, b.length - suffix);
-		const middle: ReadonlyArray<Op> = myers(midA, midB, maxEditDistance) ?? [
-			...midA.map((text): Op => ({ kind: "remove", text })),
-			...midB.map((text): Op => ({ kind: "add", text })),
-		];
+	const ops: Array<Op> = [
+		...a.slice(0, prefix).map((text): Op => ({ kind: "context", text })),
+		...middle,
+		...a.slice(a.length - suffix).map((text): Op => ({ kind: "context", text })),
+	];
 
-		const ops: Array<Op> = [
-			...a.slice(0, prefix).map((text): Op => ({ kind: "context", text })),
-			...middle,
-			...a.slice(a.length - suffix).map((text): Op => ({ kind: "context", text })),
-		];
+	const changed: Array<number> = [];
+	for (let i = 0; i < ops.length; i++) if (ops[i]?.kind !== "context") changed.push(i);
+	if (changed.length === 0) return [];
 
-		const changed: Array<number> = [];
-		for (let i = 0; i < ops.length; i++) if (ops[i]?.kind !== "context") changed.push(i);
-		if (changed.length === 0) return [];
-
-		// Cluster changes whose context windows touch or overlap.
-		const ranges: Array<[number, number]> = [];
-		for (const index of changed) {
-			const last = ranges[ranges.length - 1];
-			if (last !== undefined && index - context <= last[1]) last[1] = Math.min(ops.length, index + context + 1);
-			else ranges.push([Math.max(0, index - context), Math.min(ops.length, index + context + 1)]);
-		}
-
-		// Running old/new line counts before each op.
-		const oldBefore: Array<number> = [];
-		const newBefore: Array<number> = [];
-		let o = 0;
-		let nw = 0;
-		for (const op of ops) {
-			oldBefore.push(o);
-			newBefore.push(nw);
-			if (op.kind !== "add") o++;
-			if (op.kind !== "remove") nw++;
-		}
-
-		return ranges.map(([start, end]): LineDiffHunk => {
-			const lines: Array<LineDiffLine> = [];
-			let oldLines = 0;
-			let newLines = 0;
-			for (let i = start; i < end; i++) {
-				const op = ops[i] as Op;
-				const text = op.text.slice(1);
-				const flag = op.text.startsWith("U") ? ({ noNewline: true } as const) : {};
-				const oldLine = oldBefore[i] as number;
-				const newLine = newBefore[i] as number;
-				if (op.kind === "add") {
-					newLines++;
-					lines.push({ kind: "add", text, newLine: newLine + 1, ...flag });
-				} else if (op.kind === "remove") {
-					oldLines++;
-					lines.push({ kind: "remove", text, oldLine: oldLine + 1, ...flag });
-				} else {
-					oldLines++;
-					newLines++;
-					lines.push({ kind: "context", text, oldLine: oldLine + 1, newLine: newLine + 1, ...flag });
-				}
-			}
-			const oldFirst = oldBefore[start] as number;
-			const newFirst = newBefore[start] as number;
-			return {
-				oldStart: oldLines === 0 ? oldFirst : oldFirst + 1,
-				oldLines,
-				newStart: newLines === 0 ? newFirst : newFirst + 1,
-				newLines,
-				lines,
-			};
-		});
+	// Cluster changes whose context windows touch or overlap.
+	const ranges: Array<[number, number]> = [];
+	for (const index of changed) {
+		const last = ranges[ranges.length - 1];
+		if (last !== undefined && index - context <= last[1]) last[1] = Math.min(ops.length, index + context + 1);
+		else ranges.push([Math.max(0, index - context), Math.min(ops.length, index + context + 1)]);
 	}
 
-	/** Git-style unified text for `hunks`; empty hunks give an empty string. */
-	static unified(
-		hunks: ReadonlyArray<LineDiffHunk>,
-		labels: { readonly before: string; readonly after: string },
-	): string {
-		if (hunks.length === 0) return "";
-		const out = [`--- ${labels.before}`, `+++ ${labels.after}`];
-		for (const hunk of hunks) {
-			out.push(`@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`);
-			for (const line of hunk.lines) {
-				out.push(`${line.kind === "add" ? "+" : line.kind === "remove" ? "-" : " "}${line.text}`);
-				if (line.noNewline) out.push("\\ No newline at end of file");
+	// Running old/new line counts before each op.
+	const oldBefore: Array<number> = [];
+	const newBefore: Array<number> = [];
+	let o = 0;
+	let nw = 0;
+	for (const op of ops) {
+		oldBefore.push(o);
+		newBefore.push(nw);
+		if (op.kind !== "add") o++;
+		if (op.kind !== "remove") nw++;
+	}
+
+	return ranges.map(([start, end]): Hunk => {
+		const lines: Array<Line> = [];
+		let oldLines = 0;
+		let newLines = 0;
+		for (let i = start; i < end; i++) {
+			const op = ops[i] as Op;
+			const text = op.text.slice(1);
+			const flag = op.text.startsWith("U") ? ({ noNewline: true } as const) : {};
+			const oldLine = oldBefore[i] as number;
+			const newLine = newBefore[i] as number;
+			if (op.kind === "add") {
+				newLines++;
+				lines.push({ kind: "add", text, newLine: newLine + 1, ...flag });
+			} else if (op.kind === "remove") {
+				oldLines++;
+				lines.push({ kind: "remove", text, oldLine: oldLine + 1, ...flag });
+			} else {
+				oldLines++;
+				newLines++;
+				lines.push({ kind: "context", text, oldLine: oldLine + 1, newLine: newLine + 1, ...flag });
 			}
 		}
-		return `${out.join("\n")}\n`;
+		const oldFirst = oldBefore[start] as number;
+		const newFirst = newBefore[start] as number;
+		return {
+			oldStart: oldLines === 0 ? oldFirst : oldFirst + 1,
+			oldLines,
+			newStart: newLines === 0 ? newFirst : newFirst + 1,
+			newLines,
+			lines,
+		};
+	});
+}
+
+/**
+ * Git-style unified text for `hunks`; empty hunks give an empty string.
+ *
+ * @public
+ */
+export function unified(
+	hunks: ReadonlyArray<Hunk>,
+	labels: { readonly before: string; readonly after: string },
+): string {
+	if (hunks.length === 0) return "";
+	const out = [`--- ${labels.before}`, `+++ ${labels.after}`];
+	for (const hunk of hunks) {
+		out.push(`@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`);
+		for (const line of hunk.lines) {
+			out.push(`${line.kind === "add" ? "+" : line.kind === "remove" ? "-" : " "}${line.text}`);
+			if (line.noNewline) out.push("\\ No newline at end of file");
+		}
 	}
+	return `${out.join("\n")}\n`;
 }

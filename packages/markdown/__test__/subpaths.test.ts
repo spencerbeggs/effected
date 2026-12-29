@@ -35,7 +35,11 @@ describe("the built module graph", () => {
 	it("keeps the root entry off every frontmatter engine: it reaches @effected/source, @effected/telemetry and effect only", () => {
 		const reached = packagesReachedFrom(join(BUILT, "index.js"));
 		assert.include(reached, "effect", "the control: the root graph was walked");
-		assert.deepStrictEqual(kitPackages(reached), ["@effected/source", "@effected/telemetry"]);
+		assert.deepStrictEqual(kitPackages(reached), [
+			"@effected/source/ByteOrderMark",
+			"@effected/source/LineIndex",
+			"@effected/telemetry/SpanSeal",
+		]);
 		for (const engine of ENGINES) assert.notInclude(reached, engine, engine);
 	});
 
@@ -47,7 +51,7 @@ describe("the built module graph", () => {
 	it("lets each codec subpath reach its own engine and no other", () => {
 		for (const { entry, engine } of SUBPATHS) {
 			const reached = packagesReachedFrom(join(BUILT, `${entry}.js`));
-			assert.deepStrictEqual(kitPackages(reached), [engine, "@effected/telemetry"].sort(), entry);
+			assert.deepStrictEqual(kitPackages(reached), [engine, "@effected/telemetry/SpanSeal"].sort(), entry);
 		}
 	});
 

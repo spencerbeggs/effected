@@ -7,8 +7,8 @@ for each error, without the fields that can hold a secret or a child's output. T
 
 | Name | Level | Exit | File |
 | --- | --- | --- | --- |
-| `effected.runtimes.BunResolver.resolve` | Info | not read: internal/githubRuntime.ts passes sealSpan where it applies traceResolve. | `packages/runtimes/src/BunResolver.ts` |
-| `effected.runtimes.DenoResolver.resolve` | Info | not read: internal/githubRuntime.ts passes sealSpan where it applies traceResolve. | `packages/runtimes/src/DenoResolver.ts` |
+| `effected.runtimes.BunResolver.resolve` | Info | not read: internal/githubRuntime.ts passes SpanSeal.seal where it applies traceResolve. | `packages/runtimes/src/BunResolver.ts` |
+| `effected.runtimes.DenoResolver.resolve` | Info | not read: internal/githubRuntime.ts passes SpanSeal.seal where it applies traceResolve. | `packages/runtimes/src/DenoResolver.ts` |
 | `effected.runtimes.GitHubReleaseFeed.listReleases` | Info | sealed | `packages/runtimes/src/GitHub.ts` |
 | `effected.runtimes.GitHubReleaseFeed.listTags` | Info | sealed | `packages/runtimes/src/GitHub.ts` |
 | `effected.runtimes.NodeResolver.resolve` | Info | sealed | `packages/runtimes/src/NodeResolver.ts` |

@@ -9,7 +9,7 @@
 //
 // This is the AST-level visitor only — the CST layer stays internal.
 
-import type { SourceIndex } from "@effected/source";
+import type * as SourceIndex from "@effected/source/SourceIndex";
 import * as Data from "effect/Data";
 import * as Stream from "effect/Stream";
 import { composeAllDocuments } from "./internal/composer/document.js";
@@ -147,7 +147,7 @@ function* visitGen(text: string, options?: YamlParseOptions): Generator<YamlVisi
 	}
 }
 
-function* walkDocument(doc: RawYamlDocument, index: () => SourceIndex): Generator<YamlVisitorEvent> {
+function* walkDocument(doc: RawYamlDocument, index: () => SourceIndex.SourceIndex): Generator<YamlVisitorEvent> {
 	const path: YamlPath = [];
 	const depth = 0;
 

@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -73,7 +73,7 @@ export class RepoRef extends Schema.Class<RepoRef>("RepoRef")({
 	 */
 	static readonly parse = Effect.fn("effected.github.RepoRef.parse")(
 		(slug: string) => Effect.fromResult(RepoRef.parseResult(slug)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

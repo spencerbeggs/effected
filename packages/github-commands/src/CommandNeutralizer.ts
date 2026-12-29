@@ -1,4 +1,4 @@
-import { TerminalText } from "@effected/source";
+import * as TerminalText from "@effected/source/TerminalText";
 
 /**
  * What the runner's string comparisons skip. The runner matches `::` and `##[` with .NET's culture-sensitive

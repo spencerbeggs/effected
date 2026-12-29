@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /**
- * One line of a {@link DocumentLineDiff} hunk, mirroring `LineDiffLine` from
+ * One line of a {@link DocumentLineDiff} hunk, mirroring `LineDiff.Line` from
  * `@effected/source`, which stays free of any dependency.
  *
  * @public
@@ -24,7 +24,7 @@ export const LineDiffLineSchema = Schema.Struct({
 });
 
 /**
- * One {@link DocumentLineDiff} hunk, mirroring `LineDiffHunk` from `@effected/source`.
+ * One {@link DocumentLineDiff} hunk, mirroring `LineDiff.Hunk` from `@effected/source`.
  *
  * @public
  */

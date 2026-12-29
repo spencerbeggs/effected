@@ -1,4 +1,5 @@
-import { causeMessage, sealSpan } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { WorkspacePackage } from "@effected/workspaces";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -254,7 +255,7 @@ export class ChangelogError extends Schema.TaggedError<ChangelogError>()("Change
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
-		const detail = causeMessage(this.cause);
+		const detail = CauseMessage.fromUnknown(this.cause);
 		return `The changelog functions failed for ${this.packageName}${detail === undefined ? "" : `: ${detail}`}`;
 	}
 }
@@ -500,7 +501,7 @@ export class Changelog {
 		].filter((line): line is string => line !== undefined);
 		if (rendered.length === 1) rendered.push("No changes in this release.");
 		return Option.some(rendered.join("\n\n"));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Insert a block from {@link Changelog.entry} into a `CHANGELOG.md`'s

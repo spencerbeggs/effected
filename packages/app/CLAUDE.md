@@ -34,7 +34,7 @@ They are **peers, not regular dependencies**, because each appears in this
 package's public signature types — a second copy of `AppDirs` or `Store` in a
 consumer's graph would mint two service tags for one concept and the layer would
 silently fail to satisfy the requirement. `memfs` is the same case through
-`AppTest.layer`, whose output names `MemoryFileSystemVolume` and whose `Volume`
+`AppTest.layer`, whose output names `MemoryFileSystem.Volume` and whose `Volume`
 key a test resolves from its own `@effected/memfs` import — but it is an
 **optional** peer, reached only from the `./testing` entrypoint
 (`src/testing.ts` → `src/AppTest.ts`). The root entry must never reach it, type
@@ -267,7 +267,7 @@ compose the same layer twice.
 `:memory:` databases, and `Path.layer` plus
 `MemoryFileSystem.layerWith(options.files)` **merged into the output**: it
 provides `Xdg | AppDirs | Store | Cache | FileSystem | Path |
-MemoryFileSystemVolume` (the `AppTestServices` alias) with `R = never`. A
+MemoryFileSystem.Volume` (the `AppTestServices` alias) with `R = never`. A
 consumer's first test is one line and needs **no platform package**. This is
 sound because the layer *satisfies* the platform requirements rather than
 imposing them; `R` is `never` by construction, not by a cast.

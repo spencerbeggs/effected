@@ -10,13 +10,12 @@
 
 import { posix, win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, Layer, Option, Path, PlatformError } from "effect";
 import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
 import { Walker } from "../src/Walker.js";
 
-const TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
+const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	// A repository with a `.git` directory, a nested worktree whose `.git` is a FILE.
 	"/real/repo/.git/HEAD": "ref",
 	"/real/repo/packages/app/src/index.ts": "",

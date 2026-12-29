@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as AtomicFile from "@effected/files/AtomicFile";
-import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path, PlatformError, Result } from "effect";
 import {
 	DocumentDiff,
@@ -38,7 +37,7 @@ const badArgument = (method: string) =>
 
 // Any write attempt dies loudly — a defect `Effect.catch` cannot absorb, so an
 // "untouched" proof cannot pass by the writer recovering from a typed failure.
-const noWrites = (reason: string): MemoryFileSystemFaults => ({
+const noWrites = (reason: string): MemoryFileSystem.Faults => ({
 	makeDirectory: MemoryFileSystem.die(new Error(`makeDirectory must not run: ${reason}`)),
 	writeFile: MemoryFileSystem.die(new Error(`writeFile must not run: ${reason}`)),
 	writeFileString: MemoryFileSystem.die(new Error(`writeFileString must not run: ${reason}`)),
@@ -49,7 +48,7 @@ const noWrites = (reason: string): MemoryFileSystemFaults => ({
 // SchemaFile over an in-memory volume. `provideMerge` keeps the memfs
 // `Volume` in the program's context, so every assertion on what landed runs
 // under the SAME provide (and therefore the same volume) as the code.
-const env = (seed: MemoryFileSystemSeed, faults?: MemoryFileSystemFaults) =>
+const env = (seed: MemoryFileSystem.Seed, faults?: MemoryFileSystem.Faults) =>
 	SchemaFile.layer.pipe(Layer.provideMerge(Layer.mergeAll(MemoryFileSystem.layerWith(seed, { faults }), Path.layer)));
 
 describe("SchemaFile", () => {

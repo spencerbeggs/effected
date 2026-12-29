@@ -1,5 +1,5 @@
 import { ConstantTime, Hmac } from "@effected/crypto";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Mac } from "effect/crypto";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -124,7 +124,7 @@ const verify = Effect.fn("effected.webhooks.SharedSecret.verify")(
 		return yield* checkSecret(request, received);
 	},
 	annotateOutcome(PRESET),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 const attest = Effect.fn("effected.webhooks.SharedSecret.attest")(function* (
@@ -139,7 +139,7 @@ const attest = Effect.fn("effected.webhooks.SharedSecret.attest")(function* (
 		message: [prefix, request.body],
 		encoding: "hex",
 	}).pipe(Effect.orDie);
-}, sealSpan);
+}, SpanSeal.seal);
 
 const verifyAttested = Effect.fn("effected.webhooks.SharedSecret.verifyAttested")(
 	function* (request: WebhookRequest, options: SharedSecretAttestedOptions) {
@@ -166,7 +166,7 @@ const verifyAttested = Effect.fn("effected.webhooks.SharedSecret.verifyAttested"
 		if (!verified) return yield* reject(PRESET, "bad_signature", "the attestation does not match");
 	},
 	annotateOutcome(PRESET),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 /**

@@ -18,7 +18,7 @@ entry point to two children:
 ## Dependencies and IO
 
 `effect` is the only peer. **Two runtime dependencies, the pure `@effected/telemetry` (for
-`causeMessage`) and `@effected/source` (for `ByteOrderMark`), and no other `@effected/*` edge.** `FileSystem` and `JournalWatcher` are required in `R`; `Path` is not —
+`CauseMessage.fromUnknown`) and `@effected/source` (for `ByteOrderMark`), and no other `@effected/*` edge.** `FileSystem` and `JournalWatcher` are required in `R`; `Path` is not —
 paths are opaque strings handed straight to `FileSystem`, and this package
 never joins, resolves or splits one. `@effect/platform-node` is a
 devDependency, for the integration suite only. Core `PlatformError` passes

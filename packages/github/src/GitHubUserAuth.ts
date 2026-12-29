@@ -1,5 +1,5 @@
 import { HttpRedaction } from "@effected/crypto";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -790,7 +790,7 @@ const makeUserAuth = (
 			const tokens = toTokens(reply, yield* Clock.currentTimeMillis);
 			if (tokens === undefined) return yield* temporary("exchange", "malformed", { status: 200 });
 			return tokens;
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		const refresh = Effect.fn("effected.github.GitHubUserAuth.refresh")(function* (request: UserAuthRefreshRequest) {
 			const secret = Redacted.value(clientSecret);
@@ -812,7 +812,7 @@ const makeUserAuth = (
 				return yield* temporary("refresh", "malformed", { status: 200 });
 			}
 			return tokens;
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		const revokeGrant = Effect.fn("effected.github.GitHubUserAuth.revokeGrant")(function* (
 			request: UserAuthRevokeRequest,
@@ -834,7 +834,7 @@ const makeUserAuth = (
 			);
 			const failure = classifyRevokeReply(reply.status, reply.text, [secret, accessToken, basic]);
 			if (failure !== undefined) return yield* Effect.fail(failure);
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		return { exchange, refresh, revokeGrant } satisfies GitHubUserAuthShape;
 	});

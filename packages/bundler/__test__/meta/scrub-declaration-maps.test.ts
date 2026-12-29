@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { decode, encode } from "@jridgewell/sourcemap-codec";
 import { Effect } from "effect";
 import { scrubDeclarationMapsUnder, scrubSourcelessMappings } from "../../src/meta/scrub-declaration-maps.js";
@@ -29,7 +28,7 @@ function mapContent(withSourceless: boolean): string {
 	});
 }
 
-const volume = (seed: MemoryFileSystemSeed) => MemoryFileSystem.makeSync(seed);
+const volume = (seed: MemoryFileSystem.Seed) => MemoryFileSystem.makeSync(seed);
 
 describe("scrubSourcelessMappings", () => {
 	it.effect("removes generated-only segments and keeps every sourced one", () => {

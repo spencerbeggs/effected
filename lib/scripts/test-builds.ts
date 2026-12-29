@@ -49,18 +49,28 @@ export const READS_OWN_BUILD = [
 	"@effected/commands",
 	"@effected/config-file",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/facts",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/files",
 	// Its testing-declarations test reads the built `./testing` declarations.
 	"@effected/git",
 	"@effected/kit",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/manifest",
 	// Its subpaths test walks the built module graph: the root must reach no optional frontmatter engine.
 	"@effected/markdown",
 	"@effected/markdown-lint",
 	"@effected/mcp",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/memfs",
 	"@effected/npm",
 	"@effected/plugin",
 	"@effected/pnpm",
 	"@effected/pnpm-plugin-effected",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/source",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/telemetry",
 	// Its schema-entry test walks the built ./schema graph: the workerd entry must reach `effect` alone.
 	"@effected/workspaces",
 ] as const;

@@ -25,8 +25,9 @@
 
 import type { JsoncPath } from "@effected/jsonc";
 import { JsoncEdit, JsoncModifier } from "@effected/jsonc";
-import { ByteOrderMark } from "@effected/source";
-import { causeMessage, sealSpan } from "@effected/telemetry";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
@@ -60,7 +61,7 @@ export class PackageJsonSyntaxError extends Schema.TaggedError<PackageJsonSyntax
 	cause: Schema.optionalKey(Schema.Defect()),
 }) {
 	override get message(): string {
-		const detail = causeMessage(this.cause);
+		const detail = CauseMessage.fromUnknown(this.cause);
 		return this.reason === "not-an-object"
 			? "package.json text is not a JSON object"
 			: detail === undefined
@@ -133,7 +134,7 @@ export class PackageJsonModifyError extends Schema.TaggedError<PackageJsonModify
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
-		const detail = causeMessage(this.cause);
+		const detail = CauseMessage.fromUnknown(this.cause);
 		const base = `Failed to modify package.json at path [${this.path.join(", ")}]`;
 		return detail === undefined ? base : `${base}: ${detail}`;
 	}
@@ -268,7 +269,7 @@ export class PackageJsonFormat {
 	 */
 	static readonly parseObject = Effect.fn("effected.package_json.PackageJsonFormat.parseObject")(
 		(text: string) => Effect.fromResult(PackageJsonFormat.parseObjectResult(text)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -358,7 +359,7 @@ export class PackageJsonFormat {
 					stripEmpty: options?.stripEmpty ?? false,
 					newline: options?.newline ?? true,
 				}),
-				bom,
+				{ bom },
 			),
 		);
 	}
@@ -459,7 +460,7 @@ export class PackageJsonFormat {
 	static readonly modify = Effect.fn("effected.package_json.PackageJsonFormat.modify")(
 		(source: string, path: JsoncPath, value: unknown, options?: PackageModifyOptions) =>
 			Effect.fromResult(PackageJsonFormat.modifyResult(source, path, value, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -523,6 +524,6 @@ export class PackageJsonFormat {
 	static readonly modifyToString = Effect.fn("effected.package_json.PackageJsonFormat.modifyToString")(
 		(source: string, path: JsoncPath, value: unknown, options?: PackageModifyOptions) =>
 			Effect.fromResult(PackageJsonFormat.modifyToStringResult(source, path, value, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 }

@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -239,7 +239,7 @@ export class PendingChangesets {
 		return yield* Effect.forEach(files, (file) =>
 			fs.readFileString(path.join(dir, file)).pipe(Effect.flatMap((text) => Effect.fromResult(toPending(file, text)))),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * The changesets still pending under pnpm's versioning, given its
@@ -323,7 +323,7 @@ export class PendingChangesets {
 		}
 		const settled: SettledChangesets = { changesets, failures };
 		return settled;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Synchronous {@link PendingChangesets.read} over `node:fs`, for callers

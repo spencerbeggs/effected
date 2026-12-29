@@ -1,6 +1,6 @@
 import { CurrentRuntimeEnv } from "@effected/env";
 import { UntrustedText } from "@effected/kit";
-import { TerminalText } from "@effected/source";
+import * as TerminalText from "@effected/source/TerminalText";
 import * as Context from "effect/Context";
 import type * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";

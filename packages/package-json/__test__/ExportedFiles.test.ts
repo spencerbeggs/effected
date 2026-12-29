@@ -2,7 +2,7 @@
 // a package ships, over an in-memory volume.
 
 import { assert, describe, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path } from "effect";
 import type { PackageExportsManifest } from "../src/index.js";
 import { PackageJsonFile } from "../src/index.js";

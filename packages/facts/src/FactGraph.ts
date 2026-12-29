@@ -1,11 +1,14 @@
 import type * as Graph from "effect/Graph";
 import type * as Option from "effect/Option";
 import type * as Result from "effect/Result";
-import type { FactFailure } from "./FactFailure.js";
-import { labelOf, makeGraph, nodeIdOf, set } from "./internal/graph.js";
+import type { FactError } from "./internal/factError.js";
+import { labelOf, makeGraph, nodeIdOf, set as setChange } from "./internal/graph.js";
+
+export { FactCycleError, FactError } from "./internal/factError.js";
+export { FactGraphUsageError, type UsageReason } from "./internal/factGraphUsageError.js";
 
 /**
- * A named input of a {@link (FactGraph:interface)}. An opaque handle: pass it to the graph that issued it.
+ * A named input of a {@link FactGraph}. An opaque handle: pass it to the graph that issued it.
  *
  * @public
  */
@@ -21,7 +24,7 @@ export interface Source<A> {
 }
 
 /**
- * A named derived value of a {@link (FactGraph:interface)}. An opaque handle: pass it to the graph that issued it.
+ * A named derived value of a {@link FactGraph}. An opaque handle: pass it to the graph that issued it.
  *
  * @public
  */
@@ -73,7 +76,7 @@ export interface NodeOptions<A> {
 }
 
 /**
- * One source set to one value, for `commit`. Opaque; built only by {@link (FactGraph:variable)}'s `set`.
+ * One source set to one value, for `commit`. Opaque; built only by {@link set}.
  *
  * @public
  */
@@ -226,8 +229,7 @@ export interface Watch {
  * Every call is synchronous and every value is held in memory. Treat a value as immutable once the graph holds it: the
  * graph compares values and cannot see one changed in place.
  *
- * `FactGraph` is also a value, with `make` and `set`. `import { FactGraph }` gives both, and `import type` this type
- * alone.
+ * {@link make} makes one. Its type is `FactGraph.FactGraph` to a caller that imports the `FactGraph` namespace.
  *
  * Names are unique across the sources, facts and families of one graph.
  *
@@ -249,7 +251,7 @@ export interface FactGraph {
 	 *
 	 * @remarks
 	 * `build` is called once per member. A throw from it does not escape the family's `get`: the member is created and
-	 * fails with that throw as its `FactFailure`, until `remove(key)` drops it and the next `get` builds it afresh.
+	 * fails with that throw as its `FactError`, until `remove(key)` drops it and the next `get` builds it afresh.
 	 */
 	readonly family: <A>(name: string, build: (key: string) => Compute<A>, options?: NodeOptions<A>) => Family<A>;
 	/** Declares a family of sources whose member for each key starts at `initial(key)`. */
@@ -260,7 +262,7 @@ export interface FactGraph {
 	 * @remarks
 	 * It never throws because a compute function or an `equals` did: the fact that failed holds the failure.
 	 *
-	 * A loop is a `FactCycle` failure, whether facts read each other on their first computation or a commit makes facts
+	 * A loop is a `FactCycleError` failure, whether facts read each other on their first computation or a commit makes facts
 	 * that are already memoized read each other. A later commit that breaks the loop recovers every fact on it. A fact
 	 * that closed a loop is computed again once the rest has settled, so it can be listed two or three times in
 	 * `recomputed`.
@@ -272,7 +274,7 @@ export interface FactGraph {
 	 * changed source can therefore run more than once. One that reads a long chain from its far end runs about once per
 	 * link, so read the near end first.
 	 *
-	 * A fact runs its compute function at most 64 times in one call. Past that it fails with a `FactCycle` whose path is
+	 * A fact runs its compute function at most 64 times in one call. Past that it fails with a `FactCycleError` whose path is
 	 * its own label, and is computed once more when the rest has settled. This ends a loop that detection missed.
 	 */
 	readonly commit: (changes: ReadonlyArray<Change>) => CommitResult;
@@ -284,21 +286,21 @@ export interface FactGraph {
 	 * failed dependency gives its own failure, not a new one. Refused inside a compute function (`get-inside-compute`):
 	 * use `read` there.
 	 */
-	readonly get: <A>(fact: Fact<A>) => Result.Result<A, FactFailure>;
+	readonly get: <A>(fact: Fact<A>) => Result.Result<A, FactError>;
 	/**
 	 * The fact's value, computed on first use, for a caller that treats a failed fact as a defect.
 	 *
 	 * @remarks
-	 * `get`, with the failure thrown: the `FactFailure` itself, unwrapped, so its `fact`, `key` and `cause` are there to
+	 * `get`, with the failure thrown: the `FactError` itself, unwrapped, so its `fact`, `key` and `cause` are there to
 	 * read. Refused inside a compute function (`get-inside-compute`): use `read` there, which already fails the fact that
 	 * reads a failed one.
 	 *
 	 * The throw comes after the computes have run, so their entries are already in the log `takeLog` gives. A caller
 	 * that drains the log after each read takes it in a `finally`, or the failed read's entries stay for the next one.
 	 *
-	 * @throws The fact's `FactFailure`, when the fact holds one.
+	 * @throws The fact's `FactError`, when the fact holds one.
 	 */
-	readonly getOrThrow: <A>(fact: Fact<A>) => A;
+	readonly getUnsafe: <A>(fact: Fact<A>) => A;
 	/** The source's current value. Refused inside a compute function (`get-inside-compute`): use `read` there. */
 	readonly current: <A>(source: Source<A>) => A;
 	/**
@@ -327,7 +329,7 @@ export interface FactGraph {
 	 * noted, and neither is declaring a source. A release is a family's `remove`, `removeSource` and each member that goes
 	 * with the source, so a consumer can drop what it kept for the node.
 	 *
-	 * A node is told by its {@link (FactGraph:variable)} `nodeId`. A member released and built again under the same key
+	 * A node is told by {@link nodeId}. A member released and built again under the same key
 	 * has the same id, and is noted again at its first result.
 	 *
 	 * Each watch has its own list and sees only what happens after it opened. The list grows until it is taken, so close
@@ -367,7 +369,7 @@ export interface FactGraph {
 }
 
 /**
- * Makes fact graphs and the changes they commit, and labels their nodes.
+ * Makes an empty graph.
  *
  * @example
  * ```ts
@@ -389,42 +391,45 @@ export interface FactGraph {
  *
  * @public
  */
-export const FactGraph: {
-	/** Makes an empty graph. */
-	readonly make: () => FactGraph;
-	/** Sets a source to a value, for `commit`. */
-	readonly set: <A>(source: Source<A>, value: A) => Change;
-	/**
-	 * How the graph writes a node in `changed`, in messages and in cycle paths: its name, followed by its key in brackets
-	 * for a family member (`title[a.md]`).
-	 *
-	 * @remarks
-	 * Takes a handle, a {@link SnapshotNode} or a {@link Recomputed}. The label is text for a person or a test. It is not
-	 * an identity: a plain node may be named `title[a.md]` too.
-	 */
-	readonly label: (node: { readonly name: string; readonly key?: string | undefined }) => string;
-	/**
-	 * The id a {@link Watch} tells a node by. Takes a handle or a {@link SnapshotNode}.
-	 *
-	 * @remarks
-	 * A source's id is its label: its name, or `name[key]` for a source family's member, which no other node of the graph
-	 * can be named. A plain fact's id is its name. A family's fact is `name`, a NUL character (`\0`) and `key`, because its
-	 * label can be a plain fact's name too. Two nodes of one graph share an id only when a name, or a source family's key,
-	 * itself holds a NUL.
-	 *
-	 * An id names a name and a key, not one handle. A family member that was removed and asked for again has its first
-	 * handle's id, so a caller that keeps results by id replaces what it held for that key. Its `revision` does not
-	 * start over: the counter is one for the whole graph, so the member built again has a revision larger than any the
-	 * removed one had, and a caller that keys by id and judges staleness by revision is safe.
-	 */
-	readonly nodeId: (node: {
-		readonly kind: "source" | "fact";
-		readonly name: string;
-		readonly key?: string | undefined;
-	}) => string;
-} = {
-	make: () => makeGraph().graph,
-	set,
-	label: labelOf,
-	nodeId: nodeIdOf,
-};
+export const make: () => FactGraph = () => makeGraph().graph;
+
+/**
+ * Sets a source to a value, for `commit`.
+ *
+ * @public
+ */
+export const set: <A>(source: Source<A>, value: A) => Change = setChange;
+
+/**
+ * How the graph writes a node in `changed`, in messages and in cycle paths: its name, followed by its key in brackets
+ * for a family member (`title[a.md]`).
+ *
+ * @remarks
+ * Takes a handle, a {@link SnapshotNode} or a {@link Recomputed}. The label is text for a person or a test. It is not
+ * an identity: a plain node may be named `title[a.md]` too.
+ *
+ * @public
+ */
+export const label: (node: { readonly name: string; readonly key?: string | undefined }) => string = labelOf;
+
+/**
+ * The id a {@link Watch} tells a node by. Takes a handle or a {@link SnapshotNode}.
+ *
+ * @remarks
+ * A source's id is its label: its name, or `name[key]` for a source family's member, which no other node of the graph
+ * can be named. A plain fact's id is its name. A family's fact is `name`, a NUL character (`\0`) and `key`, because its
+ * label can be a plain fact's name too. Two nodes of one graph share an id only when a name, or a source family's key,
+ * itself holds a NUL.
+ *
+ * An id names a name and a key, not one handle. A family member that was removed and asked for again has its first
+ * handle's id, so a caller that keeps results by id replaces what it held for that key. Its `revision` does not
+ * start over: the counter is one for the whole graph, so the member built again has a revision larger than any the
+ * removed one had, and a caller that keys by id and judges staleness by revision is safe.
+ *
+ * @public
+ */
+export const nodeId: (node: {
+	readonly kind: "source" | "fact";
+	readonly name: string;
+	readonly key?: string | undefined;
+}) => string = nodeIdOf;

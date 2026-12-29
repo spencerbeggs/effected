@@ -11,7 +11,7 @@
 // frontmatter value or the body: string level only, decoding is the codec
 // modules' business.
 
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { scanRawFence } from "./internal/blocks/frontmatter.js";
@@ -295,7 +295,7 @@ export class FrontmatterSource {
 		const bom = split.bom === true;
 		const block = split.frontmatter;
 		if (block === undefined) {
-			return ByteOrderMark.restore(split.body, bom);
+			return ByteOrderMark.restore(split.body, { bom });
 		}
 		const newline = block.newline ?? "\n";
 		const value =
@@ -304,7 +304,7 @@ export class FrontmatterSource {
 				: `${block.value}${newline}`;
 		return ByteOrderMark.restore(
 			`${OPEN_FENCE[block.format]}${newline}${value}${CLOSE_FENCE[block.format]}${newline}${split.body}`,
-			bom,
+			{ bom },
 		);
 	}
 }

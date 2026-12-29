@@ -9,7 +9,7 @@
 import { Buffer } from "node:buffer";
 import * as NFS from "node:fs";
 import type * as Jsonl from "@effected/jsonl";
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
@@ -170,8 +170,8 @@ const readAt = (fd: number, from: number, to: number): Uint8Array => {
 /** Bytes of leading BOM in a file of physical `size`. */
 const bomBytes = (fd: number, size: number): number => {
 	// `size` is checked first: a mark appended after `size` was read must not count, or the logical size goes negative.
-	if (size < ByteOrderMark.byteLength) return 0;
-	return ByteOrderMark.detectBytes(readAt(fd, 0, ByteOrderMark.byteLength)) ? ByteOrderMark.byteLength : 0;
+	if (size < ByteOrderMark.BYTE_LENGTH) return 0;
+	return ByteOrderMark.detectBytes(readAt(fd, 0, ByteOrderMark.BYTE_LENGTH)) ? ByteOrderMark.BYTE_LENGTH : 0;
 };
 
 /** Open `path`, run `body` over it, and close it, with every `node:fs` throw as a typed failure. */

@@ -2,7 +2,7 @@
 // never copies.
 
 import type * as Images from "@effected/images";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -131,7 +131,7 @@ export class ImageCache extends Context.Service<ImageCache, ImageCacheShape>()("
 					yield* backend.set({ key: key.digest, value: bytes, contentType: facts.mimeType, tags: [key.namespace] });
 					return { bytes, facts, hit: false };
 				}).pipe(
-					sealSpan,
+					SpanSeal.seal,
 					Effect.withSpan("effected.images.ImageCache.getOrGenerate", {
 						attributes: { [Attr.namespace]: key.namespace },
 					}),

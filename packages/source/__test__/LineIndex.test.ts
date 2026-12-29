@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { LineBreaks, SourcePosition } from "../src/index.js";
-import { LineIndex } from "../src/index.js";
+import * as LineIndex from "../src/LineIndex.js";
+import type * as SourcePosition from "../src/SourcePosition.js";
 
 const lsp = (text: string) => LineIndex.make(text);
 
@@ -242,7 +242,7 @@ describe("LineIndex ranges", () => {
 // an alphabet holding every terminator is checked at every offset and every
 // position, which covers each pairing of terminators.
 
-const TERMINATORS: Record<LineBreaks, RegExp> = {
+const TERMINATORS: Record<LineIndex.LineBreaks, RegExp> = {
 	lsp: /\r\n|\r|\n/g,
 	lf: /\r\n|\n/g,
 	unicode: /\r\n|\r|\n|\u{2028}|\u{2029}/gu,
@@ -253,7 +253,7 @@ interface OracleLine {
 	readonly end: number;
 }
 
-const oracleLines = (text: string, breaks: LineBreaks): ReadonlyArray<OracleLine> => {
+const oracleLines = (text: string, breaks: LineIndex.LineBreaks): ReadonlyArray<OracleLine> => {
 	const lines: OracleLine[] = [];
 	let start = 0;
 	for (const match of text.matchAll(TERMINATORS[breaks])) {
@@ -264,7 +264,7 @@ const oracleLines = (text: string, breaks: LineBreaks): ReadonlyArray<OracleLine
 	return lines;
 };
 
-const oraclePosition = (lines: ReadonlyArray<OracleLine>, offset: number): SourcePosition => {
+const oraclePosition = (lines: ReadonlyArray<OracleLine>, offset: number): SourcePosition.SourcePosition => {
 	let line = 0;
 	for (let i = 0; i < lines.length; i++) if ((lines[i] as OracleLine).start <= offset) line = i;
 	const { start, end } = lines[line] as OracleLine;

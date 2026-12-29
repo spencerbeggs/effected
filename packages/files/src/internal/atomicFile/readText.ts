@@ -1,5 +1,5 @@
-import { ByteOrderMark } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -97,4 +97,4 @@ export const readText: (
 		}),
 	);
 	return { text, bom };
-}, sealSpan);
+}, SpanSeal.seal);

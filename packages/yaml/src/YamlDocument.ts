@@ -6,8 +6,8 @@
 // data on `errors`/`warnings` while fatal ones fail `parse`/`parseAll` with a
 // typed `YamlParseError`.
 
-import type { SourceIndex } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import type * as SourceIndex from "@effected/source/SourceIndex";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -142,7 +142,7 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 */
 	static readonly parse = Effect.fn("effected.yaml.YamlDocument.parse")(
 		(text: string, options?: YamlParseOptions) => Effect.fromResult(YamlDocument.parseResult(text, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -205,7 +205,7 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 */
 	static readonly parseAll = Effect.fn("effected.yaml.YamlDocument.parseAll")(
 		(text: string, options?: YamlParseOptions) => Effect.fromResult(YamlDocument.parseAllResult(text, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -275,7 +275,7 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 		// not when `stringify()` is called — an unmapped stringifier defect then
 		// dies inside the span rather than throwing out of the method call.
 		return Effect.suspend(() => Effect.fromResult(this.stringifyResult(options))).pipe(
-			sealSpan,
+			SpanSeal.seal,
 			Effect.withSpan("effected.yaml.YamlDocument.stringify"),
 		);
 	}
@@ -370,7 +370,7 @@ const toStringifyInput = (options?: YamlStringifyOptions) =>
  *
  * @internal
  */
-export function documentFromRaw(raw: RawYamlDocument, index: () => SourceIndex): YamlDocument {
+export function documentFromRaw(raw: RawYamlDocument, index: () => SourceIndex.SourceIndex): YamlDocument {
 	return fromRawDocument(raw, index);
 }
 
@@ -379,7 +379,7 @@ export function documentFromRaw(raw: RawYamlDocument, index: () => SourceIndex):
  * parse's one lazily built line index (`lazyLineIndex`), shared by every
  * document of a stream and built only when a diagnostic needs it.
  */
-function fromRawDocument(raw: RawYamlDocument, index: () => SourceIndex): YamlDocument {
+function fromRawDocument(raw: RawYamlDocument, index: () => SourceIndex.SourceIndex): YamlDocument {
 	return new YamlDocument({
 		contents: raw.contents,
 		errors: raw.errors.map((e) => YamlDiagnostic.fromRaw(e, index())),

@@ -39,8 +39,8 @@ describe("env purity", () => {
 					assert.deepStrictEqual(
 						scan.waived.map((offence) => `${offence.file} ${offence.rule} ${offence.detail}`),
 						[
-							"InnermostAgent.ts forbidImports @effected/telemetry",
-							"ShellExports.ts forbidImports @effected/telemetry",
+							"InnermostAgent.ts forbidImports @effected/telemetry/SpanSeal",
+							"ShellExports.ts forbidImports @effected/telemetry/SpanSeal",
 						],
 						"the licences waive exactly these two imports",
 					);

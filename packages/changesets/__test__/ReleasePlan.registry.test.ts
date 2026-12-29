@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { NpmConfig, NpmRegistry, RegistryReadError } from "@effected/npm";
 import { VersioningConfig } from "@effected/pnpm";
 import { WorkspaceDiscovery, WorkspacePackage, WorkspaceRoot } from "@effected/workspaces";

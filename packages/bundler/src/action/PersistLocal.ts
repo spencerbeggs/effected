@@ -1,6 +1,6 @@
 import * as AtomicDirectory from "@effected/files/AtomicDirectory";
 import * as AtomicFile from "@effected/files/AtomicFile";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -278,5 +278,5 @@ export class PersistLocal {
 				actTemplateSkipped,
 				outputPath,
 			});
-		}, sealSpan);
+		}, SpanSeal.seal);
 }

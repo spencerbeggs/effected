@@ -5,7 +5,7 @@
 // one, so the module is named for its dominant user rather than for the
 // lowest common denominator.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -343,11 +343,11 @@ export class GitHubReleaseFeed extends Context.Service<GitHubReleaseFeed, GitHub
 				listTags: Effect.fn("effected.runtimes.GitHubReleaseFeed.listTags")(function* (owner, repo, options) {
 					yield* Effect.annotateCurrentSpan({ [Attr.githubOwner]: owner, [Attr.githubRepo]: repo });
 					return yield* list(owner, repo, "tags", TagList, options);
-				}, sealSpan),
+				}, SpanSeal.seal),
 				listReleases: Effect.fn("effected.runtimes.GitHubReleaseFeed.listReleases")(function* (owner, repo, options) {
 					yield* Effect.annotateCurrentSpan({ [Attr.githubOwner]: owner, [Attr.githubRepo]: repo });
 					return yield* list(owner, repo, "releases", ReleaseList, options);
-				}, sealSpan),
+				}, SpanSeal.seal),
 			};
 		}),
 	);

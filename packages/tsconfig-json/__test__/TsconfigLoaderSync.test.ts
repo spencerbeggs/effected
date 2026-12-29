@@ -1,6 +1,6 @@
 import * as nodePath from "node:path";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, PlatformError } from "effect";
 import { TsconfigExtendsError, TsconfigLoader } from "../src/TsconfigLoader.js";
 import type { SyncFileSystem, TsconfigLoaderSyncOptions } from "../src/TsconfigLoaderSync.js";

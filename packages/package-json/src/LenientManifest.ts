@@ -14,7 +14,7 @@
 //   @effected/npm Manifest — shape-blind outside the four dependency fields.
 //   PackageJsonFormat — decode-free text path.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -266,7 +266,7 @@ export class LenientManifest extends Schema.Class<LenientManifest>("LenientManif
 	 */
 	static readonly decode = Effect.fn("effected.package_json.LenientManifest.decode")(
 		(input: unknown) => Effect.fromResult(LenientManifest.decodeResult(input)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -294,7 +294,7 @@ export class LenientManifest extends Schema.Class<LenientManifest>("LenientManif
 	 */
 	static readonly parse = Effect.fn("effected.package_json.LenientManifest.parse")(
 		(text: string) => Effect.fromResult(LenientManifest.parseResult(text)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/** Whether the manifest is marked private. */

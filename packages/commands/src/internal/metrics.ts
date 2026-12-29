@@ -1,4 +1,4 @@
-import type { SpawnInstruments } from "@effected/telemetry";
+import type * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
 import * as Metric from "effect/Metric";
 
 /**
@@ -28,5 +28,8 @@ export const spawnDuration = Metric.histogram("effected.commands.spawn.duration"
 	boundaries: DURATION_BOUNDARIES,
 });
 
-/** The subprocess family, as `@effected/telemetry`'s `observeSpawn` and `observeExitStatus` record it. */
-export const spawns = { count: spawnCount, duration: spawnDuration } satisfies SpawnInstruments;
+/**
+ * The subprocess family, as `@effected/telemetry`'s `SpawnMetrics.observeSpawn` and `SpawnMetrics.observeExitStatus`
+ * record it.
+ */
+export const spawns = { count: spawnCount, duration: spawnDuration } satisfies SpawnMetrics.Instruments;

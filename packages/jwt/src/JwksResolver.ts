@@ -1,6 +1,6 @@
 import { HttpRedaction } from "@effected/crypto";
 import { HttpMetrics, HttpTracing, ResponseBody } from "@effected/http";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -290,7 +290,7 @@ const make = (options: JwksResolverOptions) =>
 					duration: Duration.millis(fetchTimeoutMillis),
 					orElse: () => Effect.fail(fetchFailed(`the JWKS was not fetched within ${fetchTimeoutMillis} ms`)),
 				}),
-				sealSpan,
+				SpanSeal.seal,
 				Effect.withSpan("effected.jwt.JwksResolver.fetch", {
 					level: "Debug",
 					attributes: { [Attr.issuer]: issuerAttribute(issuer) },
@@ -425,7 +425,7 @@ const make = (options: JwksResolverOptions) =>
 			// Coalesced: one refresh per issuer at a time, so concurrent misses share
 			// a fetch. Uncoalesced: this caller refreshes for itself, waiting on no one.
 			return yield* coalesce ? lockFor(issuer).withPermit(refresh(issuer, header)) : refresh(issuer, header);
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		return { key } satisfies JwksResolverShape;
 	});

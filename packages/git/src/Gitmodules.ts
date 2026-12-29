@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -270,7 +270,7 @@ export class Gitmodules extends Schema.Class<Gitmodules>("Gitmodules")({
 	 */
 	static readonly parse = Effect.fn("effected.git.Gitmodules.parse")(
 		(text: string) => Effect.fromResult(Gitmodules.parseResult(text)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

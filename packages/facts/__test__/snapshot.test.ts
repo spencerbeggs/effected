@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Graph } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
-import type { SnapshotNode } from "../src/index.js";
-import { FactGraph } from "../src/index.js";
+import type { SnapshotNode } from "../src/FactGraph.js";
+import * as FactGraph from "../src/FactGraph.js";
 import { buildSnapshot } from "../src/internal/snapshot.js";
 import { failed, macrotask, ok, snapshotEdges, snapshotLabel, snapshotNodes } from "./utils/factGraph.js";
 

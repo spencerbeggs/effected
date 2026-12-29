@@ -5,15 +5,14 @@
 
 import { posix, win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, FileSystem, Layer, Path, PlatformError, Result } from "effect";
 import type { ConfineOptions } from "../src/Confine.js";
 import { PathEscapeError } from "../src/Confine.js";
 import { confineReal, confineRealSync } from "../src/ConfineReal.js";
 import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
 
-const TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
+const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/srv/site/index.html": "",
 	"/srv/site/og/card.png": "",
 	"/srv/site/file.txt": "",

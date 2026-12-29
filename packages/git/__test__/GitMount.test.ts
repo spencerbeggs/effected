@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { ConfigProvider, Effect, Layer, Path, Sink, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";

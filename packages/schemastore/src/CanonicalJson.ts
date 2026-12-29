@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as JsonPointer from "effect/JsonPointer";
 import * as Result from "effect/Result";
@@ -174,7 +174,7 @@ export class CanonicalJson {
 	static readonly serialize = Effect.fn("effected.schemastore.CanonicalJson.serialize")(
 		(value: unknown, options?: CanonicalJsonOptions): Effect.Effect<string, CanonicalJsonError> =>
 			Effect.fromResult(CanonicalJson.serializeResult(value, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

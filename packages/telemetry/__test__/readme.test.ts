@@ -4,15 +4,18 @@ import { SpanCapture } from "@effected/testing";
 import { Cause, Clock, Effect, Exit, Metric, Option, Schema } from "effect";
 import type { ChildProcess } from "effect/process";
 import { ChildProcessSpawner } from "effect/process";
-import type { SpawnInstruments } from "../src/index.js";
-import { causeMessage, errorTypeOf, observeExit, observeSpawn, sealSpan, unveiled, veil } from "../src/index.js";
+import * as CauseMessage from "../src/CauseMessage.js";
+import * as ErrorType from "../src/ErrorType.js";
+import * as SpanSeal from "../src/SpanSeal.js";
+import * as SpanVeil from "../src/SpanVeil.js";
+import * as SpawnMetrics from "../src/SpawnMetrics.js";
 
 export const mintToken = Effect.fn("Tokens.mint")(function* (subject: string) {
 	yield* Effect.annotateCurrentSpan("tokens.kind", "session");
 	return { subject, token: `token for ${subject}` };
-}, sealSpan);
+}, SpanSeal.seal);
 
-export const readToken = Effect.succeed("a stored token").pipe(sealSpan, Effect.withSpan("Tokens.read"));
+export const readToken = Effect.succeed("a stored token").pipe(SpanSeal.seal, Effect.withSpan("Tokens.read"));
 
 export class ReplyError extends Schema.TaggedError<ReplyError>()("ReplyError", {
 	status: Schema.Number,
@@ -22,11 +25,11 @@ export class ReplyError extends Schema.TaggedError<ReplyError>()("ReplyError", {
 const withoutBody = (error: unknown): unknown =>
 	error instanceof ReplyError ? ReplyError.make({ status: error.status }) : error;
 
-export const exchange = unveiled(
+export const exchange = SpanVeil.unveiled(
 	Effect.fn("Session.exchange")(function* (code: string) {
 		if (code === "") return yield* ReplyError.make({ status: 400, body: "the code was empty" });
 		return { token: `token for ${code}` };
-	}, veil(withoutBody)),
+	}, SpanVeil.veil(withoutBody)),
 );
 
 const spawns = {
@@ -35,23 +38,23 @@ const spawns = {
 		attributes: { unit: "s" },
 		boundaries: [0.1, 1, 10, 60],
 	}),
-} satisfies SpawnInstruments;
+} satisfies SpawnMetrics.Instruments;
 
 export const exitCodeOf = (command: ChildProcess.Command) =>
 	Effect.scoped(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 			const start = yield* Clock.currentTimeNanos;
-			const handle = yield* observeSpawn(spawns, spawner.spawn(command));
-			return yield* observeExit(spawns, handle, start);
+			const handle = yield* SpawnMetrics.observeSpawn(spawns, spawner.spawn(command));
+			return yield* SpawnMetrics.observeExit(spawns, handle, start);
 		}),
 	);
 
 const failure = new Error("Failed to execute statement", { cause: new Error("SQLITE_BUSY: database is locked") });
 
-export const text = causeMessage(failure);
+export const text = CauseMessage.fromUnknown(failure);
 // "Failed to execute statement: SQLITE_BUSY: database is locked"
-export const type = errorTypeOf(Cause.fail(failure));
+export const type = ErrorType.fromCause(Cause.fail(failure));
 // "Error"
 
 const spanExits = <A, E>(effect: Effect.Effect<A, E>) =>

@@ -30,10 +30,10 @@ sources:
     title: "LSP 3.17 Position: zero-based, UTF-16 by default, line endings \\n, \\r\\n and \\r"
 generated:
   by: "claude-code/sonnet-5.6"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T04:27:01Z
 x-okfit-integrity:
   generated:
-    body: df5e1494bf130a82
+    body: abf7c8e47304fbda
 ---
 
 # @effected/source
@@ -73,9 +73,8 @@ convenience:
   `MarkdownDiagnostic.fromRaw` and `MarkdownDocument.lineIndex` take or return
   `SourceIndex`; a type-level test in each package passes a second-copy
   stand-in with its own `private` members. `LineIndex` is the only class in
-  the surface with `private` or `#private` members; the others are static
-  namespaces with a private constructor, and their options and results are
-  interfaces.
+  the surface with `private` or `#private` members; the other modules are
+  plain functions, and their options and results are interfaces.
 
 [`@effected/config-file`](config-file.md) depends on it too, beyond the
 format packages, for the `SourceDiagnostic` its `ConfigCodecError.diagnostic`
@@ -96,26 +95,32 @@ API. `SourceDiagnostic` only names the shape they already share, so a consumer
 
 ## The surface
 
+One module per concept: the root is one `export * as` line per module and
+each is a subpath. A function-only concept is plain exports, `LineIndex` is
+a class beside its factory, and the five `Source*` modules are types only.
+
 | Module | Exports | Concept |
 | --- | --- | --- |
-| `LineIndex` | `LineIndex`, `LineBreaks`, `LineIndexOptions` | A line table built once over a text by one forward scan; every query is a binary search. `positionAt` / `offsetAt` convert both ways; `lineCount`, `lineAt`, `lineStart`, `lineEnd` (excluding the terminator) and `lineText`; `spanOf` / `rangeOf` between offsets and an LSP `Range`; `locationOf` for the shape a diagnostic carries. |
-| `LineDiff` | `LineDiff`, `LineDiffHunk`, `LineDiffLine`, `LineDiffOptions` | A pure line diff: `compute(before, after, options?)` runs Myers over the lines (common prefix and suffix trimmed first; past `maxEditDistance`, default 4096, the middle becomes one remove-all, add-all block) and groups the edits into unified-diff hunks with `context` lines (default 3); `unified(hunks, labels)` prints git-style text. Lines split on `\n` (a final `\n` ends the last line; an unterminated last line carries `noNewline`) and keep a trailing `\r`. No Effect, no colour. |
-| `EditDistance` | `EditDistance`, `EditDistanceSuggestOptions` | Pure Levenshtein: `between(a, b)` is the distance over UTF-16 code units, case-sensitive; `suggest(input, candidates, { maxDistance? })` is the candidates at the smallest distance up to the maximum (2 by default; a number, or a function of the input for a threshold that grows with a longer word), ties in the order given, each once, `[]` when none is that close. Only the band of the matrix within the maximum of its diagonal is computed and a candidate whose length is further off is skipped, so cost is linear in the candidates. A resolved maximum that is not a non-negative integer throws a `RangeError`. It exists so a library that may not depend on `@effected/cli-kit` gets a "did you mean" (#1190); `Fmt.suggest` delegates to it. |
-| `LineSplitter` | `LineSplitter`, `ChunkSplitter`, `LineOverflow`, `LineNotUtf8`, `LineSplitterOptions`, `LineSplitterReportOptions`, `LineSplitterStrictOptions`, `LineSplitterTruncateOptions` | A stream of chunks into lines, holding at most `limit` of a line. See [the line splitter](#the-line-splitter). |
-| `TerminalText` | `TerminalText` | The characters untrusted text must not carry to a terminal. See [terminal text](#terminal-text). |
-| `ByteOrderMark` | `ByteOrderMark`, `ByteOrderMarkSplit` | The UTF-8 byte-order mark only: U+FEFF at the start of a string, `EF BB BF` at the start of bytes. `detect` / `detectBytes`, `strip` / `stripBytes` (a view, not a copy), and `split` / `restore`, which round-trip every text. `splitBytes` decodes bytes as UTF-8 and splits the result. Only the first mark is one; a second or a later U+FEFF is content. UTF-16 and UTF-32 marks answer `false` and are left untouched. |
-| `LineEnding` | `LineEnding`, `DocumentLineEnding` | A whole document's line ending: `detect` answers its most common break of `\n`, `\r\n` and `\r` (a tie goes to LF, then CRLF; none is LF), `normalize` makes every break `\n`, and `apply` makes every break the ending given. A `\r\n` is one break; U+2028 and U+2029 are none. See [the line-ending convention](../conventions/line-endings-first-class.md). |
+| `LineIndex` | `LineIndex` (class), `make`, `LineBreaks`, `Options` | A line table built once over a text by one forward scan; every query is a binary search. `positionAt` / `offsetAt` convert both ways; `lineCount`, `lineAt`, `lineStart`, `lineEnd` (excluding the terminator) and `lineText`; `spanOf` / `rangeOf` between offsets and an LSP `Range`; `locationOf` for the shape a diagnostic carries. |
+| `LineDiff` | `compute`, `unified`, `Hunk`, `Line`, `Options` | A pure line diff: `compute(before, after, options?)` runs Myers over the lines (common prefix and suffix trimmed first; past `maxEditDistance`, default 4096, the middle becomes one remove-all, add-all block) and groups the edits into unified-diff hunks with `context` lines (default 3); `unified(hunks, labels)` prints git-style text. Lines split on `\n` (a final `\n` ends the last line; an unterminated last line carries `noNewline`) and keep a trailing `\r`. No Effect, no colour. |
+| `EditDistance` | `between`, `suggest`, `SuggestOptions` | Pure Levenshtein: `between(a, b)` is the distance over UTF-16 code units, case-sensitive; `suggest(input, candidates, { maxDistance? })` is the candidates at the smallest distance up to the maximum (2 by default; a number, or a function of the input for a threshold that grows with a longer word), ties in the order given, each once, `[]` when none is that close. Only the band of the matrix within the maximum of its diagonal is computed and a candidate whose length is further off is skipped, so cost is linear in the candidates. A resolved maximum that is not a non-negative integer throws a `RangeError`. It exists so a library that may not depend on `@effected/cli-kit` gets a "did you mean" (#1190); `Fmt.suggest` delegates to it. |
+| `LineSplitter` | `text`, `bytes`, `ChunkSplitter`, `LineOverflow`, `LineNotUtf8`, `Options`, `ReportOptions`, `StrictOptions`, `TruncateOptions` | A stream of chunks into lines, holding at most `limit` of a line. See [the line splitter](#the-line-splitter). |
+| `TerminalText` | `HIDDEN_CONTROLS`, `isControl`, `isLineSeparator`, `isBidiControl`, `isBlankFiller`, `isUnsafeCodePoint`, `replaceUnsafeCodePoints`, `jsonEscape` | The characters untrusted text must not carry to a terminal. See [terminal text](#terminal-text). |
+| `ByteOrderMark` | `BYTE_LENGTH`, `detect`, `detectBytes`, `strip`, `stripBytes`, `split`, `splitBytes`, `restore`, `Split`, `RestoreOptions` | The UTF-8 byte-order mark only: U+FEFF at the start of a string, `EF BB BF` at the start of bytes. `detect` / `detectBytes`, `strip` / `stripBytes` (a view, not a copy), and `split` / `restore(text, { bom })`, which round-trip every text. `splitBytes` decodes bytes as UTF-8 and splits the result. Only the first mark is one; a second or a later U+FEFF is content. UTF-16 and UTF-32 marks answer `false` and are left untouched. |
+| `LineEnding` | `detect`, `normalize`, `apply`, `DocumentLineEnding` | A whole document's line ending: `detect` answers its most common break of `\n`, `\r\n` and `\r` (a tie goes to LF, then CRLF; none is LF), `normalize` makes every break `\n`, and `apply` makes every break the ending given. A `\r\n` is one break; U+2028 and U+2029 are none. See [the line-ending convention](../conventions/line-endings-first-class.md). |
 | `SourceIndex` | `SourceIndex` | `LineIndex`'s public surface as a structural interface: the type to name in a signature that takes or returns an index, so two installed copies interoperate. |
 | `SourcePosition` | `SourcePosition` | `{ line, character }`, zero-based, `character` in UTF-16 code units: an LSP `Position`. |
 | `SourceRange` | `SourceRange` | `{ offset, length }` in UTF-16 code units. |
 | `SourceSpan` | `SourceSpan` | `{ start, end }` positions, `end` exclusive: an LSP `Range`. |
-| `SourceDiagnostic` | `SourceLocation`, `SourceDiagnostic` | The positional core (`SourceRange` plus the start's `SourcePosition`), and that core with `code` and `message`. |
+| `SourceDiagnostic` | `SourceDiagnostic`, `SourceLocation` | The positional core (`SourceRange` plus the start's `SourcePosition`), and that core with `code` and `message`. |
 
-`LineIndex` follows the kit's class shape: a private constructor and a static
-`make`. There are no statics duplicating an instance method (no
-`LineIndex.positionAt(text, offset)`), so a one-shot conversion is
-`LineIndex.make(text).positionAt(offset)`; building the table costs the same
-single scan the hand-rolled loops cost.
+`LineIndex.LineIndex` is a class with an ordinary constructor that takes a
+line table already built and checks nothing about it. Callers use the module
+function `LineIndex.make`, which builds the table from the text. No module
+function duplicates an instance method (no
+`LineIndex.positionAt(text, offset)`), so a one-shot
+conversion is `LineIndex.make(text).positionAt(offset)`; building the table
+costs the same single scan the hand-rolled loops cost.
 
 ## The line splitter
 
@@ -154,8 +159,8 @@ not counted, an empty line is kept, and an unterminated last line comes from
 `TerminalText` is what the kit's neutralizers agree on, as predicates over
 one code point: `isControl` (C0, DEL, C1), `isLineSeparator` (U+2028,
 U+2029), `isBidiControl` (every `Bidi_Control` character, the three marks
-that draw nothing included), `isUnsafe` (any of those) and `isBlankFiller`
-(the braille blank and the Hangul fillers). `replaceUnsafe` writes each
+that draw nothing included), `isUnsafeCodePoint` (any of those) and `isBlankFiller`
+(the braille blank and the Hangul fillers). `replaceUnsafeCodePoints` writes each
 unsafe character as its caller says, and `jsonEscape` spells text as
 `\uXXXX`. `HIDDEN_CONTROLS`, every control that is not white space, is a
 regular-expression class body rather than a predicate because `kit` and
@@ -300,14 +305,14 @@ and `LineIndex` clamps them where the loops do not.
 
 ## Testing
 
-`__test__/LineIndex.test.ts` pins every edge by example (empty text, offset at
+`__test__/surface.test.ts` pins each module's members. `__test__/LineIndex.test.ts` pins every edge by example (empty text, offset at
 the end of the text, the `\r\n` split, a surrogate pair, each clamping rule,
 each `RangeError`) and then checks `LineIndex` against an **independent
 oracle**: a regular-expression splitter sharing no code with it, over every
 string of up to six characters drawn from `{a, \n, \r, U+2028, \uD83D,
 \uDE00}`, every offset, and all three rules, including the
 position-to-offset round trip. `__test__/entrypoints.test.ts` pins the export
-list (`ByteOrderMark`, `EditDistance`, `LineDiff`, `LineEnding`, `LineIndex`, `LineSplitter` and `TerminalText` are the only runtime values), that `src/`
+list (one namespace per module, twelve in all), that `src/`
 imports nothing but itself, and that the manifest declares no dependency or
 peer.
 

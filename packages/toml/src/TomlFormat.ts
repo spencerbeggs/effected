@@ -17,8 +17,9 @@
 // tagged TomlModificationError. The dependency edge runs facade → engine
 // only.
 
-import { ByteOrderMark, LineEnding } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as LineEnding from "@effected/source/LineEnding";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -1233,7 +1234,7 @@ export class TomlFormat {
 	static readonly modify = Effect.fn("effected.toml.TomlFormat.modify")(
 		(text: string, path: TomlPath, value: unknown, options?: TomlFormattingOptions) =>
 			Effect.fromResult(TomlFormat.modifyResult(text, path, value, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -1288,7 +1289,7 @@ export class TomlFormat {
 	static readonly modifyToString = Effect.fn("effected.toml.TomlFormat.modifyToString")(
 		(text: string, path: TomlPath, value: unknown, options?: TomlFormattingOptions) =>
 			Effect.fromResult(TomlFormat.modifyToStringResult(text, path, value, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -1426,7 +1427,7 @@ export class TomlFormat {
 			entries: Readonly<Record<string, unknown>>,
 			options?: TomlInsertTableOptions,
 		) => Effect.fromResult(TomlFormat.insertTableResult(text, path, entries, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -1470,6 +1471,6 @@ export class TomlFormat {
 			entries: Readonly<Record<string, unknown>>,
 			options?: TomlInsertTableOptions,
 		) => Effect.fromResult(TomlFormat.insertTableToStringResult(text, path, entries, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 }

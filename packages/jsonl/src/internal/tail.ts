@@ -14,7 +14,7 @@
 // Every offset in and out of this module is LOGICAL — post-BOM — except where a
 // name says physical.
 
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -124,8 +124,8 @@ export const probeBomBytes = (
 ): Effect.Effect<number, PlatformError.PlatformError> =>
 	Effect.gen(function* () {
 		const file = yield* fs.open(path, { flag: "r" });
-		const head = yield* readAt(file, 0, ByteOrderMark.byteLength);
-		return ByteOrderMark.detectBytes(head) ? ByteOrderMark.byteLength : 0;
+		const head = yield* readAt(file, 0, ByteOrderMark.BYTE_LENGTH);
+		return ByteOrderMark.detectBytes(head) ? ByteOrderMark.BYTE_LENGTH : 0;
 	}).pipe(Effect.scoped);
 
 /**

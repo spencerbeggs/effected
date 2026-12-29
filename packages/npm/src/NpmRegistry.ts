@@ -1,6 +1,6 @@
 import { HttpRedaction } from "@effected/crypto";
 import { HttpMetrics, HttpTracing } from "@effected/http";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -561,7 +561,7 @@ const make = Effect.fnUntraced(function* () {
 				...(found.dist?.tarball === undefined ? {} : { tarball: found.dist.tarball }),
 			}),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const manifest = Effect.fn("effected.npm.NpmRegistry.manifest")(function* (
 		name: string,
@@ -577,7 +577,7 @@ const make = Effect.fnUntraced(function* () {
 		return Option.map(document, ({ engines, ...fields }) =>
 			VersionManifest.make({ ...fields, ...(isEnginesRecord(engines) ? { engines } : {}) }),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const versions = Effect.fn("effected.npm.NpmRegistry.versions")(function* (name: string, target?: RegistryTarget) {
 		yield* Effect.annotateCurrentSpan({
@@ -586,7 +586,7 @@ const make = Effect.fnUntraced(function* () {
 		});
 		const document = yield* packument(name, target);
 		return Option.map(document, (found): ReadonlyArray<string> => Object.keys(found.versions ?? {}));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const distTags = Effect.fn("effected.npm.NpmRegistry.distTags")(function* (name: string, target?: RegistryTarget) {
 		yield* Effect.annotateCurrentSpan({
@@ -595,7 +595,7 @@ const make = Effect.fnUntraced(function* () {
 		});
 		const document = yield* packument(name, target);
 		return Option.map(document, (found): Record<string, string> => ({ ...(found["dist-tags"] ?? {}) }));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const publishTimes = Effect.fn("effected.npm.NpmRegistry.publishTimes")(function* (
 		name: string,
@@ -619,7 +619,7 @@ const make = Effect.fnUntraced(function* () {
 			}
 			return entries;
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	return { version, manifest, versions, distTags, publishTimes } satisfies NpmRegistryShape;
 });

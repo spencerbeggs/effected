@@ -1,5 +1,5 @@
 import { SemVer } from "@effected/semver";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -191,7 +191,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			ref: `refs/tags/${short}`,
 			sha,
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const reset = (tag: string, sha: string) =>
 		Effect.gen(function* () {
@@ -230,7 +230,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 		return tags
 			.filter((entry) => prefix === undefined || entry.name.startsWith(prefix))
 			.map((entry) => TagRef.make({ tag: entry.name, sha: entry.commit.sha }));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	return {
 		create,
@@ -238,7 +238,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 			const short = yield* rejectEmpty("GitTag.upsert", tag);
 			yield* Effect.annotateCurrentSpan({ [Attr.tag]: short });
 			yield* create(short, sha).pipe(Effect.catchIf(GitHubError.hasKind("alreadyExists"), () => reset(short, sha)));
-		}, sealSpan),
+		}, SpanSeal.seal),
 		delete: Effect.fn("effected.github.GitTag.delete")(function* (tag: string) {
 			const { owner, repo } = yield* Repo;
 			const short = yield* rejectEmpty("GitTag.delete", tag);
@@ -248,7 +248,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 				repo,
 				ref: `tags/${short}`,
 			});
-		}, sealSpan),
+		}, SpanSeal.seal),
 		list,
 		resolve: Effect.fn("effected.github.GitTag.resolve")(function* (tag: string) {
 			const { owner, repo } = yield* Repo;
@@ -281,7 +281,7 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 				);
 			}
 			return sha;
-		}, sealSpan),
+		}, SpanSeal.seal),
 		latestSemver: Effect.fn("effected.github.GitTag.latestSemver")(function* (options?: LatestSemverOptions) {
 			const { owner, repo } = yield* Repo;
 			yield* Effect.annotateCurrentSpan({
@@ -308,6 +308,6 @@ const make = (client: GitHubClient["Service"]): GitTagShape => {
 				}),
 			);
 			return Option.fromUndefinedOr(best);
-		}, sealSpan),
+		}, SpanSeal.seal),
 	};
 };

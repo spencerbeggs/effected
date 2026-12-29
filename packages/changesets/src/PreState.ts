@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -61,5 +61,5 @@ export class PreState extends Schema.Class<PreState>("PreState")({
 			Effect.mapError((error) => new ChangesetConfigError({ reason: `pre.json: ${error.message}` })),
 		);
 		return Option.some(decoded);
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

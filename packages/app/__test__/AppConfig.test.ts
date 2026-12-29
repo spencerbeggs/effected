@@ -1,8 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { ConfigFileShape } from "@effected/config-file";
 import { ConfigFile, ConfigResolver, JsonCodec, MergeStrategy } from "@effected/config-file";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { AppDirs, CurrentPlatform, Xdg, XdgPaths } from "@effected/xdg";
 import type { FileSystem } from "effect";
 import { Context, Effect, Exit, Layer, Path, Schema } from "effect";
@@ -27,7 +26,7 @@ const rc = `{"port":4242}`;
  * A real in-memory volume holding exactly `seed`. Every other path is honestly
  * absent, and every read answers with what was seeded — never a canned body.
  */
-const fakeFs = (seed: MemoryFileSystemSeed = {}) => MemoryFileSystem.layerWith(seed);
+const fakeFs = (seed: MemoryFileSystem.Seed = {}) => MemoryFileSystem.layerWith(seed);
 
 const harnessWith = (fs: Layer.Layer<FileSystem.FileSystem>, platform: "linux" | "darwin" = "linux") => {
 	const base = Layer.mergeAll(Path.layer, fs, Layer.succeed(CurrentPlatform, platform), Xdg.layerFrom(xdgPaths));

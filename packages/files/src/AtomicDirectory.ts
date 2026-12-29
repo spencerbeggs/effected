@@ -3,7 +3,8 @@
 // never observes a half-written or half-removed tree. FileSystem and Path
 // arrive through R; files owns no filesystem backend.
 
-import { causeMessage, sealSpan } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -98,7 +99,7 @@ export class AtomicDirectoryError extends Schema.TaggedError<AtomicDirectoryErro
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
-		const detail = causeMessage(this.cause);
+		const detail = CauseMessage.fromUnknown(this.cause);
 		const at = JSON.stringify(this.path);
 		const head =
 			this.replaced === true
@@ -305,4 +306,4 @@ export const write: (
 		);
 	}
 	yield* fs.remove(retired, { recursive: true, force: true }).pipe(step("cleanup", retired));
-}, sealSpan);
+}, SpanSeal.seal);

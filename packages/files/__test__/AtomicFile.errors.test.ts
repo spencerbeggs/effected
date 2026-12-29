@@ -3,8 +3,7 @@
 // the injected PlatformError is the `cause`, the same object.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaults, MemoryFileSystemFaultsFactory, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option, PlatformError } from "effect";
 import { AtomicFile } from "../src/index.js";
@@ -27,7 +26,7 @@ const aftermath = Effect.gen(function* () {
 
 /** A fault factory whose handler fails `method` with `error` for any path except a temp's, or only a temp's. */
 const onFile =
-	(member: "writeAll" | "sync", error: PlatformError.PlatformError): MemoryFileSystemFaultsFactory =>
+	(member: "writeAll" | "sync", error: PlatformError.PlatformError): MemoryFileSystem.FaultsFactory =>
 	(base) => ({
 		open: (path, options) =>
 			Effect.map(base.open(path, options), (file) =>
@@ -39,11 +38,11 @@ const onFile =
 	});
 
 describe("AtomicFile.write failures name their step", () => {
-	const seed: MemoryFileSystemSeed = { [TARGET]: "old" };
+	const seed: MemoryFileSystem.Seed = { [TARGET]: "old" };
 	const cases: ReadonlyArray<
 		readonly [
 			AtomicFile.WriteStep,
-			(error: PlatformError.PlatformError) => MemoryFileSystemFaults | MemoryFileSystemFaultsFactory,
+			(error: PlatformError.PlatformError) => MemoryFileSystem.Faults | MemoryFileSystem.FaultsFactory,
 		]
 	> = [
 		["resolve", (error) => ({ realPath: () => Effect.fail(error) })],
@@ -283,8 +282,8 @@ describe("AtomicFile.readText failures name their step", () => {
 describe("isConfinementRefusal tells a refusal from every other failure", () => {
 	const ROOT = "/work";
 	const OUTSIDE = "/elsewhere/config.json";
-	const seed: MemoryFileSystemSeed = { [TARGET]: "old", [OUTSIDE]: "theirs" };
-	const provided = (faults?: MemoryFileSystemFaults) =>
+	const seed: MemoryFileSystem.Seed = { [TARGET]: "old", [OUTSIDE]: "theirs" };
+	const provided = (faults?: MemoryFileSystem.Faults) =>
 		Effect.provide(MemoryFileSystem.layerWithPath(seed, faults === undefined ? {} : { faults }));
 	/** The filesystem's own refusal: the same tag as a confinement refusal, from another module. */
 	const denied = PlatformError.systemError({
@@ -428,14 +427,14 @@ describe("isConfinementRefusal tells a refusal from every other failure", () => 
 describe("refusalReason says which confinement rule refused", () => {
 	const confine = { confineTo: "/work" };
 	const resolve = { confineTo: "/work", links: "resolve" } as const;
-	const seed: MemoryFileSystemSeed = {
+	const seed: MemoryFileSystem.Seed = {
 		"/work/a.md": "a",
 		"/work/b.md": "b",
 		"/elsewhere/a.md": "theirs",
 		"/work/away.md": MemoryFileSystem.symlink("/elsewhere/a.md"),
 		"/work/linked": MemoryFileSystem.symlink("/elsewhere"),
 	};
-	const provided = (faults?: MemoryFileSystemFaults) =>
+	const provided = (faults?: MemoryFileSystem.Faults) =>
 		Effect.provide(MemoryFileSystem.layerWithPath(seed, faults === undefined ? {} : { faults }));
 
 	it.effect("readBytes, by every rule of the check", () =>

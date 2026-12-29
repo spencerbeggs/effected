@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { ConfigProvider, Console, Effect, Exit, Fiber, Layer, Option, PlatformError, Scope } from "effect";
 import { TestClock } from "effect/testing";
 import { CliLog } from "../src/index.js";

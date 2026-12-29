@@ -20,7 +20,7 @@ import { join } from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, FileSystem } from "effect";
-import { NodeSyncFileSystem } from "../../src/NodeSyncFileSystem.js";
+import { NodeSyncFileSystem } from "../../src/node.js";
 
 let d: string;
 beforeAll(() => {

@@ -11,7 +11,7 @@ import type {
 	VersionMismatchError,
 } from "@effected/engine/schema";
 import { SchemaValidate, ValidateReport } from "@effected/engine/schema";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -97,7 +97,7 @@ export const runValidate = Effect.fn("effected.cli.SchemaValidate.runValidate")(
 			),
 		);
 	}
-}, sealSpan);
+}, SpanSeal.seal);
 
 /**
  * `effected schema validate`: check a payload against a published schema document, named by `--schema` or the payload's

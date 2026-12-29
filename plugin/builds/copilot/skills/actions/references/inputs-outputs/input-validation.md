@@ -170,7 +170,7 @@ compare and default-mirroring code every action used to write:
 ```ts
 import { assert, it } from "@effect/vitest";
 import { ActionInput, ActionManifest } from "@effected/github-actions";
-import { NodeSyncFileSystem } from "@effected/memfs/node-sync";
+import { NodeSyncFileSystem } from "@effected/memfs/node";
 import { Effect } from "effect";
 import { readInputs } from "../src/schema/inputs.js";
 

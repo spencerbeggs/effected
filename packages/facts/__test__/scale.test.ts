@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type * as Facts from "../src/index.js";
-import { FactGraph } from "../src/index.js";
+import type * as Facts from "../src/FactGraph.js";
+import * as FactGraph from "../src/FactGraph.js";
 import { makeGraph } from "../src/internal/graph.js";
 import { ok } from "./utils/factGraph.js";
 

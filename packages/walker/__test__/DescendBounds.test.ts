@@ -7,8 +7,7 @@
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Result } from "effect";
 import type { DescendOptions } from "../src/Descend.js";
 import { descend } from "../src/Descend.js";
@@ -16,7 +15,7 @@ import { descendSync } from "../src/DescendSync.js";
 import { segmentBound, skipsHiddenDirectories } from "../src/internal/patternBounds.js";
 
 // The issue's tree: `packages/{a/deep/deeper,a/node_modules/x,.hidden}`.
-const TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
+const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/repo/packages/a/README.md": "",
 	"/repo/packages/a/deep/deeper/README.md": "",
 	"/repo/packages/a/node_modules/x/README.md": "",
@@ -24,7 +23,7 @@ const TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
 };
 
 /** A volume whose reads both drivers count, so a walk's reads can be compared across them. */
-const volume = (tree: Readonly<Record<string, MemoryFileSystemSeedEntry>>) => {
+const volume = (tree: Readonly<Record<string, MemoryFileSystem.SeedEntry>>) => {
 	const effectReads: Array<string> = [];
 	const handle = MemoryFileSystem.makeSync(tree, {
 		spies: { readDirectory: (path: string) => void effectReads.push(path) },

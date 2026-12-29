@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -458,7 +458,7 @@ export class CheckDocument extends Context.Service<CheckDocument, CheckDocumentS
 					);
 					yield* Ref.set(writtenRef, next.text);
 					return "written" as const;
-				}, sealSpan);
+				}, SpanSeal.seal);
 
 				// One pass at a time: the debounce fiber and a manual `flush` must
 				// not interleave their read-render-compare-write sequences.
@@ -513,7 +513,7 @@ export class CheckDocument extends Context.Service<CheckDocument, CheckDocumentS
 					});
 					yield* Ref.update(versionRef, (count) => count + 1);
 					yield* signal.open;
-				}, sealSpan);
+				}, SpanSeal.seal);
 
 				return { report, checks: Ref.get(checksRef), flush } satisfies CheckDocumentShape;
 			}),

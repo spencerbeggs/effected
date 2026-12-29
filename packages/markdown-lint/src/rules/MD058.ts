@@ -5,7 +5,7 @@
 // holding the table line's blockquote markers.
 
 import type * as Lint from "@effected/markdown-lint";
-import { LineEnding } from "@effected/source";
+import * as LineEnding from "@effected/source/LineEnding";
 import { blockQuotePrefixText } from "../internal/containers.js";
 import { contentLine, errorContext, isBlankLine } from "../internal/lines.js";
 import { tables } from "../internal/tables.js";

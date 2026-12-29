@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -160,7 +160,7 @@ export class License extends Schema.Class<License>("License")({
 	 */
 	static readonly parse = Effect.fn("effected.spdx.License.parse")(
 		(id: string) => Effect.fromResult(License.parseResult(id)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

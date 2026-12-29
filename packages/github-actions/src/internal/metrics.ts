@@ -1,5 +1,5 @@
 import type { HttpInstruments } from "@effected/http";
-import type { SpawnInstruments } from "@effected/telemetry";
+import type * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
 import * as Metric from "effect/Metric";
 
 /**
@@ -34,8 +34,11 @@ export const spawnDuration = Metric.histogram("effected.github_actions.spawn.dur
 	boundaries: DURATION_BOUNDARIES,
 });
 
-/** The subprocess family, as `@effected/telemetry`'s `observeSpawn` and `observeExit` record it. */
-export const spawns = { count: spawnCount, duration: spawnDuration } satisfies SpawnInstruments;
+/**
+ * The subprocess family, as `@effected/telemetry`'s `SpawnMetrics.observeSpawn` and `SpawnMetrics.observeExit`
+ * record it.
+ */
+export const spawns = { count: spawnCount, duration: spawnDuration } satisfies SpawnMetrics.Instruments;
 
 /** One completed outbound request attempt, by method and status class. */
 export const httpRequests = Metric.counter("effected.github_actions.http.requests", {

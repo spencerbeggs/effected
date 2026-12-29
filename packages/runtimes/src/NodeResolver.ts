@@ -1,7 +1,7 @@
 // Resolving Node.js versions.
 
 import type { InvalidRangeError } from "@effected/semver";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -250,7 +250,7 @@ function build<E extends FreshnessError, RIn>(
 							),
 						pickLts: (releases) => Option.fromUndefinedOr(releases.find((release) => release.isLts(schedule, now))),
 					});
-				}, sealSpan),
+				}, SpanSeal.seal),
 			};
 		}),
 	);

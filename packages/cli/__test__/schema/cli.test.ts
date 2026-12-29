@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { RunReport } from "@effected/engine/schema";
-import type { MemoryFileSystemSeed } from "@effected/memfs";
+import type * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { HostedSchema, SchemastoreConfig } from "@effected/schemastore";
 import {
 	CatalogEntry,
@@ -32,7 +32,7 @@ import {
 
 // The document on disk was generated from the wider contract, so regenerating from `Config` is a contract change at a
 // pinned version, which the default semantic rules hold to a bump.
-const driftedSeed: MemoryFileSystemSeed = { [CONFIG_PATH]: "", [BASIC_PATH]: emitted(Wider, BASIC_ID) };
+const driftedSeed: MemoryFileSystem.Seed = { [CONFIG_PATH]: "", [BASIC_PATH]: emitted(Wider, BASIC_ID) };
 
 const rejectEverything = SchemaValidator.layerTest({
 	validate: () => Effect.succeed([ValidationFinding.make({ path: "/type", message: "rejected", keyword: "type" })]),
@@ -45,7 +45,7 @@ const catalogEntryOf = (config: SchemastoreConfig): CatalogEntry => {
 };
 
 // The fresh-volume seed plus the exact documents a `build` writes, so a `check` over it is clean.
-const builtSeed: MemoryFileSystemSeed = {
+const builtSeed: MemoryFileSystem.Seed = {
 	[CONFIG_PATH]: "",
 	[BASIC_PATH]: emitted(Config, BASIC_ID),
 	[SLICE_PATH]: `${JSON.stringify([Schema.encodeSync(CatalogEntry)(catalogEntryOf(basicConfig()))])}\n`,
@@ -497,7 +497,7 @@ describe("effected schema", () => {
 
 	// The document on disk documents its property; the config no longer does. Semantic tolerance writes that freely,
 	// and the report names every annotation it would replace.
-	const describedSeed: MemoryFileSystemSeed = {
+	const describedSeed: MemoryFileSystem.Seed = {
 		...builtSeed,
 		[BASIC_PATH]: emitted(
 			Schema.Struct({ name: Schema.String.annotate({ title: "Name", description: "The name" }) }),
@@ -889,7 +889,7 @@ describe("effected schema", () => {
 	describe("validate", () => {
 		const PAYLOAD_PATH = "/repo/payload.json";
 
-		const payloadSeed = (payload: unknown): MemoryFileSystemSeed => ({
+		const payloadSeed = (payload: unknown): MemoryFileSystem.Seed => ({
 			...builtSeed,
 			[PAYLOAD_PATH]: `${JSON.stringify(payload)}\n`,
 		});

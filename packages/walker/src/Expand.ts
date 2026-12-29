@@ -13,7 +13,7 @@
 
 import type { GlobPatternOptions } from "@effected/glob";
 import { GlobPattern, GlobPatternError } from "@effected/glob";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
@@ -144,4 +144,4 @@ export const compileAndExpand: (
 	return yield* descend(compiled.success, options).pipe(
 		Effect.mapError((cause) => new GlobExpansionError({ pattern, cause })),
 	);
-}, sealSpan);
+}, SpanSeal.seal);

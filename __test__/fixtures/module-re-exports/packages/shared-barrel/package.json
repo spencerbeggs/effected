@@ -1,0 +1,11 @@
+{
+	"name": "shared-barrel",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./shared": "./src/shared/all.ts",
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	}
+}

@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemHandle, MemoryFileSystemOptions, MemoryFileSystemSeed } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { assertSame } from "@effected/testing";
 import type { FileSystem, Path } from "effect";
 import { Deferred, Effect, Fiber, PlatformError, Ref, Stream } from "effect";
@@ -13,7 +12,7 @@ import { BuildWatch, DEFAULT_EXCLUDES } from "../../src/build/BuildWatch.js";
 const ROOT = "/repo";
 const CWD = `${ROOT}/packages/a`;
 
-const SEED: MemoryFileSystemSeed = {
+const SEED: MemoryFileSystem.Seed = {
 	[`${ROOT}/package.json`]: "{}",
 	[`${ROOT}/.config/effected.toml`]: "",
 	[`${CWD}/package.json`]: "{}",
@@ -26,7 +25,7 @@ const WATCHERS = 4;
 /** Lets every forked fiber run until it blocks. */
 const settle = Effect.forEach(Array.from({ length: 50 }), () => Effect.yieldNow, { discard: true });
 
-const waitForWatchers = (handle: MemoryFileSystemHandle, count: number) =>
+const waitForWatchers = (handle: MemoryFileSystem.Handle, count: number) =>
 	Effect.gen(function* () {
 		for (let turn = 0; turn < 500 && handle.watcherCount() < count; turn++) yield* Effect.yieldNow;
 		assert.strictEqual(handle.watcherCount(), count);
@@ -36,18 +35,18 @@ const waitForWatchers = (handle: MemoryFileSystemHandle, count: number) =>
 const changed = (...paths: ReadonlyArray<string>): WatchTrigger => ({ _tag: "Changed", paths });
 
 interface Harness {
-	readonly handle: MemoryFileSystemHandle;
+	readonly handle: MemoryFileSystem.Handle;
 	readonly triggers: Effect.Effect<ReadonlyArray<WatchTrigger>>;
 	readonly fiber: Fiber.Fiber<never, PlatformError.PlatformError>;
 }
 
 /** Forks `run` over a manual-events volume and waits for its watchers to be installed. */
 const start = (options: {
-	readonly seed?: MemoryFileSystemSeed;
+	readonly seed?: MemoryFileSystem.Seed;
 	readonly cwd?: string;
 	readonly watchers?: number;
 	readonly exclude?: Effect.Effect<ReadonlyArray<string>>;
-	readonly handle?: MemoryFileSystemOptions;
+	readonly handle?: MemoryFileSystem.Options;
 }) =>
 	Effect.gen(function* () {
 		const handle = yield* MemoryFileSystem.makeHandle(options.seed ?? SEED, {
@@ -68,7 +67,7 @@ const start = (options: {
 
 /** Emits each event, then lets the debounce elapse. */
 const burst = (
-	handle: MemoryFileSystemHandle,
+	handle: MemoryFileSystem.Handle,
 	events: ReadonlyArray<readonly [string, "Create" | "Update" | "Remove"]>,
 ) =>
 	Effect.gen(function* () {
@@ -229,7 +228,7 @@ describe("BuildWatch.run", () => {
 	it.effect("watches the package top level, and recursively only its directories that no exclusion covers", () =>
 		Effect.gen(function* () {
 			const watched: Array<readonly [string, boolean]> = [];
-			const seed: MemoryFileSystemSeed = {
+			const seed: MemoryFileSystem.Seed = {
 				...SEED,
 				[`${CWD}/node_modules/dep/index.js`]: "",
 				[`${CWD}/dist/index.js`]: "",
@@ -369,7 +368,7 @@ describe("BuildWatch.run", () => {
 
 	it.effect("skips a missing .config directory", () =>
 		Effect.gen(function* () {
-			const seed: MemoryFileSystemSeed = {
+			const seed: MemoryFileSystem.Seed = {
 				[`${ROOT}/package.json`]: "{}",
 				[`${CWD}/package.json`]: "{}",
 			};
@@ -385,7 +384,7 @@ describe("BuildWatch.run", () => {
 		"watches a .config created after the watch starts, and rebuilds and drops its watch when it is removed",
 		() =>
 			Effect.gen(function* () {
-				const seed: MemoryFileSystemSeed = {
+				const seed: MemoryFileSystem.Seed = {
 					[`${ROOT}/package.json`]: "{}",
 					[`${CWD}/package.json`]: "{}",
 				};
@@ -414,7 +413,7 @@ describe("BuildWatch.run", () => {
 
 	it.effect("a .config reported while startup is arming its watch still builds Initial and watches it", () =>
 		Effect.gen(function* () {
-			const seed: MemoryFileSystemSeed = {
+			const seed: MemoryFileSystem.Seed = {
 				[`${ROOT}/package.json`]: "{}",
 				[`${CWD}/package.json`]: "{}",
 				[`${ROOT}/.config/effected.toml`]: "",
@@ -456,7 +455,7 @@ describe("BuildWatch.run", () => {
 
 	it.effect("re-arms a .config replaced at the same path while its old watch still runs", () =>
 		Effect.gen(function* () {
-			const seed: MemoryFileSystemSeed = {
+			const seed: MemoryFileSystem.Seed = {
 				[`${ROOT}/package.json`]: "{}",
 				[`${CWD}/package.json`]: "{}",
 				[`${ROOT}/.config/effected.toml`]: "",
@@ -494,7 +493,7 @@ describe("BuildWatch.run", () => {
 
 	it.effect("a .config watch ending after .config is replaced does not fail the run", () =>
 		Effect.gen(function* () {
-			const seed: MemoryFileSystemSeed = {
+			const seed: MemoryFileSystem.Seed = {
 				[`${ROOT}/package.json`]: "{}",
 				[`${CWD}/package.json`]: "{}",
 				[`${ROOT}/.config/effected.toml`]: "",
@@ -605,7 +604,7 @@ describe("BuildWatch.run", () => {
 				pathOrDescriptor: CWD,
 				description: "watcher died",
 			});
-			const options: MemoryFileSystemOptions = {
+			const options: MemoryFileSystem.Options = {
 				watchEvents: "manual",
 				faults: (base) => ({
 					watch: (path, watchOptions) => (path === CWD ? Stream.fail(failure) : base.watch(path, watchOptions)),
@@ -666,14 +665,14 @@ describe("BuildWatch.run", () => {
 });
 
 /** A pnpm workspace at ROOT with one package at CWD, plus whatever `extra` adds. */
-const workspace = (extra: MemoryFileSystemSeed = {}): MemoryFileSystemSeed => ({
+const workspace = (extra: MemoryFileSystem.Seed = {}): MemoryFileSystem.Seed => ({
 	[`${ROOT}/package.json`]: JSON.stringify({ name: "root" }),
 	[`${ROOT}/pnpm-workspace.yaml`]: 'packages:\n  - "packages/*"\n',
 	[`${CWD}/package.json`]: JSON.stringify({ name: "@scope/a" }),
 	...extra,
 });
 
-const inVolume = <A, E>(seed: MemoryFileSystemSeed, effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) =>
+const inVolume = <A, E>(seed: MemoryFileSystem.Seed, effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) =>
 	Effect.gen(function* () {
 		const handle = yield* MemoryFileSystem.makeHandle(seed);
 		return yield* effect.pipe(Effect.provide(handle.layer));

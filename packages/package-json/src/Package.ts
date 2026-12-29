@@ -8,7 +8,8 @@
 import { CatalogResolver, DependencySpecifier, WorkspaceResolver } from "@effected/npm";
 import type { InvalidVersionError } from "@effected/semver";
 import { SemVer } from "@effected/semver";
-import { sealSpan, unveiled, veil } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Effect from "effect/Effect";
 import * as Fn from "effect/Function";
 import * as HashMap from "effect/HashMap";
@@ -30,8 +31,8 @@ import { Bugs, Repository } from "./Repository.js";
 // What a resolve span may see in place of a failure or defect: `CatalogResolver.standIn`, which withholds whatever a
 // subprocess catalog resolver's child printed (an assembly error's hook cause, a resolution error's cause, a command
 // error elected to a defect). An error crosses every span above the one that veiled it, so `@effected/npm`'s own
-// veiled `Manifest.resolve` does not cover these spans. See `veil` in `@effected/telemetry`.
-const veiled = veil(CatalogResolver.standIn);
+// veiled `Manifest.resolve` does not cover these spans. See `SpanVeil.veil` in `@effected/telemetry`.
+const veiled = SpanVeil.veil(CatalogResolver.standIn);
 
 // ── Field codecs ────────────────────────────────────────────────────────────
 // Exported @public as reusable field schemas: they compose the `Package` model
@@ -282,7 +283,7 @@ export class Package extends Schema.Class<Package>("Package")({
 		return yield* Schema.decodeUnknownEffect(Package.schema)(input).pipe(
 			Effect.catchTag("SchemaError", (cause) => new PackageDecodeError({ cause })),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	// ── Computed getters ──────────────────────────────────────────────────
 
@@ -352,7 +353,7 @@ export class Package extends Schema.Class<Package>("Package")({
 		Effect.fn("effected.package_json.Package.setVersion")(function* (pkg: Package, version: string) {
 			const semver = yield* SemVer.parse(version);
 			return pkg.copyWith({ version: semver });
-		}, sealSpan),
+		}, SpanSeal.seal),
 	);
 
 	/** Set the package name. Fails with `InvalidPackageNameError`. Dual API. */
@@ -366,7 +367,7 @@ export class Package extends Schema.Class<Package>("Package")({
 				return yield* new InvalidPackageNameError({ input: name });
 			}
 			return pkg.copyWith({ name: name as PackageName });
-		}, sealSpan),
+		}, SpanSeal.seal),
 	);
 
 	/** Set the license from an SPDX string. Fails with `InvalidSpdxLicenseError`. Dual API. */
@@ -380,7 +381,7 @@ export class Package extends Schema.Class<Package>("Package")({
 				return yield* new InvalidSpdxLicenseError({ input: license });
 			}
 			return pkg.copyWith({ license: license as SpdxLicense });
-		}, sealSpan),
+		}, SpanSeal.seal),
 	);
 
 	/** Add or replace a `dependencies` entry. Dual API. */
@@ -507,12 +508,12 @@ export class Package extends Schema.Class<Package>("Package")({
 	 *
 	 * @param pkg - the package whose specifiers to resolve
 	 */
-	static readonly resolve = unveiled(
+	static readonly resolve = SpanVeil.unveiled(
 		Effect.fn("effected.package_json.Package.resolve")(function* (pkg: Package) {
 			const workspace = yield* WorkspaceResolver;
 			const catalog = yield* CatalogResolver;
 
-			const resolveMap = unveiled(
+			const resolveMap = SpanVeil.unveiled(
 				Effect.fn("effected.package_json.Package.resolveMap")(function* (map: HashMap.HashMap<string, string>) {
 					let next = map;
 					for (const [name, specifier] of HashMap.entries(map)) {

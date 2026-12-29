@@ -5,13 +5,12 @@
 
 import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemSeedEntry } from "@effected/memfs";
-import { MemoryFileSystem } from "@effected/memfs";
+import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Option } from "effect";
 import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
 import { Walker } from "../src/Walker.js";
 
-const TREE: Readonly<Record<string, MemoryFileSystemSeedEntry>> = {
+const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/repo/package.json": JSON.stringify({ name: "root" }),
 	"/repo/.git/HEAD": "ref",
 	// A malformed manifest between the start and the valid one: it must be climbed past.

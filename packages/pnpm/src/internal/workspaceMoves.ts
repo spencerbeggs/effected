@@ -2,7 +2,7 @@
 // the nodes they are: a comment lives on the node it belongs to, so a moved
 // node keeps its own where a value written afresh has none.
 
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import type { YamlStringifyOptions } from "@effected/yaml";
 import { YamlDocument, YamlMap, YamlPair, YamlScalar } from "@effected/yaml";
 import * as Predicate from "effect/Predicate";
@@ -226,5 +226,5 @@ export const carryMoves = (
 	if (contents === root) return undefined;
 	const text = YamlDocument.make({ ...document, contents }).stringifyResult(style);
 	if (Result.isFailure(text)) return undefined;
-	return ByteOrderMark.restore(text.success, ByteOrderMark.detect(source));
+	return ByteOrderMark.restore(text.success, { bom: ByteOrderMark.detect(source) });
 };

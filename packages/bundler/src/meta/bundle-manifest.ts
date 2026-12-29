@@ -1,5 +1,5 @@
-import type { BundleManifest, ManifestSource, OpenGraphImage, RegistryRef } from "@effected/manifest";
-import { MANIFEST_SPEC } from "@effected/manifest";
+import * as BundleManifest from "@effected/manifest/BundleManifest";
+import type * as ManifestSource from "@effected/manifest/ManifestSource";
 import type { BundleMetaOptions, OgImageInfo } from "./bundle-config.js";
 
 /**
@@ -20,14 +20,14 @@ export interface ManifestTarget {
  */
 export interface ComposeManifestInput {
 	readonly config: BundleMetaOptions | undefined;
-	readonly leaf: ManifestSource | undefined;
-	readonly project: ManifestSource | undefined;
+	readonly leaf: ManifestSource.ManifestSource | undefined;
+	readonly project: ManifestSource.ManifestSource | undefined;
 	readonly packageName: string;
 	readonly isPrivate: boolean;
 	/** `targets.json` targets for the group being emitted. */
 	readonly targets: ReadonlyArray<ManifestTarget>;
 	/** The image `og-image.ts` wrote, already sized. */
-	readonly generatedImage: OpenGraphImage | undefined;
+	readonly generatedImage: BundleManifest.OpenGraphImage | undefined;
 	/** The emitted manifest's `repository` field; a GitHub Packages target derives its page URL from it. */
 	readonly repository?: ManifestRepository | undefined;
 }
@@ -92,7 +92,7 @@ function packagePageUrl(registry: string, packageName: string, repository: Manif
 }
 
 function projectIdentityOf(
-	project: ManifestSource | undefined,
+	project: ManifestSource.ManifestSource | undefined,
 ): { readonly name?: string; readonly tagline?: string } | undefined {
 	if (project === undefined) return undefined;
 	if (project.name === undefined && project.tagline === undefined) return undefined;
@@ -110,9 +110,9 @@ function projectIdentityOf(
  */
 export function registriesFromTargets(
 	input: Pick<ComposeManifestInput, "targets" | "packageName" | "isPrivate" | "repository">,
-): ReadonlyArray<RegistryRef> {
+): ReadonlyArray<BundleManifest.RegistryRef> {
 	if (input.isPrivate) return [];
-	const out: RegistryRef[] = [];
+	const out: BundleManifest.RegistryRef[] = [];
 	for (const t of input.targets) {
 		const url = packagePageUrl(t.registry, input.packageName, input.repository);
 		if (url !== undefined) out.push({ type: "npm", name: t.name, url });
@@ -132,9 +132,9 @@ export function registriesFromTargets(
  *
  * @public
  */
-export function composeBundleManifest(input: ComposeManifestInput): BundleManifest | undefined {
+export function composeBundleManifest(input: ComposeManifestInput): BundleManifest.BundleManifest | undefined {
 	const { config, leaf, project } = input;
-	const images: OpenGraphImage[] = [
+	const images: BundleManifest.OpenGraphImage[] = [
 		...(input.generatedImage !== undefined ? [input.generatedImage] : []),
 		...(config?.openGraph?.images ?? []),
 		...(leaf?.openGraph?.images ?? []),
@@ -156,8 +156,8 @@ export function composeBundleManifest(input: ComposeManifestInput): BundleManife
 	const description = first(config?.description, leaf?.description);
 	const projectIdentity = projectIdentityOf(project);
 
-	const manifest: BundleManifest = {
-		spec: MANIFEST_SPEC,
+	const manifest: BundleManifest.BundleManifest = {
+		spec: BundleManifest.SPEC,
 		...(name !== undefined ? { name } : {}),
 		...(tagline !== undefined ? { tagline } : {}),
 		...(description !== undefined ? { description } : {}),

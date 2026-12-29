@@ -104,9 +104,107 @@ const importedBindings = (tokens: ReadonlyArray<Token>): ReadonlyMap<string, Bin
 	return bindings;
 };
 
+/** What exporting an imported binding passes on. A namespace passes on the whole file, however it is spelled. */
+const passOn = ({ specifier, name }: Binding): ReExport =>
+	name === "*" ? { star: true } : { star: false, specifier, names: [name] };
+
+/** Whether `token` is a name, a keyword used as one included, and not a literal that reads like it. */
+const isWord = (token: Token | undefined): token is Token =>
+	token !== undefined && token.kind !== SyntaxKind.StringLiteral && /^[\p{ID_Start}$_]/u.test(token.value);
+
 /**
- * Every re-export of `text`: each `export … from` statement, and each name of an `export { … }` list that an import
- * bound, which is the same thing in two statements.
+ * Whether the expression that ends with the token before `at` is all there is: no member, call or operator follows. A
+ * name on a later line starts the next statement.
+ */
+const isWhole = (text: string, tokens: ReadonlyArray<Token>, at: number): boolean => {
+	const [last, next] = [tokens[at - 1] as Token, tokens[at]];
+	if (next === undefined) return true;
+	switch (next.kind) {
+		case SyntaxKind.SemicolonToken:
+		case SyntaxKind.CommaToken:
+		case SyntaxKind.ExclamationToken:
+		case SyntaxKind.AsKeyword:
+		case SyntaxKind.SatisfiesKeyword:
+			return true;
+		default:
+			return isWord(next) && text.slice(last.start, next.start).includes("\n");
+	}
+};
+
+/** What `export import X = …`, its `import` at `start`, passes on: an imported name, a member of one, or a `require`. */
+const aliased = (
+	tokens: ReadonlyArray<Token>,
+	start: number,
+	bindings: ReadonlyMap<string, Binding>,
+): ReExport | undefined => {
+	const equals = tokens.findIndex((token, at) => at > start && token.kind === SyntaxKind.EqualsToken);
+	const [head, dot, member] = tokens.slice(equals + 1, equals + 4);
+	if (equals < 0 || head === undefined) return undefined;
+	if (head.kind === SyntaxKind.RequireKeyword) return { star: true };
+	const binding = bindings.get(head.value);
+	if (binding === undefined) return undefined;
+	// A member of a namespace is that name of its file.
+	return dot?.kind === SyntaxKind.DotToken && binding.name === "*" && member !== undefined
+		? passOn({ specifier: binding.specifier, name: member.value })
+		: passOn(binding);
+};
+
+const OPENERS: ReadonlySet<SyntaxKind> = new Set([
+	SyntaxKind.OpenBraceToken,
+	SyntaxKind.OpenBracketToken,
+	SyntaxKind.OpenParenToken,
+]);
+
+const CLOSERS: ReadonlySet<SyntaxKind> = new Set([
+	SyntaxKind.CloseBraceToken,
+	SyntaxKind.CloseBracketToken,
+	SyntaxKind.CloseParenToken,
+]);
+
+/**
+ * What `export const { … } = <namespace import>`, its `{` at `open`, passes on: the properties it takes, which are the
+ * names of that file, and with a rest or a computed one, the whole of it.
+ */
+const destructured = (
+	text: string,
+	tokens: ReadonlyArray<Token>,
+	open: number,
+	bindings: ReadonlyMap<string, Binding>,
+): ReExport | undefined => {
+	const names: Array<string> = [];
+	let whole = false;
+	let depth = 0;
+	let at = open;
+	for (; at < tokens.length; at++) {
+		const { kind } = tokens[at] as Token;
+		if (OPENERS.has(kind)) depth++;
+		else if (CLOSERS.has(kind)) depth--;
+		if (depth === 0) break;
+		if (depth !== 1 || (at !== open && kind !== SyntaxKind.CommaToken)) continue;
+		const property = tokens[at + 1];
+		if (property === undefined || property.kind === SyntaxKind.CloseBraceToken) continue;
+		if (property.kind === SyntaxKind.DotDotDotToken || property.kind === SyntaxKind.OpenBracketToken) whole = true;
+		else names.push(property.value);
+	}
+	// A type annotation may sit between the pattern and its `=`.
+	while (at < tokens.length && tokens[at]?.kind !== SyntaxKind.EqualsToken) at++;
+	const head = tokens[at + 1];
+	if (!isWord(head) || !isWhole(text, tokens, at + 2)) return undefined;
+	const binding = bindings.get(head.value);
+	if (binding?.name !== "*") return undefined;
+	return whole ? { star: true } : { star: false, specifier: binding.specifier, names };
+};
+
+const DECLARATIONS: ReadonlySet<SyntaxKind> = new Set([
+	SyntaxKind.ConstKeyword,
+	SyntaxKind.LetKeyword,
+	SyntaxKind.VarKeyword,
+]);
+
+/**
+ * Every re-export of `text`: each `export … from` statement, and each way of exporting what an import bound, which is
+ * the same thing in two statements: a name of an `export { … }` list, an `export default` of the name, an
+ * `export import` alias of it, or a namespace taken apart by an `export const { … }`.
  */
 const reExports = (text: string): ReadonlyArray<ReExport> => {
 	const tokens = tokenize(text);
@@ -114,6 +212,23 @@ const reExports = (text: string): ReadonlyArray<ReExport> => {
 	const found: Array<ReExport> = [];
 	tokens.forEach((token, start) => {
 		if (token.kind !== SyntaxKind.ExportKeyword) return;
+		const keep = (each: ReExport | undefined): void => {
+			if (each !== undefined) found.push(each);
+		};
+		const [next, after] = tokens.slice(start + 1, start + 3);
+		if (next?.kind === SyntaxKind.ImportKeyword) {
+			keep(aliased(tokens, start + 1, bindings));
+			return;
+		}
+		if (next?.kind === SyntaxKind.DefaultKeyword) {
+			const binding = isWord(after) && isWhole(text, tokens, start + 3) ? bindings.get(after.value) : undefined;
+			keep(binding && passOn(binding));
+			return;
+		}
+		if (next !== undefined && DECLARATIONS.has(next.kind)) {
+			if (after?.kind === SyntaxKind.OpenBraceToken) keep(destructured(text, tokens, start + 2, bindings));
+			return;
+		}
 		const at = tokens[start + 1]?.kind === SyntaxKind.TypeKeyword ? start + 2 : start + 1;
 		if (tokens[at]?.kind === SyntaxKind.AsteriskToken) {
 			const named = tokens[at + 1]?.kind === SyntaxKind.AsKeyword;
@@ -129,11 +244,7 @@ const reExports = (text: string): ReadonlyArray<ReExport> => {
 		}
 		for (const { local } of names) {
 			const imported = bindings.get(local);
-			if (imported === undefined) continue;
-			// A namespace passes on the whole file, however it is spelled.
-			found.push(
-				imported.name === "*" ? { star: true } : { star: false, specifier: imported.specifier, names: [imported.name] },
-			);
+			if (imported !== undefined) found.push(passOn(imported));
 		}
 	});
 	return found;
@@ -141,8 +252,9 @@ const reExports = (text: string): ReadonlyArray<ReExport> => {
 
 /**
  * What is wrong with the re-exports of `pkg`, one message each. Only a converted package is read, and of it every source
- * file but the entry files, which are those an explicit export key names. A module file is judged as one even when a key
- * names it. A file that is neither, wherever it sits, re-exports nothing, as no file of `src/internal/` does.
+ * file but the entry files: the one the `"."` key names, and each special entry's file that its own key names. A file
+ * that another explicit key names is read, and a module file is judged as one even when a key names it. A file that is
+ * neither, wherever it sits, re-exports nothing, as no file of `src/internal/` does.
  */
 export const reExportProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 	if (!pkg.converted) return [];
@@ -182,9 +294,10 @@ export const reExportProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 		}
 	}
 
+	const entryKeys: ReadonlySet<string> = new Set([".", ...ENTRIES.map((entry) => `./${entry}`)]);
 	const entryFiles = new Set(
 		Object.entries(pkg.manifest.exports as Readonly<Record<string, unknown>>).flatMap(([key, value]) =>
-			key.includes("*") ? [] : exportTargets(value).map((target) => join(pkg.dir, target)),
+			entryKeys.has(key) ? exportTargets(value).map((target) => join(pkg.dir, target)) : [],
 		),
 	);
 	for (const file of sourceFiles(src)) {

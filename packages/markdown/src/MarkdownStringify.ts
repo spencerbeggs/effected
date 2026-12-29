@@ -12,7 +12,7 @@
 // The stringifier's escape set reads the entity GRAMMAR from the
 // `internal/grammar.ts` leaf for exactly that reason.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -158,5 +158,5 @@ export const stringify: (
 	options?: MarkdownStringifyOptions,
 ) => Effect.Effect<string, MarkdownStringifyError> = Effect.fn("effected.markdown.Markdown.stringify")(
 	(node: Root | FlowContent, options?: MarkdownStringifyOptions) => Effect.fromResult(stringifyResult(node, options)),
-	sealSpan,
+	SpanSeal.seal,
 );
