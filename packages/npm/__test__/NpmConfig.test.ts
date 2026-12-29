@@ -144,6 +144,120 @@ describe("NpmConfig.list folds one source and shadows the ones below it, as npm 
 	});
 });
 
+describe("NpmConfig keeps a secret out of every plain field, whatever form it is written in", () => {
+	const SECRET = "hunter2_SECRET";
+	const plain = (c: NpmConfig): string => JSON.stringify([c.settings, c.lists, c.files]);
+
+	it.each<
+		readonly [label: string, text: string, secretKey: string, left: Partial<Record<"settings" | "lists", unknown>>]
+	>([
+		[
+			"an undecodable quoted proxy without a scheme",
+			`https-proxy="//CORP\\alice:${SECRET}@proxy:3128"`,
+			"https-proxy",
+			{ settings: { "https-proxy": '"//proxy:3128"' } },
+		],
+		[
+			"a quoted proxy followed by a comment",
+			`https-proxy="//alice:${SECRET}@p:3128" # note`,
+			"https-proxy",
+			{ settings: { "https-proxy": '"//p:3128"' } },
+		],
+		[
+			"an undecodable quoted proxy without slashes",
+			`proxy="CORP\\alice:${SECRET}@proxy:3128"`,
+			"proxy",
+			{ settings: { proxy: '"proxy:3128"' } },
+		],
+		["a bare proxy", `proxy=alice:${SECRET}@proxy:3128`, "proxy", { settings: { proxy: "proxy:3128" } }],
+		["a bare proxy after //", `proxy=//alice:${SECRET}@proxy:3128`, "proxy", { settings: { proxy: "//proxy:3128" } }],
+		["a proxy URL", `proxy=http://alice:${SECRET}@proxy:3128`, "proxy", { settings: { proxy: "http://proxy:3128" } }],
+		["a # in the password", `proxy="http://u:${SECRET}#x@p"`, "proxy", { settings: { proxy: "http://p" } }],
+		[
+			"a # after digits in the password",
+			`proxy="http://u:1#${SECRET}@p"`,
+			"proxy",
+			{ settings: { proxy: "http://p" } },
+		],
+		["a / in the password", `proxy=http://u:${SECRET}/x@p`, "proxy", { settings: { proxy: "http://p" } }],
+		["a ? and an @ in the password", `proxy=http://u:a@b?${SECRET}@p`, "proxy", { settings: { proxy: "http://p" } }],
+		["a # in a bare proxy's password", `proxy="u:${SECRET}#x@p"`, "proxy", { settings: { proxy: "p" } }],
+		[
+			"a # in a registry's password",
+			`registry="https://u:${SECRET}#x@r/"`,
+			"registry",
+			{ settings: { registry: "https://r/" } },
+		],
+		[
+			"leading space in the quotes",
+			`registry=" https://u:${SECRET}@r/"`,
+			"registry",
+			{ settings: { registry: " https://r/" } },
+		],
+		["a token on an array line", `//h/:_authToken[]=${SECRET}`, "//h/:_authToken[]", { settings: {}, lists: {} }],
+		["an inline key on an array line", `key[]=${SECRET}`, "key[]", { settings: {}, lists: {} }],
+		[
+			"a proxy on an array line",
+			`proxy[]=http://u:${SECRET}@p`,
+			"proxy[]",
+			{ settings: {}, lists: { proxy: ["http://p"] } },
+		],
+		[
+			"a proxy scalar folded into a list",
+			`proxy=http://u:${SECRET}@p\nproxy[]=http://q`,
+			"proxy[]",
+			{ settings: { proxy: "http://p" }, lists: { proxy: ["http://p", "http://q"] } },
+		],
+		[
+			"a token scalar folded into a list",
+			`//h/:_authToken=${SECRET}\n//h/:_authToken[]=x`,
+			"//h/:_authToken[]",
+			{ settings: {}, lists: {} },
+		],
+	])("%s", (_label, text, secretKey, left) => {
+		const c = config([text]);
+		for (const rendered of [
+			plain(c),
+			String(c),
+			JSON.stringify(c),
+			inspect(c, { depth: 10 }),
+			inspect(c.transport, { depth: 10 }),
+		]) {
+			assert.notInclude(rendered, SECRET);
+		}
+		if (left.settings !== undefined) assert.deepStrictEqual(c.settings, left.settings as typeof c.settings);
+		assert.deepStrictEqual(c.lists, (left.lists ?? {}) as typeof c.lists);
+		// The original is still there for a caller that unwraps it.
+		assert.include(Redacted.value(c.secrets[secretKey] ?? Redacted.make("")), SECRET);
+
+		const failed = NpmConfig.fromSourcesResult([{ text: `${text}\n//other/:_authToken=${ref("UNSET")}` }], {});
+		if (Result.isSuccess(failed)) return assert.fail("an unset credential variable must fail");
+		assert.notInclude(inspect(failed.failure, { depth: 10 }) + failed.failure.message, SECRET);
+	});
+
+	it("holds a list's original values as a JSON array, which a higher source replaces", () => {
+		const user = `proxy[]=http://u:${SECRET}@p\nproxy[]=http://q`;
+		const held = config([user]).secrets["proxy[]"] ?? Redacted.make("");
+		assert.deepStrictEqual(JSON.parse(Redacted.value(held)), [`http://u:${SECRET}@p`, "http://q"]);
+		for (const project of ["proxy=http://r", "proxy[]=http://r"]) {
+			const layered = config([user, project]);
+			assert.isFalse(Object.hasOwn(layered.secrets, "proxy[]"), project);
+			assert.deepStrictEqual(layered.list("proxy"), ["http://r"]);
+		}
+	});
+
+	it("leaves an @ that is not userinfo alone (control)", () => {
+		const c = config([
+			"registry=https://r.example:8443/@acme/npm/\nother=https://[::1]:4873/a@b\nemail=me@example.com\nca[]=a@b\nmin-release-age-exclude[]=@o/*",
+		]);
+		assert.strictEqual(c.registry, "https://r.example:8443/@acme/npm/");
+		assert.strictEqual(c.settings.other, "https://[::1]:4873/a@b");
+		assert.strictEqual(c.settings.email, "me@example.com");
+		assert.deepStrictEqual(c.lists, { ca: ["a@b"], "min-release-age-exclude": ["@o/*"] });
+		assert.deepStrictEqual(c.secrets, {});
+	});
+});
+
 describe("NpmConfig array settings and key-side env holes", () => {
 	it("ignores key[]= array settings, as before", () => {
 		assert.strictEqual(config(["ca[]=x\nregistry=https://mirror.example/"]).registry, "https://mirror.example/");

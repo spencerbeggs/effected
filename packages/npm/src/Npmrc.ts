@@ -130,8 +130,8 @@ export const parseNpmrcLines = (
 
 /**
  * Parses one `.npmrc` text into its settings, in file order, expanding `${VAR}`
- * from `env`. A pure function: no IO, and no failure — a malformed line is
- * read the way the `ini` package npm uses reads it.
+ * from `env`. A pure function: no IO, and no failure. Every line but a blank
+ * line, a comment, a section header and a line with an empty key is an entry.
  *
  * @remarks
  * **`${ENV}` expansion** follows npm's `env-replace`, in keys and values:
@@ -157,6 +157,11 @@ export const parseNpmrcLines = (
  * {@link npmrcValue} takes the last, as npm's merge does. Where a plain
  * `key=v` and `key[]=v` share a name, `ini` folds both into one list; this
  * parser keeps them as separate entries.
+ *
+ * Also unlike `ini`: a header may be indented here, and `ini`
+ * reads an indented one as a key; an empty `[]` header ends the section, so the
+ * keys after it are top-level settings; and a line ends at LF or CRLF only, so
+ * a file whose lines end in a bare CR is read as one line.
  *
  * @example
  * ```ts
