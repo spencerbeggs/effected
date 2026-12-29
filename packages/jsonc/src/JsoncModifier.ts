@@ -142,8 +142,8 @@ const detectEol = (text: string): string => {
 /**
  * Where the comments trailing an entry end, reading from `from`: the end of the
  * line they close, or undefined when something else shares that line. A line
- * comment stops at any line break the scanner honours, U+2028 and U+2029 too,
- * so what follows one of those is not mistaken for comment text.
+ * comment stops where the scanner ends it, at U+2028 and U+2029 too, so what
+ * follows one of those is not mistaken for comment text.
  */
 const endOfTrailingComments = (text: string, from: number): number | undefined => {
 	const endsComment = (char: string) => isLineBreak(char) || char === "\u2028" || char === "\u2029";

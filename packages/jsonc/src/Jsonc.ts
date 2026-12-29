@@ -300,6 +300,12 @@ export class Jsonc {
 	 * loader, a build script) can call this directly instead of wrapping
 	 * `Effect.runSync(Effect.result(Jsonc.parse(text)))`.
 	 *
+	 * White space between tokens is what JSON allows: the space, the tab, the
+	 * line feed and the carriage return. Any other character there, a no-break
+	 * space, U+2028 or U+2029 among them, is an `InvalidCharacter` error at its
+	 * position. One leading byte order mark (U+FEFF) is skipped, and a second one
+	 * is refused.
+	 *
 	 * @remarks
 	 * {@link Jsonc.parse} is defined in terms of this function; the two never
 	 * diverge. Reach for the `Effect` variant inside Effect code — it carries

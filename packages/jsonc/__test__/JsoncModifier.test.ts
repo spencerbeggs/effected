@@ -663,7 +663,10 @@ describe("JsoncModifier", () => {
 						const text = '{\n  "a": 1, // about a   "b": 2\n}\n';
 						const out = yield* after(text, "k", 9, "a");
 						assert.strictEqual(out, '{\n  "a": 1, // about a\n  "k": 9,   "b": 2\n}\n');
-						assert.deepStrictEqual(yield* Jsonc.parse(out), { a: 1, k: 9, b: 2 });
+						// The separator is refused between tokens, before the edit and after it.
+						// With a space in its place, no member has slipped into the comment.
+						assert.isTrue(Result.isFailure(Jsonc.parseResult(out)));
+						assert.deepStrictEqual(yield* Jsonc.parse(out.replace("\u2028", " ")), { a: 1, k: 9, b: 2 });
 					}),
 				);
 

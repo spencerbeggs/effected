@@ -68,6 +68,7 @@ None exported.
 
 ## Gotchas
 
+- Only the space, tab, line feed and carriage return count as white space between tokens. A no-break space, vertical tab, form feed, U+2028 or U+2029 there, or a second byte order mark, is an `InvalidCharacter` error at its position; one leading mark is skipped. `JsoncFormatter` replaces such a character when it rewrites the gap holding it, so formatting can repair a refused file. `JsoncModifier` leaves it in place.
 - `fromString(options)` / `schema(Target, options)` return a FRESH schema per call, and v4 derivation caches by reference — bind the produced schema to a `const`; use `Jsonc.JsoncFromString` for the default case.
 - `allowTrailingComma` defaults to `true`.
 - `equals`/`equalsValue` return `false` whenever either side has parse errors — malformed input is never equal to anything, including itself.

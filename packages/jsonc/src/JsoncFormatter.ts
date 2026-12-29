@@ -33,6 +33,10 @@ export class JsoncFormatter {
 	 * Compute formatting edits for a JSONC document. Non-mutating — apply the
 	 * result with `JsoncEdit.applyAll`. Pure and total.
 	 *
+	 * A character between two tokens that `Jsonc.parse` refuses there, such as a
+	 * no-break space, counts as white space here: an edit that rewrites the gap
+	 * replaces it.
+	 *
 	 * @param text - The JSONC source to format.
 	 * @param range - Optional sub-range; only edits within it are returned.
 	 * @param options - Optional {@link JsoncFormattingOptionsLike}; absent fields use
