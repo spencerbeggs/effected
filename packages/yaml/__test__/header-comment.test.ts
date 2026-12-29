@@ -30,8 +30,7 @@ describe("removing the first entry of a document keeps the header comment", () =
 	for (const [name, text, path, expected] of cases) {
 		it(name, () => {
 			assert.strictEqual(remove(text, path), expected);
-			// The whole document is written again, with LF line ends.
-			assert.strictEqual(remove(text.replaceAll("\n", "\r\n"), path).replaceAll("\r\n", "\n"), expected);
+			assert.strictEqual(remove(text.replaceAll("\n", "\r\n"), path), expected.replaceAll("\n", "\r\n"));
 		});
 	}
 

@@ -23,6 +23,7 @@
 // triage, so no input reaches the caller as a defect.
 
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as LineEnding from "@effected/source/LineEnding";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -286,6 +287,15 @@ function withSourceBom(text: string, formatted: string): string {
 	return ByteOrderMark.restore(formatted, { bom: ByteOrderMark.detect(text) });
 }
 
+/**
+ * Write the edited document with the line ends of its source, since the
+ * stringifier writes `\n` only: CRLF when most breaks of the source are, and
+ * `\n` otherwise. A bare `\r` is read as a break and never written.
+ */
+function withSourceLineEnds(text: string, written: string): string {
+	return LineEnding.detect(text) === "\r\n" ? LineEnding.apply(written, "\r\n") : written;
+}
+
 function formatDocument(text: string, options: YamlFormattingOptions | undefined): string | undefined {
 	// ONE composition serves both paths: the stream path receives the same
 	// documents and stream errors rather than composing the text a second
@@ -458,21 +468,30 @@ function firstEntryNode(node: YamlNode): YamlNode | undefined {
 }
 
 /**
- * Move the document's header comment onto the root when the edit removed the
- * first entry. With no `---` between them, the composer holds the header on
- * that entry, so it would go too. Own-line comments above the entry all stay:
- * nothing in the text says where the header ends and the entry's own begins.
+ * The document's header comment as the root or its first entry holds it. With
+ * no `---` between them, the composer holds the header on the first entry.
+ * Own-line comments above the entry are all of the header: nothing in the text
+ * says where the header ends and the entry's own begins.
  */
-function keepHeaderComment(text: string, before: YamlNode, after: YamlNode): YamlNode {
-	const removed = firstEntryNode(before);
-	const next = firstEntryNode(after);
-	if (removed?.commentBefore === undefined || removed === next) return after;
+function headerComment(text: string, root: YamlNode): string | undefined {
+	if (root.commentBefore !== undefined) return root.commentBefore;
+	const comment = firstEntryNode(root)?.commentBefore;
+	if (comment === undefined) return undefined;
 	// Inside a flow collection the comment is the entry's, unless it is written ahead of the bracket.
-	const inside = (before instanceof YamlMap || before instanceof YamlSeq) && before.style === "flow";
-	if (inside && !text.slice(0, before.offset).includes("#")) return after;
+	const inside = (root instanceof YamlMap || root instanceof YamlSeq) && root.style === "flow";
+	return inside && !text.slice(0, root.offset).includes("#") ? undefined : comment;
+}
+
+/** Put the header comment on the root when the edit took away the node that held it. */
+function keepHeaderComment(text: string, before: YamlNode, after: YamlNode): YamlNode {
+	const next = firstEntryNode(after);
+	if (after.commentBefore !== undefined || (next !== undefined && next === firstEntryNode(before))) return after;
+	const header = headerComment(text, before);
+	if (header === undefined) return after;
 	// The next entry brings its own blank line.
-	const header = next?.spaceBefore === true ? removed.commentBefore.replace(/\n+$/, "") : removed.commentBefore;
-	return withCommentFields(after, { commentBefore: header });
+	return withCommentFields(after, {
+		commentBefore: next?.spaceBefore === true ? header.replace(/\n+$/, "") : header,
+	});
 }
 
 function modifyDocument(
@@ -483,14 +502,17 @@ function modifyDocument(
 	lower: Lower,
 ): YamlNode | null {
 	if (path.length === 0) {
-		return value === undefined ? null : lower(value, 0);
+		const root = doc.contents;
+		// A removed document leaves nothing to hold its header, so `null` is written under one.
+		if (value === undefined && (root === null || headerComment(text, root) === undefined)) return null;
+		const written = lower(value, 0);
+		return root === null ? written : keepHeaderComment(text, root, written);
 	}
 	if (doc.contents === null) {
 		throw new ModifyFailure("EmptyDocument", "Cannot navigate path in empty document", 0, 0);
 	}
 	const modified = modifyNode(doc.contents, path, 0, value, lower);
-	const removes = value === undefined && path.length === 1;
-	return removes ? keepHeaderComment(text, doc.contents, modified) : modified;
+	return path.length === 1 ? keepHeaderComment(text, doc.contents, modified) : modified;
 }
 
 function modifyNode(node: YamlNode, path: YamlPath, depth: number, value: unknown, lower: Lower): YamlNode {
@@ -939,8 +961,11 @@ export class YamlFormat {
 	 * targets, or any document-shaping / explicit-style option
 	 * (`defaultScalarStyle`, `forceDefaultStyles`, `sortKeys`,
 	 * `finalNewline`) — falls back to re-serialising the
-	 * whole document, which normalises line endings to LF, applies those
-	 * options, and renders the replacement in the stringifier's styles.
+	 * whole document, which normalises its spacing, applies those options, and
+	 * renders the replacement in the stringifier's styles. It keeps the line
+	 * ends, CRLF where most lines of the source end with it, and the comment
+	 * at the top of the document, also when the value replaced is the first
+	 * element or the whole document.
 	 * `indent` and `indentSequences` do not force the fallback: they lay out
 	 * newly written structure (insertions, object and array values), while a
 	 * scalar replacement keeps the document's existing indentation. To
@@ -1062,7 +1087,9 @@ export class YamlFormat {
 			if (error === undefined) throw defect;
 			return fail(error.diagnostics);
 		}
-		return Result.succeed(computeEdits(text, withSourceBom(text, formatted)).map((e) => YamlEdit.make(e)));
+		return Result.succeed(
+			computeEdits(text, withSourceLineEnds(text, withSourceBom(text, formatted))).map((e) => YamlEdit.make(e)),
+		);
 	}
 
 	/**

@@ -157,11 +157,11 @@ describe("YamlFormat.modify region-confined scalar replacement (#659)", () => {
 	});
 
 	it("falls back to the whole-document pipeline on forceDefaultStyles", () => {
-		// Canonical mode drops quotes, comments and CRLFs; the fast path would
-		// preserve all three. Pins the `forceDefaultStyles` bail clause.
+		// Canonical mode drops quotes and comments; the fast path would preserve
+		// both. Pins the `forceDefaultStyles` bail clause.
 		assert.strictEqual(
 			modifyToString("a: 'x' # note\r\nb: 1\r\n", ["a"], "y", YamlStringifyOptions.make({ forceDefaultStyles: true })),
-			"a: y\nb: 1\n",
+			"a: y\r\nb: 1\r\n",
 		);
 	});
 
