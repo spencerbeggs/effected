@@ -2,7 +2,7 @@
 
 Full-fidelity glob matching as Effect schemas: the complete minimatch dialect
 compiled to pure string predicates, plus the separate `Wildcard` matcher.
-Seventh migration. 14 `src/` files (11 engine + 3 facade), 9 test files.
+Seventh migration. 18 `src/` files: 13 engine, 3 facade modules, `internal/pattern.ts` and the index.
 
 Peer-depends on `effect` only. One runtime dep, `@effected/telemetry` (which
 itself depends only on `effect`), no IO, no services. The `minimatch` devDependency is the **test oracle only** — pinned
@@ -49,8 +49,9 @@ the full permission notice as license compliance.
 
 The split is a **cycle firewall** (`noImportCycles` is error-level): the
 engine throws raw `GuardExceeded` records (`internal/limits.ts`) at compile
-time and never imports the facade; only `GlobPattern.ts`/`GlobSet.ts`
-materialize them into the typed `GlobPatternError`. Upstream let `ast.ts` and
+time and never imports the facade or `internal/pattern.ts`; only
+`GlobPattern.ts`/`GlobSet.ts` materialize them into the typed
+`GlobPattern.GlobPatternError`. Upstream let `ast.ts` and
 `index.ts` import each other's types circularly — the shared types live in
 `internal/types.ts` instead.
 
@@ -265,7 +266,7 @@ The engine answers as the 11.0.21 oracle does, except the divergences below:
   (504 characters) took 16.7 s and 4.2 GB, and now fails typed in about
   0.2 s at about 125 MB of heap; seven times still compiles (about 110 ms,
   35 MB), eight times too, and nine fails, as 11 refuses nine and more. A
-  `GlobSet` is one compile: `classify` builds every engine it keeps under one
+  `GlobSet.GlobSet` is one compile: `classify` builds every engine it keeps under one
   budget and hands it to its pattern (`patternWithEngine`), so twenty members
   that each compile alone can fail the set typed (twenty at eight times
   retained 1.6 GB with a budget each). Past the budget the compile fails
@@ -382,7 +383,20 @@ typed failures, never wrong answers.
 
 ## Public surface
 
-- `GlobPattern` — schema class; validity check = **compilability under default
+Three namespaces, one per module, per `@./okf/conventions/module-shape.md`:
+`GlobPattern`, `GlobSet`, `Wildcard`, from the root or by subpath
+(`./internal/*` is closed). A class has its module's name, so the type is
+`GlobPattern.GlobPattern`; a bare `GlobPattern` is the namespace.
+
+**The pattern class lives in `src/internal/pattern.ts`, not in
+`GlobPattern.ts`.** Both facade modules build a pattern round an engine they
+already compiled, which writes the class's private fields, so
+`patternWithEngine` is assigned from a `static {}` block beside the class.
+Exported from `GlobPattern.ts`, it would be public. `GlobPattern.ts` re-exports
+the class, `GlobPatternOptions` and `EnumerationRoot` by name; `GlobSet.ts` uses
+the same kind of block for its own private index.
+
+- `GlobPattern.GlobPattern` — schema class; validity check = **compilability under default
   options** on every construction path (`make`, `new`, decode, `FromString`).
   Options refine matching; they never admit defaults-rejected patterns.
   Compiled engine cached in a non-encoded private field, pre-warmed by
@@ -395,20 +409,20 @@ typed failures, never wrong answers.
   convention — `@./okf/conventions/sync-primitive-policy.md` and
   `@./okf/decisions/sync-form-named-result.md`. `compile`/`GlobSet.compile` carry the only `Effect.fn`
   spans; `matches` and the getters are span-free.
-- `GlobPatternOptions` — full minimatch surface, schema-validated; invalid
+- `GlobPattern.GlobPatternOptions` — full minimatch surface, schema-validated; invalid
   options throw at `make` (defect). `braceExpandMax` is bounded `[1, 100_000]`
   — caps tighten, never raise (keeps the defaults-compilability invariant).
-- `GlobPatternError` — `pattern`/`reason`/`limit`/`actual`. Uses
+- `GlobPattern.GlobPatternError` — `pattern`/`reason`/`limit`/`actual`. Uses
   `Schema.Literals([...])` for the reason union: the v3 variadic
   `Schema.Literal(a, b, c)` **silently ignores arguments after the first** in
   beta.94.
-- `Wildcard` / `WildcardOptions` (`Wildcard.ts`) — `*` and `?` only, no
+- `Wildcard.compile` / `.matches` / `.WildcardOptions` (`Wildcard.ts`) — `*` and `?` only, no
   separator, brace, class, negation, escape or dotfile semantics; a wildcard
   never matches whitespace; `nocase` is Unicode simple folding (`iu`). Not a
   glob dialect and shares nothing with the engine. Matching is an NFA
   simulation over tokens, **never a regex built from the pattern** (a
   backtracking `\S*a\S*a…` regex is a ReDoS); consecutive stars collapse.
-- `GlobSet` — include/exclude SET semantics (leading `!` = exclusion filter,
+- `GlobSet.GlobSet` — include/exclude SET semantics (leading `!` = exclusion filter,
   distinct from minimatch whole-pattern negation — both exist on purpose).
   Classifies **per expanded brace alternative** (`braceAlternatives`, so a
   numeric range of 100 or more values is one wildcard alternative). Pins
@@ -480,16 +494,16 @@ it**. `package.json` stays `"private": true`.
   spelling-sensitive, which is why each root carries its `spellings` — never
   canonicalize a match. `dot` defaults to `false` (minimatch's default); Vitest
   globs use `dot: true`, so say so to agree with it. See `@./okf/modules/glob.md`.
-- **`options` and `key`** (#1695): `options` is the `GlobPatternOptions`
+- **`options` and `key`** (#1695): `options` is the `GlobPattern.GlobPatternOptions`
   instance passed to `compile`/`compileResult` (an empty one otherwise);
   `key` is `JSON.stringify([source, effectiveOptions])` with every default
-  dropped and names sorted (`OPTION_ROWS` in `GlobPattern.ts`, a `Record`
+  dropped and names sorted (`OPTION_ROWS` in `internal/pattern.ts`, a `Record`
   over `keyof EngineOptions`, so a new engine option fails to compile until
   it has a row naming its default).
 - The enumerator getters (`enumerationPrefix`, `crossesSegments`,
   `enumerationRoots`, `literalPrefix`) are computed under the pattern's own
   options. Under `matchBase` a compiled row of ONE portion matches by
-  basename at any depth (`isBasenameRow` in `GlobPattern.ts`, the test
+  basename at any depth (`isBasenameRow` in `internal/pattern.ts`, the test
   `Minimatch.match` applies), so it has no literal prefix and is deep from
   `""` (#1261: `*.js` and `x/../*.js` match `b/d/f/g.js`). The public
   `matchesByBasename` getter reports whether any row is one: walker reads it
