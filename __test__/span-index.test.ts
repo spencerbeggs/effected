@@ -446,6 +446,129 @@ describe("the seal rule", () => {
 	});
 });
 
+describe("the seal rule through the telemetry namespaces", () => {
+	const SPELLINGS = {
+		"module subpaths": [
+			`import * as SpanSeal from "@effected/telemetry/SpanSeal";`,
+			`import * as SpanVeil from "@effected/telemetry/SpanVeil";`,
+		],
+		"the package root": [`import { SpanSeal, SpanVeil } from "@effected/telemetry";`],
+		"subpaths under other names": [
+			`import * as Seal from "@effected/telemetry/SpanSeal";`,
+			`import * as Veil from "@effected/telemetry/SpanVeil";`,
+		],
+		"the root under other names": [`import { SpanSeal as Seal, SpanVeil as Veil } from "@effected/telemetry";`],
+	};
+	const read = (imports: ReadonlyArray<string>, code: string, veils?: ReadonlySet<string>): Record<string, string> =>
+		Object.fromEntries(
+			scanSpans("a", "packages/a/src/A.ts", `${imports.join("\n")}\n${code}`, veils).map((site) => [
+				site.name?.split(".").at(-1) ?? "(none)",
+				site.protection,
+			]),
+		);
+
+	for (const [spelling, imports] of Object.entries(SPELLINGS)) {
+		const [seal, veil] = spelling.includes("other names") ? ["Seal", "Veil"] : ["SpanSeal", "SpanVeil"];
+		const fn = (rest: string) => read(imports, `const f = Effect.fn("effected.a.A.f")(${rest});`).f;
+		const pipe = (steps: string) =>
+			read(imports, `const x = self.pipe(${steps}, Effect.withSpan("effected.a.A.f"));`).f;
+
+		describe(`imported from ${spelling}`, () => {
+			it("reads a seal among the pipeables of Effect.fn and before Effect.withSpan", () => {
+				assert.strictEqual(fn(`body, ${seal}.seal`), "sealed");
+				assert.strictEqual(pipe(`${seal}.seal`), "sealed");
+				assert.strictEqual(read(imports, `const s = ${seal}.seal;\nEffect.fn("effected.a.A.f")(body, s);`).f, "sealed");
+			});
+
+			it("reads a veil, inline, bound to a const and under unveiled", () => {
+				assert.strictEqual(fn(`body, ${veil}.veil(standIn)`), "veiled");
+				assert.strictEqual(pipe(`${veil}.veil(standIn)`), "veiled");
+				assert.strictEqual(
+					read(imports, `const hidden = ${veil}.veil(standIn);\nEffect.fn("effected.a.A.f")(body, hidden);`).f,
+					"veiled",
+				);
+				assert.strictEqual(
+					read(imports, `const g = ${veil}.unveiled(Effect.fn("effected.a.A.f")(body, ${veil}.veil(standIn)));`).f,
+					"veiled",
+				);
+			});
+
+			it("reads a generator body that returns the sealed or veiled effect itself", () => {
+				const body = (statements: string) =>
+					read(
+						imports,
+						`const veiled = ${veil}.veil(standIn);\nEffect.fn("effected.a.A.f")(function* <A>(a: A) {${statements}});`,
+					).f;
+				assert.strictEqual(body(`yield* prepare(a); return yield* ${seal}.seal(work(a));`), "sealed");
+				assert.strictEqual(body("return yield* veiled(work(a));"), "veiled");
+				assert.strictEqual(body(`return yield* ${seal}.seal(work(a)).pipe(Effect.as(secret));`), "bare");
+				assert.strictEqual(body(`return yield* ${veil}.unveiled(work(a));`), "bare");
+			});
+
+			it("exports a veil another file applies", () => {
+				const exported = new Set(
+					scanExportedVeils(
+						"packages/a/src/internal/veils.ts",
+						`${imports.join("\n")}\nexport const hidden = ${veil}.veil(standIn);`,
+					),
+				);
+				assert.deepStrictEqual([...exported], ["packages/a/src/internal/veils#hidden"]);
+			});
+
+			it("still reports a span the file seals nowhere near", () => {
+				const code = [
+					`Effect.fn("effected.a.A.sealed")(body, ${seal}.seal);`,
+					`Effect.fn("effected.a.A.fnBare")(body);`,
+					`self.pipe(Effect.asVoid, Effect.withSpan("effected.a.A.pipeBare"));`,
+					`self.pipe(${seal}.seal, Effect.asVoid, Effect.withSpan("effected.a.A.notLast"));`,
+					`Effect.fn("effected.a.A.uncalled")(body, ${veil}.veil);`,
+					`Effect.fn("effected.a.A.unveiled")(body, ${veil}.unveiled);`,
+					`Effect.fn("effected.a.A.other")(body, ${seal}.veil(standIn));`,
+					`Effect.fn("effected.a.A.swapped")(body, ${veil}.seal);`,
+				].join("\n");
+				assert.deepStrictEqual(read(imports, code), {
+					sealed: "sealed",
+					fnBare: "bare",
+					pipeBare: "bare",
+					notLast: "bare",
+					uncalled: "bare",
+					unveiled: "bare",
+					other: "bare",
+					swapped: "bare",
+				});
+			});
+		});
+	}
+
+	it("takes no seal from a look-alike namespace", () => {
+		const code = [
+			`Effect.fn("effected.a.A.seal")(body, SpanSeal.seal);`,
+			`Effect.fn("effected.a.A.veil")(body, SpanVeil.veil(standIn));`,
+		].join("\n");
+		const bare = { seal: "bare", veil: "bare" };
+		assert.deepStrictEqual(read([], code), bare);
+		assert.deepStrictEqual(read(["const SpanSeal = { seal: identity };", "const SpanVeil = other;"], code), bare);
+		assert.deepStrictEqual(
+			read([`import * as SpanSeal from "./SpanSeal.js";`, `import { SpanVeil } from "./veils.js";`], code),
+			bare,
+		);
+		assert.deepStrictEqual(read([`import { SpanSeal, SpanVeil } from "@effected/commands";`], code), bare);
+		assert.deepStrictEqual(read([`import type * as SpanSeal from "@effected/telemetry/SpanSeal";`], code), bare);
+		// A parameter shadows the import.
+		assert.strictEqual(
+			read(
+				SPELLINGS["module subpaths"],
+				`const g = (SpanSeal: Wrap) => Effect.fn("effected.a.A.f")(body, SpanSeal.seal);`,
+			).f,
+			"bare",
+		);
+		assert.strictEqual(
+			read([`import * as Other from "other";`], `Effect.fn("effected.a.A.f")(body, Other.seal);`).f,
+			"bare",
+		);
+	});
+});
+
 describe("scanAttributes", () => {
 	const keys = (text: string) => scanAttributes("github", "src/G.ts", text).map((site) => site.key);
 
