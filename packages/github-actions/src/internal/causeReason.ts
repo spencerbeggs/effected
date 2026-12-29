@@ -4,7 +4,7 @@
 // edge to `kit`, so the reading is written again here, and the root `__test__/log-cause-copies.test.ts` holds the two
 // loggers to the same lines.
 
-import { causeMessage } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Predicate from "effect/Predicate";
@@ -39,7 +39,7 @@ const describe = (value: unknown): string => {
 	}
 };
 
-const text = (value: unknown): string => causeMessage(value) ?? describe(value);
+const text = (value: unknown): string => CauseMessage.fromUnknown(value) ?? describe(value);
 
 /** Each reason's text, in order, joined with `; `. */
 const reasons = (cause: Cause.Cause<unknown>): string =>

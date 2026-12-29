@@ -6,7 +6,7 @@
 // which an EXCLUSION must keep apart, both walker checks open a span per call,
 // and an edge to it would give every consumer of this package the `glob` peer.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -318,5 +318,5 @@ export class ExecutableLookup {
 			return ExecutableSearch.make({ found: Option.some(found), refused, skippedEntries });
 		}
 		return ExecutableSearch.make({ found: Option.none(), refused, skippedEntries });
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

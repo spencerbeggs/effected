@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -202,7 +202,7 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 			ref: `refs/heads/${short}`,
 			sha,
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const reset = Effect.fn("effected.github.GitBranch.reset")(function* (branch: string, sha: string) {
 		const { owner, repo } = yield* Repo;
@@ -215,7 +215,7 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 			sha,
 			force: true,
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const upsert = Effect.fn("effected.github.GitBranch.upsert")(function* (branch: string, sha: string) {
 		const short = yield* rejectEmpty("GitBranch.upsert", branch);
@@ -227,7 +227,7 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 			// recovery needs no second existence check to tell the cases apart.
 			Effect.catchIf(GitHubError.hasKind("alreadyExists"), () => Effect.as(reset(short, sha), "reset" as const)),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const readRef = (operation: string, branch: string) =>
 		Effect.gen(function* () {
@@ -246,7 +246,7 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 			Effect.map((ref) => Option.some(ref.object.sha)),
 			Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<string>())),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	return {
 		create,
@@ -255,12 +255,12 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 		exists: Effect.fn("effected.github.GitBranch.exists")(function* (branch: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.branch]: branch });
 			return yield* Effect.map(shaOption(branch), Option.isSome);
-		}, sealSpan),
+		}, SpanSeal.seal),
 		sha: Effect.fn("effected.github.GitBranch.sha")(function* (branch: string) {
 			yield* Effect.annotateCurrentSpan({ [Attr.branch]: branch });
 			const ref = yield* readRef("GitBranch.sha", branch);
 			return ref.object.sha;
-		}, sealSpan),
+		}, SpanSeal.seal),
 		shaOption,
 		createLinked: Effect.fn("effected.github.GitBranch.createLinked")(function* (input: {
 			readonly issueNodeId: string;
@@ -276,7 +276,7 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 				name: short,
 				oid: input.sha,
 			});
-		}, sealSpan),
+		}, SpanSeal.seal),
 		delete: Effect.fn("effected.github.GitBranch.delete")(function* (branch: string) {
 			const { owner, repo } = yield* Repo;
 			const short = yield* rejectEmpty("GitBranch.delete", branch);
@@ -286,6 +286,6 @@ const make = (client: GitHubClient["Service"]): GitBranchShape => {
 				repo,
 				ref: `heads/${short}`,
 			});
-		}, sealSpan),
+		}, SpanSeal.seal),
 	};
 };

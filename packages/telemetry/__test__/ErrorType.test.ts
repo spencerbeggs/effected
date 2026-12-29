@@ -1,13 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Data } from "effect";
-import { errorTypeOf } from "../src/index.js";
+import * as ErrorType from "../src/ErrorType.js";
 
 class Tagged extends Data.TaggedError("ConfigMissing")<{ readonly message: string }> {}
 class Named extends Error {}
 
 const SECRET = "token=hunter2";
 
-describe("errorTypeOf names the type and never the message", () => {
+describe("ErrorType.fromCause names the type and never the message", () => {
 	const throwingTag = Object.defineProperty(new Named(SECRET), "_tag", {
 		get: () => {
 			throw new Error(SECRET);
@@ -28,6 +28,6 @@ describe("errorTypeOf names the type and never the message", () => {
 		],
 	];
 	for (const [name, cause, expected] of cases) {
-		it(name, () => assert.strictEqual(errorTypeOf(cause), expected));
+		it(name, () => assert.strictEqual(ErrorType.fromCause(cause), expected));
 	}
 });

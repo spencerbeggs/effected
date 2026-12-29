@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Yaml } from "@effected/yaml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -179,7 +179,7 @@ export class Ledger extends Schema.Class<Ledger>("Ledger")({
 		);
 		if (Option.isNone(text)) return Option.none<Ledger>();
 		return Option.some(yield* Effect.fromResult(Ledger.parseResult(text.value)));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Whether a BARE-LIST entry for the package called `name` consumed the

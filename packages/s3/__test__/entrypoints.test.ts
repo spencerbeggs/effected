@@ -70,7 +70,7 @@ describe("root entrypoint", () => {
 				(specifier) =>
 					specifier !== "@effected/crypto" &&
 					specifier !== "@effected/http" &&
-					specifier !== "@effected/telemetry" &&
+					!specifier.startsWith("@effected/telemetry/") &&
 					specifier !== "effect" &&
 					!specifier.startsWith("effect/"),
 			),

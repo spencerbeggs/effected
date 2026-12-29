@@ -1,5 +1,5 @@
 import { SlsaProvenance } from "@effected/sbom";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { ActionEnvironment } from "./ActionEnvironment.js";
@@ -110,5 +110,5 @@ export class ActionsProvenance {
 			runId: String(claims.runId),
 			runAttempt: String(claims.runAttempt),
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -149,7 +149,7 @@ const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
 			body,
 		});
 		return recordOf(created);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const find = Effect.fn("effected.github.PullRequestComment.find")(function* (
 		issueNumber: number,
@@ -170,7 +170,7 @@ const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
 		);
 		const found = comments.find((comment) => marker.matches(comment.body ?? ""));
 		return found === undefined ? Option.none() : Option.some(recordOf(found));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	return {
 		create,
@@ -194,7 +194,7 @@ const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
 				body: marked,
 			});
 			return recordOf(updated);
-		}, sealSpan),
+		}, SpanSeal.seal),
 
 		delete: Effect.fn("effected.github.PullRequestComment.delete")(function* (commentId: number) {
 			const { owner, repo } = yield* Repo;
@@ -204,6 +204,6 @@ const make = (client: GitHubClient["Service"]): PullRequestCommentShape => {
 				repo,
 				comment_id: commentId,
 			});
-		}, sealSpan),
+		}, SpanSeal.seal),
 	};
 };

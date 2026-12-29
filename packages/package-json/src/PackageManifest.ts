@@ -21,7 +21,7 @@
 //   PackageJsonFormat  — decode-free text path: anything syntactically JSON.
 
 import { SemVer } from "@effected/semver";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { renderJson, resolveFormatOptions } from "./internal/format.js";
@@ -99,7 +99,7 @@ export class PackageManifest extends Schema.Class<PackageManifest>("PackageManif
 		return yield* Schema.decodeUnknownEffect(PackageManifest.schema)(input).pipe(
 			Effect.catchTag("SchemaError", (cause) => new PackageDecodeError({ cause })),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/** Whether the manifest is marked private. */
 	get isPrivate(): boolean {

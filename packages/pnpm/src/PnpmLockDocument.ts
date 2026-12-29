@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { framingFailure, splitPnpmStream } from "./internal/stream.js";
@@ -100,5 +100,5 @@ export class PnpmLockDocument extends Schema.Class<PnpmLockDocument>("PnpmLockDo
 		const document = yield* Schema.decodeUnknownEffect(PnpmLockDocument)(main).pipe(Effect.mapError(shapeFailure));
 		if (Object.keys(document.importers).length === 0) return yield* framingFailure("noImporters", documents);
 		return document;
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

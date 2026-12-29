@@ -8,7 +8,7 @@
 // `PackageManager` class for the corepack `pnpm@10.33.0` field.
 
 import { PackageJsonFormat } from "@effected/package-json";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -327,7 +327,7 @@ export class PackageManagerDetector extends Context.Service<PackageManagerDetect
 				return yield* Effect.fail(new PackageManagerDetectionError({ root, checked: CHECKED }));
 			}
 			return yield* Effect.fromResult(verdictResult(root, decision));
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		return {
 			detect: (root: string) =>

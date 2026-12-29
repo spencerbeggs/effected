@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { SectionParseError } from "@effected/templates";
 import { CommentStyle, SectionDialect, SectionDocument, SectionId } from "@effected/templates";
 import * as Effect from "effect/Effect";
@@ -193,7 +193,7 @@ export class ManagedDocument extends Schema.Class<ManagedDocument>("ManagedDocum
 	 */
 	static readonly parse = Effect.fn("effected.github_actions.ManagedDocument.parse")(
 		(source: ManagedDocumentSource) => Effect.fromResult(ManagedDocument.parseResult(source)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/** The HTML comment identifying this document, `<!-- namespace:key -->`. */

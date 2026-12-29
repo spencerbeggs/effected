@@ -18,11 +18,10 @@
  * `@effected/telemetry` (or `OutputVeil.veil` of `@effected/commands`) among the pipeables of
  * `Effect.fn("name")(body, ...)`, or before `Effect.withSpan("name")` in its pipeline. A veil may be a `const` of the
  * file or one another file of the package exports. The functions are recognised by where they are imported from, never
- * by name alone, in either spelling: `sealSpan` and `veil` imported by name from `@effected/telemetry`, or
- * `SpanSeal.seal` and `SpanVeil.veil` of a namespace that is `import * as` the module subpath
+ * by name alone: `SpanSeal.seal` and `SpanVeil.veil` of a namespace that is `import * as` the module subpath
  * (`@effected/telemetry/SpanSeal`) or imported by name from the package root, under any local name. Not recognised,
- * so reported as bare: `seal` or `veil` imported by name from a module subpath, and a member reached through a
- * namespace of the whole package (`Telemetry.SpanSeal.seal`). A site whose body is applied somewhere the scanner cannot follow (an `Effect.fn("name")` passed as a
+ * so reported as bare: any name imported by itself from the package or a module subpath, and a member reached through
+ * a namespace of the whole package (`Telemetry.SpanSeal.seal`). A site whose body is applied somewhere the scanner cannot follow (an `Effect.fn("name")` passed as a
  * value, `Effect.useSpan`, `Effect.makeSpan`) needs a `// span-seal-allow: <reason>` line comment directly above it,
  * saying where the seal is; the comment is refused anywhere else, so it cannot excuse a bare site.
  *
@@ -761,12 +760,12 @@ type SpanStep = "seal" | "veil" | "reparent" | undefined;
 const veilKey = (path: string, name: string): string => `${path.replace(/\.[cm]?[jt]sx?$/, "")}#${name}`;
 
 /**
- * The members of the `@effected/telemetry` module namespaces that protect a span, each under the name of the flat
- * export it is another spelling of. `unveiled` wraps a function around its span, so it is no step of one.
+ * The member of each `@effected/telemetry` module namespace that protects a span. `unveiled` wraps a function around
+ * its span, so it is no step of one.
  */
-const TELEMETRY_MEMBERS: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
-	["SpanSeal", new Map([["seal", "sealSpan"]])],
-	["SpanVeil", new Map([["veil", "veil"]])],
+const TELEMETRY_MEMBERS: ReadonlyMap<string, "seal" | "veil"> = new Map([
+	["SpanSeal", "seal"],
+	["SpanVeil", "veil"],
 ]);
 
 /**
@@ -794,14 +793,16 @@ const stepReader = (file: string, text: string, lex: Lexer, veils: ReadonlySet<s
 	const imports = new Map(importedNames(code).map((spec) => [spec.local, spec]));
 	const telemetry = telemetryNamespaces(code);
 
-	/** The kit function a callee names, or `undefined` when a local binding or another module owns the name. */
-	const kitFunction = (name: string, member: string | undefined, at: number): string | undefined => {
+	/** How the kit function a callee names protects a span; `undefined` when it names none, or a local shadows it. */
+	const kitStep = (name: string, member: string | undefined, at: number): "seal" | "veil" | undefined => {
 		const spec = imports.get(name);
 		const namespace = telemetry.get(name);
-		if ((spec === undefined && namespace === undefined) || declarationOf(name, at) !== undefined) return undefined;
-		if (member === undefined) return spec?.source === "@effected/telemetry" ? spec.imported : undefined;
-		if (namespace !== undefined) return TELEMETRY_MEMBERS.get(namespace)?.get(member);
-		return spec?.source === "@effected/commands" && spec.imported === "OutputVeil" ? member : undefined;
+		if (member === undefined || (spec === undefined && namespace === undefined)) return undefined;
+		if (declarationOf(name, at) !== undefined) return undefined;
+		if (namespace !== undefined) return TELEMETRY_MEMBERS.get(namespace) === member ? member : undefined;
+		return spec?.source === "@effected/commands" && spec.imported === "OutputVeil" && member === "veil"
+			? "veil"
+			: undefined;
 	};
 
 	const stepOf = (range: Range): SpanStep => {
@@ -812,7 +813,7 @@ const stepReader = (file: string, text: string, lex: Lexer, veils: ReadonlySet<s
 		const member = callee?.[2];
 		const head = callee?.[0] ?? "";
 		if (name !== undefined && head === source) {
-			if (kitFunction(name, member, start) === "sealSpan") return "seal";
+			if (kitStep(name, member, start) === "seal") return "seal";
 			if (member !== undefined) return undefined;
 			const declaration = declarationOf(name, start);
 			if (declaration !== undefined)
@@ -829,7 +830,7 @@ const stepReader = (file: string, text: string, lex: Lexer, veils: ReadonlySet<s
 		}
 		const open = name === undefined ? undefined : lex.callOpen(start + head.length);
 		if (name !== undefined && open !== undefined && closeOf.get(open - 1) === start + source.length - 1) {
-			if (kitFunction(name, member, start) === "veil") return "veil";
+			if (kitStep(name, member, start) === "veil") return "veil";
 			if (!effects.has(name)) return undefined;
 			return member === "withSpan" ||
 				member === "withSpanScoped" ||
@@ -919,7 +920,7 @@ const protectionReader = (file: string, text: string, lex: Lexer, veils: Readonl
 
 	/**
 	 * The protection a generator body gives itself, for a body whose type parameters a pipeable would lose: it takes no
-	 * pipeable, and its only `return` is its last statement, `return yield* sealSpan(...)` or `return yield* veiled(...)`.
+	 * pipeable, and its only `return` is its last statement, `return yield* SpanSeal.seal(...)` or `return yield* veiled(...)`.
 	 * A veil there misses a failure raised before it, so every earlier `yield*` must read a service by its class.
 	 */
 	const bodyProtection = (applied: number): "sealed" | "veiled" | "bare" => {
@@ -1689,16 +1690,24 @@ export interface MetricFamily {
 	readonly pkg: string;
 	readonly file: string;
 	readonly line: number;
-	/** The interface the object satisfies, such as `HttpInstruments`. */
+	/** The interface the object satisfies, such as `HttpInstruments` or `SpawnMetrics.Instruments`. */
 	readonly type: string;
+	/**
+	 * For a type reached through a namespace of a kit module subpath, the key of that module's interface,
+	 * `<path>#<name>`; a bare type is looked up by its name alone.
+	 */
+	readonly lookup?: string;
 	/** Each role of the family and the instrument binding the package hands it. */
 	readonly members: ReadonlyArray<{ readonly role: string; readonly binding: string }>;
 }
 
 const FAMILY_SATISFIES =
-	/(?:^|\n)\s*(?:export\s+)?const\s+[A-Za-z_$][\w$]*\s*=\s*\{([^{}]*)\}\s*satisfies\s+([A-Za-z_$][\w$]*)\s*;/g;
+	/(?:^|\n)\s*(?:export\s+)?const\s+[A-Za-z_$][\w$]*\s*=\s*\{([^{}]*)\}\s*satisfies\s+([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?)\s*;/g;
 const FAMILY_ANNOTATED =
-	/(?:^|\n)\s*(?:export\s+)?const\s+[A-Za-z_$][\w$]*\s*:\s*([A-Za-z_$][\w$]*)\s*=\s*\{([^{}]*)\}\s*;/g;
+	/(?:^|\n)\s*(?:export\s+)?const\s+[A-Za-z_$][\w$]*\s*:\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?)\s*=\s*\{([^{}]*)\}\s*;/g;
+/** A namespace of a kit module subpath, type-only or not: its local name, package and module. */
+const KIT_MODULE_NAMESPACE =
+	/\bimport\s+(?:type\s+)?\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s*["']@effected\/([\w-]+)\/([A-Z]\w*)["']/g;
 
 /**
  * Every shared instrument family a package's `src/internal/metrics.ts` declares.
@@ -1720,13 +1729,24 @@ export function scanMetricFamilies(pkg: string, file: string, text: string): Rea
 				const [role, binding] = entry.split(":").map((part) => part.trim());
 				return { role: role ?? "", binding: binding ?? role ?? "" };
 			});
+	const modules = new Map(
+		[...code.matchAll(KIT_MODULE_NAMESPACE)].map((match) => [
+			match[1] as string,
+			`packages/${match[2]}/src/${match[3]}.ts`,
+		]),
+	);
+	const typed = (type: string): { readonly type: string; readonly lookup?: string } => {
+		const [namespace, name] = type.split(".");
+		const module = name === undefined ? undefined : modules.get(namespace as string);
+		return module === undefined ? { type } : { type, lookup: `${module}#${name}` };
+	};
 	const out: Array<MetricFamily> = [];
 	for (const match of code.matchAll(FAMILY_SATISFIES))
 		out.push({
 			pkg,
 			file,
 			line: lineOf(match.index + match[0].search(/\S/)),
-			type: match[2] as string,
+			...typed(match[2] as string),
 			members: membersOf(match[1] as string),
 		});
 	for (const match of code.matchAll(FAMILY_ANNOTATED))
@@ -1734,7 +1754,7 @@ export function scanMetricFamilies(pkg: string, file: string, text: string): Rea
 			pkg,
 			file,
 			line: lineOf(match.index + match[0].search(/\S/)),
-			type: match[1] as string,
+			...typed(match[1] as string),
 			members: membersOf(match[2] as string),
 		});
 	return out.sort((a, b) => a.line - b.line);
@@ -1762,7 +1782,8 @@ export function scanUntaggedUpdates(path: string, text: string): ReadonlyArray<s
  * Attributes a shared family's tag sites to the instruments each package hands it.
  *
  * @remarks
- * A family's type is found as the interface some scanned file exports under that name; that file is the family's
+ * A family's type is found as the interface some scanned file exports under that name, or, for a member of a kit
+ * module's namespace (`SpawnMetrics.Instruments`), as the interface that module exports; that file is the family's
  * recording module. Its member tag sites (`Metric.withAttributes(instruments.requests, ...)`) are its roles: each is
  * copied onto every instrument a family declaration hands that role, in the declaring package, and the original is
  * re-targeted as a `role` site so the recording module's own index names it as shared rather than unread. A family
@@ -1782,7 +1803,7 @@ export function resolveFamilies(
 	const claimed = new Map<MetricTagSite, { type: string; role: string }>();
 	for (const family of families) {
 		const where = `${family.file}:${family.line}`;
-		const home = interfaces.get(family.type);
+		const home = interfaces.get(family.lookup ?? family.type);
 		if (home === undefined) {
 			problems.push(`${where}: instrument family type ${family.type} is exported by no packages/*/src file`);
 			continue;
@@ -2560,7 +2581,10 @@ export function scanAll(root: string): RepositoryScan {
 		metrics.push(...scanMetrics(pkg, path, text));
 		tags.push(...scanMetricTags(pkg, path, text));
 		families.push(...scanMetricFamilies(pkg, path, text));
-		for (const name of scanExportedInterfaces(text)) if (!interfaces.has(name)) interfaces.set(name, path);
+		for (const name of scanExportedInterfaces(text)) {
+			if (!interfaces.has(name)) interfaces.set(name, path);
+			interfaces.set(`${path}#${name}`, path);
+		}
 		if (path === `packages/${pkg}/src/internal/telemetry.ts`) {
 			const { registry, problem } = classifyTelemetryFile(pkg, path, text);
 			if (registry !== undefined) registries.set(pkg, registry);

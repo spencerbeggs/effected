@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as FileSystem from "effect/FileSystem";
@@ -1172,5 +1172,5 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 
 		const sources = [global, user, project].filter((source): source is NpmConfigSource => source !== undefined);
 		return yield* Effect.fromResult(NpmConfig.fromSourcesResult(sources, env));
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

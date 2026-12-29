@@ -38,11 +38,12 @@ describe("lsp boundary", () => {
 					assert.deepStrictEqual(
 						scan.waived.map((offence) => `${offence.file} ${offence.rule} ${offence.detail}`),
 						[
-							"LspFrame.ts forbidImports @effected/telemetry",
-							"LspProbe.ts forbidImports @effected/telemetry",
-							"LspTrace.ts forbidImports @effected/telemetry",
+							"LspFrame.ts forbidImports @effected/telemetry/SpanSeal",
+							"LspProbe.ts forbidImports @effected/telemetry/SpanVeil",
+							"LspTrace.ts forbidImports @effected/telemetry/ErrorType",
+							"LspTrace.ts forbidImports @effected/telemetry/SpanSeal",
 						],
-						"the licences waive exactly these three imports",
+						"the licences waive exactly these four imports",
 					);
 				}),
 		);

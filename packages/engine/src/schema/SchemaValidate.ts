@@ -9,7 +9,7 @@ import { Jsonc } from "@effected/jsonc";
 import type { InstanceValidatorError, SchemastoreConfig } from "@effected/schemastore";
 import { InstanceValidator } from "@effected/schemastore";
 import { ByteOrderMark, LineIndex } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as JsonPointer from "effect/JsonPointer";
@@ -471,5 +471,5 @@ export class SchemaValidate {
 			}),
 			...(Option.isSome(mismatch) ? { versionMismatch: mismatch.value } : {}),
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

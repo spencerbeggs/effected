@@ -5,7 +5,7 @@
 import type { MarkdownDialect, MarkdownDocument } from "@effected/markdown";
 import { MarkdownEdit } from "@effected/markdown";
 import { ByteOrderMark } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -396,6 +396,6 @@ export class MarkdownLint {
 	) => Effect.Effect<ReadonlyArray<LintDiagnostic>> = Effect.fn("effected.markdown_lint.MarkdownLint.lint")(
 		(source: string, rules: ReadonlyArray<LintRule>, options?: MarkdownLintOptions) =>
 			Effect.sync(() => MarkdownLint.lint(source, rules, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 }

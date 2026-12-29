@@ -2,7 +2,8 @@ import { createRequire } from "node:module";
 import { PathContainment } from "@effected/kit";
 import type { SchemastoreConfig } from "@effected/schemastore";
 import { CatalogEntry, SchemaVersioning, isSchemastoreConfig } from "@effected/schemastore";
-import { causeMessage, sealSpan } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -168,7 +169,7 @@ const describeCause = (cause: unknown): string => {
 		Predicate.hasProperty(cause, "stack") && Predicate.isString(cause.stack) && cause.stack.trim() !== ""
 			? cause.stack
 			: undefined;
-	return stack ?? causeMessage(cause) ?? String(cause);
+	return stack ?? CauseMessage.fromUnknown(cause) ?? String(cause);
 };
 
 // What to add to an import failure, by its text. The second is the first partial
@@ -361,7 +362,7 @@ export class ConfigLoader {
 			}
 			dir = parent;
 		}
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/** This config's own catalog slice: `<catalogDir>/<name>.json`. */
 	static slicePath(config: SchemastoreConfig, path: Path.Path): string {
@@ -410,7 +411,7 @@ export class ConfigLoader {
 		// a fresh one: the value says which copy of the package made this config.
 		const stamp = Object.getOwnPropertyDescriptor(config, VERSION_STAMP);
 		return stamp === undefined ? resolved : Object.defineProperty(resolved, VERSION_STAMP, stamp);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/** Locate, import and validate the config; see {@link ConfigLoadOptions}. */
 	static readonly load = Effect.fn("effected.engine.ConfigLoader.load")(function* (options: ConfigLoadOptions) {
@@ -462,5 +463,5 @@ export class ConfigLoader {
 			...(toJsonSchemaDocument !== undefined ? { toJsonSchemaDocument } : {}),
 		};
 		return loaded;
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { LockfileDocumentError } from "./LockfileDocumentError.js";
@@ -95,5 +95,5 @@ export class PackageLockDocument extends Schema.Class<PackageLockDocument>("Pack
 			});
 		}
 		return yield* Schema.decodeUnknownEffect(PackageLockDocument)(raw).pipe(Effect.mapError(shapeFailure));
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

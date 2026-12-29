@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
@@ -153,7 +153,7 @@ export class SectionDocument extends Schema.Class<SectionDocument>("SectionDocum
 	static readonly parse = Effect.fn("effected.templates.SectionDocument.parse")(
 		(text: string, dialect: SectionDialect = SectionDialect.default) =>
 			Effect.fromResult(SectionDocument.parseResult(text, dialect)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/** The section with this identity, if the document has one. */

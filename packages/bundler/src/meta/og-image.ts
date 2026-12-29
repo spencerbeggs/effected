@@ -5,7 +5,7 @@ import type { ImageFormat } from "@effected/images";
 import type { ImageBackendSetParams } from "@effected/images/cache";
 import { ImageBackend, ImageCache, ImageCacheKey } from "@effected/images/cache";
 import type * as BundleManifest from "@effected/manifest/BundleManifest";
-import { causeMessage } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -58,7 +58,7 @@ export const resolveOgGenerator = (
 						throw new Error(
 							isPeerNotFound(cause, peer)
 								? `generate = "${name}" needs the optional peers ${peers.join(" and ")}; install both to generate Open Graph images`
-								: `generate = "${name}" could not load the installed peer ${peer}: ${causeMessage(cause) ?? String(cause)}`,
+								: `generate = "${name}" could not load the installed peer ${peer}: ${CauseMessage.fromUnknown(cause) ?? String(cause)}`,
 							{ cause },
 						);
 					}),
@@ -74,7 +74,7 @@ export const resolveOgGenerator = (
 const isPeerNotFound = (cause: unknown, peer: string): boolean =>
 	Predicate.hasProperty(cause, "code") &&
 	(cause.code === "ERR_MODULE_NOT_FOUND" || cause.code === "MODULE_NOT_FOUND") &&
-	(causeMessage(cause) ?? "").includes(`'${peer}'`);
+	(CauseMessage.fromUnknown(cause) ?? "").includes(`'${peer}'`);
 
 /** The optional peers each renderer needs. */
 const OG_RENDERER_PEERS = { satori: ["satori", "@resvg/resvg-js"] } as const;

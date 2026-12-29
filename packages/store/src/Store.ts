@@ -1,5 +1,6 @@
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { causeMessage, sealSpan } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -103,7 +104,7 @@ export class StoreError extends Schema.TaggedError<StoreError>()("StoreError", {
 		// execute statement"); the database's text ("UNIQUE constraint failed:
 		// t.id") sits at the innermost `cause`, and the walk joins the two.
 		// SQLite's messages name objects, never bound values.
-		const detail = causeMessage(this.cause);
+		const detail = CauseMessage.fromUnknown(this.cause);
 		return detail === undefined ? `Store ${this.operation} failed` : `Store ${this.operation} failed: ${detail}`;
 	}
 }
@@ -448,7 +449,7 @@ const make = (
 			const foreign = adoptFrom;
 			const adopted = yield* adoptForeignLedger(sql, LEDGER_TABLE, META_TABLE, foreign, options.migrations).pipe(
 				Effect.mapError(materializeAdopt),
-				sealSpan,
+				SpanSeal.seal,
 				Effect.withSpan("effected.store.Store.adoptMigratorLedger"),
 			);
 			if (adopted.length > 0) {
@@ -489,7 +490,7 @@ const make = (
 
 		const migrate = runPending(sql, LEDGER_TABLE, options.migrations, mirror, history).pipe(
 			Effect.mapError(materialize("migrate")),
-			sealSpan,
+			SpanSeal.seal,
 			Effect.withSpan("effected.store.Store.migrate"),
 		);
 
@@ -500,13 +501,13 @@ const make = (
 			return yield* rollbackTo(sql, LEDGER_TABLE, options.migrations, toId, mirror, history).pipe(
 				Effect.mapError(materialize("rollback")),
 			);
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		// `statusOf` runs no user migration, so its only failure is the ledger's.
 		const status = statusOf(sql, LEDGER_TABLE, options.migrations).pipe(
 			Effect.mapError((failure) => new StoreError({ operation: "status", cause: failureCause(failure) })),
 			Effect.map((records) => records.map(toStatus)),
-			sealSpan,
+			SpanSeal.seal,
 			Effect.withSpan("effected.store.Store.status"),
 		);
 
@@ -564,7 +565,7 @@ const migrateOnce = Effect.fn("effected.store.Store.migrateOnce")(function* (opt
 		registryKey(path.join(directory, path.basename(absolute)), fingerprint),
 		Effect.scoped(Layer.build(Store.layerSqlite(options))).pipe(Effect.asVoid),
 	);
-}, sealSpan);
+}, SpanSeal.seal);
 
 /**
  * A schema-versioned, migrated SQL client: a managed database connection with

@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
@@ -142,7 +142,7 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 			);
 		}
 		return utf8.decode(bytes.success);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	return {
 		getFile,
@@ -154,6 +154,6 @@ const make = (client: GitHubClient["Service"]): GitHubContentShape => {
 				Effect.map(Option.some),
 				Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed(Option.none<string>())),
 			);
-		}, sealSpan),
+		}, SpanSeal.seal),
 	};
 };

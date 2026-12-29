@@ -1,5 +1,6 @@
 import { HttpRedaction, Sha256Hex } from "@effected/crypto";
-import { sealSpan, unveil, unveiled, veil } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -225,7 +226,7 @@ export const toolInstallerStandIn = (error: unknown): unknown =>
 		: error;
 
 /** Applied inside every span over an extraction: see `veil` in `@effected/telemetry`. */
-const veiled = veil(toolInstallerStandIn);
+const veiled = SpanVeil.veil(toolInstallerStandIn);
 
 /**
  * What a `provisionBuild` span ends with in place of anything but the installer's own error: the caller's `build`
@@ -1976,7 +1977,7 @@ const make = Effect.gen(function* () {
 				restore(verify(file)).pipe(Effect.onError(() => discardDownload(file))),
 			),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Download, then hand the file to `use`, removing it however `use` ends.
@@ -2058,11 +2059,11 @@ const make = Effect.gen(function* () {
 				Effect.flatMap(() => swapIntoCache(staging, tool, version)),
 			),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	// The extraction spans, and `provisionArchive`'s and `PackageManagerInstaller.install`'s above them, end with a
 	// stand-in: the real error carries what the tool printed on `stderr`, and a span hands its exit to the tracer.
-	const extractTar = unveiled(
+	const extractTar = SpanVeil.unveiled(
 		Effect.fn("effected.github_actions.ToolInstaller.extractTar")(function* (
 			archive: string,
 			options?: ExtractOptions,
@@ -2074,7 +2075,7 @@ const make = Effect.gen(function* () {
 		}, veiled),
 	);
 
-	const extractZip = unveiled(
+	const extractZip = SpanVeil.unveiled(
 		Effect.fn("effected.github_actions.ToolInstaller.extractZip")(function* (
 			archive: string,
 			options?: ExtractOptions,
@@ -2255,7 +2256,7 @@ const make = Effect.gen(function* () {
 				),
 			),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/** `provisionFile` without its `verify`: the spanned part, which fails with `ToolInstallerError` alone. */
 	const provisionFileOnce = Effect.fn("effected.github_actions.ToolInstaller.provisionFile")(function* (
@@ -2287,10 +2288,10 @@ const make = Effect.gen(function* () {
 				return { directory, binDir: directory, binary: path.join(directory, options.binary), hit: false, verified };
 			}),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/** `provisionArchive` without its `verify`: the spanned part, which fails with `ToolInstallerError` alone. */
-	const provisionArchiveOnce = unveiled(
+	const provisionArchiveOnce = SpanVeil.unveiled(
 		Effect.fn("effected.github_actions.ToolInstaller.provisionArchive")(function* (
 			options: ProvisionArchiveOptions<unknown, unknown>,
 			reinstall: boolean,
@@ -2523,9 +2524,9 @@ const make = Effect.gen(function* () {
 		}).pipe(
 			// The span ends with a stand-in for whatever the build failed or died with: it is the caller's, and may carry
 			// a compiler's output.
-			veil(buildStandIn),
+			SpanVeil.veil(buildStandIn),
 			Effect.withSpan("effected.github_actions.ToolInstaller.provisionBuild"),
-			unveil,
+			SpanVeil.unveil,
 		);
 
 	const provisionBuild = overloadedBuild(provisionBuildOnce, remove);
@@ -2553,7 +2554,7 @@ const make = Effect.gen(function* () {
 					Effect.flatMap(() => swapIntoCache(staging, tool, version)),
 				),
 			);
-		}, sealSpan),
+		}, SpanSeal.seal),
 
 		cacheFile,
 
@@ -2565,7 +2566,7 @@ const make = Effect.gen(function* () {
 
 		place: Effect.fn("effected.github_actions.ToolInstaller.place")(function* (entry: string, target: string) {
 			return yield* placeEntry(fs, path, entry, target);
-		}, sealSpan),
+		}, SpanSeal.seal),
 
 		remove,
 	} satisfies ToolInstallerShape;

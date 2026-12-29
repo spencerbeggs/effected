@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -168,7 +168,7 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 		}
 
 		yield* client.request("POST /repos/{owner}/{repo}/actions/variables", { owner, repo, name, value });
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const list = Effect.fn("effected.github.RepositoryVariable.list")(function* () {
 		const { owner, repo } = yield* Repo;
@@ -176,14 +176,14 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 
 		const variables = yield* client.paginate("GET /repos/{owner}/{repo}/actions/variables", { owner, repo });
 		return variables.map((variable): VariableInfo => ({ name: variable.name, value: variable.value }));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const delete_ = Effect.fn("effected.github.RepositoryVariable.delete")(function* (name: string) {
 		const { owner, repo } = yield* Repo;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.variableName]: name });
 
 		yield* client.request("DELETE /repos/{owner}/{repo}/actions/variables/{name}", { owner, repo, name });
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const setForEnvironment = Effect.fn("effected.github.RepositoryVariable.setForEnvironment")(function* (
 		environment: string,
@@ -233,7 +233,7 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 			name,
 			value,
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const listForEnvironment = Effect.fn("effected.github.RepositoryVariable.listForEnvironment")(function* (
 		environment: string,
@@ -247,7 +247,7 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 			environment_name: environment,
 		});
 		return variables.map((variable): VariableInfo => ({ name: variable.name, value: variable.value }));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const deleteForEnvironment = Effect.fn("effected.github.RepositoryVariable.deleteForEnvironment")(function* (
 		environment: string,
@@ -267,7 +267,7 @@ const make = (client: GitHubClient["Service"]): RepositoryVariableShape => {
 			environment_name: environment,
 			name,
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	return { set, list, delete: delete_, setForEnvironment, listForEnvironment, deleteForEnvironment };
 };

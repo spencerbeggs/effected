@@ -1,5 +1,6 @@
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { errorTypeOf, sealSpan } from "@effected/telemetry";
+import * as ErrorType from "@effected/telemetry/ErrorType";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -551,7 +552,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					return Option.some(toEntry(row));
 				}),
 			);
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		const set = Effect.fn("effected.store.Cache.set")(function* (params: {
 			readonly key: string;
@@ -606,7 +607,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					}
 				}),
 			);
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		const has = Effect.fn("effected.store.Cache.has")(function* (key: string) {
 			return yield* wrap(
@@ -629,7 +630,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					return true;
 				}),
 			);
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		const entries = Effect.gen(function* () {
 			const rows = yield* sql<Omit<CacheRow, "value">>`
@@ -646,7 +647,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					sizeBytes: row.size_bytes,
 				}),
 			);
-		}).pipe(wrap("entries"), sealSpan, Effect.withSpan("effected.store.Cache.entries"));
+		}).pipe(wrap("entries"), SpanSeal.seal, Effect.withSpan("effected.store.Cache.entries"));
 
 		const invalidate = <E = never, R = never>(
 			key: string,
@@ -671,7 +672,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					Effect.tap((removed) => (removed ? emit({ _tag: "Invalidated", key }) : Effect.void)),
 					Effect.asVoid,
 					mapSqlError("invalidate", key),
-					sealSpan,
+					SpanSeal.seal,
 					Effect.withSpan("effected.store.Cache.invalidate"),
 				);
 
@@ -702,7 +703,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				.pipe(
 					Effect.tap((result) => emit({ _tag: "InvalidatedByTag", tag, count: result.count, keys: result.keys })),
 					mapSqlError("invalidateByTag"),
-					sealSpan,
+					SpanSeal.seal,
 					Effect.withSpan("effected.store.Cache.invalidateByTag"),
 				);
 
@@ -724,7 +725,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				.pipe(
 					Effect.tap((result) => emit({ _tag: "InvalidatedAll", count: result.count, keys: result.keys })),
 					mapSqlError("invalidateAll"),
-					sealSpan,
+					SpanSeal.seal,
 					Effect.withSpan("effected.store.Cache.invalidateAll"),
 				);
 
@@ -752,7 +753,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				.pipe(
 					Effect.tap((result) => emit({ _tag: "Pruned", count: result.count, keys: result.keys })),
 					mapSqlError("prune"),
-					sealSpan,
+					SpanSeal.seal,
 					Effect.withSpan("effected.store.Cache.prune"),
 				);
 
@@ -805,7 +806,7 @@ const makeDegraded = (cause: Cause.Cause<unknown>): Effect.Effect<CacheShape> =>
 	Effect.gen(function* () {
 		// The cause is the logged value, so the app's logger renders it; the annotation carries only the failure's type.
 		yield* Effect.logWarning("Cache construction failed; degrading to a no-op cache", cause).pipe(
-			Effect.annotateLogs("error.type", errorTypeOf(cause) ?? "_OTHER"),
+			Effect.annotateLogs("error.type", ErrorType.fromCause(cause) ?? "_OTHER"),
 		);
 		const pubsub = yield* PubSub.unbounded<CacheEvent>();
 		const nothingRemoved: CacheRemovalResult = { count: 0, keys: [] };

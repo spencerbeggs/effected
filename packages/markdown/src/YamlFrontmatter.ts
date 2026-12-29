@@ -1,5 +1,5 @@
 import type { FrontmatterCodec, Frontmatter as FrontmatterNode } from "@effected/markdown";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Yaml } from "@effected/yaml";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -47,10 +47,10 @@ export const YamlFrontmatter: FrontmatterCodec = {
 	encodeResult,
 	decode: Effect.fn("effected.markdown.YamlFrontmatter.decode")(
 		(node: FrontmatterNode) => Effect.fromResult(decodeResult(node)),
-		sealSpan,
+		SpanSeal.seal,
 	),
 	encode: Effect.fn("effected.markdown.YamlFrontmatter.encode")(
 		(data: unknown) => Effect.fromResult(encodeResult(data)),
-		sealSpan,
+		SpanSeal.seal,
 	),
 };

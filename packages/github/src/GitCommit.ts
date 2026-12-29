@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -271,7 +271,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 			treeSha: commit.tree.sha,
 			parents: commit.parents.map((parent) => parent.sha),
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const readTree = Effect.fn("effected.github.GitCommit.readTree")(function* (
 		tree: string,
@@ -287,7 +287,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 			TreeResponse,
 		);
 		return read.truncated ? yield* new TreeTruncatedError({ tree }) : read.tree;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const createTree = Effect.fn("effected.github.GitCommit.createTree")(function* (options: {
 		readonly changes: ReadonlyArray<FileChange>;
@@ -306,7 +306,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 			...(options.baseTree !== undefined ? { base_tree: options.baseTree } : {}),
 		});
 		return tree.sha;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const createRaw = Effect.fn("effected.github.GitCommit.createCommit")(function* (options: {
 		readonly message: string;
@@ -325,7 +325,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 		// Unvalidated: the sha-only members must not start failing on a reply
 		// that carries a sha and no URL. Only the `WithUrl` members check it.
 		return { sha: commit.sha, htmlUrl: commit.html_url as string | undefined };
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const commitFilesRaw = Effect.fn("effected.github.GitCommit.commitFiles")(function* (options: {
 		readonly branch: string;
@@ -356,7 +356,7 @@ const make = (client: GitHubClient["Service"]): GitCommitShape => {
 			force: false,
 		});
 		return commit;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * The URL check, run after the work (and for `commitFiles`, the ref move) is

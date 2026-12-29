@@ -17,7 +17,7 @@ import * as Result from "effect/Result";
  *
  * @public
  */
-export type SpawnExitClass = "zero" | "nonzero" | "signal" | "cancelled" | "spawn_failed";
+export type ExitClass = "zero" | "nonzero" | "signal" | "cancelled" | "spawn_failed";
 
 /**
  * The subprocess instruments of one package, which it declares itself and hands to {@link observeSpawn},
@@ -28,7 +28,7 @@ export type SpawnExitClass = "zero" | "nonzero" | "signal" | "cancelled" | "spaw
  *
  * @example
  * ```ts
- * import type { SpawnInstruments } from "@effected/telemetry";
+ * import type * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
  * import { Metric } from "effect";
  *
  * export const spawns = {
@@ -37,12 +37,12 @@ export type SpawnExitClass = "zero" | "nonzero" | "signal" | "cancelled" | "spaw
  *     attributes: { unit: "s" },
  *     boundaries: [0.1, 1, 10, 60],
  *   }),
- * } satisfies SpawnInstruments;
+ * } satisfies SpawnMetrics.Instruments;
  * ```
  *
  * @public
  */
-export interface SpawnInstruments {
+export interface Instruments {
 	/** The spawn counter, updated once per spawn with `exit_class`. */
 	readonly count: Metric.Counter<number>;
 	/** The duration histogram, in seconds, updated once per process that ended, with no tag. */
@@ -67,18 +67,15 @@ const Tag = { exitClass: "exit_class" } as const;
  * @public
  */
 export const observeSpawn = <E, R>(
-	instruments: SpawnInstruments,
+	instruments: Instruments,
 	spawn: Effect.Effect<ChildProcessSpawner.ChildProcessHandle, E, R>,
 ): Effect.Effect<ChildProcessSpawner.ChildProcessHandle, E, R> =>
 	Effect.tapError(spawn, () =>
-		Metric.update(
-			Metric.withAttributes(instruments.count, { [Tag.exitClass]: "spawn_failed" satisfies SpawnExitClass }),
-			1,
-		),
+		Metric.update(Metric.withAttributes(instruments.count, { [Tag.exitClass]: "spawn_failed" satisfies ExitClass }), 1),
 	);
 
 /** Counts one ended process under `exitClass` and times it from `start`. */
-const recordEnd = (instruments: SpawnInstruments, exitClass: SpawnExitClass, start: bigint): Effect.Effect<void> =>
+const recordEnd = (instruments: Instruments, exitClass: ExitClass, start: bigint): Effect.Effect<void> =>
 	Effect.flatMap(Clock.currentTimeNanos, (end) =>
 		Effect.andThen(
 			Metric.update(Metric.withAttributes(instruments.count, { [Tag.exitClass]: exitClass }), 1),
@@ -103,12 +100,12 @@ const recordEnd = (instruments: SpawnInstruments, exitClass: SpawnExitClass, sta
  * @public
  */
 export const observeExitStatus = (
-	instruments: SpawnInstruments,
+	instruments: Instruments,
 	handle: ChildProcessSpawner.ChildProcessHandle,
 	start: bigint,
 ): Effect.Effect<ChildProcessSpawner.ExitStatus, PlatformError.PlatformError> =>
 	Effect.onExit(handle.exitStatus, (exit) => {
-		const exitClass: SpawnExitClass | undefined = Exit.isSuccess(exit)
+		const exitClass: ExitClass | undefined = Exit.isSuccess(exit)
 			? exit.value._tag === "Signaled"
 				? "signal"
 				: exit.value.code === 0
@@ -136,7 +133,7 @@ export const observeExitStatus = (
  * @public
  */
 export const observeExit = (
-	instruments: SpawnInstruments,
+	instruments: Instruments,
 	handle: ChildProcessSpawner.ChildProcessHandle,
 	start: bigint,
 ): Effect.Effect<ChildProcessSpawner.ExitCode, PlatformError.PlatformError> =>

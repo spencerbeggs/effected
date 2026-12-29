@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -405,7 +405,7 @@ export class OAuthClient<E = never> {
 				...(resource === undefined ? {} : { resource }),
 			});
 			return yield* validated("exchange", tokens);
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		const refresh = Effect.fn("effected.oauth.OAuthClient.refresh")(
 			function* <E2, R2>(request: {
@@ -440,7 +440,7 @@ export class OAuthClient<E = never> {
 				return next;
 			},
 			Effect.uninterruptible,
-			sealSpan,
+			SpanSeal.seal,
 		) as OAuthClient<E>["refresh"];
 
 		const revoke = Effect.fn("effected.oauth.OAuthClient.revoke")(function* ({
@@ -462,7 +462,7 @@ export class OAuthClient<E = never> {
 			// A token that is already gone is revoked.
 			if (isEnded(refused) || (status === 400 && refused.error === "invalid_token")) return;
 			return yield* refused;
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		const authorizeUrl: OAuthClient<E>["authorizeUrl"] = ({ challenge, state, redirectUri }) => {
 			const url = new URL(endpoints.authorization);
@@ -483,5 +483,5 @@ export class OAuthClient<E = never> {
 		const client = new OAuthClient<E>({ authorizeUrl, exchange, refresh, revoke });
 		return expectIssuer(identify(client, options), issuer, endpoints.issuerInCallback === true);
 		// The checks of given endpoints fail with nothing but `insecure`, which their own type does not say.
-	}, sealSpan) as (typeof OAuthClient)["make"];
+	}, SpanSeal.seal) as (typeof OAuthClient)["make"];
 }

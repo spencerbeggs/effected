@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -751,7 +751,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 			repo,
 			...body,
 		} as Rest.Params<"POST /repos/{owner}/{repo}/rulesets">);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const list = Effect.fn("effected.github.Ruleset.list")(function* () {
 		const { owner, repo } = yield* Repo;
@@ -761,7 +761,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		return rulesets.map(
 			(ruleset): RulesetInfo => ({ id: ruleset.id, name: ruleset.name, source_type: ruleset.source_type }),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const delete_ = Effect.fn("effected.github.Ruleset.delete")(function* (rulesetId: number) {
 		const { owner, repo } = yield* Repo;
@@ -772,7 +772,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 			repo,
 			ruleset_id: rulesetId,
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const teamId = Effect.fn("effected.github.Ruleset.teamId")(function* (slug: string) {
 		const { owner } = yield* Repo;
@@ -782,7 +782,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 
 		const team = yield* client.request("GET /orgs/{org}/teams/{team_slug}", { org: owner, team_slug: slug });
 		return team.id;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const roleId = Effect.fn("effected.github.Ruleset.roleId")(function* (name: string) {
 		const { owner } = yield* Repo;
@@ -804,7 +804,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 		}
 
 		return role.id;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const branchRules = Effect.fn("effected.github.Ruleset.branchRules")(function* (
 		branch: string,
@@ -819,7 +819,7 @@ const make = (client: GitHubClient["Service"]): RulesetShape => {
 			options?.page,
 		);
 		return yield* Effect.forEach(raw, projectRule);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	return { upsert, list, delete: delete_, teamId, roleId, branchRules };
 };

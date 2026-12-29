@@ -317,7 +317,7 @@ meant to drop. Name each field, as `withoutOutput` above does.
 **Veil a generic `Effect.fn` inside its body.** Passing the veil as the last
 `Effect.fn` argument and wrapping the result in `OutputVeil.unveiled` loses the
 function's type parameters, so a generic member compiles only with casts. Run
-the veil inside the generator instead, and `unveil` each call from outside:
+the veil inside the generator instead, and `SpanVeil.unveil` each call from outside:
 
 ```ts
 const veiled = OutputVeil.veil(withoutOutput);

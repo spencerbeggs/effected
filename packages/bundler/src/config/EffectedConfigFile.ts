@@ -1,5 +1,6 @@
 import { TomlCodec } from "@effected/config-file/toml";
-import { causeMessage, sealSpan } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { WorkspaceDiscovery } from "@effected/workspaces";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -80,12 +81,14 @@ const readFirst = Effect.fnUntraced(function* (directory: string, candidates: Re
 			Effect.catchTag("PlatformError", (error) =>
 				error.reason._tag === "NotFound"
 					? Effect.succeed(undefined)
-					: Effect.fail(new EffectedConfigError({ path, reason: causeMessage(error) ?? String(error) })),
+					: Effect.fail(new EffectedConfigError({ path, reason: CauseMessage.fromUnknown(error) ?? String(error) })),
 			),
 		);
 		if (raw !== undefined) {
 			const document = yield* TomlCodec.parse(raw).pipe(
-				Effect.mapError((error) => new EffectedConfigError({ path, reason: causeMessage(error) ?? String(error) })),
+				Effect.mapError(
+					(error) => new EffectedConfigError({ path, reason: CauseMessage.fromUnknown(error) ?? String(error) }),
+				),
 			);
 			return { path, document } satisfies Tier;
 		}
@@ -198,7 +201,7 @@ export class EffectedConfigFile {
 							(error) =>
 								new EffectedConfigError({
 									path: Predicate.hasProperty(error, "path") && Predicate.isString(error.path) ? error.path : cwd,
-									reason: causeMessage(error) ?? String(error),
+									reason: CauseMessage.fromUnknown(error) ?? String(error),
 								}),
 						),
 					);
@@ -228,5 +231,5 @@ export class EffectedConfigFile {
 				...(pkg !== undefined ? { package: pkg.path } : {}),
 			},
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

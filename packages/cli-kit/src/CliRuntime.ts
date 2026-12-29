@@ -2,7 +2,8 @@ import type { Audience, TerminalEnv } from "@effected/env";
 import { CommandNeutralizer } from "@effected/github-commands";
 import type { Distribution, TelemetryRedactor } from "@effected/kit";
 import { TelemetryRedaction, withDistribution, withDistributionVersion } from "@effected/kit";
-import { errorTypeOf, sealSpan } from "@effected/telemetry";
+import * as ErrorType from "@effected/telemetry/ErrorType";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import type { Command, Flag, GlobalFlag } from "effect/cli";
 import { CliError, CliOutput } from "effect/cli";
@@ -75,16 +76,16 @@ const telemetryLayer = <R>(telemetry: TelemetryOption<R>): Layer.Layer<never, un
  */
 const withRunSpan = <A, E, R>(program: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
 	Effect.flatten(
-		// span-seal-allow: `sealSpan` ends the body below, before the run span is provided as the parent.
+		// span-seal-allow: `SpanSeal.seal` ends the body below, before the run span is provided as the parent.
 		Effect.useSpan("effected.cli_kit.CliRuntime.main", (span) =>
 			Effect.exit(program).pipe(
 				Effect.flatMap((exit): Effect.Effect<Exit.Exit<A, E>, E> => {
 					if (Exit.isSuccess(exit) || isHelpOnly(exit.cause)) return Effect.succeed(exit);
-					const type = errorTypeOf(exit.cause);
+					const type = ErrorType.fromCause(exit.cause);
 					const failed = Effect.failCause(exit.cause);
 					return type === undefined ? failed : Effect.andThen(Effect.annotateCurrentSpan("error.type", type), failed);
 				}),
-				sealSpan,
+				SpanSeal.seal,
 				Effect.provideService(Tracer.ParentSpan, span),
 			),
 		),

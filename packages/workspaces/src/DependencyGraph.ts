@@ -4,7 +4,7 @@
 // Cycle detection is ITERATIVE, so a long dependency chain cannot overflow the
 // stack.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Graph from "effect/Graph";
 import * as Schema from "effect/Schema";
@@ -177,7 +177,7 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 				? Effect.fail(new PackageNotFoundError({ name, available: this.names }))
 				: Effect.succeed([...deps].sort());
 		},
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/** The workspace packages that depend on `name`, sorted. */
@@ -188,7 +188,7 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 				? Effect.fail(new PackageNotFoundError({ name, available: this.names }))
 				: Effect.succeed([...dependents].sort());
 		},
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -214,7 +214,7 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 			}
 			return Effect.succeed([...affected].sort());
 		},
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -234,14 +234,14 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 					? Effect.fail(new CyclicDependencyError({ cycle: cycleMembers(edges) }))
 					: Effect.succeed(result.levels);
 			}),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/** The flattened topological order — `levels()` concatenated. */
 	readonly sort = Effect.fn("effected.workspaces.DependencyGraph.sort")(
 		(): Effect.Effect<ReadonlyArray<string>, CyclicDependencyError> =>
 			this.levels().pipe(Effect.map((levels) => levels.flat())),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -294,7 +294,7 @@ export class DependencyGraph extends Schema.Class<DependencyGraph>("DependencyGr
 					? Effect.fail(new CyclicDependencyError({ cycle: cycleMembers(subEdges) }))
 					: Effect.succeed(result.levels.flat());
 			}),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

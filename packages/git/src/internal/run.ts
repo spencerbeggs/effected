@@ -1,4 +1,4 @@
-import { observeExit, observeSpawn } from "@effected/telemetry";
+import * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
 import * as Clock from "effect/Clock";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -62,7 +62,7 @@ export const runCollected = (
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 			const start = yield* Clock.currentTimeNanos;
-			const handle = yield* observeSpawn(spawns, spawner.spawn(withForceKill(command)));
+			const handle = yield* SpawnMetrics.observeSpawn(spawns, spawner.spawn(withForceKill(command)));
 			// { concurrency: "unbounded" } is load-bearing: collecting these three
 			// sequentially would deadlock the moment a real OS pipe buffer fills
 			// (upstream git blocks writing while nothing drains it, and the
@@ -77,7 +77,7 @@ export const runCollected = (
 				[
 					bytes ? Stream.mkUint8Array(handle.stdout) : Stream.mkString(Stream.decodeText(handle.stdout)),
 					Stream.mkString(Stream.decodeText(handle.stderr)),
-					observeExit(spawns, handle, start),
+					SpawnMetrics.observeExit(spawns, handle, start),
 				],
 				{ concurrency: "unbounded" },
 			);

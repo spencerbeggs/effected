@@ -7,7 +7,7 @@
 // core's `FileSystem`, `Clock` and `Random`, plus the `ProcessLiveness` contract
 // below. Nothing platform-shaped is imported here.
 
-import { unveil, veil } from "@effected/telemetry";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -796,5 +796,5 @@ export class RunOnce {
 				if (Option.isSome(ran) && Exit.isFailure(ran.value)) return yield* Effect.failCause(ran.value.cause);
 				return withValue(outcome, Option.flatMap(ran, Exit.getSuccess));
 			}),
-		).pipe(veil(commandStandIn), Effect.withSpan("effected.commands.RunOnce.run"), unveil);
+		).pipe(SpanVeil.veil(commandStandIn), Effect.withSpan("effected.commands.RunOnce.run"), SpanVeil.unveil);
 }

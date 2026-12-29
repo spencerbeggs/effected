@@ -8,7 +8,7 @@
 // both resolver modules must be able to reference it without creating an
 // import cycle (`noImportCycles` is an error here).
 
-import { causeMessage } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as Schema from "effect/Schema";
 import { CAUSE_DEPTH, isCommandError, read, tail, withheldText } from "./internal/resolverOutput.js";
 import { DependencyResolutionError } from "./WorkspaceResolver.js";
@@ -99,7 +99,7 @@ export class CatalogAssemblyError extends Schema.TaggedError<CatalogAssemblyErro
 		const named = `Failed to assemble catalogs from ${this.source} ${this.path}${this.reason === undefined ? "" : ` (${this.reason})`}`;
 		const summary = this.detail === undefined ? named : `${named}: ${this.detail}`;
 		if (withholdsCause(this)) return summary;
-		const detail = causeMessage(this.cause);
+		const detail = CauseMessage.fromUnknown(this.cause);
 		return detail === undefined ? summary : `${summary}: ${detail}`;
 	}
 

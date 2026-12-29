@@ -1,0 +1,5 @@
+{
+	"name": "telemetry-consumer-fixture",
+	"private": true,
+	"type": "module"
+}

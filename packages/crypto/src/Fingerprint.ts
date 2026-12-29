@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Digest } from "effect/crypto";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -129,7 +129,7 @@ export class Fingerprint {
 		const text = yield* Effect.fromResult(canonicalText(value));
 		const digest = yield* Digest.Digest;
 		return yield* digest.digestHex(Digest.sha256, utf8(text));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Decide what to do with a resource from three fingerprints: the one last

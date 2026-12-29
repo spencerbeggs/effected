@@ -12,7 +12,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CatalogAssemblyError } from "@effected/npm";
 import { PackageJsonFormat } from "@effected/package-json";
-import { causeMessage } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -41,7 +41,7 @@ export const diagnosedError = (
 	new CatalogAssemblyError({ source: "hooks", path, cause, detail, ...(reason === undefined ? {} : { reason }) });
 
 /** The message of a cause, for splicing into ours; a cause with no message renders as its string form. */
-export const messageOf = (cause: unknown): string => causeMessage(cause) ?? String(cause);
+export const messageOf = (cause: unknown): string => CauseMessage.fromUnknown(cause) ?? String(cause);
 
 /** Where the declared spec came from, for messages: `the working tree` or `ref <ref>`. */
 export const sideLabel = (side: HookReplayContext): string =>

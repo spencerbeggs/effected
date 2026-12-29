@@ -10,7 +10,7 @@
 import { GlobPattern } from "@effected/glob";
 import { WorkspaceManifest } from "@effected/lockfiles";
 import { Package, PackageJsonFormat } from "@effected/package-json";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -350,7 +350,7 @@ export class WorkspacePackage extends Schema.Class<WorkspacePackage>("WorkspaceP
 				(cause) => new WorkspaceManifestError({ packageJsonPath: self.packageJsonPath, kind: "decode", cause }),
 			),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/** Instance form of `WorkspacePackage.manifest`. */
 	manifest(): Effect.Effect<Package, WorkspaceManifestError, FileSystem.FileSystem> {

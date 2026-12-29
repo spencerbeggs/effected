@@ -25,7 +25,7 @@
 
 import { CorepackIntegrityHash } from "@effected/npm";
 import { Range, SemVer } from "@effected/semver";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -270,7 +270,7 @@ export class PackageManagerRange extends Schema.Class<PackageManagerRange>("Pack
 	 */
 	static readonly parse = Effect.fn("effected.package_json.PackageManagerRange.parse")(
 		(input: string) => Effect.fromResult(PackageManagerRange.parseResult(input)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -315,7 +315,7 @@ export class PackageManagerRange extends Schema.Class<PackageManagerRange>("Pack
 	 */
 	static readonly fromDevEngine = Effect.fn("effected.package_json.PackageManagerRange.fromDevEngine")(
 		(engine: DevEnginePackageManagerEntry) => Effect.fromResult(PackageManagerRange.fromDevEngineResult(engine)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

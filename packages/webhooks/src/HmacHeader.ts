@@ -1,6 +1,6 @@
 import type { HmacAlgorithm } from "@effected/crypto";
 import { Hmac } from "@effected/crypto";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Mac } from "effect/crypto";
 import * as Effect from "effect/Effect";
 import { annotateOutcome, readHeader, reject } from "./internal/verify.js";
@@ -43,7 +43,7 @@ const verify = Effect.fn("effected.webhooks.HmacHeader.verify")(
 		if (!verified) return yield* reject(PRESET, "bad_signature");
 	},
 	annotateOutcome(PRESET),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 /**

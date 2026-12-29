@@ -8,7 +8,7 @@
 
 import type { NpmConfigSource } from "@effected/npm";
 import { NpmConfig, NpmConfigError } from "@effected/npm";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -258,5 +258,5 @@ export class PnpmNpmConfig {
 				...(project === undefined ? {} : { project }),
 			}),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

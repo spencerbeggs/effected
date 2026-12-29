@@ -22,7 +22,7 @@
 // triage, so no input reaches the caller as a defect.
 
 import { ByteOrderMark } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -1032,7 +1032,7 @@ export class YamlFormat {
 	static readonly modify = Effect.fn("effected.yaml.YamlFormat.modify")(
 		(text: string, path: YamlPath, value: unknown, options?: YamlStringifyOptions) =>
 			Effect.fromResult(YamlFormat.modifyResult(text, path, value, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -1093,6 +1093,6 @@ export class YamlFormat {
 	static readonly modifyToString = Effect.fn("effected.yaml.YamlFormat.modifyToString")(
 		(text: string, path: YamlPath, value: unknown, options?: YamlStringifyOptions) =>
 			Effect.fromResult(YamlFormat.modifyToStringResult(text, path, value, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 }

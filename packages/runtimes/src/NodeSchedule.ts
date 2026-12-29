@@ -1,6 +1,6 @@
 // The Node.js release schedule and the lifecycle phases derived from it.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -233,7 +233,7 @@ export class NodeSchedule extends Schema.Class<NodeSchedule>("NodeSchedule")({
 		}
 
 		return NodeSchedule.make({ entries: entries.sort(byLine) });
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * The schedule entry for a version's release line, if the schedule knows it.

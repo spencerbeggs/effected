@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { CryptoError, Mac } from "effect/crypto";
 import { Digest } from "effect/crypto";
 import * as DateTime from "effect/DateTime";
@@ -264,7 +264,7 @@ const sign = Effect.fn("effected.crypto.SigV4.sign")(function* (request: SigV4Re
 		query,
 	};
 	return signed;
-}, sealSpan);
+}, SpanSeal.seal);
 
 /**
  * AWS Signature Version 4 request signing, for S3 and S3-compatible stores

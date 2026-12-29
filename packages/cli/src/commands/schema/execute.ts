@@ -16,7 +16,7 @@ import type {
 	VersionMismatchError,
 } from "@effected/engine/schema";
 import { ConfigLoader, Report, SchemaRun, SchemastoreConfigLoadError } from "@effected/engine/schema";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -246,4 +246,4 @@ export const execute = Effect.fn("effected.cli.SchemaExecute.execute")(function*
 		rows: !output.live,
 	});
 	yield* failOnVerdict(result);
-}, sealSpan);
+}, SpanSeal.seal);

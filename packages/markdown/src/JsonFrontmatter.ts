@@ -1,6 +1,6 @@
 import { Jsonc } from "@effected/jsonc";
 import type { FrontmatterCodec, Frontmatter as FrontmatterNode } from "@effected/markdown";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "./Frontmatter.js";
@@ -48,10 +48,10 @@ export const JsonFrontmatter: FrontmatterCodec = {
 	encodeResult,
 	decode: Effect.fn("effected.markdown.JsonFrontmatter.decode")(
 		(node: FrontmatterNode) => Effect.fromResult(decodeResult(node)),
-		sealSpan,
+		SpanSeal.seal,
 	),
 	encode: Effect.fn("effected.markdown.JsonFrontmatter.encode")(
 		(data: unknown) => Effect.fromResult(encodeResult(data)),
-		sealSpan,
+		SpanSeal.seal,
 	),
 };

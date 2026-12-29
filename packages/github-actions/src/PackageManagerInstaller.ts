@@ -1,7 +1,7 @@
 import { HttpRedaction } from "@effected/crypto";
 import type { IntegrityHashBrand } from "@effected/npm";
 import { CorepackIntegrityHash, DEFAULT_REGISTRY, PackageManagerPin, PackageManagerPinName } from "@effected/npm";
-import { unveiled, veil } from "@effected/telemetry";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -1806,7 +1806,7 @@ const make = Effect.gen(function* () {
 	 */
 	// The span ends with a stand-in: an extraction failure's ToolInstallerError, on `cause`, carries what the tool
 	// printed, and a span hands its exit to the tracer.
-	const installOnce = unveiled(
+	const installOnce = SpanVeil.unveiled(
 		Effect.fn("effected.github_actions.PackageManagerInstaller.install")(function* (
 			pin: PackageManagerPin,
 			options: PackageManagerInstallOptions<unknown, unknown> | undefined,
@@ -1864,7 +1864,7 @@ const make = Effect.gen(function* () {
 							nativeIntegrity: options?.nativeIntegrity,
 						});
 			return { installed, hit: false };
-		}, veil(packageManagerStandIn)),
+		}, SpanVeil.veil(packageManagerStandIn)),
 	);
 
 	const install = <E = never, R = never>(

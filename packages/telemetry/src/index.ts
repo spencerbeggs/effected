@@ -8,9 +8,13 @@
  * @packageDocumentation
  */
 
-export { causeMessage } from "./CauseMessage.js";
-export { errorTypeOf } from "./ErrorType.js";
-export { sealSpan } from "./SpanSeal.js";
-export { catchCauseAlways, mapCauseValues, unveil, unveiled, veil } from "./SpanVeil.js";
-export type { SpawnExitClass, SpawnInstruments } from "./SpawnMetrics.js";
-export { observeExit, observeExitStatus, observeSpawn } from "./SpawnMetrics.js";
+/** The message a preserved cause chain carries. */
+export * as CauseMessage from "./CauseMessage.js";
+/** The `error.type` of a failed effect. */
+export * as ErrorType from "./ErrorType.js";
+/** Keeps a span's success value from the tracer. */
+export * as SpanSeal from "./SpanSeal.js";
+/** Keeps a span's whole exit from the tracer. */
+export * as SpanVeil from "./SpanVeil.js";
+/** Records subprocess metrics on the caller's instruments. */
+export * as SpawnMetrics from "./SpawnMetrics.js";

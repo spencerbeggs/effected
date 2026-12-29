@@ -1,7 +1,8 @@
 import { HttpRedaction } from "@effected/crypto";
 import { ActionsOidcClaims, ActionsOidcClaimsFromWire } from "@effected/github";
 import { Oidc } from "@effected/oidc";
-import { sealSpan, unveil, veil } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -338,7 +339,7 @@ export interface OidcTokenIssuerShape {
  * it is: none holds the token, since every kept cause goes through `HttpRedaction.cause`, which also drops the piece of
  * a body that `JSON.parse` quotes.
  */
-const veiled = veil((error) => error);
+const veiled = SpanVeil.veil((error) => error);
 
 /**
  * The live issuer, registering every token it is issued through `mask` before anything else sees it.
@@ -403,13 +404,13 @@ const make = (mask: (token: Redacted.Redacted<string>) => Effect.Effect<void>) =
 			yield* mask(Redacted.make(envelope.value));
 			return envelope.value;
 		}, veiled);
-		const issue = (audience?: string) => unveil(issueInSpan(audience));
+		const issue = (audience?: string) => SpanVeil.unveil(issueInSpan(audience));
 
 		return {
 			token: (audience?: string) => Effect.map(issue(audience), Redacted.make),
 			claims: Effect.fn("effected.github_actions.OidcTokenIssuer.claims")(function* (audience?: string) {
 				return yield* readClaims(yield* issue(audience));
-			}, sealSpan),
+			}, SpanSeal.seal),
 		} satisfies OidcTokenIssuerShape;
 	});
 

@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { PosixPath } from "@effected/walker";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -114,5 +114,5 @@ export class ActionCheck {
 			}
 
 			return drift.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-		}, sealSpan);
+		}, SpanSeal.seal);
 }

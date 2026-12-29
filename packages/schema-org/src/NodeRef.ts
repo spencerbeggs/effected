@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -130,7 +130,7 @@ export class NodeRef extends Schema.Class<NodeRef>("NodeRef")({
 	 */
 	static readonly toChecked = Effect.fn("effected.schema_org.NodeRef.toChecked")(
 		(id: string) => Effect.fromResult(NodeRef.toCheckedResult(id)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

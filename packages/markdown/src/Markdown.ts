@@ -11,7 +11,7 @@
 // failure. The dependency edge runs facade -> engine only, so
 // `noImportCycles` stays satisfied.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -230,7 +230,7 @@ export class Markdown {
 	 */
 	static readonly parse = Effect.fn("effected.markdown.Markdown.parse")(
 		(text: string, options?: MarkdownParseOptions) => Effect.fromResult(Markdown.parseResult(text, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -317,7 +317,7 @@ export class Markdown {
 	 */
 	static readonly parsePhrasing = Effect.fn("effected.markdown.Markdown.parsePhrasing")(
 		(text: string, options?: MarkdownParseOptions) => Effect.fromResult(Markdown.parsePhrasingResult(text, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

@@ -1,4 +1,4 @@
-import type { SpawnInstruments } from "@effected/telemetry";
+import type * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
 import * as Metric from "effect/Metric";
 
 /**
@@ -29,4 +29,4 @@ export const spawnDuration = Metric.histogram("effected.git.spawn.duration", {
 });
 
 /** The subprocess family, as `@effected/telemetry`'s `observeSpawn` and `observeExit` record it. */
-export const spawns = { count: spawnCount, duration: spawnDuration } satisfies SpawnInstruments;
+export const spawns = { count: spawnCount, duration: spawnDuration } satisfies SpawnMetrics.Instruments;

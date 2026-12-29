@@ -35,7 +35,7 @@ describe("@effected/shell tier", () => {
 						!specifier.startsWith("./") &&
 						!specifier.startsWith("../") &&
 						specifier !== "effect" &&
-						specifier !== "@effected/telemetry",
+						!specifier.startsWith("@effected/telemetry/"),
 				)
 				.map((specifier) => `${file}: ${specifier}`),
 		);

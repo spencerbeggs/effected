@@ -1,4 +1,4 @@
-import { causeMessage } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import { PathEscapeReason } from "@effected/walker";
 import * as Schema from "effect/Schema";
 
@@ -14,7 +14,7 @@ export class BundleFailed extends Schema.TaggedError<BundleFailed>()("BundleFail
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
-		return `Could not bundle ${this.entry}: ${causeMessage(this.cause) ?? String(this.cause)}`;
+		return `Could not bundle ${this.entry}: ${CauseMessage.fromUnknown(this.cause) ?? String(this.cause)}`;
 	}
 }
 
@@ -30,7 +30,7 @@ export class CleanError extends Schema.TaggedError<CleanError>()("CleanError", {
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
-		return `Could not clean ${this.directory}: ${causeMessage(this.cause) ?? String(this.cause)}`;
+		return `Could not clean ${this.directory}: ${CauseMessage.fromUnknown(this.cause) ?? String(this.cause)}`;
 	}
 }
 
@@ -46,7 +46,7 @@ export class WriteError extends Schema.TaggedError<WriteError>()("WriteError", {
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
-		return `Could not write ${this.path}: ${causeMessage(this.cause) ?? String(this.cause)}`;
+		return `Could not write ${this.path}: ${CauseMessage.fromUnknown(this.cause) ?? String(this.cause)}`;
 	}
 }
 
@@ -65,7 +65,7 @@ export class PersistLocalError extends Schema.TaggedError<PersistLocalError>()("
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
-		return `Could not persist ${this.path}: ${causeMessage(this.cause) ?? String(this.cause)}`;
+		return `Could not persist ${this.path}: ${CauseMessage.fromUnknown(this.cause) ?? String(this.cause)}`;
 	}
 }
 
@@ -183,6 +183,6 @@ export class ManifestPathError extends Schema.TaggedError<ManifestPathError>()("
 	cause: Schema.Defect(),
 }) {
 	override get message(): string {
-		return `The action manifest ${this.path} must stay inside the workspace root ${this.root}: ${causeMessage(this.cause) ?? this.reason}`;
+		return `The action manifest ${this.path} must stay inside the workspace root ${this.root}: ${CauseMessage.fromUnknown(this.cause) ?? this.reason}`;
 	}
 }

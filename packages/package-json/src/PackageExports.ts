@@ -15,7 +15,7 @@
 
 import type { SemVer } from "@effected/semver";
 import { Range } from "@effected/semver";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -734,7 +734,7 @@ export class PackageExports {
 	static readonly resolve = Effect.fn("effected.package_json.PackageExports.resolve")(
 		(manifest: PackageExportsManifest, subpath: string, options?: PackageExportsOptions) =>
 			Effect.fromResult(PackageExports.resolveResult(manifest, subpath, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -773,7 +773,7 @@ export class PackageExports {
 	static readonly resolveImport = Effect.fn("effected.package_json.PackageExports.resolveImport")(
 		(manifest: PackageExportsManifest, specifier: string, options?: PackageExportsOptions) =>
 			Effect.fromResult(PackageExports.resolveImportResult(manifest, specifier, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -824,7 +824,7 @@ export class PackageExports {
 	static readonly resolveTypes = Effect.fn("effected.package_json.PackageExports.resolveTypes")(
 		(manifest: PackageExportsManifest, subpath: string, options?: PackageTypesOptions) =>
 			Effect.fromResult(PackageExports.resolveTypesResult(manifest, subpath, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -860,7 +860,7 @@ export class PackageExports {
 	static readonly entries = Effect.fn("effected.package_json.PackageExports.entries")(
 		(manifest: PackageExportsManifest, options?: PackageExportsOptions) =>
 			Effect.fromResult(PackageExports.entriesResult(manifest, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -899,6 +899,6 @@ export class PackageExports {
 	static readonly typesEntries = Effect.fn("effected.package_json.PackageExports.typesEntries")(
 		(manifest: PackageExportsManifest, options?: PackageTypesOptions) =>
 			Effect.fromResult(PackageExports.typesEntriesResult(manifest, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 }

@@ -2,7 +2,7 @@ import { LocalExec, OutputVeil, Run } from "@effected/commands";
 import { HttpRedaction } from "@effected/crypto";
 import { SemVer } from "@effected/semver";
 import { ByteOrderMark } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import { Digest } from "effect/crypto";
 import * as Effect from "effect/Effect";
@@ -664,7 +664,7 @@ const make = Effect.fnUntraced(function* () {
 					Effect.fail(new PublishError({ kind: "auth", registry: HttpRedaction.url(options.registry), cause })),
 				),
 			);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const pack = OutputVeil.unveiled(
 		Effect.fn("effected.npm.PackagePublish.pack")(function* (packageDir: string, options?: PackOptions) {

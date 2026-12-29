@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -196,5 +196,5 @@ export class ChangesetConfig extends Schema.Class<ChangesetConfig>("ChangesetCon
 			Object.entries(json as Record<string, unknown>).filter(([key]) => !known.has(key)),
 		);
 		return ChangesetConfig.make({ ...decoded, extra });
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

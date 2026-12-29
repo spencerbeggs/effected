@@ -3,15 +3,14 @@ import { MetricSnapshot } from "@effected/testing";
 import { Effect, Exit, Fiber, Metric, PlatformError, Sink, Stream } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import type { SpawnInstruments } from "../src/index.js";
-import { observeExit, observeExitStatus, observeSpawn } from "../src/index.js";
+import * as SpawnMetrics from "../src/SpawnMetrics.js";
 
 const { isolated, series, histogram } = MetricSnapshot;
 
 const spawns = {
 	count: Metric.counter("test.spawn.count", { attributes: { unit: "{process}" }, incremental: true }),
 	duration: Metric.histogram("test.spawn.duration", { attributes: { unit: "s" }, boundaries: [1, 10] }),
-} satisfies SpawnInstruments;
+} satisfies SpawnMetrics.Instruments;
 
 const counted = (exitClass: string, count = 1) => [
 	{ attributes: { unit: "{process}", exit_class: exitClass }, state: { count, incremental: true } },
@@ -54,8 +53,8 @@ type Observe = (
 ) => Effect.Effect<unknown, PlatformError.PlatformError>;
 
 const observers: ReadonlyArray<readonly [string, Observe]> = [
-	["observeExit", (child, start) => observeExit(spawns, child, start)],
-	["observeExitStatus", (child, start) => observeExitStatus(spawns, child, start)],
+	["observeExit", (child, start) => SpawnMetrics.observeExit(spawns, child, start)],
+	["observeExitStatus", (child, start) => SpawnMetrics.observeExitStatus(spawns, child, start)],
 ];
 
 for (const [name, observe] of observers) {
@@ -107,7 +106,10 @@ describe("observeSpawn", () => {
 	it.effect("counts a spawn that produced no process once, with no duration, and keeps its error", () =>
 		isolated(
 			Effect.gen(function* () {
-				assert.strictEqual(yield* Effect.flip(observeSpawn(spawns, Effect.fail(platformError))), platformError);
+				assert.strictEqual(
+					yield* Effect.flip(SpawnMetrics.observeSpawn(spawns, Effect.fail(platformError))),
+					platformError,
+				);
 				assert.deepStrictEqual(yield* series("test.spawn.count"), counted("spawn_failed"));
 				assert.deepStrictEqual(yield* series("test.spawn.duration"), []);
 			}),
@@ -118,8 +120,8 @@ describe("observeSpawn", () => {
 		isolated(
 			Effect.gen(function* () {
 				const started = handle(exited(0));
-				assert.strictEqual(yield* observeSpawn(spawns, Effect.succeed(started)), started);
-				assert.isTrue(Exit.isFailure(yield* Effect.exit(observeSpawn(spawns, Effect.die("boom")))));
+				assert.strictEqual(yield* SpawnMetrics.observeSpawn(spawns, Effect.succeed(started)), started);
+				assert.isTrue(Exit.isFailure(yield* Effect.exit(SpawnMetrics.observeSpawn(spawns, Effect.die("boom")))));
 				assert.deepStrictEqual(yield* series("test.spawn.count"), []);
 			}),
 		),

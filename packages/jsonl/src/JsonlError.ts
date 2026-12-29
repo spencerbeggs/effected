@@ -4,7 +4,7 @@
 // cause is carried structurally rather than stringified. Core's `PlatformError`
 // passes through untranslated rather than being wrapped.
 
-import { causeMessage } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { LineSlice } from "./LineSlice.js";
@@ -190,7 +190,7 @@ export class UnserializableData extends Schema.TaggedError<UnserializableData>()
 		// Deliberately does not render `cause` itself: it may be the very cyclic
 		// value that could not be serialized in the first place. Only a message
 		// it carries is read, through the bounded guarded walk.
-		const detail = causeMessage(this.cause) ?? "value is not JSON-serializable";
+		const detail = CauseMessage.fromUnknown(this.cause) ?? "value is not JSON-serializable";
 		return `cannot serialize payload for event ${JSON.stringify(this.event)}: ${detail}`;
 	}
 }

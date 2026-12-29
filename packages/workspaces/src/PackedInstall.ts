@@ -1,7 +1,7 @@
 import type { CommandOutput } from "@effected/commands";
 import { OutputVeil, Run } from "@effected/commands";
 import { PackageJsonFormat } from "@effected/package-json";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Yaml, YamlFormat } from "@effected/yaml";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
@@ -1086,7 +1086,7 @@ export class PackedInstall {
 	): Effect.Effect<ReadonlyArray<string>, PackedInstallError, WorkspaceDiscovery | FileSystem.FileSystem | Path.Path> =>
 		planClosure(carrier, options).pipe(
 			Effect.map(namesOf),
-			sealSpan,
+			SpanSeal.seal,
 			Effect.withSpan("effected.workspaces.PackedInstall.closure"),
 		);
 
@@ -1198,7 +1198,7 @@ export class PackedInstall {
 			if (!present) missing.push(manifest);
 		}
 		return { ready: missing.length === 0, missing } satisfies PackedInstallPreflight;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Turns a {@link PackedInstallPreflight} into the suite's decision: run,

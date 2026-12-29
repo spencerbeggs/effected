@@ -24,7 +24,7 @@
 
 import { Jsonc, JsoncParseOptions } from "@effected/jsonc";
 import type * as Lint from "@effected/markdown-lint";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Yaml } from "@effected/yaml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -239,7 +239,7 @@ export class MarkdownlintConfigFile {
 		const paths = yield* Path.Path;
 		const resolved = yield* readChain(paths.resolve(path), []);
 		return resolved.config;
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Resolve the configuration for the markdown file at `filePath`: walk from
@@ -283,5 +283,5 @@ export class MarkdownlintConfigFile {
 			directory = parent;
 		}
 		return { config: {}, files: [], skipped } satisfies ResolvedLintConfig;
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

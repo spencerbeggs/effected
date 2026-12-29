@@ -11,7 +11,7 @@
 // fallback to build-metadata parsing.
 
 import { SemVer } from "@effected/semver";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Result from "effect/Result";
@@ -307,7 +307,7 @@ export class PackageManagerPin extends Schema.Class<PackageManagerPin>("PackageM
 	 */
 	static readonly parse = Effect.fn("effected.npm.PackageManagerPin.parse")(
 		(input: string) => Effect.fromResult(PackageManagerPin.parseResult(input)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

@@ -97,8 +97,8 @@ level from an environment variable for any entry point.
   error, hands it to your exporter: a veil protects only the span that applies it. `OutputVeil` from
   `@effected/commands` ends a span of yours with a stand-in while the caller keeps the real value and error; pass
   `OutputVeil.commandStandIn`, `Git.standIn` or `CatalogResolver.standIn` as the stand-in.
-- Seal every span that can end with data, as the kit does: put `sealSpan` from `@effected/telemetry` last inside the
-  span, `Effect.fn("Module.operation")(body, sealSpan)`. The caller gets the value, and a failure still reaches the
+- Seal every span that can end with data, as the kit does: put `SpanSeal.seal` from `@effected/telemetry` last inside the
+  span, `Effect.fn("Module.operation")(body, SpanSeal.seal)`. The caller gets the value, and a failure still reaches the
   exporter.
 - A log line emitted inside a span is an event of that span, so it reaches your exporter: never put a child's output
   in an `Effect.log*` line emitted inside a span, `messageWithOutput()` included. The kit's own lines hold none (`@effected/git`'s Debug

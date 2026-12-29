@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Clock from "effect/Clock";
 import type { Signature } from "effect/crypto";
 import * as Duration from "effect/Duration";
@@ -135,7 +135,7 @@ const verify = <S extends Schema.Constraint, R = never>(
 			);
 		}
 		return verified.claims;
-	}).pipe(sealSpan, Effect.withSpan("effected.jwt.Jwt.verify"), observeVerification);
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.jwt.Jwt.verify"), observeVerification);
 
 /**
  * Sign and verify JWTs (RFC 7519): a {@link (Jws:class)} whose payload is

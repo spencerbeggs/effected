@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -205,7 +205,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 			encrypted_value: yield* seal(routes.publicKey, publicKey.key, value),
 			key_id: publicKey.key_id,
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const list = Effect.fn("effected.github.RepositorySecret.list")(function* (scope: SecretScope = "actions") {
 		const { owner, repo } = yield* Repo;
@@ -216,7 +216,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 		// list that looks complete.
 		const secrets = yield* client.paginate(ROUTES[scope].list, { owner, repo });
 		return secrets.map((secret): SecretInfo => ({ name: secret.name }));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const delete_ = Effect.fn("effected.github.RepositorySecret.delete")(function* (
 		name: string,
@@ -231,7 +231,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 		});
 
 		yield* client.request(ROUTES[scope].remove, { owner, repo, secret_name: name });
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const setForEnvironment = Effect.fn("effected.github.RepositorySecret.setForEnvironment")(function* (
 		environment: string,
@@ -263,7 +263,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 			),
 			key_id: publicKey.key_id,
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const listForEnvironment = Effect.fn("effected.github.RepositorySecret.listForEnvironment")(function* (
 		environment: string,
@@ -277,7 +277,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 			environment_name: environment,
 		});
 		return secrets.map((secret): SecretInfo => ({ name: secret.name }));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	const deleteForEnvironment = Effect.fn("effected.github.RepositorySecret.deleteForEnvironment")(function* (
 		environment: string,
@@ -297,7 +297,7 @@ const make = (client: GitHubClient["Service"]): RepositorySecretShape => {
 			environment_name: environment,
 			secret_name: name,
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	return { set, list, delete: delete_, setForEnvironment, listForEnvironment, deleteForEnvironment };
 };

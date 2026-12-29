@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -130,7 +130,7 @@ export class InnermostAgent extends Context.Service<InnermostAgent, InnermostAge
 					const found = yield* walk;
 					return Option.isSome(found) ? found : fromEnvironment();
 				}).pipe(
-					sealSpan,
+					SpanSeal.seal,
 					Effect.withSpan("effected.env.InnermostAgent.resolve", { attributes: { [Attr.agentCount]: agents.length } }),
 				),
 			);

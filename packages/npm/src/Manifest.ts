@@ -11,7 +11,8 @@
 // fields are validated; every other top-level field rides through `rest`
 // untouched and flattens back to the top level on encode.
 
-import { sealSpan, unveiled, veil } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -184,7 +185,7 @@ export class Manifest extends Schema.Class<Manifest>("Manifest")({
 		return yield* Schema.decodeUnknownEffect(Manifest.schema)(input).pipe(
 			Effect.catchTag("SchemaError", (cause) => new ManifestDecodeError({ cause })),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Whether any of the four dependency fields carries a `catalog:` or
@@ -258,7 +259,7 @@ export class Manifest extends Schema.Class<Manifest>("Manifest")({
 // `veil` in `@effected/telemetry`): a catalog resolver may run a subprocess, and its
 // assembly failure carries what the child printed on its `cause`, which every
 // span the error crosses would otherwise end holding.
-const resolveManifest = unveiled(
+const resolveManifest = SpanVeil.unveiled(
 	Effect.fn("effected.npm.Manifest.resolve")(function* (manifest: Manifest) {
 		const catalogs = yield* CatalogResolver;
 		const workspaces = yield* WorkspaceResolver;
@@ -308,5 +309,5 @@ const resolveManifest = unveiled(
 			...output,
 			...(manifest.rest !== undefined ? { rest: manifest.rest } : {}),
 		});
-	}, veil(CatalogResolver.standIn)),
+	}, SpanVeil.veil(CatalogResolver.standIn)),
 );

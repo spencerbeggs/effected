@@ -1,7 +1,8 @@
 import { stripVTControlCharacters } from "node:util";
 // Compression is CPU work with no platform service behind it, as in the report's metrics plugin.
 import { gzipSync } from "node:zlib";
-import { causeMessage, sealSpan } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -236,7 +237,7 @@ const failedToBundle = (entry: EntryToBuild, cause: unknown, warnings: Array<str
 	BundleResult.make({
 		success: false,
 		entry: entry.name,
-		error: `${entry.name} failed to bundle: ${causeMessage(cause) ?? String(cause)}`,
+		error: `${entry.name} failed to bundle: ${CauseMessage.fromUnknown(cause) ?? String(cause)}`,
 		...(warnings.length > 0 ? { warnings } : {}),
 	});
 
@@ -381,5 +382,5 @@ export class ActionBundle {
 				duration: Date.now() - started,
 				...(failed > 0 ? { error: `${failed} of ${results.length} entries failed to build` } : {}),
 			});
-		}, sealSpan);
+		}, SpanSeal.seal);
 }

@@ -91,5 +91,39 @@
 		},
 		"rolldown": 1000,
 		"esbuild": 1000
+	},
+	{
+		"package": "@effected/telemetry",
+		"entry": ".",
+		"member": "SpanSeal.seal",
+		"marker": "A span could not be sealed",
+		"absent": {
+			"rolldown": ["spawn_failed"]
+		},
+		"rolldown": 1500,
+		"esbuild": 1500
+	},
+	{
+		"package": "@effected/telemetry",
+		"entry": ".",
+		"member": "SpawnMetrics.observeSpawn",
+		"marker": "spawn_failed",
+		"absent": {
+			"rolldown": ["cancelled", "A span could not be sealed"]
+		},
+		"rolldown": 1000,
+		"esbuild": 2000
+	},
+	{
+		"package": "@effected/telemetry",
+		"entry": "./SpawnMetrics",
+		"member": "observeSpawn",
+		"marker": "spawn_failed",
+		"absent": {
+			"rolldown": ["cancelled"],
+			"esbuild": ["cancelled"]
+		},
+		"rolldown": 1000,
+		"esbuild": 1000
 	}
 ]

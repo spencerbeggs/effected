@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { CapturedSpan } from "@effected/testing";
 import { SpanCapture } from "@effected/testing";
 import { Cause, Effect, Exit, Option } from "effect";
-import { catchCauseAlways, mapCauseValues, unveil, unveiled, veil } from "../src/index.js";
+import * as SpanVeil from "../src/SpanVeil.js";
 
 const SECRET = "s3cret-output";
 
@@ -41,10 +41,10 @@ describe("veil and unveil", () => {
 		Effect.gen(function* () {
 			const value = { output: SECRET };
 			const error = new Leaky(SECRET);
-			const site = unveiled(
+			const site = SpanVeil.unveiled(
 				Effect.fn("Site")(function* (fails: boolean) {
 					return fails ? yield* Effect.fail(error) : value;
-				}, veil(withoutOutput)),
+				}, SpanVeil.veil(withoutOutput)),
 			);
 			const succeeded = yield* SpanCapture.run(site(false));
 			assert.strictEqual(only(succeeded.spans).outcome, "success");
@@ -63,7 +63,7 @@ describe("veil and unveil", () => {
 		Effect.gen(function* () {
 			const error = new Leaky(SECRET);
 			const { exit, spans } = yield* SpanCapture.run(
-				Effect.die(error).pipe(veil(withoutOutput), Effect.withSpan("Site"), unveil),
+				Effect.die(error).pipe(SpanVeil.veil(withoutOutput), Effect.withSpan("Site"), SpanVeil.unveil),
 			);
 			assert.strictEqual(only(spans).outcome, "defect");
 			assert.notInclude(visible(only(spans).exit), SECRET);
@@ -77,9 +77,9 @@ describe("veil and unveil", () => {
 				Effect.die(new Leaky(SECRET)).pipe(
 					// The interruption is asked for here, in a finalizer, and is pending when the defect leaves it.
 					Effect.ensuring(Effect.void.pipe(Effect.withSpan("Finalizer"))),
-					veil(withoutOutput),
+					SpanVeil.veil(withoutOutput),
 					Effect.withSpan("Site"),
-					unveil,
+					SpanVeil.unveil,
 				),
 				{ onEnd: (span, interrupt) => (span.name === "Finalizer" ? interrupt() : undefined) },
 			);
@@ -96,14 +96,14 @@ describe("veil and unveil", () => {
 		Effect.gen(function* () {
 			const plain = new Error("nothing secret");
 			const kept = yield* SpanCapture.run(
-				Effect.fail(plain).pipe(veil(withoutOutput), Effect.withSpan("Site"), unveil),
+				Effect.fail(plain).pipe(SpanVeil.veil(withoutOutput), Effect.withSpan("Site"), SpanVeil.unveil),
 			);
 			assert.strictEqual(failure(Option.getOrThrow(only(kept.spans).exit)), plain);
 			assert.strictEqual(
 				yield* Effect.flip(
 					Effect.fail("text").pipe(
-						veil(() => "other"),
-						unveil,
+						SpanVeil.veil(() => "other"),
+						SpanVeil.unveil,
 					),
 				),
 				"text",
@@ -116,10 +116,10 @@ describe("veil keeps the traced function's parameters", () => {
 	it.effect("a body whose parameters are all optional still takes them", () =>
 		Effect.gen(function* () {
 			// The calls are the test: against a pipeable of one parameter, `Effect.fn` infers this function as taking none.
-			const optional = unveiled(
+			const optional = SpanVeil.unveiled(
 				Effect.fn("Probe.optional")(
 					(n?: number, ...rest: ReadonlyArray<number>) => Effect.succeed((n ?? 1) + rest.length),
-					veil(withoutOutput),
+					SpanVeil.veil(withoutOutput),
 				),
 			);
 			assert.strictEqual(yield* optional(), 1);
@@ -136,7 +136,7 @@ describe("mapCauseValues", () => {
 			Cause.makeDieReason("d"),
 			Cause.makeInterruptReason(3),
 		]);
-		const mapped = mapCauseValues(cause, (value, defect) => `${value}:${defect}`);
+		const mapped = SpanVeil.mapCauseValues(cause, (value, defect) => `${value}:${defect}`);
 		assert.deepStrictEqual(
 			mapped.reasons.map((reason) =>
 				Cause.isFailReason(reason) ? reason.error : Cause.isDieReason(reason) ? reason.defect : reason.fiberId,
@@ -148,7 +148,7 @@ describe("mapCauseValues", () => {
 	it("answers the same cause when nothing changed", () => {
 		const cause = Cause.fail("f");
 		assert.strictEqual(
-			mapCauseValues(cause, (value) => value),
+			SpanVeil.mapCauseValues(cause, (value) => value),
 			cause,
 		);
 	});
@@ -157,15 +157,24 @@ describe("mapCauseValues", () => {
 describe("catchCauseAlways", () => {
 	it.effect("recovers as catchCause does, and leaves a success alone", () =>
 		Effect.gen(function* () {
-			assert.strictEqual(yield* catchCauseAlways(Effect.fail("f"), () => Effect.succeed("recovered")), "recovered");
-			assert.strictEqual(yield* catchCauseAlways(Effect.succeed("fine"), () => Effect.succeed("recovered")), "fine");
+			assert.strictEqual(
+				yield* SpanVeil.catchCauseAlways(Effect.fail("f"), () => Effect.succeed("recovered")),
+				"recovered",
+			);
+			assert.strictEqual(
+				yield* SpanVeil.catchCauseAlways(Effect.succeed("fine"), () => Effect.succeed("recovered")),
+				"fine",
+			);
 		}),
 	);
 
 	it.effect("keeps the wrapped effect interruptible", () =>
 		Effect.gen(function* () {
 			const { exit } = yield* SpanCapture.runForked(
-				catchCauseAlways(Effect.void.pipe(Effect.withSpan("Start"), Effect.andThen(Effect.never)), Effect.failCause),
+				SpanVeil.catchCauseAlways(
+					Effect.void.pipe(Effect.withSpan("Start"), Effect.andThen(Effect.never)),
+					Effect.failCause,
+				),
 				{ onEnd: (_, interrupt) => interrupt() },
 			);
 			assert.isTrue(Exit.hasInterrupts(exit));

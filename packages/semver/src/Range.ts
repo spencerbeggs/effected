@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Fn from "effect/Function";
 import * as Option from "effect/Option";
@@ -238,7 +238,7 @@ export class Range extends Schema.Class<Range>("Range")({
 	 */
 	static readonly parse = Effect.fn("effected.semver.Range.parse")(
 		(input: string, options?: RangeOptions) => Effect.fromResult(Range.parseResult(input, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -326,7 +326,7 @@ export class Range extends Schema.Class<Range>("Range")({
 	 */
 	static readonly writtenSets = Effect.fn("effected.semver.Range.writtenSets")(
 		(input: string, options?: RangeOptions) => Effect.fromResult(Range.writtenSetsResult(input, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	// ── Matching statics (dual) ─────────────────────────────────────────
@@ -479,7 +479,7 @@ export class Range extends Schema.Class<Range>("Range")({
 		2,
 		Effect.fn("effected.semver.Range.intersect")(
 			(self: Range, that: Range) => Effect.fromResult(Range.intersectResult(self, that)),
-			sealSpan,
+			SpanSeal.seal,
 		),
 	);
 

@@ -3,7 +3,7 @@
 
 import type { AppendError, JournalWatcher } from "@effected/jsonl";
 import { Journal, JsonlEvent } from "@effected/jsonl";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -209,7 +209,7 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 			},
 			scope,
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * Appends one finished action build.
@@ -227,7 +227,7 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 			const builds = yield* BuildJournal;
 			yield* builds.append("action", input, { scope: input.package });
 		},
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -259,5 +259,5 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 			),
 			Effect.catchCause(() => Effect.succeed(Option.none<ReadonlyArray<GroupSize>>())),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

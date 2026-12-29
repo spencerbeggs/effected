@@ -6,7 +6,7 @@
 // module imports this one.
 
 import { IdentityToken } from "@effected/oidc";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -214,7 +214,7 @@ const make = (
 						Effect.fail(failed(new Cause.TimeoutError(`Signing took longer than ${Duration.format(timeout)}`))),
 				}),
 			);
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		return { sign };
 	});

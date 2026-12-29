@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -235,7 +235,7 @@ export function isValidExpression(input: string): boolean {
 
 const parseEffect = Effect.fn("effected.spdx.SpdxExpression.parse")(
 	(input: string) => Effect.fromResult(parseResult(input)),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 const FromString: Schema.Codec<SpdxExpression, string> = Schema.String.pipe(

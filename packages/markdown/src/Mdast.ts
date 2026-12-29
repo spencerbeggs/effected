@@ -2,7 +2,7 @@
 // node classes and plain mdast JSON. The emission conventions are documented on
 // the exported `Mdast` class.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
@@ -575,7 +575,7 @@ export class Mdast {
 	 */
 	static readonly fromMdast = Effect.fn("effected.markdown.Mdast.fromMdast")(
 		(input: unknown) => Effect.fromResult(Mdast.fromMdastResult(input)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

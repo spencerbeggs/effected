@@ -9,7 +9,7 @@
 // TomlParseError / TomlStringifyError. The dependency edge runs facade →
 // engine only, so `noImportCycles` stays satisfied.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -295,7 +295,7 @@ export class Toml {
 	 */
 	static readonly parse = Effect.fn("effected.toml.Toml.parse")(
 		(text: string) => Effect.fromResult(Toml.parseResult(text)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -353,7 +353,7 @@ export class Toml {
 	 */
 	static readonly stringify = Effect.fn("effected.toml.Toml.stringify")(
 		(value: unknown, options?: TomlStringifyOptions) => Effect.fromResult(Toml.stringifyResult(value, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

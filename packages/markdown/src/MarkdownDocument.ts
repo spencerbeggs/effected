@@ -8,7 +8,7 @@
 
 import type { SourceIndex } from "@effected/source";
 import { LineIndex } from "@effected/source";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -905,6 +905,6 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 */
 	static readonly parse = Effect.fn("effected.markdown.MarkdownDocument.parse")(
 		(text: string, options?: MarkdownParseOptions) => Effect.fromResult(MarkdownDocument.parseResult(text, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 }

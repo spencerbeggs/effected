@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Yaml } from "@effected/yaml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -361,7 +361,7 @@ export class ActionManifest extends Schema.Class<ActionManifest>("ActionManifest
 			.readFileString(path)
 			.pipe(Effect.mapError((cause) => new ActionManifestReadError({ path, cause })));
 		return yield* ActionManifest.decode(source);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * The input environment a real runner builds for this manifest.

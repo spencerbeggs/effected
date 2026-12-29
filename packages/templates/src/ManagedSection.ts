@@ -1,5 +1,5 @@
 import * as AtomicFile from "@effected/files/AtomicFile";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -214,22 +214,22 @@ const make = (
 				yield* store(path, reconciled.text);
 			}
 			return reconciled.outcomes;
-		}, sealSpan);
+		}, SpanSeal.seal);
 
 		return {
 			read: Effect.fn("effected.templates.ManagedSection.read")(function* (path: string, id: SectionId) {
 				yield* Effect.annotateCurrentSpan({ [Attr.sectionKey]: id.key });
 				return (yield* load(path)).read(id);
-			}, sealSpan),
+			}, SpanSeal.seal),
 
 			readAll: Effect.fn("effected.templates.ManagedSection.readAll")(function* (path: string) {
 				return (yield* load(path)).sections.map((placed) => placed.section);
-			}, sealSpan),
+			}, SpanSeal.seal),
 
 			isManaged: Effect.fn("effected.templates.ManagedSection.isManaged")(function* (path: string, id: SectionId) {
 				yield* Effect.annotateCurrentSpan({ [Attr.sectionKey]: id.key });
 				return (yield* load(path)).has(id);
-			}, sealSpan),
+			}, SpanSeal.seal),
 
 			// `sync` IS `syncAll` with one element: with a single declared section
 			// there is nothing to reorder, so the two agree exactly. A second
@@ -239,14 +239,14 @@ const make = (
 				const outcomes = yield* syncAll(path, [section]);
 				// syncAll returns one outcome per declared section.
 				return outcomes[0] as SyncOutcome;
-			}, sealSpan),
+			}, SpanSeal.seal),
 
 			syncAll,
 
 			check: Effect.fn("effected.templates.ManagedSection.check")(function* (path: string, section: Section) {
 				yield* Effect.annotateCurrentSpan({ [Attr.sectionKey]: section.key });
 				return (yield* load(path)).check(section);
-			}, sealSpan),
+			}, SpanSeal.seal),
 
 			checkAll: Effect.fn("effected.templates.ManagedSection.checkAll")(function* (
 				path: string,
@@ -255,7 +255,7 @@ const make = (
 				yield* Effect.annotateCurrentSpan({ [Attr.sectionCount]: sections.length });
 				const document = yield* load(path);
 				return sections.map((section) => document.check(section));
-			}, sealSpan),
+			}, SpanSeal.seal),
 
 			remove: Effect.fn("effected.templates.ManagedSection.remove")(function* (path: string, id: SectionId) {
 				yield* Effect.annotateCurrentSpan({ [Attr.sectionKey]: id.key });
@@ -266,7 +266,7 @@ const make = (
 				}
 				yield* store(path, next.value);
 				return true;
-			}, sealSpan),
+			}, SpanSeal.seal),
 		} satisfies ManagedSectionShape;
 	});
 

@@ -1,7 +1,7 @@
 // The recorder's signatures name `Git` and `GitShape` through the package's own name, and this entry's declarations
 // import the root's own modules, never a copy; the runtime `Git` is local.
 import type { GitRunOptions, Git as GitService, GitShape, GitUntrustedOptions } from "@effected/git";
-import { unveil, unveiled, veil } from "@effected/telemetry";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -354,7 +354,7 @@ const fixtureStandIn = (error: unknown): unknown => {
 };
 
 /** Applied inside every fixture span: see `veil` in `@effected/telemetry`. */
-const veiled = veil(fixtureStandIn);
+const veiled = SpanVeil.veil(fixtureStandIn);
 
 /**
  * Options for `LocalRemote.push`.
@@ -1001,7 +1001,7 @@ const inside = (path: Path.Path, root: string, relative: string): Effect.Effect<
 };
 
 /** `GitFixture.makeRemote`, whose overloads narrow the answer to `NetworkRemote` under `network: true`. */
-const makeRemote = unveiled(
+const makeRemote = SpanVeil.unveiled(
 	Effect.fn("effected.git.GitFixture.makeRemote")(function* (
 		dir: string,
 		files: Readonly<Record<string, string | Uint8Array>>,
@@ -1054,7 +1054,7 @@ const makeRemote = unveiled(
 
 		const lane = yield* Semaphore.make(1);
 
-		const head = unveiled(
+		const head = SpanVeil.unveiled(
 			Effect.fn("effected.git.LocalRemote.head")(function* (branch = "main") {
 				return yield* run(gitOut(bare, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]));
 			}, veiled),
@@ -1088,7 +1088,7 @@ const makeRemote = unveiled(
 			return yield* run(gitOut(seed, ["rev-parse", "HEAD"]));
 		});
 
-		const push = unveiled(
+		const push = SpanVeil.unveiled(
 			Effect.fn("effected.git.LocalRemote.push")(function* (
 				more: Readonly<Record<string, string | Uint8Array>>,
 				message: string,
@@ -1103,7 +1103,7 @@ const makeRemote = unveiled(
 			}, veiled),
 		);
 
-		const advance = unveiled(
+		const advance = SpanVeil.unveiled(
 			Effect.fn("effected.git.LocalRemote.advance")(function* (
 				branch: string,
 				more: Readonly<Record<string, string | Uint8Array>>,
@@ -1654,7 +1654,7 @@ export class GitFixture {
 		cwd: string,
 		args: ReadonlyArray<string>,
 		options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
-	) => Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+	) => Effect.Effect<string, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.git.GitFixture.git")(gitOut, veiled),
 	);
 
@@ -1675,7 +1675,7 @@ export class GitFixture {
 		cwd: string,
 		args: ReadonlyArray<string>,
 		options?: { readonly env?: Readonly<Record<string, string>>; readonly globalConfig?: string },
-	) => Effect.Effect<Uint8Array, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> = unveiled(
+	) => Effect.Effect<Uint8Array, GitFixtureError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.git.GitFixture.gitBytes")(gitOutBytes, veiled),
 	);
 
@@ -1719,7 +1719,7 @@ export class GitFixture {
 	) => Effect.Effect<readonly [A, ReadonlyArray<GitSpawn>], E | GitFixtureError, R | FileSystem.FileSystem> = (
 		effect,
 		options,
-	) => unveil(recordSpawns(effect, options));
+	) => SpanVeil.unveil(recordSpawns(effect, options));
 
 	/**
 	 * Builds `<dir>/<name>.git`, a bare repository on `main` holding `files` in one commit, and returns it as a

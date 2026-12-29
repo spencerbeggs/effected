@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -131,7 +131,7 @@ export class VersionSpecifier extends Schema.Class<VersionSpecifier>("VersionSpe
 	 */
 	static readonly parse = Effect.fn("effected.semver.VersionSpecifier.parse")(
 		(input: string) => Effect.fromResult(VersionSpecifier.parseResult(input)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	// ── Instance ────────────────────────────────────────────────────────

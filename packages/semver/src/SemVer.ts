@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Fn from "effect/Function";
@@ -228,7 +228,7 @@ export class SemVer extends Schema.Class<SemVer>("SemVer")({
 	 */
 	static readonly parse = Effect.fn("effected.semver.SemVer.parse")(
 		(input: string) => Effect.fromResult(SemVer.parseResult(input)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	// ── Validation ──────────────────────────────────────────────────────

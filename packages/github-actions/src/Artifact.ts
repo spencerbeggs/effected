@@ -1,4 +1,5 @@
-import { sealSpan, unveiled, veil } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -128,7 +129,7 @@ const artifactStandIn = (error: unknown): unknown =>
 		: error;
 
 /** Applied inside `upload` and `download`, the two spans over an archiving tool: see `veil` in `@effected/telemetry`. */
-const veiled = veil(artifactStandIn);
+const veiled = SpanVeil.veil(artifactStandIn);
 
 /**
  * One artifact, as the backend describes it.
@@ -432,7 +433,7 @@ const make = (
 			);
 
 		return {
-			upload: unveiled(
+			upload: SpanVeil.unveiled(
 				Effect.fn("effected.github_actions.Artifact.upload")(function* (
 					name: string,
 					files: ReadonlyArray<string>,
@@ -529,15 +530,15 @@ const make = (
 
 			list: Effect.fn("effected.github_actions.Artifact.list")(function* () {
 				return yield* listAll("*");
-			}, sealSpan),
+			}, SpanSeal.seal),
 
 			get: Effect.fn("effected.github_actions.Artifact.get")(function* (name: string) {
 				yield* Effect.annotateCurrentSpan({ [Attr.artifactName]: name });
 				const all = yield* listAll(name);
 				return Option.fromNullishOr(all.find((item) => item.name === name));
-			}, sealSpan),
+			}, SpanSeal.seal),
 
-			download: unveiled(
+			download: SpanVeil.unveiled(
 				Effect.fn("effected.github_actions.Artifact.download")(function* (
 					artifactId: number,
 					options?: DownloadOptions,
@@ -600,7 +601,7 @@ const make = (
 					);
 				}
 				return { id: Number(stringField(deleted, "artifactId") ?? found.id) } satisfies ArtifactRef;
-			}, sealSpan),
+			}, SpanSeal.seal),
 		} satisfies ArtifactShape;
 	});
 

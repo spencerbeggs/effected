@@ -1,4 +1,4 @@
-import { unveiled, veil } from "@effected/telemetry";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import type { HttpIncomingMessage } from "effect/http";
@@ -64,7 +64,7 @@ class BodyReadFailure extends Error {
  * Keeps the message out of the span that reads it: the body, and a stream's error, which for core's messages holds the
  * live request and its `authorization` header. The caller still receives both. This package's own errors hold neither.
  */
-const veiled = veil((error) =>
+const veiled = SpanVeil.veil((error) =>
 	Result.getOrElse(
 		Result.try(() =>
 			error instanceof HttpBodyTooLargeError || error instanceof HttpBodyDecodeError
@@ -145,7 +145,7 @@ export class ResponseBody {
 	static readonly readLimited: <E>(
 		message: HttpIncomingMessage.HttpIncomingMessage<E>,
 		options: ResponseBodyReadOptions,
-	) => Effect.Effect<Uint8Array, E | HttpBodyTooLargeError> = unveiled(
+	) => Effect.Effect<Uint8Array, E | HttpBodyTooLargeError> = SpanVeil.unveiled(
 		Effect.fn("effected.http.ResponseBody.readLimited")(function* <E>(
 			message: HttpIncomingMessage.HttpIncomingMessage<E>,
 			options: ResponseBodyReadOptions,
@@ -167,7 +167,7 @@ export class ResponseBody {
 	static readonly readLimitedText: <E>(
 		message: HttpIncomingMessage.HttpIncomingMessage<E>,
 		options: ResponseBodyReadOptions,
-	) => Effect.Effect<string, E | HttpBodyTooLargeError | HttpBodyDecodeError> = unveiled(
+	) => Effect.Effect<string, E | HttpBodyTooLargeError | HttpBodyDecodeError> = SpanVeil.unveiled(
 		Effect.fn("effected.http.ResponseBody.readLimitedText")(function* <E>(
 			message: HttpIncomingMessage.HttpIncomingMessage<E>,
 			options: ResponseBodyReadOptions,

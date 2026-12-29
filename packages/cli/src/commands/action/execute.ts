@@ -3,7 +3,7 @@
 
 import { CliRuntime } from "@effected/cli-kit";
 import type { ActionRunDeps, ActionRunProgress } from "@effected/engine/build";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
@@ -111,7 +111,7 @@ const runOnce = Effect.fn("effected.cli.ActionExecute.runOnce", { level: "Debug"
 			),
 		);
 	}
-}, sealSpan);
+}, SpanSeal.seal);
 
 /**
  * Run one `action build`, or under `--watch` one per change until interrupted.
@@ -155,4 +155,4 @@ export const execute = Effect.fn("effected.cli.ActionExecute.execute")(function*
 				yield* reportAndContinue(runOnce(input, { ...deps, cwd: target.cwd }, output, trigger._tag !== "Initial"));
 			}),
 	}).pipe(Effect.catchTag("PlatformError", stopped));
-}, sealSpan);
+}, SpanSeal.seal);

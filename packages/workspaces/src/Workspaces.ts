@@ -15,7 +15,7 @@ import type {
 	UnresolvedDependencyError,
 	WorkspaceResolver,
 } from "@effected/npm";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -594,7 +594,7 @@ export class Workspaces {
 		options?: WorkspacesOptions,
 	) {
 		return yield* manifest.resolve().pipe(Effect.provide(Workspaces.resolverLayer(options)));
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * The one-call resolver factory: {@link Workspaces.resolvers} pre-wired

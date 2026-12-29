@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the shipped fixtures are source text, and a template substitution inside one is the point
 import { GlobSet } from "@effected/glob";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -1368,7 +1368,7 @@ export class SourceBoundary {
 			offences: offences.sort(byPosition),
 			waived: waived.sort(byPosition),
 		});
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/** The shipped positive- and negative-control snippets, at least one of each per rule kind. */
 	static readonly fixtures: ReadonlyArray<BoundaryFixture> = FIXTURES;

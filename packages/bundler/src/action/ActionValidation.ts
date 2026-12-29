@@ -1,5 +1,5 @@
 import { RuntimeEnv } from "@effected/env";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Yaml } from "@effected/yaml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -333,7 +333,7 @@ export class ActionValidation {
 			ActionValidation.isStrict(config, options),
 			config.validation.allow,
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 
 	/**
 	 * The bundles past `validation.maxBundleSize`, one warning each. Nothing when no limit is set or it cannot be read.

@@ -11,10 +11,10 @@ const sealed = new WeakSet<Tracer.Span>();
 const reported = new WeakSet<object>();
 
 /**
- * Replaces the span's `end`, and answers whether the span is sealed. Apart from `sealSpan`, so a span a tracer keeps
+ * Replaces the span's `end`, and answers whether the span is sealed. Apart from `seal`, so a span a tracer keeps
  * does not keep the effect with it.
  */
-const seal = (span: Tracer.Span): boolean => {
+const replaceEnd = (span: Tracer.Span): boolean => {
 	if (span.status._tag === "Ended" || sealed.has(span)) return true;
 	const end = span.end;
 	const replacement = (endTime: bigint, exit: Exit.Exit<unknown, unknown>): void =>
@@ -43,7 +43,7 @@ const firstRefusal = (span: Tracer.Span): boolean => {
  * A span ends with the exit of the effect it wraps, so a tracer that inspects or serializes exits is handed whatever
  * the effect succeeded with. Apply this inside the span, last by convention: as the last argument of `Effect.fn`, or
  * piped before `Effect.withSpan`. A failure, a defect and an interruption reach the span as they are. To hide an error
- * too, use {@link veil}.
+ * too, use {@link SpanVeil.veil}.
  *
  * It never ends a span. When the effect starts, it replaces the `end` of the current span with one that passes
  * `Exit.void` in place of a success, and whoever opened the span ends it when they would have. The span's timing,
@@ -65,20 +65,20 @@ const firstRefusal = (span: Tracer.Span): boolean => {
  *
  * @example
  * ```ts
- * import { sealSpan } from "@effected/telemetry";
+ * import * as SpanSeal from "@effected/telemetry/SpanSeal";
  * import { Effect } from "effect";
  *
  * const mintToken = Effect.fn("Tokens.mint")(function* (subject: string) {
  *   yield* Effect.annotateCurrentSpan("tokens.kind", "session");
  *   return { subject, token: "a value no tracer should see" };
- * }, sealSpan);
+ * }, SpanSeal.seal);
  *
- * const readToken = Effect.succeed("another one").pipe(sealSpan, Effect.withSpan("Tokens.read"));
+ * const readToken = Effect.succeed("another one").pipe(SpanSeal.seal, Effect.withSpan("Tokens.read"));
  * ```
  *
  * @public
  */
-export const sealSpan = <A, E, R>(
+export const seal = <A, E, R>(
 	self: Effect.Effect<A, E, R>,
 	// `Effect.fn` hands each pipeable the function's arguments after the effect. Declaring them keeps the traced
 	// function's parameters: against a pipeable of one parameter, a body whose parameters are all optional is
@@ -87,7 +87,7 @@ export const sealSpan = <A, E, R>(
 ): Effect.Effect<A, E, R> =>
 	Effect.withFiber((fiber) => {
 		const span = Context.getOrUndefined(fiber.context, Tracer.ParentSpan);
-		if (span?._tag !== "Span" || seal(span) || !firstRefusal(span)) return self;
+		if (span?._tag !== "Span" || replaceEnd(span) || !firstRefusal(span)) return self;
 		return Effect.andThen(
 			Effect.logWarning(
 				"A span could not be sealed: this tracer's spans refuse a replaced end, so success values reach it",

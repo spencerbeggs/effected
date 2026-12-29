@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -322,5 +322,5 @@ export class ActionBuilder {
 			: bundleAndPersist.pipe(
 					Effect.ensuring(fs.remove(target.stagingDir, { recursive: true, force: true }).pipe(Effect.ignore)),
 				);
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

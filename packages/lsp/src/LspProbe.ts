@@ -1,4 +1,4 @@
-import { unveiled, veil } from "@effected/telemetry";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as PlatformError from "effect/PlatformError";
@@ -111,13 +111,13 @@ export class LspProbe {
 		LspProbeResult,
 		LspTestFailure | PlatformError.PlatformError,
 		ChildProcessSpawner.ChildProcessSpawner
-	> = unveiled(
+	> = SpanVeil.unveiled(
 		Effect.fn("effected.lsp.LspProbe.initialize")(function* (
 			command: ChildProcess.Command,
 			options: LspProbeOptions = {},
 		) {
 			return yield* Effect.scoped(probe(command, options));
-		}, veil(withoutOutput)),
+		}, SpanVeil.veil(withoutOutput)),
 	);
 }
 

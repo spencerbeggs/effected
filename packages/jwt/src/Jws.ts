@@ -1,5 +1,5 @@
 import { HttpRedaction } from "@effected/crypto";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Signature } from "effect/crypto";
 import * as Effect from "effect/Effect";
 import { Jwks as CoreJwks, Jws as CoreJws, Jwt as CoreJwt } from "effect/jose";
@@ -102,7 +102,7 @@ const signRedacted = Effect.fn("effected.jwt.Jws.sign")(function* (
 	return yield* CoreJws.sign(new TextEncoder().encode(json), key, fields as CoreJws.Header).pipe(
 		Effect.mapError((error) => toJwtError(error)),
 	);
-}, sealSpan);
+}, SpanSeal.seal);
 
 const sign = (
 	payload: unknown,
@@ -124,7 +124,7 @@ const verify = <R = never>(
 		);
 		const payload = yield* Effect.fromResult(parseJson(verified.payload));
 		return { header: verified.protectedHeader, payload };
-	}).pipe(sealSpan, Effect.withSpan("effected.jwt.Jws.verify"), observeVerification);
+	}).pipe(SpanSeal.seal, Effect.withSpan("effected.jwt.Jws.verify"), observeVerification);
 
 /**
  * Sign and verify compact JWS (RFC 7515) with any asymmetric algorithm core

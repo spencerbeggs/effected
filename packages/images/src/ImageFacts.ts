@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -92,5 +92,5 @@ export class ImageFacts extends Schema.Class<ImageFacts>("ImageFacts")({
 	 */
 	static readonly fromBytes: (bytes: Uint8Array) => Effect.Effect<ImageFacts, ImageParseError> = Effect.fn(
 		"effected.images.ImageFacts.fromBytes",
-	)((bytes: Uint8Array) => Effect.fromResult(ImageFacts.fromBytesResult(bytes)), sealSpan);
+	)((bytes: Uint8Array) => Effect.fromResult(ImageFacts.fromBytesResult(bytes)), SpanSeal.seal);
 }

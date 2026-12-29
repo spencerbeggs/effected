@@ -93,7 +93,7 @@ export const catchCauseAlways = <A, E, R, B, E2, R2>(
  * A span ends with the exit of the effect it wraps, and a tracer may render, serialize or walk that exit. Pass this as
  * the last argument of `Effect.fn`, or pipe it before `Effect.withSpan`, and always pair it with {@link unveil} or
  * {@link unveiled} outside the span, from the same copy of this package. The span still covers the whole run and still
- * ends as a failure when the run fails. To drop the success alone, use {@link sealSpan}, which needs no pair.
+ * ends as a failure when the run fails. To drop the success alone, use {@link SpanSeal.seal}, which needs no pair.
  *
  * `standIn` returns the error a tracer may see: the same class and tag without the fields that hold a secret. It is
  * given every typed failure and every defect, so make it recognise a raw error as well as your own. Return the
@@ -105,7 +105,7 @@ export const catchCauseAlways = <A, E, R, B, E2, R2>(
  *
  * @example
  * ```ts
- * import { unveiled, veil } from "@effected/telemetry";
+ * import * as SpanVeil from "@effected/telemetry/SpanVeil";
  * import { Effect, Schema } from "effect";
  *
  * class ReplyError extends Schema.TaggedError<ReplyError>()("ReplyError", {
@@ -117,11 +117,11 @@ export const catchCauseAlways = <A, E, R, B, E2, R2>(
  *   error instanceof ReplyError ? ReplyError.make({ status: error.status }) : error;
  *
  * // The tracer sees an empty success, or a ReplyError with no body. The caller sees the real one.
- * const exchange = unveiled(
+ * const exchange = SpanVeil.unveiled(
  *   Effect.fn("Session.exchange")(function* (code: string) {
  *     if (code === "") return yield* ReplyError.make({ status: 400, body: "the code was empty" });
  *     return { token: `token for ${code}` };
- *   }, veil(withoutBody)),
+ *   }, SpanVeil.veil(withoutBody)),
  * );
  * ```
  *

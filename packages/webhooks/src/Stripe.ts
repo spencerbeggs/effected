@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Mac } from "effect/crypto";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -51,7 +51,7 @@ const verify = Effect.fn("effected.webhooks.Stripe.verify")(
 		return verified;
 	},
 	annotateOutcome(PRESET),
-	sealSpan,
+	SpanSeal.seal,
 );
 
 /**

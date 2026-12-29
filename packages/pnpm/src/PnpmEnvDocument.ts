@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -81,5 +81,5 @@ export class PnpmEnvDocument extends Schema.Class<PnpmEnvDocument>("PnpmEnvDocum
 		yield* gatePnpmVersion(preamble);
 		const document = yield* Schema.decodeUnknownEffect(PnpmEnvDocument)(preamble).pipe(Effect.mapError(shapeFailure));
 		return Option.some(document);
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

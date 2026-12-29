@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -233,7 +233,7 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.ref]: ref });
 		const commit = yield* client.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref });
 		return summarize(commit);
-	}, sealSpan),
+	}, SpanSeal.seal),
 
 	list: Effect.fn("effected.github.GitHubCommit.list")(function* (options?: {
 		readonly ref?: string | undefined;
@@ -253,7 +253,7 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 			options?.page,
 		);
 		return commits.map(summarize);
-	}, sealSpan),
+	}, SpanSeal.seal),
 
 	compare: Effect.fn("effected.github.GitHubCommit.compare")(function* (base: string, head: string) {
 		const { owner, repo } = yield* Repo;
@@ -270,7 +270,7 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 			commits: comparison.commits.map(summarize),
 			files: (comparison.files ?? []).map(fileOf),
 		});
-	}, sealSpan),
+	}, SpanSeal.seal),
 
 	changedFiles: Effect.fn("effected.github.GitHubCommit.changedFiles")(function* (
 		ref: string,
@@ -305,5 +305,5 @@ const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 			};
 		};
 		return yield* Stream.runCollect(paginate(source, options?.page?.maxPages));
-	}, sealSpan),
+	}, SpanSeal.seal),
 });

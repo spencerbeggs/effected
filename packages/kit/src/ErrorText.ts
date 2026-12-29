@@ -1,10 +1,10 @@
-import { causeMessage } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Predicate from "effect/Predicate";
 
 /** One value as error text: its cause chain's messages, else `describe`. */
-const text = (value: unknown): string => causeMessage(value) ?? describe(value);
+const text = (value: unknown): string => CauseMessage.fromUnknown(value) ?? describe(value);
 
 /**
  * The string a value's own `messageWithOutput()` answers, or `undefined` when it has no such method, the method
@@ -167,7 +167,7 @@ export class ErrorText {
 	 *
 	 * @param value - the error, or whatever was thrown
 	 */
-	static readonly causeMessage: (value: unknown) => string | undefined = causeMessage;
+	static readonly causeMessage: (value: unknown) => string | undefined = CauseMessage.fromUnknown;
 
 	/**
 	 * The text of an unknown failure: {@link ErrorText.causeMessage} when the chain carries a message, otherwise

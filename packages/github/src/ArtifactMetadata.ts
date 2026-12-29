@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -95,5 +95,5 @@ const make = (client: GitHubClient["Service"]): ArtifactMetadataShape => ({
 			...(input.path !== undefined ? { path: input.path } : {}),
 		});
 		return (stored.storage_records ?? []).flatMap((record) => (typeof record.id === "number" ? [record.id] : []));
-	}, sealSpan),
+	}, SpanSeal.seal),
 });

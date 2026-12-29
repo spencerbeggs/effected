@@ -1,5 +1,5 @@
 import type { FrontmatterCodec, Frontmatter as FrontmatterNode } from "@effected/markdown";
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Toml } from "@effected/toml";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -46,10 +46,10 @@ export const TomlFrontmatter: FrontmatterCodec = {
 	encodeResult,
 	decode: Effect.fn("effected.markdown.TomlFrontmatter.decode")(
 		(node: FrontmatterNode) => Effect.fromResult(decodeResult(node)),
-		sealSpan,
+		SpanSeal.seal,
 	),
 	encode: Effect.fn("effected.markdown.TomlFrontmatter.encode")(
 		(data: unknown) => Effect.fromResult(encodeResult(data)),
-		sealSpan,
+		SpanSeal.seal,
 	),
 };

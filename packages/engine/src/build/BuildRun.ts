@@ -26,7 +26,7 @@ import {
 } from "@effected/bundler";
 import type { AppendError, JournalWatcher } from "@effected/jsonl";
 import { NodeJournalWatcher } from "@effected/jsonl/node";
-import { unveiled, veil } from "@effected/telemetry";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -180,7 +180,7 @@ const outputOf = (error: BundlerError): Option.Option<string> => {
  * build's {@link BuildRunResult.failureOutput} is what a child printed, and a tracer may render or serialize the exit
  * it ends with. Nothing in the error channel holds output, so a failure passes as it is.
  */
-const veiled = veil((error) => error);
+const veiled = SpanVeil.veil((error) => error);
 
 const decodeIssues = Schema.decodeUnknownEffect(Schema.fromJsonString(BuildIssuesSchema));
 
@@ -244,7 +244,7 @@ export class BuildRun {
 		| BuildLockTimeoutError
 		| PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path
-	> = unveiled(
+	> = SpanVeil.unveiled(
 		Effect.fn("effected.engine.BuildRun.run")(
 			function* (input: BuildRunInput, deps: BuildRunDeps) {
 				const pathService = yield* Path.Path;

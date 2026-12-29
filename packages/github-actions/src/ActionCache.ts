@@ -1,5 +1,5 @@
 import { GlobPattern, GlobSet } from "@effected/glob";
-import { unveiled, veil } from "@effected/telemetry";
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import { PosixPath } from "@effected/walker";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -150,7 +150,7 @@ const actionCacheStandIn = (error: unknown): unknown =>
 		: error;
 
 /** Applied inside `save` and `restore`, the two spans over `tar`: see `veil` in `@effected/telemetry`. */
-const veiled = veil(actionCacheStandIn);
+const veiled = SpanVeil.veil(actionCacheStandIn);
 
 /**
  * What {@link ActionCacheShape.save} and {@link ActionCacheShape.restore} both
@@ -858,7 +858,7 @@ const make = (
 			});
 
 		return {
-			save: unveiled(
+			save: SpanVeil.unveiled(
 				Effect.fn("effected.github_actions.ActionCache.save")(function* (
 					paths: ReadonlyArray<string>,
 					key: string | CacheKey,
@@ -917,7 +917,7 @@ const make = (
 				}, veiled),
 			),
 
-			restore: unveiled(
+			restore: SpanVeil.unveiled(
 				Effect.fn("effected.github_actions.ActionCache.restore")(function* (
 					paths: ReadonlyArray<string>,
 					key: string | CacheKey,

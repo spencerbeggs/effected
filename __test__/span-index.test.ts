@@ -226,7 +226,8 @@ describe("render", () => {
 
 describe("the seal rule", () => {
 	const IMPORTS = [
-		`import { sealSpan, unveil, veil } from "@effected/telemetry";`,
+		`import * as SpanSeal from "@effected/telemetry/SpanSeal";`,
+		`import * as SpanVeil from "@effected/telemetry/SpanVeil";`,
 		`import { OutputVeil } from "@effected/commands";`,
 	].join("\n");
 	/** The protection of each span of `code`, by the last part of its name, under the kit's imports. */
@@ -241,30 +242,30 @@ describe("the seal rule", () => {
 	const pipe = (steps: string) => read(`const x = self.pipe(${steps}, Effect.withSpan("effected.a.A.f"));`).f;
 
 	it("reads a seal or a veil among the pipeables of Effect.fn", () => {
-		assert.strictEqual(fn("function* () {}, sealSpan"), "sealed");
-		assert.strictEqual(fn("function* () {\n\treturn 1;\n}, sealSpan, "), "sealed");
-		assert.strictEqual(fn("function* <A, E>(a: Map<A, E>): Fn<A, E> {}, sealSpan"), "sealed");
-		assert.strictEqual(fn("function* () {}, Effect.scoped, sealSpan"), "sealed");
-		assert.strictEqual(fn("function* () {}, /* why */ sealSpan // last\n"), "sealed");
-		assert.strictEqual(fn("body, veil(standIn)"), "veiled");
-		assert.strictEqual(fn("body, veil((e) => (e instanceof X ? X.make({ a: 1 }) : e))"), "veiled");
+		assert.strictEqual(fn("function* () {}, SpanSeal.seal"), "sealed");
+		assert.strictEqual(fn("function* () {\n\treturn 1;\n}, SpanSeal.seal, "), "sealed");
+		assert.strictEqual(fn("function* <A, E>(a: Map<A, E>): Fn<A, E> {}, SpanSeal.seal"), "sealed");
+		assert.strictEqual(fn("function* () {}, Effect.scoped, SpanSeal.seal"), "sealed");
+		assert.strictEqual(fn("function* () {}, /* why */ SpanSeal.seal // last\n"), "sealed");
+		assert.strictEqual(fn("body, SpanVeil.veil(standIn)"), "veiled");
+		assert.strictEqual(fn("body, SpanVeil.veil((e) => (e instanceof X ? X.make({ a: 1 }) : e))"), "veiled");
 		assert.strictEqual(fn("body, OutputVeil.veil(standIn)"), "veiled");
 		assert.strictEqual(fn("body, OutputVeil.veil()"), "veiled");
-		assert.deepStrictEqual(read(`Effect.fn("effected.a.A.f", { level: "Debug" })<[a: B], C>(body, sealSpan)`), {
+		assert.deepStrictEqual(read(`Effect.fn("effected.a.A.f", { level: "Debug" })<[a: B], C>(body, SpanSeal.seal)`), {
 			f: "sealed",
 		});
 	});
 
 	it("reads a seal or a veil before Effect.withSpan in its pipeline", () => {
-		assert.strictEqual(pipe("sealSpan"), "sealed");
-		assert.strictEqual(pipe("Effect.asVoid, sealSpan"), "sealed");
-		assert.strictEqual(pipe("Effect.asVoid, veil(standIn)"), "veiled");
+		assert.strictEqual(pipe("SpanSeal.seal"), "sealed");
+		assert.strictEqual(pipe("Effect.asVoid, SpanSeal.seal"), "sealed");
+		assert.strictEqual(pipe("Effect.asVoid, SpanVeil.veil(standIn)"), "veiled");
 		assert.deepStrictEqual(
 			read(
 				[
-					`pipe(self, sealSpan, Effect.withSpan("effected.a.A.data"));`,
-					`self.pipe(Effect.asVoid).pipe(sealSpan)\n\t.pipe(Effect.withSpan("effected.a.A.chain", { level: "Debug" }));`,
-					`self.pipe(sealSpan, Effect.withSpanScoped("effected.a.A.scoped"));`,
+					`pipe(self, SpanSeal.seal, Effect.withSpan("effected.a.A.data"));`,
+					`self.pipe(Effect.asVoid).pipe(SpanSeal.seal)\n\t.pipe(Effect.withSpan("effected.a.A.chain", { level: "Debug" }));`,
+					`self.pipe(SpanSeal.seal, Effect.withSpanScoped("effected.a.A.scoped"));`,
 				].join("\n"),
 			),
 			{ data: "sealed", chain: "sealed", scoped: "sealed" },
@@ -276,15 +277,15 @@ describe("the seal rule", () => {
 		assert.strictEqual(fn("function* () {}, Effect.scoped"), "bare");
 		assert.strictEqual(pipe("Effect.asVoid"), "bare");
 		// Last only: a later step the reader cannot follow may open a span of its own and take the seal.
-		assert.strictEqual(fn("function* () {}, sealSpan, Effect.scoped"), "bare");
-		assert.strictEqual(pipe("sealSpan, traced(1)"), "bare");
-		assert.strictEqual(pipe("sealSpan, Effect.asVoid"), "bare");
+		assert.strictEqual(fn("function* () {}, SpanSeal.seal, Effect.scoped"), "bare");
+		assert.strictEqual(pipe("SpanSeal.seal, traced(1)"), "bare");
+		assert.strictEqual(pipe("SpanSeal.seal, Effect.asVoid"), "bare");
 		assert.deepStrictEqual(
 			read(
 				[
-					`self.pipe(Effect.withSpan("effected.a.A.first"), sealSpan);`,
+					`self.pipe(Effect.withSpan("effected.a.A.first"), SpanSeal.seal);`,
 					`Effect.withSpan(self, "effected.a.A.dataFirst");`,
-					`pipe(sealSpan, Effect.withSpan("effected.a.A.self"));`,
+					`pipe(SpanSeal.seal, Effect.withSpan("effected.a.A.self"));`,
 				].join("\n"),
 			),
 			{ first: "bare", dataFirst: "bare", self: "bare" },
@@ -292,15 +293,15 @@ describe("the seal rule", () => {
 	});
 
 	it("takes no seal from a string, a comment, another call's arguments or a nested function", () => {
-		assert.strictEqual(fn("function* () {}, 'sealSpan'"), "bare");
-		assert.strictEqual(fn("function* () {} /* , sealSpan */"), "bare");
-		assert.strictEqual(fn("function* () {}, // sealSpan\n Effect.scoped"), "bare");
-		assert.strictEqual(fn("function* () {}, Effect.tap(sealSpan)"), "bare");
-		assert.strictEqual(fn("function* () {}, wrap(veil(standIn))"), "bare");
-		assert.strictEqual(fn("function* () { yield* self.pipe(sealSpan); }"), "bare");
-		assert.strictEqual(fn("sealSpan"), "bare");
-		assert.strictEqual(fn("body, other.sealSpan"), "bare");
-		assert.strictEqual(pipe("Effect.flatMap(() => next.pipe(sealSpan))"), "bare");
+		assert.strictEqual(fn("function* () {}, 'SpanSeal.seal'"), "bare");
+		assert.strictEqual(fn("function* () {} /* , SpanSeal.seal */"), "bare");
+		assert.strictEqual(fn("function* () {}, // SpanSeal.seal\n Effect.scoped"), "bare");
+		assert.strictEqual(fn("function* () {}, Effect.tap(SpanSeal.seal)"), "bare");
+		assert.strictEqual(fn("function* () {}, wrap(SpanVeil.veil(standIn))"), "bare");
+		assert.strictEqual(fn("function* () { yield* self.pipe(SpanSeal.seal); }"), "bare");
+		assert.strictEqual(fn("SpanSeal.seal"), "bare");
+		assert.strictEqual(fn("body, other.SpanSeal.seal"), "bare");
+		assert.strictEqual(pipe("Effect.flatMap(() => next.pipe(SpanSeal.seal))"), "bare");
 	});
 
 	it("keeps nested spans apart, whichever of the two is sealed", () => {
@@ -308,56 +309,66 @@ describe("the seal rule", () => {
 			read(
 				`Effect.fn("effected.a.A.outer")(function* () {\n\tyield* Effect.fn("effected.a.A.inner")(body${inner})();\n}${outer});`,
 			);
-		assert.deepStrictEqual(nested(", sealSpan", ""), { outer: "bare", inner: "sealed" });
-		assert.deepStrictEqual(nested("", ", sealSpan"), { outer: "sealed", inner: "bare" });
+		assert.deepStrictEqual(nested(", SpanSeal.seal", ""), { outer: "bare", inner: "sealed" });
+		assert.deepStrictEqual(nested("", ", SpanSeal.seal"), { outer: "sealed", inner: "bare" });
 	});
 
 	it("takes no seal that applies to another span", () => {
 		assert.deepStrictEqual(
-			read(`self.pipe(sealSpan, Effect.withSpan("effected.a.A.inner"), Effect.withSpan("effected.a.A.outer"));`),
+			read(`self.pipe(SpanSeal.seal, Effect.withSpan("effected.a.A.inner"), Effect.withSpan("effected.a.A.outer"));`),
 			{ inner: "sealed", outer: "bare" },
 		);
-		assert.strictEqual(fn(`body, sealSpan, Effect.withSpan("effected.a.A.inner")`), "bare");
-		assert.strictEqual(pipe("sealSpan, Effect.withParentSpan(other)"), "bare");
-		assert.strictEqual(pipe("sealSpan, Effect.provideService(Tracer.ParentSpan, other)"), "bare");
-		assert.strictEqual(pipe(`sealSpan, (self) => self.pipe(Effect.withSpan("effected.a.A.inner"))`), "bare");
+		assert.strictEqual(fn(`body, SpanSeal.seal, Effect.withSpan("effected.a.A.inner")`), "bare");
+		assert.strictEqual(pipe("SpanSeal.seal, Effect.withParentSpan(other)"), "bare");
+		assert.strictEqual(pipe("SpanSeal.seal, Effect.provideService(Tracer.ParentSpan, other)"), "bare");
+		assert.strictEqual(pipe(`SpanSeal.seal, (self) => self.pipe(Effect.withSpan("effected.a.A.inner"))`), "bare");
 	});
 
 	it("takes a veil only as the last step inside the span", () => {
-		assert.strictEqual(pipe("veil(standIn), unveil"), "bare");
-		assert.strictEqual(pipe("veil(standIn), Effect.andThen(secret)"), "bare");
-		assert.strictEqual(fn("body, veil(standIn), Effect.scoped"), "bare");
-		assert.strictEqual(fn("body, veil"), "bare");
-		assert.deepStrictEqual(read(`self.pipe(veil(standIn), Effect.withSpanScoped("effected.a.A.scoped"));`), {
+		assert.strictEqual(pipe("SpanVeil.veil(standIn), SpanVeil.unveil"), "bare");
+		assert.strictEqual(pipe("SpanVeil.veil(standIn), Effect.andThen(secret)"), "bare");
+		assert.strictEqual(fn("body, SpanVeil.veil(standIn), Effect.scoped"), "bare");
+		assert.strictEqual(fn("body, SpanVeil.veil"), "bare");
+		assert.deepStrictEqual(read(`self.pipe(SpanVeil.veil(standIn), Effect.withSpanScoped("effected.a.A.scoped"));`), {
 			scoped: "bare",
 		});
 	});
 
 	it("recognises the functions by their import, under an alias, never by name alone", () => {
-		const site = `Effect.fn("effected.a.A.f")(body, sealSpan)`;
+		const site = `Effect.fn("effected.a.A.f")(body, SpanSeal.seal)`;
 		assert.strictEqual(read(site).f, "sealed");
 		assert.strictEqual(read(site, "").f, "bare");
-		assert.strictEqual(read(site, `import { sealSpan } from "./sealSpan.js";`).f, "bare");
-		assert.strictEqual(read(`const g = (sealSpan: Wrap) => ${site};`).f, "bare");
-		assert.strictEqual(read(site, `import { veil as sealSpan } from "@effected/telemetry";`).f, "bare");
+		assert.strictEqual(read(site, `import * as SpanSeal from "./SpanSeal.js";`).f, "bare");
+		assert.strictEqual(read(`const g = (SpanSeal: Wrap) => ${site};`).f, "bare");
+		assert.strictEqual(read(site, `import * as SpanSeal from "@effected/telemetry/SpanVeil";`).f, "bare");
 		assert.strictEqual(
-			read(`Effect.fn("effected.a.A.f")(body, seal)`, `import { sealSpan as seal } from "@effected/telemetry";`).f,
+			read(`Effect.fn("effected.a.A.f")(body, S.seal)`, `import * as S from "@effected/telemetry/SpanSeal";`).f,
 			"sealed",
+		);
+	});
+
+	it("reports a span sealed or veiled by a name imported from the package", () => {
+		const imports = `import { sealSpan, seal, veil } from "@effected/telemetry";`;
+		for (const step of ["sealSpan", "seal", "veil(standIn)"])
+			assert.strictEqual(read(`Effect.fn("effected.a.A.f")(body, ${step})`, imports).f, "bare", step);
+		assert.strictEqual(
+			read(`Effect.fn("effected.a.A.f")(body, seal)`, `import { seal } from "@effected/telemetry/SpanSeal";`).f,
+			"bare",
 		);
 	});
 
 	it("resolves a veil bound to a const, in the file or exported by another", () => {
 		const site = `Effect.fn("effected.a.A.f")(body, hidden)`;
-		assert.strictEqual(read(`const hidden = veil(standIn);\n${site}`).f, "veiled");
+		assert.strictEqual(read(`const hidden = SpanVeil.veil(standIn);\n${site}`).f, "veiled");
 		assert.strictEqual(read(`const hidden: Veil = OutputVeil.veil(standIn);\n${site}`).f, "veiled");
-		assert.strictEqual(read(`let hidden = veil(standIn);\n${site}`).f, "bare");
+		assert.strictEqual(read(`let hidden = SpanVeil.veil(standIn);\n${site}`).f, "bare");
 		assert.strictEqual(read(`const hidden = wrap(standIn);\n${site}`).f, "bare");
-		assert.strictEqual(read(`const hidden = veil(standIn);\nconst g = (hidden: Wrap) => ${site};`).f, "bare");
+		assert.strictEqual(read(`const hidden = SpanVeil.veil(standIn);\nconst g = (hidden: Wrap) => ${site};`).f, "bare");
 
 		const exported = new Set(
 			scanExportedVeils(
 				"packages/a/src/internal/veils.ts",
-				`${IMPORTS}\nexport const hidden = veil(standIn);\nexport const plain = wrap(veil(standIn));\nconst local = veil(standIn);`,
+				`${IMPORTS}\nexport const hidden = SpanVeil.veil(standIn);\nexport const plain = wrap(SpanVeil.veil(standIn));\nconst local = SpanVeil.veil(standIn);`,
 			),
 		);
 		assert.deepStrictEqual([...exported], ["packages/a/src/internal/veils#hidden"]);
@@ -370,16 +381,16 @@ describe("the seal rule", () => {
 
 	it("reads a generator body that returns the sealed or veiled effect itself", () => {
 		const veiled = (body: string) =>
-			read(`const veiled = veil(standIn);\nEffect.fn("effected.a.A.f")(function* <A>(a: A) {${body}});`).f;
+			read(`const veiled = SpanVeil.veil(standIn);\nEffect.fn("effected.a.A.f")(function* <A>(a: A) {${body}});`).f;
 		assert.strictEqual(veiled("const fs = yield* FileSystem.FileSystem; return yield* veiled(work(a));"), "veiled");
-		assert.strictEqual(veiled("yield* prepare(a); return yield* sealSpan(work(a));"), "sealed");
+		assert.strictEqual(veiled("yield* prepare(a); return yield* SpanSeal.seal(work(a));"), "sealed");
 		// A failure raised before the veil, a second return, and a value made of the veiled one all reach the span.
 		assert.strictEqual(veiled("yield* prepare(a); return yield* veiled(work(a));"), "bare");
-		assert.strictEqual(veiled("if (a) return secret; return yield* sealSpan(work(a));"), "bare");
-		assert.strictEqual(veiled("if (a) { return secret; } return yield* sealSpan(work(a));"), "bare");
-		assert.strictEqual(veiled("return yield* sealSpan(work(a)).pipe(Effect.as(secret));"), "bare");
-		assert.strictEqual(veiled("return yield* wrap(sealSpan(work(a)));"), "bare");
-		assert.strictEqual(veiled("yield* sealSpan(work(a));"), "bare");
+		assert.strictEqual(veiled("if (a) return secret; return yield* SpanSeal.seal(work(a));"), "bare");
+		assert.strictEqual(veiled("if (a) { return secret; } return yield* SpanSeal.seal(work(a));"), "bare");
+		assert.strictEqual(veiled("return yield* SpanSeal.seal(work(a)).pipe(Effect.as(secret));"), "bare");
+		assert.strictEqual(veiled("return yield* wrap(SpanSeal.seal(work(a)));"), "bare");
+		assert.strictEqual(veiled("yield* SpanSeal.seal(work(a));"), "bare");
 	});
 
 	it("reports a bare site, naming file, line and span", () => {
@@ -420,12 +431,12 @@ describe("the seal rule", () => {
 			const found = problems(`// span-seal-allow: no secret here\nEffect.fn("effected.a.A.f")(body);`);
 			assert.strictEqual(found.length, 2);
 			assert.include(found[0], "neither sealed nor veiled");
-			assert.include(found[1], "packages/a/src/A.ts:3: span-seal-allow exempts nothing");
+			assert.include(found[1], "packages/a/src/A.ts:4: span-seal-allow exempts nothing");
 		});
 
 		it("is refused above a protected site, above no site and two lines up, and is not read from a string", () => {
 			const exemptsNothing = (code: string) => problems(code).filter((line) => line.includes("exempts nothing")).length;
-			assert.strictEqual(exemptsNothing(`// span-seal-allow: r\nEffect.fn("effected.a.A.f")(body, sealSpan);`), 1);
+			assert.strictEqual(exemptsNothing(`// span-seal-allow: r\nEffect.fn("effected.a.A.f")(body, SpanSeal.seal);`), 1);
 			assert.strictEqual(exemptsNothing("// span-seal-allow: r\nconst x = 1;"), 1);
 			assert.strictEqual(problems(`// span-seal-allow: r\n\n${VALUE}`).length, 2);
 			assert.strictEqual(exemptsNothing("const doc = `\n// span-seal-allow: r\n`;"), 0);
@@ -1699,6 +1710,53 @@ describe("shared instrument families", () => {
 		assert.deepStrictEqual(scanMetricFamilies("s3", "packages/s3/src/S3Client.ts", consumer), []);
 	});
 
+	it("reads a family whose type is a member of a kit module's namespace, and resolves it to that module", () => {
+		const declared = [
+			'import type * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";',
+			"export const spawns = { count: spawnCount } satisfies SpawnMetrics.Instruments;",
+		].join("\n");
+		const metricsFile = "packages/git/src/internal/metrics.ts";
+		const module = "packages/telemetry/src/SpawnMetrics.ts";
+		const [family] = scanMetricFamilies("git", metricsFile, declared);
+		assert.strictEqual(family?.type, "SpawnMetrics.Instruments");
+		assert.strictEqual(family?.lookup, `${module}#Instruments`);
+		const annotated = declared.replace(
+			"spawns = { count: spawnCount } satisfies SpawnMetrics.Instruments;",
+			"spawns: SpawnMetrics.Instruments = { count: spawnCount };",
+		);
+		assert.strictEqual(scanMetricFamilies("git", metricsFile, annotated)[0]?.lookup, `${module}#Instruments`);
+		// A namespace no kit module subpath is imported under names no module.
+		const unknown = scanMetricFamilies("git", metricsFile, declared.replace("@effected/telemetry/SpawnMetrics", "x"));
+		assert.strictEqual(unknown[0]?.type, "SpawnMetrics.Instruments");
+		assert.isUndefined(unknown[0]?.lookup);
+	});
+
+	it("reports the tags of a namespaced family on the instrument handed it, in the repository check", () => {
+		const root = repository({
+			"packages/git/src/internal/metrics.ts": [
+				'import type * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";',
+				'export const spawnCount = Metric.counter("effected.git.spawn.count");',
+				"export const spawns = { count: spawnCount } satisfies SpawnMetrics.Instruments;",
+			].join("\n"),
+			"packages/telemetry/src/SpawnMetrics.ts": [
+				"export interface Instruments { readonly count: Metric.Counter<number> }",
+				'Metric.withAttributes(instruments.count, { exit_class: "zero" });',
+			].join("\n"),
+		});
+		try {
+			const { tags, problems } = checkRepository(root);
+			assert.deepStrictEqual(
+				problems.filter((problem) => problem.includes("family")),
+				[],
+			);
+			assert.isTrue(
+				tags.some((tag) => tag.pkg === "git" && tag.target.kind === "binding" && tag.target.binding === "spawnCount"),
+			);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it("reads the interfaces a file exports", () => {
 		assert.deepStrictEqual(scanExportedInterfaces(`${recorder}\n// export interface Commented {}`), [
 			"HttpInstruments",
@@ -1918,7 +1976,7 @@ describe("the span-index CLI", () => {
 
 	it("check exits 1 listing each problem, generate repairs the index, then check exits 0", () => {
 		const root = repository({
-			"packages/kit/src/K.ts": `import { sealSpan } from "@effected/telemetry";\nexport const f = Effect.fn("effected.kit.K.f")(function* () {}, sealSpan);\n`,
+			"packages/kit/src/K.ts": `import * as SpanSeal from "@effected/telemetry/SpanSeal";\nexport const f = Effect.fn("effected.kit.K.f")(function* () {}, SpanSeal.seal);\n`,
 		});
 		try {
 			const before = run("check", "--root", root);

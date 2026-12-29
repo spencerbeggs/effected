@@ -206,7 +206,7 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("CacheKey.ts")].sort(), [
 			"@effected/crypto",
 			"@effected/glob",
-			"@effected/telemetry",
+			"@effected/telemetry/SpanSeal",
 			"@effected/walker",
 			"effect",
 			"effect/encoding/Hex",
@@ -233,7 +233,12 @@ describe("bundle reachability", () => {
 		// rule: pure, on `effect` alone.
 		assert.deepStrictEqual(
 			[...reachableBareImports("ActionLogger.ts")].filter((name) => name.startsWith("@effected/")).sort(),
-			["@effected/github-commands", "@effected/source", "@effected/telemetry"],
+			[
+				"@effected/github-commands",
+				"@effected/source",
+				"@effected/telemetry/CauseMessage",
+				"@effected/telemetry/SpawnMetrics",
+			],
 		);
 		// Same posture for the child-env helper: a pure value builder for core's
 		// CommandOptions contract, importing nothing — not even `effect`.
@@ -242,7 +247,10 @@ describe("bundle reachability", () => {
 		// `@effected/telemetry` for its spans' seal, and nothing else: no
 		// `@effected/commands`, whose `Run` composes with the options without
 		// being reached by them.
-		assert.deepStrictEqual([...reachableBareImports("ChildSpawn.ts")].sort(), ["@effected/telemetry", "effect"]);
+		assert.deepStrictEqual([...reachableBareImports("ChildSpawn.ts")].sort(), [
+			"@effected/telemetry/SpanSeal",
+			"effect",
+		]);
 		// The default runtime does NOT reach the blob transport, and that is part of
 		// the reason the cache, artifact and blob services are left out of it: folding
 		// them in would put the Twirp protocols and the transport in the bundle of
@@ -252,7 +260,8 @@ describe("bundle reachability", () => {
 			"@effect/platform-node/NodeServices",
 			"@effected/github-commands",
 			"@effected/source",
-			"@effected/telemetry",
+			"@effected/telemetry/CauseMessage",
+			"@effected/telemetry/SpawnMetrics",
 			"effect",
 			"effect/http",
 			"effect/process",
@@ -280,12 +289,12 @@ describe("bundle reachability", () => {
 		// (`@effected/telemetry`, on `effect` alone) and no more.
 		assert.deepStrictEqual([...reachableBareImports("CheckState.ts")].sort(), ["effect"]);
 		assert.deepStrictEqual([...reachableBareImports("ManagedDocument.ts")].sort(), [
-			"@effected/telemetry",
+			"@effected/telemetry/SpanSeal",
 			"@effected/templates",
 			"effect",
 		]);
 		assert.deepStrictEqual([...reachableBareImports("CheckDocument.ts")].sort(), [
-			"@effected/telemetry",
+			"@effected/telemetry/SpanSeal",
 			"@effected/templates",
 			"effect",
 		]);
@@ -297,7 +306,7 @@ describe("bundle reachability", () => {
 		// ride into the runtime or any other light module. Control first, so a
 		// blinded walker fails here rather than passing everything below.
 		assert.deepStrictEqual([...reachableBareImports("ActionManifest.ts")].sort(), [
-			"@effected/telemetry",
+			"@effected/telemetry/SpanSeal",
 			"@effected/yaml",
 			"effect",
 		]);
@@ -344,7 +353,9 @@ describe("bundle reachability", () => {
 			"@effected/http",
 			"@effected/npm",
 			// `@effected/telemetry` for the span veils and the subprocess recording rule: pure, on `effect` alone.
-			"@effected/telemetry",
+			"@effected/telemetry/SpanSeal",
+			"@effected/telemetry/SpanVeil",
+			"@effected/telemetry/SpawnMetrics",
 			"effect",
 			"effect/encoding/Base64",
 			"effect/encoding/Hex",
@@ -390,7 +401,10 @@ describe("bundle reachability", () => {
 			"effect",
 			"effect/http",
 		]);
-		assert.deepStrictEqual([...reachableBareImports("internal/spawn.ts")].sort(), ["@effected/telemetry", "effect"]);
+		assert.deepStrictEqual([...reachableBareImports("internal/spawn.ts")].sort(), [
+			"@effected/telemetry/SpawnMetrics",
+			"effect",
+		]);
 		// The command-line half of every archiver call: `ChildProcess.make` is a
 		// VALUE import there, and it is shared by `Artifact` and
 		// `ToolInstaller` (light) — exactly the kind of helper that must never
@@ -422,7 +436,8 @@ describe("bundle reachability", () => {
 			"@effected/github-commands",
 			"@effected/http",
 			"@effected/oidc",
-			"@effected/telemetry",
+			"@effected/telemetry/SpanSeal",
+			"@effected/telemetry/SpanVeil",
 			"effect",
 			"effect/encoding/Base64Url",
 			"effect/http",

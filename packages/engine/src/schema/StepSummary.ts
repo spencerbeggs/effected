@@ -2,7 +2,7 @@
 // `GITHUB_STEP_SUMMARY`, when the environment declares one. A failure here is
 // never fatal to the run it is reporting on — it is logged and swallowed.
 
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -50,5 +50,5 @@ export class StepSummary {
 				),
 			),
 		);
-	}, sealSpan);
+	}, SpanSeal.seal);
 }

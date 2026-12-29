@@ -16,7 +16,8 @@
 // rules in `JsoncCanonicalizeOptions` (bigint, undefined, non-finite numbers,
 // toJSON) are opt-in per value kind and inert for plain JSON input.
 
-import { causeMessage, sealSpan } from "@effected/telemetry";
+import * as CauseMessage from "@effected/telemetry/CauseMessage";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Digest } from "effect/crypto";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
@@ -470,7 +471,7 @@ const digestHexResult = (text: string, digest: JsoncDigest): Result.Result<strin
 				JsoncCanonicalizeError.make({
 					code: "InvalidDigest",
 					path: "",
-					detail: `the supplied digest threw: ${causeMessage(thrown) ?? String(thrown)}`,
+					detail: `the supplied digest threw: ${CauseMessage.fromUnknown(thrown) ?? String(thrown)}`,
 				}),
 		}),
 		(bytes) =>
@@ -592,7 +593,7 @@ export class JsoncFingerprint {
 	static readonly canonicalize = Effect.fn("effected.jsonc.JsoncFingerprint.canonicalize")(
 		(value: unknown, options?: JsoncCanonicalizeOptions) =>
 			Effect.fromResult(JsoncFingerprint.canonicalizeResult(value, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -690,7 +691,7 @@ export class JsoncFingerprint {
 			options?: JsoncCanonicalizeOptions,
 		): Effect.Effect<string, JsoncCanonicalizeError, Digest.Digest> =>
 			Effect.flatMap(Effect.fromResult(JsoncFingerprint.canonicalizeResult(value, options)), digestHex),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**
@@ -763,6 +764,6 @@ export class JsoncFingerprint {
 	static readonly hashText = Effect.fn("effected.jsonc.JsoncFingerprint.hashText")(
 		(text: string, options?: JsoncTextHashOptions): Effect.Effect<string, never, Digest.Digest> =>
 			digestHex(options?.normalizeEol === true ? JsoncFingerprint.normalizeEol(text) : text),
-		sealSpan,
+		SpanSeal.seal,
 	);
 }

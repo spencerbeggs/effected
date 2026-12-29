@@ -1,6 +1,6 @@
 import type { AnnotationProperties } from "@effected/github-commands";
 import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
-import { observeExit, observeSpawn } from "@effected/telemetry";
+import * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
 import type * as Cause from "effect/Cause";
 import * as CauseModule from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -604,7 +604,7 @@ export const runCommand = (
 			// a `Console` line as detail just as it does a log line, and they show when an Info line would.
 			const shows = yield* outputShows("Info");
 			const start = yield* Clock.currentTimeNanos;
-			const handle = yield* observeSpawn(spawns, spawner.spawn(command));
+			const handle = yield* SpawnMetrics.observeSpawn(spawns, spawner.spawn(command));
 			const collected: Record<"stdout" | "stderr", Array<string>> = { stdout: [], stderr: [] };
 			const read = (name: "stdout" | "stderr") => {
 				const chunks = collected[name];
@@ -630,7 +630,7 @@ export const runCommand = (
 			const [, code] = yield* Effect.all(
 				[
 					Effect.raceFirst(readers, Effect.andThen(Deferred.await(exited), Effect.sleep(drain))),
-					Effect.tap(observeExit(spawns, handle, start), () => Deferred.succeed(exited, undefined)),
+					Effect.tap(SpawnMetrics.observeExit(spawns, handle, start), () => Deferred.succeed(exited, undefined)),
 				],
 				{ concurrency: "unbounded" },
 			);

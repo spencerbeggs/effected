@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Deferred from "effect/Deferred";
@@ -101,7 +101,7 @@ export const stopChild = (
 		return { escalated: true, status: Option.getOrUndefined(Option.flatten(killed)) };
 	}).pipe(
 		Effect.tap(() => Effect.annotateCurrentSpan(Attr.stopReason, reason)),
-		sealSpan,
+		SpanSeal.seal,
 		Effect.withSpan("effected.commands.deadline.stopChild", { level: "Debug" }),
 	);
 

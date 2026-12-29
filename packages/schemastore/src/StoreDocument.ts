@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as JsonPointer from "effect/JsonPointer";
 import * as JsonSchema from "effect/JsonSchema";
@@ -588,7 +588,7 @@ export class StoreDocument extends Schema.Class<StoreDocument>("StoreDocument")(
 			options: StoreDocumentOptions,
 		): Effect.Effect<StoreDocument, SchemaConversionError | UndeclaredAnnotationKeyError> =>
 			Effect.fromResult(StoreDocument.fromSchemaResult(source, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 
 	/**

@@ -1,4 +1,4 @@
-import { sealSpan } from "@effected/telemetry";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -453,6 +453,6 @@ export class Conformance {
 	static readonly validate = Effect.fn("effected.schema_org.Conformance.validate")(
 		(graph: JsonLdDocument, options?: ConformanceOptions) =>
 			Effect.fromResult(Conformance.validateResult(graph, options)),
-		sealSpan,
+		SpanSeal.seal,
 	);
 }
