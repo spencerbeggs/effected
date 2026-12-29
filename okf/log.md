@@ -31,6 +31,9 @@
 * Updated jsonc
 * Updated npm
 * Updated store
+* Updated @effected/markdown
+* Updated @effected/source
+* Updated @effected/yaml
 
 ## 2026-12-28
 

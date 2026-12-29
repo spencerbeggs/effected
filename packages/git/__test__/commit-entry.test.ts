@@ -36,7 +36,11 @@ describe("the ./commit entry", () => {
 			graph.modules.map((file) => file.slice(SRC.length + 1)),
 			["CommitMessage.ts", "CommitRules.ts", "commit.ts"].sort(),
 		);
-		assert.deepStrictEqual(graph.packages, ["@effected/source", "effect"]);
+		assert.deepStrictEqual(graph.packages, [
+			"@effected/source/EditDistance",
+			"@effected/source/TerminalText",
+			"effect",
+		]);
 		assert.deepStrictEqual(ModuleGraph.nodeImports(graph), []);
 	});
 
@@ -44,7 +48,11 @@ describe("the ./commit entry", () => {
 		const graph = ModuleGraph.walk(join(BUILT, "commit.js"));
 		assert.isTrue(graph.modules.some((file) => file.endsWith("CommitRules.js")));
 		assert.isFalse(graph.modules.some((file) => file.endsWith("index.js") || file.endsWith("Git.js")));
-		assert.deepStrictEqual(graph.packages, ["@effected/source", "effect"]);
+		assert.deepStrictEqual(graph.packages, [
+			"@effected/source/EditDistance",
+			"@effected/source/TerminalText",
+			"effect",
+		]);
 		assert.deepStrictEqual(ModuleGraph.nodeImports(graph), []);
 	});
 

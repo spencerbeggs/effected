@@ -1,4 +1,4 @@
-import { LineSplitter } from "@effected/source";
+import * as LineSplitter from "@effected/source/LineSplitter";
 import * as Stream from "effect/Stream";
 
 /**

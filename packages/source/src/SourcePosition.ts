@@ -7,8 +7,8 @@
  * start of the line, which is LSP's default position encoding and what a
  * JavaScript string index already is, so an astral character such as an emoji
  * occupies two. A line is ended by `\n`, `\r\n` or a bare `\r` unless the
- * {@link LineIndex} that produced the position was built with another
- * {@link (LineBreaks:type)} rule.
+ * {@link LineIndex.LineIndex} that produced the position was built with another
+ * {@link LineIndex.LineBreaks} rule.
  *
  * This is a structural interface, not a class: any `{ line, character }`
  * record satisfies it, so the kit's format packages can return their own

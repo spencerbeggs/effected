@@ -7,7 +7,7 @@
 
 import type { Code } from "@effected/markdown";
 import type * as Lint from "@effected/markdown-lint";
-import { LineEnding } from "@effected/source";
+import * as LineEnding from "@effected/source/LineEnding";
 import { fencedEndLine } from "../internal/code-blocks.js";
 import { flowNodesWithAncestors } from "../internal/containers.js";
 import { contentLine, errorContext, isBlankLine } from "../internal/lines.js";

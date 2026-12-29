@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { TerminalText } from "../src/index.js";
+import * as TerminalText from "../src/TerminalText.js";
 
 const c = (codePoint: number): string => String.fromCodePoint(codePoint);
 
@@ -25,7 +25,7 @@ describe("TerminalText's classes", () => {
 				TerminalText.isBidiControl(codePoint),
 			];
 			if (expected.join() !== actual.join()) assert.deepStrictEqual(actual, expected, codePoint.toString(16));
-			if (TerminalText.isUnsafe(codePoint) !== expected.includes(true)) {
+			if (TerminalText.isUnsafeCodePoint(codePoint) !== expected.includes(true)) {
 				assert.fail(`isUnsafe is wrong for ${codePoint.toString(16)}`);
 			}
 		}
@@ -34,7 +34,7 @@ describe("TerminalText's classes", () => {
 	it("isBlankFiller is the braille blank and the Hangul fillers, none of them unsafe", () => {
 		const fillers = [...everyCodePoint()].filter((codePoint) => TerminalText.isBlankFiller(codePoint));
 		assert.deepStrictEqual(fillers, [0x115f, 0x1160, 0x2800, 0x3164, 0xffa0]);
-		for (const filler of fillers) assert.isFalse(TerminalText.isUnsafe(filler));
+		for (const filler of fillers) assert.isFalse(TerminalText.isUnsafeCodePoint(filler));
 	});
 
 	it("HIDDEN_CONTROLS is every control that is not white space, with and without the u flag", () => {
@@ -59,24 +59,24 @@ describe("TerminalText.replaceUnsafe", () => {
 	it("replaces each unsafe character where it stands and keeps everything else", () => {
 		const text = `${c(0x1b)}[31ma${c(0x202e)}b\t\n${c(0x9b)}${c(0x2028)}${c(0x1f600)}${c(0x2800)}${c(0xd83d)}`;
 		assert.strictEqual(
-			TerminalText.replaceUnsafe(text, name),
+			TerminalText.replaceUnsafeCodePoints(text, name),
 			`<1b>[31ma<202e>b<9><a><9b><2028>${c(0x1f600)}${c(0x2800)}${c(0xd83d)}`,
 		);
 		assert.strictEqual(
-			TerminalText.replaceUnsafe(text, () => ""),
+			TerminalText.replaceUnsafeCodePoints(text, () => ""),
 			`[31mab${c(0x1f600)}${c(0x2800)}${c(0xd83d)}`,
 		);
 	});
 
 	it("returns safe text as given", () => {
 		for (const text of ["", "plain", `caf${c(0xe9)} ${c(0x200d)}`]) {
-			assert.strictEqual(TerminalText.replaceUnsafe(text, name), text);
+			assert.strictEqual(TerminalText.replaceUnsafeCodePoints(text, name), text);
 		}
 	});
 
 	it("does not read what it wrote again", () => {
 		assert.strictEqual(
-			TerminalText.replaceUnsafe(c(7), () => c(7)),
+			TerminalText.replaceUnsafeCodePoints(c(7), () => c(7)),
 			c(7),
 		);
 	});

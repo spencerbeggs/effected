@@ -12,8 +12,8 @@
 // is `@effected/source`'s `SourceDiagnostic`, the shape every kit format
 // package's diagnostic satisfies.
 
-import type { SourceIndex } from "@effected/source";
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
+import type * as SourceIndex from "@effected/source/SourceIndex";
 import * as Schema from "effect/Schema";
 import {
 	YAML_COMPOSE_ERROR_CODES,
@@ -178,7 +178,7 @@ export class YamlDiagnostic extends Schema.Class<YamlDiagnostic>("YamlDiagnostic
 	 */
 	static fromRaw(
 		raw: { readonly code: YamlErrorCode; readonly message: string; readonly offset: number; readonly length: number },
-		text: string | SourceIndex,
+		text: string | SourceIndex.SourceIndex,
 	): YamlDiagnostic {
 		const index = typeof text === "string" ? LineIndex.make(text) : text;
 		const { line, character } = index.positionAt(raw.offset);
@@ -200,8 +200,8 @@ export class YamlDiagnostic extends Schema.Class<YamlDiagnostic>("YamlDiagnostic
  *
  * @internal
  */
-export const lazyLineIndex = (text: string): (() => SourceIndex) => {
-	let index: SourceIndex | undefined;
+export const lazyLineIndex = (text: string): (() => SourceIndex.SourceIndex) => {
+	let index: SourceIndex.SourceIndex | undefined;
 	return () => {
 		index ??= LineIndex.make(text);
 		return index;

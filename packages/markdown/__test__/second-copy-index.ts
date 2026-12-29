@@ -1,6 +1,6 @@
 // A `LineIndex` stand-in from a second installed copy of `@effected/source`,
 // for the type-level interop tests. Same public surface, its own `private`
-// members, so it is NOT assignable to this copy's `LineIndex` class.
+// members, so it is NOT assignable to this copy's `LineIndex.LineIndex` class.
 
 import type { LineBreaks, SourceLocation, SourcePosition, SourceRange, SourceSpan } from "../src/index.js";
 import { LineIndex } from "../src/index.js";
@@ -11,7 +11,7 @@ import { LineIndex } from "../src/index.js";
  * the two classes incompatible.
  */
 export class SecondCopyLineIndex {
-	private constructor(private readonly starts: LineIndex) {}
+	private constructor(private readonly starts: LineIndex.LineIndex) {}
 	static make(text: string): SecondCopyLineIndex {
 		return new SecondCopyLineIndex(LineIndex.make(text));
 	}

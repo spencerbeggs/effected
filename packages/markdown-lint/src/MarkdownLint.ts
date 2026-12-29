@@ -4,7 +4,7 @@
 
 import type { MarkdownDialect, MarkdownDocument } from "@effected/markdown";
 import { MarkdownEdit } from "@effected/markdown";
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

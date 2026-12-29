@@ -9,7 +9,7 @@
 import { Buffer } from "node:buffer";
 import * as NFS from "node:fs";
 import type * as Jsonl from "@effected/jsonl";
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";

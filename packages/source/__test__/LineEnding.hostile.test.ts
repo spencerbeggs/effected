@@ -3,7 +3,7 @@
 
 import { describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
-import { LineEnding } from "../src/index.js";
+import * as LineEnding from "../src/LineEnding.js";
 
 describe("LineEnding on text that is all line breaks", () => {
 	it("is linear in the breaks", () => {

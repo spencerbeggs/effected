@@ -3,7 +3,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Option, Path, Schema } from "effect";
 import { ConfigCodecError } from "../src/ConfigCodec.js";

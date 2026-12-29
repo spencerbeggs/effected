@@ -12,7 +12,7 @@
 // Leaf module: imports no module of this package, only `@effected/source`, which
 // depends on nothing.
 
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 
 /** Columns of indentation that open an indented code block. */
 export const CODE_INDENT = 4;

@@ -25,7 +25,7 @@
 
 import type { JsoncPath } from "@effected/jsonc";
 import { JsoncEdit, JsoncModifier } from "@effected/jsonc";
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
@@ -359,7 +359,7 @@ export class PackageJsonFormat {
 					stripEmpty: options?.stripEmpty ?? false,
 					newline: options?.newline ?? true,
 				}),
-				bom,
+				{ bom },
 			),
 		);
 	}

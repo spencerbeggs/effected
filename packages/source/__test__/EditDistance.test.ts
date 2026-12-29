@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { EditDistance } from "../src/index.js";
+import * as EditDistance from "../src/EditDistance.js";
 
 describe("EditDistance.between", () => {
 	const cases: ReadonlyArray<readonly [string, string, number]> = [

@@ -7,7 +7,7 @@
 
 import * as AtomicFile from "@effected/files/AtomicFile";
 import type { JsoncPath } from "@effected/jsonc";
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -415,7 +415,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 			) {
 				const { links, confineTo, ...format } = options ?? {};
 				const preserved = yield* withPreservedSource(target, format);
-				yield* writeText(target, ByteOrderMark.restore(pkg.toJsonString(preserved.format), preserved.bom), {
+				yield* writeText(target, ByteOrderMark.restore(pkg.toJsonString(preserved.format), { bom: preserved.bom }), {
 					...(links !== undefined && { links }),
 					...(confineTo !== undefined && { confineTo }),
 				});
@@ -432,10 +432,14 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 			) {
 				const { links, confineTo, ...format } = options ?? {};
 				const preserved = yield* withPreservedSource(target, format);
-				yield* writeText(target, ByteOrderMark.restore(manifest.toJsonString(preserved.format), preserved.bom), {
-					...(links !== undefined && { links }),
-					...(confineTo !== undefined && { confineTo }),
-				});
+				yield* writeText(
+					target,
+					ByteOrderMark.restore(manifest.toJsonString(preserved.format), { bom: preserved.bom }),
+					{
+						...(links !== undefined && { links }),
+						...(confineTo !== undefined && { confineTo }),
+					},
+				);
 			}, SpanSeal.seal);
 
 			const modify = Effect.fn("effected.package_json.PackageJsonFile.modify")(function* (
@@ -459,7 +463,7 @@ export class PackageJsonFile extends Context.Service<PackageJsonFile, PackageJso
 				// A no-op edit set leaves the bytes alone entirely — no write, no
 				// mtime churn.
 				if (text !== source) {
-					yield* writeText(target, ByteOrderMark.restore(text, bom), writeOptions);
+					yield* writeText(target, ByteOrderMark.restore(text, { bom }), writeOptions);
 				}
 				return text;
 			}, SpanSeal.seal);

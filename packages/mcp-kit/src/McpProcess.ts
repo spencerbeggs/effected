@@ -1,4 +1,4 @@
-import type { LineOverflow } from "@effected/source";
+import type * as LineSplitter from "@effected/source/LineSplitter";
 import { McpProtocol } from "effect/ai";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -288,7 +288,7 @@ export class McpProcess {
 			);
 
 			// Bounded: a line past core's stdio frame cap is queued as an overflow, never held whole.
-			const lines = yield* Queue.unbounded<string | LineOverflow, Cause.Done>();
+			const lines = yield* Queue.unbounded<string | LineSplitter.LineOverflow, Cause.Done>();
 			// The transcript is kept before the line splitter, so it holds every byte, a line the readers drop included.
 			const stdoutText = yield* Ref.make("");
 			const stdoutDone = yield* Deferred.make<void>();

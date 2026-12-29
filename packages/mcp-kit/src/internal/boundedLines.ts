@@ -1,8 +1,7 @@
 // The test clients' stdout lines: `@effected/source`'s bounded splitter over decoded text, in place of core's
 // `Stream.splitLines`, which holds a line until its break arrives however long it grows. A line past the cap is a frame
 // no MCP peer reads, so it is reported once and dropped rather than cut.
-import type { LineOverflow } from "@effected/source";
-import { LineSplitter } from "@effected/source";
+import * as LineSplitter from "@effected/source/LineSplitter";
 import * as Stream from "effect/Stream";
 import { ToolFailure } from "../ToolFailure.js";
 import { MAX_FRAME_LENGTH } from "./StdinFrames.js";
@@ -16,7 +15,7 @@ export const OVERFLOW_HEAD = 200;
  */
 export const splitLines =
 	(limit: number = MAX_FRAME_LENGTH) =>
-	<E, R>(self: Stream.Stream<string, E, R>): Stream.Stream<string | LineOverflow, E, R> =>
+	<E, R>(self: Stream.Stream<string, E, R>): Stream.Stream<string | LineSplitter.LineOverflow, E, R> =>
 		Stream.mapAccum(
 			self,
 			() => LineSplitter.text({ limit, overflow: "drop", head: OVERFLOW_HEAD }),
@@ -25,8 +24,9 @@ export const splitLines =
 		);
 
 /** Whether a split element is an overflow rather than a line. */
-export const isOverflow = (element: string | LineOverflow): element is LineOverflow => typeof element !== "string";
+export const isOverflow = (element: string | LineSplitter.LineOverflow): element is LineSplitter.LineOverflow =>
+	typeof element !== "string";
 
 /** The sentence a test client reports an overflow with. */
-export const overflowMessage = (overflow: LineOverflow): string =>
+export const overflowMessage = (overflow: LineSplitter.LineOverflow): string =>
 	`the server wrote a stdout line longer than ${overflow.limit} UTF-16 code units, which no MCP peer reads as a frame; it began: ${ToolFailure.truncate(overflow.head)}`;

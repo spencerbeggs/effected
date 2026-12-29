@@ -1,4 +1,4 @@
-import { LineSplitter } from "@effected/source";
+import * as LineSplitter from "@effected/source/LineSplitter";
 import { McpSchema } from "effect/ai";
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

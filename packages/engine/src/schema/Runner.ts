@@ -38,7 +38,8 @@ import {
 	SchemaPipeline,
 	SchemaVersioning,
 } from "@effected/schemastore";
-import { ByteOrderMark, LineDiff } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as LineDiff from "@effected/source/LineDiff";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

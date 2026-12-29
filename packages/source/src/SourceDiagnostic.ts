@@ -9,7 +9,7 @@ import type { SourceRange } from "./SourceRange.js";
  * @remarks
  * The positional core of every kit diagnostic. `JsoncParseErrorDetail`
  * satisfies it, and so do `YamlDiagnostic`, `TomlDiagnostic`,
- * `MarkdownDiagnostic` and `YamlToken`. {@link LineIndex.locationOf} builds
+ * `MarkdownDiagnostic` and `YamlToken`. {@link LineIndex.LineIndex.locationOf} builds
  * one from a range.
  *
  * @public

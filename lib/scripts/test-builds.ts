@@ -66,6 +66,8 @@ export const READS_OWN_BUILD = [
 	"@effected/pnpm",
 	"@effected/pnpm-plugin-effected",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/source",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/telemetry",
 	// Its schema-entry test walks the built ./schema graph: the workerd entry must reach `effect` alone.
 	"@effected/workspaces",

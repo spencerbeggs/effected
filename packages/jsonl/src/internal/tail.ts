@@ -14,7 +14,7 @@
 // Every offset in and out of this module is LOGICAL — post-BOM — except where a
 // name says physical.
 
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";

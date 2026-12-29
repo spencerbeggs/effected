@@ -3,8 +3,7 @@
 // `LineSplitter.hostile.test.ts` how it grows.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { ChunkSplitter } from "../src/index.js";
-import { LineSplitter } from "../src/index.js";
+import * as LineSplitter from "../src/LineSplitter.js";
 
 const encoder = new TextEncoder();
 const BOM = String.fromCodePoint(0xfeff);
@@ -12,7 +11,10 @@ const FACE = String.fromCodePoint(0x1f600);
 const [HIGH, LOW] = [FACE.charAt(0), FACE.charAt(1)];
 const REPLACEMENT = String.fromCodePoint(0xfffd);
 
-const drain = <Chunk, Line>(splitter: ChunkSplitter<Chunk, Line>, chunks: Iterable<Chunk>): Array<Line> => {
+const drain = <Chunk, Line>(
+	splitter: LineSplitter.ChunkSplitter<Chunk, Line>,
+	chunks: Iterable<Chunk>,
+): Array<Line> => {
 	const out: Array<Line> = [];
 	for (const chunk of chunks) out.push(...splitter.push(chunk));
 	out.push(...splitter.flush());

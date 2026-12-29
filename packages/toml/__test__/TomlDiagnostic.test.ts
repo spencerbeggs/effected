@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { SourceDiagnostic, SourceLocation } from "@effected/source";
+import type * as SourceDiagnostic from "@effected/source/SourceDiagnostic";
 import {
 	RawTomlError,
 	TOML_LEX_ERROR_CODES,
@@ -60,10 +60,10 @@ describe("TomlDiagnostic", () => {
 	});
 	it("satisfies @effected/source's SourceDiagnostic and SourceLocation structurally", () => {
 		const d = TomlDiagnostic.fromRaw("a = ", { code: "ExpectedValue", message: "m", offset: 4, length: 0 });
-		const diagnostic: SourceDiagnostic<TomlErrorCode> = d;
-		const location: SourceLocation = d;
+		const diagnostic: SourceDiagnostic.SourceDiagnostic<TomlErrorCode> = d;
+		const location: SourceDiagnostic.SourceLocation = d;
 		// @ts-expect-error -- the code union is closed: a foreign code is not a TomlErrorCode.
-		const foreign: SourceDiagnostic<"NotATomlCode"> = d;
+		const foreign: SourceDiagnostic.SourceDiagnostic<"NotATomlCode"> = d;
 		assert.strictEqual(diagnostic.code, "ExpectedValue");
 		assert.strictEqual(location.character, 4);
 		assert.isDefined(foreign);

@@ -35,7 +35,11 @@ describe("the built module graph", () => {
 	it("keeps the root entry off every frontmatter engine: it reaches @effected/source, @effected/telemetry and effect only", () => {
 		const reached = packagesReachedFrom(join(BUILT, "index.js"));
 		assert.include(reached, "effect", "the control: the root graph was walked");
-		assert.deepStrictEqual(kitPackages(reached), ["@effected/source", "@effected/telemetry/SpanSeal"]);
+		assert.deepStrictEqual(kitPackages(reached), [
+			"@effected/source/ByteOrderMark",
+			"@effected/source/LineIndex",
+			"@effected/telemetry/SpanSeal",
+		]);
 		for (const engine of ENGINES) assert.notInclude(reached, engine, engine);
 	});
 

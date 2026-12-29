@@ -17,7 +17,8 @@
 // tagged TomlModificationError. The dependency edge runs facade → engine
 // only.
 
-import { ByteOrderMark, LineEnding } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as LineEnding from "@effected/source/LineEnding";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";

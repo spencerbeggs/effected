@@ -235,7 +235,7 @@ describe("bundle reachability", () => {
 			[...reachableBareImports("ActionLogger.ts")].filter((name) => name.startsWith("@effected/")).sort(),
 			[
 				"@effected/github-commands",
-				"@effected/source",
+				"@effected/source/LineSplitter",
 				"@effected/telemetry/CauseMessage",
 				"@effected/telemetry/SpawnMetrics",
 			],
@@ -259,7 +259,7 @@ describe("bundle reachability", () => {
 			"@effect/platform-node/NodeCrypto",
 			"@effect/platform-node/NodeServices",
 			"@effected/github-commands",
-			"@effected/source",
+			"@effected/source/LineSplitter",
 			"@effected/telemetry/CauseMessage",
 			"@effected/telemetry/SpawnMetrics",
 			"effect",

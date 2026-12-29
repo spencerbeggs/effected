@@ -2,7 +2,7 @@
 // `Stream.splitLines`, which holds a line until its break arrives however long it grows. The bytes are counted before
 // decoding, as the collected `Run` members count `maxOutputBytes`, and an over-long line fails typed, as an overflow
 // there does.
-import { LineSplitter } from "@effected/source";
+import * as LineSplitter from "@effected/source/LineSplitter";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { OutputTooLarge } from "./capture.js";

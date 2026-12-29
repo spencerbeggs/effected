@@ -6,7 +6,7 @@
 // data on `errors`/`warnings` while fatal ones fail `parse`/`parseAll` with a
 // typed `YamlParseError`.
 
-import type { SourceIndex } from "@effected/source";
+import type * as SourceIndex from "@effected/source/SourceIndex";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -370,7 +370,7 @@ const toStringifyInput = (options?: YamlStringifyOptions) =>
  *
  * @internal
  */
-export function documentFromRaw(raw: RawYamlDocument, index: () => SourceIndex): YamlDocument {
+export function documentFromRaw(raw: RawYamlDocument, index: () => SourceIndex.SourceIndex): YamlDocument {
 	return fromRawDocument(raw, index);
 }
 
@@ -379,7 +379,7 @@ export function documentFromRaw(raw: RawYamlDocument, index: () => SourceIndex):
  * parse's one lazily built line index (`lazyLineIndex`), shared by every
  * document of a stream and built only when a diagnostic needs it.
  */
-function fromRawDocument(raw: RawYamlDocument, index: () => SourceIndex): YamlDocument {
+function fromRawDocument(raw: RawYamlDocument, index: () => SourceIndex.SourceIndex): YamlDocument {
 	return new YamlDocument({
 		contents: raw.contents,
 		errors: raw.errors.map((e) => YamlDiagnostic.fromRaw(e, index())),

@@ -5,31 +5,64 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `ByteOrderMark` | Class | The UTF-8 byte-order mark: U+FEFF at the start of a string, `EF BB BF` at the start of bytes. | detect, strip or restore a UTF-8 byte order mark, BOM, U+FEFF, text or bytes |
-| `ByteOrderMarkSplit` | Interface | A text taken apart by `ByteOrderMark.split` or `ByteOrderMark.splitBytes`. | |
-| `ChunkSplitter` | Interface | A splitter's state across the chunks of one stream. It is mutable: make one per stream. | |
-| `DocumentLineEnding` | TypeAlias | A line ending a document can be written with. | |
-| `EditDistance` | Class | Edit distance and "did you mean" as plain functions: no Effect, no IO. | edit distance between two strings, levenshtein, did you mean suggestions, nearest candidate, typo hint |
-| `EditDistanceSuggestOptions` | Interface | Options for `EditDistance.suggest`. | |
-| `LineBreaks` | TypeAlias | Which characters end a line, for `LineIndex.make`. | |
-| `LineDiff` | Class | Line diffs as plain values: no Effect, no JSON, no colour. | diff two texts line by line, hunks with context, plain values, unified diff |
-| `LineDiffHunk` | Interface | A run of changes with its surrounding context. | |
-| `LineDiffLine` | Interface | One line of a hunk. | |
-| `LineDiffOptions` | Interface | Options for `LineDiff.compute`. | |
-| `LineEnding` | Class | The line ending of a whole document. A break is CRLF, LF or a bare CR; a CRLF pair is one break, never a CR and an LF. U+2028 and U+2029 are not breaks. | detect a document's line ending, CRLF or LF, normalize or convert line breaks, EOL |
-| `LineIndex` | Class | A line table over one source text, built once and queried many times: offset to `{ line, character }` and back, the number of lines, and where each line starts and ends. | convert offset to line and character, lsp position, count lines, line start end |
-| `LineIndexOptions` | Interface | Options for `LineIndex.make`. | |
-| `LineNotUtf8` | Interface | A line of bytes that is not UTF-8, in the place of the line itself. Only a splitter made with `LineSplitterStrictOptions.invalidUtf8` emits one. | |
-| `LineOverflow` | Interface | A line that outgrew the limit, in the place of the line itself. Emitted once, as soon as the line passes the limit, so a stream that never ends its line is reported without waiting for the break. | |
-| `LineSplitter` | Class | Splits the chunks of a stream into lines without ever holding more than a limit for the line not yet ended, whatever the stream carries. | split a stream of text or bytes into lines, bounded line length, max line bytes, truncate or drop a long line |
-| `LineSplitterOptions` | Interface | What every `LineSplitter` takes. | |
-| `LineSplitterReportOptions` | Interface | The options of a splitter that reports a line over the limit instead of passing any of it on. | |
-| `LineSplitterStrictOptions` | Interface | `LineSplitterReportOptions` for a splitter over bytes that also reports a line that is not UTF-8. | |
-| `LineSplitterTruncateOptions` | Interface | The options of a splitter that cuts a line over the limit into pieces and loses nothing. | |
-| `SourceDiagnostic` | Interface | A diagnostic about a source text: a machine-readable `code`, a human-readable `message`, and its `SourceLocation`. | |
-| `SourceIndex` | Interface | The public surface of a line index, as a structural interface: what `LineIndex` answers, with nothing that ties a value to one copy of this package. | |
-| `SourceLocation` | Interface | Where something sits in a source text, said both ways: the `SourceRange` (`offset`, `length`) and the `SourcePosition` of its start (`line`, `character`, zero-based). | |
-| `SourcePosition` | Interface | A zero-based line and character in a source text, the shape of an LSP `Position`. | |
-| `SourceRange` | Interface | A span of a source text as a start offset and a length, both in UTF-16 code units: the characters `[offset, offset + length)`. | |
-| `SourceSpan` | Interface | A span of a source text as two `SourcePosition`s, the shape of an LSP `Range`. `end` is exclusive. | |
-| `TerminalText` | Class | Which code points of a text someone else wrote can act on a terminal or change the order a reader sees, and the two operations a caller builds its own escaping from. | escape control and bidi characters in untrusted text, terminal-safe text, control character class, json escape |
+| `ByteOrderMark` | Namespace | The UTF-8 byte-order mark: U+FEFF at the start of a string, `EF BB BF` at the start of bytes. | detect, strip or restore a UTF-8 byte order mark, BOM, U+FEFF, text or bytes |
+| `ByteOrderMark.RestoreOptions` | Interface | Options for `ByteOrderMark.restore`. A `ByteOrderMark.Split` satisfies it. | |
+| `ByteOrderMark.Split` | Interface | A text taken apart by `ByteOrderMark.split` or `ByteOrderMark.splitBytes`. | |
+| `ByteOrderMark.byteLength` | Variable | How many bytes the mark takes in UTF-8. | |
+| `ByteOrderMark.detect` | Function | Whether `text` starts with the mark. | |
+| `ByteOrderMark.detectBytes` | Function | Whether `bytes` start with the mark. | |
+| `ByteOrderMark.restore` | Function | `text` with a mark in front when `options.bom` is true, and `text` itself otherwise. It does not look at `text`, so the two halves of a `split` always give back the original. Pass only a text whose mark was removed: `AtomicFile.readText` in `@effected/files` keeps the mark in its `text`, so `split` that text first, or the result has two marks. | |
+| `ByteOrderMark.split` | Function | Whether `text` started with the mark, and what follows it. `ByteOrderMark.restore` undoes this. | |
+| `ByteOrderMark.splitBytes` | Function | `bytes` decoded as UTF-8, taken apart as `split` takes a text apart. A byte sequence that is not UTF-8 decodes as U+FFFD. Read a file as bytes and split it here: a decoder that drops the mark, such as a default `TextDecoder`, leaves nothing to report. | |
+| `ByteOrderMark.strip` | Function | `text` without its mark, or `text` itself when it has none. | |
+| `ByteOrderMark.stripBytes` | Function | `bytes` without their mark, as a view of the same memory and not a copy, or `bytes` itself when there is none. | |
+| `EditDistance` | Namespace | Edit distance and "did you mean" as plain functions: no Effect, no IO. | edit distance between two strings, levenshtein, did you mean suggestions, nearest candidate, typo hint |
+| `EditDistance.SuggestOptions` | Interface | Options for `EditDistance.suggest`. | |
+| `EditDistance.between` | Function | The Levenshtein distance between `a` and `b`. | |
+| `EditDistance.suggest` | Function | The candidates nearest to `input`, for a "did you mean" hint: those at the smallest edit distance found, up to the maximum (two edits by default), in the order given, each once. No candidate that close is `[]`. | |
+| `LineDiff` | Namespace | Line diffs as plain values: no Effect, no JSON, no colour. | diff two texts line by line, hunks with context, plain values, unified diff |
+| `LineDiff.Hunk` | Interface | A run of changes with its surrounding context. | |
+| `LineDiff.Line` | Interface | One line of a hunk. | |
+| `LineDiff.Options` | Interface | Options for `LineDiff.compute`. | |
+| `LineDiff.compute` | Function | The hunks turning `before` into `after`; empty when they are equal. | |
+| `LineDiff.unified` | Function | Git-style unified text for `hunks`; empty hunks give an empty string. | |
+| `LineEnding` | Namespace | The line ending of a whole document. A break is CRLF, LF or a bare CR; a CRLF pair is one break, never a CR and an LF. U+2028 and U+2029 are not breaks. | detect a document's line ending, CRLF or LF, normalize or convert line breaks, EOL |
+| `LineEnding.DocumentLineEnding` | TypeAlias | A line ending a document can be written with. | |
+| `LineEnding.apply` | Function | `text` with every break as `ending`. | |
+| `LineEnding.detect` | Function | The most common break in `text`: a tie goes to LF, then CRLF, and a text with no break is LF. | |
+| `LineEnding.normalize` | Function | `text` with every break as `\\n`. | |
+| `LineIndex` | Namespace | A line table over one text: offset to line and character, and back. | convert offset to line and character, lsp position, count lines, line start end |
+| `LineIndex.LineBreaks` | TypeAlias | Which characters end a line, for `LineIndex.make`. | |
+| `LineIndex.LineIndex` | Class | A line table over one source text, built once and queried many times: offset to `{ line, character }` and back, the number of lines, and where each line starts and ends. | |
+| `LineIndex.MakeOptions` | Interface | Options for `LineIndex.make`. | |
+| `LineIndex.make` | Function | Build the line table for `text` with one forward scan. | |
+| `LineSplitter` | Namespace | Splits the chunks of a stream into lines without ever holding more than a limit for the line not yet ended, whatever the stream carries. | split a stream of text or bytes into lines, bounded line length, max line bytes, truncate or drop a long line |
+| `LineSplitter.ChunkSplitter` | Interface | A splitter's state across the chunks of one stream. It is mutable: make one per stream. | |
+| `LineSplitter.LineNotUtf8` | Interface | A line of bytes that is not UTF-8, in the place of the line itself. Only a splitter made with `StrictOptions.invalidUtf8` emits one. | |
+| `LineSplitter.LineOverflow` | Interface | A line that outgrew the limit, in the place of the line itself. Emitted once, as soon as the line passes the limit, so a stream that never ends its line is reported without waiting for the break. | |
+| `LineSplitter.Options` | Interface | What every `LineSplitter` takes. | |
+| `LineSplitter.ReportOptions` | Interface | The options of a splitter that reports a line over the limit instead of passing any of it on. | |
+| `LineSplitter.StrictOptions` | Interface | `ReportOptions` for a splitter over bytes that also reports a line that is not UTF-8. | |
+| `LineSplitter.TruncateOptions` | Interface | The options of a splitter that cuts a line over the limit into pieces and loses nothing. | |
+| `LineSplitter.bytes` | Function | A splitter over UTF-8 bytes that cuts a long line into pieces. | |
+| `LineSplitter.text` | Function | A splitter over decoded text that cuts a long line into pieces. | |
+| `SourceDiagnostic` | Namespace | The shape of a diagnostic about a source text, and of its location. | |
+| `SourceDiagnostic.SourceDiagnostic` | Interface | A diagnostic about a source text: a machine-readable `code`, a human-readable `message`, and its `SourceLocation`. | |
+| `SourceDiagnostic.SourceLocation` | Interface | Where something sits in a source text, said both ways: the `SourceRange` (`offset`, `length`) and the `SourcePosition` of its start (`line`, `character`, zero-based). | |
+| `SourceIndex` | Namespace | The public surface of a line index, as a structural interface. | |
+| `SourceIndex.SourceIndex` | Interface | The public surface of a line index, as a structural interface: what `LineIndex.LineIndex` answers, with nothing that ties a value to one copy of this package. | |
+| `SourcePosition` | Namespace | A zero-based line and character, the shape of an LSP `Position`. | |
+| `SourcePosition.SourcePosition` | Interface | A zero-based line and character in a source text, the shape of an LSP `Position`. | |
+| `SourceRange` | Namespace | A start offset and a length in UTF-16 code units. | |
+| `SourceRange.SourceRange` | Interface | A span of a source text as a start offset and a length, both in UTF-16 code units: the characters `[offset, offset + length)`. | |
+| `SourceSpan` | Namespace | Two positions, the shape of an LSP `Range`. | |
+| `SourceSpan.SourceSpan` | Interface | A span of a source text as two `SourcePosition`s, the shape of an LSP `Range`. `end` is exclusive. | |
+| `TerminalText` | Namespace | Which code points of a text someone else wrote can act on a terminal or change the order a reader sees, and the two operations a caller builds its own escaping from. | escape control and bidi characters in untrusted text, terminal-safe text, control character class, json escape |
+| `TerminalText.HIDDEN_CONTROLS` | Variable | The controls that are not white space, as the body of a regular-expression character class: C0 without tab, line feed, vertical tab, form feed and carriage return, then DEL, then C1 without next line U+0085. | |
+| `TerminalText.isBidiControl` | Function | Whether a code point is a bidirectional control, by Unicode's `Bidi_Control` property: the Arabic letter mark U+061C, the left-to-right and right-to-left marks U+200E and U+200F, the embeddings and overrides U+202A to U+202E, and the isolates U+2066 to U+2069. | |
+| `TerminalText.isBlankFiller` | Function | Whether a code point draws an empty cell without being white space: the braille blank U+2800 and the Hangul fillers U+3164, U+115F, U+1160 and U+FFA0. | |
+| `TerminalText.isControl` | Function | Whether a code point is a control character: C0 (U+0000 to U+001F), DEL (U+007F) or C1 (U+0080 to U+009F). Tab, line feed and carriage return are controls. | |
+| `TerminalText.isLineSeparator` | Function | Whether a code point is the line separator U+2028 or the paragraph separator U+2029, which end a line without being control characters. | |
+| `TerminalText.isUnsafeCodePoint` | Function | Whether a code point may not reach a terminal as itself from text someone else wrote: a control character, a line or paragraph separator, or a bidirectional control. Tab and line feed are among them. | |
+| `TerminalText.jsonEscape` | Function | `text` with every UTF-16 code unit spelled as JSON spells one, a backslash, `u` and four lowercase hexadecimal digits, so a character outside the BMP is a surrogate pair of escapes. Inside a JSON string it decodes to `text`. | |
+| `TerminalText.replaceUnsafeCodePoints` | Function | `text` with each character `isUnsafeCodePoint` names replaced, and everything else exactly as given. | |

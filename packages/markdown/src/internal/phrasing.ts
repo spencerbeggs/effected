@@ -19,7 +19,7 @@
 // Throws the raw `GuardExceeded` carrier on a hardening trip (the inline
 // pass's delimiter/bracket stacks); the facade materializes the typed error.
 
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
 import type { Definition, PhrasingContent, Position } from "../MarkdownNode.js";
 import { Position as PositionClass } from "../MarkdownNode.js";
 import type { RawInlineSegment } from "./blockTypes.js";

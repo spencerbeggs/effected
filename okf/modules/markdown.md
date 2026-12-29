@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T02:13:09Z
 x-okfit-integrity:
   generated:
-    body: cf0de4db8f054517
+    body: 7477bac5ccb50696
 ---
 
 # `@effected/markdown`
@@ -383,8 +383,8 @@ terminator, where the root's end point sits. The old one-based
   the nominal `LineIndex` class: the parse's own for a parsed document,
   built once on first access for one constructed with `make`, kept in a
   module `WeakMap` so it is no part of the schema, equality or encoding. The
-  entry point re-exports `@effected/source`'s surface (`LineIndex`,
-  `SourceIndex` and the position shapes), so a consumer converting offsets to LSP positions and
+  entry point re-exports `@effected/source`'s surface (the `LineIndex`
+  namespace, whose class is `LineIndex.LineIndex`, `SourceIndex` and the position shapes), so a consumer converting offsets to LSP positions and
   back needs no second dependency, and `LineIndex.make(text)` gives the same
   answers with no document.
 

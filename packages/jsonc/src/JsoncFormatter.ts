@@ -6,7 +6,7 @@
 // symmetric. Both statics are pure and total: computing edits never fails, so
 // there is no `Effect` wrapper.
 
-import { LineEnding } from "@effected/source";
+import * as LineEnding from "@effected/source/LineEnding";
 import type { SyntaxKind } from "./internal/scanner.js";
 import { createScanner, isLineBreak } from "./internal/scanner.js";
 import type { JsoncFormattingOptionsLike, JsoncRange } from "./JsoncEdit.js";

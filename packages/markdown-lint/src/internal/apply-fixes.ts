@@ -4,7 +4,8 @@
 // markdownlint's order by each finding's `fixInfo` and applying the chosen
 // edits to the text.
 
-import { ByteOrderMark, LineEnding } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as LineEnding from "@effected/source/LineEnding";
 import * as Option from "effect/Option";
 import type { LintDiagnostic } from "../LintDiagnostic.js";
 import { PositionMapping } from "../PositionMapping.js";

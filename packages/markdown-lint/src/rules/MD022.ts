@@ -6,7 +6,7 @@
 
 import type { Heading } from "@effected/markdown";
 import type * as Lint from "@effected/markdown-lint";
-import { LineEnding } from "@effected/source";
+import * as LineEnding from "@effected/source/LineEnding";
 import { blockQuotePrefixText, flowNodes } from "../internal/containers.js";
 import { headingNodes } from "../internal/headings.js";
 import { contentLine, firstContentLine, isBlankLine } from "../internal/lines.js";

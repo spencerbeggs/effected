@@ -6,8 +6,8 @@
 // bare-tree entry points agree exactly on what is a typed failure and what is
 // a defect.
 
-import type { SourceIndex } from "@effected/source";
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
+import type * as SourceIndex from "@effected/source/SourceIndex";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -261,7 +261,7 @@ const selectorPredicate = (
  * field: the index is derived from `source`, so it is no part of the
  * document's schema, its equality or its encoded form.
  */
-const lineIndexes = new WeakMap<MarkdownDocument, SourceIndex>();
+const lineIndexes = new WeakMap<MarkdownDocument, SourceIndex.SourceIndex>();
 
 /** Each document's heading slugs, computed at most once. A side table, as the line index is. */
 const headingSlugs = new WeakMap<MarkdownDocument, ReadonlyArray<string>>();
@@ -447,7 +447,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * }
 	 * ```
 	 */
-	get lineIndex(): SourceIndex {
+	get lineIndex(): SourceIndex.SourceIndex {
 		const cached = lineIndexes.get(this);
 		if (cached !== undefined) return cached;
 		const index = LineIndex.make(this.source);

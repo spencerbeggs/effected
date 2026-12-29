@@ -28,7 +28,7 @@
 // Imports node classes from `../MarkdownNode.js` (the sanctioned exception to
 // the cycle firewall) and nothing else public.
 
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
 import type { Definition } from "../MarkdownNode.js";
 import { Frontmatter, Position, Root } from "../MarkdownNode.js";
 import type { MarkdownDialect } from "./blockRegistry.js";
@@ -103,12 +103,12 @@ export interface BlockPassResult {
 	 * materializes diagnostics against it and hands it to the document, so
 	 * nothing downstream rescans the text.
 	 */
-	readonly lineIndex: LineIndex;
+	readonly lineIndex: LineIndex.LineIndex;
 }
 
 class BlockParser implements BlockScanner {
 	private readonly lines: ReadonlyArray<SourceLine>;
-	private readonly lineIndex: LineIndex;
+	private readonly lineIndex: LineIndex.LineIndex;
 	private readonly dialect: BlockDialect;
 	/**
 	 * The dialect's NAME, kept alongside its block tables because the inline

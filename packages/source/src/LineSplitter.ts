@@ -1,10 +1,35 @@
 /**
- * A bounded line splitter over the chunks of a stream, as a plain state machine.
+ * Splits the chunks of a stream into lines without ever holding more than a limit for the line not yet ended,
+ * whatever the stream carries.
+ *
+ * @remarks
+ * A line has no length until its break arrives, so a splitter with no bound holds whatever a child process or a peer
+ * chooses to send. This one takes the bound and what to do with a line past it: `"fail"`, `"drop"` or `"truncate"`.
+ *
+ * It is a push machine with no stream library behind it: {@link ChunkSplitter.push} each chunk, then
+ * {@link ChunkSplitter.flush} at the end. Where the chunks fall never changes a line: a break, a character and a
+ * byte-order mark split across two chunks each read as they would whole. An empty line is a line, and a stream that
+ * ends in a break has no empty line after it.
+ *
+ * {@link LineSplitter.(text:1) | LineSplitter.text} takes text that is already decoded and counts UTF-16 code units.
+ * {@link LineSplitter.(bytes:1) | LineSplitter.bytes} takes UTF-8, counts bytes, and decodes each line whole.
+ *
+ * In an Effect `Stream`, one splitter is the state of a `Stream.mapAccum`, and `flush` its `onHalt`.
+ *
+ * @example
+ * ```ts
+ * import { LineSplitter } from "@effected/source";
+ *
+ * const splitter = LineSplitter.text({ limit: 8, overflow: "truncate", continuation: "> " });
+ * splitter.push("one\r"); // ["one"]
+ * splitter.push("\ntwo, then"); // ["two, the"]
+ * splitter.flush(); // ["> n"]
+ * ```
  *
  * @packageDocumentation
  */
 
-import { ByteOrderMark } from "./ByteOrderMark.js";
+import * as ByteOrderMark from "./ByteOrderMark.js";
 import type { LineBreaks } from "./LineIndex.js";
 
 /**
@@ -17,7 +42,7 @@ export interface LineOverflow {
 	/** The discriminant, to tell it from a line, which is a string. */
 	readonly _tag: "LineOverflow";
 	/**
-	 * The start of the line, at most {@link LineSplitterReportOptions.head} units of it and never ending inside a
+	 * The start of the line, at most {@link ReportOptions.head} units of it and never ending inside a
 	 * character. Empty unless `head` asked for it.
 	 */
 	readonly head: string;
@@ -27,7 +52,7 @@ export interface LineOverflow {
 
 /**
  * A line of bytes that is not UTF-8, in the place of the line itself. Only a splitter made with
- * {@link LineSplitterStrictOptions.invalidUtf8} emits one.
+ * {@link StrictOptions.invalidUtf8} emits one.
  *
  * @public
  */
@@ -41,7 +66,7 @@ export interface LineNotUtf8 {
  *
  * @public
  */
-export interface LineSplitterOptions {
+export interface Options {
 	/**
 	 * The most units one line may hold, its line break not counted: UTF-16 code units for
 	 * {@link LineSplitter.(text:1) | LineSplitter.text}, bytes for
@@ -50,7 +75,7 @@ export interface LineSplitterOptions {
 	 */
 	readonly limit: number;
 	/**
-	 * What ends a line, in the terms of {@link LineIndexOptions.lineBreaks}: `"lsp"`, the default, is `\n`, `\r\n` and
+	 * What ends a line, in the terms of {@link LineIndex.MakeOptions.lineBreaks}: `"lsp"`, the default, is `\n`, `\r\n` and
 	 * a bare `\r`, with a `\r\n` split across two chunks read as one break. `"lf"` is `\n` only, and a `\r` before it
 	 * stays in the line.
 	 */
@@ -62,7 +87,7 @@ export interface LineSplitterOptions {
  *
  * @public
  */
-export interface LineSplitterReportOptions extends LineSplitterOptions {
+export interface ReportOptions extends Options {
 	/**
 	 * What happens to a line over the limit.
 	 *
@@ -80,11 +105,11 @@ export interface LineSplitterReportOptions extends LineSplitterOptions {
 }
 
 /**
- * {@link LineSplitterReportOptions} for a splitter over bytes that also reports a line that is not UTF-8.
+ * {@link ReportOptions} for a splitter over bytes that also reports a line that is not UTF-8.
  *
  * @public
  */
-export interface LineSplitterStrictOptions extends LineSplitterReportOptions {
+export interface StrictOptions extends ReportOptions {
 	/**
 	 * A line that is not UTF-8 is emitted as a {@link LineNotUtf8} instead of with U+FFFD in it, and the lines around
 	 * it are untouched.
@@ -97,7 +122,7 @@ export interface LineSplitterStrictOptions extends LineSplitterReportOptions {
  *
  * @public
  */
-export interface LineSplitterTruncateOptions extends LineSplitterOptions {
+export interface TruncateOptions extends Options {
 	/**
 	 * Each piece is as long as the limit, or up to three units shorter where the cut would fall inside a character,
 	 * and is emitted as soon as it is full. The limit is raised to one whole character (2 code units, or 4 bytes) when
@@ -295,14 +320,14 @@ const byteUnits = (lfOnly: boolean, limit: number, report: boolean): Units<Uint8
 	};
 };
 
-const limitOf = (options: LineSplitterOptions, member: string): number => {
+const limitOf = (options: Options, member: string): number => {
 	if (Number.isNaN(options.limit)) {
 		throw new RangeError(`LineSplitter.${member}: limit must be a number, received NaN, which would bound nothing`);
 	}
 	return Math.floor(options.limit);
 };
 
-type AnyOptions = LineSplitterReportOptions | LineSplitterTruncateOptions;
+type AnyOptions = ReportOptions | TruncateOptions;
 
 /** The one state machine, over either kind of chunk. */
 const machine = <Chunk extends string | Uint8Array, Line>(
@@ -391,81 +416,57 @@ const machine = <Chunk extends string | Uint8Array, Line>(
 };
 
 /**
- * Splits the chunks of a stream into lines without ever holding more than a limit for the line not yet ended,
- * whatever the stream carries.
+ * A splitter over decoded text that cuts a long line into pieces.
  *
- * @remarks
- * A line has no length until its break arrives, so a splitter with no bound holds whatever a child process or a peer
- * chooses to send. This one takes the bound and what to do with a line past it: `"fail"`, `"drop"` or `"truncate"`.
- *
- * It is a push machine with no stream library behind it: {@link ChunkSplitter.push} each chunk, then
- * {@link ChunkSplitter.flush} at the end. Where the chunks fall never changes a line: a break, a character and a
- * byte-order mark split across two chunks each read as they would whole. An empty line is a line, and a stream that
- * ends in a break has no empty line after it.
- *
- * {@link LineSplitter.(text:1) | LineSplitter.text} takes text that is already decoded and counts UTF-16 code units.
- * {@link LineSplitter.(bytes:1) | LineSplitter.bytes} takes UTF-8, counts bytes, and decodes each line whole.
- *
- * In an Effect `Stream`, one splitter is the state of a `Stream.mapAccum`, and `flush` its `onHalt`.
- *
- * @example
- * ```ts
- * import { LineSplitter } from "@effected/source";
- *
- * const splitter = LineSplitter.text({ limit: 8, overflow: "truncate", continuation: "> " });
- * splitter.push("one\r"); // ["one"]
- * splitter.push("\ntwo, then"); // ["two, the"]
- * splitter.flush(); // ["> n"]
- * ```
+ * @param options - the limit in UTF-16 code units, and what starts a continued piece
  *
  * @public
  */
-export class LineSplitter {
-	private constructor() {}
+export function text(options: TruncateOptions): ChunkSplitter<string, string>;
+/**
+ * A splitter over decoded text that reports a long line.
+ *
+ * @param options - the limit in UTF-16 code units, and whether an over-long line ends the splitter or is dropped
+ *
+ * @public
+ */
+export function text(options: ReportOptions): ChunkSplitter<string, string | LineOverflow>;
+export function text(options: AnyOptions): ChunkSplitter<string, string | LineOverflow> {
+	return machine(textUnits(options.lineBreaks === "lf"), limitOf(options, "text"), options);
+}
 
-	/**
-	 * A splitter over decoded text that cuts a long line into pieces.
-	 *
-	 * @param options - the limit in UTF-16 code units, and what starts a continued piece
-	 */
-	static text(options: LineSplitterTruncateOptions): ChunkSplitter<string, string>;
-	/**
-	 * A splitter over decoded text that reports a long line.
-	 *
-	 * @param options - the limit in UTF-16 code units, and whether an over-long line ends the splitter or is dropped
-	 */
-	static text(options: LineSplitterReportOptions): ChunkSplitter<string, string | LineOverflow>;
-	static text(options: AnyOptions): ChunkSplitter<string, string | LineOverflow> {
-		return machine(textUnits(options.lineBreaks === "lf"), limitOf(options, "text"), options);
-	}
-
-	/**
-	 * A splitter over UTF-8 bytes that cuts a long line into pieces.
-	 *
-	 * @remarks
-	 * A byte-order mark that opens the stream is dropped, though it counts in the limit, and bytes that are not UTF-8
-	 * read as U+FFFD.
-	 *
-	 * @param options - the limit in bytes, and what starts a continued piece
-	 */
-	static bytes(options: LineSplitterTruncateOptions): ChunkSplitter<Uint8Array, string>;
-	/**
-	 * A splitter over UTF-8 bytes that reports a long line and a line that is not UTF-8.
-	 *
-	 * @param options - the limit in bytes, and whether an over-long line ends the splitter or is dropped
-	 */
-	static bytes(options: LineSplitterStrictOptions): ChunkSplitter<Uint8Array, string | LineOverflow | LineNotUtf8>;
-	/**
-	 * A splitter over UTF-8 bytes that reports a long line and reads bytes that are not UTF-8 as U+FFFD.
-	 *
-	 * @param options - the limit in bytes, and whether an over-long line ends the splitter or is dropped
-	 */
-	static bytes(options: LineSplitterReportOptions): ChunkSplitter<Uint8Array, string | LineOverflow>;
-	static bytes(
-		options: AnyOptions | LineSplitterStrictOptions,
-	): ChunkSplitter<Uint8Array, string | LineOverflow | LineNotUtf8> {
-		const limit = limitOf(options, "bytes");
-		const report = "invalidUtf8" in options && options.invalidUtf8 === "report";
-		return machine(byteUnits(options.lineBreaks === "lf", limit, report), limit, options);
-	}
+/**
+ * A splitter over UTF-8 bytes that cuts a long line into pieces.
+ *
+ * @remarks
+ * A byte-order mark that opens the stream is dropped, though it counts in the limit, and bytes that are not UTF-8
+ * read as U+FFFD.
+ *
+ * @param options - the limit in bytes, and what starts a continued piece
+ *
+ * @public
+ */
+export function bytes(options: TruncateOptions): ChunkSplitter<Uint8Array, string>;
+/**
+ * A splitter over UTF-8 bytes that reports a long line and a line that is not UTF-8.
+ *
+ * @param options - the limit in bytes, and whether an over-long line ends the splitter or is dropped
+ *
+ * @public
+ */
+export function bytes(options: StrictOptions): ChunkSplitter<Uint8Array, string | LineOverflow | LineNotUtf8>;
+/**
+ * A splitter over UTF-8 bytes that reports a long line and reads bytes that are not UTF-8 as U+FFFD.
+ *
+ * @param options - the limit in bytes, and whether an over-long line ends the splitter or is dropped
+ *
+ * @public
+ */
+export function bytes(options: ReportOptions): ChunkSplitter<Uint8Array, string | LineOverflow>;
+export function bytes(
+	options: AnyOptions | StrictOptions,
+): ChunkSplitter<Uint8Array, string | LineOverflow | LineNotUtf8> {
+	const limit = limitOf(options, "bytes");
+	const report = "invalidUtf8" in options && options.invalidUtf8 === "report";
+	return machine(byteUnits(options.lineBreaks === "lf", limit, report), limit, options);
 }

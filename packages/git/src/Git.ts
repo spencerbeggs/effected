@@ -1,5 +1,5 @@
 import * as AtomicFile from "@effected/files/AtomicFile";
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";

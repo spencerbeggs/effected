@@ -13,7 +13,7 @@
 // `JsoncParseError`. The dependency edge runs facade → parser only, so
 // `noImportCycles` stays satisfied.
 
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

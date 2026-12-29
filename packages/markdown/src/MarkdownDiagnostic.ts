@@ -7,8 +7,8 @@
 // through `@effected/source`'s `LineIndex` over the source text. The dependency edge runs public modules ->
 // engine only (toml src/TomlDiagnostic.ts precedent).
 
-import type { SourceIndex } from "@effected/source";
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
+import type * as SourceIndex from "@effected/source/SourceIndex";
 import * as Schema from "effect/Schema";
 import { MARKDOWN_PARSE_ERROR_CODES } from "./internal/carriers.js";
 
@@ -77,7 +77,7 @@ export class MarkdownDiagnostic extends Schema.Class<MarkdownDiagnostic>("Markdo
 	 * @returns The diagnostic with `line` and `character` filled in.
 	 */
 	static fromRaw(
-		source: string | SourceIndex,
+		source: string | SourceIndex.SourceIndex,
 		raw: {
 			readonly code: MarkdownParseErrorCode;
 			readonly message: string;

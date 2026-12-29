@@ -11,7 +11,7 @@ import type {
 	MarkdownRangeLike,
 } from "@effected/markdown";
 import { FrontmatterSource, MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { InlineDirectives } from "../InlineDirectives.js";

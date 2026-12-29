@@ -45,7 +45,7 @@ describe("engine purity", () => {
 							"ErrorText.ts forbidImports @effected/telemetry/CauseMessage",
 							"Exclusive.ts forbidImports @effected/telemetry/SpanSeal",
 							"StdoutDivert.ts forbidImports node:buffer",
-							"UntrustedText.ts forbidImports @effected/source",
+							"UntrustedText.ts forbidImports @effected/source/TerminalText",
 						],
 						"the licences waive exactly these four imports",
 					);

@@ -5,8 +5,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Schema } from "effect";
-import type { ChunkSplitter } from "../src/index.js";
-import { LineSplitter } from "../src/index.js";
+import * as LineSplitter from "../src/LineSplitter.js";
 
 const encoder = new TextEncoder();
 const FACE = String.fromCodePoint(0x1f600);
@@ -34,7 +33,10 @@ const chunksOf = <Chunk extends string | Uint8Array>(whole: Chunk, lengths: Read
 	return out;
 };
 
-const drain = <Chunk, Line>(splitter: ChunkSplitter<Chunk, Line>, chunks: Iterable<Chunk>): Array<Line> => {
+const drain = <Chunk, Line>(
+	splitter: LineSplitter.ChunkSplitter<Chunk, Line>,
+	chunks: Iterable<Chunk>,
+): Array<Line> => {
 	const out: Array<Line> = [];
 	for (const chunk of chunks) out.push(...splitter.push(chunk));
 	out.push(...splitter.flush());

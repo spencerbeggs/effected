@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ByteOrderMark } from "../src/index.js";
+import * as ByteOrderMark from "../src/ByteOrderMark.js";
 
 const MARK = "\uFEFF";
 const bytes = (...values: ReadonlyArray<number>) => Uint8Array.from(values);
@@ -24,7 +24,7 @@ describe("ByteOrderMark", () => {
 	it("restores what split took", () => {
 		for (const text of ["", MARK, `${MARK}${MARK}a`, `${MARK}a\r\nb`, "a"]) {
 			const { bom, text: rest } = ByteOrderMark.split(text);
-			assert.strictEqual(ByteOrderMark.restore(rest, bom), text);
+			assert.strictEqual(ByteOrderMark.restore(rest, { bom }), text);
 		}
 	});
 

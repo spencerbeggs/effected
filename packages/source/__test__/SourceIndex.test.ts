@@ -6,8 +6,12 @@
 // interface instead, which names only public members.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { LineBreaks, SourceIndex, SourceLocation, SourcePosition, SourceRange, SourceSpan } from "../src/index.js";
-import { LineIndex } from "../src/index.js";
+import * as LineIndex from "../src/LineIndex.js";
+import type * as SourceDiagnostic from "../src/SourceDiagnostic.js";
+import type * as SourceIndex from "../src/SourceIndex.js";
+import type * as SourcePosition from "../src/SourcePosition.js";
+import type * as SourceRange from "../src/SourceRange.js";
+import type * as SourceSpan from "../src/SourceSpan.js";
 
 /**
  * A stand-in for `LineIndex` loaded from a second installed copy: the same
@@ -15,14 +19,14 @@ import { LineIndex } from "../src/index.js";
  * the two classes incompatible.
  */
 class SecondCopyLineIndex {
-	private constructor(private readonly starts: LineIndex) {}
+	private constructor(private readonly starts: LineIndex.LineIndex) {}
 	static make(text: string): SecondCopyLineIndex {
 		return new SecondCopyLineIndex(LineIndex.make(text));
 	}
 	get text(): string {
 		return this.starts.text;
 	}
-	get lineBreaks(): LineBreaks {
+	get lineBreaks(): LineIndex.LineBreaks {
 		return this.starts.lineBreaks;
 	}
 	get lineCount(): number {
@@ -40,28 +44,28 @@ class SecondCopyLineIndex {
 	lineText(line: number): string {
 		return this.starts.lineText(line);
 	}
-	positionAt(offset: number): SourcePosition {
+	positionAt(offset: number): SourcePosition.SourcePosition {
 		return this.starts.positionAt(offset);
 	}
-	offsetAt(position: SourcePosition): number {
+	offsetAt(position: SourcePosition.SourcePosition): number {
 		return this.starts.offsetAt(position);
 	}
-	spanOf(range: SourceRange): SourceSpan {
+	spanOf(range: SourceRange.SourceRange): SourceSpan.SourceSpan {
 		return this.starts.spanOf(range);
 	}
-	rangeOf(span: SourceSpan): SourceRange {
+	rangeOf(span: SourceSpan.SourceSpan): SourceRange.SourceRange {
 		return this.starts.rangeOf(span);
 	}
-	locationOf(range: SourceRange): SourceLocation {
+	locationOf(range: SourceRange.SourceRange): SourceDiagnostic.SourceLocation {
 		return this.starts.locationOf(range);
 	}
 }
 
-const consume = (index: SourceIndex): SourcePosition => index.positionAt(2);
+const consume = (index: SourceIndex.SourceIndex): SourcePosition.SourcePosition => index.positionAt(2);
 
 describe("SourceIndex", () => {
 	it("is implemented by LineIndex", () => {
-		const index: SourceIndex = LineIndex.make("a\nb");
+		const index: SourceIndex.SourceIndex = LineIndex.make("a\nb");
 		assert.deepStrictEqual(consume(index), { line: 1, character: 0 });
 	});
 
@@ -69,7 +73,7 @@ describe("SourceIndex", () => {
 		const copy = SecondCopyLineIndex.make("a\nb");
 		assert.deepStrictEqual(consume(copy), { line: 1, character: 0 });
 		// @ts-expect-error a class with private members is nominal: a second copy is not this copy's LineIndex
-		const nominal: LineIndex = copy;
+		const nominal: LineIndex.LineIndex = copy;
 		assert.isDefined(nominal);
 	});
 });

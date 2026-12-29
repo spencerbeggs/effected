@@ -21,7 +21,7 @@
 // typed `YamlModificationError` through the shared `stringifyDefectToError`
 // triage, so no input reaches the caller as a defect.
 
-import { ByteOrderMark } from "@effected/source";
+import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -278,7 +278,7 @@ function toOutputDocument(doc: RawYamlDocument, preserveComments: boolean): RawY
  * the fidelity contract that leaves untouched bytes alone.
  */
 function withSourceBom(text: string, formatted: string): string {
-	return ByteOrderMark.restore(formatted, ByteOrderMark.detect(text));
+	return ByteOrderMark.restore(formatted, { bom: ByteOrderMark.detect(text) });
 }
 
 function formatDocument(text: string, options: YamlFormattingOptions | undefined): string | undefined {

@@ -22,17 +22,13 @@
  * @packageDocumentation
  */
 
-export {
-	type LineBreaks,
-	LineIndex,
-	type LineIndexOptions,
-	type SourceDiagnostic,
-	type SourceIndex,
-	type SourceLocation,
-	type SourcePosition,
-	type SourceRange,
-	type SourceSpan,
-} from "@effected/source";
+export type { LineBreaks, MakeOptions as LineIndexOptions } from "@effected/source/LineIndex";
+export * as LineIndex from "@effected/source/LineIndex";
+export type { SourceDiagnostic, SourceLocation } from "@effected/source/SourceDiagnostic";
+export type { SourceIndex } from "@effected/source/SourceIndex";
+export type { SourcePosition } from "@effected/source/SourcePosition";
+export type { SourceRange } from "@effected/source/SourceRange";
+export type { SourceSpan } from "@effected/source/SourceSpan";
 export type { YamlBoundCodec } from "./Yaml.js";
 export {
 	Yaml,

@@ -55,7 +55,7 @@
 // defect) belongs with the facade and lands in Task 11.
 
 import { assert, describe, it } from "@effect/vitest";
-import { LineIndex } from "@effected/source";
+import * as LineIndex from "@effected/source/LineIndex";
 import { parseBlocks } from "../src/internal/blockParser.js";
 import { GuardExceeded, isGuardExceeded } from "../src/internal/carriers.js";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";

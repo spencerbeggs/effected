@@ -9,7 +9,7 @@
  * `0` is an empty span, an insertion point.
  *
  * Offsets are string indices, not bytes and not code points. Convert to a
- * line and character with {@link LineIndex.spanOf}.
+ * line and character with {@link LineIndex.LineIndex.spanOf}.
  *
  * @public
  */
