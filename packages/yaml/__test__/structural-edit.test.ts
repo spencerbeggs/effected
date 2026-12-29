@@ -4,10 +4,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import type { YamlPath } from "../src/index.js";
-import { Yaml, YamlFormat, YamlStringifyOptions } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import type * as YamlEdit from "../src/YamlEdit.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
-const edit = (text: string, path: YamlPath, value: unknown, options?: YamlStringifyOptions): string =>
+const edit = (text: string, path: YamlEdit.Path, value: unknown, options?: Yaml.StringifyOptions): string =>
 	Result.getOrThrow(YamlFormat.modifyToStringResult(text, path, value, options));
 const read = (text: string): unknown => Result.getOrThrow(Yaml.parseResult(text));
 
@@ -16,7 +17,7 @@ const loneBreaks = (text: string): number => (text.replaceAll("\r\n", "").match(
 
 const SOURCE = "# header\r\nname:   app   # the name\r\nport: 80\r\non:\r\n    - push\r\n    - pull\r\n";
 
-const EDITS: ReadonlyArray<readonly [name: string, path: YamlPath, value: unknown, expected: unknown]> = [
+const EDITS: ReadonlyArray<readonly [name: string, path: YamlEdit.Path, value: unknown, expected: unknown]> = [
 	["adding a key", ["host"], "h", { name: "app", port: 80, on: ["push", "pull"], host: "h" }],
 	[
 		"adding a mapping",
@@ -79,7 +80,7 @@ describe("an edit that writes the document again", () => {
 			"\uFEFF# h\r\n---\r\na: 1\r\nb: 2\r\n...\r\n",
 		);
 		assert.strictEqual(
-			edit("a: 1\r\nb: 1\r\n", ["b"], [2], YamlStringifyOptions.make({ finalNewline: false })),
+			edit("a: 1\r\nb: 1\r\n", ["b"], [2], Yaml.StringifyOptions.make({ finalNewline: false })),
 			"a: 1\r\nb:\r\n- 2",
 		);
 	});

@@ -3,15 +3,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Stream } from "effect";
-import {
-	Yaml,
-	YamlDocument,
-	YamlFormat,
-	YamlLint,
-	YamlLintConfig,
-	YamlParseOptions,
-	YamlVisitor,
-} from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
+import * as YamlLint from "../src/YamlLint.js";
+import * as YamlVisitor from "../src/YamlVisitor.js";
 
 const LIMIT = 256;
 
@@ -97,7 +93,7 @@ describe("a document past the nesting limit", () => {
 			);
 		}
 		assert.deepStrictEqual(
-			YamlLint.run(deep, YamlLint.builtins, YamlLintConfig.make({ rules: {} })).map((d) => d.rule),
+			YamlLint.lint(deep, YamlLint.builtins, YamlLint.Config.make({ rules: {} })).map((d) => d.rule),
 			["parse-validity"],
 		);
 		assert.strictEqual(YamlFormat.formatToString(deep), deep);
@@ -105,7 +101,7 @@ describe("a document past the nesting limit", () => {
 
 	it.effect("is one error event of the visitor", () =>
 		Effect.gen(function* () {
-			const events = yield* Stream.runCollect(YamlVisitor.visit("[".repeat(1000), YamlParseOptions.make({})));
+			const events = yield* Stream.runCollect(YamlVisitor.visit("[".repeat(1000), Yaml.ParseOptions.make({})));
 			assert.lengthOf(
 				Array.from(events).filter((event) => event._tag === "Error"),
 				1,
@@ -115,7 +111,7 @@ describe("a document past the nesting limit", () => {
 
 	it("takes no lint fix, since nothing past the limit can be checked", () => {
 		const text = `a:   1\n---\n${"[".repeat(300)}${"]".repeat(300)}\n---\nb:   2\n`;
-		const fixed = YamlLint.fix(text, YamlLint.builtins, YamlLintConfig.default);
+		const fixed = YamlLint.fixResult(text, YamlLint.builtins, YamlLint.defaultConfig);
 		assert.strictEqual(Result.getOrThrow(fixed), text);
 	});
 });

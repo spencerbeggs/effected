@@ -10,7 +10,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml, YamlDocument, YamlFormat, YamlFormattingOptions, YamlStringifyOptions } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
 const MAPS = [{ a: "x", b: 1 }];
 const LISTS = [[1, 2], 3];
@@ -81,7 +83,7 @@ const readsBack = (text: string, value: unknown): boolean => {
 describe("the indent option", () => {
 	it("writes the entries of a list two columns past the dash", () => {
 		for (const [indent, value, text] of WRITTEN) {
-			const options = YamlStringifyOptions.make({ indent, indentSequences: true });
+			const options = Yaml.StringifyOptions.make({ indent, indentSequences: true });
 			assert.strictEqual(Result.getOrThrow(Yaml.stringifyResult(value, options)), text);
 			const document = Result.getOrThrow(YamlDocument.parseResult(text));
 			assert.strictEqual(Result.getOrThrow(document.stringifyResult(options)), text);
@@ -91,7 +93,7 @@ describe("the indent option", () => {
 	it("writes text the oracle reads as the value", () => {
 		assert.strictEqual(ORACLE.length, 240);
 		for (const { indent, indentSequences, edited, text, reads } of ORACLE) {
-			const options = YamlStringifyOptions.make({ indent, indentSequences });
+			const options = Yaml.StringifyOptions.make({ indent, indentSequences });
 			const value = edited ? (reads as [0, { readonly a: unknown }])[1].a : reads;
 			const written = edited
 				? Result.getOrThrow(YamlFormat.modifyToStringResult("- 0\n- a: 1\n", [1, "a"], value, options))
@@ -102,7 +104,7 @@ describe("the indent option", () => {
 	});
 
 	it("keeps a list at the column of its key unless told to indent it", () => {
-		const options = YamlStringifyOptions.make({ indent: 4 });
+		const options = Yaml.StringifyOptions.make({ indent: 4 });
 		assert.strictEqual(
 			Result.getOrThrow(Yaml.stringifyResult(DEEP, options)),
 			"k:\n- a: 1\n  b:\n  - 1\n  - 2\n- c:\n      d: 1\n      e: 2\n  f: 3\n",
@@ -148,8 +150,8 @@ describe("the indent option", () => {
 			const failed: Array<string> = [];
 			for (const indent of INDENTS) {
 				const options = { indent, indentSequences };
-				const writing = YamlStringifyOptions.make(options);
-				const formatting = YamlFormattingOptions.make(options);
+				const writing = Yaml.StringifyOptions.make(options);
+				const formatting = YamlFormat.FormatOptions.make(options);
 				for (const value of VALUES) {
 					const written = Result.getOrThrow(Yaml.stringifyResult(value, writing));
 					if (!readsBack(written, value)) failed.push(`written ${indent}: ${JSON.stringify(value)}`);

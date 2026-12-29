@@ -11,8 +11,8 @@
 
 import * as Schema from "effect/Schema";
 import { YamlEdit } from "../edit.js";
-import type { YamlLintContext, YamlRule } from "../lintRule.js";
-import { YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { Context, Rule } from "../lintRule.js";
+import { Diagnostic, Severity } from "../lintRule.js";
 import { positionAt, walkScalars } from "./util.js";
 
 /**
@@ -21,7 +21,7 @@ import { positionAt, walkScalars } from "./util.js";
  * default `true` — the workflow `on:` key is the point).
  */
 export const truthyOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 	allowed: Schema.optionalKey(Schema.Array(Schema.String)),
 	checkKeys: Schema.optionalKey(Schema.Boolean),
 });
@@ -56,13 +56,13 @@ const TRUTHY = new Set([
 const TRUE_SET = new Set(["yes", "on", "true"]);
 
 /** YAML 1.1 truthy spellings outside the allowed list. */
-export const truthy: YamlRule = {
+export const truthy: Rule = {
 	id: "truthy",
-	check: (ctx: YamlLintContext, options) => {
+	check: (ctx: Context, options) => {
 		const opts = (options ?? {}) as TruthyOptions;
 		const allowed = new Set(opts.allowed ?? ["true", "false"]);
 		const checkKeys = opts.checkKeys ?? true;
-		const out: Array<YamlLintDiagnostic> = [];
+		const out: Array<Diagnostic> = [];
 		walkScalars(ctx.document.contents, "root", (scalar, role) => {
 			if (role === "key" && !checkKeys) return;
 			if (scalar.style !== "plain" || scalar.tag !== undefined) return;
@@ -80,7 +80,7 @@ export const truthy: YamlRule = {
 					: undefined
 				: YamlEdit.make({ offset: scalar.offset, length: scalar.length, content: `"${raw}"` });
 			out.push(
-				new YamlLintDiagnostic({
+				new Diagnostic({
 					rule: "truthy",
 					severity: "error",
 					message: `Truthy value "${raw}" is not in the allowed spellings`,

@@ -7,8 +7,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Result } from "effect";
-import type { YamlPath } from "../src/index.js";
-import { Yaml, YamlFormat, YamlFormattingOptions, YamlStringifyOptions } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import type * as YamlEdit from "../src/YamlEdit.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
 const ALPHABET = [" ", "\n", "x", "\t", "\r", "#", ":", String.fromCodePoint(0)];
 
@@ -66,7 +67,7 @@ const PLACES: ReadonlyArray<readonly [name: string, place: (s: string) => unknow
 ];
 
 const STYLES = ["plain", "single-quoted", "double-quoted", "block-literal", "block-folded"] as const;
-const LAYOUTS: ReadonlyArray<readonly [name: string, options: Partial<YamlStringifyOptions>]> = [
+const LAYOUTS: ReadonlyArray<readonly [name: string, options: Partial<Yaml.StringifyOptions>]> = [
 	["by default", {}],
 	["with indented lists", { indentSequences: true }],
 	["folded to a narrow line", { lineWidth: 4 }],
@@ -88,8 +89,8 @@ describe("what is written reads back as itself", () => {
 				const failed: Array<string> = [];
 				for (const [layout, partial] of LAYOUTS) {
 					const options = { defaultScalarStyle: style, ...partial };
-					const writing = YamlStringifyOptions.make(options);
-					const formatting = YamlFormattingOptions.make(options);
+					const writing = Yaml.StringifyOptions.make(options);
+					const formatting = YamlFormat.FormatOptions.make(options);
 					for (const [name, place] of PLACES) {
 						for (const s of STRINGS) {
 							const value = place(s);
@@ -110,13 +111,13 @@ describe("what is written reads back as itself", () => {
 		it(
 			`every string as ${style}, set by an edit`,
 			() => {
-				const edits: ReadonlyArray<readonly [text: string, path: YamlPath, expected: (s: string) => unknown]> = [
+				const edits: ReadonlyArray<readonly [text: string, path: YamlEdit.Path, expected: (s: string) => unknown]> = [
 					["v: 1\nk: 1\n", ["v"], (s) => ({ v: s, k: 1 })],
 					["all:\n- 1\nk: 1\n", ["all", 0], (s) => ({ all: [s], k: 1 })],
 					["a:\n  b:\n  - 1\n  c: 2\nk: 1\n", ["a", "b", 0], (s) => ({ a: { b: [s], c: 2 }, k: 1 })],
 					["{a: 1, b: 2}\n", ["a"], (s) => ({ a: s, b: 2 })],
 				];
-				const options = YamlFormattingOptions.make({ defaultScalarStyle: style });
+				const options = YamlFormat.FormatOptions.make({ defaultScalarStyle: style });
 				const failed: Array<string> = [];
 				for (const [text, path, expected] of edits) {
 					for (const s of STRINGS) {

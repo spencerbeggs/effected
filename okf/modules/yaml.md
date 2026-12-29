@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T16:46:57Z
+  at: 2026-12-29T22:38:03Z
 x-okfit-integrity:
   generated:
-    body: e3d0f8a1854af52d
+    body: 6792a91639ee786f
 ---
 
 # @effected/yaml
@@ -21,9 +21,10 @@ in the kit. It carries a full layered pipeline (lex → CST → compose → valu
 a "the class is the schema" AST, an edits-not-mutations model, a
 warnings-as-data recoverable-parse design, a vendored compliance harness,
 string→domain schema factories, full per-node comment fidelity, and a
-yamllint-class lint system over a public token stream. DX is class-based
-throughout: statics and instance methods on the schema classes, never
-floating functions.
+yamllint-class lint system over a public token stream. It has [the module
+shape](../conventions/module-shape.md): what reads or builds a value is a
+function of its module, and what an instance answers is a method of its
+schema class.
 
 Three subsystems are large enough to carry their own contract document:
 
@@ -92,10 +93,10 @@ The lexer gives the mark no column, so indentation on line 0 is unaffected.
   is accepted) derives its position with
   `positionAt`. The parse entry points materialize all of one parse's
   diagnostics against a single index, built lazily (`lazyLineIndex` in
-  `src/YamlDiagnostic.ts`), so a parse with no diagnostics never builds one.
+  `src/internal/yamlDiagnostic.ts`), so a parse with no diagnostics never builds one.
 - `YamlToken` positions are `positionAt(token.offset)` over one index per
   tokenize (`tokensOf` in `src/YamlToken.ts`).
-- `YamlLintContext.lines` are the index's lines (`lineText`, `lineStart`), the
+- `YamlLint.Context`'s `lines` are the index's lines (`lineText`, `lineStart`), the
   terminator stripped, the empty segment after a trailing line break
   dropped, none for `""`. The lint context builds ONE index for its lines,
   its tokens and its document's diagnostics, so a rule may index
@@ -103,15 +104,12 @@ The lexer gives the mark no column, so indentation on line 0 is unaffected.
   `document-end` treat a trailing bare `\r` as a final line break
   (`endsWithLineBreak` in `src/internal/rules/util.ts`): a bare-CR document
   lints as its LF twin.
-- `YamlDiagnostic` satisfies `SourceDiagnostic<YamlErrorCode>` and
-  `YamlToken` satisfies `SourceLocation`; both are pinned by type-level
+- The diagnostic satisfies `SourceDiagnostic<YamlDiagnostic.ErrorCode>` and
+  the token satisfies `SourceLocation`; both are pinned by type-level
   tests.
-- The entry point re-exports `@effected/source`'s surface (the `LineIndex`
-  namespace, whose class is `LineIndex.LineIndex`,
-  `LineBreaks`, `LineIndexOptions` and the position shapes), so a consumer
-  computing positions over the same text it parsed
-  ([#1126](https://github.com/spencerbeggs/effected/issues/1126)) writes
-  `LineIndex.make(text)` with no second dependency and gets exactly the
+- The package re-exports nothing of `@effected/source`: a consumer computing
+  positions over the same text it parsed imports
+  `@effected/source/LineIndex`, and `LineIndex.make(text)` gives exactly the
   package's answers. `YamlDocument` keeps no source text, so it carries no
   `lineIndex` of its own (markdown's `MarkdownDocument` does).
 
@@ -127,46 +125,60 @@ which were all on line 0 and now break at each `\r`. A document with no bare
 `\r` parses, tokenizes and lints exactly as before. The value-preservation
 property in `__test__/lint-fix-values.property.test.ts` pins the fix half.
 
-Lint fixes never change the parsed value, and `YamlLint.fix` guarantees
+Lint fixes never change the parsed value, and `YamlLint.fixResult` guarantees
 it by construction. Where a fix would, the rule declines and reports the
-finding without one; behind the rules, `fix` composes its output again and
+finding without one; behind the rules, it composes its output again and
 withholds any fix that changed it, a custom rule's included, and
-`YamlLint.fixReport` names what was withheld and why. The rulings, the
+`YamlLint.fixReportResult` names what was withheld and why. The rulings, the
 backstop's parse bound and the property that pins them are in
 [the lint interface](../interfaces/yaml-lint.md#autofix-surgical-and-comment-safe).
 
 ## Module layout
 
-Module-per-concept, with the engine behind `internal/`. `src/index.ts`
-re-exports; nothing else is public.
+The package has [the module shape](../conventions/module-shape.md):
+`src/index.ts` is one `export * as X` line for each of its nine modules, and
+the manifest publishes each at its own subpath and closes `./internal/*`.
 
-- `Yaml.ts` — the value-level facade: a namespace object of statics over the
-  parser, stringifier and schema layers, not a schema class. Owns the parse
-  and stringify option and error vocabulary.
+- `Yaml.ts` — text to values and back: parse, stringify, `stripComments`,
+  semantic equality, `bind` and the string codecs, with the options and the
+  errors of both directions.
 - `YamlDiagnostic.ts` — the structured diagnostic concept carrying errors
-  *and* warnings-as-data, the staged code unions and the single fatal-code
-  predicate.
-- `YamlNode.ts` — the mutually-recursive AST, co-located in one file. The
-  co-location is what breaks the AST import cycle.
-- `YamlDocument.ts` — `YamlDocument` and `YamlDirective`: the parsed AST plus
-  recovered `errors`/`warnings` arrays.
-- `YamlEdit.ts` — the edit class and the shared `YamlRange` / `YamlPath` /
-  `YamlSegment` vocabulary bound by the jsonc/yaml parity convention.
+  *and* warnings-as-data, `fromRaw`, the staged code unions and `isFatal`,
+  the single fatal-code predicate.
+- `YamlNode.ts` — the AST node classes, their styles and encoded forms.
+- `YamlDocument.ts` — the parsed AST plus recovered `errors`/`warnings`
+  arrays, `Directive`, the parse functions and the string codecs.
+- `YamlEdit.ts` — the edit class, `applyAll` and the shared `Range` /
+  `Path` / `Segment` vocabulary bound by the jsonc/yaml parity convention.
 - `YamlFormat.ts` — non-mutating `format` and `modify` edits, and
-  `YamlFormattingOptions`.
+  `FormatOptions`.
 - `YamlVisitor.ts` — SAX-style AST events as a `Stream`, including comment
   events discriminated by `placement`.
-- `YamlToken.ts` — the public positioned token stream: `YamlTokenKind`,
-  `YamlToken`, and the `YamlTokens.tokenize` / `.stream` pair
-  (`src/YamlToken.ts:65,119`).
-- `YamlLintRule.ts` — the lint model: `YamlLintContext`, `LintLine`, `YamlRule`,
-  `YamlLintSeverity`, `YamlLintDiagnostic`.
-- `YamlLint.ts` — the lint config and facade: `YamlLintRuleSetting`,
-  `YamlLintConfig` and `YamlLint.run` / `.fix` / `.fixReport` / `.builtins`.
+- `YamlToken.ts` — the public positioned token stream: the token, its
+  `Kind`, and the `tokenizeResult` / `stream` pair.
+- `YamlLint.ts` — the lint config, the presets and the functions, and the
+  model a custom rule is written against.
+- Eight files of public declarations under `internal/`, which a module
+  re-exports by name because the engine or a sibling builds them: `node.ts`
+  (the mutually-recursive AST in one file, which is what breaks its import
+  cycle), `edit.ts`, `yamlDiagnostic.ts`, `yamlToken.ts`, `yamlOptions.ts`,
+  `yamlError.ts`, `yamlDocument.ts` and `lintRule.ts`.
 - `internal/` — the engine: lexer, CST parser and visitor, the `composer/`
   directory split along its seams (including `composer/comments.ts`), the
   stringifier, the folder, the differ, equality, requoting, the raw-document
   materializer and `rules/` — one file per built-in lint rule.
+
+The node classes, `YamlDocument`, `YamlEdit`, `YamlToken`, `YamlDiagnostic`
+and the errors keep the `Yaml` prefix. Every other class drops it and keeps
+the schema identifier it had with it, such as `YamlFormattingOptions` for
+`YamlFormat.FormatOptions` and `YamlLintConfig` for `YamlLint.Config`, which
+`surface.test.ts` pins. The lexer's own raw types in `internal/token.ts` and
+`internal/diagnostics.ts` keep their names and are not public.
+
+`YamlFormat.FormatOptions` is the bag of `format` alone: `modify` takes
+`Yaml.StringifyOptions`, a different one. That is why the class is named by
+its operation, where `TomlFormat.Options`, which both functions take, is
+not.
 
 The engine is **vendored** — ported with attribution from the `yaml` package
 rather than taken as a runtime dependency. House policy for format
@@ -191,21 +203,20 @@ which it accepts and YAML 1.2.2 §8.2.3 does not.
 
 `noImportCycles` is error-level, and two rules keep it green. The engine
 returns raw records (`{ code, message, offset, length }`) and never imports a
-public module; the facade materializes `YamlDiagnostic` — computing
-`line`/`character` from `offset` against the source — and constructs the
-typed errors. `YamlDiagnostic` and its code unions live in their own module
-because that is where diagnostics are materialized.
+public module; the public modules materialize the diagnostic with
+`fromRaw`, which computes `line`/`character` from `offset` against the
+source, and construct the typed errors.
 
 Mutual recursion threads through a dispatch record on state, never a direct
 import. The block composer needs the flow composer, so `composer/state.ts`
 declares a `FlowComposers` record and `composer/document.ts` injects the
 implementations. No generic node dispatcher is needed.
 
-The lint layer obeys the same firewall, and it is what split the lint model
-out of the facade: built-in rules construct `YamlLintDiagnostic` while the
-facade imports the rule catalog, so one module would close
-`YamlLint → rules → YamlLint`. The model lives in `YamlLintRule.ts`, which
-imports nothing back.
+The lint layer obeys the same firewall, and it is why the lint model is
+declared apart from the functions: built-in rules construct the lint
+diagnostic while `YamlLint.ts` imports the rule catalog, so one file would
+close `YamlLint → rules → YamlLint`. The model lives in
+`internal/lintRule.ts`, which imports nothing back.
 
 ### The token layer is public; the CST stays internal
 
@@ -215,7 +226,7 @@ lexical token stream and the lint system. The CST parser, pull-based scanner
 and CST visitor remain internal — there is no public CST type.
 
 The token layer was held private until a tooling consumer materialized, and
-the lint system was that consumer, so `YamlToken.ts` promotes the internal
+the lint system was that consumer, so the `YamlToken` module promotes the internal
 lexer token behind a `Result` primitive and a derived `Stream` (see [the lint
 interface](../interfaces/yaml-lint.md#the-public-positioned-token-stream)).
 The promotion is deliberately additive: public `line`/`character` are
@@ -280,7 +291,7 @@ multi-document parse builds an independent anchor map per document. And
 `Object.defineProperty`, closing the prototype-pollution footgun a naive
 `obj["__proto__"] = value` assignment would open.
 
-`YamlDocument.schema` targets `Schema.instanceOf(YamlDocument)` as its
+`YamlDocument.schemaFromString` targets `Schema.instanceOf(YamlDocument)` as its
 `decodeTo` destination, because `Schema.decodeTo(Class)` expects the
 transformation to produce the class's *encoded* struct rather than instances.
 
@@ -292,11 +303,11 @@ four format siblings across the kit share this posture.
 
 ## Schema transformation strategy
 
-Mirrors `@effected/jsonc`'s arrangement: a pre-bound `YamlFromString`
-singleton on default options, a `fromString(options?)` factory,
-`allFromString(options?)` for the multi-document case (no jsonc analog),
-`schema(Target, options?)` composing with a target schema and `bind(Target)`
-returning `{ schema, decode, encode }`.
+Mirrors `@effected/jsonc`'s arrangement: the constant `Yaml.FromString` on
+default options, `schemaFromString(Target, options?)` composing with a target
+schema, `schemaAllFromString(Target, options?)` for the multi-document case
+(no jsonc analog), whose target is the schema of one document, and
+`bind(Target)` returning `{ schema, decode, encode }`.
 
 `bind` is single-document only. A bound codec's `decode: (text) => T` shape
 has no natural array reading, and inventing a `bindAll` for a surface with no
@@ -306,7 +317,7 @@ schema-producing functions its result should be bound to a `const` on a hot
 path — each call returns a fresh instance and v4 derivation caches key by
 reference.
 
-`fromString` takes parse options only; the encode direction uses default
+The factories take parse options only; the encode direction uses default
 stringify options.
 
 **Boundary discipline.** A `Schema` cannot fail with a domain error, so the
@@ -329,7 +340,7 @@ for the current set.
 staged code unions and one fatal-code predicate, so fatality is a property of
 the code, declared once rather than inlined at each parse entry point.
 
-The lint layer's `YamlLintDiagnostic` is deliberately a separate class rather
+The lint layer's `YamlLint.Diagnostic` is deliberately a separate class rather
 than a reuse: it carries a rule id, a severity and an optional fix, none of
 which belong on an engine error-code type. The `parse-validity` rule bridges
 the two, mapping engine diagnostics into lint ones and keeping the engine's
@@ -354,7 +365,7 @@ surfaces are guarded, all regression-tested:
    lower it to or below the composer cap.
 3. **Stringify recursion** on both the value path and the node path, capped
    at the shared depth constant; the internal throw is materialized into a
-   typed stringify error at the facade. Both paths also keep an ancestor set,
+   typed stringify error by the public module. Both paths also keep an ancestor set,
    so a cycle — in a plain value or in a hand-built AST — is reported as
    `CircularReference` on the first re-entry rather than left for the depth
    cap to catch as `NestingDepthExceeded`. Both paths also refuse a value with
@@ -366,7 +377,7 @@ surfaces are guarded, all regression-tested:
 4. **Alias-expansion budget** — a "billion laughs" bomb can stay under
    `maxAliasCount` and still exhaust the heap during materialization, so
    materialized nodes are bounded by a budget derived from `maxAliasCount`
-   (`aliasExpansionLimit`, `src/YamlNode.ts:556`), with the internal throw
+   (`aliasExpansionLimit`, `src/internal/node.ts`), with the internal throw
    materialized into a typed parse error.
 
 Raw C0 control characters other than tab, LF and CR are fatal anywhere in a
@@ -378,8 +389,8 @@ vector. When an engine expands references during materialization, budget the
 
 ## jsonc/yaml parity reconciliation
 
-The jsonc/yaml parity convention requires `YamlEdit`, `YamlRange`,
-`YamlPath`, `YamlSegment` and the diagnostic core to be structurally
+The jsonc/yaml parity convention requires the edit, the `Range`, `Path` and
+`Segment` of `YamlEdit` and the diagnostic core to be structurally
 identical to their `Jsonc*` counterparts. `YamlDiagnostic` adopts the shared
 five-field core (code, offset, length, line, character), with `message` and
 `severity` additive on top; the core is now named by `@effected/source`'s
@@ -389,13 +400,13 @@ codec-generic consumer code — one function over "a document codec's
 Edit/Range/Path" that works against both packages — and it is the pre-work
 for a possible future extraction, deferred until a consumer needs it.
 
-`YamlFormattingOptions` is the one exception. All three options classes
-(`YamlStringifyOptions`, `YamlFormattingOptions` and the lint layer's
+`YamlFormat.FormatOptions` is the one exception. All three options classes
+(`Yaml.StringifyOptions`, `YamlFormat.FormatOptions` and the lint layer's
 per-rule option schemas) use bare `optionalKey` fields with
 implementation-level `?? default` rather than v4 constructor or
 decoding-default wrappers, which keeps the class-factory annotations
-tractable. `YamlFormattingOptions` derives its shared fields at runtime by
-spreading `YamlStringifyOptions.fields` (v4 classes expose `.fields`),
+tractable. `YamlFormat.FormatOptions` derives its shared fields at runtime by
+spreading `Yaml.StringifyOptions.fields` (v4 classes expose `.fields`),
 adding its own on top. Because those mechanics differ from jsonc's
 hand-derived shape, it is deliberately *not* structurally identical to
 `JsoncEdit.FormattingOptions` even though field names and semantics line up — the
@@ -420,7 +431,7 @@ Structural `Schema.TaggedClass` equality is load-bearing for the visitor and
 AST tests and works as designed; no node customizes `[Equal.symbol]`, so the
 `[Hash.symbol]` obligation never arises. `Yaml.equals`/`equalsValue`
 implement the *semantic* relation — comment- and format-ignoring,
-alias-resolving — which is different, so they stay explicit statics. Any
+alias-resolving — which is different, so they stay explicit functions. Any
 recorded parse error, or a duplicate-key warning, on either side yields
 `false`: malformed input is never equal to anything, including itself.
 Should a node ever customize `[Equal.symbol]`, it must override
@@ -465,7 +476,7 @@ matching jsonc's typed refusal of the same values. Neither path ever writes
 ## Observability
 
 Named `Effect.fn` spans at public *fallible* boundaries only — parse,
-stringify and modify at the facade, document and format layers. Pure
+stringify and modify at the value, document and format layers. Pure
 synchronous operations are not instrumented, there is no per-node
 instrumentation inside the composer (a hot recursive path), and internal
 helpers get no spans. The visitor carries no span: stream construction is
@@ -474,10 +485,10 @@ telemetry-agnostic.
 
 ## No services
 
-A library with no IO needs none — class statics suffice, and a codec adapter
+A library with no IO needs none — module functions suffice, and a codec adapter
 is the consumer's layer. `src/` defines no `Context` and no `Layer`.
-`@effected/config-file`'s `ConfigCodec` interface is exactly the `Yaml`
-facade shape, so its `YamlCodec` adapter is one file; the codec lives there,
+`@effected/config-file`'s `ConfigCodec` interface is exactly the shape of the
+`Yaml` module, so its `YamlCodec` adapter is one file; the codec lives there,
 not here, because the dependency arrow points *at* yaml, never from it.
 
 ## Comment model
@@ -541,7 +552,7 @@ catches what the first cannot — correct diagnostics with an inert `fix`.
 
 `@effected/yaml` ships a yamllint-class lint system: a rule engine whose first
 rule is parse-validity, a catalog of built-in rules under `internal/rules/`, a
-rule-aware `YamlLintConfig` with `default` / `relaxed` presets, surgical
+rule-aware `YamlLint.Config` with default and relaxed presets, surgical
 autofix that routes only through `YamlEdit.applyAll`, and config inference —
 `YamlLint.observe` / `.resolve*` / `.infer*` derive the config a document's
 style already follows.

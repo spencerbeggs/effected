@@ -76,6 +76,13 @@
 * Updated @effected/workspaces catalogs and the config-dependency seam
 * Updated lockfiles
 * Updated toml
+* Updated @effected/markdown-lint
+* Updated @effected/yaml comment model
+* Updated @effected/yaml lint system
+* Updated @effected/yaml stringify options
+* Updated A new stringify option added to one adapter silently no-ops on the other two
+* Updated The yaml lint system stays inside the pure tier
+* Updated types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
 
 ## 2026-12-28
 

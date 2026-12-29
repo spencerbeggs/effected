@@ -2,7 +2,7 @@
 
 Source-text positions as plain values. `LineIndex` is a line table built once over a text: offset to zero-based `{ line, character }` and back, in UTF-16 code units, the LSP default. Beside it sit the structural shapes the kit's format packages already share: `SourcePosition`, `SourceRange`, `SourceSpan` (an LSP `Range`), `SourceLocation` and `SourceDiagnostic`. `LineSplitter` splits a stream into lines without holding more than a limit, and `TerminalText` names the characters untrusted text must not carry to a terminal. `ByteOrderMark` detects, strips and restores the UTF-8 byte-order mark. `LineEnding` detects, normalizes and applies a document's line ending. No IO, no dependency and no peer, not even `effect`, so any package, and any LSP server, CLI or lint host, may take it as a regular dependency.
 
-The shapes are interfaces, not Schema classes. `YamlDiagnostic`, `TomlDiagnostic.TomlDiagnostic` and `MarkdownDiagnostic` satisfy `SourceDiagnostic` as they stand, `Jsonc.ParseErrorDetail` and `YamlToken` satisfy `SourceLocation` (the jsonc detail carries no `message`), and `JsoncEdit.Range`, `YamlRange`, `TomlEdit.Range` and `MarkdownRange` satisfy `SourceRange`. Each package keeps its own classes and error types.
+The shapes are interfaces, not Schema classes. `YamlDiagnostic.YamlDiagnostic`, `TomlDiagnostic.TomlDiagnostic` and `MarkdownDiagnostic` satisfy `SourceDiagnostic` as they stand, `Jsonc.ParseErrorDetail` and `YamlToken.YamlToken` satisfy `SourceLocation` (the jsonc detail carries no `message`), and `JsoncEdit.Range`, `YamlEdit.Range`, `TomlEdit.Range` and `MarkdownRange` satisfy `SourceRange`. Each package keeps its own classes and error types.
 
 ## Import
 

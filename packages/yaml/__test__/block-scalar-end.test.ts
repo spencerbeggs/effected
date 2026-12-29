@@ -6,7 +6,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml, YamlDocument, YamlFormat, YamlParseError } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
 /** What the kit writes for a text after a format and after an edit, and what `yaml@2.9.1` reads from all three. */
 const WRITTEN: ReadonlyArray<{
@@ -83,7 +85,7 @@ describe("the end of a block scalar with no body", () => {
 			["a: |\nfoo\n", 1, 0],
 		] as const) {
 			const error = Result.getOrThrow(Result.flip(Yaml.parseResult(text)));
-			assert.instanceOf(error, YamlParseError);
+			assert.instanceOf(error, Yaml.YamlParseError);
 			const [first] = error.diagnostics;
 			assert.deepStrictEqual([first?.code, first?.line, first?.character], ["UnexpectedToken", line, character], text);
 		}

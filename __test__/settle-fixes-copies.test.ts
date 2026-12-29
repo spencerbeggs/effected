@@ -10,7 +10,7 @@ import { assert, describe, it } from "vitest";
  * `markdown-lint`'s root may reach no format engine, so the two have no shared home that is not new public API.
  *
  * What the copies check a trial with is each package's own, so they are compared by what they do: one plan of fixes is
- * written out as YAML and as markdown, and the public `fixReport` of each must reach the same verdicts. A plan longer
+ * written out as YAML and as markdown, and the public fix report of each must reach the same verdicts. A plan longer
  * than the budget shows the order the trials ran in, since the fixes left unverified are the ones not reached.
  */
 
@@ -34,17 +34,17 @@ interface Report<A> {
 	readonly withheld: ReadonlyArray<{ readonly diagnostic: A; readonly reason: string }>;
 }
 
-const { YamlEdit, YamlLint, YamlLintConfig, YamlLintDiagnostic } = await load<{
-	readonly YamlEdit: Made<Edit>;
+const { YamlEdit, YamlLint } = await load<{
+	readonly YamlEdit: { readonly YamlEdit: Made<Edit> };
 	readonly YamlLint: {
-		readonly fixReport: (
+		readonly fixReportResult: (
 			text: string,
 			rules: ReadonlyArray<{ readonly id: string; readonly check: () => Iterable<object> }>,
 			config: unknown,
 		) => Result.Result<Report<object>, unknown>;
+		readonly Config: Made<unknown>;
+		readonly Diagnostic: Made<object>;
 	};
-	readonly YamlLintConfig: Made<unknown>;
-	readonly YamlLintDiagnostic: Made<object>;
 }>("packages/yaml/src/index.ts");
 const { MarkdownEdit } = await load<{ readonly MarkdownEdit: Made<Edit> }>("packages/markdown/src/index.ts");
 const { LintDiagnostic, MarkdownLint } = await load<{
@@ -89,7 +89,7 @@ const spelled = <A>(findings: ReadonlyArray<A>, withheld: Report<A>["withheld"])
 const yaml = (plan: string): string => {
 	const { text, edits } = written(plan, "yaml");
 	const findings = edits.map(({ offset, length, content, line, at }) =>
-		YamlLintDiagnostic.make({
+		YamlLint.Diagnostic.make({
 			rule: "plan",
 			severity: "error",
 			message: "planned",
@@ -97,13 +97,13 @@ const yaml = (plan: string): string => {
 			length,
 			line,
 			character: at,
-			fix: YamlEdit.make({ offset, length, content }),
+			fix: YamlEdit.YamlEdit.make({ offset, length, content }),
 		}),
 	);
-	const report = YamlLint.fixReport(
+	const report = YamlLint.fixReportResult(
 		text,
 		[{ id: "plan", check: () => findings }],
-		YamlLintConfig.make({ rules: { plan: "error" } }),
+		YamlLint.Config.make({ rules: { plan: "error" } }),
 	);
 	return spelled(findings, Result.getOrThrow(report).withheld);
 };

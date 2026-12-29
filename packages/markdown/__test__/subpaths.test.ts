@@ -20,7 +20,7 @@ const ENGINES = ["@effected/jsonc", "@effected/toml", "@effected/yaml"] as const
 const SUBPATHS = [
 	{ subpath: "./json", entry: "json", codec: "JsonFrontmatter", engine: "@effected/jsonc/Jsonc" },
 	{ subpath: "./toml", entry: "toml", codec: "TomlFrontmatter", engine: "@effected/toml/Toml" },
-	{ subpath: "./yaml", entry: "yaml", codec: "YamlFrontmatter", engine: "@effected/yaml" },
+	{ subpath: "./yaml", entry: "yaml", codec: "YamlFrontmatter", engine: "@effected/yaml/Yaml" },
 ] as const;
 
 /** The bare (package) specifiers every module reachable from `entry` loads, transitively, sorted. */

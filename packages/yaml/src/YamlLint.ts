@@ -1,7 +1,34 @@
-// The lint engine: the rule-aware config schema and the `YamlLint`
-// facade (`run`, `fix`, `builtins`). The rule model (`YamlLintContext`,
-// `YamlRule`, `YamlLintDiagnostic`) is declared in `internal/lintRule.ts` — see
-// the cycle-firewall note there — and re-exported here by name.
+/**
+ * Linting YAML text against a rule set, applying the rules' non-overlapping
+ * fixes, and inferring a lint config from the style a corpus already follows.
+ *
+ * @example
+ * ```ts
+ * import { YamlLint } from "@effected/yaml";
+ * import { Result } from "effect";
+ *
+ * const text = "a:   1\nb: 2   \n";
+ *
+ * const diagnostics = YamlLint.lint(text, YamlLint.builtins, YamlLint.defaultConfig);
+ * // => a colon-spacing finding on line 0 and a trailing-spaces finding on line 1 (zero-based)
+ *
+ * const fixed = YamlLint.fixResult(text, YamlLint.builtins, YamlLint.defaultConfig);
+ * if (Result.isSuccess(fixed)) {
+ *   fixed.success; // "a: 1\nb: 2\n"
+ * }
+ * ```
+ *
+ * @remarks
+ * Pure and synchronous throughout — the lint engine is the pure half only:
+ * strings in, diagnostics or a fixed string out. File discovery, config-file
+ * loading and autofix-to-disk belong to a consumer's tier, not here.
+ *
+ * @packageDocumentation
+ */
+
+// The rule model (`Context`, `Rule`, `Diagnostic`) is declared in
+// `internal/lintRule.ts` — see the cycle-firewall note there — and re-exported
+// here by name.
 //
 // The governing constraint: this is the pure half only. No file discovery, no
 // config-file loading, no IO, no CLI — strings in, diagnostics or a fixed
@@ -13,19 +40,19 @@ import * as Schema from "effect/Schema";
 import { composeAllDocuments, composeFirstDocument, nestsTooDeep } from "./internal/composer/document.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
-import { YamlEdit } from "./internal/edit.js";
-import type { LintLine, StyleObservation, YamlLintContext, YamlLintSeverity, YamlRule } from "./internal/lintRule.js";
-import { YamlLintDiagnostic } from "./internal/lintRule.js";
+import type { Context, Line, Rule, Severity, StyleObservation } from "./internal/lintRule.js";
+import { Diagnostic } from "./internal/lintRule.js";
 import type { YamlNode } from "./internal/node.js";
 import { YamlAlias, YamlMap, YamlScalar } from "./internal/node.js";
 import { builtinOptionsSchemas, builtinRules } from "./internal/rules/catalog.js";
 import { endsWithLineBreak } from "./internal/rules/util.js";
+import { fromRawDocument } from "./internal/yamlDocument.js";
+import { YamlParseError } from "./internal/yamlError.js";
 import { tokensOf } from "./internal/yamlToken.js";
-import { YamlParseError } from "./Yaml.js";
-import { documentFromRaw } from "./YamlDocument.js";
+import * as YamlEdit from "./YamlEdit.js";
 
-export type { LintLine, StyleObservation, YamlLintContext, YamlRule } from "./internal/lintRule.js";
-export { StyleFloor, StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "./internal/lintRule.js";
+export type { Context, Line, Rule, StyleObservation } from "./internal/lintRule.js";
+export { Diagnostic, Severity, StyleFloor, StyleVote } from "./internal/lintRule.js";
 
 /** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
 const NUL = String.fromCodePoint(0);
@@ -39,7 +66,7 @@ const NUL = String.fromCodePoint(0);
  *
  * @public
  */
-export const YamlLintRuleSetting = Schema.Union([
+export const RuleSetting = Schema.Union([
 	Schema.Literals(["error", "warning", "off"]),
 	Schema.Record(Schema.String, Schema.Unknown),
 ]);
@@ -49,10 +76,10 @@ export const YamlLintRuleSetting = Schema.Union([
  *
  * @public
  */
-export type YamlLintRuleSetting = typeof YamlLintRuleSetting.Type;
+export type RuleSetting = typeof RuleSetting.Type;
 
 /** Rule-aware validation of the config `rules` map (undefined = valid). */
-const validateRulesMap = (rules: { readonly [id: string]: YamlLintRuleSetting }): string | undefined => {
+const validateRulesMap = (rules: { readonly [id: string]: RuleSetting }): string | undefined => {
 	for (const [id, entry] of Object.entries(rules)) {
 		if (id === "parse-validity") {
 			// Always-on rule #1: it cannot be demoted, disabled or configured.
@@ -98,53 +125,59 @@ const validateRulesMap = (rules: { readonly [id: string]: YamlLintRuleSetting })
  * is rejected. Custom rule ids are accepted with a bare severity or an
  * opaque options object the custom rule validates itself.
  *
- * Presets ship as the statics {@link YamlLintConfig.default} and
- * {@link YamlLintConfig.relaxed} — composing one is object spread over a
- * static, not an `extends` string resolution step (this package owns no
+ * The presets are the module constants {@link YamlLint.defaultConfig} and
+ * {@link YamlLint.relaxedConfig} — composing one is object spread over a
+ * constant, not an `extends` string resolution step (this package owns no
  * config-file loader).
  *
  * @public
  */
-export class YamlLintConfig extends Schema.Class<YamlLintConfig>("YamlLintConfig")({
-	rules: Schema.Record(Schema.String, YamlLintRuleSetting).pipe(Schema.check(Schema.makeFilter(validateRulesMap))),
-}) {
-	/**
-	 * The default preset: the built-in rules at their default settings. The
-	 * `quoted-strings` rule defaults to DOUBLE quotes here.
-	 */
-	static readonly default: YamlLintConfig = YamlLintConfig.make({
-		rules: {
-			"line-length": "error",
-			"trailing-spaces": "error",
-			"empty-lines": "error",
-			"eof-newline": "error",
-			"key-duplicates": "error",
-			"quoted-strings": { quoteType: "double" },
-			truthy: "error",
-			"comments-spacing": "error",
-			"colon-spacing": "error",
-			"hyphen-spacing": "error",
-			indentation: "error",
-		},
-	});
+export class Config extends Schema.Class<Config>("YamlLintConfig")({
+	rules: Schema.Record(Schema.String, RuleSetting).pipe(Schema.check(Schema.makeFilter(validateRulesMap))),
+}) {}
 
-	/** The relaxed preset: style rules demoted to warnings. */
-	static readonly relaxed: YamlLintConfig = YamlLintConfig.make({
-		rules: {
-			"line-length": "warning",
-			"trailing-spaces": "warning",
-			"empty-lines": "warning",
-			"eof-newline": "warning",
-			"key-duplicates": "error",
-			"quoted-strings": { quoteType: "double", severity: "warning" },
-			truthy: "warning",
-			"comments-spacing": "warning",
-			"colon-spacing": "warning",
-			"hyphen-spacing": "warning",
-			indentation: "warning",
-		},
-	});
-}
+/**
+ * The default preset: the built-in rules at their default settings. The
+ * `quoted-strings` rule defaults to DOUBLE quotes here.
+ *
+ * @public
+ */
+export const defaultConfig: Config = Config.make({
+	rules: {
+		"line-length": "error",
+		"trailing-spaces": "error",
+		"empty-lines": "error",
+		"eof-newline": "error",
+		"key-duplicates": "error",
+		"quoted-strings": { quoteType: "double" },
+		truthy: "error",
+		"comments-spacing": "error",
+		"colon-spacing": "error",
+		"hyphen-spacing": "error",
+		indentation: "error",
+	},
+});
+
+/**
+ * The relaxed preset: style rules demoted to warnings.
+ *
+ * @public
+ */
+export const relaxedConfig: Config = Config.make({
+	rules: {
+		"line-length": "warning",
+		"trailing-spaces": "warning",
+		"empty-lines": "warning",
+		"eof-newline": "warning",
+		"key-duplicates": "error",
+		"quoted-strings": { quoteType: "double", severity: "warning" },
+		truthy: "warning",
+		"comments-spacing": "warning",
+		"colon-spacing": "warning",
+		"hyphen-spacing": "warning",
+		indentation: "warning",
+	},
+});
 
 // ── Context construction ────────────────────────────────────────────────────
 
@@ -158,10 +191,10 @@ export class YamlLintConfig extends Schema.Class<YamlLintConfig>("YamlLintConfig
  * segment after a trailing line break is not a line, and empty input has no lines:
  * rules that count blank lines must not see a phantom line.
  */
-const buildLines = (index: LineIndex.LineIndex): ReadonlyArray<LintLine> => {
+const buildLines = (index: LineIndex.LineIndex): ReadonlyArray<Line> => {
 	if (index.text === "") return [];
 	const count = endsWithLineBreak(index.text) ? index.lineCount - 1 : index.lineCount;
-	const lines: Array<LintLine> = [];
+	const lines: Array<Line> = [];
 	for (let number = 0; number < count; number++) {
 		lines.push({ text: index.lineText(number), offset: index.lineStart(number), number });
 	}
@@ -173,7 +206,7 @@ const buildLines = (index: LineIndex.LineIndex): ReadonlyArray<LintLine> => {
  * once (through the RECOVERED path, so the context exists for malformed
  * input too — the `parse-validity` rule reports what went wrong).
  */
-const buildContext = (text: string): YamlLintContext => {
+const buildContext = (text: string): Context => {
 	const index = LineIndex.make(text);
 	return {
 		text,
@@ -182,14 +215,14 @@ const buildContext = (text: string): YamlLintContext => {
 		// uniqueKeys: false — duplicate-key POLICY belongs to the configurable
 		// `key-duplicates` rule, so the engine's own duplicate warnings are
 		// switched off here and `parse-validity` never double-reports them.
-		document: documentFromRaw(composeFirstDocument(text, { uniqueKeys: false }), () => index),
+		document: fromRawDocument(composeFirstDocument(text, { uniqueKeys: false }), () => index),
 	};
 };
 
 // ── Style evidence ───────────────────────────────────────────────────
 
 /**
- * An accumulated tally of one {@link StyleVote} spelling: how many times a
+ * An accumulated tally of one {@link YamlLint.StyleVote} spelling: how many times a
  * `value` was voted for a `(rule, dimension)` pair, and the position of the
  * FIRST occurrence seen (merging keeps the left operand's position, so on a
  * multi-file merge the first file that exhibited the spelling names it).
@@ -208,10 +241,10 @@ export class StyleVoteTally extends Schema.Class<StyleVoteTally>("StyleVoteTally
 }) {}
 
 /**
- * An accumulated {@link StyleFloor} for a `(rule, dimension)` pair: the
+ * An accumulated {@link YamlLint.StyleFloor} for a `(rule, dimension)` pair: the
  * largest value the observed sources prove the limit is AT LEAST. Merging
  * takes the maximum. Floors are informational — never resolved into config
- * options (see {@link StyleFloor}).
+ * options (see {@link YamlLint.StyleFloor}).
  *
  * @public
  */
@@ -249,13 +282,13 @@ const byTallyOrder = (
  * each inferable `(rule, dimension)` — vote histograms with first-seen
  * positions, and measured floors.
  *
- * Evidence is a MONOID: {@link StyleEvidence.empty} is the identity and
- * {@link StyleEvidence.combine} is associative, so multi-file inference is
+ * Evidence is a MONOID: {@link YamlLint.emptyEvidence} is the identity and
+ * {@link YamlLint.combineEvidence} is associative, so multi-file inference is
  * observe-per-file, merge, resolve — and the N-file loop stays the caller's
- * (no IO enters the package). `combine` normalizes: counts of the same
+ * (no IO enters the package). `combineEvidence` normalizes: counts of the same
  * `(rule, dimension, value)` add, the left operand's first-seen position
  * wins, floors take the maximum, and the result is canonically sorted — so
- * every value `observe`/`combine`/`fromObservations` produces is canonical
+ * every value `observe`, `combineEvidence` or `fromObservations` produces is canonical
  * and the monoid laws hold structurally over them.
  *
  * @public
@@ -263,74 +296,82 @@ const byTallyOrder = (
 export class StyleEvidence extends Schema.Class<StyleEvidence>("StyleEvidence")({
 	votes: Schema.Array(StyleVoteTally),
 	floors: Schema.Array(StyleFloorTally),
-}) {
-	/** The monoid identity: no observations. */
-	static readonly empty: StyleEvidence = StyleEvidence.make({ votes: [], floors: [] });
+}) {}
 
-	/**
-	 * Merge two bodies of evidence (associative; {@link StyleEvidence.empty}
-	 * is the identity). Vote counts add, the left operand's first-seen
-	 * position wins per spelling, floors take the maximum.
-	 */
-	static combine(a: StyleEvidence, b: StyleEvidence): StyleEvidence {
-		const votes = new Map<string, StyleVoteTally>();
-		for (const tally of [...a.votes, ...b.votes]) {
-			const key = `${tally.rule}${NUL}${tally.dimension}${NUL}${valueKey(tally.value)}`;
-			const seen = votes.get(key);
-			votes.set(key, seen === undefined ? tally : StyleVoteTally.make({ ...seen, count: seen.count + tally.count }));
-		}
-		const floors = new Map<string, StyleFloorTally>();
-		for (const floor of [...a.floors, ...b.floors]) {
-			const key = `${floor.rule}${NUL}${floor.dimension}`;
-			const seen = floors.get(key);
-			floors.set(key, seen === undefined || floor.value > seen.value ? floor : seen);
-		}
-		return StyleEvidence.make({
-			votes: [...votes.values()].sort((x, y) => byTallyOrder(x, y, valueKey(x.value), valueKey(y.value))),
-			floors: [...floors.values()].sort((x, y) => byTallyOrder(x, y, "", "")),
-		});
-	}
+/**
+ * The monoid identity: no observations.
+ *
+ * @public
+ */
+export const emptyEvidence: StyleEvidence = StyleEvidence.make({ votes: [], floors: [] });
 
-	/**
-	 * Build canonical evidence from one rule's raw observations — the
-	 * homomorphism from observation lists into the monoid
-	 * (`fromObservations(r, [...a, ...b])` equals
-	 * `combine(fromObservations(r, a), fromObservations(r, b))`). `observe`
-	 * uses it per rule; it is public so custom tooling can construct evidence
-	 * without a {@link YamlLintContext}.
-	 */
-	static fromObservations(rule: string, observations: Iterable<StyleObservation>): StyleEvidence {
-		let acc = StyleEvidence.empty;
-		for (const observation of observations) {
-			// Branch on the `_tag` discriminator, never `instanceof`: class
-			// instances are structurally assignable, so a custom rule may yield a
-			// PLAIN OBJECT shaped like a vote, and it must still tally as one.
-			acc = StyleEvidence.combine(
-				acc,
-				observation._tag === "StyleVote"
-					? StyleEvidence.make({
-							votes: [
-								StyleVoteTally.make({
-									rule,
-									count: 1,
-									dimension: observation.dimension,
-									value: observation.value,
-									offset: observation.offset,
-									length: observation.length,
-									line: observation.line,
-									character: observation.character,
-								}),
-							],
-							floors: [],
-						})
-					: StyleEvidence.make({
-							votes: [],
-							floors: [StyleFloorTally.make({ rule, dimension: observation.dimension, value: observation.value })],
-						}),
-			);
-		}
-		return acc;
+/**
+ * Merge two bodies of evidence (associative; {@link YamlLint.emptyEvidence}
+ * is the identity). Vote counts add, the left operand's first-seen
+ * position wins per spelling, floors take the maximum.
+ *
+ * @public
+ */
+export function combineEvidence(a: StyleEvidence, b: StyleEvidence): StyleEvidence {
+	const votes = new Map<string, StyleVoteTally>();
+	for (const tally of [...a.votes, ...b.votes]) {
+		const key = `${tally.rule}${NUL}${tally.dimension}${NUL}${valueKey(tally.value)}`;
+		const seen = votes.get(key);
+		votes.set(key, seen === undefined ? tally : StyleVoteTally.make({ ...seen, count: seen.count + tally.count }));
 	}
+	const floors = new Map<string, StyleFloorTally>();
+	for (const floor of [...a.floors, ...b.floors]) {
+		const key = `${floor.rule}${NUL}${floor.dimension}`;
+		const seen = floors.get(key);
+		floors.set(key, seen === undefined || floor.value > seen.value ? floor : seen);
+	}
+	return StyleEvidence.make({
+		votes: [...votes.values()].sort((x, y) => byTallyOrder(x, y, valueKey(x.value), valueKey(y.value))),
+		floors: [...floors.values()].sort((x, y) => byTallyOrder(x, y, "", "")),
+	});
+}
+
+/**
+ * Build canonical evidence from one rule's raw observations — the
+ * homomorphism from observation lists into the monoid
+ * (`fromObservations(r, [...a, ...b])` equals
+ * `combineEvidence(fromObservations(r, a), fromObservations(r, b))`). `observe`
+ * uses it per rule; it is public so custom tooling can construct evidence
+ * without a {@link YamlLint.Context}.
+ *
+ * @public
+ */
+export function fromObservations(rule: string, observations: Iterable<StyleObservation>): StyleEvidence {
+	let acc = emptyEvidence;
+	for (const observation of observations) {
+		// Branch on the `_tag` discriminator, never `instanceof`: class
+		// instances are structurally assignable, so a custom rule may yield a
+		// PLAIN OBJECT shaped like a vote, and it must still tally as one.
+		acc = combineEvidence(
+			acc,
+			observation._tag === "StyleVote"
+				? StyleEvidence.make({
+						votes: [
+							StyleVoteTally.make({
+								rule,
+								count: 1,
+								dimension: observation.dimension,
+								value: observation.value,
+								offset: observation.offset,
+								length: observation.length,
+								line: observation.line,
+								character: observation.character,
+							}),
+						],
+						floors: [],
+					})
+				: StyleEvidence.make({
+						votes: [],
+						floors: [StyleFloorTally.make({ rule, dimension: observation.dimension, value: observation.value })],
+					}),
+		);
+	}
+	return acc;
 }
 
 /**
@@ -349,7 +390,7 @@ export class StyleConflict extends Schema.Class<StyleConflict>("StyleConflict")(
 /**
  * Raised by strict config inference when observed evidence is not unanimous:
  * carries every conflicting `(rule, dimension)` as a structured
- * {@link StyleConflict} — dimension, all spellings, counts and positions —
+ * {@link YamlLint.StyleConflict} — dimension, all spellings, counts and positions —
  * never a collapsed `reason` string (the structure-preserving-errors house
  * rule). Unobserved dimensions never conflict: they fall back to the base
  * config's defaults.
@@ -357,7 +398,7 @@ export class StyleConflict extends Schema.Class<StyleConflict>("StyleConflict")(
  * @remarks
  * The `message` renders each candidate's first-seen position 1-based
  * (`line + 1:character + 1`) for human readers; the structured
- * {@link StyleVoteTally} `line`/`character` fields stay 0-based.
+ * {@link YamlLint.StyleVoteTally} `line`/`character` fields stay 0-based.
  *
  * @public
  */
@@ -395,11 +436,8 @@ const groupVotes = (evidence: StyleEvidence): Map<string, Map<string, Array<Styl
  * an explicit `"off"` outranks inference and is left untouched; a rule the
  * base does not mention is added as a plain options entry.
  */
-const overlayConfig = (
-	base: YamlLintConfig,
-	picks: Map<string, Map<string, string | number | boolean>>,
-): YamlLintConfig => {
-	const rules: Record<string, YamlLintRuleSetting> = { ...base.rules };
+const overlayConfig = (base: Config, picks: Map<string, Map<string, string | number | boolean>>): Config => {
+	const rules: Record<string, RuleSetting> = { ...base.rules };
 	for (const [ruleId, dims] of picks) {
 		const entry = rules[ruleId];
 		if (entry === "off") continue;
@@ -407,25 +445,25 @@ const overlayConfig = (
 		if (typeof entry === "object") Object.assign(merged, entry);
 		else if (entry === "warning") merged.severity = "warning";
 		for (const [dimension, value] of dims) merged[dimension] = value;
-		rules[ruleId] = merged as YamlLintRuleSetting;
+		rules[ruleId] = merged as RuleSetting;
 	}
-	return YamlLintConfig.make({ rules });
+	return Config.make({ rules });
 };
 
 /** The observation loop shared by `observe` and the infer conveniences. */
-const observeContext = (ctx: YamlLintContext, rules: ReadonlyArray<YamlRule>): StyleEvidence => {
-	let evidence = StyleEvidence.empty;
+const observeContext = (ctx: Context, rules: ReadonlyArray<Rule>): StyleEvidence => {
+	let evidence = emptyEvidence;
 	for (const rule of rules) {
 		if (rule.infer === undefined) continue;
-		evidence = StyleEvidence.combine(evidence, StyleEvidence.fromObservations(rule.id, rule.infer(ctx)));
+		evidence = combineEvidence(evidence, fromObservations(rule.id, rule.infer(ctx)));
 	}
 	return evidence;
 };
 
 const resolveStrictEvidence = (
 	evidence: StyleEvidence,
-	base: YamlLintConfig,
-): Result.Result<YamlLintConfig, YamlStyleConflictError> => {
+	base: Config,
+): Result.Result<Config, YamlStyleConflictError> => {
 	const conflicts: Array<StyleConflict> = [];
 	const picks = new Map<string, Map<string, string | number | boolean>>();
 	for (const [ruleId, dims] of groupVotes(evidence)) {
@@ -450,7 +488,7 @@ const resolveStrictEvidence = (
 	return Result.succeed(overlayConfig(base, picks));
 };
 
-const resolveLenientEvidence = (evidence: StyleEvidence, base: YamlLintConfig): YamlLintConfig => {
+const resolveLenientEvidence = (evidence: StyleEvidence, base: Config): Config => {
 	const picks = new Map<string, Map<string, string | number | boolean>>();
 	for (const [ruleId, dims] of groupVotes(evidence)) {
 		for (const [dimension, tallies] of dims) {
@@ -475,50 +513,50 @@ const resolveLenientEvidence = (evidence: StyleEvidence, base: YamlLintConfig): 
  *
  * @public
  */
-export interface YamlLintInference {
-	readonly config: YamlLintConfig;
-	readonly residual: ReadonlyArray<YamlLintDiagnostic>;
+export interface Inference {
+	readonly config: Config;
+	readonly residual: ReadonlyArray<Diagnostic>;
 }
 
 /**
- * Why {@link YamlLint.fixReport} left a fix out. `"overlap"`: it overlaps, or
- * starts at the same offset as, a fix earlier in {@link YamlLint.run} order.
+ * Why {@link YamlLint.fixReportResult} left a fix out. `"overlap"`: it overlaps, or
+ * starts at the same offset as, a fix earlier in {@link YamlLint.lint} order.
  * `"value-change"`: applying it on top of the fixes already kept changes what
  * the text composes to. `"unverified"`: the re-parse budget ran out before it
  * could be checked.
  *
  * @public
  */
-export type YamlLintWithheldReason = "overlap" | "value-change" | "unverified";
+export type WithheldReason = "overlap" | "value-change" | "unverified";
 
 /**
- * A fix {@link YamlLint.fixReport} did not apply: the finding that carries it
- * (still reported by {@link YamlLint.run}) and the reason.
+ * A fix {@link YamlLint.fixReportResult} did not apply: the finding that carries it
+ * (still reported by {@link YamlLint.lint}) and the reason.
  *
  * @public
  */
-export interface YamlLintWithheldFix {
-	readonly diagnostic: YamlLintDiagnostic;
-	readonly reason: YamlLintWithheldReason;
+export interface WithheldFix {
+	readonly diagnostic: Diagnostic;
+	readonly reason: WithheldReason;
 }
 
 /**
- * What {@link YamlLint.fixReport} did: the fixed `text`, the findings whose
+ * What {@link YamlLint.fixReportResult} did: the fixed `text`, the findings whose
  * fix was `applied`, and the fixes it `withheld`, each in
- * {@link YamlLint.run} order.
+ * {@link YamlLint.lint} order.
  *
  * @public
  */
-export interface YamlLintFixReport {
+export interface FixReport {
 	readonly text: string;
-	readonly applied: ReadonlyArray<YamlLintDiagnostic>;
-	readonly withheld: ReadonlyArray<YamlLintWithheldFix>;
+	readonly applied: ReadonlyArray<Diagnostic>;
+	readonly withheld: ReadonlyArray<WithheldFix>;
 }
 
 // ── Fix guard ───────────────────────────────────────────────────────────────
 
 /**
- * The most trial compositions one `fix` call spends deciding which fixes to
+ * The most trial compositions one `fixReportResult` call spends deciding which fixes to
  * keep. It bounds the work on input built to make every fix change the
  * value: past it, the fixes not yet checked are withheld as `"unverified"`.
  */
@@ -588,11 +626,14 @@ const compositionOf = (text: string): string => {
  */
 const settleFixes = (
 	text: string,
-	edits: ReadonlyArray<YamlEdit>,
-): { readonly kept: ReadonlyArray<YamlEdit>; readonly verdicts: ReadonlyArray<YamlLintWithheldReason | "applied"> } => {
-	const verdicts: Array<YamlLintWithheldReason | "applied"> = edits.map(() => "unverified");
+	edits: ReadonlyArray<YamlEdit.YamlEdit>,
+): {
+	readonly kept: ReadonlyArray<YamlEdit.YamlEdit>;
+	readonly verdicts: ReadonlyArray<WithheldReason | "applied">;
+} => {
+	const verdicts: Array<WithheldReason | "applied"> = edits.map(() => "unverified");
 	const original = compositionOf(text);
-	const kept: Array<YamlEdit> = [];
+	const kept: Array<YamlEdit.YamlEdit> = [];
 	let trials = 0;
 	// Answers whether the whole block was kept. `knownUnsafe` skips the trial
 	// for a block already known to change the composition on top of `kept`.
@@ -603,7 +644,7 @@ const settleFixes = (
 			const block = edits.slice(from, to);
 			if (compositionOf(YamlEdit.applyAll(text, [...kept, ...block])) === original) {
 				for (let index = from; index < to; index++) {
-					kept.push(edits[index] as YamlEdit);
+					kept.push(edits[index] as YamlEdit.YamlEdit);
 					verdicts[index] = "applied";
 				}
 				return true;
@@ -623,10 +664,10 @@ const settleFixes = (
 	return { kept, verdicts };
 };
 
-// ── Facade ──────────────────────────────────────────────────────────────────
+// ── Operations ──────────────────────────────────────────────────────────────────
 
 /** Resolve the effective severity of a configured entry. */
-const resolveSeverity = (entry: YamlLintRuleSetting): YamlLintSeverity => {
+const resolveSeverity = (entry: RuleSetting): Severity => {
 	if (entry === "error" || entry === "warning") return entry;
 	if (typeof entry === "object" && (entry.severity === "error" || entry.severity === "warning")) {
 		return entry.severity;
@@ -634,19 +675,15 @@ const resolveSeverity = (entry: YamlLintRuleSetting): YamlLintSeverity => {
 	return "error";
 };
 
-const byPosition = (a: YamlLintDiagnostic, b: YamlLintDiagnostic): number =>
+const byPosition = (a: Diagnostic, b: Diagnostic): number =>
 	a.offset - b.offset || a.length - b.length || (a.rule < b.rule ? -1 : a.rule > b.rule ? 1 : 0);
 
 /**
- * The rule loop shared by `run` and `fix` over one already-built context —
- * `fix` must not tokenize and compose the same input twice.
+ * The rule loop shared by `lint` and `fixReportResult` over one already-built context —
+ * `fixReportResult` must not tokenize and compose the same input twice.
  */
-const runRules = (
-	ctx: YamlLintContext,
-	rules: ReadonlyArray<YamlRule>,
-	config: YamlLintConfig,
-): ReadonlyArray<YamlLintDiagnostic> => {
-	const out: Array<YamlLintDiagnostic> = [];
+const runRules = (ctx: Context, rules: ReadonlyArray<Rule>, config: Config): ReadonlyArray<Diagnostic> => {
+	const out: Array<Diagnostic> = [];
 	for (const rule of rules) {
 		const alwaysOn = rule.id === "parse-validity";
 		const entry = alwaysOn ? "error" : config.rules[rule.id];
@@ -654,263 +691,243 @@ const runRules = (
 		const severity = resolveSeverity(entry);
 		const options = typeof entry === "object" ? entry : undefined;
 		for (const diagnostic of rule.check(ctx, options)) {
-			out.push(
-				alwaysOn || diagnostic.severity === severity ? diagnostic : new YamlLintDiagnostic({ ...diagnostic, severity }),
-			);
+			out.push(alwaysOn || diagnostic.severity === severity ? diagnostic : new Diagnostic({ ...diagnostic, severity }));
 		}
 	}
 	return out.sort(byPosition);
 };
 
 /**
- * Lints YAML text against a rule set, applies the rules' non-overlapping
- * fixes, and infers a lint config from the style a corpus already follows.
- * Not instantiable.
- *
- * @example
- * ```ts
- * import { YamlLint, YamlLintConfig } from "@effected/yaml";
- * import { Result } from "effect";
- *
- * const text = "a:   1\nb: 2   \n";
- *
- * const diagnostics = YamlLint.run(text, YamlLint.builtins, YamlLintConfig.default);
- * // => a colon-spacing finding on line 0 and a trailing-spaces finding on line 1 (zero-based)
- *
- * const fixed = YamlLint.fix(text, YamlLint.builtins, YamlLintConfig.default);
- * if (Result.isSuccess(fixed)) {
- *   fixed.success; // "a: 1\nb: 2\n"
- * }
- * ```
- *
- * @remarks
- * Pure and synchronous throughout — the lint engine is the pure half only:
- * strings in, diagnostics or a fixed string out. File discovery, config-file
- * loading and autofix-to-disk belong to a consumer's tier, not here.
+ * The built-in rule catalog. Custom usage is array concatenation:
+ * `YamlLint.lint(text, [...YamlLint.builtins, myRule], config)`.
  *
  * @public
  */
-export class YamlLint {
-	private constructor() {}
+export const builtins: ReadonlyArray<Rule> = builtinRules;
 
-	/**
-	 * The built-in rule catalog. Custom usage is array concatenation:
-	 * `YamlLint.run(text, [...YamlLint.builtins, myRule], config)`.
-	 */
-	static readonly builtins: ReadonlyArray<YamlRule> = builtinRules;
+/**
+ * Run `rules` over `text` under `config`, returning every finding sorted
+ * by position.
+ *
+ * Document-driven rules see the FIRST document of the stream (split the
+ * stream to lint every document; `Yaml.parse` refuses a stream of several
+ * and the linter does not), while token- and line-driven rules cover the full source —
+ * see {@link YamlLint.Context}.
+ *
+ * A rule runs when its config entry is a severity or an options object;
+ * `"off"` and absent entries skip it — except `parse-validity`, which is
+ * always-on. The resolved severity (explicit-in-options, else the bare
+ * literal, else `"error"`) overrides what the rule emitted, again except
+ * for `parse-validity`, whose bridged engine diagnostics keep the
+ * engine's own grading.
+ *
+ * @param text - The YAML source to lint.
+ * @param rules - The rules to run, e.g. {@link YamlLint.builtins}.
+ * @param config - The {@link YamlLint.Config} choosing each rule's severity
+ *   and options.
+ * @returns Every finding, sorted by position.
+ *
+ * @public
+ */
+export function lint(text: string, rules: ReadonlyArray<Rule>, config: Config): ReadonlyArray<Diagnostic> {
+	return runRules(buildContext(text), rules, config);
+}
 
-	/**
-	 * Run `rules` over `text` under `config`, returning every finding sorted
-	 * by position.
-	 *
-	 * Document-driven rules see the FIRST document of the stream (split the
-	 * stream to lint every document; `Yaml.parse` refuses a stream of several
-	 * and the linter does not), while token- and line-driven rules cover the full source —
-	 * see {@link YamlLintContext}.
-	 *
-	 * A rule runs when its config entry is a severity or an options object;
-	 * `"off"` and absent entries skip it — except `parse-validity`, which is
-	 * always-on. The resolved severity (explicit-in-options, else the bare
-	 * literal, else `"error"`) overrides what the rule emitted, again except
-	 * for `parse-validity`, whose bridged engine diagnostics keep the
-	 * engine's own grading.
-	 *
-	 * @param text - The YAML source to lint.
-	 * @param rules - The rules to run, e.g. {@link YamlLint.builtins}.
-	 * @param config - The {@link YamlLintConfig} choosing each rule's severity
-	 *   and options.
-	 * @returns Every finding, sorted by position.
-	 */
-	static run(text: string, rules: ReadonlyArray<YamlRule>, config: YamlLintConfig): ReadonlyArray<YamlLintDiagnostic> {
-		return runRules(buildContext(text), rules, config);
+/**
+ * Run `rules` and apply their surgical fixes, returning the fixed text.
+ * {@link YamlLint.fixReportResult} without the report: use that to learn which
+ * fixes were applied and which were withheld.
+ *
+ * A fix never changes what the text composes to. The result gives
+ * `Yaml.parseAll` the answer the input gives it (the same values in the
+ * same documents, or a failure both times), with every anchor, alias and
+ * tag unchanged. A fix that would change it is withheld and its finding
+ * stays reported by {@link YamlLint.lint}.
+ *
+ * @param text - The YAML source to fix.
+ * @param rules - The rules to run, e.g. {@link YamlLint.builtins}.
+ * @param config - The {@link YamlLint.Config} choosing each rule's severity
+ *   and options.
+ * @returns A `Result` succeeding with the fixed text, or failing with
+ *   {@link Yaml.YamlParseError}.
+ *
+ * @public
+ */
+export function fixResult(
+	text: string,
+	rules: ReadonlyArray<Rule>,
+	config: Config,
+): Result.Result<string, YamlParseError> {
+	return Result.map(fixReportResult(text, rules, config), (report) => report.text);
+}
+
+/**
+ * Run `rules`, apply their surgical fixes, and report what was done: the
+ * fixed text, the findings whose fix was applied, and each fix withheld
+ * with its reason.
+ *
+ * Fails with {@link Yaml.YamlParseError} when the FIRST document of the stream
+ * has a fatal parse error — a document the engine cannot compose is not
+ * safely fixable. A stream of several documents is accepted, unlike by
+ * `Yaml.parse`: the later ones are not composed for the rules (split the
+ * stream to lint every document), though token- and
+ * line-driven fixes still cover the full source.
+ *
+ * Fixes route exclusively through `YamlEdit.applyAll` (never a reformat),
+ * so applying them is comment-safe by construction. Three things withhold
+ * a fix, and a withheld fix's finding stays reported by
+ * {@link YamlLint.lint}:
+ *
+ * - `"overlap"`: two fixes overlap, or start at the same offset, and the
+ *   earlier one in {@link YamlLint.lint} order (position, then rule id)
+ *   wins.
+ * - `"value-change"`: the fixed text is composed again and compared with
+ *   the input, over every document of the stream: node kinds, scalar
+ *   values, anchors, aliases and tags, and the diagnostics that make
+ *   `Yaml.parseAll` fail. Comments, positions and quoting style are not
+ *   compared. When the fixes together change that, the set is halved until
+ *   the fixes responsible are found, and only those are withheld. So the
+ *   result always gives `Yaml.parseAll` the answer the input gives it,
+ *   whatever a rule's own checks missed.
+ * - `"unverified"`: finding the fixes responsible is bounded. `n` fixes
+ *   cost at most `min(2n - 1, 128)` trial compositions, one when no fix
+ *   changes the value, and a fix not reached within the bound is withheld.
+ *
+ * @param text - The YAML source to fix.
+ * @param rules - The rules to run, e.g. {@link YamlLint.builtins}.
+ * @param config - The {@link YamlLint.Config} choosing each rule's severity
+ *   and options.
+ * @returns A `Result` succeeding with a {@link YamlLint.FixReport}, or
+ *   failing with {@link Yaml.YamlParseError}.
+ *
+ * @public
+ */
+export function fixReportResult(
+	text: string,
+	rules: ReadonlyArray<Rule>,
+	config: Config,
+): Result.Result<FixReport, YamlParseError> {
+	// One context serves both the fatal-parse gate and the rule loop —
+	// tokenize once, compose once. DuplicateKey is not a fatal code, so the
+	// context's uniqueKeys-disabled compose sees the same fatal set the
+	// default compose would.
+	const ctx = buildContext(text);
+	const fatal = ctx.document.errors.filter((e) => isFatalCode(e.code));
+	if (fatal.length > 0) {
+		return Result.fail(new YamlParseError({ diagnostics: fatal, input: text }));
 	}
-
-	/**
-	 * Run `rules` and apply their surgical fixes, returning the fixed text.
-	 * {@link YamlLint.fixReport} without the report: use that to learn which
-	 * fixes were applied and which were withheld.
-	 *
-	 * A fix never changes what the text composes to. The result gives
-	 * `Yaml.parseAll` the answer the input gives it (the same values in the
-	 * same documents, or a failure both times), with every anchor, alias and
-	 * tag unchanged. A fix that would change it is withheld and its finding
-	 * stays reported by {@link YamlLint.run}.
-	 *
-	 * @param text - The YAML source to fix.
-	 * @param rules - The rules to run, e.g. {@link YamlLint.builtins}.
-	 * @param config - The {@link YamlLintConfig} choosing each rule's severity
-	 *   and options.
-	 * @returns A `Result` succeeding with the fixed text, or failing with
-	 *   {@link YamlParseError}.
-	 */
-	static fix(
-		text: string,
-		rules: ReadonlyArray<YamlRule>,
-		config: YamlLintConfig,
-	): Result.Result<string, YamlParseError> {
-		return Result.map(YamlLint.fixReport(text, rules, config), (report) => report.text);
-	}
-
-	/**
-	 * Run `rules`, apply their surgical fixes, and report what was done: the
-	 * fixed text, the findings whose fix was applied, and each fix withheld
-	 * with its reason.
-	 *
-	 * Fails with {@link YamlParseError} when the FIRST document of the stream
-	 * has a fatal parse error — a document the engine cannot compose is not
-	 * safely fixable. A stream of several documents is accepted, unlike by
-	 * `Yaml.parse`: the later ones are not composed for the rules (split the
-	 * stream to lint every document), though token- and
-	 * line-driven fixes still cover the full source.
-	 *
-	 * Fixes route exclusively through `YamlEdit.applyAll` (never a reformat),
-	 * so applying them is comment-safe by construction. Three things withhold
-	 * a fix, and a withheld fix's finding stays reported by
-	 * {@link YamlLint.run}:
-	 *
-	 * - `"overlap"`: two fixes overlap, or start at the same offset, and the
-	 *   earlier one in {@link YamlLint.run} order (position, then rule id)
-	 *   wins.
-	 * - `"value-change"`: the fixed text is composed again and compared with
-	 *   the input, over every document of the stream: node kinds, scalar
-	 *   values, anchors, aliases and tags, and the diagnostics that make
-	 *   `Yaml.parseAll` fail. Comments, positions and quoting style are not
-	 *   compared. When the fixes together change that, the set is halved until
-	 *   the fixes responsible are found, and only those are withheld. So the
-	 *   result always gives `Yaml.parseAll` the answer the input gives it,
-	 *   whatever a rule's own checks missed.
-	 * - `"unverified"`: finding the fixes responsible is bounded. `n` fixes
-	 *   cost at most `min(2n - 1, 128)` trial compositions, one when no fix
-	 *   changes the value, and a fix not reached within the bound is withheld.
-	 *
-	 * @param text - The YAML source to fix.
-	 * @param rules - The rules to run, e.g. {@link YamlLint.builtins}.
-	 * @param config - The {@link YamlLintConfig} choosing each rule's severity
-	 *   and options.
-	 * @returns A `Result` succeeding with a {@link YamlLintFixReport}, or
-	 *   failing with {@link YamlParseError}.
-	 */
-	static fixReport(
-		text: string,
-		rules: ReadonlyArray<YamlRule>,
-		config: YamlLintConfig,
-	): Result.Result<YamlLintFixReport, YamlParseError> {
-		// One context serves both the fatal-parse gate and the rule loop —
-		// tokenize once, compose once. DuplicateKey is not a fatal code, so the
-		// context's uniqueKeys-disabled compose sees the same fatal set the
-		// default compose would.
-		const ctx = buildContext(text);
-		const fatal = ctx.document.errors.filter((e) => isFatalCode(e.code));
-		if (fatal.length > 0) {
-			return Result.fail(new YamlParseError({ diagnostics: fatal, input: text }));
+	const candidates: Array<Diagnostic> = [];
+	const edits: Array<YamlEdit.YamlEdit> = [];
+	const withheld: Array<WithheldFix> = [];
+	let lastEnd = -1;
+	let lastOffset = -1;
+	for (const diagnostic of runRules(ctx, rules, config)) {
+		const fix = diagnostic.fix;
+		if (fix === undefined) continue;
+		// Overlapping — and same-offset (two zero-length insertions at one
+		// position would apply in arbitrary order) — earlier fix wins.
+		if (fix.offset < lastEnd || fix.offset === lastOffset) {
+			withheld.push({ diagnostic, reason: "overlap" });
+			continue;
 		}
-		const candidates: Array<YamlLintDiagnostic> = [];
-		const edits: Array<YamlEdit> = [];
-		const withheld: Array<YamlLintWithheldFix> = [];
-		let lastEnd = -1;
-		let lastOffset = -1;
-		for (const diagnostic of runRules(ctx, rules, config)) {
-			const fix = diagnostic.fix;
-			if (fix === undefined) continue;
-			// Overlapping — and same-offset (two zero-length insertions at one
-			// position would apply in arbitrary order) — earlier fix wins.
-			if (fix.offset < lastEnd || fix.offset === lastOffset) {
-				withheld.push({ diagnostic, reason: "overlap" });
-				continue;
-			}
-			candidates.push(diagnostic);
-			edits.push(fix);
-			lastEnd = fix.offset + fix.length;
-			lastOffset = fix.offset;
-		}
-		if (edits.length === 0) return Result.succeed({ text, applied: [], withheld });
-		// The rules' own checks keep a fix off content in the common case; the
-		// re-composition here is what makes it a guarantee.
-		const { kept, verdicts } = settleFixes(text, edits);
-		const applied: Array<YamlLintDiagnostic> = [];
-		candidates.forEach((diagnostic, index) => {
-			const verdict = verdicts[index] as YamlLintWithheldReason | "applied";
-			if (verdict === "applied") applied.push(diagnostic);
-			else withheld.push({ diagnostic, reason: verdict });
-		});
-		return Result.succeed({
-			text: YamlEdit.applyAll(text, kept),
-			applied,
-			withheld: withheld.sort((a, b) => byPosition(a.diagnostic, b.diagnostic)),
-		});
+		candidates.push(diagnostic);
+		edits.push(fix);
+		lastEnd = fix.offset + fix.length;
+		lastOffset = fix.offset;
 	}
+	if (edits.length === 0) return Result.succeed({ text, applied: [], withheld });
+	// The rules' own checks keep a fix off content in the common case; the
+	// re-composition here is what makes it a guarantee.
+	const { kept, verdicts } = settleFixes(text, edits);
+	const applied: Array<Diagnostic> = [];
+	candidates.forEach((diagnostic, index) => {
+		const verdict = verdicts[index] as WithheldReason | "applied";
+		if (verdict === "applied") applied.push(diagnostic);
+		else withheld.push({ diagnostic, reason: verdict });
+	});
+	return Result.succeed({
+		text: YamlEdit.applyAll(text, kept),
+		applied,
+		withheld: withheld.sort((a, b) => byPosition(a.diagnostic, b.diagnostic)),
+	});
+}
 
-	/**
-	 * Observe the style `text` already follows: run every rule's
-	 * optional `infer` hook over one eagerly-built context and merge the
-	 * observations into canonical {@link StyleEvidence}. Pure and total —
-	 * strings in, evidence out; observing N files is N `observe` calls merged
-	 * with {@link StyleEvidence.combine}, and the N-file loop stays the
-	 * caller's (no IO enters the package).
-	 */
-	static observe(text: string, rules: ReadonlyArray<YamlRule>): StyleEvidence {
-		return observeContext(buildContext(text), rules);
-	}
+/**
+ * Observe the style `text` already follows: run every rule's
+ * optional `infer` hook over one eagerly-built context and merge the
+ * observations into canonical {@link YamlLint.StyleEvidence}. Pure and total —
+ * strings in, evidence out; observing N files is N `observe` calls merged
+ * with {@link YamlLint.combineEvidence}, and the N-file loop stays the
+ * caller's (no IO enters the package).
+ *
+ * @public
+ */
+export function observe(text: string, rules: ReadonlyArray<Rule>): StyleEvidence {
+	return observeContext(buildContext(text), rules);
+}
 
-	/**
-	 * Strict resolution: every OBSERVED dimension must be unanimous, and the
-	 * unanimous picks overlay `base` (default {@link YamlLintConfig.default})
-	 * into an exact config. Conflicting evidence fails with
-	 * {@link YamlStyleConflictError} naming every conflicting dimension, all
-	 * spellings, counts and first-seen positions. Unobserved is NOT
-	 * conflicting: a corpus with no comments says nothing about
-	 * `comments-spacing`, so that dimension falls back to `base` rather than
-	 * failing. A rule `base` sets to `"off"` stays off — an explicit disable
-	 * outranks inference.
-	 */
-	static resolveStrict(
-		evidence: StyleEvidence,
-		base: YamlLintConfig = YamlLintConfig.default,
-	): Result.Result<YamlLintConfig, YamlStyleConflictError> {
-		return resolveStrictEvidence(evidence, base);
-	}
+/**
+ * Strict resolution: every OBSERVED dimension must be unanimous, and the
+ * unanimous picks overlay `base` (default {@link YamlLint.defaultConfig})
+ * into an exact config. Conflicting evidence fails with
+ * {@link YamlLint.YamlStyleConflictError} naming every conflicting dimension, all
+ * spellings, counts and first-seen positions. Unobserved is NOT
+ * conflicting: a corpus with no comments says nothing about
+ * `comments-spacing`, so that dimension falls back to `base` rather than
+ * failing. A rule `base` sets to `"off"` stays off — an explicit disable
+ * outranks inference.
+ *
+ * @public
+ */
+export function resolveStrictResult(
+	evidence: StyleEvidence,
+	base: Config = defaultConfig,
+): Result.Result<Config, YamlStyleConflictError> {
+	return resolveStrictEvidence(evidence, base);
+}
 
-	/**
-	 * Lenient resolution: the dominant (plurality) spelling per observed
-	 * dimension overlays `base` (default {@link YamlLintConfig.default}); a
-	 * tie breaks deterministically to the first candidate in canonical
-	 * value order. Total — lenient resolution cannot fail; the places that do
-	 * not match the inferred config surface as the residual report (run the
-	 * lint with the inferred config, or use {@link YamlLint.inferLenient}).
-	 */
-	static resolveLenient(evidence: StyleEvidence, base: YamlLintConfig = YamlLintConfig.default): YamlLintConfig {
-		return resolveLenientEvidence(evidence, base);
-	}
+/**
+ * Lenient resolution: the dominant (plurality) spelling per observed
+ * dimension overlays `base` (default {@link YamlLint.defaultConfig}); a
+ * tie breaks deterministically to the first candidate in canonical
+ * value order. Total — lenient resolution cannot fail; the places that do
+ * not match the inferred config surface as the residual report (run the
+ * lint with the inferred config, or use {@link YamlLint.inferLenient}).
+ *
+ * @public
+ */
+export function resolveLenient(evidence: StyleEvidence, base: Config = defaultConfig): Config {
+	return resolveLenientEvidence(evidence, base);
+}
 
-	/**
-	 * Single-text strict inference: `observe` then {@link YamlLint.resolveStrict}
-	 * in one step. Multi-file callers observe each file and merge with
-	 * {@link StyleEvidence.combine} before resolving.
-	 */
-	static inferStrict(
-		text: string,
-		rules: ReadonlyArray<YamlRule>,
-		base: YamlLintConfig = YamlLintConfig.default,
-	): Result.Result<YamlLintConfig, YamlStyleConflictError> {
-		return resolveStrictEvidence(YamlLint.observe(text, rules), base);
-	}
+/**
+ * Single-text strict inference: `observe` then {@link YamlLint.resolveStrictResult}
+ * in one step. Multi-file callers observe each file and merge with
+ * {@link YamlLint.combineEvidence} before resolving.
+ *
+ * @public
+ */
+export function inferStrictResult(
+	text: string,
+	rules: ReadonlyArray<Rule>,
+	base: Config = defaultConfig,
+): Result.Result<Config, YamlStyleConflictError> {
+	return resolveStrictEvidence(observe(text, rules), base);
+}
 
-	/**
-	 * Single-text lenient inference: `observe`, resolve dominant picks over
-	 * `base`, then run the lint with the inferred config — returning the
-	 * config AND the residual diagnostics it still produces ("here is your
-	 * config, and the places that do not match it"). One context serves both
-	 * the observation and the residual run. Multi-file callers compose the
-	 * primitives instead: observe each file, {@link StyleEvidence.combine},
-	 * {@link YamlLint.resolveLenient}, then {@link YamlLint.run} per file.
-	 */
-	static inferLenient(
-		text: string,
-		rules: ReadonlyArray<YamlRule>,
-		base: YamlLintConfig = YamlLintConfig.default,
-	): YamlLintInference {
-		const ctx = buildContext(text);
-		const config = resolveLenientEvidence(observeContext(ctx, rules), base);
-		return { config, residual: runRules(ctx, rules, config) };
-	}
+/**
+ * Single-text lenient inference: `observe`, resolve dominant picks over
+ * `base`, then run the lint with the inferred config — returning the
+ * config AND the residual diagnostics it still produces ("here is your
+ * config, and the places that do not match it"). One context serves both
+ * the observation and the residual run. Multi-file callers compose the
+ * primitives instead: observe each file, {@link YamlLint.combineEvidence},
+ * {@link YamlLint.resolveLenient}, then {@link YamlLint.lint} per file.
+ *
+ * @public
+ */
+export function inferLenient(text: string, rules: ReadonlyArray<Rule>, base: Config = defaultConfig): Inference {
+	const ctx = buildContext(text);
+	const config = resolveLenientEvidence(observeContext(ctx, rules), base);
+	return { config, residual: runRules(ctx, rules, config) };
 }

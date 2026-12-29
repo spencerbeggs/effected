@@ -2,7 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as AtomicFile from "@effected/files/AtomicFile";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import type { Path } from "effect";
 import { Effect, FileSystem, Logger, PlatformError, Schema } from "effect";
 import {

@@ -3,8 +3,9 @@
 // node keeps its own where a value written afresh has none.
 
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
-import type { YamlStringifyOptions } from "@effected/yaml";
-import { YamlDocument, YamlMap, YamlPair, YamlScalar } from "@effected/yaml";
+import type * as Yaml from "@effected/yaml/Yaml";
+import * as YamlDocument from "@effected/yaml/YamlDocument";
+import * as YamlNode from "@effected/yaml/YamlNode";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 
@@ -15,27 +16,29 @@ const isMapping = (v: unknown): v is Mapping => Predicate.isObject(v) && !Array.
 const own = (value: unknown, key: string): unknown =>
 	isMapping(value) && Object.hasOwn(value, key) ? value[key] : undefined;
 
-const keyOf = (pair: YamlPair): string | undefined =>
-	pair.key instanceof YamlScalar ? String(pair.key.value) : undefined;
-const scalarKey = (key: string): YamlScalar => YamlScalar.make({ value: key, style: "plain", offset: 0, length: 0 });
+const keyOf = (pair: YamlNode.YamlPair): string | undefined =>
+	pair.key instanceof YamlNode.YamlScalar ? String(pair.key.value) : undefined;
+const scalarKey = (key: string): YamlNode.YamlScalar =>
+	YamlNode.YamlScalar.make({ value: key, style: "plain", offset: 0, length: 0 });
 /** `pair`'s key as `key`, its comments kept and `above` put before them. */
-const renamed = (pair: YamlPair, key: string, above?: string): YamlScalar => {
-	if (!(pair.key instanceof YamlScalar)) return scalarKey(key);
+const renamed = (pair: YamlNode.YamlPair, key: string, above?: string): YamlNode.YamlScalar => {
+	if (!(pair.key instanceof YamlNode.YamlScalar)) return scalarKey(key);
 	const comments = [above, pair.key.commentBefore].filter((text) => text !== undefined);
-	return YamlScalar.make({
+	return YamlNode.YamlScalar.make({
 		...pair.key,
 		value: key,
 		...(comments.length === 0 ? {} : { commentBefore: comments.join("\n") }),
 	});
 };
-const withItems = (node: YamlMap, items: ReadonlyArray<YamlPair>): YamlMap => YamlMap.make({ ...node, items });
+const withItems = (node: YamlNode.YamlMap, items: ReadonlyArray<YamlNode.YamlPair>): YamlNode.YamlMap =>
+	YamlNode.YamlMap.make({ ...node, items });
 /** `node` with `items` and without the comment above it. */
-const uncommented = (node: YamlMap, items: ReadonlyArray<YamlPair>): YamlMap => {
+const uncommented = (node: YamlNode.YamlMap, items: ReadonlyArray<YamlNode.YamlPair>): YamlNode.YamlMap => {
 	const { commentBefore: _left, ...fields } = node;
-	return YamlMap.make({ ...fields, items });
+	return YamlNode.YamlMap.make({ ...fields, items });
 };
-const mapOf = (pair: YamlPair, style: YamlMap["style"]): YamlMap =>
-	YamlMap.make({ items: [pair], style, offset: 0, length: 0 });
+const mapOf = (pair: YamlNode.YamlPair, style: YamlNode.YamlMap["style"]): YamlNode.YamlMap =>
+	YamlNode.YamlMap.make({ items: [pair], style, offset: 0, length: 0 });
 
 /** How many of `prev`'s keys `next` holds as the same kind of value: a package named `rules` is not the section `rules`. */
 const sharedKeys = (prev: Mapping, next: Mapping): number =>
@@ -57,11 +60,11 @@ const nestedUnder = (prev: Mapping, next: Mapping): string | undefined => {
 };
 
 /** `node` with every map whose entries went under a new key put there: `overrides` to `overrides.rules`. */
-const nest = (node: YamlMap, prev: Mapping, next: Mapping): YamlMap => {
+const nest = (node: YamlNode.YamlMap, prev: Mapping, next: Mapping): YamlNode.YamlMap => {
 	let changed = false;
 	const items = node.items.map((pair) => {
 		const key = keyOf(pair);
-		if (key === undefined || !(pair.value instanceof YamlMap)) return pair;
+		if (key === undefined || !(pair.value instanceof YamlNode.YamlMap)) return pair;
 		const before = own(prev, key);
 		const after = own(next, key);
 		if (!isMapping(before) || !isMapping(after)) return pair;
@@ -69,10 +72,13 @@ const nest = (node: YamlMap, prev: Mapping, next: Mapping): YamlMap => {
 		const inner = nest(pair.value, before, under === undefined ? after : (after[under] as Mapping));
 		if (under === undefined && inner === pair.value) return pair;
 		changed = true;
-		return YamlPair.make({
+		return YamlNode.YamlPair.make({
 			key: pair.key,
 			// A flow map goes under its new key as it is; the section around it is a block wherever one can be.
-			value: under === undefined ? inner : mapOf(YamlPair.make({ key: scalarKey(under), value: inner }), node.style),
+			value:
+				under === undefined
+					? inner
+					: mapOf(YamlNode.YamlPair.make({ key: scalarKey(under), value: inner }), node.style),
 		});
 	});
 	return changed ? withItems(node, items) : node;
@@ -119,11 +125,11 @@ const likeness = (gone: unknown, fresh: unknown, same: Same): number => {
 };
 
 /** Take the pair at `from` out of `root` and put it at `to`; a setting left empty gives its place to the new one. */
-const relocate = (root: YamlMap, from: Place, to: Place, next: Mapping): YamlMap => {
+const relocate = (root: YamlNode.YamlMap, from: Place, to: Place, next: Mapping): YamlNode.YamlMap => {
 	const at = root.items.findIndex((pair) => keyOf(pair) === from[0]);
 	const top = root.items[at];
 	if (top === undefined) return root;
-	const section = from.length === 2 && top.value instanceof YamlMap ? top.value : undefined;
+	const section = from.length === 2 && top.value instanceof YamlNode.YamlMap ? top.value : undefined;
 	const pair = from.length === 1 ? top : section?.items.find((p) => keyOf(p) === from[1]);
 	if (pair === undefined || pair.value === null) return root;
 
@@ -136,25 +142,31 @@ const relocate = (root: YamlMap, from: Place, to: Place, next: Mapping): YamlMap
 		? []
 		: section === undefined
 			? [top]
-			: [YamlPair.make({ key: top.key, value: first ? uncommented(section, rest) : withItems(section, rest) })];
+			: [
+					YamlNode.YamlPair.make({
+						key: top.key,
+						value: first ? uncommented(section, rest) : withItems(section, rest),
+					}),
+				];
 
 	const existing = root.items.find((p) => keyOf(p) === to[0]);
 	if (existing !== undefined) {
 		// The setting is there already, so only a key inside it can be new.
-		if (to.length !== 2 || !(existing.value instanceof YamlMap)) return root;
+		if (to.length !== 2 || !(existing.value instanceof YamlNode.YamlMap)) return root;
 		if (existing === top) {
 			// A key renamed inside its own section stays where it is, under the comment it had.
 			const items = existing.value.items.map((p) =>
-				p === pair ? YamlPair.make({ key: renamed(pair, to[1]), value: pair.value }) : p,
+				p === pair ? YamlNode.YamlPair.make({ key: renamed(pair, to[1]), value: pair.value }) : p,
 			);
-			const renamedIn = YamlPair.make({ key: top.key, value: withItems(existing.value, items) });
+			const renamedIn = YamlNode.YamlPair.make({ key: top.key, value: withItems(existing.value, items) });
 			return withItems(root, root.items.toSpliced(at, 1, renamedIn));
 		}
-		const gone = vacated && section !== undefined && top.key instanceof YamlScalar ? top.key.commentBefore : undefined;
+		const gone =
+			vacated && section !== undefined && top.key instanceof YamlNode.YamlScalar ? top.key.commentBefore : undefined;
 		const comments = [gone, above].filter((text) => text !== undefined);
 		const key = renamed(pair, to[1], comments.length === 0 ? undefined : comments.join("\n"));
-		const items = [...existing.value.items, YamlPair.make({ key, value: pair.value })];
-		const grown = YamlPair.make({ key: existing.key, value: withItems(existing.value, items) });
+		const items = [...existing.value.items, YamlNode.YamlPair.make({ key, value: pair.value })];
+		const grown = YamlNode.YamlPair.make({ key: existing.key, value: withItems(existing.value, items) });
 		return withItems(
 			root,
 			root.items.flatMap((p) => (p === top ? left : p === existing ? [grown] : [p])),
@@ -166,12 +178,14 @@ const relocate = (root: YamlMap, from: Place, to: Place, next: Mapping): YamlMap
 	const outerKey = key ?? (vacated ? renamed(top, to[0]) : scalarKey(to[0]));
 	const innerKey = (name: string) => (section === undefined ? scalarKey(name) : renamed(pair, name, above));
 	const value =
-		to.length === 1 ? pair.value : mapOf(YamlPair.make({ key: innerKey(to[1]), value: pair.value }), root.style);
-	return withItems(root, root.items.toSpliced(at, 1, ...left, YamlPair.make({ key: outerKey, value })));
+		to.length === 1
+			? pair.value
+			: mapOf(YamlNode.YamlPair.make({ key: innerKey(to[1]), value: pair.value }), root.style);
+	return withItems(root, root.items.toSpliced(at, 1, ...left, YamlNode.YamlPair.make({ key: outerKey, value })));
 };
 
 /** `root` with each map or list that left one setting for another put there: `catalogs.default` to `catalog.entries`. */
-const carry = (root: YamlMap, prev: Mapping, next: Mapping, same: Same): YamlMap => {
+const carry = (root: YamlNode.YamlMap, prev: Mapping, next: Mapping, same: Same): YamlNode.YamlMap => {
 	const fresh = sectionsOnlyIn(next, prev);
 	let out = root;
 	const done: Array<Place> = [];
@@ -211,20 +225,20 @@ export const carryMoves = (
 	source: string,
 	prev: Mapping,
 	next: Mapping,
-	style: YamlStringifyOptions,
+	style: Yaml.StringifyOptions,
 	same: Same,
 ): string | undefined => {
 	const parsed = YamlDocument.parseResult(source);
 	if (Result.isFailure(parsed)) return undefined;
 	const document = parsed.success;
 	const root = document.contents;
-	if (!(root instanceof YamlMap) || document.directives.length > 0) return undefined;
+	if (!(root instanceof YamlNode.YamlMap) || document.directives.length > 0) return undefined;
 	const nested = nest(root, prev, next);
 	// What nesting filled is no longer a place something else could have gone.
 	const value = nested === root ? prev : nested.toValue();
 	const contents = isMapping(value) ? carry(nested, value, next, same) : nested;
 	if (contents === root) return undefined;
-	const text = YamlDocument.make({ ...document, contents }).stringifyResult(style);
+	const text = YamlDocument.YamlDocument.make({ ...document, contents }).stringifyResult(style);
 	if (Result.isFailure(text)) return undefined;
 	return ByteOrderMark.restore(text.success, { bom: ByteOrderMark.detect(source) });
 };

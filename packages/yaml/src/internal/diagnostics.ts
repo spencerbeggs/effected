@@ -90,7 +90,7 @@ export const YAML_STRINGIFY_ERROR_CODES = [
  * itself or nests deeper than `MAX_NESTING_DEPTH` has no finite YAML
  * rendering, while a class instance, a function or a symbol has none at all. All four names are
  * deliberately the ones the stringify and compose stages already use for the
- * same conditions, so `YamlErrorCode` gains no member.
+ * same conditions, so `YamlDiagnostic.ErrorCode` gains no member.
  */
 export const YAML_MODIFY_ERROR_CODES = [
 	"EmptyDocument",

@@ -22,7 +22,9 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml, YamlDocument, YamlFormat } from "../../src/index.js";
+import * as Yaml from "../../src/Yaml.js";
+import * as YamlDocument from "../../src/YamlDocument.js";
+import * as YamlFormat from "../../src/YamlFormat.js";
 import { loadAllTestCases } from "./support/suite.js";
 
 const allCases = loadAllTestCases();

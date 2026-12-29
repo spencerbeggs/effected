@@ -7,18 +7,18 @@
 
 import * as Schema from "effect/Schema";
 import { keyIdentity } from "../composer/block.js";
-import type { YamlLintContext, YamlRule } from "../lintRule.js";
-import { YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { Context, Rule } from "../lintRule.js";
+import { Diagnostic, Severity } from "../lintRule.js";
 import type { YamlNode } from "../node.js";
 import { YamlMap, YamlScalar, YamlSeq } from "../node.js";
 import { positionAt } from "./util.js";
 
 /** Options for `key-duplicates` (severity only — duplicates are duplicates). */
 export const keyDuplicatesOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 });
 
-const walk = (node: YamlNode | null, text: string, out: Array<YamlLintDiagnostic>, ctx: YamlLintContext): void => {
+const walk = (node: YamlNode | null, text: string, out: Array<Diagnostic>, ctx: Context): void => {
 	if (node === null) return;
 	if (node instanceof YamlMap) {
 		const seen = new Set<string>();
@@ -28,7 +28,7 @@ const walk = (node: YamlNode | null, text: string, out: Array<YamlLintDiagnostic
 				if (seen.has(id)) {
 					const pos = positionAt(ctx.lines, pair.key.offset);
 					out.push(
-						new YamlLintDiagnostic({
+						new Diagnostic({
 							rule: "key-duplicates",
 							severity: "error",
 							message: `Duplicate key: ${String(pair.key.value)}`,
@@ -52,10 +52,10 @@ const walk = (node: YamlNode | null, text: string, out: Array<YamlLintDiagnostic
 };
 
 /** Duplicate mapping keys anywhere in the document. */
-export const keyDuplicates: YamlRule = {
+export const keyDuplicates: Rule = {
 	id: "key-duplicates",
 	check: (ctx) => {
-		const out: Array<YamlLintDiagnostic> = [];
+		const out: Array<Diagnostic> = [];
 		walk(ctx.document.contents, ctx.text, out, ctx);
 		return out;
 	},

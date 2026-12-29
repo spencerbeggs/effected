@@ -6,10 +6,10 @@ status: stable
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-29T22:38:03Z
 x-okfit-integrity:
   generated:
-    body: c90b8afb533af2b2
+    body: edd79af77f05a719
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -61,8 +61,8 @@ for the fuller argument against wire compatibility.
 
 A consumer that wants file discovery, on-disk config loading, a CLI
 entry point or autofix-to-disk builds that layer in a boundary or
-integrated package, or in the host application, over `YamlLint.run` /
-`.fix` and the config schema. The pure engine's test suite and public
+integrated package, or in the host application, over `YamlLint.lint` /
+`.fixResult` and the config schema. The pure engine's test suite and public
 surface never grow an IO dependency because of the lint feature. Any future
 CLI or config-loader package for yaml lint is a new package or a host
 concern, not a `@effected/yaml` addition.

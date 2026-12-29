@@ -5,21 +5,13 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import type { YamlRule } from "../src/index.js";
-import {
-	StyleEvidence,
-	StyleFloor,
-	StyleVote,
-	YamlLint,
-	YamlLintConfig,
-	YamlStyleConflictError,
-} from "../src/index.js";
+import * as YamlLint from "../src/YamlLint.js";
 
-const observation = Schema.Union([StyleVote, StyleFloor]);
+const observation = Schema.Union([YamlLint.StyleVote, YamlLint.StyleFloor]);
 const observations = Schema.Array(observation);
 
-const combineAll = (evidences: ReadonlyArray<StyleEvidence>): StyleEvidence =>
-	evidences.reduce((acc, e) => StyleEvidence.combine(acc, e), StyleEvidence.empty);
+const combineAll = (evidences: ReadonlyArray<YamlLint.StyleEvidence>): YamlLint.StyleEvidence =>
+	evidences.reduce((acc, e) => YamlLint.combineEvidence(acc, e), YamlLint.emptyEvidence);
 
 describe("StyleEvidence — the monoid", () => {
 	it.effect.prop(
@@ -27,15 +19,15 @@ describe("StyleEvidence — the monoid", () => {
 		{ a: observations, b: observations, c: observations },
 		({ a, b, c }) =>
 			Effect.sync(() => {
-				const ea = StyleEvidence.fromObservations("r", a);
-				const eb = StyleEvidence.fromObservations("r", b);
-				const ec = StyleEvidence.fromObservations("s", c);
+				const ea = YamlLint.fromObservations("r", a);
+				const eb = YamlLint.fromObservations("r", b);
+				const ec = YamlLint.fromObservations("s", c);
 				assert.deepStrictEqual(
-					StyleEvidence.combine(StyleEvidence.combine(ea, eb), ec),
-					StyleEvidence.combine(ea, StyleEvidence.combine(eb, ec)),
+					YamlLint.combineEvidence(YamlLint.combineEvidence(ea, eb), ec),
+					YamlLint.combineEvidence(ea, YamlLint.combineEvidence(eb, ec)),
 				);
-				assert.deepStrictEqual(StyleEvidence.combine(StyleEvidence.empty, ea), ea);
-				assert.deepStrictEqual(StyleEvidence.combine(ea, StyleEvidence.empty), ea);
+				assert.deepStrictEqual(YamlLint.combineEvidence(YamlLint.emptyEvidence, ea), ea);
+				assert.deepStrictEqual(YamlLint.combineEvidence(ea, YamlLint.emptyEvidence), ea);
 			}),
 	);
 
@@ -45,24 +37,31 @@ describe("StyleEvidence — the monoid", () => {
 		({ a, b }) =>
 			Effect.sync(() => {
 				assert.deepStrictEqual(
-					StyleEvidence.fromObservations("r", [...a, ...b]),
-					StyleEvidence.combine(StyleEvidence.fromObservations("r", a), StyleEvidence.fromObservations("r", b)),
+					YamlLint.fromObservations("r", [...a, ...b]),
+					YamlLint.combineEvidence(YamlLint.fromObservations("r", a), YamlLint.fromObservations("r", b)),
 				);
 			}),
 	);
 
 	it("merging tallies: counts add, the left position wins, floors take the max", () => {
 		const vote = (offset: number) =>
-			StyleVote.make({ dimension: "quoteType", value: "double", offset, length: 3, line: offset, character: 0 });
-		const a = StyleEvidence.fromObservations("quoted-strings", [
+			YamlLint.StyleVote.make({
+				dimension: "quoteType",
+				value: "double",
+				offset,
+				length: 3,
+				line: offset,
+				character: 0,
+			});
+		const a = YamlLint.fromObservations("quoted-strings", [
 			vote(3),
-			StyleFloor.make({ dimension: "max", value: 10 }),
+			YamlLint.StyleFloor.make({ dimension: "max", value: 10 }),
 		]);
-		const b = StyleEvidence.fromObservations("quoted-strings", [
+		const b = YamlLint.fromObservations("quoted-strings", [
 			vote(9),
-			StyleFloor.make({ dimension: "max", value: 40 }),
+			YamlLint.StyleFloor.make({ dimension: "max", value: 40 }),
 		]);
-		const merged = StyleEvidence.combine(a, b);
+		const merged = YamlLint.combineEvidence(a, b);
 		assert.strictEqual(merged.votes.length, 1);
 		assert.strictEqual(merged.votes[0]?.count, 2);
 		assert.strictEqual(merged.votes[0]?.offset, 3);
@@ -83,25 +82,25 @@ describe("StyleEvidence — the monoid", () => {
 		);
 		// The merge is fold-order independent (associativity, applied).
 		const [e1, e2, e3] = parts.map((text) => YamlLint.observe(text, YamlLint.builtins)) as [
-			StyleEvidence,
-			StyleEvidence,
-			StyleEvidence,
+			YamlLint.StyleEvidence,
+			YamlLint.StyleEvidence,
+			YamlLint.StyleEvidence,
 		];
-		assert.deepStrictEqual(merged, StyleEvidence.combine(e1, StyleEvidence.combine(e2, e3)));
+		assert.deepStrictEqual(merged, YamlLint.combineEvidence(e1, YamlLint.combineEvidence(e2, e3)));
 	});
 });
 
-describe("YamlLint.resolveStrict", () => {
+describe("YamlLint.resolveStrictResult", () => {
 	it("empty evidence resolves to the base config untouched", () => {
-		const resolved = YamlLint.resolveStrict(StyleEvidence.empty);
+		const resolved = YamlLint.resolveStrictResult(YamlLint.emptyEvidence);
 		assert.isTrue(Result.isSuccess(resolved));
 		if (Result.isSuccess(resolved)) {
-			assert.deepStrictEqual(resolved.success.rules, YamlLintConfig.default.rules);
+			assert.deepStrictEqual(resolved.success.rules, YamlLint.defaultConfig.rules);
 		}
 	});
 
 	it("unanimous evidence overlays exact options onto the base", () => {
-		const resolved = YamlLint.inferStrict("a: 'x'\nb: 'y'\n", YamlLint.builtins);
+		const resolved = YamlLint.inferStrictResult("a: 'x'\nb: 'y'\n", YamlLint.builtins);
 		assert.isTrue(Result.isSuccess(resolved));
 		if (Result.isSuccess(resolved)) {
 			// The observed style overrides the base default's taste call...
@@ -117,10 +116,10 @@ describe("YamlLint.resolveStrict", () => {
 
 	it("conflicting evidence fails typed, naming dimension, spellings and positions", () => {
 		const text = "a: 'x'\nb: \"y\"\n";
-		const resolved = YamlLint.inferStrict(text, YamlLint.builtins);
+		const resolved = YamlLint.inferStrictResult(text, YamlLint.builtins);
 		assert.isTrue(Result.isFailure(resolved), "a mixed-quote corpus must not resolve strictly");
 		if (Result.isFailure(resolved)) {
-			assert.instanceOf(resolved.failure, YamlStyleConflictError);
+			assert.instanceOf(resolved.failure, YamlLint.YamlStyleConflictError);
 			const conflict = resolved.failure.conflicts.find(
 				(c) => c.rule === "quoted-strings" && c.dimension === "quoteType",
 			);
@@ -137,7 +136,7 @@ describe("YamlLint.resolveStrict", () => {
 	});
 
 	it("renders conflict positions 1-based in the message while the tally fields stay 0-based", () => {
-		const resolved = YamlLint.inferStrict("a: 'x'\nb: \"y\"\n", YamlLint.builtins);
+		const resolved = YamlLint.inferStrictResult("a: 'x'\nb: \"y\"\n", YamlLint.builtins);
 		if (Result.isSuccess(resolved)) {
 			assert.fail("a mixed-quote corpus must not resolve strictly");
 			return;
@@ -159,8 +158,8 @@ describe("YamlLint.resolveStrict", () => {
 	});
 
 	it("an explicit base 'off' outranks inference", () => {
-		const base = YamlLintConfig.make({ rules: { "quoted-strings": "off" } });
-		const resolved = YamlLint.inferStrict("a: 'x'\n", YamlLint.builtins, base);
+		const base = YamlLint.Config.make({ rules: { "quoted-strings": "off" } });
+		const resolved = YamlLint.inferStrictResult("a: 'x'\n", YamlLint.builtins, base);
 		assert.isTrue(Result.isSuccess(resolved));
 		if (Result.isSuccess(resolved)) {
 			assert.strictEqual(resolved.success.rules["quoted-strings"], "off");
@@ -168,8 +167,8 @@ describe("YamlLint.resolveStrict", () => {
 	});
 
 	it("a base severity survives the overlay", () => {
-		const base = YamlLintConfig.make({ rules: { "quoted-strings": "warning" } });
-		const resolved = YamlLint.inferStrict("a: 'x'\n", YamlLint.builtins, base);
+		const base = YamlLint.Config.make({ rules: { "quoted-strings": "warning" } });
+		const resolved = YamlLint.inferStrictResult("a: 'x'\n", YamlLint.builtins, base);
 		assert.isTrue(Result.isSuccess(resolved));
 		if (Result.isSuccess(resolved)) {
 			assert.deepStrictEqual(resolved.success.rules["quoted-strings"], { severity: "warning", quoteType: "single" });
@@ -177,12 +176,14 @@ describe("YamlLint.resolveStrict", () => {
 	});
 
 	it("custom rules participate in inference for free", () => {
-		const custom: YamlRule = {
+		const custom: YamlLint.Rule = {
 			id: "my-rule",
 			check: () => [],
-			infer: () => [StyleVote.make({ dimension: "style", value: "x", offset: 0, length: 0, line: 0, character: 0 })],
+			infer: () => [
+				YamlLint.StyleVote.make({ dimension: "style", value: "x", offset: 0, length: 0, line: 0, character: 0 }),
+			],
 		};
-		const resolved = YamlLint.inferStrict("a: 1\n", [custom], YamlLintConfig.make({ rules: {} }));
+		const resolved = YamlLint.inferStrictResult("a: 1\n", [custom], YamlLint.Config.make({ rules: {} }));
 		assert.isTrue(Result.isSuccess(resolved));
 		if (Result.isSuccess(resolved)) {
 			assert.deepStrictEqual(resolved.success.rules["my-rule"], { style: "x" });
@@ -196,7 +197,7 @@ describe("YamlLint.resolveStrict", () => {
 		// `instanceof` — instanceof would drop this into the floor branch and
 		// feed a string `value` to StyleFloorTally.
 		// @effect-diagnostics-next-line schemaClassObjectLiteral:off
-		const plainVote: StyleVote = {
+		const plainVote: YamlLint.StyleVote = {
 			_tag: "StyleVote",
 			dimension: "style",
 			value: "x",
@@ -204,14 +205,14 @@ describe("YamlLint.resolveStrict", () => {
 			length: 0,
 			line: 0,
 			character: 0,
-		} as StyleVote;
-		assert.isFalse(plainVote instanceof StyleVote, "the fixture must NOT be a class instance");
-		const custom: YamlRule = { id: "my-rule", check: () => [], infer: () => [plainVote] };
+		} as YamlLint.StyleVote;
+		assert.isFalse(plainVote instanceof YamlLint.StyleVote, "the fixture must NOT be a class instance");
+		const custom: YamlLint.Rule = { id: "my-rule", check: () => [], infer: () => [plainVote] };
 		const evidence = YamlLint.observe("a: 1\n", [custom]);
 		assert.strictEqual(evidence.floors.length, 0, "a plain-object vote must not land in the floor tally");
 		assert.strictEqual(evidence.votes.length, 1);
 		assert.strictEqual(evidence.votes[0]?.value, "x");
-		const resolved = YamlLint.resolveStrict(evidence, YamlLintConfig.make({ rules: {} }));
+		const resolved = YamlLint.resolveStrictResult(evidence, YamlLint.Config.make({ rules: {} }));
 		assert.isTrue(Result.isSuccess(resolved));
 		if (Result.isSuccess(resolved)) {
 			assert.deepStrictEqual(resolved.success.rules["my-rule"], { style: "x" });
@@ -226,7 +227,7 @@ describe("YamlLint.resolveLenient / inferLenient", () => {
 		assert.deepStrictEqual(config.rules["quoted-strings"], { quoteType: "single" });
 		// The residual IS a plain run with the inferred config — reused, not
 		// reimplemented.
-		assert.deepStrictEqual(residual, YamlLint.run(text, YamlLint.builtins, config));
+		assert.deepStrictEqual(residual, YamlLint.lint(text, YamlLint.builtins, config));
 		const deviation = residual.filter((d) => d.rule === "quoted-strings");
 		assert.strictEqual(deviation.length, 1);
 		assert.strictEqual(
@@ -256,8 +257,8 @@ describe("YamlLint.resolveLenient / inferLenient", () => {
 		const text = "a: 1\nkey: something-quite-long-here\n\n\nb: 2\n";
 		const evidence = YamlLint.observe(text, YamlLint.builtins);
 		assert.isAbove(evidence.floors.length, 0, "the corpus must actually measure floors");
-		const base = YamlLintConfig.make({ rules: {} });
-		const strict = YamlLint.resolveStrict(evidence, base);
+		const base = YamlLint.Config.make({ rules: {} });
+		const strict = YamlLint.resolveStrictResult(evidence, base);
 		assert.isTrue(Result.isSuccess(strict));
 		if (Result.isSuccess(strict)) {
 			assert.isUndefined(strict.success.rules["line-length"]);

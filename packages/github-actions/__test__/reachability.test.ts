@@ -309,7 +309,7 @@ describe("bundle reachability", () => {
 		// blinded walker fails here rather than passing everything below.
 		assert.deepStrictEqual([...reachableBareImports("ActionManifest.ts")].sort(), [
 			"@effected/telemetry/SpanSeal",
-			"@effected/yaml",
+			"@effected/yaml/Yaml",
 			"effect",
 		]);
 		// The checkout builds `ActionManifestInput` declarations for `Checkout.inputs()`: the class lives apart from
@@ -320,7 +320,9 @@ describe("bundle reachability", () => {
 			...CHECKOUT_INTERNALS,
 		]) {
 			assert.isFalse(
-				[...reachableBareImports(entry)].includes("@effected/yaml"),
+				[...reachableBareImports(entry)].some(
+					(name) => name === "@effected/yaml" || name.startsWith("@effected/yaml/"),
+				),
 				`${entry} reaches @effected/yaml — the manifest confinement has leaked`,
 			);
 		}

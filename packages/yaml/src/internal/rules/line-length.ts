@@ -3,8 +3,8 @@
 // formatting, not fixing.
 
 import * as Schema from "effect/Schema";
-import type { YamlRule } from "../lintRule.js";
-import { StyleFloor, YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { Rule } from "../lintRule.js";
+import { Diagnostic, Severity, StyleFloor } from "../lintRule.js";
 import { nonNegativeIntegerOption } from "./util.js";
 
 /**
@@ -13,22 +13,22 @@ import { nonNegativeIntegerOption } from "./util.js";
  * are ours).
  */
 export const lineLengthOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 	max: Schema.optionalKey(nonNegativeIntegerOption),
 });
 
 const DEFAULT_MAX = 120;
 
 /** Lines longer than the configured maximum. */
-export const lineLength: YamlRule = {
+export const lineLength: Rule = {
 	id: "line-length",
 	check: (ctx, options) => {
 		const max = (options as { readonly max?: number } | undefined)?.max ?? DEFAULT_MAX;
-		const out: Array<YamlLintDiagnostic> = [];
+		const out: Array<Diagnostic> = [];
 		for (const line of ctx.lines) {
 			if (line.text.length > max) {
 				out.push(
-					new YamlLintDiagnostic({
+					new Diagnostic({
 						rule: "line-length",
 						severity: "error",
 						message: `Line is longer than ${max} characters (${line.text.length})`,

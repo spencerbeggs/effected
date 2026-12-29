@@ -3,8 +3,12 @@
 // internals restate rolldown-pnpm-config's editor on @effected/yaml.
 
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import type { YamlNode, YamlPath, YamlScalar } from "@effected/yaml";
-import { Yaml, YamlDocument, YamlFormat, YamlLint, YamlLintConfig, YamlStringifyOptions } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
+import * as YamlDocument from "@effected/yaml/YamlDocument";
+import type * as YamlEdit from "@effected/yaml/YamlEdit";
+import * as YamlFormat from "@effected/yaml/YamlFormat";
+import * as YamlLint from "@effected/yaml/YamlLint";
+import type * as YamlNode from "@effected/yaml/YamlNode";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
@@ -14,7 +18,7 @@ import * as Schema from "effect/Schema";
 import { carryMoves } from "./internal/workspaceMoves.js";
 
 // lineWidth 0 disables wrapping.
-const STRINGIFY_OPTIONS = YamlStringifyOptions.make({ indent: 2, lineWidth: 0 });
+const STRINGIFY_OPTIONS = Yaml.StringifyOptions.make({ indent: 2, lineWidth: 0 });
 
 /**
  * The lint config style inference resolves over: the renderer's historical
@@ -22,9 +26,9 @@ const STRINGIFY_OPTIONS = YamlStringifyOptions.make({ indent: 2, lineWidth: 0 })
  * source gives no votes to falls back to that output rather than the lint
  * preset's double-quote default.
  */
-const STYLE_BASE = YamlLintConfig.make({
+const STYLE_BASE = YamlLint.Config.make({
 	rules: {
-		...YamlLintConfig.default.rules,
+		...YamlLint.defaultConfig.rules,
 		indentation: { spaces: 2, indentSequences: false },
 		"quoted-strings": { quoteType: "single" },
 	},
@@ -113,17 +117,17 @@ const guarded = (
 	}
 };
 
-const renderResult = (obj: Record<string, unknown>, options: YamlStringifyOptions = STRINGIFY_OPTIONS) =>
+const renderResult = (obj: Record<string, unknown>, options: Yaml.StringifyOptions = STRINGIFY_OPTIONS) =>
 	Result.mapError(Yaml.stringifyResult(canonicalize(obj), options), unrepresentable);
 
-const renderWorkspace = (obj: Record<string, unknown>, options: YamlStringifyOptions = STRINGIFY_OPTIONS): string =>
+const renderWorkspace = (obj: Record<string, unknown>, options: Yaml.StringifyOptions = STRINGIFY_OPTIONS): string =>
 	Result.getOrThrow(renderResult(obj, options));
 
-const inferStyle = (source: string): YamlStringifyOptions => {
+const inferStyle = (source: string): Yaml.StringifyOptions => {
 	const { rules } = YamlLint.resolveLenient(YamlLint.observe(source, YamlLint.builtins), STYLE_BASE);
 	const indentation = rules.indentation as { spaces?: unknown; indentSequences?: unknown };
 	const quoted = rules["quoted-strings"] as { quoteType?: unknown };
-	return YamlStringifyOptions.make({
+	return Yaml.StringifyOptions.make({
 		indent: typeof indentation.spaces === "number" ? indentation.spaces : 2,
 		indentSequences: indentation.indentSequences === true,
 		quoteStyle: quoted.quoteType === "double" ? "double" : "single",
@@ -154,7 +158,7 @@ function isMapping(v: unknown): v is Record<string, unknown> {
 
 /** One planned write: the path and the new value (`undefined` removes). */
 interface Change {
-	readonly path: YamlPath;
+	readonly path: YamlEdit.Path;
 	readonly value: unknown;
 	/** True when the path's last segment is a mapping key the source lacks. */
 	readonly newKey?: true;
@@ -166,7 +170,7 @@ interface Change {
  * valid) and append the ones it adds, in canonical order. Every other item's
  * line is untouched. Matching is by multiset, so a reorder is not a change.
  */
-function sequenceChanges(path: YamlPath, prev: readonly unknown[], next: readonly unknown[]): Change[] {
+function sequenceChanges(path: YamlEdit.Path, prev: readonly unknown[], next: readonly unknown[]): Change[] {
 	// Items here are primitives (the caller checked): the type tag keeps 1, "1", 1n and null apart.
 	const key = (v: unknown) => `${v === null ? "null" : typeof v}:${String(v)}`;
 	const pending = new Map<string, number>();
@@ -199,7 +203,7 @@ function sequenceChanges(path: YamlPath, prev: readonly unknown[], next: readonl
 function workspaceChanges(
 	before: Record<string, unknown>,
 	after: Record<string, unknown>,
-	prefix: YamlPath = [],
+	prefix: YamlEdit.Path = [],
 ): Change[] {
 	const changes: Change[] = [];
 	const removed = Object.keys(before)
@@ -234,7 +238,7 @@ function workspaceChanges(
 type Role = "key" | "value" | "item";
 
 /** Every scalar under `node`, with its role. */
-function* scalarsOf(node: YamlNode | null, role: Role): Generator<readonly [YamlScalar, Role]> {
+function* scalarsOf(node: YamlNode.YamlNode | null, role: Role): Generator<readonly [YamlNode.YamlScalar, Role]> {
 	if (node === null) return;
 	if (node._tag === "YamlScalar") yield [node, role];
 	else if (node._tag === "YamlMap") {
@@ -256,7 +260,7 @@ function couldBePlain(s: string): boolean {
  * quotes, more are quoted than plain. Strings that must be quoted (`@scope/*`)
  * cast no vote, so scalars quoted only where required read as plain.
  */
-function quoteVote(scalars: Iterable<readonly [YamlScalar, Role]>): number {
+function quoteVote(scalars: Iterable<readonly [YamlNode.YamlScalar, Role]>): number {
 	let vote = 0;
 	for (const [scalar] of scalars) {
 		if (typeof scalar.value !== "string" || !couldBePlain(scalar.value)) continue;
@@ -266,7 +270,7 @@ function quoteVote(scalars: Iterable<readonly [YamlScalar, Role]>): number {
 }
 
 /** The roles in which the whole document quotes strings by choice: the fallback when siblings give no vote. */
-function quotedRoles(doc: YamlNode | null): ReadonlySet<Role> {
+function quotedRoles(doc: YamlNode.YamlNode | null): ReadonlySet<Role> {
 	const all = [...scalarsOf(doc, "value")];
 	return new Set(
 		(["key", "value", "item"] as const).filter((r) => quoteVote(all.filter(([, role]) => role === r)) > 0),
@@ -279,7 +283,7 @@ function quote(s: string, style: "single" | "double"): string {
 }
 
 /** The scalar directly at `node` (not nested), with its role. */
-function directScalar(node: YamlNode | null, role: Role): Array<readonly [YamlScalar, Role]> {
+function directScalar(node: YamlNode.YamlNode | null, role: Role): Array<readonly [YamlNode.YamlScalar, Role]> {
 	return node?._tag === "YamlScalar" ? [[node, role]] : [];
 }
 
@@ -303,8 +307,8 @@ function requoteWritten(text: string, change: Change, docRoles: ReadonlySet<Role
 	if (Option.isNone(parent)) return text;
 	const container = parent.value;
 	const decide = (vote: number, role: Role) => (vote !== 0 ? vote > 0 : docRoles.has(role));
-	const targets: Array<readonly [YamlScalar, boolean]> = [];
-	const deep = (node: YamlNode | null) => {
+	const targets: Array<readonly [YamlNode.YamlScalar, boolean]> = [];
+	const deep = (node: YamlNode.YamlNode | null) => {
 		if (node === null || node._tag === "YamlScalar") return;
 		for (const [scalar, role] of scalarsOf(node, "value")) targets.push([scalar, docRoles.has(role)]);
 	};
@@ -336,7 +340,7 @@ function requoteWritten(text: string, change: Change, docRoles: ReadonlySet<Role
 }
 
 /** True when some mapping in `node` holds two keys that read as the same string (`1:` and `'1':`). */
-function hasCollidingKeys(node: YamlNode | null): boolean {
+function hasCollidingKeys(node: YamlNode.YamlNode | null): boolean {
 	if (node === null) return false;
 	if (node._tag === "YamlMap") {
 		const seen = new Set<string>();
@@ -389,8 +393,8 @@ function replacesScalar(text: string, change: Change): boolean {
  * own, as it is in a list that comments its items one by one. In any other list
  * it may be about the whole list.
  */
-function commentsItems(root: YamlNode | null, path: YamlPath): boolean {
-	const list = root === null ? Option.none<YamlNode>() : root.find(path);
+function commentsItems(root: YamlNode.YamlNode | null, path: YamlEdit.Path): boolean {
+	const list = root === null ? Option.none<YamlNode.YamlNode>() : root.find(path);
 	return (
 		Option.isSome(list) &&
 		list.value._tag === "YamlSeq" &&
@@ -399,7 +403,7 @@ function commentsItems(root: YamlNode | null, path: YamlPath): boolean {
 }
 
 /** `text` without the comment lines directly above the first item of the block list at `path`; a blank line ends them. */
-function dropFirstItemComment(text: string, path: YamlPath): string {
+function dropFirstItemComment(text: string, path: YamlEdit.Path): string {
 	const doc = YamlDocument.parseResult(text);
 	const first = Result.isSuccess(doc) ? doc.success.contents?.find([...path, 0]) : undefined;
 	if (first === undefined || Option.isNone(first)) return text;
@@ -414,7 +418,7 @@ function dropFirstItemComment(text: string, path: YamlPath): string {
 }
 
 /** Apply every change as an edit; `None` when the editor refuses one. */
-function applyChanges(source: string, changes: readonly Change[], style: YamlStringifyOptions): Option.Option<string> {
+function applyChanges(source: string, changes: readonly Change[], style: Yaml.StringifyOptions): Option.Option<string> {
 	const docRoot = YamlDocument.parseResult(source);
 	const roles = Result.isSuccess(docRoot) ? quotedRoles(docRoot.success.contents) : new Set<Role>();
 	const quoteChar = style.quoteStyle ?? "single";
@@ -640,7 +644,7 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 	 * Lenient: a mixed file takes the dominant spelling, and a dimension with
 	 * no votes keeps the default (2-space, unindented, single quotes).
 	 */
-	static inferStyle(source: string): YamlStringifyOptions {
+	static inferStyle(source: string): Yaml.StringifyOptions {
 		return inferStyle(source);
 	}
 

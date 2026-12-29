@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
-import { Yaml, YamlEdit } from "../src/index.js";
 import { composeAllDocuments } from "../src/internal/composer/document.js";
-import { YamlStringifyOptions } from "../src/Yaml.js";
-import { YamlFormat, YamlFormattingOptions, YamlModificationError } from "../src/YamlFormat.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlEdit from "../src/YamlEdit.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
-const apply = (text: string, edits: ReadonlyArray<YamlEdit>) => YamlEdit.applyAll(text, edits);
+const apply = (text: string, edits: ReadonlyArray<YamlEdit.YamlEdit>) => YamlEdit.applyAll(text, edits);
 
 describe("YamlFormat", () => {
 	describe("format", () => {
@@ -37,7 +37,11 @@ describe("YamlFormat", () => {
 
 		it("strips the document comment when preserveComments is false", () => {
 			const text = "# drop me\na: 1\n";
-			const out = YamlFormat.formatToString(text, undefined, YamlFormattingOptions.make({ preserveComments: false }));
+			const out = YamlFormat.formatToString(
+				text,
+				undefined,
+				YamlFormat.FormatOptions.make({ preserveComments: false }),
+			);
 			assert.notInclude(out, "drop me");
 		});
 
@@ -56,7 +60,7 @@ describe("YamlFormat", () => {
 			assert.deepStrictEqual(restricted, []);
 		});
 
-		it("accepts a plain range object identically to a YamlRange instance", () => {
+		it("accepts a plain range object identically to a YamlEdit.Range instance", () => {
 			const text = "a:\n    b: 1\n";
 			const plain = YamlFormat.format(text, { offset: 0, length: 0 });
 			assert.deepStrictEqual(plain, []);
@@ -67,7 +71,7 @@ describe("YamlFormat", () => {
 			const viaOptions = YamlFormat.format(
 				text,
 				undefined,
-				YamlFormattingOptions.make({ range: { offset: 0, length: 0 } }),
+				YamlFormat.FormatOptions.make({ range: { offset: 0, length: 0 } }),
 			);
 			assert.deepStrictEqual(viaOptions, []);
 		});
@@ -78,7 +82,7 @@ describe("YamlFormat", () => {
 		// body and a following `...` end marker (or trailing comment block),
 		// gluing them onto the last content line: "a: 1\n...\n" formatted to
 		// "a: 1...\n", which re-parses as { a: "1..." } — a silent value change.
-		const options = YamlFormattingOptions.make({ finalNewline: false });
+		const options = YamlFormat.FormatOptions.make({ finalNewline: false });
 
 		it("keeps a `...` end marker on its own line (byte-pinned)", () => {
 			const out = YamlFormat.formatToString("a: 1\n...\n", undefined, options);
@@ -214,10 +218,10 @@ describe("YamlFormat", () => {
 
 		it.effect("modify stays single-document: fails typed with MultiDocumentStream, never a guess", () =>
 			Effect.gen(function* () {
-				// A YamlPath carries no document index, so which document of a
+				// A YamlEdit.Path carries no document index, so which document of a
 				// stream it names is a rule the format does not define.
 				const error = yield* Effect.flip(YamlFormat.modify("a: 1\n---\nb: 2\n", ["a"], 2));
-				assert.instanceOf(error, YamlModificationError);
+				assert.instanceOf(error, YamlFormat.YamlModificationError);
 				assert.strictEqual(error.diagnostics[0]?.code, "MultiDocumentStream");
 				assert.notProperty(error, "reason");
 			}),
@@ -268,7 +272,7 @@ describe("YamlFormat", () => {
 			Effect.gen(function* () {
 				const text = "%TAG !e! tag:example.com,2000:\n---\na: !e!foo bar\nb: 1\n";
 				const error = yield* Effect.flip(YamlFormat.modify(text, ["b"], 2));
-				assert.instanceOf(error, YamlModificationError);
+				assert.instanceOf(error, YamlFormat.YamlModificationError);
 				assert.strictEqual(error.diagnostics[0]?.code, "DirectiveCarryingDocument");
 				assert.notProperty(error, "reason");
 			}),
@@ -286,10 +290,10 @@ describe("YamlFormat", () => {
 	});
 
 	describe("format — indentSequences", () => {
-		// Exercises the AST (node-path) stringifier: YamlFormattingOptions
-		// derives every YamlStringifyOptions field, including indentSequences.
+		// Exercises the AST (node-path) stringifier: YamlFormat.FormatOptions
+		// derives every Yaml.StringifyOptions field, including indentSequences.
 		it("indents block sequences under mapping keys one level when set", () => {
-			const options = YamlFormattingOptions.make({ indentSequences: true });
+			const options = YamlFormat.FormatOptions.make({ indentSequences: true });
 			assert.strictEqual(YamlFormat.formatToString("key:\n- a\n- b\n", undefined, options), "key:\n  - a\n  - b\n");
 		});
 
@@ -297,17 +301,17 @@ describe("YamlFormat", () => {
 			assert.strictEqual(YamlFormat.formatToString("key:\n  - a\n  - b\n"), "key:\n- a\n- b\n");
 		});
 
-		it("YamlFormattingOptions.make constructs a validated instance carrying the derived field", () => {
-			const options = YamlFormattingOptions.make({ indentSequences: true, preserveComments: false });
-			assert.instanceOf(options, YamlFormattingOptions);
+		it("YamlFormat.FormatOptions.make constructs a validated instance carrying the derived field", () => {
+			const options = YamlFormat.FormatOptions.make({ indentSequences: true, preserveComments: false });
+			assert.instanceOf(options, YamlFormat.FormatOptions);
 			assert.strictEqual(options.indentSequences, true);
-			assert.throws(() => YamlFormattingOptions.make({ indentSequences: "yes" as unknown as boolean }));
+			assert.throws(() => YamlFormat.FormatOptions.make({ indentSequences: "yes" as unknown as boolean }));
 		});
 	});
 
 	describe("quoteStyle", () => {
-		// Exercises the AST (node-path) stringifier: YamlFormattingOptions derives
-		// every YamlStringifyOptions field, quoteStyle included. On this path the
+		// Exercises the AST (node-path) stringifier: YamlFormat.FormatOptions derives
+		// every Yaml.StringifyOptions field, quoteStyle included. On this path the
 		// option governs only scalars with no style of their own — a value the
 		// caller just inserted — because composed nodes carry their source style.
 		it.effect("a modify-inserted value requiring quoting follows the option", () =>
@@ -319,7 +323,7 @@ describe("YamlFormat", () => {
 						text,
 						["deps", "a"],
 						"*",
-						YamlStringifyOptions.make({ quoteStyle: "double" }),
+						Yaml.StringifyOptions.make({ quoteStyle: "double" }),
 					),
 					'deps:\n  a: "*"\n',
 				);
@@ -334,7 +338,7 @@ describe("YamlFormat", () => {
 						text,
 						["deps", "a"],
 						"beta",
-						YamlStringifyOptions.make({ quoteStyle: "double" }),
+						Yaml.StringifyOptions.make({ quoteStyle: "double" }),
 					),
 					"deps:\n  a: beta\n",
 				);
@@ -344,21 +348,21 @@ describe("YamlFormat", () => {
 		it("formatting preserves an existing scalar's own quote style rather than restyling it", () => {
 			// Reformatting is not a restyling pass: a single-quoted source scalar
 			// stays single-quoted even under quoteStyle "double".
-			const options = YamlFormattingOptions.make({ quoteStyle: "double" });
+			const options = YamlFormat.FormatOptions.make({ quoteStyle: "double" });
 			assert.strictEqual(YamlFormat.formatToString("k: '*'\n", undefined, options), "k: '*'\n");
 		});
 
-		it("YamlFormattingOptions.make constructs a validated instance carrying the derived field", () => {
-			const options = YamlFormattingOptions.make({ quoteStyle: "double", preserveComments: false });
-			assert.instanceOf(options, YamlFormattingOptions);
+		it("YamlFormat.FormatOptions.make constructs a validated instance carrying the derived field", () => {
+			const options = YamlFormat.FormatOptions.make({ quoteStyle: "double", preserveComments: false });
+			assert.instanceOf(options, YamlFormat.FormatOptions);
 			assert.strictEqual(options.quoteStyle, "double");
-			assert.throws(() => YamlFormattingOptions.make({ quoteStyle: "backtick" as unknown as "single" }));
+			assert.throws(() => YamlFormat.FormatOptions.make({ quoteStyle: "backtick" as unknown as "single" }));
 		});
 	});
 
 	describe("requoteScalars (#347)", () => {
-		const requoteDouble = YamlFormattingOptions.make({ quoteStyle: "double", requoteScalars: true });
-		const requoteSingle = YamlFormattingOptions.make({ quoteStyle: "single", requoteScalars: true });
+		const requoteDouble = YamlFormat.FormatOptions.make({ quoteStyle: "double", requoteScalars: true });
+		const requoteSingle = YamlFormat.FormatOptions.make({ quoteStyle: "single", requoteScalars: true });
 
 		it("single→double: a simple single-quoted scalar is re-quoted", () => {
 			assert.strictEqual(YamlFormat.formatToString("k: 'a'\n", undefined, requoteDouble), 'k: "a"\n');
@@ -382,7 +386,7 @@ describe("YamlFormat", () => {
 		});
 
 		it("double→single: applies under the default quoteStyle (single) when quoteStyle is omitted", () => {
-			const options = YamlFormattingOptions.make({ requoteScalars: true });
+			const options = YamlFormat.FormatOptions.make({ requoteScalars: true });
 			assert.strictEqual(YamlFormat.formatToString('k: "a"\n', undefined, options), "k: 'a'\n");
 		});
 
@@ -465,14 +469,14 @@ describe("YamlFormat", () => {
 			const text = "a: 'x'\nb: \"y\"\nc: z\n";
 			assert.strictEqual(YamlFormat.formatToString(text), text);
 			assert.strictEqual(
-				YamlFormat.formatToString(text, undefined, YamlFormattingOptions.make({ quoteStyle: "double" })),
+				YamlFormat.formatToString(text, undefined, YamlFormat.FormatOptions.make({ quoteStyle: "double" })),
 				text,
 			);
 			assert.strictEqual(
 				YamlFormat.formatToString(
 					text,
 					undefined,
-					YamlFormattingOptions.make({ quoteStyle: "double", requoteScalars: false }),
+					YamlFormat.FormatOptions.make({ quoteStyle: "double", requoteScalars: false }),
 				),
 				text,
 			);
@@ -496,10 +500,10 @@ describe("YamlFormat", () => {
 			}),
 		);
 
-		it("YamlFormattingOptions.make validates the requoteScalars field", () => {
-			const options = YamlFormattingOptions.make({ requoteScalars: true });
+		it("YamlFormat.FormatOptions.make validates the requoteScalars field", () => {
+			const options = YamlFormat.FormatOptions.make({ requoteScalars: true });
 			assert.strictEqual(options.requoteScalars, true);
-			assert.throws(() => YamlFormattingOptions.make({ requoteScalars: "yes" as unknown as boolean }));
+			assert.throws(() => YamlFormat.FormatOptions.make({ requoteScalars: "yes" as unknown as boolean }));
 		});
 	});
 
@@ -555,7 +559,7 @@ describe("YamlFormat", () => {
 						"\uFEFFb: 1\na: 2\n",
 						["a"],
 						3,
-						YamlStringifyOptions.make({ sortKeys: true }),
+						Yaml.StringifyOptions.make({ sortKeys: true }),
 					),
 					"\uFEFFa: 3\nb: 1\n",
 				);
@@ -613,7 +617,7 @@ describe("YamlFormat", () => {
 					text,
 					["verified", 1],
 					{ by: "human:other", at: "2026-09-02T00:00:00Z" },
-					YamlStringifyOptions.make({ indentSequences: true }),
+					Yaml.StringifyOptions.make({ indentSequences: true }),
 				);
 				assert.notInclude(out, "[object Object]");
 				assert.strictEqual(
@@ -637,7 +641,7 @@ describe("YamlFormat", () => {
 					text,
 					["verified", 1],
 					{ by: "c", at: "d" },
-					YamlStringifyOptions.make({ indentSequences: true }),
+					Yaml.StringifyOptions.make({ indentSequences: true }),
 				);
 				assert.strictEqual(edits.length, 1);
 				assert.strictEqual(edits[0]?.length, 0);
@@ -692,7 +696,7 @@ describe("YamlFormat", () => {
 				const cyclic: { a: number; self?: unknown } = { a: 1 };
 				cyclic.self = cyclic;
 				const error = yield* Effect.flip(YamlFormat.modify("a: 1\n", ["m"], cyclic));
-				assert.instanceOf(error, YamlModificationError);
+				assert.instanceOf(error, YamlFormat.YamlModificationError);
 				assert.strictEqual(error.diagnostics[0]?.code, "CircularReference");
 			}),
 		);
@@ -702,7 +706,7 @@ describe("YamlFormat", () => {
 				let deep: unknown = "leaf";
 				for (let i = 0; i < 300; i++) deep = { n: deep };
 				const error = yield* Effect.flip(YamlFormat.modify("a: 1\n", ["m"], deep));
-				assert.instanceOf(error, YamlModificationError);
+				assert.instanceOf(error, YamlFormat.YamlModificationError);
 				assert.strictEqual(error.diagnostics[0]?.code, "NestingDepthExceeded");
 			}),
 		);
@@ -750,7 +754,7 @@ describe("YamlFormat", () => {
 				const fn = () => 1;
 				for (const value of [fn, Symbol("s"), { nested: fn }, [Symbol("in-seq")]]) {
 					const error = yield* Effect.flip(YamlFormat.modify("a: 1\n", ["a"], value));
-					assert.instanceOf(error, YamlModificationError);
+					assert.instanceOf(error, YamlFormat.YamlModificationError);
 					assert.strictEqual(error.diagnostics[0]?.code, "UnrepresentableValue");
 					const twin = YamlFormat.modifyToStringResult("a: 1\n", ["b"], value);
 					if (!Result.isFailure(twin)) return assert.fail("modifyToStringResult must agree with modify");
@@ -793,7 +797,7 @@ describe("YamlFormat", () => {
 		it.effect("fails on malformed source with a fatal-diagnostic aggregate", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(YamlFormat.modify("a: *undefined_alias\n", ["a"], 1));
-				assert.instanceOf(error, YamlModificationError);
+				assert.instanceOf(error, YamlFormat.YamlModificationError);
 				assert.strictEqual(error._tag, "YamlModificationError");
 				assert.isAbove(error.diagnostics.length, 0);
 				assert.deepStrictEqual(error.path, ["a"]);
@@ -803,7 +807,7 @@ describe("YamlFormat", () => {
 		it.effect("fails navigating a missing intermediate key", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(YamlFormat.modify("a: 1\n", ["missing", "deep"], 2));
-				assert.instanceOf(error, YamlModificationError);
+				assert.instanceOf(error, YamlFormat.YamlModificationError);
 				assert.isAbove(error.diagnostics.length, 0);
 				assert.strictEqual(error.diagnostics[0]?.code, "PathNotFound");
 			}),
@@ -812,7 +816,7 @@ describe("YamlFormat", () => {
 		it.effect("fails navigating through a scalar", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(YamlFormat.modify("a: 1\n", ["a", "deep"], 2));
-				assert.instanceOf(error, YamlModificationError);
+				assert.instanceOf(error, YamlFormat.YamlModificationError);
 				assert.strictEqual(error.diagnostics[0]?.code, "NotNavigable");
 			}),
 		);
@@ -820,7 +824,7 @@ describe("YamlFormat", () => {
 		it.effect("fails with an out-of-bounds negative sequence index", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(YamlFormat.modify("xs:\n  - 1\n", ["xs", -1], 2));
-				assert.instanceOf(error, YamlModificationError);
+				assert.instanceOf(error, YamlFormat.YamlModificationError);
 				assert.strictEqual(error.diagnostics[0]?.code, "InvalidIndex");
 			}),
 		);
@@ -828,7 +832,7 @@ describe("YamlFormat", () => {
 		it.effect("fails navigating deeper past the end of a sequence", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(YamlFormat.modify("xs:\n  - 1\n", ["xs", 5, "k"], 2));
-				assert.instanceOf(error, YamlModificationError);
+				assert.instanceOf(error, YamlFormat.YamlModificationError);
 				assert.strictEqual(error.diagnostics[0]?.code, "InvalidIndex");
 			}),
 		);
@@ -836,7 +840,7 @@ describe("YamlFormat", () => {
 		it.effect("fails navigating an empty document", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(YamlFormat.modify("", ["a"], 1));
-				assert.instanceOf(error, YamlModificationError);
+				assert.instanceOf(error, YamlFormat.YamlModificationError);
 				assert.strictEqual(error.diagnostics[0]?.code, "EmptyDocument");
 			}),
 		);
@@ -1002,7 +1006,7 @@ describe("YamlFormat", () => {
 
 		it("survive in an indented list", () => {
 			const text = "l:\n  # head\n\n  - a\n";
-			const options = YamlFormattingOptions.make({ indentSequences: true });
+			const options = YamlFormat.FormatOptions.make({ indentSequences: true });
 			assert.strictEqual(YamlFormat.formatToString(text, undefined, options), text);
 		});
 

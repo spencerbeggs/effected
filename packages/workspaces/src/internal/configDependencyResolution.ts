@@ -30,7 +30,7 @@ import { basename, dirname, join } from "node:path";
 import { PnpmEnvLockfile } from "@effected/lockfiles";
 import type { CatalogAssemblyError } from "@effected/npm";
 import { PackageManagerCache } from "@effected/npm";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import * as Arr from "effect/Array";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";

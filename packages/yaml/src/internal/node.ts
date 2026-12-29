@@ -9,8 +9,8 @@
 
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { YamlPath } from "./edit.js";
-import { YamlRange } from "./edit.js";
+import type { Path } from "./edit.js";
+import { Range } from "./edit.js";
 
 /**
  * YAML scalar presentation styles.
@@ -49,7 +49,7 @@ export type CollectionStyle = typeof CollectionStyle.Type;
 /**
  * Quote characters available to the stringifier's plain-scalar fallback: the
  * style a `plain`-styled scalar is rendered in when it turns out to require
- * quoting. Referenced by the `quoteStyle` field of `YamlStringifyOptions`;
+ * quoting. Referenced by the `quoteStyle` field of `Yaml.StringifyOptions`;
  * unlike `ScalarStyle` it is a stringify-option vocabulary, never a property
  * of a composed node.
  *
@@ -66,7 +66,7 @@ export type QuoteStyle = typeof QuoteStyle.Type;
 
 /**
  * Foreign resolution dialects the stringifier's plain-scalar fallback can
- * defend against: setting the `quoteCompat` field of `YamlStringifyOptions`
+ * defend against: setting the `quoteCompat` field of `Yaml.StringifyOptions`
  * to `"yaml-1.1"` additionally quotes every plain scalar a YAML 1.1 parser
  * (js-yaml, PyYAML, libyaml, and the `yaml` npm package's YAML 1.1 schema,
  * whose lenient resolvers set the outer bound) would implicitly resolve to a
@@ -89,7 +89,7 @@ export type QuoteCompat = typeof QuoteCompat.Type;
 
 /**
  * Block-scalar chomping indicators (`-` strip, default clip, `+` keep).
- * Referenced by the {@link YamlScalar} `chomp` field schema.
+ * Referenced by the {@link YamlNode.YamlScalar} `chomp` field schema.
  *
  * @public
  */
@@ -145,8 +145,8 @@ export class YamlScalar extends Schema.TaggedClass<YamlScalar>()("YamlScalar", {
 	tag: Schema.optionalKey(Schema.String),
 	style: ScalarStyle,
 	anchor: Schema.optionalKey(Schema.String),
-	tagRange: Schema.optionalKey(YamlRange),
-	anchorRange: Schema.optionalKey(YamlRange),
+	tagRange: Schema.optionalKey(Range),
+	anchorRange: Schema.optionalKey(Range),
 	commentBefore: Schema.optionalKey(Schema.String),
 	comment: Schema.optionalKey(Schema.String),
 	spaceBefore: Schema.optionalKey(Schema.Boolean),
@@ -162,7 +162,7 @@ export class YamlScalar extends Schema.TaggedClass<YamlScalar>()("YamlScalar", {
 	 * numbers for sequence indices). `Option.none()` when any segment cannot
 	 * be resolved. Pure.
 	 */
-	find(path: YamlPath): Option.Option<YamlNode> {
+	find(path: Path): Option.Option<YamlNode> {
 		return findByPath(this, path);
 	}
 
@@ -177,9 +177,9 @@ export class YamlScalar extends Schema.TaggedClass<YamlScalar>()("YamlScalar", {
 	/**
 	 * Return the path from this node to the given descendant node (matched by
 	 * reference identity), or `Option.none()` when it is not in this subtree.
-	 * The inverse of {@link YamlScalar.find}. Pure.
+	 * The inverse of {@link YamlNode.YamlScalar.find}. Pure.
 	 */
-	pathOf(node: YamlNode): Option.Option<YamlPath> {
+	pathOf(node: YamlNode): Option.Option<Path> {
 		return pathToNode(this, node);
 	}
 
@@ -224,7 +224,7 @@ export class YamlScalar extends Schema.TaggedClass<YamlScalar>()("YamlScalar", {
  * (without the leading `*`).
  *
  * Carries the same comment triple as every other node class — see
- * {@link YamlScalar} for the field semantics. An alias is a node like any
+ * {@link YamlNode.YamlScalar} for the field semantics. An alias is a node like any
  * other and a comment can legally sit above or after one.
  *
  * @public
@@ -238,7 +238,7 @@ export class YamlAlias extends Schema.TaggedClass<YamlAlias>()("YamlAlias", {
 	spaceBefore: Schema.optionalKey(Schema.Boolean),
 }) {
 	/** See `YamlScalar.find`. Pure. */
-	find(path: YamlPath): Option.Option<YamlNode> {
+	find(path: Path): Option.Option<YamlNode> {
 		return findByPath(this, path);
 	}
 
@@ -248,7 +248,7 @@ export class YamlAlias extends Schema.TaggedClass<YamlAlias>()("YamlAlias", {
 	}
 
 	/** See `YamlScalar.pathOf`. Pure. */
-	pathOf(node: YamlNode): Option.Option<YamlPath> {
+	pathOf(node: YamlNode): Option.Option<Path> {
 		return pathToNode(this, node);
 	}
 
@@ -259,46 +259,46 @@ export class YamlAlias extends Schema.TaggedClass<YamlAlias>()("YamlAlias", {
 }
 
 /**
- * The encoded (plain-object) form of a {@link YamlScalar} — the class fields
- * without the instance methods. Named so the recursive {@link (YamlNode:variable)}
+ * The encoded (plain-object) form of a {@link YamlNode.YamlScalar} — the class fields
+ * without the instance methods. Named so the recursive {@link YamlNode.(YamlNode:variable)}
  * codec can state its encoded side without a circular type annotation.
  *
  * @public
  */
-export interface YamlScalarEncoded extends Schema.Codec.Encoded<typeof YamlScalar> {}
+export interface ScalarEncoded extends Schema.Codec.Encoded<typeof YamlScalar> {}
 
 /**
- * The encoded (plain-object) form of a {@link YamlMap}. See
- * {@link YamlScalarEncoded} for why the encoded forms are named interfaces.
+ * The encoded (plain-object) form of a {@link YamlNode.YamlMap}. See
+ * {@link YamlNode.ScalarEncoded} for why the encoded forms are named interfaces.
  *
  * @public
  */
-export interface YamlMapEncoded extends Schema.Codec.Encoded<typeof YamlMap> {}
+export interface MapEncoded extends Schema.Codec.Encoded<typeof YamlMap> {}
 
 /**
- * The encoded (plain-object) form of a {@link YamlSeq}. See
- * {@link YamlScalarEncoded} for why the encoded forms are named interfaces.
+ * The encoded (plain-object) form of a {@link YamlNode.YamlSeq}. See
+ * {@link YamlNode.ScalarEncoded} for why the encoded forms are named interfaces.
  *
  * @public
  */
-export interface YamlSeqEncoded extends Schema.Codec.Encoded<typeof YamlSeq> {}
+export interface SeqEncoded extends Schema.Codec.Encoded<typeof YamlSeq> {}
 
 /**
- * The encoded (plain-object) form of a {@link YamlAlias}. See
- * {@link YamlScalarEncoded} for why the encoded forms are named interfaces.
+ * The encoded (plain-object) form of a {@link YamlNode.YamlAlias}. See
+ * {@link YamlNode.ScalarEncoded} for why the encoded forms are named interfaces.
  *
  * @public
  */
-export interface YamlAliasEncoded extends Schema.Codec.Encoded<typeof YamlAlias> {}
+export interface AliasEncoded extends Schema.Codec.Encoded<typeof YamlAlias> {}
 
 /**
  * A discriminated-union schema covering all four YAML AST value node types:
- * {@link YamlScalar}, {@link YamlMap}, {@link YamlSeq} and {@link YamlAlias}.
+ * {@link YamlNode.YamlScalar}, {@link YamlNode.YamlMap}, {@link YamlNode.YamlSeq} and {@link YamlNode.YamlAlias}.
  * Defined lazily via `Schema.suspend` to break the recursive reference chain
  * `YamlNode → YamlMap → YamlPair → YamlNode`.
  *
  * @remarks
- * Construct member nodes via their `.make(...)` static (e.g.
+ * Construct member nodes via their class's `.make(...)` (e.g.
  * `YamlScalar.make(...)`), never `new YamlScalar(...)` — the internal
  * composer's hot-path `new` construction is the one recorded exception, kept
  * internal to the engine for its allocation-sensitive walk.
@@ -307,7 +307,7 @@ export interface YamlAliasEncoded extends Schema.Codec.Encoded<typeof YamlAlias>
  */
 export const YamlNode: Schema.Codec<
 	YamlScalar | YamlMap | YamlSeq | YamlAlias,
-	YamlScalarEncoded | YamlMapEncoded | YamlSeqEncoded | YamlAliasEncoded
+	ScalarEncoded | MapEncoded | SeqEncoded | AliasEncoded
 > = Schema.suspend(() => Schema.Union([YamlScalar, YamlMap, YamlSeq, YamlAlias]));
 
 /**
@@ -336,7 +336,7 @@ export class YamlPair extends Schema.TaggedClass<YamlPair>()("YamlPair", {
 }) {}
 
 /**
- * A YAML mapping AST node, representing a collection of {@link YamlPair}
+ * A YAML mapping AST node, representing a collection of {@link YamlNode.YamlPair}
  * entries.
  *
  * - `style` — the presentation style: `"block"` or `"flow"`.
@@ -359,8 +359,8 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
 	items: Schema.Array(Schema.suspend((): typeof YamlPair => YamlPair)),
 	tag: Schema.optionalKey(Schema.String),
 	anchor: Schema.optionalKey(Schema.String),
-	tagRange: Schema.optionalKey(YamlRange),
-	anchorRange: Schema.optionalKey(YamlRange),
+	tagRange: Schema.optionalKey(Range),
+	anchorRange: Schema.optionalKey(Range),
 	style: CollectionStyle,
 	commentBefore: Schema.optionalKey(Schema.String),
 	comment: Schema.optionalKey(Schema.String),
@@ -370,7 +370,7 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
 	length: Schema.Number,
 }) {
 	/** See `YamlScalar.find`. Pure. */
-	find(path: YamlPath): Option.Option<YamlNode> {
+	find(path: Path): Option.Option<YamlNode> {
 		return findByPath(this, path);
 	}
 
@@ -380,7 +380,7 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
 	}
 
 	/** See `YamlScalar.pathOf`. Pure. */
-	pathOf(node: YamlNode): Option.Option<YamlPath> {
+	pathOf(node: YamlNode): Option.Option<Path> {
 		return pathToNode(this, node);
 	}
 
@@ -392,7 +392,7 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
 
 /**
  * A YAML sequence AST node, representing an ordered list of
- * {@link (YamlNode:type)} values.
+ * {@link YamlNode.(YamlNode:type)} values.
  *
  * - `style` — the presentation style: `"block"` or `"flow"`.
  * - `tag` / `anchor` — optional explicit tag and anchor name.
@@ -412,8 +412,8 @@ export class YamlSeq extends Schema.TaggedClass<YamlSeq>()("YamlSeq", {
 	items: Schema.Array(Schema.suspend((): typeof YamlNode => YamlNode)),
 	tag: Schema.optionalKey(Schema.String),
 	anchor: Schema.optionalKey(Schema.String),
-	tagRange: Schema.optionalKey(YamlRange),
-	anchorRange: Schema.optionalKey(YamlRange),
+	tagRange: Schema.optionalKey(Range),
+	anchorRange: Schema.optionalKey(Range),
 	style: CollectionStyle,
 	commentBefore: Schema.optionalKey(Schema.String),
 	comment: Schema.optionalKey(Schema.String),
@@ -423,7 +423,7 @@ export class YamlSeq extends Schema.TaggedClass<YamlSeq>()("YamlSeq", {
 	length: Schema.Number,
 }) {
 	/** See `YamlScalar.find`. Pure. */
-	find(path: YamlPath): Option.Option<YamlNode> {
+	find(path: Path): Option.Option<YamlNode> {
 		return findByPath(this, path);
 	}
 
@@ -433,7 +433,7 @@ export class YamlSeq extends Schema.TaggedClass<YamlSeq>()("YamlSeq", {
 	}
 
 	/** See `YamlScalar.pathOf`. Pure. */
-	pathOf(node: YamlNode): Option.Option<YamlPath> {
+	pathOf(node: YamlNode): Option.Option<Path> {
 		return pathToNode(this, node);
 	}
 
@@ -447,7 +447,7 @@ export class YamlSeq extends Schema.TaggedClass<YamlSeq>()("YamlSeq", {
 // Module-level so the four union classes share one body each. Declared after
 // the classes; function declarations hoist.
 
-function findByPath(root: YamlNode, path: YamlPath): Option.Option<YamlNode> {
+function findByPath(root: YamlNode, path: Path): Option.Option<YamlNode> {
 	let current: YamlNode | null = root;
 
 	for (const segment of path) {
@@ -518,7 +518,7 @@ function findDeepestAtOffset(node: YamlNode, offset: number): Option.Option<Yaml
 	return Option.some(node);
 }
 
-function pathToNode(root: YamlNode, target: YamlNode): Option.Option<YamlPath> {
+function pathToNode(root: YamlNode, target: YamlNode): Option.Option<Path> {
 	const path: Array<string | number> = [];
 	return descendToNode(root, target, path) ? Option.some(path) : Option.none();
 }
@@ -585,7 +585,7 @@ function setOwnProperty(obj: Record<string, unknown>, key: string, value: unknow
  * count stays small, so the composer's per-token `maxAliasCount` limit does
  * not catch it; only bounding the expanded node count does.
  *
- * Not re-exported from the package entry point (`index.ts`) — the facade
+ * Not re-exported from `YamlNode.ts` — the value parse
  * catches it and materializes a fatal `AliasCountExceeded` `YamlParseError`
  * (or, for `Yaml.equals`, treats the input as malformed).
  */
@@ -638,7 +638,7 @@ function defaultBudget(): ExpansionBudget {
  * {@link AliasExpansionBudgetExceeded} when the cap is exceeded. Every
  * mapping or sequence used as a key, or alias of one, is pushed onto
  * `collectionKeys`: the returned value has lost it, so a caller with an entry
- * there must fail. Not re-exported from the package entry point.
+ * there must fail. Not re-exported from `YamlNode.ts`.
  */
 export function nodeToJsValue(
 	node: YamlNode | null,

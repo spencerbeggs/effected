@@ -44,7 +44,7 @@ import { basename, dirname, join } from "node:path";
 import { Run } from "@effected/commands";
 import type { ConfigDependencyLock, LockfileFramingError, LockfileParseError } from "@effected/lockfiles";
 import { IntegrityHash } from "@effected/npm";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";

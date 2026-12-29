@@ -13,7 +13,7 @@ import { lexAll } from "./lexer.js";
  *
  * @public
  */
-export const YamlTokenKind = Schema.Literals([
+export const Kind = Schema.Literals([
 	"document-start",
 	"document-end",
 	"directive",
@@ -43,12 +43,12 @@ export const YamlTokenKind = Schema.Literals([
  *
  * @public
  */
-export type YamlTokenKind = typeof YamlTokenKind.Type;
+export type Kind = typeof Kind.Type;
 
 /**
  * A single positioned YAML lexical token.
  *
- * - `kind` — the {@link (YamlTokenKind:type)}.
+ * - `kind` — the {@link YamlToken.(Kind:type)}.
  * - `text` — the raw source slice the token covers; the position-fidelity
  *   invariant is `source.slice(offset, offset + length) === text`.
  * - `offset` / `length` — the token's span in UTF-16 code units.
@@ -65,7 +65,7 @@ export type YamlTokenKind = typeof YamlTokenKind.Type;
  * @public
  */
 export class YamlToken extends Schema.Class<YamlToken>("YamlToken")({
-	kind: YamlTokenKind,
+	kind: Kind,
 	text: Schema.String,
 	offset: Schema.Number,
 	length: Schema.Number,

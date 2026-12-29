@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import type { YamlNode, YamlPath, YamlRange } from "../src/index.js";
-import { YamlDocument, YamlMap, YamlScalar, YamlSeq } from "../src/index.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import type * as YamlEdit from "../src/YamlEdit.js";
+import * as YamlNode from "../src/YamlNode.js";
 
 // An empty scalar that carries properties (`a: !!null`, `- &x`) is
 // zero-length, positioned immediately after its last property token; its tag
@@ -9,23 +10,23 @@ import { YamlDocument, YamlMap, YamlScalar, YamlSeq } from "../src/index.js";
 
 const parse = (text: string) => Effect.map(YamlDocument.parse(text), (doc) => doc.contents);
 
-const at = (root: YamlNode | null, path: YamlPath): YamlNode => {
+const at = (root: YamlNode.YamlNode | null, path: YamlEdit.Path): YamlNode.YamlNode => {
 	assert.isNotNull(root);
-	const found = (root as YamlNode).find(path);
+	const found = (root as YamlNode.YamlNode).find(path);
 	assert.isTrue(Option.isSome(found), `no node at ${JSON.stringify(path)}`);
 	return Option.getOrThrow(found);
 };
 
-const scalarAt = (root: YamlNode | null, path: YamlPath): YamlScalar => {
+const scalarAt = (root: YamlNode.YamlNode | null, path: YamlEdit.Path): YamlNode.YamlScalar => {
 	const node = at(root, path);
-	assert.instanceOf(node, YamlScalar);
-	return node as YamlScalar;
+	assert.instanceOf(node, YamlNode.YamlScalar);
+	return node as YamlNode.YamlScalar;
 };
 
-const slice = (text: string, range: YamlRange | undefined): string | undefined =>
+const slice = (text: string, range: YamlEdit.Range | undefined): string | undefined =>
 	range === undefined ? undefined : text.slice(range.offset, range.offset + range.length);
 
-const assertEmptyAt = (node: YamlScalar, offset: number) => {
+const assertEmptyAt = (node: YamlNode.YamlScalar, offset: number) => {
 	assert.strictEqual(node.length, 0);
 	assert.strictEqual(node.offset, offset);
 };
@@ -125,16 +126,16 @@ describe("empty scalars carrying properties", () => {
 		Effect.gen(function* () {
 			for (const text of ["!!null", "!!null\n"]) {
 				const root = yield* parse(text);
-				assert.instanceOf(root, YamlScalar);
-				const s = root as YamlScalar;
+				assert.instanceOf(root, YamlNode.YamlScalar);
+				const s = root as YamlNode.YamlScalar;
 				assertEmptyAt(s, 6);
 				assert.strictEqual(s.tag, "!!null");
 				assert.strictEqual(slice(text, s.tagRange), "!!null");
 			}
 			const str = "--- &r !!str\n";
 			const root = yield* parse(str);
-			assert.instanceOf(root, YamlScalar);
-			const s = root as YamlScalar;
+			assert.instanceOf(root, YamlNode.YamlScalar);
+			const s = root as YamlNode.YamlScalar;
 			assertEmptyAt(s, 12);
 			assert.strictEqual(s.value, "");
 			assert.strictEqual(slice(str, s.anchorRange), "&r");
@@ -154,15 +155,15 @@ describe("empty scalars carrying properties", () => {
 		Effect.gen(function* () {
 			const text = "a: !!null\nb: 1\n";
 			const root = yield* parse(text);
-			assert.instanceOf(root, YamlMap);
-			const map = root as YamlMap;
+			assert.instanceOf(root, YamlNode.YamlMap);
+			const map = root as YamlNode.YamlMap;
 			const a = scalarAt(map, ["a"]);
 			assert.deepStrictEqual(map.pathOf(a), Option.some(["a"]));
 			const atNext = map.findAtOffset(10);
 			assert.isTrue(Option.isSome(atNext));
 			const node = Option.getOrThrow(atNext);
-			assert.instanceOf(node, YamlScalar);
-			assert.strictEqual((node as YamlScalar).value, "b");
+			assert.instanceOf(node, YamlNode.YamlScalar);
+			assert.strictEqual((node as YamlNode.YamlScalar).value, "b");
 		}),
 	);
 
@@ -183,23 +184,23 @@ describe("tagRange and anchorRange", () => {
 			const text = "a: !!map &m\n  b: 1\nc: &s !!seq\n  - 1\nd: !!map {x: 1}\ne: &f [1]\ng: !!str &v x\n";
 			const root = yield* parse(text);
 			const a = at(root, ["a"]);
-			assert.instanceOf(a, YamlMap);
-			assert.strictEqual(slice(text, (a as YamlMap).tagRange), "!!map");
-			assert.strictEqual(slice(text, (a as YamlMap).anchorRange), "&m");
+			assert.instanceOf(a, YamlNode.YamlMap);
+			assert.strictEqual(slice(text, (a as YamlNode.YamlMap).tagRange), "!!map");
+			assert.strictEqual(slice(text, (a as YamlNode.YamlMap).anchorRange), "&m");
 			const c = at(root, ["c"]);
-			assert.instanceOf(c, YamlSeq);
-			assert.strictEqual(slice(text, (c as YamlSeq).tagRange), "!!seq");
-			assert.strictEqual(slice(text, (c as YamlSeq).anchorRange), "&s");
+			assert.instanceOf(c, YamlNode.YamlSeq);
+			assert.strictEqual(slice(text, (c as YamlNode.YamlSeq).tagRange), "!!seq");
+			assert.strictEqual(slice(text, (c as YamlNode.YamlSeq).anchorRange), "&s");
 			const d = at(root, ["d"]);
-			assert.instanceOf(d, YamlMap);
-			assert.strictEqual((d as YamlMap).style, "flow");
-			assert.strictEqual(slice(text, (d as YamlMap).tagRange), "!!map");
-			assert.isUndefined((d as YamlMap).anchorRange);
+			assert.instanceOf(d, YamlNode.YamlMap);
+			assert.strictEqual((d as YamlNode.YamlMap).style, "flow");
+			assert.strictEqual(slice(text, (d as YamlNode.YamlMap).tagRange), "!!map");
+			assert.isUndefined((d as YamlNode.YamlMap).anchorRange);
 			const e = at(root, ["e"]);
-			assert.instanceOf(e, YamlSeq);
-			assert.strictEqual((e as YamlSeq).style, "flow");
-			assert.strictEqual(slice(text, (e as YamlSeq).anchorRange), "&f");
-			assert.isUndefined((e as YamlSeq).tagRange);
+			assert.instanceOf(e, YamlNode.YamlSeq);
+			assert.strictEqual((e as YamlNode.YamlSeq).style, "flow");
+			assert.strictEqual(slice(text, (e as YamlNode.YamlSeq).anchorRange), "&f");
+			assert.isUndefined((e as YamlNode.YamlSeq).tagRange);
 			const g = scalarAt(root, ["g"]);
 			assert.strictEqual(slice(text, g.tagRange), "!!str");
 			assert.strictEqual(slice(text, g.anchorRange), "&v");
@@ -215,14 +216,14 @@ describe("tagRange and anchorRange", () => {
 			const first = scalarAt(root, [0]);
 			assert.strictEqual(slice(text, first.tagRange), "!!int");
 			const map = at(root, [1]);
-			assert.instanceOf(map, YamlMap);
-			assert.strictEqual(slice(text, (map as YamlMap).anchorRange), "&k");
+			assert.instanceOf(map, YamlNode.YamlMap);
+			assert.strictEqual(slice(text, (map as YamlNode.YamlMap).anchorRange), "&k");
 			assert.strictEqual(slice(text, scalarAt(root, [1, "a"]).tagRange), "!!str");
 		}),
 	);
 
 	it("are absent on synthetic nodes", () => {
-		const s = YamlScalar.make({ value: 1, style: "plain", offset: 0, length: 0 });
+		const s = YamlNode.YamlScalar.make({ value: 1, style: "plain", offset: 0, length: 0 });
 		assert.isUndefined(s.tagRange);
 		assert.isUndefined(s.anchorRange);
 		assert.isFalse("tagRange" in s);
@@ -252,7 +253,7 @@ describe("YamlScalar.sourceText", () => {
 		Effect.gen(function* () {
 			const text = "a: !!null\n";
 			assert.strictEqual(scalarAt(yield* parse(text), ["a"]).sourceText(text), "");
-			const synthetic = YamlScalar.make({ value: "x", style: "plain", offset: 0, length: 0 });
+			const synthetic = YamlNode.YamlScalar.make({ value: "x", style: "plain", offset: 0, length: 0 });
 			assert.strictEqual(synthetic.sourceText("anything"), "");
 		}),
 	);

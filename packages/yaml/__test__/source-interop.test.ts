@@ -4,7 +4,7 @@
 // members make it nominal.
 
 import { assert, describe, it } from "@effect/vitest";
-import { YamlDiagnostic } from "../src/index.js";
+import * as YamlDiagnostic from "../src/YamlDiagnostic.js";
 import { SecondCopyLineIndex } from "./second-copy-index.js";
 
 describe("YamlDiagnostic.fromRaw with a second copy's index", () => {

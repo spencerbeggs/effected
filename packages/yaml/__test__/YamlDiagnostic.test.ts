@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { SourceDiagnostic, YamlErrorCode } from "../src/index.js";
-import { LineIndex, YamlDiagnostic } from "../src/index.js";
+import * as LineIndex from "@effected/source/LineIndex";
+import type * as SourceDiagnostic from "@effected/source/SourceDiagnostic";
+import * as YamlDiagnostic from "../src/YamlDiagnostic.js";
 
 describe("YamlDiagnostic", () => {
 	describe("fromRaw", () => {
@@ -73,7 +74,7 @@ describe("YamlDiagnostic", () => {
 			// Type-level: a YamlDiagnostic is assignable to SourceDiagnostic with
 			// its own code union. Remove a positional field from the class and
 			// this stops compiling.
-			const d: SourceDiagnostic<YamlErrorCode> = YamlDiagnostic.fromRaw(
+			const d: SourceDiagnostic.SourceDiagnostic<YamlDiagnostic.ErrorCode> = YamlDiagnostic.fromRaw(
 				{ code: "MissingKey", message: "m", offset: 0, length: 0 },
 				"a",
 			);
@@ -122,7 +123,7 @@ describe("YamlDiagnostic", () => {
 
 	describe("construction", () => {
 		it("constructs via make with the parity five-field core plus message", () => {
-			const d = YamlDiagnostic.make({
+			const d = YamlDiagnostic.YamlDiagnostic.make({
 				code: "DuplicateKey",
 				message: "Duplicate key: a",
 				offset: 5,

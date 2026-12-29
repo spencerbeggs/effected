@@ -15,7 +15,10 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml, YamlDocument, YamlFormat, YamlMap } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
+import * as YamlNode from "../src/YamlNode.js";
 
 type Owner = "map" | "key";
 
@@ -41,7 +44,7 @@ const properties = (input: string): { readonly map: Properties; readonly key: Pr
 	const result = YamlDocument.parseAllResult(input);
 	if (Result.isFailure(result)) throw new Error(`parse failed for ${JSON.stringify(input)}`);
 	const contents = result.success[result.success.length - 1]?.contents;
-	if (!(contents instanceof YamlMap)) throw new Error(`root is not a mapping for ${JSON.stringify(input)}`);
+	if (!(contents instanceof YamlNode.YamlMap)) throw new Error(`root is not a mapping for ${JSON.stringify(input)}`);
 	const key = contents.items[0]?.key;
 	if (key === null || key === undefined) throw new Error(`no first key for ${JSON.stringify(input)}`);
 	return { map: propertiesOf(contents), key: propertiesOf(key) };

@@ -111,7 +111,7 @@ export interface DescribeOptions {
  * @remarks
  * The five-field positional core (`code`/`offset`/`length`/`line`/`character`)
  * is structurally identical to `@effected/jsonc`'s parse-error detail shape
- * and `@effected/yaml`'s `YamlDiagnostic`; `message` is this package's
+ * and `@effected/yaml`'s `YamlDiagnostic.YamlDiagnostic`; `message` is this package's
  * additive extra.
  *
  * With `message` it satisfies `@effected/source`'s `SourceDiagnostic`

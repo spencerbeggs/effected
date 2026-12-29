@@ -1,15 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Result } from "effect";
-import {
-	Yaml,
-	YamlDocument,
-	YamlFormat,
-	YamlMap,
-	YamlModificationError,
-	YamlPair,
-	YamlScalar,
-	YamlSeq,
-} from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
+import * as YamlNode from "../src/YamlNode.js";
 
 // Every Result twin must agree with its Effect form on BOTH channels: the
 // Effect form is defined in terms of the twin, so a divergence means a second
@@ -114,7 +108,7 @@ describe("YamlFormat.modify depth is counted from the document root", () => {
 		it(`${c.name}: one level more fails typed with the lowering diagnostic`, () => {
 			const result = YamlFormat.modifyResult(c.text, c.path, nested(c.fits + 1));
 			if (!Result.isFailure(result)) return assert.fail("expected NestingDepthExceeded");
-			assert.instanceOf(result.failure, YamlModificationError);
+			assert.instanceOf(result.failure, YamlFormat.YamlModificationError);
 			assert.strictEqual(result.failure.diagnostics[0]?.code, "NestingDepthExceeded");
 			assert.include(result.failure.diagnostics[0]?.message ?? "", "Replacement value");
 		});
@@ -176,10 +170,15 @@ describe("YamlDocument Result twins", () => {
 
 	it.effect("stringifyResult fails NestingDepthExceeded on an over-deep synthetic AST, matching stringify", () =>
 		Effect.gen(function* () {
-			let contents: YamlSeq | YamlScalar = YamlScalar.make({ value: 1, style: "plain", offset: 0, length: 0 });
+			let contents: YamlNode.YamlSeq | YamlNode.YamlScalar = YamlNode.YamlScalar.make({
+				value: 1,
+				style: "plain",
+				offset: 0,
+				length: 0,
+			});
 			for (let i = 0; i < 300; i++)
-				contents = YamlSeq.make({ items: [contents], style: "block", offset: 0, length: 0 });
-			const doc = YamlDocument.make({ contents, errors: [], warnings: [], directives: [] });
+				contents = YamlNode.YamlSeq.make({ items: [contents], style: "block", offset: 0, length: 0 });
+			const doc = YamlDocument.YamlDocument.make({ contents, errors: [], warnings: [], directives: [] });
 			const result = doc.stringifyResult();
 			if (!Result.isFailure(result)) return assert.fail("expected NestingDepthExceeded");
 			assert.strictEqual(result.failure.diagnostics[0]?.code, "NestingDepthExceeded");
@@ -189,11 +188,11 @@ describe("YamlDocument Result twins", () => {
 
 	it.effect("stringifyResult fails CircularReference on a cyclic synthetic AST, matching stringify", () =>
 		Effect.gen(function* () {
-			const items: Array<YamlSeq | YamlScalar> = [];
-			const seq = YamlSeq.make({ items, style: "block", offset: 0, length: 0 });
+			const items: Array<YamlNode.YamlSeq | YamlNode.YamlScalar> = [];
+			const seq = YamlNode.YamlSeq.make({ items, style: "block", offset: 0, length: 0 });
 			// Close the cycle after construction: the class instances are not frozen.
 			(seq.items as Array<unknown>).push(seq);
-			const doc = YamlDocument.make({ contents: seq, errors: [], warnings: [], directives: [] });
+			const doc = YamlDocument.YamlDocument.make({ contents: seq, errors: [], warnings: [], directives: [] });
 			const result = doc.stringifyResult();
 			// The node path keeps the value path's ancestor set, so the cycle is
 			// named as such on the first re-entry — not left for the depth cap.
@@ -206,32 +205,35 @@ describe("YamlDocument Result twins", () => {
 
 	it.effect("a cycle through a mapping value is CircularReference too, and a shared acyclic subtree is not", () =>
 		Effect.gen(function* () {
-			const pairs: Array<YamlPair> = [];
-			const map = YamlMap.make({ items: pairs, style: "block", offset: 0, length: 0 });
-			const key = YamlScalar.make({ value: "self", style: "plain", offset: 0, length: 0 });
-			(map.items as Array<unknown>).push(YamlPair.make({ key, value: map }));
-			const cyclic = YamlDocument.make({ contents: map, errors: [], warnings: [], directives: [] });
+			const pairs: Array<YamlNode.YamlPair> = [];
+			const map = YamlNode.YamlMap.make({ items: pairs, style: "block", offset: 0, length: 0 });
+			const key = YamlNode.YamlScalar.make({ value: "self", style: "plain", offset: 0, length: 0 });
+			(map.items as Array<unknown>).push(YamlNode.YamlPair.make({ key, value: map }));
+			const cyclic = YamlDocument.YamlDocument.make({ contents: map, errors: [], warnings: [], directives: [] });
 			const result = cyclic.stringifyResult();
 			if (!Result.isFailure(result)) return assert.fail("expected CircularReference");
 			assert.strictEqual(result.failure.diagnostics[0]?.code, "CircularReference");
 			yield* agrees(cyclic.stringify(), result);
 
 			// The same leaf collection under two keys is sharing, not a cycle.
-			const leaf = YamlSeq.make({
-				items: [YamlScalar.make({ value: 1, style: "plain", offset: 0, length: 0 })],
+			const leaf = YamlNode.YamlSeq.make({
+				items: [YamlNode.YamlScalar.make({ value: 1, style: "plain", offset: 0, length: 0 })],
 				style: "block",
 				offset: 0,
 				length: 0,
 			});
-			const shared = YamlMap.make({
+			const shared = YamlNode.YamlMap.make({
 				items: ["a", "b"].map((k) =>
-					YamlPair.make({ key: YamlScalar.make({ value: k, style: "plain", offset: 0, length: 0 }), value: leaf }),
+					YamlNode.YamlPair.make({
+						key: YamlNode.YamlScalar.make({ value: k, style: "plain", offset: 0, length: 0 }),
+						value: leaf,
+					}),
 				),
 				style: "block",
 				offset: 0,
 				length: 0,
 			});
-			const doc = YamlDocument.make({ contents: shared, errors: [], warnings: [], directives: [] });
+			const doc = YamlDocument.YamlDocument.make({ contents: shared, errors: [], warnings: [], directives: [] });
 			assert.deepStrictEqual(doc.stringifyResult(), Result.succeed("a:\n- 1\nb:\n- 1\n"));
 		}),
 	);
@@ -252,12 +254,12 @@ describe("Yaml.stringify after the stringifyOrFail removal", () => {
 describe("YamlDocument#stringify defers its work until run", () => {
 	it.effect("a forged instance returns an Effect that dies inside the span, not a call-time throw", () =>
 		Effect.gen(function* () {
-			const seq = YamlSeq.make({ items: [], style: "block", offset: 0, length: 0 });
+			const seq = YamlNode.YamlSeq.make({ items: [], style: "block", offset: 0, length: 0 });
 			// Instances are not frozen: a forged non-iterable item list is a
 			// defect the facade cannot map to a YamlStringifyError, so it must
 			// die when run.
 			(seq as unknown as { items: unknown }).items = 42;
-			const doc = YamlDocument.make({ contents: seq, errors: [], warnings: [], directives: [] });
+			const doc = YamlDocument.YamlDocument.make({ contents: seq, errors: [], warnings: [], directives: [] });
 			let effect: Effect.Effect<string, unknown>;
 			try {
 				effect = doc.stringify();

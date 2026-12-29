@@ -1,6 +1,5 @@
 import { LockfileDocumentError } from "@effected/npm";
-import type { YamlParseError } from "@effected/yaml";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import * as Effect from "effect/Effect";
 
 /**
@@ -9,7 +8,7 @@ import * as Effect from "effect/Effect";
  *
  * @internal
  */
-const syntaxFailure = (cause: YamlParseError): LockfileDocumentError => {
+const syntaxFailure = (cause: Yaml.YamlParseError): LockfileDocumentError => {
 	const line = cause.diagnostics[0]?.line;
 	return LockfileDocumentError.make({
 		format: "pnpm",

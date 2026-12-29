@@ -4,7 +4,7 @@
 // rules and `ChangesetFile` read through here, so they cannot disagree about
 // which files changesets accepts.
 
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import * as Result from "effect/Result";
 
 /** JavaScript's `\s`, which `mdRegex` uses: a BOM and every Unicode space included. */

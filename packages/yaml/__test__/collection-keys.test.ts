@@ -4,12 +4,15 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import { Yaml, YamlDocument, YamlFormat, YamlMap, YamlParseError, YamlSeq } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
+import * as YamlNode from "../src/YamlNode.js";
 
 const found = (text: string): ReadonlyArray<readonly [code: string, source: string, line: number]> => {
 	const parsed = Yaml.parseResult(text);
 	if (Result.isSuccess(parsed)) return assert.fail(`read as ${JSON.stringify(parsed.success)}`);
-	assert.instanceOf(parsed.failure, YamlParseError);
+	assert.instanceOf(parsed.failure, Yaml.YamlParseError);
 	return parsed.failure.diagnostics.map((d) => [d.code, text.slice(d.offset, d.offset + d.length), d.line]);
 };
 
@@ -57,7 +60,7 @@ describe("a mapping or a sequence used as a key", () => {
 	it.effect("is refused through the string codec and the domain schema", () =>
 		Effect.gen(function* () {
 			const target = Schema.Record(Schema.String, Schema.Number);
-			for (const codec of [Yaml.YamlFromString, Yaml.fromString(), Yaml.schema(target)]) {
+			for (const codec of [Yaml.FromString, Yaml.schemaFromString(target)]) {
 				const error = yield* Effect.flip(Schema.decodeUnknownEffect(codec)("[a]: 1\n"));
 				assert.include(error.message, "CollectionKey at 1:1");
 			}
@@ -68,9 +71,9 @@ describe("a mapping or a sequence used as a key", () => {
 		const text = "? {a: 1}\n: 2\n[b]: 3\n";
 		const document = Result.getOrThrow(YamlDocument.parseResult(text));
 		assert.lengthOf(document.errors, 0);
-		assert.instanceOf(document.contents, YamlMap);
-		assert.instanceOf(document.contents.items[0]?.key, YamlMap);
-		assert.instanceOf(document.contents.items[1]?.key, YamlSeq);
+		assert.instanceOf(document.contents, YamlNode.YamlMap);
+		assert.instanceOf(document.contents.items[0]?.key, YamlNode.YamlMap);
+		assert.instanceOf(document.contents.items[1]?.key, YamlNode.YamlSeq);
 		const written = Result.getOrThrow(document.stringifyResult());
 		assert.lengthOf(Result.getOrThrow(YamlDocument.parseResult(written)).errors, 0);
 		assert.include(YamlFormat.formatToString(text), "{a: 1}");

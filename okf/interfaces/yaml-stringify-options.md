@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlFormat.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-23T22:03:44Z
+  at: 2026-12-29T22:38:03Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:12.812Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 34f49d7501bcf81d
+    body: 023fffe8ec58c99d
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -38,8 +38,8 @@ because [`@effected/yaml`](../modules/yaml.md)'s stringifier is
 byte-compatible with its source dialect and a cosmetic default is not worth
 a diff in every downstream repo.
 
-The options themselves are `YamlStringifyOptions` (`src/Yaml.ts`) and
-`YamlFormattingOptions` (`src/YamlFormat.ts`); the emitter is
+The options themselves are `Yaml.StringifyOptions` (`src/internal/yamlOptions.ts`) and
+`YamlFormat.FormatOptions` (`src/YamlFormat.ts`); the emitter is
 `src/internal/stringifier.ts`, with folding in `src/internal/fold.ts` and
 re-quoting in `src/internal/requote.ts`. How the two option classes relate
 is described in [the yaml Module's options-derivation
@@ -97,8 +97,8 @@ for the bound itself and what a caller sees when it fires.
 On the format path, `quoteStyle` governs only quotes the stringifier
 *introduces* — it never re-quotes scalars already quoted in the source.
 That source-preserving default is a contract consumers rely on and does not
-change; `requoteScalars` (default `false`, on `YamlFormattingOptions`,
-`src/YamlFormat.ts:99`) is the opt-in that makes `quoteStyle` apply to
+change; `requoteScalars` (default `false`, on `YamlFormat.FormatOptions`,
+`src/YamlFormat.ts`) is the opt-in that makes `quoteStyle` apply to
 already-quoted source scalars too, which is the behavior an ex-Prettier
 consumer expects from `singleQuote: false`.
 
@@ -134,7 +134,7 @@ so flip-and-stringify and the helper's replacement cannot disagree.
 
 ## quoteCompat — quoting for a YAML 1.1 resolver
 
-`YamlStringifyOptions.quoteCompat`, currently the single-member
+`Yaml.StringifyOptions.quoteCompat`, currently the single-member
 `"yaml-1.1"`, additionally quotes a plain scalar that a YAML **1.1**
 resolver (js-yaml, PyYAML, libyaml) would implicitly coerce to a
 non-string but the 1.2 Core Schema rules do not: the extended boolean

@@ -1031,7 +1031,7 @@ function stringifyNodeLines(node: YamlNode, ctx: StringifyContext, depth: number
 	// (this fn plus its map/seq helpers) is mutually recursive with no natural
 	// bound, so a synthetic AST nested deeper than the composer's cap would
 	// overflow the stack as a RangeError defect on a public boundary
-	// (YamlDocument.stringify / YamlDocument.schema encode). Parsed ASTs are
+	// (YamlDocument.stringify / YamlDocument.schemaFromString encode). Parsed ASTs are
 	// composer-bounded to MAX_NESTING_DEPTH and never trip this; only hand-built
 	// deep trees do.
 	if (depth > MAX_NESTING_DEPTH) throw new StringifyDepthExceeded();

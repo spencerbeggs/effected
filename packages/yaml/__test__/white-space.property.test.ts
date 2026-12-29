@@ -7,7 +7,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Result } from "effect";
-import { Yaml, YamlStringifyOptions } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
 
 const LF = 0x0a;
 const CR = 0x0d;
@@ -50,7 +50,7 @@ const sweep = (wrong: (character: string, code: number) => boolean): ReadonlyArr
 };
 
 /** Whether `parse(stringify(value))` is `value`, for a value of strings, arrays and plain objects. */
-const survives = (value: unknown, options?: YamlStringifyOptions): boolean => {
+const survives = (value: unknown, options?: Yaml.StringifyOptions): boolean => {
 	const written = Yaml.stringifyResult(value, options);
 	if (Result.isFailure(written)) return false;
 	const reread = Yaml.parseResult(written.success);
@@ -108,10 +108,10 @@ describe("reading", () => {
 
 describe("writing", () => {
 	const strings = (c: string): ReadonlyArray<string> => [c, `${c}x`, `x${c}y`, `x${c}`, `x ${c} y`];
-	const styles: ReadonlyArray<readonly [name: string, options: YamlStringifyOptions | undefined]> = [
+	const styles: ReadonlyArray<readonly [name: string, options: Yaml.StringifyOptions | undefined]> = [
 		["in block collections", undefined],
-		["in flow collections", YamlStringifyOptions.make({ defaultCollectionStyle: "flow" })],
-		["folded to a narrow line", YamlStringifyOptions.make({ lineWidth: 4 })],
+		["in flow collections", Yaml.StringifyOptions.make({ defaultCollectionStyle: "flow" })],
+		["folded to a narrow line", Yaml.StringifyOptions.make({ lineWidth: 4 })],
 	];
 
 	for (const [name, options] of styles) {

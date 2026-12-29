@@ -7,7 +7,7 @@
 // design doc).
 
 import type * as Schema from "effect/Schema";
-import type { YamlRule } from "../lintRule.js";
+import type { Rule } from "../lintRule.js";
 import { colonSpacing, colonSpacingOptions } from "./colon-spacing.js";
 import { commentsSpacing, commentsSpacingOptions } from "./comments-spacing.js";
 import { documentEnd, documentEndOptions } from "./document-end.js";
@@ -27,7 +27,7 @@ import { truthy, truthyOptions } from "./truthy.js";
 // from it makes a schema-less built-in unrepresentable — a rule registered
 // in one list only would otherwise validate as a CUSTOM rule with opaque
 // options, and a typo'd option would decode silently.
-const catalog: ReadonlyArray<readonly [YamlRule, Schema.Top]> = [
+const catalog: ReadonlyArray<readonly [Rule, Schema.Top]> = [
 	[parseValidity, parseValidityOptions],
 	[lineLength, lineLengthOptions],
 	[trailingSpaces, trailingSpacesOptions],
@@ -45,7 +45,7 @@ const catalog: ReadonlyArray<readonly [YamlRule, Schema.Top]> = [
 ];
 
 /** The built-in rules, in catalog order (parse-validity is rule `#1`). */
-export const builtinRules: ReadonlyArray<YamlRule> = catalog.map(([rule]) => rule);
+export const builtinRules: ReadonlyArray<Rule> = catalog.map(([rule]) => rule);
 
 /** Per-rule options schemas — the rule-aware half of config validation. */
 export const builtinOptionsSchemas: ReadonlyMap<string, Schema.Top> = new Map(

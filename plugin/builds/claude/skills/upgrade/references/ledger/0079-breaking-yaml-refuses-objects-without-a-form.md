@@ -8,7 +8,7 @@ applies:
   "@effected/config-file": ">=0.48.0"
   "@effected/markdown": ">=0.47.0"
   "@effected/changesets": ">=0.28.0"
-detect: ["(^|[^A-Za-z0-9_])Yaml\\.(stringify|stringifyResult|schema|bind|fromString|allFromString|YamlFromString)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlFormat\\.(modify|modifyResult|modifyToString|modifyToStringResult)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])(YamlCodec|YamlFrontmatter|ChangesetFile)([^A-Za-z0-9_]|$)"]
+detect: ["(^|[^A-Za-z0-9_])Yaml\\.(stringify|stringifyResult|schema|bind|fromString|allFromString|YamlFromString|schemaFromString|schemaAllFromString|FromString)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlFormat\\.(modify|modifyResult|modifyToString|modifyToStringResult)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])(YamlCodec|YamlFrontmatter|ChangesetFile)([^A-Za-z0-9_]|$)"]
 exclude: ["*.md"]
 ---
 

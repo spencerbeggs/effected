@@ -1,5 +1,5 @@
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

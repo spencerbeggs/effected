@@ -104,7 +104,7 @@ The fix is the selector, and the link keeps working:
 Pick the selector that names the declaration you mean: `:interface`, `:variable`,
 `:class`, `:type`. Getting it wrong still emits `ae-unresolved-link` — `:type` on
 an interface does not resolve — so a zero-warning build is the proof you chose
-correctly. `@effected/yaml` (`{@link (YamlSegment:type)}`) and
+correctly. `@effected/yaml` (`{@link YamlNode.(YamlNode:type)}`, in a namespace) and
 `@effected/config-file` (`{@link (ConfigCodec:interface)}`) both ship these
 zero-warning.
 

@@ -1,26 +1,27 @@
-// YamlToken / YamlTokens (#129): the public positioned token stream — the
+// YamlToken (#129): the public positioned token stream — the
 // sync Result primitive, the derived Stream form, the field reconciliation
 // (internal value/column → public text/character), and the total-tokenizer
 // contract (error-kind tokens in the success array, never a failure).
 
 import { assert, describe, it } from "@effect/vitest";
+import type * as SourceDiagnostic from "@effected/source/SourceDiagnostic";
 import { Effect, Result, Schema, Stream } from "effect";
-import type { SourceLocation } from "../src/index.js";
-import { YamlDiagnostic, YamlToken, YamlTokens } from "../src/index.js";
+import * as YamlDiagnostic from "../src/YamlDiagnostic.js";
+import * as YamlToken from "../src/YamlToken.js";
 
-const tokensOf = (text: string): ReadonlyArray<YamlToken> => {
-	const result = YamlTokens.tokenize(text);
+const tokensOf = (text: string): ReadonlyArray<YamlToken.YamlToken> => {
+	const result = YamlToken.tokenizeResult(text);
 	assert.isTrue(Result.isSuccess(result));
 	return Result.isSuccess(result) ? result.success : [];
 };
 
-describe("YamlTokens", () => {
-	describe("tokenize (sync Result primitive)", () => {
+describe("YamlToken", () => {
+	describe("tokenizeResult (sync Result primitive)", () => {
 		it("produces positioned tokens with the public field vocabulary", () => {
 			const tokens = tokensOf("a: 1 # note\n");
 			assert.isAbove(tokens.length, 0);
 			for (const token of tokens) {
-				assert.instanceOf(token, YamlToken);
+				assert.instanceOf(token, YamlToken.YamlToken);
 				// The reconciled spelling: text/character, never value/column.
 				assert.isString(token.text);
 				assert.isNumber(token.character);
@@ -78,7 +79,7 @@ describe("YamlTokens", () => {
 		it("satisfies @effected/source's SourceLocation", () => {
 			// Type-level: remove a positional field from YamlToken and this stops
 			// compiling.
-			const locations: ReadonlyArray<SourceLocation> = tokensOf("a: 1\n");
+			const locations: ReadonlyArray<SourceDiagnostic.SourceLocation> = tokensOf("a: 1\n");
 			assert.isAbove(locations.length, 0);
 		});
 
@@ -91,7 +92,7 @@ describe("YamlTokens", () => {
 		it("is TOTAL: malformed input succeeds with error-kind tokens, never a failure", () => {
 			// The reserved failure channel must not fire — linting has to run on
 			// documents that do not parse (parse-validity exists for exactly that).
-			const result = YamlTokens.tokenize("a: [unclosed\n\tb:\t:");
+			const result = YamlToken.tokenizeResult("a: [unclosed\n\tb:\t:");
 			assert.isTrue(Result.isSuccess(result));
 		});
 
@@ -104,14 +105,14 @@ describe("YamlTokens", () => {
 		it.effect("yields exactly the primitive's tokens in order", () =>
 			Effect.gen(function* () {
 				const source = "steps:\n  - build\n  - test\n";
-				const streamed = yield* Stream.runCollect(YamlTokens.stream(source));
+				const streamed = yield* Stream.runCollect(YamlToken.stream(source));
 				assert.deepStrictEqual([...streamed], [...tokensOf(source)]);
 			}),
 		);
 
 		it.effect("supports partial consumption via Stream.take", () =>
 			Effect.gen(function* () {
-				const first = yield* Stream.runCollect(Stream.take(YamlTokens.stream("a: 1\nb: 2\n"), 2));
+				const first = yield* Stream.runCollect(Stream.take(YamlToken.stream("a: 1\nb: 2\n"), 2));
 				assert.strictEqual([...first].length, 2);
 			}),
 		);
@@ -119,9 +120,16 @@ describe("YamlTokens", () => {
 
 	describe("YamlToken schema", () => {
 		it("decodes and re-encodes through the class codec", () => {
-			const token = YamlToken.make({ kind: "scalar", text: "a", offset: 0, length: 1, line: 0, character: 0 });
-			const encoded = Schema.encodeSync(YamlToken)(token);
-			const decoded = Schema.decodeSync(YamlToken)(encoded);
+			const token = YamlToken.YamlToken.make({
+				kind: "scalar",
+				text: "a",
+				offset: 0,
+				length: 1,
+				line: 0,
+				character: 0,
+			});
+			const encoded = Schema.encodeSync(YamlToken.YamlToken)(token);
+			const decoded = Schema.decodeSync(YamlToken.YamlToken)(encoded);
 			assert.deepStrictEqual(decoded, token);
 		});
 	});

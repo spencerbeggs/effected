@@ -17,10 +17,10 @@ sources:
     title: "jsonc: a lenient JsoncFingerprint canonicalization mode (bigint, undefined, toJSON)"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T18:07:14Z
+  at: 2026-12-29T22:38:03Z
 x-okfit-integrity:
   generated:
-    body: 8febaa95ffa143ce
+    body: a06b5b8cd278dfc7
 ---
 
 # jsonc
@@ -100,7 +100,7 @@ The AST nodes use plain `Schema.Class` structural equality with no custom equali
 
 ## jsonc/yaml parity convention
 
-There is deliberately **no shared-package extraction**: a possible `@effected/text-edit` micro-kernel over Edit/Range/Path/diff is deferred until the shapes prove identical in use. In its place, a binding convention: `JsoncEdit.JsoncEdit`, `JsoncEdit.Range`, `JsoncNode.Path`, `JsoncNode.Segment` and the parse-error-detail shape are **structurally identical** to their `Yaml*` counterparts — same field names, types and optionality, with the same semantics for `applyAll`, `equals` and the composed codec — so codec-generic consumer code can write one function over "a document codec's Edit/Range/Path" and use it against both packages. Two exceptions are recorded rather than fixed: `YamlFormattingOptions` derives its shared fields from `YamlStringifyOptions` at runtime by spreading `.fields`, which is not structurally identical even though the names and semantics line up; and `JsoncModificationError` is not bound by the convention at all, since its fields differ from yaml's because the underlying failures differ — the convention binds Edit/Range/Path, not the errors.
+There is deliberately **no shared-package extraction**: a possible `@effected/text-edit` micro-kernel over Edit/Range/Path/diff is deferred until the shapes prove identical in use. In its place, a binding convention: `JsoncEdit.JsoncEdit`, `JsoncEdit.Range`, `JsoncNode.Path`, `JsoncNode.Segment` and the parse-error-detail shape are **structurally identical** to their `Yaml*` counterparts — same field names, types and optionality, with the same semantics for `applyAll`, `equals` and the composed codec — so codec-generic consumer code can write one function over "a document codec's Edit/Range/Path" and use it against both packages. Two exceptions are recorded rather than fixed: `YamlFormat.FormatOptions` derives its shared fields from `Yaml.StringifyOptions` at runtime by spreading `.fields`, which is not structurally identical even though the names and semantics line up; and `JsoncModificationError` is not bound by the convention at all, since its fields differ from yaml's because the underlying failures differ — the convention binds Edit/Range/Path, not the errors.
 
 ## Fingerprinting: canonical JSON and content hashes
 

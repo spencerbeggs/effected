@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { VersioningConfig } from "@effected/pnpm";
 import { WorkspacePackage } from "@effected/workspaces";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import { Result, Schema } from "effect";
 import { ChangesetFile } from "../../src/ChangesetFile.js";
 import { Ledger, LedgerEntry } from "../../src/Ledger.js";

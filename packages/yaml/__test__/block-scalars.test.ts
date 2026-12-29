@@ -3,7 +3,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
 
 const read = (text: string): unknown => Result.getOrThrow(Yaml.parseResult(text));
 

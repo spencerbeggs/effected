@@ -5,8 +5,8 @@
 
 import * as Schema from "effect/Schema";
 import { YamlEdit } from "../edit.js";
-import type { YamlRule } from "../lintRule.js";
-import { YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { Rule } from "../lintRule.js";
+import { Diagnostic, Severity } from "../lintRule.js";
 import {
 	composedScalars,
 	insideComposedScalar,
@@ -23,7 +23,7 @@ import {
  * plain scalar, not a mapping entry.
  */
 export const colonSpacingOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 	maxSpacesBefore: Schema.optionalKey(nonNegativeIntegerOption),
 	maxSpacesAfter: Schema.optionalKey(positiveIntegerOption),
 });
@@ -34,7 +34,7 @@ interface ColonSpacingOptions {
 }
 
 /** Spacing around the block-mapping `:` indicator. */
-export const colonSpacing: YamlRule = {
+export const colonSpacing: Rule = {
 	id: "colon-spacing",
 	check: (ctx, options) => {
 		const opts = (options ?? {}) as ColonSpacingOptions;
@@ -42,7 +42,7 @@ export const colonSpacing: YamlRule = {
 		// Clamped so a hand-built options object cannot bypass the schema and
 		// delete the separation space.
 		const maxAfter = Math.max(1, opts.maxSpacesAfter ?? 1);
-		const out: Array<YamlLintDiagnostic> = [];
+		const out: Array<Diagnostic> = [];
 		for (const token of ctx.tokens) {
 			if (token.kind !== "block-map-value") continue;
 			// The lexer can mint an indicator the composer reads as scalar
@@ -72,7 +72,7 @@ export const colonSpacing: YamlRule = {
 			const inlineValue = next !== undefined && next !== "\n" && next !== "\r" && next !== "#";
 			const shiftBefore = hasContentBefore && before > maxBefore ? before - maxBefore : 0;
 			const shiftAfter = inlineValue && after > maxAfter ? after - maxAfter : 0;
-			// Either fix moves an inline value left, and `YamlLint.fix` applies
+			// Either fix moves an inline value left, and `YamlLint.fixResult` applies
 			// both together, so both judge the combined move: from `valueColumn`
 			// to `valueColumn - shiftBefore - shiftAfter`. A later line of the
 			// entry indented into that window changes parents when the value
@@ -107,7 +107,7 @@ export const colonSpacing: YamlRule = {
 							)
 						: true);
 				out.push(
-					new YamlLintDiagnostic({
+					new Diagnostic({
 						rule: "colon-spacing",
 						severity: "error",
 						message: `Too many spaces before ":" (${before} > ${maxBefore})`,
@@ -129,7 +129,7 @@ export const colonSpacing: YamlRule = {
 			}
 			if (shiftAfter > 0) {
 				out.push(
-					new YamlLintDiagnostic({
+					new Diagnostic({
 						rule: "colon-spacing",
 						severity: "error",
 						message: `Too many spaces after ":" (${after} > ${maxAfter})`,

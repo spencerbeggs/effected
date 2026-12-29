@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { YamlParseError } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import { Cause, Effect, Exit, Option } from "effect";
 import { ConfigCodecError } from "../src/ConfigCodec.js";
 import { YamlCodec } from "../src/YamlCodec.js";
@@ -21,7 +21,7 @@ describe("YamlCodec", () => {
 			assert.isDefined(error.cause);
 			assert.notStrictEqual(typeof error.cause, "string");
 			// The underlying YamlParseError survives structurally, not as prose.
-			assert.instanceOf(error.cause, YamlParseError);
+			assert.instanceOf(error.cause, Yaml.YamlParseError);
 		}),
 	);
 
@@ -55,8 +55,8 @@ describe("YamlCodec", () => {
 			// Confirm this trips the depth guard specifically, not some unrelated
 			// syntax failure.
 			const error = yield* Effect.flip(YamlCodec.parse(hostile));
-			assert.instanceOf(error.cause, YamlParseError);
-			const cause = error.cause as YamlParseError;
+			assert.instanceOf(error.cause, Yaml.YamlParseError);
+			const cause = error.cause as Yaml.YamlParseError;
 			assert.isTrue(cause.diagnostics.some((d) => d.code === "NestingDepthExceeded"));
 		}),
 	);
@@ -70,7 +70,7 @@ describe("YamlCodec", () => {
 			// node count roughly tenfold per tier (~10^6 nodes for the final
 			// "bomb" key alone), which blows past the alias-expansion budget of
 			// (maxAliasCount + 1) * 10_000 = 1_010_000 output nodes
-			// (packages/yaml/src/YamlNode.ts, ALIAS_EXPANSION_FACTOR) — the
+			// (packages/yaml/src/internal/node.ts, ALIAS_EXPANSION_FACTOR) — the
 			// "billion laughs" guard — before any heap exhaustion occurs.
 			const tiers = [
 				"a0: &a0 [x, x]",
@@ -102,8 +102,8 @@ describe("YamlCodec", () => {
 			// reads "expansion exceeded budget", the raw-token guard's reads
 			// "count exceeded maximum". This confirms the expansion budget fired,
 			// not the (here, unreachable at 60 raw alias tokens) raw-count guard.
-			assert.instanceOf(error.cause, YamlParseError);
-			const cause = error.cause as YamlParseError;
+			assert.instanceOf(error.cause, Yaml.YamlParseError);
+			const cause = error.cause as Yaml.YamlParseError;
 			assert.isTrue(cause.diagnostics.some((d) => d.code === "AliasCountExceeded"));
 			assert.isTrue(cause.diagnostics.some((d) => d.message.includes("expansion exceeded budget")));
 		}),

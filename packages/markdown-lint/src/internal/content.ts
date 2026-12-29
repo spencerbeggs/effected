@@ -142,7 +142,7 @@ const preserves = (before: Content, after: Content): boolean => {
 };
 
 /**
- * The most trial parses one call spends deciding which fixes to keep, as `YamlLint.fixReport` bounds its own: past it,
+ * The most trial parses one call spends deciding which fixes to keep, as `YamlLint.fixReportResult` bounds its own: past it,
  * the fixes not yet checked are left out as unverified.
  */
 const MAX_FIX_TRIALS = 128;

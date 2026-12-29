@@ -1,12 +1,12 @@
 // The non-mutating text-edit vocabulary shared by the formatter and modifier:
-// YamlEdit, YamlRange, YamlPath and YamlSegment.
+// YamlEdit, Range, Path and Segment.
 //
 // Edits describe replacements as `offset`/`length`/`content`; applying them in
 // reverse-offset order is byte-minimal and preserves comments and whitespace —
 // the core value proposition over `yaml` round-trips.
 //
-// `YamlEdit`, `YamlRange`, `YamlPath`, `YamlSegment` and
-// `YamlFormattingOptions` are bound by the cross-package parity convention:
+// `YamlEdit`, `YamlEdit.Range`, `YamlEdit.Path`, `YamlEdit.Segment` and
+// `YamlFormat.FormatOptions` are bound by the cross-package parity convention:
 // they are structurally identical to their `Jsonc*`, `Toml*` and `Markdown*`
 // counterparts (same field names, types, optionality and semantics) so
 // consumer code can be written once over "a document codec's Edit/Range/Path".
@@ -19,15 +19,15 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export type YamlSegment = string | number;
+export type Segment = string | number;
 
 /**
- * An ordered sequence of {@link (YamlSegment:type)} values describing a
+ * An ordered sequence of {@link YamlEdit.Segment} values describing a
  * location within a YAML document tree.
  *
  * @public
  */
-export type YamlPath = ReadonlyArray<YamlSegment>;
+export type Path = ReadonlyArray<Segment>;
 
 /**
  * A range within a YAML document, expressed as a zero-based character
@@ -36,7 +36,7 @@ export type YamlPath = ReadonlyArray<YamlSegment>;
  *
  * @public
  */
-export class YamlRange extends Schema.Class<YamlRange>("YamlRange")({
+export class Range extends Schema.Class<Range>("YamlRange")({
 	offset: Schema.Number,
 	length: Schema.Number,
 }) {}
@@ -57,32 +57,4 @@ export class YamlEdit extends Schema.Class<YamlEdit>("YamlEdit")({
 	offset: Schema.Number,
 	length: Schema.Number,
 	content: Schema.String,
-}) {
-	/**
-	 * Apply `edits` to `text`, producing a new string. Edits are applied in
-	 * reverse-offset order so earlier offsets stay valid; the input `edits`
-	 * array is not mutated. Overlapping edits are a programmer error and throw
-	 * as a defect — `YamlFormat` never produces them.
-	 *
-	 * @param text - The source text to edit.
-	 * @param edits - The edits to apply, in any order.
-	 * @returns The edited text.
-	 */
-	static applyAll(text: string, edits: ReadonlyArray<YamlEdit>): string {
-		const sorted = [...edits].sort((a, b) => b.offset - a.offset);
-		for (let i = 0; i + 1 < sorted.length; i++) {
-			const upper = sorted[i];
-			const lower = sorted[i + 1];
-			if (lower.offset + lower.length > upper.offset) {
-				throw new Error(
-					`YamlEdit.applyAll received overlapping edits at offsets ${lower.offset} and ${upper.offset} — overlapping edits are a programmer error`,
-				);
-			}
-		}
-		let result = text;
-		for (const edit of sorted) {
-			result = result.substring(0, edit.offset) + edit.content + result.substring(edit.offset + edit.length);
-		}
-		return result;
-	}
-}
+}) {}

@@ -9,26 +9,26 @@
 
 import * as Schema from "effect/Schema";
 import { YamlEdit } from "../edit.js";
-import type { YamlLintContext, YamlRule } from "../lintRule.js";
-import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { Context, Rule } from "../lintRule.js";
+import { Diagnostic, Severity, StyleVote } from "../lintRule.js";
 import type { YamlToken } from "../yamlToken.js";
 
 /** Options for `document-start`: require (`true`, default) or forbid the marker. */
 export const documentStartOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 	present: Schema.optionalKey(Schema.Boolean),
 });
 
 const TRIVIA = new Set(["newline", "whitespace", "comment", "byte-order-mark", "directive"]);
 
 /** True when the stream carries `%YAML`/`%TAG` directives — which REQUIRE `---`. */
-const hasDirectives = (ctx: YamlLintContext): boolean => ctx.tokens.some((t) => t.kind === "directive");
+const hasDirectives = (ctx: Context): boolean => ctx.tokens.some((t) => t.kind === "directive");
 
 /** The first non-trivia token: it decides whether the stream is headed by `---`. */
-const headToken = (ctx: YamlLintContext): YamlToken | undefined => ctx.tokens.find((t) => !TRIVIA.has(t.kind));
+const headToken = (ctx: Context): YamlToken | undefined => ctx.tokens.find((t) => !TRIVIA.has(t.kind));
 
 /** The `---` marker at the head of the stream. */
-export const documentStart: YamlRule = {
+export const documentStart: Rule = {
 	id: "document-start",
 	check: (ctx, options) => {
 		const present = (options as { readonly present?: boolean } | undefined)?.present ?? true;
@@ -38,7 +38,7 @@ export const documentStart: YamlRule = {
 		const headed = first?.kind === "document-start";
 		if (present && !headed && ctx.text.trim() !== "") {
 			return [
-				new YamlLintDiagnostic({
+				new Diagnostic({
 					rule: "document-start",
 					severity: "error",
 					message: 'Missing "---" document start marker',
@@ -62,7 +62,7 @@ export const documentStart: YamlRule = {
 			// (two characters under CRLF, one under LF).
 			const terminator = ctx.text.startsWith("\r\n", first.offset + first.length) ? 2 : 1;
 			return [
-				new YamlLintDiagnostic({
+				new Diagnostic({
 					rule: "document-start",
 					severity: "error",
 					message: 'Forbidden "---" document start marker',

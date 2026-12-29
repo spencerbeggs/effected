@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/internal/composer/comments.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-29T22:38:03Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:07.272Z
@@ -18,7 +18,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: b39905119a7ba522
+    body: 25b2f88e9295cd57
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -45,7 +45,7 @@ than dropping it. And the fields live on the key and value nodes, not on
 `YamlScalar`, `YamlMap`, `YamlSeq` and `YamlAlias` each carry
 `commentBefore` (own-line comment text directly above), `comment` (strictly
 **trailing**) and `spaceBefore` (a blank line preceded the node and its
-`commentBefore` block) — `src/YamlNode.ts:136-138`. `YamlPair` carries none —
+`commentBefore` block) — `src/internal/node.ts`. `YamlPair` carries none —
 it is `key` and `value`, nothing else. `YamlDocument` uses the same two
 names as the node classes: `commentBefore` is the leading header block, and
 `comment` the trailing one.

@@ -1,15 +1,15 @@
 // The lint rule model: the context handed to every rule, the public
 // rule interface, the severity vocabulary and the lint diagnostic.
 //
-// Cycle firewall: built-in rules must construct `YamlLintDiagnostic` while
+// Cycle firewall: built-in rules must construct a `Diagnostic` while
 // `YamlLint.ts` must import the built-in catalog — one module owning both would
 // close the cycle `YamlLint → rules → YamlLint` (`noImportCycles` is
 // error-level). So the model is declared here, `src/internal/rules/*` import
 // it, and `YamlLint.ts` re-exports its public names.
 
 import * as Schema from "effect/Schema";
-import type { YamlDocument } from "../YamlDocument.js";
 import { YamlEdit } from "./edit.js";
+import type { YamlDocument } from "./yamlDocument.js";
 import type { YamlToken } from "./yamlToken.js";
 
 /**
@@ -18,14 +18,14 @@ import type { YamlToken } from "./yamlToken.js";
  *
  * @public
  */
-export const YamlLintSeverity = Schema.Literals(["error", "warning"]);
+export const Severity = Schema.Literals(["error", "warning"]);
 
 /**
  * The union of lint severity string literals.
  *
  * @public
  */
-export type YamlLintSeverity = typeof YamlLintSeverity.Type;
+export type Severity = typeof Severity.Type;
 
 /**
  * A single lint finding: the reporting rule, its severity, a positioned span
@@ -39,9 +39,9 @@ export type YamlLintSeverity = typeof YamlLintSeverity.Type;
  *
  * @public
  */
-export class YamlLintDiagnostic extends Schema.Class<YamlLintDiagnostic>("YamlLintDiagnostic")({
+export class Diagnostic extends Schema.Class<Diagnostic>("YamlLintDiagnostic")({
 	rule: Schema.String,
-	severity: YamlLintSeverity,
+	severity: Severity,
 	message: Schema.String,
 	offset: Schema.Number,
 	length: Schema.Number,
@@ -57,7 +57,7 @@ export class YamlLintDiagnostic extends Schema.Class<YamlLintDiagnostic>("YamlLi
  *
  * @public
  */
-export interface LintLine {
+export interface Line {
 	readonly text: string;
 	readonly offset: number;
 	readonly number: number;
@@ -79,9 +79,9 @@ export interface LintLine {
  *
  * @public
  */
-export interface YamlLintContext {
+export interface Context {
 	readonly text: string;
-	readonly lines: ReadonlyArray<LintLine>;
+	readonly lines: ReadonlyArray<Line>;
 	readonly tokens: ReadonlyArray<YamlToken>;
 	readonly document: YamlDocument;
 }
@@ -123,7 +123,7 @@ export class StyleVote extends Schema.TaggedClass<StyleVote>()("StyleVote", {
  * never resolved into config options; fabricating a max from the largest
  * value one happened to see would be lying with a straight face.
  *
- * The `_tag` literal discriminates a floor from a {@link StyleVote} at
+ * The `_tag` literal discriminates a floor from a {@link YamlLint.StyleVote} at
  * runtime (see there); `.make` defaults it.
  *
  * @public
@@ -135,7 +135,7 @@ export class StyleFloor extends Schema.TaggedClass<StyleFloor>()("StyleFloor", {
 
 /**
  * What a rule's `infer` hook yields per occurrence: a categorical
- * {@link StyleVote} or a measured {@link StyleFloor}.
+ * {@link YamlLint.StyleVote} or a measured {@link YamlLint.StyleFloor}.
  *
  * @public
  */
@@ -152,7 +152,7 @@ export type StyleObservation = StyleVote | StyleFloor;
  * schema, custom rules validate their own.
  *
  * `infer` is the optional config-inference hook: it reports the style
- * the source already follows as per-occurrence {@link StyleObservation}s, so
+ * the source already follows as per-occurrence {@link YamlLint.StyleObservation}s, so
  * detection logic lives beside the check logic that polices the same
  * dimension (and shares its fixtures). Rules with no detectable style — the
  * policy rules, whose only evidence is violations — simply omit the hook and
@@ -160,8 +160,8 @@ export type StyleObservation = StyleVote | StyleFloor;
  *
  * @public
  */
-export interface YamlRule {
+export interface Rule {
 	readonly id: string;
-	readonly check: (ctx: YamlLintContext, options: unknown) => Iterable<YamlLintDiagnostic>;
-	readonly infer?: (ctx: YamlLintContext) => Iterable<StyleObservation>;
+	readonly check: (ctx: Context, options: unknown) => Iterable<Diagnostic>;
+	readonly infer?: (ctx: Context) => Iterable<StyleObservation>;
 }

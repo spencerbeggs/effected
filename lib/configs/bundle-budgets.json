@@ -96,6 +96,29 @@
 		"esbuild": 26500
 	},
 	{
+		"package": "@effected/yaml",
+		"entry": ".",
+		"member": "Yaml.parse",
+		"marker": "effected.yaml.Yaml.parse",
+		"absent": {
+			"rolldown": ["effected.yaml.Yaml.stringify", "effected.yaml.YamlFormat.modify", "YamlStyleConflictError"]
+		},
+		"rolldown": 93000,
+		"esbuild": 110000
+	},
+	{
+		"package": "@effected/yaml",
+		"entry": "./Yaml",
+		"member": "parse",
+		"marker": "effected.yaml.Yaml.parse",
+		"absent": {
+			"rolldown": ["effected.yaml.Yaml.stringify", "YamlStyleConflictError"],
+			"esbuild": ["effected.yaml.Yaml.stringify", "YamlStyleConflictError"]
+		},
+		"rolldown": 93000,
+		"esbuild": 94000
+	},
+	{
 		"package": "@effected/glob",
 		"entry": ".",
 		"member": "GlobPattern.compile",

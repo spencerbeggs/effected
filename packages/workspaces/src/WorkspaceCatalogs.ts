@@ -12,7 +12,7 @@ import { CatalogAssemblyError, CatalogResolver, DependencyResolutionError } from
 import { PackageJsonFormat } from "@effected/package-json";
 import { PartialReleaseAgeGate, PeerDependencyRules, PnpmPackageMap, ReleaseAgeGate } from "@effected/pnpm";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

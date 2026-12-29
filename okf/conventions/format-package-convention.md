@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T16:46:57Z
+  at: 2026-12-29T22:38:03Z
 x-okfit-integrity:
   generated:
-    body: b0b8a87cf2072d42
+    body: e935f05a38c7a450
 ---
 
 # Format-package convention
@@ -85,7 +85,7 @@ and a value path passing non-objects through are the same rule.
 | Package | Formatting surface | Shape | Fails on bad input? |
 | --- | --- | --- | --- |
 | `jsonc` | `JsoncFormat.format` / `.formatToString` (`packages/jsonc/src/JsoncFormat.ts`) | `string → ReadonlyArray<JsoncEdit.JsoncEdit>` / `string → string` | No — pure and total |
-| `yaml` | `YamlFormat.format` / `.formatToString` (`packages/yaml/src/YamlFormat.ts:832,865`) | same shape | No — malformed input yields no edits rather than corrupting the document |
+| `yaml` | `YamlFormat.format` / `.formatToString` (`packages/yaml/src/YamlFormat.ts:878,913`) | same shape | No — malformed input yields no edits rather than corrupting the document |
 | `toml` | `TomlFormat.format` / `.formatToString` (`packages/toml/src/TomlFormat.ts:798,819`) | same shape | No — same construction |
 | `markdown` | `MarkdownFormat.format` / `.formatToString` (`packages/markdown/src/MarkdownFormat.ts:637,707`) | same shape | No — an unparseable document yields no edits |
 | `package-json` | `PackageJsonFormat.sortValue` / `.formatToString` (`packages/package-json/src/PackageJsonFormat.ts:272,309`) | `T → T` / `string → Result<string, …>` | Text path fails on non-JSON only |

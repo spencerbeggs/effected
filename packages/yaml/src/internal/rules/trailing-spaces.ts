@@ -5,20 +5,20 @@
 
 import * as Schema from "effect/Schema";
 import { YamlEdit } from "../edit.js";
-import type { YamlRule } from "../lintRule.js";
-import { YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { Rule } from "../lintRule.js";
+import { Diagnostic, Severity } from "../lintRule.js";
 import { insideComposedScalar, insideScalarSpan } from "./util.js";
 
 /** Options for `trailing-spaces` (severity only — nothing to tune). */
 export const trailingSpacesOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 });
 
 /** Trailing spaces or tabs at the end of a line, with a deleting fix. */
-export const trailingSpaces: YamlRule = {
+export const trailingSpaces: Rule = {
 	id: "trailing-spaces",
 	check: (ctx) => {
-		const out: Array<YamlLintDiagnostic> = [];
+		const out: Array<Diagnostic> = [];
 		for (const line of ctx.lines) {
 			// Line text excludes the terminator (CRLF's `\r` included), so a
 			// plain end-of-text match sees exactly the trailing run; the fix span
@@ -33,7 +33,7 @@ export const trailingSpaces: YamlRule = {
 			// deleting the space fuses CR and LF into one break: `"b c"`).
 			if (insideScalarSpan(ctx.tokens, runOffset) || insideComposedScalar(ctx, runOffset)) continue;
 			out.push(
-				new YamlLintDiagnostic({
+				new Diagnostic({
 					rule: "trailing-spaces",
 					severity: "error",
 					message: "Trailing whitespace",

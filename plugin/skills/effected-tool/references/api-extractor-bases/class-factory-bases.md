@@ -70,20 +70,20 @@ grep -rl --include=effected.toml "suppressWarnings" .
 
 ## An internal type on a public method signature
 
-An internal record type passed to a `@public` static leaks as forgotten
+An internal record type passed to a `@public` function leaks as forgotten
 exports for every symbol it reaches: one internal `RawDiagnostic` parameter on
 a `@public` `YamlDiagnostic.fromRaw(raw: RawDiagnostic, …)` reports the whole
 internal diagnostics module, a dozen warnings. The structural-inline form is
 what `@effected/yaml` ships:
 
 ```text
-static fromRaw(
- raw: { readonly code: YamlErrorCode; readonly message: string; readonly offset: number; readonly length: number },
- text: string,
+export function fromRaw(
+ raw: { readonly code: ErrorCode; readonly message: string; readonly offset: number; readonly length: number },
+ text: string | SourceIndex,
 ): YamlDiagnostic { … }
 ```
 
-Watch for this on `X.fromRaw` / `X.of` / codec-adapter statics that bridge the
+Watch for this on `X.fromRaw` / `X.of` / codec-adapter functions that bridge the
 internal engine to the public classes — exactly where an internal record type
 sneaks onto a `@public` signature.
 

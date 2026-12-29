@@ -7,7 +7,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml, YamlDocument } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
 
 const CR = String.fromCodePoint(13);
 const LF = String.fromCodePoint(10);

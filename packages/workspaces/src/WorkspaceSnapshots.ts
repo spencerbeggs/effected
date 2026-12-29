@@ -18,7 +18,7 @@ import { Git } from "@effected/git";
 import { Lockfile as LockfileModel, filenameFor } from "@effected/lockfiles";
 import { CatalogAssemblyError } from "@effected/npm";
 import { PackageJsonFormat } from "@effected/package-json";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

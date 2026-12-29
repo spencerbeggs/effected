@@ -14,7 +14,7 @@ applies:
   "@effected/github-actions": ">=0.48.0"
   "@effected/bundler": ">=0.17.0"
   "@effected/plugin": ">=0.21.0"
-detect: ["(^|[^A-Za-z0-9_])Yaml\\.(parse|parseResult|schema|bind|fromString|YamlFromString|equals|equalsValue)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlDocument\\.(parse|parseResult|schema)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])(YamlCodec|YamlFrontmatter)([^A-Za-z0-9_]|$)", "(from|import\\()[[:space:]]*[\"']@effected/(markdown-lint|pnpm|workspaces|changesets|github-actions|bundler)(/[A-Za-z0-9]+)?[\"']"]
+detect: ["(^|[^A-Za-z0-9_])Yaml\\.(parse|parseResult|schema|bind|fromString|YamlFromString|schemaFromString|FromString|equals|equalsValue)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlDocument\\.(parse|parseResult|schema|schemaFromString|FromString)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])(YamlCodec|YamlFrontmatter)([^A-Za-z0-9_]|$)", "(from|import\\()[[:space:]]*[\"']@effected/(markdown-lint|pnpm|workspaces|changesets|github-actions|bundler)(/[A-Za-z0-9]+)?[\"']"]
 exclude: ["*.md"]
 ---
 

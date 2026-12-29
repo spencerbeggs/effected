@@ -3,13 +3,14 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import type { YamlPath } from "../src/index.js";
-import { Yaml, YamlFormat } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import type * as YamlEdit from "../src/YamlEdit.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
-const remove = (text: string, path: YamlPath): string =>
+const remove = (text: string, path: YamlEdit.Path): string =>
 	Result.getOrThrow(YamlFormat.modifyToStringResult(text, path, undefined));
 
-const cases: ReadonlyArray<readonly [name: string, text: string, path: YamlPath, expected: string]> = [
+const cases: ReadonlyArray<readonly [name: string, text: string, path: YamlEdit.Path, expected: string]> = [
 	["directly above the key", "# h\nname: a\nport: 1\n", ["name"], "# h\nport: 1\n"],
 	["separated by a blank line", "# h\n\nname: a\nport: 1\n", ["name"], "# h\n\nport: 1\n"],
 	["in several blocks", "# h\n# h2\n\n# own\nname: a\nport: 1\n", ["name"], "# h\n# h2\n\n# own\nport: 1\n"],
@@ -51,7 +52,7 @@ describe("a comment that is not the header goes with its entry", () => {
 });
 
 describe("the header above a flow collection", () => {
-	const edit = (text: string, path: YamlPath, value: unknown): string =>
+	const edit = (text: string, path: YamlEdit.Path, value: unknown): string =>
 		Result.getOrThrow(YamlFormat.modifyToStringResult(text, path, value));
 
 	it("goes inside the brackets with the first entry when the document is written again", () => {

@@ -4,7 +4,7 @@
 
 import type { CstNode } from "../cst.js";
 import type { RawDiagnostic } from "../diagnostics.js";
-import { YamlRange } from "../edit.js";
+import { Range } from "../edit.js";
 import { normalizeLineBreaks } from "../line-breaks.js";
 import type { YamlMap, YamlNode, YamlSeq } from "../node.js";
 import type { ParseOptionsInput } from "../options.js";
@@ -104,9 +104,9 @@ export function lineIndentColumn(text: string, offset: number): number {
  */
 export interface NodeMeta {
 	anchor?: string;
-	anchorRange?: YamlRange;
+	anchorRange?: Range;
 	tag?: string;
-	tagRange?: YamlRange;
+	tagRange?: Range;
 	comment?: string;
 }
 
@@ -125,13 +125,13 @@ export function clearMeta(m: NodeMeta): void {
 /** Record a tag property token (its source text and span) on `m`. */
 export function setTag(m: NodeMeta, cst: CstNode): void {
 	m.tag = cst.source;
-	m.tagRange = new YamlRange({ offset: cst.offset, length: cst.length });
+	m.tagRange = new Range({ offset: cst.offset, length: cst.length });
 }
 
 /** Record an anchor property token (its name and the `&name` span) on `m`. */
 export function setAnchor(m: NodeMeta, name: string, cst: CstNode): void {
 	m.anchor = name;
-	m.anchorRange = new YamlRange({ offset: cst.offset, length: cst.length });
+	m.anchorRange = new Range({ offset: cst.offset, length: cst.length });
 }
 
 /** Copy the tag and anchor (each with its span) from `from` onto `to`, when present. */
@@ -153,9 +153,9 @@ export function copyProperties(from: NodeMeta, to: NodeMeta): void {
  */
 export function propertyProps(m: NodeMeta | undefined): {
 	tag?: string;
-	tagRange?: YamlRange;
+	tagRange?: Range;
 	anchor?: string;
-	anchorRange?: YamlRange;
+	anchorRange?: Range;
 } {
 	if (m === undefined) return {};
 	return {

@@ -10,8 +10,8 @@
 
 import * as Schema from "effect/Schema";
 import { YamlEdit } from "../edit.js";
-import type { YamlLintContext, YamlRule } from "../lintRule.js";
-import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { Context, Rule } from "../lintRule.js";
+import { Diagnostic, Severity, StyleVote } from "../lintRule.js";
 import type { YamlScalar } from "../node.js";
 import { requoteScalarText } from "../requote.js";
 import { positionAt, walkScalars } from "./util.js";
@@ -22,7 +22,7 @@ import { positionAt, walkScalars } from "./util.js";
  * at all (default `false` — only already-quoted scalars are policed).
  */
 export const quotedStringsOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 	quoteType: Schema.optionalKey(Schema.Literals(["single", "double"])),
 	required: Schema.optionalKey(Schema.Boolean),
 });
@@ -38,14 +38,14 @@ interface QuotedStringsOptions {
  * fix behavior stays exactly as released; the escaping-capable mode belongs
  * to the format path's opt-in `requoteScalars`, not the lint fix.
  */
-const safeQuoteFix = (ctx: YamlLintContext, scalar: YamlScalar, quote: '"' | "'"): YamlEdit | undefined => {
+const safeQuoteFix = (ctx: Context, scalar: YamlScalar, quote: '"' | "'"): YamlEdit | undefined => {
 	const content = requoteScalarText(ctx.text, scalar, quote, "conservative");
 	if (content === undefined) return undefined;
 	return YamlEdit.make({ offset: scalar.offset, length: scalar.length, content });
 };
 
 /** Quote-style policy for string value scalars. */
-export const quotedStrings: YamlRule = {
+export const quotedStrings: Rule = {
 	id: "quoted-strings",
 	check: (ctx, options) => {
 		const opts = (options ?? {}) as QuotedStringsOptions;
@@ -53,7 +53,7 @@ export const quotedStrings: YamlRule = {
 		const required = opts.required ?? false;
 		const quote = quoteType === "double" ? '"' : "'";
 		const wrongStyle = quoteType === "double" ? "single-quoted" : "double-quoted";
-		const out: Array<YamlLintDiagnostic> = [];
+		const out: Array<Diagnostic> = [];
 		walkScalars(ctx.document.contents, "root", (scalar, role) => {
 			if (role === "key") return;
 			if (typeof scalar.value !== "string") return;
@@ -61,7 +61,7 @@ export const quotedStrings: YamlRule = {
 				const fix = safeQuoteFix(ctx, scalar, quote);
 				const pos = positionAt(ctx.lines, scalar.offset);
 				out.push(
-					new YamlLintDiagnostic({
+					new Diagnostic({
 						rule: "quoted-strings",
 						severity: "error",
 						message: `String should use ${quoteType} quotes`,
@@ -78,7 +78,7 @@ export const quotedStrings: YamlRule = {
 				const fix = safeQuoteFix(ctx, scalar, quote);
 				const pos = positionAt(ctx.lines, scalar.offset);
 				out.push(
-					new YamlLintDiagnostic({
+					new Diagnostic({
 						rule: "quoted-strings",
 						severity: "error",
 						message: `String should be quoted (${quoteType})`,

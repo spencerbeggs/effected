@@ -4,10 +4,12 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import type { YamlParseError } from "../src/index.js";
-import { Yaml, YamlDocument, YamlFormat, YamlLint, YamlLintConfig } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
+import * as YamlLint from "../src/YamlLint.js";
 
-const failureOf = (result: Result.Result<unknown, YamlParseError>): YamlParseError =>
+const failureOf = (result: Result.Result<unknown, Yaml.YamlParseError>): Yaml.YamlParseError =>
 	Result.isFailure(result) ? result.failure : assert.fail("a stream of several documents must fail");
 
 const streams: ReadonlyArray<readonly [text: string, line: number]> = [
@@ -42,7 +44,7 @@ describe("reading one document from a stream of several", () => {
 				[["MultiDocumentStream", line, 0]],
 				JSON.stringify(text),
 			);
-			assert.include(error.message, "Yaml.parseAll, Yaml.parseAllResult or Yaml.allFromString");
+			assert.include(error.message, "Yaml.parseAll, Yaml.parseAllResult or Yaml.schemaAllFromString");
 			assert.isTrue(Result.isSuccess(Yaml.parseAllResult(text)));
 		}
 	});
@@ -75,7 +77,12 @@ describe("reading one document from a stream of several", () => {
 			assert.strictEqual((yield* Effect.flip(Yaml.parse(text))).diagnostics[0]?.code, "MultiDocumentStream");
 			assert.strictEqual((yield* Effect.flip(YamlDocument.parse(text))).diagnostics[0]?.code, "MultiDocumentStream");
 			const target = Schema.Struct({ a: Schema.Number });
-			for (const codec of [Yaml.YamlFromString, Yaml.fromString(), Yaml.schema(target), YamlDocument.schema()]) {
+			for (const codec of [
+				Yaml.FromString,
+				Yaml.schemaFromString(target),
+				YamlDocument.FromString,
+				YamlDocument.schemaFromString(),
+			]) {
 				const error = yield* Effect.flip(Schema.decodeUnknownEffect(codec as Schema.Codec<unknown, string>)(text));
 				assert.include(error.message, "parseAll");
 			}
@@ -121,7 +128,7 @@ describe("reading one document from a stream of several", () => {
 
 	it("the linter and the formatter still take a stream", () => {
 		const text = "a:  1\n---\nb:  2\n";
-		const found = YamlLint.run(text, YamlLint.builtins, YamlLintConfig.default);
+		const found = YamlLint.lint(text, YamlLint.builtins, YamlLint.defaultConfig);
 		assert.isFalse(found.some((d) => d.rule === "parse-validity"));
 		assert.deepStrictEqual(
 			found.filter((d) => d.rule === "colon-spacing").map((d) => d.line),

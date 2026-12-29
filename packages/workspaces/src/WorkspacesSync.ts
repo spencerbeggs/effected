@@ -16,7 +16,7 @@
 import type { ExecContext } from "@effected/commands";
 import { LocalExec, LocalExecError } from "@effected/commands";
 import { PackageJsonFormat } from "@effected/package-json";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";

@@ -94,6 +94,7 @@ export const BUILD_READING_TESTS: ReadonlyArray<string> = [
 	"packages/telemetry/__test__/integration/built-package.int.test.ts",
 	"packages/toml/__test__/integration/built-package.int.test.ts",
 	"packages/workspaces/__test__/schema-entry.test.ts",
+	"packages/yaml/__test__/integration/built-package.int.test.ts",
 ];
 
 /**

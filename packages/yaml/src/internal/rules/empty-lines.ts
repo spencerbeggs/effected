@@ -5,8 +5,8 @@
 
 import * as Schema from "effect/Schema";
 import { YamlEdit } from "../edit.js";
-import type { YamlLintContext, YamlRule } from "../lintRule.js";
-import { StyleFloor, YamlLintDiagnostic, YamlLintSeverity } from "../lintRule.js";
+import type { Context, Rule } from "../lintRule.js";
+import { Diagnostic, Severity, StyleFloor } from "../lintRule.js";
 import { insideComposedScalar, insideScalarSpan, nonNegativeIntegerOption } from "./util.js";
 
 /**
@@ -15,7 +15,7 @@ import { insideComposedScalar, insideScalarSpan, nonNegativeIntegerOption } from
  * (both default 0).
  */
 export const emptyLinesOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 	max: Schema.optionalKey(nonNegativeIntegerOption),
 	maxStart: Schema.optionalKey(nonNegativeIntegerOption),
 	maxEnd: Schema.optionalKey(nonNegativeIntegerOption),
@@ -35,18 +35,18 @@ interface EmptyLinesOptions {
  * into the value as a line break (`a\n\n\n\nb` is `"a\n\n\nb"`), so deleting
  * one changes the value.
  */
-const insideScalarContent = (ctx: YamlLintContext, offset: number): boolean =>
+const insideScalarContent = (ctx: Context, offset: number): boolean =>
 	insideScalarSpan(ctx.tokens, offset) || insideComposedScalar(ctx, offset);
 
 /** Runs of blank lines beyond the configured caps, with a deleting fix. */
-export const emptyLines: YamlRule = {
+export const emptyLines: Rule = {
 	id: "empty-lines",
-	check: (ctx: YamlLintContext, options) => {
+	check: (ctx: Context, options) => {
 		const opts = (options ?? {}) as EmptyLinesOptions;
 		const max = opts.max ?? 2;
 		const maxStart = opts.maxStart ?? 0;
 		const maxEnd = opts.maxEnd ?? 0;
-		const out: Array<YamlLintDiagnostic> = [];
+		const out: Array<Diagnostic> = [];
 		const lines = ctx.lines;
 		// Line text excludes the terminator whole (a CRLF blank line is `""`),
 		// but fix spans are SOURCE coordinates: the deletion below derives its
@@ -75,7 +75,7 @@ export const emptyLines: YamlRule = {
 					const nextLine = lines[end];
 					const deleteEnd = nextLine !== undefined ? nextLine.offset : ctx.text.length;
 					out.push(
-						new YamlLintDiagnostic({
+						new Diagnostic({
 							rule: "empty-lines",
 							severity: "error",
 							message: `Too many consecutive blank lines (${runLength} > ${allowed})`,

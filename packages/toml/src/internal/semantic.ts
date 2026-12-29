@@ -254,7 +254,7 @@ export const analyze = (expressions: ReadonlyArray<Expression>, visitor?: Semant
 const setOwnProperty = (target: Record<string, unknown>, key: string, value: unknown): void => {
 	if (key === "__proto__") {
 		// Own data property, not a prototype mutation — matches JSON.parse
-		// semantics and the packages/yaml/src/YamlNode.ts precedent.
+		// semantics and the packages/yaml/src/internal/node.ts precedent.
 		Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
 	} else {
 		target[key] = value;

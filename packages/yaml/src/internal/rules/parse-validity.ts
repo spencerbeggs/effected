@@ -1,5 +1,5 @@
 // parse-validity: the always-on rule #1. Bridges the engine's
-// recovered diagnostics into the lint layer — the reason `YamlLint.run`
+// recovered diagnostics into the lint layer — the reason `YamlLint.lint`
 // works on documents that do not parse.
 //
 // Not configurable: it cannot be demoted or disabled ("off" and severity
@@ -7,8 +7,8 @@
 // and its options schema accepts no options.
 
 import * as Schema from "effect/Schema";
-import type { YamlLintContext, YamlRule } from "../lintRule.js";
-import { YamlLintDiagnostic } from "../lintRule.js";
+import type { Context, Rule } from "../lintRule.js";
+import { Diagnostic } from "../lintRule.js";
 
 /**
  * parse-validity accepts no options; the config layer additionally rejects
@@ -17,16 +17,16 @@ import { YamlLintDiagnostic } from "../lintRule.js";
 export const parseValidityOptions = Schema.Struct({});
 
 /** The always-on parse-validity rule. */
-export const parseValidity: YamlRule = {
+export const parseValidity: Rule = {
 	id: "parse-validity",
-	check: (ctx: YamlLintContext) => [
+	check: (ctx: Context) => [
 		// Engine errors are lint errors; engine warnings stay warnings.
 		// (Duplicate keys never reach this bridge: the lint context composes
 		// with uniqueKeys disabled because duplicate-key POLICY belongs to
 		// the configurable `key-duplicates` rule.)
 		...ctx.document.errors.map(
 			(d) =>
-				new YamlLintDiagnostic({
+				new Diagnostic({
 					rule: "parse-validity",
 					severity: "error",
 					message: d.message,
@@ -38,7 +38,7 @@ export const parseValidity: YamlRule = {
 		),
 		...ctx.document.warnings.map(
 			(d) =>
-				new YamlLintDiagnostic({
+				new Diagnostic({
 					rule: "parse-validity",
 					severity: "warning",
 					message: d.message,

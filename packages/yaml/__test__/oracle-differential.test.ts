@@ -30,7 +30,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
-import { Yaml, YamlFormat } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
 interface OracleCase {
 	readonly name: string;

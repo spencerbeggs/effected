@@ -21,7 +21,6 @@ import {
 	YAML_MODIFY_ERROR_CODES,
 	YAML_PARSE_ERROR_CODES,
 	YAML_STRINGIFY_ERROR_CODES,
-	isFatalCode,
 } from "./diagnostics.js";
 
 /**
@@ -29,28 +28,28 @@ import {
  *
  * @public
  */
-export const YamlLexErrorCode = Schema.Literals(YAML_LEX_ERROR_CODES);
+export const LexErrorCode = Schema.Literals(YAML_LEX_ERROR_CODES);
 
 /**
  * The union of all lexer-stage error code string literals.
  *
  * @public
  */
-export type YamlLexErrorCode = typeof YamlLexErrorCode.Type;
+export type LexErrorCode = typeof LexErrorCode.Type;
 
 /**
  * Error codes emitted by the CST-parser stage.
  *
  * @public
  */
-export const YamlParseErrorCode = Schema.Literals(YAML_PARSE_ERROR_CODES);
+export const ParseErrorCode = Schema.Literals(YAML_PARSE_ERROR_CODES);
 
 /**
  * The union of all parser-stage error code string literals.
  *
  * @public
  */
-export type YamlParseErrorCode = typeof YamlParseErrorCode.Type;
+export type ParseErrorCode = typeof ParseErrorCode.Type;
 
 /**
  * Error codes emitted by the composer stage, and by reading a composed
@@ -61,14 +60,14 @@ export type YamlParseErrorCode = typeof YamlParseErrorCode.Type;
  *
  * @public
  */
-export const YamlComposerErrorCode = Schema.Literals(YAML_COMPOSE_ERROR_CODES);
+export const ComposerErrorCode = Schema.Literals(YAML_COMPOSE_ERROR_CODES);
 
 /**
  * The union of all composer-stage error code string literals.
  *
  * @public
  */
-export type YamlComposerErrorCode = typeof YamlComposerErrorCode.Type;
+export type ComposerErrorCode = typeof ComposerErrorCode.Type;
 
 /**
  * Error codes emitted by the stringifier: `CircularReference` (the value or
@@ -80,14 +79,14 @@ export type YamlComposerErrorCode = typeof YamlComposerErrorCode.Type;
  *
  * @public
  */
-export const YamlStringifyErrorCode = Schema.Literals(YAML_STRINGIFY_ERROR_CODES);
+export const StringifyErrorCode = Schema.Literals(YAML_STRINGIFY_ERROR_CODES);
 
 /**
  * The union of all stringifier-stage error code string literals.
  *
  * @public
  */
-export type YamlStringifyErrorCode = typeof YamlStringifyErrorCode.Type;
+export type StringifyErrorCode = typeof StringifyErrorCode.Type;
 
 /**
  * Error codes emitted by `YamlFormat.modify`'s path navigation against an
@@ -95,14 +94,14 @@ export type YamlStringifyErrorCode = typeof YamlStringifyErrorCode.Type;
  *
  * @public
  */
-export const YamlModifyErrorCode = Schema.Literals(YAML_MODIFY_ERROR_CODES);
+export const ModifyErrorCode = Schema.Literals(YAML_MODIFY_ERROR_CODES);
 
 /**
  * The union of all modify-stage error code string literals.
  *
  * @public
  */
-export type YamlModifyErrorCode = typeof YamlModifyErrorCode.Type;
+export type ModifyErrorCode = typeof ModifyErrorCode.Type;
 
 /**
  * Union of all YAML error codes across all pipeline stages. Stage
@@ -110,12 +109,12 @@ export type YamlModifyErrorCode = typeof YamlModifyErrorCode.Type;
  *
  * @public
  */
-export const YamlErrorCode = Schema.Union([
-	YamlLexErrorCode,
-	YamlParseErrorCode,
-	YamlComposerErrorCode,
-	YamlStringifyErrorCode,
-	YamlModifyErrorCode,
+export const ErrorCode = Schema.Union([
+	LexErrorCode,
+	ParseErrorCode,
+	ComposerErrorCode,
+	StringifyErrorCode,
+	ModifyErrorCode,
 ]);
 
 /**
@@ -123,16 +122,16 @@ export const YamlErrorCode = Schema.Union([
  *
  * @public
  */
-export type YamlErrorCode = typeof YamlErrorCode.Type;
+export type ErrorCode = typeof ErrorCode.Type;
 
 /**
- * One structured diagnostic: its {@link (YamlErrorCode:type)}, a
+ * One structured diagnostic: its {@link YamlDiagnostic.(ErrorCode:type)}, a
  * human-readable `message`, and its exact position (`offset`/`length`, plus
  * zero-based `line`/`character`). Used for both errors and warnings-as-data;
  * fatality is a property of the code — see {@link YamlDiagnostic.isFatal}.
  *
  * @remarks
- * Satisfies `@effected/source`'s `SourceDiagnostic<YamlErrorCode>`: the
+ * Satisfies `@effected/source`'s `SourceDiagnostic<YamlDiagnostic.ErrorCode>`: the
  * positional core (`code`/`message`/`offset`/`length`/`line`/`character`)
  * the kit's format packages share, so a consumer printing or serving
  * diagnostics (an LSP server, a CLI annotation) is written once against that
@@ -146,57 +145,47 @@ export type YamlErrorCode = typeof YamlErrorCode.Type;
  * @public
  */
 export class YamlDiagnostic extends Schema.Class<YamlDiagnostic>("YamlDiagnostic")({
-	code: YamlErrorCode,
+	code: ErrorCode,
 	message: Schema.String,
 	offset: Schema.Number,
 	length: Schema.Number,
 	line: Schema.Number,
 	character: Schema.Number,
-}) {
-	/**
-	 * The single fatal-code predicate: whether diagnostics with this code
-	 * abort a parse (vs. being recoverable warnings-as-data). Declared once,
-	 * as a property of the code.
-	 *
-	 * @param code - The diagnostic code to classify.
-	 * @returns `true` when diagnostics with `code` abort a parse.
-	 */
-	static isFatal(code: YamlErrorCode): boolean {
-		return isFatalCode(code);
-	}
+}) {}
 
-	/**
-	 * Materialize a raw engine diagnostic record into a `YamlDiagnostic`,
-	 * deriving `line`/`character` from `offset` against the source `text`.
-	 * Advanced — the parse/stringify entry points call this for you.
-	 *
-	 * @remarks
-	 * Pass a line index already built over the source to materialize many
-	 * records without rescanning the text; a string builds one. The
-	 * parameter is the structural `SourceIndex`, so an index from any
-	 * installed copy of `@effected/source` is accepted. An offset
-	 * outside the source clamps into it, as `LineIndex.positionAt` does.
-	 *
-	 * @param raw - The engine record: `code`, `message`, `offset` and `length`.
-	 * @param text - The source text the record's `offset` indexes into, or a
-	 *   `LineIndex` over it.
-	 * @returns The diagnostic with `line` and `character` filled in.
-	 */
-	static fromRaw(
-		raw: { readonly code: YamlErrorCode; readonly message: string; readonly offset: number; readonly length: number },
-		text: string | SourceIndex.SourceIndex,
-	): YamlDiagnostic {
-		const index = typeof text === "string" ? LineIndex.make(text) : text;
-		const { line, character } = index.positionAt(raw.offset);
-		return YamlDiagnostic.make({
-			code: raw.code,
-			message: raw.message,
-			offset: raw.offset,
-			length: raw.length,
-			line,
-			character,
-		});
-	}
+/**
+ * Materialize a raw engine diagnostic record into a `YamlDiagnostic`,
+ * deriving `line`/`character` from `offset` against the source `text`.
+ * Advanced — the parse/stringify entry points call this for you.
+ *
+ * @remarks
+ * Pass a line index already built over the source to materialize many
+ * records without rescanning the text; a string builds one. The
+ * parameter is the structural `SourceIndex`, so an index from any
+ * installed copy of `@effected/source` is accepted. An offset
+ * outside the source clamps into it, as `LineIndex.positionAt` does.
+ *
+ * @param raw - The engine record: `code`, `message`, `offset` and `length`.
+ * @param text - The source text the record's `offset` indexes into, or a
+ *   `LineIndex` over it.
+ * @returns The diagnostic with `line` and `character` filled in.
+ *
+ * @public
+ */
+export function fromRaw(
+	raw: { readonly code: ErrorCode; readonly message: string; readonly offset: number; readonly length: number },
+	text: string | SourceIndex.SourceIndex,
+): YamlDiagnostic {
+	const index = typeof text === "string" ? LineIndex.make(text) : text;
+	const { line, character } = index.positionAt(raw.offset);
+	return YamlDiagnostic.make({
+		code: raw.code,
+		message: raw.message,
+		offset: raw.offset,
+		length: raw.length,
+		line,
+		character,
+	});
 }
 
 /**

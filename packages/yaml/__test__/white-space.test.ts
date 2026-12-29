@@ -8,7 +8,9 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml, YamlFormat, YamlLint, YamlLintConfig, YamlStringifyOptions } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlFormat from "../src/YamlFormat.js";
+import * as YamlLint from "../src/YamlLint.js";
 
 const BOM = String.fromCodePoint(0xfeff);
 const NBSP = String.fromCodePoint(0xa0);
@@ -68,7 +70,7 @@ describe("reading: only the space and the tab are white space", () => {
 	});
 
 	it("such a character at the start of a line is no indentation to the linter", () => {
-		const found = YamlLint.run(`a:\n  b: 1\n${NBSP.repeat(3)}c: 1\n`, YamlLint.builtins, YamlLintConfig.default);
+		const found = YamlLint.lint(`a:\n  b: 1\n${NBSP.repeat(3)}c: 1\n`, YamlLint.builtins, YamlLint.defaultConfig);
 		assert.deepStrictEqual(
 			found.filter((d) => d.rule === "indentation").map((d) => d.message),
 			[],
@@ -104,7 +106,7 @@ describe("writing: a string reads back as itself", () => {
 
 	it("a string with a line break stays one string in a flow collection", () => {
 		assert.strictEqual(YamlFormat.formatToString("a: ['x\n\n  y', z]\n"), 'a: ["x\\ny", z]\n');
-		const flow = YamlStringifyOptions.make({ defaultCollectionStyle: "flow", forceDefaultStyles: true });
+		const flow = Yaml.StringifyOptions.make({ defaultCollectionStyle: "flow", forceDefaultStyles: true });
 		assert.strictEqual(Result.getOrThrow(Yaml.stringifyResult({ a: ["x\ny"] }, flow)), '{a: ["x\\ny"]}\n');
 	});
 

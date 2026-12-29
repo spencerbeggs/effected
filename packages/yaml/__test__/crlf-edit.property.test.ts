@@ -7,8 +7,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Result } from "effect";
-import type { YamlPath } from "../src/index.js";
-import { Yaml, YamlFormat } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import type * as YamlEdit from "../src/YamlEdit.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
 const ENTRIES: ReadonlyArray<string> = [
 	"a: 1",
@@ -41,12 +42,12 @@ const DOCUMENTS: ReadonlyArray<string> = HEADERS.flatMap((header) => [
 ]);
 
 interface Edit {
-	readonly path: YamlPath;
+	readonly path: YamlEdit.Path;
 	readonly value: unknown;
 	readonly expected: unknown;
 }
 
-const withEdit = (root: unknown, path: YamlPath, value: unknown): Edit => {
+const withEdit = (root: unknown, path: YamlEdit.Path, value: unknown): Edit => {
 	const expected = structuredClone(root);
 	const parent = path.slice(0, -1).reduce<unknown>((node, key) => Reflect.get(node as object, key), expected);
 	const last = path[path.length - 1] as string | number;
@@ -59,7 +60,7 @@ const withEdit = (root: unknown, path: YamlPath, value: unknown): Edit => {
 /** At each collection: add or append a scalar and a list. At each entry: remove it, and write a list over it. */
 const editsOf = (root: unknown): ReadonlyArray<Edit> => {
 	const edits: Array<Edit> = [];
-	const visit = (node: unknown, path: YamlPath): void => {
+	const visit = (node: unknown, path: YamlEdit.Path): void => {
 		if (typeof node !== "object" || node === null) return;
 		const end = Array.isArray(node) ? node.length : "added";
 		for (const value of [7, ["v", "w"]]) edits.push(withEdit(root, [...path, end], value));

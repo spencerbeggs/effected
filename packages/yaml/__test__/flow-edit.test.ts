@@ -3,10 +3,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import type { YamlPath } from "../src/index.js";
-import { Yaml, YamlFormat, YamlStringifyOptions } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import type * as YamlEdit from "../src/YamlEdit.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
-const edit = (text: string, path: YamlPath, value: unknown, options?: YamlStringifyOptions): string =>
+const edit = (text: string, path: YamlEdit.Path, value: unknown, options?: Yaml.StringifyOptions): string =>
 	Result.getOrThrow(YamlFormat.modifyToStringResult(text, path, value, options));
 const read = (text: string): unknown => Result.getOrThrow(Yaml.parseResult(text));
 
@@ -36,7 +37,7 @@ describe("a collection written into a flow collection", () => {
 
 	it("gives the edited value at the first, a middle and the last position, and past it", () => {
 		for (const value of VALUES) {
-			for (const options of [undefined, YamlStringifyOptions.make({ indent: 4, lineWidth: 10 })]) {
+			for (const options of [undefined, Yaml.StringifyOptions.make({ indent: 4, lineWidth: 10 })]) {
 				for (const position of [0, 1, 2, 3]) {
 					const items: Array<unknown> = [1, 2, 3];
 					items[position] = value;

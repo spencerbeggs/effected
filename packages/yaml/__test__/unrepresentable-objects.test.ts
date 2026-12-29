@@ -5,13 +5,14 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Result } from "effect";
-import { Yaml, YamlFormat, YamlModificationError, YamlStringifyError, YamlStringifyOptions } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
 const EPOCH = "1970-01-01T00:00:00.000Z";
 
-const write = (value: unknown, options?: YamlStringifyOptions): string =>
+const write = (value: unknown, options?: Yaml.StringifyOptions): string =>
 	Result.getOrThrow(Yaml.stringifyResult(value, options));
-const modify = (value: unknown, options?: YamlStringifyOptions): string =>
+const modify = (value: unknown, options?: Yaml.StringifyOptions): string =>
 	Result.getOrThrow(YamlFormat.modifyToStringResult("v: 1\n", ["v"], value, options));
 
 class Point {
@@ -36,13 +37,13 @@ describe("a Date", () => {
 	});
 
 	it("is quoted in the caller's quote style, whatever the scalar style", () => {
-		assert.strictEqual(write(new Date(0), YamlStringifyOptions.make({ quoteStyle: "double" })), `"${EPOCH}"\n`);
+		assert.strictEqual(write(new Date(0), Yaml.StringifyOptions.make({ quoteStyle: "double" })), `"${EPOCH}"\n`);
 		assert.strictEqual(
-			write(new Date(0), YamlStringifyOptions.make({ defaultScalarStyle: "double-quoted" })),
+			write(new Date(0), Yaml.StringifyOptions.make({ defaultScalarStyle: "double-quoted" })),
 			`"${EPOCH}"\n`,
 		);
 		assert.strictEqual(
-			write([new Date(0)], YamlStringifyOptions.make({ defaultScalarStyle: "block-literal" })),
+			write([new Date(0)], Yaml.StringifyOptions.make({ defaultScalarStyle: "block-literal" })),
 			`- '${EPOCH}'\n`,
 		);
 	});
@@ -50,9 +51,9 @@ describe("a Date", () => {
 	it("is written the same by YamlFormat.modify", () => {
 		for (const options of [
 			undefined,
-			YamlStringifyOptions.make({ quoteStyle: "double" }),
-			YamlStringifyOptions.make({ indentSequences: true, indent: 4 }),
-			YamlStringifyOptions.make({ forceDefaultStyles: true }),
+			Yaml.StringifyOptions.make({ quoteStyle: "double" }),
+			Yaml.StringifyOptions.make({ indentSequences: true, indent: 4 }),
+			Yaml.StringifyOptions.make({ forceDefaultStyles: true }),
 		]) {
 			for (const date of dates) assert.strictEqual(modify(date, options), write({ v: date }, options));
 		}
@@ -84,11 +85,11 @@ describe("an object with no YAML form", () => {
 			for (const nested of [value, { k: value }, [1, [value]]]) {
 				const written = Yaml.stringifyResult({ v: nested });
 				if (Result.isSuccess(written)) return assert.fail(`written as ${written.success}`);
-				assert.instanceOf(written.failure, YamlStringifyError);
+				assert.instanceOf(written.failure, Yaml.YamlStringifyError);
 				assert.strictEqual(written.failure.diagnostics[0]?.code, "UnrepresentableObject");
 				const modified = YamlFormat.modifyToStringResult("v: 1\n", ["v"], nested);
 				if (Result.isSuccess(modified)) return assert.fail(`modified to ${modified.success}`);
-				assert.instanceOf(modified.failure, YamlModificationError);
+				assert.instanceOf(modified.failure, YamlFormat.YamlModificationError);
 				assert.strictEqual(modified.failure.diagnostics[0]?.code, "UnrepresentableObject");
 				assert.strictEqual(modified.failure.diagnostics[0]?.message, written.failure.diagnostics[0]?.message);
 			}

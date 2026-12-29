@@ -12,6 +12,6 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.yaml.Yaml.stringify` | Info | sealed | `packages/yaml/src/Yaml.ts` |
 | `effected.yaml.YamlDocument.parse` | Info | sealed | `packages/yaml/src/YamlDocument.ts` |
 | `effected.yaml.YamlDocument.parseAll` | Info | sealed | `packages/yaml/src/YamlDocument.ts` |
-| `effected.yaml.YamlDocument.stringify` | Info | sealed | `packages/yaml/src/YamlDocument.ts` |
+| `effected.yaml.YamlDocument.stringify` | Info | sealed | `packages/yaml/src/internal/yamlDocument.ts` |
 | `effected.yaml.YamlFormat.modify` | Info | sealed | `packages/yaml/src/YamlFormat.ts` |
 | `effected.yaml.YamlFormat.modifyToString` | Info | sealed | `packages/yaml/src/YamlFormat.ts` |

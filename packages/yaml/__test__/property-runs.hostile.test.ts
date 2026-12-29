@@ -6,7 +6,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { Result } from "effect";
-import { Yaml } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
 
 const RUNS: ReadonlyArray<readonly [string, (count: number) => string]> = [
 	["anchors before a scalar", (count) => `${"&x ".repeat(count)}a\n`],

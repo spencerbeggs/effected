@@ -47,7 +47,7 @@ static fromRaw(raw: RawDiagnostic, text: string): YamlDiagnostic
 
 // after: structural, nothing named
 static fromRaw(
-  raw: { readonly code: YamlErrorCode; readonly message: string; readonly offset: number },
+  raw: { readonly code: ErrorCode; readonly message: string; readonly offset: number },
   text: string,
 ): YamlDiagnostic
 ```

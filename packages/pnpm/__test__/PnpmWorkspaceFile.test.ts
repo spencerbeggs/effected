@@ -7,10 +7,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { YamlLint } from "@effected/yaml";
+import * as YamlLint from "@effected/yaml/YamlLint";
 import { Effect, Equal, Result } from "effect";
 import { vi } from "vitest";
 import { PnpmWorkspaceFile, PnpmWorkspaceFileError } from "../src/PnpmWorkspaceFile.js";
+
+// A module's exports cannot be replaced in place, so the module is served with a call-through spy on `observe`.
+// `{ spy: true }` would wrap the schema classes too, which breaks them.
+vi.mock("@effected/yaml/YamlLint", async (importOriginal) => {
+	const original = await importOriginal<typeof YamlLint>();
+	return { ...original, observe: vi.fn(original.observe) };
+});
 
 // Stored as `.yaml.txt` so the pre-commit YAML formatter cannot normalize away
 // the very style each fixture is named for.
@@ -609,14 +616,14 @@ describe("PnpmWorkspaceFile write/render: values with no YAML form fail typed", 
 	it("an editor bug dies as a defect rather than failing typed", () => {
 		// Control: the same call succeeds without the injected fault.
 		assert.isTrue(Result.isSuccess(read("a: 1\n").writeResult({ a: 2 })));
-		const spy = vi.spyOn(YamlLint, "observe").mockImplementation(() => {
+		const spy = vi.mocked(YamlLint.observe).mockImplementation(() => {
 			throw new TypeError("injected editor bug");
 		});
 		try {
 			assert.throws(() => read("a: 1\n").writeResult({ a: 2 }), TypeError, "injected editor bug");
 			assert.throws(() => read("a: 1\n").write({ a: 2 }), TypeError, "injected editor bug");
 		} finally {
-			spy.mockRestore();
+			spy.mockReset();
 		}
 		assert.isTrue(Result.isSuccess(read("a: 1\n").writeResult({ a: 2 })));
 	});
