@@ -121,7 +121,8 @@ function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlo
 			continue;
 		}
 		if (inLineStart) {
-			if (ch === " " || ch === "\t") {
+			// A carriage return left in the text is the first half of a CRLF line break.
+			if (ch === " " || ch === "\t" || ch === "\r") {
 				i++;
 				continue;
 			}

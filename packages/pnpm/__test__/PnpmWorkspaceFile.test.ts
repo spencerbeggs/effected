@@ -240,6 +240,15 @@ describe("PnpmWorkspaceFile#write (workspace-style.test.ts)", () => {
 		);
 	});
 
+	it("keeps the comments of a CRLF file with a blank line before a flow catalog", () => {
+		const source = "# my workspace\r\npackages:\r\n  - a # app\r\n\r\ncatalog: { react: 19.0.0, vue: 3.0.0 }\r\n";
+		const next = { packages: ["a", "b"], catalog: { react: "19.0.0", vue: "3.0.0" }, nodeLinker: "hoisted" };
+		const out = write(source, next);
+		assert.isTrue(out.startsWith("# my workspace\r\npackages:\r\n  - a # app\r\n"), JSON.stringify(out));
+		assert.deepStrictEqual(valueOfText(out), next);
+		assert.notMatch(out, /[^\r]\n/);
+	});
+
 	it("never leaves a dangling alias when an anchored node changes", () => {
 		const source = "onlyBuiltDependencies: &b\n  - esbuild\nignoredBuiltDependencies: *b\n";
 		const next = { onlyBuiltDependencies: ["esbuild", "sharp"], ignoredBuiltDependencies: ["esbuild"] };

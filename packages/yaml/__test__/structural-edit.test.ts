@@ -83,4 +83,40 @@ describe("an edit that writes the document again", () => {
 			"a: 1\r\nb:\r\n- 2",
 		);
 	});
+
+	it("writes a flow collection after a blank line so that a CRLF document reads back", () => {
+		const text = "name: ci\r\n\r\non: { push: 1, pull: 2 }\r\n";
+		const written = edit(text, ["jobs"], 1);
+		assert.strictEqual(loneBreaks(written), 0);
+		assert.deepStrictEqual(read(written), { name: "ci", on: { push: 1, pull: 2 }, jobs: 1 });
+		assert.deepStrictEqual(read(edit(written, ["on", "tag"], [3])), {
+			name: "ci",
+			on: { push: 1, pull: 2, tag: [3] },
+			jobs: 1,
+		});
+	});
+});
+
+describe("a blank line inside a flow collection", () => {
+	it("is no content under CRLF, as it is none under LF", () => {
+		for (const [text, value] of [
+			["a: {b: 1,\n\n  c: 2}\n", { a: { b: 1, c: 2 } }],
+			["- [1,\n\n  2,\n  \n  3]\n", [[1, 2, 3]]],
+			["k:\n  a: [1, {b: 2,\n\n    c: 3}\n\n    ]\n", { k: { a: [1, { b: 2, c: 3 }] } }],
+		] as const) {
+			assert.deepStrictEqual(read(text), value);
+			assert.deepStrictEqual(read(text.replaceAll("\n", "\r\n")), value, text);
+		}
+	});
+
+	it("still leaves content at the column of the key refused", () => {
+		const text = "k:\n  a: {b: 1,\n\n  c: 2}\n";
+		for (const source of [text, text.replaceAll("\n", "\r\n")]) {
+			const failure = Result.getOrThrow(Result.flip(Yaml.parseResult(source)));
+			assert.deepStrictEqual(
+				failure.diagnostics.map((diagnostic) => [diagnostic.code, diagnostic.line, diagnostic.character]),
+				[["InvalidIndentation", 3, 2]],
+			);
+		}
+	});
 });
