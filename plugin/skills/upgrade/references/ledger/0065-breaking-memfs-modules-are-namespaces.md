@@ -14,6 +14,7 @@ exclude: ["*.md"]
 - Each type that carried the `MemoryFileSystem` prefix is a member of the namespace, per the table below: `import type { MemoryFileSystemSeed } from "@effected/memfs"` becomes `MemoryFileSystem.Seed` off the namespace import.
 - `@effected/memfs/node-sync` is `@effected/memfs/node`. `NodeSyncFileSystem` and `NodeDirectorySeed` are imported from it. It no longer re-exports the seed types: take `MemoryFileSystem.Seed` and the entry types from `@effected/memfs`.
 - `NodeDirectorySeedOptions` is `NodeDirectorySeed.Options`.
+- Where another entry names one of the old types or functions, write the new name.
 - The `_tag` of a seed entry and the `Volume` context key are unchanged.
 - Under esbuild, import the module subpath `@effected/memfs/MemoryFileSystem` to drop the members you do not use.
 - Rename:

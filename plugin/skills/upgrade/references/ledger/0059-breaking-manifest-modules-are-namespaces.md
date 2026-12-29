@@ -11,7 +11,7 @@ exclude: ["*.md"]
 
 - `@effected/manifest` now exports two namespaces, `BundleManifest` and `ManifestSource`, in place of a flat list. Each namespace is also a subpath: `import * as BundleManifest from "@effected/manifest/BundleManifest"`. Check the names against the installed `.d.ts`.
 - `BundleManifest` and `ManifestSource` are still names you can import from the root, but each is now a namespace. The schema is `BundleManifest.BundleManifest` and the authoring schema is `ManifestSource.ManifestSource`, and so are their types: write `BundleManifest.BundleManifest` where `BundleManifest` was a type, and `ManifestSource.ManifestSource` likewise. The compiler reports each such use; no search pattern finds them.
-- An import of a part type on its own line of a multi-line import is not found by the search either. Let the typecheck report it.
+- An import of a part type on its own line of a multi-line import is not found by the search either, nor is one of `BundleManifestError`, `KNOWN_REGISTRY_TYPES`, `KnownRegistryType` or `isKnownRegistryType`. Let the typecheck report it.
 - The error class keeps its name and its `_tag`, so a `catchTag` string is unchanged. It is reached as `BundleManifest.BundleManifestError`, and both decoders raise it.
 - The names `@effected/bundler` exports are unchanged. Change only imports from `@effected/manifest`.
 - Both modules also have `decodeResult`, the `Result` form of `decode`.
@@ -26,7 +26,7 @@ exclude: ["*.md"]
 | `encodeBundleManifest` | `BundleManifest.encode` |
 | `BUNDLE_MANIFEST_FILENAME` | `BundleManifest.FILENAME` |
 | `MANIFEST_SPEC` | `BundleManifest.SPEC` |
-| `KNOWN_REGISTRY_TYPES` | `BundleManifest.KNOWN_REGISTRY_TYPES` |
+| `KNOWN_REGISTRY_TYPES` | `BundleManifest.knownRegistryTypes` |
 | `KnownRegistryType` | `BundleManifest.KnownRegistryType` |
 | `isKnownRegistryType` | `BundleManifest.isKnownRegistryType` |
 | `OpenGraphConfig` | `BundleManifest.OpenGraphConfig` |
