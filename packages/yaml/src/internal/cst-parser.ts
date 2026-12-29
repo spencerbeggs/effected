@@ -109,6 +109,14 @@ function makeLeafNode(type: CstNodeType, token: YamlToken, text: string): CstNod
 // ---------------------------------------------------------------------------
 
 /**
+ * Append `added` to `nodes` one at a time. A run of trivia is as long as the text makes it, and a
+ * spread puts every element on the stack as an argument, which a long run overflows.
+ */
+function appendAll(nodes: CstNode[], added: ReadonlyArray<CstNode>): void {
+	for (const node of added) nodes.push(node);
+}
+
+/**
  * Consume trivia tokens (whitespace, newline, comment) and return them as CST nodes.
  */
 function consumeTrivia(state: ParserState): CstNode[] {
@@ -471,7 +479,7 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 
 		// Trivia
 		if (isTrivia(token)) {
-			children.push(...consumeTrivia(state));
+			appendAll(children, consumeTrivia(state));
 			continue;
 		}
 
@@ -485,7 +493,7 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 			sawExplicitKey = true;
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
-			children.push(...parseCompactCollection(state, token.column));
+			appendAll(children, parseCompactCollection(state, token.column));
 			continue;
 		}
 
@@ -499,7 +507,7 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 			if (leaf) children.push(leaf);
 			if (isExplicitValue) {
 				const compactValue = parseCompactCollection(state, token.column);
-				children.push(...compactValue);
+				appendAll(children, compactValue);
 				if (endsInCollection(compactValue)) {
 					sawExplicitKey = false;
 					continue;
@@ -507,7 +515,7 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 			}
 			// After ":", consume the value. Pass explicitKey context so
 			// parseBlockValue knows whether inline sequences are valid.
-			children.push(...parseBlockValue(state, indent, sawExplicitKey));
+			appendAll(children, parseBlockValue(state, indent, sawExplicitKey));
 			sawExplicitKey = false;
 			continue;
 		}
@@ -566,13 +574,13 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 					const seqToken = peek(state);
 					if (!seqToken) break;
 					if (seqToken.kind === "block-seq-entry" && seqToken.column === indent) {
-						seqChildren.push(...consumeTrivia(state));
+						appendAll(seqChildren, consumeTrivia(state));
 						const entry = consumeLeafToken(state);
 						if (entry) seqChildren.push(entry);
 						// Consume content after the entry dash
-						seqChildren.push(...parseSequenceEntryContent(state, indent));
+						appendAll(seqChildren, parseSequenceEntryContent(state, indent));
 					} else if (isTrivia(seqToken)) {
-						seqChildren.push(...consumeTrivia(state));
+						appendAll(seqChildren, consumeTrivia(state));
 					} else {
 						break;
 					}
@@ -731,7 +739,7 @@ function parseBlockSequenceInner(state: ParserState, indent: number): CstNode {
 
 		// Trivia
 		if (isTrivia(token)) {
-			children.push(...consumeTrivia(state));
+			appendAll(children, consumeTrivia(state));
 			continue;
 		}
 
@@ -742,7 +750,7 @@ function parseBlockSequenceInner(state: ParserState, indent: number): CstNode {
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
 			// Parse the entry content
-			children.push(...parseSequenceEntryContent(state, indent));
+			appendAll(children, parseSequenceEntryContent(state, indent));
 			continue;
 		}
 
@@ -841,7 +849,7 @@ function parseSequenceEntryContent(state: ParserState, seqIndent: number): CstNo
 
 		// Trivia
 		if (isTrivia(token)) {
-			nodes.push(...consumeTrivia(state));
+			appendAll(nodes, consumeTrivia(state));
 			continue;
 		}
 
@@ -948,13 +956,13 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 			if (entryIndent < 0) entryIndent = token.column;
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
-			children.push(...parseCompactCollection(state, token.column));
+			appendAll(children, parseCompactCollection(state, token.column));
 			continue;
 		}
 
 		// Trivia
 		if (isTrivia(token)) {
-			children.push(...consumeTrivia(state));
+			appendAll(children, consumeTrivia(state));
 			continue;
 		}
 
@@ -971,11 +979,11 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 			if (leaf) children.push(leaf);
 			if (isExplicitValue) {
 				const compactValue = parseCompactCollection(state, token.column);
-				children.push(...compactValue);
+				appendAll(children, compactValue);
 				if (endsInCollection(compactValue)) continue;
 			}
 			// After ":", consume the value
-			children.push(...parseBlockValue(state, seqIndent, isExplicitValue));
+			appendAll(children, parseBlockValue(state, seqIndent, isExplicitValue));
 			continue;
 		}
 
@@ -1067,7 +1075,7 @@ function parseDocument(state: ParserState): CstNode {
 
 		if (isTrivia(token) && token.kind !== "comment") {
 			// Consume trivia before document-start
-			children.push(...consumeTrivia(state));
+			appendAll(children, consumeTrivia(state));
 			continue;
 		}
 
@@ -1075,7 +1083,7 @@ function parseDocument(state: ParserState): CstNode {
 			// Before document-start, comments can be directives-adjacent
 			const nextNonTrivia = findNextNonTrivia(state);
 			if (nextNonTrivia?.kind === "directive" || nextNonTrivia?.kind === "document-start") {
-				children.push(...consumeTrivia(state));
+				appendAll(children, consumeTrivia(state));
 				continue;
 			}
 			break;
@@ -1108,7 +1116,7 @@ function parseDocument(state: ParserState): CstNode {
 				const t = peek(state);
 				if (!t) break;
 				if (t.kind === "newline" || t.kind === "whitespace" || t.kind === "comment") {
-					children.push(...consumeTrivia(state));
+					appendAll(children, consumeTrivia(state));
 				} else {
 					break;
 				}
@@ -1118,7 +1126,7 @@ function parseDocument(state: ParserState): CstNode {
 
 		// Trivia
 		if (isTrivia(token)) {
-			children.push(...consumeTrivia(state));
+			appendAll(children, consumeTrivia(state));
 			continue;
 		}
 
