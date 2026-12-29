@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:31:37Z
+  at: 2026-12-29T03:37:52Z
 x-okfit-integrity:
   generated:
-    body: acbdcc9b30583bdb
+    body: a1726b21d531bb8b
 ---
 
 # npm
@@ -113,6 +113,17 @@ Three services replace a shelled-out `npm` CLI wherever the work can be done str
 **Every secret-bearing setting is `Redacted`, not only the three credential fields.** `secrets` holds `_authToken`, `_auth`, `_password`, an inline `key` or `cert` (PEM text in the npmrc), and the as-written value of any setting whose URL carried userinfo (`registry=https://user:pass@host/`); `settings` keeps that URL with the userinfo removed, textually, so the rest is exactly as written. A proxy value loses everything up to its last `@`, with or without a scheme and with or without quotes that did not decode. The `key[]=v` lines follow the same rule: `lists` holds a URL without its userinfo and no credential key at all, and `secrets` holds both under `key[]` as the JSON text of the values. A higher layer replaces a key in both maps, so a lower layer's userinfo cannot outlive the URL that carried it. Userinfo is not turned into a credential: configure `_auth` for the host. Nothing reads `certfile`/`keyfile` contents (client certificates are unsupported), so only their paths are held, as settings.
 
 **`parseNpmrc` / `npmrcValue` / `NpmrcEntry`** (`src/Npmrc.ts`, root export — the package has one entrypoint, and the module is pure, so it costs a JSON-only consumer nothing) are the `.npmrc` text parser `NpmConfig` runs on, public for a consumer that needs one file's settings without the layered resolution (#1272). `parseNpmrc(text, env)` returns `NpmrcEntry` values (`key`, `value`, `unset`) in file order and cannot fail; `${VAR}` expansion follows npm's `env-replace` (unset `${VAR}` left as written and listed in `unset`, `${VAR?}` emptied, odd backslash run escapes). A double-quoted key or value that is not valid JSON keeps its quotes, as `ini` and pnpm leave it. `unset` covers the key and the value. `key[]=v` lines come back as `array: true` entries (key without `[]`, as ini names it), and `NpmConfig` skips them. `npmrcValue(entries, key)` is the scalar lookup: `Option`, last occurrence wins, array entries never answer it; `npmrcValues` returns an array setting's values (empty list when absent). The `"missing-env"` credential rule stays in `NpmConfig`, built on `unset` (so an unset `${VAR}` in a credential key fails it too).
+
+### npmrc differences to fix
+
+`parseNpmrcLines` and `NpmConfig` read four things differently from npm. None is deliberate, and each is fixed when the package converts:
+
+- A section header with a space before it, such as an indented `[s]`, starts a section here and does not in npm. A `min-release-age=7` below it applies in npm and reads as off here.
+- An empty header, `[]`, starts no section here, so the keys below it are read as settings. npm ignores them.
+- A file whose only line endings are carriage returns reads as one line here. npm splits it.
+- An `npm_config_min_release_age_exclude[]` environment variable is read here as an array line. npm does not read it as that setting.
+
+### npmrc departures kept on purpose
 
 Two deliberate departures from npm. A credential value naming an unset `${VAR}` fails `"missing-env"` naming the variable, key and file: npm leaves the literal `${VAR}` in place and sends it as the token, which turns a missing CI secret into a confusing 401; an ordinary setting keeps npm's literal behaviour. And credentials are stored as `Redacted` in a separate `secrets` map, so printing or serializing a config shows `<redacted>`, and the error message never carries a value, only names. Unsupported, and documented as such on the class: command-line flags, the builtin npmrc, client certificates and `always-auth`. Workspace-root discovery is opt-in rather than the default, because the default must stay npm's own lookup; it exists because a pnpm workspace run from a member package otherwise misses the root `.npmrc` pnpm honours there (effected#1170). Its ascent is done on core `FileSystem` and `Path` rather than `@effected/walker`, which this package does not depend on, and a `workspaces` field counts as a marker without matching its globs against `cwd` (npm checks membership; matching would need a glob dependency for a case the nearest-marker rule already gets right in practice). A `package.json` that cannot be read or parsed, or whose `workspaces` is not an array or object, is not a marker. Keys go through `Object.defineProperty`, so a `__proto__` line stays an own property.
 

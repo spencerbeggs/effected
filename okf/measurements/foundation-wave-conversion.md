@@ -17,10 +17,10 @@ sources:
     resource: ../../lib/configs/bundle-budgets.json
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T03:22:15Z
+  at: 2026-12-29T03:37:52Z
 x-okfit-integrity:
   generated:
-    body: e24f4620d0dfb85e
+    body: 32a32e1dc7e9ab36
 ---
 
 # Converting five foundation packages moved no span, gave both bundlers a similar bundle from a module subpath, and needed a fix round in four of them
@@ -95,7 +95,7 @@ Only `manifest` was measured on both sides.
 | `source` `LineIndex.make` | 2,031 | 2,170 | 2,031 | 2,032 |
 | `memfs` `MemoryFileSystem.layer` | 46,484 | 59,424 | 46,484 | 51,464 |
 
-The `facts` rows are those after its first fix round; the first commit differed by up to 36 bytes. The `source` rows for `LineIndex.make` predate the change of its constructor. Of these, `FactCycleError`, `seal`, `observeSpawn`, `unified` and `layer` have committed budgets.[^budgets]
+The `facts` rows are those after its first fix round, which removed the module that held only the error. That moved the root size of `FactCycleError` under esbuild from 487 to 9,886 bytes, because the error now shares a namespace with the graph. The `source` rows for `LineIndex.make` predate the change of its constructor. Of these, `FactCycleError`, `seal`, `observeSpawn`, `unified` and `layer` have committed budgets.[^budgets]
 
 ### A special entry under esbuild
 
@@ -123,7 +123,7 @@ The Important ones:
 - `source`: an error message lost its `EditDistance.` prefix, and the package had no bundle budget.
 - `memfs`: a skill page still documented the retired `node-sync` subpath.
 
-The Minor counts of `manifest` and `telemetry` are counted from the list of findings, not stated in a review. The re-review of the `memfs` fixes was still open when this was written.
+The Minor counts of `manifest` and `telemetry` are counted from the list of findings, not stated in a review. The re-review of the `memfs` fixes closed with nothing open.
 
 ## What it rules in or out
 

@@ -25,10 +25,10 @@ sources:
     resource: ../measurements/foundation-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:22:15Z
+  at: 2026-12-29T03:37:52Z
 x-okfit-integrity:
   generated:
-    body: 664434e8c7305881
+    body: 1820bc7c332a0585
 ---
 
 # Convert a package to one namespace per module
@@ -47,22 +47,28 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - every class and part that `src/internal/` constructs, found by reading `src/internal/` for `new` and for each import from outside it. Go by what is constructed, not by the file's name: an error file need not be called `<Concept>Error.ts`;
    - the modules that reach an optional peer or a heavy dependency;
    - the importers: `git grep -nE '"@effected/<pkg>("|/)' -- packages plugin/skills __test__ lib scratchpad`. A manifest, a layer list or a build list that holds the name as a string is a hit and not an importer. A package with no importer is ordinary; step 9 says what that changes;
-   - the tests that hold the specifier as a string, such as one that asserts an import graph, and any `vi.mock` or `vi.spyOn` of the package;
+   - the tests that hold the specifier as a string, such as one that asserts an import graph, and each `vi.mock` or `vi.spyOn` of the package, which step 6 changes;
    - each dependent whose index re-exports a name of the package;
+   - the package's entries in `lib/configs/bundle-budgets.json`, and every export of the package that `__test__/bundle-budgets.test.ts` names. `semver`, `jsonc` and `glob` have both already, and step 8 is then part of the conversion's commit;
    - the span count that `pnpm spans:check` prints, to compare in step 7.
 
    Expected: a list of files.
 
 2. Write the table of names: every public name, its new name and the rule that gives it. Read every table of [the naming ruleset](../conventions/naming-ruleset.md), with [the new names](../conventions/naming-ruleset.md#new-names-for-each-retired-name) and [the modules that collide with an Effect root name](../conventions/naming-ruleset.md#modules-that-collide-with-an-effect-root-name). The ruleset outranks a plan or a brief that gives a different name: use the ruleset's and report the difference. Check these by hand, because no gate does:
 
-   - `Options` alone is for the options of the module's one main operation. A named operation takes `<Operation>Options`. A type that several other functions share keeps a name of its own, as `FactGraph.NodeOptions` does.
-   - An error lives in the module that raises it, and is reached through that module. Make no module that holds only errors, and drop one the package has.
+   - `Options` alone is for the options of the module's one main operation. A named operation takes `<Operation>Options`. The variants of one operation, such as `parse` and `parseResult`, count as one. A type that different operations share keeps its full name, and you report it: `RangeOptions` in `semver` is taken by `parse` and by `writtenSets`.
+   - An error lives in the module that raises it, and is reached through that module. An error that several modules raise stays in the module that declares it. Make no module that holds only errors, and drop one the package has.
    - Every error class ends in `Error`: `XFailure` becomes `XError`, and a bare noun gains the suffix (`FactCycle` becomes `FactCycleError`). Its `_tag` changes with it.
    - The throwing twin of a function that returns a `Result` ends in `Unsafe`. This holds for instance methods too: `getOrThrow` beside a `get` that returns a `Result` is `getUnsafe`.
    - A boolean positional becomes a named field of an options object, a sole parameter included ([the rule](../conventions/naming-ruleset.md#boolean-positionals-become-option-bags)).
    - A class that has instances keeps its name inside the namespace: `LineIndex.LineIndex`. So do a main schema and a main type.
 
-   Where the ruleset has no clear row, keep the name and report it for the owner. The known cases are module constants (`BundleManifest.FILENAME` keeps its capitals, without the module's prefix), secondary constructors that `makeX` might cover (`MemoryFileSystem.recorder`), service key strings, and the `_tag` of a value that is not an error. A changed key or data tag breaks at run time with no type error, so never change one on your own reading.
+   - A module constant that is a literal string or number is written in capitals without the module's prefix: `BundleManifest.FILENAME`. Nothing else takes capitals.
+   - A function that builds something other than the module's main type is `makeX`: `recorder` becomes `makeRecorder`.
+   - A service key string and the `_tag` of a value that is not an error never change, even when the module or class is renamed. A change breaks at run time, with no type error, where two copies of a package meet.
+   - A span name never changes in a conversion, even when the module that emits it moves or is renamed. Its `<Module>` part is the module's name when the span was added, so `effected.walker.Walker.confineRelative` stays although `Confine` emits it. Renaming a span breaks dashboards: do it on purpose, apart from a conversion, with its own ledger entry.
+
+   Where the ruleset has no clear row, keep the name and report it for the owner. The known cases are an options type shared by different operations, the module name for a `./node-sync` entry that exports plain ports, as `walker`'s does, and a function named like its module, such as `Descend.descend`.
 
    Expected: a table with no name left out, and a list of names to report.
 
@@ -73,8 +79,10 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - Give a pure decoder that has only an `Effect` form a `Result` twin. This adds public API on purpose. Name it `decodeResult` or `parseResult` by the ruleset, define the `Effect` form from it with `Effect.fromResult`, so the error is built in one place, and test that both forms give the same error for the same bad input. Name the twin in the ledger entry.
    - Move test servers and spawners off the main entry, behind `./testing`.
    - Check every kit package in `peerDependencies`: an edge stays a peer only when an instance of a class or a service from the dependency crosses the package boundary at run time. Any other becomes a regular dependency.
-   - For `yaml`, `toml`, `jsonc` and `glob`, read the evaluation against core's own module first: [yaml](../decisions/yaml-against-core-yaml.md), [toml](../decisions/toml-against-core-toml.md), [jsonc](../decisions/jsonc-against-core-jsonc.md), [glob](../decisions/glob-against-core-glob.md). Do not convert a package whose evaluation the owner has not ruled on.
-   - Fix the defects those evaluations record, when the package that holds them converts: `yaml`, `jsonc` with `package-json`, and `CacheKey` in `github-actions`. For `npm`, fix four ways its npmrc reader differs from npm: an indented section header, an empty `[]` header, carriage returns as the only line endings, and `npm_config_min_release_age_exclude[]` read from the environment. Each fix is test first, in a commit of its own apart from the renames, with a ledger entry of its own.
+   - Fix the defects the evaluations against Effect's own modules list: [yaml](../decisions/yaml-against-core-yaml.md), [toml](../decisions/toml-against-core-toml.md), [jsonc](../decisions/jsonc-against-core-jsonc.md) and [glob](../decisions/glob-against-core-glob.md). The kit keeps all four packages, and no dependent moves to core in this rewrite. Each defect is fixed when the package that holds it converts, so `glob`'s two in `CacheKey` belong to `github-actions`, and an edit made through `package-json` is a test case for `jsonc`'s.
+   - For `npm`, fix [the ways its npmrc reader differs from npm](../modules/npm.md#npmrc-differences-to-fix).
+
+   Fix each defect test first, in a commit of its own apart from the conversion, with a ledger entry of its own. Make those commits before step 5, so that the conversion moves code that is already right.
 
    Expected: each item has a list of sites or the word none. A duplicate whose other copy sits in a package not yet converted may wait for that package's conversion; record it in the commit body.
 
@@ -85,20 +93,20 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
    Expected: `pnpm vitest run --project effected` passes. Most packages have no hit and go on to step 5.
 
-5. Convert the modules that break no kit importer, leaving the manifest alone. A call such as `X.member(...)` survives when the index line for `X` becomes `export * as X`, so such a module is one whose flat types and errors no other package imports, and whose used members step 2 does not rename. Many packages have none: read the rules below, which step 6 applies too, and go to step 6. For each module:
+5. Convert the modules that break no kit importer, leaving the manifest alone. A call such as `X.member(...)` survives when the index line for `X` becomes `export * as X`, if `member` is an export of the new module. So such a module is one whose flat types, classes and errors no other package imports, whose used members step 2 does not rename and are not inherited from a class, and which step 1 did not find in the budgets. Go straight to step 6 when no module qualifies, or when the package has no kit importer, because then nothing outside it can break. Read the rules below either way: step 6 applies them too. For each module:
 
    - In `packages/<pkg>/__test__/surface.test.ts`, deep-equal the sorted `Object.keys` of the module under its new names, run `pnpm vitest run packages/<pkg>/__test__/surface.test.ts` and see it fail on today's keys.
-   - Turn each static into an export declared under its public name, with its annotation and TSDoc, and delete the static-only class. Give each one its own `@public` tag: a static inherits the class's and an export does not, so the build reports `ae-missing-release-tag` for each one left out. A self-reference such as `X.member(...)` in a body becomes `member(...)`, but the text of an error message keeps its `X.member:` prefix.
+   - Turn each static into an export declared under its public name, with its annotation and TSDoc, and delete the static-only class. Give each one its own `@public` tag: a static inherits the class's and an export does not, so the build reports `ae-missing-release-tag` for each one left out. A self-reference such as `X.member(...)` in a body becomes `member(...)`, but an error message keeps its text exactly, including a prefix that names a renamed member. Changing a message is a change of behaviour with its own ledger entry, never a side effect of a conversion.
    - A class that has instances stays. Its `static make` becomes the module's `make`, which calls `new X(...)`, so the constructor cannot stay private: leave it public and document it as "use `make`". Do not reach a private constructor through `Reflect.construct`, which is untyped.
-   - A span keeps its name unless its module or operation is renamed; then the span takes the new name ([span names](../conventions/observability-standards.md#span-names)).
+   - Leave every span name as it is ([span names](../conventions/observability-standards.md#span-names)).
    - A service becomes a `Context.Service` class with an empty body, and its layers and helpers become exports beside it. `Git` is then reached as `Git.Git`, so every `yield* Git` changes: a package that uses the service is an importer to update, which puts the module in step 6 ([module files](../conventions/module-shape.md#module-files)).
-   - A Schema or Data class stays a class. A static bound to the class stays on it, and every other static becomes an export of the module ([module files](../conventions/module-shape.md#module-files)).
+   - A Schema or Data class stays a class, reached as `SemVer.SemVer`. A static that only names the class, such as `FromString`, `parseResult` or `Order`, becomes an export of the module, so callers write `SemVer.parse`. A static stays only when it reads `this`. The statics that `Schema.Class` supplies (`make`, `fields`, `annotate`) stay on the class and are not exports of the module: `SemVer.make({ ... })` becomes `SemVer.SemVer.make({ ... })`, and a module `make` that came from `of` is a different function. The six packages converted so far had no Schema class, so read this rule against your first one and report what it misses ([module files](../conventions/module-shape.md#module-files)).
    - Remove each computed member key of a public class except a well-known symbol such as `[Symbol.iterator]` ([no computed member keys](../conventions/module-shape.md#no-computed-member-keys)). No gate checks this, so read every class for one.
    - In the same edit, change the module's lines in `src/index.ts` to one `export * as X from "./X.js"` with a doc comment, and rename its types, members, errors and module by the table of step 2. The old `export { X } from "./X.js"` no longer compiles. Keep the index's `@packageDocumentation` header, or add one. In the TSDoc, correct every word that describes the old shape, such as "class", "statics" or "see the class notes".
    - An error's `_tag` changes with its class name, and a `catchTag` string is checked only where the error type is known, so grep the kit for the old tag as well.
    - Rename its keys in `plugin/scripts/construct-annotations.json` to `<Module>.<name>`, types included. Without the key rename and the doc comment, `constructs:check` fails.
 
-   Run `pnpm vitest run packages/<pkg>/`, `pnpm turbo run types:check --filter "...@effected/<pkg>"`, `pnpm build --filter @effected/<pkg>`, `pnpm constructs:generate --only <pkg>` and `pnpm build --filter @effected/ai-plugins`, then commit the modules with the regenerated constructs page and `plugin/builds`. Expected: every test passes and no dependent has a type error.
+   Run `pnpm vitest run packages/<pkg>/`, `pnpm turbo run types:check --filter "...@effected/<pkg>"`, `pnpm build --filter @effected/<pkg>`, `pnpm constructs:generate --only <pkg>`, `pnpm spans:generate`, `pnpm build --filter @effected/ai-plugins` and `pnpm vitest run --project effected`, then commit the modules with the regenerated pages and `plugin/builds`. Expected: every test passes and no dependent has a type error.
 
 6. Convert the rest of the package in one change: every remaining module, the manifest, the index and every kit importer. Do not commit until step 7 has regenerated the derived files. First extend the surface test with the remaining modules' keys, the index's keys, each special entry's keys, and an error that is one class whichever way it is reached, and see it fail. Then, in this order:
 
@@ -110,25 +118,28 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - Flip the manifest (`".": "./src/index.ts"`, `"./*": "./src/*.ts"`, `"./internal/*": null`, one explicit key for each special entry) and rewrite `src/index.ts` as documented `export * as X` lines only. One wildcard publishes one extension: with `./src/*.ts`, a `src/View.tsx` is not published and no gate says so. Give such a module a `.ts` file, or an explicit key of its own name. Add no key that names a file of `src/internal/`.
    - Update every kit importer. Kit source and tests import a converted sibling by module subpath: `import * as X from "@effected/<pkg>/<Module>"`, with `import type * as X` where every use is a type. A module behind a special entry has no subpath, though the workspace link resolves one: import its namespace from the entry, `import { NodeSyncFileSystem } from "@effected/memfs/node"`. Beyond a few files, use the codemod described below.
    - Keep the public API of a dependent whose index re-exports the package. It keeps exactly the names it had, by alias (`decode as decodeBundleManifest`), and gains none, a new `Result` twin included. Relax a test or a rule in the dependent that demands every name. A name that is now a namespace changes the dependent's own public type: say so in the ledger entry and list the dependent under `applies`. The re-export goes when that dependent converts, because a name has one home.
+   - A name that is now both a namespace and a class or type needs both parts wherever it is not followed by a member: a type annotation, `instanceof`, a schema passed as a value. `version: SemVer` becomes `version: SemVer.SemVer`, and `Schema.decode(SemVer)` becomes `Schema.decode(SemVer.SemVer)`. The same goes for a member the class inherits, as in step 5.
+   - Point each `vi.mock` of step 1 at the specifier its subject now imports. A `vi.spyOn(X, "member")` still compiles on a namespace, but it misses a caller inside the module that now calls `member(...)` directly, so check that the spy is still called.
    - Update by hand each test that holds the specifier as a string. An exact list of what a module reaches now lists the module subpaths. A deny list that matches a package name exactly no longer sees an engine imported by subpath, so match by prefix there.
    - Drop the old spelling from each scanner of step 4, its messages and its tests.
    - Correct the suite titles and comments that still say an old name. No compiler and no codemod reads them, and a comment that a scanner prints, such as a `span-seal-allow` reason, reaches a generated page.
 
-   Write the codemod in your scratch directory and never commit it. The rules, which hold for a script that rewrites the package's own modules too:
+   Use the shared codemod under `lib/scripts` once it exists; it is the first task of the next wave. Until then write one in your scratch directory and never commit it. The rules, which hold for a script that rewrites the package's own modules too:
 
    - Parse. Never rewrite source with a regular expression. The installed TypeScript 7 has no JavaScript compiler API, so load the TypeScript 6.0.3 copy by path, `node_modules/.pnpm/typescript@6.0.3/node_modules/typescript`. A program made with `noResolve` and `noLib` gives a type checker that resolves each identifier to the import that binds it, which keeps a shadowing local untouched.
    - Edit identifiers only. Never touch a string, a template or a regular expression.
    - Handle an aliased import, a type-only import, several import statements in one file, a helper passed without being called (`body, sealSpan`), and a shorthand property: `{ sealSpan }` becomes `{ sealSpan: SpanSeal.seal }`.
+   - Tell a member access (`X.member`) from every other use of a name that is both a namespace and a class, and rewrite the other uses to `X.X`. Rewrite an access to an inherited static to `X.X.member`.
    - Refuse a whole file, and print it, on a re-export, an `import()`, a default or namespace import, a name the table lacks, a call whose arguments change shape, or a local binding that already has the namespace's name. Never rename a user's binding. Fix the refused files by hand.
    - Print the files listed, rewritten, untouched and refused, and put the counts in the commit body.
 
    Prove it. For each changed file outside `__test__`, parse the version before and the version after and compare the sets of string, template and regular-expression literals. Expected: they differ only in import specifiers and in the changes of steps 2 and 3. A changed error message passes every test that does not read it.
 
-   Run `pnpm lint:fix <changed paths>`, `pnpm vitest run packages/<pkg>/`, the dependents' tests, `pnpm turbo run types:check --filter "...@effected/<pkg>"`, `pnpm lint:effect <pkg> <dependents>` and `pnpm vitest run --project effected`. Run each `.hostile.test.ts` file whose imports changed with `EFFECTED_TEST_TIER=hostile pnpm vitest run <file>`, because `pnpm test` skips them. Expected: all pass and the `module-index` line counts one more converted package.
+   Run `pnpm lint:fix <changed paths>`, `pnpm vitest run packages/<pkg>/`, the dependents' tests, `pnpm turbo run types:check --filter "...@effected/<pkg>"` and `pnpm lint:effect <pkg> <dependents>`. Run each `.hostile.test.ts` file whose imports changed with `EFFECTED_TEST_TIER=hostile pnpm vitest run <file>`, because `pnpm test` skips them. Expected: all pass. The root project waits for the end of step 7, because its span and budget tests fail until the derived files are current.
 
 7. Regenerate what is derived from the package, update the prose, and commit it with step 6.
 
-   - Run `pnpm build --filter @effected/<pkg>`, then `pnpm constructs:generate --only <pkg>`, `node plugin/scripts/generate-constructs.mts check --only <pkg> --require-intent` and `pnpm spans:generate && pnpm spans:check`. Expected: the span count is that of step 1, the only span names that change are those of the renamed modules and members, and `git diff plugin/skills/effected-packages/references/spans` loses no metric tag. Keep the list of changed spans for the ledger entry, because dashboards query them.
+   - Run `pnpm build --filter @effected/<pkg>`, then `pnpm constructs:generate --only <pkg>`, `node plugin/scripts/generate-constructs.mts check --only <pkg> --require-intent` and `pnpm spans:generate && pnpm spans:check`. Expected: the span count is that of step 1, and `git diff plugin/skills/effected-packages/references/spans` changes no span name and loses no metric tag. A changed file path or a changed reason is ordinary.
    - Search for every old name: `git grep -nwE '<old names>' -- '*.md' '*.ts' '*.tsx' '*.mts' ':!plugin/builds' ':!plugin/skills/upgrade' ':!okf/log.md' ':!**/CHANGELOG.md'`. The places are the package's README, `CLAUDE.md` and `okf/modules/<pkg>.md`, the skill pages under `plugin/skills` (`using-the-kit/package-table.md` and the pages of dependents included), the rest of `okf`, and the context files, which are part of the conversion: the root `CLAUDE.md` and every dependent's. If you may not edit a `CLAUDE.md`, hand over the list of its lines. Search for each retired subpath as well, by its bare name (`node-sync`).
    - For every hit, check that the thing named is this package's export, and not a member of the same name on another class: `ErrorText.causeMessage` and `OutputVeil.veil` are not telemetry's. Never replace a name across the prose in one pass.
    - A Decision records history, so where it describes the past it keeps the old name. Text a consumer reads, such as a README, a skill page or TSDoc, states current behaviour only: no old name and no word about the change. The ledger is the exception.
@@ -138,9 +149,11 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
    In a git worktree the bats skill-anchor tests cannot run for the same reason. Make a directory outside the worktree that holds a symlink to each top-level entry of the worktree but `.repos`, plus `.repos` linked to the main checkout's `.repos`. Link `.repos` only once and create nothing under it. Then run both tools with `--repo <that directory> --skills <worktree>/plugin/skills --manifest <worktree>/plugin/__test__/helpers/skill-anchors.json`: `node plugin/scripts/rederive-anchors.mjs` and `node plugin/__test__/helpers/skill-anchors.mjs`. Expected: `0 refused` and `0 failures`.
 
-   Commit steps 6 and 7 together: source, importers, scanners, constructs page, span pages, prose, context files and builds. The construct annotations and the constructs page fail their check when they sit in different commits. Steps 8 to 10 may join this commit or follow it.
+   If step 1 found a budget or a test that names an export of the package, do step 8 now: its flat name no longer exists, so the root project fails without it. Then run `pnpm vitest run --project effected`. Expected: all pass, and the `module-index` line counts one more converted package.
 
-8. Set the budgets. In `lib/configs/bundle-budgets.json` add two entries for a member a consumer is likely to import alone, one at the root and one at its subpath. A package that already has an entry for its flat name changes that entry instead. Every key but `absent` is required and no other key is accepted:[^budget-schema]
+   Commit steps 6 and 7 together, with step 8 when you did it here: source, importers, scanners, constructs page, span pages, prose, context files, builds and any budget. The construct annotations and the constructs page fail their check when they sit in different commits. A package that had no budget may take step 8 in a commit of its own. Steps 9 and 10 may join this commit or follow it.
+
+8. Set the budgets. In `lib/configs/bundle-budgets.json` add two entries for a member a consumer is likely to import alone, one at the root and one at its subpath. A package that already has a root entry for its flat name changes that entry and adds the subpath one. Every key but `absent` is required and no other key is accepted:[^budget-schema]
 
    ```json
    {
@@ -159,8 +172,8 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
    The root entry has `"entry": "."` and `"member": "<Module>.<name>"`. Choose the member and the strings by these rules:
 
-   - `marker` is a string literal of the member's own code. A span name serves; in a package with no spans use an error message or a service key. A member with no string literal cannot be budgeted, so pick another.
-   - Each `absent` string is one from code the member does not use. Write it without quotes, because a minifier changes them and the string then matches nothing. The budget test fails on one the built package does not hold, so a renamed span is renamed here too. See it work: list it on a member that does use the code, and the test must fail.
+   - `marker` is a string literal of the member's own code. A span name serves, spelled as the source has it, since a conversion leaves it alone; in a package with no spans use an error message or a service key. A member with no string literal cannot be budgeted, so pick another.
+   - Each `absent` string is one from code the member does not use. Write it without quotes, because a minifier changes them and the string then matches nothing. The budget test fails on one the built package does not hold. See it work: list it on a member that does use the code, and the test must fail.
    - A member that reaches the whole package, as a graph's `make` does, has nothing to list under `absent` and proves nothing about unused code. Pick a smaller one, such as an error class.
    - List `absent` for `rolldown` alone on the root entry and for both on the subpath entry, because esbuild keeps every member of a namespace reached through an index ([the measurement](../measurements/files-pilot-conversion.md)).[^pilot]
 
@@ -170,13 +183,15 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - in `others`, for each new entry, another member of the package whose code does not hold the marker;
    - in `rolldownOnly`, the package, only when every namespace a root consumer could name holds the marker's code. esbuild then keeps the marker whatever the member, so it cannot tell two members apart, and rolldown can.
 
+   `semver`'s entry is also the test's own fixture. The label `@effected/semver SemVer` in its expected messages and the `EmptyCacheError` in `others` are data too, and change with the entry. The `effected.semver.*` markers do not change, because they are span names.
+
    Change data there and nothing else: never the control's logic, and never a timeout. If the gate cannot judge your package, report it. A package that declares no dependency must show no import at all in its bundles, which the test reads from the built manifest. A budget for a package with a third-party runtime dependency cannot be measured, because the consumer gets only `effect` and the kit; report that too.
 
    Start both sizes at 0 and run `pnpm bundle:budgets --write`, which sets each limit 500 to 1,000 bytes above the size, on a multiple of 500. Keep the numbers it writes. It may lower another package's budget as well; keep that and name it in the commit body. Then run `EFFECTED_TEST_TIER=e2e pnpm vitest run __test__/bundle-budgets.test.ts`. Expected: it passes. When a budget rises, put the reason in the commit body.
 
 9. Write the ledger entry with `/effect-upgrade --record`, reading [the entry model](../models/renovate-ledger-entry.md) first. Take the next free id from `ls plugin/skills/upgrade/references/ledger`.
 
-   - The body holds the rename table, the changed span names, the new `Result` twins and the new home of each retired subpath.
+   - The body holds the rename table, the new `Result` twins and the new home of each retired subpath.
    - `applies` is the package's next minor, after a look at `ls .changeset` for a pending bump. It is provisional until the changeset pass. A dependent whose re-exported name changed meaning is listed too, and needs a minor. Report every package that must release a minor for the thresholds to hold.
    - `detect` finds the old names in a consumer's import from the package, and each retired subpath has a pattern of its own. `exclude: ["*.md"]` keeps prose out. A name on its own line of a multi-line import needs a second pattern, anchored to the line. Give that pattern only names distinctive enough to match nothing else, never `Read` or `Change`, and list in the body the names left to the typecheck.
    - A name that keeps its spelling but is now a namespace is the compiler's to report, and no pattern can find it. Say so in the body. The same holds for a namespace import of the root.
@@ -184,13 +199,13 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - Give no pattern for a name Effect also uses, such as `getOrThrow`, and say so.
    - `applicable.mjs --check` does not warn when a pattern holds a closing bracket followed by an opening parenthesis, which `pluginfinity` reads as a Markdown link. Reorder the pattern.
 
-   Prove each pattern: `git grep -nIE '<pattern>' <base> -- packages ':!packages/<pkg>' ':!*.md'` finds the kit's old call sites, and the same command on the converted tree finds none. When the kit has no call site, that finds nothing on both sides and proves nothing. Prove it then against the package's own tests and index at `<base>`, or against a consumer's checkout, read-only. A name that nobody has ever imported cannot be proved; say so in the commit body.
+   Prove each pattern, with `<base>` the last commit before the package's first conversion commit: `git grep -nIE '<pattern>' <base> -- packages ':!packages/<pkg>' ':!*.md'` finds the kit's old call sites, and the same command on the converted tree finds none. When the kit has no call site, that finds nothing on both sides and proves nothing. Prove it then against the package's own tests and index at `<base>`, or against a consumer's checkout, read-only. A name that nobody has ever imported cannot be proved; say so in the commit body.
 
    Run `node plugin/skills/upgrade/scripts/applicable.mjs --check`, then `pnpm build --filter @effected/ai-plugins` again, because the ledger ships in the plugin, and commit the entry with the rebuilt `plugin/builds`. Expected: every entry is valid.
 
 10. Test the built package. Copy `packages/files/__test__/integration/built-package.int.test.ts` and its `__test__/fixtures/consumer/`,[^built-package-test] or the copy in `memfs` when the package has a special entry, or in `source` when it has no dependency. The copy asserts the published `exports` keys with `./internal/*` null, the JavaScript and the declaration file of every entry, one class per error across the root and module entries, and a consumer's emitted declarations naming the public modules with no `internal` path. Edit it for the package:
 
-    - `consumer()` links what an install would give: the builds of the package's own kit dependencies and `effect`, or nothing for a package with no dependency. The module keys, the deleted declaration file, the error class and the emitted names are the copied package's.
+    - `consumer()` links what an install would give: `effect`, and the builds of the package's kit dependencies and peers with all that those depend on in turn. `walker` needs `glob`, a peer whose types appear in its signatures, and what `glob` depends on. Link nothing for a package with no dependency. The module keys, the deleted declaration file, the error class and the emitted names are the copied package's.
     - Set `types` in the fixture's `tsconfig.json` to `["node"]`, with `@types/node` linked, only when a public type names a Node type. Otherwise set `[]` and drop the link.
     - Give the fixture one file that imports the namespace from the root, one that imports a function from a module subpath and one for each special entry, none with a return annotation. Export the result of a call: `export const x = make` emits a type that does not name the module.
     - Write the assertions on the emitted types after reading the emitted `.d.ts`. The compiler chooses whether a type is named through the root or through the module subpath, so a guess fails.
@@ -211,18 +226,10 @@ The package's manifest has `"./*"` and every root gate passes. Its budget entrie
 
 ## What conversions found
 
-Six packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`. The sizes and counts are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot] and [the wave's](../measurements/foundation-wave-conversion.md).[^wave]
+Six packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot] and [the wave's](../measurements/foundation-wave-conversion.md).[^wave] These facts are in neither:
 
-- None of the wave's five packages had a module that could convert ahead of its importers. All five went straight to step 6.
-- The importers ranged from none (`facts`) and nine files (`manifest`) to 243 (`telemetry`). Codemods rewrote 242 files for `telemetry`, about 56 for `source` and 275 for `memfs`, the package's own tests included. The first and the last refused none.
-- What the codemods left was strings and comments. In `telemetry` that was 14 tests holding specifier lists and four files with comments.
-- The span count stayed at 672 through all five. The scanner would still have lost the `exit_class` tags of three packages, because it did not read a type written with a dot.
-- Reviews of the wave found nine Important defects and no Critical one. Five were in `facts`: three names, a budget that proved nothing and a missing ledger entry. Two were in `source`: an error message that lost its prefix to a regular expression, and a missing budget. The one in `telemetry` and the one in `memfs` were stale or over-replaced prose. Every package but `manifest` needed a fix round, and `facts` needed two.
-- esbuild ships less from an entry than its namespaces suggest: of `./node` in `memfs`, one module alone is about 4.1 KB, the other about 4.3 KB, and both 8.3 KB.
-- The esbuild root import grows with a conversion. In `manifest` it went from 1,242 to 1,929 bytes and in `files` from 35,708 to 36,225, so `absent` is per bundler.
 - A part declared under a closed `./internal/*` and re-exported by its module builds with no forgotten-export error, and a consumer's inferred types name it through the module. Dropping that re-export from the built declarations fails the consumer with `TS2883`, so the fixture does catch it.
 - On macOS the fixture's scratch directory needs its real path: through the `/var` link the consumer's compile fails with `TS2883` naming `effect` itself.
-- A test that reads the built package needs the registrations of step 10, or it passes locally on an old build and fails on a clean runner.
 
 [^module-shape]: [The module shape](../conventions/module-shape.md): its rule and where it is stated.
 [^pilot]: [The pilot's measurement](../measurements/files-pilot-conversion.md): the sizes and the esbuild reproduction.
