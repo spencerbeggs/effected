@@ -1,4 +1,4 @@
-// `MemoryFileSystem.interleave(run, options)`: a fault value that changes the filesystem right before or right after
+// `MemoryFileSystem.makeInterleave(run, options)`: a fault value that changes the filesystem right before or right after
 // one real call, as another process could between two calls of the code under test.
 
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -20,9 +20,9 @@ const kind = Effect.flatMap(FileSystem.FileSystem, (fs) => fs.lstat("/root/a.md"
 );
 const read = Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString("/root/a.md"));
 
-describe("MemoryFileSystem.interleave", () => {
+describe("MemoryFileSystem.makeInterleave", () => {
 	it.effect("by default runs before the first call that names the path, and that call sees the change", () => {
-		const swap = MemoryFileSystem.interleave(linkOut, { path: "/root/a.md" });
+		const swap = MemoryFileSystem.makeInterleave(linkOut, { path: "/root/a.md" });
 		return Effect.gen(function* () {
 			assert.strictEqual(yield* kind, "File");
 			assert.strictEqual(swap.ran, 0);
@@ -33,7 +33,7 @@ describe("MemoryFileSystem.interleave", () => {
 	});
 
 	it.effect('at: "after" the call answers from before the change, and the next one sees it', () => {
-		const swap = MemoryFileSystem.interleave(linkOut, { path: "/root/a.md", at: "after" });
+		const swap = MemoryFileSystem.makeInterleave(linkOut, { path: "/root/a.md", at: "after" });
 		return Effect.gen(function* () {
 			assert.strictEqual(yield* kind, "File");
 			assert.strictEqual(swap.ran, 1);
@@ -42,7 +42,7 @@ describe("MemoryFileSystem.interleave", () => {
 	});
 
 	it.effect('at: "after" a call that fails, the change still runs and the failure is unchanged', () => {
-		const create = MemoryFileSystem.interleave((fs) => fs.writeFileString("/new.txt", "late"), { at: "after" });
+		const create = MemoryFileSystem.makeInterleave((fs) => fs.writeFileString("/new.txt", "late"), { at: "after" });
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			assert.strictEqual((yield* Effect.flip(fs.lstat("/new.txt"))).reason._tag, "NotFound");
@@ -51,8 +51,8 @@ describe("MemoryFileSystem.interleave", () => {
 	});
 
 	it.effect("runs once by default, whatever the call count, and `times` raises that", () => {
-		const once = MemoryFileSystem.interleave(() => Effect.void);
-		const twice = MemoryFileSystem.interleave(() => Effect.void, { times: 2 });
+		const once = MemoryFileSystem.makeInterleave(() => Effect.void);
+		const twice = MemoryFileSystem.makeInterleave(() => Effect.void, { times: 2 });
 		return Effect.gen(function* () {
 			for (let call = 0; call < 3; call++) {
 				yield* read;
@@ -65,7 +65,7 @@ describe("MemoryFileSystem.interleave", () => {
 
 	it.effect("leaves a call on another path, or one `when` declines, alone", () => {
 		let armed = false;
-		const swap = MemoryFileSystem.interleave(linkOut, { path: "/root/a.md", when: () => armed });
+		const swap = MemoryFileSystem.makeInterleave(linkOut, { path: "/root/a.md", when: () => armed });
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			armed = true;
@@ -79,7 +79,7 @@ describe("MemoryFileSystem.interleave", () => {
 	});
 
 	it.effect("runs against the unfaulted filesystem, so it never triggers itself or another fault", () => {
-		const swap = MemoryFileSystem.interleave((fs) => fs.readFile("/outside/a.md"), { times: 5 });
+		const swap = MemoryFileSystem.makeInterleave((fs) => fs.readFile("/outside/a.md"), { times: 5 });
 		return Effect.gen(function* () {
 			yield* read;
 			assert.strictEqual(swap.ran, 1);
@@ -87,7 +87,7 @@ describe("MemoryFileSystem.interleave", () => {
 	});
 
 	it.effect("nth starts at a later matching call, counted afresh for each build", () => {
-		const swap = MemoryFileSystem.interleave(
+		const swap = MemoryFileSystem.makeInterleave(
 			(fs) => fs.remove("/root/a.md").pipe(Effect.andThen(fs.symlink("/outside/a.md", "/root/a.md"))),
 			{ path: "/root/a.md", nth: 2 },
 		);
@@ -107,7 +107,7 @@ describe("MemoryFileSystem.interleave", () => {
 	});
 
 	it.effect("a change that fails is a defect: the race was never staged", () => {
-		const broken = MemoryFileSystem.interleave((fs) => fs.remove("/missing"));
+		const broken = MemoryFileSystem.makeInterleave((fs) => fs.remove("/missing"));
 		return Effect.gen(function* () {
 			const exit = yield* Effect.exit(read);
 			assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
@@ -130,7 +130,7 @@ describe("MemoryFileSystem.interleave", () => {
 					(dir) => Effect.promise(() => rm(dir, { recursive: true, force: true })),
 				);
 				const sub = join(base, "root", "sub");
-				const swap = MemoryFileSystem.interleave(
+				const swap = MemoryFileSystem.makeInterleave(
 					() =>
 						Effect.promise(async () => {
 							await rm(sub, { recursive: true });
@@ -148,18 +148,22 @@ describe("MemoryFileSystem.interleave", () => {
 	);
 
 	it("refuses invalid options, and a member that answers no Effect", () => {
-		assert.throws(() => MemoryFileSystem.interleave(() => Effect.void, { times: -1 }), RangeError, "interleave: times");
+		assert.throws(
+			() => MemoryFileSystem.makeInterleave(() => Effect.void, { times: -1 }),
+			RangeError,
+			"interleave: times",
+		);
 		for (const nth of [0, -1, 1.5]) {
-			assert.throws(() => MemoryFileSystem.interleave(() => Effect.void, { nth }), RangeError, "interleave: nth");
+			assert.throws(() => MemoryFileSystem.makeInterleave(() => Effect.void, { nth }), RangeError, "interleave: nth");
 		}
-		const swap = MemoryFileSystem.interleave(() => Effect.void);
+		const swap = MemoryFileSystem.makeInterleave(() => Effect.void);
 		// @ts-expect-error a Stream-returning member takes no interleave
 		const faults: MemoryFileSystem.Faults = { watch: swap };
 		assert.throws(() => Effect.runSync(MemoryFileSystem.makeWith({}, { faults })), RangeError, '"watch"');
 	});
 });
 
-describe("MemoryFileSystem.marker", () => {
+describe("MemoryFileSystem.makeMarker", () => {
 	const everywhere = (change: MemoryFileSystem.Interleave) =>
 		MemoryFileSystem.layerWith(seed, { faults: MemoryFileSystem.onEveryCall(change) });
 
@@ -170,8 +174,8 @@ describe("MemoryFileSystem.marker", () => {
 				[kind, read],
 				[read, kind],
 			] as const) {
-				const planned = MemoryFileSystem.marker();
-				const swap = MemoryFileSystem.interleave(linkOut, { after: { marker: planned } });
+				const planned = MemoryFileSystem.makeMarker();
+				const swap = MemoryFileSystem.makeInterleave(linkOut, { after: { marker: planned } });
 				yield* Effect.gen(function* () {
 					assert.strictEqual(yield* kind, "File");
 					assert.strictEqual(yield* read, "inside");
@@ -187,10 +191,10 @@ describe("MemoryFileSystem.marker", () => {
 	);
 
 	it.effect("`mark` waits for a later mark, and a marker that is never marked arms nothing", () => {
-		const step = MemoryFileSystem.marker();
-		const never = MemoryFileSystem.marker();
-		const swap = MemoryFileSystem.interleave(linkOut, { after: { marker: step, mark: 2 } });
-		const idle = MemoryFileSystem.interleave(linkOut, { after: { marker: never } });
+		const step = MemoryFileSystem.makeMarker();
+		const never = MemoryFileSystem.makeMarker();
+		const swap = MemoryFileSystem.makeInterleave(linkOut, { after: { marker: step, mark: 2 } });
+		const idle = MemoryFileSystem.makeInterleave(linkOut, { after: { marker: never } });
 		return Effect.gen(function* () {
 			step.mark();
 			assert.strictEqual(yield* kind, "File");
@@ -203,8 +207,8 @@ describe("MemoryFileSystem.marker", () => {
 	});
 
 	it.effect("path, nth and times count only calls after the mark, over every member together", () => {
-		const planned = MemoryFileSystem.marker();
-		const change = MemoryFileSystem.interleave(() => Effect.void, {
+		const planned = MemoryFileSystem.makeMarker();
+		const change = MemoryFileSystem.makeInterleave(() => Effect.void, {
 			after: { marker: planned },
 			path: "/root/a.md",
 			nth: 2,
@@ -228,7 +232,7 @@ describe("MemoryFileSystem.marker", () => {
 	});
 
 	it.effect("without a marker, a value on two members still runs once beside each", () => {
-		const change = MemoryFileSystem.interleave(() => Effect.void);
+		const change = MemoryFileSystem.makeInterleave(() => Effect.void);
 		return Effect.gen(function* () {
 			yield* kind;
 			yield* kind;
@@ -238,9 +242,9 @@ describe("MemoryFileSystem.marker", () => {
 	});
 
 	it.effect("onEveryCall reaches every member that answers an Effect, a derived one through its own call", () => {
-		const change = MemoryFileSystem.interleave(() => Effect.void);
+		const change = MemoryFileSystem.makeInterleave(() => Effect.void);
 		const { exists, glob, readFileString, sink, stream, writeFileString, watch, ...rest } =
-			MemoryFileSystem.recorder().spies;
+			MemoryFileSystem.makeRecorder().spies;
 		for (const left of [exists, glob, readFileString, sink, stream, writeFileString, watch]) assert.isFunction(left);
 		assert.sameMembers(Object.keys(MemoryFileSystem.onEveryCall(change)), Object.keys(rest));
 		return Effect.gen(function* () {
@@ -253,7 +257,10 @@ describe("MemoryFileSystem.marker", () => {
 	it("refuses a mark that is not a positive integer", () => {
 		for (const mark of [0, -1, 1.5]) {
 			assert.throws(
-				() => MemoryFileSystem.interleave(() => Effect.void, { after: { marker: MemoryFileSystem.marker(), mark } }),
+				() =>
+					MemoryFileSystem.makeInterleave(() => Effect.void, {
+						after: { marker: MemoryFileSystem.makeMarker(), mark },
+					}),
 				RangeError,
 				"interleave: after.mark",
 			);

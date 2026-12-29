@@ -1,4 +1,4 @@
-// The gated fault (#1617): `MemoryFileSystem.gate(options)` is a fault value
+// The gated fault (#1617): `MemoryFileSystem.makeGate(options)` is a fault value
 // that holds a matching call (completing `arrived`, awaiting `release`) and
 // then runs the member it intercepts, so a test stages an interleaving with
 // latches instead of a count of yields.
@@ -19,9 +19,9 @@ const assertParked = (fiber: Fiber.Fiber<unknown, unknown>) =>
 const busy = (path: string) =>
 	PlatformError.systemError({ _tag: "Busy", module: "FileSystem", method: "readFile", pathOrDescriptor: path });
 
-describe("MemoryFileSystem.gate", () => {
+describe("MemoryFileSystem.makeGate", () => {
 	it.effect("holds a call after it arrives and runs the real member once released", () => {
-		const gate = MemoryFileSystem.gate({ path: "/repo/a.txt" });
+		const gate = MemoryFileSystem.makeGate({ path: "/repo/a.txt" });
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const read = yield* Effect.forkChild(fs.readFileString("/repo/a.txt"));
@@ -34,7 +34,7 @@ describe("MemoryFileSystem.gate", () => {
 	});
 
 	it.effect("lets a call naming another path straight through while it holds one", () => {
-		const gate = MemoryFileSystem.gate({ path: "/repo/a.txt" });
+		const gate = MemoryFileSystem.makeGate({ path: "/repo/a.txt" });
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const held = yield* Effect.forkChild(fs.readFileString("/repo/a.txt"));
@@ -47,7 +47,7 @@ describe("MemoryFileSystem.gate", () => {
 	});
 
 	it.effect("without a path it holds every call to the member", () => {
-		const gate = MemoryFileSystem.gate();
+		const gate = MemoryFileSystem.makeGate();
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const first = yield* Effect.forkChild(fs.stat("/repo/a.txt"));
@@ -62,7 +62,7 @@ describe("MemoryFileSystem.gate", () => {
 	});
 
 	it.effect("times: 1 parks one call and lets an overlapping second one through", () => {
-		const gate = MemoryFileSystem.gate({ path: "/repo/a.txt", times: 1 });
+		const gate = MemoryFileSystem.makeGate({ path: "/repo/a.txt", times: 1 });
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const held = yield* Effect.forkChild(fs.realPath("/repo/a.txt"));
@@ -77,7 +77,7 @@ describe("MemoryFileSystem.gate", () => {
 
 	it.effect("when reads a flag at each execution, so setup runs before the gate is armed", () => {
 		let armed = false;
-		const gate = MemoryFileSystem.gate({ when: () => armed });
+		const gate = MemoryFileSystem.makeGate({ when: () => armed });
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			// Setup: not held.
@@ -92,7 +92,7 @@ describe("MemoryFileSystem.gate", () => {
 	});
 
 	it.effect("once released it stays open: a later call is never held", () => {
-		const gate = MemoryFileSystem.gate();
+		const gate = MemoryFileSystem.makeGate();
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			yield* Deferred.succeed(gate.release, undefined);
@@ -103,8 +103,8 @@ describe("MemoryFileSystem.gate", () => {
 	});
 
 	it.effect("a spy on the member observes the call when it arrives, before the gate opens", () => {
-		const gate = MemoryFileSystem.gate();
-		const recorder = MemoryFileSystem.recorder();
+		const gate = MemoryFileSystem.makeGate();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const held = yield* Effect.forkChild(fs.readFile("/repo/a.txt"));
@@ -118,7 +118,7 @@ describe("MemoryFileSystem.gate", () => {
 	});
 
 	it.effect("a gate on a derived member runs, once released, through the fault on its core member", () => {
-		const gate = MemoryFileSystem.gate();
+		const gate = MemoryFileSystem.makeGate();
 		const faults: MemoryFileSystem.Faults = {
 			readFileString: gate,
 			readFile: MemoryFileSystem.failTimes(1, busy("/repo/a.txt")),
@@ -134,7 +134,7 @@ describe("MemoryFileSystem.gate", () => {
 	});
 
 	it.effect("a held call that is interrupted never runs the member", () => {
-		const gate = MemoryFileSystem.gate({ path: "/repo/new.txt" });
+		const gate = MemoryFileSystem.makeGate({ path: "/repo/new.txt" });
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const volume = yield* MemoryFileSystem.Volume;
@@ -147,7 +147,7 @@ describe("MemoryFileSystem.gate", () => {
 	});
 
 	it.effect("positive control: a released write lands", () => {
-		const gate = MemoryFileSystem.gate({ path: "/repo/new.txt" });
+		const gate = MemoryFileSystem.makeGate({ path: "/repo/new.txt" });
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const volume = yield* MemoryFileSystem.Volume;
@@ -161,7 +161,7 @@ describe("MemoryFileSystem.gate", () => {
 	});
 
 	it.effect("works in layerFaulty over any FileSystem", () => {
-		const gate = MemoryFileSystem.gate({ path: "/repo/a.txt" });
+		const gate = MemoryFileSystem.makeGate({ path: "/repo/a.txt" });
 		const Gated = MemoryFileSystem.layerFaulty({ stat: gate }).pipe(Layer.provide(MemoryFileSystem.layerWith(seeded)));
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
@@ -176,7 +176,7 @@ describe("MemoryFileSystem.gate", () => {
 
 	it.effect("a gate on a lazy member is a wiring bug: RangeError at construction", () =>
 		Effect.gen(function* () {
-			const faults = { stream: MemoryFileSystem.gate() } as unknown as MemoryFileSystem.Faults;
+			const faults = { stream: MemoryFileSystem.makeGate() } as unknown as MemoryFileSystem.Faults;
 			const exit = yield* Effect.exit(MemoryFileSystem.makeWith(seeded, { faults }));
 			assert.isTrue(Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof RangeError);
 		}),
@@ -184,7 +184,7 @@ describe("MemoryFileSystem.gate", () => {
 
 	describe("calls, peak and arrivedWhileHolding", () => {
 		it.effect("callsTo counts one path's calls, held or not, and each event's share is readable", () => {
-			const gate = MemoryFileSystem.gate({ path: "/repo/a.txt", times: 1 });
+			const gate = MemoryFileSystem.makeGate({ path: "/repo/a.txt", times: 1 });
 			return Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const held = yield* Effect.forkChild(fs.realPath("/repo/a.txt"), { startImmediately: true });
@@ -206,7 +206,7 @@ describe("MemoryFileSystem.gate", () => {
 		});
 
 		it.effect("callsTo counts a call under each path it names, once per path", () => {
-			const gate = MemoryFileSystem.gate({ times: 0 });
+			const gate = MemoryFileSystem.makeGate({ times: 0 });
 			return Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				yield* fs.copyFile("/repo/a.txt", "/repo/c.txt");
@@ -217,7 +217,7 @@ describe("MemoryFileSystem.gate", () => {
 		});
 
 		it.effect("calls counts only the gated member's calls, so a call that never reaches it leaves zero", () => {
-			const gate = MemoryFileSystem.gate({ times: 0 });
+			const gate = MemoryFileSystem.makeGate({ times: 0 });
 			return Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				yield* fs.stat("/repo/a.txt");
@@ -244,7 +244,7 @@ describe("MemoryFileSystem.gate", () => {
 			});
 
 		it.effect("serialized calls: nothing arrives while the first is held, and the peak is 1", () => {
-			const gate = MemoryFileSystem.gate({ times: 1 });
+			const gate = MemoryFileSystem.makeGate({ times: 1 });
 			return Effect.gen(function* () {
 				const { first, second } = yield* twoLookups(true);
 				assert.isTrue(yield* Deferred.isDone(gate.arrived));
@@ -258,7 +258,7 @@ describe("MemoryFileSystem.gate", () => {
 		});
 
 		it.effect("overlapping calls: the second is recorded as arriving while the first is held", () => {
-			const gate = MemoryFileSystem.gate({ times: 1 });
+			const gate = MemoryFileSystem.makeGate({ times: 1 });
 			return Effect.gen(function* () {
 				const { first, second } = yield* twoLookups(false);
 				// Past `times`, the second ran through at once, and was recorded as it arrived.
@@ -274,7 +274,7 @@ describe("MemoryFileSystem.gate", () => {
 		});
 
 		it.effect("a call the gate also holds is recorded, and every held call counts toward the peak", () => {
-			const gate = MemoryFileSystem.gate();
+			const gate = MemoryFileSystem.makeGate();
 			return Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const fibers = [];
@@ -294,7 +294,7 @@ describe("MemoryFileSystem.gate", () => {
 		});
 
 		it.effect("times: 0 holds nothing and still counts: sequential calls peak at 1", () => {
-			const gate = MemoryFileSystem.gate({ times: 0 });
+			const gate = MemoryFileSystem.makeGate({ times: 0 });
 			return Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				yield* fs.readFileString("/repo/a.txt");
@@ -307,7 +307,7 @@ describe("MemoryFileSystem.gate", () => {
 		});
 
 		it.effect("an interrupted held call stops counting, so a later call is not recorded", () => {
-			const gate = MemoryFileSystem.gate({ times: 1 });
+			const gate = MemoryFileSystem.makeGate({ times: 1 });
 			return Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const held = yield* Effect.forkChild(fs.readFile("/repo/a.txt"), { startImmediately: true });
@@ -319,14 +319,14 @@ describe("MemoryFileSystem.gate", () => {
 		});
 
 		it("a fresh gate reports nothing", () => {
-			const gate = MemoryFileSystem.gate();
+			const gate = MemoryFileSystem.makeGate();
 			assert.strictEqual(gate.peak, 0);
 			assert.deepStrictEqual(gate.arrivedWhileHolding, []);
 		});
 	});
 
 	it("an invalid times is a RangeError", () => {
-		assert.throws(() => MemoryFileSystem.gate({ times: -1 }), RangeError);
-		assert.throws(() => MemoryFileSystem.gate({ times: 1.5 }), RangeError);
+		assert.throws(() => MemoryFileSystem.makeGate({ times: -1 }), RangeError);
+		assert.throws(() => MemoryFileSystem.makeGate({ times: 1.5 }), RangeError);
 	});
 });

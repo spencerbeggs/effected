@@ -1,5 +1,5 @@
 // Uniform spies (#1481): `MemoryFileSystem.spiesWith(onCall)` builds a spy on
-// every FileSystem member from one callback, and `recorder({ onCall })` runs the
+// every FileSystem member from one callback, and `makeRecorder({ onCall })` runs the
 // same callback before each call is recorded. Both derive their member list and
 // path extraction from the recorder's one table.
 
@@ -48,7 +48,7 @@ describe("MemoryFileSystem.spiesWith", () => {
 		const spies = MemoryFileSystem.spiesWith((method, paths, args) => {
 			seen.push({ method, paths, args });
 		});
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			yield* program.pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { spies })));
 			yield* program.pipe(Effect.provide(MemoryFileSystem.layerWith(seeded, { spies: recorder.spies })));
@@ -97,11 +97,11 @@ describe("MemoryFileSystem.spiesWith", () => {
 	});
 });
 
-describe("MemoryFileSystem.recorder({ onCall })", () => {
+describe("MemoryFileSystem.makeRecorder({ onCall })", () => {
 	it.effect("runs onCall before each call is recorded", () => {
 		const recordedBefore: Array<number> = [];
 		const seen: Array<Seen> = [];
-		const recorder = MemoryFileSystem.recorder({
+		const recorder = MemoryFileSystem.makeRecorder({
 			onCall: (method, paths) => {
 				recordedBefore.push(recorder.calls.length);
 				seen.push({ method, paths });

@@ -220,7 +220,7 @@ describe("AtomicFile.readPrefix", () => {
 		);
 
 		it.effect("a parent swapped for a link before the open is refused by the re-check", () => {
-			const swap = MemoryFileSystem.interleave(
+			const swap = MemoryFileSystem.makeInterleave(
 				(fs) => fs.rename("/root/a", "/root/moved").pipe(Effect.andThen(fs.symlink("/outside", "/root/a"))),
 				{ path: INSIDE },
 			);

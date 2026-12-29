@@ -122,7 +122,7 @@ describe("linkLeads", () => {
 	describe("a directory resolving elsewhere", () => {
 		// The directory above the target is swapped for a link between the lstat walk and its realPath.
 		const swapAt = (to: string) =>
-			MemoryFileSystem.interleave(
+			MemoryFileSystem.makeInterleave(
 				(fs) => fs.rename("/root/a", "/root/moved").pipe(Effect.andThen(fs.symlink(to, "/root/a"))),
 				{ path: "/root/a", times: 1 },
 			);
@@ -184,9 +184,9 @@ describe("linkLeads", () => {
 		const linked: MemoryFileSystem.Seed = { ...tree, [ALIAS]: MemoryFileSystem.symlink("one.md") };
 		// Once the read has opened the real file, the alias is replaced: the re-resolve then sees what stands there now.
 		const replaceWith = (
-			put: (fs: Parameters<Parameters<typeof MemoryFileSystem.interleave>[0]>[0]) => Effect.Effect<void, unknown>,
+			put: (fs: Parameters<Parameters<typeof MemoryFileSystem.makeInterleave>[0]>[0]) => Effect.Effect<void, unknown>,
 		) =>
-			MemoryFileSystem.interleave((fs) => fs.remove(ALIAS).pipe(Effect.andThen(put(fs))), {
+			MemoryFileSystem.makeInterleave((fs) => fs.remove(ALIAS).pipe(Effect.andThen(put(fs))), {
 				path: INSIDE,
 				at: "after",
 			});

@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:59:23Z
+  at: 2026-12-29T04:01:13Z
 x-okfit-integrity:
   generated:
-    body: 68d9a86687a47ec7
+    body: 976da48ae8361300
 ---
 
 # @effected/memfs
@@ -129,7 +129,7 @@ Ten constructors, all in the main entry:
   **any** `FileSystem`, not only this package's. `layerFaulty` is
   `Layer<FileSystem, never, FileSystem>`.
 - `makeSpied(base, spies)` / `layerSpied(spies)` — the spies-only
-  counterparts, and `recorder()` — `{ spies, calls, paths(...methods),
+  counterparts, and `makeRecorder()` — `{ spies, calls, paths(...methods),
   clear() }`, a call trace over any `FileSystem`, the node one included, so a
   test proves a path was never stat'ed, read or listed against a real disk with
   real symlinks (#1471). `spies` is the type `options.spies` takes, so one set
@@ -139,7 +139,7 @@ Ten constructors, all in the main entry:
 - `spiesWith(onCall)` — a complete `MemoryFileSystem.Spies` with one spy per
   member, each calling `onCall(method, paths, args)`, so a hook that changes
   the disk at a chosen call needs no cast or borrowed key list (#1481).
-  `recorder({ onCall })` runs the same callback before each call is recorded.
+  `makeRecorder({ onCall })` runs the same callback before each call is recorded.
   Both are built on one internal `makeSpiesWith` over the recorder's path
   table, so they cannot disagree on which members they spy or which paths
   they report. `args` is `ReadonlyArray<unknown>`: a tuple union narrowing
@@ -152,7 +152,7 @@ Ten constructors, all in the main entry:
   `writeFileString` → `writeFile`, `stream`/`sink` → `open`, `glob` →
   `readDirectoryEntries` per directory and `stat` per link); a core member
   alone (`readFile` is never `open`). A "recording layer" is the two-call
-  recipe `recorder()` + `layerSpied(recorder.spies)`, deliberately not a
+  recipe `makeRecorder()` + `layerSpied(recorder.spies)`, deliberately not a
   helper of its own.
 - `layerDying` — a stateless `Layer<FileSystem>` whose every member, derived
   and lazy ones included, dies with an `Error` naming the member and its
@@ -182,7 +182,7 @@ service. Consumers that compose two memory layers with `Layer.merge` get
 two `Volume`s and the last wins — as `FileSystem` already behaves.
 
 Helpers: `file`, `directory`, `symlink` (seed entries), `failTimes`,
-`die`, `gate`, `interleave`, `marker`, `onEveryCall`, `directoryWritePermission`, `wrapFile(file, overrides)`, `errno(code, syscall, path?)` and the
+`die`, `makeGate`, `makeInterleave`, `makeMarker`, `onEveryCall`, `directoryWritePermission`, `wrapFile(file, overrides)`, `errno(code, syscall, path?)` and the
 `Volume` key.
 
 `watchEvents: "manual"` stops the volume's own mutations from publishing
@@ -261,7 +261,7 @@ arbitrary base:
   `FileSystem.layerNoop` uses for its `make*` members. A caller's
   defensive `Effect.catch` absorbs a typed fault and cannot absorb a
   defect. Lazy members take their own type (`Stream.die`, `Sink.die`).
-- `gate({ path?, when?, times? })` — a fault value that holds a matching
+- `makeGate({ path?, when?, times? })` — a fault value that holds a matching
   call (completes `arrived`, awaits `release`) and then runs the member it
   intercepts, for staging an interleaving with latches (#1617). The method
   is the fault map's key, so it composes with spies (they fire on arrival),
@@ -281,18 +281,18 @@ arbitrary base:
   `arrivedWhileHolding` means it ran before the release. `callsTo(path)`
   is the same count for one path, as the call spelled it; read it before
   and after an event for that event's share.
-- `interleave(run, { path?, when?, at?, nth?, times?, after? })` — a fault value that runs a
+- `makeInterleave(run, { path?, when?, at?, nth?, times?, after? })` — a fault value that runs a
   change of the test's own right before or right after a matching call, which
   itself always runs for real: the double for a path that becomes a link
   between a check and the use. `run` gets the unfaulted base, so it never
   triggers a fault, and through `layerFaulty` it works over the node adapter
   on a real directory. It needs no second fiber, which is what separates it
-  from `gate`; the two share one selection (`path`, `when`, `times` counted
+  from `makeGate`; the two share one selection (`path`, `when`, `times` counted
   per build), but `times` defaults to 1 here, and `nth` starts at a later
   matching call, counted per build too. A `run` that fails is a defect
   and `ran` counts completed runs, because a race that was never staged must
   not pass. `at: "after"` runs after a typed failure too.
-- `marker()` and `onEveryCall(interleave)` — "before the first call after this
+- `makeMarker()` and `onEveryCall(interleave)` — "before the first call after this
   point" (okfit's F14, which counted a dry run's calls across every member and
   swapped at the next one). `after: { marker, mark? }` matches only calls made
   once the marker has that many marks. With it one selection serves every

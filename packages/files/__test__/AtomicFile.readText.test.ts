@@ -27,7 +27,7 @@ const seeded = (content: Uint8Array) => MemoryFileSystem.layerWithPath({ [TARGET
 const swapBeforeRead = (
 	read: string,
 	swap: (fs: FileSystem.FileSystem) => Effect.Effect<void, PlatformError.PlatformError>,
-): MemoryFileSystem.Faults => ({ open: MemoryFileSystem.interleave(swap, { path: read }) });
+): MemoryFileSystem.Faults => ({ open: MemoryFileSystem.makeInterleave(swap, { path: read }) });
 
 describe("AtomicFile.readText", () => {
 	it.effect("keeps a leading BOM in the text and a rewrite is byte-identical", () => {

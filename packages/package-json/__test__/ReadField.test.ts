@@ -298,7 +298,7 @@ describe("PackageJsonFile.readField confineTo", () => {
 	);
 
 	it.effect("a directory swapped for a link between the check and the open is refused, never returned", () => {
-		const swap = MemoryFileSystem.interleave(
+		const swap = MemoryFileSystem.makeInterleave(
 			(fs) => fs.rename("/repo/plain", "/repo/was").pipe(Effect.andThen(fs.symlink("/outside", "/repo/plain"))),
 			{ path: "/repo/plain/package.json" },
 		);

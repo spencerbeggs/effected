@@ -147,7 +147,7 @@ describe("a confined read checks the file it opened", () => {
 	);
 
 	it.effect("unconfined, the true path is never asked for", () => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			yield* AtomicFile.readText(TARGET);
 			yield* AtomicFile.readBytes(TARGET, { maxBytes: 10 });
@@ -208,7 +208,7 @@ describe("a confined write checks the temp it opened", () => {
 		});
 
 		it.effect(`${name}: a directory that stays a link is refused before any content is written through it`, () => {
-			const link = MemoryFileSystem.interleave(
+			const link = MemoryFileSystem.makeInterleave(
 				(fs) => Effect.andThen(fs.rename("/root/sub", "/root/aside"), fs.symlink("/outside", "/root/sub")),
 				{ when: (paths) => paths.some((path) => path.startsWith("/root/sub/.effected-")) },
 			);
@@ -255,8 +255,8 @@ describe("a confined write checks the temp it opened", () => {
 describe("the opened file and the one at its path", () => {
 	/** `change` runs once the file is open, before anything asks for the file at the path, for the first `times` opens. */
 	const afterOpen = (change: (fs: FileSystem.FileSystem) => Effect.Effect<unknown, unknown>, times = 1) => {
-		const race = MemoryFileSystem.interleave(change, { at: "after", times });
-		const recorder = MemoryFileSystem.recorder();
+		const race = MemoryFileSystem.makeInterleave(change, { at: "after", times });
+		const recorder = MemoryFileSystem.makeRecorder();
 		return {
 			race,
 			opens: () => recorder.paths("open").length,
@@ -303,9 +303,9 @@ describe("the opened file and the one at its path", () => {
 		});
 
 		it.effect(`${name}: a replace that removes the file and then puts the new one there is read again`, () => {
-			const removed = MemoryFileSystem.interleave((fs) => fs.remove(TARGET), { at: "after" });
+			const removed = MemoryFileSystem.makeInterleave((fs) => fs.remove(TARGET), { at: "after" });
 			// The second attempt starts with the root's `realPath`.
-			const back = MemoryFileSystem.interleave((fs) => fs.writeFileString(TARGET, "saved"), { path: ROOT, nth: 2 });
+			const back = MemoryFileSystem.makeInterleave((fs) => fs.writeFileString(TARGET, "saved"), { path: ROOT, nth: 2 });
 			return Effect.gen(function* () {
 				assert.strictEqual(yield* read, "saved");
 				assert.strictEqual(removed.ran, 1);
@@ -361,7 +361,7 @@ describe("the opened file and the one at its path", () => {
 			["both are 0, which is no inode number", zero, zero],
 		] as const) {
 			it.effect(`${name}: refused as not comparable when ${what}, with no second attempt`, () => {
-				const recorder = MemoryFileSystem.recorder();
+				const recorder = MemoryFileSystem.makeRecorder();
 				return Effect.gen(function* () {
 					const error = yield* Effect.flip(read);
 					assert.strictEqual(recorder.paths("open").length, 1);
@@ -393,11 +393,11 @@ describe("the opened file and the one at its path", () => {
 
 	it.effect("under resolve, a link put there after the target resolved again is refused with no second open", () => {
 		// The comparison's `lstat` is the only one of the target, so the link appears after the second `realPath`.
-		const link = MemoryFileSystem.interleave(
+		const link = MemoryFileSystem.makeInterleave(
 			(fs) => Effect.andThen(fs.rename(TARGET, "/root/sub/b.md"), fs.symlink("b.md", TARGET)),
 			{ path: TARGET },
 		);
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			const error = yield* Effect.flip(AtomicFile.readText(TARGET, resolve));
 			assert.strictEqual(link.ran, 1);
@@ -420,7 +420,7 @@ describe("the opened file and the one at its path", () => {
 	});
 
 	it.effect("update hands its transform the new content of a file replaced during its read", () => {
-		const race = MemoryFileSystem.interleave(save, { at: "after", path: TARGET });
+		const race = MemoryFileSystem.makeInterleave(save, { at: "after", path: TARGET });
 		return Effect.gen(function* () {
 			const seen: Array<string> = [];
 			yield* AtomicFile.update(

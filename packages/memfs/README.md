@@ -367,12 +367,12 @@ A spy observes; it must not throw. A throw is not swallowed: on an `Effect`-retu
 
 ### Recording a call trace, on the volume or a real disk
 
-`MemoryFileSystem.recorder()` is a spy on every member that appends each call — its `method`, real `args`, and the path arguments as `paths` — to one trace. Its `spies` go wherever spies do: `options.spies` on a memory volume, or `MemoryFileSystem.layerSpied(spies)` / `makeSpied(base, spies)` over any other `FileSystem`, so the same assertions run against the real disk with real symlinks:
+`MemoryFileSystem.makeRecorder()` is a spy on every member that appends each call — its `method`, real `args`, and the path arguments as `paths` — to one trace. Its `spies` go wherever spies do: `options.spies` on a memory volume, or `MemoryFileSystem.layerSpied(spies)` / `makeSpied(base, spies)` over any other `FileSystem`, so the same assertions run against the real disk with real symlinks:
 
 ```ts
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 
-const recorder = MemoryFileSystem.recorder();
+const recorder = MemoryFileSystem.makeRecorder();
 const OnDisk = MemoryFileSystem.layerSpied(recorder.spies).pipe(Layer.provide(NodeFileSystem.layer));
 // or, on the volume: MemoryFileSystem.layerWith(seed, { spies: recorder.spies })
 
@@ -384,10 +384,10 @@ assert.notInclude(recorder.paths("stat", "lstat", "readFile", "readDirectory"), 
 
 ### Changing a path between two calls
 
-`MemoryFileSystem.interleave(run, options)` is a fault value that changes the filesystem right before one real call, or right after it with `at: "after"`, as another process could. It stages a file that becomes a link after it was checked:
+`MemoryFileSystem.makeInterleave(run, options)` is a fault value that changes the filesystem right before one real call, or right after it with `at: "after"`, as another process could. It stages a file that becomes a link after it was checked:
 
 ```ts
-const swap = MemoryFileSystem.interleave(
+const swap = MemoryFileSystem.makeInterleave(
   (fs) => fs.remove("/root/a.md").pipe(Effect.andThen(fs.symlink("/outside/a.md", "/root/a.md"))),
   { path: "/root/a.md" },
 );
@@ -402,8 +402,8 @@ const Volume = MemoryFileSystem.layerWith(
 When the change belongs after a phase of the program and you cannot name the call that comes next, arm it with a marker. `onEveryCall` registers it on every member, and it still runs once:
 
 ```ts
-const planned = MemoryFileSystem.marker();
-const swap = MemoryFileSystem.interleave(change, { after: { marker: planned } });
+const planned = MemoryFileSystem.makeMarker();
+const swap = MemoryFileSystem.makeInterleave(change, { after: { marker: planned } });
 const Volume = MemoryFileSystem.layerWith(seed, { faults: MemoryFileSystem.onEveryCall(swap) });
 // planned.mark() where the phase ends: the next call, whatever it is, meets the change.
 ```

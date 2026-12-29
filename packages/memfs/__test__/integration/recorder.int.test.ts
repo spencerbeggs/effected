@@ -48,7 +48,7 @@ const onDisk = (recorder: MemoryFileSystem.Recorder) =>
 
 describe("the recorder over NodeFileSystem", () => {
 	it.effect("records the paths a program touches on a real disk through a real symlink", () => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			yield* program(root, false).pipe(Effect.provide(onDisk(recorder)));
 			assert.deepStrictEqual(traced(recorder, root), [
@@ -62,7 +62,7 @@ describe("the recorder over NodeFileSystem", () => {
 	});
 
 	it.effect("positive control: a program that does read the secret shows it in the trace", () => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			yield* program(root, true).pipe(Effect.provide(onDisk(recorder)));
 			assert.deepStrictEqual(recorder.paths("readFile"), [`${root}/linked/index.ts`, `${root}/secret.txt`]);
@@ -70,8 +70,8 @@ describe("the recorder over NodeFileSystem", () => {
 	});
 
 	it.effect("the same program over a memory volume with the same tree records the same trace", () => {
-		const host = MemoryFileSystem.recorder();
-		const memory = MemoryFileSystem.recorder();
+		const host = MemoryFileSystem.makeRecorder();
+		const memory = MemoryFileSystem.makeRecorder();
 		const volume = "/fixture";
 		const Memory = MemoryFileSystem.layerWith(
 			{

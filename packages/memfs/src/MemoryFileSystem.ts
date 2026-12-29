@@ -14,9 +14,9 @@ import type * as PlatformError from "effect/PlatformError";
 import { dyingFileSystem } from "./internal/dying.js";
 import { ErrnoException, errnoError, nodeErrno } from "./internal/errno.js";
 import {
-	makeGate,
-	makeInterleave,
-	makeMarker,
+	makeGate as makeGateBody,
+	makeInterleave as makeInterleaveBody,
+	makeMarker as makeMarkerBody,
 	onEveryCall as onEveryCallBody,
 	wrapFaulty,
 	wrapFile as wrapFileBody,
@@ -31,7 +31,7 @@ import {
 	withFaults,
 	withPathStyle,
 } from "./internal/ports.js";
-import { makeRecorder, makeSpiesWith } from "./internal/recorder.js";
+import { makeRecorder as makeRecorderBody, makeSpiesWith } from "./internal/recorder.js";
 import { resolvePath } from "./internal/resolve.js";
 import { applyRoot, normalizeAbsolute, seedWith } from "./internal/seed.js";
 import { makeVolumeService } from "./internal/view.js";
@@ -921,7 +921,7 @@ export type Call = {
 export type OnCall = (method: FaultMethod, paths: ReadonlyArray<string>, args: ReadonlyArray<unknown>) => void;
 
 /**
- * Options for {@link MemoryFileSystem.recorder}.
+ * Options for {@link MemoryFileSystem.makeRecorder}.
  *
  * @public
  */
@@ -936,7 +936,7 @@ export interface RecorderOptions {
 
 /**
  * A call trace over a `FileSystem`, built by
- * {@link MemoryFileSystem.recorder}: a spy on every member that appends one
+ * {@link MemoryFileSystem.makeRecorder}: a spy on every member that appends one
  * {@link MemoryFileSystem.Call} per execution.
  *
  * @remarks
@@ -1043,7 +1043,7 @@ export interface TransientFault {
 }
 
 /**
- * A gated fault built with {@link MemoryFileSystem.gate}: usable as the fault
+ * A gated fault built with {@link MemoryFileSystem.makeGate}: usable as the fault
  * of any `Effect`-returning member, it holds each matching call until the
  * test opens it, then runs the real member.
  *
@@ -1110,7 +1110,7 @@ export interface Gate {
 	 * later call is, whether the gate then held it too or let it through. Read
 	 * it after `release` to prove that a second call did not start while the
 	 * first was parked: an empty list, which proves it only when the second
-	 * call ran before the release (see {@link MemoryFileSystem.gate}).
+	 * call ran before the release (see {@link MemoryFileSystem.makeGate}).
 	 *
 	 * It records calls, not callers: code that calls the gated member several
 	 * times adds an entry for each call that arrives while another is held, so
@@ -1120,7 +1120,7 @@ export interface Gate {
 }
 
 /**
- * Options for {@link MemoryFileSystem.gate}. A call is held only when it
+ * Options for {@link MemoryFileSystem.makeGate}. A call is held only when it
  * matches every option given.
  *
  * @public
@@ -1151,7 +1151,7 @@ export interface GateOptions {
  * An interleaved change: a fault value that never fails or replaces a call, but
  * changes the filesystem right before or right after it, as another process
  * could between two calls of the code under test. Built by
- * {@link MemoryFileSystem.interleave}.
+ * {@link MemoryFileSystem.makeInterleave}.
  *
  * @public
  */
@@ -1180,7 +1180,7 @@ export interface Interleave {
 }
 
 /**
- * Options for {@link MemoryFileSystem.interleave}. The change runs beside a
+ * Options for {@link MemoryFileSystem.makeInterleave}. The change runs beside a
  * call that matches every option given.
  *
  * @public
@@ -1227,8 +1227,8 @@ export interface InterleaveOptions {
 
 /**
  * A point in a program a test can name, to arm a
- * {@link MemoryFileSystem.interleave} there. Built by
- * {@link MemoryFileSystem.marker}.
+ * {@link MemoryFileSystem.makeInterleave} there. Built by
+ * {@link MemoryFileSystem.makeMarker}.
  *
  * @public
  */
@@ -1605,7 +1605,7 @@ export const layerFaulty = (
  *
  * @param base - The filesystem to observe; any implementation works.
  * @param spies - The observers, typically a
- *   {@link MemoryFileSystem.recorder}'s `spies`.
+ *   {@link MemoryFileSystem.makeRecorder}'s `spies`.
  *
  * @public
  */
@@ -1641,14 +1641,14 @@ export const makeSpied = (base: FileSystem.FileSystem, spies: Spies): FileSystem
  * import { MemoryFileSystem } from "@effected/memfs";
  * import { Layer } from "effect";
  *
- * const recorder = MemoryFileSystem.recorder();
+ * const recorder = MemoryFileSystem.makeRecorder();
  * const Recorded = MemoryFileSystem.layerSpied(recorder.spies).pipe(Layer.provide(NodeFileSystem.layer));
  * // after the program runs under Recorded:
  * // recorder.paths("stat", "lstat", "readFile", "readDirectory") lists what it touched
  * ```
  *
  * @param spies - The observers, typically a
- *   {@link MemoryFileSystem.recorder}'s `spies`.
+ *   {@link MemoryFileSystem.makeRecorder}'s `spies`.
  *
  * @public
  */
@@ -1682,7 +1682,7 @@ export const layerSpied = (spies: Spies): Layer.Layer<FileSystem.FileSystem, nev
  * import { Effect, FileSystem } from "effect";
  *
  * it.effect("never reads the secret", () => {
- *   const recorder = MemoryFileSystem.recorder();
+ *   const recorder = MemoryFileSystem.makeRecorder();
  *   return Effect.gen(function* () {
  *     const fs = yield* FileSystem.FileSystem;
  *     yield* fs.readFileString("/repo/a.txt");
@@ -1700,21 +1700,21 @@ export const layerSpied = (spies: Spies): Layer.Layer<FileSystem.FileSystem, nev
  *
  * @public
  */
-export const recorder = (options?: RecorderOptions): Recorder => makeRecorder(options);
+export const makeRecorder = (options?: RecorderOptions): Recorder => makeRecorderBody(options);
 
 /**
  * A spy on every `FileSystem` member, each running one `onCall` callback
  * with the member's name, its path arguments and its raw arguments.
  *
  * @remarks
- * The uniform-hook counterpart of {@link MemoryFileSystem.recorder}: where
+ * The uniform-hook counterpart of {@link MemoryFileSystem.makeRecorder}: where
  * the recorder keeps a trace, this runs code at each call — typically to
  * change the disk at a chosen call. The member list and the path
  * extraction are the recorder's own, so `paths` is exactly what a
  * {@link MemoryFileSystem.Call} would record and no member is missed. Hand
  * the result to `options.spies`, {@link MemoryFileSystem.makeSpied} or
  * {@link MemoryFileSystem.layerSpied}. To both hook and record, pass
- * `{ onCall }` to {@link MemoryFileSystem.recorder} instead.
+ * `{ onCall }` to {@link MemoryFileSystem.makeRecorder} instead.
  *
  * @example
  * ```ts
@@ -1869,7 +1869,7 @@ export const failTimes = (times: number, error: PlatformError.PlatformError): Tr
  * writes the volume for real. See {@link MemoryFileSystem.Gate}.
  *
  * It composes with the rest of the fault model: a spy on the same member
- * (`options.spies`, a {@link MemoryFileSystem.recorder}) observes the call
+ * (`options.spies`, a {@link MemoryFileSystem.makeRecorder}) observes the call
  * when it arrives, before it is held; a gate on a derived member
  * (`readFileString`) runs, once released, through the core member and any
  * fault on it (`readFile`); and a gate on a core member holds its derived
@@ -1901,7 +1901,7 @@ export const failTimes = (times: number, error: PlatformError.PlatformError): Tr
  * import { Deferred, Effect, Fiber, FileSystem, Semaphore } from "effect";
  *
  * it.effect("a read parked at the gate has not finished", () => {
- *   const gate = MemoryFileSystem.gate({ path: "/a.txt" });
+ *   const gate = MemoryFileSystem.makeGate({ path: "/a.txt" });
  *   return Effect.gen(function* () {
  *     const fs = yield* FileSystem.FileSystem;
  *     const read = yield* Effect.forkChild(fs.readFileString("/a.txt"));
@@ -1913,7 +1913,7 @@ export const failTimes = (times: number, error: PlatformError.PlatformError): Tr
  * });
  *
  * it.effect("two lookups never overlap", () => {
- *   const gate = MemoryFileSystem.gate({ times: 1 });
+ *   const gate = MemoryFileSystem.makeGate({ times: 1 });
  *   return Effect.gen(function* () {
  *     const fs = yield* FileSystem.FileSystem;
  *     const lock = yield* Semaphore.make(1);
@@ -1936,7 +1936,7 @@ export const failTimes = (times: number, error: PlatformError.PlatformError): Tr
  *
  * @public
  */
-export const gate = (options?: GateOptions): Gate => makeGate(options);
+export const makeGate = (options?: GateOptions): Gate => makeGateBody(options);
 
 /**
  * A change that lands between two filesystem calls: the double for "this
@@ -1952,7 +1952,7 @@ export const gate = (options?: GateOptions): Gate => makeGate(options);
  * intercepted; over a real directory it can use that or the host's own `fs`.
  *
  * It runs once unless `times` says otherwise, and it needs no second fiber.
- * Reach for {@link MemoryFileSystem.gate} instead when the code under test
+ * Reach for {@link MemoryFileSystem.makeGate} instead when the code under test
  * runs concurrently with itself and the test must hold a call open.
  *
  * Assert `ran` at the end. Without it, a test whose path or member never
@@ -1975,7 +1975,7 @@ export const gate = (options?: GateOptions): Gate => makeGate(options);
  * import { Effect, FileSystem } from "effect";
  *
  * it.effect("a link swapped in after the check is what gets read", () => {
- *   const swap = MemoryFileSystem.interleave(
+ *   const swap = MemoryFileSystem.makeInterleave(
  *     (fs) => fs.remove("/root/a.md").pipe(Effect.andThen(fs.symlink("/outside/a.md", "/root/a.md"))),
  *     { path: "/root/a.md" },
  *   );
@@ -1998,13 +1998,13 @@ export const gate = (options?: GateOptions): Gate => makeGate(options);
  *
  * @public
  */
-export const interleave = (
+export const makeInterleave = (
 	run: (fs: FileSystem.FileSystem) => Effect.Effect<unknown, unknown>,
 	options?: InterleaveOptions,
-): Interleave => makeInterleave(run, options);
+): Interleave => makeInterleaveBody(run, options);
 
 /**
- * A marker that arms an {@link MemoryFileSystem.interleave} from a point in the
+ * A marker that arms an {@link MemoryFileSystem.makeInterleave} from a point in the
  * program, for a change that belongs after a phase and not beside a call the
  * test can name.
  *
@@ -2024,8 +2024,8 @@ export const interleave = (
  * import { Effect, FileSystem } from "effect";
  *
  * it.effect("a file removed right after the plan is not found by the first call that acts on it", () => {
- *   const planned = MemoryFileSystem.marker();
- *   const gone = MemoryFileSystem.interleave((fs) => fs.remove("/a.md"), { after: { marker: planned } });
+ *   const planned = MemoryFileSystem.makeMarker();
+ *   const gone = MemoryFileSystem.makeInterleave((fs) => fs.remove("/a.md"), { after: { marker: planned } });
  *   return Effect.gen(function* () {
  *     const fs = yield* FileSystem.FileSystem;
  *     assert.isTrue(yield* fs.exists("/a.md")); // the plan
@@ -2043,10 +2043,10 @@ export const interleave = (
  *
  * @public
  */
-export const marker = (): Marker => makeMarker();
+export const makeMarker = (): Marker => makeMarkerBody();
 
 /**
- * A fault map with one {@link MemoryFileSystem.interleave} on every member
+ * A fault map with one {@link MemoryFileSystem.makeInterleave} on every member
  * that answers an `Effect`, for a change that must land beside the next call
  * whatever it is.
  *
@@ -2362,7 +2362,7 @@ export const layer: Layer.Layer<FileSystem.FileSystem | Volume> = Layer.effectCo
  * the program probes and deletes. To allow some members and forbid the
  * rest, use a memory volume and fault the forbidden ones with
  * {@link MemoryFileSystem.die}; to see what a program did touch, record it
- * with {@link MemoryFileSystem.recorder}.
+ * with {@link MemoryFileSystem.makeRecorder}.
  *
  * A plain layer value, not a factory: it holds no state, so one value
  * serves every test. It provides `FileSystem` alone, no

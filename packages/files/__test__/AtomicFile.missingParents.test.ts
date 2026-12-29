@@ -94,7 +94,7 @@ describe("checkConfined, missingParents", () => {
 	);
 
 	it.effect("the walk stops at the first missing directory", () => {
-		const recorder = MemoryFileSystem.recorder();
+		const recorder = MemoryFileSystem.makeRecorder();
 		return Effect.gen(function* () {
 			yield* AtomicFile.checkConfined("/root/sub/x/y/new.md", options);
 			assert.deepStrictEqual(

@@ -88,7 +88,7 @@ const trackerOf = (gate: MemoryFileSystem.Gate): GateTracker => {
 	return tracker;
 };
 
-/** The gate `MemoryFileSystem.gate` returns; throws on an invalid `times`. */
+/** The gate `MemoryFileSystem.makeGate` returns; throws on an invalid `times`. */
 export const makeGate = (options?: MemoryFileSystem.GateOptions): MemoryFileSystem.Gate => {
 	const times = options?.times;
 	assertTimes("gate", times);
@@ -128,7 +128,7 @@ const runsOf = (interleave: MemoryFileSystem.Interleave): { count: number } => {
 	return runs;
 };
 
-/** The change `MemoryFileSystem.interleave` returns; throws on an invalid `times`. */
+/** The change `MemoryFileSystem.makeInterleave` returns; throws on an invalid `times`. */
 export const makeInterleave = (
 	run: MemoryFileSystem.Interleave["run"],
 	options?: MemoryFileSystem.InterleaveOptions,
@@ -158,7 +158,7 @@ export const makeInterleave = (
 	return interleave;
 };
 
-/** The marker `MemoryFileSystem.marker` returns. */
+/** The marker `MemoryFileSystem.makeMarker` returns. */
 export const makeMarker = (): MemoryFileSystem.Marker => {
 	let marks = 0;
 	return {
