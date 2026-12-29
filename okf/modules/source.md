@@ -30,10 +30,10 @@ sources:
     title: "LSP 3.17 Position: zero-based, UTF-16 by default, line endings \\n, \\r\\n and \\r"
 generated:
   by: "claude-code/sonnet-5.6"
-  at: 2026-12-29T16:46:57Z
+  at: 2026-12-29T17:03:30Z
 x-okfit-integrity:
   generated:
-    body: 24f0687dbcbe16c0
+    body: 5f47a60e61a45b18
 ---
 
 # @effected/source
@@ -255,7 +255,7 @@ differential run of every string of up to five characters over
 
 | Producer | Base | Line breaks | Offset at the `\n` of a `\r\n` | Out-of-range offset | `LineIndex` mapping |
 | --- | --- | --- | --- | --- | --- |
-| `Jsonc.ParseErrorDetail` (`Jsonc.ts` `lineChar`) | 0 | `\n`, `\r\n`, `\r`, U+2028, U+2029 | next line, `character: -1` | unclamped (`character` past the line, or negative) | `{ lineBreaks: "unicode" }` then `positionAt` |
+| `JsoncParseErrorDetail` (`Jsonc.ts` `lineChar`) | 0 | `\n`, `\r\n`, `\r`, U+2028, U+2029 | next line, `character: -1` | unclamped (`character` past the line, or negative) | `{ lineBreaks: "unicode" }` then `positionAt` |
 | `YamlDiagnostic` (`YamlDiagnostic.ts` `lineChar`) | 0 | `\n`, `\r\n`, `\r`, U+2028, U+2029 | next line, `-1` | unclamped | `{ lineBreaks: "unicode" }` then `positionAt` |
 | `YamlToken` (`YamlToken.ts` `promoteAll`) | 0 | `\n` only (`\r` of a `\r\n` stays on its line; bare `\r` is not a break) | not reached: no token starts there | n/a | `{ lineBreaks: "lf" }` then `positionAt` |
 | yaml lint lines (`YamlLint.ts` `buildLines`) | 0 | `\n` only; a `\r` before `\n` is stripped from the line's text | n/a | n/a | `"lf"`: `lineText(n)` for `n < lineCount - 1` when the text ends in `\n`, else every line; the empty text has none |

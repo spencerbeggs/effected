@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T15:03:58Z
+  at: 2026-12-29T17:03:30Z
 x-okfit-integrity:
   generated:
-    body: 5d462e2c4594eb4e
+    body: e47edfeb54cf203f
 ---
 
 # semver
@@ -47,7 +47,7 @@ There is deliberately **no `SemVer.diff`**: `VersionDiff`'s fields reference `Se
 
 ## Prerelease matching
 
-`Range.test` applies node-semver's default rule: a prerelease version satisfies a comparator set only when some comparator in it carries a prerelease on the same `major.minor.patch`, so `^1.2.3` never matches `1.2.4-alpha`. `includePrerelease` lifts that rule, and it is a **parse** option — `Range.parse(input, { includePrerelease: true })`, `Range.parseResult`, `Range.writtenSets` and the cache's `resolveString` take a `Range.RangeOptions` bag — because node-semver and core apply it while desugaring, not only while matching: a wildcard floor is lowered to its first prerelease (`^1.2` → `>=1.2.0-0 <2.0.0-0`, `*` → `>=0.0.0-0`, `1.2.3 - 2` → `>=1.2.3-0 <3.0.0-0`) while a literal full floor keeps its release form (`>=1.2.0` stays `>=1.2.0` and still rejects `1.2.0-alpha`). The kit stores desugared comparators, so that distinction is gone after parsing; a match-time flag could only drop the tuple rule and would disagree with core on every partial floor.
+A range's `test` method applies node-semver's default rule: a prerelease version satisfies a comparator set only when some comparator in it carries a prerelease on the same `major.minor.patch`, so `^1.2.3` never matches `1.2.4-alpha`. `includePrerelease` lifts that rule, and it is a **parse** option — `Range.parse(input, { includePrerelease: true })`, `Range.parseResult`, `Range.writtenSets` and the cache's `resolveString` take a `Range.RangeOptions` bag — because node-semver and core apply it while desugaring, not only while matching: a wildcard floor is lowered to its first prerelease (`^1.2` → `>=1.2.0-0 <2.0.0-0`, `*` → `>=0.0.0-0`, `1.2.3 - 2` → `>=1.2.3-0 <3.0.0-0`) while a literal full floor keeps its release form (`>=1.2.0` stays `>=1.2.0` and still rejects `1.2.0-alpha`). The kit stores desugared comparators, so that distinction is gone after parsing; a match-time flag could only drop the tuple rule and would disagree with core on every partial floor.
 
 The parsed `Range` therefore records the choice in an `includePrerelease` schema field (constructor and decoding default `false`, so `Range.Range.make({ sets })` and a serialized `{ sets }` keep meaning the default rule), and every matcher — `test`, `filter`, `satisfies`, `maxSatisfying`, `minSatisfying`, the `VersionCache` lookups — reads it from the value rather than taking the option again. Two ranges with the same sets but different flags are not `Equal`, a prerelease-including range is never `isSubset` of a default one, and `union`, `intersect` and `simplify` carry `self`'s flag. The one lossy path is `Range.FromString`: the string form has no syntax for the flag, so decoding always yields the default rule and only the struct form round-trips it.
 

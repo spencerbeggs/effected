@@ -71,6 +71,7 @@
 * Updated package-json
 * Updated Sync-primitive policy
 * Updated The sync form is named `*Result`, never `*Sync`
+* Added Converting five leaf packages cut a one-member bundle under rolldown, raised it at the root under esbuild, and needed one fix round
 
 ## 2026-12-28
 

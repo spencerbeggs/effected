@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: "@effected/jsonc evaluated against core Jsonc"
-description: "Keep @effected/jsonc as it is, because core's effect/encoding/Jsonc only reads a value and has no editing, formatting, node tree or fingerprint; the price is 3.5 times the code and 3 times the reading time, and the kit has a defect with U+2028 and U+2029 in a string: it refuses to read them, and an edit after one can corrupt the file."
+description: "Keep @effected/jsonc as it is, because core's effect/encoding/Jsonc only reads a value and has no editing, formatting, node tree or fingerprint; the price is 3.5 times the code and 3 times the reading time, and the three defects the comparison found, U+2028 and U+2029 refused in a string, a corrupted edit after one, and white space JSON does not allow, are fixed."
 status: stable
 tags:
   - architecture
@@ -23,10 +23,10 @@ sources:
     resource: ../../packages/jsonc/src/JsoncFormat.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T04:41:04Z
+  at: 2026-12-29T17:03:30Z
 x-okfit-integrity:
   generated:
-    body: 019173fa9dbbb435
+    body: 3d14e5fd4606867a
   verified:
     by: human:spencer
     at: 2026-12-29T05:17:47Z
@@ -65,9 +65,9 @@ to core in this rewrite. The defects found are fixed when the package that holds
 them converts, test first and in commits apart from the conversion.
 
 The kit package costs about 3.5 times the code of core's module and takes about 3
-times as long to read a file, and every program that bundles it pays. It also has a
-defect that can corrupt a file it edits, listed under [Defects found in the kit
-package](#defects-found-in-the-kit-package).
+times as long to read a file, and every program that bundles it pays. The comparison
+also found a defect that could corrupt a file it edits. That one and two others are
+fixed, as [Defects found in the kit package](#defects-found-in-the-kit-package) says.
 
 ## What each one offers
 
@@ -371,6 +371,18 @@ accept the files they accept now.
 
 ## Defects found in the kit package
 
+**All three are fixed**, each in a commit of its own and with its own entry in the
+upgrade ledger. The descriptions, the scripts and every output in this document are
+of the kit as it was compared, before the fixes and under the names it exported then.
+
+| Defect | Commit | Ledger entry |
+| --- | --- | --- |
+| 1 | `fix(jsonc): read U+2028 and U+2029 inside a string as JSON does` | `0074` |
+| 2 | `fix(jsonc): keep an edit correct beside U+2028 and U+2029` | `0075` |
+| 3 | `fix(jsonc)!: refuse white space JSON does not allow between tokens` | `0076` |
+
+One case is [open](#open-where-a-line-comment-ends).
+
 1. **Valid JSON with a raw U+2028 or U+2029 in a string is refused.** JSON allows
    both characters there, and `JSON.stringify` writes them unescaped, so the kit
    cannot read back its own output. The scanner treats them as line breaks.
@@ -481,6 +493,18 @@ U+2029 gives the same results: true
 
 The probe that shows the third is quoted in the
 [toml evaluation](toml-against-core-toml.md#refusals-found-in-the-kit-package).
+
+### Open: where a line comment ends
+
+In the kit a `//` comment ends at U+2028 or U+2029. Since the third fix that
+character is then refused, because it stands between tokens. Core lets the comment run
+on to the next line feed or carriage return. So the kit refuses a file whose `//`
+comment holds one of the two characters, where core accepts it if the rest is valid.
+
+The outcomes ruled for the three defects do not cover comments, and the owner has not
+ruled on this case. The kit refuses for now. Letting the comment run on would accept
+those files, and would also move text after the character, which the kit had read as
+members, into the comment without an error.
 
 ## Alternatives rejected
 

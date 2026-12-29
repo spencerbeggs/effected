@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T16:03:22Z
+  at: 2026-12-29T17:03:30Z
 x-okfit-integrity:
   generated:
-    body: 11381ca4cc747ff9
+    body: 8b65b464aedfdb6e
 ---
 
 # glob
@@ -33,7 +33,7 @@ The minimatch files keep minimatch 10.2.5's regexp-and-`AST` shape and take 11's
 
 ## Module layout
 
-Three concept modules plus the vendored engine: `GlobPattern.ts` (the compiles, the escapes, the codec and the error), `GlobSet.ts` (multi-pattern include/exclude sets) and `Wildcard.ts` (the wildcard-only matcher, which does not touch the engine). The package has [the module shape](../conventions/module-shape.md): `src/index.ts` is one `export * as X` line for each module, and the manifest publishes each at its own subpath and closes `./internal/*`. The pattern class and its options sit in `internal/pattern.ts`, re-exported by `GlobPattern.ts`: both facade modules build a pattern round an engine they already compiled, which only code beside the class's private fields can do, and `patternWithEngine` is that code. `internal/` also holds the vendored engine plus `limits.ts` (the zero-dependency leaf holding every numeric cap and the raw guard signal) and `types.ts` (an engine leaf that breaks the upstream AST/index type cycle `noImportCycles` forbids). The split is a cycle firewall: the engine throws raw guard records at compile time and never imports the facade, and only the two facade modules materialize them into the typed error. `internal/pattern.ts` is not part of the engine: it imports the engine, and the engine never imports it. `internal/pattern.ts` is not part of the engine: it imports the engine, and the engine never imports it.
+Three concept modules plus the vendored engine: `GlobPattern.ts` (the compiles, the escapes, the codec and the error), `GlobSet.ts` (multi-pattern include/exclude sets) and `Wildcard.ts` (the wildcard-only matcher, which does not touch the engine). The package has [the module shape](../conventions/module-shape.md): `src/index.ts` is one `export * as X` line for each module, and the manifest publishes each at its own subpath and closes `./internal/*`. The pattern class and its options sit in `internal/pattern.ts`, re-exported by `GlobPattern.ts`: both facade modules build a pattern round an engine they already compiled, which only code beside the class's private fields can do, and `patternWithEngine` is that code. `internal/` also holds the vendored engine plus `limits.ts` (the zero-dependency leaf holding every numeric cap and the raw guard signal) and `types.ts` (an engine leaf that breaks the upstream AST/index type cycle `noImportCycles` forbids). The split is a cycle firewall: the engine throws raw guard records at compile time and never imports the facade, and only the two facade modules materialize them into the typed error. `internal/pattern.ts` is not part of the engine: it imports the engine, and the engine never imports it.
 
 ## GlobPattern
 

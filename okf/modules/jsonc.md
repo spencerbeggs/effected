@@ -17,10 +17,10 @@ sources:
     title: "jsonc: a lenient JsoncFingerprint canonicalization mode (bigint, undefined, toJSON)"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T16:46:57Z
+  at: 2026-12-29T17:03:30Z
 x-okfit-integrity:
   generated:
-    body: 1c6de17e30f78e2e
+    body: d304c3b63bce0eea
 ---
 
 # jsonc
@@ -96,7 +96,7 @@ Tree construction is validation-free: a naive `parseTree` is exponential in nest
 
 ## Equal and Hash semantics
 
-The AST nodes use plain `Schema.Class` structural equality with no custom `[Equal.symbol]`, load-bearing for the visitor and token tests. `Jsonc.equals`/`equalsValue` implement the *semantic* equality — comment- and format-ignoring, key-order-independent for objects, order-sensitive for arrays — a different relation, so they stay explicit functions rather than overriding structural equality. If a node ever customizes equality it must override `[Hash.symbol]` too, since `Equal.equals` fast-paths on hash mismatch.
+The AST nodes use plain `Schema.Class` structural equality with no custom equality, load-bearing for the visitor and token tests. `Jsonc.equals`/`equalsValue` implement the *semantic* equality — comment- and format-ignoring, key-order-independent for objects, order-sensitive for arrays — a different relation, so they stay explicit functions rather than overriding structural equality. If a node ever customizes equality it must implement `Hash` too, since `Equal.equals` fast-paths on hash mismatch, and write both methods under their [literal keys](../conventions/module-shape.md#no-computed-member-keys).
 
 ## jsonc/yaml parity convention
 
