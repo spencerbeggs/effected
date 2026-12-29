@@ -149,7 +149,7 @@ describe("Range.writtenSetsResult against node-semver", () => {
 	);
 });
 
-describe("Range.isAny against node-semver", () => {
+describe("Range.Range.isAny against node-semver", () => {
 	for (const [input, includePrerelease] of CASES) {
 		it(`${label(input, includePrerelease)} is node-semver's range === "", and agrees with the written sets`, () => {
 			const expected = node(input, includePrerelease).range === "";

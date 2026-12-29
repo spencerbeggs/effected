@@ -193,7 +193,9 @@ describe("MessageDigest.digest defects", () => {
 					if (Exit.isFailure(exit)) {
 						assert.isTrue(Cause.hasDies(exit.cause));
 						assert.isFalse(Cause.hasFails(exit.cause));
-						assert.include(Cause.pretty(exit.cause), `unsupported algorithm ${JSON.stringify(name)}`);
+						const defect = Cause.squash(exit.cause);
+						assert.instanceOf(defect, Error);
+						assert.strictEqual((defect as Error).message, `Hash.digest: unsupported algorithm ${JSON.stringify(name)}`);
 					} else {
 						assert.fail(`expected a defect for ${name}, but the digest succeeded`);
 					}

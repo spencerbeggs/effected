@@ -8,7 +8,7 @@ import * as GlobPattern from "../src/GlobPattern.js";
 const compiled = (source: string, options?: GlobPattern.GlobPatternOptions): GlobPattern.GlobPattern =>
 	Result.getOrThrow(GlobPattern.compileResult(source, options));
 
-describe("GlobPattern.options", () => {
+describe("GlobPattern.GlobPattern.options", () => {
 	it.effect("is the options instance the pattern was compiled with", () =>
 		Effect.gen(function* () {
 			const options = GlobPattern.GlobPatternOptions.make({ dot: true, nocase: true });
@@ -27,7 +27,7 @@ describe("GlobPattern.options", () => {
 	});
 });
 
-describe("GlobPattern.key", () => {
+describe("GlobPattern.GlobPattern.key", () => {
 	it("is the source and the kept options, as JSON", () => {
 		assert.strictEqual(compiled("src/*.ts").key, '["src/*.ts",{}]');
 		assert.strictEqual(

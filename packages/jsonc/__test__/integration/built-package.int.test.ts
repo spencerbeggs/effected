@@ -126,7 +126,21 @@ describe("the built package", () => {
 		assert.match(fromRoot, /options: .* => JsoncEdit\.FormattingOptions;/);
 		assert.match(fromRoot, /place: .*<JsoncNode\.Path>;/);
 		assert.match(fromRoot, /canonical: .*<string, JsoncFingerprint\.JsoncCanonicalizeError, never>/);
-		assert.match(fromRoot, /readonly code: Jsonc\.ParseErrorCode;/);
+		// The compiler writes the `JsoncVisitor.Event` union out member by member.
+		const events = /events: \(text: string\) => .*Stream<(\{[\s\S]*?\}), never, never>;/.exec(fromRoot)?.[1] ?? "";
+		assert.deepStrictEqual([...events.matchAll(/readonly _tag: "(\w+)";/g)].map((match) => match[1]).sort(), [
+			"ArrayBegin",
+			"ArrayEnd",
+			"Comment",
+			"Error",
+			"LiteralValue",
+			"ObjectBegin",
+			"ObjectEnd",
+			"ObjectProperty",
+			"Separator",
+		]);
+		assert.match(events, /readonly code: Jsonc\.ParseErrorCode;/);
+		assert.match(events, /readonly path: JsoncNode\.Path;/);
 		assert.match(fromRoot, /node: typeof JsoncNode\.JsoncNode;/);
 		assert.match(fromRoot, /edit: typeof JsoncEdit\.JsoncEdit;/);
 		assert.match(fromModule, /import\("@effected\/jsonc\/JsoncNode"\)\.JsoncNode>/);

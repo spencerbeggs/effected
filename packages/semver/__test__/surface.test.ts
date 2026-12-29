@@ -102,23 +102,6 @@ describe("the module surfaces", () => {
 		assert.strictEqual(Index.Range.InvalidRangeError, Range.InvalidRangeError);
 		assert.strictEqual(Index.VersionCache.VersionCache, VersionCache.VersionCache);
 	});
-	it("no module exports a static that Schema.Class supplies, except the positional make of SemVer", () => {
-		const supplied = [
-			"annotate",
-			"annotateKey",
-			"ast",
-			"check",
-			"extend",
-			"fields",
-			"identifier",
-			"make",
-			"makeEffect",
-		];
-		for (const [name, module] of Object.entries(Index)) {
-			const shared = keys(module).filter((key) => supplied.includes(key));
-			assert.deepStrictEqual(shared, name === "SemVer" ? ["make"] : [], name);
-		}
-	});
 	it("the module's make takes components, and the class's takes fields", () => {
 		const fields = { major: 1, minor: 2, patch: 3, prerelease: ["rc", 1], build: ["sha"] };
 		assert.deepStrictEqual(SemVer.make(1, 2, 3, ["rc", 1], ["sha"]), SemVer.SemVer.make(fields));

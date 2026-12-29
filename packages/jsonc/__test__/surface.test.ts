@@ -85,11 +85,21 @@ describe("the module surfaces", () => {
 		assert.strictEqual(Index.JsoncFormat.JsoncModificationError, JsoncFormat.JsoncModificationError);
 		assert.strictEqual(Index.JsoncNode.JsoncNode, JsoncNode.JsoncNode);
 	});
-	it("no class carries a static of its own: each one is an export of the module", () => {
+	it("no Schema.Class carries a static of its own: each one is an export of the module", () => {
 		const own = (cls: object): ReadonlyArray<string> =>
 			Object.getOwnPropertyNames(cls).filter((name) => !["length", "name", "prototype"].includes(name));
-		assert.deepStrictEqual(own(JsoncEdit.JsoncEdit), []);
-		assert.deepStrictEqual(own(JsoncNode.JsoncNode), []);
+		const classes = {
+			CanonicalizeOptions: JsoncFingerprint.CanonicalizeOptions,
+			FormattingOptions: JsoncEdit.FormattingOptions,
+			HashTextOptions: JsoncFingerprint.HashTextOptions,
+			JsoncEdit: JsoncEdit.JsoncEdit,
+			JsoncNode: JsoncNode.JsoncNode,
+			ParseErrorDetail: Jsonc.ParseErrorDetail,
+			ParseOptions: Jsonc.ParseOptions,
+			Range: JsoncEdit.Range,
+			StringifyOptions: Jsonc.StringifyOptions,
+		};
+		for (const [name, cls] of Object.entries(classes)) assert.deepStrictEqual(own(cls), [], name);
 		// The control: a class that declares one shows it.
 		assert.deepStrictEqual(
 			own(

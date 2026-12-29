@@ -530,9 +530,18 @@ describe("bundle reachability", () => {
 		// `BlobStore` service class: a bundler keeps a class's statics with the class, so the former
 		// `BlobStore.layerS3` put SigV4 in every bundle that named the tag. Checked on the import graph:
 		// the module that imports SigV4 must be one that nothing but the S3 backend's users reach.
+		//
+		// The bare root counts as well: `@effected/crypto` lists SigV4 among its modules.
+		const importsSigV4 = (source: string): boolean =>
+			runtimeSpecifiers(source).some(
+				(specifier) => specifier === "@effected/crypto" || specifier === "@effected/crypto/SigV4",
+			);
+		assert.isTrue(importsSigV4('import * as SigV4 from "@effected/crypto/SigV4";'), "control: the subpath is caught");
+		assert.isTrue(importsSigV4('import { SigV4 } from "@effected/crypto";'), "control: the bare root is caught");
+		assert.isFalse(importsSigV4('import * as Hmac from "@effected/crypto/Hmac";'), "control: a sibling module is not");
 		const importers = (readdirSync(SRC, { recursive: true }) as Array<string>)
 			.filter((file) => file.endsWith(".ts"))
-			.filter((file) => runtimeSpecifiers(readFileSync(resolve(SRC, file), "utf8")).includes("@effected/crypto/SigV4"))
+			.filter((file) => importsSigV4(readFileSync(resolve(SRC, file), "utf8")))
 			.map((file) => file.split("\\").join("/"))
 			.sort();
 		assert.deepStrictEqual(importers, ["BlobStore.s3.ts"], "positive control: the walker sees the S3 module's import");

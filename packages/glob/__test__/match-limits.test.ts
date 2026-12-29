@@ -1,5 +1,5 @@
 // The bounds on matching: the maxGlobstarRecursion ceiling and the stack
-// overflow answer in GlobPattern.matches (#1242), and braceExpandMax as the
+// overflow answer of a pattern's `matches` (#1242), and braceExpandMax as the
 // caller's lever against a hostile brace pattern (#1241).
 
 import { assert, describe, it } from "@effect/vitest";
@@ -45,7 +45,7 @@ describe("maxGlobstarRecursion ceiling", () => {
 	);
 });
 
-describe("GlobPattern.matches under a stack overflow", () => {
+describe("GlobPattern.GlobPattern.matches under a stack overflow", () => {
 	// Call matches at ever deeper points of the caller's own stack until the
 	// caller itself overflows. Near the end the engine runs out of stack before
 	// the caller does; matches must answer there, not throw.

@@ -217,10 +217,10 @@ describe("SemVer", () => {
 						assert.fail(`expected bump.prerelease(${JSON.stringify(id)}) to throw`);
 					} catch (e) {
 						assert.instanceOf(e, Error);
-						const message = (e as Error).message;
-						assert.include(message, "malformed prerelease identifier");
-						assert.include(message, JSON.stringify(id));
-						assert.notInclude(message, "MAX_SAFE_INTEGER");
+						assert.strictEqual(
+							(e as Error).message,
+							`SemVerBump.prerelease: malformed prerelease identifier ${JSON.stringify(id)} — expected a non-empty [0-9A-Za-z-] identifier whose numeric form has no leading zeros`,
+						);
 					}
 				}
 			}
@@ -243,38 +243,49 @@ describe("SemVer", () => {
 	describe("bump overflow", () => {
 		const MAX = Number.MAX_SAFE_INTEGER;
 
+		/** The whole message `bump` throws: `assert.throws` compares a string as a substring. */
+		const thrownMessage = (bump: () => SemVer.SemVer): string => {
+			try {
+				bump();
+			} catch (e) {
+				assert.instanceOf(e, Error);
+				return (e as Error).message;
+			}
+			return assert.fail("expected the bump to throw");
+		};
+
 		it("major throws an invariant error naming the component and the cap", () => {
-			assert.throws(
-				() => SemVer.make(MAX, 0, 0).bump.major(),
-				new RegExp(`SemVerBump invariant violated: bumping "major".*${MAX}`),
+			assert.strictEqual(
+				thrownMessage(() => SemVer.make(MAX, 0, 0).bump.major()),
+				'SemVerBump invariant violated: bumping "major" would exceed Number.MAX_SAFE_INTEGER (9007199254740991)',
 			);
 		});
 
 		it("minor throws an invariant error naming the component and the cap", () => {
-			assert.throws(
-				() => SemVer.make(0, MAX, 0).bump.minor(),
-				new RegExp(`SemVerBump invariant violated: bumping "minor".*${MAX}`),
+			assert.strictEqual(
+				thrownMessage(() => SemVer.make(0, MAX, 0).bump.minor()),
+				'SemVerBump invariant violated: bumping "minor" would exceed Number.MAX_SAFE_INTEGER (9007199254740991)',
 			);
 		});
 
 		it("patch throws an invariant error naming the component and the cap", () => {
-			assert.throws(
-				() => SemVer.make(0, 0, MAX).bump.patch(),
-				new RegExp(`SemVerBump invariant violated: bumping "patch".*${MAX}`),
+			assert.strictEqual(
+				thrownMessage(() => SemVer.make(0, 0, MAX).bump.patch()),
+				'SemVerBump invariant violated: bumping "patch" would exceed Number.MAX_SAFE_INTEGER (9007199254740991)',
 			);
 		});
 
 		it("prerelease's trailing numeric identifier throws an invariant error naming the component and the cap", () => {
-			assert.throws(
-				() => SemVer.make(1, 0, 0, ["alpha", MAX]).bump.prerelease(),
-				new RegExp(`SemVerBump invariant violated: bumping "prerelease".*${MAX}`),
+			assert.strictEqual(
+				thrownMessage(() => SemVer.make(1, 0, 0, ["alpha", MAX]).bump.prerelease()),
+				'SemVerBump invariant violated: bumping "prerelease" would exceed Number.MAX_SAFE_INTEGER (9007199254740991)',
 			);
 		});
 
 		it("starting a prerelease from a stable version at the patch cap throws naming patch", () => {
-			assert.throws(
-				() => SemVer.make(1, 0, MAX).bump.prerelease(),
-				new RegExp(`SemVerBump invariant violated: bumping "patch".*${MAX}`),
+			assert.strictEqual(
+				thrownMessage(() => SemVer.make(1, 0, MAX).bump.prerelease()),
+				'SemVerBump invariant violated: bumping "patch" would exceed Number.MAX_SAFE_INTEGER (9007199254740991)',
 			);
 		});
 

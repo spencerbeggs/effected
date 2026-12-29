@@ -648,7 +648,7 @@ describe("GlobPattern extglobBang (#1172)", () => {
 	});
 });
 
-describe("GlobPattern.literalPrefix (#1200)", () => {
+describe("GlobPattern.GlobPattern.literalPrefix (#1200)", () => {
 	const table: ReadonlyArray<readonly [string, string]> = [
 		["src/lib/**/*.ts", "src/lib"],
 		["*.ts", ""],
