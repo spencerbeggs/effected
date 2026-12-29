@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T04:38:03Z
+  at: 2026-12-29T05:04:36Z
 x-okfit-integrity:
   generated:
-    body: 7ebe0605c237fb49
+    body: df80971521a12ccb
 ---
 
 # npm
@@ -146,7 +146,7 @@ Three services replace a shelled-out `npm` CLI wherever the work can be done str
 - **`min-release-age=${SECRET}`**: in `settings` and in `NpmReleaseAgeError.value`.
 - **`NpmConfigError`**: `variable` repeats an upper-case token pasted in `${}`, and `key` repeats secret text written in the key.
 
-Two more forms are held in a registry because a real address is spelled the same way. `http://localhost:4873#me@x` is a local registry and a comment, so `https://localhost:12#rest@host` stays whole when quoted. `https://verdaccio:/@scope/` is a host with an empty port, so `https://token:/@host` keeps a token used as the user name with the password `/`.
+Two more forms are held in a registry because a real address is spelled the same way. `http://localhost:4873#me@x` is a local registry and a comment, so `https://localhost:12#rest@host` stays whole when quoted. `https://verdaccio:/@scope/` is a host with an empty port, so `https://token:/@host` keeps a token used as the user name with the password `/`. The second rule reaches only a scope path directly after the empty port: `https://verdaccio:/npm/@scope/` still reads as `https://scope/`, and a quoted `"https://verdaccio:/#me@x"` as `https://x`.
 
 ### npmrc departures kept on purpose
 
