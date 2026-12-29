@@ -124,10 +124,12 @@ const endOfBlanks = (text: string, offset: number): number => {
 /**
  * The unit of indentation a document uses, from its first indented line of
  * code: a tab, or that line's run of spaces. Comments are blanked first, so a
- * header comment's own indentation says nothing about the document.
+ * header comment's own indentation says nothing about the document. A line
+ * starts after `\n` or `\r`, spelled out because `^` under the `m` flag also
+ * matches after U+2028 and U+2029, which can stand inside a string.
  */
 const detectIndentUnit = (text: string): string | undefined => {
-	const indent = /^(\t+| +)\S/m.exec(Jsonc.stripComments(text, " "))?.[1];
+	const indent = /(?:^|[\n\r])(\t+| +)\S/.exec(Jsonc.stripComments(text, " "))?.[1];
 	return indent?.startsWith("\t") ? "\t" : indent;
 };
 

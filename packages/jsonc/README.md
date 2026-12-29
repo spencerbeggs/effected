@@ -114,7 +114,7 @@ Effect.runPromise(program).then(console.log);
 // }
 ```
 
-Generated text follows the document it lands in. A new member lines up with its last sibling, a multi-line value is indented to its member, and every generated line takes the file's line ending, so a tab-indented CRLF file stays one. Pass `formattingOptions` to set the indentation unit or line ending yourself. Deleting an entry takes its line with it and collapses an emptied container to `{}` or `[]`, unless a comment is still in there.
+Generated text follows the document it lands in. A new member lines up with its last sibling, a multi-line value is indented to its member, and every generated line takes the file's line ending, so a tab-indented CRLF file stays one. A U+2028 or U+2029 in a string is content, never a line of the file. Pass `formattingOptions` to set the indentation unit or line ending yourself. Deleting an entry takes its line with it and collapses an emptied container to `{}` or `[]`, unless a comment is still in there.
 
 A new member goes last unless `insertAfter` names the sibling it should follow, and that sibling keeps a comment trailing it. `createParents` builds missing object ancestors instead of failing; it never overwrites a value of the wrong type and never invents an array.
 

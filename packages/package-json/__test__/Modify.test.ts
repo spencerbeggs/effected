@@ -331,3 +331,39 @@ describe("PackageJsonFormat modify Result twins", () => {
 		assert.instanceOf(result.failure, PackageJsonModifyError);
 	});
 });
+
+// JSON allows U+2028 and U+2029 unescaped in a string and `JSON.stringify`
+// writes them so, which puts them in real descriptions and author names.
+describe("PackageJsonFormat.modifyToStringResult beside U+2028 and U+2029", () => {
+	for (const [name, separator] of [
+		["U+2028", "\u2028"],
+		["U+2029", "\u2029"],
+	] as const) {
+		const description = `x${separator}y`;
+		const before = { name: "a", description, version: "1.0.0" };
+		const after = { version: "1.0.0", description };
+		const cases: ReadonlyArray<readonly [string, object, string, string | undefined, object]> = [
+			["sets a key after it", before, "version", "2.0.0", { name: "a", description, version: "2.0.0" }],
+			["sets a key before it", after, "version", "2.0.0", { version: "2.0.0", description }],
+			["adds a key", before, "license", "MIT", { name: "a", description, version: "1.0.0", license: "MIT" }],
+			["replaces the value holding it", before, "description", "z", { name: "a", description: "z", version: "1.0.0" }],
+			["removes a key after it", before, "version", undefined, { name: "a", description }],
+			["removes a key before it", before, "name", undefined, { description, version: "1.0.0" }],
+		];
+		for (const [label, manifest, key, value, expected] of cases) {
+			it(`${label}: ${name}, indented`, () => {
+				const source = `${JSON.stringify(manifest, null, 2)}\n`;
+				const output = Result.getOrThrow(PackageJsonFormat.modifyToStringResult(source, [key], value));
+				assert.strictEqual(output, `${JSON.stringify(expected, null, 2)}\n`);
+			});
+
+			it(`${label}: ${name}, one line`, () => {
+				const source = JSON.stringify(manifest);
+				const output = Result.getOrThrow(PackageJsonFormat.modifyToStringResult(source, [key], value));
+				assert.deepStrictEqual(JSON.parse(output), expected);
+				// JSON.parse hides a duplicate, so count the copies in the text.
+				assert.strictEqual(output.split(`"${key}":`).length - 1, value === undefined ? 0 : 1);
+			});
+		}
+	}
+});

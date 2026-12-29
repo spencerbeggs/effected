@@ -1175,4 +1175,45 @@ describe("JsoncModifier", () => {
 			);
 		}
 	});
+
+	describe("beside U+2028 and U+2029 in a string", () => {
+		for (const [name, separator] of [
+			["U+2028", "\u2028"],
+			["U+2029", "\u2029"],
+		] as const) {
+			const held = `x${separator}y`;
+			const before = { name: "a", description: held, version: "1.0.0" };
+			const after = { version: "1.0.0", description: held };
+			const cases: ReadonlyArray<readonly [string, Record<string, string>, string, string | undefined]> = [
+				["sets a key after the character", before, "version", "2.0.0"],
+				["sets a key before the character", after, "version", "2.0.0"],
+				["adds a key", before, "license", "MIT"],
+				["replaces the value that holds it", before, "description", "z"],
+				["removes a key after the character", before, "version", undefined],
+				["removes a key before the character", before, "name", undefined],
+				["removes the key that holds it", before, "description", undefined],
+			];
+			for (const [layout, indent] of [
+				["one line", undefined],
+				["indented", 2],
+			] as const) {
+				for (const [label, value, key, next] of cases) {
+					it(`${label}: ${name}, ${layout}`, () => {
+						const text = JSON.stringify(value, null, indent);
+						const out = apply(text, Result.getOrThrow(JsoncModifier.modifyResult(text, [key], next)));
+						const { [key]: _, ...others } = value;
+						assert.deepStrictEqual(JSON.parse(out), next === undefined ? others : { ...value, [key]: next });
+						// JSON.parse hides a duplicate, so count the copies in the text.
+						assert.strictEqual(out.split(`"${key}":`).length - 1, next === undefined ? 0 : 1);
+					});
+				}
+			}
+
+			it(`does not take the indentation unit from spaces after ${name} in a string`, () => {
+				const text = `{"a":"x${separator}      y"}`;
+				const out = apply(text, Result.getOrThrow(JsoncModifier.modifyResult(text, ["b"], { c: 1 })));
+				assert.strictEqual(out, `{"a":"x${separator}      y",\n  "b": {\n    "c": 1\n  }}`);
+			});
+		}
+	});
 });
