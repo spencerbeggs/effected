@@ -13,7 +13,8 @@
 // `modify` lowers the caller's value with `jsValueToNode`, which runs BOTH
 // guards itself — failing typed with a `CircularReference` /
 // `NestingDepthExceeded` diagnostic — and refuses a function or symbol with
-// `UnrepresentableValue`, as the value path does. The depth guard starts counting at the
+// `UnrepresentableValue` and an object that is not plain with
+// `UnrepresentableObject`, as the value path does. The depth guard starts counting at the
 // target's own depth in the document (the path length), not at zero: the
 // stringifier counts from the document root, so a value lowered from zero
 // could pass the lowering guard and still trip the stringifier's cap one key
@@ -31,9 +32,11 @@ import { MAX_NESTING_DEPTH } from "./internal/composer/state.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
 import { computeEdits } from "./internal/diff.js";
+import { describeUnrepresentable, isPlainObject, isValidDate } from "./internal/object-form.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import { requoteScalarText } from "./internal/requote.js";
 import {
+	dateQuoteStyle,
 	renderDoubleQuoted,
 	renderSingleQuoted,
 	stringifyDocument,
@@ -44,7 +47,7 @@ import { YamlStringifyOptions, stringifyDefectToError } from "./Yaml.js";
 import { YamlDiagnostic, lazyLineIndex } from "./YamlDiagnostic.js";
 import type { YamlPath, YamlSegment } from "./YamlEdit.js";
 import { YamlEdit, YamlRange } from "./YamlEdit.js";
-import type { YamlNode } from "./YamlNode.js";
+import type { ScalarStyle, YamlNode } from "./YamlNode.js";
 import { YamlMap, YamlPair, YamlScalar, YamlSeq } from "./YamlNode.js";
 
 /**
@@ -143,6 +146,7 @@ class ModifyFailure extends Error {
 		| "NotNavigable"
 		| "CircularReference"
 		| "NestingDepthExceeded"
+		| "UnrepresentableObject"
 		| "UnrepresentableValue";
 	readonly offset: number;
 	readonly length: number;
@@ -352,8 +356,8 @@ function formatStream(
  * Lower a plain JavaScript value into synthetic AST nodes (offset/length are
  * irrelevant — the result is immediately re-stringified).
  *
- * Recursive by design: an array becomes a block {@link YamlSeq} and any other
- * non-null object a block {@link YamlMap} over its own enumerable string keys,
+ * Recursive by design: an array becomes a block {@link YamlSeq}, a valid
+ * `Date` its quoted ISO 8601 string and a plain object a block {@link YamlMap} over its own enumerable string keys,
  * matching what `Yaml.stringify` does with the same value on the value path.
  * Before this was recursive, a mapping or sequence value fell through to the
  * node stringifier's `String(value)` fallback and landed in the document as
@@ -362,19 +366,20 @@ function formatStream(
  * renders exactly as the value path renders it: a `bigint` bare, `undefined`
  * as `null`.
  *
- * Three conditions fail typed rather than hanging, overflowing the stack or
+ * Four conditions fail typed rather than hanging, overflowing the stack or
  * corrupting the document: a cycle raises `CircularReference`, a graph that
  * would sit deeper than `MAX_NESTING_DEPTH` in the output document raises
  * `NestingDepthExceeded`, and a function or symbol — which has no YAML
  * rendering, and whose `String()` form the value path refuses to write too —
- * raises `UnrepresentableValue`. `depth` is measured in the stringifier's own
+ * raises `UnrepresentableValue`, as any other object raises
+ * `UnrepresentableObject`. `depth` is measured in the stringifier's own
  * units — one per node from the document root — so the caller passes the
  * target's depth, not zero. `seen` holds
  * the ancestors of the value being lowered, so a value repeated across
  * siblings (a shared, acyclic sub-object) is lowered twice rather than
  * rejected.
  */
-function jsValueToNode(value: unknown, seen: Set<object>, depth: number): YamlNode {
+function jsValueToNode(value: unknown, seen: Set<object>, depth: number, dateStyle: ScalarStyle): YamlNode {
 	if (depth > MAX_NESTING_DEPTH) {
 		throw new ModifyFailure(
 			"NestingDepthExceeded",
@@ -384,6 +389,12 @@ function jsValueToNode(value: unknown, seen: Set<object>, depth: number): YamlNo
 		);
 	}
 	if (typeof value === "object" && value !== null) {
+		if (isValidDate(value)) {
+			return YamlScalar.make({ value: value.toISOString(), style: dateStyle, offset: 0, length: 0 });
+		}
+		if (!Array.isArray(value) && !isPlainObject(value)) {
+			throw new ModifyFailure("UnrepresentableObject", describeUnrepresentable(value), 0, 0);
+		}
 		if (seen.has(value)) {
 			throw new ModifyFailure("CircularReference", "Replacement value contains a circular reference", 0, 0);
 		}
@@ -391,7 +402,7 @@ function jsValueToNode(value: unknown, seen: Set<object>, depth: number): YamlNo
 		try {
 			if (Array.isArray(value)) {
 				return YamlSeq.make({
-					items: value.map((item) => jsValueToNode(item, seen, depth + 1)),
+					items: value.map((item) => jsValueToNode(item, seen, depth + 1, dateStyle)),
 					style: "block",
 					offset: 0,
 					length: 0,
@@ -402,7 +413,7 @@ function jsValueToNode(value: unknown, seen: Set<object>, depth: number): YamlNo
 				items: Object.keys(record).map((key) =>
 					YamlPair.make({
 						key: YamlScalar.make({ value: key, style: "plain", offset: 0, length: 0 }),
-						value: jsValueToNode(record[key], seen, depth + 1),
+						value: jsValueToNode(record[key], seen, depth + 1, dateStyle),
 					}),
 				),
 				style: "block",
@@ -425,27 +436,31 @@ function jsValueToNode(value: unknown, seen: Set<object>, depth: number): YamlNo
 		: YamlScalar.make({ value, style: "plain", offset: 0, length: 0 });
 }
 
+/** Lowers a replacement value that will sit `targetDepth` nodes below the document root. */
+type Lower = (value: unknown, targetDepth: number) => YamlNode;
+
 /**
  * Entry point for {@link jsValueToNode}: one `seen` set per lowering, counting
  * depth from `targetDepth` — the depth the value will occupy in the output
  * document (the path length: a root replacement sits at 0, a value one key
  * down at 1).
  */
-function lowerValue(value: unknown, targetDepth: number): YamlNode {
-	return jsValueToNode(value, new Set<object>(), targetDepth);
-}
+const lowerWith =
+	(options: YamlStringifyOptions | undefined): Lower =>
+	(value, targetDepth) =>
+		jsValueToNode(value, new Set<object>(), targetDepth, dateQuoteStyle(options));
 
-function modifyDocument(doc: RawYamlDocument, path: YamlPath, value: unknown): YamlNode | null {
+function modifyDocument(doc: RawYamlDocument, path: YamlPath, value: unknown, lower: Lower): YamlNode | null {
 	if (path.length === 0) {
-		return value === undefined ? null : lowerValue(value, 0);
+		return value === undefined ? null : lower(value, 0);
 	}
 	if (doc.contents === null) {
 		throw new ModifyFailure("EmptyDocument", "Cannot navigate path in empty document", 0, 0);
 	}
-	return modifyNode(doc.contents, path, 0, value);
+	return modifyNode(doc.contents, path, 0, value, lower);
 }
 
-function modifyNode(node: YamlNode, path: YamlPath, depth: number, value: unknown): YamlNode {
+function modifyNode(node: YamlNode, path: YamlPath, depth: number, value: unknown, lower: Lower): YamlNode {
 	const segment = path[depth] as YamlSegment;
 	const isLast = depth === path.length - 1;
 
@@ -460,7 +475,7 @@ function modifyNode(node: YamlNode, path: YamlPath, depth: number, value: unknow
 				return rebuildMap(node, newItems);
 			}
 
-			const newValueNode = lowerValue(value, depth + 1);
+			const newValueNode = lower(value, depth + 1);
 			if (pairIndex >= 0) {
 				const newItems = [...node.items];
 				const oldPair = newItems[pairIndex] as YamlPair;
@@ -490,7 +505,7 @@ function modifyNode(node: YamlNode, path: YamlPath, depth: number, value: unknow
 		if (pair.value === null) {
 			throw new ModifyFailure("PathNotFound", `Value at key "${String(segment)}" is null`, node.offset, node.length);
 		}
-		const newValue = modifyNode(pair.value, path, depth + 1, value);
+		const newValue = modifyNode(pair.value, path, depth + 1, value, lower);
 		const newItems = [...node.items];
 		newItems[pairIndex] = YamlPair.make({ key: pair.key, value: newValue });
 		return rebuildMap(node, newItems);
@@ -507,9 +522,9 @@ function modifyNode(node: YamlNode, path: YamlPath, depth: number, value: unknow
 			if (value === undefined) {
 				if (idx < newItems.length) newItems.splice(idx, 1);
 			} else if (idx < newItems.length) {
-				newItems[idx] = lowerValue(value, depth + 1);
+				newItems[idx] = lower(value, depth + 1);
 			} else {
-				newItems.push(lowerValue(value, depth + 1)); // Appends after the last element.
+				newItems.push(lower(value, depth + 1)); // Appends after the last element.
 			}
 			return rebuildSeq(node, newItems);
 		}
@@ -518,7 +533,7 @@ function modifyNode(node: YamlNode, path: YamlPath, depth: number, value: unknow
 			throw new ModifyFailure("InvalidIndex", `Index ${idx} out of bounds`, node.offset, node.length);
 		}
 		const child = node.items[idx] as YamlNode;
-		const newChild = modifyNode(child, path, depth + 1, value);
+		const newChild = modifyNode(child, path, depth + 1, value, lower);
 		const newItems = [...node.items];
 		newItems[idx] = newChild;
 		return rebuildSeq(node, newItems);
@@ -860,13 +875,15 @@ export class YamlFormat {
 	 * navigation mismatch.
 	 *
 	 * **`value` may be a whole object graph.** An array is written as a block
-	 * sequence and any other non-null object as a block mapping over its own
-	 * enumerable string keys, recursively — the same lowering
+	 * sequence, a plain object as a block mapping over its own enumerable
+	 * string keys and a valid `Date` as its quoted ISO 8601 string, recursively — the same lowering
 	 * {@link Yaml.stringify} applies to the same value, so `modify` and
 	 * `stringify` agree on what a given JavaScript value means: a `bigint`
 	 * renders bare (`a: 10`, never `a: "10"`), `null` renders as `null`, and a
 	 * function or symbol fails `UnrepresentableValue` on both paths rather
-	 * than landing in the document as its `String()` form. For a synthesized
+	 * than landing in the document as its `String()` form. So does any other
+	 * object (a `Map`, a `Set`, an instance of a class), with
+	 * `UnrepresentableObject`. For a synthesized
 	 * subtree (an object/array value) only the surrounding document is
 	 * preserved byte-for-byte; the subtree carries no comments and takes the
 	 * stringifier's styles.
@@ -894,12 +911,13 @@ export class YamlFormat {
 	 * scalar replacement keeps the document's existing indentation. To
 	 * re-indent a document, call `YamlFormat.format`.
 	 *
-	 * Three replacement values have no rendering and fail typed rather than
+	 * Four replacement values have no rendering and fail typed rather than
 	 * hanging, overflowing the stack or corrupting the document: one
 	 * containing a circular reference (`CircularReference`), one that would
 	 * sit deeper than 256 levels in the output document
-	 * (`NestingDepthExceeded`) and one containing a function or symbol
-	 * (`UnrepresentableValue`). The depth is counted from the document root,
+	 * (`NestingDepthExceeded`), one containing an object that is not a plain
+	 * object, an array or a valid `Date` (`UnrepresentableObject`) and one
+	 * containing a function or symbol (`UnrepresentableValue`). The depth is counted from the document root,
 	 * so the same value can fit at `[]` and fail a few keys down.
 	 *
 	 * **Single-document contract.** A `path` carries no document index, so on
@@ -987,7 +1005,7 @@ export class YamlFormat {
 
 		let newContents: YamlNode | null;
 		try {
-			newContents = modifyDocument(doc, path, value);
+			newContents = modifyDocument(doc, path, value, lowerWith(options));
 		} catch (err) {
 			if (!(err instanceof ModifyFailure)) throw err;
 			return fail([

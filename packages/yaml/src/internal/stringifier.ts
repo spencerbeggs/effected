@@ -10,6 +10,7 @@
 import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle, YamlNode } from "../YamlNode.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../YamlNode.js";
 import { MAX_NESTING_DEPTH } from "./composer/state.js";
+import type { YamlStringifyStageErrorCode } from "./diagnostics.js";
 import {
 	INDICATOR_CHARS,
 	foldRenderedScalar,
@@ -20,19 +21,22 @@ import {
 	renderBlockLiteral,
 	renderSingleQuotedMultiline,
 } from "./fold.js";
+import { describeUnrepresentable, isPlainObject, isValidDate } from "./object-form.js";
 import type { StringifyOptionsInput } from "./options.js";
 import type { RawDirective, RawYamlDocument } from "./raw-document.js";
 
 /**
- * Thrown by the stringifier on its two deliberate failure paths: a circular
- * reference (`CircularReference`) and a value with no YAML representation
+ * Thrown by the stringifier on its three deliberate failure paths: a circular
+ * reference (`CircularReference`), an object that is not a plain object, an
+ * array or a valid Date (`UnrepresentableObject`), and any other value with
+ * no YAML representation
  * (`UnrepresentableValue` — a function or symbol on the value path, or a
  * synthetic scalar node holding anything but `null`, a boolean, a number, a
  * bigint or a string). The facade catches this and materializes the public
  * stringify error under `code`.
  */
 export class StringifyFailure extends Error {
-	readonly code: "CircularReference" | "UnrepresentableValue";
+	readonly code: YamlStringifyStageErrorCode;
 	readonly reason: string;
 	constructor(code: StringifyFailure["code"], reason: string) {
 		super(reason);
@@ -552,6 +556,13 @@ function createContext(options?: StringifyOptionsInput): StringifyContext {
 	};
 }
 
+/** The quoted style a date is written in: the caller's quoted scalar style, or else their `quoteStyle`. */
+export function dateQuoteStyle(options: StringifyOptionsInput | undefined): "single-quoted" | "double-quoted" {
+	const style = options?.defaultScalarStyle;
+	if (style === "single-quoted" || style === "double-quoted") return style;
+	return options?.quoteStyle === "double" ? "double-quoted" : "single-quoted";
+}
+
 /**
  * Recursively stringifies a JavaScript value into YAML lines.
  *
@@ -615,8 +626,14 @@ function stringifyLines(value: unknown, ctx: StringifyContext, depth: number, al
 		}
 	}
 
-	// object (plain object / record)
 	if (typeof value === "object" && value !== null) {
+		// A date is always quoted: a YAML 1.1 reader takes the bare form for a
+		// timestamp, and only the quoted one is the string this package reads.
+		if (isValidDate(value)) {
+			const text = value.toISOString();
+			return [dateQuoteStyle(ctx) === "double-quoted" ? renderDoubleQuoted(text) : renderSingleQuoted(text)];
+		}
+		if (!isPlainObject(value)) throw new StringifyFailure("UnrepresentableObject", describeUnrepresentable(value));
 		detectCircular(value, ctx.seen);
 		ctx.seen.add(value as object);
 		try {

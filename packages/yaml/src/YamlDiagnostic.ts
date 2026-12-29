@@ -68,7 +68,9 @@ export type YamlComposerErrorCode = typeof YamlComposerErrorCode.Type;
 
 /**
  * Error codes emitted by the stringifier: `CircularReference` (the value or
- * synthetic AST points back at itself) and `UnrepresentableValue` (a function
+ * synthetic AST points back at itself), `UnrepresentableObject` (an object that
+ * is not a plain object, an array or a valid `Date`: a `Map`, a `Set`, an
+ * instance of a class) and `UnrepresentableValue` (a function
  * or symbol, which has no YAML rendering and is never written as its
  * `String()` form).
  *

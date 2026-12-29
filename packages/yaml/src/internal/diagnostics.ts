@@ -47,8 +47,10 @@ export const YAML_COMPOSE_ERROR_CODES = [
 
 /**
  * Error codes for the stringifier stage. The engine's deliberate stringify
- * failures are the circular-reference guard and the unrepresentable-value
- * guard (a function or symbol on the value path, or a synthetic scalar node
+ * failures are the circular-reference guard, the unrepresentable-object guard
+ * (a Map, a Set, a class instance: anything but a plain object, an array or a
+ * valid Date, whose own keys alone would be written as `{}` or a part of it)
+ * and the unrepresentable-value guard (a function or symbol on the value path, or a synthetic scalar node
  * holding anything but `null`, a boolean, a number, a bigint or a string),
  * both thrown as `StringifyFailure` carrying one of these codes; the facade
  * materializes them so `YamlStringifyError` carries structured diagnostics
@@ -57,7 +59,11 @@ export const YAML_COMPOSE_ERROR_CODES = [
  * source text or `Symbol(s)` into a quoted string that only surfaced on the
  * next read.
  */
-export const YAML_STRINGIFY_ERROR_CODES = ["CircularReference", "UnrepresentableValue"] as const;
+export const YAML_STRINGIFY_ERROR_CODES = [
+	"CircularReference",
+	"UnrepresentableObject",
+	"UnrepresentableValue",
+] as const;
 
 /**
  * Error codes for the modify stage (`YamlFormat.modify`'s guards and path
@@ -70,11 +76,11 @@ export const YAML_STRINGIFY_ERROR_CODES = ["CircularReference", "Unrepresentable
  * without its `%TAG` orphans every shorthand tag that depends on it — the
  * output would be unparseable — so modify fails typed rather than corrupting.
  *
- * `CircularReference`, `NestingDepthExceeded` and `UnrepresentableValue` are
- * the three limits on the replacement value itself: `modify` lowers a plain
+ * `CircularReference`, `NestingDepthExceeded`, `UnrepresentableObject` and
+ * `UnrepresentableValue` are the four limits on the replacement value itself: `modify` lowers a plain
  * JavaScript value into AST nodes, and an object graph that points back at
  * itself or nests deeper than `MAX_NESTING_DEPTH` has no finite YAML
- * rendering, while a function or symbol has none at all. All three names are
+ * rendering, while a class instance, a function or a symbol has none at all. All four names are
  * deliberately the ones the stringify and compose stages already use for the
  * same conditions, so `YamlErrorCode` gains no member.
  */
@@ -87,6 +93,7 @@ export const YAML_MODIFY_ERROR_CODES = [
 	"DirectiveCarryingDocument",
 	"CircularReference",
 	"NestingDepthExceeded",
+	"UnrepresentableObject",
 	"UnrepresentableValue",
 ] as const;
 

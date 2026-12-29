@@ -109,6 +109,7 @@ describe("YamlDiagnostic", () => {
 				"InvalidTagValue",
 				"UnterminatedString",
 				"CircularReference",
+				"UnrepresentableObject",
 				"UnrepresentableValue",
 			] as const;
 			for (const code of nonFatal) {

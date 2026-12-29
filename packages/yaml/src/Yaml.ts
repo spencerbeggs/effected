@@ -209,8 +209,10 @@ export class YamlParseError extends Schema.TaggedError<YamlParseError>()("YamlPa
  * and the offending value. Raised by {@link Yaml.stringify},
  * `YamlDocument#stringify` and the encode direction of the schema factories
  * on a circular reference (`CircularReference`), a value nested past the
- * stringifier's recursion budget (`NestingDepthExceeded`) or a value with no
- * YAML representation (`UnrepresentableValue` — a function or a symbol). The
+ * stringifier's recursion budget (`NestingDepthExceeded`), an object that is
+ * not a plain object, an array or a valid `Date` (`UnrepresentableObject`) or
+ * another value with no YAML representation (`UnrepresentableValue` — a
+ * function or a symbol). The
  * error itself has no `code` field: read the code from the diagnostics —
  * `error.diagnostics[0].code` is the primary failure.
  *
@@ -277,7 +279,7 @@ const aliasCountExceededError = (message: string, text: string): YamlParseError 
  * Shared by every stringify path — `Yaml.stringify`/`stringifyResult`, the
  * schema encoders, `YamlDocument#stringifyResult` and `YamlFormat.modify`'s
  * backstop — so all of them surface the hardening guards (circular
- * reference, unrepresentable value, nesting-depth cap) identically.
+ * reference, unrepresentable object or value, nesting-depth cap) identically.
  *
  * @internal
  */
@@ -389,7 +391,7 @@ const parseAllResultImpl = (
 
 /**
  * Synchronous stringify returning a `Result`. Mirrors {@link Yaml.stringify}
- * without the Effect wrapper: a circular reference, a function or symbol
+ * without the Effect wrapper: a circular reference, an unrepresentable
  * value, or a value nested past the recursion budget yields a `Failure`
  * carrying a typed {@link YamlStringifyError}, never a thrown defect.
  */
@@ -519,12 +521,20 @@ export class Yaml {
 	 * Stringify a plain JavaScript value as YAML. Fails with
 	 * {@link YamlStringifyError} on circular references (`CircularReference`),
 	 * on a value nested deeper than the stringifier's recursion budget
-	 * (`NestingDepthExceeded`) and on a function or symbol anywhere in the
+	 * (`NestingDepthExceeded`), on an object with no YAML form
+	 * (`UnrepresentableObject`) and on a function or symbol anywhere in the
 	 * value (`UnrepresentableValue`) — all surface through the typed error
 	 * channel, never as a stack-overflow defect and never as the function's
 	 * source text or `Symbol(s)` written into the document as a string. A
 	 * `bigint` is an integer and renders bare, exactly as `YamlFormat.modify`
 	 * writes one; `null` and `undefined` both render as `null`.
+	 *
+	 * A plain object is written as a mapping and an array as a sequence. A
+	 * `Date` is written as its quoted ISO 8601 string, in the caller's quote
+	 * style, so it reads back as a string. Every other object is refused: a
+	 * `Map`, a `Set`, an instance of a class, an invalid `Date`. Convert it to
+	 * a plain object or an array first (`Object.fromEntries(map)`,
+	 * `[...set]`, `Schema.encodeSync` for a schema class).
 	 *
 	 * @remarks
 	 * A `"<<"` object key is emitted **quoted** (`'<<': …`). This is the
@@ -634,8 +644,9 @@ export class Yaml {
 	 * that cannot `await`.
 	 *
 	 * Preserves the package contract — a circular reference (`CircularReference`),
-	 * a value nested past the recursion budget (`NestingDepthExceeded`) or a
-	 * function or symbol value (`UnrepresentableValue`) yields a `Failure`
+	 * a value nested past the recursion budget (`NestingDepthExceeded`), an
+	 * object with no YAML form (`UnrepresentableObject`) or a function or
+	 * symbol value (`UnrepresentableValue`) yields a `Failure`
 	 * carrying a {@link YamlStringifyError} rather than a thrown defect; the
 	 * method never throws.
 	 *
