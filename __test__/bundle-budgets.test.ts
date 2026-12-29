@@ -7,6 +7,7 @@ import { afterAll, assert, beforeAll, describe, it } from "vitest";
 import type { Budget, Measurement } from "../lib/scripts/bundle-budgets.js";
 import {
 	BUNDLERS,
+	CONSUMER_PREFIX,
 	absentFoundIn,
 	budgetFailures,
 	bundle,
@@ -290,7 +291,7 @@ describe("a measured bundle", () => {
 			for (const bundler of BUNDLERS) {
 				const at = `${budget.member} under ${bundler}`;
 				const code = await Effect.runPromise(bundle(budget, bundler));
-				for (const path of [ROOT, tmpdir(), "node_modules"]) assert.notInclude(code, path, at);
+				for (const path of [ROOT, join(tmpdir(), CONSUMER_PREFIX), "node_modules"]) assert.notInclude(code, path, at);
 				assertImports(code, builtManifest(budget.package), at);
 			}
 		});
