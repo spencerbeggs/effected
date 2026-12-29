@@ -1,4 +1,4 @@
-import type { HttpBodyTooLargeError } from "@effected/http";
+import type * as ResponseBody from "@effected/http/ResponseBody";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
@@ -61,8 +61,8 @@ export interface WorkflowArtifactShape {
 	 * download the artifact, so it is in no error, log or span: the two
 	 * requests have no HTTP spans of their own, only this operation's.
 	 *
-	 * An archive over `maxBytes` fails with `HttpBodyTooLargeError` from
-	 * `@effected/http`: before the body is read when its declared length is
+	 * An archive over `maxBytes` fails with
+	 * `ResponseBody.HttpBodyTooLargeError` from `@effected/http`: before the body is read when its declared length is
 	 * already larger, and otherwise at the piece that passes the limit. An
 	 * invalid `maxBytes` is a defect.
 	 *
@@ -73,7 +73,7 @@ export interface WorkflowArtifactShape {
 	readonly download: (
 		artifactId: number,
 		options: DownloadArtifactOptions,
-	) => Effect.Effect<Uint8Array, GitHubError | ArtifactGoneError | HttpBodyTooLargeError, Repo>;
+	) => Effect.Effect<Uint8Array, GitHubError | ArtifactGoneError | ResponseBody.HttpBodyTooLargeError, Repo>;
 }
 
 /**

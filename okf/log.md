@@ -45,6 +45,7 @@
 * Updated Convert a package to one namespace per module
 * Added Converting five foundation packages moved no span, gave both bundlers a similar bundle from a module subpath, and needed a fix round in four of them
 * Updated One name per concept across the kit
+* Updated @effected/http
 
 ## 2026-12-28
 

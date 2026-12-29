@@ -5,7 +5,7 @@ import { SpanCapture } from "@effected/testing";
 import { ByteSize, Cause, Effect, Exit, Option, Stream } from "effect";
 import type { HttpIncomingMessage } from "effect/http";
 import { HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
-import { HttpBodyDecodeError, HttpBodyTooLargeError, ResponseBody } from "../src/index.js";
+import * as ResponseBody from "../src/ResponseBody.js";
 
 const request = HttpClientRequest.get("https://example.test/body");
 
@@ -47,8 +47,8 @@ describe("ResponseBody.readLimited", () => {
 			const error = yield* Effect.flip(
 				ResponseBody.readLimited(respond(stream, { "content-length": "101" }), { maxBytes: 100 }),
 			);
-			assert.instanceOf(error, HttpBodyTooLargeError);
-			if (!(error instanceof HttpBodyTooLargeError)) return;
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
+			if (!(error instanceof ResponseBody.HttpBodyTooLargeError)) return;
 			assert.strictEqual(error.reason, "declared");
 			assert.strictEqual(error.maxBytes, 100);
 			assert.strictEqual(error.declaredBytes, 101);
@@ -63,8 +63,8 @@ describe("ResponseBody.readLimited", () => {
 			const error = yield* Effect.flip(
 				ResponseBody.readLimited(respond(stream, { "content-length": "99999999999999999999999" }), { maxBytes: 100 }),
 			);
-			assert.instanceOf(error, HttpBodyTooLargeError);
-			if (!(error instanceof HttpBodyTooLargeError)) return;
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
+			if (!(error instanceof ResponseBody.HttpBodyTooLargeError)) return;
 			assert.strictEqual(error.reason, "declared");
 			assert.strictEqual(state.pulls, 0);
 		}),
@@ -74,8 +74,8 @@ describe("ResponseBody.readLimited", () => {
 		Effect.gen(function* () {
 			const { stream } = countedBody(40, 100);
 			const error = yield* Effect.flip(ResponseBody.readLimited(respond(stream), { maxBytes: 100 }));
-			assert.instanceOf(error, HttpBodyTooLargeError);
-			if (!(error instanceof HttpBodyTooLargeError)) return;
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
+			if (!(error instanceof ResponseBody.HttpBodyTooLargeError)) return;
 			assert.strictEqual(error.reason, "streamed");
 			assert.strictEqual(error.maxBytes, 100);
 			assert.isFalse("declaredBytes" in error && error.declaredBytes !== undefined);
@@ -88,7 +88,7 @@ describe("ResponseBody.readLimited", () => {
 			// the stream, which would surface as a transport error rather than the cap.
 			const { stream, state } = countedBody(40, 3);
 			const error = yield* Effect.flip(ResponseBody.readLimited(respond(stream), { maxBytes: 100 }));
-			assert.instanceOf(error, HttpBodyTooLargeError);
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
 			assert.strictEqual(state.pulls, 3);
 		}),
 	);
@@ -97,7 +97,7 @@ describe("ResponseBody.readLimited", () => {
 		Effect.gen(function* () {
 			const { stream, state } = countedBody(40, 3);
 			const error = yield* Effect.flip(ResponseBody.readLimited(respond(stream), { maxBytes: 1000 }));
-			assert.notInstanceOf(error, HttpBodyTooLargeError);
+			assert.notInstanceOf(error, ResponseBody.HttpBodyTooLargeError);
 			assert.strictEqual(state.pulls, 4);
 		}),
 	);
@@ -108,8 +108,8 @@ describe("ResponseBody.readLimited", () => {
 			const error = yield* Effect.flip(
 				ResponseBody.readLimited(respond(stream, { "content-length": "10" }), { maxBytes: 100 }),
 			);
-			assert.instanceOf(error, HttpBodyTooLargeError);
-			if (!(error instanceof HttpBodyTooLargeError)) return;
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
+			if (!(error instanceof ResponseBody.HttpBodyTooLargeError)) return;
 			assert.strictEqual(error.reason, "streamed");
 		}),
 	);
@@ -125,7 +125,7 @@ describe("ResponseBody.readLimited", () => {
 	it.effect("reads a body one byte over the cap as a streamed overrun", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(ResponseBody.readLimited(respond(bytes(101)), { maxBytes: 100 }));
-			assert.instanceOf(error, HttpBodyTooLargeError);
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
 		}),
 	);
 
@@ -153,8 +153,8 @@ describe("ResponseBody.readLimited", () => {
 				const error = yield* Effect.flip(
 					ResponseBody.readLimited(respond(bytes(11), { "content-length": header }), { maxBytes: 10 }),
 				);
-				assert.instanceOf(error, HttpBodyTooLargeError, header);
-				if (error instanceof HttpBodyTooLargeError) assert.strictEqual(error.reason, "streamed", header);
+				assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError, header);
+				if (error instanceof ResponseBody.HttpBodyTooLargeError) assert.strictEqual(error.reason, "streamed", header);
 			}
 		}),
 	);
@@ -168,8 +168,8 @@ describe("ResponseBody.readLimited", () => {
 			);
 			assert.strictEqual((yield* ResponseBody.readLimited(respond(body), { maxBytes: "1KiB" })).byteLength, 1024);
 			const error = yield* Effect.flip(ResponseBody.readLimited(respond(body), { maxBytes: "1 kB" }));
-			assert.instanceOf(error, HttpBodyTooLargeError);
-			if (error instanceof HttpBodyTooLargeError) assert.strictEqual(error.maxBytes, 1000);
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
+			if (error instanceof ResponseBody.HttpBodyTooLargeError) assert.strictEqual(error.maxBytes, 1000);
 		}),
 	);
 
@@ -219,7 +219,7 @@ describe("ResponseBody.readLimitedText", () => {
 			// Three characters, six bytes.
 			const body = new TextEncoder().encode("ééé");
 			const error = yield* Effect.flip(ResponseBody.readLimitedText(respond(body), { maxBytes: 3 }));
-			assert.instanceOf(error, HttpBodyTooLargeError);
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
 		}),
 	);
 
@@ -228,8 +228,8 @@ describe("ResponseBody.readLimitedText", () => {
 			const error = yield* Effect.flip(
 				ResponseBody.readLimitedText(respond(new Uint8Array([0x7b, 0xff, 0x7d])), { maxBytes: 10 }),
 			);
-			assert.instanceOf(error, HttpBodyDecodeError);
-			if (error instanceof HttpBodyDecodeError) assert.instanceOf(error.cause, TypeError);
+			assert.instanceOf(error, ResponseBody.HttpBodyDecodeError);
+			if (error instanceof ResponseBody.HttpBodyDecodeError) assert.instanceOf(error.cause, TypeError);
 		}),
 	);
 
@@ -245,7 +245,7 @@ describe("ResponseBody.readLimitedText", () => {
 			const error = yield* Effect.flip(
 				ResponseBody.readLimitedText(respond(stream, { "content-length": "11" }), { maxBytes: 10 }),
 			);
-			assert.instanceOf(error, HttpBodyTooLargeError);
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
 			assert.strictEqual(state.pulls, 0);
 		}),
 	);
@@ -346,7 +346,7 @@ describe("a read's span holds neither the live request nor the body", () => {
 				ResponseBody.readLimited(HttpClientResponse.fromWeb(withToken, new Response(BODY)), { maxBytes: 1 }),
 			);
 			const error = yield* Effect.flip(ran);
-			assert.instanceOf(error, HttpBodyTooLargeError);
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
 			assert.strictEqual(yield* Effect.flip(spanExit("readLimited", spans)), error);
 		}),
 	);
@@ -380,8 +380,11 @@ describe("a read's span holds neither the live request nor the body", () => {
 					headers: {},
 					stream: Stream.fail(failure),
 				} as unknown as HttpIncomingMessage.HttpIncomingMessage<object>;
-				for (const name of ["readLimited", "readLimitedText"] as const) {
-					const read: Effect.Effect<unknown, unknown> = ResponseBody[name](message, { maxBytes: 1 });
+				for (const [name, readBody] of [
+					["readLimited", ResponseBody.readLimited],
+					["readLimitedText", ResponseBody.readLimitedText],
+				] as const) {
+					const read: Effect.Effect<unknown, unknown> = readBody(message, { maxBytes: 1 });
 					const { exit: ran, spans } = yield* SpanCapture.run(read);
 					if (Exit.isSuccess(ran)) return assert.fail("expected a failure");
 					assert.isFalse(Exit.hasDies(ran), "a typed failure, not a defect");

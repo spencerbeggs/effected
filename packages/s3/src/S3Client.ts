@@ -1,6 +1,7 @@
 import type { SigV4Credentials } from "@effected/crypto";
 import { HttpRedaction, SigV4 } from "@effected/crypto";
-import { HttpMetrics, HttpTracing } from "@effected/http";
+import * as HttpMetrics from "@effected/http/HttpMetrics";
+import * as HttpTracing from "@effected/http/HttpTracing";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import type { Digest, Mac } from "effect/crypto";

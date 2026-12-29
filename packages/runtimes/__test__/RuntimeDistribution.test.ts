@@ -621,7 +621,15 @@ describe("module isolation", () => {
 	it("the checksum entry reaches the HTTP metrics alone, never the resolvers, the GitHub client or snapshots", () => {
 		assert.deepStrictEqual(reach("checksum.ts"), {
 			files: ["RuntimeChecksum.ts", "checksum.ts", "internal/metrics.ts", "internal/shownUrl.ts"],
-			packages: ["@effected/crypto", "@effected/http", "@effected/telemetry/SpanSeal", "effect", "effect/http"],
+			packages: [
+				"@effected/crypto",
+				"@effected/http/HttpMetrics",
+				"@effected/http/HttpTracing",
+				"@effected/http/ResponseBody",
+				"@effected/telemetry/SpanSeal",
+				"effect",
+				"effect/http",
+			],
 		});
 	});
 });

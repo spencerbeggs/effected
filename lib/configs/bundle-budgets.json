@@ -171,5 +171,28 @@
 		},
 		"rolldown": 47000,
 		"esbuild": 52000
+	},
+	{
+		"package": "@effected/http",
+		"entry": ".",
+		"member": "ResponseBody.readLimited",
+		"marker": "effected.http.ResponseBody.readLimited",
+		"absent": {
+			"rolldown": ["effected.http.ResponseBody.readLimitedText", "status_class"]
+		},
+		"rolldown": 3500,
+		"esbuild": 3500
+	},
+	{
+		"package": "@effected/http",
+		"entry": "./ResponseBody",
+		"member": "readLimited",
+		"marker": "effected.http.ResponseBody.readLimited",
+		"absent": {
+			"rolldown": ["effected.http.ResponseBody.readLimitedText"],
+			"esbuild": ["effected.http.ResponseBody.readLimitedText"]
+		},
+		"rolldown": 3500,
+		"esbuild": 3500
 	}
 ]

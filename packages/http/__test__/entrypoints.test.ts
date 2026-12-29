@@ -15,13 +15,7 @@ const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".
 describe("root entrypoint", () => {
 	it("exports the public surface and nothing from src/internal", async () => {
 		const main = await import("../src/index.js");
-		assert.deepStrictEqual(Object.keys(main).sort(), [
-			"HttpBodyDecodeError",
-			"HttpBodyTooLargeError",
-			"HttpMetrics",
-			"HttpTracing",
-			"ResponseBody",
-		]);
+		assert.deepStrictEqual(Object.keys(main).sort(), ["HttpMetrics", "HttpTracing", "ResponseBody"]);
 		const reexported = specifiersOf(resolve(SRC, "index.ts"));
 		assert.isTrue(reexported.length > 0);
 		assert.deepStrictEqual(
@@ -35,8 +29,6 @@ describe("root entrypoint", () => {
 		// positive control: the walker resolves through to every module
 		assert.isTrue(reachable.some((file) => file.endsWith("internal/telemetry.ts")));
 		assert.isTrue(reachable.some((file) => file.endsWith("ResponseBody.ts")));
-		assert.isTrue(reachable.some((file) => file.endsWith("HttpBodyTooLargeError.ts")));
-		assert.isTrue(reachable.some((file) => file.endsWith("HttpBodyDecodeError.ts")));
 		assert.isTrue(reachable.some((file) => file.endsWith("HttpMetrics.ts")));
 		assert.isTrue(reachable.some((file) => file.endsWith("HttpTracing.ts")));
 		const nodeImports = reachable.flatMap((file) =>

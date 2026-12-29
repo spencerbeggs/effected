@@ -2,7 +2,8 @@
 // `@effected/runtimes/checksum`. The pure descriptor says where the file is; this module reads it.
 
 import { HttpRedaction, Sha256Hex } from "@effected/crypto";
-import { HttpMetrics, ResponseBody } from "@effected/http";
+import * as HttpMetrics from "@effected/http/HttpMetrics";
+import * as ResponseBody from "@effected/http/ResponseBody";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

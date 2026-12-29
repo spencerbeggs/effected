@@ -1,5 +1,7 @@
 import { HttpRedaction } from "@effected/crypto";
-import { HttpMetrics, HttpTracing, ResponseBody } from "@effected/http";
+import * as HttpMetrics from "@effected/http/HttpMetrics";
+import * as HttpTracing from "@effected/http/HttpTracing";
+import * as ResponseBody from "@effected/http/ResponseBody";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";

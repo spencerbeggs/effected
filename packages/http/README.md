@@ -33,6 +33,10 @@ pnpm add @effected/http effect
 
 On Node, requires Node.js >=24.11.0. `effect` v4 is the only peer, and the only runtime dependency is the pure `@effected/telemetry`. All `@effected/*` packages are ESM-only.
 
+## Modules
+
+The package is three modules, each a namespace of plain functions and types: `ResponseBody`, `HttpMetrics` and `HttpTracing`. Import them from the root, as below, or by subpath (`import * as ResponseBody from "@effected/http/ResponseBody"`). Rolldown drops the members you do not use either way. Under esbuild, import the subpath to leave them out of your bundle.
+
 ## Read a body under a cap
 
 ```ts
@@ -44,7 +48,7 @@ export const fetchKeys = (url: string) =>
   Effect.flatMap(HttpClient.get(url), (response) => ResponseBody.readLimitedText(response, { maxBytes: "1 MiB" }));
 ```
 
-`maxBytes` is a core `ByteSize.Input`: a byte count, a `bigint`, a `ByteSize` or a string such as `"64 KiB"`. `ResponseBody.readLimited` answers the bytes as a `Uint8Array`; `ResponseBody.readLimitedText` decodes them as UTF-8 and fails on a malformed sequence instead of substituting U+FFFD. Both take any core `HttpIncomingMessage`, so a server request works too, and both keep the message's own stream error (`HttpClientError` for a client response) in their error channel.
+`maxBytes` is a core `ByteSize.Input`: a byte count, a `bigint`, a `ByteSize` or a string such as `"64 KiB"`. `ResponseBody.readLimited` answers the bytes as a `Uint8Array`; `ResponseBody.readLimitedText` decodes them as UTF-8 and fails with `ResponseBody.HttpBodyDecodeError` on a malformed sequence instead of substituting U+FFFD. Both take any core `HttpIncomingMessage`, so a server request works too, and both keep the message's own stream error (`HttpClientError` for a client response) in their error channel.
 
 ## Tell the refusals apart
 
@@ -66,7 +70,7 @@ export const describeChecksum = (response: HttpClientResponse.HttpClientResponse
   );
 ```
 
-`HttpBodyTooLargeError` carries `maxBytes` and a `reason`. `"declared"` means the `content-length` header named more than the cap, so not a byte was read, and `declaredBytes` holds what it named. `"streamed"` means the header was absent, malformed or understated and the body ran past the cap; reading stopped at the chunk that crossed it. A malformed `content-length` (anything but decimal digits) is ignored, and the streamed check still bounds the read.
+The error class is `ResponseBody.HttpBodyTooLargeError`. It carries `maxBytes` and a `reason`. `"declared"` means the `content-length` header named more than the cap, so not a byte was read, and `declaredBytes` holds what it named. `"streamed"` means the header was absent, malformed or understated and the body ran past the cap; reading stopped at the chunk that crossed it. A malformed `content-length` (anything but decimal digits) is ignored, and the streamed check still bounds the read.
 
 ## Count requests and keep trace context in
 

@@ -1,5 +1,6 @@
 // One request to the issuer: sent once, with nothing of the caller's added, within limits of time and size.
-import { HttpTracing, ResponseBody } from "@effected/http";
+import * as HttpTracing from "@effected/http/HttpTracing";
+import * as ResponseBody from "@effected/http/ResponseBody";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

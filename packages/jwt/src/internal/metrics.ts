@@ -1,4 +1,4 @@
-import type { HttpInstruments } from "@effected/http";
+import type * as HttpMetrics from "@effected/http/HttpMetrics";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -40,7 +40,7 @@ export const httpDuration = Metric.histogram("effected.jwt.http.duration", {
 	boundaries: DURATION_BOUNDARIES,
 });
 /** The outbound HTTP family, as `@effected/http`'s `HttpMetrics` records it. */
-export const outbound = { requests: httpRequests, duration: httpDuration } satisfies HttpInstruments;
+export const outbound = { requests: httpRequests, duration: httpDuration } satisfies HttpMetrics.Instruments;
 
 /** One verification that reached an answer, by outcome. */
 export const verifyOutcomes = Metric.counter("effected.jwt.verify.outcomes", {

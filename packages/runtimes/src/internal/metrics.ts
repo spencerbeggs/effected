@@ -1,5 +1,5 @@
-import type { HttpInstruments } from "@effected/http";
-import { HttpMetrics, HttpTracing } from "@effected/http";
+import * as HttpMetrics from "@effected/http/HttpMetrics";
+import * as HttpTracing from "@effected/http/HttpTracing";
 import type { HttpClient } from "effect/http";
 import * as Metric from "effect/Metric";
 
@@ -45,7 +45,7 @@ export const outbound = {
 	requests: httpRequests,
 	duration: httpDuration,
 	retries: httpRetries,
-} satisfies HttpInstruments;
+} satisfies HttpMetrics.Instruments;
 
 /**
  * The client every outbound request goes through: instrumented until the response headers arrive, and sending no trace

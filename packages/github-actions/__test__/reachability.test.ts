@@ -221,7 +221,8 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("BlobStore.s3.ts")].sort(), [
 			"@effected/crypto",
 			"@effected/github-commands",
-			"@effected/http",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
 			"effect",
 			"effect/crypto",
 			"effect/http",
@@ -350,7 +351,8 @@ describe("bundle reachability", () => {
 			// `@effected/github-commands` for `show`'s quoting, through `internal/showLine.ts`: pure, side-effect free.
 			"@effected/github-commands",
 			// `@effected/http` for ToolInstaller's outbound HTTP family and propagation-off client: effect-only.
-			"@effected/http",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
 			"@effected/npm",
 			// `@effected/telemetry` for the span veils and the subprocess recording rule: pure, on `effect` alone.
 			"@effected/telemetry/SpanSeal",
@@ -375,7 +377,7 @@ describe("bundle reachability", () => {
 			[...reachableBareImports("internal/twirp.ts")].sort(),
 			// `@effected/crypto` for `HttpRedaction`, which scrubs a kept cause, and `@effected/http` for the retry
 			// counter (`internal/outbound.ts`): both effect-only.
-			["@effected/crypto", "@effected/http", "effect", "effect/http"],
+			["@effected/crypto", "@effected/http/HttpMetrics", "@effected/http/HttpTracing", "effect", "effect/http"],
 			"the Twirp client speaks HTTP and nothing heavier",
 		);
 		// The cache-entry choreography shared by `ActionCache` and
@@ -383,7 +385,8 @@ describe("bundle reachability", () => {
 		// between them — that is the whole point of it being an internal.
 		assert.deepStrictEqual([...reachableBareImports("internal/cacheService.ts")].sort(), [
 			"@effected/crypto",
-			"@effected/http",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
 			"effect",
 			"effect/http",
 		]);
@@ -397,7 +400,8 @@ describe("bundle reachability", () => {
 		// The blob transport is `effect`, its own url redactor and the retry counter, nothing heavier.
 		assert.deepStrictEqual([...reachableBareImports("internal/blobTransport.ts")].sort(), [
 			"@effected/crypto",
-			"@effected/http",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
 			"effect",
 			"effect/http",
 		]);
@@ -434,7 +438,8 @@ describe("bundle reachability", () => {
 			"@effected/crypto",
 			"@effected/github",
 			"@effected/github-commands",
-			"@effected/http",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
 			"@effected/oidc",
 			"@effected/telemetry/SpanSeal",
 			"@effected/telemetry/SpanVeil",

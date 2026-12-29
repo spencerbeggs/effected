@@ -178,7 +178,7 @@ describe("bundle reachability", () => {
 			reachable.has(SIGNER),
 			`GitHubClient reaches ${SIGNER} — layerFromApp's dependency has leaked into the token path`,
 		);
-		assert.isTrue(reachable.has("@effected/http"), "but it does reach the transport it needs");
+		assert.isTrue(reachable.has("@effected/http/HttpMetrics"), "but it does reach the transport it needs");
 	});
 
 	it("no octokit runtime: a one-import of GitHubClient.layerFromToken reaches no @octokit/* module", () => {
@@ -243,7 +243,10 @@ describe("bundle reachability", () => {
 		// `@effected/telemetry` seals its span, with no graph beyond `effect`.
 		const reachable = reachableBareImports("ActionsOidc.ts");
 		assert.isTrue(reachable.has("@effected/oidc"), "ActionsOidc reaches @effected/oidc");
-		assert.isFalse(reachable.has("@effected/http"), "ActionsOidc reaches the REST transport");
+		assert.isFalse(
+			[...reachable].some((specifier) => /^@effected\/http(?:\/|$)/.test(specifier)),
+			"ActionsOidc reaches the REST transport",
+		);
 		assert.deepStrictEqual([...reachable].sort(), ["@effected/oidc", "@effected/telemetry/SpanSeal", "effect"]);
 	});
 
@@ -286,7 +289,9 @@ describe("bundle reachability", () => {
 			[...reachableBareImports("GitHubUserAuth.ts")].sort(),
 			[
 				"@effected/crypto",
-				"@effected/http",
+				"@effected/http/HttpMetrics",
+				"@effected/http/HttpTracing",
+				"@effected/http/ResponseBody",
 				"@effected/telemetry/SpanSeal",
 				"effect",
 				"effect/encoding",

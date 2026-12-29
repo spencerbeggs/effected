@@ -1,5 +1,5 @@
-import type { HttpBodyTooLargeError } from "@effected/http";
-import { HttpMetrics } from "@effected/http";
+import * as HttpMetrics from "@effected/http/HttpMetrics";
+import type * as ResponseBody from "@effected/http/ResponseBody";
 import type { OctokitResponse } from "@octokit/types";
 import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
@@ -91,7 +91,7 @@ export interface Transport {
 		route: string,
 		params: Record<string, unknown>,
 		limit: ByteSize.ByteSize,
-	) => Effect.Effect<Uint8Array, GitHubError | HttpBodyTooLargeError>;
+	) => Effect.Effect<Uint8Array, GitHubError | ResponseBody.HttpBodyTooLargeError>;
 	/**
 	 * A single-use page cursor over a paginating route, confined to the
 	 * configured API host: a first page or a `Link` next page on any other
@@ -420,7 +420,7 @@ export const makeTransport = (options: TransportOptions): Effect.Effect<Transpor
 			route: string,
 			params: Record<string, unknown>,
 			limit: ByteSize.ByteSize,
-		): Effect.Effect<Uint8Array, GitHubError | HttpBodyTooLargeError> =>
+		): Effect.Effect<Uint8Array, GitHubError | ResponseBody.HttpBodyTooLargeError> =>
 			Effect.suspend(() => {
 				const reason = rawRequestRefusal(expand, route, params, apiOrigin);
 				if (reason !== undefined) return Effect.fail(refusedRequest(operation, reason));

@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { inspect } from "node:util";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { HttpBodyTooLargeError } from "@effected/http";
+import * as ResponseBody from "@effected/http/ResponseBody";
 import type { ByteSize } from "effect";
 import { Deferred, Effect, Exit, Fiber, Layer, Logger, Metric, Redacted, References, Tracer } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
@@ -136,10 +136,10 @@ describe("WorkflowArtifact.download", () => {
 			const declared = yield* Effect.flip(
 				run(network([redirect(), bytes(ZIP, { "content-length": "64" })]).fetch, ZIP.length - 1),
 			);
-			assert.instanceOf(declared, HttpBodyTooLargeError);
+			assert.instanceOf(declared, ResponseBody.HttpBodyTooLargeError);
 			assert.strictEqual(declared.reason, "declared");
 			const streamed = yield* Effect.flip(run(network([redirect(), bytes()]).fetch, ZIP.length - 1));
-			assert.instanceOf(streamed, HttpBodyTooLargeError);
+			assert.instanceOf(streamed, ResponseBody.HttpBodyTooLargeError);
 			assert.strictEqual(streamed.reason, "streamed");
 		}),
 	);
@@ -149,7 +149,7 @@ describe("WorkflowArtifact.download", () => {
 			const pulled = { count: 0 };
 			const { fetch, seen } = network([redirect(), chunked(1000, pulled), redirect(), bytes()]);
 			const error = yield* Effect.flip(run(fetch, 20, { retry: ONE_RETRY }));
-			assert.instanceOf(error, HttpBodyTooLargeError);
+			assert.instanceOf(error, ResponseBody.HttpBodyTooLargeError);
 			assert.isAtMost(pulled.count, 4);
 			assert.strictEqual(seen.length, 2);
 		}),

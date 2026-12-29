@@ -7,7 +7,8 @@
 // none of them is kept: a failure is a sentence written in this file with a
 // status number, a reason tag, or a refusal's text checked against `withheld`.
 
-import { HttpMetrics, ResponseBody } from "@effected/http";
+import * as HttpMetrics from "@effected/http/HttpMetrics";
+import * as ResponseBody from "@effected/http/ResponseBody";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Hex from "effect/encoding/Hex";

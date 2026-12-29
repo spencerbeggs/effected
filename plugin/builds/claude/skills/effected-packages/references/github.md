@@ -404,7 +404,7 @@ tempted to reach for `as`.
   origin fails `kind: "rejected"` before anything is sent), `listAssets`.
 - **`WorkflowArtifact`** — `download(artifactId, { maxBytes })` → the zip's bytes.
   An expired artifact fails with `ArtifactGoneError`, an archive over the limit
-  with `HttpBodyTooLargeError` from `@effected/http`. The bytes come from a
+  with `ResponseBody.HttpBodyTooLargeError` from `@effected/http`. The bytes come from a
   storage host in a second request that carries no token, and the signed address
   GitHub answers is in no error, log or span. **Do not hand-roll this with
   `GitHubClient.request`**: it follows the redirect, reads the body with no limit

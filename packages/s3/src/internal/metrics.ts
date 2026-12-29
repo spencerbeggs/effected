@@ -1,4 +1,4 @@
-import type { HttpInstruments } from "@effected/http";
+import type * as HttpMetrics from "@effected/http/HttpMetrics";
 import * as Metric from "effect/Metric";
 
 /**
@@ -32,4 +32,4 @@ export const httpDuration = Metric.histogram("effected.s3.http.duration", {
 });
 
 /** The outbound HTTP family, as `@effected/http`'s `HttpMetrics` records it. */
-export const outbound = { requests: httpRequests, duration: httpDuration } satisfies HttpInstruments;
+export const outbound = { requests: httpRequests, duration: httpDuration } satisfies HttpMetrics.Instruments;

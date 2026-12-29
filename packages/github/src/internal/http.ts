@@ -1,5 +1,6 @@
-import type { HttpBodyTooLargeError } from "@effected/http";
-import { HttpMetrics, HttpTracing, ResponseBody } from "@effected/http";
+import * as HttpMetrics from "@effected/http/HttpMetrics";
+import * as HttpTracing from "@effected/http/HttpTracing";
+import * as ResponseBody from "@effected/http/ResponseBody";
 import type * as ByteSize from "effect/ByteSize";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -185,7 +186,7 @@ export const sendOver = (
 /** A response read once: its body up to a limit, and what was wrong with a longer one. */
 export interface BoundedResponse extends WireResponse {
 	/** Set when the body ran past the limit, and `bytes` is then empty. */
-	readonly oversize: HttpBodyTooLargeError | undefined;
+	readonly oversize: ResponseBody.HttpBodyTooLargeError | undefined;
 	/** The client followed a redirect itself, so this answer is another host's. Its body was not read. */
 	readonly followed: boolean;
 }

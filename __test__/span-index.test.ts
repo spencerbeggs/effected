@@ -1669,7 +1669,7 @@ describe("shared instrument families", () => {
 	// of the family it is handed; each package declares the family over its own instruments in its own metrics.ts.
 	const home = "packages/http/src/HttpMetrics.ts";
 	const recorder = [
-		"export interface HttpInstruments { readonly requests: Metric.Counter<number>; readonly retries?: unknown }",
+		"export interface Instruments { readonly requests: Metric.Counter<number>; readonly retries?: unknown }",
 		`const Tag = { method: "http.request.method", statusClass: "status_class" } as const;`,
 		`type Method = "GET" | "_OTHER";`,
 		"const method: Method = pick();",
@@ -1677,11 +1677,15 @@ describe("shared instrument families", () => {
 		"Metric.withAttributes(instruments.retries, { [Tag.method]: method });",
 	].join("\n");
 	const consumerFile = "packages/s3/src/internal/metrics.ts";
+	const family = "HttpMetrics.Instruments";
+	const lookup = `${home}#Instruments`;
+	const interfaces = new Map([[lookup, home]]);
 	const consumer = [
+		'import type * as HttpMetrics from "@effected/http/HttpMetrics";',
 		'export const httpRequests = Metric.counter("effected.s3.http.requests");',
 		'export const httpRetries = Metric.counter("effected.s3.http.retries");',
-		"// export const commented = { requests: httpRequests } satisfies HttpInstruments;",
-		"export const outbound = { requests: httpRequests, retries: httpRetries } satisfies HttpInstruments;",
+		"// export const commented = { requests: httpRequests } satisfies HttpMetrics.Instruments;",
+		"export const outbound = { requests: httpRequests, retries: httpRetries } satisfies HttpMetrics.Instruments;",
 	].join("\n");
 
 	it("reads a member instrument as its own target kind", () => {
@@ -1694,15 +1698,19 @@ describe("shared instrument families", () => {
 			{
 				pkg: "s3",
 				file: consumerFile,
-				line: 4,
-				type: "HttpInstruments",
+				line: 5,
+				type: family,
+				lookup,
 				members: [
 					{ role: "requests", binding: "httpRequests" },
 					{ role: "retries", binding: "httpRetries" },
 				],
 			},
 		]);
-		const annotated = "export const outbound: HttpInstruments = { requests: httpRequests, duration };";
+		const annotated = [
+			'import type * as HttpMetrics from "@effected/http/HttpMetrics";',
+			"export const outbound: HttpMetrics.Instruments = { requests: httpRequests, duration };",
+		].join("\n");
 		assert.deepStrictEqual(scanMetricFamilies("s3", consumerFile, annotated)[0]?.members, [
 			{ role: "requests", binding: "httpRequests" },
 			{ role: "duration", binding: "duration" },
@@ -1757,35 +1765,58 @@ describe("shared instrument families", () => {
 		}
 	});
 
+	it("refuses a family type written bare, which two kit modules export under one name", () => {
+		const root = repository({
+			"packages/git/src/internal/metrics.ts": [
+				'import type { Instruments } from "@effected/telemetry/SpawnMetrics";',
+				'export const spawnCount = Metric.counter("effected.git.spawn.count");',
+				"export const spawns = { count: spawnCount } satisfies Instruments;",
+			].join("\n"),
+			"packages/http/src/HttpMetrics.ts": "export interface Instruments { readonly requests: Metric.Counter<number> }",
+			"packages/telemetry/src/SpawnMetrics.ts": [
+				"export interface Instruments { readonly count: Metric.Counter<number> }",
+				'Metric.withAttributes(instruments.count, { exit_class: "zero" });',
+			].join("\n"),
+		});
+		try {
+			assert.deepStrictEqual(
+				checkRepository(root).problems.filter((problem) => problem.includes("family")),
+				[
+					"packages/git/src/internal/metrics.ts:3: instrument family type Instruments is not written through a namespace import of its kit module's subpath",
+				],
+			);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it("reads the interfaces a file exports", () => {
-		assert.deepStrictEqual(scanExportedInterfaces(`${recorder}\n// export interface Commented {}`), [
-			"HttpInstruments",
-		]);
+		assert.deepStrictEqual(scanExportedInterfaces(`${recorder}\n// export interface Commented {}`), ["Instruments"]);
 	});
 
 	it("copies each role's tags onto the instrument handed it and marks the originals shared", () => {
 		const metrics = scanMetrics("s3", consumerFile, consumer);
 		const tags = scanMetricTags("http", home, recorder);
 		const families = scanMetricFamilies("s3", consumerFile, consumer);
-		const { tags: resolved, problems } = resolveFamilies(metrics, tags, families, new Map([["HttpInstruments", home]]));
+		const { tags: resolved, problems } = resolveFamilies(metrics, tags, families, interfaces);
 		assert.deepStrictEqual(problems, []);
 		const view = resolved.map((site) => ({ pkg: site.pkg, target: site.target, key: site.key, values: site.values }));
 		assert.deepStrictEqual(view, [
 			{
 				pkg: "http",
-				target: { kind: "role", type: "HttpInstruments", role: "requests" },
+				target: { kind: "role", type: family, role: "requests" },
 				key: "http.request.method",
 				values: ["GET", "_OTHER"],
 			},
 			{
 				pkg: "http",
-				target: { kind: "role", type: "HttpInstruments", role: "requests" },
+				target: { kind: "role", type: family, role: "requests" },
 				key: "status_class",
 				values: [],
 			},
 			{
 				pkg: "http",
-				target: { kind: "role", type: "HttpInstruments", role: "retries" },
+				target: { kind: "role", type: family, role: "retries" },
 				key: "http.request.method",
 				values: ["GET", "_OTHER"],
 			},
@@ -1806,7 +1837,7 @@ describe("shared instrument families", () => {
 		const index = renderAll([], new Map(), [], metrics, resolved).get("s3.md") ?? "";
 		assert.include(index, "| `effected.s3.http.retries` | `http.request.method` | `GET`, `_OTHER` |");
 		const shared = renderAll([], new Map(), [], [], resolved).get("http.md") ?? "";
-		assert.include(shared, "(shared: HttpInstruments.retries, recorded on each instrument a family hands it)");
+		assert.include(shared, "(shared: HttpMetrics.Instruments.retries, recorded on each instrument a family hands it)");
 	});
 
 	it("reports a family whose type no file exports, a role no site records, and a member that is no instrument", () => {
@@ -1815,11 +1846,11 @@ describe("shared instrument families", () => {
 		const unknownType = resolveFamilies(
 			metrics,
 			tags,
-			[{ pkg: "s3", file: consumerFile, line: 4, type: "Nope", members: [] }],
-			new Map([["HttpInstruments", home]]),
+			[{ pkg: "s3", file: consumerFile, line: 5, type: "HttpMetrics.Nope", lookup: `${home}#Nope`, members: [] }],
+			interfaces,
 		);
 		assert.deepStrictEqual(unknownType.problems, [
-			`${consumerFile}:4: instrument family type Nope is exported by no packages/*/src file`,
+			`${consumerFile}:5: instrument family type HttpMetrics.Nope is exported by no packages/*/src file`,
 		]);
 		const bad = resolveFamilies(
 			metrics,
@@ -1828,33 +1859,34 @@ describe("shared instrument families", () => {
 				{
 					pkg: "s3",
 					file: consumerFile,
-					line: 4,
-					type: "HttpInstruments",
+					line: 5,
+					type: family,
+					lookup,
 					members: [
 						{ role: "duration", binding: "httpRequests" },
 						{ role: "requests", binding: "notAnInstrument" },
 					],
 				},
 			],
-			new Map([["HttpInstruments", home]]),
+			interfaces,
 		);
 		assert.deepStrictEqual(bad.problems, [
-			`${consumerFile}:4: family member duration has no Metric.withAttributes(<instruments>.duration, ...) site in ${home}`,
-			`${consumerFile}:4: family member requests: notAnInstrument is not an instrument declared in ${consumerFile}`,
+			`${consumerFile}:5: family member duration has no Metric.withAttributes(<instruments>.duration, ...) site in ${home}`,
+			`${consumerFile}:5: family member requests: notAnInstrument is not an instrument declared in ${consumerFile}`,
 		]);
 	});
 
 	it("accepts a family member the recording module updates with no tag, and only in that module", () => {
 		const metrics = scanMetrics("s3", consumerFile, consumer);
 		const tags = scanMetricTags("http", home, recorder);
-		const family = {
+		const handed = {
 			pkg: "s3",
 			file: consumerFile,
-			line: 4,
-			type: "HttpInstruments",
+			line: 5,
+			type: family,
+			lookup,
 			members: [{ role: "duration", binding: "httpRequests" }],
 		};
-		const interfaces = new Map([["HttpInstruments", home]]);
 		const update = "yield* Metric.update(instruments.duration, seconds);";
 		assert.deepStrictEqual(scanUntaggedUpdates(home, update), [`${home}#duration`]);
 		assert.deepStrictEqual(scanUntaggedUpdates(home, `// ${update}`), [], "a comment is no update");
@@ -1863,13 +1895,13 @@ describe("shared instrument families", () => {
 			[],
 			"a tagged update is a tag site, not an untagged one",
 		);
-		const accepted = resolveFamilies(metrics, tags, [family], interfaces, new Set(scanUntaggedUpdates(home, update)));
+		const accepted = resolveFamilies(metrics, tags, [handed], interfaces, new Set(scanUntaggedUpdates(home, update)));
 		assert.deepStrictEqual(accepted.problems, []);
 		// The same update in another file does not vouch for the recording module.
 		const elsewhere = resolveFamilies(
 			metrics,
 			tags,
-			[family],
+			[handed],
 			interfaces,
 			new Set(scanUntaggedUpdates(consumerFile, update)),
 		);

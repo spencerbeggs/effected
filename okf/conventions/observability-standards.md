@@ -64,10 +64,10 @@ sources:
     resource: ../../packages/telemetry/src/SpawnMetrics.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:37:38Z
+  at: 2026-12-29T14:35:51Z
 x-okfit-integrity:
   generated:
-    body: 610eb93f396b58da
+    body: 865d07c87c63efc2
 ---
 
 # Observability standards
@@ -375,9 +375,11 @@ before `Effect.provideService(Tracer.ParentSpan, span)`.
   headers), `HttpMetrics.instrumentWithBody` (through a buffered body) and
   `HttpMetrics.countRetries` (over `recordRetry`). A package declares its three instruments in its
   own `metrics.ts` and hands them over as one family,
-  `const outbound = { requests, duration, retries } satisfies HttpInstruments`;
-  the scanner copies the tags `HttpMetrics` records onto each instrument so
-  handed, so the package's index lists them as its own.[^http-metrics]
+  `const outbound = { requests, duration, retries } satisfies HttpMetrics.Instruments`,
+  the type written through a namespace import of
+  `@effected/http/HttpMetrics`; the scanner copies the tags `HttpMetrics`
+  records onto each instrument so handed, so the package's index lists them
+  as its own.[^http-metrics]
 - Declare every instrument once, as a module-level constant in the
   package's `src/internal/metrics.ts`, named
   `effected.<segment>.<measure>` in lowercase snake_case segments and
@@ -647,7 +649,7 @@ one is a minor. A refactor with identical telemetry output is a patch.
     2026-12-24: the carriers strip failed spans by default as well as
     successful ones, and `github-actions` keeps its copy, held by a drift
     test.
-[^http-metrics]: `packages/http/src/HttpMetrics.ts` — `HttpInstruments`,
+[^http-metrics]: `packages/http/src/HttpMetrics.ts` — `HttpMetrics.Instruments`,
     `HttpMetrics.instrument`, `instrumentWithBody`, `observeAttempt`,
     `recordRetry`, `methodTag` and `statusClass`.
 [^spawn-metrics]: `packages/telemetry/src/SpawnMetrics.ts` —
