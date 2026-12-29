@@ -27,6 +27,7 @@ import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { withCommentFields } from "./internal/composer/comments.js";
 import { EMPTY_DOCUMENT, composeAllDocuments, composeFirstDocumentCounted } from "./internal/composer/document.js";
 import { MAX_NESTING_DEPTH } from "./internal/composer/state.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
@@ -450,14 +451,46 @@ const lowerWith =
 	(value, targetDepth) =>
 		jsValueToNode(value, new Set<object>(), targetDepth, dateQuoteStyle(options));
 
-function modifyDocument(doc: RawYamlDocument, path: YamlPath, value: unknown, lower: Lower): YamlNode | null {
+/** The node a collection's first entry holds its own-line comment on, if it has an entry. */
+function firstEntryNode(node: YamlNode): YamlNode | undefined {
+	if (node instanceof YamlMap) return node.items[0]?.key;
+	return node instanceof YamlSeq ? node.items[0] : undefined;
+}
+
+/**
+ * Move the document's header comment onto the root when the edit removed the
+ * first entry. With no `---` between them, the composer holds the header on
+ * that entry, so it would go too. Own-line comments above the entry all stay:
+ * nothing in the text says where the header ends and the entry's own begins.
+ */
+function keepHeaderComment(text: string, before: YamlNode, after: YamlNode): YamlNode {
+	const removed = firstEntryNode(before);
+	const next = firstEntryNode(after);
+	if (removed?.commentBefore === undefined || removed === next) return after;
+	// Inside a flow collection the comment is the entry's, unless it is written ahead of the bracket.
+	const inside = (before instanceof YamlMap || before instanceof YamlSeq) && before.style === "flow";
+	if (inside && !text.slice(0, before.offset).includes("#")) return after;
+	// The next entry brings its own blank line.
+	const header = next?.spaceBefore === true ? removed.commentBefore.replace(/\n+$/, "") : removed.commentBefore;
+	return withCommentFields(after, { commentBefore: header });
+}
+
+function modifyDocument(
+	text: string,
+	doc: RawYamlDocument,
+	path: YamlPath,
+	value: unknown,
+	lower: Lower,
+): YamlNode | null {
 	if (path.length === 0) {
 		return value === undefined ? null : lower(value, 0);
 	}
 	if (doc.contents === null) {
 		throw new ModifyFailure("EmptyDocument", "Cannot navigate path in empty document", 0, 0);
 	}
-	return modifyNode(doc.contents, path, 0, value, lower);
+	const modified = modifyNode(doc.contents, path, 0, value, lower);
+	const removes = value === undefined && path.length === 1;
+	return removes ? keepHeaderComment(text, doc.contents, modified) : modified;
 }
 
 function modifyNode(node: YamlNode, path: YamlPath, depth: number, value: unknown, lower: Lower): YamlNode {
@@ -869,7 +902,9 @@ export class YamlFormat {
 	 * Compute the edits that insert, replace, or remove a value at `path`,
 	 * synchronously — the primitive {@link YamlFormat.modify} is defined in
 	 * terms of, so a synchronous host can call it without an Effect runtime.
-	 * Passing `value === undefined` removes the target key/element; a missing
+	 * Passing `value === undefined` removes the target key/element with the
+	 * comment above it, except that a document's first key or element leaves
+	 * the comment above it in place, as the document's header; a missing
 	 * insertion target appends after the last pair/element. Fails with
 	 * {@link YamlModificationError} on a fatal parse error or a structural
 	 * navigation mismatch.
@@ -1005,7 +1040,7 @@ export class YamlFormat {
 
 		let newContents: YamlNode | null;
 		try {
-			newContents = modifyDocument(doc, path, value, lowerWith(options));
+			newContents = modifyDocument(text, doc, path, value, lowerWith(options));
 		} catch (err) {
 			if (!(err instanceof ModifyFailure)) throw err;
 			return fail([

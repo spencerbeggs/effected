@@ -1,0 +1,52 @@
+// The comment above a document's first entry is its header: a license, a
+// schema pragma, a "do not edit". Removing the first entry must not take it.
+
+import { assert, describe, it } from "@effect/vitest";
+import { Result } from "effect";
+import type { YamlPath } from "../src/index.js";
+import { Yaml, YamlFormat } from "../src/index.js";
+
+const remove = (text: string, path: YamlPath): string =>
+	Result.getOrThrow(YamlFormat.modifyToStringResult(text, path, undefined));
+
+const cases: ReadonlyArray<readonly [name: string, text: string, path: YamlPath, expected: string]> = [
+	["directly above the key", "# h\nname: a\nport: 1\n", ["name"], "# h\nport: 1\n"],
+	["separated by a blank line", "# h\n\nname: a\nport: 1\n", ["name"], "# h\n\nport: 1\n"],
+	["in several blocks", "# h\n# h2\n\n# own\nname: a\nport: 1\n", ["name"], "# h\n# h2\n\n# own\nport: 1\n"],
+	["ahead of the next key's comment", "# h\n\nname: a\n# p\nport: 1\n", ["name"], "# h\n\n# p\nport: 1\n"],
+	["and the next key's blank line", "# h\nname: a\n\nport: 1\n", ["name"], "# h\n\nport: 1\n"],
+	["with one blank line, not two", "# h\n\nname: a\n\nport: 1\n", ["name"], "# h\n\nport: 1\n"],
+	["when the key was the only one", "# h\n\nname: a\n", ["name"], "# h\n\n{}\n"],
+	["and the comment at the end", "# h\nname: a\n# end\n", ["name"], "# h\n{}\n# end\n"],
+	["over a tagged mapping", "# h\n!!map\nname: a\nport: 1\n", ["name"], "# h\n!!map\nport: 1\n"],
+	["over a flow mapping", "# h\n{a: 1, b: 2}\n", ["a"], "# h\n{b: 2}\n"],
+	["over a list", "# h\n\n- a\n- b\n", [0], "# h\n\n- b\n"],
+	["above a document marker", "# h\n---\nname: a\nport: 1\n", ["name"], "# h\n---\nport: 1\n"],
+	["below a document marker", "---\n# h\nname: a\nport: 1\n", ["name"], "---\n# h\nport: 1\n"],
+	["behind a byte order mark", "\uFEFF# h\nname: a\nport: 1\n", ["name"], "\uFEFF# h\nport: 1\n"],
+];
+
+describe("removing the first entry of a document keeps the header comment", () => {
+	for (const [name, text, path, expected] of cases) {
+		it(name, () => {
+			assert.strictEqual(remove(text, path), expected);
+			// The whole document is written again, with LF line ends.
+			assert.strictEqual(remove(text.replaceAll("\n", "\r\n"), path).replaceAll("\r\n", "\n"), expected);
+		});
+	}
+
+	it("removing every key in turn keeps it to the end", () => {
+		let text = "# h\n\na: 1\nb: 2\nc: 3\n";
+		for (const key of ["a", "b", "c"]) text = remove(text, [key]);
+		assert.strictEqual(text, "# h\n\n{}\n");
+		assert.deepStrictEqual(Result.getOrThrow(Yaml.parseResult(text)), {});
+	});
+});
+
+describe("a comment that is not the header goes with its entry", () => {
+	it("above a later key, above a nested first key and inside a flow mapping", () => {
+		assert.strictEqual(remove("# h\na: 1\n# own\nb: 2\n", ["b"]), "# h\na: 1\n");
+		assert.strictEqual(remove("x:\n  a: 1\n  # own\n  b: 2\n", ["x", "b"]), "x:\n  a: 1\n");
+		assert.strictEqual(remove("{\n  # own\n  a: 1,\n  b: 2\n}\n", ["a"]), "{b: 2}\n");
+	});
+});
