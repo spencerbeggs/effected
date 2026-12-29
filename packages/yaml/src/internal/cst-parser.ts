@@ -846,6 +846,8 @@ function parseSequenceEntryContent(state: ParserState, seqIndent: number): CstNo
 
 		// Block structures
 		if (token.kind === "block-map-start") {
+			// At or below the sequence indent it opens a line of an enclosing mapping.
+			if (token.column <= seqIndent) break;
 			nodes.push(parseBlockMapping(state, token.column));
 			continue;
 		}
@@ -1010,6 +1012,17 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 			// Stop if the block-seq-start is at the parent sequence indent —
 			// it belongs to the parent, not this implicit mapping's value.
 			if (token.column <= seqIndent && children.length > 0) break;
+			children.push(parseBlockSequence(state, token.column));
+			continue;
+		}
+		// The value of a later key, at the column of the keys. The lexer opened
+		// that column for the first such sequence and marks none after it.
+		if (
+			token.kind === "block-seq-entry" &&
+			token.column === entryIndent &&
+			opensLine(state) &&
+			lastNonTriviaIsValueSep(children)
+		) {
 			children.push(parseBlockSequence(state, token.column));
 			continue;
 		}

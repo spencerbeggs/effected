@@ -83,16 +83,17 @@ export class StringifyDepthExceeded extends Error {
 const IMPLICIT_KEY_MAX_LENGTH = 1024;
 
 /**
- * Continuation-line padding for explicit-key compact notation. Structurally
- * the width of the `? ` / `: ` indicators — two columns — and deliberately
- * NOT `ctx.indent`: compact continuation lines must align with the first
- * item, which always starts two columns in, so any other pad silently
- * re-nests (or corrupts) the value on reparse once `indent !== 2`. This is a
- * recorded divergence from the reference `yaml` package, which pads these
- * lines with the configured indent and emits output its own strict parser
- * misreads or rejects at indent ≠ 2.
+ * Continuation-line padding for compact notation: what stands behind a `- `,
+ * a `? ` or the `: ` of an explicit entry. Structurally the width of the
+ * indicator — two columns — and deliberately NOT `ctx.indent`: continuation
+ * lines must align with the first line, which always starts two columns in, so
+ * any other pad silently re-nests (or corrupts) the value on reparse once
+ * `indent !== 2`. For an explicit entry this is a recorded divergence from the
+ * reference `yaml` package, which pads those lines with the configured indent
+ * and emits output its own strict parser misreads or rejects at indent ≠ 2.
+ * In a list it does as this does, the text of a multi-line string included.
  */
-const EXPLICIT_COMPACT_PAD = "  ";
+const COMPACT_PAD = "  ";
 
 // ---------------------------------------------------------------------------
 // YAML 1.2 type-conflict detection
@@ -655,10 +656,10 @@ function stringifyArrayLines(arr: unknown[], ctx: StringifyContext, depth: numbe
 	}
 
 	// Block style — each item rendered relative to depth 0
-	const pad = " ".repeat(ctx.indent);
+	const textCtx: StringifyContext = { ...ctx, indent: COMPACT_PAD.length };
 	const lines: string[] = [];
 	for (const item of arr) {
-		const itemLines = stringifyLines(item, ctx, depth + 1);
+		const itemLines = stringifyLines(item, typeof item === "string" ? textCtx : ctx, depth + 1);
 		if (itemLines.length === 1) {
 			lines.push(`- ${itemLines[0]}`);
 		} else {
@@ -673,10 +674,10 @@ function stringifyArrayLines(arr: unknown[], ctx: StringifyContext, depth: numbe
 					lines.push(itemLines[i]);
 				}
 			} else {
-				// Nested mapping or sequence — indent continuation lines by one level
+				// Nested mapping or sequence — align continuation lines with the first
 				lines.push(`- ${itemLines[0]}`);
 				for (let i = 1; i < itemLines.length; i++) {
-					lines.push(`${pad}${itemLines[i]}`);
+					lines.push(`${COMPACT_PAD}${itemLines[i]}`);
 				}
 			}
 		}
@@ -774,7 +775,7 @@ function stringifyObjectLines(obj: Record<string, unknown>, ctx: StringifyContex
 				// (structural, never ctx.indent).
 				lines.push(`: ${valLines[0]}`);
 				for (let i = 1; i < valLines.length; i++) {
-					lines.push(valLines[i] === "" ? valLines[i] : `${EXPLICIT_COMPACT_PAD}${valLines[i]}`);
+					lines.push(valLines[i] === "" ? valLines[i] : `${COMPACT_PAD}${valLines[i]}`);
 				}
 			}
 			continue;
@@ -1355,7 +1356,7 @@ function pushExplicitKeyValueLines(
 		// (structural, never ctx.indent).
 		lines.push(`: ${first}`);
 		for (let v = 1; v < valLines.length; v++) {
-			lines.push(valLines[v] === "" ? "" : `${EXPLICIT_COMPACT_PAD}${valLines[v]}`);
+			lines.push(valLines[v] === "" ? "" : `${COMPACT_PAD}${valLines[v]}`);
 		}
 		return -1;
 	}
@@ -1369,7 +1370,7 @@ function pushExplicitKeyValueLines(
 		// (structural, never ctx.indent).
 		lines.push(`: ${first}`);
 		for (let v = 1; v < valLines.length; v++) {
-			lines.push(valLines[v] === "" ? "" : `${EXPLICIT_COMPACT_PAD}${valLines[v]}`);
+			lines.push(valLines[v] === "" ? "" : `${COMPACT_PAD}${valLines[v]}`);
 		}
 		return -1;
 	}
@@ -1509,13 +1510,13 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			// their own indent into the rendered continuation lines, so no extra
 			// pad is needed. Otherwise pad continuation lines two columns to
 			// align with the first line after `? ` (structural, never
-			// ctx.indent — see EXPLICIT_COMPACT_PAD).
+			// ctx.indent — see COMPACT_PAD).
 			const firstTokens = keyLines[0].trim().split(/\s+/).filter(Boolean);
 			const firstIsMetaOnly =
 				firstTokens.length > 0 && firstTokens.every((t) => t.startsWith("&") || t.startsWith("!"));
 			const keyIsBlockScalar =
 				pair.key instanceof YamlScalar && (pair.key.style === "block-literal" || pair.key.style === "block-folded");
-			const contPad = firstIsMetaOnly || keyIsBlockScalar ? "" : EXPLICIT_COMPACT_PAD;
+			const contPad = firstIsMetaOnly || keyIsBlockScalar ? "" : COMPACT_PAD;
 			for (let k = 1; k < keyLines.length; k++) {
 				lines.push(`${contPad}${keyLines[k]}`);
 			}
@@ -1853,9 +1854,9 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 	}
 
 	// Block style
-	const pad = " ".repeat(ctx.indent);
 	const lines: string[] = [];
 	const itemCtx: StringifyContext = { ...ctx, parentPosition: "block-seq-item" };
+	const textCtx: StringifyContext = { ...itemCtx, indent: COMPACT_PAD.length };
 	for (const item of items) {
 		const fields = itemFields(item);
 		if (fields?.spaceBefore === true) lines.push("");
@@ -1867,7 +1868,7 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 			if (fields?.comment === undefined || idx < 0 || idx >= lines.length) return;
 			lines[idx] = `${lines[idx]}${renderTrailingComment(fields.comment)}`;
 		};
-		const itemLines = stringifyNodeLines(item, itemCtx, depth + 1);
+		const itemLines = stringifyNodeLines(item, item instanceof YamlScalar ? textCtx : itemCtx, depth + 1);
 		if (itemLines.length === 1) {
 			// Empty value: just `-` with no trailing space
 			lines.push(itemLines[0] === "" ? "-" : `- ${itemLines[0]}`);
@@ -1894,11 +1895,11 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 				// on its last line, which carries it instead.
 				appendItemTrailing(isBlockScalarHeader ? headerIdx : lines.length - 1);
 			} else {
-				// Nested mapping or sequence — indent continuation lines by one level
+				// Nested mapping or sequence — align continuation lines with the first
 				lines.push(first === "" ? "-" : `- ${first}`);
 				const dashLineIdx = lines.length - 1;
 				for (let i = 1; i < itemLines.length; i++) {
-					lines.push(itemLines[i] === "" ? "" : `${pad}${itemLines[i]}`);
+					lines.push(itemLines[i] === "" ? "" : `${COMPACT_PAD}${itemLines[i]}`);
 				}
 				appendItemTrailing(dashLineIdx);
 			}

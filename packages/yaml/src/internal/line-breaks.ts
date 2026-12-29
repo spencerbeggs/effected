@@ -44,3 +44,27 @@ export function isDocumentStartDash(text: string, pos: number): boolean {
 	const after = text[lineStart + 3];
 	return after === undefined || after === " " || after === "\t" || after === "\n" || after === "\r";
 }
+
+/**
+ * The column of the block mapping that the key ending at `colonPos` belongs to:
+ * where the key starts, or its anchor or tag. The key may stand behind any run
+ * of compact indicators on its line (`- - k:`, `? - k:`, `: k:`), and the
+ * mapping starts past them. A `:` that opens its line is an explicit entry's
+ * own, and stands at the mapping's column itself.
+ *
+ * This is the parent indentation of a block scalar on that line, from which an
+ * indentation indicator (`|2`) counts.
+ */
+export function keyColumn(text: string, colonPos: number): number {
+	let lineStart = colonPos;
+	while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") lineStart--;
+	const isSpace = (ch: string | undefined): boolean => ch === " " || ch === "\t";
+	let pos = lineStart;
+	for (;;) {
+		while (pos < colonPos && isSpace(text[pos])) pos++;
+		const ch = text[pos];
+		const compact = pos < colonPos && (ch === "-" || ch === "?" || ch === ":") && isSpace(text[pos + 1]);
+		if (!compact) return pos - lineStart;
+		pos++;
+	}
+}

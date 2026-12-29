@@ -7,7 +7,7 @@
 import type { ScalarStyle } from "../../YamlNode.js";
 import { YamlScalar } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
-import { isDocumentStartDash } from "../line-breaks.js";
+import { isDocumentStartDash, keyColumn } from "../line-breaks.js";
 import { trimWhite, trimWhiteEnd, trimWhiteStart } from "../white-space.js";
 import { registerAnchor } from "./anchors.js";
 import { rawCommentText } from "./comments.js";
@@ -831,7 +831,7 @@ export function hasValueSepAfter(children: readonly CstNode[], startIdx: number)
  * Scan backward in the full document text from a block scalar indicator's
  * position to find the parent context indentation level n. This handles:
  * - Same-line ":" (mapping value): n = key's column indent
- * - Same-line "-" (seq entry): n = column of "-"
+ * - Same-line "-" (seq entry) or "?" (explicit key): n = column of the indicator
  * - Own-line (preceded by newline, tag, anchor): scan further back across
  *   lines to find the ":" or "-" that introduced this value
  */
@@ -841,11 +841,11 @@ function findParentIndent(fullText: string, indicatorOffset: number): number {
 	while (scanBack >= 0 && (fullText[scanBack] === " " || fullText[scanBack] === "\t")) {
 		scanBack--;
 	}
-	// If we hit ":" or "-" on the same line, handle directly
+	// If we hit ":", "-" or "?" on the same line, handle directly
 	if (scanBack >= 0 && fullText[scanBack] === ":") {
-		return findKeyIndent(fullText, scanBack);
+		return keyColumn(fullText, scanBack);
 	}
-	if (scanBack >= 0 && fullText[scanBack] === "-") {
+	if (scanBack >= 0 && (fullText[scanBack] === "-" || fullText[scanBack] === "?")) {
 		return isDocumentStartDash(fullText, scanBack) ? 0 : findColOnLine(fullText, scanBack);
 	}
 	// Block scalar is on its own line (after tag, anchor, or newline).
@@ -854,7 +854,7 @@ function findParentIndent(fullText: string, indicatorOffset: number): number {
 	while (scanBack >= 0) {
 		const ch = fullText[scanBack];
 		if (ch === ":") {
-			return findKeyIndent(fullText, scanBack);
+			return keyColumn(fullText, scanBack);
 		}
 		if (ch === "-") {
 			// Check if this is a seq entry indicator (followed by space/newline)
@@ -881,27 +881,6 @@ function findColOnLine(text: string, pos: number): number {
 		lineStart--;
 	}
 	return pos - lineStart;
-}
-
-/** Find the key indentation for a mapping ":" at the given position. */
-function findKeyIndent(text: string, colonPos: number): number {
-	let lineStart = colonPos;
-	while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
-		lineStart--;
-	}
-	let spaces = 0;
-	while (lineStart + spaces < text.length && text[lineStart + spaces] === " ") {
-		spaces++;
-	}
-	// If the first non-space char is "-" followed by space (compact sequence),
-	// the key starts after "- "
-	if (lineStart + spaces < text.length && text[lineStart + spaces] === "-") {
-		const afterDash = lineStart + spaces + 1;
-		if (afterDash < text.length && (text[afterDash] === " " || text[afterDash] === "\t")) {
-			return spaces + 2;
-		}
-	}
-	return spaces;
 }
 
 function decodeBlockScalar(raw: string, fullText?: string, nodeOffset?: number): string {

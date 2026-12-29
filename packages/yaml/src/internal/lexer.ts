@@ -4,7 +4,7 @@
 // imperative character-by-character scanning with position tracking.
 // `createScanner` IS the state machine; `lexAll` drives it to completion.
 
-import { isDocumentStartDash, normalizeLineBreaks } from "./line-breaks.js";
+import { isDocumentStartDash, keyColumn, normalizeLineBreaks } from "./line-breaks.js";
 import type { YamlToken, YamlTokenKind } from "./token.js";
 
 // ---------------------------------------------------------------------------
@@ -694,7 +694,7 @@ export function createScanner(source: string): YamlScanner {
 			// Determine n (parent context indentation) by looking backward from
 			// the block scalar indicator to find the preceding structure:
 			// - If preceded by ":" on same line, n = key's column indentation
-			// - If preceded by "-" on same line, n = column of "-"
+			// - If preceded by "-" or "?" on same line, n = column of that indicator
 			// - If on its own line (preceded by newline/tag/anchor), n = max
 			//   active indent in blockStarted (the parent block's indent level)
 			let parentIndent = lineIndent;
@@ -705,28 +705,9 @@ export function createScanner(source: string): YamlScanner {
 			}
 			if (scanBack >= 0 && text[scanBack] === ":") {
 				// Mapping value on same line — find the key's indentation
-				let lineStart = scanBack;
-				while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
-					lineStart--;
-				}
-				let spaces = 0;
-				while (lineStart + spaces < text.length && text[lineStart + spaces] === " ") {
-					spaces++;
-				}
-				// If the first non-space char is "-" followed by space (compact
-				// sequence notation), the key starts after "- "
-				if (lineStart + spaces < text.length && text[lineStart + spaces] === "-") {
-					const afterDash = lineStart + spaces + 1;
-					if (afterDash < text.length && (text[afterDash] === " " || text[afterDash] === "\t")) {
-						parentIndent = spaces + 2;
-					} else {
-						parentIndent = spaces;
-					}
-				} else {
-					parentIndent = spaces;
-				}
-			} else if (scanBack >= 0 && text[scanBack] === "-") {
-				// Direct sequence entry value on same line — n = column of "-".
+				parentIndent = keyColumn(text, scanBack);
+			} else if (scanBack >= 0 && (text[scanBack] === "-" || text[scanBack] === "?")) {
+				// Direct sequence entry or explicit key on same line — n = column of the indicator.
 				// The `-` of a `---` marker is no entry: its content is the root's.
 				let lineStart = scanBack;
 				while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
