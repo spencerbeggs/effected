@@ -134,7 +134,7 @@ export interface BraceWeight {
 /**
  * Weigh a pattern's brace alternatives against {@link MAX_WILDCARD_ALTERNATIVES}.
  *
- * The count is `GlobPattern.alternativeCount`, which runs the compile's own
+ * The count is `GlobPattern.alternativeCountResult`, which runs the compile's own
  * expansion and builds nothing. It stops one past the budget, so a hostile
  * pattern costs no more than that many results to weigh; there, the weight is
  * where counting stopped and `stopped` is true. Any other failure of the
@@ -156,7 +156,7 @@ export interface BraceWeight {
  * @internal
  */
 export const braceWeight = (pattern: string): BraceWeight => {
-	const counted = GlobPattern.alternativeCount(pattern, COUNT_OPTIONS);
+	const counted = GlobPattern.alternativeCountResult(pattern, COUNT_OPTIONS);
 	let weight: number;
 	let stopped = false;
 	let ranged = false;

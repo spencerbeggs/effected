@@ -13,7 +13,7 @@ describe("the module surfaces", () => {
 			"GlobPattern",
 			"GlobPatternError",
 			"GlobPatternOptions",
-			"alternativeCount",
+			"alternativeCountResult",
 			"compile",
 			"compileResult",
 			"escape",

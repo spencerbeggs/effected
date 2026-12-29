@@ -3,13 +3,13 @@ import { Option, Result } from "effect";
 import { Fingerprint, StableJson } from "../src/index.js";
 
 const text = (value: unknown): string => {
-	const result = StableJson.encode(value);
+	const result = StableJson.encodeResult(value);
 	if (Result.isFailure(result)) throw new Error(result.failure.message);
 	return result.success;
 };
 
 const refusal = (value: unknown) => {
-	const result = StableJson.encode(value);
+	const result = StableJson.encodeResult(value);
 	if (Result.isSuccess(result)) throw new Error(`expected a refusal, got ${result.success}`);
 	assert.strictEqual(result.failure._tag, "StableJsonError");
 	return result.failure;
@@ -22,7 +22,7 @@ const nested = (depth: number): unknown => {
 	return value;
 };
 
-describe("StableJson.encode", () => {
+describe("StableJson.encodeResult", () => {
 	it("sorts object keys at every depth and writes no whitespace", () => {
 		assert.strictEqual(
 			text({ b: 1, a: { d: [1, { z: 0, y: "x" }], c: null } }),
@@ -76,7 +76,7 @@ describe("StableJson.encode", () => {
 
 	it("accepts nesting up to the cap and refuses one level past it", () => {
 		assert.strictEqual(StableJson.MAX_DEPTH, 256);
-		assert.isTrue(Result.isSuccess(StableJson.encode(nested(StableJson.MAX_DEPTH))));
+		assert.isTrue(Result.isSuccess(StableJson.encodeResult(nested(StableJson.MAX_DEPTH))));
 		assert.strictEqual(refusal(nested(StableJson.MAX_DEPTH + 1)).detail, "a value nested too deeply");
 	});
 

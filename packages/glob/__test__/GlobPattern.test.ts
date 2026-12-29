@@ -385,10 +385,10 @@ describe("GlobPattern metadata", () => {
 	});
 });
 
-describe("GlobPattern.alternativeCount", () => {
+describe("GlobPattern.alternativeCountResult", () => {
 	it("counts the alternatives a compile matches, without compiling, as minimatch 11.0.8 expands them", () => {
 		const count = (source: string, options?: GlobPattern.GlobPatternOptions): number =>
-			Result.getOrThrow(GlobPattern.alternativeCount(source, options));
+			Result.getOrThrow(GlobPattern.alternativeCountResult(source, options));
 		assert.strictEqual(count("packages/{a,b}/{src,lib}/*.ts"), 4);
 		assert.strictEqual(count("{a,b}{c,d}{e,f}{g,h}{i,j}"), 32);
 		assert.strictEqual(count("{1..99}{a,b}"), 198);
@@ -406,7 +406,7 @@ describe("GlobPattern.alternativeCount", () => {
 
 	it("is bounded and total: every guard fails typed, and the cap applies before duplicates are dropped", () => {
 		const reason = (source: string, options?: GlobPattern.GlobPatternOptions): string => {
-			const counted = GlobPattern.alternativeCount(source, options);
+			const counted = GlobPattern.alternativeCountResult(source, options);
 			return Result.isFailure(counted) ? counted.failure.reason : "counted";
 		};
 		const capped = GlobPattern.GlobPatternOptions.make({ braceExpandMax: 256 });

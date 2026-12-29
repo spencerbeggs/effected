@@ -74,6 +74,7 @@
 * Added Converting five leaf packages cut a one-member bundle under rolldown, raised it at the root under esbuild, and needed one fix round
 * Updated @effected/schemastore
 * Updated @effected/workspaces catalogs and the config-dependency seam
+* Updated lockfiles
 
 ## 2026-12-28
 

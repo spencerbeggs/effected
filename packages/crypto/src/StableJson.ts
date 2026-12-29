@@ -35,9 +35,9 @@
  * ```ts
  * import { StableJson } from "@effected/crypto";
  *
- * StableJson.encode({ b: [2, 1], a: undefined, c: { y: 1, x: 2 } });
+ * StableJson.encodeResult({ b: [2, 1], a: undefined, c: { y: 1, x: 2 } });
  * // Result.succeed('{"b":[2,1],"c":{"x":2,"y":1}}')
- * StableJson.encode({ when: new Date(0) });
+ * StableJson.encodeResult({ when: new Date(0) });
  * // Result.fail(StableJsonError { path: "/when", detail: "a Date (encode it to plain JSON first)" })
  * ```
  *
@@ -49,7 +49,7 @@ import * as Schema from "effect/Schema";
 import { STRICT_MAX_DEPTH, strictText } from "./internal/canonical.js";
 
 /**
- * A value handed to `StableJson.encode` has no stable JSON text.
+ * A value handed to `StableJson.encodeResult` has no stable JSON text.
  *
  * @remarks
  * Raised for a `bigint`, a function or symbol anywhere, a top-level or array-element
@@ -90,5 +90,5 @@ export const MAX_DEPTH: number = STRICT_MAX_DEPTH;
  *
  * @public
  */
-export const encode = (value: unknown): Result.Result<string, StableJsonError> =>
+export const encodeResult = (value: unknown): Result.Result<string, StableJsonError> =>
 	Result.mapError(strictText(value), ({ path, detail }) => new StableJsonError({ path, detail }));

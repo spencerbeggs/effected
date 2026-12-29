@@ -55,7 +55,7 @@ describe("the module surfaces", () => {
 		]);
 	});
 	it("StableJson exports the encoder, its depth cap and its error", () => {
-		assert.deepStrictEqual(keys(StableJson), ["MAX_DEPTH", "StableJsonError", "encode"]);
+		assert.deepStrictEqual(keys(StableJson), ["MAX_DEPTH", "StableJsonError", "encodeResult"]);
 	});
 	it("an error is one class whether reached from the root or its module", () => {
 		assert.isFunction(SigV4.SigV4PathError);

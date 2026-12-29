@@ -50,7 +50,7 @@ import { Hmac, SigV4 } from "@effected/crypto";
 
 The package exports one namespace per module: `ConstantTime`, `DriftDecision`, `Fingerprint`, `Hmac`, `HttpRedaction`, `MessageDigest`, `Sha256Hex`, `SigV4` and `StableJson`. A type, an error and a function are all members of the module that owns them, as `SigV4.Credentials` and `SigV4.SigV4PathError`. The `Sha256Hex` and `DriftDecision` schemas sit under their module's own name: `Sha256Hex.Sha256Hex`, `DriftDecision.DriftDecision`.
 
-`StableJson.encode` writes one canonical JSON text per JSON value, for an identity, a cache key or a digest input. It is stricter than the text `Fingerprint` hashes: a value that text would coerce, such as a `Date`, is refused.
+`StableJson.encodeResult` writes one canonical JSON text per JSON value, for an identity, a cache key or a digest input. It is stricter than the text `Fingerprint` hashes: a value that text would coerce, such as a `Date`, is refused.
 
 Rolldown drops the members you do not use from a root import. Under esbuild, import the module subpath (`import * as Hmac from "@effected/crypto/Hmac"`) to get the same.
 
@@ -64,7 +64,7 @@ The keyed and hashing operations require core services in `R`, which you provide
 | `SigV4.sign` | `Mac.Mac` and `Digest.Digest` |
 | `MessageDigest.digest`, `SigV4.canonicalize`, `Fingerprint.fromUnknown` | `Digest.Digest` |
 
-`ConstantTime.equal`, `SigV4.encodePath`, `Fingerprint.decide`, `Fingerprint.canonicalizeResult`, `StableJson.encode` and every `HttpRedaction` function are pure and need nothing.
+`ConstantTime.equal`, `SigV4.encodePath`, `Fingerprint.decide`, `Fingerprint.canonicalizeResult`, `StableJson.encodeResult` and every `HttpRedaction` function are pure and need nothing.
 
 | Service | Any WebCrypto runtime (Workers included) | Node |
 | --- | --- | --- |
@@ -236,9 +236,9 @@ The copy keeps the method, the status and the URL, with userinfo and sensitive q
 | `SigV4.SigV4PathError` | `SigV4.sign`, `SigV4.canonicalize` | The path has a segment that is exactly `.` or `..`. Carries `path` and `segment`. |
 | `SigV4.SigV4EncodingError` | `SigV4.sign`, `SigV4.canonicalize` | A method, host, path, query key or value, or header name or value holds a lone UTF-16 surrogate; a string `body` is not checked. Carries `component` (`method`, `host`, `path`, `query-key`, `query-value`, `header-name`, `header-value`) and, when there is one, the `subject` (query key or header name). |
 | `Fingerprint.FingerprintError` | `Fingerprint.fromUnknown`, `Fingerprint.canonicalizeResult` | The value has no canonical JSON form. Carries `path` (a JSON-pointer-like location, `""` for the root) and `detail` (what was found there). |
-| `StableJson.StableJsonError` | `StableJson.encode` | The value has no stable JSON text. Carries `path` and `detail`, as `FingerprintError` does. |
+| `StableJson.StableJsonError` | `StableJson.encodeResult` | The value has no stable JSON text. Carries `path` and `detail`, as `FingerprintError` does. |
 
-`CryptoError` means the wiring is wrong, so turn it into a defect with `Effect.orDie`. The tagged errors are caller input: recover with `Effect.catchTag("SigV4PathError", ...)`, `Effect.catchTag("SigV4EncodingError", ...)` or `Effect.catchTag("FingerprintError", ...)`; `catchTag` takes the class name alone. `StableJson.encode` answers a `Result`, so match on its failure. This package does not re-export `CryptoError`; import it from `effect/crypto`. On the WebCrypto layers, a runtime with no `crypto.subtle` is not a failure at all: the effect dies. `Hmac.verify` reports a malformed signature as `false`, never as an error.
+`CryptoError` means the wiring is wrong, so turn it into a defect with `Effect.orDie`. The tagged errors are caller input: recover with `Effect.catchTag("SigV4PathError", ...)`, `Effect.catchTag("SigV4EncodingError", ...)` or `Effect.catchTag("FingerprintError", ...)`; `catchTag` takes the class name alone. `StableJson.encodeResult` answers a `Result`, so match on its failure. This package does not re-export `CryptoError`; import it from `effect/crypto`. On the WebCrypto layers, a runtime with no `crypto.subtle` is not a failure at all: the effect dies. `Hmac.verify` reports a malformed signature as `false`, never as an error.
 
 ## Testing
 

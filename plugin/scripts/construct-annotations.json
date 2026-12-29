@@ -913,7 +913,7 @@
 		"GlobPattern.GlobPattern": "a compiled glob pattern as a value, matches a path, static prefix, enumeration roots, cache key, hasMagic",
 		"GlobPattern.GlobPatternError": "handle malformed glob pattern, pattern too long, brace expansion budget exceeded, nesting depth exceeded",
 		"GlobPattern.GlobPatternOptions": "configure glob matching: dialect, dot files, case sensitivity, brace expansion, extglob",
-		"GlobPattern.alternativeCount": "count the brace alternatives of a glob without compiling it, weigh an untrusted pattern against a ceiling",
+		"GlobPattern.alternativeCountResult": "count the brace alternatives of a glob without compiling it, weigh an untrusted pattern against a ceiling",
 		"GlobPattern.compile": "compile a glob pattern in an Effect, test if a path matches, minimatch dialect, with a tracing span",
 		"GlobPattern.compileResult": "compile a glob pattern synchronously, no runtime",
 		"GlobPattern.escape": "escape a literal path so its glob characters match themselves",
@@ -2107,7 +2107,7 @@
 		"StableJson": "one canonical json text per value",
 		"StableJson.MAX_DEPTH": "nesting cap of the stable json text",
 		"StableJson.StableJsonError": "handle a value with no stable canonical json text, where it sits and what was found",
-		"StableJson.encode": "canonical json text with sorted keys (stable json) for an identity, cache key or digest input, undefined members dropped, date class instance and non-finite numbers refused, depth cap; not a file formatter, keys sorted where schemastore CanonicalJson keeps insertion order"
+		"StableJson.encodeResult": "canonical json text with sorted keys (stable json) for an identity, cache key or digest input, undefined members dropped, date class instance and non-finite numbers refused, depth cap; not a file formatter, keys sorted where schemastore CanonicalJson keeps insertion order"
 	},
 	"webhooks": {
 		"AttestationContextError": "invalid attestation context part, empty or contains a separator",

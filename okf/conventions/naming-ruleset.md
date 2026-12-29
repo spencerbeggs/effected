@@ -25,6 +25,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-28T00:00:00Z"
+  - id: owner-result-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-29T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -33,10 +37,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T15:29:08Z
+  at: 2026-12-29T18:01:36Z
 x-okfit-integrity:
   generated:
-    body: f413eb7c23146402
+    body: aa8f4819980078ec
   verified:
     by: human:spencer
     at: 2026-12-29T05:17:39Z
@@ -73,6 +77,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Concept | Rule | Spellings it retires | Affected | Effect |
 | --- | --- | --- | --- | --- |
 | Text to model | `parse` for text, `decode` for unknown values and bytes. The bare name is the `Effect` form, and the `Result` form is `parseResult` or `decodeResult`. A parser whose only miss is absence returns `Option` and one that cannot fail returns the value, both under the bare name with no `Result` twin. The traced `Effect` form of a function that cannot fail is `parseEffect`: the suffix `Effect` on the bare name. In any module, the suffix `Result` is only for a function that returns a `Result`, or an array of them (`Envelope.decodeAllResult`). | `parseSync`; `decode` and `decodeResult` on text (`ActionManifest`); `decode` as an error constructor (`GitHubError`, `GitHubGraphQLError`); `readResult` that returns an `Effect` (`EnvOverride`) | 6 renamed, 9 gain a `Result` twin. `ShellSyntax.parseEffect` and `MarkdownLint.lintEffect` already conform | `SemVer.ts:373` `parse`; `Schema.ts:1741` `decodeUnknownResult`; `Number.ts:742` `parse` as `Option`; `encoding/Ndjson.ts:334` `decode`; `Schema.ts:1540` `decodeUnknownEffect` for the suffix |
+| Function that returns a `Result` and has no `Effect` twin | It takes the suffix `Result` all the same: `StableJson.encodeResult`, `GlobPattern.alternativeCountResult`. The suffix says what comes back, not that another form exists. Decided by the owner.[^owner-result-ruling] | A bare verb or noun that returns a `Result` | 2 | None cited |
 | String codec schema | The constant is `FromString`. | `JsoncFromString`, `YamlFromString`, `TomlFromString`, `MarkdownFromString`, `TsconfigJsonFromString` | 5 (12 already conform) | `chat/ChatThread.ts:119` `FromString` |
 | Other codecs | A codec constant is `FromX`, where X is the encoded side: `FromRecord`, `FromValue`, `FromField`. `schema` is only a function that returns a `Config` (`ActionInput.schema`). | `schema` as a record codec (`Manifest`, `Package`, `PackageManifest`, `Person`); `schema` as a decoder builder (`MarkdownFrontmatter`, which becomes `decodeWith`) | 5 (5 `FromX` and `ActionInput.schema` stay) | `cluster/Snowflake.ts:115` `SnowflakeFromBigInt`, for naming the encoded side only: it repeats its module's name, which this ruleset does not; `Config.ts:868` `schema` |
 | Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one, helpers included (`MemoryFileSystem.makeRecorder`).[^owner-wave-ruling] New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2), bare nouns in `MemoryFileSystem` (4) | 25 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
@@ -202,6 +207,12 @@ alternative.
     [the sync form is already named](../decisions/sync-form-named-result.md).
   - Rejected: bare `parse` returning `Result`, as Effect's own text modules do,
     because every traced twin would then need a new suffix.
+- **`Result` function with no `Effect` twin.** Decided by the owner on
+  2026-12-29.[^owner-result-ruling]
+  - Decided: the suffix `Result`, because a bare name reads as the `Effect`
+    form or as a plain value, and the caller has to unwrap this one.
+  - Rejected: the bare name, because it would change if the function gained an
+    `Effect` form.
 - **`Effect` form of a parser that cannot fail.**
   - Recommended: `parseEffect`, because the bare name is already the plain
     value and the suffix names what differs.
@@ -385,6 +396,8 @@ even when a schema and a type share it.
     module prefixes on types and errors, and the names of options types.
 [^owner-wave-ruling]: conversation with the repository owner, 2026-12-28:
     secondary constructors, module constants, and frozen service keys and tags.
+[^owner-result-ruling]: conversation with the repository owner, 2026-12-29: a
+    function that returns a `Result` takes the suffix without an `Effect` twin.
 [^effect-src]: `.repos/effect/packages/effect/src`, Effect 4.2.2. Each row
     names its file and line.
 [^kit-src]: `packages/*/src`.

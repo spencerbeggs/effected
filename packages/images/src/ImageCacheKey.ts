@@ -31,7 +31,7 @@ export interface ImageCacheKeyOptions {
 export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")({
 	/**
 	 * Lower-case hex SHA-256 of `salt`, a NUL, and the canonical JSON of the encoded params
-	 * (`@effected/crypto`'s `StableJson.encode`). Decoding accepts the digits
+	 * (`@effected/crypto`'s `StableJson.encodeResult`). Decoding accepts the digits
 	 * in any case and lowers them (`@effected/crypto`'s `Sha256Hex.Sha256Hex`).
 	 */
 	digest: Sha256Hex.Sha256Hex,
@@ -58,7 +58,7 @@ export class ImageCacheKey extends Schema.Class<ImageCacheKey>("ImageCacheKey")(
 			const encoded = yield* Schema.encodeEffect(schema)(params).pipe(
 				Effect.mapError((cause) => new ImageCacheKeyError({ reason: "encode", detail: cause.message, cause })),
 			);
-			const canonical = StableJson.encode(encoded);
+			const canonical = StableJson.encodeResult(encoded);
 			if (Result.isFailure(canonical))
 				return yield* new ImageCacheKeyError({ reason: "non-json", detail: canonical.failure.message });
 			const digest = yield* Digest.Digest;

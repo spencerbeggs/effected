@@ -189,14 +189,14 @@ export const compile = Effect.fn("effected.glob.GlobPattern.compile")(function* 
  * import { GlobPattern } from "@effected/glob";
  * import { Result } from "effect";
  *
- * GlobPattern.alternativeCount("packages/{a,b}/{src,lib}/*.ts"); // => Result.succeed(4)
- * const capped = GlobPattern.alternativeCount("{a,b}".repeat(9), GlobPattern.GlobPatternOptions.make({ braceExpandMax: 256 }));
+ * GlobPattern.alternativeCountResult("packages/{a,b}/{src,lib}/*.ts"); // => Result.succeed(4)
+ * const capped = GlobPattern.alternativeCountResult("{a,b}".repeat(9), GlobPattern.GlobPatternOptions.make({ braceExpandMax: 256 }));
  * Result.isFailure(capped); // => true, ExpansionBudgetExceeded (512 alternatives)
  * ```
  *
  * @public
  */
-export function alternativeCount(
+export function alternativeCountResult(
 	source: string,
 	options?: GlobPatternOptions,
 ): Result.Result<number, GlobPatternError> {

@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T15:29:08Z
+  at: 2026-12-29T18:01:36Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: a042f914a44c2a62
+    body: 68e94dadaeb9a154
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -219,7 +219,7 @@ outside `1..64` is wiring, not data, and throws a `RangeError`. An object
 input is digested as its `@effected/crypto` `StableJson` text, so two
 objects that differ only in key order share a digest; one with no stable
 text throws its `StableJsonError`, and a caller holding unvouched data calls
-`StableJson.encode` itself and digests the text. The service compares keys
+`StableJson.encodeResult` itself and digests the text. The service compares keys
 without regard to case and `encodeSegment` keeps case, so a segment whose
 case matters goes through `digest`, whose lowercase hex no comparison can
 fold; an encoding that marks upper case was rejected as a second
