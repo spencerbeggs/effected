@@ -57,8 +57,8 @@ describe("the budgets", () => {
 				"@effected/glob GlobPattern.compile",
 				"@effected/manifest BundleManifest.decode",
 				"@effected/manifest/BundleManifest decode",
-				"@effected/facts FactGraph.make",
-				"@effected/facts/FactGraph make",
+				"@effected/facts FactGraph.FactCycleError",
+				"@effected/facts/FactGraph FactCycleError",
 			],
 		);
 		for (const budget of budgets) {
