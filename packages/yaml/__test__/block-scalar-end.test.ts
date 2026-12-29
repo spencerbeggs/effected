@@ -1,0 +1,87 @@
+// A block scalar ends at the first line that is no deeper than the collection it
+// stands in (YAML 1.2.2 §8.1.1.1), also when nothing but blank lines came
+// before that line. The values are what `yaml@2.9.1` reads.
+
+import { assert, describe, it } from "@effect/vitest";
+import { Result } from "effect";
+import { Yaml, YamlDocument, YamlFormat } from "../src/index.js";
+
+const read = (text: string): unknown => Result.getOrThrow(Yaml.parseResult(text));
+
+/** The header indicators, and what `count` blank lines under them are worth. */
+const HEADERS: ReadonlyArray<readonly [header: string, kept: (count: number) => string]> = [
+	["|", () => ""],
+	["|-", () => ""],
+	["|+", (count) => "\n".repeat(count)],
+	[">", () => ""],
+	[">-", () => ""],
+	[">+", (count) => "\n".repeat(count)],
+];
+
+/** Text around a scalar with no body, and the value of the document for the scalar's own. */
+const CONTEXTS: ReadonlyArray<readonly [before: string, after: string, value: (scalar: string) => unknown]> = [
+	["- a: ", "  b: 1\n", (a) => [{ a, b: 1 }]],
+	["- ", "- 1\n", (a) => [a, 1]],
+	["- - ", "  - 1\n", (a) => [[a, 1]]],
+	["- a:\n  - ", "  b: 1\n", (a) => [{ a: [a], b: 1 }]],
+	["- - a: ", "    b: 1\n  - 2\n", (a) => [[{ a, b: 1 }, 2]]],
+	["k:\n  a: ", "  b: 1\n", (a) => ({ k: { a, b: 1 } })],
+	["k:\n  a: ", "z: 1\n", (a) => ({ k: { a }, z: 1 })],
+	["k:\n    l:\n      a: ", "    b: 1\n", (a) => ({ k: { l: { a }, b: 1 } })],
+	["a: ", "b: 1\n", (a) => ({ a, b: 1 })],
+	["- a: !!str ", "  b: 1\n", (a) => [{ a, b: 1 }]],
+	["- a: &x\n    ", "  b: 1\n", (a) => [{ a, b: 1 }]],
+	["- ? ", "  : 1\n", (a) => [{ [a]: 1 }]],
+	["- a: ", "  # note\n  b: 1\n", (a) => [{ a, b: 1 }]],
+	["- a: ", "", (a) => [{ a }]],
+];
+
+describe("the end of a block scalar with no body", () => {
+	it("is the next line of the collection it stands in", () => {
+		for (const [header, kept] of HEADERS) {
+			for (const [before, after, value] of CONTEXTS) {
+				for (let count = 0; count <= 3; count++) {
+					for (const blank of ["\n", "  \n", "\r\n"]) {
+						const text = `${before}${header}\n${blank.repeat(count)}${after}`;
+						assert.deepStrictEqual(read(text), value(kept(count)), JSON.stringify(text));
+					}
+				}
+			}
+		}
+	});
+
+	it("survives a format and an edit of the entry after it", () => {
+		for (const [header, kept] of HEADERS) {
+			for (let count = 0; count <= 3; count++) {
+				const text = `- a: ${header}\n${"\n".repeat(count)}  b: 1\n`;
+				const value = [{ a: kept(count), b: 1 }];
+				const formatted = YamlFormat.formatToString(text);
+				assert.deepStrictEqual(read(formatted), value, JSON.stringify(text));
+				assert.strictEqual(YamlFormat.formatToString(formatted), formatted);
+				const edited = Result.getOrThrow(YamlFormat.modifyToStringResult(text, [0, "b"], 2));
+				assert.deepStrictEqual(read(edited), [{ a: kept(count), b: 2 }], JSON.stringify(text));
+			}
+		}
+	});
+
+	it("puts the next key at its own offset", () => {
+		const text = "- a: |+\n\n\n  b: 1\n";
+		const document = Result.getOrThrow(YamlDocument.parseResult(text));
+		const next = document.contents?.find([0, "b"]);
+		assert.strictEqual(next?._tag === "Some" ? next.value.offset : -1, text.indexOf("1"));
+	});
+
+	it("refuses a line of tabs in place of a body, under every indicator", () => {
+		for (const [header] of HEADERS) {
+			assert.isTrue(Result.isFailure(Yaml.parseResult(`a: ${header}\n\t\nb: 1\n`)), header);
+		}
+	});
+
+	it("does not end a body that is deeper than the collection", () => {
+		assert.deepStrictEqual(read("- a: |+\n\n   p\n\n  b: 1\n"), [{ a: "\np\n\n", b: 1 }]);
+		assert.deepStrictEqual(read("- |\n b: 1\n"), ["b: 1\n"]);
+		assert.deepStrictEqual(read("- a: !!str |2\n     p\n    q\n  b: 1\n"), [{ a: " p\nq\n", b: 1 }]);
+		assert.strictEqual(read("|\np\nq\n"), "p\nq\n");
+		assert.strictEqual(read("--- |\np\n"), "p\n");
+	});
+});

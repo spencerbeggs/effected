@@ -4,7 +4,7 @@
 // imperative character-by-character scanning with position tracking.
 // `createScanner` IS the state machine; `lexAll` drives it to completion.
 
-import { isDocumentStartDash, keyColumn, normalizeLineBreaks } from "./line-breaks.js";
+import { keyColumn, normalizeLineBreaks } from "./line-breaks.js";
 import type { YamlToken, YamlTokenKind } from "./token.js";
 
 // ---------------------------------------------------------------------------
@@ -80,6 +80,11 @@ export function createScanner(source: string): YamlScanner {
 	 * marks, and again after a `...`. A byte order mark is framing only then.
 	 */
 	let inDocumentPrefix = true;
+	/**
+	 * The latest `-`, `?` or `:` of the current document outside a flow
+	 * collection: what a block scalar is the content of.
+	 */
+	let blockIndicator: { readonly offset: number; readonly column: number } | undefined;
 	/** Buffer of tokens to emit before scanning the next real token. */
 	const pending: YamlToken[] = [];
 	/** Mutable holder for the most recently produced token, set by the public {@link scan} method. */
@@ -137,6 +142,13 @@ export function createScanner(source: string): YamlScanner {
 		tokenCol: number,
 		rawLength?: number,
 	): YamlToken {
+		if (kind === "document-start" || kind === "document-end") blockIndicator = undefined;
+		else if (
+			flowDepth === 0 &&
+			(kind === "block-seq-entry" || kind === "block-map-key" || kind === "block-map-value")
+		) {
+			blockIndicator = { offset, column: tokenCol };
+		}
 		return {
 			kind,
 			value,
@@ -619,6 +631,13 @@ export function createScanner(source: string): YamlScanner {
 		return makeToken("error", text.slice(start, pos), start, sLine, sCol);
 	}
 
+	/** The column of the collection a block scalar stands in, and -1 for the root of a document. */
+	function blockScalarParentColumn(): number {
+		if (blockIndicator === undefined) return -1;
+		const { offset, column } = blockIndicator;
+		return text[offset] === ":" ? keyColumn(text, offset) : column;
+	}
+
 	function scanBlockScalar(): YamlToken {
 		lockLineIndent();
 		const start = pos;
@@ -682,52 +701,15 @@ export function createScanner(source: string): YamlScanner {
 			}
 		}
 
-		// Determine content indentation.
-		// When an explicit indentation indicator is present (e.g., |2), the digit
-		// specifies the number of additional indentation spaces relative to the
-		// current block context level n (YAML 1.2 §8.1.1.1). Content lines must
-		// have at least n+m absolute leading spaces. We compute n by scanning
-		// backward to find the indentation context of the block scalar.
-		let contentIndent = explicitIndent;
+		// Determine content indentation, relative to the parent's column n
+		// (YAML 1.2 §8.1.1.1): an indentation indicator m (e.g. `|2`) puts it at
+		// n+m, and without one the first line with content does. That line has to
+		// be deeper than n; one that is not ends the scalar, which then has no body
+		// but the blank lines above.
+		const parentIndent = blockScalarParentColumn();
+		let contentIndent = Math.max(parentIndent, 0) + explicitIndent;
 		let foundContent = explicitIndent > 0;
-		if (explicitIndent > 0) {
-			// Determine n (parent context indentation) by looking backward from
-			// the block scalar indicator to find the preceding structure:
-			// - If preceded by ":" on same line, n = key's column indentation
-			// - If preceded by "-" or "?" on same line, n = column of that indicator
-			// - If on its own line (preceded by newline/tag/anchor), n = max
-			//   active indent in blockStarted (the parent block's indent level)
-			let parentIndent = lineIndent;
-			let scanBack = start - 1;
-			// Skip whitespace before the indicator
-			while (scanBack >= 0 && (text[scanBack] === " " || text[scanBack] === "\t")) {
-				scanBack--;
-			}
-			if (scanBack >= 0 && text[scanBack] === ":") {
-				// Mapping value on same line — find the key's indentation
-				parentIndent = keyColumn(text, scanBack);
-			} else if (scanBack >= 0 && (text[scanBack] === "-" || text[scanBack] === "?")) {
-				// Direct sequence entry or explicit key on same line — n = column of the indicator.
-				// The `-` of a `---` marker is no entry: its content is the root's.
-				let lineStart = scanBack;
-				while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
-					lineStart--;
-				}
-				parentIndent = isDocumentStartDash(text, scanBack) ? 0 : scanBack - lineStart;
-			} else {
-				// Block scalar is on its own line (e.g., after a tag or anchor
-				// on a preceding line). The parent context indent is the highest
-				// active block indent level from blockStarted.
-				let maxBlockIndent = 0;
-				for (const key of blockStarted.keys()) {
-					if (key > maxBlockIndent) maxBlockIndent = key;
-				}
-				parentIndent = maxBlockIndent;
-			}
-			contentIndent = parentIndent + explicitIndent;
-			foundContent = true;
-		}
-		if (contentIndent === 0) {
+		if (!foundContent) {
 			// Auto-detect from first non-empty line
 			let scanAhead = pos;
 			while (scanAhead < text.length) {
@@ -761,47 +743,36 @@ export function createScanner(source: string): YamlScanner {
 					continue;
 				}
 				contentIndent = spaces;
-				foundContent = true;
+				foundContent = spaces > parentIndent;
 				break;
 			}
 		}
 
-		if (!foundContent || (contentIndent === 0 && blockStarted.size > 0)) {
-			// No content lines found, or zero-indent content inside a block structure
-			// (zero-indent content is only valid at document level, not inside mappings/sequences)
+		if (!foundContent) {
+			afterEmptyBlockScalar = true;
 			if (chomp === "keep") {
-				// Count and consume all trailing empty/whitespace-only lines for keep chomp
+				// Each blank line is one line break of the value. The line after them is
+				// not consumed, its indentation included.
 				let count = 0;
-				while (pos < text.length) {
-					// Skip whitespace on this line
-					while (pos < text.length && (text[pos] === " " || text[pos] === "\t")) {
-						pos++;
-						col++;
-					}
-					if (pos >= text.length) {
+				let ahead = pos;
+				while (ahead < text.length) {
+					while (text[ahead] === " ") ahead++;
+					if (ahead >= text.length) {
 						// Whitespace-only content at EOF counts as one empty line
 						if (count === 0) count = 1;
+						col += ahead - pos;
+						pos = ahead;
 						break;
 					}
-					if (text[pos] === "\n") {
-						count++;
-						pos++;
-						line++;
-						col = 0;
-					} else if (text[pos] === "\r") {
-						count++;
-						pos++;
-						if (pos < text.length && text[pos] === "\n") pos++;
-						line++;
-						col = 0;
-					} else {
-						break;
-					}
+					if (text[ahead] !== "\n" && text[ahead] !== "\r") break;
+					ahead += text[ahead] === "\r" && text[ahead + 1] === "\n" ? 2 : 1;
+					count++;
+					pos = ahead;
+					line++;
+					col = 0;
 				}
-				const value = "\n".repeat(count);
-				return makeToken("scalar", value, start, sLine, sCol, pos - start);
+				return makeToken("scalar", "\n".repeat(count), start, sLine, sCol, pos - start);
 			}
-			afterEmptyBlockScalar = true;
 			return makeToken("scalar", "", start, sLine, sCol, pos - start);
 		}
 
@@ -1494,6 +1465,7 @@ export function createScanner(source: string): YamlScanner {
 			flowDepth = 0;
 			blockStarted.clear();
 			pending.length = 0;
+			blockIndicator = undefined;
 			afterEmptyBlockScalar = false;
 			afterQuotedScalar = false;
 			afterFlowCollectionEnd = false;
