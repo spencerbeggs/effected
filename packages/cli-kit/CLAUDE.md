@@ -111,7 +111,7 @@ plane, `cli-kit` the presentation boundary, and neither imports the other.
 
 **Five regular dependencies, no new peers:** `@effected/github-commands`,
 `@effected/source` (`Fmt.suggest` delegates to its `EditDistance.suggest`; pure, no dependencies),
-`@effected/telemetry` (`errorTypeOf` for the main span's `error.type`; pure),
+`@effected/telemetry` (`ErrorType.fromCause` for the main span's `error.type`; pure),
 `@effected/kit` (the root's `CliRuntime` imports `withDistribution` and
 `withDistributionVersion` for `CliMainOptions.distribution`) and
 `@effected/commands` (ONLY its `./node-sync` subpath, ONLY from
