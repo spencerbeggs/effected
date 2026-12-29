@@ -252,13 +252,18 @@ const isUnpublished = ({ manifest }: KitPackage): boolean =>
 	manifest.private === true &&
 	(manifest.publishConfig as { readonly access?: unknown } | undefined)?.access !== "public";
 
+/** The one unpublished package each named importer may still name in `src/`, each with why. Never add one. */
+const MAY_NAME_UNPUBLISHED: ReadonlyMap<string, { readonly target: string; readonly reason: string }> = new Map([
+	["@effected/plugin", { target: "@effected/testing", reason: "the plugin inlines the test kit into its own build" }],
+]);
+
 /**
  * Each `@effected/` specifier a source file of `pkg` names that its package does not publish, or that resolves to
  * nothing, one message for each file and specifier. Kit packages are read from the `packages/` that holds `pkg`.
  *
  * @remarks
- * A converted package is also held to name no other package that is never published. An unconverted one is not: it may
- * inline a private package at build, as `@effected/plugin` does `@effected/testing`.
+ * No package may name another that is never published, but for the importers {@link MAY_NAME_UNPUBLISHED} lists, each
+ * for its one target.
  */
 export const kitSpecifierProblems = (pkg: KitPackage): ReadonlyArray<string> => {
 	const root = resolve(pkg.dir, "..", "..");
@@ -274,7 +279,8 @@ export const kitSpecifierProblems = (pkg: KitPackage): ReadonlyArray<string> => 
 			if (!specifier.startsWith("@effected/")) return [];
 			const owner = specifier.split("/").slice(0, 2).join("/");
 			const from = relative(pkg.dir, file).split(sep).join("/");
-			if (pkg.converted && unpublished.has(owner) && owner !== pkg.name) {
+			const excepted = MAY_NAME_UNPUBLISHED.get(pkg.name)?.target === owner;
+			if (unpublished.has(owner) && owner !== pkg.name && !excepted) {
 				return [`${pkg.name}: ${from} imports ${specifier}, but ${owner} is not published`];
 			}
 			const target = targetOf(specifier);

@@ -45,10 +45,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T00:03:46Z
+  at: 2026-12-29T00:28:24Z
 x-okfit-integrity:
   generated:
-    body: 27979ef34870192e
+    body: a50ff06679952956
 ---
 
 # A converted package publishes one namespace per module
@@ -279,10 +279,10 @@ Root tests, run by `pnpm vitest run --project effected`:
 - `__test__/kit-specifiers.test.ts`: in every package, converted or not, an
   `@effected/` specifier in any file under `src/` names something the target
   package publishes, type-only imports included. A target in the `exports` map
-  may be a conditions object, read through `import`, then `default`. A converted
-  package also names no other package that is never published, one that is
-  `private` without public `publishConfig.access`. An unconverted package is not
-  held to that last rule: `@effected/plugin` inlines `@effected/testing`.[^kit-specifiers]
+  may be a conditions object, read through `import`, then `default`. No package
+  names another that is never published, one that is `private` without public
+  `publishConfig.access`. The one exception is `@effected/plugin` naming
+  `@effected/testing`, which it inlines into its own build.[^kit-specifiers]
 - `__test__/main-entry-runtime.test.ts`: a main entry reaches no Node-only or
   Bun-only module, and no sibling module that its package does not
   publish.[^main-entry]
