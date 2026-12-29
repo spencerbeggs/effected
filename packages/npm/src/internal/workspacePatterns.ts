@@ -108,7 +108,7 @@ const MAX_WILDCARD_ALTERNATIVES = 256;
  * compiled with `nocomment`, so a leading `#` is counted as text, never as a
  * comment's zero, and the expansion stops one past the budget.
  */
-const COUNT_OPTIONS = GlobPattern.GlobPatternOptions.make({
+const COUNT_OPTIONS = GlobPattern.Options.make({
 	nocomment: true,
 	nonegate: true,
 	braceExpandMax: MAX_WILDCARD_ALTERNATIVES + 1,
@@ -233,7 +233,7 @@ export const stripTrailingDot = (pattern: string): string => {
 export const compileGlob = (
 	index: number,
 	source: string,
-	options?: GlobPattern.GlobPatternOptions,
+	options?: GlobPattern.Options,
 ): Result.Result<GlobPattern.GlobPattern, NpmWorkspacePatternsError> =>
 	Result.mapError(
 		GlobPattern.compileResult(source, options),
@@ -251,7 +251,7 @@ export const compileGlob = (
  * glob's ignore options, which npm's negated workspace patterns are matched
  * under: always `dot`, never comment or negation.
  */
-const IGNORE_OPTIONS = GlobPattern.GlobPatternOptions.make({ dot: true, nocomment: true, nonegate: true });
+const IGNORE_OPTIONS = GlobPattern.Options.make({ dot: true, nocomment: true, nonegate: true });
 
 /**
  * One negated workspace pattern, compiled once when it is read: `plain` under

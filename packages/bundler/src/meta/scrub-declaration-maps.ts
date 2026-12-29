@@ -11,7 +11,7 @@ import * as Result from "effect/Result";
 
 /** Every declaration map, at any depth, dot-directories included. */
 const DECLARATION_MAPS = Result.getOrThrow(
-	GlobPattern.compileResult("**/*.d.{ts,cts,mts}.map", GlobPattern.GlobPatternOptions.make({ dot: true })),
+	GlobPattern.compileResult("**/*.d.{ts,cts,mts}.map", GlobPattern.Options.make({ dot: true })),
 );
 
 /**

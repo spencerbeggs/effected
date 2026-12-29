@@ -8,7 +8,7 @@ import { GlobExpansionError, compileAndExpand } from "../src/Expand.js";
 import { platform } from "./fixtures.js";
 
 /** The defaults, spelled out — what a caller passes to mean "no option refinements". */
-const defaults = GlobPattern.GlobPatternOptions.make({});
+const defaults = GlobPattern.Options.make({});
 
 const tree = {
 	"/proj/readme.md": "",
@@ -46,7 +46,7 @@ layer(platform(tree))("compileAndExpand, expansion", (it) => {
 		Effect.gen(function* () {
 			const withDot = yield* compileAndExpand("src/*.ts", {
 				cwd: "/proj",
-				glob: GlobPattern.GlobPatternOptions.make({ dot: true }),
+				glob: GlobPattern.Options.make({ dot: true }),
 			});
 			const withDefaults = yield* compileAndExpand("src/*.ts", { cwd: "/proj", glob: defaults });
 

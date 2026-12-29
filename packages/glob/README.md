@@ -139,7 +139,7 @@ Brace expansion multiplies the work of compiling and matching by its alternative
 
 - limit the pattern's length, and where a pattern may come from;
 - limit the candidate's length or number of portions;
-- lower `braceExpandMax`: with `GlobPattern.GlobPatternOptions.make({ braceExpandMax: 100 })` a brace product such as `**/a/**/*{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}*` (1,024 alternatives) fails at compile with `ExpansionBudgetExceeded`.
+- lower `braceExpandMax`: with `GlobPattern.Options.make({ braceExpandMax: 100 })` a brace product such as `**/a/**/*{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}*` (1,024 alternatives) fails at compile with `ExpansionBudgetExceeded`.
 
 A `GlobSet.GlobSet` is one compile: its members share one compile budget, and past it the set fails typed with `CompileBudgetExceeded`. A portion's validation regexp is charged once for each distinct portion, 1,536 units for each Unicode property in it (`[[:alpha:]]` has two, `[[:word:]]` four): lines that share one portion, such as `d1/[[:alpha:]]*.ts` and `d2/[[:alpha:]]*.ts`, compile at 20,000 lines, while a set in which every line has its own `[[:alpha:]]` portion tops out at about 2,550 lines (about 1,280 for `[[:word:]]`). Sets of plain, brace and numeric-range lines compile at 20,000 lines.
 
@@ -160,7 +160,7 @@ const isAgent = Wildcard.compile("agent:*");
 console.log(isAgent("agent:okfit/claude-code"), isAgent("agent: x"));
 // true false
 
-console.log(Wildcard.matches("HUMAN:*", "human:spencer", Wildcard.WildcardOptions.make({ nocase: true })));
+console.log(Wildcard.matches("HUMAN:*", "human:spencer", Wildcard.Options.make({ nocase: true })));
 // true
 ```
 
@@ -176,9 +176,9 @@ console.log(Wildcard.matches("HUMAN:*", "human:spencer", Wildcard.WildcardOption
 - `extglobBang` option — read a leading `!(` as the `!(…)` extglob rather than whole-pattern negation, as picomatch does. Off by default, so the minimatch reading holds; `!a` still negates. Parity with picomatch at this one point only (set `dot` too to agree with Vitest). `nonegate: true` also gives picomatch's answer for `!(`, but disables every `!` negation. `GlobSet.compile` takes no options and strips one leading `!` itself as its exclusion marker.
 - `GlobPattern.escape(literal)` / `unescape(pattern)` — build patterns safely from user-supplied literals. A leading `#` or `!` is escaped too, so an escaped literal is never a comment or a negation.
 - `GlobPattern.FromString` — a `Schema.Codec<GlobPattern.GlobPattern, string>` for embedding patterns in config schemas.
-- `GlobPattern.GlobPatternOptions` — the full minimatch options surface, schema-validated. Options refine matching; they never admit a pattern that the defaults reject.
+- `GlobPattern.Options` — the full minimatch options surface, schema-validated. Options refine matching; they never admit a pattern that the defaults reject.
 - `maxGlobstarRecursion` option — from `1` to `1000`, default `200`; a walk past it is a false negative, never an error.
-- `Wildcard.compile(pattern, options?)` / `Wildcard.matches(pattern, candidate, options?)` — `*` and `?` only, no separator semantics; `Wildcard.WildcardOptions` carries `nocase`.
+- `Wildcard.compile(pattern, options?)` / `Wildcard.matches(pattern, candidate, options?)` — `*` and `?` only, no separator semantics; `Wildcard.Options` carries `nocase`.
 - `GlobSet.compile(patterns)` / `GlobSet.compileResult(patterns)` — include/exclude sets with `literals`, `wildcards` and `excludes` accessors plus `isExcluded`.
 - `GlobPattern.GlobPatternError` — `_tag`-routable, carrying `pattern`, `reason`, `limit` and `actual`.
 

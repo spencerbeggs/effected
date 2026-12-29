@@ -10,7 +10,7 @@ import * as Result from "effect/Result";
 
 /** `.d.ts.map` / `.d.cts.map` at any depth, dot-directories included. */
 const STRIPPABLE_MAPS = Result.getOrThrow(
-	GlobPattern.compileResult("**/*.d.{ts,cts}.map", GlobPattern.GlobPatternOptions.make({ dot: true })),
+	GlobPattern.compileResult("**/*.d.{ts,cts}.map", GlobPattern.Options.make({ dot: true })),
 );
 
 /** The `sourceMappingURL` comment that ends a declaration file, with the newline it keeps in front of it. */

@@ -11,10 +11,10 @@ sources:
     resource: ../modules/glob.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T16:03:22Z
+  at: 2026-12-29T18:20:42Z
 x-okfit-integrity:
   generated:
-    body: 2f2068cc9a61f9f2
+    body: 621405c7a952d2a0
   verified:
     by: human:spencer
     at: 2026-11-16T18:54:03Z
@@ -44,7 +44,7 @@ So the levers are on the input:
 
 - limit the pattern's length, and where a pattern may come from;
 - limit the candidate's length or number of portions;
-- lower `braceExpandMax` in `GlobPattern.GlobPatternOptions`. A lowered `braceExpandMax` turns a brace product past it into a compile-time `GlobPattern.GlobPatternError` with reason `ExpansionBudgetExceeded`, which fails fast and deterministically: `match-limits.test.ts` ("fails fast at compile when lowered") compiles `**/a/**/*{a,b}…*`, ten groups and 1,024 alternatives, under the default and fails it under a `braceExpandMax` of 100.
+- lower `braceExpandMax` in `GlobPattern.Options`. A lowered `braceExpandMax` turns a brace product past it into a compile-time `GlobPattern.GlobPatternError` with reason `ExpansionBudgetExceeded`, which fails fast and deterministically: `match-limits.test.ts` ("fails fast at compile when lowered") compiles `**/a/**/*{a,b}…*`, ten groups and 1,024 alternatives, under the default and fails it under a `braceExpandMax` of 100.
 
 A caller that needs a deadline as well enforces it off the calling thread: a worker that is terminated when the deadline passes, a subprocess, or the host's own request deadline. The guidance sits in the `GlobPattern.GlobPattern.matches` TSDoc and in the package README.
 

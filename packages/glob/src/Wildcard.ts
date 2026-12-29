@@ -31,7 +31,7 @@
  * console.log(isAgent("agent:okfit/claude-code"), isAgent("agent: x"));
  * // => true false
  *
- * const loose = Wildcard.compile("HUMAN:?pencer", Wildcard.WildcardOptions.make({ nocase: true }));
+ * const loose = Wildcard.compile("HUMAN:?pencer", Wildcard.Options.make({ nocase: true }));
  * console.log(loose("human:spencer"));
  * // => true
  * ```
@@ -52,11 +52,11 @@ import * as Schema from "effect/Schema";
 
 /**
  * Options for {@link Wildcard.compile}. Invalid options are a wiring error and
- * throw at `make`, as for `GlobPattern.GlobPatternOptions`.
+ * throw at `make`, as for `GlobPattern.Options`.
  *
  * @public
  */
-export class WildcardOptions extends Schema.Class<WildcardOptions>("WildcardOptions")({
+export class Options extends Schema.Class<Options>("WildcardOptions")({
 	/**
 	 * Match case-insensitively. Literal characters compare under Unicode simple
 	 * case folding, as a regular expression with the `i` and `u` flags compares
@@ -169,7 +169,7 @@ const predicate = (tokens: ReadonlyArray<Token>): ((candidate: string) => boolea
  *
  * @public
  */
-export function compile(pattern: string, options?: WildcardOptions): (candidate: string) => boolean {
+export function compile(pattern: string, options?: Options): (candidate: string) => boolean {
 	return predicate(tokenize(pattern, options?.nocase === true));
 }
 
@@ -179,6 +179,6 @@ export function compile(pattern: string, options?: WildcardOptions): (candidate:
  *
  * @public
  */
-export function matches(pattern: string, candidate: string, options?: WildcardOptions): boolean {
+export function matches(pattern: string, candidate: string, options?: Options): boolean {
 	return compile(pattern, options)(candidate);
 }

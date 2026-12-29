@@ -179,7 +179,7 @@ const DTS_RESET_OPTIONS: Record<string, null> = { customConditions: null, paths:
  * tsconfig globs have only `*`, `?` and `**`: an extglob's parentheses, or a leading `#` or `!`, are literal
  * text in a directory name, so none of them may end the literal prefix.
  */
-const TSCONFIG_GLOB = GlobPattern.GlobPatternOptions.make({ noext: true, nocomment: true, nonegate: true });
+const TSCONFIG_GLOB = GlobPattern.Options.make({ noext: true, nocomment: true, nonegate: true });
 
 /**
  * Resolve symlinks in the literal directory prefix of an absolute path or glob (everything before the

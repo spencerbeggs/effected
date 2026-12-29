@@ -35,7 +35,7 @@ const platform = Layer.mergeAll(handle.layer, Path.layer);
 const ops = { fileSystem: handle.sync, path: posix };
 
 const compile = (source: string): GlobPattern.GlobPattern =>
-	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.GlobPatternOptions.make({ dot: true })));
+	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.Options.make({ dot: true })));
 
 type Outcome = { readonly ok: unknown } | { readonly defect: string };
 

@@ -18,12 +18,12 @@ import { compileBudget } from "./internal/ast.js";
 import { escape as engineEscape } from "./internal/escape.js";
 import { isGuardExceeded } from "./internal/limits.js";
 import { Minimatch, alternativeCount as engineAlternativeCount } from "./internal/minimatch.js";
-import type { GlobPatternOptions } from "./internal/pattern.js";
+import type { Options } from "./internal/pattern.js";
 import { GlobPattern, patternWithEngine, toEngineOptions } from "./internal/pattern.js";
 import { unescape as engineUnescape } from "./internal/unescape.js";
 
 export type { EnumerationRoot } from "./internal/pattern.js";
-export { GlobPattern, GlobPatternOptions } from "./internal/pattern.js";
+export { GlobPattern, Options } from "./internal/pattern.js";
 
 /**
  * Typed failure raised when a glob pattern trips a compile-time guard:
@@ -81,7 +81,7 @@ export class GlobPatternError extends Schema.TaggedError<GlobPatternError>()("Gl
  * Total: never throws for pattern input. Guard trips (over-length,
  * expansion budget, nesting depth) come back as a `Result` failure holding
  * {@link GlobPattern.GlobPatternError}; invalid *options* never reach here (they throw
- * at `GlobPattern.GlobPatternOptions.make`, a wiring defect).
+ * at `GlobPattern.Options.make`, a wiring defect).
  *
  * The pattern must also compile under DEFAULT options, whatever the
  * effective options are — permissive options (say `nobrace` over a brace
@@ -110,10 +110,7 @@ export class GlobPatternError extends Schema.TaggedError<GlobPatternError>()("Gl
  *
  * @public
  */
-export function compileResult(
-	source: string,
-	options?: GlobPatternOptions,
-): Result.Result<GlobPattern, GlobPatternError> {
+export function compileResult(source: string, options?: Options): Result.Result<GlobPattern, GlobPatternError> {
 	const engineOptions = toEngineOptions(options);
 	return Result.try({
 		try: () => {
@@ -143,7 +140,7 @@ export function compileResult(
  * boundary, and the form Effect call sites should reach for. Guard trips
  * (over-length, expansion budget, nesting depth, an unbuildable regexp) fail typed with
  * {@link GlobPattern.GlobPatternError}; invalid options never reach here (they throw at
- * `GlobPattern.GlobPatternOptions.make`, a wiring defect).
+ * `GlobPattern.Options.make`, a wiring defect).
  *
  * Defined in terms of {@link GlobPattern.compileResult} — synchronous
  * callers can use that variant directly. Same semantics, same errors; this
@@ -151,10 +148,7 @@ export function compileResult(
  *
  * @public
  */
-export const compile = Effect.fn("effected.glob.GlobPattern.compile")(function* (
-	source: string,
-	options?: GlobPatternOptions,
-) {
+export const compile = Effect.fn("effected.glob.GlobPattern.compile")(function* (source: string, options?: Options) {
 	return yield* Effect.fromResult(compileResult(source, options));
 }, SpanSeal.seal);
 
@@ -182,7 +176,7 @@ export const compile = Effect.fn("effected.glob.GlobPattern.compile")(function* 
  * ceiling as `braceExpandMax`, so the expansion stops there instead of at
  * 100,000, and reads a failure as "more than the ceiling". It does not check that the pattern compiles:
  * a compile can still fail where the count succeeds (a compile budget, an
- * unbuildable regexp). Invalid options throw at `GlobPattern.GlobPatternOptions.make`.
+ * unbuildable regexp). Invalid options throw at `GlobPattern.Options.make`.
  *
  * @example
  * ```ts
@@ -190,16 +184,13 @@ export const compile = Effect.fn("effected.glob.GlobPattern.compile")(function* 
  * import { Result } from "effect";
  *
  * GlobPattern.alternativeCountResult("packages/{a,b}/{src,lib}/*.ts"); // => Result.succeed(4)
- * const capped = GlobPattern.alternativeCountResult("{a,b}".repeat(9), GlobPattern.GlobPatternOptions.make({ braceExpandMax: 256 }));
+ * const capped = GlobPattern.alternativeCountResult("{a,b}".repeat(9), GlobPattern.Options.make({ braceExpandMax: 256 }));
  * Result.isFailure(capped); // => true, ExpansionBudgetExceeded (512 alternatives)
  * ```
  *
  * @public
  */
-export function alternativeCountResult(
-	source: string,
-	options?: GlobPatternOptions,
-): Result.Result<number, GlobPatternError> {
+export function alternativeCountResult(source: string, options?: Options): Result.Result<number, GlobPatternError> {
 	return Result.try({
 		try: () => engineAlternativeCount(source, toEngineOptions(options)),
 		catch: (e) => {
@@ -221,7 +212,7 @@ export function alternativeCountResult(
  * @public
  */
 // biome-ignore lint/suspicious/noShadowRestrictedNames: the public name; this file never calls the global.
-export function escape(literal: string, options?: GlobPatternOptions): string {
+export function escape(literal: string, options?: Options): string {
 	return engineEscape(literal, toEngineOptions(options));
 }
 
@@ -231,7 +222,7 @@ export function escape(literal: string, options?: GlobPatternOptions): string {
  * @public
  */
 // biome-ignore lint/suspicious/noShadowRestrictedNames: the public name; this file never calls the global.
-export function unescape(pattern: string, options?: GlobPatternOptions): string {
+export function unescape(pattern: string, options?: Options): string {
 	return engineUnescape(pattern, toEngineOptions(options));
 }
 

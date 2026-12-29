@@ -12,7 +12,7 @@ describe("the module surfaces", () => {
 			"FromString",
 			"GlobPattern",
 			"GlobPatternError",
-			"GlobPatternOptions",
+			"Options",
 			"alternativeCountResult",
 			"compile",
 			"compileResult",
@@ -24,17 +24,17 @@ describe("the module surfaces", () => {
 		assert.deepStrictEqual(keys(GlobSet), ["GlobSet", "compile", "compileResult"]);
 	});
 	it("Wildcard exports its options, compile and matches", () => {
-		assert.deepStrictEqual(keys(Wildcard), ["WildcardOptions", "compile", "matches"]);
+		assert.deepStrictEqual(keys(Wildcard), ["Options", "compile", "matches"]);
 	});
 	it("the index lists the three modules and nothing else", () => {
 		assert.deepStrictEqual(keys(Index), ["GlobPattern", "GlobSet", "Wildcard"]);
 	});
 	it("a class is the same one whichever way it is reached", () => {
 		assert.strictEqual(Index.GlobPattern.GlobPattern, GlobPattern.GlobPattern);
-		assert.strictEqual(Index.GlobPattern.GlobPatternOptions, GlobPattern.GlobPatternOptions);
+		assert.strictEqual(Index.GlobPattern.Options, GlobPattern.Options);
 		assert.strictEqual(Index.GlobPattern.GlobPatternError, GlobPattern.GlobPatternError);
 		assert.strictEqual(Index.GlobSet.GlobSet, GlobSet.GlobSet);
-		assert.strictEqual(Index.Wildcard.WildcardOptions, Wildcard.WildcardOptions);
+		assert.strictEqual(Index.Wildcard.Options, Wildcard.Options);
 	});
 	it("no class carries a static of its own: each one is an export of the module", () => {
 		const own = (cls: object): ReadonlyArray<string> =>

@@ -38,10 +38,10 @@ export interface CompileAndExpandOptions extends DescendOptions {
 	 * has two glob dialects that nothing makes visible. Required means every
 	 * call site states its dialect in its own source, so a divergence is a
 	 * visible difference between two spellings rather than the absence of one.
-	 * Pass `GlobPattern.GlobPatternOptions.make({})` to mean "the defaults" — that is a
+	 * Pass `GlobPattern.Options.make({})` to mean "the defaults" — that is a
 	 * deliberate choice being written down, not boilerplate.
 	 */
-	readonly glob: GlobPattern.GlobPatternOptions;
+	readonly glob: GlobPattern.Options;
 }
 
 /**
@@ -120,7 +120,7 @@ export class GlobExpansionError extends Schema.TaggedError<GlobExpansionError>()
  * 	// Sorted, cwd-relative POSIX paths; fails with `GlobExpansionError`.
  * 	return yield* compileAndExpand("src/*.ts", {
  * 		cwd: "/repo",
- * 		glob: GlobPattern.GlobPatternOptions.make({ dot: true }),
+ * 		glob: GlobPattern.Options.make({ dot: true }),
  * 	});
  * });
  * // Requires `FileSystem` and `Path` from the platform layer.

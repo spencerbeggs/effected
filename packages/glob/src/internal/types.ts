@@ -26,7 +26,7 @@ export type Platform =
 
 /**
  * The engine option bag — upstream MinimatchOptions minus the dropped fields.
- * Validation lives in the facade's GlobPatternOptions schema; the engine only
+ * Validation lives in the facade's GlobPattern.Options schema; the engine only
  * hard-validates the numeric caps (assertCap) because a bad cap is a wiring
  * bug wherever it comes from.
  */

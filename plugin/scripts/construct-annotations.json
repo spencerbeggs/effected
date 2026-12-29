@@ -912,7 +912,7 @@
 		"GlobPattern.FromString": "glob pattern string field in a schema or config, decode to a compiled pattern",
 		"GlobPattern.GlobPattern": "a compiled glob pattern as a value, matches a path, static prefix, enumeration roots, cache key, hasMagic",
 		"GlobPattern.GlobPatternError": "handle malformed glob pattern, pattern too long, brace expansion budget exceeded, nesting depth exceeded",
-		"GlobPattern.GlobPatternOptions": "configure glob matching: dialect, dot files, case sensitivity, brace expansion, extglob",
+		"GlobPattern.Options": "configure glob matching: dialect, dot files, case sensitivity, brace expansion, extglob",
 		"GlobPattern.alternativeCountResult": "count the brace alternatives of a glob without compiling it, weigh an untrusted pattern against a ceiling",
 		"GlobPattern.compile": "compile a glob pattern in an Effect, test if a path matches, minimatch dialect, with a tracing span",
 		"GlobPattern.compileResult": "compile a glob pattern synchronously, no runtime",
@@ -923,7 +923,7 @@
 		"GlobSet.compile": "compile a list of include and exclude glob patterns in an Effect, negated exclusion",
 		"GlobSet.compileResult": "compile a list of include and exclude glob patterns synchronously, no runtime",
 		"Wildcard": "`*` and `?` allow-list matching with no path separators, not a glob",
-		"Wildcard.WildcardOptions": "case-insensitive wildcard matching, nocase option",
+		"Wildcard.Options": "case-insensitive wildcard matching, nocase option",
 		"Wildcard.compile": "match `*` and `?` allow-list patterns, no path separators, not a glob, compile once and reuse",
 		"Wildcard.matches": "test one value against a `*` and `?` wildcard pattern, agent:* allow-list entry"
 	},

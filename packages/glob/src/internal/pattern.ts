@@ -26,7 +26,7 @@ import { GLOBSTAR } from "./types.js";
  *
  * @public
  */
-export class GlobPatternOptions extends Schema.Class<GlobPatternOptions>("GlobPatternOptions")({
+export class Options extends Schema.Class<Options>("GlobPatternOptions")({
 	/** Do not expand `{x,y}` style braces. */
 	nobrace: Schema.optionalKey(Schema.Boolean),
 	/** Do not treat a pattern starting with `#` as a comment. */
@@ -124,7 +124,7 @@ export class GlobPatternOptions extends Schema.Class<GlobPatternOptions>("GlobPa
 // through the schema, but the engine bag must not carry explicit undefined
 // either (exactOptionalPropertyTypes).
 /** The engine's option bag for `o`, with no key the caller left out. */
-export const toEngineOptions = (o?: GlobPatternOptions): EngineOptions => ({
+export const toEngineOptions = (o?: Options): EngineOptions => ({
 	...(o?.nobrace !== undefined && { nobrace: o.nobrace }),
 	...(o?.nocomment !== undefined && { nocomment: o.nocomment }),
 	...(o?.nonegate !== undefined && { nonegate: o.nonegate }),
@@ -149,7 +149,7 @@ export const toEngineOptions = (o?: GlobPatternOptions): EngineOptions => ({
 });
 
 // The options a pattern built without any carries: `make`, decode and a member of a `GlobSet.GlobSet`.
-const NO_OPTIONS = GlobPatternOptions.make({});
+const NO_OPTIONS = Options.make({});
 
 // The effective options as a canonical record for a pattern's `key`: every option at its default dropped, the rest
 // in name order. Each row reads one option's effective value and names its default; the `Record` over
@@ -309,12 +309,7 @@ const isBasenameRow = (engine: Minimatch, row: ReadonlyArray<unknown>): boolean 
 	engine.options.matchBase === true && row.length === 1;
 
 // Set by GlobPattern's static block, which can reach its private fields.
-let adoptEngine: (
-	source: string,
-	engine: Minimatch,
-	engineOptions: EngineOptions,
-	options: GlobPatternOptions,
-) => GlobPattern;
+let adoptEngine: (source: string, engine: Minimatch, engineOptions: EngineOptions, options: Options) => GlobPattern;
 
 /**
  * A pattern whose engine the caller already compiled, and whose source it already checked under default options:
@@ -326,7 +321,7 @@ export const patternWithEngine = (
 	source: string,
 	engine: Minimatch,
 	engineOptions: EngineOptions = {},
-	options: GlobPatternOptions = NO_OPTIONS,
+	options: Options = NO_OPTIONS,
 ): GlobPattern => adoptEngine(source, engine, engineOptions, options);
 
 /**
@@ -346,7 +341,7 @@ export const patternWithEngine = (
  * Matching options default to minimatch's, so `dot` is `false`: `*` and `**`
  * never match a dotfile or a dot-directory. Vitest matches its include and
  * exclude globs with `dot: true`; a pattern meant to agree with it must say
- * so — `GlobPattern.GlobPatternOptions.make({ dot: true })`.
+ * so — `GlobPattern.Options.make({ dot: true })`.
  *
  * @public
  */
@@ -357,7 +352,7 @@ export class GlobPattern extends Schema.Class<GlobPattern>("GlobPattern")(
 ) {
 	#engine: Minimatch | undefined;
 	#engineOptions: EngineOptions = {};
-	#options: GlobPatternOptions = NO_OPTIONS;
+	#options: Options = NO_OPTIONS;
 	#key: string | undefined;
 
 	static {
@@ -407,7 +402,7 @@ export class GlobPattern extends Schema.Class<GlobPattern>("GlobPattern")(
 	 * pattern or a path taken from untrusted input bounds the input before
 	 * matching: limit the pattern's length and where it may come from, limit the
 	 * candidate's length or portion count, and lower `braceExpandMax` in
-	 * {@link GlobPattern.GlobPatternOptions}, which turns a brace product past it (such as
+	 * {@link GlobPattern.Options}, which turns a brace product past it (such as
 	 * `**\/a/**\/*{a,b}{a,b}…*`, ten groups and 1,024 alternatives, against a
 	 * `braceExpandMax` of 100) into a compile-time `ExpansionBudgetExceeded`
 	 * failure. A numeric range of 100 or more values (`{0..999}`) is not
@@ -433,10 +428,10 @@ export class GlobPattern extends Schema.Class<GlobPattern>("GlobPattern")(
 	 *
 	 * @remarks
 	 * A pattern compiled with no options, built with `make` or decoded answers an empty
-	 * `GlobPatternOptions` value, since it matches under the defaults. The value is the one passed in, not a normalised
+	 * `GlobPattern.Options` value, since it matches under the defaults. The value is the one passed in, not a normalised
 	 * copy; {@link GlobPattern.GlobPattern.key} is the normalised reading.
 	 */
-	get options(): GlobPatternOptions {
+	get options(): Options {
 		return this.#options;
 	}
 
@@ -461,8 +456,8 @@ export class GlobPattern extends Schema.Class<GlobPattern>("GlobPattern")(
 	 * import { GlobPattern } from "@effected/glob";
 	 * import { Result } from "effect";
 	 *
-	 * const a = Result.getOrThrow(GlobPattern.compileResult("*.ts", GlobPattern.GlobPatternOptions.make({ dot: true, nocase: false })));
-	 * const b = Result.getOrThrow(GlobPattern.compileResult("*.ts", GlobPattern.GlobPatternOptions.make({ dot: true })));
+	 * const a = Result.getOrThrow(GlobPattern.compileResult("*.ts", GlobPattern.Options.make({ dot: true, nocase: false })));
+	 * const b = Result.getOrThrow(GlobPattern.compileResult("*.ts", GlobPattern.Options.make({ dot: true })));
 	 * a.key === b.key; // => true
 	 * ```
 	 */

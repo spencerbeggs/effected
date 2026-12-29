@@ -596,7 +596,7 @@ export function descendEntries(
  * import { Effect, Option } from "effect";
  *
  * const signature = Effect.gen(function* () {
- * 	const pattern = yield* GlobPattern.compile("**", GlobPattern.GlobPatternOptions.make({ dot: true }));
+ * 	const pattern = yield* GlobPattern.compile("**", GlobPattern.Options.make({ dot: true }));
  * 	const entries = yield* descendEntries(pattern, { cwd: "/repo/src", boundaries: ["package.json"] });
  * 	return entries.map((e) => `${e.path}:${Option.match(e.info.mtime, { onNone: () => "", onSome: (d) => d.getTime() })}`).join("|");
  * });

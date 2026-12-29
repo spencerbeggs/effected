@@ -130,7 +130,7 @@ const bruteForce = (root: string, pattern: GlobPattern.GlobPattern, options: Row
 /** An answer's canonical path: its `.`, `..` and empty segments folded. */
 const canonicalOf = (answer: string): string => resolveSegments(answer.split("/"))?.join("/") ?? answer;
 
-const level0 = GlobPattern.GlobPatternOptions.make({ optimizationLevel: 0 });
+const level0 = GlobPattern.Options.make({ optimizationLevel: 0 });
 const compile = (source: string) => Result.getOrThrow(GlobPattern.compileResult(source, level0));
 
 /** Each row: a source compiled at optimization level 0, the walk options, and the answer the oracle gives. */

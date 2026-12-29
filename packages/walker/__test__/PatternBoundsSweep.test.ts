@@ -66,7 +66,7 @@ describe("skipsHiddenDirectories over every short pattern", () => {
 				for (const level of LEVELS) {
 					for (const matchBase of [false, true]) {
 						for (const noglobstar of [false, true]) {
-							const options = GlobPattern.GlobPatternOptions.make({
+							const options = GlobPattern.Options.make({
 								matchBase,
 								noglobstar,
 								...(level !== undefined && { optimizationLevel: level }),
@@ -246,7 +246,7 @@ describe("descend over every short pattern", () => {
 				for (const level of LEVELS) {
 					for (const matchBase of [false, true]) {
 						for (const dot of [false, true]) {
-							const options = GlobPattern.GlobPatternOptions.make({
+							const options = GlobPattern.Options.make({
 								matchBase,
 								dot,
 								...(level !== undefined && { optimizationLevel: level }),

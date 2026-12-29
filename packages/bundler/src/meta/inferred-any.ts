@@ -143,7 +143,7 @@ export function sourceWritesAny(source: string, fileName: string, localName: str
 
 /** Every per-module declaration file, at any depth. */
 const DECLARATIONS = Result.getOrThrow(
-	GlobPattern.compileResult("**/*.d.{ts,mts,cts}", GlobPattern.GlobPatternOptions.make({ dot: true })),
+	GlobPattern.compileResult("**/*.d.{ts,mts,cts}", GlobPattern.Options.make({ dot: true })),
 );
 
 /** The parts of a `.d.ts.map` a position is traced through. */

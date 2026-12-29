@@ -12,9 +12,7 @@ import { BuildConfigError } from "../errors.js";
 import { existsLikeNode } from "../internal/exists.js";
 
 /** Every file at any depth, dotfiles included. */
-const EVERY_FILE = Result.getOrThrow(
-	GlobPattern.compileResult("**", GlobPattern.GlobPatternOptions.make({ dot: true })),
-);
+const EVERY_FILE = Result.getOrThrow(GlobPattern.compileResult("**", GlobPattern.Options.make({ dot: true })));
 
 /**
  * The failures of {@link copyPublicDir}: a collision, a walk failure, or an IO failure the guard does not own.

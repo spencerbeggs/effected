@@ -186,7 +186,7 @@ describe("a budget the gate must judge", () => {
 			"@effected/semver/SemVer": "InvalidVersionError",
 			"@effected/jsonc": "JsoncEdit.Range",
 			"@effected/jsonc/Jsonc": "ParseErrorCode",
-			"@effected/glob": "Wildcard.WildcardOptions",
+			"@effected/glob": "Wildcard.Options",
 			"@effected/glob/GlobPattern": "GlobPatternError",
 			"@effected/manifest": "BundleManifest.isKnownRegistryType",
 			"@effected/manifest/BundleManifest": "SbomRef",

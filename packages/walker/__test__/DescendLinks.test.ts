@@ -42,7 +42,7 @@ const handle = MemoryFileSystem.makeSync(TREE);
 const ops = { fileSystem: handle.sync satisfies WalkerSyncFileSystem, path: posix };
 
 const compile = (source: string, dot = false): GlobPattern.GlobPattern =>
-	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.GlobPatternOptions.make({ dot })));
+	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.Options.make({ dot })));
 
 type Options = Omit<DescendRecordOptions, "cwd" | "onUnreadable">;
 

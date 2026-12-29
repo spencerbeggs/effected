@@ -17,7 +17,7 @@ const MS_PER_DAY = 86_400_000;
 // The options npm passes minimatch for this setting (`release-age-exclude.js` in
 // @npmcli/arborist). An entry only ever widens the exemption, so the syntax that
 // could turn one into a match-all stays literal.
-const EXCLUDE_OPTIONS = GlobPattern.GlobPatternOptions.make({ nonegate: true, nocomment: true, noext: true });
+const EXCLUDE_OPTIONS = GlobPattern.Options.make({ nonegate: true, nocomment: true, noext: true });
 
 // An entry exempts the name it spells, or the names its pattern matches. One
 // that does not compile exempts only the name it spells. So does one holding a

@@ -116,9 +116,9 @@ describe("the built package", () => {
 		// The inferred types are there to be named, so a consumer that silently got `any` does not pass.
 		assert.match(fromRoot, /read: .*<GlobPattern\.GlobPattern, GlobPattern\.GlobPatternError, never>/);
 		assert.match(fromRoot, /readSet: .*<GlobSet\.GlobSet, GlobPattern\.GlobPatternError, never>/);
-		assert.match(fromRoot, /options: .* => GlobPattern\.GlobPatternOptions;/);
+		assert.match(fromRoot, /options: .* => GlobPattern\.Options;/);
 		assert.match(fromRoot, /roots: .* => readonly GlobPattern\.EnumerationRoot\[\];/);
-		assert.match(fromRoot, /folded: .* => Wildcard\.WildcardOptions;/);
+		assert.match(fromRoot, /folded: .* => Wildcard\.Options;/);
 		assert.match(fromRoot, /include: typeof GlobPattern\.GlobPattern;/);
 		assert.match(fromRoot, /exclude: typeof GlobSet\.GlobSet;/);
 		assert.match(fromModule, /import\("@effected\/glob\/GlobPattern"\)\.GlobPattern, /);

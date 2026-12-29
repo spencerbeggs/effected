@@ -47,9 +47,9 @@ const repo = volume(TREE);
 const compile = (
 	source: string,
 	dot = false,
-	options: Omit<GlobPattern.GlobPatternOptions, "dot"> = {},
+	options: Omit<GlobPattern.Options, "dot"> = {},
 ): GlobPattern.GlobPattern =>
-	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.GlobPatternOptions.make({ ...options, dot })));
+	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.Options.make({ ...options, dot })));
 
 /** Both drivers' matches and reads; the two must agree before either is returned. */
 const walk = (pattern: GlobPattern.GlobPattern, options: Omit<DescendOptions, "cwd"> = {}, on = repo) =>
@@ -210,7 +210,7 @@ describe("descend reads only what the pattern can reach", () => {
 				// glob merges a run of adjacent globstars at every optimization level, leaving the one-segment row `**`, which
 				// `matchBase` matches by basename: `**/**` matches `.a/f.js` and `x/.h/g.js` though the source has a slash.
 				const tree = { "/repo/.a/f.js": "", "/repo/b/f.js": "", "/repo/x/keep.txt": "", "/repo/x/.h/g.js": "" };
-				const cases: ReadonlyArray<readonly [string, Omit<GlobPattern.GlobPatternOptions, "dot">]> = [
+				const cases: ReadonlyArray<readonly [string, Omit<GlobPattern.Options, "dot">]> = [
 					["**/**", { matchBase: true }],
 					["**/**/**", { matchBase: true }],
 					["**/./**", { matchBase: true, optimizationLevel: 2 }],

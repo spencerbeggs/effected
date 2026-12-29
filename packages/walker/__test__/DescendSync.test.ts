@@ -107,7 +107,7 @@ const ops = {
 const platform = handle.layer;
 
 const compile = (source: string, dot = false): GlobPattern.GlobPattern =>
-	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.GlobPatternOptions.make({ dot })));
+	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.Options.make({ dot })));
 
 type Normal = { readonly ok: unknown } | { readonly error: { reason: string; path: string; limit?: number } };
 
@@ -443,7 +443,7 @@ describe("a literal pattern through a symlinked directory", () => {
 
 describe("the literal fast path reads a literal as glob does (#1283)", () => {
 	const level0 = (source: string): GlobPattern.GlobPattern =>
-		Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.GlobPatternOptions.make({ optimizationLevel: 0 })));
+		Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.Options.make({ optimizationLevel: 0 })));
 
 	it.effect("stats an escaped literal without its backslash, and answers it as it matches", () =>
 		Effect.gen(function* () {
