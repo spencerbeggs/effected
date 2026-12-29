@@ -2,7 +2,7 @@
 type: Decision
 title: "@effected/yaml evaluated against core Yaml"
 description: "Keep @effected/yaml as it is, because pnpm edits workspace files through it and core's effect/encoding/Yaml has no editor, comments or positions; the price is 4.7 times the code and 9 to 22 times the reading time, and the kit has five defects that lose data."
-status: draft
+status: stable
 tags:
   - architecture
   - bundle
@@ -31,6 +31,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: f5b424008288f268
+  verified:
+    by: human:spencer
+    at: 2026-12-29T05:17:41Z
+    content: 7a979b4b2ecd8fe0
+verified:
+  - by: human:spencer
+    at: 2026-12-29T05:17:41Z
 ---
 
 # @effected/yaml evaluated against core Yaml

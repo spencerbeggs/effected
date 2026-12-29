@@ -2,7 +2,7 @@
 type: Decision
 title: "@effected/jsonc evaluated against core Jsonc"
 description: "Keep @effected/jsonc as it is, because core's effect/encoding/Jsonc only reads a value and has no editing, formatting, node tree or fingerprint; the price is 3.5 times the code and 3 times the reading time, and the kit has a defect with U+2028 and U+2029 in a string: it refuses to read them, and an edit after one can corrupt the file."
-status: draft
+status: stable
 tags:
   - architecture
   - bundle
@@ -27,6 +27,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 019173fa9dbbb435
+  verified:
+    by: human:spencer
+    at: 2026-12-29T05:17:47Z
+    content: d19890ac37a50411
+verified:
+  - by: human:spencer
+    at: 2026-12-29T05:17:47Z
 ---
 
 # @effected/jsonc evaluated against core Jsonc

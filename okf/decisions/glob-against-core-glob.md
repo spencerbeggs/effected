@@ -2,7 +2,7 @@
 type: Decision
 title: "@effected/glob evaluated against core Glob"
 description: "On narrow grounds, keep @effected/glob as it is, because npm's workspace patterns need minimatch's full syntax and walker and workspaces need to know where a pattern can match, which core's experimental effect/Glob does not tell; GlobSet does not change, since github-actions' CacheKey stops using it, and the price is 6 times the code."
-status: draft
+status: stable
 tags:
   - architecture
   - bundle
@@ -33,6 +33,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: f075aef4c858b621
+  verified:
+    by: human:spencer
+    at: 2026-12-29T05:17:50Z
+    content: 31ee560fc1d7e316
+verified:
+  - by: human:spencer
+    at: 2026-12-29T05:17:50Z
 ---
 
 # @effected/glob evaluated against core Glob

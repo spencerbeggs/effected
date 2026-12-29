@@ -2,7 +2,7 @@
 type: Decision
 title: "@effected/toml evaluated against core Toml"
 description: "Keep @effected/toml as it is, because core's effect/encoding/Toml only reads, turns dates into strings or Date and refuses integers past 2^53; the price is 3.6 times the code and 2 to 4 times the reading time of a sound TOML 1.1 reader."
-status: draft
+status: stable
 tags:
   - architecture
   - bundle
@@ -29,6 +29,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 84ed682e00b84133
+  verified:
+    by: human:spencer
+    at: 2026-12-29T05:17:44Z
+    content: adaf1c7527a71612
+verified:
+  - by: human:spencer
+    at: 2026-12-29T05:17:44Z
 ---
 
 # @effected/toml evaluated against core Toml
