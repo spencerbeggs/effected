@@ -4,7 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import type { ImageFormat } from "@effected/images";
 import type { ImageBackendSetParams } from "@effected/images/cache";
 import { ImageBackend, ImageCache, ImageCacheKey } from "@effected/images/cache";
-import type { OpenGraphImage } from "@effected/manifest";
+import type * as BundleManifest from "@effected/manifest/BundleManifest";
 import { causeMessage } from "@effected/telemetry";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -166,7 +166,7 @@ export interface WriteGeneratedOgImageOptions {
  */
 export const writeGeneratedOgImage = (
 	options: WriteGeneratedOgImageOptions,
-): Effect.Effect<OpenGraphImage, OgGenerateError, FileSystem.FileSystem | Path.Path> => {
+): Effect.Effect<BundleManifest.OpenGraphImage, OgGenerateError, FileSystem.FileSystem | Path.Path> => {
 	const { packageName } = options.info;
 	const backend = options.cache === undefined ? ImageBackend.layerNone : tolerantDirectory(options.cache.directory);
 	return Effect.gen(function* () {

@@ -46,7 +46,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the five one-member consumers, each with a number per bundler", () => {
+	it("cover the seven one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -55,6 +55,8 @@ describe("the budgets", () => {
 				"@effected/semver SemVer",
 				"@effected/jsonc Jsonc.parse",
 				"@effected/glob GlobPattern.compile",
+				"@effected/manifest BundleManifest.decode",
+				"@effected/manifest/BundleManifest decode",
 			],
 		);
 		for (const budget of budgets) {
@@ -159,17 +161,25 @@ describe("a budget the gate must judge", () => {
 		assert.throws(() => parseBudgets([{ ...semver, absent: { rollup: ["x"] } }]), /rollup/);
 	});
 
-	it("does not find a budget's marker in a consumer of another member, so the marker proves the member", async () => {
+	it("does not find a budget's marker in a consumer of another member, so the marker proves the member", {
+		timeout: 60_000,
+	}, async () => {
 		const others: Readonly<Record<string, string>> = {
 			"@effected/files": "OpenFile",
 			"@effected/files/AtomicFile": "readFileStringOption",
 			"@effected/semver": "EmptyCacheError",
 			"@effected/jsonc": "JsoncRange",
 			"@effected/glob": "WildcardOptions",
+			"@effected/manifest": "BundleManifest.isKnownRegistryType",
+			"@effected/manifest/BundleManifest": "SbomRef",
 		};
+		// esbuild keeps every member of a namespace reached through the root index, and this package has no namespace
+		// that does not hold the marker's code, so only rolldown can tell its root members apart.
+		const rolldownOnly = new Set(["@effected/manifest"]);
 		for (const budget of budgets) {
-			const member = others[budget.package + budget.entry.slice(1)] as string;
-			for (const bundler of BUNDLERS) {
+			const specifier = budget.package + budget.entry.slice(1);
+			const member = others[specifier] as string;
+			for (const bundler of rolldownOnly.has(specifier) ? (["rolldown"] as const) : BUNDLERS) {
 				const code = await Effect.runPromise(bundle({ ...budget, member }, bundler));
 				assert.isAbove(code.length, 0, member);
 				assert.notInclude(code, budget.marker, `a consumer of ${member} under ${bundler}`);
@@ -179,7 +189,7 @@ describe("a budget the gate must judge", () => {
 });
 
 describe("a measured bundle", () => {
-	it("holds no path of this machine and imports nothing but effect and node", async () => {
+	it("holds no path of this machine and imports nothing but effect and node", { timeout: 60_000 }, async () => {
 		for (const budget of budgets) {
 			for (const bundler of BUNDLERS) {
 				const at = `${budget.member} under ${bundler}`;

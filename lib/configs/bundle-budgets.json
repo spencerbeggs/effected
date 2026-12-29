@@ -45,5 +45,28 @@
 		"marker": "effected.glob.GlobPattern.compile",
 		"rolldown": 50500,
 		"esbuild": 49500
+	},
+	{
+		"package": "@effected/manifest",
+		"entry": ".",
+		"member": "BundleManifest.decode",
+		"marker": "openGraph image source",
+		"absent": {
+			"rolldown": ["jsr"]
+		},
+		"rolldown": 2500,
+		"esbuild": 2500
+	},
+	{
+		"package": "@effected/manifest",
+		"entry": "./BundleManifest",
+		"member": "decode",
+		"marker": "openGraph image source",
+		"absent": {
+			"rolldown": ["jsr"],
+			"esbuild": ["jsr"]
+		},
+		"rolldown": 2500,
+		"esbuild": 2000
 	}
 ]

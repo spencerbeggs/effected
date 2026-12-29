@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { decodeBundleManifest, encodeBundleManifest } from "@effected/manifest";
+import * as BundleManifest from "@effected/manifest/BundleManifest";
 import { Effect, Schema } from "effect";
 import { BundleConfig } from "../../src/config/BuildConfig.js";
 import { bundleMetaOptionsOf } from "../../src/meta/bundle-config.js";
@@ -53,8 +53,8 @@ describe("bundleMetaOptionsOf", () => {
 				}),
 			);
 			if (manifest === undefined) return assert.fail("expected a manifest");
-			const encoded = yield* encodeBundleManifest(manifest);
-			const decoded = yield* decodeBundleManifest(encoded);
+			const encoded = yield* BundleManifest.encode(manifest);
+			const decoded = yield* BundleManifest.decode(encoded);
 			assert.deepStrictEqual(decoded.openGraph?.images, [{ url: "https://x/og.png", width: 10 }]);
 			assert.deepStrictEqual(decoded.registries, [{ type: "npm", name: "npm", url: "https://r" }]);
 		}),

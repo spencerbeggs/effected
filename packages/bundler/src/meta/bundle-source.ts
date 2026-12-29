@@ -1,5 +1,5 @@
-import type { ManifestSource } from "@effected/manifest";
-import { BUNDLE_MANIFEST_FILENAME, decodeManifestSource } from "@effected/manifest";
+import * as BundleManifest from "@effected/manifest/BundleManifest";
+import * as ManifestSource from "@effected/manifest/ManifestSource";
 import { WorkspaceDiscovery, WorkspaceRootNotFoundError, Workspaces } from "@effected/workspaces";
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
@@ -20,7 +20,7 @@ export class BundleManifestSourceError extends Data.TaggedError("BundleManifestS
 	readonly cause: unknown;
 }> {
 	get message(): string {
-		return `Invalid ${BUNDLE_MANIFEST_FILENAME} at ${this.path}`;
+		return `Invalid ${BundleManifest.FILENAME} at ${this.path}`;
 	}
 }
 
@@ -30,8 +30,8 @@ export class BundleManifestSourceError extends Data.TaggedError("BundleManifestS
  * @public
  */
 export interface BundleManifestSources {
-	readonly leaf: ManifestSource | undefined;
-	readonly project: ManifestSource | undefined;
+	readonly leaf: ManifestSource.ManifestSource | undefined;
+	readonly project: ManifestSource.ManifestSource | undefined;
 	/**
 	 * Why workspace discovery failed, when it did. The project tier is then unknown rather than
 	 * absent; `runMetaPass` records it as a `meta` warning so the degradation is visible in `issues.json`.
@@ -90,7 +90,7 @@ const findWorkspaceRoot = (
 const readSource = Effect.fnUntraced(function* (
 	path: string,
 ): Effect.fn.Return<
-	ManifestSource | undefined,
+	ManifestSource.ManifestSource | undefined,
 	BundleManifestSourceError | PlatformError.PlatformError,
 	FileSystem.FileSystem
 > {
@@ -101,7 +101,7 @@ const readSource = Effect.fnUntraced(function* (
 		try: () => JSON.parse(text) as unknown,
 		catch: (cause) => new BundleManifestSourceError({ path, cause }),
 	});
-	return yield* decodeManifestSource(parsed, path).pipe(
+	return yield* ManifestSource.decode(parsed, path).pipe(
 		Effect.mapError((cause) => new BundleManifestSourceError({ path, cause })),
 	);
 });
@@ -124,16 +124,16 @@ export const loadBundleManifestSources: (
 	const { join } = yield* Path.Path;
 	const leafDir = yield* canonical(cwd);
 	const tierDirs = [leafDir];
-	const leaf = yield* readSource(join(leafDir, BUNDLE_MANIFEST_FILENAME));
+	const leaf = yield* readSource(join(leafDir, BundleManifest.FILENAME));
 	const { root, failure } = yield* findWorkspaceRoot(leafDir);
 	const projectDir = root !== undefined && (yield* canonical(root)) !== leafDir ? root : undefined;
 	if (projectDir !== undefined) tierDirs.push(projectDir);
-	const project = projectDir !== undefined ? yield* readSource(join(projectDir, BUNDLE_MANIFEST_FILENAME)) : undefined;
+	const project = projectDir !== undefined ? yield* readSource(join(projectDir, BundleManifest.FILENAME)) : undefined;
 	// Detection only: a retired-name file is never read, only reported, and only where the tier has no bundle.json.
 	const retiredSources: string[] = [];
 	for (const dir of tierDirs) {
 		const retired = join(dir, RETIRED_MANIFEST_FILENAME);
-		if (!(yield* existsLikeNode(join(dir, BUNDLE_MANIFEST_FILENAME))) && (yield* existsLikeNode(retired)))
+		if (!(yield* existsLikeNode(join(dir, BundleManifest.FILENAME))) && (yield* existsLikeNode(retired)))
 			retiredSources.push(retired);
 	}
 	return {

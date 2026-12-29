@@ -3,6 +3,8 @@
 ## 2026-12-29
 
 * Updated A converted package publishes one namespace per module
+* Updated @effected/manifest
+* Updated The bundle manifest is its own pure package, @effected/manifest, emitted as a platform-neutral bundle.json
 
 ## 2026-12-28
 

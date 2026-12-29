@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { BundleManifest, BundleManifestError } from "./BundleManifest.js";
 
@@ -35,11 +36,24 @@ export type ManifestSource = typeof ManifestSource.Type;
  *
  * @public
  */
-export function decodeManifestSource(
-	input: unknown,
-	path?: string,
-): Effect.Effect<ManifestSource, BundleManifestError> {
+export function decode(input: unknown, path?: string): Effect.Effect<ManifestSource, BundleManifestError> {
 	return Schema.decodeUnknownEffect(ManifestSource)(input).pipe(
 		Effect.mapError((cause) => new BundleManifestError({ ...(path !== undefined ? { path } : {}), cause })),
+	);
+}
+
+/**
+ * Decode an unknown value into a {@link (ManifestSource:type)}, answering a
+ * `Result` instead of an `Effect`.
+ *
+ * @remarks
+ * The synchronous twin of {@link decode}, with the same value on success and
+ * the same error, `path` included, on failure.
+ *
+ * @public
+ */
+export function decodeResult(input: unknown, path?: string): Result.Result<ManifestSource, BundleManifestError> {
+	return Schema.decodeUnknownResult(ManifestSource)(input).pipe(
+		Result.mapError((cause) => new BundleManifestError({ ...(path !== undefined ? { path } : {}), cause })),
 	);
 }

@@ -1,5 +1,5 @@
-import type { ManifestSource, OpenGraphImage } from "@effected/manifest";
-import { BUNDLE_MANIFEST_FILENAME, encodeBundleManifest } from "@effected/manifest";
+import * as BundleManifest from "@effected/manifest/BundleManifest";
+import type * as ManifestSource from "@effected/manifest/ManifestSource";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -109,8 +109,8 @@ export interface GenerateMetaOptions {
 	readonly bundle?:
 		| {
 				readonly config: BundleMetaOptions | undefined;
-				readonly leaf: ManifestSource | undefined;
-				readonly project: ManifestSource | undefined;
+				readonly leaf: ManifestSource.ManifestSource | undefined;
+				readonly project: ManifestSource.ManifestSource | undefined;
 				readonly targets: ReadonlyArray<ManifestTarget>;
 		  }
 		| undefined;
@@ -647,7 +647,7 @@ export const generateMeta: (
 	// The sidecar and its image are the bundle's only CONDITIONAL members, so a previous build's copies
 	// are removed first: a package that drops its bundle.json or its generator must stop advertising
 	// the identity and og:image it no longer produces, in the meta dir and in every localPaths copy.
-	yield* removeForce(join(outMetaDir, BUNDLE_MANIFEST_FILENAME));
+	yield* removeForce(join(outMetaDir, BundleManifest.FILENAME));
 	yield* removeForce(join(outMetaDir, RETIRED_MANIFEST_FILENAME));
 	yield* removeForce(join(outMetaDir, "og"), true);
 	let manifestPath: string | undefined;
@@ -660,7 +660,7 @@ export const generateMeta: (
 			packageName,
 			isPrivate: finalPkg.private === true,
 			targets: options.bundle.targets,
-			generatedImage: undefined as OpenGraphImage | undefined,
+			generatedImage: undefined as BundleManifest.OpenGraphImage | undefined,
 			repository: manifestRepositoryOf(finalPkg.repository),
 		};
 		const generate = options.bundle.config?.openGraph?.generate;
@@ -681,8 +681,8 @@ export const generateMeta: (
 		}
 		const manifest = composeBundleManifest(composeInput);
 		if (manifest !== undefined) {
-			const path = join(outMetaDir, BUNDLE_MANIFEST_FILENAME);
-			yield* encodeBundleManifest(manifest).pipe(
+			const path = join(outMetaDir, BundleManifest.FILENAME);
+			yield* BundleManifest.encode(manifest).pipe(
 				Effect.flatMap((encoded) => fs.writeFileString(path, `${JSON.stringify(encoded, null, 2)}\n`)),
 				// Same contract as the image: an encode or disk failure is named in issues.json, not raw.
 				Effect.mapError((cause) => new BundleManifestEmitError({ packageName, path, cause })),
@@ -699,8 +699,8 @@ export const generateMeta: (
 		yield* fs.copyFile(apiJsonPath, join(dest, apiJsonFilename));
 		yield* fs.copyFile(bundlePackageJson, join(dest, "package.json"));
 		yield* fs.copyFile(bundleTsconfig, join(dest, "tsconfig.json"));
-		if (manifestPath !== undefined) yield* fs.copyFile(manifestPath, join(dest, BUNDLE_MANIFEST_FILENAME));
-		else yield* removeForce(join(dest, BUNDLE_MANIFEST_FILENAME));
+		if (manifestPath !== undefined) yield* fs.copyFile(manifestPath, join(dest, BundleManifest.FILENAME));
+		else yield* removeForce(join(dest, BundleManifest.FILENAME));
 		yield* removeForce(join(dest, RETIRED_MANIFEST_FILENAME));
 		yield* removeForce(join(dest, "og"), true);
 		if (generatedImageRelative !== undefined) {

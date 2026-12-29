@@ -19,25 +19,9 @@ const specifiersIn = (source: string): ReadonlyArray<string> =>
 	[...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((match) => match[1] ?? "");
 
 describe("@effected/manifest entrypoint", () => {
-	it("exports the manifest schema and its boundaries and no other runtime value", async () => {
+	it("exports one namespace per module and no other runtime value", async () => {
 		const main = await import("../src/index.js");
-		assert.deepStrictEqual(Object.keys(main).sort(), [
-			"BUNDLE_MANIFEST_FILENAME",
-			"BundleManifest",
-			"BundleManifestError",
-			"KNOWN_REGISTRY_TYPES",
-			"MANIFEST_SPEC",
-			"ManifestSource",
-			"OpenGraphConfig",
-			"OpenGraphImage",
-			"ProjectIdentity",
-			"RegistryRef",
-			"SbomRef",
-			"decodeBundleManifest",
-			"decodeManifestSource",
-			"encodeBundleManifest",
-			"isKnownRegistryType",
-		]);
+		assert.deepStrictEqual(Object.keys(main).sort(), ["BundleManifest", "ManifestSource"]);
 	});
 
 	it("imports only effect and its own modules, so a doc-site reader installs nothing else", () => {

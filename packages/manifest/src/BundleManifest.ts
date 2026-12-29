@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 /**
@@ -239,12 +240,25 @@ export class BundleManifestError extends Schema.TaggedError<BundleManifestError>
  *
  * @public
  */
-export function decodeBundleManifest(
-	input: unknown,
-	path?: string,
-): Effect.Effect<BundleManifest, BundleManifestError> {
+export function decode(input: unknown, path?: string): Effect.Effect<BundleManifest, BundleManifestError> {
 	return Schema.decodeUnknownEffect(BundleManifest)(input).pipe(
 		Effect.mapError((cause) => new BundleManifestError({ ...(path !== undefined ? { path } : {}), cause })),
+	);
+}
+
+/**
+ * Decode an unknown value into a {@link (BundleManifest:type)}, answering a
+ * `Result` instead of an `Effect`.
+ *
+ * @remarks
+ * The synchronous twin of {@link decode}, with the same value on success and
+ * the same error, `path` included, on failure.
+ *
+ * @public
+ */
+export function decodeResult(input: unknown, path?: string): Result.Result<BundleManifest, BundleManifestError> {
+	return Schema.decodeUnknownResult(BundleManifest)(input).pipe(
+		Result.mapError((cause) => new BundleManifestError({ ...(path !== undefined ? { path } : {}), cause })),
 	);
 }
 
@@ -253,14 +267,14 @@ export function decodeBundleManifest(
  *
  * @public
  */
-export const MANIFEST_SPEC = 1 as const;
+export const SPEC = 1 as const;
 
 /**
  * The sidecar manifest's file name inside a bundle folder.
  *
  * @public
  */
-export const BUNDLE_MANIFEST_FILENAME = "bundle.json";
+export const FILENAME = "bundle.json";
 
 /**
  * Encode a {@link (BundleManifest:type)} into the JSON-ready value a writer
@@ -269,11 +283,11 @@ export const BUNDLE_MANIFEST_FILENAME = "bundle.json";
  * @remarks
  * The writer's boundary. Going through the schema rather than
  * `JSON.stringify` means an emitted file is by construction what
- * {@link decodeBundleManifest} accepts.
+ * {@link decode} accepts.
  *
  * @public
  */
-export function encodeBundleManifest(manifest: BundleManifest): Effect.Effect<unknown, BundleManifestError> {
+export function encode(manifest: BundleManifest): Effect.Effect<unknown, BundleManifestError> {
 	return Schema.encodeEffect(BundleManifest)(manifest).pipe(
 		Effect.mapError((cause) => new BundleManifestError({ cause })),
 	);
