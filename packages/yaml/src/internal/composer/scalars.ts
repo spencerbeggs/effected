@@ -5,6 +5,7 @@
 // that uses them — everything above already imports this module).
 
 import type { CstNode } from "../cst.js";
+import { foldBlockLines } from "../fold-block-lines.js";
 import type { ScalarStyle } from "../node.js";
 import { YamlScalar } from "../node.js";
 import { trimWhite, trimWhiteEnd, trimWhiteStart } from "../white-space.js";
@@ -357,6 +358,8 @@ export function foldFlowLines(text: string): string {
 	// the first line's `[ \t]` trim, so `'a\r\n'` decoded to `"a\r "`.
 	const lines = text.split(/\r?\n/);
 	let result = "";
+	// Whether `result` ends with a break. Reading its last character back would copy it whole for each line.
+	let endsWithBreak = false;
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i] ?? "";
 		if (i === 0) {
@@ -373,20 +376,18 @@ export function foldFlowLines(text: string): string {
 				// Last line empty after trimming indentation — just the closing
 				// delimiter's line; fold the preceding newline to a space if no
 				// empty lines came before it, otherwise drop silently.
-				if (result.length === 0 || result[result.length - 1] !== "\n") {
-					result += " ";
-				}
+				if (!endsWithBreak) result += " ";
 			} else {
 				// Empty line → newline
 				result += "\n";
+				endsWithBreak = true;
 			}
 		} else {
 			// Non-empty continuation line: fold (previous non-empty → space → this)
 			// But if the last char of result is already \n (from empty lines), don't add space
-			if (result.length > 0 && result[result.length - 1] !== "\n") {
-				result += " ";
-			}
+			if (result.length > 0 && !endsWithBreak) result += " ";
 			result += trimmed;
+			endsWithBreak = false;
 		}
 	}
 	return result;
@@ -943,41 +944,8 @@ function decodeBlockScalar(raw: string, contentIndent: number | undefined): stri
 
 	let value: string;
 	if (isFolded) {
-		let result = "";
-		let prevMoreIndented = false;
-		let hadContent = false;
-		for (let li = 0; li < lines.length; li++) {
-			const ln = lines[li] ?? "";
-			const isMoreIndented = ln.length > 0 && (ln[0] === " " || ln[0] === "\t");
-			if (ln === "") {
-				// Empty line — preserved as newline
-				result += "\n";
-				// Don't reset prevMoreIndented — we need to track last content line type
-			} else if (!hadContent) {
-				// First content line
-				result += ln;
-				prevMoreIndented = isMoreIndented;
-				hadContent = true;
-			} else {
-				const lastChar = result[result.length - 1];
-				if (lastChar === "\n") {
-					// After empty line(s): if transition involves more-indented,
-					// add extra newline for the preserved line break
-					if (isMoreIndented || prevMoreIndented) {
-						result += `\n${ln}`;
-					} else {
-						result += ln;
-					}
-				} else if (isMoreIndented || prevMoreIndented) {
-					// Transition to/from more-indented: preserve newline
-					result += `\n${ln}`;
-				} else {
-					// Normal folding: adjacent base-indent lines fold to space
-					result += ` ${ln}`;
-				}
-				prevMoreIndented = isMoreIndented;
-			}
-		}
+		let result = foldBlockLines(lines);
+		const hadContent = lines.some((line) => line !== "");
 		// The break terminating the last CONTENT line exists only when there
 		// was content; a body of nothing but empty lines contributes exactly
 		// one break per empty line under keep (and nothing under clip — the

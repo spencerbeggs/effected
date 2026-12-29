@@ -4,6 +4,7 @@
 // imperative character-by-character scanning with position tracking.
 // `createScanner` IS the state machine; `lexAll` drives it to completion.
 
+import { foldBlockLines } from "./fold-block-lines.js";
 import { keyColumn, normalizeLineBreaks } from "./line-breaks.js";
 import type { YamlToken, YamlTokenKind } from "./token.js";
 
@@ -904,43 +905,7 @@ export function createScanner(source: string): YamlScanner {
 		// Build the scalar value
 		let value: string;
 		if (isFolded) {
-			// Folded (YAML 1.2 §8.1.3): adjacent non-empty lines at base indent
-			// fold to space. "More indented" lines (extra leading whitespace/tabs)
-			// preserve their newlines. Empty lines are always preserved as newlines.
-			let result = "";
-			let prevMoreIndented = false;
-			let hadContent = false;
-			for (let i = 0; i < lines.length; i++) {
-				const ln = lines[i] ?? "";
-				const isMoreIndented = ln.length > 0 && (ln[0] === " " || ln[0] === "\t");
-				if (ln === "") {
-					// Empty line — preserved as newline
-					result += "\n";
-				} else if (!hadContent) {
-					// First content line
-					result += ln;
-					prevMoreIndented = isMoreIndented;
-					hadContent = true;
-				} else {
-					const lastChar = result[result.length - 1];
-					if (lastChar === "\n") {
-						// After empty line(s): if transition involves more-indented,
-						// add extra newline for the preserved line break
-						if (isMoreIndented || prevMoreIndented) {
-							result += `\n${ln}`;
-						} else {
-							result += ln;
-						}
-					} else if (isMoreIndented || prevMoreIndented) {
-						// Transition to/from more-indented: preserve newline
-						result += `\n${ln}`;
-					} else {
-						// Normal folding: adjacent base-indent lines fold to space
-						result += ` ${ln}`;
-					}
-					prevMoreIndented = isMoreIndented;
-				}
-			}
+			let result = foldBlockLines(lines);
 			// Apply chomping
 			if (chomp === "strip") {
 				// no trailing newline

@@ -9,13 +9,13 @@ import { Result } from "effect";
 import * as Yaml from "../src/Yaml.js";
 
 /** What a test repeats, and the text around it. */
-const linear = (label: string, head: string, unit: string, tail = ""): void => {
+const linear = (label: string, head: string, unit: string, tail = "", from = 5000): void => {
 	Growth.assertOrder(
 		(units) => {
 			const text = `${head}${unit.repeat(units)}${tail}`;
 			return () => Yaml.parseResult(text, OPTIONS);
 		},
-		{ from: 5000, order: 1, label },
+		{ from, order: 1, label },
 	);
 };
 
@@ -66,5 +66,22 @@ describe("a flow collection on one line", () => {
 			},
 			{ from: 5000, order: 1 },
 		);
+	});
+});
+
+describe("a scalar of many lines", () => {
+	// The cost is copying the value read so far, which small texts hide.
+	const long = (label: string, head: string, unit: string, tail = ""): void => linear(label, head, unit, tail, 40_000);
+
+	it("is folded in linear time", () => {
+		long("plain", "a: x\n", "  x\n");
+		long("plain at the root", "", "x\n");
+		long("plain in a list", "[", "x\n", "]");
+		long("a key", "? x\n", "  x\n", ": 1\n");
+		long("single-quoted", "a: '", "x\n  ", "'\n");
+		long("double-quoted", 'a: "', "x\n  ", '"\n');
+		long("block", "a: >\n", "  x\n");
+		long("block with blank lines", "a: >\n", "  x\n\n");
+		long("block with deeper lines", "a: >\n", "  x\n   y\n");
 	});
 });
