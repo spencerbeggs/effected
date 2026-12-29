@@ -43,8 +43,6 @@ primitives) and `inspect.ts` (the `node:util` inspect mixin). Outside `index.ts`
   bundle that never uses it. `Equal` and `Hash` are written under their literal
   keys with `implements Equal.Equal`, and the inspect method comes from
   `internal/inspect.ts`.
-- **`Bump`'s thrown messages keep the text `SemVerBump`.** Leave it: a changed
-  message is a behaviour change.
 - **Errors** are `Schema.TaggedError` with a `message` getter derived from
   structured fields; never store a preformatted message.
 - **`Effect.fn("effected.semver.Name.op")` spans on fallible public boundaries only** — the

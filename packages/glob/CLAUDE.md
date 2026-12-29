@@ -393,7 +393,7 @@ Three namespaces, one per module, per `@./okf/conventions/module-shape.md`:
 already compiled, which writes the class's private fields, so
 `patternWithEngine` is assigned from a `static {}` block beside the class.
 Exported from `GlobPattern.ts`, it would be public. `GlobPattern.ts` re-exports
-the class, `GlobPatternOptions` and `EnumerationRoot` by name; `GlobSet.ts` uses
+the class, `Options` and `EnumerationRoot` by name; `GlobSet.ts` uses
 the same kind of block for its own private index.
 
 - `GlobPattern.GlobPattern` — schema class; validity check = **compilability under default
@@ -409,14 +409,14 @@ the same kind of block for its own private index.
   convention — `@./okf/conventions/sync-primitive-policy.md` and
   `@./okf/decisions/sync-form-named-result.md`. `compile`/`GlobSet.compile` carry the only `Effect.fn`
   spans; `matches` and the getters are span-free.
-- `GlobPattern.GlobPatternOptions` — full minimatch surface, schema-validated; invalid
+- `GlobPattern.Options` — full minimatch surface, schema-validated; invalid
   options throw at `make` (defect). `braceExpandMax` is bounded `[1, 100_000]`
   — caps tighten, never raise (keeps the defaults-compilability invariant).
 - `GlobPattern.GlobPatternError` — `pattern`/`reason`/`limit`/`actual`. Uses
   `Schema.Literals([...])` for the reason union: the v3 variadic
   `Schema.Literal(a, b, c)` **silently ignores arguments after the first** in
   beta.94.
-- `Wildcard.compile` / `.matches` / `.WildcardOptions` (`Wildcard.ts`) — `*` and `?` only, no
+- `Wildcard.compile` / `.matches` / `.Options` (`Wildcard.ts`) — `*` and `?` only, no
   separator, brace, class, negation, escape or dotfile semantics; a wildcard
   never matches whitespace; `nocase` is Unicode simple folding (`iu`). Not a
   glob dialect and shares nothing with the engine. Matching is an NFA
@@ -494,7 +494,7 @@ it**. `package.json` stays `"private": true`.
   spelling-sensitive, which is why each root carries its `spellings` — never
   canonicalize a match. `dot` defaults to `false` (minimatch's default); Vitest
   globs use `dot: true`, so say so to agree with it. See `@./okf/modules/glob.md`.
-- **`options` and `key`** (#1695): `options` is the `GlobPattern.GlobPatternOptions`
+- **`options` and `key`** (#1695): `options` is the `GlobPattern.Options`
   instance passed to `compile`/`compileResult` (an empty one otherwise);
   `key` is `JSON.stringify([source, effectiveOptions])` with every default
   dropped and names sorted (`OPTION_ROWS` in `internal/pattern.ts`, a `Record`
