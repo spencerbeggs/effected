@@ -1,21 +1,32 @@
 /**
- * Zero-dependency TOML 1.1.0 parsing and stringification as Effect schemas.
+ * Zero-dependency TOML 1.1.0 parsing, editing and formatting as Effect schemas.
  *
- * @remarks
- * {@link Toml} is the value-level facade (`parse`/`stringify` and the schema
- * factories); {@link TomlDiagnostic} is the structured diagnostic every
- * failure carries; the `TomlNode` classes are the lossless linear CST; the
- * four `TomlDateTime` classes model TOML's date-time types. All fallible
- * entry points — parse, stringify and the codec directions — carry typed
- * errors built from {@link TomlDiagnostic}, never a collapsed string reason
- * or an unhandled defect on malformed or adversarial input.
+ * Parse TOML into values or a lossless document, stringify, compute
+ * comment-preserving edits, format, modify by path, insert a table and visit
+ * as a `Stream` — all pure (no IO), with every failure built from one
+ * structured diagnostic, never a collapsed string reason or a defect.
+ *
+ * @example
+ * ```ts
+ * import { Toml } from "@effected/toml";
+ * import { Effect, Schema } from "effect";
+ *
+ * const Config = Schema.Struct({ port: Schema.Number });
+ * const ConfigFromString = Toml.schemaFromString(Config);
+ *
+ * const program = Effect.gen(function* () {
+ *   const config = yield* Schema.decodeUnknownEffect(ConfigFromString)("port = 3000 # dev\n");
+ *   return config; // { port: 3000 }
+ * });
+ * ```
  *
  * @packageDocumentation
  */
 
-export type { TomlBoundCodec } from "./Toml.js";
-export { Toml, TomlParseError, TomlStringifyError, TomlStringifyOptions } from "./Toml.js";
-export { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "./TomlDateTime.js";
+/** TOML text to a value and a value to TOML text: parsing, stringifying and the string codecs. */
+export * as Toml from "./Toml.js";
+/** TOML's four date-time types as calendar-checked value objects. */
+export * as TomlDateTime from "./TomlDateTime.js";
 /** The diagnostic every stage reports through, the error codes of each stage, and the option that leaves quoted source out of a rendered line. */
 export * as TomlDiagnostic from "./TomlDiagnostic.js";
 /** The lossless document: byte-exact text, its linear CST, and semantic violations as data. */

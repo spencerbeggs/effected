@@ -7,7 +7,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema, Stream } from "effect";
-import { Toml, TomlParseError, TomlStringifyError } from "../src/Toml.js";
+import * as Toml from "../src/Toml.js";
 import * as TomlDocument from "../src/TomlDocument.js";
 import * as TomlFormat from "../src/TomlFormat.js";
 import * as TomlVisitor from "../src/TomlVisitor.js";
@@ -51,7 +51,7 @@ describe("lone surrogates", () => {
 			const result = Toml.stringifyResult({ server: { name: `ab${HIGH}` } });
 			assert.isTrue(Result.isFailure(result));
 			if (Result.isFailure(result)) {
-				assert.instanceOf(result.failure, TomlStringifyError);
+				assert.instanceOf(result.failure, Toml.TomlStringifyError);
 				assert.include(result.failure.message, "server.name");
 				assert.include(result.failure.message, "U+D83D");
 			}
@@ -74,9 +74,9 @@ describe("lone surrogates", () => {
 			}),
 		);
 
-		it.effect("the TomlFromString encode direction fails with a SchemaError", () =>
+		it.effect("the Toml.FromString encode direction fails with a SchemaError", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(Schema.encodeEffect(Toml.TomlFromString)({ s: HIGH }));
+				const error = yield* Effect.flip(Schema.encodeEffect(Toml.FromString)({ s: HIGH }));
 				assert.strictEqual(error._tag, "SchemaError");
 			}),
 		);
@@ -159,17 +159,17 @@ describe("lone surrogates", () => {
 			Effect.gen(function* () {
 				const text = `s = "${HIGH}"\n`;
 				const parsed = yield* Effect.flip(Toml.parse(text));
-				assert.instanceOf(parsed, TomlParseError);
+				assert.instanceOf(parsed, Toml.TomlParseError);
 				const document = yield* Effect.flip(TomlDocument.parse(text));
 				assert.strictEqual(document.diagnostics[0]?.code, "LoneSurrogate");
 				const visited = yield* Effect.flip(Stream.runDrain(TomlVisitor.visit(text)));
 				assert.strictEqual(visited.diagnostics[0]?.code, "LoneSurrogate");
-				const decoded = yield* Effect.flip(Schema.decodeUnknownEffect(Toml.TomlFromString)(text));
+				const decoded = yield* Effect.flip(Schema.decodeUnknownEffect(Toml.FromString)(text));
 				assert.strictEqual(decoded._tag, "SchemaError");
 				const modified = yield* Effect.flip(TomlFormat.modify(text, ["s"], "ok"));
-				assert.instanceOf(modified, TomlParseError);
+				assert.instanceOf(modified, Toml.TomlParseError);
 				const insertion = yield* Effect.flip(TomlFormat.insertTable(text, ["t"], { k: 1 }));
-				assert.instanceOf(insertion, TomlParseError);
+				assert.instanceOf(insertion, Toml.TomlParseError);
 			}),
 		);
 

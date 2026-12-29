@@ -8,7 +8,7 @@ import {
 	TOML_SEMANTIC_ERROR_CODES,
 	TOML_STRINGIFY_ERROR_CODES,
 } from "../src/internal/diagnostics.js";
-import { Toml, TomlParseError, TomlStringifyError } from "../src/Toml.js";
+import * as Toml from "../src/Toml.js";
 import * as TomlDiagnostic from "../src/TomlDiagnostic.js";
 import * as TomlDocument from "../src/TomlDocument.js";
 import * as TomlFormat from "../src/TomlFormat.js";
@@ -116,7 +116,10 @@ describe("TomlParseError.describe", () => {
 	});
 
 	it("renders an error with no diagnostics", () => {
-		assert.strictEqual(new TomlParseError({ diagnostics: [] }).describe(NOTHING), "TOML parse failed with 0 errors");
+		assert.strictEqual(
+			new Toml.TomlParseError({ diagnostics: [] }).describe(NOTHING),
+			"TOML parse failed with 0 errors",
+		);
 	});
 
 	it("covers the failure TomlDocument's toValue raises", () => {
@@ -190,8 +193,8 @@ describe("TomlDiagnostic.describe", () => {
 			assert.strictEqual(diagnostic.describe(), `${code} at 2:5 ${SECRET}`);
 			assert.strictEqual(diagnostic.describe(NOTHING), `${code} at 2:5`);
 			for (const error of [
-				new TomlParseError({ diagnostics: [diagnostic, diagnostic] }),
-				new TomlStringifyError({ diagnostic }),
+				new Toml.TomlParseError({ diagnostics: [diagnostic, diagnostic] }),
+				new Toml.TomlStringifyError({ diagnostic }),
 				new TomlFormat.TomlModificationError({ diagnostic }),
 			]) {
 				assert.include(error.message, SECRET);

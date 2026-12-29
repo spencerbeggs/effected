@@ -14,7 +14,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Effect, Result, Schema } from "effect";
-import { Toml } from "../src/Toml.js";
+import * as Toml from "../src/Toml.js";
 import * as TomlEdit from "../src/TomlEdit.js";
 import * as TomlFormat from "../src/TomlFormat.js";
 

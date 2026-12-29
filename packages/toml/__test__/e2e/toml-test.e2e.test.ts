@@ -13,7 +13,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { Toml, TomlParseError } from "../../src/Toml.js";
+import * as Toml from "../../src/Toml.js";
 import { assertMatchesTagged } from "./taggedJson.js";
 
 const CORPUS_DIR = resolve(import.meta.dirname, "../fixtures/toml-test");
@@ -60,7 +60,7 @@ describe("toml-test compliance", () => {
 				Effect.gen(function* () {
 					const source = readFileSync(join(CORPUS_DIR, "invalid", relPath), "utf8");
 					const error = yield* Effect.flip(Toml.parse(source));
-					assert.instanceOf(error, TomlParseError);
+					assert.instanceOf(error, Toml.TomlParseError);
 				}),
 			);
 		}

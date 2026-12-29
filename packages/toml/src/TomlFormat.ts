@@ -21,7 +21,7 @@
  * edits rather than corrupting the document, and every edit derives from an
  * expression or value span, so bytes inside multi-line strings are
  * untouchable by construction. `modify`/`modifyToString` carry a real error
- * channel — {@link TomlParseError} when the source does not parse and
+ * channel — {@link Toml.TomlParseError} when the source does not parse and
  * {@link TomlFormat.TomlModificationError} for path-resolution and insertion-target
  * failures — and every document they produce reparses cleanly.
  *
@@ -66,13 +66,13 @@ import {
 	TomlTableHeader,
 	TomlTrivia,
 } from "./internal/node.js";
+import type { TomlParseError } from "./internal/parseError.js";
 import { parseExpressions } from "./internal/parser.js";
 import { analyze } from "./internal/semantic.js";
 import { renderInlineValue, renderKey, stringifyTableSection } from "./internal/stringifyValue.js";
 import type { DescribeOptions } from "./internal/tomlDiagnostic.js";
 import { TomlDiagnostic, fromRaw } from "./internal/tomlDiagnostic.js";
-import type { TomlParseError } from "./Toml.js";
-import { Toml } from "./Toml.js";
+import * as Toml from "./Toml.js";
 import * as TomlDocument from "./TomlDocument.js";
 import * as TomlEdit from "./TomlEdit.js";
 
@@ -1173,7 +1173,7 @@ export function formatToString(text: string, range?: RangeLike, options?: Option
  * @param options - Optional {@link TomlFormat.Options}; `newline` overrides
  *   the newline used for inserted lines.
  * @returns A `Result` succeeding with the edits to apply (via
- *   `TomlEdit.applyAll`), or failing with {@link TomlParseError} when the
+ *   `TomlEdit.applyAll`), or failing with {@link Toml.TomlParseError} when the
  *   source does not parse, or {@link TomlFormat.TomlModificationError} when `path`
  *   cannot be resolved or the insertion target is not allowed.
  *
@@ -1227,7 +1227,7 @@ export function modifyResult(
  * @param options - Optional {@link TomlFormat.Options}; `newline` overrides
  *   the newline used for inserted lines.
  * @returns An `Effect` that succeeds with the edits to apply (via
- *   `TomlEdit.applyAll`), or fails with {@link TomlParseError} when the
+ *   `TomlEdit.applyAll`), or fails with {@link Toml.TomlParseError} when the
  *   source does not parse, or {@link TomlFormat.TomlModificationError} when `path`
  *   cannot be resolved or the insertion target is not allowed.
  *
@@ -1266,7 +1266,7 @@ export const modify = Effect.fn("effected.toml.TomlFormat.modify")(
  *   target instead.
  * @param options - Optional {@link TomlFormat.Options}.
  * @returns A `Result` succeeding with the modified text, or failing with
- *   {@link TomlParseError} or {@link TomlFormat.TomlModificationError}.
+ *   {@link Toml.TomlParseError} or {@link TomlFormat.TomlModificationError}.
  *
  * @public
  */
@@ -1291,7 +1291,7 @@ export function modifyToStringResult(
  *   target instead.
  * @param options - Optional {@link TomlFormat.Options}.
  * @returns An `Effect` that succeeds with the modified text, or fails with
- *   {@link TomlParseError} or {@link TomlFormat.TomlModificationError}, as
+ *   {@link Toml.TomlParseError} or {@link TomlFormat.TomlModificationError}, as
  *   {@link TomlFormat.modify} does.
  *
  * @public
@@ -1340,7 +1340,7 @@ export const modifyToString = Effect.fn("effected.toml.TomlFormat.modifyToString
  *   the next header to the table above it, `newline` to override the
  *   inherited newline.
  * @returns A `Result` succeeding with the one edit to apply (via
- *   `TomlEdit.applyAll`), or failing with {@link TomlParseError} when the
+ *   `TomlEdit.applyAll`), or failing with {@link Toml.TomlParseError} when the
  *   source does not parse, or {@link TomlFormat.TomlModificationError} when the table
  *   is refused: `TableRedefined` (it exists), `ArrayOfTablesConflict` (an
  *   array of tables has the name, or `after` precedes the element the path
@@ -1429,7 +1429,7 @@ export function insertTableResult(
  * @param entries - The table's contents, as a plain object.
  * @param options - Optional {@link TomlFormat.InsertTableOptions}.
  * @returns An `Effect` that succeeds with the one edit to apply, or fails
- *   with {@link TomlParseError} or {@link TomlFormat.TomlModificationError}, as
+ *   with {@link Toml.TomlParseError} or {@link TomlFormat.TomlModificationError}, as
  *   {@link TomlFormat.insertTableResult} does.
  *
  * @public
@@ -1453,7 +1453,7 @@ export const insertTable = Effect.fn("effected.toml.TomlFormat.insertTable")(
  * @param entries - The table's contents, as a plain object.
  * @param options - Optional {@link TomlFormat.InsertTableOptions}.
  * @returns A `Result` succeeding with the new text, or failing with
- *   {@link TomlParseError} or {@link TomlFormat.TomlModificationError}.
+ *   {@link Toml.TomlParseError} or {@link TomlFormat.TomlModificationError}.
  *
  * @public
  */
@@ -1476,7 +1476,7 @@ export function insertTableToStringResult(
  * @param entries - The table's contents, as a plain object.
  * @param options - Optional {@link TomlFormat.InsertTableOptions}.
  * @returns An `Effect` that succeeds with the new text, or fails with
- *   {@link TomlParseError} or {@link TomlFormat.TomlModificationError}.
+ *   {@link Toml.TomlParseError} or {@link TomlFormat.TomlModificationError}.
  *
  * @public
  */

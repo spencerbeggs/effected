@@ -5,7 +5,7 @@
 import { describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { Effect } from "effect";
-import { Toml } from "../src/Toml.js";
+import * as Toml from "../src/Toml.js";
 import * as TomlFormat from "../src/TomlFormat.js";
 
 /** A parse of `text`, run to its exit: a parse that fails typed is timed like one that succeeds. */

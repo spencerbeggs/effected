@@ -16,7 +16,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Jsonc from "@effected/jsonc/Jsonc";
 import { Depth } from "@effected/testing";
-import { Toml } from "@effected/toml";
+import * as Toml from "@effected/toml/Toml";
 import { Yaml } from "@effected/yaml";
 import { Effect, Schema } from "effect";
 import { MarkdownFrontmatter } from "../src/Frontmatter.js";

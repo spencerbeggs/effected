@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Result, Stream } from "effect";
-import { Toml } from "../src/Toml.js";
+import * as Toml from "../src/Toml.js";
 import * as TomlDocument from "../src/TomlDocument.js";
 import * as TomlFormat from "../src/TomlFormat.js";
 import * as TomlVisitor from "../src/TomlVisitor.js";

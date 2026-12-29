@@ -75,6 +75,7 @@
 * Updated @effected/schemastore
 * Updated @effected/workspaces catalogs and the config-dependency seam
 * Updated lockfiles
+* Updated toml
 
 ## 2026-12-28
 

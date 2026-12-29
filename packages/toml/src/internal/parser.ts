@@ -10,7 +10,7 @@
 // guarded by an explicit `depth` parameter against MAX_NESTING_DEPTH
 // (GuardExceeded at the opening bracket). Everything else is a linear walk.
 
-import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../TomlDateTime.js";
+import { LocalDate, LocalDateTime, LocalTime, OffsetDateTime } from "./dateTime.js";
 import type { TomlErrorCodeRaw } from "./diagnostics.js";
 import { RawTomlError } from "./diagnostics.js";
 import { GuardExceeded, MAX_NESTING_DEPTH } from "./limits.js";
@@ -272,10 +272,10 @@ const scalarNode = (source: string, pos: number): Parsed<ValueNode> => {
 		return { node, end: token.end };
 	}
 	if (
-		scalar instanceof TomlOffsetDateTime ||
-		scalar instanceof TomlLocalDateTime ||
-		scalar instanceof TomlLocalDate ||
-		scalar instanceof TomlLocalTime
+		scalar instanceof OffsetDateTime ||
+		scalar instanceof LocalDateTime ||
+		scalar instanceof LocalDate ||
+		scalar instanceof LocalTime
 	) {
 		return { node: new TomlDateTimeLiteral({ value: scalar, offset: pos, length }), end: token.end };
 	}

@@ -1,5 +1,5 @@
 import type { ConfigCodec } from "@effected/config-file";
-import { Toml } from "@effected/toml";
+import * as Toml from "@effected/toml/Toml";
 import * as Effect from "effect/Effect";
 import { ConfigCodecError } from "./ConfigCodec.js";
 

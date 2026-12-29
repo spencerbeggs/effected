@@ -10,7 +10,7 @@
 // of a schema check message.
 
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
-import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../TomlDateTime.js";
+import { LocalDate, LocalDateTime, LocalTime, OffsetDateTime } from "./dateTime.js";
 import type { TomlErrorCodeRaw } from "./diagnostics.js";
 import { RawTomlError } from "./diagnostics.js";
 
@@ -21,8 +21,7 @@ export interface ScanResult<T> {
 }
 
 /** A classified TOML scalar. */
-export type ScalarValue =
-	string | number | bigint | boolean | TomlOffsetDateTime | TomlLocalDateTime | TomlLocalDate | TomlLocalTime;
+export type ScalarValue = string | number | bigint | boolean | OffsetDateTime | LocalDateTime | LocalDate | LocalTime;
 
 const NUL = 0x00;
 const TAB = 0x09;
@@ -626,7 +625,7 @@ export const classifyValueToken = (token: string, offset: number): ScalarValue =
 		validateDate(year, month, day, offset, length);
 		validateTime(hour, minute, second, offset, length);
 		const offsetMinutes = decodeOffsetMinutes(offsetText, offset, length);
-		return new TomlOffsetDateTime({
+		return new OffsetDateTime({
 			year,
 			month,
 			day,
@@ -648,7 +647,7 @@ export const classifyValueToken = (token: string, offset: number): ScalarValue =
 		const second = s === undefined ? 0 : Number(s);
 		validateDate(year, month, day, offset, length);
 		validateTime(hour, minute, second, offset, length);
-		return new TomlLocalDateTime({ year, month, day, hour, minute, second, nanosecond: decodeNanosecond(fraction) });
+		return new LocalDateTime({ year, month, day, hour, minute, second, nanosecond: decodeNanosecond(fraction) });
 	}
 	match = LOCAL_DATE.exec(token);
 	if (match !== null) {
@@ -657,7 +656,7 @@ export const classifyValueToken = (token: string, offset: number): ScalarValue =
 		const month = Number(mo);
 		const day = Number(d);
 		validateDate(year, month, day, offset, length);
-		return new TomlLocalDate({ year, month, day });
+		return new LocalDate({ year, month, day });
 	}
 	match = LOCAL_TIME.exec(token);
 	if (match !== null) {
@@ -666,7 +665,7 @@ export const classifyValueToken = (token: string, offset: number): ScalarValue =
 		const minute = Number(mi);
 		const second = s === undefined ? 0 : Number(s);
 		validateTime(hour, minute, second, offset, length);
-		return new TomlLocalTime({ hour, minute, second, nanosecond: decodeNanosecond(fraction) });
+		return new LocalTime({ hour, minute, second, nanosecond: decodeNanosecond(fraction) });
 	}
 	if (INTEGER_DEC.test(token)) {
 		return decodeDecimalInteger(token, offset);

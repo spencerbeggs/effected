@@ -3,7 +3,7 @@ import type { TomlErrorCodeRaw } from "../src/internal/diagnostics.js";
 import { isRawTomlError } from "../src/internal/diagnostics.js";
 import { isGuardExceeded } from "../src/internal/limits.js";
 import { parseExpressions } from "../src/internal/parser.js";
-import { TomlLocalDate } from "../src/TomlDateTime.js";
+import * as TomlDateTime from "../src/TomlDateTime.js";
 import * as TomlNode from "../src/TomlNode.js";
 
 /** Parse and assert the span-tiling invariant: the expression slices rebuild the source byte-exactly. */
@@ -184,7 +184,7 @@ describe("parser", () => {
 			assert.isTrue(items[2] instanceof TomlNode.TomlFloat);
 			assert.isTrue(items[3] instanceof TomlNode.TomlBoolean);
 			assert.isTrue(items[4] instanceof TomlNode.TomlDateTimeLiteral);
-			assert.isTrue((items[4] as TomlNode.TomlDateTimeLiteral).value instanceof TomlLocalDate);
+			assert.isTrue((items[4] as TomlNode.TomlDateTimeLiteral).value instanceof TomlDateTime.LocalDate);
 		});
 		it("parses empty arrays and empty inline tables", () => {
 			const exprs = parseExpressions("a = []\nb = {}\n");

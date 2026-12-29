@@ -41,8 +41,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Effect, Schema } from "effect";
 import { parse as oracleParse, stringify as oracleStringify } from "smol-toml";
-import { Toml } from "../src/Toml.js";
-import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../src/TomlDateTime.js";
+import * as Toml from "../src/Toml.js";
+import * as TomlDateTime from "../src/TomlDateTime.js";
 import { assertMatchesTagged } from "./e2e/taggedJson.js";
 
 // ── The canonicalizer ──────────────────────────────────────────────────────
@@ -125,7 +125,7 @@ const canon = (value: unknown): unknown => {
 		default:
 			break;
 	}
-	if (value instanceof TomlOffsetDateTime) {
+	if (value instanceof TomlDateTime.OffsetDateTime) {
 		return {
 			$dt: "datetime",
 			year: value.year,
@@ -138,7 +138,7 @@ const canon = (value: unknown): unknown => {
 			offset: value.offsetMinutes === 0 ? 0 : value.offsetMinutes,
 		};
 	}
-	if (value instanceof TomlLocalDateTime) {
+	if (value instanceof TomlDateTime.LocalDateTime) {
 		return {
 			$dt: "datetime-local",
 			year: value.year,
@@ -150,10 +150,10 @@ const canon = (value: unknown): unknown => {
 			ms: Math.floor(value.nanosecond / 1_000_000),
 		};
 	}
-	if (value instanceof TomlLocalDate) {
+	if (value instanceof TomlDateTime.LocalDate) {
 		return { $dt: "date-local", year: value.year, month: value.month, day: value.day };
 	}
-	if (value instanceof TomlLocalTime) {
+	if (value instanceof TomlDateTime.LocalTime) {
 		return {
 			$dt: "time-local",
 			hour: value.hour,

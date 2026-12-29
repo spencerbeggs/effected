@@ -11,7 +11,7 @@
 import { assert } from "@effect/vitest";
 import { Equal } from "effect";
 import { classifyValueToken } from "../../src/internal/scanner.js";
-import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../../src/TomlDateTime.js";
+import * as TomlDateTime from "../../src/TomlDateTime.js";
 
 /** The eight toml-test leaf tags. */
 const LEAF_TAGS = new Set([
@@ -53,10 +53,10 @@ function isTaggedLeaf(candidate: unknown): candidate is TaggedLeaf {
 type DateTimeClass = (new (...args: never[]) => object) & { readonly name: string };
 
 const DATETIME_CLASSES: Record<"datetime" | "datetime-local" | "date-local" | "time-local", DateTimeClass> = {
-	datetime: TomlOffsetDateTime,
-	"datetime-local": TomlLocalDateTime,
-	"date-local": TomlLocalDate,
-	"time-local": TomlLocalTime,
+	datetime: TomlDateTime.OffsetDateTime,
+	"datetime-local": TomlDateTime.LocalDateTime,
+	"date-local": TomlDateTime.LocalDate,
+	"time-local": TomlDateTime.LocalTime,
 };
 
 const INF_SPELLINGS: Record<string, number> = {

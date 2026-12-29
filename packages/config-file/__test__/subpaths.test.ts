@@ -19,7 +19,7 @@ const ENGINES = ["@effected/jsonc", "@effected/toml", "@effected/yaml"] as const
 /** Each codec subpath, its built entry, the codec it exports and the one engine module it may load. */
 const SUBPATHS = [
 	{ subpath: "./jsonc", entry: "jsonc", codec: "JsoncCodec", engine: "@effected/jsonc/Jsonc" },
-	{ subpath: "./toml", entry: "toml", codec: "TomlCodec", engine: "@effected/toml" },
+	{ subpath: "./toml", entry: "toml", codec: "TomlCodec", engine: "@effected/toml/Toml" },
 	{ subpath: "./yaml", entry: "yaml", codec: "YamlCodec", engine: "@effected/yaml" },
 ] as const;
 

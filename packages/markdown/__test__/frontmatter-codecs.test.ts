@@ -12,7 +12,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import * as Jsonc from "@effected/jsonc/Jsonc";
-import { TomlParseError } from "@effected/toml";
+import * as Toml from "@effected/toml/Toml";
 import { YamlParseError } from "@effected/yaml";
 import { Effect, Result } from "effect";
 import type { FrontmatterCodec } from "../src/Frontmatter.js";
@@ -68,11 +68,11 @@ describe("FrontmatterDecodeError.diagnostics", () => {
 		);
 
 		const toml = decodeFailure(TomlFrontmatter, "ok = 1\na = \n");
-		assert.instanceOf(toml.cause, TomlParseError);
+		assert.instanceOf(toml.cause, Toml.TomlParseError);
 		assert.isAbove(toml.diagnostics.length, 0);
 		assert.deepStrictEqual(
 			toml.diagnostics,
-			(toml.cause as TomlParseError).diagnostics.map((entry) => ({ ...entry })),
+			(toml.cause as Toml.TomlParseError).diagnostics.map((entry) => ({ ...entry })),
 		);
 	});
 
@@ -160,7 +160,7 @@ describe("frontmatter codecs", () => {
 				const error = yield* Effect.flip(TomlFrontmatter.decode(capture("toml", "a = = 1\n")));
 				assert.instanceOf(error, FrontmatterDecodeError);
 				assert.strictEqual(error.format, "toml");
-				assert.instanceOf(error.cause, TomlParseError);
+				assert.instanceOf(error.cause, Toml.TomlParseError);
 			}),
 		);
 
@@ -293,7 +293,7 @@ describe("frontmatter codecs", () => {
 				invalid: "a = \n",
 				other: "json",
 				unencodable: { nope: null },
-				parseError: TomlParseError,
+				parseError: Toml.TomlParseError,
 			},
 			{
 				codec: JsonFrontmatter,

@@ -5,8 +5,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
 import { renderInlineValue } from "../src/internal/stringifyValue.js";
-import { Toml, TomlParseError, TomlStringifyError, TomlStringifyOptions } from "../src/Toml.js";
-import { TomlLocalDate } from "../src/TomlDateTime.js";
+import * as Toml from "../src/Toml.js";
+import * as TomlDateTime from "../src/TomlDateTime.js";
 
 describe("Toml", () => {
 	describe("parse", () => {
@@ -17,14 +17,14 @@ describe("Toml", () => {
 				);
 				const doc = v as Record<string, unknown>;
 				assert.deepStrictEqual(doc.srv, [{ port: 1 }, { port: 2 }]);
-				assert.isTrue((doc.owner as Record<string, unknown>).dob instanceof TomlLocalDate);
+				assert.isTrue((doc.owner as Record<string, unknown>).dob instanceof TomlDateTime.LocalDate);
 			}),
 		);
 
 		it.effect("fails typed with a positioned diagnostic", () =>
 			Effect.gen(function* () {
 				const e = yield* Effect.flip(Toml.parse("a = 1\na = 2\n"));
-				assert.instanceOf(e, TomlParseError);
+				assert.instanceOf(e, Toml.TomlParseError);
 				assert.strictEqual(e.diagnostics[0].code, "DuplicateKey");
 				assert.strictEqual(e.diagnostics[0].line, 1);
 			}),
@@ -33,7 +33,7 @@ describe("Toml", () => {
 		it.effect("fails typed on a syntactically fine but semantically illegal document", () =>
 			Effect.gen(function* () {
 				const e = yield* Effect.flip(Toml.parse("[a]\nb = 1\n[a]\nc = 2\n"));
-				assert.instanceOf(e, TomlParseError);
+				assert.instanceOf(e, Toml.TomlParseError);
 				assert.strictEqual(e.diagnostics[0].code, "TableRedefined");
 				assert.strictEqual(e.diagnostics[0].line, 2);
 			}),
@@ -43,7 +43,7 @@ describe("Toml", () => {
 			Effect.gen(function* () {
 				const bomb = `a = ${"[".repeat(300)}${"]".repeat(300)}\n`;
 				const e = yield* Effect.flip(Toml.parse(bomb));
-				assert.instanceOf(e, TomlParseError);
+				assert.instanceOf(e, Toml.TomlParseError);
 				assert.strictEqual(e.diagnostics[0].code, "NestingDepthExceeded");
 			}),
 		);
@@ -59,7 +59,7 @@ describe("Toml", () => {
 		it.effect("renders the message position 1-based while the diagnostic fields stay 0-based", () =>
 			Effect.gen(function* () {
 				const e = yield* Effect.flip(Toml.parse("[table\n"));
-				assert.instanceOf(e, TomlParseError);
+				assert.instanceOf(e, Toml.TomlParseError);
 				assert.strictEqual(e.diagnostics[0].code, "ExpectedTableHeaderClose");
 				assert.strictEqual(e.diagnostics[0].line, 0);
 				assert.strictEqual(e.diagnostics[0].character, 6);
@@ -102,13 +102,13 @@ describe("Toml", () => {
 					a: [1, 2n ** 60n],
 					"k y": 'va"l',
 					nan: Number.NaN,
-					d: TomlLocalDate.make({ year: 2000, month: 2, day: 29 }),
+					d: TomlDateTime.LocalDate.make({ year: 2000, month: 2, day: 29 }),
 				};
 				const back = (yield* Toml.stringify(v).pipe(Effect.flatMap(Toml.parse))) as Record<string, unknown>;
 				assert.strictEqual(back["k y"], 'va"l');
 				assert.strictEqual((back.a as Array<unknown>)[1], 2n ** 60n);
 				assert.isTrue(Number.isNaN(back.nan));
-				assert.isTrue(back.d instanceof TomlLocalDate);
+				assert.isTrue(back.d instanceof TomlDateTime.LocalDate);
 				assert.strictEqual(String(back.d), "2000-02-29");
 			}),
 		);
@@ -125,7 +125,7 @@ describe("Toml", () => {
 		it.effect("names the JS type and the key path in UnsupportedValue", () =>
 			Effect.gen(function* () {
 				const e = yield* Effect.flip(Toml.stringify({ o: { d: new Date() } }));
-				assert.instanceOf(e, TomlStringifyError);
+				assert.instanceOf(e, Toml.TomlStringifyError);
 				assert.include(e.diagnostic.message, "Date");
 				assert.include(e.diagnostic.message, "o.d");
 			}),
@@ -211,7 +211,7 @@ describe("Toml", () => {
 
 		it.effect("honors the crlf newline option", () =>
 			Effect.gen(function* () {
-				const s = yield* Toml.stringify({ a: 1 }, TomlStringifyOptions.make({ newline: "\r\n" }));
+				const s = yield* Toml.stringify({ a: 1 }, Toml.StringifyOptions.make({ newline: "\r\n" }));
 				assert.strictEqual(s, "a = 1\r\n");
 			}),
 		);
@@ -220,23 +220,23 @@ describe("Toml", () => {
 	describe("schema factories", () => {
 		const Config = Schema.Struct({ port: Schema.Number });
 
-		it.effect("TomlFromString decodes TOML text", () =>
+		it.effect("FromString decodes TOML text", () =>
 			Effect.gen(function* () {
-				const v = yield* Schema.decodeUnknownEffect(Toml.TomlFromString)("a = 1\n");
+				const v = yield* Schema.decodeUnknownEffect(Toml.FromString)("a = 1\n");
 				assert.deepStrictEqual(v, { a: 1 });
 			}),
 		);
 
-		it.effect("TomlFromString encodes a value back to TOML text", () =>
+		it.effect("FromString encodes a value back to TOML text", () =>
 			Effect.gen(function* () {
-				const s = yield* Schema.encodeUnknownEffect(Toml.TomlFromString)({ a: 1 });
+				const s = yield* Schema.encodeUnknownEffect(Toml.FromString)({ a: 1 });
 				assert.strictEqual(s, "a = 1\n");
 			}),
 		);
 
 		it.effect("schema(Target) decodes TOML straight into a domain value", () =>
 			Effect.gen(function* () {
-				const ConfigFromToml = Toml.schema(Config);
+				const ConfigFromToml = Toml.schemaFromString(Config);
 				const config = yield* Schema.decodeUnknownEffect(ConfigFromToml)("port = 8080\n");
 				assert.deepStrictEqual(config, { port: 8080 });
 			}),
@@ -244,7 +244,7 @@ describe("Toml", () => {
 
 		it.effect("a failing decode surfaces a SchemaError carrying the parse message", () =>
 			Effect.gen(function* () {
-				const e = yield* Effect.flip(Schema.decodeUnknownEffect(Toml.TomlFromString)("a = 1\na = 2\n"));
+				const e = yield* Effect.flip(Schema.decodeUnknownEffect(Toml.FromString)("a = 1\na = 2\n"));
 				assert.strictEqual(e._tag, "SchemaError");
 				assert.include(String(e), "TOML parse failed");
 			}),
@@ -252,7 +252,7 @@ describe("Toml", () => {
 
 		it.effect("a failing encode surfaces a SchemaError carrying the stringify message", () =>
 			Effect.gen(function* () {
-				const e = yield* Effect.flip(Schema.encodeUnknownEffect(Toml.TomlFromString)({ a: null }));
+				const e = yield* Effect.flip(Schema.encodeUnknownEffect(Toml.FromString)({ a: null }));
 				assert.strictEqual(e._tag, "SchemaError");
 				assert.include(String(e), "TOML stringify failed");
 			}),
@@ -295,7 +295,7 @@ describe("Toml", () => {
 			}),
 		);
 
-		it.effect("schema is the Toml.schema composition, usable with generic Schema machinery", () =>
+		it.effect("schema is the Toml.schemaFromString composition, usable with generic Schema machinery", () =>
 			Effect.gen(function* () {
 				const value = yield* Schema.decodeUnknownEffect(config.schema)("port = 8080\n");
 				assert.deepStrictEqual(value, { port: 8080 });
@@ -349,7 +349,7 @@ describe("Toml", () => {
 
 		it.effect("both forms honor the newline option identically", () =>
 			Effect.gen(function* () {
-				const options = TomlStringifyOptions.make({ newline: "\r\n" });
+				const options = Toml.StringifyOptions.make({ newline: "\r\n" });
 				const viaEffect = yield* Effect.result(Toml.stringify({ a: 1, b: 2 }, options));
 				const viaResult = Toml.stringifyResult({ a: 1, b: 2 }, options);
 				assert.deepStrictEqual(viaResult, viaEffect);
@@ -362,7 +362,7 @@ describe("Toml", () => {
 			if (Result.isSuccess(result)) {
 				return assert.fail("expected a typed parse failure");
 			}
-			assert.instanceOf(result.failure, TomlParseError);
+			assert.instanceOf(result.failure, Toml.TomlParseError);
 			assert.isAtLeast(result.failure.diagnostics.length, 1);
 		});
 
@@ -371,7 +371,7 @@ describe("Toml", () => {
 			if (Result.isSuccess(result)) {
 				return assert.fail("expected a typed stringify failure");
 			}
-			assert.instanceOf(result.failure, TomlStringifyError);
+			assert.instanceOf(result.failure, Toml.TomlStringifyError);
 		});
 
 		// The defect firewall is a property of the engine, not of the wrapper:

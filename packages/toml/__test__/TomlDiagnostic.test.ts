@@ -61,7 +61,7 @@ describe("TomlDiagnostic", () => {
 		const d = TomlDiagnostic.fromRaw("a = ", { code: "ExpectedValue", message: "m", offset: 4, length: 0 });
 		const diagnostic: SourceDiagnostic.SourceDiagnostic<TomlDiagnostic.ErrorCode> = d;
 		const location: SourceDiagnostic.SourceLocation = d;
-		// @ts-expect-error -- the code union is closed: a foreign code is not a TomlErrorCode.
+		// @ts-expect-error -- the code union is closed: a foreign code is not a TomlDiagnostic.ErrorCode.
 		const foreign: SourceDiagnostic.SourceDiagnostic<"NotATomlCode"> = d;
 		assert.strictEqual(diagnostic.code, "ExpectedValue");
 		assert.strictEqual(location.character, 4);

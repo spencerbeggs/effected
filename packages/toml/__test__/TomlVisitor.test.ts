@@ -6,7 +6,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Stream } from "effect";
-import { TomlParseError } from "../src/Toml.js";
+import * as Toml from "../src/Toml.js";
 import * as TomlVisitor from "../src/TomlVisitor.js";
 
 const MIXED = [
@@ -68,7 +68,7 @@ describe("TomlVisitor", () => {
 		it.effect("fails the stream typed on a semantically invalid document", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Stream.runCollect(TomlVisitor.visit("a=1\na=2\n")));
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 				assert.strictEqual(error.diagnostics[0]?.code, "DuplicateKey");
 			}),
 		);
@@ -76,7 +76,7 @@ describe("TomlVisitor", () => {
 		it.effect("fails the stream typed on a syntactically invalid document", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Stream.runCollect(TomlVisitor.visit("a = [1\n")));
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 			}),
 		);
 
@@ -162,7 +162,7 @@ describe("TomlVisitor", () => {
 			Effect.gen(function* () {
 				const bomb = `a = ${"[".repeat(10_000)}`;
 				const error = yield* Effect.flip(Stream.runCollect(TomlVisitor.visit(bomb)));
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 				assert.strictEqual(error.diagnostics[0]?.code, "NestingDepthExceeded");
 			}),
 		);

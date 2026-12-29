@@ -7,7 +7,7 @@
 // the parser builds every node.
 
 import * as Schema from "effect/Schema";
-import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../TomlDateTime.js";
+import { LocalDate, LocalDateTime, LocalTime, OffsetDateTime } from "./dateTime.js";
 
 /**
  * The three simple-key spellings: `bare`, `basic` (`"..."`) and `literal`
@@ -107,7 +107,7 @@ export class TomlBoolean extends Schema.TaggedClass<TomlBoolean>()("TomlBoolean"
  * @public
  */
 export class TomlDateTimeLiteral extends Schema.TaggedClass<TomlDateTimeLiteral>()("TomlDateTimeLiteral", {
-	value: Schema.Union([TomlOffsetDateTime, TomlLocalDateTime, TomlLocalDate, TomlLocalTime]),
+	value: Schema.Union([OffsetDateTime, LocalDateTime, LocalDate, LocalTime]),
 	offset: Schema.Number,
 	length: Schema.Number,
 }) {}

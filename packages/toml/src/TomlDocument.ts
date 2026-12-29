@@ -22,16 +22,16 @@ import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { isRawTomlError } from "./internal/diagnostics.js";
 import { Expression } from "./internal/node.js";
+import { TomlParseError, toParseError } from "./internal/parseError.js";
 import { parseExpressions } from "./internal/parser.js";
 import { analyze, buildValue } from "./internal/semantic.js";
 import { TomlDiagnostic, fromRaw } from "./internal/tomlDiagnostic.js";
-import { TomlParseError, toTomlParseError } from "./Toml.js";
 
 /**
  * A parsed TOML document that never loses a byte: the `source` text, the
  * linear {@link TomlNode.(Expression:type)} CST whose spans tile the source
- * exactly, and
- * any semantic violations as {@link TomlDiagnostic.TomlDiagnostic} data.
+ * exactly, and any semantic violations as
+ * {@link TomlDiagnostic.TomlDiagnostic} data.
  *
  * @remarks
  * `parse` fails typed only on lex/parse errors; a syntactically valid but
@@ -66,7 +66,7 @@ export class TomlDocument extends Schema.Class<TomlDocument>("TomlDocument")({
 }) {
 	/**
 	 * Materialize the document's plain JavaScript value. Fails with
-	 * {@link TomlParseError} carrying the stored `diagnostics` when the parse
+	 * {@link Toml.TomlParseError} carrying the stored `diagnostics` when the parse
 	 * recorded semantic violations; otherwise builds the value from the
 	 * expression list (already validated, so the defensive materialization
 	 * wrapper is belt-and-suspenders). Defined in terms of
@@ -74,7 +74,7 @@ export class TomlDocument extends Schema.Class<TomlDocument>("TomlDocument")({
 	 * variant directly.
 	 *
 	 * @returns An `Effect` that succeeds with the plain value, or fails with
-	 *   {@link TomlParseError}.
+	 *   {@link Toml.TomlParseError}.
 	 */
 	toValue(): Effect.Effect<unknown, TomlParseError> {
 		// Suspended so the value is built when the Effect runs, not when
@@ -86,7 +86,7 @@ export class TomlDocument extends Schema.Class<TomlDocument>("TomlDocument")({
 	/**
 	 * Synchronous {@link TomlDocument.TomlDocument.toValue}, returning a `Result` — the
 	 * second half of a synchronous document round-trip that starts at
-	 * {@link TomlDocument.parseResult}. Fails with {@link TomlParseError}
+	 * {@link TomlDocument.parseResult}. Fails with {@link Toml.TomlParseError}
 	 * carrying the stored `diagnostics` when the parse recorded semantic
 	 * violations.
 	 *
@@ -103,7 +103,7 @@ export class TomlDocument extends Schema.Class<TomlDocument>("TomlDocument")({
 	 * ```
 	 *
 	 * @returns A `Result` succeeding with the plain value, or failing with
-	 *   {@link TomlParseError}.
+	 *   {@link Toml.TomlParseError}.
 	 */
 	toValueResult(): Result.Result<unknown, TomlParseError> {
 		if (this.diagnostics.length > 0) {
@@ -111,7 +111,7 @@ export class TomlDocument extends Schema.Class<TomlDocument>("TomlDocument")({
 		}
 		return Result.try({
 			try: () => buildValue(this.expressions),
-			catch: (defect) => toTomlParseError(this.source, defect),
+			catch: (defect) => toParseError(this.source, defect),
 		});
 	}
 
@@ -134,7 +134,7 @@ export class TomlDocument extends Schema.Class<TomlDocument>("TomlDocument")({
  * Synchronous {@link TomlDocument.parse}, returning a `Result` instead of
  * an `Effect` — the primitive `parse` is defined in terms of, so a
  * synchronous host can call it without an Effect runtime. Fails with
- * {@link TomlParseError} only on lex/parse errors — including a
+ * {@link Toml.TomlParseError} only on lex/parse errors — including a
  * nesting-depth bomb, which surfaces as a `NestingDepthExceeded`
  * diagnostic, never a throw. Semantic violations do not fail: they land in
  * `diagnostics` as data (first violation wins, so there is at most one
@@ -153,7 +153,7 @@ export class TomlDocument extends Schema.Class<TomlDocument>("TomlDocument")({
  *
  * @param text - The TOML source to parse.
  * @returns A `Result` succeeding with the {@link TomlDocument.TomlDocument}, or failing
- *   with {@link TomlParseError}.
+ *   with {@link Toml.TomlParseError}.
  *
  * @public
  */
@@ -161,7 +161,7 @@ export function parseResult(text: string): Result.Result<TomlDocument, TomlParse
 	return Result.map(
 		Result.try({
 			try: () => parseExpressions(text),
-			catch: (defect) => toTomlParseError(text, defect),
+			catch: (defect) => toParseError(text, defect),
 		}),
 		(expressions) => {
 			const diagnostics: Array<TomlDiagnostic> = [];
@@ -180,7 +180,7 @@ export function parseResult(text: string): Result.Result<TomlDocument, TomlParse
 
 /**
  * Parse TOML text into a lossless document. Fails with
- * {@link TomlParseError} only on lex/parse errors — including a
+ * {@link Toml.TomlParseError} only on lex/parse errors — including a
  * nesting-depth bomb, which surfaces as a `NestingDepthExceeded`
  * diagnostic, never an unhandled defect. Semantic violations do not fail:
  * they land in `diagnostics` as data. Defined in terms of
@@ -189,7 +189,7 @@ export function parseResult(text: string): Result.Result<TomlDocument, TomlParse
  *
  * @param text - The TOML source to parse.
  * @returns An `Effect` that succeeds with the {@link TomlDocument.TomlDocument}, or fails
- *   with {@link TomlParseError}.
+ *   with {@link Toml.TomlParseError}.
  *
  * @public
  */

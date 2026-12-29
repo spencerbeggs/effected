@@ -22,7 +22,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Schema } from "effect";
-import { Toml, TomlParseError, TomlStringifyError } from "../src/Toml.js";
+import * as Toml from "../src/Toml.js";
 import * as TomlDocument from "../src/TomlDocument.js";
 import * as TomlFormat from "../src/TomlFormat.js";
 
@@ -37,12 +37,12 @@ const SCALE_TIMEOUT_MS = 30_000;
 const parseError = (text: string) =>
 	Effect.gen(function* () {
 		const error = yield* Effect.flip(Toml.parse(text));
-		assert.instanceOf(error, TomlParseError);
+		assert.instanceOf(error, Toml.TomlParseError);
 		return error;
 	});
 
 /** The first diagnostic code of a parse error. */
-const codeOf = (error: TomlParseError): string | undefined => error.diagnostics[0]?.code;
+const codeOf = (error: Toml.TomlParseError): string | undefined => error.diagnostics[0]?.code;
 
 /** Prove Object.prototype picked up nothing from a hostile parse. */
 const assertPrototypeUnpolluted = (): void => {
@@ -86,7 +86,7 @@ describe("hostile input", () => {
 					value = { a: value };
 				}
 				const error = yield* Effect.flip(Toml.stringify(value));
-				assert.instanceOf(error, TomlStringifyError);
+				assert.instanceOf(error, Toml.TomlStringifyError);
 				assert.strictEqual(error.diagnostic.code, "NestingDepthExceeded");
 			}),
 		);
@@ -98,7 +98,7 @@ describe("hostile input", () => {
 					value = [value];
 				}
 				const error = yield* Effect.flip(Toml.stringify({ a: value }));
-				assert.instanceOf(error, TomlStringifyError);
+				assert.instanceOf(error, Toml.TomlStringifyError);
 				assert.strictEqual(error.diagnostic.code, "NestingDepthExceeded");
 			}),
 		);
@@ -130,7 +130,7 @@ describe("hostile input", () => {
 				b.c = c;
 				c.a = a;
 				const error = yield* Effect.flip(Toml.stringify(a));
-				assert.instanceOf(error, TomlStringifyError);
+				assert.instanceOf(error, Toml.TomlStringifyError);
 				assert.strictEqual(error.diagnostic.code, "CircularReference");
 			}),
 		);
@@ -142,7 +142,7 @@ describe("hostile input", () => {
 				const outer: Array<unknown> = [middle];
 				inner.push(outer);
 				const error = yield* Effect.flip(Toml.stringify({ a: outer }));
-				assert.instanceOf(error, TomlStringifyError);
+				assert.instanceOf(error, Toml.TomlStringifyError);
 				assert.strictEqual(error.diagnostic.code, "CircularReference");
 			}),
 		);
@@ -169,7 +169,7 @@ describe("hostile input", () => {
 					return assert.fail("expected a Die reason carrying the getter's error");
 				}
 				assert.instanceOf(die.defect, Error);
-				assert.notInstanceOf(die.defect, TomlStringifyError);
+				assert.notInstanceOf(die.defect, Toml.TomlStringifyError);
 				assert.strictEqual((die.defect as Error).message, "boom");
 			}),
 		);
@@ -191,7 +191,7 @@ describe("hostile input", () => {
 					return assert.fail("expected a Die reason carrying the TypeError");
 				}
 				assert.instanceOf(die.defect, TypeError);
-				assert.notInstanceOf(die.defect, TomlParseError);
+				assert.notInstanceOf(die.defect, Toml.TomlParseError);
 			}),
 		);
 	});
@@ -204,7 +204,7 @@ describe("hostile input", () => {
 		it.effect("TomlDocument.parse fails typed on the 10_000-bracket bomb", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(TomlDocument.parse(bomb));
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 				assert.strictEqual(codeOf(error), "NestingDepthExceeded");
 			}),
 		);
@@ -212,8 +212,8 @@ describe("hostile input", () => {
 		it.effect("TomlFormat.modify fails typed on the 10_000-bracket bomb", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(TomlFormat.modify(bomb, ["a"], 1));
-				assert.instanceOf(error, TomlParseError);
-				assert.strictEqual(codeOf(error as TomlParseError), "NestingDepthExceeded");
+				assert.instanceOf(error, Toml.TomlParseError);
+				assert.strictEqual(codeOf(error as Toml.TomlParseError), "NestingDepthExceeded");
 			}),
 		);
 
@@ -224,9 +224,9 @@ describe("hostile input", () => {
 			assert.strictEqual(TomlFormat.formatToString(bomb), bomb);
 		});
 
-		it.effect("the TomlFromString schema surfaces the bomb as a SchemaError, never a defect", () =>
+		it.effect("the Toml.FromString schema surfaces the bomb as a SchemaError, never a defect", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(Schema.decodeUnknownEffect(Toml.TomlFromString)(bomb));
+				const error = yield* Effect.flip(Schema.decodeUnknownEffect(Toml.FromString)(bomb));
 				assert.strictEqual(error._tag, "SchemaError");
 				assert.include(String(error), "NestingDepthExceeded");
 			}),

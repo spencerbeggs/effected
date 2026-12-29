@@ -6,7 +6,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { Toml, TomlParseError } from "../src/Toml.js";
+import * as Toml from "../src/Toml.js";
 import type * as TomlEdit from "../src/TomlEdit.js";
 import * as TomlFormat from "../src/TomlFormat.js";
 
@@ -387,7 +387,7 @@ describe("TomlFormat", () => {
 		it.effect("a document that does not parse fails with TomlParseError", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(TomlFormat.modify("a = [1", ["a"], 2));
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 			}),
 		);
 

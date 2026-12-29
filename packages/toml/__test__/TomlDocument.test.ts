@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { Toml, TomlParseError } from "../src/Toml.js";
+import * as Toml from "../src/Toml.js";
 import * as TomlDocument from "../src/TomlDocument.js";
 import * as TomlNode from "../src/TomlNode.js";
 
@@ -69,7 +69,7 @@ describe("TomlDocument", () => {
 				assert.strictEqual(doc.stringify(), "a=1\na=2\n");
 				// toValue refuses: it fails with the stored diagnostics.
 				const error = yield* Effect.flip(doc.toValue());
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 				assert.deepStrictEqual(error.diagnostics, doc.diagnostics);
 			}),
 		);
@@ -77,7 +77,7 @@ describe("TomlDocument", () => {
 		it.effect("a syntactically invalid document fails typed", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(TomlDocument.parse("a = [1\n"));
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 			}),
 		);
 
@@ -85,7 +85,7 @@ describe("TomlDocument", () => {
 			Effect.gen(function* () {
 				const bomb = `a = ${"[".repeat(300)}${"]".repeat(300)}\n`;
 				const error = yield* Effect.flip(TomlDocument.parse(bomb));
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 				assert.strictEqual(error.diagnostics[0]?.code, "NestingDepthExceeded");
 			}),
 		);

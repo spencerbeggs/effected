@@ -45,11 +45,11 @@ import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import type { TomlArrayTableHeader, TomlTableHeader } from "./internal/node.js";
 import { TomlKeyValue, TomlTrivia } from "./internal/node.js";
+import type { TomlParseError } from "./internal/parseError.js";
+import { toParseError } from "./internal/parseError.js";
 import { parseExpressions } from "./internal/parser.js";
 import { scanComment, scanNewline, scanWhitespace } from "./internal/scanner.js";
 import { analyze } from "./internal/semantic.js";
-import type { TomlParseError } from "./Toml.js";
-import { toTomlParseError } from "./Toml.js";
 
 /**
  * The discriminated union of TOML visitor events, in document order.
@@ -166,7 +166,7 @@ const collectEvents = (text: string): Array<Event> => {
 
 /**
  * Run `collectEvents`, materializing the engine's raw carriers into
- * {@link TomlParseError} through the same `toTomlParseError` mapping
+ * {@link Toml.TomlParseError} through the same `toParseError` mapping
  * `Toml.parse` uses — a lex/parse error and a semantic-pass error (e.g.
  * `DuplicateKey`) both fail the same way.
  */
@@ -179,14 +179,14 @@ const collectEventsOrFail = (text: string): Effect.Effect<Array<Event>, TomlPars
 		Effect.fromResult(
 			Result.try({
 				try: () => collectEvents(text),
-				catch: (defect) => toTomlParseError(text, defect),
+				catch: (defect) => toParseError(text, defect),
 			}),
 		),
 	);
 
 /**
  * Create a `Stream` of `TomlVisitor.Event` from TOML text, in document
- * order. Fails the stream with {@link TomlParseError} on the first
+ * order. Fails the stream with {@link Toml.TomlParseError} on the first
  * lex/parse or semantic violation — never as an unhandled defect.
  *
  * @remarks

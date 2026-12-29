@@ -73,6 +73,29 @@
 		"esbuild": 16500
 	},
 	{
+		"package": "@effected/toml",
+		"entry": ".",
+		"member": "Toml.parse",
+		"marker": "effected.toml.Toml.parse",
+		"absent": {
+			"rolldown": ["effected.toml.Toml.stringify", "effected.toml.TomlFormat.modify", "TOML stringify failed"]
+		},
+		"rolldown": 26500,
+		"esbuild": 31000
+	},
+	{
+		"package": "@effected/toml",
+		"entry": "./Toml",
+		"member": "parse",
+		"marker": "effected.toml.Toml.parse",
+		"absent": {
+			"rolldown": ["effected.toml.Toml.stringify", "TOML stringify failed"],
+			"esbuild": ["effected.toml.Toml.stringify", "TOML stringify failed"]
+		},
+		"rolldown": 26500,
+		"esbuild": 26500
+	},
+	{
 		"package": "@effected/glob",
 		"entry": ".",
 		"member": "GlobPattern.compile",

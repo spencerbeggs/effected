@@ -1,4 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as Index from "../src/index.js";
+import * as Toml from "../src/Toml.js";
+import * as TomlDateTime from "../src/TomlDateTime.js";
 import * as TomlDiagnostic from "../src/TomlDiagnostic.js";
 import * as TomlDocument from "../src/TomlDocument.js";
 import * as TomlEdit from "../src/TomlEdit.js";
@@ -10,6 +13,11 @@ const keys = (module: object): ReadonlyArray<string> => Object.keys(module).sort
 
 /** Each class of the package but its three errors, under the name it is reached by. */
 const CLASSES = {
+	"Toml.StringifyOptions": Toml.StringifyOptions,
+	"TomlDateTime.LocalDate": TomlDateTime.LocalDate,
+	"TomlDateTime.LocalDateTime": TomlDateTime.LocalDateTime,
+	"TomlDateTime.LocalTime": TomlDateTime.LocalTime,
+	"TomlDateTime.OffsetDateTime": TomlDateTime.OffsetDateTime,
 	"TomlDiagnostic.TomlDiagnostic": TomlDiagnostic.TomlDiagnostic,
 	"TomlDocument.TomlDocument": TomlDocument.TomlDocument,
 	"TomlEdit.Range": TomlEdit.Range,
@@ -33,10 +41,29 @@ const CLASSES = {
 
 /** The three errors, under the name each is reached by. */
 const ERRORS = {
+	"Toml.TomlParseError": Toml.TomlParseError,
+	"Toml.TomlStringifyError": Toml.TomlStringifyError,
 	"TomlFormat.TomlModificationError": TomlFormat.TomlModificationError,
 };
 
 describe("the module surfaces", () => {
+	it("Toml exports its options, its two errors, the schemas and the operations", () => {
+		assert.deepStrictEqual(keys(Toml), [
+			"FromString",
+			"StringifyOptions",
+			"TomlParseError",
+			"TomlStringifyError",
+			"bind",
+			"parse",
+			"parseResult",
+			"schemaFromString",
+			"stringify",
+			"stringifyResult",
+		]);
+	});
+	it("TomlDateTime exports the four date-time classes", () => {
+		assert.deepStrictEqual(keys(TomlDateTime), ["LocalDate", "LocalDateTime", "LocalTime", "OffsetDateTime"]);
+	});
 	it("TomlDiagnostic exports the diagnostic, what builds one from an engine record, and the code vocabularies", () => {
 		assert.deepStrictEqual(keys(TomlDiagnostic), [
 			"ErrorCode",
@@ -95,9 +122,33 @@ describe("the module surfaces", () => {
 	it("TomlVisitor exports its event union and visit", () => {
 		assert.deepStrictEqual(keys(TomlVisitor), ["Event", "visit"]);
 	});
+	it("the index lists the eight modules and nothing else", () => {
+		assert.deepStrictEqual(keys(Index), [
+			"Toml",
+			"TomlDateTime",
+			"TomlDiagnostic",
+			"TomlDocument",
+			"TomlEdit",
+			"TomlFormat",
+			"TomlNode",
+			"TomlVisitor",
+		]);
+	});
+	it("a class is the same one whichever way it is reached", () => {
+		const index: Readonly<Record<string, Readonly<Record<string, unknown>>>> = { ...Index };
+		for (const [name, cls] of Object.entries({ ...CLASSES, ...ERRORS })) {
+			const [module = "", member = ""] = name.split(".");
+			assert.strictEqual(index[module]?.[member], cls, name);
+		}
+	});
 	it("each class keeps the identifier it decodes and reports under", () => {
 		// The identifiers are frozen: decode messages and generated schemas carry them.
 		assert.deepStrictEqual(Object.fromEntries(Object.entries(CLASSES).map(([name, cls]) => [name, cls.identifier])), {
+			"Toml.StringifyOptions": "TomlStringifyOptions",
+			"TomlDateTime.LocalDate": "TomlLocalDate",
+			"TomlDateTime.LocalDateTime": "TomlLocalDateTime",
+			"TomlDateTime.LocalTime": "TomlLocalTime",
+			"TomlDateTime.OffsetDateTime": "TomlOffsetDateTime",
 			"TomlDiagnostic.TomlDiagnostic": "TomlDiagnostic",
 			"TomlDocument.TomlDocument": "TomlDocument",
 			"TomlEdit.Range": "TomlRange",
@@ -128,8 +179,12 @@ describe("the module surfaces", () => {
 	});
 	it("each error keeps its identifier and its tag", () => {
 		const diagnostic = TomlDiagnostic.fromRaw("", { code: "DuplicateKey", message: "m", offset: 0, length: 0 });
+		assert.strictEqual(new Toml.TomlParseError({ diagnostics: [diagnostic] })._tag, "TomlParseError");
+		assert.strictEqual(new Toml.TomlStringifyError({ diagnostic })._tag, "TomlStringifyError");
 		assert.strictEqual(new TomlFormat.TomlModificationError({ diagnostic })._tag, "TomlModificationError");
 		assert.deepStrictEqual(Object.fromEntries(Object.entries(ERRORS).map(([name, cls]) => [name, cls.identifier])), {
+			"Toml.TomlParseError": "TomlParseError",
+			"Toml.TomlStringifyError": "TomlStringifyError",
 			"TomlFormat.TomlModificationError": "TomlModificationError",
 		});
 	});

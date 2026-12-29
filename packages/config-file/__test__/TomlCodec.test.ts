@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { TomlParseError, TomlStringifyError } from "@effected/toml";
+import * as Toml from "@effected/toml/Toml";
 import { Cause, Effect, Exit, Option } from "effect";
 import { ConfigCodecError } from "../src/ConfigCodec.js";
 import { TomlCodec } from "../src/TomlCodec.js";
@@ -21,7 +21,7 @@ describe("TomlCodec", () => {
 			assert.isDefined(error.cause);
 			assert.notStrictEqual(typeof error.cause, "string");
 			// The underlying TomlParseError survives structurally, not as prose.
-			assert.instanceOf(error.cause, TomlParseError);
+			assert.instanceOf(error.cause, Toml.TomlParseError);
 		}),
 	);
 
@@ -42,8 +42,8 @@ describe("TomlCodec", () => {
 			assert.instanceOf(error, ConfigCodecError);
 			assert.strictEqual(error.codec, "toml");
 			assert.strictEqual(error.operation, "stringify");
-			assert.instanceOf(error.cause, TomlStringifyError);
-			const cause = error.cause as TomlStringifyError;
+			assert.instanceOf(error.cause, Toml.TomlStringifyError);
+			const cause = error.cause as Toml.TomlStringifyError;
 			assert.strictEqual(cause.diagnostic.code, "UnsupportedValue");
 		}),
 	);
@@ -71,8 +71,8 @@ describe("TomlCodec", () => {
 			// Confirm this trips the depth guard specifically, not some unrelated
 			// syntax failure.
 			const error = yield* Effect.flip(TomlCodec.parse(hostile));
-			assert.instanceOf(error.cause, TomlParseError);
-			const cause = error.cause as TomlParseError;
+			assert.instanceOf(error.cause, Toml.TomlParseError);
+			const cause = error.cause as Toml.TomlParseError;
 			assert.isTrue(cause.diagnostics.some((d) => d.code === "NestingDepthExceeded"));
 		}),
 	);

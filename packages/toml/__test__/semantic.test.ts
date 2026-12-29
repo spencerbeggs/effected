@@ -4,7 +4,7 @@ import type { TomlSemanticErrorCodeRaw } from "../src/internal/diagnostics.js";
 import { isRawTomlError } from "../src/internal/diagnostics.js";
 import { parseExpressions } from "../src/internal/parser.js";
 import { analyze, buildValue } from "../src/internal/semantic.js";
-import { TomlLocalDate } from "../src/TomlDateTime.js";
+import * as TomlDateTime from "../src/TomlDateTime.js";
 import type * as TomlNode from "../src/TomlNode.js";
 
 /** Parse and analyze, expecting success. */
@@ -264,7 +264,7 @@ describe("semantic", () => {
 				title: "TOML Example",
 				owner: {
 					name: "Tom",
-					dob: TomlLocalDate.make({ year: 1979, month: 5, day: 27 }),
+					dob: TomlDateTime.LocalDate.make({ year: 1979, month: 5, day: 27 }),
 					big: 9223372036854775807n,
 					ratio: 0.5,
 					active: true,
@@ -275,7 +275,7 @@ describe("semantic", () => {
 			};
 			const actual = build(src) as typeof expected;
 			assert.deepStrictEqual(actual, expected);
-			assert.isTrue(Equal.equals(actual.owner.dob, TomlLocalDate.make({ year: 1979, month: 5, day: 27 })));
+			assert.isTrue(Equal.equals(actual.owner.dob, TomlDateTime.LocalDate.make({ year: 1979, month: 5, day: 27 })));
 			assert.strictEqual(typeof actual.owner.big, "bigint");
 			assert.strictEqual(typeof actual.owner.ratio, "number");
 		});

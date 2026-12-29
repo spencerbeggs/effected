@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import { TomlLocalDate } from "@effected/toml";
+import * as TomlDateTime from "@effected/toml/TomlDateTime";
 import { Effect, Layer, Option, Path, Schema } from "effect";
 import type { ConfigFileShape, ConfigValidationError } from "../src/ConfigFile.js";
 import { ConfigFile } from "../src/ConfigFile.js";
@@ -572,13 +572,13 @@ describe("MergeStrategy.overlay leaves a file whose values did not change alone"
 	);
 
 	it("a structurally equal leaf is untouched: arrays, nested tables in arrays, and TOML dates", () => {
-		const date = TomlLocalDate.make({ year: 2026, month: 11, day: 30 });
+		const date = TomlDateTime.LocalDate.make({ year: 2026, month: 11, day: 30 });
 		const base = { tags: ["a"], hosts: [{ name: "x" }], since: date, port: 1 };
 		const localDoc = { port: 2 };
 		const next = {
 			tags: ["a"],
 			hosts: [{ name: "x" }],
-			since: TomlLocalDate.make({ year: 2026, month: 11, day: 30 }),
+			since: TomlDateTime.LocalDate.make({ year: 2026, month: 11, day: 30 }),
 			port: 3,
 		};
 		const [splitLocal, splitBase] = splitDocument([localDoc, base], next);

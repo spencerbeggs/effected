@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Equal, Schema } from "effect";
-import { TomlLocalDate } from "../src/TomlDateTime.js";
+import * as TomlDateTime from "../src/TomlDateTime.js";
 import * as TomlNode from "../src/TomlNode.js";
 
 /** A small `a = 1`-shaped key-value tree, built fresh on every call. */
@@ -47,12 +47,12 @@ describe("TomlNode", () => {
 		});
 		it("constructs TomlDateTimeLiteral around a datetime class", () => {
 			const node = TomlNode.TomlDateTimeLiteral.make({
-				value: TomlLocalDate.make({ year: 1979, month: 5, day: 27 }),
+				value: TomlDateTime.LocalDate.make({ year: 1979, month: 5, day: 27 }),
 				offset: 0,
 				length: 10,
 			});
 			assert.strictEqual(node._tag, "TomlDateTimeLiteral");
-			assert.isTrue(node.value instanceof TomlLocalDate);
+			assert.isTrue(node.value instanceof TomlDateTime.LocalDate);
 		});
 		it("constructs TomlArray, TomlInlineEntry and TomlInlineTable", () => {
 			const entry = TomlNode.TomlInlineEntry.make({
@@ -149,7 +149,7 @@ describe("TomlNode", () => {
 			assert.isTrue(decoded.items[2] instanceof TomlNode.TomlInlineTable);
 			assert.isTrue(Equal.equals(decoded, array));
 		});
-		it("decodes each expression variant through the TomlExpression union", () => {
+		it("decodes each expression variant through the Expression union", () => {
 			const trivia = TomlNode.TomlTrivia.make({ text: "\n", offset: 0, length: 1 });
 			const decoded = Schema.decodeUnknownSync(TomlNode.Expression)(Schema.encodeSync(TomlNode.Expression)(trivia));
 			assert.isTrue(decoded instanceof TomlNode.TomlTrivia);
