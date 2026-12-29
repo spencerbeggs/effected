@@ -21,6 +21,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-28T00:00:00Z"
+  - id: owner-wave-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-28T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -29,10 +33,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-28T23:24:56Z
+  at: 2026-12-29T03:37:38Z
 x-okfit-integrity:
   generated:
-    body: 2ebc4b189da16e4c
+    body: b277b8e7d7bb825d
   verified:
     by: human:spencer
     at: 2026-12-28T23:38:40Z
@@ -69,7 +73,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Text to model | `parse` for text, `decode` for unknown values and bytes. The bare name is the `Effect` form, and the `Result` form is `parseResult` or `decodeResult`. A parser whose only miss is absence returns `Option` and one that cannot fail returns the value, both under the bare name with no `Result` twin. The traced `Effect` form of a function that cannot fail is `parseEffect`: the suffix `Effect` on the bare name. In any module, the suffix `Result` is only for a function that returns a `Result`, or an array of them (`Envelope.decodeAllResult`). | `parseSync`; `decode` and `decodeResult` on text (`ActionManifest`); `decode` as an error constructor (`GitHubError`, `GitHubGraphQLError`); `readResult` that returns an `Effect` (`EnvOverride`) | 6 renamed, 9 gain a `Result` twin. `ShellSyntax.parseEffect` and `MarkdownLint.lintEffect` already conform | `SemVer.ts:373` `parse`; `Schema.ts:1741` `decodeUnknownResult`; `Number.ts:742` `parse` as `Option`; `encoding/Ndjson.ts:334` `decode`; `Schema.ts:1540` `decodeUnknownEffect` for the suffix |
 | String codec schema | The constant is `FromString`. | `JsoncFromString`, `YamlFromString`, `TomlFromString`, `MarkdownFromString`, `TsconfigJsonFromString` | 5 (12 already conform) | `chat/ChatThread.ts:119` `FromString` |
 | Other codecs | A codec constant is `FromX`, where X is the encoded side: `FromRecord`, `FromValue`, `FromField`. `schema` is only a function that returns a `Config` (`ActionInput.schema`). | `schema` as a record codec (`Manifest`, `Package`, `PackageManifest`, `Person`); `schema` as a decoder builder (`MarkdownFrontmatter`, which becomes `decodeWith`) | 5 (5 `FromX` and `ActionInput.schema` stay) | `cluster/Snowflake.ts:115` `SnowflakeFromBigInt`, for naming the encoded side only: it repeats its module's name, which this ruleset does not; `Config.ts:868` `schema` |
-| Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one. New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2) | 21 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
+| Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one, helpers included (`MemoryFileSystem.makeRecorder`).[^owner-wave-ruling] New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2), bare nouns in `MemoryFileSystem` (4) | 25 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
 | Edit entry points | One `XFormat` module holds `format` and `modify` and their variants. | `JsoncFormatter`, `JsoncModifier` (become `JsoncFormat`) | 4, in 2 modules | `SemVerRange.ts:455` `format`. Effect has no edit module |
 | Layers | Every member that is a layer, or returns a new one, starts with `layer`. A function that takes a layer and changes it does not. `layer` alone is the default layer, `layerWith` takes options, `layerFromX` names its source. A layer that needs a runtime is `layer` in the `/node` entry. New names are in [the list](#new-names-for-each-retired-name). | `testLayer`, `formatterLayer`, `clientLayer` (2), `appClientLayer`, `cachedClientLayer`, `localExecLayer`, `resolverLayer`, `layerLive` (9 in all); layers with no `layer` in the name (9); `layerFrom` with no source (8) | 26 | `Path.ts:931` `layer`; `cluster/SqlRunnerStorage.ts:1023` `layerWith`; `observability/Otlp.ts:147` `layerFromConfig`. The `/node` clause is the owner's layout decision:[^owner-ruling] the vendored Effect source holds no runtime package to cite |
 | No-op, stub and in-memory services | `layerNoop` does nothing and is safe in production. `layerTest` takes overrides and is for tests. `layerMemory` works, in memory. The bare service value is `noop`, or `makeNoop` and `makeTest` when a function builds it. A double that returns a handle with its log is `makeRecording`. | `noop` as a layer (4), `layerNone` (3), `none` as a service (1), `Default` in `@effected/npm` (1), `recording` (7) | 16 | `cluster/MessageStorage.ts:1392` `layerNoop`; `graphql/GraphQLClient.ts:892` `layerTest` and `:841` `makeTest`; `persistence/KeyValueStore.ts:376` `layerMemory`; `FileSystem.ts:728` `makeNoop`; `cluster/MessageStorage.ts:997` `noop`, a service value |
@@ -85,6 +89,8 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | String codec constant and factory | Constant `FromString`, with default options. One factory for each text shape a module reads: `schemaFromString` for one document, and `schemaAllFromString` for a text that holds several (`Yaml` only). In a module that decodes to any value (`Jsonc`, `Toml`, `Yaml`) a factory takes the target schema first, and `Schema.Unknown` is the target for the undecoded value. In a module with one fixed result (`Markdown`, `YamlDocument`) it takes only options. A factory has an options parameter only where the parser has options, which `Toml` does not. | 5 constants and 10 factories, listed in [the list](#new-names-for-each-retired-name) | `chat/ChatThread.ts:119` `FromString`; `http/HttpIncomingMessage.ts:80` `schemaBodyJson`, a function that takes a schema and starts with `schema` |
 | Lint entry verb | `lint` for a rule run over a document that returns findings. `check` for one fixed policy over a model. | 4: `CommitRules.run` and `YamlLint.run` become `lint`, `PeerCheck.run` and `DuplicateCheck.run` become `check` | `ui/testing/Story.ts:632` `check`. Effect has no lint verb, and its `run` executes a program (`Stream.ts:11195`) |
 | View in a terminal region | `mount` starts a view in a terminal region, and closing its scope unmounts it. No public function, constant, type or module is named with the word `live` or `Live`, because it reads as a layer. Decided by the owner.[^owner-mount-ruling] | 8: 3 functions and 5 types, all in `@effected/cli-kit`. `layerLive` is counted under Layers | `ui/Renderer.ts:1056` `mount`, which needs a `Scope` |
+| Module constant | A constant that is a literal string or number is written in capitals, without its module's prefix: `BundleManifest.FILENAME`, `BundleManifest.SPEC`. Nothing else takes capitals. Decided by the owner.[^owner-wave-ruling] | Not counted | None cited |
+| Service keys and data tags | The key string of a service, and the `_tag` of a value that is not an error, are frozen: they do not follow a renamed module or class. An error class's `_tag` still equals its class name and moves with it. Decided by the owner.[^owner-wave-ruling] | 0, because nothing is renamed | None cited |
 | Modules that collide with an Effect root name | See the next table. | 5 names, and 2 more module files | `index.ts` |
 
 ### Modules that collide with an Effect root name
@@ -129,6 +135,7 @@ missing here follows from its row in the tables.
 | Today | New name |
 | --- | --- |
 | `SemVer.of`, `License.of`, `LicenseException.of`, `InTotoStatement.of`, `JwtError.of`, `WebhookVerificationError.of` | `make` in the same module |
+| `MemoryFileSystem.recorder`, `gate`, `marker`, `interleave` | `makeRecorder`, `makeGate`, `makeMarker`, `makeInterleave` in the same module |
 | `RepoRef.of` | `Repo.makeRef` |
 | `GitHubAppError.of` | `GitHubApp.makeError` |
 | `CacheKey.of` | `CacheKey.fromSegmentsUnsafe(segments)`, which takes one array as `fromSegments` does |
@@ -218,6 +225,12 @@ alternative.
     is fields or a source.
   - Rejected: `of`, because Effect uses it to wrap one element
     (`Chunk.ts:353`).
+- **Secondary constructors.** Decided by the owner on
+  2026-12-28.[^owner-wave-ruling]
+  - Decided: `makeRecorder` and the other three, because the `makeX` rule already
+    covers a function that builds something other than the main type.
+  - Rejected: keep the bare noun `recorder`, because it does not say that each
+    call builds a new one.
 - **Edit entry points.**
   - Recommended: `JsoncFormat`, because the yaml, toml, markdown and
     package-json packages already have one `XFormat` module.
@@ -268,6 +281,17 @@ alternative.
   - Rejected: `region`, because it names the place and not the action.
   - Rejected: keep `live`, because `CliUi.live` beside `CliUi.layer` reads as a
     layer in the Effect v3 style.
+- **Module constants.** Decided by the owner on 2026-12-28.[^owner-wave-ruling]
+  - Decided: capitals for a literal string or number, with no module prefix,
+    because the namespace already says whose it is.
+  - Rejected: capitals for any other constant, because a schema, a layer or a
+    service value is named by its own row.
+- **Service keys and data tags.** Decided by the owner on
+  2026-12-28.[^owner-wave-ruling]
+  - Decided: frozen, because a change breaks at run time, with no type error,
+    where two copies of a package meet.
+  - Rejected: follow the renamed module or class, for the same reason. An error's
+    tag does follow, because it must equal the class name.
 - **`SemVer`.**
   - Recommended: keep the name. The cost is that a wrong auto-import can pick
     Effect's module, whose `parse` returns `Result` instead of `Effect`.
@@ -354,6 +378,8 @@ even when a schema and a type share it.
     `live` functions in `@effected/cli-kit` become `mount`.
 [^owner-prefix-ruling]: conversation with the repository owner, 2026-12-28:
     module prefixes on types and errors, and the names of options types.
+[^owner-wave-ruling]: conversation with the repository owner, 2026-12-28:
+    secondary constructors, module constants, and frozen service keys and tags.
 [^effect-src]: `.repos/effect/packages/effect/src`, Effect 4.2.2. Each row
     names its file and line.
 [^kit-src]: `packages/*/src`.

@@ -64,10 +64,10 @@ sources:
     resource: ../../packages/telemetry/src/SpawnMetrics.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-29T03:37:38Z
 x-okfit-integrity:
   generated:
-    body: 564ab3c77a6223fd
+    body: 610eb93f396b58da
 ---
 
 # Observability standards
@@ -184,7 +184,9 @@ action prints one `::warning::`.
   an underscore: `effected.cli_kit.`, `effected.github_actions.`. The same
   segment prefixes attribute keys and metric names, so one spelling is
   valid in all three.[^span-index]
-- `<Module>` and `<operation>` are the code identifiers, verbatim. For an
+- `<Module>` and `<operation>` are the code identifiers, verbatim, at the time
+  the span is added. Moving or renaming the code later does not rename the span.
+  Renaming one is a deliberate break with its own ledger entry. For an
   internal function the module is the owning module or file
   (`effected.workspaces.sourceWalk.walkSources`).
 - Stutter is accepted where the module shares the package's name:

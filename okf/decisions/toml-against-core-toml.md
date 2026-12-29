@@ -1,12 +1,16 @@
 ---
 type: Decision
 title: "@effected/toml evaluated against core Toml"
-description: "Proposed: keep @effected/toml as it is, because core's effect/encoding/Toml only reads, turns dates into strings or Date and refuses integers past 2^53; the price is 3.6 times the code and 2 to 4 times the reading time of a sound TOML 1.1 reader."
+description: "Keep @effected/toml as it is, because core's effect/encoding/Toml only reads, turns dates into strings or Date and refuses integers past 2^53; the price is 3.6 times the code and 2 to 4 times the reading time of a sound TOML 1.1 reader."
 status: draft
 tags:
   - architecture
   - bundle
 sources:
+  - id: owner-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-28T00:00:00Z"
   - id: core-toml
     resource: ../../.repos/effect/packages/effect/src/encoding/Toml.ts
   - id: core-toml-test
@@ -21,10 +25,10 @@ sources:
     resource: ../../packages/toml/__test__/e2e/toml-test.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T00:48:32Z
+  at: 2026-12-29T03:37:38Z
 x-okfit-integrity:
   generated:
-    body: 43cef5840da98dff
+    body: 80e29f4fe50bbd3a
 ---
 
 # @effected/toml evaluated against core Toml
@@ -50,9 +54,13 @@ built that way is recorded in
 
 ## Decision
 
-Proposed, and awaiting the owner's ruling: keep the kit package as it is. It costs
-about 3.6 times the code of core's module and takes 2 to 4 times as long to read a
-file, and every program that bundles it pays.
+Keep the kit package. The owner accepted this recommendation on
+2026-12-28.[^owner-ruling] Kit packages that only read through it are not moved
+to core in this rewrite. The defects found are fixed when the package that holds
+them converts, test first and in commits apart from the conversion.
+
+The kit package costs about 3.6 times the code of core's module and takes 2 to 4
+times as long to read a file, and every program that bundles it pays.
 
 ## What each one offers
 
@@ -407,7 +415,8 @@ and refuse large integers.
 
 ## Consequences
 
-- The package is converted to the new module shape with its behaviour unchanged.
+- The package is converted to the new module shape, and the two findings above are
+  dealt with when it converts, in commits of their own.
 - A program that only reads TOML and holds no dates or large integers may use
   core.
 - Core is a good second opinion for the kit's tests. A differential test like the
@@ -423,6 +432,8 @@ code (31 KB against 8.6 KB) and 2 to 4 times the reading time (a few hundredths 
 a millisecond for a small file), paid by every program that bundles it, including
 those that only read.
 
+[^owner-ruling]: conversation with the repository owner, 2026-12-28: the recommendations
+    of the four evaluations are accepted, and the defects are fixed at conversion.
 [^core-toml]: `.repos/effect/packages/effect/src/encoding/Toml.ts`, the class
     `TomlParser` and the one export.
 [^core-toml-test]: `.repos/effect/packages/effect/test/encoding/Toml.test.ts`.

@@ -1,12 +1,16 @@
 ---
 type: Decision
 title: "@effected/jsonc evaluated against core Jsonc"
-description: "Proposed: keep @effected/jsonc as it is, because core's effect/encoding/Jsonc only reads a value and has no editing, formatting, node tree or fingerprint; the price is 3.5 times the code and 3 times the reading time, and the kit has a defect with U+2028 and U+2029 in a string: it refuses to read them, and an edit after one can corrupt the file."
+description: "Keep @effected/jsonc as it is, because core's effect/encoding/Jsonc only reads a value and has no editing, formatting, node tree or fingerprint; the price is 3.5 times the code and 3 times the reading time, and the kit has a defect with U+2028 and U+2029 in a string: it refuses to read them, and an edit after one can corrupt the file."
 status: draft
 tags:
   - architecture
   - bundle
 sources:
+  - id: owner-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-28T00:00:00Z"
   - id: core-jsonc
     resource: ../../.repos/effect/packages/effect/src/encoding/Jsonc.ts
   - id: core-jsonc-test
@@ -19,10 +23,10 @@ sources:
     resource: ../../packages/jsonc/src/JsoncModifier.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T00:48:32Z
+  at: 2026-12-29T03:37:38Z
 x-okfit-integrity:
   generated:
-    body: b8a600582e6bf781
+    body: 13b0bf6527624992
 ---
 
 # @effected/jsonc evaluated against core Jsonc
@@ -48,11 +52,15 @@ to existing text, a formatter, an event stream, content fingerprints and Effect
 
 ## Decision
 
-Proposed, and awaiting the owner's ruling: keep the kit package as it is. It costs
-about 3.5 times the code of core's module and takes about 3 times as long to read a
-file, and every program that bundles it pays. It also has a defect that can corrupt
-a file it edits, listed under
-[Defects found in the kit package](#defects-found-in-the-kit-package).
+Keep the kit package. The owner accepted this recommendation on
+2026-12-28.[^owner-ruling] Kit packages that only read through it are not moved
+to core in this rewrite. The defects found are fixed when the package that holds
+them converts, test first and in commits apart from the conversion.
+
+The kit package costs about 3.5 times the code of core's module and takes about 3
+times as long to read a file, and every program that bundles it pays. It also has a
+defect that can corrupt a file it edits, listed under [Defects found in the kit
+package](#defects-found-in-the-kit-package).
 
 ## What each one offers
 
@@ -484,9 +492,9 @@ been there.
 
 ## Consequences
 
-- The package is converted to the new module shape with its behaviour unchanged,
-  and the defects above should be filed. The second one can write a broken or
-  a wrong file, so it should not wait for the conversion.
+- The package is converted to the new module shape, and the defects above are fixed
+  when it converts, in commits of their own. The second one can write a broken or a
+  wrong file, so it comes first.
 - A program that only reads JSONC, and is content with one message on failure,
   may use core with `allowTrailingComma: true`.
 - The comparisons above are cheap and exact, so they would make a good permanent
@@ -502,6 +510,8 @@ code (18 KB against 5 KB) and 3 times the reading time (0.03 ms against 0.01 ms 
 a `package.json`), paid by every program that bundles it, including those that only
 read.
 
+[^owner-ruling]: conversation with the repository owner, 2026-12-28: the recommendations
+    of the four evaluations are accepted, and the defects are fixed at conversion.
 [^core-jsonc]: `.repos/effect/packages/effect/src/encoding/Jsonc.ts`,
     `parseUnsafe` and `reparse`.
 [^core-jsonc-test]: `.repos/effect/packages/effect/test/encoding/Jsonc.test.ts`.

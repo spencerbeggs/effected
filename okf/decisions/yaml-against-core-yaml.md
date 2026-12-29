@@ -1,12 +1,16 @@
 ---
 type: Decision
 title: "@effected/yaml evaluated against core Yaml"
-description: "Proposed: keep @effected/yaml as it is, because pnpm edits workspace files through it and core's effect/encoding/Yaml has no editor, comments or positions; the price is 4.7 times the code and 9 to 22 times the reading time, and the kit has five defects that lose data."
+description: "Keep @effected/yaml as it is, because pnpm edits workspace files through it and core's effect/encoding/Yaml has no editor, comments or positions; the price is 4.7 times the code and 9 to 22 times the reading time, and the kit has five defects that lose data."
 status: draft
 tags:
   - architecture
   - bundle
 sources:
+  - id: owner-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-28T00:00:00Z"
   - id: core-yaml
     resource: ../../.repos/effect/packages/effect/src/encoding/Yaml.ts
   - id: core-yaml-test
@@ -23,10 +27,10 @@ sources:
     resource: ../../packages/yaml/__test__/e2e/yaml-test-suite.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T00:48:32Z
+  at: 2026-12-29T03:37:38Z
 x-okfit-integrity:
   generated:
-    body: 1dbbff1d1ad575f5
+    body: 7f543a066d7e2f2c
 ---
 
 # @effected/yaml evaluated against core Yaml
@@ -53,11 +57,15 @@ stream, an event stream and Effect `Schema` integration.
 
 ## Decision
 
-Proposed, and awaiting the owner's ruling: keep the kit package as it is. It costs
-about 4.7 times the code of core's module and takes 9 to 22 times as long to read
-a file, and every program that bundles it pays. It also has five defects that lose
-data without an error, listed under
-[Defects found in the kit package](#defects-found-in-the-kit-package).
+Keep the kit package. The owner accepted this recommendation on
+2026-12-28.[^owner-ruling] Kit packages that only read through it are not moved
+to core in this rewrite. The defects found are fixed when the package that holds
+them converts, test first and in commits apart from the conversion.
+
+The kit package costs about 4.7 times the code of core's module and takes 9 to 22
+times as long to read a file, and every program that bundles it pays. It also has
+five defects that lose data without an error, listed under [Defects found in the kit
+package](#defects-found-in-the-kit-package).
 
 ## What each one offers
 
@@ -736,9 +744,8 @@ maintainer who had only `pnpm` to serve would not write 19,396 lines for it.
 
 ## Consequences
 
-- The package is converted to the new module shape with its behaviour unchanged,
-  and the defects above should be filed. The first five should be fixed before the kit
-  is recommended over core for reading.
+- The package is converted to the new module shape, and the defects above are fixed
+  when it converts, in commits of their own. The five that lose data come first.
 - A program that only reads or writes ordinary YAML, and has no other reason to
   depend on the kit, is better served by core today.
 - Reading speed is worth its own investigation.
@@ -752,6 +759,8 @@ code (105 KB against 22 KB) and 9 to 22 times the reading time (1.5 ms against
 0.2 ms for a 13 KB file), paid by every program that bundles it, including those
 that only read.
 
+[^owner-ruling]: conversation with the repository owner, 2026-12-28: the recommendations
+    of the four evaluations are accepted, and the defects are fixed at conversion.
 [^core-yaml]: `.repos/effect/packages/effect/src/encoding/Yaml.ts`, the module
     comment and the four exports.
 [^core-yaml-test]: `.repos/effect/packages/effect/test/encoding/Yaml.test.ts`.

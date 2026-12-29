@@ -1,12 +1,16 @@
 ---
 type: Decision
 title: "@effected/glob evaluated against core Glob"
-description: "Proposed, on narrow grounds: keep @effected/glob as it is, because npm's workspace patterns need minimatch's full syntax and walker and workspaces need to know where a pattern can match, which core's experimental effect/Glob does not tell; GlobSet may still have to change for github-actions, and the price is 6 times the code."
+description: "On narrow grounds, keep @effected/glob as it is, because npm's workspace patterns need minimatch's full syntax and walker and workspaces need to know where a pattern can match, which core's experimental effect/Glob does not tell; GlobSet may still have to change for github-actions, and the price is 6 times the code."
 status: draft
 tags:
   - architecture
   - bundle
 sources:
+  - id: owner-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-28T00:00:00Z"
   - id: core-glob
     resource: ../../.repos/effect/packages/effect/src/Glob.ts
   - id: core-path-filter
@@ -25,10 +29,10 @@ sources:
     resource: ../../packages/npm/src/NpmReleaseAge.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T03:31:51Z
+  at: 2026-12-29T03:37:38Z
 x-okfit-integrity:
   generated:
-    body: b931f4187a49125a
+    body: d56bbf6f091f2755
 ---
 
 # @effected/glob evaluated against core Glob
@@ -60,12 +64,17 @@ is the work of [`@effected/walker`](../modules/walker.md).
 
 ## Decision
 
-Proposed, and awaiting the owner's ruling: keep the kit package as it is. It costs
-about 6 times the code of core's module and takes 2 to 5 times as long, and every
-program that bundles it pays. Two reasons carry it: npm's workspace patterns use
-syntax core does not have, and `walker` and `workspaces` need to know which
-directories a pattern could match in, which core does not tell. Matching GitHub's
-`hashFiles` is not a reason: core comes closer to it than the kit does.
+Keep the kit package. The owner accepted this recommendation on
+2026-12-28.[^owner-ruling] Kit packages that only match plain patterns are not
+moved to core in this rewrite. The defects found are fixed when the package that
+holds them converts, test first and in commits apart from the conversion.
+
+The kit package costs about 6 times the code of core's module and takes 2 to 5 times
+as long, and every program that bundles it pays. Two reasons carry it: npm's
+workspace patterns use syntax core does not have, and `walker` and `workspaces` need
+to know which directories a pattern could match in, which core does not tell.
+Matching GitHub's `hashFiles` is not a reason: core comes closer to it than the kit
+does.
 
 "As it is" may not last for `GlobSet`. It takes no options and lets an exclusion win
 wherever it stands, so `github-actions` has to stop using it, or it has to gain
@@ -649,8 +658,8 @@ into `npm` would be cheaper for almost everyone.
 
 ## Consequences
 
-- The package is converted to the new module shape with its behaviour unchanged,
-  and the three defects should be filed against `github-actions` and `npm`. `npm`
+- The package is converted to the new module shape with its behaviour unchanged. The
+  two defects in `CacheKey` are fixed when `github-actions` converts. `npm`
   has been fixed by passing `GlobPattern` three options, so release-age exclusion now
   reads entries as npm does, except that an entry holding a backslash exempts only
   the name it spells. `github-actions` cannot: it
@@ -675,6 +684,8 @@ have to change if `github-actions` goes on using it. The price is about 6 times 
 fiftieth of a millisecond for a pattern), paid by every program that bundles it,
 however plain its patterns are.
 
+[^owner-ruling]: conversation with the repository owner, 2026-12-28: the recommendations
+    of the four evaluations are accepted, and the defects are fixed at conversion.
 [^core-glob]: `.repos/effect/packages/effect/src/Glob.ts`, the comment on `make`.
 [^core-path-filter]: `.repos/effect/packages/effect/src/PathFilter.ts`.
 [^core-stability]: `.repos/effect/MIGRATION.md`, "Unstable Module System".

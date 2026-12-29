@@ -45,10 +45,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T00:28:24Z
+  at: 2026-12-29T03:37:38Z
 x-okfit-integrity:
   generated:
-    body: a50ff06679952956
+    body: 7dc0353bdfa7c992
 ---
 
 # A converted package publishes one namespace per module
@@ -79,8 +79,10 @@ is stable and conversions follow it.
   helpers are exports beside it: `Git.Git`, `Git.layer`, `Git.layerTest`. See
   [services and layers](service-and-layer-standards.md).
 - A Schema or Data class stays a class in its module: `SemVer.SemVer`. A
-  static that does not need the class becomes a function in the module. A
-  static that is bound to the class stays.
+  static that only names the class (`parseResult`, `FromString`, `Order`) becomes
+  an export of the module. A static that reads `this` stays, and so do those
+  `Schema.Class` supplies, such as `make`: they are reached as
+  `SemVer.SemVer.make`.
 - An error lives in the module that raises it and is reached through that
   module's namespace. A name has one home: never export an error both flat and
   through a namespace.
@@ -221,8 +223,10 @@ and does not count.[^special-entries]
 A public operation keeps its span, named
 `effected.<segment>.<Module>.<operation>`, as the
 [observability standards](observability-standards.md) say. `<Module>` and
-`<operation>` are the code identifiers, so a span keeps its name unless the
-ruleset renames its module or its operation. Then the span takes the new name.
+`<operation>` are the names in the code when the span was added. A conversion
+changes no span name, even when the module that emits the span moves or is
+renamed, because dashboards and alerts query it. Renaming a span is a separate,
+deliberate change with its own ledger entry.
 
 ## Why
 
