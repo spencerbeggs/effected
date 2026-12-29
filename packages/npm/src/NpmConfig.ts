@@ -169,14 +169,18 @@ const declaresWorkspaces = (text: string): boolean => {
 /**
  * Whether a key holds a secret: its last `:`-segment is a credential field, or
  * an inline client key or certificate (`key`, `cert`, PEM text in the npmrc).
+ * A trailing `"` is the closing quote of a quoted key that did not decode.
  */
 const isSecretKey = (key: string): boolean => {
-	const field = key.slice(key.lastIndexOf(":") + 1);
+	const field = key.slice(key.lastIndexOf(":") + 1).replace(/"$/, "");
 	return field === "_authToken" || field === "_auth" || field === "_password" || field === "key" || field === "cert";
 };
 
-/** A URL's `scheme://` and the userinfo (`user:pass@`) of its authority, up to the authority's last `@`. */
-const URL_USERINFO = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/?#]*@/;
+/**
+ * A URL's `scheme://` and the userinfo (`user:pass@`) of its authority, up to the authority's last `@`. The URL may
+ * follow a `"`: an npmrc value whose quotes do not decode keeps them.
+ */
+const URL_USERINFO = /^("?[A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/?#]*@/;
 
 /**
  * A URL-valued setting with its userinfo removed, or `undefined` when it
@@ -682,8 +686,8 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 	/** The npmrc files that were read, lowest precedence first. */
 	files: Schema.Array(Schema.String),
 	/**
-	 * The list settings: every `key[]=v` line, and the scalar line of a key
-	 * that also has `[]` lines, in file order. Read them with
+	 * The list settings: every `key[]=v` line of a key, and the scalar lines
+	 * folded in with them, in file order (see {@link NpmConfig.list}). Read them with
 	 * {@link NpmConfig.list}.
 	 */
 	lists: Schema.Record(Schema.String, Schema.Array(Schema.String)).pipe(
@@ -700,8 +704,9 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 	 * Matches npm's own layering: each source shadows the key of the sources
 	 * below it as a whole (`@npmcli/config`'s `ConfigData` prototype chain), so
 	 * a higher source's scalar replaces a lower source's array and the
-	 * reverse. Within one source, a scalar line and `[]` lines for the same key
-	 * are all kept, in file order.
+	 * reverse. Within one source the first `[]` line starts the list with the
+	 * scalar in force at that point, if any; every later line, scalar or `[]`,
+	 * is appended. Scalar lines before the first `[]` line replace one another.
 	 *
 	 * @param key - The setting name, without `[]`.
 	 */
@@ -1019,11 +1024,16 @@ export class NpmConfig extends Schema.Class<NpmConfig>("NpmConfig")({
 			// A source shadows a key of the sources below it as a whole.
 			const arrayKeys = new Set(parsed.success.filter(([, , array]) => array).map(([key]) => key));
 			const own: Record<string, Array<string>> = {};
+			// `ini` folds a key into a list at its first `[]` line: a scalar line
+			// before that replaces the scalar it follows, a later one is appended.
+			const folded = new Set<string>();
 			for (const key of new Set(parsed.success.map(([key]) => key))) delete lists[key];
 			for (const [key, value, array] of parsed.success) {
 				if (arrayKeys.has(key)) {
+					if (array) folded.add(key);
+					const before = Object.hasOwn(own, key) && folded.has(key) ? (own[key] as Array<string>) : [];
 					Object.defineProperty(own, key, {
-						value: [...(Object.hasOwn(own, key) ? (own[key] as Array<string>) : []), value],
+						value: [...before, value],
 						writable: true,
 						enumerable: true,
 						configurable: true,

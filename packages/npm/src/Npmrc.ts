@@ -39,7 +39,7 @@ const unquoted = (raw: string): string => {
 	return out.trim();
 };
 
-/** An ini value, quoted (`"…"` decoded as JSON where it can be, `'…'` stripped) or not. */
+/** An ini value: `"…"` decoded as JSON, or kept with its quotes where it is not valid JSON, `'…'` stripped, else unquoted. */
 const iniValue = (raw: string): string => {
 	const value = raw.trim();
 	if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
@@ -47,9 +47,9 @@ const iniValue = (raw: string): string => {
 			const parsed: unknown = JSON.parse(value);
 			if (typeof parsed === "string") return parsed;
 		} catch {
-			// Not valid JSON: fall through to stripping the quotes.
+			// Not valid JSON: `ini` keeps the text, quotes included.
 		}
-		return value.slice(1, -1);
+		return value;
 	}
 	if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1);
 	return unquoted(value);
@@ -104,10 +104,11 @@ export class NpmrcEntry extends Schema.Class<NpmrcEntry>("@effected/npm/NpmrcEnt
  * never reads a sectioned key). A key written `key[]=v` is an array setting:
  * an entry with `array: true` and the key without `[]`, one per line, in file
  * order (read the list with {@link npmrcValues}). A key with
- * no `=` has the value `"true"`. A value in double quotes is decoded as JSON
- * where it is valid JSON, a single-quoted one is unquoted, and an unquoted one
- * ends at an unescaped `;` or `#`. A key repeated in the file is returned each
- * time; {@link npmrcValue} takes the last, as npm's merge does. Where a plain
+ * no `=` has the value `"true"`. A key or value in double quotes is decoded as
+ * JSON, and keeps its quotes where it is not valid JSON (`"a\#b"`, or a raw tab
+ * inside); a single-quoted one is unquoted, and an unquoted one ends at an
+ * unescaped `;` or `#`. A key repeated in the file is returned each time;
+ * {@link npmrcValue} takes the last, as npm's merge does. Where a plain
  * `key=v` and `key[]=v` share a name, `ini` folds both into one list; this
  * parser keeps them as separate entries.
  *

@@ -169,6 +169,21 @@ describe("NpmReleaseAge", () => {
 		assert.strictEqual(age.admits(name, daysAgo(1), now), exempt);
 	});
 
+	it("a wildcard npm does not read from the npmrc text exempts nothing", () => {
+		const overwritten = config(
+			"min-release-age=7",
+			"min-release-age-exclude=*",
+			"min-release-age-exclude=a",
+			"min-release-age-exclude[]=c",
+		);
+		assert.deepStrictEqual(NpmReleaseAge.fromConfig(overwritten).exclude, ["a", "c"]);
+		assert.isFalse(NpmReleaseAge.fromConfig(overwritten).admits("bar", daysAgo(1), now));
+		for (const value of ['"*,\\#x"', '"*\t"']) {
+			const quoted = NpmReleaseAge.fromConfig(config("min-release-age=7", `min-release-age-exclude=${value}`));
+			assert.isFalse(quoted.admits("bar", daysAgo(1), now), value);
+		}
+	});
+
 	it("a negated entry in npmrc text does not let another package past the wait", () => {
 		const age = NpmReleaseAge.fromConfig(config("min-release-age=7", "min-release-age-exclude=!foo"));
 		assert.deepStrictEqual(age.exclude, ["!foo"]);

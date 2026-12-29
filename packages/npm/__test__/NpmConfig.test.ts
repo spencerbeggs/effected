@@ -117,6 +117,33 @@ describe("NpmConfig without the npm_config_* layer", () => {
 	});
 });
 
+// The answers are npm 11.21.3's: `@npmcli/config` loaded over the same npmrc texts.
+describe("NpmConfig.list folds one source and shadows the ones below it, as npm does", () => {
+	it.each<readonly [label: string, sources: ReadonlyArray<string>, expected: ReadonlyArray<string>]>([
+		["scalar then scalar", ["k=*\nk=a"], ["a"]],
+		["scalar then array", ["k=a\nk[]=c"], ["a", "c"]],
+		["two scalars then array", ["k=*\nk=a\nk[]=c"], ["a", "c"]],
+		["array then scalar", ["k[]=a\nk=b"], ["a", "b"]],
+		["array then two scalars", ["k[]=a\nk=b\nk=c"], ["a", "b", "c"]],
+		["scalars around an array", ["k=*\nk=a\nk[]=b\nk=c"], ["a", "b", "c"]],
+		["project scalar over user array", ["k[]=*", "k=p"], ["p"]],
+		["project array over user scalar", ["k=*", "k[]=p"], ["p"]],
+		["project scalars and array over user", ["k=*\nk[]=u", "k=*\nk=p\nk[]=q"], ["p", "q"]],
+		["user only", ["k=*\nk=u\nk[]=v", "other=1"], ["u", "v"]],
+	])("%s", (_label, sources, expected) => {
+		const named = sources.map((text) => text.replaceAll(/^k/gm, "min-release-age-exclude"));
+		assert.deepStrictEqual(config(named).list("min-release-age-exclude"), expected);
+	});
+
+	it("keeps a password out of settings when an undecodable quoted URL keeps its quotes", () => {
+		const c = config(['registry="https://user:hunter2@host/\\#x"']);
+		assert.strictEqual(c.settings.registry, '"https://host/\\#x"');
+		assert.isFalse(JSON.stringify(c.settings).includes("hunter2"));
+		const key = config(['"//host/\\#x/:_authToken"=hunter2']);
+		assert.isFalse(JSON.stringify(key.settings).includes("hunter2"));
+	});
+});
+
 describe("NpmConfig array settings and key-side env holes", () => {
 	it("ignores key[]= array settings, as before", () => {
 		assert.strictEqual(config(["ca[]=x\nregistry=https://mirror.example/"]).registry, "https://mirror.example/");
