@@ -7,7 +7,6 @@
 import type { ScalarStyle } from "../../YamlNode.js";
 import { YamlScalar } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
-import { isDocumentStartDash, keyColumn } from "../line-breaks.js";
 import { trimWhite, trimWhiteEnd, trimWhiteStart } from "../white-space.js";
 import { registerAnchor } from "./anchors.js";
 import { rawCommentText } from "./comments.js";
@@ -180,8 +179,8 @@ function blockScalarHeaderComment(cst: CstNode): string | undefined {
 	return rawCommentText(header.slice(hash));
 }
 
-export function getScalarValue(node: CstNode, fullText?: string): string {
-	if (node.type === "block-scalar") return decodeBlockScalar(node.source, fullText, node.offset);
+export function getScalarValue(node: CstNode): string {
+	if (node.type === "block-scalar") return decodeBlockScalar(node.source, node.contentIndent);
 	const style = getScalarStyle(node);
 	if (style === "single-quoted") return decodeSingleQuoted(node.source);
 	if (style === "double-quoted") return decodeDoubleQuoted(node.source);
@@ -828,62 +827,10 @@ export function hasValueSepAfter(children: readonly CstNode[], startIdx: number)
 // ---------------------------------------------------------------------------
 
 /**
- * Scan backward in the full document text from a block scalar indicator's
- * position to find the parent context indentation level n. This handles:
- * - Same-line ":" (mapping value): n = key's column indent
- * - Same-line "-" (seq entry) or "?" (explicit key): n = column of the indicator
- * - Own-line (preceded by newline, tag, anchor): scan further back across
- *   lines to find the ":" or "-" that introduced this value
+ * The value of a block scalar from its raw source. `contentIndent` is the
+ * column its body starts at, which the lexer found; without one it has no body.
  */
-function findParentIndent(fullText: string, indicatorOffset: number): number {
-	let scanBack = indicatorOffset - 1;
-	// Skip whitespace on the same line
-	while (scanBack >= 0 && (fullText[scanBack] === " " || fullText[scanBack] === "\t")) {
-		scanBack--;
-	}
-	// If we hit ":", "-" or "?" on the same line, handle directly
-	if (scanBack >= 0 && fullText[scanBack] === ":") {
-		return keyColumn(fullText, scanBack);
-	}
-	if (scanBack >= 0 && (fullText[scanBack] === "-" || fullText[scanBack] === "?")) {
-		return isDocumentStartDash(fullText, scanBack) ? 0 : findColOnLine(fullText, scanBack);
-	}
-	// Block scalar is on its own line (after tag, anchor, or newline).
-	// Scan backward across lines to find the ":" or "-" that introduces
-	// this block scalar as a value.
-	while (scanBack >= 0) {
-		const ch = fullText[scanBack];
-		if (ch === ":") {
-			return keyColumn(fullText, scanBack);
-		}
-		if (ch === "-") {
-			// Check if this is a seq entry indicator (followed by space/newline)
-			const afterDash = scanBack + 1;
-			if (
-				afterDash >= fullText.length ||
-				fullText[afterDash] === " " ||
-				fullText[afterDash] === "\t" ||
-				fullText[afterDash] === "\n" ||
-				fullText[afterDash] === "\r"
-			) {
-				return isDocumentStartDash(fullText, scanBack) ? 0 : findColOnLine(fullText, scanBack);
-			}
-		}
-		scanBack--;
-	}
-	return 0;
-}
-
-/** Find the column of a character on its line. */
-function findColOnLine(text: string, pos: number): number {
-	let lineStart = pos;
-	while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
-		lineStart--;
-	}
-	return pos - lineStart;
-}
-
-function decodeBlockScalar(raw: string, fullText?: string, nodeOffset?: number): string {
+function decodeBlockScalar(raw: string, contentIndent: number | undefined): string {
 	const firstChar = raw.trimStart()[0];
 	const isFolded = firstChar === ">";
 	let i = raw.indexOf(firstChar === ">" ? ">" : "|");
@@ -891,7 +838,6 @@ function decodeBlockScalar(raw: string, fullText?: string, nodeOffset?: number):
 	i++;
 
 	let chomp: "clip" | "strip" | "keep" = "clip";
-	let explicitIndent = 0;
 
 	for (let hc = 0; hc < 2 && i < raw.length && raw[i] !== "\n" && raw[i] !== "\r"; hc++) {
 		const ch = raw[i];
@@ -902,7 +848,6 @@ function decodeBlockScalar(raw: string, fullText?: string, nodeOffset?: number):
 			chomp = "keep";
 			i++;
 		} else if (ch !== undefined && ch >= "1" && ch <= "9") {
-			explicitIndent = Number.parseInt(ch, 10);
 			i++;
 		} else {
 			break;
@@ -915,46 +860,7 @@ function decodeBlockScalar(raw: string, fullText?: string, nodeOffset?: number):
 		else i++;
 	}
 
-	// When an explicit indentation indicator is present (e.g., |2), the digit
-	// specifies additional spaces relative to the parent block indent n
-	// (YAML 1.2 §8.1.1.1). The raw CST source includes the full absolute
-	// indentation, so we need contentIndent = n + m. We compute n by scanning
-	// backward in the full text to find the parent context, using the same
-	// logic as the lexer's scanBlockScalar. When fullText/nodeOffset are not
-	// available, fall back to the explicit digit alone (works for top-level).
-	let contentIndent = explicitIndent;
-	let foundContent = explicitIndent > 0;
-	if (explicitIndent > 0 && fullText !== undefined && nodeOffset !== undefined) {
-		// Determine parent indent by scanning backward from the block scalar
-		// indicator in the full text, mirroring the lexer's approach.
-		// Scan backward past whitespace, newlines, tags, anchors, and comments
-		// to find the ":" or "-" that introduces this block scalar value.
-		const parentIndent = findParentIndent(fullText, nodeOffset);
-		contentIndent = parentIndent + explicitIndent;
-		foundContent = true;
-	} else if (contentIndent === 0) {
-		// Auto-detect from first non-empty line
-		let scanAhead = i;
-		while (scanAhead < raw.length) {
-			let spaces = 0;
-			while (scanAhead < raw.length && raw[scanAhead] === " ") {
-				spaces++;
-				scanAhead++;
-			}
-			if (scanAhead >= raw.length || raw[scanAhead] === "\n" || raw[scanAhead] === "\r") {
-				if (scanAhead < raw.length) {
-					scanAhead++;
-					if (raw[scanAhead - 1] === "\r" && scanAhead < raw.length && raw[scanAhead] === "\n") scanAhead++;
-				}
-				continue;
-			}
-			contentIndent = spaces;
-			foundContent = true;
-			break;
-		}
-	}
-
-	if (!foundContent) {
+	if (contentIndent === undefined) {
 		if (chomp === "keep") {
 			// Count all trailing empty/whitespace-only lines after the header
 			let count = 0;
@@ -1161,7 +1067,7 @@ export function makeScalar(cst: CstNode, state: ComposerState, meta?: NodeMeta):
 		// sets the indent itself, and a longer line of spaces is content.
 		validateBlockScalarLeadingEmpties(cst, state);
 	}
-	const rawValue = getScalarValue(cst, state.text);
+	const rawValue = getScalarValue(cst);
 	const value = resolveScalar(rawValue, style, meta?.tag, state);
 	const chomp = getBlockChomp(cst);
 	const blockIndent = getBlockIndent(cst);

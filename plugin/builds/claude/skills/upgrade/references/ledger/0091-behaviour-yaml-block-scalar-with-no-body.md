@@ -20,7 +20,7 @@ exclude: ["*.md"]
 
 - A `|` or `>` with nothing under it, or only blank lines, inside a list item or a nested mapping took the next entry as its text: `- a: |` and then `b: 1` at the column of `a` read as `[{ a: "b: 1\n" }]`. It reads as `[{ a: "", b: 1 }]` now. The entry was missing from the value and no error was reported.
 - With `|+` or `>+` each blank line under the header is one line break of the value, and the entry after them is read as an entry. With no indicator or with `-` the value is the empty string.
-- An indentation indicator behind a tag or an anchor in a list item (`- a: !!str |2`) counts from the column of the key. The body ran on into the next entry there.
+- An indentation indicator behind a tag, an anchor or a comment line (`- a: !!str |2`) counts from the column of the key. The body ran on into the next entry there, was refused, or read as the empty string when the anchor or the comment held a `-` or a `:`.
 - A line of tabs in place of a body is refused after `|+` and `>+`, as it was after `|`.
 - A block scalar with a body reads the same.
 - The search finds the code that reads YAML. Look in the files it reads for a header with nothing deeper under it: a value that was text is a mapping entry now, so a schema that failed on a missing key can pass, and one that accepted the text can fail. Indent the text deeper than the key where it was meant as the body.

@@ -306,6 +306,7 @@ function parseBlockScalar(state: ParserState): CstNode {
 		source,
 		offset: token.offset,
 		length: token.length,
+		...(token.contentIndent === undefined ? {} : { contentIndent: token.contentIndent }),
 	};
 }
 

@@ -33,6 +33,8 @@ export interface YamlScanner {
 	getTokenLine(): number;
 	/** Return the zero-based column of the current token start. */
 	getTokenColumn(): number;
+	/** The column the body of the current block scalar token starts at, or `undefined`. */
+	getTokenContentIndent(): number | undefined;
 	/** Return the current scanner position (next character to be scanned). */
 	getPosition(): number;
 	/**
@@ -937,7 +939,7 @@ export function createScanner(source: string): YamlScanner {
 			}
 		}
 
-		return makeToken("scalar", value, start, sLine, sCol, pos - start);
+		return { ...makeToken("scalar", value, start, sLine, sCol, pos - start), contentIndent };
 	}
 
 	function scanAnchor(): YamlToken {
@@ -1441,6 +1443,10 @@ export function createScanner(source: string): YamlScanner {
 		getTokenColumn(): number {
 			return state.currentToken === null ? 0 : state.currentToken.column;
 		},
+
+		getTokenContentIndent(): number | undefined {
+			return state.currentToken?.contentIndent;
+		},
 		getPosition(): number {
 			return pos;
 		},
@@ -1490,6 +1496,7 @@ export function lexAll(text: string): ReadonlyArray<YamlToken> {
 	const tokens: YamlToken[] = [];
 	let kind = scanner.scan();
 	while (kind !== null) {
+		const contentIndent = scanner.getTokenContentIndent();
 		tokens.push({
 			kind,
 			value: scanner.getTokenValue(),
@@ -1497,6 +1504,7 @@ export function lexAll(text: string): ReadonlyArray<YamlToken> {
 			length: scanner.getTokenLength(),
 			line: scanner.getTokenLine(),
 			column: scanner.getTokenColumn(),
+			...(contentIndent === undefined ? {} : { contentIndent }),
 		});
 		kind = scanner.scan();
 	}

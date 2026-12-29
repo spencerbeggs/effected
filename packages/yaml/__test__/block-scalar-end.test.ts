@@ -77,6 +77,20 @@ describe("the end of a block scalar with no body", () => {
 		}
 	});
 
+	it("counts an indicator from the key past an anchor, a tag and a comment, whatever they hold", () => {
+		for (const between of [
+			"&a- ",
+			"&a: ",
+			"!x:y- ",
+			"# - y\n      ",
+			"# u: v\n      ",
+			"!!str\n      # - u: v\n      ",
+		]) {
+			const text = `k:\n  - a: ${between}|2\n         p\n        q\n    b: 1\n`;
+			assert.deepStrictEqual(read(text), { k: [{ a: "   p\n  q\n", b: 1 }] }, JSON.stringify(text));
+		}
+	});
+
 	it("does not end a body that is deeper than the collection", () => {
 		assert.deepStrictEqual(read("- a: |+\n\n   p\n\n  b: 1\n"), [{ a: "\np\n\n", b: 1 }]);
 		assert.deepStrictEqual(read("- |\n b: 1\n"), ["b: 1\n"]);
