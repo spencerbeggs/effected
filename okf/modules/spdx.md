@@ -8,10 +8,10 @@ resource: ../../packages/spdx
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:24:10Z
+  at: 2026-12-29T15:03:58Z
 x-okfit-integrity:
   generated:
-    body: e40f555a0e2a8264
+    body: bb2e05099f3d1b39
 ---
 
 # @effected/spdx
@@ -79,7 +79,7 @@ concept it describes.
 
 The string-parsing constructors are `parse` (Effect) and `parseResult`
 (Result) — not `make`, which `Schema.Class` already owns. An `of(...)`
-construct-from-parts helper mirrors `SemVer.of`, and static predicates
+helper constructs from parts, and static predicates
 answer catalog and grammar questions without constructing anything. Parsing
 checks an id against the static catalog or against the `LicenseRef-` /
 `DocumentRef-` pattern.

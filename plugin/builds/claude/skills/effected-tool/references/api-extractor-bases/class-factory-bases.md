@@ -109,21 +109,21 @@ An unexported interface passed as a *type argument* to the factory —
 ```ts
 import { Context } from "effect"
 
-interface VersionCacheShape {
+interface Shape {
   readonly current: string
 } // NOT exported from index.ts
 
-export class VersionCache extends Context.Service<VersionCache, VersionCacheShape>()(
+export class VersionCache extends Context.Service<VersionCache, Shape>()(
  "@effected/semver/VersionCache",
 ) {}
 ```
 
-— leaks as a plain `ae-forgotten-export` on **`VersionCacheShape`**, whose symbol
+— leaks as a plain `ae-forgotten-export` on **`Shape`**, whose symbol
 name has no `_base` suffix, so `pattern: "_base"` does not match it. The build
 reports one warning, `ciFatal: true`, while the `suppressed` bucket is unchanged
 and every entry in it still ends in `_base`:
 
-> `The symbol "VersionCacheShape" needs to be exported by the entry point index.d.ts`
+> `The symbol "Shape" needs to be exported by the entry point index.d.ts`
 
 The fix is to **export the shape type** from the entrypoint (it is genuinely part
 of the API — it is the service's contract), not to widen the suppression. A

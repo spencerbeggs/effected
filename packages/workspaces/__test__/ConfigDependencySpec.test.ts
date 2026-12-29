@@ -6,7 +6,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { IntegrityHash, SriIntegrityHash } from "@effected/npm";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import { Effect, Option, Result, Schema } from "effect";
 import { ConfigDependencySpec, InvalidConfigDependencySpecError } from "../src/ConfigDependencySpec.js";
 import { lookupPnpmfiles } from "../src/internal/configDependencyResolution.js";
@@ -129,7 +129,7 @@ describe("ConfigDependencySpec.FromString", () => {
 describe("ConfigDependencySpec construction", () => {
 	it("rejects a version carrying build metadata, which the grammar cannot encode", () => {
 		assert.throws(() =>
-			ConfigDependencySpec.make({ version: SemVer.of(1, 2, 3, [], ["build"]), integrity: Option.none() }),
+			ConfigDependencySpec.make({ version: SemVer.make(1, 2, 3, [], ["build"]), integrity: Option.none() }),
 		);
 	});
 });

@@ -99,8 +99,8 @@ these before inventing a local convention.
   when it is bound to the class, because it needs `this` or the class's own
   identity. Never give a static the same name as an instance method: API
   Extractor cannot resolve a `{@link}` to either.
-- **Service shape interfaces are `<Concept>Shape`** (`VersionCacheShape`,
-  `ConfigFileShape<A>`). **Options records are `<Concept>Options`**, all
+- **A service's shape interface is `Shape` in its module** (`VersionCache.Shape`),
+  and `<Concept>Shape` where the package exports flat names (`ConfigFileShape<A>`). **Options records are `<Concept>Options`**, all
   fields `readonly`, non-obvious defaults documented per field.
 - **Errors are `<Concept><FailureNoun>Error`** — never `Exception`, never
   `Failure`. Structured code fields get a parallel `<Concept><Stage>ErrorCode`

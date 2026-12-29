@@ -50,7 +50,7 @@ const program = Effect.gen(function* () {
   const version = yield* SemVer.parse("1.2.3")
   return version.minor
 })
-// => Effect<number, InvalidVersionError>; runs to 2
+// => Effect<number, SemVer.InvalidVersionError>; runs to 2
 ```
 
 ## Export from the declaring module

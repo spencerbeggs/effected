@@ -4,7 +4,7 @@
 // per way a manifest or a request could name a file outside the package.
 
 import { assert, describe, it } from "@effect/vitest";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import { Effect, Option, Result } from "effect";
 import type { PackageExportsManifest, PackageExportsOptions, PackageTypesOptions } from "../src/index.js";
 import { PackageExports } from "../src/index.js";

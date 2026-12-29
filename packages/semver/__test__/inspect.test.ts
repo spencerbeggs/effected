@@ -2,7 +2,8 @@ import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import * as Comparator from "../src/Comparator.js";
-import { Range, SemVer } from "../src/index.js";
+import * as Range from "../src/Range.js";
+import * as SemVer from "../src/SemVer.js";
 import * as VersionSpecifier from "../src/VersionSpecifier.js";
 
 const values = [

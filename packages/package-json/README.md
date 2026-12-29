@@ -310,7 +310,7 @@ Every failure is a `Schema.TaggedError` routed with `Effect.catchTag`. Causes ar
 | `InvalidDependencySpecifierError` | A string is not a recognized dependency specifier. Raised by `DependencySpecifier.decode`. |
 | `UnresolvedEntryPointError` | No entry point could be resolved from a manifest. Returned in a `Result` by `resolveEntryPoint`, never raised, with `reason` telling `noConditionMatched`, `noRootExport` and `unsupportedExportsForm` apart. |
 
-`Package.setVersion` fails with `InvalidVersionError` from `@effected/semver`, which is where the version grammar lives.
+`Package.setVersion` fails with `SemVer.InvalidVersionError` from `@effected/semver`, which is where the version grammar lives.
 
 ## Features
 

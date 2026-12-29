@@ -1,5 +1,4 @@
-import type { InvalidVersionError } from "@effected/semver";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import type { WorkspacePackage } from "@effected/workspaces";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -60,18 +59,20 @@ export class BreakingFloor extends Schema.Class<BreakingFloor>("BreakingFloor")(
 	causes: Schema.Array(FloorCause),
 }) {}
 
-const parse = (version: string): SemVer | undefined => Result.getOrUndefined(SemVer.parseResult(cleanVersion(version)));
+const parse = (version: string): SemVer.SemVer | undefined =>
+	Result.getOrUndefined(SemVer.parseResult(cleanVersion(version)));
 
 /**
  * The caret line a version sits on: `1` for `1.4.2`, `0.4` for `0.4.2`,
  * `0.0.4` for `0.0.4`. Two versions on one line are caret-compatible, so a
  * release that changes the line is breaking.
  */
-const line = (version: SemVer): string =>
+const line = (version: SemVer.SemVer): string =>
 	version.major > 0 ? `${version.major}` : version.minor > 0 ? `0.${version.minor}` : `0.0.${version.patch}`;
 
 /** The smallest bump that leaves `version`'s caret line. */
-const leaveLine = (version: SemVer): BumpType => (version.major > 0 ? "major" : version.minor > 0 ? "minor" : "patch");
+const leaveLine = (version: SemVer.SemVer): BumpType =>
+	version.major > 0 ? "major" : version.minor > 0 ? "minor" : "patch";
 
 /**
  * The range `pnpm publish` writes for a specifier as `changeset version`
@@ -96,7 +97,10 @@ export const computeBreakingFloors = (
 	plan: EditsPlan,
 	packages: ReadonlyArray<WorkspacePackage>,
 	config: ChangesetConfig,
-): Result.Result<ReadonlyArray<BreakingFloor>, MissingPackageError | InvalidVersionError | AmbiguousPackageError> => {
+): Result.Result<
+	ReadonlyArray<BreakingFloor>,
+	MissingPackageError | SemVer.InvalidVersionError | AmbiguousPackageError
+> => {
 	// Every range as `changeset version` writes it: a range the new version
 	// leaves is rewritten, and so is a held one unless the config holds peers.
 	const edits = computeEdits(plan, { packages, config });

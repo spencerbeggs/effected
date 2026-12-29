@@ -47,13 +47,14 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the eighteen one-member consumers, each with a number per bundler", () => {
+	it("cover the nineteen one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
 				"@effected/files AtomicFile.write",
 				"@effected/files/AtomicFile write",
-				"@effected/semver SemVer",
+				"@effected/semver SemVer.parse",
+				"@effected/semver/SemVer parse",
 				"@effected/jsonc Jsonc.parse",
 				"@effected/glob GlobPattern.compile",
 				"@effected/manifest BundleManifest.decode",
@@ -101,7 +102,7 @@ describe("a budget the gate must judge", () => {
 		const absent = { ...semver, marker: "effected.semver.NoSuchMember" };
 		const [failure, ...rest] = budgetFailures(absent, await run(absent));
 		assert.deepStrictEqual(rest, []);
-		assert.include(failure, "@effected/semver SemVer");
+		assert.include(failure, "@effected/semver SemVer.parse");
 		assert.include(failure, "effected.semver.NoSuchMember");
 		assert.include(failure, "under rolldown and esbuild");
 	});
@@ -127,7 +128,7 @@ describe("a budget the gate must judge", () => {
 			budgetFailures(listed, await run(listed)),
 			BUNDLERS.map(
 				(bundler) =>
-					`@effected/semver SemVer  ${bundler}  contains "effected.semver.SemVer.parse", which the member does not use`,
+					`@effected/semver SemVer.parse  ${bundler}  contains "effected.semver.SemVer.parse", which the member does not use`,
 			),
 		);
 	});
@@ -177,7 +178,8 @@ describe("a budget the gate must judge", () => {
 		const others: Readonly<Record<string, string>> = {
 			"@effected/files": "OpenFile",
 			"@effected/files/AtomicFile": "readFileStringOption",
-			"@effected/semver": "EmptyCacheError",
+			"@effected/semver": "VersionCache.EmptyCacheError",
+			"@effected/semver/SemVer": "InvalidVersionError",
 			"@effected/jsonc": "JsoncRange",
 			"@effected/glob": "WildcardOptions",
 			"@effected/manifest": "BundleManifest.isKnownRegistryType",
@@ -398,13 +400,16 @@ describe("pnpm bundle:budgets --write", () => {
 	});
 
 	it("refuses to write when a marker is absent, since the size is not the member's", () => {
-		assert.throws(() => rewriteBudgets([semver], [at(10, ["esbuild"])]), /@effected\/semver SemVer.*under esbuild/);
+		assert.throws(
+			() => rewriteBudgets([semver], [at(10, ["esbuild"])]),
+			/@effected\/semver SemVer\.parse.*under esbuild/,
+		);
 	});
 
 	it("refuses to write when a bundle holds an absent marker", () => {
 		assert.throws(
 			() => rewriteBudgets([semver], [at(10, [], [{ bundler: "esbuild", marker: "effected.semver.Range.parse" }])]),
-			/@effected\/semver SemVer {2}esbuild {2}contains "effected\.semver\.Range\.parse"/,
+			/@effected\/semver SemVer\.parse {2}esbuild {2}contains "effected\.semver\.Range\.parse"/,
 		);
 	});
 

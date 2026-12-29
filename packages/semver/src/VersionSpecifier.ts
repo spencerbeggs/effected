@@ -6,7 +6,7 @@ import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { formatVersion } from "./internal/grammar.js";
 import { inspectAsString } from "./internal/inspect.js";
-import { SemVer } from "./SemVer.js";
+import * as SemVer from "./SemVer.js";
 
 /**
  * Indicates that a string is not exactly one operator followed by one
@@ -53,7 +53,7 @@ const OPERATORS = [">=", "<=", "^", "~", ">", "<", "="] as const;
  *
  * const parsed = VersionSpecifier.parseResult("^1.2.3");
  * if (Result.isSuccess(parsed)) {
- *   console.log(parsed.success.withVersion(SemVer.of(2, 0, 0)).toString());
+ *   console.log(parsed.success.withVersion(SemVer.make(2, 0, 0)).toString());
  *   // => "^2.0.0"
  * }
  * ```
@@ -65,11 +65,11 @@ export class VersionSpecifier extends /* @__PURE__ */ inspectAsString(
 		/** The operator as written; `""` means a bare version. */
 		operator: Schema.Literals(["", "^", "~", ">=", ">", "<=", "<", "="]),
 		/** The one version the operator applies to. */
-		version: SemVer,
+		version: SemVer.SemVer,
 	}),
 ) {
 	/** A specifier with the same operator and a different version. */
-	withVersion(next: SemVer): VersionSpecifier {
+	withVersion(next: SemVer.SemVer): VersionSpecifier {
 		return VersionSpecifier.make({ operator: this.operator, version: next });
 	}
 

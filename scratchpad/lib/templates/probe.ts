@@ -8,7 +8,7 @@
  */
 
 import { createRequire } from "node:module";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import { Effect } from "effect";
 
 // Precondition: print the resolved effect version. A probe that measured the

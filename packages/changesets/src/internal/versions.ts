@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { GlobPattern } from "@effected/glob";
-import type { ComparatorSet } from "@effected/semver";
-import { Range, SemVer } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
+import * as SemVer from "@effected/semver/SemVer";
 import type { WorkspacePackage } from "@effected/workspaces";
 import * as Result from "effect/Result";
 import type { BumpType, ReleaseType } from "../BumpType.js";
@@ -37,7 +37,7 @@ export const WORKSPACE = /^workspace:/;
 const withoutV = (specifier: string): string => specifier.replace(/(^|[\s^~<>=])v(?=\d)/g, "$1");
 
 /** A range, also as node-semver reads a `v` before a version in one. */
-export const parseRange = (specifier: string): Range | undefined => {
+export const parseRange = (specifier: string): Range.Range | undefined => {
 	if (specifier.includes(":")) return undefined;
 	const parsed = Range.parseResult(specifier);
 	if (Result.isSuccess(parsed)) return parsed.success;
@@ -45,7 +45,7 @@ export const parseRange = (specifier: string): Range | undefined => {
 };
 
 /** A range's comparator sets as node-semver's `Range#set` holds them, the same `v` read as {@link parseRange}. */
-export const writtenSets = (specifier: string): ReadonlyArray<ComparatorSet> | undefined => {
+export const writtenSets = (specifier: string): ReadonlyArray<Range.ComparatorSet> | undefined => {
 	if (specifier.includes(":")) return undefined;
 	const parsed = Range.writtenSetsResult(specifier);
 	if (Result.isSuccess(parsed)) return parsed.success;
@@ -59,10 +59,10 @@ export const satisfies = (version: string, specifier: string): boolean => {
 };
 
 /**
- * `semver.inc`'s rule, which `SemVerBump` deliberately does not follow: a bump
+ * `semver.inc`'s rule, which `SemVer.Bump` deliberately does not follow: a bump
  * a prerelease is already heading for completes it rather than incrementing.
  */
-export const increment = (version: SemVer, type: BumpType): SemVer => {
+export const increment = (version: SemVer.SemVer, type: BumpType): SemVer.SemVer => {
 	const completes =
 		version.prerelease.length > 0 &&
 		(type === "patch" || (version.patch === 0 && (type === "minor" || version.minor === 0)));

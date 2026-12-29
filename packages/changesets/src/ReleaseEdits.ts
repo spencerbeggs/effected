@@ -1,6 +1,6 @@
 import { posix } from "node:path";
-import type { ComparatorSet } from "@effected/semver";
-import { InvalidVersionError, SemVer } from "@effected/semver";
+import type * as Range from "@effected/semver/Range";
+import * as SemVer from "@effected/semver/SemVer";
 import type { WorkspacePackage } from "@effected/workspaces";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -121,7 +121,7 @@ export interface EditsPlan {
 }
 
 class Halt {
-	constructor(readonly failure: MissingPackageError | InvalidVersionError) {}
+	constructor(readonly failure: MissingPackageError | SemVer.InvalidVersionError) {}
 }
 
 const unsafeOption = (config: ChangesetConfig, key: string): unknown => {
@@ -158,11 +158,11 @@ const rangePrefix = (range: string): string =>
  */
 const newRange = (
 	written: string,
-	sets: ReadonlyArray<ComparatorSet>,
+	sets: ReadonlyArray<Range.ComparatorSet>,
 	newVersion: string,
 	type: ReleaseType,
 ): string => {
-	const comparators = sets.length === 1 ? (sets[0] as ComparatorSet) : [];
+	const comparators = sets.length === 1 ? (sets[0] as Range.ComparatorSet) : [];
 	if (comparators.length === 2 && written.includes(">") && written.includes("<")) {
 		const lower = comparators.find((c) => c.operator.startsWith(">"));
 		const upper = comparators.find((c) => c.operator.startsWith("<"));
@@ -170,7 +170,8 @@ const newRange = (
 			let bound = upper.toString();
 			if (!satisfies(newVersion, bound)) {
 				const parsed = Result.getOrUndefined(SemVer.parseResult(cleanVersion(newVersion)));
-				if (parsed === undefined || type === "none") throw new Halt(new InvalidVersionError({ input: newVersion }));
+				if (parsed === undefined || type === "none")
+					throw new Halt(new SemVer.InvalidVersionError({ input: newVersion }));
 				bound = `<${increment(parsed, type).toString()}`;
 			}
 			return comparators[0] === lower ? `>=${newVersion} ${bound}` : `${bound} >=${newVersion}`;
@@ -223,7 +224,7 @@ const rangeEdits = (
 export const computeEdits = (
 	plan: EditsPlan,
 	input: { readonly packages: ReadonlyArray<WorkspacePackage>; readonly config: ChangesetConfig },
-): Result.Result<ReleaseEdits, MissingPackageError | InvalidVersionError | AmbiguousPackageError> => {
+): Result.Result<ReleaseEdits, MissingPackageError | SemVer.InvalidVersionError | AmbiguousPackageError> => {
 	const twins = twinReleases(plan.releases);
 	if (twins !== undefined) return Result.fail(twins);
 	try {

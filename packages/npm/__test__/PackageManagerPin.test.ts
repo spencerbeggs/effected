@@ -7,7 +7,7 @@
 // directions of that rule get their own tests.
 
 import { assert, describe, it } from "@effect/vitest";
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import { Effect, Result, Schema } from "effect";
 import type { PackageManagerPinName } from "../src/index.js";
 import { InvalidPackageManagerPinError, PackageManagerPin } from "../src/index.js";
@@ -97,9 +97,9 @@ describe("the +-split rule", () => {
 		// The grammar cannot express build metadata in the version position, so a
 		// directly-constructed one would encode to a string that re-parses
 		// differently. Construction is a defect (bad wiring, not bad input).
-		assert.throws(() => PackageManagerPin.make({ name: "pnpm", version: SemVer.of(1, 2, 3, [], ["sha"]) }));
+		assert.throws(() => PackageManagerPin.make({ name: "pnpm", version: SemVer.make(1, 2, 3, [], ["sha"]) }));
 		// The control: the same construction without build metadata succeeds.
-		const pin = PackageManagerPin.make({ name: "pnpm", version: SemVer.of(1, 2, 3) });
+		const pin = PackageManagerPin.make({ name: "pnpm", version: SemVer.make(1, 2, 3) });
 		assert.strictEqual(pin.toString(), "pnpm@1.2.3");
 	});
 });

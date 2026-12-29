@@ -1,4 +1,4 @@
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -40,7 +40,7 @@ export class SemverTag extends Schema.Class<SemverTag>("SemverTag")({
 	/** The commit sha. */
 	sha: Schema.String,
 	/** The version read out of the name. */
-	version: SemVer,
+	version: SemVer.SemVer,
 }) {}
 
 /**

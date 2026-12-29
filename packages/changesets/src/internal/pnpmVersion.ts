@@ -3,12 +3,13 @@
  * prerelease identifier as a safe integer and refuses a larger one, while pnpm
  * counts a lane in a `u64` (`next_prerelease_number`, plan/versions.rs:144) and
  * reads digits past that as a word. So the identifiers live here, a numeric one
- * as a `bigint`, beside a {@link SemVer} for everything else.
+ * as a `bigint`, beside a {@link SemVer.SemVer} for everything else.
  *
  * @internal
  */
 
-import { Range, SemVer } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
+import * as SemVer from "@effected/semver/SemVer";
 import * as Result from "effect/Result";
 import { parseRange } from "./versions.js";
 
@@ -65,7 +66,7 @@ export const comparePnpmVersions = (a: PnpmVersion, b: PnpmVersion): number => {
 
 /**
  * `DependentEdge::accepts`, plan/indices.rs:71: a range or version that does not
- * parse accepts nothing. Counters {@link SemVer} cannot hold are replaced, in
+ * parse accepts nothing. Counters {@link SemVer.SemVer} cannot hold are replaced, in
  * both texts at once, by the largest safe integers in the same order, which is
  * all a range reads of a prerelease number.
  */

@@ -1,4 +1,4 @@
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -105,7 +105,7 @@ export type SchemaVersion = typeof SchemaVersion.Type;
 
 // A validated label may have fewer than three components; ordering pads the
 // missing ones to zero so `1`, `1.0` and `1.0.0` compare equal.
-const orderingKey = (label: SchemaVersion): SemVer => {
+const orderingKey = (label: SchemaVersion): SemVer.SemVer => {
 	const parts = split(label);
 	const result = parts === undefined ? undefined : SemVer.parseResult(padded(parts));
 	if (result === undefined || Result.isFailure(result)) {
@@ -127,7 +127,7 @@ const orderingKey = (label: SchemaVersion): SemVer => {
 // past the ceiling fails its schema with a bare "Schema validation failed" that
 // names neither the label nor the limit. Re-throw the module's own invariant
 // instead, so the label that ran out of room is visible in the message.
-const bumpNext = (current: SchemaVersion, parsed: SemVer, components: 1 | 2 | 3): string => {
+const bumpNext = (current: SchemaVersion, parsed: SemVer.SemVer, components: 1 | 2 | 3): string => {
 	try {
 		const bumped = components === 1 ? parsed.bump.major() : parsed.bump.minor();
 		const full = [bumped.major, bumped.minor, bumped.patch];

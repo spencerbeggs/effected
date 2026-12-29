@@ -1,7 +1,7 @@
 // Resolving Deno versions.
 
-import type { InvalidRangeError } from "@effected/semver";
-import { SemVer } from "@effected/semver";
+import type * as Range from "@effected/semver/Range";
+import * as SemVer from "@effected/semver/SemVer";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
@@ -27,7 +27,7 @@ import { Increments } from "./ResolvedVersions.js";
  */
 export class DenoRelease extends Schema.Class<DenoRelease>("DenoRelease")({
 	/** The released version. */
-	version: SemVer,
+	version: SemVer.SemVer,
 	/** When it was published. */
 	date: Schema.DateTimeUtc,
 }) {}
@@ -84,7 +84,7 @@ export class DenoResolver extends Context.Service<
 			options?: DenoResolverOptions,
 		) => Effect.Effect<
 			ResolvedVersions,
-			InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
+			Range.InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
 		>;
 	}
 >()("@effected/runtimes/DenoResolver") {

@@ -1,27 +1,27 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { SemVer } from "../src/index.js";
+import * as SemVer from "../src/SemVer.js";
 import * as VersionDiff from "../src/VersionDiff.js";
 
 describe("VersionDiff", () => {
 	describe("between", () => {
 		it("classifies by the highest-precedence differing field", () => {
-			assert.strictEqual(VersionDiff.between(SemVer.of(1, 2, 3), SemVer.of(2, 0, 0)).type, "major");
-			assert.strictEqual(VersionDiff.between(SemVer.of(1, 2, 3), SemVer.of(1, 3, 0)).type, "minor");
-			assert.strictEqual(VersionDiff.between(SemVer.of(1, 2, 3), SemVer.of(1, 2, 4)).type, "patch");
+			assert.strictEqual(VersionDiff.between(SemVer.make(1, 2, 3), SemVer.make(2, 0, 0)).type, "major");
+			assert.strictEqual(VersionDiff.between(SemVer.make(1, 2, 3), SemVer.make(1, 3, 0)).type, "minor");
+			assert.strictEqual(VersionDiff.between(SemVer.make(1, 2, 3), SemVer.make(1, 2, 4)).type, "patch");
 			assert.strictEqual(
-				VersionDiff.between(SemVer.of(1, 2, 3, ["alpha"]), SemVer.of(1, 2, 3, ["beta"])).type,
+				VersionDiff.between(SemVer.make(1, 2, 3, ["alpha"]), SemVer.make(1, 2, 3, ["beta"])).type,
 				"prerelease",
 			);
 			assert.strictEqual(
-				VersionDiff.between(SemVer.of(1, 2, 3, [], ["a"]), SemVer.of(1, 2, 3, [], ["b"])).type,
+				VersionDiff.between(SemVer.make(1, 2, 3, [], ["a"]), SemVer.make(1, 2, 3, [], ["b"])).type,
 				"build",
 			);
-			assert.strictEqual(VersionDiff.between(SemVer.of(1, 2, 3), SemVer.of(1, 2, 3)).type, "none");
+			assert.strictEqual(VersionDiff.between(SemVer.make(1, 2, 3), SemVer.make(1, 2, 3)).type, "none");
 		});
 
 		it("carries signed numeric deltas and the original versions", () => {
-			const diff = VersionDiff.between(SemVer.of(2, 5, 1), SemVer.of(1, 0, 0));
+			const diff = VersionDiff.between(SemVer.make(2, 5, 1), SemVer.make(1, 0, 0));
 			assert.strictEqual(diff.major, -1);
 			assert.strictEqual(diff.minor, -5);
 			assert.strictEqual(diff.patch, -1);
@@ -33,12 +33,12 @@ describe("VersionDiff", () => {
 	describe("schema", () => {
 		it.effect("round-trips through its encoded form with the tag preserved", () =>
 			Effect.gen(function* () {
-				const diff = VersionDiff.between(SemVer.of(1, 0, 0), SemVer.of(2, 0, 0));
+				const diff = VersionDiff.between(SemVer.make(1, 0, 0), SemVer.make(2, 0, 0));
 				const encoded = yield* Schema.encodeUnknownEffect(VersionDiff.VersionDiff)(diff);
 				const decoded = yield* Schema.decodeUnknownEffect(VersionDiff.VersionDiff)(encoded);
 				assert.strictEqual(decoded._tag, "VersionDiff");
 				assert.strictEqual(decoded.type, "major");
-				assert.instanceOf(decoded.from, SemVer);
+				assert.instanceOf(decoded.from, SemVer.SemVer);
 			}),
 		);
 	});
@@ -46,7 +46,7 @@ describe("VersionDiff", () => {
 	describe("toString", () => {
 		it("prints a readable summary", () => {
 			assert.strictEqual(
-				VersionDiff.between(SemVer.of(1, 2, 3), SemVer.of(2, 0, 0)).toString(),
+				VersionDiff.between(SemVer.make(1, 2, 3), SemVer.make(2, 0, 0)).toString(),
 				"major (1.2.3 → 2.0.0)",
 			);
 		});

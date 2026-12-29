@@ -1,4 +1,4 @@
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
@@ -272,14 +272,14 @@ const ruled: ReadonlySet<string> = new Set(RULES.map(([setting]) => setting));
 const REMOVED_ONLY = REMOVED_IN_13.filter((setting) => !ruled.has(setting));
 
 /** The first pnpm that reads `setting`'s successor, when `target` is older than it. */
-const tooOldFor = (setting: string, target: PnpmMajor | SemVer): string | undefined => {
+const tooOldFor = (setting: string, target: PnpmMajor | SemVer.SemVer): string | undefined => {
 	if (typeof target === "number") return undefined;
 	const since = Option.getOrUndefined(Option.flatMap(deprecationOf(setting), (found) => found.successorSince));
 	return since === undefined || target.gte(Result.getOrThrow(SemVer.parseResult(since))) ? undefined : since;
 };
 
 /** `PnpmSettingsCatalog.convertDeprecated`. */
-export const convertDeprecated = (settings: Settings, target: PnpmMajor | SemVer): PnpmSettingsConversion => {
+export const convertDeprecated = (settings: Settings, target: PnpmMajor | SemVer.SemVer): PnpmSettingsConversion => {
 	const major: PnpmMajor = typeof target === "number" ? target : target.major >= 13 ? 13 : 12;
 	let current: Settings = { ...settings };
 	const converted: Array<PnpmSettingConversion> = [];

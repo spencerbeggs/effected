@@ -15,8 +15,8 @@ TS2417: Class static side 'typeof Version' incorrectly extends base class static
 
 There is no overload escape: `make` belongs to the base. The answer is a
 **pair** of module functions beside the class — the sync `Result` primitive plus
-the `Effect` form defined in terms of it (the published kit's `SemVer`, `Range`
-and `Lockfile` expose the same pair as statics, so call them on the class):
+the `Effect` form defined in terms of it (the published kit's `SemVer` and
+`Range` modules have this pair, and `Lockfile` exposes it as statics of the class):
 
 ```ts
 export class SemVer extends Schema.Class<SemVer>("SemVer")({ /* fields */ }) {}

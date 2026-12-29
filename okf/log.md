@@ -46,6 +46,8 @@
 * Added Converting five foundation packages moved no span, gave both bundlers a similar bundle from a module subpath, and needed a fix round in four of them
 * Updated One name per concept across the kit
 * Updated @effected/http
+* Updated @effected/spdx
+* Updated semver
 
 ## 2026-12-28
 

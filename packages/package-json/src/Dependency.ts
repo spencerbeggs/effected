@@ -6,7 +6,7 @@
 
 import type { DependencyProtocol } from "@effected/npm";
 import { DependencyKind, DependencySpecifier } from "@effected/npm";
-import type { Range } from "@effected/semver";
+import type * as Range from "@effected/semver/Range";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -32,7 +32,7 @@ export class Dependency extends Schema.Class<Dependency>("Dependency")({
 		return this.specifier.length === 0 ? Option.none() : Option.some(DependencySpecifier.protocolOf(this.specifier));
 	}
 	/** Parse the specifier as a semver `Range`, `None` when it is not a range. */
-	get range(): Option.Option<Range> {
+	get range(): Option.Option<Range.Range> {
 		return DependencySpecifier.parseRange(this.specifier);
 	}
 	/** Whether the specifier points to a local path. */

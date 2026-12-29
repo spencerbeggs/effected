@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Result, Schema } from "effect";
-import { SemVer } from "../src/index.js";
+import * as SemVer from "../src/SemVer.js";
 import * as VersionSpecifier from "../src/VersionSpecifier.js";
 
 const OPERATORS = ["", "^", "~", ">=", ">", "<=", "<", "="] as const;
@@ -78,8 +78,8 @@ describe("VersionSpecifier", () => {
 
 	describe("withVersion", () => {
 		it("keeps the operator and swaps the version", () => {
-			const spec = VersionSpecifier.VersionSpecifier.make({ operator: "^", version: SemVer.of(1, 2, 3) });
-			assert.strictEqual(spec.withVersion(SemVer.of(2, 0, 0)).toString(), "^2.0.0");
+			const spec = VersionSpecifier.VersionSpecifier.make({ operator: "^", version: SemVer.make(1, 2, 3) });
+			assert.strictEqual(spec.withVersion(SemVer.make(2, 0, 0)).toString(), "^2.0.0");
 		});
 	});
 

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Result, Schema } from "effect";
 import * as Comparator from "../src/Comparator.js";
-import { SemVer } from "../src/index.js";
+import * as SemVer from "../src/SemVer.js";
 
 describe("Comparator", () => {
 	describe("parse", () => {

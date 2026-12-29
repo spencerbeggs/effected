@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { InvalidRangeError } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
 import { DateTime, Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { FreshnessError, NoMatchingVersionError, NodeResolver, UnresolvableDefaultError } from "../src/index.js";
@@ -39,7 +39,7 @@ describe("NodeResolver", () => {
 			// v3 caught this and returned an empty array, so a typo in a range reached
 			// the user as "no versions found" — the one message guaranteed to mislead.
 			const error = yield* Effect.flip(resolve({ range: "not a range", date: NOW }));
-			assert.instanceOf(error, InvalidRangeError);
+			assert.instanceOf(error, Range.InvalidRangeError);
 		}),
 	);
 
@@ -124,7 +124,7 @@ describe("NodeResolver", () => {
 	it.effect("an invalid default range is surfaced, not swallowed", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(resolve({ range: "*", defaultVersion: "!!!", date: NOW }));
-			assert.instanceOf(error, InvalidRangeError);
+			assert.instanceOf(error, Range.InvalidRangeError);
 		}),
 	);
 

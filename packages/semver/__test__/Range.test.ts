@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Option, Result, Schema } from "effect";
-import { InvalidRangeError, Range, SemVer, UnsatisfiableConstraintError } from "../src/index.js";
+import * as Range from "../src/Range.js";
+import * as SemVer from "../src/SemVer.js";
 
 describe("Range", () => {
 	describe("parse", () => {
@@ -36,7 +37,7 @@ describe("Range", () => {
 		it.effect("fails with InvalidRangeError carrying input and position", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Range.parse("~>1.0.0"));
-				assert.instanceOf(error, InvalidRangeError);
+				assert.instanceOf(error, Range.InvalidRangeError);
 				assert.strictEqual(error._tag, "InvalidRangeError");
 				assert.strictEqual(error.input, "~>1.0.0");
 				assert.isNumber(error.position);
@@ -48,7 +49,7 @@ describe("Range", () => {
 		it.effect("decodes and encodes canonically", () =>
 			Effect.gen(function* () {
 				const range = yield* Schema.decodeUnknownEffect(Range.FromString)("^1.0.0 || 2.x");
-				assert.instanceOf(range, Range);
+				assert.instanceOf(range, Range.Range);
 				const encoded = yield* Schema.encodeUnknownEffect(Range.FromString)(range);
 				const reparsed = yield* Schema.decodeUnknownEffect(Range.FromString)(encoded);
 				assert.strictEqual(reparsed.toString(), range.toString());
@@ -57,12 +58,12 @@ describe("Range", () => {
 	});
 
 	describe("test and filter", () => {
-		it.effect("matches instance and static forms identically", () =>
+		it.effect("matches the instance method and the module function identically", () =>
 			Effect.gen(function* () {
 				const range = yield* Range.parse("^1.0.0");
 				const versions = yield* Effect.all(["0.9.0", "1.0.0", "1.9.9", "2.0.0"].map((s) => SemVer.parse(s)));
 				assert.deepStrictEqual(range.filter(versions).map(String), ["1.0.0", "1.9.9"]);
-				assert.isFalse(Object.hasOwn(Range, "filter"), "Range.filter static reintroduced");
+				assert.notProperty(Range, "filter");
 				assert.isTrue(Range.satisfies(yield* SemVer.parse("1.5.0"), range));
 				assert.isTrue(Range.satisfies(range)(yield* SemVer.parse("1.5.0")));
 			}),
@@ -140,17 +141,19 @@ describe("Range", () => {
 				const strict = yield* Range.parse(">=1.2.0-0 <2.0.0-0");
 				assert.strictEqual(loose.toString(), strict.toString());
 				assert.isFalse(Equal.equals(loose, strict));
-				assert.isTrue(Equal.equals(Range.make({ sets: strict.sets }), strict));
+				assert.isTrue(Equal.equals(Range.Range.make({ sets: strict.sets }), strict));
 			}),
 		);
 
 		it.effect("the struct form keeps the flag, the string form cannot", () =>
 			Effect.gen(function* () {
 				const loose = yield* Range.parse("^1.2", { includePrerelease: true });
-				const viaStruct = yield* Schema.decodeUnknownEffect(Range)(yield* Schema.encodeEffect(Range)(loose));
+				const viaStruct = yield* Schema.decodeUnknownEffect(Range.Range)(
+					yield* Schema.encodeEffect(Range.Range)(loose),
+				);
 				assert.isTrue(viaStruct.includePrerelease);
 				assert.isTrue(Equal.equals(viaStruct, loose));
-				const legacy = yield* Schema.decodeUnknownEffect(Range)({ sets: [] });
+				const legacy = yield* Schema.decodeUnknownEffect(Range.Range)({ sets: [] });
 				assert.isFalse(legacy.includePrerelease);
 				const viaString = yield* Schema.decodeUnknownEffect(Range.FromString)(
 					yield* Schema.encodeEffect(Range.FromString)(loose),
@@ -235,7 +238,7 @@ describe("Range", () => {
 		it.effect("intersect fails typed on unsatisfiable constraints", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Range.intersect(yield* Range.parse("<1.0.0"), yield* Range.parse(">=2.0.0")));
-				assert.instanceOf(error, UnsatisfiableConstraintError);
+				assert.instanceOf(error, Range.UnsatisfiableConstraintError);
 				assert.strictEqual(error._tag, "UnsatisfiableConstraintError");
 				assert.strictEqual(error.constraints.length, 2);
 				assert.strictEqual(error.message, "No version satisfies all 2 constraints");
@@ -302,7 +305,7 @@ describe("Range", () => {
 			if (Result.isFailure(result)) {
 				return assert.fail("expected a successful parse");
 			}
-			assert.instanceOf(result.success, Range);
+			assert.instanceOf(result.success, Range.Range);
 			assert.strictEqual(result.success.toString(), ">=1.0.0 <2.0.0-0");
 		});
 
@@ -311,7 +314,7 @@ describe("Range", () => {
 			if (Result.isSuccess(result)) {
 				return assert.fail("expected a typed parse failure");
 			}
-			assert.instanceOf(result.failure, InvalidRangeError);
+			assert.instanceOf(result.failure, Range.InvalidRangeError);
 			assert.strictEqual(result.failure.input, "~>1.2.3");
 		});
 
@@ -356,7 +359,7 @@ describe("Range", () => {
 				if (Result.isSuccess(result)) {
 					return assert.fail("expected a typed intersection failure");
 				}
-				assert.instanceOf(result.failure, UnsatisfiableConstraintError);
+				assert.instanceOf(result.failure, Range.UnsatisfiableConstraintError);
 				assert.deepStrictEqual([...result.failure.constraints], [left, right]);
 			}),
 		);

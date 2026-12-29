@@ -10,7 +10,7 @@
 // `sha512.abc`, and a malformed tail after a `+` is a typed failure, never a
 // fallback to build-metadata parsing.
 
-import { SemVer } from "@effected/semver";
+import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -104,9 +104,9 @@ const isPinName = (value: string): value is PackageManagerPinName =>
 // grammar cannot express it (the first `+` always begins the integrity), so a
 // constructed version carrying build identifiers would encode to a string that
 // re-parses differently. Rejecting it at the field keeps decode/encode sound.
-const pinVersion = SemVer.pipe(
+const pinVersion = SemVer.SemVer.pipe(
 	Schema.check(
-		Schema.makeFilter((version: SemVer) =>
+		Schema.makeFilter((version: SemVer.SemVer) =>
 			version.build.length === 0 ? undefined : "Expected a version without build metadata",
 		),
 	),

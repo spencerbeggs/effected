@@ -24,7 +24,8 @@
 // uses, so the two fields cannot drift apart.
 
 import { CorepackIntegrityHash } from "@effected/npm";
-import { Range, SemVer } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
+import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

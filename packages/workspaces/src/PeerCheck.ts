@@ -16,7 +16,8 @@
 import type { Lockfile, ResolvedPackage } from "@effected/lockfiles";
 import type { PeerDependencyRules } from "@effected/pnpm";
 import { PnpmMatcher } from "@effected/pnpm";
-import { Range, SemVer } from "@effected/semver";
+import * as Range from "@effected/semver/Range";
+import * as SemVer from "@effected/semver/SemVer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";

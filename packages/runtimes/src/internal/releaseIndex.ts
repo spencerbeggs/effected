@@ -8,7 +8,8 @@
 //   the layer boundary.
 // - **Concurrency.** State lives in a `Ref`; `load` is one atomic write.
 
-import type { Range, SemVer } from "@effected/semver";
+import type * as Range from "@effected/semver/Range";
+import type * as SemVer from "@effected/semver/SemVer";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -16,7 +17,7 @@ import type { RawSource } from "./types.js";
 
 /** The minimum a release must carry to be indexed. */
 export interface Versioned {
-	readonly version: SemVer;
+	readonly version: SemVer.SemVer;
 }
 
 /** Granularity at which matching releases are grouped. Mirrors the public `Increments`. */
@@ -40,9 +41,9 @@ export interface ReleaseIndex<R extends Versioned> {
 	/** Whether the current contents came from a live feed or the bundled snapshot. */
 	readonly source: Effect.Effect<RawSource>;
 	/** Releases satisfying `range`, newest first. */
-	readonly filter: (range: Range) => Effect.Effect<ReadonlyArray<R>>;
+	readonly filter: (range: Range.Range) => Effect.Effect<ReadonlyArray<R>>;
 	/** The newest release satisfying `range`, if any. */
-	readonly resolve: (range: Range) => Effect.Effect<Option.Option<R>>;
+	readonly resolve: (range: Range.Range) => Effect.Effect<Option.Option<R>>;
 }
 
 /** Newest first. */
@@ -59,7 +60,7 @@ export const make = <R extends Versioned>(): Effect.Effect<ReleaseIndex<R>> =>
 	Effect.gen(function* () {
 		const state = yield* Ref.make<IndexState<R>>({ releases: [], source: "cache" });
 
-		const filter = (range: Range): Effect.Effect<ReadonlyArray<R>> =>
+		const filter = (range: Range.Range): Effect.Effect<ReadonlyArray<R>> =>
 			Ref.get(state).pipe(Effect.map(({ releases }) => releases.filter((r) => range.test(r.version))));
 
 		return {

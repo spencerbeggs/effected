@@ -31,21 +31,12 @@
 
 /** One operator applied to one version, such as `>=1.2.3`. */
 export * as Comparator from "./Comparator.js";
-export {
-	type ComparatorSet,
-	InvalidRangeError,
-	Range,
-	type RangeOptions,
-	UnsatisfiableConstraintError,
-} from "./Range.js";
-export { InvalidVersionError, SemVer, SemVerBump } from "./SemVer.js";
-export {
-	EmptyCacheError,
-	UnsatisfiedRangeError,
-	VersionCache,
-	type VersionCacheShape,
-	VersionNotFoundError,
-} from "./VersionCache.js";
+/** Range expressions: the parses, matching, and the range algebra. */
+export * as Range from "./Range.js";
+/** Exact versions: the parses, ordering, bumping, and operations on a list of versions. */
+export * as SemVer from "./SemVer.js";
+/** A service that holds a sorted set of versions and resolves ranges against it. */
+export * as VersionCache from "./VersionCache.js";
 /** The classified difference between two versions, with signed deltas. */
 export * as VersionDiff from "./VersionDiff.js";
 /** A dependency specifier of one operator and one complete version, the operator kept as written. */

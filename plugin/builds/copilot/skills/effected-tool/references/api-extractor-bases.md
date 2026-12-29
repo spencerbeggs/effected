@@ -57,7 +57,7 @@ does not cover, both real and both to be fixed, not suppressed:
   for anything under `src/internal/`), or tag it `@public` and re-export it when
   it is genuinely API.
 - **An unexported interface passed as a factory's type argument**
-  (`Context.Service<VersionCache, VersionCacheShape>()`,
+  (`Context.Service<VersionCache, Shape>()`,
   `Schema.Class<Self, Fields>`) — it leaks under its own name, which has no
   `_base` suffix. **Export the shape type**: it is the service's contract.
 
@@ -104,7 +104,7 @@ Read the diagnostic rather than pattern-matching on "unresolved":
 | *"does not have an export"* | No selector ever will | Link through the exported const (`{@link Walker.ascend}`), else backticks |
 | *"not supported yet by the resolver"* | The resolver cannot follow the declaration | Backticks |
 
-Under a rollup, backticks are the only answer for an inherited member (`SemVer.make`), a
+Under a rollup, backticks are the only answer for an inherited member (`SemVer.SemVer.make`), a
 `Schema.Class` field, a symbol you only `import type` from another package, a
 module-private const, and a root-only symbol linked from a second entry
 point's module.

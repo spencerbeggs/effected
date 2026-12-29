@@ -10,7 +10,7 @@ against its services, or test code that uses it.
 
 | Package | What it contains | Reach for it when | Reference |
 | --- | --- | --- | --- |
-| `@effected/semver` | SemVer versions/ranges/comparators as Schema classes, range algebra, `VersionCache` service | any version parse/compare/range logic that crosses a kit API or needs range algebra, positional errors or `Result` twins; core `effect/SemVer` and `effect/SemVerRange` cover a plain compare, bump or match | [semver.md](../semver.md) |
+| `@effected/semver` | SemVer versions, ranges and comparators as Schema classes, one namespace each (`SemVer.parse`, `SemVer.SemVer`, `Range.intersect`), range algebra, `VersionCache` service | any version parse/compare/range logic that crosses a kit API or needs range algebra, positional errors or `Result` twins; core `effect/SemVer` and `effect/SemVerRange` cover a plain compare, bump or match | [semver.md](../semver.md) |
 | `@effected/jsonc` | JSONC parse/edit/format schemas, AST, comment-preserving edits, visitor stream | reading or editing JSON-with-comments (tsconfig, VS Code-style config) | [jsonc.md](../jsonc.md) |
 | `@effected/yaml` | YAML 1.2 parse/edit/format schemas, error-tolerant AST, edits, visitor | any YAML read/write/transform | [yaml.md](../yaml.md) |
 | `@effected/toml` | TOML parse/edit/format schemas, lossless CST, date-time value classes; parses 1.1.0, emits 1.0.0 spellings | any TOML read/write/transform | [toml.md](../toml.md) |

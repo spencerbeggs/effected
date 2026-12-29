@@ -25,10 +25,25 @@
 	{
 		"package": "@effected/semver",
 		"entry": ".",
-		"member": "SemVer",
+		"member": "SemVer.parse",
 		"marker": "effected.semver.SemVer.parse",
-		"rolldown": 10000,
-		"esbuild": 9500
+		"absent": {
+			"rolldown": ["Expected an exact SemVer 2.0.0 version string", "effected.semver.Range.parse"]
+		},
+		"rolldown": 7500,
+		"esbuild": 10000
+	},
+	{
+		"package": "@effected/semver",
+		"entry": "./SemVer",
+		"member": "parse",
+		"marker": "effected.semver.SemVer.parse",
+		"absent": {
+			"rolldown": ["Expected an exact SemVer 2.0.0 version string"],
+			"esbuild": ["Expected an exact SemVer 2.0.0 version string"]
+		},
+		"rolldown": 7500,
+		"esbuild": 7500
 	},
 	{
 		"package": "@effected/jsonc",

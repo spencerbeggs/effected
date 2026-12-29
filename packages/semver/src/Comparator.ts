@@ -6,7 +6,7 @@ import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { formatComparator, parseComparator } from "./internal/grammar.js";
 import { inspectAsString } from "./internal/inspect.js";
-import { SemVer } from "./SemVer.js";
+import * as SemVer from "./SemVer.js";
 
 /**
  * Indicates that a string could not be parsed as a single comparator.
@@ -57,11 +57,11 @@ export class Comparator extends /* @__PURE__ */ inspectAsString(
 		/** The relational operator applied to `version`; a missing prefix in the source string means `=`. */
 		operator: Schema.Literals(["=", ">", ">=", "<", "<="]),
 		/** The version the operator is applied against. */
-		version: SemVer,
+		version: SemVer.SemVer,
 	}),
 ) {
 	/** Test whether a version satisfies this comparator. */
-	test(version: SemVer): boolean {
+	test(version: SemVer.SemVer): boolean {
 		const cmp = version.compare(this.version);
 		switch (this.operator) {
 			case "=":
@@ -142,7 +142,7 @@ export function parseResult(input: string): Result.Result<Comparator, InvalidCom
 		return Result.fail(new InvalidComparatorError({ input: result.input, position: result.position }));
 	}
 	return Result.succeed(
-		Comparator.make({ operator: result.value.operator, version: SemVer.make(result.value.version) }),
+		Comparator.make({ operator: result.value.operator, version: SemVer.SemVer.make(result.value.version) }),
 	);
 }
 

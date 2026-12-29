@@ -1,6 +1,6 @@
 // Resolving Node.js versions.
 
-import type { InvalidRangeError } from "@effected/semver";
+import type * as Range from "@effected/semver/Range";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -89,7 +89,7 @@ export class NodeResolver extends Context.Service<
 			options?: NodeResolverOptions,
 		) => Effect.Effect<
 			ResolvedVersions,
-			InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
+			Range.InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
 		>;
 	}
 >()("@effected/runtimes/NodeResolver") {
@@ -159,7 +159,7 @@ interface NodeResolverShape {
 		options?: NodeResolverOptions,
 	) => Effect.Effect<
 		ResolvedVersions,
-		InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
+		Range.InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
 	>;
 }
 

@@ -30,7 +30,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { SemVer as CoreSemVer, Effect, Equal, Result, SemVerRange } from "effect";
-import { Range, SemVer } from "../src/index.js";
+import * as Range from "../src/Range.js";
+import * as SemVer from "../src/SemVer.js";
 import { comparisonPairs, invalidVersions, rangeTests, validVersions } from "./spec-compliance.fixtures.js";
 
 const sign = (n: number): -1 | 0 | 1 => (n < 0 ? -1 : n > 0 ? 1 : 0);
@@ -195,7 +196,7 @@ describe("core parity: versions", () => {
 		});
 	}
 
-	it.effect.prop("compare's sign matches core Order on generated versions", [SemVer, SemVer], ([a, b]) =>
+	it.effect.prop("compare's sign matches core Order on generated versions", [SemVer.SemVer, SemVer.SemVer], ([a, b]) =>
 		Effect.sync(() => {
 			const ca = CoreSemVer.parseUnsafe(a.toString());
 			const cb = CoreSemVer.parseUnsafe(b.toString());

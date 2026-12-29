@@ -6,6 +6,8 @@
 // grammar, desugar and normalize pipeline and the `SemVer` class itself all
 // consume it.
 
+import * as Order from "effect/Order";
+
 /** Structural fields of a parsed version, shared by the parser pipeline. */
 export interface VersionParts {
 	readonly major: number;
@@ -31,7 +33,7 @@ export interface ComparatorParts {
  */
 export const comparePrereleaseIdentifier = (a: string | number, b: string | number): number => {
 	if (typeof a === "number" && typeof b === "number") return a - b;
-	if (typeof a === "string" && typeof b === "string") return a < b ? -1 : a > b ? 1 : 0;
+	if (typeof a === "string" && typeof b === "string") return Order.String(a, b);
 	if (typeof a === "number") return -1;
 	return 1;
 };
