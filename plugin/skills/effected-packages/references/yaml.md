@@ -14,7 +14,8 @@ Single entrypoint; no subpaths.
 
 **`Yaml.parseResult(text, options?)` is the synchronous entry point**: it returns
 `Result<unknown, YamlParseError>` with no runtime, for a plain test, a script or
-a hook. `Yaml.parseAllResult` is its multi-document form. `Yaml.parse` is the
+a hook. `Yaml.parseAllResult` is its multi-document form, and the only
+one for a stream: a second document fails `Yaml.parseResult`. `Yaml.parse` is the
 same parse lifted into `Effect`, so never write `Effect.runSync(Yaml.parse(...))`
 to get a value synchronously.
 
@@ -86,6 +87,7 @@ None exported (the yaml-test-suite compliance harness is internal CI, not shippe
 
 - Duplicate keys fail by default (`uniqueKeys: true`).
 - A mapping or a list used as a key (`{a: 1}: 2`, or an alias of one) has no place in a plain value: every function that reads one fails with a `CollectionKey` diagnostic at the key. An unquoted template key such as `{{ name }}: x` is one too: quote it. `YamlDocument.parse` represents the key as a node; `toValue()` on a document or a node cannot fail and writes it as `""`.
+- **Every function that reads one document fails on a stream of several**, with a `MultiDocumentStream` diagnostic at the second document and a message that names what reads them all: `Yaml.parse`, `Yaml.schema`, `Yaml.bind`, the string codec, `YamlDocument.parse`. For a Kubernetes manifest or a `pnpm-lock.yaml`, use `Yaml.parseAll` or `YamlDocument.parseAll`. `YamlFormat.format` and `YamlLint` take a stream.
 - White space is the space and the tab only. A plain value loses those at its ends and keeps everything else: a no-break space, U+2028 or U+3000 pasted beside a key or a value is part of it. A byte order mark is skipped where a document starts and is content anywhere else.
 - Per-node comments (`commentBefore`, `comment`, `spaceBefore` on every scalar, collection and alias) round-trip through the node path — `YamlDocument#stringify` and `YamlFormat`. The value path has no nodes to carry them: `Yaml.parse` → `Yaml.stringify` works on plain values and emits no comments.
 - `indentSequences` defaults to `false`: a block sequence nested under a mapping key sits at the key's own column, not indented one level under it. Code migrating from another YAML stringifier that indents sequences by default needs `{ indentSequences: true }` to match its byte output.

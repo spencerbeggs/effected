@@ -13,7 +13,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { composeAllDocuments, composeFirstDocument } from "./internal/composer/document.js";
+import { composeAllDocuments, composeOnlyDocument } from "./internal/composer/document.js";
 import { isFatalCode } from "./internal/diagnostics.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import { stringifyDocument } from "./internal/stringifier.js";
@@ -81,7 +81,9 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 * terms of — a synchronous host can call it without an Effect runtime.
 	 * Keeps the full AST, directives and recovered diagnostics; fails with the
 	 * aggregate {@link YamlParseError} when any fatal-code diagnostic is
-	 * present, and non-fatal diagnostics are data on the returned document.
+	 * present, and non-fatal diagnostics are data on the returned document. A
+	 * stream of several documents fails with a `MultiDocumentStream` diagnostic
+	 * at the second one: read it with {@link YamlDocument.parseAllResult}.
 	 *
 	 * @remarks
 	 * A leading byte order mark (U+FEFF) needs no option: YAML 1.2 (§5.2)
@@ -113,7 +115,11 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	 *   with {@link YamlParseError}.
 	 */
 	static parseResult(text: string, options?: YamlParseOptions): Result.Result<YamlDocument, YamlParseError> {
-		const raw = composeFirstDocument(text, toParseInput(options));
+		const raw = composeOnlyDocument(
+			text,
+			toParseInput(options),
+			"YamlDocument.parseAll or YamlDocument.parseAllResult",
+		);
 		const index = lazyLineIndex(text);
 		const fatal = raw.errors.filter((e) => isFatalCode(e.code));
 		if (fatal.length > 0) {
@@ -130,8 +136,8 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 	/**
 	 * Parse a single YAML document, keeping the full AST, directives and
 	 * recovered diagnostics. Fails with the aggregate {@link YamlParseError}
-	 * when any fatal-code diagnostic is present; non-fatal diagnostics are
-	 * data on the returned document. Defined in terms of
+	 * when any fatal-code diagnostic is present, a second document included;
+	 * non-fatal diagnostics are data on the returned document. Defined in terms of
 	 * {@link YamlDocument.parseResult} — synchronous callers can use that
 	 * variant directly.
 	 *

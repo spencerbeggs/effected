@@ -1122,7 +1122,12 @@ export function composeFirstDocument(text: string, options?: ParseOptionsInput):
 export function composeFirstDocumentCounted(
 	text: string,
 	options?: ParseOptionsInput,
-): { readonly document: RawYamlDocument; readonly documentCount: number } {
+): {
+	readonly document: RawYamlDocument;
+	readonly documentCount: number;
+	/** Where the second document starts: its first directive or marker, or its first token. */
+	readonly secondDocumentOffset?: number;
+} {
 	const cstNodes = parseCSTAll(text);
 	const state = createState(text, FLOW, options);
 
@@ -1135,7 +1140,31 @@ export function composeFirstDocumentCounted(
 	}
 
 	const result = composeDocument(doc, state, cstNodes.length > 1, cstNodes[1]);
-	return { document: decorateDocumentSourceMultiline(result, text), documentCount: cstNodes.length };
+	return {
+		document: decorateDocumentSourceMultiline(result, text),
+		documentCount: cstNodes.length,
+		...(cstNodes[1] !== undefined ? { secondDocumentOffset: cstNodes[1].offset } : {}),
+	};
+}
+
+/**
+ * Compose the one document of `text`, for a caller whose answer has room for
+ * one. A stream of several gains a fatal `MultiDocumentStream` diagnostic at
+ * the second document, after the first document's own, so that the rest is
+ * never dropped in silence. `readAll` names the functions that read a stream.
+ */
+export function composeOnlyDocument(
+	text: string,
+	options: ParseOptionsInput | undefined,
+	readAll: string,
+): RawYamlDocument {
+	const { document, documentCount, secondDocumentOffset } = composeFirstDocumentCounted(text, options);
+	if (secondDocumentOffset === undefined) return document;
+	const message = `expected one document and found ${documentCount}, read a stream with ${readAll}`;
+	return {
+		...document,
+		errors: [...document.errors, { code: "MultiDocumentStream", message, offset: secondDocumentOffset, length: 0 }],
+	};
 }
 
 /**

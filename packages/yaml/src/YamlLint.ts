@@ -696,9 +696,9 @@ export class YamlLint {
 	 * Run `rules` over `text` under `config`, returning every finding sorted
 	 * by position.
 	 *
-	 * Document-driven rules see the FIRST document of the stream (matching
-	 * `Yaml.parse`; split the stream `Yaml.parseAll`-style to lint every
-	 * document), while token- and line-driven rules cover the full source —
+	 * Document-driven rules see the FIRST document of the stream (split the
+	 * stream to lint every document; `Yaml.parse` refuses a stream of several
+	 * and the linter does not), while token- and line-driven rules cover the full source —
 	 * see {@link YamlLintContext}.
 	 *
 	 * A rule runs when its config entry is a severity or an options object;
@@ -751,9 +751,9 @@ export class YamlLint {
 	 *
 	 * Fails with {@link YamlParseError} when the FIRST document of the stream
 	 * has a fatal parse error — a document the engine cannot compose is not
-	 * safely fixable. The gate matches `Yaml.parse`'s scope: later documents
-	 * of a multi-document stream are not composed for the rules (split the
-	 * stream `Yaml.parseAll`-style to lint every document), though token- and
+	 * safely fixable. A stream of several documents is accepted, unlike by
+	 * `Yaml.parse`: the later ones are not composed for the rules (split the
+	 * stream to lint every document), though token- and
 	 * line-driven fixes still cover the full source.
 	 *
 	 * Fixes route exclusively through `YamlEdit.applyAll` (never a reformat),

@@ -1,0 +1,110 @@
+// A function that reads one document fails on a stream of several, with an
+// error at the second document that names the functions that read them all.
+// Reading the first and dropping the rest would lose data without a word.
+
+import { assert, describe, it } from "@effect/vitest";
+import { Effect, Result, Schema } from "effect";
+import type { YamlParseError } from "../src/index.js";
+import { Yaml, YamlDocument, YamlFormat, YamlLint, YamlLintConfig } from "../src/index.js";
+
+const failureOf = (result: Result.Result<unknown, YamlParseError>): YamlParseError =>
+	Result.isFailure(result) ? result.failure : assert.fail("a stream of several documents must fail");
+
+const streams: ReadonlyArray<readonly [text: string, line: number]> = [
+	["a: 1\n---\nb: 2\n", 1],
+	["---\na: 1\n---\nb: 2\n---\nc: 3\n", 2],
+	["a: 1\n...\nb: 2\n", 2],
+	["a: 1\n---\n", 1],
+	["---\n---\n", 1],
+	["a: 1\r\n---\r\nb: 2\r\n", 1],
+	["%YAML 1.2\n---\na: 1\n...\n%YAML 1.2\n---\nb: 2\n", 4],
+];
+
+const singles: ReadonlyArray<string> = [
+	"",
+	"# only a comment\n",
+	"a: 1\n",
+	"---\na: 1\n",
+	"---\na: 1\n...\n",
+	"a: 1\n...\n# after the end\n\n",
+	"%YAML 1.2\n---\na: 1\n",
+	"a: |\n  x\n  ---\n  y\n",
+	'a: "x\n  --- y"\n',
+	"\uFEFFa: 1\n",
+];
+
+describe("reading one document from a stream of several", () => {
+	it("Yaml.parseResult fails at the second document and names what reads them all", () => {
+		for (const [text, line] of streams) {
+			const error = failureOf(Yaml.parseResult(text));
+			assert.deepStrictEqual(
+				error.diagnostics.map((d) => [d.code, d.line, d.character]),
+				[["MultiDocumentStream", line, 0]],
+				JSON.stringify(text),
+			);
+			assert.include(error.message, "Yaml.parseAll, Yaml.parseAllResult or Yaml.allFromString");
+			assert.isTrue(Result.isSuccess(Yaml.parseAllResult(text)));
+		}
+	});
+
+	it("YamlDocument.parseResult fails the same way and names its own", () => {
+		for (const [text, line] of streams) {
+			const error = failureOf(YamlDocument.parseResult(text));
+			assert.deepStrictEqual(
+				error.diagnostics.map((d) => [d.code, d.line, d.character]),
+				[["MultiDocumentStream", line, 0]],
+				JSON.stringify(text),
+			);
+			assert.include(error.message, "YamlDocument.parseAll or YamlDocument.parseAllResult");
+			assert.isTrue(Result.isSuccess(YamlDocument.parseAllResult(text)));
+		}
+	});
+
+	it("the message counts the documents", () => {
+		assert.include(failureOf(Yaml.parseResult("a: 1\n---\nb: 2\n---\nc: 3\n")).message, "found 3");
+	});
+
+	it("reports the first document's own errors ahead of it", () => {
+		const codes = failureOf(Yaml.parseResult("a: *missing\n---\nb: 2\n")).diagnostics.map((d) => d.code);
+		assert.deepStrictEqual(codes, ["UndefinedAlias", "MultiDocumentStream"]);
+	});
+
+	it.effect("the effects, the string codec and the schemas fail too", () =>
+		Effect.gen(function* () {
+			const text = "a: 1\n---\nb: 2\n";
+			assert.strictEqual((yield* Effect.flip(Yaml.parse(text))).diagnostics[0]?.code, "MultiDocumentStream");
+			assert.strictEqual((yield* Effect.flip(YamlDocument.parse(text))).diagnostics[0]?.code, "MultiDocumentStream");
+			const target = Schema.Struct({ a: Schema.Number });
+			for (const codec of [Yaml.YamlFromString, Yaml.fromString(), Yaml.schema(target), YamlDocument.schema()]) {
+				const error = yield* Effect.flip(Schema.decodeUnknownEffect(codec as Schema.Codec<unknown, string>)(text));
+				assert.include(error.message, "parseAll");
+			}
+			assert.include((yield* Effect.flip(Yaml.bind(target).decode(text))).message, "Yaml.parseAll");
+		}),
+	);
+
+	it("a stream is equal to nothing", () => {
+		const text = "a: 1\n---\nb: 2\n";
+		assert.isFalse(Yaml.equals(text, "a: 1\n"));
+		assert.isFalse(Yaml.equals(text, text));
+		assert.isFalse(Yaml.equalsValue(text, { a: 1 }));
+	});
+
+	it("one document reads as before", () => {
+		for (const text of singles) {
+			assert.isTrue(Result.isSuccess(Yaml.parseResult(text)), JSON.stringify(text));
+			assert.isTrue(Result.isSuccess(YamlDocument.parseResult(text)), JSON.stringify(text));
+		}
+	});
+
+	it("the linter and the formatter still take a stream", () => {
+		const text = "a:  1\n---\nb:  2\n";
+		const found = YamlLint.run(text, YamlLint.builtins, YamlLintConfig.default);
+		assert.isFalse(found.some((d) => d.rule === "parse-validity"));
+		assert.deepStrictEqual(
+			found.filter((d) => d.rule === "colon-spacing").map((d) => d.line),
+			[0, 2],
+		);
+		assert.strictEqual(YamlFormat.formatToString(text), "a: 1\n---\nb: 2\n");
+	});
+});

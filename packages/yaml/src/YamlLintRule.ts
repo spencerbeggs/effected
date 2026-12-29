@@ -71,8 +71,8 @@ export interface LintLine {
  * other consumers.
  *
  * `text`, `lines` and `tokens` cover the FULL source; `document` is the
- * FIRST document of the stream (matching `Yaml.parse` — split the stream
- * `Yaml.parseAll`-style to lint every document). It is always present,
+ * FIRST document of the stream (unlike `Yaml.parse`, which refuses a stream
+ * of several — split the stream to lint every document). It is always present,
  * including for input that does not parse: it is built from the engine's
  * recovered compose, and its `errors`/`warnings` carry what went wrong (the
  * `parse-validity` rule reports them).

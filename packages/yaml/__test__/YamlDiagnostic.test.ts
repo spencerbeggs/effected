@@ -97,6 +97,7 @@ describe("YamlDiagnostic", () => {
 				"UnexpectedCharacter",
 				"NestingDepthExceeded",
 				"CollectionKey",
+				"MultiDocumentStream",
 			] as const;
 			for (const code of fatal) {
 				assert.isTrue(YamlDiagnostic.isFatal(code), `${code} should be fatal`);

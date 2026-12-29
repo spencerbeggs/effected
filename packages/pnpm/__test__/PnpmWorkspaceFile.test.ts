@@ -476,10 +476,15 @@ describe("PnpmWorkspaceFile.parse failures and hostile input", () => {
 		assert.deepStrictEqual(valueOfText(out), { packages: ["a"], constructor: "x" });
 	});
 
-	it("write is total over an unsupported source: a multi-document stream re-renders", () => {
-		const next = { packages: ["a"] };
-		const out = write("packages:\n  - a\n---\npackages:\n  - b\n", next);
-		assert.isString(out);
+	it("a multi-document stream is refused on read, and write over one is total", () => {
+		const source = "packages:\n  - a\n---\npackages:\n  - b\n";
+		const parsed = PnpmWorkspaceFile.parseResult(source);
+		if (Result.isSuccess(parsed)) return assert.fail("only the first document would be read");
+		assert.strictEqual(parsed.failure.reason, "invalid-yaml");
+		assert.include(parsed.failure.message, "MultiDocumentStream at 3:1");
+		const file = PnpmWorkspaceFile.make({ source });
+		assert.deepStrictEqual(file.value, {});
+		assert.deepStrictEqual(valueOfText(file.write({ packages: ["a"] })), { packages: ["a"] });
 	});
 
 	it("value is derived from source: the only field", () => {

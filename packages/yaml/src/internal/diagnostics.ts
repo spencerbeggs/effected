@@ -37,7 +37,9 @@ export const YAML_PARSE_ERROR_CODES = [
 /**
  * Error codes emitted by the composer stage, and by reading its document into
  * a plain value: `CollectionKey` is a mapping or a sequence used as a key,
- * which a document holds and a JavaScript object cannot.
+ * which a document holds and a JavaScript object cannot. `MultiDocumentStream`
+ * is a stream of several documents given to a function that reads one; the
+ * modify stage uses the same code for the same condition.
  */
 export const YAML_COMPOSE_ERROR_CODES = [
 	"UndefinedAlias",
@@ -48,6 +50,7 @@ export const YAML_COMPOSE_ERROR_CODES = [
 	"AliasCountExceeded",
 	"CollectionKey",
 	"InvalidDirective",
+	"MultiDocumentStream",
 ] as const;
 
 /**
@@ -147,6 +150,7 @@ export const FATAL_CODES: ReadonlySet<YamlErrorCode> = new Set([
 	"DuplicateAnchor",
 	"AliasCountExceeded",
 	"CollectionKey",
+	"MultiDocumentStream",
 	"UnexpectedToken",
 	"InvalidDirective",
 	"MalformedFlowCollection",

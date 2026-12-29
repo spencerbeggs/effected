@@ -20,7 +20,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { composeAllDocuments, composeFirstDocument } from "./internal/composer/document.js";
+import { composeAllDocuments, composeOnlyDocument } from "./internal/composer/document.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
 import type { ParseOptionsInput, StringifyOptionsInput } from "./internal/options.js";
@@ -189,7 +189,8 @@ export class YamlStringifyOptions extends Schema.Class<YamlStringifyOptions>("Ya
  * (`line + 1:character + 1`) for human readers — a CLI printing this string
  * shows the line/column a person counts in their editor. The structured
  * {@link YamlDiagnostic} `line`/`character` fields stay 0-based (LSP
- * convention); the offset applies to the rendered message only.
+ * convention); the offset applies to the rendered message only. A
+ * `MultiDocumentStream` failure also names the functions that read a stream.
  *
  * @public
  */
@@ -199,7 +200,13 @@ export class YamlParseError extends Schema.TaggedError<YamlParseError>()("YamlPa
 }) {
 	override get message(): string {
 		const count = this.diagnostics.length;
-		const summary = this.diagnostics.map((d) => `${d.code} at ${d.line + 1}:${d.character + 1}`).join("; ");
+		const summary = this.diagnostics
+			.map((d) => {
+				const at = `${d.code} at ${d.line + 1}:${d.character + 1}`;
+				// This one message quotes nothing from the source, so it is safe to print.
+				return d.code === "MultiDocumentStream" ? `${at} (${d.message})` : at;
+			})
+			.join("; ");
 		return `YAML parse failed with ${count} error${count === 1 ? "" : "s"}: ${summary}`;
 	}
 }
@@ -229,6 +236,9 @@ export class YamlStringifyError extends Schema.TaggedError<YamlStringifyError>()
 }
 
 // ── Internal helpers ────────────────────────────────────────────────────────
+
+/** What reads a stream of several documents into plain values. */
+const READ_ALL = "Yaml.parseAll, Yaml.parseAllResult or Yaml.allFromString";
 
 const toParseInput = (options?: YamlParseOptions): ParseOptionsInput =>
 	options === undefined
@@ -314,7 +324,7 @@ export const stringifyDefectToError = (defect: unknown, value: unknown): YamlStr
  * a `Failure` carrying a typed {@link YamlParseError} — never a throw.
  */
 const parseResultImpl = (text: string, options?: YamlParseOptions): Result.Result<unknown, YamlParseError> => {
-	const doc = composeFirstDocument(text, toParseInput(options));
+	const doc = composeOnlyDocument(text, toParseInput(options), READ_ALL);
 	const failures = failureRecords(doc, options?.uniqueKeys ?? true);
 	if (failures.length > 0) {
 		return Result.fail(new YamlParseError({ diagnostics: toDiagnostics(text, failures), input: text }));
@@ -488,6 +498,9 @@ export class Yaml {
 	 * A JavaScript object has string keys only, so a mapping or a sequence used
 	 * as a key (`{a: 1}: 2`), or an alias of one, fails with a `CollectionKey`
 	 * diagnostic at the key. `YamlDocument.parse` represents such a key.
+	 *
+	 * A stream of several documents fails with a `MultiDocumentStream`
+	 * diagnostic at the second one: read it with {@link Yaml.parseAll}.
 	 *
 	 * Defined in terms of {@link Yaml.parseResult} — synchronous callers can
 	 * use that variant directly.
@@ -753,9 +766,9 @@ export class Yaml {
 	/**
 	 * Compare two YAML strings for semantic equality: comments, whitespace,
 	 * formatting and mapping key order are ignored; sequence order is
-	 * significant. Malformed input is never equal to anything — parse errors
-	 * (or duplicate keys) on either side yield `false` rather than comparing
-	 * recovery-parser artifacts. Pure and total.
+	 * significant. Input {@link Yaml.parse} refuses is never equal to anything:
+	 * parse errors, duplicate keys or a second document on either side yield
+	 * `false`. Pure and total.
 	 *
 	 * @param a - The first YAML source.
 	 * @param b - The second YAML source.
@@ -770,7 +783,8 @@ export class Yaml {
 
 	/**
 	 * Compare a YAML string against an existing JavaScript value with the
-	 * same semantics as {@link Yaml.equals}: malformed `text` yields `false`.
+	 * same semantics as {@link Yaml.equals}: `text` that {@link Yaml.parse}
+	 * refuses yields `false`.
 	 * Pure and total.
 	 *
 	 * @param text - The YAML source to decode and compare.
@@ -927,7 +941,7 @@ export class Yaml {
  * DuplicateKey warning marks the input malformed (never equal to anything).
  */
 function parseForEquality(text: string): { readonly malformed: boolean; readonly value: unknown } {
-	const doc = composeFirstDocument(text, {});
+	const doc = composeOnlyDocument(text, {}, READ_ALL);
 	if (doc.errors.length > 0 || doc.warnings.some((w) => w.code === "DuplicateKey")) {
 		return { malformed: true, value: undefined };
 	}

@@ -56,7 +56,8 @@ export type YamlParseErrorCode = typeof YamlParseErrorCode.Type;
  * Error codes emitted by the composer stage, and by reading a composed
  * document into a plain value: `CollectionKey` reports a mapping or a sequence
  * used as a mapping key, which a `YamlDocument` represents and a JavaScript
- * object cannot.
+ * object cannot. `MultiDocumentStream` reports a stream of several documents
+ * given to a function that reads one, at the second document.
  *
  * @public
  */

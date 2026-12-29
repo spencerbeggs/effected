@@ -487,7 +487,7 @@ const readMemo = (file: PnpmWorkspaceFile) => {
  * Why a `pnpm-workspace.yaml` could not be read.
  *
  * @remarks
- * `"invalid-yaml"` — the text is not well-formed YAML; `cause` carries the
+ * `"invalid-yaml"` — the text is not one well-formed YAML document; `cause` carries the
  * YAML engine's own error with its positioned diagnostics.
  * `"unrepresentable"` — a value handed to `write` or `render` has no YAML
  * form: it is cyclic, nested deeper than the YAML engine's cap, holds a
@@ -563,9 +563,9 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 }) {
 	/**
 	 * The mapping the text holds, derived from `source` once: empty for empty
-	 * text, a document that is not a mapping, or text that is not well-formed
-	 * YAML (only a file built with `make` can hold such text;
-	 * {@link PnpmWorkspaceFile.parseResult} rejects it).
+	 * text, a document that is not a mapping, or text that is not one
+	 * well-formed YAML document (only a file built with `make` can hold such
+	 * text; {@link PnpmWorkspaceFile.parseResult} rejects it).
 	 */
 	get value(): Readonly<Record<string, unknown>> {
 		return readMemo(this).value;
@@ -577,8 +577,8 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 	 *
 	 * @remarks
 	 * Empty or whitespace-only text, and a document that is not a mapping,
-	 * yield an empty `value`. Malformed YAML fails {@link PnpmWorkspaceFileError};
-	 * nothing throws. Effect callers use {@link PnpmWorkspaceFile.parse}, the
+	 * yield an empty `value`. Malformed YAML and a stream of several documents
+	 * fail {@link PnpmWorkspaceFileError}; nothing throws. Effect callers use {@link PnpmWorkspaceFile.parse}, the
 	 * spanned form.
 	 */
 	static parseResult(text: string): Result.Result<PnpmWorkspaceFile, PnpmWorkspaceFileError> {
