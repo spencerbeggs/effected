@@ -166,8 +166,9 @@ const parseAllResultImpl = (
 	const unreadable: Array<RawDiagnostic> = [];
 	for (const d of documents) {
 		const read = readValue(d.contents, maxAliasCount);
-		if (Result.isFailure(read)) unreadable.push(...read.failure);
-		else values.push(read.success);
+		if (Result.isSuccess(read)) values.push(read.success);
+		// One at a time: a document holds any number of keys, and a spread makes each one an argument.
+		else for (const record of read.failure) unreadable.push(record);
 	}
 	if (unreadable.length > 0) {
 		return Result.fail(new YamlParseError({ diagnostics: toDiagnostics(text, unreadable), input: text }));
@@ -233,7 +234,8 @@ export interface BoundCodec<T, RD = never, RE = never> {
  * A "billion laughs" alias-expansion blow-up (an alias chain whose
  * resolved size grows exponentially relative to `maxAliasCount`) also
  * fails through {@link Yaml.YamlParseError} with an `AliasCountExceeded`
- * diagnostic, never as an unhandled defect.
+ * diagnostic, never as an unhandled defect. So does an alias of a collection
+ * that holds the alias, whose expansion has no end.
  *
  * A JavaScript object has string keys only, so a mapping or a sequence used
  * as a key (`{a: 1}: 2`), or an alias of one, fails with a `CollectionKey`

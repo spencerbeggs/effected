@@ -590,8 +590,8 @@ function setOwnProperty(obj: Record<string, unknown>, key: string, value: unknow
  * (or, for `Yaml.equals`, treats the input as malformed).
  */
 export class AliasExpansionBudgetExceeded extends Error {
-	constructor(limit: number) {
-		super(`Alias expansion exceeded budget of ${limit} nodes`);
+	constructor(message: string) {
+		super(message);
 		this.name = "AliasExpansionBudgetExceeded";
 	}
 }
@@ -606,6 +606,13 @@ export class AliasExpansionBudgetExceeded extends Error {
  */
 const ALIAS_EXPANSION_FACTOR = 10_000;
 
+/**
+ * How deep a value may nest through aliases. A document nests 256 levels at
+ * most, but each alias can add as many again, and the walk recurses per level.
+ * The call stack overflows from about 5,000.
+ */
+const MAX_EXPANSION_DEPTH = 1024;
+
 /** The output-node cap for a given `maxAliasCount`. */
 export function aliasExpansionLimit(maxAliasCount: number): number {
 	return (maxAliasCount + 1) * ALIAS_EXPANSION_FACTOR;
@@ -618,6 +625,8 @@ const DEFAULT_ALIAS_EXPANSION_LIMIT = aliasExpansionLimit(100);
 interface ExpansionBudget {
 	count: number;
 	readonly limit: number;
+	/** The nodes the aliases being expanded stand for. One met again holds itself, and has no end. */
+	readonly expanding: Set<YamlNode>;
 	/**
 	 * Collects the mappings and sequences found in key position, which a plain
 	 * value cannot hold. Absent for a direct `toValue()` call, which has no
@@ -628,7 +637,7 @@ interface ExpansionBudget {
 
 /** A fresh default budget for a direct `toValue()` call. */
 function defaultBudget(): ExpansionBudget {
-	return { count: 0, limit: DEFAULT_ALIAS_EXPANSION_LIMIT };
+	return { count: 0, limit: DEFAULT_ALIAS_EXPANSION_LIMIT, expanding: new Set() };
 }
 
 /**
@@ -646,16 +655,37 @@ export function nodeToJsValue(
 	maxAliasCount: number,
 	collectionKeys: Array<YamlNode>,
 ): unknown {
-	return nodeToValue(node, anchors, { count: 0, limit: aliasExpansionLimit(maxAliasCount), collectionKeys });
+	const limit = aliasExpansionLimit(maxAliasCount);
+	return nodeToValue(node, anchors, { count: 0, limit, expanding: new Set(), collectionKeys });
 }
 
 const isCollection = (node: YamlNode | null | undefined): node is YamlMap | YamlSeq =>
 	node instanceof YamlMap || node instanceof YamlSeq;
 
+/**
+ * The value of the node an alias stands for. Every node in it counts toward
+ * the budget.
+ */
+function expandAlias(
+	target: YamlNode,
+	anchors: Map<string, YamlNode> | undefined,
+	budget: ExpansionBudget,
+	depth: number,
+): unknown {
+	if (budget.expanding.has(target)) {
+		throw new AliasExpansionBudgetExceeded("An alias of a collection that holds the alias expands without end");
+	}
+	budget.expanding.add(target);
+	const value = nodeToValue(target, anchors, budget, depth, true);
+	budget.expanding.delete(target);
+	return value;
+}
+
 function nodeToValue(
 	node: YamlNode | null,
-	anchors?: Map<string, YamlNode>,
-	budget?: ExpansionBudget,
+	anchors: Map<string, YamlNode> | undefined,
+	budget: ExpansionBudget,
+	depth = 0,
 	counting = false,
 ): unknown {
 	if (node === null) return null;
@@ -663,10 +693,13 @@ function nodeToValue(
 	// Alias-free content never ticks the counter, so large but benign documents
 	// are not falsely rejected; an exponential alias chain accumulates across the
 	// shared budget and trips the cap before the heap is exhausted.
-	if (counting && budget !== undefined) {
+	if (counting) {
 		budget.count++;
 		if (budget.count > budget.limit) {
-			throw new AliasExpansionBudgetExceeded(budget.limit);
+			throw new AliasExpansionBudgetExceeded(`Alias expansion exceeded budget of ${budget.limit} nodes`);
+		}
+		if (depth > MAX_EXPANSION_DEPTH) {
+			throw new AliasExpansionBudgetExceeded(`Alias expansion nests deeper than ${MAX_EXPANSION_DEPTH} levels`);
 		}
 	}
 	// Register this node's anchor incrementally so aliases resolve to the most
@@ -681,7 +714,7 @@ function nodeToValue(
 		for (const pair of node.items) {
 			// Expanding an alias (counting) repeats keys already found where the
 			// anchored node stands.
-			if (budget?.collectionKeys !== undefined && !counting) {
+			if (budget.collectionKeys !== undefined && !counting) {
 				const target = pair.key instanceof YamlAlias ? anchors?.get(pair.key.name) : pair.key;
 				if (isCollection(target)) {
 					budget.collectionKeys.push(pair.key);
@@ -697,20 +730,19 @@ function nodeToValue(
 				key = String(pair.key.value ?? "");
 			} else if (pair.key instanceof YamlAlias) {
 				const resolved = anchors?.get(pair.key.name);
-				// Resolving an alias key enters alias expansion → count its subtree.
-				key = resolved !== undefined ? String(nodeToValue(resolved, anchors, budget, true) ?? "") : "";
+				key = resolved !== undefined ? String(expandAlias(resolved, anchors, budget, depth + 1) ?? "") : "";
 			} else {
 				key = "";
 			}
-			setOwnProperty(result, key, nodeToValue(pair.value, anchors, budget, counting));
+			setOwnProperty(result, key, nodeToValue(pair.value, anchors, budget, depth + 1, counting));
 		}
 		return result;
 	}
-	if (node instanceof YamlSeq) return node.items.map((item) => nodeToValue(item, anchors, budget, counting));
-	if (node instanceof YamlAlias) {
-		const resolved = anchors?.get(node.name);
-		// Resolving an alias enters alias expansion → count the resolved subtree.
-		return resolved !== undefined ? nodeToValue(resolved, anchors, budget, true) : null;
+	if (node instanceof YamlSeq) {
+		const result: Array<unknown> = [];
+		for (const item of node.items) result.push(nodeToValue(item, anchors, budget, depth + 1, counting));
+		return result;
 	}
-	return null;
+	const resolved = anchors?.get(node.name);
+	return resolved !== undefined ? expandAlias(resolved, anchors, budget, depth) : null;
 }
