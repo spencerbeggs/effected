@@ -6,6 +6,9 @@
 * Updated @effected/manifest
 * Updated The bundle manifest is its own pure package, @effected/manifest, emitted as a platform-neutral bundle.json
 * Updated @effected/facts
+* Added @effected/jsonc evaluated against core Jsonc
+* Added @effected/toml evaluated against core Toml
+* Added @effected/yaml evaluated against core Yaml
 
 ## 2026-12-28
 
