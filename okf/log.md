@@ -34,6 +34,7 @@
 * Updated @effected/markdown
 * Updated @effected/source
 * Updated @effected/yaml
+* Added @effected/glob evaluated against core Glob
 
 ## 2026-12-28
 
