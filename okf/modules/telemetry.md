@@ -30,10 +30,10 @@ sources:
     title: "src/internal/effect.ts: withSpanAndFrame ends a span with its effect's exit; endSpanUnsafe returns early on a span whose status is Ended"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 3c040657133f70fc
+    body: 3930b594b1f35038
 ---
 
 # `@effected/telemetry`
@@ -46,25 +46,25 @@ No IO, and nothing in `R` that the wrapped effect did not already need. `effect`
 
 A consumer takes it as a **regular dependency**, `workspace:^` (`workspace:*` in the `effected` tool's packages). Two pieces hold module-private state, and neither is a shared-instance contract:
 
-- `veil` and `unveil` meet in a `WeakMap`. The pair is always applied by one package, around its own span, and a package resolves one copy of its dependency, so the two halves always share a map. A veil and an unveil from two installed copies do not meet: the caller would keep the empty token. No kit package hands a veiled effect across its boundary, so this cannot happen between kit packages, and it was equally true of the nine copies this replaced.
-- `sealSpan` remembers the spans it sealed in a `WeakSet`. Two copies sealing one span each wrap its `end`, and the second wrap changes nothing.
-- `sealSpan` replaces the `end` of the tracer's own span and reads the write back. A span that refuses it (frozen, or `end` read-only or behind an accessor) stays unsealed, and the first span of each such kind, by prototype, logs one warning annotated `effected.telemetry.span`. Owner's ruling, 2026-12-26: replace `end`, and make the refused case loud.
+- `SpanVeil.veil` and `SpanVeil.unveil` meet in a `WeakMap`. The pair is always applied by one package, around its own span, and a package resolves one copy of its dependency, so the two halves always share a map. A veil and an unveil from two installed copies do not meet: the caller would keep the empty token. No kit package hands a veiled effect across its boundary, so this cannot happen between kit packages, and it was equally true of the nine copies this replaced.
+- `SpanSeal.seal` remembers the spans it sealed in a `WeakSet`. Two copies sealing one span each wrap its `end`, and the second wrap changes nothing.
+- `SpanSeal.seal` replaces the `end` of the tracer's own span and reads the write back. A span that refuses it (frozen, or `end` read-only or behind an accessor) stays unsealed, and the first span of each such kind, by prototype, logs one warning annotated `effected.telemetry.span`. Owner's ruling, 2026-12-26: replace `end`, and make the refused case loud.
 
 ## Exports
 
-Free-standing functions, one module per concern, never collected into a class or a namespace object: a package that needs `causeMessage` alone must not carry the veil.
+One module per concern, each a namespace of plain functions, following the [module shape](../conventions/module-shape.md): `src/index.ts` is five `export * as` lines, and the manifest's `"./*"` publishes each module as a subpath. No function is collected into a class or a namespace object: a package that needs `CauseMessage.fromUnknown` alone must not carry the veil. Kit packages import the subpath. An application bundled with esbuild should too: a namespace imported from the root keeps every member of the module under esbuild, while a subpath import keeps only what it uses.
 
 | Module | Exports | Responsibility |
 | --- | --- | --- |
-| `src/SpanSeal.ts` | `sealSpan` | a span ends with no success value; the caller's value, and a failure, are untouched |
-| `src/SpanVeil.ts` | `veil`, `unveil`, `unveiled`, `mapCauseValues`, `catchCauseAlways` | a span ends with neither the success value nor the error, and both come back outside it |
-| `src/SpawnMetrics.ts` | `observeSpawn`, `observeExit`, `observeExitStatus`, types `SpawnInstruments` and `SpawnExitClass` | the subprocess family's recording rule, over instruments the caller declares |
-| `src/CauseMessage.ts` | `causeMessage` | every distinct message along a cause chain, never throwing |
-| `src/ErrorType.ts` | `errorTypeOf` | the `error.type` value of a failure: a tag or class name, never a message |
+| `src/SpanSeal.ts` | `SpanSeal.seal` | a span ends with no success value; the caller's value, and a failure, are untouched |
+| `src/SpanVeil.ts` | `SpanVeil.veil`, `SpanVeil.unveil`, `SpanVeil.unveiled`, `SpanVeil.mapCauseValues`, `SpanVeil.catchCauseAlways` | a span ends with neither the success value nor the error, and both come back outside it |
+| `src/SpawnMetrics.ts` | `SpawnMetrics.observeSpawn`, `SpawnMetrics.observeExit`, `SpawnMetrics.observeExitStatus`, types `SpawnMetrics.Instruments` and `SpawnMetrics.ExitClass` | the subprocess family's recording rule, over instruments the caller declares |
+| `src/CauseMessage.ts` | `CauseMessage.fromUnknown` | every distinct message along a cause chain, never throwing |
+| `src/ErrorType.ts` | `ErrorType.fromCause` | the `error.type` value of a failure: a tag or class name, never a message |
 
 ## Sealing a span
 
-A span ends with the exit of the effect it wraps, so a tracer that records exits keeps whatever the effect succeeded with.[^issue] `sealSpan` is a pipeable placed inside the span: `Effect.fn("name")(body, sealSpan)`, or `self.pipe(sealSpan, Effect.withSpan("name"))`. When the effect starts it replaces the current span's `end` with one that passes `Exit.void` in place of any success and every failure as it is.[^span-seal]
+A span ends with the exit of the effect it wraps, so a tracer that records exits keeps whatever the effect succeeded with.[^issue] `SpanSeal.seal` is a pipeable placed inside the span: `Effect.fn("name")(body, SpanSeal.seal)`, or `self.pipe(SpanSeal.seal, Effect.withSpan("name"))`. When the effect starts it replaces the current span's `end` with one that passes `Exit.void` in place of any success and every failure as it is.[^span-seal]
 
 **It rewrites what the span is ended with, and never ends the span itself.** The other design ends the span early, inside it, and relies on core skipping its own end of a span whose status is `Ended`.[^core-effect] A probe of both rejected it:
 
@@ -79,7 +79,7 @@ Nothing inside a span can tell whether its own site opened that span: a site wit
 
 The replacement is written on the span the application's tracer returned, the technique `kit`'s `TelemetryRedaction` already uses, because a wrapper object would be a second identity for the span's ids and children. A span is sealed once however often it is asked, so a misplaced seal in a loop does not nest. With no current span, an external parent, tracing disabled or a span already ended, it does nothing.
 
-`sealSpan` and `veil` answer different questions. A seal drops the success and lets the failure through, which is right where errors hold nothing secret. A veil hides both, for a span over a child's output or a response body, and must be paired outside the span.
+`SpanSeal.seal` and `SpanVeil.veil` answer different questions. A seal drops the success and lets the failure through, which is right where errors hold nothing secret. A veil hides both, for a span over a child's output or a response body, and must be paired outside the span.
 
 ## Veiling a span
 
@@ -87,7 +87,7 @@ The mechanism, and why the veil runs in an uninterruptible region while the unve
 
 ## Counting a subprocess
 
-`SpawnInstruments` is the family (`count`, `duration`). A package declares the two instruments in its own `metrics.ts`, named `effected.<segment>.spawn.*`, and hands the pair to each function. The scanner lists the shared tags under each package by following a `satisfies SpawnInstruments` literal, and refuses a member the recording module neither tags nor updates. The duration is updated with no tag, which the scanner accepts, so both members are required and a package writes `{ count: spawnCount, duration: spawnDuration } satisfies SpawnInstruments`. `observeExitStatus` awaits a handle's `exitStatus` and `observeExit` its `exitCode`, which core fails on a signal; both classify an end the same way.[^spawn-metrics]
+`SpawnMetrics.Instruments` is the family (`count`, `duration`). A package declares the two instruments in its own `metrics.ts`, named `effected.<segment>.spawn.*`, and hands the pair to each function. The scanner lists the shared tags under each package by following a `satisfies SpawnMetrics.Instruments` literal, and refuses a member the recording module neither tags nor updates. The duration is updated with no tag, which the scanner accepts, so both members are required and a package writes `{ count: spawnCount, duration: spawnDuration } satisfies SpawnMetrics.Instruments`. `SpawnMetrics.observeExitStatus` awaits a handle's `exitStatus` and `SpawnMetrics.observeExit` its `exitCode`, which core fails on a signal; both classify an end the same way.[^spawn-metrics]
 
 ## What is not here
 

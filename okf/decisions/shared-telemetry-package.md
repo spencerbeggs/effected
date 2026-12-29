@@ -22,31 +22,31 @@ sources:
     resource: ../../packages/telemetry/__test__/SpanSeal.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 99b1ff81eeccc1c7
+    body: 5da98320a3dc365e
 ---
 
 # A shared telemetry package, and still no wrapper around `Effect.fn`
 
 ## Context
 
-The kit telemetry design of 2026-12-04 ruled out a shared telemetry runtime package and a wrapper around `Effect.fn` or `Effect.withSpan`: each library calls Effect core's primitives and declares its own instruments. What the libraries still had in common was then copied. By 2026-12-26 nine packages carried a byte-identical output veil, thirteen a `causeMessage`, two an `errorTypeOf` and three the subprocess recording module, with root tests whose only work was to fail when a copy drifted. The next rule, that a span ends without its success value, needed one more helper at about 500 sites.[^issue]
+The kit telemetry design of 2026-12-04 ruled out a shared telemetry runtime package and a wrapper around `Effect.fn` or `Effect.withSpan`: each library calls Effect core's primitives and declares its own instruments. What the libraries still had in common was then copied. By 2026-12-26 nine packages carried a byte-identical output veil, thirteen a `CauseMessage.fromUnknown`, two an `ErrorType.fromCause` and three the subprocess recording module, with root tests whose only work was to fail when a copy drifted. The next rule, that a span ends without its success value, needed one more helper at about 500 sites.[^issue]
 
 ## Decision
 
 The owner's ruling, 2026-12-26: one shared package, [`@effected/telemetry`](../modules/telemetry.md), holds those helpers.[^owner]
 
 - **No wrapper. That half of the earlier ruling stands.** The package ships pipeables and pure helpers. It never opens a span, names one or declares an instrument, so every span site keeps the literal name `pnpm spans:check` and grep read.
-- **`sealSpan` strips a success at the site, last inside the span; failures keep flowing.** It rewrites what the span's `end` receives and never ends the span.[^span-seal-test] The sites that already veil stay veiled.
+- **`SpanSeal.seal` strips a success at the site, last inside the span; failures keep flowing.** It rewrites what the span's `end` receives and never ends the span.[^span-seal-test] The sites that already veil stay veiled.
 - **`effect` is its only peer, it has no dependency, and it has no `node:` import**, so the packages that run on Cloudflare workerd take it.
 - **A regular `workspace:^` dependency, never a peer.** It holds no service and no shared-instance contract; [the module concept](../modules/telemetry.md#dependencies-and-io) covers the veil's `WeakMap`.
 - **Free-standing named exports, one module per concern**, so a package that wants one helper bundles one helper.
 
 ## Alternatives rejected
 
-- **Keep copying, with drift tests.** Every new shared rule costs a copy per package and a root test, and the copies had already spread to modules that are not telemetry-shaped (`causeMessage`).
+- **Keep copying, with drift tests.** Every new shared rule costs a copy per package and a root test, and the copies had already spread to modules that are not telemetry-shaped (`CauseMessage.fromUnknown`).
 - **A wrapper that opens the span and seals it.** The scanner and grep would lose the literal name at the site, and `Effect.fn`'s own inference would be re-declared.
 - **A seal that ends the span early.** It ends the caller's span at a site that opened none; the module concept has the comparison.
 - **Put the helpers in `kit` or `source`.** `source` has no `effect` peer, and `kit` is the front ends' package, which no library may depend on.

@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 1dc0c84d852ce315
+    body: 847cbb4a898f6225
 ---
 
 # effected
@@ -77,7 +77,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `oauth` | port of the sign-in core of a consumer's SDK, plus invention; a public client's authorization-code flow with PKCE (`Pkce`, `OAuthClient`, `OAuthMetadata`, `TokenSet`), which sends each token request once and says how far a failed one came, over core `HttpClient`, `Digest` and `SecureRandom` with no `node:` import; `./node` adds the loopback callback, the browser, a private or keychain-encrypted token store and a `Session` that several processes share; `./testing` an authorization server in memory; regular dependencies on `http` and `crypto`, and on `files` and `commands` from `./node` alone |
 | `crypto` | extraction from `github-actions` and `savvy-web/build` intake; HMAC, constant-time comparison and AWS SigV4 over core `Mac` and `Digest` in `R`, no `node:` import |
 | `http` | extraction of the bounded body read `jwt` and `runtimes` each hand-rolled (#1699); `ResponseBody.readLimited` and `readLimitedText` over any core `HttpIncomingMessage`, refusing an oversized declared `content-length` before reading and stopping the stream at the cap through core's `Stream.limitBytes`; and the extraction of the outbound HTTP helpers five packages copied (#1572): `HttpMetrics`, the outbound HTTP family recorded on each package's own instruments, and `HttpTracing.withoutPropagation`; no `node:` import |
-| `telemetry` | extraction of the telemetry helpers copied across eighteen packages (#1818); `sealSpan`, which keeps a span's success value out of the exit it ends with, `veil`/`unveil`, the subprocess metric family's recording rule over each package's own instruments, `causeMessage` and `errorTypeOf`; `effect` its only peer, no `node:` import, and it never opens or names a span |
+| `telemetry` | extraction of the telemetry helpers copied across eighteen packages (#1818); `SpanSeal.seal`, which keeps a span's success value out of the exit it ends with, `SpanVeil.veil`/`SpanVeil.unveil`, the subprocess metric family's recording rule over each package's own instruments, `CauseMessage.fromUnknown` and `ErrorType.fromCause`; `effect` its only peer, no `node:` import, and it never opens or names a span |
 | `webhooks` | extraction from `savvy-web/build` intake; inbound webhook signature verification presets (Standard Webhooks, GitHub, Stripe, Sanity, HMAC header, shared secret) over `crypto` |
 | `s3` | invention, generalized from `savvy-web/build` intake's hand-rolled archive; a minimal client for one bucket of an S3-compatible store (conditional `put`, `get`, `head`, `delete`, a strict ListObjectsV2) over core `HttpClient`, `Digest` and `Mac` in `R`, signing with `crypto`'s `SigV4`, counting each attempt and keeping trace context in through `http`, no `node:` import |
 | `changesets` | invention; a parser for changeset files and `.changeset/config.json` and a release planner, with `@changesets/get-release-plan` kept as a test oracle only |

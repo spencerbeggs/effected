@@ -9,10 +9,10 @@ x-okfit-layer: pure
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 7a85b344d5f71956
+    body: 8386ac9ffa34ccd6
 ---
 
 # @effected/kit
@@ -248,7 +248,7 @@ Its contract:
 [`@effected/source`](source.md), the terminal character classes
 `UntrustedText` shares with `github-commands` and `git`, from a package that
 depends on nothing, and [`@effected/telemetry`](telemetry.md), the
-`causeMessage` read behind `ErrorText`, from a package on `effect` alone. No `process`, no `node:` import, no
+`CauseMessage.fromUnknown` read behind `ErrorText`, from a package on `effect` alone. No `process`, no `node:` import, no
 platform package. `ProcessScope`, `ProcessGuard` and `StdoutDivert` take the
 process state they touch as structural hosts or plain records, so the
 purity holds by construction. The one licensed exception is
@@ -314,7 +314,7 @@ target directly.
 - `ErrorText`: every `describe` branch (primitives, a `message`, a tagged
   error's tag, a `Cause`'s reasons, an `Exit` either way, what `catchDefect`/`catchCause`/`Effect.exit` hand a
   caller, JSON, a cycle, a bigint field, a throwing getter, a prototype-less value),
-  `causeMessage` through `@effected/telemetry`'s own suite, and `of` held to exactly `causeMessage ?? describe` across hostile
+  `CauseMessage.fromUnknown` through `@effected/telemetry`'s own suite, and `of` held to exactly `CauseMessage.fromUnknown ?? describe` across hostile
   values. `@effected/cli-kit`'s `Fmt.test.ts` pins its delegation by identity.
 
 - `StdoutDivert`: against a stream double, diversion and `original`,

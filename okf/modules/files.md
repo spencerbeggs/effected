@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T23:23:10Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: b0569aab8c6f5ae1
+    body: 05b573d7d286a70d
 ---
 
 # `@effected/files`
@@ -22,7 +22,7 @@ x-okfit-integrity:
 
 ## Dependencies and IO
 
-It does IO through core `FileSystem` and `Path`, both in `R`. `effect` is the only peer, and the two dependencies are [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the guarded `causeMessage` read, and [`@effected/source`](source.md) (pure, with no dependency), for the byte order mark `readText` reports. [`@effected/memfs`](memfs.md) is a devDependency for tests only. An adopter takes this package as a regular `workspace:^` dependency, because it carries no shared-instance contract.
+It does IO through core `FileSystem` and `Path`, both in `R`. `effect` is the only peer, and the two dependencies are [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the guarded `CauseMessage.fromUnknown` read, and [`@effected/source`](source.md) (pure, with no dependency), for the byte order mark `readText` reports. [`@effected/memfs`](memfs.md) is a devDependency for tests only. An adopter takes this package as a regular `workspace:^` dependency, because it carries no shared-instance contract.
 
 ## Public surface
 
@@ -372,11 +372,11 @@ Each forwarding writer is pinned on memfs in both modes.
 
 ## AtomicDirectory
 
-`AtomicDirectory.write(root, files, options?)` replaces a directory with exactly a file set, staging in the sibling `.<name>.staging` and swapping it into place with two renames (live to `.<name>.old`, staging to live, then removing `.<name>.old`): the on-disk counterpart for consumers that cache whole trees (a type registry's per-package directory). It requires `FileSystem` and `Path` in `R` and adds no dependency. The siblings are load-bearing (elsewhere, a `rename` crosses filesystems and stops being atomic), as are clearing both leftovers first and creating staging even for an empty set. `root` is normalised and a basename of `.` or `..` is refused; every file path is validated before any IO. The old tree is removed only after it has left `root`, so no reader sees a half-deleted tree. The window between the two renames is documented: a reader sees absence, never a partial tree, and a crash there leaves both trees whole for the next call to clear. The fixed sibling names mean one writer per root. Failures are the tagged `AtomicDirectoryError` with `operation` `validate`, `clear`, `stage`, `write`, `promote` or `cleanup` (new tree live, old one not yet removed). Its `causeMessage` is a verbatim copy of the kit's, per [error standards](../conventions/error-standards.md).
+`AtomicDirectory.write(root, files, options?)` replaces a directory with exactly a file set, staging in the sibling `.<name>.staging` and swapping it into place with two renames (live to `.<name>.old`, staging to live, then removing `.<name>.old`): the on-disk counterpart for consumers that cache whole trees (a type registry's per-package directory). It requires `FileSystem` and `Path` in `R` and adds no dependency. The siblings are load-bearing (elsewhere, a `rename` crosses filesystems and stops being atomic), as are clearing both leftovers first and creating staging even for an empty set. `root` is normalised and a basename of `.` or `..` is refused; every file path is validated before any IO. The old tree is removed only after it has left `root`, so no reader sees a half-deleted tree. The window between the two renames is documented: a reader sees absence, never a partial tree, and a crash there leaves both trees whole for the next call to clear. The fixed sibling names mean one writer per root. Failures are the tagged `AtomicDirectoryError` with `operation` `validate`, `clear`, `stage`, `write`, `promote` or `cleanup` (new tree live, old one not yet removed). Its `CauseMessage.fromUnknown` is a verbatim copy of the kit's, per [error standards](../conventions/error-standards.md).
 
 ## Layout
 
-`src/index.ts` is three `export * as` lines over `src/AtomicDirectory.ts`, `src/AtomicFile.ts` and `src/OpenFile.ts`, each a module of plain functions, following the [module shape](../conventions/module-shape.md). `causeMessage` from [`@effected/telemetry`](telemetry.md) serves the directory error's and the `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.
+`src/index.ts` is three `export * as` lines over `src/AtomicDirectory.ts`, `src/AtomicFile.ts` and `src/OpenFile.ts`, each a module of plain functions, following the [module shape](../conventions/module-shape.md). `CauseMessage.fromUnknown` from [`@effected/telemetry`](telemetry.md) serves the directory error's and the `AtomicFile` step errors' messages. Each write and read step has a fault-injected case in `__test__/AtomicFile.errors.test.ts`.
 
 `src/AtomicFile.ts` declares the functions with their TSDoc contracts and re-exports the error classes and types by name from `src/internal/atomicFile/parts/`, so `internal/` constructs a class that the namespace publishes:
 

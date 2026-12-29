@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: a54566587662b0ac
+    body: 4fea066241afb281
 ---
 
 # `@effected/jsonl`
@@ -70,7 +70,7 @@ taken on opt-in only and read per entrypoint the way [cli's
 `./ui`](../decisions/ui-tier-is-integrated-on-opt-in.md) is. It imports
 only the `node:fs` built-in, so it adds no install. Zero external runtime
 dependencies either way, and two `@effected/*` edges, both pure:
-[`telemetry`](telemetry.md) for the guarded `causeMessage` read and
+[`telemetry`](telemetry.md) for the guarded `CauseMessage.fromUnknown` read and
 [`source`](source.md) for the byte order mark. The envelope is Effect Schema
 over `JSON.parse`, which core already provides.
 

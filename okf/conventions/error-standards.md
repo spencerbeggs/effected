@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/store/__test__/StoreLifecycle.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T04:40:19Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: d0596e47d2516118
+    body: 0b472b99ba715ac2
 ---
 
 # Error handling standards
@@ -107,7 +107,7 @@ typed `E` channel, keeps the cause, and reads as one expression in a
   `JSON.parse` (see the
   [input-hardening standards](input-hardening-standards.md#json-text-is-decoded-through-a-schema-never-parsed-and-cast)).
 
-## An error that renders a preserved cause reads it through the one guarded `causeMessage`
+## An error that renders a preserved cause reads it through the one guarded `CauseMessage.fromUnknown`
 
 A `cause: Schema.Defect()` field holds whatever was thrown: an `Error`, an
 `Error` from another realm (which fails `instanceof Error`), a plain
@@ -130,7 +130,7 @@ bounded so a cyclic chain terminates. Every property read is guarded: a
 a `cause` getter that throws ends the walk with what was found, so the helper
 never throws.
 
-The helper is `causeMessage` from
+The helper is `CauseMessage.fromUnknown` from
 [`@effected/telemetry`](../modules/telemetry.md),[^cause-message] a pure
 package on `effect` alone, taken as a regular dependency. Import it; never
 copy it, and never write a site-local variant (an `instanceof Error` read, a
@@ -143,7 +143,7 @@ it a home. `@effected/kit` re-publishes the same function object as
 [`cli-kit.md`](../modules/cli-kit.md)).
 
 - The helper returns `string | undefined`; the site decides the fallback.
-  A `message` getter renders its summary alone when `causeMessage` returns
+  A `message` getter renders its summary alone when `CauseMessage.fromUnknown` returns
   `undefined`, and `summary: detail` otherwise, rather than printing
   `undefined` or `[object Object]`. A site that must produce a string for
   splicing names its own fallback: `?? String(cause)`, or a constant such as
@@ -151,7 +151,7 @@ it a home. `@effected/kit` re-publishes the same function object as
 - A site that needs more than the message (the schemastore command prefers an
   import failure's `stack`, which names the module and line that threw)
   reads that property through the same `hasProperty` + `isString` guard and
-  falls through to `causeMessage`.
+  falls through to `CauseMessage.fromUnknown`.
 - `packages/telemetry/__test__/CauseMessage.test.ts` pins it: a plain
   `{ message }` object, an empty and a whitespace-only message, a thrown
   string, a chain joined nearest first, a chain whose nearer node already
@@ -163,7 +163,7 @@ it a home. `@effected/kit` re-publishes the same function object as
 - Two site-local `instanceof Error` reads remain in `@effected/engine`
   outside the sites #1082 named, `src/schema/AjvValidator.ts` (the ajv compile
   catch) and `src/schema/SchemaValidate.ts` (the `JSON.parse` catch); both
-  are pending convergence onto `causeMessage`.
+  are pending convergence onto `CauseMessage.fromUnknown`.
   `@effected/jsonc`'s `JsoncFingerprint.ts` (the thrown-digest catch)
   converged in the same wave. The other
   `instanceof Error` reads in the kit sit outside this rule's subject — they

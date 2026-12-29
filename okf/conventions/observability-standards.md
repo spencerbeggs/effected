@@ -64,10 +64,10 @@ sources:
     resource: ../../packages/telemetry/src/SpawnMetrics.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T21:05:23Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 7d7a82ab246c9533
+    body: 564ab3c77a6223fd
 ---
 
 # Observability standards
@@ -79,8 +79,8 @@ its own literal name.[^owner-ruling]
 
 What the sites share is in [`@effected/telemetry`](../modules/telemetry.md),
 which ships pipeables and pure helpers only and never opens or names a span:
-`sealSpan`, `veil` and `unveil`, the subprocess family's recording rule,
-`causeMessage` and `errorTypeOf`. Take it as a regular dependency, and never
+`SpanSeal.seal`, `SpanVeil.veil` and `SpanVeil.unveil`, the subprocess family's recording rule,
+`CauseMessage.fromUnknown` and `ErrorType.fromCause`. Take it as a regular dependency, and never
 copy one of its helpers into a package.[^owner-ruling-package]
 
 The outbound HTTP helpers live in an HTTP package instead: [`@effected/http`](../modules/http.md) holds the outbound
@@ -282,11 +282,11 @@ serializes exits is handed whatever the effect succeeded with. The rule has no
 exception for a harmless value: a uniform rule can be checked, and a value that
 is harmless today need not stay so.
 
-| | `sealSpan` | `veil(standIn)` |
+| | `SpanSeal.seal` | `SpanVeil.veil(standIn)` |
 | :-- | :-- | :-- |
 | Success | ends as an empty success | ends with an empty token |
 | Failure, defect | reaches the span as it is | ends with what `standIn` returns for it |
-| Needs outside the span | nothing | `unveil` or `unveiled` |
+| Needs outside the span | nothing | `SpanVeil.unveil` or `SpanVeil.unveiled` |
 | Choose when | no error can hold a secret or a child's output | one can, or the span encloses a subprocess or a response body |
 
 Seal by default. Veil where the [data safety](#data-safety) rules ask for it,
@@ -294,22 +294,25 @@ and where an error's fields can hold a credential, a body or a child's
 output.[^span-seal][^span-veil] Either goes in one of two forms:
 
 - the pipeables of a traced function:
-  `Effect.fn("effected.<segment>.<Module>.<operation>")(body, sealSpan)`;
-- the step before a span: `self.pipe(sealSpan, Effect.withSpan("name"))`.
+  `Effect.fn("effected.<segment>.<Module>.<operation>")(body, SpanSeal.seal)`;
+- the step before a span: `self.pipe(SpanSeal.seal, Effect.withSpan("name"))`.
 
 Put it last inside the span: the scanner requires that of both. A step after
 a veil can end the span with a value or an error the veil never saw. A step
 after a seal may be a helper that opens a span of its own, and the seal would
-then land on that span. A generic function whose type parameters `unveiled` would lose may
+then land on that span. A generic function whose type parameters `SpanVeil.unveiled` would lose may
 veil in its body instead: the body's only `return` is its last statement,
 `return yield* veiled(...)`, and every earlier `yield*` reads a service.
 
 `pnpm spans:check` fails on a site with neither, naming its file, line and
-span. It accepts the functions by where they are imported from (`sealSpan` and
-`veil` from `@effected/telemetry`, `OutputVeil.veil` from
-`@effected/commands`), never by name alone, and follows a veil bound to a
-`const` in the file or exported by another file of the
-package.[^span-index] A data-first `Effect.withSpan(self, "name")` fails:
+span. It accepts the functions by where they are imported from, never by name
+alone: `SpanSeal.seal` and `SpanVeil.veil` of a namespace imported from a
+module subpath (`import * as SpanSeal from "@effected/telemetry/SpanSeal"`) or
+by name from the package root, and `OutputVeil.veil` from `@effected/commands`.
+A `seal` or `veil` imported by itself, and a member reached through a namespace
+of the whole package (`Telemetry.SpanSeal.seal`), are reported as bare. It
+follows a veil bound to a `const` in the file or exported by another file of
+the package.[^span-index] A data-first `Effect.withSpan(self, "name")` fails:
 write it piped.
 
 Some spans are applied where the scanner cannot follow: an `Effect.fn("name")`
@@ -320,7 +323,7 @@ is mandatory, and the span index prints it. The comment is for a shape, never
 for a value: above a site the scanner can read, or above none, it is itself a
 failure. Three sites carry one: `runtimes`' `BunResolver` and `DenoResolver`,
 whose `Effect.fn` is applied in `src/internal/githubRuntime.ts`, and
-`cli-kit`'s `CliRuntime.main`, whose `useSpan` body pipes `sealSpan` directly
+`cli-kit`'s `CliRuntime.main`, whose `useSpan` body pipes `SpanSeal.seal` directly
 before `Effect.provideService(Tracer.ParentSpan, span)`.
 
 ## Attributes
@@ -478,7 +481,7 @@ before `Effect.provideService(Tracer.ParentSpan, span)`.
     running fiber, or the live cause a logger is handed. A library therefore
     still keeps a credential out of its own span: the subprocess rule below
     stands, and a credential mint runs its request with tracing off.
-- **Every span withholds its success value**, by `sealSpan` or a veil: see
+- **Every span withholds its success value**, by `SpanSeal.seal` or a veil: see
   [sealed and veiled spans](#sealed-and-veiled-spans). A seal does not hide a
   failure: where an error can hold a secret or a child's output, veil instead.
 - **No span exit holds what a child process printed.**[^owner-ruling-output]
@@ -495,7 +498,7 @@ before `Effect.provideService(Tracer.ParentSpan, span)`.
     back outside the span so the caller receives the real objects.
     `@effected/commands`' `OutputVeil` is that mechanism. A module that may
     not import `commands` (all of `git`, `github-actions`, `lsp`,
-    `package-json` and `bundler`, and `npm`'s vocabulary modules) takes `veil`
+    `package-json` and `bundler`, and `npm`'s vocabulary modules) takes `SpanVeil.veil`
     from `@effected/telemetry`, which `OutputVeil` is built on. `http` takes it for another
     reason: `ResponseBody`'s spans enclose a response body and a stream
     error that holds the live request.
@@ -568,11 +571,12 @@ before `Effect.provideService(Tracer.ParentSpan, span)`.
   today `webhooks`' `WebhookVerificationError["reason"]`, a type from
   another module.
 - The subprocess family is recorded through `@effected/telemetry`'s
-  `observeSpawn`, `observeExit` and `observeExitStatus` (which awaits
+  `SpawnMetrics.observeSpawn`, `SpawnMetrics.observeExit` and `SpawnMetrics.observeExitStatus` (which awaits
   `exitStatus` rather than `exitCode`). A package declares its two
   instruments in its own `metrics.ts` and hands them over as one value. The
   scanner copies a shared tag onto each member of a `satisfies
-  SpawnInstruments` literal and refuses a member the recording module neither
+  SpawnMetrics.Instruments` literal, resolving the namespace to the module it is
+  imported from, and refuses a member the recording module neither
   tags nor updates; the duration, updated with no tag, has no tag to
   copy.[^spawn-metrics]
 - `__test__/telemetry-imports.test.ts` enforces the dependency rule and
@@ -645,8 +649,8 @@ one is a minor. A refactor with identical telemetry output is a patch.
     `HttpMetrics.instrument`, `instrumentWithBody`, `observeAttempt`,
     `recordRetry`, `methodTag` and `statusClass`.
 [^spawn-metrics]: `packages/telemetry/src/SpawnMetrics.ts` —
-    `SpawnInstruments`, `observeSpawn`, `observeExit` and
-    `observeExitStatus`.
+    `SpawnMetrics.Instruments`, `SpawnMetrics.observeSpawn`, `SpawnMetrics.observeExit` and
+    `SpawnMetrics.observeExitStatus`.
 [^owner-ruling-package]: Owner's ruling, 2026-12-26: `@effected/telemetry`
     is a shared package of pipeables and pure helpers, which reverses the
     2026-12-04 ruling against one; the ruling against a wrapper around
@@ -654,10 +658,10 @@ one is a minor. A refactor with identical telemetry output is a patch.
     [the decision](../decisions/shared-telemetry-package.md).
 [^owner-ruling-seal]: Owner's ruling, 2026-12-26, on
     [#1818](https://github.com/spencerbeggs/effected/issues/1818): every span
-    site in the kit applies `sealSpan` or a veil inside the span.
-[^span-seal]: `packages/telemetry/src/SpanSeal.ts` — `sealSpan`.
-[^span-veil]: `packages/telemetry/src/SpanVeil.ts` — `veil`, `unveil` and
-    `unveiled`.
+    site in the kit applies `SpanSeal.seal` or a veil inside the span.
+[^span-seal]: `packages/telemetry/src/SpanSeal.ts` — `SpanSeal.seal`.
+[^span-veil]: `packages/telemetry/src/SpanVeil.ts` — `SpanVeil.veil`, `SpanVeil.unveil` and
+    `SpanVeil.unveiled`.
 [^owner-ruling-output]: Owner's ruling on
     [#1678](https://github.com/spencerbeggs/effected/issues/1678),
     2026-12-10: errors stop carrying output in `message`, and the spans

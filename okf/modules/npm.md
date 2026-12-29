@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 1c69e3d97dee6856
+    body: efac1e1ee702ca46
 ---
 
 # npm
@@ -24,7 +24,7 @@ x-okfit-integrity:
 
 ## Dependency posture
 
-The package performs IO itself through core-declared contracts (`HttpClient`, `ChildProcessSpawner`, `FileSystem`, `Path`, and `Digest` from `effect/crypto`) required in `R` — the same shape `walker`, `xdg` and `git` share. `peerDependencies` is `effect`, the optional `@effect/platform-node` and one `@effected/semver` edge, used only so the range case validates through `Range.FromString`. `dependencies` is `@effected/commands`, `@effected/crypto` (`HttpRedaction`, which scrubs the credential out of a kept HTTP cause), `@effected/glob` (pure, zero-dependency, for `NpmWorkspacePatterns`; a regular dependency because no glob value crosses this package's surface), `@effected/http` (for the outbound HTTP family and the propagation-off client), [`@effected/source`](source.md) (pure, for `ByteOrderMark`, so `setupAuth` keeps a mark on the npmrc) and [`@effected/telemetry`](telemetry.md) (pure, effect-only, for the span veil and `causeMessage`), and nothing else — zero external runtime dependencies. `@effected/package-json`, `@effected/lockfiles` and `@effected/workspaces` all depend on this package; the dependency arrows point at it, never away from it.
+The package performs IO itself through core-declared contracts (`HttpClient`, `ChildProcessSpawner`, `FileSystem`, `Path`, and `Digest` from `effect/crypto`) required in `R` — the same shape `walker`, `xdg` and `git` share. `peerDependencies` is `effect`, the optional `@effect/platform-node` and one `@effected/semver` edge, used only so the range case validates through `Range.FromString`. `dependencies` is `@effected/commands`, `@effected/crypto` (`HttpRedaction`, which scrubs the credential out of a kept HTTP cause), `@effected/glob` (pure, zero-dependency, for `NpmWorkspacePatterns`; a regular dependency because no glob value crosses this package's surface), `@effected/http` (for the outbound HTTP family and the propagation-off client), [`@effected/source`](source.md) (pure, for `ByteOrderMark`, so `setupAuth` keeps a mark on the npmrc) and [`@effected/telemetry`](telemetry.md) (pure, effect-only, for the span veil and `CauseMessage.fromUnknown`), and nothing else — zero external runtime dependencies. `@effected/package-json`, `@effected/lockfiles` and `@effected/workspaces` all depend on this package; the dependency arrows point at it, never away from it.
 
 This package did no IO until 2026-07-25, when the registry/tarball/publish services landed; a guardrail keeps it from taking an external runtime dependency — see [the dependency guardrail](../decisions/npm-tier-guardrail.md).
 
@@ -160,7 +160,7 @@ a stand-in cause, `@effected/commands`' `CommandFailedError` or
 the runner) as one with no captured stream, and any value whose cause chain
 holds one of those as a fixed explanatory error. Pass it to
 `OutputVeil.veil` from `@effected/commands`. `Manifest.resolve`'s span is
-veiled that way, with `veil` from
+veiled that way, with `SpanVeil.veil` from
 [`@effected/telemetry`](telemetry.md): an empty token for the manifest and
 `CatalogResolver.standIn` for each failure, while the caller receives the real
 ones (`__test__/Manifest.leak.test.ts`).

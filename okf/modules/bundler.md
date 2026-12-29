@@ -39,10 +39,10 @@ sources:
     title: "The link check"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T01:39:52Z
 x-okfit-integrity:
   generated:
-    body: 944a57c329c9e2c3
+    body: cb4e8eed76e2c933
 ---
 
 # @effected/bundler
@@ -105,7 +105,7 @@ message names it without the output, and the `failure` stamped in
 and `BundlerError.messageWithOutput()` renders its last 2000 characters after
 the message, from the first failure along the chain with its own
 `messageWithOutput()`, else from every message along it. The
-`effected.bundler.Bundler.build` span is veiled with `veil` from
+`effected.bundler.Bundler.build` span is veiled with `SpanVeil.veil` from
 [`@effected/telemetry`](telemetry.md): an empty token for the
 result and a `BundlerError` rebuilt over `CatalogResolver.standIn` of its
 cause, while the caller receives the real ones. A `BuildConfigError`

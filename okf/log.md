@@ -9,6 +9,28 @@
 * Added @effected/jsonc evaluated against core Jsonc
 * Added @effected/toml evaluated against core Toml
 * Added @effected/yaml evaluated against core Yaml
+* Updated @effected/bundler
+* Updated @effected/changesets
+* Updated @effected/commands
+* Updated @effected/files
+* Updated @effected/github
+* Updated @effected/images
+* Updated @effected/jsonl
+* Updated @effected/kit
+* Updated @effected/lsp
+* Updated @effected/telemetry
+* Updated @effected/workspaces: monorepo tooling
+* Updated A shared telemetry package, and still no wrapper around Effect.fn
+* Updated Error handling standards
+* Updated Observability standards
+* Updated Some subprocess paths record no spawn metric
+* Updated The outbound HTTP helpers live in @effected/http, an HTTP package, not a shared telemetry package
+* Updated effected
+* Updated git
+* Updated github-actions
+* Updated jsonc
+* Updated npm
+* Updated store
 
 ## 2026-12-28
 
