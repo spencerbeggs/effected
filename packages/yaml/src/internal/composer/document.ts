@@ -1102,7 +1102,7 @@ export const EMPTY_DOCUMENT: RawYamlDocument = {
 };
 
 /** Whether a document was refused for its nesting, with nothing read past it. */
-const nestsTooDeep = (doc: RawYamlDocument): boolean => doc.errors[0]?.code === "NestingDepthExceeded";
+export const nestsTooDeep = (doc: RawYamlDocument): boolean => doc.errors[0]?.code === "NestingDepthExceeded";
 
 /**
  * Compose one document, or answer with an empty one that carries a single

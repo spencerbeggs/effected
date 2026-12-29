@@ -2,9 +2,19 @@
 // stands in (YAML 1.2.2 §8.1.1.1), also when nothing but blank lines came
 // before that line. The values are what `yaml@2.9.1` reads.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml, YamlDocument, YamlFormat } from "../src/index.js";
+import { Yaml, YamlDocument, YamlFormat, YamlParseError } from "../src/index.js";
+
+/** What the kit writes for a text after a format and after an edit, and what `yaml@2.9.1` reads from all three. */
+const WRITTEN: ReadonlyArray<{
+	readonly text: string;
+	readonly formatted: string;
+	readonly edited: string;
+	readonly reads: readonly [{ readonly a: string; readonly b: number }];
+}> = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures/oracle-readings/block-scalar-end.json"), "utf8"));
 
 const read = (text: string): unknown => Result.getOrThrow(Yaml.parseResult(text));
 
@@ -50,18 +60,35 @@ describe("the end of a block scalar with no body", () => {
 		}
 	});
 
-	it("survives a format and an edit of the entry after it", () => {
-		for (const [header, kept] of HEADERS) {
-			for (let count = 0; count <= 3; count++) {
-				const text = `- a: ${header}\n${"\n".repeat(count)}  b: 1\n`;
-				const value = [{ a: kept(count), b: 1 }];
-				const formatted = YamlFormat.formatToString(text);
-				assert.deepStrictEqual(read(formatted), value, JSON.stringify(text));
-				assert.strictEqual(YamlFormat.formatToString(formatted), formatted);
-				const edited = Result.getOrThrow(YamlFormat.modifyToStringResult(text, [0, "b"], 2));
-				assert.deepStrictEqual(read(edited), [{ a: kept(count), b: 2 }], JSON.stringify(text));
-			}
+	it("survives a format and an edit of the entry after it, as the oracle reads the results", () => {
+		assert.strictEqual(WRITTEN.length, HEADERS.length * 4);
+		for (const { text, formatted, edited, reads } of WRITTEN) {
+			const label = JSON.stringify(text);
+			assert.deepStrictEqual(read(text), reads, label);
+			assert.strictEqual(YamlFormat.formatToString(text), formatted, label);
+			assert.strictEqual(YamlFormat.formatToString(formatted), formatted, label);
+			assert.deepStrictEqual(read(formatted), reads, label);
+			assert.strictEqual(Result.getOrThrow(YamlFormat.modifyToStringResult(text, [0, "b"], 2)), edited, label);
+			assert.deepStrictEqual(read(edited), [{ ...reads[0], b: 2 }], label);
 		}
+	});
+
+	// `yaml@2.9.1` refuses each of these too.
+	it("refuses text no deeper than its key or dash, at the first line of the text", () => {
+		for (const [text, line, character] of [
+			["steps:\n  - run: |\n    echo hi\n    npm ci\n  - run: x\n", 2, 4],
+			["k:\n  a: |\n  foo\n", 2, 2],
+			["- a: |\n foo\n", 1, 1],
+			["k:\n  - |\n  foo\n", 2, 2],
+			["a: |\nfoo\n", 1, 0],
+		] as const) {
+			const error = Result.getOrThrow(Result.flip(Yaml.parseResult(text)));
+			assert.instanceOf(error, YamlParseError);
+			const [first] = error.diagnostics;
+			assert.deepStrictEqual([first?.code, first?.line, first?.character], ["UnexpectedToken", line, character], text);
+		}
+		// Text that is an entry is one.
+		assert.deepStrictEqual(read("k:\n  a: |\n  foo: 1\n"), { k: { a: "", foo: 1 } });
 	});
 
 	it("puts the next key at its own offset", () => {

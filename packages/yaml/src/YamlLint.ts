@@ -10,7 +10,7 @@
 import * as LineIndex from "@effected/source/LineIndex";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { composeAllDocuments, composeFirstDocument } from "./internal/composer/document.js";
+import { composeAllDocuments, composeFirstDocument, nestsTooDeep } from "./internal/composer/document.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
 import { builtinOptionsSchemas, builtinRules } from "./internal/rules/catalog.js";
@@ -554,7 +554,8 @@ const compositionOf = (text: string): string => {
 		records.filter((record) => isFatalCode(record.code)).map((record) => record.code);
 	// Reading stops at a document that nests past the limit, so no change in it
 	// or after it would show: the text itself stands for what was not read.
-	if (documents.at(-1)?.errors[0]?.code === "NestingDepthExceeded") return text;
+	const last = documents.at(-1);
+	if (last !== undefined && nestsTooDeep(last)) return text;
 	return JSON.stringify([
 		fatalCodes(streamErrors),
 		documents.map((document) => [

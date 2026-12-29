@@ -49,3 +49,21 @@ describe("a comment that is not the header goes with its entry", () => {
 		assert.strictEqual(remove("{\n  # own\n  a: 1,\n  b: 2\n}\n", ["a"]), "{b: 2}\n");
 	});
 });
+
+describe("the header above a flow collection", () => {
+	const edit = (text: string, path: YamlPath, value: unknown): string =>
+		Result.getOrThrow(YamlFormat.modifyToStringResult(text, path, value));
+
+	it("goes inside the brackets with the first entry when the document is written again", () => {
+		assert.strictEqual(edit("# h\n{a: 1}\n", ["z"], 2), "{\n  # h\n  a: 1,\n  z: 2\n}\n");
+		assert.strictEqual(edit("# h\n[1]\n", [1], 2), "[\n  # h\n  1,\n  2\n]\n");
+		assert.strictEqual(edit("# h\n{a: 1}\n", ["a"], [1]), "{\n  # h\n  a: [1]\n}\n");
+	});
+
+	it("stays above it when that entry goes, is written in place, or a marker stands between", () => {
+		assert.strictEqual(edit("# h\n{a: 1, b: 2}\n", ["a"], undefined), "# h\n{b: 2}\n");
+		assert.strictEqual(edit("# h\n[1]\n", [0], [5]), "# h\n[[5]]\n");
+		assert.strictEqual(edit("# h\n{a: 1}\n", ["a"], 5), "# h\n{a: 5}\n");
+		assert.strictEqual(edit("# h\n---\n{a: 1}\n", ["z"], 2), "# h\n---\n{a: 1, z: 2}\n");
+	});
+});

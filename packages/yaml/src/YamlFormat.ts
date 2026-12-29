@@ -966,7 +966,10 @@ export class YamlFormat {
 	 * renders the replacement in the stringifier's styles. It keeps the line
 	 * ends, CRLF where most lines of the source end with it, and the comment
 	 * at the top of the document, also when the value replaced is the first
-	 * element or the whole document.
+	 * element or the whole document. Above a flow collection with no `---`
+	 * between them, that comment belongs to the first entry: it is written
+	 * inside the brackets, ahead of that entry, unless the edit removes the
+	 * entry or, in a list, replaces it.
 	 * `indent` and `indentSequences` do not force the fallback: they lay out
 	 * newly written structure (insertions, object and array values), while a
 	 * scalar replacement keeps the document's existing indentation. To

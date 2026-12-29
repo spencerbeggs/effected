@@ -6,6 +6,8 @@
 // `indent`, where its lists under a key are indented as `indentSequences` asks.
 // The package is no dependency of this suite: never regenerate them with our own writer.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import { Yaml, YamlDocument, YamlFormat, YamlFormattingOptions, YamlStringifyOptions } from "../src/index.js";
@@ -43,6 +45,15 @@ const WRITTEN: ReadonlyArray<readonly [indent: number, value: unknown, text: str
 	[8, STRINGS, "- - |-\n    p\n    q\n  - 2\n- a: |-\n          p\n          q\n  b: 1\n"],
 ];
 
+/** What the kit writes for `reads`, or for an edit that gives it, where `reads` is what `yaml@2.9.1` reads from `text`. */
+const ORACLE: ReadonlyArray<{
+	readonly indent: number;
+	readonly indentSequences: boolean;
+	readonly edited: boolean;
+	readonly text: string;
+	readonly reads: unknown;
+}> = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures/oracle-readings/indent.json"), "utf8"));
+
 /** Lists and mappings around `values`, `levels` deep, with and without an entry after the inner one. */
 const nested = (values: ReadonlyArray<unknown>, levels: number): ReadonlyArray<unknown> =>
 	levels === 0
@@ -74,6 +85,19 @@ describe("the indent option", () => {
 			assert.strictEqual(Result.getOrThrow(Yaml.stringifyResult(value, options)), text);
 			const document = Result.getOrThrow(YamlDocument.parseResult(text));
 			assert.strictEqual(Result.getOrThrow(document.stringifyResult(options)), text);
+		}
+	});
+
+	it("writes text the oracle reads as the value", () => {
+		assert.strictEqual(ORACLE.length, 240);
+		for (const { indent, indentSequences, edited, text, reads } of ORACLE) {
+			const options = YamlStringifyOptions.make({ indent, indentSequences });
+			const value = edited ? (reads as [0, { readonly a: unknown }])[1].a : reads;
+			const written = edited
+				? Result.getOrThrow(YamlFormat.modifyToStringResult("- 0\n- a: 1\n", [1, "a"], value, options))
+				: Result.getOrThrow(Yaml.stringifyResult(value, options));
+			assert.strictEqual(written, text);
+			assert.deepStrictEqual(Result.getOrThrow(Yaml.parseResult(text)), reads, text);
 		}
 	});
 
