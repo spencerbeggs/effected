@@ -146,6 +146,18 @@ describe("PnpmNpmConfig precedence: variable > pnpm-workspace.yaml > config.yaml
 		assert.isUndefined(proxyOf(pnpmConfig(fixture), "https://r.example/"));
 	});
 
+	it("a URL with a port in noProxy leaves the other entries in force", () => {
+		const noProxy = "http://localhost:4873,.corp.example";
+		for (const fixture of [
+			{ workspace: `httpsProxy: http://p:1\nnoProxy: "${noProxy}"\n` },
+			{ workspace: "httpsProxy: http://p:1\n", user: `noproxy=${noProxy}\n` },
+		]) {
+			const config = pnpmConfig(fixture);
+			assert.isUndefined(proxyOf(config, "https://npm.corp.example/x"));
+			assert.strictEqual(proxyOf(config, "https://other.example/x"), "http://p:1");
+		}
+	});
+
 	it("noProxy: true in the workspace file bypasses every host, and httpProxy routes http: requests", () => {
 		const config = pnpmConfig({ workspace: "httpProxy: http://plain.corp:8080\nnoProxy: true\n" });
 		assert.isUndefined(proxyOf(config, "http://r.example/"));

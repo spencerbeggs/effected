@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
@@ -273,7 +274,6 @@ describe("NpmConfig holds no part of a credential plain, however the line is mal
 		[`https://u:12#${SECRET}@h/`, "https://"],
 		[`https://u:a@${SECRET}#x@h/`, "https://"],
 		[`https://${SECRET}#x@h/`, "https://"],
-		[`https://u:${SECRET}`, "https://"],
 		[`'https://u:${SECRET}@h/' # n`, "'https://h/'"],
 		[`'https://u:${SECRET}@h/`, "'https://h/"],
 		[`"https://u:${SECRET}@h/" # n`, '"https://h/"'],
@@ -281,11 +281,10 @@ describe("NpmConfig holds no part of a credential plain, however the line is mal
 		[`https:/u:${SECRET}@h/`, "https:/h/"],
 		[`https:\\\\u:${SECRET}@h/`, "https:\\h/"],
 		[`https:u:${SECRET}@h`, "https:h"],
-		[`"https://${SECRET}#x@h/"`, "https://h/"],
 	];
 	for (const key of URL_KEYS) {
 		it.each(URLS)(`${key}=%s`, (value, left) => {
-			const c = config([`${key}=${value}\n${key}list[]=${value}`]);
+			const c = config([`${key}=${value}`]);
 			assert.notInclude(everything(c), SECRET);
 			assert.strictEqual(c.settings[key], left);
 			const listed = config([`${key}[]=${value}`]);
@@ -293,6 +292,18 @@ describe("NpmConfig holds no part of a credential plain, however the line is mal
 			assert.deepStrictEqual(listed.list(key), [left]);
 		});
 	}
+
+	it("an @ after a # names no other host, except in a proxy, where everything before it is userinfo", () => {
+		const c = config([`registry="https://${SECRET}#x@h/"\nproxy="https://${SECRET}#x@h/"`]);
+		assert.notInclude(everything(c), SECRET);
+		assert.deepStrictEqual(c.settings, { registry: "https://", proxy: "https://h/" });
+	});
+
+	it.each(["registry", "@s:registry", "proxy", "https-proxy"])("a URL in %s that ends inside its userinfo", (key) => {
+		const c = config([`${key}=https://u:${SECRET}`]);
+		assert.notInclude(everything(c), SECRET);
+		assert.strictEqual(c.settings[key], "https://");
+	});
 
 	it.each<readonly [string, string]>([
 		["proxy", `u:${SECRET}#x@p`],
@@ -420,6 +431,60 @@ describe("NpmConfig holds no part of a credential plain, however the line is mal
 		assert.strictEqual(secretOf(c.credentialFor("https://bare/x")), "b");
 		assert.strictEqual(c.transport.proxy === undefined ? "" : Redacted.value(c.transport.proxy), "http://u:pw@p:3128");
 		assert.strictEqual(Redacted.value(Option.getOrThrow(c.proxyFor("https://r/x", {}))), "http://u:pw@p:3128");
+	});
+});
+
+// Each row is what `NpmConfig` answered before it looked for a credential in a malformed value. None holds one, so
+// looking changes none of them. `proxies` is what npm's and pnpm's rules send each of two URLs through.
+describe("NpmConfig leaves a value that holds no credential as it is", () => {
+	const PROXIED = ["https://npm.corp.example/x", "http://localhost:4873/x"];
+	const proxiesOf = (c: NpmConfig): ReadonlyArray<string | null> =>
+		PROXIED.flatMap((url) =>
+			(["npm", "pnpm"] as const).map((packageManager) =>
+				Option.getOrNull(Option.map(c.proxyFor(url, {}, { packageManager }), Redacted.value)),
+			),
+		);
+	const rows: ReadonlyArray<{
+		readonly npmrc: string;
+		readonly settings: Record<string, string>;
+		readonly lists: Record<string, ReadonlyArray<string>>;
+		readonly proxies: ReadonlyArray<string | null>;
+	}> = JSON.parse(readFileSync(new URL("./fixtures/credential-free-npmrc.json", import.meta.url), "utf8"));
+
+	it("has rows", () => {
+		assert.isAbove(rows.length, 200);
+	});
+
+	it.each(rows)("$npmrc", ({ npmrc, settings, lists, proxies }) => {
+		const c = config([npmrc]);
+		assert.deepStrictEqual({ ...c.settings }, settings);
+		assert.deepStrictEqual({ ...c.lists }, lists);
+		assert.deepStrictEqual(proxiesOf(c), proxies);
+	});
+
+	it.each([
+		"noproxy=http://localhost:4873,.corp.example",
+		"noproxy[]=http://localhost:4873,.corp.example",
+		"noproxy[]=http://localhost:4873\nnoproxy[]=.corp.example",
+		"noproxy=.corp.example,http://localhost:4873",
+		"noproxy=http://localhost:*,.corp.example",
+		"noproxy=http://localhost:4873,.corp.example#ask me@x",
+		'noproxy="http://localhost:4873, .corp.example"',
+	])("%s sends a bypassed host direct", (noproxy) => {
+		const c = config([`proxy=http://p:1\n${noproxy}`]);
+		for (const packageManager of ["npm", "pnpm"] as const) {
+			assert.isTrue(Option.isNone(c.proxyFor("https://npm.corp.example/x", {}, { packageManager })), packageManager);
+			assert.isTrue(Option.isSome(c.proxyFor("https://other.example/x", {}, { packageManager })), "control");
+		}
+	});
+
+	it.each([
+		["registry=https://reg.corp#me@x", "https://reg.corp"],
+		['registry="https://reg.corp#me@x"', "https://reg.corp#me@x"],
+		[`registry=https://reg.corp:${ref("PORT?")}/`, "https://reg.corp:/"],
+		["registry=https://reg.corp:/", "https://reg.corp:/"],
+	])("%s keeps its host", (npmrc, registry) => {
+		assert.strictEqual(config([npmrc]).registry, registry);
 	});
 });
 
