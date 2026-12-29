@@ -737,34 +737,42 @@ export function blockMapStartsWithValueSep(blockMap: CstNode): boolean {
 	return false;
 }
 
+// Single-entry memo of the last run of plain scalars walked: every scalar of a
+// run asks the question, and each answer is the answer for the rest of the run.
+let run = { children: [] as readonly CstNode[], from: 0, to: 0, sep: false };
+
 /**
  * Like `hasValueSepAfterInList`, but also skips over plain flow-scalars
  * that appear after a newline. Used to detect multi-line keys:
  * `multi\n  line: value` where `:` comes after continuation plain scalars.
  * Only allows skipping plain scalars that were preceded by a newline,
  * preventing false matches across comma-delimited entries on the same line.
+ * Any other indicator (`,`, `?`, `-`) starts something new and ends the search.
  */
 export function hasValueSepThroughPlainScalars(children: readonly CstNode[], startIdx: number): boolean {
 	let sawNewline = false;
-	for (let j = startIdx; j < children.length; j++) {
+	let from = -1;
+	let sep = false;
+	let j = startIdx;
+	for (; j < children.length; j++) {
 		const c = children[j];
-		if (!c) continue;
+		if (c === undefined || c.type === "comment") continue;
 		if (c.type === "newline") {
 			sawNewline = true;
 			continue;
 		}
-		if (c.type === "comment") continue;
 		if (c.type === "whitespace") {
-			if (c.source === ":") return true;
-			// Commas delimit segments — stop looking across them
-			if (c.source === ",") return false;
-			continue;
+			if (c.source.trim() === "") continue;
+			sep = c.source === ":";
+			break;
 		}
 		// Only skip plain scalars on continuation lines (after a newline)
-		if (sawNewline && c.type === "flow-scalar" && getScalarStyle(c) === "plain") continue;
-		return false;
+		if (!sawNewline || c.type !== "flow-scalar" || getScalarStyle(c) !== "plain") break;
+		if (run.children === children && run.from <= j && j < run.to) return run.sep;
+		if (from < 0) from = j;
 	}
-	return false;
+	if (from >= 0) run = { children, from, to: j, sep };
+	return sep;
 }
 
 /** Find the next non-trivia CST child in a list, returning the node and its index. */
