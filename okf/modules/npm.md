@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-29T02:38:00Z
 x-okfit-integrity:
   generated:
-    body: efac1e1ee702ca46
+    body: c33a6dcae5d58e96
 ---
 
 # npm
@@ -76,7 +76,7 @@ Every file a setting names is read through `FileSystem` when the layer is built,
 
 ## Release-age gates
 
-pnpm's `minimumReleaseAge` gate, `ReleaseAgeGate`, is pnpm's alone and lives in [`@effected/pnpm`](pnpm.md). npm's own `min-release-age` (days, minimatch excludes, off by default) is a different definition and stays here as `NpmReleaseAge`: `NpmReleaseAge.fromConfig(config)` reads `min-release-age` and `min-release-age-exclude` (array or scalar form, comma-split, trimmed, deduplicated), and the clock is the caller's.
+pnpm's `minimumReleaseAge` gate, `ReleaseAgeGate`, is pnpm's alone and lives in [`@effected/pnpm`](pnpm.md). npm's own `min-release-age` (days, minimatch excludes, off by default) is a different definition and stays here as `NpmReleaseAge`: `NpmReleaseAge.fromConfig(config)` reads `min-release-age` and `min-release-age-exclude` (array or scalar form, comma-split, trimmed, deduplicated), and the clock is the caller's. An exclude entry is matched as npm's `release-age-exclude.js` matches it: the exact name, or `@effected/glob` with `nonegate`, `nocomment` and `noext` set, so a leading `!` or `#` and the extglob openers are literal and no entry can exempt a package by negation. npm sets the three because an entry only ever widens the exemption. `NpmWorkspacePatterns` reads negation, because npm does there.
 
 The `catalog:` and `workspace:` resolver contracts stay here because bun reads both protocols the way pnpm 12 does; see [the protocol-owner decision](../decisions/catalog-and-workspace-protocol-owner.md).
 

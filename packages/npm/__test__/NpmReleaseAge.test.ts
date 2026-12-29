@@ -94,4 +94,90 @@ describe("NpmReleaseAge", () => {
 		const age = NpmReleaseAge.fromConfig(config("min-release-age=0"));
 		assert.isTrue(age.admits("left-pad", now, now));
 	});
+
+	// npm's own answers, observed by calling `isReleaseAgeExcluded(name, [entry])`
+	// of `@npmcli/arborist/lib/release-age-exclude.js` (npm 11.21.3). It answers
+	// `name === entry || minimatch(name, entry, options)` with the options
+	// `{ nonegate: true, nocomment: true, noext: true }`, so a leading `!` or `#`
+	// and the extglob openers are literal, while `*`, `?`, `[…]` and braces are not.
+	// `true` means the package is exempt from the wait.
+	const NPM_ANSWERS: ReadonlyArray<readonly [entry: string, name: string, exempt: boolean]> = [
+		["!foo", "bar", false],
+		["!foo", "@o/bar", false],
+		["!foo", "foo", false],
+		["!foo", "!foo", true],
+		["!!foo", "foo", false],
+		["!@o/*", "bar", false],
+		["!@o/*", "@p/bar", false],
+		["!@o/*", "@o/bar", false],
+		["!(foo)", "bar", false],
+		["!(foo)", "foo", false],
+		["!(foo)", "!(foo)", true],
+		["@o/!(x)", "@o/y", false],
+		["@o/!(x)", "@o/x", false],
+		["*(a|b)", "a", false],
+		["*(a|b)", "ab", false],
+		["*(a|b)", "c(a|b)", true],
+		["+(a|b)", "a", false],
+		["+(a|b)", "+(a|b)", true],
+		["?(a)", "a", false],
+		["?(a)", "x(a)", true],
+		["@(a|b)", "a", false],
+		["@(a|b)", "@(a|b)", true],
+		["#foo", "#foo", true],
+		["#foo", "foo", false],
+		["#foo", "bar", false],
+		["left-pad", "left-pad", true],
+		["left-pad", "bar", false],
+		["@scope/*", "@scope/pkg", true],
+		["@scope/*", "@other/pkg", false],
+		["@scope/*", "pkg", false],
+		["*", "pkg", true],
+		["*", "@scope/pkg", false],
+		["{foo,bar}", "bar", true],
+		["{foo,bar}", "baz", false],
+		["{a..c}", "b", true],
+		["fo?", "foo", true],
+		["[ab]c", "bc", true],
+		["[ab]c", "[ab]c", true],
+		["[z-a]", "[z-a]", true],
+		["[z-a]", "pkg", false],
+	];
+
+	it.each(NPM_ANSWERS)("exclude entry %s exempts %s: %s, as npm answers", (entry, name, exempt) => {
+		const age = NpmReleaseAge.make({ days: Option.some(7), exclude: [entry] });
+		assert.strictEqual(age.admits(name, daysAgo(1), now), exempt);
+	});
+
+	it("a negated entry in npmrc text does not let another package past the wait", () => {
+		const age = NpmReleaseAge.fromConfig(config("min-release-age=7", "min-release-age-exclude=!foo"));
+		assert.deepStrictEqual(age.exclude, ["!foo"]);
+		assert.isFalse(age.admits("bar", daysAgo(1), now));
+		assert.isFalse(age.admits("foo", daysAgo(1), now));
+		assert.isTrue(age.admits("bar", daysAgo(8), now));
+	});
+
+	it("a negated entry in the environment form does not either", () => {
+		const read = NpmConfig.fromSourcesResult([{ text: "min-release-age=7" }], {
+			npm_config_min_release_age_exclude: "!foo",
+		});
+		if (Result.isFailure(read)) throw new Error("config failed");
+		const age = NpmReleaseAge.fromConfig(read.success);
+		assert.deepStrictEqual(age.exclude, ["!foo"]);
+		assert.isFalse(age.admits("bar", daysAgo(1), now));
+	});
+
+	it("each comma-separated entry exempts only what it matches itself", () => {
+		const age = NpmReleaseAge.fromConfig(
+			config("min-release-age=7", "min-release-age-exclude=left-pad, !foo, @scope/*"),
+		);
+		assert.isTrue(age.admits("left-pad", daysAgo(1), now));
+		assert.isTrue(age.admits("@scope/pkg", daysAgo(1), now));
+		assert.isFalse(age.admits("bar", daysAgo(1), now));
+	});
+
+	it("an empty exclude list exempts nothing", () => {
+		const age = NpmReleaseAge.make({ days: Option.some(7), exclude: [] });
+		assert.isFalse(age.admits("left-pad", daysAgo(1), now));
+	});
 });
