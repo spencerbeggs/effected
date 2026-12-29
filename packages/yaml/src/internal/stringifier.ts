@@ -1257,7 +1257,7 @@ function entryTrailing(pair: YamlPair, ctx: StringifyContext): string | undefine
 	// are different bytes and stay that way.
 	if (pair.key.comment !== undefined) return pair.key.comment;
 	const owner = pair.value ?? pair.key;
-	if (rendersAcrossLines(owner, ctx)) return undefined;
+	if (owner.comment === undefined || rendersAcrossLines(owner, ctx)) return undefined;
 	return owner.comment;
 }
 
@@ -1270,19 +1270,33 @@ function rendersAcrossLines(node: YamlNode, ctx: StringifyContext): boolean {
 	if (node.items.length === 0) return false;
 	const style = collectionStyle(node, ctx);
 	if (style === "block" || node.sourceMultiline === true) return true;
-	// A flow collection carrying INNER comments is emitted one entry per line —
-	// a `#` between the brackets would swallow the closing one. The collection's
-	// OWN comment is not such a case: it renders after the closing bracket, so
-	// it neither swallows anything nor forces the layout, and `a: {b: 1} # t`
-	// stays on one line. Canonical mode emits no comments at all.
+	// A flow collection carrying INNER comments, at any depth, is emitted one
+	// entry per line (`flowCollectionLines`): a `#` between the brackets would
+	// swallow the closing one. The collection's OWN comment is not such a case:
+	// it renders after the closing bracket, so it neither swallows anything nor
+	// forces the layout, and `a: {b: 1} # t` stays on one line. Canonical mode
+	// emits no comments at all.
 	if (ctx.forceDefaultStyles) return false;
-	return node instanceof YamlMap
-		? node.items.some(
-				(p) => pairLeading(p) !== undefined || (p.value ?? p.key).comment !== undefined || pairSpaceBefore(p) === true,
-			)
-		: node.items.some(
-				(item) => item.commentBefore !== undefined || item.comment !== undefined || item.spaceBefore === true,
-			);
+	return (
+		holdsComment(node) || node.items.some((item) => (item instanceof YamlPair ? item.key : item).spaceBefore === true)
+	);
+}
+
+/** True when a comment is written between the brackets of the flow collection `node`, at any depth. */
+function holdsComment(node: YamlNode): boolean {
+	if (node instanceof YamlMap) {
+		return node.items.some(
+			(pair) =>
+				pairLeading(pair) !== undefined ||
+				pairTrailing(pair) !== undefined ||
+				holdsComment(pair.key) ||
+				(pair.value !== null && holdsComment(pair.value)),
+		);
+	}
+	return (
+		node instanceof YamlSeq &&
+		node.items.some((item) => item.commentBefore !== undefined || item.comment !== undefined || holdsComment(item))
+	);
 }
 
 /** Render a trailing comment for appending after content on the same line. */
@@ -1390,6 +1404,87 @@ function collectionStyle(node: YamlMap | YamlSeq, ctx: StringifyContext): Collec
 	return ctx.forceDefaultStyles ? ctx.defaultCollectionStyle : (node.style ?? ctx.defaultCollectionStyle);
 }
 
+/** One entry of a flow collection: its rendered lines, and the comments and blank line that go with it. */
+interface FlowEntry {
+	readonly lines: ReadonlyArray<string>;
+	readonly leading: string | undefined;
+	readonly trailing: string | undefined;
+	readonly spaceBefore: boolean;
+}
+
+/** `lines` behind `first`, with every later line two columns in. */
+function hangingLines(first: string, lines: ReadonlyArray<string>): string[] {
+	return lines.map((line, i) => (i === 0 ? `${first}${line}` : line === "" ? "" : `${COMPACT_PAD}${line}`));
+}
+
+/** An entry of a flow mapping: on one line, unless its key or its value takes several. */
+function flowPairEntry(pair: YamlPair, ctx: StringifyContext, depth: number): FlowEntry {
+	const key = pair.key ? stringifyMappingKeyLines(pair.key, ctx, depth) : ["null"];
+	const value = pair.value ? stringifyNodeLines(pair.value, ctx, depth) : ["null"];
+	const lines = key.length > 1 ? hangingLines("? ", key) : [];
+	const indicator = key.length > 1 ? ":" : `${key[0]}:`;
+	if (value.length === 1) {
+		lines.push(`${indicator} ${value[0]}`);
+	} else {
+		const pad = " ".repeat(ctx.indent);
+		lines.push(indicator);
+		for (const line of value) lines.push(line === "" ? "" : `${pad}${line}`);
+	}
+	if (ctx.forceDefaultStyles) return { lines, leading: undefined, trailing: undefined, spaceBefore: false };
+	return {
+		lines,
+		leading: pairLeading(pair),
+		// A collection that takes several lines has written its own comment inside its brackets.
+		trailing: (pair.value === null ? key : value).length > 1 ? undefined : pairTrailing(pair),
+		spaceBefore: pairSpaceBefore(pair) === true,
+	};
+}
+
+/**
+ * A flow collection's lines: one, unless a comment stands between its brackets,
+ * at any depth, or a terminal comment run was written inside them. A `#` runs
+ * to the end of its line and would swallow whatever is written behind it, so
+ * such a collection takes one entry per line, and so does every collection
+ * around it. A trailing comment written after the closer does not force the
+ * layout: it renders past the closer.
+ *
+ * A blank line between two entries has the same effect on the outermost
+ * collection only: a collection inside another one keeps its single line, since
+ * no text is at stake.
+ */
+function flowCollectionLines(
+	node: YamlMap | YamlSeq,
+	brackets: readonly [open: string, close: string],
+	entries: ReadonlyArray<FlowEntry>,
+	ctx: StringifyContext,
+): string[] {
+	const prefix = buildMetadataPrefix(node.tag, node.anchor);
+	const open = prefix === undefined ? brackets[0] : `${prefix} ${brackets[0]}`;
+	const own = ctx.forceDefaultStyles ? undefined : node.comment;
+	const spaced = entries.some((entry) => entry.spaceBefore);
+	const commented =
+		(own !== undefined && (spaced || node.sourceMultiline === true)) ||
+		entries.some((entry) => entry.lines.length > 1 || entry.leading !== undefined || entry.trailing !== undefined);
+	if (!commented && !spaced) return [`${open}${entries.map((entry) => entry.lines[0]).join(", ")}${brackets[1]}`];
+	const pad = " ".repeat(ctx.indent);
+	const lines: string[] = [open];
+	// A blank line stays unpadded: padding it would emit a whitespace-only line.
+	const push = (line: string): void => {
+		lines.push(line === "" ? "" : `${pad}${line}`);
+	};
+	for (const [i, entry] of entries.entries()) {
+		if (entry.spaceBefore) push("");
+		if (entry.leading !== undefined) for (const line of commentBlockLines(entry.leading)) push(line);
+		const comma = i < entries.length - 1 ? "," : "";
+		const trailing = entry.trailing === undefined ? "" : renderTrailingComment(entry.trailing);
+		const last = entry.lines.length - 1;
+		for (const [j, line] of entry.lines.entries()) push(j === last ? `${line}${comma}${trailing}` : line);
+	}
+	if (own !== undefined) for (const line of commentBlockLines(own)) push(line);
+	lines.push(brackets[1]);
+	return ctx.inFlow && !commented ? [lines.join(" ")] : lines;
+}
+
 /**
  * Stringifies a YamlMap node into lines, using the node's collection style.
  */
@@ -1412,53 +1507,9 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 	}
 
 	if (style === "flow") {
-		const flowPrefix = buildMetadataPrefix(node.tag, node.anchor);
 		const flowCtx: StringifyContext = { ...ctx, inFlow: true };
-		// Mirrors `rendersAcrossLines`: inner comments force the layout, and so
-		// does a terminal run that was written INSIDE the braces. A trailing
-		// comment written after the closing brace does not — it renders past
-		// the closer and the entry keeps its single line.
-		const flowHasComments =
-			!ctx.forceDefaultStyles &&
-			(items.some(
-				(p) => pairLeading(p) !== undefined || pairTrailing(p) !== undefined || pairSpaceBefore(p) === true,
-			) ||
-				(node.comment !== undefined && node.sourceMultiline === true));
-		if (flowHasComments) {
-			// Comment-carrying flow mapping: one entry per line (multi-line
-			// flow layout), so a `#` comment cannot swallow the closing brace.
-			const flowPad = " ".repeat(ctx.indent);
-			const flowLines: string[] = [flowPrefix ? `${flowPrefix} {` : "{"];
-			for (let fi = 0; fi < items.length; fi++) {
-				const pair = items[fi] as YamlPair;
-				if (pairSpaceBefore(pair) === true) flowLines.push("");
-				const flowLeading = pairLeading(pair);
-				if (flowLeading !== undefined) {
-					// An embedded blank line (`""`) stays unpadded — padding it
-					// would emit a whitespace-only line.
-					for (const cl of commentBlockLines(flowLeading)) flowLines.push(cl === "" ? "" : `${flowPad}${cl}`);
-				}
-				const keyStr = pair.key ? stringifyMappingKeyLines(pair.key, flowCtx, depth + 1).join(" ") : "null";
-				const valStr = pair.value ? stringifyNodeLines(pair.value, flowCtx, depth + 1).join(" ") : "null";
-				const comma = fi < items.length - 1 ? "," : "";
-				const flowTrailing = pairTrailing(pair);
-				const trailing = flowTrailing !== undefined ? renderTrailingComment(flowTrailing) : "";
-				flowLines.push(`${flowPad}${keyStr}: ${valStr}${comma}${trailing}`);
-			}
-			if (node.comment !== undefined) {
-				for (const cl of commentBlockLines(node.comment)) flowLines.push(cl === "" ? "" : `${flowPad}${cl}`);
-			}
-			flowLines.push("}");
-			return flowLines;
-		}
-		const pairs = items.map((pair) => {
-			const keyStr = pair.key ? stringifyMappingKeyLines(pair.key, flowCtx, depth + 1).join(" ") : "null";
-			const valStr = pair.value ? stringifyNodeLines(pair.value, flowCtx, depth + 1).join(" ") : "null";
-			return `${keyStr}: ${valStr}`;
-		});
-		let line = `{${pairs.join(", ")}}`;
-		if (flowPrefix) line = `${flowPrefix} ${line}`;
-		return [line];
+		const entries = items.map((pair) => flowPairEntry(pair, flowCtx, depth + 1));
+		return flowCollectionLines(node, ["{", "}"], entries, ctx);
 	}
 
 	// Block style
@@ -1807,45 +1858,19 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 	};
 
 	if (style === "flow") {
-		const flowPrefix = buildMetadataPrefix(node.tag, node.anchor);
 		const flowCtx: StringifyContext = { ...ctx, inFlow: true };
-		// Mirrors `rendersAcrossLines`: inner comments force the layout, and so
-		// does a terminal run that was written INSIDE the brackets. A trailing
-		// comment written after the closing bracket does not — it renders past
-		// the closer and the entry keeps its single line.
-		const flowHasComments =
-			emitComments &&
-			(items.some((it) => itemFields(it) !== undefined) ||
-				(node.comment !== undefined && node.sourceMultiline === true));
-		if (flowHasComments) {
-			// Comment-carrying flow sequence: one entry per line (multi-line
-			// flow layout), so a `#` comment cannot swallow the closing bracket.
-			const flowPad = " ".repeat(ctx.indent);
-			const flowLines: string[] = [flowPrefix ? `${flowPrefix} [` : "["];
-			for (let fi = 0; fi < items.length; fi++) {
-				const item = items[fi] as YamlNode;
-				const fields = itemFields(item);
-				if (fields?.spaceBefore === true) flowLines.push("");
-				if (fields?.commentBefore !== undefined) {
-					// An embedded blank line (`""`) stays unpadded — padding it
-					// would emit a whitespace-only line.
-					for (const cl of commentBlockLines(fields.commentBefore)) flowLines.push(cl === "" ? "" : `${flowPad}${cl}`);
-				}
-				const itemStr = stringifyNodeLines(item, flowCtx, depth + 1).join(" ");
-				const comma = fi < items.length - 1 ? "," : "";
-				const trailing = fields?.comment !== undefined ? renderTrailingComment(fields.comment) : "";
-				flowLines.push(`${flowPad}${itemStr}${comma}${trailing}`);
-			}
-			if (node.comment !== undefined) {
-				for (const cl of commentBlockLines(node.comment)) flowLines.push(cl === "" ? "" : `${flowPad}${cl}`);
-			}
-			flowLines.push("]");
-			return flowLines;
-		}
-		const parts = items.map((item) => stringifyNodeLines(item, flowCtx, depth + 1).join(" "));
-		let line = `[${parts.join(", ")}]`;
-		if (flowPrefix) line = `${flowPrefix} ${line}`;
-		return [line];
+		const entries = items.map((item): FlowEntry => {
+			const lines = hangingLines("", stringifyNodeLines(item, flowCtx, depth + 1));
+			const fields = itemFields(item);
+			return {
+				lines,
+				leading: fields?.commentBefore,
+				// A collection that takes several lines has written its own comment inside its brackets.
+				trailing: lines.length > 1 ? undefined : fields?.comment,
+				spaceBefore: fields?.spaceBefore === true,
+			};
+		});
+		return flowCollectionLines(node, ["[", "]"], entries, ctx);
 	}
 
 	// Block style
