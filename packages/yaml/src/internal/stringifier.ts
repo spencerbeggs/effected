@@ -1268,7 +1268,7 @@ function entryTrailing(pair: YamlPair, ctx: StringifyContext): string | undefine
 function rendersAcrossLines(node: YamlNode, ctx: StringifyContext): boolean {
 	if (!(node instanceof YamlMap || node instanceof YamlSeq)) return false;
 	if (node.items.length === 0) return false;
-	const style = ctx.forceDefaultStyles ? ctx.defaultCollectionStyle : (node.style ?? ctx.defaultCollectionStyle);
+	const style = collectionStyle(node, ctx);
 	if (style === "block" || node.sourceMultiline === true) return true;
 	// A flow collection carrying INNER comments is emitted one entry per line —
 	// a `#` between the brackets would swallow the closing one. The collection's
@@ -1361,9 +1361,7 @@ function pushExplicitKeyValueLines(
 		return -1;
 	}
 	const valIsBlockMap =
-		valNode instanceof YamlMap &&
-		valNode.items.length > 0 &&
-		(ctx.forceDefaultStyles ? ctx.defaultCollectionStyle : (valNode.style ?? ctx.defaultCollectionStyle)) === "block";
+		valNode instanceof YamlMap && valNode.items.length > 0 && collectionStyle(valNode, ctx) === "block";
 	if (valIsBlockMap) {
 		// Block mapping value — compact notation: first pair on the colon
 		// line, remaining pairs padded two columns to align with it
@@ -1383,12 +1381,20 @@ function pushExplicitKeyValueLines(
 }
 
 /**
+ * The style a collection is written in: its own, unless the options force the
+ * default. Inside a flow collection it is flow whatever the node says, since a
+ * block collection cannot stand between brackets.
+ */
+function collectionStyle(node: YamlMap | YamlSeq, ctx: StringifyContext): CollectionStyle {
+	if (ctx.inFlow) return "flow";
+	return ctx.forceDefaultStyles ? ctx.defaultCollectionStyle : (node.style ?? ctx.defaultCollectionStyle);
+}
+
+/**
  * Stringifies a YamlMap node into lines, using the node's collection style.
  */
 function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: number): string[] {
-	const style: CollectionStyle = ctx.forceDefaultStyles
-		? ctx.defaultCollectionStyle
-		: (node.style ?? ctx.defaultCollectionStyle);
+	const style = collectionStyle(node, ctx);
 	let items = [...node.items];
 	if (ctx.sortKeys) {
 		items = items.sort((a, b) => {
@@ -1599,9 +1605,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 		const valLines = stringifyNodeLines(valNode, valCtx, depth + 1);
 		const valLeading = valueLeading(valNode);
 		const isBlockSeqValue =
-			valNode instanceof YamlSeq &&
-			valNode.items.length > 0 &&
-			(ctx.forceDefaultStyles ? ctx.defaultCollectionStyle : (valNode.style ?? ctx.defaultCollectionStyle)) === "block";
+			valNode instanceof YamlSeq && valNode.items.length > 0 && collectionStyle(valNode, ctx) === "block";
 		if (isBlockSeqValue) {
 			// Block sequence as mapping value: compact notation (no extra indent)
 			// by default; one indent level when `indentSequences` is set (the
@@ -1622,11 +1626,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 				const vl = valLines[i];
 				lines.push(ctx.indentSequences && vl !== "" ? `${pad}${vl}` : vl);
 			}
-		} else if (
-			valNode instanceof YamlMap &&
-			valNode.items.length > 0 &&
-			(ctx.forceDefaultStyles ? ctx.defaultCollectionStyle : (valNode.style ?? ctx.defaultCollectionStyle)) === "block"
-		) {
+		} else if (valNode instanceof YamlMap && valNode.items.length > 0 && collectionStyle(valNode, ctx) === "block") {
 			// Non-empty block mapping as value: put on next line with indent
 			const mapMeta = buildMetadataPrefix(valNode.tag, valNode.anchor);
 			const startIdx = mapMeta ? 1 : 0;
@@ -1715,10 +1715,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 				appendTrailing(isBlockScalarHeader ? headerIdx : lines.length - 1, entryTrailing(pair, ctx));
 			} else {
 				// Check if this is a block map value with metadata prefix
-				const isBlockMapValue =
-					valNode instanceof YamlMap &&
-					(ctx.forceDefaultStyles ? ctx.defaultCollectionStyle : (valNode.style ?? ctx.defaultCollectionStyle)) ===
-						"block";
+				const isBlockMapValue = valNode instanceof YamlMap && collectionStyle(valNode, ctx) === "block";
 				const mapMeta = isBlockMapValue ? buildMetadataPrefix(valNode.tag, valNode.anchor) : undefined;
 				if (mapMeta) {
 					// Place metadata on key line, skip metadata line in valLines
@@ -1790,9 +1787,7 @@ function stripScalarMetadataPrefix(line: string): string {
  * Stringifies a YamlSeq node into lines, using the node's collection style.
  */
 function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: number): string[] {
-	const style: CollectionStyle = ctx.forceDefaultStyles
-		? ctx.defaultCollectionStyle
-		: (node.style ?? ctx.defaultCollectionStyle);
+	const style = collectionStyle(node, ctx);
 	const items = [...node.items];
 
 	if (items.length === 0) {

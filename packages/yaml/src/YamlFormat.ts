@@ -940,7 +940,8 @@ export class YamlFormat {
 	 * function or symbol fails `UnrepresentableValue` on both paths rather
 	 * than landing in the document as its `String()` form. So does any other
 	 * object (a `Map`, a `Set`, an instance of a class), with
-	 * `UnrepresentableObject`. For a synthesized
+	 * `UnrepresentableObject`. Inside a flow collection (`[1, 2]`, `{a: 1}`) an
+	 * array and a plain object are written in flow style. For a synthesized
 	 * subtree (an object/array value) only the surrounding document is
 	 * preserved byte-for-byte; the subtree carries no comments and takes the
 	 * stringifier's styles.
