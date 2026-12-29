@@ -1,4 +1,4 @@
-import { HttpRedaction } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 
 /**
  * A URL as an error message shows it: no userinfo, query or fragment. The error's own field keeps the whole URL.

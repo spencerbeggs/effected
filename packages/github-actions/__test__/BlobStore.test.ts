@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import { SigV4, SigV4EncodingError, SigV4PathError } from "@effected/crypto";
+import * as SigV4 from "@effected/crypto/SigV4";
 import { DateTime, Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import { CryptoError, Mac } from "effect/crypto";
@@ -304,8 +304,8 @@ describe("BlobStore", () => {
 					assert.match(error.detail ?? "", /"\.\.?" segment/, key);
 					assert.include(error.message, `"${key}"`);
 					// The cause is crypto's own typed refusal, carrying the signed path and the segment.
-					assert.instanceOf(error.cause, SigV4PathError, key);
-					if (error.cause instanceof SigV4PathError) {
+					assert.instanceOf(error.cause, SigV4.SigV4PathError, key);
+					if (error.cause instanceof SigV4.SigV4PathError) {
 						assert.strictEqual(error.cause.path, `cache/${key}`, key);
 						assert.strictEqual(
 							error.cause.segment,
@@ -327,8 +327,8 @@ describe("BlobStore", () => {
 					assert.instanceOf(error, BlobStoreError, key);
 					assert.strictEqual(error.reason, "invalidKey", key);
 					assert.strictEqual(error.key, key);
-					assert.instanceOf(error.cause, SigV4EncodingError, key);
-					if (error.cause instanceof SigV4EncodingError) assert.strictEqual(error.cause.component, "path", key);
+					assert.instanceOf(error.cause, SigV4.SigV4EncodingError, key);
+					if (error.cause instanceof SigV4.SigV4EncodingError) assert.strictEqual(error.cause.component, "path", key);
 					assert.strictEqual(seen.length, 0, `${key}: nothing leaves the process`);
 				}
 			}),

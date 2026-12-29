@@ -1,5 +1,5 @@
 import type { IncomingMessage } from "node:http";
-import { ConstantTime } from "@effected/crypto";
+import * as ConstantTime from "@effected/crypto/ConstantTime";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { SecureRandom } from "effect/crypto";
 import * as Deferred from "effect/Deferred";

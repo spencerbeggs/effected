@@ -115,7 +115,7 @@ cut across packages.
   `Workspaces.layerWithConfigDependenciesSubprocess`), or
   the `@effect/platform-bun` equivalents. **`NodeServices.layer` carries no
   crypto service**, `Digest.Digest` included: a package that requires it
-  (`@effected/crypto`'s `Hash`, `SigV4` and `Fingerprint`, `@effected/s3`,
+  (`@effected/crypto`'s `MessageDigest`, `SigV4` and `Fingerprint`, `@effected/s3`,
   `@effected/images/cache`, `JsoncFingerprint.hash`, `@effected/npm`'s
   `PackageTarball` and `PackagePublish`, `@effected/oauth`, which needs
   `SecureRandom` too, `@effected/github-actions`'

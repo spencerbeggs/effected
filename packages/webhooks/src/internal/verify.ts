@@ -1,8 +1,8 @@
 // Shared mechanics for every preset: header reads, signed-content assembly,
 // freshness arithmetic and the span's outcome annotation.
 
-import type { HmacKey, HmacMessage, HmacStringEncoding } from "@effected/crypto";
-import { ConstantTime, Hmac } from "@effected/crypto";
+import * as ConstantTime from "@effected/crypto/ConstantTime";
+import * as Hmac from "@effected/crypto/Hmac";
 import type { Mac } from "effect/crypto";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -67,9 +67,9 @@ export const reject = (
  * @internal
  */
 export const matchesAny = (
-	key: HmacKey,
-	message: HmacMessage,
-	encoding: HmacStringEncoding,
+	key: Hmac.Key,
+	message: Hmac.Message,
+	encoding: Hmac.StringEncoding,
 	candidates: ReadonlyArray<string>,
 ): Effect.Effect<boolean, never, Mac.Mac> =>
 	Hmac.sign({ algorithm: "SHA-256", key, message, encoding }).pipe(

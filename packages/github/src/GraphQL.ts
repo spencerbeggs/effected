@@ -1,4 +1,4 @@
-import { HttpRedaction } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

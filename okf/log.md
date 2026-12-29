@@ -48,6 +48,11 @@
 * Updated @effected/http
 * Updated @effected/spdx
 * Updated semver
+* Updated @effected/crypto
+* Updated A public name must not collide with an effect root export
+* Updated actions-storage
+* Updated runtimes
+* Updated sbom
 
 ## 2026-12-28
 

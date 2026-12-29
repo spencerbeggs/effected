@@ -5,7 +5,7 @@
 
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { Sha256Hex } from "@effected/crypto";
+import * as Sha256Hex from "@effected/crypto/Sha256Hex";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Data, Deferred, Effect, Exit, Fiber, FileSystem, Layer, Logger, PlatformError, Schema, Tracer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -187,7 +187,7 @@ describe("ToolInstaller.provisionBuild (live)", () => {
 						yield* fs.writeFileString(`${prefix}/share/jq.txt`, "doc");
 						yield* fs.writeFileString(
 							`${prefix}/.effected-integrity.json`,
-							ToolInstaller.integrityRecord(Sha256Hex.make(DIGEST)),
+							ToolInstaller.integrityRecord(Sha256Hex.Sha256Hex.make(DIGEST)),
 						);
 					}),
 			});
@@ -703,7 +703,7 @@ describe("ToolInstaller.provisionBuild (doubles)", () => {
 
 describe("ToolInstaller's integrity record helpers", () => {
 	it("integrityRecord is the installer's own text for a digest", () => {
-		const text = ToolInstaller.integrityRecord(Schema.decodeUnknownSync(Sha256Hex)(DIGEST.toUpperCase()));
+		const text = ToolInstaller.integrityRecord(Schema.decodeUnknownSync(Sha256Hex.Sha256Hex)(DIGEST.toUpperCase()));
 		assert.deepStrictEqual(JSON.parse(text), { package: `sha256.${DIGEST}` });
 	});
 
@@ -712,7 +712,7 @@ describe("ToolInstaller's integrity record helpers", () => {
 		const http = serving();
 		return Effect.gen(function* () {
 			yield* ToolInstaller.writeIntegrityRecord(ENTRY, DIGEST.toUpperCase());
-			assert.strictEqual(handle.volume.text(RECORD), ToolInstaller.integrityRecord(Sha256Hex.make(DIGEST)));
+			assert.strictEqual(handle.volume.text(RECORD), ToolInstaller.integrityRecord(Sha256Hex.Sha256Hex.make(DIGEST)));
 			assert.strictEqual(yield* modeOf(RECORD), 0o644);
 			const installer = yield* ToolInstaller;
 			const hit = yield* installer.provisionFile({

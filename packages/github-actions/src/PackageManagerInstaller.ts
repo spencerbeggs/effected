@@ -1,4 +1,4 @@
-import { HttpRedaction } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import type { IntegrityHashBrand } from "@effected/npm";
 import { CorepackIntegrityHash, DEFAULT_REGISTRY, PackageManagerPin, PackageManagerPinName } from "@effected/npm";
 import * as SpanVeil from "@effected/telemetry/SpanVeil";

@@ -75,9 +75,9 @@ describe("StableJson.encode", () => {
 	});
 
 	it("accepts nesting up to the cap and refuses one level past it", () => {
-		assert.strictEqual(StableJson.maxDepth, 256);
-		assert.isTrue(Result.isSuccess(StableJson.encode(nested(StableJson.maxDepth))));
-		assert.strictEqual(refusal(nested(StableJson.maxDepth + 1)).detail, "a value nested too deeply");
+		assert.strictEqual(StableJson.MAX_DEPTH, 256);
+		assert.isTrue(Result.isSuccess(StableJson.encode(nested(StableJson.MAX_DEPTH))));
+		assert.strictEqual(refusal(nested(StableJson.MAX_DEPTH + 1)).detail, "a value nested too deeply");
 	});
 
 	it("agrees with Fingerprint's text wherever both accept the value", () => {

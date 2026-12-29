@@ -68,7 +68,7 @@ describe("root entrypoint", () => {
 		assert.deepStrictEqual(
 			[...bare].filter(
 				(specifier) =>
-					specifier !== "@effected/crypto" &&
+					!specifier.startsWith("@effected/crypto/") &&
 					!specifier.startsWith("@effected/http/") &&
 					!specifier.startsWith("@effected/telemetry/") &&
 					specifier !== "effect" &&
@@ -76,7 +76,7 @@ describe("root entrypoint", () => {
 			),
 			[],
 		);
-		assert.isTrue(bare.has("@effected/crypto"));
+		assert.isTrue(bare.has("@effected/crypto/SigV4"));
 		assert.isTrue(bare.has("@effected/http/HttpMetrics"));
 	});
 

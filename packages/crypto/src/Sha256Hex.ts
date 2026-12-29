@@ -1,3 +1,10 @@
+/**
+ * The schema of a SHA-256 digest written as lower-case hexadecimal, decoded
+ * from either case. Pure: it computes no digest and needs no service.
+ *
+ * @packageDocumentation
+ */
+
 import type * as Brand from "effect/Brand";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -14,11 +21,11 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
  * Core's `Digest.digestHex` (`effect/crypto`) already returns lower case, so
  * its output decodes unchanged.
  *
- * The decoded value is branded `Sha256Hex`. `Sha256Hex.make` builds one from
+ * The decoded value is branded `Sha256Hex`. `Sha256Hex.Sha256Hex.make` builds one from
  * a string already in lower case and throws on anything else, because it
  * checks the decoded side; to normalise untrusted text, decode it. A
- * synchronous caller uses core's `Schema.decodeUnknownResult(Sha256Hex)` or
- * `Schema.decodeUnknownOption(Sha256Hex)`, and `Schema.is(Sha256Hex)` asks
+ * synchronous caller uses core's `Schema.decodeUnknownResult(Sha256Hex.Sha256Hex)` or
+ * `Schema.decodeUnknownOption(Sha256Hex.Sha256Hex)`, and `Schema.is(Sha256Hex.Sha256Hex)` asks
  * whether a value is already the lower-case form.
  *
  * @example
@@ -26,7 +33,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
  * import { Sha256Hex } from "@effected/crypto";
  * import { Schema } from "effect";
  *
- * const digest = Schema.decodeUnknownOption(Sha256Hex)("E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855");
+ * const digest = Schema.decodeUnknownOption(Sha256Hex.Sha256Hex)("E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855");
  * // Option.some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
  * ```
  *

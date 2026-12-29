@@ -5,7 +5,7 @@
 // user-delegation fields in its query are credentials, and a url is never
 // logged, annotated on a span or carried on an error unredacted.
 
-import { HttpRedaction } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import { UrlParams } from "effect/http";
 
 // The shared-access-signature fields that sign, scope or identify: the

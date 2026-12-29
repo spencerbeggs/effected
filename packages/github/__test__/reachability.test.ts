@@ -288,7 +288,7 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual(
 			[...reachableBareImports("GitHubUserAuth.ts")].sort(),
 			[
-				"@effected/crypto",
+				"@effected/crypto/HttpRedaction",
 				"@effected/http/HttpMetrics",
 				"@effected/http/HttpTracing",
 				"@effected/http/ResponseBody",
@@ -317,7 +317,7 @@ describe("bundle reachability", () => {
 		// builds on; it is pure, with an `effect` peer and nothing else.
 		assert.deepStrictEqual(
 			[...reachableBareImports("GraphQL.ts")].sort(),
-			["@effected/crypto", "effect"],
+			["@effected/crypto/HttpRedaction", "effect"],
 			"GraphQL.ts",
 		);
 	});

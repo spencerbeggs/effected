@@ -209,5 +209,28 @@
 		},
 		"rolldown": 3500,
 		"esbuild": 3500
+	},
+	{
+		"package": "@effected/crypto",
+		"entry": ".",
+		"member": "HttpRedaction.url",
+		"marker": "X-Goog-Signature",
+		"absent": {
+			"rolldown": ["private-token", "a value that could not be read"]
+		},
+		"rolldown": 1000,
+		"esbuild": 6000
+	},
+	{
+		"package": "@effected/crypto",
+		"entry": "./HttpRedaction",
+		"member": "url",
+		"marker": "X-Goog-Signature",
+		"absent": {
+			"rolldown": ["private-token", "a value that could not be read"],
+			"esbuild": ["private-token", "a value that could not be read"]
+		},
+		"rolldown": 1000,
+		"esbuild": 1500
 	}
 ]

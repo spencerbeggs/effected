@@ -1,4 +1,4 @@
-import { HttpRedaction } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as HttpMetrics from "@effected/http/HttpMetrics";
 import * as HttpTracing from "@effected/http/HttpTracing";
 import * as ResponseBody from "@effected/http/ResponseBody";

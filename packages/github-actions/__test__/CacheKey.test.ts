@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { StableJson } from "@effected/crypto";
+import * as StableJson from "@effected/crypto/StableJson";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Option, Path, Result, Schema } from "effect";

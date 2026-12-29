@@ -1,4 +1,4 @@
-// The output encodings `Hmac` and `Hash` share, over core `effect/encoding`.
+// The output encodings `Hmac` and `MessageDigest` share, over core `effect/encoding`.
 // One pair of helpers, so the two cannot drift on what `hex` or `base64url`
 // means.
 

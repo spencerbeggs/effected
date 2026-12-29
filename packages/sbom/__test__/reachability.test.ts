@@ -173,7 +173,7 @@ describe("bundle reachability", () => {
 		// the spans, peer only `effect`.
 		assert.deepStrictEqual(
 			[...reachableBareImports("InTotoStatement.ts")].sort(),
-			["@effected/crypto", "@effected/telemetry/SpanSeal", "effect"],
+			["@effected/crypto/Sha256Hex", "@effected/telemetry/SpanSeal", "effect"],
 			"InTotoStatement.ts",
 		);
 		for (const entry of ["SlsaProvenance.ts", "NtiaReport.ts"]) {

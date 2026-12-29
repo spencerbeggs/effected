@@ -1,5 +1,5 @@
 import { LocalExec, OutputVeil, Run } from "@effected/commands";
-import { HttpRedaction } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as SemVer from "@effected/semver/SemVer";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";

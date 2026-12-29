@@ -6,7 +6,7 @@
 // `NetworkError` / `ResponseParseError`. That is what keeps this module
 // importable from every direction without an import cycle.
 
-import { HttpRedaction } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as HttpMetrics from "@effected/http/HttpMetrics";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

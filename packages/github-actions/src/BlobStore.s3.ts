@@ -1,4 +1,5 @@
-import { HttpRedaction, SigV4 } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
+import * as SigV4 from "@effected/crypto/SigV4";
 import { Digest, Mac } from "effect/crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T19:16:01Z
+  at: 2026-12-29T15:29:08Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: 61715a692fd9449f
+    body: a042f914a44c2a62
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -475,7 +475,7 @@ A hit is not re-hashed; it is checked against a record. An install by
 whichever installer wrote it and a record an earlier release wrote reads
 unchanged. `ToolInstaller.integrityRecordName` names the file;
 `ToolInstaller.integrityRecord(sha256)` (pure, over `@effected/crypto`'s
-branded `Sha256Hex`) answers its text and
+branded `Sha256Hex.Sha256Hex`) answers its text and
 `ToolInstaller.writeIntegrityRecord(directory, sha256)` (a plain string,
 decoded, `integrityUnverifiable` when malformed) writes it at `0644`, for a
 harness seeding a real tool cache. `provisionBuild` runs the caller's build at

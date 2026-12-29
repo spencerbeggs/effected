@@ -1,5 +1,4 @@
-import type { HmacAlgorithm } from "@effected/crypto";
-import { Hmac } from "@effected/crypto";
+import * as Hmac from "@effected/crypto/Hmac";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Mac } from "effect/crypto";
 import * as Effect from "effect/Effect";
@@ -20,7 +19,7 @@ export interface HmacHeaderOptions {
 	/** How the signature is encoded: `hex` (either case) or padded `base64`. */
 	readonly encoding: "hex" | "base64";
 	/** The hash; `SHA-256` when omitted. */
-	readonly algorithm?: HmacAlgorithm;
+	readonly algorithm?: Hmac.Algorithm;
 	/** A literal the header value starts with before the signature, such as `sha256=`. */
 	readonly prefix?: string;
 }

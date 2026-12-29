@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { Effect, Exit, HashMap, Option, Result, Schema } from "effect";
-import { DriftDecision } from "../src/DriftDecision.js";
-import { Fingerprint } from "../src/Fingerprint.js";
+import * as DriftDecision from "../src/DriftDecision.js";
+import * as Fingerprint from "../src/Fingerprint.js";
 
 const canonical = (value: unknown): string => {
 	const result = Fingerprint.canonicalizeResult(value);
@@ -178,9 +178,9 @@ describe("a throw that is not about the value's JSON form", () => {
 		assert.throws(() => Fingerprint.canonicalizeResult({ p: ranged }), "Invalid string length");
 	});
 
-	it.effect("is a defect, not a FingerprintError, from Fingerprint.of", () =>
+	it.effect("is a defect, not a FingerprintError, from fromUnknown", () =>
 		Effect.gen(function* () {
-			const exit = yield* Effect.exit(Fingerprint.of({ p: hostile() }));
+			const exit = yield* Effect.exit(Fingerprint.fromUnknown({ p: hostile() }));
 			assert.isTrue(Exit.isFailure(exit));
 			if (Exit.isFailure(exit)) {
 				assert.isTrue(exit.cause.reasons.some((reason) => reason._tag === "Die" && reason.defect === trap));
@@ -189,26 +189,29 @@ describe("a throw that is not about the value's JSON form", () => {
 	);
 });
 
-layer(NodeCrypto.layerDigest)("Fingerprint.of", (it) => {
+layer(NodeCrypto.layerDigest)("Fingerprint.fromUnknown", (it) => {
 	it.effect("is the sha256 hex of the canonical text", () =>
 		Effect.gen(function* () {
 			const value = { b: [2, 1], a: "x" };
 			const expected = createHash("sha256").update('{"a":"x","b":[2,1]}').digest("hex");
-			assert.strictEqual(yield* Fingerprint.of(value), expected);
+			assert.strictEqual(yield* Fingerprint.fromUnknown(value), expected);
 		}),
 	);
 
 	it.effect("is independent of key order and undefined members", () =>
 		Effect.gen(function* () {
-			const a = yield* Fingerprint.of({ name: "main", rules: [{ type: "x", on: true }], note: undefined });
-			const b = yield* Fingerprint.of({ rules: [{ on: true, type: "x" }], name: "main" });
+			const a = yield* Fingerprint.fromUnknown({ name: "main", rules: [{ type: "x", on: true }], note: undefined });
+			const b = yield* Fingerprint.fromUnknown({ rules: [{ on: true, type: "x" }], name: "main" });
 			assert.strictEqual(a, b);
 		}),
 	);
 
 	it.effect("is sensitive to array order", () =>
 		Effect.gen(function* () {
-			assert.notStrictEqual(yield* Fingerprint.of({ r: ["a", "b"] }), yield* Fingerprint.of({ r: ["b", "a"] }));
+			assert.notStrictEqual(
+				yield* Fingerprint.fromUnknown({ r: ["a", "b"] }),
+				yield* Fingerprint.fromUnknown({ r: ["b", "a"] }),
+			);
 		}),
 	);
 
@@ -216,11 +219,11 @@ layer(NodeCrypto.layerDigest)("Fingerprint.of", (it) => {
 		Effect.gen(function* () {
 			// sha256 of {"a":1,"b":[true,null,"x"]}, computed once and pinned so a rule change cannot pass silently.
 			assert.strictEqual(
-				yield* Fingerprint.of({ b: [true, null, "x"], a: 1 }),
+				yield* Fingerprint.fromUnknown({ b: [true, null, "x"], a: 1 }),
 				createHash("sha256").update('{"a":1,"b":[true,null,"x"]}').digest("hex"),
 			);
 			assert.strictEqual(
-				yield* Fingerprint.of({ b: [true, null, "x"], a: 1 }),
+				yield* Fingerprint.fromUnknown({ b: [true, null, "x"], a: 1 }),
 				"eca8cfb31ab74533e1eb2f4c74d2d55dfe3c79ac704787e54be8647ea7777eb1",
 			);
 		}),
@@ -228,7 +231,7 @@ layer(NodeCrypto.layerDigest)("Fingerprint.of", (it) => {
 
 	it.effect("fails typed for a value with no JSON form", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(Fingerprint.of({ n: 1n }));
+			const error = yield* Effect.flip(Fingerprint.fromUnknown({ n: 1n }));
 			assert.strictEqual(error._tag, "FingerprintError");
 		}),
 	);
@@ -268,8 +271,8 @@ describe("Fingerprint.decide", () => {
 
 	it("a decision round-trips through the DriftDecision schema", () => {
 		const decision = Fingerprint.decide({ applied: "a", live: "l", desired: "d" });
-		const encoded = Schema.encodeSync(DriftDecision)(decision);
+		const encoded = Schema.encodeSync(DriftDecision.DriftDecision)(decision);
 		assert.deepStrictEqual(encoded, { _tag: "Drift", applied: "a", live: "l" });
-		assert.deepStrictEqual(Schema.decodeUnknownSync(DriftDecision)(encoded), decision);
+		assert.deepStrictEqual(Schema.decodeUnknownSync(DriftDecision.DriftDecision)(encoded), decision);
 	});
 });

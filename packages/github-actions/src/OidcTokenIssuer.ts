@@ -1,4 +1,4 @@
-import { HttpRedaction } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import { ActionsOidcClaims, ActionsOidcClaimsFromWire } from "@effected/github";
 import { Oidc } from "@effected/oidc";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";

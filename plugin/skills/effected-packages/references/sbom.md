@@ -7,7 +7,7 @@ WebCrypto and core's `HttpClient`, and no `@sigstore/*` package is installed wit
 `@cyclonedx/cyclonedx-library` is deliberately absent (6.6 MB and seven
 optional peers for ~10 symbols an emitter uses). Its edges are kit packages:
 `@effected/spdx` for license identifiers and expressions, `@effected/crypto`
-for the `Sha256Hex` digest schema, `@effected/oidc` for the identity-token
+for the `Sha256Hex.Sha256Hex` digest schema, `@effected/oidc` for the identity-token
 contract, `@effected/http` and `@effected/telemetry` for the signer's requests
 and spans, and `@effected/package-json` **type-only in
 `src/`**. There is no `@effected/github`
@@ -87,13 +87,13 @@ upload; this file is the surface map. Uploading a bundle is
   `componentName`, `componentVersion`, `uniqueIdentifier`,
   `dependencyRelationship`, `sbomAuthor`, `timestamp` — because that is what a
   consumer branches on; a display name is what it renders afterwards.
-- **`Sha256Digest`** — `@effected/crypto`'s `Sha256Hex` schema, a branded
+- **`Sha256Digest`** — `@effected/crypto`'s `Sha256Hex.Sha256Hex` schema, a branded
   64-character lowercase hex string with no algorithm prefix, plus
   `Sha256Digest.isValid`, `.parseResult` (sync `Result`) and `.parse`
   (`Effect`, failing `InvalidSha256DigestError`). The statics strip a
   `sha256:` prefix; the schema does not. Upper-case hex is accepted and lowered
   everywhere, a schema decode included, and the value is interchangeable with
-  a `Sha256Hex` from crypto, `runtimes` or `Fingerprint`.
+  a `Sha256Hex.Sha256Hex` from crypto, `runtimes` or `Fingerprint`.
 - **`InTotoStatement`** — `of({ subject, predicateType, predicate })` and
   `forSubject({ name, digest, predicateType, predicate })`, both **total**;
   `toJson({ space? })` emits the bytes a DSSE envelope carries, compact and in a

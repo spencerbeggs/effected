@@ -1,5 +1,5 @@
-import type { SigV4Credentials } from "@effected/crypto";
-import { HttpRedaction, SigV4 } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
+import * as SigV4 from "@effected/crypto/SigV4";
 import * as HttpMetrics from "@effected/http/HttpMetrics";
 import * as HttpTracing from "@effected/http/HttpTracing";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -288,7 +288,7 @@ const makeClient = (
 		 */
 		const exchange = (operation: S3Operation, key: string, spec: Exchange): Effect.Effect<Answer, S3TransportError> =>
 			Effect.gen(function* () {
-				const credentials: SigV4Credentials = {
+				const credentials: SigV4.Credentials = {
 					accessKeyId: Redacted.value(options.credentials.accessKeyId),
 					secretAccessKey: options.credentials.secretAccessKey,
 					...(options.credentials.sessionToken === undefined ? {} : { sessionToken: options.credentials.sessionToken }),

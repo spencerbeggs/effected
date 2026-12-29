@@ -6,7 +6,7 @@
 // as an HTTP client's own error does. A logger or serializer that walks the
 // kept cause would read all of it, so only this copy is kept.
 
-import { HttpRedaction } from "@effected/crypto";
+import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 
 const REDACTED = "REDACTED";
 

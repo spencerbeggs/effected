@@ -622,7 +622,8 @@ describe("module isolation", () => {
 		assert.deepStrictEqual(reach("checksum.ts"), {
 			files: ["RuntimeChecksum.ts", "checksum.ts", "internal/metrics.ts", "internal/shownUrl.ts"],
 			packages: [
-				"@effected/crypto",
+				"@effected/crypto/HttpRedaction",
+				"@effected/crypto/Sha256Hex",
 				"@effected/http/HttpMetrics",
 				"@effected/http/HttpTracing",
 				"@effected/http/ResponseBody",

@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T03:51:17Z
+  at: 2026-12-29T15:29:08Z
 x-okfit-integrity:
   generated:
-    body: 7890f4e6213f8642
+    body: f413eb7c23146402
   verified:
     by: human:spencer
     at: 2026-12-29T05:17:39Z
@@ -346,8 +346,9 @@ Inside a namespace:[^owner-prefix-ruling]
 
 ## Names this ruleset leaves alone
 
-- The field `live` on `FingerprintDecideInput` and `DriftDetected` in
-  `@effected/crypto` stays. It is data: the fingerprint a resource holds now.
+- The field `live` on `Fingerprint.DecideInput` and
+  `DriftDecision.DriftDetected` in `@effected/crypto` stays. It is data: the
+  fingerprint a resource holds now.
   `ProcessLiveness` stays too, because liveness is a different word.
 - `standIn` on `Git`, `CatalogResolver` and `CatalogAssemblyError` is not a
   stub service. It maps an error to a copy that is safe to put on a span.

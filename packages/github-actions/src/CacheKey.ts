@@ -1,4 +1,4 @@
-import { StableJson } from "@effected/crypto";
+import * as StableJson from "@effected/crypto/StableJson";
 import { GlobSet } from "@effected/glob";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { descend } from "@effected/walker";
