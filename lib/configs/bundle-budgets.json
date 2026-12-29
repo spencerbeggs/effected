@@ -8,7 +8,7 @@
 			"rolldown": ["effected.files.AtomicFile.withLock", "effected.files.AtomicFile.update"]
 		},
 		"rolldown": 11000,
-		"esbuild": 37000
+		"esbuild": 36500
 	},
 	{
 		"package": "@effected/files",
@@ -122,6 +122,29 @@
 		"absent": {
 			"rolldown": ["cancelled"],
 			"esbuild": ["cancelled"]
+		},
+		"rolldown": 1000,
+		"esbuild": 1000
+	},
+	{
+		"package": "@effected/source",
+		"entry": ".",
+		"member": "LineDiff.unified",
+		"marker": "No newline at end of file",
+		"absent": {
+			"rolldown": ["maxEditDistance"]
+		},
+		"rolldown": 1000,
+		"esbuild": 3500
+	},
+	{
+		"package": "@effected/source",
+		"entry": "./LineDiff",
+		"member": "unified",
+		"marker": "No newline at end of file",
+		"absent": {
+			"rolldown": ["maxEditDistance"],
+			"esbuild": ["maxEditDistance"]
 		},
 		"rolldown": 1000,
 		"esbuild": 1000

@@ -46,7 +46,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the twelve one-member consumers, each with a number per bundler", () => {
+	it("cover the fourteen one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -62,6 +62,8 @@ describe("the budgets", () => {
 				"@effected/telemetry SpanSeal.seal",
 				"@effected/telemetry SpawnMetrics.observeSpawn",
 				"@effected/telemetry/SpawnMetrics observeSpawn",
+				"@effected/source LineDiff.unified",
+				"@effected/source/LineDiff unified",
 			],
 		);
 		for (const budget of budgets) {
@@ -181,6 +183,8 @@ describe("a budget the gate must judge", () => {
 			"@effected/facts/FactGraph": "label",
 			"@effected/telemetry": "CauseMessage.fromUnknown",
 			"@effected/telemetry/SpawnMetrics": "observeExit",
+			"@effected/source": "EditDistance.suggest",
+			"@effected/source/LineDiff": "compute",
 		};
 		// esbuild keeps every member of a namespace reached through the root index, and neither of these packages has a
 		// namespace that does not hold the marker's code, so only rolldown can tell its root members apart.
@@ -197,20 +201,83 @@ describe("a budget the gate must judge", () => {
 	});
 });
 
+/** The manifest the package's build publishes. */
+const builtManifest = (name: string): Readonly<Record<string, unknown>> =>
+	JSON.parse(readFileSync(join(packageDir(name, ROOT), "dist", "prod", "npm", "pkg", "package.json"), "utf8"));
+
+/** Each specifier `code` imports, by `from`, a bare `import` or `import()`. */
+const specifiersOf = (code: string): ReadonlyArray<string> =>
+	[...code.matchAll(/\b(?:from|import)\s*\(?\s*["'`]([^"'`]+)["'`]/g)].map(([, from]) => from as string);
+
+/** Whether an install of a package with `manifest` brings nothing else with it. */
+const declaresNoDependency = (manifest: Readonly<Record<string, unknown>>): boolean =>
+	["dependencies", "peerDependencies", "optionalDependencies"].every(
+		(field) => Object.keys(manifest[field] ?? {}).length === 0,
+	);
+
+/** Fails unless the imports of `code` are those a consumer of a package with `manifest` could have. */
+const assertImports = (code: string, manifest: Readonly<Record<string, unknown>>, at: string): void => {
+	const imports = specifiersOf(code);
+	if (declaresNoDependency(manifest)) {
+		assert.deepStrictEqual(imports, [], at);
+		return;
+	}
+	// An empty list here would mean the pattern reads nothing, and the filter below would pass on anything.
+	assert.isAbove(imports.length, 0, at);
+	assert.deepStrictEqual(
+		imports.filter((specifier) => !/^(?:effect(?:\/|$)|node:)/.test(specifier)),
+		[],
+		at,
+	);
+};
+
+describe("the control over a bundle's imports", () => {
+	const none = { name: "@effected/a" };
+	const some = { name: "@effected/a", dependencies: { effect: "1" } };
+
+	it("reads an import written with from, bare or called", () => {
+		assert.deepStrictEqual(specifiersOf('import{a}from"effect/A";import"effect/B";await import("effect/C");'), [
+			"effect/A",
+			"effect/B",
+			"effect/C",
+		]);
+	});
+
+	it("accepts a bundle with no import from a package that declares no dependency", () => {
+		assert.doesNotThrow(() => assertImports("globalThis.keep=1;", none, "a"));
+	});
+
+	it("refuses any import from a package that declares no dependency", () => {
+		for (const code of ['import"left-pad";', 'import{a}from"effect/A";', 'import("node:fs");']) {
+			assert.throws(() => assertImports(code, none, "a"), /deeply equal/, undefined, code);
+		}
+	});
+
+	it("refuses a foreign import from a package that has dependencies", () => {
+		for (const code of ['import{a}from"effect/A";import"left-pad";', 'import{a}from"effect/A";import("left-pad");']) {
+			assert.throws(() => assertImports(code, some, "a"), /deeply equal/, undefined, code);
+		}
+		assert.doesNotThrow(() => assertImports('import"effect/A";', some, "a"));
+	});
+
+	it("refuses an empty list from a package with a dependency of any kind", () => {
+		for (const field of ["dependencies", "peerDependencies", "optionalDependencies"]) {
+			const manifest = { [field]: { effect: "1" } };
+			assert.throws(() => assertImports("globalThis.keep=1;", manifest, "a"), /above \+0/, undefined, field);
+		}
+	});
+});
+
 describe("a measured bundle", () => {
-	it("holds no path of this machine and imports nothing but effect and node", { timeout: 60_000 }, async () => {
+	it("holds no path of this machine and imports nothing but effect and node, or nothing for a package with no dependency", {
+		timeout: 60_000,
+	}, async () => {
 		for (const budget of budgets) {
 			for (const bundler of BUNDLERS) {
 				const at = `${budget.member} under ${bundler}`;
 				const code = await Effect.runPromise(bundle(budget, bundler));
 				for (const path of [ROOT, tmpdir(), "node_modules"]) assert.notInclude(code, path, at);
-				const imports = [...code.matchAll(/\bfrom\s*["'`]([^"'`]+)["'`]/g)].map(([, from]) => from as string);
-				assert.isAbove(imports.length, 0, at);
-				assert.deepStrictEqual(
-					imports.filter((specifier) => !/^(?:effect(?:\/|$)|node:)/.test(specifier)),
-					[],
-					at,
-				);
+				assertImports(code, builtManifest(budget.package), at);
 			}
 		}
 	});
