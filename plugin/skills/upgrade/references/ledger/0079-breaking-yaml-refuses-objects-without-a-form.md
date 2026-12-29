@@ -5,6 +5,8 @@ kind: breaking
 shows: behavioural
 applies:
   "@effected/yaml": ">=0.37.0"
+  "@effected/config-file": ">=0.48.0"
+  "@effected/markdown": ">=0.47.0"
 detect: ["(^|[^A-Za-z0-9_])Yaml\\.(stringify|stringifyResult|schema|bind|fromString|allFromString|YamlFromString)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlFormat\\.(modify|modifyResult|modifyToString|modifyToStringResult)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])(YamlCodec|YamlFrontmatter)([^A-Za-z0-9_]|$)"]
 exclude: ["*.md"]
 ---

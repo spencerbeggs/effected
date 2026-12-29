@@ -5,6 +5,7 @@ kind: behaviour
 shows: behavioural
 applies:
   "@effected/yaml": ">=0.37.0"
+  "@effected/pnpm": ">=0.12.0"
 detect: ["(^|[^A-Za-z0-9_])YamlFormat\\.(modify|modifyResult|modifyToString|modifyToStringResult)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])PnpmWorkspaceFile([^A-Za-z0-9_]|$)"]
 exclude: ["*.md"]
 ---
