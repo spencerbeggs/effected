@@ -9,7 +9,7 @@ import * as Data from "effect/Data";
  *
  * @public
  */
-export class FactFailure extends Data.TaggedError("FactFailure")<{
+export class FactError extends Data.TaggedError("FactError")<{
 	/**
 	 * The fact whose compute threw: the root, not the fact that was asked for. For a cycle it is a fact that closed the
 	 * loop, which depends on where the read started. A family member is named by its family, and `key` tells it apart.
@@ -17,7 +17,7 @@ export class FactFailure extends Data.TaggedError("FactFailure")<{
 	readonly fact: string;
 	/** The family key of the fact, or `undefined` for a plain fact. */
 	readonly key: string | undefined;
-	/** What was thrown, unchanged. For a cycle, a {@link FactCycle}. */
+	/** What was thrown, unchanged. For a cycle, a {@link FactError.FactCycleError}. */
 	readonly cause: unknown;
 }> {
 	/** Names the fact that failed. The reason is in `cause`. */
@@ -27,7 +27,7 @@ export class FactFailure extends Data.TaggedError("FactFailure")<{
 }
 
 /**
- * A fact that reads itself, directly or through other facts: the `cause` of the {@link FactFailure} it leads to.
+ * A fact that reads itself, directly or through other facts: the `cause` of the {@link FactError.FactError} it leads to.
  *
  * @remarks
  * A fact stopped by the recompute bound fails with this too, with its own label as the whole path.
@@ -37,7 +37,7 @@ export class FactFailure extends Data.TaggedError("FactFailure")<{
  *
  * @public
  */
-export class FactCycle extends Data.TaggedError("FactCycle")<{
+export class FactCycleError extends Data.TaggedError("FactCycleError")<{
 	/**
 	 * Fact labels from the first repeated fact back to itself, such as `["a", "b", "a"]`. A family member is
 	 * `name[key]`, as in `["m[1]", "m[2]", "m[1]"]`.

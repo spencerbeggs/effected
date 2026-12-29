@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type * as Facts from "../src/index.js";
-import { FactGraph } from "../src/index.js";
+import type * as Facts from "../src/FactGraph.js";
+import * as FactGraph from "../src/FactGraph.js";
 import { bounded, cyclePath, failed, ok } from "./utils/factGraph.js";
 
 /** Short on purpose: every compute here is capped, so a regression ends in a failed count, and this is the backstop. */

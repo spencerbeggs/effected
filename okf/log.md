@@ -5,6 +5,7 @@
 * Updated A converted package publishes one namespace per module
 * Updated @effected/manifest
 * Updated The bundle manifest is its own pure package, @effected/manifest, emitted as a platform-neutral bundle.json
+* Updated @effected/facts
 
 ## 2026-12-28
 

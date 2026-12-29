@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { FactCycle, FactGraph, FactGraphUsageError } from "../src/index.js";
+import { FactCycleError } from "../src/FactError.js";
+import * as FactGraph from "../src/FactGraph.js";
+import { FactGraphUsageError } from "../src/FactGraph.js";
 
 /** The README's and the TSDoc's examples, with the output they print asserted. */
 describe("the documented examples", () => {
@@ -30,7 +32,7 @@ describe("the documented examples", () => {
 		if (!Result.isFailure(result)) return assert.fail("expected a failure");
 		assert.strictEqual(result.failure.fact, "parsed");
 		assert.instanceOf(result.failure.cause, SyntaxError);
-		assert.isFalse(result.failure.cause instanceof FactCycle);
+		assert.isFalse(result.failure.cause instanceof FactCycleError);
 		graph.commit([FactGraph.set(json, '{"a":1}')]);
 		assert.strictEqual(Result.getOrThrow(graph.get(size)), 1);
 		graph.dispose();

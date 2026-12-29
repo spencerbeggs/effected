@@ -1,7 +1,9 @@
 import { assert } from "@effect/vitest";
 import { Graph, Result } from "effect";
-import type { Compute, FactFailure, SnapshotNode } from "../../src/index.js";
-import { FactCycle, FactGraphUsageError } from "../../src/index.js";
+import type { FactError } from "../../src/FactError.js";
+import { FactCycleError } from "../../src/FactError.js";
+import type { Compute, SnapshotNode } from "../../src/FactGraph.js";
+import { FactGraphUsageError } from "../../src/FactGraph.js";
 
 /** The most runs a compute under test may make before it stops reading: a regression then fails, it does not hang. */
 export const RUN_CAP = 200;
@@ -19,15 +21,15 @@ export const bounded =
 		return count > RUN_CAP ? 0 : compute(read);
 	};
 
-/** The path of the `FactCycle` a failed read carries; any other outcome fails the test. */
-export const cyclePath = (result: Result.Result<unknown, FactFailure>): ReadonlyArray<string> => {
+/** The path of the `FactCycleError` a failed read carries; any other outcome fails the test. */
+export const cyclePath = (result: Result.Result<unknown, FactError>): ReadonlyArray<string> => {
 	const failure = failed(result);
-	if (failure.cause instanceof FactCycle) return failure.cause.path;
-	return assert.fail(`expected a FactCycle, got ${String(failure.cause)}`);
+	if (failure.cause instanceof FactCycleError) return failure.cause.path;
+	return assert.fail(`expected a FactCycleError, got ${String(failure.cause)}`);
 };
 
 /** Unwraps a fact read that must have succeeded; a failure fails the test with the failure's fact name and cause. */
-export const ok = <A>(result: Result.Result<A, FactFailure>): A => {
+export const ok = <A>(result: Result.Result<A, FactError>): A => {
 	if (Result.isFailure(result)) {
 		assert.fail(`expected a success, got a failure of ${result.failure.fact}: ${String(result.failure.cause)}`);
 	}
@@ -35,7 +37,7 @@ export const ok = <A>(result: Result.Result<A, FactFailure>): A => {
 };
 
 /** Unwraps a fact read that must have failed; a success fails the test. */
-export const failed = <A>(result: Result.Result<A, FactFailure>): FactFailure => {
+export const failed = <A>(result: Result.Result<A, FactError>): FactError => {
 	if (Result.isSuccess(result)) {
 		assert.fail(`expected a failure, got the success ${String(result.success)}`);
 	}
@@ -64,7 +66,7 @@ export const usageReason = (run: () => unknown): string => {
 };
 
 /** The reason of the `FactGraphUsageError` a fact failed with; any other cause fails the test. */
-export const failureUsageReason = (failure: FactFailure): string => {
+export const failureUsageReason = (failure: FactError): string => {
 	if (failure.cause instanceof FactGraphUsageError) return failure.cause.reason;
 	return assert.fail(`expected a FactGraphUsageError cause, got ${String(failure.cause)}`);
 };

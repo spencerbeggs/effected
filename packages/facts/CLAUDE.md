@@ -10,9 +10,9 @@ A memoized derivation graph: `FactGraph.make()` gives named sources, facts compu
 
 | Module | What it owns |
 | --- | --- |
-| `src/FactGraph.ts` | the public types and the `FactGraph` value (`make`, `set`) |
-| `src/FactFailure.ts` | `FactFailure`, `FactCycle` |
-| `src/FactGraphUsageError.ts` | `FactGraphUsageError`, `UsageReason` |
+| `src/FactGraph.ts` | the public types, `make`, `set`, `label`, `nodeId`; re-exports `FactGraphUsageError` and `UsageReason` |
+| `src/FactError.ts` | re-exports `FactError` and `FactCycleError` |
+| `src/internal/factError.ts`, `factGraphUsageError.ts` | the errors, declared here because `graph.ts` constructs them |
 | `src/internal/graph.ts` | the implementation; `makeGraph` also takes `loopWalk` and returns `walkStats`, for tests only |
 | `src/internal/snapshot.ts` | the registry's nodes as a core `Graph` |
 

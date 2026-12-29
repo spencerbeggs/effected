@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { FactGraph } from "../src/index.js";
+import * as FactGraph from "../src/FactGraph.js";
 import {
 	failed,
 	failureUsageReason,

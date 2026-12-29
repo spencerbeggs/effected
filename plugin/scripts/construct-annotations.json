@@ -877,10 +877,15 @@
 		"CheckRunActions": "up to three check run buttons"
 	},
 	"facts": {
+		"FactError": "the errors of a failed memoized value, the failure it holds and the cycle that causes one",
+		"FactError.FactError": "handle a derived value whose compute function threw, find which fact failed first behind a failed read",
+		"FactError.FactCycleError": "tell that memoized values read each other in a loop, circular dependency between derived values",
 		"FactGraph": "memoize derived values and recompute only what a change reaches, incremental computation, dependency graph of derived values, invalidate cached results when an input changes, early cutoff when a result is unchanged, per-document analysis in a language server, configure effect reactivity Atom and AtomRegistry as a derivation graph, keyed family of memoized values",
-		"FactFailure": "handle a derived value whose compute function threw, find which fact failed first behind a failed read",
-		"FactCycle": "tell that memoized values read each other in a loop, circular dependency between derived values",
-		"FactGraphUsageError": "handle misuse of a fact graph, read outside a compute function, duplicate node name, source still in use, use after dispose"
+		"FactGraph.make": "make a memoized derivation graph, an empty fact graph",
+		"FactGraph.set": "set an input of a fact graph to a new value in a commit",
+		"FactGraph.label": "print a node's name with its family key, as cycle paths and changed lists write it",
+		"FactGraph.nodeId": "tell which node a watch noted, stable id of a memoized value",
+		"FactGraph.FactGraphUsageError": "handle misuse of a fact graph, read outside a compute function, duplicate node name, source still in use, use after dispose"
 	},
 	"files": {
 		"AtomicDirectory": "replace a directory atomically, stage in a sibling then rename into place, write a file set without a half-written tree",

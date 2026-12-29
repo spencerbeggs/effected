@@ -33,6 +33,8 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./*": "./src/*.ts",
+		"./internal/*": null,
 		"./package.json": "./package.json"
 	},
 	"scripts": {

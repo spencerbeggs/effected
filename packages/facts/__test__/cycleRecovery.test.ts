@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
-import type * as Facts from "../src/index.js";
-import { FactCycle, FactGraph } from "../src/index.js";
+import { FactCycleError } from "../src/FactError.js";
+import type * as Facts from "../src/FactGraph.js";
+import * as FactGraph from "../src/FactGraph.js";
 import { failed, ok } from "./utils/factGraph.js";
 
 const assertCycle = (result: ReturnType<Facts.FactGraph["get"]>): void => {
-	assert.instanceOf(failed(result).cause, FactCycle);
+	assert.instanceOf(failed(result).cause, FactCycleError);
 };
 
 describe("FactGraph cycle recovery", () => {
@@ -44,7 +45,7 @@ describe("FactGraph cycle recovery", () => {
 		assert.deepStrictEqual(g.takeLog(), []);
 	});
 
-	it("a loop that still exists after a commit still fails with a FactCycle and is not recomputed without cause", () => {
+	it("a loop that still exists after a commit still fails with a FactCycleError and is not recomputed without cause", () => {
 		const g = FactGraph.make();
 		const n = g.source("n", 1);
 		const a: Facts.Fact<number> = g.fact("a", (read) => read(n) + read(b));
@@ -105,7 +106,8 @@ describe("FactGraph cycle recovery", () => {
 		const s = g.source("s", 1);
 		const self: Facts.Fact<number> = g.fact("self", (read) => read(s) + read(self));
 		const failure = failed(g.get(self));
-		if (!(failure.cause instanceof FactCycle)) return assert.fail(`expected a FactCycle, got ${String(failure.cause)}`);
+		if (!(failure.cause instanceof FactCycleError))
+			return assert.fail(`expected a FactCycleError, got ${String(failure.cause)}`);
 		assert.deepStrictEqual(failure.cause.path, ["self", "self"]);
 		assert.deepStrictEqual(g.takeLog(), [{ name: "self", key: undefined }]);
 		assert.strictEqual(failed(g.get(self)), failure);

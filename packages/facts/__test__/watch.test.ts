@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { FactGraph } from "../src/index.js";
+import * as FactGraph from "../src/FactGraph.js";
 import { failed, failureUsageReason, macrotask, ok, usageReason } from "./utils/factGraph.js";
 
 describe("FactGraph watch", () => {
@@ -215,7 +215,7 @@ describe("FactGraph.label and nodeId with an optional key", () => {
 });
 
 describe("FactGraph getOrThrow and SourceFamily current", () => {
-	it("getOrThrow gives a fact's value, and throws the FactFailure a failed fact holds", () => {
+	it("getOrThrow gives a fact's value, and throws the FactError a failed fact holds", () => {
 		const g = FactGraph.make();
 		const a = g.source("a", 1);
 		const strict = g.fact("strict", (read) => {

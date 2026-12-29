@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type * as Facts from "../src/index.js";
-import { FactCycle, FactGraph } from "../src/index.js";
+import { FactCycleError } from "../src/FactError.js";
+import type * as Facts from "../src/FactGraph.js";
+import * as FactGraph from "../src/FactGraph.js";
 import { failed, failureUsageReason, macrotask, ok, usageReason } from "./utils/factGraph.js";
 
 const KEYS = ["a", "b", "c"] as const;
@@ -310,14 +311,15 @@ describe("FactGraph families", () => {
 		const docs: Facts.Family<number> = g.family("parse", () => (read) => read(back));
 		const back: Facts.Fact<number> = g.fact("back", (read) => read(docs.get("a")));
 		const failure = failed(g.get(docs.get("a")));
-		if (!(failure.cause instanceof FactCycle)) return assert.fail(`expected a FactCycle, got ${String(failure.cause)}`);
+		if (!(failure.cause instanceof FactCycleError))
+			return assert.fail(`expected a FactCycleError, got ${String(failure.cause)}`);
 		assert.deepStrictEqual(failure.cause.path, ["parse[a]", "back", "parse[a]"]);
 	});
 
 	it("a member that reads itself fails with a cycle", () => {
 		const g = FactGraph.make();
 		const docs: Facts.Family<number> = g.family("parse", (key) => (read) => read(docs.get(key)));
-		assert.instanceOf(failed(g.get(docs.get("a"))).cause, FactCycle);
+		assert.instanceOf(failed(g.get(docs.get("a"))).cause, FactCycleError);
 	});
 
 	it("remove from inside a compute is refused and becomes that fact's failure", () => {

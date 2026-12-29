@@ -33,10 +33,10 @@ sources:
     resource: ../decisions/facts-over-effect-reactivity.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T00:47:56Z
 x-okfit-integrity:
   generated:
-    body: f7ea00defd86de23
+    body: cf6564d554107ded
 ---
 
 # @effected/facts
@@ -59,16 +59,19 @@ ran.
 
 ## The surface
 
-`FactGraph` is a value with `make` and `set`, and an interface of the same name
-for the graph `make` returns.[^contract]
+The root is two namespaces, each also a subpath. `FactGraph` holds `make`,
+`set`, `label`, `nodeId`, the types of the graph (the graph `make` returns is
+`FactGraph.FactGraph`) and `FactGraphUsageError`.[^contract] `FactError` holds
+the errors of a failed fact, `FactError` and `FactCycleError`. The graph
+constructs all three errors, so they are declared under `src/internal/`.
 
 | Member | Contract |
 | --- | --- |
 | `source`, `fact` | Declare a named input and a named derived value. |
 | `family`, `sourceFamily` | One fact or one source per string key: `get` creates on first use, `peek` answers an `Option` and never creates, `keys` lists, `remove` releases. A source family's `current(key)` answers an `Option` of the held member's value. A member's handle and snapshot node carry the family's `name` and the `key`; `changed` and messages use `name[key]`. |
 | `commit(changes)` | One batch; answers `{ changed, recomputed }`. Never throws for a compute or an `equals` that did. |
-| `get(fact)` | `Result<A, FactFailure>`. |
-| `getOrThrow(fact)` | The value, with the fact's `FactFailure` thrown: for a caller to whom a failed fact is a defect. |
+| `get(fact)` | `Result<A, FactError>`. |
+| `getOrThrow(fact)` | The value, with the fact's `FactError` thrown: for a caller to whom a failed fact is a defect. |
 | `current`, `revision` | A source's value; when a node last changed, from one graph-wide counter. |
 | `takeLog` | The runs made outside a commit since the last call. |
 | `watch` | A handle whose `take` gives, once each and in the order noted, the ids of the nodes whose revision moved or that were released since the last take; `close` ends it. Each watch has its own list. Refused inside a compute. |
@@ -77,7 +80,7 @@ for the graph `make` returns.[^contract]
 | `FactGraph.nodeId(node)` | The id a watch tells a node by: a source's label, a plain fact's name, and `name`, a NUL and `key` for a family's fact, whose label a plain fact may share. |
 | `removeSource`, `dispose` | Release a source with the members that read only it; release everything. |
 
-`FactFailure` carries the root fact, its key and the thrown value. `FactCycle` is
+`FactError` carries the root fact, its key and the thrown value. `FactCycleError` is
 the cause when facts read each other. `FactGraphUsageError` is thrown for a
 misuse, with one of eight reasons. All three are `Data.TaggedError`, the
 [error standards](../conventions/error-standards.md)' fallback for a failure
@@ -134,7 +137,7 @@ the value would be stale for good. It fails as `read-outside-compute`.
 [the lookup convention](../conventions/lookups-return-option.md). There is no
 `has`: `Option.isSome` of a `peek` is that answer.
 
-**A loop is a `FactCycle` however it forms.** The compute stack catches facts
+**A loop is a `FactCycleError` however it forms.** The compute stack catches facts
 that read each other on their first computation. A loop a commit creates between
 memoized facts never appears on the stack, so a fact that reads a computed fact
 over an edge the registry does not hold yet walks that fact's dependencies. A
@@ -174,7 +177,7 @@ implementation detail.
   are not yet up to date. Core rebuilds in the order invalidation reaches nodes,
   not in topological order.
 - A cold read nests one call per fact. A chain of about 1,000 facts can overflow
-  the stack, which arrives as a `FactFailure` with a `RangeError` cause.
+  the stack, which arrives as a `FactError` with a `RangeError` cause.
 - A `commit` inside a caller's own `Atom.batch` is deferred to the end of that
   batch, and a read before then can be stale. Batch state is not public, so the
   graph cannot refuse it.

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import type * as Facts from "../src/index.js";
-import { FactCycle, FactGraph } from "../src/index.js";
+import { FactCycleError } from "../src/FactError.js";
+import type * as Facts from "../src/FactGraph.js";
+import * as FactGraph from "../src/FactGraph.js";
 import { failed, failureUsageReason, ok, usageReason } from "./utils/factGraph.js";
 
 /** Another graph is untouched by a failure on `broken`: it computes, commits and recomputes, and `broken` still commits. */
@@ -68,8 +69,8 @@ describe("FactGraph failures, cycles and usage guards", () => {
 				return 0;
 			}
 		});
-		assert.instanceOf(failed(g.get(a)).cause, FactCycle);
-		assert.instanceOf(failed(g.get(b)).cause, FactCycle);
+		assert.instanceOf(failed(g.get(a)).cause, FactCycleError);
+		assert.instanceOf(failed(g.get(b)).cause, FactCycleError);
 	});
 
 	it("a usage error that a compute catches still fails the fact", () => {
@@ -147,7 +148,8 @@ describe("FactGraph failures, cycles and usage guards", () => {
 		const a: Facts.Fact<number> = g.fact("a", (read) => read(b));
 		const b: Facts.Fact<number> = g.fact("b", (read) => read(a));
 		const failure = failed(g.get(a));
-		if (!(failure.cause instanceof FactCycle)) return assert.fail(`expected a FactCycle, got ${String(failure.cause)}`);
+		if (!(failure.cause instanceof FactCycleError))
+			return assert.fail(`expected a FactCycleError, got ${String(failure.cause)}`);
 		assert.deepStrictEqual(failure.cause.path, ["a", "b", "a"]);
 	});
 
@@ -391,7 +393,7 @@ describe("FactGraph failures, cycles and usage guards", () => {
 		const m: Facts.Family<number> = g.family("m", (key) => (read) => read(m.get(key === "a" ? "b" : "a")));
 		const failure = failed(g.get(m.get("a")));
 		assert.match(failure.message, /^the fact "m\[[ab]\]" failed$/);
-		assert.include(failure.cause instanceof FactCycle ? failure.cause.message : "", "m[a] -> m[b] -> m[a]");
+		assert.include(failure.cause instanceof FactCycleError ? failure.cause.message : "", "m[a] -> m[b] -> m[a]");
 		g.dispose();
 	});
 });

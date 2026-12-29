@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { FactGraph } from "../src/index.js";
+import * as FactGraph from "../src/FactGraph.js";
 import { failed, failureUsageReason, macrotask, ok } from "./utils/factGraph.js";
 
 describe("FactGraph fact revisions", () => {

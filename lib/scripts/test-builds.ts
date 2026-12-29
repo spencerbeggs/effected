@@ -49,6 +49,8 @@ export const READS_OWN_BUILD = [
 	"@effected/commands",
 	"@effected/config-file",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/facts",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/files",
 	// Its testing-declarations test reads the built `./testing` declarations.
 	"@effected/git",

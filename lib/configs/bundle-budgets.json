@@ -68,5 +68,21 @@
 		},
 		"rolldown": 2500,
 		"esbuild": 2000
+	},
+	{
+		"package": "@effected/facts",
+		"entry": ".",
+		"member": "FactGraph.make",
+		"marker": "membership a fact needs must come from a source",
+		"rolldown": 10500,
+		"esbuild": 10500
+	},
+	{
+		"package": "@effected/facts",
+		"entry": "./FactGraph",
+		"member": "make",
+		"marker": "membership a fact needs must come from a source",
+		"rolldown": 10500,
+		"esbuild": 10500
 	}
 ]
