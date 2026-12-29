@@ -85,6 +85,33 @@ describe("the module surfaces", () => {
 		assert.strictEqual(Index.JsoncFormat.JsoncModificationError, JsoncFormat.JsoncModificationError);
 		assert.strictEqual(Index.JsoncNode.JsoncNode, JsoncNode.JsoncNode);
 	});
+	it("each Schema.Class keeps the identifier it decodes and reports under", () => {
+		// The identifiers are frozen: decode messages and generated schemas carry them.
+		assert.deepStrictEqual(
+			{
+				CanonicalizeOptions: JsoncFingerprint.CanonicalizeOptions.identifier,
+				FormattingOptions: JsoncEdit.FormattingOptions.identifier,
+				HashTextOptions: JsoncFingerprint.HashTextOptions.identifier,
+				JsoncEdit: JsoncEdit.JsoncEdit.identifier,
+				JsoncNode: JsoncNode.JsoncNode.identifier,
+				ParseErrorDetail: Jsonc.ParseErrorDetail.identifier,
+				ParseOptions: Jsonc.ParseOptions.identifier,
+				Range: JsoncEdit.Range.identifier,
+				StringifyOptions: Jsonc.StringifyOptions.identifier,
+			},
+			{
+				CanonicalizeOptions: "JsoncCanonicalizeOptions",
+				FormattingOptions: "JsoncFormattingOptions",
+				HashTextOptions: "JsoncTextHashOptions",
+				JsoncEdit: "JsoncEdit",
+				JsoncNode: "JsoncNode",
+				ParseErrorDetail: "JsoncParseErrorDetail",
+				ParseOptions: "JsoncParseOptions",
+				Range: "JsoncRange",
+				StringifyOptions: "JsoncStringifyOptions",
+			},
+		);
+	});
 	it("no Schema.Class carries a static of its own: each one is an export of the module", () => {
 		const own = (cls: object): ReadonlyArray<string> =>
 			Object.getOwnPropertyNames(cls).filter((name) => !["length", "name", "prototype"].includes(name));

@@ -36,7 +36,7 @@ Errors preserve structure. `JsoncFormat.JsoncModificationError` carries typed `p
 
 ## Public surface
 
-`src/index.ts` is one `export * as X` line per module, and `__test__/surface.test.ts` pins the keys of each. A class keeps its string identifier (`"JsoncRange"`, `"JsoncTextHashOptions"`) where its export name is shorter:
+`src/index.ts` is one `export * as X` line per module, and `__test__/surface.test.ts` pins the keys of each. A class keeps its string identifier (`"JsoncRange"`, `"JsoncParseOptions"`, `"JsoncTextHashOptions"`) where its export name is shorter, and the same test pins every identifier:
 
 - `Jsonc` — `parse`, `parseTree`, `stringify` (`Effect`, failing with the aggregate `JsoncParseError` / `JsoncStringifyError`); `parseResult`, `parseTreeResult`, `stringifyResult` (synchronous `Result` variants the `Effect` forms are defined in terms of); `stripComments`, `equals`, `equalsValue` (pure, total); `FromString` (`unknown`, default options), `schemaFromString(target, options?)` (generic over `RD`/`RE`; with `Schema.Unknown` it is the codec to `unknown` under options), `bind(target)` → a `BoundCodec` `{ schema, decode, encode }` pre-binding both directions, each failing with `Schema.SchemaError` — thin sugar over `schemaFromString(target)` plus `Schema.decodeEffect`/`encodeEffect`, adding no error taxonomy of its own. Plus `JsoncParseError`, `ParseErrorDetail`, `ParseErrorCode`, `ParseOptions` (also what `JsoncVisitor.visit` takes), `JsoncStringifyError`, `StringifyErrorCode`, `StringifyOptions`
 - `JsoncNode` — the class `JsoncNode`, `Type`, `Path`, `Segment`: the AST; no parent pointers (they would break equality, serialization and encode/decode)

@@ -410,7 +410,9 @@ the same kind of block for its own private index.
   `@./okf/decisions/sync-form-named-result.md`. `compile`/`GlobSet.compile` carry the only `Effect.fn`
   spans; `matches` and the getters are span-free.
 - `GlobPattern.Options` — full minimatch surface, schema-validated; invalid
-  options throw at `make` (defect). `braceExpandMax` is bounded `[1, 100_000]`
+  options throw at `make` (defect). Its string identifier is `"GlobPatternOptions"` and
+  that of `Wildcard.Options` is `"WildcardOptions"`: decode messages carry them, and
+  `__test__/surface.test.ts` pins both. Leave them as they are. `braceExpandMax` is bounded `[1, 100_000]`
   — caps tighten, never raise (keeps the defaults-compilability invariant).
 - `GlobPattern.GlobPatternError` — `pattern`/`reason`/`limit`/`actual`. Uses
   `Schema.Literals([...])` for the reason union: the v3 variadic

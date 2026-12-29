@@ -51,4 +51,21 @@ describe("the module surfaces", () => {
 			["extra"],
 		);
 	});
+	it("each Schema.Class keeps the identifier it decodes and reports under", () => {
+		// The identifiers are frozen: decode messages and generated schemas carry them.
+		assert.deepStrictEqual(
+			{
+				GlobPattern: GlobPattern.GlobPattern.identifier,
+				GlobPatternOptions: GlobPattern.Options.identifier,
+				GlobSet: GlobSet.GlobSet.identifier,
+				WildcardOptions: Wildcard.Options.identifier,
+			},
+			{
+				GlobPattern: "GlobPattern",
+				GlobPatternOptions: "GlobPatternOptions",
+				GlobSet: "GlobSet",
+				WildcardOptions: "WildcardOptions",
+			},
+		);
+	});
 });
