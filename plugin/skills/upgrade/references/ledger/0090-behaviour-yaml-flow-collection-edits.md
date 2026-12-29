@@ -11,7 +11,7 @@ exclude: ["*.md"]
 ---
 
 - `YamlFormat.modify` wrote a list or a mapping in block style wherever it went. In a flow collection that is no YAML: `[1, 2]` with its first element set to `["", "z"]` became `[- '' - z, 2]`, which reads back as one string and `2`, with no error. It becomes `[['', z], 2]` now, at any position and depth.
-- `YamlDocument` does the same for a block collection node that stands in a flow one.
+- `stringify` of a `YamlDocument.YamlDocument` does the same for a block collection node that stands in a flow one.
 - An edit outside a flow collection is the same: a value that replaces a whole flow collection is still written in block style.
 - `PnpmWorkspaceFile.write` of `@effected/pnpm` saw the broken text and wrote the whole file again without its comments. It keeps the comments and the flow layout now, for example when a catalog is added to `catalogs: {a: {x: '1'}}`.
 - The search finds each edit. Remove a workaround that turns the flow collection into a block one first, or that replaces the whole collection to avoid the edit. Look at files edited before the upgrade: a string that starts with a dash and a space in a flow list is a sign of the damage.

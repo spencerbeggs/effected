@@ -742,7 +742,7 @@ describe("Yaml", () => {
 				}),
 			);
 
-			it.effect("applies on the node path — YamlDocument#stringify honors the option (regression)", () =>
+			it.effect("applies on the node path — YamlDocument.YamlDocument#stringify honors the option (regression)", () =>
 				Effect.gen(function* () {
 					// The document adapter dropped `quoteStyle` before forwarding
 					// options to the engine, so the node path always fell back to
@@ -903,7 +903,7 @@ describe("Yaml", () => {
 				}),
 			);
 
-			it.effect("applies on the node path — YamlDocument#stringify quotes the 1.1 delta", () =>
+			it.effect("applies on the node path — YamlDocument.YamlDocument#stringify quotes the 1.1 delta", () =>
 				Effect.gen(function* () {
 					const doc = yield* YamlDocument.parse("date: 2024-01-15\nname: alice\n");
 					assert.strictEqual(yield* doc.stringify(compat), "date: '2024-01-15'\nname: alice\n");

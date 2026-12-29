@@ -417,7 +417,7 @@ export function parseAllResult(
  * object with no YAML form (`UnrepresentableObject`) or a function or
  * symbol value (`UnrepresentableValue`) yields a `Failure`
  * carrying a {@link Yaml.YamlStringifyError} rather than a thrown defect; the
- * method never throws.
+ * function never throws.
  *
  * @example
  * ```ts

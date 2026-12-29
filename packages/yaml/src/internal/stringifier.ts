@@ -2,8 +2,8 @@
 // text, including the canonical-output logic exercised by the
 // yaml-test-suite byte-equality assertion family.
 //
-// Sync throughout; failures are thrown as `StringifyFailure`, which the
-// public facade catches and materializes into the public error type. Implements configurable
+// Sync throughout; failures are thrown as `StringifyFailure`, which
+// `yamlError.ts` materializes into the public error type for its catcher. Implements configurable
 // formatting with support for block/flow styles, scalar quoting rules, and
 // round-trip preservation of AST node styles.
 
@@ -32,7 +32,7 @@ import type { RawDirective, RawYamlDocument } from "./raw-document.js";
  * no YAML representation
  * (`UnrepresentableValue` — a function or symbol on the value path, or a
  * synthetic scalar node holding anything but `null`, a boolean, a number, a
- * bigint or a string). The facade catches this and materializes the public
+ * bigint or a string). The caller catches this and `yamlError.ts` builds the public
  * stringify error under `code`.
  */
 export class StringifyFailure extends Error {
@@ -59,7 +59,7 @@ function unrepresentable(kind: string): StringifyFailure {
  * Thrown by the value-stringifier trio when its mutual recursion exceeds
  * {@link MAX_NESTING_DEPTH}. A deeply-nested acyclic value (e.g. a 50 000-deep
  * array) would otherwise overflow the call stack as an unhandled `RangeError`
- * defect; the facade catches this and materializes a fatal
+ * defect; the caller catches this and `yamlError.ts` builds a fatal
  * `YamlStringifyError` (a `NestingDepthExceeded` diagnostic), keeping the
  * failure on the typed error channel — the stringify mirror of the composer's
  * nesting-depth guard.
@@ -566,7 +566,7 @@ function stringifyLines(value: unknown, ctx: StringifyContext, depth: number, al
 	// stringifyObjectLines) is mutually recursive with no natural bound, so a
 	// deeply-nested acyclic value would overflow the stack as a RangeError
 	// defect. Cap at the shared MAX_NESTING_DEPTH and throw a typed internal
-	// error the facade materializes into a YamlStringifyError.
+	// error `yamlError.ts` turns into a YamlStringifyError.
 	if (depth > MAX_NESTING_DEPTH) throw new StringifyDepthExceeded();
 
 	// null / undefined

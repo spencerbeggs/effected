@@ -1,6 +1,6 @@
 /**
- * Facade-shaped adapter over the internal engine, used by the compliance
- * harness while the public `Yaml` facade is being built. Reproduces the v3
+ * An adapter over the internal engine, used by the compliance
+ * harness in place of the public `Yaml` module. Reproduces the v3
  * `parse`/`parseDocument`/`parseAllDocuments` wrapper semantics exactly:
  * fatal-code filtering (now via the single `isFatalCode` predicate),
  * DuplicateKey promotion under `uniqueKeys`, and incremental anchor
@@ -19,7 +19,7 @@ import type * as YamlNode from "../../../src/YamlNode.js";
 
 export { buildAnchorMap, getNodeValue };
 
-/** Raw aggregate parse failure (the facade will materialize YamlParseError). */
+/** Raw aggregate parse failure (the public `Yaml` module materializes YamlParseError). */
 export interface RawParseFailure {
 	readonly errors: ReadonlyArray<RawDiagnostic>;
 }

@@ -1,5 +1,5 @@
 // Character-level text diffing shared by the formatter and modifier: turns
-// (original, modified) into minimal raw edit records. The facade
+// (original, modified) into minimal raw edit records. `YamlFormat`
 // materializes public `YamlEdit` instances from these.
 
 /** A raw text-edit record: replace `[offset, offset + length)` with `content`. */

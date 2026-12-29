@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlLint.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:38:03Z
+  at: 2026-12-29T22:56:52Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:11.119Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
-    body: da7a3b978cbc318f
+    body: edb1ec46b258767e
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -50,11 +50,11 @@ ships — the engine already tokenizes, composes an AST, streams SAX events
 and applies positioned edits, so the linter adds a rule layer, not a second
 parser. It builds on the lex → CST → compose → stringify engine under
 `src/internal/`, `Yaml.parse` / `Yaml.parseResult`, the composed
-`YamlDocument` / `YamlNode` AST, `YamlVisitor.visit`, `YamlEdit` (the
-positioned replacement plus `applyAll`, the fix substrate) and
-`YamlDiagnostic`, the engine's structured diagnostic — wrapped, not reused,
+`YamlDocument.YamlDocument` / `YamlNode.YamlNode` AST, `YamlVisitor.visit`,
+`YamlEdit.YamlEdit` (the positioned replacement) with `YamlEdit.applyAll`, the
+fix substrate, and `YamlDiagnostic.YamlDiagnostic`, the engine's structured diagnostic — wrapped, not reused,
 by parse-validity. The lint system is the consumer that earned the internal
-lexer token (`src/internal/token.ts`) a public surface, `YamlToken`; the
+lexer token (`src/internal/token.ts`) a public surface, `YamlToken.YamlToken`; the
 engine underneath is unchanged.
 
 ## The governing constraint: the pure half only
@@ -197,7 +197,7 @@ privileged built-in mechanism a custom rule cannot reach.
 
 ### `YamlLint.Diagnostic`
 
-A separate `Schema.Class` from the engine's `YamlDiagnostic`, carrying `rule`, `severity`, `message`, position and an
+A separate `Schema.Class` from the engine's `YamlDiagnostic.YamlDiagnostic`, carrying `rule`, `severity`, `message`, position and an
 optional `fix: YamlEdit.YamlEdit`.
 
 It is separate because `YamlDiagnostic.code` is the
@@ -212,7 +212,7 @@ each engine diagnostic into a `YamlLint.Diagnostic` with
 
 ## Autofix: surgical and comment-safe
 
-A diagnostic may carry a `fix`. `YamlEdit` already models a positioned
+A diagnostic may carry a `fix`. `YamlEdit.YamlEdit` already models a positioned
 replacement, and `YamlEdit.applyAll` applies edits in reverse-offset order,
 preserves comments and whitespace, and throws on overlaps. So
 `YamlLint.fixResult` applies non-overlapping rule fixes and is comment-safe by
@@ -439,7 +439,7 @@ Three rules close ways a config could otherwise lie:
 **Severity may also be embedded in the options object.** Resolution order
 is: `severity` in the options object, else the bare literal, else
 `"error"`. parse-validity is exempt — its bridged engine diagnostics keep
-the engine's own grading, since fatality is `YamlDiagnostic`'s to declare,
+the engine's own grading, since fatality is the `YamlDiagnostic` module's to declare,
 not the config's.
 
 ## The built-in rule set

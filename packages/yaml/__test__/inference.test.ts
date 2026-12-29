@@ -1,4 +1,4 @@
-// The config-inference facade (#345): the StyleEvidence monoid (laws proven
+// Config inference (#345): the StyleEvidence monoid (laws proven
 // generatively over Schema-derived observation arbitraries), multi-file
 // merge-then-resolve, the strict and lenient resolvers over one evidence
 // type, the residual report, and the typed conflict error.

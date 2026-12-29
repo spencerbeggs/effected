@@ -25,7 +25,7 @@ describe("YamlDiagnostic", () => {
 
 		it("does not count LS/PS as line breaks (YAML 1.2, the lexer and LSP agree)", () => {
 			// YAML 1.2 dropped U+2028/U+2029 from its line breaks, the lexer and
-			// YamlToken never counted them, and neither does an LSP client: a
+			// YamlToken.YamlToken never counted them, and neither does an LSP client: a
 			// diagnostic and a token at the same offset must agree.
 			for (const separator of ["\u2028", "\u2029"]) {
 				const text = `a${separator}b: 2`;
@@ -71,7 +71,7 @@ describe("YamlDiagnostic", () => {
 
 	describe("structural contract", () => {
 		it("satisfies @effected/source's SourceDiagnostic", () => {
-			// Type-level: a YamlDiagnostic is assignable to SourceDiagnostic with
+			// Type-level: a YamlDiagnostic.YamlDiagnostic is assignable to SourceDiagnostic with
 			// its own code union. Remove a positional field from the class and
 			// this stops compiling.
 			const d: SourceDiagnostic.SourceDiagnostic<YamlDiagnostic.ErrorCode> = YamlDiagnostic.fromRaw(

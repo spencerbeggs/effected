@@ -1,5 +1,5 @@
 // Anchor/alias machinery: alias node construction, anchor registration and
-// name scanning, plus the anchor-map/value-extraction helpers the facade and
+// name scanning, plus the anchor-map/value-extraction helpers the public modules and
 // compliance harness drive (`buildAnchorMap`, `getNodeValue`).
 
 import type { CstNode } from "../cst.js";

@@ -1,5 +1,5 @@
 // Deep structural equality for plain JavaScript values — the primitive
-// behind the facade's semantic `equals`/`equalsValue`.
+// behind the `Yaml` module's semantic `equals`/`equalsValue`.
 
 /**
  * Deep-compare two plain JS values for structural equality.

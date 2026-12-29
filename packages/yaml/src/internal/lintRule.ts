@@ -31,7 +31,7 @@ export type Severity = typeof Severity.Type;
  * A single lint finding: the reporting rule, its severity, a positioned span
  * and optionally a surgical fix.
  *
- * Deliberately separate from the engine's `YamlDiagnostic`: that type is the
+ * Deliberately separate from {@link YamlDiagnostic.YamlDiagnostic}: that type is the
  * lexer/parser/composer/stringifier error-code union and the single source
  * of truth for engine fatality — it carries no severity and no fix, and
  * lint-layer concerns must not pollute it. The `parse-validity` rule bridges

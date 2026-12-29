@@ -66,7 +66,7 @@ describe("YamlToken", () => {
 			);
 		});
 
-		it("keeps the CR of a CRLF on its own line and agrees with YamlDiagnostic", () => {
+		it("keeps the CR of a CRLF on its own line and agrees with the diagnostic", () => {
 			const text = "a: 1\r\nb: 2\u2028c\n";
 			for (const token of tokensOf(text)) {
 				const d = YamlDiagnostic.fromRaw({ code: "MissingKey", message: "m", offset: token.offset, length: 0 }, text);
@@ -77,7 +77,7 @@ describe("YamlToken", () => {
 		});
 
 		it("satisfies @effected/source's SourceLocation", () => {
-			// Type-level: remove a positional field from YamlToken and this stops
+			// Type-level: remove a positional field from YamlToken.YamlToken and this stops
 			// compiling.
 			const locations: ReadonlyArray<SourceDiagnostic.SourceLocation> = tokensOf("a: 1\n");
 			assert.isAbove(locations.length, 0);

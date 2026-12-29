@@ -101,7 +101,7 @@
 		"member": "Yaml.parse",
 		"marker": "effected.yaml.Yaml.parse",
 		"absent": {
-			"rolldown": ["effected.yaml.Yaml.stringify", "effected.yaml.YamlFormat.modify", "YamlStyleConflictError"]
+			"rolldown": ["effected.yaml.Yaml.stringify", "effected.yaml.YamlFormat.modify", "colon-spacing"]
 		},
 		"rolldown": 93000,
 		"esbuild": 110000
@@ -112,8 +112,8 @@
 		"member": "parse",
 		"marker": "effected.yaml.Yaml.parse",
 		"absent": {
-			"rolldown": ["effected.yaml.Yaml.stringify", "YamlStyleConflictError"],
-			"esbuild": ["effected.yaml.Yaml.stringify", "YamlStyleConflictError"]
+			"rolldown": ["effected.yaml.Yaml.stringify", "colon-spacing"],
+			"esbuild": ["effected.yaml.Yaml.stringify", "colon-spacing"]
 		},
 		"rolldown": 93000,
 		"esbuild": 94000

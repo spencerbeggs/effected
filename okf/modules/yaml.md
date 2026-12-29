@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:38:03Z
+  at: 2026-12-29T22:56:52Z
 x-okfit-integrity:
   generated:
-    body: 6792a91639ee786f
+    body: e7571ba7c6161c92
 ---
 
 # @effected/yaml
@@ -94,8 +94,8 @@ The lexer gives the mark no column, so indentation on line 0 is unaffected.
   `positionAt`. The parse entry points materialize all of one parse's
   diagnostics against a single index, built lazily (`lazyLineIndex` in
   `src/internal/yamlDiagnostic.ts`), so a parse with no diagnostics never builds one.
-- `YamlToken` positions are `positionAt(token.offset)` over one index per
-  tokenize (`tokensOf` in `src/YamlToken.ts`).
+- `YamlToken.YamlToken` positions are `positionAt(token.offset)` over one index per
+  tokenize (`tokensOf` in `src/internal/yamlToken.ts`).
 - `YamlLint.Context`'s `lines` are the index's lines (`lineText`, `lineStart`), the
   terminator stripped, the empty segment after a trailing line break
   dropped, none for `""`. The lint context builds ONE index for its lines,
@@ -110,7 +110,7 @@ The lexer gives the mark no column, so indentation on line 0 is unaffected.
 - The package re-exports nothing of `@effected/source`: a consumer computing
   positions over the same text it parsed imports
   `@effected/source/LineIndex`, and `LineIndex.make(text)` gives exactly the
-  package's answers. `YamlDocument` keeps no source text, so it carries no
+  package's answers. `YamlDocument.YamlDocument` keeps no source text, so it carries no
   `lineIndex` of its own (markdown's `MarkdownDocument` does).
 
 Adoption changed output in three classes and nowhere else, measured by a
@@ -291,7 +291,7 @@ multi-document parse builds an independent anchor map per document. And
 `Object.defineProperty`, closing the prototype-pollution footgun a naive
 `obj["__proto__"] = value` assignment would open.
 
-`YamlDocument.schemaFromString` targets `Schema.instanceOf(YamlDocument)` as its
+`YamlDocument.schemaFromString` targets `Schema.instanceOf(YamlDocument.YamlDocument)` as its
 `decodeTo` destination, because `Schema.decodeTo(Class)` expects the
 transformation to produce the class's *encoded* struct rather than instances.
 
@@ -332,11 +332,11 @@ schema pipeline normalize with `Effect.catchTag("SchemaError", ...)`.
 
 Errors are `Schema.TaggedError` with structured payloads and a `message`
 getter derived from the fields — never preformatted strings, never collapsed
-to a `reason: string`. `YamlDiagnostic` is itself a `Schema.Class`, so error
+to a `reason: string`. `YamlDiagnostic.YamlDiagnostic` is itself a `Schema.Class`, so error
 payloads are serializable for free. See `src/Yaml.ts` and `src/YamlFormat.ts`
 for the current set.
 
-`YamlDiagnostic` is the single source of truth for fatality: it owns the
+The `YamlDiagnostic` module is the single source of truth for fatality: it owns the
 staged code unions and one fatal-code predicate, so fatality is a property of
 the code, declared once rather than inlined at each parse entry point.
 
@@ -391,7 +391,7 @@ vector. When an engine expands references during materialization, budget the
 
 The jsonc/yaml parity convention requires the edit, the `Range`, `Path` and
 `Segment` of `YamlEdit` and the diagnostic core to be structurally
-identical to their `Jsonc*` counterparts. `YamlDiagnostic` adopts the shared
+identical to their `Jsonc*` counterparts. `YamlDiagnostic.YamlDiagnostic` adopts the shared
 five-field core (code, offset, length, line, character), with `message` and
 `severity` additive on top; the core is now named by `@effected/source`'s
 `SourceLocation` / `SourceDiagnostic`. The line-break rules are no longer
@@ -462,7 +462,7 @@ a caller who wants the whole document re-laid out calls `YamlFormat.format`.
 and a test pins the agreement byte for byte: a `bigint` renders bare on both
 paths (the node stringifier renders a bigint scalar like any other integer,
 preferring its `raw` source form, so an integer past `MAX_SAFE_INTEGER`
-round-trips through `YamlDocument#stringify` unquoted and a hex literal keeps
+round-trips through `YamlDocument.YamlDocument#stringify` unquoted and a hex literal keeps
 its spelling), and a function or symbol fails `UnrepresentableValue` on both
 — `modify` through its own lowering guard, `stringify` through the engine —
 matching jsonc's typed refusal of the same values. Neither path ever writes
@@ -566,7 +566,7 @@ things matter at this level:
 - It adds no parser. Rules read the one materialized token array, the
   composed document and the source lines; the engine tokenizes and composes
   once per run.
-- Autofix is not `format`. Fixes are surgical `YamlEdit`s, never a reflow — a
+- Autofix is not `format`. Fixes are surgical `YamlEdit.YamlEdit`s, never a reflow — a
   structural test asserts `YamlLint.ts` does not import `YamlFormat`.
 
 ## Build

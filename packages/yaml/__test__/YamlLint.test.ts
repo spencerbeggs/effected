@@ -120,7 +120,7 @@ describe("YamlLint.Config", () => {
 		assert.isTrue(Result.isSuccess(before0), "colon-spacing.maxSpacesBefore: 0 must be accepted");
 	});
 
-	it("ships presets as statics", () => {
+	it("the presets are configs the schema accepts", () => {
 		assert.instanceOf(YamlLint.defaultConfig, YamlLint.Config);
 		assert.instanceOf(YamlLint.relaxedConfig, YamlLint.Config);
 		// Composing a preset is object spread, not string resolution.
@@ -285,7 +285,7 @@ const importSpecifiers = (source: string): ReadonlyArray<string> => {
 };
 
 describe("fix routes only through YamlEdit.applyAll — structural pin", () => {
-	it("neither the facade nor any rule imports YamlFormat", () => {
+	it("neither the lint module nor any rule imports YamlFormat", () => {
 		const srcDir = new URL("../src/", import.meta.url);
 		const files = [
 			"YamlLint.ts",

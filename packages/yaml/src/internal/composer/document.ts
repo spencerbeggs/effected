@@ -1,6 +1,6 @@
 // Document-level composition: the per-CST-document compose walk, directive
 // validation (per-document and cross-document), the sourceMultiline
-// decoration post-pass, and the two engine entry points the facade and the
+// decoration post-pass, and the two engine entry points the public modules and the
 // compliance harness drive (`composeFirstDocument`, `composeAllDocuments`).
 //
 // This module wires the flow-composer dispatch into state (see `state.ts`)
@@ -1134,7 +1134,7 @@ function composeWithinLimit(
 
 /**
  * Compose the first document of `text` with full error recovery, with no
- * fatal-code filtering (the facade applies `isFatalCode` to the returned
+ * fatal-code filtering (the caller applies `isFatalCode` to the returned
  * diagnostics).
  * Cross-document directive-placement errors are validated into the same
  * state and therefore appear in the returned document's `errors`.
@@ -1205,7 +1205,7 @@ export function composeOnlyDocument(
  * Compose every document of `text` with full error recovery, with no
  * fatal-code filtering. Each document is composed with a fresh state; the
  * cross-document directive validation runs in its own state whose errors
- * are returned unfiltered as `streamErrors` (the facade applies its filter).
+ * are returned unfiltered as `streamErrors` (the caller applies its filter).
  * A document that nests past the limit is the last one composed.
  */
 export function composeAllDocuments(

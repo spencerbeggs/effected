@@ -1,7 +1,7 @@
-// Internal option shapes consumed by the engine. The public facade owns the
+// Internal option shapes consumed by the engine. The public modules own the
 // `Schema.Class` option types (`Yaml.ParseOptions`, `Yaml.StringifyOptions`,
 // `YamlFormat.FormatOptions`); the engine takes these plain records so it never
-// imports the facade. Defaults are applied where consumed (`?? default`).
+// imports a public module. Defaults are applied where consumed (`?? default`).
 
 import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle } from "./node.js";
 

@@ -8,10 +8,10 @@ stale_after: 2027-03-13T00:00:00Z
 tags: [architecture, dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:38:03Z
+  at: 2026-12-29T22:56:52Z
 x-okfit-integrity:
   generated:
-    body: 45394728b5d695d7
+    body: 746821cdd434a870
 ---
 
 # A new stringify option added to one adapter silently no-ops on the other two
@@ -43,16 +43,16 @@ derives its shared fields from `Yaml.StringifyOptions.fields` by spread
 precisely to avoid this class of drift (see [the yaml Module's options
 derivation](../modules/yaml.md#jsoncyaml-parity-reconciliation)).
 
-A caller who passes the new option through `YamlDocument#stringify` or
+A caller who passes the new option through `YamlDocument.YamlDocument#stringify` or
 `YamlFormat`'s stringify path — instead of the one adapter that was
 updated — silently gets the old, unpatched behavior. Nothing throws and
 nothing warns; the option is simply not forwarded to the engine.
 
-The hazard is not hypothetical: The document adapter once silently
+The hazard is not hypothetical: the document adapter once silently
 dropped `quoteStyle`, so a document-path caller setting it got the
 `"single"` fallback regardless of what they passed. All three adapters now
 forward the full option set, and a node-path regression test pins
-`YamlDocument#stringify` under `quoteStyle: "double"` as the tripwire for
+`YamlDocument.YamlDocument#stringify` under `quoteStyle: "double"` as the tripwire for
 the next field added.
 
 ## The check
@@ -61,7 +61,7 @@ Before considering a new `Yaml.StringifyOptions` field done, `grep` for the
 field name across `src/Yaml.ts`, `src/internal/yamlDocument.ts`
 and `src/YamlFormat.ts` and confirm it appears in each adapter's construction of
 the engine's stringify input, not just the one call site under test. Add or
-extend a regression test on the node path (`YamlDocument#stringify` or a
+extend a regression test on the node path (`YamlDocument.YamlDocument#stringify` or a
 `YamlFormat` path) for the new field, mirroring the existing `quoteStyle`
 tripwire, so a future adapter that drops it fails a test rather than only a
 manual `grep`.

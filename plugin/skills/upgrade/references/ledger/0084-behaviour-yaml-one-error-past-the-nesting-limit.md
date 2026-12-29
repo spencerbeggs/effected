@@ -20,7 +20,7 @@ exclude: ["*.md"]
 
 - A document that nests more than 256 collections was refused with a `NestingDepthExceeded` diagnostic among up to one more for each level: 99,737 for 100,000 opening brackets. It is refused with that diagnostic alone now, at the first level past the limit. What was found earlier in the same document is not reported beside it.
 - A list in a list of 100,000 levels (`- - - ...`) threw a `RangeError` instead of failing. It fails with the same diagnostic now.
-- Reading stops there. `Yaml.parseAll` and `YamlDocument.parseAll` report nothing about later documents, `YamlVisitor` sends one `Error` event and no contents for the document, and `YamlLint.run` reports one `parse-validity` finding and what the text rules find. `YamlLint.fix` takes no fix when a later document of the stream is past the limit.
+- Reading stops there. `Yaml.parseAll` and `YamlDocument.parseAll` report nothing about later documents, `YamlVisitor` sends one `Error` event and no contents for the document, and `YamlLint.lint` reports one `parse-validity` finding and what the text rules find. `YamlLint.fixResult` takes no fix when a later document of the stream is past the limit.
 - The limit is the same, and so is every document within it.
 - The error types are the same in every package that reads through `@effected/yaml`: `YamlCodec` of `@effected/config-file`, `YamlFrontmatter` of `@effected/markdown`, `PnpmWorkspaceFile` of `@effected/pnpm` and the others. The list of diagnostics each carries is shorter.
 - The search finds the code that reads YAML. Look there for code that counts the diagnostics, cuts a long list short, or takes the first one and expects `MalformedFlowCollection`. Remove a catch for the `RangeError`.

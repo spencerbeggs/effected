@@ -150,7 +150,7 @@ describe("YamlDocument", () => {
 			Effect.gen(function* () {
 				// Column-based folding exists only on the value path; the node path
 				// threads lineWidth into its render context and never reads it. That
-				// gap is documented on YamlDocument#stringify (with the
+				// gap is documented on YamlDocument.YamlDocument#stringify (with the
 				// Yaml.stringify(doc.toValue(), options) workaround) and on
 				// Yaml.StringifyOptions.lineWidth. If node-path folding ever lands,
 				// this test MUST fail so those docs are rewritten with it rather

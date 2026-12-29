@@ -633,7 +633,7 @@ function defaultBudget(): ExpansionBudget {
 
 /**
  * Value extraction with an explicit alias-expansion budget derived from
- * `maxAliasCount`. The facade drives this so a `maxAliasCount` from parse
+ * `maxAliasCount`. The `Yaml` module drives this so a `maxAliasCount` from parse
  * options bounds the "billion laughs" expansion; throws
  * {@link AliasExpansionBudgetExceeded} when the cap is exceeded. Every
  * mapping or sequence used as a key, or alias of one, is pushed onto

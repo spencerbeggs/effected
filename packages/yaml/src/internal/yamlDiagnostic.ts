@@ -54,7 +54,7 @@ export type ParseErrorCode = typeof ParseErrorCode.Type;
 /**
  * Error codes emitted by the composer stage, and by reading a composed
  * document into a plain value: `CollectionKey` reports a mapping or a sequence
- * used as a mapping key, which a `YamlDocument` represents and a JavaScript
+ * used as a mapping key, which a {@link YamlDocument.YamlDocument} represents and a JavaScript
  * object cannot. `MultiDocumentStream` reports a stream of several documents
  * given to a function that reads one, at the second document.
  *
@@ -154,7 +154,7 @@ export class YamlDiagnostic extends Schema.Class<YamlDiagnostic>("YamlDiagnostic
 }) {}
 
 /**
- * Materialize a raw engine diagnostic record into a `YamlDiagnostic`,
+ * Materialize a raw engine diagnostic record into a {@link YamlDiagnostic.YamlDiagnostic},
  * deriving `line`/`character` from `offset` against the source `text`.
  * Advanced — the parse/stringify entry points call this for you.
  *

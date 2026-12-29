@@ -256,7 +256,7 @@ describe("YamlDocument#stringify defers its work until run", () => {
 		Effect.gen(function* () {
 			const seq = YamlNode.YamlSeq.make({ items: [], style: "block", offset: 0, length: 0 });
 			// Instances are not frozen: a forged non-iterable item list is a
-			// defect the facade cannot map to a YamlStringifyError, so it must
+			// defect the module cannot map to a YamlStringifyError, so it must
 			// die when run.
 			(seq as unknown as { items: unknown }).items = 42;
 			const doc = YamlDocument.YamlDocument.make({ contents: seq, errors: [], warnings: [], directives: [] });

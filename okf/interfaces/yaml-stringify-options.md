@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlFormat.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:38:03Z
+  at: 2026-12-29T22:56:52Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:12.812Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 023fffe8ec58c99d
+    body: 3d35d1f216c9919a
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -115,7 +115,7 @@ double→single is impossible when the content needs escapes single quotes
 cannot express (control characters and the like) — such scalars stay
 untouched rather than corrupted. Plain scalars stay plain: this is
 quote-style normalization, not forcing quotes. Comment and byte fidelity
-elsewhere is unchanged, because the edit is a surgical `YamlEdit` per
+elsewhere is unchanged, because the edit is a surgical `YamlEdit.YamlEdit` per
 scalar span.
 
 **Lint symmetry, with the lint fix deliberately conservative.**

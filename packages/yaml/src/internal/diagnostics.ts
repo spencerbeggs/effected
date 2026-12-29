@@ -2,9 +2,9 @@
 // diagnostic record the engine emits, and the single fatal-code predicate.
 //
 // The engine never constructs public error/diagnostic classes — it emits raw
-// `{ code, message, offset, length }` records and the public facade
+// `{ code, message, offset, length }` records and `yamlDiagnostic.ts`
 // materializes `YamlDiagnostic` (computing `line`/`character` from `offset`
-// against the source text). This keeps the import arrow pointing facade →
+// against the source text). This keeps the import arrow pointing public module →
 // engine, never back (`noImportCycles` is error-level).
 
 /** Error codes emitted by the lexer stage. */
@@ -60,7 +60,7 @@ export const YAML_COMPOSE_ERROR_CODES = [
  * valid Date, whose own keys alone would be written as `{}` or a part of it)
  * and the unrepresentable-value guard (a function or symbol on the value path, or a synthetic scalar node
  * holding anything but `null`, a boolean, a number, a bigint or a string),
- * both thrown as `StringifyFailure` carrying one of these codes; the facade
+ * both thrown as `StringifyFailure` carrying one of these codes; `yamlError.ts`
  * materializes them so `YamlStringifyError` carries structured diagnostics
  * rather than a `reason` string. `UnrepresentableValue` exists because the
  * alternative — writing `String(value)` into the document — turned a function's
@@ -130,7 +130,7 @@ export type YamlErrorCode =
 
 /**
  * A raw diagnostic record emitted by the engine. Position is offset-based
- * only; the facade computes `line`/`character` when materializing the public
+ * only; `yamlDiagnostic.ts` computes `line`/`character` when materializing the public
  * `YamlDiagnostic`.
  */
 export interface RawDiagnostic {

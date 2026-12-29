@@ -13,7 +13,7 @@ import { vi } from "vitest";
 import { PnpmWorkspaceFile, PnpmWorkspaceFileError } from "../src/PnpmWorkspaceFile.js";
 
 // A module's exports cannot be replaced in place, so the module is served with a call-through spy on `observe`.
-// `{ spy: true }` would wrap the schema classes too, which breaks them.
+// `{ spy: true }` fails as the module loads: Vitest runs the `message` getter of `YamlStyleConflictError` on its prototype.
 vi.mock("@effected/yaml/YamlLint", async (importOriginal) => {
 	const original = await importOriginal<typeof YamlLint>();
 	return { ...original, observe: vi.fn(original.observe) };

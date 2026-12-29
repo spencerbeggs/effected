@@ -53,14 +53,14 @@ export type Kind = typeof Kind.Type;
  *   invariant is `source.slice(offset, offset + length) === text`.
  * - `offset` / `length` — the token's span in UTF-16 code units.
  * - `line` / `character` — the zero-based position of the token's start,
- *   matching the `YamlDiagnostic` position vocabulary.
+ *   matching the {@link YamlDiagnostic.YamlDiagnostic} position vocabulary.
  *
  * @remarks
  * Satisfies `@effected/source`'s `SourceLocation`. `line` / `character` are
  * `LineIndex.make(source).positionAt(offset)`: zero-based, UTF-16 code
  * units, with `\n`, `\r\n` and a bare `\r` as line breaks (YAML 1.2's
  * `b-break`, the set the lexer emits a `newline` token for), so a token and a
- * `YamlDiagnostic` at the same offset always agree.
+ * {@link YamlDiagnostic.YamlDiagnostic} at the same offset always agree.
  *
  * @public
  */
