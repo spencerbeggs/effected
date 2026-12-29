@@ -149,6 +149,26 @@ describe("NpmReleaseAge", () => {
 		assert.strictEqual(age.admits(name, daysAgo(1), now), exempt);
 	});
 
+	// npm holds back every `false` row but the last three, which it exempts: its
+	// matcher compares the text after a leading wildcard with the backslash still
+	// in it, and otherwise reads the backslash as an escape.
+	it.each<readonly [entry: string, name: string, exempt: boolean]>([
+		["*\\-internal", "foo-internal", false],
+		["@o/*\\-cli", "@o/x-cli", false],
+		["*\\.js", "foo.js", false],
+		["?\\-x", "a-x", false],
+		["**\\#", "b#", false],
+		["***\\b", "obb", false],
+		["\\!foo", "bar", false],
+		["*\\-internal", "*\\-internal", true],
+		["foo\\-*", "foo-x", false],
+		["\\!foo", "!foo", false],
+		["\\|*", "bar", false],
+	])("an entry with a backslash exempts only the name it spells: %s, %s, %s", (entry, name, exempt) => {
+		const age = NpmReleaseAge.make({ days: Option.some(7), exclude: [entry] });
+		assert.strictEqual(age.admits(name, daysAgo(1), now), exempt);
+	});
+
 	it("a negated entry in npmrc text does not let another package past the wait", () => {
 		const age = NpmReleaseAge.fromConfig(config("min-release-age=7", "min-release-age-exclude=!foo"));
 		assert.deepStrictEqual(age.exclude, ["!foo"]);

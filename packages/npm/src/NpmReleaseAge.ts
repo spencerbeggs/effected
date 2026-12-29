@@ -18,9 +18,13 @@ const MS_PER_DAY = 86_400_000;
 const EXCLUDE_OPTIONS = GlobPatternOptions.make({ nonegate: true, nocomment: true, noext: true });
 
 // An entry exempts the name it spells, or the names its pattern matches. One
-// that does not compile exempts only the name it spells.
+// that does not compile exempts only the name it spells. So does one holding a
+// backslash: npm's minimatch and the kit's engine read an escape after a
+// wildcard differently (`*\-cli` matches `x-cli` in one only), and a wrong
+// exemption skips the wait where a wrong hold only delays it.
 const exempts = (entry: string, name: string): boolean => {
 	if (entry === name) return true;
+	if (entry.includes("\\")) return false;
 	const compiled = GlobPattern.compileResult(entry, EXCLUDE_OPTIONS);
 	return Result.isSuccess(compiled) && compiled.success.matches(name);
 };
@@ -44,13 +48,13 @@ const parseDays = (raw: string | undefined): Option.Option<number> => {
  * (`min-release-age-exclude[]=`) or scalar form, splits every value on commas,
  * trims, drops empties and removes duplicates, as npm does.
  *
- * An exclude entry is matched as npm matches it: it exempts the package whose
- * name it spells exactly, and every name it matches as a pattern of `*`, `?`,
- * `[…]` and braces. A leading `!`, a leading `#` and the extended patterns
+ * An exclude entry exempts the package whose name it spells exactly, and every
+ * name it matches as a pattern of `*`, `?`, `[…]` and braces. A leading `!`, a leading `#` and the extended patterns
  * (`!(…)`, `?(…)`, `*(…)`, `+(…)`, `@(…)`) have no meaning of their own, so
  * `!foo` does not exempt every package but `foo`: it exempts nothing but a
- * package literally named `!foo`. An entry that is not a valid pattern exempts
- * only the name it spells.
+ * package literally named `!foo`. An entry that is not a valid pattern, or that
+ * holds a backslash, exempts only the name it spells; npm reads the backslash as
+ * an escape, so it can exempt a package that is held back here.
  *
  * @public
  */
@@ -59,7 +63,8 @@ export class NpmReleaseAge extends Schema.Class<NpmReleaseAge>("NpmReleaseAge")(
 	days: Schema.Option(Schema.Number),
 	/**
 	 * Package names or name patterns exempt from the window. A leading `!` or `#`
-	 * and extended patterns such as `!(…)` are literal, as npm reads them.
+	 * and extended patterns such as `!(…)` are literal, as npm reads them. An
+	 * entry holding a backslash is a name, never a pattern.
 	 */
 	exclude: Schema.Array(Schema.String),
 }) {
@@ -94,8 +99,10 @@ export class NpmReleaseAge extends Schema.Class<NpmReleaseAge>("NpmReleaseAge")(
 	 *
 	 * @remarks
 	 * An entry exempts the name it spells or matches as a pattern. A leading `!`
-	 * or `#` and extended patterns such as `!(…)` are literal, as npm reads them,
-	 * so no entry exempts a package by negation.
+	 * or `#` and extended patterns such as `!(…)` are literal, as npm reads them.
+	 * A negated character class is a pattern like any other: `[!a]*` exempts every
+	 * unscoped name that does not start with `a`. An entry holding a backslash
+	 * exempts only the name it spells.
 	 *
 	 * @param name - The package name.
 	 * @param publishedAt - When the version was published.
