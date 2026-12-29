@@ -25,10 +25,10 @@ sources:
     resource: ../../packages/npm/src/NpmReleaseAge.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:38:00Z
+  at: 2026-12-29T03:10:41Z
 x-okfit-integrity:
   generated:
-    body: 8aec477bf59e45fa
+    body: 40dd122991a5b03a
 ---
 
 # @effected/glob evaluated against core Glob
@@ -514,9 +514,10 @@ cannot use it correctly. The first defect below follows from that.
    text. One such entry is enough, whatever else is in the list. An entry such as
    `#foo` errs the other way: npm exempts that name and the kit holds it back.
    Applications that call `admits` are affected. npm's own installs are not, and no
-   other kit package calls it. The release-age exclusion now matches as npm does:
-   `admits` sets the same three options, and the probes here record what was found
-   before that.
+   other kit package calls it. The release-age exclusion now sets the same three
+   options as npm, and an entry holding a backslash exempts only the name it
+   spells. The probes here record what was found before that, when `fromConfig`
+   returned the window itself.
 
 This script shows the second:
 

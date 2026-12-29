@@ -13,7 +13,9 @@ Everything durable about this package lives in `okf/`, not here. Start at
 - Package design (purpose, dependency posture, module layout, every surface and the
   reasoning behind its shape, consumers and implementers, testing, build) →
   `okf/modules/npm.md` — Load when: changing a contract shape, `Manifest`, a
-  vocabulary module, or any of `NpmRegistry`, `PackageTarball`,
+  vocabulary module, `NpmReleaseAge` (a malformed `min-release-age` is an
+  error and a doubtful exclude entry holds its package back; the gate fails
+  closed), or any of `NpmRegistry`, `PackageTarball`,
   `RegistryCredential`, `PackagePublish`, `NpmExecutor`, `RegistryKind`, or
   `NpmConfig` (npmrc resolution; a credential never goes to another host; `fromSourcesResult`'s `npmEnvironment: false` is the seam `@effected/pnpm`'s `PnpmNpmConfig` builds on).
 - The dependency guardrail (pure vocabulary never reaches IO; `index.ts` exports
