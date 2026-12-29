@@ -98,4 +98,40 @@ describe("the end of a block scalar with no body", () => {
 		assert.strictEqual(read("|\np\nq\n"), "p\nq\n");
 		assert.strictEqual(read("--- |\np\n"), "p\n");
 	});
+
+	// The bodies are those `yaml@2.9.1` reads. It puts the entry after such a body in the
+	// collection outside, though, where these rows keep it in the collection of its column.
+	it("reads a line of tabs at the column of a nested key or dash as the body", () => {
+		for (const [text, value] of [
+			["k:\n  a: |\n  \t\n", { k: { a: "\t\n" } }],
+			["k:\n  a: |\n\n  \t\n", { k: { a: "\n\t\n" } }],
+			["k:\n  a: |\n  \t\n  b: 1\n", { k: { a: "\t\n", b: 1 } }],
+			["k:\n  a: |\n  \t \n  \t\n  b: 1\n", { k: { a: "\t \n\t\n", b: 1 } }],
+			["k:\n  a: |-\n  \t\n\n  b: 1\n", { k: { a: "\t", b: 1 } }],
+			["k:\n  a: |+\n  \t\n\n  b: 1\n", { k: { a: "\t\n\n", b: 1 } }],
+			["k:\n  a: >\n  \t\n  b: 1\n", { k: { a: "\t\n", b: 1 } }],
+			["- - |\n  \t\n  - z\n", [["\t\n", "z"]]],
+		] as const) {
+			assert.deepStrictEqual(read(text), value, JSON.stringify(text));
+			assert.deepStrictEqual(read(text.replaceAll("\n", "\r\n")), value, JSON.stringify(text));
+		}
+	});
+
+	// `yaml@2.9.1` refuses each of these too.
+	it("refuses a line of tabs that is no body: short of that column, or with deeper text under it", () => {
+		for (const text of [
+			"k:\n  a: |\n \t\n",
+			"k:\n  a: |\n \t\n  b: 1\n",
+			"k:\n  - |\n \t\n  - z\n",
+			"k:\n  a: |\n  \t\n    x\n",
+			"k:\n  - |\n  \t\n    x\n",
+		]) {
+			const error = Result.getOrThrow(Result.flip(Yaml.parseResult(text)));
+			assert.include(
+				error.diagnostics.map((diagnostic) => diagnostic.code),
+				"UnexpectedToken",
+				JSON.stringify(text),
+			);
+		}
+	});
 });

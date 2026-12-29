@@ -338,6 +338,8 @@ export function createScanner(source: string): YamlScanner {
 			const tabIdx = ws.indexOf("\t");
 			if (tabIdx > 0) {
 				const nextCh = pos < text.length ? text[pos] : undefined;
+				// The line stands where the body of a block scalar was due, short of its column.
+				if (afterEmptyBlockScalar) return makeToken("error", ws, start, sLine, sCol);
 				if (nextCh !== undefined && nextCh !== "\n" && nextCh !== "\r") {
 					// Check if the number of spaces before the tab aligns with
 					// an existing block scope — if so, the tab is trying to be
@@ -633,6 +635,33 @@ export function createScanner(source: string): YamlScanner {
 		return makeToken("error", text.slice(start, pos), start, sLine, sCol);
 	}
 
+	/** The first line break at or after `from` when only spaces and tabs come before it, or the end of the text; else -1. */
+	function blankLineEnd(from: number): number {
+		let end = from;
+		while (end < text.length && (text[end] === " " || text[end] === "\t")) end++;
+		return end >= text.length || text[end] === "\n" || text[end] === "\r" ? end : -1;
+	}
+
+	/**
+	 * Whether the line of tabs at `from`, which stands at the column of the
+	 * collection, is the body of a block scalar. It is unless deeper text
+	 * follows, which has to be the body and cannot start after such a line.
+	 */
+	function isTabBody(from: number, parentIndent: number): boolean {
+		if (parentIndent <= 0) return false;
+		let lineStart = from;
+		let end = blankLineEnd(from);
+		if (end === -1) return false;
+		while (end !== -1 && end < text.length) {
+			lineStart = end + (text[end] === "\r" && text[end + 1] === "\n" ? 2 : 1);
+			end = blankLineEnd(lineStart);
+		}
+		if (end !== -1) return true;
+		let spaces = 0;
+		while (text[lineStart + spaces] === " ") spaces++;
+		return spaces <= parentIndent;
+	}
+
 	/** The column of the collection a block scalar stands in, and -1 for the root of a document. */
 	function blockScalarParentColumn(): number {
 		if (blockIndicator === undefined) return -1;
@@ -707,10 +736,11 @@ export function createScanner(source: string): YamlScanner {
 		// (YAML 1.2 §8.1.1.1): an indentation indicator m (e.g. `|2`) puts it at
 		// n+m, and without one the first line with content does. That line has to
 		// be deeper than n; one that is not ends the scalar, which then has no body
-		// but the blank lines above.
+		// but the blank lines above. A line of only tabs at n is a body by itself.
 		const parentIndent = blockScalarParentColumn();
 		let contentIndent = Math.max(parentIndent, 0) + explicitIndent;
 		let foundContent = explicitIndent > 0;
+		let onlyTabs = false;
 		if (!foundContent) {
 			// Auto-detect from first non-empty line
 			let scanAhead = pos;
@@ -745,7 +775,8 @@ export function createScanner(source: string): YamlScanner {
 					continue;
 				}
 				contentIndent = spaces;
-				foundContent = spaces > parentIndent;
+				onlyTabs = spaces === parentIndent && isTabBody(scanAhead, parentIndent);
+				foundContent = spaces > parentIndent || onlyTabs;
 				break;
 			}
 		}
@@ -836,7 +867,7 @@ export function createScanner(source: string): YamlScanner {
 			}
 
 			// If indentation is less than content indent, we're done
-			if (spaces < contentIndent) {
+			if (spaces < contentIndent || (onlyTabs && blankLineEnd(pos) === -1)) {
 				// Rewind to start of this line
 				pos = lineStart;
 				col = 0; // approximate
