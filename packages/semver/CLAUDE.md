@@ -1,9 +1,8 @@
 # @effected/semver
 
-Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas. This
-package is not converted to the kit's module shape yet: its `package.json` has
-no `"./*"` export. Do not copy its class-based API elsewhere; copy
-`@./okf/conventions/module-shape.md`.
+Strict SemVer 2.0.0 versions, ranges and comparators as Effect schemas, in the
+kit's module shape (`@./okf/conventions/module-shape.md`): one file per module,
+`src/index.ts` a list of `export * as X` lines, a subpath per module.
 
 Peer-depends on `effect` only, one runtime dep (`@effected/telemetry`, which depends only on `effect`), no IO,
 `"sideEffects": false`. Never add a filesystem, network or clock dependency
@@ -14,42 +13,42 @@ changing the public API, the error set, or the grammar pipeline.
 
 ## Public surface
 
-`src/index.ts` is the only re-exporting module. Its full export list:
-
-- `src/SemVer.ts` — `SemVer`, `SemVerBump`, `InvalidVersionError`
-- `src/Comparator.ts` — `Comparator`, `InvalidComparatorError`
-- `src/Range.ts` — `Range`, `ComparatorSet` (type), `InvalidRangeError`,
-  `UnsatisfiableConstraintError`
-- `src/VersionDiff.ts` — `VersionDiff`
-- `src/VersionSpecifier.ts` — `VersionSpecifier`, `InvalidVersionSpecifierError`
-- `src/VersionCache.ts` — `VersionCache`, `VersionCacheShape` (type),
-  `EmptyCacheError`, `VersionNotFoundError`, `UnsatisfiedRangeError`
+Six modules, each a namespace holding the class of its own name, its errors and
+its functions: `SemVer`, `Range`, `Comparator`, `VersionDiff`,
+`VersionSpecifier`, `VersionCache`. `__test__/surface.test.ts` pins what each
+one exports, so add a name there with its export.
 
 Layout is module-per-concept, not the kind-based `errors/` + `schemas/` folders
 the v3 source repo used; each concept owns its tagged errors. `src/internal/`
 holds `grammar.ts` (recursive-descent parser), `desugar.ts`
-(caret/tilde/x-range/hyphen), `normalize.ts` and `order.ts` (compare
-primitives). Outside `index.ts`, modules import explicitly — no barrels.
+(caret/tilde/x-range/hyphen), `normalize.ts`, `order.ts` (compare
+primitives) and `inspect.ts` (the `node:util` inspect mixin). Outside `index.ts`, modules import explicitly — no barrels.
 
 ## Conventions
 
-- **The class is the schema.** `SemVer`, `Comparator`, `Range` are
-  `Schema.Class`; `VersionDiff` is a `Schema.TaggedClass`. Each string form is
-  a `static readonly FromString` transformation.
-- **Operations are statics and instance methods until the package converts.**
-  Instance methods are canonical, and ops with no instance counterpart are
-  `Fn.dual` statics on the owning class (`Range.satisfies`,
-  `SemVer.truncate`, ...). Give no static an instance member's name: API
-  Extractor cannot resolve a `{@link}` to either. On conversion, a static that does
-  not need the class becomes a module function. A module function may share a
-  name with an instance member (`Range.filter`).
-- **Construct with `.make()`**, never `new` — `make` runs validation.
-  `SemVer.of(1, 2, 3)` is the positional convenience form.
+- **The class is the schema.** `SemVer.SemVer`, `Comparator.Comparator`,
+  `Range.Range` and `VersionSpecifier.VersionSpecifier` are `Schema.Class`;
+  `VersionDiff.VersionDiff` is a `Schema.TaggedClass`. Each string form is the
+  module's `FromString` transformation.
+- **Instance methods are canonical, and the rest are module functions**, dual
+  when they take two arguments (`Range.satisfies`, `SemVer.truncate`, ...).
+  No class declares a static: none reads `this`. Add no function that only
+  repeats an instance comparison; a data-last one comes from `SemVer.Order`.
+- **`make` is two functions in `SemVer`.** `SemVer.make(1, 2, 3)` is the
+  module's and takes components by position. `SemVer.SemVer.make({ ... })` is
+  the class's and takes fields. Inside `SemVer.ts` a bare `SemVer.make({ ... })`
+  is the class's. Both validate; never use `new`.
+- **Write no computed member key in a class.** It keeps the class in an esbuild
+  bundle that never uses it. `Equal` and `Hash` are written under their literal
+  keys with `implements Equal.Equal`, and the inspect method comes from
+  `internal/inspect.ts`.
+- **`Bump`'s thrown messages keep the text `SemVerBump`.** Leave it: a changed
+  message is a behaviour change.
 - **Errors** are `Schema.TaggedError` with a `message` getter derived from
   structured fields; never store a preformatted message.
-- **`Effect.fn("effected.semver.Name.op")` spans on fallible public boundaries only** — `parse`
-  statics, `Range.intersect`, every fallible `VersionCache` method.
-- **String-level validity lives on the class too**: `SemVer.isValid` /
+- **`Effect.fn("effected.semver.Name.op")` spans on fallible public boundaries only** — the
+  `parse` functions, `Range.intersect`, `Range.writtenSets`, every fallible `VersionCache` method.
+- **String-level validity lives in the `SemVer` module too**: `SemVer.isValid` /
   `SemVer.isPinnable` (booleans) and `SemVer.ExactVersionString` /
   `SemVer.PinnableVersionString` (`Schema.String` checks — the type stays
   `string`). All four **reject surrounding whitespace**, deliberately diverging
@@ -66,27 +65,27 @@ primitives). Outside `index.ts`, modules import explicitly — no barrels.
   Never re-derive the grammar on the `Effect` side. Kit convention —
   `@./okf/conventions/sync-primitive-policy.md` and
   `@./okf/decisions/sync-form-named-result.md`. The
-  matching statics (`Range.satisfies`, `Range.maxSatisfying`, ...) are out of
+  matching functions (`Range.satisfies`, `Range.maxSatisfying`, ...) are out of
   scope: already plain, total and dual, so a `Result` twin would be dead
   surface.
 
 ## Gotchas
 
 - `SemVer.diff` does **not** exist: `VersionDiff` fields reference `SemVer`, so
-  a delegating static would cycle (`noImportCycles` is error-level). Use
+  a delegating function would cycle (`noImportCycles` is error-level). Use
   `VersionDiff.between(a, b)`.
-- `SemVer` overrides **both** `[Equal.symbol]` and `[Hash.symbol]`. Equality
+- `SemVer.SemVer` implements **both** `Equal` and `Hash`. Equality
   ignores build metadata (§10), includes prerelease identifiers (§11), and
   `Equal.equals` fast-paths on hash mismatch — the two must agree.
   `VersionCache` dedupe inherits these semantics.
 - `prereleaseIdentifier` in `src/SemVer.ts` is **lookahead-free** on purpose:
   the native `Arbitrary` regex compiler rejects lookahead, and
-  `Arbitrary.schema(SemVer)` powers the `it.effect.prop` round-trip tests.
+  `Arbitrary.schema(SemVer.SemVer)` powers the `it.effect.prop` round-trip tests.
 - `Range.test` implements node-semver's prerelease restriction — a prerelease
   version matches a set only when some comparator carries a prerelease on the
   same `major.minor.patch` tuple. `includePrerelease` lifts it and is a
   **parse** option (`Range.parse(input, { includePrerelease: true })`,
-  `VersionCache.resolveString(input, options)`), recorded on the `Range` in
+  the cache's `resolveString(input, options)`), recorded on the `Range` in
   its defaulted `includePrerelease` field: it also lowers wildcard floors to
   `-0` while desugaring, which a match-time flag cannot reconstruct from the
   stored comparators. `Range.FromString` cannot carry it; the struct form can.
@@ -124,10 +123,10 @@ primitives). Outside `index.ts`, modules import explicitly — no barrels.
 
 ## Test and build
 
-Tests live in `__test__/` (10 files), use `@effect/vitest`, and
+Tests live in `__test__/`, use `@effect/vitest`, and
 assert with `assert.*` — never `expect`. Default to `it.effect`; `VersionCache`
-suites use one top-level `layer(VersionCache.layer)(...)` group. Shared cases
-live in `__test__/fixtures/`.
+suites use one top-level `layer(VersionCache.layer)(...)` group. `__test__/integration/built-package.int.test.ts` reads the
+built package, with its consumer in `__test__/fixtures/consumer/`.
 
 ```bash
 pnpm vitest run packages/semver          # this package's tests

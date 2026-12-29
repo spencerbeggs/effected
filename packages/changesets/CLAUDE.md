@@ -37,7 +37,7 @@ The oracle's rules are not the obvious ones. These have each been written wrong 
 - `privatePackages.version` defaults to `false`.
 - `ignore` entries are globs, with `!` negation applied in order.
 - A skipped package is still listed `none` when it depends on anything in the plan, and a `none` entry bumps nothing.
-- A bump from a prerelease follows `semver.inc`, not `SemVerBump`: a `major` of `2.0.0-rc.1` is `2.0.0`.
+- A bump from a prerelease follows `semver.inc`, not `SemVer.Bump`: a `major` of `2.0.0-rc.1` is `2.0.0`.
 - A fixed or linked member's `oldVersion` is the **group's** highest current version, not its own, and a skipped fixed member's version still counts.
 - A ripple can pull a group along, whose new member ripples again: the loop must repeat until nothing changes (`fixed-ripple` pins it).
 - In pre mode a dependent's range is checked against the prerelease version, which no plain range admits.
