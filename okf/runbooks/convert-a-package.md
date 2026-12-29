@@ -27,10 +27,10 @@ sources:
     resource: ../measurements/leaf-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T17:09:53Z
+  at: 2026-12-29T17:28:05Z
 x-okfit-integrity:
   generated:
-    body: 5b95351dbbe11230
+    body: c6d0e5d514a4736a
 ---
 
 # Convert a package to one namespace per module
@@ -105,7 +105,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
    - In `packages/<pkg>/__test__/surface.test.ts`, deep-equal the sorted `Object.keys` of the module under its new names, run `pnpm vitest run packages/<pkg>/__test__/surface.test.ts` and see it fail on today's keys.
    - Turn each static into an export declared under its public name, with its annotation and TSDoc, and delete the static-only class. Give each one its own `@public` tag: a static inherits the class's and an export does not, so the build reports `ae-missing-release-tag` for each one left out. A self-reference such as `X.member(...)` in a body becomes `member(...)`, but an error message keeps its text exactly, including a prefix that names a renamed member. Changing a message is a change of behaviour with its own ledger entry, never a side effect of a conversion.
-   - A string that keeps an old spelling on purpose, such as a span name, the prefix of a defect or a schema identifier, is found by every later search for old names. Assert the whole string in a test, not a part of it or a pattern, and name it in the package's context file as a spelling to leave alone, as `packages/semver/CLAUDE.md` does for the messages that begin with `SemVerBump`.
+   - A string that keeps an old spelling on purpose, such as a span name, the prefix of a defect or a schema identifier, is found by every later search for old names. Assert the whole string in a test, not a part of it or a pattern, as `packages/semver/__test__/SemVer.test.ts` and `packages/crypto/__test__/MessageDigest.test.ts` do, and name it in the package's context file as a spelling to leave alone, as `packages/semver/CLAUDE.md` does for the messages that begin with `SemVerBump`.
    - A class that has instances stays. Its `static make` becomes the module's `make`, which calls `new X(...)`, so the constructor cannot stay private: leave it public and document it as "use `make`". Do not reach a private constructor through `Reflect.construct`, which is untyped.
    - Leave every span name as it is ([span names](../conventions/observability-standards.md#span-names)).
    - A service becomes a `Context.Service` class with an empty body, and its layers and helpers become exports beside it. `Git` is then reached as `Git.Git`, so every `yield* Git` changes: a package that uses the service is an importer to update, which puts the module in step 6 ([module files](../conventions/module-shape.md#module-files)).
@@ -169,6 +169,14 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - Print the files listed, rewritten, untouched and refused, and put the counts in the commit body.
 
    Prove it. For each changed file outside `__test__`, parse the version before and the version after and compare the sets of string, template and regular-expression literals. Expected: they differ only in import specifiers and in the changes of steps 2 and 3. A changed error message passes every test that does not read it.
+
+   Then check that no kit code is left on the root import. The tool lists a file as untouched when its root import names only modules of the table, or a module the table lacks, and no gate reports one:
+
+   ```bash
+   git grep -nP 'from "@effected/<pkg>"' -- 'packages/**/src/**' 'packages/**/__test__/**'
+   ```
+
+   Expected: only TSDoc examples and test data, such as the consumer fixture that imports the built package from its root. Change every other hit to a module subpath.
 
    Run `pnpm lint:fix <changed paths>` (list them with `--diff-filter=d`, because it fails on a deleted path), `pnpm vitest run packages/<pkg>/`, the dependents' tests, `pnpm turbo run types:check --filter "...@effected/<pkg>"` and `pnpm lint:effect <pkg> <dependents>`. Run each `.hostile.test.ts` file whose imports changed with `EFFECTED_TEST_TIER=hostile pnpm vitest run <file>`, because `pnpm test` skips them. Expected: all pass. The root project waits for the end of step 7, because its span and budget tests fail until the derived files are current.
 

@@ -30,10 +30,10 @@ sources:
     resource: ../../packages/schemastore/__test__/struct-with-additional.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-29T17:28:05Z
 x-okfit-integrity:
   generated:
-    body: 3730fc63bd9b7176
+    body: 6b33df3fdb6a1599
 ---
 
 # @effected/schemastore
@@ -76,7 +76,7 @@ JSON.
 The runtime dependencies are `@effected/files`,
 [`@effected/telemetry`](telemetry.md) (which itself depends only on
 `effect`) and `@effected/semver` — the last regular, not peer —
-backing version ordering and label validation, with no `SemVer` type
+backing version ordering and label validation, with no `SemVer.SemVer`
 surfacing in the public API; `effect` is the peer.[^package-json] No
 third-party runtime dependency remains: `ajv` and `ajv-formats` moved
 to [`@effected/engine`](engine.md) with the engine,
