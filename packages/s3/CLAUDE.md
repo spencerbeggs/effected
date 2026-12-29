@@ -6,7 +6,7 @@ A minimal client for one bucket of an S3-compatible store (S3, R2, MinIO, Spaces
 
 ## Dependencies and IO
 
-`effect` is the only peer; the dependencies are `@effected/crypto`, `@effected/http` and `@effected/telemetry` (`workspace:^`). **No `node:` import anywhere under `src/`** (Workers-safe); `__test__/entrypoints.test.ts` walks the import graph and fails on one, and on any bare import other than `effect`, `effect/*` and `@effected/crypto`. Core `HttpClient.HttpClient`, `Digest.Digest` and `Mac.Mac` are required in `R` when the client is made and resolved once there, so every method's `R` is `never`.
+`effect` is the only peer; the dependencies are `@effected/crypto`, `@effected/http` and `@effected/telemetry` (`workspace:^`). **No `node:` import anywhere under `src/`** (Workers-safe); `__test__/entrypoints.test.ts` walks the import graph and fails on one, and on any package import other than `effect`, `effect/*`, `@effected/crypto`, and the module subpaths of `@effected/http` and `@effected/telemetry`. Core `HttpClient.HttpClient`, `Digest.Digest` and `Mac.Mac` are required in `R` when the client is made and resolved once there, so every method's `R` is `never`.
 
 ## Rules that are load-bearing
 
