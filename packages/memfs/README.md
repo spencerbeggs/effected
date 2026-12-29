@@ -547,7 +547,7 @@ memfs implements one thing: Effect's `FileSystem` service. It installs no hooks,
 
 ## Reading the real disk synchronously
 
-`@effected/memfs/node` is the one module in this package that touches the real disk, and the only one importing `node:*` — the main entry imports nothing from it. `NodeSyncFileSystem`, from that entry, is a read-only, synchronous `FileSystem` over `node:fs`'s sync API, for a program that must run under `Effect.runSync` — a config loader called from a synchronous entry point — yet still takes `FileSystem` from context:
+`@effected/memfs/node` is the one entry in this package that touches the real disk, and the only one importing `node:*` — the main entry imports nothing from it. It holds two modules: `NodeSyncFileSystem`, and `NodeDirectorySeed`, whose `read(directory, options?)` copies a real fixture directory into a `MemoryFileSystem.Seed` for `layerWith` or `makeSync`. `NodeSyncFileSystem` is a read-only, synchronous `FileSystem` over `node:fs`'s sync API, for a program that must run under `Effect.runSync` — a config loader called from a synchronous entry point — yet still takes `FileSystem` from context:
 
 ```ts
 import { NodeSyncFileSystem } from "@effected/memfs/node";

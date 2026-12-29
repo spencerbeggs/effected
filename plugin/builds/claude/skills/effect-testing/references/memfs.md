@@ -652,8 +652,10 @@ provided. Two shapes follow:
   `Effect.ensuring`. Assert on the file existing at the expected path, not on
   an echoed option.
 
-`@effected/memfs/node` is the one module that touches the real disk: a
-read-only synchronous `FileSystem` whose read members agree with
+`@effected/memfs/node` is the one entry that touches the real disk. Its
+`NodeDirectorySeed.read(directory, options?)` copies a real fixture directory
+into a `MemoryFileSystem.Seed` for `layerWith` or `makeSync`. Its
+`NodeSyncFileSystem` is a read-only synchronous `FileSystem` whose read members agree with
 `NodeFileSystem` value for value, and whose every other member is a **defect**,
 not a typed failure — a program that tries to write under it has a wiring bug.
 Its `exists` derives from `access`, as core's does: only `NotFound` answers

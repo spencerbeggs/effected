@@ -221,7 +221,7 @@ describe("the templates-fixture acceptance sketch", () => {
 // Modification time on the inspection view (effected#396 item 6): the piece a
 // signature-diff test needs — "this file changed and that one did not" —
 // expressible in a seed and readable synchronously.
-describe("MemoryFileSystemVolume.mtime", () => {
+describe("MemoryFileSystem.Volume.mtime", () => {
 	it.effect("a seeded mtime is readable, and distinct files keep distinct times", () =>
 		Effect.gen(function* () {
 			const { volume } = yield* MemoryFileSystem.makeHandle({

@@ -1,5 +1,5 @@
 // The public surface over the vendored engine (see internal/volume.ts for the
-// port header): the public types and the MemoryFileSystem class. The machinery
+// port header): the public types and the members of the MemoryFileSystem module. The machinery
 // lives in internal/ — seeding (seed.ts), the inspection view (view.ts), the
 // node-shaped ports (ports.ts), fault injection (faults.ts) and errno
 // (errno.ts) — all extensions beyond the vendored port.
@@ -2110,7 +2110,7 @@ export const die =
  * errno `EACCES`, as the host answers.
  *
  * @remarks
- * The volume itself never enforces a mode (see the class notes), so a
+ * The volume itself never enforces a mode (see the `MemoryFileSystem` namespace notes), so a
  * program that must survive a read-only directory, such as a tree a build
  * left `0o555`, has nothing to fail against. Pass this as `faults` and it
  * does, with no other change to the volume: a test that leaves it out sees
@@ -2204,7 +2204,7 @@ export const directoryWritePermission: (base: FileSystem.FileSystem) => FaultHan
  * @remarks
  * `MemoryFileSystem.file(content)` is equivalent to seeding `content`
  * directly; the tagged form exists for its options. Modes and owners are
- * recorded and readable via `stat`, never enforced (see the class notes).
+ * recorded and readable via `stat`, never enforced (see the `MemoryFileSystem` namespace notes).
  *
  * @param content - File contents; strings are UTF-8 encoded.
  * @param options - `mode`: initial permission bits (default `0o644`);
@@ -2237,7 +2237,7 @@ export const file = (
  * @remarks
  * The mode and owner also apply when the directory already exists at seeding
  * time (for example, created implicitly as an earlier entry's parent). Both
- * are recorded and readable via `stat`, never enforced (see the class notes).
+ * are recorded and readable via `stat`, never enforced (see the `MemoryFileSystem` namespace notes).
  *
  * @param options - `mode`: initial permission bits (default `0o755`);
  *   `uid`, `gid`: owning user and group ids (default `0`).
