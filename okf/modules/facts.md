@@ -33,10 +33,10 @@ sources:
     resource: ../decisions/facts-over-effect-reactivity.md
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T00:47:56Z
+  at: 2026-12-29T01:00:34Z
 x-okfit-integrity:
   generated:
-    body: cf6564d554107ded
+    body: 93e4b711b69ce950
 ---
 
 # @effected/facts
@@ -59,11 +59,11 @@ ran.
 
 ## The surface
 
-The root is two namespaces, each also a subpath. `FactGraph` holds `make`,
+The root is one namespace, `FactGraph`, also a subpath. It holds `make`,
 `set`, `label`, `nodeId`, the types of the graph (the graph `make` returns is
-`FactGraph.FactGraph`) and `FactGraphUsageError`.[^contract] `FactError` holds
-the errors of a failed fact, `FactError` and `FactCycleError`. The graph
-constructs all three errors, so they are declared under `src/internal/`.
+`FactGraph.FactGraph`) and the errors the graph raises, `FactError`,
+`FactCycleError` and `FactGraphUsageError`.[^contract] The graph constructs all
+three, so they are declared under `src/internal/`.
 
 | Member | Contract |
 | --- | --- |
@@ -71,7 +71,7 @@ constructs all three errors, so they are declared under `src/internal/`.
 | `family`, `sourceFamily` | One fact or one source per string key: `get` creates on first use, `peek` answers an `Option` and never creates, `keys` lists, `remove` releases. A source family's `current(key)` answers an `Option` of the held member's value. A member's handle and snapshot node carry the family's `name` and the `key`; `changed` and messages use `name[key]`. |
 | `commit(changes)` | One batch; answers `{ changed, recomputed }`. Never throws for a compute or an `equals` that did. |
 | `get(fact)` | `Result<A, FactError>`. |
-| `getOrThrow(fact)` | The value, with the fact's `FactError` thrown: for a caller to whom a failed fact is a defect. |
+| `getUnsafe(fact)` | The value, with the fact's `FactError` thrown: for a caller to whom a failed fact is a defect. |
 | `current`, `revision` | A source's value; when a node last changed, from one graph-wide counter. |
 | `takeLog` | The runs made outside a commit since the last call. |
 | `watch` | A handle whose `take` gives, once each and in the order noted, the ids of the nodes whose revision moved or that were released since the last take; `close` ends it. Each watch has its own list. Refused inside a compute. |

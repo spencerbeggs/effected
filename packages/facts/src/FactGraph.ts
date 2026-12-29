@@ -1,9 +1,10 @@
 import type * as Graph from "effect/Graph";
 import type * as Option from "effect/Option";
 import type * as Result from "effect/Result";
-import type { FactError } from "./FactError.js";
+import type { FactError } from "./internal/factError.js";
 import { labelOf, makeGraph, nodeIdOf, set as setChange } from "./internal/graph.js";
 
+export { FactCycleError, FactError } from "./internal/factError.js";
 export { FactGraphUsageError, type UsageReason } from "./internal/factGraphUsageError.js";
 
 /**
@@ -66,7 +67,7 @@ export type Compute<A> = (read: Read) => A;
  *
  * @public
  */
-export interface Options<A> {
+export interface NodeOptions<A> {
 	/**
 	 * Replaces `Equal.equals` as the test that a new value is the old one. It must not throw: a throw counts as "not
 	 * equal", so the new value propagates, and the error itself is dropped.
@@ -242,9 +243,9 @@ export interface Watch {
  */
 export interface FactGraph {
 	/** Declares a source that starts at `initial`. */
-	readonly source: <A>(name: string, initial: A, options?: Options<A>) => Source<A>;
+	readonly source: <A>(name: string, initial: A, options?: NodeOptions<A>) => Source<A>;
 	/** Declares a fact. It is computed on its first read and memoized for the life of the graph. */
-	readonly fact: <A>(name: string, compute: Compute<A>, options?: Options<A>) => Fact<A>;
+	readonly fact: <A>(name: string, compute: Compute<A>, options?: NodeOptions<A>) => Fact<A>;
 	/**
 	 * Declares a family of facts whose member for each key is computed by `build(key)`.
 	 *
@@ -252,9 +253,9 @@ export interface FactGraph {
 	 * `build` is called once per member. A throw from it does not escape the family's `get`: the member is created and
 	 * fails with that throw as its `FactError`, until `remove(key)` drops it and the next `get` builds it afresh.
 	 */
-	readonly family: <A>(name: string, build: (key: string) => Compute<A>, options?: Options<A>) => Family<A>;
+	readonly family: <A>(name: string, build: (key: string) => Compute<A>, options?: NodeOptions<A>) => Family<A>;
 	/** Declares a family of sources whose member for each key starts at `initial(key)`. */
-	readonly sourceFamily: <A>(name: string, initial: (key: string) => A, options?: Options<A>) => SourceFamily<A>;
+	readonly sourceFamily: <A>(name: string, initial: (key: string) => A, options?: NodeOptions<A>) => SourceFamily<A>;
 	/**
 	 * Sets sources in one batch, and recomputes every computed fact the changes reach. The last change to a source wins.
 	 *
@@ -299,7 +300,7 @@ export interface FactGraph {
 	 *
 	 * @throws The fact's `FactError`, when the fact holds one.
 	 */
-	readonly getOrThrow: <A>(fact: Fact<A>) => A;
+	readonly getUnsafe: <A>(fact: Fact<A>) => A;
 	/** The source's current value. Refused inside a compute function (`get-inside-compute`): use `read` there. */
 	readonly current: <A>(source: Source<A>) => A;
 	/**

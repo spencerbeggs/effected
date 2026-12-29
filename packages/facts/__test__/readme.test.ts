@@ -1,8 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { FactCycleError } from "../src/FactError.js";
 import * as FactGraph from "../src/FactGraph.js";
-import { FactGraphUsageError } from "../src/FactGraph.js";
+import { FactCycleError, FactGraphUsageError } from "../src/FactGraph.js";
 
 /** The README's and the TSDoc's examples, with the output they print asserted. */
 describe("the documented examples", () => {

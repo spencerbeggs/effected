@@ -1,9 +1,7 @@
 import { assert } from "@effect/vitest";
 import { Graph, Result } from "effect";
-import type { FactError } from "../../src/FactError.js";
-import { FactCycleError } from "../../src/FactError.js";
-import type { Compute, SnapshotNode } from "../../src/FactGraph.js";
-import { FactGraphUsageError } from "../../src/FactGraph.js";
+import type { Compute, FactError, SnapshotNode } from "../../src/FactGraph.js";
+import { FactCycleError, FactGraphUsageError } from "../../src/FactGraph.js";
 
 /** The most runs a compute under test may make before it stops reading: a regression then fails, it does not hang. */
 export const RUN_CAP = 200;

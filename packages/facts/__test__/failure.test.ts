@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { FactCycleError } from "../src/FactError.js";
 import type * as Facts from "../src/FactGraph.js";
 import * as FactGraph from "../src/FactGraph.js";
+import { FactCycleError } from "../src/FactGraph.js";
 import { failed, failureUsageReason, ok, usageReason } from "./utils/factGraph.js";
 
 /** Another graph is untouched by a failure on `broken`: it computes, commits and recomputes, and `broken` still commits. */

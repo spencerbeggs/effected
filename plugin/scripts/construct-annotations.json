@@ -877,9 +877,8 @@
 		"CheckRunActions": "up to three check run buttons"
 	},
 	"facts": {
-		"FactError": "the errors of a failed memoized value, the failure it holds and the cycle that causes one",
-		"FactError.FactError": "handle a derived value whose compute function threw, find which fact failed first behind a failed read",
-		"FactError.FactCycleError": "tell that memoized values read each other in a loop, circular dependency between derived values",
+		"FactGraph.FactError": "handle a derived value whose compute function threw, find which fact failed first behind a failed read",
+		"FactGraph.FactCycleError": "tell that memoized values read each other in a loop, circular dependency between derived values",
 		"FactGraph": "memoize derived values and recompute only what a change reaches, incremental computation, dependency graph of derived values, invalidate cached results when an input changes, early cutoff when a result is unchanged, per-document analysis in a language server, configure effect reactivity Atom and AtomRegistry as a derivation graph, keyed family of memoized values",
 		"FactGraph.make": "make a memoized derivation graph, an empty fact graph",
 		"FactGraph.set": "set an input of a fact graph to a new value in a commit",

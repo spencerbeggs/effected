@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { FactCycleError } from "../src/FactError.js";
 import type * as Facts from "../src/FactGraph.js";
 import * as FactGraph from "../src/FactGraph.js";
+import { FactCycleError } from "../src/FactGraph.js";
 import { failed, ok } from "./utils/factGraph.js";
 
 const assertCycle = (result: ReturnType<Facts.FactGraph["get"]>): void => {

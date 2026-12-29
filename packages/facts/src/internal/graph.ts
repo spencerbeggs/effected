@@ -10,7 +10,7 @@ import type {
 	Fact,
 	FactGraph,
 	Family,
-	Options,
+	NodeOptions,
 	Read,
 	Recomputed,
 	SnapshotNode,
@@ -104,7 +104,7 @@ const defaultEquals: Equals = (previous, next) => Equal.equals(previous, next);
  * upstream would leave the old value in place or fail the read or the write, depending on its version.
  */
 const equalsOf =
-	<A>(options: Options<A> | undefined): Equals =>
+	<A>(options: NodeOptions<A> | undefined): Equals =>
 	(previous, next) => {
 		try {
 			return ((options?.equals ?? defaultEquals) as Equals)(previous, next);
@@ -281,7 +281,7 @@ export const makeGraph = (
 		name: string,
 		key: string | undefined,
 		initial: A,
-		options: Options<A> | undefined,
+		options: NodeOptions<A> | undefined,
 	): Source<A> => {
 		claim(labelOf({ name, key }));
 		const equals = equalsOf(options);
@@ -300,7 +300,7 @@ export const makeGraph = (
 		return handle;
 	};
 
-	const source = <A>(name: string, initial: A, options?: Options<A>): Source<A> =>
+	const source = <A>(name: string, initial: A, options?: NodeOptions<A>): Source<A> =>
 		buildSource(name, undefined, initial, options);
 
 	/** Whether anything reads `record` now: a fact nothing reads cannot close a loop. */
@@ -410,7 +410,7 @@ export const makeGraph = (
 		name: string,
 		key: string | undefined,
 		compute: Compute<A>,
-		options: Options<A> | undefined,
+		options: NodeOptions<A> | undefined,
 		keepAlive: boolean,
 	): { readonly record: FactRecord; readonly handle: Fact<A> } => {
 		const same = resultEquals(equalsOf(options));
@@ -549,12 +549,12 @@ export const makeGraph = (
 		}
 	};
 
-	const fact = <A>(name: string, compute: Compute<A>, options?: Options<A>): Fact<A> => {
+	const fact = <A>(name: string, compute: Compute<A>, options?: NodeOptions<A>): Fact<A> => {
 		claim(name);
 		return build(name, undefined, compute, options, true).handle;
 	};
 
-	const family = <A>(name: string, member: (key: string) => Compute<A>, options?: Options<A>): Family<A> => {
+	const family = <A>(name: string, member: (key: string) => Compute<A>, options?: NodeOptions<A>): Family<A> => {
 		claim(name);
 		// The family's own hold on each member: `mount` keeps the node, and so its value, until `release` runs.
 		const members = new Map<string, { readonly handle: Fact<A>; readonly drop: () => void; release: () => void }>();
@@ -625,7 +625,7 @@ export const makeGraph = (
 		};
 	};
 
-	const sourceFamily = <A>(name: string, initial: (key: string) => A, options?: Options<A>): SourceFamily<A> => {
+	const sourceFamily = <A>(name: string, initial: (key: string) => A, options?: NodeOptions<A>): SourceFamily<A> => {
 		claim(name);
 		const members = new Map<string, Source<A>>();
 		return {
@@ -805,7 +805,7 @@ export const makeGraph = (
 		sourceFamily,
 		commit,
 		get,
-		getOrThrow: <A>(node: Fact<A>): A => {
+		getUnsafe: <A>(node: Fact<A>): A => {
 			const result = get(node);
 			if (result._tag === "Failure") throw result.failure;
 			return result.success;

@@ -174,12 +174,12 @@ describe("a budget the gate must judge", () => {
 			"@effected/glob": "WildcardOptions",
 			"@effected/manifest": "BundleManifest.isKnownRegistryType",
 			"@effected/manifest/BundleManifest": "SbomRef",
-			"@effected/facts": "FactError.FactCycleError",
+			"@effected/facts": "FactGraph.label",
 			"@effected/facts/FactGraph": "label",
 		};
-		// esbuild keeps every member of a namespace reached through the root index, and this package has no namespace
-		// that does not hold the marker's code, so only rolldown can tell its root members apart.
-		const rolldownOnly = new Set(["@effected/manifest"]);
+		// esbuild keeps every member of a namespace reached through the root index, and neither of these packages has a
+		// namespace that does not hold the marker's code, so only rolldown can tell its root members apart.
+		const rolldownOnly = new Set(["@effected/manifest", "@effected/facts"]);
 		for (const budget of budgets) {
 			const specifier = budget.package + budget.entry.slice(1);
 			const member = others[specifier] as string;

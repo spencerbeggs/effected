@@ -67,7 +67,8 @@ const consumer = (): string => {
 describe("the built package", () => {
 	it("the built manifest has one key per module and closes internal", () => {
 		const exports = exportsOfBuild();
-		for (const key of ["./FactError", "./FactGraph"]) assert.property(exports, key);
+		for (const key of ["./FactGraph"]) assert.property(exports, key);
+		assert.notProperty(exports, "./FactError");
 		assert.notProperty(exports, "./*");
 		assert.strictEqual(exports["./internal/*"], null);
 	});
@@ -78,28 +79,20 @@ describe("the built package", () => {
 		assert.deepStrictEqual(missingTargets(built(), exportsOfBuild()), []);
 		const copy = join(scratch, "without-declarations");
 		cpSync(built(), copy, { recursive: true });
-		rmSync(join(copy, "FactError.d.ts"));
-		assert.deepStrictEqual(missingTargets(copy, exportsOfBuild()), ["./FactError: ./FactError.d.ts"]);
+		rmSync(join(copy, "FactGraph.d.ts"));
+		assert.deepStrictEqual(missingTargets(copy, exportsOfBuild()), ["./FactGraph: ./FactGraph.d.ts"]);
 	});
 
 	it("an error is one class across the built entries", async () => {
-		const root = (await entry(".")) as {
-			readonly FactError: Record<string, unknown>;
-			readonly FactGraph: Record<string, unknown>;
-		};
-		for (const [namespace, names] of [
-			["FactError", ["FactError", "FactCycleError"]],
-			["FactGraph", ["FactGraphUsageError"]],
-		] as const) {
-			const module = await entry(`./${namespace}`);
-			for (const name of names) {
-				assert.isFunction(module[name]);
-				assert.strictEqual(root[namespace][name], module[name]);
-			}
+		const root = (await entry(".")) as { readonly FactGraph: Record<string, unknown> };
+		const module = await entry("./FactGraph");
+		for (const name of ["FactError", "FactCycleError", "FactGraphUsageError"]) {
+			assert.isFunction(module[name]);
+			assert.strictEqual(root.FactGraph[name], module[name]);
 		}
 	});
 
-	it("a consumer's inferred exports name the namespaces", { timeout: 60_000 }, () => {
+	it("a consumer's inferred exports name the namespace", { timeout: 60_000 }, () => {
 		const directory = consumer();
 		const run = spawnSync(TSC, ["--project", join(directory, "tsconfig.json")], {
 			cwd: directory,
@@ -109,12 +102,11 @@ describe("the built package", () => {
 		const fromRoot = readFileSync(join(directory, "out", "fromRoot.d.ts"), "utf8");
 		const fromModule = readFileSync(join(directory, "out", "fromModule.d.ts"), "utf8");
 		// The inferred types are there to be named, so a consumer that silently got `any` does not pass.
-		// The root consumer imports no `FactError`, so the compiler names it through that module's subpath.
-		assert.match(fromRoot, /import\("@effected\/facts\/FactError"\)\.FactError\b/);
+		assert.match(fromRoot, /FactGraph\.FactError\b/);
 		assert.match(fromRoot, /FactGraph\.FactGraph\b/);
 		assert.match(fromRoot, /FactGraph\.FactGraphUsageError/);
 		assert.match(fromModule, /import\("@effected\/facts\/FactGraph"\)\.FactGraph\b/);
-		assert.match(fromModule, /import\("@effected\/facts\/FactError"\)\.FactError\b/);
+		assert.match(fromModule, /import\("@effected\/facts\/FactGraph"\)\.FactError\b/);
 		assert.notInclude(fromRoot, "internal");
 		assert.notInclude(fromModule, "internal");
 	});

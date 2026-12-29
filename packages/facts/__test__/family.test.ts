@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { FactCycleError } from "../src/FactError.js";
 import type * as Facts from "../src/FactGraph.js";
 import * as FactGraph from "../src/FactGraph.js";
+import { FactCycleError } from "../src/FactGraph.js";
 import { failed, failureUsageReason, macrotask, ok, usageReason } from "./utils/factGraph.js";
 
 const KEYS = ["a", "b", "c"] as const;

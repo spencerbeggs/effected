@@ -1,9 +1,9 @@
 // @module-tag property
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
-import { FactCycleError } from "../src/FactError.js";
 import type * as Facts from "../src/FactGraph.js";
 import * as FactGraph from "../src/FactGraph.js";
+import { FactCycleError } from "../src/FactGraph.js";
 import { RUN_CAP, macrotask, snapshotNodes } from "./utils/factGraph.js";
 
 /** A small seeded generator, so a failure names a seed that replays it. */

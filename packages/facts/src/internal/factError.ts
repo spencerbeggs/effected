@@ -17,7 +17,7 @@ export class FactError extends Data.TaggedError("FactError")<{
 	readonly fact: string;
 	/** The family key of the fact, or `undefined` for a plain fact. */
 	readonly key: string | undefined;
-	/** What was thrown, unchanged. For a cycle, a {@link FactError.FactCycleError}. */
+	/** What was thrown, unchanged. For a cycle, a {@link FactGraph.FactCycleError}. */
 	readonly cause: unknown;
 }> {
 	/** Names the fact that failed. The reason is in `cause`. */
@@ -27,7 +27,7 @@ export class FactError extends Data.TaggedError("FactError")<{
 }
 
 /**
- * A fact that reads itself, directly or through other facts: the `cause` of the {@link FactError.FactError} it leads to.
+ * A fact that reads itself, directly or through other facts: the `cause` of the {@link FactGraph.FactError} it leads to.
  *
  * @remarks
  * A fact stopped by the recompute bound fails with this too, with its own label as the whole path.
