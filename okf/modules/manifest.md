@@ -20,10 +20,10 @@ sources:
     title: "@tsdoctor/manifest 0.4.0, the package this schema came from"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T00:25:24Z
+  at: 2026-12-29T04:24:56Z
 x-okfit-integrity:
   generated:
-    body: cad899b97406e7a3
+    body: d405a85ee0f627e7
 ---
 
 # @effected/manifest
@@ -88,10 +88,11 @@ only once this one carries every name it had.
   rejecting the manifest.
 - **An Open Graph image has exactly one of `path` or `url`.** The schema
   enforces this with a filter.
-- **The bundler's root re-exports every value, as the same value.** It names
-  each for its module (`decodeBundleManifest`, `MANIFEST_SPEC`), so no
-  bundler consumer breaks, and a manifest decoded through one entry is the
-  schema the other encodes.
+- **The bundler's root re-exports the values it has always carried, as the same
+  values.** It names each for its module (`decodeBundleManifest`,
+  `MANIFEST_SPEC`), so no bundler consumer breaks, and a manifest decoded
+  through one entry is the schema the other encodes. It gains no name when this
+  package does, so it carries neither `decodeResult`.
 
 ## Testing
 

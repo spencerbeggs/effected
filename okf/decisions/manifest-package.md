@@ -20,10 +20,10 @@ sources:
     title: "bundler: the tsdoctor.json manifest schema ships only inside @effected/bundler, so a reader installs the build toolchain"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T00:25:24Z
+  at: 2026-12-29T04:24:56Z
 x-okfit-integrity:
   generated:
-    body: cdb75ac00cbb5a0e
+    body: 11c131620c9f05f8
 ---
 
 # The bundle manifest is its own pure package, @effected/manifest, emitted as a platform-neutral bundle.json
@@ -47,8 +47,10 @@ The schema, its encode and decode boundaries, its error, its constants and
 the `ManifestSource` authoring shape live in
 [`@effected/manifest`](../modules/manifest.md), a pure package whose only
 peer is `effect`. `@effected/bundler` depends on it with `workspace:^`,
-imports it in `meta/`, and re-exports every value from its root as the same
-value, named for its module (`decodeBundleManifest`, `MANIFEST_SPEC`).
+imports it in `meta/`, and re-exports from its root the values it carried when
+the package was split out, as the same values, named for their module
+(`decodeBundleManifest`, `MANIFEST_SPEC`). It gains no name when this package
+does.
 
 The file is `bundle.json` (`BundleManifest.FILENAME`), both as the emitted
 sidecar and as the source files an author checks in. A documentation bundle is

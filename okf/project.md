@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-29T04:24:56Z
 x-okfit-integrity:
   generated:
-    body: 847cbb4a898f6225
+    body: a6a49dda7c2dbd10
 ---
 
 # effected
@@ -81,7 +81,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `webhooks` | extraction from `savvy-web/build` intake; inbound webhook signature verification presets (Standard Webhooks, GitHub, Stripe, Sanity, HMAC header, shared secret) over `crypto` |
 | `s3` | invention, generalized from `savvy-web/build` intake's hand-rolled archive; a minimal client for one bucket of an S3-compatible store (conditional `put`, `get`, `head`, `delete`, a strict ListObjectsV2) over core `HttpClient`, `Digest` and `Mac` in `R`, signing with `crypto`'s `SigV4`, counting each attempt and keeping trace context in through `http`, no `node:` import |
 | `changesets` | invention; a parser for changeset files and `.changeset/config.json` and a release planner, with `@changesets/get-release-plan` kept as a test oracle only |
-| `manifest` | extraction from `bundler`, which took it from `@tsdoctor/manifest`; the `bundle.json` spec-1 schema, its encode and decode boundaries and the `ManifestSource` authoring shape, with `effect` its only peer so a doc-site reader never installs the build toolchain; a regular dependency of `bundler`, which re-exports every name |
+| `manifest` | extraction from `bundler`, which took it from `@tsdoctor/manifest`; the `bundle.json` spec-1 schema, its encode and decode boundaries and the `ManifestSource` authoring shape, with `effect` its only peer so a doc-site reader never installs the build toolchain; a regular dependency of `bundler`, which re-exports its flat names |
 | `bundler` | port of `@savvy-web/tsdown-plugins` and `@savvy-web/bundler`, the `bundle.json` schema from `@tsdoctor/manifest`, and a rolldown rewrite of `@savvy-web/github-action-builder`; a `typescript` peer shared only with the tool's `cli`, `mcp` and `plugin` |
 | `pnpm-plugin-effected` | companion; invention; the one `effected` catalog (the Effect family locked at exact versions, and the kit) plus the Effect pins scoped to the kit's own edges, and the public hoist of `@effected/plugin`; renamed from `pnpm-plugin-effect` |
 | `plugin` | tool; invention; the `effected` tool's carrier, the one package a consumer installs (a root devDependency through `catalog:effected`): declares the `effected` and `effected-mcp` bins as shims passing its own distribution identity, re-exports `defineSchemastore`, ships the tsconfig presets as `./tsconfig/*`, and pins the chain below it exactly |

@@ -11,15 +11,10 @@ export {
 	SPEC as MANIFEST_SPEC,
 	SbomRef,
 	decode as decodeBundleManifest,
-	decodeResult as decodeBundleManifestResult,
 	encode as encodeBundleManifest,
 	isKnownRegistryType,
 } from "@effected/manifest/BundleManifest";
-export {
-	ManifestSource,
-	decode as decodeManifestSource,
-	decodeResult as decodeManifestSourceResult,
-} from "@effected/manifest/ManifestSource";
+export { ManifestSource, decode as decodeManifestSource } from "@effected/manifest/ManifestSource";
 export type { ActionBuilderError, ActionBuilderOptions } from "./action/ActionBuilder.js";
 export {
 	ActionBuildResult,

@@ -12,7 +12,7 @@ The `bundle.json` bundle manifest as a pure schema, in two modules. `BundleManif
 - **Readers must tolerate a newer writer.** Unknown top-level fields are ignored on decode, and `registries[].type` and `sbom.format` stay plain strings, never literal unions: an unknown value degrades to link-only rendering, it does not reject the manifest. `BundleManifest.isKnownRegistryType` is how a reader branches.
 - **An Open Graph image has exactly one of `path` or `url`** — the schema's filter, not a reader convention.
 - **Absence is never `BundleManifestError`.** A missing sidecar is the normal case; the error is for a present file that fails to parse or decode. Its `path` key is set only when a path was given, never as explicit `undefined`.
-- **`@effected/bundler` re-exports every value from its root, as the same value,** under names that carry the module (`decodeBundleManifest`, `MANIFEST_SPEC`). `packages/bundler/__test__/meta/manifest-reexport.test.ts` pins the identity and the name table; a new export here is a new row there and a new re-export line in the bundler's `src/index.ts`.
+- **`@effected/bundler` re-exports the values it has always carried from its root, as the same values,** under names that carry the module (`decodeBundleManifest`, `MANIFEST_SPEC`). It gains no name when this package does: it does not carry `decodeResult`. `packages/bundler/__test__/meta/manifest-reexport.test.ts` pins the identity and the name table; a new export here is a new entry in that test's `OMITTED` list, not a new re-export line.
 
 ```bash
 pnpm exec vitest run --project @effected/manifest --coverage.enabled=false
