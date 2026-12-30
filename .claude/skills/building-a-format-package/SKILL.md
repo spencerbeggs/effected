@@ -28,18 +28,20 @@ builds a value is a function of its module, never a static. The set, with
 | Module | Owns |
 | --- | --- |
 | `<Fmt>.ts` | Value facade: `parse`/`stringify` (Effect, typed E), the codecs `FromString` and `schemaFromString`, `bind`, parse/stringify errors and `StringifyOptions` |
-| `<Fmt>Document.ts` | The lossless unit: CST/AST plus recovered `diagnostics`; `parse` is a function, `toValue` and `stringify` are methods |
-| `<Fmt>Node.ts` | The node Schema classes, which keep the `<Fmt>` prefix as a family, re-exported by name from `internal/node.ts`, one file to break the recursive-AST import cycle (`Schema.suspend`, refs typed `Schema.Codec<T>`, no parent pointers) |
-| `<Fmt>Edit.ts` | `<Fmt>Edit` `{offset,length,content}` + `applyAll`, `Range`, `Path`, `Segment`; reaches no engine code |
-| `<Fmt>Format.ts` | `format`/`formatToString` (pure, returns edits) + `modify`/`modifyToString` (Effect); `Options` when both take one bag, else `FormatOptions`; `<Fmt>ModificationError` |
-| `<Fmt>Visitor.ts` | `visit`, a `Stream` of `Event` — infallible at the type level, errors are in-band events |
-| `<Fmt>Diagnostic.ts` | The diagnostic class (`code`/`message`/`offset`/`length`/`line`/`character`) + per-stage error-code unions |
-| `internal/` | The engine and `limits.ts`. Also declares every public class the engine builds, which its module re-exports by name. `./internal/*` is closed in the manifest; it never imports a public module (the cycle firewall — engine emits raw carriers, the facade materializes typed errors and diagnostics) |
+| `<Fmt>Document.ts` (toml, yaml) | The lossless unit: CST/AST plus recovered diagnostics; `parse` is a function, `toValue` and `stringify` are methods |
+| `<Fmt>Node.ts` | The node Schema classes, which keep the `<Fmt>` prefix as a family (jsonc has the one class `JsoncNode`), re-exported by name from `internal/node.ts`, one file to break the recursive-AST import cycle (`Schema.suspend`, refs typed `Schema.Codec<T>`, no parent pointers) |
+| `<Fmt>Edit.ts` | `<Fmt>Edit` `{offset,length,content}` + `applyAll` and `Range`; `Path` and `Segment` (in jsonc these two are in `JsoncNode.ts`); reaches no engine code |
+| `<Fmt>Format.ts` | `format`/`formatToString` (pure, returns edits) + `modify` (Effect), with `modifyToString` in toml and yaml; `<Fmt>ModificationError`. Options: `Options` when both take one bag (toml), else `FormatOptions` (yaml); jsonc takes `JsoncEdit.FormattingOptions` and has `ModifyOptions` |
+| `<Fmt>Visitor.ts` | `visit`, a `Stream` of `Event`. In jsonc and yaml it cannot fail and errors are in-band events; toml's fails with `TomlParseError` |
+| `<Fmt>Diagnostic.ts` (toml, yaml) | The diagnostic class (`code`/`message`/`offset`/`length`/`line`/`character`) + per-stage error-code unions |
+| `internal/` | The engine and its limits. Also declares every public class the engine builds, which its module re-exports by name. `./internal/*` is closed in the manifest; it never imports a public module (the cycle firewall — engine emits raw carriers, the facade materializes typed errors and diagnostics) |
 
 Formats add concept modules where the format demands them (toml's
 `TomlDateTime`, markdown's `Frontmatter`/`Mdast`) — but the core eight are the
-parity skeleton, and a format package missing one of them needs a recorded
-reason in its design doc.
+parity skeleton, and a new format package missing one of them needs a recorded
+reason in its design doc. jsonc has no Document or Diagnostic module: its tree is
+a `JsoncNode` from `Jsonc.parseTree`, and its diagnostic is
+`Jsonc.ParseErrorDetail`.
 
 **Alternative implementations that each reach a different dependency get one
 module each, exported by name — never a namespace object.** A namespace
@@ -94,7 +96,7 @@ Binding on every format package:
 - **`Effect`** only where the typed error channel is real: `parse`,
   `stringify`, `modify`, schema decode.
 - **`Stream`** for the visitor; malformed input surfaces as in-band error
-  events.
+  events in jsonc and yaml, and as a failure of the stream in toml.
 - **`Result`** sync escape hatches for config-time callers that cannot enter
   the runtime.
 
@@ -120,13 +122,13 @@ format's spec and record it in the design doc.
 ## The parity contract (binding across siblings)
 
 - `<Fmt>Edit.<Fmt>Edit` and `<Fmt>Edit.Range` are **field-identical** across all format
-  packages: `{ offset, length, content }` / `{ offset, length }`. This is
+  packages (markdown, not yet in the module shape, spells the second `MarkdownRange`): `{ offset, length, content }` / `{ offset, length }`. This is
   what lets codec-generic consumer code work against any of them — do not
   innovate here without a kit-wide decision.
 - The diagnostic core carries the same five fields everywhere: `code`,
   `offset`, `length`, `line`, `character`.
 - `MAX_NESTING_DEPTH = 256` is the cross-package parity constant, held in a
-  zero-dependency `internal/limits.ts` leaf.
+  zero-dependency `internal/limits.ts` leaf (in yaml, `internal/composer/state.ts`).
 - The formatting options are the sanctioned parity exception — derivation
   mechanics legitimately differ per format.
 
