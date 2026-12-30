@@ -482,6 +482,17 @@ describe("an entry below a plain scalar of several lines", () => {
 	});
 });
 
+describe("the header of a block scalar", () => {
+	it("holds one chomping indicator and one digit at most", () => {
+		refused([">11\n", "|--\n a\n", "|+-\n a\n", "a: >22\n  b\n", "- |++\n  a\n"]);
+		reads([
+			["|-1\n a\n", "a"],
+			["|1-\n a\n", "a"],
+			["a: >2+ # c\n  b\n", { a: "b\n" }],
+		]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([

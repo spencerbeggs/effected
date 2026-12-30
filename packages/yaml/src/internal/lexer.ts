@@ -699,25 +699,20 @@ export function createScanner(source: string): YamlScanner {
 		const isFolded = indicator === ">";
 		advance();
 
-		// Parse header: optional chomping and/or indentation indicator
+		// The header holds a chomping indicator and an indentation digit, at most
+		// one of each, in either order (YAML 1.2.2 production 162).
 		let chomp: "clip" | "strip" | "keep" = "clip";
 		let explicitIndent = 0;
-
-		// Parse header characters
-		for (let hc = 0; hc < 2 && pos < text.length && !isNewline(peek()); hc++) {
+		for (;;) {
 			const ch = peek();
-			if (ch === "-") {
-				chomp = "strip";
-				advance();
-			} else if (ch === "+") {
-				chomp = "keep";
-				advance();
-			} else if (ch >= "1" && ch <= "9") {
+			if ((ch === "-" || ch === "+") && chomp === "clip") {
+				chomp = ch === "-" ? "strip" : "keep";
+			} else if (ch >= "1" && ch <= "9" && explicitIndent === 0) {
 				explicitIndent = Number.parseInt(ch, 10);
-				advance();
 			} else {
 				break;
 			}
+			advance();
 		}
 
 		// After indicator + modifiers, only whitespace, a comment (preceded by
