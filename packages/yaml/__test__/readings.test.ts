@@ -645,8 +645,8 @@ describe("a tab in front of content that needs no indentation", () => {
 			'a: "x\n\ty"\n',
 			'- ["x\n\ty"]\n',
 			"a:\n\tb: 1\n",
-			"a: |\n x\n\t# c\n",
-			"a: |\n\t# c\n",
+			"a: |\n x\n\t# c\nb: 1\n",
+			"a: |\n\t# c\nb: 1\n",
 			"a: x\n\t# c\n y\n",
 		]);
 	});
@@ -1442,6 +1442,19 @@ describe("a line of tabs short of the column of a block scalar", () => {
 				}
 			}
 		}
+	});
+
+	it("may hold a comment there, and follow a scalar with no body", () => {
+		reads([
+			["a: |\n  x\n\t# c\n", { a: "x\n" }],
+			["a: >-\n  x\n \t # c\n\t\n\t# d", { a: "x" }],
+			["a: |2\n\t# c\n", { a: "" }],
+			["a: |\n\t\n", { a: "" }],
+			["a: |+\n\n\t\n", { a: "\n" }],
+			["- >\n\t", [""]],
+			["k:\n  a: |\n \t\n", { k: { a: "" } }],
+		]);
+		refused(["a: |\n  x\n\t# c\nb: 1\n", "a: |\n\t\nb: 1\n", "a: |\n\t\n  x\n", "a: |\n\t# c\n  x\n"]);
 	});
 
 	it("is text at that column or past it", () => {

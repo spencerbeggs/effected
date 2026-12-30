@@ -20,7 +20,7 @@ exclude: ["*.md"]
 ---
 
 - JSON indented with tabs loads: in a flow collection at the root of a document a tab may stand in front of any line. It failed with `UnexpectedToken`.
-- The same goes for the further lines of a double-quoted string at the root and for a comment line anywhere but right behind a block scalar.
+- The same goes for the further lines of a double-quoted string at the root and for a comment line, except right behind a block scalar that a further entry follows.
 - In a block collection a line still needs its spaces: `a: [` with a tab in front of the entry below it fails, with `InvalidIndentation`.
 - Every entry point of `@effected/yaml` that reads YAML is covered, `YamlFormat` and `YamlLint` too, and each kit package that reads through it: the YAML config and front matter codecs, `PnpmWorkspaceFile`, the lockfile readers, `ActionManifest`, the changeset files and the lint config.
 - The search finds the code that reads YAML. Delete any step that replaced tabs with spaces only to make such a file load.

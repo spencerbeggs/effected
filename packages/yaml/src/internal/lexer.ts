@@ -275,8 +275,8 @@ export function createScanner(source: string): YamlScanner {
 			const next = peek();
 			// A tab separates in a flow collection, where the composer holds each
 			// line to the spaces it needs, on a blank line, in front of a comment and
-			// where no block collection is open. Right behind a block scalar the line
-			// could be meant as its text, so none of the last three is let through.
+			// where no block collection is open. Right behind a block scalar with
+			// more of the document below, none of the last three is let through.
 			const separates =
 				flowDepth > 0 ||
 				(!tabsEndBlockScalar && (next === "" || next === "#" || isNewline(next) || blockStarted.size === 0));
@@ -623,9 +623,8 @@ export function createScanner(source: string): YamlScanner {
 		let at = from;
 		while (at < text.length) {
 			if (/^(?:---|\.\.\.)(?:[ \t\r\n]|$)/.test(text.slice(at, at + 4))) return true;
-			const start = at;
 			while (text[at] === " " || text[at] === "\t") at++;
-			if (text[at] === "#" && !text.slice(start, at).includes("\t")) {
+			if (text[at] === "#") {
 				while (at < text.length && !isNewline(charAt(at))) at++;
 			}
 			if (at < text.length && !isNewline(charAt(at))) return false;
@@ -761,7 +760,7 @@ export function createScanner(source: string): YamlScanner {
 		}
 
 		if (!foundContent) {
-			tabsEndBlockScalar = true;
+			tabsEndBlockScalar = !documentEndsAt(pos);
 			if (chomp === "keep") {
 				// Each blank line is one line break of the value. The line after them is
 				// not consumed, its indentation included.

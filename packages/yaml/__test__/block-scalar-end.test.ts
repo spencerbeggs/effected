@@ -147,9 +147,8 @@ describe("the end of a block scalar with no body", () => {
 	});
 
 	// `yaml@2.9.1` refuses each of these too.
-	it("refuses a line of tabs that is no body: short of that column, or with deeper text under it", () => {
+	it("refuses a line of tabs that is no body where more follows: short of that column, or with deeper text under it", () => {
 		for (const text of [
-			"k:\n  a: |\n \t\n",
 			"k:\n  a: |\n \t\n  b: 1\n",
 			"k:\n  - |\n \t\n  - z\n",
 			"k:\n  a: |\n  \t\n    x\n",
