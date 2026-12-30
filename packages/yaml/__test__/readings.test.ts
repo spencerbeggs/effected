@@ -35,6 +35,18 @@ describe("a quoted scalar of several lines", () => {
 		]);
 	});
 
+	it("keeps the line break behind its opening quote as a space", () => {
+		reads([
+			["'\n  x'\n", " x"],
+			["a: '\n  x'\n", { a: " x" }],
+			["a: '\r\n  x'\r\n", { a: " x" }],
+			["a: ' \n  x\n  '\n", { a: " x " }],
+			['a: "\n  x"\n', { a: " x" }],
+			["a: '\n\n  x'\n", { a: "\nx" }],
+			["['\n x']", [" x"]],
+		]);
+	});
+
 	it("is refused where a line is not indented past its key", () => {
 		refused(['a: "x\r\ny"\r\n', 'a: "x\r\n\r\ny"\r\n', 'a: "x\n\ny"\n']);
 	});

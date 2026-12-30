@@ -385,7 +385,7 @@ export function foldFlowLines(text: string): string {
 		} else {
 			// Non-empty continuation line: fold (previous non-empty → space → this)
 			// But if the last char of result is already \n (from empty lines), don't add space
-			if (result.length > 0 && !endsWithBreak) result += " ";
+			if (!endsWithBreak) result += " ";
 			result += trimmed;
 			endsWithBreak = false;
 		}
