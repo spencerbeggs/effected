@@ -5,6 +5,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
 
 /** Reads the whole stream, so a text that becomes two documents shows. */
 const reads = (cases: ReadonlyArray<readonly [text: string, ...documents: ReadonlyArray<unknown>]>): void => {
@@ -68,6 +69,40 @@ describe("a key behind an anchor or a tag", () => {
 			["- &x a:\n  &y b: 1\n", [{ a: null, b: 1 }]],
 		]);
 		refused(["- &x name: foo\n  bar\n", '- &x name: "foo\n  bar"\n', "a: 1\n&x b: s\nt\n"]);
+	});
+});
+
+describe("a quoted key of several lines behind a question mark", () => {
+	it("is read", () => {
+		reads([
+			["? 'a\n  b'\n: 1\n", { "a b": 1 }],
+			['? "a\n  b"\n: 1\n', { "a b": 1 }],
+			["? 'a\r\n  b'\r\n: 1\r\n", { "a b": 1 }],
+			["? 'a\n  b' # c\n: 1\n", { "a b": 1 }],
+			["? 'a\n  b'\n", { "a b": null }],
+			["? # c\n  'a\n  b'\n: 1\n", { "a b": 1 }],
+			["\uFEFF? 'a\n  b'\n: 1\n", { "a b": 1 }],
+			["? &x 'a\n  b'\n: *x\n", { "a b": "a b" }],
+			["? !!str\n  'a\n  b'\n: 1\n", { "a b": 1 }],
+			["k: 1\n? 'a\n\n  b'\n: 1\n", { k: 1, "a\nb": 1 }],
+			["- ? 'a\n    b'\n  : 1\n", [{ "a b": 1 }]],
+		]);
+	});
+
+	it("is refused where the key is implicit, or a line is not indented beyond the question mark", () => {
+		refused([
+			"'a\n  b': 1\n",
+			"? 'a\n  b' : 1\n",
+			"? 'a\n  b': 1\n",
+			"? 'a\nb'\n: 1\n",
+			"- ? 'a\n  b'\n  : 1\n",
+			"['a\n  b' : 1]\n",
+		]);
+	});
+
+	it("follows the same rule as a flow collection", () => {
+		assert.isTrue(Result.isSuccess(YamlDocument.parseResult("? &x [a,\n  b]\n: 1\n")));
+		assert.isTrue(Result.isFailure(YamlDocument.parseResult("? [a,\n  b] : 1\n")));
 	});
 });
 

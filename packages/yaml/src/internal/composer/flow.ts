@@ -588,7 +588,7 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 			// Only check multiline keys for implicit mappings (no `?` marker).
 			// Explicit keys (with `?`) are allowed to span multiple lines.
 			if (!hasExplicitKey) {
-				checkMultilineImplicitKeys(pairs, state, semItems);
+				checkMultilineImplicitKeys(pairs, state, semItems, "flow");
 			}
 			const firstPair = pairs[0];
 			if (firstPair) {

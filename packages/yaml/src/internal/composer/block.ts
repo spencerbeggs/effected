@@ -108,7 +108,7 @@ function composeBlockMapInner(
 	const trailingComment = buildPairs(items, pairs, state.text, state.escapedComments);
 
 	if (state.options.uniqueKeys) checkDuplicateKeys(pairs, state);
-	checkMultilineImplicitKeys(pairs, state);
+	checkMultilineImplicitKeys(pairs, state, items, "block");
 
 	const offset = externalFirstKey
 		? "offset" in externalFirstKey
@@ -199,6 +199,8 @@ export interface SemanticItem {
 	node?: YamlNode;
 	comment?: string;
 	offset?: number;
+	/** The node is a key that a `?` introduces. */
+	explicit?: true;
 }
 
 export function flattenBlockMapChildren(
@@ -303,6 +305,7 @@ export function flattenBlockMapChildren(
 	}
 
 	function pushNode(node: YamlNode, nodeOffset?: number) {
+		const explicit = !afterValueSep && pendingExplicitKeyCol >= 0;
 		// Track key column/offset when pushing in key position (before value-sep)
 		if (!afterValueSep && nodeOffset !== undefined && node instanceof YamlScalar) {
 			// If `?` explicit-key indicator preceded this scalar, the entry's
@@ -332,7 +335,7 @@ export function flattenBlockMapChildren(
 		// Two nodes on one line with no indicator between them are not entries
 		// of a mapping (`? [a]b`).
 		if (node.length > 0) rejectAfterKeyOnLine(node.offset, node.length);
-		items.push({ kind: "node", node });
+		items.push(explicit ? { kind: "node", node, explicit } : { kind: "node", node });
 		// Re-inject comments that escaped a nested compose (their column was
 		// shallower than the nested collection's content) into THIS level's
 		// stream — buildPairs re-classifies them, and may escape them further.
@@ -718,12 +721,16 @@ export function flattenBlockMapChildren(
 			// Check for trailing content after quoted scalar in value position
 			const style = getScalarStyle(child);
 			const isValuePosition = afterValueSep;
+			const isQuoted = style === "single-quoted" || style === "double-quoted";
+			if (isQuoted && pendingExplicitKeyCol >= 0) {
+				validateQuotedScalarContinuationIndent(child, state, pendingExplicitKeyCol);
+			}
 			const scalarMeta = combinedPending();
 			const scalar = makeScalar(child, state, hasMeta(scalarMeta) ? scalarMeta : undefined);
 			resetAllMeta();
 			pushNode(scalar, child.offset);
 
-			if (isValuePosition && (style === "single-quoted" || style === "double-quoted")) {
+			if (isValuePosition && isQuoted) {
 				checkTrailingContentOnSameLine(children, i + 1, child, state);
 				// QB6E: multi-line quoted scalar continuation must be indented past
 				// the parent key column.
@@ -1330,35 +1337,8 @@ export function checkDuplicateKeys(pairs: YamlPair[], state: ComposerState): voi
 	}
 }
 
-/**
- * Returns true if a value at the given offset was introduced by a `?`
- * explicit-key indicator. Scans backward through whitespace and newlines
- * looking for a `?` at the start of a line (not part of a scalar).
- *
- * Named verbosely to avoid colliding with the local `isExplicitKey`
- * boolean in `flattenBlockMapChildren` (used for multi-line key
- * continuation detection — different concept).
- */
-function wasIntroducedByExplicitKeyIndicator(text: string, offset: number): boolean {
-	let i = offset - 1;
-	while (i >= 0) {
-		const ch = text[i];
-		if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
-			i--;
-			continue;
-		}
-		// Found a non-whitespace char. If it's `?` and either at offset 0
-		// or preceded by whitespace/newline, this is the explicit-key
-		// indicator.
-		if (ch === "?") {
-			if (i === 0) return true;
-			const prev = text[i - 1];
-			return prev === " " || prev === "\t" || prev === "\n" || prev === "\r";
-		}
-		return false;
-	}
-	return false;
-}
+const MULTILINE_STYLES: ReadonlySet<string> = new Set(["single-quoted", "double-quoted", "flow"]);
+const LINE_BREAK = /[\n\r]/;
 
 /**
  * Validate that implicit mapping keys do not span multiple lines.
@@ -1367,51 +1347,30 @@ function wasIntroducedByExplicitKeyIndicator(text: string, offset: number): bool
 export function checkMultilineImplicitKeys(
 	pairs: readonly YamlPair[],
 	state: ComposerState,
-	items?: readonly SemanticItem[],
+	items: readonly SemanticItem[],
+	context: "block" | "flow",
 ): void {
-	// Check quoted scalar keys for newlines — quoted scalars (single/double)
-	// have CST spans that include the newline when they span multiple lines.
-	// Only check quoted styles; plain scalars in block context have single-line
-	// CST spans and explicit keys (?) are allowed to be multiline.
+	// By offset: a key with comments is rebuilt, so the pair may not hold the item's node.
+	let explicit: ReadonlySet<number | undefined> | undefined;
 	for (const pair of pairs) {
 		const key = pair.key;
-		if (key.length === 0) continue; // synthetic null key
-		// Quoted scalars: check the source span for newlines.
-		if (key._tag === "YamlScalar") {
-			const s = key.style;
-			if (s !== "single-quoted" && s !== "double-quoted") continue;
-			const keySource = state.text.slice(key.offset, key.offset + key.length);
-			if (keySource.includes("\n") || keySource.includes("\r")) {
-				state.errors.push({
-					code: "UnexpectedToken",
-					message: "Implicit mapping key must not span multiple lines",
-					offset: key.offset,
-					length: key.length,
-				});
-			}
-			continue;
-		}
-		// Flow collections (YamlMap/YamlSeq with style=flow) cannot be used as
-		// implicit keys when their source spans multiple lines (C2SP). Skip
-		// when the key was introduced by an explicit `?` indicator — explicit
-		// keys are allowed to span multiple lines (M5DY).
-		if (key._tag === "YamlMap" || key._tag === "YamlSeq") {
-			if (key.style !== "flow") continue;
-			if (wasIntroducedByExplicitKeyIndicator(state.text, key.offset)) continue;
-			const keySource = state.text.slice(key.offset, key.offset + key.length);
-			if (keySource.includes("\n") || keySource.includes("\r")) {
-				state.errors.push({
-					code: "UnexpectedToken",
-					message: "Implicit mapping key must not span multiple lines",
-					offset: key.offset,
-					length: key.length,
-				});
-			}
-		}
+		// Quoted scalars and flow collections (C2SP) hold the line breaks of their
+		// source; an explicit key may span several lines (M5DY).
+		if (key._tag === "YamlAlias" || !MULTILINE_STYLES.has(key.style)) continue;
+		const keySource = state.text.slice(key.offset, key.offset + key.length);
+		if (!LINE_BREAK.test(keySource)) continue;
+		explicit ??= new Set(items.filter((item) => item.explicit).map((item) => item.node?.offset));
+		if (explicit.has(key.offset)) continue;
+		state.errors.push({
+			code: "UnexpectedToken",
+			message: "Implicit mapping key must not span multiple lines",
+			offset: key.offset,
+			length: key.length,
+		});
 	}
 
 	// In flow context, also check if key and value-sep (:) are on different lines
-	if (!items) return;
+	if (context === "block") return;
 	for (let i = 0; i < items.length; i++) {
 		const item = items[i];
 		if (!item) continue;
@@ -2061,7 +2020,7 @@ export function composeFlatBlockMap(
 	const trailingComment = buildPairs(items, pairs, state.text, state.escapedComments);
 
 	if (state.options.uniqueKeys) checkDuplicateKeys(pairs, state);
-	checkMultilineImplicitKeys(pairs, state);
+	checkMultilineImplicitKeys(pairs, state, items, "block");
 
 	const offset = "offset" in externalFirstKey ? (externalFirstKey as YamlScalar).offset : parentCst.offset;
 	const end = trimDisownedTrailingComments(
