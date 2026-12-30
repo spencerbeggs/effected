@@ -1486,7 +1486,17 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 	let sawEntry = false;
 	const seqIndent = lineIndentColumn(state.text, cst.offset);
 	const dashColumn = lineCol(state.text, cst.offset).column;
-	validateOpeningLine(cst.offset, state);
+	const openingAt = openingOffset(state.text, cst.offset, meta ?? {});
+	validateOpeningLine(openingAt, state);
+	// SY6V: the properties of a list stand on a line above it (YAML 1.2.2 productions 185 and 200).
+	if (openingAt < cst.offset) {
+		state.errors.push({
+			code: "UnexpectedToken",
+			message: "Block sequence entry indicator '-' cannot follow an anchor or tag on the same line",
+			offset: cst.offset,
+			length: 1,
+		});
+	}
 
 	// Comment attribution, mirroring buildPairs: own-line comments
 	// attach forward to the next item as `commentBefore`; a comment on the

@@ -60,44 +60,6 @@ const FLOW: FlowComposers = { composeFlowMap, composeFlowSeq };
 // ---------------------------------------------------------------------------
 
 /**
- * SY6V: at document level, an anchor or tag must not be followed by a
- * block-sequence entry indicator "-" on the same line. The anchor/tag
- * applies to the next node, but a "-" on the same line means the parser
- * is interpreting it as a sequence start without proper structure.
- */
-function validateAnchorTagNotFollowedBySeqDashOnSameLine(
-	meta: CstNode,
-	children: readonly CstNode[],
-	idx: number,
-	state: ComposerState,
-): void {
-	for (let j = idx + 1; j < children.length; j++) {
-		const c = children[j];
-		if (!c) continue;
-		if (c.type === "newline") return; // ok — anchor on its own line
-		if (c.type === "whitespace") {
-			// Structural indicators ("-", ":", "?", "---", "...") are typed as
-			// `whitespace` CST nodes at the document/block level — see also
-			// `checkDocumentMarkerSameLine` which tests the same shape for
-			// `---`/`...`. We're looking for a "-" on the same line as the meta.
-			if (c.source === "-" && sameLine(state.text, meta.offset, c.offset)) {
-				state.errors.push({
-					code: "UnexpectedToken",
-					message: "Block sequence entry indicator '-' cannot follow an anchor or tag on the same line",
-					offset: c.offset,
-					length: c.length,
-				});
-				return;
-			}
-			continue;
-		}
-		// Empty placeholder block-seq with length 0 — keep scanning past it.
-		if (c.type === "block-seq" && c.length === 0) continue;
-		return;
-	}
-}
-
-/**
  * Validate that document markers (--- and ...) are not followed by content
  * on the same line. YAML 1.2 §9.1.4/§9.2 require these markers to be on
  * their own line (followed only by whitespace/comments).
@@ -382,10 +344,6 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 		}
 
 		if (child.type === "anchor" || child.type === "tag") {
-			// SY6V: anchor followed by a block-seq entry indicator "-" on the
-			// SAME line is invalid. Anchors must be followed by a node, not a
-			// new block-seq indicator on the same line.
-			validateAnchorTagNotFollowedBySeqDashOnSameLine(child, children, i, state);
 			validatePropertyNotBeforeExplicitKey(child, children, i, state);
 			properties.add(child);
 			i++;

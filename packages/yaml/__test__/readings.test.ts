@@ -503,6 +503,29 @@ describe("a closing bracket behind the first key of a mapping", () => {
 	});
 });
 
+describe("a list behind an anchor or a tag", () => {
+	it("opens on a line below it", () => {
+		refused([
+			"- &x - a\n",
+			"- &x -\n",
+			"- ! - a\n",
+			"? a\n: &x - b\n",
+			"&x - a\n",
+			"--- !!seq - a\n",
+			"- - &x - a\n",
+			"- !!seq &x - a\n",
+		]);
+		assert.isTrue(Result.isFailure(YamlDocument.parseResult("? &x - a\n")));
+		reads([
+			["- &x\n  - a\n- *x\n", [["a"], ["a"]]],
+			["? a\n: &x\n  - b\n", { a: ["b"] }],
+			["&x\n- a\n", ["a"]],
+			["a: &x\n- b\n", { a: ["b"] }],
+			["- &x a: 1\n", [{ a: 1 }]],
+		]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([
