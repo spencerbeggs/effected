@@ -573,7 +573,7 @@ export function buildPairs(
 	// blank-line gate (a blank inside a `|+` scalar's span is VALUE, not style).
 	let lastEnd = -1;
 	let lastNode: YamlNode | undefined;
-	// Column of this mapping's first key — the yardstick for the terminal
+	// Column where this mapping's first entry opens — the yardstick for the terminal
 	// column partition. -1 until the first key is seen.
 	let contentColumn = -1;
 
@@ -725,7 +725,7 @@ export function buildPairs(
 					i++;
 				}
 			}
-			if (keyNode) noteContentColumn(keyNode.offset);
+			if (keyNode) noteContentColumn(item.offset ?? openingOffset(text, keyNode.offset, keyNode));
 			const pendingFields = takePendingFields(keyNode ? keyNode.offset : -1);
 			// Comments between key and value-sep (e.g., ? key # comment\n: value)
 			// attach to the pair's trailing comment — they have no own construct

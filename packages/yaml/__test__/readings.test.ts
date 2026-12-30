@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import * as Yaml from "../src/Yaml.js";
 import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 import * as YamlNode from "../src/YamlNode.js";
 
 /** Reads the whole stream, so a text that becomes two documents shows. */
@@ -691,6 +692,23 @@ describe("a blank line inside a scalar", () => {
 			["a: x\n\t\nb: 1\n", { a: "x", b: 1 }],
 			["- [x,\n\t\n y]\n", [["x", "y"]]],
 		]);
+	});
+});
+
+describe("a comment below the last entry of a mapping", () => {
+	// The column of the mapping is where its first entry opens, at a `?` or a property as well as at a key.
+	it("belongs to the mapping when it stands at the column of its entries", () => {
+		const rows: ReadonlyArray<readonly [string, string]> = [
+			["?\n: 1\n# c\n", ": 1\n# c\n"],
+			["? a\n: 1\n# c\n", "a: 1\n# c\n"],
+			["? - a\n: 1\n# c\n", "? - a\n: 1\n# c\n"],
+			["&x a: 1\n# c\n", "&x a: 1\n# c\n"],
+			["!!str a: 1\n# c\n", "!!str a: 1\n# c\n"],
+			["k:\n  ? a\n  : 1\n  # c\nb: 1\n", "k:\n  a: 1\n  # c\nb: 1\n"],
+			["k:\n  &x a: 1\n  # c\nb: 1\n", "k:\n  &x a: 1\n  # c\nb: 1\n"],
+			["k:\n  ? a\n  : 1\n# c\nb: 1\n", "k:\n  a: 1\n# c\nb: 1\n"],
+		];
+		for (const [text, written] of rows) assert.strictEqual(YamlFormat.formatToString(text), written, text);
 	});
 });
 
