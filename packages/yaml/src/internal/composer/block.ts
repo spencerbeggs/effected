@@ -37,6 +37,7 @@ import {
 	makeEmptyScalar,
 	makePlainScalar,
 	makeScalar,
+	validateScalarLines,
 } from "./scalars.js";
 import type { ComposerState, NodeMeta } from "./state.js";
 import {
@@ -510,6 +511,7 @@ export function flattenBlockMapChildren(
 				// so findAtOffset covers continuation lines and the
 				// sourceMultiline decoration pass sees the real extent.
 				const length = partsCount > 1 ? endOffset - child.offset : child.length;
+				if (partsCount > 1) validateScalarLines({ offset: child.offset, length }, state, entryColumn);
 				const scalar = makePlainScalar(value, child.offset, length, state, properties.take());
 				pushNode(scalar);
 				i = nextIdx - 1; // -1 because for-loop increments
@@ -523,7 +525,7 @@ export function flattenBlockMapChildren(
 			pushNode(scalar);
 
 			if (isValuePosition && isQuoted) checkTrailingContentOnSameLine(children, i + 1, child, state);
-			if (isQuoted) validateQuotedScalarContinuationIndent(child, state, entryColumn);
+			if (isQuoted) validateScalarLines(child, state, entryColumn);
 			continue;
 		}
 		// An alias or a flow collection before a block-map is the first key of a
@@ -1155,42 +1157,6 @@ export function checkTrailingContentOnSameLine(
 	}
 }
 
-/** QB6E: the further lines of a quoted scalar must be deeper than the block entry it stands in. */
-function validateQuotedScalarContinuationIndent(scalar: CstNode, state: ComposerState, parentKeyColumn: number): void {
-	if (parentKeyColumn < 0) return;
-	const text = state.text;
-	const start = scalar.offset;
-	const end = scalar.offset + scalar.length;
-	let i = start;
-	let inLineStart = false;
-	while (i < end && i < text.length) {
-		const ch = text[i];
-		if (ch === "\n") {
-			inLineStart = true;
-			i++;
-			continue;
-		}
-		if (inLineStart) {
-			if (ch === " " || ch === "\t" || ch === "\r") {
-				i++;
-				continue;
-			}
-			const col = indentColumn(text, i);
-			if (col <= parentKeyColumn) {
-				state.errors.push({
-					code: "InvalidIndentation",
-					message: "Multi-line quoted scalar continuation must be indented past the parent block",
-					offset: i,
-					length: 1,
-				});
-				return;
-			}
-			inLineStart = false;
-		}
-		i++;
-	}
-}
-
 /**
  * An implicit key has its `:` on its line, and what stands below a `:` is a
  * value only when it is deeper than the keys, or a list at their column.
@@ -1682,6 +1648,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 				} = collectMultilinePlainScalar(children, ci, dashColumn + 1, state.text);
 				if (partsCount > 1) {
 					// Span the whole folded scalar, as in the value position above.
+					validateScalarLines({ offset: child.offset, length: endOffset - child.offset }, state, dashColumn);
 					const scalar = makePlainScalar(merged, child.offset, endOffset - child.offset, state, properties.take());
 					sawEntry = false;
 					items.push(scalar);
@@ -1689,7 +1656,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 					continue;
 				}
 			}
-			if (child.type === "flow-scalar") validateQuotedScalarContinuationIndent(child, state, dashColumn);
+			if (child.type === "flow-scalar") validateScalarLines(child, state, dashColumn);
 			const scalar = makeScalar(child, state, properties.take());
 			sawEntry = false;
 			items.push(scalar);

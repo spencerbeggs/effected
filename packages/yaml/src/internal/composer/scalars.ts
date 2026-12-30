@@ -1025,6 +1025,32 @@ function validatePlainStart(source: string, offset: number, state: ComposerState
 	});
 }
 
+/**
+ * QB6E: the further lines of a flow scalar are deeper than the block entry it
+ * stands in, by spaces. A blank one may have fewer, and then no tab behind them
+ * (YAML 1.2.2 production 70).
+ */
+export function validateScalarLines(
+	scalar: { readonly offset: number; readonly length: number },
+	state: ComposerState,
+	parentColumn: number,
+): void {
+	if (parentColumn < 0) return;
+	const source = state.text.slice(scalar.offset, scalar.offset + scalar.length);
+	for (let at = source.indexOf("\n") + 1; at > 0; at = source.indexOf("\n", at) + 1) {
+		let i = at;
+		while (source[i] === " ") i++;
+		if (i - at > parentColumn || source[i] === "\n" || source[i] === "\r") continue;
+		state.errors.push({
+			code: "InvalidIndentation",
+			message: "A further line of a scalar must be indented past the parent block",
+			offset: scalar.offset + i,
+			length: 1,
+		});
+		return;
+	}
+}
+
 /** Build a plain scalar from `source`, its text folded to one line, and register its anchor. */
 export function makePlainScalar(
 	source: string,

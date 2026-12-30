@@ -617,7 +617,6 @@ describe("a tab in the indentation of a value", () => {
 			["\t[1]\n", [1]],
 			["a: [\n\t]\n", { a: [] }],
 			["-\t[1]\n", [[1]]],
-			["a: 'x\n\t\n y'\n", { a: "x\ny" }],
 		]);
 	});
 });
@@ -667,6 +666,30 @@ describe("a comment left of the list it stands in", () => {
 			["- a:\n  - x\n  c:\n  - x\n# c\n  - y\n", [{ a: ["x"], c: ["x", "y"] }]],
 			["r:\n  ? a\n  :\n  - x\n# c\n  - y\n", { r: { a: ["x", "y"] } }],
 			["r:\n  a:\n  - x\n  c:\n  - k: 1\n# c\n    l: 2\n# c\n  - y\n", { r: { a: ["x"], c: [{ k: 1, l: 2 }, "y"] } }],
+		]);
+	});
+});
+
+describe("a blank line inside a scalar", () => {
+	it("has no tab short of the scalar's indentation", () => {
+		refused([
+			"a: 'x\n\t\n y'\n",
+			'a: "x\n\t\n y"\n',
+			"a: x\n\t\n y\n",
+			"- x\n\t\n y\n",
+			"k:\n  a: x\n \t\n   y\n",
+			"k:\n  a: 'x\n  \t\n   y'\n",
+			'- ["x\n\t\n y"]\n',
+			"? 'x\n\t\n y'\n",
+		]);
+		reads([
+			["a: x\n \t\n y\n", { a: "x\ny" }],
+			["a: 'x\n \t\n y'\n", { a: "x\ny" }],
+			["k:\n  a: 'x\n\n \n   y'\n", { k: { a: "x\n\ny" } }],
+			["'x\n\t\n y'\n", "x\ny"],
+			["x\n\t\ny\n", "x\ny"],
+			["a: x\n\t\nb: 1\n", { a: "x", b: 1 }],
+			["- [x,\n\t\n y]\n", [["x", "y"]]],
 		]);
 	});
 });

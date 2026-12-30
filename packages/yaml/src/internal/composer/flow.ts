@@ -27,6 +27,7 @@ import {
 	makeEmptyScalar,
 	makePlainScalar,
 	makeScalar,
+	validateScalarLines,
 } from "./scalars.js";
 import type { ComposerState, NodeMeta } from "./state.js";
 import { enterNesting, exitNesting, indentColumn, propertyProps, refuseStrayCloser } from "./state.js";
@@ -114,6 +115,7 @@ function validateFlowSeparators(children: readonly CstNode[], state: ComposerSta
  */
 function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlockColumn?: number): void {
 	if (parentBlockColumn === undefined || parentBlockColumn < 0) return;
+	validateQuotedLines(cst, state, parentBlockColumn);
 	const text = state.text;
 	const start = cst.offset;
 	const end = cst.offset + cst.length;
@@ -151,6 +153,14 @@ function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlo
 			inLineStart = false;
 		}
 		i++;
+	}
+}
+
+/** The blank lines of the quoted scalars in `cst`, at every depth. */
+function validateQuotedLines(cst: CstNode, state: ComposerState, parentBlockColumn: number): void {
+	for (const child of cst.children ?? []) {
+		if (child.children !== undefined) validateQuotedLines(child, state, parentBlockColumn);
+		else if (child.type === "flow-scalar") validateScalarLines(child, state, parentBlockColumn);
 	}
 }
 
