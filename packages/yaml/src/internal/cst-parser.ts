@@ -101,6 +101,7 @@ function makeLeafNode(type: CstNodeType, token: YamlToken, text: string): CstNod
 		source: text.slice(token.offset, token.offset + token.length),
 		offset: token.offset,
 		length: token.length,
+		...(token.continuation === undefined ? {} : { continuation: token.continuation }),
 	};
 }
 
@@ -323,7 +324,7 @@ function parseBlockScalar(state: ParserState): CstNode {
  */
 function isBlockScalarToken(state: ParserState, index = state.pos): boolean {
 	const token = state.tokens[index];
-	if (token?.kind !== "scalar") return false;
+	if (token?.kind !== "scalar" || token.continuation) return false;
 	const ch = state.text[token.offset];
 	return ch === "|" || ch === ">";
 }

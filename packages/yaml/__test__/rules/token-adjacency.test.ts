@@ -48,7 +48,7 @@ testRule(builtin("comments-spacing"), [
 		// comment there; the divergence is the composer's). The rule follows the
 		// composer: inserting a space edited the value.
 		name: "a # the composer reads as scalar content is not reported",
-		input: "a\n - #b\n",
+		input: "a\n - |#b\n",
 		expected: [],
 	},
 ]);
@@ -163,7 +163,7 @@ testRule(builtin("colon-spacing"), [
 		// key across two lines); the leniency is the composer's, and the rule
 		// follows the composer either way.
 		name: "a colon the composer reads as scalar content is not reported",
-		input: "a\n  - :  b\n",
+		input: "a\n  - :b\n",
 		expected: [],
 	},
 	{

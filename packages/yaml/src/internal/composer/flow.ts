@@ -48,6 +48,9 @@ function validateFlowSeparators(
 	// Track: after seeing "scalar : scalar", the next scalar without comma is an error
 	let colonCount = 0; // number of colons seen since last comma
 	let contentAfterColon = 0; // content tokens after the most recent colon
+	let sawColon = false;
+	let sawValue = false; // content after a colon, since the last comma
+	let afterPlain = false; // a plain scalar that the next line can go on with
 
 	for (const child of children) {
 		if (child.type === "whitespace" && (child.source === openBracket || child.source === closeBracket)) continue;
@@ -59,18 +62,35 @@ function validateFlowSeparators(
 				colonCount = 1;
 				contentAfterColon = 1;
 			}
+			afterPlain = false;
 			continue;
 		}
 		if (child.type === "whitespace" && child.source.trim() === "") continue;
 
+		const isPlain = child.type === "flow-scalar" && getScalarStyle(child) === "plain";
+		if (isPlain && afterPlain) continue;
+		afterPlain = isPlain;
+
 		if (child.type === "whitespace" && child.source === ",") {
 			colonCount = 0;
 			contentAfterColon = 0;
+			sawColon = false;
+			sawValue = false;
 			continue;
 		}
 		if (child.type === "whitespace" && child.source === ":") {
+			// `{a: x` and ` b: 1}`: the value ran on into the next key.
+			if (sawValue) {
+				state.errors.push({
+					code: "MalformedFlowCollection",
+					message: "Missing comma between flow collection entries",
+					offset: child.offset,
+					length: child.length,
+				});
+			}
 			colonCount++;
 			contentAfterColon = 0;
+			sawColon = true;
 			continue;
 		}
 
@@ -83,6 +103,7 @@ function validateFlowSeparators(
 
 		if (isContent) {
 			contentAfterColon++;
+			sawValue = sawColon;
 			// Error: we've seen at least one colon, a value after it, and now
 			// another content token without a comma. This means something like
 			// `key: value nextkey` (missing comma).

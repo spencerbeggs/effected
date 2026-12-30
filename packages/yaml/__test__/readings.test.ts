@@ -31,3 +31,78 @@ describe("a quoted scalar of several lines", () => {
 		refused(['a: "x\r\ny"\r\n', 'a: "x\r\n\r\ny"\r\n', 'a: "x\n\ny"\n']);
 	});
 });
+
+describe("a plain scalar of several lines", () => {
+	it("goes on through a line that starts with an indicator", () => {
+		for (const line of [
+			"| y",
+			"> y",
+			"- y",
+			"? y",
+			"& y",
+			"&y",
+			"*y",
+			"!y",
+			"[y",
+			"{y}",
+			"]",
+			", y",
+			"'y'",
+			"'y' z",
+			'"y',
+			"%y",
+			"@y",
+			"`y",
+			":y",
+			"|",
+			"---",
+		]) {
+			reads([
+				[`a: x\n  ${line}\n`, { a: `x ${line}` }],
+				[`a: x\n  ${line}\n  z\nb: 1\n`, { a: `x ${line} z`, b: 1 }],
+				[`- x\n  ${line}\n- 1\n`, [`x ${line}`, 1]],
+				[`? x\n  ${line}\n: 1\n`, { [`x ${line}`]: 1 }],
+			]);
+		}
+		reads([
+			["x\n| y\n", "x | y"],
+			["x\n- y\n", "x - y"],
+			["x\n%y\n", "x %y"],
+			["a: x\n\n  | y\n", { a: "x\n| y" }],
+			["- - x\n  - y\n", [["x", "y"]]],
+			["a:\n  - x\n  - y\n", { a: ["x", "y"] }],
+		]);
+	});
+
+	it("goes on through such a line inside a flow collection", () => {
+		for (const line of ["| y", "- y", "? y", "&y", "*y", "!y", "'y'", '"y', "%y"]) {
+			reads([
+				[`[x\n ${line}]`, [`x ${line}`]],
+				[`{a: x\n ${line}}`, { a: `x ${line}` }],
+				[`{a: x\n ${line}, b: 1}`, { a: `x ${line}`, b: 1 }],
+			]);
+		}
+		reads([["{a: x\n  y, b: 1}", { a: "x y", b: 1 }]]);
+	});
+
+	it("ends at a comment, and at a key", () => {
+		refused([
+			"a: x\n  # c\n  | y\n",
+			"a: x\n  - y: 1\n",
+			"a: x\n  | y: 1\n",
+			"{a: x\n b: 1}",
+			"{a: b: c}",
+			"{a: x # c\n | y}",
+		]);
+		reads([["a\n - #b\n", "a -"]]);
+	});
+
+	it("ends at an entry of the collection around it, so an empty block scalar follows there", () => {
+		reads([
+			["k: v\n  - |\n \t\nz: 1\n", { k: "v - |", z: 1 }],
+			["k: v\n  - |\n\nz: 1\n", { k: "v - |", z: 1 }],
+			["k: v\n  |\n \t\nz: 1\n", { k: "v |", z: 1 }],
+			["k: v\nl: |\n\nz: 1\n", { k: "v", l: "", z: 1 }],
+		]);
+	});
+});

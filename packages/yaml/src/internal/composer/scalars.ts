@@ -123,6 +123,7 @@ export function getScalarStyle(node: CstNode): ScalarStyle {
 		const ch = node.source.trimStart()[0];
 		return ch === ">" ? "block-folded" : "block-literal";
 	}
+	if (node.continuation) return "plain";
 	const first = node.source[0];
 	if (first === "'") return "single-quoted";
 	if (first === '"') return "double-quoted";
@@ -438,42 +439,6 @@ export function collectMultilineKey(
 }
 
 /**
- * Extract the trimmed content of the line at `offset` in `text`.
- * Returns the trimmed text and the offset of the next line (or EOF).
- */
-function extractLineContent(text: string, offset: number): { lineText: string; lineEndOffset: number } {
-	// Find start of line
-	let lineStart = offset;
-	while (lineStart > 0 && text[lineStart - 1] !== "\n") {
-		lineStart--;
-	}
-	// Find end of line
-	let lineEnd = offset;
-	while (lineEnd < text.length && text[lineEnd] !== "\n" && text[lineEnd] !== "\r") {
-		lineEnd++;
-	}
-	return { lineText: trimWhite(text.slice(lineStart, lineEnd)), lineEndOffset: lineEnd };
-}
-
-/**
- * Skip all children whose offset falls on the same line as `lineOffset`.
- * Returns the index of the first child that is past the line end.
- */
-function skipChildrenOnLine(children: readonly CstNode[], startIdx: number, lineEndOffset: number): number {
-	let idx = startIdx;
-	while (idx < children.length) {
-		const c = children[idx];
-		if (!c) break;
-		// Children that start at or before the line end belong to this line.
-		// But newlines at the line end separate lines — stop before the newline.
-		if (c.type === "newline" && c.offset >= lineEndOffset) break;
-		if (c.offset > lineEndOffset) break;
-		idx++;
-	}
-	return idx;
-}
-
-/**
  * Collect a multi-line plain scalar from consecutive CST children.
  * Starting from a plain flow-scalar at `startIdx`, look ahead through
  * newlines and whitespace for more plain flow-scalars that continue the
@@ -484,11 +449,6 @@ function skipChildrenOnLine(children: readonly CstNode[], startIdx: number, line
  * - Be a plain flow-scalar (not quoted)
  * - NOT be followed by a value-sep (`:`) — that makes it a mapping key
  * - Be separated from the previous scalar only by newlines/whitespace
- *
- * When the lexer mis-tokenizes continuation line content as anchors, tags,
- * aliases, directives, or block-seq entries, this function detects such
- * lines and extracts the raw source text as continuation parts (3MYT, FBC9,
- * XLQ9, AB8U).
  *
  * `endOffset` is the source end of the last consumed fragment, so callers
  * can span the composed scalar node across the whole folded value (the
@@ -525,8 +485,6 @@ export function collectMultilinePlainScalar(
 	let endOffset = first.offset + first.length;
 	let emptyLines = 0;
 	let idx = startIdx + 1;
-	// Track whether we've seen a newline since the last content (for continuation detection)
-	let sawNewline = false;
 
 	while (idx < children.length) {
 		const child = children[idx];
@@ -534,7 +492,6 @@ export function collectMultilinePlainScalar(
 
 		if (child.type === "newline") {
 			emptyLines++;
-			sawNewline = true;
 			idx++;
 			continue;
 		}
@@ -575,55 +532,8 @@ export function collectMultilinePlainScalar(
 			parts.push(trimWhite(child.source));
 			endOffset = child.offset + child.length;
 			emptyLines = 0;
-			sawNewline = false;
 			idx++;
 			continue;
-		}
-
-		// Non-scalar node (anchor, tag, alias, directive, block-seq, etc.)
-		// On a continuation line, these may be mis-tokenized plain scalar text.
-		// Check if the raw source line is indented (indicating continuation).
-		// Directive nodes (e.g., %YAML 1.2) inside document content are always
-		// continuations since real directives only appear before `---` (XLQ9).
-		// Exclude flow-scalar and block-scalar nodes — the lexer correctly
-		// identifies these (e.g., quoted scalars like '' should not be merged
-		// as plain scalar continuation text).
-		if (sawNewline && sourceText && child.type !== "flow-scalar" && child.type !== "block-scalar") {
-			const childCol = lineCol(sourceText, child.offset).column;
-			const isDirectiveContinuation = child.type === "directive";
-			// Apply minContinuationColumn check for non-directive nodes — when
-			// the caller specifies an implicit-mapping continuation indent,
-			// nodes shallower than that aren't continuations and shouldn't
-			// be absorbed (ZVH3: `key: value\n - item1` — the nested block-seq
-			// at col 1 isn't a continuation of the value at col 7+).
-			if (minContinuationColumn !== undefined && !isDirectiveContinuation && childCol < minContinuationColumn) {
-				break;
-			}
-			// Continuation lines must be indented (column > 0), or be directives
-			if (childCol > 0 || isDirectiveContinuation) {
-				const { lineText, lineEndOffset } = extractLineContent(sourceText, child.offset);
-				if (lineText.length > 0) {
-					// Merge empty lines
-					if (emptyLines > 1) {
-						for (let e = 0; e < emptyLines - 1; e++) {
-							parts.push("");
-						}
-					}
-					parts.push(lineText);
-					// The span end is the last non-whitespace character of the
-					// absorbed line, not the raw line end.
-					let contentEnd = lineEndOffset;
-					while (contentEnd > 0 && (sourceText[contentEnd - 1] === " " || sourceText[contentEnd - 1] === "\t")) {
-						contentEnd--;
-					}
-					endOffset = contentEnd;
-					emptyLines = 0;
-					sawNewline = false;
-					// Skip all children on this line
-					idx = skipChildrenOnLine(children, idx, lineEndOffset);
-					continue;
-				}
-			}
 		}
 
 		// Any other node type — stop merging

@@ -36,6 +36,8 @@ export interface YamlScanner {
 	getTokenColumn(): number;
 	/** The column the body of the current block scalar token starts at, or `undefined`. */
 	getTokenContentIndent(): number | undefined;
+	/** Whether the current token goes on with a plain scalar of an earlier line. */
+	isTokenContinuation(): boolean;
 	/** Return the current scanner position (next character to be scanned). */
 	getPosition(): number;
 	/**
@@ -87,7 +89,12 @@ export function createScanner(source: string): YamlScanner {
 	 * The latest `-`, `?` or `:` of the current document outside a flow
 	 * collection: what a block scalar is the content of.
 	 */
-	let blockIndicator: { readonly offset: number; readonly column: number } | undefined;
+	let blockIndicator: { readonly offset: number; readonly column: number; parentColumn?: number } | undefined;
+	/**
+	 * Set while nothing but white space and line breaks has come after a plain
+	 * scalar, which can go on in the next line.
+	 */
+	let afterPlainScalar = false;
 	/** Buffer of tokens to emit before scanning the next real token. */
 	const pending: YamlToken[] = [];
 	/** Mutable holder for the most recently produced token, set by the public {@link scan} method. */
@@ -421,6 +428,7 @@ export function createScanner(source: string): YamlScanner {
 			end--;
 		}
 
+		afterPlainScalar = true;
 		const value = text.slice(start, end);
 		return makeToken("scalar", value, start, sLine, sCol);
 	}
@@ -663,11 +671,23 @@ export function createScanner(source: string): YamlScanner {
 		return spaces <= parentIndent;
 	}
 
-	/** The column of the collection a block scalar stands in, and -1 for the root of a document. */
-	function blockScalarParentColumn(): number {
+	/** The column of the collection a scalar stands in, and -1 for the root of a document. */
+	function scalarParentColumn(): number {
 		if (blockIndicator === undefined) return -1;
 		const { offset, column } = blockIndicator;
-		return text[offset] === ":" ? keyColumn(text, offset) : column;
+		blockIndicator.parentColumn ??= text[offset] === ":" ? keyColumn(text, offset) : column;
+		return blockIndicator.parentColumn;
+	}
+
+	/**
+	 * Whether the text here, the first on its line, goes on with the plain scalar
+	 * of an earlier line. An indicator that could not start a plain scalar can
+	 * stand inside one (YAML 1.2 §7.3.3), so `a: x` and `  | y` is `x | y`.
+	 */
+	function continuesPlainScalar(): boolean {
+		if (lineIndentLocked) return false;
+		if (peek() === ":" && (isWhitespace(peek(1)) || isNewline(peek(1)) || peek(1) === "")) return false;
+		return flowDepth > 0 ? !isFlowIndicator(peek()) : col > scalarParentColumn();
 	}
 
 	function scanBlockScalar(): YamlToken {
@@ -738,7 +758,7 @@ export function createScanner(source: string): YamlScanner {
 		// n+m, and without one the first line with content does. That line has to
 		// be deeper than n; one that is not ends the scalar, which then has no body
 		// but the blank lines above. A line of only tabs at n is a body by itself.
-		const parentIndent = blockScalarParentColumn();
+		const parentIndent = scalarParentColumn();
 		let contentIndent = Math.max(parentIndent, 0) + explicitIndent;
 		let foundContent = explicitIndent > 0;
 		let onlyTabs = false;
@@ -1100,6 +1120,8 @@ export function createScanner(source: string): YamlScanner {
 
 		// Clear the empty block scalar flag once we reach non-whitespace content.
 		afterEmptyBlockScalar = false;
+		const prevWasPlain = afterPlainScalar;
+		afterPlainScalar = false;
 
 		// Comment: YAML 1.2 §6.6 requires # to be preceded by whitespace
 		// (or be at the start of a line) to be a valid comment indicator.
@@ -1133,6 +1155,8 @@ export function createScanner(source: string): YamlScanner {
 			const marker = scanDocumentStartOrEnd();
 			if (marker) return marker;
 		}
+
+		if (prevWasPlain && continuesPlainScalar()) return { ...scanPlainScalar(), continuation: true };
 
 		// Directive (only at column 0 outside flow context)
 		if (ch === "%" && col === 0 && flowDepth === 0) {
@@ -1443,6 +1467,9 @@ export function createScanner(source: string): YamlScanner {
 		getTokenContentIndent(): number | undefined {
 			return state.currentToken?.contentIndent;
 		},
+		isTokenContinuation(): boolean {
+			return state.currentToken?.continuation === true;
+		},
 		getPosition(): number {
 			return pos;
 		},
@@ -1469,6 +1496,7 @@ export function createScanner(source: string): YamlScanner {
 			pending.length = 0;
 			blockIndicator = undefined;
 			afterEmptyBlockScalar = false;
+			afterPlainScalar = false;
 			afterQuotedScalar = false;
 			afterFlowCollectionEnd = false;
 			inDocumentPrefix = pos === 0;
@@ -1501,6 +1529,7 @@ export function lexAll(text: string): ReadonlyArray<YamlToken> {
 			line: scanner.getTokenLine(),
 			column: scanner.getTokenColumn(),
 			...(contentIndent === undefined ? {} : { contentIndent }),
+			...(scanner.isTokenContinuation() ? { continuation: true } : {}),
 		});
 		kind = scanner.scan();
 	}
