@@ -73,10 +73,15 @@ export function sortedByKey(root: YamlNode, above?: string): YamlNode {
 	return sorted(root, true);
 }
 
-/** The references of the tree in the order of the text, or `undefined` when it is nested deeper than the writer goes. */
+/**
+ * The references of the tree in the order of the text, or `undefined` for one
+ * that is not to be sorted: nested deeper than the writer goes, or with an
+ * alias inside the collection it names, which may read at one place alone.
+ */
 function referencesOf(root: YamlNode): ReadonlyArray<Reference> | undefined {
 	const references: Reference[] = [];
 	const current = new Map<string, Anchor>();
+	const open = new Set<Anchor>();
 	const visit = (node: YamlNode, depth: number): boolean => {
 		if (depth > MAX_NESTING_DEPTH) return false;
 		if (node instanceof YamlAlias) {
@@ -84,16 +89,21 @@ function referencesOf(root: YamlNode): ReadonlyArray<Reference> | undefined {
 			const anchor = current.get(name);
 			if (anchor !== undefined) anchor.uses++;
 			references.push({ name, anchor, defines: false });
-			return true;
+			return anchor === undefined || !open.has(anchor);
 		}
-		if (node.anchor !== undefined) {
-			const anchor: Anchor = { name: node.anchor, uses: 0 };
+		const anchor: Anchor | undefined = node.anchor === undefined ? undefined : { name: node.anchor, uses: 0 };
+		if (anchor !== undefined) {
 			current.set(anchor.name, anchor);
 			references.push({ name: anchor.name, anchor, defines: true });
+			open.add(anchor);
 		}
-		if (node instanceof YamlSeq) return node.items.every((item) => visit(item, depth + 1));
-		if (!(node instanceof YamlMap)) return true;
-		return node.items.every(({ key, value }) => visit(key, depth + 1) && (value === null || visit(value, depth + 1)));
+		const sortable =
+			node instanceof YamlScalar ||
+			(node instanceof YamlSeq
+				? node.items.every((item) => visit(item, depth + 1))
+				: node.items.every(({ key, value }) => visit(key, depth + 1) && (value === null || visit(value, depth + 1))));
+		if (anchor !== undefined) open.delete(anchor);
+		return sortable;
 	};
 	return visit(root, 0) ? references : undefined;
 }

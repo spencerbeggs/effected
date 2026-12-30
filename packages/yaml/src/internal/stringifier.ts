@@ -1294,6 +1294,13 @@ function textKind(node: YamlNode, nodeLines: ReadonlyArray<string>): "block" | "
 	return first === "|" || first === ">" ? "block" : first === "'" || first === '"' ? "quoted" : undefined;
 }
 
+/** Whether nothing is written behind the colon of an entry with this value: no text, and no comment of its own. */
+function writesNothing(value: YamlNode | null, ctx: StringifyContext, depth: number): boolean {
+	if (value === null) return true;
+	if (!(value instanceof YamlScalar) || value.comment !== undefined || value.commentBefore !== undefined) return false;
+	return stringifyNodeLines(value, ctx, depth)[0] === "";
+}
+
 /** True for a collection with entries that is written in block style. */
 function isBlockWritten(node: YamlNode, ctx: StringifyContext): node is YamlMap | YamlSeq {
 	return (
@@ -1510,8 +1517,10 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			const firstIsMetaOnly =
 				firstTokens.length > 0 && firstTokens.every((t) => t.startsWith("&") || t.startsWith("!"));
 			const contPad = firstIsMetaOnly && pair.key instanceof YamlSeq ? "" : COMPACT_PAD;
-			pushNode(lines, "? ", key, keyLines, contPad, pair.value === null ? undefined : keyBehind);
-			const ofColon = pair.value === null ? joinOptional(keyBehind, behindColon) : behindColon;
+			// With no value the comment of the key stands behind the colon.
+			const bareColon = writesNothing(pair.value, ctx, depth + 1);
+			pushNode(lines, "? ", key, keyLines, contPad, bareColon ? undefined : keyBehind);
+			const ofColon = bareColon ? joinOptional(keyBehind, behindColon) : behindColon;
 			pushExplicitValue(lines, pair.value, ofColon, ctx, depth, pad);
 			continue;
 		}

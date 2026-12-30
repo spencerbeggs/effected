@@ -514,7 +514,9 @@ function headerComment(text: string, root: YamlNode): string | undefined {
 /** Put the header comment on the root when the edit took away the node that held it. */
 function keepHeaderComment(text: string, before: YamlNode, after: YamlNode): YamlNode {
 	const next = firstEntryNode(after);
-	if (after.commentBefore !== undefined || (next !== undefined && next === firstEntryNode(before))) return after;
+	// The edit may have rebuilt that node, which then has its place in the text. A node it wrote has none.
+	const holds = next !== undefined && next.offset === firstEntryNode(before)?.offset;
+	if (after.commentBefore !== undefined || holds) return after;
 	const header = headerComment(text, before);
 	if (header === undefined) return after;
 	// The next entry brings its own blank line.

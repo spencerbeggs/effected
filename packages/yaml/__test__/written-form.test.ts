@@ -311,6 +311,7 @@ describe("comments that stand below one another", () => {
 
 	it("keep their order behind an empty key and its empty value", () => {
 		assertFormats("? { # a\n}\n: # b\n?", "{}: # a\n# b\n:\n");
+		assertFormats("? [ # a\n []] # b\n:\n?", "? [\n    # a\n    []\n  ]\n: # b\n:\n");
 	});
 });
 
@@ -452,6 +453,10 @@ describe("sorted keys", () => {
 		assertSorts("- &x 0\n- b: 1\n  a: *x\n", "- &x 0\n- a: *x\n  b: 1\n");
 		// The inner mapping is sorted where the outer one cannot be.
 		assertSorts("r: &x 0\nq:\n  b: &x 1\n  a: 2\np: *x\n", "r: &x 0\nq:\n  a: 2\n  b: &x 1\np: *x\n");
+	});
+
+	it("leave a text alone where an alias stands inside what it names", () => {
+		assertFormats("b: &n\n? &n\n  : *n\n", "b: &n\n? &n\n  : *n\n:\n", { sortKeys: true });
 	});
 
 	it("keep the order of two keys that are one string", () => {

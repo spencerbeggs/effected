@@ -139,6 +139,9 @@ describe("giving a list item another value keeps what is written about its place
 		// The value of a key: the comment on the line of the key.
 		["a: !t # c\nb: 1\n", ["a"], { z: 1 }, "a: # c\n  z: 1\nb: 1\n"],
 		["a: # c\nb: 1\n", ["a"], { z: 1 }, "a: # c\n  z: 1\nb: 1\n"],
+		// The header above the first key, once.
+		["# h\nz: &x # c\n", ["z"], "new", "# h\nz: # c\n  new\n"],
+		["# h\n\nz: !t # c\nb: 1\n", ["z"], [1], "# h\n\nz: # c\n- 1\nb: 1\n"],
 	];
 	for (const [text, path, value, expected] of cases) {
 		it(`${JSON.stringify(text)} at ${JSON.stringify(path)}`, () =>
