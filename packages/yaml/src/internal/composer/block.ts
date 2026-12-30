@@ -559,7 +559,9 @@ export function flattenBlockMapChildren(
 					? lastKeyColumn + 1
 					: opensOnValueSep
 						? lineCol(state.text, lastValueSepOffset).column + 1
-						: undefined;
+						: pendingExplicitKeyCol >= 0
+							? pendingExplicitKeyCol + 1
+							: undefined;
 				const { value, nextIdx, partsCount, endOffset } = collectMultilinePlainScalar(
 					children,
 					i,

@@ -239,6 +239,26 @@ describe("a quoted key of several lines behind a question mark", () => {
 	});
 });
 
+describe("an explicit key of several lines", () => {
+	it("goes on only on lines deeper than its question mark", () => {
+		refused([
+			"? a\nb\n",
+			"? a\n b\nc\n",
+			"? a\n &x\nb\n",
+			"- ? a\n  b\n",
+			"? &x a\nb\n: 1\n",
+			"? a\n%b\n",
+			"? a\nb\n: 1\n",
+		]);
+		reads([
+			["? a\n b\n", { "a b": null }],
+			["? a\n b\n  - c\n: 1\n", { "a b - c": 1 }],
+			["- ? a\n   b\n  : 1\n", [{ "a b": 1 }]],
+			["? a\nb: 1\n", { a: null, b: 1 }],
+		]);
+	});
+});
+
 describe("behind the end of a document", () => {
 	it("content that opens no node is refused", () => {
 		refused(["a\n...\n}\n", "a\n... ]\n", "...\n}\n", "a\n...\n|0\n", "... |x\n", "a\n...\n>x\n", "a\n...\n# c\n|x\n"]);
