@@ -949,6 +949,19 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 		// Stop at next sequence entry at same or lower indent
 		if (token.kind === "block-seq-entry" && token.column <= seqIndent) break;
 
+		// Between the parent's column and that of the first key no line of this mapping can open.
+		if (
+			token.column > seqIndent &&
+			token.column < entryIndent &&
+			!isTrivia(token) &&
+			token.length > 0 &&
+			opensLine(state)
+		) {
+			advance(state);
+			children.push(makeLeafNode("error", token, state.text));
+			continue;
+		}
+
 		// Stop at an explicit-key indicator (`?`) at or below the parent
 		// indent — it introduces the parent mapping's next entry.
 		if (token.kind === "block-map-key") {

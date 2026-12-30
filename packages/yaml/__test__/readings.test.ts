@@ -13,8 +13,16 @@ const reads = (cases: ReadonlyArray<readonly [text: string, ...documents: Readon
 	}
 };
 
+/** Refused for the text itself, not only for a key that a plain value has no place for. */
 const refused = (texts: ReadonlyArray<string>): void => {
-	for (const text of texts) assert.isTrue(Result.isFailure(Yaml.parseAllResult(text)), JSON.stringify(text));
+	for (const text of texts) {
+		const result = Yaml.parseAllResult(text);
+		const codes = Result.isFailure(result) ? result.failure.diagnostics.map((diagnostic) => diagnostic.code) : [];
+		assert.isTrue(
+			codes.some((code) => code !== "CollectionKey"),
+			JSON.stringify(text),
+		);
+	}
 };
 
 describe("a quoted scalar of several lines", () => {
@@ -337,6 +345,42 @@ describe("content after an entry of a block sequence", () => {
 			["- - q\n- r\n", [["q"], "r"]],
 			["- !!seq\n  - q\n- &x\n  a: 1\n", [["q"], { a: 1 }]],
 			["-\n  - |\n    foo\n-\n  b\n", [["foo\n"], "b"]],
+		]);
+	});
+});
+
+describe("an entry left of its block mapping", () => {
+	it("is refused", () => {
+		refused([
+			"- a: x\n b: 1\n",
+			"- a: x\n  b: 1\n c: 2\n",
+			"- a: x\n\n b: 1\n",
+			"-  a: x\n  b: 1\n",
+			"- a:\n    x: 1\n b: 1\n",
+			"- - a: x\n   b: 1\n",
+			"- ? a\n b: 1\n",
+			"- ? a\n : 1\n",
+			"- a: x\n ? b\n",
+			"- &x a: x\n b: 1\n",
+			"- !!map\n  a: x\n b: 1\n",
+			"- 'a': x\n 'b': 1\n",
+			"- a: x\n y\n",
+			"- a:\n x\n",
+			"- a: x\n [b]\n",
+			"k:\n  - a: x\n   b: 1\n",
+			"- a: x\r\n b: 1\r\n",
+		]);
+	});
+
+	it("is read at the column of the first key, or of its properties", () => {
+		reads([
+			["- a: x\n  b: 1\n", [{ a: "x", b: 1 }]],
+			["- &x a: x\n  b: 1\n", [{ a: "x", b: 1 }]],
+			["-  a: x\n   b: 1\n", [{ a: "x", b: 1 }]],
+			["- ? a\n  : 1\n  b: 2\n", [{ a: 1, b: 2 }]],
+			["- a:\n  - 1\n  b: 1\n", [{ a: [1], b: 1 }]],
+			["k:\n  - a: x\nb: 1\n", { k: [{ a: "x" }], b: 1 }],
+			["- a: x\n # c\n  b: 1\n", [{ a: "x", b: 1 }]],
 		]);
 	});
 });
