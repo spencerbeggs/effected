@@ -590,8 +590,9 @@ export function hasValueSepAfterInList(children: readonly CstNode[], startIdx: n
 /**
  * Check if the next non-trivia child is a block-map (indicating that the
  * preceding scalar is the first key of a nested implicit mapping). Returns
- * false if a sibling `:` value-sep is encountered first, since that means
- * the scalar is a key at the current level (not a nested mapping start).
+ * false if an indicator comes first: with a `:` the scalar is a key at the
+ * current level, and a `-` or a `?` opens another entry, which the mapping
+ * belongs to.
  */
 export function hasBlockMapAfterInList(children: readonly CstNode[], startIdx: number): boolean {
 	for (let j = startIdx; j < children.length; j++) {
@@ -599,7 +600,7 @@ export function hasBlockMapAfterInList(children: readonly CstNode[], startIdx: n
 		if (!c) continue;
 		if (c.type === "newline" || c.type === "comment") continue;
 		if (c.type === "whitespace") {
-			if (c.source === ":") return false;
+			if (c.source.trim() !== "") return false;
 			continue;
 		}
 		return c.type === "block-map";
