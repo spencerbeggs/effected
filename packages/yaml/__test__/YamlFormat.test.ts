@@ -35,8 +35,8 @@ describe("a key of several lines", () => {
 	});
 });
 
-describe("a mapping with a property as a key", () => {
-	it("is indented behind the question mark", () => {
+describe("a collection with a property as a key", () => {
+	it("is written behind the question mark, a list at its column", () => {
 		// No plain value holds such a key, so the text is held to itself in place of its value.
 		for (const [text, written] of [
 			["? &x\n  a: 1\n: c\n", "? &x\n  a: 1\n: c\n"],
@@ -46,6 +46,8 @@ describe("a mapping with a property as a key", () => {
 			["? !\n []: 1\n", "? !\n  []: 1\n:\n"],
 			["- ? &x !\n    &y a:\n      b: 1\n  : c\n", "- ? &x !\n    &y a:\n      b: 1\n  : c\n"],
 			["? &x\n  - 1\n: c\n", "? &x\n- 1\n: c\n"],
+			["k:\n  - 1\n? &x\n  - 2\n: 3\n", "k:\n- 1\n? &x\n- 2\n: 3\n"],
+			["- k:\n    - 1\n  ? !\n    - 2\n  : 3\n", "- k:\n  - 1\n  ? !\n  - 2\n  : 3\n"],
 		] as const) {
 			assert.strictEqual(YamlFormat.formatToString(text), written, JSON.stringify(text));
 			assert.strictEqual(YamlFormat.formatToString(written), written, JSON.stringify(text));

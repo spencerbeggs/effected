@@ -732,6 +732,99 @@ describe("an empty key with a property that opens a mapping on the line of an in
 	});
 });
 
+describe("a list at the column of its question mark", () => {
+	// A list may stand at the column of its indicator (YAML 1.2.2 productions 189 and 201), below any other list there.
+	it("is the key behind an entry that holds a list at that column", () => {
+		const rows: ReadonlyArray<readonly [text: string, entries: ReadonlyArray<readonly [unknown, unknown]>]> = [
+			[
+				"k:\n- 1\n?\n- 2\n: 3\n",
+				[
+					["k", [1]],
+					[[2], 3],
+				],
+			],
+			[
+				"k:\n- 1\n? &x !!seq\n- 2\n- 3\n: 4\nb: 5\n",
+				[
+					["k", [1]],
+					[[2, 3], 4],
+					["b", 5],
+				],
+			],
+			[
+				"k:\n- 1\n? # c\n\n- 2\n:\n- 3\n?\n- 4\n",
+				[
+					["k", [1]],
+					[[2], [3]],
+					[[4], undefined],
+				],
+			],
+			[
+				"? &y\n- 1\n? &x\n- 2\n",
+				[
+					[[1], undefined],
+					[[2], undefined],
+				],
+			],
+			[
+				":\n-\n?\n-",
+				[
+					[null, [null]],
+					[[null], undefined],
+				],
+			],
+			[
+				"k:\n- 1\n?\n- a: 1\n  b: 2\n- - 3\n: 4\n",
+				[
+					["k", [1]],
+					[[{ a: 1, b: 2 }, [3]], 4],
+				],
+			],
+		];
+		for (const [text, pairs] of rows) {
+			const { contents } = Result.getOrThrow(YamlDocument.parseResult(text));
+			assert.deepStrictEqual(entries(contents), pairs, JSON.stringify(text));
+		}
+	});
+
+	it("is the key in a mapping inside another collection as well", () => {
+		const nested = (text: string): unknown => {
+			const { contents } = Result.getOrThrow(YamlDocument.parseResult(text));
+			if (contents instanceof YamlNode.YamlSeq) return contents.items[0];
+			return contents instanceof YamlNode.YamlMap ? (contents.items[0]?.value ?? contents.items[0]?.key) : undefined;
+		};
+		for (const text of [
+			"- k:\n  - 1\n  ?\n  - 2\n  : 3\n",
+			"- ? j\n  : 0\n  k:\n  - 1\n  ? &x\n  - 2\n  : 3\n",
+			"a:\n  k:\n  - 1\n  ? !!seq\n  # c\n  - 2\n  : 3\nb: 1\n",
+			"? k:\n  - 1\n  ?\n  - 2\n  : 3\n",
+		]) {
+			const pairs = entries(nested(text));
+			assert.deepStrictEqual(
+				pairs.slice(-2),
+				[
+					["k", [1]],
+					[[2], 3],
+				],
+				JSON.stringify(text),
+			);
+		}
+	});
+
+	it("is refused behind a key, on its line and left of it", () => {
+		for (const text of [
+			"k:\n- 1\n? a\n- 2\n",
+			"k:\n- 1\n? &x a\n- 2\n",
+			"k:\n- 1\n? - 1\n- 2\n",
+			"k:\n- 1\n? &x - 2\n",
+			"  k:\n  - 1\n  ?\n- 2\n",
+			"- k:\n  - 1\n  ? a\n  - 2\n",
+		]) {
+			assert.isTrue(Result.isFailure(YamlDocument.parseResult(text)), JSON.stringify(text));
+		}
+	});
+});
+
 describe("a document end marker with no document in front of it", () => {
 	// A document has a `---` or content of its own (YAML 1.2.2 productions 207 to 211), so the marker ends nothing there.
 	const all = (text: string): unknown => {

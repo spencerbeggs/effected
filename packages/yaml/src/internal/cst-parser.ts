@@ -330,15 +330,15 @@ function isBlockScalarToken(state: ParserState, index = state.pos): boolean {
 }
 
 /**
- * Check if the last non-trivia child in a CST node list is a value separator
- * (`:`) with no subsequent value content. This indicates the next block
- * structure should be consumed as the mapping value, not ejected as a sibling.
+ * Check if the last non-trivia child in a CST node list is a `?` or a `:`
+ * with no subsequent content. This indicates the next block structure should be
+ * consumed as the key or the value of the entry, not ejected as a sibling.
  */
-function lastNonTriviaIsValueSep(children: readonly CstNode[]): boolean {
+function endsInIndicator(children: readonly CstNode[]): boolean {
 	for (let i = children.length - 1; i >= 0; i--) {
 		const c = children[i];
 		if (!c) continue;
-		if (c.type === "whitespace" && c.source === ":") return true;
+		if (c.type === "whitespace" && (c.source === ":" || c.source === "?")) return true;
 		if (c.type === "newline" || c.type === "comment") continue;
 		if (c.type === "whitespace") continue;
 		// Anchors and tags are metadata that attach to the next value —
@@ -479,7 +479,7 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 		// M5DY: `? - a`). The lexer emits block-seq-start at lineIndent
 		// which can be <= the mapping indent in this case.
 		if (token.kind === "block-seq-start" && token.column <= indent && children.length > 0) {
-			if (!lastNonTriviaIsValueSep(children) && !sawExplicitKey) break;
+			if (!endsInIndicator(children) && !sawExplicitKey) break;
 			// A sequence may sit at its key's column, never left of it.
 			if (findFirstSeqEntryColumn(state, token.column) < indent) break;
 		}
@@ -571,10 +571,10 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 		}
 
 		if (token.kind === "block-seq-entry") {
-			// Compact block sequence as mapping value: when a seq entry appears
-			// at the same indent as the mapping and the last non-trivia was a
-			// value separator ":", this sequence is the value of the current key.
-			if (token.column === indent && lastNonTriviaIsValueSep(children)) {
+			// A sequence at the indent of the mapping. The lexer marks the first one
+			// at a column alone, so a later one is told by the ":" or the "?" with
+			// nothing behind it, whose value or key it is.
+			if (token.column === indent && endsInIndicator(children)) {
 				children.push(parseBlockSequence(state, indent));
 				continue;
 			}
@@ -1027,13 +1027,13 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 			children.push(parseBlockSequence(state, token.column));
 			continue;
 		}
-		// The value of a later key, at the column of the keys. The lexer opened
+		// The key or the value of a later entry, at the column of the keys. The lexer opened
 		// that column for the first such sequence and marks none after it.
 		if (
 			token.kind === "block-seq-entry" &&
 			token.column === entryIndent &&
 			opensLine(state) &&
-			lastNonTriviaIsValueSep(children)
+			endsInIndicator(children)
 		) {
 			children.push(parseBlockSequence(state, token.column));
 			continue;
