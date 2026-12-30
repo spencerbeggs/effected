@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/internal/composer/comments.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:56:52Z
+  at: 2026-12-30T07:12:19Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:07.272Z
@@ -18,7 +18,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 268a0932359639fa
+    body: 8706a864edb45e9c
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -49,6 +49,13 @@ than dropping it. And the fields live on the key and value nodes, not on
 it is `key` and `value`, nothing else. `YamlDocument.YamlDocument` uses the
 same two names as the node classes: `commentBefore` is the leading header block, and
 `comment` the trailing one.
+
+`YamlMap` and `YamlSeq` carry a fourth, `commentAfter`: the comment behind the
+closing bracket of a flow collection that spans two or more lines. Its
+`comment` is the run above that bracket, inside, and one field for both
+places loses which of them a comment stood at — the writer then moved the
+one behind the bracket inside. A flow collection on one line has no inner
+run, so the comment behind it stays its `comment`.
 
 **Two node slots per entry rather than one pair slot is the whole point.** A
 key-line comment and a value's trailing comment become different fields on

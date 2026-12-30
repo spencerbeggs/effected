@@ -7,6 +7,7 @@
 // formatting with support for block/flow styles, scalar quoting rules, and
 // round-trip preservation of AST node styles.
 
+import { joinComments } from "./composer/comments.js";
 import { MAX_NESTING_DEPTH } from "./composer/state.js";
 import type { YamlStringifyStageErrorCode } from "./diagnostics.js";
 import {
@@ -913,58 +914,20 @@ function normalizeTag(tag: string, tagMap: Map<string, string>): string {
  * Recursively normalizes tags on all AST nodes using document directives.
  */
 function normalizeNodeTags(node: YamlNode, tagMap: Map<string, string>): YamlNode {
-	if (node instanceof YamlScalar) {
-		return new YamlScalar({
-			value: node.value,
-			style: node.style,
-			...(node.tag ? { tag: normalizeTag(node.tag, tagMap) } : {}),
-			...(node.anchor !== undefined ? { anchor: node.anchor } : {}),
-			...(node.commentBefore !== undefined ? { commentBefore: node.commentBefore } : {}),
-			...(node.comment !== undefined ? { comment: node.comment } : {}),
-			...(node.spaceBefore !== undefined ? { spaceBefore: node.spaceBefore } : {}),
-			...(node.chomp !== undefined ? { chomp: node.chomp } : {}),
-			...(node.blockIndent !== undefined ? { blockIndent: node.blockIndent } : {}),
-			...(node.raw !== undefined ? { raw: node.raw } : {}),
-			...(node.sourceMultiline !== undefined ? { sourceMultiline: node.sourceMultiline } : {}),
-			offset: node.offset,
-			length: node.length,
-		});
-	}
+	if (node instanceof YamlAlias) return node;
+	const tag = node.tag ? { tag: normalizeTag(node.tag, tagMap) } : {};
+	if (node instanceof YamlScalar) return new YamlScalar({ ...node, ...tag });
 	if (node instanceof YamlMap) {
-		return new YamlMap({
-			items: node.items.map(
-				(pair) =>
-					new YamlPair({
-						key: normalizeNodeTags(pair.key, tagMap),
-						value: pair.value ? normalizeNodeTags(pair.value, tagMap) : null,
-					}),
-			),
-			style: node.style,
-			...(node.tag ? { tag: normalizeTag(node.tag, tagMap) } : {}),
-			...(node.anchor !== undefined ? { anchor: node.anchor } : {}),
-			...(node.commentBefore !== undefined ? { commentBefore: node.commentBefore } : {}),
-			...(node.comment !== undefined ? { comment: node.comment } : {}),
-			...(node.spaceBefore !== undefined ? { spaceBefore: node.spaceBefore } : {}),
-			...(node.sourceMultiline !== undefined ? { sourceMultiline: node.sourceMultiline } : {}),
-			offset: node.offset,
-			length: node.length,
-		});
+		const items = node.items.map(
+			(pair) =>
+				new YamlPair({
+					key: normalizeNodeTags(pair.key, tagMap),
+					value: pair.value ? normalizeNodeTags(pair.value, tagMap) : null,
+				}),
+		);
+		return new YamlMap({ ...node, items, ...tag });
 	}
-	if (node instanceof YamlSeq) {
-		return new YamlSeq({
-			items: node.items.map((item) => normalizeNodeTags(item, tagMap)),
-			style: node.style,
-			...(node.tag ? { tag: normalizeTag(node.tag, tagMap) } : {}),
-			...(node.anchor !== undefined ? { anchor: node.anchor } : {}),
-			...(node.commentBefore !== undefined ? { commentBefore: node.commentBefore } : {}),
-			...(node.comment !== undefined ? { comment: node.comment } : {}),
-			...(node.spaceBefore !== undefined ? { spaceBefore: node.spaceBefore } : {}),
-			...(node.sourceMultiline !== undefined ? { sourceMultiline: node.sourceMultiline } : {}),
-			offset: node.offset,
-			length: node.length,
-		});
-	}
-	return node;
+	return new YamlSeq({ ...node, items: node.items.map((item) => normalizeNodeTags(item, tagMap)), ...tag });
 }
 
 // ---------------------------------------------------------------------------
@@ -1223,7 +1186,10 @@ function rendersAcrossLines(node: YamlNode, ctx: StringifyContext): boolean {
 /** True when a comment is written between the brackets of the flow collection `node`, at any depth. */
 function holdsComment(node: YamlNode): boolean {
 	const commented = (inner: YamlNode): boolean =>
-		inner.commentBefore !== undefined || inner.comment !== undefined || holdsComment(inner);
+		inner.commentBefore !== undefined ||
+		inner.comment !== undefined ||
+		commentAfterOf(inner) !== undefined ||
+		holdsComment(inner);
 	if (node instanceof YamlMap) {
 		return node.items.some((pair) => commented(pair.key) || (pair.value !== null && commented(pair.value)));
 	}
@@ -1235,7 +1201,15 @@ function holdsComment(node: YamlNode): boolean {
  * its last entry, so there is none left for its holder: every comment is written once.
  */
 function commentBehind(node: YamlNode, ctx: StringifyContext): string | undefined {
-	return ctx.forceDefaultStyles || rendersAcrossLines(node, ctx) ? undefined : node.comment;
+	if (ctx.forceDefaultStyles) return undefined;
+	const after = commentAfterOf(node);
+	if (node.comment === undefined || rendersAcrossLines(node, ctx)) return after;
+	return after === undefined ? node.comment : joinComments(node.comment, after);
+}
+
+/** The comment behind the closing bracket of a flow collection of several lines. */
+function commentAfterOf(node: YamlNode): string | undefined {
+	return node instanceof YamlMap || node instanceof YamlSeq ? node.commentAfter : undefined;
 }
 
 /** Write a comment block below `lines`, behind `pad`. */

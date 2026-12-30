@@ -16,6 +16,7 @@ import {
 	isOwnLineAt,
 	joinComments,
 	rawCommentText,
+	withCommentBehind,
 	withCommentFields,
 } from "./comments.js";
 import { PendingProperties } from "./properties.js";
@@ -586,7 +587,7 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 					const ownLine = si.offset === undefined ? true : isOwnLineAt(state.text, si.offset);
 					if (!ownLine && pushedIdx >= 0) {
 						const prev = items[pushedIdx];
-						if (prev) items[pushedIdx] = withCommentFields(prev, { comment: cText });
+						if (prev) items[pushedIdx] = withCommentBehind(prev, cText, state.text);
 					} else {
 						acceptOwnLineComment(cText, si.offset ?? -1);
 					}

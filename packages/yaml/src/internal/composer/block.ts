@@ -15,10 +15,12 @@ import {
 	blankAboveIsKeepChompContent,
 	hasBlankLineAbove,
 	isAfterIndicatorOnly,
+	isFlowOfLines,
 	isOwnLineAt,
 	joinComments,
 	rawCommentText,
 	sameLineSpan,
+	withCommentBehind,
 	withCommentFields,
 } from "./comments.js";
 import { PendingProperties } from "./properties.js";
@@ -582,13 +584,13 @@ export function buildPairs(
 	const nodeEnd = (n: YamlNode): number => n.offset + n.length;
 
 	/**
-	 * Rebuild `pair` with `text` appended to the trailing comment of whichever
+	 * Rebuild `pair` with `comment` appended to the trailing comment of whichever
 	 * node owns the pair's last line: the value when present, otherwise the key.
 	 */
-	const withTrailingComment = (pair: YamlPair, text: string, onKey = false): YamlPair =>
+	const withTrailingComment = (pair: YamlPair, comment: string, onKey = false): YamlPair =>
 		pair.value !== null && !onKey
-			? new YamlPair({ key: pair.key, value: withCommentFields(pair.value, { comment: text }) })
-			: new YamlPair({ key: withCommentFields(pair.key, { comment: text }), value: pair.value });
+			? new YamlPair({ key: pair.key, value: withCommentBehind(pair.value, comment, text) })
+			: new YamlPair({ key: withCommentBehind(pair.key, comment, text), value: pair.value });
 
 	/**
 	 * Finish a pair: the pending leading fields go to its KEY node, the entry's
@@ -735,7 +737,10 @@ export function buildPairs(
 			let pairTrailing: string | undefined;
 			while (i < items.length && items[i]?.kind === "comment") {
 				const c = items[i]?.comment;
-				if (c !== undefined) pairTrailing = joinComments(pairTrailing, c);
+				// Behind the bracket of a flow collection of several lines the key has a place of its own for it.
+				if (c !== undefined && keyNode !== undefined && isFlowOfLines(keyNode, text)) {
+					keyNode = withCommentBehind(keyNode, c, text);
+				} else if (c !== undefined) pairTrailing = joinComments(pairTrailing, c);
 				i++;
 			}
 			const keyOrNull = (): YamlNode =>
@@ -1524,7 +1529,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			const cText = rawCommentText(child.source);
 			if (rawItems.length > 0 && !isOwnLineAt(state.text, child.offset)) {
 				const prev = rawItems[rawItems.length - 1];
-				if (prev) rawItems[rawItems.length - 1] = withCommentFields(prev, { comment: cText });
+				if (prev) rawItems[rawItems.length - 1] = withCommentBehind(prev, cText, state.text);
 			} else {
 				acceptOwnLineComment(cText, child.offset);
 			}

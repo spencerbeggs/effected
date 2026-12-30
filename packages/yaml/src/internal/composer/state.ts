@@ -202,24 +202,6 @@ export function emptyScalarOffset(m: NodeMeta, fallback: number): number {
 	return end >= 0 ? end : fallback;
 }
 
-/**
- * The comment-fidelity field triple carried by the four public node classes
- * (and `YamlPair`). Conditional-spread helper so AST rebuild sites copy all
- * three without hand-maintaining the list — and never emit an explicit
- * `undefined` into a v4 `optionalKey` field.
- */
-export function commentProps(n: { commentBefore?: string; comment?: string; spaceBefore?: boolean }): {
-	commentBefore?: string;
-	comment?: string;
-	spaceBefore?: boolean;
-} {
-	return {
-		...(n.commentBefore !== undefined ? { commentBefore: n.commentBefore } : {}),
-		...(n.comment !== undefined ? { comment: n.comment } : {}),
-		...(n.spaceBefore !== undefined ? { spaceBefore: n.spaceBefore } : {}),
-	};
-}
-
 // ---------------------------------------------------------------------------
 // Composer state
 // ---------------------------------------------------------------------------

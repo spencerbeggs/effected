@@ -347,8 +347,10 @@ export class YamlPair extends Schema.TaggedClass<YamlPair>()("YamlPair", {
  *   `offset` / `length` exclude them.
  * - `commentBefore` — own-line comment text directly above the mapping.
  * - `comment` — trailing comment text: own-line comment lines after the
- *   mapping's last entry (still at the mapping's item indent), or a same-line
- *   trailing comment for a flow mapping.
+ *   mapping's last entry (still at the mapping's item indent), or the comment
+ *   behind the closing bracket of a flow mapping that stands on one line.
+ * - `commentAfter` — the comment behind the closing bracket of a flow mapping
+ *   that spans two or more lines, whose `comment` stands inside the brackets.
  * - `spaceBefore` — `true` when a blank line precedes the mapping.
  * - `sourceMultiline` — `true` when the source span covers two or more lines;
  *   used by the canonical stringifier. Absent on synthetic nodes.
@@ -364,6 +366,7 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
 	style: CollectionStyle,
 	commentBefore: Schema.optionalKey(Schema.String),
 	comment: Schema.optionalKey(Schema.String),
+	commentAfter: Schema.optionalKey(Schema.String),
 	spaceBefore: Schema.optionalKey(Schema.Boolean),
 	sourceMultiline: Schema.optionalKey(Schema.Boolean),
 	offset: Schema.Number,
@@ -402,8 +405,10 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
  *   `offset` / `length` exclude them.
  * - `commentBefore` — own-line comment text directly above the sequence.
  * - `comment` — trailing comment text: own-line comment lines after the
- *   sequence's last item (still at the sequence's item indent), or a
- *   same-line trailing comment for a flow sequence.
+ *   sequence's last item (still at the sequence's item indent), or the comment
+ *   behind the closing bracket of a flow sequence that stands on one line.
+ * - `commentAfter` — the comment behind the closing bracket of a flow sequence
+ *   that spans two or more lines, whose `comment` stands inside the brackets.
  * - `spaceBefore` — `true` when a blank line precedes the sequence.
  *
  * @public
@@ -417,6 +422,7 @@ export class YamlSeq extends Schema.TaggedClass<YamlSeq>()("YamlSeq", {
 	style: CollectionStyle,
 	commentBefore: Schema.optionalKey(Schema.String),
 	comment: Schema.optionalKey(Schema.String),
+	commentAfter: Schema.optionalKey(Schema.String),
 	spaceBefore: Schema.optionalKey(Schema.Boolean),
 	sourceMultiline: Schema.optionalKey(Schema.Boolean),
 	offset: Schema.Number,

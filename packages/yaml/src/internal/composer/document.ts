@@ -38,7 +38,7 @@ import {
 	makeScalar,
 } from "./scalars.js";
 import type { ComposerState, FlowComposers } from "./state.js";
-import { NestingLimitReached, commentProps, createState, propertyProps, refuseStrayCloser, sameLine } from "./state.js";
+import { NestingLimitReached, createState, propertyProps, refuseStrayCloser, sameLine } from "./state.js";
 import { parseDirective, validateTagHandlesInDocument } from "./tags.js";
 
 /** The CST nodes that can be a document's root. */
@@ -828,54 +828,20 @@ function isSourceMultiline(text: string, offset: number, length: number): boolea
 
 function decorateSourceMultiline(node: YamlNode | null, text: string): YamlNode | null {
 	if (node === null || node instanceof YamlAlias) return node;
-	if (node instanceof YamlScalar) {
-		if (!isSourceMultiline(text, node.offset, node.length)) return node;
-		return new YamlScalar({
-			value: node.value,
-			style: node.style,
-			...propertyProps(node),
-			...commentProps(node),
-			...(node.chomp !== undefined ? { chomp: node.chomp } : {}),
-			...(node.blockIndent !== undefined ? { blockIndent: node.blockIndent } : {}),
-			...(node.raw !== undefined ? { raw: node.raw } : {}),
-			sourceMultiline: true,
-			offset: node.offset,
-			length: node.length,
-		});
-	}
+	const multiline = isSourceMultiline(text, node.offset, node.length) ? { sourceMultiline: true } : {};
+	if (node instanceof YamlScalar) return new YamlScalar({ ...node, ...multiline });
 	if (node instanceof YamlMap) {
-		const newItems = node.items.map(
+		const items = node.items.map(
 			(pair) =>
 				new YamlPair({
 					key: decorateSourceMultiline(pair.key, text) ?? pair.key,
-					value: pair.value === null ? null : decorateSourceMultiline(pair.value, text),
+					value: decorateSourceMultiline(pair.value, text),
 				}),
 		);
-		const multiline = isSourceMultiline(text, node.offset, node.length);
-		return new YamlMap({
-			items: newItems,
-			style: node.style,
-			...propertyProps(node),
-			...commentProps(node),
-			...(multiline ? { sourceMultiline: true } : {}),
-			offset: node.offset,
-			length: node.length,
-		});
+		return new YamlMap({ ...node, items, ...multiline });
 	}
-	if (node instanceof YamlSeq) {
-		const newItems = node.items.map((item) => decorateSourceMultiline(item, text) ?? item);
-		const multiline = isSourceMultiline(text, node.offset, node.length);
-		return new YamlSeq({
-			items: newItems,
-			style: node.style,
-			...propertyProps(node),
-			...commentProps(node),
-			...(multiline ? { sourceMultiline: true } : {}),
-			offset: node.offset,
-			length: node.length,
-		});
-	}
-	return node;
+	const items = node.items.map((item) => decorateSourceMultiline(item, text) ?? item);
+	return new YamlSeq({ ...node, items, ...multiline });
 }
 
 function decorateDocumentSourceMultiline(doc: RawYamlDocument, text: string): RawYamlDocument {
@@ -1051,51 +1017,23 @@ export function composeAllDocuments(
  */
 function attachHeaderToFirstEntry(contents: YamlNode, header: string): YamlNode {
 	if (contents instanceof YamlMap && contents.items.length > 0) {
-		const first = contents.items[0] as YamlPair;
-		const items = [...contents.items];
-		items[0] = new YamlPair({ key: withCommentFields(first.key, { commentBefore: header }), value: first.value });
-		return new YamlMap({
-			items,
-			style: contents.style,
-			...propertyProps(contents),
-			...(contents.commentBefore !== undefined ? { commentBefore: contents.commentBefore } : {}),
-			...(contents.comment !== undefined ? { comment: contents.comment } : {}),
-			...(contents.spaceBefore !== undefined ? { spaceBefore: contents.spaceBefore } : {}),
-			...(contents.sourceMultiline !== undefined ? { sourceMultiline: contents.sourceMultiline } : {}),
-			offset: contents.offset,
-			length: contents.length,
-		});
+		const [first, ...others] = contents.items;
+		const key = withCommentFields(first.key, { commentBefore: header });
+		return new YamlMap({ ...contents, items: [new YamlPair({ key, value: first.value }), ...others] });
 	}
 	if (contents instanceof YamlSeq && contents.items.length > 0) {
-		const items = [...contents.items];
-		items[0] = withCommentFields(items[0] as YamlNode, { commentBefore: header });
-		return new YamlSeq({
-			items,
-			style: contents.style,
-			...propertyProps(contents),
-			...(contents.commentBefore !== undefined ? { commentBefore: contents.commentBefore } : {}),
-			...(contents.comment !== undefined ? { comment: contents.comment } : {}),
-			...(contents.spaceBefore !== undefined ? { spaceBefore: contents.spaceBefore } : {}),
-			...(contents.sourceMultiline !== undefined ? { sourceMultiline: contents.sourceMultiline } : {}),
-			offset: contents.offset,
-			length: contents.length,
-		});
+		const [first, ...others] = contents.items;
+		return new YamlSeq({ ...contents, items: [withCommentFields(first, { commentBefore: header }), ...others] });
 	}
 	return withCommentFields(contents, { commentBefore: header });
 }
 
 /** Rebuild a collection without its own trailing `comment`. */
 function stripOwnComment(node: YamlMap | YamlSeq): YamlNode {
-	const shared = {
-		style: node.style,
-		...propertyProps(node),
-		...(node.commentBefore !== undefined ? { commentBefore: node.commentBefore } : {}),
-		...(node.spaceBefore !== undefined ? { spaceBefore: node.spaceBefore } : {}),
-		...(node.sourceMultiline !== undefined ? { sourceMultiline: node.sourceMultiline } : {}),
-		offset: node.offset,
-		length: node.length,
-	};
-	return node instanceof YamlMap
-		? new YamlMap({ items: node.items, ...shared })
-		: new YamlSeq({ items: node.items, ...shared });
+	if (node instanceof YamlMap) {
+		const { comment: _, ...others } = node;
+		return new YamlMap(others);
+	}
+	const { comment: _, ...others } = node;
+	return new YamlSeq(others);
 }

@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-30
+
+* Updated @effected/yaml comment model
+
 ## 2026-12-29
 
 * Updated A converted package publishes one namespace per module

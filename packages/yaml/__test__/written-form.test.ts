@@ -2,8 +2,10 @@
 // again. One group for each defect that broke this.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Result } from "effect";
+import { Effect, Option, Result, Stream } from "effect";
 import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlVisitor from "../src/YamlVisitor.js";
 import { assertFormats } from "./support/faithful.js";
 
 const stringify = (value: unknown, options?: Partial<Yaml.StringifyOptions>): string => {
@@ -93,4 +95,40 @@ describe("an entry with a collection as its key and no value", () => {
 		assertFormats("? - 1\n:\n? b\n", "? - 1\n:\nb:\n");
 		assertFormats("? - 1\n? b\n", "? - 1\n:\nb:\n");
 	});
+});
+
+describe("the comment behind the closing bracket of a flow collection of several lines", () => {
+	it("stays behind the bracket", () => {
+		assertFormats("- [1,\n  2] # c\n", "- [1, 2] # c\n");
+		assertFormats("- [1, # a\n  2] # c\n- b\n", "- [\n    1, # a\n    2\n  ] # c\n- b\n");
+		assertFormats("x: {a: 1,\n b: 2} # t\n", "x: {a: 1, b: 2} # t\n");
+		assertFormats("x: [1, # a\n  2] # c\n", "x:\n  [\n    1, # a\n    2\n  ] # c\n");
+		assertFormats("? [1, # a\n  2] # c\n: v\n", "? [\n    1, # a\n    2\n  ] # c\n: v\n");
+	});
+
+	it("stays there in another flow collection", () => {
+		assertFormats(
+			"x: [[1, # a\n  2] # c\n , 3]\n",
+			"x:\n  [\n    [\n        1, # a\n        2\n      ], # c\n    3\n  ]\n",
+		);
+		assertFormats(
+			"x: {a: [1, # a\n  2] # c\n }\n",
+			"x:\n  {\n    a:\n      [\n        1, # a\n        2\n      ] # c\n  }\n",
+		);
+	});
+
+	it("is another one than the comment above the bracket", () => {
+		assertFormats("x: [\n  1\n  # own\n] # c\n", "x:\n  [\n    1\n    # own\n  ] # c\n");
+		const document = Result.getOrThrow(YamlDocument.parseResult("x: [\n  1\n  # own\n] # c\n"));
+		const list = Option.getOrThrow(Option.fromNullOr(document.contents)).find(["x"]);
+		assert.deepInclude(Option.getOrThrow(list), { comment: " own", commentAfter: " c" });
+	});
+
+	it.effect("is a comment event of its own", () =>
+		Effect.gen(function* () {
+			const events = yield* Stream.runCollect(YamlVisitor.visit("x: [\n  1\n  # own\n] # c\n"));
+			const texts = events.flatMap((event) => (event._tag === "Comment" ? [event.text] : []));
+			assert.deepStrictEqual(texts, [" own", " c"]);
+		}),
+	);
 });

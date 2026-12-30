@@ -213,6 +213,9 @@ function* walkNode(node: YamlNode, path: Path, depth: number): Generator<Event> 
 		if (node.comment !== undefined) {
 			yield Event.Comment({ path, depth, text: node.comment, placement: "trailing" });
 		}
+		if (node.commentAfter !== undefined) {
+			yield Event.Comment({ path, depth, text: node.commentAfter, placement: "trailing" });
+		}
 		yield Event.MapStart({
 			path,
 			depth,
@@ -230,6 +233,9 @@ function* walkNode(node: YamlNode, path: Path, depth: number): Generator<Event> 
 		}
 		if (node.comment !== undefined) {
 			yield Event.Comment({ path, depth, text: node.comment, placement: "trailing" });
+		}
+		if (node.commentAfter !== undefined) {
+			yield Event.Comment({ path, depth, text: node.commentAfter, placement: "trailing" });
 		}
 		yield Event.SeqStart({
 			path,

@@ -52,6 +52,8 @@ import { getLineStarts, isBlankLine, lineAt, sameLine } from "./state.js";
 export interface CommentFields {
 	commentBefore?: string;
 	comment?: string;
+	/** Behind the closing bracket of a flow collection of several lines; no other node has it. */
+	commentAfter?: string;
 	spaceBefore?: boolean;
 }
 
@@ -256,22 +258,34 @@ export function withCommentFields(node: YamlNode, fields: CommentFields): YamlNo
 }
 
 function mergedCommentFields(existing: CommentFields, incoming: CommentFields): CommentFields {
-	const commentBefore =
-		incoming.commentBefore !== undefined
-			? existing.commentBefore !== undefined
-				? `${existing.commentBefore}\n${incoming.commentBefore}`
-				: incoming.commentBefore
-			: existing.commentBefore;
-	const comment =
-		incoming.comment !== undefined
-			? existing.comment !== undefined
-				? `${existing.comment}\n${incoming.comment}`
-				: incoming.comment
-			: existing.comment;
+	const both = (above: string | undefined, below: string | undefined): string | undefined =>
+		below === undefined ? above : joinComments(above, below);
+	const commentBefore = both(existing.commentBefore, incoming.commentBefore);
+	const comment = both(existing.comment, incoming.comment);
+	const commentAfter = both(existing.commentAfter, incoming.commentAfter);
 	const spaceBefore = incoming.spaceBefore ?? existing.spaceBefore;
 	return {
 		...(commentBefore !== undefined ? { commentBefore } : {}),
 		...(comment !== undefined ? { comment } : {}),
+		...(commentAfter !== undefined ? { commentAfter } : {}),
 		...(spaceBefore !== undefined ? { spaceBefore } : {}),
 	};
+}
+
+/** True for a flow collection that spans two or more lines of `text`. */
+export function isFlowOfLines(node: YamlNode, text: string): boolean {
+	return (
+		(node instanceof YamlMap || node instanceof YamlSeq) &&
+		node.style === "flow" &&
+		!sameLine(text, node.offset, node.offset + node.length)
+	);
+}
+
+/**
+ * Rebuild `node` with `comment`, which stands behind it in `text`. Behind a
+ * flow collection of several lines it is the `commentAfter`: its `comment` is
+ * the run above the closing bracket.
+ */
+export function withCommentBehind(node: YamlNode, comment: string, text: string): YamlNode {
+	return withCommentFields(node, isFlowOfLines(node, text) ? { commentAfter: comment } : { comment });
 }
