@@ -554,6 +554,15 @@ describe("an anchor or a tag on the line above a key", () => {
 	});
 });
 
+describe("a list as the key of a question mark", () => {
+	it("is not left of the question mark", () => {
+		refused(["- :\n  ?\n -\n", "- ?\n - a\n", "a:\n  ?\n - b\n"]);
+		for (const text of ["?\n- a\n", "- ?\n  - a\n"]) {
+			assert.isTrue(Result.isSuccess(YamlDocument.parseResult(text)), text);
+		}
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([

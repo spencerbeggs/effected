@@ -1212,6 +1212,17 @@ function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState)
 			length: 1,
 		});
 	};
+	const validateDeeper = (node: YamlNode, entryOffset: number): void => {
+		// A list may open at the column of its entry.
+		const column = lineCol(text, entryOffset).column - (isBlockSeq(node) ? 1 : 0);
+		if (node.length === 0 || openingColumn(text, node.offset, node) > column) return;
+		state.errors.push({
+			code: "InvalidIndentation",
+			message: "A key or a value on a line of its own must be indented deeper than its entry",
+			offset: node.offset,
+			length: node.length,
+		});
+	};
 	for (let i = 0; i < items.length; i++) {
 		const key = items[i]?.kind === "value-sep" ? undefined : items[i];
 		if (key !== undefined) i++;
@@ -1230,7 +1241,10 @@ function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState)
 		}
 		if (implicitKey !== undefined && i > 1) validateKeyProperties(implicitKey, state);
 		if (implicitKey !== undefined) validateEntryColumn(openingOffset(text, implicitKey.offset, implicitKey));
-		if (key?.explicit && key.offset !== undefined) validateEntryColumn(key.offset);
+		if (key?.explicit && key.node !== undefined && key.offset !== undefined) {
+			validateEntryColumn(key.offset);
+			validateDeeper(key.node, key.offset);
+		}
 		if (implicitKey === undefined && sep !== undefined) validateEntryColumn(sep);
 		if (sep === undefined) {
 			i--;
@@ -1239,17 +1253,7 @@ function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState)
 		const value = items[i + 1]?.node;
 		if (value === undefined || isNextKey(text, sep, value, items[i + 2])) continue;
 		i++;
-		if (value.length === 0 || sameLine(text, sep, value.offset)) continue;
-		const column =
-			implicitKey === undefined ? lineCol(text, sep).column : openingColumn(text, implicitKey.offset, implicitKey);
-		// A list may open at the column of its key.
-		if (openingColumn(text, value.offset, value) > column - (isBlockSeq(value) ? 1 : 0)) continue;
-		state.errors.push({
-			code: "InvalidIndentation",
-			message: "A value on a line of its own must be indented deeper than its key",
-			offset: value.offset,
-			length: value.length,
-		});
+		validateDeeper(value, implicitKey === undefined ? sep : openingOffset(text, implicitKey.offset, implicitKey));
 	}
 }
 
