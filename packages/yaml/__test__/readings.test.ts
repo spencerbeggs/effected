@@ -407,3 +407,29 @@ describe("an entry right of its block mapping", () => {
 		]);
 	});
 });
+
+describe("an alias of a node that holds aliases", () => {
+	it("repeats the value the node has where it stands, when an anchor inside has a later twin", () => {
+		reads([
+			["s: &k foo\nm: &m {*k : 1}\nk2: &k [1]\nuse: *m\n", { s: "foo", m: { foo: 1 }, k2: [1], use: { foo: 1 } }],
+			["- &a 1\n- &b [*a]\n- &a 2\n- *b\n- *a\n", [1, [1], 2, [1], 2]],
+			["- &a 1\n- &b [*a]\n- &c [*b]\n- &a 2\n- &b 3\n- *c\n", [1, [1], [[1]], 2, 3, [[1]]]],
+			["s: &k foo\nm: &m [*k ]\nk2: &k bar\nuse: *m\n", { s: "foo", m: ["foo"], k2: "bar", use: ["foo"] }],
+		]);
+	});
+
+	it("leaves the anchors inside the node behind it", () => {
+		reads([
+			["s: &k foo\nm: &m [&k x]\nk: &k bar\nu: *m\nv: *k\n", { s: "foo", m: ["x"], k: "bar", u: ["x"], v: "bar" }],
+			["m: &m {&k x: 1}\nk: &k bar\nu: *m\nv: *k\n", { m: { x: 1 }, k: "bar", u: { x: 1 }, v: "bar" }],
+		]);
+	});
+
+	it("is refused for a collection key where the node stands, and once", () => {
+		const result = Yaml.parseResult("s: &k [1]\nm: &m {*k : 1}\nk2: &k foo\nuse: *m\n");
+		assert.deepStrictEqual(
+			Result.isFailure(result) ? result.failure.diagnostics.map(({ code, line }) => [code, line]) : [],
+			[["CollectionKey", 1]],
+		);
+	});
+});

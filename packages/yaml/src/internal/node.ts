@@ -206,16 +206,16 @@ export class YamlScalar extends Schema.TaggedClass<YamlScalar>()("YamlScalar", {
 
 	/**
 	 * Reconstruct the plain JavaScript value of this subtree. Aliases resolve
-	 * through `anchors` (anchors encountered during the walk register
-	 * incrementally, so an alias sees the most recent definition at its point
-	 * of use); unresolvable aliases yield `null`. Pure and total.
+	 * through `anchors`: the walk adds each anchor it meets, so an alias stands
+	 * for the last node of that name before it, also where an alias of an outer
+	 * node repeats it. Unresolvable aliases yield `null`. Pure and total.
 	 *
 	 * With no error channel, it cannot refuse a mapping or a sequence used as a
 	 * key, and writes one as `""`. `Yaml.parse` fails on such a key: use it
 	 * where the value must be complete.
 	 */
 	toValue(anchors?: Map<string, YamlNode>): unknown {
-		return nodeToValue(this, anchors, defaultBudget());
+		return nodeToValue(this, anchors, newBudget());
 	}
 }
 
@@ -254,7 +254,7 @@ export class YamlAlias extends Schema.TaggedClass<YamlAlias>()("YamlAlias", {
 
 	/** See `YamlScalar.toValue`. Pure and total. */
 	toValue(anchors?: Map<string, YamlNode>): unknown {
-		return nodeToValue(this, anchors, defaultBudget());
+		return nodeToValue(this, anchors, newBudget());
 	}
 }
 
@@ -386,7 +386,7 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
 
 	/** See `YamlScalar.toValue`. Pure and total. */
 	toValue(anchors?: Map<string, YamlNode>): unknown {
-		return nodeToValue(this, anchors, defaultBudget());
+		return nodeToValue(this, anchors, newBudget());
 	}
 }
 
@@ -439,7 +439,7 @@ export class YamlSeq extends Schema.TaggedClass<YamlSeq>()("YamlSeq", {
 
 	/** See `YamlScalar.toValue`. Pure and total. */
 	toValue(anchors?: Map<string, YamlNode>): unknown {
-		return nodeToValue(this, anchors, defaultBudget());
+		return nodeToValue(this, anchors, newBudget());
 	}
 }
 
@@ -627,6 +627,10 @@ interface ExpansionBudget {
 	readonly limit: number;
 	/** The nodes the aliases being expanded stand for. One met again holds itself, and has no end. */
 	readonly expanding: Set<YamlNode>;
+	/** The anchored nodes met so far. Only the first meeting gives a name its node: an expansion meets them again. */
+	readonly registered: Set<YamlNode>;
+	/** What each alias met so far stands for: the last node of its name at the first meeting, where the alias stands. */
+	readonly targets: Map<YamlAlias, YamlNode | undefined>;
 	/**
 	 * Collects the mappings and sequences found in key position, which a plain
 	 * value cannot hold. Absent for a direct `toValue()` call, which has no
@@ -635,9 +639,16 @@ interface ExpansionBudget {
 	readonly collectionKeys?: Array<YamlNode>;
 }
 
-/** A fresh default budget for a direct `toValue()` call. */
-function defaultBudget(): ExpansionBudget {
-	return { count: 0, limit: DEFAULT_ALIAS_EXPANSION_LIMIT, expanding: new Set() };
+/** A fresh budget: the default limit serves a direct `toValue()` call. */
+function newBudget(limit = DEFAULT_ALIAS_EXPANSION_LIMIT, collectionKeys?: Array<YamlNode>): ExpansionBudget {
+	return {
+		count: 0,
+		limit,
+		expanding: new Set(),
+		registered: new Set(),
+		targets: new Map(),
+		...(collectionKeys === undefined ? {} : { collectionKeys }),
+	};
 }
 
 /**
@@ -655,12 +666,32 @@ export function nodeToJsValue(
 	maxAliasCount: number,
 	collectionKeys: Array<YamlNode>,
 ): unknown {
-	const limit = aliasExpansionLimit(maxAliasCount);
-	return nodeToValue(node, anchors, { count: 0, limit, expanding: new Set(), collectionKeys });
+	return nodeToValue(node, anchors, newBudget(aliasExpansionLimit(maxAliasCount), collectionKeys));
 }
 
 const isCollection = (node: YamlNode | null | undefined): node is YamlMap | YamlSeq =>
 	node instanceof YamlMap || node instanceof YamlSeq;
+
+/**
+ * Give the node's anchor to later aliases, so an alias resolves to the last
+ * anchor of its name before it and not to the last one of the document.
+ */
+function registerAnchor(node: YamlNode, anchors: Map<string, YamlNode> | undefined, budget: ExpansionBudget): void {
+	if (anchors === undefined || node instanceof YamlAlias || node.anchor === undefined) return;
+	if (budget.registered.has(node)) return;
+	budget.registered.add(node);
+	anchors.set(node.anchor, node);
+}
+
+/** The node an alias stands for, the same one in every expansion that holds the alias. */
+function aliasTarget(
+	alias: YamlAlias,
+	anchors: Map<string, YamlNode> | undefined,
+	budget: ExpansionBudget,
+): YamlNode | undefined {
+	if (!budget.targets.has(alias)) budget.targets.set(alias, anchors?.get(alias.name));
+	return budget.targets.get(alias);
+}
 
 /**
  * The value of the node an alias stands for. Every node in it counts toward
@@ -702,20 +733,15 @@ function nodeToValue(
 			throw new AliasExpansionBudgetExceeded(`Alias expansion nests deeper than ${MAX_EXPANSION_DEPTH} levels`);
 		}
 	}
-	// Register this node's anchor incrementally so aliases resolve to the most
-	// recent anchor at the point of reference (not the last definition in the
-	// entire document).
-	if (anchors !== undefined && !(node instanceof YamlAlias) && node.anchor !== undefined) {
-		anchors.set(node.anchor, node);
-	}
+	registerAnchor(node, anchors, budget);
 	if (node instanceof YamlScalar) return node.value;
 	if (node instanceof YamlMap) {
 		const result: Record<string, unknown> = {};
 		for (const pair of node.items) {
 			// Expanding an alias (counting) repeats keys already found where the
-			// anchored node stands.
+			// anchored node stands: an alias among them stands for the same node.
 			if (budget.collectionKeys !== undefined && !counting) {
-				const target = pair.key instanceof YamlAlias ? anchors?.get(pair.key.name) : pair.key;
+				const target = pair.key instanceof YamlAlias ? aliasTarget(pair.key, anchors, budget) : pair.key;
 				if (isCollection(target)) {
 					budget.collectionKeys.push(pair.key);
 					continue;
@@ -724,12 +750,10 @@ function nodeToValue(
 			let key: string;
 			if (pair.key instanceof YamlScalar) {
 				// Register key anchor before resolving value
-				if (anchors !== undefined && pair.key.anchor !== undefined) {
-					anchors.set(pair.key.anchor, pair.key);
-				}
+				registerAnchor(pair.key, anchors, budget);
 				key = String(pair.key.value ?? "");
 			} else if (pair.key instanceof YamlAlias) {
-				const resolved = anchors?.get(pair.key.name);
+				const resolved = aliasTarget(pair.key, anchors, budget);
 				key = resolved !== undefined ? String(expandAlias(resolved, anchors, budget, depth + 1) ?? "") : "";
 			} else {
 				key = "";
@@ -743,6 +767,6 @@ function nodeToValue(
 		for (const item of node.items) result.push(nodeToValue(item, anchors, budget, depth + 1, counting));
 		return result;
 	}
-	const resolved = anchors?.get(node.name);
+	const resolved = aliasTarget(node, anchors, budget);
 	return resolved !== undefined ? expandAlias(resolved, anchors, budget, depth) : null;
 }
