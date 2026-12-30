@@ -112,10 +112,13 @@ describe("a stream of many documents", () => {
 });
 
 describe("one line with many value indicators outside a flow collection", () => {
-	it("is refused in linear time", () => {
-		linear("keys", "", "a: ", "", 40_000);
-		linear("pairs", "", "a: 1, ", "", 40_000);
-		linear("behind an indentation", `k:\n${" ".repeat(40_000)}`, "a: ", "", 40_000);
-		linear("quoted keys", "- ", "'a': ", "", 40_000);
-	});
+	// A test for each text: together they come near the time one test has.
+	for (const [label, head, unit] of [
+		["keys", "", "a: "],
+		["pairs", "", "a: 1, "],
+		["behind an indentation", `k:\n${" ".repeat(40_000)}`, "a: "],
+		["quoted keys", "- ", "'a': "],
+	] as const) {
+		it(`is refused in linear time: ${label}`, () => linear(label, head, unit, "", 40_000));
+	}
 });
