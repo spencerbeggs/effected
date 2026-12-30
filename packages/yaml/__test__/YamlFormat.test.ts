@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
 import { composeAllDocuments } from "../src/internal/composer/document.js";
 import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
 import * as YamlEdit from "../src/YamlEdit.js";
 import * as YamlFormat from "../src/YamlFormat.js";
 
@@ -31,6 +32,25 @@ describe("a key of several lines", () => {
 			["- ? ' p\n\n   q'\n  : 1\n", "- ? |2-\n     p\n    q\n  : 1\n"],
 			["? ' p\n\n q'\n: ' p\n\n q'\n", "? |2-\n   p\n  q\n: |2-\n   p\n  q\n"],
 		]);
+	});
+});
+
+describe("a mapping with a property as a key", () => {
+	it("is indented behind the question mark", () => {
+		// No plain value holds such a key, so the text is held to itself in place of its value.
+		for (const [text, written] of [
+			["? &x\n  a: 1\n: c\n", "? &x\n  a: 1\n: c\n"],
+			["? !!map\n  a: 1\n  b: 2\n", "? !!map\n  a: 1\n  b: 2\n:\n"],
+			["? !\n :\n", "? !\n  :\n:\n"],
+			["? &x\n : {1,c}\n", "? &x\n  : {1: null, c: null}\n:\n"],
+			["? !\n []: 1\n", "? !\n  []: 1\n:\n"],
+			["- ? &x !\n    &y a:\n      b: 1\n  : c\n", "- ? &x !\n    &y a:\n      b: 1\n  : c\n"],
+			["? &x\n  - 1\n: c\n", "? &x\n- 1\n: c\n"],
+		] as const) {
+			assert.strictEqual(YamlFormat.formatToString(text), written, JSON.stringify(text));
+			assert.strictEqual(YamlFormat.formatToString(written), written, JSON.stringify(text));
+			assert.isTrue(Result.isSuccess(YamlDocument.parseResult(written)), JSON.stringify(written));
+		}
 	});
 });
 

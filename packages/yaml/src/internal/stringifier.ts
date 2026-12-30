@@ -1560,19 +1560,17 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			// Emit "? " followed by the key
 			lines.push(`? ${keyLines[0]}`);
 			const explicitKeyLineIdx = lines.length - 1;
-			// When the first key line is just metadata (`&anchor` and/or `!tag`),
-			// the continuation lines are the actual collection content and should
-			// be emitted without an extra indent — they sit at the same level as
-			// `?` (compact form). The lines of a block scalar hold their indent
-			// already, whatever style its node has: a string of several lines is
-			// written as one, and a pad would be a part of its text. Otherwise pad continuation lines two columns to
-			// align with the first line after `? ` (structural, never
-			// ctx.indent — see COMPACT_PAD).
+			// The further lines align with the first one behind `? `, two columns in
+			// (structural, never ctx.indent, see COMPACT_PAD), but for two keys. A
+			// list below a line of just metadata (`&anchor` and/or `!tag`) may stand
+			// at the column of the `?`, and does. And the lines of a block scalar
+			// hold their indent already, whatever style its node has: a string of
+			// several lines is written as one, and a pad would be a part of its text.
 			const firstTokens = keyLines[0].trim().split(/\s+/).filter(Boolean);
 			const firstIsMetaOnly =
 				firstTokens.length > 0 && firstTokens.every((t) => t.startsWith("&") || t.startsWith("!"));
 			const keyIsBlockScalar = pair.key instanceof YamlScalar && /^[|>]/.test(stripScalarMetadataPrefix(keyLines[0]));
-			const contPad = firstIsMetaOnly || keyIsBlockScalar ? "" : COMPACT_PAD;
+			const contPad = (firstIsMetaOnly && pair.key instanceof YamlSeq) || keyIsBlockScalar ? "" : COMPACT_PAD;
 			for (let k = 1; k < keyLines.length; k++) {
 				lines.push(`${contPad}${keyLines[k]}`);
 			}
