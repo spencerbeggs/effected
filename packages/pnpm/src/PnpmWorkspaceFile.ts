@@ -433,11 +433,32 @@ function dropFirstItemComment(text: string, path: YamlEdit.Path): string {
 	const doc = YamlDocument.parseResult(text);
 	const first = Result.isSuccess(doc) ? doc.success.contents?.find([...path, 0]) : undefined;
 	if (first === undefined || Option.isNone(first)) return text;
-	const end = text.lastIndexOf("\n", first.value.offset - 1) + 1;
+	return dropLinesAbove(text, first.value.offset, /^[ \t]*#/);
+}
+
+/**
+ * `text` without the comments between the key at `path` and the first entry of
+ * the block collection it holds. They are about the entries, and go with them
+ * when the collection is replaced; `modify` keeps them.
+ */
+function dropInnerComments(text: string, path: YamlEdit.Path): string {
+	const doc = YamlDocument.parseResult(text);
+	const target = Result.isSuccess(doc) ? doc.success.contents?.find(path) : undefined;
+	if (target === undefined || Option.isNone(target)) return text;
+	const old = target.value;
+	if ((old._tag !== "YamlMap" && old._tag !== "YamlSeq") || old.style !== "block") return text;
+	const [first] = old.items;
+	if (first === undefined) return text;
+	return dropLinesAbove(text, first._tag === "YamlPair" ? first.key.offset : first.offset, /^[ \t]*(?:#|\r?$)/);
+}
+
+/** `text` without the lines above that of `offset` that match `line`, up to the first one that does not. */
+function dropLinesAbove(text: string, offset: number, line: RegExp): string {
+	const end = text.lastIndexOf("\n", offset - 1) + 1;
 	let start = end;
 	while (start > 0) {
-		const above = text.lastIndexOf("\n", start - 2) + 1;
-		if (!/^[ \t]*#/.test(text.slice(above, start))) break;
+		const above = start < 2 ? 0 : text.lastIndexOf("\n", start - 2) + 1;
+		if (!line.test(text.slice(above, start - 1))) break;
 		start = above;
 	}
 	return text.slice(0, start) + text.slice(end);
@@ -460,6 +481,7 @@ function applyChanges(source: string, changes: readonly Change[], style: Yaml.St
 		) {
 			text = dropFirstItemComment(text, list);
 		}
+		if (change.value !== undefined && !change.newKey) text = dropInnerComments(text, change.path);
 		const keepSpelling = replacesScalar(text, change);
 		const result = YamlFormat.modifyToStringResult(text, change.path, change.value, style);
 		if (Result.isFailure(result)) return Option.none();

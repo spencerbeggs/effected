@@ -424,6 +424,20 @@ describe("PnpmWorkspaceFile#write: a map that moves keeps its comments", () => {
 		);
 	});
 
+	it("takes every comment above the first entry of a map it replaces whole, and none on the line of its key", () => {
+		assert.strictEqual(
+			write("overrides: # kept\n  # gone\n\n  # gone too\n  a: 1.0.0\nalpha: 1\n", {
+				overrides: { b: "2.0.0" },
+				alpha: 1,
+			}),
+			"overrides: # kept\n  b: 2.0.0\nalpha: 1\n",
+		);
+		assert.strictEqual(
+			write("overrides:\r\n  # gone\r\n  a: 1.0.0\r\n", { overrides: { b: "2.0.0" } }),
+			"overrides:\r\n  b: 2.0.0\r\n",
+		);
+	});
+
 	it("writes a block when every key of the file is replaced", () => {
 		assert.strictEqual(write("a: 1\n", { b: 1 }), "b: 1\n");
 	});
