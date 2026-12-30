@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { WorkflowCommand } from "../src/index.js";
+import * as WorkflowCommand from "../src/WorkflowCommand.js";
 
 describe("WorkflowCommand", () => {
 	describe("rendering", () => {
@@ -82,7 +82,7 @@ describe("WorkflowCommand", () => {
 		it("names the group-depth fiber-local by one fixed key, which every writer of a group shares", () => {
 			// The key is a protocol: `@effected/github-actions` and `@effected/cli-kit` each build a reference from it,
 			// and a change here would silently split the count between them.
-			assert.strictEqual(WorkflowCommand.groupDepthKey, "@effected/github-commands/GroupDepth");
+			assert.strictEqual(WorkflowCommand.GROUP_DEPTH_KEY, "@effected/github-commands/GroupDepth");
 		});
 	});
 });

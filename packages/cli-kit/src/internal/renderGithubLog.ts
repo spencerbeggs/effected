@@ -1,4 +1,5 @@
-import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import type { Block, Document } from "../Doc.js";
 import { sanitize } from "../Fmt.js";
 import type { RenderContext } from "../Render.js";

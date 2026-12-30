@@ -5,6 +5,18 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `AnnotationProperties` | Interface | The title and source location of a `::notice::`, `::warning::` or `::error::` annotation. | |
-| `CommandNeutralizer` | Class | Make text safe to write to a GitHub Actions log: no line of it can be read by the runner as a workflow command. | make log text safe on a GitHub Actions runner: defang ::command:: lines and ##[ anywhere, split at CR/LF/CRLF, idempotent, quote an untrusted name on one visible line |
-| `WorkflowCommand` | Class | The GitHub Actions workflow-command wire protocol: `::name key=value::message`. | render ::error::/::warning::/::notice::/::group:: workflow commands, escape a log annotation, mask a value, shared open-group depth key |
+| `CommandNeutralizer` | Namespace | Make text safe to write to a GitHub Actions log: no line of it can be read by the runner as a workflow command. | make text safe to write to a GitHub Actions log |
+| `CommandNeutralizer.lines` | Function | Split `text` at the runner's line breaks and neutralize each line. | split untrusted text at CR/LF/CRLF and defang ::command:: lines and ##[ anywhere, one entry per line |
+| `CommandNeutralizer.quote` | Function | `text` as a JSON string literal of visible characters on one line: a name a person must read exactly, such as a key from an untrusted document, shown in a log line, an error message or a code span. | quote an untrusted name on one visible line, show invisible, bidi and zero-width characters as escapes |
+| `CommandNeutralizer.text` | Function | Neutralize `text` and join the lines with a line feed. | make log text safe on a GitHub Actions runner, stop command injection from an error message or file contents, idempotent |
+| `WorkflowCommand` | Namespace | The GitHub Actions workflow-command wire protocol: `::name key=value::message`. | render GitHub Actions workflow commands |
+| `WorkflowCommand.AnnotationProperties` | Interface | The title and source location of a `::notice::`, `::warning::` or `::error::` annotation. | title, file, line and column of an annotation |
+| `WorkflowCommand.GROUP_DEPTH_KEY` | Variable | The key of the fiber-local that counts the groups open around the current fiber: `"@effected/github-commands/GroupDepth"`. | shared open-group depth key, avoid nesting ::group:: across packages |
+| `WorkflowCommand.addMask` | Function | `::add-mask::` — registers a value for redaction in the runner log. | render ::add-mask::, redact a secret value in the runner log |
+| `WorkflowCommand.debug` | Function | `::debug::` — shown only when `ACTIONS_STEP_DEBUG` is enabled. | render a ::debug:: line |
+| `WorkflowCommand.endGroup` | Function | `::endgroup::` — closes the open group (the runner does not nest groups; see `WorkflowCommand.group`). | render ::endgroup::, close the open log section |
+| `WorkflowCommand.error` | Function | `::error::` with optional source annotation. | render an ::error:: annotation with file and line |
+| `WorkflowCommand.group` | Function | `::group::` — opens a collapsible section in the runner log. | render ::group::, open a collapsible log section |
+| `WorkflowCommand.notice` | Function | `::notice::` with optional source annotation. | render a ::notice:: annotation with file and line |
+| `WorkflowCommand.render` | Function | Render an arbitrary command: `::name key=value::message`, with the message and property values escaped. The primitive every other member uses. | render any ::name key=value::message command with the runner's escaping |
+| `WorkflowCommand.warning` | Function | `::warning::` with optional source annotation. | render a ::warning:: annotation with file and line |

@@ -21,6 +21,10 @@
 * Updated Format-package naming is `*Format`, not `*Unvalidated`
 * Updated The yaml lint system stays inside the pure tier
 * Updated types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
+* Updated @effected/cli-kit
+* Updated @effected/github-commands
+* Updated actions-step-log
+* Updated github-actions
 
 ## 2026-12-29
 

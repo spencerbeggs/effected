@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { CommandNeutralizer } from "../src/index.js";
+import * as CommandNeutralizer from "../src/CommandNeutralizer.js";
 import { commandLines, isCommand } from "./helpers/runnerCommands.js";
 
 const ZWSP = String.fromCodePoint(0x200b);

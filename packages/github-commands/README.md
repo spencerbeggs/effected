@@ -47,6 +47,8 @@ CommandNeutralizer.text("prefix ##[add-mask]secret\n::error::x");
 // a braille pattern blank (U+2800) inside the ##[ and before the ::, so neither parser reads a command
 ```
 
+Each module is a namespace of plain functions. Import it from the root, as above, or by subpath (`import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand"`). Rolldown drops the members you do not use either way. Under esbuild, import the subpath to leave them out of your bundle.
+
 - **`WorkflowCommand`**: `render(name, properties, message)` and the `debug`, `notice`, `warning`, `error`, `group`, `endGroup` and `addMask` helpers. Annotation properties use readable names (`startLine`, `startColumn`) and go out as the wire's (`line`, `col`). The message escapes `%`, CR and LF; a property value also escapes `:` and `,`; the `%` goes first so an escape is never escaped twice.
 - **`CommandNeutralizer`**: `lines(text)` and `text(text)`. A bare `##` is left alone, so a markdown heading is unharmed. It splits at CR, LF and CRLF as the runner does, and it is idempotent: neutralizing twice changes nothing.
 

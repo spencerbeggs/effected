@@ -1,4 +1,28 @@
 /**
+ * The GitHub Actions workflow-command wire protocol: `::name key=value::message`.
+ *
+ * @remarks
+ * **Pure.** This module renders strings and nothing else — it performs no IO
+ * and holds no service — which is what makes the escaping rules testable
+ * without a runner, and what lets a non-Actions consumer reuse the protocol.
+ * Writing a rendered command to stdout is the caller's job (`@effected/github-actions` does it).
+ *
+ * The escaping is the whole point of the module. A message carrying a raw
+ * newline does not merely render oddly: the runner reads the text after it as
+ * a **new command**, so an unescaped log line is a command-injection vector.
+ *
+ * @example
+ * ```ts
+ * import { WorkflowCommand } from "@effected/github-commands";
+ *
+ * WorkflowCommand.error("build failed", { file: "src/main.ts", startLine: 12 });
+ * // "::error file=src/main.ts,line=12::build failed"
+ * ```
+ *
+ * @packageDocumentation
+ */
+
+/**
  * The title and source location of a `::notice::`, `::warning::` or `::error::`
  * annotation.
  *
@@ -48,139 +72,140 @@ const escapeMessage = (value: string): string =>
  */
 const escapeProperty = (value: string): string => escapeMessage(value).replaceAll(":", "%3A").replaceAll(",", "%2C");
 
+/** Map readable annotation fields onto GitHub's abbreviated wire names. */
+const annotation = (properties: AnnotationProperties): CommandProperties => ({
+	title: properties.title,
+	file: properties.file,
+	line: properties.startLine,
+	endLine: properties.endLine,
+	col: properties.startColumn,
+	endColumn: properties.endColumn,
+});
+
 /**
- * The GitHub Actions workflow-command wire protocol: `::name key=value::message`.
+ * Render an arbitrary command: `::name key=value::message`, with the message and
+ * property values escaped. The primitive every other member uses.
  *
  * @remarks
- * **Pure.** This module renders strings and nothing else — it performs no IO
- * and holds no service — which is what makes the escaping rules testable
- * without a runner, and what lets a non-Actions consumer reuse the protocol.
- * Writing a rendered command to stdout is the caller's job (`@effected/github-actions` does it).
+ * Properties whose value is `undefined` are omitted.
  *
- * The escaping is the whole point of the module. A message carrying a raw
- * newline does not merely render oddly: the runner reads the text after it as
- * a **new command**, so an unescaped log line is a command-injection vector.
+ * Use a name the runner registers (`error`, `warning`, `notice`, `debug`, `group`, `endgroup`, `add-mask` and the
+ * rest of its list). The runner tries its V2 parser first and, if the name is not registered, rejects the line, and
+ * its legacy parser then reads the line for `##[` ANYWHERE in it: a `##[` in the data of a command with an
+ * unregistered name is therefore a command. {@link CommandNeutralizer.text} is the tool for text that is only data.
  *
- * @example
- * ```ts
- * import { WorkflowCommand } from "@effected/github-commands";
- *
- * WorkflowCommand.error("build failed", { file: "src/main.ts", startLine: 12 });
- * // "::error file=src/main.ts,line=12::build failed"
- * ```
+ * @privateRemarks
+ * The property type is written out structurally rather than as the module's
+ * `CommandProperties` alias: an internal named type on a `@public` signature
+ * fails the API Extractor gate, and neither an `@internal` tag nor a second
+ * alias helps — only inlining does.
  *
  * @public
  */
-export class WorkflowCommand {
-	private constructor() {}
+export function render(
+	name: string,
+	properties: Readonly<Record<string, string | number | boolean | undefined>>,
+	message: string,
+): string {
+	const rendered = Object.entries(properties)
+		.filter((entry): entry is [string, string | number | boolean] => entry[1] !== undefined)
+		.map(([key, value]) => `${key}=${escapeProperty(String(value))}`)
+		.join(",");
+	const head = rendered === "" ? `::${name}::` : `::${name} ${rendered}::`;
+	return `${head}${escapeMessage(message)}`;
+}
 
-	/**
-	 * Render an arbitrary command: `::name key=value::message`, with the message and
-	 * property values escaped. The primitive every other member uses.
-	 *
-	 * @remarks
-	 * Properties whose value is `undefined` are omitted.
-	 *
-	 * Use a name the runner registers (`error`, `warning`, `notice`, `debug`, `group`, `endgroup`, `add-mask` and the
-	 * rest of its list). The runner tries its V2 parser first and, if the name is not registered, rejects the line, and
-	 * its legacy parser then reads the line for `##[` ANYWHERE in it: a `##[` in the data of a command with an
-	 * unregistered name is therefore a command. {@link CommandNeutralizer} is the tool for text that is only data.
-	 *
-	 * @privateRemarks
-	 * The property type is written out structurally rather than as the module's
-	 * `CommandProperties` alias: an internal named type on a `@public` signature
-	 * fails the API Extractor gate, and neither an `@internal` tag nor a second
-	 * alias helps — only inlining does.
-	 */
-	static render(
-		name: string,
-		properties: Readonly<Record<string, string | number | boolean | undefined>>,
-		message: string,
-	): string {
-		const rendered = Object.entries(properties)
-			.filter((entry): entry is [string, string | number | boolean] => entry[1] !== undefined)
-			.map(([key, value]) => `${key}=${escapeProperty(String(value))}`)
-			.join(",");
-		const head = rendered === "" ? `::${name}::` : `::${name} ${rendered}::`;
-		return `${head}${escapeMessage(message)}`;
-	}
+/**
+ * `::debug::` — shown only when `ACTIONS_STEP_DEBUG` is enabled.
+ *
+ * @public
+ */
+export function debug(message: string): string {
+	return render("debug", {}, message);
+}
 
-	/** `::debug::` — shown only when `ACTIONS_STEP_DEBUG` is enabled. */
-	static debug(message: string): string {
-		return WorkflowCommand.render("debug", {}, message);
-	}
+/**
+ * `::notice::` with optional source annotation.
+ *
+ * @public
+ */
+export function notice(message: string, properties: AnnotationProperties = {}): string {
+	return render("notice", annotation(properties), message);
+}
 
-	/** `::notice::` with optional source annotation. */
-	static notice(message: string, properties: AnnotationProperties = {}): string {
-		return WorkflowCommand.render("notice", WorkflowCommand.annotation(properties), message);
-	}
+/**
+ * `::warning::` with optional source annotation.
+ *
+ * @public
+ */
+export function warning(message: string, properties: AnnotationProperties = {}): string {
+	return render("warning", annotation(properties), message);
+}
 
-	/** `::warning::` with optional source annotation. */
-	static warning(message: string, properties: AnnotationProperties = {}): string {
-		return WorkflowCommand.render("warning", WorkflowCommand.annotation(properties), message);
-	}
+/**
+ * `::error::` with optional source annotation.
+ *
+ * @public
+ */
+export function error(message: string, properties: AnnotationProperties = {}): string {
+	return render("error", annotation(properties), message);
+}
 
-	/** `::error::` with optional source annotation. */
-	static error(message: string, properties: AnnotationProperties = {}): string {
-		return WorkflowCommand.render("error", WorkflowCommand.annotation(properties), message);
-	}
+/**
+ * `::group::` — opens a collapsible section in the runner log.
+ *
+ * @remarks
+ * **The runner does not nest groups.** A second `::group::` written while
+ * one is open implicitly ends the first, leaving an empty outer header and
+ * a stray `::endgroup::` below it. This function renders the command and
+ * knows nothing about what is already open; for nesting-aware grouping use
+ * `ActionLogger.group` from `@effected/github-actions`, which writes the
+ * command only at the outermost level, and reads what is open through the
+ * fiber-local keyed by {@link WorkflowCommand.GROUP_DEPTH_KEY}.
+ *
+ * @public
+ */
+export function group(name: string): string {
+	return render("group", {}, name);
+}
 
-	/**
-	 * `::group::` — opens a collapsible section in the runner log.
-	 *
-	 * @remarks
-	 * **The runner does not nest groups.** A second `::group::` written while
-	 * one is open implicitly ends the first, leaving an empty outer header and
-	 * a stray `::endgroup::` below it. This function renders the command and
-	 * knows nothing about what is already open; for nesting-aware grouping use
-	 * `ActionLogger.group` from `@effected/github-actions`, which writes the
-	 * command only at the outermost level, and reads what is open through the
-	 * fiber-local keyed by {@link WorkflowCommand.groupDepthKey}.
-	 */
-	static group(name: string): string {
-		return WorkflowCommand.render("group", {}, name);
-	}
+/**
+ * The key of the fiber-local that counts the groups open around the current
+ * fiber: `"@effected/github-commands/GroupDepth"`.
+ *
+ * @remarks
+ * The runner has one log stream and one open group at a time, so every kit
+ * surface that writes a `::group::` must know whether one is already open,
+ * whoever opened it. This package holds the key, not the fiber-local
+ * itself: it is pure and imports no `effect`. Each writer builds an
+ * Effect `Context.Reference<number>` with this key and a default of `0`,
+ * and Effect looks a reference up by its key, so every reference built
+ * from it reads and writes one slot. `ActionLogger.group` in
+ * `@effected/github-actions` provides `depth + 1` around a group's body
+ * and writes the command only at `0`; `Render.context` in `@effected/cli-kit`
+ * reads it into `RenderContext.groupDepth`, so `Render.githubLog` renders
+ * a collapsible as a group only when none is open. A consumer's own group
+ * wrapper joins by doing the same: read the depth, write the command only
+ * at `0`, and provide `depth + 1` around the body.
+ *
+ * @public
+ */
+export const GROUP_DEPTH_KEY = "@effected/github-commands/GroupDepth";
 
-	/**
-	 * The key of the fiber-local that counts the groups open around the current
-	 * fiber: `"@effected/github-commands/GroupDepth"`.
-	 *
-	 * @remarks
-	 * The runner has one log stream and one open group at a time, so every kit
-	 * surface that writes a `::group::` must know whether one is already open,
-	 * whoever opened it. This package holds the key, not the fiber-local
-	 * itself: it is pure and imports no `effect`. Each writer builds an
-	 * Effect `Context.Reference<number>` with this key and a default of `0`,
-	 * and Effect looks a reference up by its key, so every reference built
-	 * from it reads and writes one slot. `ActionLogger.group` in
-	 * `@effected/github-actions` provides `depth + 1` around a group's body
-	 * and writes the command only at `0`; `Render.context` in `@effected/cli-kit`
-	 * reads it into `RenderContext.groupDepth`, so `Render.githubLog` renders
-	 * a collapsible as a group only when none is open. A consumer's own group
-	 * wrapper joins by doing the same: read the depth, write the command only
-	 * at `0`, and provide `depth + 1` around the body.
-	 */
-	static readonly groupDepthKey = "@effected/github-commands/GroupDepth";
+/**
+ * `::endgroup::` — closes the open group (the runner does not nest groups; see {@link WorkflowCommand.group}).
+ *
+ * @public
+ */
+export function endGroup(): string {
+	return render("endgroup", {}, "");
+}
 
-	/** `::endgroup::` — closes the open group (the runner does not nest groups; see {@link WorkflowCommand.group}). */
-	static endGroup(): string {
-		return WorkflowCommand.render("endgroup", {}, "");
-	}
-
-	/** `::add-mask::` — registers a value for redaction in the runner log. */
-	static addMask(value: string): string {
-		return WorkflowCommand.render("add-mask", {}, value);
-	}
-
-	/** Map readable annotation fields onto GitHub's abbreviated wire names. */
-	private static annotation(properties: AnnotationProperties): CommandProperties {
-		return {
-			title: properties.title,
-			file: properties.file,
-			line: properties.startLine,
-			endLine: properties.endLine,
-			col: properties.startColumn,
-			endColumn: properties.endColumn,
-		};
-	}
+/**
+ * `::add-mask::` — registers a value for redaction in the runner log.
+ *
+ * @public
+ */
+export function addMask(value: string): string {
+	return render("add-mask", {}, value);
 }

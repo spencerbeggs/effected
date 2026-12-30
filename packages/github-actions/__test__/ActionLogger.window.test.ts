@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { WorkflowCommand } from "@effected/github-commands";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import type { Duration } from "effect";
 import { Console, Effect, Fiber, Latch, Layer, References } from "effect";
 import { TestClock, TestConsole } from "effect/testing";

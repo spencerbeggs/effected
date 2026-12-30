@@ -1,6 +1,6 @@
 import type { AudienceKind, RuntimeEnv } from "@effected/env";
 import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";

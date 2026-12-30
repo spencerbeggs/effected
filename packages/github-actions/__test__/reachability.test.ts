@@ -191,7 +191,8 @@ describe("bundle reachability", () => {
 		// consumer's bundle — and so a stripper that blinded the walker shows up as
 		// an empty set rather than as a pass.
 		assert.deepStrictEqual([...reachableBareImports("ActionOutputs.ts")].sort(), [
-			"@effected/github-commands",
+			"@effected/github-commands/CommandNeutralizer",
+			"@effected/github-commands/WorkflowCommand",
 			"effect",
 		]);
 		assert.deepStrictEqual([...reachableBareImports("BlobEnvelope.ts")].sort(), ["effect"]);
@@ -221,7 +222,8 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("BlobStore.s3.ts")].sort(), [
 			"@effected/crypto/HttpRedaction",
 			"@effected/crypto/SigV4",
-			"@effected/github-commands",
+			"@effected/github-commands/CommandNeutralizer",
+			"@effected/github-commands/WorkflowCommand",
 			"@effected/http/HttpMetrics",
 			"@effected/http/HttpTracing",
 			"effect",
@@ -229,14 +231,15 @@ describe("bundle reachability", () => {
 			"effect/http",
 		]);
 		// The workflow-command protocol is not in this package any more: it lives in the pure
-		// `@effected/github-commands` (which imports only `@effected/source`, not even `effect`), and this package takes it as a peer. The
-		// modules that write commands reach it as one bare import. `@effected/source` is the line splitter behind
+		// `@effected/github-commands` (which imports only `@effected/source`, not even `effect`). The modules
+		// that write commands reach its modules by subpath. `@effected/source` is the line splitter behind
 		// `ActionLogger.command`: pure, with no dependency of its own. `@effected/telemetry` is the subprocess recording
 		// rule: pure, on `effect` alone.
 		assert.deepStrictEqual(
 			[...reachableBareImports("ActionLogger.ts")].filter((name) => name.startsWith("@effected/")).sort(),
 			[
-				"@effected/github-commands",
+				"@effected/github-commands/CommandNeutralizer",
+				"@effected/github-commands/WorkflowCommand",
 				"@effected/source/LineSplitter",
 				"@effected/telemetry/CauseMessage",
 				"@effected/telemetry/SpawnMetrics",
@@ -260,7 +263,8 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("Action.ts")].sort(), [
 			"@effect/platform-node/NodeCrypto",
 			"@effect/platform-node/NodeServices",
-			"@effected/github-commands",
+			"@effected/github-commands/CommandNeutralizer",
+			"@effected/github-commands/WorkflowCommand",
 			"@effected/source/LineSplitter",
 			"@effected/telemetry/CauseMessage",
 			"@effected/telemetry/SpawnMetrics",
@@ -354,7 +358,7 @@ describe("bundle reachability", () => {
 			// `Sha256Hex` decodes the digest ToolInstaller verifies an install against.
 			"@effected/crypto/Sha256Hex",
 			// `@effected/github-commands` for `show`'s quoting, through `internal/showLine.ts`: pure, side-effect free.
-			"@effected/github-commands",
+			"@effected/github-commands/CommandNeutralizer",
 			// `@effected/http` for ToolInstaller's outbound HTTP family and propagation-off client: effect-only.
 			"@effected/http/HttpMetrics",
 			"@effected/http/HttpTracing",
@@ -448,7 +452,8 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("OidcTokenIssuer.ts")].sort(), [
 			"@effected/crypto/HttpRedaction",
 			"@effected/github",
-			"@effected/github-commands",
+			"@effected/github-commands/CommandNeutralizer",
+			"@effected/github-commands/WorkflowCommand",
 			"@effected/http/HttpMetrics",
 			"@effected/http/HttpTracing",
 			"@effected/oidc",

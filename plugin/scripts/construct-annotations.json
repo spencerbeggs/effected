@@ -715,8 +715,21 @@
 		"VerifyInconclusive": "a verify check that could not run, fail the provision call and keep the cached entry instead of evicting it, wrap the caller's own error in `cause`, catchTag to unwrap"
 	},
 	"github-commands": {
-		"CommandNeutralizer": "make log text safe on a GitHub Actions runner: defang ::command:: lines and ##[ anywhere, split at CR/LF/CRLF, idempotent, quote an untrusted name on one visible line",
-		"WorkflowCommand": "render ::error::/::warning::/::notice::/::group:: workflow commands, escape a log annotation, mask a value, shared open-group depth key"
+		"CommandNeutralizer": "make text safe to write to a GitHub Actions log",
+		"CommandNeutralizer.lines": "split untrusted text at CR/LF/CRLF and defang ::command:: lines and ##[ anywhere, one entry per line",
+		"CommandNeutralizer.text": "make log text safe on a GitHub Actions runner, stop command injection from an error message or file contents, idempotent",
+		"CommandNeutralizer.quote": "quote an untrusted name on one visible line, show invisible, bidi and zero-width characters as escapes",
+		"WorkflowCommand": "render GitHub Actions workflow commands",
+		"WorkflowCommand.render": "render any ::name key=value::message command with the runner's escaping",
+		"WorkflowCommand.debug": "render a ::debug:: line",
+		"WorkflowCommand.notice": "render a ::notice:: annotation with file and line",
+		"WorkflowCommand.warning": "render a ::warning:: annotation with file and line",
+		"WorkflowCommand.error": "render an ::error:: annotation with file and line",
+		"WorkflowCommand.group": "render ::group::, open a collapsible log section",
+		"WorkflowCommand.endGroup": "render ::endgroup::, close the open log section",
+		"WorkflowCommand.addMask": "render ::add-mask::, redact a secret value in the runner log",
+		"WorkflowCommand.GROUP_DEPTH_KEY": "shared open-group depth key, avoid nesting ::group:: across packages",
+		"WorkflowCommand.AnnotationProperties": "title, file, line and column of an annotation"
 	},
 	"github-references": {
 		"CLOSING_KEYWORDS": "the nine github closing keywords, close/fix/resolve conjugations",

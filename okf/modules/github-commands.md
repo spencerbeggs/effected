@@ -8,10 +8,10 @@ resource: ../../packages/github-commands
 tags: [github, security, bundle]
 generated:
   by: okfit/claude-code
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-30T19:24:06Z
 x-okfit-integrity:
   generated:
-    body: 3170db850a63bc04
+    body: a488b5528844f5a8
 ---
 
 # @effected/github-commands
@@ -23,9 +23,12 @@ things that are the same protocol seen from its two ends.
 
 ## The two modules
 
+The package has [the module shape](../conventions/module-shape.md): one file per
+module, `export * as` lines in the index and a subpath per module.
+
 | Module | Concept |
 | --- | --- |
-| `WorkflowCommand` | Render a command, `::name key=value::message`, with the runner's escaping: `render`, and `debug`, `notice`, `warning`, `error`, `group`, `endGroup` and `addMask`, plus the `AnnotationProperties` that map readable field names onto GitHub's abbreviated wire names. Moved here unchanged from `@effected/github-actions`, which re-exports it at its entrypoint. `groupDepthKey` names the fiber-local that counts the groups open around a fiber (see the group-depth key below). |
+| `WorkflowCommand` | Render a command, `::name key=value::message`, with the runner's escaping: `render`, and `debug`, `notice`, `warning`, `error`, `group`, `endGroup` and `addMask`, plus the `AnnotationProperties` that map readable field names onto GitHub's abbreviated wire names. Moved here unchanged from `@effected/github-actions`, which re-exports it at its entrypoint. `GROUP_DEPTH_KEY` names the fiber-local that counts the groups open around a fiber (see the group-depth key below). |
 | `CommandNeutralizer` | The opposite direction: make arbitrary text safe to write to a log. `CommandNeutralizer.lines(text)` splits at the runner's line breaks and returns each line neutralized, and `CommandNeutralizer.text(text)` joins them back. `CommandNeutralizer.quote(text)` is the form for a name read exactly (see below). `@effected/github-actions` re-exports the module at its entrypoint. |
 
 ## The two-parser rule
@@ -109,9 +112,9 @@ top-level collapsible), and neither package depends on the other, so the count
 of open groups has to live somewhere both reach. That is this package, the one
 they both already depend on, but this package imports no `effect` and so cannot
 hold the `Context.Reference` itself. It holds the **key**:
-`WorkflowCommand.groupDepthKey`, `"@effected/github-commands/GroupDepth"`.
+`WorkflowCommand.GROUP_DEPTH_KEY`, `"@effected/github-commands/GroupDepth"`.
 Effect looks a reference up by its string key, so each writer builds its own
-`Context.Reference<number>(WorkflowCommand.groupDepthKey, { defaultValue: () => 0 })`
+`Context.Reference<number>(WorkflowCommand.GROUP_DEPTH_KEY, { defaultValue: () => 0 })`
 and they share one slot. `ActionLogger.group` reads it, writes the command only
 at `0`, and provides `depth + 1` around the body; `Render.context` reads it into
 `RenderContext.groupDepth`, so a document printed inside a group renders its

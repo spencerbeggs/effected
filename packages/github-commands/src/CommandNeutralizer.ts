@@ -1,3 +1,52 @@
+/**
+ * Make text safe to write to a GitHub Actions log: no line of it can be read by the runner as a workflow command.
+ *
+ * @remarks
+ * The runner has TWO command parsers, and a line is a command if either accepts it
+ * (`actions/runner`, `src/Runner.Common/ActionCommand.cs` and `src/Runner.Worker/ActionCommandManager.cs`, where
+ * `TryProcessCommand` tries `TryParseV2` and then `TryParse`):
+ *
+ * - **V2** (`TryParseV2`): `message.TrimStart()` with .NET's whitespace, which includes U+0085, then
+ *   `StartsWith("::")`. A line like that gets a braille pattern blank (U+2800) in front of it, so it no longer starts
+ *   with `::`.
+ * - **Legacy** (`TryParse`): `message.IndexOf("##[")`, so `##[` is a command WHEREVER it occurs in the line, not only
+ *   at its start. Every occurrence gets a braille pattern blank before the `[`.
+ *
+ * Both comparisons are .NET's culture-sensitive ones, and the runner runs on ICU, which skips controls, format
+ * characters, most combining marks and other default-ignorable code points as if they were absent. So a zero-width
+ * space is NO defence: `"\u200b::add-mask::x"` is a command to the runner, and so is `":\u200b:add-mask::x"`. Lines are
+ * matched with those characters skipped, and the marker is a character ICU does weigh. Text that already carries a
+ * zero-width space in front of a command is a command, and is neutralized like any other.
+ *
+ * A bare `##` with no `[` straight after it is not a command and is left alone, so a markdown heading is untouched.
+ * Input is split at CR, LF and CRLF, as the runner splits a stream, so a lone CR starts a line.
+ *
+ * The result is **idempotent**: a line this has neutralized matches neither rule, so neutralizing it again changes
+ * nothing. That is what lets a renderer that neutralizes as it builds and a facade that neutralizes the finished text
+ * both apply it without a second marker.
+ *
+ * The marker is one blank cell wide, so neutralized text is one column wider per marker: a line with a V2 prefix and
+ * two `##[` occurrences gains three.
+ *
+ * Matching is linear in the line's length for any input, so a hostile line (a long run of BOMs, say) cannot stall the
+ * job that logs it.
+ *
+ * This does not escape a command you mean to write: that is the `WorkflowCommand` module, whose message and property
+ * escaping is a different protocol. There is no detector here either, on purpose: a function that decided what is a
+ * command, shipped beside the code that neutralizes it, would be the implementation's own opinion, and a test using it
+ * would pin the output as its own oracle.
+ *
+ * @example
+ * ```ts
+ * import { CommandNeutralizer } from "@effected/github-commands";
+ *
+ * CommandNeutralizer.text("note\n::add-mask::secret\nprefix ##[error]x");
+ * // the `::` line starts with U+2800 and the `##[` has one before its `[`; "note" is untouched
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 import * as TerminalText from "@effected/source/TerminalText";
 
 /**
@@ -61,138 +110,92 @@ const neutralize = (line: string): string => {
 };
 
 /**
- * Make text safe to write to a GitHub Actions log: no line of it can be read by the runner as a workflow command.
+ * Split `text` at the runner's line breaks and neutralize each line.
+ *
+ * @param text - text that is data, not a command
+ * @returns one entry per line, in order
+ *
+ * @public
+ */
+export function lines(text: string): ReadonlyArray<string> {
+	return text.split(LINE_BREAK).map(neutralize);
+}
+
+/**
+ * Neutralize `text` and join the lines with a line feed.
  *
  * @remarks
- * The runner has TWO command parsers, and a line is a command if either accepts it
- * (`actions/runner`, `src/Runner.Common/ActionCommand.cs` and `src/Runner.Worker/ActionCommandManager.cs`, where
- * `TryProcessCommand` tries `TryParseV2` and then `TryParse`):
+ * Line breaks come back as LF whatever they were, which is what the runner reads them as.
  *
- * - **V2** (`TryParseV2`): `message.TrimStart()` with .NET's whitespace, which includes U+0085, then
- *   `StartsWith("::")`. A line like that gets a braille pattern blank (U+2800) in front of it, so it no longer starts
- *   with `::`.
- * - **Legacy** (`TryParse`): `message.IndexOf("##[")`, so `##[` is a command WHEREVER it occurs in the line, not only
- *   at its start. Every occurrence gets a braille pattern blank before the `[`.
+ * @param text - text that is data, not a command
  *
- * Both comparisons are .NET's culture-sensitive ones, and the runner runs on ICU, which skips controls, format
- * characters, most combining marks and other default-ignorable code points as if they were absent. So a zero-width
- * space is NO defence: `"\u200b::add-mask::x"` is a command to the runner, and so is `":\u200b:add-mask::x"`. Lines are
- * matched with those characters skipped, and the marker is a character ICU does weigh. Text that already carries a
- * zero-width space in front of a command is a command, and is neutralized like any other.
+ * @public
+ */
+export function text(text: string): string {
+	return lines(text).join("\n");
+}
+
+/**
+ * `text` as a JSON string literal of visible characters on one line: a name a person must read exactly, such as a
+ * key from an untrusted document, shown in a log line, an error message or a code span.
  *
- * A bare `##` with no `[` straight after it is not a command and is left alone, so a markdown heading is untouched.
- * Input is split at CR, LF and CRLF, as the runner splits a stream, so a lone CR starts a line.
+ * @remarks
+ * {@link CommandNeutralizer.text} keeps the runner from reading text as a command and leaves every character a
+ * reader cannot see where it was, which is right for prose. A name is different: `id` and `i` + U+200B + `d` are
+ * different keys that read alike, a right-to-left override can make one key read as another, and an empty name or
+ * a trailing space shows as nothing at all. So this escapes instead of removing, and the reader sees what is there:
  *
- * The result is **idempotent**: a line this has neutralized matches neither rule, so neutralizing it again changes
- * nothing. That is what lets a renderer that neutralizes as it builds and a facade that neutralizes the finished text
- * both apply it without a second marker.
+ * - The result is `JSON.stringify(text)`, quotes included, so `""` and `" x "` are visible and a backslash, a quote,
+ *   a C0 control (line feed and carriage return among them) and a lone surrogate are JSON's own escapes.
+ * - Every character JSON leaves raw that a reader cannot see, or that changes what a reader sees, is spelled
+ *   `\uXXXX` (a surrogate pair of them above U+FFFF): DEL and the C1 controls (U+0085 included), U+2028 and
+ *   U+2029, every format character (bidi controls and marks, zero-width space, joiner and non-joiner, word joiner,
+ *   U+FEFF, soft hyphen, the TAG characters), every other default-ignorable code point (variation selectors, the
+ *   Hangul fillers), private-use, unassigned and noncharacter code points, the braille blank U+2800, and every
+ *   space other than U+0020 (no-break, the wide spaces).
+ * - A combining mark (`\p{M}`) that is the first code point of `text` is spelled `\uXXXX`, so it cannot draw over the
+ *   opening quote. A combining mark anywhere later is kept raw and combines with the character before it, which may
+ *   be the last character of an escape: `a` + U+0301 and the precomposed `á` (U+00E1) read alike but quote to
+ *   different strings, so compare names by their quoted form, never by how they look.
+ * - The `[` of every `##[` is spelled `\u005b`, with anything the runner skips allowed between the three
+ *   characters as in {@link CommandNeutralizer.text}, so no line holding the result is a legacy command whatever
+ *   surrounds it. The result starts with `"`, which the runner weighs, so it cannot start a `::` command either.
  *
- * The marker is one blank cell wide, so neutralized text is one column wider per marker: a line with a V2 prefix and
- * two `##[` occurrences gains three.
+ * The result is therefore one line, every character of it visible, and `JSON.parse` of it gives back `text`
+ * exactly. Letters, digits, punctuation, combining marks after the first code point and emoji of any script are kept
+ * as written; only an emoji
+ * written with a variation selector or a joiner shows that selector or joiner as an escape, because exactness wins
+ * over appearance here. It is not idempotent: quoting a quoted name quotes it again, as `JSON.stringify` does.
  *
- * Matching is linear in the line's length for any input, so a hostile line (a long run of BOMs, say) cannot stall the
- * job that logs it.
+ * **Budget 12 characters per input code point.** A code point is kept as written (one or two UTF-16 code units),
+ * spelled as a two-character JSON escape (`\"`, `\\`, `\n`), or spelled as one `\uXXXX` (six characters, a lone
+ * surrogate or the `[` of a `##[` among them), and the widest case is a code point above U+FFFF that is escaped, such
+ * as a TAG character or a supplementary private-use one: a surrogate pair of escapes, twelve characters. So a name of
+ * `n` code points quotes to at most `12n + 2` characters, quotes included: 770 for 64 code points. Every character
+ * an escape writes is ASCII, so an escape is as many columns wide as it is characters long.
  *
- * This does not escape a command you mean to write: that is {@link WorkflowCommand}, whose message and property
- * escaping is a different protocol. There is no detector here either, on purpose: a function that decided what is a
- * command, shipped beside the code that neutralizes it, would be the implementation's own opinion, and a test using it
- * would pin the output as its own oracle.
+ * Safe in a log line (no line break, no command; the kit's logger still neutralizes the line it writes), in an
+ * error message (one line, so `Action.run`'s failure line stays one line), and in a Markdown code span such as
+ * `GitHubMarkdown.code` in `@effected/github-actions`, which picks a backtick delimiter longer than any run in the
+ * text. Outside a code span a Markdown renderer still reads `*`, `_` or `<` in the name, and GitHub still links a
+ * `@mention` or `#123` in it: put it in a code span.
+ *
+ * @param text - a name that is data, read exactly
+ * @returns a JSON string literal, quotes included
  *
  * @example
  * ```ts
  * import { CommandNeutralizer } from "@effected/github-commands";
  *
- * CommandNeutralizer.text("note\n::add-mask::secret\nprefix ##[error]x");
- * // the `::` line starts with U+2800 and the `##[` has one before its `[`; "note" is untouched
+ * CommandNeutralizer.quote("i\u200bd"); // => "\"i\\u200bd\"", which reads `"i\u200bd"`
+ * CommandNeutralizer.quote("x##[error]"); // => "\"x##\\u005berror]\""
  * ```
  *
  * @public
  */
-export class CommandNeutralizer {
-	private constructor() {}
-
-	/**
-	 * Split `text` at the runner's line breaks and neutralize each line.
-	 *
-	 * @param text - text that is data, not a command
-	 * @returns one entry per line, in order
-	 */
-	static lines(text: string): ReadonlyArray<string> {
-		return text.split(LINE_BREAK).map(neutralize);
-	}
-
-	/**
-	 * Neutralize `text` and join the lines with a line feed.
-	 *
-	 * @remarks
-	 * Line breaks come back as LF whatever they were, which is what the runner reads them as.
-	 *
-	 * @param text - text that is data, not a command
-	 */
-	static text(text: string): string {
-		return CommandNeutralizer.lines(text).join("\n");
-	}
-
-	/**
-	 * `text` as a JSON string literal of visible characters on one line: a name a person must read exactly, such as a
-	 * key from an untrusted document, shown in a log line, an error message or a code span.
-	 *
-	 * @remarks
-	 * {@link CommandNeutralizer.text} keeps the runner from reading text as a command and leaves every character a
-	 * reader cannot see where it was, which is right for prose. A name is different: `id` and `i` + U+200B + `d` are
-	 * different keys that read alike, a right-to-left override can make one key read as another, and an empty name or
-	 * a trailing space shows as nothing at all. So this escapes instead of removing, and the reader sees what is there:
-	 *
-	 * - The result is `JSON.stringify(text)`, quotes included, so `""` and `" x "` are visible and a backslash, a quote,
-	 *   a C0 control (line feed and carriage return among them) and a lone surrogate are JSON's own escapes.
-	 * - Every character JSON leaves raw that a reader cannot see, or that changes what a reader sees, is spelled
-	 *   `\uXXXX` (a surrogate pair of them above U+FFFF): DEL and the C1 controls (U+0085 included), U+2028 and
-	 *   U+2029, every format character (bidi controls and marks, zero-width space, joiner and non-joiner, word joiner,
-	 *   U+FEFF, soft hyphen, the TAG characters), every other default-ignorable code point (variation selectors, the
-	 *   Hangul fillers), private-use, unassigned and noncharacter code points, the braille blank U+2800, and every
-	 *   space other than U+0020 (no-break, the wide spaces).
-	 * - A combining mark (`\p{M}`) that is the first code point of `text` is spelled `\uXXXX`, so it cannot draw over the
-	 *   opening quote. A combining mark anywhere later is kept raw and combines with the character before it, which may
-	 *   be the last character of an escape: `a` + U+0301 and the precomposed `á` (U+00E1) read alike but quote to
-	 *   different strings, so compare names by their quoted form, never by how they look.
-	 * - The `[` of every `##[` is spelled `\u005b`, with anything the runner skips allowed between the three
-	 *   characters as in {@link CommandNeutralizer.text}, so no line holding the result is a legacy command whatever
-	 *   surrounds it. The result starts with `"`, which the runner weighs, so it cannot start a `::` command either.
-	 *
-	 * The result is therefore one line, every character of it visible, and `JSON.parse` of it gives back `text`
-	 * exactly. Letters, digits, punctuation, combining marks after the first code point and emoji of any script are kept
-	 * as written; only an emoji
-	 * written with a variation selector or a joiner shows that selector or joiner as an escape, because exactness wins
-	 * over appearance here. It is not idempotent: quoting a quoted name quotes it again, as `JSON.stringify` does.
-	 *
-	 * **Budget 12 characters per input code point.** A code point is kept as written (one or two UTF-16 code units),
-	 * spelled as a two-character JSON escape (`\"`, `\\`, `\n`), or spelled as one `\uXXXX` (six characters, a lone
-	 * surrogate or the `[` of a `##[` among them), and the widest case is a code point above U+FFFF that is escaped, such
-	 * as a TAG character or a supplementary private-use one: a surrogate pair of escapes, twelve characters. So a name of
-	 * `n` code points quotes to at most `12n + 2` characters, quotes included: 770 for 64 code points. Every character
-	 * an escape writes is ASCII, so an escape is as many columns wide as it is characters long.
-	 *
-	 * Safe in a log line (no line break, no command; the kit's logger still neutralizes the line it writes), in an
-	 * error message (one line, so `Action.run`'s failure line stays one line), and in a Markdown code span such as
-	 * `GitHubMarkdown.code` in `@effected/github-actions`, which picks a backtick delimiter longer than any run in the
-	 * text. Outside a code span a Markdown renderer still reads `*`, `_` or `<` in the name, and GitHub still links a
-	 * `@mention` or `#123` in it: put it in a code span.
-	 *
-	 * @param text - a name that is data, read exactly
-	 * @returns a JSON string literal, quotes included
-	 *
-	 * @example
-	 * ```ts
-	 * import { CommandNeutralizer } from "@effected/github-commands";
-	 *
-	 * CommandNeutralizer.quote("i\u200bd"); // => "\"i\\u200bd\"", which reads `"i\u200bd"`
-	 * CommandNeutralizer.quote("x##[error]"); // => "\"x##\\u005berror]\""
-	 * ```
-	 */
-	static quote(text: string): string {
-		return JSON.stringify(text)
-			.replace(QUOTE_ESCAPED, TerminalText.jsonEscape)
-			.replace(LEADING_MARK, (_, mark: string) => `"${TerminalText.jsonEscape(mark)}`)
-			.replace(LEGACY, "$1\\u005b");
-	}
+export function quote(text: string): string {
+	return JSON.stringify(text)
+		.replace(QUOTE_ESCAPED, TerminalText.jsonEscape)
+		.replace(LEADING_MARK, (_, mark: string) => `"${TerminalText.jsonEscape(mark)}`)
+		.replace(LEGACY, "$1\\u005b");
 }

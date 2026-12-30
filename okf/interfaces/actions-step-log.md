@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/github-actions/src/internal/cappedLines.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T02:57:47Z
+  at: 2026-12-30T19:24:06Z
 x-okfit-integrity:
   generated:
-    body: 33105e923a1dbc1e
+    body: 54f34aa2ab4fc261
 ---
 
 # actions-step-log
@@ -118,7 +118,7 @@ still closes, and durations come from the monotonic clock.
   line's outermost step.
 - Inside a step the group depth is at least 1, so `group` and `cli-kit`'s
   `Render.githubLog` and `Doc.print` write plain lines through
-  `WorkflowCommand.groupDepthKey`.
+  `WorkflowCommand.GROUP_DEPTH_KEY`.
 - A recovered inner failure makes every enclosing step `⚠`, and an outermost
   run in which any frame failed is written unfolded.
 - A fiber forked inside a step that logs after the step ended is not

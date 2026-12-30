@@ -3,7 +3,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { GitCommandError, NotARepositoryError, UnknownRefError } from "@effected/git";
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import { PlatformError } from "effect";
 import { Base64 } from "effect/encoding";
 import { ActionEnvironmentError } from "../../src/ActionEnvironment.js";

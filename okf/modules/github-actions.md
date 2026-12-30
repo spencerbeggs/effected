@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-30T19:24:06Z
 x-okfit-integrity:
   generated:
-    body: 0cb9edc5be837a01
+    body: b75f5f2e014d79c0
 ---
 
 # github-actions
@@ -455,7 +455,7 @@ end the first), and `ActionLogger.recording()` is the test double that
 records the log's structure. The rendering contract is
 [the step log interface](../interfaces/actions-step-log.md). The
 open-group count is the fiber-local keyed by
-[`github-commands`](github-commands.md)' `WorkflowCommand.groupDepthKey`, not
+[`github-commands`](github-commands.md)' `WorkflowCommand.GROUP_DEPTH_KEY`, not
 a key of this package's own, so [`cli-kit`](cli-kit.md)'s `Render.context` built
 inside a group sees it and `Doc.print`'s collapsible stays plain there.
 

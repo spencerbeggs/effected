@@ -1,6 +1,6 @@
 // @module-tag property
 import { assert, describe, it } from "@effect/vitest";
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import { Depth } from "@effected/testing";
 import { Schema } from "effect";
 import type { InvisiblePolicy, SanitizeOptions } from "../src/index.js";

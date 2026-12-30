@@ -1,4 +1,4 @@
-import { WorkflowCommand } from "@effected/github-commands";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 
 /**
  * The severity of a GitHub annotation.

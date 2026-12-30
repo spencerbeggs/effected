@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Audience, CurrentRuntimeEnv } from "@effected/env";
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import { Effect, Option, Stream } from "effect";
 import { Box, Text, renderToString } from "ink";
 import type { ReactElement } from "react";

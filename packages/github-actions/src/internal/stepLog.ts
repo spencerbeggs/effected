@@ -1,4 +1,5 @@
-import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import type * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Inspectable from "effect/Inspectable";
