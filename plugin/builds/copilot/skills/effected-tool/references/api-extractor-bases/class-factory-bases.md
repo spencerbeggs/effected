@@ -72,14 +72,14 @@ grep -rl --include=effected.toml "suppressWarnings" .
 
 An internal record type passed to a `@public` function leaks as forgotten
 exports for every symbol it reaches: one internal `RawDiagnostic` parameter on
-a `@public` `YamlDiagnostic.fromRaw(raw: RawDiagnostic, …)` reports the whole
+a `@public` `YamlDiagnostic.fromRaw(text, raw: RawDiagnostic)` reports the whole
 internal diagnostics module, a dozen warnings. The structural-inline form is
 what `@effected/yaml` ships:
 
 ```text
 export function fromRaw(
- raw: { readonly code: ErrorCode; readonly message: string; readonly offset: number; readonly length: number },
  text: string | SourceIndex,
+ raw: { readonly code: ErrorCode; readonly message: string; readonly offset: number; readonly length: number },
 ): YamlDiagnostic { … }
 ```
 

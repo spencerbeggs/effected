@@ -199,8 +199,8 @@ const toStringifyInput = (options?: StringifyOptions) =>
 export function fromRawDocument(raw: RawYamlDocument, index: () => SourceIndex.SourceIndex): YamlDocument {
 	return new YamlDocument({
 		contents: raw.contents,
-		errors: raw.errors.map((e) => fromRaw(e, index())),
-		warnings: raw.warnings.map((w) => fromRaw(w, index())),
+		errors: raw.errors.map((e) => fromRaw(index(), e)),
+		warnings: raw.warnings.map((w) => fromRaw(index(), w)),
 		directives: raw.directives.map((d) => new Directive({ name: d.name, parameters: d.parameters })),
 		...(raw.commentBefore !== undefined ? { commentBefore: raw.commentBefore } : {}),
 		...(raw.comment !== undefined ? { comment: raw.comment } : {}),

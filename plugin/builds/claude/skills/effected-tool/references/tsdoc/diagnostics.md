@@ -43,12 +43,12 @@ Two fixes work, and only two:
 
 ```ts
 // before: RawDiagnostic is internal → ae-forgotten-export
-static fromRaw(raw: RawDiagnostic, text: string): YamlDiagnostic
+static fromRaw(text: string, raw: RawDiagnostic): YamlDiagnostic
 
 // after: structural, nothing named
 static fromRaw(
-  raw: { readonly code: ErrorCode; readonly message: string; readonly offset: number },
   text: string,
+  raw: { readonly code: ErrorCode; readonly message: string; readonly offset: number },
 ): YamlDiagnostic
 ```
 

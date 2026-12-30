@@ -83,7 +83,7 @@ const toStringifyInput = (options?: StringifyOptions): StringifyOptionsInput =>
 
 const toDiagnostics = (text: string, records: ReadonlyArray<RawDiagnostic>): ReadonlyArray<YamlDiagnostic> => {
 	const index = lazyLineIndex(text);
-	return records.map((r) => fromRaw(r, index()));
+	return records.map((r) => fromRaw(index(), r));
 };
 
 /**

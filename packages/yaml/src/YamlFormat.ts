@@ -1176,34 +1176,28 @@ export function modifyResult(
 	const { document: doc, documentCount } = composeFirstDocumentCounted(text, {});
 	if (documentCount > 1) {
 		return fail([
-			fromRaw(
-				{
-					code: "MultiDocumentStream",
-					message: `Cannot modify a multi-document stream (${documentCount} documents): modify re-emits exactly one document`,
-					offset: 0,
-					length: 0,
-				},
-				text,
-			),
+			fromRaw(text, {
+				code: "MultiDocumentStream",
+				message: `Cannot modify a multi-document stream (${documentCount} documents): modify re-emits exactly one document`,
+				offset: 0,
+				length: 0,
+			}),
 		]);
 	}
 	const fatal = doc.errors.filter((e) => isFatalCode(e.code));
 	if (fatal.length > 0) {
 		const index = lazyLineIndex(text);
-		return fail(fatal.map((e) => fromRaw(e, index())));
+		return fail(fatal.map((e) => fromRaw(index(), e)));
 	}
 	if (doc.directives.length > 0) {
 		return fail([
-			fromRaw(
-				{
-					code: "DirectiveCarryingDocument",
-					message:
-						"Cannot modify a document carrying %YAML/%TAG directives: modify does not re-emit directive lines, and dropping a %TAG orphans the shorthand tags that depend on it",
-					offset: 0,
-					length: 0,
-				},
-				text,
-			),
+			fromRaw(text, {
+				code: "DirectiveCarryingDocument",
+				message:
+					"Cannot modify a document carrying %YAML/%TAG directives: modify does not re-emit directive lines, and dropping a %TAG orphans the shorthand tags that depend on it",
+				offset: 0,
+				length: 0,
+			}),
 		]);
 	}
 
@@ -1222,7 +1216,7 @@ export function modifyResult(
 		newContents = modifyDocument(text, doc, path, value, lowerWith(options));
 	} catch (err) {
 		if (!(err instanceof ModifyFailure)) throw err;
-		return fail([fromRaw({ code: err.code, message: err.message, offset: err.offset, length: err.length }, text)]);
+		return fail([fromRaw(text, { code: err.code, message: err.message, offset: err.offset, length: err.length })]);
 	}
 
 	const outputDoc: RawYamlDocument = { ...doc, contents: newContents };

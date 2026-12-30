@@ -138,7 +138,7 @@ function* visitGen(text: string, options?: ParseOptions): Generator<Event> {
 	});
 
 	for (const raw of streamErrors) {
-		yield Event.Error({ path: [], depth: 0, diagnostic: fromRaw(raw, index()) });
+		yield Event.Error({ path: [], depth: 0, diagnostic: fromRaw(index(), raw) });
 	}
 
 	for (const doc of documents) {
@@ -161,10 +161,10 @@ function* walkDocument(doc: RawYamlDocument, index: () => SourceIndex.SourceInde
 	});
 
 	for (const raw of doc.errors) {
-		yield Event.Error({ path, depth, diagnostic: fromRaw(raw, index()) });
+		yield Event.Error({ path, depth, diagnostic: fromRaw(index(), raw) });
 	}
 	for (const raw of doc.warnings) {
-		yield Event.Error({ path, depth, diagnostic: fromRaw(raw, index()) });
+		yield Event.Error({ path, depth, diagnostic: fromRaw(index(), raw) });
 	}
 
 	if (doc.commentBefore !== undefined) {

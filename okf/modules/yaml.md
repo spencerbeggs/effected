@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T13:05:23Z
+  at: 2026-12-30T13:56:30Z
 x-okfit-integrity:
   generated:
-    body: 63e411571ff394ca
+    body: 2b69e64ff0f02802
 ---
 
 # @effected/yaml
@@ -87,7 +87,7 @@ The lexer gives the mark no column, so indentation on line 0 is unaffected.
 `__test__/Yaml.test.ts` pins the node offsets and diagnostic positions; a
 `bom` parse option would only add a `"keep"` reading the spec forbids.
 
-- `YamlDiagnostic.fromRaw(raw, text | SourceIndex)` (the structural
+- `YamlDiagnostic.fromRaw(text | SourceIndex, raw)` (the structural
   interface, so an index from another installed copy of `@effected/source`
   is accepted) derives its position with
   `positionAt`. The parse entry points materialize all of one parse's

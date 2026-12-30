@@ -165,16 +165,16 @@ export class YamlDiagnostic extends Schema.Class<YamlDiagnostic>("YamlDiagnostic
  * installed copy of `@effected/source` is accepted. An offset
  * outside the source clamps into it, as `LineIndex.positionAt` does.
  *
- * @param raw - The engine record: `code`, `message`, `offset` and `length`.
  * @param text - The source text the record's `offset` indexes into, or a
  *   `LineIndex` over it.
+ * @param raw - The engine record: `code`, `message`, `offset` and `length`.
  * @returns The diagnostic with `line` and `character` filled in.
  *
  * @public
  */
 export function fromRaw(
-	raw: { readonly code: ErrorCode; readonly message: string; readonly offset: number; readonly length: number },
 	text: string | SourceIndex.SourceIndex,
+	raw: { readonly code: ErrorCode; readonly message: string; readonly offset: number; readonly length: number },
 ): YamlDiagnostic {
 	const index = typeof text === "string" ? LineIndex.make(text) : text;
 	const { line, character } = index.positionAt(raw.offset);

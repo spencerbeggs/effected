@@ -80,7 +80,7 @@ export function parseResult(text: string, options?: ParseOptions): Result.Result
 	if (fatal.length > 0) {
 		return Result.fail(
 			new YamlParseError({
-				diagnostics: fatal.map((e) => fromRaw(e, index())),
+				diagnostics: fatal.map((e) => fromRaw(index(), e)),
 				input: text,
 			}),
 		);
@@ -148,7 +148,7 @@ export function parseAllResult(
 	if (fatal.length > 0) {
 		return Result.fail(
 			new YamlParseError({
-				diagnostics: fatal.map((e) => fromRaw(e, index())),
+				diagnostics: fatal.map((e) => fromRaw(index(), e)),
 				input: text,
 			}),
 		);

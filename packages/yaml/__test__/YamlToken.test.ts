@@ -69,7 +69,7 @@ describe("YamlToken", () => {
 		it("keeps the CR of a CRLF on its own line and agrees with the diagnostic", () => {
 			const text = "a: 1\r\nb: 2\u2028c\n";
 			for (const token of tokensOf(text)) {
-				const d = YamlDiagnostic.fromRaw({ code: "MissingKey", message: "m", offset: token.offset, length: 0 }, text);
+				const d = YamlDiagnostic.fromRaw(text, { code: "MissingKey", message: "m", offset: token.offset, length: 0 });
 				assert.deepStrictEqual([token.line, token.character], [d.line, d.character], `token at ${token.offset}`);
 			}
 			const b = tokensOf(text).find((t) => t.text === "b");
