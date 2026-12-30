@@ -32,6 +32,20 @@ describe("YamlFormat", () => {
 			}
 		});
 
+		it("keeps the spelling of a number in a flow collection and at the root", () => {
+			for (const number of ["1.10", "0x1f", "0o17", "1e3", ".5", "&a 1.10", "!!float 1.10"]) {
+				for (const text of [
+					`[${number}, 2]\n`,
+					`a: {b: ${number}}\n`,
+					`{${number}: 1}\n`,
+					`[${number}: 1]\n`,
+					`${number}\n`,
+				]) {
+					assert.strictEqual(YamlFormat.formatToString(text), text.replace(/^\[(.*: 1)\]/, "[{$1}]"));
+				}
+			}
+		});
+
 		it("preserves a leading document comment by default", () => {
 			// The stringifier only ever re-emits the document-level leading
 			// comment (verified against v3: per-node/per-pair comments are

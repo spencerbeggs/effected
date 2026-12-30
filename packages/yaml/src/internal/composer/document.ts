@@ -32,8 +32,8 @@ import {
 	hasValueSepAfter,
 	indexOfChild,
 	makeEmptyScalar,
+	makePlainScalar,
 	makeScalar,
-	resolveScalar,
 } from "./scalars.js";
 import type { ComposerState, FlowComposers, NodeMeta } from "./state.js";
 import {
@@ -499,20 +499,12 @@ export function composeDocument(
 				);
 				// Combine outer + inner meta — for a scalar root, both apply to it.
 				const combined = combineMeta();
-				const resolved = resolveScalar(value, "plain", combined.tag, state);
 				// Span the full source range when multi-line plain folding merged
 				// multiple children — `endOffset` is the end of the last consumed
 				// fragment, including directives and other non-scalar
 				// continuations the lexer mis-tokenised on a folded line.
 				const scalarLength = partsCount > 1 ? endOffset - child.offset : child.length;
-				contents = new YamlScalar({
-					value: resolved,
-					style: "plain",
-					offset: child.offset,
-					length: scalarLength,
-					...propertyProps(combined),
-				});
-				if (combined.anchor) registerAnchor(contents, combined.anchor, state, child.offset);
+				contents = makePlainScalar(value, child.offset, scalarLength, state, combined);
 				clearMeta(meta);
 				clearMeta(outerMeta);
 				sawNewlineSinceMeta = false;

@@ -24,8 +24,8 @@ import {
 	getScalarStyle,
 	hasValueSepThroughPlainScalars,
 	makeEmptyScalar,
+	makePlainScalar,
 	makeScalar,
-	resolveScalar,
 } from "./scalars.js";
 import type { ComposerState, NodeMeta } from "./state.js";
 import { enterNesting, exitNesting, hasMeta, propertyProps, refuseStrayCloser, setAnchor, setTag } from "./state.js";
@@ -355,15 +355,7 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 					// Plain scalar eventually followed by ":" (possibly through
 					// continuation plain scalars) — merge as multi-line key
 					const { value, nextIdx } = collectMultilineKey(children, i);
-					const resolved = resolveScalar(value, "plain", pendingMeta.tag, state);
-					const scalar = new YamlScalar({
-						value: resolved,
-						style: "plain" as ScalarStyle,
-						offset: child.offset,
-						length: child.length,
-						...propertyProps(pendingMeta),
-					});
-					if (pendingMeta.anchor) registerAnchor(scalar, pendingMeta.anchor, state, child.offset);
+					const scalar = makePlainScalar(value, child.offset, child.length, state, pendingMeta);
 					pendingMeta = {};
 					items.push({ kind: "node", node: scalar });
 					i = nextIdx - 1;
@@ -376,18 +368,11 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 					undefined,
 					state.text,
 				);
-				const resolved = resolveScalar(value, "plain", pendingMeta.tag, state);
-				const scalar = new YamlScalar({
-					value: resolved,
-					style: "plain" as ScalarStyle,
-					offset: child.offset,
-					// Span the whole folded scalar, not just the first fragment,
-					// so findAtOffset covers continuation lines and the
-					// sourceMultiline decoration pass sees the real extent.
-					length: partsCount > 1 ? endOffset - child.offset : child.length,
-					...propertyProps(pendingMeta),
-				});
-				if (pendingMeta.anchor) registerAnchor(scalar, pendingMeta.anchor, state, child.offset);
+				// Span the whole folded scalar, not just the first fragment,
+				// so findAtOffset covers continuation lines and the
+				// sourceMultiline decoration pass sees the real extent.
+				const length = partsCount > 1 ? endOffset - child.offset : child.length;
+				const scalar = makePlainScalar(value, child.offset, length, state, pendingMeta);
 				pendingMeta = {};
 				items.push({ kind: "node", node: scalar });
 				i = nextIdx - 1;
