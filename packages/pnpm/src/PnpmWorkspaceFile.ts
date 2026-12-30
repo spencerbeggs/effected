@@ -34,9 +34,15 @@ const STYLE_BASE = YamlLint.Config.make({
 	},
 });
 
-/** True when every element is a string/number/boolean (safe to sort). */
+/** True when every element is written as a scalar (safe to sort). */
 const allPrimitive = (arr: readonly unknown[]): boolean =>
-	arr.every((v) => v === null || (typeof v !== "object" && typeof v !== "function"));
+	arr.every((v) => v === null || v instanceof Date || (typeof v !== "object" && typeof v !== "function"));
+
+/** What a value is once written and read back: a Date is its ISO string, any other value itself. */
+const asWritten = (v: unknown): unknown => (v instanceof Date ? v.toISOString() : v);
+
+/** Order the items of a list of scalars, by what each is written as. */
+const byText = (a: unknown, b: unknown) => Order.String(String(asWritten(a)), String(asWritten(b)));
 
 /**
  * The deepest container nesting the editor reads or writes: @effected/yaml's
@@ -52,11 +58,11 @@ const canonicalizeAt = (value: unknown, depth: number): unknown => {
 	if (depth > MAX_DEPTH) return value;
 	if (Array.isArray(value)) {
 		const mapped = value.map((v) => canonicalizeAt(v, depth + 1));
-		return allPrimitive(mapped) ? [...mapped].sort((a, b) => Order.String(String(a), String(b))) : mapped;
+		return allPrimitive(mapped) ? [...mapped].sort(byText) : mapped;
 	}
-	if (Predicate.isObject(value)) {
+	if (isMapping(value)) {
 		return Object.fromEntries(
-			Object.entries(value as Record<string, unknown>)
+			Object.entries(value)
 				.sort(([a], [b]) => Order.String(a, b))
 				.map(([k, v]) => [k, canonicalizeAt(v, depth + 1)]),
 		);
@@ -70,9 +76,19 @@ const unrepresentable = (cause: unknown): PnpmWorkspaceFileError =>
 	new PnpmWorkspaceFileError({ reason: "unrepresentable", cause });
 
 /**
- * Copy caller data into plain objects, failing typed when it has no YAML form:
- * cyclic or nested past the depth cap, too many values, or holding a function
- * or symbol. An `undefined`-valued object key is dropped (JSON's rule), so it
+ * Throw when `v`, neither an array nor a valid Date, is not a plain object. The YAML writer decides, on an empty object
+ * that inherits what `v` does, so the two never disagree.
+ */
+const assertPlain = (v: object): void => {
+	const inherits = Object.getPrototypeOf(v);
+	if (inherits === null || inherits === Object.prototype) return;
+	Result.getOrThrow(Yaml.stringifyResult(v instanceof Date ? v : Object.create(inherits)));
+};
+
+/**
+ * Copy caller data into plain objects and Dates, failing typed when it has no
+ * YAML form: cyclic or nested past the depth cap, too many values, or holding
+ * a function, a symbol, or an object that is not plain, such as a Map. An `undefined`-valued object key is dropped (JSON's rule), so it
  * reads as removed; an `undefined` array element has no such reading and is
  * kept, written as `null` as JSON does. Every read of caller data (spread, `Object.values`, getters,
  * proxies) happens here, so a throw from one is the caller's input failing,
@@ -86,8 +102,10 @@ const snapshot = (value: unknown): Result.Result<unknown, PnpmWorkspaceFileError
 		if (depth > MAX_DEPTH || ++nodes > MAX_NODES) {
 			throw new RangeError("value is cyclic, nested past the depth cap, or too large");
 		}
-		return Array.isArray(v)
-			? v.map((item) => copy(item, depth + 1))
+		if (Array.isArray(v)) return v.map((item) => copy(item, depth + 1));
+		assertPlain(v);
+		return v instanceof Date
+			? new Date(v.getTime())
 			: Object.fromEntries(
 					Object.entries(v)
 						// JSON's rule: an `undefined`-valued key is absent, so a write removes it in place.
@@ -140,8 +158,13 @@ function sameValue(a: unknown, b: unknown): boolean {
 	return structEqual(canonicalize(a), canonicalize(b));
 }
 
-/** Structural equality: NaN equals NaN, a bigint equals only itself, null equals only null, key order is ignored. */
-function structEqual(a: unknown, b: unknown): boolean {
+/**
+ * Structural equality: NaN equals NaN, a bigint equals only itself, null equals only null, key order is ignored, and a
+ * Date equals the string it is written as.
+ */
+function structEqual(left: unknown, right: unknown): boolean {
+	const a = asWritten(left);
+	const b = asWritten(right);
 	if (a === b || (Number.isNaN(a) && Number.isNaN(b))) return true;
 	if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v, i) => structEqual(v, b[i]));
 	if (isMapping(a) && isMapping(b)) {
@@ -151,9 +174,9 @@ function structEqual(a: unknown, b: unknown): boolean {
 	return false;
 }
 
-/** A mapping (not a sequence, not null) — the only node the diff descends into. */
+/** A mapping (not a sequence, a Date or null) — the only node the diff descends into. */
 function isMapping(v: unknown): v is Record<string, unknown> {
-	return Predicate.isObject(v) && !Array.isArray(v);
+	return Predicate.isObject(v) && !(v instanceof Date);
 }
 
 /** One planned write: the path and the new value (`undefined` removes). */
@@ -172,7 +195,10 @@ interface Change {
  */
 function sequenceChanges(path: YamlEdit.Path, prev: readonly unknown[], next: readonly unknown[]): Change[] {
 	// Items here are primitives (the caller checked): the type tag keeps 1, "1", 1n and null apart.
-	const key = (v: unknown) => `${v === null ? "null" : typeof v}:${String(v)}`;
+	const key = (item: unknown) => {
+		const v = asWritten(item);
+		return `${v === null ? "null" : typeof v}:${String(v)}`;
+	};
 	const pending = new Map<string, number>();
 	for (const v of next) pending.set(key(v), (pending.get(key(v)) ?? 0) + 1);
 	const removed: number[] = [];
@@ -189,7 +215,7 @@ function sequenceChanges(path: YamlEdit.Path, prev: readonly unknown[], next: re
 			pending.set(key(v), n - 1);
 		}
 	}
-	added.sort((a, b) => Order.String(String(a), String(b)));
+	added.sort(byText);
 	const changes: Change[] = added.map((v, i) => ({ path: [...path, prev.length + i], value: v }));
 	for (const i of removed.reverse()) changes.push({ path: [...path, i], value: undefined });
 	return changes;
@@ -616,9 +642,11 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 	 *
 	 * @remarks
 	 * A value with no YAML form (cyclic, nested past 256 levels, holding a
-	 * function or symbol) fails {@link PnpmWorkspaceFileError} with reason
-	 * `"unrepresentable"`; a bigint, NaN or infinity is representable and
-	 * renders. Nothing throws.
+	 * function, a symbol or an object that is not plain, such as a `Map`, a
+	 * `Set` or an invalid `Date`) fails {@link PnpmWorkspaceFileError} with
+	 * reason `"unrepresentable"`; a bigint, NaN or infinity is representable
+	 * and renders, and a `Date` renders as its quoted ISO 8601 string. Nothing
+	 * throws.
 	 */
 	static renderResult(value: Readonly<Record<string, unknown>>): Result.Result<string, PnpmWorkspaceFileError> {
 		return guarded(value, (copy) => renderWorkspace(copy));
@@ -654,9 +682,11 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 	 * @remarks
 	 * Text with nothing in it renders from scratch exactly as
 	 * {@link PnpmWorkspaceFile.renderResult} does. A `next` with no YAML form
-	 * (cyclic, nested past 256 levels, holding a function or symbol) fails
-	 * {@link PnpmWorkspaceFileError} with reason `"unrepresentable"`; a bigint,
-	 * NaN or infinity is representable and is written. Nothing throws.
+	 * (cyclic, nested past 256 levels, holding a function, a symbol or an
+	 * object that is not plain, such as a `Map`, a `Set` or an invalid `Date`)
+	 * fails {@link PnpmWorkspaceFileError} with reason `"unrepresentable"`; a
+	 * bigint, NaN or infinity is representable and is written, and a `Date` is
+	 * written as its quoted ISO 8601 string. Nothing throws.
 	 */
 	writeResult(next: Readonly<Record<string, unknown>>): Result.Result<string, PnpmWorkspaceFileError> {
 		return writeWorkspace(this.source, readMemo(this).parsed, next);

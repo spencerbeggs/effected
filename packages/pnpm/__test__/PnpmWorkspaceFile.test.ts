@@ -534,6 +534,18 @@ describe("PnpmWorkspaceFile write/render: values with no YAML form fail typed", 
 		["a cycle", cyclic],
 		["a function", () => ({ a: () => 1 })],
 		["a symbol", () => ({ a: Symbol("s") })],
+		["a Map", () => ({ a: new Map([["b", 1]]) })],
+		["an empty Map in a list", () => ({ a: [new Map()] })],
+		["a Set", () => ({ a: { b: new Set([1]) } })],
+		["an invalid Date", () => ({ a: new Date(Number.NaN) })],
+		[
+			"an instance of a class",
+			() => ({
+				a: new (class Point {
+					x = 1;
+				})(),
+			}),
+		],
 		[
 			"a throwing getter",
 			() =>
@@ -637,5 +649,26 @@ describe("PnpmWorkspaceFile write/render: values with no YAML form fail typed", 
 		delete value.l;
 		assert.strictEqual(file.write({ a: 1, l: ["x"] }), before);
 		assert.strictEqual(before, "a: 1\nl:\n  - x\n");
+	});
+});
+
+describe("a Date in a mapping", () => {
+	const DAY = "2020-01-02T03:04:05.000Z";
+	const date = () => new Date(DAY);
+
+	it("renders as its quoted ISO string", () => {
+		assert.strictEqual(PnpmWorkspaceFile.render({ a: date() }), `a: '${DAY}'\n`);
+		assert.strictEqual(PnpmWorkspaceFile.render({ a: { b: [date()] } }), `a:\n  b:\n  - '${DAY}'\n`);
+	});
+
+	it("is written in place, as a new key, over another value and in a list", () => {
+		assert.strictEqual(read("# h\na: 1\n").write({ a: date() }), `# h\na: '${DAY}'\n`);
+		assert.strictEqual(read("# h\na: 1\n").write({ a: 1, b: date() }), `# h\na: 1\nb: '${DAY}'\n`);
+		assert.strictEqual(read("# h\na:\n  - x\n").write({ a: ["x", date()] }), `# h\na:\n  - x\n  - '${DAY}'\n`);
+	});
+
+	it("is the string a file holds for it, so writing it again changes nothing", () => {
+		const text = `# h\na: "${DAY}" # c\nb:\n  - '${DAY}'\n`;
+		assert.strictEqual(read(text).write({ b: [date()], a: date() }), text);
 	});
 });
