@@ -5,17 +5,8 @@ kind: behaviour
 shows: behavioural
 applies:
   "@effected/yaml": ">=0.37.0"
-  "@effected/config-file": ">=0.48.0"
-  "@effected/markdown": ">=0.47.0"
-  "@effected/markdown-lint": ">=0.7.0"
   "@effected/pnpm": ">=0.12.0"
-  "@effected/lockfiles": ">=0.40.0"
-  "@effected/workspaces": ">=0.55.0"
-  "@effected/changesets": ">=0.28.0"
-  "@effected/github-actions": ">=0.48.0"
-  "@effected/bundler": ">=0.17.0"
-  "@effected/plugin": ">=0.21.0"
-detect: ["(from|import\\()[[:space:]]*[\"']@effected/(yaml|config-file/yaml|markdown/yaml|markdown-lint|pnpm|lockfiles|workspaces|changesets|github-actions|bundler)(/[A-Za-z0-9]+)?[\"']"]
+detect: ["(^|[^A-Za-z0-9_])YamlFormat([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlDocument([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])PnpmWorkspaceFile([^A-Za-z0-9_]|$)"]
 exclude: ["*.md"]
 ---
 
@@ -24,4 +15,4 @@ exclude: ["*.md"]
 - A comment between two `...` markers goes to the document above them. It went to the one below.
 - A comment above a `...` stays above it. One below the last entry of a mapping or a list was written below the marker.
 - No blank line is written between `...` and a comment behind it. It was written on one format and dropped on the next.
-- The search finds the code that uses the package. Update a snapshot that holds such a comment, and code that reads `commentBefore` of a document with no content.
+- The search finds the code that uses `YamlFormat`, `YamlDocument` or `PnpmWorkspaceFile`. Update a snapshot that holds such a comment, and code that reads `commentBefore` of a document with no content.

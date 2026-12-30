@@ -5,17 +5,8 @@ kind: behaviour
 shows: behavioural
 applies:
   "@effected/yaml": ">=0.37.0"
-  "@effected/config-file": ">=0.48.0"
-  "@effected/markdown": ">=0.47.0"
-  "@effected/markdown-lint": ">=0.7.0"
   "@effected/pnpm": ">=0.12.0"
-  "@effected/lockfiles": ">=0.40.0"
-  "@effected/workspaces": ">=0.55.0"
-  "@effected/changesets": ">=0.28.0"
-  "@effected/github-actions": ">=0.48.0"
-  "@effected/bundler": ">=0.17.0"
-  "@effected/plugin": ">=0.21.0"
-detect: ["(from|import\\()[[:space:]]*[\"']@effected/(yaml|config-file/yaml|markdown/yaml|markdown-lint|pnpm|lockfiles|workspaces|changesets|github-actions|bundler)(/[A-Za-z0-9]+)?[\"']"]
+detect: ["(^|[^A-Za-z0-9_])YamlFormat([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlDocument([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])PnpmWorkspaceFile([^A-Za-z0-9_]|$)"]
 exclude: ["*.md"]
 ---
 
@@ -23,4 +14,4 @@ exclude: ["*.md"]
 - It keeps the blank line below a comment above the `-` of a list item with no value on that line.
 - It keeps a blank line above a list item with no value, or with its value on the next line: `- b`, a blank line, `-` and `- d`.
 - `YamlFormat.modify` and `YamlDocument.stringify` write such a text the same way.
-- The search finds the code that uses the package. Format the YAML files that are checked in once with this version, and update a snapshot that holds such a text.
+- The search finds the code that uses `YamlFormat`, `YamlDocument` or `PnpmWorkspaceFile`. Format the YAML files that are checked in once with this version, and update a snapshot that holds such a text.
