@@ -212,3 +212,17 @@ describe("a block scalar that keeps its line breaks", () => {
 		assertFormats("a: |+\n  x\n\nb: 1\n", "a: |+\n  x\n\nb: 1\n");
 	});
 });
+
+describe("a comment below a root collection that is indented deeper", () => {
+	it("is kept at the end of the document", () => {
+		assertFormats("  a: 1\n# c", "a: 1\n# c\n");
+		assertFormats("  - 1\n # c\n# d\n", "- 1\n# c\n# d\n");
+		assertFormats("  a: 1\n\n# c\n\n# d\n", "a: 1\n\n# c\n\n# d\n");
+		assertFormats("  - |+\n    a\n\n# c\n", "- |+\n  a\n\n# c\n");
+	});
+
+	it("is kept in front of an end marker and of the next document", () => {
+		assertFormats("  - 1\n# c\n...\n# d\n", "- 1\n# c\n...\n# d\n");
+		assert.strictEqual(YamlFormat.formatToString("  - 1\n# c\n--- 2\n"), "- 1\n# c\n--- 2\n");
+	});
+});

@@ -24,6 +24,7 @@ import {
 	validatePropertyNotBeforeExplicitKey,
 } from "./block.js";
 import {
+	endsInKeptLines,
 	hasBlankLineAbove,
 	hasBlankLineBelow,
 	rawCommentText,
@@ -565,9 +566,16 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 		afterMarkerComment = `${afterMarkerComment}\n`;
 	}
 
-	// Escaped comments that reached document scope have no carrier on the
-	// document model — drop them and clear the queue so nothing leaks into a
-	// following document.
+	// A comment that escaped the root collection, which is indented deeper, stands below its last entry like the ones the
+	// collection kept.
+	if (contents !== null && state.escapedComments.length > 0) {
+		// The empty lines below a block scalar that keeps them are written with the scalar.
+		const kept = contents.comment === undefined && endsInKeptLines(contents);
+		const lines = state.escapedComments.map(({ text, offset }, i) =>
+			hasBlankLineAbove(state.text, offset) && !(kept && i === 0) ? `\n${text}` : text,
+		);
+		contents = withCommentFields(contents, { comment: lines.join("\n") });
+	}
 	state.escapedComments.length = 0;
 
 	// The ROOT collection's terminal comment run belongs to the DOCUMENT, not
