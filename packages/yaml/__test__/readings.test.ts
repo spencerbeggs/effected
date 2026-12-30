@@ -241,9 +241,20 @@ describe("a quoted key of several lines behind a question mark", () => {
 
 describe("two colons on the line of a key", () => {
 	it("open no second entry, with an empty value between them too", () => {
-		refused(["a: :\n", "a: : b\n", "- a: :\n", "a: &x : b\n", "'a': : b\n", "a: 1\nb: :\n"]);
+		refused([
+			"a: :\n",
+			"a: : b\n",
+			"- a: :\n",
+			"a: &x : b\n",
+			"'a': : b\n",
+			"a: 1\nb: :\n",
+			"a: &x b: c\n",
+			"a: !!str 'b' : c\n",
+			"a: &x [b]: c\n",
+		]);
 		reads([
 			["a: :b\n", { a: ":b" }],
+			["a: &x\nb: *x\n", { a: null, b: null }],
 			["a:\n: b\n", { a: null, "": "b" }],
 			["a:\n  : b\n", { a: { "": "b" } }],
 			["? a\n: : b\n", { a: { "": "b" } }],

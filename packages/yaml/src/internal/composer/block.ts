@@ -450,17 +450,18 @@ export function flattenBlockMapChildren(
 			continue;
 		}
 		if (child.type === "flow-scalar" || child.type === "block-scalar") {
-			// If this scalar is a key (followed by `:` at this level) and there's
-			// pending meta from a previous VALUE position, flush it as a null value.
-			// e.g., `a: &anchor\nb:` — the anchor belongs to null, not to `b`.
-			//
-			// Restrict to same-line `:` so we don't fire on patterns like
-			// `? a\n: &b b\n: *a` where the next `:` belongs to a SUBSEQUENT
-			// pair (different line) and `b` is the value of the current pair.
+			// A key on a line below a value position that only has properties
+			// (`a: &anchor\nb:`) leaves them to an empty value. A `:` on the
+			// scalar's own line shows it is a key: in `? a\n: &b b\n: *a` the
+			// next one belongs to a later pair.
 			const valueSepOffset = findValueSepOffset(children, i + 1);
-			const sepOnSameLine =
-				valueSepOffset >= 0 && lineCol(state.text, child.offset).line === lineCol(state.text, valueSepOffset).line;
-			if (afterValueSep && sepOnSameLine && properties.waiting) {
+			if (
+				afterValueSep &&
+				properties.waiting &&
+				!sameLine(state.text, lastValueSepOffset, child.offset) &&
+				valueSepOffset >= 0 &&
+				sameLine(state.text, child.offset, valueSepOffset)
+			) {
 				pushNode(makeEmptyScalar(properties.take(), child.offset, state));
 			}
 			// Check if this scalar is followed by a block-map (scalar is the first
