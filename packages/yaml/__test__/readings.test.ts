@@ -147,3 +147,21 @@ describe("an entry of a flow mapping with an empty key or value", () => {
 		refused(["{ : \n 1, : 2}", "{a:\n b: 1}", "{ : 1, : 2}"]);
 	});
 });
+
+describe("a comment inside a flow collection", () => {
+	it("may stand left of the entries, at any column", () => {
+		reads([
+			["a: [1,\n# c\n  2]\n", { a: [1, 2] }],
+			["a: {b: 1,\n# c\n  c: 2}\n", { a: { b: 1, c: 2 } }],
+			["k:\n  a: [1,\n # c\n    2]\n", { k: { a: [1, 2] } }],
+			["- [1,\n# c\n  2]\n", [[1, 2]]],
+			["a: [1,\n#c\n]\n", { a: [1] }],
+			["a: [1\n# c\n  , [2,\n# d\n  3]]\n", { a: [1, [2, 3]] }],
+			["a: [1,\r\n# c\r\n  2]\r\n", { a: [1, 2] }],
+		]);
+	});
+
+	it("leaves an entry refused there, and a quoted line that looks like a comment", () => {
+		refused(["a: [1,\n2]\n", "a: [1,\n# c\n2]\n", 'a: ["x\n# c\n  y"]\n', "a: [[1, 'x\n# c\n  y']]\n"]);
+	});
+});

@@ -123,7 +123,7 @@ function validateFlowSeparators(
  * 9C9N, VJP3/00: continuation lines of multi-line flow content must be
  * indented past the parent block context. Caller passes the parent block
  * column; for document-root flow content (no parent block) the caller
- * omits it and the check is skipped.
+ * omits it and the check is skipped. A comment may stand at any column.
  */
 function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlockColumn?: number): void {
 	if (parentBlockColumn === undefined || parentBlockColumn < 0) return;
@@ -133,6 +133,7 @@ function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlo
 	let i = start;
 	let inLineStart = false;
 	let lineStart = -1;
+	let comments: ReadonlySet<number> | undefined;
 	while (i < end && i < text.length) {
 		const ch = text[i];
 		if (ch === "\n") {
@@ -152,7 +153,8 @@ function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlo
 			// content, and the spec puts no indentation floor on a flow closer —
 			// `x: {\n  a: 1\n}` is valid, and the reference accepts it.
 			// Only real content has to clear the parent block column.
-			if (col <= parentBlockColumn && !isClosersOnly(text, i, end)) {
+			if (ch === "#") comments ??= commentOffsets(cst);
+			if (col <= parentBlockColumn && !comments?.has(i) && !isClosersOnly(text, i, end)) {
 				state.errors.push({
 					code: "InvalidIndentation",
 					message: "Flow content continuation line must be indented past the parent block",
@@ -165,6 +167,15 @@ function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlo
 		}
 		i++;
 	}
+}
+
+/** The offsets of the comments in `cst`, at every depth. A `#` in a quoted scalar is none of them. */
+function commentOffsets(cst: CstNode, offsets = new Set<number>()): ReadonlySet<number> {
+	for (const child of cst.children ?? []) {
+		if (child.type === "comment") offsets.add(child.offset);
+		else if (child.children !== undefined) commentOffsets(child, offsets);
+	}
+	return offsets;
 }
 
 /**
