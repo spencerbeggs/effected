@@ -268,6 +268,17 @@ describe("PnpmWorkspaceFile#write (workspace-style.test.ts)", () => {
 		assert.deepStrictEqual(valueOfText(write(source, next)), next);
 	});
 
+	it("drops the inner comment of a map it replaces whole, also under a key that is a number", () => {
+		for (const name of ["18", "a18", "'18'"]) {
+			const source = `catalogs:\n  ${name}:\n    # about react\n    react: ^18.0.0\n  other:\n    react: ^19.0.0\n`;
+			const key = name.replaceAll("'", "");
+			assert.strictEqual(
+				write(source, { catalogs: { [key]: { vue: "^3" }, other: { react: "^19.0.0" } } }),
+				`catalogs:\n  ${name}:\n    vue: ^3\n  other:\n    react: ^19.0.0\n`,
+			);
+		}
+	});
+
 	it("never writes a key that collides with an existing non-string key", () => {
 		const out = write("1: a\n", { "1": "b" });
 		assert.deepStrictEqual(valueOfText(out), { "1": "b" });

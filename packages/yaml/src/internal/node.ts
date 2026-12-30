@@ -9,7 +9,7 @@
 
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { Path } from "./edit.js";
+import type { Path, Segment } from "./edit.js";
 import { Range } from "./edit.js";
 
 /**
@@ -158,9 +158,18 @@ export class YamlScalar extends Schema.TaggedClass<YamlScalar>()("YamlScalar", {
 	length: Schema.Number,
 }) {
 	/**
-	 * Navigate to a descendant by path (string segments for mapping keys,
-	 * numbers for sequence indices). `Option.none()` when any segment cannot
-	 * be resolved. Pure.
+	 * Navigate to a descendant by path: the names of mapping keys and the
+	 * indices of sequence items. `Option.none()` when any segment cannot be
+	 * resolved. Pure.
+	 *
+	 * A segment names the entry `YamlFormat.modify` edits at the same path. In a
+	 * mapping it is the name `Yaml.parse` gives the key: `"90"` and the number
+	 * `90` both find `90: 1` and `"90": 1`, and `""` finds an empty key and a
+	 * `null` one. An alias has the name of the scalar it stands for, where the
+	 * anchor is in this subtree, and a mapping or a sequence as a key has none.
+	 * Where two keys have one name, the last one is found, as its value is the
+	 * one that is read. In a sequence a segment is a non-negative integer, or
+	 * its decimal digits as a string: `0` or `"0"`, not `"00"`.
 	 */
 	find(path: Path): Option.Option<YamlNode> {
 		return findByPath(this, path);
@@ -176,7 +185,10 @@ export class YamlScalar extends Schema.TaggedClass<YamlScalar>()("YamlScalar", {
 
 	/**
 	 * Return the path from this node to the given descendant node (matched by
-	 * reference identity), or `Option.none()` when it is not in this subtree.
+	 * reference identity), or `Option.none()` when it is not in this subtree
+	 * or no path finds it: in a mapping or a sequence used as a key, or under
+	 * a key that a later one of the same name hides. A key has the path of its
+	 * entry, and every mapping segment is a string.
 	 * The inverse of {@link YamlNode.YamlScalar.find}. Pure.
 	 */
 	pathOf(node: YamlNode): Option.Option<Path> {
@@ -457,40 +469,46 @@ export class YamlSeq extends Schema.TaggedClass<YamlSeq>()("YamlSeq", {
 // Module-level so the four union classes share one body each. Declared after
 // the classes; function declarations hoist.
 
-function findByPath(root: YamlNode, path: Path): Option.Option<YamlNode> {
-	let current: YamlNode | null = root;
+/** The name a key has on the object its mapping is read as, `undefined` for a collection. */
+export type KeyName = (key: YamlNode) => string | undefined;
 
+/**
+ * How a segment of a path finds the keys of the tree at `root`: by the names
+ * `Yaml.parse` gives them.
+ */
+export function keyNameIn(root: YamlNode): KeyName {
+	let targets: ReadonlyMap<YamlAlias, YamlNode> | undefined;
+	return (key) => {
+		if (key instanceof YamlAlias) targets ??= aliasTargets(root);
+		const node = key instanceof YamlAlias ? targets?.get(key) : key;
+		return node instanceof YamlScalar ? propertyName(node.value) : undefined;
+	};
+}
+
+/** Where the entry `segment` names stands in `map`, or -1. Of two keys with one name, the value of the last one is read. */
+export const entryIndex = (map: YamlMap, segment: Segment, nameOf: KeyName): number =>
+	map.items.findLastIndex(({ key }) => nameOf(key) === String(segment));
+
+/** The index `segment` gives in a sequence: a non-negative integer, or a string of its decimal digits. */
+export function sequenceIndex(segment: Segment): number | undefined {
+	const index = typeof segment === "number" ? segment : /^(?:0|[1-9][0-9]*)$/.test(segment) ? Number(segment) : -1;
+	return Number.isInteger(index) && index >= 0 ? index : undefined;
+}
+
+function findByPath(root: YamlNode, path: Path): Option.Option<YamlNode> {
+	const nameOf = keyNameIn(root);
+	let current: YamlNode | null | undefined = root;
 	for (const segment of path) {
-		if (current === null) {
+		if (current instanceof YamlMap) {
+			current = current.items[entryIndex(current, segment, nameOf)]?.value;
+		} else if (current instanceof YamlSeq) {
+			const index = sequenceIndex(segment);
+			current = index === undefined ? undefined : current.items[index];
+		} else {
 			return Option.none();
 		}
-
-		if (typeof segment === "string") {
-			// Navigate by key — requires a YamlMap
-			if (!(current instanceof YamlMap)) {
-				return Option.none();
-			}
-			const pair: YamlPair | undefined = current.items.find(
-				(p: YamlPair) => p.key instanceof YamlScalar && typeof p.key.value === "string" && p.key.value === segment,
-			);
-			if (!pair || pair.value === null) {
-				return Option.none();
-			}
-			current = pair.value;
-		} else {
-			// Navigate by index — requires a YamlSeq
-			if (!(current instanceof YamlSeq)) {
-				return Option.none();
-			}
-			const item: YamlNode | undefined = current.items[segment];
-			if (item === undefined) {
-				return Option.none();
-			}
-			current = item;
-		}
 	}
-
-	return current === null ? Option.none() : Option.some(current);
+	return Option.fromNullishOr(current);
 }
 
 /**
@@ -529,46 +547,37 @@ function findDeepestAtOffset(node: YamlNode, offset: number): Option.Option<Yaml
 }
 
 function pathToNode(root: YamlNode, target: YamlNode): Option.Option<Path> {
-	const path: Array<string | number> = [];
-	return descendToNode(root, target, path) ? Option.some(path) : Option.none();
+	const path: Array<Segment> = [];
+	return descendToNode(root, target, path, keyNameIn(root)) ? Option.some(path) : Option.none();
 }
 
 /**
- * Depth-first identity search accumulating mapping-key/sequence-index
- * segments. Only scalar string keys produce navigable segments (matching
- * `find`); descendants reachable only through complex keys are not
- * addressable by path.
+ * Depth-first identity search accumulating the segments `find` takes. What
+ * `find` cannot reach is passed over: an entry whose key is a collection, and
+ * one with the name of a later entry.
  */
-function descendToNode(node: YamlNode, target: YamlNode, path: Array<string | number>): boolean {
+function descendToNode(node: YamlNode, target: YamlNode, path: Array<Segment>, nameOf: KeyName): boolean {
 	if (node === target) {
 		return true;
 	}
 
 	if (node instanceof YamlMap) {
+		const entries = new Map<string, YamlPair>();
 		for (const pair of node.items) {
-			if (pair.key instanceof YamlScalar && typeof pair.key.value === "string") {
-				if (pair.key === target) {
-					path.push(pair.key.value);
-					return true;
-				}
-				if (pair.value !== null) {
-					path.push(pair.key.value);
-					if (descendToNode(pair.value, target, path)) {
-						return true;
-					}
-					path.pop();
-				}
-			}
+			const name = nameOf(pair.key);
+			if (name !== undefined) entries.set(name, pair);
+		}
+		for (const [name, { key, value }] of entries) {
+			path.push(name);
+			if (key === target || (value !== null && descendToNode(value, target, path, nameOf))) return true;
+			path.pop();
 		}
 	}
 
 	if (node instanceof YamlSeq) {
 		for (let i = 0; i < node.items.length; i++) {
-			const item = node.items[i] as YamlNode;
 			path.push(i);
-			if (descendToNode(item, target, path)) {
-				return true;
-			}
+			if (descendToNode(node.items[i] as YamlNode, target, path, nameOf)) return true;
 			path.pop();
 		}
 	}

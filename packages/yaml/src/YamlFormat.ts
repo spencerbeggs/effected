@@ -84,8 +84,8 @@ import { isFatalCode } from "./internal/diagnostics.js";
 import { computeEdits, joinTouching } from "./internal/diff.js";
 import type { Path, Segment } from "./internal/edit.js";
 import { Range } from "./internal/edit.js";
-import type { ScalarStyle, YamlNode } from "./internal/node.js";
-import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq, aliasTargets, propertyName } from "./internal/node.js";
+import type { KeyName, ScalarStyle, YamlNode } from "./internal/node.js";
+import { YamlMap, YamlPair, YamlScalar, YamlSeq, entryIndex, keyNameIn, sequenceIndex } from "./internal/node.js";
 import { describeUnrepresentable, isPlainObject, isValidDate } from "./internal/object-form.js";
 import type { ComposedText, EditGroup } from "./internal/range-edits.js";
 import { rangeEdits } from "./internal/range-edits.js";
@@ -518,23 +518,6 @@ function headerComment(text: string, root: YamlNode): string | undefined {
 	return inside && !text.slice(0, root.offset).includes("#") ? undefined : comment;
 }
 
-/** The name a key has on the object its mapping is read as, `undefined` for a collection. */
-type KeyName = (key: YamlNode) => string | undefined;
-
-/**
- * How a segment of a path finds the keys of the document at `root`: by the
- * names `Yaml.parse` gives them. Where two keys have one name, as `90` and
- * `"90"`, the value of the last one is read.
- */
-function keyNameIn(root: YamlNode): KeyName {
-	let targets: ReadonlyMap<YamlAlias, YamlNode> | undefined;
-	return (key) => {
-		if (key instanceof YamlAlias) targets ??= aliasTargets(root);
-		const node = key instanceof YamlAlias ? targets?.get(key) : key;
-		return node instanceof YamlScalar ? propertyName(node.value) : undefined;
-	};
-}
-
 /** Put the header comment on the root when the edit took away the node that held it. */
 function keepHeaderComment(text: string, before: YamlNode, after: YamlNode): YamlNode {
 	const next = firstEntryNode(after);
@@ -635,8 +618,7 @@ function modifyNode(node: YamlNode, depth: number, edit: NodeEdit): YamlNode {
 	const isLast = depth === path.length - 1;
 
 	if (node instanceof YamlMap) {
-		const isTarget = (pair: YamlPair): boolean => nameOf(pair.key) === String(segment);
-		const pairIndex = node.items.findLastIndex(isTarget);
+		const pairIndex = entryIndex(node, segment, nameOf);
 
 		if (isLast) {
 			if (value === undefined) {
@@ -644,7 +626,7 @@ function modifyNode(node: YamlNode, depth: number, edit: NodeEdit): YamlNode {
 				// Without the last entry of a name, the one above it would be read.
 				return rebuildMap(
 					node,
-					node.items.filter((pair) => !isTarget(pair)),
+					node.items.filter(({ key }) => nameOf(key) !== String(segment)),
 				);
 			}
 
@@ -681,8 +663,8 @@ function modifyNode(node: YamlNode, depth: number, edit: NodeEdit): YamlNode {
 	}
 
 	if (node instanceof YamlSeq) {
-		const idx = typeof segment === "number" ? segment : Number(segment);
-		if (Number.isNaN(idx) || idx < 0) {
+		const idx = sequenceIndex(segment);
+		if (idx === undefined) {
 			throw new ModifyFailure("InvalidIndex", `Invalid sequence index: ${String(segment)}`, node.offset, node.length);
 		}
 
@@ -764,15 +746,14 @@ function findExistingTarget(
 		const segment = path[depth] as Segment;
 		const isLast = depth === path.length - 1;
 		if (current instanceof YamlMap) {
-			const pair = current.items.findLast(({ key }) => nameOf(key) === String(segment));
+			const pair = current.items[entryIndex(current, segment, nameOf)];
 			if (pair === undefined) return undefined;
 			if (isLast) return { node: pair.value, inFlow: current.style === "flow" };
 			if (pair.value === null) return undefined;
 			current = pair.value;
 		} else if (current instanceof YamlSeq) {
-			const idx = typeof segment === "number" ? segment : Number(segment);
-			if (Number.isNaN(idx) || idx < 0 || idx >= current.items.length) return undefined;
-			const child = current.items[idx] as YamlNode;
+			const child: YamlNode | undefined = current.items[sequenceIndex(segment) ?? -1];
+			if (child === undefined) return undefined;
 			if (isLast) return { node: child, inFlow: current.style === "flow" };
 			current = child;
 		} else {
@@ -1049,7 +1030,10 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * `""` finds an empty key and a `null` one. An alias has the name of the
  * scalar it stands for, and a mapping or a list as a key has none. Where two
  * keys of a mapping have one name, the last one is read, so it gets the value;
- * a removal takes both. In a list, a segment is an index.
+ * a removal takes both. In a list, a segment is an index: a non-negative
+ * integer or its decimal digits, `1` or `"1"`, and anything else (`""`,
+ * `"01"`, `0.5`) fails with `InvalidIndex`. `find` of a node finds the same
+ * entry by the same path.
  *
  * **`value` may be a whole object graph.** An array is written as a block
  * sequence, a plain object as a block mapping over its own enumerable

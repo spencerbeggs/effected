@@ -20,6 +20,6 @@ exclude: ["*.md"]
 ---
 
 - A segment of the path of `YamlFormat.modify` finds a key that is no string: `"90"` finds `90: 1`, `"31"` finds `0x1F: 1`, `"true"` finds `true: 1` and `""` finds an empty or a `null` key. Setting such a key added a second entry (`90: 1` and `'90': 2`), and removing it did nothing without an error.
-- A number finds a string key of the same name too: `90` finds `"90": 1`. In a list, a segment is an index as before.
+- A number finds a string key of the same name too: `90` finds `"90": 1`. In a list, a segment is an index.
 - Where two keys of a mapping have one name, the last one gets the value, as its value is the one that is read, and a removal takes every one of them. The first one was changed or removed before, or the one that is a string.
 - The search finds the code that uses the package. Remove a workaround that passes such a key as a number or edits the text by hand.
