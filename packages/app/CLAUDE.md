@@ -24,8 +24,10 @@ files alone takes `config-file` alone.
 It reaches `@effect/sql-sqlite-node` through `@effected/store/node` alone. This package has **zero
 runtime dependencies of its own** and does no IO the three packages beneath it
 do not already do. The driver is a **required peer** here (an optional one of
-store), because the main entry imports `@effected/store/node` and a driver that
-is only this package's regular dependency is not where store looks for it.
+store), because the main entry imports `@effected/store/node`. As a regular
+dependency here it would still resolve, but store binds the consumer's own copy
+when that version differs; a required peer states the need and warns when it is
+missing.
 
 `peerDependencies` is `effect` plus `@effected/xdg`, `@effected/store`,
 `@effected/config-file` and `@effected/memfs` (each `workspace:^`, so a
