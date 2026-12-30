@@ -205,3 +205,18 @@ describe("a document marker inside a flow collection", () => {
 		]);
 	});
 });
+
+describe("an explicit key in a flow list", () => {
+	it("is a mapping of that key, with a value or without", () => {
+		reads([
+			["[? a]", [{ a: null }]],
+			["[? a, b]", [{ a: null }, "b"]],
+			["[? a\n b]", [{ "a b": null }]],
+			["[?]", [{ "": null }]],
+			["[? , b]", [{ "": null }, "b"]],
+			["[? a : 1]", [{ a: 1 }]],
+			["[? a # c\n]", [{ a: null }]],
+			["[:, b]", [{ "": null }, "b"]],
+		]);
+	});
+});

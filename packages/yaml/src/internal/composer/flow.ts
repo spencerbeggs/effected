@@ -429,6 +429,10 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 // Compose flow seq
 // ---------------------------------------------------------------------------
 
+/** Whether `child` makes an entry: a node, a property or an indicator, not white space or a comment. */
+const isEntryContent = (child: CstNode): boolean =>
+	child.type !== "newline" && child.type !== "comment" && (child.type !== "whitespace" || child.source.trim() !== "");
+
 export function composeFlowSeq(
 	cst: CstNode,
 	state: ComposerState,
@@ -483,10 +487,7 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 		// Split on commas
 		if (child.type === "whitespace" && child.source === ",") {
 			// Detect leading comma or consecutive commas (empty flow entry)
-			const hasContentInSegment = current.some(
-				(c) => c.type !== "whitespace" && c.type !== "newline" && c.type !== "comment",
-			);
-			if (!hasContentInSegment && (lastWasComma || !seenContent)) {
+			if (!current.some(isEntryContent) && (lastWasComma || !seenContent)) {
 				state.errors.push({
 					code: "MalformedFlowCollection",
 					message: "Empty entry in flow sequence",
@@ -499,7 +500,7 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 			lastWasComma = true;
 			continue;
 		}
-		if (child.type !== "whitespace" && child.type !== "newline" && child.type !== "comment") {
+		if (isEntryContent(child)) {
 			seenContent = true;
 			lastWasComma = false;
 		}
@@ -574,10 +575,10 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 		fields.commentBefore !== undefined || fields.spaceBefore === true;
 
 	for (const segment of segments) {
-		// Check if this segment contains a value separator (implicit mapping)
-		const hasValueSep = segment.some((c) => c.type === "whitespace" && c.source === ":");
+		// A `:` or a `?` makes the entry a mapping of one pair
+		const hasExplicitKey = segment.some((c) => c.type === "whitespace" && c.source === "?");
 
-		if (hasValueSep) {
+		if (hasExplicitKey || segment.some((c) => c.type === "whitespace" && c.source === ":")) {
 			// Process as a single-pair implicit mapping
 			// Keep newlines so flattenFlowChildren can merge multi-line plain scalars
 			const content = segment.filter((c) => !(c.type === "whitespace" && c.source.trim() === ""));
@@ -586,7 +587,6 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 			const segTrailing = buildPairs(semItems, pairs, state.text);
 			// Only check multiline keys for implicit mappings (no `?` marker).
 			// Explicit keys (with `?`) are allowed to span multiple lines.
-			const hasExplicitKey = segment.some((c) => c.type === "whitespace" && c.source === "?");
 			if (!hasExplicitKey) {
 				checkMultilineImplicitKeys(pairs, state, semItems);
 			}
