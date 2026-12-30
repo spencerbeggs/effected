@@ -11,6 +11,9 @@ import { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle } from "./node.js
  * denial-of-service guard) and `uniqueKeys` `true` (duplicate mapping keys
  * are errors).
  *
+ * Whatever `maxAliasCount` allows, a value that nests deeper than 1024 levels
+ * through its aliases fails with `AliasCountExceeded`.
+ *
  * Construct with the validated `Yaml.ParseOptions.make({ ... })` — the
  * kit convention (never `new`). Call sites that take a `Yaml.ParseOptions`
  * also accept a structurally-matching plain literal.

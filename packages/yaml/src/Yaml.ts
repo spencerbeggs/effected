@@ -234,8 +234,10 @@ export interface BoundCodec<T, RD = never, RE = never> {
  * A "billion laughs" alias-expansion blow-up (an alias chain whose
  * resolved size grows exponentially relative to `maxAliasCount`) also
  * fails through {@link Yaml.YamlParseError} with an `AliasCountExceeded`
- * diagnostic, never as an unhandled defect. So does an alias of a collection
- * that holds the alias, whose expansion has no end.
+ * diagnostic, never as an unhandled defect. An alias inside the collection it
+ * names, whose expansion would have no end, fails with an `UndefinedAlias`
+ * diagnostic, since the anchor names the collection once that is complete, or
+ * with `AliasCountExceeded` where a node above it has the same anchor.
  *
  * A JavaScript object has string keys only, so a mapping or a sequence used
  * as a key (`{a: 1}: 2`), or an alias of one, fails with a `CollectionKey`

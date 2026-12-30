@@ -136,3 +136,19 @@ describe("YamlNode", () => {
 		);
 	});
 });
+
+describe("toValue on a tree built by hand", () => {
+	it("reads one alias at two places as what its name stands for at each", () => {
+		const at = { offset: 0, length: 0, style: "plain" } as const;
+		const alias = YamlNode.YamlAlias.make({ name: "x", offset: 0, length: 0 });
+		const anchored = (value: string) => YamlNode.YamlScalar.make({ ...at, value, anchor: "x" });
+		const first = anchored("a");
+		const tree = YamlNode.YamlSeq.make({
+			items: [first, alias, anchored("b"), alias, first, alias],
+			style: "block",
+			offset: 0,
+			length: 0,
+		});
+		assert.deepStrictEqual(tree.toValue(new Map()), ["a", "a", "b", "b", "a", "a"]);
+	});
+});

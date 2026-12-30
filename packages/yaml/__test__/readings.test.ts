@@ -1745,3 +1745,38 @@ describe("a bracket that closes nothing", () => {
 		]);
 	});
 });
+
+describe("an alias inside the collection it names", () => {
+	it("is refused wherever the collection holds it", () => {
+		for (const text of [
+			"- &x\n  : *x\n",
+			"- &x\n  a: *x\n",
+			"- &x\n  - *x\n",
+			"&x\n: *x\n",
+			"&x\na: *x\n",
+			"- &x [*x]\n",
+			"- &x { a: *x }\n",
+		]) {
+			const read = Yaml.parseResult(text);
+			assert.isTrue(Result.isFailure(read), text);
+			if (Result.isFailure(read)) {
+				assert.deepStrictEqual(
+					read.failure.diagnostics.map(({ code }) => code),
+					["UndefinedAlias"],
+					text,
+				);
+			}
+		}
+	});
+
+	it("is refused where a node above has the same anchor", () => {
+		const read = Yaml.parseResult("- &x 1\n- &x [*x]\n");
+		assert.isTrue(Result.isFailure(read));
+		if (Result.isFailure(read)) assert.strictEqual(read.failure.diagnostics[0]?.code, "AliasCountExceeded");
+	});
+
+	it("is read where the anchor is on the key alone", () => {
+		assert.deepStrictEqual(Result.getOrThrow(Yaml.parseResult("- &x a: *x\n")), [{ a: "a" }]);
+		assert.deepStrictEqual(Result.getOrThrow(Yaml.parseResult("- &x : *x\n")), [{ "": null }]);
+	});
+});

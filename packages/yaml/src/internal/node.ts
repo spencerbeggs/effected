@@ -633,9 +633,9 @@ interface ExpansionBudget {
 	readonly limit: number;
 	/** The nodes the aliases being expanded stand for. One met again holds itself, and has no end. */
 	readonly expanding: Set<YamlNode>;
-	/** The anchored nodes met so far. Only the first meeting gives a name its node: an expansion meets them again. */
+	/** The anchored nodes met so far. An expansion meets them again, and gives no name its node anew. */
 	readonly registered: Set<YamlNode>;
-	/** What each alias met so far stands for: the last node of its name at the first meeting, where the alias stands. */
+	/** What each alias met so far stands for: the last node of its name where the alias stands, not where it is expanded. */
 	readonly targets: Map<YamlAlias, YamlNode | undefined>;
 	/**
 	 * Collects the mappings and sequences found in key position, which a plain
@@ -684,7 +684,7 @@ const isCollection = (node: YamlNode | null | undefined): node is YamlMap | Yaml
  */
 function registerAnchor(node: YamlNode, anchors: Map<string, YamlNode> | undefined, budget: ExpansionBudget): void {
 	if (anchors === undefined || node instanceof YamlAlias || node.anchor === undefined) return;
-	if (budget.registered.has(node)) return;
+	if (budget.expanding.size > 0 && budget.registered.has(node)) return;
 	budget.registered.add(node);
 	anchors.set(node.anchor, node);
 }
@@ -695,7 +695,7 @@ function aliasTarget(
 	anchors: Map<string, YamlNode> | undefined,
 	budget: ExpansionBudget,
 ): YamlNode | undefined {
-	if (!budget.targets.has(alias)) budget.targets.set(alias, anchors?.get(alias.name));
+	if (budget.expanding.size === 0 || !budget.targets.has(alias)) budget.targets.set(alias, anchors?.get(alias.name));
 	return budget.targets.get(alias);
 }
 
