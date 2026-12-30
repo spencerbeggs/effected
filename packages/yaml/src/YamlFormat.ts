@@ -925,7 +925,8 @@ function tryRegionalScalarEdit(
  * **Line ends.** Without a range the text is written with `\n`: every CRLF of
  * the source becomes one, also in a document that needs no other edit. With a
  * range no line end outside of what is formatted changes, and a line the
- * formatter writes anew ends with CRLF where most lines of the source do.
+ * formatter writes anew ends with CRLF where most lines of the source do, and
+ * with `\n` on a tie.
  *
  * Formatting preserves an existing scalar's own quote style by default —
  * `quoteStyle` governs only quotes the stringifier introduces. The opt-in
@@ -1090,7 +1091,7 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * `finalNewline`) — falls back to re-serialising the
  * whole document, which normalises its spacing, applies those options, and
  * renders the replacement in the stringifier's styles. It keeps the line
- * ends, CRLF where most lines of the source end with it, and the comment
+ * ends, CRLF where most lines of the source end with it (`\n` on a tie), and the comment
  * at the top of the document, also when the value replaced is the first
  * element or the whole document. A comment between a key and the value
  * replaced stays between the key and the new value, and one behind that value
