@@ -553,6 +553,40 @@ describe("the first character of a plain scalar", () => {
 	});
 });
 
+describe("a tab in front of a block collection", () => {
+	it("does not indent it", () => {
+		refused([
+			"\ta: 1\n",
+			"\t- a\n",
+			"\t? a\n",
+			"\t: a\n",
+			" \ta: 1\n",
+			"# c\n\ta: 1\n",
+			"---\n\t- a\n",
+			"a:\n \tb: 1\n",
+			"a:\n  \t&x b: 1\n",
+			"a:\n \t- b\n",
+			"-\n \t- a\n",
+			"-\n \t'a': 1\n",
+			"a:\n \t? b\n",
+			"a:\n \t: b\n",
+		]);
+		assert.isTrue(Result.isFailure(YamlDocument.parseResult("a:\n \t[b]: 1\n")));
+	});
+
+	it("separates a scalar, a flow collection and a comment", () => {
+		reads([
+			["\ta\n\tb\n", "a b"],
+			["\t[a]\n", ["a"]],
+			["\t# c\na: 1\n", { a: 1 }],
+			["a:\n \tb\n", { a: "b" }],
+			["a:\n \t{b: 1}\n", { a: { b: 1 } }],
+			["a: 1\n \t\nb: 2\n", { a: 1, b: 2 }],
+			["-\n \t'a'\n", ["a"]],
+		]);
+	});
+});
+
 describe("a tab behind an indicator", () => {
 	it("separates the indicator from a flow node or a block scalar", () => {
 		reads([

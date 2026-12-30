@@ -1492,17 +1492,29 @@ function openingColumn(text: string, offset: number, properties: NodeMeta): numb
 	return lineCol(text, openingOffset(text, offset, properties)).column;
 }
 
-/** A block collection is not the content of a `---` line (YAML 1.2.2 productions 200 and 208). */
+/**
+ * What stands on its line in front of a block collection: only spaces indent
+ * one (YAML 1.2.2 production 63), and it is not the content of a `---` line
+ * (200 and 208). One behind an indicator is checked at the indicator.
+ */
 function validateOpeningLine(offset: number, state: ComposerState): void {
 	const { text } = state;
 	const before = text.slice(text.lastIndexOf("\n", offset - 1) + 1, offset);
-	if (!/^---[ \t]*$/.test(before)) return;
-	state.errors.push({
-		code: "UnexpectedToken",
-		message: "A block collection cannot open on the line of a document start (---)",
-		offset,
-		length: 1,
-	});
+	if (/^ *\t[ \t]*$/.test(before)) {
+		state.errors.push({
+			code: "TabIndentation",
+			message: "Tab character cannot be used as indentation of a block collection",
+			offset: offset - before.length + before.indexOf("\t"),
+			length: 1,
+		});
+	} else if (/^---[ \t]*$/.test(before)) {
+		state.errors.push({
+			code: "UnexpectedToken",
+			message: "A block collection cannot open on the line of a document start (---)",
+			offset,
+			length: 1,
+		});
+	}
 }
 
 /**
