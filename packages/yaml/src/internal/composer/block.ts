@@ -392,6 +392,7 @@ export function flattenBlockMapChildren(
 					});
 				}
 				endEntryBeforeExplicitKey();
+				if (properties.waiting) properties.refuseWaiting(PROPERTY_ABOVE_ENTRY);
 				validateNoTabBeforeCollection(child, children, i, state);
 				entryColumn = lineCol(state.text, child.offset).column;
 				pendingExplicitKeyCol = entryColumn;
@@ -1227,6 +1228,7 @@ function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState)
 			i--;
 			continue;
 		}
+		if (implicitKey !== undefined && i > 1) validateKeyProperties(implicitKey, state);
 		if (implicitKey !== undefined) validateEntryColumn(openingOffset(text, implicitKey.offset, implicitKey));
 		if (key?.explicit && key.offset !== undefined) validateEntryColumn(key.offset);
 		if (implicitKey === undefined && sep !== undefined) validateEntryColumn(sep);
@@ -1248,6 +1250,17 @@ function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState)
 			offset: value.offset,
 			length: value.length,
 		});
+	}
+}
+
+const PROPERTY_ABOVE_ENTRY = "An anchor or a tag on a line above a mapping entry belongs to no node";
+
+/** The properties of a key stand on its line: only those above the first key are the mapping's. */
+function validateKeyProperties(key: YamlNode, state: ComposerState): void {
+	const { tagRange, anchorRange }: NodeMeta = key;
+	for (const range of [tagRange, anchorRange]) {
+		if (range === undefined || sameLine(state.text, range.offset, key.offset)) continue;
+		state.errors.push({ code: "UnexpectedToken", message: PROPERTY_ABOVE_ENTRY, ...range });
 	}
 }
 

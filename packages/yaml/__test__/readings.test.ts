@@ -526,6 +526,34 @@ describe("a list behind an anchor or a tag", () => {
 	});
 });
 
+describe("an anchor or a tag on the line above a key", () => {
+	it("belongs to no entry behind the first one", () => {
+		refused([
+			"a: b\n&x\nc: 1\n",
+			"a: b\n!!str\nc: 1\n",
+			"a: b\n&x\n? c\n",
+			"- a: b\n  &x\n  c: 1\n",
+			"a:\n  b: 1\n  &x\n  c: 1\n",
+			"? a\n: b\n&x\nc: 1\n",
+			"a: b\n&x\n&y c: 1\n",
+			"a: 1\n# c\n&x\nb: 1\n",
+			"a: 'x'\n&x\n'c': 1\n",
+		]);
+		assert.isTrue(Result.isFailure(YamlDocument.parseResult("a: 1\n&x\n[b]: 1\n")));
+		reads([
+			["&x\na: b\n", { a: "b" }],
+			["&x\n? a\n", { a: null }],
+			["a:\n  &x\n  b: 1\n  &y c: 2\n", { a: { b: 1, c: 2 } }],
+			["a: &x\n  b: 1\nc: 1\n", { a: { b: 1 }, c: 1 }],
+			["a: &x\nc: 1\n", { a: null, c: 1 }],
+			["- &x\n  a: 1\n", [{ a: 1 }]],
+			["? &x\n  a\n: 1\n", { a: 1 }],
+			["? a\n: &x\n  b\n", { a: "b" }],
+			["&x\n&y a: 1\n", { a: 1 }],
+		]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([
