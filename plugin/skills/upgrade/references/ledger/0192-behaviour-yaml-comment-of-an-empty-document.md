@@ -22,5 +22,6 @@ exclude: ["*.md"]
 - A comment below the `---` of a document with no content is the `comment` of the `YamlDocument`, and `YamlFormat.format` writes it there. It was joined to `commentBefore` and written above the marker, where the next format of a stream gave it to the document before.
 - A comment inside `{` and `}` or `[` and `]` with no entry, or behind the header of an empty block scalar, is the `comment` of the document when that node is its root, and is written below it.
 - A comment between two `...` markers goes to the document above them. It went to the one below.
+- A comment above a `...` stays above it. One below the last entry of a mapping or a list was written below the marker.
 - No blank line is written between `...` and a comment behind it. It was written on one format and dropped on the next.
 - The search finds the code that uses the package. Update a snapshot that holds such a comment, and code that reads `commentBefore` of a document with no content.

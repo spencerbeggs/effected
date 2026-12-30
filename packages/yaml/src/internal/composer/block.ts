@@ -747,15 +747,18 @@ export function buildPairs(
 			let afterComments = i;
 			while (items[afterComments]?.kind === "comment") afterComments++;
 			const hasValue = items[afterComments]?.kind === "value-sep";
+			// Behind the bracket of a flow collection written on several lines the key has a place of its own for them.
+			const onKey = afterComments > i && keyNode !== undefined && isWrittenOnLines(keyNode);
 			while (i < items.length && items[i]?.kind === "comment") {
 				// With no `:` below, only a comment on the line of the key is the entry's.
 				if (!hasValue && !sameLineSpan(text, keyNode ? nodeEnd(keyNode) : opensAt, items[i]?.offset ?? -1)) break;
 				const c = items[i]?.comment;
-				// Behind the bracket of a flow collection written on several lines the key has a place of its own for it.
-				if (c !== undefined && keyNode !== undefined && isWrittenOnLines(keyNode)) {
-					keyNode = withCommentBehind(keyNode, c, text);
-				} else if (c !== undefined) pairTrailing = joinComments(pairTrailing, c);
+				if (c !== undefined) pairTrailing = joinComments(pairTrailing, c);
 				i++;
+			}
+			if (onKey && keyNode !== undefined && pairTrailing !== undefined) {
+				keyNode = withCommentBehind(keyNode, pairTrailing, text);
+				pairTrailing = undefined;
 			}
 			const keyOrNull = (): YamlNode =>
 				keyNode ?? new YamlScalar({ value: null, style: "plain" as ScalarStyle, offset: 0, length: 0 });

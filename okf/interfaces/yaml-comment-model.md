@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/internal/composer/comments.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T07:12:19Z
+  at: 2026-12-30T08:41:16Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:07.272Z
@@ -18,7 +18,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 8706a864edb45e9c
+    body: 167cc1dfc195e262
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -91,6 +91,12 @@ that collection's enclosing scope, so the escape rule above keeps applying
 at the top — while a root **flow** collection's does not, because it sits
 inside the brackets with nowhere to escape to.
 
+Two root cases follow from where the writer puts the document's own
+`comment`, which is below a `...`. A run above a `...` stays on the root
+collection, or it would cross the marker on the next format. And a root that
+holds nothing (`{}`, `[]`, `""`, or no content behind a `---`) has no room
+for a run, so its comment is the document's `comment`.
+
 ## Storage and the spaces-only escape
 
 Storage is the raw post-`#` slice. Alignment spaces, no-space-after-`#` and
@@ -106,7 +112,7 @@ distinguish a bare `#` (raw slice `""`) from a `#` followed by one space
 reversible escape rather than a second field or a structured type — a
 spaces-only raw slice is stored with one extra trailing space at capture
 (`rawCommentText`) and the renderers strip it back off at emission
-(`commentBlockLines` / `renderTrailingComment` in the stringifier). The
+(`commentBlockLines` / `appendBehind` in the stringifier). The
 escape is injective, so a bare `#`, a `#` with a trailing space and an
 embedded blank line all round-trip byte-intact. Its **public** consequence
 is real and deliberate: the comment-string value a consumer reads off a
@@ -172,10 +178,10 @@ harness described in [the yaml Module](../modules/yaml.md#fixture-corpus-and-com
 must hold at 100% through any attribution change, since the composer sits
 in the path every fixture exercises.
 
-An idempotence ledger entry is a place to look for a loss bug, not a place
-to park one. A fixture that "converges on the second pass" in the
-format-idempotence ledger (`__test__/e2e/format-properties.e2e.test.ts`) is
-almost always a comment-**loss** defect on a single pass — an emitter
-branch that never emits a node's own `commentBefore`, or a terminal
-own-line comment swallowed while hunting for a value that is not there. Fix
-the loss; do not park the id.
+Formatting is a fixed point for every input of the corpus, and
+`__test__/e2e/format-properties.e2e.test.ts` lists no exception. A fixture
+that "converges on the second pass" is almost always a comment-**loss**
+defect on a single pass — an emitter branch that never emits a node's own
+`commentBefore`, or a terminal own-line comment swallowed while hunting for a
+value that is not there. Fix the loss; add no list of exceptions.
+`__test__/written-form.test.ts` holds one group per defect that broke this.

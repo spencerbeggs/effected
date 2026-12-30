@@ -244,17 +244,12 @@ export function withCommentAbove(node: YamlNode, comment: string): YamlNode {
 	return overlaid(node, { commentBefore: own === undefined ? comment : joinComments(comment, own) });
 }
 
-/** Rebuild `node` without the blank line, or the comment, above it. */
-export function withoutLead(node: YamlNode, field: "commentBefore" | "spaceBefore"): YamlNode {
+/** Rebuild `node` without `field`. */
+export function withoutField(node: YamlNode, field: "commentBefore" | "comment" | "spaceBefore"): YamlNode {
 	const { [field]: _, ...others } = node;
-	return rebuilt(others as YamlNode);
-}
-
-/** A node of the class that the fields of `node` name. */
-export function rebuilt(node: Readonly<YamlNode>): YamlNode {
-	if (node._tag === "YamlMap") return new YamlMap(node);
-	if (node._tag === "YamlSeq") return new YamlSeq(node);
-	return node._tag === "YamlScalar" ? new YamlScalar(node) : new YamlAlias(node);
+	if (others._tag === "YamlMap") return new YamlMap(others);
+	if (others._tag === "YamlSeq") return new YamlSeq(others);
+	return others._tag === "YamlScalar" ? new YamlScalar(others) : new YamlAlias(others);
 }
 
 /** Spread the node and overlay `fields` alone, so a field added to a node class later is carried over. */

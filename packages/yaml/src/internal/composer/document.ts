@@ -29,9 +29,9 @@ import {
 	hasBlankLineBelow,
 	joinComments,
 	rawCommentText,
-	rebuilt,
 	withCommentAbove,
 	withCommentFields,
+	withoutField,
 } from "./comments.js";
 import { composeFlowMap, composeFlowSeq } from "./flow.js";
 import { PendingProperties } from "./properties.js";
@@ -594,13 +594,13 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 		// Nor is there room inside `{}`, `[]` or `""`, which is how these are written.
 		const own = contents.comment;
 		documentCommentAfter = documentCommentAfter === undefined ? own : joinComments(own, documentCommentAfter);
-		contents = stripOwnComment(contents);
+		contents = withoutField(contents, "comment");
 	} else if (documentCommentAfter === undefined && !hasDocEnd && contents !== null && contents.comment !== undefined) {
 		// BLOCK style only: a flow collection's terminal comment sits INSIDE its
 		// brackets, so it has nowhere to escape to and stays on the collection.
 		if ((contents instanceof YamlMap || contents instanceof YamlSeq) && contents.style !== "flow") {
 			documentCommentAfter = contents.comment;
-			contents = stripOwnComment(contents);
+			contents = withoutField(contents, "comment");
 		}
 	}
 
@@ -1049,10 +1049,4 @@ function attachHeaderToFirstEntry(contents: YamlNode, header: string): YamlNode 
 		return new YamlSeq({ ...contents, items: [withCommentAbove(first, header), ...others] });
 	}
 	return withCommentFields(contents, { commentBefore: header });
-}
-
-/** Rebuild a collection without its own trailing `comment`. */
-function stripOwnComment(node: YamlNode): YamlNode {
-	const { comment: _, ...others } = node;
-	return rebuilt(others as YamlNode);
 }

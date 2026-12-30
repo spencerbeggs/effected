@@ -27,6 +27,11 @@ describe("a long run of changed lines", () => {
 		linear(YamlFormat.formatToString, (lines) => `a:\n    - b\n${"  # c\n".repeat(lines)}c: 1\n`);
 	});
 
+	it("is formatted in linear time where it is behind a key of as many entries", () => {
+		const build = (lines: number) => `? [1, # a\n${" 1,\n".repeat(lines)} 2]\n${"# c\n".repeat(lines)}: v\n`;
+		linear(YamlFormat.formatToString, build);
+	});
+
 	it("is fixed by the linter in linear time", () => {
 		linear(
 			(text) => YamlLint.fixResult(text, YamlLint.builtins, YamlLint.defaultConfig),

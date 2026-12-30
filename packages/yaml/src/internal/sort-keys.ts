@@ -1,7 +1,7 @@
 // The entries of every mapping of a tree in the order of their keys, for the `sortKeys` option. The tree is sorted
 // before it is written, so what the writer decides from the entry above or below another one holds for the new order.
 
-import { withCommentAbove, withoutLead } from "./composer/comments.js";
+import { withCommentAbove, withoutField } from "./composer/comments.js";
 import { MAX_NESTING_DEPTH } from "./composer/state.js";
 import type { YamlNode } from "./node.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "./node.js";
@@ -57,11 +57,11 @@ export function sortedByKey(root: YamlNode): YamlNode {
 		const before = entries[0]?.pair;
 		if (first === undefined || before === undefined || first === before) return new YamlMap({ ...node, items });
 		// A blank line above an entry divides it from the one above, and the first has none.
-		let key = before.key.spaceBefore === true ? first.key : withoutLead(first.key, "spaceBefore");
+		let key = before.key.spaceBefore === true ? first.key : withoutField(first.key, "spaceBefore");
 		const header = depth === 0 && node.style !== "flow" ? before.key.commentBefore : undefined;
 		if (header !== undefined) {
 			key = withCommentAbove(key, header);
-			others[others.indexOf(before)] = withKey(before, withoutLead(before.key, "commentBefore"));
+			others[others.indexOf(before)] = withKey(before, withoutField(before.key, "commentBefore"));
 		}
 		return new YamlMap({ ...node, items: [withKey(first, key), ...others] });
 	};
