@@ -79,6 +79,17 @@ export function composeBlockMap(
 	}
 }
 
+/** The children of a block sequence that open the content of an entry; a nested block collection is checked by its own. */
+const SEQ_ENTRY_CONTENT: ReadonlySet<CstNode["type"]> = new Set([
+	"anchor",
+	"tag",
+	"alias",
+	"flow-scalar",
+	"block-scalar",
+	"flow-map",
+	"flow-seq",
+]);
+
 /** Compose an alias or a flow collection. `parentColumn` bounds the lines of the collection. */
 function composeFlowNode(cst: CstNode, state: ComposerState, meta: NodeMeta, parentColumn: number): YamlNode {
 	if (cst.type === "alias") return makeAlias(cst, state, meta);
@@ -1273,7 +1284,7 @@ function validateQuotedScalarContinuationIndent(scalar: CstNode, state: Composer
 			if (col <= parentKeyColumn) {
 				state.errors.push({
 					code: "InvalidIndentation",
-					message: "Multi-line quoted scalar continuation must be indented past the parent key",
+					message: "Multi-line quoted scalar continuation must be indented past the parent block",
 					offset: i,
 					length: 1,
 				});
@@ -1540,7 +1551,7 @@ function validatePropertyContinuationColumn(
 	if (col <= parentKeyColumn) {
 		state.errors.push({
 			code: "InvalidIndentation",
-			message: "Property (anchor or tag) must be indented past the parent key",
+			message: "Property (anchor or tag) must be indented past the parent block",
 			offset: property.offset,
 			length: property.length,
 		});
@@ -1567,6 +1578,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 	const properties = new PendingProperties(state);
 	let sawEntry = false;
 	const seqIndent = lineIndentColumn(state.text, cst.offset);
+	const dashColumn = lineCol(state.text, cst.offset).column;
 	validateOpeningLine(cst.offset, state);
 
 	// Comment attribution, mirroring buildPairs: own-line comments
@@ -1657,6 +1669,14 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			}
 			continue;
 		}
+		if (SEQ_ENTRY_CONTENT.has(child.type) && lineCol(state.text, child.offset).column <= dashColumn) {
+			state.errors.push({
+				code: "InvalidIndentation",
+				message: "The content of a sequence entry must be indented deeper than its -",
+				offset: child.offset,
+				length: child.length,
+			});
+		}
 		if (child.type === "whitespace") {
 			// "-" is the sequence entry indicator
 			if (child.source.trim() === "-") {
@@ -1728,6 +1748,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 					continue;
 				}
 			}
+			if (child.type === "flow-scalar") validateQuotedScalarContinuationIndent(child, state, dashColumn);
 			const scalar = makeScalar(child, state, properties.take());
 			sawEntry = false;
 			items.push(scalar);
@@ -1739,11 +1760,11 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			const nextChild = next !== null ? children[next] : undefined;
 			if (next !== null && nextChild?.type === "block-map") {
 				const { map, key } = properties.takeForMapping();
-				items.push(composeBlockMap(nextChild, state, composeFlowNode(child, state, key, seqIndent), map));
+				items.push(composeBlockMap(nextChild, state, composeFlowNode(child, state, key, dashColumn), map));
 				ci = next;
 				continue;
 			}
-			items.push(composeFlowNode(child, state, properties.take(), seqIndent));
+			items.push(composeFlowNode(child, state, properties.take(), dashColumn));
 			// In block-seq, flow collections are always entry values, check for trailing
 			if (child.type !== "alias") checkTrailingContentOnSameLine(children, ci + 1, child, state);
 			continue;

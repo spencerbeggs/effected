@@ -415,6 +415,35 @@ describe("behind the end of a document", () => {
 	});
 });
 
+describe("the lines of a list entry", () => {
+	it("are deeper than its dash", () => {
+		refused([
+			"- 'a\nb'\n",
+			'- "a\n\nb"\n',
+			"- - 'a\n  b'\n",
+			"-\n 'a\nb'\n",
+			"a:\n - 'x\n y'\n",
+			"- - [x,\n  b]\n",
+			"- - {x: 1,\n b: 2}\n",
+			"-\n[b]\n",
+			"-\n{b: 1}\n",
+			"- -\n  [b]\n",
+			"? -\n  'b'\n",
+		]);
+		for (const text of ["? -\n {}\n", "? -\n  {}\n", "- - [x,\n  b]: 1\n"]) {
+			assert.isTrue(Result.isFailure(YamlDocument.parseResult(text)), text);
+		}
+		reads([
+			["- 'a\n b'\n", ["a b"]],
+			["- - 'a\n   b'\n", [["a b"]]],
+			["- - [x,\n   b\n  ]\n", [[["x", "b"]]]],
+			["a:\n- 'x\n y'\n- [x,\n y]\n", { a: ["x y", ["x", "y"]] }],
+			["-\n [b]\n", [["b"]]],
+			["- a: 'x\n   y'\n", [{ a: "x y" }]],
+		]);
+	});
+});
+
 describe("a key without a colon on its line", () => {
 	it("is no key, and at the column of the keys no value either", () => {
 		refused([
