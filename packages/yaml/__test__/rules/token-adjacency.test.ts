@@ -101,11 +101,11 @@ testRule(builtin("colon-spacing"), [
 		fixed: "- : 1\n",
 	},
 	{
-		// `a: :` deleted to `a::` is the key `a:` — another structure.
+		// `: :` deleted to `::` is the key `:` — another structure.
 		name: "the space after another colon is separation: no fix",
-		input: "a: : 1\n",
-		expected: [{ line: 0, character: 2, messageIncludes: 'before ":"' }],
-		fixed: "a: : 1\n",
+		input: "? a\n: : 1\n",
+		expected: [{ line: 1, character: 1, messageIncludes: 'before ":"' }],
+		fixed: "? a\n: : 1\n",
 		setting: "error",
 		expectsParseErrors: false,
 	},

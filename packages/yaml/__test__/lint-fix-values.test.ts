@@ -71,8 +71,8 @@ describe("YamlLint.fixResult keeps the parsed value", () => {
 		if (Result.isSuccess(result)) assert.strictEqual(result.success, text);
 	});
 
-	it("colon-spacing keeps `- :`, `a: :` and `*x :` apart", () => {
-		for (const text of ["- : 1\n", "a: : 1\n", "a: &x k\n*x : 1\n", ": :\n"]) assertKeepsValue(text);
+	it("colon-spacing keeps `- :`, `: :` and `*x :` apart", () => {
+		for (const text of ["- : 1\n", "? a\n: : 1\n", "a: &x k\n*x : 1\n"]) assertKeepsValue(text);
 	});
 
 	it("colon-spacing keeps the space after an anchor or tag on an empty key", () => {

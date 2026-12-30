@@ -463,29 +463,6 @@ export function flattenBlockMapChildren(
 			if (afterValueSep && sepOnSameLine && properties.waiting) {
 				pushNode(makeEmptyScalar(properties.take(), child.offset, state));
 			}
-			// Detect same-line nested mapping (ZCZ6: `a: b: c: d`, ZL4Z: `a: 'b': c`).
-			// If we're in value position and this scalar is followed by ":"
-			// on the same line as both the preceding ":" AND the scalar itself,
-			// AND the preceding ":" was from an implicit key (has non-whitespace
-			// before it on the same line), it's an invalid nested mapping.
-			// Skip for explicit mappings (? key\n: value) where `:` starts a value.
-			const nextValueSepOffset = findValueSepOffset(children, i + 1);
-			if (
-				afterValueSep &&
-				lastValueSepOffset >= 0 &&
-				hasNonWhitespaceBeforeOnLine(state.text, lastValueSepOffset) &&
-				child.type === "flow-scalar" &&
-				nextValueSepOffset >= 0 &&
-				sameLine(state.text, lastValueSepOffset, child.offset) &&
-				sameLine(state.text, child.offset, nextValueSepOffset)
-			) {
-				state.errors.push({
-					code: "UnexpectedToken",
-					message: "Implicit mapping key on same line as previous value indicator",
-					offset: child.offset,
-					length: child.length,
-				});
-			}
 			// Check if this scalar is followed by a block-map (scalar is the first
 			// key of a nested mapping: the parser puts the first key as a sibling
 			// before its block-map child).
@@ -1357,12 +1334,17 @@ function isBlockSeq(node: YamlNode): boolean {
  * gives it a node of its own.
  */
 function validateOneValueSepOnLine(items: readonly SemanticItem[], valueSep: CstNode, state: ComposerState): void {
-	const before = items.at(-2);
-	const value = items.at(-1)?.node;
-	if (value === undefined || before?.kind !== "value-sep" || before.offset === undefined) return;
 	const { text } = state;
-	const isKey = isNextKey(text, before.offset, value, { kind: "value-sep", offset: valueSep.offset });
-	if (isKey || !sameLine(text, contentEnd(text, value), valueSep.offset)) return;
+	const last = items.at(-1);
+	const value = last?.kind === "value-sep" ? undefined : last?.node;
+	const before = value === undefined ? last : items.at(-2);
+	if (before?.kind !== "value-sep" || before.offset === undefined) return;
+	if (value === undefined) {
+		if (!sameLine(text, before.offset, valueSep.offset)) return;
+	} else {
+		if (isNextKey(text, before.offset, value, { kind: "value-sep", offset: valueSep.offset })) return;
+		if (!sameLine(text, contentEnd(text, value), valueSep.offset)) return;
+	}
 	state.errors.push({
 		code: "UnexpectedToken",
 		message: "A second value indicator on the line of an entry",
