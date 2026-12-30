@@ -15,15 +15,17 @@ import type { YamlNode } from "../node.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import type { ParseOptionsInput } from "../options.js";
 import type { RawDirective, RawYamlDocument } from "../raw-document.js";
-import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./anchors.js";
+import { checkAnchorOnAlias, makeAlias } from "./anchors.js";
 import {
 	composeBlockMap,
 	composeBlockSeq,
 	composeFlatBlockMap,
+	composeNestedBlockMap,
 	validatePropertyNotBeforeExplicitKey,
 } from "./block.js";
 import { hasBlankLineAbove, hasBlankLineBelow, rawCommentText, withCommentFields } from "./comments.js";
 import { composeFlowMap, composeFlowSeq } from "./flow.js";
+import { PendingProperties } from "./properties.js";
 import {
 	collectMultilinePlainScalar,
 	findNextContentChild,
@@ -35,20 +37,8 @@ import {
 	makePlainScalar,
 	makeScalar,
 } from "./scalars.js";
-import type { ComposerState, FlowComposers, NodeMeta } from "./state.js";
-import {
-	NestingLimitReached,
-	clearMeta,
-	commentProps,
-	copyProperties,
-	createState,
-	hasMeta,
-	propertyProps,
-	refuseStrayCloser,
-	sameLine,
-	setAnchor,
-	setTag,
-} from "./state.js";
+import type { ComposerState, FlowComposers } from "./state.js";
+import { NestingLimitReached, commentProps, createState, propertyProps, refuseStrayCloser, sameLine } from "./state.js";
 import { parseDirective, validateTagHandlesInDocument } from "./tags.js";
 
 /** The CST nodes that can be a document's root. */
@@ -285,41 +275,7 @@ export function composeDocument(
 	const hasDocStart = children.some((c) => c.type === "whitespace" && c.source === "---");
 
 	let i = 0;
-	const meta: NodeMeta = {};
-	// Track meta carried across a newline. When the doc-level processor sees
-	// `&a !!t1\n&b !!t2 key: ...`, the first meta belongs to the outer container
-	// (root map) and the second to the inner first key. Without this split, the
-	// later meta would silently overwrite the earlier one.
-	const outerMeta: NodeMeta = {};
-	let sawNewlineSinceMeta = false;
-	// Outer + inner meta in one record, for content both apply to (the inner
-	// tag/anchor win, each with its span).
-	const combineMeta = (): NodeMeta => {
-		const combined: NodeMeta = { ...outerMeta };
-		copyProperties(meta, combined);
-		return combined;
-	};
-	const commitMetaAcrossNewline = () => {
-		if (sawNewlineSinceMeta && hasMeta(meta)) {
-			copyProperties(meta, outerMeta);
-			if (meta.comment !== undefined) outerMeta.comment = meta.comment;
-			clearMeta(meta);
-		}
-		sawNewlineSinceMeta = false;
-	};
-	// The properties ahead of a block mapping's first key, split between the
-	// two nodes. A node's properties precede its content (YAML 1.2.2 6.9), and
-	// a block mapping's content starts on the line of its first key: a
-	// property a line break separates from the key is the MAPPING's, one on
-	// the key's line is the KEY's. A `---` marker is part of neither node, so
-	// it decides nothing (`---\n&x a: 1` anchors the key, as `&x a: 1` does).
-	const splitMapAndKeyMeta = (): { mapMeta: NodeMeta | undefined; keyMeta: NodeMeta | undefined } => {
-		commitMetaAcrossNewline();
-		return {
-			mapMeta: hasMeta(outerMeta) ? { ...outerMeta } : undefined,
-			keyMeta: hasMeta(meta) ? { ...meta } : undefined,
-		};
-	};
+	const properties = new PendingProperties(state);
 
 	while (i < children.length) {
 		const child = children[i];
@@ -347,9 +303,7 @@ export function composeDocument(
 		}
 
 		// Trivia
-		if (child.type === "newline" && hasMeta(meta)) {
-			sawNewlineSinceMeta = true;
-		}
+		if (child.type === "newline") properties.lineBreak();
 		if (child.type === "whitespace" || child.type === "newline") {
 			if (child.type === "whitespace" && child.source === "...") sawDocEndMarker = true;
 			if (child.type === "whitespace" && child.source === "---") sawDocStartMarker = true;
@@ -416,24 +370,13 @@ export function composeDocument(
 			continue;
 		}
 
-		// Anchor/tag metadata. When a newline preceded the new meta and meta was
-		// already set, the existing meta belongs to the outer container.
-		if (child.type === "anchor") {
+		if (child.type === "anchor" || child.type === "tag") {
 			// SY6V: anchor followed by a block-seq entry indicator "-" on the
 			// SAME line is invalid. Anchors must be followed by a node, not a
 			// new block-seq indicator on the same line.
 			validateAnchorTagNotFollowedBySeqDashOnSameLine(child, children, i, state);
 			validatePropertyNotBeforeExplicitKey(child, children, i, state);
-			commitMetaAcrossNewline();
-			setAnchor(meta, getAnchorName(child, state.text), child);
-			i++;
-			continue;
-		}
-		if (child.type === "tag") {
-			validateAnchorTagNotFollowedBySeqDashOnSameLine(child, children, i, state);
-			validatePropertyNotBeforeExplicitKey(child, children, i, state);
-			commitMetaAcrossNewline();
-			setTag(meta, child);
+			properties.add(child);
 			i++;
 			continue;
 		}
@@ -470,22 +413,16 @@ export function composeDocument(
 						});
 					}
 				}
-				const { mapMeta, keyMeta } = splitMapAndKeyMeta();
+				const { map: mapMeta, key: keyMeta } = properties.takeForMapping();
 				const key = makeScalar(child, state, keyMeta);
-				clearMeta(meta);
-				clearMeta(outerMeta);
-				sawNewlineSinceMeta = false;
 				contents = composeBlockMap(nextContent, state, key, mapMeta);
 				i = indexOfChild(children, nextContent) + 1;
 				continue;
 			}
 			// Check if followed by ":" (value-sep) — flat mapping without block-map wrapper
 			if (hasValueSepAfter(children, i + 1)) {
-				const { mapMeta, keyMeta } = splitMapAndKeyMeta();
+				const { map: mapMeta, key: keyMeta } = properties.takeForMapping();
 				const key = makeScalar(child, state, keyMeta);
-				clearMeta(meta);
-				clearMeta(outerMeta);
-				sawNewlineSinceMeta = false;
 				contents = composeFlatBlockMap(children, i + 1, cst, state, key, mapMeta);
 				break; // consumed all remaining children
 			}
@@ -497,17 +434,12 @@ export function composeDocument(
 					undefined,
 					state.text,
 				);
-				// Combine outer + inner meta — for a scalar root, both apply to it.
-				const combined = combineMeta();
 				// Span the full source range when multi-line plain folding merged
 				// multiple children — `endOffset` is the end of the last consumed
 				// fragment, including directives and other non-scalar
 				// continuations the lexer mis-tokenised on a folded line.
 				const scalarLength = partsCount > 1 ? endOffset - child.offset : child.length;
-				contents = makePlainScalar(value, child.offset, scalarLength, state, combined);
-				clearMeta(meta);
-				clearMeta(outerMeta);
-				sawNewlineSinceMeta = false;
+				contents = makePlainScalar(value, child.offset, scalarLength, state, properties.take());
 				// If the multiline scalar merged multiple parts and the remaining
 				// content forms a mapping, that mapping is trailing garbage (2CMS).
 				if (partsCount > 1) {
@@ -541,42 +473,20 @@ export function composeDocument(
 				i = nextIdx;
 				continue;
 			}
-			// Combine outer + inner meta for scalar root.
-			const combined = combineMeta();
-			contents = makeScalar(child, state, hasMeta(combined) ? combined : undefined);
-			clearMeta(meta);
-			clearMeta(outerMeta);
-			sawNewlineSinceMeta = false;
+			contents = makeScalar(child, state, properties.take());
 			i++;
 			continue;
 		}
 
 		if (child.type === "block-map") {
-			// A mapping that opens on a bare `:` has an EMPTY first key, which
-			// takes the properties on its line (`&x : 1` anchors the key) and
-			// sits after the last of them. Every other opening (`? key`) carries
-			// its own key context, and all the properties are the mapping's.
-			const opensOnValueIndicator = child.children?.[0]?.type === "whitespace" && child.children[0].source === ":";
-			const combined = combineMeta();
-			const { mapMeta, keyMeta } = opensOnValueIndicator
-				? splitMapAndKeyMeta()
-				: { mapMeta: hasMeta(combined) ? combined : undefined, keyMeta: undefined };
-			const emptyKey = keyMeta !== undefined ? makeEmptyScalar(keyMeta, child.offset, state) : undefined;
-			contents = composeBlockMap(child, state, emptyKey, mapMeta);
-			clearMeta(meta);
-			clearMeta(outerMeta);
-			sawNewlineSinceMeta = false;
+			contents = composeNestedBlockMap(child, state, properties);
 			i++;
 			continue;
 		}
 
 		if (child.type === "block-seq") {
 			const isRootSeq = contents === null;
-			const combined = combineMeta();
-			contents = composeBlockSeq(child, state, hasMeta(combined) ? combined : undefined);
-			clearMeta(meta);
-			clearMeta(outerMeta);
-			sawNewlineSinceMeta = false;
+			contents = composeBlockSeq(child, state, properties.take());
 			i++;
 			// Only check for trailing content when the block-seq is the root document
 			// value (BD7L, TD5N). When it's a value inside a mapping (57H4), the
@@ -590,18 +500,10 @@ export function composeDocument(
 		if (child.type === "flow-map") {
 			const nextAfterFlowMap0 = findNextContentChild(children, i + 1);
 			const flowIsKey = !!nextAfterFlowMap0 && nextAfterFlowMap0.type === "block-map";
-			let flowMeta: NodeMeta | undefined;
-			let mapMeta: NodeMeta | undefined;
-			if (flowIsKey) {
-				({ mapMeta, keyMeta: flowMeta } = splitMapAndKeyMeta());
-			} else {
-				const combined = combineMeta();
-				flowMeta = hasMeta(combined) ? combined : undefined;
-			}
+			const { map: mapMeta, key: flowMeta } = flowIsKey
+				? properties.takeForMapping()
+				: { map: undefined, key: properties.take() };
 			const flowMap = composeFlowMap(child, state, flowMeta);
-			clearMeta(meta);
-			clearMeta(outerMeta);
-			sawNewlineSinceMeta = false;
 			i++;
 			if (flowIsKey && nextAfterFlowMap0) {
 				const map = composeBlockMap(nextAfterFlowMap0, state, flowMap, mapMeta);
@@ -618,18 +520,10 @@ export function composeDocument(
 		if (child.type === "flow-seq") {
 			const nextAfterFlowSeq0 = findNextContentChild(children, i + 1);
 			const flowIsKey = !!nextAfterFlowSeq0 && nextAfterFlowSeq0.type === "block-map";
-			let flowMeta: NodeMeta | undefined;
-			let mapMeta: NodeMeta | undefined;
-			if (flowIsKey) {
-				({ mapMeta, keyMeta: flowMeta } = splitMapAndKeyMeta());
-			} else {
-				const combined = combineMeta();
-				flowMeta = hasMeta(combined) ? combined : undefined;
-			}
+			const { map: mapMeta, key: flowMeta } = flowIsKey
+				? properties.takeForMapping()
+				: { map: undefined, key: properties.take() };
 			const flowSeq = composeFlowSeq(child, state, flowMeta);
-			clearMeta(meta);
-			clearMeta(outerMeta);
-			sawNewlineSinceMeta = false;
 			i++;
 			// Check if flow collection is a mapping key (followed by block-map with ":")
 			const nextAfterFlowSeq = findNextContentChild(children, i);
@@ -648,7 +542,7 @@ export function composeDocument(
 		}
 
 		if (child.type === "alias") {
-			checkAnchorOnAlias(meta, child, state);
+			checkAnchorOnAlias(properties.take(), child, state);
 			contents = makeAlias(child, state);
 			i++;
 			continue;
@@ -659,11 +553,8 @@ export function composeDocument(
 
 	// Properties with no content (`!!null`, `--- &a !!str`) are an empty
 	// scalar carrying them, positioned after the last property token.
-	if (contents === null) {
-		const combined = combineMeta();
-		if (combined.tag !== undefined || combined.anchor !== undefined) {
-			contents = makeEmptyScalar(combined, cst.offset + cst.length, state);
-		}
+	if (contents === null && properties.waiting) {
+		contents = makeEmptyScalar(properties.take(), cst.offset + cst.length, state);
 	}
 
 	// Validate directive rules

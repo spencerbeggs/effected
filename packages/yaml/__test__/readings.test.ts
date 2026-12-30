@@ -89,6 +89,44 @@ describe("the properties of a mapping in a list and those of its first key", () 
 	});
 });
 
+describe("two anchors or two tags on one node", () => {
+	it("are refused", () => {
+		refused([
+			"&a &b 1\n",
+			"&a\n&b 1\n",
+			"!!str !!int 1\n",
+			"&a !!str &b 1\n",
+			"&a &b\n",
+			"&a &b k: 1\n",
+			"&a\n&b\nk: 1\n",
+			"- &a &b 1\n",
+			"- &a\n  &b\n  - 1\n",
+			"- &a &b k: 1\n",
+			"a: &a &b 1\n",
+			"a: !!str\n  !!int 1\n",
+			"a: &a\n  &b [1]\n",
+			"a: &a\n  &b\n  k: 1\n",
+			"? &a &b k\n",
+			"[&a &b 1]\n",
+			"[&a\n &b 1]\n",
+			"{&a &b k: 1}\n",
+			"{k: !!str !!int 1}\n",
+		]);
+	});
+
+	it("are read on two nodes", () => {
+		reads([
+			["&a\n&b k: *b\n", { k: "k" }],
+			["a: &a\n  &b k: 1\nc: *b\n", { a: { k: 1 }, c: "k" }],
+			["a: &a !!map\n  !!str 1: 2\n", { a: { "1": 2 } }],
+			["&a !!str 1\n", "1"],
+			["!!str\n&a 1\n", "1"],
+			["[&a , &b ]\n", [null, null]],
+			["{&a : &b }\n", { "": null }],
+		]);
+	});
+});
+
 describe("a quoted key of several lines behind a question mark", () => {
 	it("is read", () => {
 		reads([

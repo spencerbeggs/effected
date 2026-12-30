@@ -139,14 +139,6 @@ export function hasMeta(m: NodeMeta): boolean {
 	return m.anchor !== undefined || m.tag !== undefined || m.comment !== undefined;
 }
 
-export function clearMeta(m: NodeMeta): void {
-	delete m.anchor;
-	delete m.anchorRange;
-	delete m.tag;
-	delete m.tagRange;
-	delete m.comment;
-}
-
 /** Record a tag property token (its source text and span) on `m`. */
 export function setTag(m: NodeMeta, cst: CstNode): void {
 	m.tag = cst.source;
@@ -157,18 +149,6 @@ export function setTag(m: NodeMeta, cst: CstNode): void {
 export function setAnchor(m: NodeMeta, name: string, cst: CstNode): void {
 	m.anchor = name;
 	m.anchorRange = new Range({ offset: cst.offset, length: cst.length });
-}
-
-/** Copy the tag and anchor (each with its span) from `from` onto `to`, when present. */
-export function copyProperties(from: NodeMeta, to: NodeMeta): void {
-	if (from.tag !== undefined) {
-		to.tag = from.tag;
-		if (from.tagRange !== undefined) to.tagRange = from.tagRange;
-	}
-	if (from.anchor !== undefined) {
-		to.anchor = from.anchor;
-		if (from.anchorRange !== undefined) to.anchorRange = from.anchorRange;
-	}
 }
 
 /**

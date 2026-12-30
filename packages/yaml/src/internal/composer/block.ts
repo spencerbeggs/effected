@@ -9,7 +9,7 @@ import type { CstNode } from "../cst.js";
 import type { CollectionStyle, ScalarStyle, YamlNode } from "../node.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import { isBlank } from "../white-space.js";
-import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./anchors.js";
+import { checkAnchorOnAlias, makeAlias, registerAnchor } from "./anchors.js";
 import type { CommentFields, EscapedComment } from "./comments.js";
 import {
 	blankAboveIsKeepChompContent,
@@ -49,8 +49,6 @@ import {
 	propertyProps,
 	refuseStrayCloser,
 	sameLine,
-	setAnchor,
-	setTag,
 } from "./state.js";
 
 // ---------------------------------------------------------------------------
@@ -79,6 +77,18 @@ export function composeBlockMap(
 	} finally {
 		exitNesting(state);
 	}
+}
+
+/**
+ * Compose a block map that no key scalar comes before, with the properties
+ * that wait for it. Where it starts with `:` its first key is empty, and takes
+ * the ones on its line (`- &a : value`).
+ */
+export function composeNestedBlockMap(cst: CstNode, state: ComposerState, properties: PendingProperties): YamlMap {
+	if (!blockMapStartsWithValueSep(cst)) return composeBlockMap(cst, state, undefined, properties.take());
+	const { map, key } = properties.takeForMapping();
+	const emptyKey = hasMeta(key) ? makeEmptyScalar(key, cst.offset, state) : undefined;
+	return composeBlockMap(cst, state, emptyKey, map);
 }
 
 function composeBlockMapInner(
@@ -212,13 +222,7 @@ export function flattenBlockMapChildren(
 	externalKeyOffset?: number,
 ): SemanticItem[] {
 	const items: SemanticItem[] = [];
-	let pendingMeta: NodeMeta = {};
-	// Outer meta: anchor/tag that came BEFORE a newline in value position. Applies
-	// to the surrounding container (e.g. block map) when the inner content has its
-	// own metadata. Without this split, two adjacent anchors collapse and the first
-	// is lost (test 7BMT, U3XV: `top: &outer\n  &inner key: val`).
-	let outerMeta: NodeMeta = {};
-	let sawNewlineSincePending = false;
+	const properties = new PendingProperties(state);
 	let afterValueSep = false;
 	let lastValueSepOffset = -1;
 	let lastKeyColumn = externalKeyColumn ?? -1;
@@ -234,34 +238,14 @@ export function flattenBlockMapChildren(
 	// takes the properties written after the `?` (`? &x`).
 	function flushEmptyExplicitKey(): void {
 		if (emptyExplicitKeyOffset < 0) return;
-		const scalar = makeEmptyScalar(combinedPending(), emptyExplicitKeyOffset, state);
-		resetAllMeta();
-		pushNode(scalar);
-	}
-
-	// If we have pending meta and a newline has been seen since it was set, the
-	// pending meta applies to the surrounding context (outer container) and any
-	// new meta encountered belongs to the upcoming inner content.
-	function commitOuterIfNewlineSeen(): void {
-		if (sawNewlineSincePending && hasMeta(pendingMeta)) {
-			// When both slots already carry an anchor or tag — the rare case of
-			// three or more consecutive metadata tokens spanning multiple newlines
-			// — the spread intentionally favours the most recent (pendingMeta)
-			// per a "last wins" rule. registerAnchor surfaces a duplicate-anchor
-			// warning if the dropped anchor is reused elsewhere.
-			outerMeta = hasMeta(outerMeta) ? { ...outerMeta, ...pendingMeta } : pendingMeta;
-			pendingMeta = {};
-		}
-		sawNewlineSincePending = false;
+		pushNode(makeEmptyScalar(properties.take(), emptyExplicitKeyOffset, state));
 	}
 
 	// The next property belongs to the key it opens, so an entry still waiting
 	// for its value ends empty, with the properties written after its `:`.
 	function endEntryBeforeKey(): void {
 		if (!afterValueSep) return;
-		const valueMeta = combinedPending();
-		if (hasMeta(valueMeta)) pushNode(makeEmptyScalar(valueMeta, lastValueSepOffset + 1, state));
-		resetAllMeta();
+		if (properties.waiting) pushNode(makeEmptyScalar(properties.take(), lastValueSepOffset + 1, state));
 		afterValueSep = false;
 	}
 
@@ -270,25 +254,9 @@ export function flattenBlockMapChildren(
 	// value is recorded, right after its `:` and ahead of any comment since.
 	function endEntryBeforeExplicitKey(): void {
 		if (!afterValueSep) return;
-		const node = makeEmptyScalar(combinedPending(), lastValueSepOffset + 1, state);
-		resetAllMeta();
+		const node = makeEmptyScalar(properties.take(), lastValueSepOffset + 1, state);
 		items.splice(items.findLastIndex((item) => item.kind === "value-sep") + 1, 0, { kind: "node", node });
 		afterValueSep = false;
-	}
-
-	function combinedPending(): NodeMeta {
-		if (!hasMeta(outerMeta)) return pendingMeta;
-		if (!hasMeta(pendingMeta)) return outerMeta;
-		return { ...outerMeta, ...pendingMeta };
-	}
-
-	// Reset both meta slots and the newline-since-pending flag. Renamed from
-	// `clearMeta` to avoid shadowing the module-level `clearMeta(m: NodeMeta)`
-	// helper used elsewhere in this file.
-	function resetAllMeta(): void {
-		pendingMeta = {};
-		outerMeta = {};
-		sawNewlineSincePending = false;
 	}
 
 	function rejectAfterKeyOnLine(offset: number, length: number): void {
@@ -381,7 +349,7 @@ export function flattenBlockMapChildren(
 		}
 
 		if (child.type === "newline") {
-			if (hasMeta(pendingMeta)) sawNewlineSincePending = true;
+			properties.lineBreak();
 			continue;
 		}
 		if (child.type === "whitespace") {
@@ -415,14 +383,7 @@ export function flattenBlockMapChildren(
 				// indent for the upcoming key/value content (YAML 1.2 §6.1).
 				validateNoTabAfterContinuationValueSep(child, children, i, state);
 				// Flush pending tag/anchor as empty scalar before value-sep.
-				// Combine outer+pending so any anchors before a newline are also
-				// represented (otherwise outer-context anchors would be lost).
-				const flushMeta = combinedPending();
-				if (hasMeta(flushMeta)) {
-					const scalar = makeEmptyScalar(flushMeta, child.offset, state);
-					resetAllMeta();
-					pushNode(scalar);
-				}
+				if (properties.waiting) pushNode(makeEmptyScalar(properties.take(), child.offset, state));
 				items.push({ kind: "value-sep", offset: child.offset });
 				emptyExplicitKeyOffset = -1;
 				afterValueSep = true;
@@ -472,7 +433,7 @@ export function flattenBlockMapChildren(
 			items.push({ kind: "comment", comment: rawCommentText(child.source), offset: child.offset });
 			continue;
 		}
-		if (child.type === "anchor") {
+		if (child.type === "anchor" || child.type === "tag") {
 			// G9HC, H7J7: anchor/tag in value position on a continuation line
 			// (different line from the `:` indicator) must be at a column
 			// strictly greater than the parent key's column. Per YAML 1.2 §8.1.2,
@@ -480,35 +441,13 @@ export function flattenBlockMapChildren(
 			if (opensKeyOnLine(children, i, state, lastKeyColumn)) endEntryBeforeKey();
 			validatePropertyContinuationColumn(child, state, afterValueSep, lastValueSepOffset, lastKeyColumn);
 			validatePropertyNotBeforeExplicitKey(child, children, i, state);
-			// If we already have pending meta and a newline was seen since, the
-			// existing pending meta belongs to the outer container (it was on the
-			// same line as the value indicator). Move it to outerMeta so the new
-			// anchor can attach to the inner content as its own pending meta.
-			commitOuterIfNewlineSeen();
-			setAnchor(pendingMeta, getAnchorName(child, state.text), child);
-			continue;
-		}
-		if (child.type === "tag") {
-			if (opensKeyOnLine(children, i, state, lastKeyColumn)) endEntryBeforeKey();
-			validatePropertyContinuationColumn(child, state, afterValueSep, lastValueSepOffset, lastKeyColumn);
-			validatePropertyNotBeforeExplicitKey(child, children, i, state);
-			commitOuterIfNewlineSeen();
-			setTag(pendingMeta, child);
+			properties.add(child);
 			continue;
 		}
 		if (child.type === "flow-scalar" || child.type === "block-scalar") {
-			// Reaching content: if pending meta predates a newline, it belongs to
-			// the outer container, not the upcoming inner content.
-			commitOuterIfNewlineSeen();
-			// 4JVG: a single scalar cannot have two anchor declarations. When
-			// outerMeta and pendingMeta both have anchors AND the scalar is
-			// neither a key nor produces a nested map (no block-map sibling and
-			// no following `:`), both anchors collapse onto the scalar — invalid.
-			validateNoDoubleAnchorOnScalar(child, children, i, outerMeta, pendingMeta, state);
 			// If this scalar is a key (followed by `:` at this level) and there's
 			// pending meta from a previous VALUE position, flush it as a null value.
 			// e.g., `a: &anchor\nb:` — the anchor belongs to null, not to `b`.
-			// Includes any anchor that was committed to outerMeta across a newline.
 			//
 			// Restrict to same-line `:` so we don't fire on patterns like
 			// `? a\n: &b b\n: *a` where the next `:` belongs to a SUBSEQUENT
@@ -516,13 +455,8 @@ export function flattenBlockMapChildren(
 			const valueSepOffset = findValueSepOffset(children, i + 1);
 			const sepOnSameLine =
 				valueSepOffset >= 0 && lineCol(state.text, child.offset).line === lineCol(state.text, valueSepOffset).line;
-			if (afterValueSep && sepOnSameLine) {
-				const flushMeta = combinedPending();
-				if (hasMeta(flushMeta)) {
-					const scalar = makeEmptyScalar(flushMeta, child.offset, state);
-					resetAllMeta();
-					pushNode(scalar);
-				}
+			if (afterValueSep && sepOnSameLine && properties.waiting) {
+				pushNode(makeEmptyScalar(properties.take(), child.offset, state));
 			}
 			// Detect same-line nested mapping (ZCZ6: `a: b: c: d`, ZL4Z: `a: 'b': c`).
 			// If we're in value position and this scalar is followed by ":"
@@ -555,15 +489,10 @@ export function flattenBlockMapChildren(
 			// and the block-map is its value (e.g., `mapping:\n  ? sky\n  : blue`).
 			const nextContent = findNextContentInList(children, i + 1);
 			if (nextContent?.node.type === "block-map" && !hasEntryIndicatorBetween(children, i + 1, nextContent.idx)) {
-				// The scalar is the first key of the nested mapping. Anchor/tag
-				// that came BEFORE a newline (outerMeta) belong to the new map;
-				// anchor/tag that came AFTER the newline (pendingMeta), on the
-				// same line as the key, belong to the key itself.
-				const keyMeta = hasMeta(pendingMeta) ? pendingMeta : undefined;
-				const mapMeta = hasMeta(outerMeta) ? outerMeta : undefined;
+				// The scalar is the first key of the nested mapping.
+				const { map: mapMeta, key: keyMeta } = properties.takeForMapping();
 				const key = makeScalar(child, state, keyMeta);
 				const map = composeBlockMap(nextContent.node, state, key, mapMeta);
-				resetAllMeta();
 				pushNode(map);
 				i = nextContent.idx; // skip to past the block-map
 				continue;
@@ -595,8 +524,7 @@ export function flattenBlockMapChildren(
 				}
 				if (explicitKeyCol >= 0) {
 					const { value: keyValue, nextIdx: keyNextIdx } = collectMultilineKey(children, i, state.text, explicitKeyCol);
-					const scalar = makePlainScalar(keyValue, child.offset, child.length, state, combinedPending());
-					resetAllMeta();
+					const scalar = makePlainScalar(keyValue, child.offset, child.length, state, properties.take());
 					pushNode(scalar, child.offset);
 					i = keyNextIdx - 1;
 					continue;
@@ -677,8 +605,7 @@ export function flattenBlockMapChildren(
 				// so findAtOffset covers continuation lines and the
 				// sourceMultiline decoration pass sees the real extent.
 				const length = partsCount > 1 ? endOffset - child.offset : child.length;
-				const scalar = makePlainScalar(value, child.offset, length, state, combinedPending());
-				resetAllMeta();
+				const scalar = makePlainScalar(value, child.offset, length, state, properties.take());
 				pushNode(scalar, child.offset);
 				// After a truly MULTILINE plain scalar in value position (partsCount > 1
 				// means multiple source lines were merged), if collectMultilinePlainScalar
@@ -728,9 +655,7 @@ export function flattenBlockMapChildren(
 			if (isQuoted && pendingExplicitKeyCol >= 0) {
 				validateQuotedScalarContinuationIndent(child, state, pendingExplicitKeyCol);
 			}
-			const scalarMeta = combinedPending();
-			const scalar = makeScalar(child, state, hasMeta(scalarMeta) ? scalarMeta : undefined);
-			resetAllMeta();
+			const scalar = makeScalar(child, state, properties.take());
 			pushNode(scalar, child.offset);
 
 			if (isValuePosition && isQuoted) {
@@ -742,56 +667,26 @@ export function flattenBlockMapChildren(
 			continue;
 		}
 		if (child.type === "alias") {
-			commitOuterIfNewlineSeen();
-			// Check if alias is followed by block-map (alias as first key of implicit mapping).
-			// This pattern occurs when an alias is the FIRST key of a new block mapping that
-			// appears as a sibling CST node (e.g., `*ref: value` where *ref is outside the
-			// block-map). The pendingMeta anchor applies to the map, not the alias.
-			// Note: `&b *alias : value` does NOT match this — the `:` is inside the same
-			// block-map, so findNextContentInList returns the `:` (whitespace), not a block-map.
-			// That case correctly falls through to checkAnchorOnAlias below.
+			// An alias before a block-map is the first key of a nested mapping.
+			// An alias in front of a `:` at this level is not (`&b *alias : value`):
+			// there the `:` comes first.
 			const nextAlias = findNextContentInList(children, i + 1);
 			if (nextAlias?.node.type === "block-map") {
-				// Like the scalar first-key path, split outer/pending: outer goes
-				// to the new map, pending stays attached to the alias key.
-				const alias = makeAlias(child, state);
-				const aliasMapMeta = hasMeta(outerMeta) ? outerMeta : undefined;
-				const map = composeBlockMap(nextAlias.node, state, alias, aliasMapMeta);
-				resetAllMeta();
-				pushNode(map);
+				const { map: mapMeta, key: keyMeta } = properties.takeForMapping();
+				checkAnchorOnAlias(keyMeta, child, state);
+				pushNode(composeBlockMap(nextAlias.node, state, makeAlias(child, state), mapMeta));
 				i = nextAlias.idx;
 				continue;
 			}
-			// Standalone alias — check for invalid anchor on alias
-			const aliasMeta = combinedPending();
-			checkAnchorOnAlias(aliasMeta, child, state);
-			const alias = makeAlias(child, state);
-			resetAllMeta();
-			pushNode(alias);
+			checkAnchorOnAlias(properties.take(), child, state);
+			pushNode(makeAlias(child, state));
 			continue;
 		}
 		if (child.type === "block-map") {
-			commitOuterIfNewlineSeen();
-			const mapMeta = combinedPending();
-			// If the block-map starts with `:` (implicit empty key), the inner
-			// pending meta belongs to that empty key, not to the block map.
-			// Outer meta (from across a newline) still applies to the map.
-			if (hasMeta(pendingMeta) && blockMapStartsWithValueSep(child)) {
-				const emptyKey = makeEmptyScalar(pendingMeta, child.offset, state, null);
-				const outerOnlyMeta = hasMeta(outerMeta) ? outerMeta : undefined;
-				const map = composeBlockMap(child, state, emptyKey, outerOnlyMeta);
-				resetAllMeta();
-				pushNode(map);
-				continue;
-			}
-			const map = composeBlockMap(child, state, undefined, hasMeta(mapMeta) ? mapMeta : undefined);
-			resetAllMeta();
-			pushNode(map);
+			pushNode(composeNestedBlockMap(child, state, properties));
 			continue;
 		}
 		if (child.type === "block-seq") {
-			commitOuterIfNewlineSeen();
-			const seqMeta = combinedPending();
 			// A non-empty block-seq appearing in key position (without `?`
 			// explicit-key indicator) means the parser produced a structure
 			// where a sequence is being treated as a key — that's invalid in
@@ -805,45 +700,27 @@ export function flattenBlockMapChildren(
 					length: child.length,
 				});
 			}
-			const seq = composeBlockSeq(child, state, hasMeta(seqMeta) ? seqMeta : undefined);
-			resetAllMeta();
+			const seq = composeBlockSeq(child, state, properties.take());
 			pushNode(seq);
 			continue;
 		}
 		if (child.type === "flow-map") {
-			commitOuterIfNewlineSeen();
 			const isValue = afterValueSep;
-			const flowMapMeta = combinedPending();
-			const map = state.flow.composeFlowMap(
-				child,
-				state,
-				hasMeta(flowMapMeta) ? flowMapMeta : undefined,
-				lastKeyColumn,
-			);
-			resetAllMeta();
+			const map = state.flow.composeFlowMap(child, state, properties.take(), lastKeyColumn);
 			pushNode(map);
 			if (isValue) checkTrailingContentOnSameLine(children, i + 1, child, state);
 			continue;
 		}
 		if (child.type === "flow-seq") {
-			commitOuterIfNewlineSeen();
 			const isValue = afterValueSep;
-			const flowSeqMeta = combinedPending();
-			const seq = state.flow.composeFlowSeq(
-				child,
-				state,
-				hasMeta(flowSeqMeta) ? flowSeqMeta : undefined,
-				lastKeyColumn,
-			);
-			resetAllMeta();
+			const seq = state.flow.composeFlowSeq(child, state, properties.take(), lastKeyColumn);
 			pushNode(seq);
 			if (isValue) checkTrailingContentOnSameLine(children, i + 1, child, state);
 		}
 	}
 	flushEmptyExplicitKey();
 	// Flush trailing pending tag/anchor as empty scalar
-	const trailingMeta = combinedPending();
-	if (hasMeta(trailingMeta)) {
+	if (properties.waiting) {
 		const last = children.at(-1);
 		const property = children.findLast((c) => c.type === "anchor" || c.type === "tag");
 		if (!afterValueSep && items.length > 0 && property !== undefined) {
@@ -854,7 +731,7 @@ export function flattenBlockMapChildren(
 				length: property.length,
 			});
 		}
-		const scalar = makeEmptyScalar(trailingMeta, last !== undefined ? last.offset + last.length : 0, state);
+		const scalar = makeEmptyScalar(properties.take(), last !== undefined ? last.offset + last.length : 0, state);
 		items.push({ kind: "node", node: scalar });
 	}
 	return items;
@@ -1475,36 +1352,6 @@ function validateQuotedScalarContinuationIndent(scalar: CstNode, state: Composer
 }
 
 /**
- * 4JVG: a single scalar cannot have two anchor declarations. When the
- * outer-meta slot and the pending-meta slot both carry an anchor, AND the
- * scalar is being consumed as a plain value (not as a key for a nested
- * block-map, not followed by `:`), both anchors would collapse onto the
- * scalar — that's invalid YAML.
- */
-function validateNoDoubleAnchorOnScalar(
-	scalar: CstNode,
-	children: readonly CstNode[],
-	idx: number,
-	outerMeta: NodeMeta,
-	pendingMeta: NodeMeta,
-	state: ComposerState,
-): void {
-	if (outerMeta.anchor === undefined || pendingMeta.anchor === undefined) return;
-	// Skip when the scalar is a key (followed by `:` or by a block-map sibling).
-	if (hasValueSepAfterInList(children, idx + 1)) return;
-	const nextContent = findNextContentInList(children, idx + 1);
-	if (nextContent?.node.type === "block-map" && !hasEntryIndicatorBetween(children, idx + 1, nextContent.idx)) {
-		return;
-	}
-	state.errors.push({
-		code: "UnexpectedToken",
-		message: "Scalar cannot have two anchor declarations",
-		offset: scalar.offset,
-		length: scalar.length,
-	});
-}
-
-/**
  * Y79Y/009: when a `:` value-sep is at the start of a line (continuation
  * line, not on the same line as a key) and is immediately followed by a
  * tab and same-line content, the tab is being used as block indentation
@@ -1856,13 +1703,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			continue;
 		}
 		if (child.type === "block-map") {
-			// The first key is empty where the block-map starts with `:`, and it
-			// takes the properties on its line (`- &a : value`).
-			const { map: mapMeta, key: keyMeta } = blockMapStartsWithValueSep(child)
-				? properties.takeForMapping()
-				: { map: properties.take(), key: undefined };
-			const emptyKey = keyMeta && hasMeta(keyMeta) ? makeEmptyScalar(keyMeta, child.offset, state, null) : undefined;
-			const map = composeBlockMap(child, state, emptyKey, mapMeta);
+			const map = composeNestedBlockMap(child, state, properties);
 			sawEntry = false;
 			items.push(map);
 			continue;

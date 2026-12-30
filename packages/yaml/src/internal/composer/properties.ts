@@ -1,5 +1,5 @@
 // The anchors and tags that wait for the node they stand before, shared by the
-// block and document composers.
+// block, flow and document composers.
 
 import type { CstNode } from "../cst.js";
 import { getAnchorName } from "./anchors.js";
@@ -10,6 +10,7 @@ import { hasMeta, setAnchor, setTag } from "./state.js";
  * Properties read ahead of their node. Where a block mapping follows, a line
  * break divides them: the ones above it are the mapping's, and the ones on the
  * line of the first key are the key's (7BMT, U3XV). Any other node takes all.
+ * A node has at most one of each (YAML 1.2.2, production 96).
  */
 export class PendingProperties {
 	private outer: NodeMeta = {};
@@ -32,14 +33,19 @@ export class PendingProperties {
 
 	add(property: CstNode): void {
 		this.divide();
-		if (property.type === "tag") setTag(this.inner, property);
-		else setAnchor(this.inner, getAnchorName(property, this.state.text), property);
+		if (property.type === "tag") {
+			if (this.inner.tag !== undefined) this.refuse("tag", property);
+			setTag(this.inner, property);
+		} else {
+			if (this.inner.anchor !== undefined) this.refuse("anchor", property);
+			setAnchor(this.inner, getAnchorName(property, this.state.text), property);
+		}
 	}
 
 	/** Every property, for one node. None waits after it. */
 	take(): NodeMeta {
 		this.divide();
-		const all = { ...this.outer, ...this.inner };
+		const all = this.joined();
 		this.clear();
 		return all;
 	}
@@ -54,10 +60,27 @@ export class PendingProperties {
 
 	private divide(): void {
 		if (this.sawLineBreak) {
-			this.outer = { ...this.outer, ...this.inner };
+			this.outer = this.joined();
 			this.inner = {};
 		}
 		this.sawLineBreak = false;
+	}
+
+	/** Both groups, for one node. */
+	private joined(): NodeMeta {
+		const { outer, inner } = this;
+		if (outer.tag !== undefined && inner.tagRange !== undefined) this.refuse("tag", inner.tagRange);
+		if (outer.anchor !== undefined && inner.anchorRange !== undefined) this.refuse("anchor", inner.anchorRange);
+		return { ...outer, ...inner };
+	}
+
+	private refuse(kind: "tag" | "anchor", at: { readonly offset: number; readonly length: number }): void {
+		this.state.errors.push({
+			code: "UnexpectedToken",
+			message: `A node cannot have two ${kind}s`,
+			offset: at.offset,
+			length: at.length,
+		});
 	}
 
 	private clear(): void {

@@ -4,9 +4,9 @@
 // `state.flow` so the import stays one-directional (flow → block).
 
 import type { CstNode } from "../cst.js";
-import type { CollectionStyle, ScalarStyle, YamlNode, YamlPair } from "../node.js";
-import { YamlMap, YamlScalar, YamlSeq } from "../node.js";
-import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./anchors.js";
+import type { CollectionStyle, YamlNode, YamlPair } from "../node.js";
+import { YamlMap, YamlSeq } from "../node.js";
+import { checkAnchorOnAlias, makeAlias, registerAnchor } from "./anchors.js";
 import type { SemanticItem } from "./block.js";
 import { buildPairs, checkDuplicateKeys, checkMultilineImplicitKeys } from "./block.js";
 import type { CommentFields } from "./comments.js";
@@ -18,6 +18,7 @@ import {
 	rawCommentText,
 	withCommentFields,
 } from "./comments.js";
+import { PendingProperties } from "./properties.js";
 import {
 	collectMultilineKey,
 	collectMultilinePlainScalar,
@@ -28,7 +29,7 @@ import {
 	makeScalar,
 } from "./scalars.js";
 import type { ComposerState, NodeMeta } from "./state.js";
-import { enterNesting, exitNesting, hasMeta, propertyProps, refuseStrayCloser, setAnchor, setTag } from "./state.js";
+import { enterNesting, exitNesting, propertyProps, refuseStrayCloser } from "./state.js";
 
 const FLOW_CONTENT: ReadonlySet<CstNode["type"]> = new Set([
 	"flow-scalar",
@@ -253,7 +254,7 @@ function composeFlowMapInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 
 export function flattenFlowChildren(children: readonly CstNode[], state: ComposerState): SemanticItem[] {
 	const items: SemanticItem[] = [];
-	let pendingMeta: NodeMeta = {};
+	const properties = new PendingProperties(state);
 
 	for (let i = 0; i < children.length; i++) {
 		const child = children[i];
@@ -265,18 +266,16 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 			// `!!str` belongs to the value of `foo`), flush it as an empty
 			// scalar so it doesn't bleed into the next item.
 			if (child.source === ",") {
-				if (hasMeta(pendingMeta)) {
-					items.push({ kind: "node", node: makeEmptyScalar(pendingMeta, child.offset, state) });
-					pendingMeta = {};
+				if (properties.waiting) {
+					items.push({ kind: "node", node: makeEmptyScalar(properties.take(), child.offset, state) });
 				}
 				items.push({ kind: "separator", offset: child.offset });
 				continue;
 			}
 			if (child.source === ":") {
 				// Flush pending tag/anchor as empty scalar before value-sep
-				if (hasMeta(pendingMeta)) {
-					items.push({ kind: "node", node: makeEmptyScalar(pendingMeta, child.offset, state) });
-					pendingMeta = {};
+				if (properties.waiting) {
+					items.push({ kind: "node", node: makeEmptyScalar(properties.take(), child.offset, state) });
 				}
 				items.push({ kind: "value-sep", offset: child.offset });
 			}
@@ -306,12 +305,8 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 			});
 			continue;
 		}
-		if (child.type === "anchor") {
-			setAnchor(pendingMeta, getAnchorName(child, state.text), child);
-			continue;
-		}
-		if (child.type === "tag") {
-			setTag(pendingMeta, child);
+		if (child.type === "anchor" || child.type === "tag") {
+			properties.add(child);
 			continue;
 		}
 		if (child.type === "flow-scalar" || child.type === "block-scalar") {
@@ -355,8 +350,7 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 					// Plain scalar eventually followed by ":" (possibly through
 					// continuation plain scalars) — merge as multi-line key
 					const { value, nextIdx } = collectMultilineKey(children, i);
-					const scalar = makePlainScalar(value, child.offset, child.length, state, pendingMeta);
-					pendingMeta = {};
+					const scalar = makePlainScalar(value, child.offset, child.length, state, properties.take());
 					items.push({ kind: "node", node: scalar });
 					i = nextIdx - 1;
 					continue;
@@ -372,42 +366,37 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 				// so findAtOffset covers continuation lines and the
 				// sourceMultiline decoration pass sees the real extent.
 				const length = partsCount > 1 ? endOffset - child.offset : child.length;
-				const scalar = makePlainScalar(value, child.offset, length, state, pendingMeta);
-				pendingMeta = {};
+				const scalar = makePlainScalar(value, child.offset, length, state, properties.take());
 				items.push({ kind: "node", node: scalar });
 				i = nextIdx - 1;
 				continue;
 			}
-			const scalar = makeScalar(child, state, hasMeta(pendingMeta) ? pendingMeta : undefined);
-			pendingMeta = {};
+			const scalar = makeScalar(child, state, properties.take());
 			items.push({ kind: "node", node: scalar });
 			continue;
 		}
 		if (child.type === "alias") {
-			checkAnchorOnAlias(pendingMeta, child, state);
+			checkAnchorOnAlias(properties.take(), child, state);
 			const alias = makeAlias(child, state);
-			pendingMeta = {};
 			items.push({ kind: "node", node: alias });
 			continue;
 		}
 		if (child.type === "flow-map") {
-			const map = composeFlowMap(child, state, hasMeta(pendingMeta) ? pendingMeta : undefined);
-			pendingMeta = {};
+			const map = composeFlowMap(child, state, properties.take());
 			items.push({ kind: "node", node: map });
 			continue;
 		}
 		if (child.type === "flow-seq") {
-			const seq = composeFlowSeq(child, state, hasMeta(pendingMeta) ? pendingMeta : undefined);
-			pendingMeta = {};
+			const seq = composeFlowSeq(child, state, properties.take());
 			items.push({ kind: "node", node: seq });
 		}
 	}
 	// Flush trailing pending tag/anchor as empty scalar (e.g., !!str at end of flow)
-	if (hasMeta(pendingMeta)) {
+	if (properties.waiting) {
 		const last = children.at(-1);
 		items.push({
 			kind: "node",
-			node: makeEmptyScalar(pendingMeta, last !== undefined ? last.offset + last.length : 0, state),
+			node: makeEmptyScalar(properties.take(), last !== undefined ? last.offset + last.length : 0, state),
 		});
 	}
 	return items;

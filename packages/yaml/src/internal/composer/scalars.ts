@@ -1032,17 +1032,12 @@ export function makePlainScalar(
  * zero-length and sits immediately after its last property token, so it
  * stays on the properties' line rather than borrowing the next token's
  * offset; `fallbackOffset` is used only when the meta carries no property
- * span. `value` defaults to the tag-resolved empty string (`!!str` → `""`,
- * untagged → `null`).
+ * span. The value is the tag-resolved empty string (`!!str` → `""`, untagged
+ * → `null`).
  */
-export function makeEmptyScalar(
-	meta: NodeMeta,
-	fallbackOffset: number,
-	state: ComposerState,
-	value: unknown = resolveScalar("", "plain", meta.tag, state),
-): YamlScalar {
+export function makeEmptyScalar(meta: NodeMeta, fallbackOffset: number, state: ComposerState): YamlScalar {
 	const scalar = new YamlScalar({
-		value,
+		value: resolveScalar("", "plain", meta.tag, state),
 		style: "plain" as ScalarStyle,
 		offset: emptyScalarOffset(meta, fallbackOffset),
 		length: 0,
