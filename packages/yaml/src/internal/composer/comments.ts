@@ -128,7 +128,7 @@ export function hasBlankLineAbove(text: string, offset: number): boolean {
  * Start offset of the blank line immediately above the line containing
  * `offset`, or `-1` when that line is not blank. The offset form of
  * {@link hasBlankLineAbove}, for callers that must locate the blank line
- * (e.g. to test whether it falls inside a preceding scalar token's span).
+ * (e.g. to test whether it falls behind the item above).
  */
 export function blankLineAboveStart(text: string, offset: number): number {
 	const line = lineAt(text, offset);
@@ -173,15 +173,19 @@ function deepestTrailingScalar(node: YamlNode): YamlScalar | undefined {
  *
  * `prev` is the last composed node before `offset` (a pair's value, a seq
  * item); the check descends to its deepest trailing scalar and requires the
- * blank line to start inside that scalar's token span.
+ * run of blank lines to start inside that scalar's token span or right behind
+ * it. A line of tabs there ends the scalar and is no part of it, but an empty
+ * line written in its place would be.
  */
 export function blankAboveIsKeepChompContent(text: string, offset: number, prev: YamlNode | undefined): boolean {
 	if (prev === undefined) return false;
 	const scalar = deepestTrailingScalar(prev);
 	if (scalar === undefined || scalar.chomp !== "keep") return false;
 	if (scalar.style !== "block-literal" && scalar.style !== "block-folded") return false;
-	const start = blankLineAboveStart(text, offset);
-	return start >= scalar.offset && start < scalar.offset + scalar.length;
+	const end = scalar.offset + scalar.length;
+	let start = blankLineAboveStart(text, offset);
+	while (start > end) start = blankLineAboveStart(text, start);
+	return start >= scalar.offset;
 }
 
 /**

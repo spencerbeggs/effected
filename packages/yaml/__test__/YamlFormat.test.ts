@@ -34,6 +34,20 @@ describe("a key of several lines", () => {
 	});
 });
 
+describe("a line of a tab behind a block scalar that keeps its line breaks", () => {
+	// The tab ends the text, and an empty line in its place would be one more line break of the text.
+	it("is not written as an empty line", () => {
+		writes([
+			["- |+\n x\n\t\n# c\n", "- |+\n  x\n# c\n"],
+			["a: |+\n x\n\n\t\n\n \t\n# c\n", "a: |+\n  x\n\n# c\n"],
+			["a: |+\n\n\t\n# c\n", "a: |2+\n\n# c\n"],
+			["a: >+\n x\n\t\n# c\n", "a: >+\n  x\n# c\n"],
+			["a: |+\n x\n\n# c\n\n# d\nb: 1\n", "a: |+\n  x\n\n# c\n\n# d\nb: 1\n"],
+			["a: |\n x\n\t\n# c\n", "a: |\n  x\n\n# c\n"],
+		]);
+	});
+});
+
 describe("a string of several lines behind a lone exclamation mark", () => {
 	it("is written like one behind any other tag", () => {
 		writes([
