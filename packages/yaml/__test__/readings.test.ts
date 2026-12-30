@@ -165,3 +165,33 @@ describe("a comment inside a flow collection", () => {
 		refused(["a: [1,\n2]\n", "a: [1,\n# c\n2]\n", 'a: ["x\n# c\n  y"]\n', "a: [[1, 'x\n# c\n  y']]\n"]);
 	});
 });
+
+describe("two entries of a flow collection", () => {
+	it("need a comma between them", () => {
+		refused([
+			'["a" b]',
+			'["a"\n b]',
+			"[[1] b]",
+			"[[1]\n [2]]",
+			"[{a: 1} {b: 2}]",
+			"[a\n # c\n b]",
+			"[a\n # c\n b: 1]",
+			'{"a" "b"}',
+			'{"a"\n b: 1}',
+			"{a\n # c\n b: 1}",
+			"{[1] a}",
+			'{"a" ? b}',
+			'["x" &b]',
+			'["x" !t y]',
+		]);
+		reads([
+			['["a", b]', ["a", "b"]],
+			['{"a" # c\n : 1}', { a: 1 }],
+			["[a\n b]", ["a b"]],
+			["{a\n b: 1}", { "a b": 1 }],
+			["{? a : 1}", { a: 1 }],
+			['[&a !!str "x", !!str &b y]', ["x", "y"]],
+			["[a # c\n , b]", ["a", "b"]],
+		]);
+	});
+});

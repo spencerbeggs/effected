@@ -30,92 +30,58 @@ import {
 import type { ComposerState, NodeMeta } from "./state.js";
 import { enterNesting, exitNesting, hasMeta, propertyProps, setAnchor, setTag } from "./state.js";
 
+const FLOW_CONTENT: ReadonlySet<CstNode["type"]> = new Set([
+	"flow-scalar",
+	"block-scalar",
+	"flow-map",
+	"flow-seq",
+	"alias",
+]);
+
 /**
- * Validate that flow collection entries are separated by commas.
- *
- * Detects the specific pattern: content, `:`, content, content (no comma).
- * This catches `{foo: 1 bar: 2}` while allowing multiline plain scalars
- * like `{multi\n  line: value}` (consecutive scalars without colon between).
- *
- * State machine: idle → saw-colon → saw-value → error-if-no-comma
+ * Validate that flow collection entries are separated by commas. An entry is
+ * one node, or a key, one `:` and one node: a second node (`[a, "b" c]`) or a
+ * `:` behind the value (`{a: x` and ` b: 1}`) means that a comma is missing.
+ * The lines of one plain scalar are separate children here, and one node.
  */
-function validateFlowSeparators(
-	children: readonly CstNode[],
-	state: ComposerState,
-	openBracket: string,
-	closeBracket: string,
-): void {
-	// Track: after seeing "scalar : scalar", the next scalar without comma is an error
-	let colonCount = 0; // number of colons seen since last comma
-	let contentAfterColon = 0; // content tokens after the most recent colon
-	let sawColon = false;
-	let sawValue = false; // content after a colon, since the last comma
+function validateFlowSeparators(children: readonly CstNode[], state: ComposerState): void {
+	let afterNode = false; // a node since the last `,` or `:`
+	let afterColon = false; // a `:` since the last `,`
 	let afterPlain = false; // a plain scalar that the next line can go on with
 
+	const missingComma = (child: CstNode): void => {
+		state.errors.push({
+			code: "MalformedFlowCollection",
+			message: "Missing comma between flow collection entries",
+			offset: child.offset,
+			length: child.length,
+		});
+	};
+
 	for (const child of children) {
-		if (child.type === "whitespace" && (child.source === openBracket || child.source === closeBracket)) continue;
 		if (child.type === "newline") continue;
-		if (child.type === "comment") {
-			// A comment between content tokens in a flow collection breaks
-			// plain scalar continuation — if content follows, it needs a comma.
-			if (contentAfterColon > 0) {
-				colonCount = 1;
-				contentAfterColon = 1;
+		if (child.type === "whitespace") {
+			if (child.source.trim() === "") continue;
+			if (child.source === ":") {
+				if (afterNode && afterColon) missingComma(child);
+				afterColon = true;
+			} else {
+				if (afterNode && child.source === "?") missingComma(child);
+				afterColon = false;
 			}
+			afterNode = false;
 			afterPlain = false;
 			continue;
 		}
-		if (child.type === "whitespace" && child.source.trim() === "") continue;
-
 		const isPlain = child.type === "flow-scalar" && getScalarStyle(child) === "plain";
-		if (isPlain && afterPlain) continue;
+		const isProperty = child.type === "anchor" || child.type === "tag";
+		if ((isProperty || FLOW_CONTENT.has(child.type)) && !(isPlain && afterPlain)) {
+			if (afterNode) missingComma(child);
+			// An anchor or a tag belongs to a node still to come.
+			afterNode = !isProperty;
+		}
+		// Anything else ends a plain scalar, a comment too.
 		afterPlain = isPlain;
-
-		if (child.type === "whitespace" && child.source === ",") {
-			colonCount = 0;
-			contentAfterColon = 0;
-			sawColon = false;
-			sawValue = false;
-			continue;
-		}
-		if (child.type === "whitespace" && child.source === ":") {
-			// `{a: x` and ` b: 1}`: the value ran on into the next key.
-			if (sawValue) {
-				state.errors.push({
-					code: "MalformedFlowCollection",
-					message: "Missing comma between flow collection entries",
-					offset: child.offset,
-					length: child.length,
-				});
-			}
-			colonCount++;
-			contentAfterColon = 0;
-			sawColon = true;
-			continue;
-		}
-
-		const isContent =
-			child.type === "flow-scalar" ||
-			child.type === "block-scalar" ||
-			child.type === "flow-map" ||
-			child.type === "flow-seq" ||
-			child.type === "alias";
-
-		if (isContent) {
-			contentAfterColon++;
-			sawValue = sawColon;
-			// Error: we've seen at least one colon, a value after it, and now
-			// another content token without a comma. This means something like
-			// `key: value nextkey` (missing comma).
-			if (colonCount > 0 && contentAfterColon > 1) {
-				state.errors.push({
-					code: "MalformedFlowCollection",
-					message: "Missing comma between flow collection entries",
-					offset: child.offset,
-					length: child.length,
-				});
-			}
-		}
 	}
 }
 
@@ -241,7 +207,7 @@ function composeFlowMapInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 	// Validate that flow mapping entries are separated by commas.
 	// Between consecutive content tokens (scalars, nested collections),
 	// there must be a comma separator unless one is a value indicator (:).
-	validateFlowSeparators(children, state, "{", "}");
+	validateFlowSeparators(children, state);
 
 	// Filter out brackets and blank whitespace, but KEEP commas and newlines
 	// so that flattenFlowChildren can respect segment boundaries for multi-line keys.
@@ -478,7 +444,7 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 	validateFlowContentIndent(cst, state, parentBlockColumn);
 
 	// Validate flow separators (commas between entries)
-	validateFlowSeparators(children, state, "[", "]");
+	validateFlowSeparators(children, state);
 
 	// Validate bracket balance: check that the flow sequence has matching brackets.
 	const hasOpen = children.some((c) => c.type === "whitespace" && c.source === "[");
