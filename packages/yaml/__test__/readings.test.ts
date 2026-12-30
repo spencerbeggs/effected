@@ -239,6 +239,22 @@ describe("a quoted key of several lines behind a question mark", () => {
 	});
 });
 
+describe("behind the end of a document", () => {
+	it("content that opens no node is refused", () => {
+		refused(["a\n...\n}\n", "a\n... ]\n", "...\n}\n", "a\n...\n|0\n", "... |x\n", "a\n...\n>x\n", "a\n...\n# c\n|x\n"]);
+	});
+
+	it("comments and further ends are no document", () => {
+		for (const [text, count] of [
+			["a\n...\n", 1],
+			["a\n...\n...\n# c\n\n", 1],
+			["a\n...\n\ufeff\n", 1],
+		] as const) {
+			assert.strictEqual(Result.getOrThrow(Yaml.parseAllResult(text)).length, count, JSON.stringify(text));
+		}
+	});
+});
+
 describe("a key without a colon on its line", () => {
 	it("is no key, and at the column of the keys no value either", () => {
 		refused([

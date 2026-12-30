@@ -1220,8 +1220,12 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStre
 		// newline, comment) and document-end nodes. Per YAML spec, a standalone
 		// `...` without preceding content does not produce a document.
 		const hasDocStart = doc.children?.some((c) => c.type === "whitespace" && c.source === "---");
+		// A closer with no opener is a "whitespace" node, and content to refuse.
 		const hasContent = doc.children?.some(
-			(c) => c.type !== "whitespace" && c.type !== "newline" && c.type !== "comment" && c.type !== "error",
+			(c) =>
+				(c.type !== "whitespace" || c.source === "]" || c.source === "}") &&
+				c.type !== "newline" &&
+				c.type !== "comment",
 		);
 		if (hasDocStart || hasContent || documents.length === 0) {
 			documents.push(doc);
