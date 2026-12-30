@@ -397,11 +397,15 @@ export function foldFlowLines(text: string): string {
  * Collect a multi-line plain scalar key from consecutive CST children.
  * Like `collectMultilinePlainScalar`, but for keys: collects plain scalars
  * up until the `:` value separator, merging them with flow line folding.
+ * Outside a flow collection the key ends before a scalar of `text` that is
+ * not deeper than `parentColumn`, the column of the `?`.
  * Returns the folded key text and the index after the last consumed child.
  */
 export function collectMultilineKey(
 	children: readonly CstNode[],
 	startIdx: number,
+	text = "",
+	parentColumn = -1,
 ): { value: string; nextIdx: number } {
 	const first = children[startIdx];
 	if (first?.type !== "flow-scalar") {
@@ -424,6 +428,7 @@ export function collectMultilineKey(
 		// Stop at the value separator or comma (segment boundary)
 		if (child.type === "whitespace" && (child.source === ":" || child.source === ",")) break;
 		if (child.type === "flow-scalar" && getScalarStyle(child) === "plain") {
+			if (parentColumn >= 0 && lineCol(text, child.offset).column <= parentColumn) break;
 			// The first break ends the line above; each one after it is a blank line.
 			for (; breaks > 1; breaks--) parts.push("");
 			breaks = 0;

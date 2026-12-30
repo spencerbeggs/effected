@@ -53,6 +53,17 @@ describe("a quoted scalar of several lines", () => {
 });
 
 describe("a plain scalar of several lines", () => {
+	it("ends, as an explicit key, before the next key at the column of the indicator", () => {
+		reads([
+			["? a\n  b\nc: 1\n", { "a b": null, c: 1 }],
+			["? a\n\n  b\nc: 1\nd: 2\n", { "a\nb": null, c: 1, d: 2 }],
+			["?\n  a\n  b\nc: 1\n", { "a b": null, c: 1 }],
+			["k:\n  ? a\n    b\n  c: 1\n", { k: { "a b": null, c: 1 } }],
+			["- ? a\n    b\n  c: 1\n", [{ "a b": null, c: 1 }]],
+			["? a\n  b\n: 1\nc: 2\n", { "a b": 1, c: 2 }],
+		]);
+	});
+
 	it("goes on in a list whose next entry is a mapping", () => {
 		reads([
 			["- a\n  b\n- c: 1\n", ["a b", { c: 1 }]],

@@ -573,46 +573,24 @@ export function flattenBlockMapChildren(
 				!hasValueSepAfterInList(children, i + 1) &&
 				hasValueSepThroughPlainScalars(children, i + 1)
 			) {
-				// Check that we're preceded by "?" (explicit key context)
-				// and that the next continuation scalar is indented beyond the "?" column.
+				// Check that we're preceded by "?" (explicit key context).
+				// The key holds the scalars below it that are indented beyond the "?" column.
 				// `? a\n  true\n:` → merge (true at col 2 > ? at col 0) (JTV5)
 				// `? b\nc:\n` → don't merge (c at col 0 = ? at col 0) (7W2P)
-				let isExplicitKey = false;
 				let explicitKeyCol = -1;
 				for (let p = i - 1; p >= 0; p--) {
 					const prev = children[p];
 					if (!prev) continue;
 					if (prev.type === "whitespace" && prev.source === "?") {
 						explicitKeyCol = lineCol(state.text, prev.offset).column;
-						isExplicitKey = true;
 						break;
 					}
 					if (prev.type === "whitespace" && prev.source.trim() === "") continue;
 					if (prev.type === "newline") continue;
 					break;
 				}
-				// Only merge if the next scalar after a newline is indented beyond ?
-				if (isExplicitKey) {
-					let nextScalarIndented = false;
-					let sawNl = false;
-					for (let j = i + 1; j < children.length; j++) {
-						const c = children[j];
-						if (!c) continue;
-						if (c.type === "newline") {
-							sawNl = true;
-							continue;
-						}
-						if (c.type === "whitespace" && c.source.trim() === "") continue;
-						if (sawNl && c.type === "flow-scalar") {
-							const cCol = lineCol(state.text, c.offset).column;
-							nextScalarIndented = cCol > explicitKeyCol;
-						}
-						break;
-					}
-					isExplicitKey = nextScalarIndented;
-				}
-				if (isExplicitKey) {
-					const { value: keyValue, nextIdx: keyNextIdx } = collectMultilineKey(children, i);
+				if (explicitKeyCol >= 0) {
+					const { value: keyValue, nextIdx: keyNextIdx } = collectMultilineKey(children, i, state.text, explicitKeyCol);
 					const keyMeta = combinedPending();
 					const resolved = resolveScalar(keyValue, "plain", keyMeta.tag, state);
 					const scalar = new YamlScalar({
