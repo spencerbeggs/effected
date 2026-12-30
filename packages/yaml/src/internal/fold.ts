@@ -308,11 +308,11 @@ export function renderBlockLiteral(
 		indentIndicator = String(indent.length);
 	} else if (!hasContent && chomp === "+" && parentPosition === "block-map-value" && indent.length > 0) {
 		indentIndicator = String(indent.length);
-	} else if (explicitIndent !== undefined && explicitIndent === indent.length) {
+	} else if (explicitIndent !== undefined && (explicitIndent === indent.length || !hasContent)) {
 		// Fidelity path: the source spelled a redundant explicit indicator
 		// (`|2` over content the reader could auto-detect) — re-emit it when
 		// it matches the rendered indent, byte-preserving the header.
-		indentIndicator = String(explicitIndent);
+		indentIndicator = String(indent.length);
 	}
 	return `|${indentIndicator}${chomp}\n${lines.map((l) => (l === "" ? "" : `${indent}${l}`)).join("\n")}`;
 }
@@ -369,10 +369,10 @@ export function renderBlockFolded(
 		(valueLines.length >= 2 && valueLines[0] === "" && valueLines[1] === "" && firstContent !== undefined)
 	) {
 		indentIndicator = String(indent.length);
-	} else if (explicitIndent !== undefined && explicitIndent === indent.length) {
+	} else if (explicitIndent !== undefined && (explicitIndent === indent.length || firstContent === undefined)) {
 		// Fidelity path: re-emit the source's redundant explicit indicator
 		// when it matches the rendered indent — see renderBlockLiteral.
-		indentIndicator = String(explicitIndent);
+		indentIndicator = String(indent.length);
 	}
 
 	// Build folded output from the resolved value lines.

@@ -46,7 +46,7 @@ import {
 	makeScalar,
 } from "./scalars.js";
 import type { ComposerState, FlowComposers } from "./state.js";
-import { NestingLimitReached, createState, propertyProps, refuseStrayCloser, sameLine } from "./state.js";
+import { NestingLimitReached, createState, refuseStrayCloser, sameLine } from "./state.js";
 import { parseDirective, validateTagHandlesInDocument } from "./tags.js";
 
 /** The CST nodes that can be a document's root. */

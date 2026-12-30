@@ -290,3 +290,12 @@ describe("a blank line behind an end marker", () => {
 		assert.strictEqual(YamlFormat.formatToString("y\n...\n...\t# c\n\nz\n"), "y\n...\n# c\nz\n");
 	});
 });
+
+describe("a block scalar of nothing but line breaks", () => {
+	it("keeps its indentation indicator at any indent", () => {
+		const options = YamlFormat.FormatOptions.make({ indent: 4 });
+		assertFormats("|2+\n\n# c\n", "|4+\n\n# c\n", options);
+		assertFormats(">2+\n\n# c\n", ">4+\n\n# c\n", options);
+		assertFormats("|2+\n\n# c\n", "|2+\n\n# c\n");
+	});
+});
