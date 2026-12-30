@@ -493,6 +493,16 @@ describe("the header of a block scalar", () => {
 	});
 });
 
+describe("a closing bracket behind the first key of a mapping", () => {
+	it("is refused", () => {
+		refused(["'']: 1\n", '"a"}: 1\n', "a:\n  'b']: 1\n", "a:\n  - 'b']: 1\n"]);
+		for (const text of ["{}]: 1\n", "[a]]: 1\n", "[a]}: 1\n", "a:\n  []]: 1\n"]) {
+			assert.isTrue(Result.isFailure(YamlDocument.parseResult(text)), text);
+		}
+		reads([["a]: 1\nb}: 2\n", { "a]": 1, "b}": 2 }]]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([

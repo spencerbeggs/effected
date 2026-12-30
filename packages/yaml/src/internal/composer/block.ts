@@ -123,6 +123,7 @@ function composeBlockMapInner(
 		externalFirstKey === undefined ? undefined : openingOffset(state.text, externalFirstKey.offset, externalFirstKey);
 	const column = openingAt === undefined ? undefined : lineCol(state.text, openingAt).column;
 	validateOpeningLine(openingAt ?? blockMapCst.offset, state);
+	if (externalFirstKey !== undefined) validateNothingBehindKey(externalFirstKey, blockMapCst.offset, state);
 	const items = flattenBlockMapChildren(children, state, column);
 
 	// If there's an external first key, prepend it
@@ -1286,6 +1287,19 @@ function contentEnd(text: string, node: YamlNode): number {
 	let end = node.offset + node.length - 1;
 	while (end > node.offset && isBlank(text[end] ?? "")) end--;
 	return end;
+}
+
+/** The parser puts a stray `]` or `}` between the first key of a mapping and the rest of it (`[a]]: 1`). */
+function validateNothingBehindKey(key: YamlNode, end: number, state: ComposerState): void {
+	const from = contentEnd(state.text, key) + 1;
+	const at = state.text.slice(from, end).search(/[^ \t\r\n]/);
+	if (at < 0) return;
+	state.errors.push({
+		code: "UnexpectedToken",
+		message: "Unexpected content behind a mapping key",
+		offset: from + at,
+		length: 1,
+	});
 }
 
 /**
