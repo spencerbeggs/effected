@@ -410,11 +410,13 @@ export function collectMultilineKey(
 
 	const parts: string[] = [trimWhite(first.source)];
 	let idx = startIdx + 1;
+	let breaks = 0;
 
 	while (idx < children.length) {
 		const child = children[idx];
 		if (!child) break;
 
+		if (child.type === "newline") breaks++;
 		if (child.type === "newline" || (child.type === "whitespace" && child.source.trim() === "")) {
 			idx++;
 			continue;
@@ -422,6 +424,9 @@ export function collectMultilineKey(
 		// Stop at the value separator or comma (segment boundary)
 		if (child.type === "whitespace" && (child.source === ":" || child.source === ",")) break;
 		if (child.type === "flow-scalar" && getScalarStyle(child) === "plain") {
+			// The first break ends the line above; each one after it is a blank line.
+			for (; breaks > 1; breaks--) parts.push("");
+			breaks = 0;
 			parts.push(trimWhite(child.source));
 			idx++;
 			continue;

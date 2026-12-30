@@ -53,6 +53,17 @@ describe("a quoted scalar of several lines", () => {
 });
 
 describe("a plain scalar of several lines", () => {
+	it("keeps its blank lines as an explicit key, as it does elsewhere", () => {
+		reads([
+			["? a\n\n  b\n: 1\n", { "a\nb": 1 }],
+			["? a\n  \n\n  b\n  c\n: 1\n", { "a\n\nb c": 1 }],
+			["? a\r\n\r\n  b\r\n: 1\r\n", { "a\nb": 1 }],
+			["{? a\n\n  b\n: 1}", { "a\nb": 1 }],
+			["{a\n\n  b: 1}", { "a\nb": 1 }],
+			["? a\n  b\n: 1\n", { "a b": 1 }],
+		]);
+	});
+
 	it("ends at a value indicator on its next line that the collection's end or a comma follows", () => {
 		reads([
 			["{a\n:}", { a: null }],
