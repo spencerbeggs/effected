@@ -3,6 +3,7 @@ import { MetricSnapshot } from "@effected/testing";
 import { Duration, Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { Cache } from "../src/index.js";
+import { TestSqlCache } from "../src/testing.js";
 
 /**
  * The cache lookup instrument.
@@ -18,7 +19,7 @@ const lookups = (hit: boolean, count: number) => ({
 	state: { count, incremental: true },
 });
 
-const CacheLive = Cache.layerTest();
+const CacheLive = TestSqlCache.layerTest();
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 describe("Cache lookup metrics", () => {

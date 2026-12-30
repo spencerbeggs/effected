@@ -10,10 +10,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-30T22:05:51Z
 x-okfit-integrity:
   generated:
-    body: 7823558286293c1a
+    body: 51ab67ab04a8b2f4
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -27,9 +27,9 @@ verified:
 
 ## Context
 
-`@effected/store` ships one runtime dependency, `@effect/sql-sqlite-node`
+`@effected/store` reaches one database driver, `@effect/sql-sqlite-node`
 (see [store is v4 SQLite](store-v4-sqlite.md)), and today that is the
-only driver its `layerSqlite`/`layerTest` convenience layers wire up.
+only driver the layers behind its `./node` and `./testing` entries wire up.
 Naming the package or its services after SQLite would have been the
 obvious shorthand.
 
@@ -41,9 +41,9 @@ cache with TTL, tags and eviction (`Cache`) — sharing one
 migration-ledger engine, rather than for the SQLite driver that backs
 them today. The driver-agnostic `layer` static on both services requires
 only an abstract `SqlClient` in `R`, so any v4 Effect SQL driver
-satisfies it; the SQLite-naming statics (`layerSqlite`, `layerTest`) are
-explicitly the ones that name the driver, and no store type signature
-outside them exposes a `SqliteClient` type.
+satisfies it; the layers that open SQLite sit behind `./node` and
+`./testing`, and no type signature of the main entry exposes a
+`SqliteClient` type.
 
 ## Alternatives rejected
 

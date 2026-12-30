@@ -1,4 +1,3 @@
-import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
 import * as ErrorType from "@effected/telemetry/ErrorType";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
@@ -16,7 +15,6 @@ import { bytesToUtf8, utf8ToBytes } from "./Bytes.js";
 import { recordLookup } from "./internal/metrics.js";
 import type { MigratorMigration } from "./internal/migrator.js";
 import { ensureLedger, failureCause, runPending } from "./internal/migrator.js";
-import { mapSetupError, walCheckpointOnClose, withOnConnect } from "./internal/sqlite.js";
 
 /**
  * A stored cache entry: its key, value and bookkeeping fields.
@@ -335,68 +333,6 @@ export interface CacheOptions {
 	 * deterministic and index-free. Not LRU-read.
 	 */
 	readonly maxEntries?: number;
-}
-
-/**
- * Options for {@link Cache.layerSqlite}.
- *
- * @public
- */
-export interface CacheSqliteOptions extends CacheOptions {
-	/**
-	 * The SQLite database file path.
-	 *
-	 * @remarks
-	 * The parent directory must exist — a missing directory fails the layer
-	 * with a typed `CacheError` (`operation: "setup"`).
-	 */
-	readonly filename: string;
-	/**
-	 * Remaining driver options, passed through to `SqliteClient.layer`.
-	 *
-	 * @remarks
-	 * `filename` is owned by this layer and cannot be overridden here. The two
-	 * name-transform options (`transformResultNames`, `transformQueryNames`)
-	 * are deliberately excluded: every cache query is package-internal and
-	 * reads snake_case columns, so a name transform silently breaks the whole
-	 * surface. Consumers who need one wire their own client under the abstract
-	 * {@link Cache.layer}.
-	 */
-	readonly client?: Omit<SqliteClient.SqliteClientConfig, "filename" | "transformResultNames" | "transformQueryNames">;
-	/**
-	 * Register a `PRAGMA wal_checkpoint(TRUNCATE)` finalizer that runs before
-	 * the driver closes the connection.
-	 *
-	 * @remarks
-	 * Useful when another process may open the database file after this scope
-	 * closes: the WAL is folded into the main file eagerly rather than on the
-	 * next open. The checkpoint is best-effort — a failure is ignored so a
-	 * clean shutdown never turns into a failed one. SQLite-specific by nature,
-	 * so the option lives here and not on the driver-agnostic
-	 * {@link Cache.layer}; {@link Cache.layerTest} (`:memory:`) has no WAL and
-	 * never checkpoints.
-	 */
-	readonly checkpointOnClose?: boolean;
-	/**
-	 * Run once against the freshly opened connection, before the cache's
-	 * schema is ensured and outside any transaction — for per-connection
-	 * settings `client` cannot carry.
-	 *
-	 * @remarks
-	 * The SQLite driver opens one connection per layer build, so once per
-	 * build is once per connection. A failure fails the layer as a
-	 * `CacheError` with `operation: "setup"`.
-	 *
-	 * @example
-	 * ```ts
-	 * // Several pragmas: sequence the statements; the first failure fails the layer.
-	 * const CacheLive = Cache.layerSqlite({
-	 * 	filename: "cache.db",
-	 * 	onConnect: (sql) => Effect.andThen(sql`PRAGMA synchronous = NORMAL`, sql`PRAGMA temp_store = MEMORY`),
-	 * });
-	 * ```
-	 */
-	readonly onConnect?: (sql: SqlClient.SqlClient) => Effect.Effect<unknown, SqlError.SqlError>;
 }
 
 const CACHE_LEDGER_TABLE = "_cache_migrations";
@@ -838,16 +774,17 @@ const makeDegraded = (cause: Cause.Cause<unknown>): Effect.Effect<CacheShape> =>
  * `TestClock` in its own context and `TestClock.adjust` dies as a defect, so
  * nothing you try to expire ever expires.
  *
- * The layer statics are parameterized factories: call each once and bind the
+ * The layers are parameterized factories: call each once and bind the
  * result to a `const`, or memoization by reference is lost and the database is
  * opened twice.
  *
  * @example
  * ```ts
  * import { Cache } from "@effected/store";
+ * import { NodeSqlCache } from "@effected/store/node";
  * import { Duration, Effect } from "effect";
  *
- * const CacheLive = Cache.layerSqlite({ filename: "cache.db", maxEntries: 1000 });
+ * const CacheLive = NodeSqlCache.layer({ filename: "cache.db", maxEntries: 1000 });
  *
  * const program = Effect.gen(function* () {
  * 	const cache = yield* Cache;
@@ -861,87 +798,11 @@ const makeDegraded = (cause: Cause.Cause<unknown>): Effect.Effect<CacheShape> =>
 export class Cache extends Context.Service<Cache, CacheShape>()("@effected/store/Cache") {
 	/**
 	 * The driver-agnostic layer: requires an abstract `SqlClient`, so any
-	 * Effect SQL driver satisfies it.
+	 * Effect SQL driver satisfies it. `NodeSqlCache.layer` in
+	 * `@effected/store/node` supplies one over a SQLite database file.
 	 */
 	static layer(options?: CacheOptions): Layer.Layer<Cache, CacheError, SqlClient.SqlClient> {
 		return Layer.effect(Cache, make(options ?? {}));
-	}
-
-	/**
-	 * The batteries-included layer: a `Cache` over a SQLite database file via
-	 * `@effect/sql-sqlite-node`.
-	 *
-	 * @remarks
-	 * Fails with `CacheError` on the layer's error channel if setup fails.
-	 */
-	static layerSqlite(options: CacheSqliteOptions): Layer.Layer<Cache, CacheError> {
-		// `filename` last: the layer owns it, whatever the passthrough says. The
-		// name transforms are stripped at runtime too — the `Omit` on `client`
-		// binds only TypeScript callers, and a leaked transform rewrites the
-		// cache's own snake_case result names, silently breaking reads.
-		const {
-			filename: _filename,
-			transformResultNames: _transformResultNames,
-			transformQueryNames: _transformQueryNames,
-			...passthrough
-		} = (options.client ?? {}) as Partial<SqliteClient.SqliteClientConfig>;
-		const client = mapSetupError(
-			SqliteClient.layer({ ...passthrough, filename: options.filename }),
-			(cause) => new CacheError({ operation: "setup", cause }),
-		);
-		const connected = withOnConnect(
-			client,
-			options.onConnect,
-			(cause) => new CacheError({ operation: "setup", cause }),
-		);
-		const cache = Layer.provide(Cache.layer(options), connected);
-		return options.checkpointOnClose === true
-			? Layer.merge(cache, Layer.provide(walCheckpointOnClose(), client))
-			: cache;
-	}
-
-	/**
-	 * {@link Cache.layerSqlite} provided under a service key the consumer
-	 * defines, for an application that keeps more than one cache.
-	 *
-	 * @remarks
-	 * `tag` is a `Context.Service` whose service type is {@link CacheShape}.
-	 * A key whose shape is incompatible is a compile error, and so is one that
-	 * adds members (`CacheShape & { … }`), reported as an argument "not
-	 * assignable to parameter of type 'never'" because this layer could not
-	 * supply them. The check cannot see through method-syntax parameter
-	 * bivariance: a shape that redeclares a member as a method with a wider
-	 * parameter still compiles. The output is `I` alone: the `Cache` built internally
-	 * never leaks, so a keyed cache composes beside a primary `Cache` — each
-	 * with its own file, bound, TTL default and `CacheEvent` stream.
-	 *
-	 * A layer-returning function, like every factory here: bind the result to
-	 * a `const` once and reuse that binding.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Cache } from "@effected/store";
-	 * import type { CacheShape } from "@effected/store";
-	 * import { Context } from "effect";
-	 *
-	 * class TarballCache extends Context.Service<TarballCache, CacheShape>()("myapp/TarballCache") {}
-	 *
-	 * const TarballCacheLive = Cache.layerSqliteAs(TarballCache, { filename: "/abs/tarballs.db", maxEntries: 200 });
-	 * ```
-	 */
-	static layerSqliteAs<I, S extends CacheShape>(
-		tag: Context.Key<I, S> & ([CacheShape] extends [S] ? unknown : never),
-		options: CacheSqliteOptions,
-	): Layer.Layer<I, CacheError> {
-		// The constraint rejects keys whose shape adds members or is incompatible with CacheShape, so the key
-		// is read at CacheShape. It cannot see through method-syntax parameter bivariance: a member redeclared
-		// as a method with a wider parameter still passes.
-		return Layer.effect(tag as Context.Key<I, CacheShape>, Cache).pipe(Layer.provide(Cache.layerSqlite(options)));
-	}
-
-	/** An in-memory (`:memory:`) `Cache` layer for tests; each build is a fresh, empty cache. */
-	static layerTest(options?: CacheOptions): Layer.Layer<Cache, CacheError> {
-		return Cache.layerSqlite({ ...(options ?? {}), filename: ":memory:" });
 	}
 
 	/**
@@ -966,7 +827,7 @@ export class Cache extends Context.Service<Cache, CacheShape>()("@effected/store
 	 * channel widening.
 	 *
 	 * **It catches failures and defects, and deliberately not interruption.**
-	 * `layerSqlite` reports driver setup failures — a `filename` whose parent
+	 * `NodeSqlCache.layer` reports driver setup failures — a `filename` whose parent
 	 * directory does not exist, the common case — as a typed `CacheError`, but
 	 * any `Cache` layer can die during construction, and a failure-only catch
 	 * would let that abort the program this exists to keep running. Interruption
@@ -985,8 +846,9 @@ export class Cache extends Context.Service<Cache, CacheShape>()("@effected/store
 	 * @example
 	 * ```ts
 	 * import { Cache } from "@effected/store";
+	 * import { NodeSqlCache } from "@effected/store/node";
 	 *
-	 * const CacheLayer = Cache.degrading(Cache.layerSqlite({ filename: "cache.db" }));
+	 * const CacheLayer = Cache.degrading(NodeSqlCache.layer({ filename: "cache.db" }));
 	 * ```
 	 */
 	static degrading<E, R>(self: Layer.Layer<Cache, E, R>): Layer.Layer<Cache, never, R> {

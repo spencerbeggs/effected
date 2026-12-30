@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-30T22:05:51Z
 x-okfit-integrity:
   generated:
-    body: fb3fbb9a4d849dd8
+    body: 0a29ef61a3306388
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -38,7 +38,7 @@ a database path automatically.
 
 `@effected/xdg` carries **no dependency on `@effected/store`**, and none
 is ever added. Store is integrated tier
-through its one `@effect/sql-sqlite-node` runtime dependency (see
+through the `@effect/sql-sqlite-node` driver its `./node` entry reaches (see
 [store is v4 SQLite](store-v4-sqlite.md)); depending on it would
 propagate that tier onto xdg under [the dependency
 policy](../conventions/dependency-policy.md)'s R2, and drag the SQLite

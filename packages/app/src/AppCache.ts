@@ -1,5 +1,5 @@
-import type { CacheError, CacheOptions, CacheShape, CacheSqliteOptions } from "@effected/store";
-import { Cache } from "@effected/store";
+import type { Cache, CacheError, CacheOptions, CacheShape } from "@effected/store";
+import { NodeSqlCache } from "@effected/store/node";
 import type { AppDirs, AppDirsError } from "@effected/xdg";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -13,7 +13,7 @@ import { ensureLocation, resolveLocation } from "./internal/location.js";
  *
  * @remarks
  * `CacheOptions` plus the SQLite driver passthrough — `client`,
- * `checkpointOnClose` — exactly as `Cache.layerSqlite` takes them. Only the
+ * `checkpointOnClose` — exactly as `NodeSqlCache.layer` takes them. Only the
  * path is this package's: a directory kind, an optional subdirectory under
  * it, and a file name.
  *
@@ -21,7 +21,7 @@ import { ensureLocation, resolveLocation } from "./internal/location.js";
  */
 export interface AppCacheOptions
 	extends CacheOptions,
-		Pick<CacheSqliteOptions, "client" | "checkpointOnClose" | "onConnect"> {
+		Pick<NodeSqlCache.Options, "client" | "checkpointOnClose" | "onConnect"> {
 	/**
 	 * File name within the database's directory. Default `"cache.db"` on
 	 * `AppCache.layer`; required on `AppCache.layerAs`.
@@ -71,7 +71,7 @@ const locate = (context: string, options: AppCacheOptions | undefined) => {
 const build = <A, E>(
 	context: string,
 	options: AppCacheOptions | undefined,
-	open: (resolved: CacheSqliteOptions) => Layer.Layer<A, E>,
+	open: (resolved: NodeSqlCache.Options) => Layer.Layer<A, E>,
 ): Layer.Layer<A, E | AppDirsError, AppDirs | Path.Path | FileSystem.FileSystem> =>
 	Layer.unwrap(
 		Effect.gen(function* () {
@@ -93,7 +93,7 @@ export class AppCache {
 
 	/**
 	 * Build the cache database layer: ensure `<directory>[/<subdir>]`, then
-	 * `Cache.layerSqlite` at `<directory>[/<subdir>]/<filename>` — by default
+	 * `NodeSqlCache.layer` at `<directory>[/<subdir>]/<filename>` — by default
 	 * `AppDirs.ensureCache` and `<cache dir>/cache.db`.
 	 *
 	 * @remarks
@@ -111,12 +111,12 @@ export class AppCache {
 	static readonly layer = (
 		options?: AppCacheOptions,
 	): Layer.Layer<Cache, AppDirsError | CacheError, AppDirs | Path.Path | FileSystem.FileSystem> =>
-		build("AppCache.layer", options, Cache.layerSqlite);
+		build("AppCache.layer", options, NodeSqlCache.layer);
 
 	/**
 	 * Build an additional cache under a service key the consumer defines: the
 	 * same ensure-before-open glue as {@link AppCache.layer}, over
-	 * `Cache.layerSqliteAs`, provided as `I` instead of `Cache`.
+	 * `NodeSqlCache.layerAs`, provided as `I` instead of `Cache`.
 	 *
 	 * @remarks
 	 * For an application that keeps more than one cache — each with its own
@@ -159,7 +159,7 @@ export class AppCache {
 		tag: Context.Key<I, S> & ([CacheShape] extends [S] ? unknown : never),
 		options: AppCacheOptions & { readonly filename: string },
 	): Layer.Layer<I, AppDirsError | CacheError, AppDirs | Path.Path | FileSystem.FileSystem> =>
-		build("AppCache.layerAs", options, (resolved) => Cache.layerSqliteAs<I, S>(tag, resolved));
+		build("AppCache.layerAs", options, (resolved) => NodeSqlCache.layerAs<I, S>(tag, resolved));
 
 	/**
 	 * Resolve the absolute path of the database file the layers would open for

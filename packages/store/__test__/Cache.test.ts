@@ -10,13 +10,15 @@ import * as SqlError from "effect/sql/SqlError";
 import { TestClock } from "effect/testing";
 import type { CacheEvent, CacheShape } from "../src/index.js";
 import { Cache, CacheError, Uint8ArrayFromUtf8 } from "../src/index.js";
+import { NodeSqlCache } from "../src/node.js";
+import { TestSqlCache } from "../src/testing.js";
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 const drainTags = (events: ReadonlyArray<CacheEvent>): ReadonlyArray<string> => events.map((event) => event.event._tag);
 
 describe("Cache", () => {
-	layer(Cache.layerTest())((it) => {
+	layer(TestSqlCache.layerTest())((it) => {
 		it.effect("set and get round-trip a BLOB with tags and content type", () =>
 			Effect.gen(function* () {
 				const cache = yield* Cache;
@@ -247,7 +249,7 @@ describe("Cache", () => {
 	});
 
 	describe("defaultTtl", () => {
-		layer(Cache.layerTest({ defaultTtl: Duration.seconds(30) }))((it) => {
+		layer(TestSqlCache.layerTest({ defaultTtl: Duration.seconds(30) }))((it) => {
 			it.effect("applies when set passes no ttl, and an explicit ttl overrides it", () =>
 				Effect.gen(function* () {
 					const cache = yield* Cache;
@@ -262,7 +264,7 @@ describe("Cache", () => {
 	});
 
 	describe("maxEntries eviction", () => {
-		layer(Cache.layerTest({ maxEntries: 2 }))((it) => {
+		layer(TestSqlCache.layerTest({ maxEntries: 2 }))((it) => {
 			it.effect("evicts the oldest-written entries and says which", () =>
 				Effect.gen(function* () {
 					const cache = yield* Cache;
@@ -287,7 +289,7 @@ describe("Cache", () => {
 		it.effect("a non-positive-integer maxEntries dies at construction", () =>
 			Effect.gen(function* () {
 				for (const bad of [0, -1, 2.5, Number.NaN]) {
-					const badLayer = Cache.layerTest({ maxEntries: bad });
+					const badLayer = TestSqlCache.layerTest({ maxEntries: bad });
 					const exit = yield* Effect.exit(
 						Effect.provide(
 							Effect.gen(function* () {
@@ -362,7 +364,7 @@ describe("Cache", () => {
 	describe("read-through", () => {
 		const Payload = Schema.fromJsonString(Schema.Struct({ owner: Schema.String }));
 
-		layer(Cache.layerTest())((it) => {
+		layer(TestSqlCache.layerTest())((it) => {
 			it.effect("a miss runs onMiss, stores the value, and the next call hits without running it again", () =>
 				Effect.gen(function* () {
 					const runs = yield* Ref.make(0);
@@ -489,7 +491,7 @@ describe("Cache", () => {
 							yield* cache.set({ key: "k", value: bytes("v") });
 							return existsSync(`${filename}-wal`);
 						}),
-						Cache.layerSqlite({ filename, ...(client !== undefined ? { client } : {}) }),
+						NodeSqlCache.layer({ filename, ...(client !== undefined ? { client } : {}) }),
 					);
 				assert.isTrue(yield* walExistsAfterSet(join(dir, "wal-default.db")));
 				assert.isFalse(yield* walExistsAfterSet(join(dir, "wal-disabled.db"), { disableWAL: true }));
@@ -504,7 +506,7 @@ describe("Cache", () => {
 		it.effect("name-transform client options are stripped at runtime", () =>
 			Effect.gen(function* () {
 				const camelize = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
-				const cacheLayer = Cache.layerSqlite({
+				const cacheLayer = NodeSqlCache.layer({
 					filename: join(dir, "transforms-stripped.db"),
 					client: { transformResultNames: camelize, transformQueryNames: camelize } as never,
 				});
@@ -541,7 +543,7 @@ describe("Cache", () => {
 						second = new DatabaseSync(filename);
 						second.prepare("SELECT count(*) AS n FROM cache_entries").get();
 					}),
-					Cache.layerSqlite({ filename, checkpointOnClose: true }),
+					NodeSqlCache.layer({ filename, checkpointOnClose: true }),
 				).pipe(
 					Effect.flatMap(() => Effect.sync(() => statSync(`${filename}-wal`).size)),
 					Effect.ensuring(Effect.sync(() => second?.close())),
@@ -555,7 +557,7 @@ describe("Cache", () => {
 describe("Cache.degrading", () => {
 	// The common construction failure: a filename whose parent directory does
 	// not exist, which layerSqlite reports as a typed CacheError setup failure.
-	const unopenable = Cache.layerSqlite({ filename: join(tmpdir(), "effected-store-no-such-dir-xyz", "cache.db") });
+	const unopenable = NodeSqlCache.layer({ filename: join(tmpdir(), "effected-store-no-such-dir-xyz", "cache.db") });
 
 	it.effect("substitutes a working cache when construction fails", () =>
 		Effect.gen(function* () {
@@ -587,7 +589,7 @@ describe("Cache.degrading", () => {
 			yield* cache.set({ key: "k", value: bytes("v") });
 			const entry = yield* cache.get("k");
 			assert.isTrue(Option.isSome(entry));
-		}).pipe(Effect.provide(Cache.degrading(Cache.layerTest()))),
+		}).pipe(Effect.provide(Cache.degrading(TestSqlCache.layerTest()))),
 	);
 
 	// Interruption is the caller shutting down, not a broken cache. A
@@ -636,7 +638,7 @@ describe("Cache.degrading", () => {
 	);
 });
 
-describe("Cache.layerSqliteAs", () => {
+describe("NodeSqlCache.layerAs", () => {
 	class TarballCache extends Context.Service<TarballCache, CacheShape>()("cache-test/TarballCache") {}
 
 	it.effect("provides the consumer's key, keeps the inner Cache out, and sits beside a primary Cache", () =>
@@ -650,13 +652,15 @@ describe("Cache.layerSqliteAs", () => {
 				assert.isTrue(Option.isSome(yield* tarballs.get("only-keyed")));
 				return yield* Effect.serviceOption(Cache);
 			}).pipe(
-				Effect.provide(Layer.mergeAll(Cache.layerTest(), Cache.layerSqliteAs(TarballCache, { filename: ":memory:" }))),
+				Effect.provide(
+					Layer.mergeAll(TestSqlCache.layerTest(), NodeSqlCache.layerAs(TarballCache, { filename: ":memory:" })),
+				),
 			);
 			// The primary was provided, so Cache IS present here; the leak check is
 			// the keyed layer alone, below.
 			assert.isTrue(Option.isSome(leaked));
 			const alone = yield* Effect.serviceOption(Cache).pipe(
-				Effect.provide(Cache.layerSqliteAs(TarballCache, { filename: ":memory:" })),
+				Effect.provide(NodeSqlCache.layerAs(TarballCache, { filename: ":memory:" })),
 			);
 			assert.isTrue(Option.isNone(alone));
 		}),
@@ -664,11 +668,11 @@ describe("Cache.layerSqliteAs", () => {
 
 	it("rejects a key whose shape is incompatible or adds members, and outputs only the key", () => {
 		class Wider extends Context.Service<Wider, CacheShape & { readonly extra: string }>()("cache-test/Wider") {}
-		const live = Cache.layerSqliteAs(TarballCache, { filename: ":memory:" });
+		const live = NodeSqlCache.layerAs(TarballCache, { filename: ":memory:" });
 		// @ts-expect-error the inner Cache is provided internally, never output
 		const withCache: Layer.Layer<Cache | TarballCache, unknown, unknown> = live;
 		// @ts-expect-error a key over a wider shape would be handed a value missing `extra`
-		const wider = () => Cache.layerSqliteAs(Wider, { filename: ":memory:" });
+		const wider = () => NodeSqlCache.layerAs(Wider, { filename: ":memory:" });
 		assert.isDefined(withCache);
 		assert.isFunction(wider);
 	});

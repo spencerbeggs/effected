@@ -87,6 +87,8 @@ export const READS_OWN_BUILD = [
 	"@effected/source",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/spdx",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/store",
 	"@effected/webhooks",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/telemetry",
@@ -124,6 +126,8 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/semver": ["@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, spdx's one dependency.
 	"@effected/spdx": ["@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, store's one kit dependency.
+	"@effected/store": ["@effected/telemetry"],
 	// The built-package test's consumer installs the builds of files and telemetry, and of source for files.
 	"@effected/templates": ["@effected/files", "@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of webhooks' two kit dependencies.

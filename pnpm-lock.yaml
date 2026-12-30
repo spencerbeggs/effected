@@ -218,6 +218,9 @@ catalogs:
     '@effect/platform-node':
       specifier: 4.2.2
       version: 4.2.2
+    '@effect/sql-sqlite-node':
+      specifier: 4.2.2
+      version: 4.2.2
     '@effect/tsgo':
       specifier: 0.79.0
       version: 0.79.0
@@ -411,6 +414,9 @@ importers:
       '@effect/platform-node':
         specifier: catalog:effected
         version: 4.2.2(effect@4.2.2)(redis@6.4.0)
+      '@effect/sql-sqlite-node':
+        specifier: catalog:effected
+        version: 4.2.2(effect@4.2.2)
       '@effect/vitest':
         specifier: catalog:effected
         version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
@@ -2304,13 +2310,13 @@ importers:
 
   packages/store:
     dependencies:
-      '@effect/sql-sqlite-node':
-        specifier: 4.2.2
-        version: 4.2.2(effect@4.2.2)
       '@effected/telemetry':
         specifier: workspace:^
         version: link:../telemetry
     devDependencies:
+      '@effect/sql-sqlite-node':
+        specifier: catalog:effected
+        version: 4.2.2(effect@4.2.2)
       '@effect/vitest':
         specifier: catalog:effected
         version: 4.2.2(effect@4.2.2)(vitest@5.1.2)

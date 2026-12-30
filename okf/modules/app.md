@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/app/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:59:23Z
+  at: 2026-12-30T22:05:51Z
 x-okfit-integrity:
   generated:
-    body: 881893b949289afb
+    body: 952604773923206c
 ---
 
 # app
@@ -41,10 +41,13 @@ consumers' trees, the exact leak [the dependency
 policy](../conventions/dependency-policy.md)'s R2 exists to prevent. This
 package sits at the top of the dependency graph.
 
-It carries `@effect/sql-sqlite-node` through `@effected/store` alone ([R2](../conventions/dependency-policy.md)). The package has **zero
+It reaches `@effect/sql-sqlite-node` through `@effected/store/node` alone ([R2](../conventions/dependency-policy.md)). The package has **zero
 external runtime dependencies of its own** and does no IO the three
 packages beneath it do not already do — the driver is inherited, not
-its own.[^app-package-json] `peerDependencies` is `effect` plus
+its own.[^app-package-json] `peerDependencies` is `effect`,
+`@effect/sql-sqlite-node` (required, because `AppStore` and `AppCache` reach
+it from the main entry and store, a peer, resolves its optional driver peer
+from the consumer's tree and not from this package's) plus
 `@effected/xdg`, `@effected/store`, `@effected/config-file` and
 `@effected/memfs` (and the closure peers those require); `dependencies`
 is empty. The workspace edges are **peers, not regular dependencies**,
@@ -85,8 +88,8 @@ that the two export disjoint surfaces.
 
 `AppConfig.ts` must stay a separate module and a free-standing export
 from anything that reaches the sqlite driver: `AppConfig` reaches `xdg`
-and `config-file` only, while `App`/`AppStore`/`AppCache` reach `store`
-and through it `@effect/sql-sqlite-node`. A consumer who wants
+and `config-file` only, while `App`/`AppStore`/`AppCache` reach `store`'s
+`./node` entry and through it `@effect/sql-sqlite-node`. A consumer who wants
 XDG-placed config files and no database must be able to import
 `AppConfig` without pulling a SQLite driver into their graph. Collecting
 the four concepts into one `App = { ... }` namespace object would
@@ -109,7 +112,7 @@ Each is a `layer(options)` factory built with `Layer.unwrap`: yield
 `"data"` or `"cache"`; state for stores and cache for caches by
 default), create an optional relative `subdir` beneath it with a
 recursive `mkdir`, join a `filename`, and hand the path to
-`Store.layerSqlite` / `Cache.layerSqlite`. The subdir `mkdir` is why both
+`NodeStore.layer` / `NodeSqlCache.layer`. The subdir `mkdir` is why both
 modules carry `FileSystem` in `R`; its failure is mapped onto xdg's
 `AppDirsError` (the directory kind, the full path), whose shape fits
 exactly, so the failure stays typed without this package defining an
@@ -118,7 +121,7 @@ derivation without creating anything (`R` is `AppDirs | Path`). A
 consumer that reports or persists the path therefore gets the file the
 layer opens, never a parallel derivation that could drift. An absolute
 or host-chosen path is deliberately not an option
-here — that is store's `layerSqliteAs` — and every other option
+here — that is `NodeStore.layerAs` in store's `./node` — and every other option
 (`client`, `checkpointOnClose`, `adoptMigratorLedger`) is store's,
 passed through.
 This ensure-before-open ordering is the entire reason this package
@@ -127,7 +130,7 @@ exists — see [The ensure-before-open contract](#the-ensure-before-open-contrac
 Each also has a `layerAs(tag, options)` form for an application with more
 than one database: the same glue, provided under a consumer-defined
 `Context.Service` key over `StoreShape` / `CacheShape`, built on
-store's `Store.layerSqliteAs` / `Cache.layerSqliteAs`. The inner
+store's `NodeStore.layerAs` / `NodeSqlCache.layerAs`. The inner
 `Store` / `Cache` never leaks, so a keyed layer composes beside the
 primary without shadowing it, each file with its own migrations, ledger
 and location. Three
@@ -273,7 +276,7 @@ and `AppCache.layer` run the ensure inside `Layer.unwrap`, before the
 store layer is built — turns a setup failure into a directory that exists.
 Nothing is `orDie`d: "the state directory could not be created" is an
 expected, recoverable boundary failure and it stays on `E`. The
-integration suite watches a naive `Store.layerSqlite`-without-`ensureState`
+integration suite watches a naive `NodeStore.layer`-without-`ensureState`
 composition defect; do not reorder the two.
 
 ## Errors

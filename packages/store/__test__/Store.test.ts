@@ -6,6 +6,8 @@ import { afterAll, assert, describe, it, layer } from "@effect/vitest";
 import { Cause, Effect, Exit, Layer } from "effect";
 import type { StoreMigration } from "../src/index.js";
 import { Cache, Store, StoreError, StoreMigrationError } from "../src/index.js";
+import { NodeSqlCache, NodeStore } from "../src/node.js";
+import { TestStore } from "../src/testing.js";
 
 // The callbacks return the raw statement effects (whose values are rows, not
 // void): the engine discards them, so no Effect.asVoid ceremony is needed.
@@ -38,7 +40,7 @@ const acquireStore = Effect.gen(function* () {
 
 describe("Store", () => {
 	// Migrations listed out of id order: the sort is load-bearing.
-	layer(Store.layerTest({ migrations: [seedNotes, createNotes, addIndex] }))((it) => {
+	layer(TestStore.layerTest({ migrations: [seedNotes, createNotes, addIndex] }))((it) => {
 		it.effect("construction applies all migrations in id order", () =>
 			Effect.gen(function* () {
 				const store = yield* Store;
@@ -74,7 +76,7 @@ describe("Store", () => {
 		);
 	});
 
-	layer(Store.layerTest({ migrations: [createNotes, seedNotes, addIndex] }))((it) => {
+	layer(TestStore.layerTest({ migrations: [createNotes, seedNotes, addIndex] }))((it) => {
 		it.effect("rollback unwinds past toId newest first, then migrate re-applies", () =>
 			Effect.gen(function* () {
 				const store = yield* Store;
@@ -105,7 +107,7 @@ describe("Store", () => {
 		);
 	});
 
-	layer(Store.layerTest({ migrations: [createNotes, seedNotes, addIndex] }))((it) => {
+	layer(TestStore.layerTest({ migrations: [createNotes, seedNotes, addIndex] }))((it) => {
 		it.effect("a migration without down is skipped over but leaves the ledger row removed", () =>
 			Effect.gen(function* () {
 				const store = yield* Store;
@@ -159,7 +161,7 @@ describe("Store", () => {
 					);
 					return yield* store.status;
 				}),
-				Store.layerTest({ migrations: [raw] }),
+				TestStore.layerTest({ migrations: [raw] }),
 			);
 			assert.deepStrictEqual(
 				status.map((entry) => [entry.id, entry.name, entry.appliedAt !== undefined]),
@@ -177,7 +179,7 @@ describe("Store", () => {
 
 		it.effect("a failing up surfaces StoreMigrationError on the layer channel", () =>
 			Effect.gen(function* () {
-				const bad = Store.layerTest({ migrations: [createNotes, failing] });
+				const bad = TestStore.layerTest({ migrations: [createNotes, failing] });
 				const error = yield* Effect.flip(Effect.provide(acquireStore, bad));
 				assert.instanceOf(error, StoreMigrationError);
 				assert.strictEqual(error._tag, "StoreMigrationError");
@@ -191,13 +193,13 @@ describe("Store", () => {
 			Effect.gen(function* () {
 				const dir = mkdtempSync(join(tmpdir(), "effected-store-"));
 				const filename = join(dir, "state.db");
-				const failingLayer = Store.layerSqlite({ filename, migrations: [createNotes, failing] });
+				const failingLayer = NodeStore.layer({ filename, migrations: [createNotes, failing] });
 				const exit = yield* Effect.exit(Effect.provide(acquireStore, failingLayer));
 				assert.isTrue(Exit.isFailure(exit));
 
 				// A second, good layer over the SAME file sees migration 1 applied
 				// and does not re-run it (the seeded table already exists).
-				const good = Store.layerSqlite({ filename, migrations: [createNotes] });
+				const good = NodeStore.layer({ filename, migrations: [createNotes] });
 				const status = yield* Effect.provide(
 					Effect.gen(function* () {
 						const store = yield* Store;
@@ -220,7 +222,7 @@ describe("Store", () => {
 							throw new Error("programmer bug");
 						}),
 				};
-				const bad = Store.layerTest({ migrations: [throwing] });
+				const bad = TestStore.layerTest({ migrations: [throwing] });
 				const exit = yield* Effect.exit(Effect.provide(acquireStore, bad));
 				assert.isTrue(Exit.isFailure(exit));
 				if (Exit.isFailure(exit)) {
@@ -235,7 +237,7 @@ describe("Store", () => {
 
 		it.effect("duplicate migration ids die at construction", () =>
 			Effect.gen(function* () {
-				const bad = Store.layerTest({
+				const bad = TestStore.layerTest({
 					migrations: [createNotes, { ...seedNotes, id: 1 }],
 				});
 				const exit = yield* Effect.exit(Effect.provide(acquireStore, bad));
@@ -250,7 +252,7 @@ describe("Store", () => {
 		it.effect("non-positive-integer migration ids die at construction", () =>
 			Effect.gen(function* () {
 				for (const badId of [0, -1, 1.5, Number.NaN]) {
-					const bad = Store.layerTest({ migrations: [{ ...createNotes, id: badId }] });
+					const bad = TestStore.layerTest({ migrations: [{ ...createNotes, id: badId }] });
 					const exit = yield* Effect.exit(Effect.provide(acquireStore, bad));
 					assert.isTrue(Exit.isFailure(exit), `id ${badId} should die`);
 					if (Exit.isFailure(exit)) {
@@ -271,8 +273,8 @@ describe("Store", () => {
 			Effect.gen(function* () {
 				const filename = join(dir, "shared.db");
 				const shared = Layer.mergeAll(
-					Store.layerSqlite({ filename, migrations: [createNotes] }),
-					Cache.layerSqlite({ filename }),
+					NodeStore.layer({ filename, migrations: [createNotes] }),
+					NodeSqlCache.layer({ filename }),
 				);
 				yield* Effect.provide(
 					Effect.gen(function* () {
@@ -305,8 +307,8 @@ describe("Store", () => {
 					const rows = yield* store.client<{ journal_mode: string }>`PRAGMA journal_mode`;
 					return rows[0]?.journal_mode;
 				});
-				const walStore = Store.layerSqlite({ filename: join(dir, "wal-default.db"), migrations: [createNotes] });
-				const noWalStore = Store.layerSqlite({
+				const walStore = NodeStore.layer({ filename: join(dir, "wal-default.db"), migrations: [createNotes] });
+				const noWalStore = NodeStore.layer({
 					filename: join(dir, "wal-disabled.db"),
 					migrations: [createNotes],
 					client: { disableWAL: true },
@@ -324,7 +326,7 @@ describe("Store", () => {
 		it.effect("name-transform client options are stripped at runtime", () =>
 			Effect.gen(function* () {
 				const camelize = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
-				const storeLayer = Store.layerSqlite({
+				const storeLayer = NodeStore.layer({
 					filename: join(dir, "transforms-stripped.db"),
 					migrations: [createNotes],
 					client: { transformResultNames: camelize, transformQueryNames: camelize } as never,
@@ -363,7 +365,7 @@ describe("Store", () => {
 					second = new DatabaseSync(filename);
 					second.prepare("SELECT count(*) AS n FROM notes").get();
 				}),
-				Store.layerSqlite({
+				NodeStore.layer({
 					filename,
 					migrations: [createNotes],
 					...(checkpointOnClose ? { checkpointOnClose: true } : {}),

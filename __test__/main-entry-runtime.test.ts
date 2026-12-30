@@ -47,7 +47,7 @@ const KNOWN: ReadonlyMap<string, { readonly specifiers: ReadonlyArray<string>; r
 		"app",
 		{
 			specifiers: ["@effect/sql-sqlite-node/SqliteClient"],
-			reason: "src/AppCache.ts -> store's root -> store's src/Cache.ts",
+			reason: "src/AppCache.ts -> store's ./node entry -> store's src/internal/sqlite.ts",
 		},
 	],
 	[
@@ -57,7 +57,6 @@ const KNOWN: ReadonlyMap<string, { readonly specifiers: ReadonlyArray<string>; r
 			reason: "src/PendingChangesets.ts imports node:fs; src/ReleasePlan.ts also reaches workspaces' root",
 		},
 	],
-	["store", { specifiers: ["@effect/sql-sqlite-node/SqliteClient"], reason: "src/Cache.ts" }],
 	[
 		"workspaces",
 		{

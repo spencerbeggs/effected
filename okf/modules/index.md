@@ -57,7 +57,7 @@
 * [sbom](sbom.md) - The software-supply-chain artifact half of attestation — a CycloneDX 1.6 SBOM, the NTIA report, SLSA provenance and Sigstore DSSE signing.
 * [scratchpad](scratchpad.md) - A committed but never-published pnpm workspace member that lets agents write typed probes fast — the evidence ladder's rung 3 tooled instead of hand-rolled.
 * [semver](semver.md) - Strict SemVer 2.0.0 versions, ranges and comparators as Effect Schema classes.
-* [store](store.md) - Durable local state for Effect v4 — a schema-versioned migrated SqlClient and a TTL key-value cache, sharing one migration-ledger engine over a single SQLite driver dependency.
+* [store](store.md) - Durable local state for Effect v4 — a schema-versioned migrated SqlClient and a TTL key-value cache, sharing one migration-ledger engine over an abstract SqlClient, with the SQLite driver behind its ./node and ./testing entries.
 * [toml](toml.md) - TOML 1.1.0 parsing, editing and formatting as pure Effect Schema classes on a from-scratch engine.
 * [tsconfig-json](tsconfig-json.md) - Read, decode, validate, resolve and construct tsconfig.json files with zero typescript imports.
 * [walker](walker.md) - Path traversal as a small, testable library -- upward ascent to a marker via an absorbing search, and downward glob-file expansion with a fail-typed error posture, sharing no state and no error contract between the two directions.

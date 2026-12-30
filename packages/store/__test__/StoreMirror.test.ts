@@ -10,6 +10,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type { StoreMigration, StoreOptions } from "../src/index.js";
 import { Store, StoreError } from "../src/index.js";
 import { applyPending } from "../src/internal/migrator.js";
+import { NodeStore } from "../src/node.js";
 
 const dir = mkdtempSync(join(tmpdir(), "effected-store-mirror-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -62,7 +63,7 @@ const openStore = <A, E>(
 	filename: string,
 	options: StoreOptions,
 	use: (store: Store["Service"]) => Effect.Effect<A, E>,
-) => Effect.exit(Effect.flatMap(Store, use).pipe(Effect.provide(Store.layerSqlite({ ...options, filename }))));
+) => Effect.exit(Effect.flatMap(Store, use).pipe(Effect.provide(NodeStore.layer({ ...options, filename }))));
 
 const inspect = <A>(filename: string, read: (db: DatabaseSync) => A): A => {
 	const db = new DatabaseSync(filename, { readOnly: true });

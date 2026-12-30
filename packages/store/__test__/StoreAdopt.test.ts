@@ -10,6 +10,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type { StoreMigration, StoreOptions } from "../src/index.js";
 import { Store, StoreError, StoreMigrationError } from "../src/index.js";
 import { applyPending } from "../src/internal/migrator.js";
+import { NodeStore } from "../src/node.js";
 
 const dir = mkdtempSync(join(tmpdir(), "effected-store-adopt-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -73,7 +74,7 @@ const openStore = <A, E>(
 	Effect.exit(
 		Effect.gen(function* () {
 			return yield* use(yield* Store);
-		}).pipe(Effect.provide(Store.layerSqlite({ ...options, filename }))),
+		}).pipe(Effect.provide(NodeStore.layer({ ...options, filename }))),
 	);
 
 /** Read a database directly, outside any Store, so assertions do not trust the code under test. */
@@ -277,7 +278,7 @@ describe("Store adoptMigratorLedger", () => {
 	});
 });
 
-describe("Store.layerSqliteAs", () => {
+describe("NodeStore.layerAs", () => {
 	it.effect("provides the consumer's key over its own file and ledger, never the inner Store", () =>
 		Effect.gen(function* () {
 			class RegistryStore extends Context.Service<RegistryStore, Store["Service"]>()("store-test/RegistryStore") {}
@@ -286,7 +287,7 @@ describe("Store.layerSqliteAs", () => {
 				const registry = yield* RegistryStore;
 				yield* registry.client`INSERT INTO notes (body) VALUES ('kept')`;
 				return yield* Effect.serviceOption(Store);
-			}).pipe(Effect.provide(Store.layerSqliteAs(RegistryStore, { filename: registryFile, migrations: [initial] })));
+			}).pipe(Effect.provide(NodeStore.layerAs(RegistryStore, { filename: registryFile, migrations: [initial] })));
 			assert.isTrue(Option.isNone(leaked));
 			assert.deepStrictEqual(
 				ownLedger(registryFile).map((row) => row.name),
@@ -299,13 +300,13 @@ describe("Store.layerSqliteAs", () => {
 		class Keyed extends Context.Service<Keyed, Store["Service"]>()("store-test/Keyed") {}
 		class Unrelated extends Context.Service<Unrelated, { readonly name: string }>()("store-test/Unrelated") {}
 		class Wider extends Context.Service<Wider, Store["Service"] & { readonly extra: string }>()("store-test/Wider") {}
-		const live = Store.layerSqliteAs(Keyed, { filename: ":memory:", migrations: [] });
+		const live = NodeStore.layerAs(Keyed, { filename: ":memory:", migrations: [] });
 		// @ts-expect-error the inner Store is provided internally, never output
 		const withStore: Layer.Layer<Store | Keyed, unknown, unknown> = live;
 		// @ts-expect-error a key over an unrelated shape
-		const unrelated = () => Store.layerSqliteAs(Unrelated, { filename: ":memory:", migrations: [] });
+		const unrelated = () => NodeStore.layerAs(Unrelated, { filename: ":memory:", migrations: [] });
 		// @ts-expect-error a key over a wider shape would be handed a value missing `extra`
-		const wider = () => Store.layerSqliteAs(Wider, { filename: ":memory:", migrations: [] });
+		const wider = () => NodeStore.layerAs(Wider, { filename: ":memory:", migrations: [] });
 		assert.isDefined(withStore);
 		assert.isFunction(unrelated);
 		assert.isFunction(wider);

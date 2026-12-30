@@ -1,7 +1,7 @@
 ---
 type: Module
 title: store
-description: Durable local state for Effect v4 — a schema-versioned migrated SqlClient and a TTL key-value cache, sharing one migration-ledger engine over a single SQLite driver dependency.
+description: Durable local state for Effect v4 — a schema-versioned migrated SqlClient and a TTL key-value cache, sharing one migration-ledger engine over an abstract SqlClient, with the SQLite driver behind its ./node and ./testing entries.
 status: stable
 x-okfit-kind: package
 resource: ../../packages/store
@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-30T22:05:51Z
 x-okfit-integrity:
   generated:
-    body: bc7e880fc9016ddf
+    body: 12418c4252ab27f7
 ---
 
 # store
@@ -46,41 +46,48 @@ XDG concepts are out of scope: every layer takes a `filename` or an
 abstract `SqlClient`, so [xdg](xdg.md) and [app](app.md) wire `AppDirs ->
 filename` without store knowing about either.
 
-The store is the one kit package that carries a SQLite driver. Its
-`dependencies` is `@effect/sql-sqlite-node` and the pure
-[`@effected/telemetry`](telemetry.md) (the guarded `CauseMessage.fromUnknown` read), and the
-driver is its one external dependency — see
-[store is v4 SQLite](../decisions/store-v4-sqlite.md) for why that driver
-and not another. `peerDependencies` is `effect` alone, so the peer
-closure is complete by construction and store adds no
-`@effected/*` edges. Consumers of store install the driver in turn (per
-[the dependency policy](../conventions/dependency-policy.md)'s R2), which
-is why the SQLite services were split out of [xdg](xdg.md) rather than
-living beside XDG resolution — see
-[xdg does not depend on store](../decisions/xdg-does-not-depend-on-store.md).
-**The driver must never leak upward**: no store type signature exposes a
-`SqliteClient` type, and the driver appears only inside the
-`layerSqlite`/`layerTest` convenience layers.
+The store is the one kit package that reaches a SQLite driver. Its
+`dependencies` is the pure [`@effected/telemetry`](telemetry.md) (the
+guarded `CauseMessage.fromUnknown` read). The driver,
+`@effect/sql-sqlite-node`, is an **optional peer** beside the required
+`effect`, as [npm](npm.md) declares `@effect/platform-node` for its own
+`./node`: only the `./node` and `./testing` entries reach it, through
+`src/internal/sqlite.ts`, and a program that imports neither installs
+nothing. See [store is v4 SQLite](../decisions/store-v4-sqlite.md) for why
+that driver and not another. A package whose main entry reaches
+`@effected/store/node` declares the driver as a required peer of its own,
+because store, a peer itself, resolves it from the consumer's tree; [app](app.md)
+is the one that does.
+**The driver must never leak upward**: the main entry names no
+`SqliteClient` type and loads no driver, which
+`__test__/main-entry-runtime.test.ts` enforces from the graph and
+`__test__/integration/built-package.int.test.ts` proves by running a
+consumer with no driver installed.
 
 ## Module layout
 
 `src/Store.ts`, `src/Cache.ts`, `src/Bytes.ts` (the `Uint8ArrayFromUtf8`
-codec), `src/internal/migrator.ts` (the shared ledger engine, defining
+codec), `src/node/NodeStore.ts` and `src/node/NodeSqlCache.ts` behind
+`./node`, `src/testing/TestStore.ts` and `src/testing/TestSqlCache.ts`
+behind `./testing`, `src/internal/sqlite.ts` (`layerOver`, the one function
+that builds the driver's client; the two entries share it because neither
+may import the other's modules), `src/internal/migrator.ts` (the shared ledger engine, defining
 its own record types rather than importing from either facade — an
 import cycle there would trip Biome's error-level `noImportCycles`
 rule) and `src/internal/migrateOnce.ts` (the process-global registry behind
-`Store.migrateOnce`, facade-free on the same terms: the facade hands in the
+`NodeStore.migrateOnce`, facade-free on the same terms: the facade hands in the
 work to run).[^store-claude-md]
 
 ## Public surface
 
-### The layer trio
+### The layers
 
-Both `Store` and `Cache` publish the same three statics:
+`Store` and `Cache` have the same three layers, one per entry:
 
-- **`layer`** — driver-agnostic; requires an abstract `SqlClient` in `R`,
-  so any v4 Effect SQL driver satisfies it.
-- **`layerSqlite`** — provides the sqlite driver itself. It takes two
+- **`Store.layer`, `Cache.layer`** (main entry) — driver-agnostic; requires
+  an abstract `SqlClient` in `R`, so any v4 Effect SQL driver satisfies it.
+- **`NodeStore.layer`, `NodeSqlCache.layer`** (`./node`) — provides the sqlite
+  driver itself. It takes two
   options beyond `filename`: `client` (the remaining `SqliteClientConfig`
   passthrough, excluding `filename` and the two result-name-transform
   options — those would rewrite the ledger's internal query column names
@@ -91,10 +98,11 @@ Both `Store` and `Cache` publish the same three statics:
   before `db.close()`; it is a factory rather than a shared layer const
   because a shared const would checkpoint only the first of two open
   databases).
-- **`layerTest`** — `layerSqlite` at `:memory:`, hermetic; what the
-  suites use.
+- **`TestStore.layerTest`, `TestSqlCache.layerTest`** (`./testing`) — the real
+  service over a fresh `:memory:` database, hermetic; what the suites use.
+  They open SQLite, so they cannot sit on the main entry.
 
-Both also publish **`layerSqliteAs(tag, options)`**: `layerSqlite`
+Both Node modules also publish **`layerAs(tag, options)`**: their `layer`
 provided under a consumer-defined `Context.Service` key, for an
 application with a second database. The inner service is provided to a
 re-tagging `Layer.effect` and never leaks, so a keyed layer composes
@@ -109,9 +117,9 @@ parameter bivariance: a member redeclared as a method with a wider
 parameter still passes. [app](app.md)'s keyed layers build
 on these.
 
-**The memoization trap.** These statics are parameterized factories, not
+**The memoization trap.** These functions are parameterized factories, not
 layer values: each call builds a new `Layer`, and Effect memoizes layers
-by reference. Calling `Store.layerSqlite({...})` inline at two provide
+by reference. Calling `NodeStore.layer({...})` inline at two provide
 sites opens the database **twice** — two connections onto one file, two
 ledger setups, and for `Cache` two independent PubSubs whose subscribers
 each see half the events. Bind the result to a `const` once and reuse
@@ -119,7 +127,7 @@ that binding; every package wiring a layer over a path inherits this
 discipline (see [app](app.md#memoization) for
 where it bites hardest).
 
-Deliberately not done: no `mkdir: true` on `layerSqlite` — directory
+Deliberately not done: no `mkdir: true` on `NodeStore.layer` — directory
 creation is path policy, owned by the caller or [xdg](xdg.md).
 Per-connection PRAGMAs split between the driver and `onConnect`:
 `SqliteClient` opens one serialized connection per layer build and itself
@@ -175,12 +183,12 @@ running `up` and skips an id another connection already recorded. The
 SQLite driver opens a writable transaction with `BEGIN IMMEDIATE`, so
 that re-check holds the write lock and several processes opening one
 file never run an `up` twice; per-migration commits are unchanged. This
-rests on the driver's lock, so it holds for `layerSqlite` and for the
+rests on the driver's lock, so it holds for `NodeStore.layer` and for the
 abstract `layer` only over a driver that locks the same way. The first open of
 a brand-new file is the driver's to absorb: SQLite refuses the switch to
 WAL at once under contention without waiting out `busy_timeout`, so the
 driver retries that switch until `busyTimeout` elapses, and a switch still
-refused at the deadline is a typed `SqlError` that `layerSqlite` re-raises
+refused at the deadline is a typed `SqlError` that `NodeStore.layer` re-raises
 as `StoreError` (`operation: "setup"`). Never retry a whole program on
 `SQLITE_BUSY`: the same code means a writer outlasted the timeout, and a
 program that already did work must not re-run.
@@ -243,10 +251,10 @@ ids are positive integers) or two keys with one id (`"1_a"`, `"01_b"`, which `Mi
 typed) dies in `Store.layer` as a wiring defect, deliberately louder than
 effect/sql.
 
-**`Store.migrateOnce(options)`** migrates a SQLite database file at most
+**`NodeStore.migrateOnce(options)`** migrates a SQLite database file at most
 once per process, sharing one in-flight run between concurrent callers —
 several reporters or workers that each open the same file. It builds
-`Store.layerSqlite(options)` and closes it, and requires `FileSystem` and
+`NodeStore.layer(options)` and closes it, and requires `FileSystem` and
 `Path` in `R`. Runs are keyed on the real path of the file's directory plus
 its basename (so relative, absolute and symlinked-directory spellings share
 a run; the directory must exist, and failing to resolve it is a
@@ -297,7 +305,7 @@ makes concurrent opens safe. Why the registry is process-global, holds plain
 - **`Cache.degrading`** is an opt-in combinator over any `Cache` layer: a
   construction failure yields a working, empty cache instead of failing
   the layer, and `CacheShape.degraded` reads `true`. It catches
-  **typed failures and defects**: `layerSqlite` reports its most common
+  **typed failures and defects**: `NodeSqlCache.layer` reports its most common
   construction failure — a missing parent directory — as a typed
   `CacheError`, but any `Cache` layer can die during construction, and a
   failure-only catch would let that abort the program. It deliberately does **not** catch interruption:
@@ -319,7 +327,7 @@ opt-in service, created unbounded so a slow subscriber never
 backpressures a write, with infallible emission. Events are a consumer
 hook, not the package's own telemetry.
 
-A consumer service built on `Store` is tested over its real implementation, by convention: one implementation effect against `Store`, a `layer(filename)` and a `layerMemory()` factory over `Store.layerTest` (a fresh `:memory:` database per build), documented in the README and pinned by `__test__/layerMemory.test.ts`; `Store.layerTest` already is the in-memory factory, so no helper API exists for it.
+A consumer service built on `Store` is tested over its real implementation, by convention: one implementation effect against `Store`, a `layer(filename)` and a `layerMemory()` factory over `TestStore.layerTest` (a fresh `:memory:` database per build), documented in the README and pinned by `__test__/layerMemory.test.ts`; `TestStore.layerTest` already is the in-memory factory, so no helper API exists for it.
 
 ## Relationship to core persistence
 
@@ -348,8 +356,9 @@ Wiring errors are construction defects: duplicate or non-positive-integer
 migration ids, a `maxEntries` that is not a positive integer, a
 non-integer or negative rollback target, each guarded
 `Number.isInteger(n) && n >= 1`-shaped rather than a bare `< 1`. A bad
-`filename` is a wiring defect from the driver — the caller wiring the
-path is responsible for ensuring the directory exists first.
+`filename` is not one of them: the driver fails it typed, and the Node
+layers re-raise it with `operation: "setup"`. The caller wiring the path is
+responsible for ensuring the directory exists first.
 
 ## Observability
 

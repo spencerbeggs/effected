@@ -37,6 +37,14 @@
 * Updated @effected/jsonl journal service
 * Updated @effected/jsonl read surfaces
 * Updated @effected/bundler
+* Updated @effected/commands
+* Updated Calling NodeStore.layer inline at two provide sites opens the database twice
+* Updated NodeStore.migrateOnce keeps a process-global registry of plain Promises
+* Updated Store is built on effect's own SQL core and @effect/sql-sqlite-node
+* Updated Store is named for its primitive, not its backend
+* Updated app
+* Updated store
+* Updated xdg does not depend on store
 
 ## 2026-12-29
 

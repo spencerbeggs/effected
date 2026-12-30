@@ -1,5 +1,5 @@
-import type { StoreError, StoreMigrationError, StoreOptions, StoreShape, StoreSqliteOptions } from "@effected/store";
-import { Store } from "@effected/store";
+import type { Store, StoreError, StoreMigrationError, StoreOptions, StoreShape } from "@effected/store";
+import { NodeStore } from "@effected/store/node";
 import type { AppDirs, AppDirsError } from "@effected/xdg";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -14,14 +14,14 @@ import { ensureLocation, resolveLocation } from "./internal/location.js";
  * @remarks
  * `StoreOptions` (the migrations, and `adoptMigratorLedger`) plus the SQLite
  * driver passthrough — `client`, `checkpointOnClose` — exactly as
- * `Store.layerSqlite` takes them. Only the path is this package's: a
+ * `NodeStore.layer` takes them. Only the path is this package's: a
  * directory kind, an optional subdirectory under it, and a file name.
  *
  * @public
  */
 export interface AppStoreOptions
 	extends StoreOptions,
-		Pick<StoreSqliteOptions, "client" | "checkpointOnClose" | "onConnect"> {
+		Pick<NodeStore.Options, "client" | "checkpointOnClose" | "onConnect"> {
 	/**
 	 * File name within the database's directory. Default `"store.db"` on
 	 * `AppStore.layer`; required on `AppStore.layerAs`.
@@ -72,7 +72,7 @@ const locate = (context: string, options: AppStoreOptions) => {
 const build = <A, E>(
 	context: string,
 	options: AppStoreOptions,
-	open: (resolved: StoreSqliteOptions) => Layer.Layer<A, E>,
+	open: (resolved: NodeStore.Options) => Layer.Layer<A, E>,
 ): Layer.Layer<A, E | AppDirsError, AppDirs | Path.Path | FileSystem.FileSystem> =>
 	Layer.unwrap(
 		Effect.gen(function* () {
@@ -94,7 +94,7 @@ export class AppStore {
 
 	/**
 	 * Build the database layer: ensure `<directory>[/<subdir>]`, then
-	 * `Store.layerSqlite` at `<directory>[/<subdir>]/<filename>` — by default
+	 * `NodeStore.layer` at `<directory>[/<subdir>]/<filename>` — by default
 	 * `AppDirs.ensureState` and `<state dir>/store.db`.
 	 *
 	 * @remarks
@@ -116,12 +116,12 @@ export class AppStore {
 	static readonly layer = (
 		options: AppStoreOptions,
 	): Layer.Layer<Store, AppDirsError | StoreError | StoreMigrationError, AppDirs | Path.Path | FileSystem.FileSystem> =>
-		build("AppStore.layer", options, Store.layerSqlite);
+		build("AppStore.layer", options, NodeStore.layer);
 
 	/**
 	 * Build an additional database under a service key the consumer defines:
 	 * the same ensure-before-open glue as {@link AppStore.layer}, over
-	 * `Store.layerSqliteAs`, provided as `I` instead of `Store`.
+	 * `NodeStore.layerAs`, provided as `I` instead of `Store`.
 	 *
 	 * @remarks
 	 * For an application that keeps more than one SQLite database — each with
@@ -180,7 +180,7 @@ export class AppStore {
 		tag: Context.Key<I, S> & ([StoreShape] extends [S] ? unknown : never),
 		options: AppStoreOptions & { readonly filename: string },
 	): Layer.Layer<I, AppDirsError | StoreError | StoreMigrationError, AppDirs | Path.Path | FileSystem.FileSystem> =>
-		build("AppStore.layerAs", options, (resolved) => Store.layerSqliteAs<I, S>(tag, resolved));
+		build("AppStore.layerAs", options, (resolved) => NodeStore.layerAs<I, S>(tag, resolved));
 
 	/**
 	 * Resolve the absolute path of the database file the layers would open for

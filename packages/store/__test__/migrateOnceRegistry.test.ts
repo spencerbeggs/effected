@@ -9,7 +9,7 @@ const freshKey = (): string => {
 	return `/migrate-once-registry-test/${keyCount}\u0000[]`;
 };
 
-describe("runOnce: the registry behind Store.migrateOnce", () => {
+describe("runOnce: the registry behind NodeStore.migrateOnce", () => {
 	it.live("a caller interrupted at any scheduler yield never strands the key", () =>
 		Effect.gen(function* () {
 			// A tiny op budget makes the first caller yield between almost every

@@ -6,6 +6,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Context, Effect, Layer } from "effect";
 import type { StoreMigration } from "../src/index.js";
 import { Store } from "../src/index.js";
+import { NodeStore } from "../src/node.js";
+import { TestStore } from "../src/testing.js";
 
 const migrations: ReadonlyArray<StoreMigration> = [
 	{
@@ -38,12 +40,12 @@ class Snapshots extends Context.Service<Snapshots, SnapshotShape>()("test/Snapsh
 
 	/** Production: the service over a database file. */
 	static layer(filename: string) {
-		return Layer.effect(Snapshots, Snapshots.make).pipe(Layer.provide(Store.layerSqlite({ filename, migrations })));
+		return Layer.effect(Snapshots, Snapshots.make).pipe(Layer.provide(NodeStore.layer({ filename, migrations })));
 	}
 
 	/** Tests: the same service over a fresh in-memory database per call. */
 	static layerMemory() {
-		return Layer.effect(Snapshots, Snapshots.make).pipe(Layer.provide(Store.layerTest({ migrations })));
+		return Layer.effect(Snapshots, Snapshots.make).pipe(Layer.provide(TestStore.layerTest({ migrations })));
 	}
 }
 
@@ -56,7 +58,7 @@ describe("a real service over an in-memory store", () => {
 		}).pipe(Effect.provide(Snapshots.layerMemory())),
 	);
 
-	// Fresh per build: Store.layerTest opens a new :memory: database each time the
+	// Fresh per build: TestStore.layerTest opens a new :memory: database each time the
 	// layer is built. The factory form matters inside ONE composed graph, where a
 	// shared const is memoized by reference and two consumers would share a database.
 	it.effect("each build is a fresh, empty database", () =>

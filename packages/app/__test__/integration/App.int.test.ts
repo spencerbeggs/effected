@@ -7,6 +7,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { ConfigFile, JsonCodec } from "@effected/config-file";
 import type { StoreMigration } from "@effected/store";
 import { Cache, Store, StoreError } from "@effected/store";
+import { NodeStore } from "@effected/store/node";
 import { Cause, ConfigProvider, Effect, Exit, Layer, Option, Path, Schema } from "effect";
 import type { AppOptions } from "../../src/index.js";
 import { App, AppConfig } from "../../src/index.js";
@@ -87,7 +88,7 @@ describe("App.layer (integration)", () => {
 				// ensureState — fails setup on the missing parent directory. This is the
 				// difference between this package and a two-line README snippet.
 				const missing = nodePath.join(tmp, "state-home", "myapp", "store.db");
-				const naive = Store.layerSqlite({ migrations, filename: missing });
+				const naive = NodeStore.layer({ migrations, filename: missing });
 				const naiveExit = yield* Effect.exit(Effect.provide(Effect.void, naive));
 				const naiveCause = Exit.getCause(naiveExit);
 				assert.isTrue(Option.isSome(naiveCause));

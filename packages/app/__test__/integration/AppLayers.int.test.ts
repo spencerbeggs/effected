@@ -327,7 +327,7 @@ describe("location (integration)", () => {
 });
 
 describe("store options pass through AppStore (integration)", () => {
-	it.effect("onConnect and mirrorMigratorLedger reach Store.layerSqlite", () =>
+	it.effect("onConnect and mirrorMigratorLedger reach NodeStore.layer", () =>
 		withTempHome((tmp) =>
 			Effect.gen(function* () {
 				const seen: Array<string> = [];

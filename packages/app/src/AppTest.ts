@@ -1,6 +1,14 @@
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type { CacheError, CacheOptions, StoreError, StoreMigrationError, StoreOptions } from "@effected/store";
-import { Cache, Store } from "@effected/store";
+import type {
+	Cache,
+	CacheError,
+	CacheOptions,
+	Store,
+	StoreError,
+	StoreMigrationError,
+	StoreOptions,
+} from "@effected/store";
+import { TestSqlCache, TestStore } from "@effected/store/testing";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -81,7 +89,7 @@ export class AppTest {
 	 *
 	 * @remarks
 	 * `Xdg.layerFrom` over a synthetic default `XdgPaths` (or `options.paths`),
-	 * `Store.layerTest` and `Cache.layerTest`, over `Path.layer` and
+	 * `TestStore.layerTest` and `TestSqlCache.layerTest`, over `Path.layer` and
 	 * `@effected/memfs`'s `MemoryFileSystem.layerWith(options.files)`. A
 	 * consumer's first test needs no platform package at all, and `R` is
 	 * `never` by construction — the layer satisfies the platform requirements
@@ -156,8 +164,8 @@ export class AppTest {
 			Xdg.layerFrom(options.paths ?? testPaths()),
 		);
 		const databases = Layer.mergeAll(
-			Store.layerTest(options.store ?? { migrations: [] }),
-			Cache.layerTest(options.cache),
+			TestStore.layerTest(options.store ?? { migrations: [] }),
+			TestSqlCache.layerTest(options.cache),
 		);
 		return Layer.provideMerge(Layer.mergeAll(databases, dirs), platform);
 	};

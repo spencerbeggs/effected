@@ -45,7 +45,7 @@ a review round, a second copy to maintain, and the kit's typed errors.
   `config-file` directly.
 - **Provide one platform layer at the edge.** `NodeServices.layer` provides no crypto service, `Digest` included, so a
   package that hashes or signs also needs `NodeCrypto.layerDigest` or a Web Crypto layer.
-- **Bind a parameterized layer factory's result to a `const` once.** `ConfigFile.layer(...)` and `Store.layerSqlite(...)`
+- **Bind a parameterized layer factory's result to a `const` once.** `ConfigFile.layer(...)` and `NodeStore.layer(...)`
   mint a fresh layer per call, and layers memoize by reference.
 - **A `FileSystem` test double is `@effected/memfs`**, never `FileSystem.layerNoop`.
 

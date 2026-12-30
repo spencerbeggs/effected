@@ -1,8 +1,9 @@
 /**
  * SQLite-backed state and cache for Effect: `Store`, a migrated SQL client with a
  * user-defined migration ledger, and `Cache`, a key-to-bytes cache with TTL,
- * tags, an entry bound and a `CacheEvent` PubSub. Both come as driver-agnostic
- * layers over `SqlClient`, SQLite file layers, and in-memory test layers.
+ * tags, an entry bound and a `CacheEvent` PubSub. Both are layers over an
+ * abstract `SqlClient`: `@effected/store/node` supplies one over a SQLite
+ * database file, and `@effected/store/testing` one in memory.
  *
  * @packageDocumentation
  */
@@ -19,7 +20,6 @@ export {
 	type CacheOptions,
 	type CacheRemovalResult,
 	type CacheShape,
-	type CacheSqliteOptions,
 	type CacheThroughOptions,
 } from "./Cache.js";
 export {
@@ -31,5 +31,4 @@ export {
 	StoreMigrationStatus,
 	type StoreOptions,
 	type StoreShape,
-	type StoreSqliteOptions,
 } from "./Store.js";

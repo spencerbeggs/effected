@@ -17,7 +17,7 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.store.Cache.set` | Info | sealed | `packages/store/src/Cache.ts` |
 | `effected.store.Store.adoptMigratorLedger` | Info | sealed | `packages/store/src/Store.ts` |
 | `effected.store.Store.migrate` | Info | sealed | `packages/store/src/Store.ts` |
-| `effected.store.Store.migrateOnce` | Info | sealed | `packages/store/src/Store.ts` |
+| `effected.store.Store.migrateOnce` | Info | sealed | `packages/store/src/node/NodeStore.ts` |
 | `effected.store.Store.rollback` | Info | sealed | `packages/store/src/Store.ts` |
 | `effected.store.Store.status` | Info | sealed | `packages/store/src/Store.ts` |
 

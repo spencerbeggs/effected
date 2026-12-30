@@ -1,7 +1,7 @@
 ---
 type: Decision
-title: Store.migrateOnce keeps a process-global registry of plain Promises
-description: Store.migrateOnce deduplicates migration runs through one Map on globalThis under an unversioned Symbol.for key, holding never-rejecting Promises of plain outcome objects, so independent runtimes and module copies in one process share a run; failures are not cached, and it is not a lock.
+title: NodeStore.migrateOnce keeps a process-global registry of plain Promises
+description: NodeStore.migrateOnce deduplicates migration runs through one Map on globalThis under an unversioned Symbol.for key, holding never-rejecting Promises of plain outcome objects, so independent runtimes and module copies in one process share a run; failures are not cached, and it is not a lock.
 status: stable
 tags:
   - architecture
@@ -19,10 +19,10 @@ sources:
     last_modified: 2026-10-26T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-27T13:22:20Z
+  at: 2026-12-30T22:05:51Z
 x-okfit-integrity:
   generated:
-    body: df3ccba7a2b977d5
+    body: db72bf278dc1bfd6
   verified:
     by: human:spencer
     at: 2026-10-29T00:43:21Z
@@ -32,7 +32,7 @@ verified:
     at: 2026-10-29T00:43:21Z
 ---
 
-# Store.migrateOnce keeps a process-global registry of plain Promises
+# NodeStore.migrateOnce keeps a process-global registry of plain Promises
 
 ## Context
 
@@ -43,7 +43,7 @@ one migrating the file. The consumer's hand-rolled replacement keyed a
 promise cache on the raw path string (so relative, absolute and symlinked
 spellings each ran) and kept a rejected promise forever (so one transient
 `SQLITE_BUSY` poisoned the process). The owner accepted a process-global
-registry for `Store.migrateOnce`.[^owner-ruling]
+registry for `NodeStore.migrateOnce`.[^owner-ruling]
 
 ## Decision
 
@@ -104,12 +104,12 @@ saves the redundant work.
 ## Consequences
 
 A database deleted and recreated at the same path is not re-migrated by
-`migrateOnce`; callers that do that open it with `Store.layerSqlite`, which
+`migrateOnce`; callers that do that open it with `NodeStore.layer`, which
 always migrates. Case variants of a path on a case-insensitive filesystem
 key separately and run twice, which is safe. `:memory:`, `""` and `file:`
 URIs name no shared file and die as wiring.
 
-[^owner-ruling]: Conversation with the repository owner, 2026-10-26: the process-global registry for `Store.migrateOnce` is accepted.
+[^owner-ruling]: Conversation with the repository owner, 2026-10-26: the process-global registry for `NodeStore.migrateOnce` is accepted.
 [^migrate-once-source]: `packages/store/src/internal/migrateOnce.ts` — the registry, the `Outcome` type and the cross-version contract comment.
-[^store-source]: `packages/store/src/Store.ts` — `migrateOnce`, the fingerprint and the `realPath` of the directory.
+[^store-source]: `packages/store/src/node/NodeStore.ts` — `migrateOnce`, the fingerprint and the `realPath` of the directory.
 [^registry-test]: `packages/store/__test__/migrateOnceRegistry.test.ts` — the interruption sweep over `Scheduler.MaxOpsBeforeYield`.

@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-30T22:05:51Z
 x-okfit-integrity:
   generated:
-    body: 2cc9ca23e5c8239e
+    body: cb0aa9487cc41e38
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -49,8 +49,8 @@ peers.[^store-package-json] Two facts are load-bearing:
   rather than by consumers.
 - `SqliteClient.layer` fails with a typed `SqlError` when it cannot
   open, configure or switch the file to WAL — chiefly a `filename`
-  whose parent directory does not exist. `layerSqlite`/`layerTest`
-  re-raise it as the service's own error with `operation: "setup"`, so
+  whose parent directory does not exist. The layers behind `./node` and
+  `./testing` re-raise it as the service's own error with `operation: "setup"`, so
   `E` publishes only the domain error and `SqlError` never leaks. A
   package wiring a database path must still ensure the directory exists
   before the layer is built; see [app](../modules/app.md#the-ensure-before-open-contract)
@@ -76,13 +76,14 @@ a hand-rolled reversible ledger engine instead.
 
 ## Consequences
 
-`@effect/sql-sqlite-node` is store's one runtime dependency and is what
-makes it integrated tier — see
+`@effect/sql-sqlite-node` is an optional peer of store, reached only from its
+`./node` and `./testing` entries, so a consumer of the main entry installs no
+driver. Reaching it at all is what makes store integrated tier — see
 [store is named for its primitive](store-named-for-primitive.md) for why
 that dependency does not become the package's name. Every consumer of
-store becomes tier 3 in turn, which is the reasoning behind
+`@effected/store/node` becomes tier 3 in turn, which is the reasoning behind
 [xdg does not depend on store](xdg-does-not-depend-on-store.md).
 
 [^store-package-json]: `packages/store/package.json` —
-    `dependencies: { "@effect/sql-sqlite-node": "catalog:effect" }`, the
-    package's one runtime dependency.
+    `@effect/sql-sqlite-node` under `peerDependencies`, optional in
+    `peerDependenciesMeta`.
