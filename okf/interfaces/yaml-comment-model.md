@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/internal/composer/comments.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T18:40:37Z
+  at: 2026-12-30T18:59:27Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:07.272Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-12-30T16:14:33Z
 x-okfit-integrity:
   generated:
-    body: ebf5ad853199b6e9
+    body: 804ae0be35067fbd
   verified:
     by: human:spencer
     at: 2026-12-30T16:14:33Z
@@ -78,19 +78,23 @@ In `a: # c` the line is the key's, and so is the comment. The writer spells
 text does not change.
 
 A comment ahead of the `:` of an entry with a `?` is the `comment` of the key
-where the key needs that `?` and has a line with room for it. Behind the
-bracket of a flow collection each such comment is the key's. A plain or a quoted
-scalar, which needs the `?` for a line break in its text or for its length,
-owns the one on the line it ends on and hands on those on the lines below it. The writer may spell such a scalar as a
-block scalar, which has room for a comment in its header and nowhere else: a
+where the key cannot be an implicit one and has a line with room for it. Behind
+the bracket of a flow collection each such comment is the key's. A plain or a
+quoted scalar with a line break in its text owns the one on the line it ends on
+and hands on those on the lines below it. The writer may spell such a scalar as
+a block scalar, which has room for a comment in its header and nowhere else: a
 second one, written below the text, would be read as the pair's or the value's.
 The writer puts the comment of the key with the key again, with a value or
 without one, and never behind the `:`, where it would be read as the pair's.
-Any other key hands it on. A value
-that takes one line and has no comment holds it as its `comment`, so `? a # k`
-above `: v` is written `a: v # k`, and with a comment behind the value the two
-are joined, `? a # k` above `: 1 # c`. Where the value has no such line the
-comment goes to a simple key, or else to the pair.
+
+Any other key hands the comment on. A value that takes one line and has no
+comment holds it as its `comment`, so `? a # k` above `: v` is written
+`a: v # k`, and with a comment behind the value the two are joined, `? a # k`
+above `: 1 # c`. Where the value has no such line, or there is no value, the
+comment goes to a simple key, or else to the pair. A key on one line that the
+writer gives a `?` for its length alone counts as a simple one here: `? LONG # k`
+above `: v` gives the comment to the value, and above a `:` with no value the
+key has it, with those on the lines between the two.
 
 An encoded node with the former name for the comment behind a bracket fails to
 decode, with a typed error at that key (`refusedFields` in
