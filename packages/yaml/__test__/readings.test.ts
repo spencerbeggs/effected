@@ -106,3 +106,23 @@ describe("a plain scalar of several lines", () => {
 		]);
 	});
 });
+
+describe("the comma of a flow mapping", () => {
+	it("ends a plain value, with a space before it or without", () => {
+		reads([
+			["{a: b , c}", { a: "b", c: null }],
+			["{a: b, c}", { a: "b", c: null }],
+			["{a , c}", { a: null, c: null }],
+			["{a b , c}", { "a b": null, c: null }],
+			["{a: b , c , d}", { a: "b", c: null, d: null }],
+			["{a: b\n , c}", { a: "b", c: null }],
+			["{a:\n b, c}", { a: "b", c: null }],
+			["{a: x\n y , c}", { a: "x y", c: null }],
+			["{a: b , c: d}", { a: "b", c: "d" }],
+			["{a: x\n y, : 1}", { a: "x y", "": 1 }],
+			["{a: 'b' , c}", { a: "b", c: null }],
+			["[a: b , c]", [{ a: "b" }, "c"]],
+			["[a , c]", ["a", "c"]],
+		]);
+	});
+});

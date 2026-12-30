@@ -496,8 +496,8 @@ export function collectMultilinePlainScalar(
 			continue;
 		}
 		if (child.type === "whitespace") {
-			// Block structure indicators terminate plain scalar continuation
-			if (child.source === ":" || child.source === "?" || child.source === "-") break;
+			// Any indicator (`:`, `?`, `-`, `,`) ends the scalar
+			if (child.source.trim() !== "") break;
 			idx++;
 			continue;
 		}
@@ -611,6 +611,7 @@ export function findValueSepOffset(children: readonly CstNode[], startIdx: numbe
 		if (c.type === "newline" || c.type === "comment") continue;
 		if (c.type === "whitespace") {
 			if (c.source === ":") return c.offset;
+			if (c.source.trim() !== "") return -1;
 			continue;
 		}
 		return -1;
