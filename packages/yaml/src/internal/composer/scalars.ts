@@ -1016,7 +1016,7 @@ function validatePlainStart(source: string, offset: number, state: ComposerState
 	const first = source[0];
 	if (first === undefined) return;
 	const alone = (source === "-" || source === "?") && state.text[offset + 1] !== ":";
-	if (!"@`%|>".includes(first) && !alone && !/^[-?][ \t]/.test(source)) return;
+	if (!"@`%|>".includes(first) && !alone && !/^[-?]\s/.test(source)) return;
 	state.errors.push({
 		code: "UnexpectedToken",
 		message: `A plain scalar cannot start with ${JSON.stringify(first)} here`,

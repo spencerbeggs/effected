@@ -1621,6 +1621,14 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 				}
 				sawEntry = true;
 				validateNoTabBeforeCollection(child, children, ci, state);
+			} else if (child.source.trim() !== "") {
+				// A `:` left of the entry above, which no mapping took.
+				state.errors.push({
+					code: "UnexpectedToken",
+					message: `Unexpected content: ${child.source}`,
+					offset: child.offset,
+					length: child.length,
+				});
 			}
 			continue;
 		}

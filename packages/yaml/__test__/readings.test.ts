@@ -652,6 +652,13 @@ describe("a tab in front of content that needs no indentation", () => {
 	});
 });
 
+describe("a colon with nothing around it below a list", () => {
+	it("is refused left of the entry", () => {
+		refused(["- - :\n :\n", "- - - :\n   :\n", "- - a\n :\n", "- - ? a\n :\n", "- - ?\n ?\n"]);
+		reads([["- - :\n- :\n", [[{ "": null }], { "": null }]]]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([
@@ -870,6 +877,7 @@ describe("the first character of a plain scalar", () => {
 			"{a: |}\n",
 			"[- a]\n",
 			"[a, -]\n",
+			"[-\n\n?]\n",
 		]);
 	});
 
