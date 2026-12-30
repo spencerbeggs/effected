@@ -19,28 +19,34 @@ devDependencies for tests only; no `src/` file imports them and no published
 readers are in-house. The key digest is core `Digest.digestHex(Digest.sha256, ...)`
 with `Digest.Digest` (`effect/crypto`) in `R`; never `node:crypto`, never a hand-rolled hash.
 
-## Subpaths
+## Modules
 
-- `.` — `ImageFacts`, `ImageFormat`, `ImageParseError`, and the types
-  `ImageExtension` and `ImageMimeType`. Pure, no IO. `src/ImageFormat.ts` holds
-  the two internal tables, `EXTENSIONS` and `MIME_TYPES`; every extension and
-  media type in the package, `ImageFacts.mimeType`'s schema and
-  `layerDirectory`'s file names included, is read from them.
-- `./cache` — `ImageCache`, `ImageCacheKey`, `ImageCacheKeyError`,
-  `ImageBackend`, `ImageBackendError`, `ImageGenerateError`. Needs `FileSystem`,
-  `Path` and `Digest.Digest` in `R`; a Node app provides `NodeServices.layer` plus a digest layer
-  (`Digest.layerWebCrypto` or `NodeCrypto.layerDigest`) — `NodeServices.layer` carries no crypto.
+The root index holds one namespace line per module, and each module is also a
+subpath (`@effected/images/<Module>`).
 
-Module-per-concept: one exported concept per `src/<Concept>.ts`, engines in
-`src/internal/`, only `index.ts` and `cache.ts` re-export.
+- `ImageFacts` — `ImageFacts`, `ImageParseError`, `decode`, `decodeResult`, and
+  the types `Extension` and `MimeType`. Pure, no IO.
+- `ImageFormat` — the format literal. `src/internal/formats.ts` holds the two
+  tables, `EXTENSIONS` and `MIME_TYPES`; every extension and media type in the
+  package, `ImageFacts.mimeType`'s schema and `layerDirectory`'s file names
+  included, is read from them.
+- `ImageCacheKey`, `ImageBackend`, `ImageCache` — the cache. They need
+  `FileSystem`, `Path` and `Digest.Digest` in `R`; a Node app provides
+  `NodeServices.layer` plus a digest layer (`Digest.layerWebCrypto` or
+  `NodeCrypto.layerDigest`) — `NodeServices.layer` carries no crypto.
+
+An error lives in the module that raises it. Engines and the format tables live
+under `src/internal/`; only `index.ts` re-exports. The span
+`effected.images.ImageFacts.fromBytes` belongs to `ImageFacts.decode`: leave its
+spelling as it is.
 
 ## The sync rule
 
 A surface with no IO and `R = never` ships a `*Result` primitive and derives its
 `Effect` form with `Effect.fromResult`, adding only a span
-(`ImageFacts.fromBytesResult` / `fromBytes`). IO surfaces and
+(`ImageFacts.decodeResult` / `decode`). IO surfaces and
 `ImageCacheKey.fromParams` (`Digest.Digest` in `R`) are `Effect` only. Never name a sync form `*Sync`.
-`Schema.Class` reserves `make`, so the key constructor is `fromParams`.
+The key constructor is `ImageCacheKey.fromParams`.
 
 ## Reader hardening
 
@@ -62,23 +68,19 @@ file is ever reported `malformed` (a short prefix is `truncated`).
   lowered and names the lower-case key's file, and a key that is not 64 hex
   digits is a defect so a key can never traverse a path.
 - The directory backend accepts and ignores `tags`.
-- `ImageBackend.layerNone` stores nothing: `get` misses, `set` discards.
+- `ImageBackend.layerNoop` stores nothing: `get` misses, `set` discards.
 - `getOrGenerate` is generic in `const F`; the runtime is the same for every `F`.
 - Keys are digest-only: SHA-256 hex of `salt + NUL + canonical JSON of the encoded params`;
   `namespace` becomes the backend tag and is not hashed.
 
-## Build and the self-reference
+## Build
 
-`./cache` names root types through `import type * as Images from
-"@effected/images"` (the `cli-kit`/`jsonl` pattern) and imports values
-relatively. The build publishes one `.d.ts` per module, so `ImageCache.d.ts`
-refers to the root's types and holds no copy. The package has no
-`effected.toml`; the bundler's default `_base` suppression applies. A clean
-build reports 0 warnings. `issues.json`'s `suppressed` array also lists
-`ImageFacts`, `ImageFormat` and `ImageParseError` against `cache.d.ts`: the
-build records those itself, because the root exports them. A type a cache
+Modules import their siblings relatively, and the build publishes one `.d.ts`
+per module. The package has no `effected.toml`; the bundler's default `_base`
+suppression applies. A clean build reports 0 warnings. A type a public
 signature names that no entry exports is an error under CI: export it, write it
-structurally, or derive it (`ImageExtension` is `ImageFacts["extension"]`).
+structurally, or derive it (`ImageFacts.Extension` is
+`ImageFacts["extension"]`).
 
 ```bash
 pnpm vitest run packages/images        # from the repo root
