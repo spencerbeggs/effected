@@ -1,10 +1,10 @@
 // The raw composed-document record produced by the internal composer and
 // consumed by the internal stringifier. The public `YamlDocument` class (a
 // `Schema.Class` carrying materialized `YamlDiagnostic` arrays) is built from
-// this record by the facade; the engine never constructs public classes.
+// this record by `yamlDocument.ts`; the engine never constructs public classes.
 
-import type { YamlNode } from "../YamlNode.js";
 import type { RawDiagnostic } from "./diagnostics.js";
+import type { YamlNode } from "./node.js";
 
 /** A YAML directive as raw name/parameter strings (e.g. `%YAML 1.2`). */
 export interface RawDirective {
@@ -24,6 +24,12 @@ export interface RawYamlDocument {
 	 * instead — see `attachHeaderToFirstEntry` in composer/document.ts.
 	 */
 	readonly commentBefore?: string;
+	/**
+	 * The part of the comment on the first entry that stands above the content,
+	 * or `null` when no part does: a comment inside the bracket of a flow
+	 * collection is on the same node. `undefined` when the text is not at hand.
+	 */
+	readonly headerOnEntry?: string | null;
 	/** Trailing document comment: own-line comments after the content (or after `...`). */
 	readonly comment?: string;
 	readonly hasDocumentStart: boolean;

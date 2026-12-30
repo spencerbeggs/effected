@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/internal/composer/comments.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-30T11:48:27Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:07.272Z
@@ -16,13 +16,15 @@ verified:
     at: 2026-10-13T21:42:59Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-30T16:14:33Z
 x-okfit-integrity:
   generated:
-    body: b39905119a7ba522
+    body: ceaa0267379d14a7
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: d1ce8f23efce1a41
+    at: 2026-12-30T16:14:33Z
+    content: 24e1cc656fe39370
 ---
 
 # @effected/yaml comment model
@@ -45,10 +47,20 @@ than dropping it. And the fields live on the key and value nodes, not on
 `YamlScalar`, `YamlMap`, `YamlSeq` and `YamlAlias` each carry
 `commentBefore` (own-line comment text directly above), `comment` (strictly
 **trailing**) and `spaceBefore` (a blank line preceded the node and its
-`commentBefore` block) — `src/YamlNode.ts:136-138`. `YamlPair` carries none —
-it is `key` and `value`, nothing else. `YamlDocument` uses the same two
-names as the node classes: `commentBefore` is the leading header block, and
+`commentBefore` block) — `src/internal/node.ts`. `YamlPair` carries none —
+it is `key` and `value`, nothing else. `YamlDocument.YamlDocument` uses the
+same two names as the node classes: `commentBefore` is the leading header block, and
 `comment` the trailing one.
+
+`YamlMap` and `YamlSeq` carry a fourth, `commentAfter`: the comment behind the
+closing bracket of a flow collection that spans two or more lines. Its
+`comment` is the run above that bracket, inside, and one field for both
+places loses which of them a comment stood at — the writer then moved the
+one behind the bracket inside. A flow collection on one line has no inner
+run, so the comment behind it stays its `comment`. On a collection that is
+the key of an entry with a `?`, the field also holds the comment behind the
+`:`, with the value on the lines below. On any other collection in block
+style, which only a caller builds, it is written below the last entry.
 
 **Two node slots per entry rather than one pair slot is the whole point.** A
 key-line comment and a value's trailing comment become different fields on
@@ -73,16 +85,28 @@ lines inside a run embed as extra `\n`s. Own-line comments after a
 collection's last entry become the collection's `comment` when at or beyond
 its content column and escape to the enclosing scope — through multiple
 levels — when shallower, which is what makes a terminal comment land on the
-construct a reader would say it belongs to.
+construct a reader would say it belongs to. From the first shallower one on
+every comment of the run escapes, whatever its column, and one behind a
+comma stays below those above the comma: the comments of a text keep their
+order.
 
 The document header is marker-aware. A header block *ahead* of a `---`
 marker is the document's `commentBefore`; a header *after* the marker leads
 the ROOT NODE; a header with no marker at all forward-attributes to the
-first entry's key exactly like any other own-line comment. A root **block**
+first entry's key exactly like any other own-line comment. With `sortKeys`
+the header of a marker-less document is only its first comment block, and
+only where a blank line divides that from the first entry; it stays at the
+top, and a comment directly above the first key moves with the key. A root **block**
 collection's terminal comment run escapes to the document — the document is
 that collection's enclosing scope, so the escape rule above keeps applying
 at the top — while a root **flow** collection's does not, because it sits
 inside the brackets with nowhere to escape to.
+
+Two root cases follow from where the writer puts the document's own
+`comment`, which is below a `...`. A run above a `...` stays on the root
+collection, or it would cross the marker on the next format. And a root that
+holds nothing (`{}`, `[]`, `""`, or no content behind a `---`) has no room
+for a run, so its comment is the document's `comment`.
 
 ## Storage and the spaces-only escape
 
@@ -99,7 +123,7 @@ distinguish a bare `#` (raw slice `""`) from a `#` followed by one space
 reversible escape rather than a second field or a structured type — a
 spaces-only raw slice is stored with one extra trailing space at capture
 (`rawCommentText`) and the renderers strip it back off at emission
-(`commentBlockLines` / `renderTrailingComment` in the stringifier). The
+(`commentBlockLines` / `appendBehind` in the stringifier). The
 escape is injective, so a bare `#`, a `#` with a trailing space and an
 embedded blank line all round-trip byte-intact. Its **public** consequence
 is real and deliberate: the comment-string value a consumer reads off a
@@ -134,7 +158,11 @@ structure rather than trivia. The visitor's `Comment` event carries
 pair-level events, which leaves the stream a consumer sees unchanged because
 the key and value walks run at the pair's own path. `YamlFormat.modify`
 replaces a value node outright, so the replacement starts comment-free while
-the entry's key keeps its own.
+the entry's key keeps its own. What is written about the place stays: the
+comment and the blank line above a list item, the comment of an empty
+value, and a comment between a key and its value. The composer holds the last
+one on the key, above the value or, behind an explicit key, as the first part
+of the value's own comment; the text between the two nodes tells it apart.
 
 Capture and emission are paired code, and a schema change leaves one half
 behind. Giving `YamlAlias` the comment triple makes capture work while the
@@ -165,10 +193,10 @@ harness described in [the yaml Module](../modules/yaml.md#fixture-corpus-and-com
 must hold at 100% through any attribution change, since the composer sits
 in the path every fixture exercises.
 
-An idempotence ledger entry is a place to look for a loss bug, not a place
-to park one. A fixture that "converges on the second pass" in the
-format-idempotence ledger (`__test__/e2e/format-properties.e2e.test.ts`) is
-almost always a comment-**loss** defect on a single pass — an emitter
-branch that never emits a node's own `commentBefore`, or a terminal
-own-line comment swallowed while hunting for a value that is not there. Fix
-the loss; do not park the id.
+Formatting is a fixed point for every input of the corpus, and
+`__test__/e2e/format-properties.e2e.test.ts` lists no exception. A fixture
+that "converges on the second pass" is almost always a comment-**loss**
+defect on a single pass — an emitter branch that never emits a node's own
+`commentBefore`, or a terminal own-line comment swallowed while hunting for a
+value that is not there. Fix the loss; add no list of exceptions.
+`__test__/written-form.test.ts` holds one group per defect that broke this.

@@ -2,29 +2,16 @@
 // Every producible code of every error is raised from an input holding a planted secret.
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import type {
-	TomlErrorCode,
-	TomlLexErrorCode,
-	TomlParseErrorCode,
-	TomlSemanticErrorCode,
-	TomlStringifyErrorCode,
-} from "../src/index.js";
-import {
-	Toml,
-	TomlDiagnostic,
-	TomlDocument,
-	TomlFormat,
-	TomlInsertTableOptions,
-	TomlModificationError,
-	TomlParseError,
-	TomlStringifyError,
-} from "../src/index.js";
 import {
 	TOML_LEX_ERROR_CODES,
 	TOML_PARSE_ERROR_CODES,
 	TOML_SEMANTIC_ERROR_CODES,
 	TOML_STRINGIFY_ERROR_CODES,
 } from "../src/internal/diagnostics.js";
+import * as Toml from "../src/Toml.js";
+import * as TomlDiagnostic from "../src/TomlDiagnostic.js";
+import * as TomlDocument from "../src/TomlDocument.js";
+import * as TomlFormat from "../src/TomlFormat.js";
 
 const SECRET = "sk-live-ABCDEF123456";
 const NOTHING = { content: false } as const;
@@ -43,7 +30,7 @@ interface Planted {
 	readonly quoted: boolean;
 }
 
-type ReadErrorCode = TomlLexErrorCode | TomlParseErrorCode | TomlSemanticErrorCode;
+type ReadErrorCode = TomlDiagnostic.LexErrorCode | TomlDiagnostic.ParseErrorCode | TomlDiagnostic.SemanticErrorCode;
 
 // A Record over the union, so a new code does not compile until it has a source here.
 const PLANTED: Record<ReadErrorCode, Planted> = {
@@ -81,7 +68,7 @@ let deep: unknown = SECRET;
 for (let depth = 0; depth < 300; depth++) deep = [deep];
 
 const UNWRITABLE: Record<
-	TomlStringifyErrorCode,
+	TomlDiagnostic.StringifyErrorCode,
 	{ readonly value: Record<string, unknown>; readonly quoted: boolean }
 > = {
 	CircularReference: { value: cyclic, quoted: true },
@@ -91,7 +78,7 @@ const UNWRITABLE: Record<
 	LoneSurrogate: { value: { [SECRET]: c(0xd800) }, quoted: true },
 };
 
-const ALL_CODES: ReadonlyArray<TomlErrorCode> = [
+const ALL_CODES: ReadonlyArray<TomlDiagnostic.ErrorCode> = [
 	...new Set([
 		...TOML_LEX_ERROR_CODES,
 		...TOML_PARSE_ERROR_CODES,
@@ -129,10 +116,13 @@ describe("TomlParseError.describe", () => {
 	});
 
 	it("renders an error with no diagnostics", () => {
-		assert.strictEqual(new TomlParseError({ diagnostics: [] }).describe(NOTHING), "TOML parse failed with 0 errors");
+		assert.strictEqual(
+			new Toml.TomlParseError({ diagnostics: [] }).describe(NOTHING),
+			"TOML parse failed with 0 errors",
+		);
 	});
 
-	it("covers the failure TomlDocument's toValue raises", () => {
+	it("covers the failure a document's toValue raises", () => {
 		const doc = Result.getOrThrow(TomlDocument.parseResult(PLANTED.DuplicateKey.source));
 		const error = failureOf(doc.toValueResult());
 		assert.strictEqual(error.describe(NOTHING), "TOML parse failed with 1 error: DuplicateKey at 2:1");
@@ -157,7 +147,7 @@ describe("TomlModificationError.describe", () => {
 	for (const [code, { source }] of Object.entries(SEMANTIC)) {
 		it(`${code} in the document: the code and the position`, () => {
 			const error = failureOf(TomlFormat.modifyResult(source, ["other"], 1));
-			assert.instanceOf(error, TomlModificationError);
+			assert.instanceOf(error, TomlFormat.TomlModificationError);
 			assert.include(error.message, SECRET, "control: the default message quotes it");
 			assert.match(error.describe(NOTHING), new RegExp(`^TOML modification failed: ${code} at \\d+:\\d+$`));
 			assert.strictEqual(error.describe(), error.message);
@@ -181,24 +171,31 @@ describe("TomlModificationError.describe", () => {
 		assert.include(exists.message, SECRET, "control: the default message quotes it");
 		assert.strictEqual(exists.describe(NOTHING), "TOML modification failed: TableRedefined at 2:1");
 		const nowhere = failureOf(
-			TomlFormat.insertTableResult(text, ["k"], {}, TomlInsertTableOptions.make({ after: [`${SECRET}-2`] })),
+			TomlFormat.insertTableResult(text, ["k"], {}, TomlFormat.InsertTableOptions.make({ after: [`${SECRET}-2`] })),
 		);
 		assert.include(nowhere.message, SECRET, "control: the default message quotes it");
 		assert.strictEqual(nowhere.describe(NOTHING), "TOML modification failed: DottedKeyConflict");
 	});
 });
 
-describe("TomlDiagnostic.describe", () => {
+describe("TomlDiagnostic.TomlDiagnostic.describe", () => {
 	it("leaves the message out for every code, whatever it holds", () => {
 		assert.isAbove(ALL_CODES.length, 20);
 		for (const code of ALL_CODES) {
-			const diagnostic = TomlDiagnostic.make({ code, message: SECRET, offset: 9, length: 1, line: 1, character: 4 });
+			const diagnostic = TomlDiagnostic.TomlDiagnostic.make({
+				code,
+				message: SECRET,
+				offset: 9,
+				length: 1,
+				line: 1,
+				character: 4,
+			});
 			assert.strictEqual(diagnostic.describe(), `${code} at 2:5 ${SECRET}`);
 			assert.strictEqual(diagnostic.describe(NOTHING), `${code} at 2:5`);
 			for (const error of [
-				new TomlParseError({ diagnostics: [diagnostic, diagnostic] }),
-				new TomlStringifyError({ diagnostic }),
-				new TomlModificationError({ diagnostic }),
+				new Toml.TomlParseError({ diagnostics: [diagnostic, diagnostic] }),
+				new Toml.TomlStringifyError({ diagnostic }),
+				new TomlFormat.TomlModificationError({ diagnostic }),
 			]) {
 				assert.include(error.message, SECRET);
 				assert.notInclude(error.describe(NOTHING), SECRET);

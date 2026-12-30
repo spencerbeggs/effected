@@ -15,7 +15,7 @@ import nodePath from "node:path";
 import { afterEach, assert, describe, it, vi } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { PackageJsonSyntaxError } from "@effected/package-json";
-import { YamlParseError } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import { Effect, Layer } from "effect";
 import type { SyncFileSystem, WorkspacePackage, WorkspacesSyncOptions } from "../src/index.js";
 import {
@@ -855,7 +855,7 @@ describe("getWorkspacePackagesSync — an unusable pnpm-workspace.yaml", () => {
 			assert.strictEqual(thrown.root, "/repo");
 			assert.strictEqual(thrown.path, "/repo/pnpm-workspace.yaml");
 			assert.strictEqual(thrown.kind, "invalidYaml");
-			assert.instanceOf(thrown.cause, YamlParseError);
+			assert.instanceOf(thrown.cause, Yaml.YamlParseError);
 			assert.deepStrictEqual(skipped, []);
 
 			// Parity: the Effect enumerator fails with the same error on the same tree.

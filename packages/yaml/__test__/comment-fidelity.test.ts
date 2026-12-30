@@ -10,13 +10,15 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Stream } from "effect";
-import { Yaml, YamlDocument, YamlFormat, YamlMap, YamlScalar, YamlSeq, YamlVisitor } from "../src/index.js";
-import { YamlStringifyOptions } from "../src/Yaml.js";
-import { YamlFormattingOptions } from "../src/YamlFormat.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
+import * as YamlNode from "../src/YamlNode.js";
+import * as YamlVisitor from "../src/YamlVisitor.js";
 
-const firstMap = (doc: YamlDocument): YamlMap => {
-	assert.instanceOf(doc.contents, YamlMap);
-	return doc.contents as YamlMap;
+const firstMap = (doc: YamlDocument.YamlDocument): YamlNode.YamlMap => {
+	assert.instanceOf(doc.contents, YamlNode.YamlMap);
+	return doc.contents as YamlNode.YamlMap;
 };
 
 describe("comment fidelity (#127)", () => {
@@ -66,10 +68,10 @@ describe("comment fidelity (#127)", () => {
 				const doc = yield* YamlDocument.parse("a:\n  b: 1\n  # end of a\nc: 2\n");
 				const map = firstMap(doc);
 				const aValue = map.items[0]?.value;
-				assert.instanceOf(aValue, YamlMap);
-				assert.strictEqual((aValue as YamlMap).comment, " end of a");
+				assert.instanceOf(aValue, YamlNode.YamlMap);
+				assert.strictEqual((aValue as YamlNode.YamlMap).comment, " end of a");
 				// It must NOT have attached backward to the b entry.
-				assert.isUndefined((aValue as YamlMap).items[0]?.value?.comment);
+				assert.isUndefined((aValue as YamlNode.YamlMap).items[0]?.value?.comment);
 			}),
 		);
 
@@ -81,13 +83,13 @@ describe("comment fidelity (#127)", () => {
 				const doc = yield* YamlDocument.parse("steps:\n  # first step\n  - build\n  # mid\n  - test # inline\n");
 				const map = firstMap(doc);
 				const seq = map.items[0]?.value;
-				assert.instanceOf(seq, YamlSeq);
-				assert.strictEqual((seq as YamlSeq).commentBefore, " first step");
-				const [first, second] = (seq as YamlSeq).items;
-				assert.instanceOf(first, YamlScalar);
-				assert.isUndefined((first as YamlScalar).commentBefore);
-				assert.strictEqual((second as YamlScalar).commentBefore, " mid");
-				assert.strictEqual((second as YamlScalar).comment, " inline");
+				assert.instanceOf(seq, YamlNode.YamlSeq);
+				assert.strictEqual((seq as YamlNode.YamlSeq).commentBefore, " first step");
+				const [first, second] = (seq as YamlNode.YamlSeq).items;
+				assert.instanceOf(first, YamlNode.YamlScalar);
+				assert.isUndefined((first as YamlNode.YamlScalar).commentBefore);
+				assert.strictEqual((second as YamlNode.YamlScalar).commentBefore, " mid");
+				assert.strictEqual((second as YamlNode.YamlScalar).comment, " inline");
 			}),
 		);
 
@@ -108,6 +110,15 @@ describe("comment fidelity (#127)", () => {
 			}),
 		);
 
+		it("the whole comment of a replaced value stays, also one that holds a line separator", () => {
+			for (const comment of ["c", "c\u2028d", "c\u2029d", "c #d"]) {
+				assert.deepStrictEqual(
+					YamlFormat.modifyToStringResult(`? a # ${comment}\n: [1,\n  2] # e\n`, ["a"], "x"),
+					Result.succeed(`a: # ${comment}\n  x\n`),
+				);
+			}
+		});
+
 		it.effect("a key-line comment ahead of a block value trails the KEY", () =>
 			Effect.gen(function* () {
 				// It was written on the key's line and it stays there. The own-line
@@ -127,8 +138,8 @@ describe("comment fidelity (#127)", () => {
 				const doc = yield* YamlDocument.parse("a:\n  # note\n  1\n");
 				const map = firstMap(doc);
 				const value = map.items[0]?.value;
-				assert.instanceOf(value, YamlScalar);
-				assert.strictEqual((value as YamlScalar).commentBefore, " note");
+				assert.instanceOf(value, YamlNode.YamlScalar);
+				assert.strictEqual((value as YamlNode.YamlScalar).commentBefore, " note");
 			}),
 		);
 
@@ -172,8 +183,8 @@ describe("comment fidelity (#127)", () => {
 				const doc = yield* YamlDocument.parse("c:\n  d: 1\n# tail\n\ne: 3\n");
 				const map = firstMap(doc);
 				const cValue = map.items[0]?.value;
-				assert.instanceOf(cValue, YamlMap);
-				assert.isUndefined((cValue as YamlMap).comment);
+				assert.instanceOf(cValue, YamlNode.YamlMap);
+				assert.isUndefined((cValue as YamlNode.YamlMap).comment);
 				assert.strictEqual(map.items[1]?.key.commentBefore, " tail\n");
 			}),
 		);
@@ -341,8 +352,8 @@ describe("comment fidelity (#127)", () => {
 				// forward again, so the first emission would not be a fixed point.
 				const doc = yield* YamlDocument.parse("[ a\n# own\n, b ]\n");
 				const seq = doc.contents;
-				assert.instanceOf(seq, YamlSeq);
-				assert.strictEqual(((seq as YamlSeq).items[1] as YamlScalar).commentBefore, " own");
+				assert.instanceOf(seq, YamlNode.YamlSeq);
+				assert.strictEqual(((seq as YamlNode.YamlSeq).items[1] as YamlNode.YamlScalar).commentBefore, " own");
 				const out = yield* doc.stringify();
 				assert.strictEqual(out, "[\n  a,\n  # own\n  b\n]\n");
 				const again = yield* YamlDocument.parse(out);
@@ -355,9 +366,9 @@ describe("comment fidelity (#127)", () => {
 			() =>
 				Effect.gen(function* () {
 					const doc = yield* YamlDocument.parse("[ a # t\n# own\n, b ]\n");
-					const seq = doc.contents as YamlSeq;
-					assert.strictEqual((seq.items[0] as YamlScalar).comment, " t");
-					assert.strictEqual((seq.items[1] as YamlScalar).commentBefore, " own");
+					const seq = doc.contents as YamlNode.YamlSeq;
+					assert.strictEqual((seq.items[0] as YamlNode.YamlScalar).comment, " t");
+					assert.strictEqual((seq.items[1] as YamlNode.YamlScalar).commentBefore, " own");
 					const out = yield* doc.stringify();
 					assert.strictEqual(out, "[\n  a, # t\n  # own\n  b\n]\n");
 					const again = yield* YamlDocument.parse(out);
@@ -368,7 +379,7 @@ describe("comment fidelity (#127)", () => {
 		it.effect("flow: an own-line comment after the last item becomes the sequence's trailing comment (PR #338)", () =>
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("[ a,\nb\n# own\n]\n");
-				const seq = doc.contents as YamlSeq;
+				const seq = doc.contents as YamlNode.YamlSeq;
 				assert.strictEqual(seq.comment, " own");
 				// Pin the exact FIRST emission — a stringifier that dropped or
 				// relocated `# own` could still fixed-point on its reduced output.
@@ -390,8 +401,8 @@ describe("comment fidelity (#127)", () => {
 					const source = "a: [\n  1,\n\n  # c\n  2\n  ]\n";
 					const doc = yield* YamlDocument.parse(source);
 					const seq = firstMap(doc).items[0]?.value;
-					assert.instanceOf(seq, YamlSeq);
-					const second = (seq as YamlSeq).items[1] as YamlScalar;
+					assert.instanceOf(seq, YamlNode.YamlSeq);
+					const second = (seq as YamlNode.YamlSeq).items[1] as YamlNode.YamlScalar;
 					assert.strictEqual(second.commentBefore, " c");
 					assert.strictEqual(second.spaceBefore, true);
 					const out = YamlFormat.formatToString(source);
@@ -405,9 +416,9 @@ describe("comment fidelity (#127)", () => {
 					const source = "m: {\n  a: 1,\n\n  # c\n  b: 2\n  }\n";
 					const doc = yield* YamlDocument.parse(source);
 					const map = firstMap(doc).items[0]?.value;
-					assert.instanceOf(map, YamlMap);
-					assert.strictEqual((map as YamlMap).items[1]?.key.commentBefore, " c");
-					assert.strictEqual((map as YamlMap).items[1]?.key.spaceBefore, true);
+					assert.instanceOf(map, YamlNode.YamlMap);
+					assert.strictEqual((map as YamlNode.YamlMap).items[1]?.key.commentBefore, " c");
+					assert.strictEqual((map as YamlNode.YamlMap).items[1]?.key.spaceBefore, true);
 					const out = YamlFormat.formatToString(source);
 					assert.strictEqual(out, "m:\n  {\n    a: 1,\n\n    # c\n    b: 2\n  }\n");
 					assert.strictEqual(YamlFormat.formatToString(out), out);
@@ -419,8 +430,8 @@ describe("comment fidelity (#127)", () => {
 					const source = "a: [\n  1,\n  2\n\n  # tail\n  ]\n";
 					const doc = yield* YamlDocument.parse(source);
 					const seq = firstMap(doc).items[0]?.value;
-					assert.instanceOf(seq, YamlSeq);
-					assert.strictEqual((seq as YamlSeq).comment, "\n tail");
+					assert.instanceOf(seq, YamlNode.YamlSeq);
+					assert.strictEqual((seq as YamlNode.YamlSeq).comment, "\n tail");
 					const out = YamlFormat.formatToString(source);
 					assert.strictEqual(out, "a:\n  [\n    1,\n    2\n\n    # tail\n  ]\n");
 					assert.strictEqual(YamlFormat.formatToString(out), out);
@@ -432,8 +443,8 @@ describe("comment fidelity (#127)", () => {
 					const source = "a: [\n  1,\n\n  # c1\n\n  # c2\n  2\n  ]\n";
 					const doc = yield* YamlDocument.parse(source);
 					const seq = firstMap(doc).items[0]?.value;
-					assert.instanceOf(seq, YamlSeq);
-					const second = (seq as YamlSeq).items[1] as YamlScalar;
+					assert.instanceOf(seq, YamlNode.YamlSeq);
+					const second = (seq as YamlNode.YamlSeq).items[1] as YamlNode.YamlScalar;
 					assert.strictEqual(second.commentBefore, " c1\n\n c2");
 					assert.strictEqual(second.spaceBefore, true);
 					const out = YamlFormat.formatToString(source);
@@ -451,8 +462,8 @@ describe("comment fidelity (#127)", () => {
 				Effect.gen(function* () {
 					const source = "a: {b: 1} # t\n";
 					const map = firstMap(yield* YamlDocument.parse(source)).items[0]?.value;
-					assert.instanceOf(map, YamlMap);
-					assert.strictEqual((map as YamlMap).comment, " t");
+					assert.instanceOf(map, YamlNode.YamlMap);
+					assert.strictEqual((map as YamlNode.YamlMap).comment, " t");
 					const out = YamlFormat.formatToString(source);
 					assert.strictEqual(out, "a: {b: 1} # t\n");
 					assert.strictEqual(YamlFormat.formatToString(out), out);
@@ -542,8 +553,8 @@ describe("comment fidelity (#127)", () => {
 					const doc = yield* YamlDocument.parse("a: | # hdr\n  body\n");
 					const pair = firstMap(doc).items[0];
 					assert.isUndefined(pair?.key.commentBefore);
-					const scalar = pair?.value as YamlScalar;
-					assert.instanceOf(scalar, YamlScalar);
+					const scalar = pair?.value as YamlNode.YamlScalar;
+					assert.instanceOf(scalar, YamlNode.YamlScalar);
 					assert.strictEqual(scalar.comment, " hdr");
 					assert.strictEqual(scalar.value, "body\n");
 				}),
@@ -552,10 +563,10 @@ describe("comment fidelity (#127)", () => {
 			it.effect("captures a seq item's header comment on the item scalar", () =>
 				Effect.gen(function* () {
 					const doc = yield* YamlDocument.parse("- | # hdr\n  body\n");
-					assert.instanceOf(doc.contents, YamlSeq);
-					const item = (doc.contents as YamlSeq).items[0];
-					assert.instanceOf(item, YamlScalar);
-					assert.strictEqual((item as YamlScalar).comment, " hdr");
+					assert.instanceOf(doc.contents, YamlNode.YamlSeq);
+					const item = (doc.contents as YamlNode.YamlSeq).items[0];
+					assert.instanceOf(item, YamlNode.YamlScalar);
+					assert.strictEqual((item as YamlNode.YamlScalar).comment, " hdr");
 				}),
 			);
 
@@ -580,8 +591,8 @@ describe("comment fidelity (#127)", () => {
 					const doc = yield* YamlDocument.parse(source);
 					const pair = firstMap(doc).items[0];
 					assert.strictEqual(pair?.key.comment, " pair");
-					const scalar = pair?.value as YamlScalar;
-					assert.instanceOf(scalar, YamlScalar);
+					const scalar = pair?.value as YamlNode.YamlScalar;
+					assert.instanceOf(scalar, YamlNode.YamlScalar);
 					assert.strictEqual(scalar.comment, " hdr");
 					// Both want the key line, because the block-scalar header hoists
 					// onto it. The header wins the line and the key's comment spills
@@ -609,13 +620,13 @@ describe("comment fidelity (#127)", () => {
 			it.effect("captures the explicit indicators on the scalar: chomp keep and blockIndent", () =>
 				Effect.gen(function* () {
 					const doc = yield* YamlDocument.parse("a: |2+ # hdr\n  body\n");
-					const scalar = firstMap(doc).items[0]?.value as YamlScalar;
+					const scalar = firstMap(doc).items[0]?.value as YamlNode.YamlScalar;
 					assert.strictEqual(scalar.chomp, "keep");
 					assert.strictEqual(scalar.blockIndent, 2);
 					assert.strictEqual(scalar.value, "body\n");
 					// No explicit indicator → no captured field.
 					const doc2 = yield* YamlDocument.parse("a: |\n  body\n");
-					const scalar2 = firstMap(doc2).items[0]?.value as YamlScalar;
+					const scalar2 = firstMap(doc2).items[0]?.value as YamlNode.YamlScalar;
 					assert.isUndefined(scalar2.blockIndent);
 				}),
 			);
@@ -625,7 +636,7 @@ describe("comment fidelity (#127)", () => {
 					// blockIndent 4 with a rendered indent of 2 would lie about the
 					// content columns — the header falls back to auto-detection.
 					const doc = yield* YamlDocument.parse("a: |4\n    body\n");
-					const scalar = firstMap(doc).items[0]?.value as YamlScalar;
+					const scalar = firstMap(doc).items[0]?.value as YamlNode.YamlScalar;
 					assert.strictEqual(scalar.blockIndent, 4);
 					assert.strictEqual(scalar.value, "body\n");
 					assert.strictEqual(yield* doc.stringify(), "a: |\n  body\n");
@@ -638,12 +649,12 @@ describe("comment fidelity (#127)", () => {
 					// `# x+y` parsed as keep-chomp and re-emitted as `|+`, changing
 					// what the document means.
 					const doc = yield* YamlDocument.parse("a: | # x+y\n  body\n");
-					const scalar = firstMap(doc).items[0]?.value as YamlScalar;
+					const scalar = firstMap(doc).items[0]?.value as YamlNode.YamlScalar;
 					assert.strictEqual(scalar.chomp, "clip");
 					assert.strictEqual(yield* doc.stringify(), "a: | # x+y\n  body\n");
 
 					const doc2 = yield* YamlDocument.parse("a: | # strip-me\n  body\n");
-					const scalar2 = firstMap(doc2).items[0]?.value as YamlScalar;
+					const scalar2 = firstMap(doc2).items[0]?.value as YamlNode.YamlScalar;
 					assert.strictEqual(scalar2.chomp, "clip");
 				}),
 			);
@@ -686,9 +697,9 @@ describe("comment fidelity (#127)", () => {
 			it.effect("captures the header comment on the root scalar", () =>
 				Effect.gen(function* () {
 					const doc = yield* YamlDocument.parse("| # hdr\n  body\n");
-					assert.instanceOf(doc.contents, YamlScalar);
-					assert.strictEqual((doc.contents as YamlScalar).comment, " hdr");
-					assert.strictEqual((doc.contents as YamlScalar).value, "body\n");
+					assert.instanceOf(doc.contents, YamlNode.YamlScalar);
+					assert.strictEqual((doc.contents as YamlNode.YamlScalar).comment, " hdr");
+					assert.strictEqual((doc.contents as YamlNode.YamlScalar).value, "body\n");
 				}),
 			);
 
@@ -700,7 +711,7 @@ describe("comment fidelity (#127)", () => {
 			it.effect("canonical mode still drops it", () =>
 				Effect.gen(function* () {
 					const doc = yield* YamlDocument.parse("| # hdr\n  body\n");
-					assert.notInclude(yield* doc.stringify(YamlStringifyOptions.make({ forceDefaultStyles: true })), "#");
+					assert.notInclude(yield* doc.stringify(Yaml.StringifyOptions.make({ forceDefaultStyles: true })), "#");
 				}),
 			);
 		});
@@ -776,10 +787,10 @@ describe("comment fidelity (#127)", () => {
 					const source = "? - seq1\n: # lala\n  #lala\n  - seq2\n";
 					const doc = yield* YamlDocument.parse(source);
 					const value = firstMap(doc).items[0]?.value;
-					assert.instanceOf(value, YamlSeq);
+					assert.instanceOf(value, YamlNode.YamlSeq);
 					// Both comments sit on the `:` side with the value below, so both
 					// lead the value and join into one run — neither is dropped.
-					assert.include((value as YamlSeq).commentBefore ?? "", "lala");
+					assert.include((value as YamlNode.YamlSeq).commentBefore ?? "", "lala");
 					const out = yield* doc.stringify();
 					assert.strictEqual(YamlFormat.formatToString(out), out);
 					assert.strictEqual((out.match(/#/g) ?? []).length, 2);
@@ -790,7 +801,7 @@ describe("comment fidelity (#127)", () => {
 				const once = YamlFormat.formatToString("? - seq1\n: # lala\n - #lala\n  seq2\n");
 				// Pin the bytes too, not just the idempotence: asserting only
 				// `f(f(x)) === f(x)` stays green no matter how `f(x)` drifts.
-				assert.strictEqual(once, "? - seq1\n:\n  #lala\n  - seq2\n  # lala\n");
+				assert.strictEqual(once, "? - seq1\n: # lala\n  #lala\n  - seq2\n");
 				assert.strictEqual(YamlFormat.formatToString(once), once);
 			});
 
@@ -798,7 +809,7 @@ describe("comment fidelity (#127)", () => {
 				Effect.gen(function* () {
 					const source = "? - seq1\n:\n  #lead\n  - seq2\n";
 					const doc = yield* YamlDocument.parse(source);
-					const seq = firstMap(doc).items[0]?.value as YamlSeq;
+					const seq = firstMap(doc).items[0]?.value as YamlNode.YamlSeq;
 					assert.strictEqual(seq.commentBefore, "lead");
 					assert.strictEqual(yield* doc.stringify(), source);
 				}),
@@ -861,7 +872,7 @@ describe("comment fidelity (#127)", () => {
 		it.effect("canonical mode (forceDefaultStyles) stays comment-free — the conformance contract", () =>
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("# doc\na: 1 # trailing\n\n# section\nb: 2\n");
-				const out = yield* doc.stringify(YamlStringifyOptions.make({ forceDefaultStyles: true }));
+				const out = yield* doc.stringify(Yaml.StringifyOptions.make({ forceDefaultStyles: true }));
 				assert.notInclude(out, "#");
 				assert.strictEqual(out, "a: 1\nb: 2\n");
 			}),
@@ -881,7 +892,7 @@ describe("comment fidelity (#127)", () => {
 			const preserved = YamlFormat.formatToString(
 				fixture,
 				undefined,
-				YamlFormattingOptions.make({ indentSequences: true }),
+				YamlFormat.FormatOptions.make({ indentSequences: true }),
 			);
 			assert.include(preserved, "# Deploy workflow");
 			assert.include(preserved, "# only main");
@@ -891,7 +902,7 @@ describe("comment fidelity (#127)", () => {
 			const stripped = YamlFormat.formatToString(
 				fixture,
 				undefined,
-				YamlFormattingOptions.make({
+				YamlFormat.FormatOptions.make({
 					indentSequences: true,
 					preserveComments: false,
 				}),
@@ -904,7 +915,7 @@ describe("comment fidelity (#127)", () => {
 				const out = YamlFormat.formatToString(
 					fixture,
 					undefined,
-					YamlFormattingOptions.make({ indentSequences: true }),
+					YamlFormat.FormatOptions.make({ indentSequences: true }),
 				);
 				assert.deepStrictEqual(yield* Yaml.parse(out), yield* Yaml.parse(fixture));
 			}),
@@ -931,7 +942,7 @@ describe("comment fidelity (#127)", () => {
 		it("roundtrips a dependabot-style header byte-intact (fixed point)", () => {
 			const fixture = readFileSync(new URL("./fixtures/comment-fidelity/dependabot.yaml", import.meta.url), "utf8");
 			assert.strictEqual(
-				YamlFormat.formatToString(fixture, undefined, YamlFormattingOptions.make({ indentSequences: true })),
+				YamlFormat.formatToString(fixture, undefined, YamlFormat.FormatOptions.make({ indentSequences: true })),
 				fixture,
 			);
 		});
@@ -956,7 +967,7 @@ describe("comment fidelity (#127)", () => {
 		it("keeps the blank line before a block sequence's terminal comment run (fixed point)", () => {
 			const text = "s:\n  - 1\n\n  # c\n";
 			assert.strictEqual(
-				YamlFormat.formatToString(text, undefined, YamlFormattingOptions.make({ indentSequences: true })),
+				YamlFormat.formatToString(text, undefined, YamlFormat.FormatOptions.make({ indentSequences: true })),
 				text,
 			);
 		});

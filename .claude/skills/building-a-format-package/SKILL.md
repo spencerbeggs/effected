@@ -19,25 +19,29 @@ format package, and a guard added after the engine is written misses surfaces.
 
 ## The canonical surface (module-per-concept)
 
-One PascalCase file per public concept; `src/index.ts` is the ONLY barrel
-(re-exports only — the no-barrel rule). The set, with `<Fmt>` = the format
-name:
+One PascalCase file per public concept, each published as a namespace at its own
+subpath; `src/index.ts` holds one `export * as X` line for each and nothing else
+([the module shape](../../../okf/conventions/module-shape.md)). What reads or
+builds a value is a function of its module, never a static. The set, with
+`<Fmt>` = the format name:
 
 | Module | Owns |
 | --- | --- |
-| `<Fmt>.ts` | Value facade: `parse`/`stringify` (Effect, typed E), schema factories, the `<Fmt>FromString` codec, parse/stringify errors and stringify options |
-| `<Fmt>Document.ts` | The lossless unit: CST/AST plus recovered `diagnostics`; `parse`, `toValue`, `stringify` |
-| `<Fmt>Node.ts` | The node Schema classes, co-located in one file to break the recursive-AST import cycle (`Schema.suspend`, refs typed `Schema.Codec<T>`, no parent pointers) |
-| `<Fmt>Edit.ts` | `<Fmt>Edit` `{offset,length,content}` + `applyAll`, `<Fmt>Range`, path/segment aliases |
-| `<Fmt>Format.ts` | `format`/`formatToString` (pure, returns edits) + `modify`/`modifyToString` (Effect); formatting options; `<Fmt>ModificationError` |
-| `<Fmt>Visitor.ts` | `Stream<<Fmt>VisitorEvent>` walk — infallible at the type level, errors are in-band events |
-| `<Fmt>Diagnostic.ts` | The diagnostic class (`code`/`message`/`offset`/`length`/`line`/`character`) + per-stage error-code unions |
-| `internal/` | The engine and `limits.ts`. Never exported; never imports a public module (the cycle firewall — engine emits raw carriers, the facade materializes typed errors and diagnostics) |
+| `<Fmt>.ts` | Value facade: `parse`/`stringify` (Effect, typed E), the codecs `FromString` and `schemaFromString`, `bind`, parse/stringify errors and `StringifyOptions` |
+| `<Fmt>Document.ts` (toml, yaml) | The lossless unit: CST/AST plus recovered diagnostics; `parse` is a function, `toValue` and `stringify` are methods |
+| `<Fmt>Node.ts` | The node Schema classes, which keep the `<Fmt>` prefix as a family (jsonc has the one class `JsoncNode`), re-exported by name from `internal/node.ts`, one file to break the recursive-AST import cycle (`Schema.suspend`, refs typed `Schema.Codec<T>`, no parent pointers) |
+| `<Fmt>Edit.ts` | `<Fmt>Edit` `{offset,length,content}` + `applyAll` and `Range`; `Path` and `Segment` (in jsonc these two are in `JsoncNode.ts`); reaches no engine code |
+| `<Fmt>Format.ts` | `format`/`formatToString` (pure, returns edits) + `modify` (Effect), with `modifyToString` in toml and yaml; `<Fmt>ModificationError`. Options: `Options` when both take one bag (toml), else `FormatOptions` (yaml); jsonc takes `JsoncEdit.FormattingOptions` and has `ModifyOptions` |
+| `<Fmt>Visitor.ts` | `visit`, a `Stream` of `Event`. In jsonc and yaml it cannot fail and errors are in-band events; toml's fails with `TomlParseError` |
+| `<Fmt>Diagnostic.ts` (toml, yaml) | The diagnostic class (`code`/`message`/`offset`/`length`/`line`/`character`) + per-stage error-code unions |
+| `internal/` | The engine and its limits. Also declares every public class the engine builds, which its module re-exports by name. `./internal/*` is closed in the manifest; it never imports a public module (the cycle firewall — engine emits raw carriers, the facade materializes typed errors and diagnostics) |
 
 Formats add concept modules where the format demands them (toml's
 `TomlDateTime`, markdown's `Frontmatter`/`Mdast`) — but the core eight are the
-parity skeleton, and a format package missing one of them needs a recorded
-reason in its design doc.
+parity skeleton, and a new format package missing one of them needs a recorded
+reason in its design doc. jsonc has no Document or Diagnostic module: its tree is
+a `JsoncNode` from `Jsonc.parseTree`, and its diagnostic is
+`Jsonc.ParseErrorDetail`.
 
 **Alternative implementations that each reach a different dependency get one
 module each, exported by name — never a namespace object.** A namespace
@@ -92,7 +96,7 @@ Binding on every format package:
 - **`Effect`** only where the typed error channel is real: `parse`,
   `stringify`, `modify`, schema decode.
 - **`Stream`** for the visitor; malformed input surfaces as in-band error
-  events.
+  events in jsonc and yaml, and as a failure of the stream in toml.
 - **`Result`** sync escape hatches for config-time callers that cannot enter
   the runtime.
 
@@ -101,9 +105,9 @@ point gets a pure `*Result` variant, and the Effect variant is **defined in term
 of it** behind the named span —
 
 ```ts
-static parseResult(text: string, options?: Opts): Result.Result<unknown, ParseError> { ... }
-static parse = Effect.fn("Fmt.parse")((text: string, options?: Opts) =>
-  Effect.fromResult(Fmt.parseResult(text, options)))
+export function parseResult(text: string, options?: Options): Result.Result<unknown, FmtParseError> { ... }
+export const parse = Effect.fn("effected.fmt.Fmt.parse")((text: string, options?: Options) =>
+  Effect.fromResult(parseResult(text, options)))
 ```
 
 — so the two can never diverge. The sync variant carries **no span** (it is
@@ -117,15 +121,15 @@ format's spec and record it in the design doc.
 
 ## The parity contract (binding across siblings)
 
-- `<Fmt>Edit` and `<Fmt>Range` are **field-identical** across all format
-  packages: `{ offset, length, content }` / `{ offset, length }`. This is
+- `<Fmt>Edit.<Fmt>Edit` and `<Fmt>Edit.Range` are **field-identical** across all format
+  packages (markdown, not yet in the module shape, spells the second `MarkdownRange`): `{ offset, length, content }` / `{ offset, length }`. This is
   what lets codec-generic consumer code work against any of them — do not
   innovate here without a kit-wide decision.
 - The diagnostic core carries the same five fields everywhere: `code`,
   `offset`, `length`, `line`, `character`.
 - `MAX_NESTING_DEPTH = 256` is the cross-package parity constant, held in a
-  zero-dependency `internal/limits.ts` leaf.
-- `FormattingOptions` is the sanctioned parity exception — derivation
+  zero-dependency `internal/limits.ts` leaf (in yaml, `internal/composer/state.ts`).
+- The formatting options are the sanctioned parity exception — derivation
   mechanics legitimately differ per format.
 
 ## The conformance-corpus harness

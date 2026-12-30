@@ -4,13 +4,13 @@
 // members make it nominal.
 
 import { assert, describe, it } from "@effect/vitest";
-import { YamlDiagnostic } from "../src/index.js";
+import * as YamlDiagnostic from "../src/YamlDiagnostic.js";
 import { SecondCopyLineIndex } from "./second-copy-index.js";
 
 describe("YamlDiagnostic.fromRaw with a second copy's index", () => {
 	it("accepts it and positions the record against it", () => {
 		const copy = SecondCopyLineIndex.make("a: 1\nb: [\n");
-		const d = YamlDiagnostic.fromRaw({ code: "MissingKey", message: "m", offset: 5, length: 1 }, copy);
+		const d = YamlDiagnostic.fromRaw(copy, { code: "MissingKey", message: "m", offset: 5, length: 1 });
 		assert.deepStrictEqual([d.line, d.character], [1, 0]);
 	});
 });

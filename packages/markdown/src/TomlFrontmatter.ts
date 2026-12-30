@@ -1,6 +1,6 @@
 import type { FrontmatterCodec, Frontmatter as FrontmatterNode } from "@effected/markdown";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import { Toml } from "@effected/toml";
+import * as Toml from "@effected/toml/Toml";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "./Frontmatter.js";

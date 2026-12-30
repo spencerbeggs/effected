@@ -6,7 +6,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Result, Schema } from "effect";
-import { Yaml, YamlLint, YamlLintConfig } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlLint from "../src/YamlLint.js";
 
 const CR = String.fromCodePoint(13);
 const LF = String.fromCodePoint(10);
@@ -19,8 +20,8 @@ const parsedValue = (text: string): string => {
 
 // Every built-in rule on with its default options: the default preset plus
 // the two document-marker rules it leaves off.
-const config = YamlLintConfig.make({
-	rules: { ...YamlLintConfig.default.rules, "document-start": "error", "document-end": "error" },
+const config = YamlLint.Config.make({
+	rules: { ...YamlLint.defaultConfig.rules, "document-start": "error", "document-end": "error" },
 });
 
 // The value must survive EVERY fix, with every rule on, over documents from a
@@ -57,7 +58,7 @@ const documentOf = (alphabet: ReadonlyArray<string>, maxLength: number) =>
 	);
 
 const keepsValue = ([input]: readonly [string]): void => {
-	const result = YamlLint.fix(input, YamlLint.builtins, config);
+	const result = YamlLint.fixResult(input, YamlLint.builtins, config);
 	if (Result.isFailure(result)) return;
 	assert.strictEqual(
 		parsedValue(result.success),
@@ -72,7 +73,7 @@ const keepsValue = ([input]: readonly [string]): void => {
  */
 const timeout = Depth.pick({ sample: 5_000, full: 120_000 });
 
-describe("YamlLint.fix — property", () => {
+describe("YamlLint.fixResult — property", () => {
 	it.prop("applying every fix never changes the parsed value", [documentOf(BASE, 16)], keepsValue, {
 		arbitrary: { runs: Depth.pick({ sample: 4_000, full: 40_000 }), size: 16 },
 		timeout,

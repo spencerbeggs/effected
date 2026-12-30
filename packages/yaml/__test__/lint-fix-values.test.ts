@@ -4,14 +4,14 @@
 //
 // Two classes of fix broke that. Fixes computed from line positions landed
 // inside scalars while the composer read a bare `\r` as content
-// (`YamlLint.fix("a: 1\r")` appended `...` to the value `1`). And fixes keyed
+// (`YamlLint.fixResult("a: 1\r")` appended `...` to the value `1`). And fixes keyed
 // on the lexer's tokens edited what the composer reads as scalar content or
 // structure: `colon-spacing` turned `- : 1` into `-: 1` and `- &x : 1` into `- &x: 1`, `hyphen-spacing`
 // re-parented the lines below a moved collection, `trailing-spaces` and
 // `empty-lines` deleted blank lines of a multi-line plain scalar, and
 // `comments-spacing` edited a `#` the composer folds into one.
 //
-// The rules' own checks are the first line. The second is in `fix` itself:
+// The rules' own checks are the first line. The second is in `fixResult` itself:
 // it composes its output again and withholds whichever fix changed what the
 // text composes to, so a case no rule foresaw still keeps its value. The
 // last block pins that backstop, on inputs the rules' checks let through.
@@ -22,8 +22,9 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import type { YamlLintFixReport, YamlRule } from "../src/index.js";
-import { Yaml, YamlEdit, YamlLint, YamlLintConfig, YamlLintDiagnostic } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlEdit from "../src/YamlEdit.js";
+import * as YamlLint from "../src/YamlLint.js";
 
 const CR = String.fromCodePoint(13);
 const LF = String.fromCodePoint(10);
@@ -35,12 +36,12 @@ const parsedValue = (text: string): string => {
 
 // Every built-in rule on with its default options: the default preset plus
 // the two document-marker rules it leaves off.
-const config = YamlLintConfig.make({
-	rules: { ...YamlLintConfig.default.rules, "document-start": "error", "document-end": "error" },
+const config = YamlLint.Config.make({
+	rules: { ...YamlLint.defaultConfig.rules, "document-start": "error", "document-end": "error" },
 });
 
 const fixed = (text: string): string => {
-	const result = YamlLint.fix(text, YamlLint.builtins, config);
+	const result = YamlLint.fixResult(text, YamlLint.builtins, config);
 	if (Result.isFailure(result)) throw new Error(`fix failed for ${JSON.stringify(text)}`);
 	return result.success;
 };
@@ -50,7 +51,7 @@ const assertKeepsValue = (text: string): void => {
 	assert.strictEqual(parsedValue(out), parsedValue(text), `${JSON.stringify(text)} -> ${JSON.stringify(out)}`);
 };
 
-describe("YamlLint.fix keeps the parsed value", () => {
+describe("YamlLint.fixResult keeps the parsed value", () => {
 	it("every built-in rule is enabled", () => {
 		const enabled = new Set(Object.keys(config.rules));
 		for (const rule of YamlLint.builtins) {
@@ -65,13 +66,13 @@ describe("YamlLint.fix keeps the parsed value", () => {
 
 	it("eof-newline counts a trailing bare CR as the final line break, as the composer does", () => {
 		const text = `a: 1${CR}b: 2${CR}`;
-		const result = YamlLint.fix(text, YamlLint.builtins, YamlLintConfig.default);
+		const result = YamlLint.fixResult(text, YamlLint.builtins, YamlLint.defaultConfig);
 		assert.isTrue(Result.isSuccess(result));
 		if (Result.isSuccess(result)) assert.strictEqual(result.success, text);
 	});
 
-	it("colon-spacing keeps `- :`, `a: :` and `*x :` apart", () => {
-		for (const text of ["- : 1\n", "a: : 1\n", "a: &x k\n*x : 1\n", ": :\n"]) assertKeepsValue(text);
+	it("colon-spacing keeps `- :`, `: :` and `*x :` apart", () => {
+		for (const text of ["- : 1\n", "? a\n: : 1\n", "a: &x k\n*x : 1\n"]) assertKeepsValue(text);
 	});
 
 	it("colon-spacing keeps the space after an anchor or tag on an empty key", () => {
@@ -98,7 +99,7 @@ describe("YamlLint.fix keeps the parsed value", () => {
 	});
 
 	it("hyphen-spacing keeps a multi-line collection's column and a folded hyphen", () => {
-		for (const text of ["-   a: 1\n    b: 2\n", "-   -\n    1\n", "b\n -  a\n"]) assertKeepsValue(text);
+		for (const text of ["-   a: 1\n    b: 2\n", "-   -\n     1\n", "b\n -  a\n"]) assertKeepsValue(text);
 	});
 
 	it("trailing-spaces keeps a blank line of a plain scalar between a bare CR and an LF", () => {
@@ -119,26 +120,26 @@ describe("YamlLint.fix keeps the parsed value", () => {
 	});
 });
 
-const reportOf = (text: string, rules: ReadonlyArray<YamlRule> = YamlLint.builtins): YamlLintFixReport => {
-	const result = YamlLint.fixReport(text, rules, config);
+const reportOf = (text: string, rules: ReadonlyArray<YamlLint.Rule> = YamlLint.builtins): YamlLint.FixReport => {
+	const result = YamlLint.fixReportResult(text, rules, config);
 	if (Result.isFailure(result)) throw new Error(`fix failed for ${JSON.stringify(text)}`);
 	return result.success;
 };
 
-const named = (diagnostic: YamlLintDiagnostic): string => `${diagnostic.rule}@${diagnostic.offset}`;
+const named = (diagnostic: YamlLint.Diagnostic): string => `${diagnostic.rule}@${diagnostic.offset}`;
 
-const withheldOf = (report: YamlLintFixReport): ReadonlyArray<string> =>
+const withheldOf = (report: YamlLint.FixReport): ReadonlyArray<string> =>
 	report.withheld.map((entry) => `${entry.reason} ${named(entry.diagnostic)}`);
 
 /** Every withheld fix is still a finding of `run`, on the input and on the fixed text. */
 const assertStillReported = (
 	text: string,
-	report: YamlLintFixReport,
-	rules: ReadonlyArray<YamlRule> = YamlLint.builtins,
+	report: YamlLint.FixReport,
+	rules: ReadonlyArray<YamlLint.Rule> = YamlLint.builtins,
 ): void => {
-	const found = new Set(YamlLint.run(text, rules, config).map(named));
+	const found = new Set(YamlLint.lint(text, rules, config).map(named));
 	for (const entry of report.withheld) assert.isTrue(found.has(named(entry.diagnostic)), named(entry.diagnostic));
-	const after = YamlLint.run(report.text, rules, config);
+	const after = YamlLint.lint(report.text, rules, config);
 	for (const entry of report.withheld) {
 		if (entry.reason !== "value-change") continue;
 		assert.isTrue(
@@ -148,16 +149,16 @@ const assertStillReported = (
 	}
 };
 
-describe("YamlLint.fix re-composes its output and withholds a fix that changes it", () => {
+describe("YamlLint.fixResult re-composes its output and withholds a fix that changes it", () => {
 	// A rule whose fix renames one scalar: a change of value by design.
-	const rename: YamlRule = {
+	const rename: YamlLint.Rule = {
 		id: "truthy",
 		check: (ctx) =>
 			ctx.tokens
 				.filter((token) => token.kind === "scalar" && token.text === "OLD")
 				.map(
 					(token) =>
-						new YamlLintDiagnostic({
+						new YamlLint.Diagnostic({
 							rule: "truthy",
 							severity: "error",
 							message: "OLD is not allowed",
@@ -165,19 +166,19 @@ describe("YamlLint.fix re-composes its output and withholds a fix that changes i
 							length: token.length,
 							line: token.line,
 							character: token.character,
-							fix: YamlEdit.make({ offset: token.offset, length: token.length, content: "NEW" }),
+							fix: YamlEdit.YamlEdit.make({ offset: token.offset, length: token.length, content: "NEW" }),
 						}),
 				),
 	};
 	const withRename = [...YamlLint.builtins.filter((rule) => rule.id !== "truthy"), rename];
 
 	// A rule whose fix leaves the text unparsable.
-	const unclose: YamlRule = {
+	const unclose: YamlLint.Rule = {
 		id: "truthy",
 		check: (ctx) =>
 			Array.from(rename.check(ctx, undefined), (d) => {
 				const { offset, length } = d;
-				return new YamlLintDiagnostic({ ...d, fix: YamlEdit.make({ offset, length, content: "[" }) });
+				return new YamlLint.Diagnostic({ ...d, fix: YamlEdit.YamlEdit.make({ offset, length, content: "[" }) });
 			}),
 	};
 	const withUnclose = [...YamlLint.builtins.filter((rule) => rule.id !== "truthy"), unclose];
@@ -189,7 +190,7 @@ describe("YamlLint.fix re-composes its output and withholds a fix that changes i
 		assert.deepStrictEqual(report.applied.map(named), ["document-start@0", "document-end@6"]);
 		assert.deepStrictEqual(withheldOf(report), ["value-change truthy@3", "overlap eof-newline@6"]);
 		assertStillReported(text, report, withRename);
-		assert.deepStrictEqual(YamlLint.fix(text, withRename, config), Result.succeed(report.text));
+		assert.deepStrictEqual(YamlLint.fixResult(text, withRename, config), Result.succeed(report.text));
 	});
 
 	it("applies the safe colon fix and withholds the one that breaks the parse", () => {
@@ -221,10 +222,10 @@ describe("YamlLint.fix re-composes its output and withholds a fix that changes i
 	});
 
 	it("compares anchors and tags, which the parsed value does not show", () => {
-		const retag: YamlRule = {
+		const retag: YamlLint.Rule = {
 			id: "truthy",
 			check: () => [
-				new YamlLintDiagnostic({
+				new YamlLint.Diagnostic({
 					rule: "truthy",
 					severity: "error",
 					message: "retag",
@@ -232,7 +233,7 @@ describe("YamlLint.fix re-composes its output and withholds a fix that changes i
 					length: 2,
 					line: 0,
 					character: 3,
-					fix: YamlEdit.make({ offset: 3, length: 2, content: "!u" }),
+					fix: YamlEdit.YamlEdit.make({ offset: 3, length: 2, content: "!u" }),
 				}),
 			],
 		};
@@ -241,14 +242,17 @@ describe("YamlLint.fix re-composes its output and withholds a fix that changes i
 			["a: !t b\n", "a: !u b\n"],
 			["a: &t b\n", "a: !u b\n"],
 		] as const) {
-			assert.strictEqual(YamlEdit.applyAll(text, [YamlEdit.make({ offset: 3, length: 2, content: "!u" })]), edited);
+			assert.strictEqual(
+				YamlEdit.applyAll(text, [YamlEdit.YamlEdit.make({ offset: 3, length: 2, content: "!u" })]),
+				edited,
+			);
 			const report = reportOf(text, rules);
 			assert.strictEqual(report.text, text);
 			assert.deepStrictEqual(withheldOf(report), ["value-change truthy@3"]);
 		}
 	});
 
-	it("guards an input Yaml.parseAll rejects but fix accepts: duplicate keys", () => {
+	it("guards an input Yaml.parseAll rejects but fixResult accepts: duplicate keys", () => {
 		const text = "a:   OLD\na:   2\n";
 		assert.strictEqual(parsedValue(text), "ERR");
 		const report = reportOf(text, withRename);

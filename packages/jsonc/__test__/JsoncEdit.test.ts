@@ -69,3 +69,74 @@ describe("JsoncEdit", () => {
 		});
 	});
 });
+
+/** One edit at a time from the end of the text, each on the text the last one gave: the slow way, and the rule. */
+const oneByOne = (text: string, edits: ReadonlyArray<JsoncEdit.JsoncEdit>): string => {
+	const sorted = [...edits].sort((a, b) => b.offset - a.offset);
+	for (const [i, lower] of sorted.slice(1).entries()) {
+		const upper = sorted[i] as JsoncEdit.JsoncEdit;
+		if (lower.offset + lower.length > upper.offset) return `overlap ${lower.offset} ${upper.offset}`;
+	}
+	return sorted.reduce(
+		(done, { offset, length, content }) => done.substring(0, offset) + content + done.substring(offset + length),
+		text,
+	);
+};
+
+describe("JsoncEdit.applyAll over every list of up to three edits of a short text", () => {
+	const TEXT = "abcd";
+	/** Every place in the text with every length up to two, also past its end. */
+	const PLACES = Array.from({ length: TEXT.length + 1 }, (_, offset) =>
+		[0, 1, 2].map((length) => ({ offset, length })),
+	).flat();
+	const editsOf = (places: ReadonlyArray<{ readonly offset: number; readonly length: number }>) =>
+		places.map((place, i) => JsoncEdit.JsoncEdit.make({ ...place, content: ["<1>", "", "<3>"][i] as string }));
+	const outcome = (edits: ReadonlyArray<JsoncEdit.JsoncEdit>): string => {
+		try {
+			return JsoncEdit.applyAll(TEXT, edits);
+		} catch (error) {
+			const [, lower, upper] = /overlapping edits at offsets (\d+) and (\d+) /.exec(String(error)) ?? [];
+			return `overlap ${lower} ${upper}`;
+		}
+	};
+
+	it("gives what one edit at a time gives, or refuses the same overlap", () => {
+		const lists = PLACES.flatMap((a) => [[a], ...PLACES.flatMap((b) => [[a, b], ...PLACES.map((c) => [a, b, c])])]);
+		assert.lengthOf(lists, 15 + 15 ** 2 + 15 ** 3);
+		for (const places of lists) {
+			const edits = editsOf(places);
+			assert.strictEqual(outcome(edits), oneByOne(TEXT, edits), JSON.stringify(edits));
+		}
+	});
+
+	it("writes edits at one offset with the last one given first", () => {
+		assert.strictEqual(
+			outcome(
+				editsOf([
+					{ offset: 2, length: 0 },
+					{ offset: 0, length: 1 },
+					{ offset: 2, length: 0 },
+				]),
+			),
+			"b<3><1>cd",
+		);
+		assert.strictEqual(
+			outcome(
+				editsOf([
+					{ offset: 2, length: 1 },
+					{ offset: 2, length: 0 },
+				]),
+			),
+			"ab<1>d",
+		);
+		assert.strictEqual(
+			outcome(
+				editsOf([
+					{ offset: 2, length: 0 },
+					{ offset: 2, length: 1 },
+				]),
+			),
+			"overlap 2 2",
+		);
+	});
+});

@@ -4,14 +4,15 @@
 // block/flow/document seams (placed here because this is the lowest seam
 // that uses them — everything above already imports this module).
 
-import type { ScalarStyle } from "../../YamlNode.js";
-import { YamlScalar } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
-import { isDocumentStartDash } from "../line-breaks.js";
+import { foldBlockLines } from "../fold-block-lines.js";
+import type { ScalarStyle } from "../node.js";
+import { YamlScalar } from "../node.js";
+import { trimWhite, trimWhiteEnd, trimWhiteStart } from "../white-space.js";
 import { registerAnchor } from "./anchors.js";
 import { rawCommentText } from "./comments.js";
 import type { ComposerState, NodeMeta } from "./state.js";
-import { emptyScalarOffset, lineCol, propertyProps } from "./state.js";
+import { emptyScalarOffset, indentColumn, propertyProps } from "./state.js";
 import { resolveTagHandle } from "./tags.js";
 
 // ---------------------------------------------------------------------------
@@ -49,7 +50,7 @@ function safeParseInt(value: string, radix: number): number | bigint {
  * with how the value was resolved.
  */
 export function classifyPlainNumeric(raw: string): "int" | "float" | null {
-	const t = raw.trim();
+	const t = trimWhite(raw);
 	if (OCT_RE.test(t) || HEX_RE.test(t) || INT_RE.test(t)) return "int";
 	if (INF_RE.test(t) || NAN_RE.test(t) || FLOAT_RE.test(t)) return "float";
 	return null;
@@ -71,6 +72,7 @@ function resolvePlainScalar(value: string): unknown {
 	return value;
 }
 
+/** The value of a scalar under `tag`, or its text when that is not of the tag's form as a whole. */
 function resolveTaggedScalar(rawValue: string, tag: string): unknown {
 	switch (tag) {
 		case "!!str":
@@ -80,15 +82,13 @@ function resolveTaggedScalar(rawValue: string, tag: string): unknown {
 		case "tag:yaml.org,2002:int": {
 			if (OCT_RE.test(rawValue)) return Number.parseInt(rawValue.slice(2), 8);
 			if (HEX_RE.test(rawValue)) return Number.parseInt(rawValue.slice(2), 16);
-			const n = Number.parseInt(rawValue, 10);
-			return Number.isNaN(n) ? rawValue : n;
+			return INT_RE.test(rawValue) ? Number.parseInt(rawValue, 10) : rawValue;
 		}
 		case "!!float":
 		case "tag:yaml.org,2002:float": {
 			if (INF_RE.test(rawValue)) return rawValue.startsWith("-") ? -Number.POSITIVE_INFINITY : Number.POSITIVE_INFINITY;
 			if (NAN_RE.test(rawValue)) return Number.NaN;
-			const n = Number.parseFloat(rawValue);
-			return Number.isNaN(n) ? rawValue : n;
+			return FLOAT_RE.test(rawValue) ? Number.parseFloat(rawValue) : rawValue;
 		}
 		case "!!bool":
 		case "tag:yaml.org,2002:bool": {
@@ -98,19 +98,40 @@ function resolveTaggedScalar(rawValue: string, tag: string): unknown {
 		}
 		case "!!null":
 		case "tag:yaml.org,2002:null":
-			return null;
+			return rawValue === "" || NULL_RE.test(rawValue) ? null : rawValue;
 		default:
 			return rawValue;
 	}
 }
 
-export function resolveScalar(rawValue: string, style: ScalarStyle, tag?: string, state?: ComposerState): unknown {
-	if (tag) {
-		const resolvedTag = state ? resolveTagHandle(tag, state) : tag;
-		return resolveTaggedScalar(rawValue, resolvedTag);
+/** The tags of the core schema whose scalars are never strings. */
+const TYPED_TAG = /^(?:!!|tag:yaml\.org,2002:)(int|float|bool|null)$/;
+
+/**
+ * The value of a scalar. Text that is not of the form its tag asks for is
+ * invalid content (YAML 1.2.2 section 3.3.3): the document keeps the text and
+ * records `InvalidTagValue`, and has no plain value.
+ */
+function resolveScalar(
+	rawValue: string,
+	style: ScalarStyle,
+	{ offset, length }: { readonly offset: number; readonly length: number },
+	tag: string | undefined,
+	state: ComposerState,
+): unknown {
+	if (!tag) return style === "plain" ? resolvePlainScalar(rawValue) : rawValue;
+	const resolvedTag = resolveTagHandle(tag, state);
+	const value = resolveTaggedScalar(rawValue, resolvedTag);
+	const type = typeof value === "string" ? TYPED_TAG.exec(resolvedTag)?.[1] : undefined;
+	if (type !== undefined) {
+		state.errors.push({
+			code: "InvalidTagValue",
+			message: `${rawValue === "" ? "An empty scalar" : JSON.stringify(rawValue)} is not a value of the tag !!${type}`,
+			offset,
+			length,
+		});
 	}
-	if (style !== "plain") return rawValue;
-	return resolvePlainScalar(rawValue);
+	return value;
 }
 
 // ---------------------------------------------------------------------------
@@ -122,6 +143,7 @@ export function getScalarStyle(node: CstNode): ScalarStyle {
 		const ch = node.source.trimStart()[0];
 		return ch === ">" ? "block-folded" : "block-literal";
 	}
+	if (node.continuation) return "plain";
 	const first = node.source[0];
 	if (first === "'") return "single-quoted";
 	if (first === '"') return "double-quoted";
@@ -179,8 +201,8 @@ function blockScalarHeaderComment(cst: CstNode): string | undefined {
 	return rawCommentText(header.slice(hash));
 }
 
-export function getScalarValue(node: CstNode, fullText?: string): string {
-	if (node.type === "block-scalar") return decodeBlockScalar(node.source, fullText, node.offset);
+export function getScalarValue(node: CstNode): string {
+	if (node.type === "block-scalar") return decodeBlockScalar(node.source, node.contentIndent);
 	const style = getScalarStyle(node);
 	if (style === "single-quoted") return decodeSingleQuoted(node.source);
 	if (style === "double-quoted") return decodeDoubleQuoted(node.source);
@@ -195,7 +217,7 @@ export function getScalarValue(node: CstNode, fullText?: string): string {
  * - Trailing whitespace before newlines trimmed
  */
 function decodePlainScalar(raw: string): string {
-	const trimmed = raw.trim();
+	const trimmed = trimWhite(raw);
 	if (!trimmed.includes("\n")) return trimmed;
 	return foldFlowLines(trimmed);
 }
@@ -357,43 +379,43 @@ export function foldFlowLines(text: string): string {
 	// the first line's `[ \t]` trim, so `'a\r\n'` decoded to `"a\r "`.
 	const lines = text.split(/\r?\n/);
 	let result = "";
+	// Whether `result` ends with a break. Reading its last character back would copy it whole for each line.
+	let endsWithBreak = false;
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i] ?? "";
 		if (i === 0) {
 			// First line: trim trailing whitespace only
-			result += line.replace(/[ \t]+$/, "");
+			result += trimWhiteEnd(line);
 			continue;
 		}
 		// Continuation line: trim leading whitespace (indentation)
 		// Trim trailing whitespace only on non-last lines (before a line break)
 		const isLast = i === lines.length - 1;
-		const trimmed = isLast ? line.trimStart() : line.trim();
+		const trimmed = isLast ? trimWhiteStart(line) : trimWhite(line);
 		if (trimmed === "") {
 			if (isLast) {
 				// Last line empty after trimming indentation — just the closing
 				// delimiter's line; fold the preceding newline to a space if no
 				// empty lines came before it, otherwise drop silently.
-				if (result.length === 0 || result[result.length - 1] !== "\n") {
-					result += " ";
-				}
+				if (!endsWithBreak) result += " ";
 			} else {
 				// Empty line → newline
 				result += "\n";
+				endsWithBreak = true;
 			}
 		} else {
 			// Non-empty continuation line: fold (previous non-empty → space → this)
 			// But if the last char of result is already \n (from empty lines), don't add space
-			if (result.length > 0 && result[result.length - 1] !== "\n") {
-				result += " ";
-			}
+			if (!endsWithBreak) result += " ";
 			result += trimmed;
+			endsWithBreak = false;
 		}
 	}
 	return result;
 }
 
 /**
- * Collect a multi-line plain scalar key from consecutive CST children.
+ * Collect a multi-line plain scalar key of a flow collection from consecutive CST children.
  * Like `collectMultilinePlainScalar`, but for keys: collects plain scalars
  * up until the `:` value separator, merging them with flow line folding.
  * Returns the folded key text and the index after the last consumed child.
@@ -404,16 +426,18 @@ export function collectMultilineKey(
 ): { value: string; nextIdx: number } {
 	const first = children[startIdx];
 	if (first?.type !== "flow-scalar") {
-		return { value: first?.source.trim() ?? "", nextIdx: startIdx + 1 };
+		return { value: trimWhite(first?.source ?? ""), nextIdx: startIdx + 1 };
 	}
 
-	const parts: string[] = [first.source.trim()];
+	const parts: string[] = [trimWhite(first.source)];
 	let idx = startIdx + 1;
+	let breaks = 0;
 
 	while (idx < children.length) {
 		const child = children[idx];
 		if (!child) break;
 
+		if (child.type === "newline") breaks++;
 		if (child.type === "newline" || (child.type === "whitespace" && child.source.trim() === "")) {
 			idx++;
 			continue;
@@ -421,7 +445,10 @@ export function collectMultilineKey(
 		// Stop at the value separator or comma (segment boundary)
 		if (child.type === "whitespace" && (child.source === ":" || child.source === ",")) break;
 		if (child.type === "flow-scalar" && getScalarStyle(child) === "plain") {
-			parts.push(child.source.trim());
+			// The first break ends the line above; each one after it is a blank line.
+			for (; breaks > 1; breaks--) parts.push("");
+			breaks = 0;
+			parts.push(trimWhite(child.source));
 			idx++;
 			continue;
 		}
@@ -437,42 +464,6 @@ export function collectMultilineKey(
 }
 
 /**
- * Extract the trimmed content of the line at `offset` in `text`.
- * Returns the trimmed text and the offset of the next line (or EOF).
- */
-function extractLineContent(text: string, offset: number): { lineText: string; lineEndOffset: number } {
-	// Find start of line
-	let lineStart = offset;
-	while (lineStart > 0 && text[lineStart - 1] !== "\n") {
-		lineStart--;
-	}
-	// Find end of line
-	let lineEnd = offset;
-	while (lineEnd < text.length && text[lineEnd] !== "\n" && text[lineEnd] !== "\r") {
-		lineEnd++;
-	}
-	return { lineText: text.slice(lineStart, lineEnd).trim(), lineEndOffset: lineEnd };
-}
-
-/**
- * Skip all children whose offset falls on the same line as `lineOffset`.
- * Returns the index of the first child that is past the line end.
- */
-function skipChildrenOnLine(children: readonly CstNode[], startIdx: number, lineEndOffset: number): number {
-	let idx = startIdx;
-	while (idx < children.length) {
-		const c = children[idx];
-		if (!c) break;
-		// Children that start at or before the line end belong to this line.
-		// But newlines at the line end separate lines — stop before the newline.
-		if (c.type === "newline" && c.offset >= lineEndOffset) break;
-		if (c.offset > lineEndOffset) break;
-		idx++;
-	}
-	return idx;
-}
-
-/**
  * Collect a multi-line plain scalar from consecutive CST children.
  * Starting from a plain flow-scalar at `startIdx`, look ahead through
  * newlines and whitespace for more plain flow-scalars that continue the
@@ -481,13 +472,8 @@ function skipChildrenOnLine(children: readonly CstNode[], startIdx: number, line
  *
  * A continuation scalar must:
  * - Be a plain flow-scalar (not quoted)
- * - NOT be followed by a value-sep (`:`) — that makes it a mapping key
+ * - NOT be followed by a value-sep (`:`) on its line — that makes it a mapping key
  * - Be separated from the previous scalar only by newlines/whitespace
- *
- * When the lexer mis-tokenizes continuation line content as anchors, tags,
- * aliases, directives, or block-seq entries, this function detects such
- * lines and extracts the raw source text as continuation parts (3MYT, FBC9,
- * XLQ9, AB8U).
  *
  * `endOffset` is the source end of the last consumed fragment, so callers
  * can span the composed scalar node across the whole folded value (the
@@ -502,7 +488,7 @@ export function collectMultilinePlainScalar(
 	const first = children[startIdx];
 	if (first?.type !== "flow-scalar") {
 		return {
-			value: first?.source.trim() ?? "",
+			value: trimWhite(first?.source ?? ""),
 			nextIdx: startIdx + 1,
 			partsCount: 1,
 			endOffset: first === undefined ? 0 : first.offset + first.length,
@@ -520,12 +506,10 @@ export function collectMultilinePlainScalar(
 		};
 	}
 
-	const parts: string[] = [first.source.trim()];
+	const parts: string[] = [trimWhite(first.source)];
 	let endOffset = first.offset + first.length;
 	let emptyLines = 0;
 	let idx = startIdx + 1;
-	// Track whether we've seen a newline since the last content (for continuation detection)
-	let sawNewline = false;
 
 	while (idx < children.length) {
 		const child = children[idx];
@@ -533,13 +517,12 @@ export function collectMultilinePlainScalar(
 
 		if (child.type === "newline") {
 			emptyLines++;
-			sawNewline = true;
 			idx++;
 			continue;
 		}
 		if (child.type === "whitespace") {
-			// Block structure indicators terminate plain scalar continuation
-			if (child.source === ":" || child.source === "?" || child.source === "-") break;
+			// Any indicator (`:`, `?`, `-`, `,`) ends the scalar
+			if (child.source.trim() !== "") break;
 			idx++;
 			continue;
 		}
@@ -548,8 +531,8 @@ export function collectMultilinePlainScalar(
 			break;
 		}
 		if (child.type === "flow-scalar" && getScalarStyle(child) === "plain") {
-			// Check if this scalar is followed by `:` — if so, it's a key, stop
-			if (hasValueSepAfterInList(children, idx + 1)) break;
+			// With a `:` on its line this scalar is a key. A `:` on a later line opens an entry with an empty key.
+			if (isKeyOnItsLine(children, idx)) break;
 			// Also stop if scalar is followed by a block-map (it's the first
 			// key of a nested mapping — i.e., an implicit key, not a value
 			// continuation). EW3V: `k1: v1\n k2: v2` — k2 is a key, don't merge.
@@ -559,7 +542,7 @@ export function collectMultilinePlainScalar(
 			// This prevents merging e.g. "bar" (col 2) with "invalid" (col 0)
 			// when the block mapping key is at col 0.
 			if (minContinuationColumn !== undefined && sourceText) {
-				const childColumn = lineCol(sourceText, child.offset).column;
+				const childColumn = indentColumn(sourceText, child.offset);
 				if (childColumn < minContinuationColumn) break;
 			}
 
@@ -571,58 +554,11 @@ export function collectMultilinePlainScalar(
 					parts.push("");
 				}
 			}
-			parts.push(child.source.trim());
+			parts.push(trimWhite(child.source));
 			endOffset = child.offset + child.length;
 			emptyLines = 0;
-			sawNewline = false;
 			idx++;
 			continue;
-		}
-
-		// Non-scalar node (anchor, tag, alias, directive, block-seq, etc.)
-		// On a continuation line, these may be mis-tokenized plain scalar text.
-		// Check if the raw source line is indented (indicating continuation).
-		// Directive nodes (e.g., %YAML 1.2) inside document content are always
-		// continuations since real directives only appear before `---` (XLQ9).
-		// Exclude flow-scalar and block-scalar nodes — the lexer correctly
-		// identifies these (e.g., quoted scalars like '' should not be merged
-		// as plain scalar continuation text).
-		if (sawNewline && sourceText && child.type !== "flow-scalar" && child.type !== "block-scalar") {
-			const childCol = lineCol(sourceText, child.offset).column;
-			const isDirectiveContinuation = child.type === "directive";
-			// Apply minContinuationColumn check for non-directive nodes — when
-			// the caller specifies an implicit-mapping continuation indent,
-			// nodes shallower than that aren't continuations and shouldn't
-			// be absorbed (ZVH3: `key: value\n - item1` — the nested block-seq
-			// at col 1 isn't a continuation of the value at col 7+).
-			if (minContinuationColumn !== undefined && !isDirectiveContinuation && childCol < minContinuationColumn) {
-				break;
-			}
-			// Continuation lines must be indented (column > 0), or be directives
-			if (childCol > 0 || isDirectiveContinuation) {
-				const { lineText, lineEndOffset } = extractLineContent(sourceText, child.offset);
-				if (lineText.length > 0) {
-					// Merge empty lines
-					if (emptyLines > 1) {
-						for (let e = 0; e < emptyLines - 1; e++) {
-							parts.push("");
-						}
-					}
-					parts.push(lineText);
-					// The span end is the last non-whitespace character of the
-					// absorbed line, not the raw line end.
-					let contentEnd = lineEndOffset;
-					while (contentEnd > 0 && (sourceText[contentEnd - 1] === " " || sourceText[contentEnd - 1] === "\t")) {
-						contentEnd--;
-					}
-					endOffset = contentEnd;
-					emptyLines = 0;
-					sawNewline = false;
-					// Skip all children on this line
-					idx = skipChildrenOnLine(children, idx, lineEndOffset);
-					continue;
-				}
-			}
 		}
 
 		// Any other node type — stop merging
@@ -672,11 +608,22 @@ export function hasValueSepAfterInList(children: readonly CstNode[], startIdx: n
 	return findValueSepOffset(children, startIdx) >= 0;
 }
 
+/** Whether the scalar at `idx` has a `:` behind it on its own line, which makes it an implicit key. */
+export function isKeyOnItsLine(children: readonly CstNode[], idx: number): boolean {
+	for (let j = idx + 1; j < children.length; j++) {
+		const c = children[j];
+		if (c?.type !== "whitespace") return false;
+		if (c.source.trim() !== "") return c.source === ":";
+	}
+	return false;
+}
+
 /**
  * Check if the next non-trivia child is a block-map (indicating that the
  * preceding scalar is the first key of a nested implicit mapping). Returns
- * false if a sibling `:` value-sep is encountered first, since that means
- * the scalar is a key at the current level (not a nested mapping start).
+ * false if an indicator comes first: with a `:` the scalar is a key at the
+ * current level, and a `-` or a `?` opens another entry, which the mapping
+ * belongs to.
  */
 export function hasBlockMapAfterInList(children: readonly CstNode[], startIdx: number): boolean {
 	for (let j = startIdx; j < children.length; j++) {
@@ -684,7 +631,7 @@ export function hasBlockMapAfterInList(children: readonly CstNode[], startIdx: n
 		if (!c) continue;
 		if (c.type === "newline" || c.type === "comment") continue;
 		if (c.type === "whitespace") {
-			if (c.source === ":") return false;
+			if (c.source.trim() !== "") return false;
 			continue;
 		}
 		return c.type === "block-map";
@@ -700,6 +647,7 @@ export function findValueSepOffset(children: readonly CstNode[], startIdx: numbe
 		if (c.type === "newline" || c.type === "comment") continue;
 		if (c.type === "whitespace") {
 			if (c.source === ":") return c.offset;
+			if (c.source.trim() !== "") return -1;
 			continue;
 		}
 		return -1;
@@ -737,34 +685,42 @@ export function blockMapStartsWithValueSep(blockMap: CstNode): boolean {
 	return false;
 }
 
+// Single-entry memo of the last run of plain scalars walked: every scalar of a
+// run asks the question, and each answer is the answer for the rest of the run.
+let run = { children: [] as readonly CstNode[], from: 0, to: 0, sep: false };
+
 /**
  * Like `hasValueSepAfterInList`, but also skips over plain flow-scalars
  * that appear after a newline. Used to detect multi-line keys:
  * `multi\n  line: value` where `:` comes after continuation plain scalars.
  * Only allows skipping plain scalars that were preceded by a newline,
  * preventing false matches across comma-delimited entries on the same line.
+ * Any other indicator (`,`, `?`, `-`) starts something new and ends the search.
  */
 export function hasValueSepThroughPlainScalars(children: readonly CstNode[], startIdx: number): boolean {
 	let sawNewline = false;
-	for (let j = startIdx; j < children.length; j++) {
+	let from = -1;
+	let sep = false;
+	let j = startIdx;
+	for (; j < children.length; j++) {
 		const c = children[j];
-		if (!c) continue;
+		if (c === undefined || c.type === "comment") continue;
 		if (c.type === "newline") {
 			sawNewline = true;
 			continue;
 		}
-		if (c.type === "comment") continue;
 		if (c.type === "whitespace") {
-			if (c.source === ":") return true;
-			// Commas delimit segments — stop looking across them
-			if (c.source === ",") return false;
-			continue;
+			if (c.source.trim() === "") continue;
+			sep = c.source === ":";
+			break;
 		}
 		// Only skip plain scalars on continuation lines (after a newline)
-		if (sawNewline && c.type === "flow-scalar" && getScalarStyle(c) === "plain") continue;
-		return false;
+		if (!sawNewline || c.type !== "flow-scalar" || getScalarStyle(c) !== "plain") break;
+		if (run.children === children && run.from <= j && j < run.to) return run.sep;
+		if (from < 0) from = j;
 	}
-	return false;
+	if (from >= 0) run = { children, from, to: j, sep };
+	return sep;
 }
 
 /** Find the next non-trivia CST child in a list, returning the node and its index. */
@@ -827,83 +783,10 @@ export function hasValueSepAfter(children: readonly CstNode[], startIdx: number)
 // ---------------------------------------------------------------------------
 
 /**
- * Scan backward in the full document text from a block scalar indicator's
- * position to find the parent context indentation level n. This handles:
- * - Same-line ":" (mapping value): n = key's column indent
- * - Same-line "-" (seq entry): n = column of "-"
- * - Own-line (preceded by newline, tag, anchor): scan further back across
- *   lines to find the ":" or "-" that introduced this value
+ * The value of a block scalar from its raw source. `contentIndent` is the
+ * column its body starts at, which the lexer found; without one it has no body.
  */
-function findParentIndent(fullText: string, indicatorOffset: number): number {
-	let scanBack = indicatorOffset - 1;
-	// Skip whitespace on the same line
-	while (scanBack >= 0 && (fullText[scanBack] === " " || fullText[scanBack] === "\t")) {
-		scanBack--;
-	}
-	// If we hit ":" or "-" on the same line, handle directly
-	if (scanBack >= 0 && fullText[scanBack] === ":") {
-		return findKeyIndent(fullText, scanBack);
-	}
-	if (scanBack >= 0 && fullText[scanBack] === "-") {
-		return isDocumentStartDash(fullText, scanBack) ? 0 : findColOnLine(fullText, scanBack);
-	}
-	// Block scalar is on its own line (after tag, anchor, or newline).
-	// Scan backward across lines to find the ":" or "-" that introduces
-	// this block scalar as a value.
-	while (scanBack >= 0) {
-		const ch = fullText[scanBack];
-		if (ch === ":") {
-			return findKeyIndent(fullText, scanBack);
-		}
-		if (ch === "-") {
-			// Check if this is a seq entry indicator (followed by space/newline)
-			const afterDash = scanBack + 1;
-			if (
-				afterDash >= fullText.length ||
-				fullText[afterDash] === " " ||
-				fullText[afterDash] === "\t" ||
-				fullText[afterDash] === "\n" ||
-				fullText[afterDash] === "\r"
-			) {
-				return isDocumentStartDash(fullText, scanBack) ? 0 : findColOnLine(fullText, scanBack);
-			}
-		}
-		scanBack--;
-	}
-	return 0;
-}
-
-/** Find the column of a character on its line. */
-function findColOnLine(text: string, pos: number): number {
-	let lineStart = pos;
-	while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
-		lineStart--;
-	}
-	return pos - lineStart;
-}
-
-/** Find the key indentation for a mapping ":" at the given position. */
-function findKeyIndent(text: string, colonPos: number): number {
-	let lineStart = colonPos;
-	while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
-		lineStart--;
-	}
-	let spaces = 0;
-	while (lineStart + spaces < text.length && text[lineStart + spaces] === " ") {
-		spaces++;
-	}
-	// If the first non-space char is "-" followed by space (compact sequence),
-	// the key starts after "- "
-	if (lineStart + spaces < text.length && text[lineStart + spaces] === "-") {
-		const afterDash = lineStart + spaces + 1;
-		if (afterDash < text.length && (text[afterDash] === " " || text[afterDash] === "\t")) {
-			return spaces + 2;
-		}
-	}
-	return spaces;
-}
-
-function decodeBlockScalar(raw: string, fullText?: string, nodeOffset?: number): string {
+function decodeBlockScalar(raw: string, contentIndent: number | undefined): string {
 	const firstChar = raw.trimStart()[0];
 	const isFolded = firstChar === ">";
 	let i = raw.indexOf(firstChar === ">" ? ">" : "|");
@@ -911,7 +794,6 @@ function decodeBlockScalar(raw: string, fullText?: string, nodeOffset?: number):
 	i++;
 
 	let chomp: "clip" | "strip" | "keep" = "clip";
-	let explicitIndent = 0;
 
 	for (let hc = 0; hc < 2 && i < raw.length && raw[i] !== "\n" && raw[i] !== "\r"; hc++) {
 		const ch = raw[i];
@@ -922,7 +804,6 @@ function decodeBlockScalar(raw: string, fullText?: string, nodeOffset?: number):
 			chomp = "keep";
 			i++;
 		} else if (ch !== undefined && ch >= "1" && ch <= "9") {
-			explicitIndent = Number.parseInt(ch, 10);
 			i++;
 		} else {
 			break;
@@ -935,46 +816,7 @@ function decodeBlockScalar(raw: string, fullText?: string, nodeOffset?: number):
 		else i++;
 	}
 
-	// When an explicit indentation indicator is present (e.g., |2), the digit
-	// specifies additional spaces relative to the parent block indent n
-	// (YAML 1.2 §8.1.1.1). The raw CST source includes the full absolute
-	// indentation, so we need contentIndent = n + m. We compute n by scanning
-	// backward in the full text to find the parent context, using the same
-	// logic as the lexer's scanBlockScalar. When fullText/nodeOffset are not
-	// available, fall back to the explicit digit alone (works for top-level).
-	let contentIndent = explicitIndent;
-	let foundContent = explicitIndent > 0;
-	if (explicitIndent > 0 && fullText !== undefined && nodeOffset !== undefined) {
-		// Determine parent indent by scanning backward from the block scalar
-		// indicator in the full text, mirroring the lexer's approach.
-		// Scan backward past whitespace, newlines, tags, anchors, and comments
-		// to find the ":" or "-" that introduces this block scalar value.
-		const parentIndent = findParentIndent(fullText, nodeOffset);
-		contentIndent = parentIndent + explicitIndent;
-		foundContent = true;
-	} else if (contentIndent === 0) {
-		// Auto-detect from first non-empty line
-		let scanAhead = i;
-		while (scanAhead < raw.length) {
-			let spaces = 0;
-			while (scanAhead < raw.length && raw[scanAhead] === " ") {
-				spaces++;
-				scanAhead++;
-			}
-			if (scanAhead >= raw.length || raw[scanAhead] === "\n" || raw[scanAhead] === "\r") {
-				if (scanAhead < raw.length) {
-					scanAhead++;
-					if (raw[scanAhead - 1] === "\r" && scanAhead < raw.length && raw[scanAhead] === "\n") scanAhead++;
-				}
-				continue;
-			}
-			contentIndent = spaces;
-			foundContent = true;
-			break;
-		}
-	}
-
-	if (!foundContent) {
+	if (contentIndent === undefined) {
 		if (chomp === "keep") {
 			// Count all trailing empty/whitespace-only lines after the header
 			let count = 0;
@@ -1049,41 +891,8 @@ function decodeBlockScalar(raw: string, fullText?: string, nodeOffset?: number):
 
 	let value: string;
 	if (isFolded) {
-		let result = "";
-		let prevMoreIndented = false;
-		let hadContent = false;
-		for (let li = 0; li < lines.length; li++) {
-			const ln = lines[li] ?? "";
-			const isMoreIndented = ln.length > 0 && (ln[0] === " " || ln[0] === "\t");
-			if (ln === "") {
-				// Empty line — preserved as newline
-				result += "\n";
-				// Don't reset prevMoreIndented — we need to track last content line type
-			} else if (!hadContent) {
-				// First content line
-				result += ln;
-				prevMoreIndented = isMoreIndented;
-				hadContent = true;
-			} else {
-				const lastChar = result[result.length - 1];
-				if (lastChar === "\n") {
-					// After empty line(s): if transition involves more-indented,
-					// add extra newline for the preserved line break
-					if (isMoreIndented || prevMoreIndented) {
-						result += `\n${ln}`;
-					} else {
-						result += ln;
-					}
-				} else if (isMoreIndented || prevMoreIndented) {
-					// Transition to/from more-indented: preserve newline
-					result += `\n${ln}`;
-				} else {
-					// Normal folding: adjacent base-indent lines fold to space
-					result += ` ${ln}`;
-				}
-				prevMoreIndented = isMoreIndented;
-			}
-		}
+		let result = foldBlockLines(lines);
+		const hadContent = lines.some((line) => line !== "");
 		// The break terminating the last CONTENT line exists only when there
 		// was content; a body of nothing but empty lines contributes exactly
 		// one break per empty line under keep (and nothing under clip — the
@@ -1175,13 +984,15 @@ function validateBlockScalarLeadingEmpties(cst: CstNode, state: ComposerState): 
 
 export function makeScalar(cst: CstNode, state: ComposerState, meta?: NodeMeta): YamlScalar {
 	const style = getScalarStyle(cst);
-	if (style === "block-literal" || style === "block-folded") {
+	if ((style === "block-literal" || style === "block-folded") && getBlockIndent(cst) === undefined) {
 		// 5LLU, S98Z, W9L4: leading empty lines in a block scalar must not be
-		// indented beyond the first content line's indent.
+		// indented beyond the first content line's indent. An explicit indicator
+		// sets the indent itself, and a longer line of spaces is content.
 		validateBlockScalarLeadingEmpties(cst, state);
 	}
-	const rawValue = getScalarValue(cst, state.text);
-	const value = resolveScalar(rawValue, style, meta?.tag, state);
+	const rawValue = getScalarValue(cst);
+	if (style === "plain") validatePlainStart(rawValue, cst.offset, state);
+	const value = resolveScalar(rawValue, style, cst, meta?.tag, state);
 	const chomp = getBlockChomp(cst);
 	const blockIndent = getBlockIndent(cst);
 	// A block scalar's header-line comment (`| # c`) lives inside the
@@ -1212,22 +1023,84 @@ export function makeScalar(cst: CstNode, state: ComposerState, meta?: NodeMeta):
 }
 
 /**
+ * A plain scalar does not start with an indicator (YAML 1.2.2 production 126,
+ * and 22 for `@` and the backtick). A `-` or a `?` may start one in front of
+ * a character that belongs to a plain scalar in the same place. The lexer
+ * gives the other indicators a token of their own.
+ */
+function validatePlainStart(source: string, offset: number, state: ComposerState): void {
+	const first = source[0];
+	if (first === undefined) return;
+	const alone = (source === "-" || source === "?") && state.text[offset + 1] !== ":";
+	if (!"@`%|>".includes(first) && !alone && !/^[-?][ \t\r\n]/.test(source)) return;
+	state.errors.push({
+		code: "UnexpectedToken",
+		message: `A plain scalar cannot start with ${JSON.stringify(first)} here`,
+		offset,
+		length: 1,
+	});
+}
+
+/**
+ * QB6E: the further lines of a flow scalar are deeper than the block entry it
+ * stands in, by spaces. A blank one may have fewer, and then no tab behind them
+ * (YAML 1.2.2 production 70).
+ */
+export function validateScalarLines(
+	scalar: { readonly offset: number; readonly length: number },
+	state: ComposerState,
+	parentColumn: number,
+): void {
+	if (parentColumn < 0) return;
+	const source = state.text.slice(scalar.offset, scalar.offset + scalar.length);
+	for (let at = source.indexOf("\n") + 1; at > 0; at = source.indexOf("\n", at) + 1) {
+		let i = at;
+		while (source[i] === " ") i++;
+		if (i - at > parentColumn || source[i] === "\n" || source[i] === "\r") continue;
+		state.errors.push({
+			code: "InvalidIndentation",
+			message: "A further line of a scalar must be indented past the parent block",
+			offset: scalar.offset + i,
+			length: 1,
+		});
+		return;
+	}
+}
+
+/** Build a plain scalar from `source`, its text folded to one line, and register its anchor. */
+export function makePlainScalar(
+	source: string,
+	offset: number,
+	length: number,
+	state: ComposerState,
+	meta: NodeMeta,
+): YamlScalar {
+	validatePlainStart(source, offset, state);
+	const value = resolveScalar(source, "plain", { offset, length }, meta.tag, state);
+	const scalar = new YamlScalar({
+		value,
+		style: "plain" as ScalarStyle,
+		offset,
+		length,
+		...propertyProps(meta),
+		...(shouldPreserveRaw(source, value) ? { raw: source } : {}),
+	});
+	if (meta.anchor) registerAnchor(scalar, meta.anchor, state, offset);
+	return scalar;
+}
+
+/**
  * Build the empty scalar that pending properties with no content stand for
  * (`a: !!null`, `- &x`), and register its anchor. Per the span ruling it is
  * zero-length and sits immediately after its last property token, so it
  * stays on the properties' line rather than borrowing the next token's
  * offset; `fallbackOffset` is used only when the meta carries no property
- * span. `value` defaults to the tag-resolved empty string (`!!str` → `""`,
- * untagged → `null`).
+ * span. The value is the tag-resolved empty string (`!!str` → `""`, untagged
+ * → `null`).
  */
-export function makeEmptyScalar(
-	meta: NodeMeta,
-	fallbackOffset: number,
-	state: ComposerState,
-	value: unknown = resolveScalar("", "plain", meta.tag, state),
-): YamlScalar {
+export function makeEmptyScalar(meta: NodeMeta, fallbackOffset: number, state: ComposerState): YamlScalar {
 	const scalar = new YamlScalar({
-		value,
+		value: resolveScalar("", "plain", meta.tagRange ?? { offset: fallbackOffset, length: 0 }, meta.tag, state),
 		style: "plain" as ScalarStyle,
 		offset: emptyScalarOffset(meta, fallbackOffset),
 		length: 0,
@@ -1247,7 +1120,7 @@ export function makeEmptyScalar(
  * variants like `.INF` or `.NaN` should normalize on round-trip rather than
  * preserve.
  */
-export function shouldPreserveRaw(rawValue: string, value: unknown): boolean {
+function shouldPreserveRaw(rawValue: string, value: unknown): boolean {
 	if (typeof value === "number") {
 		if (Number.isNaN(value) || !Number.isFinite(value)) return false;
 		return rawValue !== String(value);

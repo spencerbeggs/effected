@@ -1,0 +1,15 @@
+---
+id: "0183"
+title: "yaml: the comment behind the closing bracket of a flow collection of several lines stays there"
+kind: behaviour
+shows: behavioural
+applies:
+  "@effected/yaml": ">=0.37.0"
+  "@effected/pnpm": ">=0.12.0"
+detect: ["(^|[^A-Za-z0-9_])YamlFormat([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlDocument([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])PnpmWorkspaceFile([^A-Za-z0-9_]|$)"]
+exclude: ["*.md"]
+---
+
+- `YamlFormat.format`, `YamlFormat.modify` and `YamlDocument.stringify` keep it behind the bracket: `- [1,` with `2] # c` below comes back as `- [1, 2] # c`. They moved the comment inside the brackets, above the closing one. In a list they also wrote it a second time behind the opening bracket, once more with every pass, and in a collection inside another flow collection they wrote the comments and the brackets on one line, which is no YAML.
+- The node of such a collection has a field for it, `commentAfter`. Its `comment` is the comment above the closing bracket, and held both before. A flow collection on one line has the comment behind it in `comment`, as before. On a collection in block style, `commentAfter` is written below the last entry.
+- The search finds the code that uses `YamlFormat`, `YamlDocument` or `PnpmWorkspaceFile`. Where code reads `comment` from a `YamlMap` or a `YamlSeq` in flow style, read `commentAfter` too. Update a snapshot that holds such a comment.

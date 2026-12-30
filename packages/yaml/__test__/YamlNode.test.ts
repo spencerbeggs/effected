@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Option } from "effect";
-import { Yaml, YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlNode from "../src/YamlNode.js";
 
 const scalar = (value: unknown, offset: number, length: number) =>
-	YamlScalar.make({ value, style: "plain", offset, length });
+	YamlNode.YamlScalar.make({ value, style: "plain", offset, length });
 
 /**
  * host: localhost
@@ -15,11 +16,11 @@ const tree = () => {
 	const host = scalar("localhost", 6, 9);
 	const p0 = scalar(8080, 27, 4);
 	const p1 = scalar(8443, 36, 4);
-	const ports = YamlSeq.make({ items: [p0, p1], style: "block", offset: 25, length: 15 });
-	return YamlMap.make({
+	const ports = YamlNode.YamlSeq.make({ items: [p0, p1], style: "block", offset: 25, length: 15 });
+	return YamlNode.YamlMap.make({
 		items: [
-			YamlPair.make({ key: scalar("host", 0, 4), value: host }),
-			YamlPair.make({ key: scalar("ports", 16, 5), value: ports }),
+			YamlNode.YamlPair.make({ key: scalar("host", 0, 4), value: host }),
+			YamlNode.YamlPair.make({ key: scalar("ports", 16, 5), value: ports }),
 		],
 		style: "block",
 		offset: 0,
@@ -44,7 +45,7 @@ describe("YamlNode", () => {
 			const root = tree();
 			const port = root.find(["ports", 1]);
 			assert.isTrue(Option.isSome(port));
-			assert.strictEqual((Option.getOrThrow(port) as YamlScalar).value, 8443);
+			assert.strictEqual((Option.getOrThrow(port) as YamlNode.YamlScalar).value, 8443);
 		});
 
 		it("returns none for unresolvable segments and wrong container kinds", () => {
@@ -64,7 +65,7 @@ describe("YamlNode", () => {
 		it("finds the deepest node covering the offset with half-open spans", () => {
 			const root = tree();
 			const atHost = root.findAtOffset(7);
-			assert.strictEqual((Option.getOrThrow(atHost) as YamlScalar).value, "localhost");
+			assert.strictEqual((Option.getOrThrow(atHost) as YamlNode.YamlScalar).value, "localhost");
 			// End offset is exclusive: offset 40 is outside the root span [0, 40).
 			assert.isTrue(Option.isNone(root.findAtOffset(40)));
 		});
@@ -94,11 +95,14 @@ describe("YamlNode", () => {
 		});
 
 		it("resolves aliases through the anchor map with incremental registration", () => {
-			const anchored = YamlScalar.make({ value: 1, style: "plain", anchor: "x", offset: 6, length: 1 });
-			const map = YamlMap.make({
+			const anchored = YamlNode.YamlScalar.make({ value: 1, style: "plain", anchor: "x", offset: 6, length: 1 });
+			const map = YamlNode.YamlMap.make({
 				items: [
-					YamlPair.make({ key: scalar("base", 0, 4), value: anchored }),
-					YamlPair.make({ key: scalar("ref", 9, 3), value: YamlAlias.make({ name: "x", offset: 14, length: 2 }) }),
+					YamlNode.YamlPair.make({ key: scalar("base", 0, 4), value: anchored }),
+					YamlNode.YamlPair.make({
+						key: scalar("ref", 9, 3),
+						value: YamlNode.YamlAlias.make({ name: "x", offset: 14, length: 2 }),
+					}),
 				],
 				style: "block",
 				offset: 0,
@@ -110,8 +114,8 @@ describe("YamlNode", () => {
 		});
 
 		it("builds __proto__ keys as own data properties", () => {
-			const map = YamlMap.make({
-				items: [YamlPair.make({ key: scalar("__proto__", 0, 9), value: scalar("v", 11, 1) })],
+			const map = YamlNode.YamlMap.make({
+				items: [YamlNode.YamlPair.make({ key: scalar("__proto__", 0, 9), value: scalar("v", 11, 1) })],
 				style: "block",
 				offset: 0,
 				length: 12,
@@ -130,5 +134,21 @@ describe("YamlNode", () => {
 				assert.deepStrictEqual(value, { server: { host: "localhost", ports: [8080] } });
 			}),
 		);
+	});
+});
+
+describe("toValue on a tree built by hand", () => {
+	it("reads one alias at two places as what its name stands for at each", () => {
+		const at = { offset: 0, length: 0, style: "plain" } as const;
+		const alias = YamlNode.YamlAlias.make({ name: "x", offset: 0, length: 0 });
+		const anchored = (value: string) => YamlNode.YamlScalar.make({ ...at, value, anchor: "x" });
+		const first = anchored("a");
+		const tree = YamlNode.YamlSeq.make({
+			items: [first, alias, anchored("b"), alias, first, alias],
+			style: "block",
+			offset: 0,
+			length: 0,
+		});
+		assert.deepStrictEqual(tree.toValue(new Map()), ["a", "a", "b", "b", "a", "a"]);
 	});
 });

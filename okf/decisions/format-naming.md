@@ -8,19 +8,21 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T16:46:57Z
+  at: 2026-12-29T22:38:03Z
 x-okfit-integrity:
   generated:
-    body: fd328143ee5c6081
+    body: a32ed8f724611438
   verified:
     by: human:spencer
-    at: 2026-10-25T20:04:29Z
-    content: 55e31315ca30318d
+    at: 2026-12-30T16:14:26Z
+    content: ceaffc5e684df01a
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
   - by: human:spencer
     at: 2026-10-25T20:04:29Z
+  - by: human:spencer
+    at: 2026-12-30T16:14:26Z
 ---
 
 # Format-package naming is `*Format`, not `*Unvalidated`
@@ -40,7 +42,7 @@ shipped and became unchangeable.
 The `*Format` concept class with total statics is the kit's naming
 convention. `formatToString` is the shared name for the bytes→bytes shape, so
 a consumer who has met one kit formatter has met them all
-(`packages/jsonc/src/JsoncFormat.ts`, `packages/yaml/src/YamlFormat.ts:865`,
+(`packages/jsonc/src/JsoncFormat.ts`, `packages/yaml/src/YamlFormat.ts:913`,
 `packages/toml/src/TomlFormat.ts:819`, `packages/markdown/src/MarkdownFormat.ts:707`,
 `packages/package-json/src/PackageJsonFormat.ts:309`). A package-specific
 shape gets a package-specific name instead of being forced into the shared

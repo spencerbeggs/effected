@@ -1,18 +1,10 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import {
-	Yaml,
-	YamlDocument,
-	YamlFormat,
-	YamlMap,
-	YamlParseError,
-	YamlParseOptions,
-	YamlScalar,
-	YamlStringifyError,
-	YamlStringifyOptions,
-} from "../src/index.js";
-import { YamlFormattingOptions } from "../src/YamlFormat.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
+import * as YamlNode from "../src/YamlNode.js";
 
 describe("Yaml", () => {
 	describe("parse", () => {
@@ -39,7 +31,7 @@ describe("Yaml", () => {
 		it.effect("fails with an aggregate YamlParseError carrying positioned diagnostics", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Yaml.parse("a: *missing"));
-				assert.instanceOf(error, YamlParseError);
+				assert.instanceOf(error, Yaml.YamlParseError);
 				assert.strictEqual(error._tag, "YamlParseError");
 				assert.isAbove(error.diagnostics.length, 0);
 				assert.strictEqual(error.input, "a: *missing");
@@ -71,7 +63,7 @@ describe("Yaml", () => {
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(Yaml.parse("a: 1\na: 2"));
 				assert.isTrue(error.diagnostics.some((d) => d.code === "DuplicateKey"));
-				const value = yield* Yaml.parse("a: 1\na: 2", YamlParseOptions.make({ uniqueKeys: false }));
+				const value = yield* Yaml.parse("a: 1\na: 2", Yaml.ParseOptions.make({ uniqueKeys: false }));
 				assert.deepStrictEqual(value, { a: 2 });
 			}),
 		);
@@ -220,7 +212,7 @@ describe("Yaml", () => {
 		it.effect("enforces the maxAliasCount DoS guard", () =>
 			Effect.gen(function* () {
 				const text = `x: &a 1\n${Array.from({ length: 5 }, (_, i) => `k${i}: *a`).join("\n")}`;
-				const error = yield* Effect.flip(Yaml.parse(text, YamlParseOptions.make({ maxAliasCount: 3 })));
+				const error = yield* Effect.flip(Yaml.parse(text, Yaml.ParseOptions.make({ maxAliasCount: 3 })));
 				assert.isTrue(error.diagnostics.some((d) => d.code === "AliasCountExceeded"));
 			}),
 		);
@@ -246,10 +238,10 @@ describe("Yaml", () => {
 				const text = "\uFEFFa: 'x'\nb: 1\n";
 				const doc = yield* YamlDocument.parse(text);
 				const map = doc.contents;
-				assert.instanceOf(map, YamlMap);
-				const first = (map as YamlMap).items[0]?.value;
-				assert.instanceOf(first, YamlScalar);
-				const scalar = first as YamlScalar;
+				assert.instanceOf(map, YamlNode.YamlMap);
+				const first = (map as YamlNode.YamlMap).items[0]?.value;
+				assert.instanceOf(first, YamlNode.YamlScalar);
+				const scalar = first as YamlNode.YamlScalar;
 				assert.strictEqual(text.slice(scalar.offset, scalar.offset + scalar.length), "'x'");
 			}),
 		);
@@ -323,13 +315,13 @@ describe("Yaml", () => {
 		});
 
 		it("fails typed when the SECOND document carries a fatal diagnostic (whole-stream validity)", () => {
-			let result!: Result.Result<ReadonlyArray<unknown>, YamlParseError>;
+			let result!: Result.Result<ReadonlyArray<unknown>, Yaml.YamlParseError>;
 			assert.doesNotThrow(() => {
 				result = Yaml.parseAllResult("a: 1\n---\nb: *missing\n");
 			});
 			assert.isTrue(Result.isFailure(result));
 			if (!Result.isFailure(result)) return;
-			assert.instanceOf(result.failure, YamlParseError);
+			assert.instanceOf(result.failure, Yaml.YamlParseError);
 			assert.isTrue(result.failure.diagnostics.some((d) => d.code === "UndefinedAlias"));
 		});
 
@@ -383,17 +375,16 @@ describe("Yaml", () => {
 			assert.isTrue(result.failure.diagnostics.some((d) => d.code === "UndefinedAlias"));
 		});
 
-		it("an anchor on a complex mapping key resolves identically to parseResult (incremental registration)", () => {
-			// A pre-built anchor map would resolve `*x` to `["k"]` even though
-			// extraction never re-registers non-scalar mapping keys; parseResult's
-			// incremental registration yields null. The two paths must agree.
-			const text = "{ &x [k]: *x }";
-			const all = Yaml.parseAllResult(text);
-			const one = Yaml.parseResult(text);
-			if (!Result.isSuccess(all) || !Result.isSuccess(one)) {
-				assert.fail("both parse paths must succeed on a complex-key anchor");
-			}
-			assert.deepStrictEqual(all.success, [one.success]);
+		it("resolves an alias to the latest anchor at the point of use, and refuses what parseResult refuses", () => {
+			// A pre-built anchor map would resolve both aliases to the last `&x`.
+			const text = "a: &x 1\nb: *x\nc: &x 2\nd: *x\n";
+			const one = Result.getOrThrow(Yaml.parseResult(text));
+			assert.deepStrictEqual(one, { a: 1, b: 1, c: 2, d: 2 });
+			assert.deepStrictEqual(Result.getOrThrow(Yaml.parseAllResult(text)), [one]);
+			const all = Yaml.parseAllResult("{ &x [k]: *x }");
+			const single = Yaml.parseResult("{ &x [k]: *x }");
+			if (Result.isSuccess(all) || Result.isSuccess(single)) return assert.fail("a sequence as a key must fail");
+			assert.deepStrictEqual(all.failure, single.failure);
 		});
 
 		it("fails on the fatal stream errors the format path refuses — one predicate, one contract", () => {
@@ -423,7 +414,7 @@ describe("Yaml", () => {
 				const value: Record<string, unknown> = {};
 				value.self = value;
 				const error = yield* Effect.flip(Yaml.stringify(value));
-				assert.instanceOf(error, YamlStringifyError);
+				assert.instanceOf(error, Yaml.YamlStringifyError);
 				assert.strictEqual(error._tag, "YamlStringifyError");
 				assert.strictEqual(error.diagnostics[0]?.code, "CircularReference");
 				assert.notProperty(error, "reason");
@@ -443,7 +434,7 @@ describe("Yaml", () => {
 				if (!Result.isFailure(result)) {
 					assert.fail("a 50 000-deep acyclic value must fail, not overflow the stack");
 				}
-				assert.instanceOf(result.failure, YamlStringifyError);
+				assert.instanceOf(result.failure, Yaml.YamlStringifyError);
 				assert.strictEqual(result.failure.diagnostics[0]?.code, "NestingDepthExceeded");
 			}),
 		);
@@ -463,7 +454,7 @@ describe("Yaml", () => {
 				const fn = () => 1;
 				for (const value of [{ a: fn }, { a: Symbol("s") }, [fn], fn, Symbol("top")]) {
 					const error = yield* Effect.flip(Yaml.stringify(value));
-					assert.instanceOf(error, YamlStringifyError);
+					assert.instanceOf(error, Yaml.YamlStringifyError);
 					assert.strictEqual(error.diagnostics[0]?.code, "UnrepresentableValue");
 					assert.strictEqual(error.value, value);
 					const result = Yaml.stringifyResult(value);
@@ -543,7 +534,7 @@ describe("Yaml", () => {
 					const long = "f".repeat(1100);
 					const text = yield* Yaml.stringify(
 						{ [long]: 1 },
-						YamlStringifyOptions.make({ defaultCollectionStyle: "flow" }),
+						Yaml.StringifyOptions.make({ defaultCollectionStyle: "flow" }),
 					);
 					assert.notInclude(text, "? ");
 					assert.isTrue(text.startsWith("{"));
@@ -559,19 +550,19 @@ describe("Yaml", () => {
 					// indent !== 2. (Deliberate divergence from yaml@2.9.0, whose
 					// indent-4 compact output fails its own strict reparse.)
 					const seqVal = { [k1]: ["first", "second"] };
-					const seqText = yield* Yaml.stringify(seqVal, YamlStringifyOptions.make({ indent: 4 }));
+					const seqText = yield* Yaml.stringify(seqVal, Yaml.StringifyOptions.make({ indent: 4 }));
 					assert.include(seqText, ": - first\n  - second");
 					assert.deepStrictEqual(yield* Yaml.parse(seqText), seqVal);
 
 					// Flat two-pair map: sibling pairs must align at column 2.
 					const mapVal = { [k1]: { "dep-one": "1.2.3", "dep-two": "4.5.6" } };
-					const mapText = yield* Yaml.stringify(mapVal, YamlStringifyOptions.make({ indent: 4 }));
+					const mapText = yield* Yaml.stringify(mapVal, Yaml.StringifyOptions.make({ indent: 4 }));
 					assert.include(mapText, ": dep-one: 1.2.3\n  dep-two: 4.5.6");
 					assert.deepStrictEqual(yield* Yaml.parse(mapText), mapVal);
 
 					// Nested map: children indent relative to the compact column.
 					const nestedVal = { [k1]: { dependencies: { x: 1 } } };
-					const nestedText = yield* Yaml.stringify(nestedVal, YamlStringifyOptions.make({ indent: 4 }));
+					const nestedText = yield* Yaml.stringify(nestedVal, Yaml.StringifyOptions.make({ indent: 4 }));
 					assert.include(nestedText, ": dependencies:\n      x: 1");
 					assert.deepStrictEqual(yield* Yaml.parse(nestedText), nestedVal);
 				}),
@@ -583,7 +574,7 @@ describe("Yaml", () => {
 					// untouched by `indentSequences`; the spill routes into it.
 					const value = { [k1]: ["a", "b"] };
 					const spilledDefault = yield* Yaml.stringify(value);
-					const spilledIndented = yield* Yaml.stringify(value, YamlStringifyOptions.make({ indentSequences: true }));
+					const spilledIndented = yield* Yaml.stringify(value, Yaml.StringifyOptions.make({ indentSequences: true }));
 					assert.strictEqual(spilledDefault, spilledIndented);
 					assert.deepStrictEqual(yield* Yaml.parse(spilledDefault), value);
 				}),
@@ -595,7 +586,7 @@ describe("Yaml", () => {
 			// `yaml` npm package's (2.9.0) default (`indentSeq: true`) output for
 			// the same values; the kit default (false) preserves the legacy
 			// unindented form (byte-compatible with yaml-effect 0.7).
-			const indented = YamlStringifyOptions.make({ indentSequences: true });
+			const indented = Yaml.StringifyOptions.make({ indentSequences: true });
 
 			it.effect("default leaves a block sequence under a mapping key unindented", () =>
 				Effect.gen(function* () {
@@ -657,7 +648,7 @@ describe("Yaml", () => {
 			// The `quoteStyle: "double"` expected strings match the `yaml` npm
 			// package's `singleQuote: false` output for the same values; the kit
 			// default ("single") preserves the released byte-compatible form.
-			const double = YamlStringifyOptions.make({ quoteStyle: "double" });
+			const double = Yaml.StringifyOptions.make({ quoteStyle: "double" });
 
 			it.effect("default falls back to single quotes for a scalar requiring quoting", () =>
 				Effect.gen(function* () {
@@ -705,7 +696,7 @@ describe("Yaml", () => {
 					const flow = { defaultCollectionStyle: "flow" as const };
 					assert.strictEqual(yield* Yaml.stringify(value, flow), "{'@types/acorn': '*'}\n");
 					assert.strictEqual(
-						yield* Yaml.stringify(value, YamlStringifyOptions.make({ ...flow, quoteStyle: "double" })),
+						yield* Yaml.stringify(value, Yaml.StringifyOptions.make({ ...flow, quoteStyle: "double" })),
 						'{"@types/acorn": "*"}\n',
 					);
 				}),
@@ -716,7 +707,7 @@ describe("Yaml", () => {
 					assert.strictEqual(
 						yield* Yaml.stringify(
 							{ name: "alice" },
-							YamlStringifyOptions.make({ defaultScalarStyle: "single-quoted", quoteStyle: "double" }),
+							Yaml.StringifyOptions.make({ defaultScalarStyle: "single-quoted", quoteStyle: "double" }),
 						),
 						"name: 'alice'\n",
 					);
@@ -751,7 +742,7 @@ describe("Yaml", () => {
 				}),
 			);
 
-			it.effect("applies on the node path — YamlDocument#stringify honors the option (regression)", () =>
+			it.effect("applies on the node path — YamlDocument.YamlDocument#stringify honors the option (regression)", () =>
 				Effect.gen(function* () {
 					// The document adapter dropped `quoteStyle` before forwarding
 					// options to the engine, so the node path always fell back to
@@ -759,16 +750,16 @@ describe("Yaml", () => {
 					// parsed-plain scalar through the quoting fallback.
 					const doc = yield* YamlDocument.parse("date: 2024-01-15\n");
 					assert.strictEqual(
-						yield* doc.stringify(YamlStringifyOptions.make({ quoteCompat: "yaml-1.1", quoteStyle: "double" })),
+						yield* doc.stringify(Yaml.StringifyOptions.make({ quoteCompat: "yaml-1.1", quoteStyle: "double" })),
 						'date: "2024-01-15"\n',
 					);
 				}),
 			);
 
 			it("validates the field and reads back off the options class", () => {
-				const options = YamlStringifyOptions.make({ quoteStyle: "double", sortKeys: true });
+				const options = Yaml.StringifyOptions.make({ quoteStyle: "double", sortKeys: true });
 				assert.strictEqual(options.quoteStyle, "double");
-				assert.throws(() => YamlStringifyOptions.make({ quoteStyle: "backtick" as unknown as "single" }));
+				assert.throws(() => Yaml.StringifyOptions.make({ quoteStyle: "backtick" as unknown as "single" }));
 			});
 		});
 
@@ -779,7 +770,7 @@ describe("Yaml", () => {
 			// (js-yaml, PyYAML, libyaml) and must therefore be quoted; every
 			// value in `stillPlain` is a string in BOTH editions and must stay
 			// plain — the clean-output half of the contract.
-			const compat = YamlStringifyOptions.make({ quoteCompat: "yaml-1.1" });
+			const compat = Yaml.StringifyOptions.make({ quoteCompat: "yaml-1.1" });
 
 			// One discriminating control per rule family rides along: a value
 			// wrong in exactly one way (case, digit count, range) that the 1.1
@@ -878,7 +869,7 @@ describe("Yaml", () => {
 					assert.strictEqual(
 						yield* Yaml.stringify(
 							{ d: "2024-01-15" },
-							YamlStringifyOptions.make({ quoteCompat: "yaml-1.1", quoteStyle: "double" }),
+							Yaml.StringifyOptions.make({ quoteCompat: "yaml-1.1", quoteStyle: "double" }),
 						),
 						'd: "2024-01-15"\n',
 					);
@@ -892,7 +883,7 @@ describe("Yaml", () => {
 					assert.strictEqual(
 						yield* Yaml.stringify(
 							value,
-							YamlStringifyOptions.make({ defaultCollectionStyle: "flow", quoteCompat: "yaml-1.1" }),
+							Yaml.StringifyOptions.make({ defaultCollectionStyle: "flow", quoteCompat: "yaml-1.1" }),
 						),
 						"{'yes': 1, '1:30': x}\n",
 					);
@@ -912,7 +903,7 @@ describe("Yaml", () => {
 				}),
 			);
 
-			it.effect("applies on the node path — YamlDocument#stringify quotes the 1.1 delta", () =>
+			it.effect("applies on the node path — YamlDocument.YamlDocument#stringify quotes the 1.1 delta", () =>
 				Effect.gen(function* () {
 					const doc = yield* YamlDocument.parse("date: 2024-01-15\nname: alice\n");
 					assert.strictEqual(yield* doc.stringify(compat), "date: '2024-01-15'\nname: alice\n");
@@ -926,21 +917,21 @@ describe("Yaml", () => {
 				}),
 			);
 
-			it("applies on the format path — YamlFormattingOptions derives the field", () => {
+			it("applies on the format path — YamlFormat.FormatOptions derives the field", () => {
 				assert.strictEqual(
 					YamlFormat.formatToString(
 						"date: 2024-01-15\n",
 						undefined,
-						YamlFormattingOptions.make({ quoteCompat: "yaml-1.1" }),
+						YamlFormat.FormatOptions.make({ quoteCompat: "yaml-1.1" }),
 					),
 					"date: '2024-01-15'\n",
 				);
 			});
 
 			it("validates the field and reads back off the options class", () => {
-				const options = YamlStringifyOptions.make({ quoteCompat: "yaml-1.1" });
+				const options = Yaml.StringifyOptions.make({ quoteCompat: "yaml-1.1" });
 				assert.strictEqual(options.quoteCompat, "yaml-1.1");
-				assert.throws(() => YamlStringifyOptions.make({ quoteCompat: "yaml-9.9" as unknown as "yaml-1.1" }));
+				assert.throws(() => Yaml.StringifyOptions.make({ quoteCompat: "yaml-9.9" as unknown as "yaml-1.1" }));
 			});
 		});
 
@@ -990,7 +981,7 @@ describe("Yaml", () => {
 		describe("flow-context plain safety (#695)", () => {
 			it.effect("a scalar carrying a flow indicator is quoted inside a flow sequence", () =>
 				Effect.gen(function* () {
-					const flow = YamlStringifyOptions.make({ defaultCollectionStyle: "flow" });
+					const flow = Yaml.StringifyOptions.make({ defaultCollectionStyle: "flow" });
 					assert.strictEqual(yield* Yaml.stringify({ a: ["p, q", "y"] }, flow), "{a: ['p, q', y]}\n");
 					assert.strictEqual(yield* Yaml.stringify({ a: ["p}", "y"] }, flow), "{a: ['p}', y]}\n");
 					assert.strictEqual(yield* Yaml.stringify({ a: ["x[0]"] }, flow), "{a: ['x[0]']}\n");
@@ -999,7 +990,7 @@ describe("Yaml", () => {
 
 			it.effect("a flow mapping key or value carrying a flow indicator is quoted", () =>
 				Effect.gen(function* () {
-					const flow = YamlStringifyOptions.make({ defaultCollectionStyle: "flow" });
+					const flow = Yaml.StringifyOptions.make({ defaultCollectionStyle: "flow" });
 					assert.strictEqual(yield* Yaml.stringify({ "k,1": "p,q" }, flow), "{'k,1': 'p,q'}\n");
 				}),
 			);
@@ -1012,7 +1003,7 @@ describe("Yaml", () => {
 
 			it.effect("every flow rendering round-trips to the caller's value", () =>
 				Effect.gen(function* () {
-					const flow = YamlStringifyOptions.make({ defaultCollectionStyle: "flow" });
+					const flow = Yaml.StringifyOptions.make({ defaultCollectionStyle: "flow" });
 					const value = { a: ["p, q", "p}", "[x", "{y", "k]"], "b,c": { "d}": "e{" } };
 					const text = yield* Yaml.stringify(value, flow);
 					assert.deepStrictEqual(yield* Yaml.parse(text), value);
@@ -1026,7 +1017,7 @@ describe("Yaml", () => {
 			it.effect("a positive lineWidth folds a long plain scalar transparently (round-trips)", () =>
 				Effect.gen(function* () {
 					const value = { text: long };
-					const wrapped = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: 30 }));
+					const wrapped = yield* Yaml.stringify(value, Yaml.StringifyOptions.make({ lineWidth: 30 }));
 					const lines = wrapped.trimEnd().split("\n");
 					// Folding fired: the scalar spans several physical lines.
 					assert.isAbove(lines.length, 1);
@@ -1044,7 +1035,7 @@ describe("Yaml", () => {
 					for (const defaultScalarStyle of ["double-quoted", "block-folded"] as const) {
 						const wrapped = yield* Yaml.stringify(
 							value,
-							YamlStringifyOptions.make({ lineWidth: 30, defaultScalarStyle }),
+							Yaml.StringifyOptions.make({ lineWidth: 30, defaultScalarStyle }),
 						);
 						assert.isAbove(wrapped.trimEnd().split("\n").length, 1);
 						assert.deepStrictEqual(yield* Yaml.parse(wrapped), value);
@@ -1054,11 +1045,11 @@ describe("Yaml", () => {
 
 			it.effect("folds a scalar in a sequence item and at the document root", () =>
 				Effect.gen(function* () {
-					const seq = yield* Yaml.stringify([long], YamlStringifyOptions.make({ lineWidth: 30 }));
+					const seq = yield* Yaml.stringify([long], Yaml.StringifyOptions.make({ lineWidth: 30 }));
 					assert.isAbove(seq.trimEnd().split("\n").length, 1);
 					assert.deepStrictEqual(yield* Yaml.parse(seq), [long]);
 
-					const root = yield* Yaml.stringify(long, YamlStringifyOptions.make({ lineWidth: 30 }));
+					const root = yield* Yaml.stringify(long, Yaml.StringifyOptions.make({ lineWidth: 30 }));
 					assert.isAbove(root.trimEnd().split("\n").length, 1);
 					assert.strictEqual(yield* Yaml.parse(root), long);
 				}),
@@ -1069,7 +1060,7 @@ describe("Yaml", () => {
 					// A multi-line string renders as a block literal (`|`); its long first
 					// line must survive uncut so the literal round-trips byte-for-byte.
 					const value = { text: `${long}\nsecond line` };
-					const out = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: 20 }));
+					const out = yield* Yaml.stringify(value, Yaml.StringifyOptions.make({ lineWidth: 20 }));
 					assert.isTrue(out.split("\n").some((l) => l.length > 40));
 					assert.deepStrictEqual(yield* Yaml.parse(out), value);
 				}),
@@ -1079,8 +1070,8 @@ describe("Yaml", () => {
 				Effect.gen(function* () {
 					const value = { text: long };
 					const absent = yield* Yaml.stringify(value);
-					const zero = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: 0 }));
-					const negative = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: -10 }));
+					const zero = yield* Yaml.stringify(value, Yaml.StringifyOptions.make({ lineWidth: 0 }));
+					const negative = yield* Yaml.stringify(value, Yaml.StringifyOptions.make({ lineWidth: -10 }));
 					assert.strictEqual(zero, absent);
 					assert.strictEqual(negative, absent);
 					// No-wrap keeps the long scalar on a single physical line.
@@ -1093,8 +1084,8 @@ describe("Yaml", () => {
 					// Pins that the fold is not a no-op: were foldRenderedScalar inert,
 					// wrapped and unwrapped would be equal and this test would fail.
 					const value = { text: long };
-					const wrapped = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: 30 }));
-					const unwrapped = yield* Yaml.stringify(value, YamlStringifyOptions.make({ lineWidth: 0 }));
+					const wrapped = yield* Yaml.stringify(value, Yaml.StringifyOptions.make({ lineWidth: 30 }));
+					const unwrapped = yield* Yaml.stringify(value, Yaml.StringifyOptions.make({ lineWidth: 0 }));
 					assert.notStrictEqual(wrapped, unwrapped);
 					assert.isAbove(wrapped.split("\n").length, unwrapped.split("\n").length);
 				}),
@@ -1115,13 +1106,13 @@ describe("Yaml", () => {
 		);
 
 		it("parseResult returns a Failure with a typed YamlParseError on malformed input, never a throw", () => {
-			let result!: Result.Result<unknown, YamlParseError>;
+			let result!: Result.Result<unknown, Yaml.YamlParseError>;
 			assert.doesNotThrow(() => {
 				result = Yaml.parseResult("a: *missing");
 			});
 			assert.isTrue(Result.isFailure(result));
 			if (!Result.isFailure(result)) return;
-			assert.instanceOf(result.failure, YamlParseError);
+			assert.instanceOf(result.failure, Yaml.YamlParseError);
 			assert.isTrue(result.failure.diagnostics.some((d) => d.code === "UndefinedAlias"));
 		});
 
@@ -1139,20 +1130,20 @@ describe("Yaml", () => {
 		it("stringifyResult returns a Failure with CircularReference on a cycle, never a throw", () => {
 			const value: Record<string, unknown> = {};
 			value.self = value;
-			let result!: Result.Result<string, YamlStringifyError>;
+			let result!: Result.Result<string, Yaml.YamlStringifyError>;
 			assert.doesNotThrow(() => {
 				result = Yaml.stringifyResult(value);
 			});
 			assert.isTrue(Result.isFailure(result));
 			if (!Result.isFailure(result)) return;
-			assert.instanceOf(result.failure, YamlStringifyError);
+			assert.instanceOf(result.failure, Yaml.YamlStringifyError);
 			assert.strictEqual(result.failure.diagnostics[0]?.code, "CircularReference");
 		});
 
 		it("stringifyResult surfaces a deep-nesting overflow as a typed Failure, never a stack overflow", () => {
 			let value: unknown = 1;
 			for (let i = 0; i < 50000; i++) value = [value];
-			let result!: Result.Result<string, YamlStringifyError>;
+			let result!: Result.Result<string, Yaml.YamlStringifyError>;
 			assert.doesNotThrow(() => {
 				result = Yaml.stringifyResult(value);
 			});
@@ -1169,7 +1160,7 @@ describe("Yaml", () => {
 				lines.push(`a${i}: &a${i} [${Array.from({ length: width }, () => `*a${i - 1}`).join(", ")}]`);
 			}
 			lines.push(`top: *a${depth}`);
-			let result!: Result.Result<unknown, YamlParseError>;
+			let result!: Result.Result<unknown, Yaml.YamlParseError>;
 			assert.doesNotThrow(() => {
 				result = Yaml.parseResult(lines.join("\n"));
 			});
@@ -1181,17 +1172,17 @@ describe("Yaml", () => {
 
 	describe("options classes", () => {
 		it("constructs validated instances via .make (kit convention, never new)", () => {
-			const parse = YamlParseOptions.make({ maxAliasCount: 50 });
-			assert.instanceOf(parse, YamlParseOptions);
+			const parse = Yaml.ParseOptions.make({ maxAliasCount: 50 });
+			assert.instanceOf(parse, Yaml.ParseOptions);
 			assert.strictEqual(parse.maxAliasCount, 50);
-			const stringify = YamlStringifyOptions.make({ indentSequences: true, sortKeys: true });
-			assert.instanceOf(stringify, YamlStringifyOptions);
+			const stringify = Yaml.StringifyOptions.make({ indentSequences: true, sortKeys: true });
+			assert.instanceOf(stringify, Yaml.StringifyOptions);
 			assert.strictEqual(stringify.indentSequences, true);
 		});
 
 		it(".make validates its input", () => {
-			assert.throws(() => YamlStringifyOptions.make({ indent: "four" as unknown as number }));
-			assert.throws(() => YamlParseOptions.make({ strict: 1 as unknown as boolean }));
+			assert.throws(() => Yaml.StringifyOptions.make({ indent: "four" as unknown as number }));
+			assert.throws(() => Yaml.ParseOptions.make({ strict: 1 as unknown as boolean }));
 		});
 	});
 
@@ -1324,7 +1315,7 @@ describe("Yaml", () => {
 				if (!Result.isFailure(result)) {
 					assert.fail("expected the alias bomb to fail, not materialize");
 				}
-				assert.instanceOf(result.failure, YamlParseError);
+				assert.instanceOf(result.failure, Yaml.YamlParseError);
 				assert.isTrue(result.failure.diagnostics.some((d) => d.code === "AliasCountExceeded"));
 			}),
 		);
@@ -1352,16 +1343,16 @@ describe("Yaml", () => {
 	describe("schema pipeline", () => {
 		const Config = Schema.Struct({ host: Schema.String, port: Schema.Number });
 
-		it.effect("YamlFromString decodes YAML to unknown", () =>
+		it.effect("FromString decodes YAML to unknown", () =>
 			Effect.gen(function* () {
-				const value = yield* Schema.decodeUnknownEffect(Yaml.YamlFromString)("host: localhost\nport: 3000");
+				const value = yield* Schema.decodeUnknownEffect(Yaml.FromString)("host: localhost\nport: 3000");
 				assert.deepStrictEqual(value, { host: "localhost", port: 3000 });
 			}),
 		);
 
-		it.effect("schema(Target) decodes YAML straight into a domain value", () =>
+		it.effect("schemaFromString(Target) decodes YAML straight into a domain value", () =>
 			Effect.gen(function* () {
-				const ConfigFromYaml = Yaml.schema(Config);
+				const ConfigFromYaml = Yaml.schemaFromString(Config);
 				const config = yield* Schema.decodeUnknownEffect(ConfigFromYaml)("host: localhost\nport: 3000");
 				assert.deepStrictEqual(config, { host: "localhost", port: 3000 });
 			}),
@@ -1369,20 +1360,46 @@ describe("Yaml", () => {
 
 		it.effect("encodes a value back to YAML text", () =>
 			Effect.gen(function* () {
-				const encoded = yield* Schema.encodeUnknownEffect(Yaml.YamlFromString)({ a: 1 });
+				const encoded = yield* Schema.encodeUnknownEffect(Yaml.FromString)({ a: 1 });
 				assert.strictEqual(encoded, "a: 1\n");
 			}),
 		);
 
-		it.effect("allFromString decodes and encodes multi-document streams", () =>
+		it.effect("schemaAllFromString decodes and encodes multi-document streams", () =>
 			Effect.gen(function* () {
-				const codec = Yaml.allFromString();
+				const codec = Yaml.schemaAllFromString(Schema.Unknown);
 				const values = yield* Schema.decodeUnknownEffect(codec)("a: 1\n---\nb: 2");
 				assert.deepStrictEqual(values, [{ a: 1 }, { b: 2 }]);
 				const encoded = yield* Schema.encodeUnknownEffect(codec)([{ a: 1 }, { b: 2 }]);
 				assert.strictEqual(encoded, "a: 1\n---\nb: 2\n");
 				const roundTripped = yield* Schema.decodeUnknownEffect(codec)(encoded);
 				assert.deepStrictEqual(roundTripped, [{ a: 1 }, { b: 2 }]);
+			}),
+		);
+
+		it.effect("schemaAllFromString(Target) holds every document to the schema of one", () =>
+			Effect.gen(function* () {
+				const Port = Schema.Struct({ port: Schema.NumberFromString });
+				const codec = Yaml.schemaAllFromString(Port);
+				const ports = yield* Schema.decodeEffect(codec)('port: "1"\n---\nport: "2"\n');
+				assert.deepStrictEqual(ports, [{ port: 1 }, { port: 2 }]);
+				assert.strictEqual(yield* Schema.encodeEffect(codec)(ports), "port: '1'\n---\nport: '2'\n");
+				const error = yield* Effect.flip(Schema.decodeEffect(codec)('port: "1"\n---\nhost: a\n'));
+				assert.include(String(error), '[1]["port"]');
+			}),
+		);
+
+		it.effect("the parse options of a schema factory apply to its decode", () =>
+			Effect.gen(function* () {
+				const options = { uniqueKeys: false };
+				const text = "a: 1\na: 2\n";
+				assert.isTrue(Result.isFailure(yield* Effect.result(Schema.decodeEffect(Yaml.FromString)(text))));
+				assert.deepStrictEqual(yield* Schema.decodeEffect(Yaml.schemaFromString(Schema.Unknown, options))(text), {
+					a: 2,
+				});
+				assert.deepStrictEqual(yield* Schema.decodeEffect(Yaml.schemaAllFromString(Schema.Unknown, options))(text), [
+					{ a: 2 },
+				]);
 			}),
 		);
 
@@ -1395,7 +1412,7 @@ describe("Yaml", () => {
 
 		it.effect("schema decode surfaces a SchemaError carrying the aggregate parse message", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(Schema.decodeUnknownEffect(Yaml.YamlFromString)("a: *missing"));
+				const error = yield* Effect.flip(Schema.decodeUnknownEffect(Yaml.FromString)("a: *missing"));
 				assert.strictEqual(error._tag, "SchemaError");
 				assert.include(String(error), "YAML parse failed");
 			}),
@@ -1438,7 +1455,7 @@ describe("Yaml", () => {
 			}),
 		);
 
-		it.effect("schema is the Yaml.schema composition, usable with generic Schema machinery", () =>
+		it.effect("schema is the Yaml.schemaFromString composition, usable with generic Schema machinery", () =>
 			Effect.gen(function* () {
 				const value = yield* Schema.decodeUnknownEffect(config.schema)("host: localhost\nport: 3000");
 				assert.deepStrictEqual(value, { host: "localhost", port: 3000 });

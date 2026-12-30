@@ -43,31 +43,23 @@
 //    rather than the preceding document's trailer, depending on CST document
 //    splitting.
 
-import type { YamlNode } from "../../YamlNode.js";
-import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "../../YamlNode.js";
+import type { YamlNode } from "../node.js";
+import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
+import { isBlank } from "../white-space.js";
+import { getLineStarts, isBlankLine, lineAt, sameLine } from "./state.js";
 
 /** The comment field triple accepted by {@link withCommentFields}. */
 export interface CommentFields {
 	commentBefore?: string;
 	comment?: string;
+	/** Behind the closing bracket of a flow collection of several lines; no other node has it. */
+	commentAfter?: string;
 	spaceBefore?: boolean;
-}
-
-/**
- * True when the source text between `start` (exclusive of its line) and `end`
- * contains at least one blank line (a newline followed, after optional
- * horizontal whitespace, by another newline).
- */
-export function hasBlankLineBetween(text: string, start: number, end: number): boolean {
-	if (start < 0) return false;
-	const gap = text.slice(Math.max(0, start), Math.max(0, end));
-	return /\n[ \t\r]*\n/.test(gap);
 }
 
 /** True when there is no line break between `start` and `end` in `text`. */
 export function sameLineSpan(text: string, start: number, end: number): boolean {
-	if (start < 0) return false;
-	return !text.slice(Math.max(0, start), Math.max(0, end)).includes("\n");
+	return start >= 0 && sameLine(text, start, end);
 }
 
 /**
@@ -127,63 +119,82 @@ export function hasBlankLineAbove(text: string, offset: number): boolean {
  * Start offset of the blank line immediately above the line containing
  * `offset`, or `-1` when that line is not blank. The offset form of
  * {@link hasBlankLineAbove}, for callers that must locate the blank line
- * (e.g. to test whether it falls inside a preceding scalar token's span).
+ * (e.g. to test whether it falls behind the item above).
  */
 export function blankLineAboveStart(text: string, offset: number): number {
-	const lineBreak = text.lastIndexOf("\n", Math.max(0, offset - 1));
-	if (lineBreak < 0) return -1;
-	const prevBreak = text.lastIndexOf("\n", lineBreak - 1);
-	const prevLine = text.slice(prevBreak + 1, lineBreak);
-	return prevLine.trim() === "" ? prevBreak + 1 : -1;
+	const line = lineAt(text, offset);
+	return line > 0 && isBlankLine(text, line - 1) ? (getLineStarts(text)[line - 1] as number) : -1;
 }
 
 /**
- * The deepest trailing scalar reached by descending last-child edges from
- * `node` (a map's last pair's value, a seq's last item) — the node whose
- * token span a textually-following blank line could fall inside.
+ * True when a blank line stands directly above `node`, which starts at the
+ * first of its anchor and its tag, on whatever line that is. Behind a comment
+ * at `comment`, it starts at the first of them below that.
+ */
+export function hasBlankLineAboveNode(text: string, node: YamlNode, comment = -1): boolean {
+	const start = nodeStart(node, comment);
+	return start >= 0 && hasBlankLineAbove(text, start);
+}
+
+/** Where `node` starts: at the first of its anchor, its tag and its text that stands behind `comment`, or -1. */
+export function nodeStart(node: YamlNode, comment = -1): number {
+	const { tagRange, anchorRange } = node instanceof YamlAlias ? {} : node;
+	const starts = [node.offset, tagRange?.offset ?? -1, anchorRange?.offset ?? -1].filter((offset) => offset > comment);
+	return starts.length > 0 ? Math.min(...starts) : -1;
+}
+
+/**
+ * The scalar that the text of `node` ends in: the one reached through the last
+ * child of each collection. A comment below a last child ends the text itself.
  */
 function deepestTrailingScalar(node: YamlNode): YamlScalar | undefined {
-	let current: YamlNode = node;
-	for (;;) {
-		if (current instanceof YamlScalar) return current;
-		if (current instanceof YamlMap) {
-			const last = current.items[current.items.length - 1];
-			if (last === undefined) return undefined;
-			current = last.value ?? last.key;
-			continue;
-		}
-		if (current instanceof YamlSeq) {
-			const last = current.items[current.items.length - 1];
-			if (last === undefined) return undefined;
-			current = last;
-			continue;
-		}
-		return undefined; // alias — carries no chomp
+	let current: YamlNode | undefined = node;
+	while (current instanceof YamlMap || current instanceof YamlSeq) {
+		if (current.comment !== undefined || current.commentAfter !== undefined) return undefined;
+		const last: YamlPair | YamlNode | undefined = current.items.at(-1);
+		current = last instanceof YamlPair ? (last.value ?? last.key) : last;
 	}
+	return current instanceof YamlScalar ? current : undefined;
 }
 
 /**
- * True when the blank line immediately above `offset` is CONTENT of the
- * preceding keep-chomp block scalar, not a stylistic blank. Under `+`
- * chomping the trailing line breaks are part of the scalar's VALUE (the
- * composer already stores them there), so recording the same blank line as
- * `spaceBefore` (or a leading-blank embed on a terminal comment run) would
- * double-count it: emission renders both the kept newline and the stylistic
- * blank, growing the document on every format pass. Clip/strip scalars are
- * deliberately NOT excluded — their emission drops the trailing blank from
- * the value, so the `spaceBefore` capture is exactly what re-creates it.
- *
- * `prev` is the last composed node before `offset` (a pair's value, a seq
- * item); the check descends to its deepest trailing scalar and requires the
- * blank line to start inside that scalar's token span.
+ * True when the text of `node` ends in a block scalar that keeps its line
+ * breaks (`|+`, `>+`), and `node` is not `undefined`. An empty line written
+ * right behind it would be a part of the string, whatever stood between the
+ * two in the source: a blank line of the scalar, one of tabs, or one below the
+ * indicator of the next entry. So no `spaceBefore`, and no blank line in front
+ * of a comment, is recorded there.
  */
-export function blankAboveIsKeepChompContent(text: string, offset: number, prev: YamlNode | undefined): boolean {
-	if (prev === undefined) return false;
-	const scalar = deepestTrailingScalar(prev);
-	if (scalar === undefined || scalar.chomp !== "keep") return false;
+export function endsInKeptLines(node: YamlNode | undefined): boolean {
+	const scalar = node === undefined ? undefined : deepestTrailingScalar(node);
+	if (scalar?.style !== "block-literal" && scalar?.style !== "block-folded") return false;
+	// An empty one is written `""`.
+	return scalar.chomp === "keep" && scalar.value !== "";
+}
+
+/**
+ * True when a blank line divides the line of `offset` from `above`, the node
+ * the text above it ends in. A blank line that a block scalar holds is a line
+ * of its string: every one it keeps, and one with spaces past its indentation.
+ */
+export function isDividedFrom(text: string, above: YamlNode | undefined, offset: number): boolean {
+	const blank = blankLineAboveStart(text, offset);
+	return blank >= 0 && !endsInKeptLines(above) && !(above !== undefined && holdsLine(text, above, blank));
+}
+
+/** True when the line of blanks at `start` is the last line of the block scalar that the text of `node` ends in. */
+function holdsLine(text: string, node: YamlNode, start: number): boolean {
+	const scalar = deepestTrailingScalar(node);
+	if (typeof scalar?.value !== "string") return false;
 	if (scalar.style !== "block-literal" && scalar.style !== "block-folded") return false;
-	const start = blankLineAboveStart(text, offset);
-	return start >= scalar.offset && start < scalar.offset + scalar.length;
+	const last = /(?:^|\n)([ \t]+)\n*$/.exec(scalar.value)?.[1];
+	if (last === undefined) return false;
+	const line = text.slice(start, text.indexOf("\n", start));
+	if (!line.endsWith(last)) return false;
+	// The indentation of the scalar, from the first line of it that holds more than blanks.
+	const written = /\n( *)[^ \t\n]/.exec(text.slice(scalar.offset, scalar.offset + scalar.length))?.[1];
+	const read = /(?:^|\n)( *)[^ \t\n]/.exec(scalar.value)?.[1];
+	return written === undefined || read === undefined || line.length - last.length === written.length - read.length;
 }
 
 /**
@@ -198,7 +209,17 @@ export function hasBlankLineBelow(text: string, offset: number): boolean {
 	if (lineEnd < 0) return false;
 	const nextEnd = text.indexOf("\n", lineEnd + 1);
 	if (nextEnd < 0) return false;
-	return text.slice(lineEnd + 1, nextEnd).trim() === "";
+	return isBlank(text.slice(lineEnd + 1, nextEnd));
+}
+
+/**
+ * True when a blank line stands between the comment at `comment` and what
+ * comes next at `offset`: below the one or above the other, as an indicator,
+ * an anchor or a tag can stand on a line between them. False with no comment.
+ */
+export function isDividedFromComment(text: string, comment: number | undefined, offset: number): boolean {
+	if (comment === undefined) return false;
+	return hasBlankLineAbove(text, offset) || (comment >= 0 && hasBlankLineBelow(text, comment));
 }
 
 /**
@@ -224,18 +245,9 @@ export function joinComments(a: string | undefined, b: string): string {
 	return a === undefined ? b : `${a}\n${b}`;
 }
 
-/**
- * Zero-based column of `offset` within its line. A byte-order mark at the
- * line start occupies no column — the lexer's convention — so a
- * BOM-prefixed root mapping's content column is `0`, not `1`, and its
- * terminal own-line comment is not mistaken for one escaping a nested map.
- */
-export function columnAt(text: string, offset: number): number {
-	if (offset <= 0) return 0;
-	const lineStart = text.lastIndexOf("\n", offset - 1) + 1;
-	const bom = text[lineStart] === "\uFEFF" && offset > lineStart ? 1 : 0;
-	return offset - lineStart - bom;
-}
+/** Join two comment blocks of which either may be missing. */
+export const joinOptional = (above: string | undefined, below: string | undefined): string | undefined =>
+	below === undefined ? above : joinComments(above, below);
 
 /**
  * A comment that outlived its collection: it sat after the collection's last
@@ -257,32 +269,74 @@ export interface EscapedComment {
  * included.
  */
 export function withCommentFields(node: YamlNode, fields: CommentFields): YamlNode {
-	// Spread the node and overlay only the merged comment triple, so a field
-	// added to a node class later is carried over rather than dropped.
-	const merged = mergedCommentFields(node, fields);
-	if (node instanceof YamlScalar) return new YamlScalar({ ...node, ...merged });
-	if (node instanceof YamlMap) return new YamlMap({ ...node, ...merged });
-	if (node instanceof YamlSeq) return new YamlSeq({ ...node, ...merged });
-	return new YamlAlias({ ...node, ...merged });
+	return overlaid(node, mergedCommentFields(node, fields));
+}
+
+/** Rebuild `node` with `comment` above whatever comment it has above it already. */
+export function withCommentAbove(node: YamlNode, comment: string): YamlNode {
+	const own = node.commentBefore;
+	return overlaid(node, { commentBefore: own === undefined ? comment : joinComments(comment, own) });
+}
+
+/** Rebuild `node` without `field`. */
+export function withoutField(
+	node: YamlNode,
+	field: "commentBefore" | "comment" | "commentAfter" | "spaceBefore",
+): YamlNode {
+	const { [field as "comment"]: _, ...others } = node;
+	if (others._tag === "YamlMap") return new YamlMap(others);
+	if (others._tag === "YamlSeq") return new YamlSeq(others);
+	return others._tag === "YamlScalar" ? new YamlScalar(others) : new YamlAlias(others);
+}
+
+/** Spread the node and overlay `fields` alone, so a field added to a node class later is carried over. */
+function overlaid(node: YamlNode, fields: CommentFields): YamlNode {
+	if (node instanceof YamlScalar) return new YamlScalar({ ...node, ...fields });
+	if (node instanceof YamlMap) return new YamlMap({ ...node, ...fields });
+	if (node instanceof YamlSeq) return new YamlSeq({ ...node, ...fields });
+	return new YamlAlias({ ...node, ...fields });
 }
 
 function mergedCommentFields(existing: CommentFields, incoming: CommentFields): CommentFields {
-	const commentBefore =
-		incoming.commentBefore !== undefined
-			? existing.commentBefore !== undefined
-				? `${existing.commentBefore}\n${incoming.commentBefore}`
-				: incoming.commentBefore
-			: existing.commentBefore;
-	const comment =
-		incoming.comment !== undefined
-			? existing.comment !== undefined
-				? `${existing.comment}\n${incoming.comment}`
-				: incoming.comment
-			: existing.comment;
+	const commentBefore = joinOptional(existing.commentBefore, incoming.commentBefore);
+	const comment = joinOptional(existing.comment, incoming.comment);
+	const commentAfter = joinOptional(existing.commentAfter, incoming.commentAfter);
 	const spaceBefore = incoming.spaceBefore ?? existing.spaceBefore;
 	return {
 		...(commentBefore !== undefined ? { commentBefore } : {}),
 		...(comment !== undefined ? { comment } : {}),
+		...(commentAfter !== undefined ? { commentAfter } : {}),
 		...(spaceBefore !== undefined ? { spaceBefore } : {}),
 	};
+}
+
+/** True when a comment stands between the brackets of the flow collection `node`, at any depth, above its own. */
+export function holdsComment(node: YamlNode): boolean {
+	const commented = (inner: YamlNode): boolean =>
+		inner.commentBefore !== undefined ||
+		inner.comment !== undefined ||
+		(!(inner instanceof YamlScalar || inner instanceof YamlAlias) && inner.commentAfter !== undefined) ||
+		holdsComment(inner);
+	if (node instanceof YamlMap) {
+		return node.items.some((pair) => commented(pair.key) || (pair.value !== null && commented(pair.value)));
+	}
+	return node instanceof YamlSeq && node.items.some(commented);
+}
+
+/** True for a flow collection that spans two or more lines of `text`. */
+export function isFlowOfLines(node: YamlNode, text: string): boolean {
+	return (
+		(node instanceof YamlMap || node instanceof YamlSeq) &&
+		node.style === "flow" &&
+		!sameLine(text, node.offset, node.offset + node.length)
+	);
+}
+
+/**
+ * Rebuild `node` with `comment`, which stands behind it in `text`. Behind a
+ * flow collection of several lines it is the `commentAfter`: its `comment` is
+ * the run above the closing bracket.
+ */
+export function withCommentBehind(node: YamlNode, comment: string, text: string): YamlNode {
+	return withCommentFields(node, isFlowOfLines(node, text) ? { commentAfter: comment } : { comment });
 }

@@ -8,9 +8,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { Toml, TomlParseError } from "../src/Toml.js";
-import { TomlDocument } from "../src/TomlDocument.js";
-import { TomlInteger, TomlKey, TomlKeyValue } from "../src/TomlNode.js";
+import * as Toml from "../src/Toml.js";
+import * as TomlDocument from "../src/TomlDocument.js";
+import * as TomlNode from "../src/TomlNode.js";
 
 const CORPUS_VALID = resolve(import.meta.dirname, "fixtures/toml-test/valid");
 
@@ -69,7 +69,7 @@ describe("TomlDocument", () => {
 				assert.strictEqual(doc.stringify(), "a=1\na=2\n");
 				// toValue refuses: it fails with the stored diagnostics.
 				const error = yield* Effect.flip(doc.toValue());
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 				assert.deepStrictEqual(error.diagnostics, doc.diagnostics);
 			}),
 		);
@@ -77,7 +77,7 @@ describe("TomlDocument", () => {
 		it.effect("a syntactically invalid document fails typed", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(TomlDocument.parse("a = [1\n"));
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 			}),
 		);
 
@@ -85,7 +85,7 @@ describe("TomlDocument", () => {
 			Effect.gen(function* () {
 				const bomb = `a = ${"[".repeat(300)}${"]".repeat(300)}\n`;
 				const error = yield* Effect.flip(TomlDocument.parse(bomb));
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 				assert.strictEqual(error.diagnostics[0]?.code, "NestingDepthExceeded");
 			}),
 		);
@@ -96,12 +96,12 @@ describe("TomlDocument", () => {
 			// A synthetic document whose single expression span deliberately does
 			// NOT tile the whole source: only span concatenation can produce
 			// "a=1\n" — a `return this.source` cheat would leak the GARBAGE tail.
-			const doc = TomlDocument.make({
+			const doc = TomlDocument.TomlDocument.make({
 				source: "a=1\nGARBAGE",
 				expressions: [
-					TomlKeyValue.make({
-						keyPath: [TomlKey.make({ value: "a", kind: "bare", offset: 0, length: 1 })],
-						value: TomlInteger.make({ value: 1, offset: 2, length: 1 }),
+					TomlNode.TomlKeyValue.make({
+						keyPath: [TomlNode.TomlKey.make({ value: "a", kind: "bare", offset: 0, length: 1 })],
+						value: TomlNode.TomlInteger.make({ value: 1, offset: 2, length: 1 }),
 						offset: 0,
 						length: 4,
 					}),
@@ -113,13 +113,13 @@ describe("TomlDocument", () => {
 		});
 	});
 
-	describe("schema", () => {
-		const codec = TomlDocument.schema();
+	describe("FromString", () => {
+		const codec = TomlDocument.FromString;
 
 		it.effect("decodes TOML text into a TomlDocument", () =>
 			Effect.gen(function* () {
 				const doc = yield* Schema.decodeUnknownEffect(codec)('a = "b"\n');
-				assert.instanceOf(doc, TomlDocument);
+				assert.instanceOf(doc, TomlDocument.TomlDocument);
 				assert.strictEqual(doc.source, 'a = "b"\n');
 				const value = yield* doc.toValue();
 				assert.deepStrictEqual(value, { a: "b" });

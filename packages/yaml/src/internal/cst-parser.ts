@@ -19,6 +19,8 @@ interface ParserState {
 	pos: number;
 	/** Current collection-nesting depth — see {@link guardDepth}. */
 	depth: number;
+	/** Where the depth budget ran out and the parse stopped. */
+	cutAt?: number;
 }
 
 /**
@@ -31,18 +33,17 @@ interface ParserState {
 const MAX_CST_DEPTH = 256 + 8;
 
 /**
- * When the depth budget is exhausted, consume the current token and return
- * a flat error node instead of recursing. Returns null when within budget.
+ * When the depth budget is exhausted, end the parse here: note the offset, skip
+ * every token left and return an empty error node instead of recursing. The
+ * document is refused whole, so nothing after this point is worth a node.
+ * Returns null when within budget.
  */
 function guardDepth(state: ParserState): CstNode | null {
 	if (state.depth < MAX_CST_DEPTH) return null;
-	const token = advance(state);
-	return {
-		type: "error",
-		source: token?.value ?? "",
-		offset: token?.offset ?? state.text.length,
-		length: token?.length ?? 0,
-	};
+	const offset = peek(state)?.offset ?? state.text.length;
+	state.cutAt = offset;
+	state.pos = state.tokens.length;
+	return { type: "error", source: "", offset, length: 0 };
 }
 
 function atEnd(state: ParserState): boolean {
@@ -100,12 +101,21 @@ function makeLeafNode(type: CstNodeType, token: YamlToken, text: string): CstNod
 		source: text.slice(token.offset, token.offset + token.length),
 		offset: token.offset,
 		length: token.length,
+		...(token.continuation === undefined ? {} : { continuation: token.continuation }),
 	};
 }
 
 // ---------------------------------------------------------------------------
 // Recursive descent parser
 // ---------------------------------------------------------------------------
+
+/**
+ * Append `added` to `nodes` one at a time. A run of trivia is as long as the text makes it, and a
+ * spread puts every element on the stack as an argument, which a long run overflows.
+ */
+function appendAll(nodes: CstNode[], added: ReadonlyArray<CstNode>): void {
+	for (const node of added) nodes.push(node);
+}
 
 /**
  * Consume trivia tokens (whitespace, newline, comment) and return them as CST nodes.
@@ -305,29 +315,30 @@ function parseBlockScalar(state: ParserState): CstNode {
 		source,
 		offset: token.offset,
 		length: token.length,
+		...(token.contentIndent === undefined ? {} : { contentIndent: token.contentIndent }),
 	};
 }
 
 /**
- * Check if the current position has a block scalar indicator in the original text.
+ * Check if the token at `index`, the current position by default, has a block scalar indicator in the original text.
  */
-function isBlockScalarToken(state: ParserState): boolean {
-	const token = peek(state);
-	if (token?.kind !== "scalar") return false;
+function isBlockScalarToken(state: ParserState, index = state.pos): boolean {
+	const token = state.tokens[index];
+	if (token?.kind !== "scalar" || token.continuation) return false;
 	const ch = state.text[token.offset];
 	return ch === "|" || ch === ">";
 }
 
 /**
- * Check if the last non-trivia child in a CST node list is a value separator
- * (`:`) with no subsequent value content. This indicates the next block
- * structure should be consumed as the mapping value, not ejected as a sibling.
+ * Check if the last non-trivia child in a CST node list is a `?` or a `:`
+ * with no subsequent content. This indicates the next block structure should be
+ * consumed as the key or the value of the entry, not ejected as a sibling.
  */
-function lastNonTriviaIsValueSep(children: readonly CstNode[]): boolean {
+function endsInIndicator(children: readonly CstNode[]): boolean {
 	for (let i = children.length - 1; i >= 0; i--) {
 		const c = children[i];
 		if (!c) continue;
-		if (c.type === "whitespace" && c.source === ":") return true;
+		if (c.type === "whitespace" && (c.source === ":" || c.source === "?")) return true;
 		if (c.type === "newline" || c.type === "comment") continue;
 		if (c.type === "whitespace") continue;
 		// Anchors and tags are metadata that attach to the next value —
@@ -365,7 +376,9 @@ function opensLine(state: ParserState): boolean {
 		const t = state.tokens[i];
 		if (!t || t.kind === "newline") return true;
 		if (t.kind === "whitespace" || t.kind === "block-map-start" || t.kind === "block-seq-start") continue;
-		return false;
+		// The token of a block scalar holds the line break behind its last line.
+		const last = state.text[t.offset + t.length - 1];
+		return last === "\n" || last === "\r";
 	}
 	return true;
 }
@@ -407,6 +420,10 @@ function parseCompactCollection(state: ParserState, indent: number): CstNode[] {
 			hasImplicitMapAhead(state, indent));
 	if (opens) nodes.push(parseBlockMapping(state, first.column, true));
 	return nodes;
+}
+
+function isFlowStart(token: YamlToken): boolean {
+	return token.kind === "flow-map-start" || token.kind === "flow-seq-start";
 }
 
 /** Whether `parseCompactCollection` found a collection, and not whitespace alone. */
@@ -462,14 +479,14 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 		// M5DY: `? - a`). The lexer emits block-seq-start at lineIndent
 		// which can be <= the mapping indent in this case.
 		if (token.kind === "block-seq-start" && token.column <= indent && children.length > 0) {
-			if (!lastNonTriviaIsValueSep(children) && !sawExplicitKey) break;
+			if (!endsInIndicator(children) && !sawExplicitKey) break;
 			// A sequence may sit at its key's column, never left of it.
 			if (findFirstSeqEntryColumn(state, token.column) < indent) break;
 		}
 
 		// Trivia
 		if (isTrivia(token)) {
-			children.push(...consumeTrivia(state));
+			appendAll(children, consumeTrivia(state));
 			continue;
 		}
 
@@ -483,7 +500,7 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 			sawExplicitKey = true;
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
-			children.push(...parseCompactCollection(state, token.column));
+			appendAll(children, parseCompactCollection(state, token.column));
 			continue;
 		}
 
@@ -497,7 +514,7 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 			if (leaf) children.push(leaf);
 			if (isExplicitValue) {
 				const compactValue = parseCompactCollection(state, token.column);
-				children.push(...compactValue);
+				appendAll(children, compactValue);
 				if (endsInCollection(compactValue)) {
 					sawExplicitKey = false;
 					continue;
@@ -505,7 +522,7 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 			}
 			// After ":", consume the value. Pass explicitKey context so
 			// parseBlockValue knows whether inline sequences are valid.
-			children.push(...parseBlockValue(state, indent, sawExplicitKey));
+			appendAll(children, parseBlockValue(state, indent, isExplicitValue));
 			sawExplicitKey = false;
 			continue;
 		}
@@ -554,30 +571,11 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 		}
 
 		if (token.kind === "block-seq-entry") {
-			// Compact block sequence as mapping value: when a seq entry appears
-			// at the same indent as the mapping and the last non-trivia was a
-			// value separator ":", this sequence is the value of the current key.
-			// Build a synthetic block-seq container for these entries.
-			if (token.column === indent && lastNonTriviaIsValueSep(children)) {
-				const seqChildren: CstNode[] = [];
-				while (!atEnd(state)) {
-					const seqToken = peek(state);
-					if (!seqToken) break;
-					if (seqToken.kind === "block-seq-entry" && seqToken.column === indent) {
-						seqChildren.push(...consumeTrivia(state));
-						const entry = consumeLeafToken(state);
-						if (entry) seqChildren.push(entry);
-						// Consume content after the entry dash
-						seqChildren.push(...parseSequenceEntryContent(state, indent));
-					} else if (isTrivia(seqToken)) {
-						seqChildren.push(...consumeTrivia(state));
-					} else {
-						break;
-					}
-				}
-				if (seqChildren.length > 0) {
-					children.push(makeContainerNode("block-seq", seqChildren, state.text));
-				}
+			// A sequence at the indent of the mapping. The lexer marks the first one
+			// at a column alone, so a later one is told by the ":" or the "?" with
+			// nothing behind it, whose value or key it is.
+			if (token.column === indent && endsInIndicator(children)) {
+				children.push(parseBlockSequence(state, indent));
 				continue;
 			}
 			// This entry belongs to a parent sequence, stop
@@ -587,7 +585,8 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 			continue;
 		}
 
-		// Flow structures
+		// Flow structures. One left of this mapping is the key of a parent's entry.
+		if (isFlowStart(token) && token.column < indent && children.length > 0) break;
 		if (token.kind === "flow-map-start") {
 			children.push(parseFlowMapping(state));
 			continue;
@@ -729,7 +728,7 @@ function parseBlockSequenceInner(state: ParserState, indent: number): CstNode {
 
 		// Trivia
 		if (isTrivia(token)) {
-			children.push(...consumeTrivia(state));
+			appendAll(children, consumeTrivia(state));
 			continue;
 		}
 
@@ -740,7 +739,7 @@ function parseBlockSequenceInner(state: ParserState, indent: number): CstNode {
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
 			// Parse the entry content
-			children.push(...parseSequenceEntryContent(state, indent));
+			appendAll(children, parseSequenceEntryContent(state, indent));
 			continue;
 		}
 
@@ -789,6 +788,8 @@ function hasImplicitMapAhead(state: ParserState, seqIndent: number): boolean {
 		}
 		if (flowDepth > 0) continue;
 		if (t.kind === "newline") return false;
+		// A block scalar is no key, and its token holds the line break that would end the search.
+		if (isBlockScalarToken(state, i)) return false;
 		if (isDocumentBoundary(t)) return false;
 		if (t.kind === "block-seq-entry" && t.column <= seqIndent) return false;
 		if (t.kind === "block-map-value") return true;
@@ -837,12 +838,14 @@ function parseSequenceEntryContent(state: ParserState, seqIndent: number): CstNo
 
 		// Trivia
 		if (isTrivia(token)) {
-			nodes.push(...consumeTrivia(state));
+			appendAll(nodes, consumeTrivia(state));
 			continue;
 		}
 
 		// Block structures
 		if (token.kind === "block-map-start") {
+			// At or below the sequence indent it opens a line of an enclosing mapping.
+			if (token.column <= seqIndent) break;
 			nodes.push(parseBlockMapping(state, token.column));
 			continue;
 		}
@@ -856,7 +859,8 @@ function parseSequenceEntryContent(state: ParserState, seqIndent: number): CstNo
 			continue;
 		}
 
-		// Flow structures
+		// Flow structures. One not deeper than the dash opens a line of a parent.
+		if (isFlowStart(token) && token.column <= seqIndent) break;
 		if (token.kind === "flow-map-start") {
 			nodes.push(parseFlowMapping(state));
 			continue;
@@ -934,6 +938,19 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 		// Stop at next sequence entry at same or lower indent
 		if (token.kind === "block-seq-entry" && token.column <= seqIndent) break;
 
+		// Between the parent's column and that of the first key no line of this mapping can open.
+		if (
+			token.column > seqIndent &&
+			token.column < entryIndent &&
+			!isTrivia(token) &&
+			token.length > 0 &&
+			opensLine(state)
+		) {
+			advance(state);
+			children.push(makeLeafNode("error", token, state.text));
+			continue;
+		}
+
 		// Stop at an explicit-key indicator (`?`) at or below the parent
 		// indent — it introduces the parent mapping's next entry.
 		if (token.kind === "block-map-key") {
@@ -942,13 +959,13 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 			if (entryIndent < 0) entryIndent = token.column;
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
-			children.push(...parseCompactCollection(state, token.column));
+			appendAll(children, parseCompactCollection(state, token.column));
 			continue;
 		}
 
 		// Trivia
 		if (isTrivia(token)) {
-			children.push(...consumeTrivia(state));
+			appendAll(children, consumeTrivia(state));
 			continue;
 		}
 
@@ -965,11 +982,11 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 			if (leaf) children.push(leaf);
 			if (isExplicitValue) {
 				const compactValue = parseCompactCollection(state, token.column);
-				children.push(...compactValue);
+				appendAll(children, compactValue);
 				if (endsInCollection(compactValue)) continue;
 			}
 			// After ":", consume the value
-			children.push(...parseBlockValue(state, seqIndent, isExplicitValue));
+			appendAll(children, parseBlockValue(state, seqIndent, isExplicitValue));
 			continue;
 		}
 
@@ -1010,13 +1027,27 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 			children.push(parseBlockSequence(state, token.column));
 			continue;
 		}
+		// The key or the value of a later entry, at the column of the keys. The lexer opened
+		// that column for the first such sequence and marks none after it.
+		if (
+			token.kind === "block-seq-entry" &&
+			token.column === entryIndent &&
+			opensLine(state) &&
+			endsInIndicator(children)
+		) {
+			children.push(parseBlockSequence(state, token.column));
+			continue;
+		}
 
 		// Flow structures
+		if (isFlowStart(token) && entryIndent >= 0 && token.column <= seqIndent) break;
 		if (token.kind === "flow-map-start") {
+			if (entryIndent < 0) entryIndent = token.column;
 			children.push(parseFlowMapping(state));
 			continue;
 		}
 		if (token.kind === "flow-seq-start") {
+			if (entryIndent < 0) entryIndent = token.column;
 			children.push(parseFlowSequence(state));
 			continue;
 		}
@@ -1040,7 +1071,9 @@ function parseDocument(state: ParserState): CstNode {
 		const token = peek(state);
 		if (!token) break;
 
-		if (token.kind === "directive") {
+		// A byte order mark belongs to the document it opens (YAML 1.2 §9.1.1):
+		// ending the prefix at it would read an empty document before a `---`.
+		if (token.kind === "directive" || token.kind === "byte-order-mark") {
 			const leaf = consumeLeafToken(state);
 			if (leaf) children.push(leaf);
 			continue;
@@ -1048,7 +1081,7 @@ function parseDocument(state: ParserState): CstNode {
 
 		if (isTrivia(token) && token.kind !== "comment") {
 			// Consume trivia before document-start
-			children.push(...consumeTrivia(state));
+			appendAll(children, consumeTrivia(state));
 			continue;
 		}
 
@@ -1056,7 +1089,7 @@ function parseDocument(state: ParserState): CstNode {
 			// Before document-start, comments can be directives-adjacent
 			const nextNonTrivia = findNextNonTrivia(state);
 			if (nextNonTrivia?.kind === "directive" || nextNonTrivia?.kind === "document-start") {
-				children.push(...consumeTrivia(state));
+				appendAll(children, consumeTrivia(state));
 				continue;
 			}
 			break;
@@ -1089,7 +1122,7 @@ function parseDocument(state: ParserState): CstNode {
 				const t = peek(state);
 				if (!t) break;
 				if (t.kind === "newline" || t.kind === "whitespace" || t.kind === "comment") {
-					children.push(...consumeTrivia(state));
+					appendAll(children, consumeTrivia(state));
 				} else {
 					break;
 				}
@@ -1099,7 +1132,7 @@ function parseDocument(state: ParserState): CstNode {
 
 		// Trivia
 		if (isTrivia(token)) {
-			children.push(...consumeTrivia(state));
+			appendAll(children, consumeTrivia(state));
 			continue;
 		}
 
@@ -1139,42 +1172,52 @@ function parseDocument(state: ParserState): CstNode {
 }
 
 /**
- * Find the next non-trivia token without consuming.
+ * Find the next token that is neither trivia nor a byte order mark, without consuming.
  */
 function findNextNonTrivia(state: ParserState): YamlToken | undefined {
 	for (let i = state.pos; i < state.tokens.length; i++) {
 		const t = state.tokens[i];
-		if (t && !isTrivia(t)) return t;
+		if (t && !isTrivia(t) && t.kind !== "byte-order-mark") return t;
 	}
 	return undefined;
+}
+
+/** The CST documents of a text. */
+interface CstStream {
+	readonly documents: ReadonlyArray<CstNode>;
+	/** Set when the last document nests past the budget: where the parse stopped inside it. */
+	readonly cutAt?: number;
 }
 
 /**
  * Parse all documents from the token stream.
  */
-function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstNode[] {
+function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStream {
 	const state: ParserState = { tokens, text, pos: 0, depth: 0 };
-	const documents: CstNode[] = [];
-
-	if (atEnd(state)) {
-		// Empty input — return a single empty document
-		return [{ type: "document", source: "", offset: 0, length: 0, children: [] }];
-	}
+	const documents: CstNode[][] = [];
+	// The nodes read in front of the first document.
+	let prefix: CstNode[] = [];
 
 	while (!atEnd(state)) {
 		const before = state.pos;
 		const doc = parseDocument(state);
 
-		// Skip bare document-end markers that don't contain any content.
-		// A document is content-free if it only contains trivia (whitespace,
-		// newline, comment) and document-end nodes. Per YAML spec, a standalone
-		// `...` without preceding content does not produce a document.
+		// A document has a `---` or content (YAML 1.2.2 productions 207 to 211). A
+		// `...` with nothing but trivia in front of it ends none, so what is read
+		// there goes to the document before it, or to the first one, for its comments.
 		const hasDocStart = doc.children?.some((c) => c.type === "whitespace" && c.source === "---");
+		// A closer with no opener is a "whitespace" node, and content to refuse.
 		const hasContent = doc.children?.some(
-			(c) => c.type !== "whitespace" && c.type !== "newline" && c.type !== "comment" && c.type !== "error",
+			(c) =>
+				(c.type !== "whitespace" || c.source === "]" || c.source === "}") &&
+				c.type !== "newline" &&
+				c.type !== "comment",
 		);
-		if (hasDocStart || hasContent || documents.length === 0) {
-			documents.push(doc);
+		const isDocument = hasDocStart || hasContent;
+		appendAll(isDocument ? prefix : (documents.at(-1) ?? prefix), doc.children ?? []);
+		if (isDocument) {
+			documents.push(prefix);
+			prefix = [];
 		}
 
 		// Safety: if no progress was made, force-advance to avoid infinite loop
@@ -1183,7 +1226,10 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstNode
 		}
 	}
 
-	return documents;
+	// A text of no document at all is one empty document.
+	if (documents.length === 0) documents.push(prefix);
+	const nodes = documents.map((children) => makeContainerNode("document", children, text));
+	return state.cutAt === undefined ? { documents: nodes } : { documents: nodes, cutAt: state.cutAt };
 }
 
 // ---------------------------------------------------------------------------
@@ -1198,6 +1244,14 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstNode
  * occurs at this stage — `true` is still the string `"true"`.
  */
 export function parseCSTAll(source: string): ReadonlyArray<CstNode> {
+	return parseCSTStream(source).documents;
+}
+
+/**
+ * {@link parseCSTAll}, with the offset the parse stopped at when a document
+ * nests past the depth budget. That document is the last one, and incomplete.
+ */
+export function parseCSTStream(source: string): CstStream {
 	const text = normalizeLineBreaks(source);
 	return parseDocuments(lexAll(text), text);
 }

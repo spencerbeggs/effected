@@ -6,8 +6,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
-import { Toml } from "../src/Toml.js";
-import { TomlFormat } from "../src/TomlFormat.js";
+import * as Toml from "../src/Toml.js";
+import * as TomlFormat from "../src/TomlFormat.js";
 
 const FFFD = "\ufffd";
 

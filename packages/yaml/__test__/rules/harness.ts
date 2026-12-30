@@ -12,8 +12,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import type { YamlLintRuleSetting, YamlRule } from "../../src/index.js";
-import { StyleEvidence, YamlLint, YamlLintConfig, YamlLintDiagnostic } from "../../src/index.js";
+import * as YamlLint from "../../src/YamlLint.js";
 
 /** Positional subset-match expectation for one diagnostic. */
 export interface ExpectedDiagnostic {
@@ -29,10 +28,10 @@ export interface RuleFixture {
 	readonly name: string;
 	readonly input: string;
 	readonly expected: ReadonlyArray<ExpectedDiagnostic>;
-	/** Expected `YamlLint.fix` output; present only when the rule fixes this shape. */
+	/** Expected `YamlLint.fixResult` output; present only when the rule fixes this shape. */
 	readonly fixed?: string;
 	/** Config entry for the rule (defaults to `"error"`). */
-	readonly setting?: YamlLintRuleSetting;
+	readonly setting?: YamlLint.RuleSetting;
 	/**
 	 * Declares the input DELIBERATELY broken: the harness otherwise fails any
 	 * fixture whose input carries parse-validity errors, because an
@@ -48,7 +47,7 @@ export interface RuleFixture {
  * ONE lookup every rule test file shares, so a missing builtin fails the
  * test that uses it instead of surfacing as a module-collection error.
  */
-export function builtin(id: string): YamlRule {
+export function builtin(id: string): YamlLint.Rule {
 	const rule = YamlLint.builtins.find((r) => r.id === id);
 	if (rule === undefined) {
 		throw new Error(`builtin rule "${id}" is not in YamlLint.builtins`);
@@ -56,25 +55,29 @@ export function builtin(id: string): YamlRule {
 	return rule;
 }
 
-const configFor = (rule: YamlRule, setting?: YamlLintRuleSetting): YamlLintConfig =>
+const configFor = (rule: YamlLint.Rule, setting?: YamlLint.RuleSetting): YamlLint.Config =>
 	rule.id === "parse-validity"
-		? YamlLintConfig.make({ rules: {} })
-		: YamlLintConfig.make({ rules: { [rule.id]: setting ?? "error" } });
+		? YamlLint.Config.make({ rules: {} })
+		: YamlLint.Config.make({ rules: { [rule.id]: setting ?? "error" } });
 
-const ruleFindings = (rule: YamlRule, fixture: RuleFixture, impl: YamlRule = rule): ReadonlyArray<YamlLintDiagnostic> =>
-	YamlLint.run(fixture.input, [impl], configFor(rule, fixture.setting)).filter((d) => d.rule === rule.id);
+const ruleFindings = (
+	rule: YamlLint.Rule,
+	fixture: RuleFixture,
+	impl: YamlLint.Rule = rule,
+): ReadonlyArray<YamlLint.Diagnostic> =>
+	YamlLint.lint(fixture.input, [impl], configFor(rule, fixture.setting)).filter((d) => d.rule === rule.id);
 
 /** Register the uniform fixture suite (and mutation proofs) for one rule. */
-export function testRule(rule: YamlRule, fixtures: ReadonlyArray<RuleFixture>): void {
+export function testRule(rule: YamlLint.Rule, fixtures: ReadonlyArray<RuleFixture>): void {
 	describe(`rule ${rule.id}`, () => {
 		for (const fixture of fixtures) {
 			it(fixture.name, () => {
 				// Parse-clean guard: expectations against a rejected document
 				// assert nothing.
-				const parseErrors = YamlLint.run(
+				const parseErrors = YamlLint.lint(
 					fixture.input,
 					YamlLint.builtins.filter((r) => r.id === "parse-validity"),
-					YamlLintConfig.make({ rules: {} }),
+					YamlLint.Config.make({ rules: {} }),
 				).filter((d) => d.severity === "error");
 				if (fixture.expectsParseErrors === true) {
 					assert.isAbove(parseErrors.length, 0, "fixture declares parse errors but its input parses cleanly");
@@ -96,7 +99,7 @@ export function testRule(rule: YamlRule, fixtures: ReadonlyArray<RuleFixture>): 
 						.join(" | ")}`,
 				);
 				fixture.expected.forEach((expected, i) => {
-					const actual = diagnostics[i] as YamlLintDiagnostic;
+					const actual = diagnostics[i] as YamlLint.Diagnostic;
 					assert.strictEqual(actual.line, expected.line, `diagnostic ${i} line`);
 					if (expected.character !== undefined) {
 						assert.strictEqual(actual.character, expected.character, `diagnostic ${i} character`);
@@ -115,7 +118,7 @@ export function testRule(rule: YamlRule, fixtures: ReadonlyArray<RuleFixture>): 
 					assert.isAtMost(actual.offset + actual.length, fixture.input.length);
 				});
 				if (fixture.fixed !== undefined) {
-					const result = YamlLint.fix(fixture.input, [rule], configFor(rule, fixture.setting));
+					const result = YamlLint.fixResult(fixture.input, [rule], configFor(rule, fixture.setting));
 					assert.isTrue(Result.isSuccess(result), "fix must succeed on a parseable fixture");
 					if (Result.isSuccess(result)) {
 						assert.strictEqual(result.success, fixture.fixed);
@@ -125,7 +128,7 @@ export function testRule(rule: YamlRule, fixtures: ReadonlyArray<RuleFixture>): 
 		}
 
 		it("mutation proof: the dead-rule mutant fails the fixture set", () => {
-			const dead: YamlRule = { id: rule.id, check: () => [] };
+			const dead: YamlLint.Rule = { id: rule.id, check: () => [] };
 			const discriminates = fixtures.some(
 				(fixture) => fixture.expected.length !== ruleFindings(rule, fixture, dead).length,
 			);
@@ -138,13 +141,13 @@ export function testRule(rule: YamlRule, fixtures: ReadonlyArray<RuleFixture>): 
 		const fixing = fixtures.filter((f) => f.fixed !== undefined && f.fixed !== f.input);
 		if (fixing.length > 0) {
 			it("mutation proof: the unfixing mutant fails the fixed expectations", () => {
-				const unfixing: YamlRule = {
+				const unfixing: YamlLint.Rule = {
 					id: rule.id,
 					check: (ctx, options) =>
-						[...rule.check(ctx, options)].map(({ fix: _fix, ...rest }) => new YamlLintDiagnostic(rest)),
+						[...rule.check(ctx, options)].map(({ fix: _fix, ...rest }) => new YamlLint.Diagnostic(rest)),
 				};
 				const discriminates = fixing.some((fixture) => {
-					const result = YamlLint.fix(fixture.input, [unfixing], configFor(rule, fixture.setting));
+					const result = YamlLint.fixResult(fixture.input, [unfixing], configFor(rule, fixture.setting));
 					return Result.isSuccess(result) && result.success !== fixture.fixed;
 				});
 				assert.isTrue(discriminates, "stripping fixes must change some fixture's fixed output");
@@ -177,17 +180,17 @@ export interface InferenceFixture {
 	readonly floors?: Record<string, number>;
 }
 
-const emptyBase = YamlLintConfig.make({ rules: {} });
+const emptyBase = YamlLint.Config.make({ rules: {} });
 
-const evidenceFor = (impl: YamlRule, inputs: ReadonlyArray<string>): StyleEvidence =>
-	inputs.reduce((acc, input) => StyleEvidence.combine(acc, YamlLint.observe(input, [impl])), StyleEvidence.empty);
+const evidenceFor = (impl: YamlLint.Rule, inputs: ReadonlyArray<string>): YamlLint.StyleEvidence =>
+	inputs.reduce((acc, input) => YamlLint.combineEvidence(acc, YamlLint.observe(input, [impl])), YamlLint.emptyEvidence);
 
 /**
  * Register the uniform inference fixture suite (and the dead-infer mutation
  * proof) for one rule — the inference analog of {@link testRule}, so the
  * inferable rules cannot drift into bespoke dialects of "tested" either.
  */
-export function testRuleInference(rule: YamlRule, fixtures: ReadonlyArray<InferenceFixture>): void {
+export function testRuleInference(rule: YamlLint.Rule, fixtures: ReadonlyArray<InferenceFixture>): void {
 	describe(`rule ${rule.id} inference`, () => {
 		for (const fixture of fixtures) {
 			it(fixture.name, () => {
@@ -200,7 +203,7 @@ export function testRuleInference(rule: YamlRule, fixtures: ReadonlyArray<Infere
 					}
 				}
 				const expectation = fixture.strict;
-				const strict = YamlLint.resolveStrict(evidence, emptyBase);
+				const strict = YamlLint.resolveStrictResult(evidence, emptyBase);
 				if (expectation.kind === "conflict") {
 					assert.isTrue(Result.isFailure(strict), "expected strict resolution to fail with a conflict");
 					if (Result.isFailure(strict)) {
@@ -253,13 +256,13 @@ export function testRuleInference(rule: YamlRule, fixtures: ReadonlyArray<Infere
 		}
 
 		it("mutation proof: the dead-infer mutant fails the fixture set", () => {
-			const dead: YamlRule = { id: rule.id, check: rule.check, infer: () => [] };
+			const dead: YamlLint.Rule = { id: rule.id, check: rule.check, infer: () => [] };
 			const discriminates = fixtures.some((fixture) => {
 				const evidence = evidenceFor(dead, fixture.inputs);
 				if (fixture.floors !== undefined && Object.keys(fixture.floors).length > 0 && evidence.floors.length === 0) {
 					return true;
 				}
-				const strict = YamlLint.resolveStrict(evidence, emptyBase);
+				const strict = YamlLint.resolveStrictResult(evidence, emptyBase);
 				if (fixture.strict.kind === "conflict") return Result.isSuccess(strict);
 				if (fixture.strict.kind === "options") {
 					return Result.isSuccess(strict) && strict.success.rules[rule.id] === undefined;

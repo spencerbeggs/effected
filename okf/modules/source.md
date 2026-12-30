@@ -30,10 +30,10 @@ sources:
     title: "LSP 3.17 Position: zero-based, UTF-16 by default, line endings \\n, \\r\\n and \\r"
 generated:
   by: "claude-code/sonnet-5.6"
-  at: 2026-12-29T17:03:30Z
+  at: 2026-12-29T22:56:52Z
 x-okfit-integrity:
   generated:
-    body: 5f47a60e61a45b18
+    body: 7de23a3030c8f0b5
 ---
 
 # @effected/source
@@ -282,7 +282,7 @@ and `LineIndex` clamps them where the loops do not.
   only at that offset class.
 - **Bug, `@effected/yaml`: diagnostics count U+2028 and U+2029 as line
   breaks.** YAML 1.2 does not (only 1.1 did), yaml's own lexer and
-  `YamlToken` positions do not, and an LSP client does not: in
+  `YamlToken.YamlToken` positions do not, and an LSP client does not: in
   `"a: 1\u2028b: 2"` the token at `b` is `0:6` while a diagnostic there is
   `1:0`. The comment claims parity with jsonc. Recommend yaml adopt the
   default `"lsp"` rule, an observable change after a separator.
@@ -292,7 +292,7 @@ and `LineIndex` clamps them where the loops do not.
   with any LSP client. `"unicode"` reproduces it; the ruling is jsonc's.
 - **Resolved, `@effected/yaml`: a bare `\r` is a line break everywhere.**
   YAML 1.2 counts a bare `\r` as a line break (`b-break`). yaml's composer
-  once did not, so moving `YamlToken` positions and lint lines to `"lsp"`
+  once did not, so moving `YamlToken.YamlToken` positions and lint lines to `"lsp"`
   alone put lint fixes inside scalars and changed parsed values; they were
   held on `"lf"` until the composer was fixed. The composer now breaks at a
   bare `\r` like `\n`, so tokens, lint lines and diagnostics all use

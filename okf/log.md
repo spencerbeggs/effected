@@ -1,5 +1,27 @@
 # Log
 
+## 2026-12-30
+
+* Updated @effected/yaml comment model
+* Updated @effected/yaml lint system
+* Updated @effected/yaml
+* Updated @effected/yaml evaluated against core Yaml
+* Updated Convert a package to one namespace per module
+* Added Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and fixing yaml first took most of the work
+* Updated Format-package convention
+* Updated One name per concept across the kit
+* Added The YAML 1.2.2 specification decides what @effected/yaml does, not another parser
+* Updated pnpm
+* Updated toml
+* Updated Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and the fixes made beside it filled 125 upgrade-ledger entries
+* Updated jsonc
+* Updated @effected/yaml stringify options
+* Updated A new path into the stringifier that skips the shared adapter silently drops options
+* Updated Each format package keeps its own options type
+* Updated Format-package naming is `*Format`, not `*Unvalidated`
+* Updated The yaml lint system stays inside the pure tier
+* Updated types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
+
 ## 2026-12-29
 
 * Updated A converted package publishes one namespace per module
@@ -75,6 +97,14 @@
 * Updated @effected/schemastore
 * Updated @effected/workspaces catalogs and the config-dependency seam
 * Updated lockfiles
+* Updated toml
+* Updated @effected/markdown-lint
+* Updated @effected/yaml comment model
+* Updated @effected/yaml lint system
+* Updated @effected/yaml stringify options
+* Updated A new stringify option added to one adapter silently no-ops on the other two
+* Updated The yaml lint system stays inside the pure tier
+* Updated types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
 
 ## 2026-12-28
 

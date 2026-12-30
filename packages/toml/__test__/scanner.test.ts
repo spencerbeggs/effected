@@ -16,7 +16,7 @@ import {
 	scanWhitespace,
 	skipBom,
 } from "../src/internal/scanner.js";
-import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../src/TomlDateTime.js";
+import * as TomlDateTime from "../src/TomlDateTime.js";
 
 /** Assert `fn` throws a RawTomlError with `code` (and `offset`, when given). */
 function assertScanError(fn: () => unknown, code: TomlErrorCodeRaw, offset?: number): void {
@@ -302,30 +302,30 @@ describe("scanner", () => {
 
 	describe("datetimes", () => {
 		it("classifies an offset date-time with Z and lowercase separators", () => {
-			const zulu = classifyInstance("1979-05-27T07:32:00Z", TomlOffsetDateTime);
+			const zulu = classifyInstance("1979-05-27T07:32:00Z", TomlDateTime.OffsetDateTime);
 			assert.strictEqual(zulu.offsetMinutes, 0);
 			assert.strictEqual(zulu.toString(), "1979-05-27T07:32:00Z");
-			const lower = classifyInstance("1979-05-27t07:32:00z", TomlOffsetDateTime);
+			const lower = classifyInstance("1979-05-27t07:32:00z", TomlDateTime.OffsetDateTime);
 			assert.strictEqual(lower.toString(), "1979-05-27T07:32:00Z");
 		});
 		it("classifies a space-separated fractional offset date-time with a negative offset", () => {
-			const value = classifyInstance("1979-05-27 07:32:00.6-07:00", TomlOffsetDateTime);
+			const value = classifyInstance("1979-05-27 07:32:00.6-07:00", TomlDateTime.OffsetDateTime);
 			assert.strictEqual(value.nanosecond, 600000000);
 			assert.strictEqual(value.offsetMinutes, -420);
 			assert.strictEqual(value.toString(), "1979-05-27T07:32:00.6-07:00");
 		});
 		it("classifies local date-times, dates and times", () => {
-			const dt = classifyInstance("1979-05-27T07:32:00", TomlLocalDateTime);
+			const dt = classifyInstance("1979-05-27T07:32:00", TomlDateTime.LocalDateTime);
 			assert.strictEqual(dt.toString(), "1979-05-27T07:32:00");
-			const date = classifyInstance("1979-05-27", TomlLocalDate);
+			const date = classifyInstance("1979-05-27", TomlDateTime.LocalDate);
 			assert.strictEqual(date.toString(), "1979-05-27");
-			const time = classifyInstance("07:32:00.999999999", TomlLocalTime);
+			const time = classifyInstance("07:32:00.999999999", TomlDateTime.LocalTime);
 			assert.strictEqual(time.nanosecond, 999999999);
 		});
 		it("right-pads and truncates fractional seconds to nanoseconds", () => {
-			assert.strictEqual(classifyInstance("07:32:00.6", TomlLocalTime).nanosecond, 600000000);
-			assert.strictEqual(classifyInstance("07:32:00.9999999999", TomlLocalTime).nanosecond, 999999999);
-			assert.strictEqual(classifyInstance("07:32:00.1234567891", TomlLocalTime).nanosecond, 123456789);
+			assert.strictEqual(classifyInstance("07:32:00.6", TomlDateTime.LocalTime).nanosecond, 600000000);
+			assert.strictEqual(classifyInstance("07:32:00.9999999999", TomlDateTime.LocalTime).nanosecond, 999999999);
+			assert.strictEqual(classifyInstance("07:32:00.1234567891", TomlDateTime.LocalTime).nanosecond, 123456789);
 		});
 		it("validates the Gregorian calendar including leap years", () => {
 			assertScanError(() => classifyValueToken("2021-02-29T00:00:00Z", 0), "InvalidDateTime", 0);
@@ -333,8 +333,8 @@ describe("scanner", () => {
 			assertScanError(() => classifyValueToken("2021-04-31", 0), "InvalidDateTime", 0);
 			assertScanError(() => classifyValueToken("2021-13-01", 7), "InvalidDateTime", 7);
 			assertScanError(() => classifyValueToken("2021-00-01", 0), "InvalidDateTime", 0);
-			assert.strictEqual(classifyInstance("2000-02-29", TomlLocalDate).day, 29);
-			assert.strictEqual(classifyInstance("2020-02-29", TomlLocalDate).day, 29);
+			assert.strictEqual(classifyInstance("2000-02-29", TomlDateTime.LocalDate).day, 29);
+			assert.strictEqual(classifyInstance("2020-02-29", TomlDateTime.LocalDate).day, 29);
 		});
 		it("validates time and offset ranges with inclusive maxima", () => {
 			assertScanError(() => classifyValueToken("1979-05-27T25:00:00Z", 0), "InvalidDateTime", 0);
@@ -342,21 +342,29 @@ describe("scanner", () => {
 			assertScanError(() => classifyValueToken("07:32:61", 0), "InvalidDateTime", 0);
 			assertScanError(() => classifyValueToken("1979-05-27T07:32:00+24:00", 0), "InvalidDateTime", 0);
 			assertScanError(() => classifyValueToken("1979-05-27T07:32:00+10:60", 0), "InvalidDateTime", 0);
-			assert.strictEqual(classifyInstance("23:59:60", TomlLocalTime).second, 60);
-			assert.strictEqual(classifyInstance("1979-05-27T07:32:00+23:59", TomlOffsetDateTime).offsetMinutes, 1439);
-			assert.strictEqual(classifyInstance("1979-05-27T07:32:00-23:59", TomlOffsetDateTime).offsetMinutes, -1439);
-			assert.isTrue(Object.is(classifyInstance("1979-05-27T07:32:00-00:00", TomlOffsetDateTime).offsetMinutes, 0));
+			assert.strictEqual(classifyInstance("23:59:60", TomlDateTime.LocalTime).second, 60);
+			assert.strictEqual(
+				classifyInstance("1979-05-27T07:32:00+23:59", TomlDateTime.OffsetDateTime).offsetMinutes,
+				1439,
+			);
+			assert.strictEqual(
+				classifyInstance("1979-05-27T07:32:00-23:59", TomlDateTime.OffsetDateTime).offsetMinutes,
+				-1439,
+			);
+			assert.isTrue(
+				Object.is(classifyInstance("1979-05-27T07:32:00-00:00", TomlDateTime.OffsetDateTime).offsetMinutes, 0),
+			);
 		});
 		it("allows omitted seconds, materialized as second 0 (TOML 1.1)", () => {
-			const time = classifyInstance("07:32", TomlLocalTime);
+			const time = classifyInstance("07:32", TomlDateTime.LocalTime);
 			assert.strictEqual(time.second, 0);
 			assert.strictEqual(time.nanosecond, 0);
-			const dt = classifyInstance("1979-05-27T07:32", TomlLocalDateTime);
+			const dt = classifyInstance("1979-05-27T07:32", TomlDateTime.LocalDateTime);
 			assert.strictEqual(dt.second, 0);
-			const odt = classifyInstance("1979-05-27T07:32Z", TomlOffsetDateTime);
+			const odt = classifyInstance("1979-05-27T07:32Z", TomlDateTime.OffsetDateTime);
 			assert.strictEqual(odt.second, 0);
 			assert.strictEqual(odt.offsetMinutes, 0);
-			assert.strictEqual(classifyInstance("1979-05-27 07:32-07:00", TomlOffsetDateTime).offsetMinutes, -420);
+			assert.strictEqual(classifyInstance("1979-05-27 07:32-07:00", TomlDateTime.OffsetDateTime).offsetMinutes, -420);
 		});
 		it("rejects a fractional second without seconds: secfrac nests inside the seconds group", () => {
 			// partial-time = time-hour ":" time-minute [ ":" time-second [ time-secfrac ] ]

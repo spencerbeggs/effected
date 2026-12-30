@@ -24,8 +24,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import type { YamlNode } from "../src/index.js";
-import { YamlAlias, YamlDocument, YamlMap, YamlScalar, YamlSeq } from "../src/index.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlNode from "../src/YamlNode.js";
 
 /** The comment triple, flattened for comparison against an oracle literal. */
 interface Comments {
@@ -34,7 +34,7 @@ interface Comments {
 	readonly spaceBefore?: boolean;
 }
 
-const commentsOf = (node: YamlNode | null): Comments => {
+const commentsOf = (node: YamlNode.YamlNode | null): Comments => {
 	if (node === null) return {};
 	return {
 		...(node.commentBefore !== undefined ? { commentBefore: node.commentBefore } : {}),
@@ -43,13 +43,13 @@ const commentsOf = (node: YamlNode | null): Comments => {
 	};
 };
 
-const rootMap = (doc: YamlDocument): YamlMap => {
-	assert.instanceOf(doc.contents, YamlMap);
-	return doc.contents as YamlMap;
+const rootMap = (doc: YamlDocument.YamlDocument): YamlNode.YamlMap => {
+	assert.instanceOf(doc.contents, YamlNode.YamlMap);
+	return doc.contents as YamlNode.YamlMap;
 };
 
 /** `key` / `value` comment triples of the pair at `index` of the root mapping. */
-const pairComments = (doc: YamlDocument, index = 0): { key: Comments; value: Comments } => {
+const pairComments = (doc: YamlDocument.YamlDocument, index = 0): { key: Comments; value: Comments } => {
 	const pair = rootMap(doc).items[index];
 	assert.isDefined(pair);
 	return { key: commentsOf(pair.key), value: commentsOf(pair.value) };
@@ -132,8 +132,8 @@ describe("node-level comment model — oracle contract (yaml@2.9.0)", () => {
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("a: &x 1\nb: *x # ac\n");
 				const value = rootMap(doc).items[1]?.value;
-				assert.instanceOf(value, YamlAlias);
-				assert.deepStrictEqual(commentsOf(value as YamlAlias), { comment: " ac" });
+				assert.instanceOf(value, YamlNode.YamlAlias);
+				assert.deepStrictEqual(commentsOf(value as YamlNode.YamlAlias), { comment: " ac" });
 			}),
 		);
 
@@ -141,8 +141,8 @@ describe("node-level comment model — oracle contract (yaml@2.9.0)", () => {
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("a: &x 1\nb:\n  # lead\n  *x\n");
 				const value = rootMap(doc).items[1]?.value;
-				assert.instanceOf(value, YamlAlias);
-				assert.deepStrictEqual(commentsOf(value as YamlAlias), { commentBefore: " lead" });
+				assert.instanceOf(value, YamlNode.YamlAlias);
+				assert.deepStrictEqual(commentsOf(value as YamlNode.YamlAlias), { commentBefore: " lead" });
 			}),
 		);
 
@@ -150,10 +150,10 @@ describe("node-level comment model — oracle contract (yaml@2.9.0)", () => {
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("a: &x 1\nb:\n  - *x # ac\n");
 				const seq = rootMap(doc).items[1]?.value;
-				assert.instanceOf(seq, YamlSeq);
-				const item = (seq as YamlSeq).items[0];
-				assert.instanceOf(item, YamlAlias);
-				assert.deepStrictEqual(commentsOf(item as YamlAlias), { comment: " ac" });
+				assert.instanceOf(seq, YamlNode.YamlSeq);
+				const item = (seq as YamlNode.YamlSeq).items[0];
+				assert.instanceOf(item, YamlNode.YamlAlias);
+				assert.deepStrictEqual(commentsOf(item as YamlNode.YamlAlias), { comment: " ac" });
 			}),
 		);
 
@@ -212,8 +212,10 @@ describe("node-level comment model — oracle contract (yaml@2.9.0)", () => {
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("a: {\n  # lead\n  b: 1,\n}\n");
 				const inner = rootMap(doc).items[0]?.value;
-				assert.instanceOf(inner, YamlMap);
-				assert.deepStrictEqual(commentsOf((inner as YamlMap).items[0]?.key ?? null), { commentBefore: " lead" });
+				assert.instanceOf(inner, YamlNode.YamlMap);
+				assert.deepStrictEqual(commentsOf((inner as YamlNode.YamlMap).items[0]?.key ?? null), {
+					commentBefore: " lead",
+				});
 			}),
 		);
 
@@ -221,8 +223,8 @@ describe("node-level comment model — oracle contract (yaml@2.9.0)", () => {
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("a: [\n  # lead\n  1,\n]\n");
 				const inner = rootMap(doc).items[0]?.value;
-				assert.instanceOf(inner, YamlSeq);
-				assert.deepStrictEqual(commentsOf((inner as YamlSeq).items[0] ?? null), { commentBefore: " lead" });
+				assert.instanceOf(inner, YamlNode.YamlSeq);
+				assert.deepStrictEqual(commentsOf((inner as YamlNode.YamlSeq).items[0] ?? null), { commentBefore: " lead" });
 			}),
 		);
 
@@ -271,15 +273,15 @@ describe("node-level comment model — oracle contract (yaml@2.9.0)", () => {
 			it.effect(`captures the header comment on the scalar: ${name}`, () =>
 				Effect.gen(function* () {
 					const doc = yield* YamlDocument.parse(source);
-					const found: YamlScalar[] = [];
-					const visit = (node: YamlNode | null): void => {
+					const found: YamlNode.YamlScalar[] = [];
+					const visit = (node: YamlNode.YamlNode | null): void => {
 						if (node === null) return;
-						if (node instanceof YamlScalar) {
+						if (node instanceof YamlNode.YamlScalar) {
 							if (node.comment !== undefined) found.push(node);
 							return;
 						}
-						if (node instanceof YamlSeq) for (const item of node.items) visit(item);
-						if (node instanceof YamlMap) {
+						if (node instanceof YamlNode.YamlSeq) for (const item of node.items) visit(item);
+						if (node instanceof YamlNode.YamlMap) {
 							for (const pair of node.items) {
 								visit(pair.key);
 								visit(pair.value);

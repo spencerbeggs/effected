@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlFormat.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-23T22:03:44Z
+  at: 2026-12-30T14:09:37Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:12.812Z
@@ -18,13 +18,15 @@ verified:
     at: 2026-10-29T00:43:21Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-30T16:14:39Z
 x-okfit-integrity:
   generated:
-    body: 34f49d7501bcf81d
+    body: 5a9b25c25f937dec
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 6046409ca69304cb
+    at: 2026-12-30T16:14:39Z
+    content: 12a33f617b734227
 ---
 
 # @effected/yaml stringify options
@@ -38,8 +40,8 @@ because [`@effected/yaml`](../modules/yaml.md)'s stringifier is
 byte-compatible with its source dialect and a cosmetic default is not worth
 a diff in every downstream repo.
 
-The options themselves are `YamlStringifyOptions` (`src/Yaml.ts`) and
-`YamlFormattingOptions` (`src/YamlFormat.ts`); the emitter is
+The options themselves are `Yaml.StringifyOptions` (`src/internal/yamlOptions.ts`) and
+`YamlFormat.FormatOptions` (`src/YamlFormat.ts`); the emitter is
 `src/internal/stringifier.ts`, with folding in `src/internal/fold.ts` and
 re-quoting in `src/internal/requote.ts`. How the two option classes relate
 is described in [the yaml Module's options-derivation
@@ -97,8 +99,8 @@ for the bound itself and what a caller sees when it fires.
 On the format path, `quoteStyle` governs only quotes the stringifier
 *introduces* — it never re-quotes scalars already quoted in the source.
 That source-preserving default is a contract consumers rely on and does not
-change; `requoteScalars` (default `false`, on `YamlFormattingOptions`,
-`src/YamlFormat.ts:99`) is the opt-in that makes `quoteStyle` apply to
+change; `requoteScalars` (default `false`, on `YamlFormat.FormatOptions`,
+`src/YamlFormat.ts`) is the opt-in that makes `quoteStyle` apply to
 already-quoted source scalars too, which is the behavior an ex-Prettier
 consumer expects from `singleQuote: false`.
 
@@ -115,7 +117,7 @@ double→single is impossible when the content needs escapes single quotes
 cannot express (control characters and the like) — such scalars stay
 untouched rather than corrupted. Plain scalars stay plain: this is
 quote-style normalization, not forcing quotes. Comment and byte fidelity
-elsewhere is unchanged, because the edit is a surgical `YamlEdit` per
+elsewhere is unchanged, because the edit is a surgical `YamlEdit.YamlEdit` per
 scalar span.
 
 **Lint symmetry, with the lint fix deliberately conservative.**
@@ -134,7 +136,7 @@ so flip-and-stringify and the helper's replacement cannot disagree.
 
 ## quoteCompat — quoting for a YAML 1.1 resolver
 
-`YamlStringifyOptions.quoteCompat`, currently the single-member
+`Yaml.StringifyOptions.quoteCompat`, currently the single-member
 `"yaml-1.1"`, additionally quotes a plain scalar that a YAML **1.1**
 resolver (js-yaml, PyYAML, libyaml) would implicitly coerce to a
 non-string but the 1.2 Core Schema rules do not: the extended boolean
@@ -154,8 +156,9 @@ type-conflict check. It threads through `requiresQuoting`'s existing single
 gate rather than a parallel check, so the two dialects' rules can never
 disagree about which characters win when both would quote.
 
-## The three stringify-input adapters are a maintenance hazard
+## One adapter maps the options onto the engine's record
 
-See [the adapters gotcha](../gotchas/yaml-three-stringify-adapters.md) for
-what a reader sees when one adapter is updated for a new option field and
-the others are not.
+`toStringifyInput` in `internal/yamlOptions.ts` forwards every field, and one
+that is missing there does not compile. See
+[the adapter gotcha](../gotchas/yaml-three-stringify-adapters.md) for a call
+that builds the record by hand.

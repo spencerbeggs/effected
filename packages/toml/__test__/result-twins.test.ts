@@ -1,6 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Result, Stream } from "effect";
-import { Toml, TomlDocument, TomlFormat, TomlVisitor } from "../src/index.js";
+import * as Toml from "../src/Toml.js";
+import * as TomlDocument from "../src/TomlDocument.js";
+import * as TomlFormat from "../src/TomlFormat.js";
+import * as TomlVisitor from "../src/TomlVisitor.js";
 
 // Every Result twin must agree with its Effect form on BOTH channels: the
 // Effect form is defined in terms of the twin, so a divergence means a second
@@ -184,7 +187,7 @@ describe("Effect forms defer their work until run", () => {
 		assert.isFalse(Cause.hasFails(exit.cause));
 	};
 
-	it.effect("TomlDocument#toValue on a forged instance returns an Effect that dies", () =>
+	it.effect("a document's toValue on a forged instance returns an Effect that dies", () =>
 		Effect.gen(function* () {
 			const doc = yield* TomlDocument.parse("a = 1\n");
 			// Instances are not frozen: a forged expression list is a defect the

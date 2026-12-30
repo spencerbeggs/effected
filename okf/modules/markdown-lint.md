@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/markdown-lint/__test__/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-29T22:38:03Z
 x-okfit-integrity:
   generated:
-    body: f2fe463b458e6d88
+    body: 9be7677044f92fc1
 ---
 
 # `@effected/markdown-lint`
@@ -225,7 +225,7 @@ checks nothing about what a fix does to the document. Some of its fixes lose
 content: MD010 turns the tab of a tab-indented code block into one space, so
 the code becomes a paragraph. `MarkdownLint.fixReport` is the checked path: it
 applies the same policy, parses the result again, and withholds each fix that
-loses content, as `YamlLint.fixReport` does for a changed value.
+loses content, as `YamlLint.fixReportResult` does for a changed value.
 
 The invariant is not tree equality, because rules change the tree on purpose.
 The result keeps:

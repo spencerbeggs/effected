@@ -24,7 +24,7 @@ sources:
     resource: ../../packages/plugin/public/tsconfig/effect.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-20T22:46:36Z
+  at: 2026-12-29T22:38:03Z
 verified:
   - by: human:spencer
     at: 2026-12-03T04:40:51Z
@@ -32,13 +32,15 @@ verified:
     at: 2026-12-10T01:35:52Z
   - by: human:spencer
     at: 2026-12-20T22:46:36Z
+  - by: human:spencer
+    at: 2026-12-30T16:14:23Z
 x-okfit-integrity:
   generated:
-    body: 497c30a6e90a4152
+    body: c75de62b94a12b9e
   verified:
     by: human:spencer
-    at: 2026-12-20T22:46:36Z
-    content: 7bb09f24d6932d0d
+    at: 2026-12-30T16:14:23Z
+    content: beff4b00095df52b
 ---
 
 # types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
@@ -79,7 +81,7 @@ One finding weighed against using `effect-tsgo tsc` as the typecheck: when the i
 - `@effected/plugin`'s `typescript` peer range admits versions no `@effect/tsgo` release ships yet. The catalog decides what a consumer gets; the range only says what the bundler can run on.
 - An Effect error fails a build. The kit's 19 were cleared when this landed, and its 143 warnings were then cleared or, where deliberate, silenced at the site with a reason.
 - A consumer on Alpine or another musl system can use the `tsc` build and not the tsrs or Oxlint ones.
-- Passing a plain literal where a kit function takes a Schema class of options (`Yaml.stringify(value, { indent: 2 })`) is a warning in a consumer's own code. The documented form is `YamlStringifyOptions.make({ indent: 2 })`.
+- Passing a plain literal where a kit function takes a Schema class of options (`Yaml.stringify(value, { indent: 2 })`) is a warning in a consumer's own code. The documented form is `Yaml.StringifyOptions.make({ indent: 2 })`.
 - The launcher adds about 0.1 s to each package's typecheck.
 
 [^issue-1484]: `issue 1484`

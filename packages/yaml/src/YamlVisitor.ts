@@ -1,3 +1,24 @@
+/**
+ * A `Stream` of typed events over YAML text (documents, collections, pairs, scalars, aliases, comments, directives and
+ * recovered errors) in document order.
+ *
+ * @example
+ * ```ts
+ * import { YamlVisitor } from "@effected/yaml";
+ * import { Effect, Stream } from "effect";
+ *
+ * // Mapping keys are scalar events too, so keys and values interleave.
+ * const scalars = YamlVisitor.visit("a: 1\nb:\n  - x\n").pipe(
+ *   Stream.filter(YamlVisitor.Event.$is("Scalar")),
+ *   Stream.map((event) => event.value),
+ *   Stream.runCollect,
+ * );
+ * // Effect.runSync(scalars) // => ["a", 1, "b", "x"]
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // SAX-style AST visitor: a demand-driven `Stream` of typed events over a
 // parsed YAML document, enabling early termination (`Stream.take`) without
 // building a full in-memory result beyond the AST itself.
@@ -13,123 +34,110 @@ import type * as SourceIndex from "@effected/source/SourceIndex";
 import * as Data from "effect/Data";
 import * as Stream from "effect/Stream";
 import { composeAllDocuments } from "./internal/composer/document.js";
+import type { Path } from "./internal/edit.js";
+import type { CollectionStyle, KeyName, ScalarStyle, YamlNode, YamlPair } from "./internal/node.js";
+import { YamlAlias, YamlMap, YamlScalar, YamlSeq, keyNameIn } from "./internal/node.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
-import type { YamlParseOptions } from "./Yaml.js";
-import { YamlDiagnostic, lazyLineIndex } from "./YamlDiagnostic.js";
-import type { YamlPath } from "./YamlEdit.js";
-import type { CollectionStyle, ScalarStyle, YamlNode, YamlPair } from "./YamlNode.js";
-import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "./YamlNode.js";
+import type { YamlDiagnostic } from "./internal/yamlDiagnostic.js";
+import { fromRaw, lazyLineIndex } from "./internal/yamlDiagnostic.js";
+import type { ParseOptions } from "./internal/yamlOptions.js";
 
 /**
  * The discriminated union of YAML AST visitor events. Every variant carries
  * `path` (segments from the document root) and `depth` (zero-based nesting
  * level); collection/scalar begin events also carry `style` and the optional
- * `tag`/`anchor`. `Error` carries a materialized {@link YamlDiagnostic} for
+ * `tag`/`anchor`.
+ *
+ * A segment of `path` is the index of a list item, or the name a key has on
+ * the object `Yaml.parse` returns: `"90"` for the key `90`, `""` for an empty
+ * one, and for an alias the name of the scalar it stands for. So
+ * `YamlFormat.modify` and the `find` of a node take the path. A mapping or a
+ * sequence used as a key has no such name: its segment is `""`, and no path
+ * leads to its entry.
+ *
+ * `Error` carries a materialized {@link YamlDiagnostic.YamlDiagnostic} for
  * every diagnostic recorded while composing the document — fatal or not.
  *
  * @public
  */
-export type YamlVisitorEvent = Data.TaggedEnum<{
+export type Event = Data.TaggedEnum<{
 	DocumentStart: {
-		readonly path: YamlPath;
+		readonly path: Path;
 		readonly depth: number;
 		readonly directives: ReadonlyArray<{ readonly name: string; readonly parameters: ReadonlyArray<string> }>;
 	};
-	DocumentEnd: { readonly path: YamlPath; readonly depth: number };
+	DocumentEnd: { readonly path: Path; readonly depth: number };
 	MapStart: {
-		readonly path: YamlPath;
+		readonly path: Path;
 		readonly depth: number;
 		readonly style: CollectionStyle;
 		readonly tag?: string;
 		readonly anchor?: string;
 	};
-	MapEnd: { readonly path: YamlPath; readonly depth: number };
+	MapEnd: { readonly path: Path; readonly depth: number };
 	SeqStart: {
-		readonly path: YamlPath;
+		readonly path: Path;
 		readonly depth: number;
 		readonly style: CollectionStyle;
 		readonly tag?: string;
 		readonly anchor?: string;
 	};
-	SeqEnd: { readonly path: YamlPath; readonly depth: number };
-	Pair: { readonly path: YamlPath; readonly depth: number; readonly key: unknown; readonly value: unknown };
+	SeqEnd: { readonly path: Path; readonly depth: number };
+	Pair: { readonly path: Path; readonly depth: number; readonly key: unknown; readonly value: unknown };
 	Scalar: {
-		readonly path: YamlPath;
+		readonly path: Path;
 		readonly depth: number;
 		readonly value: unknown;
 		readonly style: ScalarStyle;
 		readonly tag?: string;
 		readonly anchor?: string;
 	};
-	Alias: { readonly path: YamlPath; readonly depth: number; readonly name: string };
+	Alias: { readonly path: Path; readonly depth: number; readonly name: string };
 	Comment: {
-		readonly path: YamlPath;
+		readonly path: Path;
 		readonly depth: number;
 		readonly text: string;
 		/** Where the comment sits relative to its construct: own-line above (`"leading"`) or same-line after (`"trailing"`). */
 		readonly placement: "leading" | "trailing";
 	};
-	Directive: { readonly path: YamlPath; readonly depth: number; readonly name: string; readonly parameters: string };
-	Error: { readonly path: YamlPath; readonly depth: number; readonly diagnostic: YamlDiagnostic };
+	Directive: { readonly path: Path; readonly depth: number; readonly name: string; readonly parameters: string };
+	Error: { readonly path: Path; readonly depth: number; readonly diagnostic: YamlDiagnostic };
 }>;
 
 /**
- * Constructors and matchers for the `YamlVisitorEvent` union (e.g.
- * `YamlVisitorEvent.Scalar({ path, depth, value, style })`,
- * `YamlVisitorEvent.$is("MapStart")`).
+ * Constructors and matchers for the `YamlVisitor.Event` union (e.g.
+ * `YamlVisitor.Event.Scalar({ path, depth, value, style })`,
+ * `YamlVisitor.Event.$is("MapStart")`).
  *
  * @public
  */
-export const YamlVisitorEvent = Data.taggedEnum<YamlVisitorEvent>();
+export const Event = Data.taggedEnum<Event>();
 
 /**
- * Walks YAML text as a lazy `Stream` of typed events — documents, collections,
- * pairs, scalars, aliases, comments, directives and recovered errors — in
- * document order. Not instantiable.
+ * Create a lazy `Stream` of `YamlVisitor.Event` from YAML text, in document
+ * order. Multi-document streams (separated by `---`) produce a separate
+ * `DocumentStart`/`DocumentEnd` pair per document. Events are produced on
+ * demand, so combining with `Stream.take` allows efficient partial scans
+ * of large documents without materializing the whole event sequence.
  *
- * @example
- * ```ts
- * import { YamlVisitor, YamlVisitorEvent } from "@effected/yaml";
- * import { Effect, Stream } from "effect";
+ * @remarks
+ * Infallible at the type level: diagnostics recorded while composing
+ * (fatal or not, including an exceeded `maxAliasCount`, recorded as
+ * `AliasCountExceeded`) surface as `Error` events inside the stream rather
+ * than failing it.
  *
- * // Mapping keys are scalar events too, so keys and values interleave.
- * const scalars = YamlVisitor.visit("a: 1\nb:\n  - x\n").pipe(
- *   Stream.filter(YamlVisitorEvent.$is("Scalar")),
- *   Stream.map((event) => event.value),
- *   Stream.runCollect,
- * );
- * // Effect.runSync(scalars) // => ["a", 1, "b", "x"]
- * ```
+ * @param text - The YAML source to visit.
+ * @param options - Optional {@link Yaml.ParseOptions} controlling composition.
+ * @returns A lazy `Stream` of `YamlVisitor.Event`, infallible at the type
+ *   level.
  *
  * @public
  */
-export class YamlVisitor {
-	private constructor() {}
-
-	/**
-	 * Create a lazy `Stream` of `YamlVisitorEvent` from YAML text, in document
-	 * order. Multi-document streams (separated by `---`) produce a separate
-	 * `DocumentStart`/`DocumentEnd` pair per document. Events are produced on
-	 * demand, so combining with `Stream.take` allows efficient partial scans
-	 * of large documents without materializing the whole event sequence.
-	 *
-	 * @remarks
-	 * Infallible at the type level: diagnostics recorded while composing
-	 * (fatal or not, including an exceeded `maxAliasCount`, recorded as
-	 * `AliasCountExceeded`) surface as `Error` events inside the stream rather
-	 * than failing it.
-	 *
-	 * @param text - The YAML source to visit.
-	 * @param options - Optional {@link YamlParseOptions} controlling composition.
-	 * @returns A lazy `Stream` of `YamlVisitorEvent`, infallible at the type
-	 *   level.
-	 */
-	static visit(text: string, options?: YamlParseOptions): Stream.Stream<YamlVisitorEvent> {
-		return Stream.fromIterable(visitGen(text, options));
-	}
+export function visit(text: string, options?: ParseOptions): Stream.Stream<Event> {
+	return Stream.fromIterable(visitGen(text, options));
 }
 
-function* visitGen(text: string, options?: YamlParseOptions): Generator<YamlVisitorEvent> {
+function* visitGen(text: string, options?: ParseOptions): Generator<Event> {
 	// One line index for the whole stream, built only if a diagnostic needs it.
 	const index = lazyLineIndex(text);
 	const { documents, streamErrors } = composeAllDocuments(text, {
@@ -139,7 +147,7 @@ function* visitGen(text: string, options?: YamlParseOptions): Generator<YamlVisi
 	});
 
 	for (const raw of streamErrors) {
-		yield YamlVisitorEvent.Error({ path: [], depth: 0, diagnostic: YamlDiagnostic.fromRaw(raw, index()) });
+		yield Event.Error({ path: [], depth: 0, diagnostic: fromRaw(index(), raw) });
 	}
 
 	for (const doc of documents) {
@@ -147,51 +155,51 @@ function* visitGen(text: string, options?: YamlParseOptions): Generator<YamlVisi
 	}
 }
 
-function* walkDocument(doc: RawYamlDocument, index: () => SourceIndex.SourceIndex): Generator<YamlVisitorEvent> {
-	const path: YamlPath = [];
+function* walkDocument(doc: RawYamlDocument, index: () => SourceIndex.SourceIndex): Generator<Event> {
+	const path: Path = [];
 	const depth = 0;
 
 	for (const dir of doc.directives) {
-		yield YamlVisitorEvent.Directive({ path, depth, name: dir.name, parameters: dir.parameters.join(" ") });
+		yield Event.Directive({ path, depth, name: dir.name, parameters: dir.parameters.join(" ") });
 	}
 
-	yield YamlVisitorEvent.DocumentStart({
+	yield Event.DocumentStart({
 		path,
 		depth,
 		directives: doc.directives.map((d) => ({ name: d.name, parameters: d.parameters })),
 	});
 
 	for (const raw of doc.errors) {
-		yield YamlVisitorEvent.Error({ path, depth, diagnostic: YamlDiagnostic.fromRaw(raw, index()) });
+		yield Event.Error({ path, depth, diagnostic: fromRaw(index(), raw) });
 	}
 	for (const raw of doc.warnings) {
-		yield YamlVisitorEvent.Error({ path, depth, diagnostic: YamlDiagnostic.fromRaw(raw, index()) });
+		yield Event.Error({ path, depth, diagnostic: fromRaw(index(), raw) });
 	}
 
 	if (doc.commentBefore !== undefined) {
-		yield YamlVisitorEvent.Comment({ path, depth, text: doc.commentBefore, placement: "leading" });
+		yield Event.Comment({ path, depth, text: doc.commentBefore, placement: "leading" });
 	}
 
 	if (doc.contents !== null) {
-		yield* walkNode(doc.contents, path, depth);
+		yield* walkNode(doc.contents, path, depth, keyNameIn(doc.contents));
 	}
 
 	if (doc.comment !== undefined) {
-		yield YamlVisitorEvent.Comment({ path, depth, text: doc.comment, placement: "trailing" });
+		yield Event.Comment({ path, depth, text: doc.comment, placement: "trailing" });
 	}
 
-	yield YamlVisitorEvent.DocumentEnd({ path, depth });
+	yield Event.DocumentEnd({ path, depth });
 }
 
-function* walkNode(node: YamlNode, path: YamlPath, depth: number): Generator<YamlVisitorEvent> {
+function* walkNode(node: YamlNode, path: Path, depth: number, nameOf: KeyName): Generator<Event> {
 	if (node instanceof YamlScalar) {
 		if (node.commentBefore !== undefined) {
-			yield YamlVisitorEvent.Comment({ path, depth, text: node.commentBefore, placement: "leading" });
+			yield Event.Comment({ path, depth, text: node.commentBefore, placement: "leading" });
 		}
 		if (node.comment !== undefined) {
-			yield YamlVisitorEvent.Comment({ path, depth, text: node.comment, placement: "trailing" });
+			yield Event.Comment({ path, depth, text: node.comment, placement: "trailing" });
 		}
-		yield YamlVisitorEvent.Scalar({
+		yield Event.Scalar({
 			path,
 			depth,
 			value: node.value,
@@ -201,20 +209,23 @@ function* walkNode(node: YamlNode, path: YamlPath, depth: number): Generator<Yam
 		});
 	} else if (node instanceof YamlAlias) {
 		if (node.commentBefore !== undefined) {
-			yield YamlVisitorEvent.Comment({ path, depth, text: node.commentBefore, placement: "leading" });
+			yield Event.Comment({ path, depth, text: node.commentBefore, placement: "leading" });
 		}
 		if (node.comment !== undefined) {
-			yield YamlVisitorEvent.Comment({ path, depth, text: node.comment, placement: "trailing" });
+			yield Event.Comment({ path, depth, text: node.comment, placement: "trailing" });
 		}
-		yield YamlVisitorEvent.Alias({ path, depth, name: node.name });
+		yield Event.Alias({ path, depth, name: node.name });
 	} else if (node instanceof YamlMap) {
 		if (node.commentBefore !== undefined) {
-			yield YamlVisitorEvent.Comment({ path, depth, text: node.commentBefore, placement: "leading" });
+			yield Event.Comment({ path, depth, text: node.commentBefore, placement: "leading" });
 		}
 		if (node.comment !== undefined) {
-			yield YamlVisitorEvent.Comment({ path, depth, text: node.comment, placement: "trailing" });
+			yield Event.Comment({ path, depth, text: node.comment, placement: "trailing" });
 		}
-		yield YamlVisitorEvent.MapStart({
+		if (node.commentAfter !== undefined) {
+			yield Event.Comment({ path, depth, text: node.commentAfter, placement: "trailing" });
+		}
+		yield Event.MapStart({
 			path,
 			depth,
 			style: node.style,
@@ -222,17 +233,20 @@ function* walkNode(node: YamlNode, path: YamlPath, depth: number): Generator<Yam
 			...(node.anchor !== undefined ? { anchor: node.anchor } : {}),
 		});
 		for (const pair of node.items) {
-			yield* walkPair(pair, path, depth + 1);
+			yield* walkPair(pair, path, depth + 1, nameOf);
 		}
-		yield YamlVisitorEvent.MapEnd({ path, depth });
+		yield Event.MapEnd({ path, depth });
 	} else if (node instanceof YamlSeq) {
 		if (node.commentBefore !== undefined) {
-			yield YamlVisitorEvent.Comment({ path, depth, text: node.commentBefore, placement: "leading" });
+			yield Event.Comment({ path, depth, text: node.commentBefore, placement: "leading" });
 		}
 		if (node.comment !== undefined) {
-			yield YamlVisitorEvent.Comment({ path, depth, text: node.comment, placement: "trailing" });
+			yield Event.Comment({ path, depth, text: node.comment, placement: "trailing" });
 		}
-		yield YamlVisitorEvent.SeqStart({
+		if (node.commentAfter !== undefined) {
+			yield Event.Comment({ path, depth, text: node.commentAfter, placement: "trailing" });
+		}
+		yield Event.SeqStart({
 			path,
 			depth,
 			style: node.style,
@@ -241,34 +255,31 @@ function* walkNode(node: YamlNode, path: YamlPath, depth: number): Generator<Yam
 		});
 		for (let i = 0; i < node.items.length; i++) {
 			const item = node.items[i] as YamlNode;
-			yield* walkNode(item, [...path, i], depth + 1);
+			yield* walkNode(item, [...path, i], depth + 1, nameOf);
 		}
-		yield YamlVisitorEvent.SeqEnd({ path, depth });
+		yield Event.SeqEnd({ path, depth });
 	}
 }
 
-function* walkPair(pair: YamlPair, parentPath: YamlPath, depth: number): Generator<YamlVisitorEvent> {
+function* walkPair(pair: YamlPair, parentPath: Path, depth: number, nameOf: KeyName): Generator<Event> {
 	const resolvedKey = pair.key instanceof YamlScalar ? pair.key.value : null;
 	const resolvedValue = pair.value instanceof YamlScalar ? pair.value.value : null;
 
-	const keySegment: string | number =
-		typeof resolvedKey === "string" ? resolvedKey : typeof resolvedKey === "number" ? resolvedKey : String(resolvedKey);
-
-	const pairPath: YamlPath = [...parentPath, keySegment];
+	const pairPath: Path = [...parentPath, nameOf(pair.key) ?? ""];
 
 	// An entry's comments live on its key and value NODES, and both walks below
 	// run at this same pairPath — so the Comment events a consumer sees are
 	// unchanged, and emitting them here as well would duplicate every one.
 
-	yield YamlVisitorEvent.Pair({ path: pairPath, depth, key: resolvedKey, value: resolvedValue });
+	yield Event.Pair({ path: pairPath, depth, key: resolvedKey, value: resolvedValue });
 
 	// Walk into the key node — emits a Scalar event for scalar keys, or
 	// sub-events for complex keys (e.g. a YamlMap used as a key).
-	yield* walkNode(pair.key, pairPath, depth + 1);
+	yield* walkNode(pair.key, pairPath, depth + 1, nameOf);
 
 	// Walk into the value node — emits a Scalar event for scalar values, or
 	// sub-events for complex values (maps, sequences, aliases).
 	if (pair.value !== null) {
-		yield* walkNode(pair.value, pairPath, depth + 1);
+		yield* walkNode(pair.value, pairPath, depth + 1, nameOf);
 	}
 }

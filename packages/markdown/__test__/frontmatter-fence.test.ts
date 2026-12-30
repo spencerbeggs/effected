@@ -4,7 +4,7 @@
 // frontmatter decoder's missing reason names an unclosed fence.
 
 import { assert, describe, it } from "@effect/vitest";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import { Option, Result } from "effect";
 import { FrontmatterSource, FrontmatterSourceBlock, FrontmatterSourceSplit } from "../src/FrontmatterSource.js";
 import { MarkdownParseOptions } from "../src/Markdown.js";

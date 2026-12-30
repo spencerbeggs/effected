@@ -2,16 +2,16 @@
 // scalar walk the style rules share, and the bounded numeric option schema.
 
 import * as Schema from "effect/Schema";
-import type { LintLine, YamlLintContext } from "../../YamlLintRule.js";
-import type { YamlNode, YamlScalar } from "../../YamlNode.js";
-import { YamlScalar as Scalar, YamlMap, YamlSeq } from "../../YamlNode.js";
-import type { YamlToken } from "../../YamlToken.js";
 import { composeAllDocuments } from "../composer/document.js";
+import type { Context, Line } from "../lintRule.js";
+import type { YamlNode, YamlScalar } from "../node.js";
+import { YamlScalar as Scalar, YamlMap, YamlSeq } from "../node.js";
+import type { YamlToken } from "../yamlToken.js";
 
 /**
  * Whether `text` ends in a line break. A bare `\r` counts, as it does
  * everywhere positions are computed (YAML 1.2 `b-break`, the lexer's
- * `newline` token, `LintLine` splitting): a bare-CR document lints the way
+ * `newline` token, `YamlLint.Line` splitting): a bare-CR document lints the way
  * its LF twin does.
  */
 export const endsWithLineBreak = (text: string): boolean => text.endsWith("\n") || text.endsWith("\r");
@@ -108,19 +108,19 @@ export function insideScalarSpan(tokens: ReadonlyArray<YamlToken>, offset: numbe
 
 /**
  * The line containing `offset` and the character index within it — a binary
- * search over the ordered `LintLine` array (lines are ordered by `offset`,
+ * search over the ordered `YamlLint.Line` array (lines are ordered by `offset`,
  * the same invariant {@link coveringToken} rests on for tokens).
  */
 export function positionAt(
-	lines: ReadonlyArray<LintLine>,
+	lines: ReadonlyArray<Line>,
 	offset: number,
 ): { readonly line: number; readonly character: number } {
 	let lo = 0;
 	let hi = lines.length - 1;
-	let found: LintLine | undefined;
+	let found: Line | undefined;
 	while (lo <= hi) {
 		const mid = (lo + hi) >> 1;
-		const line = lines[mid] as LintLine;
+		const line = lines[mid] as Line;
 		if (line.offset <= offset) {
 			found = line;
 			lo = mid + 1;
@@ -139,15 +139,15 @@ export interface ComposedScalar {
 	readonly style: YamlScalar["style"];
 }
 
-const composedScalarsCache = new WeakMap<YamlLintContext, ReadonlyArray<ComposedScalar>>();
-const composedContentsCache = new WeakMap<YamlLintContext, ReadonlyArray<YamlNode | null>>();
+const composedScalarsCache = new WeakMap<Context, ReadonlyArray<ComposedScalar>>();
+const composedContentsCache = new WeakMap<Context, ReadonlyArray<YamlNode | null>>();
 
 /**
  * The composed contents of every document in the context's text. The lint
  * context carries only the FIRST document, and a fix in a later one must be
  * judged against what the composer reads there too.
  */
-function composedContents(ctx: YamlLintContext): ReadonlyArray<YamlNode | null> {
+function composedContents(ctx: Context): ReadonlyArray<YamlNode | null> {
 	const cached = composedContentsCache.get(ctx);
 	if (cached !== undefined) return cached;
 	const contents = composeAllDocuments(ctx.text, { uniqueKeys: false }).documents.map((d) => d.contents);
@@ -165,7 +165,7 @@ function composedContents(ctx: YamlLintContext): ReadonlyArray<YamlNode | null> 
  * keyed on that token edits scalar content and changes the parsed value, so
  * a fix that must stay off content asks the composer instead.
  */
-export function composedScalars(ctx: YamlLintContext): ReadonlyArray<ComposedScalar> {
+export function composedScalars(ctx: Context): ReadonlyArray<ComposedScalar> {
 	const cached = composedScalarsCache.get(ctx);
 	if (cached !== undefined) return cached;
 	const out: Array<ComposedScalar> = [];
@@ -184,7 +184,7 @@ export function composedScalars(ctx: YamlLintContext): ReadonlyArray<ComposedSca
  * span `[offset, end)` and past its first character. Scalars never nest, so
  * the spans are disjoint and a binary search finds the only candidate.
  */
-export function insideComposedScalar(ctx: YamlLintContext, offset: number): boolean {
+export function insideComposedScalar(ctx: Context, offset: number): boolean {
 	const scalars = composedScalars(ctx);
 	let lo = 0;
 	let hi = scalars.length - 1;
@@ -214,9 +214,9 @@ export function insideComposedScalar(ctx: YamlLintContext, offset: number): bool
  * of `stop`, the column of the indicator that owns the construct, which
  * ends it. Blank and comment-only lines carry no structure and are skipped.
  */
-export function laterLineInWindow(ctx: YamlLintContext, line: number, stop: number, lo: number, hi: number): boolean {
+export function laterLineInWindow(ctx: Context, line: number, stop: number, lo: number, hi: number): boolean {
 	for (let n = line + 1; n < ctx.lines.length; n++) {
-		const text = (ctx.lines[n] as LintLine).text;
+		const text = (ctx.lines[n] as Line).text;
 		let indent = 0;
 		while (indent < text.length && text[indent] === " ") indent++;
 		if (indent === text.length || text[indent] === "#") continue;

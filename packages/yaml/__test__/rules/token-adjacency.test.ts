@@ -48,7 +48,7 @@ testRule(builtin("comments-spacing"), [
 		// comment there; the divergence is the composer's). The rule follows the
 		// composer: inserting a space edited the value.
 		name: "a # the composer reads as scalar content is not reported",
-		input: "a\n - #b\n",
+		input: "a\n - |#b\n",
 		expected: [],
 	},
 ]);
@@ -101,11 +101,11 @@ testRule(builtin("colon-spacing"), [
 		fixed: "- : 1\n",
 	},
 	{
-		// `a: :` deleted to `a::` is the key `a:` — another structure.
+		// `: :` deleted to `::` is the key `:` — another structure.
 		name: "the space after another colon is separation: no fix",
-		input: "a: : 1\n",
-		expected: [{ line: 0, character: 2, messageIncludes: 'before ":"' }],
-		fixed: "a: : 1\n",
+		input: "? a\n: : 1\n",
+		expected: [{ line: 1, character: 1, messageIncludes: 'before ":"' }],
+		fixed: "? a\n: : 1\n",
 		setting: "error",
 		expectsParseErrors: false,
 	},
@@ -163,18 +163,16 @@ testRule(builtin("colon-spacing"), [
 		// key across two lines); the leniency is the composer's, and the rule
 		// follows the composer either way.
 		name: "a colon the composer reads as scalar content is not reported",
-		input: "a\n  - :  b\n",
+		input: "a\n  - :b\n",
 		expected: [],
 	},
 	{
-		// `d` sits in the window the value would move across (columns 2 and 3),
-		// and the composer reads the document differently once it moves: here
-		// the moved text is a parse error. yaml 2.9 rejects this input outright;
-		// the composer accepts it, and the fix must keep whatever it reads.
+		// `b` sits in the window the value would move across (columns 2 and 3):
+		// once `a` moves, the two keys stand at different columns.
 		name: "a later line indented into the window an inline value moves across: no fix",
-		input: ":  b\n   c\n  d:\n",
-		expected: [{ line: 0, character: 1, messageIncludes: 'after ":"' }],
-		fixed: ":  b\n   c\n  d:\n",
+		input: "? k\n:  a: 1\n   b: 2\n",
+		expected: [{ line: 1, character: 1, messageIncludes: 'after ":"' }],
+		fixed: "? k\n:  a: 1\n   b: 2\n",
 	},
 ]);
 

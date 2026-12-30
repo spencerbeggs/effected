@@ -14,9 +14,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Effect, Result, Schema } from "effect";
-import { Toml } from "../src/Toml.js";
-import { TomlEdit } from "../src/TomlEdit.js";
-import { TomlFormat, TomlInsertTableOptions } from "../src/TomlFormat.js";
+import * as Toml from "../src/Toml.js";
+import * as TomlEdit from "../src/TomlEdit.js";
+import * as TomlFormat from "../src/TomlFormat.js";
 
 // ── Generators (the shapes of oracle.property.test.ts, no datetimes, no NaN) ──
 
@@ -130,7 +130,7 @@ describe("TomlFormat.insertTable properties", () => {
 				const candidates = tablePaths(before);
 				const options =
 					afterTicket === 0 && candidates.length > 0
-						? TomlInsertTableOptions.make({ after: candidates[parentTicket % candidates.length] })
+						? TomlFormat.InsertTableOptions.make({ after: candidates[parentTicket % candidates.length] })
 						: undefined;
 
 				const result = TomlFormat.insertTableResult(text, path, entries, options);

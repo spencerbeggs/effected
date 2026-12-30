@@ -31,4 +31,8 @@ export interface CstNode {
 	readonly offset: number;
 	readonly length: number;
 	readonly children?: ReadonlyArray<CstNode>;
+	/** The column the body of a `block-scalar` starts at; absent when it has none. */
+	readonly contentIndent?: number;
+	/** Set on a plain scalar that goes on with one of an earlier line: its first character is text, not an indicator. */
+	readonly continuation?: true;
 }

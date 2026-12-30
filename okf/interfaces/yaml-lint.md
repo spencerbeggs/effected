@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlLint.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-30T11:41:29Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:11.119Z
@@ -20,13 +20,15 @@ verified:
     at: 2026-11-25T21:38:57Z
   - by: human:spencer
     at: 2026-12-10T01:35:52Z
+  - by: human:spencer
+    at: 2026-12-30T16:14:36Z
 x-okfit-integrity:
   generated:
-    body: eaeef2dc1de97dd1
+    body: 97c7cf60f488cdaf
   verified:
     by: human:spencer
-    at: 2026-12-10T01:35:52Z
-    content: c7b9f5f19f8fdff4
+    at: 2026-12-30T16:14:36Z
+    content: 138516a15c54c17f
 ---
 
 # @effected/yaml lint system
@@ -35,8 +37,8 @@ A yamllint-class lint system inside [`@effected/yaml`](../modules/yaml.md):
 a public positioned token stream, a rule engine whose first built-in rule is
 parse-validity, surgical comment-safe autofix, and config inference that
 reads a corpus's existing style back out as a config. It lives in
-`packages/yaml/src/YamlToken.ts`, `YamlLintRule.ts`, `YamlLint.ts` and
-`src/internal/rules/`.
+`packages/yaml/src/YamlToken.ts`, `YamlLint.ts`, `src/internal/lintRule.ts`
+and `src/internal/rules/`.
 
 The shape is "both, layered": not a bare validity checker and not a
 formatter dressed up as a linter, but a rule engine with validity as rule
@@ -50,11 +52,11 @@ ships — the engine already tokenizes, composes an AST, streams SAX events
 and applies positioned edits, so the linter adds a rule layer, not a second
 parser. It builds on the lex → CST → compose → stringify engine under
 `src/internal/`, `Yaml.parse` / `Yaml.parseResult`, the composed
-`YamlDocument` / `YamlNode` AST, `YamlVisitor.visit`, `YamlEdit` (the
-positioned replacement plus `applyAll`, the fix substrate) and
-`YamlDiagnostic`, the engine's structured diagnostic — wrapped, not reused,
+`YamlDocument.YamlDocument` / `YamlNode.YamlNode` AST, `YamlVisitor.visit`,
+`YamlEdit.YamlEdit` (the positioned replacement) with `YamlEdit.applyAll`, the
+fix substrate, and `YamlDiagnostic.YamlDiagnostic`, the engine's structured diagnostic — wrapped, not reused,
 by parse-validity. The lint system is the consumer that earned the internal
-lexer token (`src/internal/token.ts`) a public surface, `YamlToken`; the
+lexer token (`src/internal/token.ts`) a public surface, `YamlToken.YamlToken`; the
 engine underneath is unchanged.
 
 ## The governing constraint: the pure half only
@@ -76,29 +78,28 @@ job.
 
 The system is four verbs over one document, two of which predate it:
 
-- **build** — `Yaml.parse` / `YamlTokens.tokenize` (text → document /
+- **build** — `Yaml.parse` / `YamlToken.tokenizeResult` (text → document /
   tokens).
-- **check** — `YamlLint.run` → an array of `YamlLintDiagnostic`, sorted by
-  position.
+- **check** — `YamlLint.lint` → an array of `YamlLint.Diagnostic`, sorted
+  by position.
 - **format** — `YamlFormat.formatToString` (canonical emit).
-- **fix** — `YamlLint.fix` → `Result<string, YamlParseError>`, applying
-  surgical rule edits, and `YamlLint.fixReport` →
-  `Result<YamlLintFixReport, YamlParseError>`, the same run with the
+- **fix** — `YamlLint.fixResult` → `Result<string, YamlParseError>`, applying
+  surgical rule edits, and `YamlLint.fixReportResult` →
+  `Result<YamlLint.FixReport, YamlParseError>`, the same run with the
   findings it applied and the fixes it withheld.
 
 Autofix is deliberately *not* `format` — see [autofix](#autofix-surgical-and-comment-safe).
 
 ## The public positioned token stream
 
-`YamlToken.ts` promotes the internal lexer token. A `YamlToken`
-(`src/YamlToken.ts:65`) is a `Schema.Class` carrying `kind` (a
-`YamlTokenKind` literal union of 22 members), `offset`, `length`, `line`,
+The `YamlToken` module promotes the internal lexer token. A
+`YamlToken.YamlToken` is a `Schema.Class` carrying `kind` (a
+`YamlToken.Kind` literal union of 22 members), `offset`, `length`, `line`,
 `character` and `text`.
 
 The primitive follows the kit's [sync-primitive
-policy](../conventions/sync-primitive-policy.md): `YamlTokens.tokenize`
-(`src/YamlToken.ts:147`) returns a sync `Result` of an array, and
-`YamlTokens.stream` (`src/YamlToken.ts:162`) derives a `Stream` from it,
+policy](../conventions/sync-primitive-policy.md): `YamlToken.tokenizeResult`
+returns a sync `Result` of an array, and `YamlToken.stream` derives a `Stream` from it,
 parallel to the existing `YamlVisitor.visit`. The primitive is the sync
 array, not a `Stream`, and the reasoning is the policy's own: tokenizing is
 a pure batch transform with no async step and no IO. A `Stream` primitive
@@ -124,10 +125,10 @@ on quoted scalars. The public contract is the position and the bytes.
 Deriving keeps the promotion additive — the lexer and CST parser are
 unchanged, so nothing in the engine can regress behind the new surface.
 
-**`tokenize` always succeeds; the failure channel is reserved.** The lexer
+**`tokenizeResult` always succeeds; the failure channel is reserved.** The lexer
 is total, and lexical errors surface as `"error"`-kind tokens inside the
 success array. This is a ruling, not an accident: parse-validity exists
-precisely for documents that do not parse, so a `tokenize` that failed on
+precisely for documents that do not parse, so a `tokenizeResult` that failed on
 malformed input would make exactly the documents the linter is for
 unlintable. The `Result` return type is kept for the reserved channel —
 future input-hardening guards, matching the rest of the package's hardening
@@ -138,13 +139,14 @@ failure. Do not "fix" either to fail on error tokens.
 ## The rule model
 
 The model is the lint context, the rule interface, the lint diagnostic and
-the facade, shipped across two modules (`YamlLintRule.ts` and
+the functions that run rules. All of it is public from the `YamlLint` module
+and declared across two files (`src/internal/lintRule.ts` and
 `YamlLint.ts`) — see [module layout](#module-layout) for why.
 
-### `YamlLintContext`
+### `YamlLint.Context`
 
-The context handed to every rule (`YamlLintRule.ts`) carries the source
-`text`, a `lines` array of `LintLine` records, the materialized `tokens`
+The context handed to every rule carries the source
+`text`, a `lines` array of `YamlLint.Line` records, the materialized `tokens`
 and the composed `document`.
 
 `lines`, `tokens` and the document's diagnostics are positioned against ONE
@@ -155,7 +157,7 @@ line break (`endsWithLineBreak`): a bare-CR document lints as its LF twin.
 That is safe because the composer breaks at a bare `\r` too, so a fix
 computed from these positions lands where the parsed value expects it. While
 the composer read a bare `\r` as content, the same rule put fixes inside
-scalars (`YamlLint.fix("a: 1\r")` with `document-end` appended `...` to the
+scalars (`YamlLint.fixResult("a: 1\r")` with `document-end` appended `...` to the
 value `1`), and tokens and lines had to stay on `"lf"`.
 
 The engine tokenizes once and every rule shares the one materialized
@@ -185,9 +187,9 @@ Two properties of how the context is built are load-bearing:
   context and parse-validity never double-reports what `key-duplicates`
   already owns.
 
-### `YamlRule`
+### `YamlLint.Rule`
 
-The public rule interface (`YamlLintRule.ts:164`) is `id`, a `check`
+The public rule interface is `id`, a `check`
 function from context and options to an iterable of diagnostics, and an
 optional `infer` hook — the mirror image of `check`, feeding [config
 inference](#config-inference). Built-ins and custom rules are the same
@@ -195,11 +197,10 @@ shape: a consumer registers a custom rule by putting it in the array
 alongside them, and config references any rule by `id`. There is no
 privileged built-in mechanism a custom rule cannot reach.
 
-### `YamlLintDiagnostic`
+### `YamlLint.Diagnostic`
 
-A separate `Schema.Class` (`YamlLintRule.ts:43`) from the engine's
-`YamlDiagnostic`, carrying `rule`, `severity`, `message`, position and an
-optional `fix: YamlEdit`.
+A separate `Schema.Class` from the engine's `YamlDiagnostic.YamlDiagnostic`, carrying `rule`, `severity`, `message`, position and an
+optional `fix: YamlEdit.YamlEdit`.
 
 It is separate because `YamlDiagnostic.code` is the
 lexer/parser/composer/stringifier error-code union — it carries no severity
@@ -208,15 +209,15 @@ and no fix, and it is the single source of truth for engine fatality. See
 rule id, severity and fix onto it would pollute an engine type with
 lint-layer concerns it has no business modelling. So the two stay distinct,
 and parse-validity bridges them: rule #1 runs the engine parse and **maps**
-each engine diagnostic into a `YamlLintDiagnostic` with
+each engine diagnostic into a `YamlLint.Diagnostic` with
 `rule: "parse-validity"`, `severity: "error"` and no fix.
 
 ## Autofix: surgical and comment-safe
 
-A diagnostic may carry a `fix`. `YamlEdit` already models a positioned
+A diagnostic may carry a `fix`. `YamlEdit.YamlEdit` already models a positioned
 replacement, and `YamlEdit.applyAll` applies edits in reverse-offset order,
 preserves comments and whitespace, and throws on overlaps. So
-`YamlLint.fix` applies non-overlapping rule fixes and is comment-safe by
+`YamlLint.fixResult` applies non-overlapping rule fixes and is comment-safe by
 construction.
 
 **Autofix must never route through `YamlFormat.formatToString`.** Surgical
@@ -229,22 +230,22 @@ reviewer noticing. Rules omit `fix` when no safe surgical edit exists;
 `line-length` and `indentation` are the two that ship without one, because
 satisfying either means reformatting.
 
-**Conflict resolution is deterministic.** Fixes are collected in `run`
+**Conflict resolution is deterministic.** Fixes are collected in `lint`
 order — position, then length, then rule id — and a fix is dropped when it
 overlaps the previously accepted one or starts at the same offset. The
 same-offset clause is not redundant with overlap: two zero-length
 insertions at one position do not overlap yet would apply in arbitrary
 order, so the tie is broken by the same total order everything else uses.
-A dropped fix is still **reported** by `run`; only its application is
-skipped, and a second `fix` pass applies it. `fixReport` lists it under
+A dropped fix is still **reported** by `lint`; only its application is
+skipped, and a second `fixResult` pass applies it. `fixReportResult` lists it under
 `withheld` with the reason `"overlap"`.
 
-**A fix never changes the parsed value, and `fix` guarantees it by
+**A fix never changes the parsed value, and `fixResult` guarantees it by
 construction.** A fix is a style edit, so applying it must leave
 `Yaml.parseAll` answering exactly as before. Two lines hold that. The
 first is the rules: where a rule cannot fix a finding without changing the
 value it **declines**, reporting the finding and omitting `fix`. The second
-is `fix` itself, which [composes its output again](#the-re-composition-backstop)
+is `fixResult` itself, which [composes its output again](#the-re-composition-backstop)
 and withholds whatever fix changed it, so a case no rule foresaw still
 keeps its value. Keep both: the rules' checks cost nothing extra and settle
 the common case, and a rule that declines says so in its own finding, where
@@ -292,7 +293,7 @@ backstop withholds those.
 
 ### The re-composition backstop
 
-`YamlLint.fix` composes the fixed text and compares it with the input. What
+`YamlLint.fixResult` composes the fixed text and compares it with the input. What
 it compares is the **composition**, `compositionOf` in `YamlLint.ts`:
 
 - every document of the stream, in order (the rules see the first
@@ -311,8 +312,9 @@ an anchor, and a tag's name never reaches the value. A fixed text that no
 longer parses always differs.
 
 **When the fixes together change the composition, only the fixes
-responsible are withheld.** `settleFixes` tries the whole set first. If
-that fails it halves the set and tries each half on top of what it has
+responsible are withheld.** `settleEdits`
+(`src/internal/settle-edits.ts`, which a format of a range uses for its
+entries too) tries the whole set first. If that fails it halves the set and tries each half on top of what it has
 already kept, down to single fixes. Every trial applies a subset of the
 original edits to the *original* text through `YamlEdit.applyAll`, so no
 offset is ever re-derived against edited text, and the set it keeps is
@@ -320,18 +322,18 @@ always one a trial verified. A half is not tried when its outcome is
 known: once the left half is kept whole, the right half on top of it is
 the set that just failed.
 
-**The work is bounded.** For `n` non-overlapping fixes, `fix` composes the
+**The work is bounded.** For `n` non-overlapping fixes, `fixResult` composes the
 input once more and then spends at most `min(2n - 1, 128)` trials, each one
 composition of the whole text: one trial when no fix changes the value,
 about `1 + 2 * d * log2(n)` when `d` fixes do. No fix means no extra
-composition at all. The cap (`MAX_FIX_TRIALS`) is what keeps a text built
+composition at all. The cap (`MAX_TRIALS`) is what keeps a text built
 so that every fix changes the value linear rather than quadratic; past it
 the fixes not yet tried are withheld unverified. Kept fixes are still
 verified, so the guarantee does not depend on the budget.
 `__test__/lint-fix-guard.hostile.test.ts` holds the growth checks.
 
-**A withheld fix does not vanish.** Its finding stays reported by `run`, on
-the input and on the fixed text. `fixReport` returns
+**A withheld fix does not vanish.** Its finding stays reported by `lint`,
+on the input and on the fixed text. `fixReportResult` returns
 `{ text, applied, withheld }`, where `applied` is the findings whose fix
 went in and each `withheld` entry is the finding with a reason:
 
@@ -347,47 +349,47 @@ withheld as `"value-change"`; requoting the scalar is a style edit and
 applies. A rule that means to change content is not a lint fix: apply its
 edits with `YamlEdit.applyAll`.
 
-**An input `Yaml.parseAll` rejects is still guarded when `fix` accepts it.**
-`fix` refuses only a fatal error in the first document. A duplicate key, or
+**An input `Yaml.parseAll` rejects is still guarded when `fixResult` accepts
+it.** `fixResult` refuses only a fatal error in the first document. A duplicate key, or
 a fatal error in a later document, fails `Yaml.parseAll` and yet is fixed:
 there the composition still compares every node, so a fix cannot change
 what a lenient reader sees, and cannot turn the failure into a success or
 into a different failure.
 
-**`fix` fails with `YamlParseError` when the input carries a fatal parse
+**`fixResult` fails with `YamlParseError` when the input carries a fatal parse
 error.** A document the engine cannot compose has no trustworthy offsets to
-edit against, so refusing to fix is the honest answer; `run` still works on
+edit against, so refusing to fix is the honest answer; `lint` still works on
 that input, because reporting is exactly what parse-validity is for.
 
-## The facade
+## The functions
 
-`YamlLint` is a class of statics: `run`, `fix` and `fixReport`, the `builtins` catalog,
-and the config-inference surface (`observe`, `resolveStrict`,
-`resolveLenient`, `inferStrict`, `inferLenient`). Custom usage is array
+The `YamlLint` module exports `lint`, `fixResult` and `fixReportResult`, the
+`builtins` catalog, and the config-inference surface (`observe`,
+`resolveStrictResult`, `resolveLenient`, `inferStrictResult`, `inferLenient`). Custom usage is array
 concatenation, nothing more:
 
 ```ts
-YamlLint.run(text, [...YamlLint.builtins, myRule], config);
+YamlLint.lint(text, [...YamlLint.builtins, myRule], config);
 ```
 
 ## Module layout
 
 - `packages/yaml/src/YamlToken.ts` — the public positioned token stream.
-- `packages/yaml/src/YamlLintRule.ts` — the model: severity,
-  `YamlLintDiagnostic`, `LintLine`, `YamlLintContext`, `YamlRule`, and the
+- `packages/yaml/src/YamlLint.ts` — the whole public surface: the
+  rule-setting and config schemas, the presets, the aggregate inference
+  vocabulary and the functions, with the model re-exported by name.
+- `packages/yaml/src/internal/lintRule.ts` — where the model is declared:
+  `Severity`, `Diagnostic`, `Line`, `Context`, `Rule`, and the
   per-occurrence inference vocabulary.
-- `packages/yaml/src/YamlLint.ts` — the config and facade: the
-  rule-setting and config schemas, the aggregate inference vocabulary, and
-  the `YamlLint` statics.
 - `packages/yaml/src/internal/rules/` — one file per built-in rule, plus
   `catalog.ts` (the ordered rule array and the id → options-schema map) and
   `util.ts` (shared token/scalar-span helpers).
 
-**The model/facade split is a cycle-firewall requirement, not taste.**
-Built-in rules must construct `YamlLintDiagnostic`, and the facade must
-import the built-in catalog, so a single module would close the cycle
+**The split into two files is a cycle-firewall requirement, not taste.**
+Built-in rules must construct `Diagnostic`, and `YamlLint.ts` must
+import the built-in catalog, so a single file would close the cycle
 `YamlLint → rules → YamlLint`, and `noImportCycles` is error-level in this
-package. Splitting the model out breaks it: `YamlLintRule.ts` imports
+package. Splitting the model out breaks it: `lintRule.ts` imports
 nothing back, `src/internal/rules/*` import the model, and `YamlLint.ts`
 imports both.
 
@@ -397,7 +399,7 @@ The config schema is fresh and Effect-native, owing Python yamllint
 nothing — designed for kit DX, not for wire compatibility with a
 `.yamllint` file.
 
-- `YamlLintConfig` is a `Schema.Class` whose single load-bearing field is a
+- `YamlLint.Config` is a `Schema.Class` whose single load-bearing field is a
   `rules` map.
 - Each entry keys a **rule id** to either a bare severity literal —
   `"error" | "warning" | "off"` — or a typed per-rule options object. The
@@ -415,12 +417,12 @@ nothing — designed for kit DX, not for wire compatibility with a
   severity stays `"error" | "warning"`, and a rule set to `"off"` is not
   run.
 
-Presets ship as statics — `YamlLintConfig.default` and
-`YamlLintConfig.relaxed` — not as an `extends` string mechanism. An
+Presets ship as values — `YamlLint.defaultConfig` and
+`YamlLint.relaxedConfig` — not as an `extends` string mechanism. An
 `extends: "default"` string is a resolution step that only exists to
 survive serialization into a config file, and this package deliberately
 owns no config-file loader. In TypeScript a preset is a value; composing
-one is object spread over a static, which typechecks and needs no
+one is object spread over it, which typechecks and needs no
 resolver.
 
 Three rules close ways a config could otherwise lie:
@@ -440,7 +442,7 @@ Three rules close ways a config could otherwise lie:
 **Severity may also be embedded in the options object.** Resolution order
 is: `severity` in the options object, else the bare literal, else
 `"error"`. parse-validity is exempt — its bridged engine diagnostics keep
-the engine's own grading, since fatality is `YamlDiagnostic`'s to declare,
+the engine's own grading, since fatality is the `YamlDiagnostic` module's to declare,
 not the config's.
 
 ## The built-in rule set
@@ -476,17 +478,17 @@ Rulings that hold across the catalog:
   path's `requoteScalars` uses the same helper in `"escaping"` mode; see
   [the stringify options](yaml-stringify-options.md).
 - **`key-duplicates` owns duplicate policy outright**, which is why
-  [`YamlLintContext`](#yamllintcontext) composes with `uniqueKeys: false`.
+  [`YamlLint.Context`](#yamllintcontext) composes with `uniqueKeys: false`.
 - **`indentation` checks indent style only** — a consistent unit per
   level, and one sequence-under-key policy — because structural *legality*
   is the parser's job and parse-validity already reports it. It is the
   only rule that reasons about block structure rather than about a token
-  and its neighbours, and it does so over the same `YamlLintContext` as the
+  and its neighbours, and it does so over the same `YamlLint.Context` as the
   rest.
 
 ## Config inference
 
-The inverse of `run`: read existing YAML and produce the config its style
+The inverse of `lint`: read existing YAML and produce the config its style
 already follows. This is the adoption story for a repo that has never had a
 lint config — point the linter at your workflows, get the config out — and
 the machinery it needs (the eager context, rule-owned option semantics) is
@@ -504,7 +506,7 @@ enum:
   inference for free, and the N-file loop stays the caller's — so the
   pure-half-only constraint holds untouched, strings in, config out, no IO
   enters the package.
-- **`resolveStrict`** requires every *observed* dimension to be unanimous
+- **`resolveStrictResult`** requires every *observed* dimension to be unanimous
   and yields an exact config; conflicting evidence fails with
   `YamlStyleConflictError`, a `Schema.TaggedError` carrying structured
   conflicts, dominant spelling first. A "mode that fails" is this
@@ -520,28 +522,28 @@ enum:
 
 The residual report — the diagnostics the inferred config would still
 produce, "here is your config, and the three places that do not match it"
-— lives on the `inferStrict` / `inferLenient` pair, which return a
-`YamlLintInference` of config plus residual. The residual reuses the same
-context and engine, so the whole round costs one tokenize/compose.
+— lives on `inferLenient`, which returns a `YamlLint.Inference` of config
+plus residual. It reuses the same context and engine, so the whole round
+costs one tokenize/compose. `inferStrictResult` returns the config alone:
+unanimous evidence, or the conflicts as its failure.
 
-The evidence vocabulary is Schema classes across the two lint modules.
-`YamlLintRule.ts` holds the per-occurrence side — `StyleVote`
-(`YamlLintRule.ts:110`) and `StyleFloor` (`YamlLintRule.ts:132`), with
-`StyleObservation` their union. Both are `Schema.TaggedClass`, not plain
+The evidence vocabulary is Schema classes across the two lint files.
+`internal/lintRule.ts` holds the per-occurrence side — `StyleVote` and
+`StyleFloor`, with `StyleObservation` their union. Both are `Schema.TaggedClass`, not plain
 `Schema.Class`, and aggregation branches on the runtime `_tag`, never
 `instanceof`: Schema class instances are structurally assignable, so a
 custom rule returning a plain object that type-checks as a `StyleVote`
 would fail `instanceof` and silently fall into the floor branch.
 `YamlLint.ts` holds the aggregate side — the canonically-sorted tallies and
-`StyleEvidence`, with an `empty` static and an associative `combine`
+`StyleEvidence`, with `emptyEvidence` and an associative `combineEvidence`
 (counts add, left first-seen position wins, floors max, output
-canonicalized) plus the homomorphism from observation lists into the
-monoid. Monoid laws are generative tests over Schema-derived arbitraries.
+canonicalized) plus `fromObservations`, the homomorphism from
+observation lists into the monoid. Monoid laws are generative tests over Schema-derived arbitraries.
 Value keys are type-discriminating: `"2"` ≠ `2`.
 
 ### Ownership: an `infer` hook on the rule
 
-Detection logic lives beside check logic. `YamlRule`'s optional `infer`
+Detection logic lives beside check logic. A rule's optional `infer`
 hook is the mirror image of `check`, so each rule owns its own style
 detection with the same fixtures its `check` already has, and custom rules
 participate in inference for free, on the same no-privileged-built-ins

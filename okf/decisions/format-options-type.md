@@ -8,17 +8,19 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T16:46:57Z
+  at: 2026-12-29T22:38:03Z
 x-okfit-integrity:
   generated:
-    body: fb77a9fe6764e608
+    body: fcca227758b416dd
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: fca1d94c0144e5a3
+    at: 2026-12-30T16:14:28Z
+    content: e589607b94865120
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-30T16:14:28Z
 ---
 
 # Each format package keeps its own options type
@@ -33,7 +35,7 @@ the entry-point names do.
 ## Decision
 
 Each package keeps its own options type (`JsoncEdit.FormattingOptions`,
-`YamlFormattingOptions`, `TomlFormattingOptions`,
+`YamlFormat.FormatOptions`, `TomlFormat.Options`,
 `MarkdownFormattingOptions`). No shared kit-wide formatter options shape
 exists or is planned.
 
@@ -67,8 +69,8 @@ time or a default wrong half the time.
 
 ## Consequences
 
-A consumer reading `YamlFormattingOptions` learns nothing about
-`TomlFormattingOptions` from having read it, and that is intended: each
+A consumer reading `YamlFormat.FormatOptions` learns nothing about
+`TomlFormat.Options` from having read it, and that is intended: each
 package's options are reviewed against its own document model, not against a
 kit-wide contract. A new divergent default is a documentation-completeness
 review item, not a type-design review item.

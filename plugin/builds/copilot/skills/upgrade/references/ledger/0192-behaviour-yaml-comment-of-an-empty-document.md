@@ -1,0 +1,18 @@
+---
+id: "0192"
+title: "yaml: a comment of a document that holds nothing stays below the marker"
+kind: behaviour
+shows: behavioural
+applies:
+  "@effected/yaml": ">=0.37.0"
+  "@effected/pnpm": ">=0.12.0"
+detect: ["(^|[^A-Za-z0-9_])YamlFormat([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlDocument([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])PnpmWorkspaceFile([^A-Za-z0-9_]|$)"]
+exclude: ["*.md"]
+---
+
+- A comment below the `---` of a document with no content is the `comment` of the `YamlDocument`, and `YamlFormat.format` writes it there. It was joined to `commentBefore` and written above the marker, where the next format of a stream gave it to the document before.
+- A comment inside `{` and `}` or `[` and `]` with no entry, or behind the header of an empty block scalar, is the `comment` of the document when that node is its root, and is written below it.
+- A comment between two `...` markers goes to the document above them. It went to the one below.
+- A comment above a `...` stays above it. One below the last entry of a mapping or a list was written below the marker.
+- No blank line is written between `...` and a comment behind it. It was written on one format and dropped on the next.
+- The search finds the code that uses `YamlFormat`, `YamlDocument` or `PnpmWorkspaceFile`. Update a snapshot that holds such a comment, and code that reads `commentBefore` of a document with no content.

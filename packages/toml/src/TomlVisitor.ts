@@ -1,10 +1,30 @@
+/**
+ * TOML text as a `Stream` of table, array-table, key-value and comment events in document order, without building a
+ * value.
+ *
+ * @example
+ * ```ts
+ * import { TomlVisitor } from "@effected/toml";
+ * import { Effect, Stream } from "effect";
+ *
+ * const keys = TomlVisitor.visit("[server]\nport = 1\n").pipe(
+ *   Stream.filter(TomlVisitor.Event.$is("KeyValue")),
+ *   Stream.map((event) => event.path.join(".")),
+ *   Stream.runCollect,
+ * );
+ * // Effect.runSync(keys) // => ["server.port"]
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // SAX-style event stream over the semantic walk: `TableStart`/
 // `ArrayTableStart`/`KeyValue` events ride `analyze`'s existing iterative pass
 // (no added recursion — analyze's own header/dotted-key navigation is already
 // iterative, and this module adds only a flat second pass plus a sort, never
 // a walk of its own). Comment events — standalone trivia comments and
 // expression trailing comments — are collected by that second pass over the
-// same `TomlExpression` array and merged with the semantic events by source
+// same `Expression` array and merged with the semantic events by source
 // offset, so the merged sequence streams in document order.
 //
 // Offset semantics (pinned in `__test__/TomlVisitor.test.ts`): a `Comment`
@@ -23,13 +43,13 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
+import type { TomlArrayTableHeader, TomlTableHeader } from "./internal/node.js";
+import { TomlKeyValue, TomlTrivia } from "./internal/node.js";
+import type { TomlParseError } from "./internal/parseError.js";
+import { toParseError } from "./internal/parseError.js";
 import { parseExpressions } from "./internal/parser.js";
 import { scanComment, scanNewline, scanWhitespace } from "./internal/scanner.js";
 import { analyze } from "./internal/semantic.js";
-import type { TomlParseError } from "./Toml.js";
-import { toTomlParseError } from "./Toml.js";
-import type { TomlArrayTableHeader, TomlTableHeader } from "./TomlNode.js";
-import { TomlKeyValue, TomlTrivia } from "./TomlNode.js";
 
 /**
  * The discriminated union of TOML visitor events, in document order.
@@ -43,7 +63,7 @@ import { TomlKeyValue, TomlTrivia } from "./TomlNode.js";
  *
  * @public
  */
-export type TomlVisitorEvent = Data.TaggedEnum<{
+export type Event = Data.TaggedEnum<{
 	TableStart: { readonly path: ReadonlyArray<string> };
 	ArrayTableStart: { readonly path: ReadonlyArray<string>; readonly index: number };
 	KeyValue: { readonly path: ReadonlyArray<string>; readonly node: TomlKeyValue };
@@ -51,17 +71,17 @@ export type TomlVisitorEvent = Data.TaggedEnum<{
 }>;
 
 /**
- * Constructors and matchers for the `TomlVisitorEvent` union (e.g.
- * `TomlVisitorEvent.KeyValue({ path, node })`, `TomlVisitorEvent.$is("Comment")`).
+ * Constructors and matchers for the `TomlVisitor.Event` union (e.g.
+ * `TomlVisitor.Event.KeyValue({ path, node })`, `TomlVisitor.Event.$is("Comment")`).
  *
  * @public
  */
-export const TomlVisitorEvent = Data.taggedEnum<TomlVisitorEvent>();
+export const Event = Data.taggedEnum<Event>();
 
 /** An event paired with the source offset used to sort it into document order. */
 interface PositionedEvent {
 	readonly offset: number;
-	readonly event: TomlVisitorEvent;
+	readonly event: Event;
 }
 
 /** Decoded trailing-comment text: the raw text after `#` with one leading space stripped (mirrors internal/parser.ts). */
@@ -95,7 +115,7 @@ const collectTriviaComments = (trivia: TomlTrivia): Array<PositionedEvent> => {
 		if (text.charAt(i) === "#") {
 			const scanned = scanComment(text, i);
 			const offset = trivia.offset + i;
-			events.push({ offset, event: TomlVisitorEvent.Comment({ text: decodeCommentText(scanned.value), offset }) });
+			events.push({ offset, event: Event.Comment({ text: decodeCommentText(scanned.value), offset }) });
 			pos = scanned.end < text.length ? scanNewline(text, scanned.end) : scanned.end;
 		} else {
 			// blank line
@@ -111,7 +131,7 @@ const collectTriviaComments = (trivia: TomlTrivia): Array<PositionedEvent> => {
  * offset. Throws the engine's raw carriers on malformed/adversarial input —
  * caught and materialized by the caller, exactly like `Toml.parse`.
  */
-const collectEvents = (text: string): Array<TomlVisitorEvent> => {
+const collectEvents = (text: string): Array<Event> => {
 	const expressions = parseExpressions(text);
 	const positioned: Array<PositionedEvent> = [];
 
@@ -119,13 +139,13 @@ const collectEvents = (text: string): Array<TomlVisitorEvent> => {
 		onTableStart: (path, header) => {
 			// The root table has no header and must sort before anything else,
 			// including a leading document comment at offset 0.
-			positioned.push({ offset: header?.offset ?? -1, event: TomlVisitorEvent.TableStart({ path }) });
+			positioned.push({ offset: header?.offset ?? -1, event: Event.TableStart({ path }) });
 		},
 		onArrayTableStart: (path, index, header) => {
-			positioned.push({ offset: header.offset, event: TomlVisitorEvent.ArrayTableStart({ path, index }) });
+			positioned.push({ offset: header.offset, event: Event.ArrayTableStart({ path, index }) });
 		},
 		onKeyValue: (path, node) => {
-			positioned.push({ offset: node.offset, event: TomlVisitorEvent.KeyValue({ path, node }) });
+			positioned.push({ offset: node.offset, event: Event.KeyValue({ path, node }) });
 		},
 	});
 
@@ -136,7 +156,7 @@ const collectEvents = (text: string): Array<TomlVisitorEvent> => {
 		}
 		if (expression.comment !== undefined) {
 			const offset = trailingCommentOffset(text, expression);
-			positioned.push({ offset, event: TomlVisitorEvent.Comment({ text: expression.comment, offset }) });
+			positioned.push({ offset, event: Event.Comment({ text: expression.comment, offset }) });
 		}
 	}
 
@@ -146,11 +166,11 @@ const collectEvents = (text: string): Array<TomlVisitorEvent> => {
 
 /**
  * Run `collectEvents`, materializing the engine's raw carriers into
- * {@link TomlParseError} through the same `toTomlParseError` mapping
+ * {@link Toml.TomlParseError} through the same `toParseError` mapping
  * `Toml.parse` uses — a lex/parse error and a semantic-pass error (e.g.
  * `DuplicateKey`) both fail the same way.
  */
-const collectEventsOrFail = (text: string): Effect.Effect<Array<TomlVisitorEvent>, TomlParseError> =>
+const collectEventsOrFail = (text: string): Effect.Effect<Array<Event>, TomlParseError> =>
 	// `Effect.suspend` keeps the parse lazy: `Result.try` evaluates as soon as
 	// its argument is built, so without it `visit` would parse at call time and
 	// a non-carrier engine defect would throw out of `visit` instead of dying
@@ -159,46 +179,25 @@ const collectEventsOrFail = (text: string): Effect.Effect<Array<TomlVisitorEvent
 		Effect.fromResult(
 			Result.try({
 				try: () => collectEvents(text),
-				catch: (defect) => toTomlParseError(text, defect),
+				catch: (defect) => toParseError(text, defect),
 			}),
 		),
 	);
 
 /**
- * Walks TOML text as a `Stream` of table, array-table, key-value and comment
- * events in document order, without building a value. Not instantiable.
+ * Create a `Stream` of `TomlVisitor.Event` from TOML text, in document
+ * order. Fails the stream with {@link Toml.TomlParseError} on the first
+ * lex/parse or semantic violation — never as an unhandled defect.
  *
- * @example
- * ```ts
- * import { TomlVisitor, TomlVisitorEvent } from "@effected/toml";
- * import { Effect, Stream } from "effect";
- *
- * const keys = TomlVisitor.visit("[server]\nport = 1\n").pipe(
- *   Stream.filter(TomlVisitorEvent.$is("KeyValue")),
- *   Stream.map((event) => event.path.join(".")),
- *   Stream.runCollect,
- * );
- * // Effect.runSync(keys) // => ["server.port"]
- * ```
+ * @remarks
+ * Construction is eager, not on-demand: the full text is parsed, walked by
+ * `analyze` and sorted into document order up front, inside the `Effect`
+ * `Stream.unwrap` runs to build the stream. Only enumeration of the
+ * already-built event array is streamed — `Stream.take` still short-circuits
+ * consumption, but it does not avoid the initial parse/analyze/sort pass.
  *
  * @public
  */
-export class TomlVisitor {
-	private constructor() {}
-
-	/**
-	 * Create a `Stream` of `TomlVisitorEvent` from TOML text, in document
-	 * order. Fails the stream with {@link TomlParseError} on the first
-	 * lex/parse or semantic violation — never as an unhandled defect.
-	 *
-	 * @remarks
-	 * Construction is eager, not on-demand: the full text is parsed, walked by
-	 * `analyze` and sorted into document order up front, inside the `Effect`
-	 * `Stream.unwrap` runs to build the stream. Only enumeration of the
-	 * already-built event array is streamed — `Stream.take` still short-circuits
-	 * consumption, but it does not avoid the initial parse/analyze/sort pass.
-	 */
-	static visit(text: string): Stream.Stream<TomlVisitorEvent, TomlParseError> {
-		return Stream.unwrap(collectEventsOrFail(text).pipe(Effect.map(Stream.fromIterable)));
-	}
+export function visit(text: string): Stream.Stream<Event, TomlParseError> {
+	return Stream.unwrap(collectEventsOrFail(text).pipe(Effect.map(Stream.fromIterable)));
 }

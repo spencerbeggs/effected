@@ -6,7 +6,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { Result } from "effect";
-import { Yaml } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
 
 const RUNS: ReadonlyArray<readonly [string, (count: number) => string]> = [
 	["anchors before a scalar", (count) => `${"&x ".repeat(count)}a\n`],
@@ -18,7 +18,9 @@ const RUNS: ReadonlyArray<readonly [string, (count: number) => string]> = [
 describe("a run of properties", () => {
 	for (const [name, build] of RUNS) {
 		it(`parses in linear time: ${name}`, () => {
-			assert.isTrue(Result.isSuccess(Yaml.parseResult(build(2))));
+			// A node has one anchor and one tag, so a run is refused, and read to its end for that.
+			assert.isTrue(Result.isSuccess(Yaml.parseResult(build(1))));
+			assert.isTrue(Result.isFailure(Yaml.parseResult(build(2))));
 			Growth.assertOrder(
 				(count) => {
 					const text = build(count);

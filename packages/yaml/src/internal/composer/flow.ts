@@ -3,98 +3,110 @@
 // from `block.ts`; block composition reaches these composers through
 // `state.flow` so the import stays one-directional (flow → block).
 
-import type { CollectionStyle, ScalarStyle, YamlNode, YamlPair } from "../../YamlNode.js";
-import { YamlMap, YamlScalar, YamlSeq } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
-import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./anchors.js";
+import type { CollectionStyle, YamlNode, YamlPair } from "../node.js";
+import { YamlMap, YamlSeq } from "../node.js";
+import { makeAlias, registerAnchor } from "./anchors.js";
 import type { SemanticItem } from "./block.js";
-import { buildPairs, checkDuplicateKeys, checkMultilineImplicitKeys } from "./block.js";
+import { buildPairs, checkDuplicateKeys, checkMultilineImplicitKeys, insertNode } from "./block.js";
 import type { CommentFields } from "./comments.js";
 import {
 	blankLineAboveStart,
 	hasBlankLineAbove,
+	isDividedFromComment,
 	isOwnLineAt,
 	joinComments,
+	nodeStart,
 	rawCommentText,
+	withCommentBehind,
 	withCommentFields,
 } from "./comments.js";
+import { PendingProperties } from "./properties.js";
 import {
 	collectMultilineKey,
 	collectMultilinePlainScalar,
 	getScalarStyle,
 	hasValueSepThroughPlainScalars,
 	makeEmptyScalar,
+	makePlainScalar,
 	makeScalar,
-	resolveScalar,
+	validateScalarLines,
 } from "./scalars.js";
 import type { ComposerState, NodeMeta } from "./state.js";
-import { enterNesting, exitNesting, hasMeta, propertyProps, setAnchor, setTag } from "./state.js";
+import { enterNesting, exitNesting, indentColumn, propertyProps, refuseStrayCloser } from "./state.js";
+
+const FLOW_CONTENT: ReadonlySet<CstNode["type"]> = new Set([
+	"flow-scalar",
+	"block-scalar",
+	"flow-map",
+	"flow-seq",
+	"alias",
+]);
 
 /**
- * Validate that flow collection entries are separated by commas.
- *
- * Detects the specific pattern: content, `:`, content, content (no comma).
- * This catches `{foo: 1 bar: 2}` while allowing multiline plain scalars
- * like `{multi\n  line: value}` (consecutive scalars without colon between).
- *
- * State machine: idle → saw-colon → saw-value → error-if-no-comma
+ * Validate that flow collection entries are separated by commas. An entry is
+ * one node, or a key, one `:` and one node: a second node (`[a, "b" c]`) or a
+ * `:` behind the value (`{a: x` and ` b: 1}`) means that a comma is missing.
+ * The lines of one plain scalar are separate children here, and one node.
+ * A comma ends an entry, so one with nothing in front of it is refused too.
+ * A document marker ends the document, so a collection cannot hold one.
  */
-function validateFlowSeparators(
-	children: readonly CstNode[],
-	state: ComposerState,
-	openBracket: string,
-	closeBracket: string,
-): void {
-	// Track: after seeing "scalar : scalar", the next scalar without comma is an error
-	let colonCount = 0; // number of colons seen since last comma
-	let contentAfterColon = 0; // content tokens after the most recent colon
+function validateFlowSeparators(children: readonly CstNode[], state: ComposerState): void {
+	let afterNode = false; // a node since the last `,` or `:`
+	let afterColon = false; // a `:` since the last `,`
+	let afterPlain = false; // a plain scalar that the next line can go on with
+	let hasEntry = false; // an indicator, a property or a node since the last `,`
 
+	const missingComma = (child: CstNode): void => {
+		state.errors.push({
+			code: "MalformedFlowCollection",
+			message: "Missing comma between flow collection entries",
+			offset: child.offset,
+			length: child.length,
+		});
+	};
+
+	const strayCloser = children[0]?.source === "[" ? "}" : "]";
 	for (const child of children) {
-		if (child.type === "whitespace" && (child.source === openBracket || child.source === closeBracket)) continue;
 		if (child.type === "newline") continue;
-		if (child.type === "comment") {
-			// A comment between content tokens in a flow collection breaks
-			// plain scalar continuation — if content follows, it needs a comma.
-			if (contentAfterColon > 0) {
-				colonCount = 1;
-				contentAfterColon = 1;
-			}
-			continue;
-		}
-		if (child.type === "whitespace" && child.source.trim() === "") continue;
-
-		if (child.type === "whitespace" && child.source === ",") {
-			colonCount = 0;
-			contentAfterColon = 0;
-			continue;
-		}
-		if (child.type === "whitespace" && child.source === ":") {
-			colonCount++;
-			contentAfterColon = 0;
-			continue;
-		}
-
-		const isContent =
-			child.type === "flow-scalar" ||
-			child.type === "block-scalar" ||
-			child.type === "flow-map" ||
-			child.type === "flow-seq" ||
-			child.type === "alias";
-
-		if (isContent) {
-			contentAfterColon++;
-			// Error: we've seen at least one colon, a value after it, and now
-			// another content token without a comma. This means something like
-			// `key: value nextkey` (missing comma).
-			if (colonCount > 0 && contentAfterColon > 1) {
+		if (child.type === "whitespace") {
+			if (child.source.trim() === "") continue;
+			if (child.source === "---" || child.source === "...") {
 				state.errors.push({
 					code: "MalformedFlowCollection",
-					message: "Missing comma between flow collection entries",
+					message: `Document marker ${child.source} inside a flow collection`,
 					offset: child.offset,
 					length: child.length,
 				});
 			}
+			// The parser ends a collection at its own closing bracket, so the other one closes nothing.
+			if (child.source === strayCloser) refuseStrayCloser(child, state);
+			if (child.source === "," && !hasEntry) {
+				state.errors.push({
+					code: "MalformedFlowCollection",
+					message: "Empty entry in a flow collection",
+					offset: child.offset,
+					length: child.length,
+				});
+			}
+			// An entry has its `?` in front and one `:` (YAML 1.2.2 productions 142 to 150).
+			if (child.source === ":" ? afterColon : child.source === "?" && hasEntry) missingComma(child);
+			hasEntry = child.source === ":" || child.source === "?";
+			afterColon = child.source === ":";
+			afterNode = false;
+			afterPlain = false;
+			continue;
 		}
+		const isPlain = child.type === "flow-scalar" && getScalarStyle(child) === "plain";
+		const isProperty = child.type === "anchor" || child.type === "tag";
+		if ((isProperty || FLOW_CONTENT.has(child.type)) && !(isPlain && afterPlain)) {
+			if (afterNode) missingComma(child);
+			hasEntry = true;
+			// An anchor or a tag belongs to a node still to come.
+			afterNode = !isProperty;
+		}
+		// Anything else ends a plain scalar, a comment too.
+		afterPlain = isPlain;
 	}
 }
 
@@ -102,35 +114,37 @@ function validateFlowSeparators(
  * 9C9N, VJP3/00: continuation lines of multi-line flow content must be
  * indented past the parent block context. Caller passes the parent block
  * column; for document-root flow content (no parent block) the caller
- * omits it and the check is skipped.
+ * omits it and the check is skipped. A comment may stand at any column.
  */
 function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlockColumn?: number): void {
 	if (parentBlockColumn === undefined || parentBlockColumn < 0) return;
+	validateQuotedLines(cst, state, parentBlockColumn);
 	const text = state.text;
 	const start = cst.offset;
 	const end = cst.offset + cst.length;
 	let i = start;
 	let inLineStart = false;
-	let lineStart = -1;
+	let comments: ReadonlySet<number> | undefined;
 	while (i < end && i < text.length) {
 		const ch = text[i];
 		if (ch === "\n") {
 			inLineStart = true;
-			lineStart = i + 1;
 			i++;
 			continue;
 		}
 		if (inLineStart) {
-			if (ch === " " || ch === "\t") {
+			// A carriage return left in the text is the first half of a CRLF line break.
+			if (ch === " " || ch === "\t" || ch === "\r") {
 				i++;
 				continue;
 			}
-			const col = i - lineStart;
+			const col = indentColumn(text, i);
 			// A line holding only the collection's own CLOSING indicators is not
 			// content, and the spec puts no indentation floor on a flow closer —
 			// `x: {\n  a: 1\n}` is valid, and the reference accepts it.
 			// Only real content has to clear the parent block column.
-			if (col <= parentBlockColumn && !isClosersOnly(text, i, end)) {
+			if (ch === "#") comments ??= commentOffsets(cst);
+			if (col <= parentBlockColumn && !comments?.has(i) && !isClosersOnly(text, i, end)) {
 				state.errors.push({
 					code: "InvalidIndentation",
 					message: "Flow content continuation line must be indented past the parent block",
@@ -143,6 +157,23 @@ function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlo
 		}
 		i++;
 	}
+}
+
+/** The blank lines of the quoted scalars in `cst`, at every depth. */
+function validateQuotedLines(cst: CstNode, state: ComposerState, parentBlockColumn: number): void {
+	for (const child of cst.children ?? []) {
+		if (child.children !== undefined) validateQuotedLines(child, state, parentBlockColumn);
+		else if (child.type === "flow-scalar") validateScalarLines(child, state, parentBlockColumn);
+	}
+}
+
+/** The offsets of the comments in `cst`, at every depth. A `#` in a quoted scalar is none of them. */
+function commentOffsets(cst: CstNode, offsets = new Set<number>()): ReadonlySet<number> {
+	for (const child of cst.children ?? []) {
+		if (child.type === "comment") offsets.add(child.offset);
+		else if (child.children !== undefined) commentOffsets(child, offsets);
+	}
+	return offsets;
 }
 
 /**
@@ -177,9 +208,7 @@ export function composeFlowMap(
 	parentBlockColumn?: number,
 ): YamlMap {
 	// Nesting-depth guard: unbounded recursion is a stack-overflow DoS vector.
-	if (!enterNesting(state, cst)) {
-		return new YamlMap({ items: [], style: "flow", offset: cst.offset, length: cst.length });
-	}
+	enterNesting(state, cst);
 	try {
 		return composeFlowMapInner(cst, state, meta, parentBlockColumn);
 	} finally {
@@ -210,7 +239,7 @@ function composeFlowMapInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 	// Validate that flow mapping entries are separated by commas.
 	// Between consecutive content tokens (scalars, nested collections),
 	// there must be a comma separator unless one is a value indicator (:).
-	validateFlowSeparators(children, state, "{", "}");
+	validateFlowSeparators(children, state);
 
 	// Filter out brackets and blank whitespace, but KEEP commas and newlines
 	// so that flattenFlowChildren can respect segment boundaries for multi-line keys.
@@ -244,7 +273,7 @@ function composeFlowMapInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 
 export function flattenFlowChildren(children: readonly CstNode[], state: ComposerState): SemanticItem[] {
 	const items: SemanticItem[] = [];
-	let pendingMeta: NodeMeta = {};
+	const properties = new PendingProperties(state);
 
 	for (let i = 0; i < children.length; i++) {
 		const child = children[i];
@@ -256,17 +285,16 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 			// `!!str` belongs to the value of `foo`), flush it as an empty
 			// scalar so it doesn't bleed into the next item.
 			if (child.source === ",") {
-				if (hasMeta(pendingMeta)) {
-					items.push({ kind: "node", node: makeEmptyScalar(pendingMeta, child.offset, state) });
-					pendingMeta = {};
+				if (properties.waiting) {
+					insertNode(items, { kind: "node", node: makeEmptyScalar(properties.take(), child.offset, state) });
 				}
+				items.push({ kind: "separator", offset: child.offset });
 				continue;
 			}
 			if (child.source === ":") {
 				// Flush pending tag/anchor as empty scalar before value-sep
-				if (hasMeta(pendingMeta)) {
-					items.push({ kind: "node", node: makeEmptyScalar(pendingMeta, child.offset, state) });
-					pendingMeta = {};
+				if (properties.waiting) {
+					insertNode(items, { kind: "node", node: makeEmptyScalar(properties.take(), child.offset, state) });
 				}
 				items.push({ kind: "value-sep", offset: child.offset });
 			}
@@ -296,12 +324,8 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 			});
 			continue;
 		}
-		if (child.type === "anchor") {
-			setAnchor(pendingMeta, getAnchorName(child, state.text), child);
-			continue;
-		}
-		if (child.type === "tag") {
-			setTag(pendingMeta, child);
+		if (child.type === "anchor" || child.type === "tag") {
+			properties.add(child);
 			continue;
 		}
 		if (child.type === "flow-scalar" || child.type === "block-scalar") {
@@ -325,36 +349,12 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 					});
 				}
 			}
-			// Validate: plain `-` or `?` alone in flow context is invalid.
-			// These are block indicators that cannot be plain scalars in flow
-			// context unless followed by a non-space safe character (§7.3.3).
-			if (
-				child.type === "flow-scalar" &&
-				getScalarStyle(child) === "plain" &&
-				(child.source === "-" || child.source === "?")
-			) {
-				state.errors.push({
-					code: "UnexpectedToken",
-					message: `Invalid plain scalar '${child.source}' in flow context`,
-					offset: child.offset,
-					length: child.length,
-				});
-			}
 			if (child.type === "flow-scalar" && getScalarStyle(child) === "plain") {
 				if (hasValueSepThroughPlainScalars(children, i + 1)) {
 					// Plain scalar eventually followed by ":" (possibly through
 					// continuation plain scalars) — merge as multi-line key
 					const { value, nextIdx } = collectMultilineKey(children, i);
-					const resolved = resolveScalar(value, "plain", pendingMeta.tag, state);
-					const scalar = new YamlScalar({
-						value: resolved,
-						style: "plain" as ScalarStyle,
-						offset: child.offset,
-						length: child.length,
-						...propertyProps(pendingMeta),
-					});
-					if (pendingMeta.anchor) registerAnchor(scalar, pendingMeta.anchor, state, child.offset);
-					pendingMeta = {};
+					const scalar = makePlainScalar(value, child.offset, child.length, state, properties.take());
 					items.push({ kind: "node", node: scalar });
 					i = nextIdx - 1;
 					continue;
@@ -366,53 +366,40 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 					undefined,
 					state.text,
 				);
-				const resolved = resolveScalar(value, "plain", pendingMeta.tag, state);
-				const scalar = new YamlScalar({
-					value: resolved,
-					style: "plain" as ScalarStyle,
-					offset: child.offset,
-					// Span the whole folded scalar, not just the first fragment,
-					// so findAtOffset covers continuation lines and the
-					// sourceMultiline decoration pass sees the real extent.
-					length: partsCount > 1 ? endOffset - child.offset : child.length,
-					...propertyProps(pendingMeta),
-				});
-				if (pendingMeta.anchor) registerAnchor(scalar, pendingMeta.anchor, state, child.offset);
-				pendingMeta = {};
+				// Span the whole folded scalar, not just the first fragment,
+				// so findAtOffset covers continuation lines and the
+				// sourceMultiline decoration pass sees the real extent.
+				const length = partsCount > 1 ? endOffset - child.offset : child.length;
+				const scalar = makePlainScalar(value, child.offset, length, state, properties.take());
 				items.push({ kind: "node", node: scalar });
 				i = nextIdx - 1;
 				continue;
 			}
-			const scalar = makeScalar(child, state, hasMeta(pendingMeta) ? pendingMeta : undefined);
-			pendingMeta = {};
+			const scalar = makeScalar(child, state, properties.take());
 			items.push({ kind: "node", node: scalar });
 			continue;
 		}
 		if (child.type === "alias") {
-			checkAnchorOnAlias(pendingMeta, child, state);
-			const alias = makeAlias(child, state);
-			pendingMeta = {};
+			const alias = makeAlias(child, state, properties.take());
 			items.push({ kind: "node", node: alias });
 			continue;
 		}
 		if (child.type === "flow-map") {
-			const map = composeFlowMap(child, state, hasMeta(pendingMeta) ? pendingMeta : undefined);
-			pendingMeta = {};
+			const map = composeFlowMap(child, state, properties.take());
 			items.push({ kind: "node", node: map });
 			continue;
 		}
 		if (child.type === "flow-seq") {
-			const seq = composeFlowSeq(child, state, hasMeta(pendingMeta) ? pendingMeta : undefined);
-			pendingMeta = {};
+			const seq = composeFlowSeq(child, state, properties.take());
 			items.push({ kind: "node", node: seq });
 		}
 	}
 	// Flush trailing pending tag/anchor as empty scalar (e.g., !!str at end of flow)
-	if (hasMeta(pendingMeta)) {
+	if (properties.waiting) {
 		const last = children.at(-1);
-		items.push({
+		insertNode(items, {
 			kind: "node",
-			node: makeEmptyScalar(pendingMeta, last !== undefined ? last.offset + last.length : 0, state),
+			node: makeEmptyScalar(properties.take(), last !== undefined ? last.offset + last.length : 0, state),
 		});
 	}
 	return items;
@@ -429,9 +416,7 @@ export function composeFlowSeq(
 	parentBlockColumn?: number,
 ): YamlSeq {
 	// Nesting-depth guard: unbounded recursion is a stack-overflow DoS vector.
-	if (!enterNesting(state, cst)) {
-		return new YamlSeq({ items: [], style: "flow", offset: cst.offset, length: cst.length });
-	}
+	enterNesting(state, cst);
 	try {
 		return composeFlowSeqInner(cst, state, meta, parentBlockColumn);
 	} finally {
@@ -448,7 +433,7 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 	validateFlowContentIndent(cst, state, parentBlockColumn);
 
 	// Validate flow separators (commas between entries)
-	validateFlowSeparators(children, state, "[", "]");
+	validateFlowSeparators(children, state);
 
 	// Validate bracket balance: check that the flow sequence has matching brackets.
 	const hasOpen = children.some((c) => c.type === "whitespace" && c.source === "[");
@@ -469,34 +454,14 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 	const segments: CstNode[][] = [];
 	let current: CstNode[] = [];
 
-	let seenContent = false;
-	let lastWasComma = false;
-
 	for (const child of children) {
 		// Skip brackets
 		if (child.type === "whitespace" && (child.source === "[" || child.source === "]")) continue;
 		// Split on commas
 		if (child.type === "whitespace" && child.source === ",") {
-			// Detect leading comma or consecutive commas (empty flow entry)
-			const hasContentInSegment = current.some(
-				(c) => c.type !== "whitespace" && c.type !== "newline" && c.type !== "comment",
-			);
-			if (!hasContentInSegment && (lastWasComma || !seenContent)) {
-				state.errors.push({
-					code: "MalformedFlowCollection",
-					message: "Empty entry in flow sequence",
-					offset: child.offset,
-					length: 1,
-				});
-			}
 			if (current.length > 0) segments.push(current);
 			current = [];
-			lastWasComma = true;
 			continue;
-		}
-		if (child.type !== "whitespace" && child.type !== "newline" && child.type !== "comment") {
-			seenContent = true;
-			lastWasComma = false;
 		}
 		current.push(child);
 	}
@@ -545,7 +510,8 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 		if (blankAbove && pending.length === 0 && lastItemEnd >= 0 && blankIsBetweenItems(cOff)) {
 			pendingSpace = true;
 		}
-		pending.push({ text: cText, offset: cOff, blankAbove: blankAbove && pending.length > 0 });
+		const isDivided = isDividedFromComment(state.text, pending.at(-1)?.offset, cOff);
+		pending.push({ text: cText, offset: cOff, blankAbove: isDivided });
 	};
 	/** The pending comment fields for the item being pushed, then reset. */
 	const takePendingFields = (anchorOffset: number): CommentFields => {
@@ -569,10 +535,10 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 		fields.commentBefore !== undefined || fields.spaceBefore === true;
 
 	for (const segment of segments) {
-		// Check if this segment contains a value separator (implicit mapping)
-		const hasValueSep = segment.some((c) => c.type === "whitespace" && c.source === ":");
+		// A `:` or a `?` makes the entry a mapping of one pair
+		const hasExplicitKey = segment.some((c) => c.type === "whitespace" && c.source === "?");
 
-		if (hasValueSep) {
+		if (hasExplicitKey || segment.some((c) => c.type === "whitespace" && c.source === ":")) {
 			// Process as a single-pair implicit mapping
 			// Keep newlines so flattenFlowChildren can merge multi-line plain scalars
 			const content = segment.filter((c) => !(c.type === "whitespace" && c.source.trim() === ""));
@@ -581,9 +547,8 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 			const segTrailing = buildPairs(semItems, pairs, state.text);
 			// Only check multiline keys for implicit mappings (no `?` marker).
 			// Explicit keys (with `?`) are allowed to span multiple lines.
-			const hasExplicitKey = segment.some((c) => c.type === "whitespace" && c.source === "?");
 			if (!hasExplicitKey) {
-				checkMultilineImplicitKeys(pairs, state, semItems);
+				checkMultilineImplicitKeys(pairs, state, semItems, "flow");
 			}
 			const firstPair = pairs[0];
 			if (firstPair) {
@@ -623,16 +588,16 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 					// backward as the previous item's trailing comment; an
 					// own-line comment attributes FORWARD to the next item.
 					const ownLine = si.offset === undefined ? true : isOwnLineAt(state.text, si.offset);
-					if (!ownLine && pushedIdx >= 0) {
+					if (!ownLine && pushedIdx >= 0 && pending.length === 0) {
 						const prev = items[pushedIdx];
-						if (prev) items[pushedIdx] = withCommentFields(prev, { comment: cText });
+						if (prev) items[pushedIdx] = withCommentBehind(prev, cText, state.text);
 					} else {
 						acceptOwnLineComment(cText, si.offset ?? -1);
 					}
 					continue;
 				}
 				if (si.kind === "node" && si.node) {
-					const fields = takePendingFields(si.node.length > 0 ? si.node.offset : -1);
+					const fields = takePendingFields(nodeStart(si.node, pending.at(-1)?.offset));
 					const node = hasPendingFields(fields) ? withCommentFields(si.node, fields) : si.node;
 					items.push(node);
 					pushedIdx = items.length - 1;

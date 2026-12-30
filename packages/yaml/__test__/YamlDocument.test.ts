@@ -1,23 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option, Result, Schema } from "effect";
-import {
-	Yaml,
-	YamlAlias,
-	YamlDocument,
-	YamlMap,
-	YamlParseError,
-	YamlScalar,
-	YamlSeq,
-	YamlStringifyError,
-} from "../src/index.js";
-import { YamlStringifyOptions } from "../src/Yaml.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlNode from "../src/YamlNode.js";
 
 describe("YamlDocument", () => {
 	describe("parse", () => {
 		it.effect("keeps the AST, directives and framing flags", () =>
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("%YAML 1.2\n---\nname: Alice\n...\n");
-				assert.instanceOf(doc.contents, YamlMap);
+				assert.instanceOf(doc.contents, YamlNode.YamlMap);
 				assert.deepStrictEqual(
 					doc.directives.map((d) => ({ name: d.name, parameters: [...d.parameters] })),
 					[{ name: "YAML", parameters: ["1.2"] }],
@@ -41,7 +33,7 @@ describe("YamlDocument", () => {
 		it.effect("fails with YamlParseError on fatal diagnostics", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(YamlDocument.parse("a: *missing"));
-				assert.instanceOf(error, YamlParseError);
+				assert.instanceOf(error, Yaml.YamlParseError);
 				assert.isTrue(error.diagnostics.some((d) => d.code === "UndefinedAlias"));
 			}),
 		);
@@ -85,17 +77,22 @@ describe("YamlDocument", () => {
 				// MAX_NESTING_DEPTH (256), but a hand-built tree nested past it would
 				// overflow the stack as a RangeError defect on this public boundary.
 				// Nest 300 YamlSeq nodes around a scalar leaf — beyond the 256 cap.
-				let contents: YamlSeq | YamlScalar = YamlScalar.make({ value: 1, style: "plain", offset: 0, length: 0 });
+				let contents: YamlNode.YamlSeq | YamlNode.YamlScalar = YamlNode.YamlScalar.make({
+					value: 1,
+					style: "plain",
+					offset: 0,
+					length: 0,
+				});
 				for (let i = 0; i < 300; i++) {
-					contents = YamlSeq.make({ items: [contents], style: "block", offset: 0, length: 0 });
+					contents = YamlNode.YamlSeq.make({ items: [contents], style: "block", offset: 0, length: 0 });
 				}
-				const doc = YamlDocument.make({ contents, errors: [], warnings: [], directives: [] });
+				const doc = YamlDocument.YamlDocument.make({ contents, errors: [], warnings: [], directives: [] });
 
 				const result = yield* Effect.result(doc.stringify());
 				if (!Result.isFailure(result)) {
 					assert.fail("a 300-deep synthetic AST must fail, not overflow the stack");
 				}
-				assert.instanceOf(result.failure, YamlStringifyError);
+				assert.instanceOf(result.failure, Yaml.YamlStringifyError);
 				assert.strictEqual(result.failure.diagnostics[0]?.code, "NestingDepthExceeded");
 			}),
 		);
@@ -121,13 +118,13 @@ describe("YamlDocument", () => {
 				// lines after `: ` align at column 2 regardless of ctx.indent.
 				const key = `pkg-a@1.0.0(${"a".repeat(1100)})`;
 				const seqDoc = yield* YamlDocument.parse(`${key}:\n  - first\n  - second\n`);
-				const seqText = yield* seqDoc.stringify(YamlStringifyOptions.make({ indent: 4 }));
+				const seqText = yield* seqDoc.stringify(Yaml.StringifyOptions.make({ indent: 4 }));
 				assert.include(seqText, ": - first\n  - second");
 				const seqAgain = yield* YamlDocument.parse(seqText);
 				assert.deepStrictEqual(seqAgain.toValue(), { [key]: ["first", "second"] });
 
 				const mapDoc = yield* YamlDocument.parse(`${key}:\n  dep-one: 1.2.3\n  dep-two: 4.5.6\n`);
-				const mapText = yield* mapDoc.stringify(YamlStringifyOptions.make({ indent: 4 }));
+				const mapText = yield* mapDoc.stringify(Yaml.StringifyOptions.make({ indent: 4 }));
 				assert.include(mapText, ": dep-one: 1.2.3\n  dep-two: 4.5.6");
 				const mapAgain = yield* YamlDocument.parse(mapText);
 				assert.deepStrictEqual(mapAgain.toValue(), { [key]: { "dep-one": "1.2.3", "dep-two": "4.5.6" } });
@@ -153,20 +150,20 @@ describe("YamlDocument", () => {
 			Effect.gen(function* () {
 				// Column-based folding exists only on the value path; the node path
 				// threads lineWidth into its render context and never reads it. That
-				// gap is documented on YamlDocument#stringify (with the
+				// gap is documented on YamlDocument.YamlDocument#stringify (with the
 				// Yaml.stringify(doc.toValue(), options) workaround) and on
-				// YamlStringifyOptions.lineWidth. If node-path folding ever lands,
+				// Yaml.StringifyOptions.lineWidth. If node-path folding ever lands,
 				// this test MUST fail so those docs are rewritten with it rather
 				// than silently drifting.
 				const long = "the quick brown fox jumps over the lazy dog and keeps running far away into the sunset";
 				const doc = yield* YamlDocument.parse(`text: ${long}\n`);
 
-				const viaNodePath = yield* doc.stringify(YamlStringifyOptions.make({ lineWidth: 30 }));
+				const viaNodePath = yield* doc.stringify(Yaml.StringifyOptions.make({ lineWidth: 30 }));
 				// Inert: the long scalar stays on one physical line, far past column 30.
 				assert.isTrue(viaNodePath.split("\n").some((line) => line.length > 40));
 
 				// The documented workaround folds: render the plain value instead.
-				const viaValuePath = yield* Yaml.stringify(doc.toValue(), YamlStringifyOptions.make({ lineWidth: 30 }));
+				const viaValuePath = yield* Yaml.stringify(doc.toValue(), Yaml.StringifyOptions.make({ lineWidth: 30 }));
 				const foldedLines = viaValuePath.trimEnd().split("\n");
 				assert.isAbove(foldedLines.length, 1);
 				for (const line of foldedLines) assert.isAtMost(line.length, 40);
@@ -190,11 +187,11 @@ describe("YamlDocument", () => {
 		it.effect("a synthetic scalar holding a function, symbol or object fails UnrepresentableValue", () =>
 			Effect.gen(function* () {
 				for (const value of [() => 1, Symbol("s"), { not: "a scalar" }]) {
-					const contents = YamlScalar.make({ value, style: "plain", offset: 0, length: 0 });
-					const doc = YamlDocument.make({ contents, errors: [], warnings: [], directives: [] });
+					const contents = YamlNode.YamlScalar.make({ value, style: "plain", offset: 0, length: 0 });
+					const doc = YamlDocument.YamlDocument.make({ contents, errors: [], warnings: [], directives: [] });
 					const result = doc.stringifyResult();
 					if (!Result.isFailure(result)) return assert.fail("expected UnrepresentableValue");
-					assert.instanceOf(result.failure, YamlStringifyError);
+					assert.instanceOf(result.failure, Yaml.YamlStringifyError);
 					assert.strictEqual(result.failure.diagnostics[0]?.code, "UnrepresentableValue");
 					const error = yield* Effect.flip(doc.stringify());
 					assert.strictEqual(error.diagnostics[0]?.code, "UnrepresentableValue");
@@ -222,9 +219,9 @@ describe("YamlDocument", () => {
 	describe("schema", () => {
 		it.effect("decodes text into a document and encodes it back", () =>
 			Effect.gen(function* () {
-				const codec = YamlDocument.schema();
+				const codec = YamlDocument.schemaFromString();
 				const doc = yield* Schema.decodeUnknownEffect(codec)("key: value\n");
-				assert.instanceOf(doc, YamlDocument);
+				assert.instanceOf(doc, YamlDocument.YamlDocument);
 				assert.deepStrictEqual(doc.toValue(), { key: "value" });
 				const text = yield* Schema.encodeUnknownEffect(codec)(doc);
 				assert.strictEqual(text, "key: value\n");
@@ -233,7 +230,7 @@ describe("YamlDocument", () => {
 
 		it.effect("decode failures surface as SchemaError carrying the aggregate message", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(Schema.decodeUnknownEffect(YamlDocument.schema())("a: *missing"));
+				const error = yield* Effect.flip(Schema.decodeUnknownEffect(YamlDocument.schemaFromString())("a: *missing"));
 				assert.strictEqual(error._tag, "SchemaError");
 				assert.include(String(error), "YAML parse failed");
 			}),
@@ -246,11 +243,11 @@ describe("YamlDocument", () => {
 				const text = "a: &anc 1\nb: *anc\n";
 				const doc = yield* YamlDocument.parse(text);
 				const root = doc.contents;
-				if (!(root instanceof YamlMap)) {
+				if (!(root instanceof YamlNode.YamlMap)) {
 					return assert.fail("expected a mapping root");
 				}
 				const alias = root.items[1]?.value;
-				if (!(alias instanceof YamlAlias)) {
+				if (!(alias instanceof YamlNode.YamlAlias)) {
 					return assert.fail("expected an alias value");
 				}
 				assert.strictEqual(text.slice(alias.offset, alias.offset + alias.length), "*anc");
@@ -268,11 +265,11 @@ describe("YamlDocument", () => {
 				const text = "key: first line\n  second line\n";
 				const doc = yield* YamlDocument.parse(text);
 				const root = doc.contents;
-				if (!(root instanceof YamlMap)) {
+				if (!(root instanceof YamlNode.YamlMap)) {
 					return assert.fail("expected a mapping root");
 				}
 				const scalar = root.items[0]?.value;
-				if (!(scalar instanceof YamlScalar)) {
+				if (!(scalar instanceof YamlNode.YamlScalar)) {
 					return assert.fail("expected a scalar value");
 				}
 				assert.strictEqual(scalar.value, "first line second line");
@@ -292,11 +289,11 @@ describe("YamlDocument", () => {
 				const text = "- first\n  second\n";
 				const doc = yield* YamlDocument.parse(text);
 				const root = doc.contents;
-				if (!(root instanceof YamlSeq)) {
+				if (!(root instanceof YamlNode.YamlSeq)) {
 					return assert.fail("expected a sequence root");
 				}
 				const scalar = root.items[0];
-				if (!(scalar instanceof YamlScalar)) {
+				if (!(scalar instanceof YamlNode.YamlScalar)) {
 					return assert.fail("expected a scalar item");
 				}
 				assert.strictEqual(scalar.value, "first second");
@@ -316,11 +313,11 @@ describe("YamlDocument", () => {
 				const text = "[ first\n  second ]\n";
 				const doc = yield* YamlDocument.parse(text);
 				const root = doc.contents;
-				if (!(root instanceof YamlSeq)) {
+				if (!(root instanceof YamlNode.YamlSeq)) {
 					return assert.fail("expected a flow sequence root");
 				}
 				const scalar = root.items[0];
-				if (!(scalar instanceof YamlScalar)) {
+				if (!(scalar instanceof YamlNode.YamlScalar)) {
 					return assert.fail("expected a scalar item");
 				}
 				assert.strictEqual(scalar.value, "first second");
@@ -340,11 +337,11 @@ describe("YamlDocument", () => {
 				const text = "key: value\n";
 				const doc = yield* YamlDocument.parse(text);
 				const root = doc.contents;
-				if (!(root instanceof YamlMap)) {
+				if (!(root instanceof YamlNode.YamlMap)) {
 					return assert.fail("expected a mapping root");
 				}
 				const scalar = root.items[0]?.value;
-				if (!(scalar instanceof YamlScalar)) {
+				if (!(scalar instanceof YamlNode.YamlScalar)) {
 					return assert.fail("expected a scalar value");
 				}
 				assert.strictEqual(scalar.offset, text.indexOf("value"));
@@ -374,11 +371,11 @@ describe("YamlDocument", () => {
 					"verified:\n  - by: human:spencer\n    at: 2026-09-01T00:00:00Z\n# reviewed before release\nstatus: stable\n";
 				const doc = yield* YamlDocument.parse(text);
 				const root = doc.contents;
-				if (!(root instanceof YamlMap)) {
+				if (!(root instanceof YamlNode.YamlMap)) {
 					return assert.fail("expected a mapping root");
 				}
 				const seq = root.items[0]?.value;
-				if (!(seq instanceof YamlSeq)) {
+				if (!(seq instanceof YamlNode.YamlSeq)) {
 					return assert.fail("expected a sequence value");
 				}
 				const commentStart = text.indexOf("# reviewed before release");
@@ -392,7 +389,7 @@ describe("YamlDocument", () => {
 				// The last item — the mapping the comment was swallowed into —
 				// ends there too.
 				const item = seq.items[0];
-				if (!(item instanceof YamlMap)) {
+				if (!(item instanceof YamlNode.YamlMap)) {
 					return assert.fail("expected a mapping item");
 				}
 				assert.strictEqual(item.offset + item.length, commentStart);
@@ -406,7 +403,7 @@ describe("YamlDocument", () => {
 				});
 				// Attribution is unchanged: the comment still leads the next key.
 				const statusKey = root.items[1]?.key;
-				if (!(statusKey instanceof YamlScalar)) {
+				if (!(statusKey instanceof YamlNode.YamlScalar)) {
 					return assert.fail("expected a scalar key");
 				}
 				assert.strictEqual(statusKey.commentBefore, " reviewed before release");
@@ -422,18 +419,18 @@ describe("YamlDocument", () => {
 				const text = "verified:\n  - by: a\n  # kept\nstatus: stable\n";
 				const doc = yield* YamlDocument.parse(text);
 				const root = doc.contents;
-				if (!(root instanceof YamlMap)) {
+				if (!(root instanceof YamlNode.YamlMap)) {
 					return assert.fail("expected a mapping root");
 				}
 				const seq = root.items[0]?.value;
-				if (!(seq instanceof YamlSeq)) {
+				if (!(seq instanceof YamlNode.YamlSeq)) {
 					return assert.fail("expected a sequence value");
 				}
 				assert.strictEqual(seq.offset + seq.length, text.indexOf("status"));
 				// The nested mapping's content column IS deeper than the comment,
 				// so the item disowns it and its span stops at the comment line.
 				const item = seq.items[0];
-				if (!(item instanceof YamlMap)) {
+				if (!(item instanceof YamlNode.YamlMap)) {
 					return assert.fail("expected a mapping item");
 				}
 				assert.strictEqual(item.offset + item.length, text.indexOf("  # kept"));
@@ -445,11 +442,11 @@ describe("YamlDocument", () => {
 				const text = "outer:\n  inner: 1\n# tail\nstatus: stable\n";
 				const doc = yield* YamlDocument.parse(text);
 				const root = doc.contents;
-				if (!(root instanceof YamlMap)) {
+				if (!(root instanceof YamlNode.YamlMap)) {
 					return assert.fail("expected a mapping root");
 				}
 				const inner = root.items[0]?.value;
-				if (!(inner instanceof YamlMap)) {
+				if (!(inner instanceof YamlNode.YamlMap)) {
 					return assert.fail("expected a mapping value");
 				}
 				assert.strictEqual(inner.offset + inner.length, text.indexOf("# tail"));
@@ -464,11 +461,11 @@ describe("YamlDocument", () => {
 				const text = "verified:\n  - by: a\n\n# tail\nstatus: s\n";
 				const doc = yield* YamlDocument.parse(text);
 				const root = doc.contents;
-				if (!(root instanceof YamlMap)) {
+				if (!(root instanceof YamlNode.YamlMap)) {
 					return assert.fail("expected a mapping root");
 				}
 				const seq = root.items[0]?.value;
-				if (!(seq instanceof YamlSeq)) {
+				if (!(seq instanceof YamlNode.YamlSeq)) {
 					return assert.fail("expected a sequence value");
 				}
 				// End of `  - by: a\n` — the blank line separating the entry from

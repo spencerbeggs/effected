@@ -39,4 +39,8 @@ export interface YamlToken {
 	readonly length: number;
 	readonly line: number;
 	readonly column: number;
+	/** The column the body of a block scalar starts at; absent when it has none. */
+	readonly contentIndent?: number;
+	/** Set on a plain scalar that goes on with one of an earlier line: its first character is text, not an indicator. */
+	readonly continuation?: true;
 }

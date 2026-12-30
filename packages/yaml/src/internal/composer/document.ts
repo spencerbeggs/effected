@@ -1,28 +1,42 @@
 // Document-level composition: the per-CST-document compose walk, directive
 // validation (per-document and cross-document), the sourceMultiline
-// decoration post-pass, and the two engine entry points the facade and the
+// decoration post-pass, and the two engine entry points the public modules and the
 // compliance harness drive (`composeFirstDocument`, `composeAllDocuments`).
 //
 // This module wires the flow-composer dispatch into state (see `state.ts`)
 // — it is the only composer module that imports both `block.ts` and
 // `flow.ts`, and nothing in the engine imports it back.
 
-import type { YamlNode } from "../../YamlNode.js";
-import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../../YamlNode.js";
 import type { CstNode } from "../cst.js";
-import { parseCSTAll } from "../cst-parser.js";
+import { parseCSTStream } from "../cst-parser.js";
 import type { RawDiagnostic } from "../diagnostics.js";
+import { normalizeLineBreaks } from "../line-breaks.js";
+import type { YamlNode } from "../node.js";
+import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import type { ParseOptionsInput } from "../options.js";
 import type { RawDirective, RawYamlDocument } from "../raw-document.js";
-import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./anchors.js";
+import { trimWhite, trimWhiteEnd } from "../white-space.js";
+import { makeAlias } from "./anchors.js";
 import {
 	composeBlockMap,
 	composeBlockSeq,
 	composeFlatBlockMap,
+	composeNestedBlockMap,
 	validatePropertyNotBeforeExplicitKey,
 } from "./block.js";
-import { hasBlankLineAbove, hasBlankLineBelow, rawCommentText, withCommentFields } from "./comments.js";
+import {
+	hasBlankLineAbove,
+	hasBlankLineBelow,
+	isDividedFrom,
+	isDividedFromComment,
+	joinComments,
+	rawCommentText,
+	withCommentAbove,
+	withCommentFields,
+	withoutField,
+} from "./comments.js";
 import { composeFlowMap, composeFlowSeq } from "./flow.js";
+import { PendingProperties } from "./properties.js";
 import {
 	collectMultilinePlainScalar,
 	findNextContentChild,
@@ -31,21 +45,11 @@ import {
 	hasValueSepAfter,
 	indexOfChild,
 	makeEmptyScalar,
+	makePlainScalar,
 	makeScalar,
-	resolveScalar,
 } from "./scalars.js";
-import type { ComposerState, FlowComposers, NodeMeta } from "./state.js";
-import {
-	clearMeta,
-	commentProps,
-	copyProperties,
-	createState,
-	hasMeta,
-	propertyProps,
-	sameLine,
-	setAnchor,
-	setTag,
-} from "./state.js";
+import type { ComposerState, FlowComposers } from "./state.js";
+import { NestingLimitReached, createState, refuseStrayCloser, sameLine } from "./state.js";
 import { parseDirective, validateTagHandlesInDocument } from "./tags.js";
 
 /** The CST nodes that can be a document's root. */
@@ -67,41 +71,31 @@ const FLOW: FlowComposers = { composeFlowMap, composeFlowSeq };
 // ---------------------------------------------------------------------------
 
 /**
- * SY6V: at document level, an anchor or tag must not be followed by a
- * block-sequence entry indicator "-" on the same line. The anchor/tag
- * applies to the next node, but a "-" on the same line means the parser
- * is interpreting it as a sequence start without proper structure.
+ * The index of the first child that is neither trivia nor a `...`: where the
+ * document opens. A `...` before it has no document in front of it. It is 0
+ * when there is none, and then the text holds an empty document alone.
  */
-function validateAnchorTagNotFollowedBySeqDashOnSameLine(
-	meta: CstNode,
-	children: readonly CstNode[],
-	idx: number,
-	state: ComposerState,
-): void {
-	for (let j = idx + 1; j < children.length; j++) {
-		const c = children[j];
-		if (!c) continue;
-		if (c.type === "newline") return; // ok — anchor on its own line
-		if (c.type === "whitespace") {
-			// Structural indicators ("-", ":", "?", "---", "...") are typed as
-			// `whitespace` CST nodes at the document/block level — see also
-			// `checkDocumentMarkerSameLine` which tests the same shape for
-			// `---`/`...`. We're looking for a "-" on the same line as the meta.
-			if (c.source === "-" && sameLine(state.text, meta.offset, c.offset)) {
-				state.errors.push({
-					code: "UnexpectedToken",
-					message: "Block sequence entry indicator '-' cannot follow an anchor or tag on the same line",
-					offset: c.offset,
-					length: c.length,
-				});
-				return;
-			}
-			continue;
-		}
-		// Empty placeholder block-seq with length 0 — keep scanning past it.
-		if (c.type === "block-seq" && c.length === 0) continue;
-		return;
-	}
+function documentStart(children: readonly CstNode[]): number {
+	const start = children.findIndex(
+		({ type, source }) =>
+			type !== "newline" &&
+			type !== "comment" &&
+			!(type === "whitespace" && (source === "..." || source.trim() === "")),
+	);
+	return Math.max(start, 0);
+}
+
+/** Whether the document `cst` opens with its content: with no directive and no `---`. */
+function opensWithContent(cst: CstNode | undefined): boolean {
+	const children = cst?.children ?? [];
+	const first = children[documentStart(children)];
+	return first !== undefined && first.type !== "directive" && first.source !== "---";
+}
+
+/** Where the document `cst` opens in the text. */
+function firstNodeOffset(cst: CstNode): number {
+	const children = cst.children ?? [];
+	return children[documentStart(children)]?.offset ?? cst.offset;
 }
 
 /**
@@ -231,12 +225,7 @@ function checkTrailingContentAfterDocValue(
 // Compose document
 // ---------------------------------------------------------------------------
 
-export function composeDocument(
-	cst: CstNode,
-	state: ComposerState,
-	hasSubsequentDocuments = false,
-	nextDocCst?: CstNode,
-): RawYamlDocument {
+export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?: CstNode): RawYamlDocument {
 	// Hardening: unescaped C0 control characters (other than tab/LF/CR) are
 	// not c-printable (YAML 1.2 §5.1) and are invalid anywhere in the stream.
 	// Escaped forms in double-quoted scalars never appear raw in the source,
@@ -260,6 +249,7 @@ export function composeDocument(
 	let contents: YamlNode | null = null;
 	let documentComment: string | undefined;
 	let documentCommentAfter: string | undefined;
+	let lastTrailingCommentOffset = -1;
 	// Offset of the LAST leading-comment line on each side of the `---` marker
 	// — used after the loop to embed a blank line separating that side's block
 	// from the first content node. One per buffer: the two runs are separate
@@ -278,45 +268,13 @@ export function composeDocument(
 	// content node.
 	let afterMarkerComment: string | undefined;
 
+	const start = documentStart(children);
+
 	// Whether this document has a `---` marker.
 	const hasDocStart = children.some((c) => c.type === "whitespace" && c.source === "---");
 
 	let i = 0;
-	const meta: NodeMeta = {};
-	// Track meta carried across a newline. When the doc-level processor sees
-	// `&a !!t1\n&b !!t2 key: ...`, the first meta belongs to the outer container
-	// (root map) and the second to the inner first key. Without this split, the
-	// later meta would silently overwrite the earlier one.
-	const outerMeta: NodeMeta = {};
-	let sawNewlineSinceMeta = false;
-	// Outer + inner meta in one record, for content both apply to (the inner
-	// tag/anchor win, each with its span).
-	const combineMeta = (): NodeMeta => {
-		const combined: NodeMeta = { ...outerMeta };
-		copyProperties(meta, combined);
-		return combined;
-	};
-	const commitMetaAcrossNewline = () => {
-		if (sawNewlineSinceMeta && hasMeta(meta)) {
-			copyProperties(meta, outerMeta);
-			if (meta.comment !== undefined) outerMeta.comment = meta.comment;
-			clearMeta(meta);
-		}
-		sawNewlineSinceMeta = false;
-	};
-	// The properties ahead of a block mapping's first key, split between the
-	// two nodes. A node's properties precede its content (YAML 1.2.2 6.9), and
-	// a block mapping's content starts on the line of its first key: a
-	// property a line break separates from the key is the MAPPING's, one on
-	// the key's line is the KEY's. A `---` marker is part of neither node, so
-	// it decides nothing (`---\n&x a: 1` anchors the key, as `&x a: 1` does).
-	const splitMapAndKeyMeta = (): { mapMeta: NodeMeta | undefined; keyMeta: NodeMeta | undefined } => {
-		commitMetaAcrossNewline();
-		return {
-			mapMeta: hasMeta(outerMeta) ? { ...outerMeta } : undefined,
-			keyMeta: hasMeta(meta) ? { ...meta } : undefined,
-		};
-	};
+	const properties = new PendingProperties(state);
 
 	while (i < children.length) {
 		const child = children[i];
@@ -343,21 +301,30 @@ export function composeDocument(
 			continue;
 		}
 
-		// Trivia
-		if (child.type === "newline" && hasMeta(meta)) {
-			sawNewlineSinceMeta = true;
-		}
-		if (child.type === "whitespace" || child.type === "newline") {
-			if (child.type === "whitespace" && child.source === "...") sawDocEndMarker = true;
-			if (child.type === "whitespace" && child.source === "---") sawDocStartMarker = true;
-			// Detect stray flow-closing brackets at document level
-			if (child.type === "whitespace" && (child.source === "]" || child.source === "}")) {
+		// A document has ONE root node. Content after it (a line dedented below
+		// an indented root collection, say) would otherwise replace it.
+		// An indicator there (`- b` and a line `:`, `--- -`) opens no collection.
+		const isIndicator = child.type === "whitespace" && /^[-?:]$/.test(child.source);
+		if (contents !== null && (isIndicator || ROOT_NODE_TYPES.has(child.type))) {
+			if (!state.errors.some((e) => e.offset === child.offset)) {
 				state.errors.push({
-					code: "MalformedFlowCollection",
-					message: `Unexpected flow indicator '${child.source}' at document level`,
+					code: "UnexpectedToken",
+					message: "Trailing content after document value",
 					offset: child.offset,
 					length: child.length,
 				});
+			}
+			break;
+		}
+
+		// Trivia
+		if (child.type === "newline") properties.lineBreak();
+		if (child.type === "whitespace" || child.type === "newline") {
+			if (child.type === "whitespace" && child.source === "..." && i >= start) sawDocEndMarker = true;
+			if (child.type === "whitespace" && child.source === "---") sawDocStartMarker = true;
+			// Detect stray flow-closing brackets at document level
+			if (child.type === "whitespace" && (child.source === "]" || child.source === "}")) {
+				refuseStrayCloser(child, state);
 			}
 			i++;
 			continue;
@@ -378,13 +345,16 @@ export function composeDocument(
 			// block instead, so `# a\n---\n# b\n\nx: 1\n` moved the blank across
 			// the marker and never reached a fixed point.
 			if (sawDocStartMarker) {
-				if (afterMarkerComment !== undefined && hasBlankLineAbove(state.text, child.offset)) {
+				if (
+					afterMarkerComment !== undefined &&
+					isDividedFromComment(state.text, lastAfterMarkerCommentOffset, child.offset)
+				) {
 					afterMarkerComment = `${afterMarkerComment}\n`;
 				}
 				afterMarkerComment = afterMarkerComment === undefined ? text : `${afterMarkerComment}\n${text}`;
 				lastAfterMarkerCommentOffset = child.offset;
 			} else {
-				if (documentComment !== undefined && hasBlankLineAbove(state.text, child.offset)) {
+				if (documentComment !== undefined && isDividedFromComment(state.text, lastLeadingCommentOffset, child.offset)) {
 					documentComment = `${documentComment}\n`;
 				}
 				documentComment = documentComment === undefined ? text : `${documentComment}\n${text}`;
@@ -402,6 +372,7 @@ export function composeDocument(
 				documentCommentAfter = `${documentCommentAfter}\n`;
 			}
 			documentCommentAfter = documentCommentAfter === undefined ? text : `${documentCommentAfter}\n${text}`;
+			lastTrailingCommentOffset = child.offset;
 			i++;
 			continue;
 		}
@@ -418,76 +389,27 @@ export function composeDocument(
 			continue;
 		}
 
-		// Anchor/tag metadata. When a newline preceded the new meta and meta was
-		// already set, the existing meta belongs to the outer container.
-		if (child.type === "anchor") {
-			// SY6V: anchor followed by a block-seq entry indicator "-" on the
-			// SAME line is invalid. Anchors must be followed by a node, not a
-			// new block-seq indicator on the same line.
-			validateAnchorTagNotFollowedBySeqDashOnSameLine(child, children, i, state);
+		if (child.type === "anchor" || child.type === "tag") {
 			validatePropertyNotBeforeExplicitKey(child, children, i, state);
-			commitMetaAcrossNewline();
-			setAnchor(meta, getAnchorName(child, state.text), child);
+			properties.add(child);
 			i++;
 			continue;
-		}
-		if (child.type === "tag") {
-			validateAnchorTagNotFollowedBySeqDashOnSameLine(child, children, i, state);
-			validatePropertyNotBeforeExplicitKey(child, children, i, state);
-			commitMetaAcrossNewline();
-			setTag(meta, child);
-			i++;
-			continue;
-		}
-
-		// A document has ONE root node. Content after it (a line dedented below
-		// an indented root collection, say) would otherwise replace it.
-		if (contents !== null && ROOT_NODE_TYPES.has(child.type)) {
-			if (!state.errors.some((e) => e.offset === child.offset)) {
-				state.errors.push({
-					code: "UnexpectedToken",
-					message: "Trailing content after document value",
-					offset: child.offset,
-					length: child.length,
-				});
-			}
-			break;
 		}
 
 		if (child.type === "flow-scalar" || child.type === "block-scalar") {
 			// Check if next meaningful child is a block-map (this scalar is a key)
 			const nextContent = findNextContentChild(children, i + 1);
 			if (nextContent && nextContent.type === "block-map") {
-				// A mapping cannot start on the `---` line. The `---` directive end
-				// is followed by a single value (or anchor+value), but a mapping
-				// pattern (key:) on the same line as `---` is malformed (9KBC, CXX2).
-				if (hasDocStart) {
-					const docStartChild = children.find((c) => c.type === "whitespace" && c.source === "---");
-					if (docStartChild && sameLine(state.text, docStartChild.offset, child.offset)) {
-						state.errors.push({
-							code: "UnexpectedToken",
-							message: "Mapping cannot start on document-start (---) line",
-							offset: child.offset,
-							length: child.length,
-						});
-					}
-				}
-				const { mapMeta, keyMeta } = splitMapAndKeyMeta();
+				const { map: mapMeta, key: keyMeta } = properties.takeForMapping();
 				const key = makeScalar(child, state, keyMeta);
-				clearMeta(meta);
-				clearMeta(outerMeta);
-				sawNewlineSinceMeta = false;
 				contents = composeBlockMap(nextContent, state, key, mapMeta);
 				i = indexOfChild(children, nextContent) + 1;
 				continue;
 			}
 			// Check if followed by ":" (value-sep) — flat mapping without block-map wrapper
 			if (hasValueSepAfter(children, i + 1)) {
-				const { mapMeta, keyMeta } = splitMapAndKeyMeta();
+				const { map: mapMeta, key: keyMeta } = properties.takeForMapping();
 				const key = makeScalar(child, state, keyMeta);
-				clearMeta(meta);
-				clearMeta(outerMeta);
-				sawNewlineSinceMeta = false;
 				contents = composeFlatBlockMap(children, i + 1, cst, state, key, mapMeta);
 				break; // consumed all remaining children
 			}
@@ -499,25 +421,12 @@ export function composeDocument(
 					undefined,
 					state.text,
 				);
-				// Combine outer + inner meta — for a scalar root, both apply to it.
-				const combined = combineMeta();
-				const resolved = resolveScalar(value, "plain", combined.tag, state);
 				// Span the full source range when multi-line plain folding merged
 				// multiple children — `endOffset` is the end of the last consumed
 				// fragment, including directives and other non-scalar
 				// continuations the lexer mis-tokenised on a folded line.
 				const scalarLength = partsCount > 1 ? endOffset - child.offset : child.length;
-				contents = new YamlScalar({
-					value: resolved,
-					style: "plain",
-					offset: child.offset,
-					length: scalarLength,
-					...propertyProps(combined),
-				});
-				if (combined.anchor) registerAnchor(contents, combined.anchor, state, child.offset);
-				clearMeta(meta);
-				clearMeta(outerMeta);
-				sawNewlineSinceMeta = false;
+				contents = makePlainScalar(value, child.offset, scalarLength, state, properties.take());
 				// If the multiline scalar merged multiple parts and the remaining
 				// content forms a mapping, that mapping is trailing garbage (2CMS).
 				if (partsCount > 1) {
@@ -551,42 +460,20 @@ export function composeDocument(
 				i = nextIdx;
 				continue;
 			}
-			// Combine outer + inner meta for scalar root.
-			const combined = combineMeta();
-			contents = makeScalar(child, state, hasMeta(combined) ? combined : undefined);
-			clearMeta(meta);
-			clearMeta(outerMeta);
-			sawNewlineSinceMeta = false;
+			contents = makeScalar(child, state, properties.take());
 			i++;
 			continue;
 		}
 
 		if (child.type === "block-map") {
-			// A mapping that opens on a bare `:` has an EMPTY first key, which
-			// takes the properties on its line (`&x : 1` anchors the key) and
-			// sits after the last of them. Every other opening (`? key`) carries
-			// its own key context, and all the properties are the mapping's.
-			const opensOnValueIndicator = child.children?.[0]?.type === "whitespace" && child.children[0].source === ":";
-			const combined = combineMeta();
-			const { mapMeta, keyMeta } = opensOnValueIndicator
-				? splitMapAndKeyMeta()
-				: { mapMeta: hasMeta(combined) ? combined : undefined, keyMeta: undefined };
-			const emptyKey = keyMeta !== undefined ? makeEmptyScalar(keyMeta, child.offset, state) : undefined;
-			contents = composeBlockMap(child, state, emptyKey, mapMeta);
-			clearMeta(meta);
-			clearMeta(outerMeta);
-			sawNewlineSinceMeta = false;
+			contents = composeNestedBlockMap(child, state, properties);
 			i++;
 			continue;
 		}
 
 		if (child.type === "block-seq") {
 			const isRootSeq = contents === null;
-			const combined = combineMeta();
-			contents = composeBlockSeq(child, state, hasMeta(combined) ? combined : undefined);
-			clearMeta(meta);
-			clearMeta(outerMeta);
-			sawNewlineSinceMeta = false;
+			contents = composeBlockSeq(child, state, properties.take());
 			i++;
 			// Only check for trailing content when the block-seq is the root document
 			// value (BD7L, TD5N). When it's a value inside a mapping (57H4), the
@@ -600,18 +487,10 @@ export function composeDocument(
 		if (child.type === "flow-map") {
 			const nextAfterFlowMap0 = findNextContentChild(children, i + 1);
 			const flowIsKey = !!nextAfterFlowMap0 && nextAfterFlowMap0.type === "block-map";
-			let flowMeta: NodeMeta | undefined;
-			let mapMeta: NodeMeta | undefined;
-			if (flowIsKey) {
-				({ mapMeta, keyMeta: flowMeta } = splitMapAndKeyMeta());
-			} else {
-				const combined = combineMeta();
-				flowMeta = hasMeta(combined) ? combined : undefined;
-			}
+			const { map: mapMeta, key: flowMeta } = flowIsKey
+				? properties.takeForMapping()
+				: { map: undefined, key: properties.take() };
 			const flowMap = composeFlowMap(child, state, flowMeta);
-			clearMeta(meta);
-			clearMeta(outerMeta);
-			sawNewlineSinceMeta = false;
 			i++;
 			if (flowIsKey && nextAfterFlowMap0) {
 				const map = composeBlockMap(nextAfterFlowMap0, state, flowMap, mapMeta);
@@ -628,18 +507,10 @@ export function composeDocument(
 		if (child.type === "flow-seq") {
 			const nextAfterFlowSeq0 = findNextContentChild(children, i + 1);
 			const flowIsKey = !!nextAfterFlowSeq0 && nextAfterFlowSeq0.type === "block-map";
-			let flowMeta: NodeMeta | undefined;
-			let mapMeta: NodeMeta | undefined;
-			if (flowIsKey) {
-				({ mapMeta, keyMeta: flowMeta } = splitMapAndKeyMeta());
-			} else {
-				const combined = combineMeta();
-				flowMeta = hasMeta(combined) ? combined : undefined;
-			}
+			const { map: mapMeta, key: flowMeta } = flowIsKey
+				? properties.takeForMapping()
+				: { map: undefined, key: properties.take() };
 			const flowSeq = composeFlowSeq(child, state, flowMeta);
-			clearMeta(meta);
-			clearMeta(outerMeta);
-			sawNewlineSinceMeta = false;
 			i++;
 			// Check if flow collection is a mapping key (followed by block-map with ":")
 			const nextAfterFlowSeq = findNextContentChild(children, i);
@@ -658,8 +529,7 @@ export function composeDocument(
 		}
 
 		if (child.type === "alias") {
-			checkAnchorOnAlias(meta, child, state);
-			contents = makeAlias(child, state);
+			contents = makeAlias(child, state, properties.take());
 			i++;
 			continue;
 		}
@@ -669,21 +539,19 @@ export function composeDocument(
 
 	// Properties with no content (`!!null`, `--- &a !!str`) are an empty
 	// scalar carrying them, positioned after the last property token.
-	if (contents === null) {
-		const combined = combineMeta();
-		if (combined.tag !== undefined || combined.anchor !== undefined) {
-			contents = makeEmptyScalar(combined, cst.offset + cst.length, state);
-		}
+	if (properties.waiting) {
+		if (contents === null) contents = makeEmptyScalar(properties.take(), cst.offset + cst.length, state);
+		else properties.refuseWaiting("An anchor or tag after the document value has no node");
 	}
 
 	// Validate directive rules
-	validateDirectives(directives, cst, state, hasSubsequentDocuments);
+	validateDirectives(directives, cst, state);
 
 	// Validate document marker same-line content
 	checkDocumentMarkerSameLine(children, state, nextDocCst?.children);
 
 	// Detect whether `...` document end marker was present in the CST
-	const hasDocEnd = children.some((c) => c.type === "whitespace" && c.source === "...");
+	const hasDocEnd = children.some((c, at) => at >= start && c.type === "whitespace" && c.source === "...");
 
 	// Detect whether `---` was followed by a tab (K54U). Scan children for the
 	// document-start marker; if the immediately-following character in the
@@ -714,22 +582,50 @@ export function composeDocument(
 		afterMarkerComment = `${afterMarkerComment}\n`;
 	}
 
-	// Escaped comments that reached document scope have no carrier on the
-	// document model — drop them and clear the queue so nothing leaks into a
-	// following document.
+	// Behind a `...` the next document may open without a marker of its own, and the blank line above it stands with the
+	// comment.
+	if (
+		sawDocEndMarker &&
+		documentCommentAfter !== undefined &&
+		opensWithContent(nextDocCst) &&
+		hasBlankLineBelow(state.text, lastTrailingCommentOffset)
+	) {
+		documentCommentAfter = `${documentCommentAfter}\n`;
+	}
+
+	// A comment that escaped the root collection, which is indented deeper, stands below its last entry like the ones the
+	// collection kept.
+	if (contents !== null && state.escapedComments.length > 0) {
+		// The empty lines below a block scalar that keeps them are written with the scalar.
+		const above = contents;
+		const lines = state.escapedComments.map(({ text, offset }, i) =>
+			isDividedFrom(state.text, i === 0 ? above : undefined, offset) ? `\n${text}` : text,
+		);
+		contents = withCommentFields(contents, { comment: lines.join("\n") });
+	}
 	state.escapedComments.length = 0;
 
 	// The ROOT collection's terminal comment run belongs to the DOCUMENT, not
 	// to the collection: the document is that collection's enclosing scope, and
 	// the escape rule that hands a shallow terminal comment to the outer scope
 	// keeps applying at the top. A NESTED collection's terminal run is
-	// unaffected — it still ends on the collection that encloses it.
-	if (documentCommentAfter === undefined && contents !== null && contents.comment !== undefined) {
+	// unaffected — it still ends on the collection that encloses it. So is one
+	// above a `...`: the document's own comment is written below that marker.
+	const holdsNothing =
+		contents !== null &&
+		!(contents instanceof YamlAlias) &&
+		(contents instanceof YamlScalar ? contents.value === "" : contents.items.length === 0);
+	if (holdsNothing && contents?.comment !== undefined) {
+		// Nor is there room inside `{}`, `[]` or `""`, which is how these are written.
+		const own = contents.comment;
+		documentCommentAfter = documentCommentAfter === undefined ? own : joinComments(own, documentCommentAfter);
+		contents = withoutField(contents, "comment");
+	} else if (documentCommentAfter === undefined && !hasDocEnd && contents !== null && contents.comment !== undefined) {
 		// BLOCK style only: a flow collection's terminal comment sits INSIDE its
 		// brackets, so it has nowhere to escape to and stays on the collection.
 		if ((contents instanceof YamlMap || contents instanceof YamlSeq) && contents.style !== "flow") {
 			documentCommentAfter = contents.comment;
-			contents = stripOwnComment(contents);
+			contents = withoutField(contents, "comment");
 		}
 	}
 
@@ -741,6 +637,7 @@ export function composeDocument(
 	//   item stream, so it forward-attributes to the first ENTRY exactly as any
 	//   other own-line comment would.
 	let headerForDocument: string | undefined;
+	let headerOnEntry: string | null = null;
 	let decorated = contents;
 	// Ahead of the marker: the document's own header.
 	if (documentComment !== undefined) {
@@ -750,18 +647,16 @@ export function composeDocument(
 			// No marker to separate it from the item stream, so it is simply the
 			// first own-line comment there and forward-attributes to the first entry.
 			decorated = attachHeaderToFirstEntry(contents, documentComment);
+			headerOnEntry = documentComment;
 		}
 	}
 	// After the marker: leads the root node.
 	if (afterMarkerComment !== undefined && decorated !== null) {
 		decorated = withCommentFields(decorated, { commentBefore: afterMarkerComment });
 	} else if (afterMarkerComment !== undefined) {
-		// No content node for it to lead. It still has to go somewhere, so it
-		// joins the document's own header rather than being discarded — with a
-		// pre-marker header present, taking only one of the two dropped `# b`
-		// from `# a\n---\n# b\n` outright.
-		headerForDocument =
-			headerForDocument === undefined ? afterMarkerComment : `${headerForDocument}\n${afterMarkerComment}`;
+		// No content node for it to lead, so it stands below the marker as the document's trailing comment.
+		documentCommentAfter =
+			documentCommentAfter === undefined ? afterMarkerComment : joinComments(afterMarkerComment, documentCommentAfter);
 	}
 
 	return {
@@ -772,6 +667,7 @@ export function composeDocument(
 		hasDocumentStart: hasDocStart,
 		hasDocumentEnd: hasDocEnd,
 		hasDocumentStartTab: hasDocStartTab,
+		headerOnEntry,
 		...(headerForDocument !== undefined ? { commentBefore: headerForDocument } : {}),
 		...(documentCommentAfter !== undefined ? { comment: documentCommentAfter } : {}),
 	};
@@ -785,12 +681,7 @@ export function composeDocument(
  * Validate YAML directive rules within a single document's CST.
  * Pushes errors into state.errors for any violations found.
  */
-function validateDirectives(
-	directives: RawDirective[],
-	cst: CstNode,
-	state: ComposerState,
-	hasSubsequentDocuments = false,
-): void {
+function validateDirectives(directives: RawDirective[], cst: CstNode, state: ComposerState): void {
 	const children = cst.children ?? [];
 
 	// Check for duplicate %YAML directives
@@ -817,7 +708,7 @@ function validateDirectives(
 	// Validate %YAML directive parameters
 	for (const child of children) {
 		if (child.type !== "directive") continue;
-		const src = child.source.trim();
+		const src = trimWhite(child.source);
 		if (!src.startsWith("%YAML")) continue;
 
 		// Check for comment without preceding whitespace (e.g., %YAML 1.1#...)
@@ -837,8 +728,8 @@ function validateDirectives(
 		}
 
 		// Strip inline comment before checking parameters
-		const withoutComment = hashIdx > 0 ? src.slice(0, hashIdx).trimEnd() : src;
-		const parts = withoutComment.slice(1).split(/\s+/);
+		const withoutComment = hashIdx > 0 ? trimWhiteEnd(src.slice(0, hashIdx)) : src;
+		const parts = withoutComment.slice(1).split(/[ \t]+/);
 		// parts[0] = "YAML", rest are parameters
 		const params = parts.slice(1);
 		if (params.length !== 1) {
@@ -854,75 +745,43 @@ function validateDirectives(
 		}
 	}
 
-	// Check that directives are followed by a document-start marker (---)
-	let hasDirective = false;
-	let hasDocumentStart = false;
-	for (const child of children) {
-		if (child.type === "directive") {
-			hasDirective = true;
-		}
-		// document-start markers are consumed as "whitespace" type with source "---"
-		if (child.type === "whitespace" && child.source === "---") {
-			hasDocumentStart = true;
-		}
-	}
-	if (hasDirective && !hasDocumentStart) {
-		// Find the first directive for error position
-		for (const child of children) {
-			if (child.type === "directive") {
-				state.errors.push({
-					code: "InvalidDirective",
-					message: "Directive must be followed by a document-start marker (---)",
-					offset: child.offset,
-					length: child.length,
-				});
-				break;
-			}
-		}
-	}
+	validateDirectivePlacement(children, state);
+}
 
-	// Check that directives don't appear after content within the same document.
-	// Only flag this when there are subsequent documents — otherwise the lexer
-	// may have incorrectly tokenized plain scalar content (e.g. "%YAML 1.2" as
-	// a continuation line) as a directive token.
-	if (hasSubsequentDocuments) {
-		let hasContent = false;
-		for (const child of children) {
-			if (
-				child.type === "flow-scalar" ||
-				child.type === "block-scalar" ||
-				child.type === "block-map" ||
-				child.type === "block-seq" ||
-				child.type === "flow-map" ||
-				child.type === "flow-seq" ||
-				child.type === "alias" ||
-				child.type === "anchor" ||
-				child.type === "tag"
-			) {
-				hasContent = true;
-			}
-			if (child.type === "directive" && hasContent) {
-				state.errors.push({
-					code: "InvalidDirective",
-					message: "Directive after content requires a document-end marker (...) first",
-					offset: child.offset,
-					length: child.length,
-				});
-			}
-			// Recursively check for directives inside content nodes (e.g. block-map)
-			if (hasContent && child.children) {
-				const nested = findNestedDirective(child);
-				if (nested) {
-					state.errors.push({
-						code: "InvalidDirective",
-						message: "Directive after content requires a document-end marker (...) first",
-						offset: nested.offset,
-						length: nested.length,
-					});
-				}
-			}
+/**
+ * The directives of a document come first, in front of its `---`. A line that
+ * starts with `%` behind the marker or behind any content is neither one nor
+ * a plain scalar, unless a scalar of several lines holds it: the lexer makes
+ * such a line a part of that scalar.
+ */
+function validateDirectivePlacement(children: readonly CstNode[], state: ComposerState): void {
+	let first: CstNode | undefined;
+	let started = false;
+	for (const child of children) {
+		if (child.type === "directive" && !started) {
+			first ??= child;
+			continue;
 		}
+		if (child.type === "whitespace" && child.source === "---") first = undefined;
+		else if (child.type === "whitespace" || child.type === "newline" || child.type === "comment") continue;
+		started = true;
+		const misplaced = findNestedDirective(child);
+		if (misplaced === null) continue;
+		state.errors.push({
+			code: "InvalidDirective",
+			message:
+				"A line behind the start of a document cannot start with %; end the document with ... before a directive",
+			offset: misplaced.offset,
+			length: misplaced.length,
+		});
 	}
+	if (first === undefined) return;
+	state.errors.push({
+		code: "InvalidDirective",
+		message: "Directive must be followed by a document-start marker (---)",
+		offset: first.offset,
+		length: first.length,
+	});
 }
 
 /** Recursively find the first directive node within a CST subtree. */
@@ -943,20 +802,20 @@ function findNestedDirective(node: CstNode): CstNode | null {
  * YAML 1.2 requires that directives appearing between documents must be
  * preceded by a document-end marker (`...`). This function checks each
  * CST document node after the first: if it contains directives, the
- * preceding document must have ended with `...`.
+ * preceding document must have ended with `...`. It checks the tag handles
+ * of every document as well.
  */
 export function validateCrossDocumentDirectives(cstNodes: readonly CstNode[], state: ComposerState): void {
-	for (let docIdx = 1; docIdx < cstNodes.length; docIdx++) {
+	for (let docIdx = 0; docIdx < cstNodes.length; docIdx++) {
 		const cst = cstNodes[docIdx];
 		if (!cst) continue;
 		const children = cst.children ?? [];
 
-		// QLJ7: directives are local to a single document. Subsequent
-		// documents do not inherit %TAG handles from earlier documents,
-		// so a `!handle!` reference here without a local %TAG is unresolved.
-		// Run this for every doc >= 1 — even docs that DO declare directives
-		// can reference handles those directives didn't define.
+		// QLJ7: directives are local to a single document. A document does not
+		// inherit %TAG handles from an earlier one, so a `!handle!` reference
+		// without a local %TAG is unresolved, in the first document too.
 		validateTagHandlesInDocument(cst, state);
+		if (docIdx === 0) continue;
 
 		// Check if this document has directives
 		const hasDirectives = children.some((c) => c.type === "directive");
@@ -1020,70 +879,26 @@ function isSourceMultiline(text: string, offset: number, length: number): boolea
 
 function decorateSourceMultiline(node: YamlNode | null, text: string): YamlNode | null {
 	if (node === null || node instanceof YamlAlias) return node;
-	if (node instanceof YamlScalar) {
-		if (!isSourceMultiline(text, node.offset, node.length)) return node;
-		return new YamlScalar({
-			value: node.value,
-			style: node.style,
-			...propertyProps(node),
-			...commentProps(node),
-			...(node.chomp !== undefined ? { chomp: node.chomp } : {}),
-			...(node.blockIndent !== undefined ? { blockIndent: node.blockIndent } : {}),
-			...(node.raw !== undefined ? { raw: node.raw } : {}),
-			sourceMultiline: true,
-			offset: node.offset,
-			length: node.length,
-		});
-	}
+	const multiline = isSourceMultiline(text, node.offset, node.length) ? { sourceMultiline: true } : {};
+	if (node instanceof YamlScalar) return new YamlScalar({ ...node, ...multiline });
 	if (node instanceof YamlMap) {
-		const newItems = node.items.map(
+		const items = node.items.map(
 			(pair) =>
 				new YamlPair({
 					key: decorateSourceMultiline(pair.key, text) ?? pair.key,
-					value: pair.value === null ? null : decorateSourceMultiline(pair.value, text),
+					value: decorateSourceMultiline(pair.value, text),
 				}),
 		);
-		const multiline = isSourceMultiline(text, node.offset, node.length);
-		return new YamlMap({
-			items: newItems,
-			style: node.style,
-			...propertyProps(node),
-			...commentProps(node),
-			...(multiline ? { sourceMultiline: true } : {}),
-			offset: node.offset,
-			length: node.length,
-		});
+		return new YamlMap({ ...node, items, ...multiline });
 	}
-	if (node instanceof YamlSeq) {
-		const newItems = node.items.map((item) => decorateSourceMultiline(item, text) ?? item);
-		const multiline = isSourceMultiline(text, node.offset, node.length);
-		return new YamlSeq({
-			items: newItems,
-			style: node.style,
-			...propertyProps(node),
-			...commentProps(node),
-			...(multiline ? { sourceMultiline: true } : {}),
-			offset: node.offset,
-			length: node.length,
-		});
-	}
-	return node;
+	const items = node.items.map((item) => decorateSourceMultiline(item, text) ?? item);
+	return new YamlSeq({ ...node, items, ...multiline });
 }
 
 function decorateDocumentSourceMultiline(doc: RawYamlDocument, text: string): RawYamlDocument {
 	const decorated = decorateSourceMultiline(doc.contents ?? null, text);
 	if (decorated === doc.contents) return doc;
-	return {
-		contents: decorated,
-		errors: doc.errors,
-		warnings: doc.warnings,
-		directives: doc.directives,
-		...(doc.commentBefore !== undefined ? { commentBefore: doc.commentBefore } : {}),
-		...(doc.comment !== undefined ? { comment: doc.comment } : {}),
-		hasDocumentStart: doc.hasDocumentStart,
-		hasDocumentEnd: doc.hasDocumentEnd,
-		hasDocumentStartTab: doc.hasDocumentStartTab,
-	};
+	return { ...doc, contents: decorated };
 }
 
 // ---------------------------------------------------------------------------
@@ -1100,9 +915,40 @@ export const EMPTY_DOCUMENT: RawYamlDocument = {
 	hasDocumentStartTab: false,
 };
 
+/** Whether a document was refused for its nesting, with nothing read past it. */
+export const nestsTooDeep = (doc: RawYamlDocument): boolean => doc.errors[0]?.code === "NestingDepthExceeded";
+
+/**
+ * Compose one document, or answer with an empty one that carries a single
+ * `NestingDepthExceeded` diagnostic when it nests past the limit. What was
+ * recorded before the limit was met goes with it: most of it is the unclosed
+ * levels themselves. `cutAt` is set for a document whose CST stops short.
+ */
+function composeWithinLimit(
+	cst: CstNode,
+	state: ComposerState,
+	text: string,
+	nextDocCst: CstNode | undefined,
+	cutAt: number | undefined,
+): RawYamlDocument {
+	let reached: NestingLimitReached;
+	try {
+		const doc = composeDocument(cst, state, nextDocCst);
+		if (cutAt === undefined) return decorateDocumentSourceMultiline(doc, text);
+		reached = new NestingLimitReached(cutAt);
+	} catch (error) {
+		if (!(error instanceof NestingLimitReached)) throw error;
+		reached = error;
+	}
+	return {
+		...EMPTY_DOCUMENT,
+		errors: [{ code: "NestingDepthExceeded", message: reached.message, offset: reached.offset, length: 1 }],
+	};
+}
+
 /**
  * Compose the first document of `text` with full error recovery, with no
- * fatal-code filtering (the facade applies `isFatalCode` to the returned
+ * fatal-code filtering (the caller applies `isFatalCode` to the returned
  * diagnostics).
  * Cross-document directive-placement errors are validated into the same
  * state and therefore appear in the returned document's `errors`.
@@ -1117,13 +963,20 @@ export function composeFirstDocument(text: string, options?: ParseOptionsInput):
  * walk, and correct where a regex on `---` is not (a `---` inside a block
  * scalar or quoted string is content, not a document marker). Callers that
  * must refuse multi-document input (the `YamlFormat` single-document
- * contract) read `documentCount` instead of re-parsing.
+ * contract) read `documentCount` instead of re-parsing. It is 1 when the
+ * first document nests past the limit, since reading stops there.
  */
 export function composeFirstDocumentCounted(
-	text: string,
+	source: string,
 	options?: ParseOptionsInput,
-): { readonly document: RawYamlDocument; readonly documentCount: number } {
-	const cstNodes = parseCSTAll(text);
+): {
+	readonly document: RawYamlDocument;
+	readonly documentCount: number;
+	/** Where the second document starts: its first directive or marker, or its first token. */
+	readonly secondDocumentOffset?: number;
+} {
+	const text = normalizeLineBreaks(source);
+	const { documents: cstNodes, cutAt } = parseCSTStream(text);
 	const state = createState(text, FLOW, options);
 
 	// Validate cross-document directive placement
@@ -1134,21 +987,49 @@ export function composeFirstDocumentCounted(
 		return { document: EMPTY_DOCUMENT, documentCount: 0 };
 	}
 
-	const result = composeDocument(doc, state, cstNodes.length > 1, cstNodes[1]);
-	return { document: decorateDocumentSourceMultiline(result, text), documentCount: cstNodes.length };
+	const second = cstNodes[1];
+	const document = composeWithinLimit(doc, state, text, second, cstNodes.length === 1 ? cutAt : undefined);
+	if (nestsTooDeep(document)) return { document, documentCount: 1 };
+	return {
+		document,
+		documentCount: cstNodes.length,
+		...(second !== undefined ? { secondDocumentOffset: firstNodeOffset(second) } : {}),
+	};
 }
 
 /**
- * Compose every document of `text` with full error recovery, with no
+ * Compose the one document of `text`, for a caller whose answer has room for
+ * one. A stream of several gains a fatal `MultiDocumentStream` diagnostic at
+ * the second document, after the first document's own, so that the rest is
+ * never dropped in silence. `readAll` names the functions that read a stream.
+ */
+export function composeOnlyDocument(
+	text: string,
+	options: ParseOptionsInput | undefined,
+	readAll: string,
+): RawYamlDocument {
+	const { document, documentCount, secondDocumentOffset } = composeFirstDocumentCounted(text, options);
+	if (secondDocumentOffset === undefined) return document;
+	const message = `expected one document and found ${documentCount}, read a stream with ${readAll}`;
+	return {
+		...document,
+		errors: [...document.errors, { code: "MultiDocumentStream", message, offset: secondDocumentOffset, length: 0 }],
+	};
+}
+
+/**
+ * Compose every document of `source` with full error recovery, with no
  * fatal-code filtering. Each document is composed with a fresh state; the
  * cross-document directive validation runs in its own state whose errors
- * are returned unfiltered as `streamErrors` (the facade applies its filter).
+ * are returned unfiltered as `streamErrors` (the caller applies its filter).
+ * A document that nests past the limit is the last one composed.
  */
 export function composeAllDocuments(
-	text: string,
+	source: string,
 	options?: ParseOptionsInput,
 ): { readonly documents: ReadonlyArray<RawYamlDocument>; readonly streamErrors: ReadonlyArray<RawDiagnostic> } {
-	const cstNodes = parseCSTAll(text);
+	const text = normalizeLineBreaks(source);
+	const { documents: cstNodes, cutAt } = parseCSTStream(text);
 	const documents: RawYamlDocument[] = [];
 
 	// Validate cross-document directive placement in an isolated state.
@@ -1159,8 +1040,10 @@ export function composeAllDocuments(
 		const cst = cstNodes[i];
 		if (!cst) continue;
 		const state = createState(text, FLOW, options);
-		const doc = composeDocument(cst, state, i < cstNodes.length - 1, cstNodes[i + 1]);
-		documents.push(decorateDocumentSourceMultiline(doc, text));
+		const next = cstNodes[i + 1];
+		const doc = composeWithinLimit(cst, state, text, next, next === undefined ? cutAt : undefined);
+		documents.push(doc);
+		if (nestsTooDeep(doc)) break;
 	}
 
 	return { documents, streamErrors: crossDocState.errors };
@@ -1175,51 +1058,13 @@ export function composeAllDocuments(
  */
 function attachHeaderToFirstEntry(contents: YamlNode, header: string): YamlNode {
 	if (contents instanceof YamlMap && contents.items.length > 0) {
-		const first = contents.items[0] as YamlPair;
-		const items = [...contents.items];
-		items[0] = new YamlPair({ key: withCommentFields(first.key, { commentBefore: header }), value: first.value });
-		return new YamlMap({
-			items,
-			style: contents.style,
-			...propertyProps(contents),
-			...(contents.commentBefore !== undefined ? { commentBefore: contents.commentBefore } : {}),
-			...(contents.comment !== undefined ? { comment: contents.comment } : {}),
-			...(contents.spaceBefore !== undefined ? { spaceBefore: contents.spaceBefore } : {}),
-			...(contents.sourceMultiline !== undefined ? { sourceMultiline: contents.sourceMultiline } : {}),
-			offset: contents.offset,
-			length: contents.length,
-		});
+		const [first, ...others] = contents.items;
+		const key = withCommentAbove(first.key, header);
+		return new YamlMap({ ...contents, items: [new YamlPair({ key, value: first.value }), ...others] });
 	}
 	if (contents instanceof YamlSeq && contents.items.length > 0) {
-		const items = [...contents.items];
-		items[0] = withCommentFields(items[0] as YamlNode, { commentBefore: header });
-		return new YamlSeq({
-			items,
-			style: contents.style,
-			...propertyProps(contents),
-			...(contents.commentBefore !== undefined ? { commentBefore: contents.commentBefore } : {}),
-			...(contents.comment !== undefined ? { comment: contents.comment } : {}),
-			...(contents.spaceBefore !== undefined ? { spaceBefore: contents.spaceBefore } : {}),
-			...(contents.sourceMultiline !== undefined ? { sourceMultiline: contents.sourceMultiline } : {}),
-			offset: contents.offset,
-			length: contents.length,
-		});
+		const [first, ...others] = contents.items;
+		return new YamlSeq({ ...contents, items: [withCommentAbove(first, header), ...others] });
 	}
 	return withCommentFields(contents, { commentBefore: header });
-}
-
-/** Rebuild a collection without its own trailing `comment`. */
-function stripOwnComment(node: YamlMap | YamlSeq): YamlNode {
-	const shared = {
-		style: node.style,
-		...propertyProps(node),
-		...(node.commentBefore !== undefined ? { commentBefore: node.commentBefore } : {}),
-		...(node.spaceBefore !== undefined ? { spaceBefore: node.spaceBefore } : {}),
-		...(node.sourceMultiline !== undefined ? { sourceMultiline: node.sourceMultiline } : {}),
-		offset: node.offset,
-		length: node.length,
-	};
-	return node instanceof YamlMap
-		? new YamlMap({ items: node.items, ...shared })
-		: new YamlSeq({ items: node.items, ...shared });
 }

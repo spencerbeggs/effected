@@ -8,7 +8,7 @@
 import * as GlobSet from "@effected/glob/GlobSet";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import { Walker } from "@effected/walker";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

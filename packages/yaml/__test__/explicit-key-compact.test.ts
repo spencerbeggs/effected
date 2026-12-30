@@ -8,11 +8,13 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
-import type { YamlNode } from "../src/index.js";
-import { Yaml, YamlDocument, YamlFormat } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
+import type * as YamlNode from "../src/YamlNode.js";
 
 /** The node tree with collection keys and anchors kept, which a plain value drops. */
-const render = (node: YamlNode | null): string => {
+const render = (node: YamlNode.YamlNode | null): string => {
 	if (node === null) return "null";
 	if (node._tag === "YamlAlias") return `*${node.name}`;
 	const anchor = node.anchor === undefined ? "" : `&${node.anchor} `;

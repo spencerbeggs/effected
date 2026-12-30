@@ -5,7 +5,7 @@
 // (array form, or the legacy `{ packages: [...] }` object form). The YAML is parsed with `@effected/yaml`.
 
 import { PackageJsonFormat } from "@effected/package-json";
-import { Yaml } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

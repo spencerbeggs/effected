@@ -2,11 +2,12 @@
 // How the cost of the hostile inputs in `hostile.test.ts` grows. That file holds what each returns; this one holds
 // that four times the input costs about four times the CPU time, where a quadratic scan costs sixteen.
 
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { Effect } from "effect";
-import { Toml } from "../src/Toml.js";
-import { TomlFormat } from "../src/TomlFormat.js";
+import * as Toml from "../src/Toml.js";
+import * as TomlEdit from "../src/TomlEdit.js";
+import * as TomlFormat from "../src/TomlFormat.js";
 
 /** A parse of `text`, run to its exit: a parse that fails typed is timed like one that succeeds. */
 const parse = (text: string) => () => Effect.runSyncExit(Toml.parse(text));
@@ -71,5 +72,29 @@ describe("hostile inputs: growth", () => {
 
 	it("refuses a long unterminated string in time linear in the string: no quadratic scan", () => {
 		Growth.assertOrder((length) => parse(`s = "${"x".repeat(length)}`), { from: 32_768, order: 1 });
+	});
+
+	it("applies an edit to every line in time linear in the edits", () => {
+		Growth.assertOrder(
+			(count) => {
+				const text = "ab".repeat(count);
+				const edits = Array.from({ length: count }, (_, i) =>
+					TomlEdit.TomlEdit.make({ offset: i * 2, length: 1, content: "xyz" }),
+				);
+				assert.strictEqual(TomlEdit.applyAll(text, edits), "xyzb".repeat(count));
+				return () => TomlEdit.applyAll(text, edits);
+			},
+			{ from: 16_000, order: 1 },
+		);
+	});
+
+	it("formats a document with a misplaced space on every line in time linear in the lines", () => {
+		Growth.assertOrder(
+			(keys) => {
+				const text = Array.from({ length: keys }, (_, index) => `k${index}   =   1\n`).join("");
+				return () => TomlFormat.formatToString(text);
+			},
+			{ from: 16_000, order: 1 },
+		);
 	});
 });

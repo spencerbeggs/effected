@@ -2,7 +2,7 @@
 // lint findings — the rule that makes malformed documents lintable.
 
 import { assert, describe, it } from "@effect/vitest";
-import { YamlLint, YamlLintConfig } from "../../src/index.js";
+import * as YamlLint from "../../src/YamlLint.js";
 import { builtin, testRule } from "./harness.js";
 
 testRule(builtin("parse-validity"), [
@@ -26,7 +26,7 @@ testRule(builtin("parse-validity"), [
 
 describe("parse-validity always-on contract", () => {
 	it("runs under an empty config (no rules entry required)", () => {
-		const diagnostics = YamlLint.run("a: *missing\n", YamlLint.builtins, YamlLintConfig.make({ rules: {} }));
+		const diagnostics = YamlLint.lint("a: *missing\n", YamlLint.builtins, YamlLint.Config.make({ rules: {} }));
 		assert.isAbove(diagnostics.filter((d) => d.rule === "parse-validity").length, 0);
 	});
 });

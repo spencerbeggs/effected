@@ -6,15 +6,15 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { Toml, TomlParseError } from "../src/Toml.js";
-import type { TomlPath } from "../src/TomlEdit.js";
-import { TomlFormat, TomlFormattingOptions, TomlModificationError } from "../src/TomlFormat.js";
+import * as Toml from "../src/Toml.js";
+import type * as TomlEdit from "../src/TomlEdit.js";
+import * as TomlFormat from "../src/TomlFormat.js";
 
-const CRLF = TomlFormattingOptions.make({ newline: "\r\n" });
-const LF = TomlFormattingOptions.make({ newline: "\n" });
+const CRLF = TomlFormat.Options.make({ newline: "\r\n" });
+const LF = TomlFormat.Options.make({ newline: "\n" });
 
 /** Modify, apply, and prove the invariant: every modified document reparses cleanly. */
-const modified = (text: string, path: TomlPath, value: unknown) =>
+const modified = (text: string, path: TomlEdit.Path, value: unknown) =>
 	Effect.gen(function* () {
 		const out = yield* TomlFormat.modifyToString(text, path, value);
 		yield* Toml.parse(out);
@@ -22,11 +22,11 @@ const modified = (text: string, path: TomlPath, value: unknown) =>
 	});
 
 /** Flip a failing modify and assert the failure is the typed modification error. */
-const modifyError = (text: string, path: TomlPath, value: unknown) =>
+const modifyError = (text: string, path: TomlEdit.Path, value: unknown) =>
 	Effect.gen(function* () {
 		const error = yield* Effect.flip(TomlFormat.modify(text, path, value));
-		assert.instanceOf(error, TomlModificationError);
-		return error as TomlModificationError;
+		assert.instanceOf(error, TomlFormat.TomlModificationError);
+		return error as TomlFormat.TomlModificationError;
 	});
 
 const IDEMPOTENCE_DOCS: ReadonlyArray<string> = [
@@ -387,7 +387,7 @@ describe("TomlFormat", () => {
 		it.effect("a document that does not parse fails with TomlParseError", () =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(TomlFormat.modify("a = [1", ["a"], 2));
-				assert.instanceOf(error, TomlParseError);
+				assert.instanceOf(error, Toml.TomlParseError);
 			}),
 		);
 

@@ -14,8 +14,9 @@
 // not block indentation. No fix: reindenting is formatting.
 
 import * as Schema from "effect/Schema";
-import type { LintLine, YamlLintContext, YamlRule } from "../../YamlLintRule.js";
-import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
+import type { Context, Line, Rule } from "../lintRule.js";
+import { Diagnostic, Severity, StyleVote } from "../lintRule.js";
+import { trimWhiteEnd, trimWhiteStart } from "../white-space.js";
 import { coveringToken, isScalarContinuationLine, nonNegativeIntegerOption } from "./util.js";
 
 /**
@@ -24,7 +25,7 @@ import { coveringToken, isScalarContinuationLine, nonNegativeIntegerOption } fro
  * default "consistent").
  */
 export const indentationOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 	spaces: Schema.optionalKey(Schema.Union([nonNegativeIntegerOption, Schema.Literals(["consistent"])])),
 	indentSequences: Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Literals(["consistent"])])),
 });
@@ -35,13 +36,13 @@ interface IndentationOptions {
 }
 
 interface ContentLine {
-	readonly line: LintLine;
+	readonly line: Line;
 	readonly indent: number;
 	readonly firstChar: string;
 }
 
 /** Flow-collection depth at each line start, from the token stream. */
-const flowDepthAtLineStarts = (ctx: YamlLintContext): ReadonlyArray<number> => {
+const flowDepthAtLineStarts = (ctx: Context): ReadonlyArray<number> => {
 	const depths: Array<number> = [];
 	let depth = 0;
 	let tokenIdx = 0;
@@ -65,14 +66,14 @@ const flowDepthAtLineStarts = (ctx: YamlLintContext): ReadonlyArray<number> => {
  * lines, directives, tab-indented lines (the parser's error), lines inside
  * flow collections, scalar continuations and document markers.
  */
-const contentLines = (ctx: YamlLintContext): ReadonlyArray<ContentLine> => {
+const contentLines = (ctx: Context): ReadonlyArray<ContentLine> => {
 	const flowDepths = flowDepthAtLineStarts(ctx);
 	const content: Array<ContentLine> = [];
 	for (const source of ctx.lines) {
-		// `trimStart` counts a byte order mark as white space, and it is no indent.
+		// A byte order mark opening the text is framing: no indent, and no content.
 		const bom = source.offset === 0 && source.text.startsWith("\uFEFF");
 		const line = bom ? { ...source, text: source.text.slice(1), offset: 1 } : source;
-		const indent = line.text.length - line.text.trimStart().length;
+		const indent = line.text.length - trimWhiteStart(line.text).length;
 		const firstChar = line.text[indent];
 		if (firstChar === undefined) continue; // blank
 		if (firstChar === "#") continue; // comment lines are not block structure
@@ -91,12 +92,7 @@ const contentLines = (ctx: YamlLintContext): ReadonlyArray<ContentLine> => {
  * followed by a sequence entry — the pair the `indentSequences` policy is
  * about. Shared by the check and the inference hook.
  */
-const isKeyThenSeqEntry = (
-	ctx: YamlLintContext,
-	prev: ContentLine,
-	curr: ContentLine,
-	unit: number | undefined,
-): boolean => {
+const isKeyThenSeqEntry = (ctx: Context, prev: ContentLine, curr: ContentLine, unit: number | undefined): boolean => {
 	if (curr.firstChar !== "-") return false;
 	// A leading `-` is not necessarily a sequence entry: `-5` and `--flag`
 	// are plain scalars (YAML 1.2 §7.1). The lexer already knows — only a
@@ -104,19 +100,19 @@ const isKeyThenSeqEntry = (
 	if (coveringToken(ctx.tokens, curr.line.offset + curr.indent)?.kind !== "block-seq-entry") return false;
 	// The previous content line must open a mapping key (ends with `:`
 	// after stripping a trailing comment).
-	const prevText = prev.line.text.replace(/ #.*$/, "").trimEnd();
+	const prevText = trimWhiteEnd(prev.line.text.replace(/ #.*$/, ""));
 	if (!prevText.endsWith(":")) return false;
 	return curr.indent === prev.indent || curr.indent === prev.indent + (unit ?? curr.indent - prev.indent);
 };
 
 /** Block-structure indent style. */
-export const indentation: YamlRule = {
+export const indentation: Rule = {
 	id: "indentation",
 	check: (ctx, options) => {
 		const opts = (options ?? {}) as IndentationOptions;
 		const spacesOpt = opts.spaces ?? "consistent";
 		const seqOpt = opts.indentSequences ?? "consistent";
-		const out: Array<YamlLintDiagnostic> = [];
+		const out: Array<Diagnostic> = [];
 
 		// The content lines this rule speaks about.
 		const content = contentLines(ctx);
@@ -132,7 +128,7 @@ export const indentation: YamlRule = {
 					unit = delta;
 				} else if (delta !== unit) {
 					out.push(
-						new YamlLintDiagnostic({
+						new Diagnostic({
 							rule: "indentation",
 							severity: "error",
 							message: `Indent of ${delta} spaces, expected ${unit}`,
@@ -163,7 +159,7 @@ export const indentation: YamlRule = {
 				seqIndented = indented;
 			} else if (indented !== seqIndented) {
 				out.push(
-					new YamlLintDiagnostic({
+					new Diagnostic({
 						rule: "indentation",
 						severity: "error",
 						message: seqIndented

@@ -15,10 +15,10 @@
 // recursion. Only value materialization recurses, and inline values are
 // already depth-capped by the parser.
 
-import type { TomlExpression, TomlKey, TomlKeyValue, TomlValueNode } from "../TomlNode.js";
-import { TomlArray, TomlArrayTableHeader, TomlInlineTable, TomlTableHeader, TomlTrivia } from "../TomlNode.js";
 import type { TomlSemanticErrorCodeRaw } from "./diagnostics.js";
 import { RawTomlError } from "./diagnostics.js";
+import type { Expression, TomlKey, TomlKeyValue, ValueNode } from "./node.js";
+import { TomlArray, TomlArrayTableHeader, TomlInlineTable, TomlTableHeader, TomlTrivia } from "./node.js";
 
 /** Semantic-pass callbacks, fired in document order after each expression validates. */
 export interface SemanticVisitor {
@@ -144,7 +144,7 @@ const assignEntry = (
 	table: SemNode,
 	sectionId: number,
 	keyPath: ReadonlyArray<TomlKey>,
-	value: TomlValueNode,
+	value: ValueNode,
 	context: Context,
 ): void => {
 	let current = table;
@@ -174,7 +174,7 @@ const assignEntry = (
 };
 
 /** The provenance node for an assigned value; validates inline tables (arrays included) on the way. */
-const nodeForValue = (value: TomlValueNode, context: Context): SemNode => {
+const nodeForValue = (value: ValueNode, context: Context): SemNode => {
 	if (value instanceof TomlInlineTable) {
 		return inlineNode(value, context);
 	}
@@ -188,7 +188,7 @@ const nodeForValue = (value: TomlValueNode, context: Context): SemNode => {
 };
 
 /** Inline tables hide anywhere inside a static array; validate them all. Depth is parser-capped. */
-const checkArrayItem = (item: TomlValueNode, context: Context): void => {
+const checkArrayItem = (item: ValueNode, context: Context): void => {
 	if (item instanceof TomlInlineTable) {
 		inlineNode(item, context);
 		return;
@@ -219,7 +219,7 @@ const inlineNode = (node: TomlInlineTable, context: Context): SemNode => {
  * Walk the expressions through the provenance state machine, firing the visitor after
  * each expression validates; throws `RawTomlError` at the first violation.
  */
-export const analyze = (expressions: ReadonlyArray<TomlExpression>, visitor?: SemanticVisitor): void => {
+export const analyze = (expressions: ReadonlyArray<Expression>, visitor?: SemanticVisitor): void => {
 	const root = makeNode("table-explicit");
 	const context: Context = { nextId: 1 };
 	let currentTable = root;
@@ -254,7 +254,7 @@ export const analyze = (expressions: ReadonlyArray<TomlExpression>, visitor?: Se
 const setOwnProperty = (target: Record<string, unknown>, key: string, value: unknown): void => {
 	if (key === "__proto__") {
 		// Own data property, not a prototype mutation — matches JSON.parse
-		// semantics and the packages/yaml/src/YamlNode.ts precedent.
+		// semantics and the packages/yaml/src/internal/node.ts precedent.
 		Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
 	} else {
 		target[key] = value;
@@ -287,7 +287,7 @@ const navigateOutput = (target: Record<string, unknown>, path: ReadonlyArray<str
 };
 
 /** Materialize a CST value node into a plain value. Recursion is parser-depth-capped. */
-const materialize = (value: TomlValueNode): unknown => {
+const materialize = (value: ValueNode): unknown => {
 	if (value instanceof TomlArray) {
 		return value.items.map(materialize);
 	}
@@ -312,7 +312,7 @@ const materialize = (value: TomlValueNode): unknown => {
  * its date-time class instance), arrays to plain arrays, tables and inline
  * tables to plain objects with `__proto__` as an own data property.
  */
-export const buildValue = (expressions: ReadonlyArray<TomlExpression>): unknown => {
+export const buildValue = (expressions: ReadonlyArray<Expression>): unknown => {
 	const result: Record<string, unknown> = {};
 	analyze(expressions, {
 		onTableStart: (path, _header) => {

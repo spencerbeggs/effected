@@ -12,8 +12,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import * as Jsonc from "@effected/jsonc/Jsonc";
-import { TomlParseError } from "@effected/toml";
-import { YamlParseError } from "@effected/yaml";
+import * as Toml from "@effected/toml/Toml";
+import * as Yaml from "@effected/yaml/Yaml";
 import { Effect, Result } from "effect";
 import type { FrontmatterCodec } from "../src/Frontmatter.js";
 import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "../src/Frontmatter.js";
@@ -60,19 +60,19 @@ describe("FrontmatterDecodeError.diagnostics", () => {
 
 	it("answers the engine's own diagnostics for yaml and toml", () => {
 		const yaml = decodeFailure(YamlFrontmatter, "ok: 1\na: [1\n");
-		assert.instanceOf(yaml.cause, YamlParseError);
+		assert.instanceOf(yaml.cause, Yaml.YamlParseError);
 		assert.isAbove(yaml.diagnostics.length, 0);
 		assert.deepStrictEqual(
 			yaml.diagnostics,
-			(yaml.cause as YamlParseError).diagnostics.map((entry) => ({ ...entry })),
+			(yaml.cause as Yaml.YamlParseError).diagnostics.map((entry) => ({ ...entry })),
 		);
 
 		const toml = decodeFailure(TomlFrontmatter, "ok = 1\na = \n");
-		assert.instanceOf(toml.cause, TomlParseError);
+		assert.instanceOf(toml.cause, Toml.TomlParseError);
 		assert.isAbove(toml.diagnostics.length, 0);
 		assert.deepStrictEqual(
 			toml.diagnostics,
-			(toml.cause as TomlParseError).diagnostics.map((entry) => ({ ...entry })),
+			(toml.cause as Toml.TomlParseError).diagnostics.map((entry) => ({ ...entry })),
 		);
 	});
 
@@ -126,7 +126,7 @@ describe("frontmatter codecs", () => {
 				const error = yield* Effect.flip(YamlFrontmatter.decode(capture("yaml", "a: [1\n")));
 				assert.instanceOf(error, FrontmatterDecodeError);
 				assert.strictEqual(error.format, "yaml");
-				assert.instanceOf(error.cause, YamlParseError);
+				assert.instanceOf(error.cause, Yaml.YamlParseError);
 			}),
 		);
 
@@ -160,7 +160,7 @@ describe("frontmatter codecs", () => {
 				const error = yield* Effect.flip(TomlFrontmatter.decode(capture("toml", "a = = 1\n")));
 				assert.instanceOf(error, FrontmatterDecodeError);
 				assert.strictEqual(error.format, "toml");
-				assert.instanceOf(error.cause, TomlParseError);
+				assert.instanceOf(error.cause, Toml.TomlParseError);
 			}),
 		);
 
@@ -284,7 +284,7 @@ describe("frontmatter codecs", () => {
 				invalid: "a: [1\n",
 				other: "toml",
 				unencodable: Symbol("s"),
-				parseError: YamlParseError,
+				parseError: Yaml.YamlParseError,
 			},
 			{
 				codec: TomlFrontmatter,
@@ -293,7 +293,7 @@ describe("frontmatter codecs", () => {
 				invalid: "a = \n",
 				other: "json",
 				unencodable: { nope: null },
-				parseError: TomlParseError,
+				parseError: Toml.TomlParseError,
 			},
 			{
 				codec: JsonFrontmatter,

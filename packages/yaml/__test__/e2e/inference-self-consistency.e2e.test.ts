@@ -8,7 +8,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { StyleEvidence, Yaml, YamlLint } from "../../src/index.js";
+import * as Yaml from "../../src/Yaml.js";
+import * as YamlLint from "../../src/YamlLint.js";
 
 const values: ReadonlyArray<unknown> = [
 	{ name: "alice", age: 30, admin: true },
@@ -21,12 +22,12 @@ const values: ReadonlyArray<unknown> = [
 
 describe("e2e: strict inference over the stringifier's own emit (#345)", () => {
 	it("unanimous evidence out of our own emit — or the stringifier disagrees with itself", () => {
-		let evidence = StyleEvidence.empty;
+		let evidence = YamlLint.emptyEvidence;
 		for (const value of values) {
 			const emitted = Yaml.stringifyResult(value);
 			assert.isTrue(Result.isSuccess(emitted), "the corpus values must stringify");
 			if (Result.isSuccess(emitted)) {
-				evidence = StyleEvidence.combine(evidence, YamlLint.observe(emitted.success, YamlLint.builtins));
+				evidence = YamlLint.combineEvidence(evidence, YamlLint.observe(emitted.success, YamlLint.builtins));
 			}
 		}
 		// Positive control: the corpus must actually exercise the inferable
@@ -39,7 +40,7 @@ describe("e2e: strict inference over the stringifier's own emit (#345)", () => {
 		assert.isTrue(voted.has("document-start.present"), "corpus must produce start-marker votes");
 		assert.isTrue(voted.has("document-end.present"), "corpus must produce end-marker votes");
 
-		const resolved = YamlLint.resolveStrict(evidence);
+		const resolved = YamlLint.resolveStrictResult(evidence);
 		assert.isTrue(
 			Result.isSuccess(resolved),
 			Result.isFailure(resolved) ? `stringifier self-inconsistency: ${resolved.failure.message}` : "",

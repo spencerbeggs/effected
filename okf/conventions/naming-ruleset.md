@@ -33,6 +33,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-29T00:00:00Z"
+  - id: owner-node-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-29T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -41,14 +45,14 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T18:13:52Z
+  at: 2026-12-30T14:19:12Z
 x-okfit-integrity:
   generated:
-    body: 7abacd04e8689b84
+    body: b66c5cfacaf24a19
   verified:
     by: human:spencer
-    at: 2026-12-29T18:43:54Z
-    content: 7ac223b70cb3ff41
+    at: 2026-12-30T16:14:18Z
+    content: 46909aad216a55b0
 verified:
   - by: human:spencer
     at: 2026-12-28T21:58:33Z
@@ -58,6 +62,8 @@ verified:
     at: 2026-12-29T05:17:39Z
   - by: human:spencer
     at: 2026-12-29T18:43:54Z
+  - by: human:spencer
+    at: 2026-12-30T16:14:18Z
 ---
 
 # One name per concept across the kit
@@ -354,6 +360,16 @@ Inside a namespace:[^owner-prefix-ruling]
   and a tag must be clear outside the namespace.
 - A union alias of errors drops it.
 - A type keeps the prefix when the short name is already taken in its module.
+- The node classes of a syntax tree keep it as a family: `YamlNode.YamlMap`,
+  `YamlNode.YamlScalar`, `TomlNode.TomlArray`. Four of the 18 short names,
+  `Map`, `Array`, `String` and `Boolean`, would shadow a global in their own
+  module, and a family in which some members have the prefix is worse than one in
+  which all do. The enumerations, plain types and union schemas beside them drop
+  it: `YamlNode.ScalarStyle`, `TomlNode.KeyKind`, `TomlNode.Expression`. The one
+  exception is the type that carries the module's own name, as the union
+  `YamlNode.YamlNode` does. A family
+  whose short names are all free drops it: `TomlDateTime.LocalDate` and its
+  three siblings.[^owner-node-ruling]
 - The options type of a module's one main operation is `Options`, and that of a
   named operation is `<Operation>Options`. The variants of one operation, such as
   `parse` and `parseResult`, count as one. A type that several operations take is
@@ -410,6 +426,10 @@ even when a schema and a type share it.
     function that returns a `Result` takes the suffix without an `Effect` twin.
 [^owner-options-ruling]: conversation with the repository owner, 2026-12-29: the
     name of an options type that several operations share.
+[^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
+    classes keep their module's prefix as a family, and the enumerations and
+    plain types beside them drop it. The ruling did not name unions: that a
+    union drops the prefix too is the reading of it the conversions followed.
 [^effect-src]: `.repos/effect/packages/effect/src`, Effect 4.2.2. Each row
     names its file and line.
 [^kit-src]: `packages/*/src`.

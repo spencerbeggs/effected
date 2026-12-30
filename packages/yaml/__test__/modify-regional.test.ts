@@ -6,8 +6,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { YamlStringifyOptions } from "../src/Yaml.js";
-import { YamlFormat, YamlModificationError } from "../src/YamlFormat.js";
+import * as Yaml from "../src/Yaml.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 
 const modify = (
 	text: string,
@@ -152,16 +152,16 @@ describe("YamlFormat.modify region-confined scalar replacement (#659)", () => {
 		const text = "a: 'x'\nb: 1\n";
 		// The explicit style request skips the fast path; the pipeline renders
 		// the replacement as it always has (pins the fallback branch).
-		const out = modifyToString(text, ["a"], "y", YamlStringifyOptions.make({ defaultScalarStyle: "double-quoted" }));
+		const out = modifyToString(text, ["a"], "y", Yaml.StringifyOptions.make({ defaultScalarStyle: "double-quoted" }));
 		assert.strictEqual(out, "a: y\nb: 1\n");
 	});
 
 	it("falls back to the whole-document pipeline on forceDefaultStyles", () => {
-		// Canonical mode drops quotes, comments and CRLFs; the fast path would
-		// preserve all three. Pins the `forceDefaultStyles` bail clause.
+		// Canonical mode drops quotes and comments; the fast path would preserve
+		// both. Pins the `forceDefaultStyles` bail clause.
 		assert.strictEqual(
-			modifyToString("a: 'x' # note\r\nb: 1\r\n", ["a"], "y", YamlStringifyOptions.make({ forceDefaultStyles: true })),
-			"a: y\nb: 1\n",
+			modifyToString("a: 'x' # note\r\nb: 1\r\n", ["a"], "y", Yaml.StringifyOptions.make({ forceDefaultStyles: true })),
+			"a: y\r\nb: 1\r\n",
 		);
 	});
 
@@ -170,7 +170,7 @@ describe("YamlFormat.modify region-confined scalar replacement (#659)", () => {
 		// "b: 'y'\na: 1\n"; the pipeline sorts keys and drops the quotes.
 		// Deleting the `sortKeys === true` bail clause must fail this test.
 		assert.strictEqual(
-			modifyToString("b: 'x'\na: 1\n", ["b"], "y", YamlStringifyOptions.make({ sortKeys: true })),
+			modifyToString("b: 'x'\na: 1\n", ["b"], "y", Yaml.StringifyOptions.make({ sortKeys: true })),
 			"a: 1\nb: y\n",
 		);
 	});
@@ -178,7 +178,7 @@ describe("YamlFormat.modify region-confined scalar replacement (#659)", () => {
 	it("splices a scalar in place when indent is passed", () => {
 		// indent shapes NEW output; a replaced scalar keeps its surroundings.
 		assert.strictEqual(
-			modifyToString("a:\n    k: 'x'\n", ["a", "k"], "y", YamlStringifyOptions.make({ indent: 2 })),
+			modifyToString("a:\n    k: 'x'\n", ["a", "k"], "y", Yaml.StringifyOptions.make({ indent: 2 })),
 			"a:\n    k: 'y'\n",
 		);
 	});
@@ -187,14 +187,14 @@ describe("YamlFormat.modify region-confined scalar replacement (#659)", () => {
 		// The EOF newline sits outside the scalar span, so the fast path would
 		// keep it; the pipeline honours finalNewline:false. Pins the clause.
 		assert.strictEqual(
-			modifyToString("a: 'x'\n", ["a"], "y", YamlStringifyOptions.make({ finalNewline: false })),
+			modifyToString("a: 'x'\n", ["a"], "y", Yaml.StringifyOptions.make({ finalNewline: false })),
 			"a: y",
 		);
 	});
 
 	it("splices a scalar in place when indentSequences is passed", () => {
 		assert.strictEqual(
-			modifyToString("a:\n  - 'x'\n", ["a", 0], "y", YamlStringifyOptions.make({ indentSequences: false })),
+			modifyToString("a:\n  - 'x'\n", ["a", 0], "y", Yaml.StringifyOptions.make({ indentSequences: false })),
 			"a:\n  - 'y'\n",
 		);
 	});
@@ -206,7 +206,7 @@ describe("YamlFormat.modify region-confined scalar replacement (#659)", () => {
 				text,
 				["catalog", "typescript"],
 				"^5.9.0",
-				YamlStringifyOptions.make({ indent: 2, indentSequences: true }),
+				Yaml.StringifyOptions.make({ indent: 2, indentSequences: true }),
 			),
 			'catalog:\n  "typescript": "^5.9.0" # bumped by export\n',
 		);
@@ -214,14 +214,14 @@ describe("YamlFormat.modify region-confined scalar replacement (#659)", () => {
 
 	it("an insert with indent honours it", () => {
 		assert.strictEqual(
-			modifyToString("a:\n    b: 1\n", ["a", "c"], 2, YamlStringifyOptions.make({ indent: 2 })),
+			modifyToString("a:\n    b: 1\n", ["a", "c"], 2, Yaml.StringifyOptions.make({ indent: 2 })),
 			"a:\n  b: 1\n  c: 2\n",
 		);
 	});
 
 	it("an object replacement with indent honours it", () => {
 		assert.strictEqual(
-			modifyToString("a: 1\n", ["a"], { x: 1 }, YamlStringifyOptions.make({ indent: 4 })),
+			modifyToString("a: 1\n", ["a"], { x: 1 }, Yaml.StringifyOptions.make({ indent: 4 })),
 			"a:\n    x: 1\n",
 		);
 	});
@@ -232,7 +232,7 @@ describe("YamlFormat.modify region-confined scalar replacement (#659)", () => {
 				"a:\n    k: 'x' # c\n",
 				["a", "k"],
 				"y",
-				YamlStringifyOptions.make({ indent: 2, defaultScalarStyle: "double-quoted" }),
+				Yaml.StringifyOptions.make({ indent: 2, defaultScalarStyle: "double-quoted" }),
 			),
 			"a:\n  k: y\n",
 		);
@@ -241,7 +241,7 @@ describe("YamlFormat.modify region-confined scalar replacement (#659)", () => {
 	it("keeps typed navigation errors unchanged", () => {
 		const text = "a: 1\n";
 		const error = Effect.runSync(Effect.flip(YamlFormat.modify(text, ["missing", "deeper"], "v")));
-		assert.ok(error instanceof YamlModificationError);
+		assert.ok(error instanceof YamlFormat.YamlModificationError);
 		assert.deepStrictEqual((error as { path: ReadonlyArray<string | number> }).path, ["missing", "deeper"]);
 	});
 

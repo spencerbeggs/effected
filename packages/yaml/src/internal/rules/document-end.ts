@@ -7,23 +7,23 @@
 // Opt-in: absent from both presets.
 
 import * as Schema from "effect/Schema";
-import { YamlEdit } from "../../YamlEdit.js";
-import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
-import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
-import type { YamlToken } from "../../YamlToken.js";
+import { YamlEdit } from "../edit.js";
+import type { Context, Rule } from "../lintRule.js";
+import { Diagnostic, Severity, StyleVote } from "../lintRule.js";
+import { isBlankText, trimWhite } from "../white-space.js";
+import type { YamlToken } from "../yamlToken.js";
 import { endsWithLineBreak } from "./util.js";
 
 /** Options for `document-end`: require (`true`, default) or forbid the marker. */
 export const documentEndOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 	present: Schema.optionalKey(Schema.Boolean),
 });
 
 const TRIVIA = new Set(["newline", "whitespace", "comment", "byte-order-mark"]);
 
 /** The last non-trivia token: it decides whether the stream ends with `...`. */
-const tailToken = (ctx: YamlLintContext): YamlToken | undefined =>
-	[...ctx.tokens].reverse().find((t) => !TRIVIA.has(t.kind));
+const tailToken = (ctx: Context): YamlToken | undefined => [...ctx.tokens].reverse().find((t) => !TRIVIA.has(t.kind));
 
 /**
  * The end-of-stream position, shared by the missing-marker diagnostic and
@@ -33,7 +33,7 @@ const tailToken = (ctx: YamlLintContext): YamlToken | undefined =>
  * line `buildLines` kept.
  */
 const endOfStreamPosition = (
-	ctx: YamlLintContext,
+	ctx: Context,
 ): { readonly offset: number; readonly length: number; readonly line: number; readonly character: number } => {
 	const lastLine = ctx.lines[ctx.lines.length - 1];
 	const trailingNewline = endsWithLineBreak(ctx.text);
@@ -46,16 +46,16 @@ const endOfStreamPosition = (
 };
 
 /** The `...` marker at the tail of the stream. */
-export const documentEnd: YamlRule = {
+export const documentEnd: Rule = {
 	id: "document-end",
 	check: (ctx, options) => {
 		const present = (options as { readonly present?: boolean } | undefined)?.present ?? true;
 		// The last non-trivia token decides: does the stream end with `...`?
 		const tail = tailToken(ctx);
 		const ended = tail?.kind === "document-end";
-		if (present && !ended && ctx.text.trim() !== "") {
+		if (present && !ended && !isBlankText(ctx.text)) {
 			return [
-				new YamlLintDiagnostic({
+				new Diagnostic({
 					rule: "document-end",
 					severity: "error",
 					message: 'Missing "..." document end marker',
@@ -72,12 +72,12 @@ export const documentEnd: YamlRule = {
 		}
 		if (!present && tail !== undefined && tail.kind === "document-end") {
 			const lineText = ctx.lines[tail.line]?.text ?? "";
-			const alone = lineText.trim() === "...";
+			const alone = trimWhite(lineText) === "...";
 			// The fix removes the marker line whole: marker plus its terminator
 			// (two characters under CRLF, one under LF).
 			const terminator = ctx.text.startsWith("\r\n", tail.offset + tail.length) ? 2 : 1;
 			return [
-				new YamlLintDiagnostic({
+				new Diagnostic({
 					rule: "document-end",
 					severity: "error",
 					message: 'Forbidden "..." document end marker',
@@ -96,7 +96,7 @@ export const documentEnd: YamlRule = {
 	// Inference: a non-empty stream votes `present` — tailed by `...`
 	// or not; absence votes `false` (mirroring document-start).
 	infer: (ctx) => {
-		if (ctx.text.trim() === "") return [];
+		if (isBlankText(ctx.text)) return [];
 		const tail = tailToken(ctx);
 		if (tail === undefined) return [];
 		const ended = tail.kind === "document-end";

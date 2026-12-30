@@ -25,7 +25,7 @@ TOML is the config format behind `Cargo.toml`, `pyproject.toml` and a large shar
 
 The engine here is written from scratch against the TOML 1.1.0 spec, and it is the only format package in this repo that vendors no upstream code at all. Parsing accepts everything 1.1 added — newlines, comments and trailing commas inside inline tables, optional seconds in times, and the `\e` and `\xHH` string escapes — while `Toml.stringify` deliberately emits 1.0 spellings, which are valid 1.1, so documents this package writes stay readable by 1.0-only consumers. It parses into a lossless linear CST whose expression spans tile the source byte-exact, so `TomlDocument.parse(text).stringify()` reproduces the original text exactly for any valid document. There is no separate re-serialization path that can drift from the source. Edits are byte-minimal splices against that CST, so formatting and path-based modification preserve every comment and every byte you did not touch.
 
-The value model is honest about TOML's types rather than flattening them into JavaScript's. Integers past ±(2^53 − 1) decode to `bigint` instead of silently losing precision, and TOML's four date-time types decode to four calendar-validated value classes instead of a `Date` that cannot represent a local time. TOML has no null, so `Toml.stringify` on a value containing `null` fails with a structured `UnsupportedValue` diagnostic naming the offending path rather than dropping the key. Every fallible entry point carries a typed error built from `TomlDiagnostic`, and nesting-depth guards on both the parse and the stringify side mean hostile input fails through that channel rather than as a stack overflow.
+The value model is honest about TOML's types rather than flattening them into JavaScript's. Integers past ±(2^53 − 1) decode to `bigint` instead of silently losing precision, and TOML's four date-time types decode to four calendar-validated value classes instead of a `Date` that cannot represent a local time. TOML has no null, so `Toml.stringify` on a value containing `null` fails with a structured `UnsupportedValue` diagnostic naming the offending path rather than dropping the key. Every fallible entry point carries a typed error built from a structured diagnostic, and nesting-depth guards on both the parse and the stringify side mean hostile input fails through that channel rather than as a stack overflow.
 
 ## Install
 
@@ -43,14 +43,16 @@ All `@effected/*` packages are ESM-only: the exports maps publish only `import` 
 
 ## Quick start
 
-Compose your schema with `Toml.schema` to decode TOML straight into a validated domain value, or reach for the pre-bound `Toml.TomlFromString` codec when you just want the plain value:
+The package is eight namespaces: `Toml` parses, stringifies and holds the string codecs, `TomlFormat` formats a document, modifies it by path and inserts a table, `TomlDocument` is the lossless document, `TomlNode` is its CST, `TomlEdit` is the text edit and its range, `TomlVisitor` streams events, `TomlDateTime` holds the four date-time classes, and `TomlDiagnostic` says where and why text was refused. A type is a member of its namespace, so the document's class is `TomlDocument.TomlDocument` and an edit's is `TomlEdit.TomlEdit`. Import the namespaces from the root, as below, or by subpath (`import * as Toml from "@effected/toml/Toml"`). Rolldown drops the members you do not use either way. Under esbuild, import the subpath to leave them out of your bundle.
+
+Compose your schema with `Toml.schemaFromString` to decode TOML straight into a validated domain value, or reach for the `Toml.FromString` codec when you just want the plain value:
 
 ```ts
 import { Toml } from "@effected/toml";
 import { Effect, Schema } from "effect";
 
 const Config = Schema.Struct({ name: Schema.String, port: Schema.Number });
-const ConfigFromToml = Toml.schema(Config);
+const ConfigFromToml = Toml.schemaFromString(Config);
 
 const program = Effect.gen(function* () {
   return yield* Schema.decodeUnknownEffect(ConfigFromToml)(`
@@ -94,11 +96,11 @@ Effect.runPromise(program).then((error) => {
 });
 ```
 
-`TomlStringifyError`, `TomlModificationError` and `TomlDiagnostic` have the same method. Report the string it returns, not the error: the error object still holds the quoted text. `Toml.schema`, `Toml.bind` and `Toml.TomlFromString` fail with a `SchemaError` whose text includes the full message, so parse such a file with `Toml.parse` first and decode the value after.
+`Toml.TomlStringifyError`, `TomlFormat.TomlModificationError` and the diagnostic itself have the same method. Report the string it returns, not the error: the error object still holds the quoted text. `Toml.schemaFromString`, `Toml.bind` and `Toml.FromString` fail with a `SchemaError` whose text includes the full message, so parse such a file with `Toml.parse` first and decode the value after.
 
 ## Editing without losing comments
 
-`TomlFormat.modify` computes a `TomlEdit` array against the parsed CST; `modifyToString` applies it in one step. Comments, blank lines and layout that an edit does not cover come through byte-identical:
+`TomlFormat.modify` computes an array of edits against the parsed CST; `modifyToString` applies it in one step. Comments, blank lines and layout that an edit does not cover come through byte-identical:
 
 ```ts
 import { TomlFormat } from "@effected/toml";
@@ -124,10 +126,10 @@ TOML's types do not all have a JavaScript equivalent, so the ones that do not ge
 | Integer within ±(2^53 − 1) | `number` |
 | Integer beyond ±(2^53 − 1), inside the 64-bit range | `bigint` — precision is never silently lost |
 | Integer outside the 64-bit range | fails with an `IntegerOutOfRange` diagnostic |
-| Offset date-time (`1979-05-27T07:32:00Z`) | `TomlOffsetDateTime` |
-| Local date-time (`1979-05-27T07:32:00`) | `TomlLocalDateTime` |
-| Local date (`1979-05-27`) | `TomlLocalDate` |
-| Local time (`07:32:00`) | `TomlLocalTime` |
+| Offset date-time (`1979-05-27T07:32:00Z`) | `TomlDateTime.OffsetDateTime` |
+| Local date-time (`1979-05-27T07:32:00`) | `TomlDateTime.LocalDateTime` |
+| Local date (`1979-05-27`) | `TomlDateTime.LocalDate` |
+| Local time (`07:32:00`) | `TomlDateTime.LocalTime` |
 
 The four date-time classes are `Schema.Class` value objects with real Gregorian-calendar validation and structural equality, not `Date` subclasses: JavaScript's `Date` has no way to represent a date with no time, or a time with no offset.
 
@@ -144,14 +146,14 @@ Effect.runPromise(Effect.result(Toml.stringify({ a: null }))).then(console.log);
 
 ## Features
 
-- `Toml.parse` / `Toml.stringify` — value-level parse and canonical stringify, both carrying typed `TomlParseError` / `TomlStringifyError` channels, including nesting-depth guards on adversarial input.
-- `Toml.fromString` / `Toml.TomlFromString` / `Toml.schema` — string→domain schema factories that decode TOML directly into a validated Effect `Schema` value.
-- `TomlDocument` — the lossless document: `parse`, `schema`, `toValue` and `stringify`, backed by the linear CST whose expression spans reconstruct the source byte-exact.
-- `TomlEdit` / `TomlRange` (with `applyAll`) — the non-mutating text-edit vocabulary shared by the formatter and the modifier, and identical in shape to `@effected/jsonc`'s and `@effected/yaml`'s.
-- `TomlFormat` — `format` and `formatToString` compute conservative, comment-preserving formatting edits; `modify` and `modifyToString` compute the edits to replace, delete or insert a value at a path.
+- `Toml.parse` / `Toml.stringify` — value-level parse and canonical stringify, with typed `Toml.TomlParseError` / `Toml.TomlStringifyError` channels, including nesting-depth guards on adversarial input.
+- `Toml.FromString` / `Toml.schemaFromString` / `Toml.bind` — string codecs: TOML text to its undecoded value, straight into your own `Schema`, or with both directions already derived.
+- `TomlDocument` — the lossless document: `parse` and the `FromString` codec, with `toValue` and `stringify` on the document they return, backed by the linear CST whose expression spans reconstruct the source byte-exact.
+- `TomlEdit` — the edit, the `Range` and `applyAll`: the non-mutating text-edit vocabulary shared by the formatter and the modifier, and identical in shape to `@effected/jsonc`'s and `@effected/yaml`'s.
+- `TomlFormat` — `format` and `formatToString` compute conservative, comment-preserving formatting edits; `modify` and `modifyToString` compute the edits to replace, delete or insert a value at a path; `insertTable` and `insertTableToString` add a new table.
 - `TomlVisitor` — walk a parsed document as a `Stream` of visitor events.
 - `TomlDiagnostic` — the structured diagnostic (`code`, `message`, `offset`, `length`, `line`, `character`) every typed error carries, across five staged error-code unions. `describe({ content: false })` renders one without quoting the source.
-- `TomlLocalDate` / `TomlLocalTime` / `TomlLocalDateTime` / `TomlOffsetDateTime` — TOML's date-time types as calendar-validated `Schema.Class` value objects.
+- `TomlDateTime` — `LocalDate`, `LocalTime`, `LocalDateTime` and `OffsetDateTime`: TOML's date-time types as calendar-validated `Schema.Class` value objects.
 
 ## Conformance
 

@@ -8,9 +8,9 @@
 // Error carriers per the engine firewall: RawTomlError for value errors
 // (UnsupportedValue, IntegerOutOfRange, CircularReference, LoneSurrogate —
 // offsets 0, there is no source text) and GuardExceeded for the nesting-depth cap. ONLY the
-// public facade catches them.
+// public modules catch them.
 
-import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../TomlDateTime.js";
+import { LocalDate, LocalDateTime, LocalTime, OffsetDateTime } from "./dateTime.js";
 import type { TomlStringifyErrorCodeRaw } from "./diagnostics.js";
 import { RawTomlError } from "./diagnostics.js";
 import { GuardExceeded, MAX_NESTING_DEPTH } from "./limits.js";
@@ -164,13 +164,11 @@ const renderNumber = (value: number): string => {
 	return /[.eE]/.test(text) ? text : `${text}.0`;
 };
 
-const isTomlDateTime = (
-	value: unknown,
-): value is TomlLocalDate | TomlLocalDateTime | TomlLocalTime | TomlOffsetDateTime =>
-	value instanceof TomlOffsetDateTime ||
-	value instanceof TomlLocalDateTime ||
-	value instanceof TomlLocalDate ||
-	value instanceof TomlLocalTime;
+const isTomlDateTime = (value: unknown): value is LocalDate | LocalDateTime | LocalTime | OffsetDateTime =>
+	value instanceof OffsetDateTime ||
+	value instanceof LocalDateTime ||
+	value instanceof LocalDate ||
+	value instanceof LocalTime;
 
 /** Plain objects only (null-prototype included) — never arrays or class instances. */
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {

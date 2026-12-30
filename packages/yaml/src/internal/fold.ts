@@ -3,6 +3,31 @@
 // scalars, plus the whitespace analyses that decide when block styles cannot
 // represent a value faithfully.
 
+/** The characters YAML reads as syntax at the start of a plain scalar. */
+export const INDICATOR_CHARS: ReadonlySet<string> = new Set([
+	":",
+	"#",
+	"{",
+	"}",
+	"[",
+	"]",
+	",",
+	"&",
+	"*",
+	"?",
+	"|",
+	"-",
+	"<",
+	">",
+	"=",
+	"!",
+	"%",
+	"@",
+	"`",
+	'"',
+	"'",
+]);
+
 /**
  * Column-based line folding for a single logical scalar line (YAML 1.2 flow
  * folding, §7.3 / §8.2.1). Breaks the content at "safe" single-space
@@ -22,8 +47,17 @@
  * width limit, the line overflows unwrapped rather than corrupting the value —
  * width folding is a best-effort presentation concern, never a correctness one.
  * A non-positive `lineWidth` (the default) returns the text unchanged.
+ *
+ * `keepsWithPrevious` names the characters no continuation line may begin
+ * with: the word that starts with one stays on the line before it.
  */
-export function foldScalarLine(text: string, indent: string, lineWidth: number, indentAtStart: number): string {
+export function foldScalarLine(
+	text: string,
+	indent: string,
+	lineWidth: number,
+	indentAtStart: number,
+	keepsWithPrevious?: ReadonlySet<string>,
+): string {
 	if (lineWidth <= 0) return text;
 	// Chars a continuation line can hold before reaching the width column. Guard
 	// against a pathological indent >= lineWidth (nothing would fit) by never
@@ -37,9 +71,10 @@ export function foldScalarLine(text: string, indent: string, lineWidth: number, 
 	let prev: string | undefined;
 	for (let i = 0; i < text.length; i++) {
 		const ch = text[i];
-		if (ch === " " && prev !== undefined && prev !== " ") {
+		// White space on either side of the break would be stripped, or read as indentation.
+		if (ch === " " && prev !== undefined && prev !== " " && prev !== "\t") {
 			const next = text[i + 1];
-			if (next !== undefined && next !== " ") split = i;
+			if (next !== undefined && next !== " " && next !== "\t" && keepsWithPrevious?.has(next) !== true) split = i;
 		}
 		if (i >= end && split !== undefined) {
 			folds.push(split);
@@ -108,8 +143,8 @@ export function foldRenderedScalar(rendered: string, indent: string, lineWidth: 
 		// +1 for the opening quote already consumed on the first line.
 		return `"${foldScalarLine(inner, indent, lineWidth, indent.length + 1)}"`;
 	}
-	// Plain scalar.
-	return foldScalarLine(rendered, indent, lineWidth, indent.length);
+	// Plain scalar. An indicator first on a line reads as syntax, not as text.
+	return foldScalarLine(rendered, indent, lineWidth, indent.length, INDICATOR_CHARS);
 }
 
 /**
@@ -174,12 +209,12 @@ export function hasNewlineSpacesTab(s: string): boolean {
  * source needs N+1 consecutive source newlines (i.e., one extra to account
  * for the bare newline that would otherwise fold to a space).
  *
- * Continuation lines are prefixed with the given indent. Leading whitespace
- * on continuation lines after the indent is preserved as part of the content
- * because empty lines precede them, suppressing the fold-to-space rule.
+ * Continuation lines are prefixed with the given indent.
  *
  * Returns null if the content cannot safely be represented as single-quoted
- * (carriage returns or non-tab control characters).
+ * (carriage returns or non-tab control characters, white space beside a line
+ * break, which folding strips, or a break at the end, which would leave the
+ * closing quote alone at the parent's column).
  */
 export function renderSingleQuotedMultiline(s: string, indent: string): string | null {
 	// CR or non-tab control chars cannot be represented in single-quoted
@@ -187,6 +222,7 @@ export function renderSingleQuotedMultiline(s: string, indent: string): string |
 		const code = s.charCodeAt(i);
 		if (code === 0x0d || isControlChar(code)) return null;
 	}
+	if (/[ \t]\n|\n[ \t]|\n$/.test(s)) return null;
 	const escaped = s.replace(/'/g, "''");
 	let result = "";
 	let i = 0;
@@ -272,11 +308,11 @@ export function renderBlockLiteral(
 		indentIndicator = String(indent.length);
 	} else if (!hasContent && chomp === "+" && parentPosition === "block-map-value" && indent.length > 0) {
 		indentIndicator = String(indent.length);
-	} else if (explicitIndent !== undefined && explicitIndent === indent.length) {
+	} else if (explicitIndent !== undefined && (explicitIndent === indent.length || !hasContent)) {
 		// Fidelity path: the source spelled a redundant explicit indicator
 		// (`|2` over content the reader could auto-detect) — re-emit it when
 		// it matches the rendered indent, byte-preserving the header.
-		indentIndicator = String(explicitIndent);
+		indentIndicator = String(indent.length);
 	}
 	return `|${indentIndicator}${chomp}\n${lines.map((l) => (l === "" ? "" : `${indent}${l}`)).join("\n")}`;
 }
@@ -333,10 +369,10 @@ export function renderBlockFolded(
 		(valueLines.length >= 2 && valueLines[0] === "" && valueLines[1] === "" && firstContent !== undefined)
 	) {
 		indentIndicator = String(indent.length);
-	} else if (explicitIndent !== undefined && explicitIndent === indent.length) {
+	} else if (explicitIndent !== undefined && (explicitIndent === indent.length || firstContent === undefined)) {
 		// Fidelity path: re-emit the source's redundant explicit indicator
 		// when it matches the rendered indent — see renderBlockLiteral.
-		indentIndicator = String(explicitIndent);
+		indentIndicator = String(indent.length);
 	}
 
 	// Build folded output from the resolved value lines.
@@ -396,8 +432,9 @@ export function renderBlockFolded(
 				}
 				pendingCompensation = false;
 			}
-			if (prevNonEmpty && !isMoreIndented) {
-				// Fold break: insert empty line between consecutive content lines
+			if (prevNonEmpty && !prevMoreIndented && !isMoreIndented) {
+				// Fold break: insert empty line between consecutive content lines.
+				// The reader keeps the break after a more-indented line as it is.
 				outputLines.push("");
 			}
 			outputLines.push(`${indent}${line}`);

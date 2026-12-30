@@ -22,10 +22,24 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Yaml, YamlFormat } from "../../src/index.js";
+import * as Yaml from "../../src/Yaml.js";
+import * as YamlDocument from "../../src/YamlDocument.js";
+import * as YamlFormat from "../../src/YamlFormat.js";
 import { loadAllTestCases } from "./support/suite.js";
 
 const allCases = loadAllTestCases();
+
+/**
+ * The values of a stream, or `undefined` when it does not parse. A document
+ * with a mapping or a sequence as a key has no plain value, so its nodes'
+ * total reading stands in: the formatter must keep such a document too.
+ */
+function meaning(text: string): ReadonlyArray<unknown> | undefined {
+	const values = Yaml.parseAllResult(text);
+	if (Result.isSuccess(values)) return values.success;
+	if (values.failure.diagnostics.some((d) => d.code !== "CollectionKey")) return undefined;
+	return Result.getOrThrow(YamlDocument.parseAllResult(text)).map((d) => d.toValue());
+}
 
 /** Deep comparison that treats NaN as equal to itself (parity with the conformance harness). */
 function deepEqual(a: unknown, b: unknown): boolean {
@@ -45,66 +59,28 @@ function deepEqual(a: unknown, b: unknown): boolean {
 	return keysA.every((k) => deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
-// ── Known-defect ledgers (exact-match ratchets) ─────────────────────────────
-//
-// Every id below is a REAL open defect on a corpus-exotic shape, pinned so the
-// property still guards the rest of the corpus while the defect is tracked.
-// The assertion compares the failure set EXACTLY: a new failure fails the
-// suite (regression), and a fixed case fails it too until its id is removed
-// here (the ratchet). Do not add an id without classifying it against the
-// released line first.
-//
-// Classification, verified against origin/main (the released 0.7.0 engine) on
-// 2026-08-12:
-// - PRE-EXISTING on main (tag-only and block-scalar edge shapes; independent
-//   of this branch): WZ62 (idempotence); F6MC, R4YG, WZ62, X38W (meaning).
-//
-// M2N8/00 and M2N8/01 left when an explicit key in compact position became a
-// mapping of its own (#1585). T26H and T4YY (a `--- |2` header read its indent
-// from the marker's last `-`) and ZWK4 (`b:\n&anchor c: 3` was refused) left
-// when the parser learned to read what the formatter had written for them.
-//
-// NKF9, RZP5 and XW4D sat here as "comment-convergence gaps" until #348 found
-// what they actually were: two comment-LOSS defects, not slow convergence.
-// RZP5/XW4D — the explicit-key branch of the block-mapping stringifier never
-// emitted the value node's own `commentBefore`, unlike every sibling branch.
-// NKF9 — a mapping whose last pair had a null value swallowed the terminal
-// own-line comment while looking for a value that was not there, losing it on
-// a SINGLE pass. Both fixed; ids removed from this ledger.
-const KNOWN_NON_IDEMPOTENT: ReadonlyArray<string> = ["WZ62"];
-
-const KNOWN_MEANING_CHANGES: ReadonlyArray<string> = ["F6MC", "R4YG", "WZ62", "X38W"];
-
 describe("format properties over the yaml-test-suite corpus", () => {
-	it("format is idempotent on every corpus input (modulo the pinned ledger)", () => {
+	it("format is idempotent on every corpus input", () => {
 		const failures: string[] = [];
 		for (const tc of allCases) {
 			const once = YamlFormat.formatToString(tc.yaml);
 			const twice = YamlFormat.formatToString(once);
 			if (twice !== once) failures.push(tc.id);
 		}
-		assert.deepStrictEqual(
-			[...failures].sort(),
-			[...KNOWN_NON_IDEMPOTENT].sort(),
-			"idempotence failures diverged from the pinned ledger — a new id is a regression; a missing id is a fix to record",
-		);
+		assert.deepStrictEqual(failures, []);
 	});
 
-	it("format preserves meaning on every parseable corpus input (modulo the pinned ledger)", () => {
+	it("format preserves meaning on every parseable corpus input", () => {
 		const failures: string[] = [];
 		for (const tc of allCases) {
-			const before = Yaml.parseAllResult(tc.yaml);
-			if (Result.isFailure(before)) continue; // unparseable input — idempotence above still covers it
+			const before = meaning(tc.yaml);
+			if (before === undefined) continue; // unparseable input — idempotence above still covers it
 			const formatted = YamlFormat.formatToString(tc.yaml);
-			const after = Yaml.parseAllResult(formatted);
-			if (Result.isFailure(after) || !deepEqual(Result.getOrThrow(after), Result.getOrThrow(before))) {
+			const after = meaning(formatted);
+			if (after === undefined || !deepEqual(after, before)) {
 				failures.push(tc.id);
 			}
 		}
-		assert.deepStrictEqual(
-			[...failures].sort(),
-			[...KNOWN_MEANING_CHANGES].sort(),
-			"meaning-preservation failures diverged from the pinned ledger — a new id is a regression; a missing id is a fix to record",
-		);
+		assert.deepStrictEqual(failures, []);
 	});
 });

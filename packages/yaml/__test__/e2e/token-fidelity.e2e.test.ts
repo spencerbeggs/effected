@@ -16,7 +16,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { YamlTokens } from "../../src/index.js";
+import * as YamlToken from "../../src/YamlToken.js";
 import { loadAllTestCases } from "./support/suite.js";
 
 const allCases = loadAllTestCases();
@@ -38,7 +38,7 @@ describe("token position fidelity (yaml-test-suite corpus)", () => {
 	it("tokens cover every fixture: ordered, non-overlapping, whitespace-only gaps", () => {
 		let tokensChecked = 0;
 		for (const tc of allCases) {
-			const result = YamlTokens.tokenize(tc.yaml);
+			const result = YamlToken.tokenizeResult(tc.yaml);
 			// The tokenizer is total: error-kind tokens, never a failure.
 			assert.isTrue(Result.isSuccess(result), `tokenize failed for ${tc.id}`);
 			if (!Result.isSuccess(result)) continue;

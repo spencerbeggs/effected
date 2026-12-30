@@ -7,10 +7,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { YamlLint } from "@effected/yaml";
+import * as YamlLint from "@effected/yaml/YamlLint";
 import { Effect, Equal, Result } from "effect";
 import { vi } from "vitest";
 import { PnpmWorkspaceFile, PnpmWorkspaceFileError } from "../src/PnpmWorkspaceFile.js";
+
+// A module's exports cannot be replaced in place, so the module is served with a call-through spy on `observe`.
+// `{ spy: true }` fails as the module loads: Vitest runs the `message` getter of `YamlStyleConflictError` on its prototype.
+vi.mock("@effected/yaml/YamlLint", async (importOriginal) => {
+	const original = await importOriginal<typeof YamlLint>();
+	return { ...original, observe: vi.fn(original.observe) };
+});
 
 // Stored as `.yaml.txt` so the pre-commit YAML formatter cannot normalize away
 // the very style each fixture is named for.
@@ -240,6 +247,15 @@ describe("PnpmWorkspaceFile#write (workspace-style.test.ts)", () => {
 		);
 	});
 
+	it("keeps the comments of a CRLF file with a blank line before a flow catalog", () => {
+		const source = "# my workspace\r\npackages:\r\n  - a # app\r\n\r\ncatalog: { react: 19.0.0, vue: 3.0.0 }\r\n";
+		const next = { packages: ["a", "b"], catalog: { react: "19.0.0", vue: "3.0.0" }, nodeLinker: "hoisted" };
+		const out = write(source, next);
+		assert.isTrue(out.startsWith("# my workspace\r\npackages:\r\n  - a # app\r\n"), JSON.stringify(out));
+		assert.deepStrictEqual(valueOfText(out), next);
+		assert.notMatch(out, /[^\r]\n/);
+	});
+
 	it("never leaves a dangling alias when an anchored node changes", () => {
 		const source = "onlyBuiltDependencies: &b\n  - esbuild\nignoredBuiltDependencies: *b\n";
 		const next = { onlyBuiltDependencies: ["esbuild", "sharp"], ignoredBuiltDependencies: ["esbuild"] };
@@ -250,6 +266,17 @@ describe("PnpmWorkspaceFile#write (workspace-style.test.ts)", () => {
 		const source = "catalogs:\n  a:\n    effect: &v ~4.1.0\n  b:\n    effect: *v\n";
 		const next = { catalogs: { a: { effect: "~4.1.1" }, b: { effect: "~4.1.0" } } };
 		assert.deepStrictEqual(valueOfText(write(source, next)), next);
+	});
+
+	it("drops the inner comment of a map it replaces whole, also under a key that is a number", () => {
+		for (const name of ["18", "a18", "'18'"]) {
+			const source = `catalogs:\n  ${name}:\n    # about react\n    react: ^18.0.0\n  other:\n    react: ^19.0.0\n`;
+			const key = name.replaceAll("'", "");
+			assert.strictEqual(
+				write(source, { catalogs: { [key]: { vue: "^3" }, other: { react: "^19.0.0" } } }),
+				`catalogs:\n  ${name}:\n    vue: ^3\n  other:\n    react: ^19.0.0\n`,
+			);
+		}
 	});
 
 	it("never writes a key that collides with an existing non-string key", () => {
@@ -408,6 +435,20 @@ describe("PnpmWorkspaceFile#write: a map that moves keeps its comments", () => {
 		);
 	});
 
+	it("takes every comment above the first entry of a map it replaces whole, and none on the line of its key", () => {
+		assert.strictEqual(
+			write("overrides: # kept\n  # gone\n\n  # gone too\n  a: 1.0.0\nalpha: 1\n", {
+				overrides: { b: "2.0.0" },
+				alpha: 1,
+			}),
+			"overrides: # kept\n  b: 2.0.0\nalpha: 1\n",
+		);
+		assert.strictEqual(
+			write("overrides:\r\n  # gone\r\n  a: 1.0.0\r\n", { overrides: { b: "2.0.0" } }),
+			"overrides:\r\n  b: 2.0.0\r\n",
+		);
+	});
+
 	it("writes a block when every key of the file is replaced", () => {
 		assert.strictEqual(write("a: 1\n", { b: 1 }), "b: 1\n");
 	});
@@ -476,10 +517,40 @@ describe("PnpmWorkspaceFile.parse failures and hostile input", () => {
 		assert.deepStrictEqual(valueOfText(out), { packages: ["a"], constructor: "x" });
 	});
 
-	it("write is total over an unsupported source: a multi-document stream re-renders", () => {
-		const next = { packages: ["a"] };
-		const out = write("packages:\n  - a\n---\npackages:\n  - b\n", next);
-		assert.isString(out);
+	it("a multi-document stream is refused on read", () => {
+		const source = "packages:\n  - a\n---\npackages:\n  - b\n";
+		const parsed = PnpmWorkspaceFile.parseResult(source);
+		if (Result.isSuccess(parsed)) return assert.fail("only the first document would be read");
+		assert.strictEqual(parsed.failure.reason, "invalid-yaml");
+		assert.include(parsed.failure.message, "MultiDocumentStream at 3:1");
+	});
+
+	it("text the reader refuses makes no file, so no write replaces it", () => {
+		const failsTyped = (run: () => unknown): void => {
+			try {
+				run();
+			} catch (error) {
+				assert.instanceOf(error, PnpmWorkspaceFileError);
+				assert.strictEqual((error as PnpmWorkspaceFileError).reason, "invalid-yaml");
+				return;
+			}
+			assert.fail("expected a typed failure");
+		};
+		for (const source of ["packages:\n  - a\n---\npackages:\n  - b\n", "a: [unclosed\n", "a: 1\na: 2\n"]) {
+			failsTyped(() => PnpmWorkspaceFile.make({ source }));
+			// The constructor and a decode take any string: such a file has no value and cannot be written.
+			const file = new PnpmWorkspaceFile({ source });
+			failsTyped(() => file.value);
+			failsTyped(() => file.write({ packages: ["a"] }));
+			const written = file.writeResult({ packages: ["a"] });
+			assert.isTrue(Result.isFailure(written) && written.failure.reason === "invalid-yaml");
+		}
+	});
+
+	it("make takes empty text and a document that is no mapping, which read as empty", () => {
+		for (const source of ["", " \n", "- a\n", "a\n"]) {
+			assert.deepStrictEqual(PnpmWorkspaceFile.make({ source }).value, {}, JSON.stringify(source));
+		}
 	});
 
 	it("value is derived from source: the only field", () => {
@@ -488,7 +559,6 @@ describe("PnpmWorkspaceFile.parse failures and hostile input", () => {
 		assert.deepStrictEqual(Object.keys(PnpmWorkspaceFile.fields), ["source"]);
 		assert.isTrue(Equal.equals(file, PnpmWorkspaceFile.make({ source: "a: 1\n" })));
 		assert.strictEqual(file.value, file.value, "memoised");
-		assert.deepStrictEqual(PnpmWorkspaceFile.make({ source: "a: [unclosed\n" }).value, {});
 	});
 });
 
@@ -513,6 +583,18 @@ describe("PnpmWorkspaceFile write/render: values with no YAML form fail typed", 
 		["a cycle", cyclic],
 		["a function", () => ({ a: () => 1 })],
 		["a symbol", () => ({ a: Symbol("s") })],
+		["a Map", () => ({ a: new Map([["b", 1]]) })],
+		["an empty Map in a list", () => ({ a: [new Map()] })],
+		["a Set", () => ({ a: { b: new Set([1]) } })],
+		["an invalid Date", () => ({ a: new Date(Number.NaN) })],
+		[
+			"an instance of a class",
+			() => ({
+				a: new (class Point {
+					x = 1;
+				})(),
+			}),
+		],
 		[
 			"a throwing getter",
 			() =>
@@ -595,14 +677,14 @@ describe("PnpmWorkspaceFile write/render: values with no YAML form fail typed", 
 	it("an editor bug dies as a defect rather than failing typed", () => {
 		// Control: the same call succeeds without the injected fault.
 		assert.isTrue(Result.isSuccess(read("a: 1\n").writeResult({ a: 2 })));
-		const spy = vi.spyOn(YamlLint, "observe").mockImplementation(() => {
+		const spy = vi.mocked(YamlLint.observe).mockImplementation(() => {
 			throw new TypeError("injected editor bug");
 		});
 		try {
 			assert.throws(() => read("a: 1\n").writeResult({ a: 2 }), TypeError, "injected editor bug");
 			assert.throws(() => read("a: 1\n").write({ a: 2 }), TypeError, "injected editor bug");
 		} finally {
-			spy.mockRestore();
+			spy.mockReset();
 		}
 		assert.isTrue(Result.isSuccess(read("a: 1\n").writeResult({ a: 2 })));
 	});
@@ -616,5 +698,26 @@ describe("PnpmWorkspaceFile write/render: values with no YAML form fail typed", 
 		delete value.l;
 		assert.strictEqual(file.write({ a: 1, l: ["x"] }), before);
 		assert.strictEqual(before, "a: 1\nl:\n  - x\n");
+	});
+});
+
+describe("a Date in a mapping", () => {
+	const DAY = "2020-01-02T03:04:05.000Z";
+	const date = () => new Date(DAY);
+
+	it("renders as its quoted ISO string", () => {
+		assert.strictEqual(PnpmWorkspaceFile.render({ a: date() }), `a: '${DAY}'\n`);
+		assert.strictEqual(PnpmWorkspaceFile.render({ a: { b: [date()] } }), `a:\n  b:\n  - '${DAY}'\n`);
+	});
+
+	it("is written in place, as a new key, over another value and in a list", () => {
+		assert.strictEqual(read("# h\na: 1\n").write({ a: date() }), `# h\na: '${DAY}'\n`);
+		assert.strictEqual(read("# h\na: 1\n").write({ a: 1, b: date() }), `# h\na: 1\nb: '${DAY}'\n`);
+		assert.strictEqual(read("# h\na:\n  - x\n").write({ a: ["x", date()] }), `# h\na:\n  - x\n  - '${DAY}'\n`);
+	});
+
+	it("is the string a file holds for it, so writing it again changes nothing", () => {
+		const text = `# h\na: "${DAY}" # c\nb:\n  - '${DAY}'\n`;
+		assert.strictEqual(read(text).write({ b: [date()], a: date() }), text);
 	});
 });

@@ -7,7 +7,7 @@
  */
 
 import type { RawYamlDocument } from "../../../src/internal/raw-document.js";
-import { YamlMap, YamlScalar, YamlSeq } from "../../../src/YamlNode.js";
+import * as YamlNode from "../../../src/YamlNode.js";
 
 /** Render a string as a YAML double-quoted single-line scalar. */
 function renderDoubleQuoted(s: string): string {
@@ -41,7 +41,7 @@ export function applySingleDocCanonical(output: string, doc: RawYamlDocument, so
 	// BEC7, RTP8). Source-shape detection: scan for `---` followed by a newline
 	// (rather than a space) before the scalar body.
 	if (
-		root instanceof YamlScalar &&
+		root instanceof YamlNode.YamlScalar &&
 		!root.tag &&
 		!root.anchor &&
 		doc.hasDocumentStart &&
@@ -60,7 +60,7 @@ export function applySingleDocCanonical(output: string, doc: RawYamlDocument, so
 	// (R4YG: items are bare block scalars; M6YH/735Y: mixed items) stay
 	// unchanged.
 	if (
-		root instanceof YamlSeq &&
+		root instanceof YamlNode.YamlSeq &&
 		root.style === "block" &&
 		hasExplicitIndentInMapValue(root, source) &&
 		!output.startsWith("---")
@@ -76,7 +76,7 @@ export function applySingleDocCanonical(output: string, doc: RawYamlDocument, so
 	// root level AND output's first non-leading-space content starts with `?`
 	// followed by an alpha char (key starts with `?`).
 	if (
-		root instanceof YamlMap &&
+		root instanceof YamlNode.YamlMap &&
 		sourceHasFlowAtRoot(source) &&
 		!output.startsWith("---") &&
 		/^[?][A-Za-z]/.test(output)
@@ -90,7 +90,7 @@ export function applySingleDocCanonical(output: string, doc: RawYamlDocument, so
 	// Common multi-line flow (87E4, 8UDB, DBG4) keeps tokens together on lines,
 	// so it does not match this pattern.
 	if (
-		(root instanceof YamlMap || root instanceof YamlSeq) &&
+		(root instanceof YamlNode.YamlMap || root instanceof YamlNode.YamlSeq) &&
 		sourceHasFlowWithIsolatedColon(source) &&
 		!output.startsWith("---")
 	) {
@@ -102,7 +102,7 @@ export function applySingleDocCanonical(output: string, doc: RawYamlDocument, so
 	// libyaml's canonical emitter drops the redundant `---` here. The companion
 	// fixture 96L6 has only 1 trailing newline and keeps `---`.
 	if (
-		root instanceof YamlScalar &&
+		root instanceof YamlNode.YamlScalar &&
 		root.style === "block-folded" &&
 		typeof root.value === "string" &&
 		!root.value.replace(/\n$/, "").includes("\n") &&
@@ -112,7 +112,7 @@ export function applySingleDocCanonical(output: string, doc: RawYamlDocument, so
 		return output.slice(4);
 	}
 
-	if (!(root instanceof YamlScalar)) return output;
+	if (!(root instanceof YamlNode.YamlScalar)) return output;
 	if (!output.startsWith("--- ")) return output;
 	const firstAfter = output[4];
 	const val = root.value;
@@ -277,12 +277,12 @@ function hadDocStartOnOwnLine(source: string): boolean {
  * a block-scalar with an explicit indent indicator (`|N`, `>N`) detected
  * via the scalar's source-text region.
  */
-function hasExplicitIndentInMapValue(seq: YamlSeq, source: string): boolean {
+function hasExplicitIndentInMapValue(seq: YamlNode.YamlSeq, source: string): boolean {
 	for (const item of seq.items) {
-		if (item instanceof YamlMap) {
+		if (item instanceof YamlNode.YamlMap) {
 			for (const pair of item.items) {
 				const val = pair.value;
-				if (val instanceof YamlScalar && (val.style === "block-literal" || val.style === "block-folded")) {
+				if (val instanceof YamlNode.YamlScalar && (val.style === "block-literal" || val.style === "block-folded")) {
 					const region = source.slice(val.offset, val.offset + Math.min(val.length, 6));
 					if (/^[|>][1-9]/.test(region)) return true;
 				}

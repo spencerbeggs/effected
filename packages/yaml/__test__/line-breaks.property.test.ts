@@ -6,7 +6,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Result, Schema } from "effect";
-import { Yaml } from "../src/index.js";
+import * as Yaml from "../src/Yaml.js";
 
 const CR = String.fromCodePoint(13);
 const LF = String.fromCodePoint(10);

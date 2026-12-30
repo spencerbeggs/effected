@@ -1,5 +1,6 @@
 import { confineReal } from "@effected/walker";
-import { Yaml, YamlFormat } from "@effected/yaml";
+import * as Yaml from "@effected/yaml/Yaml";
+import * as YamlFormat from "@effected/yaml/YamlFormat";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

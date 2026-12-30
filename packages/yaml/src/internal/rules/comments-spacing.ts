@@ -6,10 +6,10 @@
 // exempt.
 
 import * as Schema from "effect/Schema";
-import { YamlEdit } from "../../YamlEdit.js";
-import type { YamlLintContext, YamlRule } from "../../YamlLintRule.js";
-import { StyleVote, YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
-import type { YamlToken } from "../../YamlToken.js";
+import { YamlEdit } from "../edit.js";
+import type { Context, Rule } from "../lintRule.js";
+import { Diagnostic, Severity, StyleVote } from "../lintRule.js";
+import type { YamlToken } from "../yamlToken.js";
 import { insideComposedScalar, nonNegativeIntegerOption } from "./util.js";
 
 /**
@@ -18,7 +18,7 @@ import { insideComposedScalar, nonNegativeIntegerOption } from "./util.js";
  * `requireSpaceAfter` the `#` (default `true`).
  */
 export const commentsSpacingOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 	minSpacesBefore: Schema.optionalKey(nonNegativeIntegerOption),
 	requireSpaceAfter: Schema.optionalKey(Schema.Boolean),
 });
@@ -34,7 +34,7 @@ interface CommentsSpacingOptions {
  * the inference hook so the two cannot disagree about what "before" means.
  */
 const spacingBefore = (
-	ctx: YamlLintContext,
+	ctx: Context,
 	token: YamlToken,
 ): { readonly spaces: number; readonly hasContentBefore: boolean } => {
 	let i = token.offset - 1;
@@ -52,26 +52,26 @@ const spacingBefore = (
  * `"1- - ##"`, so inserting a space after the `#` edited the value. Such a
  * token neither reports nor votes.
  */
-const isContent = (ctx: YamlLintContext, token: YamlToken): boolean => insideComposedScalar(ctx, token.offset);
+const isContent = (ctx: Context, token: YamlToken): boolean => insideComposedScalar(ctx, token.offset);
 
 /** Shebang exemption: `#!` at the very start of the stream. */
 const isShebang = (token: YamlToken): boolean => token.offset === 0 && token.text.startsWith("#!");
 
 /** Comment spacing: after the `#`, and before a trailing comment's `#`. */
-export const commentsSpacing: YamlRule = {
+export const commentsSpacing: Rule = {
 	id: "comments-spacing",
 	check: (ctx, options) => {
 		const opts = (options ?? {}) as CommentsSpacingOptions;
 		const minBefore = opts.minSpacesBefore ?? 1;
 		const requireAfter = opts.requireSpaceAfter ?? true;
-		const out: Array<YamlLintDiagnostic> = [];
+		const out: Array<Diagnostic> = [];
 		for (const token of ctx.tokens) {
 			if (token.kind !== "comment") continue;
 			if (isShebang(token) || isContent(ctx, token)) continue;
 			// Space after `#`: a bare `#` is fine, `#text` is not.
 			if (requireAfter && token.text.length > 1 && !/[ \t]/.test(token.text[1] as string)) {
 				out.push(
-					new YamlLintDiagnostic({
+					new Diagnostic({
 						rule: "comments-spacing",
 						severity: "error",
 						message: 'Missing space after "#"',
@@ -89,7 +89,7 @@ export const commentsSpacing: YamlRule = {
 			const { spaces, hasContentBefore } = spacingBefore(ctx, token);
 			if (hasContentBefore && spaces < minBefore) {
 				out.push(
-					new YamlLintDiagnostic({
+					new Diagnostic({
 						rule: "comments-spacing",
 						severity: "error",
 						message: `Too few spaces before comment (${spaces} < ${minBefore})`,

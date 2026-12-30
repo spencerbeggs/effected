@@ -10,8 +10,11 @@
 // guarded by an explicit `depth` parameter against MAX_NESTING_DEPTH
 // (GuardExceeded at the opening bracket). Everything else is a linear walk.
 
-import { TomlLocalDate, TomlLocalDateTime, TomlLocalTime, TomlOffsetDateTime } from "../TomlDateTime.js";
-import type { TomlExpression, TomlValueNode } from "../TomlNode.js";
+import { LocalDate, LocalDateTime, LocalTime, OffsetDateTime } from "./dateTime.js";
+import type { TomlErrorCodeRaw } from "./diagnostics.js";
+import { RawTomlError } from "./diagnostics.js";
+import { GuardExceeded, MAX_NESTING_DEPTH } from "./limits.js";
+import type { Expression, ValueNode } from "./node.js";
 import {
 	TomlArray,
 	TomlArrayTableHeader,
@@ -26,10 +29,7 @@ import {
 	TomlString,
 	TomlTableHeader,
 	TomlTrivia,
-} from "../TomlNode.js";
-import type { TomlErrorCodeRaw } from "./diagnostics.js";
-import { RawTomlError } from "./diagnostics.js";
-import { GuardExceeded, MAX_NESTING_DEPTH } from "./limits.js";
+} from "./node.js";
 import {
 	assertValidUnicode,
 	classifyValueToken,
@@ -164,7 +164,7 @@ const parseArray = (source: string, openPos: number, depth: number): Parsed<Toml
 	if (depth > MAX_NESTING_DEPTH) {
 		throw new GuardExceeded("NestingDepthExceeded", MAX_NESTING_DEPTH, depth, openPos);
 	}
-	const items: Array<TomlValueNode> = [];
+	const items: Array<ValueNode> = [];
 	let i = openPos + 1;
 	for (;;) {
 		i = skipValueGap(source, i);
@@ -252,7 +252,7 @@ const parseInlineTable = (source: string, openPos: number, depth: number): Parse
 };
 
 /** Wrap a classified scalar token into its value node. */
-const scalarNode = (source: string, pos: number): Parsed<TomlValueNode> => {
+const scalarNode = (source: string, pos: number): Parsed<ValueNode> => {
 	const token = scanValueToken(source, pos);
 	if (token.value === "") {
 		return raise("ExpectedValue", "expected a value", pos, 1);
@@ -272,10 +272,10 @@ const scalarNode = (source: string, pos: number): Parsed<TomlValueNode> => {
 		return { node, end: token.end };
 	}
 	if (
-		scalar instanceof TomlOffsetDateTime ||
-		scalar instanceof TomlLocalDateTime ||
-		scalar instanceof TomlLocalDate ||
-		scalar instanceof TomlLocalTime
+		scalar instanceof OffsetDateTime ||
+		scalar instanceof LocalDateTime ||
+		scalar instanceof LocalDate ||
+		scalar instanceof LocalTime
 	) {
 		return { node: new TomlDateTimeLiteral({ value: scalar, offset: pos, length }), end: token.end };
 	}
@@ -284,7 +284,7 @@ const scalarNode = (source: string, pos: number): Parsed<TomlValueNode> => {
 };
 
 /** A value at `pos`; `depth` is the number of containers already enclosing it. */
-const parseValue = (source: string, pos: number, depth: number): Parsed<TomlValueNode> => {
+const parseValue = (source: string, pos: number, depth: number): Parsed<ValueNode> => {
 	const code = source.charCodeAt(pos);
 	if (
 		pos >= source.length ||
@@ -401,12 +401,12 @@ const parseHeaderExpression = (
 /**
  * Parse a TOML document into its linear CST: the flat, source-tiling list of
  * expressions. Throws RawTomlError on malformed input and GuardExceeded when
- * value nesting exceeds MAX_NESTING_DEPTH; the facade materializes
+ * value nesting exceeds MAX_NESTING_DEPTH; the public modules materialize
  * both into typed errors.
  */
-export const parseExpressions = (source: string): ReadonlyArray<TomlExpression> => {
+export const parseExpressions = (source: string): ReadonlyArray<Expression> => {
 	assertValidUnicode(source);
-	const expressions: Array<TomlExpression> = [];
+	const expressions: Array<Expression> = [];
 	let triviaStart = -1;
 	const flushTrivia = (end: number): void => {
 		if (triviaStart !== -1) {

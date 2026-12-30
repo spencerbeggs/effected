@@ -4,7 +4,8 @@
 // imperative character-by-character scanning with position tracking.
 // `createScanner` IS the state machine; `lexAll` drives it to completion.
 
-import { isDocumentStartDash, normalizeLineBreaks } from "./line-breaks.js";
+import { foldBlockLines } from "./fold-block-lines.js";
+import { keyColumn, normalizeLineBreaks } from "./line-breaks.js";
 import type { YamlToken, YamlTokenKind } from "./token.js";
 
 // ---------------------------------------------------------------------------
@@ -33,6 +34,10 @@ export interface YamlScanner {
 	getTokenLine(): number;
 	/** Return the zero-based column of the current token start. */
 	getTokenColumn(): number;
+	/** The column the body of the current block scalar token starts at, or `undefined`. */
+	getTokenContentIndent(): number | undefined;
+	/** Whether the current token goes on with a plain scalar of an earlier line. */
+	isTokenContinuation(): boolean;
 	/** Return the current scanner position (next character to be scanned). */
 	getPosition(): number;
 	/**
@@ -69,11 +74,27 @@ export function createScanner(source: string): YamlScanner {
 	let flowDepth = 0;
 	/** Whether we've emitted block-map-start / block-seq-start for the current indent. */
 	const blockStarted: Map<number, "map" | "seq"> = new Map();
-	/** Set when the block scalar scanner produces an empty value (contentIndent === 0). */
-	let afterEmptyBlockScalar = false;
+	/** Set where a line of tabs would stand in place of a block scalar's body, or under it and short of its column. */
+	let tabsEndBlockScalar = false;
 	/** Set when the previous token was a quoted scalar (single or double quoted). */
 	let afterQuotedScalar = false;
 	let afterFlowCollectionEnd = false;
+	/**
+	 * Whether a document may still start here: true until the first token of a
+	 * document other than white space, line breaks, comments and byte order
+	 * marks, and again after a `...`. A byte order mark is framing only then.
+	 */
+	let inDocumentPrefix = true;
+	/**
+	 * The latest `-`, `?` or `:` of the current document outside a flow
+	 * collection: what a block scalar is the content of.
+	 */
+	let blockIndicator: { readonly offset: number; readonly column: number; parentColumn?: number } | undefined;
+	/**
+	 * Set while nothing but white space and line breaks has come after a plain
+	 * scalar, which can go on in the next line.
+	 */
+	let afterPlainScalar = false;
 	/** Buffer of tokens to emit before scanning the next real token. */
 	const pending: YamlToken[] = [];
 	/** Mutable holder for the most recently produced token, set by the public {@link scan} method. */
@@ -131,6 +152,13 @@ export function createScanner(source: string): YamlScanner {
 		tokenCol: number,
 		rawLength?: number,
 	): YamlToken {
+		if (kind === "document-start" || kind === "document-end") blockIndicator = undefined;
+		else if (
+			flowDepth === 0 &&
+			(kind === "block-seq-entry" || kind === "block-map-key" || kind === "block-map-value")
+		) {
+			blockIndicator = { offset, column: tokenCol };
+		}
 		return {
 			kind,
 			value,
@@ -158,15 +186,26 @@ export function createScanner(source: string): YamlScanner {
 	 * followed by whitespace, newline, or EOF. Used inside quoted scalars
 	 * to detect unterminated strings broken by document boundaries.
 	 */
-	function isDocumentMarkerAhead(): boolean {
-		const c0 = peek();
-		const c1 = peek(1);
-		const c2 = peek(2);
-		const c3 = peek(3);
+	function isDocumentMarkerAhead(from = 0): boolean {
+		const c0 = peek(from);
+		const c1 = peek(from + 1);
+		const c2 = peek(from + 2);
+		const c3 = peek(from + 3);
 		if ((c0 === "-" && c1 === "-" && c2 === "-") || (c0 === "." && c1 === "." && c2 === ".")) {
 			return c3 === "" || c3 === " " || c3 === "\t" || c3 === "\n" || c3 === "\r";
 		}
 		return false;
+	}
+
+	/**
+	 * Whether the byte order mark at the current position is framing. YAML 1.2
+	 * §5.2 allows one where a document starts: at a line start ahead of the
+	 * document's first content, or ahead of a marker line. Anywhere else the
+	 * character is content, and dropping it would change a value.
+	 */
+	function isFramingByteOrderMark(): boolean {
+		if (pos > 0 && !isNewline(text[pos - 1] ?? "")) return false;
+		return inDocumentPrefix || isDocumentMarkerAhead(1);
 	}
 
 	/**
@@ -230,67 +269,18 @@ export function createScanner(source: string): YamlScanner {
 		// YAML 1.2 §6.1: Tabs are not allowed as indentation characters.
 		// Detect tabs in leading whitespace (before lineIndent is locked).
 		if (!lineIndentLocked && peek() === "\t") {
-			if (flowDepth === 0) {
-				// Lookahead: is the rest of the line whitespace-only? (blank/separator line)
-				let lookPos = pos;
-				while (lookPos < text.length && (text[lookPos] === " " || text[lookPos] === "\t")) {
-					lookPos++;
-				}
-				const nextCh = lookPos < text.length ? text[lookPos] : undefined;
-				// Change 2: tab-only blank line → emit whitespace
-				// Guard: if we just emitted an empty block scalar (e.g. "foo: |\n\t\n"),
-				// the tab line could be intended as block scalar content with tab
-				// indentation, which is invalid. Do not exempt it.
-				if (!afterEmptyBlockScalar && (nextCh === undefined || nextCh === "\n" || nextCh === "\r")) {
-					while (pos < text.length && isWhitespace(peek())) {
-						advance();
-					}
-					return makeToken("whitespace", text.slice(start, pos), start, sLine, sCol);
-				}
-				// Change 3: tab before flow-opening indicator → emit whitespace
-				if (nextCh === "{" || nextCh === "[") {
-					while (pos < text.length && isWhitespace(peek())) {
-						advance();
-					}
-					return makeToken("whitespace", text.slice(start, pos), start, sLine, sCol);
-				}
-				// If no block structures are active, the tab cannot be serving as
-				// block indentation — treat as separation whitespace (e.g. plain
-				// scalar continuation, YAML 1.2 §6.2).
-				if (blockStarted.size === 0) {
-					while (pos < text.length && isWhitespace(peek())) {
-						advance();
-					}
-					return makeToken("whitespace", text.slice(start, pos), start, sLine, sCol);
-				}
-				// Default: tab as block indentation → error
-				while (pos < text.length && isWhitespace(peek())) {
-					advance();
-				}
-				return makeToken("error", text.slice(start, pos), start, sLine, sCol);
-			}
-			// flowDepth > 0: tabs are allowed in specific cases inside flow
-			// collections. Check what follows the whitespace run.
-			{
-				let lookPos = pos;
-				while (lookPos < text.length && (text[lookPos] === " " || text[lookPos] === "\t")) {
-					lookPos++;
-				}
-				const nextCh = lookPos < text.length ? text[lookPos] : "";
-				// Tabs before closing indicators, newlines, or EOF are valid
-				// separation space. Tabs before content are invalid (YAML 1.2 §6.1).
-				if (nextCh === "]" || nextCh === "}" || nextCh === "\n" || nextCh === "\r" || nextCh === "") {
-					while (pos < text.length && isWhitespace(peek())) {
-						advance();
-					}
-					return makeToken("whitespace", text.slice(start, pos), start, sLine, sCol);
-				}
-			}
-			// Default: tab before content in flow context → error
 			while (pos < text.length && isWhitespace(peek())) {
 				advance();
 			}
-			return makeToken("error", text.slice(start, pos), start, sLine, sCol);
+			const next = peek();
+			// A tab separates in a flow collection, where the composer holds each
+			// line to the spaces it needs, on a blank line, in front of a comment and
+			// where no block collection is open. Right behind a block scalar with
+			// more of the document below, none of the last three is let through.
+			const separates =
+				flowDepth > 0 ||
+				(!tabsEndBlockScalar && (next === "" || next === "#" || isNewline(next) || blockStarted.size === 0));
+			return makeToken(separates ? "whitespace" : "error", text.slice(start, pos), start, sLine, sCol);
 		}
 		while (pos < text.length && isWhitespace(peek())) {
 			advance();
@@ -300,14 +290,15 @@ export function createScanner(source: string): YamlScanner {
 		// may be invalid indentation (YAML 1.2 §6.1). We only flag an error
 		// when the number of leading spaces matches an existing block scope
 		// in blockStarted — meaning the tab is extending indentation at a
-		// known block level. Blank/separator lines (next char is newline/EOF)
-		// are exempt like Change 2.
+		// known block level. Blank lines and comments are exempt.
 		if (!lineIndentLocked && flowDepth === 0 && sCol === 0) {
 			const ws = text.slice(start, pos);
 			const tabIdx = ws.indexOf("\t");
 			if (tabIdx > 0) {
 				const nextCh = pos < text.length ? text[pos] : undefined;
-				if (nextCh !== undefined && nextCh !== "\n" && nextCh !== "\r") {
+				// The line stands where the body of a block scalar was due, short of its column.
+				if (tabsEndBlockScalar) return makeToken("error", ws, start, sLine, sCol);
+				if (nextCh !== undefined && nextCh !== "#" && !isNewline(nextCh)) {
 					// Check if the number of spaces before the tab aligns with
 					// an existing block scope — if so, the tab is trying to be
 					// indentation at that level.
@@ -346,6 +337,7 @@ export function createScanner(source: string): YamlScanner {
 		const kind = marker === "---" ? "document-start" : "document-end";
 		// Reset block tracking so the next document gets fresh block-start tokens.
 		blockStarted.clear();
+		inDocumentPrefix = kind === "document-end";
 		return makeToken(kind, marker, start, sLine, sCol);
 	}
 
@@ -386,6 +378,7 @@ export function createScanner(source: string): YamlScanner {
 			end--;
 		}
 
+		afterPlainScalar = true;
 		const value = text.slice(start, end);
 		return makeToken("scalar", value, start, sLine, sCol);
 	}
@@ -584,13 +577,6 @@ export function createScanner(source: string): YamlScanner {
 				if (col === 0 && isDocumentMarkerAhead()) {
 					return makeToken("error", text.slice(start, pos), start, sLine, sCol);
 				}
-				// Change 5b: tab after bare newline in double-quoted scalar is forbidden
-				// when the scalar is nested (sCol > 0), since the tab would be acting
-				// as indentation. At column 0, tabs are just leading whitespace.
-				if (sCol > 0 && peek() === "\t") {
-					advance(); // consume the tab so it's included in the error span
-					return makeToken("error", text.slice(start, pos), start, sLine, sCol);
-				}
 			} else {
 				value += ch;
 				advance();
@@ -599,6 +585,71 @@ export function createScanner(source: string): YamlScanner {
 
 		// Unterminated string
 		return makeToken("error", text.slice(start, pos), start, sLine, sCol);
+	}
+
+	/** The first line break at or after `from` when only spaces and tabs come before it, or the end of the text; else -1. */
+	function blankLineEnd(from: number): number {
+		let end = from;
+		while (end < text.length && (text[end] === " " || text[end] === "\t")) end++;
+		return end >= text.length || text[end] === "\n" || text[end] === "\r" ? end : -1;
+	}
+
+	/**
+	 * Whether the line of tabs at `from`, which stands at the column of the
+	 * collection, is the body of a block scalar. It is unless deeper text
+	 * follows, which has to be the body and cannot start after such a line.
+	 */
+	function isTabBody(from: number, parentIndent: number): boolean {
+		if (parentIndent <= 0) return false;
+		let lineStart = from;
+		let end = blankLineEnd(from);
+		if (end === -1) return false;
+		while (end !== -1 && end < text.length) {
+			lineStart = end + (text[end] === "\r" && text[end + 1] === "\n" ? 2 : 1);
+			end = blankLineEnd(lineStart);
+		}
+		if (end !== -1) return true;
+		let spaces = 0;
+		while (text[lineStart + spaces] === " ") spaces++;
+		return spaces <= parentIndent;
+	}
+
+	/**
+	 * Whether the document ends behind the line at `from`: only blank lines and
+	 * comments come before a marker or the end of the text. A line of tabs is
+	 * one of those there (YAML 1.2.2 productions 78 and 211).
+	 */
+	function documentEndsAt(from: number): boolean {
+		let at = from;
+		while (at < text.length) {
+			if (/^(?:---|\.\.\.)(?:[ \t\r\n]|$)/.test(text.slice(at, at + 4))) return true;
+			while (text[at] === " " || text[at] === "\t") at++;
+			if (text[at] === "#") {
+				while (at < text.length && !isNewline(charAt(at))) at++;
+			}
+			if (at < text.length && !isNewline(charAt(at))) return false;
+			at += text[at] === "\r" && text[at + 1] === "\n" ? 2 : 1;
+		}
+		return true;
+	}
+
+	/** The column of the collection a scalar stands in, and -1 for the root of a document. */
+	function scalarParentColumn(): number {
+		if (blockIndicator === undefined) return -1;
+		const { offset, column } = blockIndicator;
+		blockIndicator.parentColumn ??= text[offset] === ":" ? keyColumn(text, offset) : column;
+		return blockIndicator.parentColumn;
+	}
+
+	/**
+	 * Whether the text here, the first on its line, goes on with the plain scalar
+	 * of an earlier line. An indicator that could not start a plain scalar can
+	 * stand inside one (YAML 1.2 §7.3.3), so `a: x` and `  | y` is `x | y`.
+	 */
+	function continuesPlainScalar(): boolean {
+		if (lineIndentLocked) return false;
+		if (peek() === ":" && (isPlainScalarBreak(peek(1)) || isWhitespace(peek(1)))) return false;
+		return flowDepth > 0 ? !isFlowIndicator(peek()) : col > scalarParentColumn();
 	}
 
 	function scanBlockScalar(): YamlToken {
@@ -610,25 +661,20 @@ export function createScanner(source: string): YamlScanner {
 		const isFolded = indicator === ">";
 		advance();
 
-		// Parse header: optional chomping and/or indentation indicator
+		// The header holds a chomping indicator and an indentation digit, at most
+		// one of each, in either order (YAML 1.2.2 production 162).
 		let chomp: "clip" | "strip" | "keep" = "clip";
 		let explicitIndent = 0;
-
-		// Parse header characters
-		for (let hc = 0; hc < 2 && pos < text.length && !isNewline(peek()); hc++) {
+		for (;;) {
 			const ch = peek();
-			if (ch === "-") {
-				chomp = "strip";
-				advance();
-			} else if (ch === "+") {
-				chomp = "keep";
-				advance();
-			} else if (ch >= "1" && ch <= "9") {
+			if ((ch === "-" || ch === "+") && chomp === "clip") {
+				chomp = ch === "-" ? "strip" : "keep";
+			} else if (ch >= "1" && ch <= "9" && explicitIndent === 0) {
 				explicitIndent = Number.parseInt(ch, 10);
-				advance();
 			} else {
 				break;
 			}
+			advance();
 		}
 
 		// After indicator + modifiers, only whitespace, a comment (preceded by
@@ -664,71 +710,16 @@ export function createScanner(source: string): YamlScanner {
 			}
 		}
 
-		// Determine content indentation.
-		// When an explicit indentation indicator is present (e.g., |2), the digit
-		// specifies the number of additional indentation spaces relative to the
-		// current block context level n (YAML 1.2 §8.1.1.1). Content lines must
-		// have at least n+m absolute leading spaces. We compute n by scanning
-		// backward to find the indentation context of the block scalar.
-		let contentIndent = explicitIndent;
+		// Determine content indentation, relative to the parent's column n
+		// (YAML 1.2 §8.1.1.1): an indentation indicator m (e.g. `|2`) puts it at
+		// n+m, and without one the first line with content does. That line has to
+		// be deeper than n; one that is not ends the scalar, which then has no body
+		// but the blank lines above. A line of only tabs at n is a body by itself.
+		const parentIndent = scalarParentColumn();
+		let contentIndent = Math.max(parentIndent, 0) + explicitIndent;
 		let foundContent = explicitIndent > 0;
-		if (explicitIndent > 0) {
-			// Determine n (parent context indentation) by looking backward from
-			// the block scalar indicator to find the preceding structure:
-			// - If preceded by ":" on same line, n = key's column indentation
-			// - If preceded by "-" on same line, n = column of "-"
-			// - If on its own line (preceded by newline/tag/anchor), n = max
-			//   active indent in blockStarted (the parent block's indent level)
-			let parentIndent = lineIndent;
-			let scanBack = start - 1;
-			// Skip whitespace before the indicator
-			while (scanBack >= 0 && (text[scanBack] === " " || text[scanBack] === "\t")) {
-				scanBack--;
-			}
-			if (scanBack >= 0 && text[scanBack] === ":") {
-				// Mapping value on same line — find the key's indentation
-				let lineStart = scanBack;
-				while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
-					lineStart--;
-				}
-				let spaces = 0;
-				while (lineStart + spaces < text.length && text[lineStart + spaces] === " ") {
-					spaces++;
-				}
-				// If the first non-space char is "-" followed by space (compact
-				// sequence notation), the key starts after "- "
-				if (lineStart + spaces < text.length && text[lineStart + spaces] === "-") {
-					const afterDash = lineStart + spaces + 1;
-					if (afterDash < text.length && (text[afterDash] === " " || text[afterDash] === "\t")) {
-						parentIndent = spaces + 2;
-					} else {
-						parentIndent = spaces;
-					}
-				} else {
-					parentIndent = spaces;
-				}
-			} else if (scanBack >= 0 && text[scanBack] === "-") {
-				// Direct sequence entry value on same line — n = column of "-".
-				// The `-` of a `---` marker is no entry: its content is the root's.
-				let lineStart = scanBack;
-				while (lineStart > 0 && text[lineStart - 1] !== "\n" && text[lineStart - 1] !== "\r") {
-					lineStart--;
-				}
-				parentIndent = isDocumentStartDash(text, scanBack) ? 0 : scanBack - lineStart;
-			} else {
-				// Block scalar is on its own line (e.g., after a tag or anchor
-				// on a preceding line). The parent context indent is the highest
-				// active block indent level from blockStarted.
-				let maxBlockIndent = 0;
-				for (const key of blockStarted.keys()) {
-					if (key > maxBlockIndent) maxBlockIndent = key;
-				}
-				parentIndent = maxBlockIndent;
-			}
-			contentIndent = parentIndent + explicitIndent;
-			foundContent = true;
-		}
-		if (contentIndent === 0) {
+		let onlyTabs = false;
+		if (!foundContent) {
 			// Auto-detect from first non-empty line
 			let scanAhead = pos;
 			while (scanAhead < text.length) {
@@ -762,47 +753,37 @@ export function createScanner(source: string): YamlScanner {
 					continue;
 				}
 				contentIndent = spaces;
-				foundContent = true;
+				onlyTabs = spaces === parentIndent && isTabBody(scanAhead, parentIndent);
+				foundContent = spaces > parentIndent || onlyTabs;
 				break;
 			}
 		}
 
-		if (!foundContent || (contentIndent === 0 && blockStarted.size > 0)) {
-			// No content lines found, or zero-indent content inside a block structure
-			// (zero-indent content is only valid at document level, not inside mappings/sequences)
+		if (!foundContent) {
+			tabsEndBlockScalar = !documentEndsAt(pos);
 			if (chomp === "keep") {
-				// Count and consume all trailing empty/whitespace-only lines for keep chomp
+				// Each blank line is one line break of the value. The line after them is
+				// not consumed, its indentation included.
 				let count = 0;
-				while (pos < text.length) {
-					// Skip whitespace on this line
-					while (pos < text.length && (text[pos] === " " || text[pos] === "\t")) {
-						pos++;
-						col++;
-					}
-					if (pos >= text.length) {
+				let ahead = pos;
+				while (ahead < text.length) {
+					while (text[ahead] === " ") ahead++;
+					if (ahead >= text.length) {
 						// Whitespace-only content at EOF counts as one empty line
 						if (count === 0) count = 1;
+						col += ahead - pos;
+						pos = ahead;
 						break;
 					}
-					if (text[pos] === "\n") {
-						count++;
-						pos++;
-						line++;
-						col = 0;
-					} else if (text[pos] === "\r") {
-						count++;
-						pos++;
-						if (pos < text.length && text[pos] === "\n") pos++;
-						line++;
-						col = 0;
-					} else {
-						break;
-					}
+					if (text[ahead] !== "\n" && text[ahead] !== "\r") break;
+					ahead += text[ahead] === "\r" && text[ahead + 1] === "\n" ? 2 : 1;
+					count++;
+					pos = ahead;
+					line++;
+					col = 0;
 				}
-				const value = "\n".repeat(count);
-				return makeToken("scalar", value, start, sLine, sCol, pos - start);
+				return makeToken("scalar", "\n".repeat(count), start, sLine, sCol, pos - start);
 			}
-			afterEmptyBlockScalar = true;
 			return makeToken("scalar", "", start, sLine, sCol, pos - start);
 		}
 
@@ -864,7 +845,9 @@ export function createScanner(source: string): YamlScanner {
 			}
 
 			// If indentation is less than content indent, we're done
-			if (spaces < contentIndent) {
+			if (spaces < contentIndent || (onlyTabs && blankLineEnd(pos) === -1)) {
+				// A line of tabs here is short of the body and is no entry of the collection either.
+				if (text[pos] === "\t") tabsEndBlockScalar = !documentEndsAt(lineStart);
 				// Rewind to start of this line
 				pos = lineStart;
 				col = 0; // approximate
@@ -901,43 +884,7 @@ export function createScanner(source: string): YamlScanner {
 		// Build the scalar value
 		let value: string;
 		if (isFolded) {
-			// Folded (YAML 1.2 §8.1.3): adjacent non-empty lines at base indent
-			// fold to space. "More indented" lines (extra leading whitespace/tabs)
-			// preserve their newlines. Empty lines are always preserved as newlines.
-			let result = "";
-			let prevMoreIndented = false;
-			let hadContent = false;
-			for (let i = 0; i < lines.length; i++) {
-				const ln = lines[i] ?? "";
-				const isMoreIndented = ln.length > 0 && (ln[0] === " " || ln[0] === "\t");
-				if (ln === "") {
-					// Empty line — preserved as newline
-					result += "\n";
-				} else if (!hadContent) {
-					// First content line
-					result += ln;
-					prevMoreIndented = isMoreIndented;
-					hadContent = true;
-				} else {
-					const lastChar = result[result.length - 1];
-					if (lastChar === "\n") {
-						// After empty line(s): if transition involves more-indented,
-						// add extra newline for the preserved line break
-						if (isMoreIndented || prevMoreIndented) {
-							result += `\n${ln}`;
-						} else {
-							result += ln;
-						}
-					} else if (isMoreIndented || prevMoreIndented) {
-						// Transition to/from more-indented: preserve newline
-						result += `\n${ln}`;
-					} else {
-						// Normal folding: adjacent base-indent lines fold to space
-						result += ` ${ln}`;
-					}
-					prevMoreIndented = isMoreIndented;
-				}
-			}
+			let result = foldBlockLines(lines);
 			// Apply chomping
 			if (chomp === "strip") {
 				// no trailing newline
@@ -967,7 +914,7 @@ export function createScanner(source: string): YamlScanner {
 			}
 		}
 
-		return makeToken("scalar", value, start, sLine, sCol, pos - start);
+		return { ...makeToken("scalar", value, start, sLine, sCol, pos - start), contentIndent };
 	}
 
 	function scanAnchor(): YamlToken {
@@ -1108,13 +1055,13 @@ export function createScanner(source: string): YamlScanner {
 
 		const ch = peek();
 
-		// BOM (YAML 1.2 §5.2). Consumed WITHOUT `advance()`: the mark is
+		// A framing BOM (YAML 1.2 §5.2). Consumed WITHOUT `advance()`: the mark is
 		// invisible, so it must not occupy a column — otherwise the first
 		// line's content lexes one column deeper than every line that follows
 		// and the composer opens a second collection at that indent.
 		// The token still spans its real offset so node offsets stay indices
 		// into the original text.
-		if (ch === "\uFEFF") {
+		if (ch === "\uFEFF" && isFramingByteOrderMark()) {
 			const start = pos;
 			pos++;
 			return makeToken("byte-order-mark", "\uFEFF", start, line, col);
@@ -1130,8 +1077,10 @@ export function createScanner(source: string): YamlScanner {
 			return scanWhitespace();
 		}
 
-		// Clear the empty block scalar flag once we reach non-whitespace content.
-		afterEmptyBlockScalar = false;
+		// Past the lines that could have been meant as a block scalar's body.
+		tabsEndBlockScalar = false;
+		const prevWasPlain = afterPlainScalar;
+		afterPlainScalar = false;
 
 		// Comment: YAML 1.2 §6.6 requires # to be preceded by whitespace
 		// (or be at the start of a line) to be a valid comment indicator.
@@ -1154,6 +1103,7 @@ export function createScanner(source: string): YamlScanner {
 			}
 			// Falls through to plain scalar scanner
 		}
+		inDocumentPrefix = false;
 
 		// Document markers (only at column 0)
 		if (col === 0 && ch === "-" && peek(1) === "-" && peek(2) === "-") {
@@ -1165,28 +1115,17 @@ export function createScanner(source: string): YamlScanner {
 			if (marker) return marker;
 		}
 
+		if (prevWasPlain && continuesPlainScalar()) return { ...scanPlainScalar(), continuation: true };
+
 		// Directive (only at column 0 outside flow context)
 		if (ch === "%" && col === 0 && flowDepth === 0) {
 			return scanDirective();
 		}
 
-		// Block scalar indicators
+		// Block scalar indicators: a wrong header is refused there, since no
+		// plain scalar starts with one.
 		if ((ch === "|" || ch === ">") && flowDepth === 0) {
-			// Check if this is truly a block scalar indicator:
-			// must be followed by newline, whitespace, chomping/indent, # or EOF
-			const next = peek(1);
-			if (
-				next === "" ||
-				isNewline(next) ||
-				isWhitespace(next) ||
-				next === "-" ||
-				next === "+" ||
-				// Includes 0 so |0 enters scanBlockScalar where the header parser rejects it
-				(next >= "0" && next <= "9") ||
-				next === "#"
-			) {
-				return scanBlockScalar();
-			}
+			return scanBlockScalar();
 		}
 
 		// Flow indicators
@@ -1259,42 +1198,13 @@ export function createScanner(source: string): YamlScanner {
 		}
 
 		// Explicit map key
-		if (ch === "?" && (isWhitespace(peek(1)) || isNewline(peek(1)) || peek(1) === "")) {
+		if (ch === "?" && (isPlainScalarBreak(peek(1)) || isWhitespace(peek(1)))) {
 			lockLineIndent();
 			const indent = lineIndent;
 			const start = pos;
 			const sLine = line;
 			const sCol = col;
 			advance();
-			// Change 4: tab in separation space before content after ? is forbidden.
-			// After ?, any content at a tab-based position would use the tab as
-			// effective indentation for the key content.
-			if (flowDepth === 0) {
-				let lk = pos;
-				let hasTab = false;
-				let firstTabPos = -1;
-				while (lk < text.length && (text[lk] === " " || text[lk] === "\t")) {
-					if (text[lk] === "\t" && !hasTab) {
-						hasTab = true;
-						firstTabPos = lk;
-					}
-					lk++;
-				}
-				if (hasTab && lk < text.length && text[lk] !== "\n" && text[lk] !== "\r") {
-					// Tab before any non-whitespace content after ? is an error
-					while (pos < firstTabPos) advance();
-					const tabStart = pos;
-					const tabLine = line;
-					const tabCol = col;
-					advance();
-					ensureBlockMap(indent, start, sLine, sCol);
-					pending.push(makeToken("block-map-key", "?", start, sLine, sCol));
-					pending.push(makeToken("error", "\t", tabStart, tabLine, tabCol));
-					const first = pending.shift();
-					if (first !== undefined) return first;
-					return makeToken("block-map-key", "?", start, sLine, sCol);
-				}
-			}
 			ensureBlockMap(indent, start, sLine, sCol);
 			if (pending.length > 0) {
 				// block-map-start was pushed, push the key indicator after it
@@ -1313,46 +1223,6 @@ export function createScanner(source: string): YamlScanner {
 			const sLine = line;
 			const sCol = col;
 			advance();
-			// Change 4: tab in separation space before nested block structure is forbidden.
-			// YAML 1.2 allows tabs in separation space for scalar values, but when
-			// the content after tab-containing separation is a block indicator or
-			// mapping key, the tab effectively acts as indentation.
-			{
-				let lk = pos;
-				let hasTab = false;
-				let firstTabPos = -1;
-				while (lk < text.length && (text[lk] === " " || text[lk] === "\t")) {
-					if (text[lk] === "\t" && !hasTab) {
-						hasTab = true;
-						firstTabPos = lk;
-					}
-					lk++;
-				}
-				if (hasTab && lk < text.length) {
-					const nc = text[lk];
-					// Check if next content is a block indicator
-					const afterNc = lk + 1 < text.length ? text[lk + 1] : "";
-					const isBlockIndicator =
-						(nc === "-" &&
-							(afterNc === " " || afterNc === "\t" || afterNc === "\n" || afterNc === "\r" || afterNc === "")) ||
-						(nc === "?" &&
-							(afterNc === " " || afterNc === "\t" || afterNc === "\n" || afterNc === "\r" || afterNc === ""));
-					if (isBlockIndicator) {
-						// Advance to the tab position and emit error
-						while (pos < firstTabPos) advance();
-						const tabStart = pos;
-						const tabLine = line;
-						const tabCol = col;
-						advance();
-						ensureBlockSeq(indent, start, sLine, sCol);
-						pending.push(makeToken("block-seq-entry", "-", start, sLine, sCol));
-						pending.push(makeToken("error", "\t", tabStart, tabLine, tabCol));
-						const first = pending.shift();
-						if (first !== undefined) return first;
-						return makeToken("block-seq-entry", "-", start, sLine, sCol);
-					}
-				}
-			}
 			ensureBlockSeq(indent, start, sLine, sCol);
 			if (pending.length > 0) {
 				// block-seq-start was pushed, push the entry after it
@@ -1382,41 +1252,6 @@ export function createScanner(source: string): YamlScanner {
 			const sLine = line;
 			const sCol = col;
 			advance();
-			// Change 4: tab in separation space before nested block structure is forbidden.
-			if (flowDepth === 0) {
-				let lk = pos;
-				let hasTab = false;
-				let firstTabPos = -1;
-				while (lk < text.length && (text[lk] === " " || text[lk] === "\t")) {
-					if (text[lk] === "\t" && !hasTab) {
-						hasTab = true;
-						firstTabPos = lk;
-					}
-					lk++;
-				}
-				if (hasTab && lk < text.length) {
-					const nc = text[lk];
-					const afterNc = lk + 1 < text.length ? text[lk + 1] : "";
-					const isBlockIndicator =
-						(nc === "-" &&
-							(afterNc === " " || afterNc === "\t" || afterNc === "\n" || afterNc === "\r" || afterNc === "")) ||
-						(nc === "?" &&
-							(afterNc === " " || afterNc === "\t" || afterNc === "\n" || afterNc === "\r" || afterNc === ""));
-					if (isBlockIndicator) {
-						while (pos < firstTabPos) advance();
-						const tabStart = pos;
-						const tabLine = line;
-						const tabCol = col;
-						advance();
-						ensureBlockMap(indent, start, sLine, sCol);
-						pending.push(makeToken("block-map-value", ":", start, sLine, sCol));
-						pending.push(makeToken("error", "\t", tabStart, tabLine, tabCol));
-						const first = pending.shift();
-						if (first !== undefined) return first;
-						return makeToken("block-map-value", ":", start, sLine, sCol);
-					}
-				}
-			}
 			ensureBlockMap(indent, start, sLine, sCol);
 			if (pending.length > 0) {
 				// block-map-start was pushed, push the value indicator after it
@@ -1470,6 +1305,13 @@ export function createScanner(source: string): YamlScanner {
 		getTokenColumn(): number {
 			return state.currentToken === null ? 0 : state.currentToken.column;
 		},
+
+		getTokenContentIndent(): number | undefined {
+			return state.currentToken?.contentIndent;
+		},
+		isTokenContinuation(): boolean {
+			return state.currentToken?.continuation === true;
+		},
 		getPosition(): number {
 			return pos;
 		},
@@ -1494,9 +1336,12 @@ export function createScanner(source: string): YamlScanner {
 			flowDepth = 0;
 			blockStarted.clear();
 			pending.length = 0;
-			afterEmptyBlockScalar = false;
+			blockIndicator = undefined;
+			tabsEndBlockScalar = false;
+			afterPlainScalar = false;
 			afterQuotedScalar = false;
 			afterFlowCollectionEnd = false;
+			inDocumentPrefix = pos === 0;
 			state.currentToken = null;
 		},
 	};
@@ -1517,6 +1362,7 @@ export function lexAll(text: string): ReadonlyArray<YamlToken> {
 	const tokens: YamlToken[] = [];
 	let kind = scanner.scan();
 	while (kind !== null) {
+		const contentIndent = scanner.getTokenContentIndent();
 		tokens.push({
 			kind,
 			value: scanner.getTokenValue(),
@@ -1524,6 +1370,8 @@ export function lexAll(text: string): ReadonlyArray<YamlToken> {
 			length: scanner.getTokenLength(),
 			line: scanner.getTokenLine(),
 			column: scanner.getTokenColumn(),
+			...(contentIndent === undefined ? {} : { contentIndent }),
+			...(scanner.isTokenContinuation() ? { continuation: true } : {}),
 		});
 		kind = scanner.scan();
 	}

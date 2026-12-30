@@ -81,8 +81,12 @@ export const READS_OWN_BUILD = [
 	"@effected/source",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/telemetry",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/toml",
 	// Its schema-entry test walks the built ./schema graph: the workerd entry must reach `effect` alone.
 	"@effected/workspaces",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/yaml",
 ] as const;
 
 /** The projects with a test that reads another package's built output, and the packages it reads. */
@@ -101,6 +105,10 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/plugin": ["@effected/engine"],
 	// The built-package test's consumer installs the build of telemetry, semver's one kit dependency.
 	"@effected/semver": ["@effected/telemetry"],
+	// The built-package test's consumer installs the builds of source and telemetry, toml's two kit dependencies.
+	"@effected/toml": ["@effected/source", "@effected/telemetry"],
+	// The built-package test's consumer installs the builds of source and telemetry, yaml's two kit dependencies.
+	"@effected/yaml": ["@effected/source", "@effected/telemetry"],
 };
 
 /**

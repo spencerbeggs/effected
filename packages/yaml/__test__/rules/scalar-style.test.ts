@@ -28,7 +28,7 @@ testRule(builtin("quoted-strings"), [
 	{
 		name: "a swap that would change the value ships no fix",
 		// The content contains a double quote: swapping single→double cannot
-		// preserve the value, so the diagnostic has no fix and fix() is a
+		// preserve the value, so the diagnostic has no fix and fixResult() is a
 		// no-op for it.
 		input: `a: 'say "hi"'\n`,
 		expected: [{ line: 0, character: 3 }],

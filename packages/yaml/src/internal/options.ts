@@ -1,9 +1,9 @@
-// Internal option shapes consumed by the engine. The public facade owns the
-// `Schema.Class` option types (`YamlParseOptions`, `YamlStringifyOptions`,
-// `YamlFormattingOptions`); the engine takes these plain records so it never
-// imports the facade. Defaults are applied where consumed (`?? default`).
+// Internal option shapes consumed by the engine. The public modules own the
+// `Schema.Class` option types (`Yaml.ParseOptions`, `Yaml.StringifyOptions`,
+// `YamlFormat.FormatOptions`); the engine takes these plain records so it never
+// imports a public module. Defaults are applied where consumed (`?? default`).
 
-import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle } from "../YamlNode.js";
+import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle, YamlMap } from "./node.js";
 
 /** Parse options as consumed by the composer. All fields optional. */
 export interface ParseOptionsInput {
@@ -32,6 +32,8 @@ export interface StringifyOptionsInput {
 	readonly defaultCollectionStyle?: CollectionStyle | undefined;
 	/** Sort mapping keys alphabetically. Default `false`. */
 	readonly sortKeys?: boolean | undefined;
+	/** The mappings `sortKeys` is for: all of them, unless given. */
+	readonly sorts?: ((map: YamlMap) => boolean) | undefined;
 	/** Indent block sequences one level under a mapping key. Default `false`. */
 	readonly indentSequences?: boolean | undefined;
 	/**

@@ -4,9 +4,9 @@
 // comments-spacing.
 
 import * as Schema from "effect/Schema";
-import { YamlEdit } from "../../YamlEdit.js";
-import type { YamlRule } from "../../YamlLintRule.js";
-import { YamlLintDiagnostic, YamlLintSeverity } from "../../YamlLintRule.js";
+import { YamlEdit } from "../edit.js";
+import type { Rule } from "../lintRule.js";
+import { Diagnostic, Severity } from "../lintRule.js";
 import { insideComposedScalar, laterLineInWindow, positiveIntegerOption } from "./util.js";
 
 /**
@@ -15,7 +15,7 @@ import { insideComposedScalar, laterLineInWindow, positiveIntegerOption } from "
  * the fix emit `-item`, a plain scalar, not a sequence entry.
  */
 export const hyphenSpacingOptions = Schema.Struct({
-	severity: Schema.optionalKey(YamlLintSeverity),
+	severity: Schema.optionalKey(Severity),
 	maxSpacesAfter: Schema.optionalKey(positiveIntegerOption),
 });
 
@@ -24,14 +24,14 @@ interface HyphenSpacingOptions {
 }
 
 /** Spacing after the block-sequence `-` indicator. */
-export const hyphenSpacing: YamlRule = {
+export const hyphenSpacing: Rule = {
 	id: "hyphen-spacing",
 	check: (ctx, options) => {
 		const opts = (options ?? {}) as HyphenSpacingOptions;
 		// Clamped so a hand-built options object cannot bypass the schema and
 		// delete the separation space.
 		const maxAfter = Math.max(1, opts.maxSpacesAfter ?? 1);
-		const out: Array<YamlLintDiagnostic> = [];
+		const out: Array<Diagnostic> = [];
 		for (const token of ctx.tokens) {
 			if (token.kind !== "block-seq-entry") continue;
 			// The lexer can mint a hyphen the composer reads as scalar content:
@@ -57,7 +57,7 @@ export const hyphenSpacing: YamlRule = {
 				const newColumn = token.character + token.length + maxAfter;
 				const safe = !laterLineInWindow(ctx, token.line, token.character, newColumn, oldColumn);
 				out.push(
-					new YamlLintDiagnostic({
+					new Diagnostic({
 						rule: "hyphen-spacing",
 						severity: "error",
 						message: `Too many spaces after "-" (${after} > ${maxAfter})`,

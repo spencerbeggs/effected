@@ -1,5 +1,5 @@
 // Character-level text diffing shared by the formatter and modifier: turns
-// (original, modified) into minimal raw edit records. The facade
+// (original, modified) into minimal raw edit records. `YamlFormat`
 // materializes public `YamlEdit` instances from these.
 
 /** A raw text-edit record: replace `[offset, offset + length)` with `content`. */
@@ -89,4 +89,18 @@ export function computeEdits(original: string, modified: string): ReadonlyArray<
 			content: modified.substring(modStart, modEnd),
 		},
 	];
+}
+
+/** `edits` in the order of the text, with one edit for those that touch: two of them at one offset have no order. */
+export function joinTouching(edits: ReadonlyArray<RawEdit>): ReadonlyArray<RawEdit> {
+	const joined: RawEdit[] = [];
+	for (const edit of edits) {
+		const last = joined.at(-1);
+		if (last === undefined || last.offset + last.length !== edit.offset) joined.push(edit);
+		else {
+			const { offset, length, content } = last;
+			joined[joined.length - 1] = { offset, length: length + edit.length, content: content + edit.content };
+		}
+	}
+	return joined;
 }
