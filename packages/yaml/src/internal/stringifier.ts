@@ -940,49 +940,16 @@ function normalizeNodeTags(node: YamlNode, tagMap: Map<string, string>): YamlNod
  * Used when forceDefaultStyles is true to produce canonical output.
  */
 export function stripNodeComments(node: YamlNode): YamlNode {
-	if (node instanceof YamlScalar) {
-		return new YamlScalar({
-			value: node.value,
-			style: node.style,
-			...(node.tag !== undefined ? { tag: node.tag } : {}),
-			...(node.anchor !== undefined ? { anchor: node.anchor } : {}),
-			...(node.chomp !== undefined ? { chomp: node.chomp } : {}),
-			...(node.blockIndent !== undefined ? { blockIndent: node.blockIndent } : {}),
-			...(node.raw !== undefined ? { raw: node.raw } : {}),
-			...(node.sourceMultiline !== undefined ? { sourceMultiline: node.sourceMultiline } : {}),
-			offset: node.offset,
-			length: node.length,
-		});
-	}
-	if (node instanceof YamlMap) {
-		return new YamlMap({
-			items: node.items.map(
-				(pair) =>
-					new YamlPair({
-						key: stripNodeComments(pair.key),
-						value: pair.value ? stripNodeComments(pair.value) : null,
-					}),
-			),
-			style: node.style,
-			...(node.tag !== undefined ? { tag: node.tag } : {}),
-			...(node.anchor !== undefined ? { anchor: node.anchor } : {}),
-			...(node.sourceMultiline !== undefined ? { sourceMultiline: node.sourceMultiline } : {}),
-			offset: node.offset,
-			length: node.length,
-		});
-	}
-	if (node instanceof YamlSeq) {
-		return new YamlSeq({
-			items: node.items.map(stripNodeComments),
-			style: node.style,
-			...(node.tag !== undefined ? { tag: node.tag } : {}),
-			...(node.anchor !== undefined ? { anchor: node.anchor } : {}),
-			...(node.sourceMultiline !== undefined ? { sourceMultiline: node.sourceMultiline } : {}),
-			offset: node.offset,
-			length: node.length,
-		});
-	}
-	return node;
+	if (node instanceof YamlAlias) return node;
+	const { commentBefore: _before, comment: _behind, spaceBefore: _space, ...others } = node;
+	if (others._tag === "YamlScalar") return new YamlScalar(others);
+	const { commentAfter: _after, ...bare } = others;
+	if (bare._tag === "YamlSeq") return new YamlSeq({ ...bare, items: bare.items.map(stripNodeComments) });
+	const items = bare.items.map(
+		({ key, value }) =>
+			new YamlPair({ key: stripNodeComments(key), value: value === null ? null : stripNodeComments(value) }),
+	);
+	return new YamlMap({ ...bare, items });
 }
 
 // ---------------------------------------------------------------------------
