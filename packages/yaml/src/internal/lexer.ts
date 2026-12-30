@@ -1261,35 +1261,6 @@ export function createScanner(source: string): YamlScanner {
 			const sLine = line;
 			const sCol = col;
 			advance();
-			// Change 4: tab in separation space before content after ? is forbidden.
-			// After ?, any content at a tab-based position would use the tab as
-			// effective indentation for the key content.
-			if (flowDepth === 0) {
-				let lk = pos;
-				let hasTab = false;
-				let firstTabPos = -1;
-				while (lk < text.length && (text[lk] === " " || text[lk] === "\t")) {
-					if (text[lk] === "\t" && !hasTab) {
-						hasTab = true;
-						firstTabPos = lk;
-					}
-					lk++;
-				}
-				if (hasTab && lk < text.length && text[lk] !== "\n" && text[lk] !== "\r") {
-					// Tab before any non-whitespace content after ? is an error
-					while (pos < firstTabPos) advance();
-					const tabStart = pos;
-					const tabLine = line;
-					const tabCol = col;
-					advance();
-					ensureBlockMap(indent, start, sLine, sCol);
-					pending.push(makeToken("block-map-key", "?", start, sLine, sCol));
-					pending.push(makeToken("error", "\t", tabStart, tabLine, tabCol));
-					const first = pending.shift();
-					if (first !== undefined) return first;
-					return makeToken("block-map-key", "?", start, sLine, sCol);
-				}
-			}
 			ensureBlockMap(indent, start, sLine, sCol);
 			if (pending.length > 0) {
 				// block-map-start was pushed, push the key indicator after it

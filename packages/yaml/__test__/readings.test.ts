@@ -239,6 +239,37 @@ describe("a quoted key of several lines behind a question mark", () => {
 	});
 });
 
+describe("a tab behind an indicator", () => {
+	it("separates the indicator from a flow node or a block scalar", () => {
+		reads([
+			["? \t1\n", { 1: null }],
+			["?\t1\n", { 1: null }],
+			[": \t[a]\n", { "": ["a"] }],
+			["a: 1\n: \tb\n", { a: 1, "": "b" }],
+			["? \t\"a\"\n:\t'b'\n", { a: "b" }],
+			["? a\n: \t|\n  b\n", { a: "b\n" }],
+			["? a\n: \t&x b\nc: *x\n", { a: "b", c: "b" }],
+			["? a\n: \t# c\n  b\n", { a: "b" }],
+			["- \t1\n", [1]],
+		]);
+	});
+
+	it("cannot indent a collection on the line of the indicator", () => {
+		refused([
+			"? \t- 1\n",
+			"? \ta: 1\n",
+			"? \t? a\n",
+			"? \t[a]: 1\n",
+			"? a\n: \tb: c\n",
+			"? a\n: \t&x b: c\n",
+			"? a\n: \t'b' : c\n",
+			"? a\n: \t- b\n",
+			": \t: a\n",
+			"- \t- 1\n",
+		]);
+	});
+});
+
 describe("an entry with an empty key", () => {
 	it("may follow a value that is a list or a mapping", () => {
 		reads([

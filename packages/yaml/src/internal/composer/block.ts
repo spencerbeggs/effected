@@ -377,15 +377,13 @@ export function flattenBlockMapChildren(
 					});
 				}
 				endEntryBeforeExplicitKey();
+				validateNoTabBeforeCollection(child, children, i, state);
 				pendingExplicitKeyCol = qCol;
 				emptyExplicitKeyOffset = child.offset + child.length;
 				continue;
 			}
 			if (child.source === ":") {
-				// Y79Y/009: a value-sep `:` on a continuation line followed by a
-				// tab and same-line content is invalid — tabs cannot serve as the
-				// indent for the upcoming key/value content (YAML 1.2 §6.1).
-				validateNoTabAfterContinuationValueSep(child, children, i, state);
+				validateNoTabBeforeCollection(child, children, i, state);
 				validateOneValueSepOnLine(items, child, state);
 				// Flush pending tag/anchor as empty scalar before value-sep.
 				if (properties.waiting) pushNode(makeEmptyScalar(properties.take(), child.offset, state));
@@ -1370,40 +1368,32 @@ function contentEnd(text: string, node: YamlNode): number {
 }
 
 /**
- * Y79Y/009: when a `:` value-sep is at the start of a line (continuation
- * line, not on the same line as a key) and is immediately followed by a
- * tab and same-line content, the tab is being used as block indentation
- * for the upcoming content — invalid per YAML 1.2 §6.1.
+ * A block collection on the line of the `?` or `:` it belongs to is indented
+ * from it, by spaces only (YAML 1.2.2 production 185). A tab there may stand
+ * in front of a flow node, a block scalar or a comment, which it separates.
  */
-function validateNoTabAfterContinuationValueSep(
-	colonChild: CstNode,
+function validateNoTabBeforeCollection(
+	indicator: CstNode,
 	children: readonly CstNode[],
 	idx: number,
 	state: ComposerState,
 ): void {
-	// Only when `:` is the first non-whitespace on its line — this covers
-	// both column 0 (Y79Y/009) and nested mappings where the value indicator
-	// sits at the start of a continuation line at any indent.
-	if (hasNonWhitespaceBeforeOnLine(state.text, colonChild.offset)) return;
-	// Find the next non-whitespace child on the same line.
-	let sawTab = false;
+	const { text } = state;
+	let from = indicator.offset + indicator.length;
+	while (text[from] === " ") from++;
+	if (text[from] !== "\t") return;
 	for (let j = idx + 1; j < children.length; j++) {
-		const c = children[j];
-		if (!c) continue;
-		if (c.type === "newline") return;
-		if (c.type === "whitespace") {
-			if (c.source.includes("\t")) sawTab = true;
-			continue;
-		}
-		// Found a non-whitespace child — only flag if a tab was seen between.
-		if (sawTab && sameLine(state.text, colonChild.offset, c.offset)) {
-			state.errors.push({
-				code: "TabIndentation",
-				message: "Tab character cannot be used as indentation after a value indicator",
-				offset: colonChild.offset,
-				length: colonChild.length,
-			});
-		}
+		const child = children[j];
+		if (child === undefined || child.type === "newline" || child.type === "comment") return;
+		const opens = child.type === "whitespace" && (child.source === "?" || child.source === ":");
+		if (!opens && child.type !== "block-map" && child.type !== "block-seq") continue;
+		if (!sameLine(text, from, child.offset)) return;
+		state.errors.push({
+			code: "TabIndentation",
+			message: "Tab character cannot be used as indentation after a key or value indicator",
+			offset: from,
+			length: 1,
+		});
 		return;
 	}
 }
