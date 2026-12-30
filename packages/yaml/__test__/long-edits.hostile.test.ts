@@ -1,0 +1,50 @@
+// @module-tag hostile
+// How writing a long run of changed lines grows with the run. Formatting and a lint fix make one edit per line, and
+// applying an edit must not cost the length of the text.
+
+import { assert, describe, it } from "@effect/vitest";
+import { Growth } from "@effected/testing";
+import * as YamlEdit from "../src/YamlEdit.js";
+import * as YamlFormat from "../src/YamlFormat.js";
+import * as YamlLint from "../src/YamlLint.js";
+
+describe("a long run of changed lines", () => {
+	const linear = (run: (text: string) => unknown, build: (lines: number) => string): void => {
+		Growth.assertOrder(
+			(lines) => {
+				const text = build(lines);
+				return () => run(text);
+			},
+			{ from: 16_000, order: 1 },
+		);
+	};
+
+	it("is formatted in linear time where it is above an entry", () => {
+		linear(YamlFormat.formatToString, (lines) => `a:\n${"    # c\n".repeat(lines)}  b: 1\n`);
+	});
+
+	it("is formatted in linear time where it is below a list that is indented deeper", () => {
+		linear(YamlFormat.formatToString, (lines) => `a:\n    - b\n${"  # c\n".repeat(lines)}c: 1\n`);
+	});
+
+	it("is fixed by the linter in linear time", () => {
+		linear(
+			(text) => YamlLint.fixResult(text, YamlLint.builtins, YamlLint.defaultConfig),
+			(lines) => `a: 1\n${"   \n".repeat(lines)}b: 1\n`,
+		);
+	});
+
+	it("is applied in linear time", () => {
+		Growth.assertOrder(
+			(count) => {
+				const text = "ab".repeat(count);
+				const edits = Array.from({ length: count }, (_, i) =>
+					YamlEdit.YamlEdit.make({ offset: i * 2, length: 1, content: "xyz" }),
+				);
+				assert.strictEqual(YamlEdit.applyAll(text, edits), "xyzb".repeat(count));
+				return () => YamlEdit.applyAll(text, edits);
+			},
+			{ from: 16_000, order: 1 },
+		);
+	});
+});
