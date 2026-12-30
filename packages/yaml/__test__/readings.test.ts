@@ -712,6 +712,26 @@ describe("a comment below the last entry of a mapping", () => {
 	});
 });
 
+describe("an empty key with a property that opens a mapping on the line of an indicator", () => {
+	// The entry opens at the property, so a line deeper than that is the value's.
+	it("takes a value on the lines below it", () => {
+		reads([
+			["- &x :\n    !t b\n", [{ "": "b" }]],
+			["- &x : b\n    c\n", [{ "": "b c" }]],
+			['- &x : "b\n    c"\n', [{ "": "b c" }]],
+			["- &x : [b,\n    c]\n", [{ "": ["b", "c"] }]],
+			["- &x !!null : b\n   c\n", [{ "": "b c" }]],
+			["- !t :\n   &e\n", [{ "": null }]],
+			["? a\n: &x : b\n    c\n", { a: { "": "b c" } }],
+		]);
+		assert.isTrue(Result.isSuccess(YamlDocument.parseResult("? &x : b\n    c\n: 1\n")));
+	});
+
+	it("refuses a line that is not deeper than the property", () => {
+		refused(["- &x : b\n  c\n", '- &x : "b\n  c"\n', "- &x : [b,\n  c]\n"]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([

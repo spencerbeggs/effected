@@ -298,7 +298,9 @@ export function flattenBlockMapChildren(
 
 	function pushNode(node: YamlNode) {
 		const explicit = !afterValueSep && explicitKeyOffset >= 0;
-		if (!afterValueSep && !explicit && node.length > 0) entryColumn = openingColumn(state.text, node.offset, node);
+		if (!afterValueSep && !explicit && (node.length > 0 || hasMeta(node))) {
+			entryColumn = openingColumn(state.text, node.offset, node);
+		}
 		// The entry before it is complete, so this would be the next key, and a
 		// block mapping is a key only behind a `?`.
 		if (

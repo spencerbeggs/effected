@@ -143,14 +143,16 @@ const createBuilder = (seed: number) => {
 	const mapping = (depth: number, column: number): Built => {
 		const value: Record<string, unknown> = {};
 		let text = "";
-		const emptyKeyAt = chance(0.2) ? 1 : -1;
+		const emptyKeyAt = chance(0.3) ? pick([0, 1]) : -1;
 		for (const i of pick([[0], [0, 1], [0, 1, 2]])) {
 			const key = i === emptyKeyAt ? "" : `k${keys++}`;
 			const [rest, item] = node(depth, column, ":");
 			const [first, name] = key === "" ? ["", ""] : chance(0.3) ? lines([key, pick(FURTHER)], column) : [key, key];
 			const explicit = name !== key || (key !== "" && chance(0.15));
 			text += (i > 0 ? between(text) : "") + indent(column);
-			text += explicit ? `? ${first}${comment()}\n${indent(column)}:${rest}` : `${key}:${rest}`;
+			// White space ends a property, so one in front of an empty key stands off the colon.
+			const own = chance(0.15) ? `${pick(["&", "!"])}p${keys++} ` : "";
+			text += explicit ? `? ${own}${first}${comment()}\n${indent(column)}:${rest}` : `${own}${key}:${rest}`;
 			value[name as string] = item;
 		}
 		return [text, value];
