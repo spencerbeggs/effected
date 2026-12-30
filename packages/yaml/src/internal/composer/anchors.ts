@@ -8,27 +8,29 @@ import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "../node.js";
 import type { ComposerState, NodeMeta } from "./state.js";
 
 /**
- * Check if a pending anchor is being applied to an alias node (invalid in YAML 1.2 §3.2.2).
- * Aliases represent references to existing anchored nodes and cannot have their own anchors.
+ * An alias refers to a node, and has no properties of its own (YAML 1.2.2 §7.1).
  *
- * Uses `DuplicateAnchor` error code as a pragmatic reuse — semantically this is
- * "anchor on alias" rather than "same anchor name defined twice", but adding a
- * dedicated `AnchorOnAlias` code would be a public API change. The error message
- * distinguishes the two cases for consumers inspecting the message text.
+ * Uses `DuplicateAnchor` for an anchor as a pragmatic reuse — semantically this
+ * is "anchor on alias" rather than "same anchor name defined twice", but adding
+ * a dedicated `AnchorOnAlias` code would be a public API change. The error
+ * message distinguishes the two cases for consumers inspecting the message text.
  */
-export function checkAnchorOnAlias(pendingMeta: NodeMeta, cst: CstNode, state: ComposerState): void {
-	if (pendingMeta.anchor !== undefined) {
-		state.errors.push({
-			code: "DuplicateAnchor",
-			message: `Anchor &${pendingMeta.anchor} cannot be applied to alias *${getAliasName(cst, state.text)}`,
-			offset: cst.offset,
-			length: cst.length,
-		});
+function refuseProperties(name: string, properties: NodeMeta, cst: CstNode, state: ComposerState): void {
+	const { offset, length } = cst;
+	if (properties.anchor !== undefined) {
+		const message = `Anchor &${properties.anchor} cannot be applied to alias *${name}`;
+		state.errors.push({ code: "DuplicateAnchor", message, offset, length });
+	}
+	if (properties.tag !== undefined) {
+		const message = `Tag ${properties.tag} cannot be applied to alias *${name}`;
+		state.errors.push({ code: "UnexpectedToken", message, offset, length });
 	}
 }
 
-export function makeAlias(cst: CstNode, state: ComposerState): YamlAlias {
+/** Build the alias of `cst`. `properties` are the ones in front of it, all refused. */
+export function makeAlias(cst: CstNode, state: ComposerState, properties: NodeMeta): YamlAlias {
 	const name = getAliasName(cst, state.text);
+	refuseProperties(name, properties, cst, state);
 
 	// Check existence first — an undefined alias is a more specific error
 	// than a count exceeded error.

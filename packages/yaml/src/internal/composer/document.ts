@@ -15,7 +15,7 @@ import type { YamlNode } from "../node.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import type { ParseOptionsInput } from "../options.js";
 import type { RawDirective, RawYamlDocument } from "../raw-document.js";
-import { checkAnchorOnAlias, makeAlias } from "./anchors.js";
+import { makeAlias } from "./anchors.js";
 import {
 	composeBlockMap,
 	composeBlockSeq,
@@ -542,8 +542,7 @@ export function composeDocument(
 		}
 
 		if (child.type === "alias") {
-			checkAnchorOnAlias(properties.take(), child, state);
-			contents = makeAlias(child, state);
+			contents = makeAlias(child, state, properties.take());
 			i++;
 			continue;
 		}

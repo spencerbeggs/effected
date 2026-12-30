@@ -127,6 +127,24 @@ describe("two anchors or two tags on one node", () => {
 	});
 });
 
+describe("a tag on an alias", () => {
+	it("is refused, as an anchor is", () => {
+		refused([
+			"[&a 1, !!str *a]\n",
+			"- &a 1\n- !!str *a\n",
+			"a: &a 1\nb: !!str *a\n",
+			"a: &a 1\nb: !!str\n  *a\n",
+			"a: &a 1\n!!str *a : 2\n",
+			"{a: &a 1, ! *a : 2}\n",
+			"a: &a 1\nb: !t &b *a\n",
+		]);
+	});
+
+	it("belongs to the mapping where the alias is the first key on the next line", () => {
+		reads([["a: &a 1\nb: !!map\n  *a : 2\n", { a: 1, b: { "1": 2 } }]]);
+	});
+});
+
 describe("an anchor or a tag behind the value of a document", () => {
 	it("is refused", () => {
 		refused(['"a" &x\n', '"a"\n!!str\n', "b\nc #\n&u\n", "|\n a\n&x\n", '"a" &x\n---\nb\n', "&x\n'a' &y !!str\n"]);

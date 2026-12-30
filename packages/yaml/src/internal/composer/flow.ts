@@ -6,7 +6,7 @@
 import type { CstNode } from "../cst.js";
 import type { CollectionStyle, YamlNode, YamlPair } from "../node.js";
 import { YamlMap, YamlSeq } from "../node.js";
-import { checkAnchorOnAlias, makeAlias, registerAnchor } from "./anchors.js";
+import { makeAlias, registerAnchor } from "./anchors.js";
 import type { SemanticItem } from "./block.js";
 import { buildPairs, checkDuplicateKeys, checkMultilineImplicitKeys } from "./block.js";
 import type { CommentFields } from "./comments.js";
@@ -376,8 +376,7 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 			continue;
 		}
 		if (child.type === "alias") {
-			checkAnchorOnAlias(properties.take(), child, state);
-			const alias = makeAlias(child, state);
+			const alias = makeAlias(child, state, properties.take());
 			items.push({ kind: "node", node: alias });
 			continue;
 		}

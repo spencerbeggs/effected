@@ -9,7 +9,7 @@ import type { CstNode } from "../cst.js";
 import type { CollectionStyle, ScalarStyle, YamlNode } from "../node.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import { isBlank } from "../white-space.js";
-import { checkAnchorOnAlias, makeAlias, registerAnchor } from "./anchors.js";
+import { makeAlias, registerAnchor } from "./anchors.js";
 import type { CommentFields, EscapedComment } from "./comments.js";
 import {
 	blankAboveIsKeepChompContent,
@@ -673,13 +673,11 @@ export function flattenBlockMapChildren(
 			const nextAlias = findNextContentInList(children, i + 1);
 			if (nextAlias?.node.type === "block-map") {
 				const { map: mapMeta, key: keyMeta } = properties.takeForMapping();
-				checkAnchorOnAlias(keyMeta, child, state);
-				pushNode(composeBlockMap(nextAlias.node, state, makeAlias(child, state), mapMeta));
+				pushNode(composeBlockMap(nextAlias.node, state, makeAlias(child, state, keyMeta), mapMeta));
 				i = nextAlias.idx;
 				continue;
 			}
-			checkAnchorOnAlias(properties.take(), child, state);
-			pushNode(makeAlias(child, state));
+			pushNode(makeAlias(child, state, properties.take()));
 			continue;
 		}
 		if (child.type === "block-map") {
@@ -1689,8 +1687,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			continue;
 		}
 		if (child.type === "alias") {
-			checkAnchorOnAlias(properties.take(), child, state);
-			const alias = makeAlias(child, state);
+			const alias = makeAlias(child, state, properties.take());
 			sawEntry = false;
 			items.push(alias);
 			continue;
