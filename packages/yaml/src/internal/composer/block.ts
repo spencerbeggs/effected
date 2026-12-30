@@ -34,9 +34,8 @@ import {
 	hasValueSepAfterInList,
 	hasValueSepThroughPlainScalars,
 	makeEmptyScalar,
+	makePlainScalar,
 	makeScalar,
-	resolveScalar,
-	shouldPreserveRaw,
 } from "./scalars.js";
 import type { ComposerState, NodeMeta } from "./state.js";
 import {
@@ -590,16 +589,7 @@ export function flattenBlockMapChildren(
 				}
 				if (explicitKeyCol >= 0) {
 					const { value: keyValue, nextIdx: keyNextIdx } = collectMultilineKey(children, i, state.text, explicitKeyCol);
-					const keyMeta = combinedPending();
-					const resolved = resolveScalar(keyValue, "plain", keyMeta.tag, state);
-					const scalar = new YamlScalar({
-						value: resolved,
-						style: "plain" as ScalarStyle,
-						offset: child.offset,
-						length: child.length,
-						...propertyProps(keyMeta),
-					});
-					if (keyMeta.anchor) registerAnchor(scalar, keyMeta.anchor, state, child.offset);
+					const scalar = makePlainScalar(keyValue, child.offset, child.length, state, combinedPending());
 					resetAllMeta();
 					pushNode(scalar, child.offset);
 					i = keyNextIdx - 1;
@@ -677,21 +667,11 @@ export function flattenBlockMapChildren(
 					minContCol,
 					minContCol !== undefined ? state.text : undefined,
 				);
-				const plainMeta = combinedPending();
-				const resolved = resolveScalar(value, "plain", plainMeta.tag, state);
-				const needsRaw = typeof resolved !== "string" && resolved !== undefined && shouldPreserveRaw(value, resolved);
-				const scalar = new YamlScalar({
-					value: resolved,
-					style: "plain" as ScalarStyle,
-					offset: child.offset,
-					// Span the whole folded scalar, not just the first fragment,
-					// so findAtOffset covers continuation lines and the
-					// sourceMultiline decoration pass sees the real extent.
-					length: partsCount > 1 ? endOffset - child.offset : child.length,
-					...propertyProps(plainMeta),
-					...(needsRaw ? { raw: value } : {}),
-				});
-				if (plainMeta.anchor) registerAnchor(scalar, plainMeta.anchor, state, child.offset);
+				// Span the whole folded scalar, not just the first fragment,
+				// so findAtOffset covers continuation lines and the
+				// sourceMultiline decoration pass sees the real extent.
+				const length = partsCount > 1 ? endOffset - child.offset : child.length;
+				const scalar = makePlainScalar(value, child.offset, length, state, combinedPending());
 				resetAllMeta();
 				pushNode(scalar, child.offset);
 				// After a truly MULTILINE plain scalar in value position (partsCount > 1
@@ -1907,17 +1887,8 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 					endOffset,
 				} = collectMultilinePlainScalar(children, ci, undefined, state.text);
 				if (partsCount > 1) {
-					const resolved = resolveScalar(merged, "plain", pendingMeta.tag, state);
-					const scalar = new YamlScalar({
-						value: resolved,
-						style: "plain" as ScalarStyle,
-						offset: child.offset,
-						// Span the whole folded scalar — see the value-position
-						// site above.
-						length: endOffset - child.offset,
-						...propertyProps(pendingMeta),
-					});
-					if (pendingMeta.anchor) registerAnchor(scalar, pendingMeta.anchor, state, child.offset);
+					// Span the whole folded scalar, as in the value position above.
+					const scalar = makePlainScalar(merged, child.offset, endOffset - child.offset, state, pendingMeta);
 					pendingMeta = {};
 					sawEntry = false;
 					items.push(scalar);

@@ -1005,6 +1005,27 @@ export function makeScalar(cst: CstNode, state: ComposerState, meta?: NodeMeta):
 	return scalar;
 }
 
+/** Build a plain scalar from `source`, its text folded to one line, and register its anchor. */
+export function makePlainScalar(
+	source: string,
+	offset: number,
+	length: number,
+	state: ComposerState,
+	meta: NodeMeta,
+): YamlScalar {
+	const value = resolveScalar(source, "plain", meta.tag, state);
+	const scalar = new YamlScalar({
+		value,
+		style: "plain" as ScalarStyle,
+		offset,
+		length,
+		...propertyProps(meta),
+		...(shouldPreserveRaw(source, value) ? { raw: source } : {}),
+	});
+	if (meta.anchor) registerAnchor(scalar, meta.anchor, state, offset);
+	return scalar;
+}
+
 /**
  * Build the empty scalar that pending properties with no content stand for
  * (`a: !!null`, `- &x`), and register its anchor. Per the span ruling it is
@@ -1041,7 +1062,7 @@ export function makeEmptyScalar(
  * variants like `.INF` or `.NaN` should normalize on round-trip rather than
  * preserve.
  */
-export function shouldPreserveRaw(rawValue: string, value: unknown): boolean {
+function shouldPreserveRaw(rawValue: string, value: unknown): boolean {
 	if (typeof value === "number") {
 		if (Number.isNaN(value) || !Number.isFinite(value)) return false;
 		return rawValue !== String(value);

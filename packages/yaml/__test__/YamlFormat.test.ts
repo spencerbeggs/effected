@@ -25,6 +25,13 @@ describe("YamlFormat", () => {
 			assert.strictEqual(once, twice);
 		});
 
+		it("keeps the spelling of a number that is an explicit key without a value", () => {
+			for (const key of ["1.10", "0x1f", "0o17", "1e3", ".5", "&a 1.10", "!!float 1.10"]) {
+				assert.strictEqual(YamlFormat.formatToString(`? ${key}\nb: 1\n`), `${key}:\nb: 1\n`);
+				assert.strictEqual(YamlFormat.formatToString(`? ${key}\n: 2\nb: 1\n`), `${key}: 2\nb: 1\n`);
+			}
+		});
+
 		it("preserves a leading document comment by default", () => {
 			// The stringifier only ever re-emits the document-level leading
 			// comment (verified against v3: per-node/per-pair comments are
