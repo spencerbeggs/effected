@@ -766,6 +766,10 @@ function findExistingTarget(
 	return undefined;
 }
 
+/** Whether a removal at `path`, along which {@link modifyDocument} has found every parent, removes nothing. */
+const isAbsent = (contents: YamlNode | null, path: Path): boolean =>
+	contents === null || (path.length > 0 && findExistingTarget(contents, path) === undefined);
+
 /**
  * Render the replacement text for a region-confined splice, or `undefined`
  * to fall back. A string keeps the target's quote style when that style can
@@ -1048,12 +1052,18 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * Compute the edits that insert, replace, or remove a value at `path`,
  * synchronously — the primitive {@link YamlFormat.modify} is defined in
  * terms of, so a synchronous host can call it without an Effect runtime.
- * Passing `value === undefined` removes the target key/element with the
- * comment above it, except that a document's first key or element leaves
- * the comment above it in place, as the document's header; a missing
- * insertion target appends after the last pair/element. Fails with
- * {@link YamlFormat.YamlModificationError} on a fatal parse error or a structural
- * navigation mismatch.
+ * A missing insertion target appends after the last pair/element. Fails
+ * with {@link YamlFormat.YamlModificationError} on a fatal parse error or a
+ * structural navigation mismatch.
+ *
+ * **Passing `value === undefined` removes the target key/element** with the
+ * comment above it. The comment above the first key or element of the
+ * document is never deleted, also where no blank line stands between them:
+ * nothing in the text tells the header of a file from a comment about its
+ * first key. (`sortKeys` deletes nothing, so there such a comment moves with
+ * its key.) Removing a key or an element that is not there makes no edits,
+ * whatever the options, so the text stays as it is to the byte; a path that
+ * leads through a missing key fails as for any other value.
  *
  * **A segment finds a key by the name `Yaml.parse` gives it.** `"90"` and the
  * number `90` both find `90: 1` and `"90": 1`, `"31"` finds `0x1F: 1`, and
@@ -1229,6 +1239,8 @@ export function modifyResult(
 		if (error === undefined) throw defect;
 		return fail(error.diagnostics);
 	}
+	// The removal found nothing: a document written again would only be respaced.
+	if (value === undefined && isAbsent(doc.contents, path)) return Result.succeed([]);
 	return Result.succeed(
 		computeEdits(text, lineEndsOf(text)(withSourceBom(text, formatted))).map((e) => YamlEdit.YamlEdit.make(e)),
 	);

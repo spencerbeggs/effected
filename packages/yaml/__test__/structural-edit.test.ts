@@ -237,3 +237,35 @@ describe("a segment of a path finds a key by the name Yaml.parse gives it", () =
 		assert.strictEqual(edit("- a\n- b\n", ["1"], "c"), "- a\n- c\n");
 	});
 });
+
+describe("removing what is not there makes no edits", () => {
+	const ABSENT: ReadonlyArray<readonly [text: string, path: YamlEdit.Path]> = [
+		["a:   1 # c\nb:\n    - x\n", ["zz"]],
+		["a:   1\r\nb: 2\n", ["zz"]],
+		["a:\n    b:   1\n", ["a", "zz"]],
+		["{  a: 1  }", ["zz"]],
+		["{  }", ["zz"]],
+		["-   a\n-   b\n", [2]],
+		["x: [a,  b]\n", ["x", "7"]],
+		["k: 1\nk:   2\n", ["K"]],
+		["", []],
+		["---   \n# c\n", []],
+	];
+	for (const [text, path] of ABSENT) {
+		it(`${JSON.stringify(path)} in ${JSON.stringify(text)}`, () => {
+			for (const options of [undefined, Yaml.StringifyOptions.make({ sortKeys: true, finalNewline: false })]) {
+				assert.deepStrictEqual(Result.getOrThrow(YamlFormat.modifyResult(text, path, undefined, options)), []);
+				assert.strictEqual(edit(text, path, undefined, options), text);
+			}
+		});
+	}
+
+	it("but a path that leads through nothing still fails", () => {
+		const codeOf = (text: string, path: YamlEdit.Path) =>
+			Result.getOrThrow(Result.flip(YamlFormat.modifyResult(text, path, undefined))).diagnostics[0]?.code;
+		assert.strictEqual(codeOf("a:   1\n", ["zz", "b"]), "PathNotFound");
+		assert.strictEqual(codeOf("a:   1\n", ["a", "b"]), "NotNavigable");
+		assert.strictEqual(codeOf("- a\n", [3, "b"]), "InvalidIndex");
+		assert.strictEqual(codeOf("", ["a"]), "EmptyDocument");
+	});
+});

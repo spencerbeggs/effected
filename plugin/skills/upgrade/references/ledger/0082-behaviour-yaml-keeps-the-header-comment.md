@@ -14,5 +14,5 @@ exclude: ["*.md"]
 - This holds for `modify`, `modifyResult`, `modifyToString` and `modifyToStringResult`, for LF and CRLF files, and for `PnpmWorkspaceFile.write` of `@effected/pnpm`, which edits through them. It holds when the entry was the only one: the text becomes the header and `{}` or `[]`.
 - The comment above any other key, a nested first key included, still goes with its entry.
 - Remove a workaround that cuts the header off before the edit and puts it back after: the text would carry it twice.
-- A comment about the first key alone stays too, since nothing in the text tells it from a header. Delete it by hand, or with `YamlEdit.applyAll`, where it must go.
+- The rule is that no edit deletes a comment above the first key or item, with a blank line between them or without one: nothing in the text tells a comment about that key from a header. Where such a comment must go, delete it by hand or with `YamlEdit.applyAll`. A sort with `sortKeys` deletes nothing, so there a comment directly above the first key moves with it.
 - The search finds each edit. Look at the ones whose value can be `undefined`.

@@ -43,6 +43,22 @@ describe("removing the first entry of a document keeps the header comment", () =
 	});
 });
 
+// One rule: no edit deletes a comment that stands above the first key, since nothing tells it from a header. A sort
+// deletes nothing, so there it can go with its key.
+describe("a comment directly above the first key", () => {
+	const text = "# about b\nb: 1\na: 2\n";
+
+	it("stays when the key is removed", () => {
+		assert.strictEqual(remove(text, ["b"]), "# about b\na: 2\n");
+	});
+
+	it("goes with the key when the keys are sorted, and a blank line below it makes it the header", () => {
+		const options = YamlFormat.FormatOptions.make({ sortKeys: true });
+		assert.strictEqual(YamlFormat.formatToString(text, undefined, options), "a: 2\n# about b\nb: 1\n");
+		assert.strictEqual(YamlFormat.formatToString("# h\n\nb: 1\na: 2\n", undefined, options), "# h\n\na: 2\nb: 1\n");
+	});
+});
+
 describe("a comment that is not the header goes with its entry", () => {
 	it("above a later key, above a nested first key and inside a flow mapping", () => {
 		assert.strictEqual(remove("# h\na: 1\n# own\nb: 2\n", ["b"]), "# h\na: 1\n");

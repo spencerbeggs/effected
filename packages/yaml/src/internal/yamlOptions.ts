@@ -111,9 +111,11 @@ export class StringifyOptions extends Schema.Class<StringifyOptions>("YamlString
 	 * `false`. A mapping keeps the order it has where another one would put an
 	 * alias above its anchor, or change which anchor it stands for.
 	 *
-	 * A comment moves with the entry below it. The header of the document stays
-	 * at the top: the first block of comments, where a blank line divides it
-	 * from what is below. So does the header of a mapping below its key. Above
+	 * A comment moves with the entry below it, also one directly above the first
+	 * key: a sort deletes nothing, so no comment has to stay behind to be kept,
+	 * as it does where `YamlFormat.modify` removes that key. The header of the
+	 * document stays at the top: the first block of comments, where a blank line
+	 * divides it from what is below. So does the header of a mapping below its key. Above
 	 * a flow collection the header is all that stands above the bracket.
 	 */
 	sortKeys: Schema.optionalKey(Schema.Boolean),

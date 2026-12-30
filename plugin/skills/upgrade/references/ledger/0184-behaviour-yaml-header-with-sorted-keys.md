@@ -20,7 +20,7 @@ exclude: ["*.md"]
 ---
 
 - With `sortKeys: true`, `YamlFormat.format` and `YamlDocument.stringify` keep the header of the document at its top. The header is the first block of comments, where a blank line divides it from what is below. It moved with the entry that stood below it: `# h`, an empty line, `b: 1` and `a: 2` came back with the header between `a` and `b`.
-- A comment directly above the first key, with no blank line between them, belongs to that key and moves with it, as it did. So does one below the header: of `# h`, an empty line, `# the b` and `b: 1`, the second comment stays with `b`.
+- A comment directly above the first key, with no blank line between them, belongs to that key and moves with it, as it did. Nothing is lost by that; removing the key with `YamlFormat.modify` would lose the comment, so there it stays. So does one below the header: of `# h`, an empty line, `# the b` and `b: 1`, the second comment stays with `b`.
 - The same holds below a `---` and below the line of a key, where the whole comment stayed at the top and stood above another entry than before.
 - Above a `{` at the root the header is all that stands above the bracket. It is written inside the bracket, above the entry that comes first, and no longer between two entries.
 - The search finds the code that uses the package. Update a snapshot of a sorted document with a comment above its first key. In a file that was sorted before, look for the header above the entry that was first then. To keep a comment at the top, put a blank line below it.
