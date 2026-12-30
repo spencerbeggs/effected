@@ -389,6 +389,7 @@ export function flattenBlockMapChildren(
 				// tab and same-line content is invalid — tabs cannot serve as the
 				// indent for the upcoming key/value content (YAML 1.2 §6.1).
 				validateNoTabAfterContinuationValueSep(child, children, i, state);
+				validateOneValueSepOnLine(items, child, state);
 				// Flush pending tag/anchor as empty scalar before value-sep.
 				if (properties.waiting) pushNode(makeEmptyScalar(properties.take(), child.offset, state));
 				items.push({ kind: "value-sep", offset: child.offset });
@@ -1336,6 +1337,23 @@ function validateQuotedScalarContinuationIndent(scalar: CstNode, state: Composer
 		}
 		i++;
 	}
+}
+
+/**
+ * The value on the line of an implicit key is a flow node or a scalar, never
+ * the key of another mapping (`a: [1]: 1`, `a: *b : 1`). The value of an
+ * explicit entry can be one, and there the parser gives it a node of its own.
+ */
+function validateOneValueSepOnLine(items: readonly SemanticItem[], valueSep: CstNode, state: ComposerState): void {
+	const before = items.at(-2);
+	if (items.at(-1)?.kind !== "node" || before?.kind !== "value-sep" || before.offset === undefined) return;
+	if (!sameLine(state.text, before.offset, valueSep.offset)) return;
+	state.errors.push({
+		code: "UnexpectedToken",
+		message: "A second value indicator on the line of an entry",
+		offset: valueSep.offset,
+		length: valueSep.length,
+	});
 }
 
 /**

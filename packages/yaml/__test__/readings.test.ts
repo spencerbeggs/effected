@@ -167,6 +167,10 @@ describe("a flow collection or an alias as the first key of a mapping", () => {
 			);
 		}
 	});
+
+	it("cannot open one on the line of a key", () => {
+		refused(["a: &x 1\nb: *x : 2\n", "a: [1]: 1\n", "a: {b: 1}: 1\n", "- a: [1]: 1\n"]);
+	});
 });
 
 describe("a tag on an alias", () => {
