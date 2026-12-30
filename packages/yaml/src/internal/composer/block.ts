@@ -1545,7 +1545,7 @@ function validateQuotedScalarContinuationIndent(scalar: CstNode, state: Composer
 			continue;
 		}
 		if (inLineStart) {
-			if (ch === " " || ch === "\t") {
+			if (ch === " " || ch === "\t" || ch === "\r") {
 				i++;
 				continue;
 			}
