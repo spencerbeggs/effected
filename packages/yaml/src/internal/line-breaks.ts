@@ -27,6 +27,43 @@ const BARE_CR = /\r(?!\n)/g;
 export const normalizeLineBreaks = (text: string): string =>
 	text.indexOf("\r") === -1 ? text : text.replace(BARE_CR, "\n");
 
+/** A text with `\n` as its only line break, and where its offsets are in the text it was made from. */
+export interface LfTwin {
+	readonly text: string;
+	/** The part of the twin a part of the source holds whole: a `\r\n` that the part cuts is not in it. */
+	readonly spanIn: (start: number, end: number) => { readonly start: number; readonly end: number };
+	/** The offset in the source of one in the twin: ahead of a `\r\n` where the twin has it ahead of the `\n`. */
+	readonly offsetIn: (offset: number) => number;
+}
+
+/**
+ * `text` with every line break as `\n`. Edits computed on the twin leave the
+ * breaks of the source as they are, except for those they write or remove.
+ */
+export function lfTwin(text: string): LfTwin {
+	const pairs = Array.from(text.matchAll(/\r\n/g), ({ index }) => index);
+	/** How many pairs start before `offset`, with the pair at `i` placed `i * shift` ahead of where it is. */
+	const pairsBefore = (offset: number, shift: 0 | 1): number => {
+		let low = 0;
+		let high = pairs.length;
+		while (low < high) {
+			const middle = (low + high) >>> 1;
+			if ((pairs[middle] as number) - middle * shift < offset) low = middle + 1;
+			else high = middle;
+		}
+		return low;
+	};
+	return {
+		text: normalizeLineBreaks(text).replaceAll("\r\n", "\n"),
+		spanIn: (start, end) => {
+			const before = pairsBefore(start, 0);
+			const cuts = before > 0 && pairs[before - 1] === start - 1;
+			return { start: start - before + (cuts ? 1 : 0), end: end - pairsBefore(end, 0) };
+		},
+		offsetIn: (offset) => offset + pairsBefore(offset, 1),
+	};
+}
+
 /**
  * The column of the block mapping that the key ending at `colonPos` belongs to:
  * where the key starts, or its anchor or tag. The key may stand behind any run

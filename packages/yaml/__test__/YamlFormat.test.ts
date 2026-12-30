@@ -235,6 +235,62 @@ describe("YamlFormat", () => {
 			});
 		});
 
+		describe("keeps the line ends of the text", () => {
+			const crlf = (text: string): string => text.replaceAll("\n", "\r\n");
+
+			it("in the part it formats, and in the rest", () => {
+				const text = "a:\r\n    x:   1\r\n    y: 2\r\nb:\r\n    z:   3\r\n    l:\r\n        - 1\r\n";
+				const offset = text.indexOf("b:");
+				assert.strictEqual(
+					YamlFormat.formatToString(text, { offset, length: text.length - offset }),
+					"a:\r\n    x:   1\r\n    y: 2\r\nb:\r\n  z: 3\r\n  l:\r\n  - 1\r\n",
+				);
+				assert.deepStrictEqual(YamlFormat.format("a: 1\r\nb: 2\r\n", { offset: 0, length: 12 }), []);
+			});
+
+			it("of a CRLF text at every range: it writes what it writes for the LF one", () => {
+				for (const text of [
+					"a:\n    - 1\n    - 2\nb:   1\n",
+					"# c\n\nk:\n   a:  |\n     x\n\n     y\n   b:  2\n  # d\n",
+					"-   { a: 1, # c\n b: 2 }\n-   c",
+				]) {
+					// Every offset of the LF text with its place in the CRLF one.
+					const places = Array.from({ length: text.length + 1 }, (_, at) => crlf(text.slice(0, at)).length);
+					for (const [offset, start] of places.entries()) {
+						for (let end = offset; end <= text.length; end++) {
+							const length = (places[end] as number) - start;
+							assert.strictEqual(
+								YamlFormat.formatToString(crlf(text), { offset: start, length }),
+								crlf(YamlFormat.formatToString(text, { offset, length: end - offset })),
+								JSON.stringify([text, offset, end]),
+							);
+						}
+					}
+				}
+			});
+
+			it("where the range starts or ends inside a line break, which it does not hold then", () => {
+				const text = "a:   1\r\nb:   2\r\nc:   3\r\n";
+				const range = { offset: text.indexOf("\nb"), length: text.indexOf("\nc") - text.indexOf("\nb") };
+				assert.strictEqual(YamlFormat.formatToString(text, range), "a:   1\r\nb: 2\r\nc:   3\r\n");
+			});
+
+			it("of a text with both kinds: a line it writes anew ends as most lines do", () => {
+				assert.strictEqual(
+					YamlFormat.formatToString("a:   1\nb:   2\r\nc:\r\n    - 1\r\nd:   1\n", { offset: 0, length: 28 }),
+					"a: 1\nb: 2\r\nc:\r\n- 1\r\nd:   1\n",
+				);
+				assert.strictEqual(
+					YamlFormat.formatToString("a:   # c\r\n\r\n\r\n\r\n   1\r\nb:   2\r\nc:   1\n", { offset: 0, length: 30 }),
+					"a: # c\r\n  1\r\nb: 2\r\nc:   1\n",
+				);
+			});
+
+			it("but a text without a range is written with LF", () => {
+				assert.strictEqual(YamlFormat.formatToString("a:   1\r\nb: 2\r\n"), "a: 1\nb: 2\n");
+			});
+		});
+
 		it("leaves out an edit that would lose a comment", () => {
 			for (const text of ["[  # c\n a\n]\n", "x\n  #  c\n...\n", "\n# c\n- 'q'"]) {
 				for (let offset = 0; offset <= text.length; offset++) {

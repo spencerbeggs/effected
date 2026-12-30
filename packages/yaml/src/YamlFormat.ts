@@ -81,13 +81,15 @@ import { EMPTY_DOCUMENT, composeAllDocuments, composeFirstDocumentCounted } from
 import { MAX_NESTING_DEPTH } from "./internal/composer/state.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
+import type { RawEdit } from "./internal/diff.js";
 import { computeEdits, joinTouching } from "./internal/diff.js";
 import type { Path, Segment } from "./internal/edit.js";
 import { Range } from "./internal/edit.js";
+import { lfTwin } from "./internal/line-breaks.js";
 import type { KeyName, ScalarStyle, YamlNode } from "./internal/node.js";
 import { YamlMap, YamlPair, YamlScalar, YamlSeq, entryIndex, keyNameIn, sequenceIndex } from "./internal/node.js";
 import { describeUnrepresentable, isPlainObject, isValidDate } from "./internal/object-form.js";
-import type { ComposedText, EditGroup } from "./internal/range-edits.js";
+import type { ComposedText, EditGroup, Span } from "./internal/range-edits.js";
 import { rangeEdits } from "./internal/range-edits.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import { requoteScalarText } from "./internal/requote.js";
@@ -927,6 +929,15 @@ function tryRegionalScalarEdit(
  * edit that would change the value or lose a comment without one outside the
  * range is left out, as for a comment that moves out of it or a part of the
  * lines of a block scalar.
+ * Entries that cannot move are looked for in at most eight rounds, each
+ * opening the ones the round before refused; after the eighth, what is still
+ * refused is left as it is. That bounds the work and is no limit on nesting: a
+ * collection the range cuts is formatted at any depth.
+ *
+ * **Line ends.** Without a range the text is written with `\n`: every CRLF of
+ * the source becomes one, also in a document that needs no other edit. With a
+ * range no line end outside of what is formatted changes, and a line the
+ * formatter writes anew ends with CRLF where most lines of the source do.
  *
  * Formatting preserves an existing scalar's own quote style by default —
  * `quoteStyle` governs only quotes the stringifier introduces. The opt-in
@@ -945,16 +956,33 @@ function tryRegionalScalarEdit(
  * @public
  */
 export function format(text: string, range?: RangeLike, options?: FormatOptions): ReadonlyArray<YamlEdit.YamlEdit> {
+	const within = resolveRange(range, options?.range);
+	if (within === undefined) {
+		const formatted = formatDocument(text, options);
+		const edits = formatted === undefined ? [] : computeEdits(text, withSourceBom(text, formatted));
+		return edits.map((edit) => YamlEdit.YamlEdit.make(edit));
+	}
+	// Every other line keeps its end, so the range is formatted in a text of one kind of line break.
+	const twin = lfTwin(text);
+	return formatSpan(twin.text, twin.spanIn(within.offset, within.offset + within.length), options).map((edit) => {
+		const offset = twin.offsetIn(edit.offset);
+		return YamlEdit.YamlEdit.make({
+			offset,
+			length: twin.offsetIn(edit.offset + edit.length) - offset,
+			content: withSourceLineEnds(text, edit.content),
+		});
+	});
+}
+
+/** The edits that format the part of `text` at `span`. */
+function formatSpan(text: string, span: Span, options: FormatOptions | undefined): ReadonlyArray<RawEdit> {
 	const formatted = formatDocument(text, options);
 	if (formatted === undefined) return [];
 
+	const { start, end } = span;
 	const edits = computeEdits(text, withSourceBom(text, formatted));
-	const within = resolveRange(range, options?.range);
-	if (within === undefined) return edits.map((edit) => YamlEdit.YamlEdit.make(edit));
-	const start = within.offset;
-	const end = start + within.length;
 	const inRange = edits.filter((edit) => edit.offset >= start && edit.offset + edit.length <= end);
-	if (inRange.length === edits.length) return inRange.map((edit) => YamlEdit.YamlEdit.make(edit));
+	if (inRange.length === edits.length) return edits;
 
 	// A mapping the range cuts keeps the order of its entries.
 	const holds = (map: YamlMap): boolean =>
@@ -963,8 +991,8 @@ export function format(text: string, range?: RangeLike, options?: FormatOptions)
 	const source = composedText(text);
 	const target = composedText(withSourceBom(text, aligned));
 	// What the range cuts can need an edit outside it: a comment taken from its place and not written at the new one.
-	const applied = (tried: ReadonlyArray<EditGroup>): ReadonlyArray<YamlEdit.YamlEdit> =>
-		joinTouching(tried.flatMap(({ edits }) => edits)).map((edit) => YamlEdit.YamlEdit.make(edit));
+	const applied = (tried: ReadonlyArray<EditGroup>): ReadonlyArray<RawEdit> =>
+		joinTouching(tried.flatMap(({ edits }) => edits));
 	const keeps = (tried: ReadonlyArray<EditGroup>): boolean =>
 		formatDocument(YamlEdit.applyAll(text, applied(tried)), options) === formatted;
 
@@ -972,7 +1000,7 @@ export function format(text: string, range?: RangeLike, options?: FormatOptions)
 	// are formatted without it then.
 	const opened = new Set<number>();
 	for (let round = 1; ; round++) {
-		const groups = rangeEdits(source, target, { start, end }, opened);
+		const groups = rangeEdits(source, target, span, opened);
 		const { kept, verdicts } = settleEdits(groups, keeps);
 		const refused = groups.flatMap(({ entry }, i) =>
 			entry !== undefined && verdicts[i] === "value-change" ? [entry] : [],
@@ -982,7 +1010,7 @@ export function format(text: string, range?: RangeLike, options?: FormatOptions)
 	}
 }
 
-/** How many levels of entries, one within the other, `format` opens to write a part of them. It bounds the work. */
+/** How many rounds of refused entries `format` opens to write a part of them. It bounds the work, not the nesting. */
 const MAX_OPENED = 8;
 
 const composedText = (text: string): ComposedText => ({
