@@ -347,8 +347,8 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 				if (hasValueSepThroughPlainScalars(children, i + 1)) {
 					// Plain scalar eventually followed by ":" (possibly through
 					// continuation plain scalars) — merge as multi-line key
-					const { value, nextIdx } = collectMultilineKey(children, i);
-					const scalar = makePlainScalar(value, child.offset, child.length, state, properties.take());
+					const { value, nextIdx, endOffset } = collectMultilineKey(children, i);
+					const scalar = makePlainScalar(value, child.offset, endOffset - child.offset, state, properties.take());
 					items.push({ kind: "node", node: scalar });
 					i = nextIdx - 1;
 					continue;
