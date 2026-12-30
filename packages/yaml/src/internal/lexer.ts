@@ -1165,23 +1165,10 @@ export function createScanner(source: string): YamlScanner {
 			return scanDirective();
 		}
 
-		// Block scalar indicators
+		// Block scalar indicators: a wrong header is refused there, since no
+		// plain scalar starts with one.
 		if ((ch === "|" || ch === ">") && flowDepth === 0) {
-			// Check if this is truly a block scalar indicator:
-			// must be followed by newline, whitespace, chomping/indent, # or EOF
-			const next = peek(1);
-			if (
-				next === "" ||
-				isNewline(next) ||
-				isWhitespace(next) ||
-				next === "-" ||
-				next === "+" ||
-				// Includes 0 so |0 enters scanBlockScalar where the header parser rejects it
-				(next >= "0" && next <= "9") ||
-				next === "#"
-			) {
-				return scanBlockScalar();
-			}
+			return scanBlockScalar();
 		}
 
 		// Flow indicators

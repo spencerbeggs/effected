@@ -239,6 +239,32 @@ describe("a quoted key of several lines behind a question mark", () => {
 	});
 });
 
+describe("the header of a block scalar", () => {
+	it("holds no text", () => {
+		refused([
+			"|x\n",
+			">x\n",
+			"a: |x\n",
+			"- >x\n",
+			"&k |x\n",
+			"? |x\n",
+			"|a: 1\n",
+			"a: |x\n  y\n",
+			"--- |x\n",
+			"a:\n  >x: 1\n",
+		]);
+	});
+
+	it("is not looked for inside a scalar", () => {
+		reads([
+			["a |x\n", "a |x"],
+			["a\n|x\n", "a |x"],
+			["a: b\n  >x\n", { a: "b >x" }],
+			["a|: 1\n", { "a|": 1 }],
+		]);
+	});
+});
+
 describe("the first character of a plain scalar", () => {
 	it("cannot be an indicator that has another meaning or is reserved", () => {
 		refused([
