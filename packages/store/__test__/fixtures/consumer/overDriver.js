@@ -13,5 +13,5 @@ const rows = Effect.gen(function* () {
 });
 
 const node = await Effect.runPromise(Effect.provide(rows, NodeStore.layer({ filename: "state.db", migrations })));
-const testing = await Effect.runPromise(Effect.provide(rows, TestStore.layerTest({ migrations })));
+const testing = await Effect.runPromise(Effect.provide(rows, TestStore.layerMemory({ migrations })));
 process.stdout.write(JSON.stringify({ node, testing }));

@@ -1908,9 +1908,9 @@
 		"Store.layer": "migrated store over a sql client you provide, any driver or runtime",
 		"Store.layerSqlClient": "give a keyed store's sql client to layers that need a bare SqlClient",
 		"TestSqlCache": "in-memory cache for a test",
-		"TestSqlCache.layerTest": "in-memory sqlite cache layer for a test, fresh per build",
+		"TestSqlCache.layerMemory": "in-memory sqlite cache layer for a test, fresh per build",
 		"TestStore": "in-memory migrated database for a test",
-		"TestStore.layerTest": "in-memory sqlite store layer for a test, migrations applied, fresh per build",
+		"TestStore.layerMemory": "in-memory sqlite store layer for a test, migrations applied, fresh per build",
 		"Utf8Bytes": "convert utf-8 text and bytes through a schema",
 		"Utf8Bytes.FromString": "encode text to bytes for a store or cache value, utf-8 codec to uint8array"
 	},

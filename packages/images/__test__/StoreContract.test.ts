@@ -11,7 +11,7 @@ const KEY = "b".repeat(64);
 const PNG = fixture("png.png");
 
 // The compile-time contract: this line compiles only while store's SqlCache.Shape satisfies ImageBackendSource.
-export const storeBacked = ImageBackend.layerFrom(SqlCache.SqlCache).pipe(Layer.provide(TestSqlCache.layerTest()));
+export const storeBacked = ImageBackend.layerFrom(SqlCache.SqlCache).pipe(Layer.provide(TestSqlCache.layerMemory()));
 
 const getFailure = new SqlCache.CacheError({ operation: "get", cause: new Error("disk gone") });
 const setFailure = new SqlCache.CacheError({ operation: "set", cause: new Error("disk full") });
@@ -37,7 +37,7 @@ describe("ImageBackend.layerFrom(SqlCache) - the store contract", () => {
 			const cache = yield* SqlCache.SqlCache;
 			const entry = yield* cache.get(KEY);
 			assert.isTrue(Option.isSome(entry) && entry.value.tags.includes("og"));
-		}).pipe(Effect.provide(Layer.provideMerge(ImageBackend.layerFrom(SqlCache.SqlCache), TestSqlCache.layerTest()))),
+		}).pipe(Effect.provide(Layer.provideMerge(ImageBackend.layerFrom(SqlCache.SqlCache), TestSqlCache.layerMemory()))),
 	);
 
 	it.effect("wraps a get failure as ImageBackendError, preserving the cause instance and key", () =>
@@ -68,7 +68,7 @@ describe("ImageBackend.layerFrom(SqlCache) - the store contract", () => {
 describe("ImageCache over store's SqlCache", () => {
 	const layer = ImageCache.layer.pipe(
 		Layer.provide(ImageBackend.layerFrom(SqlCache.SqlCache)),
-		Layer.provide(TestSqlCache.layerTest({ defaultTtl: Duration.minutes(5) })),
+		Layer.provide(TestSqlCache.layerMemory({ defaultTtl: Duration.minutes(5) })),
 		Layer.merge(NodeCrypto.layerDigest),
 	);
 

@@ -43,8 +43,8 @@
 | `Store.layer` | Function | The driver-agnostic layer: requires an abstract `SqlClient`, so any Effect SQL driver satisfies it. `NodeStore.layer` in `@effected/store/node` supplies one over a SQLite database file. | migrated store over a sql client you provide, any driver or runtime |
 | `Store.layerSqlClient` | Function | Provide the bare `SqlClient` from a keyed store's `client`, for layers written against `SqlClient` rather than a `Store` key. | give a keyed store's sql client to layers that need a bare SqlClient |
 | `TestSqlCache` | Namespace | The real `SqlCache` over an in-memory SQLite database, for tests. | from `@effected/store/testing` — in-memory cache for a test |
-| `TestSqlCache.layerTest` | Function | An in-memory (`:memory:`) `SqlCache` layer for tests; each build is a fresh, empty cache. | from `@effected/store/testing` — in-memory sqlite cache layer for a test, fresh per build |
+| `TestSqlCache.layerMemory` | Function | An in-memory (`:memory:`) `SqlCache` layer for tests; each build is a fresh, empty cache. | from `@effected/store/testing` — in-memory sqlite cache layer for a test, fresh per build |
 | `TestStore` | Namespace | The real `Store` over an in-memory SQLite database, for tests. | from `@effected/store/testing` — in-memory migrated database for a test |
-| `TestStore.layerTest` | Function | An in-memory (`:memory:`) `Store` layer for tests; each build is a fresh, empty database. | from `@effected/store/testing` — in-memory sqlite store layer for a test, migrations applied, fresh per build |
+| `TestStore.layerMemory` | Function | An in-memory (`:memory:`) `Store` layer for tests; each build is a fresh, empty database. | from `@effected/store/testing` — in-memory sqlite store layer for a test, migrations applied, fresh per build |
 | `Utf8Bytes` | Namespace | UTF-8 text as bytes, through a schema. | convert utf-8 text and bytes through a schema |
 | `Utf8Bytes.FromString` | Variable | A `Uint8Array` codec over UTF-8 text: the last inch between a string-shaped schema and a byte-valued store. | encode text to bytes for a store or cache value, utf-8 codec to uint8array |

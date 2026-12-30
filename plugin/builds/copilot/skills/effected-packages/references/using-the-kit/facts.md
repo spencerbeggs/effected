@@ -137,8 +137,8 @@ cut across packages.
   `NodeStore.layer(...)`, `App.layer(...)`, `WorkspaceDiscovery.layer(...)`)
   mint a fresh layer per call and layers memoize by reference — bind the
   result to a `const` once and reuse it.
-- Test machinery worth knowing: `ConfigFile.testLayer`, `TestStore.layerTest`,
-  `TestSqlCache.layerTest`, `AppTest.layer` (`@effected/app/testing`), `@effected/npm`'s `Default` noop
+- Test machinery worth knowing: `ConfigFile.testLayer`, `TestStore.layerMemory`,
+  `TestSqlCache.layerMemory`, `AppTest.layer` (`@effected/app/testing`), `@effected/npm`'s `Default` noop
   resolvers, and `@effected/runtimes`' `.layerOffline`. Everything else tests
   against core layers (`Path.layer`; a `FileSystem` double is `@effected/memfs`,
   never `FileSystem.layerNoop`) or a mocked

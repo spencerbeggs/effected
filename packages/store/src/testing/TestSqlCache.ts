@@ -17,7 +17,7 @@ import * as SqlCache from "../SqlCache.js";
  *
  * @public
  */
-export const layerTest = (options?: SqlCache.Options): Layer.Layer<SqlCache.SqlCache, SqlCache.CacheError> =>
+export const layerMemory = (options?: SqlCache.Options): Layer.Layer<SqlCache.SqlCache, SqlCache.CacheError> =>
 	layerOver(
 		SqlCache.layer(options),
 		{ ...options, filename: ":memory:" },

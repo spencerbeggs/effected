@@ -19,7 +19,7 @@ const lookups = (hit: boolean, count: number) => ({
 	state: { count, incremental: true },
 });
 
-const CacheLive = TestSqlCache.layerTest();
+const CacheLive = TestSqlCache.layerMemory();
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 describe("SqlCache lookup metrics", () => {

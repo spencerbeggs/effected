@@ -17,7 +17,7 @@ import * as Store from "../Store.js";
  *
  * @public
  */
-export const layerTest = (
+export const layerMemory = (
 	options: Store.Options,
 ): Layer.Layer<Store.Store, Store.StoreError | Store.StoreMigrationError> =>
 	layerOver(

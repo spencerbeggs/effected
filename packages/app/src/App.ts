@@ -117,7 +117,6 @@ export class App {
 	 * ```ts
 	 * import { App, AppStore } from "@effected/app";
 	 * import { CliRuntime } from "@effected/cli-kit";
-	 * import type { Store } from "@effected/store";
 	 * import { Store } from "@effected/store";
 	 * import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 	 * import * as NodeServices from "@effect/platform-node/NodeServices";

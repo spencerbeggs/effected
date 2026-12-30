@@ -19,7 +19,7 @@ const drainTags = (events: ReadonlyArray<SqlCache.Event>): ReadonlyArray<string>
 	events.map((event) => event.event._tag);
 
 describe("SqlCache", () => {
-	layer(TestSqlCache.layerTest())((it) => {
+	layer(TestSqlCache.layerMemory())((it) => {
 		it.effect("set and get round-trip a BLOB with tags and content type", () =>
 			Effect.gen(function* () {
 				const cache = yield* SqlCache.SqlCache;
@@ -250,7 +250,7 @@ describe("SqlCache", () => {
 	});
 
 	describe("defaultTtl", () => {
-		layer(TestSqlCache.layerTest({ defaultTtl: Duration.seconds(30) }))((it) => {
+		layer(TestSqlCache.layerMemory({ defaultTtl: Duration.seconds(30) }))((it) => {
 			it.effect("applies when set passes no ttl, and an explicit ttl overrides it", () =>
 				Effect.gen(function* () {
 					const cache = yield* SqlCache.SqlCache;
@@ -265,7 +265,7 @@ describe("SqlCache", () => {
 	});
 
 	describe("maxEntries eviction", () => {
-		layer(TestSqlCache.layerTest({ maxEntries: 2 }))((it) => {
+		layer(TestSqlCache.layerMemory({ maxEntries: 2 }))((it) => {
 			it.effect("evicts the oldest-written entries and says which", () =>
 				Effect.gen(function* () {
 					const cache = yield* SqlCache.SqlCache;
@@ -290,7 +290,7 @@ describe("SqlCache", () => {
 		it.effect("a non-positive-integer maxEntries dies at construction", () =>
 			Effect.gen(function* () {
 				for (const bad of [0, -1, 2.5, Number.NaN]) {
-					const badLayer = TestSqlCache.layerTest({ maxEntries: bad });
+					const badLayer = TestSqlCache.layerMemory({ maxEntries: bad });
 					const exit = yield* Effect.exit(
 						Effect.provide(
 							Effect.gen(function* () {
@@ -365,7 +365,7 @@ describe("SqlCache", () => {
 	describe("read-through", () => {
 		const Payload = Schema.fromJsonString(Schema.Struct({ owner: Schema.String }));
 
-		layer(TestSqlCache.layerTest())((it) => {
+		layer(TestSqlCache.layerMemory())((it) => {
 			it.effect("a miss runs onMiss, stores the value, and the next call hits without running it again", () =>
 				Effect.gen(function* () {
 					const runs = yield* Ref.make(0);
@@ -590,7 +590,7 @@ describe("SqlCache.degrading", () => {
 			yield* cache.set({ key: "k", value: bytes("v") });
 			const entry = yield* cache.get("k");
 			assert.isTrue(Option.isSome(entry));
-		}).pipe(Effect.provide(SqlCache.degrading(TestSqlCache.layerTest()))),
+		}).pipe(Effect.provide(SqlCache.degrading(TestSqlCache.layerMemory()))),
 	);
 
 	// Interruption is the caller shutting down, not a broken cache. A
@@ -658,7 +658,7 @@ describe("NodeSqlCache.layerAs", () => {
 				return yield* Effect.serviceOption(SqlCache.SqlCache);
 			}).pipe(
 				Effect.provide(
-					Layer.mergeAll(TestSqlCache.layerTest(), NodeSqlCache.layerAs(TarballCache, { filename: ":memory:" })),
+					Layer.mergeAll(TestSqlCache.layerMemory(), NodeSqlCache.layerAs(TarballCache, { filename: ":memory:" })),
 				),
 			);
 			// The primary was provided, so SqlCache IS present here; the leak check is

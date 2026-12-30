@@ -44,7 +44,7 @@ class Snapshots extends Context.Service<Snapshots, SnapshotShape>()("test/Snapsh
 
 	/** Tests: the same service over a fresh in-memory database per call. */
 	static layerMemory() {
-		return Layer.effect(Snapshots, Snapshots.make).pipe(Layer.provide(TestStore.layerTest({ migrations })));
+		return Layer.effect(Snapshots, Snapshots.make).pipe(Layer.provide(TestStore.layerMemory({ migrations })));
 	}
 }
 
@@ -57,7 +57,7 @@ describe("a real service over an in-memory store", () => {
 		}).pipe(Effect.provide(Snapshots.layerMemory())),
 	);
 
-	// Fresh per build: TestStore.layerTest opens a new :memory: database each time the
+	// Fresh per build: TestStore.layerMemory opens a new :memory: database each time the
 	// layer is built. The factory form matters inside ONE composed graph, where a
 	// shared const is memoized by reference and two consumers would share a database.
 	it.effect("each build is a fresh, empty database", () =>

@@ -107,7 +107,7 @@ describe("Store.fromMigratorRecord", () => {
 				const store = yield* Store.Store;
 				yield* store.client`INSERT INTO notes (body) VALUES (${"hello"})`;
 				return yield* store.client<{ body: string }>`SELECT body FROM notes`;
-			}).pipe(Effect.provide(TestStore.layerTest({ migrations })));
+			}).pipe(Effect.provide(TestStore.layerMemory({ migrations })));
 			assert.deepStrictEqual(
 				rows.map((row) => row.body),
 				["hello"],
@@ -118,7 +118,7 @@ describe("Store.fromMigratorRecord", () => {
 	it.effect("leaves an id effect/sql accepts but Store does not to Store's wiring check", () =>
 		Effect.gen(function* () {
 			const migrations = Store.fromMigratorRecord({ "0_zero": Effect.void });
-			const exit = yield* Effect.exit(Effect.provide(Effect.void, TestStore.layerTest({ migrations })));
+			const exit = yield* Effect.exit(Effect.provide(Effect.void, TestStore.layerMemory({ migrations })));
 			assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
 		}),
 	);

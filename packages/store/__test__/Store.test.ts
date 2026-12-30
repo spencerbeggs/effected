@@ -40,7 +40,7 @@ const acquireStore = Effect.gen(function* () {
 
 describe("Store", () => {
 	// Migrations listed out of id order: the sort is load-bearing.
-	layer(TestStore.layerTest({ migrations: [seedNotes, createNotes, addIndex] }))((it) => {
+	layer(TestStore.layerMemory({ migrations: [seedNotes, createNotes, addIndex] }))((it) => {
 		it.effect("construction applies all migrations in id order", () =>
 			Effect.gen(function* () {
 				const store = yield* Store.Store;
@@ -76,7 +76,7 @@ describe("Store", () => {
 		);
 	});
 
-	layer(TestStore.layerTest({ migrations: [createNotes, seedNotes, addIndex] }))((it) => {
+	layer(TestStore.layerMemory({ migrations: [createNotes, seedNotes, addIndex] }))((it) => {
 		it.effect("rollback unwinds past toId newest first, then migrate re-applies", () =>
 			Effect.gen(function* () {
 				const store = yield* Store.Store;
@@ -107,7 +107,7 @@ describe("Store", () => {
 		);
 	});
 
-	layer(TestStore.layerTest({ migrations: [createNotes, seedNotes, addIndex] }))((it) => {
+	layer(TestStore.layerMemory({ migrations: [createNotes, seedNotes, addIndex] }))((it) => {
 		it.effect("a migration without down is skipped over but leaves the ledger row removed", () =>
 			Effect.gen(function* () {
 				const store = yield* Store.Store;
@@ -161,7 +161,7 @@ describe("Store", () => {
 					);
 					return yield* store.status;
 				}),
-				TestStore.layerTest({ migrations: [raw] }),
+				TestStore.layerMemory({ migrations: [raw] }),
 			);
 			assert.deepStrictEqual(
 				status.map((entry) => [entry.id, entry.name, entry.appliedAt !== undefined]),
@@ -179,7 +179,7 @@ describe("Store", () => {
 
 		it.effect("a failing up surfaces StoreMigrationError on the layer channel", () =>
 			Effect.gen(function* () {
-				const bad = TestStore.layerTest({ migrations: [createNotes, failing] });
+				const bad = TestStore.layerMemory({ migrations: [createNotes, failing] });
 				const error = yield* Effect.flip(Effect.provide(acquireStore, bad));
 				assert.instanceOf(error, Store.StoreMigrationError);
 				assert.strictEqual(error._tag, "StoreMigrationError");
@@ -222,7 +222,7 @@ describe("Store", () => {
 							throw new Error("programmer bug");
 						}),
 				};
-				const bad = TestStore.layerTest({ migrations: [throwing] });
+				const bad = TestStore.layerMemory({ migrations: [throwing] });
 				const exit = yield* Effect.exit(Effect.provide(acquireStore, bad));
 				assert.isTrue(Exit.isFailure(exit));
 				if (Exit.isFailure(exit)) {
@@ -237,7 +237,7 @@ describe("Store", () => {
 
 		it.effect("duplicate migration ids die at construction", () =>
 			Effect.gen(function* () {
-				const bad = TestStore.layerTest({
+				const bad = TestStore.layerMemory({
 					migrations: [createNotes, { ...seedNotes, id: 1 }],
 				});
 				const exit = yield* Effect.exit(Effect.provide(acquireStore, bad));
@@ -252,7 +252,7 @@ describe("Store", () => {
 		it.effect("non-positive-integer migration ids die at construction", () =>
 			Effect.gen(function* () {
 				for (const badId of [0, -1, 1.5, Number.NaN]) {
-					const bad = TestStore.layerTest({ migrations: [{ ...createNotes, id: badId }] });
+					const bad = TestStore.layerMemory({ migrations: [{ ...createNotes, id: badId }] });
 					const exit = yield* Effect.exit(Effect.provide(acquireStore, bad));
 					assert.isTrue(Exit.isFailure(exit), `id ${badId} should die`);
 					if (Exit.isFailure(exit)) {

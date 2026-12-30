@@ -92,13 +92,13 @@ Each service has the same three layers, and the entry you import is the seam:
 | ----- | ------ | ----------------- | ------------ |
 | `@effected/store` | `Store.layer(options)`, `SqlCache.layer(options?)` | The service over an abstract `SqlClient` — any Effect SQL driver satisfies it | `SqlClient` |
 | `@effected/store/node` | `NodeStore.layer(options & { filename })`, `NodeSqlCache.layer(options & { filename })` | The service plus the SQLite driver | none |
-| `@effected/store/testing` | `TestStore.layerTest(options)`, `TestSqlCache.layerTest(options?)` | The service over a fresh `:memory:` database; hermetic, what the suites use | none |
+| `@effected/store/testing` | `TestStore.layerMemory(options)`, `TestSqlCache.layerMemory(options?)` | The service over a fresh `:memory:` database; hermetic, what the suites use | none |
 
 Every export is a namespace, so the service in `Store` is `Store.Store` and the one in `SqlCache` is `SqlCache.SqlCache`. `Store`, `SqlCache` and `Utf8Bytes` are subpaths too, such as `@effected/store/SqlCache`: under esbuild, import the subpath to drop the members you do not use. A module behind `./node` or `./testing` has no subpath.
 
 ### A real service over an in-memory store
 
-When your own service is built on `Store`, test the **real implementation** over `TestStore.layerTest`'s in-memory SQLite rather than a hand-written double. The convention: one implementation effect written against `Store`, a `layer(filename)` for production and a `layerMemory()` **factory** for tests, both built from it. Every build of `TestStore.layerTest` opens a fresh, empty `:memory:` database with your migrations applied, so a test never sees another's rows. `layerMemory()` is a function rather than a const so that two consumers composed into one layer graph get two databases instead of sharing one through memoization-by-reference.
+When your own service is built on `Store`, test the **real implementation** over `TestStore.layerMemory`'s in-memory SQLite rather than a hand-written double. The convention: one implementation effect written against `Store`, a `layer(filename)` for production and a `layerMemory()` **factory** for tests, both built from it. Every build of `TestStore.layerMemory` opens a fresh, empty `:memory:` database with your migrations applied, so a test never sees another's rows. `layerMemory()` is a function rather than a const so that two consumers composed into one layer graph get two databases instead of sharing one through memoization-by-reference.
 
 ```ts
 import { Store } from "@effected/store";
@@ -132,12 +132,12 @@ class Snapshots extends Context.Service<Snapshots, {
   }
 
   static layerMemory() {
-    return Layer.effect(Snapshots, Snapshots.make).pipe(Layer.provide(TestStore.layerTest({ migrations })));
+    return Layer.effect(Snapshots, Snapshots.make).pipe(Layer.provide(TestStore.layerMemory({ migrations })));
   }
 }
 ```
 
-Pair `layerMemory()` with [`@effected/memfs`](../memfs) for anything the service also reads or writes on disk, and the whole pipeline runs hermetically. There is no extra helper to learn: `TestStore.layerTest` already is the in-memory factory. Production code still binds `Snapshots.layer(path)` to a const once, as with every layer factory.
+Pair `layerMemory()` with [`@effected/memfs`](../memfs) for anything the service also reads or writes on disk, and the whole pipeline runs hermetically. There is no extra helper to learn: `TestStore.layerMemory` already is the in-memory factory. Production code still binds `Snapshots.layer(path)` to a const once, as with every layer factory.
 
 The SQL core lives in `effect` itself, under `effect/sql` — there is no `@effect/sql` package on the v4 line, so `SqlClient` is imported from `effect/sql/SqlClient`.
 
@@ -155,7 +155,7 @@ const StoreLive = NodeStore.layer({
 ```
 
 - **`client`** passes through everything `SqliteClient.layer` accepts except `filename` (owned by this layer) and the two name-transform options — `transformResultNames`/`transformQueryNames` would rewrite the result names of the migration ledger's own queries and silently report every migration pending. If you need name transforms, wire your own client under the abstract `layer`.
-- **`checkpointOnClose: true`** registers a `PRAGMA wal_checkpoint(TRUNCATE)` finalizer that runs against the still-open connection, before the driver closes it — the finalizer every durable-SQLite consumer was writing by hand. Best-effort: a failing checkpoint never turns a clean shutdown into a failed one. SQLite-specific, so it lives on the Node layers only; `layerTest` (`:memory:`) has no WAL and never checkpoints.
+- **`checkpointOnClose: true`** registers a `PRAGMA wal_checkpoint(TRUNCATE)` finalizer that runs against the still-open connection, before the driver closes it — the finalizer every durable-SQLite consumer was writing by hand. Best-effort: a failing checkpoint never turns a clean shutdown into a failed one. SQLite-specific, so it lives on the Node layers only; the in-memory layers have no WAL to checkpoint.
 
 `NodeSqlCache.layer` takes the same two options.
 
@@ -343,13 +343,13 @@ The loop above — get, decode, fetch on a miss, encode, set — is the entire r
 
 ```ts
 import { SqlCache } from "@effected/store";
-import { Effect, Schema } from "effect";
+import { Duration, Effect, Schema } from "effect";
 
 const Members = Schema.Struct({ login: Schema.String });
 
 const program = Effect.gen(function* () {
   const members = yield* SqlCache.through("team:platform", Schema.fromJsonString(Members), {
-    ttl: "1 hour",
+    ttl: Duration.hours(1),
     tags: ["team"],
   })(fetchMembersFromApi); // ← only runs on a miss
 
@@ -391,7 +391,7 @@ Defects are not errors here. A throwing migration callback, a throwing `onRemove
 - `Store` — a migrated `SqlClient` with `migrate`, `rollback`, `status` and the raw `client` for your own schema-aware queries.
 - `SqlCache` — TTL, tags, bulk invalidation, a `maxEntries` eviction policy and a `SqlCache.Event` stream, over `key → Uint8Array`.
 - `SqlCache.degrading` — an opt-in layer combinator that turns a construction failure into a working, empty cache; the `degraded` field on the service tells the two apart.
-- `Store.layer` / `NodeStore.layer` / `TestStore.layerTest`, and the same three for `SqlCache` — driver-agnostic, over a SQLite file and in memory, with the same options.
+- `Store.layer` / `NodeStore.layer` / `TestStore.layerMemory`, and the same three for `SqlCache` — driver-agnostic, over a SQLite file and in memory. All three take the service's own options; the Node layers add `filename` and the driver options.
 - `NodeStore.layerAs` / `NodeSqlCache.layerAs` — a second database under a service key you define, never shadowing the primary.
 - `adoptMigratorLedger` — move a live database off effect/sql's `Migrator` without re-running its history.
 - `mirrorMigratorLedger` — keep effect/sql's ledger in step while older versions still open the same database.

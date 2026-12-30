@@ -189,7 +189,7 @@ and keep every other test on memfs.
 A service built on `@effected/store` is tested over its REAL implementation,
 never a hand-written double: share one implementation effect written against
 `Store` between `layer(filename)` (production, `NodeStore.layer`) and a
-`layerMemory()` FACTORY over `TestStore.layerTest({ migrations })`, which opens a
+`layerMemory()` FACTORY over `TestStore.layerMemory({ migrations })`, which opens a
 fresh migrated `:memory:` database per build. A factory, not a const, so two
 consumers in one composed graph never share a database by reference
 memoization. Pair it with `@effected/memfs` for a fully hermetic pipeline.

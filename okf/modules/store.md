@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T22:27:14Z
+  at: 2026-12-30T22:40:48Z
 x-okfit-integrity:
   generated:
-    body: c04d974c03066c3a
+    body: 06b54cfdb7b7fb96
 ---
 
 # store
@@ -55,9 +55,11 @@ guarded `CauseMessage.fromUnknown` read). The driver,
 `src/internal/sqlite.ts`, and a program that imports neither installs
 nothing. See [store is v4 SQLite](../decisions/store-v4-sqlite.md) for why
 that driver and not another. A package whose main entry reaches
-`@effected/store/node` declares the driver as a required peer of its own,
-because store, a peer itself, resolves it from the consumer's tree; [app](app.md)
-is the one that does.
+`@effected/store/node` declares the driver as a required peer of its own; [app](app.md) is the one
+that does. A regular dependency there does resolve, but store binds the
+consumer's own copy of the driver when that version differs, so the package's
+range would not decide which one runs. A required peer states the requirement
+where the consumer meets it, and the install warns when it is missing.
 **The driver must never leak upward**: the main entry names no
 `SqliteClient` type and loads no driver, which
 `__test__/main-entry-runtime.test.ts` enforces from the graph and
@@ -105,7 +107,7 @@ work to run).[^store-claude-md]
   before `db.close()`; it is a factory rather than a shared layer const
   because a shared const would checkpoint only the first of two open
   databases).
-- **`TestStore.layerTest`, `TestSqlCache.layerTest`** (`./testing`) — the real
+- **`TestStore.layerMemory`, `TestSqlCache.layerMemory`** (`./testing`) — the real
   service over a fresh `:memory:` database, hermetic; what the suites use.
   They open SQLite, so they cannot sit on the main entry.
 
@@ -334,7 +336,7 @@ opt-in service, created unbounded so a slow subscriber never
 backpressures a write, with infallible emission. Events are a consumer
 hook, not the package's own telemetry.
 
-A consumer service built on `Store` is tested over its real implementation, by convention: one implementation effect against `Store`, a `layer(filename)` and a `layerMemory()` factory over `TestStore.layerTest` (a fresh `:memory:` database per build), documented in the README and pinned by `__test__/layerMemory.test.ts`; `TestStore.layerTest` already is the in-memory factory, so no helper API exists for it.
+A consumer service built on `Store` is tested over its real implementation, by convention: one implementation effect against `Store`, a `layer(filename)` and a `layerMemory()` factory over `TestStore.layerMemory` (a fresh `:memory:` database per build), documented in the README and pinned by `__test__/layerMemory.test.ts`; `TestStore.layerMemory` already is the in-memory factory, so no helper API exists for it.
 
 ## Relationship to core persistence
 
@@ -383,7 +385,7 @@ spans for free.
 
 ## Testing
 
-Suites in `__test__/`, hermetic on `layerTest` (`:memory:`); TTL and
+Suites in `__test__/`, hermetic on `layerMemory` (`:memory:`); TTL and
 expiry are driven by `TestClock.adjust`, never real sleeps. Preserved
 properties: migrations apply in id order regardless of supplied order; a
 second construction over the same file applies nothing further; rollback

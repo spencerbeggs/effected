@@ -48,8 +48,8 @@ describe("the module surfaces", () => {
 		assert.deepStrictEqual(keys(Node.NodeStore), ["layer", "layerAs", "migrateOnce"]);
 		assert.deepStrictEqual(keys(Node.NodeSqlCache), ["layer", "layerAs"]);
 		assert.deepStrictEqual(keys(Testing), ["TestSqlCache", "TestStore"]);
-		assert.deepStrictEqual(keys(Testing.TestStore), ["layerTest"]);
-		assert.deepStrictEqual(keys(Testing.TestSqlCache), ["layerTest"]);
+		assert.deepStrictEqual(keys(Testing.TestStore), ["layerMemory"]);
+		assert.deepStrictEqual(keys(Testing.TestSqlCache), ["layerMemory"]);
 	});
 });
 

@@ -4,7 +4,7 @@ import type { NodeSqlCache } from "../src/node.js";
 import * as SqlCache from "../src/SqlCache.js";
 import { TestSqlCache } from "../src/testing.js";
 
-describe("TestSqlCache.layerTest", () => {
+describe("TestSqlCache.layerMemory", () => {
 	it.effect("applies the driver options of a production options value, over :memory:", () =>
 		Effect.gen(function* () {
 			const seen: Array<unknown> = [];
@@ -16,7 +16,7 @@ describe("TestSqlCache.layerTest", () => {
 				onConnect: (sql) => Effect.map(sql`PRAGMA busy_timeout`, (rows) => seen.push(...rows)),
 			};
 			const degraded = yield* Effect.map(SqlCache.SqlCache, (cache) => cache.degraded).pipe(
-				Effect.provide(TestSqlCache.layerTest(options)),
+				Effect.provide(TestSqlCache.layerMemory(options)),
 			);
 			assert.isFalse(degraded);
 			assert.deepStrictEqual(seen, [{ timeout: 1234 }]);

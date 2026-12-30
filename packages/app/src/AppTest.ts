@@ -82,7 +82,7 @@ export class AppTest {
 	 *
 	 * @remarks
 	 * `Xdg.layerFrom` over a synthetic default `XdgPaths` (or `options.paths`),
-	 * `TestStore.layerTest` and `TestSqlCache.layerTest`, over `Path.layer` and
+	 * `TestStore.layerMemory` and `TestSqlCache.layerMemory`, over `Path.layer` and
 	 * `@effected/memfs`'s `MemoryFileSystem.layerWith(options.files)`. A
 	 * consumer's first test needs no platform package at all, and `R` is
 	 * `never` by construction — the layer satisfies the platform requirements
@@ -157,8 +157,8 @@ export class AppTest {
 			Xdg.layerFrom(options.paths ?? testPaths()),
 		);
 		const databases = Layer.mergeAll(
-			TestStore.layerTest(options.store ?? { migrations: [] }),
-			TestSqlCache.layerTest(options.cache),
+			TestStore.layerMemory(options.store ?? { migrations: [] }),
+			TestSqlCache.layerMemory(options.cache),
 		);
 		return Layer.provideMerge(Layer.mergeAll(databases, dirs), platform);
 	};

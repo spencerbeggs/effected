@@ -20,12 +20,12 @@ exclude: ["*.md"]
 | `Cache.layerSqlite` | `NodeSqlCache.layer` from `@effected/store/node` |
 | `Cache.layerSqliteAs` | `NodeSqlCache.layerAs` from `@effected/store/node` |
 | `CacheSqliteOptions` | `NodeSqlCache.Options` from `@effected/store/node` |
-| `Store.layerTest` | `TestStore.layerTest` from `@effected/store/testing` |
-| `Cache.layerTest` | `TestSqlCache.layerTest` from `@effected/store/testing` |
+| `Store.layerTest` | `TestStore.layerMemory` from `@effected/store/testing` |
+| `Cache.layerTest` | `TestSqlCache.layerMemory` from `@effected/store/testing` |
 
 - Parameters, options, errors, error messages, span names, SQL and the files on disk are unchanged. A database an older version wrote opens as before.
 - **Add `@effect/sql-sqlite-node` to the manifest of each package that imports `@effected/store/node` or `@effected/store/testing`**, as `catalog:effected`: under `dependencies` for the first, `devDependencies` for the second. It was a regular dependency of `@effected/store` and is now an optional peer, so an install does not bring it and does not warn. Without it the import fails with `Cannot find package '@effect/sql-sqlite-node'`.
-- `@effected/app` keeps `AppStore`, `AppCache` and `AppTest` as they are and declares the driver as a required peer. A manager that installs peers by itself (npm, and pnpm unless `autoInstallPeers` is off) needs no edit; otherwise add the package beside `@effected/app`. `AppStoreOptions` and `AppCacheOptions` take the same options.
-- A library of yours whose main entry imports `@effected/store/node` and that lists `@effected/store` as a peer must list `@effect/sql-sqlite-node` as a required peer too. As its regular dependency, the driver is not where `@effected/store` looks for it.
+- `@effected/app` keeps `AppStore`, `AppCache` and `AppTest` as they are, and their options too. Entry 0227 covers the driver it now needs beside it.
+- A library of yours whose main entry imports `@effected/store/node` and that lists `@effected/store` as a peer must list `@effect/sql-sqlite-node` as a required peer too. As its regular dependency, the driver still resolves, but `@effected/store` binds the consumer's own copy when that version differs, so your range does not decide which one runs. A required peer states the need and warns when it is missing.
 - No pattern finds: a static read through an alias (`import { Cache as DiskCache }`), a namespace import of the package, or a destructured `const { layerSqlite } = Store`. The typecheck reports each one.
 - The first pattern also matches a class of your own named `Store` or `Cache` with such a member, and a string that holds the span name `effected.store.Store.migrateOnce` or the message that starts `Store.migrateOnce:`, both unchanged. Leave such a hit.

@@ -4,7 +4,7 @@ import type { NodeStore } from "../src/node.js";
 import * as Store from "../src/Store.js";
 import { TestStore } from "../src/testing.js";
 
-describe("TestStore.layerTest", () => {
+describe("TestStore.layerMemory", () => {
 	it.effect("applies the driver options of a production options value, over :memory:", () =>
 		Effect.gen(function* () {
 			// The one value a program also gives `NodeStore.layer`: its type is wider than the parameter's, so the compiler
@@ -22,7 +22,7 @@ describe("TestStore.layerTest", () => {
 				const [busyTimeout] = yield* client<{ timeout: number }>`PRAGMA busy_timeout`;
 				const [database] = yield* client<{ file: string }>`PRAGMA database_list`;
 				return { cacheSize: cacheSize?.cache_size, busyTimeout: busyTimeout?.timeout, file: database?.file };
-			}).pipe(Effect.provide(TestStore.layerTest(options)));
+			}).pipe(Effect.provide(TestStore.layerMemory(options)));
 			assert.deepStrictEqual(pragmas, { cacheSize: -7777, busyTimeout: 1234, file: "" });
 		}),
 	);
