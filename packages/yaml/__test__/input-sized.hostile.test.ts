@@ -101,3 +101,12 @@ describe("a stream of many documents", () => {
 		}
 	});
 });
+
+describe("one line with many value indicators outside a flow collection", () => {
+	it("is refused in linear time", () => {
+		linear("keys", "", "a: ", "", 10_000);
+		linear("pairs", "", "a: 1, ", "", 10_000);
+		linear("behind an indentation", `k:\n${" ".repeat(40_000)}`, "a: ", "", 10_000);
+		linear("quoted keys", "- ", "'a': ", "", 10_000);
+	});
+});

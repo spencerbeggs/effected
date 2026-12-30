@@ -1600,8 +1600,7 @@ function validateNoTabAfterContinuationValueSep(
 	// Only when `:` is the first non-whitespace on its line — this covers
 	// both column 0 (Y79Y/009) and nested mappings where the value indicator
 	// sits at the start of a continuation line at any indent.
-	const col = lineCol(state.text, colonChild.offset).column;
-	if (col !== lineIndentColumn(state.text, colonChild.offset)) return;
+	if (hasNonWhitespaceBeforeOnLine(state.text, colonChild.offset)) return;
 	// Find the next non-whitespace child on the same line.
 	let sawTab = false;
 	for (let j = idx + 1; j < children.length; j++) {

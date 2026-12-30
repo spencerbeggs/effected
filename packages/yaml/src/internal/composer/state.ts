@@ -84,12 +84,12 @@ export function sameLine(text: string, offsetA: number, offsetB: number): boolea
 	return lineAt(text, offsetA) === lineAt(text, offsetB);
 }
 
-/** Returns true if there is non-whitespace content before `offset` on the same line. */
+/** True when there is content before `offset` on its line. A byte order mark that opens the text is none. */
 export function hasNonWhitespaceBeforeOnLine(text: string, offset: number): boolean {
 	for (let i = offset - 1; i >= 0; i--) {
 		const ch = text[i];
 		if (ch === "\n" || ch === "\r") return false;
-		if (ch !== " " && ch !== "\t") return true;
+		if (ch !== " " && ch !== "\t") return i > 0 || ch !== "\uFEFF";
 	}
 	return false; // start of string
 }
@@ -101,8 +101,7 @@ export function hasNonWhitespaceBeforeOnLine(text: string, offset: number): bool
  * the indent is the leftmost column on the line, not the scalar's column.
  */
 export function lineIndentColumn(text: string, offset: number): number {
-	let lineStart = offset;
-	while (lineStart > 0 && text[lineStart - 1] !== "\n") lineStart--;
+	const lineStart = getLineStarts(text)[lineAt(text, offset)] as number;
 	let i = lineStart;
 	while (i < text.length && (text[i] === " " || text[i] === "\t")) i++;
 	return i - lineStart;
