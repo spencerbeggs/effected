@@ -720,19 +720,12 @@ export function flattenBlockMapChildren(
 	}
 	flushEmptyExplicitKey();
 	// Flush trailing pending tag/anchor as empty scalar
-	if (properties.waiting) {
+	if (properties.waiting && !afterValueSep && items.length > 0) {
+		properties.refuseWaiting("An anchor or tag after the last mapping entry has no node");
+	} else if (properties.waiting) {
 		const last = children.at(-1);
-		const property = children.findLast((c) => c.type === "anchor" || c.type === "tag");
-		if (!afterValueSep && items.length > 0 && property !== undefined) {
-			state.errors.push({
-				code: "UnexpectedToken",
-				message: "An anchor or tag after the last mapping entry has no node",
-				offset: property.offset,
-				length: property.length,
-			});
-		}
-		const scalar = makeEmptyScalar(properties.take(), last !== undefined ? last.offset + last.length : 0, state);
-		items.push({ kind: "node", node: scalar });
+		const end = last !== undefined ? last.offset + last.length : 0;
+		items.push({ kind: "node", node: makeEmptyScalar(properties.take(), end, state) });
 	}
 	return items;
 }

@@ -553,8 +553,9 @@ export function composeDocument(
 
 	// Properties with no content (`!!null`, `--- &a !!str`) are an empty
 	// scalar carrying them, positioned after the last property token.
-	if (contents === null && properties.waiting) {
-		contents = makeEmptyScalar(properties.take(), cst.offset + cst.length, state);
+	if (properties.waiting) {
+		if (contents === null) contents = makeEmptyScalar(properties.take(), cst.offset + cst.length, state);
+		else properties.refuseWaiting("An anchor or tag after the document value has no node");
 	}
 
 	// Validate directive rules

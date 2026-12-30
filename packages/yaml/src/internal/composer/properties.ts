@@ -6,6 +6,11 @@ import { getAnchorName } from "./anchors.js";
 import type { ComposerState, NodeMeta } from "./state.js";
 import { hasMeta, setAnchor, setTag } from "./state.js";
 
+interface Span {
+	readonly offset: number;
+	readonly length: number;
+}
+
 /**
  * Properties read ahead of their node. Where a block mapping follows, a line
  * break divides them: the ones above it are the mapping's, and the ones on the
@@ -58,6 +63,13 @@ export class PendingProperties {
 		return divided;
 	}
 
+	/** Report the last property that waits: no node follows it. None waits after it. */
+	refuseWaiting(message: string): void {
+		const { tagRange, anchorRange } = this.take();
+		const at = (tagRange?.offset ?? -1) > (anchorRange?.offset ?? -1) ? tagRange : anchorRange;
+		if (at !== undefined) this.report(message, at);
+	}
+
 	private divide(): void {
 		if (this.sawLineBreak) {
 			this.outer = this.joined();
@@ -74,13 +86,12 @@ export class PendingProperties {
 		return { ...outer, ...inner };
 	}
 
-	private refuse(kind: "tag" | "anchor", at: { readonly offset: number; readonly length: number }): void {
-		this.state.errors.push({
-			code: "UnexpectedToken",
-			message: `A node cannot have two ${kind}s`,
-			offset: at.offset,
-			length: at.length,
-		});
+	private refuse(kind: "tag" | "anchor", at: Span): void {
+		this.report(`A node cannot have two ${kind}s`, at);
+	}
+
+	private report(message: string, { offset, length }: Span): void {
+		this.state.errors.push({ code: "UnexpectedToken", message, offset, length });
 	}
 
 	private clear(): void {

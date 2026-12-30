@@ -127,6 +127,20 @@ describe("two anchors or two tags on one node", () => {
 	});
 });
 
+describe("an anchor or a tag behind the value of a document", () => {
+	it("is refused", () => {
+		refused(['"a" &x\n', '"a"\n!!str\n', "b\nc #\n&u\n", "|\n a\n&x\n", '"a" &x\n---\nb\n', "&x\n'a' &y !!str\n"]);
+	});
+
+	it("is text in a plain scalar, and belongs to the next document behind a marker", () => {
+		reads([
+			["b\n&u\n", "b &u"],
+			['"a"\n---\n&x\n', "a", null],
+			['"a"\n...\n&x\n', "a", null],
+		]);
+	});
+});
+
 describe("a quoted key of several lines behind a question mark", () => {
 	it("is read", () => {
 		reads([
