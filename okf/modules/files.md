@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:19:23Z
+  at: 2026-12-30T20:53:37Z
 x-okfit-integrity:
   generated:
-    body: e4f60a536f222244
+    body: 6cc98f9849edb66b
 ---
 
 # `@effected/files`
@@ -362,7 +362,7 @@ Which option each kit writer uses:
 | --- | --- | --- |
 | `PackageJsonFile` writes | `package-json` | `links` option on `write`, `writeManifest` and `modify`; default follow |
 | `ConfigFile` writes | `config-file` | `links` on `ConfigFileOptions`; default follow |
-| `ManagedSection` writes | `templates` | `links` on `ManagedSectionOptions`; default follow; reads via `AtomicFile.readText` |
+| `ManagedSection` writes | `templates` | `links` on `ManagedSection.Options`; default follow; reads via `AtomicFile.readText` |
 | `SchemaFile` writes | `schemastore` | `links` on `SchemaWriteOptions`; default follow |
 | `effected schema build` output | `engine` | follow, no option |
 

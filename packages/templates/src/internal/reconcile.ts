@@ -50,7 +50,7 @@ export const reconcile = (input: ReconcileInput): Result.Result<ReconcileOutput,
 		if (rendered.has(identity)) {
 			return Result.fail(new SectionRenderError({ reason: "duplicateDeclaration", key: section.key }));
 		}
-		const result = dialect.render(section, eol);
+		const result = dialect.renderResult(section, eol);
 		if (Result.isFailure(result)) {
 			// Re-wrap rather than returning `result`: its success type is `string`,
 			// not `ReconcileOutput`, and a Failure does not narrow it.

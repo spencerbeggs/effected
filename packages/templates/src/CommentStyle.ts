@@ -1,3 +1,10 @@
+/**
+ * How a managed section's markers are commented out: the `CommentStyle` class
+ * and the preset styles.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
 
 /** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
@@ -11,7 +18,7 @@ const NUL = String.fromCodePoint(0);
  * would make the marker scanner match every line in a document. A delimiter
  * containing a line break would let a caller inject arbitrary lines into a
  * rendered marker. And a delimiter containing NUL would collide in
- * {@link CommentStyle.id}, where NUL is the field separator — `{ prefix: "a\0b" }`
+ * {@link CommentStyle.CommentStyle.id}, where NUL is the field separator — `{ prefix: "a\0b" }`
  * and `{ prefix: "a", suffix: "b" }` would key the same lookup entry. All of
  * them fail at construction.
  *
@@ -29,15 +36,15 @@ const Delimiter = Schema.String.check(Schema.isPattern(/^\P{Cc}+$/u));
  * managed sections representable in Markdown, HTML and XML.
  *
  * The preset set is a convenience, not a closed world: a format nobody
- * anticipated is one `CommentStyle.make({ prefix: "%" })` away.
+ * anticipated is one `CommentStyle.CommentStyle.make({ prefix: "%" })` away.
  *
  * @example
  * ```ts
  * import { CommentStyle } from "@effected/templates";
  *
- * CommentStyle.hash;                                  // # …
- * CommentStyle.html;                                  // <!-- … -->
- * CommentStyle.make({ prefix: "(*", suffix: "*)" });  // ML, no preset needed
+ * CommentStyle.hash;                                               // # …
+ * CommentStyle.html;                                               // <!-- … -->
+ * CommentStyle.CommentStyle.make({ prefix: "(*", suffix: "*)" });  // ML, no preset needed
  * ```
  *
  * @public
@@ -48,42 +55,6 @@ export class CommentStyle extends Schema.Class<CommentStyle>("CommentStyle")({
 	/** Closes the comment, for wrapped styles. Omitted for line styles. */
 	suffix: Schema.optionalKey(Delimiter),
 }) {
-	/** Shell, YAML, TOML, Python, Dockerfile, `.env`. */
-	static readonly hash: CommentStyle = CommentStyle.make({ prefix: "#" });
-
-	/** JavaScript, TypeScript, C, Go, Rust, JSONC. */
-	static readonly slash: CommentStyle = CommentStyle.make({ prefix: "//" });
-
-	/** INI, Lisp, assembly. */
-	static readonly semicolon: CommentStyle = CommentStyle.make({ prefix: ";" });
-
-	/** SQL, Lua, Haskell. */
-	static readonly dash: CommentStyle = CommentStyle.make({ prefix: "--" });
-
-	/** Markdown, HTML, XML — a wrapped style. */
-	static readonly html: CommentStyle = CommentStyle.make({ prefix: "<!--", suffix: "-->" });
-
-	/** CSS, and the block form of every C-family language. */
-	static readonly block: CommentStyle = CommentStyle.make({ prefix: "/*", suffix: "*/" });
-
-	/**
-	 * Every preset, in the order a reader would expect: line styles first,
-	 * then wrapped.
-	 *
-	 * @remarks
-	 * A grouped static over variants of one concept that live in one module
-	 * and reach nothing heavier than each other — nothing sits behind a preset
-	 * but a two-field object, so this is not the namespace-object hazard.
-	 */
-	static readonly presets: ReadonlyArray<CommentStyle> = [
-		CommentStyle.hash,
-		CommentStyle.slash,
-		CommentStyle.semicolon,
-		CommentStyle.dash,
-		CommentStyle.html,
-		CommentStyle.block,
-	];
-
 	/**
 	 * A stable string identity, for keying a plain `Map`.
 	 *
@@ -103,3 +74,53 @@ export class CommentStyle extends Schema.Class<CommentStyle>("CommentStyle")({
 		return this.suffix !== undefined;
 	}
 }
+
+/**
+ * Shell, YAML, TOML, Python, Dockerfile, `.env`.
+ *
+ * @public
+ */
+export const hash: CommentStyle = CommentStyle.make({ prefix: "#" });
+
+/**
+ * JavaScript, TypeScript, C, Go, Rust, JSONC.
+ *
+ * @public
+ */
+export const slash: CommentStyle = CommentStyle.make({ prefix: "//" });
+
+/**
+ * INI, Lisp, assembly.
+ *
+ * @public
+ */
+export const semicolon: CommentStyle = CommentStyle.make({ prefix: ";" });
+
+/**
+ * SQL, Lua, Haskell.
+ *
+ * @public
+ */
+export const dash: CommentStyle = CommentStyle.make({ prefix: "--" });
+
+/**
+ * Markdown, HTML, XML — a wrapped style.
+ *
+ * @public
+ */
+export const html: CommentStyle = CommentStyle.make({ prefix: "<!--", suffix: "-->" });
+
+/**
+ * CSS, and the block form of every C-family language.
+ *
+ * @public
+ */
+export const block: CommentStyle = CommentStyle.make({ prefix: "/*", suffix: "*/" });
+
+/**
+ * Every preset, in the order a reader would expect: line styles first,
+ * then wrapped.
+ *
+ * @public
+ */
+export const presets: ReadonlyArray<CommentStyle> = [hash, slash, semicolon, dash, html, block];

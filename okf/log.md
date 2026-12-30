@@ -30,6 +30,9 @@
 * Updated sbom
 * Updated @effected/webhooks
 * Updated @effected/s3
+* Updated @effected/files
+* Updated @effected/templates
+* Updated Section.Id keys render into markers exactly as constructed, with no normalization
 
 ## 2026-12-29
 

@@ -294,16 +294,16 @@ describe("bundle reachability", () => {
 		// the document modules reach the templates region engine, the span seal
 		// (`@effected/telemetry`, on `effect` alone) and no more.
 		assert.deepStrictEqual([...reachableBareImports("CheckState.ts")].sort(), ["effect"]);
-		assert.deepStrictEqual([...reachableBareImports("ManagedDocument.ts")].sort(), [
-			"@effected/telemetry/SpanSeal",
-			"@effected/templates",
-			"effect",
-		]);
-		assert.deepStrictEqual([...reachableBareImports("CheckDocument.ts")].sort(), [
-			"@effected/telemetry/SpanSeal",
-			"@effected/templates",
-			"effect",
-		]);
+		for (const entry of ["ManagedDocument.ts", "CheckDocument.ts"]) {
+			assert.deepStrictEqual([...reachableBareImports(entry)].sort(), [
+				"@effected/telemetry/SpanSeal",
+				"@effected/templates/CommentStyle",
+				"@effected/templates/Section",
+				"@effected/templates/SectionDialect",
+				"@effected/templates/SectionDocument",
+				"effect",
+			]);
+		}
 		assert.deepStrictEqual([...reachableBareImports("GitHubMarkdown.ts")].sort(), ["@effected/markdown", "effect"]);
 	});
 

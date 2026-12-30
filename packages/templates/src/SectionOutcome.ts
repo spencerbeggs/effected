@@ -1,5 +1,11 @@
+/**
+ * What a sync did to a declared section, and what a check found.
+ *
+ * @packageDocumentation
+ */
+
 import * as Data from "effect/Data";
-import type { Section, SectionId } from "./Section.js";
+import type { Id, Section } from "./Section.js";
 
 /**
  * What a sync did to one declared section.
@@ -23,7 +29,7 @@ export type SyncOutcome = Data.TaggedEnum<{
 
 /**
  * Constructors and matchers for `SyncOutcome` — e.g.
- * `SyncOutcome.Created({ section })`, `SyncOutcome.$is("Updated")`.
+ * `SectionOutcome.SyncOutcome.Created({ section })`, `.$is("Updated")`.
  *
  * @public
  */
@@ -40,7 +46,7 @@ export const SyncOutcome = Data.taggedEnum<SyncOutcome>();
  */
 export type CheckOutcome = Data.TaggedEnum<{
 	/** No section with this identity is in the document. */
-	readonly Absent: { readonly id: SectionId };
+	readonly Absent: { readonly id: Id };
 	/** The document already says exactly what was declared. */
 	readonly UpToDate: { readonly section: Section };
 	/** The document has this section, with different content. */
@@ -49,7 +55,7 @@ export type CheckOutcome = Data.TaggedEnum<{
 
 /**
  * Constructors and matchers for `CheckOutcome` — e.g.
- * `CheckOutcome.Absent({ id })`, `CheckOutcome.$is("Drifted")`.
+ * `SectionOutcome.CheckOutcome.Absent({ id })`, `.$is("Drifted")`.
  *
  * @public
  */

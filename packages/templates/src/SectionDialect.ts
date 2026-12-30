@@ -1,9 +1,17 @@
+/**
+ * The marker vocabulary: the dialect that renders and scans section markers,
+ * the default one, and the refusal to render.
+ *
+ * @packageDocumentation
+ */
+
 import * as Equal from "effect/Equal";
+import * as EffectRegExp from "effect/RegExp";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { CommentStyle } from "./CommentStyle.js";
+import { CommentStyle, presets } from "./CommentStyle.js";
 import { ATTRIBUTE_NAME_PATTERN, isValidAttributeValue, parseAttributeRun } from "./internal/attributes.js";
-import type { Section, SectionId } from "./Section.js";
+import type { Id, Section } from "./Section.js";
 
 /**
  * The line ending a document uses.
@@ -60,10 +68,8 @@ export class SectionRenderError extends Schema.TaggedError<SectionRenderError>()
 	}
 }
 
-/** The key grammar, mirrored from `SectionKey` for the scanner's capture group. */
+/** The key grammar, mirrored from `Section.Key` for the scanner's capture group. */
 const KEY_CAPTURE = "([A-Za-z0-9][A-Za-z0-9._-]*)";
-
-const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Inter-token whitespace is tolerated on read, normalized on write. */
 const GAP = "[ \\t]+";
@@ -106,27 +112,18 @@ export class SectionDialect extends Schema.Class<SectionDialect>("SectionDialect
 	/** Which comment styles the document scanner recognizes. At least one. */
 	styles: Schema.Array(CommentStyle).check(Schema.isMinLength(1)),
 }) {
-	/**
-	 * The zero-configuration dialect: the phrase `MANAGED SECTION` and every
-	 * preset comment style.
-	 */
-	static readonly default: SectionDialect = SectionDialect.make({
-		phrase: "MANAGED SECTION",
-		styles: CommentStyle.presets,
-	});
-
 	/** True when a section written in this style can be scanned back. */
 	recognizes(style: CommentStyle): boolean {
 		return this.styles.some((candidate) => Equal.equals(candidate, style));
 	}
 
 	/** The opening marker line for an identity, without a line break. */
-	beginMarker(id: SectionId): string {
+	beginMarker(id: Id): string {
 		return this.marker("BEGIN", id);
 	}
 
 	/** The closing marker line for an identity, without a line break. */
-	endMarker(id: SectionId): string {
+	endMarker(id: Id): string {
 		return this.marker("END", id);
 	}
 
@@ -138,7 +135,7 @@ export class SectionDialect extends Schema.Class<SectionDialect>("SectionDialect
 	 * {@link SectionRenderError}. Content is emitted with `eol` throughout,
 	 * so a section rendered into a CRLF document stays CRLF.
 	 */
-	render(section: Section, eol: Eol = "\n"): Result.Result<string, SectionRenderError> {
+	renderResult(section: Section, eol: Eol = "\n"): Result.Result<string, SectionRenderError> {
 		if (!this.recognizes(section.commentStyle)) {
 			return Result.fail(new SectionRenderError({ reason: "unknownCommentStyle", key: section.key }));
 		}
@@ -204,9 +201,9 @@ export class SectionDialect extends Schema.Class<SectionDialect>("SectionDialect
 		}
 		// A phrase's internal spaces read as "some whitespace" so a hand-edited
 		// file with a double space still matches.
-		const phrase = escapeRegex(this.phrase).replace(/ +/g, GAP);
+		const phrase = EffectRegExp.escape(this.phrase).replace(/ +/g, GAP);
 		const compiled = this.styles.map((style) => {
-			const tail = style.suffix === undefined ? "" : `${GAP}${escapeRegex(style.suffix)}`;
+			const tail = style.suffix === undefined ? "" : `${GAP}${EffectRegExp.escape(style.suffix)}`;
 			return {
 				style,
 				// Three subtleties, the first two load-bearing for CRLF documents.
@@ -229,7 +226,7 @@ export class SectionDialect extends Schema.Class<SectionDialect>("SectionDialect
 				// by the line. The lazy interior is also what lets a quoted value
 				// contain `---` without being mistaken for the closing rule.
 				regex: new RegExp(
-					`^${escapeRegex(style.prefix)}${GAP}---${GAP}(BEGIN|END)${GAP}${KEY_CAPTURE}${GAP}${phrase}(?:${GAP}([^ \\t\\r\\n][^\\r\\n]*?))?${GAP}---${tail}[ \\t]*(?=\r?$)`,
+					`^${EffectRegExp.escape(style.prefix)}${GAP}---${GAP}(BEGIN|END)${GAP}${KEY_CAPTURE}${GAP}${phrase}(?:${GAP}([^ \\t\\r\\n][^\\r\\n]*?))?${GAP}---${tail}[ \\t]*(?=\r?$)`,
 					"gm",
 				),
 			};
@@ -238,7 +235,7 @@ export class SectionDialect extends Schema.Class<SectionDialect>("SectionDialect
 		return compiled;
 	}
 
-	private marker(kind: "BEGIN" | "END", id: SectionId, attributes?: Readonly<Record<string, string>>): string {
+	private marker(kind: "BEGIN" | "END", id: Id, attributes?: Readonly<Record<string, string>>): string {
 		const tail = id.commentStyle.suffix === undefined ? "" : ` ${id.commentStyle.suffix}`;
 		// Emission order is the record's insertion order — the caller's declared
 		// order — while equality over attributes is order-insensitive, so a
@@ -253,3 +250,14 @@ export class SectionDialect extends Schema.Class<SectionDialect>("SectionDialect
 		return `${id.commentStyle.prefix} --- ${kind} ${id.key} ${this.phrase}${run} ---${tail}`;
 	}
 }
+
+/**
+ * The zero-configuration dialect: the phrase `MANAGED SECTION` and every
+ * preset comment style.
+ *
+ * @public
+ */
+export const defaultDialect: SectionDialect = SectionDialect.make({
+	phrase: "MANAGED SECTION",
+	styles: presets,
+});

@@ -34,7 +34,7 @@ here, content there.
 ## The one architectural rule: pure core, thin edge
 
 ```text
-string ──► SectionDocument.parseResult ──► read / has / check / reconcile / remove
+string ──► SectionDocument.parseResult ──► read / has / check / reconcileResult / remove
                                                           │
                               ManagedSection: read the file, call the above,
                               write back ONLY when the text changed
@@ -52,12 +52,14 @@ probably in the wrong file.
 
 ## Module map
 
+Each module is a namespace of plain exports, from the root index or from `@effected/templates/<Module>`.
+
 | Module | Owns |
 | --- | --- |
-| `CommentStyle.ts` | `{prefix, suffix?}` + presets. Open set — a consumer can define its own. |
-| `Section.ts` | `SectionKey`, `SectionId`, `Section`, `PlacedSection` |
-| `SectionDialect.ts` | `Eol`, `SectionRenderError`, marker rendering, the compiled scanners |
-| `SectionDocument.ts` | `SectionParseError`, `SectionReconciliation`, the pure core |
+| `CommentStyle.ts` | the `{prefix, suffix?}` class + presets. Open set — a consumer can define its own. |
+| `Section.ts` | `Key`, `Id`, `Section`, `PlacedSection` |
+| `SectionDialect.ts` | `Eol`, `SectionRenderError`, `defaultDialect`, marker rendering, the compiled scanners |
+| `SectionDocument.ts` | `SectionParseError`, `makeParseErrorAt`, `SectionReconciliation`, `parse`/`parseResult`, the pure core |
 | `SectionOutcome.ts` | `SyncOutcome`, `CheckOutcome` (`Data.TaggedEnum`) |
 | `ManagedSection.ts` | the service, its layers, `SectionFileError` |
 | `internal/scan.ts` | the marker scanner, EOL detection/normalization |
@@ -68,6 +70,8 @@ Import direction is one-way: `CommentStyle → Section → SectionDialect →
 SectionDocument → ManagedSection`. `internal/` may import concept modules;
 concept modules must not import `SectionDocument` (that is why the scanner
 returns a plain tagged result and `SectionDocument` mints the error).
+
+Spellings to leave alone: the class identifier `SectionId` (the class is `Section.Id`) and the service key `@effected/templates/ManagedSection`.
 
 `Section.ts` imports `Effect` **as a value** (`Schema.withConstructorDefault`
 takes an effect) — still `effect`, still no new dependency, and not evidence of
@@ -108,7 +112,7 @@ anything about the pure/service split.
 
 **Line endings.** The document's dominant EOL is detected at parse; markers are
 rendered with it. Comparison is EOL-normalized **on both sides** — the parsed
-side at scan time and the declared side in `check`/`reconcile`. Drop either and
+side at scan time and the declared side in `check`/`reconcileResult`. Drop either and
 a CRLF document (or a caller with CRLF content) reports drift forever and
 rewrites on every run. v3 was LF-only and silently failed to see sections in
 CRLF files at all.

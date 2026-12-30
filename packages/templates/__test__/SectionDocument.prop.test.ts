@@ -1,15 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Arbitrary, Result, Schema } from "effect";
-import type { Section, SectionReconciliation } from "../src/index.js";
-import { CommentStyle, SectionDialect, SectionDocument, SectionId } from "../src/index.js";
+import * as CommentStyle from "../src/CommentStyle.js";
+import * as Section from "../src/Section.js";
+import * as SectionDialect from "../src/SectionDialect.js";
+import * as SectionDocument from "../src/SectionDocument.js";
 
 // Styles are constructed inline rather than taken from the presets, so the
 // properties exercise STRUCTURAL identity rather than reference identity — the
 // path a consumer defining its own style takes.
 const styles = [
-	CommentStyle.make({ prefix: "#" }),
-	CommentStyle.make({ prefix: "//" }),
-	CommentStyle.make({ prefix: "<!--", suffix: "-->" }),
+	CommentStyle.CommentStyle.make({ prefix: "#" }),
+	CommentStyle.CommentStyle.make({ prefix: "//" }),
+	CommentStyle.CommentStyle.make({ prefix: "<!--", suffix: "-->" }),
 ];
 
 const Key = Schema.Literals(["alpha", "beta", "gamma", "delta"]);
@@ -28,7 +30,7 @@ const Declared = Schema.Array(Schema.Tuple([Key, StyleIndex, Content])).check(Sc
 const declaredArb = Arbitrary.schema(Declared).pipe(
 	Arbitrary.map((sections) => {
 		const seen = new Set<string>();
-		const declared: Array<Section> = [];
+		const declared: Array<Section.Section> = [];
 		for (const [key, styleIndex, content] of sections) {
 			const commentStyle = styles[styleIndex];
 			const identity = `${key}|${commentStyle.id}`;
@@ -36,7 +38,7 @@ const declaredArb = Arbitrary.schema(Declared).pipe(
 				continue;
 			}
 			seen.add(identity);
-			declared.push(SectionId.make({ key, commentStyle }).section(content.join("\n")));
+			declared.push(Section.Id.make({ key, commentStyle }).section(content.join("\n")));
 		}
 		return declared;
 	}),
@@ -49,12 +51,12 @@ const documentArb = Arbitrary.schema(
 	),
 ).pipe(Arbitrary.map((parts) => parts.join("\n")));
 
-const reconcile = (text: string, declared: ReadonlyArray<Section>): SectionReconciliation => {
-	const parsed = SectionDocument.parseResult(text, SectionDialect.default);
+const reconcile = (text: string, declared: ReadonlyArray<Section.Section>): SectionDocument.SectionReconciliation => {
+	const parsed = SectionDocument.parseResult(text, SectionDialect.defaultDialect);
 	if (!Result.isSuccess(parsed)) {
 		assert.fail(`document should parse: ${parsed.failure.reason}`);
 	}
-	const result = parsed.success.reconcile(declared);
+	const result = parsed.success.reconcileResult(declared);
 	if (!Result.isSuccess(result)) {
 		assert.fail(`reconciliation should succeed: ${result.failure.reason}`);
 	}

@@ -1,3 +1,10 @@
+/**
+ * The `FileSystem`-backed service that reads, checks, syncs and removes managed
+ * sections in files, its layers and its test double.
+ *
+ * @packageDocumentation
+ */
+
 import * as AtomicFile from "@effected/files/AtomicFile";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
@@ -9,10 +16,11 @@ import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import { Attr } from "./internal/telemetry.js";
-import type { Section, SectionId } from "./Section.js";
-import type { SectionRenderError } from "./SectionDialect.js";
-import { SectionDialect } from "./SectionDialect.js";
-import { SectionDocument, SectionParseError } from "./SectionDocument.js";
+import type { Id, Section } from "./Section.js";
+import type { SectionDialect, SectionRenderError } from "./SectionDialect.js";
+import { defaultDialect } from "./SectionDialect.js";
+import type { SectionDocument, SectionParseError } from "./SectionDocument.js";
+import { makeParseErrorAt, parseResult } from "./SectionDocument.js";
 import type { CheckOutcome, SyncOutcome } from "./SectionOutcome.js";
 
 /**
@@ -55,7 +63,7 @@ export class SectionFileError extends Schema.TaggedError<SectionFileError>()("Se
 }
 
 /**
- * The {@link ManagedSection} service shape.
+ * The {@link ManagedSection.ManagedSection} service shape.
  *
  * @remarks
  * Exported so a consumer can type a function against the shape without naming
@@ -64,22 +72,19 @@ export class SectionFileError extends Schema.TaggedError<SectionFileError>()("Se
  *
  * Every member is **data-first**: the path comes first and nothing is dual,
  * so a member can be stubbed with a one-line override in
- * {@link ManagedSection.layerTest}.
+ * {@link layerTest}.
  *
  * @public
  */
-export interface ManagedSectionShape {
+export interface Shape {
 	/** The section with this identity, if the file has one. */
-	readonly read: (
-		path: string,
-		id: SectionId,
-	) => Effect.Effect<Option.Option<Section>, SectionParseError | SectionFileError>;
+	readonly read: (path: string, id: Id) => Effect.Effect<Option.Option<Section>, SectionParseError | SectionFileError>;
 
 	/** Every managed section in the file, in document order. */
 	readonly readAll: (path: string) => Effect.Effect<ReadonlyArray<Section>, SectionParseError | SectionFileError>;
 
 	/** Whether the file carries a section with this identity. */
-	readonly isManaged: (path: string, id: SectionId) => Effect.Effect<boolean, SectionParseError | SectionFileError>;
+	readonly isManaged: (path: string, id: Id) => Effect.Effect<boolean, SectionParseError | SectionFileError>;
 
 	/** Make one section say what it should, writing only if that changes the file. */
 	readonly sync: (
@@ -92,7 +97,7 @@ export interface ManagedSectionShape {
 	 *
 	 * @remarks
 	 * The declared order is written into the file — see
-	 * {@link SectionDocument.reconcile}. Writes only if the text changes.
+	 * {@link SectionDocument.SectionDocument.reconcileResult}. Writes only if the text changes.
 	 */
 	readonly syncAll: (
 		path: string,
@@ -109,7 +114,7 @@ export interface ManagedSectionShape {
 	) => Effect.Effect<ReadonlyArray<CheckOutcome>, SectionParseError | SectionFileError>;
 
 	/** Remove a section. `false` when it was not there. */
-	readonly remove: (path: string, id: SectionId) => Effect.Effect<boolean, SectionParseError | SectionFileError>;
+	readonly remove: (path: string, id: Id) => Effect.Effect<boolean, SectionParseError | SectionFileError>;
 }
 
 /**
@@ -117,8 +122,8 @@ export interface ManagedSectionShape {
  *
  * @public
  */
-export interface ManagedSectionOptions {
-	/** Defaults to {@link SectionDialect.default}. */
+export interface Options {
+	/** Defaults to `SectionDialect.defaultDialect`. */
 	readonly dialect?: SectionDialect;
 	/**
 	 * What a symbolic link at the synced file means, as on `AtomicFile.write`.
@@ -152,13 +157,11 @@ export interface ManagedSectionOptions {
 
 const notFound = (error: PlatformError.PlatformError): boolean => error.reason._tag === "NotFound";
 
-const make = (
-	options: ManagedSectionOptions = {},
-): Effect.Effect<ManagedSectionShape, never, FileSystem.FileSystem | Path.Path> =>
+const make = (options: Options = {}): Effect.Effect<Shape, never, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const dialect = options.dialect ?? SectionDialect.default;
+		const dialect = options.dialect ?? defaultDialect;
 
 		/**
 		 * Read and parse, degrading a missing file to an empty document.
@@ -183,9 +186,7 @@ const make = (
 						: Effect.fail(new SectionFileError({ path: file, operation: "read", cause: error })),
 				),
 				Effect.flatMap((text) =>
-					Effect.fromResult(SectionDocument.parseResult(text, dialect)).pipe(
-						Effect.mapError((error) => SectionParseError.at(file, error)),
-					),
+					Effect.fromResult(parseResult(text, dialect)).pipe(Effect.mapError((error) => makeParseErrorAt(file, error))),
 				),
 			);
 
@@ -201,13 +202,13 @@ const make = (
 				),
 			);
 
-		const syncAll: ManagedSectionShape["syncAll"] = Effect.fn("effected.templates.ManagedSection.syncAll")(function* (
+		const syncAll: Shape["syncAll"] = Effect.fn("effected.templates.ManagedSection.syncAll")(function* (
 			path: string,
 			sections: ReadonlyArray<Section>,
 		) {
 			yield* Effect.annotateCurrentSpan({ [Attr.sectionCount]: sections.length });
 			const document = yield* load(path);
-			const reconciled = yield* Effect.fromResult(document.reconcile(sections));
+			const reconciled = yield* Effect.fromResult(document.reconcileResult(sections));
 			// Writing an identical file churns mtimes and makes every sync look
 			// like a change to anything watching.
 			if (reconciled.changed) {
@@ -217,7 +218,7 @@ const make = (
 		}, SpanSeal.seal);
 
 		return {
-			read: Effect.fn("effected.templates.ManagedSection.read")(function* (path: string, id: SectionId) {
+			read: Effect.fn("effected.templates.ManagedSection.read")(function* (path: string, id: Id) {
 				yield* Effect.annotateCurrentSpan({ [Attr.sectionKey]: id.key });
 				return (yield* load(path)).read(id);
 			}, SpanSeal.seal),
@@ -226,7 +227,7 @@ const make = (
 				return (yield* load(path)).sections.map((placed) => placed.section);
 			}, SpanSeal.seal),
 
-			isManaged: Effect.fn("effected.templates.ManagedSection.isManaged")(function* (path: string, id: SectionId) {
+			isManaged: Effect.fn("effected.templates.ManagedSection.isManaged")(function* (path: string, id: Id) {
 				yield* Effect.annotateCurrentSpan({ [Attr.sectionKey]: id.key });
 				return (yield* load(path)).has(id);
 			}, SpanSeal.seal),
@@ -257,7 +258,7 @@ const make = (
 				return sections.map((section) => document.check(section));
 			}, SpanSeal.seal),
 
-			remove: Effect.fn("effected.templates.ManagedSection.remove")(function* (path: string, id: SectionId) {
+			remove: Effect.fn("effected.templates.ManagedSection.remove")(function* (path: string, id: Id) {
 				yield* Effect.annotateCurrentSpan({ [Attr.sectionKey]: id.key });
 				const document = yield* load(path);
 				const next = document.remove(id);
@@ -267,7 +268,7 @@ const make = (
 				yield* store(path, next.value);
 				return true;
 			}, SpanSeal.seal),
-		} satisfies ManagedSectionShape;
+		} satisfies Shape;
 	});
 
 /**
@@ -284,7 +285,7 @@ const unstubbed = (member: string) => (): Effect.Effect<never> =>
  * whose surrounding content belongs to the user.
  *
  * @remarks
- * A thin shell over {@link SectionDocument}: every member reads the file, runs
+ * A thin shell over {@link SectionDocument.SectionDocument}: every member reads the file, runs
  * the pure core, and writes back only when the text actually changed. All the
  * interesting behavior — and all the interesting tests — live in the pure core.
  *
@@ -295,16 +296,16 @@ const unstubbed = (member: string) => (): Effect.Effect<never> =>
  *
  * @example
  * ```ts
- * import { CommentStyle, ManagedSection, SectionId } from "@effected/templates";
+ * import { CommentStyle, ManagedSection, Section } from "@effected/templates";
  * import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
  * import * as NodePath from "@effect/platform-node/NodePath";
  * import { Effect, Layer } from "effect";
  *
- * const Base = SectionId.make({ key: "base", commentStyle: CommentStyle.hash });
- * const Tool = SectionId.make({ key: "tool", commentStyle: CommentStyle.hash });
+ * const Base = Section.Id.make({ key: "base", commentStyle: CommentStyle.hash });
+ * const Tool = Section.Id.make({ key: "tool", commentStyle: CommentStyle.hash });
  *
  * const program = Effect.gen(function* () {
- *   const sections = yield* ManagedSection;
+ *   const sections = yield* ManagedSection.ManagedSection;
  *   // Declared order is written into the file, so `base` precedes `tool`.
  *   return yield* sections.syncAll(".husky/pre-commit", [
  *     Base.section("preamble"),
@@ -319,59 +320,63 @@ const unstubbed = (member: string) => (): Effect.Effect<never> =>
  *
  * @public
  */
-export class ManagedSection extends Context.Service<ManagedSection, ManagedSectionShape>()(
-	"@effected/templates/ManagedSection",
-) {
-	/**
-	 * The default layer, reading and writing {@link SectionDialect.default}
-	 * markers.
-	 *
-	 * @remarks
-	 * A bound `const`, not a function, so it memoizes by reference.
-	 */
-	static readonly layer: Layer.Layer<ManagedSection, never, FileSystem.FileSystem | Path.Path> = Layer.effect(
-		this,
-		make(),
-	);
+export class ManagedSection extends Context.Service<ManagedSection, Shape>()("@effected/templates/ManagedSection") {}
 
-	/**
-	 * A layer with a custom marker dialect.
-	 *
-	 * @remarks
-	 * A parameterized layer factory mints a **fresh reference per call**, and
-	 * layers memoize by reference — bind the result to a `const` and reuse it
-	 * rather than calling `layerWith(...)` at each composition site.
-	 */
-	static readonly layerWith = (
-		options: ManagedSectionOptions,
-	): Layer.Layer<ManagedSection, never, FileSystem.FileSystem | Path.Path> =>
-		Layer.effect(ManagedSection, make(options));
+/**
+ * The default layer, reading and writing `SectionDialect.defaultDialect`
+ * markers.
+ *
+ * @remarks
+ * A bound `const`, not a function, so it memoizes by reference.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<ManagedSection, never, FileSystem.FileSystem | Path.Path> = Layer.effect(
+	ManagedSection,
+	make(),
+);
 
-	/**
-	 * A test double. Members a suite does not stub **die when run** (calling
-	 * one only builds the effect), rather than returning a plausible-looking
-	 * answer that makes a wrong test pass.
-	 */
-	static readonly makeTest = (overrides: Partial<ManagedSectionShape> = {}): ManagedSectionShape => ({
-		read: unstubbed("read"),
-		readAll: unstubbed("readAll"),
-		isManaged: unstubbed("isManaged"),
-		sync: unstubbed("sync"),
-		syncAll: unstubbed("syncAll"),
-		check: unstubbed("check"),
-		checkAll: unstubbed("checkAll"),
-		remove: unstubbed("remove"),
-		...overrides,
-	});
+/**
+ * A layer with a custom marker dialect.
+ *
+ * @remarks
+ * A parameterized layer factory mints a **fresh reference per call**, and
+ * layers memoize by reference — bind the result to a `const` and reuse it
+ * rather than calling `layerWith(...)` at each composition site.
+ *
+ * @public
+ */
+export const layerWith = (options: Options): Layer.Layer<ManagedSection, never, FileSystem.FileSystem | Path.Path> =>
+	Layer.effect(ManagedSection, make(options));
 
-	/**
-	 * The test layer: {@link ManagedSection.makeTest} behind `Layer.succeed`, so
-	 * a suite provides only the members it exercises.
-	 *
-	 * @remarks
-	 * A parameterized layer factory mints a fresh reference per call — bind it
-	 * to a `const` rather than calling it at each composition site.
-	 */
-	static readonly layerTest = (overrides: Partial<ManagedSectionShape> = {}): Layer.Layer<ManagedSection> =>
-		Layer.succeed(ManagedSection, ManagedSection.makeTest(overrides));
-}
+/**
+ * A test double. Members a suite does not stub **die when run** (calling
+ * one only builds the effect), rather than returning a plausible-looking
+ * answer that makes a wrong test pass.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	read: unstubbed("read"),
+	readAll: unstubbed("readAll"),
+	isManaged: unstubbed("isManaged"),
+	sync: unstubbed("sync"),
+	syncAll: unstubbed("syncAll"),
+	check: unstubbed("check"),
+	checkAll: unstubbed("checkAll"),
+	remove: unstubbed("remove"),
+	...overrides,
+});
+
+/**
+ * The test layer: {@link makeTest} behind `Layer.succeed`, so a suite provides
+ * only the members it exercises.
+ *
+ * @remarks
+ * A parameterized layer factory mints a fresh reference per call — bind it
+ * to a `const` rather than calling it at each composition site.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<ManagedSection> =>
+	Layer.succeed(ManagedSection, makeTest(overrides));

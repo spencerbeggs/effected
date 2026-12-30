@@ -46,16 +46,16 @@ All `@effected/*` packages are ESM-only: the exports maps publish only `import` 
 Declare two sections and sync them into a file in one call. Declared order becomes file order, so `base` always precedes `tool`, however a user may have reordered the file by hand:
 
 ```ts
-import { CommentStyle, ManagedSection, SectionId } from "@effected/templates";
+import { CommentStyle, ManagedSection, Section } from "@effected/templates";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { Effect, Layer } from "effect";
 
-const Base = SectionId.make({ key: "base", commentStyle: CommentStyle.hash });
-const Tool = SectionId.make({ key: "tool", commentStyle: CommentStyle.hash });
+const Base = Section.Id.make({ key: "base", commentStyle: CommentStyle.hash });
+const Tool = Section.Id.make({ key: "tool", commentStyle: CommentStyle.hash });
 
 const program = Effect.gen(function* () {
-  const sections = yield* ManagedSection;
+  const sections = yield* ManagedSection.ManagedSection;
   return yield* sections.syncAll(".husky/pre-commit", [Base.section("#!/usr/bin/env sh"), Tool.section("npx tool run")]);
 });
 
@@ -66,19 +66,23 @@ Effect.runPromise(program.pipe(Effect.provide(ManagedSection.layer), Effect.prov
 // example output on a second, identical run: [ "Unchanged", "Unchanged" ]
 ```
 
+## Imports
+
+Each module is a namespace, from the root or from its own subpath: `import * as SectionDocument from "@effected/templates/SectionDocument"`. The modules are `CommentStyle`, `ManagedSection`, `Section`, `SectionDialect`, `SectionDocument` and `SectionOutcome`. An esbuild consumer imports the module subpath to drop the members it does not use, because esbuild keeps every member of a namespace it reaches through the root.
+
 ## Marker attributes
 
 A `BEGIN` marker can carry `name="value"` pairs, so a tool reads a block's provenance — which run wrote it, and when — off the marker line without opening the block:
 
 ```ts
-import { CommentStyle, SectionDocument, SectionId } from "@effected/templates";
+import { CommentStyle, Section, SectionDocument } from "@effected/templates";
 import { Result } from "effect";
 
-const Tool = SectionId.make({ key: "tool", commentStyle: CommentStyle.hash });
+const Tool = Section.Id.make({ key: "tool", commentStyle: CommentStyle.hash });
 const doc = SectionDocument.parseResult("#!/usr/bin/env sh\n");
 
 if (Result.isSuccess(doc)) {
-  const next = doc.success.reconcile([Tool.section("npx tool run", { origin: "ci", runId: "1873" })]);
+  const next = doc.success.reconcileResult([Tool.section("npx tool run", { origin: "ci", runId: "1873" })]);
   console.log(Result.isSuccess(next) ? next.success.text : next.failure.message);
   // #!/usr/bin/env sh
   //
@@ -96,11 +100,11 @@ Attributed markers are a one-way compatibility break: a scanner predating this f
 
 ## Features
 
-- `SectionDocument` — the pure core: `parse` / `read` / `has` / `check` / `reconcile` / `remove` over a plain string, with no `Effect`, no IO and no runtime needed to test it.
-- `ManagedSection` — the service: `read`, `readAll`, `isManaged`, `sync`, `syncAll`, `check`, `checkAll` and `remove`, each writing back only when the text changed.
-- `CommentStyle` — an open set of `{prefix, suffix?}` presets (`hash`, `slash`, `semicolon`, `dash`, `html`, `block`) covering both line comments and wrapped ones like `<!-- … -->`, so a managed section can live in Markdown or HTML, not just source files.
-- Marker attributes — `name="value"` pairs on a `BEGIN` marker, via `SectionId.section(content, attributes)` and `Section.attributes`: metadata for the tool, never part of a section's identity.
-- `SyncOutcome` / `CheckOutcome` — tagged results (`Created` / `Updated` / `Unchanged`, `Absent` / `UpToDate` / `Drifted`) that carry the sections involved rather than a diff, so a caller renders exactly the comparison it needs.
+- `SectionDocument` — the pure core: `parse` / `parseResult` and, on the parsed document, `read` / `has` / `check` / `reconcileResult` / `remove` over a plain string, with no `Effect`, no IO and no runtime needed to test it.
+- `ManagedSection` — the service `ManagedSection.ManagedSection`: `read`, `readAll`, `isManaged`, `sync`, `syncAll`, `check`, `checkAll` and `remove`, each writing back only when the text changed.
+- `CommentStyle` — an open set of `{prefix, suffix?}` styles with presets (`hash`, `slash`, `semicolon`, `dash`, `html`, `block`) covering both line comments and wrapped ones like `<!-- … -->`, so a managed section can live in Markdown or HTML, not just source files.
+- Marker attributes — `name="value"` pairs on a `BEGIN` marker, via `Section.Id`'s `section(content, attributes)` and `Section.Section`'s `attributes`: metadata for the tool, never part of a section's identity.
+- `SectionOutcome.SyncOutcome` / `SectionOutcome.CheckOutcome` — tagged results (`Created` / `Updated` / `Unchanged`, `Absent` / `UpToDate` / `Drifted`) that carry the sections involved rather than a diff, so a caller renders exactly the comparison it needs.
 - Byte-preserving outside managed blocks: every character outside a declared section's span survives a sync, in order, including a leading BOM.
 - Idempotent by construction: syncing an already-up-to-date document writes nothing and touches no mtime.
 

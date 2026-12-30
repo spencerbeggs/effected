@@ -1,6 +1,8 @@
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import type { SectionParseError } from "@effected/templates";
-import { CommentStyle, SectionDialect, SectionDocument, SectionId } from "@effected/templates";
+import * as CommentStyle from "@effected/templates/CommentStyle";
+import * as Section from "@effected/templates/Section";
+import * as SectionDialect from "@effected/templates/SectionDialect";
+import * as SectionDocument from "@effected/templates/SectionDocument";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -24,7 +26,7 @@ const NamePart = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_-]
  * from `@effected/templates`' default, so a document that also carries
  * ordinary `MANAGED SECTION` blocks never has them mistaken for regions.
  */
-const REGION_DIALECT: SectionDialect = SectionDialect.make({
+const REGION_DIALECT: SectionDialect.SectionDialect = SectionDialect.SectionDialect.make({
 	phrase: "MANAGED REGION",
 	styles: [CommentStyle.html],
 });
@@ -93,7 +95,7 @@ const STRUCTURAL_KIND = {
 } as const;
 
 /** A structurally corrupt region layout, in this surface's vocabulary. */
-const structural = (failure: SectionParseError): ManagedDocumentError =>
+const structural = (failure: SectionDocument.SectionParseError): ManagedDocumentError =>
 	new ManagedDocumentError({
 		kind: STRUCTURAL_KIND[failure.reason],
 		line: failure.line,
@@ -274,9 +276,9 @@ export class ManagedDocument extends Schema.Class<ManagedDocument>("ManagedDocum
 			return Result.fail(structural(parsed.failure));
 		}
 		const declared = entries.map(([key, content, meta]) =>
-			SectionId.make({ key: this.wireKey(key), commentStyle: CommentStyle.html }).section(content, meta),
+			Section.Id.make({ key: this.wireKey(key), commentStyle: CommentStyle.html }).section(content, meta),
 		);
-		const reconciled = parsed.success.reconcile(declared);
+		const reconciled = parsed.success.reconcileResult(declared);
 		if (Result.isFailure(reconciled)) {
 			const failure = reconciled.failure;
 			if (failure.reason === "unknownCommentStyle") {
@@ -312,9 +314,9 @@ export class ManagedDocument extends Schema.Class<ManagedDocument>("ManagedDocum
 	// The scan of `text`, once: the instance is immutable and every accessor
 	// reads the same layout, so `CheckDocument.reconcile`'s parse → regions →
 	// withRegions pass scans the body once rather than three times.
-	#scanned: Result.Result<SectionDocument, SectionParseError> | undefined;
+	#scanned: Result.Result<SectionDocument.SectionDocument, SectionDocument.SectionParseError> | undefined;
 
-	private scan(): Result.Result<SectionDocument, SectionParseError> {
+	private scan(): Result.Result<SectionDocument.SectionDocument, SectionDocument.SectionParseError> {
 		this.#scanned ??= SectionDocument.parseResult(this.text, REGION_DIALECT);
 		return this.#scanned;
 	}

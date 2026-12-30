@@ -423,5 +423,29 @@
 		},
 		"rolldown": 1500,
 		"esbuild": 1500
+	},
+	{
+		"package": "@effected/templates",
+		"entry": ".",
+		"member": "SectionDocument.parse",
+		"marker": "effected.templates.SectionDocument.parse",
+		"absent": {
+			"rolldown": ["effected.templates.ManagedSection.syncAll", "@effected/templates/ManagedSection"],
+			"esbuild": ["effected.templates.ManagedSection.syncAll", "@effected/templates/ManagedSection"]
+		},
+		"rolldown": 12000,
+		"esbuild": 12000
+	},
+	{
+		"package": "@effected/templates",
+		"entry": "./SectionDocument",
+		"member": "parse",
+		"marker": "effected.templates.SectionDocument.parse",
+		"absent": {
+			"rolldown": ["effected.templates.ManagedSection.syncAll", "@effected/templates/ManagedSection"],
+			"esbuild": ["effected.templates.ManagedSection.syncAll", "@effected/templates/ManagedSection"]
+		},
+		"rolldown": 12000,
+		"esbuild": 11500
 	}
 ]

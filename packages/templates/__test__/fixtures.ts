@@ -2,8 +2,10 @@ import { assert } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem, Layer } from "effect";
 import { Effect, PlatformError, Result } from "effect";
-import type { SectionParseError } from "../src/index.js";
-import { CommentStyle, SectionDialect, SectionDocument, SectionId } from "../src/index.js";
+import * as CommentStyle from "../src/CommentStyle.js";
+import * as Section from "../src/Section.js";
+import * as SectionDialect from "../src/SectionDialect.js";
+import * as SectionDocument from "../src/SectionDocument.js";
 
 /** A writable in-memory filesystem, built fresh per test. */
 export interface MemoryFs {
@@ -80,7 +82,7 @@ export const memoryFs = (
 };
 
 /** A section identity in the default `#` style. */
-export const id = (key: string) => SectionId.make({ key, commentStyle: CommentStyle.hash });
+export const id = (key: string) => Section.Id.make({ key, commentStyle: CommentStyle.hash });
 
 /** A section in the default `#` style. */
 export const section = (key: string, content: string) => id(key).section(content);
@@ -97,7 +99,10 @@ export const lines = (...parts: ReadonlyArray<string>) => parts.join("\n");
 /** Rewrite an LF fixture as CRLF. */
 export const crlf = (text: string) => text.replace(/\n/g, "\r\n");
 
-export const parse = (text: string, dialect: SectionDialect = SectionDialect.default): SectionDocument => {
+export const parse = (
+	text: string,
+	dialect: SectionDialect.SectionDialect = SectionDialect.defaultDialect,
+): SectionDocument.SectionDocument => {
 	const result = SectionDocument.parseResult(text, dialect);
 	if (!Result.isSuccess(result)) {
 		assert.fail(`expected a parseable document, got ${result.failure.reason} at line ${result.failure.line}`);
@@ -105,7 +110,10 @@ export const parse = (text: string, dialect: SectionDialect = SectionDialect.def
 	return result.success;
 };
 
-export const parseFailure = (text: string, dialect: SectionDialect = SectionDialect.default): SectionParseError => {
+export const parseFailure = (
+	text: string,
+	dialect: SectionDialect.SectionDialect = SectionDialect.defaultDialect,
+): SectionDocument.SectionParseError => {
 	const result = SectionDocument.parseResult(text, dialect);
 	if (!Result.isFailure(result)) {
 		assert.fail("expected the document to be rejected");

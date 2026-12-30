@@ -4,8 +4,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Arbitrary, Effect, Equal, Layer, Option, Path, Result, Schema } from "effect";
-import type { Section, SectionDocument, SectionRenderError } from "../src/index.js";
-import { CommentStyle, ManagedSection, SectionDialect, SectionId } from "../src/index.js";
+import * as CommentStyle from "../src/CommentStyle.js";
+import * as ManagedSection from "../src/ManagedSection.js";
+import * as Section from "../src/Section.js";
+import * as SectionDialect from "../src/SectionDialect.js";
+import type * as SectionDocument from "../src/SectionDocument.js";
 import { begin, block, end, id, lines, memoryFs, parse, parseFailure, section } from "./fixtures.js";
 
 /** A `#`-style BEGIN marker carrying a raw attribute run. */
@@ -14,22 +17,24 @@ const beginWith = (key: string, run: string) => `# --- BEGIN ${key} MANAGED SECT
 /** A rendered block whose BEGIN marker carries a raw attribute run. */
 const blockWith = (key: string, run: string, content: string) => [beginWith(key, run), content, end(key)].join("\n");
 
-const expectRender = (result: Result.Result<string, SectionRenderError>): string => {
+const expectRender = (result: Result.Result<string, SectionDialect.SectionRenderError>): string => {
 	if (!Result.isSuccess(result)) {
 		assert.fail(`expected a rendered section, got ${result.failure.reason}`);
 	}
 	return result.success;
 };
 
-const expectRenderFailure = (result: Result.Result<string, SectionRenderError>): SectionRenderError => {
+const expectRenderFailure = (
+	result: Result.Result<string, SectionDialect.SectionRenderError>,
+): SectionDialect.SectionRenderError => {
 	if (!Result.isFailure(result)) {
 		assert.fail("expected a render failure");
 	}
 	return result.failure;
 };
 
-const reconcile = (doc: SectionDocument, declared: ReadonlyArray<Section>) => {
-	const result = doc.reconcile(declared);
+const reconcile = (doc: SectionDocument.SectionDocument, declared: ReadonlyArray<Section.Section>) => {
+	const result = doc.reconcileResult(declared);
 	if (!Result.isSuccess(result)) {
 		assert.fail(`expected reconciliation to succeed, got ${result.failure.reason}`);
 	}
@@ -40,7 +45,9 @@ describe("marker attributes", () => {
 	describe("rendering", () => {
 		it("emits attributes on the BEGIN marker in insertion order, END unchanged", () => {
 			const text = expectRender(
-				SectionDialect.default.render(id("example-tool").section("echo hi", { name: "value", other: "v2" })),
+				SectionDialect.defaultDialect.renderResult(
+					id("example-tool").section("echo hi", { name: "value", other: "v2" }),
+				),
 			);
 			assert.strictEqual(
 				text,
@@ -53,8 +60,8 @@ describe("marker attributes", () => {
 		});
 
 		it("renders an empty attribute record exactly like a section without one", () => {
-			const bare = expectRender(SectionDialect.default.render(id("k").section("x")));
-			const empty = expectRender(SectionDialect.default.render(id("k").section("x", {})));
+			const bare = expectRender(SectionDialect.defaultDialect.renderResult(id("k").section("x")));
+			const empty = expectRender(SectionDialect.defaultDialect.renderResult(id("k").section("x", {})));
 			assert.strictEqual(empty, bare);
 			assert.strictEqual(bare.split("\n")[0], begin("k"));
 		});
@@ -134,7 +141,9 @@ describe("marker attributes", () => {
 	describe("refusals", () => {
 		it("refuses an attribute name outside the grammar, naming it", () => {
 			for (const name of ["1bad", "bad name", "-x", "_x", ""]) {
-				const error = expectRenderFailure(SectionDialect.default.render(id("k").section("x", { [name]: "v" })));
+				const error = expectRenderFailure(
+					SectionDialect.defaultDialect.renderResult(id("k").section("x", { [name]: "v" })),
+				);
 				assert.strictEqual(error._tag, "SectionRenderError");
 				assert.strictEqual(error.reason, "invalidAttribute");
 				assert.strictEqual(error.key, "k");
@@ -143,21 +152,25 @@ describe("marker attributes", () => {
 		});
 
 		it('refuses a value containing `"`', () => {
-			const error = expectRenderFailure(SectionDialect.default.render(id("k").section("x", { a: 'say "hi"' })));
+			const error = expectRenderFailure(
+				SectionDialect.defaultDialect.renderResult(id("k").section("x", { a: 'say "hi"' })),
+			);
 			assert.strictEqual(error.reason, "invalidAttribute");
 			assert.strictEqual(error.attribute, "a");
 		});
 
 		it("refuses a value containing a line break — LF and CR alike", () => {
 			for (const value of ["one\ntwo", "one\rtwo", "one\r\ntwo"]) {
-				const error = expectRenderFailure(SectionDialect.default.render(id("k").section("x", { a: value })));
+				const error = expectRenderFailure(
+					SectionDialect.defaultDialect.renderResult(id("k").section("x", { a: value })),
+				);
 				assert.strictEqual(error.reason, "invalidAttribute");
 			}
 		});
 
 		it("fails reconciliation typed and leaves the document untouched", () => {
 			const text = lines("user line", block("k", "x"), "");
-			const result = parse(text).reconcile([id("k").section("x", { "bad name": "v" })]);
+			const result = parse(text).reconcileResult([id("k").section("x", { "bad name": "v" })]);
 			assert.isTrue(Result.isFailure(result));
 			if (Result.isFailure(result)) {
 				assert.strictEqual(result.failure.reason, "invalidAttribute");
@@ -259,14 +272,17 @@ describe("marker attributes", () => {
 
 		it("refuses content carrying an attributed marker", () => {
 			const hostile = id("k").section(`ok\n${beginWith("other", 'a="1"')}\nsmuggled`);
-			assert.strictEqual(expectRenderFailure(SectionDialect.default.render(hostile)).reason, "markerInContent");
+			assert.strictEqual(
+				expectRenderFailure(SectionDialect.defaultDialect.renderResult(hostile)).reason,
+				"markerInContent",
+			);
 		});
 
 		it("allows content carrying a mangled pseudo-marker the scanner reads as prose", () => {
 			// The renderer's refusal mirrors the scanner exactly: what scans as
 			// content renders as content, so the round trip stays verbatim.
 			const benign = id("k").section(beginWith("other", 'a="1" ju nk'));
-			assert.isTrue(Result.isSuccess(SectionDialect.default.render(benign)));
+			assert.isTrue(Result.isSuccess(SectionDialect.defaultDialect.renderResult(benign)));
 		});
 	});
 
@@ -290,7 +306,7 @@ describe("marker attributes", () => {
 			const fs = memoryFs({ "pre-commit": "#!/bin/sh\n" });
 			const declared = id("example-tool").section("echo hi", { owner: "kit", version: "1.2.3" });
 			return Effect.gen(function* () {
-				const service = yield* ManagedSection;
+				const service = yield* ManagedSection.ManagedSection;
 				const first = yield* service.sync("pre-commit", declared);
 				assert.strictEqual(first._tag, "Created");
 				const writesAfterFirst = fs.writes();
@@ -308,9 +324,9 @@ describe("marker attributes", () => {
 		// Inline styles, never presets: the properties must exercise structural
 		// identity, the path a consumer defining its own style takes.
 		const styles = {
-			"#": CommentStyle.make({ prefix: "#" }),
-			"//": CommentStyle.make({ prefix: "//" }),
-			"<!--": CommentStyle.make({ prefix: "<!--", suffix: "-->" }),
+			"#": CommentStyle.CommentStyle.make({ prefix: "#" }),
+			"//": CommentStyle.CommentStyle.make({ prefix: "//" }),
+			"<!--": CommentStyle.CommentStyle.make({ prefix: "<!--", suffix: "-->" }),
 		};
 		const styleArb = Arbitrary.schema(Schema.Literals(["#", "//", "<!--"])).pipe(
 			Arbitrary.map((prefix) => styles[prefix]),
@@ -329,7 +345,7 @@ describe("marker attributes", () => {
 			"attributes survive a reconcile round trip and reach a fixed point",
 			[Document, styleArb, attrsArb, Content],
 			([text, commentStyle, attributes, content]) => {
-				const sectionId = SectionId.make({ key: "alpha", commentStyle });
+				const sectionId = Section.Id.make({ key: "alpha", commentStyle });
 				const declared = sectionId.section(content, attributes);
 				const first = reconcile(parse(text), [declared]);
 				const doc = parse(first.text);

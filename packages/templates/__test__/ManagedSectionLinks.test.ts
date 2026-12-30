@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Path } from "effect";
-import { ManagedSection } from "../src/index.js";
+import * as ManagedSection from "../src/ManagedSection.js";
 import { lines, section } from "./fixtures.js";
 
 const TARGET = "/repo/.husky/pre-commit";
@@ -25,7 +25,7 @@ describe("ManagedSection links", () => {
 	] as const) {
 		it.effect(`sync ${label} writes through a symlinked target and keeps the link`, () =>
 			Effect.gen(function* () {
-				yield* (yield* ManagedSection).sync(TARGET, section("tool", "echo hi"));
+				yield* (yield* ManagedSection.ManagedSection).sync(TARGET, section("tool", "echo hi"));
 				const volume = yield* MemoryFileSystem.Volume;
 				assert.strictEqual(volume.readLink(TARGET), OUTSIDE);
 				assert.include(volume.text(OUTSIDE) ?? "", "echo hi");
@@ -35,7 +35,7 @@ describe("ManagedSection links", () => {
 
 	it.effect('sync with links: "replace" replaces the link and leaves its destination alone', () =>
 		Effect.gen(function* () {
-			yield* (yield* ManagedSection).sync(TARGET, section("tool", "echo hi"));
+			yield* (yield* ManagedSection.ManagedSection).sync(TARGET, section("tool", "echo hi"));
 			const volume = yield* MemoryFileSystem.Volume;
 			assert.strictEqual(volume.text(OUTSIDE), OLD);
 			assert.strictEqual(volume.lstat(TARGET)?.kind, "file");

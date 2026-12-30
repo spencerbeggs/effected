@@ -1,3 +1,10 @@
+/**
+ * A managed section, the identity that names it, and the span it occupies in a
+ * document.
+ *
+ * @packageDocumentation
+ */
+
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { CommentStyle } from "./CommentStyle.js";
@@ -17,12 +24,12 @@ import { CommentStyle } from "./CommentStyle.js";
  *
  * This is a checked string rather than a branded one **deliberately**: a
  * brand would force every call site through a decode step to spell
- * `SectionId.make({ key: "example-tool", … })`, and the validation a brand
+ * `Section.Id.make({ key: "example-tool", … })`, and the validation a brand
  * would carry is already enforced by the check at construction.
  *
  * @public
  */
-export const SectionKey = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]*$/u));
+export const Key = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]*$/u));
 
 /**
  * What identifies a managed section inside a document: its key and the
@@ -35,9 +42,9 @@ export const SectionKey = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Z
  *
  * @example
  * ```ts
- * import { CommentStyle, SectionId } from "@effected/templates";
+ * import { CommentStyle, Section } from "@effected/templates";
  *
- * const ToolSection = SectionId.make({
+ * const ToolSection = Section.Id.make({
  *   key: "example-tool",
  *   commentStyle: CommentStyle.hash,
  * });
@@ -47,9 +54,9 @@ export const SectionKey = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Z
  *
  * @public
  */
-export class SectionId extends Schema.Class<SectionId>("SectionId")({
+export class Id extends Schema.Class<Id>("SectionId")({
 	/** The section's name, exactly as it appears in the markers. */
-	key: SectionKey,
+	key: Key,
 	/** How this section's markers are commented out. */
 	commentStyle: CommentStyle,
 }) {
@@ -59,7 +66,7 @@ export class SectionId extends Schema.Class<SectionId>("SectionId")({
 	 * @remarks
 	 * `attributes` become `name="value"` pairs on the section's BEGIN marker,
 	 * emitted in the record's insertion order. They are metadata, not identity:
-	 * see {@link Section} for the grammar and the equality rules.
+	 * see {@link Section.Section} for the grammar and the equality rules.
 	 */
 	section(content: string, attributes?: Readonly<Record<string, string>>): Section {
 		return Section.make({
@@ -102,7 +109,7 @@ export class SectionId extends Schema.Class<SectionId>("SectionId")({
  */
 export class Section extends Schema.Class<Section>("Section")({
 	/** The section's name, exactly as it appears in the markers. */
-	key: SectionKey,
+	key: Key,
 	/** How this section's markers are commented out. */
 	commentStyle: CommentStyle,
 	/** Everything between the markers, exclusive of the boundary line breaks. */
@@ -111,8 +118,8 @@ export class Section extends Schema.Class<Section>("Section")({
 	attributes: Schema.Record(Schema.String, Schema.String).pipe(Schema.withConstructorDefault(Effect.succeed({}))),
 }) {
 	/** This section's identity, without its content. */
-	get id(): SectionId {
-		return SectionId.make({ key: this.key, commentStyle: this.commentStyle });
+	get id(): Id {
+		return Id.make({ key: this.key, commentStyle: this.commentStyle });
 	}
 
 	/** The same section carrying different content. Attributes are preserved. */
