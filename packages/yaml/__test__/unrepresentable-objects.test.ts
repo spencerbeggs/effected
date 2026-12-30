@@ -25,6 +25,19 @@ class Hidden {
 	}
 }
 
+describe("a Proxy of a Date", () => {
+	it("is refused in the error channel by both routes", () => {
+		const proxy = new Proxy(new Date(0), {});
+		for (const value of [proxy, [proxy], { at: proxy }]) {
+			const failures = [
+				Result.getOrThrow(Result.flip(Yaml.stringifyResult(value))),
+				Result.getOrThrow(Result.flip(YamlFormat.modifyToStringResult("v: 1\n", ["v"], value))),
+			];
+			for (const failure of failures) assert.include(failure.message, "Proxy of a Date");
+		}
+	});
+});
+
 describe("a Date", () => {
 	const dates: ReadonlyArray<unknown> = [new Date(0), [new Date(0)], { at: new Date(0), list: [new Date(0), 1] }];
 

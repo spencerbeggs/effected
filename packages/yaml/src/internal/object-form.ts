@@ -2,9 +2,14 @@
 // takes into the writer, the value stringifier and `modify`'s lowering, so
 // they answer the same for the same object.
 
-/** Whether `value` is a Date that names a moment, and so has an ISO 8601 string. */
+/** Whether `value` is a Date that names a moment, and so has an ISO 8601 string. A `Proxy` of a Date has none. */
 export function isValidDate(value: object): value is Date {
-	return value instanceof Date && !Number.isNaN(value.getTime());
+	if (!(value instanceof Date)) return false;
+	try {
+		return !Number.isNaN(value.getTime());
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -25,7 +30,7 @@ export function isPlainObject(value: object): boolean {
 
 /** Why `value`, neither plain nor an array nor a valid Date, is refused. */
 export function describeUnrepresentable(value: object): string {
-	if (value instanceof Date) return "An invalid Date has no YAML representation";
+	if (value instanceof Date) return "An invalid Date, or a Proxy of a Date, has no YAML representation";
 	const name: unknown = Object.getPrototypeOf(value)?.constructor?.name;
 	return typeof name === "string" && name !== "" && name !== "Object"
 		? `A ${name} object has no YAML representation`
