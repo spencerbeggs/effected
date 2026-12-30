@@ -155,3 +155,37 @@ describe("the header of a document", () => {
 		assert.strictEqual(Result.getOrThrow(YamlFormat.modifyToStringResult(text, [0], undefined)), "# h\n# own\n[b]\n");
 	});
 });
+
+describe("a blank line above the line of a flow mapping", () => {
+	it("is none between the entries of the mapping", () => {
+		assertFormats("a: 1\n\nx: {k0: 1, k1: 2}\n", "a: 1\n\nx: {k0: 1, k1: 2}\n");
+		assertFormats("a: 1\n\nx: [{k0: 1, k1: 2}]\n", "a: 1\n\nx: [{k0: 1, k1: 2}]\n");
+	});
+
+	it("is one between them where it stands there", () => {
+		assertFormats("x: {k0: 1,\n\n  k1: 2}\n", "x:\n  {\n    k0: 1,\n\n    k1: 2\n  }\n");
+		assertFormats("x: {k0: 1,\n\n  &a k1: 2}\n", "x:\n  {\n    k0: 1,\n\n    &a k1: 2\n  }\n");
+	});
+
+	it("does not spread a collection inside another one", () => {
+		assertFormats("x: [{k0: 1,\n\n  k1: 2}]\n", "x: [{k0: 1, k1: 2}]\n");
+	});
+});
+
+describe("a comment between a key and its value", () => {
+	it("is kept in a flow mapping", () => {
+		assertFormats("x: {a: # c\n   1}\n", "x:\n  {\n    a: # c\n      1\n  }\n");
+		assertFormats(
+			"x: {a: # kc\n    [1, # c\n    2]}\n",
+			"x:\n  {\n    a: # kc\n      [\n        1, # c\n        2\n      ]\n  }\n",
+		);
+		assertFormats("x: {a:\n  # c\n  1, b: 2}\n", "x:\n  {\n    a:\n      # c\n      1,\n    b: 2\n  }\n");
+		assertFormats("x: {? # c\n a : 1}\n", "x:\n  {\n    # c\n    a: 1\n  }\n");
+	});
+
+	it("is kept behind the colon of an empty key", () => {
+		assertFormats(": # c\n", ": # c\n");
+		assertFormats(": # c\n  a\n", ": # c\n  a\n");
+		assertFormats(":\n  # c\n  a: 1\n", ":\n  # c\n  a: 1\n");
+	});
+});

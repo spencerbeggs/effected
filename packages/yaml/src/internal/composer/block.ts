@@ -628,7 +628,10 @@ export function buildPairs(
 	/** The pending comment fields for the pair being constructed, then reset. */
 	const takePendingFields = (anchorOffset: number): CommentFields => {
 		let commentBefore = joinPending(pending);
-		if (anchorOffset >= 0 && hasBlankLineAbove(text, anchorOffset)) {
+		// The entries of a flow collection may share a line, and the blank line above it stands above the first one alone.
+		const opensLine =
+			anchorOffset >= 0 && (isOwnLineAt(text, anchorOffset) || isAfterIndicatorOnly(text, anchorOffset));
+		if (opensLine && hasBlankLineAbove(text, anchorOffset)) {
 			if (commentBefore !== undefined) {
 				// A blank line between the comment run and the node embeds as a
 				// trailing empty line in the comment string (reference parity).
@@ -685,52 +688,26 @@ export function buildPairs(
 			i++;
 			continue;
 		}
-		if (item.kind === "value-sep") {
-			// value-sep without preceding key: implicit null key
-			const valueSepOffset = item.offset ?? 0;
-			i++;
-			const pendingFields = takePendingFields(valueSepOffset);
-			// Peek ahead: if the next non-comment node is followed by a
-			// value-sep AND is on a different line, it's a KEY for the next
-			// pair, not our value. This prevents greedily consuming
-			// `"quoted key":` as the value of a preceding null-key entry
-			// (S3PD) while preserving rejection of `a: b: c: d` (ZCZ6).
-			// Anchor the synthetic null key at its `:` indicator so diagnostics
-			// that point at the key (e.g. DuplicateKey) carry a real position
-			// instead of 0:0.
-			noteContentColumn(valueSepOffset);
-			const valueNode = consumeValueNodeForNullKey(items, i, text, valueSepOffset);
-			const nullKey = new YamlScalar({
-				value: null,
-				style: "plain" as ScalarStyle,
-				offset: valueSepOffset,
-				length: 0,
-			});
-			if (valueNode) {
-				pairs.push(pushPair(new YamlPair({ key: nullKey, value: valueNode.node ?? null }), pendingFields, undefined));
-				i = valueNode.nextIdx;
-				lastEnd = valueNode.node ? nodeEnd(valueNode.node) : valueSepOffset + 1;
-				lastNode = valueNode.node ?? undefined;
-			} else {
-				pairs.push(pushPair(new YamlPair({ key: nullKey, value: null }), pendingFields, undefined));
-				lastEnd = valueSepOffset + 1;
-				lastNode = undefined;
-			}
-			continue;
-		}
-		if (item.kind === "node" || item.kind === "key") {
+		if (item.kind === "node" || item.kind === "key" || item.kind === "value-sep") {
 			let keyNode = item.node;
-			i++;
+			// A `:` with no key in front of it has an empty one, which stands at the `:` so that a diagnostic about the key
+			// has a position.
+			if (item.kind === "value-sep") {
+				keyNode = new YamlScalar({ value: null, style: "plain", offset: item.offset ?? 0, length: 0 });
+			} else i++;
 			// For explicit key markers (? in flow), consume the next node as the key
 			if (item.kind === "key" && !keyNode) {
-				while (i < items.length && items[i]?.kind === "comment") i++;
+				for (; items[i]?.kind === "comment"; i++) {
+					const { comment = "", offset = -1 } = items[i] as SemanticItem;
+					pending.push({ text: comment, offset, blankAbove: false });
+				}
 				if (i < items.length && items[i]?.kind === "node") {
 					keyNode = items[i]?.node;
 					i++;
 				}
 			}
 			if (keyNode) noteContentColumn(item.offset ?? openingOffset(text, keyNode.offset, keyNode));
-			const pendingFields = takePendingFields(keyNode ? keyNode.offset : -1);
+			const pendingFields = takePendingFields(keyNode ? openingOffset(text, keyNode.offset, keyNode) : -1);
 			// Comments between key and value-sep (e.g., ? key # comment\n: value)
 			// attach to the pair's trailing comment — they have no own construct
 			// in the pair model.
@@ -873,7 +850,7 @@ function consumeValueNode(
 	// pair's value is empty/null (`key:\nother: 1` composed `other` as
 	// the value of `key` and then paired the orphaned `:` with an empty key).
 	// Same-line nodes stay consumed so `a: b: c: d` keeps its original,
-	// error-flagged pairing (ZCZ6). Mirrors consumeValueNodeForNullKey (S3PD).
+	// error-flagged pairing (ZCZ6).
 	// Returning null consumes nothing, so any comments re-enter the main loop
 	// and attribute to the surrounding pairs as usual.
 	let peek = startIdx;
@@ -932,49 +909,6 @@ function consumeValueNode(
 		return { node: null, nextIdx: firstOwnLineIdx, sameLineComments, leadingComments: [] };
 	}
 	return i > startIdx ? { node: null, nextIdx: i, sameLineComments, leadingComments } : null;
-}
-
-/**
- * Like consumeValueNode but for implicit null-key entries (`: value`).
- * If the next non-comment node is immediately followed by a value-sep
- * AND is on a different line from the null key's `:`, it's actually a
- * KEY for the next pair, not our value — return null so the null key
- * gets a null value. When on the same line (e.g. `a: b: c: d`), consume
- * normally to preserve the original pairing (which may produce duplicate
- * keys that get rejected).
- */
-function consumeValueNodeForNullKey(
-	items: SemanticItem[],
-	startIdx: number,
-	text: string,
-	valueSepOffset: number,
-): { node: YamlNode | null; nextIdx: number } | null {
-	let i = startIdx;
-	// Index of the first OWN-LINE comment after the `:` — the rewind point when
-	// no value node follows (mirrors consumeValueNode, and matters here
-	// for the empty-key document `:\n# c\n`).
-	let firstOwnLineIdx = -1;
-	while (i < items.length) {
-		const item = items[i];
-		if (!item) break;
-		if (item.kind === "comment") {
-			if (firstOwnLineIdx < 0 && item.offset !== undefined && !sameLineSpan(text, valueSepOffset, item.offset)) {
-				firstOwnLineIdx = i;
-			}
-			i++;
-			continue;
-		}
-		if (item.kind === "node") {
-			// The key of the next pair, not our value.
-			if (item.node !== undefined && isNextKey(text, valueSepOffset, item.node, items[i + 1])) break;
-			return { node: item.node ?? null, nextIdx: i + 1 };
-		}
-		break;
-	}
-	// No value node followed: leave the own-line comments to the caller's own
-	// attribution rather than consuming them into nothing.
-	if (firstOwnLineIdx >= 0) return { node: null, nextIdx: firstOwnLineIdx };
-	return i > startIdx ? { node: null, nextIdx: i } : null;
 }
 
 /**
