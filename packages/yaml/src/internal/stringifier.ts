@@ -1070,6 +1070,11 @@ function stringifyNodeLines(node: YamlNode, ctx: StringifyContext, depth: number
 	return ["null"];
 }
 
+/** True for a scalar that takes no text in its source: its properties are all there is to write. */
+function isEmptyScalar(node: YamlScalar): boolean {
+	return node.length === 0 && (node.value === null || node.value === undefined || node.value === "");
+}
+
 /**
  * Stringifies a YamlScalar node into lines, using the node's style metadata.
  */
@@ -1082,7 +1087,7 @@ function stringifyScalarNodeLines(node: YamlScalar, ctx: StringifyContext): stri
 	const val = node.value;
 
 	// Empty scalar (zero-length in source) with tag or anchor: render just tag/anchor
-	const isEmpty = node.length === 0 && (val === null || val === undefined || val === "");
+	const isEmpty = isEmptyScalar(node);
 	if (isEmpty && (node.tag || node.anchor)) {
 		const parts: string[] = [];
 		if (node.tag) parts.push(node.tag);
@@ -1407,6 +1412,17 @@ function collectionStyle(node: YamlMap | YamlSeq, ctx: StringifyContext): Collec
 	return ctx.forceDefaultStyles ? ctx.defaultCollectionStyle : (node.style ?? ctx.defaultCollectionStyle);
 }
 
+/**
+ * The `:` behind `key`. An alias, and an empty key of nothing but an anchor or a tag, end in a name that would take
+ * the colon in, so it stands off them.
+ */
+function valueIndicator(key: YamlNode): string {
+	const endsInName =
+		key instanceof YamlAlias ||
+		(key instanceof YamlScalar && isEmptyScalar(key) && (key.anchor !== undefined || key.tag !== undefined));
+	return endsInName ? " :" : ":";
+}
+
 /** One entry of a flow collection: its rendered lines, and the comments and blank line that go with it. */
 interface FlowEntry {
 	readonly lines: ReadonlyArray<string>;
@@ -1425,7 +1441,7 @@ function flowPairEntry(pair: YamlPair, ctx: StringifyContext, depth: number): Fl
 	const key = pair.key ? stringifyMappingKeyLines(pair.key, ctx, depth) : ["null"];
 	const value = pair.value ? stringifyNodeLines(pair.value, ctx, depth) : ["null"];
 	const lines = key.length > 1 ? hangingLines("? ", key) : [];
-	const indicator = key.length > 1 ? ":" : `${key[0]}:`;
+	const indicator = key.length > 1 ? ":" : `${key[0]}${valueIndicator(pair.key)}`;
 	if (value.length === 1) {
 		lines.push(`${indicator} ${value[0]}`);
 	} else {
@@ -1623,15 +1639,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			appendTrailing(inlineIdx >= 0 ? inlineIdx : spillKeyLineIdx, entryTrailing(pair, ctx));
 			continue;
 		}
-		// Alias keys need a space before the colon to avoid the alias name
-		// absorbing the `:`. Empty scalar keys whose only rendering is an
-		// anchor or tag (e.g. `&a` or `!!str`) need the same disambiguation.
-		const keyIsAnchoredOrTaggedEmpty =
-			pair.key instanceof YamlScalar &&
-			pair.key.length === 0 &&
-			(pair.key.value === null || pair.key.value === undefined || pair.key.value === "") &&
-			(pair.key.anchor !== undefined || pair.key.tag !== undefined);
-		const sep = pair.key instanceof YamlAlias || keyIsAnchoredOrTaggedEmpty ? " :" : ":";
+		const sep = valueIndicator(pair.key);
 		const valNode = pair.value;
 		if (!valNode) {
 			// 4ABK: when the document ROOT is a multi-line flow map AND the
