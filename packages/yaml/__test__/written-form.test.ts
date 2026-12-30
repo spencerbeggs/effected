@@ -345,6 +345,27 @@ describe("a blank line below the colon of an entry with no value", () => {
 	});
 });
 
+describe("a comment below a key of several lines with no colon", () => {
+	it("stands above the next entry", () => {
+		assertFormats("? |\n  a\n# k\nb: 1\n", "? |\n  a\n:\n# k\nb: 1\n");
+		assertFormats("? - a\n# k\nb: 1\n", "? - a\n:\n# k\nb: 1\n");
+		assertFormats("- ? |\n    a\n# k\n- b\n", "- ? |\n    a\n  :\n# k\n- b\n");
+		assertFormats("- ? |+\n    a\n\n# c\n- b\n", "- ? |+\n    a\n\n  :\n# c\n- b\n");
+		assertFormats("? |- # h\n  a\n# k\n", "? |- # h\n  a\n:\n# k\n");
+	});
+
+	it("stands above it behind the question mark of that entry too", () => {
+		assertFormats("? |\n  a\n? # z\n  b\n", "? |\n  a\n:\n# z\nb:\n");
+		assertFormats("? - a\n? # z\n  b\n", "? - a\n:\n# z\nb:\n");
+	});
+
+	it("is the key's on the line that the key ends on", () => {
+		assertFormats("? [a] # k\nb: 1\n", "? [a] # k\n:\nb: 1\n");
+		assertFormats("? a # k\nb: 1\n", "a: # k\nb: 1\n");
+		assertFormats('? "a\\nb" # k\nb: 1\n', '? "a\\nb" # k\n:\nb: 1\n');
+	});
+});
+
 describe("a comment behind the colon of a collection key", () => {
 	it("stays there, and the value below it", () => {
 		assertFormats("? - a\n: # about b\n  - b\n  - c\n", "? - a\n: # about b\n  - b\n  - c\n");

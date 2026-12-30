@@ -610,12 +610,11 @@ export function buildPairs(
 	const nodeEnd = (n: YamlNode): number => n.offset + n.length;
 
 	/**
-	 * Rebuild `pair` with `comment` appended to what the entry ends in: the value when there is one, else the key. With
-	 * no value it is on the line of the `:` where a comment stands there already, or the key has no line for it.
+	 * Rebuild `pair` with `comment` appended to what the entry ends in: the value when there is one, else the comment
+	 * on the line of the `:`, else the key.
 	 */
 	const withTrailingComment = (pair: YamlPair, comment: string, onKey = false): YamlPair => {
-		const onSep = pair.comment !== undefined || !(keyIsSimple(pair.key) || ownsCommentBehind(pair.key));
-		if (!onKey && onSep && (pair.value === null || isEmptyNode(pair.value))) {
+		if (!onKey && pair.comment !== undefined && (pair.value === null || isEmptyNode(pair.value))) {
 			return new YamlPair({ ...pair, comment: joinComments(pair.comment, comment) });
 		}
 		return pair.value !== null && !onKey
@@ -765,8 +764,9 @@ export function buildPairs(
 			while (items[afterComments]?.kind === "comment") afterComments++;
 			const hasValue = items[afterComments]?.kind === "value-sep";
 			while (i < items.length && items[i]?.kind === "comment") {
-				// With no `:` below, only a comment on the line of the key is the entry's.
-				if (!hasValue && !sameLineSpan(text, keyNode ? nodeEnd(keyNode) : opensAt, items[i]?.offset ?? -1)) break;
+				// With no `:` below, only a comment on the line that the key ends on is the entry's.
+				if (!hasValue && !sameLineSpan(text, keyNode ? contentEnd(text, keyNode) : opensAt, items[i]?.offset ?? -1))
+					break;
 				const c = items[i]?.comment;
 				if (c !== undefined) pairTrailing = joinComments(pairTrailing, c);
 				i++;

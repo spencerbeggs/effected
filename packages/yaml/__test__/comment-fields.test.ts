@@ -199,7 +199,7 @@ describe("the comment of a key of an entry with no value", () => {
 			const text = `? |- # h\n  a\n# k\n:\n${below}`;
 			assert.deepStrictEqual(commentsOf(firstPair(text)), { comment: " k" });
 			assert.strictEqual(written(text), `? |- # h\n  a\n: # k\n${below}`);
-			assert.strictEqual(written(text.replace(":\n", "")), `? |- # h\n  a\n: # k\n${below}`);
+			assert.strictEqual(written(text.replace(":\n", "")), `? |- # h\n  a\n:\n# k\n${below}`);
 		}
 	});
 });
