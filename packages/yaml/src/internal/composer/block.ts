@@ -719,8 +719,7 @@ export function buildPairs(
 				if (blankAbove && pending.length === 0 && lastEnd >= 0 && isDividedFrom(text, lastNode, cOff)) {
 					pendingSpace = true;
 				}
-				const above = pending.at(-1);
-				const isDivided = above !== undefined && isDividedFromComment(text, above.offset, cOff);
+				const isDivided = isDividedFromComment(text, pending.at(-1)?.offset, cOff);
 				pending.push({ text: cText, offset: cOff, blankAbove: isDivided });
 			}
 			i++;
@@ -737,8 +736,7 @@ export function buildPairs(
 			if (item.kind === "key" && !keyNode) {
 				for (; items[i]?.kind === "comment"; i++) {
 					const { comment = "", offset = -1 } = items[i] as SemanticItem;
-					const above = pending.at(-1);
-					const blankAbove = above !== undefined && isDividedFromComment(text, above.offset, offset);
+					const blankAbove = isDividedFromComment(text, pending.at(-1)?.offset, offset);
 					pending.push({ text: comment, offset, blankAbove });
 				}
 				if (i < items.length && items[i]?.kind === "node") {
@@ -1512,8 +1510,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		if (blankAbove && pending.length === 0 && lastItemEnd >= 0 && isDividedFrom(state.text, lastItemNode, cOff)) {
 			pendingSpace = true;
 		}
-		const above = pending.at(-1);
-		const isDivided = above !== undefined && isDividedFromComment(state.text, above.offset, cOff);
+		const isDivided = isDividedFromComment(state.text, pending.at(-1)?.offset, cOff);
 		pending.push({ text: cText, offset: cOff, blankAbove: isDivided });
 	};
 	const items = {

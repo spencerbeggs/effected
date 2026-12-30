@@ -510,8 +510,7 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 		if (blankAbove && pending.length === 0 && lastItemEnd >= 0 && blankIsBetweenItems(cOff)) {
 			pendingSpace = true;
 		}
-		const above = pending.at(-1);
-		const isDivided = above !== undefined && isDividedFromComment(state.text, above.offset, cOff);
+		const isDivided = isDividedFromComment(state.text, pending.at(-1)?.offset, cOff);
 		pending.push({ text: cText, offset: cOff, blankAbove: isDivided });
 	};
 	/** The pending comment fields for the item being pushed, then reset. */
