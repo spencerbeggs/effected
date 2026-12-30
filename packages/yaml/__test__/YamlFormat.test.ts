@@ -8,6 +8,32 @@ import * as YamlFormat from "../src/YamlFormat.js";
 
 const apply = (text: string, edits: ReadonlyArray<YamlEdit.YamlEdit>) => YamlEdit.applyAll(text, edits);
 
+/** `format` writes `text` as `written`, which means the same. */
+const writes = (rows: ReadonlyArray<readonly [text: string, written: string]>): void => {
+	for (const [text, written] of rows) {
+		assert.strictEqual(YamlFormat.formatToString(text), written, JSON.stringify(text));
+		assert.deepStrictEqual(Yaml.parseResult(written), Yaml.parseResult(text), JSON.stringify(written));
+		assert.isTrue(Result.isSuccess(Yaml.parseResult(text)), JSON.stringify(text));
+	}
+};
+
+describe("a key of several lines", () => {
+	it("is written as a block scalar that reads back", () => {
+		writes([
+			["? '\n\n p'\n: 1\n", "? |2-\n\n  p\n: 1\n"],
+			["? ' p\n\n q'\n: 1\n", "? |2-\n   p\n  q\n: 1\n"],
+			["? 'p\n\n q'\n: 1\n", "? |-\n  p\n  q\n: 1\n"],
+			["? p\n\n  q\n: 1\n", "? |-\n  p\n  q\n: 1\n"],
+			["? 'p\n\n\n q'\n", "? |-\n  p\n\n  q\n:\n"],
+			["? &x ' p\n\n q'\n: *x\n", "? &x |2-\n   p\n  q\n: *x\n"],
+			["? !!str ' p\n\n q'\n: 1\n", "? !!str |2-\n   p\n  q\n: 1\n"],
+			["k:\n  ? ' p\n\n   q'\n  : 1\n", "k:\n  ? |2-\n     p\n    q\n  : 1\n"],
+			["- ? ' p\n\n   q'\n  : 1\n", "- ? |2-\n     p\n    q\n  : 1\n"],
+			["? ' p\n\n q'\n: ' p\n\n q'\n", "? |2-\n   p\n  q\n: |2-\n   p\n  q\n"],
+		]);
+	});
+});
+
 describe("YamlFormat", () => {
 	describe("format", () => {
 		it("computes edits that reformat indentation", () => {

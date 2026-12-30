@@ -1563,16 +1563,15 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			// When the first key line is just metadata (`&anchor` and/or `!tag`),
 			// the continuation lines are the actual collection content and should
 			// be emitted without an extra indent — they sit at the same level as
-			// `?` (compact form). Block-style scalar keys (`|`/`>`) already bake
-			// their own indent into the rendered continuation lines, so no extra
-			// pad is needed. Otherwise pad continuation lines two columns to
+			// `?` (compact form). The lines of a block scalar hold their indent
+			// already, whatever style its node has: a string of several lines is
+			// written as one, and a pad would be a part of its text. Otherwise pad continuation lines two columns to
 			// align with the first line after `? ` (structural, never
 			// ctx.indent — see COMPACT_PAD).
 			const firstTokens = keyLines[0].trim().split(/\s+/).filter(Boolean);
 			const firstIsMetaOnly =
 				firstTokens.length > 0 && firstTokens.every((t) => t.startsWith("&") || t.startsWith("!"));
-			const keyIsBlockScalar =
-				pair.key instanceof YamlScalar && (pair.key.style === "block-literal" || pair.key.style === "block-folded");
+			const keyIsBlockScalar = pair.key instanceof YamlScalar && /^[|>]/.test(stripScalarMetadataPrefix(keyLines[0]));
 			const contPad = firstIsMetaOnly || keyIsBlockScalar ? "" : COMPACT_PAD;
 			for (let k = 1; k < keyLines.length; k++) {
 				lines.push(`${contPad}${keyLines[k]}`);
