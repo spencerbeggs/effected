@@ -195,3 +195,13 @@ describe("two entries of a flow collection", () => {
 		]);
 	});
 });
+
+describe("a document marker inside a flow collection", () => {
+	it("is refused", () => {
+		refused(["[a\n---\n]", "[a,\n...\n]", "{a: 1\n---\n}", "{a: 1\n...\n, b: 2}", "[\n---\n]", "[\n--- ,\n...\n]"]);
+		reads([
+			["[a\n ---\n]", ["a ---"]],
+			["[---a]", ["---a"]],
+		]);
+	});
+});

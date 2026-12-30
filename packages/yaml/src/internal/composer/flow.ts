@@ -43,6 +43,7 @@ const FLOW_CONTENT: ReadonlySet<CstNode["type"]> = new Set([
  * one node, or a key, one `:` and one node: a second node (`[a, "b" c]`) or a
  * `:` behind the value (`{a: x` and ` b: 1}`) means that a comma is missing.
  * The lines of one plain scalar are separate children here, and one node.
+ * A document marker ends the document, so a collection cannot hold one.
  */
 function validateFlowSeparators(children: readonly CstNode[], state: ComposerState): void {
 	let afterNode = false; // a node since the last `,` or `:`
@@ -62,6 +63,14 @@ function validateFlowSeparators(children: readonly CstNode[], state: ComposerSta
 		if (child.type === "newline") continue;
 		if (child.type === "whitespace") {
 			if (child.source.trim() === "") continue;
+			if (child.source === "---" || child.source === "...") {
+				state.errors.push({
+					code: "MalformedFlowCollection",
+					message: `Document marker ${child.source} inside a flow collection`,
+					offset: child.offset,
+					length: child.length,
+				});
+			}
 			if (child.source === ":") {
 				if (afterNode && afterColon) missingComma(child);
 				afterColon = true;
