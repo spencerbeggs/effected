@@ -338,6 +338,21 @@ describe("the characters of a tag", () => {
 	});
 });
 
+describe("an anchor or a tag in front of a node", () => {
+	it("has white space behind it", () => {
+		refused(["!a[b]\n", "&a[b]\n", "&a{b: 1}\n", "!<a>b\n", '!<a>"b"\n', "[!a[b]]\n", "a: !!seq[b]\n", "!<a>&b c\n"]);
+		reads([
+			["!a [b]\n", ["b"]],
+			["&a\t{b: 1}\n", { b: 1 }],
+			["[&a , *a , !a]\n", [null, null, ""]],
+			["[!a, !<b>, c]\n", ["", "", "c"]],
+			["{a: &a}\n", { a: null }],
+			["!<a>\n- 1\n", [1]],
+			["&a\n", null],
+		]);
+	});
+});
+
 describe("an indicator alone behind the value of a document", () => {
 	it("opens no mapping", () => {
 		refused(["- b\n:\n", "- b\n?\n", "- b\n# c\n:\n", "- b\n: 1\n", "[a]\n?\n", "- - b\n:\n"]);

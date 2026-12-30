@@ -38,6 +38,11 @@ export class PendingProperties {
 
 	add(property: CstNode): void {
 		this.divide();
+		// It ends at white space, or where an entry of a flow collection does.
+		const next = this.state.text[property.offset + property.length];
+		if (next !== undefined && !" \t\r\n,]}".includes(next)) {
+			this.report("An anchor or a tag needs white space behind it", property);
+		}
 		if (property.type === "tag") {
 			if (this.inner.tag !== undefined) this.refuse("tag", property);
 			setTag(this.inner, property);
