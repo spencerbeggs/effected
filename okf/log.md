@@ -14,6 +14,7 @@
 * Updated pnpm
 * Updated toml
 * Updated Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and the fixes made beside it filled 125 upgrade-ledger entries
+* Updated jsonc
 
 ## 2026-12-29
 

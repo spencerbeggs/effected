@@ -1372,6 +1372,9 @@ importers:
       '@effect/vitest':
         specifier: catalog:effected
         version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
+      '@effected/testing':
+        specifier: workspace:*
+        version: link:../testing
       '@types/node':
         specifier: catalog:effected
         version: 26.6.12

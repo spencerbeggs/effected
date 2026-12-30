@@ -62,9 +62,10 @@ export class TomlEdit extends Schema.Class<TomlEdit>("TomlEdit")({
 }) {}
 
 /**
- * Apply `edits` to `text`, producing a new string. Edits are applied in
- * reverse-offset order so earlier offsets stay valid; the input `edits`
- * array is not mutated. Overlapping edits are a programmer error and throw
+ * Apply `edits` to `text`, producing a new string. The offset of each
+ * edit is one of `text`, whatever the other edits do; the input `edits` array
+ * is not mutated. Of two edits at one offset, the one given last is written
+ * first. Overlapping edits are a programmer error and throw
  * as a defect — `TomlFormat` never produces them.
  *
  * @param text - The source text to edit.
@@ -84,9 +85,12 @@ export function applyAll(text: string, edits: ReadonlyArray<TomlEdit>): string {
 			);
 		}
 	}
-	let result = text;
-	for (const edit of sorted) {
-		result = result.slice(0, edit.offset) + edit.content + result.slice(edit.offset + edit.length);
+	// One pass from the start of the text: an edit costs its own length, however many there are.
+	const parts: Array<string> = [];
+	let end = 0;
+	for (const { offset, length, content } of sorted.reverse()) {
+		parts.push(text.slice(end, offset), content);
+		end = offset + length;
 	}
-	return result;
+	return parts.join("") + text.slice(end);
 }
