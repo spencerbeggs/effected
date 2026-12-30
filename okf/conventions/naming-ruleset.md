@@ -45,10 +45,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T13:14:03Z
+  at: 2026-12-30T14:19:12Z
 x-okfit-integrity:
   generated:
-    body: efaa8176a7b57eaf
+    body: b66c5cfacaf24a19
   verified:
     by: human:spencer
     at: 2026-12-29T18:43:54Z
@@ -425,8 +425,9 @@ even when a schema and a type share it.
 [^owner-options-ruling]: conversation with the repository owner, 2026-12-29: the
     name of an options type that several operations share.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
-    classes keep their module's prefix as a family, and the enumerations, plain
-    types and unions beside them drop it.
+    classes keep their module's prefix as a family, and the enumerations and
+    plain types beside them drop it. The ruling did not name unions: that a
+    union drops the prefix too is the reading of it the conversions followed.
 [^effect-src]: `.repos/effect/packages/effect/src`, Effect 4.2.2. Each row
     names its file and line.
 [^kit-src]: `packages/*/src`.

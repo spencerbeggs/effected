@@ -21,10 +21,10 @@ sources:
     resource: ../../plugin/skills/upgrade/references/ledger
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T13:14:03Z
+  at: 2026-12-30T14:19:12Z
 x-okfit-integrity:
   generated:
-    body: e6fbac7aae21782b
+    body: c7625b82a87ae761
 ---
 
 # Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and the fixes made beside it filled 125 upgrade-ledger entries
@@ -67,7 +67,7 @@ The refused file is a test of `pnpm` that spied on `YamlLint.observe`. It was ch
 | Package | Files, and why |
 | --- | --- |
 | `toml` | the `subpaths.test.ts` of `config-file` and of `markdown`, which hold the specifier as a string; after the review, TSDoc and the skill page of `source` and the README of `markdown`, which used old names |
-| `yaml` | the refused test; `PnpmWorkspaceFile.ts` in `pnpm`, which read a static that became a member of the module; the two `subpaths.test.ts`, and a reachability test of `github-actions`, which hold the specifier as a string; one root test, which loads the built package and calls it by its old names; comments in `config-file`, `source`, `markdown-lint`, `markdown` and `toml` |
+| `yaml` | the refused test; `PnpmWorkspaceFile.ts` in `pnpm`, which read a static that became a member of the module; the two `subpaths.test.ts`, and a reachability test of `github-actions`, which hold the specifier as a string; one root test, which loads the source index of the package and calls it by its old names; comments in `config-file`, `source`, `markdown-lint`, `markdown` and `toml` |
 
 Both conversions also changed skill pages, construct annotations, budgets, test registrations, concepts of this bundle and context files. No total was recorded.
 
@@ -189,6 +189,22 @@ The two conversions had none. Their Important findings were old names in text th
 - The reader accepts a line of closing brackets and commas at any column, and a tab on a blank line inside a plain scalar, in a flow collection and in an explicit key.
 - `applyAll` in `jsonc`, `toml` and `markdown` rebuilds the text once for each edit. This was read in the source and not timed.
 - `long-trivia.test.ts` can pass its time limit of 5 seconds on a loaded machine.
+
+### Final fix wave, 2026-12-30
+
+A review of the whole branch followed. Its fixes are ledger entries `0205` to `0212`, 3 breaking and 5 changes of behaviour, and closed the first five items of the list above, the one on `applyAll` for `jsonc` and `toml`, and these. Commits by subject:
+
+- `fix(yaml): find a node by the path modify edits it at`: one lookup of keys and list indices for `find`, `pathOf` and `modify`. It also drops the inner comment of a map under a number key in `PnpmWorkspaceFile`.
+- `fix(yaml): keep the line ends of a text when a range of it is formatted` and `perf(yaml): look for the line ends of a text once when a range is formatted`: a range of a CRLF text came back with LF. The bound of eight rounds is in the TSDoc.
+- `perf(toml,jsonc): apply many edits in one pass over the text`: four times the edits cost 12 to 63 times as much before. `markdown` still rebuilds the text for each edit.
+- `fix(yaml): make no edits when the key to remove is not there`.
+- `refactor(yaml)!: take the text first in YamlDiagnostic.fromRaw`: the order `toml` and `markdown` have.
+- `fix(yaml): give a tagged scalar of the wrong form no plain value`: `!!int 7x` is refused where a plain value is read. It read as a string.
+- `docs(plugin): find the changed functions in the yaml ledger entries`: 20 entries searched for every import of the package.
+- `fix(yaml): name a key in the path of a visitor event as modify takes it`.
+- `refactor(yaml): remove engine code that nothing calls` and `refactor(yaml): map the stringify options onto the engine in one place`.
+- `fix(pnpm): refuse a workspace file over text that does not read` and `docs(yaml): say which line end is written on a tie`.
+- `test(yaml): fail the range growth checks where each refused edit costs a format`: two of the three checks passed on the slow code, because at most 128 edits are tried and the cost past that is linear. They grow by the number of entries below that bound now.
 
 ## What it rules in or out
 

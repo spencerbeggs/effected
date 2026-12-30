@@ -29,10 +29,10 @@ sources:
     resource: ../measurements/format-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T13:14:03Z
+  at: 2026-12-30T14:19:12Z
 x-okfit-integrity:
   generated:
-    body: 10cfd33f404433ce
+    body: 309cc821c1fb14a5
 ---
 
 # Convert a package to one namespace per module
@@ -324,7 +324,7 @@ A class that only its own module constructs stays in that module.
 `jsonc`, `toml` and `yaml` are converted and `markdown` is not. A format package has an engine under `src/internal/` that builds most of the public classes, so most of its declarations move there. Convert in this order: the modules no kit package imports, then the value module, the manifest and the importers. Before the first, list each function that is exported only for a sibling module, because it becomes internal, and each dependent that re-exports a name.
 
 - **The value module** (`Yaml`, `Toml`) holds `parse`, `parseResult`, `stringify`, `stringifyResult`, the codecs `FromString` and `schemaFromString(...)`, the errors and the options. The document module raises the parse error too, so declare it in an internal file and re-export it from the value module: `yamlError.ts` in `yaml`, and `parseError.ts` in `toml`, which also holds the private `toParseError` that three modules build it with.
-- **The diagnostic module** stays a module of its own in `toml` and `yaml`, because every stage reports one diagnostic type. `jsonc` has no such module, and its diagnostic is `Jsonc.ParseErrorDetail`. Its class, code schemas and the function that adds a position are declared in `internal/<fmt>Diagnostic.ts`, and `<Fmt>Diagnostic.ts` re-exports them by name. It may declare a small function of its own, as `YamlDiagnostic.isFatal`.
+- **The diagnostic module** stays a module of its own in `toml` and `yaml`, because every stage reports one diagnostic type. Its class, code schemas and the function that adds a position are declared in `internal/<fmt>Diagnostic.ts`, and `<Fmt>Diagnostic.ts` re-exports them by name. It may declare a small function of its own, as `YamlDiagnostic.isFatal`. `jsonc` has no such module: its diagnostic is `Jsonc.ParseErrorDetail`, declared in `internal/parseErrorDetail.ts`.
 - **The node family.** `internal/node.ts` holds every class the parser builds, in one file, because the types are recursive. `<Fmt>Node.ts` re-exports them. The classes keep the module's prefix, and the enumerations, plain types and unions beside them drop it, except the type that has the module's own name ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)). `toml`'s date-times move the same way and drop the prefix.
 - **The document module.** What an instance answers stays a method. `parse`, `parseResult` and the codecs become functions.
 - **The edit module** holds the edit, `Range` and `applyAll`, and imports nothing of the engine. `Path` and `Segment` are there in `toml` and `yaml`, and in `JsoncNode` in `jsonc`. By subpath it is under 500 bytes in `toml` and `yaml`.[^format-wave]
