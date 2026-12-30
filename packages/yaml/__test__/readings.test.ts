@@ -309,6 +309,13 @@ describe("an explicit key of several lines", () => {
 	});
 });
 
+describe("an indicator alone behind the value of a document", () => {
+	it("opens no mapping", () => {
+		refused(["- b\n:\n", "- b\n?\n", "- b\n# c\n:\n", "- b\n: 1\n", "[a]\n?\n", "- - b\n:\n"]);
+		reads([["a\n?\n", "a ?"]]);
+	});
+});
+
 describe("behind the end of a document", () => {
 	it("content that opens no node is refused", () => {
 		refused(["a\n...\n}\n", "a\n... ]\n", "...\n}\n", "a\n...\n|0\n", "... |x\n", "a\n...\n>x\n", "a\n...\n# c\n|x\n"]);

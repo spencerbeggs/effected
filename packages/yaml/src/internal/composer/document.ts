@@ -297,6 +297,22 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 			continue;
 		}
 
+		// A document has ONE root node. Content after it (a line dedented below
+		// an indented root collection, say) would otherwise replace it.
+		// A `:` or a `?` there (`- b` and a line `:`) opens no collection.
+		const isIndicator = child.type === "whitespace" && (child.source === ":" || child.source === "?");
+		if (contents !== null && (isIndicator || ROOT_NODE_TYPES.has(child.type))) {
+			if (!state.errors.some((e) => e.offset === child.offset)) {
+				state.errors.push({
+					code: "UnexpectedToken",
+					message: "Trailing content after document value",
+					offset: child.offset,
+					length: child.length,
+				});
+			}
+			break;
+		}
+
 		// Trivia
 		if (child.type === "newline") properties.lineBreak();
 		if (child.type === "whitespace" || child.type === "newline") {
@@ -374,20 +390,6 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 			properties.add(child);
 			i++;
 			continue;
-		}
-
-		// A document has ONE root node. Content after it (a line dedented below
-		// an indented root collection, say) would otherwise replace it.
-		if (contents !== null && ROOT_NODE_TYPES.has(child.type)) {
-			if (!state.errors.some((e) => e.offset === child.offset)) {
-				state.errors.push({
-					code: "UnexpectedToken",
-					message: "Trailing content after document value",
-					offset: child.offset,
-					length: child.length,
-				});
-			}
-			break;
 		}
 
 		if (child.type === "flow-scalar" || child.type === "block-scalar") {
