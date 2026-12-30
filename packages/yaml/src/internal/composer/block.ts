@@ -79,6 +79,13 @@ export function composeBlockMap(
 	}
 }
 
+/** Compose an alias or a flow collection. `parentColumn` bounds the lines of the collection. */
+function composeFlowNode(cst: CstNode, state: ComposerState, meta: NodeMeta, parentColumn: number): YamlNode {
+	if (cst.type === "alias") return makeAlias(cst, state, meta);
+	const compose = cst.type === "flow-map" ? state.flow.composeFlowMap : state.flow.composeFlowSeq;
+	return compose(cst, state, meta, parentColumn);
+}
+
 /**
  * Compose a block map that no key scalar comes before, with the properties
  * that wait for it. Where it starts with `:` its first key is empty, and takes
@@ -666,18 +673,21 @@ export function flattenBlockMapChildren(
 			}
 			continue;
 		}
-		if (child.type === "alias") {
-			// An alias before a block-map is the first key of a nested mapping.
-			// An alias in front of a `:` at this level is not (`&b *alias : value`):
-			// there the `:` comes first.
-			const nextAlias = findNextContentInList(children, i + 1);
-			if (nextAlias?.node.type === "block-map") {
-				const { map: mapMeta, key: keyMeta } = properties.takeForMapping();
-				pushNode(composeBlockMap(nextAlias.node, state, makeAlias(child, state, keyMeta), mapMeta));
-				i = nextAlias.idx;
+		// An alias or a flow collection before a block-map is the first key of a
+		// nested mapping. In front of a `:` at this level (`&b *alias : value`) it
+		// is not: there the `:` comes first.
+		const isFlow = child.type === "flow-map" || child.type === "flow-seq";
+		if (child.type === "alias" || isFlow) {
+			const next = findNextContentInList(children, i + 1);
+			if (next?.node.type === "block-map" && !hasEntryIndicatorBetween(children, i + 1, next.idx)) {
+				const { map, key } = properties.takeForMapping();
+				pushNode(composeBlockMap(next.node, state, composeFlowNode(child, state, key, lastKeyColumn), map));
+				i = next.idx;
 				continue;
 			}
-			pushNode(makeAlias(child, state, properties.take()));
+			const isValue = afterValueSep;
+			pushNode(composeFlowNode(child, state, properties.take(), lastKeyColumn));
+			if (isValue && isFlow) checkTrailingContentOnSameLine(children, i + 1, child, state);
 			continue;
 		}
 		if (child.type === "block-map") {
@@ -700,20 +710,6 @@ export function flattenBlockMapChildren(
 			}
 			const seq = composeBlockSeq(child, state, properties.take());
 			pushNode(seq);
-			continue;
-		}
-		if (child.type === "flow-map") {
-			const isValue = afterValueSep;
-			const map = state.flow.composeFlowMap(child, state, properties.take(), lastKeyColumn);
-			pushNode(map);
-			if (isValue) checkTrailingContentOnSameLine(children, i + 1, child, state);
-			continue;
-		}
-		if (child.type === "flow-seq") {
-			const isValue = afterValueSep;
-			const seq = state.flow.composeFlowSeq(child, state, properties.take(), lastKeyColumn);
-			pushNode(seq);
-			if (isValue) checkTrailingContentOnSameLine(children, i + 1, child, state);
 		}
 	}
 	flushEmptyExplicitKey();
@@ -1686,10 +1682,19 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			items.push(scalar);
 			continue;
 		}
-		if (child.type === "alias") {
-			const alias = makeAlias(child, state, properties.take());
+		if (child.type === "alias" || child.type === "flow-map" || child.type === "flow-seq") {
 			sawEntry = false;
-			items.push(alias);
+			const next = findNextSignificantChild(children, ci + 1, true);
+			const nextChild = next !== null ? children[next] : undefined;
+			if (next !== null && nextChild?.type === "block-map") {
+				const { map, key } = properties.takeForMapping();
+				items.push(composeBlockMap(nextChild, state, composeFlowNode(child, state, key, seqIndent), map));
+				ci = next;
+				continue;
+			}
+			items.push(composeFlowNode(child, state, properties.take(), seqIndent));
+			// In block-seq, flow collections are always entry values, check for trailing
+			if (child.type !== "alias") checkTrailingContentOnSameLine(children, ci + 1, child, state);
 			continue;
 		}
 		if (child.type === "block-map") {
@@ -1702,22 +1707,6 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			const seq = composeBlockSeq(child, state, properties.take());
 			sawEntry = false;
 			items.push(seq);
-			continue;
-		}
-		if (child.type === "flow-map") {
-			const map = state.flow.composeFlowMap(child, state, properties.take(), seqIndent);
-			sawEntry = false;
-			items.push(map);
-			// In block-seq, flow collections are always entry values, check for trailing
-			checkTrailingContentOnSameLine(children, ci + 1, child, state);
-			continue;
-		}
-		if (child.type === "flow-seq") {
-			const seq = state.flow.composeFlowSeq(child, state, properties.take(), seqIndent);
-			sawEntry = false;
-			items.push(seq);
-			// In block-seq, flow collections are always entry values, check for trailing
-			checkTrailingContentOnSameLine(children, ci + 1, child, state);
 		}
 	}
 	// Flush trailing entry with no content as null

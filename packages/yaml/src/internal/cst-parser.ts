@@ -1052,10 +1052,12 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 
 		// Flow structures
 		if (token.kind === "flow-map-start") {
+			if (entryIndent < 0) entryIndent = token.column;
 			children.push(parseFlowMapping(state));
 			continue;
 		}
 		if (token.kind === "flow-seq-start") {
+			if (entryIndent < 0) entryIndent = token.column;
 			children.push(parseFlowSequence(state));
 			continue;
 		}

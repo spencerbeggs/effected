@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import * as Yaml from "../src/Yaml.js";
 import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlNode from "../src/YamlNode.js";
 
 /** Reads the whole stream, so a text that becomes two documents shows. */
 const reads = (cases: ReadonlyArray<readonly [text: string, ...documents: ReadonlyArray<unknown>]>): void => {
@@ -124,6 +125,47 @@ describe("two anchors or two tags on one node", () => {
 			["[&a , &b ]\n", [null, null]],
 			["{&a : &b }\n", { "": null }],
 		]);
+	});
+});
+
+/** The keys and values of a mapping node, as plain values. */
+const entries = (node: unknown): ReadonlyArray<readonly [unknown, unknown]> =>
+	node instanceof YamlNode.YamlMap ? node.items.map((pair) => [pair.key.toValue(), pair.value?.toValue()]) : [];
+
+describe("a flow collection or an alias as the first key of a mapping", () => {
+	it("opens the mapping on the line below its key or its dash", () => {
+		reads([
+			["- &x v\n-\n  *x : 1\n", ["v", { v: 1 }]],
+			["- &x v\n-\n  *x : 1\n  b: 2\n- 3\n", ["v", { v: 1, b: 2 }, 3]],
+			["- &x v\n- &m\n  *x : 1\n- *m\n", ["v", { v: 1 }, { v: 1 }]],
+		]);
+		for (const text of ["a:\n  [1]: 1\n  b: 2\n", "a: &m\n  &k [1]: 1\n  b: 2\n", "? a\n:\n  [1]: 1\n  b: 2\n"]) {
+			const { contents } = Result.getOrThrow(YamlDocument.parseResult(text));
+			const value = contents instanceof YamlNode.YamlMap ? contents.items[0]?.value : undefined;
+			assert.deepStrictEqual(
+				entries(value),
+				[
+					[[1], 1],
+					["b", 2],
+				],
+				text,
+			);
+		}
+	});
+
+	it("is followed by keys at its own column", () => {
+		for (const text of ["- [1]: 1\n  b: 2\n", "-\n  [1]: 1\n  b: 2\n", "- &m\n  &k [1] : 1\n  b: 2\n"]) {
+			const { contents } = Result.getOrThrow(YamlDocument.parseResult(text));
+			const map = contents instanceof YamlNode.YamlSeq ? contents.items[0] : undefined;
+			assert.deepStrictEqual(
+				entries(map),
+				[
+					[[1], 1],
+					["b", 2],
+				],
+				text,
+			);
+		}
 	});
 });
 
