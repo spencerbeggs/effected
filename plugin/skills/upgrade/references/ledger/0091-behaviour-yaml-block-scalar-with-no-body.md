@@ -9,12 +9,13 @@ applies:
   "@effected/markdown": ">=0.47.0"
   "@effected/markdown-lint": ">=0.7.0"
   "@effected/pnpm": ">=0.12.0"
+  "@effected/lockfiles": ">=0.40.0"
   "@effected/workspaces": ">=0.55.0"
   "@effected/changesets": ">=0.28.0"
   "@effected/github-actions": ">=0.48.0"
   "@effected/bundler": ">=0.17.0"
   "@effected/plugin": ">=0.21.0"
-detect: ["(from|import\\()[[:space:]]*[\"']@effected/(yaml|config-file/yaml|markdown/yaml|markdown-lint|pnpm|workspaces|changesets|github-actions|bundler)(/[A-Za-z0-9]+)?[\"']"]
+detect: ["(from|import\\()[[:space:]]*[\"']@effected/(yaml|config-file/yaml|markdown/yaml|markdown-lint|pnpm|lockfiles|workspaces|changesets|github-actions|bundler)(/[A-Za-z0-9]+)?[\"']"]
 exclude: ["*.md"]
 ---
 
@@ -23,6 +24,6 @@ exclude: ["*.md"]
 - An indentation indicator behind a tag, an anchor or a comment line (`- a: !!str |2`) counts from the column of the key. The body ran on into the next entry there, was refused, or read as the empty string when the anchor or the comment held a `-` or a `:`.
 - A line of only tabs in place of a body is refused after `|+` and `>+` at the root, as it was after `|`. Under a nested key or dash such a line is the body where it stands at the column of that key or dash: it took the entry after it into the text, and that entry is read as an entry now. Left of that column it was read as the text and is refused now.
 - A body has to stand deeper than the key or the dash it belongs to. Text at that column, or left of it but still indented, was read as the body and is refused now: `- run: |` with `echo hi` under the `r` of `run` fails with a `YamlParseError` whose diagnostic is `UnexpectedToken` at the first line of the text. A loader of `@effected/config-file` or `@effected/pnpm` fails with its own error around it. Indent the text at least one column deeper than the key in the YAML file.
-- Two such texts are not refused. One that looks like an entry (`npm: ci`) is an entry of the collection now, and one under a dash of a list in a list (`- - |`) is an item of the outer list. Indent these too.
+- One such text is not refused: one that looks like an entry (`npm: ci`) is an entry of the collection now. Indent it too.
 - A body that stands deeper than its key or dash reads the same.
 - The search finds the code that reads YAML. No search of single lines finds the YAML itself: look in the files that code reads for a line that ends with `|` or `>`, with or without `+`, `-` or a digit, where the next line with text is not deeper than the key or dash of that line. There, a value that was text is a mapping entry now, so a schema that failed on a missing key can pass, and one that accepted the text can fail. Indent the text deeper than the key where it was meant as the body.
