@@ -20,7 +20,7 @@ exclude: ["*.md"]
 ---
 
 - A `...` with no document in front of it ends none, so nothing is read for it: `Yaml.parseAll` of `...`, `---` and `a: 1` gives `[{ a: 1 }]`. It gave a null in front, and `YamlDocument.parseAll` an empty document.
-- `Yaml.parse` and every other function that reads one document read such a text. They failed with `MultiDocumentStream`.
+- `Yaml.parse` of such a text gives the document behind the marker, `{ a: 1 }`, and so does `YamlDocument.parse`. `Yaml.parse` gave a null with no error and `YamlDocument.parse` an empty document, and the document behind the marker was lost.
 - A text of nothing but comments and `...` lines is still one empty document.
 - `YamlFormat.format` leaves such a `...` out, and writes the comments around it above the document that follows. Those behind a second `...` in a row were dropped.
 - Every entry point of `@effected/yaml` that reads YAML is covered, `YamlFormat` and `YamlLint` too, and each kit package that reads through it: the YAML config and front matter codecs, `PnpmWorkspaceFile`, the lockfile readers, `ActionManifest`, the changeset files and the lint config.

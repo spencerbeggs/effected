@@ -19,6 +19,6 @@ detect: ["(from|import\\()[[:space:]]*[\"']@effected/(yaml|config-file/yaml|mark
 exclude: ["*.md"]
 ---
 
-- `a:` with a list or a mapping below it, and then a line `: 1` at the column of `a`, reads as `{ a: [...], "": 1 }`. It read as `{ a: null, "": 1 }`, and the list was lost with no error. A quoted value and a flow collection of several lines were kept there, and are.
+- `a:` with a list or a mapping below it, and then a line `: 1` at the column of `a`, reads as `{ a: [...], "": 1 }`. It read as `{ a: null, "": 1 }`, and the list was lost with no error. A value of one line below the key, `x` or quoted, was taken for the key of the colon: `{ a: null, x: 1 }`. A quoted value or a flow collection of several lines was refused with `UnexpectedToken` when it starts below the key. One that starts on the line of the key was kept, and is.
 - Every entry point of `@effected/yaml` that reads YAML is covered, `YamlFormat` and `YamlLint` too, and each kit package that reads through it: the YAML config and front matter codecs, `PnpmWorkspaceFile`, the lockfile readers, `ActionManifest`, the changeset files and the lint config.
 - The search finds the code that reads YAML. To find such entries, run `git grep -nE '^[[:space:]]*:([[:space:]]|$)' -- '*.yml' '*.yaml'` and look for a hit with no `?` line above it: the value of the entry above that line is there now.
