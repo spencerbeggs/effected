@@ -72,6 +72,7 @@ function resolvePlainScalar(value: string): unknown {
 	return value;
 }
 
+/** The value of a scalar under `tag`, or its text when that is not of the tag's form as a whole. */
 function resolveTaggedScalar(rawValue: string, tag: string): unknown {
 	switch (tag) {
 		case "!!str":
@@ -81,15 +82,13 @@ function resolveTaggedScalar(rawValue: string, tag: string): unknown {
 		case "tag:yaml.org,2002:int": {
 			if (OCT_RE.test(rawValue)) return Number.parseInt(rawValue.slice(2), 8);
 			if (HEX_RE.test(rawValue)) return Number.parseInt(rawValue.slice(2), 16);
-			const n = Number.parseInt(rawValue, 10);
-			return Number.isNaN(n) ? rawValue : n;
+			return INT_RE.test(rawValue) ? Number.parseInt(rawValue, 10) : rawValue;
 		}
 		case "!!float":
 		case "tag:yaml.org,2002:float": {
 			if (INF_RE.test(rawValue)) return rawValue.startsWith("-") ? -Number.POSITIVE_INFINITY : Number.POSITIVE_INFINITY;
 			if (NAN_RE.test(rawValue)) return Number.NaN;
-			const n = Number.parseFloat(rawValue);
-			return Number.isNaN(n) ? rawValue : n;
+			return FLOAT_RE.test(rawValue) ? Number.parseFloat(rawValue) : rawValue;
 		}
 		case "!!bool":
 		case "tag:yaml.org,2002:bool": {
@@ -99,7 +98,7 @@ function resolveTaggedScalar(rawValue: string, tag: string): unknown {
 		}
 		case "!!null":
 		case "tag:yaml.org,2002:null":
-			return null;
+			return rawValue === "" || NULL_RE.test(rawValue) ? null : rawValue;
 		default:
 			return rawValue;
 	}

@@ -238,3 +238,50 @@ describe("a tag with a named handle", () => {
 		]);
 	});
 });
+
+describe("a tagged scalar", () => {
+	const NBSP = "\u00a0";
+
+	it("takes the type of its tag only when the whole text has the form of it", () => {
+		reads([
+			["v: !!int 7", { v: 7 }],
+			["v: !!int -7", { v: -7 }],
+			["v: !!int 0o7", { v: 7 }],
+			["v: !!int 0x1f", { v: 31 }],
+			['v: !!int "7"', { v: 7 }],
+			["v: !!float 1.", { v: 1 }],
+			["v: !!float -.5e1", { v: -5 }],
+			["v: !!null ~", { v: null }],
+			['v: !!null ""', { v: null }],
+			["v: !!null", { v: null }],
+			[`v: !!int ${NBSP}7`, { v: `${NBSP}7` }],
+			[`v: !!int 7${NBSP}`, { v: `7${NBSP}` }],
+			["v: !!int 7x", { v: "7x" }],
+			["v: !!int 7.5", { v: "7.5" }],
+			["v: !!int 1e3", { v: "1e3" }],
+			['v: !!int " 7"', { v: " 7" }],
+			[`v: !!float ${NBSP}7`, { v: `${NBSP}7` }],
+			["v: !!float 7x", { v: "7x" }],
+			["v: !!float 0x10", { v: "0x10" }],
+			[`v: !!null ${NBSP}7`, { v: `${NBSP}7` }],
+			["v: !!null x", { v: "x" }],
+			[`v: !!bool ${NBSP}true`, { v: `${NBSP}true` }],
+		]);
+		// `yaml` 2.9.1 keeps the text "7" here; YAML 1.2 makes every integer a float too.
+		reads([["v: !!float 7", { v: 7 }]]);
+	});
+
+	it("is refused where the tag holds white space other than a space or a tab", () => {
+		for (const space of [NBSP, "\u3000", "\u2028", "\ufeff", "\f"]) {
+			refused([
+				`v: !!str${space}x`,
+				`v: !!str${space} x`,
+				`v: !!int${space}7`,
+				`v: !a${space}b x`,
+				`[!a${space}]`,
+				`!<a${space}b> x`,
+			]);
+		}
+		reads([[`v: &a${NBSP}b x`, { v: "x" }]]);
+	});
+});

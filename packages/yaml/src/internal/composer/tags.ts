@@ -68,11 +68,17 @@ export function parseDirective(source: string): RawDirective | null {
 	return { name, parameters };
 }
 
+/** White space that YAML does not end a tag at, and a tag cannot hold. */
+const FOREIGN_SPACE = /[^\S \t\r\n]/;
+
 /**
  * QLJ7: validate that any `!handle!suffix` tag reference in this document
  * is declared by a `%TAG` directive in the SAME document. %TAG directives
  * are local to a single document and do not leak across `---` boundaries.
  * The `!!` shorthand and the primary `!` handle are always available.
+ *
+ * A tag with foreign white space in it (`!!str`, a no-break space, `x`) took
+ * the text behind it as part of its name, so it is refused too.
  */
 export function validateTagHandlesInDocument(docCst: CstNode, state: ComposerState): void {
 	const children = docCst.children ?? [];
@@ -93,6 +99,16 @@ export function validateTagHandlesInDocument(docCst: CstNode, state: ComposerSta
 		if (!node) continue;
 		if (node.type === "tag") {
 			const src = node.source;
+			const space = src.search(FOREIGN_SPACE);
+			if (space >= 0) {
+				state.errors.push({
+					code: "UnexpectedCharacter",
+					message: "White space other than a space or a tab in a tag",
+					offset: node.offset + space,
+					length: 1,
+				});
+				continue;
+			}
 			// Verbatim tags `!<...>` and `!!`-prefixed (default secondary handle)
 			// and bare `!` are always valid.
 			if (src.startsWith("!<") || src.startsWith("!!") || src === "!") continue;
