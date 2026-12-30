@@ -82,7 +82,8 @@ describe("a scalar of many lines", () => {
 		long("plain at the root", "", "x\n");
 		long("plain in a list", "[", "x\n", "]");
 		long("a key", "? x\n", "  x\n", ": 1\n");
-		long("single-quoted", "a: '", "x\n  ", "'\n");
+		// Below this size the garbage collector makes up most of the ratio.
+		linear("single-quoted", "a: '", "x\n  ", "'\n", 160_000);
 		long("block", "a: >\n", "  x\n");
 		long("block with blank lines", "a: >\n", "  x\n\n");
 		long("block with deeper lines", "a: >\n", "  x\n   y\n");
