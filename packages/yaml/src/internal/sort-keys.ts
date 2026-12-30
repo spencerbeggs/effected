@@ -4,7 +4,7 @@
 import { joinComments, withCommentAbove, withoutField } from "./composer/comments.js";
 import { MAX_NESTING_DEPTH } from "./composer/state.js";
 import type { YamlNode } from "./node.js";
-import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "./node.js";
+import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq, propertyName } from "./node.js";
 
 /** An anchor of the tree, and how many aliases stand for it. */
 interface Anchor {
@@ -202,6 +202,6 @@ const withKey = (pair: YamlPair, key: YamlNode): YamlPair => new YamlPair({ key,
  * empty for a null, so that two keys of one string stay as they are. A key
  * that is no scalar comes first.
  */
-const sortKey = ({ key }: YamlPair): string => (key instanceof YamlScalar ? String(key.value ?? "") : "");
+const sortKey = ({ key }: YamlPair): string => (key instanceof YamlScalar ? propertyName(key.value) : "");
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

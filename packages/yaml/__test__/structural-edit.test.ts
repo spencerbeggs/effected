@@ -183,3 +183,55 @@ describe("giving a key another value keeps the comments between the two", () => 
 		assert.strictEqual(edit(text, [""], null), "#  c0\nk0: 'it''s'\n&n !t : # c3\n  null\n'q k': 0x1F\n");
 	});
 });
+
+describe("a segment of a path finds a key by the name Yaml.parse gives it", () => {
+	const KEYS: ReadonlyArray<readonly [text: string, segment: string | number]> = [
+		["90: 1\n", "90"],
+		["90: 1\n", 90],
+		['"90": 1\n', 90],
+		["0x1F: 1\n", "31"],
+		["1.50: 1\n", "1.5"],
+		["12345678901234567890: 1\n", "12345678901234567890"],
+		["true: 1\n", "true"],
+		["~: 1\n", ""],
+		[": 1\n", ""],
+		["? !t\n: 1\n", ""],
+		['"": 1\n', ""],
+	];
+	for (const [text, segment] of KEYS) {
+		it(`${JSON.stringify(text)} by ${JSON.stringify(segment)}`, () => {
+			assert.deepStrictEqual(read(text), { [segment]: 1 });
+			for (const value of [2, { z: 1 }, null]) {
+				assert.deepStrictEqual(read(edit(text, [segment], value)), { [segment]: value });
+			}
+			assert.strictEqual(edit(text, [segment], undefined), "{}\n");
+		});
+	}
+
+	it("on the way to a nested value", () => {
+		assert.strictEqual(edit("90:\n  80:\n  - a\n", ["90", "80", 0], "b"), "90:\n  80:\n  - b\n");
+		assert.strictEqual(edit("90:\n  80: 1\n", ["90", "80"], undefined), "90: {}\n");
+	});
+
+	it("of the scalar an alias stands for, the last one with its anchor above", () => {
+		const text = "&a x: 1\n&a y: 2\nz: {*a : 3}\n";
+		assert.strictEqual(edit(text, ["z", "y"], 4), "&a x: 1\n&a y: 2\nz: {*a : 4}\n");
+		assert.deepStrictEqual(read(edit(text, ["z", "x"], 4)), { x: 1, y: 2, z: { x: 4, y: 3 } });
+	});
+
+	it("and not by the way it is written", () => {
+		assert.deepStrictEqual(read(edit("0x1F: 1\n", ["0x1F"], 2)), { "31": 1, "0x1F": 2 });
+		assert.deepStrictEqual(read(edit("null: 1\n", ["null"], 2)), { "": 1, null: 2 });
+	});
+
+	it("where two keys have one name: the last one gets the value, and a removal takes both", () => {
+		assert.strictEqual(edit('90: a\n"90": b\n', ["90"], "c"), '90: a\n"90": c\n');
+		assert.strictEqual(edit('"90": b\n90: a\n', ["90"], [1]), '"90": b\n90:\n- 1\n');
+		assert.strictEqual(edit('90: a\nk: 1\n"90": b\n', ["90"], undefined), "k: 1\n");
+	});
+
+	it("a list still takes a number or a string of digits as an index", () => {
+		assert.strictEqual(edit("0:\n- a\n- b\n", [0, 1], "c"), "0:\n- a\n- c\n");
+		assert.strictEqual(edit("- a\n- b\n", ["1"], "c"), "- a\n- c\n");
+	});
+});

@@ -722,6 +722,32 @@ function expandAlias(
 	return value;
 }
 
+/** The name of the object property a scalar key with `value` becomes: empty for a null. */
+export const propertyName = (value: unknown): string => String(value ?? "");
+
+/** The node each alias of a tree stands for: the last one with its anchor above it. */
+export function aliasTargets(root: YamlNode): ReadonlyMap<YamlAlias, YamlNode> {
+	const anchors = new Map<string, YamlNode>();
+	const targets = new Map<YamlAlias, YamlNode>();
+	const visit = (node: YamlNode): void => {
+		if (node instanceof YamlAlias) {
+			const target = anchors.get(node.name);
+			if (target !== undefined) targets.set(node, target);
+			return;
+		}
+		if (node.anchor !== undefined) anchors.set(node.anchor, node);
+		if (node instanceof YamlSeq) for (const item of node.items) visit(item);
+		if (node instanceof YamlMap) {
+			for (const { key, value } of node.items) {
+				visit(key);
+				if (value !== null) visit(value);
+			}
+		}
+	};
+	visit(root);
+	return targets;
+}
+
 function nodeToValue(
 	node: YamlNode | null,
 	anchors: Map<string, YamlNode> | undefined,
@@ -761,10 +787,10 @@ function nodeToValue(
 			if (pair.key instanceof YamlScalar) {
 				// Register key anchor before resolving value
 				registerAnchor(pair.key, anchors, budget);
-				key = String(pair.key.value ?? "");
+				key = propertyName(pair.key.value);
 			} else if (pair.key instanceof YamlAlias) {
 				const resolved = aliasTarget(pair.key, anchors, budget);
-				key = resolved !== undefined ? String(expandAlias(resolved, anchors, budget, depth + 1) ?? "") : "";
+				key = resolved !== undefined ? propertyName(expandAlias(resolved, anchors, budget, depth + 1)) : "";
 			} else {
 				key = "";
 			}

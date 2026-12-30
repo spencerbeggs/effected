@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T11:41:29Z
+  at: 2026-12-30T11:53:29Z
 x-okfit-integrity:
   generated:
-    body: a8f25c85aba3fca7
+    body: a4205162e5d354f8
 ---
 
 # @effected/yaml
@@ -473,6 +473,11 @@ its spelling), and a function or symbol fails `UnrepresentableValue` on both
 — `modify` through its own lowering guard, `stringify` through the engine —
 matching jsonc's typed refusal of the same values. Neither path ever writes
 `String(fn)` into a document.
+
+A segment of a `modify` path finds a key by the property name `Yaml.parse`
+gives it (`propertyName` in `src/internal/node.ts`, which the value path and
+`sortKeys` use too), so a path taken from the parsed value always finds its
+entry and never adds a second one of the same name.
 
 `new` on a v4 tagged class still validates structurally — explicit
 `undefined` for an `optionalKey` field throws even with
