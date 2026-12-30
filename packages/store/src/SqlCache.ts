@@ -1,3 +1,10 @@
+/**
+ * A key → `Uint8Array` cache over a `SqlClient`, with TTL, tags, an eviction
+ * policy and a stream of events, as an Effect service.
+ *
+ * @packageDocumentation
+ */
+
 import * as ErrorType from "@effected/telemetry/ErrorType";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
@@ -11,17 +18,17 @@ import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
-import { bytesToUtf8, utf8ToBytes } from "./Bytes.js";
 import { recordLookup } from "./internal/metrics.js";
 import type { MigratorMigration } from "./internal/migrator.js";
 import { ensureLedger, failureCause, runPending } from "./internal/migrator.js";
+import { bytesToUtf8, utf8ToBytes } from "./internal/utf8.js";
 
 /**
  * A stored cache entry: its key, value and bookkeeping fields.
  *
  * @public
  */
-export class CacheEntry extends Schema.Class<CacheEntry>("CacheEntry")({
+export class Entry extends Schema.Class<Entry>("CacheEntry")({
 	/** The entry's key. */
 	key: Schema.String,
 	/** The stored bytes. */
@@ -42,12 +49,12 @@ export class CacheEntry extends Schema.Class<CacheEntry>("CacheEntry")({
  * Metadata for a cache entry, without its stored value.
  *
  * @remarks
- * Returned by {@link CacheShape.entries} so listing a cache never loads BLOBs.
+ * Returned by {@link Shape.entries} so listing a cache never loads BLOBs.
  * The timestamps are structured `DateTime.Utc` values, not raw ISO strings.
  *
  * @public
  */
-export interface CacheEntryMeta {
+export interface EntryMeta {
 	/** The entry's key. */
 	readonly key: string;
 	/** The value's MIME type. */
@@ -67,12 +74,12 @@ export interface CacheEntryMeta {
  * which keys they were.
  *
  * @remarks
- * Returned by {@link CacheShape.invalidateByTag}, {@link CacheShape.invalidateAll}
- * and {@link CacheShape.prune}.
+ * Returned by {@link Shape.invalidateByTag}, {@link Shape.invalidateAll}
+ * and {@link Shape.prune}.
  *
  * @public
  */
-export interface CacheRemovalResult {
+export interface RemovalResult {
 	/** How many entries were removed. */
 	readonly count: number;
 	/** The removed keys. */
@@ -81,15 +88,15 @@ export interface CacheRemovalResult {
 
 /**
  * Discriminated union of cache lifecycle events published on
- * {@link CacheShape.events}.
+ * {@link Shape.events}.
  *
  * @remarks
- * `Evicted` reports entries removed by the {@link CacheOptions.maxEntries}
+ * `Evicted` reports entries removed by the {@link Options.maxEntries}
  * eviction policy during a `set`.
  *
  * @public
  */
-export const CacheEventPayload = Schema.Union([
+export const EventPayload = Schema.Union([
 	/** A `get` found a live entry. */
 	Schema.TaggedStruct("Hit", { key: Schema.String }),
 	/** A `get` found nothing (or only an expired entry). */
@@ -119,23 +126,23 @@ export const CacheEventPayload = Schema.Union([
 ]);
 
 /**
- * The decoded form of {@link (CacheEventPayload:variable)}: a tagged union a
+ * The decoded form of {@link (EventPayload:variable)}: a tagged union a
  * subscriber narrows with `switch (payload._tag)`.
  *
  * @public
  */
-export type CacheEventPayload = typeof CacheEventPayload.Type;
+export type EventPayload = typeof EventPayload.Type;
 
 /**
  * A published cache event: the payload plus the instant it occurred.
  *
  * @public
  */
-export class CacheEvent extends Schema.Class<CacheEvent>("CacheEvent")({
+export class Event extends Schema.Class<Event>("CacheEvent")({
 	/** When the event occurred. */
 	timestamp: Schema.DateTimeUtc,
 	/** What happened. */
-	event: CacheEventPayload,
+	event: EventPayload,
 }) {}
 
 /**
@@ -173,11 +180,11 @@ export class CacheError extends Schema.TaggedError<CacheError>()("CacheError", {
 }
 
 /**
- * Options for {@link Cache.through} and {@link Cache.throughVerbose}.
+ * Options for {@link through} and {@link throughVerbose}.
  *
  * @public
  */
-export interface CacheThroughOptions {
+export interface ThroughOptions {
 	/** Overrides the layer's `defaultTtl`; with neither, the entry never expires. */
 	readonly ttl?: Duration.Duration;
 	/** Tags for bulk invalidation through `invalidateByTag`. */
@@ -187,11 +194,11 @@ export interface CacheThroughOptions {
 }
 
 /**
- * What {@link Cache.throughVerbose} returns: the value, and where it came from.
+ * What {@link throughVerbose} returns: the value, and where it came from.
  *
  * @public
  */
-export interface CacheHit<A> {
+export interface Hit<A> {
 	/** The cached or freshly computed value. */
 	readonly value: A;
 	/** `true` when the value came off the cache without running `onMiss`. */
@@ -199,11 +206,11 @@ export interface CacheHit<A> {
 }
 
 /**
- * The service shape {@link Cache} provides.
+ * The service shape {@link SqlCache} provides.
  *
  * @public
  */
-export interface CacheShape {
+export interface Shape {
 	/**
 	 * Look up a live entry.
 	 *
@@ -211,13 +218,13 @@ export interface CacheShape {
 	 * An entry at or past its `expiresAt` is deleted on read (`Expired` then
 	 * `Miss` events) and reported as `Option.none()`.
 	 */
-	readonly get: (key: string) => Effect.Effect<Option.Option<CacheEntry>, CacheError>;
+	readonly get: (key: string) => Effect.Effect<Option.Option<Entry>, CacheError>;
 	/**
 	 * Write an entry, replacing any existing value under the same key.
 	 *
 	 * @remarks
-	 * `ttl` overrides the layer's {@link CacheOptions.defaultTtl}; with neither,
-	 * the entry never expires. When {@link CacheOptions.maxEntries} is set, the
+	 * `ttl` overrides the layer's {@link Options.defaultTtl}; with neither,
+	 * the entry never expires. When {@link Options.maxEntries} is set, the
 	 * oldest-written entries are evicted in the same transaction (`Evicted`
 	 * event) until the bound holds.
 	 */
@@ -238,7 +245,7 @@ export interface CacheShape {
 	 */
 	readonly has: (key: string) => Effect.Effect<boolean, CacheError>;
 	/** List every entry's metadata without loading values. */
-	readonly entries: Effect.Effect<ReadonlyArray<CacheEntryMeta>, CacheError>;
+	readonly entries: Effect.Effect<ReadonlyArray<EntryMeta>, CacheError>;
 	/**
 	 * Remove a single entry by key.
 	 *
@@ -259,55 +266,55 @@ export interface CacheShape {
 	 *
 	 * @remarks
 	 * `onRemoved` runs inside the delete transaction with the
-	 * {@link CacheRemovalResult}; a failing callback rolls the delete back and
+	 * {@link RemovalResult}; a failing callback rolls the delete back and
 	 * suppresses the `InvalidatedByTag` event.
 	 */
 	readonly invalidateByTag: <E = never, R = never>(
 		tag: string,
-		onRemoved?: (result: CacheRemovalResult) => Effect.Effect<void, E, R>,
-	) => Effect.Effect<CacheRemovalResult, CacheError | E, R>;
+		onRemoved?: (result: RemovalResult) => Effect.Effect<void, E, R>,
+	) => Effect.Effect<RemovalResult, CacheError | E, R>;
 	/**
 	 * Remove every entry in the cache.
 	 *
 	 * @remarks
 	 * `onRemoved` runs inside the delete transaction with the
-	 * {@link CacheRemovalResult}; a failing callback rolls the delete back and
+	 * {@link RemovalResult}; a failing callback rolls the delete back and
 	 * suppresses the `InvalidatedAll` event.
 	 */
 	readonly invalidateAll: <E = never, R = never>(
-		onRemoved?: (result: CacheRemovalResult) => Effect.Effect<void, E, R>,
-	) => Effect.Effect<CacheRemovalResult, CacheError | E, R>;
+		onRemoved?: (result: RemovalResult) => Effect.Effect<void, E, R>,
+	) => Effect.Effect<RemovalResult, CacheError | E, R>;
 	/**
 	 * Remove every entry at or past its `expiresAt`.
 	 *
 	 * @remarks
 	 * `onRemoved` runs inside the delete transaction with the
-	 * {@link CacheRemovalResult}; a failing callback rolls the delete back and
+	 * {@link RemovalResult}; a failing callback rolls the delete back and
 	 * suppresses the `Pruned` event.
 	 */
 	readonly prune: <E = never, R = never>(
-		onRemoved?: (result: CacheRemovalResult) => Effect.Effect<void, E, R>,
-	) => Effect.Effect<CacheRemovalResult, CacheError | E, R>;
+		onRemoved?: (result: RemovalResult) => Effect.Effect<void, E, R>,
+	) => Effect.Effect<RemovalResult, CacheError | E, R>;
 	/**
-	 * The hub every {@link CacheEvent} is published to.
+	 * The hub every {@link Event} is published to.
 	 *
 	 * @remarks
 	 * Unbounded on purpose: a slow subscriber must never backpressure a cache
 	 * write. Events are a consumer hook, not the package's telemetry — every
 	 * public fallible method is also a named span.
 	 */
-	readonly events: PubSub.PubSub<CacheEvent>;
+	readonly events: PubSub.PubSub<Event>;
 	/**
 	 * Whether this is the degrade-to-miss fallback rather than a live cache.
 	 *
 	 * @remarks
 	 * `false` for every real cache; `true` only for the fallback
-	 * {@link Cache.degrading} substitutes when construction fails. Without it a
+	 * {@link degrading} substitutes when construction fails. Without it a
 	 * cold cache and a broken one are indistinguishable — every `get` misses
 	 * either way — so a consumer that wants to report degradation (or skip work
 	 * that is only worth doing when results can be cached) has no way to tell.
 	 *
-	 * It is a plain field rather than a {@link (CacheEventPayload:variable)}
+	 * It is a plain field rather than a {@link (EventPayload:variable)}
 	 * member because degradation is decided once, at construction, before any
 	 * subscriber exists: an event published then would reach nobody, since the
 	 * `events` hub does not replay.
@@ -316,12 +323,12 @@ export interface CacheShape {
 }
 
 /**
- * Options for the {@link Cache} layers.
+ * Options for the {@link SqlCache} layers.
  *
  * @public
  */
-export interface CacheOptions {
-	/** TTL applied when {@link CacheShape.set} passes none; absent = no expiry. */
+export interface Options {
+	/** TTL applied when {@link Shape.set} passes none; absent = no expiry. */
 	readonly defaultTtl?: Duration.Duration;
 	/**
 	 * Bound on the entry count, enforced at `set`.
@@ -416,8 +423,8 @@ const decodeTagsOption = Schema.decodeUnknownOption(Schema.fromJsonString(Schema
  */
 const decodeTags = (raw: string): ReadonlyArray<string> => Option.getOrElse(decodeTagsOption(raw), () => []);
 
-const toEntry = (row: CacheRow): CacheEntry =>
-	CacheEntry.make({
+const toEntry = (row: CacheRow): Entry =>
+	Entry.make({
 		key: row.key,
 		value: row.value instanceof Uint8Array ? row.value : new Uint8Array(row.value as ArrayBufferLike),
 		contentType: row.content_type,
@@ -427,14 +434,14 @@ const toEntry = (row: CacheRow): CacheEntry =>
 		sizeBytes: row.size_bytes,
 	});
 
-const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlClient.SqlClient> =>
+const make = (options: Options): Effect.Effect<Shape, CacheError, SqlClient.SqlClient> =>
 	Effect.gen(function* () {
 		const maxEntries = options.maxEntries;
 		if (maxEntries !== undefined && (!Number.isInteger(maxEntries) || maxEntries < 1)) {
 			return yield* Effect.die(new Error(`Cache.layer: maxEntries must be a positive integer, received ${maxEntries}`));
 		}
 		const sql = yield* SqlClient.SqlClient;
-		const pubsub = yield* PubSub.unbounded<CacheEvent>();
+		const pubsub = yield* PubSub.unbounded<Event>();
 
 		yield* ensureLedger(sql, CACHE_LEDGER_TABLE).pipe(
 			Effect.mapError((failure) => cacheError("setup", failureCause(failure))),
@@ -443,10 +450,10 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 			Effect.mapError((failure) => cacheError("setup", failureCause(failure))),
 		);
 
-		const emit = (event: CacheEventPayload): Effect.Effect<void> =>
+		const emit = (event: EventPayload): Effect.Effect<void> =>
 			Effect.gen(function* () {
 				const now = yield* DateTime.now;
-				yield* PubSub.publish(pubsub, CacheEvent.make({ timestamp: now, event }));
+				yield* PubSub.publish(pubsub, Event.make({ timestamp: now, event }));
 			});
 
 		/** Delete an entry that a read found expired, and say so. */
@@ -474,14 +481,14 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 					if (row === undefined) {
 						yield* emit({ _tag: "Miss", key });
 						yield* recordLookup(false);
-						return Option.none<CacheEntry>();
+						return Option.none<Entry>();
 					}
 					const now = yield* DateTime.now;
 					if (isExpired(row.expires_at, now)) {
 						yield* expire(key);
 						yield* emit({ _tag: "Miss", key });
 						yield* recordLookup(false);
-						return Option.none<CacheEntry>();
+						return Option.none<Entry>();
 					}
 					yield* emit({ _tag: "Hit", key });
 					yield* recordLookup(true);
@@ -574,7 +581,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				FROM cache_entries
 			`;
 			return rows.map(
-				(row): CacheEntryMeta => ({
+				(row): EntryMeta => ({
 					key: row.key,
 					contentType: row.content_type,
 					tags: decodeTags(row.tags),
@@ -614,8 +621,8 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 
 		const invalidateByTag = <E = never, R = never>(
 			tag: string,
-			onRemoved?: (result: CacheRemovalResult) => Effect.Effect<void, E, R>,
-		): Effect.Effect<CacheRemovalResult, CacheError | E, R> =>
+			onRemoved?: (result: RemovalResult) => Effect.Effect<void, E, R>,
+		): Effect.Effect<RemovalResult, CacheError | E, R> =>
 			sql
 				.withTransaction(
 					Effect.gen(function* () {
@@ -629,7 +636,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 							DELETE FROM cache_entries WHERE tags LIKE ${pattern} ESCAPE '\\' RETURNING key
 						`;
 						const keys = removed.map((row) => row.key);
-						const result: CacheRemovalResult = { count: keys.length, keys };
+						const result: RemovalResult = { count: keys.length, keys };
 						if (onRemoved !== undefined) {
 							yield* onRemoved(result);
 						}
@@ -644,14 +651,14 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				);
 
 		const invalidateAll = <E = never, R = never>(
-			onRemoved?: (result: CacheRemovalResult) => Effect.Effect<void, E, R>,
-		): Effect.Effect<CacheRemovalResult, CacheError | E, R> =>
+			onRemoved?: (result: RemovalResult) => Effect.Effect<void, E, R>,
+		): Effect.Effect<RemovalResult, CacheError | E, R> =>
 			sql
 				.withTransaction(
 					Effect.gen(function* () {
 						const removed = yield* sql<{ key: string }>`DELETE FROM cache_entries RETURNING key`;
 						const keys = removed.map((row) => row.key);
-						const result: CacheRemovalResult = { count: keys.length, keys };
+						const result: RemovalResult = { count: keys.length, keys };
 						if (onRemoved !== undefined) {
 							yield* onRemoved(result);
 						}
@@ -666,8 +673,8 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 				);
 
 		const prune = <E = never, R = never>(
-			onRemoved?: (result: CacheRemovalResult) => Effect.Effect<void, E, R>,
-		): Effect.Effect<CacheRemovalResult, CacheError | E, R> =>
+			onRemoved?: (result: RemovalResult) => Effect.Effect<void, E, R>,
+		): Effect.Effect<RemovalResult, CacheError | E, R> =>
 			sql
 				.withTransaction(
 					Effect.gen(function* () {
@@ -679,7 +686,7 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 							RETURNING key
 						`;
 						const keys = removed.map((row) => row.key);
-						const result: CacheRemovalResult = { count: keys.length, keys };
+						const result: RemovalResult = { count: keys.length, keys };
 						if (onRemoved !== undefined) {
 							yield* onRemoved(result);
 						}
@@ -704,11 +711,11 @@ const make = (options: CacheOptions): Effect.Effect<CacheShape, CacheError, SqlC
 			prune,
 			events: pubsub,
 			degraded: false,
-		} satisfies CacheShape;
+		} satisfies Shape;
 	});
 
 /**
- * The degrade-to-miss fallback {@link Cache.degrading} substitutes when the
+ * The degrade-to-miss fallback {@link degrading} substitutes when the
  * real cache cannot be constructed: every read misses, every write is
  * discarded, every removal reports nothing removed, and no operation can fail.
  *
@@ -738,14 +745,14 @@ const propagateInterrupt = <A, E>(cause: Cause.Cause<E>): Layer.Layer<A> => {
 	return Layer.effectContext(Effect.failCause(Cause.interrupt(interruptor)));
 };
 
-const makeDegraded = (cause: Cause.Cause<unknown>): Effect.Effect<CacheShape> =>
+const makeDegraded = (cause: Cause.Cause<unknown>): Effect.Effect<Shape> =>
 	Effect.gen(function* () {
 		// The cause is the logged value, so the app's logger renders it; the annotation carries only the failure's type.
 		yield* Effect.logWarning("Cache construction failed; degrading to a no-op cache", cause).pipe(
 			Effect.annotateLogs("error.type", ErrorType.fromCause(cause) ?? "_OTHER"),
 		);
-		const pubsub = yield* PubSub.unbounded<CacheEvent>();
-		const nothingRemoved: CacheRemovalResult = { count: 0, keys: [] };
+		const pubsub = yield* PubSub.unbounded<Event>();
+		const nothingRemoved: RemovalResult = { count: 0, keys: [] };
 		return {
 			get: () => Effect.succeedNone,
 			set: () => Effect.void,
@@ -760,12 +767,12 @@ const makeDegraded = (cause: Cause.Cause<unknown>): Effect.Effect<CacheShape> =>
 			prune: () => Effect.succeed(nothingRemoved),
 			events: pubsub,
 			degraded: true,
-		} satisfies CacheShape;
+		} satisfies Shape;
 	});
 
 /**
- * A key → `Uint8Array` cache with TTL, tags, an eviction policy and a
- * {@link CacheEvent} PubSub.
+ * A key → `Uint8Array` cache with TTL, tags, an eviction policy and a PubSub of
+ * its {@link Event}s.
  *
  * @remarks
  * Expiry reads the clock through `DateTime.now`, so tests drive it with
@@ -780,14 +787,14 @@ const makeDegraded = (cause: Cause.Cause<unknown>): Effect.Effect<CacheShape> =>
  *
  * @example
  * ```ts
- * import { Cache } from "@effected/store";
+ * import { SqlCache } from "@effected/store";
  * import { NodeSqlCache } from "@effected/store/node";
  * import { Duration, Effect } from "effect";
  *
  * const CacheLive = NodeSqlCache.layer({ filename: "cache.db", maxEntries: 1000 });
  *
  * const program = Effect.gen(function* () {
- * 	const cache = yield* Cache;
+ * 	const cache = yield* SqlCache.SqlCache;
  * 	yield* cache.set({ key: "greeting", value: new TextEncoder().encode("hello"), ttl: Duration.minutes(5) });
  * 	return yield* cache.has("greeting"); // => true
  * }).pipe(Effect.provide(CacheLive));
@@ -795,163 +802,170 @@ const makeDegraded = (cause: Cause.Cause<unknown>): Effect.Effect<CacheShape> =>
  *
  * @public
  */
-export class Cache extends Context.Service<Cache, CacheShape>()("@effected/store/Cache") {
-	/**
-	 * The driver-agnostic layer: requires an abstract `SqlClient`, so any
-	 * Effect SQL driver satisfies it. `NodeSqlCache.layer` in
-	 * `@effected/store/node` supplies one over a SQLite database file.
-	 */
-	static layer(options?: CacheOptions): Layer.Layer<Cache, CacheError, SqlClient.SqlClient> {
-		return Layer.effect(Cache, make(options ?? {}));
-	}
+export class SqlCache extends Context.Service<SqlCache, Shape>()("@effected/store/Cache") {}
 
-	/**
-	 * Wrap any `Cache` layer so that a **construction** failure yields a
-	 * working, empty cache instead of failing the layer — reads miss, writes
-	 * are discarded, and {@link CacheShape.degraded} reads `true`.
-	 *
-	 * @remarks
-	 * **Opt-in on purpose.** A consumer that wants a cache problem to be fatal,
-	 * or that wants the narrower per-operation posture
-	 * (`Effect.orElseSucceed(() => Option.none())` on `get`, layer left fatal),
-	 * keeps exactly that by not calling this. The plain constructors' typed
-	 * error channels are unchanged.
-	 *
-	 * **Why this exists at layer level.** The same posture written inside each
-	 * service method holds only while the layer is built inside those methods.
-	 * Hoisting construction to the runtime — an ordinary performance fix, since
-	 * building the driver per call is wasteful — moves the failure to runtime
-	 * build time, where it aborts the whole program. Nothing about that change
-	 * looks like a behavior change, and a test suite that never fails
-	 * construction cannot catch it; the only signal is the layer's error
-	 * channel widening.
-	 *
-	 * **It catches failures and defects, and deliberately not interruption.**
-	 * `NodeSqlCache.layer` reports driver setup failures — a `filename` whose parent
-	 * directory does not exist, the common case — as a typed `CacheError`, but
-	 * any `Cache` layer can die during construction, and a failure-only catch
-	 * would let that abort the program this exists to keep running. Interruption
-	 * is not a broken cache: it is the caller shutting down, and swallowing it
-	 * would substitute a working cache for a fiber that was meant to stop.
-	 * A hand-written `Layer.catchCause` gets the defect half right and this
-	 * half wrong.
-	 *
-	 * The two cases are not disjoint, and interruption wins when they overlap.
-	 * A cause carrying **both** — parallel layer construction where one branch
-	 * fails and another is interrupted — takes the interrupt path, and the
-	 * failure half is not reported. That is the right posture, since a
-	 * shutting-down fiber must not be handed a working cache, but it is lossy:
-	 * the failure that also occurred is not in the re-raised cause.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Cache } from "@effected/store";
-	 * import { NodeSqlCache } from "@effected/store/node";
-	 *
-	 * const CacheLayer = Cache.degrading(NodeSqlCache.layer({ filename: "cache.db" }));
-	 * ```
-	 */
-	static degrading<E, R>(self: Layer.Layer<Cache, E, R>): Layer.Layer<Cache, never, R> {
-		return self.pipe(
-			Layer.catchCause((cause) =>
-				Cause.hasInterrupts(cause) ? propagateInterrupt(cause) : Layer.effect(Cache, makeDegraded(cause)),
-			),
-		);
-	}
+/**
+ * The driver-agnostic layer: requires an abstract `SqlClient`, so any
+ * Effect SQL driver satisfies it. `NodeSqlCache.layer` in
+ * `@effected/store/node` supplies one over a SQLite database file.
+ *
+ * @public
+ */
+export const layer = (options?: Options): Layer.Layer<SqlCache, CacheError, SqlClient.SqlClient> =>
+	Layer.effect(SqlCache, make(options ?? {}));
 
-	/**
-	 * Read through the cache: return the stored value, or run `onMiss`, store
-	 * its result and return that.
-	 *
-	 * @remarks
-	 * Runs `get` → decode → on miss `onMiss` → encode → `set` in one call.
-	 * `schema` encodes to `string`; the last
-	 * step to bytes is {@link Uint8ArrayFromUtf8}, so the encoding decision
-	 * lives in one audited place here rather than one per consumer.
-	 *
-	 * **A stored value that fails to decode is a miss, not a failure.** Those
-	 * bytes were written by an older build of the caller's own program: the
-	 * user did not cause it, cannot fix it without knowing the cache exists,
-	 * and everything in here is re-derivable by definition. Failing would
-	 * strand them behind a cache they cannot see. The stale entry is
-	 * overwritten by the fresh one on the way out.
-	 *
-	 * **`CacheError` is surfaced, not swallowed.** A cache is additive and a
-	 * caller may reasonably want to push through a broken one — but that is
-	 * the caller's call to make, with `Effect.catchTag("CacheError", …)`,
-	 * because a database that cannot be read is a real and reportable
-	 * condition. This package does not decide it for them by hiding it.
-	 *
-	 * Use {@link Cache.throughVerbose} when the caller needs to know whether
-	 * the value was a hit.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Cache } from "@effected/store";
-	 * import { Duration, Effect, Schema } from "effect";
-	 *
-	 * const Members = Schema.Array(Schema.String);
-	 * const fetchMembersFromApi = Effect.succeed(["ada", "grace"]);
-	 *
-	 * const program = Effect.gen(function* () {
-	 * 	const members = yield* Cache.through("team:platform", Schema.fromJsonString(Members), {
-	 * 		ttl: Duration.hours(1),
-	 * 		tags: ["team"],
-	 * 	})(fetchMembersFromApi);
-	 * 	return members;
-	 * });
-	 * ```
-	 */
-	static through<A, I extends string>(
+/**
+ * Wrap any `SqlCache` layer so that a **construction** failure yields a
+ * working, empty cache instead of failing the layer — reads miss, writes
+ * are discarded, and {@link Shape.degraded} reads `true`.
+ *
+ * @remarks
+ * **Opt-in on purpose.** A consumer that wants a cache problem to be fatal,
+ * or that wants the narrower per-operation posture
+ * (`Effect.orElseSucceed(() => Option.none())` on `get`, layer left fatal),
+ * keeps exactly that by not calling this. The plain constructors' typed
+ * error channels are unchanged.
+ *
+ * **Why this exists at layer level.** The same posture written inside each
+ * service method holds only while the layer is built inside those methods.
+ * Hoisting construction to the runtime — an ordinary performance fix, since
+ * building the driver per call is wasteful — moves the failure to runtime
+ * build time, where it aborts the whole program. Nothing about that change
+ * looks like a behavior change, and a test suite that never fails
+ * construction cannot catch it; the only signal is the layer's error
+ * channel widening.
+ *
+ * **It catches failures and defects, and deliberately not interruption.**
+ * `NodeSqlCache.layer` reports driver setup failures — a `filename` whose parent
+ * directory does not exist, the common case — as a typed `CacheError`, but
+ * any `SqlCache` layer can die during construction, and a failure-only catch
+ * would let that abort the program this exists to keep running. Interruption
+ * is not a broken cache: it is the caller shutting down, and swallowing it
+ * would substitute a working cache for a fiber that was meant to stop.
+ * A hand-written `Layer.catchCause` gets the defect half right and this
+ * half wrong.
+ *
+ * The two cases are not disjoint, and interruption wins when they overlap.
+ * A cause carrying **both** — parallel layer construction where one branch
+ * fails and another is interrupted — takes the interrupt path, and the
+ * failure half is not reported. That is the right posture, since a
+ * shutting-down fiber must not be handed a working cache, but it is lossy:
+ * the failure that also occurred is not in the re-raised cause.
+ *
+ * @example
+ * ```ts
+ * import { SqlCache } from "@effected/store";
+ * import { NodeSqlCache } from "@effected/store/node";
+ *
+ * const CacheLayer = SqlCache.degrading(NodeSqlCache.layer({ filename: "cache.db" }));
+ * ```
+ *
+ * @public
+ */
+export const degrading = <E, R>(self: Layer.Layer<SqlCache, E, R>): Layer.Layer<SqlCache, never, R> =>
+	self.pipe(
+		Layer.catchCause((cause) =>
+			Cause.hasInterrupts(cause) ? propagateInterrupt(cause) : Layer.effect(SqlCache, makeDegraded(cause)),
+		),
+	);
+
+/**
+ * Read through the cache: return the stored value, or run `onMiss`, store
+ * its result and return that.
+ *
+ * @remarks
+ * Runs `get` → decode → on miss `onMiss` → encode → `set` in one call.
+ * `schema` encodes to `string`; the last
+ * step to bytes is `Utf8Bytes.FromString`, so the encoding decision
+ * lives in one audited place here rather than one per consumer.
+ *
+ * **A stored value that fails to decode is a miss, not a failure.** Those
+ * bytes were written by an older build of the caller's own program: the
+ * user did not cause it, cannot fix it without knowing the cache exists,
+ * and everything in here is re-derivable by definition. Failing would
+ * strand them behind a cache they cannot see. The stale entry is
+ * overwritten by the fresh one on the way out.
+ *
+ * **`CacheError` is surfaced, not swallowed.** A cache is additive and a
+ * caller may reasonably want to push through a broken one — but that is
+ * the caller's call to make, with `Effect.catchTag("CacheError", …)`,
+ * because a database that cannot be read is a real and reportable
+ * condition. This package does not decide it for them by hiding it.
+ *
+ * Use {@link throughVerbose} when the caller needs to know whether
+ * the value was a hit.
+ *
+ * @example
+ * ```ts
+ * import { SqlCache } from "@effected/store";
+ * import { Duration, Effect, Schema } from "effect";
+ *
+ * const Members = Schema.Array(Schema.String);
+ * const fetchMembersFromApi = Effect.succeed(["ada", "grace"]);
+ *
+ * const program = Effect.gen(function* () {
+ * 	const members = yield* SqlCache.through("team:platform", Schema.fromJsonString(Members), {
+ * 		ttl: Duration.hours(1),
+ * 		tags: ["team"],
+ * 	})(fetchMembersFromApi);
+ * 	return members;
+ * });
+ * ```
+ *
+ * @public
+ */
+export const through =
+	<A, I extends string>(
 		key: string,
 		schema: Schema.Codec<A, I>,
-		options?: CacheThroughOptions,
-	): <E, R>(onMiss: Effect.Effect<A, E, R>) => Effect.Effect<A, E | CacheError, R | Cache> {
-		return (onMiss) => Effect.map(Cache.throughVerbose(key, schema, options)(onMiss), (result) => result.value);
-	}
+		options?: ThroughOptions,
+	): (<E, R>(onMiss: Effect.Effect<A, E, R>) => Effect.Effect<A, E | CacheError, R | SqlCache>) =>
+	(onMiss) =>
+		Effect.map(throughVerbose(key, schema, options)(onMiss), (result) => result.value);
 
-	/**
-	 * {@link Cache.through}, reporting whether the value came from the cache.
-	 *
-	 * @remarks
-	 * The `CacheEvent` PubSub is the right channel for telemetry and the wrong
-	 * one for "annotate this line of output as cached" — a caller should not
-	 * have to subscribe to a hub and correlate by key for a fact the
-	 * read-through already knew and threw away. A decode miss reports
-	 * `hit: false`, because the caller refetched.
-	 */
-	static throughVerbose<A, I extends string>(
+/**
+ * {@link through}, reporting whether the value came from the cache.
+ *
+ * @remarks
+ * The `Event` PubSub is the right channel for telemetry and the wrong
+ * one for "annotate this line of output as cached" — a caller should not
+ * have to subscribe to a hub and correlate by key for a fact the
+ * read-through already knew and threw away. A decode miss reports
+ * `hit: false`, because the caller refetched.
+ *
+ * @public
+ */
+export const throughVerbose =
+	<A, I extends string>(
 		key: string,
 		schema: Schema.Codec<A, I>,
-		options?: CacheThroughOptions,
-	): <E, R>(onMiss: Effect.Effect<A, E, R>) => Effect.Effect<CacheHit<A>, E | CacheError, R | Cache> {
-		return <E, R>(onMiss: Effect.Effect<A, E, R>) =>
-			Effect.gen(function* () {
-				const cache = yield* Cache;
-				const stored = yield* cache.get(key);
+		options?: ThroughOptions,
+	): (<E, R>(onMiss: Effect.Effect<A, E, R>) => Effect.Effect<Hit<A>, E | CacheError, R | SqlCache>) =>
+	<E, R>(onMiss: Effect.Effect<A, E, R>) =>
+		Effect.gen(function* () {
+			const cache = yield* SqlCache;
+			const stored = yield* cache.get(key);
 
-				if (Option.isSome(stored)) {
-					const text = bytesToUtf8(stored.value.value);
-					if (Option.isSome(text)) {
-						// A decode failure here is an older build's value, not a fault:
-						// fall through to `onMiss` and overwrite it below.
-						const decoded = yield* Effect.result(Schema.decodeUnknownEffect(schema)(text.value));
-						if (decoded._tag === "Success") return { value: decoded.success, hit: true } satisfies CacheHit<A>;
-					}
+			if (Option.isSome(stored)) {
+				const text = bytesToUtf8(stored.value.value);
+				if (Option.isSome(text)) {
+					// A decode failure here is an older build's value, not a fault:
+					// fall through to `onMiss` and overwrite it below.
+					const decoded = yield* Effect.result(Schema.decodeUnknownEffect(schema)(text.value));
+					if (decoded._tag === "Success") return { value: decoded.success, hit: true } satisfies Hit<A>;
 				}
+			}
 
-				const value = yield* onMiss;
-				const encoded = yield* Schema.encodeEffect(schema)(value).pipe(
-					Effect.catchTag("SchemaError", (cause) => Effect.fail(new CacheError({ operation: "set", key, cause }))),
-				);
-				yield* cache.set({
-					key,
-					value: utf8ToBytes(encoded),
-					...(options?.ttl !== undefined && { ttl: options.ttl }),
-					...(options?.tags !== undefined && { tags: options.tags }),
-					...(options?.contentType !== undefined && { contentType: options.contentType }),
-				});
-				return { value, hit: false } satisfies CacheHit<A>;
+			const value = yield* onMiss;
+			const encoded = yield* Schema.encodeEffect(schema)(value).pipe(
+				Effect.catchTag("SchemaError", (cause) => Effect.fail(new CacheError({ operation: "set", key, cause }))),
+			);
+			yield* cache.set({
+				key,
+				value: utf8ToBytes(encoded),
+				...(options?.ttl !== undefined && { ttl: options.ttl }),
+				...(options?.tags !== undefined && { tags: options.tags }),
+				...(options?.contentType !== undefined && { contentType: options.contentType }),
 			});
-	}
-}
+			return { value, hit: false } satisfies Hit<A>;
+		});

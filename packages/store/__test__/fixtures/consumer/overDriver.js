@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 
 const migrations = [{ id: 1, name: "notes", up: (sql) => sql`CREATE TABLE notes (body TEXT)` }];
 const rows = Effect.gen(function* () {
-	const { client } = yield* Store;
+	const { client } = yield* Store.Store;
 	yield* client`INSERT INTO notes (body) VALUES ('one')`;
 	return (yield* client`SELECT body FROM notes`).length;
 });

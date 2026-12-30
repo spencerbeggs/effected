@@ -62,7 +62,7 @@ A config file, a cache and a state database, over one platform import:
 ```ts
 import { App, AppConfig } from "@effected/app";
 import { ConfigFile, JsonCodec } from "@effected/config-file";
-import { Cache, Store } from "@effected/store";
+import { SqlCache, Store } from "@effected/store";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect, Layer, Schema } from "effect";
@@ -94,8 +94,8 @@ const MainLive = ConfigLive.pipe(
 
 const main = Effect.gen(function* () {
   const settings = yield* (yield* SettingsFile).load;
-  const store = yield* Store;
-  const cache = yield* Cache;
+  const store = yield* Store.Store;
+  const cache = yield* SqlCache.SqlCache;
 
   yield* store.client`INSERT INTO runs (id, at) VALUES (${crypto.randomUUID()}, datetime())`;
   yield* cache.set({ key: "last-registry", value: new TextEncoder().encode(settings.registry) });
@@ -198,7 +198,7 @@ The one thing this package actually claims. `AppStore.layer` yields `AppDirs`, r
 
 Nothing is `orDie`d to make a signature tidier. A regression test pins an unwritable ancestor to a typed failure and watches for a die.
 
-`App.layer` always provides **both** databases. An application that wants only one composes `AppStore.layer` or `AppCache.layer` directly and never opens the other file. The honest consequence: passing no `cache` options **still opens `cache.db`**, because every `CacheOptions` field is optional and absence means defaults, not absence.
+`App.layer` always provides **both** databases. An application that wants only one composes `AppStore.layer` or `AppCache.layer` directly and never opens the other file. The honest consequence: passing no `cache` options **still opens `cache.db`**, because every `SqlCache.Options` field is optional and absence means defaults, not absence.
 
 ## Memoization: bind the layer to a const
 
@@ -208,7 +208,7 @@ Every export here is a **parameterized layer factory**, and Effect memoizes laye
 const AppLive = App.layer({ namespace: "myapp", store: { migrations } }); // once
 ```
 
-Call the factory inline at two provide sites and you open **two databases**: two connections onto one file, two migration ledgers, and two independent `CacheEvent` PubSubs whose subscribers each see half the events. This is the package where an application is most likely to compose the same layer twice, which is why the rule is here and not in a footnote.
+Call the factory inline at two provide sites and you open **two databases**: two connections onto one file, two migration ledgers, and two independent `SqlCache.Event` PubSubs whose subscribers each see half the events. This is the package where an application is most likely to compose the same layer twice, which is why the rule is here and not in a footnote.
 
 ## Databases per command: directories everywhere
 
@@ -231,7 +231,7 @@ const StoreLive = AppStore.layer({ migrations });
 // Opens store.db — only when `history` runs.
 const history = Command.make("history", {}, () =>
   Effect.gen(function* () {
-    const store = yield* Store;
+    const store = yield* Store.Store;
     yield* store.client`SELECT id FROM runs`;
   }),
 ).pipe(Command.provide(StoreLive));
@@ -253,15 +253,15 @@ A module-scope binding such as `StoreLive` stays **one** connection however many
 
 ## More than one store
 
-`AppStore.layer` and `AppCache.layer` provide the kit's single `Store` and `Cache` services. An application that keeps a second database — a registry beside its run history, a separate cache for large objects — declares its own service key over the same shape and builds it with `layerAs`:
+`AppStore.layer` and `AppCache.layer` provide the kit's single `Store` and `SqlCache` services. An application that keeps a second database — a registry beside its run history, a separate cache for large objects — declares its own service key over the same shape and builds it with `layerAs`:
 
 ```ts
 import { AppCache, AppStore } from "@effected/app";
-import type { CacheShape, StoreShape } from "@effected/store";
+import type { SqlCache, Store } from "@effected/store";
 import { Context, Layer } from "effect";
 
-class RegistryStore extends Context.Service<RegistryStore, StoreShape>()("myapp/RegistryStore") {}
-class TarballCache extends Context.Service<TarballCache, CacheShape>()("myapp/TarballCache") {}
+class RegistryStore extends Context.Service<RegistryStore, Store.Shape>()("myapp/RegistryStore") {}
+class TarballCache extends Context.Service<TarballCache, SqlCache.Shape>()("myapp/TarballCache") {}
 
 // Every one bound once, to a const.
 const StoreLive = AppStore.layer({ migrations });
@@ -271,10 +271,10 @@ const TarballCacheLive = AppCache.layerAs(TarballCache, { filename: "tarballs.db
 const DatabasesLive = Layer.mergeAll(StoreLive, RegistryStoreLive, TarballCacheLive);
 ```
 
-Each keyed layer runs the same ensure-before-open glue, in the same default directory as its primary — state for stores, cache for caches, unless `directory` / `subdir` say otherwise — and outputs **only its own key**: the `Store` or `Cache` it builds internally never leaks, so it composes beside the primary without shadowing it. Each file has its own migrations and its own ledger.
+Each keyed layer runs the same ensure-before-open glue, in the same default directory as its primary — state for stores, cache for caches, unless `directory` / `subdir` say otherwise — and outputs **only its own key**: the `Store` or `SqlCache` it builds internally never leaks, so it composes beside the primary without shadowing it. Each file has its own migrations and its own ledger.
 
 - **`filename` is required.** A default of `store.db` or `cache.db` would land a keyed layer silently on the primary's file — two connections and two migration ledgers on one database.
-- **The key's service type must be `StoreShape` or `CacheShape`.** An incompatible shape is a compile error, and so is one that adds members (`StoreShape & { … }`), reported as an argument not assignable to `never` because this layer cannot supply them. The check cannot see through method-syntax parameter bivariance: a member redeclared as a method with a wider parameter still compiles.
+- **The key's service type must be `Store.Shape` or `SqlCache.Shape`.** An incompatible shape is a compile error, and so is one that adds members (`Store.Shape & { … }`), reported as an argument not assignable to `never` because this layer cannot supply them. The check cannot see through method-syntax parameter bivariance: a member redeclared as a method with a wider parameter still compiles.
 - **Bind every keyed layer to a `const`.** Each `layerAs(…)` call is a new layer, and the memoization trap above applies to each one separately: two inline calls with the same key open the file twice.
 
 The keyed layers need `AppDirs`, `Path` and `FileSystem`, which is exactly what `App.layerDirs` plus the platform provides — they slot into the per-command shape above unchanged.
@@ -304,7 +304,7 @@ import { Effect } from "effect";
 layer(AppTest.layer({ namespace: "myapp" }))("app", (it) => {
   it.effect("stores state", () =>
     Effect.gen(function* () {
-      // Store and Cache are here, in memory, hermetic.
+      // Store and SqlCache are here, in memory, hermetic.
     }));
 });
 ```
@@ -327,7 +327,7 @@ Wiring mistakes are **defects**, not errors: a `filename` that is not a single p
 
 ## Telemetry goes at the app edge
 
-This package emits **no spans of its own**, deliberately. Every fallible operation in the glue is already spanned by the package that owns it — `AppDirs.ensure*` by xdg, migrations and every `Cache` method by store, every `ConfigFile` method by config-file. A span here would be a span around another package's span.
+This package emits **no spans of its own**, deliberately. Every fallible operation in the glue is already spanned by the package that owns it — `AppDirs.ensure*` by xdg, migrations and every `SqlCache` method by store, every `ConfigFile` method by config-file. A span here would be a span around another package's span.
 
 Every library in this kit is telemetry-agnostic and none of them import `@effect/opentelemetry`. **Applications do, exactly once, at the top:**
 
@@ -352,7 +352,7 @@ Provide it beneath the stack and every span the kit's packages already emit — 
 
 ## Features
 
-- `App.layer` — the control plane: `Xdg`, `AppDirs`, `Store` and `Cache` from one call, with only `FileSystem` and `Path` left for the platform layer to supply.
+- `App.layer` — the control plane: `Xdg`, `AppDirs`, `Store` and `SqlCache` from one call, with only `FileSystem` and `Path` left for the platform layer to supply.
 - `App.layerDirs` — `Xdg` and `AppDirs` alone, opening no database: directories everywhere, databases attached only where they are used.
 - `AppTest.layer` (from `@effected/app/testing`) — the same four services plus the in-memory `FileSystem`, `Path` and `MemoryFileSystem.Volume` they run on, hermetic: synthetic XDG paths, `:memory:` databases, a seedable memfs volume, no platform package required.
 - `AppStore.layer` / `AppCache.layer` — the state-directory and cache-directory databases on their own, each ensuring its directory before it opens the file.

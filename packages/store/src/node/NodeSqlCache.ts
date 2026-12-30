@@ -1,5 +1,5 @@
 /**
- * The `Cache` layer over `@effect/sql-sqlite-node`, for a program that runs on Node.
+ * The `SqlCache` layer over `@effect/sql-sqlite-node`, for a program that runs on Node.
  *
  * @remarks
  * The driver opens files through `node:sqlite`. It is an optional peer of
@@ -15,16 +15,15 @@ import type * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
-import type { CacheOptions, CacheShape } from "../Cache.js";
-import { Cache, CacheError } from "../Cache.js";
 import { layerOver } from "../internal/sqlite.js";
+import * as SqlCache from "../SqlCache.js";
 
 /**
  * Options for {@link layer}.
  *
  * @public
  */
-export interface Options extends CacheOptions {
+export interface Options extends SqlCache.Options {
 	/**
 	 * The SQLite database file path.
 	 *
@@ -42,7 +41,7 @@ export interface Options extends CacheOptions {
 	 * are deliberately excluded: every cache query is package-internal and
 	 * reads snake_case columns, so a name transform silently breaks the whole
 	 * surface. Consumers who need one wire their own client under the abstract
-	 * {@link Cache.layer}.
+	 * `SqlCache.layer`.
 	 */
 	readonly client?: Omit<SqliteClient.SqliteClientConfig, "filename" | "transformResultNames" | "transformQueryNames">;
 	/**
@@ -55,7 +54,7 @@ export interface Options extends CacheOptions {
 	 * next open. The checkpoint is best-effort — a failure is ignored so a
 	 * clean shutdown never turns into a failed one. SQLite-specific by nature,
 	 * so the option lives here and not on the driver-agnostic
-	 * {@link Cache.layer}; an in-memory database (`:memory:`) has no WAL,
+	 * `SqlCache.layer`; an in-memory database (`:memory:`) has no WAL,
 	 * so there is nothing to fold.
 	 */
 	readonly checkpointOnClose?: boolean;
@@ -82,7 +81,7 @@ export interface Options extends CacheOptions {
 }
 
 /**
- * The batteries-included layer: a `Cache` over a SQLite database file via
+ * The batteries-included layer: a `SqlCache` over a SQLite database file via
  * `@effect/sql-sqlite-node`.
  *
  * @remarks
@@ -90,45 +89,45 @@ export interface Options extends CacheOptions {
  *
  * @public
  */
-export const layer = (options: Options): Layer.Layer<Cache, CacheError> =>
-	layerOver(Cache.layer(options), options, (cause) => new CacheError({ operation: "setup", cause }));
+export const layer = (options: Options): Layer.Layer<SqlCache.SqlCache, SqlCache.CacheError> =>
+	layerOver(SqlCache.layer(options), options, (cause) => new SqlCache.CacheError({ operation: "setup", cause }));
 
 /**
  * {@link layer} provided under a service key the consumer
  * defines, for an application that keeps more than one cache.
  *
  * @remarks
- * `tag` is a `Context.Service` whose service type is {@link CacheShape}.
+ * `tag` is a `Context.Service` whose service type is `SqlCache.Shape`.
  * A key whose shape is incompatible is a compile error, and so is one that
- * adds members (`CacheShape & { … }`), reported as an argument "not
+ * adds members (`SqlCache.Shape & { … }`), reported as an argument "not
  * assignable to parameter of type 'never'" because this layer could not
  * supply them. The check cannot see through method-syntax parameter
  * bivariance: a shape that redeclares a member as a method with a wider
- * parameter still compiles. The output is `I` alone: the `Cache` built internally
- * never leaks, so a keyed cache composes beside a primary `Cache` — each
- * with its own file, bound, TTL default and `CacheEvent` stream.
+ * parameter still compiles. The output is `I` alone: the `SqlCache` built internally
+ * never leaks, so a keyed cache composes beside a primary `SqlCache` — each
+ * with its own file, bound, TTL default and event stream.
  *
  * A layer-returning function, like every factory here: bind the result to
  * a `const` once and reuse that binding.
  *
  * @example
  * ```ts
- * import type { CacheShape } from "@effected/store";
+ * import type { SqlCache } from "@effected/store";
  * import { NodeSqlCache } from "@effected/store/node";
  * import { Context } from "effect";
  *
- * class TarballCache extends Context.Service<TarballCache, CacheShape>()("myapp/TarballCache") {}
+ * class TarballCache extends Context.Service<TarballCache, SqlCache.Shape>()("myapp/TarballCache") {}
  *
  * const TarballCacheLive = NodeSqlCache.layerAs(TarballCache, { filename: "/abs/tarballs.db", maxEntries: 200 });
  * ```
  *
  * @public
  */
-export const layerAs = <I, S extends CacheShape>(
-	tag: Context.Key<I, S> & ([CacheShape] extends [S] ? unknown : never),
+export const layerAs = <I, S extends SqlCache.Shape>(
+	tag: Context.Key<I, S> & ([SqlCache.Shape] extends [S] ? unknown : never),
 	options: Options,
-): Layer.Layer<I, CacheError> =>
-	// The constraint rejects keys whose shape adds members or is incompatible with CacheShape, so the key
-	// is read at CacheShape. It cannot see through method-syntax parameter bivariance: a member redeclared
+): Layer.Layer<I, SqlCache.CacheError> =>
+	// The constraint rejects keys whose shape adds members or is incompatible with SqlCache.Shape, so the key
+	// is read at SqlCache.Shape. It cannot see through method-syntax parameter bivariance: a member redeclared
 	// as a method with a wider parameter still passes.
-	Layer.effect(tag as Context.Key<I, CacheShape>, Cache).pipe(Layer.provide(layer(options)));
+	Layer.effect(tag as Context.Key<I, SqlCache.Shape>, SqlCache.SqlCache).pipe(Layer.provide(layer(options)));

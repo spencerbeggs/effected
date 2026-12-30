@@ -623,7 +623,7 @@ touches the service; and the platform is the host's — code reading
 it (`Effect.provideService(CurrentPlatform, "linux")`). Relative paths resolve
 from `/`: the volume models no cwd.
 
-**A database layer is the sharpest case.** `@effected/store`'s `Store`/`Cache`
+**A database layer is the sharpest case.** `@effected/store`'s `Store`/`SqlCache`
 and `@effected/app`'s `AppStore`/`AppCache` open their file through
 `node:sqlite`, which writes to the HOST disk whatever `FileSystem` is
 provided. Two shapes follow:
@@ -640,7 +640,7 @@ provided. Two shapes follow:
   control-plane services (`AppTestServices`), `options.files` seeds the
   volume, `AppDirs.ensure*` creates real directories on it, and
   `AppConfig.layer` composes over it with one `Layer.provide`. Its `Store`
-  and `Cache` are the `:memory:` doubles, so never compose `AppStore.layer`
+  and `SqlCache` are the `:memory:` doubles, so never compose `AppStore.layer`
   or `AppCache.layer` over it: their `ensure*` succeeds on the volume, then
   the binding opens the same path on the HOST — a setup `StoreError` on the
   synthetic `/home/test` defaults, a database written to the host disk with

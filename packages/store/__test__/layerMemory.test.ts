@@ -4,12 +4,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Context, Effect, Layer } from "effect";
-import type { StoreMigration } from "../src/index.js";
-import { Store } from "../src/index.js";
 import { NodeStore } from "../src/node.js";
+import * as Store from "../src/Store.js";
 import { TestStore } from "../src/testing.js";
 
-const migrations: ReadonlyArray<StoreMigration> = [
+const migrations: ReadonlyArray<Store.Migration> = [
 	{
 		id: 1,
 		name: "create-snapshots",
@@ -26,7 +25,7 @@ interface SnapshotShape {
 class Snapshots extends Context.Service<Snapshots, SnapshotShape>()("test/Snapshots") {
 	// The one implementation: written against Store, blind to where the database lives.
 	static readonly make = Effect.gen(function* () {
-		const sql = (yield* Store).client;
+		const sql = (yield* Store.Store).client;
 		return {
 			save: (name: string, body: string) =>
 				sql`INSERT OR REPLACE INTO snapshots (name, body) VALUES (${name}, ${body})`.pipe(Effect.asVoid, Effect.orDie),

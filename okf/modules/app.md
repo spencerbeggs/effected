@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/app/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T22:05:51Z
+  at: 2026-12-30T22:27:14Z
 x-okfit-integrity:
   generated:
-    body: 952604773923206c
+    body: fed05368934b0783
 ---
 
 # app
@@ -129,9 +129,9 @@ exists — see [The ensure-before-open contract](#the-ensure-before-open-contrac
 
 Each also has a `layerAs(tag, options)` form for an application with more
 than one database: the same glue, provided under a consumer-defined
-`Context.Service` key over `StoreShape` / `CacheShape`, built on
+`Context.Service` key over `Store.Shape` / `SqlCache.Shape`, built on
 store's `NodeStore.layerAs` / `NodeSqlCache.layerAs`. The inner
-`Store` / `Cache` never leaks, so a keyed layer composes beside the
+`Store` / `SqlCache` never leaks, so a keyed layer composes beside the
 primary without shadowing it, each file with its own migrations, ledger
 and location. Three
 properties are deliberate:
@@ -141,8 +141,8 @@ properties are deliberate:
   two connections and two migration ledgers on one database.
 - **The key's shape is pinned against wider shapes.** A class key is
   checked structurally and method bivariance makes that effectively
-  covariant, so the parameter is `Context.Key<I, S> & ([StoreShape]
-  extends [S] ? unknown : never)` with `S extends StoreShape`: an
+  covariant, so the parameter is `Context.Key<I, S> & ([Store.Shape]
+  extends [S] ? unknown : never)` with `S extends Store.Shape`: an
   unrelated shape, or one that adds members, is a compile error. The pin
   proves mutual assignability, not identity, so it cannot see through
   method-syntax parameter bivariance — a member redeclared as a method
@@ -162,9 +162,9 @@ those fields mean exactly what [xdg](xdg.md) says, precedence ladder
 included — plus a required `store` and optional `cache`.
 
 `App.layer` always provides **both** databases, and **building it opens
-and migrates both eagerly**. A conditional-`Cache` flag would either lie
+and migrates both eagerly**. A conditional-`SqlCache` flag would either lie
 in the type or force a second layer type for no gain — but passing no
-`cache` options **still opens `cache.db`**, because `CacheOptions` are
+`cache` options **still opens `cache.db`**, because `SqlCache.Options` are
 all-optional and absence means defaults, not absence.
 
 `App.layerDirs(options)` is the directories half alone — exactly
@@ -199,7 +199,7 @@ composes over `AppTest.layer` with one `Layer.provide` on the same volume:
 a config body seeded under the namespace's config directory loads, a
 `save` lands there, and `MemoryFileSystem.Volume` reads it back. One
 `AppTest.layer(...)` call is one volume, shared by a `layer(...)` block's
-tests. The databases stay off it — `Store` and `Cache` open SQLite
+tests. The databases stay off it — `Store` and `SqlCache` open SQLite
 through the native binding, which never sees `FileSystem` — so
 `AppStore.layer`/`AppCache.layer` must **never** be composed over
 `AppTest.layer` (their `ensure*` passes on the volume and the binding then
@@ -304,7 +304,7 @@ telemetry-agnostic, but as the app-edge package its docs carry the kit's
 worked example of where OTel goes: the SDK layer composed once, at the
 top, beneath the application's own layer stack — libraries never import
 `@effect/opentelemetry`; applications do, exactly once. One caveat this
-package hands its consumers: the `Cache` it wires stores byte values, and
+package hands its consumers: the `SqlCache` it wires stores byte values, and
 Effect's `DateTimeUtc`/`Duration` schemas have no built-in transformation
 to a serializable form, so anything encoded into a cache value needs the
 `FromString`/`FromMillis` codecs rather than a bare `declare` schema.
@@ -315,7 +315,7 @@ Every export is a **parameterized layer factory**, so store's
 layer-memoization trap applies here in full and at maximum cost. Effect
 memoizes layers by reference; calling `App.layer(...)` inline at two
 provide sites opens **two databases** — two connections onto one file,
-two migration ledgers, and two independent `CacheEvent` PubSubs whose
+two migration ledgers, and two independent `SqlCache.Event` PubSubs whose
 subscribers each see half the events. **Bind the result to a `const`
 once and reuse that binding** — this is the package where an application
 is most likely to compose the same layer in two places, since `App.layer`

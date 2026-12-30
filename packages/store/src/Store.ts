@@ -1,3 +1,9 @@
+/**
+ * A schema-versioned, migrated SQL client as an Effect service.
+ *
+ * @packageDocumentation
+ */
+
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
@@ -28,7 +34,7 @@ import { Attr } from "./internal/telemetry.js";
  * `id` must be a positive integer, unique within the migration list — a
  * violation is developer wiring, not runtime input, and dies at layer
  * construction. `up` runs when the migration is applied; the optional `down`
- * runs when {@link StoreShape.rollback} unwinds past it. Both do SQL work, so
+ * runs when {@link Shape.rollback} unwinds past it. Both do SQL work, so
  * their typed channel is `SqlError`; a callback that throws instead is a
  * programmer bug and stays a defect. The engine discards each callback's
  * success value — the success type is `unknown`, so a callback can return the
@@ -36,7 +42,7 @@ import { Attr } from "./internal/telemetry.js";
  *
  * @public
  */
-export interface StoreMigration {
+export interface Migration {
 	/** Positive-integer identity, unique within the list; ordering key. */
 	readonly id: number;
 	/** Human-readable label, recorded in the ledger. */
@@ -48,12 +54,12 @@ export interface StoreMigration {
 }
 
 /**
- * What a {@link StoreShape.migrate} or {@link StoreShape.rollback} call
+ * What a {@link Shape.migrate} or {@link Shape.rollback} call
  * changed.
  *
  * @public
  */
-export interface StoreMigrationResult {
+export interface MigrationResult {
 	/** Migrations applied by this call, in application order. */
 	readonly applied: ReadonlyArray<{ readonly id: number; readonly name: string }>;
 	/** Migrations rolled back by this call, newest first. */
@@ -61,11 +67,11 @@ export interface StoreMigrationResult {
 }
 
 /**
- * The applied/pending status of a single {@link StoreMigration}.
+ * The applied/pending status of a single {@link Migration}.
  *
  * @public
  */
-export class StoreMigrationStatus extends Schema.Class<StoreMigrationStatus>("StoreMigrationStatus")({
+export class MigrationStatus extends Schema.Class<MigrationStatus>("StoreMigrationStatus")({
 	/** The migration's id. */
 	id: Schema.Number,
 	/** The migration's name. */
@@ -84,7 +90,7 @@ export class StoreMigrationStatus extends Schema.Class<StoreMigrationStatus>("St
  * {@link StoreMigrationError} instead. With `operation: "adopt"`, `cause` is
  * either the adoption step's `SqlError` or an `Error` whose message names the
  * mismatched migration, the unreadable timestamp, or the unsupported dialect
- * (see {@link StoreOptions.adoptMigratorLedger}).
+ * (see {@link Options.adoptMigratorLedger}).
  *
  * @public
  */
@@ -134,7 +140,7 @@ export class StoreMigrationError extends Schema.TaggedError<StoreMigrationError>
  *
  * @public
  */
-export interface StoreShape {
+export interface Shape {
 	/** The underlying SQL client, for the consumer's own schema-aware queries. */
 	readonly client: SqlClient.SqlClient;
 	/**
@@ -142,9 +148,9 @@ export interface StoreShape {
 	 *
 	 * @remarks
 	 * Layer construction already runs this, so it is a no-op until a
-	 * {@link StoreShape.rollback} re-opens a gap.
+	 * {@link Shape.rollback} re-opens a gap.
 	 */
-	readonly migrate: Effect.Effect<StoreMigrationResult, StoreError | StoreMigrationError>;
+	readonly migrate: Effect.Effect<MigrationResult, StoreError | StoreMigrationError>;
 	/**
 	 * Roll back applied migrations with `id > toId`, newest first, invoking
 	 * `down` where defined.
@@ -157,13 +163,13 @@ export interface StoreShape {
 	 * Every rollback also records a small tombstone per unwound id in
 	 * `_store_meta`, whatever the options, so a later mirrored import can tell
 	 * a row Store rolled back from one an older program applied (see
-	 * {@link StoreOptions.mirrorMigratorLedger}). On SQLite only; a database
+	 * {@link Options.mirrorMigratorLedger}). On SQLite only; a database
 	 * never rolled back carries no tombstones, and no `_store_meta` table
 	 * unless `adoptMigratorLedger` has written its marker there.
 	 */
-	readonly rollback: (toId: number) => Effect.Effect<StoreMigrationResult, StoreError | StoreMigrationError>;
+	readonly rollback: (toId: number) => Effect.Effect<MigrationResult, StoreError | StoreMigrationError>;
 	/** Project the full migration list with each migration's `appliedAt`. */
-	readonly status: Effect.Effect<ReadonlyArray<StoreMigrationStatus>, StoreError>;
+	readonly status: Effect.Effect<ReadonlyArray<MigrationStatus>, StoreError>;
 }
 
 /**
@@ -171,9 +177,9 @@ export interface StoreShape {
  *
  * @public
  */
-export interface StoreOptions {
+export interface Options {
 	/** The user-defined migration list; ids are positive integers, unique. */
-	readonly migrations: ReadonlyArray<StoreMigration>;
+	readonly migrations: ReadonlyArray<Migration>;
 	/**
 	 * Adopt the history an effect/sql `Migrator` (for example
 	 * `SqliteMigrator.layer`) already recorded in this database, so moving a
@@ -198,7 +204,7 @@ export interface StoreOptions {
 	 *
 	 * Adoption honours rollback history. A Store that ran without the option
 	 * and rolled back leaves a tombstone per unwound id (see
-	 * `StoreShape.rollback`); each foreign row is judged against it, as the
+	 * `Shape.rollback`); each foreign row is judged against it, as the
 	 * mirror's import is. A row unchanged since that rollback is stale: it is
 	 * not adopted, and its migration runs again. A row changed or written
 	 * since is adopted. A row for a foreign table the rollback did not track
@@ -213,7 +219,7 @@ export interface StoreOptions {
 	 * - each foreign row needs a migration with the same `id` **and** `name`.
 	 *   effect/sql's loaders store the key with its numeric prefix stripped —
 	 *   `fromRecord`'s `"0001_initial"` is recorded as id `1`, name
-	 *   `"initial"` — so the matching `StoreMigration` is
+	 *   `"initial"` — so the matching `Migration` is
 	 *   `{ id: 1, name: "initial" }`;
 	 * - every migration at or below the foreign ledger's highest id must have
 	 *   a foreign row. effect/sql only ever runs ids above its latest, so a
@@ -285,7 +291,7 @@ export interface StoreOptions {
 	 * - **With `adoptMigratorLedger`**: both default to the same table, which
 	 *   is the intended pairing — adoption copies the old history in once,
 	 *   mirroring keeps writing it. Adoption runs first.
-	 * - **Names** are written as `StoreMigration.name`, which must be the
+	 * - **Names** are written as `Migration.name`, which must be the
 	 *   prefix-stripped form effect/sql records (`"initial"` for
 	 *   `"0001_initial"`); effect/sql itself compares ids only.
 	 *
@@ -339,15 +345,13 @@ const materialize =
 				: new StoreError({ operation, cause: failure.cause });
 
 const toStatus = (record: { readonly id: number; readonly name: string; readonly appliedAt?: string }) =>
-	StoreMigrationStatus.make({
+	MigrationStatus.make({
 		id: record.id,
 		name: record.name,
 		...(record.appliedAt !== undefined ? { appliedAt: DateTime.makeUnsafe(record.appliedAt) } : {}),
 	});
 
-const make = (
-	options: StoreOptions,
-): Effect.Effect<StoreShape, StoreError | StoreMigrationError, SqlClient.SqlClient> =>
+const make = (options: Options): Effect.Effect<Shape, StoreError | StoreMigrationError, SqlClient.SqlClient> =>
 	Effect.gen(function* () {
 		const problem = validateMigrations(options.migrations);
 		if (problem !== undefined) {
@@ -423,7 +427,7 @@ const make = (
 			Effect.withSpan("effected.store.Store.status"),
 		);
 
-		return { client: sql, migrate, rollback, status } satisfies StoreShape;
+		return { client: sql, migrate, rollback, status } satisfies Shape;
 	});
 
 /**
@@ -434,23 +438,7 @@ const make = (
 const MIGRATOR_RECORD_KEY = /^(\d+)_(.+)$/;
 
 /** `Order.Number` on the id, as effect/sql sorts; total even where ids overflow to `Infinity`. */
-const byId: Order.Order<StoreMigration> = Order.mapInput(Order.Number, (migration: StoreMigration) => migration.id);
-
-const fromMigratorRecord = (
-	record: Readonly<Record<string, Effect.Effect<unknown, SqlError.SqlError, SqlClient.SqlClient>>>,
-): ReadonlyArray<StoreMigration> => {
-	const migrations: Array<StoreMigration> = [];
-	for (const [key, effect] of Object.entries(record)) {
-		const match = MIGRATOR_RECORD_KEY.exec(key);
-		if (match === null) continue;
-		migrations.push({
-			id: Number(match[1]),
-			name: match[2] as string,
-			up: (sql) => Effect.provideService(effect, SqlClient.SqlClient, sql),
-		});
-	}
-	return migrations.sort(byId);
-};
+const byId: Order.Order<Migration> = Order.mapInput(Order.Number, (migration: Migration) => migration.id);
 
 /**
  * A schema-versioned, migrated SQL client: a managed database connection with
@@ -466,108 +454,120 @@ const fromMigratorRecord = (
  * @example
  * ```ts
  * import { Store } from "@effected/store";
- * import type { StoreMigration } from "@effected/store";
  * import { NodeStore } from "@effected/store/node";
  * import { Effect } from "effect";
  *
- * const migrations: ReadonlyArray<StoreMigration> = [
+ * const migrations: ReadonlyArray<Store.Migration> = [
  * 	{ id: 1, name: "create-notes", up: (sql) => sql`CREATE TABLE notes (body TEXT)` },
  * ];
  * const StoreLive = NodeStore.layer({ filename: "state.db", migrations });
  *
  * const program = Effect.gen(function* () {
- * 	const store = yield* Store;
+ * 	const store = yield* Store.Store;
  * 	yield* store.client`INSERT INTO notes (body) VALUES (${"hello"})`;
  * }).pipe(Effect.provide(StoreLive));
  * ```
  *
  * @public
  */
-export class Store extends Context.Service<Store, StoreShape>()("@effected/store/Store") {
-	/**
-	 * The driver-agnostic layer: requires an abstract `SqlClient`, so any
-	 * Effect SQL driver satisfies it. `NodeStore.layer` in
-	 * `@effected/store/node` supplies one over a SQLite database file.
-	 */
-	static layer(options: StoreOptions): Layer.Layer<Store, StoreError | StoreMigrationError, SqlClient.SqlClient> {
-		return Layer.effect(Store, make(options));
-	}
+export class Store extends Context.Service<Store, Shape>()("@effected/store/Store") {}
 
-	/**
-	 * Provide the bare `SqlClient` from a keyed store's `client`, for layers
-	 * written against `SqlClient` rather than a `Store` key.
-	 *
-	 * @remarks
-	 * A keyed store (see `NodeStore.layerAs` in `@effected/store/node`) provides only its own
-	 * key, so code that queries through the ambient `SqlClient` needs it
-	 * bridged. Provide the result to those layers alone with `Layer.provide`:
-	 * merged into a context that also holds a second database, one `SqlClient`
-	 * would shadow the other. A layer-returning function: bind it once.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Store } from "@effected/store";
-	 * import type { StoreShape } from "@effected/store";
-	 * import { Context, Layer } from "effect";
-	 *
-	 * class SessionStore extends Context.Service<SessionStore, StoreShape>()("myapp/SessionStore") {}
-	 *
-	 * const SessionSql = Store.sqlClient(SessionStore);
-	 * // SessionRepoLive: Layer<SessionRepo, never, SqlClient>
-	 * // const SessionRepo = SessionRepoLive.pipe(Layer.provide(SessionSql), Layer.provide(SessionStoreLive));
-	 * ```
-	 */
-	static sqlClient<I>(tag: Context.Key<I, StoreShape>): Layer.Layer<SqlClient.SqlClient, never, I> {
-		return Layer.effect(
-			SqlClient.SqlClient,
-			Effect.map(tag, (store) => store.client),
-		);
-	}
+/**
+ * The driver-agnostic layer: requires an abstract `SqlClient`, so any
+ * Effect SQL driver satisfies it. `NodeStore.layer` in
+ * `@effected/store/node` supplies one over a SQLite database file.
+ *
+ * @public
+ */
+export const layer = (options: Options): Layer.Layer<Store, StoreError | StoreMigrationError, SqlClient.SqlClient> =>
+	Layer.effect(Store, make(options));
 
-	/**
-	 * Convert a migration record in effect/sql's `Migrator.fromRecord` shape —
-	 * `"<id>_<name>"` → migration effect — into the {@link StoreMigration} list
-	 * `Store` runs, so a program moving off effect/sql's `Migrator` keeps its
-	 * migration modules as they are.
-	 *
-	 * @remarks
-	 * Keys parse exactly as `Migrator.fromRecord` parses them, with the same
-	 * `/^(\d+)_(.+)$/` and `Number(id)`: `"0001_initial"` is id `1`, name
-	 * `"initial"`, which is what effect/sql recorded in its ledger and what
-	 * {@link StoreOptions.adoptMigratorLedger} matches against. A key that does
-	 * not match is skipped, as effect/sql skips it — including one whose name
-	 * holds a line break. The list is sorted by id. Each `up` provides the
-	 * migration effect with the store's `SqlClient`; there is no `down`, since
-	 * effect/sql migrations have none.
-	 *
-	 * Nothing is validated here. Where effect/sql and `Store` disagree — an id
-	 * of `0`, which `Migrator` runs but `Store` does not accept, or two keys with
-	 * one id (`"1_a"`, `"01_b"`), which `Migrator` refuses — `Store.layer` dies
-	 * on the list as the wiring defect it is, rather than this function hiding a
-	 * migration.
-	 *
-	 * Values are typed `SqlError` on the error channel, as `StoreMigration.up`
-	 * requires; effect/sql's own record type admits `unknown`, so such a record
-	 * maps its errors first.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Store } from "@effected/store";
-	 * import { NodeStore } from "@effected/store/node";
-	 * import { SqlClient } from "effect/sql/SqlClient";
-	 * import { Effect } from "effect";
-	 *
-	 * const migrations = Store.fromMigratorRecord({
-	 * 	"0001_initial": Effect.flatMap(SqlClient, (sql) => sql`CREATE TABLE notes (body TEXT)`),
-	 * });
-	 * const StoreLive = NodeStore.layer({ filename: "state.db", migrations, adoptMigratorLedger: true });
-	 * ```
-	 *
-	 * @param record - effect/sql migrations keyed `"<id>_<name>"`
-	 */
-	static fromMigratorRecord(
-		record: Readonly<Record<string, Effect.Effect<unknown, SqlError.SqlError, SqlClient.SqlClient>>>,
-	): ReadonlyArray<StoreMigration> {
-		return fromMigratorRecord(record);
+/**
+ * Provide the bare `SqlClient` from a keyed store's `client`, for layers
+ * written against `SqlClient` rather than a `Store` key.
+ *
+ * @remarks
+ * A keyed store (see `NodeStore.layerAs` in `@effected/store/node`) provides only its own
+ * key, so code that queries through the ambient `SqlClient` needs it
+ * bridged. Provide the result to those layers alone with `Layer.provide`:
+ * merged into a context that also holds a second database, one `SqlClient`
+ * would shadow the other. A layer-returning function: bind it once.
+ *
+ * @example
+ * ```ts
+ * import { Store } from "@effected/store";
+ * import { Context, Layer } from "effect";
+ *
+ * class SessionStore extends Context.Service<SessionStore, Store.Shape>()("myapp/SessionStore") {}
+ *
+ * const SessionSql = Store.layerSqlClient(SessionStore);
+ * // SessionRepoLive: Layer<SessionRepo, never, SqlClient>
+ * // const SessionRepo = SessionRepoLive.pipe(Layer.provide(SessionSql), Layer.provide(SessionStoreLive));
+ * ```
+ *
+ * @public
+ */
+export const layerSqlClient = <I>(tag: Context.Key<I, Shape>): Layer.Layer<SqlClient.SqlClient, never, I> =>
+	Layer.effect(
+		SqlClient.SqlClient,
+		Effect.map(tag, (store) => store.client),
+	);
+
+/**
+ * Convert a migration record in effect/sql's `Migrator.fromRecord` shape —
+ * `"<id>_<name>"` → migration effect — into the {@link Migration} list
+ * `Store` runs, so a program moving off effect/sql's `Migrator` keeps its
+ * migration modules as they are.
+ *
+ * @remarks
+ * Keys parse exactly as `Migrator.fromRecord` parses them, with the same
+ * `/^(\d+)_(.+)$/` and `Number(id)`: `"0001_initial"` is id `1`, name
+ * `"initial"`, which is what effect/sql recorded in its ledger and what
+ * {@link Options.adoptMigratorLedger} matches against. A key that does
+ * not match is skipped, as effect/sql skips it — including one whose name
+ * holds a line break. The list is sorted by id. Each `up` provides the
+ * migration effect with the store's `SqlClient`; there is no `down`, since
+ * effect/sql migrations have none.
+ *
+ * Nothing is validated here. Where effect/sql and `Store` disagree — an id
+ * of `0`, which `Migrator` runs but `Store` does not accept, or two keys with
+ * one id (`"1_a"`, `"01_b"`), which `Migrator` refuses — `Store.layer` dies
+ * on the list as the wiring defect it is, rather than this function hiding a
+ * migration.
+ *
+ * Values are typed `SqlError` on the error channel, as `Migration.up`
+ * requires; effect/sql's own record type admits `unknown`, so such a record
+ * maps its errors first.
+ *
+ * @example
+ * ```ts
+ * import { Store } from "@effected/store";
+ * import { NodeStore } from "@effected/store/node";
+ * import { SqlClient } from "effect/sql/SqlClient";
+ * import { Effect } from "effect";
+ *
+ * const migrations = Store.fromMigratorRecord({
+ * 	"0001_initial": Effect.flatMap(SqlClient, (sql) => sql`CREATE TABLE notes (body TEXT)`),
+ * });
+ * const StoreLive = NodeStore.layer({ filename: "state.db", migrations, adoptMigratorLedger: true });
+ * ```
+ *
+ * @param record - effect/sql migrations keyed `"<id>_<name>"`
+ *
+ * @public
+ */
+export const fromMigratorRecord = (
+	record: Readonly<Record<string, Effect.Effect<unknown, SqlError.SqlError, SqlClient.SqlClient>>>,
+): ReadonlyArray<Migration> => {
+	const migrations: Array<Migration> = [];
+	for (const [key, effect] of Object.entries(record)) {
+		const match = MIGRATOR_RECORD_KEY.exec(key);
+		if (match === null) continue;
+		migrations.push({
+			id: Number(match[1]),
+			name: match[2] as string,
+			up: (sql) => Effect.provideService(effect, SqlClient.SqlClient, sql),
+		});
 	}
-}
+	return migrations.sort(byId);
+};

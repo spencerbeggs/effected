@@ -45,6 +45,9 @@
 * Updated app
 * Updated store
 * Updated xdg does not depend on store
+* Updated A public name must not collide with an effect root export
+* Updated The image cache backend is a structural port, not a store dependency
+* Updated effected
 
 ## 2026-12-29
 

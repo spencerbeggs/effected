@@ -22,7 +22,7 @@ import type { SqlError } from "effect/sql/SqlError";
  *
  * A *factory*, not a shared layer const, on purpose: layers memoize by
  * reference, so one shared checkpoint layer used by both a `Store` and a
- * `Cache` over two different database files would build once and checkpoint
+ * `SqlCache` over two different database files would build once and checkpoint
  * only the first.
  */
 const walCheckpointOnClose = (): Layer.Layer<never, never, SqlClient.SqlClient> =>

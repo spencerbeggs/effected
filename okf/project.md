@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T04:24:56Z
+  at: 2026-12-30T22:27:14Z
 x-okfit-integrity:
   generated:
-    body: a6a49dda7c2dbd10
+    body: 81b8d354d6e56796
 ---
 
 # effected
@@ -41,7 +41,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `glob` | invention; a vendored minimatch dialect as pure string→predicate schemas |
 | `toml` | invention; a from-scratch, full-parity TOML engine |
 | `lockfiles` | extraction from `workspaces`; bun/npm/pnpm normalizers over the manager packages' document parsers |
-| `store` | extraction from `xdg`; migrated SQLite `Store` and TTL `Cache` |
+| `store` | extraction from `xdg`; migrated SQLite `Store` and TTL `SqlCache` |
 | `xdg` | port of `xdg-effect`; does not depend on `store` |
 | `files` | invention; `AtomicFile.write`, the atomic single-file write adopted across the kit, and `AtomicDirectory.write`, whole-directory replacement, over core `FileSystem` and `Path` in `R` |
 | `workspaces` | port of `workspaces-effect`; discovery, dependency graph, catalogs, change detection; pnpm 12's catalog semantics restated in-package, no `@pnpm/*` dependency |

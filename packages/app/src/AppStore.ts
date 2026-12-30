@@ -1,5 +1,5 @@
-import type { Store, StoreError, StoreMigrationError, StoreOptions, StoreShape } from "@effected/store";
 import { NodeStore } from "@effected/store/node";
+import type * as Store from "@effected/store/Store";
 import type { AppDirs, AppDirsError } from "@effected/xdg";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -12,7 +12,7 @@ import { ensureLocation, resolveLocation } from "./internal/location.js";
  * Options for {@link AppStore.layer} and {@link AppStore.layerAs}.
  *
  * @remarks
- * `StoreOptions` (the migrations, and `adoptMigratorLedger`) plus the SQLite
+ * `Store.Options` (the migrations, and `adoptMigratorLedger`) plus the SQLite
  * driver passthrough — `client`, `checkpointOnClose` — exactly as
  * `NodeStore.layer` takes them. Only the path is this package's: a
  * directory kind, an optional subdirectory under it, and a file name.
@@ -20,7 +20,7 @@ import { ensureLocation, resolveLocation } from "./internal/location.js";
  * @public
  */
 export interface AppStoreOptions
-	extends StoreOptions,
+	extends Store.Options,
 		Pick<NodeStore.Options, "client" | "checkpointOnClose" | "onConnect"> {
 	/**
 	 * File name within the database's directory. Default `"store.db"` on
@@ -115,8 +115,11 @@ export class AppStore {
 	 */
 	static readonly layer = (
 		options: AppStoreOptions,
-	): Layer.Layer<Store, AppDirsError | StoreError | StoreMigrationError, AppDirs | Path.Path | FileSystem.FileSystem> =>
-		build("AppStore.layer", options, NodeStore.layer);
+	): Layer.Layer<
+		Store.Store,
+		AppDirsError | Store.StoreError | Store.StoreMigrationError,
+		AppDirs | Path.Path | FileSystem.FileSystem
+	> => build("AppStore.layer", options, NodeStore.layer);
 
 	/**
 	 * Build an additional database under a service key the consumer defines:
@@ -126,9 +129,9 @@ export class AppStore {
 	 * @remarks
 	 * For an application that keeps more than one SQLite database — each with
 	 * its own migrations, its own ledger, and its own `directory` / `subdir`. `tag` is a
-	 * consumer-defined `Context.Service` whose service type is `StoreShape`.
+	 * consumer-defined `Context.Service` whose service type is `Store.Shape`.
 	 * An incompatible shape is a compile error, and so is one that adds members
-	 * (`StoreShape & { … }`), reported as an argument "not assignable to
+	 * (`Store.Shape & { … }`), reported as an argument "not assignable to
 	 * parameter of type 'never'". The check cannot see through method-syntax
 	 * parameter bivariance: a member redeclared as a method with a wider
 	 * parameter still compiles. The
@@ -149,12 +152,12 @@ export class AppStore {
 	 * @example
 	 * ```ts
 	 * import { AppStore } from "@effected/app";
-	 * import type { StoreMigration, StoreShape } from "@effected/store";
+	 * import type { Store } from "@effected/store";
 	 * import { Context, Effect } from "effect";
 	 *
-	 * class RegistryStore extends Context.Service<RegistryStore, StoreShape>()("myapp/RegistryStore") {}
+	 * class RegistryStore extends Context.Service<RegistryStore, Store.Shape>()("myapp/RegistryStore") {}
 	 *
-	 * const registryMigrations: ReadonlyArray<StoreMigration> = [
+	 * const registryMigrations: ReadonlyArray<Store.Migration> = [
 	 * 	{ id: 1, name: "packages", up: (sql) => sql`CREATE TABLE packages (name TEXT PRIMARY KEY)` },
 	 * ];
 	 *
@@ -176,11 +179,14 @@ export class AppStore {
 	 * // Requires AppDirs, Path and FileSystem — App.layerDirs and the platform layer supply them.
 	 * ```
 	 */
-	static readonly layerAs = <I, S extends StoreShape>(
-		tag: Context.Key<I, S> & ([StoreShape] extends [S] ? unknown : never),
+	static readonly layerAs = <I, S extends Store.Shape>(
+		tag: Context.Key<I, S> & ([Store.Shape] extends [S] ? unknown : never),
 		options: AppStoreOptions & { readonly filename: string },
-	): Layer.Layer<I, AppDirsError | StoreError | StoreMigrationError, AppDirs | Path.Path | FileSystem.FileSystem> =>
-		build("AppStore.layerAs", options, (resolved) => NodeStore.layerAs<I, S>(tag, resolved));
+	): Layer.Layer<
+		I,
+		AppDirsError | Store.StoreError | Store.StoreMigrationError,
+		AppDirs | Path.Path | FileSystem.FileSystem
+	> => build("AppStore.layerAs", options, (resolved) => NodeStore.layerAs<I, S>(tag, resolved));
 
 	/**
 	 * Resolve the absolute path of the database file the layers would open for

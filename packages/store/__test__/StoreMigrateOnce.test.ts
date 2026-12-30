@@ -8,9 +8,8 @@ import type { FileSystem, Path } from "effect";
 import { Cause, Deferred, Effect, Exit, Fiber } from "effect";
 import * as Migrator from "effect/sql/Migrator";
 import { SqlClient } from "effect/sql/SqlClient";
-import type { StoreMigration } from "../src/index.js";
-import { Store, StoreError, StoreMigrationError } from "../src/index.js";
 import { NodeStore } from "../src/node.js";
+import * as Store from "../src/Store.js";
 import { TestStore } from "../src/testing.js";
 
 const root = mkdtempSync(join(tmpdir(), "effected-store-migrate-once-"));
@@ -39,7 +38,7 @@ const tables = (file: string): ReadonlyArray<string> => {
 /** One migration that counts its runs and creates `notes`. */
 const counted = () => {
 	const counter = { runs: 0 };
-	const migrations: ReadonlyArray<StoreMigration> = [
+	const migrations: ReadonlyArray<Store.Migration> = [
 		{
 			id: 1,
 			name: "notes",
@@ -105,7 +104,7 @@ describe("Store.fromMigratorRecord", () => {
 				"0001_initial": Effect.flatMap(SqlClient, (sql) => sql`CREATE TABLE notes (body TEXT)`),
 			});
 			const rows = yield* Effect.gen(function* () {
-				const store = yield* Store;
+				const store = yield* Store.Store;
 				yield* store.client`INSERT INTO notes (body) VALUES (${"hello"})`;
 				return yield* store.client<{ body: string }>`SELECT body FROM notes`;
 			}).pipe(Effect.provide(TestStore.layerTest({ migrations })));
@@ -166,7 +165,7 @@ describe("NodeStore.migrateOnce", () => {
 			const first = counted();
 			yield* NodeStore.migrateOnce({ filename, migrations: first.migrations });
 			let secondRuns = 0;
-			const extended: ReadonlyArray<StoreMigration> = [
+			const extended: ReadonlyArray<Store.Migration> = [
 				...first.migrations,
 				{
 					id: 2,
@@ -189,7 +188,7 @@ describe("NodeStore.migrateOnce", () => {
 		Effect.gen(function* () {
 			const filename = join(freshDir(), "state.db");
 			let attempts = 0;
-			const migrations: ReadonlyArray<StoreMigration> = [
+			const migrations: ReadonlyArray<Store.Migration> = [
 				{
 					id: 1,
 					name: "flaky",
@@ -205,7 +204,7 @@ describe("NodeStore.migrateOnce", () => {
 				{ concurrency: "unbounded" },
 			);
 			assert.strictEqual(attempts, 1);
-			for (const failure of failures) assert.instanceOf(failure, StoreMigrationError);
+			for (const failure of failures) assert.instanceOf(failure, Store.StoreMigrationError);
 			yield* NodeStore.migrateOnce({ filename, migrations });
 			assert.strictEqual(attempts, 2);
 			assert.include(tables(filename), "notes");
@@ -218,7 +217,7 @@ describe("NodeStore.migrateOnce", () => {
 			const started = yield* Deferred.make<void>();
 			const release = yield* Deferred.make<void>();
 			let runs = 0;
-			const migrations: ReadonlyArray<StoreMigration> = [
+			const migrations: ReadonlyArray<Store.Migration> = [
 				{
 					id: 1,
 					name: "slow",
@@ -246,7 +245,7 @@ describe("NodeStore.migrateOnce", () => {
 		Effect.gen(function* () {
 			const filename = join(root, "missing", "state.db");
 			const error = yield* Effect.flip(NodeStore.migrateOnce({ filename, migrations: [] }));
-			assert.instanceOf(error, StoreError);
+			assert.instanceOf(error, Store.StoreError);
 			assert.strictEqual(error._tag === "StoreError" ? error.operation : undefined, "setup");
 		}).pipe(provide),
 	);

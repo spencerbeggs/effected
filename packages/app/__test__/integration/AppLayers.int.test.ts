@@ -5,8 +5,8 @@ import * as nodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
-import type { CacheShape, StoreMigration, StoreShape } from "@effected/store";
-import { Cache, Store } from "@effected/store";
+import * as SqlCache from "@effected/store/SqlCache";
+import * as Store from "@effected/store/Store";
 import { AppDirs, AppDirsError, Xdg } from "@effected/xdg";
 import { Cause, ConfigProvider, Context, Effect, Exit, Layer, Option, Path } from "effect";
 import { App, AppCache, AppStore } from "../../src/index.js";
@@ -47,30 +47,30 @@ const dataDir = (tmp: string) => nodePath.join(tmp, "data-home", "myapp");
 const dirsLive = (tmp: string) =>
 	App.layerDirs({ namespace: "myapp" }).pipe(Layer.provide(homeEnv(tmp)), Layer.provideMerge(Platform));
 
-const primaryMigrations: ReadonlyArray<StoreMigration> = [
+const primaryMigrations: ReadonlyArray<Store.Migration> = [
 	{ id: 1, name: "create-runs", up: (sql) => sql`CREATE TABLE runs (id TEXT PRIMARY KEY)` },
 ];
-const registryMigrations: ReadonlyArray<StoreMigration> = [
+const registryMigrations: ReadonlyArray<Store.Migration> = [
 	{ id: 1, name: "create-packages", up: (sql) => sql`CREATE TABLE packages (name TEXT PRIMARY KEY)` },
 	{ id: 2, name: "add-version", up: (sql) => sql`ALTER TABLE packages ADD COLUMN version TEXT` },
 ];
-const sessionMigrations: ReadonlyArray<StoreMigration> = [
+const sessionMigrations: ReadonlyArray<Store.Migration> = [
 	{ id: 1, name: "create-sessions", up: (sql) => sql`CREATE TABLE sessions (id TEXT PRIMARY KEY)` },
 ];
 
-class RegistryStore extends Context.Service<RegistryStore, StoreShape>()("app-int/RegistryStore") {}
-class SessionStore extends Context.Service<SessionStore, StoreShape>()("app-int/SessionStore") {}
-class TarballCache extends Context.Service<TarballCache, CacheShape>()("app-int/TarballCache") {}
+class RegistryStore extends Context.Service<RegistryStore, Store.Shape>()("app-int/RegistryStore") {}
+class SessionStore extends Context.Service<SessionStore, Store.Shape>()("app-int/SessionStore") {}
+class TarballCache extends Context.Service<TarballCache, SqlCache.Shape>()("app-int/TarballCache") {}
 
 /** Every table in a store's database, sorted, so presence and absence are both assertable. */
-const tables = (store: StoreShape) =>
+const tables = (store: Store.Shape) =>
 	Effect.map(
 		store.client<{ name: string }>`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`,
 		(rows) => rows.map((row) => row.name),
 	);
 
 /** The ledger's own rows — what this file believes it has applied. */
-const ledger = (store: StoreShape) =>
+const ledger = (store: Store.Shape) =>
 	Effect.map(store.client<{ name: string }>`SELECT name FROM _store_migrations ORDER BY id`, (rows) =>
 		rows.map((row) => row.name),
 	);
@@ -135,7 +135,7 @@ describe("AppStore.layerAs (integration)", () => {
 				);
 
 				yield* Effect.gen(function* () {
-					const primary = yield* Store;
+					const primary = yield* Store.Store;
 					const registry = yield* RegistryStore;
 					const sessions = yield* SessionStore;
 
@@ -175,7 +175,7 @@ describe("AppStore.layerAs (integration)", () => {
 				const leaked = yield* Effect.gen(function* () {
 					yield* RegistryStore;
 					// The inner Store must not leak into the output context.
-					return yield* Effect.serviceOption(Store);
+					return yield* Effect.serviceOption(Store.Store);
 				}).pipe(
 					Effect.provide(AppStore.layerAs(RegistryStore, { filename: "registry.db", migrations: registryMigrations })),
 					Effect.provide(dirsLive(tmp)),
@@ -199,7 +199,7 @@ describe("AppCache.layerAs (integration)", () => {
 				const bytes = (text: string) => new TextEncoder().encode(text);
 
 				yield* Effect.gen(function* () {
-					const primary = yield* Cache;
+					const primary = yield* SqlCache.SqlCache;
 					const tarballs = yield* TarballCache;
 					yield* primary.set({ key: "only-primary", value: bytes("p") });
 					yield* tarballs.set({ key: "only-tarballs", value: bytes("t") });

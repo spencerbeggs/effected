@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type { Cache, CacheShape } from "@effected/store";
+import type * as SqlCache from "@effected/store/SqlCache";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import { Cause, Context, Effect, Exit, Layer, Option, Path } from "effect";
 import type { AppCacheOptions } from "../src/index.js";
@@ -55,9 +55,9 @@ describe("AppCache.layer", () => {
 	});
 });
 
-class ExtraCache extends Context.Service<ExtraCache, CacheShape>()("app-test/ExtraCache") {}
+class ExtraCache extends Context.Service<ExtraCache, SqlCache.Shape>()("app-test/ExtraCache") {}
 class NotACache extends Context.Service<NotACache, { readonly name: string }>()("app-test/NotACache") {}
-class WiderCache extends Context.Service<WiderCache, CacheShape & { readonly extra: string }>()(
+class WiderCache extends Context.Service<WiderCache, SqlCache.Shape & { readonly extra: string }>()(
 	"app-test/WiderCache",
 ) {}
 
@@ -86,20 +86,20 @@ describe("AppCache.layerAs", () => {
 		);
 	});
 
-	it("is typed by the consumer's key alone, with the inner Cache kept out of the output", () => {
+	it("is typed by the consumer's key alone, with the inner SqlCache kept out of the output", () => {
 		// Compile-time: the output service is exactly the tag's identifier.
 		const live = AppCache.layerAs(ExtraCache, { filename: "extra.db" });
 		const asTag: Layer.Layer<ExtraCache, unknown, unknown> = live;
-		// @ts-expect-error the inner Cache service is provided internally, never output
-		const asPrimary: Layer.Layer<Cache | ExtraCache, unknown, unknown> = live;
+		// @ts-expect-error the inner SqlCache service is provided internally, never output
+		const asPrimary: Layer.Layer<SqlCache.SqlCache | ExtraCache, unknown, unknown> = live;
 		assert.isDefined(asTag);
 		assert.isDefined(asPrimary);
 	});
 
-	it("rejects a key whose service is not CacheShape", () => {
+	it("rejects a key whose service is not SqlCache.Shape", () => {
 		// @ts-expect-error a key over an unrelated shape is not a cache key
 		const unrelated = () => AppCache.layerAs(NotACache, { filename: "x.db" });
-		// @ts-expect-error a key over a WIDER shape would be handed a CacheShape missing its extra members
+		// @ts-expect-error a key over a WIDER shape would be handed a SqlCache.Shape missing its extra members
 		const wider = () => AppCache.layerAs(WiderCache, { filename: "x.db" });
 		assert.isFunction(unrelated);
 		assert.isFunction(wider);

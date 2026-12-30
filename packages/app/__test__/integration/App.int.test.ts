@@ -5,16 +5,16 @@ import * as nodePath from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigFile, JsonCodec } from "@effected/config-file";
-import type { StoreMigration } from "@effected/store";
-import { Cache, Store, StoreError } from "@effected/store";
 import { NodeStore } from "@effected/store/node";
+import * as SqlCache from "@effected/store/SqlCache";
+import * as Store from "@effected/store/Store";
 import { Cause, ConfigProvider, Effect, Exit, Layer, Option, Path, Schema } from "effect";
 import type { AppOptions } from "../../src/index.js";
 import { App, AppConfig } from "../../src/index.js";
 
 const Platform = Layer.mergeAll(NodeFileSystem.layer, Path.layer);
 
-const migrations: ReadonlyArray<StoreMigration> = [
+const migrations: ReadonlyArray<Store.Migration> = [
 	{ id: 1, name: "create-runs", up: (sql) => sql`CREATE TABLE runs (id TEXT PRIMARY KEY, at TEXT)` },
 ];
 
@@ -55,9 +55,9 @@ describe("App.layer (integration)", () => {
 		withTempHome((tmp) =>
 			Effect.gen(function* () {
 				yield* Effect.gen(function* () {
-					const store = yield* Store;
+					const store = yield* Store.Store;
 					yield* store.client`INSERT INTO runs (id, at) VALUES ('r1', 'now')`;
-					const cache = yield* Cache;
+					const cache = yield* SqlCache.SqlCache;
 					yield* cache.set({ key: "k", value: new TextEncoder().encode("v") });
 				}).pipe(Effect.provide(appLive(tmp)));
 
@@ -84,7 +84,7 @@ describe("App.layer (integration)", () => {
 	it.effect("a fresh namespace with no pre-existing directories builds", () =>
 		withTempHome((tmp) =>
 			Effect.gen(function* () {
-				// CONTROL, watched failing: the naive composition — layerSqlite with no
+				// CONTROL, watched failing: the naive composition — NodeStore.layer with no
 				// ensureState — fails setup on the missing parent directory. This is the
 				// difference between this package and a two-line README snippet.
 				const missing = nodePath.join(tmp, "state-home", "myapp", "store.db");
@@ -93,8 +93,8 @@ describe("App.layer (integration)", () => {
 				const naiveCause = Exit.getCause(naiveExit);
 				assert.isTrue(Option.isSome(naiveCause));
 				const naiveError = Option.getOrThrow(naiveCause).reasons.find(Cause.isFailReason)?.error;
-				assert.instanceOf(naiveError, StoreError);
-				assert.strictEqual((naiveError as StoreError).operation, "setup");
+				assert.instanceOf(naiveError, Store.StoreError);
+				assert.strictEqual((naiveError as Store.StoreError).operation, "setup");
 
 				// The ensure-before-open composition succeeds against the very same
 				// absent directories.

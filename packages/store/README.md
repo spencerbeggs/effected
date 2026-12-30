@@ -5,7 +5,7 @@
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org/)
 
-Durable local state for Effect: two services over one primitive. `Store` is a schema-versioned, migrated `SqlClient` — a managed database connection with a user-defined migration ledger that supports `up`, `down`, rollback and a status projection. `Cache` is a `key → Uint8Array` cache with TTL, tags, bulk invalidation, an eviction policy and a `PubSub` of lifecycle events. Both run over an abstract `SqlClient`; `@effected/store/node` supplies one through Node's built-in `node:sqlite`, so there is no native compile step. Both surface their failures as tagged errors that carry the underlying `SqlError` structurally.
+Durable local state for Effect: two services over one primitive. `Store` is a schema-versioned, migrated `SqlClient` — a managed database connection with a user-defined migration ledger that supports `up`, `down`, rollback and a status projection. `SqlCache` is a `key → Uint8Array` cache with TTL, tags, bulk invalidation, an eviction policy and a `PubSub` of lifecycle events. Both run over an abstract `SqlClient`; `@effected/store/node` supplies one through Node's built-in `node:sqlite`, so there is no native compile step. Both surface their failures as tagged errors that carry the underlying `SqlError` structurally.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, built on stable
 > Effect v4 (`effect` `~4.1.0`) and still in `0.x` development. Stable Effect
@@ -21,7 +21,7 @@ Durable local state for Effect: two services over one primitive. `Store` is a sc
 
 ## Why @effected/store
 
-A store and a cache look like the same thing with a flag on it, and treating them that way is how caches end up holding data nobody can afford to lose. An evicted cache entry is correct behaviour; a lost state row is a bug. So they are two services here, with different contracts — only `Cache` has TTL, tags and eviction, and only `Store` has a migration ledger you own. They do share the ledger engine underneath, keyed by table name, so a `Store` and a `Cache` can live in the same database file without colliding.
+A store and a cache look like the same thing with a flag on it, and treating them that way is how caches end up holding data nobody can afford to lose. An evicted cache entry is correct behaviour; a lost state row is a bug. So they are two services here, with different contracts — only `SqlCache` has TTL, tags and eviction, and only `Store` has a migration ledger you own. They do share the ledger engine underneath, keyed by table name, so a `Store` and a `SqlCache` can live in the same database file without colliding.
 
 The other thing this package refuses is defect laundering. A migration that throws is a programmer error, not a database failure, and it stays a defect rather than arriving as a `StoreError` you might be tempted to retry. Only a typed `SqlError` becomes a domain error, and it is carried whole rather than flattened into a `reason` string. Layer construction runs pending migrations and puts the failure on the layer's typed error channel — no `orDie` hiding a broken schema behind a working service.
 
@@ -45,18 +45,18 @@ All `@effected/*` packages are ESM-only: the exports maps publish only `import` 
 npm install @effect/sql-sqlite-node
 ```
 
-It rides Node's built-in `node:sqlite`, with no native build and no transitive peers of its own. The main entry never loads it, so a program on another runtime installs its own Effect SQL driver and provides it to `Store.layer` and `Cache.layer`.
+It rides Node's built-in `node:sqlite`, with no native build and no transitive peers of its own. The main entry never loads it, so a program on another runtime installs its own Effect SQL driver and provides it to `Store.layer` and `SqlCache.layer`.
 
 ## Quick start
 
 Declare your migrations, bind the layer to a const, and use `store.client` for your own queries:
 
 ```ts
-import { Store, type StoreMigration } from "@effected/store";
+import { Store } from "@effected/store";
 import { NodeStore } from "@effected/store/node";
 import { Effect } from "effect";
 
-const migrations: ReadonlyArray<StoreMigration> = [
+const migrations: ReadonlyArray<Store.Migration> = [
   {
     id: 1,
     name: "create-notes",
@@ -70,7 +70,7 @@ const migrations: ReadonlyArray<StoreMigration> = [
 const StoreLive = NodeStore.layer({ filename: "state.db", migrations });
 
 const program = Effect.gen(function* () {
-  const store = yield* Store;
+  const store = yield* Store.Store;
   const sql = store.client;
   yield* sql`INSERT INTO notes (body) VALUES (${"first"})`;
   return yield* sql<{ id: number; body: string }>`SELECT id, body FROM notes`;
@@ -90,21 +90,23 @@ Each service has the same three layers, and the entry you import is the seam:
 
 | Entry | Layers | What they provide | Requirements |
 | ----- | ------ | ----------------- | ------------ |
-| `@effected/store` | `Store.layer(options)`, `Cache.layer(options?)` | The service over an abstract `SqlClient` — any Effect SQL driver satisfies it | `SqlClient` |
+| `@effected/store` | `Store.layer(options)`, `SqlCache.layer(options?)` | The service over an abstract `SqlClient` — any Effect SQL driver satisfies it | `SqlClient` |
 | `@effected/store/node` | `NodeStore.layer(options & { filename })`, `NodeSqlCache.layer(options & { filename })` | The service plus the SQLite driver | none |
 | `@effected/store/testing` | `TestStore.layerTest(options)`, `TestSqlCache.layerTest(options?)` | The service over a fresh `:memory:` database; hermetic, what the suites use | none |
+
+Every export is a namespace, so the service in `Store` is `Store.Store` and the one in `SqlCache` is `SqlCache.SqlCache`. `Store`, `SqlCache` and `Utf8Bytes` are subpaths too, such as `@effected/store/SqlCache`: under esbuild, import the subpath to drop the members you do not use. A module behind `./node` or `./testing` has no subpath.
 
 ### A real service over an in-memory store
 
 When your own service is built on `Store`, test the **real implementation** over `TestStore.layerTest`'s in-memory SQLite rather than a hand-written double. The convention: one implementation effect written against `Store`, a `layer(filename)` for production and a `layerMemory()` **factory** for tests, both built from it. Every build of `TestStore.layerTest` opens a fresh, empty `:memory:` database with your migrations applied, so a test never sees another's rows. `layerMemory()` is a function rather than a const so that two consumers composed into one layer graph get two databases instead of sharing one through memoization-by-reference.
 
 ```ts
-import { Store, type StoreMigration } from "@effected/store";
+import { Store } from "@effected/store";
 import { NodeStore } from "@effected/store/node";
 import { TestStore } from "@effected/store/testing";
 import { Context, Effect, Layer } from "effect";
 
-const migrations: ReadonlyArray<StoreMigration> = [
+const migrations: ReadonlyArray<Store.Migration> = [
   {
     id: 1,
     name: "create-snapshots",
@@ -118,7 +120,7 @@ class Snapshots extends Context.Service<Snapshots, {
 }>()("app/Snapshots") {
   // The one implementation, blind to where the database lives.
   static readonly make = Effect.gen(function* () {
-    const sql = (yield* Store).client;
+    const sql = (yield* Store.Store).client;
     return {
       save: (name: string, body: string) =>
         sql`INSERT OR REPLACE INTO snapshots (name, body) VALUES (${name}, ${body})`.pipe(Effect.asVoid, Effect.orDie),
@@ -166,7 +168,7 @@ import { Store } from "@effected/store";
 import { Effect } from "effect";
 
 const program = Effect.gen(function* () {
-  const store = yield* Store;
+  const store = yield* Store.Store;
   yield* store.rollback(0);
   return yield* store.status;
 });
@@ -175,7 +177,7 @@ const program = Effect.gen(function* () {
 
 Duplicate ids, non-positive-integer ids and a non-integer `toId` are wiring errors, not data conditions: they die at layer construction rather than failing typed. A migration that *throws* stays a defect too, and the surrounding transaction rolls back.
 
-Migration progress is logged at `Debug`, in effect/sql's `Migrator` shape so a program moving over loses nothing: one `Running migration` record per applied migration (annotated `migration_id`, `migration_name`) and one `Migrations complete` record per run (annotated `latest_migration_id`, `latest_migration_name`). Adoption that copies rows adds an `Adopted migrator ledger` record (`migrator_table`, `adopted_count`, `latest_migration_id`, `latest_migration_name`). With `mirrorMigratorLedger`, a build that imports rows an older program applied adds an `Imported migrator ledger rows` record (`migrator_table`, `imported_count`), and a migration found already applied by another process during the run logs `Imported migration` (`migration_id`, `migration_name`) instead of `Running migration`. `Cache` versions its own schema through the same engine, so it emits the same records. Raise the minimum log level to `Debug` to see them.
+Migration progress is logged at `Debug`, in effect/sql's `Migrator` shape so a program moving over loses nothing: one `Running migration` record per applied migration (annotated `migration_id`, `migration_name`) and one `Migrations complete` record per run (annotated `latest_migration_id`, `latest_migration_name`). Adoption that copies rows adds an `Adopted migrator ledger` record (`migrator_table`, `adopted_count`, `latest_migration_id`, `latest_migration_name`). With `mirrorMigratorLedger`, a build that imports rows an older program applied adds an `Imported migrator ledger rows` record (`migrator_table`, `imported_count`), and a migration found already applied by another process during the run logs `Imported migration` (`migration_id`, `migration_name`) instead of `Running migration`. `SqlCache` versions its own schema through the same engine, so it emits the same records. Raise the minimum log level to `Debug` to see them.
 
 ### Adopting a database migrated by effect's Migrator
 
@@ -193,10 +195,10 @@ Adoption is **one-shot, decided by the first layer build that has the option on*
 
 Matching is exact, and any disagreement fails the layer with `StoreError` (`operation: "adopt"`) before anything is recorded or applied:
 
-- **Every foreign row needs a migration with the same `id` and `name`.** effect/sql's loaders strip the numeric key prefix before recording: `fromRecord`'s `"0001_initial"` is stored as id `1`, name `"initial"`. So the matching `StoreMigration` is `{ id: 1, name: "initial" }` — not `"0001_initial"`.
+- **Every foreign row needs a migration with the same `id` and `name`.** effect/sql's loaders strip the numeric key prefix before recording: `fromRecord`'s `"0001_initial"` is stored as id `1`, name `"initial"`. So the matching `Store.Migration` is `{ id: 1, name: "initial" }` — not `"0001_initial"`.
 - **Every migration at or below the foreign ledger's highest id must have a foreign row.** effect/sql only ever runs ids above its latest, so a lower id it never recorded was never applied; running it now would diverge from the history the database actually has. Renumber it above the high-water mark instead.
 
-Each adopted row's `created_at` becomes its `appliedAt`. A zone-less value — SQLite's `current_timestamp` text (`2026-10-03 12:00:00`) or `2026-10-03T12:00:00` — is read as UTC; a value that cannot be read as a date fails the layer with the same typed `StoreError`. The option lives on `StoreOptions`, so it works through `Store.layer`, `NodeStore.layer` and `@effected/app`'s `AppStore` layers alike, but adoption is **SQLite only**: on any other dialect the option fails the layer with `StoreError` (`operation: "adopt"`).
+Each adopted row's `created_at` becomes its `appliedAt`. A zone-less value — SQLite's `current_timestamp` text (`2026-10-03 12:00:00`) or `2026-10-03T12:00:00` — is read as UTC; a value that cannot be read as a date fails the layer with the same typed `StoreError`. The option lives on `Store.Options`, so it works through `Store.layer`, `NodeStore.layer` and `@effected/app`'s `AppStore` layers alike, but adoption is **SQLite only**: on any other dialect the option fails the layer with `StoreError` (`operation: "adopt"`).
 
 ### Several versions sharing one database: mirroring the Migrator ledger
 
@@ -218,7 +220,7 @@ The mirror is **two-way for matching rows**: an older program may migrate the sh
 - **Import follows adoption's rules** and refuses, typed, a foreign row whose id has no migration, a name mismatch, an unreadable `created_at`, or a known migration below the imported high-water mark that neither ledger records.
 - **Rollbacks leave history, mirror on or off.** Every `rollback` tombstones the unwound ids in `_store_meta`, recording each foreign ledger's row as the rollback left it. A Store without the mirror can therefore roll back a database another opening mirrors without inviting a phantom. On the next mirrored build, a foreign row unchanged since the rollback is stale and its migration runs again. A row an older program wrote after the rollback is imported. A table the rollback never snapshotted is refused, typed, rather than guessed. Foreign rows are never deleted by a Store without the option; that ledger belongs to the older program. effect/sql's `Migrator` runs every id above its highest recorded one, so after `rollback(n)` the older program re-applies what was unwound, just as a `Store` reopen would.
 - **With adoption**, both options default to the same table, which is the intended pairing: adoption runs first and copies the old history in once; mirroring keeps writing it.
-- **Names** are written as `StoreMigration.name`, the prefix-stripped form effect/sql records. effect/sql itself compares ids only.
+- **Names** are written as `Store.Migration.name`, the prefix-stripped form effect/sql records. effect/sql itself compares ids only.
 
 SQLite only: on any other dialect the option fails the layer with `StoreError` (`operation: "setup"`).
 
@@ -252,43 +254,43 @@ const StoreLive = NodeStore.layer({
 
 ### More than one database
 
-`Store` and `Cache` are single service tags. An application with a second database declares its own key over the same shape and builds it with `layerAs`:
+`Store` and `SqlCache` are single service tags. An application with a second database declares its own key over the same shape and builds it with `layerAs`:
 
 ```ts
-import type { CacheShape, StoreShape } from "@effected/store";
+import type { SqlCache, Store } from "@effected/store";
 import { NodeSqlCache, NodeStore } from "@effected/store/node";
 import { Context } from "effect";
 
-class RegistryStore extends Context.Service<RegistryStore, StoreShape>()("myapp/RegistryStore") {}
-class TarballCache extends Context.Service<TarballCache, CacheShape>()("myapp/TarballCache") {}
+class RegistryStore extends Context.Service<RegistryStore, Store.Shape>()("myapp/RegistryStore") {}
+class TarballCache extends Context.Service<TarballCache, SqlCache.Shape>()("myapp/TarballCache") {}
 
 // Every one bound once, to a const.
 const RegistryStoreLive = NodeStore.layerAs(RegistryStore, { filename: "/data/registry.db", migrations });
 const TarballCacheLive = NodeSqlCache.layerAs(TarballCache, { filename: "/cache/tarballs.db" });
 ```
 
-Code written against the bare `SqlClient` — an existing repository layer — gets a keyed store's client through `Store.sqlClient(tag)`. Provide it to those layers alone, with `Layer.provide`, since a second `SqlClient` merged beside it would shadow it:
+Code written against the bare `SqlClient` — an existing repository layer — gets a keyed store's client through `Store.layerSqlClient(tag)`. Provide it to those layers alone, with `Layer.provide`, since a second `SqlClient` merged beside it would shadow it:
 
 ```ts
-const RegistrySql = Store.sqlClient(RegistryStore).pipe(Layer.provide(RegistryStoreLive));
+const RegistrySql = Store.layerSqlClient(RegistryStore).pipe(Layer.provide(RegistryStoreLive));
 const RegistryRepo = RegistryRepoLive.pipe(Layer.provide(RegistrySql)); // RegistryRepoLive needs SqlClient
 ```
 
-The output is the key alone — the `Store` or `Cache` built inside is never exposed — so a keyed layer composes beside a primary one without shadowing it, each file with its own ledger. The key's service type must be `StoreShape` / `CacheShape`: an incompatible shape is a compile error, and so is one that adds members (`StoreShape & { … }`), reported as an argument not assignable to `never` since the layer could not supply them. The check cannot see through method-syntax parameter bivariance: a member redeclared as a method with a wider parameter still compiles.
+The output is the key alone — the `Store` or `SqlCache` built inside is never exposed — so a keyed layer composes beside a primary one without shadowing it, each file with its own ledger. The key's service type must be `Store.Shape` / `SqlCache.Shape`: an incompatible shape is a compile error, and so is one that adds members (`Store.Shape & { … }`), reported as an argument not assignable to `never` since the layer could not supply them. The check cannot see through method-syntax parameter bivariance: a member redeclared as a method with a wider parameter still compiles.
 
-## Cache
+## SqlCache
 
-`Cache` stores bytes under string keys, with an optional TTL and a set of tags for bulk invalidation:
+`SqlCache` stores bytes under string keys, with an optional TTL and a set of tags for bulk invalidation:
 
 ```ts
-import { Cache } from "@effected/store";
+import { SqlCache } from "@effected/store";
 import { NodeSqlCache } from "@effected/store/node";
 import { Duration, Effect } from "effect";
 
 const CacheLive = NodeSqlCache.layer({ filename: "cache.db", maxEntries: 1000 });
 
 const program = Effect.gen(function* () {
-  const cache = yield* Cache;
+  const cache = yield* SqlCache.SqlCache;
 
   yield* cache.set({
     key: "npm:effect",
@@ -299,7 +301,7 @@ const program = Effect.gen(function* () {
   });
 
   const hit = yield* cache.get("npm:effect");
-  // Option.some(CacheEntry) while the entry is live; Option.none() once the TTL has passed
+  // Option.some(SqlCache.Entry) while the entry is live; Option.none() once the TTL has passed
 
   return yield* cache.invalidateByTag("npm");
   // { count: 1, keys: [ "npm:effect" ] }
@@ -317,36 +319,36 @@ The invariants worth knowing:
 
 ### Degrading to a miss
 
-A cache that cannot be constructed fails its layer, and that failure belongs to the whole program. `Cache.degrading` wraps any `Cache` layer so a construction failure yields a working, empty cache instead: reads miss, writes are discarded, removals report nothing removed, no operation can fail, and the cause is logged once at warning level.
+A cache that cannot be constructed fails its layer, and that failure belongs to the whole program. `SqlCache.degrading` wraps any `SqlCache` layer so a construction failure yields a working, empty cache instead: reads miss, writes are discarded, removals report nothing removed, no operation can fail, and the cause is logged once at warning level.
 
 ```ts
-import { Cache } from "@effected/store";
+import { SqlCache } from "@effected/store";
 import { NodeSqlCache } from "@effected/store/node";
 import { Effect } from "effect";
 
-const CacheLive = Cache.degrading(NodeSqlCache.layer({ filename: "cache.db" }));
+const CacheLive = SqlCache.degrading(NodeSqlCache.layer({ filename: "cache.db" }));
 
 const program = Effect.gen(function* () {
-  const cache = yield* Cache;
+  const cache = yield* SqlCache.SqlCache;
   return cache.degraded;
   // false for a live cache; true when construction failed and this is the fallback
 });
 ```
 
-It is opt-in because the opposite posture is legitimate — a consumer that wants a cache problem to be fatal, or that wants the narrower per-operation form, keeps exactly that by not calling it. Two details make it worth having rather than hand-writing. `NodeSqlCache.layer` reports a `filename` whose parent directory does not exist, the common case, as a typed `CacheError`, but any `Cache` layer can also *die* during construction, so a failure-only catch misses half of what this exists for. And interruption is deliberately re-raised with its interrupting fiber intact, because a caller shutting down is not a broken cache. `degraded` is a plain field rather than a `CacheEvent` because degradation is decided at construction, before any subscriber exists, and the events hub does not replay.
+It is opt-in because the opposite posture is legitimate — a consumer that wants a cache problem to be fatal, or that wants the narrower per-operation form, keeps exactly that by not calling it. Two details make it worth having rather than hand-writing. `NodeSqlCache.layer` reports a `filename` whose parent directory does not exist, the common case, as a typed `CacheError`, but any `SqlCache` layer can also *die* during construction, so a failure-only catch misses half of what this exists for. And interruption is deliberately re-raised with its interrupting fiber intact, because a caller shutting down is not a broken cache. `degraded` is a plain field rather than a `SqlCache.Event` because degradation is decided at construction, before any subscriber exists, and the events hub does not replay.
 
 ### Read-through, in one call
 
 The loop above — get, decode, fetch on a miss, encode, set — is the entire reason to have a cache, so it is a single call rather than twenty-five lines in every consumer:
 
 ```ts
-import { Cache } from "@effected/store";
+import { SqlCache } from "@effected/store";
 import { Effect, Schema } from "effect";
 
 const Members = Schema.Struct({ login: Schema.String });
 
 const program = Effect.gen(function* () {
-  const members = yield* Cache.through("team:platform", Schema.fromJsonString(Members), {
+  const members = yield* SqlCache.through("team:platform", Schema.fromJsonString(Members), {
     ttl: "1 hour",
     tags: ["team"],
   })(fetchMembersFromApi); // ← only runs on a miss
@@ -355,24 +357,24 @@ const program = Effect.gen(function* () {
 });
 ```
 
-`schema` encodes to `string`; the last step to bytes is [`Uint8ArrayFromUtf8`](#uint8arrayfromutf8), so the encoding decision lives in one audited place instead of one per consumer. Use `Cache.throughVerbose` when the caller needs to know where the value came from — it returns `{ value, hit }`, which is what you want for printing *(cached)* next to a line of output. The `CacheEvent` PubSub is the right channel for telemetry and the wrong one for a fact the read-through already knew.
+`schema` encodes to `string`; the last step to bytes is [`Utf8Bytes.FromString`](#utf8bytesfromstring), so the encoding decision lives in one audited place instead of one per consumer. Use `SqlCache.throughVerbose` when the caller needs to know where the value came from — it returns `{ value, hit }`, which is what you want for printing *(cached)* next to a line of output. The `SqlCache.Event` PubSub is the right channel for telemetry and the wrong one for a fact the read-through already knew.
 
 Two policies this makes the package's rather than yours:
 
 - **A value that fails to decode is a miss, not a failure.** Those bytes were written by an older build of your own program: the user did not cause it, cannot fix it without knowing the cache exists, and everything in here is re-derivable by definition. Failing would strand them behind a cache they cannot see. The stale entry is overwritten on the way out.
 - **`CacheError` is surfaced, not swallowed.** A cache is additive, and you may well want to push through a broken one — but that is your call to make with `Effect.catchTag("CacheError", …)`, because a database that cannot be read is a real and reportable condition. This package will not hide it from you by default.
 
-### Uint8ArrayFromUtf8
+### Utf8Bytes.FromString
 
-Cache values are bytes, and the honest way to produce them is a schema. Core ships `Uint8ArrayFromBase64`, `Uint8ArrayFromBase64Url` and `Uint8ArrayFromHex` — and nothing for UTF-8, so `Schema.fromJsonString(schema)` gets you to `string` and stops one inch short. `Uint8ArrayFromUtf8` is that inch:
+Cache values are bytes, and the honest way to produce them is a schema. Core ships `Uint8ArrayFromBase64`, `Uint8ArrayFromBase64Url` and `Uint8ArrayFromHex` — and nothing for UTF-8, so `Schema.fromJsonString(schema)` gets you to `string` and stops one inch short. `Utf8Bytes.FromString` is that inch:
 
 ```ts
-const Payload = Schema.fromJsonString(Settings).pipe(Schema.encodeTo(Uint8ArrayFromUtf8));
+const Payload = Schema.fromJsonString(Settings).pipe(Schema.encodeTo(Utf8Bytes.FromString));
 ```
 
 Encoding **fails** on malformed UTF-8 rather than substituting replacement characters, so a corrupt value stays distinguishable from a valid one that happens to contain `U+FFFD`. If core ever ships an equivalent, prefer that one.
 
-Every operation publishes to `cache.events`, an unbounded `PubSub<CacheEvent>` — `Hit`, `Miss`, `Set`, `Expired`, `Evicted`, `Invalidated`, `InvalidatedByTag`, `InvalidatedAll` and `Pruned`. It is unbounded on purpose: a slow subscriber must never backpressure a cache write.
+Every operation publishes to `cache.events`, an unbounded `PubSub<SqlCache.Event>` — `Hit`, `Miss`, `Set`, `Expired`, `Evicted`, `Invalidated`, `InvalidatedByTag`, `InvalidatedAll` and `Pruned`. It is unbounded on purpose: a slow subscriber must never backpressure a cache write.
 
 ## Errors
 
@@ -387,17 +389,17 @@ Defects are not errors here. A throwing migration callback, a throwing `onRemove
 ## Features
 
 - `Store` — a migrated `SqlClient` with `migrate`, `rollback`, `status` and the raw `client` for your own schema-aware queries.
-- `Cache` — TTL, tags, bulk invalidation, a `maxEntries` eviction policy and a `CacheEvent` stream, over `key → Uint8Array`.
-- `Cache.degrading` — an opt-in layer combinator that turns a construction failure into a working, empty cache; the `degraded` field on the service tells the two apart.
-- `Store.layer` / `NodeStore.layer` / `TestStore.layerTest`, and the same three for `Cache` — driver-agnostic, over a SQLite file and in memory, with the same options.
+- `SqlCache` — TTL, tags, bulk invalidation, a `maxEntries` eviction policy and a `SqlCache.Event` stream, over `key → Uint8Array`.
+- `SqlCache.degrading` — an opt-in layer combinator that turns a construction failure into a working, empty cache; the `degraded` field on the service tells the two apart.
+- `Store.layer` / `NodeStore.layer` / `TestStore.layerTest`, and the same three for `SqlCache` — driver-agnostic, over a SQLite file and in memory, with the same options.
 - `NodeStore.layerAs` / `NodeSqlCache.layerAs` — a second database under a service key you define, never shadowing the primary.
 - `adoptMigratorLedger` — move a live database off effect/sql's `Migrator` without re-running its history.
 - `mirrorMigratorLedger` — keep effect/sql's ledger in step while older versions still open the same database.
 - `onConnect` — a per-connection hook, run before the ledger and outside any transaction.
-- `Store.sqlClient` — a keyed store's client as the bare `SqlClient`.
+- `Store.layerSqlClient` — a keyed store's client as the bare `SqlClient`.
 - `StoreError`, `StoreMigrationError`, `CacheError` — tagged errors carrying the underlying `SqlError` structurally, never a `reason` string.
-- `CacheEntry`, `CacheEntryMeta`, `CacheRemovalResult`, `StoreMigrationStatus` — the returned records; `entries` lists metadata without loading BLOBs.
-- Named spans on every public fallible method (`Store.migrate`, `Cache.get`, …), nesting over the driver's own statement spans.
+- `SqlCache.Entry`, `SqlCache.EntryMeta`, `SqlCache.RemovalResult`, `Store.MigrationStatus` — the returned records; `entries` lists metadata without loading BLOBs.
+- Named spans on every public fallible method (`effected.store.Store.migrate`, `effected.store.Cache.get`, …), nesting over the driver's own statement spans.
 
 ## License
 

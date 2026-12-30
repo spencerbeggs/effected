@@ -128,13 +128,13 @@ The key digest uses core `Digest.Digest` (`effect/crypto`), and the directory ba
 
 ### Bring your own store
 
-`ImageBackend` is a port, not a dependency. `ImageBackend.layerFrom(key)` adapts any service whose `get` and `set` match structurally — for example the `Cache` from `@effected/store`, with no edge between the two packages:
+`ImageBackend` is a port, not a dependency. `ImageBackend.layerFrom(key)` adapts any service whose `get` and `set` match structurally — for example the `SqlCache` from `@effected/store`, with no edge between the two packages:
 
 ```ts
-import { Cache } from "@effected/store";
+import { SqlCache } from "@effected/store";
 import { ImageBackend } from "@effected/images/cache";
 
-const StoreBacked = ImageBackend.layerFrom(Cache); // provide Cache underneath
+const StoreBacked = ImageBackend.layerFrom(SqlCache.SqlCache); // provide a SqlCache layer underneath
 ```
 
 The directory backend stores `<directory>/<key>.<ext>` through a temp file and an atomic rename. It accepts and ignores `tags`.

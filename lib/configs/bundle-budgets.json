@@ -491,5 +491,49 @@
 		},
 		"rolldown": 1500,
 		"esbuild": 1500
+	},
+	{
+		"package": "@effected/store",
+		"entry": ".",
+		"member": "Utf8Bytes.FromString",
+		"marker": "not valid UTF-8",
+		"absent": {
+			"rolldown": [
+				"effected.store.Store.rollback",
+				"_cache_migrations",
+				"effected.store.Cache.get",
+				"degrading to a no-op cache"
+			],
+			"esbuild": [
+				"effected.store.Store.rollback",
+				"_cache_migrations",
+				"effected.store.Cache.get",
+				"degrading to a no-op cache"
+			]
+		},
+		"rolldown": 1500,
+		"esbuild": 1500
+	},
+	{
+		"package": "@effected/store",
+		"entry": "./SqlCache",
+		"member": "through",
+		"marker": "@effected/store/Cache",
+		"absent": {
+			"rolldown": [
+				"effected.store.Store.rollback",
+				"_cache_migrations",
+				"effected.store.Cache.get",
+				"degrading to a no-op cache"
+			],
+			"esbuild": [
+				"effected.store.Store.rollback",
+				"_cache_migrations",
+				"effected.store.Cache.get",
+				"degrading to a no-op cache"
+			]
+		},
+		"rolldown": 2500,
+		"esbuild": 2000
 	}
 ]

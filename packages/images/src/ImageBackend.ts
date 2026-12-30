@@ -40,7 +40,7 @@ export interface ImageBackendSetParams {
  * The port an image cache stores through.
  *
  * @remarks
- * Failures are {@link ImageBackendError}. `@effected/store`'s `Cache` is adapted through
+ * Failures are {@link ImageBackendError}. `@effected/store`'s `SqlCache` is adapted through
  * `ImageBackend.layerFrom`, which {@link ImageBackendSource} describes structurally.
  *
  * @public
@@ -54,7 +54,7 @@ export interface ImageBackendShape {
  * Any service whose shape can stand behind the image cache.
  *
  * @remarks
- * `@effected/store`'s `CacheShape` satisfies it: its `get` yields a wider `CacheEntry`, and its `set` accepts these
+ * `@effected/store`'s `SqlCache.Shape` satisfies it: its `get` yields a wider `SqlCache.Entry`, and its `set` accepts these
  * params plus a `ttl`. Failures may be of any type; `ImageBackend.layerFrom` wraps them.
  *
  * @public
@@ -177,10 +177,10 @@ export class ImageBackend extends Context.Service<ImageBackend, ImageBackendShap
 	}
 
 	/**
-	 * Adapt any structurally matching service, `@effected/store`'s `Cache` being the intended one, as the backend.
+	 * Adapt any structurally matching service, `@effected/store`'s `SqlCache` being the intended one, as the backend.
 	 *
 	 * @remarks
-	 * `ImageBackend.layerFrom(Cache)` gives the image cache store's TTL, eviction and tag invalidation. Every source
+	 * `ImageBackend.layerFrom(SqlCache.SqlCache)` gives the image cache store's TTL, eviction and tag invalidation. Every source
 	 * failure is wrapped as {@link ImageBackendError} with the original as `cause`.
 	 *
 	 * Each call mints a fresh layer; bind the result to a `const` or the backend builds twice.

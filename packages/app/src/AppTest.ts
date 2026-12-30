@@ -1,13 +1,6 @@
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type {
-	Cache,
-	CacheError,
-	CacheOptions,
-	Store,
-	StoreError,
-	StoreMigrationError,
-	StoreOptions,
-} from "@effected/store";
+import type * as SqlCache from "@effected/store/SqlCache";
+import type * as Store from "@effected/store/Store";
 import { TestSqlCache, TestStore } from "@effected/store/testing";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import type * as FileSystem from "effect/FileSystem";
@@ -39,9 +32,9 @@ export interface AppTestOptions {
 	 */
 	readonly files?: MemoryFileSystem.Seed;
 	/** The in-memory state database's options. Default: no migrations. */
-	readonly store?: StoreOptions;
+	readonly store?: Store.Options;
 	/** The in-memory cache's options. */
-	readonly cache?: CacheOptions;
+	readonly cache?: SqlCache.Options;
 }
 
 /** The synthetic default XDG environment `AppTest.layer` resolves against. */
@@ -68,7 +61,7 @@ const testPaths = (): XdgPaths =>
  * @public
  */
 export type AppTestServices =
-	Xdg | AppDirs | Store | Cache | FileSystem.FileSystem | Path.Path | MemoryFileSystem.Volume;
+	Xdg | AppDirs | Store.Store | SqlCache.SqlCache | FileSystem.FileSystem | Path.Path | MemoryFileSystem.Volume;
 
 /**
  * The hermetic application control plane for tests, from
@@ -109,7 +102,7 @@ export class AppTest {
 	 * the volume and see each other's writes; a test that needs a clean
 	 * filesystem calls `AppTest.layer` again or scopes its own `layer(...)` block.
 	 *
-	 * The databases are not on the volume: `Store` and `Cache` are `:memory:`
+	 * The databases are not on the volume: `Store` and `SqlCache` are `:memory:`
 	 * here, and under `App.layer` they open SQLite files through the
 	 * native binding, which never sees the `FileSystem` service. For the same
 	 * reason, do not compose `AppStore.layer` or `AppCache.layer` over this
@@ -154,7 +147,7 @@ export class AppTest {
 	 */
 	static readonly layer = (
 		options: AppTestOptions,
-	): Layer.Layer<AppTestServices, StoreError | StoreMigrationError | CacheError> => {
+	): Layer.Layer<AppTestServices, Store.StoreError | Store.StoreMigrationError | SqlCache.CacheError> => {
 		// One volume per AppTest.layer(...) call, shared by every service built from it
 		// and by the test body — so what AppDirs.ensure* creates and what a config
 		// layer composed on top writes are on the same filesystem the test inspects.

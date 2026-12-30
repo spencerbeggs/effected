@@ -195,7 +195,7 @@ consumers in one composed graph never share a database by reference
 memoization. Pair it with `@effected/memfs` for a fully hermetic pipeline.
 
 An application wired through `@effected/app` tests over `AppTest.layer(options)`
-from `@effected/app/testing` — fixed XDG paths, `:memory:` `Store`/`Cache` and a
+from `@effected/app/testing` — fixed XDG paths, `:memory:` `Store`/`SqlCache` and a
 memfs volume, `R = never`; `@effected/memfs` is that subpath's optional peer, so
 add it as a devDependency.
 

@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
  * `unsupported-content-type` is a `set` whose content type the directory
  * backend has no file extension for. `backend` names the source rather than
  * claiming file IO, because `layerFrom` wraps any source failure — a store
- * `Cache` error included — under it.
+ * `SqlCache` error included — under it.
  *
  * `reason` is required: a hand-written backend states which case it hit.
  *

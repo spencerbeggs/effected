@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T22:05:51Z
+  at: 2026-12-30T22:27:14Z
 x-okfit-integrity:
   generated:
-    body: 12418c4252ab27f7
+    body: c04d974c03066c3a
 ---
 
 # store
@@ -31,14 +31,14 @@ services over one shared primitive.
 
 - **`Store`** — a schema-versioned, migrated `SqlClient`: a managed
   database connection with a user-defined migration ledger.
-- **`Cache`** — a key → `Uint8Array` cache with TTL, tags, an eviction
-  policy and a `CacheEvent` PubSub.
+- **`SqlCache`** — a key → `Uint8Array` cache with TTL, tags, an eviction
+  policy and a `SqlCache.Event` PubSub.
 
 The two are genuinely different services, not one with a flag: an
 evicted cache entry is correct behaviour; a lost state row is a bug. The
 shared primitive is the migration-ledger engine in
 `src/internal/migrator.ts` — `Store` exposes it with user-supplied
-migrations, `Cache` uses it privately to version its own fixed schema.
+migrations, `SqlCache` uses it privately to version its own fixed schema.
 The engine is parameterized by ledger **table name**, so a Store and a
 Cache can share one database file without id collisions.
 
@@ -66,7 +66,14 @@ consumer with no driver installed.
 
 ## Module layout
 
-`src/Store.ts`, `src/Cache.ts`, `src/Bytes.ts` (the `Uint8ArrayFromUtf8`
+One file per module, and each index is `export * as X` lines alone, so the
+service is `Store.Store` and a layer `SqlCache.layer`, and `Store`, `SqlCache`
+and `Utf8Bytes` are subpaths too, per the
+[module shape](../conventions/module-shape.md). The cache module is `SqlCache`
+because core has a `Cache`; its service key, span names and schema identifiers
+keep the older spelling.
+
+`src/Store.ts`, `src/SqlCache.ts`, `src/Utf8Bytes.ts` (the `Utf8Bytes.FromString`
 codec), `src/node/NodeStore.ts` and `src/node/NodeSqlCache.ts` behind
 `./node`, `src/testing/TestStore.ts` and `src/testing/TestSqlCache.ts`
 behind `./testing`, `src/internal/sqlite.ts` (`layerOver`, the one function
@@ -82,9 +89,9 @@ work to run).[^store-claude-md]
 
 ### The layers
 
-`Store` and `Cache` have the same three layers, one per entry:
+`Store` and `SqlCache` have the same three layers, one per entry:
 
-- **`Store.layer`, `Cache.layer`** (main entry) — driver-agnostic; requires
+- **`Store.layer`, `SqlCache.layer`** (main entry) — driver-agnostic; requires
   an abstract `SqlClient` in `R`, so any v4 Effect SQL driver satisfies it.
 - **`NodeStore.layer`, `NodeSqlCache.layer`** (`./node`) — provides the sqlite
   driver itself. It takes two
@@ -107,9 +114,9 @@ provided under a consumer-defined `Context.Service` key, for an
 application with a second database. The inner service is provided to a
 re-tagging `Layer.effect` and never leaks, so a keyed layer composes
 beside the primary. The key parameter rejects a service type wider than
-`StoreShape` / `CacheShape` with a conditional (`Context.Key<I, S> &
-([StoreShape] extends [S] ? unknown : never)`): a plain
-`Context.Service<I, StoreShape>` parameter is checked structurally, and
+`Store.Shape` / `SqlCache.Shape` with a conditional (`Context.Key<I, S> &
+([Store.Shape] extends [S] ? unknown : never)`): a plain
+`Context.Service<I, Store.Shape>` parameter is checked structurally, and
 method bivariance lets a class key over a *wider* shape through, handing
 its consumer a value missing members. The pin proves mutual
 assignability, not identity, so it cannot see through method-syntax
@@ -121,7 +128,7 @@ on these.
 layer values: each call builds a new `Layer`, and Effect memoizes layers
 by reference. Calling `NodeStore.layer({...})` inline at two provide
 sites opens the database **twice** — two connections onto one file, two
-ledger setups, and for `Cache` two independent PubSubs whose subscribers
+ledger setups, and for `SqlCache` two independent PubSubs whose subscribers
 each see half the events. Bind the result to a `const` once and reuse
 that binding; every package wiring a layer over a path inherits this
 discipline (see [app](app.md#memoization) for
@@ -153,7 +160,7 @@ ledger row disappears**, so a later `migrate` re-runs its `up` against a
 database that still has the table; give every migration a `down`, or
 treat one without as a floor `rollback(toId)` may never cross.
 
-**Adopting a Migrator ledger.** `StoreOptions.adoptMigratorLedger`
+**Adopting a Migrator ledger.** `Store.Options.adoptMigratorLedger`
 (`true`, or `{ table }`) moves a live database off core's
 `effect/sql/Migrator` without re-running its history. The Migrator's
 ledger is `migration_id`, `name`, `created_at`, and its loaders record
@@ -193,7 +200,7 @@ as `StoreError` (`operation: "setup"`). Never retry a whole program on
 `SQLITE_BUSY`: the same code means a writer outlasted the timeout, and a
 program that already did work must not re-run.
 
-**Mirroring the Migrator ledger.** `StoreOptions.mirrorMigratorLedger`
+**Mirroring the Migrator ledger.** `Store.Options.mirrorMigratorLedger`
 covers the reverse of adoption: an older program still migrating
 through effect/sql's `Migrator` opening a database the new program
 created. It is two-way for matching rows: every build creates
@@ -221,7 +228,7 @@ any transaction. Foreign keys need no hook: `node:sqlite` enables them on
 every connection by default. **Messages and logs.** `StoreError.message`
 folds in the cause's message, and migration progress is logged at
 `Debug` in effect/sql's `Migrator` record shape (`Running migration`,
-`Migrations complete`), from the shared engine, so `Cache` logs too.
+`Migrations complete`), from the shared engine, so `SqlCache` logs too.
 
 Adoption replaced a hand-run SQL seeding recipe once the
 [vitest-agent](../consumers/vitest-agent.md) consumer needed to move
@@ -238,7 +245,7 @@ engine discards the value either way.
 
 **`Store.fromMigratorRecord(record)`** converts a migration record in
 effect/sql's `Migrator.fromRecord` shape (`"<id>_<name>"` → migration
-effect) into the `StoreMigration` list `Store` runs, so a program moving off
+effect) into the `Store.Migration` list `Store` runs, so a program moving off
 `Migrator` keeps its migration modules as they are. Keys parse with
 `Migrator.fromRecord`'s exact regex, `/^(\d+)_(.+)$/` with no flags, and
 `Number(id)`: `"0001_initial"` is id `1`, name `"initial"`, which is what
@@ -283,15 +290,15 @@ makes concurrent opens safe. Why the registry is process-global, holds plain
 - **Eviction is least-recently-written, not LRU-read.** `INSERT OR
   REPLACE` re-mints the rowid, so ascending rowid is exactly write order
   — deterministic and index-free.
-- **`Cache.through` / `throughVerbose`** is a static reaching `Cache`
-  from context rather than a member of the cache shape, so no test double
+- **`SqlCache.through` / `throughVerbose`** is a function of the module that
+  takes the service from context rather than a member of the cache shape, so no test double
   needs an implementation for it. Two policies are load-bearing: a value
   that fails to decode, or is not valid UTF-8, is a **miss, not a
   failure** (those bytes were written by an older build of the caller's
   own program, and every cached value is re-derivable by definition), and
   `CacheError` is **surfaced, never swallowed** — a cache is additive, so
   swallowing is defensible, but it is the caller's call via `catchTag`.
-- **`Uint8ArrayFromUtf8`** (`src/Bytes.ts`) exists because core's Schema
+- **`Utf8Bytes.FromString`** (`src/Utf8Bytes.ts`) exists because core's Schema
   ships `Uint8ArrayFromBase64`/`Base64Url`/`Hex` and nothing for UTF-8.
   Encoding fails on malformed UTF-8 rather than substituting `U+FFFD`,
   keeping a corrupt value distinguishable from a valid one containing
@@ -302,12 +309,12 @@ makes concurrent opens safe. Why the registry is process-global, holds plain
   explicit `ESCAPE` clause, so a tag containing a backslash or quote
   still matches its own entry. The pattern still reaches SQLite as a
   parameter.
-- **`Cache.degrading`** is an opt-in combinator over any `Cache` layer: a
+- **`SqlCache.degrading`** is an opt-in combinator over any `SqlCache` layer: a
   construction failure yields a working, empty cache instead of failing
-  the layer, and `CacheShape.degraded` reads `true`. It catches
+  the layer, and `SqlCache.Shape.degraded` reads `true`. It catches
   **typed failures and defects**: `NodeSqlCache.layer` reports its most common
   construction failure — a missing parent directory — as a typed
-  `CacheError`, but any `Cache` layer can die during construction, and a
+  `CacheError`, but any `SqlCache` layer can die during construction, and a
   failure-only catch would let that abort the program. It deliberately does **not** catch interruption:
   a shutting-down fiber must not receive a working cache in its place.
   When a cause carries both a failure and an interruption, interruption
@@ -322,7 +329,7 @@ makes concurrent opens safe. Why the registry is process-global, holds plain
 
 ### Events
 
-The `CacheEvent` PubSub lives on the cache shape rather than a separate
+The `SqlCache.Event` PubSub lives on the cache shape rather than a separate
 opt-in service, created unbounded so a slow subscriber never
 backpressures a write, with infallible emission. Events are a consumer
 hook, not the package's own telemetry.
@@ -334,7 +341,7 @@ A consumer service built on `Store` is tested over its real implementation, by c
 Core's `effect/persistence/KeyValueStore` is the plain-KV subset
 of this package's noun. It has no TTL, no tag invalidation, no eviction
 policy, no event stream and no reversible migration ledger — the
-value-add that justifies `Cache` and `Store`. A future surface here that
+value-add that justifies `SqlCache` and `Store`. A future surface here that
 drops that value-add is a reinvention and should point the consumer at
 `KeyValueStore` instead; request-level durable caching belongs on core's
 `PersistedCache`/`Persistence`, not beside them.
@@ -365,8 +372,8 @@ responsible for ensuring the directory exists first.
 Every public fallible method is a named `Effect.fn` span
 (`effected.store.<Module>.<operation>`). `store.client` is a value, not an
 operation, so it carries no span. One metric, `effected.store.cache.lookups`,
-counts `Cache` lookups tagged `hit` (`true` only for a live entry; absent and
-expired are both a miss). No hot-path logging: the one warning is a `Cache`
+counts `SqlCache` lookups tagged `hit` (`true` only for a live entry; absent and
+expired are both a miss). No hot-path logging: the one warning is a `SqlCache`
 that failed to construct and degrades to a no-op. The migration log keys
 (`migration_id`, `migration_name` and their `latest_` pair) keep effect/sql's
 `Migrator` names under a documented span-index exemption. The package picks

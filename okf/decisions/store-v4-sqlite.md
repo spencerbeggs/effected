@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T22:05:51Z
+  at: 2026-12-30T22:27:14Z
 x-okfit-integrity:
   generated:
-    body: cb0aa9487cc41e38
+    body: 3637b2df181586f1
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -30,7 +30,7 @@ verified:
 ## Context
 
 `@effected/store` needs a database seam for `Store` (a migrated
-`SqlClient`) and `Cache` (a key-value cache over the same primitive). On
+`SqlClient`) and `SqlCache` (a key-value cache over the same primitive). On
 the v4 line, the SQL abstraction — `SqlClient`, `Statement`, `SqlError`,
 transactions — lives inside `effect` itself, under
 `effect/sql/*`; there is **no separate `@effect/sql` package**

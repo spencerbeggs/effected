@@ -20,15 +20,14 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import { isEphemeralFilename, registryKey, runOnce } from "../internal/migrateOnce.js";
 import { layerOver } from "../internal/sqlite.js";
-import type { StoreMigrationError, StoreOptions, StoreShape } from "../Store.js";
-import { Store, StoreError } from "../Store.js";
+import * as Store from "../Store.js";
 
 /**
  * Options for {@link layer}.
  *
  * @public
  */
-export interface Options extends StoreOptions {
+export interface Options extends Store.Options {
 	/**
 	 * The SQLite database file path.
 	 *
@@ -45,9 +44,9 @@ export interface Options extends StoreOptions {
 	 * `filename` is owned by this layer and cannot be overridden here. The two
 	 * name-transform options (`transformResultNames`, `transformQueryNames`)
 	 * are deliberately excluded: they rewrite the result names of the
-	 * migration ledger's own queries, silently making {@link StoreShape.status}
+	 * migration ledger's own queries, silently making `Store.Shape.status`
 	 * report every migration pending. Consumers who need name transforms wire
-	 * their own client under the abstract {@link Store.layer}.
+	 * their own client under the abstract `Store.layer`.
 	 */
 	readonly client?: Omit<SqliteClient.SqliteClientConfig, "filename" | "transformResultNames" | "transformQueryNames">;
 	/**
@@ -60,7 +59,7 @@ export interface Options extends StoreOptions {
 	 * next open. The checkpoint is best-effort — a failure is ignored so a
 	 * clean shutdown never turns into a failed one. SQLite-specific by nature,
 	 * so the option lives here and not on the driver-agnostic
-	 * {@link Store.layer}; an in-memory database (`:memory:`) has no WAL,
+	 * `Store.layer`; an in-memory database (`:memory:`) has no WAL,
 	 * so there is nothing to fold.
 	 */
 	readonly checkpointOnClose?: boolean;
@@ -116,17 +115,17 @@ export interface Options extends StoreOptions {
  *
  * @public
  */
-export const layer = (options: Options): Layer.Layer<Store, StoreError | StoreMigrationError> =>
-	layerOver(Store.layer(options), options, (cause) => new StoreError({ operation: "setup", cause }));
+export const layer = (options: Options): Layer.Layer<Store.Store, Store.StoreError | Store.StoreMigrationError> =>
+	layerOver(Store.layer(options), options, (cause) => new Store.StoreError({ operation: "setup", cause }));
 
 /**
  * {@link layer} provided under a service key the consumer
  * defines, for an application that keeps more than one database.
  *
  * @remarks
- * `tag` is a `Context.Service` whose service type is {@link StoreShape},
+ * `tag` is a `Context.Service` whose service type is `Store.Shape`,
  * declared as in the example below. A key whose shape is incompatible is a
- * compile error, and so is one that adds members (`StoreShape & { … }`),
+ * compile error, and so is one that adds members (`Store.Shape & { … }`),
  * reported as an argument "not assignable to parameter of type 'never'"
  * because this layer could not supply them. The check cannot see through
  * method-syntax parameter bivariance: a shape that redeclares a member as a
@@ -142,25 +141,25 @@ export const layer = (options: Options): Layer.Layer<Store, StoreError | StoreMi
  *
  * @example
  * ```ts
- * import type { StoreShape } from "@effected/store";
+ * import type { Store } from "@effected/store";
  * import { NodeStore } from "@effected/store/node";
  * import { Context } from "effect";
  *
- * class RegistryStore extends Context.Service<RegistryStore, StoreShape>()("myapp/RegistryStore") {}
+ * class RegistryStore extends Context.Service<RegistryStore, Store.Shape>()("myapp/RegistryStore") {}
  *
  * const RegistryStoreLive = NodeStore.layerAs(RegistryStore, { filename: "/abs/registry.db", migrations: [] });
  * ```
  *
  * @public
  */
-export const layerAs = <I, S extends StoreShape>(
-	tag: Context.Key<I, S> & ([StoreShape] extends [S] ? unknown : never),
+export const layerAs = <I, S extends Store.Shape>(
+	tag: Context.Key<I, S> & ([Store.Shape] extends [S] ? unknown : never),
 	options: Options,
-): Layer.Layer<I, StoreError | StoreMigrationError> =>
-	// The constraint rejects keys whose shape adds members or is incompatible with StoreShape, so the key
-	// is read at StoreShape. It cannot see through method-syntax parameter bivariance: a member redeclared
+): Layer.Layer<I, Store.StoreError | Store.StoreMigrationError> =>
+	// The constraint rejects keys whose shape adds members or is incompatible with Store.Shape, so the key
+	// is read at Store.Shape. It cannot see through method-syntax parameter bivariance: a member redeclared
 	// as a method with a wider parameter still passes.
-	Layer.effect(tag as Context.Key<I, StoreShape>, Store).pipe(Layer.provide(layer(options)));
+	Layer.effect(tag as Context.Key<I, Store.Shape>, Store.Store).pipe(Layer.provide(layer(options)));
 
 /**
  * Migrate a SQLite database file at most once per process, sharing one
@@ -222,7 +221,7 @@ export const layerAs = <I, S extends StoreShape>(
  */
 export const migrateOnce: (
 	options: Options,
-) => Effect.Effect<void, StoreError | StoreMigrationError, FileSystem.FileSystem | Path.Path> = Effect.fn(
+) => Effect.Effect<void, Store.StoreError | Store.StoreMigrationError, FileSystem.FileSystem | Path.Path> = Effect.fn(
 	"effected.store.Store.migrateOnce",
 )(function* (options: Options) {
 	if (isEphemeralFilename(options.filename)) {
@@ -239,13 +238,13 @@ export const migrateOnce: (
 	// never creates a directory, so the parent must already exist.
 	const directory = yield* fs
 		.realPath(path.dirname(absolute))
-		.pipe(Effect.mapError((cause) => new StoreError({ operation: "setup", cause })));
+		.pipe(Effect.mapError((cause) => new Store.StoreError({ operation: "setup", cause })));
 	const fingerprint = JSON.stringify({
 		migrations: options.migrations.map((migration) => [migration.id, migration.name]),
 		adopt: options.adoptMigratorLedger ?? false,
 		mirror: options.mirrorMigratorLedger ?? false,
 	});
-	yield* runOnce<StoreError | StoreMigrationError>(
+	yield* runOnce<Store.StoreError | Store.StoreMigrationError>(
 		registryKey(path.join(directory, path.basename(absolute)), fingerprint),
 		Effect.scoped(Layer.build(layer(options))).pipe(Effect.asVoid),
 	);

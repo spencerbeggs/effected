@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { MetricSnapshot } from "@effected/testing";
 import { Duration, Effect } from "effect";
 import { TestClock } from "effect/testing";
-import { Cache } from "../src/index.js";
+import * as SqlCache from "../src/SqlCache.js";
 import { TestSqlCache } from "../src/testing.js";
 
 /**
@@ -22,11 +22,11 @@ const lookups = (hit: boolean, count: number) => ({
 const CacheLive = TestSqlCache.layerTest();
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-describe("Cache lookup metrics", () => {
+describe("SqlCache lookup metrics", () => {
 	it.effect("counts a lookup of an absent key as a miss", () =>
 		isolated(
 			Effect.gen(function* () {
-				const cache = yield* Cache;
+				const cache = yield* SqlCache.SqlCache;
 				yield* cache.get("absent");
 				assert.deepStrictEqual(yield* series("effected.store.cache.lookups"), [lookups(false, 1)]);
 			}),
@@ -36,7 +36,7 @@ describe("Cache lookup metrics", () => {
 	it.effect("counts a lookup of a live entry as a hit, apart from the misses", () =>
 		isolated(
 			Effect.gen(function* () {
-				const cache = yield* Cache;
+				const cache = yield* SqlCache.SqlCache;
 				yield* cache.set({ key: "k", value: bytes("v") });
 				yield* cache.get("k");
 				yield* cache.get("k");
@@ -58,7 +58,7 @@ describe("Cache lookup metrics", () => {
 	it.effect("counts a lookup of an expired entry as a miss", () =>
 		isolated(
 			Effect.gen(function* () {
-				const cache = yield* Cache;
+				const cache = yield* SqlCache.SqlCache;
 				yield* cache.set({ key: "k", value: bytes("v"), ttl: Duration.seconds(1) });
 				yield* TestClock.adjust("2 seconds");
 				yield* cache.get("k");
@@ -70,7 +70,7 @@ describe("Cache lookup metrics", () => {
 	it.effect("does not count a presence check", () =>
 		isolated(
 			Effect.gen(function* () {
-				const cache = yield* Cache;
+				const cache = yield* SqlCache.SqlCache;
 				yield* cache.has("absent");
 				assert.deepStrictEqual(yield* series("effected.store.cache.lookups"), []);
 			}),

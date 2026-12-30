@@ -1,6 +1,6 @@
 /**
  * Test layers for `@effected/store`: `TestStore` and `TestSqlCache`, which
- * provide the root's `Store` and `Cache` over a fresh in-memory SQLite
+ * provide the root's `Store` and `SqlCache` over a fresh in-memory SQLite
  * database.
  *
  * Both run the real services over `@effect/sql-sqlite-node`, an optional peer
@@ -10,7 +10,7 @@
  */
 
 /**
- * A `Cache` over an in-memory SQLite database.
+ * A `SqlCache` over an in-memory SQLite database.
  *
  * @public
  */

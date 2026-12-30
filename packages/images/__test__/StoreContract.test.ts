@@ -1,7 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import type { CacheShape } from "@effected/store";
-import { Cache, CacheError } from "@effected/store";
+import * as SqlCache from "@effected/store/SqlCache";
 import { TestSqlCache } from "@effected/store/testing";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
@@ -11,22 +10,22 @@ import { counting, fixture } from "./helpers.js";
 const KEY = "b".repeat(64);
 const PNG = fixture("png.png");
 
-// The compile-time contract: this line compiles only while store's CacheShape satisfies ImageBackendSource.
-export const storeBacked = ImageBackend.layerFrom(Cache).pipe(Layer.provide(TestSqlCache.layerTest()));
+// The compile-time contract: this line compiles only while store's SqlCache.Shape satisfies ImageBackendSource.
+export const storeBacked = ImageBackend.layerFrom(SqlCache.SqlCache).pipe(Layer.provide(TestSqlCache.layerTest()));
 
-const getFailure = new CacheError({ operation: "get", cause: new Error("disk gone") });
-const setFailure = new CacheError({ operation: "set", cause: new Error("disk full") });
-const failing = ImageBackend.layerFrom(Cache).pipe(
+const getFailure = new SqlCache.CacheError({ operation: "get", cause: new Error("disk gone") });
+const setFailure = new SqlCache.CacheError({ operation: "set", cause: new Error("disk full") });
+const failing = ImageBackend.layerFrom(SqlCache.SqlCache).pipe(
 	Layer.provide(
-		Layer.succeed(Cache, {
+		Layer.succeed(SqlCache.SqlCache, {
 			get: () => Effect.fail(getFailure),
 			set: () => Effect.fail(setFailure),
-		} as unknown as CacheShape),
+		} as unknown as SqlCache.Shape),
 	),
 );
 
-describe("ImageBackend.layerFrom(Cache) - the store contract", () => {
-	it.effect("round-trips through a real store Cache, recording the tag", () =>
+describe("ImageBackend.layerFrom(SqlCache) - the store contract", () => {
+	it.effect("round-trips through a real SqlCache, recording the tag", () =>
 		Effect.gen(function* () {
 			const images = yield* ImageBackend;
 			yield* images.set({ key: KEY, value: PNG, contentType: "image/png", tags: ["og"] });
@@ -35,10 +34,10 @@ describe("ImageBackend.layerFrom(Cache) - the store contract", () => {
 			if (Option.isSome(stored)) {
 				assert.deepStrictEqual(stored.value, { value: PNG, contentType: "image/png" });
 			}
-			const cache = yield* Cache;
+			const cache = yield* SqlCache.SqlCache;
 			const entry = yield* cache.get(KEY);
 			assert.isTrue(Option.isSome(entry) && entry.value.tags.includes("og"));
-		}).pipe(Effect.provide(Layer.provideMerge(ImageBackend.layerFrom(Cache), TestSqlCache.layerTest()))),
+		}).pipe(Effect.provide(Layer.provideMerge(ImageBackend.layerFrom(SqlCache.SqlCache), TestSqlCache.layerTest()))),
 	);
 
 	it.effect("wraps a get failure as ImageBackendError, preserving the cause instance and key", () =>
@@ -66,9 +65,9 @@ describe("ImageBackend.layerFrom(Cache) - the store contract", () => {
 	);
 });
 
-describe("ImageCache over store's Cache", () => {
+describe("ImageCache over store's SqlCache", () => {
 	const layer = ImageCache.layer.pipe(
-		Layer.provide(ImageBackend.layerFrom(Cache)),
+		Layer.provide(ImageBackend.layerFrom(SqlCache.SqlCache)),
 		Layer.provide(TestSqlCache.layerTest({ defaultTtl: Duration.minutes(5) })),
 		Layer.merge(NodeCrypto.layerDigest),
 	);

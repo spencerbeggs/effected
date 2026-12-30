@@ -10,10 +10,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T22:05:51Z
+  at: 2026-12-30T22:27:14Z
 x-okfit-integrity:
   generated:
-    body: 51ab67ab04a8b2f4
+    body: c641812392ef8497
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -37,7 +37,7 @@ obvious shorthand.
 
 The package and its two services are named for what they are — a
 schema-versioned migrated `SqlClient` (`Store`) and a `key -> Uint8Array`
-cache with TTL, tags and eviction (`Cache`) — sharing one
+cache with TTL, tags and eviction (`SqlCache`) — sharing one
 migration-ledger engine, rather than for the SQLite driver that backs
 them today. The driver-agnostic `layer` static on both services requires
 only an abstract `SqlClient` in `R`, so any v4 Effect SQL driver
@@ -56,7 +56,7 @@ satisfies it; the layers that open SQLite sit behind `./node` and
 ## Consequences
 
 Adding a second SQL driver in the future costs no rename: the package
-name, `Store` and `Cache` already describe the primitive rather than
+name, `Store` and `SqlCache` already describe the primitive rather than
 today's implementation. Any change that would make the driver visible on
 an abstract-facing type signature is a regression against this decision,
 not a refactor to accept.

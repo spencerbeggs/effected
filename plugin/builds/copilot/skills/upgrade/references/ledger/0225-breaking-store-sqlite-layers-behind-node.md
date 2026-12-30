@@ -9,7 +9,7 @@ detect: ["(^|[^A-Za-z0-9_])(Store|Cache)[.](layerSqlite|layerSqliteAs|layerTest|
 exclude: ["*.md"]
 ---
 
-- The main entry of `@effected/store` no longer reaches `@effect/sql-sqlite-node`. `Store.layer` and `Cache.layer`, which take a `SqlClient` from the context, stay on it. The layers that open SQLite moved to two entries. Check the names against the installed `.d.ts`.
+- The main entry of `@effected/store` no longer reaches `@effect/sql-sqlite-node`. `Store.layer` and `Cache.layer`, which take a `SqlClient` from the context, stay on it. The layers that open SQLite moved to two entries. Entry 0226 covers the names left on the main entry. Check the names against the installed `.d.ts`.
 
 | Old | New |
 | --- | --- |

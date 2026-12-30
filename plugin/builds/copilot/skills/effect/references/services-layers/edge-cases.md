@@ -182,9 +182,9 @@ A factory that provides a consumer-defined key — `layerAs(tag, options)`,
 **wider** shape:
 
 ```ts
-class Wider extends Context.Service<Wider, StoreShape & { readonly extra: string }>()("app/Wider") {}
+class Wider extends Context.Service<Wider, Store.Shape & { readonly extra: string }>()("app/Wider") {}
 
-declare const layerAs: <I>(tag: Context.Service<I, StoreShape>) => Layer.Layer<I>
+declare const layerAs: <I>(tag: Context.Service<I, Store.Shape>) => Layer.Layer<I>
 layerAs(Wider) // compiles — and the layer hands `Wider` a value with no `extra`
 ```
 
@@ -197,16 +197,16 @@ consumer's `yield* Wider` then reads members the layer never supplied.
 Pin the shape. Infer it as `S`, then refuse any `S` that adds members:
 
 ```ts
-declare const layerAs: <I, S extends StoreShape>(
-  tag: Context.Key<I, S> & ([StoreShape] extends [S] ? unknown : never),
+declare const layerAs: <I, S extends Store.Shape>(
+  tag: Context.Key<I, S> & ([Store.Shape] extends [S] ? unknown : never),
 ) => Layer.Layer<I>
-// inside: Layer.effect(tag as Context.Key<I, StoreShape>, make) — sound up to the limit below
+// inside: Layer.effect(tag as Context.Key<I, Store.Shape>, make) — sound up to the limit below
 ```
 
 An unrelated shape still fails with the usual "missing the following
 properties" message. A wider one fails as `Argument of type 'typeof Wider' is
 not assignable to parameter of type 'never'` — cryptic, so say so in the
-factory's TSDoc. Classes made by `Context.Service<I, StoreShape>()(id)` and
+factory's TSDoc. Classes made by `Context.Service<I, Store.Shape>()(id)` and
 function-style keys both still infer `I` cleanly. When the parameter list
 already has explicit-type-argument callers, add `S` last with a default
 (`S extends Shape = Shape`) so those calls keep compiling.
@@ -239,7 +239,7 @@ from the key.
 mutual assignability, not identity, and assignability between shapes is still
 subject to method bivariance. A shape that redeclares a member in **method**
 syntax with a wider parameter — `rollback(toId: number | string)` where
-`StoreShape` declares `(toId: number)` — is assignable both ways, so it passes
+`Store.Shape` declares `(toId: number)` — is assignable both ways, so it passes
 the pin, and the consumer may call `rollback("x")` on an implementation that
 only takes numbers. The pin rejects added members and incompatible shapes; it
 cannot see through method-syntax parameter bivariance. Document that limit

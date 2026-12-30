@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T22:05:51Z
+  at: 2026-12-30T22:27:14Z
 x-okfit-integrity:
   generated:
-    body: 0a29ef61a3306388
+    body: 339659deb992f9ea
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -47,7 +47,7 @@ that edge out is the entire reason xdg stays boundary tier. Every xdg
 layer instead takes a plain `filename` string or an abstract `SqlClient`
 — it has no idea a database exists.
 
-The glue that wires an `AppDirs`-resolved path into a `Store` or `Cache`
+The glue that wires an `AppDirs`-resolved path into a `Store` or `SqlCache`
 layer belongs one level up, in [app](../modules/app.md), which is the
 only package with peers on both xdg and store simultaneously.
 

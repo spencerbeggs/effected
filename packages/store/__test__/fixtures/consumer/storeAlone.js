@@ -17,7 +17,7 @@ const StoreLive = Store.layer({ migrations: [] }).pipe(Layer.provide(Layer.succe
 
 const status = await Effect.runPromise(
 	Effect.gen(function* () {
-		return yield* (yield* Store).status;
+		return yield* (yield* Store.Store).status;
 	}).pipe(Effect.provide(StoreLive)),
 );
 process.stdout.write(JSON.stringify({ statements, status }));
