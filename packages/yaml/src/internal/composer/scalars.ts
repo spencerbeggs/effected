@@ -456,7 +456,7 @@ export function collectMultilineKey(
  *
  * A continuation scalar must:
  * - Be a plain flow-scalar (not quoted)
- * - NOT be followed by a value-sep (`:`) — that makes it a mapping key
+ * - NOT be followed by a value-sep (`:`) on its line — that makes it a mapping key
  * - Be separated from the previous scalar only by newlines/whitespace
  *
  * `endOffset` is the source end of the last consumed fragment, so callers
@@ -515,8 +515,8 @@ export function collectMultilinePlainScalar(
 			break;
 		}
 		if (child.type === "flow-scalar" && getScalarStyle(child) === "plain") {
-			// Check if this scalar is followed by `:` — if so, it's a key, stop
-			if (hasValueSepAfterInList(children, idx + 1)) break;
+			// With a `:` on its line this scalar is a key. A `:` on a later line opens an entry with an empty key.
+			if (isKeyOnItsLine(children, idx)) break;
 			// Also stop if scalar is followed by a block-map (it's the first
 			// key of a nested mapping — i.e., an implicit key, not a value
 			// continuation). EW3V: `k1: v1\n k2: v2` — k2 is a key, don't merge.
@@ -590,6 +590,16 @@ export function findNextSignificantChild(
  */
 export function hasValueSepAfterInList(children: readonly CstNode[], startIdx: number): boolean {
 	return findValueSepOffset(children, startIdx) >= 0;
+}
+
+/** Whether the scalar at `idx` has a `:` behind it on its own line, which makes it an implicit key. */
+export function isKeyOnItsLine(children: readonly CstNode[], idx: number): boolean {
+	for (let j = idx + 1; j < children.length; j++) {
+		const c = children[j];
+		if (c?.type !== "whitespace") return false;
+		if (c.source.trim() !== "") return c.source === ":";
+	}
+	return false;
 }
 
 /**

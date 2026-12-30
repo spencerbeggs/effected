@@ -53,6 +53,32 @@ describe("a quoted scalar of several lines", () => {
 });
 
 describe("a plain scalar of several lines", () => {
+	it("goes on through an indicator line that an entry with an empty key follows", () => {
+		reads([
+			["a: b\n -\n:", { a: "b -", "": null }],
+			["0: e\n > r\n:", { "0": "e > r", "": null }],
+			["- c: r\n   > r\n  :", [{ c: "r > r", "": null }]],
+			["a: b\n |\n: 1\n", { a: "b |", "": 1 }],
+			["a: b\n ,\n: 1\n", { a: "b ,", "": 1 }],
+			["a: b\n *x\n: 1\n", { a: "b *x", "": 1 }],
+			["a: b\n &x\n: 1\n", { a: "b &x", "": 1 }],
+			["a: b\n !x\n: 1\n", { a: "b !x", "": 1 }],
+			["a: b\n {}\n: 1\n", { a: "b {}", "": 1 }],
+			["a: b\n # c\n: 1\n", { a: "b", "": 1 }],
+		]);
+	});
+
+	it("goes on to the last line above an entry with an empty key", () => {
+		reads([
+			["k: a\n  b\n: 1\n", { k: "a b", "": 1 }],
+			["k: a\n  b\n  c\n: 1\n", { k: "a b c", "": 1 }],
+			["k: a\n  b\n\n# c\n: 1\n", { k: "a b", "": 1 }],
+			["k: a\r\n  b\r\n: 1\r\n", { k: "a b", "": 1 }],
+			["- k: a\n    b\n  : 1\n", [{ k: "a b", "": 1 }]],
+			["? k\n: a\n  b\n: 1\n", { k: "a b", "": 1 }],
+		]);
+	});
+
 	it("ends, as an explicit key, before the next key at the column of the indicator", () => {
 		reads([
 			["? a\n  b\nc: 1\n", { "a b": null, c: 1 }],
