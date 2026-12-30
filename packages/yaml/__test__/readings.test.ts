@@ -1825,3 +1825,31 @@ describe("an alias inside the collection it names", () => {
 		assert.deepStrictEqual(Result.getOrThrow(Yaml.parseResult("- &x : *x\n")), [{ "": null }]);
 	});
 });
+
+describe("a key of several lines between brackets", () => {
+	it("is refused where a list holds it with no question mark", () => {
+		refused([
+			"[a\n b: v]\n",
+			"[a\r\n b: v]\n",
+			"[a\n\n b: v]\n",
+			"[!!str a\n b: v]\n",
+			"[1, a\n b: v]\n",
+			"x: [a\n  b: v]\n",
+			"['a\n b': v]\n",
+			'["a\n b": v]\n',
+			"[a\n : v]\n",
+		]);
+	});
+
+	it("is read behind a question mark, and as a key of a mapping", () => {
+		reads([
+			["[? a\n b: v]\n", [{ "a b": "v" }]],
+			["[? a\n\n b\n : v]\n", [{ "a\nb": "v" }]],
+			["[? 'a\n b': v]\n", [{ "a b": "v" }]],
+			["{a\n b: v}\n", { "a b": "v" }],
+			["[{a\n b\n : v}]\n", [{ "a b": "v" }]],
+			["{'a\n b': v}\n", { "a b": "v" }],
+			["[a\n b, c: v]\n", ["a b", { c: "v" }]],
+		]);
+	});
+});

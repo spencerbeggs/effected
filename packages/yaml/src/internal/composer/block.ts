@@ -1085,11 +1085,13 @@ export function checkMultilineImplicitKeys(
 ): void {
 	// By offset: a key with comments is rebuilt, so the pair may not hold the item's node.
 	let explicit: ReadonlySet<number | undefined> | undefined;
+	const isFlow = context === "flow";
 	for (const pair of pairs) {
 		const key = pair.key;
 		// Quoted scalars and flow collections (C2SP) hold the line breaks of their
-		// source; an explicit key may span several lines (M5DY).
-		if (key._tag === "YamlAlias" || !MULTILINE_STYLES.has(key.style)) continue;
+		// source, and between brackets so does a plain scalar, which ends with its
+		// line in block context. An explicit key may span several lines (M5DY).
+		if (key._tag === "YamlAlias" || !(MULTILINE_STYLES.has(key.style) || (isFlow && key.style === "plain"))) continue;
 		const keySource = state.text.slice(key.offset, key.offset + key.length);
 		if (!LINE_BREAK.test(keySource)) continue;
 		explicit ??= new Set(items.filter((item) => item.explicit).map((item) => item.node?.offset));
@@ -1103,7 +1105,7 @@ export function checkMultilineImplicitKeys(
 	}
 
 	// In flow context, also check if key and value-sep (:) are on different lines
-	if (context === "block") return;
+	if (!isFlow) return;
 	for (let i = 0; i < items.length; i++) {
 		const item = items[i];
 		if (!item) continue;
