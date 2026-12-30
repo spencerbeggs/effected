@@ -554,6 +554,9 @@ export function dateQuoteStyle(options: StringifyOptionsInput | undefined): "sin
 	return options?.quoteStyle === "double" ? "double-quoted" : "single-quoted";
 }
 
+/** `line` behind `pad`. An empty line stays empty: spaces on a line of their own hold nothing. */
+const padded = (pad: string, line: string): string => (line === "" ? "" : `${pad}${line}`);
+
 /**
  * Recursively stringifies a JavaScript value into YAML lines.
  *
@@ -677,7 +680,7 @@ function stringifyArrayLines(arr: unknown[], ctx: StringifyContext, depth: numbe
 				// Nested mapping or sequence — align continuation lines with the first
 				lines.push(`- ${itemLines[0]}`);
 				for (let i = 1; i < itemLines.length; i++) {
-					lines.push(`${COMPACT_PAD}${itemLines[i]}`);
+					lines.push(padded(COMPACT_PAD, itemLines[i]));
 				}
 			}
 		}
@@ -775,7 +778,7 @@ function stringifyObjectLines(obj: Record<string, unknown>, ctx: StringifyContex
 				// (structural, never ctx.indent).
 				lines.push(`: ${valLines[0]}`);
 				for (let i = 1; i < valLines.length; i++) {
-					lines.push(valLines[i] === "" ? valLines[i] : `${COMPACT_PAD}${valLines[i]}`);
+					lines.push(padded(COMPACT_PAD, valLines[i]));
 				}
 			}
 			continue;
@@ -807,7 +810,7 @@ function stringifyObjectLines(obj: Record<string, unknown>, ctx: StringifyContex
 				// Nested block mapping: key on its own line, value indented
 				lines.push(`${keyStr}:`);
 				for (const vl of valLines) {
-					lines.push(`${pad}${vl}`);
+					lines.push(padded(pad, vl));
 				}
 			}
 		}
@@ -1338,8 +1341,8 @@ function pushExplicitKeyValueLines(
 	if (valueLeading !== undefined) {
 		const colonIdx = lines.length;
 		lines.push(":");
-		for (const cl of commentBlockLines(valueLeading)) lines.push(cl === "" ? "" : `${pad}${cl}`);
-		for (const vl of valLines) lines.push(vl === "" ? "" : `${pad}${vl}`);
+		for (const cl of commentBlockLines(valueLeading)) lines.push(padded(pad, cl));
+		for (const vl of valLines) lines.push(padded(pad, vl));
 		return colonIdx;
 	}
 	if (valLines.length === 1) {
@@ -1370,7 +1373,7 @@ function pushExplicitKeyValueLines(
 		// (structural, never ctx.indent).
 		lines.push(`: ${first}`);
 		for (let v = 1; v < valLines.length; v++) {
-			lines.push(valLines[v] === "" ? "" : `${COMPACT_PAD}${valLines[v]}`);
+			lines.push(padded(COMPACT_PAD, valLines[v]));
 		}
 		return -1;
 	}
@@ -1382,14 +1385,14 @@ function pushExplicitKeyValueLines(
 		// (structural, never ctx.indent).
 		lines.push(`: ${first}`);
 		for (let v = 1; v < valLines.length; v++) {
-			lines.push(valLines[v] === "" ? "" : `${COMPACT_PAD}${valLines[v]}`);
+			lines.push(padded(COMPACT_PAD, valLines[v]));
 		}
 		return -1;
 	}
 	const colonIdx = lines.length;
 	lines.push(":");
 	for (const vl of valLines) {
-		lines.push(vl === "" ? "" : `${pad}${vl}`);
+		lines.push(padded(pad, vl));
 	}
 	return colonIdx;
 }
@@ -1414,7 +1417,7 @@ interface FlowEntry {
 
 /** `lines` behind `first`, with every later line two columns in. */
 function hangingLines(first: string, lines: ReadonlyArray<string>): string[] {
-	return lines.map((line, i) => (i === 0 ? `${first}${line}` : line === "" ? "" : `${COMPACT_PAD}${line}`));
+	return lines.map((line, i) => (i === 0 ? `${first}${line}` : padded(COMPACT_PAD, line)));
 }
 
 /** An entry of a flow mapping: on one line, unless its key or its value takes several. */
@@ -1428,7 +1431,7 @@ function flowPairEntry(pair: YamlPair, ctx: StringifyContext, depth: number): Fl
 	} else {
 		const pad = " ".repeat(ctx.indent);
 		lines.push(indicator);
-		for (const line of value) lines.push(line === "" ? "" : `${pad}${line}`);
+		for (const line of value) lines.push(padded(pad, line));
 	}
 	if (ctx.forceDefaultStyles) return { lines, leading: undefined, trailing: undefined, spaceBefore: false };
 	return {
@@ -1470,7 +1473,7 @@ function flowCollectionLines(
 	const lines: string[] = [open];
 	// A blank line stays unpadded: padding it would emit a whitespace-only line.
 	const push = (line: string): void => {
-		lines.push(line === "" ? "" : `${pad}${line}`);
+		lines.push(padded(pad, line));
 	};
 	for (const [i, entry] of entries.entries()) {
 		if (entry.spaceBefore) push("");
@@ -1681,10 +1684,10 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			lines.push(mapMeta ? `${keyStr}${sep} ${mapMeta}` : `${keyStr}${sep}`);
 			appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
 			if (valLeading !== undefined) {
-				for (const cl of commentBlockLines(valLeading)) lines.push(cl === "" ? "" : `${pad}${cl}`);
+				for (const cl of commentBlockLines(valLeading)) lines.push(padded(pad, cl));
 			}
 			for (let i = startIdx; i < valLines.length; i++) {
-				lines.push(valLines[i] === "" ? "" : `${pad}${valLines[i]}`);
+				lines.push(padded(pad, valLines[i]));
 			}
 		} else if (valLines.length === 1 && (valLeading !== undefined || keyOwnComment !== undefined)) {
 			// The value renders BELOW the key, for either of two reasons: it has a
@@ -1700,9 +1703,9 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			lines.push(`${keyStr}${sep}`);
 			appendTrailing(lines.length - 1, keyOwnComment);
 			if (valLeading !== undefined) {
-				for (const cl of commentBlockLines(valLeading)) lines.push(cl === "" ? "" : `${pad}${cl}`);
+				for (const cl of commentBlockLines(valLeading)) lines.push(padded(pad, cl));
 			}
-			lines.push(valLines[0] === "" ? "" : `${pad}${valLines[0]}`);
+			lines.push(padded(pad, valLines[0]));
 			appendTrailing(lines.length - 1, valueOwnComment);
 		} else if (valLines.length === 1) {
 			// Empty value: `key:` with no trailing space
@@ -1722,7 +1725,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 					// the value — so the value spills off the key line and the header
 					// goes with it, keeping one comment per line.
 					lines.push(`${keyStr}${sep}`);
-					for (const cl of commentBlockLines(valLeading)) lines.push(cl === "" ? "" : `${pad}${cl}`);
+					for (const cl of commentBlockLines(valLeading)) lines.push(padded(pad, cl));
 					const spilledIdx = lines.length;
 					lines.push(`${pad}${first}`);
 					for (let i = 1; i < valLines.length; i++) {
@@ -1770,16 +1773,16 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 					lines.push(`${keyStr}${sep} ${mapMeta}`);
 					appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
 					for (let i = 1; i < valLines.length; i++) {
-						lines.push(valLines[i] === "" ? "" : `${pad}${valLines[i]}`);
+						lines.push(padded(pad, valLines[i]));
 					}
 				} else {
 					lines.push(`${keyStr}${sep}`);
 					appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
 					if (valLeading !== undefined) {
-						for (const cl of commentBlockLines(valLeading)) lines.push(cl === "" ? "" : `${pad}${cl}`);
+						for (const cl of commentBlockLines(valLeading)) lines.push(padded(pad, cl));
 					}
 					for (const vl of valLines) {
-						lines.push(vl === "" ? "" : `${pad}${vl}`);
+						lines.push(padded(pad, vl));
 					}
 				}
 			}
@@ -1917,7 +1920,7 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 				lines.push(first === "" ? "-" : `- ${first}`);
 				const dashLineIdx = lines.length - 1;
 				for (let i = 1; i < itemLines.length; i++) {
-					lines.push(itemLines[i] === "" ? "" : `${COMPACT_PAD}${itemLines[i]}`);
+					lines.push(padded(COMPACT_PAD, itemLines[i]));
 				}
 				appendItemTrailing(dashLineIdx);
 			}
