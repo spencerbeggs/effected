@@ -52,6 +52,25 @@ describe("a quoted scalar of several lines", () => {
 	});
 });
 
+describe("a key behind an anchor or a tag", () => {
+	it("takes a value of several lines, indented beyond the property", () => {
+		reads([
+			["- &x name: foo\n    bar\n", [{ name: "foo bar" }]],
+			["- &x name: foo\n   bar\n", [{ name: "foo bar" }]],
+			["- !!str name: foo\n    bar\n", [{ name: "foo bar" }]],
+			["- !!str &x name: foo\n    bar\n  c: 1\n", [{ name: "foo bar", c: 1 }]],
+			["- a: 1\n  &n b: s\n    t\n", [{ a: 1, b: "s t" }]],
+			["a: 1\n&x b: s\n  t\n", { a: 1, b: "s t" }],
+			['- &x name: "foo\n    bar"\n', [{ name: "foo bar" }]],
+			["- &x name: 'foo\n   bar'\n", [{ name: "foo bar" }]],
+			["- &x name: [1,\n    2]\n", [{ name: [1, 2] }]],
+			["- &x name:\n   &y v\n", [{ name: "v" }]],
+			["- &x a:\n  &y b: 1\n", [{ a: null, b: 1 }]],
+		]);
+		refused(["- &x name: foo\n  bar\n", '- &x name: "foo\n  bar"\n', "a: 1\n&x b: s\nt\n"]);
+	});
+});
+
 describe("a plain scalar of several lines", () => {
 	it("goes on through an indicator line that an entry with an empty key follows", () => {
 		reads([

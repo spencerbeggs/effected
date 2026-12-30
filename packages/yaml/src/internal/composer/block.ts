@@ -304,11 +304,11 @@ export function flattenBlockMapChildren(
 
 	function pushNode(node: YamlNode, nodeOffset?: number) {
 		// Track key column/offset when pushing in key position (before value-sep)
-		if (!afterValueSep && nodeOffset !== undefined && nodeOffset >= 0) {
+		if (!afterValueSep && nodeOffset !== undefined && node instanceof YamlScalar) {
 			// If `?` explicit-key indicator preceded this scalar, the entry's
-			// indent is the `?` column. Otherwise it's the scalar's column.
-			const newCol = pendingExplicitKeyCol >= 0 ? pendingExplicitKeyCol : lineCol(state.text, nodeOffset).column;
-			lastKeyColumn = newCol;
+			// indent is the `?` column. Otherwise the entry opens with the key,
+			// or with a property of the key on its line.
+			lastKeyColumn = pendingExplicitKeyCol >= 0 ? pendingExplicitKeyCol : openingColumn(state.text, nodeOffset, node);
 			lastKeyOffset = nodeOffset;
 		}
 		// The entry before it is complete, so this would be the next key, and a
@@ -1661,6 +1661,15 @@ function opensKeyOnLine(children: readonly CstNode[], idx: number, state: Compos
 		sawKey = true;
 	}
 	return false;
+}
+
+/** The column where the node at `offset` opens: its own, or that of the first property before it on its line. */
+function openingColumn(text: string, offset: number, properties: NodeMeta): number {
+	let start = offset;
+	for (const range of [properties.tagRange, properties.anchorRange]) {
+		if (range !== undefined && range.offset < start && sameLine(text, range.offset, offset)) start = range.offset;
+	}
+	return lineCol(text, start).column;
 }
 
 /**
