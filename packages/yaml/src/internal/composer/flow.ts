@@ -15,6 +15,7 @@ import {
 	hasBlankLineAbove,
 	isOwnLineAt,
 	joinComments,
+	nodeStart,
 	rawCommentText,
 	withCommentBehind,
 	withCommentFields,
@@ -594,7 +595,7 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 					continue;
 				}
 				if (si.kind === "node" && si.node) {
-					const fields = takePendingFields(si.node.length > 0 ? si.node.offset : -1);
+					const fields = takePendingFields(nodeStart(si.node, pending.at(-1)?.offset));
 					const node = hasPendingFields(fields) ? withCommentFields(si.node, fields) : si.node;
 					items.push(node);
 					pushedIdx = items.length - 1;

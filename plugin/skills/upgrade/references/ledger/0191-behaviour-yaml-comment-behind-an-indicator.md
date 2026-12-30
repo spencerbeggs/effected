@@ -23,4 +23,6 @@ exclude: ["*.md"]
 - When nothing follows the indicator, the comment is that entry's own and stays on its line: `- # c` above `- a`, `: # c` below a key that is a list or a mapping, and a comment behind an anchor or a tag with no value.
 - A comment below the last entry of a list inside a list goes to the list whose column it has. It went to the innermost one.
 - So does a blank line. One below a `-` with no value stays below it, one between a comment and the entry it stands above stays there, and one between a tag or an anchor and its collection is dropped on the first run.
+- A blank line between the comment behind a `...` and a document that opens without a `---` stays. So does the header with its blank line above a flow list whose first item is an anchor or a tag alone.
+- A line of spaces that belongs to a block scalar is not counted as a blank line below it too, which added one to the text.
 - The nodes move with the text: such a comment is the `comment` of the empty node, or the `commentBefore` of the entry. The search finds the code that uses the package. Update a snapshot, and code that reads these fields at such a place.

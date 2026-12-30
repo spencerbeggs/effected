@@ -12,11 +12,11 @@ import { isBlank } from "../white-space.js";
 import { makeAlias, registerAnchor } from "./anchors.js";
 import type { CommentFields, EscapedComment } from "./comments.js";
 import {
-	endsInKeptLines,
 	hasBlankLineAbove,
 	hasBlankLineAboveNode,
 	holdsComment,
 	isAfterIndicatorOnly,
+	isDividedFrom,
 	isOwnLineAt,
 	joinComments,
 	nodeStart,
@@ -663,7 +663,7 @@ export function buildPairs(
 				// A blank line between the comment run and the node embeds as a
 				// trailing empty line in the comment string (reference parity).
 				commentBefore = `${commentBefore}\n`;
-			} else if (!pendingSpace && lastEnd >= 0 && !endsInKeptLines(lastNode)) {
+			} else if (!pendingSpace && lastEnd >= 0 && isDividedFrom(text, lastNode, anchorOffset)) {
 				pendingSpace = true;
 			}
 		}
@@ -714,7 +714,7 @@ export function buildPairs(
 				// blank line WITHIN the run embeds as an empty line in the
 				// joined comment string (reference parity).
 				const blankAbove = cOff >= 0 && hasBlankLineAbove(text, cOff);
-				if (blankAbove && pending.length === 0 && lastEnd >= 0 && !endsInKeptLines(lastNode)) {
+				if (blankAbove && pending.length === 0 && lastEnd >= 0 && isDividedFrom(text, lastNode, cOff)) {
 					pendingSpace = true;
 				}
 				pending.push({ text: cText, offset: cOff, blankAbove: blankAbove && pending.length > 0 });
@@ -853,8 +853,7 @@ export function buildPairs(
 			first !== undefined &&
 			lastEnd >= 0 &&
 			first.offset >= 0 &&
-			hasBlankLineAbove(text, first.offset) &&
-			!endsInKeptLines(lastNode)
+			isDividedFrom(text, lastNode, first.offset)
 			? `\n${joined}`
 			: joined;
 	};
@@ -1501,7 +1500,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 	};
 	const acceptOwnLineComment = (cText: string, cOff: number): void => {
 		const blankAbove = cOff >= 0 && hasBlankLineAbove(state.text, cOff);
-		if (blankAbove && pending.length === 0 && lastItemEnd >= 0 && !endsInKeptLines(lastItemNode)) {
+		if (blankAbove && pending.length === 0 && lastItemEnd >= 0 && isDividedFrom(state.text, lastItemNode, cOff)) {
 			pendingSpace = true;
 		}
 		pending.push({ text: cText, offset: cOff, blankAbove: blankAbove && pending.length > 0 });
@@ -1515,7 +1514,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			if (node.length > 0 && hasBlankLineAboveNode(state.text, node, pending.at(-1)?.offset)) {
 				if (commentBefore !== undefined) {
 					commentBefore = `${commentBefore}\n`;
-				} else if (!pendingSpace && lastItemEnd >= 0 && !endsInKeptLines(lastItemNode)) {
+				} else if (!pendingSpace && lastItemEnd >= 0 && isDividedFrom(state.text, lastItemNode, nodeStart(node))) {
 					pendingSpace = true;
 				}
 			}
@@ -1712,8 +1711,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			first !== undefined &&
 			lastItemEnd >= 0 &&
 			first.offset >= 0 &&
-			hasBlankLineAbove(state.text, first.offset) &&
-			!endsInKeptLines(lastItemNode)
+			isDividedFrom(state.text, lastItemNode, first.offset)
 			? `\n${joined}`
 			: joined;
 	};

@@ -371,7 +371,7 @@ describe("a comment of a document that holds nothing", () => {
 describe("a blank line behind an end marker", () => {
 	it("is not written on one pass and dropped on the next", () => {
 		assertFormats("- a\n\n# c\n...\n", "- a\n\n# c\n...\n");
-		assert.strictEqual(YamlFormat.formatToString("y\n...\n...\t# c\n\nz\n"), "y\n...\n# c\nz\n");
+		assert.strictEqual(YamlFormat.formatToString("y\n...\n...\t# c\n\nz\n"), "y\n...\n# c\n\nz\n");
 	});
 });
 
@@ -405,6 +405,29 @@ describe("a blank line around an entry of a list", () => {
 
 	it("stays below a comment behind a text that keeps its line breaks", () => {
 		assertFormats(":\n - |+\n\n#\n\n2:\n", ":\n- |+\n\n#\n\n2:\n");
+	});
+});
+
+describe("a text that another pass would have changed", () => {
+	it("is formatted at once with a header above a flow item of an anchor or a tag alone", () => {
+		assertFormats("# header\n\n[&a , b]\n", "[\n  # header\n\n  &a,\n  b\n]\n");
+		assertFormats("# header\n\n[!t , b]\n", "[\n  # header\n\n  !t,\n  b\n]\n");
+		assertFormats("# header\n\n[!]\n", "[\n  # header\n\n  !\n]\n");
+	});
+
+	it("is formatted at once with a blank line below a comment in a document behind an end marker", () => {
+		assertFormats("a: 1\n...\n- # c\n\n  b\n", "a: 1\n...\n# c\n\n- b\n");
+		assertFormats("a\n...\n&x # c\n\n", "a\n...\n# c\n\n&x\n");
+	});
+
+	it("is formatted at once with a line of spaces that a block scalar holds", () => {
+		assertFormats("a:\n  - |\n    x\n     \n  -\n    b\n", "a:\n- |\n  x\n   \n- b\n");
+		assertFormats("- |\n  x\n   \n\n- b\n", "- |\n  x\n   \n\n- b\n");
+		assertFormats("a: |\n  x\n   \n# c\nb: 1\n", "a: |\n  x\n   \n# c\nb: 1\n");
+	});
+
+	it("is formatted at once with comments and a blank line in an empty key", () => {
+		assertFormats("? { # c\n\n  # d\n  }\n: []\n", "{}: # c\n  # d\n  []\n");
 	});
 });
 

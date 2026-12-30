@@ -1267,7 +1267,8 @@ function pushNodeBelow(
 	behind: string | undefined,
 ): void {
 	lines.push(head);
-	appendBehind(lines, lines.length - 1, headComment, pad);
+	// A blank line right behind the comment of the head is not read as a part of what follows.
+	appendBehind(lines, lines.length - 1, headComment?.replace(/^\n*([^\n]*)\n+(?=\n|$)/, "$1"), pad);
 	pushComment(lines, leading, pad);
 	if (nodeLines.length === 1 && nodeLines[0] === "") pushComment(lines, behind, pad);
 	else pushNode(lines, pad, node, nodeLines, pad, behind);

@@ -25,9 +25,9 @@ import {
 	validatePropertyNotBeforeExplicitKey,
 } from "./block.js";
 import {
-	endsInKeptLines,
 	hasBlankLineAbove,
 	hasBlankLineBelow,
+	isDividedFrom,
 	joinComments,
 	rawCommentText,
 	withCommentAbove,
@@ -82,6 +82,13 @@ function documentStart(children: readonly CstNode[]): number {
 			!(type === "whitespace" && (source === "..." || source.trim() === "")),
 	);
 	return Math.max(start, 0);
+}
+
+/** Whether the document `cst` opens with its content: with no directive and no `---`. */
+function opensWithContent(cst: CstNode | undefined): boolean {
+	const children = cst?.children ?? [];
+	const first = children[documentStart(children)];
+	return first !== undefined && first.type !== "directive" && first.source !== "---";
 }
 
 /** Where the document `cst` opens in the text. */
@@ -241,6 +248,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 	let contents: YamlNode | null = null;
 	let documentComment: string | undefined;
 	let documentCommentAfter: string | undefined;
+	let lastTrailingCommentOffset = -1;
 	// Offset of the LAST leading-comment line on each side of the `---` marker
 	// — used after the loop to embed a blank line separating that side's block
 	// from the first content node. One per buffer: the two runs are separate
@@ -360,6 +368,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 				documentCommentAfter = `${documentCommentAfter}\n`;
 			}
 			documentCommentAfter = documentCommentAfter === undefined ? text : `${documentCommentAfter}\n${text}`;
+			lastTrailingCommentOffset = child.offset;
 			i++;
 			continue;
 		}
@@ -569,13 +578,24 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 		afterMarkerComment = `${afterMarkerComment}\n`;
 	}
 
+	// Behind a `...` the next document may open without a marker of its own, and the blank line above it stands with the
+	// comment.
+	if (
+		sawDocEndMarker &&
+		documentCommentAfter !== undefined &&
+		opensWithContent(nextDocCst) &&
+		hasBlankLineBelow(state.text, lastTrailingCommentOffset)
+	) {
+		documentCommentAfter = `${documentCommentAfter}\n`;
+	}
+
 	// A comment that escaped the root collection, which is indented deeper, stands below its last entry like the ones the
 	// collection kept.
 	if (contents !== null && state.escapedComments.length > 0) {
 		// The empty lines below a block scalar that keeps them are written with the scalar.
-		const kept = endsInKeptLines(contents);
+		const above = contents;
 		const lines = state.escapedComments.map(({ text, offset }, i) =>
-			hasBlankLineAbove(state.text, offset) && !(kept && i === 0) ? `\n${text}` : text,
+			isDividedFrom(state.text, i === 0 ? above : undefined, offset) ? `\n${text}` : text,
 		);
 		contents = withCommentFields(contents, { comment: lines.join("\n") });
 	}

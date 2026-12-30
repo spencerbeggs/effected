@@ -184,6 +184,31 @@ export function endsInKeptLines(node: YamlNode | undefined): boolean {
 }
 
 /**
+ * True when a blank line divides the line of `offset` from `above`, the node
+ * the text above it ends in. A blank line that a block scalar holds is a line
+ * of its string: every one it keeps, and one with spaces past its indentation.
+ */
+export function isDividedFrom(text: string, above: YamlNode | undefined, offset: number): boolean {
+	const blank = blankLineAboveStart(text, offset);
+	return blank >= 0 && !endsInKeptLines(above) && !(above !== undefined && holdsLine(text, above, blank));
+}
+
+/** True when the line of blanks at `start` is the last line of the block scalar that the text of `node` ends in. */
+function holdsLine(text: string, node: YamlNode, start: number): boolean {
+	const scalar = deepestTrailingScalar(node);
+	if (typeof scalar?.value !== "string") return false;
+	if (scalar.style !== "block-literal" && scalar.style !== "block-folded") return false;
+	const last = /(?:^|\n)([ \t]+)\n*$/.exec(scalar.value)?.[1];
+	if (last === undefined) return false;
+	const line = text.slice(start, text.indexOf("\n", start));
+	if (!line.endsWith(last)) return false;
+	// The indentation of the scalar, from the first line of it that holds more than blanks.
+	const written = /\n( *)[^ \t\n]/.exec(text.slice(scalar.offset, scalar.offset + scalar.length))?.[1];
+	const read = /(?:^|\n)( *)[^ \t\n]/.exec(scalar.value)?.[1];
+	return written === undefined || read === undefined || line.length - last.length === written.length - read.length;
+}
+
+/**
  * True when the line immediately below the line containing `offset` is blank
  * (empty or horizontal whitespace only) AND is itself followed by another
  * line. Purely local, the mirror of {@link hasBlankLineAbove} — used to embed
