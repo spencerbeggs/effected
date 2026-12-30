@@ -320,6 +320,31 @@ describe("comments that stand below one another", () => {
 	});
 });
 
+describe("a blank line below the colon of an entry with no value", () => {
+	it("stays there where the key is a text that keeps its line breaks", () => {
+		for (const text of [
+			"? |+\n  a\n\n:\n\nb: 1\n",
+			"? |+\n  a\n\n:\n\n# c\n",
+			"? |+\n  a\n\n:\n\n# c\nb: 1\n",
+			"? >+\n  a\n\n:\n\nb: 1\n",
+			"? - |+\n    a\n\n:\n\nb: 1\n",
+			"- ? |+\n    a\n\n  :\n\n- b\n",
+			"- ? |+\n    a\n\n  :\n\n# c\n- b\n",
+			"- - ? |+\n      a\n\n    :\n\n- b\n",
+			"x:\n  ? |+\n    a\n\n  :\n\ny: 1\n",
+			"x:\n  ? |+\n    a\n\n  :\n\n  # c\n",
+			"# d61\n? |+\n  t\n:\n\n&x b: |\n  t\n",
+		]) {
+			assertFormats(text, text);
+		}
+	});
+
+	it("is none where the text of the key holds it", () => {
+		assertFormats("? |+\n  a\n\n? b\n", "? |+\n  a\n\n:\nb:\n");
+		assertFormats("- ? |+\n    a\n\n- b\n", "- ? |+\n    a\n\n  :\n- b\n");
+	});
+});
+
 describe("a comment behind the colon of a collection key", () => {
 	it("stays there, and the value below it", () => {
 		assertFormats("? - a\n: # about b\n  - b\n  - c\n", "? - a\n: # about b\n  - b\n  - c\n");

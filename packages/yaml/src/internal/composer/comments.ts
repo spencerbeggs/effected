@@ -149,18 +149,28 @@ export function nodeStart(node: YamlNode, comment = -1): number {
 /**
  * The scalar that the text of `node` ends in: the one reached through the last
  * child of each collection. A comment below a last child ends the text itself.
+ * `isKey` tells that it is in the key of an entry with no value, which is
+ * written with the line of a `:` below it, whether the source has one or not.
  */
-function deepestTrailingScalar(node: YamlNode): YamlScalar | undefined {
+function deepestTrailingScalar(
+	node: YamlNode | undefined,
+): { readonly scalar: YamlScalar; readonly isKey: boolean } | undefined {
 	let current: YamlNode | undefined = node;
+	let isKey = false;
 	while (current instanceof YamlMap || current instanceof YamlSeq) {
 		if (current.comment !== undefined || current.commentInside !== undefined) return undefined;
 		const last: YamlPair | YamlNode | undefined = current.items.at(-1);
 		// With no value the comment behind the `:` ends the entry.
 		if (last instanceof YamlPair && last.value === null && last.comment !== undefined) return undefined;
+		if (last instanceof YamlPair && last.value === null) isKey = true;
 		current = last instanceof YamlPair ? (last.value ?? last.key) : last;
 	}
-	return current instanceof YamlScalar ? current : undefined;
+	return current instanceof YamlScalar ? { scalar: current, isKey } : undefined;
 }
+
+/** True for a block scalar that keeps its line breaks. An empty one is written `""`. */
+const keepsLines = ({ style, chomp, value }: YamlScalar): boolean =>
+	(style === "block-literal" || style === "block-folded") && chomp === "keep" && value !== "";
 
 /**
  * True when the text of `node` ends in a block scalar that keeps its line
@@ -168,13 +178,12 @@ function deepestTrailingScalar(node: YamlNode): YamlScalar | undefined {
  * right behind it would be a part of the string, whatever stood between the
  * two in the source: a blank line of the scalar, one of tabs, or one below the
  * indicator of the next entry. So no `spaceBefore`, and no blank line in front
- * of a comment, is recorded there.
+ * of a comment, is recorded there. Below the `:` of an entry with no value it
+ * is no part of the key.
  */
 export function endsInKeptLines(node: YamlNode | undefined): boolean {
-	const scalar = node === undefined ? undefined : deepestTrailingScalar(node);
-	if (scalar?.style !== "block-literal" && scalar?.style !== "block-folded") return false;
-	// An empty one is written `""`.
-	return scalar.chomp === "keep" && scalar.value !== "";
+	const end = deepestTrailingScalar(node);
+	return end !== undefined && !end.isKey && keepsLines(end.scalar);
 }
 
 /**
@@ -189,8 +198,9 @@ export function isDividedFrom(text: string, above: YamlNode | undefined, offset:
 
 /** True when the line of blanks at `start` is the last line of the block scalar that the text of `node` ends in. */
 function holdsLine(text: string, node: YamlNode, start: number): boolean {
-	const scalar = deepestTrailingScalar(node);
+	const { scalar, isKey = false } = deepestTrailingScalar(node) ?? {};
 	if (typeof scalar?.value !== "string") return false;
+	if (isKey && keepsLines(scalar)) return start < scalar.offset + scalar.length;
 	if (scalar.style !== "block-literal" && scalar.style !== "block-folded") return false;
 	const last = /(?:^|\n)([ \t]+)\n*$/.exec(scalar.value)?.[1];
 	if (last === undefined) return false;

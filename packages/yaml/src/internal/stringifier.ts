@@ -1424,7 +1424,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			pushComment(lines, pair.key.commentBefore);
 		}
 		const ofEntry = emitComments ? pair.comment : undefined;
-		previous = pair.value ?? (ofEntry === undefined ? pair.key : undefined);
+		previous = pair.value ?? undefined;
 		const keyBehind = commentBehind(pair.key, ctx);
 		// Where the key and the `:` share a line, it takes the comments of both.
 		const besideKey = joinOptional(keyBehind, ofEntry);
