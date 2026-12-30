@@ -168,6 +168,25 @@ describe("a flow collection or an alias as the first key of a mapping", () => {
 		}
 	});
 
+	it("stands in the mapping of its column behind a deeper one", () => {
+		for (const [text, first] of [
+			["x:\n  y: 1\n[b]: 2\n", ["x", { y: 1 }]],
+			["x:\n  y:\n    z: 1\n[b]: 2\n", ["x", { y: { z: 1 } }]],
+			["x:\n  - 1\n[b]: 2\n", ["x", [1]]],
+			["x:\n- 1\n[b]: 2\n", ["x", [1]]],
+			["x:\n  - y: 1\n[b]: 2\n", ["x", [{ y: 1 }]]],
+			["? x\n: y: 1\n[b]: 2\n", ["x", { y: 1 }]],
+			["x:\n  y:\n[b]: 2\n", ["x", { y: null }]],
+		] as const) {
+			const { contents } = Result.getOrThrow(YamlDocument.parseResult(text));
+			assert.deepStrictEqual(entries(contents), [first, [["b"], 2]], text);
+		}
+		for (const text of ["- a: 1\n[b]: 2\n", "- a: 1\n[b]\n", "- - 1\n  [b]: 2\n"]) {
+			assert.isTrue(Result.isFailure(YamlDocument.parseResult(text)), text);
+		}
+		reads([["x:\n  y: 1\nz: [b]\n", { x: { y: 1 }, z: ["b"] }]]);
+	});
+
 	it("leaves a property on a line above it to the value there", () => {
 		reads([
 			["a: &y 1\nb: &x\n*y : 2\nc: *x\n", { a: 1, b: null, 1: 2, c: null }],

@@ -420,6 +420,10 @@ function parseCompactCollection(state: ParserState, indent: number): CstNode[] {
 	return nodes;
 }
 
+function isFlowStart(token: YamlToken): boolean {
+	return token.kind === "flow-map-start" || token.kind === "flow-seq-start";
+}
+
 /** Whether `parseCompactCollection` found a collection, and not whitespace alone. */
 function endsInCollection(nodes: ReadonlyArray<CstNode>): boolean {
 	const last = nodes.at(-1)?.type;
@@ -598,7 +602,8 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 			continue;
 		}
 
-		// Flow structures
+		// Flow structures. One left of this mapping is the key of a parent's entry.
+		if (isFlowStart(token) && token.column < indent && children.length > 0) break;
 		if (token.kind === "flow-map-start") {
 			children.push(parseFlowMapping(state));
 			continue;
@@ -871,7 +876,8 @@ function parseSequenceEntryContent(state: ParserState, seqIndent: number): CstNo
 			continue;
 		}
 
-		// Flow structures
+		// Flow structures. One not deeper than the dash opens a line of a parent.
+		if (isFlowStart(token) && token.column <= seqIndent) break;
 		if (token.kind === "flow-map-start") {
 			nodes.push(parseFlowMapping(state));
 			continue;
@@ -1051,6 +1057,7 @@ function parseImplicitBlockMappingInner(state: ParserState, seqIndent: number): 
 		}
 
 		// Flow structures
+		if (isFlowStart(token) && entryIndent >= 0 && token.column <= seqIndent) break;
 		if (token.kind === "flow-map-start") {
 			if (entryIndent < 0) entryIndent = token.column;
 			children.push(parseFlowMapping(state));
