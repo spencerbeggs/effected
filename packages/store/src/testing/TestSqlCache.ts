@@ -11,11 +11,15 @@ import * as SqlCache from "../SqlCache.js";
 /**
  * An in-memory (`:memory:`) `SqlCache` layer for tests; each build is a fresh, empty cache.
  *
+ * @remarks
+ * A value typed as `NodeSqlCache.Options` is accepted too, so one options value can serve production and the test: its
+ * `client`, `onConnect` and `checkpointOnClose` apply, and its `filename` does not.
+ *
  * @public
  */
 export const layerTest = (options?: SqlCache.Options): Layer.Layer<SqlCache.SqlCache, SqlCache.CacheError> =>
 	layerOver(
 		SqlCache.layer(options),
-		{ filename: ":memory:" },
+		{ ...options, filename: ":memory:" },
 		(cause) => new SqlCache.CacheError({ operation: "setup", cause }),
 	);
