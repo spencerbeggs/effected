@@ -497,7 +497,6 @@ export function flattenBlockMapChildren(
 				getScalarStyle(child) === "plain" &&
 				!hasValueSepAfterInList(children, i + 1)
 			) {
-				const isValuePosition = afterValueSep;
 				const { value, nextIdx, partsCount, endOffset } = collectMultilinePlainScalar(
 					children,
 					i,
@@ -510,44 +509,6 @@ export function flattenBlockMapChildren(
 				const length = partsCount > 1 ? endOffset - child.offset : child.length;
 				const scalar = makePlainScalar(value, child.offset, length, state, properties.take());
 				pushNode(scalar);
-				// After a truly MULTILINE plain scalar in value position (partsCount > 1
-				// means multiple source lines were merged), if collectMultilinePlainScalar
-				// stopped at a key at the SAME or deeper indent as the value, that's an
-				// invalid nested mapping (HU3P). Keys at a lesser indent are sibling pairs
-				// at the parent mapping level (valid, e.g. 4CQQ).
-				if (isValuePosition && partsCount > 1) {
-					const stoppedAtContent = findNextContentInList(children, nextIdx);
-					if (stoppedAtContent) {
-						const sn = stoppedAtContent.node;
-						const valueCol = lineCol(state.text, child.offset).column;
-						const nextCol = lineCol(state.text, sn.offset).column;
-						// Only flag if the next key is at same or deeper indent
-						if (nextCol >= valueCol) {
-							const isTrailingMapping =
-								// scalar followed by ":"
-								(sn.type === "flow-scalar" &&
-									getScalarStyle(sn) === "plain" &&
-									hasValueSepAfterInList(children, stoppedAtContent.idx + 1)) ||
-								// scalar followed by block-map (key before nested mapping)
-								(sn.type === "flow-scalar" &&
-									getScalarStyle(sn) === "plain" &&
-									(() => {
-										const after = findNextContentInList(children, stoppedAtContent.idx + 1);
-										return after !== null && after.node.type === "block-map";
-									})()) ||
-								// direct block-map (nested mapping without external key)
-								sn.type === "block-map";
-							if (isTrailingMapping) {
-								state.errors.push({
-									code: "UnexpectedToken",
-									message: "Mapping key after multiline plain scalar value",
-									offset: sn.offset,
-									length: sn.length,
-								});
-							}
-						}
-					}
-				}
 				i = nextIdx - 1; // -1 because for-loop increments
 				continue;
 			}

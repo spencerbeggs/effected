@@ -434,6 +434,21 @@ describe("behind the end of a document", () => {
 	});
 });
 
+describe("an entry below a plain scalar of several lines", () => {
+	it("is read whatever column the scalar opened at", () => {
+		reads([
+			["a:\n 1\n x\n:\n  ?\n", { a: "1 x", "": { "": null } }],
+			["a:\n 1\n x\n:\n  b: 1\n", { a: "1 x", "": { b: 1 } }],
+		]);
+		const { contents } = Result.getOrThrow(YamlDocument.parseResult(": b\n x\n? :\n"));
+		assert.deepStrictEqual(entries(contents), [
+			[null, "b x"],
+			[{ "": null }, undefined],
+		]);
+		refused(["a: b\n x: 1\n", "a:\n x\n y : 1\n", "a: b\n x\n y: 1\n", "a: b\n  x\n d: 1\n", "a:\n  x\n y\n  z: 1\n"]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([
