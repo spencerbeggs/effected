@@ -74,8 +74,8 @@ export function createScanner(source: string): YamlScanner {
 	let flowDepth = 0;
 	/** Whether we've emitted block-map-start / block-seq-start for the current indent. */
 	const blockStarted: Map<number, "map" | "seq"> = new Map();
-	/** Set when the block scalar scanner produces an empty value (contentIndent === 0). */
-	let afterEmptyBlockScalar = false;
+	/** Set where a line of tabs would stand in place of a block scalar's body, or under it and short of its column. */
+	let tabsEndBlockScalar = false;
 	/** Set when the previous token was a quoted scalar (single or double quoted). */
 	let afterQuotedScalar = false;
 	let afterFlowCollectionEnd = false;
@@ -277,10 +277,10 @@ export function createScanner(source: string): YamlScanner {
 				}
 				const nextCh = lookPos < text.length ? text[lookPos] : undefined;
 				// Change 2: tab-only blank line → emit whitespace
-				// Guard: if we just emitted an empty block scalar (e.g. "foo: |\n\t\n"),
-				// the tab line could be intended as block scalar content with tab
-				// indentation, which is invalid. Do not exempt it.
-				if (!afterEmptyBlockScalar && (nextCh === undefined || nextCh === "\n" || nextCh === "\r")) {
+				// Guard: right behind a block scalar (e.g. "foo: |\n\t\n") the tab line
+				// could be intended as its content with tab indentation, which is
+				// invalid. Do not exempt it.
+				if (!tabsEndBlockScalar && (nextCh === undefined || nextCh === "\n" || nextCh === "\r")) {
 					while (pos < text.length && isWhitespace(peek())) {
 						advance();
 					}
@@ -296,7 +296,7 @@ export function createScanner(source: string): YamlScanner {
 				// If no block structures are active, the tab cannot be serving as
 				// block indentation — treat as separation whitespace (e.g. plain
 				// scalar continuation, YAML 1.2 §6.2).
-				if (blockStarted.size === 0) {
+				if (blockStarted.size === 0 && !tabsEndBlockScalar) {
 					while (pos < text.length && isWhitespace(peek())) {
 						advance();
 					}
@@ -347,7 +347,7 @@ export function createScanner(source: string): YamlScanner {
 			if (tabIdx > 0) {
 				const nextCh = pos < text.length ? text[pos] : undefined;
 				// The line stands where the body of a block scalar was due, short of its column.
-				if (afterEmptyBlockScalar) return makeToken("error", ws, start, sLine, sCol);
+				if (tabsEndBlockScalar) return makeToken("error", ws, start, sLine, sCol);
 				if (nextCh !== undefined && nextCh !== "\n" && nextCh !== "\r") {
 					// Check if the number of spaces before the tab aligns with
 					// an existing block scope — if so, the tab is trying to be
@@ -803,7 +803,7 @@ export function createScanner(source: string): YamlScanner {
 		}
 
 		if (!foundContent) {
-			afterEmptyBlockScalar = true;
+			tabsEndBlockScalar = true;
 			if (chomp === "keep") {
 				// Each blank line is one line break of the value. The line after them is
 				// not consumed, its indentation included.
@@ -889,6 +889,8 @@ export function createScanner(source: string): YamlScanner {
 
 			// If indentation is less than content indent, we're done
 			if (spaces < contentIndent || (onlyTabs && blankLineEnd(pos) === -1)) {
+				// A line of tabs here is short of the body and is no entry of the collection either.
+				if (text[pos] === "\t") tabsEndBlockScalar = true;
 				// Rewind to start of this line
 				pos = lineStart;
 				col = 0; // approximate
@@ -1118,8 +1120,8 @@ export function createScanner(source: string): YamlScanner {
 			return scanWhitespace();
 		}
 
-		// Clear the empty block scalar flag once we reach non-whitespace content.
-		afterEmptyBlockScalar = false;
+		// Past the lines that could have been meant as a block scalar's body.
+		tabsEndBlockScalar = false;
 		const prevWasPlain = afterPlainScalar;
 		afterPlainScalar = false;
 
@@ -1495,7 +1497,7 @@ export function createScanner(source: string): YamlScanner {
 			blockStarted.clear();
 			pending.length = 0;
 			blockIndicator = undefined;
-			afterEmptyBlockScalar = false;
+			tabsEndBlockScalar = false;
 			afterPlainScalar = false;
 			afterQuotedScalar = false;
 			afterFlowCollectionEnd = false;

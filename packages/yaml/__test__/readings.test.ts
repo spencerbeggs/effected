@@ -285,3 +285,31 @@ describe("a tagged scalar", () => {
 		reads([[`v: &a${NBSP}b x`, { v: "x" }]]);
 	});
 });
+
+describe("a line of tabs short of the column of a block scalar", () => {
+	it("is refused, whether the scalar has a body or not", () => {
+		for (const header of ["|2", ">2", "|2+", "|2-"]) {
+			refused([
+				`a: ${header}\n\t\nb: 1\n`,
+				`a: ${header}\n\t\n`,
+				`a: ${header}\n \t\nb: 1\n`,
+				`a: ${header}\n\n\t\nb: 1\n`,
+				`a: ${header}\n  x\n\t\nb: 1\n`,
+				`- ${header}\n\t\n- 1\n`,
+				`k:\n  a: ${header}\n\t\n  b: 1\n`,
+				`${header}\n\t\n`,
+			]);
+		}
+		refused(["a: |\n  x\n\t\nb: 1\n", "a: |2\r\n\t\r\nb: 1\r\n", "|1\n\t\n"]);
+	});
+
+	it("is text at that column or past it", () => {
+		reads([
+			["a: |2\n  \t\nb: 1\n", { a: "\t\n", b: 1 }],
+			["a: |2\n  x\n  \t\nb: 1\n", { a: "x\n\t\n", b: 1 }],
+			["a: |\n  x\n \nb: 1\n", { a: "x\n", b: 1 }],
+			["a: |\n  x\n# c\n\t\nb: 1\n", { a: "x\n", b: 1 }],
+			["- a: |2\n     \n\n  b: 1\n", [{ a: " \n", b: 1 }]],
+		]);
+	});
+});
