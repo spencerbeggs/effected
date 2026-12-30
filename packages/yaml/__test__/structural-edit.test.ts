@@ -121,3 +121,27 @@ describe("a blank line inside a flow collection", () => {
 		}
 	});
 });
+
+describe("giving a list item another value keeps what is written about its place", () => {
+	const cases: ReadonlyArray<readonly [text: string, path: YamlEdit.Path, value: unknown, expected: string]> = [
+		// An empty item: the comment behind its indicator, its anchor or its tag.
+		["- # fill in\n- b\n", [0], "new", "# fill in\n- new\n- b\n"],
+		["- # fill in\n- b\n", [0], { a: 1 }, "# fill in\n- a: 1\n- b\n"],
+		["- !t # c\n", [0], "new", "# c\n- new\n"],
+		["- b\n- # c\n- d\n", [1], [1], "- b\n# c\n- - 1\n- d\n"],
+		["# h\n- # c\n- d\n", [0], "new", "# h\n# c\n- new\n- d\n"],
+		["- b\n# x\n- # c\n", [1], 7, "- b\n# x\n# c\n- 7\n"],
+		["a:\n  - # c\n  - d\n", ["a", 0], "new", "a:\n# c\n- new\n- d\n"],
+		["- b\n- # c\n# e\n", [1], "new", "- b\n# c\n- new\n# e\n"],
+		// Any other one: the comment and the blank line above it.
+		["- b\n\n# x\n- c # t\n", [1], { z: 1 }, "- b\n\n# x\n- z: 1\n"],
+		["[a,\n # x\n b]\n", [1], [1], "[\n  a,\n  # x\n  [1]\n]\n"],
+		// The value of a key: the comment on the line of the key.
+		["a: !t # c\nb: 1\n", ["a"], { z: 1 }, "a: # c\n  z: 1\nb: 1\n"],
+		["a: # c\nb: 1\n", ["a"], { z: 1 }, "a: # c\n  z: 1\nb: 1\n"],
+	];
+	for (const [text, path, value, expected] of cases) {
+		it(`${JSON.stringify(text)} at ${JSON.stringify(path)}`, () =>
+			assert.strictEqual(edit(text, path, value), expected));
+	}
+});

@@ -76,7 +76,7 @@ import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { withCommentFields } from "./internal/composer/comments.js";
+import { joinComments, withCommentFields } from "./internal/composer/comments.js";
 import { EMPTY_DOCUMENT, composeAllDocuments, composeFirstDocumentCounted } from "./internal/composer/document.js";
 import { MAX_NESTING_DEPTH } from "./internal/composer/state.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
@@ -555,6 +555,26 @@ function modifyDocument(text: string, doc: RawYamlDocument, path: Path, value: u
 	return path.length === 1 ? keepHeaderComment(text, doc.contents, modified) : modified;
 }
 
+/** The comment behind an indicator, an anchor or a tag that no value follows. It is about the place, not the value. */
+function emptyNodeComment(node: YamlNode | null): string | undefined {
+	return node instanceof YamlScalar && node.length === 0 ? node.comment : undefined;
+}
+
+/**
+ * `node` as the list item that replaces `old`: with the blank line and the
+ * comments above that, and an empty one's own comment as the last of them.
+ * What stands above the first item of a document, `opens`, is its header.
+ */
+function inPlaceOf(old: YamlNode, node: YamlNode, opens: boolean): YamlNode {
+	const { commentBefore, spaceBefore } = opens ? {} : old;
+	const own = emptyNodeComment(old);
+	const above = own === undefined ? commentBefore : joinComments(commentBefore, own);
+	return withCommentFields(node, {
+		...(above !== undefined ? { commentBefore: above } : {}),
+		...(spaceBefore !== undefined ? { spaceBefore } : {}),
+	});
+}
+
 function modifyNode(node: YamlNode, path: Path, depth: number, value: unknown, lower: Lower): YamlNode {
 	const segment = path[depth] as Segment;
 	const isLast = depth === path.length - 1;
@@ -576,8 +596,11 @@ function modifyNode(node: YamlNode, path: Path, depth: number, value: unknown, l
 				const oldPair = newItems[pairIndex] as YamlPair;
 				// Comments live on the key and value nodes, so the key carries its
 				// own through unchanged; the replacement value is a fresh node and
-				// deliberately starts with no comments of its own.
-				newItems[pairIndex] = YamlPair.make({ key: oldPair.key, value: newValueNode });
+				// deliberately starts with no comments of its own. That of an empty
+				// value is about the place, and stays on the line of the key.
+				const comment = emptyNodeComment(oldPair.value);
+				const key = comment === undefined ? oldPair.key : withCommentFields(oldPair.key, { comment });
+				newItems[pairIndex] = YamlPair.make({ key, value: newValueNode });
 				return rebuildMap(node, newItems);
 			}
 
@@ -617,7 +640,7 @@ function modifyNode(node: YamlNode, path: Path, depth: number, value: unknown, l
 			if (value === undefined) {
 				if (idx < newItems.length) newItems.splice(idx, 1);
 			} else if (idx < newItems.length) {
-				newItems[idx] = lower(value, depth + 1);
+				newItems[idx] = inPlaceOf(newItems[idx] as YamlNode, lower(value, depth + 1), depth === 0 && idx === 0);
 			} else {
 				newItems.push(lower(value, depth + 1)); // Appends after the last element.
 			}
@@ -960,7 +983,9 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * renders the replacement in the stringifier's styles. It keeps the line
  * ends, CRLF where most lines of the source end with it, and the comment
  * at the top of the document, also when the value replaced is the first
- * element or the whole document. Above a flow collection with no `---`
+ * element or the whole document. An element of a list keeps the blank line
+ * and the comment above it when its value is replaced, and an empty one
+ * (`- # c`) the comment behind its indicator, which goes above it. Above a flow collection with no `---`
  * between them, that comment belongs to the first entry: it is written
  * inside the brackets, ahead of that entry, unless the edit removes the
  * entry or, in a list, replaces it.
