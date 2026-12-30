@@ -1026,7 +1026,7 @@ export function keyIdentity(key: YamlScalar, text: string): string {
 		case "bigint":
 			return `i:${v.toString()}`;
 		case "number": {
-			const raw = text.slice(key.offset, key.offset + key.length).trim();
+			const raw = text.slice(key.offset, key.offset + key.length);
 			let kind = classifyPlainNumeric(raw);
 			if (key.tag !== undefined) {
 				if (key.tag.includes("float")) kind = "float";

@@ -53,7 +53,8 @@ export type ParseErrorCode = typeof ParseErrorCode.Type;
 
 /**
  * Error codes emitted by the composer stage, and by reading a composed
- * document into a plain value: `CollectionKey` reports a mapping or a sequence
+ * document into a plain value: `InvalidTagValue` reports a scalar whose text
+ * is not of the form its tag asks for, and `CollectionKey` a mapping or a sequence
  * used as a mapping key, which a {@link YamlDocument.YamlDocument} represents and a JavaScript
  * object cannot. `MultiDocumentStream` reports a stream of several documents
  * given to a function that reads one, at the second document.

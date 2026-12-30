@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T13:56:30Z
+  at: 2026-12-30T14:04:17Z
 x-okfit-integrity:
   generated:
-    body: 2b69e64ff0f02802
+    body: 1a2ddb2fcc359878
 ---
 
 # @effected/yaml
@@ -138,6 +138,13 @@ never repaired by dropping a part of it. Among what it refuses:
 - a second `:` on the line of a key, text behind a block scalar's header, and
   content behind the end of a document;
 - a plain scalar that starts with a reserved character.
+
+A scalar whose text is not of the form its tag asks for (`!!int 7x`,
+`!!bool yes`) is invalid content: section 3.3.3 allows a partial
+representation of such a document only. The composer records
+`InvalidTagValue`, which is not a fatal code, so `YamlDocument.parse` keeps
+the text and `YamlFormat` still formats it, and every function that gives a
+plain value fails.
 
 White space is the space and the tab only, so a plain value keeps a no-break
 space or U+3000 at its ends. Three refusals are rules of the package:

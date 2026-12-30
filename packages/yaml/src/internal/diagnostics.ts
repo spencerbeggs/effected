@@ -37,7 +37,9 @@ export const YAML_PARSE_ERROR_CODES = [
 /**
  * Error codes emitted by the composer stage, and by reading its document into
  * a plain value: `CollectionKey` is a mapping or a sequence used as a key,
- * which a document holds and a JavaScript object cannot. `MultiDocumentStream`
+ * which a document holds and a JavaScript object cannot. `InvalidTagValue` is
+ * a scalar whose text is not of the form its tag asks for: a document records
+ * it and keeps the text, and it has no plain value. `MultiDocumentStream`
  * is a stream of several documents given to a function that reads one; the
  * modify stage uses the same code for the same condition.
  */

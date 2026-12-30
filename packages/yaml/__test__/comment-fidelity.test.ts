@@ -110,6 +110,15 @@ describe("comment fidelity (#127)", () => {
 			}),
 		);
 
+		it("the whole comment of a replaced value stays, also one that holds a line separator", () => {
+			for (const comment of ["c", "c\u2028d", "c\u2029d", "c #d"]) {
+				assert.deepStrictEqual(
+					YamlFormat.modifyToStringResult(`? a # ${comment}\n: [1,\n  2] # e\n`, ["a"], "x"),
+					Result.succeed(`a: # ${comment}\n  x\n`),
+				);
+			}
+		});
+
 		it.effect("a key-line comment ahead of a block value trails the KEY", () =>
 			Effect.gen(function* () {
 				// It was written on the key's line and it stays there. The own-line

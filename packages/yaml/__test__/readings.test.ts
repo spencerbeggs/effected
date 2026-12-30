@@ -1492,7 +1492,7 @@ describe("a tag with a named handle", () => {
 describe("a tagged scalar", () => {
 	const NBSP = "\u00a0";
 
-	it("takes the type of its tag only when the whole text has the form of it", () => {
+	it("takes the type of its tag when the whole text has the form of it", () => {
 		reads([
 			["v: !!int 7", { v: 7 }],
 			["v: !!int -7", { v: -7 }],
@@ -1504,21 +1504,66 @@ describe("a tagged scalar", () => {
 			["v: !!null ~", { v: null }],
 			['v: !!null ""', { v: null }],
 			["v: !!null", { v: null }],
-			[`v: !!int ${NBSP}7`, { v: `${NBSP}7` }],
-			[`v: !!int 7${NBSP}`, { v: `7${NBSP}` }],
-			["v: !!int 7x", { v: "7x" }],
-			["v: !!int 7.5", { v: "7.5" }],
-			["v: !!int 1e3", { v: "1e3" }],
-			['v: !!int " 7"', { v: " 7" }],
-			[`v: !!float ${NBSP}7`, { v: `${NBSP}7` }],
-			["v: !!float 7x", { v: "7x" }],
-			["v: !!float 0x10", { v: "0x10" }],
-			[`v: !!null ${NBSP}7`, { v: `${NBSP}7` }],
-			["v: !!null x", { v: "x" }],
-			[`v: !!bool ${NBSP}true`, { v: `${NBSP}true` }],
+			["v: !!bool True", { v: true }],
+			["v: !int 7x", { v: "7x" }],
+			["%TAG !! x:\n---\nv: !!int 7x", { v: "7x" }],
+			[`v: !!str 7${NBSP}`, { v: `7${NBSP}` }],
 		]);
 		// `yaml` 2.9.1 keeps the text "7" here; YAML 1.2 makes every integer a float too.
 		reads([["v: !!float 7", { v: 7 }]]);
+	});
+
+	it("has no plain value when its text has another form, and a document keeps the text", () => {
+		for (const [scalar, text] of [
+			[`!!int ${NBSP}7`, `${NBSP}7`],
+			[`!!int 7${NBSP}`, `7${NBSP}`],
+			["!!int 7x", "7x"],
+			["!!int 7.5", "7.5"],
+			["!!int 1e3", "1e3"],
+			['!!int " 7"', " 7"],
+			["!!int", ""],
+			["!<tag:yaml.org,2002:int> 7x", "7x"],
+			[`!!float ${NBSP}7`, `${NBSP}7`],
+			["!!float 7x", "7x"],
+			["!!float 0x10", "0x10"],
+			[`!!null ${NBSP}7`, `${NBSP}7`],
+			["!!null x", "x"],
+			[`!!bool ${NBSP}true`, `${NBSP}true`],
+			["!!bool yes", "yes"],
+		] as const) {
+			for (const source of [`v: ${scalar}\n`, `- [${scalar}]\n`, `? ${scalar}\n: 1\n`]) {
+				const label = JSON.stringify(source);
+				for (const result of [Yaml.parseResult(source), Yaml.parseAllResult(source)]) {
+					assert.isTrue(Result.isFailure(result), label);
+					if (Result.isFailure(result)) {
+						assert.deepStrictEqual(
+							result.failure.diagnostics.map(({ code }) => code),
+							["InvalidTagValue"],
+							label,
+						);
+					}
+				}
+				const document = Result.getOrThrow(YamlDocument.parseResult(source));
+				assert.deepStrictEqual(
+					document.errors.map(({ code }) => code),
+					["InvalidTagValue"],
+					label,
+				);
+				assert.include(JSON.stringify(document.toValue()), JSON.stringify(text), label);
+				assert.strictEqual(Yaml.equals(source, source), false, label);
+			}
+			const source = `v: ${scalar}\n`;
+			assert.strictEqual(YamlFormat.formatToString(source), source);
+		}
+	});
+
+	it("names the text the tag does not fit, or the tag of an empty scalar", () => {
+		const at = (source: string) => {
+			const [error] = Result.getOrThrow(YamlDocument.parseResult(source)).errors;
+			return error === undefined ? undefined : source.slice(error.offset, error.offset + error.length);
+		};
+		assert.strictEqual(at("v: !!int 7x\n"), "7x");
+		assert.strictEqual(at("v: !!int\n"), "!!int");
 	});
 
 	it("is refused where the tag holds white space other than a space or a tab", () => {

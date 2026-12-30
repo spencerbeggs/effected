@@ -102,6 +102,7 @@ import {
 	stringifyValue,
 	stripNodeComments,
 } from "./internal/stringifier.js";
+import { isBlank } from "./internal/white-space.js";
 import { YamlDiagnostic, fromRaw, lazyLineIndex } from "./internal/yamlDiagnostic.js";
 import { stringifyDefectToError } from "./internal/yamlError.js";
 import { StringifyOptions } from "./internal/yamlOptions.js";
@@ -588,7 +589,7 @@ function commentAhead(text: string, key: YamlNode, value: YamlNode | null): stri
 		(value instanceof YamlMap || value instanceof YamlSeq ? value.commentAfter : undefined) ?? value.comment;
 	if (behind === undefined) return undefined;
 	const between = text.slice(key.offset + key.length, value.offset);
-	const ahead = Array.from(between.matchAll(/(?<=\s)#(.*)/g), ([, comment]) => comment);
+	const ahead = Array.from(between.matchAll(/(?<=[ \t\r\n])#([^\r\n]*)/g), ([, comment]) => comment);
 	const lines = behind.split("\n");
 	for (let count = Math.min(ahead.length, lines.length); count > 0; count--) {
 		const own = lines.slice(0, count);
@@ -991,8 +992,7 @@ function formatSpan(text: string, span: Span, options: FormatOptions | undefined
 	if (inRange.length === edits.length) return edits;
 
 	// A mapping the range cuts keeps the order of its entries.
-	const holds = (map: YamlMap): boolean =>
-		map.offset >= start && text.slice(map.offset, map.offset + map.length).trimEnd().length <= end - map.offset;
+	const holds = (map: YamlMap): boolean => map.offset >= start && isBlank(text.slice(end, map.offset + map.length));
 	const aligned = options?.sortKeys === true ? (formatDocument(text, options, holds) ?? formatted) : formatted;
 	const source = composedText(text);
 	const target = composedText(withSourceBom(text, aligned));

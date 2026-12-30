@@ -104,13 +104,34 @@ function resolveTaggedScalar(rawValue: string, tag: string): unknown {
 	}
 }
 
-export function resolveScalar(rawValue: string, style: ScalarStyle, tag?: string, state?: ComposerState): unknown {
-	if (tag) {
-		const resolvedTag = state ? resolveTagHandle(tag, state) : tag;
-		return resolveTaggedScalar(rawValue, resolvedTag);
+/** The tags of the core schema whose scalars are never strings. */
+const TYPED_TAG = /^(?:!!|tag:yaml\.org,2002:)(int|float|bool|null)$/;
+
+/**
+ * The value of a scalar. Text that is not of the form its tag asks for is
+ * invalid content (YAML 1.2.2 section 3.3.3): the document keeps the text and
+ * records `InvalidTagValue`, and has no plain value.
+ */
+function resolveScalar(
+	rawValue: string,
+	style: ScalarStyle,
+	{ offset, length }: { readonly offset: number; readonly length: number },
+	tag: string | undefined,
+	state: ComposerState,
+): unknown {
+	if (!tag) return style === "plain" ? resolvePlainScalar(rawValue) : rawValue;
+	const resolvedTag = resolveTagHandle(tag, state);
+	const value = resolveTaggedScalar(rawValue, resolvedTag);
+	const type = typeof value === "string" ? TYPED_TAG.exec(resolvedTag)?.[1] : undefined;
+	if (type !== undefined) {
+		state.errors.push({
+			code: "InvalidTagValue",
+			message: `${rawValue === "" ? "An empty scalar" : JSON.stringify(rawValue)} is not a value of the tag !!${type}`,
+			offset,
+			length,
+		});
 	}
-	if (style !== "plain") return rawValue;
-	return resolvePlainScalar(rawValue);
+	return value;
 }
 
 // ---------------------------------------------------------------------------
@@ -971,7 +992,7 @@ export function makeScalar(cst: CstNode, state: ComposerState, meta?: NodeMeta):
 	}
 	const rawValue = getScalarValue(cst);
 	if (style === "plain") validatePlainStart(rawValue, cst.offset, state);
-	const value = resolveScalar(rawValue, style, meta?.tag, state);
+	const value = resolveScalar(rawValue, style, cst, meta?.tag, state);
 	const chomp = getBlockChomp(cst);
 	const blockIndent = getBlockIndent(cst);
 	// A block scalar's header-line comment (`| # c`) lives inside the
@@ -1055,7 +1076,7 @@ export function makePlainScalar(
 	meta: NodeMeta,
 ): YamlScalar {
 	validatePlainStart(source, offset, state);
-	const value = resolveScalar(source, "plain", meta.tag, state);
+	const value = resolveScalar(source, "plain", { offset, length }, meta.tag, state);
 	const scalar = new YamlScalar({
 		value,
 		style: "plain" as ScalarStyle,
@@ -1079,7 +1100,7 @@ export function makePlainScalar(
  */
 export function makeEmptyScalar(meta: NodeMeta, fallbackOffset: number, state: ComposerState): YamlScalar {
 	const scalar = new YamlScalar({
-		value: resolveScalar("", "plain", meta.tag, state),
+		value: resolveScalar("", "plain", meta.tagRange ?? { offset: fallbackOffset, length: 0 }, meta.tag, state),
 		style: "plain" as ScalarStyle,
 		offset: emptyScalarOffset(meta, fallbackOffset),
 		length: 0,

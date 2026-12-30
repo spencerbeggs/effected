@@ -5,6 +5,7 @@ import type { RawEdit } from "./diff.js";
 import { computeEdits } from "./diff.js";
 import type { YamlNode } from "./node.js";
 import { YamlMap, YamlPair, YamlScalar, YamlSeq } from "./node.js";
+import { isBlank } from "./white-space.js";
 
 /** A part of a text, `end` excluded. */
 export interface Span {
@@ -80,7 +81,7 @@ const nodeEnd = (text: string, node: YamlNode): number => {
 	if (node.length > 0) return text[end - 1] === "\n" ? end : lineEnd(text, end);
 	// An empty node can stand behind the lines below its indicator.
 	let line = lineStart(text, end);
-	if (text.slice(line, end).trim() !== "") return lineEnd(text, end);
+	if (!isBlank(text.slice(line, end))) return lineEnd(text, end);
 	while (line > 0 && isBlankOrComment(text, lineStart(text, line - 1))) line = lineStart(text, line - 1);
 	return line;
 };

@@ -194,12 +194,13 @@ const stringifyResultImpl = (value: unknown, options?: StringifyOptions): Result
 
 /**
  * Collect the raw diagnostics that make a composed document a parse failure:
- * every fatal-code error, plus DuplicateKey warnings promoted to errors when
+ * every fatal-code error, a scalar that is not of the form its tag asks for
+ * (a document holds one, a plain value cannot), plus DuplicateKey warnings promoted to errors when
  * `uniqueKeys` is in force. Order preserved:
  * fatals first, then promotions.
  */
 const failureRecords = (doc: RawYamlDocument, uniqueKeys: boolean): ReadonlyArray<RawDiagnostic> => {
-	const fatal = doc.errors.filter((e) => isFatalCode(e.code));
+	const fatal = doc.errors.filter((e) => isFatalCode(e.code) || e.code === "InvalidTagValue");
 	if (fatal.length > 0) return fatal;
 	return uniqueKeys ? doc.warnings.filter((w) => w.code === "DuplicateKey") : [];
 };
@@ -242,6 +243,11 @@ export interface BoundCodec<T, RD = never, RE = never> {
  * A JavaScript object has string keys only, so a mapping or a sequence used
  * as a key (`{a: 1}: 2`), or an alias of one, fails with a `CollectionKey`
  * diagnostic at the key. `YamlDocument.parse` represents such a key.
+ *
+ * A scalar tagged `!!int`, `!!float`, `!!bool` or `!!null` whose text has
+ * another form (`!!int 7x`, `!!int` with nothing behind it, or a number with
+ * a no-break space beside it) fails with an `InvalidTagValue` diagnostic.
+ * `YamlDocument.parse` keeps its text and records the diagnostic in `errors`.
  *
  * A stream of several documents fails with a `MultiDocumentStream`
  * diagnostic at the second one: read it with {@link Yaml.parseAll}.
