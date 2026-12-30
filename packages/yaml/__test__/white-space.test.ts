@@ -9,6 +9,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
 import * as YamlFormat from "../src/YamlFormat.js";
 import * as YamlLint from "../src/YamlLint.js";
 
@@ -45,6 +46,35 @@ describe("reading: only the space and the tab are white space", () => {
 		for (const c of [NBSP, LS, BOM]) {
 			assert.deepStrictEqual(read(`v: ${c}\nw:\n  - ${c}\n`), { v: c, w: [c] });
 		}
+	});
+
+	it("a dash or a question mark in front of such a character starts a plain value", () => {
+		for (const c of FOREIGN) {
+			for (const text of [`-${c}x`, `?${c}x`, `-${c}`]) {
+				assert.deepStrictEqual(read(`${text}: ${text}\ni:\n  - ${text}\n  - [${text}]\n`), {
+					[text]: text,
+					i: [text, [text]],
+				});
+			}
+		}
+		for (const c of [" ", "\t"]) assert.isTrue(Result.isFailure(Yaml.parseResult(`a: -${c}x\n`)));
+	});
+
+	it("such a character in a directive is a part of its parameter", () => {
+		const document = Result.getOrThrow(YamlDocument.parseResult(`%FOO a${NBSP}b c${LS}\n---\n1\n`));
+		assert.deepStrictEqual(
+			document.directives.map((d) => d.parameters),
+			[[`a${NBSP}b`, `c${LS}`]],
+		);
+	});
+
+	it("a text of nothing but such a character is a document to the linter", () => {
+		const config = YamlLint.Config.make({
+			rules: { "document-start": { severity: "error" }, "document-end": { severity: "error" } },
+		});
+		const found = (text: string) => YamlLint.lint(text, YamlLint.builtins, config).map((d) => d.rule);
+		assert.includeMembers(found(NBSP), ["document-start", "document-end"]);
+		for (const text of ["", " \n", BOM]) assert.deepStrictEqual(found(text), []);
 	});
 
 	it("a value beside such a character is no number, boolean or null", () => {
@@ -97,7 +127,7 @@ describe("a byte order mark is framing only where a document may start", () => {
 describe("writing: a string reads back as itself", () => {
 	it("each character that is a space elsewhere, at every place in a value, a key and an item", () => {
 		for (const c of FOREIGN) {
-			for (const text of [c, `${c}x`, `x${c}y`, `x${c}`]) {
+			for (const text of [c, `${c}x`, `x${c}y`, `x${c}`, `-${c}x`, `?${c}x`, `-${c}`]) {
 				const value = { [text]: text, items: [text], k: 1 };
 				assert.deepStrictEqual(read(Result.getOrThrow(Yaml.stringifyResult(value))), value);
 			}

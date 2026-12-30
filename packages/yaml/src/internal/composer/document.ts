@@ -15,6 +15,7 @@ import type { YamlNode } from "../node.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import type { ParseOptionsInput } from "../options.js";
 import type { RawDirective, RawYamlDocument } from "../raw-document.js";
+import { trimWhite, trimWhiteEnd } from "../white-space.js";
 import { makeAlias } from "./anchors.js";
 import {
 	composeBlockMap,
@@ -680,7 +681,7 @@ function validateDirectives(directives: RawDirective[], cst: CstNode, state: Com
 	// Validate %YAML directive parameters
 	for (const child of children) {
 		if (child.type !== "directive") continue;
-		const src = child.source.trim();
+		const src = trimWhite(child.source);
 		if (!src.startsWith("%YAML")) continue;
 
 		// Check for comment without preceding whitespace (e.g., %YAML 1.1#...)
@@ -700,8 +701,8 @@ function validateDirectives(directives: RawDirective[], cst: CstNode, state: Com
 		}
 
 		// Strip inline comment before checking parameters
-		const withoutComment = hashIdx > 0 ? src.slice(0, hashIdx).trimEnd() : src;
-		const parts = withoutComment.slice(1).split(/\s+/);
+		const withoutComment = hashIdx > 0 ? trimWhiteEnd(src.slice(0, hashIdx)) : src;
+		const parts = withoutComment.slice(1).split(/[ \t]+/);
 		// parts[0] = "YAML", rest are parameters
 		const params = parts.slice(1);
 		if (params.length !== 1) {

@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import { YamlEdit } from "../edit.js";
 import type { Context, Rule } from "../lintRule.js";
 import { Diagnostic, Severity, StyleVote } from "../lintRule.js";
+import { isBlankText, trimWhite } from "../white-space.js";
 import type { YamlToken } from "../yamlToken.js";
 
 /** Options for `document-start`: require (`true`, default) or forbid the marker. */
@@ -36,7 +37,7 @@ export const documentStart: Rule = {
 		const directives = hasDirectives(ctx);
 		const first = headToken(ctx);
 		const headed = first?.kind === "document-start";
-		if (present && !headed && ctx.text.trim() !== "") {
+		if (present && !headed && !isBlankText(ctx.text)) {
 			return [
 				new Diagnostic({
 					rule: "document-start",
@@ -57,7 +58,7 @@ export const documentStart: Rule = {
 			// splice the content line. A stream with %directives REQUIRES the
 			// marker, so removing it would invalidate the directives: no fix.
 			const lineText = ctx.lines[first.line]?.text ?? "";
-			const alone = !directives && lineText.trim() === "---";
+			const alone = !directives && trimWhite(lineText) === "---";
 			// The fix removes the marker line whole: marker plus its terminator
 			// (two characters under CRLF, one under LF).
 			const terminator = ctx.text.startsWith("\r\n", first.offset + first.length) ? 2 : 1;
@@ -83,7 +84,7 @@ export const documentStart: Rule = {
 	// workflow-file corpus above all), so absence votes `false` rather than
 	// saying nothing.
 	infer: (ctx) => {
-		if (ctx.text.trim() === "") return [];
+		if (isBlankText(ctx.text)) return [];
 		const first = headToken(ctx);
 		if (first === undefined) return [];
 		const headed = first.kind === "document-start";

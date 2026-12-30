@@ -1498,7 +1498,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			// (structural, never ctx.indent, see COMPACT_PAD), but for one key. A
 			// list below a line of just metadata (`&anchor` and/or `!tag`) may stand
 			// at the column of the `?`, and does.
-			const firstTokens = keyLines[0].trim().split(/\s+/).filter(Boolean);
+			const firstTokens = keyLines[0].split(" ").filter(Boolean);
 			const firstIsMetaOnly =
 				firstTokens.length > 0 && firstTokens.every((t) => t.startsWith("&") || t.startsWith("!"));
 			const contPad = firstIsMetaOnly && pair.key instanceof YamlSeq ? "" : COMPACT_PAD;

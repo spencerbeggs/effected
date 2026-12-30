@@ -32,3 +32,8 @@ export function trimWhite(text: string): string {
 export function isBlank(text: string): boolean {
 	return /^[ \t\r\n]*$/.test(text);
 }
+
+/** Whether `text` holds nothing but white space, line breaks and the byte order mark it may open with. */
+export function isBlankText(text: string): boolean {
+	return isBlank(text.startsWith("\ufeff") ? text.slice(1) : text);
+}

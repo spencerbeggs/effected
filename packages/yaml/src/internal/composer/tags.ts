@@ -5,6 +5,7 @@
 
 import type { CstNode } from "../cst.js";
 import type { RawDirective } from "../raw-document.js";
+import { trimWhite } from "../white-space.js";
 import type { ComposerState } from "./state.js";
 
 /**
@@ -54,9 +55,9 @@ export function resolveTagHandle(tag: string, state: ComposerState): string {
 }
 
 export function parseDirective(source: string): RawDirective | null {
-	const trimmed = source.trim();
+	const trimmed = trimWhite(source);
 	if (!trimmed.startsWith("%")) return null;
-	const parts = trimmed.slice(1).split(/\s+/);
+	const parts = trimmed.slice(1).split(/[ \t]+/);
 	const name = parts[0];
 	if (!name) return null;
 	// Strip trailing comments from parameters (e.g. `%FOO bar # comment`).

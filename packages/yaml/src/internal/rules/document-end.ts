@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import { YamlEdit } from "../edit.js";
 import type { Context, Rule } from "../lintRule.js";
 import { Diagnostic, Severity, StyleVote } from "../lintRule.js";
+import { isBlankText, trimWhite } from "../white-space.js";
 import type { YamlToken } from "../yamlToken.js";
 import { endsWithLineBreak } from "./util.js";
 
@@ -52,7 +53,7 @@ export const documentEnd: Rule = {
 		// The last non-trivia token decides: does the stream end with `...`?
 		const tail = tailToken(ctx);
 		const ended = tail?.kind === "document-end";
-		if (present && !ended && ctx.text.trim() !== "") {
+		if (present && !ended && !isBlankText(ctx.text)) {
 			return [
 				new Diagnostic({
 					rule: "document-end",
@@ -71,7 +72,7 @@ export const documentEnd: Rule = {
 		}
 		if (!present && tail !== undefined && tail.kind === "document-end") {
 			const lineText = ctx.lines[tail.line]?.text ?? "";
-			const alone = lineText.trim() === "...";
+			const alone = trimWhite(lineText) === "...";
 			// The fix removes the marker line whole: marker plus its terminator
 			// (two characters under CRLF, one under LF).
 			const terminator = ctx.text.startsWith("\r\n", tail.offset + tail.length) ? 2 : 1;
@@ -95,7 +96,7 @@ export const documentEnd: Rule = {
 	// Inference: a non-empty stream votes `present` — tailed by `...`
 	// or not; absence votes `false` (mirroring document-start).
 	infer: (ctx) => {
-		if (ctx.text.trim() === "") return [];
+		if (isBlankText(ctx.text)) return [];
 		const tail = tailToken(ctx);
 		if (tail === undefined) return [];
 		const ended = tail.kind === "document-end";
