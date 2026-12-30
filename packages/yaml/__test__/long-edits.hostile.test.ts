@@ -39,17 +39,28 @@ describe("a long run of changed lines", () => {
 		);
 	});
 
-	it("is formatted in linear time where a range cuts one of many lists", () => {
-		linear(
-			(text) => YamlFormat.formatToString(text, { offset: 0, length: text.length - 8 }),
-			(lines) => "k:\n    -   1\n    -   2\n".repeat(lines / 4).replaceAll(/k(?=:)/g, (_, at) => `k${at}`),
+	// Each edit the range has to leave out costs a format of the text when they are tried one by one, and at most 128 are
+	// tried. So these grow by the number of entries below that, and the entries are long.
+	const ENTRY = `[${"b, ".repeat(400)}b]`;
+	const linearInEntries = (below: string, build: (entries: number) => string): void => {
+		Growth.assertOrder(
+			(entries) => {
+				const text = `k:\n${build(entries)}${below}`;
+				const range = { offset: 0, length: text.length - below.length };
+				assert.notStrictEqual(YamlFormat.formatToString(text, range), text);
+				return () => YamlFormat.formatToString(text, range);
+			},
+			{ from: 12, order: 1 },
 		);
+	};
+
+	it("is formatted in linear time where a range cuts a list of long items", () => {
+		linearInEntries("    -   z\n", (entries) => `    -   ${ENTRY}\n`.repeat(entries));
 	});
 
-	it("is formatted in linear time where a range cuts a collection with a refused edit in each entry", () => {
-		linear(
-			(text) => YamlFormat.formatToString(text, { offset: 4, length: text.length - 4 }),
-			(lines) => `- [\n${" # c\n a,\n".repeat(lines / 4)} b]\n`,
+	it("is formatted in linear time where long entries of the range have to keep their column", () => {
+		linearInEntries("  # c\n", (entries) =>
+			Array.from({ length: entries }, (_, i) => `   a${i}:  ${ENTRY}\n`).join(""),
 		);
 	});
 
