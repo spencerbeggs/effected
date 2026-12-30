@@ -44,6 +44,7 @@ import {
 	createState,
 	hasMeta,
 	propertyProps,
+	refuseStrayCloser,
 	sameLine,
 	setAnchor,
 	setTag,
@@ -354,12 +355,7 @@ export function composeDocument(
 			if (child.type === "whitespace" && child.source === "---") sawDocStartMarker = true;
 			// Detect stray flow-closing brackets at document level
 			if (child.type === "whitespace" && (child.source === "]" || child.source === "}")) {
-				state.errors.push({
-					code: "MalformedFlowCollection",
-					message: `Unexpected flow indicator '${child.source}' at document level`,
-					offset: child.offset,
-					length: child.length,
-				});
+				refuseStrayCloser(child, state);
 			}
 			i++;
 			continue;

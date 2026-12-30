@@ -28,7 +28,7 @@ import {
 	resolveScalar,
 } from "./scalars.js";
 import type { ComposerState, NodeMeta } from "./state.js";
-import { enterNesting, exitNesting, hasMeta, propertyProps, setAnchor, setTag } from "./state.js";
+import { enterNesting, exitNesting, hasMeta, propertyProps, refuseStrayCloser, setAnchor, setTag } from "./state.js";
 
 const FLOW_CONTENT: ReadonlySet<CstNode["type"]> = new Set([
 	"flow-scalar",
@@ -59,6 +59,7 @@ function validateFlowSeparators(children: readonly CstNode[], state: ComposerSta
 		});
 	};
 
+	const strayCloser = children[0]?.source === "[" ? "}" : "]";
 	for (const child of children) {
 		if (child.type === "newline") continue;
 		if (child.type === "whitespace") {
@@ -71,6 +72,8 @@ function validateFlowSeparators(children: readonly CstNode[], state: ComposerSta
 					length: child.length,
 				});
 			}
+			// The parser ends a collection at its own closing bracket, so the other one closes nothing.
+			if (child.source === strayCloser) refuseStrayCloser(child, state);
 			if (child.source === ":") {
 				if (afterNode && afterColon) missingComma(child);
 				afterColon = true;

@@ -107,6 +107,16 @@ export function lineIndentColumn(text: string, offset: number): number {
 	return i - lineStart;
 }
 
+/** Report a `]` or a `}` that closes no collection. */
+export function refuseStrayCloser(closer: CstNode, state: ComposerState): void {
+	state.errors.push({
+		code: "MalformedFlowCollection",
+		message: `Unexpected flow indicator '${closer.source}': it closes no flow collection`,
+		offset: closer.offset,
+		length: closer.length,
+	});
+}
+
 // ---------------------------------------------------------------------------
 // Metadata for anchors/tags/comments attached to nodes
 // ---------------------------------------------------------------------------

@@ -568,3 +568,31 @@ describe("an alias of a node that holds aliases", () => {
 		);
 	});
 });
+
+describe("a bracket that closes nothing", () => {
+	it("is refused", () => {
+		refused([
+			"a: 1\n]\nb: 2\n",
+			"a: 1\n}\n",
+			"a: ]\n",
+			"a:\n  }\n",
+			"? ]\n: 1\n",
+			"a:\n  - ]\n",
+			"a:\n  - 1\n  ]\n",
+			"- a: 1\n  ]\n",
+			"[? }]\n",
+			"[}]\n",
+			"{]}\n",
+			"{: b\nc]}\n",
+			"[[1}]\n",
+			"a: [1}]\n",
+		]);
+	});
+
+	it("is text inside a plain scalar of a block", () => {
+		reads([
+			["a: 1 ]\n", { a: "1 ]" }],
+			["a: b\n  ]\n", { a: "b ]" }],
+		]);
+	});
+});

@@ -46,6 +46,7 @@ import {
 	lineCol,
 	lineIndentColumn,
 	propertyProps,
+	refuseStrayCloser,
 	sameLine,
 	setAnchor,
 	setTag,
@@ -426,6 +427,7 @@ export function flattenBlockMapChildren(
 				afterValueSep = true;
 				lastValueSepOffset = child.offset;
 			}
+			if (child.source === "]" || child.source === "}") refuseStrayCloser(child, state);
 			// Check for sequence entry on same line as value-sep (5U3A: `key: - a`).
 			// Only flag for implicit key mappings (has a key scalar on the same line
 			// before ":"), not explicit mappings (? key\n: - value) where this is valid.
