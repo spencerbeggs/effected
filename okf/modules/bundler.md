@@ -39,10 +39,10 @@ sources:
     title: "The link check"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-30T21:45:43Z
 x-okfit-integrity:
   generated:
-    body: cb4e8eed76e2c933
+    body: d9332279ded9f295
 ---
 
 # @effected/bundler
@@ -91,7 +91,7 @@ The bundler tells its caller what is happening and measures what a report shows,
 - **`ActionBuilderOptions.onProgress` receives `ActionProgress`.** `Planned` names the steps this run takes, of `validate`, `persist` and `check`: no `validate` with validation off, `check` in place of `persist` under a check, no `persist` when the build is copied nowhere. `StepStarted` and `StepDone { step, ok, detail? }` bracket each, and a `persist` step's `detail` is the directory it copied to. `Entries` names the entries once validation has passed, and each gets `EntryStarted` and `EntryDone { entry, ms, bytes, gzip, ok }`. An entry's `EntryDone` covers its bundle and its load check; the load check is not a step.
 - **An action's results carry what its report draws.** `BundleStats.gzip` is each bundle's gzip size, and `ActionBuildResult.persistedTo`, present only when `persisted`, is where the build was copied, relative to the package.
 - **A callback cannot end a build.** A failure or a defect in either `onProgress` is dropped.
-- **`BuildJournal` records sizes.** `record` takes each target group's `GroupSize` (`{ group, bytes, gzip }`) for the `build` line, `recordAction` appends an `action` line with each entry's, and `previous(package, kind)` answers the sizes of the last successful line of that kind, never failing. `layerAt(root)` creates the journal's directory and file, since an append refuses a missing file. `layerReadAt(root)` opens the journal as it is and creates neither: over it `previous` answers none while the journal is missing, and an append fails `JournalNotFound` (#1550). The engine calls all three, and opens a check's journal through `layerReadAt`; [the artifacts contract](../interfaces/build-artifacts.md#the-journals) states the lines.
+- **`BuildJournal` records sizes.** `record` takes each target group's `GroupSize` (`{ group, bytes, gzip }`) for the `build` line, `recordAction` appends an `action` line with each entry's, and `previous(package, kind)` answers the sizes of the last successful line of that kind, never failing. `layerAt(root)` creates the journal's directory and file, since an append refuses a missing file. `layerReadAt(root)` opens the journal as it is and creates neither: over it `previous` answers none while the journal is missing, and an append fails `JournalNotFoundError` (#1550). The engine calls all three, and opens a check's journal through `layerReadAt`; [the artifacts contract](../interfaces/build-artifacts.md#the-journals) states the lines.
 
 ## Failures and the build span
 

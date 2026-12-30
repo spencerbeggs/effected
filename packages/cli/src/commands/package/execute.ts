@@ -4,10 +4,12 @@
 
 import { CliRuntime } from "@effected/cli-kit";
 import type { BuildProgress, BuildRunDeps } from "@effected/engine/build";
+import type * as Journal from "@effected/jsonl/Journal";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import { fromPackage, initialPackage, reducePackage } from "../../render/from/package.js";
 import { directoryName } from "../../render/paths.js";
@@ -56,7 +58,8 @@ export const journalFailures = {
 	TerminalViolationError: infrastructure,
 	InvalidDataError: infrastructure,
 	UnserializableDataError: infrastructure,
-};
+	// Holds the table to the tags of a journal append, so a missing or misspelled one is reported here.
+} satisfies Record<Exclude<Journal.AppendError, PlatformError.PlatformError>["_tag"], typeof infrastructure>;
 
 // A run with no live frame says it is waiting on stderr, so that stdout stays one document under --format json.
 const announceWait = (event: BuildProgress): Effect.Effect<void> =>

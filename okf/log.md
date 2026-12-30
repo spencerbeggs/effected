@@ -36,6 +36,7 @@
 * Updated @effected/jsonl
 * Updated @effected/jsonl journal service
 * Updated @effected/jsonl read surfaces
+* Updated @effected/bundler
 
 ## 2026-12-29
 

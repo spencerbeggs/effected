@@ -26,6 +26,6 @@ exclude: ["*.md"]
 
 - Error messages are unchanged.
 - The tags reach you through every error channel that carries `Journal.AppendError`, `QueryError` or `ChangesError`, `BuildJournal` and `IssueJournal` of `@effected/bundler` and `BuildRun.run` of `@effected/engine` included.
-- A stale tag is not always a compile error. A `catchTags` key in an object that is spread into the handlers, a `_tag` comparison on a value typed `unknown`, a tag inside a regular expression, or a tag matched in a test's expected text compiles and never matches again.
+- A stale tag is not always a compile error. A `_tag` comparison on a value typed `unknown`, a tag inside a regular expression, or a tag matched in a test's expected text compiles and never matches again.
 - Read every hit and replace the old name, in strings, object keys and regular expressions as well as in code. Leave a name of your own that only happens to be spelled this way.
 - `InvalidData` is also a reason tag of Effect's `PlatformError`, which keeps its name. The last two patterns find only an `InvalidData:` key and a `catchTag` or `_tag` comparison: change one only where the error comes from `@effected/jsonl`. No pattern finds the jsonl tag written another way, such as in a list of tags or an expected string.
