@@ -1523,7 +1523,10 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		push(node: YamlNode): void {
 			let commentBefore = joinPending(pending);
 			const last = pending.at(-1);
-			const isBlankAbove = node.length > 0 && hasBlankLineAboveNode(state.text, node, last?.offset);
+			// The place of an empty item with no anchor and no tag is that of its `-`, which is looked at there.
+			const isWritten =
+				node.length > 0 || (node instanceof YamlScalar && (node.anchor !== undefined || node.tag !== undefined));
+			const isBlankAbove = isWritten && hasBlankLineAboveNode(state.text, node, last?.offset);
 			if (commentBefore !== undefined && last !== undefined) {
 				if (isBlankAbove || hasBlankLineBelow(state.text, last.offset)) commentBefore += "\n";
 			} else if (isBlankAbove && lastItemEnd >= 0 && isDividedFrom(state.text, lastItemNode, nodeStart(node))) {
@@ -1600,6 +1603,9 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 				sawEntry = true;
 				dashEnd = child.offset + 1;
 				pendingAtDash = pending.length;
+				if (pending.length === 0 && lastItemEnd >= 0 && isDividedFrom(state.text, lastItemNode, child.offset)) {
+					pendingSpace = true;
+				}
 				spaceAtDash = pendingSpace;
 				validateNoTabBeforeCollection(child, children, ci, state);
 			} else if (child.source.trim() !== "") {

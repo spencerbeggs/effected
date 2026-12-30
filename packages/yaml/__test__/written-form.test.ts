@@ -568,3 +568,22 @@ describe("a blank line below a comment is kept", () => {
 		assertFormats("- b\n# c\n\n-\n  # d\n  a\n", "- b\n# c\n\n# d\n- a\n");
 	});
 });
+
+describe("a blank line above a list item is kept", () => {
+	it("where the item has no value", () => {
+		assertFormats("- b\n\n-\n- d\n", "- b\n\n-\n- d\n");
+		assertFormats("k:\n  -\n\n  -\n\n  - !t\n", "k:\n-\n\n-\n\n- !t\n");
+		assertFormats("- b\n\n- # c\n- d\n", "- b\n\n- # c\n- d\n");
+		assertFormats("- b\n-\n\n  !t\n", "- b\n\n- !t\n");
+	});
+
+	it("where its value stands on a line below", () => {
+		assertFormats("- b\n\n-\n  a\n", "- b\n\n- a\n");
+		assertFormats("- b\n\n-\n  - x\n", "- b\n\n- - x\n");
+		assertFormats("- b\n\n-\n  # c\n  a\n", "- b\n\n# c\n- a\n");
+	});
+
+	it("but is a line of a block scalar that keeps its line breaks", () => {
+		assertFormats("- |+\n  a\n\n-\n", "- |+\n  a\n\n-\n");
+	});
+});
