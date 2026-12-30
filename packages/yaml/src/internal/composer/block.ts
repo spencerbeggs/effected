@@ -13,7 +13,6 @@ import { checkAnchorOnAlias, getAnchorName, makeAlias, registerAnchor } from "./
 import type { CommentFields, EscapedComment } from "./comments.js";
 import {
 	blankAboveIsKeepChompContent,
-	columnAt,
 	hasBlankLineAbove,
 	isAfterIndicatorOnly,
 	isOwnLineAt,
@@ -941,7 +940,7 @@ export function buildPairs(
 	};
 
 	const noteContentColumn = (offset: number): void => {
-		if (contentColumn < 0 && offset >= 0) contentColumn = columnAt(text, offset);
+		if (contentColumn < 0 && offset >= 0) contentColumn = lineCol(text, offset).column;
 	};
 
 	/** Join pending parts: `\n` between lines, an extra `\n` per embedded blank. */
@@ -1140,7 +1139,7 @@ export function buildPairs(
 	if (escaped !== undefined && contentColumn > 0) {
 		const kept: PendingComment[] = [];
 		for (const part of pending) {
-			if (part.offset >= 0 && columnAt(text, part.offset) < contentColumn) {
+			if (part.offset >= 0 && lineCol(text, part.offset).column < contentColumn) {
 				escaped.push({ text: part.text, offset: part.offset });
 			} else {
 				kept.push(part);
@@ -2026,7 +2025,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		if (seqIndent > 0) {
 			const kept: PendingSeqComment[] = [];
 			for (const part of pending) {
-				if (part.offset >= 0 && columnAt(state.text, part.offset) < seqIndent) {
+				if (part.offset >= 0 && lineCol(state.text, part.offset).column < seqIndent) {
 					state.escapedComments.push({ text: part.text, offset: part.offset });
 				} else {
 					kept.push(part);

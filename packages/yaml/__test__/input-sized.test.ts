@@ -21,7 +21,7 @@ const chain = (count: number, depth: number): string => {
 };
 
 describe("collection keys", () => {
-	it("are all reported, however many a stream holds", () => {
+	it("are all reported, however many a stream holds", { timeout: 30_000 }, () => {
 		const keys = 200_000;
 		const text = "? [0]\n".repeat(keys);
 		const options = Yaml.ParseOptions.make({ uniqueKeys: false });

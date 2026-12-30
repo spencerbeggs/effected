@@ -46,7 +46,7 @@
 import type { YamlNode } from "../node.js";
 import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "../node.js";
 import { isBlank } from "../white-space.js";
-import { getLineStarts, isBlankLine, lineAt, lineCol, sameLine } from "./state.js";
+import { getLineStarts, isBlankLine, lineAt, sameLine } from "./state.js";
 
 /** The comment field triple accepted by {@link withCommentFields}. */
 export interface CommentFields {
@@ -220,16 +220,6 @@ export function rawCommentText(source: string): string {
 /** Join two optional comment blocks with a newline. */
 export function joinComments(a: string | undefined, b: string): string {
 	return a === undefined ? b : `${a}\n${b}`;
-}
-
-/**
- * Zero-based column of `offset` within its line. A byte-order mark at the
- * line start occupies no column — the lexer's convention — so a
- * BOM-prefixed root mapping's content column is `0`, not `1`, and its
- * terminal own-line comment is not mistaken for one escaping a nested map.
- */
-export function columnAt(text: string, offset: number): number {
-	return lineCol(text, offset).column;
 }
 
 /**

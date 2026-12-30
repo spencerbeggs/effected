@@ -66,7 +66,7 @@ export function isBlankLine(text: string, line: number): boolean {
 
 /**
  * Zero-based line and column of `offset`. A byte-order mark at the line start
- * occupies no column, matching the lexer and `columnAt`, so a
+ * occupies no column, matching the lexer, so a
  * diagnostic's `character` behind a BOM equals the BOM-less document's.
  */
 export function lineCol(text: string, offset: number): { line: number; column: number } {
