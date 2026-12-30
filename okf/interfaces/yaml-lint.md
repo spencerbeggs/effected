@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlLint.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T10:21:54Z
+  at: 2026-12-30T11:41:29Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:11.119Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
-    body: ce216015965d2031
+    body: 97c7cf60f488cdaf
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -311,8 +311,8 @@ longer parses always differs.
 
 **When the fixes together change the composition, only the fixes
 responsible are withheld.** `settleEdits`
-(`src/internal/settle-edits.ts`, which a format of a range uses too) tries
-the whole set first. If that fails it halves the set and tries each half on top of what it has
+(`src/internal/settle-edits.ts`, which a format of a range uses for its
+entries too) tries the whole set first. If that fails it halves the set and tries each half on top of what it has
 already kept, down to single fixes. Every trial applies a subset of the
 original edits to the *original* text through `YamlEdit.applyAll`, so no
 offset is ever re-derived against edited text, and the set it keeps is

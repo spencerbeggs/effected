@@ -32,9 +32,10 @@ interface Entry {
  * bracket of a flow collection at the root, which its first entry holds; all of
  * it is the header. A mapping whose new order would put an alias above its
  * anchor, or change which anchor one stands for, keeps the order it has. So
- * does a tree nested deeper than the writer goes, which it refuses.
+ * does a mapping `sorts` refuses, and a tree nested deeper than the writer
+ * goes, which it refuses.
  */
-export function sortedByKey(root: YamlNode, above?: string): YamlNode {
+export function sortedByKey(root: YamlNode, above?: string, sorts?: (map: YamlMap) => boolean): YamlNode {
 	const all = referencesOf(root);
 	if (all === undefined) return root;
 	// The references in the order they are read again, which is the one `all` has, and in the order they are written.
@@ -59,7 +60,8 @@ export function sortedByKey(root: YamlNode, above?: string): YamlNode {
 		});
 		const ordered = [...entries].sort((a, b) => compare(sortKey(a.pair), sortKey(b.pair)));
 		const references = ordered.flatMap((entry) => entry.references);
-		if (!keepsReferences(references)) return new YamlMap({ ...node, items: entries.map(({ pair }) => pair) });
+		if (sorts?.(node) === false || !keepsReferences(references))
+			return new YamlMap({ ...node, items: entries.map(({ pair }) => pair) });
 		for (const [i, reference] of references.entries()) written[start + i] = reference;
 		return withItems(
 			node,

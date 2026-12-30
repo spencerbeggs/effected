@@ -1740,7 +1740,7 @@ export function stringifyDocument(doc: RawYamlDocument, options?: StringifyOptio
 		const tagMap = buildTagMap(doc.directives);
 		contents = normalizeNodeTags(contents, tagMap);
 	}
-	if (ctx.sortKeys && contents !== null) contents = sortedByKey(contents, headerAbove(doc));
+	if (ctx.sortKeys && contents !== null) contents = sortedByKey(contents, headerAbove(doc), options?.sorts);
 
 	if (contents === null) {
 		if (ctx.forceDefaultStyles) {

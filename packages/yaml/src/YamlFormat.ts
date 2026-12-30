@@ -81,12 +81,15 @@ import { EMPTY_DOCUMENT, composeAllDocuments, composeFirstDocumentCounted } from
 import { MAX_NESTING_DEPTH } from "./internal/composer/state.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
-import { computeEdits } from "./internal/diff.js";
+import type { RawEdit } from "./internal/diff.js";
+import { computeEdits, joinTouching } from "./internal/diff.js";
 import type { Path, Segment } from "./internal/edit.js";
 import { Range } from "./internal/edit.js";
 import type { ScalarStyle, YamlNode } from "./internal/node.js";
 import { YamlMap, YamlPair, YamlScalar, YamlSeq } from "./internal/node.js";
 import { describeUnrepresentable, isPlainObject, isValidDate } from "./internal/object-form.js";
+import type { ComposedText } from "./internal/range-edits.js";
+import { rangeEdits } from "./internal/range-edits.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import { requoteScalarText } from "./internal/requote.js";
 import { settleEdits } from "./internal/settle-edits.js";
@@ -326,22 +329,25 @@ function withSourceLineEnds(text: string, written: string): string {
 	return LineEnding.detect(text) === "\r\n" ? LineEnding.apply(written, "\r\n") : written;
 }
 
-function formatDocument(text: string, options: FormatOptions | undefined): string | undefined {
+/** The mappings to sort: all of them, unless given. */
+type SortFilter = (map: YamlMap) => boolean;
+
+function formatDocument(text: string, options: FormatOptions | undefined, sorts?: SortFilter): string | undefined {
 	// ONE composition serves both paths: the stream path receives the same
 	// documents and stream errors rather than composing the text a second
 	// time (behavior-neutral — each document keeps its single-document
 	// fields, `hasDocumentStart`/`hasDocumentEnd`/`hasDocumentStartTab`).
 	const { documents, streamErrors } = composeAllDocuments(text, {});
-	if (documents.length > 1) return formatStream(text, documents, streamErrors, options);
+	if (documents.length > 1) return formatStream(text, documents, streamErrors, options, sorts);
 	if (streamErrors.some((e) => isFatalCode(e.code))) return undefined;
 	const doc = documents[0] ?? EMPTY_DOCUMENT;
 	if (doc.errors.some((e) => isFatalCode(e.code))) return undefined;
 	if (doc.directives.length > 0) return undefined;
 
-	return stringifyDocument(
-		toOutputDocument(requoteDocument(doc, text, options), options?.preserveComments ?? true),
-		toStringifyInput(options),
-	);
+	return stringifyDocument(toOutputDocument(requoteDocument(doc, text, options), options?.preserveComments ?? true), {
+		...toStringifyInput(options),
+		sorts,
+	});
 }
 
 /**
@@ -368,13 +374,14 @@ function formatStream(
 	documents: ReadonlyArray<RawYamlDocument>,
 	streamErrors: ReadonlyArray<RawDiagnostic>,
 	options: FormatOptions | undefined,
+	sorts: SortFilter | undefined,
 ): string | undefined {
 	if (streamErrors.some((e) => isFatalCode(e.code))) return undefined;
 	if (documents.some((d) => d.errors.some((e) => isFatalCode(e.code)))) return undefined;
 	if (documents.some((d) => d.directives.length > 0)) return undefined;
 
 	const preserveComments = options?.preserveComments ?? true;
-	const base = toStringifyInput(options);
+	const base = { ...toStringifyInput(options), sorts };
 	const parts: Array<string> = [];
 	for (let i = 0; i < documents.length; i++) {
 		const doc = documents[i] as RawYamlDocument;
@@ -857,8 +864,8 @@ function tryRegionalScalarEdit(
  * literal `%TAG` inside a scalar is content and formats normally.
  *
  * @param text - The YAML source to format.
- * @param range - Optional sub-range; only edits fully within it are returned, and of those only the ones that leave
- *   the text reading as it does.
+ * @param range - Optional sub-range; only edits fully within it are returned, and none that needs an edit outside
+ *   of it: see the remarks.
  * @param options - Optional {@link YamlFormat.FormatOptions}.
  * @returns The edits that bring `text` to canonical shape; apply them with
  *   `YamlEdit.applyAll`. Empty when the input cannot be formatted faithfully.
@@ -869,9 +876,13 @@ function tryRegionalScalarEdit(
  * `{ offset, length }` object as well as a {@link YamlEdit.Range} instance, so
  * callers do not need `YamlEdit.Range.make(...)` for the common case.
  *
- * An edit within the range is left out where the text would read as another
- * value, or lose a comment, without an edit outside of it: a line that is
- * indented anew while the line above it is not.
+ * Every entry of a mapping or a list that stands whole within the range is
+ * formatted. A block collection the range cuts keeps its column, as the
+ * entries outside do not move, and its entries within the range are formatted
+ * at that column; with `sortKeys`, a mapping the range cuts keeps the order of
+ * its entries. Any other edit that would change the value or lose a comment
+ * without one outside the range is left out, as for a comment that moves out
+ * of it or a part of the lines of a block scalar.
  *
  * Formatting preserves an existing scalar's own quote style by default —
  * `quoteStyle` governs only quotes the stringifier introduces. The opt-in
@@ -893,19 +904,31 @@ export function format(text: string, range?: RangeLike, options?: FormatOptions)
 	const formatted = formatDocument(text, options);
 	if (formatted === undefined) return [];
 
-	const edits = computeEdits(text, withSourceBom(text, formatted)).map((edit) => YamlEdit.YamlEdit.make(edit));
-	const effectiveRange = resolveRange(range, options?.range);
-	if (effectiveRange === undefined) return edits;
-	const { offset: start, length } = effectiveRange;
-	const inRange = edits.filter((edit) => edit.offset >= start && edit.offset + edit.length <= start + length);
-	if (inRange.length === edits.length || inRange.length === 0) return inRange;
+	const edits = computeEdits(text, withSourceBom(text, formatted));
+	const within = resolveRange(range, options?.range);
+	if (within === undefined) return edits.map((edit) => YamlEdit.YamlEdit.make(edit));
+	const start = within.offset;
+	const end = start + within.length;
+	const inRange = edits.filter((edit) => edit.offset >= start && edit.offset + edit.length <= end);
+	if (inRange.length === edits.length) return inRange.map((edit) => YamlEdit.YamlEdit.make(edit));
 
-	// The edits belong to one text, and a part of them can write another one: a line indented without the line below it,
-	// or a comment taken from its place and not written at the new one. Such a text is formatted to something else.
-	const keeps = (tried: ReadonlyArray<YamlEdit.YamlEdit>): boolean =>
-		formatDocument(YamlEdit.applyAll(text, tried), options) === formatted;
-	return settleEdits(inRange, keeps).kept;
+	// A mapping the range cuts keeps the order of its entries.
+	const holds = (map: YamlMap): boolean =>
+		map.offset >= start && text.slice(map.offset, map.offset + map.length).trimEnd().length <= end - map.offset;
+	const aligned = options?.sortKeys === true ? (formatDocument(text, options, holds) ?? formatted) : formatted;
+	const groups = rangeEdits(composedText(text), composedText(withSourceBom(text, aligned)), { start, end });
+	// What the range cuts can need an edit outside it: a comment taken from its place and not written at the new one.
+	const applied = (tried: ReadonlyArray<ReadonlyArray<RawEdit>>): ReadonlyArray<YamlEdit.YamlEdit> =>
+		joinTouching(tried.flat()).map((edit) => YamlEdit.YamlEdit.make(edit));
+	const keeps = (tried: ReadonlyArray<ReadonlyArray<RawEdit>>): boolean =>
+		formatDocument(YamlEdit.applyAll(text, applied(tried)), options) === formatted;
+	return applied(settleEdits(groups, keeps).kept);
 }
+
+const composedText = (text: string): ComposedText => ({
+	text,
+	roots: composeAllDocuments(text, {}).documents.map(({ contents }) => contents),
+});
 
 /**
  * Format `text` and apply the resulting edits in one step
@@ -919,8 +942,8 @@ export function format(text: string, range?: RangeLike, options?: FormatOptions)
  * document re-emitted without the directive its tags depend on.
  *
  * @param text - The YAML source to format.
- * @param range - Optional sub-range; only edits fully within it are applied, and of those only the ones that leave
- *   the text reading as it does.
+ * @param range - Optional sub-range; only edits fully within it are applied, and none that needs an edit outside
+ *   of it.
  * @param options - Optional {@link YamlFormat.FormatOptions}.
  * @returns The formatted text, or `text` unchanged when it cannot be
  *   formatted faithfully.

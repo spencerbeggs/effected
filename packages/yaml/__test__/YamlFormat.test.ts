@@ -172,6 +172,55 @@ describe("YamlFormat", () => {
 			assert.strictEqual(YamlFormat.formatToString(text, { offset: 18, length: 7 }), "a:\n    - 1\n    - 2\nb: 1\n");
 		});
 
+		describe("of a text the range cuts", () => {
+			/** Formats the part of `marked` between `«` and `»`, and compares the text with `expected`. */
+			const assertPart = (marked: string, expected: string, options?: YamlFormat.FormatOptions): void => {
+				const offset = marked.indexOf("«");
+				const length = marked.indexOf("»") - offset - 1;
+				const text = marked.replace(/[«»]/g, "");
+				assert.strictEqual(YamlFormat.formatToString(text, { offset, length }, options), expected);
+			};
+
+			it("formats each of several lists the range holds, and leaves the one it cuts", () => {
+				const list = "    - 1\n    - 2\n";
+				assertPart(
+					`«k0:\n${list}k1:\n${list}k2:\n${list}k3:\n    - 1\n»    - 2\n`,
+					`k0:\n- 1\n- 2\nk1:\n- 1\n- 2\nk2:\n- 1\n- 2\nk3:\n${list}`,
+				);
+				assertPart(`k0:\n    - 1\n«    - 2\nk1:\n${list}k2:\n${list}»`, `k0:\n${list}k1:\n- 1\n- 2\nk2:\n- 1\n- 2\n`);
+			});
+
+			it("formats the entries within the range of a collection it cuts, at the column they have", () => {
+				assertPart(
+					"k:\n«    -   a:   1\n        b:\n            - x\n            -   y\n    -   2\n»    -   3\n",
+					"k:\n    - a: 1\n      b:\n      - x\n      - y\n    - 2\n    -   3\n",
+				);
+				assertPart(
+					"a:\n«    b: |\n         x\n          y\n»    c:   1\n",
+					"a:\n    b: |\n      x\n       y\n    c:   1\n",
+				);
+				assertPart("-   a:   1\n«    b:   2\n-   c:   3\n»", "-   a:   1\n    b: 2\n- c: 3\n");
+				assertPart("? -   a\n«  -   b\n: -   c\n»  -   d\n", "? -   a\n  - b\n: - c\n  -   d\n");
+			});
+
+			it("formats an entry with the comment and the blank lines above it", () => {
+				assertPart(
+					"k:\n    - 1\n«\n\n    #  c\n    -   2\n»    -   3\n",
+					"k:\n    - 1\n\n    #  c\n    - 2\n    -   3\n",
+				);
+				assertPart("«-   # c\n    a:   1\n»-   b:   2\n", "# c\n- a: 1\n-   b:   2\n");
+			});
+
+			it("formats the documents within the range", () => {
+				assertPart("---\na:   1\n«---\n-   x\n---\nb:   1\n»c:   1\n", "---\na:   1\n---\n- x\n---\nb: 1\nc:   1\n");
+			});
+
+			it("sorts a mapping the range holds, and keeps the order of one it cuts", () => {
+				const options = YamlFormat.FormatOptions.make({ sortKeys: true });
+				assertPart("«c:   1\nb:\n    z: 1\n    y:   2\n»a:   1\n", "c: 1\nb:\n  y: 2\n  z: 1\na:   1\n", options);
+			});
+		});
+
 		it("leaves out an edit that would lose a comment", () => {
 			for (const text of ["[  # c\n a\n]\n", "x\n  #  c\n...\n", "\n# c\n- 'q'"]) {
 				for (let offset = 0; offset <= text.length; offset++) {

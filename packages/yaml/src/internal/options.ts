@@ -3,7 +3,7 @@
 // `YamlFormat.FormatOptions`); the engine takes these plain records so it never
 // imports a public module. Defaults are applied where consumed (`?? default`).
 
-import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle } from "./node.js";
+import type { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle, YamlMap } from "./node.js";
 
 /** Parse options as consumed by the composer. All fields optional. */
 export interface ParseOptionsInput {
@@ -32,6 +32,8 @@ export interface StringifyOptionsInput {
 	readonly defaultCollectionStyle?: CollectionStyle | undefined;
 	/** Sort mapping keys alphabetically. Default `false`. */
 	readonly sortKeys?: boolean | undefined;
+	/** The mappings `sortKeys` is for: all of them, unless given. */
+	readonly sorts?: ((map: YamlMap) => boolean) | undefined;
 	/** Indent block sequences one level under a mapping key. Default `false`. */
 	readonly indentSequences?: boolean | undefined;
 	/**

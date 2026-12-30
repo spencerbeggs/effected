@@ -1,5 +1,5 @@
 // Which edits of a set a text can take and still read as it does: shared by the linter, which applies its fixes with it,
-// and by the formatter, which applies a part of its edits when a range is given.
+// and by the formatter, which writes the entries within a range with it.
 
 /**
  * The most trials one {@link settleEdits} call spends deciding which edits to
@@ -46,7 +46,7 @@ export const settleEdits = <E>(
 			trials++;
 			const block = edits.slice(from, to);
 			if (accepts([...kept, ...block])) {
-				kept.push(...block);
+				for (const edit of block) kept.push(edit); // A spread takes too few arguments for a long text.
 				verdicts.fill("applied", from, to);
 				return true;
 			}

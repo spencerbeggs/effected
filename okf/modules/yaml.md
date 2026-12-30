@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T10:26:15Z
+  at: 2026-12-30T11:41:29Z
 x-okfit-integrity:
   generated:
-    body: a046d8f3bd72ef05
+    body: a8f25c85aba3fca7
 ---
 
 # @effected/yaml
@@ -247,6 +247,13 @@ domain error."
 Pure and total: node navigation, value extraction, edit application, the
 formatting-edit computation, comment stripping and semantic equality. An
 `Effect<_, never>` wrapper over any of these is ceremony.
+
+A format of a range (`src/internal/range-edits.ts`) pairs the entries of the
+source with those of the formatted text, and writes each one the range holds.
+A block collection the range cuts keeps its column and, under `sortKeys`, the
+order of its entries, since moving either needs edits outside the range. The
+result is checked by formatting it: a group of edits after which the text
+formats to something else is dropped through `settleEdits`.
 
 Fallible, and therefore `Effect`: parsing, stringifying, modification and the
 schema decode path. Every one of these also has a synchronous `Result` twin

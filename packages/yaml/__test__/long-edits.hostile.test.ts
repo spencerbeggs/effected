@@ -39,6 +39,20 @@ describe("a long run of changed lines", () => {
 		);
 	});
 
+	it("is formatted in linear time where a range cuts one of many lists", () => {
+		linear(
+			(text) => YamlFormat.formatToString(text, { offset: 0, length: text.length - 8 }),
+			(lines) => "k:\n    -   1\n    -   2\n".repeat(lines / 4).replaceAll(/k(?=:)/g, (_, at) => `k${at}`),
+		);
+	});
+
+	it("is formatted in linear time where a range cuts a collection with a refused edit in each entry", () => {
+		linear(
+			(text) => YamlFormat.formatToString(text, { offset: 4, length: text.length - 4 }),
+			(lines) => `- [\n${" # c\n a,\n".repeat(lines / 4)} b]\n`,
+		);
+	});
+
 	it("is applied in linear time", () => {
 		Growth.assertOrder(
 			(count) => {
