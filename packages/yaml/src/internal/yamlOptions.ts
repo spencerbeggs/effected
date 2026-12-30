@@ -4,6 +4,7 @@
 
 import * as Schema from "effect/Schema";
 import { CollectionStyle, QuoteCompat, QuoteStyle, ScalarStyle } from "./node.js";
+import type { StringifyOptionsInput } from "./options.js";
 
 /**
  * Options controlling parse behavior. All fields are omissible; absent fields
@@ -166,3 +167,20 @@ export class StringifyOptions extends Schema.Class<StringifyOptions>("YamlString
 	finalNewline: Schema.optionalKey(Schema.Boolean),
 	forceDefaultStyles: Schema.optionalKey(Schema.Boolean),
 }) {}
+
+/** The engine's record of these options. A field of the class that is missing here does not compile. */
+export const toStringifyInput = (options?: StringifyOptions): StringifyOptionsInput =>
+	options === undefined
+		? {}
+		: ({
+				indent: options.indent,
+				lineWidth: options.lineWidth,
+				defaultScalarStyle: options.defaultScalarStyle,
+				defaultCollectionStyle: options.defaultCollectionStyle,
+				sortKeys: options.sortKeys,
+				indentSequences: options.indentSequences,
+				quoteStyle: options.quoteStyle,
+				quoteCompat: options.quoteCompat,
+				finalNewline: options.finalNewline,
+				forceDefaultStyles: options.forceDefaultStyles,
+			} satisfies Record<keyof StringifyOptions, unknown>);

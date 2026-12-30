@@ -105,7 +105,7 @@ import {
 import { isBlank } from "./internal/white-space.js";
 import { YamlDiagnostic, fromRaw, lazyLineIndex } from "./internal/yamlDiagnostic.js";
 import { stringifyDefectToError } from "./internal/yamlError.js";
-import { StringifyOptions } from "./internal/yamlOptions.js";
+import { StringifyOptions, toStringifyInput } from "./internal/yamlOptions.js";
 import * as YamlEdit from "./YamlEdit.js";
 
 /**
@@ -216,24 +216,6 @@ class ModifyFailure extends Error {
 		this.length = length;
 	}
 }
-
-// ── Internal: options bridging ──────────────────────────────────────────────
-
-const toStringifyInput = (options?: StringifyOptions) =>
-	options === undefined
-		? {}
-		: {
-				indent: options.indent,
-				lineWidth: options.lineWidth,
-				defaultScalarStyle: options.defaultScalarStyle,
-				defaultCollectionStyle: options.defaultCollectionStyle,
-				sortKeys: options.sortKeys,
-				indentSequences: options.indentSequences,
-				quoteStyle: options.quoteStyle,
-				quoteCompat: options.quoteCompat,
-				finalNewline: options.finalNewline,
-				forceDefaultStyles: options.forceDefaultStyles,
-			};
 
 /** Normalize a `format`-positional range and the options-bag fallback into one plain shape (or `undefined`). */
 function resolveRange(

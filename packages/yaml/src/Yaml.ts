@@ -39,7 +39,7 @@ import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
 import type { YamlNode } from "./internal/node.js";
 import { AliasExpansionBudgetExceeded, nodeToJsValue } from "./internal/node.js";
-import type { ParseOptionsInput, StringifyOptionsInput } from "./internal/options.js";
+import type { ParseOptionsInput } from "./internal/options.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import { stringifyValue } from "./internal/stringifier.js";
 import type { YamlDiagnostic } from "./internal/yamlDiagnostic.js";
@@ -47,6 +47,7 @@ import { fromRaw, lazyLineIndex } from "./internal/yamlDiagnostic.js";
 import type { YamlStringifyError } from "./internal/yamlError.js";
 import { YamlParseError, stringifyDefectToError } from "./internal/yamlError.js";
 import type { ParseOptions, StringifyOptions } from "./internal/yamlOptions.js";
+import { toStringifyInput } from "./internal/yamlOptions.js";
 
 export { YamlParseError, YamlStringifyError } from "./internal/yamlError.js";
 export { ParseOptions, StringifyOptions } from "./internal/yamlOptions.js";
@@ -63,22 +64,6 @@ const toParseInput = (options?: ParseOptions): ParseOptionsInput =>
 				strict: options.strict,
 				maxAliasCount: options.maxAliasCount,
 				uniqueKeys: options.uniqueKeys,
-			};
-
-const toStringifyInput = (options?: StringifyOptions): StringifyOptionsInput =>
-	options === undefined
-		? {}
-		: {
-				indent: options.indent,
-				lineWidth: options.lineWidth,
-				defaultScalarStyle: options.defaultScalarStyle,
-				defaultCollectionStyle: options.defaultCollectionStyle,
-				sortKeys: options.sortKeys,
-				indentSequences: options.indentSequences,
-				quoteStyle: options.quoteStyle,
-				quoteCompat: options.quoteCompat,
-				finalNewline: options.finalNewline,
-				forceDefaultStyles: options.forceDefaultStyles,
 			};
 
 const toDiagnostics = (text: string, records: ReadonlyArray<RawDiagnostic>): ReadonlyArray<YamlDiagnostic> => {

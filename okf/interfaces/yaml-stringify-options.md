@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlFormat.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:56:52Z
+  at: 2026-12-30T14:09:37Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:12.812Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 3d35d1f216c9919a
+    body: 5a9b25c25f937dec
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -154,8 +154,9 @@ type-conflict check. It threads through `requiresQuoting`'s existing single
 gate rather than a parallel check, so the two dialects' rules can never
 disagree about which characters win when both would quote.
 
-## The three stringify-input adapters are a maintenance hazard
+## One adapter maps the options onto the engine's record
 
-See [the adapters gotcha](../gotchas/yaml-three-stringify-adapters.md) for
-what a reader sees when one adapter is updated for a new option field and
-the others are not.
+`toStringifyInput` in `internal/yamlOptions.ts` forwards every field, and one
+that is missing there does not compile. See
+[the adapter gotcha](../gotchas/yaml-three-stringify-adapters.md) for a call
+that builds the record by hand.

@@ -15,6 +15,7 @@ import { YamlDiagnostic, fromRaw } from "./yamlDiagnostic.js";
 import type { YamlStringifyError } from "./yamlError.js";
 import { stringifyDefectToError } from "./yamlError.js";
 import type { StringifyOptions } from "./yamlOptions.js";
+import { toStringifyInput } from "./yamlOptions.js";
 
 /**
  * A YAML directive appearing before a document (e.g. `%YAML 1.2` or
@@ -169,22 +170,6 @@ export class YamlDocument extends Schema.Class<YamlDocument>("YamlDocument")({
 }
 
 // ── Raw-document bridging ───────────────────────────────────────────────────
-
-const toStringifyInput = (options?: StringifyOptions) =>
-	options === undefined
-		? {}
-		: {
-				indent: options.indent,
-				lineWidth: options.lineWidth,
-				defaultScalarStyle: options.defaultScalarStyle,
-				defaultCollectionStyle: options.defaultCollectionStyle,
-				sortKeys: options.sortKeys,
-				indentSequences: options.indentSequences,
-				quoteStyle: options.quoteStyle,
-				quoteCompat: options.quoteCompat,
-				finalNewline: options.finalNewline,
-				forceDefaultStyles: options.forceDefaultStyles,
-			};
 
 /**
  * Materialize a raw engine document into the public class — including

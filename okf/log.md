@@ -15,6 +15,8 @@
 * Updated toml
 * Updated Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and the fixes made beside it filled 125 upgrade-ledger entries
 * Updated jsonc
+* Updated @effected/yaml stringify options
+* Updated A new path into the stringifier that skips the shared adapter silently drops options
 
 ## 2026-12-29
 
