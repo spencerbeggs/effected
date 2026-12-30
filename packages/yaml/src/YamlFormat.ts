@@ -81,14 +81,13 @@ import { EMPTY_DOCUMENT, composeAllDocuments, composeFirstDocumentCounted } from
 import { MAX_NESTING_DEPTH } from "./internal/composer/state.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
 import { isFatalCode } from "./internal/diagnostics.js";
-import type { RawEdit } from "./internal/diff.js";
 import { computeEdits, joinTouching } from "./internal/diff.js";
 import type { Path, Segment } from "./internal/edit.js";
 import { Range } from "./internal/edit.js";
 import type { ScalarStyle, YamlNode } from "./internal/node.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq, aliasTargets, propertyName } from "./internal/node.js";
 import { describeUnrepresentable, isPlainObject, isValidDate } from "./internal/object-form.js";
-import type { ComposedText } from "./internal/range-edits.js";
+import type { ComposedText, EditGroup } from "./internal/range-edits.js";
 import { rangeEdits } from "./internal/range-edits.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import { requoteScalarText } from "./internal/requote.js";
@@ -941,9 +940,11 @@ function tryRegionalScalarEdit(
  * formatted. A block collection the range cuts keeps its column, as the
  * entries outside do not move, and its entries within the range are formatted
  * at that column; with `sortKeys`, a mapping the range cuts keeps the order of
- * its entries. Any other edit that would change the value or lose a comment
- * without one outside the range is left out, as for a comment that moves out
- * of it or a part of the lines of a block scalar.
+ * its entries. An entry that would take in a comment below the range if it
+ * moved keeps its column too, and what it holds is formatted there. Any other
+ * edit that would change the value or lose a comment without one outside the
+ * range is left out, as for a comment that moves out of it or a part of the
+ * lines of a block scalar.
  *
  * Formatting preserves an existing scalar's own quote style by default —
  * `quoteStyle` governs only quotes the stringifier introduces. The opt-in
@@ -977,14 +978,30 @@ export function format(text: string, range?: RangeLike, options?: FormatOptions)
 	const holds = (map: YamlMap): boolean =>
 		map.offset >= start && text.slice(map.offset, map.offset + map.length).trimEnd().length <= end - map.offset;
 	const aligned = options?.sortKeys === true ? (formatDocument(text, options, holds) ?? formatted) : formatted;
-	const groups = rangeEdits(composedText(text), composedText(withSourceBom(text, aligned)), { start, end });
+	const source = composedText(text);
+	const target = composedText(withSourceBom(text, aligned));
 	// What the range cuts can need an edit outside it: a comment taken from its place and not written at the new one.
-	const applied = (tried: ReadonlyArray<ReadonlyArray<RawEdit>>): ReadonlyArray<YamlEdit.YamlEdit> =>
-		joinTouching(tried.flat()).map((edit) => YamlEdit.YamlEdit.make(edit));
-	const keeps = (tried: ReadonlyArray<ReadonlyArray<RawEdit>>): boolean =>
+	const applied = (tried: ReadonlyArray<EditGroup>): ReadonlyArray<YamlEdit.YamlEdit> =>
+		joinTouching(tried.flatMap(({ edits }) => edits)).map((edit) => YamlEdit.YamlEdit.make(edit));
+	const keeps = (tried: ReadonlyArray<EditGroup>): boolean =>
 		formatDocument(YamlEdit.applyAll(text, applied(tried)), options) === formatted;
-	return applied(settleEdits(groups, keeps).kept);
+
+	// An entry can need one as well: moved to its column, it takes in a comment below the range. The entries it holds
+	// are formatted without it then.
+	const opened = new Set<number>();
+	for (let round = 1; ; round++) {
+		const groups = rangeEdits(source, target, { start, end }, opened);
+		const { kept, verdicts } = settleEdits(groups, keeps);
+		const refused = groups.flatMap(({ entry }, i) =>
+			entry !== undefined && verdicts[i] === "value-change" ? [entry] : [],
+		);
+		if (refused.length === 0 || round === MAX_OPENED) return applied(kept);
+		for (const entry of refused) opened.add(entry);
+	}
 }
+
+/** How many levels of entries, one within the other, `format` opens to write a part of them. It bounds the work. */
+const MAX_OPENED = 8;
 
 const composedText = (text: string): ComposedText => ({
 	text,

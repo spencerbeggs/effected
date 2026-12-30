@@ -211,6 +211,20 @@ describe("YamlFormat", () => {
 				assertPart("«-   # c\n    a:   1\n»-   b:   2\n", "# c\n- a: 1\n-   b:   2\n");
 			});
 
+			it("formats the entries around an empty key", () => {
+				assertPart("x:   1\nk:\n«  a:  1\n  ?\n»z:   1\n", "x:   1\nk:\n  a: 1\n  :\nz:   1\n");
+				assertPart("x:   1\nk:\n«# c\n  a:  1\n\n  ?»\n", "x:   1\nk:\n  # c\n  a: 1\n\n  :\n");
+			});
+
+			it("keeps the column of an entry that would take in a comment below the range", () => {
+				assertPart("«j:   1\nk:\n   a:  1\n   b:  2\n»  # c\n", "j: 1\nk:\n   a: 1\n   b: 2\n  # c\n");
+				assertPart(
+					"«k:\n      a:\n         -   1\n         -   2\n»   # c\n",
+					"k:\n      a:\n      - 1\n      - 2\n   # c\n",
+				);
+				assertPart("«-   -   a:  1\n»  # c\n", "-   - a: 1\n  # c\n");
+			});
+
 			it("formats the documents within the range", () => {
 				assertPart("---\na:   1\n«---\n-   x\n---\nb:   1\n»c:   1\n", "---\na:   1\n---\n- x\n---\nb: 1\nc:   1\n");
 			});

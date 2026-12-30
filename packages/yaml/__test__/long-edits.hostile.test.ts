@@ -53,6 +53,14 @@ describe("a long run of changed lines", () => {
 		);
 	});
 
+	it("is formatted in linear time where an entry of the range has to keep its column", () => {
+		const below = "  # c\n";
+		linear(
+			(text) => YamlFormat.formatToString(text, { offset: 0, length: text.length - below.length }),
+			(lines) => `k:\n${Array.from({ length: lines }, (_, i) => `   a${i}:  1\n`).join("")}${below}`,
+		);
+	});
+
 	it("is applied in linear time", () => {
 		Growth.assertOrder(
 			(count) => {

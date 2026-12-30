@@ -24,6 +24,13 @@ interface Both<A> {
 	readonly formatted: A;
 }
 
+/** Edits that belong together. */
+export interface EditGroup {
+	readonly edits: ReadonlyArray<RawEdit>;
+	/** Where the entry they write starts, when it holds entries that can be written without it. */
+	readonly entry?: number | undefined;
+}
+
 type BlockCollection = YamlMap | YamlSeq;
 
 /** Where a block collection starts, and where each of its entries ends. */
@@ -80,9 +87,10 @@ const nodeEnd = (text: string, node: YamlNode): number => {
 
 /** The end of the last line of an entry, which may be that of a `:` with nothing behind it. */
 const pairEnd = (text: string, { key, value }: YamlPair): number => {
-	const end = nodeEnd(text, key);
-	if (value !== null) return Math.max(end, nodeEnd(text, value));
 	const isImplicit = matchAt(/[ \t]*:/y, text, key.offset + key.length) !== undefined;
+	// An empty key ahead of its `:` has that line, though nothing stands before it.
+	const end = isImplicit ? lineEnd(text, key.offset + key.length) : nodeEnd(text, key);
+	if (value !== null) return Math.max(end, nodeEnd(text, value));
 	return isImplicit ? end : (matchAt(/(?:[ \t]*(?:#.*)?\n)*[ \t]*:.*\n?/y, text, end) ?? end);
 };
 
@@ -137,7 +145,8 @@ const shifted = (text: string, columns: number, startsLine: boolean): string => 
  * it, in groups that belong together: all edits of an entry the range holds,
  * and each edit alone of what it cuts. The two texts hold the same nodes in
  * the same order; where they do not, or a collection changes between block and
- * flow, that part is one piece.
+ * flow, that part is one piece. An entry that starts at one of `opened` is
+ * written as one the range cuts: it keeps its columns.
  *
  * The work is one pass over the text for each collection the range cuts.
  */
@@ -145,8 +154,9 @@ export const rangeEdits = (
 	source: ComposedText,
 	formatted: ComposedText,
 	range: Span,
-): ReadonlyArray<ReadonlyArray<RawEdit>> => {
-	const groups: Array<ReadonlyArray<RawEdit>> = [];
+	opened: ReadonlySet<number>,
+): ReadonlyArray<EditGroup> => {
+	const groups: Array<EditGroup> = [];
 	const misses = ({ start, end }: Span): boolean => end < range.start || start > range.end;
 
 	const editsOf = (at: Both<Span>, columns: number): ReadonlyArray<RawEdit> => {
@@ -163,8 +173,8 @@ export const rangeEdits = (
 	/** Take the edits of a part whole, or those within the range up to `limit`. */
 	const take = (edits: ReadonlyArray<RawEdit>, limit = Number.POSITIVE_INFINITY): void => {
 		if (edits.length === 0) return;
-		if (edits.every(isInside)) groups.push(edits);
-		else for (const edit of edits) if (isInside(edit) && edit.offset < limit) groups.push([edit]);
+		if (edits.every(isInside)) groups.push({ edits });
+		else for (const edit of edits) if (isInside(edit) && edit.offset < limit) groups.push({ edits: [edit] });
 	};
 	const takeSpan = (at: Both<Span>, columns: number): void => {
 		if (!misses(at.source)) take(editsOf(at, columns));
@@ -191,14 +201,17 @@ export const rangeEdits = (
 		const edits = editsOf(rest, columns);
 		// With a comment that moves from the entry to the line above it, neither edit reads without the other one.
 		const moves = hashes(source.text, rest.source) !== hashes(formatted.text, rest.formatted);
-		const isWhole = edits.every(isInside);
+		const holdsEntries = parts.some((part) => isBlockCollection(part.source));
+		const isWhole = edits.every(isInside) && !opened.has(body.source);
+		const start = holdsEntries ? body.source : undefined;
 		if (isWhole && moves && above.every(isInside)) {
-			take([...above, ...edits]);
+			groups.push({ edits: [...above, ...edits], entry: start });
 			return;
 		}
 		take(above);
-		if (isWhole && !moves) take(edits);
-		else if (parts.some((part) => isBlockCollection(part.source))) inside(rest, parts, columns, false);
+		if (isWhole && !moves) {
+			if (edits.length > 0) groups.push({ edits, entry: start });
+		} else if (holdsEntries) inside(rest, parts, columns, false);
 		else {
 			// The lines of a block scalar are indented alike, so a part of them cannot move.
 			const value = parts.at(-1)?.source;

@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T11:53:29Z
+  at: 2026-12-30T12:17:30Z
 x-okfit-integrity:
   generated:
-    body: a4205162e5d354f8
+    body: 4e4a0cda79612233
 ---
 
 # @effected/yaml
@@ -251,7 +251,9 @@ formatting-edit computation, comment stripping and semantic equality. An
 A format of a range (`src/internal/range-edits.ts`) pairs the entries of the
 source with those of the formatted text, and writes each one the range holds.
 A block collection the range cuts keeps its column and, under `sortKeys`, the
-order of its entries, since moving either needs edits outside the range. The
+order of its entries, since moving either needs edits outside the range.
+An entry whose edits are refused as a whole is opened and written like a cut
+one, up to eight levels deep. The
 result is checked by formatting it: a group of edits after which the text
 formats to something else is dropped through `settleEdits`.
 
