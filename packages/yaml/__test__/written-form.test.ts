@@ -312,6 +312,11 @@ describe("comments that stand below one another", () => {
 	it("keep their order behind an empty key and its empty value", () => {
 		assertFormats("? { # a\n}\n: # b\n?", "{}: # a\n# b\n:\n");
 		assertFormats("? [ # a\n []] # b\n:\n?", "? [\n    # a\n    []\n  ]\n: # b\n:\n");
+		assertFormats("? [! # a\n] # b\n# c\n:\n?", "? [\n    ! # a\n  ]\n: # b\n# c\n:\n");
+	});
+
+	it("keep their place behind a key with a blank line between its brackets", () => {
+		assertFormats("? [1,\n\n a]\n: # c\n 4", "? [\n    1,\n\n    a\n  ] # c\n: 4\n");
 	});
 });
 

@@ -880,12 +880,13 @@ function partitionByColumn<T extends EscapedComment>(
 
 /**
  * True for a flow collection that the writer spreads over several lines,
- * because a comment stands inside it. Any other one takes a single line,
- * whatever it takes in the source.
+ * because a comment or a blank line stands inside it. Any other one takes a
+ * single line, whatever it takes in the source.
  */
 function isWrittenOnLines(node: YamlNode): boolean {
 	if (!(node instanceof YamlMap || node instanceof YamlSeq) || node.style !== "flow") return false;
-	return node.comment !== undefined || holdsComment(node);
+	if (node.comment !== undefined || holdsComment(node)) return true;
+	return node.items.some((item) => (item instanceof YamlPair ? item.key : item).spaceBefore === true);
 }
 
 /**

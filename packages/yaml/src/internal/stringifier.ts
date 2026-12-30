@@ -1293,7 +1293,7 @@ function pushExplicitValue(
 	depth: number,
 	pad: string,
 ): void {
-	if (value === null) {
+	if (value === null || writesNothing(value, ctx, depth + 1)) {
 		lines.push(":");
 		appendBehind(lines, lines.length - 1, behindColon);
 		return;
