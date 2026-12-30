@@ -434,6 +434,29 @@ describe("behind the end of a document", () => {
 	});
 });
 
+describe("an entry behind a question mark with no key", () => {
+	it("has no block collection on the line of its own key", () => {
+		refused([
+			"?\na: -\n",
+			"?\na: - b\n",
+			"?\nb: b: 1\n",
+			"? a\nb: - c\n",
+			"- ?\n  a: - b\n",
+			"- ?\n  a: b: 1\n",
+			"? a\n? b\nc: d: 1\n",
+		]);
+		reads([
+			["?\na: b\n", { "": null, a: "b" }],
+			["?\na:\n- b\n", { "": null, a: ["b"] }],
+			["?\na:\n  b: 1\n", { "": null, a: { b: 1 } }],
+			["? a\nb:\n- c\n", { a: null, b: ["c"] }],
+			["? a\n: - c\n", { a: ["c"] }],
+			["? a\n: b: 1\n", { a: { b: 1 } }],
+			["- ?\n  a:\n  - b\n", [{ "": null, a: ["b"] }]],
+		]);
+	});
+});
+
 describe("the value of a question mark entry whose key is a block scalar", () => {
 	it("opens a mapping with a question mark on the line of the colon", () => {
 		reads([

@@ -522,7 +522,7 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 			}
 			// After ":", consume the value. Pass explicitKey context so
 			// parseBlockValue knows whether inline sequences are valid.
-			appendAll(children, parseBlockValue(state, indent, sawExplicitKey));
+			appendAll(children, parseBlockValue(state, indent, isExplicitValue));
 			sawExplicitKey = false;
 			continue;
 		}
