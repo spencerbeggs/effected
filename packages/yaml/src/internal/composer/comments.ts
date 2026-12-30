@@ -57,17 +57,6 @@ export interface CommentFields {
 	spaceBefore?: boolean;
 }
 
-/**
- * True when the source text between `start` (exclusive of its line) and `end`
- * contains at least one blank line (a newline followed, after optional
- * horizontal whitespace, by another newline).
- */
-export function hasBlankLineBetween(text: string, start: number, end: number): boolean {
-	if (start < 0) return false;
-	const gap = text.slice(Math.max(0, start), Math.max(0, end));
-	return /\n[ \t\r]*\n/.test(gap);
-}
-
 /** True when there is no line break between `start` and `end` in `text`. */
 export function sameLineSpan(text: string, start: number, end: number): boolean {
 	return start >= 0 && sameLine(text, start, end);

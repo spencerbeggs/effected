@@ -95,19 +95,6 @@ export function hasNonWhitespaceBeforeOnLine(text: string, offset: number): bool
 }
 
 /**
- * Returns the column of the first non-whitespace character on the line
- * containing the given offset. Used to compute the "effective" indent of a
- * line when properties (tag/anchor) precede the actual content scalar —
- * the indent is the leftmost column on the line, not the scalar's column.
- */
-export function lineIndentColumn(text: string, offset: number): number {
-	const lineStart = getLineStarts(text)[lineAt(text, offset)] as number;
-	let i = lineStart;
-	while (i < text.length && (text[i] === " " || text[i] === "\t")) i++;
-	return i - lineStart;
-}
-
-/**
  * How far the text at `offset` is indented: its column, or on a line it opens
  * the spaces in front of it. A tab separates and never indents (YAML 1.2.2
  * production 63), so `a:` with a tab in front of the value below it holds no
