@@ -349,11 +349,31 @@ describe("sorted keys", () => {
 	};
 
 	it("leave an alias below its anchor", () => {
-		for (const text of ["r: &x\na: *x\n", "&k b: 1\na: *k\n", "b: &x 1\na: &x 2\nc: *x\n", "z: &x 1\na:\n  q: *x\n"]) {
+		for (const text of [
+			"r: &x\na: *x\n",
+			"&k b: 1\na: *k\n",
+			"b: &x 1\na: &x 2\nc: *x\n",
+			"z: &x 1\na:\n  q: *x\n",
+			"- b: &x 1\n  a: &x 2\n- *x\n",
+		]) {
 			assertSorts(text, text);
 		}
 		assertSorts("z: &x 1\na:\n  c: 1\n  b: *x\n", "z: &x 1\na:\n  b: *x\n  c: 1\n");
 		assertSorts("a: &x 1\nc: *x\nb: *x\n", "a: &x 1\nb: *x\nc: *x\n");
+	});
+
+	it("move an anchor that no alias would lose", () => {
+		assertSorts("b: &x 1\na: &x 2\n", "a: &x 2\nb: &x 1\n");
+		assertSorts("b:\n  v: &x 1\n  w: *x\na:\n  v: &x 2\n  w: *x\n", "a:\n  v: &x 2\n  w: *x\nb:\n  v: &x 1\n  w: *x\n");
+		assertSorts("- b: &x 1\n  a: &x 2\n- &x 3\n- *x\n", "- a: &x 2\n  b: &x 1\n- &x 3\n- *x\n");
+		assertSorts("- &x 0\n- b: 1\n  a: *x\n", "- &x 0\n- a: *x\n  b: 1\n");
+		// The inner mapping is sorted where the outer one cannot be.
+		assertSorts("r: &x 0\nq:\n  b: &x 1\n  a: 2\np: *x\n", "r: &x 0\nq:\n  a: 2\n  b: &x 1\np: *x\n");
+	});
+
+	it("keep the order of two keys that are one string", () => {
+		assertSorts(": 1\n? ''\n: 2\n", ": 1\n'': 2\n");
+		assertSorts("b: 0\n1: 1\n'1': 2\n", "1: 1\n'1': 2\nb: 0\n");
 	});
 
 	it("add no blank line to a text that keeps its line breaks", () => {

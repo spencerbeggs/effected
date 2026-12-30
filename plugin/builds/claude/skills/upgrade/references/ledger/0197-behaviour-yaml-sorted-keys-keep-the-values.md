@@ -19,7 +19,8 @@ detect: ["(from|import\\()[[:space:]]*[\"']@effected/(yaml|config-file/yaml|mark
 exclude: ["*.md"]
 ---
 
-- With `sortKeys`, `YamlFormat.format` and `YamlDocument.stringify` give a text that reads back. A mapping whose sorted order would put an alias above its anchor, or change which anchor an alias stands for, keeps the order it has: `r: &x` above `a: *x` used to become `a: *x` above `r: &x`, which no parser reads. The other mappings of the text are sorted.
+- With `sortKeys`, `YamlFormat.format` and `YamlDocument.stringify` give a text that reads back as what it was. A mapping whose sorted order would put an alias above its anchor, or change which anchor an alias of the document stands for, keeps the order it has: `r: &x` above `a: *x` used to become `a: *x` above `r: &x`, which no parser reads. Every other mapping of the text is sorted, one with an anchor name used twice included.
 - A `|+` or `>+` scalar that becomes the last entry keeps its string. A blank line above the comment below it used to become a line break of the string.
 - The entry that comes first has no blank line above it, unless the first entry of the source has one. The text gained an empty first line, which the next run dropped.
+- A key with no text is sorted as the empty string, which it is on the object that `Yaml.parse` returns. It stood where `null` would.
 - The search finds the code that uses the package. Update a snapshot of sorted output. If a mapping with an alias must be sorted, move the anchor to the entry that comes first.
