@@ -64,3 +64,33 @@ describe("a document that holds nothing but an anchor or a tag", () => {
 		assertFormats("--- ! &x\n# c\nd", "--- &x !\n# c\nd\n");
 	});
 });
+
+describe("the comment below the last entry of a nested collection", () => {
+	it("is written there alone", () => {
+		assertFormats("- - a # m\n  - b\n  # tail\n- c\n", "- - a # m\n  - b\n  # tail\n- c\n");
+		assertFormats("- a: 1 # m\n  # tail\n- c\n", "- a: 1 # m\n  # tail\n- c\n");
+		assertFormats("- &x\n  - a\n  # tail\n- c\n", "- &x\n  - a\n  # tail\n- c\n");
+		assertFormats("- - - a\n    # t\n  # u\n- b\n", "- - - a\n    # t\n    # u\n- b\n");
+	});
+
+	it("is written there alone behind a question mark", () => {
+		assertFormats("? - 1\n  # c\n", "? - 1\n  # c\n:\n");
+		assertFormats("? - 1\n: # c\n", "? - 1\n  # c\n:\n");
+		assertFormats("? a: 1\n  # c\n: v\n", "? a: 1\n  # c\n: v\n");
+	});
+});
+
+describe("two comments for one line", () => {
+	it("are written one below the other", () => {
+		assertFormats("? a # b\n# c\n: v # d\n", "a: v # b\n# c\n# d\n");
+		assertFormats("- ? a # b\n  # c\n- d\n", "- a: # b\n  # c\n- d\n");
+	});
+});
+
+describe("an entry with a collection as its key and no value", () => {
+	it("ends in a colon with no space behind it", () => {
+		assertFormats("? [a]\n:\n? b\n", "? [a]\n:\nb:\n");
+		assertFormats("? - 1\n:\n? b\n", "? - 1\n:\nb:\n");
+		assertFormats("? - 1\n? b\n", "? - 1\n:\nb:\n");
+	});
+});

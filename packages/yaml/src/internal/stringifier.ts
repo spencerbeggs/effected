@@ -1202,64 +1202,6 @@ function commentBlockLines(comment: string): string[] {
 }
 
 /**
- * Splice a trailing comment onto the FIRST line of an already-rendered node —
- * for a block scalar, the header line, which is the one line of the scalar
- * that legally carries a `#` comment.
- */
-function withHeaderComment(rendered: string, comment: string): string {
-	const nl = rendered.indexOf("\n");
-	return nl === -1
-		? `${rendered}${renderTrailingComment(comment)}`
-		: `${rendered.slice(0, nl)}${renderTrailingComment(comment)}${rendered.slice(nl)}`;
-}
-
-/**
- * The leading comment block of a mapping entry. Under the node-level comment
- * model it lives on the entry's KEY node, not on the pair.
- */
-function pairLeading(pair: YamlPair): string | undefined {
-	return pair.key.commentBefore;
-}
-
-/**
- * The trailing comment of a mapping entry: it belongs to whichever node owns
- * the entry's last line — the value when there is one, otherwise the key. For
- * a block-scalar value that line is the HEADER line, which is why a block
- * scalar's header comment needs no separate concept.
- */
-function pairTrailing(pair: YamlPair): string | undefined {
-	return (pair.value ?? pair.key).comment;
-}
-
-/** True when a blank line preceded the entry (recorded on its KEY node). */
-function pairSpaceBefore(pair: YamlPair): boolean | undefined {
-	return pair.key.spaceBefore;
-}
-
-/**
- * The trailing comment to place on an entry's own line, given how its value
- * actually rendered.
- *
- * A collection's `comment` field carries its TERMINAL comment run — the
- * own-line comments after its last entry — and the collection emits those
- * itself, after that last entry. Only when the collection renders on a single
- * line (inline flow, `a: {b: 1} # t`) is its `comment` the entry's trailing
- * comment. Reading it unconditionally emits the same comment twice: once on
- * the entry's line and again as the terminal run.
- */
-function entryTrailing(pair: YamlPair, ctx: StringifyContext): string | undefined {
-	// The KEY carries a trailing comment only when the value renders below it,
-	// so the key owns its line and the comment stays where it was written
-	// (`push: # only main`). A comment on its own line above the value is that
-	// value's `commentBefore` and keeps its own line — the two source shapes
-	// are different bytes and stay that way.
-	if (pair.key.comment !== undefined) return pair.key.comment;
-	const owner = pair.value ?? pair.key;
-	if (owner.comment === undefined || rendersAcrossLines(owner, ctx)) return undefined;
-	return owner.comment;
-}
-
-/**
  * True when `node` renders across more than one line, so its own `comment` is
  * a terminal run rather than something that can sit on the entry's line.
  */
@@ -1272,9 +1214,7 @@ function rendersAcrossLines(node: YamlNode, ctx: StringifyContext): boolean {
 	// entry per line (`flowCollectionLines`): a `#` between the brackets would
 	// swallow the closing one. The collection's OWN comment is not such a case:
 	// it renders after the closing bracket, so it neither swallows anything nor
-	// forces the layout, and `a: {b: 1} # t` stays on one line. Canonical mode
-	// emits no comments at all.
-	if (ctx.forceDefaultStyles) return false;
+	// forces the layout, and `a: {b: 1} # t` stays on one line.
 	return (
 		holdsComment(node) || node.items.some((item) => (item instanceof YamlPair ? item.key : item).spaceBefore === true)
 	);
@@ -1282,114 +1222,138 @@ function rendersAcrossLines(node: YamlNode, ctx: StringifyContext): boolean {
 
 /** True when a comment is written between the brackets of the flow collection `node`, at any depth. */
 function holdsComment(node: YamlNode): boolean {
+	const commented = (inner: YamlNode): boolean =>
+		inner.commentBefore !== undefined || inner.comment !== undefined || holdsComment(inner);
 	if (node instanceof YamlMap) {
-		return node.items.some(
-			(pair) =>
-				pairLeading(pair) !== undefined ||
-				pairTrailing(pair) !== undefined ||
-				holdsComment(pair.key) ||
-				(pair.value !== null && holdsComment(pair.value)),
-		);
+		return node.items.some((pair) => commented(pair.key) || (pair.value !== null && commented(pair.value)));
 	}
-	return (
-		node instanceof YamlSeq &&
-		node.items.some((item) => item.commentBefore !== undefined || item.comment !== undefined || holdsComment(item))
-	);
-}
-
-/** Render a trailing comment for appending after content on the same line. */
-function renderTrailingComment(comment: string): string {
-	const flat = comment.split("\n").map(unescapeCommentLine).join(" ");
-	return ` #${flat}`;
+	return node instanceof YamlSeq && node.items.some(commented);
 }
 
 /**
- * Emits the `: value` line(s) of an explicit-key block-mapping entry, in
- * compact notation where the value admits it (first line on the colon line,
- * continuation lines indented to align). Shared by the complex-key branch and
- * the implicit-key length spill; `indentSequences` deliberately does not reach
- * this branch (sequence values always align compactly under `: `).
- *
- * Returns the `lines` index that can safely carry the pair's trailing
- * comment (the line where an inline value ends), or `-1` when no line is
- * safe (a compact block collection or a block-scalar header).
+ * The comment that whatever holds `node` writes behind it. A collection that takes several lines writes its own below
+ * its last entry, so there is none left for its holder: every comment is written once.
  */
-function pushExplicitKeyValueLines(
+function commentBehind(node: YamlNode, ctx: StringifyContext): string | undefined {
+	return ctx.forceDefaultStyles || rendersAcrossLines(node, ctx) ? undefined : node.comment;
+}
+
+/** Write a comment block below `lines`, behind `pad`. */
+function pushComment(lines: string[], comment: string | undefined, pad = ""): void {
+	if (comment === undefined) return;
+	for (const line of commentBlockLines(comment)) lines.push(padded(pad, line));
+}
+
+/**
+ * Write `comment` behind `lines[idx]`. A line has room for one, so of a comment of several lines the first goes there
+ * and the others below everything written so far, behind `pad`.
+ */
+function appendBehind(lines: string[], idx: number, comment: string | undefined, pad = ""): void {
+	if (comment === undefined) return;
+	const [first, ...others] = comment.replace(/^\n+/, "").split("\n");
+	lines[idx] = `${lines[idx]} #${unescapeCommentLine(first)}`;
+	if (others.length > 0) pushComment(lines, others.join("\n"), pad);
+}
+
+/**
+ * Write `nodeLines`, the lines of `node`, below `lines`: the first behind `opening`, the further ones behind `pad`, and
+ * `behind` as the comment of the line it ends on. The further lines of a block scalar and of a quoted one hold their
+ * own indentation, and a pad would be a part of the text; and the one line of a block scalar that takes a comment is
+ * its header.
+ */
+function pushNode(
 	lines: string[],
-	valNode: YamlNode | null,
+	opening: string,
+	node: YamlNode,
+	nodeLines: ReadonlyArray<string>,
+	pad: string,
+	behind: string | undefined,
+): void {
+	const from = lines.length;
+	const text = textKind(node, nodeLines);
+	// A collection may open with a comment of its first entry. On the line of an indicator it would belong to the
+	// collection as a whole.
+	const openedAbove = opensWithComment(nodeLines);
+	if (openedAbove && opening.trim() !== "") lines.push(opening.trimEnd());
+	for (const [i, line] of nodeLines.entries()) {
+		if (i === 0 && !openedAbove) lines.push(line === "" ? opening.trimEnd() : `${opening}${line}`);
+		else lines.push(text === undefined ? padded(pad, line) : line);
+	}
+	appendBehind(lines, text === "block" ? from : lines.length - 1, behind);
+}
+
+/**
+ * Write `nodeLines` on lines of their own below `head`, all behind `pad`: `headComment` behind the head, `leading`
+ * between the two, and `behind` as the comment of the node.
+ */
+function pushNodeBelow(
+	lines: string[],
+	head: string,
+	headComment: string | undefined,
+	leading: string | undefined,
+	node: YamlNode,
+	nodeLines: ReadonlyArray<string>,
+	pad: string,
+	behind: string | undefined,
+): void {
+	lines.push(head);
+	appendBehind(lines, lines.length - 1, headComment, pad);
+	pushComment(lines, leading, pad);
+	if (nodeLines.length === 1 && nodeLines[0] === "") pushComment(lines, behind, pad);
+	else pushNode(lines, pad, node, nodeLines, pad, behind);
+}
+
+/** True when the first of `nodeLines` holds a comment, or nothing in front of more lines. */
+function opensWithComment(nodeLines: ReadonlyArray<string>): boolean {
+	return nodeLines[0].startsWith("#") || (nodeLines[0] === "" && nodeLines.length > 1);
+}
+
+/** Whether `nodeLines` write `node` as a block scalar, as a quoted one, or as neither. */
+function textKind(node: YamlNode, nodeLines: ReadonlyArray<string>): "block" | "quoted" | undefined {
+	if (!(node instanceof YamlScalar)) return undefined;
+	const first = stripScalarMetadataPrefix(nodeLines[0])[0];
+	return first === "|" || first === ">" ? "block" : first === "'" || first === '"' ? "quoted" : undefined;
+}
+
+/** True for a collection with entries that is written in block style. */
+function isBlockWritten(node: YamlNode, ctx: StringifyContext): node is YamlMap | YamlSeq {
+	return (
+		(node instanceof YamlMap || node instanceof YamlSeq) &&
+		node.items.length > 0 &&
+		collectionStyle(node, ctx) === "block"
+	);
+}
+
+/**
+ * Write the `: value` of an entry with a `?`, in compact notation where the value admits it: the first line on that of
+ * the colon, and the further ones aligned with it, two columns in (structural, never `ctx.indent`). `indentSequences`
+ * does not reach here: a list always aligns behind the `: `. With no value the comment of the key, `keyBehind`, stands
+ * behind the colon.
+ */
+function pushExplicitValue(
+	lines: string[],
+	value: YamlNode | null,
+	keyBehind: string | undefined,
 	ctx: StringifyContext,
 	depth: number,
 	pad: string,
-): number {
-	if (!valNode) {
+): void {
+	if (value === null) {
 		lines.push(":");
-		return lines.length - 1;
+		appendBehind(lines, lines.length - 1, keyBehind);
+		return;
 	}
-	const valLines = stringifyNodeLines(valNode, ctx, depth + 1);
-	// The value node's OWN leading comment needs a line of its own above
-	// the value, which none of the compact spellings below can give it — take
-	// the non-compact `:` form so the comment block sits at the value's indent.
-	// Every sibling branch of the block-mapping stringifier already does this;
-	// the explicit-key branch dropped the comment instead. Aliases are included:
-	// they carry the comment triple like every other node class.
-	const valueLeading = !ctx.forceDefaultStyles ? valNode.commentBefore : undefined;
-	if (valueLeading !== undefined) {
-		const colonIdx = lines.length;
-		lines.push(":");
-		for (const cl of commentBlockLines(valueLeading)) lines.push(padded(pad, cl));
-		for (const vl of valLines) lines.push(padded(pad, vl));
-		return colonIdx;
-	}
-	if (valLines.length === 1) {
-		lines.push(`: ${valLines[0]}`);
-		return lines.length - 1;
-	}
-	const first = valLines[0];
-	// Detect block scalar headers and multi-line quoted scalars,
-	// either bare or after an optional `&anchor` / `!tag` prefix.
-	const firstStripped = stripScalarMetadataPrefix(first);
-	const isBlockScalarHeader = firstStripped.startsWith("|") || firstStripped.startsWith(">");
-	const valIsScalar = valNode instanceof YamlScalar;
-	const isInlineQuoted = valIsScalar && (firstStripped.startsWith("'") || firstStripped.startsWith('"'));
-	if (isBlockScalarHeader || isInlineQuoted) {
-		const headerIdx = lines.length;
-		lines.push(`: ${first}`);
-		for (let v = 1; v < valLines.length; v++) {
-			lines.push(valLines[v]);
-		}
-		// A block scalar's header line, or a multi-line quoted scalar's closing
-		// line, is where this entry's trailing comment belongs — the caller owns
-		// placing it, exactly as for every other value shape.
-		return isBlockScalarHeader ? headerIdx : lines.length - 1;
-	}
-	if (first.startsWith("-")) {
-		// Block sequence value — compact notation: first item on the colon
-		// line, remaining items padded two columns to align with it
-		// (structural, never ctx.indent).
-		lines.push(`: ${first}`);
-		for (let v = 1; v < valLines.length; v++) {
-			lines.push(padded(COMPACT_PAD, valLines[v]));
-		}
-		return -1;
-	}
-	const valIsBlockMap =
-		valNode instanceof YamlMap && valNode.items.length > 0 && collectionStyle(valNode, ctx) === "block";
-	if (valIsBlockMap) {
-		// Block mapping value — compact notation: first pair on the colon
-		// line, remaining pairs padded two columns to align with it
-		// (structural, never ctx.indent).
-		lines.push(`: ${first}`);
-		for (let v = 1; v < valLines.length; v++) {
-			lines.push(padded(COMPACT_PAD, valLines[v]));
-		}
-		return -1;
-	}
-	const colonIdx = lines.length;
-	lines.push(":");
-	for (const vl of valLines) {
-		lines.push(padded(pad, vl));
-	}
-	return colonIdx;
+	const valueLines = stringifyNodeLines(value, ctx, depth + 1);
+	const leading = ctx.forceDefaultStyles ? undefined : value.commentBefore;
+	const behind = commentBehind(value, ctx);
+	const hasProps = !(value instanceof YamlAlias) && (value.tag !== undefined || value.anchor !== undefined);
+	const compact =
+		valueLines.length === 1 ||
+		textKind(value, valueLines) !== undefined ||
+		(isBlockWritten(value, ctx) && !(value instanceof YamlSeq && hasProps) && !opensWithComment(valueLines));
+	// A comment above the value takes a line of its own, which no compact spelling has.
+	if (compact && leading === undefined) pushNode(lines, ": ", value, valueLines, COMPACT_PAD, behind);
+	else pushNodeBelow(lines, ":", undefined, leading, value, valueLines, pad, behind);
 }
 
 /**
@@ -1421,32 +1385,31 @@ interface FlowEntry {
 	readonly spaceBefore: boolean;
 }
 
-/** `lines` behind `first`, with every later line two columns in. */
-function hangingLines(first: string, lines: ReadonlyArray<string>): string[] {
-	return lines.map((line, i) => (i === 0 ? `${first}${line}` : padded(COMPACT_PAD, line)));
-}
-
 /** An entry of a flow mapping: on one line, unless its key or its value takes several. */
-function flowPairEntry(pair: YamlPair, ctx: StringifyContext, depth: number): FlowEntry {
-	const key = pair.key ? stringifyMappingKeyLines(pair.key, ctx, depth) : ["null"];
-	const value = pair.value ? stringifyNodeLines(pair.value, ctx, depth) : ["null"];
-	const lines = key.length > 1 ? hangingLines("? ", key) : [];
-	const indicator = key.length > 1 ? ":" : `${key[0]}${valueIndicator(pair.key)}`;
-	if (value.length === 1) {
-		lines.push(`${indicator} ${value[0]}`);
-	} else {
-		const pad = " ".repeat(ctx.indent);
-		lines.push(indicator);
-		for (const line of value) lines.push(padded(pad, line));
+function flowPairEntry({ key, value }: YamlPair, ctx: StringifyContext, depth: number): FlowEntry {
+	const comments = !ctx.forceDefaultStyles;
+	const keyLines = stringifyMappingKeyLines(key, ctx, depth);
+	const lines: string[] = [];
+	let head = `${keyLines[0]}${valueIndicator(key)}`;
+	let headComment = commentBehind(key, ctx);
+	if (keyLines.length > 1) {
+		pushNode(lines, "? ", key, keyLines, COMPACT_PAD, headComment);
+		head = ":";
+		headComment = undefined;
 	}
-	if (ctx.forceDefaultStyles) return { lines, leading: undefined, trailing: undefined, spaceBefore: false };
-	return {
-		lines,
-		leading: pairLeading(pair),
-		// A collection that takes several lines has written its own comment inside its brackets.
-		trailing: (pair.value === null ? key : value).length > 1 ? undefined : pairTrailing(pair),
-		spaceBefore: pairSpaceBefore(pair) === true,
-	};
+	const entry = { lines, leading: comments ? key.commentBefore : undefined, spaceBefore: key.spaceBefore === true };
+	if (value === null) {
+		lines.push(`${head} null`);
+		return { ...entry, trailing: headComment };
+	}
+	const valueLines = stringifyNodeLines(value, ctx, depth);
+	const leading = comments ? value.commentBefore : undefined;
+	if (valueLines.length > 1 || leading !== undefined || headComment !== undefined) {
+		pushNodeBelow(lines, head, headComment, leading, value, valueLines, " ".repeat(ctx.indent), undefined);
+	} else {
+		pushNode(lines, `${head} `, value, valueLines, "", undefined);
+	}
+	return { ...entry, trailing: commentBehind(value, ctx) };
 }
 
 /**
@@ -1454,8 +1417,8 @@ function flowPairEntry(pair: YamlPair, ctx: StringifyContext, depth: number): Fl
  * at any depth, or a terminal comment run was written inside them. A `#` runs
  * to the end of its line and would swallow whatever is written behind it, so
  * such a collection takes one entry per line, and so does every collection
- * around it. A trailing comment written after the closer does not force the
- * layout: it renders past the closer.
+ * around it. A comment written behind the closing bracket does not force the
+ * layout.
  *
  * A blank line between two entries has the same effect on the outermost
  * collection only: a collection inside another one keeps its single line, since
@@ -1469,29 +1432,29 @@ function flowCollectionLines(
 ): string[] {
 	const prefix = buildMetadataPrefix(node.tag, node.anchor);
 	const open = prefix === undefined ? brackets[0] : `${prefix} ${brackets[0]}`;
-	const own = ctx.forceDefaultStyles ? undefined : node.comment;
-	const spaced = entries.some((entry) => entry.spaceBefore);
-	const commented =
-		(own !== undefined && (spaced || node.sourceMultiline === true)) ||
-		entries.some((entry) => entry.lines.length > 1 || entry.leading !== undefined || entry.trailing !== undefined);
-	if (!commented && !spaced) return [`${open}${entries.map((entry) => entry.lines[0]).join(", ")}${brackets[1]}`];
+	const own = !ctx.forceDefaultStyles && rendersAcrossLines(node, ctx) ? node.comment : undefined;
+	const spread =
+		own !== undefined ||
+		entries.some(
+			(entry) =>
+				entry.lines.length > 1 ||
+				entry.leading !== undefined ||
+				entry.trailing !== undefined ||
+				(entry.spaceBefore && !ctx.inFlow),
+		);
+	if (!spread) return [`${open}${entries.map((entry) => entry.lines[0]).join(", ")}${brackets[1]}`];
 	const pad = " ".repeat(ctx.indent);
 	const lines: string[] = [open];
-	// A blank line stays unpadded: padding it would emit a whitespace-only line.
-	const push = (line: string): void => {
-		lines.push(padded(pad, line));
-	};
 	for (const [i, entry] of entries.entries()) {
-		if (entry.spaceBefore) push("");
-		if (entry.leading !== undefined) for (const line of commentBlockLines(entry.leading)) push(line);
-		const comma = i < entries.length - 1 ? "," : "";
-		const trailing = entry.trailing === undefined ? "" : renderTrailingComment(entry.trailing);
-		const last = entry.lines.length - 1;
-		for (const [j, line] of entry.lines.entries()) push(j === last ? `${line}${comma}${trailing}` : line);
+		if (entry.spaceBefore) lines.push("");
+		pushComment(lines, entry.leading, pad);
+		for (const line of entry.lines) lines.push(padded(pad, line));
+		if (i < entries.length - 1) lines[lines.length - 1] += ",";
+		appendBehind(lines, lines.length - 1, entry.trailing, pad);
 	}
-	if (own !== undefined) for (const line of commentBlockLines(own)) push(line);
+	pushComment(lines, own, pad);
 	lines.push(brackets[1]);
-	return ctx.inFlow && !commented ? [lines.join(" ")] : lines;
+	return lines;
 }
 
 /**
@@ -1525,23 +1488,12 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 	const pad = " ".repeat(ctx.indent);
 	const emitComments = !ctx.forceDefaultStyles;
 	const lines: string[] = [];
-	/** Append a pair's trailing comment to `lines[idx]` (flattened to one line); `-1` drops it. */
-	const appendTrailing = (idx: number, comment: string | undefined): void => {
-		if (!emitComments || comment === undefined || idx < 0 || idx >= lines.length) return;
-		lines[idx] = `${lines[idx]}${renderTrailingComment(comment)}`;
-	};
-	/** A value node's own leading comment block, or undefined. */
-	const valueLeading = (valNode: YamlNode): string | undefined => (emitComments ? valNode.commentBefore : undefined);
 	for (const pair of items) {
-		if (emitComments && pairSpaceBefore(pair) === true) lines.push("");
-		const leading = emitComments ? pairLeading(pair) : undefined;
-		// The key's own trailing comment is set only when the value renders below
-		// it; the value's own is whatever trails the value on the value's line.
-		const keyOwnComment = emitComments ? pair.key.comment : undefined;
-		const valueOwnComment = emitComments && pair.value !== null ? pair.value.comment : undefined;
-		if (leading !== undefined) {
-			for (const cl of commentBlockLines(leading)) lines.push(cl);
+		if (emitComments) {
+			if (pair.key.spaceBefore === true) lines.push("");
+			pushComment(lines, pair.key.commentBefore);
 		}
+		const keyBehind = commentBehind(pair.key, ctx);
 		// Explicit `? key\n: value` syntax is required when:
 		// - Key is a YamlMap (mapping-as-key always uses `? ` so the inner
 		//   pair's `:` is not confused with the outer pair's `:`)
@@ -1566,32 +1518,16 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 		const isComplexKey = keyIsNonEmptyCollection || keyIsScalarWithNewline;
 		if (isComplexKey) {
 			const keyLines = stringifyNodeLines(pair.key, ctx, depth + 1);
-			// Emit "? " followed by the key
-			lines.push(`? ${keyLines[0]}`);
-			const explicitKeyLineIdx = lines.length - 1;
 			// The further lines align with the first one behind `? `, two columns in
-			// (structural, never ctx.indent, see COMPACT_PAD), but for two keys. A
+			// (structural, never ctx.indent, see COMPACT_PAD), but for one key. A
 			// list below a line of just metadata (`&anchor` and/or `!tag`) may stand
-			// at the column of the `?`, and does. And the lines of a block scalar
-			// hold their indent already, whatever style its node has: a string of
-			// several lines is written as one, and a pad would be a part of its text.
+			// at the column of the `?`, and does.
 			const firstTokens = keyLines[0].trim().split(/\s+/).filter(Boolean);
 			const firstIsMetaOnly =
 				firstTokens.length > 0 && firstTokens.every((t) => t.startsWith("&") || t.startsWith("!"));
-			const keyIsBlockScalar = pair.key instanceof YamlScalar && /^[|>]/.test(stripScalarMetadataPrefix(keyLines[0]));
-			const contPad = (firstIsMetaOnly && pair.key instanceof YamlSeq) || keyIsBlockScalar ? "" : COMPACT_PAD;
-			for (let k = 1; k < keyLines.length; k++) {
-				lines.push(`${contPad}${keyLines[k]}`);
-			}
-			// Emit ": " followed by the value. A single-line key can carry the
-			// pair's trailing comment when the value line cannot; a multi-line
-			// key cannot (the comment would land inside the key content), so
-			// the comment is dropped there.
-			const inlineIdx = pushExplicitKeyValueLines(lines, pair.value, ctx, depth, pad);
-			appendTrailing(
-				inlineIdx >= 0 ? inlineIdx : keyLines.length === 1 ? explicitKeyLineIdx : -1,
-				entryTrailing(pair, ctx),
-			);
+			const contPad = firstIsMetaOnly && pair.key instanceof YamlSeq ? "" : COMPACT_PAD;
+			pushNode(lines, "? ", pair.key, keyLines, contPad, pair.value === null ? undefined : keyBehind);
+			pushExplicitValue(lines, pair.value, keyBehind, ctx, depth, pad);
 			continue;
 		}
 
@@ -1623,13 +1559,11 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 		// reference `yaml` package's behaviour. The check runs on the rendered
 		// key (quotes count), and only in block context (flow returned above).
 		if (keyStr.length > IMPLICIT_KEY_MAX_LENGTH) {
-			lines.push(`? ${keyStr}`);
-			const spillKeyLineIdx = lines.length - 1;
-			const inlineIdx = pushExplicitKeyValueLines(lines, pair.value, ctx, depth, pad);
-			appendTrailing(inlineIdx >= 0 ? inlineIdx : spillKeyLineIdx, entryTrailing(pair, ctx));
+			pushNode(lines, "? ", pair.key, [keyStr], "", pair.value === null ? undefined : keyBehind);
+			pushExplicitValue(lines, pair.value, keyBehind, ctx, depth, pad);
 			continue;
 		}
-		const sep = valueIndicator(pair.key);
+		const head = `${keyStr}${valueIndicator(pair.key)}`;
 		const valNode = pair.value;
 		if (!valNode) {
 			// 4ABK: when the document ROOT is a multi-line flow map AND the
@@ -1643,154 +1577,49 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			const keyIsNonEmpty = pair.key instanceof YamlScalar && pair.key.length > 0;
 			const isRootFlowMap = ctx.parentPosition === undefined && node.style === "flow" && node.sourceMultiline === true;
 			if (ctx.forceDefaultStyles && isRootFlowMap && isPlainKey && keyIsNonEmpty) {
-				lines.push(`${keyStr}${sep} null`);
+				lines.push(`${head} null`);
 			} else {
-				lines.push(`${keyStr}${sep}`);
+				lines.push(head);
 			}
-			appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
+			appendBehind(lines, lines.length - 1, keyBehind);
 			continue;
 		}
-		const valCtx: StringifyContext = { ...ctx, parentPosition: "block-map-value" };
-		const valLines = stringifyNodeLines(valNode, valCtx, depth + 1);
-		const valLeading = valueLeading(valNode);
-		const isBlockSeqValue =
-			valNode instanceof YamlSeq && valNode.items.length > 0 && collectionStyle(valNode, ctx) === "block";
-		if (isBlockSeqValue) {
-			// Block sequence as mapping value: compact notation (no extra indent)
-			// by default; one indent level when `indentSequences` is set (the
-			// `yaml` npm package's default presentation). Empty lines (block
-			// scalar bodies) are never padded — no trailing whitespace.
-			// If seq has metadata (anchor/tag), place it on the key line
-			const seqMeta = buildMetadataPrefix(valNode.tag, valNode.anchor);
-			const startIdx = seqMeta ? 1 : 0; // skip metadata line if present
-			lines.push(seqMeta ? `${keyStr}${sep} ${seqMeta}` : `${keyStr}${sep}`);
-			appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
-			if (valLeading !== undefined) {
-				// The sequence's own leading comment sits at the items' indent.
-				for (const cl of commentBlockLines(valLeading)) {
-					lines.push(ctx.indentSequences && cl !== "" ? `${pad}${cl}` : cl);
-				}
-			}
-			for (let i = startIdx; i < valLines.length; i++) {
-				const vl = valLines[i];
-				lines.push(ctx.indentSequences && vl !== "" ? `${pad}${vl}` : vl);
-			}
-		} else if (valNode instanceof YamlMap && valNode.items.length > 0 && collectionStyle(valNode, ctx) === "block") {
-			// Non-empty block mapping as value: put on next line with indent
-			const mapMeta = buildMetadataPrefix(valNode.tag, valNode.anchor);
-			const startIdx = mapMeta ? 1 : 0;
-			lines.push(mapMeta ? `${keyStr}${sep} ${mapMeta}` : `${keyStr}${sep}`);
-			appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
-			if (valLeading !== undefined) {
-				for (const cl of commentBlockLines(valLeading)) lines.push(padded(pad, cl));
-			}
-			for (let i = startIdx; i < valLines.length; i++) {
-				lines.push(padded(pad, valLines[i]));
-			}
-		} else if (valLines.length === 1 && (valLeading !== undefined || keyOwnComment !== undefined)) {
-			// The value renders BELOW the key, for either of two reasons: it has a
-			// leading comment block that needs the line above it, or the key itself
-			// carries a trailing comment — which in this model means the value was
-			// written below in the first place. Hoisting it back onto the key line
-			// would put two comments on one line and silently drop one of them.
-			// Each node's trailing comment goes on that node's OWN line. Routing
-			// the key line through `entryTrailing` reached past an absent key
-			// comment to the VALUE's, printing it on the key line and skipping
-			// the value's own — `a:\n  # lead\n  1 # vc\n` lost the line it was
-			// written on.
-			lines.push(`${keyStr}${sep}`);
-			appendTrailing(lines.length - 1, keyOwnComment);
-			if (valLeading !== undefined) {
-				for (const cl of commentBlockLines(valLeading)) lines.push(padded(pad, cl));
-			}
-			lines.push(padded(pad, valLines[0]));
-			appendTrailing(lines.length - 1, valueOwnComment);
-		} else if (valLines.length === 1) {
-			// Empty value: `key:` with no trailing space
-			lines.push(valLines[0] === "" ? `${keyStr}${sep}` : `${keyStr}${sep} ${valLines[0]}`);
-			appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
+		const valLines = stringifyNodeLines(valNode, { ...ctx, parentPosition: "block-map-value" }, depth + 1);
+		const leading = emitComments ? valNode.commentBefore : undefined;
+		if (isBlockWritten(valNode, ctx)) {
+			// A block collection stands below its key, a mapping one level in. A list stands at the column of the key
+			// (compact notation) unless `indentSequences` is set (the default presentation of the `yaml` npm package).
+			// Its anchor and its tag go on the line of the key.
+			const props = buildMetadataPrefix(valNode.tag, valNode.anchor);
+			pushNodeBelow(
+				lines,
+				props === undefined ? head : `${head} ${props}`,
+				keyBehind,
+				leading,
+				valNode,
+				props === undefined ? valLines : valLines.slice(1),
+				valNode instanceof YamlSeq && !ctx.indentSequences ? "" : pad,
+				undefined,
+			);
+			continue;
+		}
+		const behind = commentBehind(valNode, ctx);
+		const ofLines = valLines.length > 1;
+		const isText = ofLines && textKind(valNode, valLines) !== undefined;
+		// The comment on the line of the key goes to the one a text of several lines has for it, if that is free
+		// (`key: | # c`). Any other value stands below a key with a comment, and below a comment of its own above it, so
+		// that each comment keeps a line; and so does a flow collection of several lines.
+		if (isText && leading === undefined && behind === undefined) {
+			pushNode(lines, `${head} `, valNode, valLines, pad, keyBehind);
+		} else if (keyBehind !== undefined || leading !== undefined || (ofLines && !isText)) {
+			pushNodeBelow(lines, head, keyBehind, leading, valNode, valLines, pad, behind);
 		} else {
-			const first = valLines[0];
-			// Detect block scalar headers and multi-line quoted scalars after the
-			// optional `&anchor` / `!tag` prefix that the scalar renderer may add.
-			const firstStripped = stripScalarMetadataPrefix(first);
-			const isBlockScalarHeader = firstStripped.startsWith("|") || firstStripped.startsWith(">");
-			const valIsScalar = valNode instanceof YamlScalar;
-			const isInlineQuoted = valIsScalar && (firstStripped.startsWith("'") || firstStripped.startsWith('"'));
-			if (isBlockScalarHeader || isInlineQuoted) {
-				if (valLeading !== undefined) {
-					// The value has its own leading block, which needs the line above
-					// the value — so the value spills off the key line and the header
-					// goes with it, keeping one comment per line.
-					lines.push(`${keyStr}${sep}`);
-					for (const cl of commentBlockLines(valLeading)) lines.push(padded(pad, cl));
-					const spilledIdx = lines.length;
-					lines.push(`${pad}${first}`);
-					for (let i = 1; i < valLines.length; i++) {
-						lines.push(valLines[i]);
-					}
-					appendTrailing(isBlockScalarHeader ? spilledIdx : lines.length - 1, entryTrailing(pair, ctx));
-					continue;
-				}
-				// The KEY's own comment and a block scalar's header comment both want
-				// the key line, because the header is emitted there. Give each a
-				// line: the key keeps its own, and the header spills to an indented
-				// line of its own (`a: # pair` / `  | # hdr` / `  body`).
-				const keyComment = !ctx.forceDefaultStyles ? pair.key.comment : undefined;
-				const scalarComment = isBlockScalarHeader && valNode instanceof YamlScalar ? valNode.comment : undefined;
-				if (keyComment !== undefined && scalarComment !== undefined) {
-					lines.push(`${keyStr}${sep}`);
-					appendTrailing(lines.length - 1, keyComment);
-					const spilledIdx = lines.length;
-					lines.push(`${pad}${first}`);
-					for (let i = 1; i < valLines.length; i++) {
-						lines.push(valLines[i]);
-					}
-					appendTrailing(spilledIdx, scalarComment);
-					continue;
-				}
-				const headerIdx = lines.length;
-				lines.push(`${keyStr}${sep} ${first}`);
-				for (let i = 1; i < valLines.length; i++) {
-					lines.push(valLines[i]);
-				}
-				// The entry's trailing comment goes on the line its VALUE ends on:
-				// for a block scalar that is the header line (`key: | # c`, the one
-				// line of a block scalar that legally carries a `#`), for a
-				// multi-line quoted scalar its closing line. A block scalar's
-				// "header comment" and the entry's trailing comment are the same
-				// field on the same node under the node-level model, so there is no
-				// arbitration between them left to do.
-				appendTrailing(isBlockScalarHeader ? headerIdx : lines.length - 1, entryTrailing(pair, ctx));
-			} else {
-				// Check if this is a block map value with metadata prefix
-				const isBlockMapValue = valNode instanceof YamlMap && collectionStyle(valNode, ctx) === "block";
-				const mapMeta = isBlockMapValue ? buildMetadataPrefix(valNode.tag, valNode.anchor) : undefined;
-				if (mapMeta) {
-					// Place metadata on key line, skip metadata line in valLines
-					lines.push(`${keyStr}${sep} ${mapMeta}`);
-					appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
-					for (let i = 1; i < valLines.length; i++) {
-						lines.push(padded(pad, valLines[i]));
-					}
-				} else {
-					lines.push(`${keyStr}${sep}`);
-					appendTrailing(lines.length - 1, entryTrailing(pair, ctx));
-					if (valLeading !== undefined) {
-						for (const cl of commentBlockLines(valLeading)) lines.push(padded(pad, cl));
-					}
-					for (const vl of valLines) {
-						lines.push(padded(pad, vl));
-					}
-				}
-			}
+			pushNode(lines, `${head} `, valNode, valLines, pad, behind);
 		}
 	}
 	// The mapping's own trailing comment: own-line comment lines after the
 	// last entry, at the entries' indent.
-	if (emitComments && node.comment !== undefined) {
-		for (const cl of commentBlockLines(node.comment)) lines.push(cl);
-	}
+	if (emitComments) pushComment(lines, node.comment);
 	// Anchor/tag on block collections: place on own line before content
 	const prefix = buildMetadataPrefix(node.tag, node.anchor);
 	if (prefix) {
@@ -1848,25 +1677,16 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 	}
 
 	const emitComments = !ctx.forceDefaultStyles;
-	const itemFields = (
-		item: YamlNode,
-	): { commentBefore?: string; comment?: string; spaceBefore?: boolean } | undefined => {
-		if (!emitComments) return undefined;
-		if (item.commentBefore === undefined && item.comment === undefined && item.spaceBefore !== true) return undefined;
-		return item;
-	};
-
 	if (style === "flow") {
 		const flowCtx: StringifyContext = { ...ctx, inFlow: true };
 		const entries = items.map((item): FlowEntry => {
-			const lines = hangingLines("", stringifyNodeLines(item, flowCtx, depth + 1));
-			const fields = itemFields(item);
+			const lines: string[] = [];
+			pushNode(lines, "", item, stringifyNodeLines(item, flowCtx, depth + 1), COMPACT_PAD, undefined);
 			return {
 				lines,
-				leading: fields?.commentBefore,
-				// A collection that takes several lines has written its own comment inside its brackets.
-				trailing: lines.length > 1 ? undefined : fields?.comment,
-				spaceBefore: fields?.spaceBefore === true,
+				leading: emitComments ? item.commentBefore : undefined,
+				trailing: commentBehind(item, flowCtx),
+				spaceBefore: item.spaceBefore === true,
 			};
 		});
 		return flowCollectionLines(node, ["[", "]"], entries, ctx);
@@ -1877,58 +1697,16 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 	const itemCtx: StringifyContext = { ...ctx, parentPosition: "block-seq-item" };
 	const textCtx: StringifyContext = { ...itemCtx, indent: COMPACT_PAD.length };
 	for (const item of items) {
-		const fields = itemFields(item);
-		if (fields?.spaceBefore === true) lines.push("");
-		if (fields?.commentBefore !== undefined) {
-			for (const cl of commentBlockLines(fields.commentBefore)) lines.push(cl);
+		if (emitComments) {
+			if (item.spaceBefore === true) lines.push("");
+			pushComment(lines, item.commentBefore);
 		}
-		/** Append the item's trailing comment to `lines[idx]`; `-1` drops it. */
-		const appendItemTrailing = (idx: number): void => {
-			if (fields?.comment === undefined || idx < 0 || idx >= lines.length) return;
-			lines[idx] = `${lines[idx]}${renderTrailingComment(fields.comment)}`;
-		};
 		const itemLines = stringifyNodeLines(item, item instanceof YamlScalar ? textCtx : itemCtx, depth + 1);
-		if (itemLines.length === 1) {
-			// Empty value: just `-` with no trailing space
-			lines.push(itemLines[0] === "" ? "-" : `- ${itemLines[0]}`);
-			appendItemTrailing(lines.length - 1);
-		} else {
-			const first = itemLines[0];
-			// Block scalar headers and multi-line quoted scalars (when the item is
-			// itself a YamlScalar) place their first line inline after `- `, with
-			// continuation lines emitted as-is. Detection allows an optional
-			// `&anchor` / `!tag` prefix that the scalar renderer may have added.
-			const firstStripped = stripScalarMetadataPrefix(first);
-			const itemIsScalar = item instanceof YamlScalar;
-			const isBlockScalarHeader = firstStripped.startsWith("|") || firstStripped.startsWith(">");
-			const isInlineScalar =
-				isBlockScalarHeader || (itemIsScalar && (firstStripped.startsWith("'") || firstStripped.startsWith('"')));
-			if (isInlineScalar) {
-				const headerIdx = lines.length;
-				lines.push(`- ${first}`);
-				for (let i = 1; i < itemLines.length; i++) {
-					lines.push(itemLines[i]);
-				}
-				// A block scalar's HEADER line legally carries the item's
-				// trailing comment (`- | # c`); a multi-line quoted scalar closes
-				// on its last line, which carries it instead.
-				appendItemTrailing(isBlockScalarHeader ? headerIdx : lines.length - 1);
-			} else {
-				// Nested mapping or sequence — align continuation lines with the first
-				lines.push(first === "" ? "-" : `- ${first}`);
-				const dashLineIdx = lines.length - 1;
-				for (let i = 1; i < itemLines.length; i++) {
-					lines.push(padded(COMPACT_PAD, itemLines[i]));
-				}
-				appendItemTrailing(dashLineIdx);
-			}
-		}
+		pushNode(lines, "- ", item, itemLines, COMPACT_PAD, commentBehind(item, ctx));
 	}
 	// The sequence's own trailing comment: own-line comment lines after the
 	// last item, at the items' indent.
-	if (emitComments && node.comment !== undefined) {
-		for (const cl of commentBlockLines(node.comment)) lines.push(cl);
-	}
+	if (emitComments) pushComment(lines, node.comment);
 	// Anchor/tag on block sequences: place on own line before content
 	const prefix = buildMetadataPrefix(node.tag, node.anchor);
 	if (prefix) {
@@ -2007,21 +1785,9 @@ export function stringifyDocument(doc: RawYamlDocument, options?: StringifyOptio
 		return finalNewline ? "null\n" : "null";
 	}
 
-	const result = stringifyNodeLines(contents, ctx, 0).join("\n");
-
-	// A block scalar at the DOCUMENT ROOT carries its captured header
-	// comment on the header line, exactly as the pair, seq-item and
-	// explicit-key paths do. Splicing before `body` is formed covers the
-	// bare, `---` and tag/anchor return branches alike; unlike those three
-	// paths the root has no competing pair-level comment, so the one header
-	// slot is never contested. Canonical mode stays comment-free.
-	const rootHeaderComment =
-		!ctx.forceDefaultStyles &&
-		contents instanceof YamlScalar &&
-		(contents.style === "block-literal" || contents.style === "block-folded")
-			? contents.comment
-			: undefined;
-	const rendered = rootHeaderComment === undefined ? result : withHeaderComment(result, rootHeaderComment);
+	const rootLines: string[] = [];
+	pushNode(rootLines, "", contents, stringifyNodeLines(contents, ctx, 0), "", commentBehind(contents, ctx));
+	const rendered = rootLines.join("\n");
 
 	// In canonical mode, an explicit `...` end marker is required when:
 	// - The final emitted scalar uses keep-chomp (`|+` or `>+`) — without it
@@ -2029,7 +1795,7 @@ export function stringifyDocument(doc: RawYamlDocument, options?: StringifyOptio
 	// - The root is an anchored plain scalar with explicit `---` — `...`
 	//   binds the anchor to a definite node identity so trailing content
 	//   isn't absorbed into the scalar value.
-	const needsTerminatorForKeepChomp = ctx.forceDefaultStyles && endsWithKeepChomp(result);
+	const needsTerminatorForKeepChomp = ctx.forceDefaultStyles && endsWithKeepChomp(rendered);
 	const needsTerminatorForAnchoredPlainScalar =
 		ctx.forceDefaultStyles &&
 		doc.hasDocumentStart &&
