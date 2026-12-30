@@ -17,7 +17,7 @@ const Archive = S3Client.layer({
 	},
 });
 
-export const AppLayer: Layer.Layer<S3Client> = Archive.pipe(
+export const AppLayer: Layer.Layer<S3Client.S3Client> = Archive.pipe(
 	Layer.provide(FetchHttpClient.layer),
 	Layer.provide(Digest.layerWebCrypto),
 	Layer.provide(Mac.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
@@ -25,15 +25,15 @@ export const AppLayer: Layer.Layer<S3Client> = Archive.pipe(
 
 const archive = (key: string, json: string) =>
 	Effect.gen(function* () {
-		const s3 = yield* S3Client;
+		const s3 = yield* S3Client.S3Client;
 		return yield* s3.put(key, json, { ifNoneMatch: "*", contentType: "application/json" }).pipe(
 			Effect.retry({
-				while: (error) => error._tag === "S3ConditionalConflict",
+				while: (error) => error._tag === "S3ConditionalConflictError",
 				schedule: Schedule.exponential("100 millis"),
 				times: 3,
 			}),
 			Effect.as("created" as const),
-			Effect.catchTag("S3PreconditionFailed", () => Effect.succeed("exists" as const)),
+			Effect.catchTag("S3PreconditionFailedError", () => Effect.succeed("exists" as const)),
 		);
 	});
 

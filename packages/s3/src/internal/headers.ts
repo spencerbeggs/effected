@@ -6,9 +6,9 @@
 import type * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import { S3ObjectHead, S3PutResult } from "../S3Object.js";
 import { parseHttpDate } from "./dates.js";
 import type { Mismatch } from "./documents.js";
+import { S3ObjectHead, S3PutResult } from "./objectHead.js";
 
 /** Response headers, names lower-cased, as core's `Headers` holds them. */
 type ResponseHeaders = Readonly<Record<string, string>>;

@@ -4,10 +4,7 @@ import { SpanCapture } from "@effected/testing";
 import { Cause, DateTime, Effect, Exit, Layer, Option, Redacted, Stream } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { Attr } from "../src/internal/telemetry.js";
-import type { S3ClientShape } from "../src/S3Client.js";
-import { S3Client } from "../src/S3Client.js";
-import type { S3InvalidRequestReason } from "../src/S3Error.js";
-import { S3ConditionalConflict, S3InvalidRequest, S3PreconditionFailed } from "../src/S3Error.js";
+import * as S3Client from "../src/S3Client.js";
 import type { FakeS3, SeenRequest } from "./utils/fake-s3.js";
 import {
 	ACCESS_KEY_ID,
@@ -24,12 +21,12 @@ const sha256Hex = (body: Uint8Array): string => createHash("sha256").update(body
 
 /** Run `body` against a fresh fake bucket; hand back the program's result and the store. */
 const withStore = <A, E>(
-	body: (s3: S3ClientShape, store: FakeS3) => Effect.Effect<A, E>,
+	body: (s3: S3Client.Shape, store: FakeS3) => Effect.Effect<A, E>,
 	store: FakeS3 = fakeS3(),
 	options = r2Options(),
 ) =>
 	Effect.gen(function* () {
-		const s3 = yield* S3Client;
+		const s3 = yield* S3Client.S3Client;
 		return yield* body(s3, store);
 	}).pipe(Effect.provide(store.layer(options)));
 
@@ -118,12 +115,12 @@ describe("S3Client.put", () => {
 		),
 	);
 
-	it.effect("ifNoneMatch '*': the first write wins and the second is S3PreconditionFailed", () =>
+	it.effect("ifNoneMatch '*': the first write wins and the second is S3PreconditionFailedError", () =>
 		withStore((s3, store) =>
 			Effect.gen(function* () {
 				yield* s3.put("once", "first", { ifNoneMatch: "*" });
 				const error = yield* Effect.flip(s3.put("once", "second", { ifNoneMatch: "*" }));
-				assert.strictEqual(error._tag, "S3PreconditionFailed");
+				assert.strictEqual(error._tag, "S3PreconditionFailedError");
 				assert.strictEqual(error.key, "once");
 				assert.strictEqual(store.seen[1]?.headers["if-none-match"], "*");
 				assert.isTrue(store.seen[1]?.signatureValid);
@@ -137,19 +134,19 @@ describe("S3Client.put", () => {
 			Effect.gen(function* () {
 				const first = yield* s3.put("doc", "v1");
 				const lost = yield* Effect.flip(s3.put("doc", "v2", { ifMatch: '"stale"' }));
-				assert.strictEqual(lost._tag, "S3PreconditionFailed");
+				assert.strictEqual(lost._tag, "S3PreconditionFailedError");
 				const won = yield* s3.put("doc", "v2", { ifMatch: first.etag });
 				assert.notStrictEqual(won.etag, first.etag);
 			}),
 		),
 	);
 
-	it.effect("a 409 ConditionalRequestConflict is S3ConditionalConflict, a lost race to retry", () =>
+	it.effect("a 409 ConditionalRequestConflict is S3ConditionalConflictError, a lost race to retry", () =>
 		withStore(
 			(s3, store) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.put("once", "v", { ifNoneMatch: "*" }));
-					if (error._tag !== "S3ConditionalConflict") return assert.fail(`raised ${error._tag}`);
+					if (error._tag !== "S3ConditionalConflictError") return assert.fail(`raised ${error._tag}`);
 					assert.strictEqual(error.operation, "put");
 					assert.strictEqual(error.bucket, "archive");
 					assert.strictEqual(error.key, "once");
@@ -164,12 +161,12 @@ describe("S3Client.put", () => {
 		),
 	);
 
-	it.effect("a 409 with any other code stays S3RequestFailed", () =>
+	it.effect("a 409 with any other code stays S3RequestFailedError", () =>
 		withStore(
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.put("once", "v", { ifNoneMatch: "*" }));
-					if (error._tag !== "S3RequestFailed") return assert.fail(`raised ${error._tag}`);
+					if (error._tag !== "S3RequestFailedError") return assert.fail(`raised ${error._tag}`);
 					assert.strictEqual(error.status, 409);
 					assert.strictEqual(error.code, "OperationAborted");
 				}),
@@ -181,12 +178,12 @@ describe("S3Client.put", () => {
 		),
 	);
 
-	it.effect("a 409 with no error document stays S3RequestFailed", () =>
+	it.effect("a 409 with no error document stays S3RequestFailedError", () =>
 		withStore(
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.put("once", "v", { ifNoneMatch: "*" }));
-					if (error._tag !== "S3RequestFailed") return assert.fail(`raised ${error._tag}`);
+					if (error._tag !== "S3RequestFailedError") return assert.fail(`raised ${error._tag}`);
 					assert.strictEqual(error.status, 409);
 					assert.isUndefined(error.code);
 				}),
@@ -199,7 +196,7 @@ describe("S3Client.put", () => {
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.put("once", "v"));
-					if (error._tag !== "S3RequestFailed") return assert.fail(`raised ${error._tag}`);
+					if (error._tag !== "S3RequestFailedError") return assert.fail(`raised ${error._tag}`);
 					assert.strictEqual(error.status, 400);
 				}),
 			fakeS3((request) =>
@@ -208,13 +205,13 @@ describe("S3Client.put", () => {
 		),
 	);
 
-	it.effect("a 2xx without an ETag is S3MalformedResponse, not a result with an empty ETag", () =>
+	it.effect("a 2xx without an ETag is S3MalformedResponseError, not a result with an empty ETag", () =>
 		withStore(
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.put("k", "v"));
-					assert.strictEqual(error._tag, "S3MalformedResponse");
-					if (error._tag === "S3MalformedResponse") assert.strictEqual(error.expected, "an ETag header");
+					assert.strictEqual(error._tag, "S3MalformedResponseError");
+					if (error._tag === "S3MalformedResponseError") assert.strictEqual(error.expected, "an ETag header");
 				}),
 			fakeS3((request) => (request.method === "PUT" ? new Response(null, { status: 200 }) : undefined)),
 		),
@@ -225,7 +222,7 @@ describe("S3Client.put", () => {
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.put("k", "v"));
-					if (error._tag !== "S3RequestFailed") return assert.fail(error.message);
+					if (error._tag !== "S3RequestFailedError") return assert.fail(error.message);
 					assert.strictEqual(error.status, 403);
 					assert.strictEqual(error.code, "AccessDenied");
 					assert.strictEqual(error.s3Message, "Access Denied");
@@ -258,22 +255,22 @@ describe("S3Client.get", () => {
 		),
 	);
 
-	it.effect("a missing key is S3NotFound", () =>
+	it.effect("a missing key is S3NotFoundError", () =>
 		withStore((s3) =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(s3.get("missing"));
-				assert.strictEqual(error._tag, "S3NotFound");
+				assert.strictEqual(error._tag, "S3NotFoundError");
 				assert.strictEqual(error.message, 'S3 get of "missing" in bucket "archive": no such object');
 			}),
 		),
 	);
 
-	it.effect("a missing bucket is S3RequestFailed, never S3NotFound", () =>
+	it.effect("a missing bucket is S3RequestFailedError, never S3NotFoundError", () =>
 		withStore(
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.get("k"));
-					if (error._tag !== "S3RequestFailed") return assert.fail(`read as ${error._tag}`);
+					if (error._tag !== "S3RequestFailedError") return assert.fail(`read as ${error._tag}`);
 					assert.strictEqual(error.status, 404);
 					assert.strictEqual(error.code, "NoSuchBucket");
 				}),
@@ -289,12 +286,12 @@ describe("S3Client.get", () => {
 		["an empty body", () => new Response(null, { status: 404 })],
 		["an <Error> document with no Code", () => new Response("<Error><Message>gone</Message></Error>", { status: 404 })],
 	] as const) {
-		it.effect(`a 404 carrying ${name} is S3RequestFailed, never S3NotFound`, () =>
+		it.effect(`a 404 carrying ${name} is S3RequestFailedError, never S3NotFoundError`, () =>
 			withStore(
 				(s3) =>
 					Effect.gen(function* () {
 						const error = yield* Effect.flip(s3.get("k"));
-						if (error._tag !== "S3RequestFailed") return assert.fail(`read as ${error._tag}`);
+						if (error._tag !== "S3RequestFailedError") return assert.fail(`read as ${error._tag}`);
 						assert.strictEqual(error.status, 404);
 						assert.isUndefined(error.code);
 					}),
@@ -303,12 +300,12 @@ describe("S3Client.get", () => {
 		);
 	}
 
-	it.effect("ifNoneMatch with the current ETag is S3NotModified", () =>
+	it.effect("ifNoneMatch with the current ETag is S3NotModifiedError", () =>
 		withStore((s3, store) =>
 			Effect.gen(function* () {
 				const put = yield* s3.put("k", "v");
 				const error = yield* Effect.flip(s3.get("k", { ifNoneMatch: put.etag }));
-				if (error._tag !== "S3NotModified") return assert.fail(error.message);
+				if (error._tag !== "S3NotModifiedError") return assert.fail(error.message);
 				assert.strictEqual(error.etag, put.etag);
 				assert.isTrue(store.seen[1]?.signatureValid);
 				// A stale ETag reads the body.
@@ -329,12 +326,12 @@ describe("S3Client.get", () => {
 		),
 	);
 
-	it.effect("a 200 without an ETag is S3MalformedResponse", () =>
+	it.effect("a 200 without an ETag is S3MalformedResponseError", () =>
 		withStore(
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.get("k"));
-					assert.strictEqual(error._tag, "S3MalformedResponse");
+					assert.strictEqual(error._tag, "S3MalformedResponseError");
 				}),
 			fakeS3(() => new Response("body", { status: 200 })),
 		),
@@ -355,21 +352,21 @@ describe("S3Client.head", () => {
 		),
 	);
 
-	it.effect("a missing key is S3NotFound", () =>
+	it.effect("a missing key is S3NotFoundError", () =>
 		withStore((s3) =>
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(s3.head("missing"));
-				assert.strictEqual(error._tag, "S3NotFound");
+				assert.strictEqual(error._tag, "S3NotFoundError");
 			}),
 		),
 	);
 
-	it.effect("a 200 without Content-Length is S3MalformedResponse", () =>
+	it.effect("a 200 without Content-Length is S3MalformedResponseError", () =>
 		withStore(
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.head("k"));
-					if (error._tag !== "S3MalformedResponse") return assert.fail(error.message);
+					if (error._tag !== "S3MalformedResponseError") return assert.fail(error.message);
 					assert.strictEqual(error.expected, "a Content-Length header");
 				}),
 			fakeS3(() => new Response(null, { status: 200, headers: { etag: '"e"' } })),
@@ -381,7 +378,7 @@ describe("S3Client.head", () => {
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.head("k"));
-					assert.strictEqual(error._tag, "S3MalformedResponse");
+					assert.strictEqual(error._tag, "S3MalformedResponseError");
 				}),
 			fakeS3(
 				() =>
@@ -400,7 +397,7 @@ describe("S3Client.head", () => {
 				(s3) =>
 					Effect.gen(function* () {
 						const error = yield* Effect.flip(s3.head("k"));
-						if (error._tag !== "S3MalformedResponse") return assert.fail(`read as ${error._tag}`);
+						if (error._tag !== "S3MalformedResponseError") return assert.fail(`read as ${error._tag}`);
 						assert.strictEqual(error.received, value);
 					}),
 				fakeS3(
@@ -434,12 +431,12 @@ describe("S3Client.head", () => {
 		),
 	);
 
-	it.effect("a refusal without a body is S3RequestFailed with no code", () =>
+	it.effect("a refusal without a body is S3RequestFailedError with no code", () =>
 		withStore(
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.head("k"));
-					if (error._tag !== "S3RequestFailed") return assert.fail(error.message);
+					if (error._tag !== "S3RequestFailedError") return assert.fail(error.message);
 					assert.strictEqual(error.status, 500);
 					assert.isUndefined(error.code);
 				}),
@@ -488,12 +485,12 @@ describe("S3Client.delete", () => {
 		),
 	);
 
-	it.effect("404 NoSuchBucket is S3RequestFailed", () =>
+	it.effect("404 NoSuchBucket is S3RequestFailedError", () =>
 		withStore(
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.delete("k"));
-					if (error._tag !== "S3RequestFailed") return assert.fail(error.message);
+					if (error._tag !== "S3RequestFailedError") return assert.fail(error.message);
 					assert.strictEqual(error.code, "NoSuchBucket");
 				}),
 			fakeS3(() => xmlError(404, "NoSuchBucket", "The specified bucket does not exist")),
@@ -502,7 +499,7 @@ describe("S3Client.delete", () => {
 });
 
 describe("S3Client.list and listAll", () => {
-	const seed = (s3: S3ClientShape, keys: ReadonlyArray<string>) =>
+	const seed = (s3: S3Client.Shape, keys: ReadonlyArray<string>) =>
 		Effect.forEach(keys, (key) => s3.put(key, key), { discard: true });
 
 	it.effect("pages over two pages with the continuation token", () =>
@@ -593,7 +590,7 @@ describe("S3Client.list and listAll", () => {
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(Stream.runCollect(s3.listAll()));
-					if (error._tag !== "S3MalformedResponse") return assert.fail(error.message);
+					if (error._tag !== "S3MalformedResponseError") return assert.fail(error.message);
 					assert.strictEqual(error.expected, "a new <NextContinuationToken>");
 				}),
 			fakeS3(
@@ -610,7 +607,7 @@ describe("S3Client.list and listAll", () => {
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(Stream.runCollect(s3.listAll()));
-					assert.strictEqual(error._tag, "S3MalformedResponse");
+					assert.strictEqual(error._tag, "S3MalformedResponseError");
 				}),
 			fakeS3(
 				() =>
@@ -621,12 +618,12 @@ describe("S3Client.list and listAll", () => {
 		),
 	);
 
-	it.effect("a non-200 listing with an error document is S3RequestFailed", () =>
+	it.effect("a non-200 listing with an error document is S3RequestFailedError", () =>
 		withStore(
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.list({ prefix: "p/" }));
-					if (error._tag !== "S3RequestFailed") return assert.fail(error.message);
+					if (error._tag !== "S3RequestFailedError") return assert.fail(error.message);
 					assert.strictEqual(error.code, "AccessDenied");
 					assert.strictEqual(error.key, "p/");
 				}),
@@ -637,7 +634,7 @@ describe("S3Client.list and listAll", () => {
 
 describe("input is refused before anything is signed or sent", () => {
 	const cases: ReadonlyArray<
-		readonly [string, (s3: S3ClientShape) => Effect.Effect<unknown, { readonly _tag: string }>, string, string]
+		readonly [string, (s3: S3Client.Shape) => Effect.Effect<unknown, { readonly _tag: string }>, string, string]
 	> = [
 		["an empty key", (s3) => s3.put("", "v"), "empty-key", "key"],
 		["a '..' segment", (s3) => s3.get("a/../b"), "dot-segment", "key"],
@@ -725,7 +722,7 @@ describe("input is refused before anything is signed or sent", () => {
 			withStore((s3, store) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(run(s3));
-					if (error._tag !== "S3InvalidRequest") return assert.fail(`raised ${error._tag}`);
+					if (error._tag !== "S3InvalidRequestError") return assert.fail(`raised ${error._tag}`);
 					const invalid = error as unknown as { readonly reason: string; readonly field: string };
 					assert.strictEqual(invalid.reason, reason);
 					assert.strictEqual(invalid.field, field);
@@ -775,14 +772,20 @@ describe("input is refused before anything is signed or sent", () => {
 		// Only `put` sends a write condition, so neither error can be minted for another operation.
 		for (const operation of ["get", "head", "delete", "list"] as const) {
 			assert.throws(() =>
-				S3PreconditionFailed.make({ operation: operation as unknown as "put", bucket: "b", key: "k" }),
+				S3Client.S3PreconditionFailedError.make({ operation: operation as unknown as "put", bucket: "b", key: "k" }),
 			);
 			assert.throws(() =>
-				S3ConditionalConflict.make({ operation: operation as unknown as "put", bucket: "b", key: "k" }),
+				S3Client.S3ConditionalConflictError.make({ operation: operation as unknown as "put", bucket: "b", key: "k" }),
 			);
 		}
-		assert.strictEqual(S3PreconditionFailed.make({ operation: "put", bucket: "b", key: "k" }).operation, "put");
-		assert.strictEqual(S3ConditionalConflict.make({ operation: "put", bucket: "b", key: "k" }).operation, "put");
+		assert.strictEqual(
+			S3Client.S3PreconditionFailedError.make({ operation: "put", bucket: "b", key: "k" }).operation,
+			"put",
+		);
+		assert.strictEqual(
+			S3Client.S3ConditionalConflictError.make({ operation: "put", bucket: "b", key: "k" }).operation,
+			"put",
+		);
 	});
 
 	it("every refusal reason names its own rule in the message", () => {
@@ -795,9 +798,9 @@ describe("input is refused before anything is signed or sent", () => {
 			"metadata-duplicate": "differ only in case",
 			"header-value": "outside printable US-ASCII",
 			"max-keys": "maxKeys must be an integer from 1 to 1000",
-		} as const satisfies Record<S3InvalidRequestReason, string>;
-		for (const [reason, text] of Object.entries(rules) as ReadonlyArray<[S3InvalidRequestReason, string]>) {
-			const error = new S3InvalidRequest({ operation: "put", bucket: "b", key: "k", reason, field: "f" });
+		} as const satisfies Record<S3Client.InvalidRequestReason, string>;
+		for (const [reason, text] of Object.entries(rules) as ReadonlyArray<[S3Client.InvalidRequestReason, string]>) {
+			const error = new S3Client.S3InvalidRequestError({ operation: "put", bucket: "b", key: "k", reason, field: "f" });
 			assert.include(error.message, text, reason);
 		}
 	});
@@ -896,7 +899,7 @@ describe("addressing and signing", () => {
 			(s3) =>
 				Effect.gen(function* () {
 					const error = yield* Effect.flip(s3.put("k", "v"));
-					if (error._tag !== "S3RequestFailed") return assert.fail(error.message);
+					if (error._tag !== "S3RequestFailedError") return assert.fail(error.message);
 					assert.strictEqual(error.code, "SignatureDoesNotMatch");
 					assert.isFalse(store.seen[0]?.signatureValid);
 				}),
@@ -951,7 +954,7 @@ describe("transport failures", () => {
 
 	it.effect("a failed request is S3TransportError whose cause holds no credential", () =>
 		Effect.gen(function* () {
-			const s3 = yield* S3Client;
+			const s3 = yield* S3Client.S3Client;
 			const error = yield* Effect.flip(s3.put("k", "v"));
 			if (error._tag !== "S3TransportError") return assert.fail(error.message);
 			const reachable = strings(error);
@@ -991,7 +994,7 @@ describe("wiring mistakes die when the client is made", () => {
 	for (const [name, options] of bad) {
 		it.effect(name, () =>
 			Effect.gen(function* () {
-				const exit = yield* Effect.exit(Effect.provide(S3Client, fakeS3().layer(options)));
+				const exit = yield* Effect.exit(Effect.provide(S3Client.S3Client, fakeS3().layer(options)));
 				if (Exit.isSuccess(exit)) return assert.fail("the client was made");
 				assert.isTrue(Cause.hasDies(exit.cause));
 				assert.isFalse(Cause.hasFails(exit.cause));
@@ -1001,7 +1004,9 @@ describe("wiring mistakes die when the client is made", () => {
 
 	it.effect("valid options make a client (positive control)", () =>
 		Effect.gen(function* () {
-			const exit = yield* Effect.exit(Effect.provide(S3Client, fakeS3().layer(r2Options({ bucket: "Mixed_Case.ok" }))));
+			const exit = yield* Effect.exit(
+				Effect.provide(S3Client.S3Client, fakeS3().layer(r2Options({ bucket: "Mixed_Case.ok" }))),
+			);
 			assert.isTrue(Exit.isSuccess(exit));
 		}),
 	);

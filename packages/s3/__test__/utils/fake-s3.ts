@@ -4,8 +4,7 @@ import { Effect, Layer, Redacted } from "effect";
 import { Digest, Mac, SecureRandom } from "effect/crypto";
 import type { HttpClientRequest } from "effect/http";
 import { HttpClient, HttpClientResponse } from "effect/http";
-import type { S3ClientOptions } from "../../src/S3Client.js";
-import { S3Client } from "../../src/S3Client.js";
+import * as S3Client from "../../src/S3Client.js";
 
 /** WebCrypto `Digest` and `Mac`, exactly as a Worker provides them. */
 export const CryptoLive: Layer.Layer<Digest.Digest | Mac.Mac> = Layer.mergeAll(
@@ -18,7 +17,7 @@ export const SECRET_ACCESS_KEY = "fake/secret+access/key/EXAMPLEKEY";
 export const SESSION_TOKEN = "FwoGZXIvYXdzEXAMPLEsessiontoken";
 
 /** Options for a path-style client against the fake's R2-shaped endpoint. */
-export const r2Options = (overrides: Partial<S3ClientOptions> = {}): S3ClientOptions => ({
+export const r2Options = (overrides: Partial<S3Client.Options> = {}): S3Client.Options => ({
 	bucket: "archive",
 	region: "auto",
 	endpoint: "https://account.r2.example.com",
@@ -57,7 +56,7 @@ export interface FakeS3 {
 	/** `HttpClient` playing the store, with crypto for its own signature check. */
 	readonly http: Layer.Layer<HttpClient.HttpClient>;
 	/** An `S3Client` over the fake, `R = never`. */
-	readonly layer: (options?: S3ClientOptions) => Layer.Layer<S3Client>;
+	readonly layer: (options?: S3Client.Options) => Layer.Layer<S3Client.S3Client>;
 }
 
 const escapeXml = (text: string): string =>
@@ -93,7 +92,7 @@ const verifySignature = (
 	url: URL,
 	headers: Readonly<Record<string, string>>,
 	body: Uint8Array,
-	options: S3ClientOptions,
+	options: S3Client.Options,
 ): Effect.Effect<boolean, never, Digest.Digest | Mac.Mac> =>
 	Effect.gen(function* () {
 		const authorization = headers.authorization ?? "";
@@ -261,7 +260,7 @@ const bucketAnswer = (objects: Map<string, StoredObject>, request: SeenRequest, 
  * signature re-verified; a bad signature answers `403 SignatureDoesNotMatch`, as a
  * store would. `script` answers first; `undefined` falls through to the bucket.
  */
-export const fakeS3 = (script: Script = () => undefined, signing: S3ClientOptions = r2Options()): FakeS3 => {
+export const fakeS3 = (script: Script = () => undefined, signing: S3Client.Options = r2Options()): FakeS3 => {
 	const seen: Array<SeenRequest> = [];
 	const objects = new Map<string, StoredObject>();
 	const http: Layer.Layer<HttpClient.HttpClient> = Layer.effect(

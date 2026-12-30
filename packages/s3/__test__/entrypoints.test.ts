@@ -15,24 +15,7 @@ const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".
 describe("root entrypoint", () => {
 	it("exports the public surface and nothing from src/internal", async () => {
 		const main = await import("../src/index.js");
-		assert.deepStrictEqual(Object.keys(main).sort(), [
-			"S3Client",
-			"S3ConditionalConflict",
-			"S3InvalidRequest",
-			"S3InvalidRequestReason",
-			"S3ListPage",
-			"S3MalformedResponse",
-			"S3NotFound",
-			"S3NotModified",
-			"S3Object",
-			"S3ObjectHead",
-			"S3ObjectSummary",
-			"S3Operation",
-			"S3PreconditionFailed",
-			"S3PutResult",
-			"S3RequestFailed",
-			"S3TransportError",
-		]);
+		assert.deepStrictEqual(Object.keys(main).sort(), ["S3Client", "S3ListPage", "S3Object"]);
 		const reexported = specifiersOf(resolve(SRC, "index.ts"));
 		assert.isTrue(reexported.length > 0);
 		assert.deepStrictEqual(
@@ -50,6 +33,8 @@ describe("root entrypoint", () => {
 			"internal/xml.ts",
 			"internal/documents.ts",
 			"internal/headers.ts",
+			"internal/listPage.ts",
+			"internal/objectHead.ts",
 		]) {
 			assert.isTrue(
 				reachable.some((path) => path.endsWith(file)),

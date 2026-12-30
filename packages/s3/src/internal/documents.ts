@@ -10,11 +10,11 @@
 import type { Xml } from "effect/encoding";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import { S3ListPage, S3ObjectSummary } from "../S3ListPage.js";
 import { parseIsoDateTime } from "./dates.js";
+import { S3ListPage, S3ObjectSummary } from "./listPage.js";
 
 /**
- * What a reader expected and what it found, for `S3MalformedResponse`.
+ * What a reader expected and what it found, for `S3MalformedResponseError`.
  *
  * @internal
  */

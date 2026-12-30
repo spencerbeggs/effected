@@ -29,6 +29,7 @@
 * Updated New ae-forgotten-export errors after a bundler bump are TypeScript 7.1 emitting typeof a module local, not a bundler regression
 * Updated sbom
 * Updated @effected/webhooks
+* Updated @effected/s3
 
 ## 2026-12-29
 

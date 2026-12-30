@@ -90,6 +90,7 @@ export const BUILD_READING_TESTS: ReadonlyArray<string> = [
 	"packages/pnpm-plugin-effected/__test__/catalog.test.ts",
 	"packages/pnpm/__test__/entrypoints.test.ts",
 	"packages/pnpm/__test__/settings/declarations.test.ts",
+	"packages/s3/__test__/integration/built-package.int.test.ts",
 	"packages/semver/__test__/integration/built-package.int.test.ts",
 	"packages/source/__test__/integration/built-package.int.test.ts",
 	"packages/spdx/__test__/integration/built-package.int.test.ts",

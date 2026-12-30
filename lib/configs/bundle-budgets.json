@@ -382,5 +382,46 @@
 		},
 		"rolldown": 4000,
 		"esbuild": 4000
+	},
+	{
+		"package": "@effected/s3",
+		"entry": ".",
+		"member": "S3Client.S3NotFoundError",
+		"marker": "no such object",
+		"absent": {
+			"rolldown": [
+				"effected.s3.S3Client.put",
+				"effected.s3.S3Client.get",
+				"effected.s3.S3Client.head",
+				"effected.s3.S3Client.delete",
+				"effected.s3.S3Client.list"
+			]
+		},
+		"rolldown": 1500,
+		"esbuild": 30500
+	},
+	{
+		"package": "@effected/s3",
+		"entry": "./S3Client",
+		"member": "S3NotFoundError",
+		"marker": "no such object",
+		"absent": {
+			"rolldown": [
+				"effected.s3.S3Client.put",
+				"effected.s3.S3Client.get",
+				"effected.s3.S3Client.head",
+				"effected.s3.S3Client.delete",
+				"effected.s3.S3Client.list"
+			],
+			"esbuild": [
+				"effected.s3.S3Client.put",
+				"effected.s3.S3Client.get",
+				"effected.s3.S3Client.head",
+				"effected.s3.S3Client.delete",
+				"effected.s3.S3Client.list"
+			]
+		},
+		"rolldown": 1500,
+		"esbuild": 1500
 	}
 ]

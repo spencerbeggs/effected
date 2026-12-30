@@ -6,28 +6,9 @@
  * @packageDocumentation
  */
 
-export type {
-	S3ClientOptions,
-	S3ClientShape,
-	S3Credentials,
-	S3GetOptions,
-	S3ListAllOptions,
-	S3ListOptions,
-	S3PutOptions,
-} from "./S3Client.js";
-export { S3Client } from "./S3Client.js";
-export type { S3DeleteError, S3Error, S3GetError, S3HeadError, S3ListError, S3PutError } from "./S3Error.js";
-export {
-	S3ConditionalConflict,
-	S3InvalidRequest,
-	S3InvalidRequestReason,
-	S3MalformedResponse,
-	S3NotFound,
-	S3NotModified,
-	S3Operation,
-	S3PreconditionFailed,
-	S3RequestFailed,
-	S3TransportError,
-} from "./S3Error.js";
-export { S3ListPage, S3ObjectSummary } from "./S3ListPage.js";
-export { S3Object, S3ObjectHead, S3PutResult } from "./S3Object.js";
+/** The client of one bucket: its service, `make`, `layer` and the errors. */
+export * as S3Client from "./S3Client.js";
+/** One page of a listing, and the object entries on it. */
+export * as S3ListPage from "./S3ListPage.js";
+/** An object, its metadata and the result of a write. */
+export * as S3Object from "./S3Object.js";

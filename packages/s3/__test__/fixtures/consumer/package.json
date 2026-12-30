@@ -1,0 +1,5 @@
+{
+	"name": "s3-consumer-fixture",
+	"private": true,
+	"type": "module"
+}
