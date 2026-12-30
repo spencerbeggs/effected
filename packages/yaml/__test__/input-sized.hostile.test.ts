@@ -44,18 +44,22 @@ describe("explicit keys", () => {
 	});
 
 	it("are refused in linear time where a line holds stray text", () => {
-		linear("after an entry", "a: 1\n", "b\n");
+		linear("after an entry", "a: 1\n", "b\n", "", 20_000);
 	});
 });
 
 describe("a flow collection on one line", () => {
+	// The cost is looking for the start of the line, which small texts hide.
+	const line = (label: string, head: string, unit: string, tail: string): void =>
+		linear(label, head, unit, tail, 40_000);
+
 	it("is read in linear time", () => {
-		linear("scalars", "a: [", "1, ", "]\n");
-		linear("quoted scalars", "[", "'a', ", "]\n");
-		linear("pairs", "{", "a: 1, ", "}\n");
-		linear("lists", "[", "[1], ", "]\n");
-		linear("mappings", "[", "{a: 1}, ", "]\n");
-		linear("single pairs", "[", "a: 1, ", "]\n");
+		line("scalars", "a: [", "1, ", "]\n");
+		line("quoted scalars", "[", "'a', ", "]\n");
+		line("pairs", "{", "a: 1, ", "}\n");
+		line("lists", "[", "[1], ", "]\n");
+		line("mappings", "[", "{a: 1}, ", "]\n");
+		line("single pairs", "[", "a: 1, ", "]\n");
 	});
 
 	it("is read in linear time under a long blank line", () => {
@@ -79,10 +83,14 @@ describe("a scalar of many lines", () => {
 		long("plain in a list", "[", "x\n", "]");
 		long("a key", "? x\n", "  x\n", ": 1\n");
 		long("single-quoted", "a: '", "x\n  ", "'\n");
-		long("double-quoted", 'a: "', "x\n  ", '"\n');
 		long("block", "a: >\n", "  x\n");
 		long("block with blank lines", "a: >\n", "  x\n\n");
 		long("block with deeper lines", "a: >\n", "  x\n   y\n");
+	});
+
+	// A guard: the folding of this style never grew faster than its text.
+	it("stays linear in double quotes", () => {
+		long("double-quoted", 'a: "', "x\n  ", '"\n');
 	});
 });
 
@@ -106,7 +114,7 @@ describe("one line with many value indicators outside a flow collection", () => 
 	it("is refused in linear time", () => {
 		linear("keys", "", "a: ", "", 10_000);
 		linear("pairs", "", "a: 1, ", "", 10_000);
-		linear("behind an indentation", `k:\n${" ".repeat(40_000)}`, "a: ", "", 10_000);
+		linear("behind an indentation", `k:\n${" ".repeat(40_000)}`, "a: ", "", 40_000);
 		linear("quoted keys", "- ", "'a': ", "", 10_000);
 	});
 });
