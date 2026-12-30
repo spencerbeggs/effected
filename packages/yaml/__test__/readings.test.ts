@@ -309,6 +309,35 @@ describe("an explicit key of several lines", () => {
 	});
 });
 
+describe("the characters of a tag", () => {
+	it("are those of a URI, and a handle needs a name behind it", () => {
+		refused([
+			"!!stré x\n",
+			"!é x\n",
+			"!a\\ b\n",
+			'!a"b\n',
+			"!a%zz b\n",
+			"!a^b c\n",
+			"!a|b c\n",
+			"!a<b> c\n",
+			"!!a!b c\n",
+			"!<a b> c\n",
+			"!<a^> b\n",
+			"!<> a\n",
+			"!! a\n",
+			"%TAG !e! tag:x,2000:\n---\n!e! a\n",
+			"a: [!é b]\n",
+		]);
+		reads([
+			["!a%20-b_c;d/e?f:g@h&i=j+k$l.m~n*o'p(q)#r x\n", "x"],
+			["!<tag:x,2000:[a]%C3%A9!b> x\n", "x"],
+			["%TAG !e-1! tag:x,2000:\n---\n!e-1!a x\n", "x"],
+			["! 1\n", "1"],
+			["[!a, !!str , b]\n", ["", "", "b"]],
+		]);
+	});
+});
+
 describe("an indicator alone behind the value of a document", () => {
 	it("opens no mapping", () => {
 		refused(["- b\n:\n", "- b\n?\n", "- b\n# c\n:\n", "- b\n: 1\n", "[a]\n?\n", "- - b\n:\n"]);

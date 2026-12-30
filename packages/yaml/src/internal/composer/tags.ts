@@ -68,8 +68,20 @@ export function parseDirective(source: string): RawDirective | null {
 	return { name, parameters };
 }
 
-/** White space that YAML does not end a tag at, and a tag cannot hold. */
-const FOREIGN_SPACE = /[^\S \t\r\n]/;
+/** The part of a verbatim tag that is well formed, from its start (YAML 1.2.2 productions 39 and 98). */
+const VERBATIM_TAG = /^!<(?:%[0-9A-Fa-f]{2}|[\w\-#;/?:@&=+$,.!~*'()[\]])*/;
+
+/** The same of a tag shorthand: a handle, and a name behind it (productions 40 and 99). */
+const TAG_SHORTHAND = /^!(?:[0-9A-Za-z-]*!)?(?:%[0-9A-Fa-f]{2}|[\w\-#;/?:@&=+$.~*'()])*/;
+
+/** The offset in `tag` of the first character that it cannot hold; its length when only a name is missing. */
+function tagFault(tag: string): number | undefined {
+	if (tag === "!") return undefined;
+	const verbatim = tag.startsWith("!<");
+	const end = (tag.match(verbatim ? VERBATIM_TAG : TAG_SHORTHAND) as RegExpMatchArray)[0].length;
+	if (verbatim) return end === tag.length - 1 && end > 2 ? undefined : end;
+	return end < tag.length || tag.endsWith("!") ? end : undefined;
+}
 
 /**
  * QLJ7: validate that any `!handle!suffix` tag reference in this document
@@ -77,8 +89,9 @@ const FOREIGN_SPACE = /[^\S \t\r\n]/;
  * are local to a single document and do not leak across `---` boundaries.
  * The `!!` shorthand and the primary `!` handle are always available.
  *
- * A tag with foreign white space in it (`!!str`, a no-break space, `x`) took
- * the text behind it as part of its name, so it is refused too.
+ * A tag holds the characters of a URI only. The lexer ends one at white
+ * space, so any other character in it (a no-break space, a quote) is refused
+ * here, with a handle that has no name behind it (`!!`).
  */
 export function validateTagHandlesInDocument(docCst: CstNode, state: ComposerState): void {
 	const children = docCst.children ?? [];
@@ -99,13 +112,16 @@ export function validateTagHandlesInDocument(docCst: CstNode, state: ComposerSta
 		if (!node) continue;
 		if (node.type === "tag") {
 			const src = node.source;
-			const space = src.search(FOREIGN_SPACE);
-			if (space >= 0) {
+			const fault = tagFault(src);
+			if (fault !== undefined) {
+				const named = fault < src.length;
 				state.errors.push({
 					code: "UnexpectedCharacter",
-					message: "White space other than a space or a tab in a tag",
-					offset: node.offset + space,
-					length: 1,
+					message: named
+						? `A tag cannot hold ${JSON.stringify(src[fault])} here`
+						: "A tag handle needs a name behind it",
+					offset: named ? node.offset + fault : node.offset,
+					length: named ? 1 : node.length,
 				});
 				continue;
 			}
