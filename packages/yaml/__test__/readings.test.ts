@@ -239,6 +239,38 @@ describe("a quoted key of several lines behind a question mark", () => {
 	});
 });
 
+describe("the first character of a plain scalar", () => {
+	it("cannot be an indicator that has another meaning or is reserved", () => {
+		refused([
+			"@a\n",
+			"a: `b\n",
+			"- @a\n",
+			"? @a\n",
+			"@a: 1\n",
+			"&x @a\n",
+			" %a\n",
+			"a: %b\n",
+			"[%a]\n",
+			"[ | ]\n",
+			"[ >x ]\n",
+			"{ |a: 1}\n",
+			"{a: |}\n",
+			"[- a]\n",
+			"[a, -]\n",
+		]);
+	});
+
+	it("may be any other, and an indicator may follow it", () => {
+		reads([
+			["a@b: c%\n", { "a@b": "c%" }],
+			["a\n @b %c\n |d\n", "a @b %c |d"],
+			["[a\n %b, c |d]\n", ["a %b", "c |d"]],
+			["{-: 1, -a: 2, ?b: 3, :c: 4}\n", { "-": 1, "-a": 2, "?b": 3, ":c": 4 }],
+			["-a: ->\n", { "-a": "->" }],
+		]);
+	});
+});
+
 describe("a tab behind an indicator", () => {
 	it("separates the indicator from a flow node or a block scalar", () => {
 		reads([

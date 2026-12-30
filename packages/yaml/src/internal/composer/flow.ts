@@ -330,21 +330,6 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 					});
 				}
 			}
-			// Validate: plain `-` or `?` alone in flow context is invalid.
-			// These are block indicators that cannot be plain scalars in flow
-			// context unless followed by a non-space safe character (§7.3.3).
-			if (
-				child.type === "flow-scalar" &&
-				getScalarStyle(child) === "plain" &&
-				(child.source === "-" || child.source === "?")
-			) {
-				state.errors.push({
-					code: "UnexpectedToken",
-					message: `Invalid plain scalar '${child.source}' in flow context`,
-					offset: child.offset,
-					length: child.length,
-				});
-			}
 			if (child.type === "flow-scalar" && getScalarStyle(child) === "plain") {
 				if (hasValueSepThroughPlainScalars(children, i + 1)) {
 					// Plain scalar eventually followed by ":" (possibly through

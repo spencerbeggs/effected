@@ -975,6 +975,7 @@ export function makeScalar(cst: CstNode, state: ComposerState, meta?: NodeMeta):
 		validateBlockScalarLeadingEmpties(cst, state);
 	}
 	const rawValue = getScalarValue(cst);
+	if (style === "plain") validatePlainStart(rawValue, cst.offset, state);
 	const value = resolveScalar(rawValue, style, meta?.tag, state);
 	const chomp = getBlockChomp(cst);
 	const blockIndent = getBlockIndent(cst);
@@ -1005,6 +1006,25 @@ export function makeScalar(cst: CstNode, state: ComposerState, meta?: NodeMeta):
 	return scalar;
 }
 
+/**
+ * A plain scalar does not start with an indicator (YAML 1.2.2 production 126,
+ * and 22 for `@` and the backtick). A `-` or a `?` may start one in front of
+ * a character that belongs to a plain scalar in the same place. The lexer
+ * gives the other indicators a token of their own.
+ */
+function validatePlainStart(source: string, offset: number, state: ComposerState): void {
+	const first = source[0];
+	if (first === undefined) return;
+	const alone = (source === "-" || source === "?") && state.text[offset + 1] !== ":";
+	if (!"@`%|>".includes(first) && !alone && !/^[-?][ \t]/.test(source)) return;
+	state.errors.push({
+		code: "UnexpectedToken",
+		message: `A plain scalar cannot start with ${JSON.stringify(first)} here`,
+		offset,
+		length: 1,
+	});
+}
+
 /** Build a plain scalar from `source`, its text folded to one line, and register its anchor. */
 export function makePlainScalar(
 	source: string,
@@ -1013,6 +1033,7 @@ export function makePlainScalar(
 	state: ComposerState,
 	meta: NodeMeta,
 ): YamlScalar {
+	validatePlainStart(source, offset, state);
 	const value = resolveScalar(source, "plain", meta.tag, state);
 	const scalar = new YamlScalar({
 		value,
