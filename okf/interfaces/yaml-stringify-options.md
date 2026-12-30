@@ -18,13 +18,15 @@ verified:
     at: 2026-10-29T00:43:21Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-30T16:14:39Z
 x-okfit-integrity:
   generated:
     body: 5a9b25c25f937dec
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 6046409ca69304cb
+    at: 2026-12-30T16:14:39Z
+    content: 12a33f617b734227
 ---
 
 # @effected/yaml stringify options

@@ -14,11 +14,13 @@ x-okfit-integrity:
     body: fcca227758b416dd
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: fca1d94c0144e5a3
+    at: 2026-12-30T16:14:28Z
+    content: e589607b94865120
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-30T16:14:28Z
 ---
 
 # Each format package keeps its own options type

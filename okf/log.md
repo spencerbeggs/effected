@@ -17,6 +17,10 @@
 * Updated jsonc
 * Updated @effected/yaml stringify options
 * Updated A new path into the stringifier that skips the shared adapter silently drops options
+* Updated Each format package keeps its own options type
+* Updated Format-package naming is `*Format`, not `*Unvalidated`
+* Updated The yaml lint system stays inside the pure tier
+* Updated types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
 
 ## 2026-12-29
 

@@ -12,11 +12,13 @@ x-okfit-integrity:
     body: edd79af77f05a719
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: fba10cdb898dbf52
+    at: 2026-12-30T16:14:31Z
+    content: 0e20f0f93da7ed03
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-30T16:14:31Z
 ---
 
 # The yaml lint system stays inside the pure tier
