@@ -614,6 +614,26 @@ export function createScanner(source: string): YamlScanner {
 		return spaces <= parentIndent;
 	}
 
+	/**
+	 * Whether the document ends behind the line at `from`: only blank lines and
+	 * comments come before a marker or the end of the text. A line of tabs is
+	 * one of those there (YAML 1.2.2 productions 78 and 211).
+	 */
+	function documentEndsAt(from: number): boolean {
+		let at = from;
+		while (at < text.length) {
+			if (/^(?:---|\.\.\.)(?:[ \t\r\n]|$)/.test(text.slice(at, at + 4))) return true;
+			const start = at;
+			while (text[at] === " " || text[at] === "\t") at++;
+			if (text[at] === "#" && !text.slice(start, at).includes("\t")) {
+				while (at < text.length && !isNewline(charAt(at))) at++;
+			}
+			if (at < text.length && !isNewline(charAt(at))) return false;
+			at += text[at] === "\r" && text[at + 1] === "\n" ? 2 : 1;
+		}
+		return true;
+	}
+
 	/** The column of the collection a scalar stands in, and -1 for the root of a document. */
 	function scalarParentColumn(): number {
 		if (blockIndicator === undefined) return -1;
@@ -828,7 +848,7 @@ export function createScanner(source: string): YamlScanner {
 			// If indentation is less than content indent, we're done
 			if (spaces < contentIndent || (onlyTabs && blankLineEnd(pos) === -1)) {
 				// A line of tabs here is short of the body and is no entry of the collection either.
-				if (text[pos] === "\t") tabsEndBlockScalar = true;
+				if (text[pos] === "\t") tabsEndBlockScalar = !documentEndsAt(lineStart);
 				// Rewind to start of this line
 				pos = lineStart;
 				col = 0; // approximate

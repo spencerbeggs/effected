@@ -1403,16 +1403,45 @@ describe("a line of tabs short of the column of a block scalar", () => {
 		for (const header of ["|2", ">2", "|2+", "|2-"]) {
 			refused([
 				`a: ${header}\n\t\nb: 1\n`,
-				`a: ${header}\n\t\n`,
 				`a: ${header}\n \t\nb: 1\n`,
 				`a: ${header}\n\n\t\nb: 1\n`,
 				`a: ${header}\n  x\n\t\nb: 1\n`,
 				`- ${header}\n\t\n- 1\n`,
 				`k:\n  a: ${header}\n\t\n  b: 1\n`,
-				`${header}\n\t\n`,
 			]);
 		}
-		refused(["a: |\n  x\n\t\nb: 1\n", "a: |2\r\n\t\r\nb: 1\r\n", "|1\n\t\n"]);
+		refused(["a: |\n  x\n\t\nb: 1\n", "a: |2\r\n\t\r\nb: 1\r\n"]);
+		refused(["a: |\n  x\n\t\n# c\nb: 1\n", "- |\n x\n\t\n- b\n", "a: |\n  x\n\t\n%b\n", "a: |\n  x\n\t\n---b\n"]);
+	});
+
+	// White space alone is a comment line, and any number of those may follow a document (YAML 1.2.2 productions 78 and 211).
+	it("stands behind the last scalar of a document", () => {
+		const TAILS = [
+			"\t\n",
+			"\t",
+			" \t \n",
+			"\t\n\n\t\n",
+			"\t\n# c\n  # d\n",
+			"\t\n...\n",
+			"\t\n\n--- 1\n",
+			"\t\n# c\n---",
+		];
+		const rows: Array<readonly [string, unknown]> = [
+			["a: |\n  x\n", { a: "x\n" }],
+			["a: >-\n  x\n", { a: "x" }],
+			["a: |+\n  x\n\n", { a: "x\n\n" }],
+			["a: |2\n", { a: "" }],
+			["|\n  x\n", "x\n"],
+			["k:\n  - |\n    x\n", { k: ["x\n"] }],
+		];
+		for (const [text, value] of rows) {
+			for (const tail of TAILS) {
+				for (const written of [text + tail, (text + tail).replaceAll("\n", "\r\n")]) {
+					const read = Yaml.parseAllResult(written);
+					assert.deepStrictEqual(Result.isSuccess(read) ? read.success[0] : read, value, JSON.stringify(written));
+				}
+			}
+		}
 	});
 
 	it("is text at that column or past it", () => {

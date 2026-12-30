@@ -165,7 +165,10 @@ const createBuilder = (seed: number) => {
 			() => plain(-1),
 			() => quoted(-1),
 		])();
-		return chance(0.15) ? [`--- # c\n${text}`, value] : [text, value];
+		const tail = chance(0.2)
+			? (text.endsWith("\n") ? "" : "\n") + pick(["\t", "\t\n", "\t \t\n\n", "\t\n# c\n\t\n", "\t\n...\n"])
+			: "";
+		return [`${chance(0.15) ? "--- # c\n" : ""}${text}${tail}`, value];
 	};
 };
 
