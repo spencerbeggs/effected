@@ -23,7 +23,13 @@ import {
 	composeNestedBlockMap,
 	validatePropertyNotBeforeExplicitKey,
 } from "./block.js";
-import { hasBlankLineAbove, hasBlankLineBelow, rawCommentText, withCommentFields } from "./comments.js";
+import {
+	hasBlankLineAbove,
+	hasBlankLineBelow,
+	rawCommentText,
+	withCommentAbove,
+	withCommentFields,
+} from "./comments.js";
 import { composeFlowMap, composeFlowSeq } from "./flow.js";
 import { PendingProperties } from "./properties.js";
 import {
@@ -1018,12 +1024,12 @@ export function composeAllDocuments(
 function attachHeaderToFirstEntry(contents: YamlNode, header: string): YamlNode {
 	if (contents instanceof YamlMap && contents.items.length > 0) {
 		const [first, ...others] = contents.items;
-		const key = withCommentFields(first.key, { commentBefore: header });
+		const key = withCommentAbove(first.key, header);
 		return new YamlMap({ ...contents, items: [new YamlPair({ key, value: first.value }), ...others] });
 	}
 	if (contents instanceof YamlSeq && contents.items.length > 0) {
 		const [first, ...others] = contents.items;
-		return new YamlSeq({ ...contents, items: [withCommentFields(first, { commentBefore: header }), ...others] });
+		return new YamlSeq({ ...contents, items: [withCommentAbove(first, header), ...others] });
 	}
 	return withCommentFields(contents, { commentBefore: header });
 }

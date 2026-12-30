@@ -5,6 +5,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option, Result, Stream } from "effect";
 import * as Yaml from "../src/Yaml.js";
 import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 import * as YamlVisitor from "../src/YamlVisitor.js";
 import { assertFormats } from "./support/faithful.js";
 
@@ -131,4 +132,26 @@ describe("the comment behind the closing bracket of a flow collection of several
 			assert.deepStrictEqual(texts, [" own", " c"]);
 		}),
 	);
+});
+
+describe("the header of a document", () => {
+	it("stays at the top when the keys are sorted", () => {
+		const options = YamlFormat.FormatOptions.make({ sortKeys: true });
+		for (const [text, expected] of [
+			["# h\nb: 1\na: 2\n", "# h\na: 2\nb: 1\n"],
+			["# h\n\nb: 1\n\n# c\na: 2\n", "# h\n\n# c\na: 2\nb: 1\n"],
+			["# h\nb: 1\n\na: 2\n", "# h\na: 2\nb: 1\n"],
+			["---\n# h\nb: 1\n# c\na: 2\n", "---\n# h\n# c\na: 2\nb: 1\n"],
+			["b: 1\n# c\na: 2\n", "# c\na: 2\nb: 1\n"],
+		] as const) {
+			assert.strictEqual(YamlFormat.formatToString(text, undefined, options), expected);
+			assert.strictEqual(YamlFormat.formatToString(expected, undefined, options), expected);
+		}
+	});
+
+	it("stays above the comment of the first entry of a flow collection", () => {
+		const text = "# h\n[\n # own\n a, b]";
+		assertFormats(text, "[\n  # h\n  # own\n  a,\n  b\n]\n");
+		assert.strictEqual(Result.getOrThrow(YamlFormat.modifyToStringResult(text, [0], undefined)), "# h\n# own\n[b]\n");
+	});
 });

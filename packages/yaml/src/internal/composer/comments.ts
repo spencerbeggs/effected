@@ -248,13 +248,21 @@ export interface EscapedComment {
  * included.
  */
 export function withCommentFields(node: YamlNode, fields: CommentFields): YamlNode {
-	// Spread the node and overlay only the merged comment triple, so a field
-	// added to a node class later is carried over rather than dropped.
-	const merged = mergedCommentFields(node, fields);
-	if (node instanceof YamlScalar) return new YamlScalar({ ...node, ...merged });
-	if (node instanceof YamlMap) return new YamlMap({ ...node, ...merged });
-	if (node instanceof YamlSeq) return new YamlSeq({ ...node, ...merged });
-	return new YamlAlias({ ...node, ...merged });
+	return overlaid(node, mergedCommentFields(node, fields));
+}
+
+/** Rebuild `node` with `comment` above whatever comment it has above it already. */
+export function withCommentAbove(node: YamlNode, comment: string): YamlNode {
+	const own = node.commentBefore;
+	return overlaid(node, { commentBefore: own === undefined ? comment : joinComments(comment, own) });
+}
+
+/** Spread the node and overlay `fields` alone, so a field added to a node class later is carried over. */
+function overlaid(node: YamlNode, fields: CommentFields): YamlNode {
+	if (node instanceof YamlScalar) return new YamlScalar({ ...node, ...fields });
+	if (node instanceof YamlMap) return new YamlMap({ ...node, ...fields });
+	if (node instanceof YamlSeq) return new YamlSeq({ ...node, ...fields });
+	return new YamlAlias({ ...node, ...fields });
 }
 
 function mergedCommentFields(existing: CommentFields, incoming: CommentFields): CommentFields {

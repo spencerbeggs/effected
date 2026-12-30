@@ -1462,10 +1462,15 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 	const pad = " ".repeat(ctx.indent);
 	const emitComments = !ctx.forceDefaultStyles;
 	const lines: string[] = [];
+	// The comment above the first entry of the root is the header of the document, so it stays at the top whichever entry
+	// comes first in the order of the keys.
+	const first = ctx.sortKeys && depth === 0 ? node.items[0] : undefined;
+	const header = emitComments ? first?.key.commentBefore : undefined;
+	pushComment(lines, header);
 	for (const pair of items) {
 		if (emitComments) {
-			if (pair.key.spaceBefore === true) lines.push("");
-			pushComment(lines, pair.key.commentBefore);
+			if (pair.key.spaceBefore === true && !(header !== undefined && pair === items[0])) lines.push("");
+			if (pair !== first) pushComment(lines, pair.key.commentBefore);
 		}
 		const keyBehind = commentBehind(pair.key, ctx);
 		// Explicit `? key\n: value` syntax is required when:
