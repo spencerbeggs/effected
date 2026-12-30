@@ -434,6 +434,29 @@ describe("behind the end of a document", () => {
 	});
 });
 
+describe("the entries of a block mapping", () => {
+	it("stand at one column", () => {
+		refused([
+			"- :\n -\n",
+			"- a:\n - b\n",
+			"a: 'x'\n ? b\n",
+			"a: [x]\n ? b\n",
+			"a: [x]\n  : b\n",
+			" a: [x]\n: b\n",
+			"  ? a\n  : [x]\n ? b\n",
+			"- a: 'x'\n   : b\n",
+		]);
+		for (const text of ["? - :\n ?\n", "? [a]\n : 1\n", "? - a: 1\n ? b\n"]) {
+			assert.isTrue(Result.isFailure(YamlDocument.parseResult(text)), JSON.stringify(text));
+		}
+		reads([
+			["- a:\n  - b\n  c: 1\n", [{ a: ["b"], c: 1 }]],
+			["- ? a\n  : 1\n  b: 2\n  : 3\n", [{ a: 1, b: 2, "": 3 }]],
+			["- &x a: 1\n  &y b: 2\n", [{ a: 1, b: 2 }]],
+		]);
+	});
+});
+
 describe("a list on the line of a colon", () => {
 	it("needs a question mark in front of the colon", () => {
 		refused([": -\n", ": - a\n", "a: 1\n: -\n", "a: -\n", "[k]: -\n", "- : -\n", "? a\n: 1\n: -\n"]);

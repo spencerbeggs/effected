@@ -227,7 +227,7 @@ export interface SemanticItem {
 	node?: YamlNode;
 	comment?: string;
 	offset?: number;
-	/** The node is a key that a `?` introduces. */
+	/** The node is a key that a `?` introduces, at `offset`. */
 	explicit?: true;
 }
 
@@ -248,6 +248,7 @@ export function flattenBlockMapChildren(
 	// of `?`, not of the key scalar. Track it so the next key uses the right
 	// column for indentation validation. Reset after the key is consumed.
 	let pendingExplicitKeyCol = -1;
+	let explicitKeyOffset = -1;
 	// Offset just past a `?` whose key has not arrived; -1 otherwise.
 	let emptyExplicitKeyOffset = -1;
 
@@ -323,7 +324,7 @@ export function flattenBlockMapChildren(
 		// Two nodes on one line with no indicator between them are not entries
 		// of a mapping (`? [a]b`).
 		if (node.length > 0) rejectAfterKeyOnLine(node.offset, node.length);
-		items.push(explicit ? { kind: "node", node, explicit } : { kind: "node", node });
+		items.push(explicit ? { kind: "node", node, explicit, offset: explicitKeyOffset } : { kind: "node", node });
 		// Re-inject comments that escaped a nested compose (their column was
 		// shallower than the nested collection's content) into THIS level's
 		// stream — buildPairs re-classifies them, and may escape them further.
@@ -376,7 +377,6 @@ export function flattenBlockMapChildren(
 				// the key of this mapping entry. The key spans until the
 				// matching `:` at the same column as `?`; if no such `:`
 				// exists, the rest of the mapping scope is the key.
-				const qCol = lineCol(state.text, child.offset).column;
 				// YAML 1.2.2 8.2.2: an entry opens its line. The value of an
 				// implicit key that shares its line is a flow node or a scalar, so
 				// a block mapping cannot open there (`a: ? b`). Behind a `-`, a `?`
@@ -392,8 +392,9 @@ export function flattenBlockMapChildren(
 				}
 				endEntryBeforeExplicitKey();
 				validateNoTabBeforeCollection(child, children, i, state);
-				pendingExplicitKeyCol = qCol;
-				entryColumn = qCol;
+				entryColumn = lineCol(state.text, child.offset).column;
+				pendingExplicitKeyCol = entryColumn;
+				explicitKeyOffset = child.offset;
 				emptyExplicitKeyOffset = child.offset + child.length;
 				continue;
 			}
@@ -1235,6 +1236,19 @@ function validateQuotedScalarContinuationIndent(scalar: CstNode, state: Composer
 function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState): void {
 	const { text } = state;
 	const items = all.filter((item) => item.kind !== "comment");
+	// Every entry opens at the column of the first, and so does the `:` of an explicit one.
+	let mapColumn = -1;
+	const validateEntryColumn = (offset: number): void => {
+		const { column } = lineCol(text, offset);
+		if (mapColumn < 0) mapColumn = column;
+		if (column === mapColumn) return;
+		state.errors.push({
+			code: "InvalidIndentation",
+			message: "The entries of a block mapping must open at one column",
+			offset,
+			length: 1,
+		});
+	};
 	for (let i = 0; i < items.length; i++) {
 		const key = items[i]?.kind === "value-sep" ? undefined : items[i];
 		if (key !== undefined) i++;
@@ -1251,6 +1265,9 @@ function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState)
 			i--;
 			continue;
 		}
+		if (implicitKey !== undefined) validateEntryColumn(openingOffset(text, implicitKey.offset, implicitKey));
+		if (key?.explicit && key.offset !== undefined) validateEntryColumn(key.offset);
+		if (implicitKey === undefined && sep !== undefined) validateEntryColumn(sep);
 		if (sep === undefined) {
 			i--;
 			continue;
@@ -1258,10 +1275,11 @@ function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState)
 		const value = items[i + 1]?.node;
 		if (value === undefined || isNextKey(text, sep, value, items[i + 2])) continue;
 		i++;
-		if (value.length === 0 || sameLine(text, sep, value.offset) || isBlockSeq(value)) continue;
+		if (value.length === 0 || sameLine(text, sep, value.offset)) continue;
 		const column =
 			implicitKey === undefined ? lineCol(text, sep).column : openingColumn(text, implicitKey.offset, implicitKey);
-		if (openingColumn(text, value.offset, value) > column) continue;
+		// A list may open at the column of its key.
+		if (openingColumn(text, value.offset, value) > column - (isBlockSeq(value) ? 1 : 0)) continue;
 		state.errors.push({
 			code: "InvalidIndentation",
 			message: "A value on a line of its own must be indented deeper than its key",
