@@ -269,10 +269,7 @@ export function flattenBlockMapChildren(
 	function rejectAfterKeyOnLine(offset: number, length: number): void {
 		const previous = items.at(-1)?.node;
 		if (afterValueSep || previous === undefined || previous.length === 0) return;
-		// A collection's span can run into the indentation of the line below it.
-		let end = previous.offset + previous.length - 1;
-		while (end > previous.offset && isBlank(state.text[end] ?? "")) end--;
-		if (!sameLine(state.text, end, offset)) return;
+		if (!sameLine(state.text, contentEnd(state.text, previous), offset)) return;
 		state.errors.push({
 			code: "UnexpectedToken",
 			message: "Unexpected content after a mapping entry on the same line",
@@ -1028,6 +1025,20 @@ interface ConsumedValue {
 	leadingComments: string[];
 }
 
+/**
+ * Whether `node`, the first one behind the `:` at `sepOffset`, is the key of
+ * the next pair: it stands on a later line, and has a `:` of its own on its
+ * line. A `:` on a line below the node opens an entry with an empty key.
+ */
+function isNextKey(text: string, sepOffset: number, node: YamlNode, next: SemanticItem | undefined): boolean {
+	return (
+		next?.kind === "value-sep" &&
+		next.offset !== undefined &&
+		!sameLine(text, sepOffset, node.offset) &&
+		sameLine(text, node.offset, next.offset)
+	);
+}
+
 function consumeValueNode(
 	items: SemanticItem[],
 	startIdx: number,
@@ -1048,10 +1059,8 @@ function consumeValueNode(
 	const candidate = peek < items.length ? items[peek] : undefined;
 	if (
 		candidate?.kind === "node" &&
-		peek + 1 < items.length &&
-		items[peek + 1]?.kind === "value-sep" &&
 		candidate.node !== undefined &&
-		text.slice(sepOffset, candidate.node.offset).includes("\n")
+		isNextKey(text, sepOffset, candidate.node, items[peek + 1])
 	) {
 		return null;
 	}
@@ -1134,16 +1143,8 @@ function consumeValueNodeForNullKey(
 			continue;
 		}
 		if (item.kind === "node") {
-			if (i + 1 < items.length && items[i + 1]?.kind === "value-sep") {
-				// Check if the candidate node is on a different line from the
-				// null key's value-sep. Only refuse to consume cross-line nodes.
-				const nodeOffset = item.node && "offset" in item.node ? (item.node as YamlScalar).offset : 0;
-				const hasNewline = text.slice(valueSepOffset, nodeOffset).includes("\n");
-				if (hasNewline) {
-					// Cross-line: this node is a key for the next pair, not our value.
-					break;
-				}
-			}
+			// The key of the next pair, not our value.
+			if (item.node !== undefined && isNextKey(text, valueSepOffset, item.node, items[i + 1])) break;
 			return { node: item.node ?? null, nextIdx: i + 1 };
 		}
 		break;
@@ -1340,20 +1341,32 @@ function validateQuotedScalarContinuationIndent(scalar: CstNode, state: Composer
 }
 
 /**
- * The value on the line of an implicit key is a flow node or a scalar, never
- * the key of another mapping (`a: [1]: 1`, `a: *b : 1`). The value of an
- * explicit entry can be one, and there the parser gives it a node of its own.
+ * A `:` on the line where a value ends opens no entry. The value on the line
+ * of an implicit key is a flow node or a scalar, never the key of another
+ * mapping (`a: [1]: 1`, `a: *b : 1`), and one of several lines is no key at
+ * all. The value of an explicit entry can be a mapping, and there the parser
+ * gives it a node of its own.
  */
 function validateOneValueSepOnLine(items: readonly SemanticItem[], valueSep: CstNode, state: ComposerState): void {
 	const before = items.at(-2);
-	if (items.at(-1)?.kind !== "node" || before?.kind !== "value-sep" || before.offset === undefined) return;
-	if (!sameLine(state.text, before.offset, valueSep.offset)) return;
+	const value = items.at(-1)?.node;
+	if (value === undefined || before?.kind !== "value-sep" || before.offset === undefined) return;
+	const { text } = state;
+	const isKey = isNextKey(text, before.offset, value, { kind: "value-sep", offset: valueSep.offset });
+	if (isKey || !sameLine(text, contentEnd(text, value), valueSep.offset)) return;
 	state.errors.push({
 		code: "UnexpectedToken",
 		message: "A second value indicator on the line of an entry",
 		offset: valueSep.offset,
 		length: valueSep.length,
 	});
+}
+
+/** The offset of the last character of a node's content. A collection's span can run into the line below it. */
+function contentEnd(text: string, node: YamlNode): number {
+	let end = node.offset + node.length - 1;
+	while (end > node.offset && isBlank(text[end] ?? "")) end--;
+	return end;
 }
 
 /**

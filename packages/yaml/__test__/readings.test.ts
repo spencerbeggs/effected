@@ -239,6 +239,27 @@ describe("a quoted key of several lines behind a question mark", () => {
 	});
 });
 
+describe("an entry with an empty key", () => {
+	it("may follow a value that is a list or a mapping", () => {
+		reads([
+			["a:\n- b\n:\n", { a: ["b"], "": null }],
+			["a:\n- b\n: 1\nc: 2\n", { a: ["b"], "": 1, c: 2 }],
+			["a:\n  - b\n:\n- c\n", { a: ["b"], "": ["c"] }],
+			["a:\n  k: 1\n: 2\n", { a: { k: 1 }, "": 2 }],
+			["? a\n:\n- b\n:\n", { a: ["b"], "": null }],
+			["k:\n  a:\n  - b\n  : 1\n", { k: { a: ["b"], "": 1 } }],
+			["- a:\n  - b\n  : 1\n", [{ a: ["b"], "": 1 }]],
+			["a:\n  'b\n  c'\n: 1\n", { a: "b c", "": 1 }],
+			["a:\n  |\n  x\n: 1\n", { a: "x\n", "": 1 }],
+			["a:\n- b\n?\n", { a: ["b"], "": null }],
+		]);
+	});
+
+	it("is not made by the colon of a key of several lines", () => {
+		refused(["a:\n'b\n c': 1\n", "a:\n[b,\n c]: 1\n", "a:\n  'b\n  c': 1\n", ": a\n'b\n c': 1\n"]);
+	});
+});
+
 describe("a plain scalar of several lines", () => {
 	it("goes on through an indicator line that an entry with an empty key follows", () => {
 		reads([
