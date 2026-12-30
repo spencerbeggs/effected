@@ -251,6 +251,7 @@ function requoteNode(node: YamlNode, text: string, quote: '"' | "'"): YamlNode {
 			node,
 			node.items.map((pair) =>
 				YamlPair.make({
+					...pair,
 					key: requoteNode(pair.key, text, quote),
 					value: pair.value === null ? null : requoteNode(pair.value, text, quote),
 				}),
@@ -554,25 +555,24 @@ function emptyNodeComment(node: YamlNode | null): string | undefined {
  */
 function withValue(text: string, pair: YamlPair, node: YamlNode): YamlPair {
 	const { key, value: old } = pair;
-	const between = [commentAhead(text, key, old), old?.commentBefore, emptyNodeComment(old)];
+	const between = [commentAhead(text, pair), old?.commentBefore, emptyNodeComment(old)];
 	const lines = between.flatMap((comment) => (comment === undefined ? [] : comment.split("\n")));
-	const comment = key.comment === undefined && old?.commentBefore === undefined ? lines.shift() : undefined;
+	const isFree = key.comment === undefined && pair.comment === undefined && old?.commentBefore === undefined;
+	const comment = isFree ? lines.shift() : undefined;
 	return YamlPair.make({
+		...pair,
 		key: comment === undefined ? key : withCommentFields(key, { comment }),
 		value: lines.length === 0 ? node : withCommentFields(node, { commentBefore: lines.join("\n") }),
 	});
 }
 
 /** The part of the comment of a value that is written ahead of it, behind an explicit key: `? a # c` and `: b`. */
-function commentAhead(text: string, key: YamlNode, value: YamlNode | null): string | undefined {
-	if (value === null || value.length === 0) return undefined;
-	// Behind the bracket of a flow collection of several lines, a field of its own.
-	const behind =
-		(value instanceof YamlMap || value instanceof YamlSeq ? value.commentAfter : undefined) ?? value.comment;
-	if (behind === undefined) return undefined;
+function commentAhead(text: string, { key, value, comment: ofEntry }: YamlPair): string | undefined {
+	// An entry with a comment of its own has none of them on the value.
+	if (value?.comment === undefined || value.length === 0 || ofEntry !== undefined) return undefined;
 	const between = text.slice(key.offset + key.length, value.offset);
 	const ahead = Array.from(between.matchAll(/(?<=[ \t\r\n])#([^\r\n]*)/g), ([, comment]) => comment);
-	const lines = behind.split("\n");
+	const lines = value.comment.split("\n");
 	for (let count = Math.min(ahead.length, lines.length); count > 0; count--) {
 		const own = lines.slice(0, count);
 		if (own.join("\n") === ahead.slice(-count).join("\n")) return own.join("\n");
@@ -644,7 +644,7 @@ function modifyNode(node: YamlNode, depth: number, edit: NodeEdit): YamlNode {
 		}
 		const newValue = modifyNode(pair.value, depth + 1, edit);
 		const newItems = [...node.items];
-		newItems[pairIndex] = YamlPair.make({ key: pair.key, value: newValue });
+		newItems[pairIndex] = YamlPair.make({ ...pair, value: newValue });
 		return rebuildMap(node, newItems);
 	}
 

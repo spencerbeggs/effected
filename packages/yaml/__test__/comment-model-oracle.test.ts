@@ -246,7 +246,7 @@ describe("node-level comment model — oracle contract (yaml@2.9.0)", () => {
 			}),
 		);
 
-		it.effect("a trailing block is the document's `comment` (was `commentAfter`)", () =>
+		it.effect("a trailing block is the document's `comment`", () =>
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("# hdr\na: 1\n# tail\n");
 				assert.strictEqual(doc.comment, " tail");

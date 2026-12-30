@@ -343,6 +343,46 @@ describe("PnpmWorkspaceFile#write: a map that moves keeps its comments", () => {
 		);
 	});
 
+	it("keeps the comment behind the colon of a moved section written with a question mark", () => {
+		for (const [source, next, expected] of [
+			[
+				"overrides: # t\n  a: 1.0.0\n  b: 1.0.0\n",
+				{ overrides: { rules: { a: "1.0.0", b: "1.0.0" }, unused: "warn" } },
+				"overrides: # t\n  rules:\n    a: 1.0.0\n    b: 1.0.0\n  unused: warn\n",
+			],
+			[
+				"catalogs: # t\n  default: # d\n    react: ^19.0.0\n",
+				{ catalog: { react: "^19.0.0" } },
+				"catalog: # t\n  react: ^19.0.0\n",
+			],
+			[
+				"catalogs: # t\n  default: # d\n    react: ^19.0.0\n  y:\n    b: ^1.0.0\n",
+				{ catalog: { react: "^19.0.0" }, catalogs: { y: { b: "^1.0.0" } } },
+				"catalogs: # t\n  y:\n    b: ^1.0.0\ncatalog: # d\n  react: ^19.0.0\n",
+			],
+			[
+				"catalogs: # t\n  x: # d\n    react: ^19.0.0\n",
+				{ catalogs: { z: { react: "^19.0.0" } } },
+				"catalogs: # t\n  z: # d\n    react: ^19.0.0\n",
+			],
+			[
+				"auditConfig: # t\n  ignoreGhsas: # d\n    - GHSA-1\naudit:\n  level: low\n",
+				{ audit: { level: "low", ignore: ["GHSA-1"] } },
+				"audit:\n  level: low\n  ignore: # d\n    - GHSA-1\n",
+			],
+			[
+				"auditConfig: # t\n  ignoreGhsas: # d\n    - GHSA-1\n",
+				{ audit: { ignore: ["GHSA-1"] } },
+				"audit: # t\n  ignore: # d\n    - GHSA-1\n",
+			],
+		] as const) {
+			assert.strictEqual(write(source, next), expected);
+			const explicit = source.replace(/^( *)(\w+): #/gm, "$1? $2\n$1: #");
+			assert.notStrictEqual(explicit, source);
+			assert.strictEqual(write(explicit, next), expected);
+		}
+	});
+
 	it("moves a list into a section that is there already", () => {
 		const source =
 			"# ac\nauditConfig:\n  # ig\n  ignoreGhsas:\n    - GHSA-1 # because\naudit:\n  level: low # l\nz: 1\n";

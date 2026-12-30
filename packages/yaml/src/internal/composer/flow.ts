@@ -252,19 +252,13 @@ function composeFlowMapInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 
 	if (state.options.uniqueKeys) checkDuplicateKeys(pairs, state);
 
-	const mapComment =
-		meta?.comment !== undefined
-			? trailingComment !== undefined
-				? `${meta.comment}\n${trailingComment}`
-				: meta.comment
-			: trailingComment;
 	const map = new YamlMap({
 		items: pairs,
 		style: "flow" as CollectionStyle,
 		offset: cst.offset,
 		length: cst.length,
 		...propertyProps(meta),
-		...(mapComment !== undefined ? { comment: mapComment } : {}),
+		...(trailingComment !== undefined ? { commentInside: trailingComment } : {}),
 	});
 
 	if (meta?.anchor) registerAnchor(map, meta.anchor, state, cst.offset);
@@ -590,7 +584,7 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 					const ownLine = si.offset === undefined ? true : isOwnLineAt(state.text, si.offset);
 					if (!ownLine && pushedIdx >= 0 && pending.length === 0) {
 						const prev = items[pushedIdx];
-						if (prev) items[pushedIdx] = withCommentBehind(prev, cText, state.text);
+						if (prev) items[pushedIdx] = withCommentBehind(prev, cText);
 					} else {
 						acceptOwnLineComment(cText, si.offset ?? -1);
 					}
@@ -624,19 +618,13 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 		if (withLead !== undefined) seqTrailing = joinComments(seqTrailing, withLead);
 	}
 
-	const seqComment =
-		meta?.comment !== undefined
-			? seqTrailing !== undefined
-				? `${meta.comment}\n${seqTrailing}`
-				: meta.comment
-			: seqTrailing;
 	const seq = new YamlSeq({
 		items,
 		style: "flow" as CollectionStyle,
 		offset: cst.offset,
 		length: cst.length,
 		...propertyProps(meta),
-		...(seqComment !== undefined ? { comment: seqComment } : {}),
+		...(seqTrailing !== undefined ? { commentInside: seqTrailing } : {}),
 	});
 
 	if (meta?.anchor) registerAnchor(seq, meta.anchor, state, cst.offset);

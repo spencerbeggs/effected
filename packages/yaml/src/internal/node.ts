@@ -336,19 +336,39 @@ export type YamlNode = YamlScalar | YamlMap | YamlSeq | YamlAlias;
  * A YAML key-value pair AST node, representing one entry within a mapping.
  * `value` is `null` when absent (e.g. `key:` with no value).
  *
- * A pair carries **no comment fields**. Comments belong to the pair's `key`
- * and `value` nodes, which have one comment slot each: an own-line comment
- * above the entry leads the `key`, and a trailing comment on the entry's line
- * follows the `value`. Two slots rather than one is what lets `a: # kc` keep
- * its comment where the author wrote it instead of relocating it onto the
- * value's line.
+ * Comments belong to the pair's `key` and `value` nodes, but for one place: an
+ * own-line comment above the entry leads the `key`, and a trailing comment on
+ * the entry's line follows the `value`. Two slots rather than one is what lets
+ * `a: # kc` keep its comment where the author wrote it, on the key, instead of
+ * relocating it onto the value's line.
+ *
+ * - `comment` — the comment on the line of the `:` of an entry written with a
+ *   `?`, whatever kind of node its key is: `? [a]` with `: # c` below, and the
+ *   value on the lines below that, or none. So is one behind the `:` of a key
+ *   that needs a `?` to be written, such as a collection. An entry with a
+ *   simple key is written `a: # c`, where the comment is the key's when it is
+ *   read again.
  *
  * @public
  */
 export class YamlPair extends Schema.TaggedClass<YamlPair>()("YamlPair", {
 	key: Schema.suspend((): typeof YamlNode => YamlNode),
 	value: Schema.NullOr(Schema.suspend((): typeof YamlNode => YamlNode)),
+	comment: Schema.optionalKey(Schema.String),
 }) {}
+
+/**
+ * A `commentAfter` of a collection is no field: its comments are `comment`,
+ * `commentInside` and the `comment` of a pair. A decode ignores a key it does
+ * not know, so this one is named here and refused, or the comment would be
+ * lost without a word. The type hides it, for a reader of the field is to fail
+ * to compile.
+ */
+const refusedFields: Record<never, never> = {
+	commentAfter: Schema.optionalKey(
+		Schema.Never.annotate({ message: "Use comment, commentInside or the comment of a pair" }),
+	),
+};
 
 /**
  * A YAML mapping AST node, representing a collection of {@link YamlNode.YamlPair}
@@ -361,13 +381,14 @@ export class YamlPair extends Schema.TaggedClass<YamlPair>()("YamlPair", {
  *   with that property; absent on synthetic nodes. The mapping's own
  *   `offset` / `length` exclude them.
  * - `commentBefore` — own-line comment text directly above the mapping.
- * - `comment` — trailing comment text: own-line comment lines after the
- *   mapping's last entry (still at the mapping's item indent), or the comment
- *   behind the closing bracket of a flow mapping that stands on one line.
- * - `commentAfter` — the comment behind the closing bracket of a flow mapping
- *   that spans two or more lines, whose `comment` stands inside the brackets.
- *   On one in block style it is written below the last entry, behind `comment`;
- *   on one that is the key of an entry with a `?`, behind the `:`.
+ * - `comment` — the comment behind the mapping: the own-line comment lines
+ *   after the last entry of a block mapping (still at its item indent), or the
+ *   comment behind the closing bracket of a flow mapping, on one line or
+ *   several.
+ * - `commentInside` — the comment lines inside the brackets of a flow
+ *   mapping, after its last entry and before the closing bracket. An empty
+ *   mapping is written `{}` with these lines behind it, ahead of `comment`,
+ *   and one in block style writes them below its last entry.
  * - `spaceBefore` — `true` when a blank line precedes the mapping.
  * - `sourceMultiline` — `true` when the source span covers two or more lines;
  *   used by the canonical stringifier. Absent on synthetic nodes.
@@ -375,6 +396,7 @@ export class YamlPair extends Schema.TaggedClass<YamlPair>()("YamlPair", {
  * @public
  */
 export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
+	...refusedFields,
 	items: Schema.Array(Schema.suspend((): typeof YamlPair => YamlPair)),
 	tag: Schema.optionalKey(Schema.String),
 	anchor: Schema.optionalKey(Schema.String),
@@ -383,7 +405,7 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
 	style: CollectionStyle,
 	commentBefore: Schema.optionalKey(Schema.String),
 	comment: Schema.optionalKey(Schema.String),
-	commentAfter: Schema.optionalKey(Schema.String),
+	commentInside: Schema.optionalKey(Schema.String),
 	spaceBefore: Schema.optionalKey(Schema.Boolean),
 	sourceMultiline: Schema.optionalKey(Schema.Boolean),
 	offset: Schema.Number,
@@ -421,18 +443,20 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
  *   with that property; absent on synthetic nodes. The sequence's own
  *   `offset` / `length` exclude them.
  * - `commentBefore` — own-line comment text directly above the sequence.
- * - `comment` — trailing comment text: own-line comment lines after the
- *   sequence's last item (still at the sequence's item indent), or the comment
- *   behind the closing bracket of a flow sequence that stands on one line.
- * - `commentAfter` — the comment behind the closing bracket of a flow sequence
- *   that spans two or more lines, whose `comment` stands inside the brackets.
- *   On one in block style it is written below the last item, behind `comment`;
- *   on one that is the key of an entry with a `?`, behind the `:`.
+ * - `comment` — the comment behind the sequence: the own-line comment lines
+ *   after the last item of a block sequence (still at its item indent), or the
+ *   comment behind the closing bracket of a flow sequence, on one line or
+ *   several.
+ * - `commentInside` — the comment lines inside the brackets of a flow
+ *   sequence, after its last item and before the closing bracket. An empty
+ *   sequence is written `[]` with these lines behind it, ahead of `comment`,
+ *   and one in block style writes them below its last item.
  * - `spaceBefore` — `true` when a blank line precedes the sequence.
  *
  * @public
  */
 export class YamlSeq extends Schema.TaggedClass<YamlSeq>()("YamlSeq", {
+	...refusedFields,
 	items: Schema.Array(Schema.suspend((): typeof YamlNode => YamlNode)),
 	tag: Schema.optionalKey(Schema.String),
 	anchor: Schema.optionalKey(Schema.String),
@@ -441,7 +465,7 @@ export class YamlSeq extends Schema.TaggedClass<YamlSeq>()("YamlSeq", {
 	style: CollectionStyle,
 	commentBefore: Schema.optionalKey(Schema.String),
 	comment: Schema.optionalKey(Schema.String),
-	commentAfter: Schema.optionalKey(Schema.String),
+	commentInside: Schema.optionalKey(Schema.String),
 	spaceBefore: Schema.optionalKey(Schema.Boolean),
 	sourceMultiline: Schema.optionalKey(Schema.Boolean),
 	offset: Schema.Number,

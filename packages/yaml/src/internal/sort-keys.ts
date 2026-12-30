@@ -50,12 +50,11 @@ export function sortedByKey(root: YamlNode, above?: string, sorts?: (map: YamlMa
 		}
 		if (!(node instanceof YamlMap)) return node;
 		const start = written.length;
-		const entries = node.items.map(({ key, value }): Entry => {
+		const entries = node.items.map((entry): Entry => {
+			const { key, value } = entry;
 			const from = written.length;
-			const pair = new YamlPair({
-				key: sorted(key, false),
-				value: value === null ? null : sorted(value, true),
-			});
+			const sortedKey = sorted(key, false);
+			const pair = new YamlPair({ ...entry, key: sortedKey, value: value === null ? null : sorted(value, true) });
 			return { pair, references: written.slice(from) };
 		});
 		const ordered = [...entries].sort((a, b) => compare(sortKey(a.pair), sortKey(b.pair)));
@@ -195,7 +194,7 @@ function splitAbove(ofMap: string | undefined, ofEntry: string | undefined, abov
 		: { header: undefined, own: ofEntry };
 }
 
-const withKey = (pair: YamlPair, key: YamlNode): YamlPair => new YamlPair({ key, value: pair.value });
+const withKey = (pair: YamlPair, key: YamlNode): YamlPair => new YamlPair({ ...pair, key });
 
 /**
  * What an entry is ordered by: the string its key is on an object, which is
