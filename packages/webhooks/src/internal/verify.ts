@@ -9,10 +9,10 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type { FreshnessOptions, WebhookRequest } from "../WebhookRequest.js";
-import type { WebhookPreset, WebhookVerificationReason } from "../WebhookVerificationError.js";
-import { WebhookVerificationError } from "../WebhookVerificationError.js";
 import { observeVerification } from "./metrics.js";
 import { Attr } from "./telemetry.js";
+import type { Preset, Reason } from "./verificationError.js";
+import { WebhookVerificationError, make } from "./verificationError.js";
 
 /**
  * The default freshness tolerance: five minutes either way.
@@ -50,10 +50,10 @@ const encoder = new TextEncoder();
  * @internal
  */
 export const reject = (
-	preset: WebhookPreset,
-	reason: WebhookVerificationReason,
+	preset: Preset,
+	reason: Reason,
 	detail?: string,
-): Effect.Effect<never, WebhookVerificationError> => Effect.fail(WebhookVerificationError.of(preset, reason, detail));
+): Effect.Effect<never, WebhookVerificationError> => Effect.fail(make(preset, reason, detail));
 
 /**
  * Whether the HMAC-SHA256 of `message` under `key`, encoded as `encoding`, equals any of `candidates`.
@@ -107,7 +107,7 @@ const freshAt = (
  * @internal
  */
 export const checkFresh = (
-	preset: WebhookPreset,
+	preset: Preset,
 	timestampMillis: number,
 	receivedAt: DateTime.Utc,
 	options: FreshnessOptions | undefined,
@@ -125,7 +125,7 @@ export const checkFresh = (
  * @internal
  */
 export const annotateOutcome =
-	(preset: WebhookPreset) =>
+	(preset: Preset) =>
 	<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
 		Effect.annotateCurrentSpan(Attr.preset, preset).pipe(
 			Effect.andThen(self),

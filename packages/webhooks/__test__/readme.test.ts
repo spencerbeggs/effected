@@ -5,13 +5,6 @@ import { assert, describe, it, layer } from "@effect/vitest";
 import { DateTime, Effect, Exit, Layer, Option, Redacted, Schema } from "effect";
 import { Mac, SecureRandom } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import type {
-	AttestationContextError,
-	SanityVerified,
-	StandardWebhooksVerified,
-	StripeVerified,
-	WebhookRequest,
-} from "../src/index.js";
 import {
 	GitHub,
 	HmacHeader,
@@ -22,6 +15,7 @@ import {
 	WebhookVerificationError,
 	Webhooks,
 } from "../src/index.js";
+import type { WebhookRequest } from "../src/WebhookRequest.js";
 import { bytes, hmac } from "./helpers.js";
 
 // README: What to provide
@@ -45,46 +39,57 @@ export const fromRequest = (request: Request, secret: Redacted.Redacted<string>)
 	});
 
 // README: GitHub
-export const verifyGitHub = (delivery: WebhookRequest): Effect.Effect<void, WebhookVerificationError, Mac.Mac> =>
-	GitHub.verify(delivery);
+export const verifyGitHub = (
+	delivery: WebhookRequest,
+): Effect.Effect<void, WebhookVerificationError.WebhookVerificationError, Mac.Mac> => GitHub.verify(delivery);
 
 // README: Stripe
 export const verifyStripe = (
 	delivery: WebhookRequest,
-): Effect.Effect<StripeVerified, WebhookVerificationError, Mac.Mac> =>
+): Effect.Effect<Stripe.Verified, WebhookVerificationError.WebhookVerificationError, Mac.Mac> =>
 	Stripe.verify(delivery, { tolerance: "10 minutes" });
 
 // README: Standard Webhooks
 export const verifySvix = (
 	delivery: WebhookRequest,
-): Effect.Effect<StandardWebhooksVerified, WebhookVerificationError, Mac.Mac> => StandardWebhooks.verify(delivery);
+): Effect.Effect<StandardWebhooks.Verified, WebhookVerificationError.WebhookVerificationError, Mac.Mac> =>
+	StandardWebhooks.verify(delivery);
 
 // README: Sanity
 export const verifySanity = (
 	delivery: WebhookRequest,
-): Effect.Effect<SanityVerified, WebhookVerificationError, Mac.Mac> => Sanity.verify(delivery);
+): Effect.Effect<Sanity.Verified, WebhookVerificationError.WebhookVerificationError, Mac.Mac> =>
+	Sanity.verify(delivery);
 
 // README: Linear
 const LinearPayload = Schema.Struct({ action: Schema.String, webhookTimestamp: Schema.Number });
 
 export const verifyLinear = (
 	delivery: WebhookRequest,
-): Effect.Effect<typeof LinearPayload.Type, WebhookVerificationError | Schema.SchemaError, Mac.Mac> =>
+): Effect.Effect<
+	typeof LinearPayload.Type,
+	WebhookVerificationError.WebhookVerificationError | Schema.SchemaError,
+	Mac.Mac
+> =>
 	Effect.gen(function* () {
 		yield* HmacHeader.verify(delivery, { header: "linear-signature", encoding: "hex" });
 		const payload = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(LinearPayload))(
 			new TextDecoder().decode(delivery.body),
 		);
-		yield* Webhooks.checkFreshness(payload.webhookTimestamp, delivery.receivedAt, Webhooks.DEFAULT_TOLERANCE);
+		yield* Webhooks.checkFreshness(payload.webhookTimestamp, delivery.receivedAt, Webhooks.defaultTolerance);
 		return payload;
 	});
 
 // README: A custom HMAC header
-export const verifyCustom = (delivery: WebhookRequest): Effect.Effect<void, WebhookVerificationError, Mac.Mac> =>
+export const verifyCustom = (
+	delivery: WebhookRequest,
+): Effect.Effect<void, WebhookVerificationError.WebhookVerificationError, Mac.Mac> =>
 	HmacHeader.verify(delivery, { header: "x-signature", encoding: "base64", algorithm: "SHA-512", prefix: "sha512=" });
 
 // README: A shared secret
-export const verifyCloudflare = (delivery: WebhookRequest): Effect.Effect<void, WebhookVerificationError, Mac.Mac> =>
+export const verifyCloudflare = (
+	delivery: WebhookRequest,
+): Effect.Effect<void, WebhookVerificationError.WebhookVerificationError, Mac.Mac> =>
 	SharedSecret.verify(delivery, { header: "cf-webhook-auth" });
 
 // README: Archive and replay a shared-secret delivery
@@ -96,7 +101,11 @@ const route = {
 
 export const receive = (
 	delivery: WebhookRequest,
-): Effect.Effect<string, WebhookVerificationError | AttestationContextError, Mac.Mac> =>
+): Effect.Effect<
+	string,
+	WebhookVerificationError.WebhookVerificationError | SharedSecret.AttestationContextError,
+	Mac.Mac
+> =>
 	Effect.gen(function* () {
 		yield* SharedSecret.verify(delivery, { header: route.header });
 		return yield* SharedSecret.attest(delivery, { context: route.context });
@@ -104,11 +113,14 @@ export const receive = (
 
 export const verifyRoute = (
 	delivery: WebhookRequest,
-): Effect.Effect<void, WebhookVerificationError | AttestationContextError, Mac.Mac> =>
-	SharedSecret.verifyAttested(delivery, route);
+): Effect.Effect<
+	void,
+	WebhookVerificationError.WebhookVerificationError | SharedSecret.AttestationContextError,
+	Mac.Mac
+> => SharedSecret.verifyAttested(delivery, route);
 
 // README: Errors
-export const statusFor = (error: WebhookVerificationError): 400 | 401 =>
+export const statusFor = (error: WebhookVerificationError.WebhookVerificationError): 400 | 401 =>
 	error.reason === "missing_signature" || error.reason === "bad_signature" ? 401 : 400;
 
 /** 2026-10-19T12:00:00Z. */
@@ -124,7 +136,9 @@ const deliver = (headers: Record<string, string>, body: string, secret: string) 
 		);
 	});
 
-const reasonOf = <A, R>(effect: Effect.Effect<A, WebhookVerificationError | AttestationContextError, R>) =>
+const reasonOf = <A, R>(
+	effect: Effect.Effect<A, WebhookVerificationError.WebhookVerificationError | SharedSecret.AttestationContextError, R>,
+) =>
 	Effect.flip(effect).pipe(
 		Effect.map((error) => (error._tag === "WebhookVerificationError" ? error.reason : error._tag)),
 	);
@@ -255,8 +269,8 @@ describe("README examples", () => {
 	});
 
 	it("maps reasons to HTTP statuses", () => {
-		const of = (reason: WebhookVerificationError["reason"]) =>
-			statusFor(WebhookVerificationError.make({ reason, preset: "GitHub" }));
+		const of = (reason: WebhookVerificationError.WebhookVerificationError["reason"]) =>
+			statusFor(WebhookVerificationError.WebhookVerificationError.make({ reason, preset: "GitHub" }));
 		assert.deepStrictEqual(
 			(["missing_signature", "bad_signature", "malformed", "stale_timestamp"] as const).map(of),
 			[401, 401, 400, 400],

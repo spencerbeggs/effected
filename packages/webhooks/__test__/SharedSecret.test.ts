@@ -1,6 +1,6 @@
 import { assert, layer } from "@effect/vitest";
 import { Effect } from "effect";
-import { SharedSecret } from "../src/SharedSecret.js";
+import * as SharedSecret from "../src/SharedSecret.js";
 import { MacLive, bytes, request } from "./helpers.js";
 
 const SECRET = "cf-webhook-shared-secret";

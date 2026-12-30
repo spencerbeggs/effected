@@ -5,7 +5,7 @@ import { assert, describe, it, layer } from "@effect/vitest";
 import * as Hmac from "@effected/crypto/Hmac";
 import { Effect, Exit } from "effect";
 import { vi } from "vitest";
-import { AttestationContextError, SharedSecret } from "../src/SharedSecret.js";
+import * as SharedSecret from "../src/SharedSecret.js";
 import type { WebhookRequest } from "../src/WebhookRequest.js";
 import { MacLive, bytes, hmac, request } from "./helpers.js";
 
@@ -35,7 +35,7 @@ const verifyAttested = (delivery: WebhookRequest, context: ReadonlyArray<string>
 const failureOf = <A, R>(effect: Effect.Effect<A, unknown, R>) =>
 	Effect.flip(effect).pipe(
 		Effect.map((error) =>
-			error instanceof AttestationContextError
+			error instanceof SharedSecret.AttestationContextError
 				? error._tag
 				: (error as { readonly reason?: string; readonly _tag?: string }).reason,
 		),
@@ -76,7 +76,7 @@ layer(MacLive)("SharedSecret.attest", (it) => {
 	it.effect("fails with AttestationContextError for an empty part or one containing the separator", () =>
 		Effect.gen(function* () {
 			const empty = yield* Effect.flip(attestOf(BODY, ["coolify", ""]));
-			assert.instanceOf(empty, AttestationContextError);
+			assert.instanceOf(empty, SharedSecret.AttestationContextError);
 			assert.strictEqual(empty.reason, "empty");
 			assert.strictEqual(empty.index, 1);
 			assert.deepStrictEqual(empty.context, ["coolify", ""]);
@@ -235,7 +235,7 @@ const code = (source: string): string => source.replace(/^\s*\/\/.*$/gm, "").rep
 
 describe("SharedSecret source", () => {
 	const source = code(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/SharedSecret.ts"), "utf8"));
-	const attestedBody = source.slice(source.indexOf('Effect.fn("effected.webhooks.SharedSecret.verifyAttested")'));
+	const attestedBody = source.slice(source.indexOf("export const verifyAttested:"));
 
 	it("the comment stripper keeps code and drops comments", () => {
 		assert.strictEqual(code("// Hmac.verify(\nconst a = 1; /* Hmac.verify( */"), "\nconst a = 1; ");
@@ -243,9 +243,8 @@ describe("SharedSecret source", () => {
 
 	it("verifyAttested compares through Hmac.verify, never a hand-rolled string comparison", () => {
 		// positive control: the slice found the function
-		assert.isTrue(
-			attestedBody.length > 0 && source.includes('Effect.fn("effected.webhooks.SharedSecret.verifyAttested")'),
-		);
+		assert.isTrue(source.includes("export const verifyAttested:"));
+		assert.include(attestedBody, '"effected.webhooks.SharedSecret.verifyAttested"');
 		assert.include(attestedBody, "Hmac.verify(");
 		assert.notInclude(attestedBody, "ConstantTime.equal(");
 	});

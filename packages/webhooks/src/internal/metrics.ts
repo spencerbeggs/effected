@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
-import { WebhookVerificationError } from "../WebhookVerificationError.js";
+import { WebhookVerificationError } from "./verificationError.js";
 
 /**
  * Metric instruments this package emits, and the tag keys and values each takes.

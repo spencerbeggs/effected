@@ -1,9 +1,9 @@
 import { assert, layer } from "@effect/vitest";
 import { MetricSnapshot } from "@effected/testing";
 import { Effect } from "effect";
-import { GitHub } from "../src/GitHub.js";
-import { StandardWebhooks } from "../src/StandardWebhooks.js";
-import { Stripe } from "../src/Stripe.js";
+import * as GitHub from "../src/GitHub.js";
+import * as StandardWebhooks from "../src/StandardWebhooks.js";
+import * as Stripe from "../src/Stripe.js";
 import { GITHUB_SECRET, NOON, STRIPE_SECRET } from "./fixtures/generate-vectors.js";
 import { MacLive, bytes, hmac, request } from "./helpers.js";
 

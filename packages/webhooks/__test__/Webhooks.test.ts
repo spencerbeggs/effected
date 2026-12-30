@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Duration, Effect } from "effect";
-import { Webhooks } from "../src/Webhooks.js";
+import * as Webhooks from "../src/Webhooks.js";
 
 const NOON = DateTime.makeUnsafe("2026-10-19T12:00:00Z");
 const at = (offsetMillis: number) => DateTime.makeUnsafe(DateTime.toEpochMillis(NOON) + offsetMillis);
@@ -9,7 +9,7 @@ describe("Webhooks.checkFreshness", () => {
 	it.effect("passes within the tolerance either way, including the boundary", () =>
 		Effect.gen(function* () {
 			for (const offset of [0, 299_999, -299_999, 300_000, -300_000]) {
-				yield* Webhooks.checkFreshness(at(offset), NOON, Webhooks.DEFAULT_TOLERANCE);
+				yield* Webhooks.checkFreshness(at(offset), NOON, Webhooks.defaultTolerance);
 			}
 		}),
 	);
@@ -30,10 +30,10 @@ describe("Webhooks.checkFreshness", () => {
 		Effect.gen(function* () {
 			const millis = DateTime.toEpochMillis(NOON);
 			for (const offset of [0, 300_000, -300_000]) {
-				yield* Webhooks.checkFreshness(millis + offset, NOON, Webhooks.DEFAULT_TOLERANCE);
+				yield* Webhooks.checkFreshness(millis + offset, NOON, Webhooks.defaultTolerance);
 			}
 			for (const offset of [300_001, -300_001]) {
-				const error = yield* Effect.flip(Webhooks.checkFreshness(millis + offset, NOON, Webhooks.DEFAULT_TOLERANCE));
+				const error = yield* Effect.flip(Webhooks.checkFreshness(millis + offset, NOON, Webhooks.defaultTolerance));
 				assert.strictEqual(error.reason, "stale_timestamp");
 			}
 		}),
@@ -44,7 +44,7 @@ describe("Webhooks.checkFreshness", () => {
 			// The control: each of these makes makeUnsafe throw, so a lift that let one through would die here.
 			for (const bad of [8.64e15 + 1, -8.64e15 - 1, 1e300, Number.NaN, Number.POSITIVE_INFINITY]) {
 				assert.throws(() => DateTime.makeUnsafe(bad));
-				const error = yield* Effect.flip(Webhooks.checkFreshness(bad, NOON, Webhooks.DEFAULT_TOLERANCE, "Stripe"));
+				const error = yield* Effect.flip(Webhooks.checkFreshness(bad, NOON, Webhooks.defaultTolerance, "Stripe"));
 				assert.strictEqual(error.reason, "stale_timestamp", String(bad));
 				assert.strictEqual(error.preset, "Stripe");
 			}
@@ -52,6 +52,6 @@ describe("Webhooks.checkFreshness", () => {
 	);
 
 	it("defaults to five minutes", () => {
-		assert.strictEqual(Duration.toMillis(Webhooks.DEFAULT_TOLERANCE), 300_000);
+		assert.strictEqual(Duration.toMillis(Webhooks.defaultTolerance), 300_000);
 	});
 });

@@ -1,7 +1,7 @@
 import { assert, describe, layer } from "@effect/vitest";
 import { Cause, DateTime, Duration, Effect, Exit } from "effect";
 import { Webhook } from "svix";
-import { StandardWebhooks } from "../src/StandardWebhooks.js";
+import * as StandardWebhooks from "../src/StandardWebhooks.js";
 import { NOON, SVIX_SECRET } from "./fixtures/generate-vectors.js";
 import { MacLive, bytes, hmac, request } from "./helpers.js";
 

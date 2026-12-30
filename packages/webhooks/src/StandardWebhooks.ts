@@ -1,3 +1,17 @@
+/**
+ * Standard Webhooks, the scheme Svix signs with (Clerk and Resend send through Svix).
+ *
+ * @remarks
+ * Reads `svix-id`, `svix-timestamp` and `svix-signature`, each falling back to its unbranded `webhook-` name when
+ * absent, per header, as `svix`'s own `Webhook.verify` maps them. The signed bytes are `${id}.${timestamp}.` and then
+ * the body; the signature header is a space-separated list of `v1,<base64>`, any of which may match.
+ *
+ * The secret is `whsec_` and strict padded base64 (the prefix is optional), and its decoded bytes are the HMAC key. A
+ * secret that is not is a wiring mistake and dies rather than failing every delivery as `bad_signature`.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Mac } from "effect/crypto";
 import type * as DateTime from "effect/DateTime";
@@ -19,7 +33,7 @@ const TIMESTAMP = /^\d{1,15}$/;
  *
  * @public
  */
-export interface StandardWebhooksVerified {
+export interface Verified {
 	/** The message id, which the sender repeats on every retry. */
 	readonly id: string;
 	/** The signed timestamp. */
@@ -54,7 +68,30 @@ const v1Signatures = (header: string): ReadonlyArray<string> =>
 		.filter((parts) => parts.length >= 2 && parts[0] === "v1")
 		.map((parts) => parts.slice(1).join(","));
 
-const verify = Effect.fn("effected.webhooks.StandardWebhooks.verify")(
+/**
+ * Verify a delivery.
+ *
+ * @remarks
+ * `missing_signature` without a signature header; `malformed` without an id or timestamp, or with a timestamp
+ * that is not 1 to 15 digits of Unix seconds; `bad_signature` when no `v1` matches; `stale_timestamp` when the
+ * signature matches but the timestamp sits outside `tolerance` (five minutes by default) of `receivedAt`. The
+ * signature is always checked before the timestamp.
+ *
+ * Requires `Mac.Mac` (`effect/crypto`) in `R`: `Mac.layerWebCrypto` with `SecureRandom.layerWebCrypto`, or a
+ * platform family layer such as `NodeCrypto.layerMac`. A `CryptoError` from the `Mac` layer is a defect, as is a
+ * runtime with no `crypto.subtle` on the WebCrypto layer.
+ *
+ * On `Mac.layerWebCrypto` this is truly asynchronous: a test that forks it and then adjusts `TestClock` can race or
+ * hang. Await it, or gate the clock on a latch.
+ *
+ * @public
+ */
+export const verify: (
+	request: WebhookRequest,
+	options?: FreshnessOptions,
+) => Effect.Effect<Verified, WebhookVerificationError, Mac.Mac> = Effect.fn(
+	"effected.webhooks.StandardWebhooks.verify",
+)(
 	function* (request: WebhookRequest, options?: FreshnessOptions) {
 		const signature = pick(request, ["svix-signature", "webhook-signature"]);
 		if (signature === undefined) return yield* reject(PRESET, "missing_signature");
@@ -79,49 +116,9 @@ const verify = Effect.fn("effected.webhooks.StandardWebhooks.verify")(
 			return yield* reject(PRESET, "bad_signature");
 		}
 		const verifiedAt = yield* checkFresh(PRESET, seconds * 1000, request.receivedAt, options);
-		const verified: StandardWebhooksVerified = { id, timestamp: verifiedAt };
+		const verified: Verified = { id, timestamp: verifiedAt };
 		return verified;
 	},
 	annotateOutcome(PRESET),
 	SpanSeal.seal,
 );
-
-/**
- * Standard Webhooks, the scheme Svix signs with (Clerk and Resend send through Svix).
- *
- * @remarks
- * Reads `svix-id`, `svix-timestamp` and `svix-signature`, each falling back to its unbranded `webhook-` name when
- * absent, per header, as `svix`'s own `Webhook.verify` maps them. The signed bytes are `${id}.${timestamp}.` and then
- * the body; the signature header is a space-separated list of `v1,<base64>`, any of which may match.
- *
- * The secret is `whsec_` and strict padded base64 (the prefix is optional), and its decoded bytes are the HMAC key. A
- * secret that is not is a wiring mistake and dies rather than failing every delivery as `bad_signature`.
- *
- * @public
- */
-export class StandardWebhooks {
-	private constructor() {}
-
-	/**
-	 * Verify a delivery.
-	 *
-	 * @remarks
-	 * `missing_signature` without a signature header; `malformed` without an id or timestamp, or with a timestamp
-	 * that is not 1 to 15 digits of Unix seconds; `bad_signature` when no `v1` matches; `stale_timestamp` when the
-	 * signature matches but the timestamp sits outside `tolerance` (five minutes by default) of `receivedAt`. The
-	 * signature is always checked before the timestamp.
-	 *
-	 * Requires `Mac.Mac` (`effect/crypto`) in `R`: `Mac.layerWebCrypto` with `SecureRandom.layerWebCrypto`, or a
-	 * platform family layer such as `NodeCrypto.layerMac`. A `CryptoError` from the `Mac` layer is a defect, as is a
-	 * runtime with no `crypto.subtle` on the WebCrypto layer.
-	 *
-	 * On `Mac.layerWebCrypto` this is truly asynchronous: a test that forks it and then adjusts `TestClock` can race or
-	 * hang. Await it, or gate the clock on a latch.
-	 *
-	 * @public
-	 */
-	static readonly verify: (
-		request: WebhookRequest,
-		options?: FreshnessOptions,
-	) => Effect.Effect<StandardWebhooksVerified, WebhookVerificationError, Mac.Mac> = verify;
-}

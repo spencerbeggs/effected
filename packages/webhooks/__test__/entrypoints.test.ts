@@ -20,16 +20,14 @@ describe("root entrypoint", () => {
 	it("exports the public surface and nothing from src/internal", async () => {
 		const main = await import("../src/index.js");
 		assert.deepStrictEqual(Object.keys(main).sort(), [
-			"AttestationContextError",
 			"GitHub",
 			"HmacHeader",
 			"Sanity",
 			"SharedSecret",
 			"StandardWebhooks",
 			"Stripe",
-			"WebhookPreset",
+			"WebhookRequest",
 			"WebhookVerificationError",
-			"WebhookVerificationReason",
 			"Webhooks",
 		]);
 		const reexported = specifiersOf(resolve(SRC, "index.ts"));

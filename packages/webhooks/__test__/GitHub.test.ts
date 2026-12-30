@@ -1,6 +1,6 @@
 import { assert, describe, layer } from "@effect/vitest";
 import { Effect } from "effect";
-import { GitHub } from "../src/GitHub.js";
+import * as GitHub from "../src/GitHub.js";
 import { GITHUB_SECRET, NOON } from "./fixtures/generate-vectors.js";
 import { MacLive, bytes, hmac, request } from "./helpers.js";
 

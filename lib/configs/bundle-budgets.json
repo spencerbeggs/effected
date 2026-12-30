@@ -335,5 +335,52 @@
 		},
 		"rolldown": 54000,
 		"esbuild": 55500
+	},
+	{
+		"package": "@effected/webhooks",
+		"entry": ".",
+		"member": "SharedSecret.verify",
+		"marker": "effected.webhooks.SharedSecret.verify",
+		"absent": {
+			"rolldown": [
+				"effected.webhooks.SharedSecret.attest",
+				"effected.webhooks.SharedSecret.verifyAttested",
+				"effected.webhooks.GitHub.verify",
+				"effected.webhooks.HmacHeader.verify",
+				"effected.webhooks.Sanity.verify",
+				"effected.webhooks.StandardWebhooks.verify",
+				"effected.webhooks.Stripe.verify"
+			]
+		},
+		"rolldown": 4000,
+		"esbuild": 7000
+	},
+	{
+		"package": "@effected/webhooks",
+		"entry": "./SharedSecret",
+		"member": "verify",
+		"marker": "effected.webhooks.SharedSecret.verify",
+		"absent": {
+			"rolldown": [
+				"effected.webhooks.SharedSecret.attest",
+				"effected.webhooks.SharedSecret.verifyAttested",
+				"effected.webhooks.GitHub.verify",
+				"effected.webhooks.HmacHeader.verify",
+				"effected.webhooks.Sanity.verify",
+				"effected.webhooks.StandardWebhooks.verify",
+				"effected.webhooks.Stripe.verify"
+			],
+			"esbuild": [
+				"effected.webhooks.SharedSecret.attest",
+				"effected.webhooks.SharedSecret.verifyAttested",
+				"effected.webhooks.GitHub.verify",
+				"effected.webhooks.HmacHeader.verify",
+				"effected.webhooks.Sanity.verify",
+				"effected.webhooks.StandardWebhooks.verify",
+				"effected.webhooks.Stripe.verify"
+			]
+		},
+		"rolldown": 4000,
+		"esbuild": 4000
 	}
 ]

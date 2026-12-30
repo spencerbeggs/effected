@@ -1,6 +1,6 @@
 import { assert, describe, layer } from "@effect/vitest";
 import { DateTime, Effect } from "effect";
-import { Sanity } from "../src/Sanity.js";
+import * as Sanity from "../src/Sanity.js";
 import { NOON, SANITY_SECRET } from "./fixtures/generate-vectors.js";
 import { MacLive, bytes, hmac, request } from "./helpers.js";
 

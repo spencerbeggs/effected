@@ -25,15 +25,19 @@ sources:
     title: "InboundRequest and the verification-failure status mapping"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-30T20:04:40Z
 x-okfit-integrity:
   generated:
-    body: 89fd0313d5671f13
+    body: 1e0b43cea31c6d28
 ---
 
 # `@effected/webhooks`
 
 `@effected/webhooks` verifies that an inbound webhook delivery was signed by the sender it claims to come from. It lifts the signature schemes out of the `savvy-web/build` intake service, which implemented each vendor's scheme over its own `node:crypto` HMAC helpers, into one platform-free package built on [`crypto`](crypto.md).[^owner][^intake-vendors]
+
+## Module shape
+
+One module per preset, `GitHub`, `HmacHeader`, `Sanity`, `SharedSecret`, `StandardWebhooks` and `Stripe`, beside `WebhookRequest` (types only), `Webhooks` and `WebhookVerificationError`; each is a namespace on the root and a subpath of its own. `WebhookVerificationError` stays a module because every preset raises it. Its class, `Reason` and `Preset` are declared under `src/internal/`, which constructs the error. `AttestationContextError` lives in `SharedSecret`, the one module that raises it.
 
 ## Dependencies and IO
 
@@ -86,7 +90,7 @@ The signature is checked before the timestamp, in every preset. A stale delivery
 
 ## Errors
 
-`WebhookVerificationError` carries `reason` `missing_signature`, `malformed`, `bad_signature` or `stale_timestamp`, plus the preset name. A signature header that is present but off its grammar (a Stripe header with no `v1`, a GitHub value that is not `sha256=` and 64 lower-case hex digits) is `bad_signature`, as intake and the vendor libraries treat it; `malformed` is for an absent or ill-shaped auxiliary header, such as a Standard Webhooks timestamp that is not `^\d{1,15}$`. A core `CryptoError` from `Hmac.sign`, `Hmac.verify` or `ConstantTime.secretsEqual` can only mean a refused key or a misbehaving `Mac` layer, so it is a defect too (and a runtime with no `crypto.subtle` on the WebCrypto layer dies outright), and every preset's `verify` has `WebhookVerificationError` alone as its `E`. `SharedSecret.attest` and `SharedSecret.verifyAttested` add `AttestationContextError` for an unencodable context. The audience is calling code: intake maps `missing_signature` and `bad_signature` to 401 and `malformed` and `stale_timestamp` to 400. A malformed *secret* (a `whsec_` value that is not base64) is a wiring mistake, not an attacker's input, so it is a defect at verify time rather than a typed failure.
+`WebhookVerificationError.WebhookVerificationError` carries `reason` `missing_signature`, `malformed`, `bad_signature` or `stale_timestamp`, plus the preset name. A signature header that is present but off its grammar (a Stripe header with no `v1`, a GitHub value that is not `sha256=` and 64 lower-case hex digits) is `bad_signature`, as intake and the vendor libraries treat it; `malformed` is for an absent or ill-shaped auxiliary header, such as a Standard Webhooks timestamp that is not `^\d{1,15}$`. A core `CryptoError` from `Hmac.sign`, `Hmac.verify` or `ConstantTime.secretsEqual` can only mean a refused key or a misbehaving `Mac` layer, so it is a defect too (and a runtime with no `crypto.subtle` on the WebCrypto layer dies outright), and every preset's `verify` has that error alone as its `E`. `SharedSecret.attest` and `SharedSecret.verifyAttested` add `AttestationContextError` for an unencodable context. The audience is calling code: intake maps `missing_signature` and `bad_signature` to 401 and `malformed` and `stale_timestamp` to 400. A malformed *secret* (a `whsec_` value that is not base64) is a wiring mistake, not an attacker's input, so it is a defect at verify time rather than a typed failure.
 
 ## Observability
 
