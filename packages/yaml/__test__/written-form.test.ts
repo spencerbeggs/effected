@@ -517,7 +517,11 @@ describe("sorted keys", () => {
 	});
 
 	it("leave a text alone where an alias stands inside what it names", () => {
-		assertFormats("b: &n\n? &n\n  : *n\n", "b: &n\n? &n\n  : *n\n:\n", { sortKeys: true });
+		assertFormats(
+			"b: &n\n? &n\n  : *n\n",
+			"b: &n\n? &n\n  : *n\n:\n",
+			YamlFormat.FormatOptions.make({ sortKeys: true }),
+		);
 	});
 
 	it("keep the order of two keys that are one string", () => {
