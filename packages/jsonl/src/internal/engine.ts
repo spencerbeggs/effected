@@ -23,17 +23,18 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type * as Take from "effect/Take";
-import type { EnvelopeUnion, Frame } from "../Envelope.js";
-import { Envelope, completeResult, frameResult } from "../Envelope.js";
-import { JournalWatcher } from "../JournalWatcher.js";
-import type { DecodeError, InvalidData, MalformedLine, UnknownEvent, UnserializableData } from "../JsonlError.js";
-import { JournalClosed, JournalNotFound, JournalResync, TerminalViolation } from "../JsonlError.js";
-import type { JsonlEvent } from "../JsonlEvent.js";
-import { Line, isBlank } from "../Line.js";
-import type { LinePosition, LineSlice } from "../LineSlice.js";
-import type { AnySlice } from "../Slice.js";
-import { matchesFrame } from "../Slice.js";
+import * as Envelope from "../Envelope.js";
+import * as JournalWatcher from "../JournalWatcher.js";
+import * as JsonlError from "../JsonlError.js";
+import type * as JsonlEvent from "../JsonlEvent.js";
+import * as Line from "../Line.js";
+import type * as LineSlice from "../LineSlice.js";
+import type { Frame } from "./frame.js";
+import { completeResult, frameResult } from "./frame.js";
+import { isBlank } from "./isBlank.js";
 import { canMerge, shallowMerge } from "./merge.js";
+import type { AnySlice } from "./slice.js";
+import { matchesFrame } from "./slice.js";
 import type { LinePage } from "./tail.js";
 import { probeBomBytes, readLinePages, readTailUntil } from "./tail.js";
 import { Attr } from "./telemetry.js";
@@ -53,7 +54,7 @@ export interface AppendOptions {
  *
  * @public
  */
-export interface JournalConfig {
+export interface Config {
 	/** Path to the journal file. It need not exist yet. */
 	readonly path: string;
 	/**
@@ -88,15 +89,20 @@ export interface JournalConfig {
  * @public
  */
 export type AppendError =
-	JournalClosed | JournalNotFound | TerminalViolation | InvalidData | UnserializableData | PlatformError.PlatformError;
+	| JsonlError.JournalClosedError
+	| JsonlError.JournalNotFoundError
+	| JsonlError.TerminalViolationError
+	| JsonlError.InvalidDataError
+	| JsonlError.UnserializableDataError
+	| PlatformError.PlatformError;
 
 /**
- * Why a historical read failed. A {@link DecodeError} only arrives when the
+ * Why a historical read failed. A `JsonlError.DecodeError` only arrives when the
  * slice asks for it with `onInvalid: "fail"`.
  *
  * @public
  */
-export type QueryError = JournalNotFound | DecodeError | PlatformError.PlatformError;
+export type QueryError = JsonlError.JournalNotFoundError | JsonlError.DecodeError | PlatformError.PlatformError;
 
 /**
  * Why a live read failed: anything a query can fail with, plus the file being
@@ -104,17 +110,17 @@ export type QueryError = JournalNotFound | DecodeError | PlatformError.PlatformE
  *
  * @public
  */
-export type ChangesError = QueryError | JournalResync;
+export type ChangesError = QueryError | JsonlError.JournalResyncError;
 
 /** A registry-erased envelope. */
-export type AnyEnvelope = EnvelopeUnion<JsonlEvent.Registry>;
+export type AnyEnvelope = Envelope.Union<JsonlEvent.Registry>;
 
 /** A line that could not be decoded, kept so a subscriber can decide what it means to it. */
 interface Rejected {
-	readonly error: DecodeError;
+	readonly error: JsonlError.DecodeError;
 	/** The frame, when the line got that far — what a slice matches a rejection against. */
 	readonly frame: Option.Option<Frame>;
-	readonly position: LinePosition;
+	readonly position: LineSlice.LinePosition;
 }
 
 /**
@@ -124,7 +130,7 @@ interface Rejected {
  */
 export type Item = Result.Result<AnyEnvelope, Rejected>;
 
-const positionOf = (item: Item): LinePosition =>
+const positionOf = (item: Item): LineSlice.LinePosition =>
 	Result.isSuccess(item) ? item.success.position : item.failure.position;
 
 /**
@@ -161,7 +167,7 @@ export interface ErasedJournal {
  */
 export interface Engine {
 	readonly journal: ErasedJournal;
-	readonly hub: PubSub.PubSub<Take.Take<Item, JournalResync>>;
+	readonly hub: PubSub.PubSub<Take.Take<Item, JsonlError.JournalResyncError>>;
 }
 
 const SHUTDOWN_PUBLISH_TIMEOUT = Duration.seconds(5);
@@ -185,7 +191,7 @@ const lastSeparator = (path: string): number => Math.max(path.lastIndexOf("/"), 
 /** The last segment of a path, for comparison only — never opened. */
 const basenameOf = (path: string): string => path.slice(lastSeparator(path) + 1);
 
-/** {@link JournalConfig.directory}'s default. */
+/** {@link Config.directory}'s default. */
 const parentOf = (path: string): string => {
 	const separator = lastSeparator(path);
 	if (separator < 0) return ".";
@@ -200,7 +206,10 @@ const identityOf = (info: FileSystem.File.Info): Option.Option<string> =>
  * the stream only when the slice asks (`onInvalid: "fail"`) and the line could
  * have mattered to it — its frame matched, or it had no frame to match.
  */
-const admit = (items: ReadonlyArray<Item>, slice: AnySlice | undefined): Stream.Stream<AnyEnvelope, DecodeError> => {
+const admit = (
+	items: ReadonlyArray<Item>,
+	slice: AnySlice | undefined,
+): Stream.Stream<AnyEnvelope, JsonlError.DecodeError> => {
 	const admitted: Array<AnyEnvelope> = [];
 	for (const item of items) {
 		if (Result.isSuccess(item)) {
@@ -225,11 +234,15 @@ const admit = (items: ReadonlyArray<Item>, slice: AnySlice | undefined): Stream.
 export const makeEngine = (
 	id: string,
 	events: JsonlEvent.Registry,
-	config: JournalConfig,
-): Effect.Effect<Engine, PlatformError.PlatformError, FileSystem.FileSystem | JournalWatcher | Scope.Scope> =>
+	config: Config,
+): Effect.Effect<
+	Engine,
+	PlatformError.PlatformError,
+	FileSystem.FileSystem | JournalWatcher.JournalWatcher | Scope.Scope
+> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
-		const watcher = yield* JournalWatcher;
+		const watcher = yield* JournalWatcher.JournalWatcher;
 		const { path } = config;
 		const terminalTags = new Set(events.filter((event) => event.terminal).map((event) => event.tag));
 		const reopenTags = new Set(events.filter((event) => event.reopen).map((event) => event.tag));
@@ -264,7 +277,7 @@ export const makeEngine = (
 		/** Logical bytes consumed so far — where the next ingest resumes. */
 		let consumed = 0;
 
-		const hub = yield* PubSub.bounded<Take.Take<Item, JournalResync>>(config.capacity ?? 64);
+		const hub = yield* PubSub.bounded<Take.Take<Item, JsonlError.JournalResyncError>>(config.capacity ?? 64);
 		const latest = yield* SubscriptionRef.make(Option.none<AnyEnvelope>());
 
 		const logicalSize = (info: FileSystem.File.Info): number => ByteSize.toNumberUnsafe(info.size) - bomBytes;
@@ -277,7 +290,7 @@ export const makeEngine = (
 
 		const requireStat = Effect.flatMap(statOrMissing, (info) =>
 			Option.match(info, {
-				onNone: () => Effect.fail(new JournalNotFound({ path })),
+				onNone: () => Effect.fail(new JsonlError.JournalNotFoundError({ path })),
 				onSome: Effect.succeed,
 			}),
 		);
@@ -292,7 +305,7 @@ export const makeEngine = (
 		 * does not match `slice` returns `undefined` and its payload schema never
 		 * runs. With no slice, every line becomes an item.
 		 */
-		const itemOf = (line: LineSlice, slice: AnySlice | undefined): Item | undefined => {
+		const itemOf = (line: LineSlice.LineSlice, slice: AnySlice | undefined): Item | undefined => {
 			const position = { offset: line.offset, end: line.end };
 			const frame = frameResult(line);
 			if (Result.isFailure(frame)) {
@@ -328,7 +341,7 @@ export const makeEngine = (
 		 */
 		const scanRange = (from: number, to: number) =>
 			Effect.gen(function* () {
-				const lines: Array<LineSlice> = [];
+				const lines: Array<LineSlice.LineSlice> = [];
 				let advanced = from;
 				yield* Stream.runForEach(readLinePages(fs, path, from, to, bomBytes), (page) =>
 					Effect.sync(() => {
@@ -342,7 +355,7 @@ export const makeEngine = (
 				return { lines, advanced };
 			});
 
-		const toItems = (lines: ReadonlyArray<LineSlice>): Array<Item> =>
+		const toItems = (lines: ReadonlyArray<LineSlice.LineSlice>): Array<Item> =>
 			lines.map((line) => itemOf(line, undefined) as Item);
 
 		/** Decode the gap `[from, to)` a watcher catch-up has to publish. */
@@ -403,7 +416,7 @@ export const makeEngine = (
 				const resume = yield* readTailUntil(fs, path, bomBytes, (window) => {
 					const lines = Line.split(window.text, window.start);
 					for (let index = lines.length - 1; index >= 0; index--) {
-						const line = lines[index] as LineSlice;
+						const line = lines[index] as LineSlice.LineSlice;
 						if (line.terminated) return Option.some(line.end);
 					}
 					return Option.none();
@@ -429,17 +442,17 @@ export const makeEngine = (
 				// Checked BEFORE the permit too: a late append must not queue behind a
 				// draining flush only to be refused after waiting.
 				if (closed) {
-					return yield* new JournalClosed({ event });
+					return yield* new JsonlError.JournalClosedError({ event });
 				}
 				const { envelope, before, after, link } = yield* writePermit.withPermits(1)(
 					Effect.gen(function* () {
 						if (closed) {
-							return yield* new JournalClosed({ event });
+							return yield* new JsonlError.JournalClosedError({ event });
 						}
 						yield* requireStat;
 						const current = yield* SubscriptionRef.get(latest);
 						if (Option.isSome(current) && terminalTags.has(current.value.event) && !reopenTags.has(event)) {
-							return yield* new TerminalViolation({ event, terminal: current.value.event });
+							return yield* new JsonlError.TerminalViolationError({ event, terminal: current.value.event });
 						}
 						const encoded = Envelope.encodeResult(events, {
 							event,
@@ -449,7 +462,7 @@ export const makeEngine = (
 						});
 						if (Result.isFailure(encoded)) {
 							// The typed surface only admits registered tags.
-							if (encoded.failure._tag === "UnknownEvent") return yield* Effect.die(encoded.failure);
+							if (encoded.failure._tag === "UnknownEventError") return yield* Effect.die(encoded.failure);
 							return yield* encoded.failure;
 						}
 						const bytes = encoder.encode(encoded.success);
@@ -464,7 +477,13 @@ export const makeEngine = (
 							}),
 						);
 						const text = encoded.success.slice(0, -1);
-						let own: LineSlice = { offset: end - bytes.length, end, length: bytes.length - 1, text, terminated: true };
+						let own: LineSlice.LineSlice = {
+							offset: end - bytes.length,
+							end,
+							length: bytes.length - 1,
+							text,
+							terminated: true,
+						};
 						let before: Array<Item> = [];
 						let after: Array<Item> = [];
 						if (own.offset !== consumed) {
@@ -479,7 +498,7 @@ export const makeEngine = (
 							const scan = yield* scanRange(consumed, end);
 							const index = scan.lines.findLastIndex((line) => line.text === text && line.offset <= own.offset);
 							if (index !== -1) {
-								own = scan.lines[index] as LineSlice;
+								own = scan.lines[index] as LineSlice.LineSlice;
 								before = toItems(scan.lines.slice(0, index));
 								after = toItems(scan.lines.slice(index + 1));
 								end = scan.advanced;
@@ -502,8 +521,8 @@ export const makeEngine = (
 						if (Result.isFailure(decoded)) {
 							// A payload schema whose encoded form does not decode is the
 							// caller's to know about; anything else is a bug here.
-							if (decoded.failure._tag === "InvalidData") return yield* decoded.failure;
-							return yield* Effect.die(decoded.failure as MalformedLine | UnknownEvent);
+							if (decoded.failure._tag === "InvalidDataError") return yield* decoded.failure;
+							return yield* Effect.die(decoded.failure as JsonlError.MalformedLineError | JsonlError.UnknownEventError);
 						}
 						yield* SubscriptionRef.set(
 							latest,
@@ -601,7 +620,7 @@ export const makeEngine = (
 					// A contract breach: surfaced, never silently reconciled. Subscribers
 					// end with it; the journal re-adopts the file as it now is — a node
 					// watcher follows the inode, so without this the journal goes blind.
-					const failure = new JournalResync({
+					const failure = new JsonlError.JournalResyncError({
 						path,
 						reason: replaced ? "replaced" : "truncated",
 						expected: floor,

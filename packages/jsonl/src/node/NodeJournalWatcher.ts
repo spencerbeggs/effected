@@ -1,8 +1,32 @@
-// Root types are named through the package's own name, and the emitted NodeJournalWatcher.d.ts imports the root's own
-// modules, so a consumer's root layers satisfy these signatures.
+/**
+ * The Node implementation of `JournalWatcher` (from `@effected/jsonl`), over `node:fs`'s
+ * `watch`.
+ *
+ * Registration happens synchronously while the watch effect runs, so a
+ * journal's catch-up read after arming can never miss an append that the
+ * watch also fails to report.
+ *
+ * @example
+ * ```ts
+ * import { Journal, JsonlEvent } from "@effected/jsonl";
+ * import { NodeJournalWatcher } from "@effected/jsonl/node";
+ * import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+ * import { Effect, Schema } from "effect";
+ *
+ * const events = [JsonlEvent.make("mail", { data: Schema.Struct({ round: Schema.Number }) })] as const;
+ *
+ * class Mail extends Journal.Service<Mail>()("app/Mail", { events, config: { path: ".app/mail.jsonl" } }) {}
+ *
+ * const program = Effect.gen(function* () {
+ *   const mail = yield* Mail;
+ *   yield* mail.append("mail", { round: 1 });
+ * }).pipe(Effect.provide(Mail.layer), Effect.provide([NodeFileSystem.layer, NodeJournalWatcher.layer]));
+ * ```
+ *
+ * @packageDocumentation
+ */
 
 import * as NFS from "node:fs";
-import type * as Jsonl from "@effected/jsonl";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -11,7 +35,7 @@ import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import type * as StreamType from "effect/Stream";
 import * as Stream from "effect/Stream";
-import { JournalWatcher } from "./JournalWatcher.js";
+import * as JournalWatcher from "../JournalWatcher.js";
 
 /** The `SystemErrorTag` an errno code maps to, after core's Node filesystem mapping. */
 const reasonOf = (code: unknown): PlatformError.SystemErrorTag => {
@@ -52,7 +76,7 @@ const identityAt = (path: string): string | undefined => {
 /**
  * Register `fs.watch` synchronously, inside the acquire — so when the effect
  * succeeds the platform watch is live, which is the contract
- * `JournalWatcherShape.watch` states and core's
+ * `JournalWatcher.Shape.watch` states and core's
  * `FileSystem.watch` cannot.
  *
  * A file watch follows the inode it was armed on, and Node emits neither
@@ -99,35 +123,10 @@ const watch = (
 	});
 
 /**
- * The Node implementation of `JournalWatcher` (from `@effected/jsonl`), over `node:fs`'s
- * `watch`.
- *
- * Registration happens synchronously while the watch effect runs, so a
- * journal's catch-up read after arming can never miss an append that the
- * watch also fails to report.
- *
- * @example
- * ```ts
- * import { Journal, JsonlEvent } from "@effected/jsonl";
- * import { NodeJournalWatcher } from "@effected/jsonl/node";
- * import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
- * import { Effect, Schema } from "effect";
- *
- * const events = [JsonlEvent.make("mail", { data: Schema.Struct({ round: Schema.Number }) })] as const;
- *
- * class Mail extends Journal.Service<Mail>()("app/Mail", { events, config: { path: ".app/mail.jsonl" } }) {}
- *
- * const program = Effect.gen(function* () {
- *   const mail = yield* Mail;
- *   yield* mail.append("mail", { round: 1 });
- * }).pipe(Effect.provide(Mail.layer), Effect.provide([NodeFileSystem.layer, NodeJournalWatcher.layer]));
- * ```
+ * Provides `JournalWatcher.JournalWatcher` (from `@effected/jsonl`) over `node:fs`.
  *
  * @public
  */
-export class NodeJournalWatcher {
-	private constructor() {}
-
-	/** Provides `JournalWatcher` (from `@effected/jsonl`) over `node:fs`. */
-	static readonly layer: Layer.Layer<Jsonl.JournalWatcher> = Layer.succeed(JournalWatcher, { watch });
-}
+export const layer: Layer.Layer<JournalWatcher.JournalWatcher> = Layer.succeed(JournalWatcher.JournalWatcher, {
+	watch,
+});

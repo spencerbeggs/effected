@@ -19,18 +19,13 @@ import {
 	SubscriptionRef,
 } from "effect";
 import { TestClock } from "effect/testing";
-import type { EnvelopeUnion, EnvelopeWithTag, JournalConfig } from "../src/index.js";
-import {
-	Envelope,
-	Journal,
-	JournalClosed,
-	JournalNotFound,
-	JsonlEvent,
-	Line,
-	TerminalViolation,
-} from "../src/index.js";
+import * as Envelope from "../src/Envelope.js";
 import type { AnyEnvelope, Item } from "../src/internal/engine.js";
 import { makeEngine } from "../src/internal/engine.js";
+import * as Journal from "../src/Journal.js";
+import * as JsonlError from "../src/JsonlError.js";
+import * as JsonlEvent from "../src/JsonlEvent.js";
+import * as Line from "../src/Line.js";
 import type { MemFs } from "./helpers/memfs.js";
 import { idleWatcher, makeMemFs, textOf } from "./helpers/memfs.js";
 
@@ -112,7 +107,7 @@ const runJournal = <A, E>(
  * The registry-erased engine over a memfs, in a scope the test closes — for
  * the tests that drive the hub directly. The hub is on no public shape.
  */
-const openEngine = (memfs: MemFs, config: Partial<JournalConfig> = {}) =>
+const openEngine = (memfs: MemFs, config: Partial<Journal.Config> = {}) =>
 	Effect.gen(function* () {
 		const scope = yield* Scope.make();
 		const engine = yield* makeEngine("test/Engine", events, { path: PATH, ...config }).pipe(
@@ -125,9 +120,9 @@ const openEngine = (memfs: MemFs, config: Partial<JournalConfig> = {}) =>
 const at = (iso: string) => DateTime.formatIso(DateTime.makeUnsafe(iso));
 
 /** Assert the envelope carries `started`, then narrow — never a silent skip. */
-const started = (envelope: EnvelopeUnion<typeof events>): EnvelopeWithTag<typeof events, "started"> => {
+const started = (envelope: Envelope.Union<typeof events>): Envelope.WithTag<typeof events, "started"> => {
 	assert.strictEqual(envelope.event, "started", "wrong envelope variant");
-	return envelope as EnvelopeWithTag<typeof events, "started">;
+	return envelope as Envelope.WithTag<typeof events, "started">;
 };
 
 const envelopeLine = (round: number, event = "started"): string =>
@@ -144,7 +139,7 @@ const settle = (done: () => boolean) =>
 		}
 	});
 
-const roundOf = (envelope: Option.Option<EnvelopeUnion<typeof events>>): number | undefined =>
+const roundOf = (envelope: Option.Option<Envelope.Union<typeof events>>): number | undefined =>
 	Option.match(envelope, { onNone: () => undefined, onSome: (value) => started(value).data.round });
 
 describe("Journal — layer and lifecycle", () => {
@@ -233,7 +228,7 @@ describe("Journal — layer and lifecycle", () => {
 				assert.isTrue(Cause.hasFails(cause), "typed failure");
 				assert.isFalse(Cause.hasDies(cause), "never a defect");
 				const failed = yield* Effect.flip(journal.append("started", { round: 1, phase: "p" }));
-				assert.instanceOf(failed, JournalNotFound);
+				assert.instanceOf(failed, JsonlError.JournalNotFoundError);
 				// The headline half: an append NEVER materializes the file.
 				assert.isFalse(memfs.has(PATH), "append must not create the journal");
 				assert.deepStrictEqual(memfs.paths(), []);
@@ -241,7 +236,7 @@ describe("Journal — layer and lifecycle", () => {
 		),
 	);
 
-	it.effect("a NotFound from `stat` on append is JournalNotFound, and nothing is written", () =>
+	it.effect("a NotFound from `stat` on append is JournalNotFoundError, and nothing is written", () =>
 		Effect.gen(function* () {
 			// Absence is recognised by `stat` failing NotFound — not by an `exists`
 			// probe beforehand. The file is really present here; only the stat
@@ -259,8 +254,8 @@ describe("Journal — layer and lifecycle", () => {
 					Effect.gen(function* () {
 						missing = true;
 						const failed = yield* Effect.flip(journal.append("started", { round: 1, phase: "p" }));
-						assert.instanceOf(failed, JournalNotFound);
-						assert.strictEqual((failed as JournalNotFound).path, PATH);
+						assert.instanceOf(failed, JsonlError.JournalNotFoundError);
+						assert.strictEqual((failed as JsonlError.JournalNotFoundError).path, PATH);
 						assert.strictEqual(textOf(memfs, PATH), "", "nothing reached the file");
 					}),
 				memfs,
@@ -282,7 +277,7 @@ describe("Journal — layer and lifecycle", () => {
 					Effect.gen(function* () {
 						denied = true;
 						const failed = yield* Effect.flip(journal.append("started", { round: 1, phase: "p" }));
-						assert.isTrue(PlatformError.isPlatformError(failed), "a PlatformError, not a JournalNotFound");
+						assert.isTrue(PlatformError.isPlatformError(failed), "a PlatformError, not a JournalNotFoundError");
 						assert.strictEqual((failed as PlatformError.PlatformError).reason._tag, "PermissionDenied");
 					}),
 				memfs,
@@ -541,7 +536,7 @@ describe("Journal — terminal and reopen", () => {
 				assert.isTrue(Cause.hasFails(cause));
 				assert.isFalse(Cause.hasDies(cause));
 				const failed = yield* Effect.flip(journal.append("started", { round: 1, phase: "p" }));
-				assert.instanceOf(failed, TerminalViolation);
+				assert.instanceOf(failed, JsonlError.TerminalViolationError);
 			}),
 		),
 	);
@@ -732,7 +727,7 @@ describe("Journal — shutdown", () => {
 			assert.isTrue(Cause.hasFails(cause), "refusal is typed");
 			assert.isFalse(Cause.hasDies(cause));
 			const failed = yield* Effect.flip(escaped.append("started", { round: 3, phase: "r" }));
-			assert.instanceOf(failed, JournalClosed);
+			assert.instanceOf(failed, JsonlError.JournalClosedError);
 			// And the refused append wrote nothing.
 			assert.strictEqual(Line.split(textOf(memfs, PATH)).length, 1);
 		}),
@@ -768,7 +763,7 @@ describe("Journal — shutdown", () => {
 
 			assert.isTrue(memfs.gateWasEntered(), "the in-flight write really did reach the gate");
 			const failed = yield* Effect.flip(journal.append("started", { round: 2, phase: "late" }));
-			assert.instanceOf(failed, JournalClosed);
+			assert.instanceOf(failed, JsonlError.JournalClosedError);
 			// The discriminating assertion: the held append has NOT finished yet.
 			assert.isUndefined(inFlight.pollUnsafe(), "refused while the in-flight append still runs");
 
@@ -819,7 +814,7 @@ describe("Journal — appendPatch inherits from a Schema.Class payload", () => {
 		// Worth stating precisely, because the failure mode is NOT what it first
 		// looks like: with a `Schema.Class` payload the replacement path produces
 		// a plain object, which the class schema REJECTS — so the old guard
-		// failed loudly (`InvalidData`) rather than silently. The defect was that
+		// failed loudly (`InvalidDataError`) rather than silently. The defect was that
 		// `appendPatch` was unusable with the kit's dominant payload idiom, not
 		// that it lost data quietly. The fix is the same either way.
 		runBox(

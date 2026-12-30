@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { JournalWatcher } from "@effected/jsonl";
+import * as JournalWatcher from "@effected/jsonl/JournalWatcher";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, Option, PlatformError, Stream } from "effect";
 import { BuildJournal, IssueJournal } from "../../src/journal/BuildJournal.js";
@@ -10,7 +10,7 @@ const BUILD_PATH = `${ROOT}/.cache/effected/build.jsonl`;
 const ISSUE_PATH = `${ROOT}/.cache/effected/issues.jsonl`;
 
 /** Watches that arm and never report: these suites only append and query. */
-const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
+const idleWatcher = Layer.succeed(JournalWatcher.JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 
 /** A fresh pair of journals over the root; every `Effect.provide` of it builds its own instances. */
 const journalsAt = Layer.mergeAll(BuildJournal.layerAt(ROOT), IssueJournal.layerAt(ROOT));
@@ -432,7 +432,7 @@ describe("BuildJournal.layerReadAt", () => {
 		}),
 	);
 
-	it.effect("with no journal, an append fails JournalNotFound and still creates nothing", () =>
+	it.effect("with no journal, an append fails JournalNotFoundError and still creates nothing", () =>
 		Effect.gen(function* () {
 			const fs = yield* volume();
 			const error = yield* BuildJournal.recordAction({
@@ -442,7 +442,7 @@ describe("BuildJournal.layerReadAt", () => {
 				verdict: "ok",
 				sizes,
 			}).pipe(Effect.flip, Effect.provide(readAt), Effect.provide(idleWatcher), Effect.provide(fs.layer));
-			assert.strictEqual(error._tag, "JournalNotFound");
+			assert.strictEqual(error._tag, "JournalNotFoundError");
 			assert.isFalse(fs.volume.has(`${ROOT}/.cache`));
 		}),
 	);

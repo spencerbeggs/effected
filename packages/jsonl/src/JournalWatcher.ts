@@ -1,3 +1,9 @@
+/**
+ * The watch seam a journal requires: told its file changed, and told when the watch is armed.
+ *
+ * @packageDocumentation
+ */
+
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as PlatformError from "effect/PlatformError";
@@ -5,11 +11,11 @@ import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 
 /**
- * The service shape behind {@link JournalWatcher}.
+ * The service shape behind {@link (JournalWatcher:class)}.
  *
  * @public
  */
-export interface JournalWatcherShape {
+export interface Shape {
 	/**
 	 * Watch `path`, a journal file or the directory it will be created in.
 	 *
@@ -51,7 +57,7 @@ export interface JournalWatcherShape {
  * before the watch was live cannot know whether a concurrent append landed
  * before registration (and is lost for good) or after (and will be reported).
  * Under load that window is real. This service closes it by construction:
- * {@link JournalWatcherShape.watch} succeeds only once registration is done.
+ * {@link Shape.watch} succeeds only once registration is done.
  *
  * The library owns no backend. On Node, provide `NodeJournalWatcher.layer`
  * from `@effected/jsonl/node`; elsewhere, implement the shape over the
@@ -59,6 +65,4 @@ export interface JournalWatcherShape {
  *
  * @public
  */
-export class JournalWatcher extends Context.Service<JournalWatcher, JournalWatcherShape>()(
-	"@effected/jsonl/JournalWatcher",
-) {}
+export class JournalWatcher extends Context.Service<JournalWatcher, Shape>()("@effected/jsonl/JournalWatcher") {}

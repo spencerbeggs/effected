@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { BundlerSeams } from "@effected/bundler";
 import { BuildReport, TargetGroupReport, flattenIssues, serializeIssues } from "@effected/bundler";
-import { JournalWatcher } from "@effected/jsonl";
+import * as JournalWatcher from "@effected/jsonl/JournalWatcher";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { MetricSnapshot } from "@effected/testing";
 import { Effect, Fiber, Layer, Metric, Stream } from "effect";
@@ -30,7 +30,7 @@ const durations = (id: string) =>
 	);
 
 const CWD = "/repo/packages/a";
-const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
+const idleWatcher = Layer.succeed(JournalWatcher.JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 const workspace: MemoryFileSystem.Seed = {
 	"/repo/package.json": JSON.stringify({ name: "root" }),
 	"/repo/pnpm-workspace.yaml": 'packages:\n  - "packages/*"\n',

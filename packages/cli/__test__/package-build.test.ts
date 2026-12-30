@@ -2,7 +2,8 @@
 // through `PackageCommandDeps.seams` and `issues.json` landing in the memfs volume the engine reads it back from.
 import { assert, describe, it } from "@effect/vitest";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
-import { JournalClosed, JournalNotFound, JournalWatcher, TerminalViolation } from "@effected/jsonl";
+import * as JournalWatcher from "@effected/jsonl/JournalWatcher";
+import * as JsonlError from "@effected/jsonl/JsonlError";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Effect, Exit, Fiber, Layer, Runtime, Stream } from "effect";
 import { TestClock, TestConsole } from "effect/testing";
@@ -24,7 +25,7 @@ const FAILED_LINE = "failed in 0ms: 1 error, 1 warning, 1 suppressed";
 const verdicts = (lines: ReadonlyArray<string>) =>
 	lines.flatMap((line) => line.match(/(?:built|failed) in [\d.]+m?s: .*$/)?.[0] ?? []);
 
-const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
+const idleWatcher = Layer.succeed(JournalWatcher.JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 
 const workspace: MemoryFileSystem.Seed = {
 	"/repo/package.json": JSON.stringify({ name: "root" }),
@@ -323,9 +324,9 @@ describe("effected package build", () => {
 	it.effect("a journal that refuses a line is exit 3 through the command's own error", () =>
 		Effect.gen(function* () {
 			for (const error of [
-				new JournalNotFound({ path: "/repo/.cache/effected/build.jsonl" }),
-				new JournalClosed({ event: "build" }),
-				new TerminalViolation({ event: "build", terminal: "end" }),
+				new JsonlError.JournalNotFoundError({ path: "/repo/.cache/effected/build.jsonl" }),
+				new JsonlError.JournalClosedError({ event: "build" }),
+				new JsonlError.TerminalViolationError({ event: "build", terminal: "end" }),
 			]) {
 				const failure = yield* Effect.flip(
 					(journalFailures as unknown as Record<string, (error: Error) => Effect.Effect<never, Error>>)[error._tag]?.(

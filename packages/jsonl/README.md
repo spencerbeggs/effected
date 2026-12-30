@@ -43,6 +43,10 @@ All `@effected/*` packages are ESM-only: the exports maps publish only `import` 
 
 `FileSystem` comes from `effect` core, not from a platform package, so a consumer provides it once at the edge (`NodeFileSystem.layer` from `@effect/platform-node` on Node). The journal also needs a `JournalWatcher` — a file watch that reports when it is armed, so an append cannot land unseen while the watch is being set up; on Node that is `NodeJournalWatcher.layer` from the `@effected/jsonl/node` subpath, the only part of the package that touches `node:*`. `Path` is deliberately not required — every path is an opaque string handed straight to `FileSystem`, and this package never joins, resolves or splits one.
 
+## Imports
+
+Every export is a namespace, and each is also a subpath, so `import { Line } from "@effected/jsonl"` and `import * as Line from "@effected/jsonl/Line"` reach the same module. A module subpath lets esbuild drop the members you do not use. `@effected/jsonl/node` exports the `JournalFile` and `NodeJournalWatcher` namespaces; a module behind it has no subpath.
+
 ## Quick start
 
 Declare the events a journal may contain, mint a service class for that registry, and bind its layer once. `at` is stamped by the service from the Effect `Clock` — never by the caller — so two writers cannot disagree about ordering and `TestClock` controls it exactly:
@@ -113,16 +117,15 @@ if (Result.isSuccess(current) && Option.isSome(current.success)) {
 }
 ```
 
-`lastValidResult` reads the way the service's `latest` does: a bounded window from the end, then wider windows further back only while none holds a valid envelope. `Option.none()` means the whole file holds none. A missing file fails `JournalNotFound`.
+`lastValidResult` reads the way the service's `latest` does: a bounded window from the end, then wider windows further back only while none holds a valid envelope. `Option.none()` means the whole file holds none. A missing file fails `JournalNotFoundError`.
 
 A monitor that follows a journal across runs reads only what was appended since last time. `readFromResult` takes the cursor the previous read returned and returns the new lines with the next cursor, a plain JSON record to persist however you like:
 
 ```ts
-import type { JournalCursor } from "@effected/jsonl/node";
 import { JournalFile } from "@effected/jsonl/node";
 import { Result } from "effect";
 
-declare const saved: JournalCursor | undefined;
+declare const saved: JournalFile.JournalCursor | undefined;
 
 const read = JournalFile.readFromResult(".claude/dogfood/mailbox.jsonl", saved);
 if (Result.isSuccess(read)) {
@@ -146,7 +149,7 @@ The service watches the journal file for the life of its layer scope and tracks 
 
 - **The cooperative-writer contract is a discipline, not an enforced guarantee.** Every writer sharing a journal issues one `writeAll` of a complete, `\n`-terminated line to a handle opened `{ flag: "a" }` (`O_APPEND`). There are no advisory locks and no coordination protocol; a lock would only be honoured by writers who had already agreed to cooperate.
 - **Atomicity is an OS property of `O_APPEND` at reasonable line sizes, not an API guarantee.** `writeAll` is a loop that can issue more than one syscall, so a short write can still split a line. The larger a line, the more opportunity there is to split it — keeping payloads bounded is part of the contract rather than an optimization.
-- **A torn tail is tolerated; truncation or replacement is not repaired.** The unterminated fragment is walked over and the offset holds until the line completes. If the file shrinks or is replaced underneath a reader, that is a broken contract, and it surfaces as a typed `JournalResync` rather than a silent resync from zero.
+- **A torn tail is tolerated; truncation or replacement is not repaired.** The unterminated fragment is walked over and the offset holds until the line completes. If the file shrinks or is replaced underneath a reader, that is a broken contract, and it surfaces as a typed `JournalResyncError` rather than a silent resync from zero.
 - **The delivered-before-end guarantee is scoped to consuming subscribers.** Every append that completed is delivered before a stream ends, provided the subscriber keeps taking. A subscriber that stops taking cannot observe completion by definition, and shutdown will not wait on it past its bound (`shutdownPublishTimeout`, five seconds by default). That bound is `Clock`-based, so a test under `TestClock` must advance the clock or the finalizer looks like a hang.
 - **Filter-before-decode is structural on the disk paths.** For `query` and the replayed half of `changes`, a non-matching line's payload schema is never invoked at all. Live envelopes arrive already decoded, because the appender decoded its own payload in order to return it — so a filtered-out live envelope was decoded once, by its writer, and not again by each subscriber.
 - **A missing journal is a legal state.** Building a layer over a path that does not exist yet is legal and produces a working service that starts watching once the file appears. `create` and `remove` stay explicit, and `append`, `query` and `latest` fail typed until the file exists — a typo in a path never materializes a second, empty journal that looks like a working system with no history.
@@ -154,26 +157,26 @@ The service watches the journal file for the life of its layer scope and tracks 
 
 ## Errors
 
-Eight tagged errors, one recovery each, routed with `Effect.catchTag`. Causes — a `SchemaError`, a `JSON.stringify` throw — are carried structurally rather than stringified. Core's `PlatformError` is deliberately not a member: IO failures pass through untranslated.
+Eight tagged errors, members of the `JsonlError` namespace, one recovery each, routed with `Effect.catchTag`. Causes — a `SchemaError`, a `JSON.stringify` throw — are carried structurally rather than stringified. Core's `PlatformError` is deliberately not a member: IO failures pass through untranslated.
 
 | Tag | Means | Recovery |
 | --- | --- | --- |
-| `MalformedLine` | A line is not parseable JSON. Most often a tail caught mid-write. | Read the last valid envelope instead. Check `line.terminated`: `false` means an unterminated fragment — only completion of the **same** interrupted write can make it valid; a later append starts after those partial bytes and cannot repair them, so if the writer never comes back this is a permanent malformed tail and the last valid envelope is the answer. `true` is already a permanent hole. |
-| `UnknownEvent` | The line's `event` tag is not in this registry — commonly a file written by another version of the same application. | Register the event, or route the line to a migration path. Never a defect: an old file is hostile input in the technical sense. |
-| `InvalidData` | Valid JSON that is not an envelope, or an envelope whose payload did not satisfy the schema registered for its event. Carries the structured issue tree. | Report the issue; do not run on data you could not validate. |
-| `UnserializableData` | `JSON.stringify` threw on a payload that satisfied its schema — a `BigInt`, a circular structure. | Fix the value at the call site. Nothing was written. |
-| `TerminalViolation` | An append landed on a journal whose tail is a `terminal` event. | Append an event declared `reopen`, or accept that the journal is over. |
-| `JournalClosed` | An append arrived after the layer's scope began closing. | A lifecycle fact, not a data one: build a new layer, or stop appending. |
-| `JournalNotFound` | The journal file does not exist. | Call `create`. An append will not do it for you. |
-| `JournalResync` | The file was truncated or replaced under a live reader. Carries `reason`, `expected` and `actual`. | Discard every cursor-derived state and re-read from zero, and surface the breach — something violated the append-only contract. |
+| `MalformedLineError` | A line is not parseable JSON. Most often a tail caught mid-write. | Read the last valid envelope instead. Check `line.terminated`: `false` means an unterminated fragment — only completion of the **same** interrupted write can make it valid; a later append starts after those partial bytes and cannot repair them, so if the writer never comes back this is a permanent malformed tail and the last valid envelope is the answer. `true` is already a permanent hole. |
+| `UnknownEventError` | The line's `event` tag is not in this registry — commonly a file written by another version of the same application. | Register the event, or route the line to a migration path. Never a defect: an old file is hostile input in the technical sense. |
+| `InvalidDataError` | Valid JSON that is not an envelope, or an envelope whose payload did not satisfy the schema registered for its event. Carries the structured issue tree. | Report the issue; do not run on data you could not validate. |
+| `UnserializableDataError` | `JSON.stringify` threw on a payload that satisfied its schema — a `BigInt`, a circular structure. | Fix the value at the call site. Nothing was written. |
+| `TerminalViolationError` | An append landed on a journal whose tail is a `terminal` event. | Append an event declared `reopen`, or accept that the journal is over. |
+| `JournalClosedError` | An append arrived after the layer's scope began closing. | A lifecycle fact, not a data one: build a new layer, or stop appending. |
+| `JournalNotFoundError` | The journal file does not exist. | Call `create`. An append will not do it for you. |
+| `JournalResyncError` | The file was truncated or replaced under a live reader. Carries `reason`, `expected` and `actual`. | Discard every cursor-derived state and re-read from zero, and surface the breach — something violated the append-only contract. |
 
 ## Features
 
-- `Journal` — the service factory. `Journal.Service<Self>()(id, { events })` mints a per-registry service class whose `.layer({ path })` is a scoped layer over `FileSystem`, with `append`, `appendPatch`, `latest`, `quiescent`, `query`, `changes`, `projection`, `create` and `remove` all typed by that registry.
+- `Journal` — the service factory, with the `Journal.Shape` service surface. `Journal.Service<Self>()(id, { events })` mints a per-registry service class whose `.layer({ path })` is a scoped layer over `FileSystem`, with `append`, `appendPatch`, `latest`, `quiescent`, `query`, `changes`, `projection`, `create` and `remove` all typed by that registry.
 - `JsonlEvent` — `JsonlEvent.make(tag, { data, terminal?, reopen? })` and the registry type helpers. A payload schema may not require services in either direction, which is what keeps the sync core possible: a service-requiring schema fails at registration rather than at some later call site.
-- `Envelope` / `EnvelopeFrame` — the two-stage decode. The frame (`at`, `event`, `scope?`, and `data` left unknown) is what every filter reads; the registered payload schema runs only for the lines a slice already selected.
-- `Slice` / `CursoredSlice` — the one filter shape every read surface takes: `events`, `scopes`, an inclusive `from`, an exclusive `to`, and a `cursor` for resuming. Adjacent windows tile without double-delivery, and persisting an envelope's `line.end` resumes exactly the unprocessed remainder.
-- `Line` / `ParsedLine` / `LineSlice` — the pure line layer: split with byte-exact offsets, parse one line without throwing, and walk back to the last line that parses. Offsets are UTF-8 byte offsets, logical post-BOM, because they persist across process restarts as cursors.
+- `Envelope` — the two-stage decode. The frame (`at`, `event`, `scope?`, and `data` left unknown) is what every filter reads; the registered payload schema runs only for the lines a slice already selected.
+- `Slice` — the one filter shape every read surface takes: `events`, `scopes`, an inclusive `from`, an exclusive `to`, and a `cursor` for resuming. Adjacent windows tile without double-delivery, and persisting an envelope's `line.end` resumes exactly the unprocessed remainder.
+- `Line` / `LineSlice` — the pure line layer: split with byte-exact offsets, parse one line without throwing, and walk back to the last line that parses. Offsets are UTF-8 byte offsets, logical post-BOM, because they persist across process restarts as cursors.
 - `appendPatch` — inherit-and-patch for snapshot journals: read the last valid envelope, shallow-merge a patch over its `data`, validate the result and append it. The whole read-merge-validate-append sequence is serialized, so two patches to different fields cannot silently revert each other.
 - A watcher that observes cooperative external writers, so two services over one file see each other's appends with no polling loop written by the consumer — and a subscriber cannot tell a local append from an external one.
 

@@ -15,7 +15,7 @@ describe("entrypoint boundary", () => {
 	it("nothing reachable from `.` imports node:* or the Node watcher", () => {
 		const reachable = reachableFrom(resolve(SRC, "index.ts"));
 		const offenders = [...reachable].filter(
-			(entry) => entry.startsWith("node:") || /src\/(NodeJournalWatcher|JournalFile|node)\.ts$/.test(entry),
+			(entry) => entry.startsWith("node:") || /src\/(node\.ts|node\/)/.test(entry),
 		);
 		assert.deepStrictEqual(offenders, [], "the platform backend belongs behind ./node");
 	});
@@ -23,7 +23,7 @@ describe("entrypoint boundary", () => {
 	it("positive control: ./node DOES reach node:fs and the Node watcher", () => {
 		const reachable = reachableFrom(resolve(SRC, "node.ts"));
 		assert.isTrue(reachable.has("node:fs"), "the walker must record bare specifiers");
-		assert.isTrue([...reachable].some((entry) => /src\/NodeJournalWatcher\.ts$/.test(entry)));
+		assert.isTrue([...reachable].some((entry) => /src\/node\/NodeJournalWatcher\.ts$/.test(entry)));
 	});
 
 	it("the walker resolves the main entry's modules, or it proves nothing", () => {
@@ -33,6 +33,6 @@ describe("entrypoint boundary", () => {
 
 	it("./node exports the Node watcher, the sync file reader and nothing else", async () => {
 		const node = await import("../src/node.js");
-		assert.deepStrictEqual(Object.keys(node).sort(), ["JournalCursor", "JournalFile", "NodeJournalWatcher"]);
+		assert.deepStrictEqual(Object.keys(node).sort(), ["JournalFile", "NodeJournalWatcher"]);
 	});
 });

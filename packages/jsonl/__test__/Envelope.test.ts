@@ -1,16 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, DateTime, Effect, Exit, Option, Result, Schema } from "effect";
-import { frameResult } from "../src/Envelope.js";
-import type { EnvelopeUnion, EnvelopeWithTag, JsonlEvent as JsonlEventType } from "../src/index.js";
-import {
-	Envelope,
-	InvalidData,
-	JsonlEvent,
-	Line,
-	MalformedLine,
-	UnknownEvent,
-	UnserializableData,
-} from "../src/index.js";
+import * as Envelope from "../src/Envelope.js";
+import { frameResult } from "../src/internal/frame.js";
+import * as JsonlError from "../src/JsonlError.js";
+import * as JsonlEvent from "../src/JsonlEvent.js";
+import * as Line from "../src/Line.js";
 
 // ── A registry, exactly as a consumer declares one ──────────────────────────
 
@@ -58,12 +52,12 @@ const nth = <A>(items: ReadonlyArray<A>, index: number): A => {
 	return item as A;
 };
 /** Asserts the envelope carries `tag`, then narrows to that variant. */
-const tagged = <T extends JsonlEventType.Tag<typeof registry>>(
-	envelope: EnvelopeUnion<typeof registry>,
+const tagged = <T extends JsonlEvent.Tag<typeof registry>>(
+	envelope: Envelope.Union<typeof registry>,
 	tag: T,
-): EnvelopeWithTag<typeof registry, T> => {
+): Envelope.WithTag<typeof registry, T> => {
 	assert.strictEqual(envelope.event, tag, "wrong envelope variant");
-	return envelope as EnvelopeWithTag<typeof registry, T>;
+	return envelope as Envelope.WithTag<typeof registry, T>;
 };
 
 describe("JsonlEvent", () => {
@@ -138,14 +132,14 @@ describe("frameResult (internal stage one)", () => {
 		assert.strictEqual(ok(frameResult(line(envelopeText({ scope: "mailbox-a" })))).scope, "mailbox-a");
 	});
 
-	it("fails MalformedLine when the line is not JSON at all", () => {
-		assert.instanceOf(err(frameResult(line("{not json"))), MalformedLine);
+	it("fails MalformedLineError when the line is not JSON at all", () => {
+		assert.instanceOf(err(frameResult(line("{not json"))), JsonlError.MalformedLineError);
 	});
 
-	it("fails InvalidData with no event when the JSON is not an envelope", () => {
+	it("fails InvalidDataError with no event when the JSON is not an envelope", () => {
 		const failure = err(frameResult(line('{"hello":"world"}')));
-		assert.instanceOf(failure, InvalidData);
-		assert.isTrue(Option.isNone((failure as InvalidData).event));
+		assert.instanceOf(failure, JsonlError.InvalidDataError);
+		assert.isTrue(Option.isNone((failure as JsonlError.InvalidDataError).event));
 	});
 });
 
@@ -182,18 +176,21 @@ describe("Envelope.decodeResult", () => {
 		}
 	});
 
-	it("fails UnknownEvent for a tag outside the registry, carrying the known tags", () => {
+	it("fails UnknownEventError for a tag outside the registry, carrying the known tags", () => {
 		const failure = err(Envelope.decodeResult(registry, line(envelopeText({ event: "from-the-future" }))));
-		assert.instanceOf(failure, UnknownEvent);
-		assert.strictEqual((failure as UnknownEvent).event, "from-the-future");
-		assert.deepStrictEqual([...(failure as UnknownEvent).known], ["mail-received", "unlinked", "relinked"]);
+		assert.instanceOf(failure, JsonlError.UnknownEventError);
+		assert.strictEqual((failure as JsonlError.UnknownEventError).event, "from-the-future");
+		assert.deepStrictEqual(
+			[...(failure as JsonlError.UnknownEventError).known],
+			["mail-received", "unlinked", "relinked"],
+		);
 	});
 
-	it("fails InvalidData carrying the issue tree structurally, not stringified", () => {
+	it("fails InvalidDataError carrying the issue tree structurally, not stringified", () => {
 		const failure = err(
 			Envelope.decodeResult(registry, line(envelopeText({ data: { round: "seven", from: "silk" } }))),
-		) as InvalidData;
-		assert.instanceOf(failure, InvalidData);
+		) as JsonlError.InvalidDataError;
+		assert.instanceOf(failure, JsonlError.InvalidDataError);
 		assert.strictEqual(some(failure.event), "mail-received");
 		// The live issue tree, not a string.
 		assert.isDefined(failure.error.issue);
@@ -388,8 +385,8 @@ describe("Envelope.decodeAllResult", () => {
 	it("carries byte offsets that address the bad line in the source", () => {
 		const source = `${envelopeText({ data: { round: 1, from: "\u{1F600}" } })}\nnot json\n${envelopeText()}\n`;
 		const failure = err(nth(Envelope.decodeAllResult(registry, source), 1));
-		assert.instanceOf(failure, MalformedLine);
-		const { offset, length } = (failure as MalformedLine).line;
+		assert.instanceOf(failure, JsonlError.MalformedLineError);
+		const { offset, length } = (failure as JsonlError.MalformedLineError).line;
 		const encoded = new TextEncoder().encode(source);
 		assert.strictEqual(new TextDecoder().decode(encoded.slice(offset, offset + length)), "not json");
 	});
@@ -403,8 +400,8 @@ describe("Envelope.decodeAllResult", () => {
 		const results = Envelope.decodeAllResult(registry, `${envelopeText()}\n{"at":`);
 		assert.deepStrictEqual(results.map(Result.isSuccess), [true, false]);
 		const torn = err(nth(results, 1));
-		assert.instanceOf(torn, MalformedLine);
-		assert.isFalse((torn as MalformedLine).line.terminated);
+		assert.instanceOf(torn, JsonlError.MalformedLineError);
+		assert.isFalse((torn as JsonlError.MalformedLineError).line.terminated);
 	});
 
 	it("shifts every position and error offset by `base`", () => {
@@ -416,7 +413,7 @@ describe("Envelope.decodeAllResult", () => {
 			offset: base,
 			end: base + first.length,
 		});
-		assert.strictEqual((err(nth(results, 1)) as MalformedLine).line.offset, base + first.length);
+		assert.strictEqual((err(nth(results, 1)) as JsonlError.MalformedLineError).line.offset, base + first.length);
 		assert.strictEqual(ok(nth(results, 2)).position.end, base + text.length);
 	});
 });
@@ -461,17 +458,17 @@ describe("Envelope.encodeResult", () => {
 		assert.strictEqual(decoded.event, "unlinked");
 	});
 
-	it("fails InvalidData when the payload does not match its schema", () => {
+	it("fails InvalidDataError when the payload does not match its schema", () => {
 		const result = Envelope.encodeResult(registry, {
 			event: "mail-received",
 			// biome-ignore lint/suspicious/noExplicitAny: deliberately bypassing the type gate to reach the runtime check
 			data: { round: "seven", from: "silk" } as any,
 			at,
 		});
-		assert.instanceOf(err(result), InvalidData);
+		assert.instanceOf(err(result), JsonlError.InvalidDataError);
 	});
 
-	it("fails InvalidData with NO line and no invented offset — there is no line yet", () => {
+	it("fails InvalidDataError with NO line and no invented offset — there is no line yet", () => {
 		const failure = err(
 			Envelope.encodeResult(registry, {
 				event: "mail-received",
@@ -479,15 +476,15 @@ describe("Envelope.encodeResult", () => {
 				data: { round: "seven", from: "silk" } as any,
 				at,
 			}),
-		) as InvalidData;
-		assert.instanceOf(failure, InvalidData);
+		) as JsonlError.InvalidDataError;
+		assert.instanceOf(failure, JsonlError.InvalidDataError);
 		assert.notProperty(failure, "line");
 		assert.strictEqual(some(failure.event), "mail-received");
 		assert.notInclude(failure.message, "byte offset");
 		assert.include(failure.message, "mail-received");
 	});
 
-	it("fails UnknownEvent with NO line for a tag outside the registry", () => {
+	it("fails UnknownEventError with NO line for a tag outside the registry", () => {
 		const failure = err(
 			Envelope.encodeResult(registry, {
 				// biome-ignore lint/suspicious/noExplicitAny: deliberately bypassing the type gate to reach the runtime check
@@ -495,8 +492,8 @@ describe("Envelope.encodeResult", () => {
 				data: undefined,
 				at,
 			}),
-		) as UnknownEvent;
-		assert.instanceOf(failure, UnknownEvent);
+		) as JsonlError.UnknownEventError;
+		assert.instanceOf(failure, JsonlError.UnknownEventError);
 		assert.notProperty(failure, "line");
 		assert.deepStrictEqual([...failure.known], ["mail-received", "unlinked", "relinked"]);
 		assert.notInclude(failure.message, "byte offset");
@@ -518,21 +515,21 @@ describe("Envelope.encodeResult — unserializable payloads", () => {
 
 	it("fails typed on a bigint payload instead of throwing", () => {
 		const failure = err(Envelope.encodeResult(Anything, { event: "anything", data: { n: 1n }, at }));
-		assert.instanceOf(failure, UnserializableData);
-		assert.strictEqual((failure as UnserializableData).event, "anything");
+		assert.instanceOf(failure, JsonlError.UnserializableDataError);
+		assert.strictEqual((failure as JsonlError.UnserializableDataError).event, "anything");
 		// The thrown value is carried as-is, not flattened to a string.
-		assert.instanceOf((failure as UnserializableData).cause, TypeError);
+		assert.instanceOf((failure as JsonlError.UnserializableDataError).cause, TypeError);
 	});
 
 	it("fails typed on a circular payload instead of throwing", () => {
 		const failure = err(Envelope.encodeResult(Anything, { event: "anything", data: circular(), at }));
-		assert.instanceOf(failure, UnserializableData);
-		assert.instanceOf((failure as UnserializableData).cause, TypeError);
+		assert.instanceOf(failure, JsonlError.UnserializableDataError);
+		assert.instanceOf((failure as JsonlError.UnserializableDataError).cause, TypeError);
 	});
 
 	it("renders a message without touching the cyclic cause", () => {
 		const failure = err(Envelope.encodeResult(Anything, { event: "anything", data: circular(), at }));
-		assert.include((failure as UnserializableData).message, "anything");
+		assert.include((failure as JsonlError.UnserializableDataError).message, "anything");
 	});
 
 	it("does not throw at Effect CONSTRUCTION — the eager-evaluation trap", () => {

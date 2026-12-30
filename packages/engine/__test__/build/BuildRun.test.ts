@@ -9,7 +9,7 @@ import {
 	flattenIssues,
 	serializeIssues,
 } from "@effected/bundler";
-import { JournalWatcher } from "@effected/jsonl";
+import * as JournalWatcher from "@effected/jsonl/JournalWatcher";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, FileSystem, Layer, Path, PlatformError, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
@@ -23,7 +23,7 @@ const ISSUES_PATH = `${CWD}/dist/prod/issues.json`;
 const BUILD_JOURNAL = `${ROOT}/.cache/effected/build.jsonl`;
 const ISSUE_JOURNAL = `${ROOT}/.cache/effected/issues.jsonl`;
 
-const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
+const idleWatcher = Layer.succeed(JournalWatcher.JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 
 const workspace: MemoryFileSystem.Seed = {
 	[`${ROOT}/package.json`]: JSON.stringify({ name: "root" }),

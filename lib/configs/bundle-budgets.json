@@ -447,5 +447,49 @@
 		},
 		"rolldown": 12000,
 		"esbuild": 11500
+	},
+	{
+		"package": "@effected/jsonl",
+		"entry": ".",
+		"member": "Line.parseResult",
+		"marker": "unterminated final line",
+		"absent": {
+			"rolldown": [
+				"cannot serialize payload for event",
+				"journal not found:",
+				"effected.jsonl.Journal.append",
+				"node:fs"
+			],
+			"esbuild": [
+				"cannot serialize payload for event",
+				"journal not found:",
+				"effected.jsonl.Journal.append",
+				"node:fs"
+			]
+		},
+		"rolldown": 1500,
+		"esbuild": 2000
+	},
+	{
+		"package": "@effected/jsonl",
+		"entry": "./Line",
+		"member": "parseResult",
+		"marker": "unterminated final line",
+		"absent": {
+			"rolldown": [
+				"cannot serialize payload for event",
+				"journal not found:",
+				"effected.jsonl.Journal.append",
+				"node:fs"
+			],
+			"esbuild": [
+				"cannot serialize payload for event",
+				"journal not found:",
+				"effected.jsonl.Journal.append",
+				"node:fs"
+			]
+		},
+		"rolldown": 1500,
+		"esbuild": 1500
 	}
 ]

@@ -1,8 +1,9 @@
 // The two workspace journals every package build appends to. The per-package issues.json stays what a reader
 // trusts for one package; these are the view a watcher reads, at one guessable path under the workspace root.
 
-import type { AppendError, JournalWatcher } from "@effected/jsonl";
-import { Journal, JsonlEvent } from "@effected/jsonl";
+import * as Journal from "@effected/jsonl/Journal";
+import type * as JournalWatcher from "@effected/jsonl/JournalWatcher";
+import * as JsonlEvent from "@effected/jsonl/JsonlEvent";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -77,7 +78,11 @@ export class IssueJournal extends Journal.Service<IssueJournal>()("effected/Issu
 	 */
 	static readonly layerAt = (
 		root: string,
-	): Layer.Layer<IssueJournal, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path | JournalWatcher> =>
+	): Layer.Layer<
+		IssueJournal,
+		PlatformError.PlatformError,
+		FileSystem.FileSystem | Path.Path | JournalWatcher.JournalWatcher
+	> =>
 		Layer.effect(
 			IssueJournal,
 			journalPathAt(root, ISSUE_JOURNAL_PATH).pipe(
@@ -133,7 +138,11 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 	 */
 	static readonly layerAt = (
 		root: string,
-	): Layer.Layer<BuildJournal, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path | JournalWatcher> =>
+	): Layer.Layer<
+		BuildJournal,
+		PlatformError.PlatformError,
+		FileSystem.FileSystem | Path.Path | JournalWatcher.JournalWatcher
+	> =>
 		Layer.effect(
 			BuildJournal,
 			journalPathAt(root, BUILD_JOURNAL_PATH).pipe(
@@ -148,14 +157,18 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 	 *
 	 * @remarks
 	 * With no journal there, {@link BuildJournal.previous} answers none, and {@link BuildJournal.record} and
-	 * {@link BuildJournal.recordAction} fail `JournalNotFound`. Nothing stops an append to a journal that exists: use
+	 * {@link BuildJournal.recordAction} fail `JournalNotFoundError`. Nothing stops an append to a journal that exists: use
 	 * {@link BuildJournal.layerAt} to write. Every call is a fresh layer: bind it to one const.
 	 *
 	 * @param root - The workspace root.
 	 */
 	static readonly layerReadAt = (
 		root: string,
-	): Layer.Layer<BuildJournal, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path | JournalWatcher> =>
+	): Layer.Layer<
+		BuildJournal,
+		PlatformError.PlatformError,
+		FileSystem.FileSystem | Path.Path | JournalWatcher.JournalWatcher
+	> =>
 		Layer.effect(
 			BuildJournal,
 			Effect.flatMap(Effect.service(Path.Path), (path) =>
@@ -179,7 +192,7 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 		issues: typeof BuildIssuesSchema.Type,
 		cwd: string,
 		sizes?: ReadonlyArray<GroupSize>,
-	) => Effect.Effect<void, AppendError, BuildJournal | IssueJournal | Path.Path> = Effect.fn(
+	) => Effect.Effect<void, Journal.AppendError, BuildJournal | IssueJournal | Path.Path> = Effect.fn(
 		"effected.bundler.BuildJournal.record",
 	)(function* (issues: typeof BuildIssuesSchema.Type, cwd: string, sizes?: ReadonlyArray<GroupSize>) {
 		const path = yield* Path.Path;
@@ -222,13 +235,12 @@ export class BuildJournal extends Journal.Service<BuildJournal>()("effected/Buil
 		readonly at: string;
 		readonly verdict: "ok" | "failed";
 		readonly sizes: ReadonlyArray<GroupSize>;
-	}) => Effect.Effect<void, AppendError, BuildJournal> = Effect.fn("effected.bundler.BuildJournal.recordAction")(
-		function* (input) {
-			const builds = yield* BuildJournal;
-			yield* builds.append("action", input, { scope: input.package });
-		},
-		SpanSeal.seal,
-	);
+	}) => Effect.Effect<void, Journal.AppendError, BuildJournal> = Effect.fn(
+		"effected.bundler.BuildJournal.recordAction",
+	)(function* (input) {
+		const builds = yield* BuildJournal;
+		yield* builds.append("action", input, { scope: input.package });
+	}, SpanSeal.seal);
 
 	/**
 	 * The sizes of the package's last successful build of one kind: the last `build` line with `buildOk` and sizes,

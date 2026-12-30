@@ -5,39 +5,63 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `AppendError` | TypeAlias | Why an append failed. | |
-| `AppendOptions` | Interface | Options for one append. | |
-| `ChangesError` | TypeAlias | Why a live read failed: anything a query can fail with, plus the file being truncated or replaced beneath the subscriber. | |
-| `DataSchema` | TypeAlias | The bound every registered payload schema must satisfy: a codec requiring **no services** in either direction. | |
-| `DecodeError` | TypeAlias | Why one line could not be decoded into an envelope: not JSON, not an envelope (or a bad payload), or a tag the registry does not define. | |
-| `Envelope` | Variable + Interface | Decoding, encoding and the envelope-level walk-back. | decode and encode a jsonl envelope line, read a journal's current state with no runtime via lastValid |
-| `EnvelopeOf` | TypeAlias | The envelope type derived from one event definition. Distributes over a union of definitions, which is what turns a registry into a discriminated union. | |
-| `EnvelopeUnion` | TypeAlias | The discriminated union of every envelope a registry can carry. | |
-| `EnvelopeWithTag` | TypeAlias | The envelope variant carrying a given tag — the type a slice narrows to. | |
-| `InvalidData` | Class | A line whose envelope or payload failed schema validation. | handle a line whose envelope frame or registered payload fails schema validation |
-| `Journal` | Class | Defines journal services. | define a journal service with a static layer, append events, query history, live tail changes |
-| `JournalClass` | Interface | A per-registry `Journal` service class. | |
-| `JournalClosed` | Class | An append refused because the journal's scope has closed. | handle an append attempted after the journal's scope has closed |
-| `JournalConfig` | Interface | Configuration for one journal. | |
-| `JournalCursor` | Variable + TypeAlias | Where an incremental read of a journal file resumes, and the identity of the file it was taken from. | from `@effected/jsonl/node` — persist where a sync journal file read resumes, json round-trippable byte offset plus file identity |
-| `JournalFile` | Class | Synchronous reads of a journal file over `node:fs`, for a consumer with no Effect runtime. | from `@effected/jsonl/node` — read a journal file synchronously with no effect runtime, resume from a cursor, detect truncate or replace, last valid envelope |
-| `JournalFileError` | TypeAlias | Why a journal file could not be read: the path names nothing, or the filesystem refused, untranslated. | from `@effected/jsonl/node` |
-| `JournalNotFound` | Class | An operation against a journal file that does not exist. | handle an operation against a journal file that does not exist yet |
-| `JournalRead` | Interface | What `JournalFile.readFromResult` read. | from `@effected/jsonl/node` |
-| `JournalReset` | TypeAlias | Why a read started where it did. | from `@effected/jsonl/node` |
-| `JournalResync` | Class | The journal file was truncated or replaced beneath a reader. | handle a journal file truncated or replaced beneath a reader |
-| `JournalShape` | Interface | The shape of a `Journal`, typed by its registry. | |
-| `JournalWatcher` | Class | How a journal is told its file changed underneath it: a watch that reports when it is armed. | watch a journal file or its directory with a watch that succeeds only once registered, so no append lands unseen while arming |
-| `JournalWatcherShape` | Interface | The service shape behind `JournalWatcher`. | |
-| `JsonlError` | TypeAlias | Every error this package raises from the pure core and the journal service. | |
-| `JsonlEvent` | Variable + Namespace + Interface | Defines an event. | define a journal event tag and payload schema, register into typed registry |
-| `Line` | Class | Splitting and parsing JSONL text. | split jsonl text into utf-8 byte-offset lines, parse one line's json |
-| `LinePosition` | Interface | Where an envelope's line sits in the journal, in UTF-8 bytes. | an envelope's byte offset and end in the journal, the resume cursor |
-| `LineSlice` | Variable + TypeAlias | A single candidate line: its text, and where it lives in the source **in bytes**. | one candidate jsonl line located in the source by utf-8 byte offset |
-| `MalformedLine` | Class | A journal line that is not valid JSON. | a malformed journal line: not valid json, torn tail vs corrupt hole |
-| `NodeJournalWatcher` | Class | The Node implementation of `JournalWatcher` (from `@effected/jsonl`), over `node:fs`'s `watch`. | from `@effected/jsonl/node` — provide the journal watcher on node over fs.watch, from the @effected/jsonl/node subpath |
-| `QueryError` | TypeAlias | Why a historical read failed. A `DecodeError` only arrives when the slice asks for it with `onInvalid: "fail"`. | |
-| `Slice` | Interface | A filter over envelope fields, plus where to resume and what to do with a line that cannot be decoded. | filter journal reads by event, scope and time, resume from a cursor, skip or fail on bad lines |
-| `TerminalViolation` | Class | An append attempted after a terminal event, by an event not marked `reopen`. | handle an append attempted after a terminal event without a reopen-marked event |
-| `UnknownEvent` | Class | A line whose `event` tag is not in the registry. | handle a line whose event tag is not in the journal's registry |
-| `UnserializableData` | Class | A payload that validated against its schema but cannot be serialized to JSON. | handle a payload with a bigint or reference cycle that json.stringify cannot serialize |
+| `Envelope` | Namespace | Decoding, encoding and the envelope-level walk-back. | decode, encode and read back jsonl envelope lines with no runtime |
+| `Envelope.Envelope` | Interface | A decoded envelope: the frame, its validated payload, and where its line sits. | type one decoded envelope, its event tag, payload and position |
+| `Envelope.Of` | TypeAlias | The envelope type derived from one event definition. Distributes over a union of definitions, which is what turns a registry into a discriminated union. | derive the envelope type of one event definition |
+| `Envelope.Union` | TypeAlias | The discriminated union of every envelope a registry can carry. | the union of every envelope a registry can carry |
+| `Envelope.WithTag` | TypeAlias | The envelope variant carrying a given tag — the type a slice narrows to. | the envelope variant carrying one event tag |
+| `Envelope.decodeAllResult` | Function | Decode every non-blank line, reporting failures rather than dropping them. | decode every non-blank line, keeping each failure |
+| `Envelope.decodeResult` | Function | Decode one line into a fully validated envelope. | decode one journal line into a validated envelope |
+| `Envelope.encodeResult` | Function | Encode one envelope into a complete JSONL line, terminator included. | encode an event into one complete jsonl line |
+| `Envelope.lastValid` | Function | Walk back from the end to the last valid **envelope** — the journal's current state. | read a journal's current state with no runtime, last valid envelope, torn tail |
+| `Journal` | Namespace | The journal service: one append-only, schema-validated JSONL file. | define a journal service, append events, query history, live tail changes |
+| `Journal.AppendError` | TypeAlias | Why an append failed. | the errors an append can fail with |
+| `Journal.AppendOptions` | Interface | Options for one append. | stamp a partition scope on an appended envelope |
+| `Journal.ChangesError` | TypeAlias | Why a live read failed: anything a query can fail with, plus the file being truncated or replaced beneath the subscriber. | the errors a live read can fail with |
+| `Journal.Class` | Interface | A per-registry journal service class. | type a per-registry journal service class |
+| `Journal.Config` | Interface | Configuration for one journal. | configure a journal's path, watch directory, capacity and shutdown timeout |
+| `Journal.QueryError` | TypeAlias | Why a historical read failed. A `JsonlError.DecodeError` only arrives when the slice asks for it with `onInvalid: "fail"`. | the errors a historical read can fail with |
+| `Journal.Service` | Function | Define a journal service class over a registry. | define a journal service class with a static layer over an event registry |
+| `Journal.Shape` | Interface | The shape of a journal, typed by its registry. | type a function against a journal's methods |
+| `JournalFile` | Namespace | Synchronous reads of a journal file over `node:fs`, for a consumer with no Effect runtime. | from `@effected/jsonl/node` — read a journal file synchronously with no effect runtime, resume from a cursor, detect truncate or replace, last valid envelope |
+| `JournalFile.JournalCursor` | Variable + TypeAlias | Where an incremental read of a journal file resumes, and the identity of the file it was taken from. | from `@effected/jsonl/node` — persist where a sync journal file read resumes, json round-trippable byte offset plus file identity |
+| `JournalFile.JournalFileError` | TypeAlias | Why a journal file could not be read: the path names nothing, or the filesystem refused, untranslated. | from `@effected/jsonl/node` — why a synchronous journal file read failed |
+| `JournalFile.JournalRead` | Interface | What `readFromResult` read. | from `@effected/jsonl/node` — the lines, cursor and reset reason of a synchronous read |
+| `JournalFile.JournalReset` | TypeAlias | Why a read started where it did. | from `@effected/jsonl/node` — why a synchronous read started from the beginning |
+| `JournalFile.lastValidResult` | Function | The last valid envelope in `path`: the journal's current state, read the way the service's `latest` reads it. | from `@effected/jsonl/node` — read a journal file's last valid envelope with no runtime |
+| `JournalFile.readFromResult` | Function | Read the lines appended to `path` since `cursor`. | from `@effected/jsonl/node` — read the lines appended to a journal file since a saved cursor, no runtime |
+| `JournalWatcher` | Namespace | The watch seam a journal requires: told its file changed, and told when the watch is armed. | the watch seam a journal requires |
+| `JournalWatcher.JournalWatcher` | Class | How a journal is told its file changed underneath it: a watch that reports when it is armed. | watch a journal file or its directory with a watch that succeeds only once registered, so no append lands unseen while arming |
+| `JournalWatcher.Shape` | Interface | The service shape behind `JournalWatcher`. | implement a journal watcher on another runtime |
+| `JsonlError` | Namespace | The errors of the line layer, the envelope layer and the journal. | the typed errors of journal lines, envelopes and files |
+| `JsonlError.DecodeError` | TypeAlias | Why one line could not be decoded into an envelope: not JSON, not an envelope (or a bad payload), or a tag the registry does not define. | why one line could not be decoded into an envelope |
+| `JsonlError.InvalidDataError` | Class | A line whose envelope or payload failed schema validation. | handle a line whose envelope frame or registered payload fails schema validation |
+| `JsonlError.JournalClosedError` | Class | An append refused because the journal's scope has closed. | handle an append attempted after the journal's scope has closed |
+| `JsonlError.JournalNotFoundError` | Class | An operation against a journal file that does not exist. | handle an operation against a journal file that does not exist yet |
+| `JsonlError.JournalResyncError` | Class | The journal file was truncated or replaced beneath a reader. | handle a journal file truncated or replaced beneath a reader |
+| `JsonlError.JsonlError` | TypeAlias | Every error this package raises from the pure core and the journal service. | the union of every error the journal and its line layer raise |
+| `JsonlError.MalformedLineError` | Class | A journal line that is not valid JSON. | a malformed journal line: not valid json, torn tail vs corrupt hole |
+| `JsonlError.TerminalViolationError` | Class | An append attempted after a terminal event, by an event not marked `reopen`. | handle an append attempted after a terminal event without a reopen-marked event |
+| `JsonlError.UnknownEventError` | Class | A line whose `event` tag is not in the registry. | handle a line whose event tag is not in the journal's registry |
+| `JsonlError.UnserializableDataError` | Class | A payload that validated against its schema but cannot be serialized to JSON. | handle a payload with a bigint or reference cycle that json.stringify cannot serialize |
+| `JsonlEvent` | Namespace | Event definitions and the registry they form. | define journal events and type a registry of them |
+| `JsonlEvent.Any` | Interface | A type-erased event definition. | a type-erased event definition |
+| `JsonlEvent.Data` | TypeAlias | The decoded payload type registered for a given tag. | the decoded payload type registered for a tag |
+| `JsonlEvent.DataSchema` | TypeAlias | The bound every registered payload schema must satisfy: a codec requiring **no services** in either direction. | the service-free codec a payload schema must be |
+| `JsonlEvent.Events` | TypeAlias | The union of every event definition in a registry. | the union of event definitions in a registry |
+| `JsonlEvent.JsonlEvent` | Interface | One event definition: a tag, the schema its `data` must satisfy, and the two lifecycle markings. | type one event definition, tag, payload schema, terminal and reopen flags |
+| `JsonlEvent.Registry` | TypeAlias | A registry: the set of events one journal may carry. | type the list of events one journal carries |
+| `JsonlEvent.Tag` | TypeAlias | The union of every tag in a registry — the envelope discriminant. | the union of tags in a registry |
+| `JsonlEvent.WithTag` | TypeAlias | The event definition in a registry carrying a given tag. | the event definition carrying one tag |
+| `JsonlEvent.make` | Function | Defines an event. | define a journal event tag and payload schema, register into typed registry |
+| `Line` | Namespace | Splitting and parsing JSONL text. | split and parse jsonl text |
+| `Line.byteLength` | Function | The UTF-8 byte length of a string. | measure a string in utf-8 bytes for journal offsets |
+| `Line.parseResult` | Function | Parse one candidate line's JSON. | parse one line's json without throwing |
+| `Line.split` | Function | Split text into candidate lines with byte-exact offsets. | split jsonl text into lines with utf-8 byte offsets |
+| `LineSlice` | Namespace | One candidate line of a JSONL journal, located in the source by byte. | one candidate jsonl line and its position |
+| `LineSlice.LinePosition` | Interface | Where an envelope's line sits in the journal, in UTF-8 bytes. | an envelope's byte offset and end in the journal, the resume cursor |
+| `LineSlice.LineSlice` | Variable + TypeAlias | A single candidate line: its text, and where it lives in the source **in bytes**. | one candidate jsonl line located in the source by utf-8 byte offset |
+| `NodeJournalWatcher` | Namespace | The Node implementation of `JournalWatcher` (from `@effected/jsonl`), over `node:fs`'s `watch`. | from `@effected/jsonl/node` — provide the journal watcher on node over fs.watch, from the @effected/jsonl/node subpath |
+| `NodeJournalWatcher.layer` | Variable | Provides `JournalWatcher.JournalWatcher` (from `@effected/jsonl`) over `node:fs`. | from `@effected/jsonl/node` — provide the journal watcher on node |
+| `Slice` | Namespace | The one filter shape, shared by every read surface. | the filter shape every journal read takes |
+| `Slice.Slice` | Interface | A filter over envelope fields, plus where to resume and what to do with a line that cannot be decoded. | filter journal reads by event, scope and time, resume from a cursor, skip or fail on bad lines |

@@ -51,11 +51,11 @@ const infrastructure = (error: { readonly message: string }) =>
 
 /** A build journal that refused a line, by every tag but `PlatformError`, which other files raise too. */
 export const journalFailures = {
-	JournalClosed: infrastructure,
-	JournalNotFound: infrastructure,
-	TerminalViolation: infrastructure,
-	InvalidData: infrastructure,
-	UnserializableData: infrastructure,
+	JournalClosedError: infrastructure,
+	JournalNotFoundError: infrastructure,
+	TerminalViolationError: infrastructure,
+	InvalidDataError: infrastructure,
+	UnserializableDataError: infrastructure,
 };
 
 // A run with no live frame says it is waiting on stderr, so that stdout stays one document under --format json.

@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-08T06:34:41Z
+  at: 2026-12-30T21:39:09Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:37.064Z
@@ -21,7 +21,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 63edcad93bcfb661
+    body: 95cd22fc4b3c3161
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -62,12 +62,12 @@ cleanly, an unreadable one fails typed.
   append never creates the file. The returned envelope is the appender's own
   line decoded back from its encoded text, so it is exactly the envelope a
   reader of the file gets. Its error channel is `AppendError`:
-  `JournalClosed`, `JournalNotFound`, `TerminalViolation`, `InvalidData`,
-  `UnserializableData` or a passed-through `PlatformError`. Three failures
+  `JournalClosedError`, `JournalNotFoundError`, `TerminalViolationError`, `InvalidDataError`,
+  `UnserializableDataError` or a passed-through `PlatformError`. Three failures
   are defects rather than members, because each is unreachable through the
   typed surface or a bug in the package: an unregistered tag, and a
-  self-decode that fails as `MalformedLine` or `UnknownEvent`. A self-decode
-  that fails as `InvalidData` stays typed — a payload schema whose encoded
+  self-decode that fails as `MalformedLineError` or `UnknownEventError`. A self-decode
+  that fails as `InvalidDataError` stays typed — a payload schema whose encoded
   form does not decode is the caller's to know about.
 - **`appendPatch`** is inherit-and-patch: read the last valid envelope,
   merge the patch over its payload, validate the result, append. The whole
@@ -102,9 +102,9 @@ cleanly, an unreadable one fails typed.
   cannot.
 - **`query`**, **`changes`** and **`projection`** are the read surfaces, in
   the [slice interface](jsonl-slice.md). `query` fails with `QueryError`
-  (`JournalNotFound`, a `DecodeError` only when the slice asks with
+  (`JournalNotFoundError`, a `DecodeError` only when the slice asks with
   `onInvalid: "fail"`, or `PlatformError`); `changes` and `projection` fail
-  with `ChangesError`, which adds `JournalResync`.
+  with `ChangesError`, which adds `JournalResyncError`.
 - **`create` / `remove`** are explicit file lifecycle, so "the journal does
   not exist yet" is a decision the consumer makes rather than a side effect
   of the first append. `create` always opens the path `O_APPEND` and writes
@@ -246,7 +246,7 @@ A torn tail is tolerated, because the envelope makes it detectable — a
 writer caught mid-write leaves a partial line, the walk-back skips it, and
 the offset holds until the line completes. Truncation or replacement is a
 contract violation, surfaced not repaired: if the file shrinks or is
-replaced, every live subscriber's stream ends with a typed `JournalResync`
+replaced, every live subscriber's stream ends with a typed `JournalResyncError`
 rather than the service silently reconciling an inconsistency it cannot
 reason about on the subscriber's behalf. The journal itself re-seeds: it
 adopts the file as it now is — re-probing the BOM, recapturing the file's
@@ -300,7 +300,7 @@ to absence, not by an existence check followed by a separate `stat` that
 the file could vanish between; construction likewise tolerates a file that
 vanishes between that `stat` and the seed read, constructing as if it had
 never existed. The same mapping is how `append` and `query` raise
-`JournalNotFound`.
+`JournalNotFoundError`.
 
 The layer requires a `JournalWatcher` beside `FileSystem`, and that service
 carries the contract the watcher's correctness rests on: `watch(path)`

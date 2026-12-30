@@ -10,7 +10,7 @@ tags:
   - performance
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-07T19:15:53Z
+  at: 2026-12-30T21:39:09Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:38.223Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 608e36f2eec9b4c6
+    body: f2b09245f62626d5
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -167,7 +167,7 @@ caused it.
 
 The one abnormal end is a contract breach: when the file is truncated or
 replaced beneath the journal, the end-of-stream published to attached
-subscribers is a failure exit carrying `JournalResync`, so `changes` and
+subscribers is a failure exit carrying `JournalResyncError`, so `changes` and
 `projection` fail with it while a later subscription reads the re-seeded
 file normally (see the [journal
 interface](jsonl-journal.md#process-model-cooperative-writers-always-watching)).

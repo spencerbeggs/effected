@@ -1,5 +1,9 @@
-// The `@effected/jsonl` error taxonomy.
-//
+/**
+ * The errors of the line layer, the envelope layer and the journal.
+ *
+ * @packageDocumentation
+ */
+
 // Every tag names a distinct recovery a caller would actually make, and every
 // cause is carried structurally rather than stringified. Core's `PlatformError`
 // passes through untranslated rather than being wrapped.
@@ -7,21 +11,22 @@
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { LineSlice } from "./LineSlice.js";
+import * as LineSlice from "./LineSlice.js";
 
 /**
  * `Schema.SchemaError` as a schema of itself.
  *
  * A schema issue tree is a live object graph, not something with a wire form,
  * so it is declared by its type guard rather than given an encoding. That is
- * what lets {@link InvalidData} be an ordinary schema-backed tagged error while
+ * what lets {@link InvalidDataError} be an ordinary schema-backed tagged error while
  * still carrying the failure **structurally** — `error.issue` keeps its paths
  * and expected types — instead of flattening it to a string at the boundary.
  */
 const SchemaErrorFromSelf = Schema.declare(Schema.isSchemaError);
 
 /** The ` at byte offset N` suffix, when there is a line to locate. */
-const at = (line: LineSlice | undefined): string => (line === undefined ? "" : ` at byte offset ${line.offset}`);
+const at = (line: LineSlice.LineSlice | undefined): string =>
+	line === undefined ? "" : ` at byte offset ${line.offset}`;
 
 /**
  * A journal line that is not valid JSON.
@@ -49,9 +54,9 @@ const at = (line: LineSlice | undefined): string => (line === undefined ? "" : `
  *
  * @public
  */
-export class MalformedLine extends Schema.TaggedError<MalformedLine>()("MalformedLine", {
+export class MalformedLineError extends Schema.TaggedError<MalformedLineError>()("MalformedLineError", {
 	/** The offending line, with its byte offsets into the source. */
-	line: LineSlice,
+	line: LineSlice.LineSlice,
 }) {
 	override get message(): string {
 		const kind = this.line.terminated ? "malformed line" : "unterminated final line";
@@ -70,9 +75,9 @@ export class MalformedLine extends Schema.TaggedError<MalformedLine>()("Malforme
  *
  * @public
  */
-export class UnknownEvent extends Schema.TaggedError<UnknownEvent>()("UnknownEvent", {
+export class UnknownEventError extends Schema.TaggedError<UnknownEventError>()("UnknownEventError", {
 	/** The offending line, with its byte offsets into the source. Absent on the encode path. */
-	line: Schema.optionalKey(LineSlice),
+	line: Schema.optionalKey(LineSlice.LineSlice),
 	/** The unrecognized tag as it appeared on the envelope. */
 	event: Schema.String,
 	/** The tags this journal's registry does define. */
@@ -97,12 +102,12 @@ export class UnknownEvent extends Schema.TaggedError<UnknownEvent>()("UnknownEve
  *
  * @public
  */
-export class InvalidData extends Schema.TaggedError<InvalidData>()("InvalidData", {
+export class InvalidDataError extends Schema.TaggedError<InvalidDataError>()("InvalidDataError", {
 	/**
 	 * The offending line, with its byte offsets into the source. Absent when the
 	 * failure came from encoding a payload for append, which has no line yet.
 	 */
-	line: Schema.optionalKey(LineSlice),
+	line: Schema.optionalKey(LineSlice.LineSlice),
 	/**
 	 * The event tag whose payload schema rejected the data, or `none` when it
 	 * was the envelope frame itself that failed.
@@ -126,7 +131,7 @@ export class InvalidData extends Schema.TaggedError<InvalidData>()("InvalidData"
  *
  * @public
  */
-export class TerminalViolation extends Schema.TaggedError<TerminalViolation>()("TerminalViolation", {
+export class TerminalViolationError extends Schema.TaggedError<TerminalViolationError>()("TerminalViolationError", {
 	/** The tag of the event whose append was refused. */
 	event: Schema.String,
 	/** The terminal event currently at the tail of the journal. */
@@ -149,7 +154,7 @@ export class TerminalViolation extends Schema.TaggedError<TerminalViolation>()("
  *
  * @public
  */
-export class JournalNotFound extends Schema.TaggedError<JournalNotFound>()("JournalNotFound", {
+export class JournalNotFoundError extends Schema.TaggedError<JournalNotFoundError>()("JournalNotFoundError", {
 	/** The path that does not exist. */
 	path: Schema.String,
 }) {
@@ -167,8 +172,8 @@ export class JournalNotFound extends Schema.TaggedError<JournalNotFound>()("Jour
  * schema validity does not imply serializability and the encode path has to
  * treat them as separate questions.
  *
- * This is its own tag rather than a flavour of {@link InvalidData} because the
- * recovery differs: `InvalidData` means the value is wrong and the caller
+ * This is its own tag rather than a flavour of {@link InvalidDataError} because the
+ * recovery differs: `InvalidDataError` means the value is wrong and the caller
  * should fix the value, while this means the value is fine but unrepresentable
  * in this format and the caller must change the *shape* they are journaling.
  *
@@ -180,7 +185,7 @@ export class JournalNotFound extends Schema.TaggedError<JournalNotFound>()("Jour
  *
  * @public
  */
-export class UnserializableData extends Schema.TaggedError<UnserializableData>()("UnserializableData", {
+export class UnserializableDataError extends Schema.TaggedError<UnserializableDataError>()("UnserializableDataError", {
 	/** The event tag whose payload could not be serialized. */
 	event: Schema.String,
 	/** The value `JSON.stringify` threw, carried structurally. */
@@ -198,7 +203,7 @@ export class UnserializableData extends Schema.TaggedError<UnserializableData>()
 /**
  * An append refused because the journal's scope has closed.
  *
- * Its own tag rather than a flavour of {@link TerminalViolation}, because the
+ * Its own tag rather than a flavour of {@link TerminalViolationError}, because the
  * recoveries have nothing in common: a terminal journal is a *state* the
  * consumer can reason about and reopen from with a `reopen` event, while a
  * closed one is a *lifecycle* fact — this service is gone, and the only moves
@@ -210,7 +215,7 @@ export class UnserializableData extends Schema.TaggedError<UnserializableData>()
  *
  * @public
  */
-export class JournalClosed extends Schema.TaggedError<JournalClosed>()("JournalClosed", {
+export class JournalClosedError extends Schema.TaggedError<JournalClosedError>()("JournalClosedError", {
 	/** The tag of the event whose append was refused. */
 	event: Schema.String,
 }) {
@@ -247,7 +252,7 @@ export class JournalClosed extends Schema.TaggedError<JournalClosed>()("JournalC
  *
  * @public
  */
-export class JournalResync extends Schema.TaggedError<JournalResync>()("JournalResync", {
+export class JournalResyncError extends Schema.TaggedError<JournalResyncError>()("JournalResyncError", {
 	/** The journal path whose file changed identity or shrank. */
 	path: Schema.String,
 	/** Which contract breach was detected. Diagnostic; the recovery is the same. */
@@ -268,7 +273,7 @@ export class JournalResync extends Schema.TaggedError<JournalResync>()("JournalR
  *
  * @public
  */
-export type DecodeError = MalformedLine | InvalidData | UnknownEvent;
+export type DecodeError = MalformedLineError | InvalidDataError | UnknownEventError;
 
 /**
  * Every error this package raises from the pure core and the journal service.
@@ -280,11 +285,11 @@ export type DecodeError = MalformedLine | InvalidData | UnknownEvent;
  * @public
  */
 export type JsonlError =
-	| MalformedLine
-	| UnknownEvent
-	| InvalidData
-	| UnserializableData
-	| TerminalViolation
-	| JournalClosed
-	| JournalNotFound
-	| JournalResync;
+	| MalformedLineError
+	| UnknownEventError
+	| InvalidDataError
+	| UnserializableDataError
+	| TerminalViolationError
+	| JournalClosedError
+	| JournalNotFoundError
+	| JournalResyncError;

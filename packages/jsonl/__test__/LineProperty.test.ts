@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Arbitrary, Effect, Option, Result, Schema } from "effect";
-import { Envelope, JsonlEvent, Line } from "../src/index.js";
+import * as Envelope from "../src/Envelope.js";
+import * as JsonlEvent from "../src/JsonlEvent.js";
+import * as Line from "../src/Line.js";
 
 // Array form ONLY: the named-record form of it.effect.prop silently discards
 // Schema conversion (see packages/glob/__test__/compliance.test.ts).

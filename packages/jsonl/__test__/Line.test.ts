@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Result, Schema } from "effect";
-import { Line, LineSlice, MalformedLine } from "../src/index.js";
+import * as JsonlError from "../src/JsonlError.js";
+import * as Line from "../src/Line.js";
+import * as LineSlice from "../src/LineSlice.js";
 
 /** UTF-8 byte length, computed independently of the implementation under test. */
 const bytes = (text: string): number => new TextEncoder().encode(text).length;
@@ -122,7 +124,7 @@ describe("Line", () => {
 
 		it("produces plain records that satisfy the LineSlice schema", () => {
 			const lines = Line.split("x\n");
-			assert.isTrue(Schema.is(LineSlice)(lines[0]));
+			assert.isTrue(Schema.is(LineSlice.LineSlice)(lines[0]));
 			assert.strictEqual(Object.getPrototypeOf(lines[0]), Object.prototype, "a plain record, not a class instance");
 		});
 	});
@@ -170,13 +172,13 @@ describe("Line", () => {
 			}
 		});
 
-		it("fails typed with MalformedLine on invalid JSON, carrying the slice", () => {
+		it("fails typed with MalformedLineError on invalid JSON, carrying the slice", () => {
 			const [line] = Line.split('{"a":');
 			assert.isDefined(line);
 			const result = Line.parseResult(line);
 			assert.isTrue(Result.isFailure(result));
 			if (Result.isFailure(result)) {
-				assert.instanceOf(result.failure, MalformedLine);
+				assert.instanceOf(result.failure, JsonlError.MalformedLineError);
 				assert.strictEqual(result.failure.line.offset, 0);
 				assert.strictEqual(result.failure.line.text, '{"a":');
 				assert.strictEqual(result.failure.line.terminated, false);

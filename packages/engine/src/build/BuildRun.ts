@@ -24,7 +24,8 @@ import {
 	flattenIssues,
 	loadPlugins,
 } from "@effected/bundler";
-import type { AppendError, JournalWatcher } from "@effected/jsonl";
+import type * as Journal from "@effected/jsonl/Journal";
+import type * as JournalWatcher from "@effected/jsonl/JournalWatcher";
 import { NodeJournalWatcher } from "@effected/jsonl/node";
 import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
@@ -107,7 +108,7 @@ export interface BuildRunDeps {
 	/** Replaces the bundler's side effects, for tests. */
 	readonly seams?: Partial<BundlerSeams>;
 	/** The journals' watcher; omitted, `NodeJournalWatcher.layer`. */
-	readonly journalWatcher?: Layer.Layer<JournalWatcher>;
+	readonly journalWatcher?: Layer.Layer<JournalWatcher.JournalWatcher>;
 	/** Told when the build starts, of each pass and when it is done, and when it waits for another build. */
 	readonly onProgress?: (event: BuildProgress) => Effect.Effect<void>;
 	/** How the build waits for another build of the same package; omitted, five minutes and the host's process. */
@@ -240,7 +241,7 @@ export class BuildRun {
 		| PluginLoadError
 		| NotAPackageError
 		| BuildConfigError
-		| AppendError
+		| Journal.AppendError
 		| BuildLockTimeoutError
 		| PlatformError.PlatformError,
 		FileSystem.FileSystem | Path.Path

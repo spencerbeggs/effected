@@ -33,6 +33,9 @@
 * Updated @effected/files
 * Updated @effected/templates
 * Updated Section.Id keys render into markers exactly as constructed, with no normalization
+* Updated @effected/jsonl
+* Updated @effected/jsonl journal service
+* Updated @effected/jsonl read surfaces
 
 ## 2026-12-29
 

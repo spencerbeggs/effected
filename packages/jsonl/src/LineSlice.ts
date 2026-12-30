@@ -1,4 +1,8 @@
-// One candidate line of a JSONL journal, located in the source by byte.
+/**
+ * One candidate line of a JSONL journal, located in the source by byte.
+ *
+ * @packageDocumentation
+ */
 
 import * as Schema from "effect/Schema";
 

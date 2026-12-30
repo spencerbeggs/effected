@@ -19,9 +19,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import { Option, Result, Schema } from "effect";
-import { Envelope, JsonlEvent, Line } from "../../src/index.js";
-import type { JournalCursor, JournalFileError, JournalRead } from "../../src/node.js";
-import { JournalCursor as JournalCursorSchema, JournalFile } from "../../src/node.js";
+import * as Envelope from "../../src/Envelope.js";
+import * as JsonlEvent from "../../src/JsonlEvent.js";
+import * as Line from "../../src/Line.js";
+import { JournalFile } from "../../src/node.js";
 
 const DIR = mkdtempSync(join(tmpdir(), "jsonl-journal-file-"));
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));
@@ -32,12 +33,12 @@ const fresh = (content: string | Uint8Array = ""): string => {
 	return path;
 };
 
-const read = (path: string, cursor?: JournalCursor): JournalRead => {
+const read = (path: string, cursor?: JournalFile.JournalCursor): JournalFile.JournalRead => {
 	const result = JournalFile.readFromResult(path, cursor);
 	assert.isTrue(Result.isSuccess(result), Result.isFailure(result) ? String(result.failure) : "");
-	return (result as Result.Success<JournalRead, JournalFileError>).success;
+	return (result as Result.Success<JournalFile.JournalRead, JournalFile.JournalFileError>).success;
 };
-const texts = (result: JournalRead): ReadonlyArray<string> => result.lines.map((line) => line.text);
+const texts = (result: JournalFile.JournalRead): ReadonlyArray<string> => result.lines.map((line) => line.text);
 
 const State = JsonlEvent.make("state", { data: Schema.Struct({ round: Schema.Number }) });
 const events = [State] as const;
@@ -152,7 +153,7 @@ describe("JournalFile.readFromResult", () => {
 	it("a cursor survives a JSON round trip and still reads on", () => {
 		const path = fresh('{"a":1}\n');
 		const first = read(path);
-		const restored = Schema.decodeUnknownSync(JournalCursorSchema)(JSON.parse(JSON.stringify(first.cursor)));
+		const restored = Schema.decodeUnknownSync(JournalFile.JournalCursor)(JSON.parse(JSON.stringify(first.cursor)));
 		appendFileSync(path, '{"b":2}\n');
 		const next = read(path, restored);
 		assert.strictEqual(next.reset, "none");
@@ -193,10 +194,10 @@ describe("JournalFile.readFromResult", () => {
 		assert.strictEqual(first.cursor.end, 0);
 	});
 
-	it("fails JournalNotFound for a missing path, and a PlatformError for a directory", () => {
+	it("fails JournalNotFoundError for a missing path, and a PlatformError for a directory", () => {
 		const missing = JournalFile.readFromResult(join(DIR, "absent.jsonl"));
 		assert.isTrue(Result.isFailure(missing));
-		assert.strictEqual(Result.isFailure(missing) ? missing.failure._tag : "", "JournalNotFound");
+		assert.strictEqual(Result.isFailure(missing) ? missing.failure._tag : "", "JournalNotFoundError");
 		const directory = join(DIR, `dir-${counter++}`);
 		mkdirSync(directory);
 		const refused = JournalFile.readFromResult(directory);
@@ -250,8 +251,8 @@ describe("JournalFile.lastValidResult", () => {
 		assert.isTrue(Option.isNone(last(fresh())));
 	});
 
-	it("fails JournalNotFound for a missing path", () => {
+	it("fails JournalNotFoundError for a missing path", () => {
 		const missing = JournalFile.lastValidResult(events, join(DIR, "absent.jsonl"));
-		assert.strictEqual(Result.isFailure(missing) ? missing.failure._tag : "", "JournalNotFound");
+		assert.strictEqual(Result.isFailure(missing) ? missing.failure._tag : "", "JournalNotFoundError");
 	});
 });

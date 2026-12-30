@@ -31,27 +31,32 @@ per entrypoint like `@effected/cli-kit`'s `./ui`. It adds no package — only th
 it does make that entry unusable off Node.
 `__test__/entrypoints.test.ts` holds the boundary: nothing reachable from
 `src/index.ts` imports `node:*` or the Node watcher, with positive controls.
-`node.ts` names root types through `import type * as Jsonl from
-"@effected/jsonl"` and imports root values relatively, so `node.d.ts` refers
-to the root's `JournalWatcher` instead of carrying a copy.
+The modules of `src/node/` import the root modules by relative path, so the
+declarations behind `./node` refer to the root's `JournalWatcher` and errors
+instead of carrying a copy.
 
 ## Module map (one concept per module)
+
+One file per module, published as `export * as X` from the index and as a
+subpath (`@effected/jsonl/Line`). Names below are written as a consumer reaches
+them. `__test__/surface.test.ts` pins every module's members, the service key
+and each error identifier and tag.
 
 - **`Line`** — the pure, synchronous line layer: `byteLength`, `split(text,
   base = 0)` (byte-exact offsets shifted by `base`, CRLF-aware, no phantom
   trailing empty line), `parseResult` (one line's JSON, never throws). Knows
-  JSON, not envelopes. `isBlank` is an internal export.
+  JSON, not envelopes. `isBlank` is in `internal/isBlank.ts`.
 - **`LineSlice`** — a `Schema.Struct` of one candidate line's text plus its
   **UTF-8 byte** offsets (`offset`, `end`, `length`, `terminated`). Plain
   records, not class instances: `split` makes one per line of every read, and a
-  `Schema.Class` instance costs ~40x a plain object. `LinePosition` (`offset`,
+  `Schema.Class` instance costs ~40x a plain object. `LineSlice.LinePosition` (`offset`,
   `end`) is all an **envelope** keeps of its line; errors keep the full slice
   because there the text is the evidence.
 - **`internal/utf8.ts`** — the UTF-8 byte-length primitive; not exported.
 - **`Envelope`** — the envelope layer, in two decode stages: the frame
   (`at`/`event`/`scope`, `data` left raw; internal `frameResult`) and the
   registered payload schema (internal `completeResult`), which runs only for
-  frames a slice has selected. Public: `decodeResult`, `decodeAllResult(events,
+  frames a slice has selected; both are in `internal/frame.ts`. Public: `decodeResult`, `decodeAllResult(events,
   text, base)`, `lastValid(events, text, base)`, `encodeResult` — all
   synchronous, `Result`/`Option`-based; lift with `Effect.fromResult`.
   **`Envelope.lastValid` is the binding definition of "the journal's current
@@ -65,8 +70,10 @@ to the root's `JournalWatcher` instead of carrying a copy.
   `from?` (inclusive), `to?` (exclusive), `cursor?`, and `onInvalid?: "skip" |
   "fail"` (default skip) for undecodable lines, honoured by `query` and
   `changes` alike. `matchesFrame` (internal) takes the structural frame fields,
-  so an envelope or a raw frame both match without being rebuilt.
-- **`JsonlError`** — the eight-tag error taxonomy (below) plus `DecodeError`.
+  so an envelope or a raw frame both match without being rebuilt. It is in
+  `internal/slice.ts`.
+- **`JsonlError`** — the eight-tag error taxonomy (below) plus `JsonlError.DecodeError`. Several
+  modules raise them, so the module holds them all.
 - **`JournalWatcher`** — the watch seam the engine requires in `R`:
   `watch(path)` succeeds only once the watch is **registered**, then streams
   untyped pokes (a possibly-bare name, never opened). Core's
@@ -76,7 +83,7 @@ to the root's `JournalWatcher` instead of carrying a copy.
   scheduler-turn heuristic, and `FileSystem.WatchBackend` does not fix it** —
   `register` returns the same opaque lazy stream, and no Node layer for it
   exists.
-- **`NodeJournalWatcher`** (`./node`) — `JournalWatcher` over `node:fs`
+- **`NodeJournalWatcher`** (`./node`, `src/node/NodeJournalWatcher.ts`) — `JournalWatcher` over `node:fs`
   `watch`, registered synchronously inside an `acquireRelease`.
 - **`JournalFile`** (`./node`) — the sync, runtime-free reads over `node:fs`:
   `readFromResult(path, cursor?)` (cursor-resumed, torn tail held back,
@@ -84,15 +91,13 @@ to the root's `JournalWatcher` instead of carrying a copy.
   64-byte `tail`; its decoder keeps a U+FEFF that starts a read, since the
   file BOM is skipped by offset) and `lastValidResult(events, path,
   window?)` (`latest`'s windowed read). Offsets are logical, as the
-  service's. Root types in its signatures go through `Jsonl.*` like
-  `node.ts`: a relatively imported class named in a type position puts a
-  second copy (`JournalNotFound_2`) in `node.d.ts`. Tested against real
+  service's. It is `src/node/JournalFile.ts`. Tested against real
   files in `__test__/integration/JournalFile.int.test.ts`.
-- **`Journal`** — a static class: `Journal.Service<Self>()(id, { events,
-  config })`, where `config` is a `JournalConfig` or an `Effect` producing one.
+- **`Journal`** — `Journal.Service<Self>()(id, { events,
+  config })`, where `config` is a `Journal.Config` or an `Effect` producing one.
   The class carries a static **`layer` value** (one journal however often it is
   provided) and `make(config)` for runtime-only paths. Per-operation error types
-  `AppendError` / `QueryError` / `ChangesError` live in `internal/engine.ts` and
+  `Journal.AppendError` / `QueryError` / `ChangesError` live in `internal/engine.ts` and
   are re-exported. `latest` is a read-only `Effect`; `latestChanges` streams it.
 - **`internal/engine.ts`** — the registry-erased engine (`makeEngine(id,
   events, config)` → `{ journal, hub }`): write path, publish baton, hub,
@@ -145,7 +150,7 @@ opened `{ flag: "a" }` (`O_APPEND`). That single-write discipline **is** the
 contract other writers must honor; there is no advisory lock. A torn tail (a
 writer caught mid-write) is tolerated: the unterminated fragment is walked
 over and the offset holds until the line completes. Truncation or replacement
-underneath a reader is **not** repaired — it fails typed as `JournalResync`
+underneath a reader is **not** repaired — it fails typed as `JournalResyncError`
 (`reason: "truncated" | "replaced"`), because silently resyncing from zero
 would paper over a real operational fault. **"Last valid line" always means
 the last valid *envelope*, never merely the last valid JSON** — see
@@ -153,11 +158,11 @@ the last valid *envelope*, never merely the last valid JSON** — see
 
 ## The error taxonomy (eight tags)
 
-`MalformedLine`, `UnknownEvent`, `InvalidData`, `UnserializableData`,
-`TerminalViolation`, `JournalClosed`, `JournalNotFound`, `JournalResync`. Every
+`MalformedLineError`, `UnknownEventError`, `InvalidDataError`, `UnserializableDataError`,
+`TerminalViolationError`, `JournalClosedError`, `JournalNotFoundError`, `JournalResyncError`. Every
 tag names a distinct recovery; causes are carried **structurally** —
-`error.issue` keeps its shape, `UnserializableData.cause` is `Schema.Defect()`.
-`InvalidData`/`UnknownEvent` carry `line` only when there is one (absent on the
+`error.issue` keeps its shape, `UnserializableDataError.cause` is `Schema.Defect()`.
+`InvalidDataError`/`UnknownEventError` carry `line` only when there is one (absent on the
 encode path). `PlatformError` is deliberately **not** a member: IO failures pass
 through untranslated, and a missing file is recognised by `stat` failing with
 reason `NotFound` (`Effect.catchReason`), never by a racy `exists` first.
@@ -219,11 +224,10 @@ the next session does not rediscover them:
 The package has no `effected.toml`: the bundler's default suppresses the
 synthesized `_base` heritage types of `Schema.Class` and `Schema.TaggedError`.
 **Never widen it** — an internal type named on a public signature is a
-different symbol and stays un-masked. `NodeJournalWatcher.ts` names root types
-through `import type * as Jsonl from "@effected/jsonl"`; per-module
-declarations, the kit default, declare them once, and the build itself records
-API Extractor's `ae-forgotten-export` for them against `node.d.ts` as
-suppressed. A clean build reports 0 warnings.
+different symbol and stays un-masked. The modules of `src/node/` import root
+modules by relative path; per-module declarations, the kit default, declare
+each root type once, and the build itself records API Extractor's
+`ae-forgotten-export` for them against `node.d.ts` as suppressed. A clean build reports 0 warnings.
 
 Gate on `pnpm build --filter @effected/jsonl`, and read `dist/prod/issues.json` rather than
 console output.

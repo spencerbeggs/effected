@@ -1,22 +1,54 @@
+/**
+ * Synchronous reads of a journal file over `node:fs`, for a consumer with no
+ * Effect runtime.
+ *
+ * @remarks
+ * Nothing here builds an `Effect` or needs a layer, and nothing throws: a
+ * missing path fails `JournalNotFoundError`, any other filesystem refusal a core
+ * `PlatformError`, both in a `Result`. Offsets are logical bytes, past any
+ * BOM, exactly as the `Journal` service reports them, so a cursor from either
+ * side reads on in the other.
+ *
+ * @example
+ * ```ts
+ * import { JournalFile } from "@effected/jsonl/node";
+ * import { Result } from "effect";
+ *
+ * declare const saved: JournalFile.JournalCursor | undefined;
+ *
+ * const read = JournalFile.readFromResult(".claude/dogfood/mailbox.jsonl", saved);
+ * if (Result.isSuccess(read)) {
+ *   // Any reset reads from 0: drop what earlier reads built, or it is applied twice.
+ *   if (read.success.reset !== "none") {
+ *     // reset the state you derived from earlier lines
+ *   }
+ *   for (const line of read.success.lines) line.text; // each complete line, in order
+ *   read.success.cursor; // persist it for the next run
+ * }
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // Synchronous reads of a journal file over `node:fs`, for a consumer with no
 // Effect runtime: a hook script, a monitor, a shell-adjacent tool.
 //
 // Every offset in and out of this module is LOGICAL — past any BOM — the same
 // as the service's `LinePosition`, so a cursor taken from one reads on in the
-// other. Root types are named through the package's own name, as in
-// `NodeJournalWatcher.ts`.
+// other.
 
 import { Buffer } from "node:buffer";
 import * as NFS from "node:fs";
-import type * as Jsonl from "@effected/jsonl";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { Envelope } from "./Envelope.js";
-import { JournalNotFound } from "./JsonlError.js";
-import { Line } from "./Line.js";
+import * as Envelope from "../Envelope.js";
+import * as JsonlError from "../JsonlError.js";
+import type * as JsonlEvent from "../JsonlEvent.js";
+import * as Line from "../Line.js";
+import type * as LineSlice from "../LineSlice.js";
 
 /** Byte value of `\n`. Cannot occur inside a UTF-8 multi-byte sequence. */
 const LF = 0x0a;
@@ -90,14 +122,14 @@ export type JournalCursor = typeof JournalCursor.Type;
  *
  * An append-only journal only ever reads `initial` once, then `none`. Every
  * other reset means the writer broke the cooperative-writer contract, which
- * the service reports as `JournalResync`; here the caller decides.
+ * the service reports as `JournalResyncError`; here the caller decides.
  *
  * @public
  */
 export type JournalReset = "initial" | "none" | "truncated" | "replaced" | "rewritten";
 
 /**
- * What {@link JournalFile.readFromResult} read.
+ * What {@link readFromResult} read.
  *
  * @public
  */
@@ -107,7 +139,7 @@ export interface JournalRead {
 	 * file order, offsets logical. A torn final line is held back: it is read
 	 * again, whole, once its terminator lands.
 	 */
-	readonly lines: ReadonlyArray<Jsonl.LineSlice>;
+	readonly lines: ReadonlyArray<LineSlice.LineSlice>;
 	/** Where the next read resumes. */
 	readonly cursor: JournalCursor;
 	/** Why the read started where it did. */
@@ -120,7 +152,7 @@ export interface JournalRead {
  *
  * @public
  */
-export type JournalFileError = Jsonl.JournalNotFound | PlatformError.PlatformError;
+export type JournalFileError = JsonlError.JournalNotFoundError | PlatformError.PlatformError;
 
 /** The `SystemErrorTag` an errno code maps to, after core's Node filesystem mapping. */
 const reasonOf = (code: unknown): PlatformError.SystemErrorTag => {
@@ -139,10 +171,10 @@ const reasonOf = (code: unknown): PlatformError.SystemErrorTag => {
 	}
 };
 
-/** A thrown `node:fs` error as the result it becomes: `JournalNotFound` for a missing path. */
+/** A thrown `node:fs` error as the result it becomes: `JournalNotFoundError` for a missing path. */
 const failure = (path: string, method: string, cause: unknown): Result.Result<never, JournalFileError> => {
 	const code = (cause as { readonly code?: unknown } | null)?.code;
-	if (code === "ENOENT") return Result.fail(new JournalNotFound({ path }));
+	if (code === "ENOENT") return Result.fail(new JsonlError.JournalNotFoundError({ path }));
 	return Result.fail(
 		PlatformError.systemError({
 			_tag: reasonOf(code),
@@ -270,131 +302,99 @@ const join = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
 };
 
 /**
- * Synchronous reads of a journal file over `node:fs`, for a consumer with no
- * Effect runtime.
+ * Read the lines appended to `path` since `cursor`.
  *
  * @remarks
- * Nothing here builds an `Effect` or needs a layer, and nothing throws: a
- * missing path fails `JournalNotFound`, any other filesystem refusal a core
- * `PlatformError`, both in a `Result`. Offsets are logical bytes, past any
- * BOM, exactly as the `Journal` service reports them, so a cursor from either
- * side reads on in the other.
+ * Reads the bytes from the cursor's `end` to the file's current size and
+ * returns every complete line among them; an unterminated final line is held
+ * back and read again, whole, once its `\n` lands. Without a cursor, or when
+ * the file was truncated, replaced or rewritten since the cursor was taken
+ * (see {@link JournalReset}), it reads from the start, and `reset` says why.
+ * The read is one buffer from the start offset to the end of the file, so a
+ * first read of a large journal costs its size; every read after that costs
+ * only what was appended.
  *
- * @example
- * ```ts
- * import type { JournalCursor } from "@effected/jsonl/node";
- * import { JournalFile } from "@effected/jsonl/node";
- * import { Result } from "effect";
+ * Line offsets are byte-exact for UTF-8 text. A byte sequence that is not
+ * UTF-8 decodes as U+FFFD, and the offsets of the lines after it in the same
+ * read drift; the cursor's `end` never does.
  *
- * declare const saved: JournalCursor | undefined;
- *
- * const read = JournalFile.readFromResult(".claude/dogfood/mailbox.jsonl", saved);
- * if (Result.isSuccess(read)) {
- *   // Any reset reads from 0: drop what earlier reads built, or it is applied twice.
- *   if (read.success.reset !== "none") {
- *     // reset the state you derived from earlier lines
- *   }
- *   for (const line of read.success.lines) line.text; // each complete line, in order
- *   read.success.cursor; // persist it for the next run
- * }
- * ```
+ * @param path - The journal file.
+ * @param cursor - The cursor the previous read returned, if any.
+ * @returns What was read, or `JournalNotFoundError` when `path` names nothing,
+ *   or the `PlatformError` the filesystem raised.
  *
  * @public
  */
-export class JournalFile {
-	private constructor() {}
+export function readFromResult(path: string, cursor?: JournalCursor): Result.Result<JournalRead, JournalFileError> {
+	return withFile(path, "read", (fd, info) => {
+		const physical = Number(info.size);
+		const bom = bomBytes(fd, physical);
+		const size = physical - bom;
+		const identity = `${info.dev}:${info.ino}`;
+		const mtime = `${info.mtimeNs}`;
+		const start = startOf(size, identity, mtime, cursor);
+		let { from, reset } = start;
+		// One read serves the resume check, the lines and the new cursor's tail: it reaches back up to TAIL_BYTES
+		// before `from`, which on a resume are exactly the bytes the cursor kept, so the check and the lines can
+		// never describe different bytes when a writer rewrites the file between reads.
+		let back = Math.min(from, TAIL_BYTES);
+		let buffer = readAt(fd, bom + from - back, physical);
+		if (reset === "none" && cursor !== undefined && toBase64(buffer.subarray(0, back)) !== cursor.tail) {
+			// The content under the cursor moved: read again from the start.
+			from = 0;
+			reset = "rewritten";
+			back = 0;
+			buffer = readAt(fd, bom, physical);
+		}
+		const bytes = buffer.subarray(back);
+		const complete = bytes.lastIndexOf(LF) + 1;
+		const lines = complete === 0 ? [] : Line.split(decoder.decode(bytes.subarray(0, complete)), from);
+		const end = from + complete;
+		const tailEnd = back + complete;
+		const tail = toBase64(buffer.subarray(Math.max(0, tailEnd - TAIL_BYTES), tailEnd));
+		return { lines, cursor: { end, size, identity, mtime, tail }, reset };
+	});
+}
 
-	/**
-	 * Read the lines appended to `path` since `cursor`.
-	 *
-	 * @remarks
-	 * Reads the bytes from the cursor's `end` to the file's current size and
-	 * returns every complete line among them; an unterminated final line is held
-	 * back and read again, whole, once its `\n` lands. Without a cursor, or when
-	 * the file was truncated, replaced or rewritten since the cursor was taken
-	 * (see {@link JournalReset}), it reads from the start, and `reset` says why.
-	 * The read is one buffer from the start offset to the end of the file, so a
-	 * first read of a large journal costs its size; every read after that costs
-	 * only what was appended.
-	 *
-	 * Line offsets are byte-exact for UTF-8 text. A byte sequence that is not
-	 * UTF-8 decodes as U+FFFD, and the offsets of the lines after it in the same
-	 * read drift; the cursor's `end` never does.
-	 *
-	 * @param path - The journal file.
-	 * @param cursor - The cursor the previous read returned, if any.
-	 * @returns What was read, or `JournalNotFound` when `path` names nothing,
-	 *   or the `PlatformError` the filesystem raised.
-	 */
-	static readFromResult(path: string, cursor?: JournalCursor): Result.Result<JournalRead, JournalFileError> {
-		return withFile(path, "read", (fd, info) => {
-			const physical = Number(info.size);
-			const bom = bomBytes(fd, physical);
-			const size = physical - bom;
-			const identity = `${info.dev}:${info.ino}`;
-			const mtime = `${info.mtimeNs}`;
-			const start = startOf(size, identity, mtime, cursor);
-			let { from, reset } = start;
-			// One read serves the resume check, the lines and the new cursor's tail: it reaches back up to TAIL_BYTES
-			// before `from`, which on a resume are exactly the bytes the cursor kept, so the check and the lines can
-			// never describe different bytes when a writer rewrites the file between reads.
-			let back = Math.min(from, TAIL_BYTES);
-			let buffer = readAt(fd, bom + from - back, physical);
-			if (reset === "none" && cursor !== undefined && toBase64(buffer.subarray(0, back)) !== cursor.tail) {
-				// The content under the cursor moved: read again from the start.
-				from = 0;
-				reset = "rewritten";
-				back = 0;
-				buffer = readAt(fd, bom, physical);
-			}
-			const bytes = buffer.subarray(back);
-			const complete = bytes.lastIndexOf(LF) + 1;
-			const lines = complete === 0 ? [] : Line.split(decoder.decode(bytes.subarray(0, complete)), from);
-			const end = from + complete;
-			const tailEnd = back + complete;
-			const tail = toBase64(buffer.subarray(Math.max(0, tailEnd - TAIL_BYTES), tailEnd));
-			return { lines, cursor: { end, size, identity, mtime, tail }, reset };
-		});
-	}
-
-	/**
-	 * The last valid envelope in `path`: the journal's current state, read the
-	 * way the service's `latest` reads it.
-	 *
-	 * @remarks
-	 * Steps back from the end one window at a time, each window covering only
-	 * bytes no earlier one did, growing from `window` by fours up to 1 MiB, and
-	 * stops at the first window holding a valid envelope. A line longer than
-	 * the window is read whole. So the cost tracks the answer, not the age of
-	 * the journal, and `Option.none()` means the whole file holds no valid
-	 * envelope.
-	 *
-	 * @param events - The registry the writer declared.
-	 * @param path - The journal file.
-	 * @param window - The first window's size in bytes. Defaults to 8 KiB.
-	 * @returns The last valid envelope, `Option.none()` if there is none, or
-	 *   `JournalNotFound` / the `PlatformError` the filesystem raised.
-	 */
-	static lastValidResult<const R extends Jsonl.JsonlEvent.Registry>(
-		events: R,
-		path: string,
-		window: number = DEFAULT_WINDOW,
-	): Result.Result<Option.Option<Jsonl.EnvelopeUnion<R>>, JournalFileError> {
-		return withFile(path, "read", (fd, info) => {
-			const physical = Number(info.size);
-			const bom = bomBytes(fd, physical);
-			let end = physical;
-			let size = Number.isFinite(window) ? Math.max(1, Math.floor(window)) : DEFAULT_WINDOW;
-			while (end > bom) {
-				const tail = tailWindow(fd, end, size, bom);
-				const found = Envelope.lastValid(events, tail.text, tail.start);
-				if (Option.isSome(found) || tail.atFileStart) return found;
-				// Every window ends where the last one began; one that did not move would read it again forever.
-				if (tail.start + bom >= end) return Option.none();
-				end = tail.start + bom;
-				size = Math.min(size * 4, MAX_WINDOW);
-			}
-			return Option.none();
-		});
-	}
+/**
+ * The last valid envelope in `path`: the journal's current state, read the
+ * way the service's `latest` reads it.
+ *
+ * @remarks
+ * Steps back from the end one window at a time, each window covering only
+ * bytes no earlier one did, growing from `window` by fours up to 1 MiB, and
+ * stops at the first window holding a valid envelope. A line longer than
+ * the window is read whole. So the cost tracks the answer, not the age of
+ * the journal, and `Option.none()` means the whole file holds no valid
+ * envelope.
+ *
+ * @param events - The registry the writer declared.
+ * @param path - The journal file.
+ * @param window - The first window's size in bytes. Defaults to 8 KiB.
+ * @returns The last valid envelope, `Option.none()` if there is none, or
+ *   `JournalNotFoundError` / the `PlatformError` the filesystem raised.
+ *
+ * @public
+ */
+export function lastValidResult<const R extends JsonlEvent.Registry>(
+	events: R,
+	path: string,
+	window: number = DEFAULT_WINDOW,
+): Result.Result<Option.Option<Envelope.Union<R>>, JournalFileError> {
+	return withFile(path, "read", (fd, info) => {
+		const physical = Number(info.size);
+		const bom = bomBytes(fd, physical);
+		let end = physical;
+		let size = Number.isFinite(window) ? Math.max(1, Math.floor(window)) : DEFAULT_WINDOW;
+		while (end > bom) {
+			const tail = tailWindow(fd, end, size, bom);
+			const found = Envelope.lastValid(events, tail.text, tail.start);
+			if (Option.isSome(found) || tail.atFileStart) return found;
+			// Every window ends where the last one began; one that did not move would read it again forever.
+			if (tail.start + bom >= end) return Option.none();
+			end = tail.start + bom;
+			size = Math.min(size * 4, MAX_WINDOW);
+		}
+		return Option.none();
+	});
 }
