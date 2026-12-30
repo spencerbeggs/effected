@@ -384,3 +384,26 @@ describe("an entry left of its block mapping", () => {
 		]);
 	});
 });
+
+describe("an entry right of its block mapping", () => {
+	it("is refused in a list as it is outside one", () => {
+		refused([
+			"- a: x\n   b: 1\n",
+			"- a: [1]\n   b: 1\n",
+			"- a: 'x'\n   b: 1\n",
+			"- ? a\n  : 1\n   b: 2\n",
+			"- a: x\n\n    b: 1\n",
+			"- - a: x\n     b: 1\n",
+			"k:\n  - a: x\n     b: 1\n",
+			"a: x\n  b: 1\n",
+		]);
+	});
+
+	it("is the value where the key before it has none", () => {
+		reads([
+			["- a:\n   b: 1\n", [{ a: { b: 1 } }]],
+			["- a: &x\n   b: 1\n", [{ a: { b: 1 } }]],
+			["- ? a\n  :\n   b: 1\n", [{ a: { b: 1 } }]],
+		]);
+	});
+});

@@ -167,14 +167,12 @@ testRule(builtin("colon-spacing"), [
 		expected: [],
 	},
 	{
-		// `d` sits in the window the value would move across (columns 2 and 3),
-		// and the composer reads the document differently once it moves: here
-		// the moved text is a parse error. yaml 2.9 rejects this input outright;
-		// the composer accepts it, and the fix must keep whatever it reads.
+		// `b` sits in the window the value would move across (columns 2 and 3):
+		// once `a` moves, the two keys stand at different columns.
 		name: "a later line indented into the window an inline value moves across: no fix",
-		input: ":  b\n   c\n  d:\n",
-		expected: [{ line: 0, character: 1, messageIncludes: 'after ":"' }],
-		fixed: ":  b\n   c\n  d:\n",
+		input: "? k\n:  a: 1\n   b: 2\n",
+		expected: [{ line: 1, character: 1, messageIncludes: 'after ":"' }],
+		fixed: "? k\n:  a: 1\n   b: 2\n",
 	},
 ]);
 

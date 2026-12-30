@@ -221,12 +221,6 @@ export function flattenBlockMapChildren(
 	let lastValueSepOffset = -1;
 	let lastKeyColumn = externalKeyColumn ?? -1;
 	let lastKeyOffset = externalKeyOffset ?? -1;
-	// Whether `lastKeyColumn` originated from an externally-provided first key
-	// (i.e., the parser placed the first key as a sibling before the block-map).
-	// Only externally-anchored columns are used for indentation validation —
-	// internally-tracked columns may include malformed CST artifacts and
-	// shouldn't trigger validation errors.
-	const hasExternalKeyColumn = externalKeyColumn !== undefined;
 	// When `?` explicit-key indicator is seen, the entry indent is the column
 	// of `?`, not of the key scalar. Track it so the next key uses the right
 	// column for indentation validation. Reset after the key is consumed.
@@ -295,17 +289,6 @@ export function flattenBlockMapChildren(
 		sawNewlineSincePending = false;
 	}
 
-	function validateKeyColumn(col: number, offset: number, length: number): void {
-		if (lastKeyColumn >= 0 && col !== lastKeyColumn) {
-			state.errors.push({
-				code: "InvalidIndentation",
-				message: "Bad indentation in block mapping",
-				offset,
-				length,
-			});
-		}
-	}
-
 	function rejectAfterKeyOnLine(offset: number, length: number): void {
 		const previous = items.at(-1)?.node;
 		if (afterValueSep || previous === undefined || previous.length === 0) return;
@@ -329,6 +312,22 @@ export function flattenBlockMapChildren(
 			const newCol = pendingExplicitKeyCol >= 0 ? pendingExplicitKeyCol : lineCol(state.text, nodeOffset).column;
 			lastKeyColumn = newCol;
 			lastKeyOffset = nodeOffset;
+		}
+		// The entry before it is complete, so this would be the next key, and a
+		// block mapping is a key only behind a `?`.
+		if (
+			!afterValueSep &&
+			pendingExplicitKeyCol < 0 &&
+			node instanceof YamlMap &&
+			node.style === "block" &&
+			items.some((item) => item.kind !== "comment")
+		) {
+			state.errors.push({
+				code: "InvalidIndentation",
+				message: "Bad indentation in block mapping",
+				offset: node.offset,
+				length: node.length,
+			});
 		}
 		pendingExplicitKeyCol = -1;
 		emptyExplicitKeyOffset = -1;
@@ -556,16 +555,6 @@ export function flattenBlockMapChildren(
 				// that came BEFORE a newline (outerMeta) belong to the new map;
 				// anchor/tag that came AFTER the newline (pendingMeta), on the
 				// same line as the key, belong to the key itself.
-				// Validate column consistency: in key position, the scalar must
-				// match the established key column for this block mapping.
-				// Use `?` column if explicit-key indicator was seen, otherwise scalar.
-				// Only validate when externally-anchored (avoids false positives
-				// from malformed CSTs).
-				if (!afterValueSep && hasExternalKeyColumn) {
-					const scalarCol =
-						pendingExplicitKeyCol >= 0 ? pendingExplicitKeyCol : lineCol(state.text, child.offset).column;
-					validateKeyColumn(scalarCol, child.offset, child.length);
-				}
 				const keyMeta = hasMeta(pendingMeta) ? pendingMeta : undefined;
 				const mapMeta = hasMeta(outerMeta) ? outerMeta : undefined;
 				const key = makeScalar(child, state, keyMeta);
