@@ -41,6 +41,16 @@ describe("a quoted scalar of several lines", () => {
 });
 
 describe("a plain scalar of several lines", () => {
+	it("ends at a value indicator on its next line that the collection's end or a comma follows", () => {
+		reads([
+			["{a\n:}", { a: null }],
+			["{a b\n  :,}", { "a b": null }],
+			["{a\n: 2}", { a: 2 }],
+			["{a\n:[b]}", { a: ["b"] }],
+			["[a\n:b]", ["a :b"]],
+		]);
+	});
+
 	it("goes on through a line that starts with an indicator", () => {
 		for (const line of [
 			"| y",

@@ -686,7 +686,7 @@ export function createScanner(source: string): YamlScanner {
 	 */
 	function continuesPlainScalar(): boolean {
 		if (lineIndentLocked) return false;
-		if (peek() === ":" && (isWhitespace(peek(1)) || isNewline(peek(1)) || peek(1) === "")) return false;
+		if (peek() === ":" && (isPlainScalarBreak(peek(1)) || isWhitespace(peek(1)))) return false;
 		return flowDepth > 0 ? !isFlowIndicator(peek()) : col > scalarParentColumn();
 	}
 
