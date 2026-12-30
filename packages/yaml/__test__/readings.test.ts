@@ -659,6 +659,18 @@ describe("a colon with nothing around it below a list", () => {
 	});
 });
 
+describe("a comment left of the list it stands in", () => {
+	it("ends neither the list nor the mapping around it", () => {
+		reads([
+			["r:\n  a:\n  - x\n  c:\n  - x\n# c\n  - y\n  d: 1\n", { r: { a: ["x"], c: ["x", "y"], d: 1 } }],
+			["r:\n  a:\n  - x\n  c:\n  - x\n # c\n\n  - y\n", { r: { a: ["x"], c: ["x", "y"] } }],
+			["- a:\n  - x\n  c:\n  - x\n# c\n  - y\n", [{ a: ["x"], c: ["x", "y"] }]],
+			["r:\n  ? a\n  :\n  - x\n# c\n  - y\n", { r: { a: ["x", "y"] } }],
+			["r:\n  a:\n  - x\n  c:\n  - k: 1\n# c\n    l: 2\n# c\n  - y\n", { r: { a: ["x"], c: [{ k: 1, l: 2 }, "y"] } }],
+		]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([

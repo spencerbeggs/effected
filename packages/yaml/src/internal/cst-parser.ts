@@ -574,27 +574,8 @@ function parseBlockMappingInner(state: ParserState, indent: number, compact: boo
 			// Compact block sequence as mapping value: when a seq entry appears
 			// at the same indent as the mapping and the last non-trivia was a
 			// value separator ":", this sequence is the value of the current key.
-			// Build a synthetic block-seq container for these entries.
 			if (token.column === indent && lastNonTriviaIsValueSep(children)) {
-				const seqChildren: CstNode[] = [];
-				while (!atEnd(state)) {
-					const seqToken = peek(state);
-					if (!seqToken) break;
-					if (seqToken.kind === "block-seq-entry" && seqToken.column === indent) {
-						appendAll(seqChildren, consumeTrivia(state));
-						const entry = consumeLeafToken(state);
-						if (entry) seqChildren.push(entry);
-						// Consume content after the entry dash
-						appendAll(seqChildren, parseSequenceEntryContent(state, indent));
-					} else if (isTrivia(seqToken)) {
-						appendAll(seqChildren, consumeTrivia(state));
-					} else {
-						break;
-					}
-				}
-				if (seqChildren.length > 0) {
-					children.push(makeContainerNode("block-seq", seqChildren, state.text));
-				}
+				children.push(parseBlockSequence(state, indent));
 				continue;
 			}
 			// This entry belongs to a parent sequence, stop
