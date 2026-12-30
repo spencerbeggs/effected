@@ -563,6 +563,33 @@ describe("a list as the key of a question mark", () => {
 	});
 });
 
+describe("the indicators of a flow entry", () => {
+	it("are one question mark in front and one colon", () => {
+		refused([
+			"[: ? ]\n",
+			"[a: ? b]\n",
+			"{a: ? }\n",
+			"{a: ? b: c}\n",
+			"[&x ? a : b]\n",
+			"{!!str ? a : b}\n",
+			"[&x\n? ]\n",
+			"[? ? a]\n",
+			"{? a : ? b}\n",
+			"{a: : b}\n",
+			"[a: : b]\n",
+			"{: :}\n",
+		]);
+		reads([
+			["{? a : b, ? c}\n", { a: "b", c: null }],
+			["[? a : b]\n", [{ a: "b" }]],
+			["{? &x a : *x}\n", { a: "a" }],
+			["{a: {? b : c}}\n", { a: { b: "c" } }],
+			["[a ? b]\n", ["a ? b"]],
+			["{a: b,\n ? c\n : d}\n", { a: "b", c: "d" }],
+		]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([

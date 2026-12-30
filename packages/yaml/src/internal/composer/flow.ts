@@ -85,14 +85,10 @@ function validateFlowSeparators(children: readonly CstNode[], state: ComposerSta
 					length: child.length,
 				});
 			}
+			// An entry has its `?` in front and one `:` (YAML 1.2.2 productions 142 to 150).
+			if (child.source === ":" ? afterColon : child.source === "?" && hasEntry) missingComma(child);
 			hasEntry = child.source === ":" || child.source === "?";
-			if (child.source === ":") {
-				if (afterNode && afterColon) missingComma(child);
-				afterColon = true;
-			} else {
-				if (afterNode && child.source === "?") missingComma(child);
-				afterColon = false;
-			}
+			afterColon = child.source === ":";
 			afterNode = false;
 			afterPlain = false;
 			continue;
