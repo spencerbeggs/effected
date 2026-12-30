@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:38:03Z
+  at: 2026-12-30T13:05:23Z
 x-okfit-integrity:
   generated:
-    body: e935f05a38c7a450
+    body: 95fb226ff9759004
 ---
 
 # Format-package convention
@@ -91,7 +91,7 @@ and a value path passing non-objects through are the same rule.
 | `package-json` | `PackageJsonFormat.sortValue` / `.formatToString` (`packages/package-json/src/PackageJsonFormat.ts:272,309`) | `T → T` / `string → Result<string, …>` | Text path fails on non-JSON only |
 
 The four format packages converged independently on the same shape: a
-`*Format`/`*Formatter` concept class carrying total statics, edit-based
+`*Format` concept of total functions (statics of a class in `markdown`), edit-based
 (`format` returns edits, `formatToString` applies them), degrading to identity
 when the document cannot be parsed. That convergence is the strongest
 available evidence about what the convention should be. `MarkdownFormat` and

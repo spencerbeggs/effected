@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T12:17:30Z
+  at: 2026-12-30T13:05:23Z
 x-okfit-integrity:
   generated:
-    body: 4e4a0cda79612233
+    body: 63e411571ff394ca
 ---
 
 # @effected/yaml
@@ -72,15 +72,14 @@ scanner, `parseCSTAll`, the composer state) maps a bare `\r` to `\n` before
 it scans (`src/internal/line-breaks.ts`): one code unit for one, so no offset
 moves, and `\r\n` is left alone because the engine already treats it as
 `\n`. Anything that hands source text back (token `text`, verbatim regions of
-formatted output) slices the caller's original string. Before this, the
-composer read a bare `\r` as content (`"- x\r- y"` was one scalar,
-`"a: 1\r..."` was `{ a: "1 ..." }`), so tokens and lint lines had to stay on
-`"lf"` or a fix aimed at a line end landed inside a scalar.
+formatted output) slices the caller's original string.
 `__test__/line-breaks.test.ts` pins that a document parses to the same value
 under LF, bare CR and CRLF breaks.
 
-A leading byte order mark (U+FEFF) is framing, not content (YAML 1.2 §5.2),
-so every parse steps over it with no option, unlike `@effected/markdown`,
+A byte order mark (U+FEFF) is framing only where a document may start (YAML
+1.2 §5.2): at the head of the text, and in front of a later document, to which
+it then belongs. Anywhere else it is content and is kept. Every parse steps
+over a framing mark with no option, unlike `@effected/markdown`,
 whose `MarkdownParseOptions.bom` defaults to `"keep"`. Positions still count
 it: node offsets and diagnostic offsets are relative to the text as passed,
 and a line-0 diagnostic's `character` is one higher than its markless twin's.
@@ -113,18 +112,6 @@ The lexer gives the mark no column, so indentation on line 0 is unaffected.
   package's answers. `YamlDocument.YamlDocument` keeps no source text, so it carries no
   `lineIndex` of its own (markdown's `MarkdownDocument` does).
 
-Adoption changed output in three classes and nowhere else, measured by a
-differential of the pre-adoption build against the new one over every string
-of up to five characters from `{a, \n, \r, U+2028, U+2029, U+1F600}` and
-from a YAML-shaped alphabet, at every offset: a diagnostic at the `\n` of a
-`\r\n` (was `character: -1` on the next line); a diagnostic after U+2028 or
-U+2029 (was one line further down). The engine's bare-`\r` fix then changed
-two more: the parsed value of a document holding a bare `\r` (now its LF
-twin's), and the tokens, lint lines and lint findings of such a document,
-which were all on line 0 and now break at each `\r`. A document with no bare
-`\r` parses, tokenizes and lints exactly as before. The value-preservation
-property in `__test__/lint-fix-values.property.test.ts` pins the fix half.
-
 Lint fixes never change the parsed value, and `YamlLint.fixResult` guarantees
 it by construction. Where a fix would, the rule declines and reports the
 finding without one; behind the rules, it composes its output again and
@@ -132,6 +119,38 @@ withholds any fix that changed it, a custom rule's included, and
 `YamlLint.fixReportResult` names what was withheld and why. The rulings, the
 backstop's parse bound and the property that pins them are in
 [the lint interface](../interfaces/yaml-lint.md#autofix-surgical-and-comment-safe).
+
+## What the reader accepts
+
+Who decides what a text means is settled in [a Decision](../decisions/yaml-behaviour-authority.md):
+the YAML 1.2.2 specification, then yaml-test-suite as a check of the reading of
+it, and the `yaml` npm package only as a bulk comparison.
+
+The reader is strict. Malformed text fails with a positioned diagnostic and is
+never repaired by dropping a part of it. Among what it refuses:
+
+- a missing comma in a flow collection, or one with no entry in front of it, a `---` or `...` inside
+  one, and a closing bracket that closes nothing;
+- two anchors or two tags on one node, a tag on an alias, a tag with a handle
+  no `%TAG` declares, and an anchor or a tag behind a value that has ended, such as a quoted one;
+- a tab as indentation, an entry that does not stand at the column of its
+  mapping or list, and a line of an entry that is no deeper than its indicator;
+- a second `:` on the line of a key, text behind a block scalar's header, and
+  content behind the end of a document;
+- a plain scalar that starts with a reserved character.
+
+White space is the space and the tab only, so a plain value keeps a no-break
+space or U+3000 at its ends. Three refusals are rules of the package:
+
+- **A key that is a mapping or a list** fails `CollectionKey` when the text is
+  read into a plain value, because an object has string keys only.
+  `YamlDocument.parse` represents one.
+- **A second document** fails `MultiDocumentStream` in every function that
+  reads one. `Yaml.parseAll` and `YamlDocument.parseAll` read a stream. The
+  lint engine reads the first document. Several `...` in a row close one
+  document and open none (production 211, and case M7A3 of the suite).
+- **An alias inside the node its own anchor names** is refused. The
+  specification allows such a cycle, but a plain value of it has no end.
 
 ## Module layout
 
@@ -188,13 +207,13 @@ packages: a format package owns its parser. Do not add `yaml` as a dependency.
 
 The CST parser, not the composer, decides what a `?` or its `:` opens. A
 collection that starts on their line (`- ? a`, `? a: b`, `? - a`, `: ? b`) is
-parsed as a node of its own at its own column. The parser once emitted `?` as
-a flat leaf and the composer guessed the structure back, which misread every
-nested form (#1585).
+parsed as a node of its own at its own column. A flat `?` leaf would leave
+the composer to guess the structure back, which misreads every nested form
+(#1585).
 
 Two root nodes are an error, not a replacement: an indented `a: 1` followed by
-`b: 2` in the first column used to answer `{ b: 2 }` and lose the first. A property that shares a line with a key
-belongs to that key, so in `a:\n&x b: 1` the anchor is on `b` and `a` is
+`b: 2` in the first column is refused, because reading `{ b: 2 }` would lose
+the first. A property that shares a line with a key belongs to that key, so in `a:\n&x b: 1` the anchor is on `b` and `a` is
 empty. A `?` ends the entry above it in the same way, with or without a value
 of its own. The one deliberate difference from the reference parser is `&x ? a`,
 which it accepts and YAML 1.2.2 §8.2.3 does not.
@@ -360,14 +379,16 @@ document and never needs a fallible path.
 
 ## Input hardening
 
-Malformed and adversarial input must fail typed, never as a defect. Four
+Malformed and adversarial input must fail typed, never as a defect. Five
 surfaces are guarded, all regression-tested:
 
 1. **Composer depth cap** — `MAX_NESTING_DEPTH = 256`
-   (`internal/composer/state.ts:201`), a fatal nesting diagnostic. The
-   uncapped engine overflowed the stack around 900 levels.
+   (`internal/composer/state.ts:280`), a fatal nesting diagnostic. Reading
+   stops at the first collection past the cap, so a document reports one
+   `NestingDepthExceeded` however deep it goes. An uncapped engine overflows the
+   stack around 900 levels.
 2. **CST parser depth cap** — `MAX_CST_DEPTH = 256 + 8`
-   (`internal/cst-parser.ts:30`), deliberately set a few levels above the
+   (`internal/cst-parser.ts:33`), deliberately set a few levels above the
    composer's cap so the composer's guard fires first and the user gets a
    positioned diagnostic rather than the CST parser's flat error node. Never
    lower it to or below the composer cap.
@@ -379,14 +400,23 @@ surfaces are guarded, all regression-tested:
    cap to catch as `NestingDepthExceeded`. Both paths also refuse a value with
    no YAML rendering — a function or symbol, or a hand-built scalar node
    holding anything but `null`, a boolean, a number, a bigint or a string —
-   as `UnrepresentableValue`. The alternative, the `String(value)` fallback
-   both paths once had, wrote a function's source text or `Symbol(s)` into
-   the document as a quoted string that only surfaced on the next read.
+   as `UnrepresentableValue`, and an object that is neither plain, an array nor
+   a valid `Date` (a `Map`, a `Set`, a class instance, an invalid `Date`) as
+   `UnrepresentableObject`. A valid `Date` is written as its quoted ISO 8601
+   string. A `String(value)` fallback would write a function's source text or
+   `Symbol(s)` into the document as a quoted string that only surfaces on the
+   next read, and an object's own keys alone would write a `Map` as `{}`.
 4. **Alias-expansion budget** — a "billion laughs" bomb can stay under
    `maxAliasCount` and still exhaust the heap during materialization, so
    materialized nodes are bounded by a budget derived from `maxAliasCount`
    (`aliasExpansionLimit`, `src/internal/node.ts`), with the internal throw
-   materialized into a typed parse error.
+   materialized into a typed parse error. Whatever `maxAliasCount` allows, a
+   value that nests deeper than 1,024 levels through its aliases fails with
+   `AliasCountExceeded` too.
+5. **Time and stack in the size of the text** — long runs of blank or comment
+   lines, long key lists, many entries on one line and scalars of many lines
+   are read in linear time and without recursion for each line. The
+   `.hostile.test.ts` files under `__test__/` hold the growth checks.
 
 Raw C0 control characters other than tab, LF and CR are fatal anywhere in a
 document's span, scanned once per document per YAML 1.2 §5.1 c-printable.
@@ -471,7 +501,8 @@ and a test pins the agreement byte for byte: a `bigint` renders bare on both
 paths (the node stringifier renders a bigint scalar like any other integer,
 preferring its `raw` source form, so an integer past `MAX_SAFE_INTEGER`
 round-trips through `YamlDocument.YamlDocument#stringify` unquoted and a hex literal keeps
-its spelling), and a function or symbol fails `UnrepresentableValue` on both
+its spelling), a `Date` is its quoted ISO 8601 string, an object that is not plain
+fails `UnrepresentableObject`, and a function or symbol fails `UnrepresentableValue` on both
 — `modify` through its own lowering guard, `stringify` through the engine —
 matching jsonc's typed refusal of the same values. Neither path ever writes
 `String(fn)` into a document.
@@ -479,7 +510,8 @@ matching jsonc's typed refusal of the same values. Neither path ever writes
 A segment of a `modify` path finds a key by the property name `Yaml.parse`
 gives it (`propertyName` in `src/internal/node.ts`, which the value path and
 `sortKeys` use too), so a path taken from the parsed value always finds its
-entry and never adds a second one of the same name.
+entry and never adds a second one of the same name. A structural edit prints
+the document again and keeps its CRLF line ends and its header comment.
 
 `new` on a v4 tagged class still validates structurally — explicit
 `undefined` for an `optionalKey` field throws even with
@@ -521,8 +553,11 @@ stripped) under `__test__/fixtures/yaml-test-suite/`, pinned to a recorded
 upstream ref — deterministic, offline and Turbo-cacheable, with no
 fetch-on-test dependency. The harness is the regression safety net: an e2e
 suite covering parse success/failure, JSON equivalence, canonical-output
-byte equality and round-trip. It must stay at 100% with empty skip maps, and
-it is a ratchet in both directions — a passing count that rises means a
+byte equality and round-trip. It must stay at 100% and both skip maps are
+empty. A case is skipped only when it contradicts the text of the
+specification, singly and with its reason
+([the order of authority](../decisions/yaml-behaviour-authority.md)). The count
+is a ratchet in both directions — a passing count that rises means a
 fixture's assertion changed, which is as much a failure as one that falls.
 
 The same corpus carries a second e2e suite: token position fidelity. Every

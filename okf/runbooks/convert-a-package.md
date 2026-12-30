@@ -25,12 +25,14 @@ sources:
     resource: ../measurements/foundation-wave-conversion.md
   - id: leaf-wave
     resource: ../measurements/leaf-wave-conversion.md
+  - id: format-wave
+    resource: ../measurements/format-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T18:15:59Z
+  at: 2026-12-30T13:05:23Z
 x-okfit-integrity:
   generated:
-    body: e0446b89f032ec87
+    body: 7c4b7626d5e4b0d8
 ---
 
 # Convert a package to one namespace per module
@@ -82,7 +84,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - Give a pure decoder that has only an `Effect` form a `Result` twin. This adds public API on purpose. Name it `decodeResult` or `parseResult` by the ruleset, define the `Effect` form from it with `Effect.fromResult`, so the error is built in one place, and test that both forms give the same error for the same bad input. Name the twin in the ledger entry.
    - Move test servers and spawners off the main entry, behind `./testing`.
    - Check every kit package in `peerDependencies`: an edge stays a peer only when an instance of a class or a service from the dependency crosses the package boundary at run time. Any other becomes a regular dependency.
-   - Fix the defects the evaluations against Effect's own modules list and do not mark as fixed: [yaml](../decisions/yaml-against-core-yaml.md) and [glob](../decisions/glob-against-core-glob.md). [`toml`](../decisions/toml-against-core-toml.md) has none, and those of [jsonc](../decisions/jsonc-against-core-jsonc.md) are fixed. The kit keeps all four packages, and no dependent moves to core in this rewrite. Each defect is fixed when the package that holds it converts, so `glob`'s two in `CacheKey` belong to `github-actions`. Where the evaluation gives no expected result, ask before writing the test.
+   - Fix the defects the evaluations against Effect's own modules list and do not mark as fixed: [glob](../decisions/glob-against-core-glob.md)'s two in `CacheKey`, which belong to `github-actions`, because each defect is fixed when the package that holds it converts. Those of [jsonc](../decisions/jsonc-against-core-jsonc.md) and [yaml](../decisions/yaml-against-core-yaml.md) are fixed, and [`toml`](../decisions/toml-against-core-toml.md) has none. The kit keeps all four packages, and no dependent moves to core in this rewrite. Where the evaluation gives no expected result, ask before writing the test.
    - For `npm`, fix [the ways its npmrc reader differs from npm](../modules/npm.md#npmrc-differences-to-fix).
 
    Fix each defect test first, in a commit of its own apart from the conversion, with a ledger entry of its own. Make those commits before step 5, so that the conversion moves code that is already right. Run step 5's commands before each, and commit its ledger entry with the rebuilt `plugin/builds`.
@@ -128,7 +130,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - Update every kit importer. Kit source and tests import a converted sibling by module subpath: `import * as X from "@effected/<pkg>/<Module>"`, with `import type * as X` where every use is a type. A module behind a special entry has no subpath, though the workspace link resolves one: import its namespace from the entry, `import { NodeSyncFileSystem } from "@effected/memfs/node"`. Beyond a few files, use the codemod described below.
    - Keep the public API of a dependent whose index re-exports the package. It keeps exactly the names it had, by alias (`decode as decodeBundleManifest`), and gains none, a new `Result` twin included. Relax a test or a rule in the dependent that demands every name. A name that is now a namespace changes the dependent's own public type: say so in the ledger entry and list the dependent under `applies`. The re-export goes when that dependent converts, because a name has one home.
    - A name that is now both a namespace and a class or type needs both parts wherever it is not followed by a member: a type annotation, `instanceof`, a schema passed as a value. `version: SemVer` becomes `version: SemVer.SemVer`, and `Schema.decode(SemVer)` becomes `Schema.decode(SemVer.SemVer)`. The same goes for a member the class inherits, as in step 5.
-   - Point each `vi.mock` of step 1 at the specifier its subject now imports. Replace a `vi.spyOn(X, "member")` by `vi.mock("@effected/<pkg>/<Module>", { spy: true })` and `vi.mocked(X.member)`, as `webhooks`' `SharedSecretAttestation.test.ts` does. A spy on a namespace still compiles, and works in the workspace, but on an installed package it throws, because a module's namespace cannot be changed. Check that the spy is still called: it misses a caller inside the module that calls `member(...)` directly.
+   - Point each `vi.mock` of step 1 at the specifier its subject now imports. Replace a `vi.spyOn(X, "member")` by `vi.mock("@effected/<pkg>/<Module>", { spy: true })` and `vi.mocked(X.member)`, as `webhooks`' `SharedSecretAttestation.test.ts` does. A spy on a namespace still compiles, and works in the workspace, but on an installed package it throws, because a module's namespace cannot be changed. Try `{ spy: true }` first. It fails while the file loads, never silently, for a module that exports an error whose `message` getter calls a method on a field, as `YamlLint` does, because the mocker reads that getter on the prototype. Use a factory there, as `pnpm`'s `PnpmWorkspaceFile.test.ts` does: `vi.mock(path, async (importOriginal) => { const original = await importOriginal<typeof X>(); return { ...original, member: vi.fn(original.member) }; })`. Check that the spy is still called: it misses a caller inside the module that calls `member(...)` directly.
    - Update by hand each test that holds the specifier as a string. An exact list of what a module reaches now lists the module subpaths. A deny list that matches a package name exactly no longer sees an engine imported by subpath, so match by prefix there. A reach test, an allow list or a confinement check that moves from the root specifier to subpaths refuses the bare root specifier as well, since `@effected/<pkg>` reaches every module the index lists. Add a control for both forms, as `config-file`'s `subpaths.test.ts` does.
    - Drop the old spelling from each scanner of step 4, its messages and its tests.
    - Correct the suite titles and comments that still say an old name. No compiler and no codemod reads them, and a comment that a scanner prints, such as a `span-seal-allow` reason, reaches a generated page.
@@ -282,6 +284,8 @@ Either list, with `prototype`, is the `inherited` list of the codemod's table.
 
 **A second class with instances.** Only the class named after the module repeats the name. Any other class that is not an error drops the module's prefix, unless the short name is taken in its module: `SemVerBump` is `SemVer.Bump`. An error class keeps the prefix: `StableJson.StableJsonError` ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)).
 
+**Statics of a second class.** They become members of the module too, named with their type after the `makeX` pattern, because a bare `make` or `default` would read as the module's own. `YamlLint.defaultConfig`, `relaxedConfig`, `emptyEvidence` and `combineEvidence` were statics of the config and evidence classes; a name that already says what it takes, as `fromObservations` does, stays. The functions of a static-only class that serves one type join the module of that type: `YamlToken.tokenizeResult` and `YamlToken.stream`. The codemod does not follow such a static, so change its callers by hand.
+
 **A schema that is a constant.** A `const` with a type of the same name is named as a class is: `Sha256Hex.Sha256Hex`, `DriftDecision.DriftDecision`.
 
 **Computed member keys.** Pin the behaviour with a test first, `node:util`'s `inspect` included.
@@ -315,23 +319,41 @@ A class that only its own module constructs stays in that module.
 
 **The package's own files.** The codemod does not rewrite them, and a package with a Schema class has many uses in its tests. Call its `convertSource` from a script outside the repository, on text whose relative specifiers are swapped for the package's name and swapped back afterwards.
 
+## A format package
+
+`jsonc`, `toml` and `yaml` are converted and `markdown` is not. A format package has an engine under `src/internal/` that builds most of the public classes, so most of its declarations move there. Convert in this order: the modules no kit package imports, then the value module, the manifest and the importers. Before the first, list each function that is exported only for a sibling module, because it becomes internal, and each dependent that re-exports a name.
+
+- **The value module** (`Yaml`, `Toml`) holds `parse`, `parseResult`, `stringify`, `stringifyResult`, the codecs `FromString` and `schemaFromString(...)`, the errors and the options. Put the parse error and the private `toParseError` that builds it in one internal file, because the document and visitor modules raise it too.
+- **The diagnostic module** stays a module of its own, because every stage reports one diagnostic type. Its class, code schemas and the function that adds a position are declared in `internal/<fmt>Diagnostic.ts`, and `<Fmt>Diagnostic.ts` is a header and re-exports by name.
+- **The node family.** `internal/node.ts` holds every class the parser builds, in one file, because the types are recursive. `<Fmt>Node.ts` re-exports them. The classes keep the module's prefix, and the enumerations, plain types and unions beside them drop it ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)). `toml`'s date-times move the same way and drop the prefix.
+- **The document module.** What an instance answers stays a method. `parse`, `parseResult` and the codecs become functions.
+- **The edit module** holds the edit, `Range`, `Path`, `Segment` and `applyAll`, and imports nothing of the engine. By subpath it is under 500 bytes in `toml` and `yaml`.[^format-wave]
+- **The format options** follow the options rule of step 2, and the answer differs between siblings: `TomlFormat.Options`, which `format` and `modify` both take, and `YamlFormat.FormatOptions`, because `modify` takes `Yaml.StringifyOptions`.
+- **A helper module folds into the module it serves.** `YamlLintRule` held the types a lint rule is written against. The rules build them, and an internal file imports no public module, so the declarations are in `internal/lintRule.ts` and `YamlLint` re-exports them by name. A table row for the codemod gives the new module: `YamlLintRule`'s names go to `YamlLint`.
+- **The index re-exports nothing of `@effected/source`.** A consumer imports `LineIndex` from there. Say so in the ledger entry when the old index did.
+- **Fix the format's defects first**, by step 3, and compare each fix of a reader with the code before it as well as with an oracle, over generated texts. An oracle shows a wrong reading and not a regression. [`yaml`'s order of authority](../decisions/yaml-behaviour-authority.md) says who decides when they differ.
+- **Budget the value module**, and look at a small member of a module that reaches a large one. Its root import costs an esbuild consumer the whole module, so the README and the skill page name the subpath.
+
 ## Observable end state
 
 The package's manifest has `"./*"` and every root gate passes. Its budget entries carry `absent` markers. A ledger entry records its renames, with a second one for each change the compiler cannot see, and its built-package test passes. No old name is left outside changelogs, Decisions that describe the past and the ledger.
 
 ## What conversions found
 
-Eleven packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`, then `http`, `semver`, `crypto`, `glob` and `jsonc`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot], [the foundation wave's](../measurements/foundation-wave-conversion.md)[^wave] and [the leaf wave's](../measurements/leaf-wave-conversion.md).[^leaf-wave] These facts are in none of them:
+Thirteen packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`, then `http`, `semver`, `crypto`, `glob` and `jsonc`, then `toml` and `yaml`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot], [the foundation wave's](../measurements/foundation-wave-conversion.md)[^wave], [the leaf wave's](../measurements/leaf-wave-conversion.md)[^leaf-wave] and [the format wave's](../measurements/format-wave-conversion.md).[^format-wave] These facts are in none of them:
 
 - A part declared under a closed `./internal/*` and re-exported by its module builds with no forgotten-export error, and a consumer's inferred types name it through the module. Dropping that re-export from the built declarations fails the consumer with `TS2883`, so the fixture does catch it.
 - On macOS the fixture's scratch directory needs its real path: through the `/var` link the consumer's compile fails with `TS2883` naming `effect` itself.
 - Turbo restores a hand-edited `dist` from its cache, so a red run against built output has to change `src`.
 - `git grep -E` with `\b` matches nothing on macOS and reports nothing. Use `git grep -w`.
+- `rederive-anchors.mjs` cannot move an anchor whose symbol is gone. Edit its entry in `plugin/__test__/helpers/skill-anchors.json` by hand.
+- An edit of a comment makes the build's API model stale, so build the package again before `pnpm constructs:generate`.
 
 [^module-shape]: [The module shape](../conventions/module-shape.md): its rule and where it is stated.
 [^pilot]: [The pilot's measurement](../measurements/files-pilot-conversion.md): the sizes and the esbuild reproduction.
 [^wave]: [The foundation wave's measurement](../measurements/foundation-wave-conversion.md): its results.
 [^leaf-wave]: [The leaf wave's measurement](../measurements/leaf-wave-conversion.md): its results.
+[^format-wave]: [The format wave's measurement](../measurements/format-wave-conversion.md): its results.
 [^budget-schema]: `lib/scripts/bundle-budgets.ts`: `Budgets`, `parseBudgets` and the header.
 [^budget-test]: `__test__/bundle-budgets.test.ts`: `others`, `rolldownOnly` and `assertImports`.
 [^span-scanner]: `lib/scripts/span-index.ts`: `kitFunction` and `telemetryNamespaces`.

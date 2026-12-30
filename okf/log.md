@@ -5,6 +5,14 @@
 * Updated @effected/yaml comment model
 * Updated @effected/yaml lint system
 * Updated @effected/yaml
+* Updated @effected/yaml evaluated against core Yaml
+* Updated Convert a package to one namespace per module
+* Added Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and fixing yaml first took most of the work
+* Updated Format-package convention
+* Updated One name per concept across the kit
+* Added The YAML 1.2.2 specification decides what @effected/yaml does, not another parser
+* Updated pnpm
+* Updated toml
 
 ## 2026-12-29
 
