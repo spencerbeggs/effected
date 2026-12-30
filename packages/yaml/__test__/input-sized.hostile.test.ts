@@ -85,3 +85,19 @@ describe("a scalar of many lines", () => {
 		long("block with deeper lines", "a: >\n", "  x\n   y\n");
 	});
 });
+
+describe("a stream of many documents", () => {
+	it("is read in linear time, whatever the line breaks", () => {
+		for (const lineBreak of ["\n", "\r\n"]) {
+			for (const document of ["---", "--- a", "a: 1<>---"]) {
+				Growth.assertOrder(
+					(documents) => {
+						const text = `${document}<>`.repeat(documents).replaceAll("<>", lineBreak);
+						return () => Yaml.parseAllResult(text);
+					},
+					{ from: 5000, order: 1, label: JSON.stringify(document + lineBreak) },
+				);
+			}
+		}
+	});
+});

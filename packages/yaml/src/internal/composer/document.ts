@@ -10,6 +10,7 @@
 import type { CstNode } from "../cst.js";
 import { parseCSTStream } from "../cst-parser.js";
 import type { RawDiagnostic } from "../diagnostics.js";
+import { normalizeLineBreaks } from "../line-breaks.js";
 import type { YamlNode } from "../node.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import type { ParseOptionsInput } from "../options.js";
@@ -1153,7 +1154,7 @@ export function composeFirstDocument(text: string, options?: ParseOptionsInput):
  * first document nests past the limit, since reading stops there.
  */
 export function composeFirstDocumentCounted(
-	text: string,
+	source: string,
 	options?: ParseOptionsInput,
 ): {
 	readonly document: RawYamlDocument;
@@ -1161,6 +1162,7 @@ export function composeFirstDocumentCounted(
 	/** Where the second document starts: its first directive or marker, or its first token. */
 	readonly secondDocumentOffset?: number;
 } {
+	const text = normalizeLineBreaks(source);
 	const { documents: cstNodes, cutAt } = parseCSTStream(text);
 	const state = createState(text, FLOW, options);
 
@@ -1202,16 +1204,17 @@ export function composeOnlyDocument(
 }
 
 /**
- * Compose every document of `text` with full error recovery, with no
+ * Compose every document of `source` with full error recovery, with no
  * fatal-code filtering. Each document is composed with a fresh state; the
  * cross-document directive validation runs in its own state whose errors
  * are returned unfiltered as `streamErrors` (the caller applies its filter).
  * A document that nests past the limit is the last one composed.
  */
 export function composeAllDocuments(
-	text: string,
+	source: string,
 	options?: ParseOptionsInput,
 ): { readonly documents: ReadonlyArray<RawYamlDocument>; readonly streamErrors: ReadonlyArray<RawDiagnostic> } {
+	const text = normalizeLineBreaks(source);
 	const { documents: cstNodes, cutAt } = parseCSTStream(text);
 	const documents: RawYamlDocument[] = [];
 

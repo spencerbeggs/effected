@@ -5,7 +5,6 @@
 import type { CstNode } from "../cst.js";
 import type { RawDiagnostic } from "../diagnostics.js";
 import { Range } from "../edit.js";
-import { normalizeLineBreaks } from "../line-breaks.js";
 import type { YamlMap, YamlNode, YamlSeq } from "../node.js";
 import type { ParseOptionsInput } from "../options.js";
 import { isBlank } from "../white-space.js";
@@ -257,10 +256,14 @@ export interface ComposerState {
 	readonly escapedComments: Array<EscapedComment>;
 }
 
+/**
+ * The state of one document. `text` is the whole stream with its line breaks
+ * normalized (see line-breaks.ts): the caller does it once, since a stream
+ * holds as many documents as its text makes it.
+ */
 export function createState(text: string, flow: FlowComposers, options?: ParseOptionsInput): ComposerState {
 	return {
-		// A bare `\r` is a line break (YAML 1.2 `b-break`); see line-breaks.ts.
-		text: normalizeLineBreaks(text),
+		text,
 		anchors: new Map(),
 		aliasCount: 0,
 		errors: [],
