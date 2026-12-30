@@ -224,12 +224,7 @@ function checkTrailingContentAfterDocValue(
 // Compose document
 // ---------------------------------------------------------------------------
 
-export function composeDocument(
-	cst: CstNode,
-	state: ComposerState,
-	hasSubsequentDocuments = false,
-	nextDocCst?: CstNode,
-): RawYamlDocument {
+export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?: CstNode): RawYamlDocument {
 	// Hardening: unescaped C0 control characters (other than tab/LF/CR) are
 	// not c-printable (YAML 1.2 §5.1) and are invalid anywhere in the stream.
 	// Escaped forms in double-quoted scalars never appear raw in the source,
@@ -558,7 +553,7 @@ export function composeDocument(
 	}
 
 	// Validate directive rules
-	validateDirectives(directives, cst, state, hasSubsequentDocuments);
+	validateDirectives(directives, cst, state);
 
 	// Validate document marker same-line content
 	checkDocumentMarkerSameLine(children, state, nextDocCst?.children);
@@ -666,12 +661,7 @@ export function composeDocument(
  * Validate YAML directive rules within a single document's CST.
  * Pushes errors into state.errors for any violations found.
  */
-function validateDirectives(
-	directives: RawDirective[],
-	cst: CstNode,
-	state: ComposerState,
-	hasSubsequentDocuments = false,
-): void {
+function validateDirectives(directives: RawDirective[], cst: CstNode, state: ComposerState): void {
 	const children = cst.children ?? [];
 
 	// Check for duplicate %YAML directives
@@ -735,75 +725,43 @@ function validateDirectives(
 		}
 	}
 
-	// Check that directives are followed by a document-start marker (---)
-	let hasDirective = false;
-	let hasDocumentStart = false;
-	for (const child of children) {
-		if (child.type === "directive") {
-			hasDirective = true;
-		}
-		// document-start markers are consumed as "whitespace" type with source "---"
-		if (child.type === "whitespace" && child.source === "---") {
-			hasDocumentStart = true;
-		}
-	}
-	if (hasDirective && !hasDocumentStart) {
-		// Find the first directive for error position
-		for (const child of children) {
-			if (child.type === "directive") {
-				state.errors.push({
-					code: "InvalidDirective",
-					message: "Directive must be followed by a document-start marker (---)",
-					offset: child.offset,
-					length: child.length,
-				});
-				break;
-			}
-		}
-	}
+	validateDirectivePlacement(children, state);
+}
 
-	// Check that directives don't appear after content within the same document.
-	// Only flag this when there are subsequent documents — otherwise the lexer
-	// may have incorrectly tokenized plain scalar content (e.g. "%YAML 1.2" as
-	// a continuation line) as a directive token.
-	if (hasSubsequentDocuments) {
-		let hasContent = false;
-		for (const child of children) {
-			if (
-				child.type === "flow-scalar" ||
-				child.type === "block-scalar" ||
-				child.type === "block-map" ||
-				child.type === "block-seq" ||
-				child.type === "flow-map" ||
-				child.type === "flow-seq" ||
-				child.type === "alias" ||
-				child.type === "anchor" ||
-				child.type === "tag"
-			) {
-				hasContent = true;
-			}
-			if (child.type === "directive" && hasContent) {
-				state.errors.push({
-					code: "InvalidDirective",
-					message: "Directive after content requires a document-end marker (...) first",
-					offset: child.offset,
-					length: child.length,
-				});
-			}
-			// Recursively check for directives inside content nodes (e.g. block-map)
-			if (hasContent && child.children) {
-				const nested = findNestedDirective(child);
-				if (nested) {
-					state.errors.push({
-						code: "InvalidDirective",
-						message: "Directive after content requires a document-end marker (...) first",
-						offset: nested.offset,
-						length: nested.length,
-					});
-				}
-			}
+/**
+ * The directives of a document come first, in front of its `---`. A line that
+ * starts with `%` behind the marker or behind any content is neither one nor
+ * a plain scalar, unless a scalar of several lines holds it: the lexer makes
+ * such a line a part of that scalar.
+ */
+function validateDirectivePlacement(children: readonly CstNode[], state: ComposerState): void {
+	let first: CstNode | undefined;
+	let started = false;
+	for (const child of children) {
+		if (child.type === "directive" && !started) {
+			first ??= child;
+			continue;
 		}
+		if (child.type === "whitespace" && child.source === "---") first = undefined;
+		else if (child.type === "whitespace" || child.type === "newline" || child.type === "comment") continue;
+		started = true;
+		const misplaced = findNestedDirective(child);
+		if (misplaced === null) continue;
+		state.errors.push({
+			code: "InvalidDirective",
+			message:
+				"A line behind the start of a document cannot start with %; end the document with ... before a directive",
+			offset: misplaced.offset,
+			length: misplaced.length,
+		});
 	}
+	if (first === undefined) return;
+	state.errors.push({
+		code: "InvalidDirective",
+		message: "Directive must be followed by a document-start marker (---)",
+		offset: first.offset,
+		length: first.length,
+	});
 }
 
 /** Recursively find the first directive node within a CST subtree. */
@@ -999,7 +957,7 @@ function composeWithinLimit(
 ): RawYamlDocument {
 	let reached: NestingLimitReached;
 	try {
-		const doc = composeDocument(cst, state, nextDocCst !== undefined, nextDocCst);
+		const doc = composeDocument(cst, state, nextDocCst);
 		if (cutAt === undefined) return decorateDocumentSourceMultiline(doc, text);
 		reached = new NestingLimitReached(cutAt);
 	} catch (error) {

@@ -239,6 +239,37 @@ describe("a quoted key of several lines behind a question mark", () => {
 	});
 });
 
+describe("a line that starts with a percent sign", () => {
+	it("is no directive behind the content of a document or its start", () => {
+		refused([
+			"a: 1\n%b: 2\n",
+			"a:\n%b\n",
+			"a:\n  b\n%c\n",
+			"a: 1\n%\nb: 2\n",
+			"k:\n  a: 1\n%b: 2\n",
+			"a:\n- 1\n%b\n",
+			"a: |\n  x\n%b\n",
+			"? a\n%b\n",
+			"- a\n%b\n",
+			"---\n%b\n",
+			"---\na: 1\n%b: 2\n",
+			"--- &x\n%b\n",
+			"a: 1\n%YAML 1.2\n---\nb\n",
+		]);
+	});
+
+	it("belongs to a scalar of several lines, and to a directive in front of a document", () => {
+		reads([
+			["a\n%b\n", "a %b"],
+			["--- a\n%b\n", "a %b"],
+			["'a\n%b'\n", "a %b"],
+			["--- |\n%b\n", "%b\n"],
+			["%YAML 1.2\n---\na: 1\n", { a: 1 }],
+			["# c\n%YAML 1.2\n# d\n---\na: 1\n", { a: 1 }],
+		]);
+	});
+});
+
 describe("the header of a block scalar", () => {
 	it("holds no text", () => {
 		refused([
