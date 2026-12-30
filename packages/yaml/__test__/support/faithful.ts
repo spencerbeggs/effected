@@ -1,4 +1,5 @@
-// What the formatter owes to a text: the same nodes, each comment once, and nothing left to change on a second pass.
+// What the formatter owes to a text: the same nodes, each comment once and in the order they stand, and nothing left to
+// change on a second pass.
 
 import { assert } from "@effect/vitest";
 import { Result } from "effect";
@@ -47,11 +48,12 @@ export const commentsOf = (text: string): ReadonlyArray<string> =>
 		return header === null ? [] : [header[1] as string];
 	});
 
-/** Holds `written` to what the formatter owes to `text`. */
+/** Holds `written` to what the formatter owes to `text`. Sorted keys take their comments along, so then the order is free. */
 export const assertKept = (text: string, written: string, options?: YamlFormat.FormatOptions): void => {
 	const label = `${JSON.stringify(text)} -> ${JSON.stringify(written)}`;
 	assert.deepStrictEqual(nodesOf(written), nodesOf(text), label);
-	assert.deepStrictEqual([...commentsOf(written)].sort(), [...commentsOf(text)].sort(), label);
+	const comments = (of: string) => (options?.sortKeys ? [...commentsOf(of)].sort() : commentsOf(of));
+	assert.deepStrictEqual(comments(written), comments(text), label);
 	assert.strictEqual(YamlFormat.formatToString(written, undefined, options), written, `a second pass over ${label}`);
 };
 

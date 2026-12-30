@@ -7,7 +7,7 @@
 // formatting with support for block/flow styles, scalar quoting rules, and
 // round-trip preservation of AST node styles.
 
-import { endsInKeptLines, holdsComment, joinComments } from "./composer/comments.js";
+import { endsInKeptLines, holdsComment, joinComments, joinOptional, withoutField } from "./composer/comments.js";
 import { MAX_NESTING_DEPTH } from "./composer/state.js";
 import type { YamlStringifyStageErrorCode } from "./diagnostics.js";
 import {
@@ -1306,20 +1306,20 @@ function isBlockWritten(node: YamlNode, ctx: StringifyContext): node is YamlMap 
 /**
  * Write the `: value` of an entry with a `?`, in compact notation where the value admits it: the first line on that of
  * the colon, and the further ones aligned with it, two columns in (structural, never `ctx.indent`). `indentSequences`
- * does not reach here: a list always aligns behind the `: `. With no value the comment of the key, `keyBehind`, stands
- * behind the colon.
+ * does not reach here: a list always aligns behind the `: `. `behindColon` stands behind the colon, and the value then
+ * below it.
  */
 function pushExplicitValue(
 	lines: string[],
 	value: YamlNode | null,
-	keyBehind: string | undefined,
+	behindColon: string | undefined,
 	ctx: StringifyContext,
 	depth: number,
 	pad: string,
 ): void {
 	if (value === null) {
 		lines.push(":");
-		appendBehind(lines, lines.length - 1, keyBehind);
+		appendBehind(lines, lines.length - 1, behindColon);
 		return;
 	}
 	const valueLines = stringifyNodeLines(value, ctx, depth + 1);
@@ -1332,8 +1332,9 @@ function pushExplicitValue(
 		textKind(value, valueLines) !== undefined ||
 		(isBlockWritten(value, ctx) && !(value instanceof YamlSeq && hasProps) && comments.from === comments.to);
 	// A comment above the value takes a line of its own, which no compact spelling has.
-	if (compact && leading === undefined) pushNode(lines, ": ", value, valueLines, COMPACT_PAD, behind);
-	else pushNodeBelow(lines, ":", undefined, leading, value, valueLines, pad, behind);
+	if (compact && leading === undefined && behindColon === undefined) {
+		pushNode(lines, ": ", value, valueLines, COMPACT_PAD, behind);
+	} else pushNodeBelow(lines, ":", behindColon, leading, value, valueLines, pad, behind);
 }
 
 /**
@@ -1493,7 +1494,14 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			(pair.key instanceof YamlMap || pair.key instanceof YamlSeq) && pair.key.items.length > 0;
 		const isComplexKey = keyIsNonEmptyCollection || keyIsScalarWithNewline;
 		if (isComplexKey) {
-			const keyLines = stringifyNodeLines(pair.key, ctx, depth + 1);
+			// Behind the bracket of a flow collection of several lines, or else behind the `:`.
+			const after = emitComments ? commentAfterOf(pair.key) : undefined;
+			const bare = after === undefined ? pair.key : withoutField(pair.key, "commentAfter");
+			const keyLines = stringifyNodeLines(bare, ctx, depth + 1);
+			const onBracket = keyLines.length > 1 && !isBlockWritten(bare, ctx);
+			const key = onBracket ? pair.key : bare;
+			const behindColon = onBracket ? undefined : after;
+			const keyBehind = commentBehind(key, ctx);
 			// The further lines align with the first one behind `? `, two columns in
 			// (structural, never ctx.indent, see COMPACT_PAD), but for one key. A
 			// list below a line of just metadata (`&anchor` and/or `!tag`) may stand
@@ -1502,8 +1510,9 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			const firstIsMetaOnly =
 				firstTokens.length > 0 && firstTokens.every((t) => t.startsWith("&") || t.startsWith("!"));
 			const contPad = firstIsMetaOnly && pair.key instanceof YamlSeq ? "" : COMPACT_PAD;
-			pushNode(lines, "? ", pair.key, keyLines, contPad, pair.value === null ? undefined : keyBehind);
-			pushExplicitValue(lines, pair.value, keyBehind, ctx, depth, pad);
+			pushNode(lines, "? ", key, keyLines, contPad, pair.value === null ? undefined : keyBehind);
+			const ofColon = pair.value === null ? joinOptional(keyBehind, behindColon) : behindColon;
+			pushExplicitValue(lines, pair.value, ofColon, ctx, depth, pad);
 			continue;
 		}
 
@@ -1536,7 +1545,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 		// key (quotes count), and only in block context (flow returned above).
 		if (keyStr.length > IMPLICIT_KEY_MAX_LENGTH) {
 			pushNode(lines, "? ", pair.key, [keyStr], "", pair.value === null ? undefined : keyBehind);
-			pushExplicitValue(lines, pair.value, keyBehind, ctx, depth, pad);
+			pushExplicitValue(lines, pair.value, pair.value === null ? keyBehind : undefined, ctx, depth, pad);
 			continue;
 		}
 		const head = `${keyStr}${valueIndicator(pair.key)}`;
@@ -1588,7 +1597,9 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 		if (isText && leading === undefined && behind === undefined) {
 			pushNode(lines, `${head} `, valNode, valLines, pad, keyBehind);
 		} else if (keyBehind !== undefined || leading !== undefined || (ofLines && !isText)) {
-			pushNodeBelow(lines, head, keyBehind, leading, valNode, valLines, pad, behind);
+			// An empty value takes no line, and a comment below its key is read at the column of the entries.
+			const valuePad = valLines.length === 1 && valLines[0] === "" ? "" : pad;
+			pushNodeBelow(lines, head, keyBehind, leading, valNode, valLines, valuePad, behind);
 		} else {
 			pushNode(lines, `${head} `, valNode, valLines, pad, behind);
 		}

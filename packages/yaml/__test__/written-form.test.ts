@@ -6,6 +6,7 @@ import { Effect, Option, Result, Stream } from "effect";
 import * as Yaml from "../src/Yaml.js";
 import * as YamlDocument from "../src/YamlDocument.js";
 import * as YamlFormat from "../src/YamlFormat.js";
+import * as YamlNode from "../src/YamlNode.js";
 import * as YamlVisitor from "../src/YamlVisitor.js";
 import { assertFormats } from "./support/faithful.js";
 
@@ -284,6 +285,47 @@ describe("a comment behind an indicator", () => {
 	it("stays behind the colon of a collection key", () => {
 		assertFormats("? - a\n: # c\nb: 1\n", "? - a\n: # c\nb: 1\n");
 		assertFormats("? - a\n: # c\n? b\n", "? - a\n: # c\nb:\n");
+	});
+});
+
+describe("comments that stand below one another", () => {
+	it("keep their order where the first one leaves the collection above it", () => {
+		assertFormats(
+			"steps:\n  - run: a\n  -\n# - run: b\n  #   env: 1\n",
+			"steps:\n- run: a\n-\n# - run: b\n#   env: 1\n",
+		);
+		assertFormats("k:\n  a: 1\n# one\n  # two\nz: 1\n", "k:\n  a: 1\n# one\n# two\nz: 1\n");
+	});
+
+	it("keep their order between an indicator and its value", () => {
+		assertFormats("? - a\n: # c\n  # d\n  b\n", "? - a\n: # c\n  # d\n  b\n");
+		assertFormats("? |\n  x\n: # c\n  # d\n  b\n", "? |\n  x\n:\n  # c\n  # d\n  b\n");
+		assertFormats("? {\n     1}\n: # c\n  3 # d\n", "? {1: null}\n: # c\n  3 # d\n");
+		assertFormats("-\n# c\n ! # d\n", "# c\n- ! # d\n");
+	});
+
+	it("keep their order around the comma of a flow collection", () => {
+		assertFormats("[1\n# c\n, # d\n2]\n", "[\n  1,\n  # c\n  # d\n  2\n]\n");
+		assertFormats("{a: 1\n# c\n, # d\nb: 2}\n", "{\n  a: 1,\n  # c\n  # d\n  b: 2\n}\n");
+	});
+
+	it("keep their order behind an empty key and its empty value", () => {
+		assertFormats("? { # a\n}\n: # b\n?", "{}: # a\n# b\n:\n");
+	});
+});
+
+describe("a comment behind the colon of a collection key", () => {
+	it("stays there, and the value below it", () => {
+		assertFormats("? - a\n: # about b\n  - b\n  - c\n", "? - a\n: # about b\n  - b\n  - c\n");
+		assertFormats("? [a]\n: # c\n  k: 1\n", "? [a]\n: # c\n  k: 1\n");
+		assertFormats("? - a\n: # c\n  |\n  x\n", "? - a\n: # c\n  |\n  x\n");
+	});
+
+	it("is the `commentAfter` of the key", () => {
+		const { contents } = Result.getOrThrow(YamlDocument.parseResult("? - a\n: # c\n  - b\n"));
+		assert.instanceOf(contents, YamlNode.YamlMap);
+		const key = (contents as YamlNode.YamlMap).items[0]?.key;
+		assert.strictEqual((key as YamlNode.YamlSeq).commentAfter, " c");
 	});
 });
 

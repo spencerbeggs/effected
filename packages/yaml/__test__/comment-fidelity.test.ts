@@ -792,7 +792,7 @@ describe("comment fidelity (#127)", () => {
 				const once = YamlFormat.formatToString("? - seq1\n: # lala\n - #lala\n  seq2\n");
 				// Pin the bytes too, not just the idempotence: asserting only
 				// `f(f(x)) === f(x)` stays green no matter how `f(x)` drifts.
-				assert.strictEqual(once, "? - seq1\n:\n  #lala\n  - seq2\n  # lala\n");
+				assert.strictEqual(once, "? - seq1\n: # lala\n  #lala\n  - seq2\n");
 				assert.strictEqual(YamlFormat.formatToString(once), once);
 			});
 

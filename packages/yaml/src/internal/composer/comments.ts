@@ -143,9 +143,15 @@ export function blankLineAboveStart(text: string, offset: number): number {
  * at `comment`, it starts at the first of them below that.
  */
 export function hasBlankLineAboveNode(text: string, node: YamlNode, comment = -1): boolean {
+	const start = nodeStart(node, comment);
+	return start >= 0 && hasBlankLineAbove(text, start);
+}
+
+/** Where `node` starts: at the first of its anchor, its tag and its text that stands behind `comment`, or -1. */
+export function nodeStart(node: YamlNode, comment = -1): number {
 	const { tagRange, anchorRange } = node instanceof YamlAlias ? {} : node;
 	const starts = [node.offset, tagRange?.offset ?? -1, anchorRange?.offset ?? -1].filter((offset) => offset > comment);
-	return starts.length > 0 && hasBlankLineAbove(text, Math.min(...starts));
+	return starts.length > 0 ? Math.min(...starts) : -1;
 }
 
 /**
@@ -215,6 +221,10 @@ export function joinComments(a: string | undefined, b: string): string {
 	return a === undefined ? b : `${a}\n${b}`;
 }
 
+/** Join two comment blocks of which either may be missing. */
+export const joinOptional = (above: string | undefined, below: string | undefined): string | undefined =>
+	below === undefined ? above : joinComments(above, below);
+
 /**
  * A comment that outlived its collection: it sat after the collection's last
  * entry at a column SHALLOWER than the collection's content, so it belongs
@@ -245,8 +255,11 @@ export function withCommentAbove(node: YamlNode, comment: string): YamlNode {
 }
 
 /** Rebuild `node` without `field`. */
-export function withoutField(node: YamlNode, field: "commentBefore" | "comment" | "spaceBefore"): YamlNode {
-	const { [field]: _, ...others } = node;
+export function withoutField(
+	node: YamlNode,
+	field: "commentBefore" | "comment" | "commentAfter" | "spaceBefore",
+): YamlNode {
+	const { [field as "comment"]: _, ...others } = node;
 	if (others._tag === "YamlMap") return new YamlMap(others);
 	if (others._tag === "YamlSeq") return new YamlSeq(others);
 	return others._tag === "YamlScalar" ? new YamlScalar(others) : new YamlAlias(others);
@@ -261,11 +274,9 @@ function overlaid(node: YamlNode, fields: CommentFields): YamlNode {
 }
 
 function mergedCommentFields(existing: CommentFields, incoming: CommentFields): CommentFields {
-	const both = (above: string | undefined, below: string | undefined): string | undefined =>
-		below === undefined ? above : joinComments(above, below);
-	const commentBefore = both(existing.commentBefore, incoming.commentBefore);
-	const comment = both(existing.comment, incoming.comment);
-	const commentAfter = both(existing.commentAfter, incoming.commentAfter);
+	const commentBefore = joinOptional(existing.commentBefore, incoming.commentBefore);
+	const comment = joinOptional(existing.comment, incoming.comment);
+	const commentAfter = joinOptional(existing.commentAfter, incoming.commentAfter);
 	const spaceBefore = incoming.spaceBefore ?? existing.spaceBefore;
 	return {
 		...(commentBefore !== undefined ? { commentBefore } : {}),

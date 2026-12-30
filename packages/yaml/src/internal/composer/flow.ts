@@ -585,7 +585,7 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 					// backward as the previous item's trailing comment; an
 					// own-line comment attributes FORWARD to the next item.
 					const ownLine = si.offset === undefined ? true : isOwnLineAt(state.text, si.offset);
-					if (!ownLine && pushedIdx >= 0) {
+					if (!ownLine && pushedIdx >= 0 && pending.length === 0) {
 						const prev = items[pushedIdx];
 						if (prev) items[pushedIdx] = withCommentBehind(prev, cText, state.text);
 					} else {

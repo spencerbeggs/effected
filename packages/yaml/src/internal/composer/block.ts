@@ -19,8 +19,10 @@ import {
 	isAfterIndicatorOnly,
 	isOwnLineAt,
 	joinComments,
+	nodeStart,
 	rawCommentText,
 	sameLineSpan,
+	withCommentAbove,
 	withCommentBehind,
 	withCommentFields,
 } from "./comments.js";
@@ -696,10 +698,12 @@ export function buildPairs(
 				item.leads === true ||
 				isOwnLineAt(text, cOff) ||
 				(isAfterIndicatorOnly(text, cOff) && !(lastSep >= 0 && sameLine(text, lastSep, cOff)));
-			if (!ownLine && pairs.length > 0) {
+			if (!ownLine && pairs.length > 0 && pending.length === 0) {
 				// Trailing: content precedes the comment on its line, so it belongs
 				// to the node that owns that line — the value when there is one,
-				// otherwise the key (divergence 1 in comments.ts).
+				// otherwise the key (divergence 1 in comments.ts). Behind the comma
+				// of a flow collection others may stand above it, and it stays
+				// below them.
 				const last = pairs[pairs.length - 1];
 				if (last) {
 					pairs[pairs.length - 1] = withTrailingComment(last, cText);
@@ -777,7 +781,24 @@ export function buildPairs(
 					if (valNode !== null && valueResult.leadingComments.length > 0) {
 						valNode = withCommentFields(valNode, { commentBefore: valueResult.leadingComments.join("\n") });
 					}
-					// Below a `?` the line of the `:` is not the key's, so its comment is on the value, an empty one too.
+					// Below a `?` the line of the `:` is not the key's. A comment there stands above a value that takes further
+					// lines or has a comment of its own, so it goes to a collection that is the key, or else above the value.
+					if (
+						pairTrailing !== undefined &&
+						valNode !== null &&
+						!keyIsSimple(keyNode) &&
+						(valueResult.sameLineComments.length > 0 ||
+							valNode.commentBefore !== undefined ||
+							valNode.comment !== undefined ||
+							holdsComment(valNode) ||
+							!sameLineSpan(text, valNode.offset, nodeEnd(valNode)))
+					) {
+						if (keyNode instanceof YamlMap || keyNode instanceof YamlSeq) {
+							keyNode = withCommentFields(keyNode, { commentAfter: pairTrailing });
+						} else valNode = withCommentAbove(valNode, pairTrailing);
+						pairTrailing = undefined;
+					}
+					// A comment with no value behind it is on the empty value.
 					if (valNode === null && pairTrailing !== undefined && !keyIsSimple(keyNode)) {
 						valNode = new YamlScalar({ value: null, style: "plain", offset: sepOffset + 1, length: 0 });
 					}
@@ -793,6 +814,8 @@ export function buildPairs(
 							// line at all, so the comment stays with the value there.
 							keyIsSimple(keyNode) &&
 								(valNode === null ||
+									valNode.comment !== undefined ||
+									holdsComment(valNode) ||
 									!sameLineSpan(text, sepOffset, valNode.offset) ||
 									(valNode instanceof YamlMap || valNode instanceof YamlSeq ? valNode.style === "block" : false)),
 						),
@@ -817,8 +840,8 @@ export function buildPairs(
 	}
 	// Own-line comments after the last pair: terminal comments at (or beyond)
 	// the mapping's content column become the collection's trailing comment;
-	// SHALLOWER ones belong to an outer scope and escape (reference parity —
-	// a column-0 `# tail` after a nested block documents the next outer key).
+	// from the first SHALLOWER one on they belong to an outer scope and escape
+	// (a column-0 `# tail` after a nested block documents the next outer key).
 	// A blank line between the last pair and the terminal run embeds as a
 	// LEADING empty line in the joined string — the mirror of the
 	// trailing-blank embed on a `commentBefore` run.
@@ -835,18 +858,25 @@ export function buildPairs(
 			? `\n${joined}`
 			: joined;
 	};
-	if (escaped !== undefined && contentColumn > 0) {
-		const kept: PendingComment[] = [];
-		for (const part of pending) {
-			if (part.offset >= 0 && lineCol(text, part.offset).column < contentColumn) {
-				escaped.push({ text: part.text, offset: part.offset });
-			} else {
-				kept.push(part);
-			}
-		}
-		return withLeadingBlank(kept);
-	}
-	return withLeadingBlank(pending);
+	return withLeadingBlank(escaped === undefined ? pending : partitionByColumn(pending, contentColumn, text, escaped));
+}
+
+/**
+ * The comments below the last entry of a collection whose entries stand at
+ * `column` that are its own. The first one at a shallower column belongs to an
+ * outer scope, and so does every one below that, whatever its column: they are
+ * pushed to `escaped`, so the comments keep their order.
+ */
+function partitionByColumn<T extends EscapedComment>(
+	parts: ReadonlyArray<T>,
+	column: number,
+	text: string,
+	escaped: Array<EscapedComment>,
+): ReadonlyArray<T> {
+	const from = parts.findIndex(({ offset }) => offset >= 0 && lineCol(text, offset).column < column);
+	if (from < 0) return parts;
+	for (const { text: comment, offset } of parts.slice(from)) escaped.push({ text: comment, offset });
+	return parts.slice(0, from);
 }
 
 /**
@@ -1511,9 +1541,13 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 
 	/** An entry that holds nothing but the properties read for it. The comments behind its `-` do not lead it. */
 	const pushEmpty = (offset: number): void => {
-		const behind = pending.splice(pendingAtDash);
-		pendingSpace = spaceAtDash;
-		items.push(makeEmptyScalar(properties.take(), offset, state));
+		const node = makeEmptyScalar(properties.take(), offset, state);
+		const from = hasMeta(node) ? nodeStart(node) : -1;
+		// One above its anchor or its tag does.
+		const at = pending.findIndex((comment, i) => i >= pendingAtDash && comment.offset > from);
+		const behind = at < 0 ? [] : pending.splice(at);
+		if (pending.length === pendingAtDash) pendingSpace = spaceAtDash;
+		items.push(node);
 		for (const comment of behind) acceptComment(comment.text, comment.offset);
 	};
 	const acceptComment = (cText: string, cOff: number): void => {
@@ -1667,8 +1701,8 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 	}
 
 	// Own-line comments after the last item: terminal comments at (or beyond)
-	// the sequence's indent become its trailing comment; shallower ones
-	// escape to the outer scope (reference parity). A blank line between the
+	// the sequence's indent become its trailing comment; from the first
+	// shallower one on they escape to the outer scope. A blank line between the
 	// last item and the terminal run embeds as a LEADING empty line —
 	// mirroring buildPairs.
 	const withLeadingBlank = (parts: ReadonlyArray<PendingSeqComment>): string | undefined => {
@@ -1685,19 +1719,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 	};
 	let seqTrailing: string | undefined;
 	if (pending.length > 0) {
-		if (dashColumn > 0) {
-			const kept: PendingSeqComment[] = [];
-			for (const part of pending) {
-				if (part.offset >= 0 && lineCol(state.text, part.offset).column < dashColumn) {
-					state.escapedComments.push({ text: part.text, offset: part.offset });
-				} else {
-					kept.push(part);
-				}
-			}
-			seqTrailing = withLeadingBlank(kept);
-		} else {
-			seqTrailing = withLeadingBlank(pending);
-		}
+		seqTrailing = withLeadingBlank(partitionByColumn(pending, dashColumn, state.text, state.escapedComments));
 	}
 	const seqComment =
 		meta?.comment !== undefined
