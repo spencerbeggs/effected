@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect, Result } from "effect";
-import type { ImageFormat } from "../src/index.js";
+import type * as ImageFormat from "../src/ImageFormat.js";
 
 const FIXTURES = join(import.meta.dirname, "fixtures");
 
@@ -10,7 +10,7 @@ export const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync
 
 /** The oracle-measured facts for every fixture, keyed by file name. */
 export const EXPECTED: Readonly<
-	Record<string, { readonly format: ImageFormat; readonly width: number; readonly height: number }>
+	Record<string, { readonly format: ImageFormat.ImageFormat; readonly width: number; readonly height: number }>
 > = JSON.parse(readFileSync(join(FIXTURES, "expected.json"), "utf8"));
 
 export const u16be = (n: number): Array<number> => [(n >>> 8) & 0xff, n & 0xff];

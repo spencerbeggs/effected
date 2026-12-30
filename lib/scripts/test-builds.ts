@@ -63,6 +63,8 @@ export const READS_OWN_BUILD = [
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/http",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/images",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/jsonc",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/jsonl",
@@ -114,6 +116,8 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/glob": ["@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, http's one kit dependency.
 	"@effected/http": ["@effected/telemetry"],
+	// The built-package test's consumer installs the builds of images' two kit dependencies.
+	"@effected/images": ["@effected/crypto", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of source and telemetry, jsonc's two kit dependencies.
 	"@effected/jsonc": ["@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of source and telemetry, jsonl's two kit dependencies.

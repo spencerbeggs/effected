@@ -124,7 +124,7 @@ cut across packages.
   the `@effect/platform-bun` equivalents. **`NodeServices.layer` carries no
   crypto service**, `Digest.Digest` included: a package that requires it
   (`@effected/crypto`'s `MessageDigest`, `SigV4` and `Fingerprint`, `@effected/s3`,
-  `@effected/images/cache`, `JsoncFingerprint.hash`, `@effected/npm`'s
+  `@effected/images`' `ImageCacheKey.fromParams`, `JsoncFingerprint.hash`, `@effected/npm`'s
   `PackageTarball` and `PackagePublish`, `@effected/oauth`, which needs
   `SecureRandom` too, `@effected/github-actions`'
   `S3BlobStore.layer`, which also needs `Mac.Mac`) also needs `NodeCrypto.layerDigest`

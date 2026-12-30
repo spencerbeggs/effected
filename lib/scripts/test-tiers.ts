@@ -76,6 +76,7 @@ export const BUILD_READING_TESTS: ReadonlyArray<string> = [
 	"packages/github-commands/__test__/integration/built-package.int.test.ts",
 	"packages/glob/__test__/integration/built-package.int.test.ts",
 	"packages/http/__test__/integration/built-package.int.test.ts",
+	"packages/images/__test__/integration/built-package.int.test.ts",
 	"packages/jsonc/__test__/integration/built-package.int.test.ts",
 	"packages/jsonl/__test__/integration/built-package.int.test.ts",
 	"packages/kit/__test__/entrypoints.test.ts",

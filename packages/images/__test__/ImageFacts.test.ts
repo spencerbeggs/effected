@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import type { EXTENSIONS } from "../src/ImageFormat.js";
-import type { ImageExtension, ImageFormat, ImageMimeType } from "../src/index.js";
-import { ImageFacts, ImageParseError } from "../src/index.js";
+import * as ImageFacts from "../src/ImageFacts.js";
+import type * as ImageFormat from "../src/ImageFormat.js";
+import type { EXTENSIONS } from "../src/internal/formats.js";
 import { EXPECTED, fixture } from "./helpers.js";
 
-const MIME: Record<ImageFormat, ImageMimeType> = {
+const MIME: Record<ImageFormat.ImageFormat, ImageFacts.MimeType> = {
 	png: "image/png",
 	jpeg: "image/jpeg",
 	gif: "image/gif",
@@ -13,13 +13,13 @@ const MIME: Record<ImageFormat, ImageMimeType> = {
 	avif: "image/avif",
 };
 /** Bytes a format needs before its signature is recognized. */
-const SIGNATURE_LENGTH: Record<ImageFormat, number> = { png: 8, jpeg: 3, gif: 6, webp: 12, avif: 12 };
-const factsOf = (facts: ImageFacts) => ({ format: facts.format, width: facts.width, height: facts.height });
+const SIGNATURE_LENGTH: Record<ImageFormat.ImageFormat, number> = { png: 8, jpeg: 3, gif: 6, webp: 12, avif: 12 };
+const factsOf = (facts: ImageFacts.ImageFacts) => ({ format: facts.format, width: facts.width, height: facts.height });
 
 describe("ImageFacts", () => {
 	for (const [name, expected] of Object.entries(EXPECTED)) {
 		it(`${name}: reads the oracle's facts and MIME type`, () => {
-			const result = ImageFacts.fromBytesResult(fixture(name));
+			const result = ImageFacts.decodeResult(fixture(name));
 			assert.isTrue(Result.isSuccess(result));
 			if (Result.isSuccess(result)) {
 				assert.deepStrictEqual(factsOf(result.success), expected);
@@ -30,7 +30,7 @@ describe("ImageFacts", () => {
 		it(`${name}: every prefix is unrecognized before its signature, truncated after, or the full facts`, () => {
 			const bytes = fixture(name);
 			for (let n = 0; n < bytes.length; n++) {
-				const result = ImageFacts.fromBytesResult(bytes.subarray(0, n));
+				const result = ImageFacts.decodeResult(bytes.subarray(0, n));
 				if (Result.isSuccess(result)) {
 					assert.deepStrictEqual(factsOf(result.success), expected, `${name} prefix ${n}`);
 				} else if (n < SIGNATURE_LENGTH[expected.format]) {
@@ -53,8 +53,8 @@ describe("ImageFacts", () => {
 
 		it.effect(`${name}: the Effect form agrees with the sync form`, () =>
 			Effect.gen(function* () {
-				const viaEffect = yield* ImageFacts.fromBytes(fixture(name));
-				const viaResult = ImageFacts.fromBytesResult(fixture(name));
+				const viaEffect = yield* ImageFacts.decode(fixture(name));
+				const viaResult = ImageFacts.decodeResult(fixture(name));
 				assert.isTrue(
 					Result.isSuccess(viaResult) &&
 						viaResult.success.width === viaEffect.width &&
@@ -64,7 +64,7 @@ describe("ImageFacts", () => {
 		);
 	}
 
-	const EXTENSION: Record<ImageFormat, ImageExtension> = {
+	const EXTENSION: Record<ImageFormat.ImageFormat, ImageFacts.Extension> = {
 		png: "png",
 		jpeg: "jpg",
 		gif: "gif",
@@ -72,41 +72,41 @@ describe("ImageFacts", () => {
 		avif: "avif",
 	};
 	it("the declared extension union is exactly the extension table's values", () => {
-		// Compiles only when ImageExtension and the internal table agree in both directions: the getter's declared return
+		// Compiles only when Extension and the internal table agree in both directions: the getter's declared return
 		// type checks table-within-union, this checks union-within-table.
-		const exact: [ImageExtension] extends [(typeof EXTENSIONS)[ImageFormat]] ? true : false = true;
+		const exact: [ImageFacts.Extension] extends [(typeof EXTENSIONS)[ImageFormat.ImageFormat]] ? true : false = true;
 		assert.isTrue(exact);
 	});
 
 	for (const [name, expected] of Object.entries(EXPECTED)) {
 		it(`${name}: extension is the conventional file extension for its format`, () => {
-			const result = ImageFacts.fromBytesResult(fixture(name));
+			const result = ImageFacts.decodeResult(fixture(name));
 			assert.isTrue(Result.isSuccess(result));
 			if (Result.isSuccess(result)) {
-				const extension: ImageExtension = result.success.extension;
+				const extension: ImageFacts.Extension = result.success.extension;
 				assert.strictEqual(extension, EXTENSION[expected.format]);
 			}
 		});
 	}
 
 	it("extension is a getter, not a field: absent from the encoded form, present again after decode", () => {
-		const result = ImageFacts.fromBytesResult(fixture("baseline.jpg"));
+		const result = ImageFacts.decodeResult(fixture("baseline.jpg"));
 		assert.isTrue(Result.isSuccess(result));
 		if (Result.isSuccess(result)) {
-			const encoded = Schema.encodeUnknownSync(ImageFacts)(result.success);
+			const encoded = Schema.encodeUnknownSync(ImageFacts.ImageFacts)(result.success);
 			assert.deepStrictEqual<unknown>(encoded, { format: "jpeg", mimeType: "image/jpeg", width: 5, height: 3 });
 			assert.isFalse(Object.hasOwn(encoded as object, "extension"));
-			const decoded = Schema.decodeUnknownSync(ImageFacts)(encoded);
+			const decoded = Schema.decodeUnknownSync(ImageFacts.ImageFacts)(encoded);
 			assert.strictEqual(decoded.extension, "jpg");
 			assert.strictEqual(
-				ImageFacts.make({ format: "avif", mimeType: "image/avif", width: 1, height: 1 }).extension,
+				ImageFacts.ImageFacts.make({ format: "avif", mimeType: "image/avif", width: 1, height: 1 }).extension,
 				"avif",
 			);
 		}
 	});
 
 	it("mimeType is one of the five media types: decode rejects any other string", () => {
-		const decode = Schema.decodeUnknownResult(ImageFacts);
+		const decode = Schema.decodeUnknownResult(ImageFacts.ImageFacts);
 		assert.isTrue(Result.isSuccess(decode({ format: "png", mimeType: "image/png", width: 1, height: 1 })));
 		assert.isTrue(Result.isFailure(decode({ format: "png", mimeType: "image/svg+xml", width: 1, height: 1 })));
 	});
@@ -116,12 +116,12 @@ describe("ImageFacts", () => {
 		const backing = new Uint8Array(png.length + 7);
 		backing.set([1, 2, 3, 4, 5, 6, 7]);
 		backing.set(png, 7);
-		const result = ImageFacts.fromBytesResult(backing.subarray(7));
+		const result = ImageFacts.decodeResult(backing.subarray(7));
 		assert.isTrue(Result.isSuccess(result) && result.success.width === 3 && result.success.height === 2);
 	});
 
 	it("unknown bytes are unrecognized with no format", () => {
-		const result = ImageFacts.fromBytesResult(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"));
+		const result = ImageFacts.decodeResult(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"));
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isFailure(result)) {
 			assert.strictEqual(result.failure.reason, "unrecognized");
@@ -130,7 +130,7 @@ describe("ImageFacts", () => {
 	});
 
 	it("a matched signature carries its format on the error, and the message names it", () => {
-		const result = ImageFacts.fromBytesResult(fixture("png.png").subarray(0, 12));
+		const result = ImageFacts.decodeResult(fixture("png.png").subarray(0, 12));
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isFailure(result)) {
 			assert.strictEqual(result.failure.format, "png");
@@ -140,8 +140,8 @@ describe("ImageFacts", () => {
 
 	it.effect("the Effect form fails on the typed channel", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(ImageFacts.fromBytes(new Uint8Array([0, 1, 2])));
-			assert.instanceOf(error, ImageParseError);
+			const error = yield* Effect.flip(ImageFacts.decode(new Uint8Array([0, 1, 2])));
+			assert.instanceOf(error, ImageFacts.ImageParseError);
 			assert.strictEqual(error.reason, "unrecognized");
 		}),
 	);
@@ -150,7 +150,7 @@ describe("ImageFacts", () => {
 		"never throws on arbitrary bytes",
 		[Schema.Uint8Array],
 		([bytes]) => {
-			ImageFacts.fromBytesResult(bytes);
+			ImageFacts.decodeResult(bytes);
 		},
 		{ arbitrary: { size: 256 } },
 	);
@@ -170,7 +170,7 @@ describe("ImageFacts", () => {
 			const bytes = new Uint8Array(signature.length + tail.length);
 			bytes.set(signature);
 			bytes.set(tail, signature.length);
-			ImageFacts.fromBytesResult(bytes);
+			ImageFacts.decodeResult(bytes);
 		},
 		{ arbitrary: { size: 256 } },
 	);

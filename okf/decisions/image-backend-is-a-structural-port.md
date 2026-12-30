@@ -1,14 +1,14 @@
 ---
 type: Decision
 title: The image cache backend is a structural port, not a store dependency
-description: ImageBackend is a two-method port that the store package's Cache satisfies structurally through ImageBackend.layerFrom, so images never imports store.
+description: ImageBackend is a two-method port that the store package's Cache satisfies structurally through ImageBackend.layerFromService, so images never imports store.
 status: stable
 tags:
   - architecture
   - deps
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T22:27:14Z
+  at: 2026-12-30T23:10:27Z
 verified:
   - by: human:spencer
     at: 2026-10-09T17:05:47Z
@@ -16,7 +16,7 @@ verified:
     at: 2026-10-23T01:00:25Z
 x-okfit-integrity:
   generated:
-    body: a95c62b7ed66b291
+    body: 1fd3323b25bcc131
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -31,11 +31,11 @@ x-okfit-integrity:
 
 ## Decision
 
-The backend is a port the package defines itself: `ImageBackend`, a service with `get(key)` and `set({ key, value, contentType?, tags? })`. `ImageBackend.layerDirectory` is the in-package implementation over `FileSystem` and `Path`. `ImageBackend.layerFrom` adapts any service whose shape structurally provides those two methods, with any error type, wrapping each failure as `ImageBackendError`; store's `SqlCache` satisfies it, so an application wires it with `ImageBackend.layerFrom(SqlCache.SqlCache)`. The images package never imports store.
+The backend is a port the package defines itself: `ImageBackend`, a service with `get(key)` and `set({ key, value, contentType?, tags? })`. `ImageBackend.layerDirectory` is the in-package implementation over `FileSystem` and `Path`. `ImageBackend.layerFromService` adapts any service whose shape structurally provides those two methods, with any error type, wrapping each failure as `ImageBackendError`; store's `SqlCache` satisfies it, so an application wires it with `ImageBackend.layerFromService(SqlCache.SqlCache)`. The images package never imports store.
 
 ## Alternatives rejected
 
-- **Store as a devDependency used in the public types.** A published `.d.ts` that names a store type hands a consumer without store unresolved types. Store is a devDependency only to power a contract test that asserts its `SqlCache.Shape` is accepted by `layerFrom`, so a drift in store's shape turns the build red.
+- **Store as a devDependency used in the public types.** A published `.d.ts` that names a store type hands a consumer without store unresolved types. Store is a devDependency only to power a contract test that asserts its `SqlCache.Shape` is accepted by `layerFromService`, so a drift in store's shape turns the build red.
 - **A direct store dependency.** It makes images integrated tier and the tier propagates to every kit dependent under R2, for a capability (a persistent byte cache) that a directory backend already covers for the first consumers.
 - **Core `effect/persistence` `PersistedCache`.** It stores the lookup `Exit` as serialised JSON, failures included, which breaks the rule that a generated failure is never stored, and every image would have to be encoded into that JSON as text.
 - **Core `effect/persistence` `KeyValueStore`.** Its filesystem layer writes with a plain `writeFile` or `writeFileString` in `set`, never through a temp file and rename. `ImageCache` re-checks only the header on a hit, so a torn write whose header survived would be served as a hit; the in-package temp-and-rename write in `layerDirectory` is load-bearing. The interface also carries no tags, so Tags therefore have nowhere to go.
@@ -44,4 +44,4 @@ A possible follow-on, not built: an `ImageBackend.layerFromKeyValueStore` adapte
 
 ## Consequences
 
-Consumers pick their storage: the directory backend for a build step, store through one line of wiring for TTL and eviction. Cache eviction and TTL stay out of the directory backend because store provides them through `layerFrom`.
+Consumers pick their storage: the directory backend for a build step, store through one line of wiring for TTL and eviction. Cache eviction and TTL stay out of the directory backend because store provides them through `layerFromService`.

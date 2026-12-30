@@ -535,5 +535,29 @@
 		},
 		"rolldown": 2500,
 		"esbuild": 2000
+	},
+	{
+		"package": "@effected/images",
+		"entry": ".",
+		"member": "ImageFacts.decode",
+		"marker": "effected.images.ImageFacts.fromBytes",
+		"absent": {
+			"rolldown": ["effected.images.ImageCacheKey.fromParams", "effected.images.ImageCache.getOrGenerate"],
+			"esbuild": ["effected.images.ImageCacheKey.fromParams", "effected.images.ImageCache.getOrGenerate"]
+		},
+		"rolldown": 7500,
+		"esbuild": 7500
+	},
+	{
+		"package": "@effected/images",
+		"entry": "./ImageFacts",
+		"member": "decode",
+		"marker": "effected.images.ImageFacts.fromBytes",
+		"absent": {
+			"rolldown": ["effected.images.ImageCacheKey.fromParams", "effected.images.ImageCache.getOrGenerate"],
+			"esbuild": ["effected.images.ImageCacheKey.fromParams", "effected.images.ImageCache.getOrGenerate"]
+		},
+		"rolldown": 7500,
+		"esbuild": 7500
 	}
 ]

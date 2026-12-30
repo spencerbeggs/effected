@@ -3,7 +3,9 @@ import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { MetricSnapshot } from "@effected/testing";
 import { Effect, Layer, Path, Schema } from "effect";
-import { ImageBackend, ImageCache, ImageCacheKey } from "../src/cache.js";
+import * as ImageBackend from "../src/ImageBackend.js";
+import * as ImageCache from "../src/ImageCache.js";
+import * as ImageCacheKey from "../src/ImageCacheKey.js";
 import { fixture } from "./helpers.js";
 
 /**
@@ -33,7 +35,7 @@ describe("ImageCache lookup metrics", () => {
 	it.effect("counts a generated image as a miss and its replay as a hit", () =>
 		isolated(
 			Effect.gen(function* () {
-				const cache = yield* ImageCache;
+				const cache = yield* ImageCache.ImageCache;
 				const key = yield* keyFor("a");
 				yield* cache.getOrGenerate(key, () => Effect.succeed(PNG));
 				assert.deepStrictEqual(yield* series("effected.images.cache.lookups"), [lookups(false, 1)]);
@@ -56,7 +58,7 @@ describe("ImageCache lookup metrics", () => {
 	it.effect("counts a stored image outside accept as a miss", () =>
 		isolated(
 			Effect.gen(function* () {
-				const cache = yield* ImageCache;
+				const cache = yield* ImageCache.ImageCache;
 				const key = yield* keyFor("b");
 				yield* cache.getOrGenerate(key, () => Effect.succeed(PNG));
 				yield* cache.getOrGenerate(key, () => Effect.succeed(PNG), { accept: ["gif"] }).pipe(Effect.ignore);

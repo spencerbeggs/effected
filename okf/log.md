@@ -48,6 +48,9 @@
 * Updated A public name must not collide with an effect root export
 * Updated The image cache backend is a structural port, not a store dependency
 * Updated effected
+* Updated @effected/images
+* Updated @effected/jwt
+* Updated A package that names its own root types once showed one warning or none, until the bundler resolved the self-reference to declarations
 
 ## 2026-12-29
 

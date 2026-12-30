@@ -1,7 +1,7 @@
 // Ported from savvy-web/systems packages/bundler/__test__/og.test.ts on 2026-11-06
 
 import { assert, describe, it } from "@effect/vitest";
-import { ImageFacts } from "@effected/images";
+import * as ImageFacts from "@effected/images/ImageFacts";
 import { Result } from "effect";
 import { vi } from "vitest";
 
@@ -12,7 +12,7 @@ describe("ogImage.satori", () => {
 		const { ogImage } = await import("../../src/meta/og-satori.js");
 		const bytes = await ogImage.satori()(info);
 		assert.instanceOf(bytes, Uint8Array);
-		assert.containSubset(Result.getOrThrow(ImageFacts.fromBytesResult(bytes)), {
+		assert.containSubset(Result.getOrThrow(ImageFacts.decodeResult(bytes)), {
 			format: "png",
 			width: 1200,
 			height: 630,

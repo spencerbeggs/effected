@@ -4,18 +4,22 @@ import * as SqlCache from "@effected/store/SqlCache";
 import { TestSqlCache } from "@effected/store/testing";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import { ImageBackend, ImageBackendError, ImageCache, ImageCacheKey } from "../src/cache.js";
+import * as ImageBackend from "../src/ImageBackend.js";
+import * as ImageCache from "../src/ImageCache.js";
+import * as ImageCacheKey from "../src/ImageCacheKey.js";
 import { counting, fixture } from "./helpers.js";
 
 const KEY = "b".repeat(64);
 const PNG = fixture("png.png");
 
-// The compile-time contract: this line compiles only while store's SqlCache.Shape satisfies ImageBackendSource.
-export const storeBacked = ImageBackend.layerFrom(SqlCache.SqlCache).pipe(Layer.provide(TestSqlCache.layerMemory()));
+// The compile-time contract: this line compiles only while store's SqlCache.Shape satisfies ImageBackend.Source.
+export const storeBacked = ImageBackend.layerFromService(SqlCache.SqlCache).pipe(
+	Layer.provide(TestSqlCache.layerMemory()),
+);
 
 const getFailure = new SqlCache.CacheError({ operation: "get", cause: new Error("disk gone") });
 const setFailure = new SqlCache.CacheError({ operation: "set", cause: new Error("disk full") });
-const failing = ImageBackend.layerFrom(SqlCache.SqlCache).pipe(
+const failing = ImageBackend.layerFromService(SqlCache.SqlCache).pipe(
 	Layer.provide(
 		Layer.succeed(SqlCache.SqlCache, {
 			get: () => Effect.fail(getFailure),
@@ -24,10 +28,10 @@ const failing = ImageBackend.layerFrom(SqlCache.SqlCache).pipe(
 	),
 );
 
-describe("ImageBackend.layerFrom(SqlCache) - the store contract", () => {
+describe("ImageBackend.layerFromService(SqlCache): the store contract", () => {
 	it.effect("round-trips through a real SqlCache, recording the tag", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			yield* images.set({ key: KEY, value: PNG, contentType: "image/png", tags: ["og"] });
 			const stored = yield* images.get(KEY);
 			assert.isTrue(Option.isSome(stored));
@@ -37,14 +41,16 @@ describe("ImageBackend.layerFrom(SqlCache) - the store contract", () => {
 			const cache = yield* SqlCache.SqlCache;
 			const entry = yield* cache.get(KEY);
 			assert.isTrue(Option.isSome(entry) && entry.value.tags.includes("og"));
-		}).pipe(Effect.provide(Layer.provideMerge(ImageBackend.layerFrom(SqlCache.SqlCache), TestSqlCache.layerMemory()))),
+		}).pipe(
+			Effect.provide(Layer.provideMerge(ImageBackend.layerFromService(SqlCache.SqlCache), TestSqlCache.layerMemory())),
+		),
 	);
 
 	it.effect("wraps a get failure as ImageBackendError, preserving the cause instance and key", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			const error = yield* Effect.flip(images.get(KEY));
-			assert.instanceOf(error, ImageBackendError);
+			assert.instanceOf(error, ImageBackend.ImageBackendError);
 			assert.strictEqual(error.operation, "get");
 			assert.strictEqual(error.reason, "backend");
 			assert.strictEqual(error.key, KEY);
@@ -54,9 +60,9 @@ describe("ImageBackend.layerFrom(SqlCache) - the store contract", () => {
 
 	it.effect("wraps a set failure as ImageBackendError, preserving the cause instance and key", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			const error = yield* Effect.flip(images.set({ key: KEY, value: PNG, contentType: "image/png" }));
-			assert.instanceOf(error, ImageBackendError);
+			assert.instanceOf(error, ImageBackend.ImageBackendError);
 			assert.strictEqual(error.operation, "set");
 			assert.strictEqual(error.reason, "backend");
 			assert.strictEqual(error.key, KEY);
@@ -67,14 +73,14 @@ describe("ImageBackend.layerFrom(SqlCache) - the store contract", () => {
 
 describe("ImageCache over store's SqlCache", () => {
 	const layer = ImageCache.layer.pipe(
-		Layer.provide(ImageBackend.layerFrom(SqlCache.SqlCache)),
+		Layer.provide(ImageBackend.layerFromService(SqlCache.SqlCache)),
 		Layer.provide(TestSqlCache.layerMemory({ defaultTtl: Duration.minutes(5) })),
 		Layer.merge(NodeCrypto.layerDigest),
 	);
 
 	it.effect("hits within the TTL and regenerates after it expires", () =>
 		Effect.gen(function* () {
-			const cache = yield* ImageCache;
+			const cache = yield* ImageCache.ImageCache;
 			const key = yield* ImageCacheKey.fromParams(
 				Schema.Struct({ name: Schema.String }),
 				{ name: "pkg" },

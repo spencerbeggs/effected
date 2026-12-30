@@ -26,10 +26,10 @@ sources:
     title: "The kit's build defaults: declarations = modules"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-30T23:10:27Z
 x-okfit-integrity:
   generated:
-    body: 23190e35feec5d5a
+    body: b79227a5cb579e30
 ---
 
 # `@effected/jwt`
@@ -104,7 +104,7 @@ an answer counts in `effected.jwt.verify.outcomes`, tagged by a closed
 
 `./testing` exports `TestIssuer`: a generated key pair with a signer, and an in-memory `HttpClient` serving the issuer's discovery document and JWKS, so a consumer test verifies through the real `JwksResolver` with no network. `TestIssuer.rotate` adds a key under a new `kid`, served alongside the earlier ones; the resolver's refetch interval still applies, so a test under `TestClock` advances it before verifying with the new key. The issuer must be `https:` or a localhost `http:` URL, because the resolver refuses any other.
 
-`src/TestIssuer.ts` names root types through a type-only `import type * as Root from "@effected/jwt"` self-reference and imports runtime values relatively, the [`@effected/images`](images.md) pattern. The build emits one module per source file, JavaScript and declarations alike, so `TestIssuer` uses the root's own classes rather than copies: the emitted `TestIssuer.d.ts` imports `./JwksResolver.js`.[^declarations] The package has no `effected.toml`, since [per-module declarations](../decisions/per-module-declarations-are-the-kit-default.md) are the kit default.
+`src/TestIssuer.ts` names root types through a type-only `import type * as Root from "@effected/jwt"` self-reference and imports runtime values relatively. The build emits one module per source file, JavaScript and declarations alike, so `TestIssuer` uses the root's own classes rather than copies: the emitted `TestIssuer.d.ts` imports `./JwksResolver.js`.[^declarations] The package has no `effected.toml`, since [per-module declarations](../decisions/per-module-declarations-are-the-kit-default.md) are the kit default.
 
 A clean build reports zero warnings. `issues.json`'s `suppressed` bucket lists the root types that `testing.d.ts` names and does not export (`JwksResolver`, `JwtError` and the types they reach). The build records those itself, with no suppression rule, because the root exports each one. A type that no entry exports still fails under CI. Whether a second entrypoint is warranted follows [the measured-cost rule](../decisions/second-published-entrypoint.md).
 
