@@ -114,6 +114,17 @@ describe("a nested flow collection with a comment", () => {
 		}
 	});
 
+	it("keeps its value where an entry with an empty key follows", () => {
+		for (const nested of ["[1, # note\n  2]", "{b: 1, # note\n  c: 2}", "[[1 # note\n  ]]"]) {
+			for (const text of [`x: {a: ${nested}, : 3}\n`, `{a: ${nested}, : 3, d: 4}\n`, `- {? a : ${nested}, : 3}\n`]) {
+				const written = YamlFormat.formatToString(text);
+				assert.deepStrictEqual(read(written), read(text), written);
+				assert.strictEqual(written.split("# note").length, 2, written);
+				assert.strictEqual(YamlFormat.formatToString(written), written);
+			}
+		}
+	});
+
 	it("keeps a comment behind its closing bracket, and writes it once", () => {
 		const text = "x: [[1, # one\n  2], # two\n  3]\n";
 		const written = YamlFormat.formatToString(text);

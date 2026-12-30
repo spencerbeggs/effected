@@ -196,7 +196,8 @@ function trimDisownedTrailingComments(
 }
 
 export interface SemanticItem {
-	kind: "key" | "value-sep" | "node" | "comment";
+	/** `separator` is the comma of a flow collection: nothing pairs across it. */
+	kind: "key" | "value-sep" | "separator" | "node" | "comment";
 	node?: YamlNode;
 	comment?: string;
 	offset?: number;

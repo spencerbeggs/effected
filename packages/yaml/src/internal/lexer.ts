@@ -1252,7 +1252,7 @@ export function createScanner(source: string): YamlScanner {
 		}
 
 		// Explicit map key
-		if (ch === "?" && (isWhitespace(peek(1)) || isNewline(peek(1)) || peek(1) === "")) {
+		if (ch === "?" && (isPlainScalarBreak(peek(1)) || isWhitespace(peek(1)))) {
 			lockLineIndent();
 			const indent = lineIndent;
 			const start = pos;

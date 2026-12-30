@@ -126,3 +126,24 @@ describe("the comma of a flow mapping", () => {
 		]);
 	});
 });
+
+describe("an entry of a flow mapping with an empty key or value", () => {
+	it("is bounded by its commas, not by its lines", () => {
+		reads([
+			["{a:\n 1, : 3}", { a: 1, "": 3 }],
+			["{a:\n 1,\n : 3}", { a: 1, "": 3 }],
+			["{a:\n 1\n , : 3}", { a: 1, "": 3 }],
+			["{a:\n [1], : 3}", { a: [1], "": 3 }],
+			["{a: 1, : 3}", { a: 1, "": 3 }],
+			["{? a :\n 1, : 3}", { a: 1, "": 3 }],
+			["{a:\n , : 3}", { a: null, "": 3 }],
+			["{ : \n b, c: 2}", { "": "b", c: 2 }],
+			["{a, : 1}", { a: null, "": 1 }],
+			["{? , b}", { "": null, b: null }],
+			["{?, b: 1}", { "": null, b: 1 }],
+			["{?}", { "": null }],
+			['{"a"\n: 1}', { a: 1 }],
+		]);
+		refused(["{ : \n 1, : 2}", "{a:\n b: 1}", "{ : 1, : 2}"]);
+	});
+});

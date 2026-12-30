@@ -280,6 +280,7 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 					items.push({ kind: "node", node: makeEmptyScalar(pendingMeta, child.offset, state) });
 					pendingMeta = {};
 				}
+				items.push({ kind: "separator", offset: child.offset });
 				continue;
 			}
 			if (child.source === ":") {
