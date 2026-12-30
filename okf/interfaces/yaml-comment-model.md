@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/internal/composer/comments.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T18:00:05Z
+  at: 2026-12-30T18:40:37Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:07.272Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-12-30T16:14:33Z
 x-okfit-integrity:
   generated:
-    body: 6fd63bfb10a9a96b
+    body: ebf5ad853199b6e9
   verified:
     by: human:spencer
     at: 2026-12-30T16:14:33Z
@@ -78,10 +78,15 @@ In `a: # c` the line is the key's, and so is the comment. The writer spells
 text does not change.
 
 A comment ahead of the `:` of an entry with a `?` is the `comment` of the key
-where the key needs that `?` and ends on a line with room for it: behind the
-bracket of a flow collection, and behind a quoted text of several lines. The
-writer puts it there again, with a value or without one, and never behind the
-`:`, where it would be read as the pair's. Any other key hands it on. A value
+where the key needs that `?` and has a line with room for it. Behind the
+bracket of a flow collection each such comment is the key's. A plain or a quoted
+scalar, which needs the `?` for a line break in its text or for its length,
+owns the one on the line it ends on and hands on those on the lines below it. The writer may spell such a scalar as a
+block scalar, which has room for a comment in its header and nowhere else: a
+second one, written below the text, would be read as the pair's or the value's.
+The writer puts the comment of the key with the key again, with a value or
+without one, and never behind the `:`, where it would be read as the pair's.
+Any other key hands it on. A value
 that takes one line and has no comment holds it as its `comment`, so `? a # k`
 above `: v` is written `a: v # k`, and with a comment behind the value the two
 are joined, `? a # k` above `: 1 # c`. Where the value has no such line the

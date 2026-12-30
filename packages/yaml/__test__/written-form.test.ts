@@ -632,3 +632,21 @@ describe("a blank line above a list item is kept", () => {
 		assertFormats("- |+\n  a\n\n-\n", "- |+\n  a\n\n-\n");
 	});
 });
+
+describe("the comments ahead of the colon of an entry with a key of several lines", () => {
+	const written = "? |- # k\n  a\n  b\n";
+
+	it("stay on both sides of the end of a plain or a single-quoted key", () => {
+		for (const key of ["'a\n\n  b'", "a\n\n  b"]) {
+			assertFormats(`? ${key} # k\n# l\n: v\n`, `${written}: v # l\n`);
+			assertFormats(`? ${key} # k\n# l\n:\n`, `${written}: # l\n`);
+			assertFormats(`? ${key} # k\n# l\n# m\n: - v\n`, `${written}: # l\n  # m\n  - v\n`);
+			assertFormats(`? ${key}\n# l\n: v\n`, "? |-\n  a\n  b\n: v # l\n");
+		}
+	});
+
+	it("stay on both sides of the end of a double-quoted key", () => {
+		assertFormats('? "a\\nb" # k\n# l\n: v\n', '? "a\\nb" # k\n: v # l\n');
+		assertFormats('? "a\\nb" # k\n# l\n:\n', '? "a\\nb" # k\n: # l\n');
+	});
+});

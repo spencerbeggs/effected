@@ -757,24 +757,23 @@ export function buildPairs(
 			if (keyNode) noteContentColumn(opensAt);
 			const pendingFields = takePendingFields(opensAt);
 			// Comments between key and value-sep (e.g., ? key # comment\n: value)
-			// attach to the pair's trailing comment. The ones behind a key with a
-			// line for them are its own.
+			// attach to the pair's trailing comment, but for the key's own.
+			let ofKey: string | undefined;
 			let pairTrailing: string | undefined;
 			let afterComments = i;
 			while (items[afterComments]?.kind === "comment") afterComments++;
+			const keyEnd = keyNode ? contentEnd(text, keyNode) : opensAt;
 			const hasValue = items[afterComments]?.kind === "value-sep";
 			while (i < items.length && items[i]?.kind === "comment") {
 				// With no `:` below, only a comment on the line that the key ends on is the entry's.
-				if (!hasValue && !sameLineSpan(text, keyNode ? contentEnd(text, keyNode) : opensAt, items[i]?.offset ?? -1))
-					break;
-				const c = items[i]?.comment;
-				if (c !== undefined) pairTrailing = joinComments(pairTrailing, c);
+				if (!hasValue && !sameLineSpan(text, keyEnd, items[i]?.offset ?? -1)) break;
+				const { comment, offset = -1 } = items[i] as SemanticItem;
+				if (keyNode !== undefined && ownsComment(keyNode, sameLineSpan(text, keyEnd, offset)))
+					ofKey = joinOptional(ofKey, comment);
+				else pairTrailing = joinOptional(pairTrailing, comment);
 				i++;
 			}
-			if (keyNode !== undefined && pairTrailing !== undefined && ownsCommentBehind(keyNode)) {
-				keyNode = withCommentBehind(keyNode, pairTrailing);
-				pairTrailing = undefined;
-			}
+			if (keyNode !== undefined && ofKey !== undefined) keyNode = withCommentBehind(keyNode, ofKey);
 			const keyOrNull = (): YamlNode =>
 				keyNode ?? new YamlScalar({ value: null, style: "plain" as ScalarStyle, offset: 0, length: 0 });
 			// Look for value-sep
@@ -908,14 +907,15 @@ function keyIsSimple(keyNode: YamlNode | undefined): boolean {
 }
 
 /**
- * True for a key that needs a `?` and ends on a line with room for the comment
- * behind it: a flow collection, and a text of several lines that is quoted. A
- * block collection has no such line, and that of a block scalar is its header.
+ * True where a comment ahead of the `:` is the own one of a key that needs a
+ * `?`. Behind the bracket of a flow collection each one is. A plain or a quoted
+ * text owns the one on the line it ends on (`isOnLastLine`) and no more: it may
+ * be written as a block scalar, which has room for a comment on the line of its
+ * header only. A block scalar ends in its text, and a block collection owns
+ * none.
  */
-const ownsCommentBehind = (key: YamlNode): boolean =>
-	key instanceof YamlScalar
-		? !keyIsSimple(key) && key.style !== "block-literal" && key.style !== "block-folded"
-		: !(key instanceof YamlAlias) && key.style === "flow";
+const ownsComment = (key: YamlNode, isOnLastLine: boolean): boolean =>
+	key instanceof YamlScalar ? !keyIsSimple(key) && isOnLastLine : !(key instanceof YamlAlias) && key.style === "flow";
 
 /** True for a node that holds nothing, no anchor or tag either: what an entry with no value may have for one. */
 const isEmptyNode = (node: YamlNode): boolean =>
