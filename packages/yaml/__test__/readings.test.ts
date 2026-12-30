@@ -239,6 +239,33 @@ describe("a quoted key of several lines behind a question mark", () => {
 	});
 });
 
+describe("a comma in a flow collection", () => {
+	it("has an entry in front of it", () => {
+		refused([
+			"{,}\n",
+			"{ , a}\n",
+			"{a,,b}\n",
+			"{a: 1,,b: 2}\n",
+			"{a,\n # c\n, b}\n",
+			"{? , ,}\n",
+			"[,]\n",
+			"[a,,b]\n",
+			"[a, # c\n, b]\n",
+			"[{,}]\n",
+		]);
+		reads([
+			["{a,}\n", { a: null }],
+			["{}\n", {}],
+			["{: ,}\n", { "": null }],
+			["{? ,}\n", { "": null }],
+			["{&x ,}\n", { "": null }],
+			["{a: , b}\n", { a: null, b: null }],
+			["[: ,]\n", [{ "": null }]],
+			["[!!str , a,]\n", ["", "a"]],
+		]);
+	});
+});
+
 describe("an explicit key of several lines", () => {
 	it("goes on only on lines deeper than its question mark", () => {
 		refused([

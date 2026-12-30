@@ -44,12 +44,14 @@ const FLOW_CONTENT: ReadonlySet<CstNode["type"]> = new Set([
  * one node, or a key, one `:` and one node: a second node (`[a, "b" c]`) or a
  * `:` behind the value (`{a: x` and ` b: 1}`) means that a comma is missing.
  * The lines of one plain scalar are separate children here, and one node.
+ * A comma ends an entry, so one with nothing in front of it is refused too.
  * A document marker ends the document, so a collection cannot hold one.
  */
 function validateFlowSeparators(children: readonly CstNode[], state: ComposerState): void {
 	let afterNode = false; // a node since the last `,` or `:`
 	let afterColon = false; // a `:` since the last `,`
 	let afterPlain = false; // a plain scalar that the next line can go on with
+	let hasEntry = false; // an indicator, a property or a node since the last `,`
 
 	const missingComma = (child: CstNode): void => {
 		state.errors.push({
@@ -75,6 +77,15 @@ function validateFlowSeparators(children: readonly CstNode[], state: ComposerSta
 			}
 			// The parser ends a collection at its own closing bracket, so the other one closes nothing.
 			if (child.source === strayCloser) refuseStrayCloser(child, state);
+			if (child.source === "," && !hasEntry) {
+				state.errors.push({
+					code: "MalformedFlowCollection",
+					message: "Empty entry in a flow collection",
+					offset: child.offset,
+					length: child.length,
+				});
+			}
+			hasEntry = child.source === ":" || child.source === "?";
 			if (child.source === ":") {
 				if (afterNode && afterColon) missingComma(child);
 				afterColon = true;
@@ -90,6 +101,7 @@ function validateFlowSeparators(children: readonly CstNode[], state: ComposerSta
 		const isProperty = child.type === "anchor" || child.type === "tag";
 		if ((isProperty || FLOW_CONTENT.has(child.type)) && !(isPlain && afterPlain)) {
 			if (afterNode) missingComma(child);
+			hasEntry = true;
 			// An anchor or a tag belongs to a node still to come.
 			afterNode = !isProperty;
 		}
@@ -390,10 +402,6 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 // Compose flow seq
 // ---------------------------------------------------------------------------
 
-/** Whether `child` makes an entry: a node, a property or an indicator, not white space or a comment. */
-const isEntryContent = (child: CstNode): boolean =>
-	child.type !== "newline" && child.type !== "comment" && (child.type !== "whitespace" || child.source.trim() !== "");
-
 export function composeFlowSeq(
 	cst: CstNode,
 	state: ComposerState,
@@ -439,31 +447,14 @@ function composeFlowSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta
 	const segments: CstNode[][] = [];
 	let current: CstNode[] = [];
 
-	let seenContent = false;
-	let lastWasComma = false;
-
 	for (const child of children) {
 		// Skip brackets
 		if (child.type === "whitespace" && (child.source === "[" || child.source === "]")) continue;
 		// Split on commas
 		if (child.type === "whitespace" && child.source === ",") {
-			// Detect leading comma or consecutive commas (empty flow entry)
-			if (!current.some(isEntryContent) && (lastWasComma || !seenContent)) {
-				state.errors.push({
-					code: "MalformedFlowCollection",
-					message: "Empty entry in flow sequence",
-					offset: child.offset,
-					length: 1,
-				});
-			}
 			if (current.length > 0) segments.push(current);
 			current = [];
-			lastWasComma = true;
 			continue;
-		}
-		if (isEntryContent(child)) {
-			seenContent = true;
-			lastWasComma = false;
 		}
 		current.push(child);
 	}
