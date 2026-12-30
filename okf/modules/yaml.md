@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:56:52Z
+  at: 2026-12-30T10:26:15Z
 x-okfit-integrity:
   generated:
-    body: e7571ba7c6161c92
+    body: a046d8f3bd72ef05
 ---
 
 # @effected/yaml
@@ -295,9 +295,8 @@ multi-document parse builds an independent anchor map per document. And
 `decodeTo` destination, because `Schema.decodeTo(Class)` expects the
 transformation to produce the class's *encoded* struct rather than instances.
 
-`YamlEdit.applyAll` applies in reverse-offset order — byte-minimal,
-comment- and whitespace-preserving, the library's real differentiator — and
-rejects overlapping edits as a defect. It is a programmer-error guard on
+`YamlEdit.applyAll` leaves every byte outside of the edits as it is, comments
+and whitespace included, the library's real differentiator, and rejects overlapping edits as a defect. It is a programmer-error guard on
 hand-constructed arrays; `YamlFormat` never emits overlapping edits. All
 four format siblings across the kit share this posture.
 

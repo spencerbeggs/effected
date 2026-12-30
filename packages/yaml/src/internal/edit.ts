@@ -1,8 +1,8 @@
 // The non-mutating text-edit vocabulary shared by the formatter and modifier:
 // YamlEdit, Range, Path and Segment.
 //
-// Edits describe replacements as `offset`/`length`/`content`; applying them in
-// reverse-offset order is byte-minimal and preserves comments and whitespace —
+// Edits describe replacements as `offset`/`length`/`content`. Applying them
+// leaves every byte outside of them as it is, comments and whitespace included —
 // the core value proposition over `yaml` round-trips.
 //
 // `YamlEdit`, `YamlEdit.Range`, `YamlEdit.Path`, `YamlEdit.Segment` and

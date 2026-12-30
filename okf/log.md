@@ -4,6 +4,7 @@
 
 * Updated @effected/yaml comment model
 * Updated @effected/yaml lint system
+* Updated @effected/yaml
 
 ## 2026-12-29
 

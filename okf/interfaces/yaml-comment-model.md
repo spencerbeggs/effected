@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/internal/composer/comments.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T08:41:16Z
+  at: 2026-12-30T10:26:15Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:07.272Z
@@ -18,7 +18,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 167cc1dfc195e262
+    body: 57f38e749863a7c2
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -55,7 +55,10 @@ closing bracket of a flow collection that spans two or more lines. Its
 `comment` is the run above that bracket, inside, and one field for both
 places loses which of them a comment stood at — the writer then moved the
 one behind the bracket inside. A flow collection on one line has no inner
-run, so the comment behind it stays its `comment`.
+run, so the comment behind it stays its `comment`. On a collection that is
+the key of an entry with a `?`, the field also holds the comment behind the
+`:`, with the value on the lines below. On any other collection in block
+style, which only a caller builds, it is written below the last entry.
 
 **Two node slots per entry rather than one pair slot is the whole point.** A
 key-line comment and a value's trailing comment become different fields on
@@ -80,12 +83,18 @@ lines inside a run embed as extra `\n`s. Own-line comments after a
 collection's last entry become the collection's `comment` when at or beyond
 its content column and escape to the enclosing scope — through multiple
 levels — when shallower, which is what makes a terminal comment land on the
-construct a reader would say it belongs to.
+construct a reader would say it belongs to. From the first shallower one on
+every comment of the run escapes, whatever its column, and one behind a
+comma stays below those above the comma: the comments of a text keep their
+order.
 
 The document header is marker-aware. A header block *ahead* of a `---`
 marker is the document's `commentBefore`; a header *after* the marker leads
 the ROOT NODE; a header with no marker at all forward-attributes to the
-first entry's key exactly like any other own-line comment. A root **block**
+first entry's key exactly like any other own-line comment. With `sortKeys`
+the header of a marker-less document is only its first comment block, and
+only where a blank line divides that from the first entry; it stays at the
+top, and a comment directly above the first key moves with the key. A root **block**
 collection's terminal comment run escapes to the document — the document is
 that collection's enclosing scope, so the escape rule above keeps applying
 at the top — while a root **flow** collection's does not, because it sits
@@ -147,7 +156,9 @@ structure rather than trivia. The visitor's `Comment` event carries
 pair-level events, which leaves the stream a consumer sees unchanged because
 the key and value walks run at the pair's own path. `YamlFormat.modify`
 replaces a value node outright, so the replacement starts comment-free while
-the entry's key keeps its own.
+the entry's key keeps its own. What is written about the place stays: the
+comment and the blank line above a list item, and the comment of an empty
+value.
 
 Capture and emission are paired code, and a schema change leaves one half
 behind. Giving `YamlAlias` the comment triple makes capture work while the

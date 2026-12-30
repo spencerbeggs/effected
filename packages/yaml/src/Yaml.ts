@@ -236,8 +236,8 @@ export interface BoundCodec<T, RD = never, RE = never> {
  * fails through {@link Yaml.YamlParseError} with an `AliasCountExceeded`
  * diagnostic, never as an unhandled defect. An alias inside the collection it
  * names, whose expansion would have no end, fails with an `UndefinedAlias`
- * diagnostic, since the anchor names the collection once that is complete, or
- * with `AliasCountExceeded` where a node above it has the same anchor.
+ * diagnostic, or with `AliasCountExceeded` where a node above it has the same
+ * anchor. YAML allows such a cycle; refusing it is a rule of this package.
  *
  * A JavaScript object has string keys only, so a mapping or a sequence used
  * as a key (`{a: 1}: 2`), or an alias of one, fails with a `CollectionKey`

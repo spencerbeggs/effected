@@ -19,6 +19,6 @@ detect: ["(from|import\\()[[:space:]]*[\"']@effected/(yaml|config-file/yaml|mark
 exclude: ["*.md"]
 ---
 
-- With `- &x` above an indented `: *x`, the anchor names the mapping and not its empty key, as it does above `a: *x`. The alias stands inside what it names, so `Yaml.parse` and `YamlDocument.parse` fail with `UndefinedAlias`. They read the text as `[{ "": null }]`.
+- With `- &x` above an indented `: *x`, the anchor names the mapping and not its empty key, as it does above `a: *x`. The alias stands inside what it names. YAML allows such a cycle; `Yaml.parse` and `YamlDocument.parse` refuse it by a rule of this package, with `UndefinedAlias`, as they do for `a: *x`. They read the text as `[{ "": null }]`.
 - With a value other than such an alias the text reads as before, and the anchor is on the `YamlMap` in the nodes. A later `*x` stands for the mapping, where it stood for `null`.
 - The search finds the code that reads YAML. To name the empty key alone, write the anchor on its line: `- &x : 1`.

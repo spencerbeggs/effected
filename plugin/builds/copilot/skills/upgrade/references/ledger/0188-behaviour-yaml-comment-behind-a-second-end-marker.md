@@ -20,4 +20,5 @@ exclude: ["*.md"]
 ---
 
 - `YamlFormat.format`, `YamlFormat.modify` and `YamlDocument.stringify` keep a comment that stands behind a second `...` at the end of the text, below the comments behind the first one. The parser dropped it: `a`, `...`, `...` and `# d` came back without the comment.
+- The same goes for such a comment in front of another document: `a: 1`, `...`, `# c`, `...`, `# e` and a document behind a `---` came back without `# e`.
 - The search finds the code that uses the package. Update a snapshot that holds such a comment. One that a format took out before is only in the history of the file.
