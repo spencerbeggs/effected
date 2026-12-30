@@ -1711,6 +1711,18 @@ export function stringifyValue(value: unknown, options?: StringifyOptionsInput):
 }
 
 /**
+ * The comment that stands above the bracket of a flow collection at the root, which the first entry holds. A document
+ * without its text does not tell it from a comment inside the bracket, so there the whole of it counts, if anything
+ * stands above the bracket at all.
+ */
+function headerAbove(doc: RawYamlDocument): string | undefined {
+	const { contents, headerOnEntry, hasDocumentStart } = doc;
+	if (headerOnEntry !== undefined) return headerOnEntry ?? undefined;
+	if (!(contents instanceof YamlMap) || hasDocumentStart || contents.offset === 0) return undefined;
+	return contents.items[0]?.key.commentBefore;
+}
+
+/**
  * Converts a composed YAML document AST into a YAML text string, preserving
  * the style metadata encoded in each AST node.
  *
@@ -1732,7 +1744,7 @@ export function stringifyDocument(doc: RawYamlDocument, options?: StringifyOptio
 		const tagMap = buildTagMap(doc.directives);
 		contents = normalizeNodeTags(contents, tagMap);
 	}
-	if (ctx.sortKeys && contents !== null) contents = sortedByKey(contents);
+	if (ctx.sortKeys && contents !== null) contents = sortedByKey(contents, headerAbove(doc));
 
 	if (contents === null) {
 		if (ctx.forceDefaultStyles) {

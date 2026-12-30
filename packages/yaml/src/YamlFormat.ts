@@ -238,15 +238,6 @@ function resolveRange(
 	return range === undefined ? undefined : { offset: range.offset, length: range.length };
 }
 
-/** Copy only the defined entries of `fields` — never emits an explicit `undefined` into a v4 `optionalKey` field. */
-function definedFields<T extends Record<string, unknown>>(fields: T): Partial<T> {
-	const out: Partial<T> = {};
-	for (const key of Object.keys(fields) as Array<keyof T>) {
-		if (fields[key] !== undefined) out[key] = fields[key];
-	}
-	return out;
-}
-
 // ── format: opt-in re-quoting ────────────────────────────────────────
 
 /**
@@ -298,17 +289,9 @@ function requoteDocument(doc: RawYamlDocument, text: string, options: FormatOpti
 
 /** Rebuild a composed document for re-emission, stripping comments when asked. */
 function toOutputDocument(doc: RawYamlDocument, preserveComments: boolean): RawYamlDocument {
-	const contents = !preserveComments && doc.contents !== null ? stripNodeComments(doc.contents) : doc.contents;
-	return {
-		contents,
-		errors: doc.errors,
-		warnings: doc.warnings,
-		directives: doc.directives,
-		...(preserveComments ? definedFields({ commentBefore: doc.commentBefore, comment: doc.comment }) : {}),
-		hasDocumentStart: doc.hasDocumentStart,
-		hasDocumentEnd: doc.hasDocumentEnd,
-		hasDocumentStartTab: doc.hasDocumentStartTab,
-	};
+	if (preserveComments) return doc;
+	const { commentBefore: _before, comment: _behind, ...others } = doc;
+	return { ...others, contents: doc.contents === null ? null : stripNodeComments(doc.contents) };
 }
 
 /**

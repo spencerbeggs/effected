@@ -24,6 +24,12 @@ export interface RawYamlDocument {
 	 * instead — see `attachHeaderToFirstEntry` in composer/document.ts.
 	 */
 	readonly commentBefore?: string;
+	/**
+	 * The part of the comment on the first entry that stands above the content,
+	 * or `null` when no part does: a comment inside the bracket of a flow
+	 * collection is on the same node. `undefined` when the text is not at hand.
+	 */
+	readonly headerOnEntry?: string | null;
 	/** Trailing document comment: own-line comments after the content (or after `...`). */
 	readonly comment?: string;
 	readonly hasDocumentStart: boolean;

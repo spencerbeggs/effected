@@ -613,6 +613,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 	//   item stream, so it forward-attributes to the first ENTRY exactly as any
 	//   other own-line comment would.
 	let headerForDocument: string | undefined;
+	let headerOnEntry: string | null = null;
 	let decorated = contents;
 	// Ahead of the marker: the document's own header.
 	if (documentComment !== undefined) {
@@ -622,6 +623,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 			// No marker to separate it from the item stream, so it is simply the
 			// first own-line comment there and forward-attributes to the first entry.
 			decorated = attachHeaderToFirstEntry(contents, documentComment);
+			headerOnEntry = documentComment;
 		}
 	}
 	// After the marker: leads the root node.
@@ -641,6 +643,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 		hasDocumentStart: hasDocStart,
 		hasDocumentEnd: hasDocEnd,
 		hasDocumentStartTab: hasDocStartTab,
+		headerOnEntry,
 		...(headerForDocument !== undefined ? { commentBefore: headerForDocument } : {}),
 		...(documentCommentAfter !== undefined ? { comment: documentCommentAfter } : {}),
 	};
@@ -871,17 +874,7 @@ function decorateSourceMultiline(node: YamlNode | null, text: string): YamlNode 
 function decorateDocumentSourceMultiline(doc: RawYamlDocument, text: string): RawYamlDocument {
 	const decorated = decorateSourceMultiline(doc.contents ?? null, text);
 	if (decorated === doc.contents) return doc;
-	return {
-		contents: decorated,
-		errors: doc.errors,
-		warnings: doc.warnings,
-		directives: doc.directives,
-		...(doc.commentBefore !== undefined ? { commentBefore: doc.commentBefore } : {}),
-		...(doc.comment !== undefined ? { comment: doc.comment } : {}),
-		hasDocumentStart: doc.hasDocumentStart,
-		hasDocumentEnd: doc.hasDocumentEnd,
-		hasDocumentStartTab: doc.hasDocumentStartTab,
-	};
+	return { ...doc, contents: decorated };
 }
 
 // ---------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 // The entries of every mapping of a tree in the order of their keys, for the `sortKeys` option. The tree is sorted
 // before it is written, so what the writer decides from the entry above or below another one holds for the new order.
 
-import { withCommentAbove, withoutField } from "./composer/comments.js";
+import { joinComments, withCommentAbove, withoutField } from "./composer/comments.js";
 import { MAX_NESTING_DEPTH } from "./composer/state.js";
 import type { YamlNode } from "./node.js";
 import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "./node.js";
@@ -27,30 +27,33 @@ interface Entry {
 
 /**
  * `root` with the entries of every mapping in the order of their keys. The
- * comment above the first entry of a block mapping at the root is the header
- * of the document, so it stays above whichever entry comes first. A mapping whose new order would put an alias above its
+ * header of a mapping stays at its top, and every other comment moves with the
+ * entry below it: see {@link splitHeader}. `above` is the comment above the
+ * bracket of a flow collection at the root, which its first entry holds; all of
+ * it is the header. A mapping whose new order would put an alias above its
  * anchor, or change which anchor one stands for, keeps the order it has. So
  * does a tree nested deeper than the writer goes, which it refuses.
  */
-export function sortedByKey(root: YamlNode): YamlNode {
+export function sortedByKey(root: YamlNode, above?: string): YamlNode {
 	const all = referencesOf(root);
 	if (all === undefined) return root;
 	// The references in the order they are read again, which is the one `all` has, and in the order they are written.
 	let read = 0;
 	const written: Reference[] = [];
 
-	const sorted = (node: YamlNode): YamlNode => {
+	// Whether a comment above `node` stands above its first entry too: at the root, and below the line of a key.
+	const sorted = (node: YamlNode, headed: boolean): YamlNode => {
 		if (node instanceof YamlAlias || node.anchor !== undefined) written.push(all[read++] as Reference);
 		if (node instanceof YamlSeq) {
-			return new YamlSeq({ ...node, items: node.items.map((item) => sorted(item)) });
+			return new YamlSeq({ ...node, items: node.items.map((item) => sorted(item, false)) });
 		}
 		if (!(node instanceof YamlMap)) return node;
 		const start = written.length;
 		const entries = node.items.map(({ key, value }): Entry => {
 			const from = written.length;
 			const pair = new YamlPair({
-				key: sorted(key),
-				value: value === null ? null : sorted(value),
+				key: sorted(key, false),
+				value: value === null ? null : sorted(value, true),
 			});
 			return { pair, references: written.slice(from) };
 		});
@@ -62,11 +65,12 @@ export function sortedByKey(root: YamlNode): YamlNode {
 			node,
 			entries[0]?.pair,
 			ordered.map(({ pair }) => pair),
-			node === root,
+			headed,
+			node === root ? above : undefined,
 		);
 	};
 
-	return sorted(root);
+	return sorted(root, true);
 }
 
 /** The references of the tree in the order of the text, or `undefined` when it is nested deeper than the writer goes. */
@@ -118,19 +122,65 @@ function keepsReferences(references: ReadonlyArray<Reference>): boolean {
 
 /**
  * `map` with `items`, of which `before` was the first. The first entry of a
- * mapping has no blank line above it, unless that one had. At the root of a
- * document the comment above it stays above whichever entry comes first.
+ * mapping has no blank line above it, unless that one had. Where the mapping is
+ * `headed`, its header moves on to the entry that is first now.
  */
-function withItems(map: YamlMap, before: YamlPair | undefined, items: ReadonlyArray<YamlPair>, root: boolean): YamlMap {
+function withItems(
+	map: YamlMap,
+	before: YamlPair | undefined,
+	items: ReadonlyArray<YamlPair>,
+	headed: boolean,
+	above: string | undefined,
+): YamlMap {
 	const [first, ...others] = items;
 	if (first === undefined || before === undefined || first === before) return new YamlMap({ ...map, items });
-	let key = before.key.spaceBefore === true ? first.key : withoutField(first.key, "spaceBefore");
-	const header = root && map.style !== "flow" ? before.key.commentBefore : undefined;
-	if (header !== undefined) {
-		key = withCommentAbove(key, header);
-		others[others.indexOf(before)] = withKey(before, withoutField(before.key, "commentBefore"));
-	}
-	return new YamlMap({ ...map, items: [withKey(first, key), ...others] });
+	const key = before.key.spaceBefore === true ? first.key : withoutField(first.key, "spaceBefore");
+	if (!headed) return new YamlMap({ ...map, items: [withKey(first, key), ...others] });
+
+	// The comments above the first entry: those of the mapping, below a `---` or a key, and those of the entry.
+	const { commentBefore: ofMap } = map;
+	const { commentBefore: ofEntry } = before.key;
+	const comment = ofMap === undefined || ofEntry === undefined ? (ofMap ?? ofEntry) : joinComments(ofMap, ofEntry);
+	if (comment === undefined) return new YamlMap({ ...map, items: [withKey(first, key), ...others] });
+	const { header, own } = map.style === "flow" ? splitAbove(ofMap, ofEntry, above) : splitHeader(comment);
+
+	const bare = withoutField(before.key, "commentBefore");
+	others[others.indexOf(before)] = withKey(before, own === undefined ? bare : withCommentAbove(bare, own));
+	const onMap = ofMap !== undefined;
+	const written = header === undefined || onMap ? key : withCommentAbove(key, header);
+	const { commentBefore: _, ...fields } = map;
+	return new YamlMap({
+		...fields,
+		...(onMap && header !== undefined ? { commentBefore: header } : {}),
+		items: [withKey(first, written), ...others],
+	});
+}
+
+/** The comment above the first entry of a mapping, divided into the header and what belongs to the entry. */
+interface TopComment {
+	readonly header: string | undefined;
+	readonly own: string | undefined;
+}
+
+/**
+ * The header of a mapping is the block of comments at its top that a blank
+ * line divides from what is below it, and that blank line. Any comment behind
+ * it, and the whole of one with no blank line, belongs to the entry below.
+ */
+function splitHeader(comment: string): TopComment {
+	const blank = comment.search(/(?<=.)\n(?:\n|$)/);
+	if (blank < 0) return { header: undefined, own: comment };
+	const own = comment.slice(blank).replace(/^\n+/, "");
+	return { header: `${comment.slice(0, blank)}\n`, own: own === "" ? undefined : own };
+}
+
+/** The same above a flow collection, where the header is what stands above the bracket. */
+function splitAbove(ofMap: string | undefined, ofEntry: string | undefined, above: string | undefined): TopComment {
+	if (ofMap !== undefined || above === undefined || ofEntry === undefined) return { header: ofMap, own: ofEntry };
+	if (ofEntry === above) return { header: above, own: undefined };
+	return ofEntry.startsWith(`${above}\n`)
+		? { header: above, own: ofEntry.slice(above.length + 1) }
+		: { header: undefined, own: ofEntry };
 }
 
 const withKey = (pair: YamlPair, key: YamlNode): YamlPair => new YamlPair({ key, value: pair.value });

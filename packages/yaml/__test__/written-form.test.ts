@@ -138,14 +138,55 @@ describe("the header of a document", () => {
 	it("stays at the top when the keys are sorted", () => {
 		const options = YamlFormat.FormatOptions.make({ sortKeys: true });
 		for (const [text, expected] of [
-			["# h\nb: 1\na: 2\n", "# h\na: 2\nb: 1\n"],
 			["# h\n\nb: 1\n\n# c\na: 2\n", "# h\n\n# c\na: 2\nb: 1\n"],
-			["# h\nb: 1\n\na: 2\n", "# h\na: 2\nb: 1\n"],
-			["---\n# h\nb: 1\n# c\na: 2\n", "---\n# h\n# c\na: 2\nb: 1\n"],
-			["b: 1\n# c\na: 2\n", "# c\na: 2\nb: 1\n"],
+			["# h\n\n# the b\nb: 1\n# the a\na: 2\n", "# h\n\n# the a\na: 2\n# the b\nb: 1\n"],
+			["# h\n#\n# h2\n\nb: 1\na: 2\n", "# h\n#\n# h2\n\na: 2\nb: 1\n"],
+			// The first block alone.
+			["# h\n\n# x\n\n# y\nb: 1\na: 2\n", "# h\n\na: 2\n# x\n\n# y\nb: 1\n"],
+			["---\n# h\n\n# the b\nb: 1\na: 2\n", "---\n# h\n\na: 2\n# the b\nb: 1\n"],
+			// A marker divides it from the first entry too.
+			["# h\n---\n# the b\nb: 1\na: 2\n", "# h\n---\na: 2\n# the b\nb: 1\n"],
 		] as const) {
 			assert.strictEqual(YamlFormat.formatToString(text, undefined, options), expected);
 			assert.strictEqual(YamlFormat.formatToString(expected, undefined, options), expected);
+		}
+	});
+
+	it("is no comment directly above the first key, which moves with the key", () => {
+		const options = YamlFormat.FormatOptions.make({ sortKeys: true });
+		for (const [text, expected] of [
+			["# the b\nb: 1\na: 2\n", "a: 2\n# the b\nb: 1\n"],
+			["# the b\nb: 1\n\na: 2\n", "a: 2\n# the b\nb: 1\n"],
+			["---\n# the b\nb: 1\n# c\na: 2\n", "---\n# c\na: 2\n# the b\nb: 1\n"],
+			["b: 1\n# c\na: 2\n", "# c\na: 2\nb: 1\n"],
+			["x:\n  # the b\n  b: 1\n  a: 2\n", "x:\n  a: 2\n  # the b\n  b: 1\n"],
+			["x:\n  # h\n\n  # the b\n  b: 1\n  a: 2\n", "x:\n  # h\n\n  a: 2\n  # the b\n  b: 1\n"],
+			// The comment is about the list item, and the one above the bracket about the collection.
+			["# i\n- b: 1\n  a: 2\n", "# i\n- a: 2\n  b: 1\n"],
+			["x:\n  # c\n  {b: 1, a: 2}\n", "x:\n  # c\n  {a: 2, b: 1}\n"],
+		] as const) {
+			assert.strictEqual(YamlFormat.formatToString(text, undefined, options), expected);
+			assert.strictEqual(YamlFormat.formatToString(expected, undefined, options), expected);
+		}
+	});
+
+	it("stays above the entries of a sorted flow mapping", () => {
+		const options = YamlFormat.FormatOptions.make({ sortKeys: true });
+		for (const [text, expected] of [
+			["# h\n{b: 1, a: 2}\n", "{\n  # h\n  a: 2,\n  b: 1\n}\n"],
+			["# h\n\n{b: 1, a: 2}\n", "{\n  # h\n\n  a: 2,\n  b: 1\n}\n"],
+			["# h\n{\n  # the b\n  b: 1, a: 2}\n", "{\n  # h\n  a: 2,\n  # the b\n  b: 1\n}\n"],
+			["# h\n---\n{b: 1, a: 2}\n", "# h\n---\n{a: 2, b: 1}\n"],
+			["---\n# h\n{b: 1, a: 2}\n", "---\n# h\n{a: 2, b: 1}\n"],
+			["{\n  # the b\n  b: 1, a: 2}\n", "{\n  a: 2,\n  # the b\n  b: 1\n}\n"],
+		] as const) {
+			assert.strictEqual(YamlFormat.formatToString(text, undefined, options), expected);
+			assert.strictEqual(YamlFormat.formatToString(expected, undefined, options), expected);
+			const document = Result.getOrThrow(YamlDocument.parseResult(text));
+			const sortKeys = Yaml.StringifyOptions.make({ sortKeys: true });
+			// The nodes alone do not say on which side of the bracket a comment stands.
+			if (!text.startsWith("# h\n{\n  # the b"))
+				assert.strictEqual(Result.getOrThrow(document.stringifyResult(sortKeys)), expected);
 		}
 	});
 
