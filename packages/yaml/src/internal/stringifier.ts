@@ -7,7 +7,7 @@
 // formatting with support for block/flow styles, scalar quoting rules, and
 // round-trip preservation of AST node styles.
 
-import { endsInKeptLines, joinComments } from "./composer/comments.js";
+import { endsInKeptLines, holdsComment, joinComments } from "./composer/comments.js";
 import { MAX_NESTING_DEPTH } from "./composer/state.js";
 import type { YamlStringifyStageErrorCode } from "./diagnostics.js";
 import {
@@ -1183,19 +1183,6 @@ function rendersAcrossLines(node: YamlNode, ctx: StringifyContext): boolean {
 	);
 }
 
-/** True when a comment is written between the brackets of the flow collection `node`, at any depth. */
-function holdsComment(node: YamlNode): boolean {
-	const commented = (inner: YamlNode): boolean =>
-		inner.commentBefore !== undefined ||
-		inner.comment !== undefined ||
-		commentAfterOf(inner) !== undefined ||
-		holdsComment(inner);
-	if (node instanceof YamlMap) {
-		return node.items.some((pair) => commented(pair.key) || (pair.value !== null && commented(pair.value)));
-	}
-	return node instanceof YamlSeq && node.items.some(commented);
-}
-
 /**
  * The comment that whatever holds `node` writes behind it. A collection that takes several lines writes its own below
  * its last entry, so there is none left for its holder: every comment is written once.
@@ -1210,6 +1197,11 @@ function commentBehind(node: YamlNode, ctx: StringifyContext): string | undefine
 /** The comment behind the closing bracket of a flow collection of several lines. */
 function commentAfterOf(node: YamlNode): string | undefined {
 	return node instanceof YamlMap || node instanceof YamlSeq ? node.commentAfter : undefined;
+}
+
+/** `comment` as it is written below `node`. A blank line in front of it would be a part of a text that keeps them. */
+function commentBelow(node: YamlNode | undefined, comment: string | undefined): string | undefined {
+	return endsInKeptLines(node) ? comment?.replace(/^\n+/, "") : comment;
 }
 
 /** Write a comment block below `lines`, behind `pad`. */
@@ -1389,7 +1381,9 @@ function flowPairEntry({ key, value }: YamlPair, ctx: StringifyContext, depth: n
 		lines.push(`${head} null`);
 		return { ...entry, trailing: headComment };
 	}
-	const valueLines = stringifyNodeLines(value, ctx, depth);
+	const written = stringifyNodeLines(value, ctx, depth);
+	// Nothing behind a `:` is a null, which is written out between brackets.
+	const valueLines = written.length === 1 && written[0] === "" ? ["null"] : written;
 	const leading = comments ? value.commentBefore : undefined;
 	if (valueLines.length > 1 || leading !== undefined || headComment !== undefined) {
 		pushNodeBelow(lines, head, headComment, leading, value, valueLines, " ".repeat(ctx.indent), undefined);
@@ -1613,7 +1607,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 	}
 	// The mapping's own trailing comment: own-line comment lines after the
 	// last entry, at the entries' indent.
-	if (emitComments) pushComment(lines, node.comment);
+	if (emitComments) pushComment(lines, commentBelow(previous, node.comment));
 	// Anchor/tag on block collections: place on own line before content
 	const prefix = buildMetadataPrefix(node.tag, node.anchor);
 	if (prefix) {
@@ -1702,7 +1696,7 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 	}
 	// The sequence's own trailing comment: own-line comment lines after the
 	// last item, at the items' indent.
-	if (emitComments) pushComment(lines, node.comment);
+	if (emitComments) pushComment(lines, commentBelow(previous, node.comment));
 	// Anchor/tag on block sequences: place on own line before content
 	const prefix = buildMetadataPrefix(node.tag, node.anchor);
 	if (prefix) {
@@ -1782,7 +1776,16 @@ export function stringifyDocument(doc: RawYamlDocument, options?: StringifyOptio
 	}
 
 	const rootLines: string[] = [];
-	pushNode(rootLines, "", contents, stringifyNodeLines(contents, ctx, 0), "", commentBehind(contents, ctx));
+	const contentLines = stringifyNodeLines(contents, ctx, 0);
+	const behind = commentBehind(contents, ctx);
+	// A comment behind a scalar at the root is the document's, but for the one in the header of a block scalar. If that
+	// is written quoted, the comment goes where the document's stands.
+	const isRequoted =
+		contents instanceof YamlScalar &&
+		(contents.style === "block-literal" || contents.style === "block-folded") &&
+		textKind(contents, contentLines) !== "block";
+	pushNode(rootLines, "", contents, contentLines, "", isRequoted ? undefined : behind);
+	if (isRequoted) pushComment(rootLines, behind);
 	const rendered = rootLines.join("\n");
 
 	// In canonical mode, an explicit `...` end marker is required when:
@@ -1834,7 +1837,9 @@ export function stringifyDocument(doc: RawYamlDocument, options?: StringifyOptio
 		ctx.forceDefaultStyles || doc.comment === undefined
 			? undefined
 			: // The marker sets the comment apart already, and a blank line between the two is not read back.
-				commentBlockLines(docEndMarker === "" ? doc.comment : doc.comment.replace(/^\n+/, "")).join("\n");
+				commentBlockLines(
+					docEndMarker === "" ? (commentBelow(contents, doc.comment) ?? "") : doc.comment.replace(/^\n+/, ""),
+				).join("\n");
 	const docEndFull = docCommentAfter !== undefined ? `${docEndMarker}${docCommentAfter}\n` : docEndMarker;
 	// `finalNewline` governs the very end of the OUTPUT, not internal
 	// separators: when a `...` marker or trailing comment block follows the

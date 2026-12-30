@@ -14,8 +14,9 @@ import type { CommentFields, EscapedComment } from "./comments.js";
 import {
 	endsInKeptLines,
 	hasBlankLineAbove,
+	hasBlankLineAboveNode,
+	holdsComment,
 	isAfterIndicatorOnly,
-	isFlowOfLines,
 	isOwnLineAt,
 	joinComments,
 	rawCommentText,
@@ -750,8 +751,8 @@ export function buildPairs(
 				// With no `:` below, only a comment on the line of the key is the entry's.
 				if (!hasValue && !sameLineSpan(text, keyNode ? nodeEnd(keyNode) : opensAt, items[i]?.offset ?? -1)) break;
 				const c = items[i]?.comment;
-				// Behind the bracket of a flow collection of several lines the key has a place of its own for it.
-				if (c !== undefined && keyNode !== undefined && isFlowOfLines(keyNode, text)) {
+				// Behind the bracket of a flow collection written on several lines the key has a place of its own for it.
+				if (c !== undefined && keyNode !== undefined && isWrittenOnLines(keyNode)) {
 					keyNode = withCommentBehind(keyNode, c, text);
 				} else if (c !== undefined) pairTrailing = joinComments(pairTrailing, c);
 				i++;
@@ -846,6 +847,16 @@ export function buildPairs(
 }
 
 /**
+ * True for a flow collection that the writer spreads over several lines,
+ * because a comment stands inside it. Any other one takes a single line,
+ * whatever it takes in the source.
+ */
+function isWrittenOnLines(node: YamlNode): boolean {
+	if (!(node instanceof YamlMap || node instanceof YamlSeq) || node.style !== "flow") return false;
+	return node.comment !== undefined || holdsComment(node);
+}
+
+/**
  * True when a key renders in implicit `key: value` form, so the `:` sits on
  * the key's own line. A multi-line or block-scalar key forces the explicit
  * `? key` / `: value` spelling, where the `:` gets a line of its own.
@@ -935,7 +946,8 @@ function consumeValueNode(
 			// what lets both source shapes round-trip — a key-line comment and a
 			// comment on its own line above the value are different bytes and
 			// must stay different fields.
-			if (leadingComments.length > 0 && item.node !== undefined && hasBlankLineAbove(text, item.node.offset)) {
+			const { node } = item;
+			if (leadingComments.length > 0 && node && hasBlankLineAboveNode(text, node, items[i - 1]?.offset)) {
 				leadingComments.push("");
 			}
 			return { node: item.node ?? null, nextIdx: i + 1, sameLineComments, leadingComments };
@@ -1441,8 +1453,9 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 	// The last pushed item node — the anchor for the keep-chomp blank-line
 	// gate (a blank inside a `|+` item's span is VALUE, not style).
 	let lastItemNode: YamlNode | undefined;
-	// How many comments waited when the last `-` came: the others stand behind it.
+	// How many comments waited when the last `-` came, and whether a blank line did: the others stand behind it.
 	let pendingAtDash = 0;
+	let spaceAtDash = false;
 	let dashEnd = -1;
 	const joinPending = (parts: ReadonlyArray<PendingSeqComment>): string | undefined => {
 		if (parts.length === 0) return undefined;
@@ -1466,7 +1479,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		},
 		push(node: YamlNode): void {
 			let commentBefore = joinPending(pending);
-			if (node.length > 0 && hasBlankLineAbove(state.text, node.offset)) {
+			if (node.length > 0 && hasBlankLineAboveNode(state.text, node, pending.at(-1)?.offset)) {
 				if (commentBefore !== undefined) {
 					commentBefore = `${commentBefore}\n`;
 				} else if (!pendingSpace && lastItemEnd >= 0 && !endsInKeptLines(lastItemNode)) {
@@ -1496,6 +1509,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 	/** An entry that holds nothing but the properties read for it. The comments behind its `-` do not lead it. */
 	const pushEmpty = (offset: number): void => {
 		const behind = pending.splice(pendingAtDash);
+		pendingSpace = spaceAtDash;
 		items.push(makeEmptyScalar(properties.take(), offset, state));
 		for (const comment of behind) acceptComment(comment.text, comment.offset);
 	};
@@ -1539,6 +1553,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 				sawEntry = true;
 				dashEnd = child.offset + 1;
 				pendingAtDash = pending.length;
+				spaceAtDash = pendingSpace;
 				validateNoTabBeforeCollection(child, children, ci, state);
 			} else if (child.source.trim() !== "") {
 				// A `:` left of the entry above, which no mapping took.

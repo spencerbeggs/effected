@@ -44,7 +44,7 @@
 //    splitting.
 
 import type { YamlNode } from "../node.js";
-import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "../node.js";
+import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import { isBlank } from "../white-space.js";
 import { getLineStarts, isBlankLine, lineAt, sameLine } from "./state.js";
 
@@ -138,28 +138,28 @@ export function blankLineAboveStart(text: string, offset: number): number {
 }
 
 /**
- * The deepest trailing scalar reached by descending last-child edges from
- * `node` (a map's last pair's value, a seq's last item) — the node whose
- * token span a textually-following blank line could fall inside.
+ * True when a blank line stands directly above `node`, which starts at the
+ * first of its anchor and its tag, on whatever line that is. Behind a comment
+ * at `comment`, it starts at the first of them below that.
+ */
+export function hasBlankLineAboveNode(text: string, node: YamlNode, comment = -1): boolean {
+	const { tagRange, anchorRange } = node instanceof YamlAlias ? {} : node;
+	const starts = [node.offset, tagRange?.offset ?? -1, anchorRange?.offset ?? -1].filter((offset) => offset > comment);
+	return starts.length > 0 && hasBlankLineAbove(text, Math.min(...starts));
+}
+
+/**
+ * The scalar that the text of `node` ends in: the one reached through the last
+ * child of each collection. A comment below a last child ends the text itself.
  */
 function deepestTrailingScalar(node: YamlNode): YamlScalar | undefined {
-	let current: YamlNode = node;
-	for (;;) {
-		if (current instanceof YamlScalar) return current;
-		if (current instanceof YamlMap) {
-			const last = current.items[current.items.length - 1];
-			if (last === undefined) return undefined;
-			current = last.value ?? last.key;
-			continue;
-		}
-		if (current instanceof YamlSeq) {
-			const last = current.items[current.items.length - 1];
-			if (last === undefined) return undefined;
-			current = last;
-			continue;
-		}
-		return undefined; // alias — carries no chomp
+	let current: YamlNode | undefined = node;
+	while (current instanceof YamlMap || current instanceof YamlSeq) {
+		if (current.comment !== undefined || current.commentAfter !== undefined) return undefined;
+		const last: YamlPair | YamlNode | undefined = current.items.at(-1);
+		current = last instanceof YamlPair ? (last.value ?? last.key) : last;
 	}
+	return current instanceof YamlScalar ? current : undefined;
 }
 
 /**
@@ -172,7 +172,9 @@ function deepestTrailingScalar(node: YamlNode): YamlScalar | undefined {
  */
 export function endsInKeptLines(node: YamlNode | undefined): boolean {
 	const scalar = node === undefined ? undefined : deepestTrailingScalar(node);
-	return scalar?.chomp === "keep" && (scalar.style === "block-literal" || scalar.style === "block-folded");
+	if (scalar?.style !== "block-literal" && scalar?.style !== "block-folded") return false;
+	// An empty one is written `""`.
+	return scalar.chomp === "keep" && scalar.value !== "";
 }
 
 /**
@@ -242,6 +244,13 @@ export function withCommentAbove(node: YamlNode, comment: string): YamlNode {
 	return overlaid(node, { commentBefore: own === undefined ? comment : joinComments(comment, own) });
 }
 
+/** A node of the class that the fields of `node` name. */
+export function rebuilt(node: Readonly<YamlNode>): YamlNode {
+	if (node._tag === "YamlMap") return new YamlMap(node);
+	if (node._tag === "YamlSeq") return new YamlSeq(node);
+	return node._tag === "YamlScalar" ? new YamlScalar(node) : new YamlAlias(node);
+}
+
 /** Spread the node and overlay `fields` alone, so a field added to a node class later is carried over. */
 function overlaid(node: YamlNode, fields: CommentFields): YamlNode {
 	if (node instanceof YamlScalar) return new YamlScalar({ ...node, ...fields });
@@ -263,6 +272,19 @@ function mergedCommentFields(existing: CommentFields, incoming: CommentFields): 
 		...(commentAfter !== undefined ? { commentAfter } : {}),
 		...(spaceBefore !== undefined ? { spaceBefore } : {}),
 	};
+}
+
+/** True when a comment stands between the brackets of the flow collection `node`, at any depth, above its own. */
+export function holdsComment(node: YamlNode): boolean {
+	const commented = (inner: YamlNode): boolean =>
+		inner.commentBefore !== undefined ||
+		inner.comment !== undefined ||
+		(!(inner instanceof YamlScalar || inner instanceof YamlAlias) && inner.commentAfter !== undefined) ||
+		holdsComment(inner);
+	if (node instanceof YamlMap) {
+		return node.items.some((pair) => commented(pair.key) || (pair.value !== null && commented(pair.value)));
+	}
+	return node instanceof YamlSeq && node.items.some(commented);
 }
 
 /** True for a flow collection that spans two or more lines of `text`. */

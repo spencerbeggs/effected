@@ -29,6 +29,7 @@ import {
 	hasBlankLineBelow,
 	joinComments,
 	rawCommentText,
+	rebuilt,
 	withCommentAbove,
 	withCommentFields,
 } from "./comments.js";
@@ -571,7 +572,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 	// collection kept.
 	if (contents !== null && state.escapedComments.length > 0) {
 		// The empty lines below a block scalar that keeps them are written with the scalar.
-		const kept = contents.comment === undefined && endsInKeptLines(contents);
+		const kept = endsInKeptLines(contents);
 		const lines = state.escapedComments.map(({ text, offset }, i) =>
 			hasBlankLineAbove(state.text, offset) && !(kept && i === 0) ? `\n${text}` : text,
 		);
@@ -583,7 +584,8 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 	// to the collection: the document is that collection's enclosing scope, and
 	// the escape rule that hands a shallow terminal comment to the outer scope
 	// keeps applying at the top. A NESTED collection's terminal run is
-	// unaffected — it still ends on the collection that encloses it.
+	// unaffected — it still ends on the collection that encloses it. So is one
+	// above a `...`: the document's own comment is written below that marker.
 	const holdsNothing =
 		contents !== null &&
 		!(contents instanceof YamlAlias) &&
@@ -593,7 +595,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 		const own = contents.comment;
 		documentCommentAfter = documentCommentAfter === undefined ? own : joinComments(own, documentCommentAfter);
 		contents = stripOwnComment(contents);
-	} else if (documentCommentAfter === undefined && contents !== null && contents.comment !== undefined) {
+	} else if (documentCommentAfter === undefined && !hasDocEnd && contents !== null && contents.comment !== undefined) {
 		// BLOCK style only: a flow collection's terminal comment sits INSIDE its
 		// brackets, so it has nowhere to escape to and stays on the collection.
 		if ((contents instanceof YamlMap || contents instanceof YamlSeq) && contents.style !== "flow") {
@@ -1052,7 +1054,5 @@ function attachHeaderToFirstEntry(contents: YamlNode, header: string): YamlNode 
 /** Rebuild a collection without its own trailing `comment`. */
 function stripOwnComment(node: YamlNode): YamlNode {
 	const { comment: _, ...others } = node;
-	if (others._tag === "YamlMap") return new YamlMap(others);
-	if (others._tag === "YamlSeq") return new YamlSeq(others);
-	return others._tag === "YamlScalar" ? new YamlScalar(others) : new YamlAlias(others);
+	return rebuilt(others as YamlNode);
 }

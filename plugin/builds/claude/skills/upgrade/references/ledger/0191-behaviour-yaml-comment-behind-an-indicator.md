@@ -22,4 +22,5 @@ exclude: ["*.md"]
 - `YamlFormat.format`, `YamlFormat.modify` and `YamlDocument.stringify` give the same text when they run on their own output. A comment behind a `-`, a `?` or a `:` used to move once more on the second run. It is above the entry when the content of the entry is on the lines below: `- # c` over `- a` indented is `# c` above `- - a`.
 - When nothing follows the indicator, the comment is that entry's own and stays on its line: `- # c` above `- a`, `: # c` below a key that is a list or a mapping, and a comment behind an anchor or a tag with no value.
 - A comment below the last entry of a list inside a list goes to the list whose column it has. It went to the innermost one.
+- So does a blank line. One below a `-` with no value stays below it, one between a comment and the entry it stands above stays there, and one between a tag or an anchor and its collection is dropped on the first run.
 - The nodes move with the text: such a comment is the `comment` of the empty node, or the `commentBefore` of the entry. The search finds the code that uses the package. Update a snapshot, and code that reads these fields at such a place.

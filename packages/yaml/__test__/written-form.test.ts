@@ -286,7 +286,7 @@ describe("a comment of a document that holds nothing", () => {
 
 describe("a blank line behind an end marker", () => {
 	it("is not written on one pass and dropped on the next", () => {
-		assertFormats("- a\n\n# c\n...\n", "- a\n...\n# c\n");
+		assertFormats("- a\n\n# c\n...\n", "- a\n\n# c\n...\n");
 		assert.strictEqual(YamlFormat.formatToString("y\n...\n...\t# c\n\nz\n"), "y\n...\n# c\nz\n");
 	});
 });
@@ -297,5 +297,44 @@ describe("a block scalar of nothing but line breaks", () => {
 		assertFormats("|2+\n\n# c\n", "|4+\n\n# c\n", options);
 		assertFormats(">2+\n\n# c\n", ">4+\n\n# c\n", options);
 		assertFormats("|2+\n\n# c\n", "|2+\n\n# c\n");
+	});
+});
+
+describe("a blank line around an entry of a list", () => {
+	it("is not taken for one above a node whose properties stand on a line of their own", () => {
+		assertFormats("-\n- !\n\n -\n", "-\n- !\n  -\n");
+		assertFormats("-\n- &x\n\n a: 1\n", "-\n- &x\n  a: 1\n");
+	});
+
+	it("stays below an entry that holds nothing", () => {
+		assertFormats("-\n-\n\n- #\n .\n", "-\n-\n\n#\n- .\n");
+		assertFormats("-\n-\n\n#\n...\n", "-\n-\n\n#\n...\n");
+	});
+
+	it("stays between a comment and what it stands above", () => {
+		assertFormats("[0]: &a\n- #\n\n z\n", "? [0]\n:\n  #\n\n  &a\n  - z\n");
+		assertFormats("-\n- &x\n - #\n\n  z\n", "-\n#\n\n- &x\n  - z\n");
+		assertFormats(": !\n- #\n\n e\n", ": !\n#\n\n- e\n");
+		assertFormats("#\n\n: !\n- #\n 6\n", "#\n\n: !\n#\n- 6\n");
+		assertFormats("\n: !\n#\n :\n", ": !\n  #\n  :\n");
+	});
+
+	it("stays below a comment behind a text that keeps its line breaks", () => {
+		assertFormats(":\n - |+\n\n#\n\n2:\n", ":\n- |+\n\n#\n\n2:\n");
+	});
+});
+
+describe("a comment behind a flow key", () => {
+	it("goes to the one line that the key and its value take", () => {
+		assertFormats("{[d\n] #\n:x}\n", "{\n  [d]: x #\n}\n");
+		assertFormats("? {b\n} #\n: x\n", "? {b: null}\n: x #\n");
+		assertFormats("{a: #\n, b}\n", "{\n  a: null, #\n  b: null\n}\n");
+	});
+});
+
+describe("a comment behind the header of a block scalar that is written quoted", () => {
+	it("stands where the comment of a document stands", () => {
+		assertFormats("|1 #\n  \n", '" \\n"\n#\n');
+		assertFormats("- |1 #\n   \n", '- "  \\n" #\n');
 	});
 });
