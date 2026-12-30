@@ -72,6 +72,23 @@ describe("a key behind an anchor or a tag", () => {
 	});
 });
 
+describe("the properties of a mapping in a list and those of its first key", () => {
+	it("are told apart by the line break between them", () => {
+		reads([
+			["- &a\n  &b k: 1\n- *a\n- *b\n", [{ k: 1 }, { k: 1 }, "k"]],
+			["- &a !!map\n  &b !!str 1: v\n- *a\n- *b\n", [{ "1": "v" }, { "1": "v" }, "1"]],
+			["- &a # c\n\n  &b k:\n    v\n- *a\n", [{ k: "v" }, { k: "v" }]],
+			["- &a\n  &b : 1\n- *a\n", [{ "": 1 }, { "": 1 }]],
+			["- - &a\n    &b k: 1\n  - *a\n", [[{ k: 1 }, { k: 1 }]]],
+			["- &a\r\n  &b k: 1\r\n- *a\r\n", [{ k: 1 }, { k: 1 }]],
+		]);
+	});
+
+	it("belong to the key alone where the entry above has a property and no content", () => {
+		reads([["- &x\n- &b k: 1\n- *b\n- *x\n", [null, { k: 1 }, "k", null]]]);
+	});
+});
+
 describe("a quoted key of several lines behind a question mark", () => {
 	it("is read", () => {
 		reads([

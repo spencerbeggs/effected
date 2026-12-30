@@ -21,6 +21,7 @@ import {
 	sameLineSpan,
 	withCommentFields,
 } from "./comments.js";
+import { PendingProperties } from "./properties.js";
 import {
 	blockMapStartsWithValueSep,
 	classifyPlainNumeric,
@@ -1680,14 +1681,9 @@ export function composeBlockSeq(cst: CstNode, state: ComposerState, meta?: NodeM
 function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMeta): YamlSeq {
 	const children = cst.children ?? [];
 	const rawItems: YamlNode[] = [];
-	let pendingMeta: NodeMeta = {};
+	const properties = new PendingProperties(state);
 	let sawEntry = false;
 	const seqIndent = lineIndentColumn(state.text, cst.offset);
-	// Track whether a newline appeared between the most-recent pending tag/anchor
-	// and the upcoming content. When true, the meta belongs to the resulting
-	// collection (outer scope), not to the first key/scalar within it. This
-	// mirrors the outer/inner meta split in flattenBlockMapChildren.
-	let sawNewlineSincePending = false;
 
 	// Comment attribution, mirroring buildPairs: own-line comments
 	// attach forward to the next item as `commentBefore`; a comment on the
@@ -1764,7 +1760,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		const child = children[ci];
 		if (!child) continue;
 		if (child.type === "newline") {
-			if (hasMeta(pendingMeta)) sawNewlineSincePending = true;
+			properties.lineBreak();
 			continue;
 		}
 		if (child.type === "comment") {
@@ -1784,9 +1780,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 				// pending anchor/tag belongs to that empty scalar (e.g. `- &a\n- b`
 				// anchors the first entry, not the second).
 				if (sawEntry) {
-					const emptyScalar = makeEmptyScalar(pendingMeta, child.offset, state);
-					pendingMeta = {};
-					items.push(emptyScalar);
+					items.push(makeEmptyScalar(properties.take(), child.offset, state));
 				}
 				sawEntry = true;
 			}
@@ -1811,14 +1805,9 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			});
 			sawEntry = true;
 		}
-		if (child.type === "anchor") {
+		if (child.type === "anchor" || child.type === "tag") {
 			validatePropertyNotBeforeExplicitKey(child, children, ci, state);
-			setAnchor(pendingMeta, getAnchorName(child, state.text), child);
-			continue;
-		}
-		if (child.type === "tag") {
-			validatePropertyNotBeforeExplicitKey(child, children, ci, state);
-			setTag(pendingMeta, child);
+			properties.add(child);
 			continue;
 		}
 		if (child.type === "flow-scalar" || child.type === "block-scalar") {
@@ -1827,20 +1816,9 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			const nextSig = findNextSignificantChild(children, ci + 1, true);
 			const nextSigChild = nextSig !== null ? children[nextSig] : undefined;
 			if (nextSig !== null && nextSigChild && nextSigChild.type === "block-map") {
-				// When pending meta is separated from the implicit-map's first key
-				// by a newline, the meta applies to the OUTER collection (the map),
-				// not to the inner key. Example: `- !!map\n  key: value` — `!!map`
-				// tags the map, while `key` keeps no meta.
-				let keyMeta: NodeMeta | undefined = hasMeta(pendingMeta) ? pendingMeta : undefined;
-				let mapMeta: NodeMeta | undefined;
-				if (sawNewlineSincePending && hasMeta(pendingMeta)) {
-					mapMeta = pendingMeta;
-					keyMeta = undefined;
-				}
+				const { map: mapMeta, key: keyMeta } = properties.takeForMapping();
 				const keyScalar = makeScalar(child, state, keyMeta);
 				const map = composeBlockMap(nextSigChild, state, keyScalar, mapMeta);
-				pendingMeta = {};
-				sawNewlineSincePending = false;
 				sawEntry = false;
 				items.push(map);
 				ci = nextSig;
@@ -1858,61 +1836,45 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 				} = collectMultilinePlainScalar(children, ci, undefined, state.text);
 				if (partsCount > 1) {
 					// Span the whole folded scalar, as in the value position above.
-					const scalar = makePlainScalar(merged, child.offset, endOffset - child.offset, state, pendingMeta);
-					pendingMeta = {};
+					const scalar = makePlainScalar(merged, child.offset, endOffset - child.offset, state, properties.take());
 					sawEntry = false;
 					items.push(scalar);
 					ci = mergeEnd - 1;
 					continue;
 				}
 			}
-			const scalar = makeScalar(child, state, hasMeta(pendingMeta) ? pendingMeta : undefined);
-			pendingMeta = {};
-			sawNewlineSincePending = false;
+			const scalar = makeScalar(child, state, properties.take());
 			sawEntry = false;
 			items.push(scalar);
 			continue;
 		}
 		if (child.type === "alias") {
-			checkAnchorOnAlias(pendingMeta, child, state);
+			checkAnchorOnAlias(properties.take(), child, state);
 			const alias = makeAlias(child, state);
-			pendingMeta = {};
-			sawNewlineSincePending = false;
 			sawEntry = false;
 			items.push(alias);
 			continue;
 		}
 		if (child.type === "block-map") {
-			// If the block-map starts with `:` (empty first key) and we have a
-			// pending anchor/tag, that meta belongs to the empty key (e.g.
-			// `- &a : value` → first key is empty with anchor `a`, not the map).
-			if (hasMeta(pendingMeta) && blockMapStartsWithValueSep(child)) {
-				const emptyKey = makeEmptyScalar(pendingMeta, child.offset, state, null);
-				pendingMeta = {};
-				sawNewlineSincePending = false;
-				const map = composeBlockMap(child, state, emptyKey, undefined);
-				sawEntry = false;
-				items.push(map);
-				continue;
-			}
-			const map = composeBlockMap(child, state, undefined, hasMeta(pendingMeta) ? pendingMeta : undefined);
-			pendingMeta = {};
-			sawNewlineSincePending = false;
+			// The first key is empty where the block-map starts with `:`, and it
+			// takes the properties on its line (`- &a : value`).
+			const { map: mapMeta, key: keyMeta } = blockMapStartsWithValueSep(child)
+				? properties.takeForMapping()
+				: { map: properties.take(), key: undefined };
+			const emptyKey = keyMeta && hasMeta(keyMeta) ? makeEmptyScalar(keyMeta, child.offset, state, null) : undefined;
+			const map = composeBlockMap(child, state, emptyKey, mapMeta);
 			sawEntry = false;
 			items.push(map);
 			continue;
 		}
 		if (child.type === "block-seq") {
-			const seq = composeBlockSeq(child, state, hasMeta(pendingMeta) ? pendingMeta : undefined);
-			pendingMeta = {};
-			sawNewlineSincePending = false;
+			const seq = composeBlockSeq(child, state, properties.take());
 			sawEntry = false;
 			items.push(seq);
 			continue;
 		}
 		if (child.type === "flow-map") {
-			const map = state.flow.composeFlowMap(child, state, hasMeta(pendingMeta) ? pendingMeta : undefined, seqIndent);
-			pendingMeta = {};
+			const map = state.flow.composeFlowMap(child, state, properties.take(), seqIndent);
 			sawEntry = false;
 			items.push(map);
 			// In block-seq, flow collections are always entry values, check for trailing
@@ -1920,8 +1882,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			continue;
 		}
 		if (child.type === "flow-seq") {
-			const seq = state.flow.composeFlowSeq(child, state, hasMeta(pendingMeta) ? pendingMeta : undefined, seqIndent);
-			pendingMeta = {};
+			const seq = state.flow.composeFlowSeq(child, state, properties.take(), seqIndent);
 			sawEntry = false;
 			items.push(seq);
 			// In block-seq, flow collections are always entry values, check for trailing
@@ -1929,7 +1890,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		}
 	}
 	// Flush trailing entry with no content as null
-	if (sawEntry && !hasMeta(pendingMeta)) {
+	if (sawEntry && !properties.waiting) {
 		items.push(
 			new YamlScalar({
 				value: null,
@@ -1940,8 +1901,8 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		);
 	}
 	// Flush trailing pending tag/anchor as empty scalar (e.g., - !!str)
-	if (hasMeta(pendingMeta)) {
-		items.push(makeEmptyScalar(pendingMeta, cst.offset + cst.length, state));
+	if (properties.waiting) {
+		items.push(makeEmptyScalar(properties.take(), cst.offset + cst.length, state));
 	}
 
 	// Own-line comments after the last item: terminal comments at (or beyond)
