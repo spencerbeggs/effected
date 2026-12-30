@@ -1368,7 +1368,7 @@ function contentEnd(text: string, node: YamlNode): number {
 }
 
 /**
- * A block collection on the line of the `?` or `:` it belongs to is indented
+ * A block collection on the line of the `-`, `?` or `:` it belongs to is indented
  * from it, by spaces only (YAML 1.2.2 production 185). A tab there may stand
  * in front of a flow node, a block scalar or a comment, which it separates.
  */
@@ -1390,7 +1390,7 @@ function validateNoTabBeforeCollection(
 		if (!sameLine(text, from, child.offset)) return;
 		state.errors.push({
 			code: "TabIndentation",
-			message: "Tab character cannot be used as indentation after a key or value indicator",
+			message: "Tab character cannot be used as indentation after an indicator",
 			offset: from,
 			length: 1,
 		});
@@ -1638,6 +1638,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 					items.push(makeEmptyScalar(properties.take(), child.offset, state));
 				}
 				sawEntry = true;
+				validateNoTabBeforeCollection(child, children, ci, state);
 			}
 			continue;
 		}

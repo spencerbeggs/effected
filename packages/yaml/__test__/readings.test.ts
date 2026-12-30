@@ -251,6 +251,9 @@ describe("a tab behind an indicator", () => {
 			["? a\n: \t&x b\nc: *x\n", { a: "b", c: "b" }],
 			["? a\n: \t# c\n  b\n", { a: "b" }],
 			["- \t1\n", [1]],
+			["-\t[a]\n-\t'b'\n-\t|\n c\n", [["a"], "b", "c\n"]],
+			["-\t\n  a: 1\n-\t# c\n  a: 1\n", [{ a: 1 }, { a: 1 }]],
+			["-\t&x\n  a: 1\n- !!seq\t\n  - 1\n", [{ a: 1 }, [1]]],
 		]);
 	});
 
@@ -266,6 +269,14 @@ describe("a tab behind an indicator", () => {
 			"? a\n: \t- b\n",
 			": \t: a\n",
 			"- \t- 1\n",
+			"- \t? a\n",
+			"-\ta: 1\n",
+			"- \ta: 1\n",
+			"- -\ta: 1\n",
+			"-\t'a' : 1\n",
+			"-\t&x a: 1\n",
+			"-\t: 1\n",
+			"-\t[a]: 1\n",
 		]);
 	});
 });
