@@ -189,3 +189,11 @@ describe("a comment between a key and its value", () => {
 		assertFormats(":\n  # c\n  a: 1\n", ":\n  # c\n  a: 1\n");
 	});
 });
+
+describe("a comment behind a second end marker", () => {
+	it("is kept behind the document", () => {
+		assertFormats("a\n...\n...\n# d", "a\n...\n# d\n");
+		assertFormats("a\n...\n# c\n...\n# d\n", "a\n...\n# c\n# d\n");
+		assertFormats("a: 1\n...\n\n# c\n\n...\n\n# d\n", "a: 1\n...\n# c\n\n# d\n");
+	});
+});

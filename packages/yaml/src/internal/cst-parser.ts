@@ -1225,8 +1225,10 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStre
 		}
 	}
 
-	// A text of no document at all is one empty document.
-	if (documents.length === 0) documents.push(makeContainerNode("document", prefix, text));
+	// A text of no document at all is one empty document. What stands behind the last `...` has no next document, so it
+	// goes to the last one.
+	const last = documents.pop();
+	documents.push(makeContainerNode("document", [...(last?.children ?? []), ...prefix], text));
 	return state.cutAt === undefined ? { documents } : { documents, cutAt: state.cutAt };
 }
 
