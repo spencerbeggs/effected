@@ -1243,14 +1243,16 @@ function pushNode(
 	pad: string,
 	behind: string | undefined,
 ): void {
-	const from = lines.length;
 	const text = textKind(node, nodeLines);
-	// A collection may open with a comment of its first entry. On the line of an indicator it would belong to the
-	// collection as a whole.
-	const openedAbove = opensWithComment(nodeLines);
-	if (openedAbove && opening.trim() !== "") lines.push(opening.trimEnd());
-	for (const [i, line] of nodeLines.entries()) {
-		if (i === 0 && !openedAbove) lines.push(line === "" ? opening.trimEnd() : `${opening}${line}`);
+	// A collection may open with the comment of its first entry. Behind an indicator the comment belongs to the whole
+	// entry, so that is where it goes: above the line of the indicator.
+	const { from: start, to: end } = opening === "" ? { from: 0, to: 0 } : leadingComments(node, nodeLines);
+	const above = opening.trim() === "" ? opening : "";
+	for (const line of nodeLines.slice(start, end)) lines.push(padded(above, line));
+	const from = lines.length;
+	const written = start === end ? nodeLines : [...nodeLines.slice(0, start), ...nodeLines.slice(end)];
+	for (const [i, line] of written.entries()) {
+		if (i === 0) lines.push(line === "" ? opening.trimEnd() : `${opening}${line}`);
 		else lines.push(text === undefined ? padded(pad, line) : line);
 	}
 	appendBehind(lines, text === "block" ? from : lines.length - 1, behind);
@@ -1277,9 +1279,19 @@ function pushNodeBelow(
 	else pushNode(lines, pad, node, nodeLines, pad, behind);
 }
 
-/** True when the first of `nodeLines` holds a comment, or nothing in front of more lines. */
-function opensWithComment(nodeLines: ReadonlyArray<string>): boolean {
-	return nodeLines[0].startsWith("#") || (nodeLines[0] === "" && nodeLines.length > 1);
+/**
+ * Where the comment above the first entry of a block collection stands in `nodeLines`: from the first line, or from the
+ * second one if the first holds the properties.
+ */
+function leadingComments(
+	node: YamlNode,
+	nodeLines: ReadonlyArray<string>,
+): { readonly from: number; readonly to: number } {
+	if (!(node instanceof YamlMap || node instanceof YamlSeq)) return { from: 0, to: 0 };
+	const from = nodeLines[0] === buildMetadataPrefix(node.tag, node.anchor) ? 1 : 0;
+	if (!nodeLines[from]?.startsWith("#")) return { from, to: from };
+	const entry = nodeLines.findIndex((line, i) => i > from && line !== "" && !line.startsWith("#"));
+	return { from, to: entry < 0 ? from : entry };
 }
 
 /** Whether `nodeLines` write `node` as a block scalar, as a quoted one, or as neither. */
@@ -1321,10 +1333,11 @@ function pushExplicitValue(
 	const leading = ctx.forceDefaultStyles ? undefined : value.commentBefore;
 	const behind = commentBehind(value, ctx);
 	const hasProps = !(value instanceof YamlAlias) && (value.tag !== undefined || value.anchor !== undefined);
+	const comments = leadingComments(value, valueLines);
 	const compact =
 		valueLines.length === 1 ||
 		textKind(value, valueLines) !== undefined ||
-		(isBlockWritten(value, ctx) && !(value instanceof YamlSeq && hasProps) && !opensWithComment(valueLines));
+		(isBlockWritten(value, ctx) && !(value instanceof YamlSeq && hasProps) && comments.from === comments.to);
 	// A comment above the value takes a line of its own, which no compact spelling has.
 	if (compact && leading === undefined) pushNode(lines, ": ", value, valueLines, COMPACT_PAD, behind);
 	else pushNodeBelow(lines, ":", undefined, leading, value, valueLines, pad, behind);
@@ -1484,13 +1497,12 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 		//   `[]`) can be implicit `[]: value` (M2N8/01).
 		// - Key is a scalar whose value contains a newline (cannot be expressed
 		//   as an implicit `key: value` line in block form)
-		// - Key is a block-style scalar (block-literal/block-folded) whose
-		//   header introduces a multi-line scalar
+		// - Key is written as a block scalar, whose header introduces a
+		//   multi-line one. An empty string of that style is written quoted
 		const keyIsScalarWithNewline =
 			pair.key instanceof YamlScalar &&
 			((typeof pair.key.value === "string" && pair.key.value.includes("\n")) ||
-				pair.key.style === "block-literal" ||
-				pair.key.style === "block-folded");
+				textKind(pair.key, stringifyNodeLines(pair.key, ctx, depth + 1)) === "block");
 		// A non-empty collection (YamlMap or YamlSeq) used as a key forces
 		// explicit `? ` form because its block-rendered representation cannot
 		// be inlined safely. Empty collections render as `[]` / `{}` on one
@@ -1819,7 +1831,10 @@ export function stringifyDocument(doc: RawYamlDocument, options?: StringifyOptio
 	// The document's TRAILING comment block renders after the content (and
 	// after the `...` marker when present); canonical mode stays comment-free.
 	const docCommentAfter =
-		ctx.forceDefaultStyles || doc.comment === undefined ? undefined : commentBlockLines(doc.comment).join("\n");
+		ctx.forceDefaultStyles || doc.comment === undefined
+			? undefined
+			: // The marker sets the comment apart already, and a blank line between the two is not read back.
+				commentBlockLines(docEndMarker === "" ? doc.comment : doc.comment.replace(/^\n+/, "")).join("\n");
 	const docEndFull = docCommentAfter !== undefined ? `${docEndMarker}${docCommentAfter}\n` : docEndMarker;
 	// `finalNewline` governs the very end of the OUTPUT, not internal
 	// separators: when a `...` marker or trailing comment block follows the

@@ -73,12 +73,12 @@ describe("the comment below the last entry of a nested collection", () => {
 		assertFormats("- - a # m\n  - b\n  # tail\n- c\n", "- - a # m\n  - b\n  # tail\n- c\n");
 		assertFormats("- a: 1 # m\n  # tail\n- c\n", "- a: 1 # m\n  # tail\n- c\n");
 		assertFormats("- &x\n  - a\n  # tail\n- c\n", "- &x\n  - a\n  # tail\n- c\n");
-		assertFormats("- - - a\n    # t\n  # u\n- b\n", "- - - a\n    # t\n    # u\n- b\n");
+		assertFormats("- - - a\n    # t\n  # u\n- b\n", "- - - a\n    # t\n  # u\n- b\n");
 	});
 
 	it("is written there alone behind a question mark", () => {
 		assertFormats("? - 1\n  # c\n", "? - 1\n  # c\n:\n");
-		assertFormats("? - 1\n: # c\n", "? - 1\n  # c\n:\n");
+		assertFormats("? - 1\n: # c\n", "? - 1\n: # c\n");
 		assertFormats("? a: 1\n  # c\n: v\n", "? a: 1\n  # c\n: v\n");
 	});
 });
@@ -224,5 +224,69 @@ describe("a comment below a root collection that is indented deeper", () => {
 	it("is kept in front of an end marker and of the next document", () => {
 		assertFormats("  - 1\n# c\n...\n# d\n", "- 1\n# c\n...\n# d\n");
 		assert.strictEqual(YamlFormat.formatToString("  - 1\n# c\n--- 2\n"), "- 1\n# c\n--- 2\n");
+	});
+});
+
+describe("a comment behind an indicator", () => {
+	it("leads the entry that the indicator opens", () => {
+		assertFormats("- - # c\n    a\n", "# c\n- - a\n");
+		assertFormats("- # c\n  - a\n", "# c\n- - a\n");
+		assertFormats("- !!map\n  # c\n  a:\n\n  b: 1\n", "# c\n- !!map\n  a:\n\n  b: 1\n");
+	});
+
+	it("is the entry's own when nothing stands behind the indicator", () => {
+		assertFormats("- # c\n- a\n", "- # c\n- a\n");
+		assertFormats("a:\n- - # c\n# d\nb: 1\n", "a:\n- - # c\n# d\nb: 1\n");
+		assertFormats("a: 1\n? # c\n", "a: 1\n: # c\n");
+	});
+
+	it("stays behind the colon of a collection key", () => {
+		assertFormats("? - a\n: # c\nb: 1\n", "? - a\n: # c\nb: 1\n");
+		assertFormats("? - a\n: # c\n? b\n", "? - a\n: # c\nb:\n");
+	});
+});
+
+describe("a comment below an anchor or a tag with no value", () => {
+	it("keeps its line", () => {
+		assertFormats("a: &x # c\n# d\nb: 1\n", "a: &x # c\n# d\nb: 1\n");
+		assertFormats("a: &x # c\n# d\n", "a: &x # c\n# d\n");
+	});
+});
+
+describe("a comment below the last entry of a list inside a list", () => {
+	it("stays at the column it has", () => {
+		assertFormats("- - a\n# c\n- b\n", "- - a\n# c\n- b\n");
+		assertFormats("- - a\n  # c\n- b\n", "- - a\n  # c\n- b\n");
+		assertFormats("- -\n# c\n", "- -\n# c\n");
+	});
+});
+
+describe("a blank line in a mapping with a tag", () => {
+	it("stays between the entries it divides", () => {
+		assertFormats("x: !!map\n  a: 0\n\n  b: 1\n", "x: !!map\n  a: 0\n\n  b: 1\n");
+		assertFormats("- &x\n  a: 0\n\n  b: 1\n", "- &x\n  a: 0\n\n  b: 1\n");
+	});
+});
+
+describe("a comment of a document that holds nothing", () => {
+	it("stays below the marker", () => {
+		assertFormats("---\n# c\n", "---\n# c\n");
+		assertFormats("# a\n---\n# c\n", "# a\n---\n# c\n");
+		for (const text of ["---\n---\n# c\n", "---\n# c\n--- a\n"]) {
+			assert.strictEqual(YamlFormat.formatToString(text), text);
+		}
+	});
+
+	it("stands below an empty collection and an empty string", () => {
+		assertFormats("{ # c\n}\n", "{}\n# c\n");
+		assertFormats("[ # c\n]\n# d\n", "[]\n# c\n# d\n");
+		assertFormats("| # c\n", '""\n# c\n');
+	});
+});
+
+describe("a blank line behind an end marker", () => {
+	it("is not written on one pass and dropped on the next", () => {
+		assertFormats("- a\n\n# c\n...\n", "- a\n...\n# c\n");
+		assert.strictEqual(YamlFormat.formatToString("y\n...\n...\t# c\n\nz\n"), "y\n...\n# c\nz\n");
 	});
 });

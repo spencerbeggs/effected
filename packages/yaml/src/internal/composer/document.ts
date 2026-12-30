@@ -27,6 +27,7 @@ import {
 	endsInKeptLines,
 	hasBlankLineAbove,
 	hasBlankLineBelow,
+	joinComments,
 	rawCommentText,
 	withCommentAbove,
 	withCommentFields,
@@ -583,7 +584,16 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 	// the escape rule that hands a shallow terminal comment to the outer scope
 	// keeps applying at the top. A NESTED collection's terminal run is
 	// unaffected — it still ends on the collection that encloses it.
-	if (documentCommentAfter === undefined && contents !== null && contents.comment !== undefined) {
+	const holdsNothing =
+		contents !== null &&
+		!(contents instanceof YamlAlias) &&
+		(contents instanceof YamlScalar ? contents.value === "" : contents.items.length === 0);
+	if (holdsNothing && contents?.comment !== undefined) {
+		// Nor is there room inside `{}`, `[]` or `""`, which is how these are written.
+		const own = contents.comment;
+		documentCommentAfter = documentCommentAfter === undefined ? own : joinComments(own, documentCommentAfter);
+		contents = stripOwnComment(contents);
+	} else if (documentCommentAfter === undefined && contents !== null && contents.comment !== undefined) {
 		// BLOCK style only: a flow collection's terminal comment sits INSIDE its
 		// brackets, so it has nowhere to escape to and stays on the collection.
 		if ((contents instanceof YamlMap || contents instanceof YamlSeq) && contents.style !== "flow") {
@@ -615,12 +625,9 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 	if (afterMarkerComment !== undefined && decorated !== null) {
 		decorated = withCommentFields(decorated, { commentBefore: afterMarkerComment });
 	} else if (afterMarkerComment !== undefined) {
-		// No content node for it to lead. It still has to go somewhere, so it
-		// joins the document's own header rather than being discarded — with a
-		// pre-marker header present, taking only one of the two dropped `# b`
-		// from `# a\n---\n# b\n` outright.
-		headerForDocument =
-			headerForDocument === undefined ? afterMarkerComment : `${headerForDocument}\n${afterMarkerComment}`;
+		// No content node for it to lead, so it stands below the marker as the document's trailing comment.
+		documentCommentAfter =
+			documentCommentAfter === undefined ? afterMarkerComment : joinComments(afterMarkerComment, documentCommentAfter);
 	}
 
 	return {
@@ -1043,11 +1050,9 @@ function attachHeaderToFirstEntry(contents: YamlNode, header: string): YamlNode 
 }
 
 /** Rebuild a collection without its own trailing `comment`. */
-function stripOwnComment(node: YamlMap | YamlSeq): YamlNode {
-	if (node instanceof YamlMap) {
-		const { comment: _, ...others } = node;
-		return new YamlMap(others);
-	}
+function stripOwnComment(node: YamlNode): YamlNode {
 	const { comment: _, ...others } = node;
-	return new YamlSeq(others);
+	if (others._tag === "YamlMap") return new YamlMap(others);
+	if (others._tag === "YamlSeq") return new YamlSeq(others);
+	return others._tag === "YamlScalar" ? new YamlScalar(others) : new YamlAlias(others);
 }

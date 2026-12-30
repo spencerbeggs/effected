@@ -1194,8 +1194,8 @@ interface CstStream {
  */
 function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStream {
 	const state: ParserState = { tokens, text, pos: 0, depth: 0 };
-	const documents: CstNode[] = [];
-	// The nodes read since the last document.
+	const documents: CstNode[][] = [];
+	// The nodes read in front of the first document.
 	let prefix: CstNode[] = [];
 
 	while (!atEnd(state)) {
@@ -1204,7 +1204,7 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStre
 
 		// A document has a `---` or content (YAML 1.2.2 productions 207 to 211). A
 		// `...` with nothing but trivia in front of it ends none, so what is read
-		// there goes to the next document, for its comments.
+		// there goes to the document before it, or to the first one, for its comments.
 		const hasDocStart = doc.children?.some((c) => c.type === "whitespace" && c.source === "---");
 		// A closer with no opener is a "whitespace" node, and content to refuse.
 		const hasContent = doc.children?.some(
@@ -1213,9 +1213,10 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStre
 				c.type !== "newline" &&
 				c.type !== "comment",
 		);
-		appendAll(prefix, doc.children ?? []);
-		if (hasDocStart || hasContent) {
-			documents.push(makeContainerNode("document", prefix, text));
+		const isDocument = hasDocStart || hasContent;
+		appendAll(isDocument ? prefix : (documents.at(-1) ?? prefix), doc.children ?? []);
+		if (isDocument) {
+			documents.push(prefix);
 			prefix = [];
 		}
 
@@ -1225,11 +1226,10 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStre
 		}
 	}
 
-	// A text of no document at all is one empty document. What stands behind the last `...` has no next document, so it
-	// goes to the last one.
-	const last = documents.pop();
-	documents.push(makeContainerNode("document", [...(last?.children ?? []), ...prefix], text));
-	return state.cutAt === undefined ? { documents } : { documents, cutAt: state.cutAt };
+	// A text of no document at all is one empty document.
+	if (documents.length === 0) documents.push(prefix);
+	const nodes = documents.map((children) => makeContainerNode("document", children, text));
+	return state.cutAt === undefined ? { documents: nodes } : { documents: nodes, cutAt: state.cutAt };
 }
 
 // ---------------------------------------------------------------------------

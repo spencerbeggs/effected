@@ -8,7 +8,7 @@ import type { CollectionStyle, YamlNode, YamlPair } from "../node.js";
 import { YamlMap, YamlSeq } from "../node.js";
 import { makeAlias, registerAnchor } from "./anchors.js";
 import type { SemanticItem } from "./block.js";
-import { buildPairs, checkDuplicateKeys, checkMultilineImplicitKeys } from "./block.js";
+import { buildPairs, checkDuplicateKeys, checkMultilineImplicitKeys, insertNode } from "./block.js";
 import type { CommentFields } from "./comments.js";
 import {
 	blankLineAboveStart,
@@ -284,7 +284,7 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 			// scalar so it doesn't bleed into the next item.
 			if (child.source === ",") {
 				if (properties.waiting) {
-					items.push({ kind: "node", node: makeEmptyScalar(properties.take(), child.offset, state) });
+					insertNode(items, { kind: "node", node: makeEmptyScalar(properties.take(), child.offset, state) });
 				}
 				items.push({ kind: "separator", offset: child.offset });
 				continue;
@@ -292,7 +292,7 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 			if (child.source === ":") {
 				// Flush pending tag/anchor as empty scalar before value-sep
 				if (properties.waiting) {
-					items.push({ kind: "node", node: makeEmptyScalar(properties.take(), child.offset, state) });
+					insertNode(items, { kind: "node", node: makeEmptyScalar(properties.take(), child.offset, state) });
 				}
 				items.push({ kind: "value-sep", offset: child.offset });
 			}
@@ -395,7 +395,7 @@ export function flattenFlowChildren(children: readonly CstNode[], state: Compose
 	// Flush trailing pending tag/anchor as empty scalar (e.g., !!str at end of flow)
 	if (properties.waiting) {
 		const last = children.at(-1);
-		items.push({
+		insertNode(items, {
 			kind: "node",
 			node: makeEmptyScalar(properties.take(), last !== undefined ? last.offset + last.length : 0, state),
 		});
