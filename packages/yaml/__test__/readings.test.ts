@@ -168,6 +168,20 @@ describe("a flow collection or an alias as the first key of a mapping", () => {
 		}
 	});
 
+	it("leaves a property on a line above it to the value there", () => {
+		reads([
+			["a: &y 1\nb: &x\n*y : 2\nc: *x\n", { a: 1, b: null, 1: 2, c: null }],
+			["a: &y 1\nb: !!str\n*y : 2\n", { a: 1, b: "", 1: 2 }],
+		]);
+		const { contents } = Result.getOrThrow(YamlDocument.parseResult("a: !!str\n[b]: 1\nc:\n&x [d]: 2\n"));
+		assert.deepStrictEqual(entries(contents), [
+			["a", ""],
+			[["b"], 1],
+			["c", undefined],
+			[["d"], 2],
+		]);
+	});
+
 	it("cannot open one on the line of a key", () => {
 		refused(["a: &x 1\nb: *x : 2\n", "a: [1]: 1\n", "a: {b: 1}: 1\n", "- a: [1]: 1\n"]);
 	});

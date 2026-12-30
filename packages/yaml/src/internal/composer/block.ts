@@ -258,6 +258,17 @@ export function flattenBlockMapChildren(
 		afterValueSep = false;
 	}
 
+	// A key on a line below a value position that only has properties
+	// (`a: &anchor\nb:`) leaves them to an empty value. A `:` on the node's own
+	// line shows it is a key: in `? a\n: &b b\n: *a` the next one belongs to a
+	// later pair.
+	function endEntryAboveKey(child: CstNode, idx: number): void {
+		if (!afterValueSep || !properties.waiting || sameLine(state.text, lastValueSepOffset, child.offset)) return;
+		const valueSepOffset = findValueSepOffset(children, idx + 1);
+		if (valueSepOffset < 0 || !sameLine(state.text, child.offset, valueSepOffset)) return;
+		pushNode(makeEmptyScalar(properties.take(), child.offset, state));
+	}
+
 	// A `?` opens the next entry, so one still waiting for its value ends empty.
 	// The key after the `?` may have no `:` to show it is a key, so the empty
 	// value is recorded, right after its `:` and ahead of any comment since.
@@ -450,20 +461,7 @@ export function flattenBlockMapChildren(
 			continue;
 		}
 		if (child.type === "flow-scalar" || child.type === "block-scalar") {
-			// A key on a line below a value position that only has properties
-			// (`a: &anchor\nb:`) leaves them to an empty value. A `:` on the
-			// scalar's own line shows it is a key: in `? a\n: &b b\n: *a` the
-			// next one belongs to a later pair.
-			const valueSepOffset = findValueSepOffset(children, i + 1);
-			if (
-				afterValueSep &&
-				properties.waiting &&
-				!sameLine(state.text, lastValueSepOffset, child.offset) &&
-				valueSepOffset >= 0 &&
-				sameLine(state.text, child.offset, valueSepOffset)
-			) {
-				pushNode(makeEmptyScalar(properties.take(), child.offset, state));
-			}
+			endEntryAboveKey(child, i);
 			// Check if this scalar is followed by a block-map (scalar is the first
 			// key of a nested mapping: the parser puts the first key as a sibling
 			// before its block-map child).
@@ -616,6 +614,7 @@ export function flattenBlockMapChildren(
 		// is not: there the `:` comes first.
 		const isFlow = child.type === "flow-map" || child.type === "flow-seq";
 		if (child.type === "alias" || isFlow) {
+			endEntryAboveKey(child, i);
 			const next = findNextContentInList(children, i + 1);
 			if (next?.node.type === "block-map" && !hasEntryIndicatorBetween(children, i + 1, next.idx)) {
 				const { map, key } = properties.takeForMapping();
