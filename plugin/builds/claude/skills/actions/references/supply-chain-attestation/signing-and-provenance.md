@@ -50,9 +50,8 @@ which lives in `@effected/github-actions` — a package with a
 **required** `@effect/platform-node` peer. `@effected/sbom` must not take
 that edge, so the dependency is inverted, joining `@effected/npm`'s
 `CatalogResolver` and `@effected/commands`' `LocalExec`. The contract lives
-in `@effected/oidc` (import `IdentityToken` from there; `sbom` does not
-re-export it), in a module that imports nothing but `effect`, so the signer
-links no JWT code through it:
+in `@effected/jwt/IdentityToken` (`sbom` does not re-export it), a subpath
+that imports nothing but `effect`, so the signer links no JWT code through it:
 
 ```ts
 export interface IdentityTokenShape {
@@ -60,7 +59,7 @@ export interface IdentityTokenShape {
 }
 ```
 
-`oidc` declares the contract and `sbom`'s signer consumes it; `github-actions` ships `OidcTokenIssuer`,
+`jwt` declares the contract and `sbom`'s signer consumes it; `github-actions` ships `OidcTokenIssuer`,
 whose runner half reads the request token/URL pair and decodes claims. **The
 adapter ships — do not hand-roll it:**
 

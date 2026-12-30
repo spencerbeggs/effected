@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T19:43:55Z
+  at: 2026-12-30T23:40:08Z
 x-okfit-integrity:
   generated:
-    body: 5e6f2da797194bf6
+    body: ee7f7141418ac783
 ---
 
 # sbom
@@ -61,7 +61,7 @@ case decodes and is lowered at every site (`isValid`, `parseResult`,
 `parse` and a schema decode alike), as the kit's other digest sites do,
 and a digest `runtimes` or `Fingerprint` computes is the same type.
 `crypto` peers only `effect`, so the statement module stays verifier-safe.
-[`oidc`](oidc.md) declares the identity contract the signer asks,
+[`jwt`](jwt.md) declares the identity contract the signer asks, on its `IdentityToken` subpath,
 [`http`](http.md) gives it the capped body read, the outbound metric family
 and the client that sends no trace context, and
 [`telemetry`](telemetry.md), which itself depends only on `effect`, seals its
@@ -92,7 +92,7 @@ naming an in-toto subject needs the same encoder.
 | `InTotoStatement.ts` | statements, subjects, digests, predicate types | crypto (`Sha256Hex.Sha256Hex`) |
 | `SlsaProvenance.ts` | the typed SLSA Provenance v1 predicate and its GitHub-workflow constructor | — |
 | `SigstoreBundle.ts` | the DSSE bundle value and its media types | — |
-| `SigstoreSigner.ts` | the signer service, its layers, `SigningError` | oidc, telemetry, `src/internal/` |
+| `SigstoreSigner.ts` | the signer service, its layers, `SigningError` | `jwt/IdentityToken`, telemetry, `src/internal/` |
 | `internal/{ecdsa,dsse}.ts` | the ephemeral P-256 key and the DSSE encoding | WebCrypto |
 | `internal/{fulcio,rekor}.ts` | the certificate request and the log entry | `internal/send.ts` |
 | `internal/{send,metrics}.ts` | the one transport: redirects, redaction, capped reads, retries, metrics | http, `effect/http` |
@@ -179,9 +179,9 @@ belongs to the Actions runtime, and this package must not depend on
 [`github-actions`](github-actions.md), since that package has external
 dependencies with a required `@effect/platform-node` peer and taking the edge
 would drag a platform peer into every SBOM consumer. The contract is declared
-in [`oidc`](oidc.md), the kit's OIDC home (see
-[the oidc package scope](../decisions/oidc-package-scope.md)), whose
-`IdentityToken.ts` imports nothing but `effect`, so this package links
+in [`jwt`](jwt.md) (see
+[the OpenID Connect modules](../decisions/oidc-in-jwt.md)), whose
+`IdentityToken` subpath imports nothing but `effect`, so this package links
 no JWT code by requiring it. `layerStatic` serves a consumer that already
 holds a token; `github-actions` ships the implementing layer,
 `ActionsIdentityToken` (see

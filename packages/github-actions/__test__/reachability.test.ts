@@ -442,9 +442,9 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("internal/unstubbed.ts")].sort(), ["effect"]);
 	});
 
-	it("the OIDC modules reach @effected/oidc and @effected/github's claims, not a JWT codec of their own", () => {
+	it("the OIDC modules reach @effected/jwt and @effected/github's claims, not a JWT codec of their own", () => {
 		// The token issuer reads claims through `Oidc.decodeUnverified` and
-		// `ActionsOidcClaims`' wire codec; the identity adapter closes oidc's
+		// `ActionsOidcClaims`' wire codec; the identity adapter closes jwt's
 		// `IdentityToken`. The first assertion is the control: it proves the
 		// walker sees these modules' package edges at all. `@effected/github-commands`
 		// arrives through `Secret` -> `ActionOutputs`, because the issuer masks
@@ -456,7 +456,7 @@ describe("bundle reachability", () => {
 			"@effected/github-commands/WorkflowCommand",
 			"@effected/http/HttpMetrics",
 			"@effected/http/HttpTracing",
-			"@effected/oidc",
+			"@effected/jwt",
 			"@effected/telemetry/SpanSeal",
 			"@effected/telemetry/SpanVeil",
 			"effect",
@@ -465,15 +465,19 @@ describe("bundle reachability", () => {
 			"effect/http/HttpClientResponse",
 		]);
 		for (const entry of ["ActionsIdentityToken.ts", "ActionsProvenance.ts"]) {
-			assert.isTrue(reachableBareImports(entry).has("@effected/oidc"), `${entry} does not reach @effected/oidc`);
+			assert.isTrue(reachableBareImports(entry).has("@effected/jwt"), `${entry} does not reach @effected/jwt`);
 		}
-		// The identity contract comes from oidc now, never from sbom. The
+		assert.isTrue(
+			reachableBareImports("ActionsIdentityToken.ts").has("@effected/jwt/IdentityToken"),
+			"ActionsIdentityToken does not reach the identity contract",
+		);
+		// The identity contract comes from jwt, never from sbom. The
 		// provenance adapter still reaches sbom (its `SlsaProvenance`), which is
 		// the control that the walker sees the sbom edge at all.
 		assert.isTrue(reachableBareImports("ActionsProvenance.ts").has("@effected/sbom"));
 		assert.isFalse(
 			reachableBareImports("ActionsIdentityToken.ts").has("@effected/sbom"),
-			"ActionsIdentityToken reaches @effected/sbom: the identity contract is oidc's",
+			"ActionsIdentityToken reaches @effected/sbom: the identity contract is jwt's",
 		);
 	});
 

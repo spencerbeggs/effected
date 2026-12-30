@@ -143,14 +143,16 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("SigstoreBundle.ts")].sort(), ["effect"]);
 	});
 
-	it("only the signer reaches the identity contract, and it is @effected/oidc's", () => {
-		// `IdentityToken` lives in `@effected/oidc`, whose `IdentityToken.ts` reaches
-		// nothing but `effect` (pinned by oidc's own reachability suite), so the
-		// signer links no JWT code through it. The pure half must not reach oidc
-		// at all.
-		assert.isTrue(reachableBareImports("SigstoreSigner.ts").has("@effected/oidc"));
+	it("only the signer reaches the identity contract, and it is @effected/jwt/IdentityToken alone", () => {
+		// `@effected/jwt/IdentityToken` reaches nothing but `effect` (pinned by jwt's
+		// own reachability suite), so the signer links no JWT code through it, as
+		// long as it names no other specifier of jwt. The root would bring all of
+		// it. The pure half must not reach jwt at all.
+		const jwtOf = (entry: string) =>
+			[...reachableBareImports(entry)].filter((specifier) => /^@effected\/jwt(?:\/|$)/.test(specifier));
+		assert.deepStrictEqual(jwtOf("SigstoreSigner.ts"), ["@effected/jwt/IdentityToken"]);
 		for (const entry of PURE_MODULES) {
-			assert.isFalse(reachableBareImports(entry).has("@effected/oidc"), `${entry} reaches @effected/oidc`);
+			assert.deepStrictEqual(jwtOf(entry), [], `${entry} reaches @effected/jwt`);
 		}
 	});
 

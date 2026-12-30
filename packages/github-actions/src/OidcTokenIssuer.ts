@@ -1,6 +1,6 @@
 import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import { ActionsOidcClaims, ActionsOidcClaimsFromWire } from "@effected/github";
-import { Oidc } from "@effected/oidc";
+import { Oidc } from "@effected/jwt";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as Context from "effect/Context";

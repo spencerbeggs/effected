@@ -16,6 +16,9 @@ describe("root entrypoint", () => {
 	it("exports the public surface and nothing from src/internal", async () => {
 		const main = await import("../src/index.js");
 		assert.deepStrictEqual(Object.keys(main).sort(), [
+			"IdTokenClaims",
+			"IdentityToken",
+			"IdentityTokenError",
 			"JoseHeader",
 			"Jwk",
 			"Jwks",
@@ -26,6 +29,7 @@ describe("root entrypoint", () => {
 			"JwtError",
 			"JwtErrorReason",
 			"JwtKey",
+			"Oidc",
 			"RegisteredClaims",
 		]);
 		const reexported = specifiersOf(resolve(SRC, "index.ts"));

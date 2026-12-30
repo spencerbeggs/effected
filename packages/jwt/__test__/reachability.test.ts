@@ -79,16 +79,21 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...runtimeSpecifiers(fixture)], ["effect", "@effected/jwt"]);
 	});
 
-	it("the verifier DOES reach @effected/jwt", () => {
+	it("the verifier and the claims DO reach the JWT code", () => {
 		// The positive control: without it, the assertion below could pass because
 		// the walker is broken rather than because the edge is absent.
 		assert.deepStrictEqual([...reachableBareImports("Oidc.ts")].sort(), [
-			"@effected/jwt",
+			"@effected/crypto/HttpRedaction",
+			"@effected/http/HttpMetrics",
+			"@effected/http/HttpTracing",
+			"@effected/http/ResponseBody",
 			"@effected/telemetry/SpanSeal",
 			"effect",
+			"effect/http",
+			"effect/jose",
 		]);
-		assert.deepStrictEqual([...reachableBareImports("IdTokenClaims.ts")].sort(), ["@effected/jwt", "effect"]);
-		assert.isTrue(reachableBareImports("index.ts").has("@effected/jwt"));
+		assert.isTrue(reachableBareImports("IdTokenClaims.ts").has("effect/jose"));
+		assert.isTrue(reachableBareImports("index.ts").has("effect/jose"));
 	});
 
 	it("IdentityToken reaches nothing but effect", () => {

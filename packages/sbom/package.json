@@ -33,7 +33,7 @@
 	"dependencies": {
 		"@effected/crypto": "workspace:^",
 		"@effected/http": "workspace:^",
-		"@effected/oidc": "workspace:^",
+		"@effected/jwt": "workspace:^",
 		"@effected/package-json": "workspace:^",
 		"@effected/spdx": "workspace:^",
 		"@effected/telemetry": "workspace:^"

@@ -6,6 +6,7 @@
  * this object or the semantic-convention allowlist.
  */
 export const Attr = {
+	audience: "effected.jwt.audience",
 	droppedKeyCount: "effected.jwt.dropped_key_count",
 	issuer: "effected.jwt.issuer",
 	keyCount: "effected.jwt.key_count",

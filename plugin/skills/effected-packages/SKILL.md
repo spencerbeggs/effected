@@ -1,14 +1,14 @@
 ---
 name: effected-packages
 description: >-
-  Use before writing a helper the @effected kit's 59 packages may already ship: YAML, JSONC, TOML or Markdown, globs,
+  Use before writing a helper the @effected kit's 58 packages may already ship: YAML, JSONC, TOML or Markdown, globs,
   directory walks, package.json, lockfiles, semver, commands, the GitHub API, memfs, CLI output, MCP, tokens, OAuth
   sign-in, memoized derived values. Also when choosing dependencies.
 ---
 
 # The @effected package index
 
-`@effected/*` is an Effect v4-first app kit: 59 packages (54 libraries, the `pnpm-plugin-effected` companion, and the
+`@effected/*` is an Effect v4-first app kit: 58 packages (53 libraries, the `pnpm-plugin-effected` companion, and the
 four packages of the `effected` tool). Every `effect` dependency comes from one pnpm catalog range, held to one Effect
 minor.
 
@@ -81,13 +81,12 @@ test code that uses it.
 | `@effected/files` | Atomic replacement of a file or a directory over core FileSystem: a crash during a single-file write never leaves that file truncated | [files.md](references/files.md) |
 | `@effected/facts` | A memoized derivation graph: named sources, facts computed from them and keyed families, recomputing only what a change reaches | [facts.md](references/facts.md) |
 | `@effected/images` | Image facts (format, MIME type, dimensions) from bytes, and a generated-image cache, for Effect | [images.md](references/images.md) |
-| `@effected/jwt` | JWS, JWT, JWK and JWKS sign and verify over WebCrypto for Effect v4, safe for Workers | [jwt.md](references/jwt.md) |
+| `@effected/jwt` | JWS, JWT, JWK and JWKS sign and verify over WebCrypto for Effect v4, safe for Workers, with OpenID Connect: verify an ID token against its issuer, and the IdentityToken issuer contract | [jwt.md](references/jwt.md) |
 | `@effected/crypto` | HMAC, message digests, constant-time comparison and AWS SigV4 request signing on Effect v4's core Mac and Digest services, safe for Workers. Also `HttpRedaction`: redact an `authorization` header, a URL or a kept HTTP error | [crypto.md](references/crypto.md) |
 | `@effected/http` | HTTP helpers for Effect v4: bounded body reads that refuse an oversized content-length, the outbound request metrics, and a client that sends no trace context, safe for Workers | [http.md](references/http.md) |
 | `@effected/telemetry` | Telemetry helpers for a library that opens its own spans: keep a success value or an error out of the span's exit, count subprocesses, read an error's type and message without throwing | [telemetry.md](references/telemetry.md) |
 | `@effected/s3` | A minimal S3-compatible object client on Effect v4: conditional put, get, head, delete and strict ListObjectsV2 over SigV4, safe for Workers | [s3.md](references/s3.md) |
 | `@effected/webhooks` | Inbound webhook signature verification for Effect v4: Standard Webhooks, GitHub, Stripe, Sanity, HMAC header and shared-secret presets | [webhooks.md](references/webhooks.md) |
-| `@effected/oidc` | OpenID Connect for Effect v4: the IdentityToken issuer contract, ID-token claims, and a discovery-backed verify over @effected/jwt | [oidc.md](references/oidc.md) |
 | `@effected/oauth` | OAuth sign-in for a program that acts for a person: the authorization-code flow with PKCE and no client secret, refresh, revocation, and one stored sign-in shared by a CLI and an MCP server | [oauth.md](references/oauth.md) |
 | `@effected/changesets` | Changeset files, `.changeset/config.json` and the release plan as Effect schemas and pure functions | [changesets.md](references/changesets.md) |
 | `@effected/bundler` | The kit's build pipeline: effected.toml config, tsdown JS and declaration passes, API Extractor meta, SEA, GitHub Action bundles and build journals | [bundler.md](references/bundler.md) |

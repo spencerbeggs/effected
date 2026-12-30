@@ -1,5 +1,5 @@
 import type { JwksResolver, JwtError } from "@effected/jwt";
-import { Oidc } from "@effected/oidc";
+import { Oidc } from "@effected/jwt";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Signature } from "effect/crypto";
 import type * as Duration from "effect/Duration";
@@ -127,7 +127,7 @@ export class ActionsOidcClaims extends Schema.Class<ActionsOidcClaims>("ActionsO
  * @example
  * ```ts
  * import { ActionsOidcClaimsFromWire } from "@effected/github";
- * import { Oidc } from "@effected/oidc";
+ * import { Oidc } from "@effected/jwt";
  *
  * // Unverified: only for a token handed over by a trusted runtime.
  * const read = (token: string) => Oidc.decodeUnverified(token, ActionsOidcClaimsFromWire);
@@ -215,7 +215,7 @@ const testClaims = (overrides: Readonly<Record<string, unknown>> = {}): Record<s
  * repository, workflow and run it is.
  *
  * @remarks
- * {@link ActionsOidc.verify} is `@effected/oidc`'s `Oidc.verify` pinned to the
+ * {@link ActionsOidc.verify} is `@effected/jwt`'s `Oidc.verify` pinned to the
  * Actions issuer: it checks the signature against GitHub's published JWKS
  * (through `@effected/jwt`'s `JwksResolver`, which caches it; the signature
  * itself runs on core `effect/jose` and needs core's `Signature` service), then `iss`,
@@ -236,7 +236,7 @@ const testClaims = (overrides: Readonly<Record<string, unknown>> = {}): Record<s
  * are refused as `wrongIssuer`.
  *
  * This module does not reach the REST transport: a service that only verifies tokens
- * links `@effected/oidc`, `@effected/jwt` and `@effected/telemetry` and
+ * links `@effected/jwt` and `@effected/telemetry` and
  * nothing else from this package.
  *
  * @example

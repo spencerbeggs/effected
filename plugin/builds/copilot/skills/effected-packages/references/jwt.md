@@ -1,17 +1,18 @@
 # @effected/jwt
 
-Sign and verify compact JWS tokens, validate JWT claims, import keys, and resolve verification keys from an issuer's JWKS. A thin layer over core `effect/jose`, which does every signature, key import and claim check, so it runs anywhere WebCrypto does: Node, browsers and Cloudflare workerd. It has no `node:` import, `@effected/crypto`, `@effected/http` and `@effected/telemetry` as its only runtime dependencies, and `effect` is the only peer.
+Sign and verify compact JWS tokens, validate JWT claims, import keys, and resolve verification keys from an issuer's JWKS, and verify OpenID Connect ID tokens. It also declares `IdentityToken`, the contract a runtime serves workload identity tokens through. A thin layer over core `effect/jose`, which does every signature, key import and claim check, so it runs anywhere WebCrypto does: Node, browsers and Cloudflare workerd. It has no `node:` import, `@effected/crypto`, `@effected/http` and `@effected/telemetry` as its only runtime dependencies, and `effect` is the only peer.
 
 **Reach for core `effect/jose` directly** when you verify against a key you already hold or one fixed HTTPS JWKS URL (`Jwks.layerRemote`), sign with a PKCS#8 key, or need HMAC or JWE. Reach for this package when you need what core lacks: OIDC discovery across issuers with a pluggable (KV-backable) cache, PKCS#1 GitHub App keys or one-line PEMs, the safer verification defaults below, or `TestIssuer`.
 
 ## Import
 
 ```ts
-import { Jwk, Jwks, JwksResolver, JwksStore, Jws, Jwt, JwtError, JwtKey, RegisteredClaims } from "@effected/jwt";
+import { IdTokenClaims, Jwk, Jwks, JwksResolver, JwksStore, Jws, Jwt, JwtError, JwtKey, Oidc, RegisteredClaims } from "@effected/jwt";
+import { IdentityToken, IdentityTokenError } from "@effected/jwt/IdentityToken"; // reaches only `effect`
 import { TestIssuer } from "@effected/jwt/testing";
 ```
 
-**Requirements**: signing and verifying (`Jws.sign`/`verify`, `Jwt.sign`/`verify`, `JwtKey.generate`, `TestIssuer`) require core's `Signature` service in `R`. Provide it once at the edge: `Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))` from `effect/crypto`. Key import needs no service. For `JwksResolver`, also provide an `HttpClient` (for example `FetchHttpClient.layer`) and `JwksStore.layerMemory`, or a KV-backed store on a Worker.
+**Requirements**: signing and verifying (`Jws.sign`/`verify`, `Jwt.sign`/`verify`, `JwtKey.generate`, `TestIssuer`) require core's `Signature` service in `R`. Provide it once at the edge: `Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))` from `effect/crypto`. Key import, `Oidc.decodeUnverified` and `IdentityToken` need no service. For `JwksResolver` (and so `Oidc.verify`), also provide an `HttpClient` (for example `FetchHttpClient.layer`) and `JwksStore.layerMemory`, or a KV-backed store on a Worker.
 
 ## Core API
 
@@ -25,6 +26,19 @@ import { TestIssuer } from "@effected/jwt/testing";
 - **`JwksStore`** — the cache seam (`get`/`set` with a TTL); `layerMemory` keeps it in process. A store's own failures never fail a verification.
 - **`JwtError`** — one tagged error; route on `reason`, never on `message` or `detail`: `malformed`, `unsupportedAlgorithm`, `algorithmMismatch`, `badSignature`, `unknownKid`, `expired`, `notYetValid`, `wrongIssuer`, `wrongAudience`, `claims`, `key`, `jwksFetch`. `key` covers both a key core rejects (`JoseError` `InvalidKey`) and a crypto backend that cannot use it (`CryptoFailed`, such as an unsupported algorithm). Core's `JoseError` rides on `cause`.
 - **`Jwk`, `Jwks`, `JoseHeader`, `RegisteredClaims`** — the schemas, decodable from the wire. Private JWK members decode to `Redacted`.
+
+### OpenID Connect
+
+- **`Oidc.verify(token, { issuer, audience, claims, clockTolerance? })`** → `Effect<S["Type"], JwtError, JwksResolver | Signature | S["DecodingServices"]>`. It is `Jwt.verify` keyed through `JwksResolver.forIssuer(issuer)`: the signature against the issuer's discovered JWKS, then `exp` (required), `nbf`, `iat`, `iss` and `aud`, then the decode with `claims`. `audience` is a string or an array and is **required and non-empty**; an empty one, or an empty string among several, fails as `wrongAudience` before any network call. The key is looked up for the **configured** issuer, never the token's own `iss`.
+- **`Oidc.decodeUnverified(token, claims)`** → `Effect<S["Type"], JwtError, S["DecodingServices"]>`. `Jws.decodeUnverified` plus a schema decode, with no signature, issuer, audience or time check. For reading a token a runtime you already trust handed this process; **never for authorizing anything**. Fails `malformed` or `claims`.
+- **`IdTokenClaims`** — `RegisteredClaims` plus `azp`, `nonce`, `auth_time`, `acr` and `amr`, every claim optional and the struct **open**, so unnamed claims survive the decode. A provider's own claims belong in a schema you pass to `verify` or `decodeUnverified`, not a subclass.
+- **`IdentityToken`** — the inverted issuer contract, a `Context.Service` with one member: `token(audience)` → `Effect<Redacted<string>, IdentityTokenError>`. What needs *a* token (such as `@effected/sbom`'s `SigstoreSigner`) requires it; whoever can issue one provides it. Import it from `@effected/jwt/IdentityToken` when you need only the contract: that module imports nothing but `effect`, so it links no JWT code.
+  - **`IdentityToken.layerStatic(token)`** answers with a token the caller already holds (`Redacted` or a string) and **ignores the audience**, so minting it for the right audience is the caller's job.
+  - **`IdentityToken.makeTest(overrides?)`** / **`layerTest(overrides?)`** answer with a fixed fabricated token (a real answer, where a fabricated signature would be a lie), unlike `sbom`'s `SigstoreSigner.makeTest`, which dies.
+  - In GitHub Actions, provide `@effected/github-actions`'s `ActionsIdentityToken.layer`.
+- **`IdentityTokenError`** — tagged error with `audience` (the one the token was requested for) and `cause`.
+
+Both `Oidc` operations fail with `JwtError` and add no error of their own; route on its `reason`.
 
 ## Rules the package enforces
 
@@ -64,14 +78,35 @@ const Live = Layer.merge(
 );
 ```
 
+```ts
+// Verify an ID token; `Live` is the layer above.
+import { IdTokenClaims, Oidc } from "@effected/jwt";
+
+const signedIn = (token: string) =>
+  Oidc.verify(token, { issuer: "https://accounts.example.com", audience: "my-client-id", claims: IdTokenClaims });
+```
+
+```ts
+// Supply a token you already hold to something that needs the contract.
+import { IdentityToken } from "@effected/jwt/IdentityToken";
+import { SigstoreSigner } from "@effected/sbom";
+import { Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
+
+const layer = SigstoreSigner.layer.pipe(
+  Layer.provide(IdentityToken.layerStatic(process.env.OIDC_TOKEN ?? "")),
+  Layer.provide(FetchHttpClient.layer),
+);
+```
+
 ## Testing
 
 `@effected/jwt/testing` exports `TestIssuer.make({ issuer, alg?, kid? })` (requires `Signature`): a generated key pair, `sign(claims)` (stamps `iss`, `iat` and a ten-minute `exp` from `Clock` unless given), and `resolverLayer`, the real `JwksResolver` over an in-memory `HttpClient` serving the issuer's discovery document and JWKS. Provide `resolverLayer` once around the whole test when it relies on caching or a rotation. Provide `Signature` per test (`layer(CryptoLive, { buildPerTest: true })` in `@effect/vitest`): a block-level `layer` shares one `TestClock` across its tests. `TestIssuer.rotate(issuer, kid)` adds a key under a new `kid`; the resolver's refetch interval still applies, so advance the `TestClock` before verifying with it.
 
 ## Where it is used
 
-`@effected/github` signs its App JWT with `JwtKey.fromPkcs8Pem` + `Jwt.sign`, and `ActionsOidc.verify` verifies GitHub Actions OIDC tokens through `Jwt.verify` and `JwksResolver.forIssuer`. Reach for those first when the token is GitHub's. `@effected/oidc` builds its `Oidc.verify` on `Jwt.verify` and `JwksResolver.forIssuer`; reach for it for an OIDC ID token from any issuer.
+`@effected/github` signs its App JWT with `JwtKey.fromPkcs8Pem` + `Jwt.sign`, and its `ActionsOidc.verify` is `Oidc.verify` pinned to GitHub's issuer, with `ActionsOidcClaims` as the claims schema. Reach for those first when the token is GitHub's. `@effected/sbom`'s `SigstoreSigner` requires `IdentityToken`; `@effected/github-actions` implements it (`ActionsIdentityToken`) and reads its runner token with `Oidc.decodeUnverified`.
 
 ## Not included
 
-HMAC (`HS*`), encrypted tokens (JWE) and private-key JWK import for signing — use core `effect/jose` (`Jwk.importSecret`, `Jwe`, `Jwk.importPrivate`) for those.
+HMAC (`HS*`), encrypted tokens (JWE) and private-key JWK import for signing — use core `effect/jose` (`Jwk.importSecret`, `Jwe`, `Jwk.importPrivate`) for those. Signing a person in with the authorization-code flow and PKCE is [`@effected/oauth`](oauth.md); userinfo, a session or cookie layer and non-OIDC token formats are not in the kit.

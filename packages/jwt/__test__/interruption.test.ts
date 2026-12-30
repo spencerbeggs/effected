@@ -1,15 +1,14 @@
 import { assert, layer } from "@effect/vitest";
-import { JwksResolver, JwksStore } from "@effected/jwt";
-import { TestIssuer } from "@effected/jwt/testing";
 import { Effect, Fiber, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { IdTokenClaims, Oidc } from "../src/index.js";
+import { IdTokenClaims, JwksResolver, JwksStore, Oidc } from "../src/index.js";
+import { TestIssuer } from "../src/testing.js";
 import { CryptoLive } from "./crypto.js";
 
 // Interrupting a verification must abort the key fetch it has in flight. The
 // abort is core's: `HttpClient.make` gives every request its own
 // `AbortController`, aborts it when the calling fiber is interrupted, and keeps
-// it armed while the body is read. Neither Oidc nor `@effected/jwt`'s
+// it armed while the body is read. Neither Oidc nor
 // `JwksResolver` adds wiring of its own; these tests pin that nothing between
 // `Oidc.verify` and core's client cuts that path. They run the REAL
 // `FetchHttpClient` over a `fetch` that hangs on the issuer's discovery

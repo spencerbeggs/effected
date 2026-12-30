@@ -2,7 +2,7 @@
 
 Signs a person in from a program that acts for them and cannot keep a secret (a CLI, a local MCP server, a browser app): the authorization-code flow with PKCE, refresh, revocation, and one stored sign-in that several processes share. `effect` is the only peer. The root and `./testing` have no `node:` import and run on Cloudflare Workers.
 
-**Not this package:** verifying a token on a server is [`@effected/jwt`](jwt.md) or [`@effected/oidc`](oidc.md). A GitHub App's user flow with a client secret is `GitHubUserAuth` in [`@effected/github`](github.md). There is no device flow and no client-credentials grant.
+**Not this package:** verifying a token on a server is [`@effected/jwt`](jwt.md). A GitHub App's user flow with a client secret is `GitHubUserAuth` in [`@effected/github`](github.md). There is no device flow and no client-credentials grant.
 
 ## Import
 

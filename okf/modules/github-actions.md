@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T19:24:06Z
+  at: 2026-12-30T23:40:08Z
 x-okfit-integrity:
   generated:
-    body: b75f5f2e014d79c0
+    body: 45fd4f7df88250e2
 ---
 
 # github-actions
@@ -577,7 +577,7 @@ The doubles worth knowing before writing a test:
   what makes the provenance path reachable under test. The claims are
   [`github`](github.md)'s `ActionsOidcClaims`, the one Actions claims
   class (see [one Actions OIDC claims class](../decisions/actions-oidc-claims.md)),
-  and the token is read back through [`oidc`](oidc.md)'s
+  and the token is read back through [`jwt`](jwt.md)'s
   `Oidc.decodeUnverified`, which replaced this package's private JWT
   segment codec.
 - `TestOidcRunner.make(options?)` replaces the runner under the **live**

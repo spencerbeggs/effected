@@ -7,7 +7,7 @@ WebCrypto and core's `HttpClient`, and no `@sigstore/*` package is installed wit
 `@cyclonedx/cyclonedx-library` is deliberately absent (6.6 MB and seven
 optional peers for ~10 symbols an emitter uses). Its edges are kit packages:
 `@effected/spdx` for license identifiers and expressions, `@effected/crypto`
-for the `Sha256Hex.Sha256Hex` digest schema, `@effected/oidc` for the identity-token
+for the `Sha256Hex.Sha256Hex` digest schema, `@effected/jwt/IdentityToken` for the identity-token
 contract, `@effected/http` and `@effected/telemetry` for the signer's requests
 and spans, and `@effected/package-json` **type-only in
 `src/`**. There is no `@effected/github`
@@ -35,7 +35,7 @@ declaring `@effected/package-json` itself.
 | `NtiaReport` | checking a document against the seven NTIA minimum elements before publishing it |
 | `InTotoStatement`, `InTotoSubject`, `Sha256Digest` | wrapping a predicate (provenance, a BOM, your own) around a content-addressed subject |
 | `SlsaProvenance` | building the SLSA Provenance v1 predicate for a GitHub Actions build |
-| `SigstoreSigner`, `SigstoreBundle` | signing a statement into a DSSE bundle; the OIDC token it needs comes from `@effected/oidc`'s `IdentityToken` |
+| `SigstoreSigner`, `SigstoreBundle` | signing a statement into a DSSE bundle; the OIDC token it needs comes from `@effected/jwt/IdentityToken`'s `IdentityToken` |
 | the constants (`CYCLONEDX_BOM_PREDICATE`, `IN_TOTO_STATEMENT_V1`, `IN_TOTO_PAYLOAD_TYPE`, `SLSA_PROVENANCE_V1`, `GITHUB_BUILD_TYPE`, `SIGSTORE_BUNDLE_V0_3_MEDIA_TYPE`, `SIGSTORE_OIDC_AUDIENCE`) | naming a predicate, payload or media type on the wire |
 
 [supply-chain attestation](../../actions/references/supply-chain-attestation.md) teaches the pipeline task-by-task — generate, sign,
@@ -114,7 +114,7 @@ upload; this file is the surface map. Uploading a bundle is
   test that sets them equal.
 - **`SigstoreSigner`** — `Context.Service` with one member,
   `sign(statement: InTotoStatement)` → `Effect<SigstoreBundle, SigningError>`.
-  `SigstoreSigner.layer` requires `@effected/oidc`'s `IdentityToken` and core's
+  `SigstoreSigner.layer` requires `@effected/jwt/IdentityToken`'s `IdentityToken` and core's
   `HttpClient`, and signs against the public-good Fulcio and Rekor.
   `layerWith(options)` takes `fulcioBaseUrl`, `rekorBaseUrl`, `transparencyLog`
   (default `true`; with `false` nothing is sent to Rekor) and `timeout` (default
@@ -139,7 +139,7 @@ upload; this file is the surface map. Uploading a bundle is
   `transparencyLog` is Rekor, `bundle` is everything else. A `sign` that runs
   out of time has the kind of the step it was in and core's `TimeoutError` as
   `cause`.
-- **`IdentityToken`** (from `@effected/oidc`, not re-exported here) — the
+- **`IdentityToken`** (from `@effected/jwt/IdentityToken`, not re-exported here) — the
   inverted OIDC contract, one method:
   `token(audience)` → `Effect<Redacted<string>, IdentityTokenError>`.
   `IdentityToken.layerStatic(token)` answers with a token the caller already
@@ -159,7 +159,7 @@ would be a signature-shaped lie, which is exactly the failure an attestation
 exists to prevent; the strongest case in the kit for the die-loudly default. A
 test that wants a real bundle without a network runs the real signer over an
 `HttpClient` that answers as Fulcio and Rekor do.
-**`IdentityToken.makeTest`** (`@effected/oidc`) **answers** — a fabricated OIDC token is a real answer
+**`IdentityToken.makeTest`** (`@effected/jwt/IdentityToken`) **answers** — a fabricated OIDC token is a real answer
 to "give me a token". Both also ship `layerTest(overrides?)`.
 
 ## Gotchas

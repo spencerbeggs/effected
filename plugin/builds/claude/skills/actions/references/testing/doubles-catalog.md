@@ -107,7 +107,7 @@ reason:
 | `DryRun.makeTest` | defaults to rehearsing (`true`) | the safe direction; the members are the real `make(true)`, so the double cannot drift from production logic |
 | `ActionCache.makeTest` | `restore` answers a miss (`Option.none()`); `save` still dies | a cold cache is what the live service answers for any key it never saved, and a caller must already handle it; an unstubbed write would report a save that did not happen |
 | `LocalExec.makeTest` (`@effected/commands`) | answers `Option.none()` | *is* the honest global-only wiring, not a fabrication |
-| `IdentityToken.makeTest` (`@effected/oidc`) | answers a real token | a fabricated OIDC token is a real answer to "give me a token" |
+| `IdentityToken.makeTest` (`@effected/jwt/IdentityToken`) | answers a real token | a fabricated OIDC token is a real answer to "give me a token" |
 | `SigstoreSigner.makeTest().sign` (`@effected/sbom`) | **dies** | the opposite judgement on the same test: a fabricated bundle is a signature-shaped lie |
 
 `IdentityToken` and `SigstoreSigner` sit on either side of the same line on

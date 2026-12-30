@@ -40,7 +40,6 @@
 		"@effected/jwt": "workspace:^",
 		"@effected/markdown": "workspace:^",
 		"@effected/npm": "workspace:^",
-		"@effected/oidc": "workspace:^",
 		"@effected/sbom": "workspace:^",
 		"@effected/semver": "workspace:^",
 		"@effected/source": "workspace:^",

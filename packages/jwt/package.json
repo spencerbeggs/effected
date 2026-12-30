@@ -2,8 +2,20 @@
 	"name": "@effected/jwt",
 	"version": "0.14.1",
 	"private": true,
-	"description": "JWS, JWT, JWK and JWKS sign and verify over WebCrypto for Effect v4, safe for Workers.",
-	"keywords": ["jwt", "jws", "jwk", "jwks", "webcrypto", "workers", "effect", "effected"],
+	"description": "JWS, JWT, JWK, JWKS and OpenID Connect ID tokens, signed and verified over WebCrypto for Effect v4, safe for Workers.",
+	"keywords": [
+		"jwt",
+		"jws",
+		"jwk",
+		"jwks",
+		"oidc",
+		"openid-connect",
+		"id-token",
+		"webcrypto",
+		"workers",
+		"effect",
+		"effected"
+	],
 	"homepage": "https://github.com/effected-dev/effected/tree/main/packages/jwt#readme",
 	"bugs": {
 		"url": "https://github.com/effected-dev/effected/issues"
@@ -23,6 +35,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./IdentityToken": "./src/IdentityToken.ts",
 		"./testing": "./src/testing.ts",
 		"./package.json": "./package.json"
 	},

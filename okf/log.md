@@ -51,6 +51,14 @@
 * Updated @effected/images
 * Updated @effected/jwt
 * Updated A package that names its own root types once showed one warning or none, until the bundler resolved the self-reference to declarations
+* Updated @effected/github
+* Updated @effected/oauth
+* Updated @effected/oidc is a thin package that owns the IdentityToken contract
+* Updated Contract inversion is the default answer to a tier-dragging edge
+* Updated Observability standards
+* Updated One GitHub Actions OIDC claims class, ActionsOidcClaims in @effected/github
+* Added The OpenID Connect modules live in @effected/jwt
+* Updated actions-attestation
 
 ## 2026-12-29
 

@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T21:01:21Z
+  at: 2026-12-30T23:40:08Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:24.796Z
@@ -26,7 +26,7 @@ verified:
     at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
-    body: e3d5643a2eb21745
+    body: f7e827069450a684
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -40,7 +40,7 @@ x-okfit-integrity:
 Three modules: the runner's OIDC token issuer, and two adapters —
 `ActionsIdentityToken` and `ActionsProvenance` — that close the inverted
 contracts [`sbom`](../modules/sbom.md) requires: the identity contract
-declared in [`oidc`](../modules/oidc.md), and the provenance source. What lives here is the
+declared in [`jwt`](../modules/jwt.md), and the provenance source. What lives here is the
 runner-shaped half only: reading the token-request variables a workflow
 grants itself with `id-token: write`, and handing the resulting identity
 and workflow facts to a package that must not know it is running inside an

@@ -6,7 +6,7 @@
 import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { IdentityToken, IdentityTokenError } from "@effected/oidc";
+import { IdentityToken, IdentityTokenError } from "@effected/jwt/IdentityToken";
 import { MetricSnapshot, SpanCapture } from "@effected/testing";
 import { BUNDLE_V03_MEDIA_TYPE } from "@sigstore/bundle";
 import { Cause, Deferred, Effect, Exit, Fiber, Layer, Redacted } from "effect";

@@ -1,10 +1,10 @@
 import { assert, layer } from "@effect/vitest";
-import { TestIssuer } from "@effected/jwt/testing";
 import { Effect, Schema, Tracer } from "effect";
 import type { Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
 import { IdTokenClaims, Oidc } from "../src/index.js";
 import { Attr } from "../src/internal/telemetry.js";
+import { TestIssuer } from "../src/testing.js";
 import { CryptoLive } from "./crypto.js";
 
 const ISSUER = "https://accounts.example.com";
@@ -228,7 +228,7 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify span attributes", (it) =>
 						claims: IdTokenClaims,
 					}).pipe(Effect.provide(issuer.resolverLayer)),
 				);
-				const verify = spans.find((span) => span.name === "effected.oidc.Oidc.verify");
+				const verify = spans.find((span) => span.name === "effected.jwt.Oidc.verify");
 				assert.strictEqual(verify?.attributes.get(Attr.issuer), "https://issuer.example/x");
 			}),
 		),
@@ -245,7 +245,7 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify span attributes", (it) =>
 						),
 					),
 				);
-				const verify = spans.find((span) => span.name === "effected.oidc.Oidc.verify");
+				const verify = spans.find((span) => span.name === "effected.jwt.Oidc.verify");
 				assert.strictEqual(verify?.attributes.get(Attr.issuer), "(unparsable)");
 			}),
 		),

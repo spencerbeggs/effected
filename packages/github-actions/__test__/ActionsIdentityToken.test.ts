@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ActionsOidcClaims } from "@effected/github";
-import { IdentityToken, IdentityTokenError } from "@effected/oidc";
+import { IdentityToken, IdentityTokenError } from "@effected/jwt/IdentityToken";
 import { Cause, Effect, Equal, Exit, Layer, Redacted } from "effect";
 import { ActionsIdentityToken, OidcTokenError, OidcTokenIssuer } from "../src/index.js";
 

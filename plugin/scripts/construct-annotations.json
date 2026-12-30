@@ -627,8 +627,8 @@
 		"ActionState": "persist and read state across pre/main/post phase boundary, GITHUB_STATE file",
 		"ActionStateError": "handle action state save or read failure across the phase boundary",
 		"ActionsIdentityToken": {
-			"intent": "serve @effected/oidc's IdentityToken contract from the runner's OIDC issuer, sign with runner identity",
-			"implements": "oidc.IdentityToken"
+			"intent": "serve @effected/jwt's IdentityToken contract from the runner's OIDC issuer, sign with runner identity",
+			"implements": "jwt.IdentityToken"
 		},
 		"ActionsProvenance": "build SLSA provenance from the runner's OIDC claims, attest a GitHub Actions workflow run",
 		"ActionsRegistryCredential": "mint runner oidc token for registry audience, mask it, build npm workload publish credential",
@@ -1093,6 +1093,9 @@
 		"NodeJournalWatcher.layer": "provide the journal watcher on node"
 	},
 	"jwt": {
+		"IdTokenClaims": "standard openid connect id token claims, azp nonce `auth_time` acr amr over the jwt registered claims",
+		"IdentityToken": "oidc identity token contract, get a workload token to sign with sigstore or present a workload identity",
+		"IdentityTokenError": "handle failure obtaining an oidc identity token for an audience",
 		"JoseHeader": "decoded jws protected header, alg kid typ",
 		"Jwk": "json web key schema, rsa or p-256 key from a jwks, private members redacted",
 		"Jwks": "json web key set schema, decode an issuer's published keys",
@@ -1103,6 +1106,7 @@
 		"JwtError": "typed jwt failure routed by reason, expired, bad signature, wrong audience",
 		"JwtErrorReason": "every reason a jwt operation fails, for routing on reason",
 		"JwtKey": "import a pem private key pkcs1 or pkcs8, import a jwk, generate a test key pair, derive the verification key from a signing key",
+		"Oidc": "verify an openid connect id token against its issuer's discovered jwks, decode a trusted token's claims unverified",
 		"RegisteredClaims": "standard jwt claims iss sub aud exp nbf iat jti",
 		"SigningKey": "an imported private key with its algorithm, for signing",
 		"TestIssuer": "network-free test oidc issuer, sign test tokens verified through the real resolver, resolver options such as uncoalesced for workers",
@@ -1454,12 +1458,6 @@
 		"TokenSet": "hold access and refresh tokens redacted, check expiry, encode tokens for a store",
 		"TokenStore": "store login tokens on disk privately, encrypt credentials with the system keychain, share a login between processes, lock",
 		"TokenStoreError": "handle a locked keychain, a damaged or newer credentials file, a busy lock"
-	},
-	"oidc": {
-		"IdTokenClaims": "standard openid connect id token claims, azp nonce `auth_time` acr amr over the jwt registered claims",
-		"IdentityToken": "oidc identity token contract, get a workload token to sign with sigstore or present a workload identity",
-		"IdentityTokenError": "handle failure obtaining an oidc identity token for an audience",
-		"Oidc": "verify an openid connect id token against its issuer's discovered jwks, decode a trusted token's claims unverified"
 	},
 	"plugin": {
 		"AjvInstanceValidator": "validate a sample config against a json schema document inside a test, the ajv engine layer, instead of spawning effected schema validate",

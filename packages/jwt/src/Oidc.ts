@@ -1,10 +1,13 @@
-import { JwksResolver, Jws, Jwt, JwtError } from "@effected/jwt";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Signature } from "effect/crypto";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Attr } from "./internal/telemetry.js";
+import { JwksResolver } from "./JwksResolver.js";
+import { Jws } from "./Jws.js";
+import { Jwt } from "./Jwt.js";
+import { JwtError } from "./JwtError.js";
 
 /**
  * The issuer as a span attribute: userinfo, query and fragment removed.
@@ -54,7 +57,7 @@ export interface OidcVerifyOptions<S extends Schema.Constraint> {
 const audiences = (audience: string | ReadonlyArray<string>): ReadonlyArray<string> =>
 	typeof audience === "string" ? [audience] : audience;
 
-const decodeUnverified = Effect.fn("effected.oidc.Oidc.decodeUnverified")(function* <S extends Schema.Constraint>(
+const decodeUnverified = Effect.fn("effected.jwt.Oidc.decodeUnverified")(function* <S extends Schema.Constraint>(
 	token: string,
 	claims: S,
 ) {
@@ -66,7 +69,7 @@ const decodeUnverified = Effect.fn("effected.oidc.Oidc.decodeUnverified")(functi
 	);
 }, SpanSeal.seal);
 
-const verify = Effect.fn("effected.oidc.Oidc.verify")(function* <S extends Schema.Constraint>(
+const verify = Effect.fn("effected.jwt.Oidc.verify")(function* <S extends Schema.Constraint>(
 	token: string,
 	options: OidcVerifyOptions<S>,
 ) {
@@ -99,14 +102,13 @@ const verify = Effect.fn("effected.oidc.Oidc.verify")(function* <S extends Schem
  * Read and verify OpenID Connect ID tokens.
  *
  * @remarks
- * Both operations fail with `@effected/jwt`'s `JwtError` and add no error of
+ * Both operations fail with `JwtError` and add no error of
  * their own; route on its `reason`, never on its message. Verification runs
  * in core `effect/jose` and requires core's `Signature` service.
  *
  * @example
  * ```ts
- * import { JwksResolver } from "@effected/jwt";
- * import { IdTokenClaims, Oidc } from "@effected/oidc";
+ * import { IdTokenClaims, JwksResolver, Oidc } from "@effected/jwt";
  * import { Effect, Layer } from "effect";
  * import { SecureRandom, Signature } from "effect/crypto";
  *

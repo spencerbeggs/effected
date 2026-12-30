@@ -7,6 +7,10 @@
 | --- | --- | --- | --- |
 | `CachedJwks` | Interface | A JWKS as fetched, with the time it was fetched. | |
 | `DecodedJws` | Interface | The header and payload of a compact JWS. | |
+| `IdTokenClaims` | Variable + TypeAlias | The claims of an OpenID Connect ID token: RFC 7519's registered claims plus the ID-token claims OpenID Connect Core 1.0 §2 adds. | standard openid connect id token claims, azp nonce `auth_time` acr amr over the jwt registered claims |
+| `IdentityToken` | Class | A source of workload identity tokens (OIDC): the input `@effected/sbom`'s `SigstoreSigner` needs to obtain a signing certificate, and any other consumer needs to present a workload identity. | oidc identity token contract, get a workload token to sign with sigstore or present a workload identity — implemented by `ActionsIdentityToken` in `@effected/github-actions` |
+| `IdentityTokenError` | Class | Raised when an identity token cannot be obtained. | handle failure obtaining an oidc identity token for an audience |
+| `IdentityTokenShape` | Interface | The contract: one method, one audience, one redacted token. | |
 | `JoseHeader` | Variable + TypeAlias | A JOSE protected header (RFC 7515 §4): core `effect/jose`'s `Jws.ProtectedHeader`. | decoded jws protected header, alg kid typ |
 | `Jwk` | Variable + TypeAlias | A JSON Web Key (RFC 7517) for an RSA, EC or OKP (Ed25519) key. | json web key schema, rsa or p-256 key from a jwks, private members redacted |
 | `Jwks` | Variable + TypeAlias | A JSON Web Key Set: the document a JWKS endpoint serves. | json web key set schema, decode an issuer's published keys |
@@ -21,6 +25,8 @@
 | `JwtError` | Class | The one error `@effected/jwt` fails with. | typed jwt failure routed by reason, expired, bad signature, wrong audience |
 | `JwtErrorReason` | Variable + TypeAlias | Why a JWS or JWT operation failed. | every reason a jwt operation fails, for routing on reason |
 | `JwtKey` | Class | Importers and a generator for `SigningKey` and `VerificationKey`. | import a pem private key pkcs1 or pkcs8, import a jwk, generate a test key pair, derive the verification key from a signing key |
+| `Oidc` | Class | Read and verify OpenID Connect ID tokens. | verify an openid connect id token against its issuer's discovered jwks, decode a trusted token's claims unverified |
+| `OidcVerifyOptions` | Interface | Options for `Oidc.verify`. | |
 | `RegisteredClaims` | Variable + TypeAlias | The registered claims of RFC 7519 §4.1, as `Jwt.verify` checks them. | standard jwt claims iss sub aud exp nbf iat jti |
 | `SigningKey` | TypeAlias | A private key that signs, bound to the one algorithm it was imported for. | an imported private key with its algorithm, for signing |
 | `TestIssuer` | Class | A network-free OIDC issuer for consumer tests: sign tokens with `TestIssuerShape.sign`, and verify them through the real `JwksResolver` by providing `TestIssuerShape.resolverLayer`. | from `@effected/jwt/testing` — network-free test oidc issuer, sign test tokens verified through the real resolver, resolver options such as uncoalesced for workers |

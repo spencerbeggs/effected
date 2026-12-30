@@ -1,11 +1,10 @@
-// The README's examples, compiled and run, so the published page cannot drift from the API.
+// The README's OpenID Connect examples, compiled and run, so the published page cannot drift from the API.
 import { assert, layer } from "@effect/vitest";
-import { JwksResolver, JwksStore } from "@effected/jwt";
-import { TestIssuer } from "@effected/jwt/testing";
 import { Effect, Layer, Redacted, Schema } from "effect";
 import { SecureRandom, Signature } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
-import { IdTokenClaims, IdentityToken, IdentityTokenError, Oidc } from "../src/index.js";
+import { IdTokenClaims, IdentityToken, IdentityTokenError, JwksResolver, JwksStore, Oidc } from "../src/index.js";
+import { TestIssuer } from "../src/testing.js";
 
 const CryptoLive = Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto));
 

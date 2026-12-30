@@ -1,7 +1,7 @@
 ---
 type: Module
 title: "@effected/jwt"
-description: Signed-token primitives (JWS, JWT, JWK, JWKS) over WebCrypto that run anywhere WebCrypto does, including Cloudflare workerd.
+description: Signed-token primitives (JWS, JWT, JWK, JWKS) over WebCrypto that run anywhere WebCrypto does, including Cloudflare workerd, and the kit's OpenID Connect vocabulary over them, with the IdentityToken issuer contract.
 status: draft
 x-okfit-kind: package
 resource: ../../packages/jwt
@@ -21,15 +21,21 @@ sources:
   - id: eventlog-session-auth
     resource: ../../.repos/effect/packages/effect/src/eventlog/EventLogSessionAuth.ts
     title: "Core's precedent for reading globalThis.crypto.subtle and failing when it is absent"
+  - id: identity-token
+    resource: ../../packages/jwt/src/IdentityToken.ts
+    title: "The inverted issuer contract"
+  - id: actions-oidc
+    resource: ../../packages/github/src/ActionsOidc.ts
+    title: "The GitHub Actions verifier over Oidc.verify"
   - id: declarations
     resource: ../../effected.toml
     title: "The kit's build defaults: declarations = modules"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T23:10:27Z
+  at: 2026-12-30T23:40:08Z
 x-okfit-integrity:
   generated:
-    body: b79227a5cb579e30
+    body: df2cb50fea911851
 ---
 
 # `@effected/jwt`
@@ -40,7 +46,7 @@ x-okfit-integrity:
 
 The package runs anywhere WebCrypto does: Node, browsers and Cloudflare workerd. There is no `node:` import under `src/`, because the consumer that motivated the package is a Cloudflare Workers GitHub App (savvy-web/silk-app) with no `node:crypto`. Its three runtime dependencies are [`@effected/telemetry`](telemetry.md), `@effected/crypto` and [`@effected/http`](http.md), none with a `node:` import, so the package still runs on workerd. `crypto` supplies `HttpRedaction`, through which `JwksResolver` keeps a fetch failure's `HttpClientError` cause without the request's credentials; `http` supplies `ResponseBody.readLimitedText`, which reads a discovery document or JWKS under the 1 MiB cap, refusing an oversized declared `content-length` before reading and stopping the stream at the cap. `peerDependencies` is `effect` alone.
 
-The package never touches `crypto.subtle`. Signing and verifying run on core's `Signature` service, which every signing or verifying operation (`Jws.sign`, `Jws.verify`, `Jwt.sign`, `Jwt.verify`, `JwtKey.generate`, `TestIssuer`) requires in `R` per [require services in `R`](../conventions/require-in-r-default.md); the application provides `Signature.layerWebCrypto` over `SecureRandom.layerWebCrypto` once at its edge. Key import (`JwtKey.fromPkcs8Pem`, `JwtKey.fromJwk`, and the resolver's imports) needs no service, because core imports on its `WebCrypto` reference. There is no `unsupportedRuntime` reason: the package no longer acquires WebCrypto itself, so a runtime without it fails inside core's layer or import instead.
+The package never touches `crypto.subtle`. Signing and verifying run on core's `Signature` service, which every signing or verifying operation (`Jws.sign`, `Jws.verify`, `Jwt.sign`, `Jwt.verify`, `JwtKey.generate`, `Oidc.verify`, `TestIssuer`) requires in `R` per [require services in `R`](../conventions/require-in-r-default.md); the application provides `Signature.layerWebCrypto` over `SecureRandom.layerWebCrypto` once at its edge. Key import (`JwtKey.fromPkcs8Pem`, `JwtKey.fromJwk`, and the resolver's imports) needs no service, because core imports on its `WebCrypto` reference. There is no `unsupportedRuntime` reason: the package no longer acquires WebCrypto itself, so a runtime without it fails inside core's layer or import instead.
 
 ## Core-owned list
 
@@ -70,10 +76,13 @@ Everything else would map one-to-one onto core, so dropping the package means a 
 | `src/Jwt.ts` | `RegisteredClaims`, `Jwt.sign` and `Jwt.verify` over core `Jwt.verifyWithKeySet`, with this package's defaults |
 | `src/JwksStore.ts` | the cache seam with its memory layer |
 | `src/JwksResolver.ts` | discovery, then JWKS, then a key through core `Jwks.makeLocal`, with a rate-limited refetch |
+| `src/IdentityToken.ts` | the issuer contract, with its static and test layers; imports nothing but `effect` |
+| `src/IdTokenClaims.ts` | the standard ID-token claims over `RegisteredClaims` |
+| `src/Oidc.ts` | `Oidc.decodeUnverified` and `Oidc.verify` over `Jws`, `Jwt` and `JwksResolver` |
 | `src/index.ts` | root entrypoint |
 | `src/testing.ts` | `TestIssuer`, the `./testing` entrypoint |
 
-The package follows the [module-per-concept layout](../conventions/module-per-concept-layout.md): one `src/<Concept>.ts` per exported concept and only the entrypoints re-export. `Jws`, `Jwt`, `JwtKey` and `TestIssuer` are grouped-statics containers in the house class form (a private constructor and `static readonly` members), as [no barrel re-exports](../conventions/no-barrel-re-exports.md) requires and as `@effected/oidc`, `crypto` and `webhooks` do. None of the four shares its name with a type, so none is a name-collision holdout.
+The package follows the [module-per-concept layout](../conventions/module-per-concept-layout.md): one `src/<Concept>.ts` per exported concept and only the entrypoints re-export. `Jws`, `Jwt`, `JwtKey` and `TestIssuer` are grouped-statics containers in the house class form (a private constructor and `static readonly` members), as [no barrel re-exports](../conventions/no-barrel-re-exports.md) requires; `Oidc` is one too. None of them shares its name with a type, so none is a name-collision holdout.
 
 ## Behaviour
 
@@ -84,12 +93,27 @@ The package follows the [module-per-concept layout](../conventions/module-per-co
 - `Jwt.verify` checks claims in core's order: payload a JSON object (`claims`), registered-claim types (`claims`), `exp` present unless `requireExpiry: false` (`claims`), `iss` (`wrongIssuer`), `aud` (`wrongAudience`; an `aud` array containing the expected audience among others passes), `exp` (`expired`), `nbf` (`notYetValid`), the caller's schema (`claims`), then a future `iat` (`notYetValid`). Time is `Clock`'s, in whole seconds, so `TestClock` drives it; the tolerance is 60 seconds by default.
 - A JWKS rotation (a `kid` absent from the cached set) triggers one refetch and then success. A second unknown `kid` within the refetch interval is `unknownKid` with no further fetch. A key whose `use` is not `sig`, whose `key_ops` lacks `verify` or whose `alg` differs never matches; a header without `kid` matches when exactly one key fits the algorithm; a `kid` matching several keys is `unknownKid`.
 
+## OpenID Connect
+
+The three OpenID Connect modules name the OIDC concepts over what the rest of the package does. Why they live here is [its own decision](../decisions/oidc-in-jwt.md). They hold no provider-specific claims: GitHub's stay in [`github`](github.md). Signing a person in to get tokens is [`oauth`](oauth.md)'s, and neither package depends on the other.
+
+- **`IdentityToken`** is the inverted issuer contract: `token(audience) => Effect<Redacted<string>, IdentityTokenError>`. This package declares it and implementers ship layers: [`github-actions`](github-actions.md)' `ActionsIdentityToken` over the runner's token service, and `layerStatic` for a caller already holding a token.[^identity-token] The module imports nothing but `effect`, and `@effected/jwt/IdentityToken` is a subpath of its own, so [`sbom`](sbom.md), which needs only the contract, links no JWT code. `__test__/reachability.test.ts` pins both, per [the bundle reachability suite convention](../conventions/bundle-reachability-suite.md).
+- **`IdTokenClaims`** is `RegisteredClaims` plus the OIDC Core ID-token claims (`azp`, `nonce`, `auth_time`, `acr`, `amr`). A provider's own claims extend it through a caller-supplied Schema rather than through a subclass here.
+- **`Oidc.decodeUnverified(token, claims)`** is `Jws.decodeUnverified` plus a decode of the payload against `claims`. It checks no signature, and it says so in its name; it needs no service. It is for reading a token this process was handed by a trusted runtime, never for authorizing anything.
+- **`Oidc.verify(token, { issuer, audience, claims, clockTolerance? })`** is `Jwt.verify` keyed through `JwksResolver.forIssuer(issuer)`. The key is always looked up for the configured issuer, never the token's own `iss`. An empty audience fails as `JwtError` `wrongAudience` before any network call, because an OIDC token verified without an audience is a token minted for anyone. `ActionsOidc` relies on that guard.[^actions-oidc]
+
+`IdentityTokenError` (audience plus cause) is the issuer contract's failure; its audience is calling code. Both `Oidc` operations fail with `JwtError` and add no type of their own, since its `reason` union already names every way a token is rejected.
+
+`Oidc.verify` is tested through `TestIssuer`, so discovery and JWKS resolution run for real with no network. Interrupting it aborts the key fetch through core `HttpClient`'s own per-request `AbortController`, with no wiring here; `__test__/interruption.test.ts` pins that over the real `FetchHttpClient` and a `fetch` that hangs on discovery.
+
 ## Observability
 
 Spans are `effected.jwt.<Module>.<operation>`; the JWKS fetch,
 `effected.jwt.JwksResolver.fetch`, is a `Debug` detail span. The issuer it
 records (`effected.jwt.issuer`) has its userinfo, query and fragment
-stripped. Two metric families come from `src/internal/metrics.ts`: the
+stripped, and one `URL` cannot parse is recorded as `(unparsable)`.
+`Oidc`'s two spans also record the audience (`effected.jwt.audience`);
+no span records the token. Two metric families come from `src/internal/metrics.ts`: the
 JWKS and discovery requests count in `effected.jwt.http.requests` and
 `effected.jwt.http.duration`, recorded by `@effected/http`'s
 `HttpMetrics.instrument` until the response headers arrive, and every JWS or JWT verification that reaches
@@ -110,6 +134,8 @@ A clean build reports zero warnings. `issues.json`'s `suppressed` bucket lists t
 
 ## Consumers
 
-[`@effected/github`](github.md) takes a regular dependency on this package for GitHub App authentication and Actions OIDC verification. The first external consumer is savvy-web/silk-app. The issues driving the work are 768 (the two JWT halves), 970 (the installation token store), 975 (additive `Installation` fields) and 827 (`GitHubError.fromResponse`).
+[`@effected/github`](github.md) takes a regular dependency on this package for GitHub App authentication and Actions OIDC verification, [`github-actions`](github-actions.md) for the runner's own identity token, and [`sbom`](sbom.md) for the `IdentityToken` contract alone. The first external consumer is savvy-web/silk-app. The issues driving the work are 768 (the two JWT halves), 970 (the installation token store), 975 (additive `Installation` fields) and 827 (`GitHubError.fromResponse`).
 
+[^identity-token]: `packages/jwt/src/IdentityToken.ts`
+[^actions-oidc]: `packages/github/src/ActionsOidc.ts`
 [^declarations]: `effected.toml`, the workspace root's `[package.build]` table.

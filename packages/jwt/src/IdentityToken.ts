@@ -74,7 +74,7 @@ const TEST_TOKEN = "test-identity-token";
  *
  * @example
  * ```ts
- * import { IdentityToken } from "@effected/oidc";
+ * import { IdentityToken } from "@effected/jwt/IdentityToken";
  * import { SigstoreSigner } from "@effected/sbom";
  * import { Layer } from "effect";
  * import { FetchHttpClient } from "effect/http";
@@ -88,9 +88,7 @@ const TEST_TOKEN = "test-identity-token";
  *
  * @public
  */
-export class IdentityToken extends Context.Service<IdentityToken, IdentityTokenShape>()(
-	"@effected/oidc/IdentityToken",
-) {
+export class IdentityToken extends Context.Service<IdentityToken, IdentityTokenShape>()("@effected/jwt/IdentityToken") {
 	/**
 	 * A layer answering with a token the caller already holds.
 	 *

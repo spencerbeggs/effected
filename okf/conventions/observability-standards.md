@@ -64,10 +64,10 @@ sources:
     resource: ../../packages/telemetry/src/SpawnMetrics.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T14:35:51Z
+  at: 2026-12-30T23:40:08Z
 x-okfit-integrity:
   generated:
-    body: 865d07c87c63efc2
+    body: 5847b318cecb4123
 ---
 
 # Observability standards
@@ -418,7 +418,7 @@ before `Effect.provideService(Tracer.ParentSpan, span)`.
   or a plain update that cannot fail, so recording cannot fail, delay an
   interrupt or change the operation's types. The two cache sites record
   inline.[^effect-metric]
-- Not instrumented, by choice: `oidc`, `shell`, `glob`, `bundler`,
+- Not instrumented, by choice: `shell`, `glob`, `bundler`,
   `runtimes`' cache, `github-actions`' `DetachedProcess.httpProbe` (a
   readiness poll of the action's own child on the ambient client, which
   emits only core's HTTP client span), and cache entry gauges. Format parsers carry no metric

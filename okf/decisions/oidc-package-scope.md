@@ -2,7 +2,8 @@
 type: Decision
 title: "@effected/oidc is a thin package that owns the IdentityToken contract"
 description: "OIDC gets its own package over @effected/jwt holding the issuer contract, standard ID-token claims, an unverified decode and a guarded verify — not a fuller OIDC client, and not left scattered across sbom, github and github-actions."
-status: stable
+status: deprecated
+superseded_by: oidc-in-jwt.md
 tags:
   - architecture
   - bundle
@@ -20,10 +21,10 @@ sources:
     title: "Its pnpr workload credential needs only OidcTokenIssuer.token(audience)"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-23T06:46:25Z
+  at: 2026-12-30T23:40:08Z
 x-okfit-integrity:
   generated:
-    body: a1e98aacbafaa42a
+    body: 7a62ef7627034c5d
   verified:
     by: human:spencer
     at: 2026-12-23T19:01:52Z
@@ -36,6 +37,9 @@ verified:
 ---
 
 # @effected/oidc is a thin package that owns the IdentityToken contract
+
+> Superseded by [the OpenID Connect modules live in `@effected/jwt`](oidc-in-jwt.md): a subpath per module keeps
+> `IdentityToken` as light as a package of its own did.
 
 ## Context
 
