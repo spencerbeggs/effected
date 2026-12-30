@@ -411,39 +411,13 @@ export function flattenBlockMapChildren(
 				}
 			}
 			if (child.source === "]" || child.source === "}") refuseStrayCloser(child, state);
-			// Check for sequence entry on same line as value-sep (5U3A: `key: - a`).
-			// Only flag for implicit key mappings (has a key scalar on the same line
-			// before ":"), not explicit mappings (? key\n: - value) where this is valid.
-			if (child.source === "-") rejectAfterKeyOnLine(child.offset, child.length);
-			if (
-				child.source === "-" &&
-				lastValueSepOffset >= 0 &&
-				sameLine(state.text, lastValueSepOffset, child.offset) &&
-				hasNonWhitespaceBeforeOnLine(state.text, lastValueSepOffset)
-			) {
+			// The parser gives a list a node of its own, so a `-` here opens none:
+			// one stands on the line of a `:` only in an entry with a `?` (5U3A),
+			// and below it only at one column (4HVU).
+			if (child.source === "-") {
 				state.errors.push({
 					code: "UnexpectedToken",
-					message: "Sequence entry on same line as mapping value indicator",
-					offset: child.offset,
-					length: child.length,
-				});
-			} else if (
-				// 4HVU: a stray block-seq entry indicator "-" outside any block-seq
-				// (e.g. after a sibling block-seq value at a different indent) is
-				// malformed. Legitimate "-" indicators are consumed by composeBlockSeq.
-				// Allow "-" after a `?` explicit-key indicator (KK5P: `? - a`),
-				// detected via either pendingExplicitKeyCol being set OR the
-				// preceding non-trivia child being an empty block-seq placeholder
-				// or a `?`-marker block-map (KK5P parser shape for `? - a`).
-				child.source === "-" &&
-				lastValueSepOffset >= 0 &&
-				!sameLine(state.text, lastValueSepOffset, child.offset) &&
-				pendingExplicitKeyCol < 0 &&
-				!precededByExplicitKeyMarker(children, i)
-			) {
-				state.errors.push({
-					code: "InvalidIndentation",
-					message: "Block sequence entry indicator outside any sequence",
+					message: "A sequence entry cannot open here",
 					offset: child.offset,
 					length: child.length,
 				});
@@ -1400,24 +1374,6 @@ export function validatePropertyNotBeforeExplicitKey(
 		}
 		return;
 	}
-}
-
-/**
- * Returns true when the upcoming "-" indicator is preceded (after only
- * whitespace/newlines) by either an empty block-seq placeholder or a
- * `?`-only block-map. The parser uses both shapes to mark "explicit key
- * with a sequence as the key" (KK5P fixture).
- */
-function precededByExplicitKeyMarker(children: readonly CstNode[], idx: number): boolean {
-	for (let j = idx - 1; j >= 0; j--) {
-		const c = children[j];
-		if (!c) continue;
-		if (c.type === "whitespace" || c.type === "newline" || c.type === "comment") continue;
-		if (c.type === "block-seq" && c.length === 0) return true;
-		if (c.type === "block-map" && c.source.startsWith("?") && isBlank(c.source.slice(1))) return true;
-		return false;
-	}
-	return false;
 }
 
 /**

@@ -415,6 +415,18 @@ describe("behind the end of a document", () => {
 	});
 });
 
+describe("a list on the line of a colon", () => {
+	it("needs a question mark in front of the colon", () => {
+		refused([": -\n", ": - a\n", "a: 1\n: -\n", "a: -\n", "[k]: -\n", "- : -\n", "? a\n: 1\n: -\n"]);
+		reads([
+			["? a\n: -\n", { a: [null] }],
+			["?\n: -\n", { "": [null] }],
+			[":\n-\n", { "": [null] }],
+			["? a\n: - - b\n", { a: [["b"]] }],
+		]);
+	});
+});
+
 describe("the lines of a flow collection in a mapping", () => {
 	it("are deeper than the entry it stands in", () => {
 		for (const text of [
