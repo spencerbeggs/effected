@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/internal/composer/comments.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T10:26:15Z
+  at: 2026-12-30T11:48:27Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:07.272Z
@@ -18,7 +18,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 57f38e749863a7c2
+    body: ceaa0267379d14a7
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -157,8 +157,10 @@ pair-level events, which leaves the stream a consumer sees unchanged because
 the key and value walks run at the pair's own path. `YamlFormat.modify`
 replaces a value node outright, so the replacement starts comment-free while
 the entry's key keeps its own. What is written about the place stays: the
-comment and the blank line above a list item, and the comment of an empty
-value.
+comment and the blank line above a list item, the comment of an empty
+value, and a comment between a key and its value. The composer holds the last
+one on the key, above the value or, behind an explicit key, as the first part
+of the value's own comment; the text between the two nodes tells it apart.
 
 Capture and emission are paired code, and a schema change leaves one half
 behind. Giving `YamlAlias` the comment triple makes capture work while the

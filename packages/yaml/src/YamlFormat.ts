@@ -544,7 +544,7 @@ function modifyDocument(text: string, doc: RawYamlDocument, path: Path, value: u
 	if (doc.contents === null) {
 		throw new ModifyFailure("EmptyDocument", "Cannot navigate path in empty document", 0, 0);
 	}
-	const modified = modifyNode(doc.contents, path, 0, value, lower);
+	const modified = modifyNode(text, doc.contents, path, 0, value, lower);
 	return path.length === 1 ? keepHeaderComment(text, doc.contents, modified) : modified;
 }
 
@@ -554,12 +554,47 @@ function emptyNodeComment(node: YamlNode | null): string | undefined {
 }
 
 /**
+ * `pair` with `node` as its value. What is written between the key and the old
+ * value stays there, in its order: one comment on the line of the key, the
+ * others above the new value. So does the comment of an empty value.
+ */
+function withValue(text: string, pair: YamlPair, node: YamlNode): YamlPair {
+	const { key, value: old } = pair;
+	const between = [commentAhead(text, key, old), old?.commentBefore, emptyNodeComment(old)];
+	const lines = between.flatMap((comment) => (comment === undefined ? [] : comment.split("\n")));
+	const comment = key.comment === undefined && old?.commentBefore === undefined ? lines.shift() : undefined;
+	return YamlPair.make({
+		key: comment === undefined ? key : withCommentFields(key, { comment }),
+		value: lines.length === 0 ? node : withCommentFields(node, { commentBefore: lines.join("\n") }),
+	});
+}
+
+/** The part of the comment of a value that is written ahead of it, behind an explicit key: `? a # c` and `: b`. */
+function commentAhead(text: string, key: YamlNode, value: YamlNode | null): string | undefined {
+	if (value === null || value.length === 0) return undefined;
+	// Behind the bracket of a flow collection of several lines, a field of its own.
+	const behind =
+		(value instanceof YamlMap || value instanceof YamlSeq ? value.commentAfter : undefined) ?? value.comment;
+	if (behind === undefined) return undefined;
+	const between = text.slice(key.offset + key.length, value.offset);
+	const ahead = Array.from(between.matchAll(/(?<=\s)#(.*)/g), ([, comment]) => comment);
+	const lines = behind.split("\n");
+	for (let count = Math.min(ahead.length, lines.length); count > 0; count--) {
+		const own = lines.slice(0, count);
+		if (own.join("\n") === ahead.slice(-count).join("\n")) return own.join("\n");
+	}
+	return undefined;
+}
+
+/**
  * `node` as the list item that replaces `old`: with the blank line and the
  * comments above that, and an empty one's own comment as the last of them.
  * What stands above the first item of a document, `opens`, is its header.
  */
 function inPlaceOf(old: YamlNode, node: YamlNode, opens: boolean): YamlNode {
-	const { commentBefore, spaceBefore } = opens ? {} : old;
+	// An item that is an entry without braces, `[a: 1]`, holds nothing: its key does.
+	const holder = old instanceof YamlMap && old.style === "flow" && old.length === 0 ? (old.items[0]?.key ?? old) : old;
+	const { commentBefore, spaceBefore } = opens && holder === old ? {} : holder;
 	const own = emptyNodeComment(old);
 	const above = own === undefined ? commentBefore : joinComments(commentBefore, own);
 	return withCommentFields(node, {
@@ -568,7 +603,7 @@ function inPlaceOf(old: YamlNode, node: YamlNode, opens: boolean): YamlNode {
 	});
 }
 
-function modifyNode(node: YamlNode, path: Path, depth: number, value: unknown, lower: Lower): YamlNode {
+function modifyNode(text: string, node: YamlNode, path: Path, depth: number, value: unknown, lower: Lower): YamlNode {
 	const segment = path[depth] as Segment;
 	const isLast = depth === path.length - 1;
 
@@ -586,14 +621,7 @@ function modifyNode(node: YamlNode, path: Path, depth: number, value: unknown, l
 			const newValueNode = lower(value, depth + 1);
 			if (pairIndex >= 0) {
 				const newItems = [...node.items];
-				const oldPair = newItems[pairIndex] as YamlPair;
-				// Comments live on the key and value nodes, so the key carries its
-				// own through unchanged; the replacement value is a fresh node and
-				// deliberately starts with no comments of its own. That of an empty
-				// value is about the place, and stays on the line of the key.
-				const comment = emptyNodeComment(oldPair.value);
-				const key = comment === undefined ? oldPair.key : withCommentFields(oldPair.key, { comment });
-				newItems[pairIndex] = YamlPair.make({ key, value: newValueNode });
+				newItems[pairIndex] = withValue(text, newItems[pairIndex] as YamlPair, newValueNode);
 				return rebuildMap(node, newItems);
 			}
 
@@ -616,7 +644,7 @@ function modifyNode(node: YamlNode, path: Path, depth: number, value: unknown, l
 		if (pair.value === null) {
 			throw new ModifyFailure("PathNotFound", `Value at key "${String(segment)}" is null`, node.offset, node.length);
 		}
-		const newValue = modifyNode(pair.value, path, depth + 1, value, lower);
+		const newValue = modifyNode(text, pair.value, path, depth + 1, value, lower);
 		const newItems = [...node.items];
 		newItems[pairIndex] = YamlPair.make({ key: pair.key, value: newValue });
 		return rebuildMap(node, newItems);
@@ -633,7 +661,9 @@ function modifyNode(node: YamlNode, path: Path, depth: number, value: unknown, l
 			if (value === undefined) {
 				if (idx < newItems.length) newItems.splice(idx, 1);
 			} else if (idx < newItems.length) {
-				newItems[idx] = inPlaceOf(newItems[idx] as YamlNode, lower(value, depth + 1), depth === 0 && idx === 0);
+				const opens =
+					depth === 0 && idx === 0 && node.commentBefore === undefined && headerComment(text, node) !== undefined;
+				newItems[idx] = inPlaceOf(newItems[idx] as YamlNode, lower(value, depth + 1), opens);
 			} else {
 				newItems.push(lower(value, depth + 1)); // Appends after the last element.
 			}
@@ -644,7 +674,7 @@ function modifyNode(node: YamlNode, path: Path, depth: number, value: unknown, l
 			throw new ModifyFailure("InvalidIndex", `Index ${idx} out of bounds`, node.offset, node.length);
 		}
 		const child = node.items[idx] as YamlNode;
-		const newChild = modifyNode(child, path, depth + 1, value, lower);
+		const newChild = modifyNode(text, child, path, depth + 1, value, lower);
 		const newItems = [...node.items];
 		newItems[idx] = newChild;
 		return rebuildSeq(node, newItems);
@@ -1000,7 +1030,9 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * renders the replacement in the stringifier's styles. It keeps the line
  * ends, CRLF where most lines of the source end with it, and the comment
  * at the top of the document, also when the value replaced is the first
- * element or the whole document. An element of a list keeps the blank line
+ * element or the whole document. A comment between a key and the value
+ * replaced stays between the key and the new value, and one behind that value
+ * goes with it. An element of a list keeps the blank line
  * and the comment above it when its value is replaced, and an empty one
  * (`- # c`) the comment behind its indicator, which goes above it. Above a flow collection with no `---`
  * between them, that comment belongs to the first entry: it is written

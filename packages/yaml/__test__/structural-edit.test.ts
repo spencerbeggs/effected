@@ -136,6 +136,10 @@ describe("giving a list item another value keeps what is written about its place
 		// Any other one: the comment and the blank line above it.
 		["- b\n\n# x\n- c # t\n", [1], { z: 1 }, "- b\n\n# x\n- z: 1\n"],
 		["[a,\n # x\n b]\n", [1], [1], "[\n  a,\n  # x\n  [1]\n]\n"],
+		["[a, # x\n b: 1]\n", [1], 7, "[\n  a,\n  # x\n  7\n]\n"],
+		// Inside the brackets, the comment above the first item is no header.
+		["[ # x\n a]\n", [0], [1], "[\n  # x\n  [1]\n]\n"],
+		["# h\n[ # x\n a: 1]\n", [0], 7, "# h\n[\n  # x\n  7\n]\n"],
 		// The value of a key: the comment on the line of the key.
 		["a: !t # c\nb: 1\n", ["a"], { z: 1 }, "a: # c\n  z: 1\nb: 1\n"],
 		["a: # c\nb: 1\n", ["a"], { z: 1 }, "a: # c\n  z: 1\nb: 1\n"],
@@ -147,4 +151,35 @@ describe("giving a list item another value keeps what is written about its place
 		it(`${JSON.stringify(text)} at ${JSON.stringify(path)}`, () =>
 			assert.strictEqual(edit(text, path, value), expected));
 	}
+});
+
+describe("giving a key another value keeps the comments between the two", () => {
+	const CASES: ReadonlyArray<readonly [text: string, value: unknown, written: string]> = [
+		["k:\n# c\n- x\n", 7, "k:\n  # c\n  7\n"],
+		["k: # t\n  # c\n\n  # d\n  a: 1\n", "new", "k: # t\n  # c\n\n  # d\n  new\n"],
+		["k:\n  # c\n  a: 1\n", [1], "k:\n# c\n- 1\n"],
+		["k:\n  # c\n  a # d\n", null, "k:\n  # c\n  null\n"],
+		["k:\n# c\n  !t\n", { z: 1 }, "k:\n  # c\n  z: 1\n"],
+		["k: !t # c\n  a: 1 # d\n  # e\n", 7, "k: # c\n  7\n"],
+		["k: # c\n  # d\n  !t # e\n", 7, "k: # c\n  # d\n  # e\n  7\n"],
+		["k: # c\n  !t # d\n", "a\nb", "k: # c\n  # d\n  |-\n  a\n  b\n"],
+		// Behind an explicit key, the comment is one with that behind the value.
+		["? k # c\n: q\n", { z: 1 }, "k: # c\n  z: 1\n"],
+		["? k # c\n# e\n: q # d\n", null, "k: # c\n  # e\n  null\n"],
+		["? k # c\n: |\n  a\n", 7, "k: # c\n  7\n"],
+		["? k # c\n: [\n  1]\n", 7, "k: # c\n  7\n"],
+		["{k: # c\n [1], b: 2}\n", 7, "{\n  k: # c\n    7,\n  b: 2\n}\n"],
+		["{k # c\n : 1 # d\n}\n", [1], "{\n  k: # c\n    [1]\n}\n"],
+	];
+	for (const [text, value, written] of CASES) {
+		it(`${JSON.stringify(text)} with ${JSON.stringify(value)}`, () => {
+			assert.strictEqual(edit(text, ["k"], value), written);
+			assert.deepNestedPropertyVal(read(written), "k", value);
+		});
+	}
+
+	it("behind an anchor and a tag of an empty key", () => {
+		const text = "#  c0\nk0: 'it''s'\n? &n !t\n# c3\n: !t v\n'q k':  0x1F\n";
+		assert.strictEqual(edit(text, [""], null), "#  c0\nk0: 'it''s'\n&n !t : # c3\n  null\n'q k': 0x1F\n");
+	});
 });
