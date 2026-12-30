@@ -401,3 +401,30 @@ describe("YamlLint.Context", () => {
 		assert.isTrue(ran, "probe rule must have been invoked");
 	});
 });
+
+describe("a plain key of several lines between braces", () => {
+	const rules = {
+		truthy: "error",
+		"trailing-spaces": "error",
+		"empty-lines": "error",
+		"colon-spacing": "error",
+	} as const;
+	const config = YamlLint.Config.make({ rules });
+
+	it("is one text to the rules, as a quoted key and a plain value are", () => {
+		for (const text of [
+			"{yes\n  b: v}\n",
+			"{a  \n  b: v}\n",
+			"{a\n\n\n\n  b: v}\n",
+			"{'a  \n  b': v}\n",
+			"{k: a  \n  b}\n",
+		]) {
+			assert.deepStrictEqual(YamlLint.lint(text, YamlLint.builtins, config), [], JSON.stringify(text));
+		}
+	});
+
+	it("has the spaces ahead of its colon removed", () => {
+		const fixed = YamlLint.fixResult("{a\n  b : v}\n", YamlLint.builtins, config);
+		assert.deepStrictEqual(fixed, Result.succeed("{a\n  b: v}\n"));
+	});
+});
