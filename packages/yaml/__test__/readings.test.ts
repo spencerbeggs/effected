@@ -622,6 +622,36 @@ describe("a tab in the indentation of a value", () => {
 	});
 });
 
+describe("a tab in front of content that needs no indentation", () => {
+	it("is separation", () => {
+		reads([
+			["[\n\t1\n]\n", [1]],
+			['{\n\t"a": 1,\n\t"b": [\n\t\t2\n\t]\n}\n', { a: 1, b: [2] }],
+			["--- [x,\n\ty]\n", ["x", "y"]],
+			["[x\n\ty]\n", ["x y"]],
+			["[x\n\t&y]\n", ["x &y"]],
+			[' "x\n\ty"\n', "x y"],
+			['--- "x\n\ty"\n', "x y"],
+			['["x\n\ty"]\n', ["x y"]],
+			["a: [\n \t1,\n\t# c\n\t]\n", { a: [1] }],
+			["a: 1\n\t# c\nb: 1\n", { a: 1, b: 1 }],
+			["a:\n\t# c\n  b: 1\n", { a: { b: 1 } }],
+			["- 1\n\t# c\n- 2\n", [1, 2]],
+			["k:\n  a: 1\n  \t# c\n  b: 2\n", { k: { a: 1, b: 2 } }],
+		]);
+		refused([
+			"- [\n\t1]\n",
+			"a: [\n\t1\n\t]\n",
+			'a: "x\n\ty"\n',
+			'- ["x\n\ty"]\n',
+			"a:\n\tb: 1\n",
+			"a: |\n x\n\t# c\n",
+			"a: |\n\t# c\n",
+			"a: x\n\t# c\n y\n",
+		]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([

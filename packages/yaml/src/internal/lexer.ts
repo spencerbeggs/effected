@@ -269,60 +269,18 @@ export function createScanner(source: string): YamlScanner {
 		// YAML 1.2 §6.1: Tabs are not allowed as indentation characters.
 		// Detect tabs in leading whitespace (before lineIndent is locked).
 		if (!lineIndentLocked && peek() === "\t") {
-			if (flowDepth === 0) {
-				// Lookahead: is the rest of the line whitespace-only? (blank/separator line)
-				let lookPos = pos;
-				while (lookPos < text.length && (text[lookPos] === " " || text[lookPos] === "\t")) {
-					lookPos++;
-				}
-				const nextCh = lookPos < text.length ? text[lookPos] : undefined;
-				// Change 2: tab-only blank line → emit whitespace
-				// Guard: right behind a block scalar (e.g. "foo: |\n\t\n") the tab line
-				// could be intended as its content with tab indentation, which is
-				// invalid. Do not exempt it.
-				if (!tabsEndBlockScalar && (nextCh === undefined || nextCh === "\n" || nextCh === "\r")) {
-					while (pos < text.length && isWhitespace(peek())) {
-						advance();
-					}
-					return makeToken("whitespace", text.slice(start, pos), start, sLine, sCol);
-				}
-				// If no block structures are active, the tab cannot be serving as
-				// block indentation — treat as separation whitespace (e.g. plain
-				// scalar continuation, YAML 1.2 §6.2).
-				if (blockStarted.size === 0 && !tabsEndBlockScalar) {
-					while (pos < text.length && isWhitespace(peek())) {
-						advance();
-					}
-					return makeToken("whitespace", text.slice(start, pos), start, sLine, sCol);
-				}
-				// Default: tab as block indentation → error
-				while (pos < text.length && isWhitespace(peek())) {
-					advance();
-				}
-				return makeToken("error", text.slice(start, pos), start, sLine, sCol);
-			}
-			// flowDepth > 0: tabs are allowed in specific cases inside flow
-			// collections. Check what follows the whitespace run.
-			{
-				let lookPos = pos;
-				while (lookPos < text.length && (text[lookPos] === " " || text[lookPos] === "\t")) {
-					lookPos++;
-				}
-				const nextCh = lookPos < text.length ? text[lookPos] : "";
-				// Tabs before closing indicators, newlines, or EOF are valid
-				// separation space. Tabs before content are invalid (YAML 1.2 §6.1).
-				if (nextCh === "]" || nextCh === "}" || nextCh === "\n" || nextCh === "\r" || nextCh === "") {
-					while (pos < text.length && isWhitespace(peek())) {
-						advance();
-					}
-					return makeToken("whitespace", text.slice(start, pos), start, sLine, sCol);
-				}
-			}
-			// Default: tab before content in flow context → error
 			while (pos < text.length && isWhitespace(peek())) {
 				advance();
 			}
-			return makeToken("error", text.slice(start, pos), start, sLine, sCol);
+			const next = peek();
+			// A tab separates in a flow collection, where the composer holds each
+			// line to the spaces it needs, on a blank line, in front of a comment and
+			// where no block collection is open. Right behind a block scalar the line
+			// could be meant as its text, so none of the last three is let through.
+			const separates =
+				flowDepth > 0 ||
+				(!tabsEndBlockScalar && (next === "" || next === "#" || isNewline(next) || blockStarted.size === 0));
+			return makeToken(separates ? "whitespace" : "error", text.slice(start, pos), start, sLine, sCol);
 		}
 		while (pos < text.length && isWhitespace(peek())) {
 			advance();
@@ -332,8 +290,7 @@ export function createScanner(source: string): YamlScanner {
 		// may be invalid indentation (YAML 1.2 §6.1). We only flag an error
 		// when the number of leading spaces matches an existing block scope
 		// in blockStarted — meaning the tab is extending indentation at a
-		// known block level. Blank/separator lines (next char is newline/EOF)
-		// are exempt like Change 2.
+		// known block level. Blank lines and comments are exempt.
 		if (!lineIndentLocked && flowDepth === 0 && sCol === 0) {
 			const ws = text.slice(start, pos);
 			const tabIdx = ws.indexOf("\t");
@@ -341,7 +298,7 @@ export function createScanner(source: string): YamlScanner {
 				const nextCh = pos < text.length ? text[pos] : undefined;
 				// The line stands where the body of a block scalar was due, short of its column.
 				if (tabsEndBlockScalar) return makeToken("error", ws, start, sLine, sCol);
-				if (nextCh !== undefined && nextCh !== "\n" && nextCh !== "\r") {
+				if (nextCh !== undefined && nextCh !== "#" && !isNewline(nextCh)) {
 					// Check if the number of spaces before the tab aligns with
 					// an existing block scope — if so, the tab is trying to be
 					// indentation at that level.
@@ -618,13 +575,6 @@ export function createScanner(source: string): YamlScanner {
 				else advance();
 				// Document markers (--- or ...) at column 0 terminate the scalar
 				if (col === 0 && isDocumentMarkerAhead()) {
-					return makeToken("error", text.slice(start, pos), start, sLine, sCol);
-				}
-				// Change 5b: tab after bare newline in double-quoted scalar is forbidden
-				// when the scalar is nested (sCol > 0), since the tab would be acting
-				// as indentation. At column 0, tabs are just leading whitespace.
-				if (sCol > 0 && peek() === "\t") {
-					advance(); // consume the tab so it's included in the error span
 					return makeToken("error", text.slice(start, pos), start, sLine, sCol);
 				}
 			} else {
