@@ -493,14 +493,13 @@ function applyChanges(source: string, changes: readonly Change[], style: Yaml.St
 /** Re-edit `source` into `next`; the whole of {@link PnpmWorkspaceFile}'s `writeResult`. */
 const writeWorkspace = (
 	source: string,
-	parsed: Option.Option<unknown>,
+	base: unknown,
 	given: Readonly<Record<string, unknown>>,
 ): Result.Result<string, PnpmWorkspaceFileError> =>
 	guarded(given, (next) => {
 		if (source.trim() === "") return renderWorkspace(next);
 		const style = inferStyle(source);
 		const crlf = source.includes("\r\n");
-		const base = Option.getOrUndefined(parsed);
 		const edit = (from: string, before: unknown): Option.Option<string> =>
 			Option.filter(
 				isMapping(before) ? applyChanges(from, workspaceChanges(before, next), style) : Option.none(),
@@ -515,24 +514,26 @@ const writeWorkspace = (
 		return crlf ? text.replace(/\r?\n/g, "\r\n") : text;
 	});
 
-/** What a file's text parsed to: `None` when it is not well-formed YAML. */
-const memo = new WeakMap<
-	object,
-	{ readonly parsed: Option.Option<unknown>; readonly value: Record<string, unknown> }
->();
+/** What the text of a file reads as, `parsed` as YAML and `value` as the mapping it holds, or why it does not read. */
+type Reading = Result.Result<
+	{ readonly parsed: unknown; readonly value: Record<string, unknown> },
+	PnpmWorkspaceFileError
+>;
+
+const memo = new WeakMap<object, Reading>();
 
 /** The mapping a parse holds, as a copy: `value` never aliases the tree writes are diffed against. */
 const mappingCopy = (parsed: unknown): Record<string, unknown> => (isMapping(parsed) ? structuredClone(parsed) : {});
 
-const readMemo = (file: PnpmWorkspaceFile) => {
+const readMemo = (file: PnpmWorkspaceFile): Reading => {
 	const hit = memo.get(file);
 	if (hit !== undefined) return hit;
-	const parsed = Yaml.parseResult(file.source);
-	const entry = Result.isSuccess(parsed)
-		? { parsed: Option.some(parsed.success), value: mappingCopy(parsed.success) }
-		: { parsed: Option.none<unknown>(), value: {} };
-	memo.set(file, entry);
-	return entry;
+	const reading = Result.mapBoth(Yaml.parseResult(file.source), {
+		onFailure: (cause) => new PnpmWorkspaceFileError({ reason: "invalid-yaml", cause }),
+		onSuccess: (parsed) => ({ parsed, value: mappingCopy(parsed) }),
+	});
+	memo.set(file, reading);
+	return reading;
 };
 
 /**
@@ -574,7 +575,9 @@ export class PnpmWorkspaceFileError extends Schema.TaggedError<PnpmWorkspaceFile
  * list that changed (the comment above its first item goes with that item only
  * where other items have one too, since it may be about the whole list), appends new keys to their mapping, and gives inserted
  * content the style the file already follows (indent width, indented
- * sequences, quote character, quoting by choice). A CRLF file stays CRLF.
+ * sequences, quote character, quoting by choice). A text that holds a CRLF
+ * anywhere is written with CRLF line ends throughout, and any other one with
+ * LF. (`YamlFormat.modify` differs: it inserts the line end most lines have.)
  *
  * A map that moves takes its comments and key order with it: one whose entries
  * went under a new key of the same setting (`overrides` to `overrides.rules`,
@@ -614,13 +617,31 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 	source: Schema.String,
 }) {
 	/**
+	 * Make a file over text that reads.
+	 *
+	 * @remarks
+	 * Throws {@link PnpmWorkspaceFileError} with reason `"invalid-yaml"` where
+	 * {@link PnpmWorkspaceFile.parseResult} fails: malformed YAML and a stream
+	 * of several documents.
+	 */
+	static override make(input: { readonly source: string }, options?: Schema.MakeOptions): PnpmWorkspaceFile {
+		const file = super.make(input, options);
+		Result.getOrThrow(readMemo(file));
+		return file;
+	}
+
+	/**
 	 * The mapping the text holds, derived from `source` once: empty for empty
-	 * text, a document that is not a mapping, or text that is not one
-	 * well-formed YAML document (only a file built with `make` can hold such
-	 * text; {@link PnpmWorkspaceFile.parseResult} rejects it).
+	 * text and for a document that is not a mapping.
+	 *
+	 * @remarks
+	 * The class constructor and a decode with this class as a schema take any
+	 * string. A file made that way over text that does not read has no value,
+	 * and reading it throws {@link PnpmWorkspaceFileError} with reason
+	 * `"invalid-yaml"`; `writeResult` fails with the same error.
 	 */
 	get value(): Readonly<Record<string, unknown>> {
-		return readMemo(this).value;
+		return Result.getOrThrow(readMemo(this)).value;
 	}
 
 	/**
@@ -634,13 +655,8 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 	 * spanned form.
 	 */
 	static parseResult(text: string): Result.Result<PnpmWorkspaceFile, PnpmWorkspaceFileError> {
-		const parsed = Yaml.parseResult(text);
-		if (Result.isFailure(parsed)) {
-			return Result.fail(new PnpmWorkspaceFileError({ reason: "invalid-yaml", cause: parsed.failure }));
-		}
-		const file = PnpmWorkspaceFile.make({ source: text });
-		memo.set(file, { parsed: Option.some(parsed.success), value: mappingCopy(parsed.success) });
-		return Result.succeed(file);
+		const file = new PnpmWorkspaceFile({ source: text });
+		return Result.map(readMemo(file), () => file);
 	}
 
 	/** {@link PnpmWorkspaceFile.parseResult} as an Effect, behind a `PnpmWorkspaceFile.parse` span. */
@@ -708,10 +724,12 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 	 * object that is not plain, such as a `Map`, a `Set` or an invalid `Date`)
 	 * fails {@link PnpmWorkspaceFileError} with reason `"unrepresentable"`; a
 	 * bigint, NaN or infinity is representable and is written, and a `Date` is
-	 * written as its quoted ISO 8601 string. Nothing throws.
+	 * written as its quoted ISO 8601 string. Text that does not read (see
+	 * {@link PnpmWorkspaceFile.value}) fails with reason `"invalid-yaml"` and is
+	 * never replaced. Nothing throws.
 	 */
 	writeResult(next: Readonly<Record<string, unknown>>): Result.Result<string, PnpmWorkspaceFileError> {
-		return writeWorkspace(this.source, readMemo(this).parsed, next);
+		return Result.flatMap(readMemo(this), ({ parsed }) => writeWorkspace(this.source, parsed, next));
 	}
 
 	/**
@@ -719,7 +737,7 @@ export class PnpmWorkspaceFile extends Schema.Class<PnpmWorkspaceFile>("PnpmWork
 	 *
 	 * @remarks
 	 * Throws {@link PnpmWorkspaceFileError} (and nothing else) when `next` has
-	 * no YAML form.
+	 * no YAML form or this file's text does not read.
 	 */
 	write(next: Readonly<Record<string, unknown>>): string {
 		return Result.getOrThrow(this.writeResult(next));

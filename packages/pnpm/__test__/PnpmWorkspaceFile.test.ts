@@ -517,15 +517,40 @@ describe("PnpmWorkspaceFile.parse failures and hostile input", () => {
 		assert.deepStrictEqual(valueOfText(out), { packages: ["a"], constructor: "x" });
 	});
 
-	it("a multi-document stream is refused on read, and write over one is total", () => {
+	it("a multi-document stream is refused on read", () => {
 		const source = "packages:\n  - a\n---\npackages:\n  - b\n";
 		const parsed = PnpmWorkspaceFile.parseResult(source);
 		if (Result.isSuccess(parsed)) return assert.fail("only the first document would be read");
 		assert.strictEqual(parsed.failure.reason, "invalid-yaml");
 		assert.include(parsed.failure.message, "MultiDocumentStream at 3:1");
-		const file = PnpmWorkspaceFile.make({ source });
-		assert.deepStrictEqual(file.value, {});
-		assert.deepStrictEqual(valueOfText(file.write({ packages: ["a"] })), { packages: ["a"] });
+	});
+
+	it("text the reader refuses makes no file, so no write replaces it", () => {
+		const failsTyped = (run: () => unknown): void => {
+			try {
+				run();
+			} catch (error) {
+				assert.instanceOf(error, PnpmWorkspaceFileError);
+				assert.strictEqual((error as PnpmWorkspaceFileError).reason, "invalid-yaml");
+				return;
+			}
+			assert.fail("expected a typed failure");
+		};
+		for (const source of ["packages:\n  - a\n---\npackages:\n  - b\n", "a: [unclosed\n", "a: 1\na: 2\n"]) {
+			failsTyped(() => PnpmWorkspaceFile.make({ source }));
+			// The constructor and a decode take any string: such a file has no value and cannot be written.
+			const file = new PnpmWorkspaceFile({ source });
+			failsTyped(() => file.value);
+			failsTyped(() => file.write({ packages: ["a"] }));
+			const written = file.writeResult({ packages: ["a"] });
+			assert.isTrue(Result.isFailure(written) && written.failure.reason === "invalid-yaml");
+		}
+	});
+
+	it("make takes empty text and a document that is no mapping, which read as empty", () => {
+		for (const source of ["", " \n", "- a\n", "a\n"]) {
+			assert.deepStrictEqual(PnpmWorkspaceFile.make({ source }).value, {}, JSON.stringify(source));
+		}
 	});
 
 	it("value is derived from source: the only field", () => {
@@ -534,7 +559,6 @@ describe("PnpmWorkspaceFile.parse failures and hostile input", () => {
 		assert.deepStrictEqual(Object.keys(PnpmWorkspaceFile.fields), ["source"]);
 		assert.isTrue(Equal.equals(file, PnpmWorkspaceFile.make({ source: "a: 1\n" })));
 		assert.strictEqual(file.value, file.value, "memoised");
-		assert.deepStrictEqual(PnpmWorkspaceFile.make({ source: "a: [unclosed\n" }).value, {});
 	});
 });
 
