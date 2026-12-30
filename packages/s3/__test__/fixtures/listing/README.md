@@ -25,17 +25,17 @@ names the outcome each file must produce. A file with no row fails the suite.
 
 | File | Stands in for | Must be |
 | --- | --- | --- |
-| `error-on-200.xml` | an S3 `InternalError` document answered with status `200` | `S3RequestFailed`, status `200`, with the document's `Code` and `RequestId` |
-| `html-proxy-page.html` | an nginx `502` page a proxy answered with status `200`; not well-formed XML | `S3MalformedResponse`, with the decoder's error as `cause` |
-| `xhtml-page.html` | a well-formed XHTML maintenance page | `S3MalformedResponse` naming the root `<html>` |
-| `wrong-root.xml` | a `ListAllMyBucketsResult`, the answer to a request sent to the service root | `S3MalformedResponse` naming the root |
-| `empty.xml` | an empty `200` body | `S3MalformedResponse`, `an empty body` |
-| `whitespace-only.xml` | a body of blank lines | `S3MalformedResponse` |
-| `two-roots.xml` | two concatenated pages | `S3MalformedResponse` |
-| `unclosed.xml` | a page cut off mid-entry | `S3MalformedResponse` |
-| `doctype-entity.xml` | an external-entity (XXE) attempt | `S3MalformedResponse`: core's decoder refuses the entity and reads nothing |
-| `out-of-range-charref.xml` | a character reference past `U+10FFFF` | `S3MalformedResponse`, never a `RangeError` |
-| `control-char-key.xml` | a raw `U+0001` in a key, which XML 1.0 cannot carry | `S3MalformedResponse`: the listing fails loudly rather than skipping the key |
+| `error-on-200.xml` | an S3 `InternalError` document answered with status `200` | `S3RequestFailedError`, status `200`, with the document's `Code` and `RequestId` |
+| `html-proxy-page.html` | an nginx `502` page a proxy answered with status `200`; not well-formed XML | `S3MalformedResponseError`, with the decoder's error as `cause` |
+| `xhtml-page.html` | a well-formed XHTML maintenance page | `S3MalformedResponseError` naming the root `<html>` |
+| `wrong-root.xml` | a `ListAllMyBucketsResult`, the answer to a request sent to the service root | `S3MalformedResponseError` naming the root |
+| `empty.xml` | an empty `200` body | `S3MalformedResponseError`, `an empty body` |
+| `whitespace-only.xml` | a body of blank lines | `S3MalformedResponseError` |
+| `two-roots.xml` | two concatenated pages | `S3MalformedResponseError` |
+| `unclosed.xml` | a page cut off mid-entry | `S3MalformedResponseError` |
+| `doctype-entity.xml` | an external-entity (XXE) attempt | `S3MalformedResponseError`: core's decoder refuses the entity and reads nothing |
+| `out-of-range-charref.xml` | a character reference past `U+10FFFF` | `S3MalformedResponseError`, never a `RangeError` |
+| `control-char-key.xml` | a raw `U+0001` in a key, which XML 1.0 cannot carry | `S3MalformedResponseError`: the listing fails loudly rather than skipping the key |
 
 ## A listing whose meaning is broken (must fail)
 
