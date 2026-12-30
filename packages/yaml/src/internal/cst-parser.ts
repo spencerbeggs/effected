@@ -1198,11 +1198,6 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStre
 	// The nodes read since the last document.
 	let prefix: CstNode[] = [];
 
-	if (atEnd(state)) {
-		// Empty input — return a single empty document
-		return { documents: [{ type: "document", source: "", offset: 0, length: 0, children: [] }] };
-	}
-
 	while (!atEnd(state)) {
 		const before = state.pos;
 		const doc = parseDocument(state);
@@ -1230,6 +1225,7 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStre
 		}
 	}
 
+	// A text of no document at all is one empty document.
 	if (documents.length === 0) documents.push(makeContainerNode("document", prefix, text));
 	return state.cutAt === undefined ? { documents } : { documents, cutAt: state.cutAt };
 }
