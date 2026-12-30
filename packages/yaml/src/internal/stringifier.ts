@@ -1826,7 +1826,8 @@ function stripScalarMetadataPrefix(line: string): string {
 		if (ch !== "&" && ch !== "!") break;
 		let j = i + 1;
 		while (j < line.length && line[j] !== " " && line[j] !== "\t") j++;
-		if (j >= line.length || j === i + 1) break;
+		// `!` is a whole tag, and `&` names nothing.
+		if (j >= line.length || (ch === "&" && j === i + 1)) break;
 		while (j < line.length && (line[j] === " " || line[j] === "\t")) j++;
 		i = j;
 	}

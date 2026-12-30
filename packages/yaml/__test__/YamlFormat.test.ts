@@ -34,6 +34,23 @@ describe("a key of several lines", () => {
 	});
 });
 
+describe("a string of several lines behind a lone exclamation mark", () => {
+	it("is written like one behind any other tag", () => {
+		writes([
+			["- ! '\n\n r'\n", "- ! |2-\n\n  r\n"],
+			["- ! ' p\n\n q'\n- 1\n", "- ! |2-\n   p\n  q\n- 1\n"],
+			["- ! |\n  p\n", "- ! |\n  p\n"],
+			["- ! >2\n   p\n  q\n", "- ! >2\n   p\n  q\n"],
+			["- &x ! ' p\n\n q'\n", "- &x ! |2-\n   p\n  q\n"],
+			["a: ! ' p\n\n q'\nb: 1\n", "a: ! |2-\n   p\n  q\nb: 1\n"],
+			["? a\n: ! ' p\n\n q'\n", "a: ! |2-\n   p\n  q\n"],
+			["? ! ' p\n\n q'\n: ! ' p\n\n q'\n", "? ! |2-\n   p\n  q\n: ! |2-\n   p\n  q\n"],
+			["! ' p\n\n q'\n", "! |2-\n   p\n  q\n"],
+			["a: ! |\n  p\n", "a: ! |\n  p\n"],
+		]);
+	});
+});
+
 describe("YamlFormat", () => {
 	describe("format", () => {
 		it("computes edits that reformat indentation", () => {
