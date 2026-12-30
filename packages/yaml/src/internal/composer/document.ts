@@ -944,20 +944,20 @@ function findNestedDirective(node: CstNode): CstNode | null {
  * YAML 1.2 requires that directives appearing between documents must be
  * preceded by a document-end marker (`...`). This function checks each
  * CST document node after the first: if it contains directives, the
- * preceding document must have ended with `...`.
+ * preceding document must have ended with `...`. It checks the tag handles
+ * of every document as well.
  */
 export function validateCrossDocumentDirectives(cstNodes: readonly CstNode[], state: ComposerState): void {
-	for (let docIdx = 1; docIdx < cstNodes.length; docIdx++) {
+	for (let docIdx = 0; docIdx < cstNodes.length; docIdx++) {
 		const cst = cstNodes[docIdx];
 		if (!cst) continue;
 		const children = cst.children ?? [];
 
-		// QLJ7: directives are local to a single document. Subsequent
-		// documents do not inherit %TAG handles from earlier documents,
-		// so a `!handle!` reference here without a local %TAG is unresolved.
-		// Run this for every doc >= 1 — even docs that DO declare directives
-		// can reference handles those directives didn't define.
+		// QLJ7: directives are local to a single document. A document does not
+		// inherit %TAG handles from an earlier one, so a `!handle!` reference
+		// without a local %TAG is unresolved, in the first document too.
 		validateTagHandlesInDocument(cst, state);
+		if (docIdx === 0) continue;
 
 		// Check if this document has directives
 		const hasDirectives = children.some((c) => c.type === "directive");

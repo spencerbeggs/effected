@@ -220,3 +220,21 @@ describe("an explicit key in a flow list", () => {
 		]);
 	});
 });
+
+describe("a tag with a named handle", () => {
+	it("needs the handle declared in its own document, the first one too", () => {
+		refused([
+			"!a!b c",
+			"--- !a!b c",
+			"k: !a!b c",
+			"[!a!b c]",
+			"a: 1\n--- !a!b c",
+			"%TAG !a! x\n--- !a!b c\n--- !a!b c",
+		]);
+		reads([
+			["%TAG !a! x\n--- !a!b c", "c"],
+			["!b c", "c"],
+			["!<!a!b> c", "c"],
+		]);
+	});
+});
