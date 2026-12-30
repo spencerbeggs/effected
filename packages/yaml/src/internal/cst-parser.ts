@@ -1195,6 +1195,8 @@ interface CstStream {
 function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStream {
 	const state: ParserState = { tokens, text, pos: 0, depth: 0 };
 	const documents: CstNode[] = [];
+	// The nodes read since the last document.
+	let prefix: CstNode[] = [];
 
 	if (atEnd(state)) {
 		// Empty input — return a single empty document
@@ -1205,10 +1207,9 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStre
 		const before = state.pos;
 		const doc = parseDocument(state);
 
-		// Skip bare document-end markers that don't contain any content.
-		// A document is content-free if it only contains trivia (whitespace,
-		// newline, comment) and document-end nodes. Per YAML spec, a standalone
-		// `...` without preceding content does not produce a document.
+		// A document has a `---` or content (YAML 1.2.2 productions 207 to 211). A
+		// `...` with nothing but trivia in front of it ends none, so what is read
+		// there goes to the next document, for its comments.
 		const hasDocStart = doc.children?.some((c) => c.type === "whitespace" && c.source === "---");
 		// A closer with no opener is a "whitespace" node, and content to refuse.
 		const hasContent = doc.children?.some(
@@ -1217,8 +1218,10 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStre
 				c.type !== "newline" &&
 				c.type !== "comment",
 		);
-		if (hasDocStart || hasContent || documents.length === 0) {
-			documents.push(doc);
+		appendAll(prefix, doc.children ?? []);
+		if (hasDocStart || hasContent) {
+			documents.push(makeContainerNode("document", prefix, text));
+			prefix = [];
 		}
 
 		// Safety: if no progress was made, force-advance to avoid infinite loop
@@ -1227,6 +1230,7 @@ function parseDocuments(tokens: ReadonlyArray<YamlToken>, text: string): CstStre
 		}
 	}
 
+	if (documents.length === 0) documents.push(makeContainerNode("document", prefix, text));
 	return state.cutAt === undefined ? { documents } : { documents, cutAt: state.cutAt };
 }
 

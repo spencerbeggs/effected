@@ -60,6 +60,27 @@ const FLOW: FlowComposers = { composeFlowMap, composeFlowSeq };
 // ---------------------------------------------------------------------------
 
 /**
+ * The index of the first child that is neither trivia nor a `...`: where the
+ * document opens. A `...` before it has no document in front of it. It is 0
+ * when there is none, and then the text holds an empty document alone.
+ */
+function documentStart(children: readonly CstNode[]): number {
+	const start = children.findIndex(
+		({ type, source }) =>
+			type !== "newline" &&
+			type !== "comment" &&
+			!(type === "whitespace" && (source === "..." || source.trim() === "")),
+	);
+	return Math.max(start, 0);
+}
+
+/** Where the document `cst` opens in the text. */
+function firstNodeOffset(cst: CstNode): number {
+	const children = cst.children ?? [];
+	return children[documentStart(children)]?.offset ?? cst.offset;
+}
+
+/**
  * Validate that document markers (--- and ...) are not followed by content
  * on the same line. YAML 1.2 §9.1.4/§9.2 require these markers to be on
  * their own line (followed only by whitespace/comments).
@@ -228,6 +249,8 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 	// content node.
 	let afterMarkerComment: string | undefined;
 
+	const start = documentStart(children);
+
 	// Whether this document has a `---` marker.
 	const hasDocStart = children.some((c) => c.type === "whitespace" && c.source === "---");
 
@@ -278,7 +301,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 		// Trivia
 		if (child.type === "newline") properties.lineBreak();
 		if (child.type === "whitespace" || child.type === "newline") {
-			if (child.type === "whitespace" && child.source === "...") sawDocEndMarker = true;
+			if (child.type === "whitespace" && child.source === "..." && i >= start) sawDocEndMarker = true;
 			if (child.type === "whitespace" && child.source === "---") sawDocStartMarker = true;
 			// Detect stray flow-closing brackets at document level
 			if (child.type === "whitespace" && (child.source === "]" || child.source === "}")) {
@@ -505,7 +528,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 	checkDocumentMarkerSameLine(children, state, nextDocCst?.children);
 
 	// Detect whether `...` document end marker was present in the CST
-	const hasDocEnd = children.some((c) => c.type === "whitespace" && c.source === "...");
+	const hasDocEnd = children.some((c, at) => at >= start && c.type === "whitespace" && c.source === "...");
 
 	// Detect whether `---` was followed by a tab (K54U). Scan children for the
 	// document-start marker; if the immediately-following character in the
@@ -957,12 +980,13 @@ export function composeFirstDocumentCounted(
 		return { document: EMPTY_DOCUMENT, documentCount: 0 };
 	}
 
-	const document = composeWithinLimit(doc, state, text, cstNodes[1], cstNodes.length === 1 ? cutAt : undefined);
+	const second = cstNodes[1];
+	const document = composeWithinLimit(doc, state, text, second, cstNodes.length === 1 ? cutAt : undefined);
 	if (nestsTooDeep(document)) return { document, documentCount: 1 };
 	return {
 		document,
 		documentCount: cstNodes.length,
-		...(cstNodes[1] !== undefined ? { secondDocumentOffset: cstNodes[1].offset } : {}),
+		...(second !== undefined ? { secondDocumentOffset: firstNodeOffset(second) } : {}),
 	};
 }
 

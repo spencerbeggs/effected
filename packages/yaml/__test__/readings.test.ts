@@ -732,6 +732,51 @@ describe("an empty key with a property that opens a mapping on the line of an in
 	});
 });
 
+describe("a document end marker with no document in front of it", () => {
+	// A document has a `---` or content of its own (YAML 1.2.2 productions 207 to 211), so the marker ends nothing there.
+	const all = (text: string): unknown => {
+		const read = Yaml.parseAllResult(text);
+		return Result.isSuccess(read) ? read.success : read;
+	};
+
+	it("makes no document", () => {
+		const rows: ReadonlyArray<readonly [text: string, values: ReadonlyArray<unknown>]> = [
+			["...\n...\n---\n...\n", [null]],
+			["...\n---\na\n", ["a"]],
+			["...\na: 1\n", [{ a: 1 }]],
+			["# c\n...\n\n...\n- a\n", [["a"]]],
+			["...\n%YAML 1.2\n---\na\n...\nb\n", ["a", "b"]],
+			["\ufeff...\n\ufeffa\n", ["a"]],
+			["...\n---\n---\n", [null, null]],
+			["...\n", [null]],
+			["...\n# c\n...\n", [null]],
+			["", [null]],
+		];
+		for (const [text, values] of rows) {
+			assert.deepStrictEqual(all(text), values, JSON.stringify(text));
+			if (values.length === 1) assert.deepStrictEqual(Yaml.parseResult(text), Result.succeed(values[0]), text);
+		}
+		refused(["... a\n", "... # c\n}\n", "...\n%YAML 1.2\na\n"]);
+	});
+
+	it("is not where a second document starts", () => {
+		const read = Yaml.parseResult("a\n...\n...\n# c\nb: 1\n");
+		assert.isTrue(Result.isFailure(read));
+		if (Result.isFailure(read)) assert.strictEqual(read.failure.diagnostics[0]?.offset, 14);
+	});
+
+	it("leaves the comments around it to the next document", () => {
+		const rows: ReadonlyArray<readonly [string, string]> = [
+			["# b\n...\n# c\na: 1\n", "# b\n# c\na: 1\n"],
+			["...\n# c\n---\na: 1\n", "# c\n---\na: 1\n"],
+			["...\n---\na: 1\n...\n# c\n", "---\na: 1\n...\n# c\n"],
+			["a\n...\n...\n# c\nb: 1\n", "a\n...\n# c\nb: 1\n"],
+			["...\n# c\n", "...\n# c\n"],
+		];
+		for (const [text, written] of rows) assert.strictEqual(YamlFormat.formatToString(text), written, text);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([
