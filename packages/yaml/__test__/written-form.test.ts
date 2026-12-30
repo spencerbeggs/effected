@@ -540,3 +540,31 @@ describe("sorted keys", () => {
 		assertSorts("x:\n  b: 1\n\n  a: 2\n", "x:\n  a: 2\n  b: 1\n");
 	});
 });
+
+describe("a blank line below a comment is kept", () => {
+	const sorted = YamlFormat.FormatOptions.make({ sortKeys: true });
+
+	it("where an anchor or a tag stands between it and the next comment", () => {
+		assertFormats("# h\n\n!!map\n# own\nb: 1\n", "!!map\n# h\n\n# own\nb: 1\n");
+		assertFormats("---\n# h\n\n&a\n# own\n- 1\n", "--- &a\n# h\n\n# own\n- 1\n");
+		assertFormats("# h\n\n!t\n# own\nx\n", "# h\n\n# own\n!t x\n");
+		assertFormats("k:\n  # h\n\n  !!map\n  # own\n  b: 1\n", "k: !!map\n  # h\n\n  # own\n  b: 1\n");
+		assertFormats("- b\n# h\n\n- !t\n  # own\n  x\n", "- b\n# h\n\n# own\n- !t x\n");
+		assertFormats("[ # h\n\n !t\n # own\n x]\n", "[\n  # h\n\n  # own\n  !t x\n]\n");
+	});
+
+	it("so that such a comment is the header of a sorted mapping", () => {
+		const written = YamlFormat.formatToString("# h\n\n!!map\n# own\nb: 1\na: 2\n", undefined, sorted);
+		assert.strictEqual(written, "!!map\n# h\n\na: 2\n# own\nb: 1\n");
+	});
+
+	it("where it is the comment of an explicit key", () => {
+		assertFormats("? # c\n\n  a\n: 1\n", "# c\n\na: 1\n");
+		assertFormats("x: 1\n? # c\n\n  # d\n\n  - a\n: 1\n", "x: 1\n# c\n\n# d\n\n? - a\n: 1\n");
+	});
+
+	it("above the indicator of an item with its value below, or with none", () => {
+		assertFormats("- b\n# c\n\n-\n- d\n", "- b\n# c\n\n-\n- d\n");
+		assertFormats("- b\n# c\n\n-\n  # d\n  a\n", "- b\n# c\n\n# d\n- a\n");
+	});
+});

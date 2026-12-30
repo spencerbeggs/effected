@@ -224,6 +224,15 @@ export function hasBlankLineBelow(text: string, offset: number): boolean {
 }
 
 /**
+ * True when a blank line stands between the comment at `comment` and what
+ * comes next at `offset`: below the one or above the other, as an indicator,
+ * an anchor or a tag can stand on a line between them.
+ */
+export function isDividedFromComment(text: string, comment: number, offset: number): boolean {
+	return hasBlankLineAbove(text, offset) || (comment >= 0 && hasBlankLineBelow(text, comment));
+}
+
+/**
  * The stored text of a comment token: the RAW post-`#` slice, reference
  * parity with the `yaml` npm package — `# section` stores `" section"`,
  * `#no-space` stores `"no-space"`, `#   aligned` keeps its alignment.

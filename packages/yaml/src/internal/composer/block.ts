@@ -14,9 +14,11 @@ import type { CommentFields, EscapedComment } from "./comments.js";
 import {
 	hasBlankLineAbove,
 	hasBlankLineAboveNode,
+	hasBlankLineBelow,
 	holdsComment,
 	isAfterIndicatorOnly,
 	isDividedFrom,
+	isDividedFromComment,
 	isOwnLineAt,
 	joinComments,
 	nodeStart,
@@ -658,14 +660,14 @@ export function buildPairs(
 		// The entries of a flow collection may share a line, and the blank line above it stands above the first one alone.
 		const opensLine =
 			anchorOffset >= 0 && (isOwnLineAt(text, anchorOffset) || isAfterIndicatorOnly(text, anchorOffset));
-		if (opensLine && hasBlankLineAbove(text, anchorOffset)) {
-			if (commentBefore !== undefined) {
-				// A blank line between the comment run and the node embeds as a
-				// trailing empty line in the comment string (reference parity).
-				commentBefore = `${commentBefore}\n`;
-			} else if (!pendingSpace && lastEnd >= 0 && isDividedFrom(text, lastNode, anchorOffset)) {
-				pendingSpace = true;
-			}
+		const isBlankAbove = opensLine && hasBlankLineAbove(text, anchorOffset);
+		const last = pending.at(-1);
+		if (commentBefore !== undefined && last !== undefined) {
+			// A blank line between the comment run and the node embeds as a
+			// trailing empty line in the comment string (reference parity).
+			if (isBlankAbove || hasBlankLineBelow(text, last.offset)) commentBefore += "\n";
+		} else if (isBlankAbove && lastEnd >= 0 && isDividedFrom(text, lastNode, anchorOffset)) {
+			pendingSpace = true;
 		}
 		const fields: CommentFields = {
 			...(commentBefore !== undefined ? { commentBefore } : {}),
@@ -717,7 +719,9 @@ export function buildPairs(
 				if (blankAbove && pending.length === 0 && lastEnd >= 0 && isDividedFrom(text, lastNode, cOff)) {
 					pendingSpace = true;
 				}
-				pending.push({ text: cText, offset: cOff, blankAbove: blankAbove && pending.length > 0 });
+				const above = pending.at(-1);
+				const isDivided = above !== undefined && isDividedFromComment(text, above.offset, cOff);
+				pending.push({ text: cText, offset: cOff, blankAbove: isDivided });
 			}
 			i++;
 			continue;
@@ -733,7 +737,9 @@ export function buildPairs(
 			if (item.kind === "key" && !keyNode) {
 				for (; items[i]?.kind === "comment"; i++) {
 					const { comment = "", offset = -1 } = items[i] as SemanticItem;
-					pending.push({ text: comment, offset, blankAbove: false });
+					const above = pending.at(-1);
+					const blankAbove = above !== undefined && isDividedFromComment(text, above.offset, offset);
+					pending.push({ text: comment, offset, blankAbove });
 				}
 				if (i < items.length && items[i]?.kind === "node") {
 					keyNode = items[i]?.node;
@@ -967,7 +973,9 @@ function consumeValueNode(
 		if (!item) break;
 		if (item.kind === "comment") {
 			if (firstOwnLineIdx < 0) firstOwnLineIdx = i;
-			else if (item.offset !== undefined && hasBlankLineAbove(text, item.offset)) leadingComments.push("");
+			else if (item.offset !== undefined && isDividedFromComment(text, items[i - 1]?.offset ?? -1, item.offset)) {
+				leadingComments.push("");
+			}
 			leadingComments.push(item.comment ?? "");
 			i++;
 			continue;
@@ -1504,7 +1512,9 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		if (blankAbove && pending.length === 0 && lastItemEnd >= 0 && isDividedFrom(state.text, lastItemNode, cOff)) {
 			pendingSpace = true;
 		}
-		pending.push({ text: cText, offset: cOff, blankAbove: blankAbove && pending.length > 0 });
+		const above = pending.at(-1);
+		const isDivided = above !== undefined && isDividedFromComment(state.text, above.offset, cOff);
+		pending.push({ text: cText, offset: cOff, blankAbove: isDivided });
 	};
 	const items = {
 		get length(): number {
@@ -1512,12 +1522,12 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		},
 		push(node: YamlNode): void {
 			let commentBefore = joinPending(pending);
-			if (node.length > 0 && hasBlankLineAboveNode(state.text, node, pending.at(-1)?.offset)) {
-				if (commentBefore !== undefined) {
-					commentBefore = `${commentBefore}\n`;
-				} else if (!pendingSpace && lastItemEnd >= 0 && isDividedFrom(state.text, lastItemNode, nodeStart(node))) {
-					pendingSpace = true;
-				}
+			const last = pending.at(-1);
+			const isBlankAbove = node.length > 0 && hasBlankLineAboveNode(state.text, node, last?.offset);
+			if (commentBefore !== undefined && last !== undefined) {
+				if (isBlankAbove || hasBlankLineBelow(state.text, last.offset)) commentBefore += "\n";
+			} else if (isBlankAbove && lastItemEnd >= 0 && isDividedFrom(state.text, lastItemNode, nodeStart(node))) {
+				pendingSpace = true;
 			}
 			let decorated = node;
 			if (commentBefore !== undefined || pendingSpace) {

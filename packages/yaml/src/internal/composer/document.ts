@@ -28,6 +28,7 @@ import {
 	hasBlankLineAbove,
 	hasBlankLineBelow,
 	isDividedFrom,
+	isDividedFromComment,
 	joinComments,
 	rawCommentText,
 	withCommentAbove,
@@ -344,13 +345,16 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 			// block instead, so `# a\n---\n# b\n\nx: 1\n` moved the blank across
 			// the marker and never reached a fixed point.
 			if (sawDocStartMarker) {
-				if (afterMarkerComment !== undefined && hasBlankLineAbove(state.text, child.offset)) {
+				if (
+					afterMarkerComment !== undefined &&
+					isDividedFromComment(state.text, lastAfterMarkerCommentOffset, child.offset)
+				) {
 					afterMarkerComment = `${afterMarkerComment}\n`;
 				}
 				afterMarkerComment = afterMarkerComment === undefined ? text : `${afterMarkerComment}\n${text}`;
 				lastAfterMarkerCommentOffset = child.offset;
 			} else {
-				if (documentComment !== undefined && hasBlankLineAbove(state.text, child.offset)) {
+				if (documentComment !== undefined && isDividedFromComment(state.text, lastLeadingCommentOffset, child.offset)) {
 					documentComment = `${documentComment}\n`;
 				}
 				documentComment = documentComment === undefined ? text : `${documentComment}\n${text}`;
