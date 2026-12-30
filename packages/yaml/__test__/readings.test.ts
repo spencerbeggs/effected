@@ -434,6 +434,16 @@ describe("behind the end of a document", () => {
 	});
 });
 
+describe("the value of a question mark entry whose key is a block scalar", () => {
+	it("opens a mapping with a question mark on the line of the colon", () => {
+		reads([
+			["? |\n  a\n: ? b\n", { "a\n": { b: null } }],
+			["- ? >\n   b\n  : ? c\n    : d\n", [{ "b\n": { c: "d" } }]],
+			["? |\n  a\n: b: 1\n  c: 2\n", { "a\n": { b: 1, c: 2 } }],
+		]);
+	});
+});
+
 describe("an entry below a plain scalar of several lines", () => {
 	it("is read whatever column the scalar opened at", () => {
 		reads([

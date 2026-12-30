@@ -376,7 +376,9 @@ function opensLine(state: ParserState): boolean {
 		const t = state.tokens[i];
 		if (!t || t.kind === "newline") return true;
 		if (t.kind === "whitespace" || t.kind === "block-map-start" || t.kind === "block-seq-start") continue;
-		return false;
+		// The token of a block scalar holds the line break behind its last line.
+		const last = state.text[t.offset + t.length - 1];
+		return last === "\n" || last === "\r";
 	}
 	return true;
 }
