@@ -19,7 +19,7 @@ Durable knowledge about this package lives in `okf/`, not here. Load the concept
 - `noImportCycles` is error-level — the engine returns raw records and never imports public modules, and mutual recursion threads through the dispatch record on state, never a direct import.
 - Lint rules are tested through `__test__/rules/harness.ts` (input → expected diagnostics → expected fixed output), never a bespoke suite; a fixture input must parse cleanly unless it declares `expectsParseErrors`.
 - The nine byte-pinned fixtures under `__test__/fixtures/explicit-key/` and the `yaml@2.9.0` literals in `__test__/comment-model-oracle.test.ts` are the contract — never regenerate them.
-- The yaml-test-suite e2e harness stays at 100% with empty skip maps; a new entry in the format-idempotence ledger is a loss bug to fix, not to park.
+- The yaml-test-suite e2e harness stays at 100% with empty skip maps, and formatting is idempotent on every corpus input; a case that is not is a loss bug to fix, never a list of exceptions to add.
 - The bundler's default config carries a narrow `{ messageId: "ae-forgotten-export", pattern: "_base" }` suppression — never widen it.
 
 ## Testing and building
