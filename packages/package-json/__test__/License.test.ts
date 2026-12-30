@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { SpdxExpression } from "@effected/spdx";
+import type * as SpdxExpression from "@effected/spdx/SpdxExpression";
 import { Effect, Option, Schema } from "effect";
 import { InvalidSpdxLicenseError, SpdxLicense, isValidSpdx, licenseExpressionOf } from "../src/License.js";
 
@@ -41,14 +41,14 @@ describe("licenseExpressionOf — the brand/grammar seam", () => {
 	it("parses an ordinary identifier", () => {
 		const expr = licenseExpressionOf(brand("MIT"));
 		assert.isTrue(Option.isSome(expr));
-		assert.strictEqual(String((expr as Option.Some<SpdxExpression>).value), "MIT");
+		assert.strictEqual(String((expr as Option.Some<SpdxExpression.SpdxExpression>).value), "MIT");
 	});
 
 	it("parses a compound expression", () => {
 		const expr = licenseExpressionOf(brand("MIT OR Apache-2.0"));
 		assert.isTrue(Option.isSome(expr));
 		// SpdxExpression round-trips fully parenthesized; that is canonical here.
-		assert.strictEqual(String((expr as Option.Some<SpdxExpression>).value), "(MIT OR Apache-2.0)");
+		assert.strictEqual(String((expr as Option.Some<SpdxExpression.SpdxExpression>).value), "(MIT OR Apache-2.0)");
 	});
 
 	it("UNLICENSED is a legal manifest value and not an expression", () => {

@@ -1,19 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Arbitrary, Cause, Effect, Equal, Exit, Option, Result, Schema } from "effect";
-import { InvalidSpdxExpressionError, License } from "../src/License.js";
-import type { SpdxExpression as SpdxExpressionAst } from "../src/SpdxExpression.js";
-import {
-	AndNode,
-	LicenseNode,
-	LicenseRefNode,
-	OrNode,
-	SpdxExpression,
-	WithExceptionNode,
-	isValidExpression,
-} from "../src/SpdxExpression.js";
+import * as License from "../src/License.js";
+import * as SpdxExpression from "../src/SpdxExpression.js";
 
 // A generative round-trip arbitrary built from the KNOWN SPDX id set, used
-// instead of `Arbitrary.schema(SpdxExpression.Schema)`. Native derivation runs
+// instead of `Arbitrary.schema(SpdxExpression.SpdxExpression)`. Native derivation runs
 // on the recursive union, but every leaf's `id`/`ref`/`exception` is a bare
 // `Schema.String`, so it emits identifiers that no grammar recognizes
 // (e.g. `"__+ WITH ?.Rf\4aV"`) — decode∘encode can never be identity on those.
@@ -32,31 +23,35 @@ const oneOf = <A>(
 		Arbitrary.flatMap((index) => (index === 0 ? first : (rest[index - 1] ?? first))),
 	);
 const licenseNode = Arbitrary.schema(Schema.Struct({ id: Schema.Literals(KNOWN_LICENSES), plus: Schema.Boolean })).pipe(
-	Arbitrary.map(({ id, plus }) => LicenseNode.make({ id, plus })),
+	Arbitrary.map(({ id, plus }) => SpdxExpression.LicenseNode.make({ id, plus })),
 );
 // `documentRef` is an `optionalKey`, so the generator either draws it or
 // leaves the key absent — the value passes straight to `make` with no
 // explicit `undefined` ever reaching the optional field.
 const licenseRefNode = Arbitrary.schema(
 	Schema.Struct({ documentRef: Schema.optionalKey(idstring), ref: idstring }),
-).pipe(Arbitrary.map((fields) => LicenseRefNode.make(fields)));
+).pipe(Arbitrary.map((fields) => SpdxExpression.LicenseRefNode.make(fields)));
 // `WITH` binds to any simple expression — a license id (optionally `+`) OR a
 // `LicenseRef` reference — so the arbitrary generates both license shapes.
 const withExceptionNode = Arbitrary.all({
-	license: oneOf<LicenseNode | LicenseRefNode>(licenseNode, licenseRefNode),
+	license: oneOf<SpdxExpression.LicenseNode | SpdxExpression.LicenseRefNode>(licenseNode, licenseRefNode),
 	exception: Arbitrary.schema(Schema.Literals(KNOWN_EXCEPTIONS)),
-}).pipe(Arbitrary.map(({ license, exception }) => WithExceptionNode.make({ license, exception })));
-const simpleExpression = oneOf<SpdxExpressionAst>(licenseNode, licenseRefNode, withExceptionNode);
+}).pipe(Arbitrary.map(({ license, exception }) => SpdxExpression.WithExceptionNode.make({ license, exception })));
+const simpleExpression = oneOf<SpdxExpression.SpdxExpression>(licenseNode, licenseRefNode, withExceptionNode);
 // Compound expressions nest AND/OR at most four levels deep (the old
 // `maxDepth: 4`); below the floor only simple expressions remain, so every
 // generation path is finite.
-const expressionAt = (depth: number): Arbitrary.Arbitrary<SpdxExpressionAst> => {
+const expressionAt = (depth: number): Arbitrary.Arbitrary<SpdxExpression.SpdxExpression> => {
 	if (depth === 0) return simpleExpression;
 	const operand = expressionAt(depth - 1);
-	return oneOf<SpdxExpressionAst>(
+	return oneOf<SpdxExpression.SpdxExpression>(
 		simpleExpression,
-		Arbitrary.all([operand, operand]).pipe(Arbitrary.map(([left, right]) => AndNode.make({ left, right }))),
-		Arbitrary.all([operand, operand]).pipe(Arbitrary.map(([left, right]) => OrNode.make({ left, right }))),
+		Arbitrary.all([operand, operand]).pipe(
+			Arbitrary.map(([left, right]) => SpdxExpression.AndNode.make({ left, right })),
+		),
+		Arbitrary.all([operand, operand]).pipe(
+			Arbitrary.map(([left, right]) => SpdxExpression.OrNode.make({ left, right })),
+		),
 	);
 };
 const spdxExpressionArb = expressionAt(4);
@@ -94,7 +89,7 @@ describe("SpdxExpression", () => {
 				assert.isDefined(expr);
 			}),
 		);
-		it(`validates ${s} synchronously`, () => assert.isTrue(isValidExpression(s)));
+		it(`validates ${s} synchronously`, () => assert.isTrue(SpdxExpression.isValid(s)));
 	}
 	for (const s of INVALID) {
 		it.effect(`rejects ${JSON.stringify(s)} as a typed error`, () =>
@@ -107,12 +102,12 @@ describe("SpdxExpression", () => {
 				}
 			}),
 		);
-		it(`invalidates ${JSON.stringify(s)} synchronously`, () => assert.isFalse(isValidExpression(s)));
+		it(`invalidates ${JSON.stringify(s)} synchronously`, () => assert.isFalse(SpdxExpression.isValid(s)));
 	}
 	it.effect("fails invalid input with the typed InvalidSpdxExpressionError", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(SpdxExpression.parse("NOPE-1.0"));
-			assert.instanceOf(error, InvalidSpdxExpressionError);
+			assert.instanceOf(error, License.InvalidSpdxExpressionError);
 			assert.strictEqual(error.input, "NOPE-1.0");
 		}),
 	);
@@ -157,9 +152,9 @@ describe("SpdxExpression", () => {
 	it.effect("binds WITH to a LicenseRef reference", () =>
 		Effect.gen(function* () {
 			const expr = yield* SpdxExpression.parse("LicenseRef-Foo WITH Bison-exception-2.2");
-			assert.instanceOf(expr, WithExceptionNode);
-			if (expr instanceof WithExceptionNode) {
-				assert.instanceOf(expr.license, LicenseRefNode);
+			assert.instanceOf(expr, SpdxExpression.WithExceptionNode);
+			if (expr instanceof SpdxExpression.WithExceptionNode) {
+				assert.instanceOf(expr.license, SpdxExpression.LicenseRefNode);
 				assert.strictEqual(expr.exception, "Bison-exception-2.2");
 			}
 			assert.strictEqual(expr.toString(), "LicenseRef-Foo WITH Bison-exception-2.2");
@@ -211,18 +206,18 @@ describe("SpdxExpression — collapsing an expression to licenses", () => {
 	const parse = (input: string) => {
 		const result = SpdxExpression.parseResult(input);
 		assert.isTrue(Result.isSuccess(result), input);
-		return (result as Result.Success<SpdxExpressionAst, never>).success;
+		return (result as Result.Success<SpdxExpression.SpdxExpression, never>).success;
 	};
 
 	it("a simple license is its own primary", () => {
-		assert.deepStrictEqual(SpdxExpression.primaryLicense(parse("MIT")), Option.some(License.of("MIT")));
+		assert.deepStrictEqual(SpdxExpression.primaryLicense(parse("MIT")), Option.some(License.make("MIT")));
 	});
 
 	it("OR takes the leftmost — the choice the author wrote first", () => {
-		assert.deepStrictEqual(SpdxExpression.primaryLicense(parse("MIT OR Apache-2.0")), Option.some(License.of("MIT")));
+		assert.deepStrictEqual(SpdxExpression.primaryLicense(parse("MIT OR Apache-2.0")), Option.some(License.make("MIT")));
 		assert.deepStrictEqual(
 			SpdxExpression.primaryLicense(parse("(GPL-3.0-only OR MIT) OR Apache-2.0")),
-			Option.some(License.of("GPL-3.0-only")),
+			Option.some(License.make("GPL-3.0-only")),
 		);
 	});
 
@@ -241,30 +236,30 @@ describe("SpdxExpression — collapsing an expression to licenses", () => {
 	it("an exception qualifies its license, and the license is the primary", () => {
 		assert.deepStrictEqual(
 			SpdxExpression.primaryLicense(parse("GPL-2.0-only WITH Bison-exception-2.2")),
-			Option.some(License.of("GPL-2.0-only")),
+			Option.some(License.make("GPL-2.0-only")),
 		);
 	});
 
 	it("the `+` marker qualifies a catalog entry, it does not name another", () => {
-		assert.deepStrictEqual(SpdxExpression.primaryLicense(parse("AFL-2.0+")), Option.some(License.of("AFL-2.0")));
+		assert.deepStrictEqual(SpdxExpression.primaryLicense(parse("AFL-2.0+")), Option.some(License.make("AFL-2.0")));
 	});
 
 	it("a LicenseRef resolves as a reference", () => {
 		assert.deepStrictEqual(
 			SpdxExpression.primaryLicense(parse("LicenseRef-Proprietary")),
-			Option.some(License.of("LicenseRef-Proprietary")),
+			Option.some(License.make("LicenseRef-Proprietary")),
 		);
 		assert.deepStrictEqual(
 			SpdxExpression.primaryLicense(parse("DocumentRef-spdx-tool:LicenseRef-Proprietary")),
-			Option.some(License.of("DocumentRef-spdx-tool:LicenseRef-Proprietary")),
+			Option.some(License.make("DocumentRef-spdx-tool:LicenseRef-Proprietary")),
 		);
 	});
 
 	it("a deprecated id keeps its deprecated flag through the collapse", () => {
 		const primary = SpdxExpression.primaryLicense(parse("GPL-3.0"));
 		assert.isTrue(Option.isSome(primary));
-		assert.strictEqual((primary as Option.Some<License>).value.id, "GPL-3.0");
-		assert.isTrue((primary as Option.Some<License>).value.deprecated);
+		assert.strictEqual((primary as Option.Some<License.License>).value.id, "GPL-3.0");
+		assert.isTrue((primary as Option.Some<License.License>).value.deprecated);
 	});
 
 	it("licensesOf keeps every term, in written order", () => {

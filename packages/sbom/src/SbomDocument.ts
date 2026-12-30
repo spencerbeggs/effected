@@ -8,7 +8,8 @@
 // 1.6 ONLY. There is no 1.5 path, no dual-emission branch and no version
 // option.
 
-import { License, isValidExpression } from "@effected/spdx";
+import * as License from "@effected/spdx/License";
+import * as SpdxExpression from "@effected/spdx/SpdxExpression";
 import * as Schema from "effect/Schema";
 
 /** The BOM format discriminator. CycloneDX requires this exact string. */
@@ -201,7 +202,7 @@ const licensesJson = (licenses: ReadonlyArray<string>): ReadonlyArray<Record<str
 	// The expression tuple is exclusive — the schema caps it at one element — so
 	// it is only available when the component carries a single license.
 	const [only] = licenses;
-	if (licenses.length === 1 && only !== undefined && !License.isKnownId(only) && isValidExpression(only)) {
+	if (licenses.length === 1 && only !== undefined && !License.isKnownId(only) && SpdxExpression.isValid(only)) {
 		return [{ expression: only }];
 	}
 	return licenses.map((license) =>

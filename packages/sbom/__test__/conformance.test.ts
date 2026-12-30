@@ -17,7 +17,8 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
-import { License, isValidExpression } from "@effected/spdx";
+import * as License from "@effected/spdx/License";
+import * as SpdxExpression from "@effected/spdx/SpdxExpression";
 import { Component, Contact, ExternalReference, Sbom, SbomMetadata, Supplier } from "../src/index.js";
 
 interface JsonSchema {
@@ -202,7 +203,7 @@ describe("licenses — the three shapes the schema permits, chosen by @effected/
 		// so `{ license: { id: "MIT OR Apache-2.0" } }` is invalid against the
 		// identifier enumeration the schema references.
 		assert.isFalse(License.isKnownId("MIT OR Apache-2.0"));
-		assert.isTrue(isValidExpression("MIT OR Apache-2.0"));
+		assert.isTrue(SpdxExpression.isValid("MIT OR Apache-2.0"));
 
 		const expressionBranch = (definition("licenseChoice").oneOf ?? [])[1];
 		assert.strictEqual(expressionBranch?.maxItems, 1, "the schema's expression branch is a one-element tuple");
@@ -215,7 +216,7 @@ describe("licenses — the three shapes the schema permits, chosen by @effected/
 
 	it("renders a string that is neither identifier nor expression as a named license", () => {
 		// npm's own non-SPDX values: `UNLICENSED` and `SEE LICENSE IN <file>`.
-		assert.isFalse(isValidExpression("UNLICENSED"));
+		assert.isFalse(SpdxExpression.isValid("UNLICENSED"));
 		assert.deepStrictEqual<unknown>(licensesOf("UNLICENSED"), [{ license: { name: "UNLICENSED" } }]);
 		assert.deepStrictEqual<unknown>(licensesOf("SEE LICENSE IN LICENSE.txt"), [
 			{ license: { name: "SEE LICENSE IN LICENSE.txt" } },

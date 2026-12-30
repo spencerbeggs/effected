@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T15:29:08Z
+  at: 2026-12-30T19:43:55Z
 x-okfit-integrity:
   generated:
-    body: 1737a34d5de94836
+    body: 5e6f2da797194bf6
 ---
 
 # sbom
@@ -125,7 +125,7 @@ Apache-2.0` emits the schema's one-element `{expression}` tuple, and
 anything else (`UNLICENSED`, `SEE LICENSE IN …`) emits a named license.
 The branches are exclusive because the expression tuple caps at one
 element. This is where the [`spdx`](spdx.md) edge becomes real:
-`License.isKnownId` and `isValidExpression` decide the branch, never a
+`License.isKnownId` and `SpdxExpression.isValid` decide the branch, never a
 local regex.
 
 The purl encoder follows the package-url spec rather than intuition:

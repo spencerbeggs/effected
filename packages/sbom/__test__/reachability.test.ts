@@ -156,13 +156,14 @@ describe("bundle reachability", () => {
 
 	it("the SBOM half reaches only effect and the kit packages it derives from", () => {
 		assert.deepStrictEqual([...reachableBareImports("Sbom.ts")].sort(), [
-			"@effected/spdx",
+			"@effected/spdx/License",
+			"@effected/spdx/SpdxExpression",
 			"@effected/telemetry/SpanSeal",
 			"effect",
 		]);
 		assert.deepStrictEqual(
 			[...reachableBareImports("SbomMetadataSource.ts")].sort(),
-			["@effected/spdx", "effect"],
+			["@effected/spdx/License", "@effected/spdx/SpdxExpression", "effect"],
 			"SbomMetadataSource reads `Package` as a TYPE only — a value import would drag package-json's IO in",
 		);
 	});

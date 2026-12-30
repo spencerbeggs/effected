@@ -46,15 +46,15 @@ const LICENSE_REF_PATTERN = /^(?:DocumentRef-[A-Za-z0-9.-]+:)?LicenseRef-[A-Za-z
  * `LicenseRef-`/`DocumentRef-` reference. The class doubles as its own schema —
  * there is no `*Schema` suffix.
  *
- * This is the catalog-level model: it validates and resolves an identifier and
- * owns the static catalog and predicates. It is deliberately distinct from the
- * expression AST's simple-license leaf ({@link LicenseNode}): the trailing `+`
- * ("or later") marker is an expression-level operator and does not live here,
- * and a `LicenseRef` is accepted whole as an `id` rather than decomposed.
+ * This is the catalog-level model: it validates and resolves an identifier. It
+ * is deliberately distinct from the expression AST's simple-license leaf
+ * ({@link SpdxExpression.LicenseNode}): the trailing `+` ("or later") marker is
+ * an expression-level operator and does not live here, and a `LicenseRef` is
+ * accepted whole as an `id` rather than decomposed.
  *
  * Construction of a resolved identifier goes through {@link License.parse}
  * (Effect) or {@link License.parseResult} (the synchronous `Result` primitive);
- * the inherited `make` remains the field-level struct constructor.
+ * {@link License.make} builds one from parts without validating.
  *
  * @example
  * ```ts
@@ -85,101 +85,6 @@ export class License extends Schema.Class<License>("License")({
 	 */
 	deprecated: Schema.Boolean,
 }) {
-	// ── Catalog ─────────────────────────────────────────────────────────
-
-	/**
-	 * The full SPDX license catalog keyed by identifier, holding resolved
-	 * {@link License} domain objects for every active and deprecated id. Built
-	 * once from the vendored datasets at module load; references are not
-	 * catalog members.
-	 */
-	static readonly catalog: ReadonlyMap<string, License> = (() => {
-		const map = new Map<string, License>();
-		for (const id of LICENSE_IDS) map.set(id, License.make({ id, deprecated: false }));
-		for (const id of DEPRECATED_LICENSE_IDS) map.set(id, License.make({ id, deprecated: true }));
-		return map;
-	})();
-
-	/**
-	 * Whether `id` is a recognized SPDX license identifier — active or
-	 * deprecated. A grammatically valid `LicenseRef`/`DocumentRef` is not a
-	 * catalog member and returns `false`.
-	 */
-	static isKnownId(id: string): boolean {
-		return License.catalog.has(id);
-	}
-
-	/** Whether `id` is specifically a deprecated SPDX license identifier. */
-	static isDeprecatedId(id: string): boolean {
-		return DEPRECATED_LICENSE_IDS.has(id);
-	}
-
-	/**
-	 * Whether `id` matches the `LicenseRef-`/`DocumentRef-` reference grammar.
-	 * A reference is valid without catalog membership; this is the grammar
-	 * predicate the expression parser consults.
-	 */
-	static isLicenseRef(id: string): boolean {
-		return LICENSE_REF_PATTERN.test(id);
-	}
-
-	// ── Construction ────────────────────────────────────────────────────
-
-	/**
-	 * Validate a license identifier synchronously, returning a `Result`. The
-	 * `id` is accepted when it is a catalog member (active or deprecated) or a
-	 * well-formed `LicenseRef`/`DocumentRef` reference; anything else fails with
-	 * {@link InvalidSpdxExpressionError}.
-	 *
-	 * @remarks
-	 * {@link License.parse} is defined in terms of this function; the two never
-	 * diverge. Reach for the `Effect` variant inside Effect code — it carries
-	 * the `License.parse` tracing span — and for this one at synchronous
-	 * boundaries.
-	 *
-	 * @param id - the license identifier to validate
-	 * @returns a `Result` succeeding with the resolved {@link License}, or
-	 * failing with {@link InvalidSpdxExpressionError}.
-	 */
-	static parseResult(id: string): Result.Result<License, InvalidSpdxExpressionError> {
-		const known = License.catalog.get(id);
-		if (known !== undefined) return Result.succeed(known);
-		if (LICENSE_REF_PATTERN.test(id)) return Result.succeed(License.make({ id, deprecated: false }));
-		return Result.fail(new InvalidSpdxExpressionError({ input: id }));
-	}
-
-	/**
-	 * Validate a license identifier. Defined in terms of
-	 * {@link License.parseResult} — synchronous callers can use that variant
-	 * directly.
-	 *
-	 * @param id - the license identifier to validate
-	 * @returns the resolved {@link License}. Fails with
-	 * {@link InvalidSpdxExpressionError} when `id` is neither a catalog member
-	 * nor a valid reference.
-	 */
-	static readonly parse = Effect.fn("effected.spdx.License.parse")(
-		(id: string) => Effect.fromResult(License.parseResult(id)),
-		SpanSeal.seal,
-	);
-
-	/**
-	 * Construct a {@link License} directly from already-typed parts:
-	 * `License.of("MIT")`. This is the field-level convenience constructor, a thin
-	 * wrapper over the inherited `make` — it does **not** consult the catalog and
-	 * does **not** validate that `id` is a known identifier or a well-formed
-	 * reference. Reach for {@link License.parse} or {@link License.parseResult}
-	 * when the `id` is untrusted and must be validated.
-	 *
-	 * @param id - the SPDX short identifier or `LicenseRef`/`DocumentRef` reference
-	 * @param deprecated - whether `id` is a deprecated identifier; defaults to
-	 * `false`
-	 * @returns the constructed {@link License}
-	 */
-	static of(id: string, deprecated = false): License {
-		return License.make({ id, deprecated });
-	}
-
 	// ── Catalog metadata ────────────────────────────────────────────────
 
 	/**
@@ -197,9 +102,9 @@ export class License extends Schema.Class<License>("License")({
 	 * import { License } from "@effected/spdx";
 	 * import { Option } from "effect";
 	 *
-	 * console.log(Option.getOrNull(License.of("MIT").referenceUrl));
+	 * console.log(Option.getOrNull(License.make("MIT").referenceUrl));
 	 * // => "https://spdx.org/licenses/MIT.html"
-	 * console.log(Option.getOrNull(License.of("LicenseRef-Acme").referenceUrl));
+	 * console.log(Option.getOrNull(License.make("LicenseRef-Acme").referenceUrl));
 	 * // => null
 	 * ```
 	 */
@@ -248,4 +153,124 @@ export class License extends Schema.Class<License>("License")({
 	override toString(): string {
 		return this.id;
 	}
+}
+
+// ── Catalog ─────────────────────────────────────────────────────────
+
+/**
+ * The full SPDX license catalog keyed by identifier, holding resolved
+ * {@link License.License} domain objects for every active and deprecated id. Built
+ * once from the vendored datasets at module load; references are not
+ * catalog members.
+ *
+ * @public
+ */
+export const catalog: ReadonlyMap<string, License> = (() => {
+	const map = new Map<string, License>();
+	for (const id of LICENSE_IDS) map.set(id, License.make({ id, deprecated: false }));
+	for (const id of DEPRECATED_LICENSE_IDS) map.set(id, License.make({ id, deprecated: true }));
+	return map;
+})();
+
+/**
+ * Whether `id` is a recognized SPDX license identifier — active or
+ * deprecated. A grammatically valid `LicenseRef`/`DocumentRef` is not a
+ * catalog member and returns `false`.
+ *
+ * @public
+ */
+export function isKnownId(id: string): boolean {
+	return catalog.has(id);
+}
+
+/**
+ * Whether `id` is specifically a deprecated SPDX license identifier.
+ *
+ * @public
+ */
+export function isDeprecatedId(id: string): boolean {
+	return DEPRECATED_LICENSE_IDS.has(id);
+}
+
+/**
+ * Whether `id` matches the `LicenseRef-`/`DocumentRef-` reference grammar.
+ * A reference is valid without catalog membership; this is the grammar
+ * predicate the expression parser consults.
+ *
+ * @public
+ */
+export function isLicenseRef(id: string): boolean {
+	return LICENSE_REF_PATTERN.test(id);
+}
+
+// ── Construction ────────────────────────────────────────────────────
+
+/**
+ * Options of {@link License.make}.
+ *
+ * @public
+ */
+export interface MakeOptions {
+	/** Whether the identifier is deprecated. Defaults to `false`. */
+	readonly deprecated?: boolean;
+}
+
+/**
+ * Validate a license identifier synchronously, returning a `Result`. The
+ * `id` is accepted when it is a catalog member (active or deprecated) or a
+ * well-formed `LicenseRef`/`DocumentRef` reference; anything else fails with
+ * {@link InvalidSpdxExpressionError}.
+ *
+ * @remarks
+ * {@link License.parse} is defined in terms of this function; the two never
+ * diverge. Reach for the `Effect` variant inside Effect code — it carries
+ * the `License.parse` tracing span — and for this one at synchronous
+ * boundaries.
+ *
+ * @param id - the license identifier to validate
+ * @returns a `Result` succeeding with the resolved {@link License.License}, or
+ * failing with {@link InvalidSpdxExpressionError}.
+ *
+ * @public
+ */
+export function parseResult(id: string): Result.Result<License, InvalidSpdxExpressionError> {
+	const known = catalog.get(id);
+	if (known !== undefined) return Result.succeed(known);
+	if (LICENSE_REF_PATTERN.test(id)) return Result.succeed(License.make({ id, deprecated: false }));
+	return Result.fail(new InvalidSpdxExpressionError({ input: id }));
+}
+
+/**
+ * Validate a license identifier. Defined in terms of
+ * {@link License.parseResult} — synchronous callers can use that variant
+ * directly.
+ *
+ * @param id - the license identifier to validate
+ * @returns the resolved {@link License.License}. Fails with
+ * {@link InvalidSpdxExpressionError} when `id` is neither a catalog member
+ * nor a valid reference.
+ *
+ * @public
+ */
+export const parse = Effect.fn("effected.spdx.License.parse")(
+	(id: string) => Effect.fromResult(parseResult(id)),
+	SpanSeal.seal,
+);
+
+/**
+ * Construct a {@link License.License} directly from already-typed parts:
+ * `License.make("MIT")`. This is the field-level convenience constructor, a thin
+ * wrapper over `License.License.make` — it does **not** consult the catalog and
+ * does **not** validate that `id` is a known identifier or a well-formed
+ * reference. Reach for {@link License.parse} or {@link License.parseResult}
+ * when the `id` is untrusted and must be validated.
+ *
+ * @param id - the SPDX short identifier or `LicenseRef`/`DocumentRef` reference
+ * @param options - whether `id` is deprecated
+ * @returns the constructed {@link License.License}
+ *
+ * @public
+ */
+export function make(id: string, options?: MakeOptions): License {
+	return License.make({ id, deprecated: options?.deprecated ?? false });
 }

@@ -92,6 +92,7 @@ export const BUILD_READING_TESTS: ReadonlyArray<string> = [
 	"packages/pnpm/__test__/settings/declarations.test.ts",
 	"packages/semver/__test__/integration/built-package.int.test.ts",
 	"packages/source/__test__/integration/built-package.int.test.ts",
+	"packages/spdx/__test__/integration/built-package.int.test.ts",
 	"packages/telemetry/__test__/integration/built-package.int.test.ts",
 	"packages/toml/__test__/integration/built-package.int.test.ts",
 	"packages/workspaces/__test__/schema-entry.test.ts",

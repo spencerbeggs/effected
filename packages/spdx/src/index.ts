@@ -2,20 +2,19 @@
  * SPDX license identifiers, exceptions and license expressions as Effect
  * schemas.
  *
- * {@link License} and {@link LicenseException} validate an identifier against
- * the vendored SPDX catalogs (or, for a license, the `LicenseRef-`/
- * `DocumentRef-` reference grammar); each class doubles as its own schema. The
- * {@link SpdxExpression} facade parses a full license expression into a
- * tagged-union AST — {@link LicenseNode}, {@link LicenseRefNode},
- * {@link WithExceptionNode}, {@link AndNode}, {@link OrNode} — over a hardened,
+ * `License` and `LicenseException` validate an identifier against the vendored
+ * SPDX catalogs (or, for a license, the `LicenseRef-`/`DocumentRef-` reference
+ * grammar); the class in each doubles as its own schema. `SpdxExpression`
+ * parses a full license expression into a tagged-union AST — `LicenseNode`,
+ * `LicenseRefNode`, `WithExceptionNode`, `AndNode`, `OrNode` — over a hardened,
  * depth-capped parser, and its `FromString` codec re-serializes the AST to the
  * canonical, fully-parenthesized SPDX string. Malformed or unknown input fails
- * through the single typed {@link InvalidSpdxExpressionError}, never as a
+ * through the single typed `License.InvalidSpdxExpressionError`, never as a
  * defect.
  *
  * @example
  * ```ts
- * import { isValidExpression, SpdxExpression } from "@effected/spdx";
+ * import { SpdxExpression } from "@effected/spdx";
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
@@ -25,7 +24,7 @@
  *
  * console.log(Effect.runSync(program));
  * // => ["Or", "(MIT OR Apache-2.0+)"]
- * console.log(isValidExpression("MIT AND"));
+ * console.log(SpdxExpression.isValid("MIT AND"));
  * // => false
  * ```
  *
@@ -35,14 +34,9 @@
  * @packageDocumentation
  */
 
-export { InvalidSpdxExpressionError, License } from "./License.js";
-export { LicenseException } from "./LicenseException.js";
-export {
-	AndNode,
-	LicenseNode,
-	LicenseRefNode,
-	OrNode,
-	SpdxExpression,
-	WithExceptionNode,
-	isValidExpression,
-} from "./SpdxExpression.js";
+/** Validate a license identifier and read its catalog metadata. */
+export * as License from "./License.js";
+/** Validate a license-exception identifier. */
+export * as LicenseException from "./LicenseException.js";
+/** Parse, validate and read an SPDX license expression. */
+export * as SpdxExpression from "./SpdxExpression.js";

@@ -312,5 +312,28 @@
 		},
 		"rolldown": 1000,
 		"esbuild": 1500
+	},
+	{
+		"package": "@effected/spdx",
+		"entry": ".",
+		"member": "SpdxExpression.parse",
+		"marker": "effected.spdx.SpdxExpression.parse",
+		"absent": {
+			"rolldown": ["effected.spdx.License.parse", "effected.spdx.LicenseException.parse"]
+		},
+		"rolldown": 54000,
+		"esbuild": 56500
+	},
+	{
+		"package": "@effected/spdx",
+		"entry": "./SpdxExpression",
+		"member": "parse",
+		"marker": "effected.spdx.SpdxExpression.parse",
+		"absent": {
+			"rolldown": ["effected.spdx.License.parse", "effected.spdx.LicenseException.parse"],
+			"esbuild": ["effected.spdx.License.parse", "effected.spdx.LicenseException.parse"]
+		},
+		"rolldown": 54000,
+		"esbuild": 55500
 	}
 ]

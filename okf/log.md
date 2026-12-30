@@ -25,6 +25,9 @@
 * Updated @effected/github-commands
 * Updated actions-step-log
 * Updated github-actions
+* Updated @effected/spdx
+* Updated New ae-forgotten-export errors after a bundler bump are TypeScript 7.1 emitting typeof a module local, not a bundler regression
+* Updated sbom
 
 ## 2026-12-29
 

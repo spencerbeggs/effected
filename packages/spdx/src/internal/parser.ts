@@ -1,5 +1,5 @@
-import { License } from "../License.js";
-import { LicenseException } from "../LicenseException.js";
+import * as License from "../License.js";
+import * as LicenseException from "../LicenseException.js";
 
 /**
  * The maximum expression nesting depth the recursive-descent parser will
@@ -23,7 +23,7 @@ export const MAX_NESTING_DEPTH = 256;
  * the trailing `+` ("or later") marker, or a `LicenseRef`/`DocumentRef`
  * reference. This is the SPDX ABNF's `simple-expression`, and therefore the
  * shape a `WITH` clause may bind to. Emitted by the parser and materialized
- * into the public AST by the facade; carries no validation behavior of its own.
+ * into the public AST by `SpdxExpression`; carries no validation behavior of its own.
  *
  * @internal
  */
@@ -34,8 +34,8 @@ export type RawSimpleLicense =
 /**
  * The raw expression tree the parser emits. It is a plain-object mirror of the
  * public {@link SpdxExpression} AST, deliberately free of any Schema class so
- * the engine module carries no edge back to the facade (the cycle firewall):
- * the parser produces these records, the facade materializes the typed classes.
+ * the engine module carries no edge back to `SpdxExpression` (the cycle firewall):
+ * the parser produces these records, `SpdxExpression` materializes the typed classes.
  *
  * @internal
  */
@@ -160,7 +160,7 @@ function scan(source: string): ReadonlyArray<Token> | undefined {
  * tightest, then `AND`, then `OR`). It **never throws**: every malformation —
  * an unknown identifier, an unbalanced parenthesis, a dangling `AND`/`OR`, a
  * `WITH` without a known exception, or nesting past {@link MAX_NESTING_DEPTH} —
- * returns `undefined`, which the facade materializes into the package's typed
+ * returns `undefined`, which `SpdxExpression` materializes into the package's typed
  * error. A single shared depth counter, incremented at each recursive entry and
  * released in `finally`, caps the recursion so hostile nesting is rejected
  * cleanly rather than overflowing the stack.

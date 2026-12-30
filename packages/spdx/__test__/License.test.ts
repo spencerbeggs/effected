@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, Result } from "effect";
-import { InvalidSpdxExpressionError, License } from "../src/License.js";
+import * as License from "../src/License.js";
 
 describe("License", () => {
 	it.effect("makes a known license id", () =>
@@ -36,7 +36,7 @@ describe("License", () => {
 			assert.isTrue(Exit.isFailure(exit));
 			// the failure is the typed error, never a defect
 			const error = yield* Effect.flip(License.parse("NOT-A-LICENSE"));
-			assert.instanceOf(error, InvalidSpdxExpressionError);
+			assert.instanceOf(error, License.InvalidSpdxExpressionError);
 			assert.strictEqual(error._tag, "InvalidSpdxExpressionError");
 			assert.strictEqual(error.input, "NOT-A-LICENSE");
 		}),
@@ -69,10 +69,10 @@ describe("License", () => {
 		assert.isTrue(Result.isFailure(bad));
 	});
 	it("of constructs from typed parts", () => {
-		const mit = License.of("MIT");
+		const mit = License.make("MIT");
 		assert.strictEqual(mit.id, "MIT");
 		assert.isFalse(mit.deprecated);
-		const gpl = License.of("GPL-3.0", true);
+		const gpl = License.make("GPL-3.0", { deprecated: true });
 		assert.strictEqual(gpl.id, "GPL-3.0");
 		assert.isTrue(gpl.deprecated);
 	});

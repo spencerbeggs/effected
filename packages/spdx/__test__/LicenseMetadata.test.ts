@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
 import { DEPRECATED_LICENSE_IDS, LICENSE_IDS } from "../src/internal/licenseIds.js";
 import { LICENSE_META } from "../src/internal/licenseMeta.js";
-import { License } from "../src/License.js";
+import * as License from "../src/License.js";
 
 describe("License metadata", () => {
 	it("covers every cataloged id, active and deprecated", () => {
@@ -34,11 +34,11 @@ describe("License metadata", () => {
 
 	it("distinguishes OSI approval from FSF libre in both directions", () => {
 		// 0BSD is OSI-approved and not FSF-libre; Apache-1.0 is the converse.
-		const zeroBsd = License.of("0BSD");
+		const zeroBsd = License.make("0BSD");
 		assert.isTrue(zeroBsd.osiApproved);
 		assert.isFalse(zeroBsd.fsfLibre);
 
-		const apache1 = License.of("Apache-1.0");
+		const apache1 = License.make("Apache-1.0");
 		assert.isFalse(apache1.osiApproved);
 		assert.isTrue(apache1.fsfLibre);
 	});
@@ -64,7 +64,7 @@ describe("License metadata", () => {
 	);
 
 	it("answers from the catalog for an `of`-built instance, which never consults it", () => {
-		const mit = License.of("MIT");
+		const mit = License.make("MIT");
 		assert.deepStrictEqual(mit.referenceUrl, Option.some("https://spdx.org/licenses/MIT.html"));
 		assert.deepStrictEqual(mit.name, Option.some("MIT License"));
 		assert.isTrue(mit.osiApproved);
@@ -72,7 +72,7 @@ describe("License metadata", () => {
 	});
 
 	it("yields None and false for an uncataloged id", () => {
-		const junk = License.of("NOT-A-LICENSE");
+		const junk = License.make("NOT-A-LICENSE");
 		assert.isTrue(Option.isNone(junk.referenceUrl));
 		assert.isTrue(Option.isNone(junk.name));
 		assert.isFalse(junk.osiApproved);
@@ -82,6 +82,6 @@ describe("License metadata", () => {
 	it("leaves the encoded shape and structural equality untouched", () => {
 		// Metadata is resolved by id at access time, never stored on the
 		// instance: storing it would change the class's encoded shape.
-		assert.deepStrictEqual({ ...License.of("MIT") }, { id: "MIT", deprecated: false });
+		assert.deepStrictEqual({ ...License.make("MIT") }, { id: "MIT", deprecated: false });
 	});
 });

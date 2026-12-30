@@ -181,7 +181,7 @@ to "give me a token". Both also ship `layerTest(overrides?)`.
   `[{expression}]` tuple for an expression, `{license:{name}}` for anything
   else. Emitting every value as an `id` produces a document that looks right and
   fails validation. The id-versus-expression question belongs to
-  `@effected/spdx` (`License.isKnownId`, `isValidExpression`) — **never** a local
+  `@effected/spdx` (`License.isKnownId`, `SpdxExpression.isValid`) — **never** a local
   regex.
 - **The purl is `pkg:npm/%40scope/name@version`.** The scope is the purl
   *namespace*: the `@` is percent-encoded and the separating slash stays

@@ -8,10 +8,10 @@ resource: ../../packages/spdx
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T15:03:58Z
+  at: 2026-12-30T19:43:55Z
 x-okfit-integrity:
   generated:
-    body: bb2e05099f3d1b39
+    body: d2c8844237c641c4
 ---
 
 # @effected/spdx
@@ -52,55 +52,53 @@ convention](../conventions/generator-input-is-a-committed-file.md).
 
 ## Module layout
 
-Module-per-concept; `src/index.ts` re-exports only.
+The package has [the module shape](../conventions/module-shape.md): one file per
+module, `export * as` lines in the index and a subpath per module.
 
-- `src/License.ts` — the `License` class, owning the static license catalog
-  and its derived metadata getters, plus `InvalidSpdxExpressionError`
-  (shared across the surface).
-- `src/LicenseException.ts` — `LicenseException` and its own static
-  exception catalog.
-- `src/SpdxExpression.ts` — the recursive expression AST, its `FromString`
-  codec, `parse`, the sync validator and the two license accessors.
+- `src/License.ts` — the `License.License` class, the license catalog, the
+  parses, `make` and the predicates, plus `InvalidSpdxExpressionError`, which
+  all three modules raise and which is reached only through `License`.
+- `src/LicenseException.ts` — `LicenseException.LicenseException` and its own
+  exception catalog, parses, `make` and predicates.
+- `src/SpdxExpression.ts` — the recursive expression AST, the node classes, the
+  union schema, `FromString`, `parse`, `parseResult`, `isValid` and the two
+  license readers.
 - `src/internal/` — the vendored datasets as hand-authored or generated
   TypeScript, and the parser. `licenseIds.ts` and `exceptions.ts` are the
   identifier sets; `licenseMeta.ts` is the generated metadata table.
 
 ## Public API
 
-Class-based throughout: the class *is* the schema, no `*Schema` suffixes.
+The class *is* the schema, with no `*Schema` suffixes.
 
-`License` and `LicenseException` are each a single `Schema.Class` carrying
-an id and a deprecation flag, owning a **static catalog** of the valid and
-deprecated identifiers, co-located with the domain. One class with a static
-catalog is the deliberate choice over per-license classes or a bare
-`Set<string>`: it is simple and cheap, it hands consumers real typed domain
-objects rather than raw strings, and it keeps the catalog next to the
-concept it describes.
+`License.License` and `LicenseException.LicenseException` are each a single
+`Schema.Class` carrying an id and a deprecation flag, beside a **catalog** of the
+valid and deprecated identifiers in the same module. One class with one catalog
+is the deliberate choice over per-license classes or a bare `Set<string>`: it is
+simple and cheap, it hands consumers real typed domain objects rather than raw
+strings, and it keeps the catalog next to the concept it describes.
 
-The string-parsing constructors are `parse` (Effect) and `parseResult`
-(Result) — not `make`, which `Schema.Class` already owns. An `of(...)`
-helper constructs from parts, and static predicates
+The string-parsing functions are `parse` (Effect) and `parseResult` (Result).
+The module's `make(id, { deprecated })` constructs from parts, and predicates
 answer catalog and grammar questions without constructing anything. Parsing
-checks an id against the static catalog or against the `LicenseRef-` /
-`DocumentRef-` pattern.
+checks an id against the catalog or against the `LicenseRef-` / `DocumentRef-`
+pattern.
 
-This does not contradict the kit's `X.make(...)`, never `new X(...)` rule —
-`make` remains the fields constructor (`License.make({ id, deprecated })`
-is exactly how the catalog is built), and reading either statement alone
-makes it look like it does. What `make` cannot be is a **string parser**:
-it takes the field record, not the encoded form, and applies only
+This does not contradict the kit's `X.make(...)`, never `new X(...)` rule:
+the class's `make` remains the fields constructor
+(`License.License.make({ id, deprecated })` is exactly how the catalog is
+built). What neither `make` can be is a **string parser**: they apply only
 field-level schema checks (`id` is `Schema.String`, with no catalog check
-attached), so it will happily construct
-`License.make({ id: "Not-A-License", deprecated: false })`. Catalog
-membership is not a field-level constraint, so a string form needs a
-second, differently-named entry point — `parse`/`parseResult`. Deprecated
-ids are valid but flagged: they parse successfully and carry the
-deprecation marker, and are never rejected.
+attached), so they will happily construct `License.make("Not-A-License")`.
+Catalog membership is not a field-level constraint, so a string form needs a
+second, differently-named entry point — `parse`/`parseResult`. Deprecated ids
+are valid but flagged: they parse successfully and carry the deprecation
+marker, and are never rejected.
 
 ### Catalog metadata
 
-`License` carries four derived getters over a generated metadata table —
-`referenceUrl`, `name`, `osiApproved` and `fsfLibre` (`src/License.ts`).
+A `License.License` carries four derived getters over a generated metadata
+table — `referenceUrl`, `name`, `osiApproved` and `fsfLibre` (`src/License.ts`).
 They exist because a downstream consumer rendering a license needs a title
 and a link, and the alternative is every consumer re-deriving both from the
 id, badly.
@@ -137,15 +135,14 @@ entry for no information: roughly 20 KB saved by not doing so. Never
 
 ### Reading licenses out of an expression
 
-Two accessors on the `SpdxExpression` facade
-(`src/SpdxExpression.ts:311,351`) answer "which license(s) is this under",
+Two readers in the `SpdxExpression` module answer "which license(s) is this under",
 and the pair is the point — neither is complete alone.
 
-- **`licensesOf(expr): ReadonlyArray<License>`** — every license the
+- **`SpdxExpression.licensesOf(expr): ReadonlyArray<License.License>`** — every license the
   expression names, in written order, de-duplicated by identifier keeping
   first appearance. Reach for it wherever a target permits more than one
   license.
-- **`primaryLicense(expr): Option<License>`** — the single license an
+- **`SpdxExpression.primaryLicense(expr): Option<License.License>`** — the single license an
   expression can be said to be under, when there is one. A simple license,
   or one with an exception, yields that license; `OR` yields the leftmost,
   the choice the author wrote first and npm's convention treats as
@@ -155,14 +152,14 @@ and the pair is the point — neither is complete alone.
 `WITH` is handled by carrying the license and dropping the exception, in
 both accessors: the exception qualifies a license rather than naming a
 different one. The `+` "or later" marker is dropped for the same reason —
-`License` models identifiers, not operators.
+`License.License` models identifiers, not operators.
 
 An accessor that declines to collapse does not stop a caller collapsing
 downstream: a consumer that maps `licensesOf(...)` to a bare `string[]` of
-ids discards the `License` entries, so only the primary's `referenceUrl`
+ids discards the `License.License` values, so only the primary's `referenceUrl`
 survives — and a dual-licensed (`AND`) package then emits no license at
 all, since an `AND` has no primary. The entries are the payload:
-`licensesOf` returns `License` objects rather than ids precisely so
+`licensesOf` returns `License.License` objects rather than ids precisely so
 per-entry metadata travels with them.
 
 `SpdxExpression` is a recursive tagged-union AST over the grammar, with each
@@ -170,7 +167,7 @@ variant a separate node class and the recursion expressed via
 `Schema.suspend`. It provides a `FromString` codec, an Effect `parse`, a
 sync validity predicate and a canonical fully-parenthesized `toString` —
 one grammar as the single source of truth, so parse and encode round-trip.
-The AST's license node is deliberately distinct from the catalog `License`
+The AST's license node is deliberately distinct from the catalog `License.License`
 class: it carries the grammar's trailing-`+` "or later" marker, which a
 catalog entry has no place for.
 
@@ -194,12 +191,9 @@ produced. That shared tail is the invariant to preserve: three per-branch
 `WITH` checks is how the reference forms drifted from the id form in the
 first place.
 
-The `SpdxExpression` facade is an `as const` object, not a static class,
-because the AST union already claims that name as a type alias, and a
-type alias cannot merge with a class (only an interface can), so
-`export class SpdxExpression` would be a duplicate-identifier error. The
-cost is that the facade's member TSDoc is exposed to the `as const`
-inference loss in the built `.d.ts`.
+The AST union type and its union schema share the name `SpdxExpression`, as a
+module's main type and main schema do, so a caller writes
+`SpdxExpression.SpdxExpression` for either.
 
 ## The sync primitive
 
@@ -212,7 +206,8 @@ reaches for the sync expression predicate.
 
 ## Error set
 
-The single typed error is `InvalidSpdxExpressionError`. Both malformed
+The single typed error is `License.InvalidSpdxExpressionError`. Three modules
+raise it, so it stays in the module that declares it. Both malformed
 grammar and an unknown identifier fail through it on the `E` channel,
 never as a defect — the kit's input-hardening invariant applied to this
 grammar: recursive descent over the expression AST is depth-capped and
@@ -236,7 +231,7 @@ model](../models/spdx-license-data.md) and [the regeneration
 runbook](../runbooks/regenerate-spdx-data.md).
 
 Catalog construction carries no meaningful load-cost penalty: the catalog
-is built through `License.make`, which applies only the field-level schema
+is built through `License.License.make`, which applies only the field-level schema
 checks and performs no catalog lookup or grammar parse, since the vendored
 data is canonical by construction. Parse cost falls only on user input,
 never on the known-good catalog at module load.

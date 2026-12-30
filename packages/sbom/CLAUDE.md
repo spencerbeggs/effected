@@ -142,7 +142,7 @@ identifier (the schema constrains `id` to the SPDX enumeration), a one-element
 `[{expression}]` tuple for an expression, `{license:{name}}` for anything else.
 Emitting every value as an `id` produces a document that looks right and fails
 validation — which the first cut did. The id-versus-expression question is
-`@effected/spdx`'s (`License.isKnownId`, `isValidExpression`), **never** a local
+`@effected/spdx`'s (`License.isKnownId`, `SpdxExpression.isValid`), **never** a local
 regex.
 
 ### The purl is `pkg:npm/%40scope/name@version`

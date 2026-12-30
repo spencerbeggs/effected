@@ -82,6 +82,8 @@ export const READS_OWN_BUILD = [
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/source",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/spdx",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/telemetry",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/toml",
@@ -109,6 +111,8 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/plugin": ["@effected/engine"],
 	// The built-package test's consumer installs the build of telemetry, semver's one kit dependency.
 	"@effected/semver": ["@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, spdx's one dependency.
+	"@effected/spdx": ["@effected/telemetry"],
 	// The built-package test's consumer installs the builds of source and telemetry, toml's two kit dependencies.
 	"@effected/toml": ["@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of source and telemetry, yaml's two kit dependencies.

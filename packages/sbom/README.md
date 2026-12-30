@@ -25,7 +25,7 @@ Supply-chain artifacts for [Effect](https://effect.website) v4: a CycloneDX 1.6 
 
 Emitting an SBOM and signing one are different kinds of work — pure computation over a manifest versus network-bound cryptography against Fulcio and Rekor — and the module boundary follows that split exactly. `SbomDocument`, `Sbom`, `SbomMetadataSource`, `NtiaReport`, `InTotoStatement` and `SlsaProvenance` reach nothing but `effect`, `@effected/spdx`, `@effected/crypto` (the `Sha256Hex.Sha256Hex` digest schema) and (as a type-only import) `@effected/package-json`. Only `SigstoreSigner.ts` reaches the Fulcio and Rekor clients, and it is walked by a reachability test rather than left to convention: a namespace object gathering `generate` and `sign` together would make every SBOM consumer reachable to those clients, silently, which is why none exists here.
 
-A license is a CycloneDX **expression** field with three legal shapes — `{license:{id}}` for a catalog identifier, a one-element `[{expression}]` tuple for an expression like `MIT OR Apache-2.0`, and `{license:{name}}` for anything else — and choosing between them is `@effected/spdx`'s job (`License.isKnownId`, `isValidExpression`), never a local regex. Emitting every value as an `id` produces a document that looks right and fails validation.
+A license is a CycloneDX **expression** field with three legal shapes — `{license:{id}}` for a catalog identifier, a one-element `[{expression}]` tuple for an expression like `MIT OR Apache-2.0`, and `{license:{name}}` for anything else — and choosing between them is `@effected/spdx`'s job (`License.isKnownId`, `SpdxExpression.isValid`), never a local regex. Emitting every value as an `id` produces a document that looks right and fails validation.
 
 ## Install
 
