@@ -998,9 +998,7 @@ export function makeScalar(cst: CstNode, state: ComposerState, meta?: NodeMeta):
 	// A block scalar's header-line comment (`| # c`) lives inside the
 	// CST token, so it is captured here as the SCALAR's trailing `comment`
 	// (reference `yaml` parity) rather than by the sibling attribution pass.
-	const headerComment =
-		style === "block-literal" || style === "block-folded" ? blockScalarHeaderComment(cst) : undefined;
-	const comment = headerComment ?? meta?.comment;
+	const comment = style === "block-literal" || style === "block-folded" ? blockScalarHeaderComment(cst) : undefined;
 	// Preserve the source representation when the resolved value is non-string
 	// (number/bool/null) and the source form is not the canonical JS output —
 	// e.g. `0xFFEEBB` resolves to 16772795 but should round-trip as hex,

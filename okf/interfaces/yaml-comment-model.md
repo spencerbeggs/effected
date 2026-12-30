@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/internal/composer/comments.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T17:39:32Z
+  at: 2026-12-30T18:00:05Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:07.272Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-12-30T16:14:33Z
 x-okfit-integrity:
   generated:
-    body: d81c00cfdd8fe659
+    body: 6fd63bfb10a9a96b
   verified:
     by: human:spencer
     at: 2026-12-30T16:14:33Z
@@ -51,11 +51,11 @@ than dropping it. And the fields live on the key and value nodes, not on
 uses the same two names as the node classes: `commentBefore` is the leading header block, and
 `comment` the trailing one.
 
-Each field has one meaning, on every node:
+Each field of a collection and of a pair has one meaning:
 
 | Field | Where the comment stands |
 | --- | --- |
-| `comment` of a scalar or an alias | on the line the node ends on; for a block scalar, in its header |
+| `comment` of a scalar or an alias | on the line the node ends on; for a block scalar, in its header; for the value of an entry with a `?`, ahead of the `:` too |
 | `comment` of a flow collection | behind the closing bracket, on one line or several |
 | `comment` of a block collection | on the lines below the last entry |
 | `commentInside` of a `YamlMap` or a `YamlSeq` | on the lines before the closing bracket of a flow collection |
@@ -75,8 +75,17 @@ below a `?`. The kind of the key does not matter: `? a` and `? [a]` above
 written without a `?`, such as `[a]` in `[a]: # c`, gives it to the pair too.
 In `a: # c` the line is the key's, and so is the comment. The writer spells
 `? a` as `a:`, so that comment is the key's when the text is read again; the
-text does not change. A comment behind the bracket of a flow collection that
-is the key is the `comment` of that collection, not of the pair.
+text does not change.
+
+A comment ahead of the `:` of an entry with a `?` is the `comment` of the key
+where the key needs that `?` and ends on a line with room for it: behind the
+bracket of a flow collection, and behind a quoted text of several lines. The
+writer puts it there again, with a value or without one, and never behind the
+`:`, where it would be read as the pair's. Any other key hands it on. A value
+that takes one line and has no comment holds it as its `comment`, so `? a # k`
+above `: v` is written `a: v # k`, and with a comment behind the value the two
+are joined, `? a # k` above `: 1 # c`. Where the value has no such line the
+comment goes to a simple key, or else to the pair.
 
 An encoded node with the former name for the comment behind a bracket fails to
 decode, with a typed error at that key (`refusedFields` in

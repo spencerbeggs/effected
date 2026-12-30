@@ -149,6 +149,61 @@ describe("the comments round an entry with no value", () => {
 	}
 });
 
+describe("the comment of a key of an entry with no value", () => {
+	/** The comment fields of a node and of every node in it. */
+	const allCommentsOf = (node: YamlNode.YamlNode | YamlNode.YamlPair | null): unknown => {
+		if (node === null) return null;
+		const own = commentsOf(node);
+		if (node instanceof YamlNode.YamlPair) return [own, allCommentsOf(node.key), allCommentsOf(node.value)];
+		return "items" in node ? [own, node.items.map(allCommentsOf)] : own;
+	};
+	const long = "k".repeat(1100);
+
+	for (const [name, source, expected, fields] of [
+		["a flow list", "? [a] # k\n:\n", "? [a] # k\n:\n", { comment: " k" }],
+		[
+			"a flow list of several lines",
+			"? [\n a,\n # in\n] # k\n:\n",
+			"? [\n    a\n    # in\n  ] # k\n:\n",
+			{ comment: " k", commentInside: " in" },
+		],
+		["a flow mapping", "? {a: 1} # k\n:\n", "? {a: 1} # k\n:\n", { comment: " k" }],
+		["a block scalar", "? |- # h\n  a\n:\n", "? |- # h\n  a\n:\n", { comment: " h" }],
+		["a quoted text of several lines", '? "a\\nb" # k\n:\n', '? "a\\nb" # k\n:\n', { comment: " k" }],
+		["a long text", `? ${long} # k\n:\n`, `? ${long} # k\n:\n`, { comment: " k" }],
+	] as const) {
+		for (const [where, below] of [
+			["at the end", ""],
+			["with an entry below", "b: 1\n"],
+		]) {
+			it.effect(`stays with ${name}, ${where}`, () =>
+				Effect.gen(function* () {
+					const text = source + below;
+					const once = written(text);
+					assert.strictEqual(once, expected + below);
+					assert.strictEqual(YamlFormat.formatToString(text), once);
+					const pair = firstPair(text);
+					assert.deepStrictEqual(commentsOf(pair.key), fields);
+					assert.deepStrictEqual(commentsOf(pair), {});
+					assert.deepStrictEqual(allCommentsOf(parse(once).contents), allCommentsOf(parse(text).contents));
+					const places = yield* placements(text);
+					assert.deepStrictEqual(places[0], ["trailing", fields.comment]);
+					assert.deepStrictEqual(yield* placements(once), places);
+				}),
+			);
+		}
+	}
+
+	it("is not one that stands below the text of a block scalar", () => {
+		for (const below of ["", "b: 1\n"]) {
+			const text = `? |- # h\n  a\n# k\n:\n${below}`;
+			assert.deepStrictEqual(commentsOf(firstPair(text)), { comment: " k" });
+			assert.strictEqual(written(text), `? |- # h\n  a\n: # k\n${below}`);
+			assert.strictEqual(written(text.replace(":\n", "")), `? |- # h\n  a\n: # k\n${below}`);
+		}
+	});
+});
+
 describe("the comment behind an entry of a flow list that is a mapping without braces", () => {
 	it("stays behind the entry", () => {
 		assert.strictEqual(written("[a: 1 # x\n # c\n, b]\n"), "[\n  {\n      a: 1 # x\n    }, # c\n  b\n]\n");

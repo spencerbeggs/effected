@@ -343,7 +343,14 @@ describe("PnpmWorkspaceFile#write: a map that moves keeps its comments", () => {
 		);
 	});
 
-	it("keeps the comment behind the colon of a moved section written with a question mark", () => {
+	const assertMoves = (source: string, next: Record<string, unknown>, expected: string): void => {
+		assert.strictEqual(write(source, next), expected);
+		const explicit = source.replace(/^( *)(\w+): #/gm, "$1? $2\n$1: #");
+		assert.notStrictEqual(explicit, source);
+		assert.strictEqual(write(explicit, next), expected);
+	};
+
+	it("keeps the comment behind the colon of a moved section, with a question mark or without", () => {
 		for (const [source, next, expected] of [
 			[
 				"overrides: # t\n  a: 1.0.0\n  b: 1.0.0\n",
@@ -366,21 +373,22 @@ describe("PnpmWorkspaceFile#write: a map that moves keeps its comments", () => {
 				"catalogs: # t\n  z: # d\n    react: ^19.0.0\n",
 			],
 			[
-				"auditConfig: # t\n  ignoreGhsas: # d\n    - GHSA-1\naudit:\n  level: low\n",
-				{ audit: { level: "low", ignore: ["GHSA-1"] } },
-				"audit:\n  level: low\n  ignore: # d\n    - GHSA-1\n",
-			],
-			[
 				"auditConfig: # t\n  ignoreGhsas: # d\n    - GHSA-1\n",
 				{ audit: { ignore: ["GHSA-1"] } },
 				"audit: # t\n  ignore: # d\n    - GHSA-1\n",
 			],
 		] as const) {
-			assert.strictEqual(write(source, next), expected);
-			const explicit = source.replace(/^( *)(\w+): #/gm, "$1? $2\n$1: #");
-			assert.notStrictEqual(explicit, source);
-			assert.strictEqual(write(explicit, next), expected);
+			assertMoves(source, next, expected);
 		}
+	});
+
+	it("drops the comment behind the colon of a section left empty by a move into one that is there already", () => {
+		// `# t` has no place left: its section is gone, and the line of `audit` is another one's.
+		assertMoves(
+			"auditConfig: # t\n  ignoreGhsas: # d\n    - GHSA-1\naudit:\n  level: low\n",
+			{ audit: { level: "low", ignore: ["GHSA-1"] } },
+			"audit:\n  level: low\n  ignore: # d\n    - GHSA-1\n",
+		);
 	});
 
 	it("moves a list into a section that is there already", () => {

@@ -393,6 +393,10 @@ const refusedFields: Record<never, never> = {
  * - `sourceMultiline` — `true` when the source span covers two or more lines;
  *   used by the canonical stringifier. Absent on synthetic nodes.
  *
+ * A `commentAfter` on an encoded mapping is refused, and does not decode. Its
+ * JSON Schema says so too: that property is there with a schema that no value
+ * matches (`{ "not": {} }`).
+ *
  * @public
  */
 export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
@@ -452,6 +456,10 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
  *   sequence is written `[]` with these lines behind it, ahead of `comment`,
  *   and one in block style writes them below its last item.
  * - `spaceBefore` — `true` when a blank line precedes the sequence.
+ *
+ * A `commentAfter` on an encoded sequence is refused, and does not decode. Its
+ * JSON Schema says so too: that property is there with a schema that no value
+ * matches (`{ "not": {} }`).
  *
  * @public
  */

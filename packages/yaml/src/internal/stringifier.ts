@@ -1459,10 +1459,8 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 			const firstIsMetaOnly =
 				firstTokens.length > 0 && firstTokens.every((t) => t.startsWith("&") || t.startsWith("!"));
 			const contPad = firstIsMetaOnly && pair.key instanceof YamlSeq ? "" : COMPACT_PAD;
-			// With no value and no comment of the entry, the one of the key stands behind the colon.
-			const isBare = ofEntry === undefined && writesNothing(pair.value, ctx, depth + 1);
-			pushNode(lines, "? ", pair.key, keyLines, contPad, isBare ? undefined : keyBehind);
-			pushExplicitValue(lines, pair.value, isBare ? keyBehind : ofEntry, ctx, depth, pad);
+			pushNode(lines, "? ", pair.key, keyLines, contPad, keyBehind);
+			pushExplicitValue(lines, pair.value, ofEntry, ctx, depth, pad);
 			continue;
 		}
 
@@ -1494,9 +1492,8 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 		// reference `yaml` package's behaviour. The check runs on the rendered
 		// key (quotes count), and only in block context (flow returned above).
 		if (keyStr.length > IMPLICIT_KEY_MAX_LENGTH) {
-			const isBare = ofEntry === undefined && pair.value === null;
-			pushNode(lines, "? ", pair.key, [keyStr], "", isBare ? undefined : keyBehind);
-			pushExplicitValue(lines, pair.value, isBare ? keyBehind : ofEntry, ctx, depth, pad);
+			pushNode(lines, "? ", pair.key, [keyStr], "", keyBehind);
+			pushExplicitValue(lines, pair.value, ofEntry, ctx, depth, pad);
 			continue;
 		}
 		const head = `${keyStr}${valueIndicator(pair.key)}`;

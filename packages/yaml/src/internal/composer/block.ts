@@ -126,7 +126,9 @@ function composeBlockMapInner(
 
 	// Phase 1: parse children into a flat stream of semantic items.
 	const openingAt =
-		externalFirstKey === undefined ? undefined : openingOffset(state.text, externalFirstKey.offset, externalFirstKey);
+		externalFirstKey === undefined
+			? undefined
+			: openingOffset(state.text, externalFirstKey.offset, propertiesOf(externalFirstKey));
 	const column = openingAt === undefined ? undefined : lineCol(state.text, openingAt).column;
 	validateOpeningLine(openingAt ?? blockMapCst.offset, state);
 	if (externalFirstKey !== undefined) validateNothingBehindKey(externalFirstKey, blockMapCst.offset, state);
@@ -158,19 +160,13 @@ function composeBlockMapInner(
 	);
 	const length = end - offset;
 
-	const mapComment =
-		meta?.comment !== undefined
-			? trailingComment !== undefined
-				? `${meta.comment}\n${trailingComment}`
-				: meta.comment
-			: trailingComment;
 	const map = new YamlMap({
 		items: pairs,
 		style: "block" as CollectionStyle,
 		offset,
 		length,
 		...propertyProps(meta),
-		...(mapComment !== undefined ? { comment: mapComment } : {}),
+		...(trailingComment !== undefined ? { comment: trailingComment } : {}),
 	});
 
 	if (meta?.anchor) registerAnchor(map, meta.anchor, state, offset);
@@ -321,8 +317,8 @@ export function flattenBlockMapChildren(
 
 	function pushNode(node: YamlNode) {
 		const explicit = !afterValueSep && explicitKeyOffset >= 0;
-		if (!afterValueSep && !explicit && (node.length > 0 || hasMeta(node))) {
-			entryColumn = openingColumn(state.text, node.offset, node);
+		if (!afterValueSep && !explicit && (node.length > 0 || hasMeta(propertiesOf(node)))) {
+			entryColumn = openingColumn(state.text, node.offset, propertiesOf(node));
 		}
 		// The entry before it is complete, so this would be the next key, and a
 		// block mapping is a key only behind a `?`.
@@ -614,11 +610,12 @@ export function buildPairs(
 	const nodeEnd = (n: YamlNode): number => n.offset + n.length;
 
 	/**
-	 * Rebuild `pair` with `comment` appended to what the entry ends in: the value when there is one, else the comment
-	 * on the line of the `:`, else the key.
+	 * Rebuild `pair` with `comment` appended to what the entry ends in: the value when there is one, else the key. With
+	 * no value it is on the line of the `:` where a comment stands there already, or the key has no line for it.
 	 */
 	const withTrailingComment = (pair: YamlPair, comment: string, onKey = false): YamlPair => {
-		if (!onKey && pair.comment !== undefined && (pair.value === null || isEmptyNode(pair.value))) {
+		const onSep = pair.comment !== undefined || !(keyIsSimple(pair.key) || ownsCommentBehind(pair.key));
+		if (!onKey && onSep && (pair.value === null || isEmptyNode(pair.value))) {
 			return new YamlPair({ ...pair, comment: joinComments(pair.comment, comment) });
 		}
 		return pair.value !== null && !onKey
@@ -757,12 +754,12 @@ export function buildPairs(
 				}
 			}
 			// Where the entry opens: at its `?`, or else at its key.
-			const opensAt = item.offset ?? (keyNode ? openingOffset(text, keyNode.offset, keyNode) : -1);
+			const opensAt = item.offset ?? (keyNode ? openingOffset(text, keyNode.offset, propertiesOf(keyNode)) : -1);
 			if (keyNode) noteContentColumn(opensAt);
 			const pendingFields = takePendingFields(opensAt);
 			// Comments between key and value-sep (e.g., ? key # comment\n: value)
-			// attach to the pair's trailing comment. The ones behind a flow
-			// collection are its own.
+			// attach to the pair's trailing comment. The ones behind a key with a
+			// line for them are its own.
 			let pairTrailing: string | undefined;
 			let afterComments = i;
 			while (items[afterComments]?.kind === "comment") afterComments++;
@@ -774,11 +771,7 @@ export function buildPairs(
 				if (c !== undefined) pairTrailing = joinComments(pairTrailing, c);
 				i++;
 			}
-			if (
-				(keyNode instanceof YamlMap || keyNode instanceof YamlSeq) &&
-				keyNode.style === "flow" &&
-				pairTrailing !== undefined
-			) {
+			if (keyNode !== undefined && pairTrailing !== undefined && ownsCommentBehind(keyNode)) {
 				keyNode = withCommentBehind(keyNode, pairTrailing);
 				pairTrailing = undefined;
 			}
@@ -790,66 +783,65 @@ export function buildPairs(
 				i++; // skip value-sep
 				lastSep = sepOffset;
 				isSepOfEntry = isExplicit || !keyIsSimple(keyNode);
-				const valueResult = consumeValueNode(items, i, text, sepOffset);
-				if (valueResult) {
-					// Comments between the `:` and the value: same-line comments
-					// are the entry's; own-line comments lead the value node.
-					const behindColon =
-						valueResult.sameLineComments.length > 0 ? valueResult.sameLineComments.join("\n") : undefined;
-					let valNode = valueResult.node;
-					if (valNode !== null && valueResult.leadingComments.length > 0) {
-						valNode = withCommentFields(valNode, { commentBefore: valueResult.leadingComments.join("\n") });
-					}
-					// The line of the `:` belongs to the entry below a `?`, which a key that is no simple one is written with, and
-					// to the key otherwise. A comment in front of the `:` goes there too where the key has no line for it, and a
-					// value that takes further lines or has a comment of its own has none either.
-					let ofEntry: string | undefined;
-					if (!keyIsSimple(keyNode)) {
-						const isOfEntry =
-							behindColon !== undefined ||
-							valNode === null ||
-							isEmptyNode(valNode) ||
-							valNode.commentBefore !== undefined ||
-							valNode.comment !== undefined ||
-							holdsComment(valNode) ||
-							!sameLineSpan(text, valNode.offset, nodeEnd(valNode));
-						if (isOfEntry) {
-							ofEntry = joinOptional(pairTrailing, behindColon);
-							pairTrailing = undefined;
-						}
-					} else if (isExplicit) ofEntry = behindColon;
-					else pairTrailing = joinOptional(pairTrailing, behindColon);
-					pairs.push(
-						pushPair(
-							new YamlPair({
-								key: keyOrNull(),
-								value: valNode,
-								...(ofEntry !== undefined ? { comment: ofEntry } : {}),
-							}),
-							pendingFields,
-							pairTrailing,
-							// Decided from the COMPOSED value: when it does not sit on
-							// the `:` line, that line belongs to the key — but only in
-							// implicit `key: value` form. A complex key renders as
-							// `? key` / `: value`, where the `:` line is not the key's
-							// line at all, so the comment stays with the value there.
-							keyIsSimple(keyNode) &&
-								(valNode === null ||
-									(isExplicit && isEmptyNode(valNode)) ||
-									valNode.comment !== undefined ||
-									holdsComment(valNode) ||
-									!sameLineSpan(text, sepOffset, valNode.offset) ||
-									(valNode instanceof YamlMap || valNode instanceof YamlSeq ? valNode.style === "block" : false)),
-						),
-					);
-					i = valueResult.nextIdx;
-					lastEnd = valNode ? nodeEnd(valNode) : sepOffset + 1;
-					lastNode = valNode ?? undefined;
-				} else {
-					pairs.push(pushPair(new YamlPair({ key: keyOrNull(), value: null }), pendingFields, pairTrailing));
-					lastEnd = sepOffset + 1;
-					lastNode = undefined;
+				const valueResult = consumeValueNode(items, i, text, sepOffset) ?? {
+					node: null,
+					nextIdx: i,
+					leadingComments: [],
+					sameLineComments: [],
+				};
+				// Comments between the `:` and the value: same-line comments
+				// are the entry's; own-line comments lead the value node.
+				const behindColon =
+					valueResult.sameLineComments.length > 0 ? valueResult.sameLineComments.join("\n") : undefined;
+				let valNode = valueResult.node;
+				if (valNode !== null && valueResult.leadingComments.length > 0) {
+					valNode = withCommentFields(valNode, { commentBefore: valueResult.leadingComments.join("\n") });
 				}
+				// The line of the `:` belongs to the entry below a `?`, which a key that is no simple one is written with, and
+				// to the key otherwise. A comment in front of the `:` goes there too where the key has no line for it, and a
+				// value that takes further lines or has a comment of its own has none either.
+				let ofEntry: string | undefined;
+				if (!keyIsSimple(keyNode)) {
+					const isOfEntry =
+						behindColon !== undefined ||
+						valNode === null ||
+						isEmptyNode(valNode) ||
+						valNode.commentBefore !== undefined ||
+						valNode.comment !== undefined ||
+						holdsComment(valNode) ||
+						!sameLineSpan(text, valNode.offset, nodeEnd(valNode));
+					if (isOfEntry) {
+						ofEntry = joinOptional(pairTrailing, behindColon);
+						pairTrailing = undefined;
+					}
+				} else if (isExplicit) ofEntry = behindColon;
+				else pairTrailing = joinOptional(pairTrailing, behindColon);
+				pairs.push(
+					pushPair(
+						new YamlPair({
+							key: keyOrNull(),
+							value: valNode,
+							...(ofEntry !== undefined ? { comment: ofEntry } : {}),
+						}),
+						pendingFields,
+						pairTrailing,
+						// Decided from the COMPOSED value: when it does not sit on
+						// the `:` line, that line belongs to the key — but only in
+						// implicit `key: value` form. A complex key renders as
+						// `? key` / `: value`, where the `:` line is not the key's
+						// line at all, so the comment stays with the value there.
+						keyIsSimple(keyNode) &&
+							(valNode === null ||
+								(isExplicit && isEmptyNode(valNode)) ||
+								valNode.comment !== undefined ||
+								holdsComment(valNode) ||
+								!sameLineSpan(text, sepOffset, valNode.offset) ||
+								(valNode instanceof YamlMap || valNode instanceof YamlSeq ? valNode.style === "block" : false)),
+					),
+				);
+				i = valueResult.nextIdx;
+				lastEnd = valNode ? nodeEnd(valNode) : sepOffset + 1;
+				lastNode = valNode ?? undefined;
 			} else {
 				// Key with no value
 				pairs.push(pushPair(new YamlPair({ key: keyOrNull(), value: null }), pendingFields, pairTrailing));
@@ -914,6 +906,16 @@ function keyIsSimple(keyNode: YamlNode | undefined): boolean {
 	if (typeof keyNode.value === "string" && keyNode.value.includes("\n")) return false;
 	return keyNode.style !== "block-literal" && keyNode.style !== "block-folded";
 }
+
+/**
+ * True for a key that needs a `?` and ends on a line with room for the comment
+ * behind it: a flow collection, and a text of several lines that is quoted. A
+ * block collection has no such line, and that of a block scalar is its header.
+ */
+const ownsCommentBehind = (key: YamlNode): boolean =>
+	key instanceof YamlScalar
+		? !keyIsSimple(key) && key.style !== "block-literal" && key.style !== "block-folded"
+		: !(key instanceof YamlAlias) && key.style === "flow";
 
 /** True for a node that holds nothing, no anchor or tag either: what an entry with no value may have for one. */
 const isEmptyNode = (node: YamlNode): boolean =>
@@ -1184,7 +1186,7 @@ function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState)
 	const validateDeeper = (node: YamlNode, entryOffset: number): void => {
 		// A list may open at the column of its entry.
 		const column = lineCol(text, entryOffset).column - (isBlockSeq(node) ? 1 : 0);
-		if (node.length === 0 || openingColumn(text, node.offset, node) > column) return;
+		if (node.length === 0 || openingColumn(text, node.offset, propertiesOf(node)) > column) return;
 		state.errors.push({
 			code: "InvalidIndentation",
 			message: "A key or a value on a line of its own must be indented deeper than its entry",
@@ -1212,7 +1214,7 @@ function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState)
 		let entryOffset = sep;
 		if (implicitKey !== undefined) {
 			if (i > 1) validateKeyProperties(implicitKey, state);
-			entryOffset = openingOffset(text, implicitKey.offset, implicitKey);
+			entryOffset = openingOffset(text, implicitKey.offset, propertiesOf(implicitKey));
 		} else if (key?.node !== undefined && key.offset !== undefined) {
 			validateEntryColumn(key.offset);
 			validateDeeper(key.node, key.offset);
@@ -1233,7 +1235,7 @@ const PROPERTY_ABOVE_ENTRY = "An anchor or a tag on a line above a mapping entry
 
 /** The properties of a key stand on its line: only those above the first key are the mapping's. */
 function validateKeyProperties(key: YamlNode, state: ComposerState): void {
-	const { tagRange, anchorRange }: NodeMeta = key;
+	const { tagRange, anchorRange } = propertiesOf(key);
 	for (const range of [tagRange, anchorRange]) {
 		if (range === undefined || sameLine(state.text, range.offset, key.offset)) continue;
 		state.errors.push({ code: "UnexpectedToken", message: PROPERTY_ABOVE_ENTRY, ...range });
@@ -1385,6 +1387,9 @@ function opensKeyOnLine(children: readonly CstNode[], idx: number, state: Compos
 	}
 	return false;
 }
+
+/** The anchor and the tag of `node`. An alias takes none (YAML 1.2.2, production 104). */
+const propertiesOf = (node: YamlNode): NodeMeta => (node instanceof YamlAlias ? {} : node);
 
 /** The offset where the node at `offset` opens: its own, or that of the first property before it on its line. */
 function openingOffset(text: string, offset: number, properties: NodeMeta): number {
@@ -1744,12 +1749,6 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 	if (pending.length > 0) {
 		seqTrailing = withLeadingBlank(partitionByColumn(pending, dashColumn, state.text, state.escapedComments));
 	}
-	const seqComment =
-		meta?.comment !== undefined
-			? seqTrailing !== undefined
-				? `${meta.comment}\n${seqTrailing}`
-				: meta.comment
-			: seqTrailing;
 	const seqEnd = trimDisownedTrailingComments(state.text, cst.offset, cst.offset + cst.length, state.escapedComments);
 	const seq = new YamlSeq({
 		items: rawItems,
@@ -1757,7 +1756,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		offset: cst.offset,
 		length: seqEnd - cst.offset,
 		...propertyProps(meta),
-		...(seqComment !== undefined ? { comment: seqComment } : {}),
+		...(seqTrailing !== undefined ? { comment: seqTrailing } : {}),
 	});
 
 	if (meta?.anchor) registerAnchor(seq, meta.anchor, state, cst.offset);
@@ -1799,19 +1798,13 @@ export function composeFlatBlockMap(
 		state.escapedComments,
 	);
 
-	const mapComment =
-		meta?.comment !== undefined
-			? trailingComment !== undefined
-				? `${meta.comment}\n${trailingComment}`
-				: meta.comment
-			: trailingComment;
 	const map = new YamlMap({
 		items: pairs,
 		style: "block" as CollectionStyle,
 		offset,
 		length: end - offset,
 		...propertyProps(meta),
-		...(mapComment !== undefined ? { comment: mapComment } : {}),
+		...(trailingComment !== undefined ? { comment: trailingComment } : {}),
 	});
 
 	if (meta?.anchor) registerAnchor(map, meta.anchor, state, offset);

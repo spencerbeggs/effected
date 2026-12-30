@@ -622,8 +622,8 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 		documentCommentAfter = joinOptional(inNothing, documentCommentAfter);
 		contents = withoutField(withoutField(contents, "commentInside"), "comment");
 	} else if (documentCommentAfter === undefined && !hasDocEnd && contents !== null && contents.comment !== undefined) {
-		// BLOCK style only: a flow collection's terminal comment sits INSIDE its
-		// brackets, so it has nowhere to escape to and stays on the collection.
+		// BLOCK style only: the comment of a flow collection stands behind its
+		// closing bracket, on a line of the collection, and so stays on it.
 		if ((contents instanceof YamlMap || contents instanceof YamlSeq) && contents.style !== "flow") {
 			documentCommentAfter = contents.comment;
 			contents = withoutField(contents, "comment");
