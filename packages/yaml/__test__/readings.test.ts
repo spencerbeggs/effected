@@ -239,6 +239,55 @@ describe("a quoted key of several lines behind a question mark", () => {
 	});
 });
 
+describe("a key without a colon on its line", () => {
+	it("is no key, and at the column of the keys no value either", () => {
+		refused([
+			"a:\nb\n",
+			'a:\n"b"\n',
+			"a:\n[b]\n",
+			"a:\n|\n x\n",
+			"a: &x\nb\n",
+			"a:\n&x b\n",
+			"a:\nb\nc: 1\n",
+			"k:\n  a:\n  b\n",
+			"- a:\n  b\n",
+			"? a\n:\nb\n",
+			"a: 1\nb\n",
+			'a: 1\n"b"\nc: 2\n',
+			"a: &x 1\n*x\n",
+			'- a: 1\n  "b"\n',
+		]);
+	});
+
+	it("does not take the colon of a line below", () => {
+		refused([
+			"x\n:\n",
+			"x\n: 1\n",
+			'"x"\n: 1\n',
+			"&x x\n: 1\n",
+			"|\n x\n: 1\n",
+			"a:\nb\n  :\n",
+			"a: x\n  : y\n",
+			"a:\n  x\n  : y\n",
+			"- x\n  : y\n",
+			"a: 1\nx\n: 1\n",
+		]);
+	});
+
+	it("differs from a value that is deeper, and from a list", () => {
+		reads([
+			["a:\n b\n", { a: "b" }],
+			["a:\n- b\nc:\n  - d\n", { a: ["b"], c: ["d"] }],
+			["- a:\n   b\n- &x c:\n   d\n", [{ a: "b" }, { c: "d" }]],
+			["? a\n:\n b\n? c\n:\n- d\n", { a: "b", c: ["d"] }],
+			["? a\n? b\n", { a: null, b: null }],
+			["&x\n: 1\n", { "": 1 }],
+			["a: x\n: y\n", { a: "x", "": "y" }],
+			["a:\nb: 1\n", { a: null, b: 1 }],
+		]);
+	});
+});
+
 describe("a line that starts with a percent sign", () => {
 	it("is no directive behind the content of a document or its start", () => {
 		refused([

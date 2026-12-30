@@ -123,6 +123,8 @@ function composeBlockMapInner(
 		items.unshift({ kind: "key", node: externalFirstKey });
 	}
 
+	validateEntryLayout(items, state);
+
 	// Phase 2: pair up keys and values
 	const trailingComment = buildPairs(items, pairs, state.text, state.escapedComments);
 
@@ -540,46 +542,6 @@ export function flattenBlockMapChildren(
 				!hasValueSepAfterInList(children, i + 1)
 			) {
 				const isValuePosition = afterValueSep;
-				// In key position, a plain scalar without ":" after it is
-				// trailing content (236B, 7MNF, 6S55, 9CWY) — unless preceded
-				// by a block indicator ("-", "?") which means it's part of an
-				// explicit mapping (KK5P, 2XXW).
-				if (!isValuePosition) {
-					// Check if this scalar is the first non-whitespace on its line
-					// by scanning the source text backwards. Mid-line scalars (e.g.,
-					// after a tag/comma in FBC9) are not trailing.
-					let isLineStart = true;
-					for (let k = child.offset - 1; k >= 0; k--) {
-						const ch = state.text[k];
-						if (ch === "\n") break;
-						if (ch === " " || ch === "\t") continue;
-						isLineStart = false;
-						break;
-					}
-					if (isLineStart) {
-						// A `?` still waiting for its key, or a "-" behind it.
-						let precededByIndicator = pendingExplicitKeyCol >= 0;
-						for (let p = i - 1; p >= 0; p--) {
-							const prev = children[p];
-							if (!prev) continue;
-							if (prev.type === "whitespace" && prev.source === "-") {
-								precededByIndicator = true;
-								break;
-							}
-							if (prev.type === "whitespace" && prev.source.trim() === "") continue;
-							if (prev.type === "newline") continue;
-							break;
-						}
-						if (!precededByIndicator) {
-							state.errors.push({
-								code: "UnexpectedToken",
-								message: "Trailing content in block mapping",
-								offset: child.offset,
-								length: child.length,
-							});
-						}
-					}
-				}
 				// In value position for implicit mappings (key and ":" on the same line),
 				// continuation lines must be indented more than the key column.
 				// For explicit mappings (? key\n: value), don't constrain.
@@ -1336,6 +1298,53 @@ function validateQuotedScalarContinuationIndent(scalar: CstNode, state: Composer
 		}
 		i++;
 	}
+}
+
+/**
+ * An implicit key has its `:` on its line, and what stands below a `:` is a
+ * value only when it is deeper than the keys, or a list at their column.
+ */
+function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState): void {
+	const { text } = state;
+	const items = all.filter((item) => item.kind !== "comment");
+	for (let i = 0; i < items.length; i++) {
+		const key = items[i]?.kind === "value-sep" ? undefined : items[i];
+		if (key !== undefined) i++;
+		const sep = items[i]?.kind === "value-sep" ? items[i]?.offset : undefined;
+		const implicitKey = key?.explicit ? undefined : key?.node;
+		if (implicitKey !== undefined && (sep === undefined || !sameLine(text, contentEnd(text, implicitKey), sep))) {
+			state.errors.push({
+				code: "UnexpectedToken",
+				message: "An implicit mapping key has no value indicator on its line",
+				offset: implicitKey.offset,
+				length: implicitKey.length,
+			});
+			// The `:` below it has an empty key.
+			i--;
+			continue;
+		}
+		if (sep === undefined) {
+			i--;
+			continue;
+		}
+		const value = items[i + 1]?.node;
+		if (value === undefined || isNextKey(text, sep, value, items[i + 2])) continue;
+		i++;
+		if (value.length === 0 || sameLine(text, sep, value.offset) || isBlockSeq(value)) continue;
+		const column =
+			implicitKey === undefined ? lineCol(text, sep).column : openingColumn(text, implicitKey.offset, implicitKey);
+		if (openingColumn(text, value.offset, value) > column) continue;
+		state.errors.push({
+			code: "InvalidIndentation",
+			message: "A value on a line of its own must be indented deeper than its key",
+			offset: value.offset,
+			length: value.length,
+		});
+	}
+}
+
+function isBlockSeq(node: YamlNode): boolean {
+	return node instanceof YamlSeq && node.style === "block";
 }
 
 /**
