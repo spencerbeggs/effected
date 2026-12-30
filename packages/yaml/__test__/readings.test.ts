@@ -374,6 +374,31 @@ describe("an indicator alone behind the value of a document", () => {
 	});
 });
 
+describe("a document that starts with ---", () => {
+	it("holds no block collection on that line", () => {
+		refused([
+			"--- ? a\n",
+			"--- : a\n",
+			"--- ?\n",
+			"--- -\n",
+			"--- - a\n",
+			"--- a: 1\n",
+			"--- &x a: 1\n",
+			"---\ta: 1\n",
+		]);
+		for (const text of ["--- [a]: 1\n", "--- {a: 1}: 1\n", "--- &x [a]: 1\n"]) {
+			assert.isTrue(Result.isFailure(YamlDocument.parseResult(text)), text);
+		}
+		reads([
+			["--- [a]\n", ["a"]],
+			["--- &x\na: 1\n", { a: 1 }],
+			["--- !!seq # c\n- a\n", ["a"]],
+			["---\n? a\n", { a: null }],
+			["--- |\n a: 1\n", "a: 1\n"],
+		]);
+	});
+});
+
 describe("behind the end of a document", () => {
 	it("content that opens no node is refused", () => {
 		refused(["a\n...\n}\n", "a\n... ]\n", "...\n}\n", "a\n...\n|0\n", "... |x\n", "a\n...\n>x\n", "a\n...\n# c\n|x\n"]);

@@ -106,6 +106,12 @@ function composeBlockMapInner(
 ): YamlMap {
 	const children = blockMapCst.children ?? [];
 	const pairs: YamlPair[] = [];
+	validateOpeningLine(
+		externalFirstKey === undefined
+			? blockMapCst.offset
+			: openingOffset(state.text, externalFirstKey.offset, externalFirstKey),
+		state,
+	);
 
 	// Phase 1: parse children into a flat stream of semantic items.
 	// The key's "effective column" for indentation purposes is the leftmost
@@ -1473,13 +1479,30 @@ function opensKeyOnLine(children: readonly CstNode[], idx: number, state: Compos
 	return false;
 }
 
-/** The column where the node at `offset` opens: its own, or that of the first property before it on its line. */
-function openingColumn(text: string, offset: number, properties: NodeMeta): number {
+/** The offset where the node at `offset` opens: its own, or that of the first property before it on its line. */
+function openingOffset(text: string, offset: number, properties: NodeMeta): number {
 	let start = offset;
 	for (const range of [properties.tagRange, properties.anchorRange]) {
 		if (range !== undefined && range.offset < start && sameLine(text, range.offset, offset)) start = range.offset;
 	}
-	return lineCol(text, start).column;
+	return start;
+}
+
+function openingColumn(text: string, offset: number, properties: NodeMeta): number {
+	return lineCol(text, openingOffset(text, offset, properties)).column;
+}
+
+/** A block collection is not the content of a `---` line (YAML 1.2.2 productions 200 and 208). */
+function validateOpeningLine(offset: number, state: ComposerState): void {
+	const { text } = state;
+	const before = text.slice(text.lastIndexOf("\n", offset - 1) + 1, offset);
+	if (!/^---[ \t]*$/.test(before)) return;
+	state.errors.push({
+		code: "UnexpectedToken",
+		message: "A block collection cannot open on the line of a document start (---)",
+		offset,
+		length: 1,
+	});
 }
 
 /**
@@ -1532,6 +1555,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 	const properties = new PendingProperties(state);
 	let sawEntry = false;
 	const seqIndent = lineIndentColumn(state.text, cst.offset);
+	validateOpeningLine(cst.offset, state);
 
 	// Comment attribution, mirroring buildPairs: own-line comments
 	// attach forward to the next item as `commentBefore`; a comment on the

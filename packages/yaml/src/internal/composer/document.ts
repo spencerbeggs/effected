@@ -299,8 +299,8 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 
 		// A document has ONE root node. Content after it (a line dedented below
 		// an indented root collection, say) would otherwise replace it.
-		// A `:` or a `?` there (`- b` and a line `:`) opens no collection.
-		const isIndicator = child.type === "whitespace" && (child.source === ":" || child.source === "?");
+		// An indicator there (`- b` and a line `:`, `--- -`) opens no collection.
+		const isIndicator = child.type === "whitespace" && /^[-?:]$/.test(child.source);
 		if (contents !== null && (isIndicator || ROOT_NODE_TYPES.has(child.type))) {
 			if (!state.errors.some((e) => e.offset === child.offset)) {
 				state.errors.push({
@@ -396,20 +396,6 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 			// Check if next meaningful child is a block-map (this scalar is a key)
 			const nextContent = findNextContentChild(children, i + 1);
 			if (nextContent && nextContent.type === "block-map") {
-				// A mapping cannot start on the `---` line. The `---` directive end
-				// is followed by a single value (or anchor+value), but a mapping
-				// pattern (key:) on the same line as `---` is malformed (9KBC, CXX2).
-				if (hasDocStart) {
-					const docStartChild = children.find((c) => c.type === "whitespace" && c.source === "---");
-					if (docStartChild && sameLine(state.text, docStartChild.offset, child.offset)) {
-						state.errors.push({
-							code: "UnexpectedToken",
-							message: "Mapping cannot start on document-start (---) line",
-							offset: child.offset,
-							length: child.length,
-						});
-					}
-				}
 				const { map: mapMeta, key: keyMeta } = properties.takeForMapping();
 				const key = makeScalar(child, state, keyMeta);
 				contents = composeBlockMap(nextContent, state, key, mapMeta);
