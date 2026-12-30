@@ -5,7 +5,7 @@ kind: behaviour
 shows: behavioural
 applies:
   "@effected/yaml": ">=0.37.0"
-detect: ["(^|[^A-Za-z0-9_])YamlEdit\\.applyAll([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlFormat\\.(formatToString|modifyToString|modifyToStringResult)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlLint\\.(fix|fixResult)([^A-Za-z0-9_]|$)"]
+detect: ["(^|[^A-Za-z0-9_])YamlEdit\\.applyAll([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlFormat\\.(formatToString|modifyToString|modifyToStringResult)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])YamlLint\\.(fix|fixResult|fixReport)([^A-Za-z0-9_]|$)"]
 exclude: ["*.md"]
 ---
 

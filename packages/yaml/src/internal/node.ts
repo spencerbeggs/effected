@@ -170,6 +170,9 @@ export class YamlScalar extends Schema.TaggedClass<YamlScalar>()("YamlScalar", {
 	 * Where two keys have one name, the last one is found, as its value is the
 	 * one that is read. In a sequence a segment is a non-negative integer, or
 	 * its decimal digits as a string: `0` or `"0"`, not `"00"`.
+	 *
+	 * A key with nothing behind it (`a:`) has no node to find, so the result is
+	 * none, though `YamlFormat.modify` writes a value there.
 	 */
 	find(path: Path): Option.Option<YamlNode> {
 		return findByPath(this, path);

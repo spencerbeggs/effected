@@ -592,7 +592,7 @@ export class PnpmWorkspaceFileError extends Schema.TaggedError<PnpmWorkspaceFile
  * Canonical order (keys alphabetical by code unit, primitive lists sorted)
  * applies to content written from scratch and to inserted lists, never to what
  * the file already says: an author's key order stands. A source with no
- * mapping to edit, one the editor refuses (multi-document, directives), or an
+ * mapping to edit, one the editor refuses (directives), or an
  * edit that would not parse back to exactly the new value (anchors and
  * aliases, merge keys, colliding keys) is re-rendered whole in its inferred
  * style instead. Discovering the file is not this class's job.

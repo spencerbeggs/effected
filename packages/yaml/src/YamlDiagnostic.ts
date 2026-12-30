@@ -27,6 +27,10 @@ export {
  * abort a parse (vs. being recoverable warnings-as-data). Declared once,
  * as a property of the code.
  *
+ * It speaks for `YamlDocument.parse`, which keeps the text and lists the
+ * diagnostic. `Yaml.parse` builds a plain value and so also fails on two
+ * codes that are not fatal here, `DuplicateKey` and `InvalidTagValue`.
+ *
  * @param code - The diagnostic code to classify.
  * @returns `true` when diagnostics with `code` abort a parse.
  *
