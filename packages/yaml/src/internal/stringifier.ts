@@ -25,6 +25,7 @@ import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "./node.js";
 import { describeUnrepresentable, isPlainObject, isValidDate } from "./object-form.js";
 import type { StringifyOptionsInput } from "./options.js";
 import type { RawDirective, RawYamlDocument } from "./raw-document.js";
+import { sortedByKey } from "./sort-keys.js";
 
 /**
  * Thrown by the stringifier on its three deliberate failure paths: a circular
@@ -1443,14 +1444,7 @@ function flowCollectionLines(
  */
 function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: number): string[] {
 	const style = collectionStyle(node, ctx);
-	let items = [...node.items];
-	if (ctx.sortKeys) {
-		items = items.sort((a, b) => {
-			const ka = a.key instanceof YamlScalar ? String(a.key.value) : "";
-			const kb = b.key instanceof YamlScalar ? String(b.key.value) : "";
-			return ka < kb ? -1 : ka > kb ? 1 : 0;
-		});
-	}
+	const { items } = node;
 
 	if (items.length === 0) {
 		let line = "{}";
@@ -1469,17 +1463,11 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 	const pad = " ".repeat(ctx.indent);
 	const emitComments = !ctx.forceDefaultStyles;
 	const lines: string[] = [];
-	// The comment above the first entry of the root is the header of the document, so it stays at the top whichever entry
-	// comes first in the order of the keys.
-	const first = ctx.sortKeys && depth === 0 ? node.items[0] : undefined;
-	const header = emitComments ? first?.key.commentBefore : undefined;
-	pushComment(lines, header);
 	let previous: YamlNode | undefined;
 	for (const pair of items) {
 		if (emitComments) {
-			const opens = pair === items[0] && header !== undefined;
-			if (pair.key.spaceBefore === true && !opens && !endsInKeptLines(previous)) lines.push("");
-			if (pair !== first) pushComment(lines, pair.key.commentBefore);
+			if (pair.key.spaceBefore === true && !endsInKeptLines(previous)) lines.push("");
+			pushComment(lines, pair.key.commentBefore);
 		}
 		previous = pair.value ?? pair.key;
 		const keyBehind = commentBehind(pair.key, ctx);
@@ -1744,6 +1732,7 @@ export function stringifyDocument(doc: RawYamlDocument, options?: StringifyOptio
 		const tagMap = buildTagMap(doc.directives);
 		contents = normalizeNodeTags(contents, tagMap);
 	}
+	if (ctx.sortKeys && contents !== null) contents = sortedByKey(contents);
 
 	if (contents === null) {
 		if (ctx.forceDefaultStyles) {

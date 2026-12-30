@@ -106,6 +106,11 @@ export class StringifyOptions extends Schema.Class<StringifyOptions>("YamlString
 	lineWidth: Schema.optionalKey(Schema.Number),
 	defaultScalarStyle: Schema.optionalKey(ScalarStyle),
 	defaultCollectionStyle: Schema.optionalKey(CollectionStyle),
+	/**
+	 * Write the entries of every mapping in the order of their keys. Default
+	 * `false`. A mapping keeps the order it has where another one would put an
+	 * alias above its anchor, or change which anchor it stands for.
+	 */
 	sortKeys: Schema.optionalKey(Schema.Boolean),
 	indentSequences: Schema.optionalKey(Schema.Boolean),
 	/**

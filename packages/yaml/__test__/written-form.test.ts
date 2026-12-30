@@ -338,3 +338,32 @@ describe("a comment behind the header of a block scalar that is written quoted",
 		assertFormats("- |1 #\n   \n", '- "  \\n" #\n');
 	});
 });
+
+describe("sorted keys", () => {
+	const options = YamlFormat.FormatOptions.make({ sortKeys: true });
+	const assertSorts = (text: string, expected: string): void => {
+		assert.strictEqual(YamlFormat.formatToString(text, undefined, options), expected);
+		assert.strictEqual(YamlFormat.formatToString(expected, undefined, options), expected);
+		// `deepStrictEqual` compares the entries of an object in any order.
+		assert.deepStrictEqual(Yaml.parseResult(expected), Yaml.parseResult(text));
+	};
+
+	it("leave an alias below its anchor", () => {
+		for (const text of ["r: &x\na: *x\n", "&k b: 1\na: *k\n", "b: &x 1\na: &x 2\nc: *x\n", "z: &x 1\na:\n  q: *x\n"]) {
+			assertSorts(text, text);
+		}
+		assertSorts("z: &x 1\na:\n  c: 1\n  b: *x\n", "z: &x 1\na:\n  b: *x\n  c: 1\n");
+		assertSorts("a: &x 1\nc: *x\nb: *x\n", "a: &x 1\nb: *x\nc: *x\n");
+	});
+
+	it("add no blank line to a text that keeps its line breaks", () => {
+		assertSorts("b: |+\n  t\n\na: 5\n\n# c\n", "a: 5\nb: |+\n  t\n\n# c\n");
+		assertSorts("1:\n  b: |+\n    t\n  a:\n\n2:\n", "1:\n  a:\n  b: |+\n    t\n2:\n");
+	});
+
+	it("write no blank line above the first entry", () => {
+		assertSorts("b:\n\na:\n", "a:\nb:\n");
+		assertSorts("- b: 1\n\n  a: 2\n", "- a: 2\n  b: 1\n");
+		assertSorts("x:\n  b: 1\n\n  a: 2\n", "x:\n  a: 2\n  b: 1\n");
+	});
+});
