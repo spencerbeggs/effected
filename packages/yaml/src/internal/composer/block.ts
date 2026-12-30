@@ -25,7 +25,6 @@ import { PendingProperties } from "./properties.js";
 import {
 	blockMapStartsWithValueSep,
 	classifyPlainNumeric,
-	collectMultilineKey,
 	collectMultilinePlainScalar,
 	findNextContentInList,
 	findNextSignificantChild,
@@ -33,7 +32,6 @@ import {
 	getScalarStyle,
 	hasEntryIndicatorBetween,
 	hasValueSepAfterInList,
-	hasValueSepThroughPlainScalars,
 	makeEmptyScalar,
 	makePlainScalar,
 	makeScalar,
@@ -247,19 +245,14 @@ export function flattenBlockMapChildren(
 	// property on the key's line, of its `?`, or of a `:` that opens it. Every
 	// further line of the entry is deeper.
 	let entryColumn = externalKeyColumn ?? -1;
-	// When `?` explicit-key indicator is seen, the entry indent is the column
-	// of `?`, not of the key scalar. Track it so the next key uses the right
-	// column for indentation validation. Reset after the key is consumed.
-	let pendingExplicitKeyCol = -1;
+	// The offset of a `?` whose key has not arrived; -1 otherwise.
 	let explicitKeyOffset = -1;
-	// Offset just past a `?` whose key has not arrived; -1 otherwise.
-	let emptyExplicitKeyOffset = -1;
 
 	// A `?` with no content before the next entry has an EMPTY key, which
 	// takes the properties written after the `?` (`? &x`).
 	function flushEmptyExplicitKey(): void {
-		if (emptyExplicitKeyOffset < 0) return;
-		pushNode(makeEmptyScalar(properties.take(), emptyExplicitKeyOffset, state));
+		if (explicitKeyOffset < 0) return;
+		pushNode(makeEmptyScalar(properties.take(), explicitKeyOffset + 1, state));
 	}
 
 	// The next property belongs to the key it opens, so an entry still waiting
@@ -304,13 +297,13 @@ export function flattenBlockMapChildren(
 	}
 
 	function pushNode(node: YamlNode) {
-		const explicit = !afterValueSep && pendingExplicitKeyCol >= 0;
+		const explicit = !afterValueSep && explicitKeyOffset >= 0;
 		if (!afterValueSep && !explicit && node.length > 0) entryColumn = openingColumn(state.text, node.offset, node);
 		// The entry before it is complete, so this would be the next key, and a
 		// block mapping is a key only behind a `?`.
 		if (
 			!afterValueSep &&
-			pendingExplicitKeyCol < 0 &&
+			explicitKeyOffset < 0 &&
 			node instanceof YamlMap &&
 			node.style === "block" &&
 			items.some((item) => item.kind !== "comment")
@@ -322,12 +315,11 @@ export function flattenBlockMapChildren(
 				length: node.length,
 			});
 		}
-		pendingExplicitKeyCol = -1;
-		emptyExplicitKeyOffset = -1;
 		// Two nodes on one line with no indicator between them are not entries
 		// of a mapping (`? [a]b`).
 		if (node.length > 0) rejectAfterKeyOnLine(node.offset, node.length);
 		items.push(explicit ? { kind: "node", node, explicit, offset: explicitKeyOffset } : { kind: "node", node });
+		explicitKeyOffset = -1;
 		// Re-inject comments that escaped a nested compose (their column was
 		// shallower than the nested collection's content) into THIS level's
 		// stream — buildPairs re-classifies them, and may escape them further.
@@ -358,14 +350,14 @@ export function flattenBlockMapChildren(
 		// the `?` that is still waiting for its key. A block sequence is the
 		// exception: at the column of the `?` it is that key (`?\n- a`).
 		if (
-			emptyExplicitKeyOffset >= 0 &&
+			explicitKeyOffset >= 0 &&
 			(isExplicitKeyIndicator(child) ||
 				(child.type !== "newline" &&
 					child.type !== "comment" &&
 					child.type !== "whitespace" &&
 					child.type !== "block-seq" &&
 					child.length > 0 &&
-					lineCol(state.text, child.offset).column <= pendingExplicitKeyCol))
+					lineCol(state.text, child.offset).column <= entryColumn))
 		) {
 			flushEmptyExplicitKey();
 		}
@@ -397,9 +389,7 @@ export function flattenBlockMapChildren(
 				if (properties.waiting) properties.refuseWaiting(PROPERTY_ABOVE_ENTRY);
 				validateNoTabBeforeCollection(child, children, i, state);
 				entryColumn = lineCol(state.text, child.offset).column;
-				pendingExplicitKeyCol = entryColumn;
 				explicitKeyOffset = child.offset;
-				emptyExplicitKeyOffset = child.offset + child.length;
 				continue;
 			}
 			if (child.source === ":") {
@@ -462,39 +452,6 @@ export function flattenBlockMapChildren(
 				i = nextContent.idx; // skip to past the block-map
 				continue;
 			}
-			// For explicit keys (? key\n  continuation\n:), use collectMultilineKey
-			// which merges plain scalars up to the ":" value-sep (JTV5).
-			if (
-				!afterValueSep &&
-				child.type === "flow-scalar" &&
-				getScalarStyle(child) === "plain" &&
-				!hasValueSepAfterInList(children, i + 1) &&
-				hasValueSepThroughPlainScalars(children, i + 1)
-			) {
-				// Check that we're preceded by "?" (explicit key context).
-				// The key holds the scalars below it that are indented beyond the "?" column.
-				// `? a\n  true\n:` → merge (true at col 2 > ? at col 0) (JTV5)
-				// `? b\nc:\n` → don't merge (c at col 0 = ? at col 0) (7W2P)
-				let explicitKeyCol = -1;
-				for (let p = i - 1; p >= 0; p--) {
-					const prev = children[p];
-					if (!prev) continue;
-					if (prev.type === "whitespace" && prev.source === "?") {
-						explicitKeyCol = lineCol(state.text, prev.offset).column;
-						break;
-					}
-					if (prev.type === "whitespace" && prev.source.trim() === "") continue;
-					if (prev.type === "newline") continue;
-					break;
-				}
-				if (explicitKeyCol >= 0) {
-					const { value: keyValue, nextIdx: keyNextIdx } = collectMultilineKey(children, i, state.text, explicitKeyCol);
-					const scalar = makePlainScalar(keyValue, child.offset, child.length, state, properties.take());
-					pushNode(scalar);
-					i = keyNextIdx - 1;
-					continue;
-				}
-			}
 			// For plain scalars not followed by ":", try multi-line merging
 			if (
 				child.type === "flow-scalar" &&
@@ -556,7 +513,7 @@ export function flattenBlockMapChildren(
 			// where a sequence is being treated as a key — that's invalid in
 			// block context. Empty block-seqs are placeholders the parser
 			// sometimes emits and should be ignored.
-			if (!afterValueSep && pendingExplicitKeyCol < 0 && child.length > 0) {
+			if (!afterValueSep && explicitKeyOffset < 0 && child.length > 0) {
 				state.errors.push({
 					code: "InvalidIndentation",
 					message: "Sequence in mapping key position",
@@ -1204,21 +1161,24 @@ function validateEntryLayout(all: readonly SemanticItem[], state: ComposerState)
 			i--;
 			continue;
 		}
-		if (implicitKey !== undefined && i > 1) validateKeyProperties(implicitKey, state);
-		if (implicitKey !== undefined) validateEntryColumn(openingOffset(text, implicitKey.offset, implicitKey));
-		if (key?.explicit && key.node !== undefined && key.offset !== undefined) {
+		// The column of an explicit entry is that of its `?` and of its `:`.
+		let entryOffset = sep;
+		if (implicitKey !== undefined) {
+			if (i > 1) validateKeyProperties(implicitKey, state);
+			entryOffset = openingOffset(text, implicitKey.offset, implicitKey);
+		} else if (key?.node !== undefined && key.offset !== undefined) {
 			validateEntryColumn(key.offset);
 			validateDeeper(key.node, key.offset);
 		}
-		if (implicitKey === undefined && sep !== undefined) validateEntryColumn(sep);
-		if (sep === undefined) {
+		if (entryOffset !== undefined) validateEntryColumn(entryOffset);
+		if (sep === undefined || entryOffset === undefined) {
 			i--;
 			continue;
 		}
 		const value = items[i + 1]?.node;
 		if (value === undefined || isNextKey(text, sep, value, items[i + 2])) continue;
 		i++;
-		validateDeeper(value, implicitKey === undefined ? sep : openingOffset(text, implicitKey.offset, implicitKey));
+		validateDeeper(value, entryOffset);
 	}
 }
 
