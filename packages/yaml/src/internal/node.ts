@@ -351,6 +351,8 @@ export class YamlPair extends Schema.TaggedClass<YamlPair>()("YamlPair", {
  *   behind the closing bracket of a flow mapping that stands on one line.
  * - `commentAfter` — the comment behind the closing bracket of a flow mapping
  *   that spans two or more lines, whose `comment` stands inside the brackets.
+ *   On one in block style it is written below the last entry, behind `comment`;
+ *   on one that is the key of an entry with a `?`, behind the `:`.
  * - `spaceBefore` — `true` when a blank line precedes the mapping.
  * - `sourceMultiline` — `true` when the source span covers two or more lines;
  *   used by the canonical stringifier. Absent on synthetic nodes.
@@ -409,6 +411,8 @@ export class YamlMap extends Schema.TaggedClass<YamlMap>()("YamlMap", {
  *   behind the closing bracket of a flow sequence that stands on one line.
  * - `commentAfter` — the comment behind the closing bracket of a flow sequence
  *   that spans two or more lines, whose `comment` stands inside the brackets.
+ *   On one in block style it is written below the last item, behind `comment`;
+ *   on one that is the key of an entry with a `?`, behind the `:`.
  * - `spaceBefore` — `true` when a blank line precedes the sequence.
  *
  * @public

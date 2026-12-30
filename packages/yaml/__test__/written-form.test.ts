@@ -423,6 +423,22 @@ describe("a comment behind the header of a block scalar that is written quoted",
 	});
 });
 
+describe("a `commentAfter` on a collection in block style", () => {
+	const parsed = Result.getOrThrow(YamlDocument.parseResult("a: 1\n"));
+	const doc = (contents: YamlNode.YamlNode) => YamlDocument.YamlDocument.make({ ...parsed, contents });
+	const made = { offset: 0, length: 0 };
+	const one = YamlNode.YamlScalar.make({ ...made, value: 1, style: "plain" });
+	const key = YamlNode.YamlScalar.make({ ...made, value: "k", style: "plain" });
+
+	it("is written below its last entry", () => {
+		const list = YamlNode.YamlSeq.make({ ...made, items: [one], style: "block", commentAfter: " c" });
+		assert.strictEqual(Result.getOrThrow(doc(list).stringifyResult()), "- 1\n# c\n");
+		const items = [YamlNode.YamlPair.make({ key, value: list })];
+		const map = YamlNode.YamlMap.make({ ...made, items, style: "block", comment: " a", commentAfter: " b" });
+		assert.strictEqual(Result.getOrThrow(doc(map).stringifyResult()), "k:\n- 1\n# c\n# a\n# b\n");
+	});
+});
+
 describe("sorted keys", () => {
 	const options = YamlFormat.FormatOptions.make({ sortKeys: true });
 	const assertSorts = (text: string, expected: string): void => {

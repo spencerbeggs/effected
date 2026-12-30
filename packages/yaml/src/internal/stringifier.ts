@@ -1189,7 +1189,8 @@ function rendersAcrossLines(node: YamlNode, ctx: StringifyContext): boolean {
  * its last entry, so there is none left for its holder: every comment is written once.
  */
 function commentBehind(node: YamlNode, ctx: StringifyContext): string | undefined {
-	if (ctx.forceDefaultStyles) return undefined;
+	// A collection in block style has no bracket to put one behind, and writes it below its last entry.
+	if (ctx.forceDefaultStyles || isBlockWritten(node, ctx)) return undefined;
 	const after = commentAfterOf(node);
 	if (node.comment === undefined || rendersAcrossLines(node, ctx)) return after;
 	return after === undefined ? node.comment : joinComments(node.comment, after);
@@ -1615,7 +1616,7 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 	}
 	// The mapping's own trailing comment: own-line comment lines after the
 	// last entry, at the entries' indent.
-	if (emitComments) pushComment(lines, commentBelow(previous, node.comment));
+	if (emitComments) pushComment(lines, commentBelow(previous, joinOptional(node.comment, node.commentAfter)));
 	// Anchor/tag on block collections: place on own line before content
 	const prefix = buildMetadataPrefix(node.tag, node.anchor);
 	if (prefix) {
@@ -1704,7 +1705,7 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 	}
 	// The sequence's own trailing comment: own-line comment lines after the
 	// last item, at the items' indent.
-	if (emitComments) pushComment(lines, commentBelow(previous, node.comment));
+	if (emitComments) pushComment(lines, commentBelow(previous, joinOptional(node.comment, node.commentAfter)));
 	// Anchor/tag on block sequences: place on own line before content
 	const prefix = buildMetadataPrefix(node.tag, node.anchor);
 	if (prefix) {
