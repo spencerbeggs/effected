@@ -156,6 +156,11 @@ export class StringifyOptions extends Schema.Class<StringifyOptions>("YamlString
 	 * and the `YamlFormat` helpers).
 	 */
 	quoteCompat: Schema.optionalKey(QuoteCompat),
+	/**
+	 * Whether the output ends in a line break. Default `true`. With `false` it
+	 * still does where the break belongs to the last value: a block scalar that
+	 * keeps its line breaks (`|+`) and ends in an empty line.
+	 */
 	finalNewline: Schema.optionalKey(Schema.Boolean),
 	forceDefaultStyles: Schema.optionalKey(Schema.Boolean),
 }) {}

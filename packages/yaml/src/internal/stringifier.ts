@@ -1720,6 +1720,13 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 // ---------------------------------------------------------------------------
 
 /**
+ * True when the last line of `body`, written without the line break behind it, is empty. Such a line belongs to a block
+ * scalar that keeps its line breaks, and without a break of its own it is no line of the string: `finalNewline` gives
+ * way there.
+ */
+const endsInLineBreak = (body: string): boolean => body.endsWith("\n");
+
+/**
  * Converts a JavaScript value into a YAML text string.
  *
  * Handles all primitive types, arrays, and plain objects. Special numbers
@@ -1729,7 +1736,7 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 export function stringifyValue(value: unknown, options?: StringifyOptionsInput): string {
 	const ctx = createContext(options);
 	const result = stringifyLines(value, ctx, 0).join("\n");
-	return (options?.finalNewline ?? true) ? `${result}\n` : result;
+	return (options?.finalNewline ?? true) || endsInLineBreak(result) ? `${result}\n` : result;
 }
 
 /**
@@ -1869,7 +1876,7 @@ export function stringifyDocument(doc: RawYamlDocument, options?: StringifyOptio
 	// body, the body keeps its newline (gluing the marker onto the last
 	// content line would change the document's meaning — `a: 1...`) and the
 	// option trims the trailing newline of the marker/comment block instead.
-	const body = finalNewline || docEndFull !== "" ? `${rendered}\n` : rendered;
+	const body = finalNewline || docEndFull !== "" || endsInLineBreak(rendered) ? `${rendered}\n` : rendered;
 	const docEnd = finalNewline || docEndFull === "" ? docEndFull : docEndFull.replace(/\n$/, "");
 
 	// A header comment sitting AFTER the `---` marker leads the ROOT NODE, and

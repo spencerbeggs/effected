@@ -375,6 +375,23 @@ describe("a blank line behind an end marker", () => {
 	});
 });
 
+describe("a text without its final line break", () => {
+	const options = YamlFormat.FormatOptions.make({ finalNewline: false });
+
+	it("keeps the one that a block scalar holds", () => {
+		assertFormats("- |+\n  x\n\n", "- |+\n  x\n\n", options);
+		assertFormats("a: >+\n  x\n\n\n", "a: >+\n  x\n\n\n", options);
+		assert.strictEqual(stringify({ a: "x\n\n" }, { finalNewline: false }), "a: |+\n  x\n\n");
+		assert.strictEqual(stringify("x\n\n", { finalNewline: false }), "|+\n  x\n\n");
+	});
+
+	it("ends in the last line of any other value", () => {
+		assertFormats("a: |+\n  x\n", "a: |+\n  x", options);
+		assertFormats("a: |\n  x\n", "a: |\n  x", options);
+		assertFormats("a: 1\n", "a: 1", options);
+	});
+});
+
 describe("a block scalar of nothing but line breaks", () => {
 	it("keeps its indentation indicator at any indent", () => {
 		const options = YamlFormat.FormatOptions.make({ indent: 4 });
