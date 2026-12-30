@@ -76,7 +76,7 @@ import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { joinComments, withCommentFields } from "./internal/composer/comments.js";
+import { joinOptional, withCommentFields } from "./internal/composer/comments.js";
 import { EMPTY_DOCUMENT, composeAllDocuments, composeFirstDocumentCounted } from "./internal/composer/document.js";
 import { MAX_NESTING_DEPTH } from "./internal/composer/state.js";
 import type { RawDiagnostic } from "./internal/diagnostics.js";
@@ -617,13 +617,14 @@ function commentAhead(text: string, key: YamlNode, value: YamlNode | null): stri
  * What stands above the first item of a document, `opens`, is its header.
  */
 function inPlaceOf(old: YamlNode, node: YamlNode, opens: boolean): YamlNode {
-	// An item that is an entry without braces, `[a: 1]`, holds nothing: its key does.
-	const holder = old instanceof YamlMap && old.style === "flow" && old.length === 0 ? (old.items[0]?.key ?? old) : old;
-	const { commentBefore, spaceBefore } = opens && holder === old ? {} : holder;
-	const own = emptyNodeComment(old);
-	const above = own === undefined ? commentBefore : joinComments(commentBefore, own);
+	const above = opens ? undefined : old;
+	// Of an item that is an entry without braces, `[a: 1]`, the key can hold them as well.
+	const key = old instanceof YamlMap && old.style === "flow" && old.length === 0 ? old.items[0]?.key : undefined;
+	const comments = [above?.commentBefore, key?.commentBefore, emptyNodeComment(old)];
+	const commentBefore = comments.reduce(joinOptional);
+	const spaceBefore = above?.spaceBefore ?? key?.spaceBefore;
 	return withCommentFields(node, {
-		...(above !== undefined ? { commentBefore: above } : {}),
+		...(commentBefore !== undefined ? { commentBefore } : {}),
 		...(spaceBefore !== undefined ? { spaceBefore } : {}),
 	});
 }

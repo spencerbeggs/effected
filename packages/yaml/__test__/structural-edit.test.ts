@@ -138,6 +138,8 @@ describe("giving a list item another value keeps what is written about its place
 		["[a,\n # x\n b]\n", [1], [1], "[\n  a,\n  # x\n  [1]\n]\n"],
 		["[a, # x\n b: 1]\n", [1], 7, "[\n  a,\n  # x\n  7\n]\n"],
 		// Inside the brackets, the comment above the first item is no header.
+		["[a\n# x\n, b: 1]\n", [1], 7, "[\n  a,\n  # x\n  7\n]\n"],
+		["[a\n# x\n,\n# y\n? b : 1]\n", [1], 7, "[\n  a,\n  # x\n  # y\n  7\n]\n"],
 		["[ # x\n a]\n", [0], [1], "[\n  # x\n  [1]\n]\n"],
 		["# h\n[ # x\n a: 1]\n", [0], 7, "# h\n[\n  # x\n  7\n]\n"],
 		// The value of a key: the comment on the line of the key.
