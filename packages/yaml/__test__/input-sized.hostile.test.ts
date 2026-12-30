@@ -116,9 +116,18 @@ describe("one line with many value indicators outside a flow collection", () => 
 	for (const [label, head, unit] of [
 		["keys", "", "a: "],
 		["pairs", "", "a: 1, "],
-		["behind an indentation", `k:\n${" ".repeat(40_000)}`, "a: "],
 		["quoted keys", "- ", "'a': "],
 	] as const) {
 		it(`is refused in linear time: ${label}`, () => linear(label, head, unit, "", 40_000));
 	}
+
+	it("is refused in linear time behind as much indentation", () => {
+		Growth.assertOrder(
+			(units) => {
+				const text = `k:\n${" ".repeat(units)}${"a: ".repeat(units)}`;
+				return () => Yaml.parseResult(text, OPTIONS);
+			},
+			{ from: 20_000, order: 1, label: "behind an indentation" },
+		);
+	});
 });

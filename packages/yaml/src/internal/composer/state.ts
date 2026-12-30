@@ -116,12 +116,13 @@ export function lineIndentColumn(text: string, offset: number): number {
 export function indentColumn(text: string, offset: number): number {
 	const { column } = lineCol(text, offset);
 	const lineStart = offset - column;
-	let i = lineStart;
-	while (text[i] === " ") i++;
-	if (text[i] !== "\t") return column;
-	const spaces = i - lineStart;
-	while (text[i] === " " || text[i] === "\t") i++;
-	return i < offset ? column : spaces;
+	// Only what stands right in front is read, so the entries of one line do not
+	// each read its indentation.
+	let i = offset;
+	while (i > lineStart && (text[i - 1] === " " || text[i - 1] === "\t")) i--;
+	if (i > lineStart) return column;
+	while (i < offset && text[i] === " ") i++;
+	return i - lineStart;
 }
 
 /** Report a `]` or a `}` that closes no collection. */
