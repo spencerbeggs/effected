@@ -286,13 +286,6 @@ export function createScanner(source: string): YamlScanner {
 					}
 					return makeToken("whitespace", text.slice(start, pos), start, sLine, sCol);
 				}
-				// Change 3: tab before flow-opening indicator → emit whitespace
-				if (nextCh === "{" || nextCh === "[") {
-					while (pos < text.length && isWhitespace(peek())) {
-						advance();
-					}
-					return makeToken("whitespace", text.slice(start, pos), start, sLine, sCol);
-				}
 				// If no block structures are active, the tab cannot be serving as
 				// block indentation — treat as separation whitespace (e.g. plain
 				// scalar continuation, YAML 1.2 §6.2).

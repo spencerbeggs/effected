@@ -29,7 +29,7 @@ import {
 	makeScalar,
 } from "./scalars.js";
 import type { ComposerState, NodeMeta } from "./state.js";
-import { enterNesting, exitNesting, propertyProps, refuseStrayCloser } from "./state.js";
+import { enterNesting, exitNesting, indentColumn, propertyProps, refuseStrayCloser } from "./state.js";
 
 const FLOW_CONTENT: ReadonlySet<CstNode["type"]> = new Set([
 	"flow-scalar",
@@ -119,13 +119,11 @@ function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlo
 	const end = cst.offset + cst.length;
 	let i = start;
 	let inLineStart = false;
-	let lineStart = -1;
 	let comments: ReadonlySet<number> | undefined;
 	while (i < end && i < text.length) {
 		const ch = text[i];
 		if (ch === "\n") {
 			inLineStart = true;
-			lineStart = i + 1;
 			i++;
 			continue;
 		}
@@ -135,7 +133,7 @@ function validateFlowContentIndent(cst: CstNode, state: ComposerState, parentBlo
 				i++;
 				continue;
 			}
-			const col = i - lineStart;
+			const col = indentColumn(text, i);
 			// A line holding only the collection's own CLOSING indicators is not
 			// content, and the spec puts no indentation floor on a flow closer —
 			// `x: {\n  a: 1\n}` is valid, and the reference accepts it.

@@ -44,6 +44,7 @@ import {
 	exitNesting,
 	hasMeta,
 	hasNonWhitespaceBeforeOnLine,
+	indentColumn,
 	lineCol,
 	lineIndentColumn,
 	propertyProps,
@@ -1162,12 +1163,10 @@ function validateQuotedScalarContinuationIndent(scalar: CstNode, state: Composer
 	const end = scalar.offset + scalar.length;
 	let i = start;
 	let inLineStart = false;
-	let lineStart = -1;
 	while (i < end && i < text.length) {
 		const ch = text[i];
 		if (ch === "\n") {
 			inLineStart = true;
-			lineStart = i + 1;
 			i++;
 			continue;
 		}
@@ -1176,7 +1175,7 @@ function validateQuotedScalarContinuationIndent(scalar: CstNode, state: Composer
 				i++;
 				continue;
 			}
-			const col = i - lineStart;
+			const col = indentColumn(text, i);
 			if (col <= parentKeyColumn) {
 				state.errors.push({
 					code: "InvalidIndentation",
@@ -1424,7 +1423,7 @@ function openingOffset(text: string, offset: number, properties: NodeMeta): numb
 }
 
 function openingColumn(text: string, offset: number, properties: NodeMeta): number {
-	return lineCol(text, openingOffset(text, offset, properties)).column;
+	return indentColumn(text, openingOffset(text, offset, properties));
 }
 
 /**
@@ -1603,7 +1602,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			}
 			continue;
 		}
-		if (SEQ_ENTRY_CONTENT.has(child.type) && lineCol(state.text, child.offset).column <= dashColumn) {
+		if (SEQ_ENTRY_CONTENT.has(child.type) && indentColumn(state.text, child.offset) <= dashColumn) {
 			state.errors.push({
 				code: "InvalidIndentation",
 				message: "The content of a sequence entry must be indented deeper than its -",
@@ -1672,7 +1671,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 					nextIdx: mergeEnd,
 					partsCount,
 					endOffset,
-				} = collectMultilinePlainScalar(children, ci, undefined, state.text);
+				} = collectMultilinePlainScalar(children, ci, dashColumn + 1, state.text);
 				if (partsCount > 1) {
 					// Span the whole folded scalar, as in the value position above.
 					const scalar = makePlainScalar(merged, child.offset, endOffset - child.offset, state, properties.take());

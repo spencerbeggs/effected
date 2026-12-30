@@ -12,7 +12,7 @@ import { trimWhite, trimWhiteEnd, trimWhiteStart } from "../white-space.js";
 import { registerAnchor } from "./anchors.js";
 import { rawCommentText } from "./comments.js";
 import type { ComposerState, NodeMeta } from "./state.js";
-import { emptyScalarOffset, lineCol, propertyProps } from "./state.js";
+import { emptyScalarOffset, indentColumn, propertyProps } from "./state.js";
 import { resolveTagHandle } from "./tags.js";
 
 // ---------------------------------------------------------------------------
@@ -428,7 +428,7 @@ export function collectMultilineKey(
 		// Stop at the value separator or comma (segment boundary)
 		if (child.type === "whitespace" && (child.source === ":" || child.source === ",")) break;
 		if (child.type === "flow-scalar" && getScalarStyle(child) === "plain") {
-			if (parentColumn >= 0 && lineCol(text, child.offset).column <= parentColumn) break;
+			if (parentColumn >= 0 && indentColumn(text, child.offset) <= parentColumn) break;
 			// The first break ends the line above; each one after it is a blank line.
 			for (; breaks > 1; breaks--) parts.push("");
 			breaks = 0;
@@ -526,7 +526,7 @@ export function collectMultilinePlainScalar(
 			// This prevents merging e.g. "bar" (col 2) with "invalid" (col 0)
 			// when the block mapping key is at col 0.
 			if (minContinuationColumn !== undefined && sourceText) {
-				const childColumn = lineCol(sourceText, child.offset).column;
+				const childColumn = indentColumn(sourceText, child.offset);
 				if (childColumn < minContinuationColumn) break;
 			}
 

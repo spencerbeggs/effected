@@ -107,6 +107,23 @@ export function lineIndentColumn(text: string, offset: number): number {
 	return i - lineStart;
 }
 
+/**
+ * How far the text at `offset` is indented: its column, or on a line it opens
+ * the spaces in front of it. A tab separates and never indents (YAML 1.2.2
+ * production 63), so `a:` with a tab in front of the value below it holds no
+ * value there.
+ */
+export function indentColumn(text: string, offset: number): number {
+	const { column } = lineCol(text, offset);
+	const lineStart = offset - column;
+	let i = lineStart;
+	while (text[i] === " ") i++;
+	if (text[i] !== "\t") return column;
+	const spaces = i - lineStart;
+	while (text[i] === " " || text[i] === "\t") i++;
+	return i < offset ? column : spaces;
+}
+
 /** Report a `]` or a `}` that closes no collection. */
 export function refuseStrayCloser(closer: CstNode, state: ComposerState): void {
 	state.errors.push({

@@ -590,6 +590,38 @@ describe("the indicators of a flow entry", () => {
 	});
 });
 
+describe("a tab in the indentation of a value", () => {
+	it("does not count", () => {
+		refused([
+			"a:\n\t[1]\n",
+			"a:\n\t{b: 1}\n",
+			"-\n\t[1]\n",
+			"? a\n:\n\t[1]\n",
+			"a: x\n\t[\n",
+			"- - x\n  \ty\n",
+			'- - "x\n  \ty"\n',
+			"- - [x,\n  \ty]\n",
+			"- a: x\n  \ty\n",
+			"- a: 'x\n  \ty'\n",
+			"a: 'x\n\ty'\n",
+			"- -\n  \t'x'\n",
+			"- a:\n  \t[1]\n",
+			"- a:\n  \tx\n",
+		]);
+		reads([
+			["a:\n \t[1]\n", { a: [1] }],
+			["a:\n \tb\n", { a: "b" }],
+			["- - x\n   \ty\n", [["x y"]]],
+			["- a: 'x\n   \ty'\n", [{ a: "x y" }]],
+			["- [x,\n \ty]\n", [["x", "y"]]],
+			["\t[1]\n", [1]],
+			["a: [\n\t]\n", { a: [] }],
+			["-\t[1]\n", [[1]]],
+			["a: 'x\n\t\n y'\n", { a: "x\ny" }],
+		]);
+	});
+});
+
 describe("the entries of a block mapping", () => {
 	it("stand at one column", () => {
 		refused([
