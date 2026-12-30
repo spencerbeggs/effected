@@ -9,7 +9,7 @@ import { ImageBackend, ImageCache, ImageCacheKey, ImageFacts, ImageFormat } from
 import * as ImageFactsBySubpath from "@effected/images/ImageFacts";
 ```
 
-Each module is a namespace on the root and has a subpath of its own. A consumer built with esbuild imports the subpath to drop the modules it does not use.
+Each module is a namespace on the root and has a subpath of its own. A consumer built with esbuild imports the subpath to drop the members it does not use.
 
 **Platform**: the cache does real IO and hashing — provide `FileSystem`, `Path` and `Digest.Digest` once at the edge. On Node, `NodeServices.layer` from `@effect/platform-node` provides `FileSystem` and `Path` but no crypto: add `NodeCrypto.layerDigest`, or core's `Digest.layerWebCrypto` on any WebCrypto runtime. `ImageFacts` needs nothing.
 

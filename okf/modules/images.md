@@ -11,10 +11,10 @@ tags:
   - performance
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T23:10:27Z
+  at: 2026-12-30T23:21:35Z
 x-okfit-integrity:
   generated:
-    body: d8fcff96a52eeeb9
+    body: 431231be06828037
 ---
 
 # `@effected/images`
@@ -33,7 +33,7 @@ The cache modules do IO with `FileSystem` and `Path` in `R`. `peerDependencies` 
 | `ImageFormat` | `ImageFormat` | pure, no IO |
 | `ImageCacheKey` | `ImageCacheKey`, `ImageCacheKeyError`, `fromParams`; type `Options` | boundary |
 | `ImageBackend` | `ImageBackend`, `ImageBackendError`, `layerDirectory`, `layerFromService`, `layerNoop`; types `Shape`, `Source`, `SetParams`, `StoredImage` | boundary |
-| `ImageCache` | `ImageCache`, `ImageGenerateError`, `layer`; types `Shape`, `Result`, `GetOrGenerateOptions` | boundary |
+| `ImageCache` | `ImageCache`, `ImageGenerateError`, `layer`; types `Shape`, `Result`, `Options` | boundary |
 
 The package follows [the module shape](../conventions/module-shape.md): each module is a namespace on the index and a subpath under `./*`, each error lives in the module that raises it, and engines and the format tables live in `src/internal/`. No module is subpath-only, because none reaches an optional peer or a heavy dependency: `store` is a devDependency and `crypto` a regular dependency.
 
@@ -44,7 +44,7 @@ The package follows [the module shape](../conventions/module-shape.md): each mod
 - `ImageParseError` is a tagged error with `reason` of `unrecognized`, `truncated` or `malformed` and an optional `format` once a signature matched. A consumer expresses its policy as one `catchTag`.
 - `ImageCacheKey.fromParams(schema, params, { salt, namespace })` encodes `params` through the schema, serializes them canonically (keys sorted recursively), and digests `salt`, a NUL byte and the canonical text. The key carries `digest`, `salt` and `namespace`; the namespace becomes the backend tag and is not part of the digest. `salt` is the caller's generator identity, so a template change bumps it and every old key misses. `ImageCacheKeyError.reason` is `encode` or `non-json`; core's digest cannot fail with a typed error, so there is no digest reason.
 - `ImageBackend` is the port: `get(key)` and `set({ key, value, contentType?, tags? })`, failing with `ImageBackendError`, whose required `reason` is `backend` (the store underneath failed) or `unsupported-content-type` (a `set` the directory backend has no extension for). `backend` names the source rather than file IO because `layerFromService` wraps any source failure under it. `layerDirectory` stores `<directory>/<key>.<ext>` through a temp file and rename, accepts and ignores `tags`, decodes every key through `@effected/crypto`'s `Sha256Hex.Sha256Hex`, so an upper- or mixed-case key is lowered and names the same file as its lower-case spelling (before issue #1700 it was refused), and treats a key that is not 64 hex digits as a defect so a key can never become a path traversal. `layerDirectory` derives its content-type-to-extension mapping from `EXTENSIONS`. `layerNoop` is a `Layer.Layer<ImageBackend>` whose `get` always misses and whose `set` discards: "the cache is off", so a consumer keeps one `getOrGenerate` code path. `layerFromService` adapts any structurally matching service.
-- `ImageCache.getOrGenerate(key, generate, { accept? })` returns `{ bytes, facts, hit }`. It is generic in `const F extends ImageFormat`, defaulting to every format, so `ImageCache.Result<F>` types `facts.format` as the accepted formats; `GetOrGenerateOptions<F>` carries the same parameter. A hit whose stored bytes no longer parse, or whose format is outside `accept`, is treated as a miss and overwritten. A generator result that is empty, unparseable or outside `accept` fails with `ImageGenerateError` and nothing is stored. Backend errors are surfaced, never swallowed, and the generator's own error passes through untouched.
+- `ImageCache.getOrGenerate(key, generate, { accept? })` returns `{ bytes, facts, hit }`. It is generic in `const F extends ImageFormat`, defaulting to every format, so `ImageCache.Result<F>` types `facts.format` as the accepted formats; `ImageCache.Options<F>` carries the same parameter. A hit whose stored bytes no longer parse, or whose format is outside `accept`, is treated as a miss and overwritten. A generator result that is empty, unparseable or outside `accept` fails with `ImageGenerateError` and nothing is stored. Backend errors are surfaced, never swallowed, and the generator's own error passes through untouched.
 
 ## The sync rule
 

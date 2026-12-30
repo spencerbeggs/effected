@@ -954,7 +954,7 @@
 		"ImageCache": "get or generate an image once, skip re-rendering an open graph image, cache satori output, accept list narrows the result format",
 		"ImageCache.ImageCache": "the image cache service, getOrGenerate",
 		"ImageCache.ImageGenerateError": "generator returned empty, unreadable or wrong-format image bytes",
-		"ImageCache.GetOrGenerateOptions": "accept list of image formats for getOrGenerate",
+		"ImageCache.Options": "accept list of image formats for getOrGenerate",
 		"ImageCache.Result": "bytes, image facts and hit flag getOrGenerate returns",
 		"ImageCache.Shape": "type of the image cache service",
 		"ImageCache.layer": "image cache layer over an image backend",

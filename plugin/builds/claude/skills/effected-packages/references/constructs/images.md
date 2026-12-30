@@ -16,9 +16,9 @@
 | `ImageBackend.layerFromService` | Function | Adapt any structurally matching service, `@effected/store`'s `SqlCache` being the intended one, as the backend. | adapt store SqlCache or another key value service as the image backend |
 | `ImageBackend.layerNoop` | Variable | The backend that stores nothing: `get` always misses and `set` discards the bytes. | no-op image backend, switch the image cache off |
 | `ImageCache` | Namespace | A cache for generated images: run the generator only when the parameters have not been rendered before. | get or generate an image once, skip re-rendering an open graph image, cache satori output, accept list narrows the result format |
-| `ImageCache.GetOrGenerateOptions` | Interface | Options for `ImageCache.Shape.getOrGenerate`. | accept list of image formats for getOrGenerate |
 | `ImageCache.ImageCache` | Class | A cache for generated images, keyed by `ImageCacheKey`, stored through `ImageBackend.ImageBackend`. | the image cache service, getOrGenerate |
 | `ImageCache.ImageGenerateError` | Class | A generator produced bytes the cache will not store. | generator returned empty, unreadable or wrong-format image bytes |
+| `ImageCache.Options` | Interface | Options for `ImageCache.Shape.getOrGenerate`. | accept list of image formats for getOrGenerate |
 | `ImageCache.Result` | Interface | What `ImageCache.Shape.getOrGenerate` returns. | bytes, image facts and hit flag getOrGenerate returns |
 | `ImageCache.Shape` | Interface | The image cache service. | type of the image cache service |
 | `ImageCache.layer` | Variable | The cache over whichever `ImageBackend.ImageBackend` the app provides. | image cache layer over an image backend |

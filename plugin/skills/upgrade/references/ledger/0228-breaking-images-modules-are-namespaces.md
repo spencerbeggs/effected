@@ -5,7 +5,7 @@ kind: breaking
 shows: typed
 applies:
   "@effected/images": ">=0.15.0"
-detect: ["(import|export).*[^A-Za-z0-9_]+(ImageExtension|ImageMimeType|ImageParseError|ImageBackendError|ImageBackendSetParams|ImageBackendShape|ImageBackendSource|StoredImage|GetOrGenerateOptions|ImageCacheResult|ImageCacheShape|ImageCacheKeyOptions|ImageCacheKeyError|ImageGenerateError)[^A-Za-z0-9_].*from[[:space:]]+[\"']@effected/images(/cache)?[\"']", "[\"']@effected/images/cache[\"']", "^[[:space:]]*(type[[:space:]]+)?(ImageExtension|ImageMimeType|ImageParseError|ImageBackendError|ImageBackendSetParams|ImageBackendShape|ImageBackendSource|ImageCacheResult|ImageCacheShape|ImageCacheKeyOptions|ImageCacheKeyError|ImageGenerateError),?[[:space:]]*$", "(^|[^A-Za-z0-9_])(ImageFacts\\.(fromBytes|fromBytesResult)|ImageBackend\\.(layerNone|layerFrom))([^A-Za-z0-9_]|$)", "(yield\\*|provide\\(|service\\(|serviceOption\\(|succeed\\(|effect\\(|provideService\\([^,()]*,)[[:space:]]*(ImageBackend|ImageCache)([^A-Za-z0-9_.]|$)", "(<|[|])[[:space:]]*(ImageBackend|ImageCache|ImageCacheKey|ImageFacts|ImageFormat)[[:space:]]*[>|,&]|,[[:space:]]*(ImageBackend|ImageCache|ImageCacheKey|ImageFacts)[[:space:]]*[>|]"]
+detect: ["(import|export).*[^A-Za-z0-9_]+(ImageExtension|ImageMimeType|ImageParseError|ImageBackendError|ImageBackendSetParams|ImageBackendShape|ImageBackendSource|StoredImage|GetOrGenerateOptions|ImageCacheResult|ImageCacheShape|ImageCacheKeyOptions|ImageCacheKeyError|ImageGenerateError)[^A-Za-z0-9_].*from[[:space:]]+[\"']@effected/images(/cache)?[\"']", "[\"']@effected/images/cache[\"']", "^[[:space:]]*(type[[:space:]]+)?(ImageExtension|ImageMimeType|ImageParseError|ImageBackendError|ImageBackendSetParams|ImageBackendShape|ImageBackendSource|ImageCacheResult|ImageCacheShape|ImageCacheKeyOptions|ImageCacheKeyError|ImageGenerateError|GetOrGenerateOptions),?[[:space:]]*$", "(^|[^A-Za-z0-9_])(ImageFacts\\.(fromBytes|fromBytesResult)|ImageBackend\\.(layerNone|layerFrom))([^A-Za-z0-9_]|$)", "(yield\\*|provide\\(|service\\(|serviceOption\\(|succeed\\(|effect\\(|provideService\\([^,()]*,)[[:space:]]*(ImageBackend|ImageCache)([^A-Za-z0-9_.]|$)", "(<|[|])[[:space:]]*(ImageBackend|ImageCache|ImageCacheKey|ImageFacts|ImageFormat)[[:space:]]*[>|,&]|,[[:space:]]*(ImageBackend|ImageCache|ImageCacheKey|ImageFacts)[[:space:]]*[>|]"]
 exclude: ["*.md"]
 ---
 
@@ -37,13 +37,13 @@ exclude: ["*.md"]
 | `ImageCache.layer` | unchanged, as an export of `ImageCache` |
 | `ImageCacheShape` | `ImageCache.Shape` |
 | `ImageCacheResult` | `ImageCache.Result` |
-| `GetOrGenerateOptions` | `ImageCache.GetOrGenerateOptions` |
+| `GetOrGenerateOptions` | `ImageCache.Options` |
 | `ImageGenerateError` | `ImageCache.ImageGenerateError` |
 | `ImageCacheKey` (the class) | `ImageCacheKey.ImageCacheKey` |
 | `ImageCacheKey.fromParams` | unchanged, as an export of `ImageCacheKey` |
 | `ImageCacheKeyOptions` | `ImageCacheKey.Options` |
 | `ImageCacheKeyError` | `ImageCacheKey.ImageCacheKeyError` |
 
-- No pattern finds: `ImageFacts`, `ImageFormat` or `ImageCacheKey` used as a type annotation, with `instanceof` or as a schema value; `StoredImage` or `GetOrGenerateOptions` alone on a line of an import of several lines; several names on one line of an import of several lines; an import of only `ImageBackend` or `ImageCache`; either service passed as any other argument, or alone on a line of a call or a type written over several lines; a static the class inherits (`ImageCache.of`, now `ImageCache.ImageCache.of`); a name brought in under an alias; a dynamic `import()` or an `import()` type of the package; or a name read through a namespace import of the root (`Images.ImageCacheShape`, now `Images.ImageCache.Shape`). The typecheck reports each one.
+- No pattern finds: `ImageFacts`, `ImageFormat` or `ImageCacheKey` used as a type annotation, with `instanceof` or as a schema value; `StoredImage` alone on a line of an import of several lines; several names on one line of an import of several lines; an import of only `ImageBackend` or `ImageCache`; either service passed as any other argument, or alone on a line of a call or a type written over several lines; a static the class inherits (`ImageCache.of`, now `ImageCache.ImageCache.of`); a name brought in under an alias; a dynamic `import()` or an `import()` type of the package; or a name read through a namespace import of the root (`Images.ImageCacheShape`, now `Images.ImageCache.Shape`). The typecheck reports each one.
 - The fifth and sixth patterns also match correct code that imports a service or class by name from its subpath, such as `import { ImageCache } from "@effected/images/ImageCache"`, and a class of your own with one of those names. The third matches a type of your own with one of those names. Leave such a hit.
 - Under esbuild, import the module subpath to drop the members you do not use: `import * as ImageFacts from "@effected/images/ImageFacts"`.

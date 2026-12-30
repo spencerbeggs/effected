@@ -542,8 +542,16 @@
 		"member": "ImageFacts.decode",
 		"marker": "effected.images.ImageFacts.fromBytes",
 		"absent": {
-			"rolldown": ["effected.images.ImageCacheKey.fromParams", "effected.images.ImageCache.getOrGenerate"],
-			"esbuild": ["effected.images.ImageCacheKey.fromParams", "effected.images.ImageCache.getOrGenerate"]
+			"rolldown": [
+				"effected.images.ImageCacheKey.fromParams",
+				"effected.images.ImageCache.getOrGenerate",
+				"effected.images.ImageBackendDirectory.get"
+			],
+			"esbuild": [
+				"effected.images.ImageCacheKey.fromParams",
+				"effected.images.ImageCache.getOrGenerate",
+				"effected.images.ImageBackendDirectory.get"
+			]
 		},
 		"rolldown": 7500,
 		"esbuild": 7500
@@ -554,8 +562,16 @@
 		"member": "decode",
 		"marker": "effected.images.ImageFacts.fromBytes",
 		"absent": {
-			"rolldown": ["effected.images.ImageCacheKey.fromParams", "effected.images.ImageCache.getOrGenerate"],
-			"esbuild": ["effected.images.ImageCacheKey.fromParams", "effected.images.ImageCache.getOrGenerate"]
+			"rolldown": [
+				"effected.images.ImageCacheKey.fromParams",
+				"effected.images.ImageCache.getOrGenerate",
+				"effected.images.ImageBackendDirectory.get"
+			],
+			"esbuild": [
+				"effected.images.ImageCacheKey.fromParams",
+				"effected.images.ImageCache.getOrGenerate",
+				"effected.images.ImageBackendDirectory.get"
+			]
 		},
 		"rolldown": 7500,
 		"esbuild": 7500

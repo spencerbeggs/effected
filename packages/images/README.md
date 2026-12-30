@@ -35,7 +35,7 @@ All `@effected/*` packages are ESM-only: the exports maps publish only `import` 
 
 ## Image facts
 
-Every module is a namespace on the root and also has a subpath of its own. `ImageFacts` does no IO and needs no services. `ImageFacts.decodeResult` is the synchronous engine, usable from a script with no Effect runtime, and `ImageFacts.decode` is the same read as an `Effect`. A consumer built with esbuild imports the module subpath, such as `@effected/images/ImageFacts`, to drop the modules it does not use.
+Every module is a namespace on the root and also has a subpath of its own. `ImageFacts` does no IO and needs no services. `ImageFacts.decodeResult` is the synchronous engine, usable from a script with no Effect runtime, and `ImageFacts.decode` is the same read as an `Effect`. A consumer built with esbuild imports the module subpath, such as `@effected/images/ImageFacts`, to drop the members it does not use.
 
 ```ts
 import * as ImageFacts from "@effected/images/ImageFacts";

@@ -23,7 +23,7 @@ import { Attr } from "./internal/telemetry.js";
  *
  * @public
  */
-export interface GetOrGenerateOptions<F extends ImageFormat = ImageFormat> {
+export interface Options<F extends ImageFormat = ImageFormat> {
 	/**
 	 * Formats the caller will use. A stored image outside it is a miss; a generated one outside it fails. The result's
 	 * `facts.format` is narrowed to these formats.
@@ -93,12 +93,12 @@ export interface Shape {
 		<E, R, const F extends ImageFormat>(
 			key: ImageCacheKey.ImageCacheKey,
 			generate: () => Effect.Effect<Uint8Array, E, R>,
-			options: GetOrGenerateOptions<F> & { readonly accept: ReadonlyArray<F> },
+			options: Options<F> & { readonly accept: ReadonlyArray<F> },
 		): Effect.Effect<Result<F>, ImageGenerateError | ImageBackend.ImageBackendError | E, R>;
 		<E, R>(
 			key: ImageCacheKey.ImageCacheKey,
 			generate: () => Effect.Effect<Uint8Array, E, R>,
-			options?: GetOrGenerateOptions,
+			options?: Options,
 		): Effect.Effect<Result, ImageGenerateError | ImageBackend.ImageBackendError | E, R>;
 	};
 }
@@ -132,7 +132,7 @@ export const layer: Layer.Layer<ImageCache, never, ImageBackend.ImageBackend> = 
 		const getOrGenerate = <E, R, const F extends ImageFormat = ImageFormat>(
 			key: ImageCacheKey.ImageCacheKey,
 			generate: () => Effect.Effect<Uint8Array, E, R>,
-			options?: GetOrGenerateOptions<F>,
+			options?: Options<F>,
 		): Effect.Effect<Result<F>, ImageGenerateError | ImageBackend.ImageBackendError | E, R> =>
 			Effect.gen(function* () {
 				const accept = options?.accept;
