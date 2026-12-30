@@ -35,8 +35,8 @@ import * as Data from "effect/Data";
 import * as Stream from "effect/Stream";
 import { composeAllDocuments } from "./internal/composer/document.js";
 import type { Path } from "./internal/edit.js";
-import type { CollectionStyle, ScalarStyle, YamlNode, YamlPair } from "./internal/node.js";
-import { YamlAlias, YamlMap, YamlScalar, YamlSeq } from "./internal/node.js";
+import type { CollectionStyle, KeyName, ScalarStyle, YamlNode, YamlPair } from "./internal/node.js";
+import { YamlAlias, YamlMap, YamlScalar, YamlSeq, keyNameIn } from "./internal/node.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import type { YamlDiagnostic } from "./internal/yamlDiagnostic.js";
 import { fromRaw, lazyLineIndex } from "./internal/yamlDiagnostic.js";
@@ -46,7 +46,16 @@ import type { ParseOptions } from "./internal/yamlOptions.js";
  * The discriminated union of YAML AST visitor events. Every variant carries
  * `path` (segments from the document root) and `depth` (zero-based nesting
  * level); collection/scalar begin events also carry `style` and the optional
- * `tag`/`anchor`. `Error` carries a materialized {@link YamlDiagnostic.YamlDiagnostic} for
+ * `tag`/`anchor`.
+ *
+ * A segment of `path` is the index of a list item, or the name a key has on
+ * the object `Yaml.parse` returns: `"90"` for the key `90`, `""` for an empty
+ * one, and for an alias the name of the scalar it stands for. So
+ * `YamlFormat.modify` and the `find` of a node take the path. A mapping or a
+ * sequence used as a key has no such name: its segment is `""`, and no path
+ * leads to its entry.
+ *
+ * `Error` carries a materialized {@link YamlDiagnostic.YamlDiagnostic} for
  * every diagnostic recorded while composing the document — fatal or not.
  *
  * @public
@@ -172,7 +181,7 @@ function* walkDocument(doc: RawYamlDocument, index: () => SourceIndex.SourceInde
 	}
 
 	if (doc.contents !== null) {
-		yield* walkNode(doc.contents, path, depth);
+		yield* walkNode(doc.contents, path, depth, keyNameIn(doc.contents));
 	}
 
 	if (doc.comment !== undefined) {
@@ -182,7 +191,7 @@ function* walkDocument(doc: RawYamlDocument, index: () => SourceIndex.SourceInde
 	yield Event.DocumentEnd({ path, depth });
 }
 
-function* walkNode(node: YamlNode, path: Path, depth: number): Generator<Event> {
+function* walkNode(node: YamlNode, path: Path, depth: number, nameOf: KeyName): Generator<Event> {
 	if (node instanceof YamlScalar) {
 		if (node.commentBefore !== undefined) {
 			yield Event.Comment({ path, depth, text: node.commentBefore, placement: "leading" });
@@ -224,7 +233,7 @@ function* walkNode(node: YamlNode, path: Path, depth: number): Generator<Event> 
 			...(node.anchor !== undefined ? { anchor: node.anchor } : {}),
 		});
 		for (const pair of node.items) {
-			yield* walkPair(pair, path, depth + 1);
+			yield* walkPair(pair, path, depth + 1, nameOf);
 		}
 		yield Event.MapEnd({ path, depth });
 	} else if (node instanceof YamlSeq) {
@@ -246,20 +255,17 @@ function* walkNode(node: YamlNode, path: Path, depth: number): Generator<Event> 
 		});
 		for (let i = 0; i < node.items.length; i++) {
 			const item = node.items[i] as YamlNode;
-			yield* walkNode(item, [...path, i], depth + 1);
+			yield* walkNode(item, [...path, i], depth + 1, nameOf);
 		}
 		yield Event.SeqEnd({ path, depth });
 	}
 }
 
-function* walkPair(pair: YamlPair, parentPath: Path, depth: number): Generator<Event> {
+function* walkPair(pair: YamlPair, parentPath: Path, depth: number, nameOf: KeyName): Generator<Event> {
 	const resolvedKey = pair.key instanceof YamlScalar ? pair.key.value : null;
 	const resolvedValue = pair.value instanceof YamlScalar ? pair.value.value : null;
 
-	const keySegment: string | number =
-		typeof resolvedKey === "string" ? resolvedKey : typeof resolvedKey === "number" ? resolvedKey : String(resolvedKey);
-
-	const pairPath: Path = [...parentPath, keySegment];
+	const pairPath: Path = [...parentPath, nameOf(pair.key) ?? ""];
 
 	// An entry's comments live on its key and value NODES, and both walks below
 	// run at this same pairPath — so the Comment events a consumer sees are
@@ -269,11 +275,11 @@ function* walkPair(pair: YamlPair, parentPath: Path, depth: number): Generator<E
 
 	// Walk into the key node — emits a Scalar event for scalar keys, or
 	// sub-events for complex keys (e.g. a YamlMap used as a key).
-	yield* walkNode(pair.key, pairPath, depth + 1);
+	yield* walkNode(pair.key, pairPath, depth + 1, nameOf);
 
 	// Walk into the value node — emits a Scalar event for scalar values, or
 	// sub-events for complex values (maps, sequences, aliases).
 	if (pair.value !== null) {
-		yield* walkNode(pair.value, pairPath, depth + 1);
+		yield* walkNode(pair.value, pairPath, depth + 1, nameOf);
 	}
 }

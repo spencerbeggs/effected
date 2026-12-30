@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T14:04:17Z
+  at: 2026-12-30T14:09:15Z
 x-okfit-integrity:
   generated:
-    body: 1a2ddb2fcc359878
+    body: a2c40e47814b6231
 ---
 
 # @effected/yaml
@@ -179,7 +179,8 @@ the manifest publishes each at its own subpath and closes `./internal/*`.
 - `YamlFormat.ts` — non-mutating `format` and `modify` edits, and
   `FormatOptions`.
 - `YamlVisitor.ts` — SAX-style AST events as a `Stream`, including comment
-  events discriminated by `placement`.
+  events discriminated by `placement`. A path names a key as `find` and
+  `modify` take it.
 - `YamlToken.ts` — the public positioned token stream: the token, its
   `Kind`, and the `tokenizeResult` / `stream` pair.
 - `YamlLint.ts` — the lint config, the presets and the functions, and the

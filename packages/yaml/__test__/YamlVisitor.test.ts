@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Stream } from "effect";
+import { Effect, Option, Result, Stream } from "effect";
 import * as Yaml from "../src/Yaml.js";
+import * as YamlDocument from "../src/YamlDocument.js";
+import * as YamlFormat from "../src/YamlFormat.js";
 import * as YamlVisitor from "../src/YamlVisitor.js";
 
 describe("YamlVisitor", () => {
@@ -27,6 +29,36 @@ describe("YamlVisitor", () => {
 				const scalar = events.find((e) => YamlVisitor.Event.$is("Scalar")(e) && e.value === 42);
 				assert.isDefined(scalar);
 				assert.deepStrictEqual(scalar && "path" in scalar ? [...scalar.path] : undefined, ["a", "b"]);
+			}),
+		);
+
+		it.effect("names an entry by the segment find and modify take", () =>
+			Effect.gen(function* () {
+				const text = 'b: &n x\n90: a\n0x1F: b\n1.0: c\ntrue: d\n~: e\n*n : f\n"7": g\nl:\n  - 8: h\n';
+				const document = yield* YamlDocument.parse(text);
+				const pairs = (yield* Stream.runCollect(YamlVisitor.visit(text))).filter(YamlVisitor.Event.$is("Pair"));
+				assert.deepStrictEqual(
+					pairs.map(({ path }) => path),
+					[["b"], ["90"], ["31"], ["1"], ["true"], [""], ["x"], ["7"], ["l"], ["l", 0, "8"]],
+				);
+				for (const { path, value } of pairs) {
+					const node = Option.getOrThrow(
+						Option.flatMap(Option.fromNullishOr(document.contents), (root) => root.find(path)),
+					);
+					if (value !== null) assert.strictEqual(node.toValue(), value);
+					assert.include(Result.getOrThrow(YamlFormat.modifyToStringResult(text, path, "new")), "new");
+				}
+				assert.deepStrictEqual(pairs.map(({ key }) => key).slice(1, 6), [90, 31, 1, true, null]);
+			}),
+		);
+
+		it.effect("gives an entry whose key is a collection an empty segment", () =>
+			Effect.gen(function* () {
+				const events = yield* Stream.runCollect(YamlVisitor.visit("? [a, b]\n: 1\n? {c: d}\n: 2\n"));
+				assert.deepStrictEqual(
+					events.filter(YamlVisitor.Event.$is("Pair")).map(({ path }) => path),
+					[[""], [""], ["", "c"]],
+				);
 			}),
 		);
 
