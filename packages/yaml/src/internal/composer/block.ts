@@ -12,7 +12,7 @@ import { isBlank } from "../white-space.js";
 import { makeAlias, registerAnchor } from "./anchors.js";
 import type { CommentFields, EscapedComment } from "./comments.js";
 import {
-	blankAboveIsKeepChompContent,
+	endsInKeptLines,
 	hasBlankLineAbove,
 	isAfterIndicatorOnly,
 	isFlowOfLines,
@@ -636,7 +636,7 @@ export function buildPairs(
 				// A blank line between the comment run and the node embeds as a
 				// trailing empty line in the comment string (reference parity).
 				commentBefore = `${commentBefore}\n`;
-			} else if (!pendingSpace && lastEnd >= 0 && !blankAboveIsKeepChompContent(text, anchorOffset, lastNode)) {
+			} else if (!pendingSpace && lastEnd >= 0 && !endsInKeptLines(lastNode)) {
 				pendingSpace = true;
 			}
 		}
@@ -678,9 +678,8 @@ export function buildPairs(
 				// before the FIRST comment of a run becomes spaceBefore; a
 				// blank line WITHIN the run embeds as an empty line in the
 				// joined comment string (reference parity).
-				const blankAbove =
-					cOff >= 0 && hasBlankLineAbove(text, cOff) && !blankAboveIsKeepChompContent(text, cOff, lastNode);
-				if (blankAbove && pending.length === 0 && lastEnd >= 0) {
+				const blankAbove = cOff >= 0 && hasBlankLineAbove(text, cOff);
+				if (blankAbove && pending.length === 0 && lastEnd >= 0 && !endsInKeptLines(lastNode)) {
 					pendingSpace = true;
 				}
 				pending.push({ text: cText, offset: cOff, blankAbove: blankAbove && pending.length > 0 });
@@ -783,7 +782,7 @@ export function buildPairs(
 			lastEnd >= 0 &&
 			first.offset >= 0 &&
 			hasBlankLineAbove(text, first.offset) &&
-			!blankAboveIsKeepChompContent(text, first.offset, lastNode)
+			!endsInKeptLines(lastNode)
 			? `\n${joined}`
 			: joined;
 	};
@@ -1408,9 +1407,8 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 		return out;
 	};
 	const acceptOwnLineComment = (cText: string, cOff: number): void => {
-		const blankAbove =
-			cOff >= 0 && hasBlankLineAbove(state.text, cOff) && !blankAboveIsKeepChompContent(state.text, cOff, lastItemNode);
-		if (blankAbove && pending.length === 0 && lastItemEnd >= 0) {
+		const blankAbove = cOff >= 0 && hasBlankLineAbove(state.text, cOff);
+		if (blankAbove && pending.length === 0 && lastItemEnd >= 0 && !endsInKeptLines(lastItemNode)) {
 			pendingSpace = true;
 		}
 		pending.push({ text: cText, offset: cOff, blankAbove: blankAbove && pending.length > 0 });
@@ -1424,11 +1422,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			if (node.length > 0 && hasBlankLineAbove(state.text, node.offset)) {
 				if (commentBefore !== undefined) {
 					commentBefore = `${commentBefore}\n`;
-				} else if (
-					!pendingSpace &&
-					lastItemEnd >= 0 &&
-					!blankAboveIsKeepChompContent(state.text, node.offset, lastItemNode)
-				) {
+				} else if (!pendingSpace && lastItemEnd >= 0 && !endsInKeptLines(lastItemNode)) {
 					pendingSpace = true;
 				}
 			}
@@ -1619,7 +1613,7 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			lastItemEnd >= 0 &&
 			first.offset >= 0 &&
 			hasBlankLineAbove(state.text, first.offset) &&
-			!blankAboveIsKeepChompContent(state.text, first.offset, lastItemNode)
+			!endsInKeptLines(lastItemNode)
 			? `\n${joined}`
 			: joined;
 	};

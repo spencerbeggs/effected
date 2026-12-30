@@ -7,7 +7,7 @@
 // formatting with support for block/flow styles, scalar quoting rules, and
 // round-trip preservation of AST node styles.
 
-import { joinComments } from "./composer/comments.js";
+import { endsInKeptLines, joinComments } from "./composer/comments.js";
 import { MAX_NESTING_DEPTH } from "./composer/state.js";
 import type { YamlStringifyStageErrorCode } from "./diagnostics.js";
 import {
@@ -1467,11 +1467,14 @@ function stringifyMapNodeLines(node: YamlMap, ctx: StringifyContext, depth: numb
 	const first = ctx.sortKeys && depth === 0 ? node.items[0] : undefined;
 	const header = emitComments ? first?.key.commentBefore : undefined;
 	pushComment(lines, header);
+	let previous: YamlNode | undefined;
 	for (const pair of items) {
 		if (emitComments) {
-			if (pair.key.spaceBefore === true && !(header !== undefined && pair === items[0])) lines.push("");
+			const opens = pair === items[0] && header !== undefined;
+			if (pair.key.spaceBefore === true && !opens && !endsInKeptLines(previous)) lines.push("");
 			if (pair !== first) pushComment(lines, pair.key.commentBefore);
 		}
+		previous = pair.value ?? pair.key;
 		const keyBehind = commentBehind(pair.key, ctx);
 		// Explicit `? key\n: value` syntax is required when:
 		// - Key is a YamlMap (mapping-as-key always uses `? ` so the inner
@@ -1675,11 +1678,13 @@ function stringifySeqNodeLines(node: YamlSeq, ctx: StringifyContext, depth: numb
 	const lines: string[] = [];
 	const itemCtx: StringifyContext = { ...ctx, parentPosition: "block-seq-item" };
 	const textCtx: StringifyContext = { ...itemCtx, indent: COMPACT_PAD.length };
+	let previous: YamlNode | undefined;
 	for (const item of items) {
 		if (emitComments) {
-			if (item.spaceBefore === true) lines.push("");
+			if (item.spaceBefore === true && !endsInKeptLines(previous)) lines.push("");
 			pushComment(lines, item.commentBefore);
 		}
+		previous = item;
 		const itemLines = stringifyNodeLines(item, item instanceof YamlScalar ? textCtx : itemCtx, depth + 1);
 		pushNode(lines, "- ", item, itemLines, COMPACT_PAD, commentBehind(item, ctx));
 	}

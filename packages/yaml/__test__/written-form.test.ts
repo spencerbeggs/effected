@@ -197,3 +197,18 @@ describe("a comment behind a second end marker", () => {
 		assertFormats("a: 1\n...\n\n# c\n\n...\n\n# d\n", "a: 1\n...\n# c\n\n# d\n");
 	});
 });
+
+describe("a block scalar that keeps its line breaks", () => {
+	it("gains none from a blank line below it", () => {
+		assertFormats("- |+\n  a\n\n-\n\n  b\n", "- |+\n  a\n\n- b\n");
+		assertFormats("- >+\n  a\n\n-\n\n  b\n", "- >+\n  a\n\n- b\n");
+		assertFormats("x: |+\n  a\n\n?\n\n  b\n: 1\n", "x: |+\n  a\n\nb: 1\n");
+		assertFormats("x:\n  - |+\n    a\n\n?\n\n  b\n: 1\n", "x:\n- |+\n  a\n\nb: 1\n");
+	});
+
+	it("keeps those it has, with a comment below them", () => {
+		assertFormats("- |+\n  a\n\n# c\n- b\n", "- |+\n  a\n\n# c\n- b\n");
+		assertFormats("- |+\n  a\n\n# c\n\n# d\n", "- |+\n  a\n\n# c\n\n# d\n");
+		assertFormats("a: |+\n  x\n\nb: 1\n", "a: |+\n  x\n\nb: 1\n");
+	});
+});

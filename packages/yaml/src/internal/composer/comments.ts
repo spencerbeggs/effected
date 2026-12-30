@@ -163,31 +163,16 @@ function deepestTrailingScalar(node: YamlNode): YamlScalar | undefined {
 }
 
 /**
- * True when the blank line immediately above `offset` is CONTENT of the
- * preceding keep-chomp block scalar, not a stylistic blank. Under `+`
- * chomping the trailing line breaks are part of the scalar's VALUE (the
- * composer already stores them there), so recording the same blank line as
- * `spaceBefore` (or a leading-blank embed on a terminal comment run) would
- * double-count it: emission renders both the kept newline and the stylistic
- * blank, growing the document on every format pass. Clip/strip scalars are
- * deliberately NOT excluded — their emission drops the trailing blank from
- * the value, so the `spaceBefore` capture is exactly what re-creates it.
- *
- * `prev` is the last composed node before `offset` (a pair's value, a seq
- * item); the check descends to its deepest trailing scalar and requires the
- * run of blank lines to start inside that scalar's token span or right behind
- * it. A line of tabs there ends the scalar and is no part of it, but an empty
- * line written in its place would be.
+ * True when the text of `node` ends in a block scalar that keeps its line
+ * breaks (`|+`, `>+`), and `node` is not `undefined`. An empty line written
+ * right behind it would be a part of the string, whatever stood between the
+ * two in the source: a blank line of the scalar, one of tabs, or one below the
+ * indicator of the next entry. So no `spaceBefore`, and no blank line in front
+ * of a comment, is recorded there.
  */
-export function blankAboveIsKeepChompContent(text: string, offset: number, prev: YamlNode | undefined): boolean {
-	if (prev === undefined) return false;
-	const scalar = deepestTrailingScalar(prev);
-	if (scalar === undefined || scalar.chomp !== "keep") return false;
-	if (scalar.style !== "block-literal" && scalar.style !== "block-folded") return false;
-	const end = scalar.offset + scalar.length;
-	let start = blankLineAboveStart(text, offset);
-	while (start > end) start = blankLineAboveStart(text, start);
-	return start >= scalar.offset;
+export function endsInKeptLines(node: YamlNode | undefined): boolean {
+	const scalar = node === undefined ? undefined : deepestTrailingScalar(node);
+	return scalar?.chomp === "keep" && (scalar.style === "block-literal" || scalar.style === "block-folded");
 }
 
 /**
