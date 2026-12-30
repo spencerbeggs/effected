@@ -1088,12 +1088,8 @@ function stringifyScalarNodeLines(node: YamlScalar, ctx: StringifyContext): stri
 
 	// Empty scalar (zero-length in source) with tag or anchor: render just tag/anchor
 	const isEmpty = isEmptyScalar(node);
-	if (isEmpty && (node.tag || node.anchor)) {
-		const parts: string[] = [];
-		if (node.tag) parts.push(node.tag);
-		if (node.anchor) parts.push(`&${node.anchor}`);
-		return [parts.join(" ")];
-	}
+	const props = buildMetadataPrefix(node.tag, node.anchor);
+	if (isEmpty && props !== undefined) return [props];
 
 	let lines: string[];
 	if (val === null || val === undefined) {
@@ -1140,13 +1136,7 @@ function stringifyScalarNodeLines(node: YamlScalar, ctx: StringifyContext): stri
 		// function's source text into the document. Fail typed.
 		throw unrepresentable(typeof val);
 	}
-	// Prepend tag first, then anchor, so the final output reads &anchor !!tag value
-	if (node.tag) {
-		lines[0] = `${node.tag} ${lines[0]}`;
-	}
-	if (node.anchor) {
-		lines[0] = `&${node.anchor} ${lines[0]}`;
-	}
+	if (props !== undefined) lines[0] = `${props} ${lines[0]}`;
 	return lines;
 }
 
@@ -2102,33 +2092,18 @@ export function stringifyDocument(doc: RawYamlDocument, options?: StringifyOptio
 			: "";
 
 	if (doc.hasDocumentStart) {
-		const rootTag = contents && "tag" in contents ? contents.tag : undefined;
-		const rootAnchor = contents && "anchor" in contents ? contents.anchor : undefined;
-		const isCollection = contents instanceof YamlMap || contents instanceof YamlSeq;
 		const isScalar = contents instanceof YamlScalar;
+		const rootProps = contents instanceof YamlAlias ? undefined : buildMetadataPrefix(contents.tag, contents.anchor);
 
-		if (rootTag || rootAnchor) {
-			// Build metadata prefix — canonical ordering: &anchor !!tag
-			const metaParts: string[] = [];
-			if (rootAnchor) metaParts.push(`&${rootAnchor}`);
-			if (rootTag) metaParts.push(rootTag);
-			const metaStr = metaParts.join(" ");
-
-			// Strip tag/anchor prefix from body (already prepended by stringifyNodeLines)
-			let bodyClean = body;
-			// For block collections, the metadata is on its own line
-			const metaLinePrefix = `${metaStr}\n`;
-			const metaInlinePrefix = `${metaStr} `;
-			if (bodyClean.startsWith(metaLinePrefix)) {
-				bodyClean = bodyClean.slice(metaLinePrefix.length);
-			} else if (bodyClean.startsWith(metaInlinePrefix)) {
-				bodyClean = bodyClean.slice(metaInlinePrefix.length);
-			}
-
-			const docStart = `--- ${metaStr}`;
-			const sep = isCollection ? "\n" : " ";
-			const metaBody = rootLeading === "" ? `${sep}${bodyClean}` : `\n${rootLeading}${bodyClean}`;
-			return docComment ? `${docComment}\n${docStart}${metaBody}${docEnd}` : `${docStart}${metaBody}${docEnd}`;
+		if (rootProps !== undefined) {
+			// The properties stand on the line of the marker. The body starts with them: a scalar goes on behind them, a
+			// collection and whatever has a comment above it on the next line. An empty root has no more than its line end.
+			const rest = body.slice(rootProps.length);
+			const below = !isScalar || rootLeading !== "";
+			const metaBody = below ? `\n${rootLeading}${rest.replace(/^[ \n]/, "")}` : rest;
+			return docComment
+				? `${docComment}\n--- ${rootProps}${metaBody}${docEnd}`
+				: `--- ${rootProps}${metaBody}${docEnd}`;
 		}
 
 		// No tag/anchor — inline scalars after ---

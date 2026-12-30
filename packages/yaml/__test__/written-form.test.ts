@@ -42,3 +42,25 @@ describe("a key that ends in a name, in a flow mapping", () => {
 		assertFormats("{&x a: 1, ! b: 2, &y [c]: 3}", "{&x a: 1, ! b: 2, &y [c]: 3}\n");
 	});
 });
+
+describe("a document that holds nothing but an anchor or a tag", () => {
+	it("ends its line, so the marker behind it stays a marker", () => {
+		assertFormats("--- &x\n--- d", "--- &x\n--- d\n");
+		assertFormats("--- !\n--- a", "--- !\n--- a\n");
+		assertFormats("--- !!str\n...\n", "--- !!str\n...\n");
+		assertFormats("--- &x\n\n--- |\n a\n", "--- &x\n--- |\n  a\n");
+		assertFormats("--- &x", "--- &x\n");
+	});
+
+	it("is written with both, the anchor first", () => {
+		assertFormats("--- ! &x", "--- &x !\n");
+		assertFormats("! &x", "&x !\n");
+		assertFormats("- !!str &x\n- *x\n", "- &x !!str\n- *x\n");
+		assertFormats("k: ! &x\n", "k: &x !\n");
+	});
+
+	it("keeps a comment behind or below it", () => {
+		assertFormats("--- &x # c\n--- d", "--- &x\n# c\n--- d\n");
+		assertFormats("--- ! &x\n# c\nd", "--- &x !\n# c\nd\n");
+	});
+});
