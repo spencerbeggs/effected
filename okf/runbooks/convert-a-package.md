@@ -29,10 +29,10 @@ sources:
     resource: ../measurements/format-wave-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T13:05:23Z
+  at: 2026-12-30T13:14:03Z
 x-okfit-integrity:
   generated:
-    body: 7c4b7626d5e4b0d8
+    body: 10cfd33f404433ce
 ---
 
 # Convert a package to one namespace per module
@@ -284,7 +284,7 @@ Either list, with `prototype`, is the `inherited` list of the codemod's table.
 
 **A second class with instances.** Only the class named after the module repeats the name. Any other class that is not an error drops the module's prefix, unless the short name is taken in its module: `SemVerBump` is `SemVer.Bump`. An error class keeps the prefix: `StableJson.StableJsonError` ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)).
 
-**Statics of a second class.** They become members of the module too, named with their type after the `makeX` pattern, because a bare `make` or `default` would read as the module's own. `YamlLint.defaultConfig`, `relaxedConfig`, `emptyEvidence` and `combineEvidence` were statics of the config and evidence classes; a name that already says what it takes, as `fromObservations` does, stays. The functions of a static-only class that serves one type join the module of that type: `YamlToken.tokenizeResult` and `YamlToken.stream`. The codemod does not follow such a static, so change its callers by hand.
+**Statics of a second class.** They become members of the module too, named with their type after the `makeX` pattern, because a bare `make` or `default` would read as the module's own. `YamlLint.defaultConfig`, `relaxedConfig`, `emptyEvidence` and `combineEvidence` are such members, of the config and evidence classes; a name that already says what it takes, as `fromObservations` does, stays. The functions of a static-only class that serves one type join the module of that type: `YamlToken.tokenizeResult` and `YamlToken.stream`. The codemod does not follow such a static, so change its callers by hand.
 
 **A schema that is a constant.** A `const` with a type of the same name is named as a class is: `Sha256Hex.Sha256Hex`, `DriftDecision.DriftDecision`.
 
@@ -323,13 +323,13 @@ A class that only its own module constructs stays in that module.
 
 `jsonc`, `toml` and `yaml` are converted and `markdown` is not. A format package has an engine under `src/internal/` that builds most of the public classes, so most of its declarations move there. Convert in this order: the modules no kit package imports, then the value module, the manifest and the importers. Before the first, list each function that is exported only for a sibling module, because it becomes internal, and each dependent that re-exports a name.
 
-- **The value module** (`Yaml`, `Toml`) holds `parse`, `parseResult`, `stringify`, `stringifyResult`, the codecs `FromString` and `schemaFromString(...)`, the errors and the options. Put the parse error and the private `toParseError` that builds it in one internal file, because the document and visitor modules raise it too.
-- **The diagnostic module** stays a module of its own, because every stage reports one diagnostic type. Its class, code schemas and the function that adds a position are declared in `internal/<fmt>Diagnostic.ts`, and `<Fmt>Diagnostic.ts` is a header and re-exports by name.
-- **The node family.** `internal/node.ts` holds every class the parser builds, in one file, because the types are recursive. `<Fmt>Node.ts` re-exports them. The classes keep the module's prefix, and the enumerations, plain types and unions beside them drop it ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)). `toml`'s date-times move the same way and drop the prefix.
+- **The value module** (`Yaml`, `Toml`) holds `parse`, `parseResult`, `stringify`, `stringifyResult`, the codecs `FromString` and `schemaFromString(...)`, the errors and the options. The document module raises the parse error too, so declare it in an internal file and re-export it from the value module: `yamlError.ts` in `yaml`, and `parseError.ts` in `toml`, which also holds the private `toParseError` that three modules build it with.
+- **The diagnostic module** stays a module of its own in `toml` and `yaml`, because every stage reports one diagnostic type. `jsonc` has no such module, and its diagnostic is `Jsonc.ParseErrorDetail`. Its class, code schemas and the function that adds a position are declared in `internal/<fmt>Diagnostic.ts`, and `<Fmt>Diagnostic.ts` re-exports them by name. It may declare a small function of its own, as `YamlDiagnostic.isFatal`.
+- **The node family.** `internal/node.ts` holds every class the parser builds, in one file, because the types are recursive. `<Fmt>Node.ts` re-exports them. The classes keep the module's prefix, and the enumerations, plain types and unions beside them drop it, except the type that has the module's own name ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)). `toml`'s date-times move the same way and drop the prefix.
 - **The document module.** What an instance answers stays a method. `parse`, `parseResult` and the codecs become functions.
-- **The edit module** holds the edit, `Range`, `Path`, `Segment` and `applyAll`, and imports nothing of the engine. By subpath it is under 500 bytes in `toml` and `yaml`.[^format-wave]
-- **The format options** follow the options rule of step 2, and the answer differs between siblings: `TomlFormat.Options`, which `format` and `modify` both take, and `YamlFormat.FormatOptions`, because `modify` takes `Yaml.StringifyOptions`.
-- **A helper module folds into the module it serves.** `YamlLintRule` held the types a lint rule is written against. The rules build them, and an internal file imports no public module, so the declarations are in `internal/lintRule.ts` and `YamlLint` re-exports them by name. A table row for the codemod gives the new module: `YamlLintRule`'s names go to `YamlLint`.
+- **The edit module** holds the edit, `Range` and `applyAll`, and imports nothing of the engine. `Path` and `Segment` are there in `toml` and `yaml`, and in `JsoncNode` in `jsonc`. By subpath it is under 500 bytes in `toml` and `yaml`.[^format-wave]
+- **The format options** follow the options rule of step 2, and the answer differs between siblings: `TomlFormat.Options`, which `format` and `modify` both take, `YamlFormat.FormatOptions`, because `modify` takes `Yaml.StringifyOptions`, and `JsoncEdit.FormattingOptions`, which `JsoncFormat.ModifyOptions` holds as a field.
+- **A helper module folds into the module it serves.** Declare its types in an internal file and re-export them by name from the served module, because what the engine builds may not come from a public one. The types a lint rule is written against are in `internal/lintRule.ts`, where the built-in rules find them, and `YamlLint` re-exports them. In the codemod's table, `module` for each name of the helper is the served module.
 - **The index re-exports nothing of `@effected/source`.** A consumer imports `LineIndex` from there. Say so in the ledger entry when the old index did.
 - **Fix the format's defects first**, by step 3, and compare each fix of a reader with the code before it as well as with an oracle, over generated texts. An oracle shows a wrong reading and not a regression. [`yaml`'s order of authority](../decisions/yaml-behaviour-authority.md) says who decides when they differ.
 - **Budget the value module**, and look at a small member of a module that reaches a large one. Its root import costs an esbuild consumer the whole module, so the README and the skill page name the subpath.

@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T13:05:23Z
+  at: 2026-12-30T13:14:03Z
 x-okfit-integrity:
   generated:
-    body: 95fb226ff9759004
+    body: 36e0e9820eedbfbb
 ---
 
 # Format-package convention
@@ -85,10 +85,10 @@ and a value path passing non-objects through are the same rule.
 | Package | Formatting surface | Shape | Fails on bad input? |
 | --- | --- | --- | --- |
 | `jsonc` | `JsoncFormat.format` / `.formatToString` (`packages/jsonc/src/JsoncFormat.ts`) | `string → ReadonlyArray<JsoncEdit.JsoncEdit>` / `string → string` | No — pure and total |
-| `yaml` | `YamlFormat.format` / `.formatToString` (`packages/yaml/src/YamlFormat.ts:878,913`) | same shape | No — malformed input yields no edits rather than corrupting the document |
-| `toml` | `TomlFormat.format` / `.formatToString` (`packages/toml/src/TomlFormat.ts:798,819`) | same shape | No — same construction |
-| `markdown` | `MarkdownFormat.format` / `.formatToString` (`packages/markdown/src/MarkdownFormat.ts:637,707`) | same shape | No — an unparseable document yields no edits |
-| `package-json` | `PackageJsonFormat.sortValue` / `.formatToString` (`packages/package-json/src/PackageJsonFormat.ts:272,309`) | `T → T` / `string → Result<string, …>` | Text path fails on non-JSON only |
+| `yaml` | `YamlFormat.format` / `.formatToString` (`packages/yaml/src/YamlFormat.ts:966,1032`) | same shape | No — malformed input yields no edits rather than corrupting the document |
+| `toml` | `TomlFormat.format` / `.formatToString` (`packages/toml/src/TomlFormat.ts:1125,1150`) | same shape | No — same construction |
+| `markdown` | `MarkdownFormat.format` / `.formatToString` (`packages/markdown/src/MarkdownFormat.ts:650,721`) | same shape | No — an unparseable document yields no edits |
+| `package-json` | `PackageJsonFormat.sortValue` / `.formatToString` (`packages/package-json/src/PackageJsonFormat.ts:308,346`) | `T → T` / `string → Result<string, …>` | Text path fails on non-JSON only |
 
 The four format packages converged independently on the same shape: a
 `*Format` concept of total functions (statics of a class in `markdown`), edit-based

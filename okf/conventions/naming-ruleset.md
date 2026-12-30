@@ -45,10 +45,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T13:05:23Z
+  at: 2026-12-30T13:14:03Z
 x-okfit-integrity:
   generated:
-    body: aac408ce3cb5f236
+    body: efaa8176a7b57eaf
   verified:
     by: human:spencer
     at: 2026-12-29T18:43:54Z
@@ -359,11 +359,13 @@ Inside a namespace:[^owner-prefix-ruling]
 - A union alias of errors drops it.
 - A type keeps the prefix when the short name is already taken in its module.
 - The node classes of a syntax tree keep it as a family: `YamlNode.YamlMap`,
-  `YamlNode.YamlScalar`, `TomlNode.TomlArray`. Half of the short names, such as
-  `Map`, `Array` and `String`, would shadow a global in their own module, and a
-  family in which some members have the prefix is worse than one in which all
-  do. The enumerations, plain types and union schemas beside them drop it:
-  `YamlNode.ScalarStyle`, `TomlNode.KeyKind`, `TomlNode.Expression`. A family
+  `YamlNode.YamlScalar`, `TomlNode.TomlArray`. Four of the 18 short names,
+  `Map`, `Array`, `String` and `Boolean`, would shadow a global in their own
+  module, and a family in which some members have the prefix is worse than one in
+  which all do. The enumerations, plain types and union schemas beside them drop
+  it: `YamlNode.ScalarStyle`, `TomlNode.KeyKind`, `TomlNode.Expression`. The one
+  exception is the type that carries the module's own name, as the union
+  `YamlNode.YamlNode` does. A family
   whose short names are all free drops it: `TomlDateTime.LocalDate` and its
   three siblings.[^owner-node-ruling]
 - The options type of a module's one main operation is `Options`, and that of a
@@ -423,7 +425,8 @@ even when a schema and a type share it.
 [^owner-options-ruling]: conversation with the repository owner, 2026-12-29: the
     name of an options type that several operations share.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
-    classes keep their module's prefix, and the types beside them drop it.
+    classes keep their module's prefix as a family, and the enumerations, plain
+    types and unions beside them drop it.
 [^effect-src]: `.repos/effect/packages/effect/src`, Effect 4.2.2. Each row
     names its file and line.
 [^kit-src]: `packages/*/src`.

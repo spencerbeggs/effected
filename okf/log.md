@@ -13,6 +13,7 @@
 * Added The YAML 1.2.2 specification decides what @effected/yaml does, not another parser
 * Updated pnpm
 * Updated toml
+* Updated Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and the fixes made beside it filled 125 upgrade-ledger entries
 
 ## 2026-12-29
 

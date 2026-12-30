@@ -1,7 +1,7 @@
 ---
 type: Measurement
-title: Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and fixing yaml first took most of the work
-description: "Measured 2026-12-30 on toml and yaml: reading a value from the root fell from 30,515 to 25,987 bytes in toml and from 106,974 to 92,261 in yaml under rolldown and grew by 220 and 944 under esbuild; the codemod rewrote 33 of 34 files, the span count stayed at 673, and the seven defects of yaml's evaluation led to 127 upgrade-ledger entries, 81 of them for its reader."
+title: Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and the fixes made beside it filled 125 upgrade-ledger entries
+description: "Measured 2026-12-30 on toml and yaml: reading a value from the root fell from 30,515 to 25,987 bytes in toml and from 106,974 to 92,261 in yaml under rolldown and grew by 220 and 944 under esbuild; the codemod rewrote 33 of 34 files, the span count stayed at 673, and of the 127 upgrade-ledger entries written, 2 are the conversions, 8 the seven outcomes of yaml's evaluation, 7 the first further defects, 81 the reader and 29 the writer and the formatter."
 status: draft
 stale_after: 2027-06-30T00:00:00Z
 tags:
@@ -21,17 +21,17 @@ sources:
     resource: ../../plugin/skills/upgrade/references/ledger
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T13:05:23Z
+  at: 2026-12-30T13:14:03Z
 x-okfit-integrity:
   generated:
-    body: 73a8ce56496b5127
+    body: e6fbac7aae21782b
 ---
 
-# Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and fixing yaml first took most of the work
+# Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and the fixes made beside it filled 125 upgrade-ledger entries
 
 ## Inputs
 
-Two format packages, converted to [the module shape](../conventions/module-shape.md) by the steps of [the runbook](../runbooks/convert-a-package.md) as [the leaf wave](leaf-wave-conversion.md) had left it.[^wave-records] The defects that [the evaluation of `yaml`](../decisions/yaml-against-core-yaml.md#defects-found-in-the-kit-package) lists were fixed before the packages converted. The checks written for those fixes found more defects in its reader, writer and formatter, and these were fixed after the conversion.
+Two format packages, converted to [the module shape](../conventions/module-shape.md) by the steps of [the runbook](../runbooks/convert-a-package.md) as [the leaf wave](leaf-wave-conversion.md) had left it.[^wave-records] The defects that [the evaluation of `yaml`](../decisions/yaml-against-core-yaml.md#defects-found-in-the-kit-package) lists were fixed before the packages converted. The checks written for those fixes found more defects in its reader, writer and formatter, and those were fixed on both sides of the conversions: ledger entries `0085` and `0088` to `0092` before `toml` converted, and `0093` to `0204` after `yaml` had.
 
 | Package | Modules | Conversion commits, by subject |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ Neither has a special entry or a subpath-only module.
 
 ## Method
 
-- **Sizes** are minified bytes of a consumer of one member, bundled from the built package with `effect` external, as `pnpm bundle:budgets` measures them.[^bundle-budgets] "Before" is the size at the commit the conversion started from, so for `yaml` it holds the seven fixes and not the later ones. "After" is the size when the package had converted.
+- **Sizes** are minified bytes of a consumer of one member, bundled from the built package with `effect` external, as `pnpm bundle:budgets` measures them.[^bundle-budgets] "Before" is the size at the commit the conversion started from, so for `yaml` it holds the fixes of `0078` to `0085` and `0088` to `0092` and not the later ones. "After" is the size when the package had converted.
 - **Codemod counts** are what `pnpm convert:imports` printed.[^codemod] The run for `toml` covered `packages`, `lib`, `__test__` and `scratchpad`; the records do not state the paths for `yaml`.
 - **Spans** are the count `pnpm spans:check` prints.
 - **Ledger counts** come from the `kind` field of entries `0078` to `0204`, read by a script on 2026-12-30.[^ledger]
@@ -67,7 +67,7 @@ The refused file is a test of `pnpm` that spied on `YamlLint.observe`. It was ch
 | Package | Files, and why |
 | --- | --- |
 | `toml` | the `subpaths.test.ts` of `config-file` and of `markdown`, which hold the specifier as a string; after the review, TSDoc and the skill page of `source` and the README of `markdown`, which used old names |
-| `yaml` | the refused test; `PnpmWorkspaceFile.ts` in `pnpm`, which read a static that became a member of the module; the two `subpaths.test.ts`, a reachability test of `github-actions` and one root test, which hold the specifier as a string; comments in `config-file`, `source`, `markdown-lint`, `markdown` and `toml` |
+| `yaml` | the refused test; `PnpmWorkspaceFile.ts` in `pnpm`, which read a static that became a member of the module; the two `subpaths.test.ts`, and a reachability test of `github-actions`, which hold the specifier as a string; one root test, which loads the built package and calls it by its old names; comments in `config-file`, `source`, `markdown-lint`, `markdown` and `toml` |
 
 Both conversions also changed skill pages, construct annotations, budgets, test registrations, concepts of this bundle and context files. No total was recorded.
 
@@ -155,8 +155,8 @@ By the titles, 39 of the reader's 59 breaking entries refuse text that was read.
 
 - **The reader against the oracle.** The first round of its fixes compared 687,277 distinct texts and the second 930,056. The reviewer's own 1,290,000 texts showed no regression at the end. In the first round 395 texts read as the oracle does before the fixes and not after them; each follows a production of the specification.
 - **The reader against real files.** In 6,856 YAML files (89.6 MB, 391 pnpm lockfiles and 591 workflows among them) no sound file was newly refused.
-- **The writer and the formatter.** 629,104 texts, 349,199 of them valid, gave no text that failed to read back, changed a value or was formatted differently a second time. The review then found four shapes that did, and they were fixed. The last round formatted ranges of 481,384 texts, 329,078 of them valid; 438 had an entry it left unformatted.
-- **Formatting a range** of a mapping of 200,000 entries takes 5.6 seconds, where it took 24.
+- **The writer and the formatter.** 629,104 texts, 349,199 of them valid, gave no text that failed to read back, changed a value or was formatted differently a second time. The review then found four shapes that did, and they were fixed. The last round formatted ranges of 481,384 texts, 329,078 of them valid; 438 had an entry not written as the formatted text has it, and a sample of those holds some correct output that the comparison misread.
+- **Formatting a range** of 200,000 entries takes 5.6 seconds, where it took 24. One of 12,000 takes 340 milliseconds, where it took 113.
 - **The suites at the end:** `yaml` 2,808 tests, its hostile tier 50, the yaml-test-suite harness 1,226 with empty skip maps, and the root project 773, all passing.
 
 ### Review findings
@@ -183,10 +183,10 @@ The two conversions had none. Their Important findings were old names in text th
 
 - Two of the three growth checks for formatting a range also pass on the code before the fix they guard.
 - The limit of eight levels to which `format` opens an entry of a range is not in its TSDoc.
-- `PnpmWorkspaceFile` keeps the inner comment of a map it replaces whole when the map sits under a number key, and ledger entry `0202` says more of `write` than is true for such keys.
+- `PnpmWorkspaceFile` keeps the inner comment of a map it replaces whole when the map sits under a number key, and ledger entry `0202` says more of `write` than is true for such keys and for a flow map or a scalar on the line below a comment.
 - `YamlNode.find` matches string keys only.
 - `YamlFormat.modify` reads an empty string as list index 0 and accepts a fractional index.
-- The reader accepts a line of closing brackets and commas at any column, and a tab on a blank line inside a plain scalar of a flow collection.
+- The reader accepts a line of closing brackets and commas at any column, and a tab on a blank line inside a plain scalar, in a flow collection and in an explicit key.
 - `applyAll` in `jsonc`, `toml` and `markdown` rebuilds the text once for each edit. This was read in the source and not timed.
 - `long-trivia.test.ts` can pass its time limit of 5 seconds on a loaded machine.
 

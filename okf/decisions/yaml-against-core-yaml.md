@@ -27,10 +27,10 @@ sources:
     resource: ../../packages/yaml/__test__/e2e/yaml-test-suite.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T13:05:23Z
+  at: 2026-12-30T13:14:03Z
 x-okfit-integrity:
   generated:
-    body: 9fb82215faa758cd
+    body: ffe71f8ea72b211d
   verified:
     by: human:spencer
     at: 2026-12-29T05:17:41Z
@@ -738,9 +738,10 @@ The rest are not silent losses of data:
 The checks written for these fixes found more defects, which are fixed too. Each has
 an entry in the upgrade ledger, with its text before and after:
 
-- **First finds, `0088` to `0094`**: 7 entries, on byte order marks, block scalars,
-  CRLF in a flow collection, comments in a nested flow collection, and long runs of
-  blank or comment lines that overflowed the stack.
+- **First finds, `0088` to `0094`**: 7 entries, on byte order marks, lists written at
+  each `indent`, collections written into a flow collection, block scalars with no
+  body, CRLF in a flow collection, comments in a nested flow collection, and long
+  runs of blank or comment lines that overflowed the stack.
 - **The reader, `0095` to `0175`**: 81 entries. 6 are texts that took quadratic time or
   threw a `RangeError`. 59 are breaking: by their titles 39 refuse malformed text that
   was read, and the others read a value as the specification has it or accept valid

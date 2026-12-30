@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/yaml/__test__/e2e/support/skip-map.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T13:05:23Z
+  at: 2026-12-30T13:14:03Z
 x-okfit-integrity:
   generated:
-    body: 6d3b103e2ab1a1e3
+    body: 07a20205909868c9
 ---
 
 # The YAML 1.2.2 specification decides what @effected/yaml does, not another parser
@@ -32,7 +32,7 @@ The engine of [`@effected/yaml`](../modules/yaml.md) is a port of the `yaml` npm
 
 The order, decided by the owner on 2026-12-29:[^owner-ruling]
 
-1. **The YAML 1.2.2 specification decides.** A change of what the reader accepts names the production it follows.
+1. **The YAML 1.2.2 specification decides.** What the reader accepts follows its productions.
 2. **yaml-test-suite checks the reading of the specification.** A case that contradicts the specification's text is skipped singly, with its reason in the skip map. No case is skipped.[^skip-map]
 3. **The `yaml` npm package is a bulk comparison only.** It finds candidates over many generated texts. A difference from it is a question for the specification and never a defect by itself.
 
@@ -40,13 +40,15 @@ A place where the kit departs from the specification on purpose is a rule of the
 
 ## Alternatives rejected
 
-- **Follow the `yaml` npm package.** It is what most JavaScript programs read YAML with, so agreement would surprise fewest users. It also accepts malformed text, and a new release of it could change what the kit's own files mean.
-- **Follow yaml-test-suite alone.** It covers a fixed list of cases and says nothing of the texts between them: the harness passed in full while the reader still accepted malformed text.
+The owner stated a preference for the specification, with cases of the suite switched off selectively, and gave no reasons against the other two.[^owner-ruling] The order rejects:
+
+- **Follow yaml-test-suite where it contradicts the specification.** Such a case is skipped.
+- **Follow the `yaml` npm package.** It ranks last and settles nothing.
 
 ## Consequences
 
-- The reader refuses text that `yaml` reads. A user who meets this has to correct the text, and the upgrade ledger lists each such form.
-- A report that the kit and `yaml` differ is settled by a production number, and the test that follows cites it.
+- The reader refuses some malformed text that `yaml` reads. The upgrade ledger lists the forms the kit read before and refuses now.
+- A report that the kit and `yaml` differ is settled by the specification's productions.
 - Comparing with `yaml` in bulk leaves differences to read by hand.
 
 [^owner-ruling]: conversation with the repository owner, 2026-12-29: the order of the three authorities.
