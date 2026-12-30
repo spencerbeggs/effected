@@ -103,8 +103,8 @@
 		"absent": {
 			"rolldown": ["effected.yaml.Yaml.stringify", "effected.yaml.YamlFormat.modify", "colon-spacing"]
 		},
-		"rolldown": 93000,
-		"esbuild": 110000
+		"rolldown": 94500,
+		"esbuild": 110500
 	},
 	{
 		"package": "@effected/yaml",
@@ -115,8 +115,8 @@
 			"rolldown": ["effected.yaml.Yaml.stringify", "colon-spacing"],
 			"esbuild": ["effected.yaml.Yaml.stringify", "colon-spacing"]
 		},
-		"rolldown": 93000,
-		"esbuild": 94000
+		"rolldown": 94500,
+		"esbuild": 95000
 	},
 	{
 		"package": "@effected/glob",

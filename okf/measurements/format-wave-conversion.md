@@ -21,10 +21,10 @@ sources:
     resource: ../../plugin/skills/upgrade/references/ledger
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T14:19:12Z
+  at: 2026-12-30T14:26:29Z
 x-okfit-integrity:
   generated:
-    body: c7625b82a87ae761
+    body: dbe856bbfa643ed8
 ---
 
 # Converting toml and yaml cut a one-member bundle by about a seventh under rolldown, and the fixes made beside it filled 125 upgrade-ledger entries
@@ -205,6 +205,8 @@ A review of the whole branch followed. Its fixes are ledger entries `0205` to `0
 - `refactor(yaml): remove engine code that nothing calls` and `refactor(yaml): map the stringify options onto the engine in one place`.
 - `fix(pnpm): refuse a workspace file over text that does not read` and `docs(yaml): say which line end is written on a tie`.
 - `test(yaml): fail the range growth checks where each refused edit costs a format`: two of the three checks passed on the slow code, because at most 128 edits are tried and the cost past that is linear. They grow by the number of entries below that bound now.
+
+Reading a value with `yaml` costs 93,635 bytes under rolldown after this wave, from 92,815. Most of it is the lookup of a key by its name, which every node now holds, and the check of a tagged scalar. The four budgets of `yaml` went up for it, to 94,500 and 110,500 for the root and 94,500 and 95,000 for `./Yaml` (`fix(yaml): raise the bundle budgets for the key lookup and the tag check`).
 
 ## What it rules in or out
 
