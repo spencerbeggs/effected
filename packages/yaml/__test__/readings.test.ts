@@ -556,6 +556,19 @@ describe("a tab behind an indicator", () => {
 	});
 });
 
+describe("an entry whose question mark has no key behind it", () => {
+	it("keeps its value apart from the entry above", () => {
+		reads([
+			["? x\n?\n: 1\n", { x: null, "": 1 }],
+			["? x\n?\n  # c\n: 1\n", { x: null, "": 1 }],
+			["x: 1\n?\n: 2\n", { x: 1, "": 2 }],
+			["? x\n?\n:\n", { x: null, "": null }],
+			["- ? x\n  ?\n  : [1]\n", [{ x: null, "": [1] }]],
+			["?\n: - a\n", { "": ["a"] }],
+		]);
+	});
+});
+
 describe("an entry with an empty key", () => {
 	it("may follow a value that is a list or a mapping", () => {
 		reads([

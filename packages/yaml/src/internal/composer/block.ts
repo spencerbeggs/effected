@@ -388,9 +388,9 @@ export function flattenBlockMapChildren(
 				validateNoTabBeforeCollection(child, children, i, state);
 				validateOneValueSepOnLine(items, child, state);
 				// Flush pending tag/anchor as empty scalar before value-sep.
+				flushEmptyExplicitKey();
 				if (properties.waiting) pushNode(makeEmptyScalar(properties.take(), child.offset, state));
 				items.push({ kind: "value-sep", offset: child.offset });
-				emptyExplicitKeyOffset = -1;
 				afterValueSep = true;
 				lastValueSepOffset = child.offset;
 			}
