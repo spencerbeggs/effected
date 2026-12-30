@@ -322,12 +322,13 @@ function withSourceBom(text: string, formatted: string): string {
 }
 
 /**
- * Write the edited document with the line ends of its source, since the
- * stringifier writes `\n` only: CRLF when most breaks of the source are, and
- * `\n` otherwise. A bare `\r` is read as a break and never written.
+ * Writes a text with the line ends of `source`, since the stringifier writes
+ * `\n` only: CRLF when most breaks of the source are, and `\n` otherwise. A
+ * bare `\r` is read as a break and never written. Looking at the source costs
+ * its length, so take the function once for many texts.
  */
-function withSourceLineEnds(text: string, written: string): string {
-	return LineEnding.detect(text) === "\r\n" ? LineEnding.apply(written, "\r\n") : written;
+function lineEndsOf(source: string): (written: string) => string {
+	return LineEnding.detect(source) === "\r\n" ? (written) => LineEnding.apply(written, "\r\n") : (written) => written;
 }
 
 /** The mappings to sort: all of them, unless given. */
@@ -964,12 +965,13 @@ export function format(text: string, range?: RangeLike, options?: FormatOptions)
 	}
 	// Every other line keeps its end, so the range is formatted in a text of one kind of line break.
 	const twin = lfTwin(text);
+	const withLineEnds = lineEndsOf(text);
 	return formatSpan(twin.text, twin.spanIn(within.offset, within.offset + within.length), options).map((edit) => {
 		const offset = twin.offsetIn(edit.offset);
 		return YamlEdit.YamlEdit.make({
 			offset,
 			length: twin.offsetIn(edit.offset + edit.length) - offset,
-			content: withSourceLineEnds(text, edit.content),
+			content: withLineEnds(edit.content),
 		});
 	});
 }
@@ -1228,7 +1230,7 @@ export function modifyResult(
 		return fail(error.diagnostics);
 	}
 	return Result.succeed(
-		computeEdits(text, withSourceLineEnds(text, withSourceBom(text, formatted))).map((e) => YamlEdit.YamlEdit.make(e)),
+		computeEdits(text, lineEndsOf(text)(withSourceBom(text, formatted))).map((e) => YamlEdit.YamlEdit.make(e)),
 	);
 }
 
