@@ -46,6 +46,8 @@ import type { YamlNode } from "./internal/node.js";
 import { YamlAlias, YamlMap, YamlScalar } from "./internal/node.js";
 import { builtinOptionsSchemas, builtinRules } from "./internal/rules/catalog.js";
 import { endsWithLineBreak } from "./internal/rules/util.js";
+import type { SettledEdits } from "./internal/settle-edits.js";
+import { settleEdits } from "./internal/settle-edits.js";
 import { fromRawDocument } from "./internal/yamlDocument.js";
 import { YamlParseError } from "./internal/yamlError.js";
 import { tokensOf } from "./internal/yamlToken.js";
@@ -556,13 +558,6 @@ export interface FixReport {
 // ── Fix guard ───────────────────────────────────────────────────────────────
 
 /**
- * The most trial compositions one `fixReportResult` call spends deciding which fixes to
- * keep. It bounds the work on input built to make every fix change the
- * value: past it, the fixes not yet checked are withheld as `"unverified"`.
- */
-const MAX_FIX_TRIALS = 128;
-
-/**
  * A node as the composer read it, without positions, comments or source
  * style: kind, anchor, tag and content. A scalar keeps its type beside its
  * text, so `1` and `"1"`, and `0` and `-0`, stay apart.
@@ -607,61 +602,10 @@ const compositionOf = (text: string): string => {
 	]);
 };
 
-/**
- * Decide which of `edits` (non-overlapping, in offset order, positioned
- * against `text`) to keep so the result composes as `text` does. One trial
- * applies every edit; when that changes the composition the set is halved
- * and each half tried on top of what is already kept, down to the single
- * edits that change it. Every trial applies a subset to the ORIGINAL text,
- * so no position is ever re-derived, and the kept set is always one a trial
- * verified.
- *
- * Trials are at most `min(2n - 1, MAX_FIX_TRIALS)` for `n` edits, and about
- * `1 + 2 * d * log2(n)` when `d` of them change the value.
- *
- * `@effected/markdown-lint` holds a copy of this search
- * (`src/internal/content.ts`), because its root may not reach this package.
- * `__test__/settle-fixes-copies.test.ts` at the workspace root holds the two
- * to one behaviour: change both.
- */
-const settleFixes = (
-	text: string,
-	edits: ReadonlyArray<YamlEdit.YamlEdit>,
-): {
-	readonly kept: ReadonlyArray<YamlEdit.YamlEdit>;
-	readonly verdicts: ReadonlyArray<WithheldReason | "applied">;
-} => {
-	const verdicts: Array<WithheldReason | "applied"> = edits.map(() => "unverified");
+/** Decide which of `edits` to keep so the result composes as `text` does. */
+const settleFixes = (text: string, edits: ReadonlyArray<YamlEdit.YamlEdit>): SettledEdits<YamlEdit.YamlEdit> => {
 	const original = compositionOf(text);
-	const kept: Array<YamlEdit.YamlEdit> = [];
-	let trials = 0;
-	// Answers whether the whole block was kept. `knownUnsafe` skips the trial
-	// for a block already known to change the composition on top of `kept`.
-	const settle = (from: number, to: number, knownUnsafe: boolean): boolean => {
-		if (!knownUnsafe) {
-			if (trials >= MAX_FIX_TRIALS) return false;
-			trials++;
-			const block = edits.slice(from, to);
-			if (compositionOf(YamlEdit.applyAll(text, [...kept, ...block])) === original) {
-				for (let index = from; index < to; index++) {
-					kept.push(edits[index] as YamlEdit.YamlEdit);
-					verdicts[index] = "applied";
-				}
-				return true;
-			}
-		}
-		if (to - from === 1) {
-			verdicts[from] = "value-change";
-			return false;
-		}
-		const middle = (from + to) >>> 1;
-		// With the left half kept whole, `kept` plus the right half is the very
-		// set that just failed, so the right half needs no trial of its own.
-		settle(middle, to, settle(from, middle, false));
-		return false;
-	};
-	settle(0, edits.length, false);
-	return { kept, verdicts };
+	return settleEdits(edits, (tried) => compositionOf(YamlEdit.applyAll(text, tried)) === original);
 };
 
 // ── Operations ──────────────────────────────────────────────────────────────────

@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlLint.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:56:52Z
+  at: 2026-12-30T10:21:54Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:11.119Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
-    body: edb1ec46b258767e
+    body: ce216015965d2031
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -310,8 +310,9 @@ an anchor, and a tag's name never reaches the value. A fixed text that no
 longer parses always differs.
 
 **When the fixes together change the composition, only the fixes
-responsible are withheld.** `settleFixes` tries the whole set first. If
-that fails it halves the set and tries each half on top of what it has
+responsible are withheld.** `settleEdits`
+(`src/internal/settle-edits.ts`, which a format of a range uses too) tries
+the whole set first. If that fails it halves the set and tries each half on top of what it has
 already kept, down to single fixes. Every trial applies a subset of the
 original edits to the *original* text through `YamlEdit.applyAll`, so no
 offset is ever re-derived against edited text, and the set it keeps is
@@ -323,7 +324,7 @@ the set that just failed.
 input once more and then spends at most `min(2n - 1, 128)` trials, each one
 composition of the whole text: one trial when no fix changes the value,
 about `1 + 2 * d * log2(n)` when `d` fixes do. No fix means no extra
-composition at all. The cap (`MAX_FIX_TRIALS`) is what keeps a text built
+composition at all. The cap (`MAX_TRIALS`) is what keeps a text built
 so that every fix changes the value linear rather than quadratic; past it
 the fixes not yet tried are withheld unverified. Kept fixes are still
 verified, so the guarantee does not depend on the budget.

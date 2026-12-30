@@ -89,6 +89,7 @@ import { YamlMap, YamlPair, YamlScalar, YamlSeq } from "./internal/node.js";
 import { describeUnrepresentable, isPlainObject, isValidDate } from "./internal/object-form.js";
 import type { RawYamlDocument } from "./internal/raw-document.js";
 import { requoteScalarText } from "./internal/requote.js";
+import { settleEdits } from "./internal/settle-edits.js";
 import {
 	dateQuoteStyle,
 	renderDoubleQuoted,
@@ -856,7 +857,8 @@ function tryRegionalScalarEdit(
  * literal `%TAG` inside a scalar is content and formats normally.
  *
  * @param text - The YAML source to format.
- * @param range - Optional sub-range; only edits fully within it are returned.
+ * @param range - Optional sub-range; only edits fully within it are returned, and of those only the ones that leave
+ *   the text reading as it does.
  * @param options - Optional {@link YamlFormat.FormatOptions}.
  * @returns The edits that bring `text` to canonical shape; apply them with
  *   `YamlEdit.applyAll`. Empty when the input cannot be formatted faithfully.
@@ -866,6 +868,10 @@ function tryRegionalScalarEdit(
  * `options?.range` when both are given; either accepts a plain
  * `{ offset, length }` object as well as a {@link YamlEdit.Range} instance, so
  * callers do not need `YamlEdit.Range.make(...)` for the common case.
+ *
+ * An edit within the range is left out where the text would read as another
+ * value, or lose a comment, without an edit outside of it: a line that is
+ * indented anew while the line above it is not.
  *
  * Formatting preserves an existing scalar's own quote style by default —
  * `quoteStyle` governs only quotes the stringifier introduces. The opt-in
@@ -887,16 +893,18 @@ export function format(text: string, range?: RangeLike, options?: FormatOptions)
 	const formatted = formatDocument(text, options);
 	if (formatted === undefined) return [];
 
-	let edits = computeEdits(text, withSourceBom(text, formatted));
-
+	const edits = computeEdits(text, withSourceBom(text, formatted)).map((edit) => YamlEdit.YamlEdit.make(edit));
 	const effectiveRange = resolveRange(range, options?.range);
-	if (effectiveRange !== undefined) {
-		const rangeStart = effectiveRange.offset;
-		const rangeEnd = effectiveRange.offset + effectiveRange.length;
-		edits = edits.filter((e) => e.offset >= rangeStart && e.offset + e.length <= rangeEnd);
-	}
+	if (effectiveRange === undefined) return edits;
+	const { offset: start, length } = effectiveRange;
+	const inRange = edits.filter((edit) => edit.offset >= start && edit.offset + edit.length <= start + length);
+	if (inRange.length === edits.length || inRange.length === 0) return inRange;
 
-	return edits.map((e) => YamlEdit.YamlEdit.make(e));
+	// The edits belong to one text, and a part of them can write another one: a line indented without the line below it,
+	// or a comment taken from its place and not written at the new one. Such a text is formatted to something else.
+	const keeps = (tried: ReadonlyArray<YamlEdit.YamlEdit>): boolean =>
+		formatDocument(YamlEdit.applyAll(text, tried), options) === formatted;
+	return settleEdits(inRange, keeps).kept;
 }
 
 /**
@@ -911,7 +919,8 @@ export function format(text: string, range?: RangeLike, options?: FormatOptions)
  * document re-emitted without the directive its tags depend on.
  *
  * @param text - The YAML source to format.
- * @param range - Optional sub-range; only edits fully within it are applied.
+ * @param range - Optional sub-range; only edits fully within it are applied, and of those only the ones that leave
+ *   the text reading as it does.
  * @param options - Optional {@link YamlFormat.FormatOptions}.
  * @returns The formatted text, or `text` unchanged when it cannot be
  *   formatted faithfully.

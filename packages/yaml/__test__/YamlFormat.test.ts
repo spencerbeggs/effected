@@ -160,6 +160,29 @@ describe("YamlFormat", () => {
 			assert.deepStrictEqual(restricted, []);
 		});
 
+		it("leaves out an edit that changes the text without one outside the range", () => {
+			const text = "a:\n    - 1\n    - 2\nb:   1\n";
+			for (let offset = 0; offset <= text.length; offset++) {
+				for (let length = 0; offset + length <= text.length; length++) {
+					const written = YamlFormat.formatToString(text, { offset, length });
+					assert.deepStrictEqual(Result.getOrThrow(Yaml.parseResult(written)), { a: [1, 2], b: 1 }, written);
+				}
+			}
+			// The edit of the last line needs no other one.
+			assert.strictEqual(YamlFormat.formatToString(text, { offset: 18, length: 7 }), "a:\n    - 1\n    - 2\nb: 1\n");
+		});
+
+		it("leaves out an edit that would lose a comment", () => {
+			for (const text of ["[  # c\n a\n]\n", "x\n  #  c\n...\n", "\n# c\n- 'q'"]) {
+				for (let offset = 0; offset <= text.length; offset++) {
+					for (let length = 0; offset + length <= text.length; length++) {
+						const written = YamlFormat.formatToString(text, { offset, length });
+						assert.strictEqual((written.match(/#/g) ?? []).length, 1, written);
+					}
+				}
+			}
+		});
+
 		it("accepts a plain range object identically to a YamlEdit.Range instance", () => {
 			const text = "a:\n    b: 1\n";
 			const plain = YamlFormat.format(text, { offset: 0, length: 0 });

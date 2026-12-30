@@ -3,6 +3,7 @@
 ## 2026-12-30
 
 * Updated @effected/yaml comment model
+* Updated @effected/yaml lint system
 
 ## 2026-12-29
 

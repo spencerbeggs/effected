@@ -4,8 +4,8 @@ import { Option, Result } from "effect";
 import { assert, describe, it } from "vitest";
 
 /**
- * One search decides which fixes a lint may apply, and it is written twice: `settleFixes` in
- * `packages/yaml/src/YamlLint.ts` and in `packages/markdown-lint/src/internal/content.ts`. One trial applies every fix;
+ * One search decides which fixes a lint may apply, and it is written twice: `settleEdits` in
+ * `packages/yaml/src/internal/settle-edits.ts` and `settleFixes` in `packages/markdown-lint/src/internal/content.ts`. One trial applies every fix;
  * when that damages the document the set is halved, down to the fixes responsible, within a budget of trials.
  * `markdown-lint`'s root may reach no format engine, so the two have no shared home that is not new public API.
  *

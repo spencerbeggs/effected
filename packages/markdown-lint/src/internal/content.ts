@@ -156,7 +156,7 @@ export type FixVerdict = "applied" | "content-change" | "unverified";
  * down to the single fixes that lose it. Every trial applies a subset to the original source, under markdownlint's
  * policy, and the kept set is always one a trial verified.
  *
- * `@effected/yaml` holds the other copy of this search (`src/YamlLint.ts`), which this package's root may not reach.
+ * `@effected/yaml` holds the other copy of this search (`src/internal/settle-edits.ts`), which this package's root may not reach.
  * `__test__/settle-fixes-copies.test.ts` at the workspace root holds the two to one behaviour: change both. @internal
  */
 export const settleFixes = (
