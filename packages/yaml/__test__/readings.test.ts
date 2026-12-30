@@ -415,6 +415,36 @@ describe("behind the end of a document", () => {
 	});
 });
 
+describe("the lines of a flow collection in a mapping", () => {
+	it("are deeper than the entry it stands in", () => {
+		for (const text of [
+			"? [a,\nb]\n",
+			"? {a: 1,\nb: 2}\n",
+			"- ? [a,\n  b]\n",
+			"? [k]\n: [x,\ny]\n",
+			"? [k]\n: 'x\ny'\n",
+			": [x,\ny]\n",
+			": 'x\ny'\n",
+			"[k]: [x,\ny]\n",
+			"[k]: 'x\ny'\n",
+			"- [k]: 'x\n  y'\n",
+			"a: &a 1\n*a : [x,\ny]\n",
+			"? a\n: - [x,\n  y]\n",
+		]) {
+			assert.isTrue(Result.isFailure(YamlDocument.parseResult(text)), JSON.stringify(text));
+		}
+		for (const text of [
+			"? [a,\n b]\n",
+			"[k]: [x,\n y]\n",
+			"- ? [a,\n   b\n  ]\n",
+			"- [k]: 'x\n   y'\n",
+			"a: 1\n? [b]\n: 'x\n y'\n",
+		]) {
+			assert.isTrue(Result.isSuccess(YamlDocument.parseResult(text)), JSON.stringify(text));
+		}
+	});
+});
+
 describe("the lines of a list entry", () => {
 	it("are deeper than its dash", () => {
 		refused([

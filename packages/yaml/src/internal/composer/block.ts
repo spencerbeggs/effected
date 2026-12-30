@@ -117,23 +117,13 @@ function composeBlockMapInner(
 ): YamlMap {
 	const children = blockMapCst.children ?? [];
 	const pairs: YamlPair[] = [];
-	validateOpeningLine(
-		externalFirstKey === undefined
-			? blockMapCst.offset
-			: openingOffset(state.text, externalFirstKey.offset, externalFirstKey),
-		state,
-	);
 
 	// Phase 1: parse children into a flat stream of semantic items.
-	// The key's "effective column" for indentation purposes is the leftmost
-	// non-whitespace column on the line containing the key — properties (tags,
-	// anchors) before the scalar can shift the actual scalar offset to a
-	// larger column, but the property column is what matters for validating
-	// continuation-line indentation.
-	const extKeyOffset =
-		externalFirstKey && "offset" in externalFirstKey ? (externalFirstKey as YamlScalar).offset : undefined;
-	const extKeyCol = extKeyOffset !== undefined ? lineIndentColumn(state.text, extKeyOffset) : undefined;
-	const items = flattenBlockMapChildren(children, state, extKeyCol, extKeyOffset);
+	const openingAt =
+		externalFirstKey === undefined ? undefined : openingOffset(state.text, externalFirstKey.offset, externalFirstKey);
+	const column = openingAt === undefined ? undefined : lineCol(state.text, openingAt).column;
+	validateOpeningLine(openingAt ?? blockMapCst.offset, state);
+	const items = flattenBlockMapChildren(children, state, column);
 
 	// If there's an external first key, prepend it
 	if (externalFirstKey) {
@@ -245,14 +235,15 @@ export function flattenBlockMapChildren(
 	children: readonly CstNode[],
 	state: ComposerState,
 	externalKeyColumn?: number,
-	externalKeyOffset?: number,
 ): SemanticItem[] {
 	const items: SemanticItem[] = [];
 	const properties = new PendingProperties(state);
 	let afterValueSep = false;
 	let lastValueSepOffset = -1;
-	let lastKeyColumn = externalKeyColumn ?? -1;
-	let lastKeyOffset = externalKeyOffset ?? -1;
+	// The column where the entry at hand opens: that of its key or of the first
+	// property on the key's line, of its `?`, or of a `:` that opens it. Every
+	// further line of the entry is deeper.
+	let entryColumn = externalKeyColumn ?? -1;
 	// When `?` explicit-key indicator is seen, the entry indent is the column
 	// of `?`, not of the key scalar. Track it so the next key uses the right
 	// column for indentation validation. Reset after the key is consumed.
@@ -308,16 +299,9 @@ export function flattenBlockMapChildren(
 		});
 	}
 
-	function pushNode(node: YamlNode, nodeOffset?: number) {
+	function pushNode(node: YamlNode) {
 		const explicit = !afterValueSep && pendingExplicitKeyCol >= 0;
-		// Track key column/offset when pushing in key position (before value-sep)
-		if (!afterValueSep && nodeOffset !== undefined && node instanceof YamlScalar) {
-			// If `?` explicit-key indicator preceded this scalar, the entry's
-			// indent is the `?` column. Otherwise the entry opens with the key,
-			// or with a property of the key on its line.
-			lastKeyColumn = pendingExplicitKeyCol >= 0 ? pendingExplicitKeyCol : openingColumn(state.text, nodeOffset, node);
-			lastKeyOffset = nodeOffset;
-		}
+		if (!afterValueSep && !explicit && node.length > 0) entryColumn = openingColumn(state.text, node.offset, node);
 		// The entry before it is complete, so this would be the next key, and a
 		// block mapping is a key only behind a `?`.
 		if (
@@ -409,6 +393,7 @@ export function flattenBlockMapChildren(
 				endEntryBeforeExplicitKey();
 				validateNoTabBeforeCollection(child, children, i, state);
 				pendingExplicitKeyCol = qCol;
+				entryColumn = qCol;
 				emptyExplicitKeyOffset = child.offset + child.length;
 				continue;
 			}
@@ -421,6 +406,9 @@ export function flattenBlockMapChildren(
 				items.push({ kind: "value-sep", offset: child.offset });
 				afterValueSep = true;
 				lastValueSepOffset = child.offset;
+				if (entryColumn < 0 || !hasNonWhitespaceBeforeOnLine(state.text, child.offset)) {
+					entryColumn = lineCol(state.text, child.offset).column;
+				}
 			}
 			if (child.source === "]" || child.source === "}") refuseStrayCloser(child, state);
 			// Check for sequence entry on same line as value-sep (5U3A: `key: - a`).
@@ -471,8 +459,8 @@ export function flattenBlockMapChildren(
 			// (different line from the `:` indicator) must be at a column
 			// strictly greater than the parent key's column. Per YAML 1.2 §8.1.2,
 			// properties before a block collection must be at indent n+1.
-			if (opensKeyOnLine(children, i, state, lastKeyColumn)) endEntryBeforeKey();
-			validatePropertyContinuationColumn(child, state, afterValueSep, lastValueSepOffset, lastKeyColumn);
+			if (opensKeyOnLine(children, i, state, entryColumn)) endEntryBeforeKey();
+			validatePropertyContinuationColumn(child, state, afterValueSep, lastValueSepOffset, entryColumn);
 			validatePropertyNotBeforeExplicitKey(child, children, i, state);
 			properties.add(child);
 			continue;
@@ -523,7 +511,7 @@ export function flattenBlockMapChildren(
 				if (explicitKeyCol >= 0) {
 					const { value: keyValue, nextIdx: keyNextIdx } = collectMultilineKey(children, i, state.text, explicitKeyCol);
 					const scalar = makePlainScalar(keyValue, child.offset, child.length, state, properties.take());
-					pushNode(scalar, child.offset);
+					pushNode(scalar);
 					i = keyNextIdx - 1;
 					continue;
 				}
@@ -535,38 +523,18 @@ export function flattenBlockMapChildren(
 				!hasValueSepAfterInList(children, i + 1)
 			) {
 				const isValuePosition = afterValueSep;
-				// In value position for implicit mappings (key and ":" on the same line),
-				// continuation lines must be indented more than the key column.
-				// For explicit mappings (? key\n: value), don't constrain.
-				const isImplicitMapping =
-					isValuePosition &&
-					lastKeyColumn >= 0 &&
-					lastKeyOffset >= 0 &&
-					lastValueSepOffset >= 0 &&
-					sameLine(state.text, lastKeyOffset, lastValueSepOffset);
-				// A `:` that opens its line (an explicit entry's, or an empty key's)
-				// sits at the mapping's own column, so it is the bound there.
-				const opensOnValueSep =
-					isValuePosition && lastValueSepOffset >= 0 && !hasNonWhitespaceBeforeOnLine(state.text, lastValueSepOffset);
-				const minContCol = isImplicitMapping
-					? lastKeyColumn + 1
-					: opensOnValueSep
-						? lineCol(state.text, lastValueSepOffset).column + 1
-						: pendingExplicitKeyCol >= 0
-							? pendingExplicitKeyCol + 1
-							: undefined;
 				const { value, nextIdx, partsCount, endOffset } = collectMultilinePlainScalar(
 					children,
 					i,
-					minContCol,
-					minContCol !== undefined ? state.text : undefined,
+					entryColumn + 1,
+					state.text,
 				);
 				// Span the whole folded scalar, not just the first fragment,
 				// so findAtOffset covers continuation lines and the
 				// sourceMultiline decoration pass sees the real extent.
 				const length = partsCount > 1 ? endOffset - child.offset : child.length;
 				const scalar = makePlainScalar(value, child.offset, length, state, properties.take());
-				pushNode(scalar, child.offset);
+				pushNode(scalar);
 				// After a truly MULTILINE plain scalar in value position (partsCount > 1
 				// means multiple source lines were merged), if collectMultilinePlainScalar
 				// stopped at a key at the SAME or deeper indent as the value, that's an
@@ -612,18 +580,11 @@ export function flattenBlockMapChildren(
 			const style = getScalarStyle(child);
 			const isValuePosition = afterValueSep;
 			const isQuoted = style === "single-quoted" || style === "double-quoted";
-			if (isQuoted && pendingExplicitKeyCol >= 0) {
-				validateQuotedScalarContinuationIndent(child, state, pendingExplicitKeyCol);
-			}
 			const scalar = makeScalar(child, state, properties.take());
-			pushNode(scalar, child.offset);
+			pushNode(scalar);
 
-			if (isValuePosition && isQuoted) {
-				checkTrailingContentOnSameLine(children, i + 1, child, state);
-				// QB6E: multi-line quoted scalar continuation must be indented past
-				// the parent key column.
-				validateQuotedScalarContinuationIndent(child, state, lastKeyColumn);
-			}
+			if (isValuePosition && isQuoted) checkTrailingContentOnSameLine(children, i + 1, child, state);
+			if (isQuoted) validateQuotedScalarContinuationIndent(child, state, entryColumn);
 			continue;
 		}
 		// An alias or a flow collection before a block-map is the first key of a
@@ -635,12 +596,12 @@ export function flattenBlockMapChildren(
 			const next = findNextContentInList(children, i + 1);
 			if (next?.node.type === "block-map" && !hasEntryIndicatorBetween(children, i + 1, next.idx)) {
 				const { map, key } = properties.takeForMapping();
-				pushNode(composeBlockMap(next.node, state, composeFlowNode(child, state, key, lastKeyColumn), map));
+				pushNode(composeBlockMap(next.node, state, composeFlowNode(child, state, key, entryColumn), map));
 				i = next.idx;
 				continue;
 			}
 			const isValue = afterValueSep;
-			pushNode(composeFlowNode(child, state, properties.take(), lastKeyColumn));
+			pushNode(composeFlowNode(child, state, properties.take(), entryColumn));
 			if (isValue && isFlow) checkTrailingContentOnSameLine(children, i + 1, child, state);
 			continue;
 		}
@@ -1255,10 +1216,7 @@ export function checkTrailingContentOnSameLine(
 	}
 }
 
-/**
- * QB6E: continuation lines of a multi-line quoted scalar in value position
- * must be indented past the parent key column.
- */
+/** QB6E: the further lines of a quoted scalar must be deeper than the block entry it stands in. */
 function validateQuotedScalarContinuationIndent(scalar: CstNode, state: ComposerState, parentKeyColumn: number): void {
 	if (parentKeyColumn < 0) return;
 	const text = state.text;
