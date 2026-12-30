@@ -1886,6 +1886,16 @@ function composeBlockSeqInner(cst: CstNode, state: ComposerState, meta?: NodeMet
 			});
 			continue;
 		}
+		// Only a `-` opens an entry, and an entry holds one node.
+		if (!sawEntry) {
+			state.errors.push({
+				code: "UnexpectedToken",
+				message: "Content after a sequence entry without a - indicator",
+				offset: child.offset,
+				length: child.length,
+			});
+			sawEntry = true;
+		}
 		if (child.type === "anchor") {
 			validatePropertyNotBeforeExplicitKey(child, children, ci, state);
 			setAnchor(pendingMeta, getAnchorName(child, state.text), child);

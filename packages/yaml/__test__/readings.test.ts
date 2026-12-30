@@ -313,3 +313,30 @@ describe("a line of tabs short of the column of a block scalar", () => {
 		]);
 	});
 });
+
+describe("content after an entry of a block sequence", () => {
+	it("is refused where no indicator opens an entry for it", () => {
+		refused([
+			"- - |\n  foo\n",
+			"- - |\n   foo\n  bar\n",
+			"- - 1\n  [2]\n",
+			"- - q\n - r\n",
+			"- - q\n  foo: 1\n",
+			"- 'q'\n  foo\n",
+			"- 'q' foo\n",
+			"- [q]\n  foo\n",
+			"- {a: 1}\n  b: 2\n",
+			"k:\n  - - 1\n    'x'\n",
+		]);
+	});
+
+	it("continues a plain scalar, and an indicator opens the next entry", () => {
+		reads([
+			["- 1\n  foo\n", ["1 foo"]],
+			["- - q\n  - r\n", [["q", "r"]]],
+			["- - q\n- r\n", [["q"], "r"]],
+			["- !!seq\n  - q\n- &x\n  a: 1\n", [["q"], { a: 1 }]],
+			["-\n  - |\n    foo\n-\n  b\n", [["foo\n"], "b"]],
+		]);
+	});
+});

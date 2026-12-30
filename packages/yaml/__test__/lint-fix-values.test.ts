@@ -99,7 +99,7 @@ describe("YamlLint.fixResult keeps the parsed value", () => {
 	});
 
 	it("hyphen-spacing keeps a multi-line collection's column and a folded hyphen", () => {
-		for (const text of ["-   a: 1\n    b: 2\n", "-   -\n    1\n", "b\n -  a\n"]) assertKeepsValue(text);
+		for (const text of ["-   a: 1\n    b: 2\n", "-   -\n     1\n", "b\n -  a\n"]) assertKeepsValue(text);
 	});
 
 	it("trailing-spaces keeps a blank line of a plain scalar between a bare CR and an LF", () => {
