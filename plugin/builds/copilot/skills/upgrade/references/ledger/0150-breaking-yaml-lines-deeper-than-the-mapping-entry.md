@@ -19,7 +19,8 @@ detect: ["(from|import\\()[[:space:]]*[\"']@effected/(yaml|config-file/yaml|mark
 exclude: ["*.md"]
 ---
 
-- A quoted string or a flow collection of several lines behind a `?`, behind the colon of an entry with a `?` or with an empty key, or behind a key that is a flow collection or an alias, fails with `InvalidIndentation` when a further line is not deeper than the entry. It was read. Behind any other key it was refused before.
+- A quoted string or a flow collection of several lines behind the colon of an entry with an empty key (`: [b,` and then `c]` at the same column), and a flow collection behind a `?`, fail with `InvalidIndentation` when a further line is not deeper than the entry. They were read. Behind any other key, behind the colon of an entry with a `?` and for a quoted string behind a `?` such a line was refused before.
+- An entry opens at the anchor or the tag of its key, one with an empty key too: `- &x : b` takes a line that is deeper than the `&`.
 - A line of only closing brackets may still stand at any column.
 - Every entry point of `@effected/yaml` that reads YAML is covered, `YamlFormat` and `YamlLint` too, and each kit package that reads through it: the YAML config and front matter codecs, `PnpmWorkspaceFile`, the lockfile readers, `ActionManifest`, the changeset files and the lint config.
 - The search finds the code that reads YAML. A file that is refused now holds the line at the position of the diagnostic: indent it deeper than the key, the `?` or the colon that opens its entry.
