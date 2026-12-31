@@ -44,14 +44,13 @@ const editsOf = (
 	return made.sort((a, b) => a.key - b.key).map(({ offset, length, content }) => ({ offset, length, content }));
 };
 
-/** The quadratic splice, or `"overlap"` where the edits, in the order given, overlap. */
+/** The quadratic splice, or the two offsets of the overlap where the edits, in the order given, overlap. */
 const oracle = (whole: string, edits: ReadonlyArray<Edit>): string => {
 	const sorted = [...edits].sort((a, b) => b.offset - a.offset);
-	const overlaps = sorted.some((upper, i) => {
-		const lower = sorted[i + 1];
-		return lower !== undefined && lower.offset + lower.length > upper.offset;
-	});
-	if (overlaps) return "overlap";
+	for (const [i, lower] of sorted.slice(1).entries()) {
+		const upper = sorted[i] as Edit;
+		if (lower.offset + lower.length > upper.offset) return `overlap ${lower.offset} ${upper.offset}`;
+	}
 	let result = whole;
 	for (const edit of sorted) {
 		result = result.slice(0, edit.offset) + edit.content + result.slice(edit.offset + edit.length);
@@ -62,8 +61,10 @@ const oracle = (whole: string, edits: ReadonlyArray<Edit>): string => {
 const applied = (whole: string, edits: ReadonlyArray<Edit>): string => {
 	try {
 		return SourceEdit.applyAll(whole, edits, "Test.applyAll");
-	} catch {
-		return "overlap";
+	} catch (error) {
+		// Only the overlap refusal reads as one: any other throw is compared as itself, and fails.
+		const found = /^Error: Test[.]applyAll received overlapping edits at offsets (\d+) and (\d+) /.exec(String(error));
+		return found === null ? String(error) : `overlap ${found[1]} ${found[2]}`;
 	}
 };
 

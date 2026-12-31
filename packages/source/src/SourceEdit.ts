@@ -10,8 +10,9 @@
 /**
  * Apply `edits` to `text`, producing a new string. Each edit replaces the `length` UTF-16 code units at `offset` with
  * `content`, where `offset` is one of `text`, whatever the other edits do. The input `edits` array is not mutated. Of
- * two edits at one offset, the one given last is written first. The cost grows with the length of the text and with
- * sorting the edits, not with their number times the length.
+ * two edits at one offset, the one given last is written first. An edit outside the text, and edits that overlap, are
+ * refused with a thrown `Error`. The cost grows with the length of the text and with sorting the edits, not with their
+ * number times the length.
  *
  * Each edit must lie inside the text: `offset` and `length` integers of zero or more, and `offset + length` no more
  * than `text.length`. An insertion at `text.length` lies inside it. An edit computed against another version of the
@@ -22,7 +23,7 @@
  *
  * @param text - The source text to edit.
  * @param edits - The edits to apply, in any order.
- * @param label - The name of the calling operation, for the overlap message.
+ * @param label - The name of the calling operation, which begins the message of either refusal.
  * @returns The edited text.
  *
  * @public

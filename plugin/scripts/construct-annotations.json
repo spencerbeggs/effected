@@ -1000,7 +1000,7 @@
 		"JsoncEdit.FormattingOptionsLike": "formatting options accepted at call sites, instance or plain literal, no class construction required",
 		"JsoncEdit.JsoncEdit": "non-mutating text edit, replace offset/length span with content",
 		"JsoncEdit.Range": "character offset and length span within a jsonc document, restrict formatting to a region",
-		"JsoncEdit.applyAll": "apply a list of text edits to jsonc text, overlapping edits refused",
+		"JsoncEdit.applyAll": "apply a list of text edits to jsonc text, refuses an edit outside the text (out of bounds) and overlapping edits",
 		"JsoncFingerprint": "canonical json serialization rfc 8785, sha-256 content hash, deduplicate or diff json documents",
 		"JsoncFingerprint.CanonicalizeErrorCode": "canonicalize-stage error code, rfc 8785 serialization failure mode",
 		"JsoncFingerprint.CanonicalizeOptions": "lenient fingerprint, accept bigint, omit undefined, honour date tojson, nan as null",
@@ -1879,8 +1879,8 @@
 		"TerminalText": "escape control and bidi characters in untrusted text, terminal-safe text, control character class, json escape",
 		"ByteOrderMark": "detect, strip or restore a UTF-8 byte order mark, BOM, U+FEFF, text or bytes",
 		"LineEnding": "detect a document's line ending, CRLF or LF, normalize or convert line breaks, EOL",
-		"SourceEdit": "apply offset, length, content text edits to a string in one pass, splice replacements, overlapping edits refused",
-		"SourceEdit.applyAll": "apply a list of text edits to a string, overlapping edits refused"
+		"SourceEdit": "apply offset, length, content text edits to a string in one pass, splice replacements, edits outside the text and overlapping edits refused",
+		"SourceEdit.applyAll": "apply a list of text edits to a string, refuses an edit outside the text (out of bounds) and overlapping edits"
 	},
 	"spdx": {
 		"License": "validate an spdx license identifier, catalog lookup, known and deprecated ids",
@@ -2039,7 +2039,7 @@
 		"TomlEdit.Range": "a character offset and length span within a toml document, restrict formatting",
 		"TomlEdit.Segment": "single toml path segment, string table key or numeric array index",
 		"TomlEdit.TomlEdit": "a non-mutating text edit over a toml document, replace a span",
-		"TomlEdit.applyAll": "apply a list of text edits to toml text, overlapping edits refused",
+		"TomlEdit.applyAll": "apply a list of text edits to toml text, refuses an edit outside the text (out of bounds) and overlapping edits",
 		"TomlFormat": "format toml text, edit it by path or insert a table, keeping comments",
 		"TomlFormat.InsertTableOptions": "where insertTable places a new toml table, after a named table, newline for the inserted lines",
 		"TomlFormat.Options": "options controlling toml format and modify newline normalization",
@@ -2279,7 +2279,7 @@
 		"YamlEdit": "text edits to yaml, their ranges and paths, apply edits",
 		"YamlEdit.Range": "character offset and length span within a yaml document, restrict formatting to a region",
 		"YamlEdit.YamlEdit": "non-mutating text edit, replace offset/length span with content",
-		"YamlEdit.applyAll": "apply a list of text edits to yaml text, overlapping edits refused",
+		"YamlEdit.applyAll": "apply a list of text edits to yaml text, refuses an edit outside the text (out of bounds) and overlapping edits",
 		"YamlFormat": "format yaml text or edit it by path, keeping comments and style",
 		"YamlFormat.FormatOptions": "options for formatting yaml, preserve comments, restrict to a range, requote scalars",
 		"YamlFormat.YamlModificationError": "handle failed structural yaml edit, path mismatch, multi-document stream, or directive-carrying document",
