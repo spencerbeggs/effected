@@ -38,6 +38,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 4fcfa16c4b563ddf
+  verified:
+    by: human:spencer
+    at: 2026-12-31T23:03:39Z
+    content: dae94730b47bacaf
+verified:
+  - by: human:spencer
+    at: 2026-12-31T23:03:39Z
 ---
 
 # Merge a package into another

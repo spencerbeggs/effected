@@ -33,13 +33,15 @@ x-okfit-integrity:
     body: 9bc5860869f49a02
   verified:
     by: human:spencer
-    at: 2026-12-30T16:14:21Z
-    content: 5b3a3b5f6505fcfc
+    at: 2026-12-31T23:03:31Z
+    content: 37bcc8c84333e510
 verified:
   - by: human:spencer
     at: 2026-12-29T05:17:41Z
   - by: human:spencer
     at: 2026-12-30T16:14:21Z
+  - by: human:spencer
+    at: 2026-12-31T23:03:31Z
 ---
 
 # @effected/yaml evaluated against core Yaml

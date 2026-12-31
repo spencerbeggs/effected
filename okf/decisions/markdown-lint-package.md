@@ -21,13 +21,15 @@ x-okfit-integrity:
     body: 959b1805078df691
   verified:
     by: human:spencer
-    at: 2026-11-24T06:19:30Z
-    content: da33d7359befdfd5
+    at: 2026-12-31T23:03:34Z
+    content: 143f3d552feb86ff
 verified:
   - by: human:spencer
     at: 2026-11-08T18:25:54Z
   - by: human:spencer
     at: 2026-11-24T06:19:30Z
+  - by: human:spencer
+    at: 2026-12-31T23:03:34Z
 ---
 
 # The markdownlint-compatible lint shape is its own pure package; @effected/markdown gains only the callback visitor

@@ -30,6 +30,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: ac476913bac8d5ba
+  verified:
+    by: human:spencer
+    at: 2026-12-31T23:03:42Z
+    content: ca28da0267ea10a3
+verified:
+  - by: human:spencer
+    at: 2026-12-31T23:03:42Z
 ---
 
 # Converting markdown cut a parse from 116,671 to 100,222 bytes under rolldown and made applyAll linear in the number of edits

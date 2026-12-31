@@ -18,6 +18,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 24c5bbc2b03e948d
+  verified:
+    by: human:spencer
+    at: 2026-12-31T23:03:47Z
+    content: f45eeb4ee69089dd
+verified:
+  - by: human:spencer
+    at: 2026-12-31T23:03:47Z
 ---
 
 # Peer-dependency discipline

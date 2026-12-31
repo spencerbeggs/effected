@@ -25,6 +25,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 994c88a4b6a23ff5
+  verified:
+    by: human:spencer
+    at: 2026-12-31T23:03:36Z
+    content: 1813c935f1b949ae
+verified:
+  - by: human:spencer
+    at: 2026-12-31T23:03:36Z
 ---
 
 # The markdown lint lives in @effected/markdown

@@ -29,13 +29,15 @@ x-okfit-integrity:
     body: a64d75357bcc3e56
   verified:
     by: human:spencer
-    at: 2026-12-29T18:44:07Z
-    content: 0a7573ed67db7619
+    at: 2026-12-31T23:03:28Z
+    content: b82079ec7d4a58b0
 verified:
   - by: human:spencer
     at: 2026-12-29T05:17:47Z
   - by: human:spencer
     at: 2026-12-29T18:44:07Z
+  - by: human:spencer
+    at: 2026-12-31T23:03:28Z
 ---
 
 # @effected/jsonc evaluated against core Jsonc

@@ -72,6 +72,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: adc50b69c4d202a5
+  verified:
+    by: human:spencer
+    at: 2026-12-31T23:03:44Z
+    content: 218e1fa4b6b46acc
+verified:
+  - by: human:spencer
+    at: 2026-12-31T23:03:44Z
 ---
 
 # `@effected/markdown`
