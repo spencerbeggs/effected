@@ -25,11 +25,13 @@ x-okfit-integrity:
     body: a94a3a361e69440b
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: cb791ffe70a63256
+    at: 2026-12-31T01:25:58Z
+    content: 29aa96d2ddcfd9dc
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-31T01:25:58Z
 ---
 
 # One GitHub Actions OIDC claims class, ActionsOidcClaims in @effected/github

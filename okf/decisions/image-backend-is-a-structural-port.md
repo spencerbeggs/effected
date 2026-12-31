@@ -14,13 +14,15 @@ verified:
     at: 2026-10-09T17:05:47Z
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-31T01:26:01Z
 x-okfit-integrity:
   generated:
     body: 1fd3323b25bcc131
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: 7250a74812082ee6
+    at: 2026-12-31T01:26:01Z
+    content: 092057562af8fa1e
 ---
 
 # The image cache backend is a structural port, not a store dependency

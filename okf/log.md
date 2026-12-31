@@ -18,6 +18,14 @@
 * Updated Raw S3 objects get their own boundary package, with a ListObjectsV2 reader that fails a wrong root
 * Updated package-json delegates SPDX license validity to @effected/spdx
 * Updated Section.Id keys render into markers exactly as constructed, with no normalization
+* Updated @effected/jsonl journal service
+* Updated @effected/jsonl read surfaces
+* Updated @effected/oidc is a thin package that owns the IdentityToken contract
+* Updated @effected/yaml comment model
+* Updated NodeStore.migrateOnce keeps a process-global registry of plain Promises
+* Updated One GitHub Actions OIDC claims class, ActionsOidcClaims in @effected/github
+* Updated Store is named for its primitive, not its backend
+* Updated The image cache backend is a structural port, not a store dependency
 
 ## 2026-12-30
 

@@ -18,13 +18,15 @@ verified:
     at: 2026-10-13T21:42:59Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-31T01:26:28Z
 x-okfit-integrity:
   generated:
     body: f2b09245f62626d5
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 17e84c5b77e8cf6f
+    at: 2026-12-31T01:26:28Z
+    content: f9e250d460aa97d1
 ---
 
 # `@effected/jsonl` read surfaces

@@ -19,13 +19,15 @@ verified:
     at: 2026-10-13T21:42:59Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-31T01:26:22Z
 x-okfit-integrity:
   generated:
     body: 95cd22fc4b3c3161
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 4088b6afac595ab8
+    at: 2026-12-31T01:26:22Z
+    content: 2861e122e9e43cdf
 ---
 
 # `@effected/jsonl` journal service

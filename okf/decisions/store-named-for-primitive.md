@@ -16,11 +16,13 @@ x-okfit-integrity:
     body: c641812392ef8497
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: 5e886d6d0e92bb01
+    at: 2026-12-31T01:26:09Z
+    content: 376bcbf9bf08be4c
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-31T01:26:09Z
 ---
 
 # Store is named for its primitive, not its backend

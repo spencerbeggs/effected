@@ -25,11 +25,13 @@ x-okfit-integrity:
     body: db72bf278dc1bfd6
   verified:
     by: human:spencer
-    at: 2026-10-29T00:43:21Z
-    content: e3094c2e74cd0b66
+    at: 2026-12-31T01:26:05Z
+    content: 2f4438eb367cb544
 verified:
   - by: human:spencer
     at: 2026-10-29T00:43:21Z
+  - by: human:spencer
+    at: 2026-12-31T01:26:05Z
 ---
 
 # NodeStore.migrateOnce keeps a process-global registry of plain Promises
