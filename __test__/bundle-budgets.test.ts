@@ -276,10 +276,11 @@ const builtManifest = (name: string): Readonly<Record<string, unknown>> =>
 /**
  * Each specifier `code` imports, by `from`, a bare `import` or `import()`. The `from` of an import is no member and is
  * not called, which tells it from the one in `Buffer.from("abc")`. An `import` statement or call never follows a quote,
- * a backtick, a dot or a name's character, which tells it from the string `"import"` and from `x.import()`.
+ * a backtick, a name's character or a member access's dot, which tells it from the string `"import"` and from
+ * `x.import()` and `x?.import()`. The last dot of a spread is no member access, so `...import()` is read.
  */
 const specifiersOf = (code: string): ReadonlyArray<string> =>
-	[...code.matchAll(/(?:(?<![\w$.])from|(?<![\w$."'`])import\s*\(?)\s*["'`]([^"'`]+)["'`]/g)].map(
+	[...code.matchAll(/(?:(?<![\w$.])from|(?<![\w$"'`]|(?<!\.\.)\.)import\s*\(?)\s*["'`]([^"'`]+)["'`]/g)].map(
 		([, from]) => from as string,
 	);
 
@@ -349,6 +350,16 @@ describe("the control over a bundle's imports", () => {
 			"effect/A",
 			"effect/B",
 		]);
+	});
+
+	it("reads a dynamic import directly after a spread, and none in a member named import", () => {
+		assert.deepStrictEqual(specifiersOf('const a={...await import("effect/A")};const b={...import("effect/B")};'), [
+			"effect/A",
+			"effect/B",
+		]);
+		for (const code of ['x.import("effect/C");', 'x?.import("effect/D");', '({...x.import("effect/E")});']) {
+			assert.deepStrictEqual(specifiersOf(code), [], code);
+		}
 	});
 
 	it("accepts a bundle with no import from a package that declares no dependency", () => {
