@@ -48,7 +48,6 @@
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/markdown": "workspace:*",
-		"@effected/markdown-lint": "workspace:*",
 		"@effected/memfs": "workspace:*",
 		"@effected/npm": "workspace:*",
 		"@effected/testing": "workspace:*",
@@ -58,15 +57,11 @@
 	},
 	"peerDependencies": {
 		"@effected/markdown": "workspace:^",
-		"@effected/markdown-lint": "workspace:^",
 		"@effected/npm": "workspace:^",
 		"effect": "catalog:effected:peers"
 	},
 	"peerDependenciesMeta": {
 		"@effected/markdown": {
-			"optional": true
-		},
-		"@effected/markdown-lint": {
 			"optional": true
 		}
 	},

@@ -3,6 +3,7 @@ type: Decision
 title: The markdownlint-compatible lint shape is its own pure package; @effected/markdown gains only the callback visitor
 description: "A rule is defined once over kit trees in @effected/markdown-lint, a pure sibling of @effected/markdown that matches markdownlint's custom-rule contract structurally and imports no markdownlint; @effected/markdown adds only MarkdownVisitor.traverse."
 status: stable
+superseded_by: markdown-lint-in-markdown.md
 tags:
   - architecture
   - compat
@@ -14,10 +15,10 @@ sources:
     resource: https://github.com/DavidAnson/markdownlint/blob/v0.42.0/lib/markdownlint.d.mts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-24T04:25:23Z
+  at: 2026-12-31T21:16:22Z
 x-okfit-integrity:
   generated:
-    body: 247e0f6f000e7998
+    body: 959b1805078df691
   verified:
     by: human:spencer
     at: 2026-11-24T06:19:30Z
@@ -30,6 +31,9 @@ verified:
 ---
 
 # The markdownlint-compatible lint shape is its own pure package; @effected/markdown gains only the callback visitor
+
+> Superseded by [the markdown lint lives in `@effected/markdown`](markdown-lint-in-markdown.md): a subpath per module gives
+> the separation the package boundary gave. What this decision says of the adapter, the line numbers and a parse refusal stands.
 
 ## Context
 
@@ -97,7 +101,7 @@ markdownlint calls a rule synchronously[^issue-1030].
 
 - systems can delete its micromark rule copies and run one definition per
   rule under both of its hosts; the golden corpus in
-  `packages/markdown-lint/__test__/fixtures/changesets/` holds a port to
+  `packages/markdown/__test__/lint/fixtures/changesets/` holds a port to
   byte-identical output.
 - Where systems' two engines disagreed (CSH005), one definition has to pick
   one; the example port follows the markdownlint engine.

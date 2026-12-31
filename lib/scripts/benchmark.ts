@@ -32,7 +32,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const PACKAGES = ["glob", "lockfiles", "markdown", "markdown-lint", "shell", "walker"];
+const PACKAGES = ["glob", "lockfiles", "markdown", "shell", "walker"];
 /** A case at least this many times as slow as the release is reported. */
 const THRESHOLD = 1.25;
 const ROUNDS = 5;

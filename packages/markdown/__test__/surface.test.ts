@@ -1,13 +1,22 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as FrontmatterSource from "../src/FrontmatterSource.js";
+import * as InlineDirectives from "../src/InlineDirectives.js";
 import * as Index from "../src/index.js";
 import * as JsonFrontmatter from "../src/JsonFrontmatter.js";
+import * as LintConfig from "../src/LintConfig.js";
+import * as LintContext from "../src/LintContext.js";
+import * as LintDiagnostic from "../src/LintDiagnostic.js";
+import * as LintRule from "../src/LintRule.js";
+import * as LintRules from "../src/LintRules.js";
 import * as Markdown from "../src/Markdown.js";
 import * as MarkdownDiagnostic from "../src/MarkdownDiagnostic.js";
 import * as MarkdownDocument from "../src/MarkdownDocument.js";
 import * as MarkdownEdit from "../src/MarkdownEdit.js";
 import * as MarkdownFormat from "../src/MarkdownFormat.js";
 import * as MarkdownFrontmatter from "../src/MarkdownFrontmatter.js";
+import * as MarkdownLint from "../src/MarkdownLint.js";
+import * as MarkdownlintAdapter from "../src/MarkdownlintAdapter.js";
+import * as MarkdownlintConfigFile from "../src/MarkdownlintConfigFile.js";
 import * as MarkdownNode from "../src/MarkdownNode.js";
 import * as MarkdownOutline from "../src/MarkdownOutline.js";
 import * as MarkdownProse from "../src/MarkdownProse.js";
@@ -15,6 +24,7 @@ import * as MarkdownStringify from "../src/MarkdownStringify.js";
 import * as MarkdownTransform from "../src/MarkdownTransform.js";
 import * as MarkdownVisitor from "../src/MarkdownVisitor.js";
 import * as Mdast from "../src/Mdast.js";
+import * as PositionMapping from "../src/PositionMapping.js";
 import * as SchemaResolver from "../src/SchemaResolver.js";
 import * as TomlFrontmatter from "../src/TomlFrontmatter.js";
 import * as YamlFrontmatter from "../src/YamlFrontmatter.js";
@@ -25,6 +35,9 @@ const keys = (module: object): ReadonlyArray<string> => Object.keys(module).sort
 const CLASSES = {
 	"FrontmatterSource.Block": FrontmatterSource.Block,
 	"FrontmatterSource.Split": FrontmatterSource.Split,
+	"LintDiagnostic.LintDiagnostic": LintDiagnostic.LintDiagnostic,
+	"LintDiagnostic.LintFixInfo": LintDiagnostic.LintFixInfo,
+	"LintRule.LintRule": LintRule.LintRule,
 	"Markdown.ParseOptions": Markdown.ParseOptions,
 	"MarkdownDiagnostic.MarkdownDiagnostic": MarkdownDiagnostic.MarkdownDiagnostic,
 	"MarkdownDocument.MarkdownDocument": MarkdownDocument.MarkdownDocument,
@@ -98,6 +111,19 @@ const READINGS = {
 	"MarkdownProse.MarkdownProse": MarkdownProse.MarkdownProse,
 	"MarkdownProse.Paragraph": MarkdownProse.Paragraph,
 };
+
+/** The lint classes that hold their module's functions as statics: none is a schema, and none is constructed by a caller. */
+const LINT_HOLDERS = {
+	"InlineDirectives.InlineDirectives": InlineDirectives.InlineDirectives,
+	"LintConfig.LintConfig": LintConfig.LintConfig,
+	"MarkdownLint.MarkdownLint": MarkdownLint.MarkdownLint,
+	"MarkdownlintAdapter.MarkdownlintAdapter": MarkdownlintAdapter.MarkdownlintAdapter,
+	"PositionMapping.PositionMapping": PositionMapping.PositionMapping,
+};
+
+/** The statics each lint class declares of its own, sorted. */
+const own = (cls: object): ReadonlyArray<string> =>
+	Object.getOwnPropertyNames(cls).filter((name) => !["length", "name", "prototype"].includes(name));
 
 const identifiers = (
 	classes: Readonly<Record<string, { readonly identifier: string }>>,
@@ -263,34 +289,77 @@ describe("the module surfaces", () => {
 			"fromRegistry",
 		]);
 	});
+	it("each lint module exports what it declares, and LintContext declares types alone", () => {
+		assert.deepStrictEqual(keys(InlineDirectives), ["InlineDirectives"]);
+		assert.deepStrictEqual(keys(LintConfig), ["LintConfig"]);
+		assert.deepStrictEqual(keys(LintContext), []);
+		assert.deepStrictEqual(keys(LintDiagnostic), ["LintDiagnostic", "LintFixInfo"]);
+		assert.deepStrictEqual(keys(LintRule), ["LintRule"]);
+		assert.deepStrictEqual(keys(MarkdownLint), ["MarkdownLint"]);
+		assert.deepStrictEqual(keys(MarkdownlintAdapter), ["MarkdownlintAdapter"]);
+		assert.deepStrictEqual(keys(PositionMapping), ["PositionMapping"]);
+	});
+	it("LintRules exports each rule by name, the array of them and the rules not ported", () => {
+		assert.deepStrictEqual(keys(LintRules), [...LintRules.rules.map((rule) => rule.name), "rules", "uncovered"].sort());
+		assert.lengthOf(LintRules.rules, 53);
+	});
+	it("MarkdownlintConfigFile exports the reader and its error, and the index does not list it", () => {
+		assert.deepStrictEqual(keys(MarkdownlintConfigFile), ["MarkdownlintConfigError", "MarkdownlintConfigFile"]);
+		assert.notProperty(Index, "MarkdownlintConfigFile");
+		const { MarkdownlintConfigError } = MarkdownlintConfigFile;
+		assert.strictEqual(MarkdownlintConfigError.identifier, "MarkdownlintConfigError");
+		assert.strictEqual(MarkdownlintConfigError.fields._tag.schema.literal, "MarkdownlintConfigError");
+	});
+	it("the lint classes hold the functions they are called through", () => {
+		assert.deepStrictEqual(
+			Object.fromEntries(Object.entries(LINT_HOLDERS).map(([name, cls]) => [name, [...own(cls)].sort()])),
+			{
+				"InlineDirectives.InlineDirectives": ["resolve"],
+				"LintConfig.LintConfig": ["effective", "key", "merge"],
+				"MarkdownLint.MarkdownLint": ["applyFixes", "fixReport", "lint", "lintDocument", "lintEffect"],
+				"MarkdownlintAdapter.MarkdownlintAdapter": ["rule", "rules"],
+				"PositionMapping.PositionMapping": ["edit", "fromDocument", "of"],
+			},
+		);
+		assert.deepStrictEqual([...own(MarkdownlintConfigFile.MarkdownlintConfigFile)].sort(), ["read", "resolve"]);
+	});
 	it("each codec module exports its codec alone, and the index lists none of the three", () => {
 		assert.deepStrictEqual(keys(JsonFrontmatter), ["JsonFrontmatter"]);
 		assert.deepStrictEqual(keys(TomlFrontmatter), ["TomlFrontmatter"]);
 		assert.deepStrictEqual(keys(YamlFrontmatter), ["YamlFrontmatter"]);
 		for (const name of ["JsonFrontmatter", "TomlFrontmatter", "YamlFrontmatter"]) assert.notProperty(Index, name);
 	});
-	it("the index lists the fifteen modules and nothing else", () => {
+	it("the index lists the twenty-four modules and nothing else", () => {
 		assert.deepStrictEqual(keys(Index), [
 			"FrontmatterSource",
+			"InlineDirectives",
+			"LintConfig",
+			"LintContext",
+			"LintDiagnostic",
+			"LintRule",
+			"LintRules",
 			"Markdown",
 			"MarkdownDiagnostic",
 			"MarkdownDocument",
 			"MarkdownEdit",
 			"MarkdownFormat",
 			"MarkdownFrontmatter",
+			"MarkdownLint",
 			"MarkdownNode",
 			"MarkdownOutline",
 			"MarkdownProse",
 			"MarkdownStringify",
 			"MarkdownTransform",
 			"MarkdownVisitor",
+			"MarkdownlintAdapter",
 			"Mdast",
+			"PositionMapping",
 			"SchemaResolver",
 		]);
 	});
 	it("a class is the same one whichever way it is reached", () => {
 		const index: Readonly<Record<string, Readonly<Record<string, unknown>>>> = { ...Index };
-		for (const [name, cls] of Object.entries({ ...CLASSES, ...ERRORS, ...READINGS })) {
+		for (const [name, cls] of Object.entries({ ...CLASSES, ...ERRORS, ...READINGS, ...LINT_HOLDERS })) {
 			const [module = "", member = ""] = name.split(".");
 			assert.strictEqual(index[module]?.[member], cls, name);
 		}
@@ -303,13 +372,19 @@ describe("the module surfaces", () => {
 					: [],
 			),
 		);
-		assert.deepStrictEqual(exported.sort(), Object.keys({ ...CLASSES, ...ERRORS, ...READINGS }).sort());
+		assert.deepStrictEqual(
+			exported.sort(),
+			Object.keys({ ...CLASSES, ...ERRORS, ...READINGS, ...LINT_HOLDERS }).sort(),
+		);
 	});
 	it("each class keeps the identifier it decodes and reports under", () => {
 		// The identifiers are frozen: decode messages and generated schemas carry them.
 		assert.deepStrictEqual(identifiers(CLASSES), {
 			"FrontmatterSource.Block": "FrontmatterSourceBlock",
 			"FrontmatterSource.Split": "FrontmatterSourceSplit",
+			"LintDiagnostic.LintDiagnostic": "LintDiagnostic",
+			"LintDiagnostic.LintFixInfo": "LintFixInfo",
+			"LintRule.LintRule": "LintRule",
 			"Markdown.ParseOptions": "MarkdownParseOptions",
 			"MarkdownDiagnostic.MarkdownDiagnostic": "MarkdownDiagnostic",
 			"MarkdownDocument.MarkdownDocument": "MarkdownDocument",
@@ -387,9 +462,7 @@ describe("the module surfaces", () => {
 		assert.strictEqual(SchemaResolver.DeclarationByUrl.make({ url: "https://example.com/post.json" })._tag, "ByUrl");
 		assert.strictEqual(SchemaResolver.DeclarationInline.make({ document: {} })._tag, "Inline");
 	});
-	it("no class carries a static of its own: each one is an export of the module", () => {
-		const own = (cls: object): ReadonlyArray<string> =>
-			Object.getOwnPropertyNames(cls).filter((name) => !["length", "name", "prototype"].includes(name));
+	it("no class but a lint holder carries a static of its own: each one is an export of the module", () => {
 		for (const [name, cls] of Object.entries({ ...CLASSES, ...ERRORS, ...READINGS }))
 			assert.deepStrictEqual(own(cls), [], name);
 		// The control: a class that declares one shows it.

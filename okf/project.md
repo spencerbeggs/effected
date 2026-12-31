@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T23:40:08Z
+  at: 2026-12-31T21:16:22Z
 x-okfit-integrity:
   generated:
-    body: abe2b2d016e4d203
+    body: 0dc3f729c55b73c3
 ---
 
 # effected
@@ -55,8 +55,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `cli-kit` | invention; the CLI presentation boundary over `effect/cli`: audience, theme and messages, the document IR and its renderers, links, failure reports, logging and prompts in a React-free root; interactive Ink screens and the live view behind `./ui` (`ink` and `react` optional peers) and their harness behind `./ui/testing` |
 | `mcp-kit` | invention; the MCP boundary (stdio wiring, tool-failure shaping, strict-input walkers) over `effect/ai`, plus `./testing` clients |
 | `lsp` | invention; LSP base-protocol framing (byte-counted `Content-Length` encode, an incremental decoder and a `Stream` transform) as pure functions, plus `LspProbe`, the packed-install boot proof for a Language Server bin, behind `./testing` |
-| `markdown` | invention; CommonMark + GFM as pure schemas |
-| `markdown-lint` | invention; a markdownlint-compatible `LintRule` defined once over `markdown` trees, run by `MarkdownLint`, a pure programmatic host, or by `MarkdownlintAdapter` as a markdownlint custom rule, with no markdownlint import; markdownlint's built-in rules ported on `./rules`, and a `./config` reader of markdownlint config files that requires `FileSystem` and `Path`; regular dependencies `markdown`, and `jsonc` and `yaml` for `./config` only |
+| `markdown` | invention; CommonMark + GFM as pure schemas, and a markdownlint-compatible lint over their trees: a `LintRule` run by `MarkdownLint`, a pure host, or by `MarkdownlintAdapter` as a markdownlint custom rule, with no markdownlint import, markdownlint's built-in rules in `LintRules`, and a `MarkdownlintConfigFile` reader that requires `FileSystem` and `Path` and takes `jsonc` and `yaml` as optional peers |
 | `shell` | invention; a tolerant shell-syntax lexer and segmenter (`ShellSyntax.parse`, `ShellCommand.fromSegment`) that reports which simple commands an untrusted command string would run, never failing and never evaluating; `effect` is its only peer and it has no dependency at all |
 | `commands` | part-port of `@savvy-web/silk-effects`' `ToolDiscovery` plus invention |
 | `templates` | port of `@savvy-web/silk-effects`' `ManagedSection` |
@@ -88,7 +87,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `mcp` | tool; invention; the `effected-mcp` stdio server with the `identity` tool and the `package_build`, `action_build`, `action_init`, `schema_build`, `schema_check` and `schema_validate` tools over `effect/ai`, `mcp-kit` and `engine` |
 | `engine` | tool; invention; the tool's shared logic that both front ends report through: `Identity.report`, and the `./schema` subpath (config loader, runner, report classes, version check, the two shipped ajv engines), and the `./build` subpath (`BuildRun`, `ActionRun` and their result classes), built on `kit`, `schemastore` and `bundler` |
 
-The roster is **58 packages**: 53 libraries, one companion (`pnpm-plugin-effected`) and the four packages of the `effected` tool (`plugin`, `cli`, `mcp`, `engine`), which are an application. `cli-kit`, `mcp-kit`, `kit`, `plugin`, `changesets`, `bundler`, `manifest`, `shell`, `s3`, `markdown-lint`, `pnpm`, `bun`, `facts`, `oauth` and `telemetry` are new npm names, not yet published. `cli`, `mcp` and `engine` published before as the old kit libraries, and their next release is the tool package under the same name. `pnpm-plugin-effected` is already published.
+The roster is **57 packages**: 52 libraries, one companion (`pnpm-plugin-effected`) and the four packages of the `effected` tool (`plugin`, `cli`, `mcp`, `engine`), which are an application. `cli-kit`, `mcp-kit`, `kit`, `plugin`, `changesets`, `bundler`, `manifest`, `shell`, `s3`, `pnpm`, `bun`, `facts`, `oauth` and `telemetry` are new npm names, not yet published. `cli`, `mcp` and `engine` published before as the old kit libraries, and their next release is the tool package under the same name. `pnpm-plugin-effected` is already published.
 
 ### Consumers
 

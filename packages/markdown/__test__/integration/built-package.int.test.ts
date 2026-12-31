@@ -112,7 +112,12 @@ const isParserModule = (path: string): boolean =>
 describe("the built package", () => {
 	it("the built manifest has one key per module, none of the retired entries, and closes internal", () => {
 		const exports = exportsOfBuild();
-		for (const key of ["./Markdown", "./MarkdownStringify", ...CODECS.map(([module]) => `./${module}`)]) {
+		for (const key of [
+			"./Markdown",
+			"./MarkdownStringify",
+			"./MarkdownlintConfigFile",
+			...CODECS.map(([module]) => `./${module}`),
+		]) {
 			assert.property(exports, key);
 		}
 		for (const key of ["./*", "./stringify", "./json", "./toml", "./yaml"]) assert.notProperty(exports, key);
@@ -149,6 +154,22 @@ describe("the built package", () => {
 		for (const [module, peer] of CODECS) {
 			assert.include(importIn(directory, `@effected/markdown/${module}`).failure, `'@effected/${peer}'`, module);
 		}
+		assert.notInclude(listed, "MarkdownlintConfigFile");
+		assert.match(
+			importIn(directory, "@effected/markdown/MarkdownlintConfigFile").failure ?? "",
+			/'@effected\/(?:jsonc|yaml)'/,
+		);
+	});
+
+	it("MarkdownlintConfigFile imports with the jsonc and yaml peers, and with neither alone", {
+		timeout: 60_000,
+	}, () => {
+		const specifier = "@effected/markdown/MarkdownlintConfigFile";
+		assert.include(importIn(consumer("config-jsonc", ["jsonc"]), specifier).failure, "'@effected/yaml'");
+		assert.include(importIn(consumer("config-yaml", ["yaml"]), specifier).failure, "'@effected/jsonc'");
+		assert.deepStrictEqual(importIn(consumer("config-both", ["jsonc", "yaml"]), specifier), {
+			names: "MarkdownlintConfigError,MarkdownlintConfigFile",
+		});
 	});
 
 	it("each codec module imports with its own peer alone, and with no other", { timeout: 60_000 }, () => {

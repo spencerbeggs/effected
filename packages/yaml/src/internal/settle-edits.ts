@@ -26,8 +26,8 @@ export interface SettledEdits<E> {
  * Trials are at most `min(2n - 1, MAX_TRIALS)` for `n` edits, and about
  * `1 + 2 * d * log2(n)` when `d` of them are refused.
  *
- * `@effected/markdown-lint` holds a copy of this search
- * (`src/internal/content.ts`), because its root may not reach this package.
+ * `@effected/markdown` holds a copy of this search
+ * (`src/internal/lint/content.ts`), because its root may not reach this package.
  * `__test__/settle-fixes-copies.test.ts` at the workspace root holds the two
  * to one behaviour: change both.
  */

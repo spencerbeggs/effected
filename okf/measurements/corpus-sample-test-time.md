@@ -21,19 +21,19 @@ sources:
     resource: GitHub Actions runs for PR 1419, the Silk and Slow Tests workflows on commits 2b20b0008, 0a4462447 and 886319109
     last_modified: 2026-11-25T00:00:00Z
   - id: choose-sample
-    resource: ../../packages/markdown-lint/__test__/helpers/choose-sample.ts
+    resource: ../../packages/markdown/__test__/lint/helpers/choose-sample.ts
   - id: corpus-sample
-    resource: ../../packages/markdown-lint/__test__/helpers/corpus-sample.ts
+    resource: ../../packages/markdown/__test__/lint/helpers/corpus-sample.ts
   - id: owner-design
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: 2026-11-24T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-25T20:25:49Z
+  at: 2026-12-31T21:16:22Z
 x-okfit-integrity:
   generated:
-    body: 3afa9b312a5a93e6
+    body: 10a1d8c53fcf12de
 ---
 
 # Sampling markdown-lint's corpus cut its local file time from 1,675 s to 160 s, short of the 240 s CI gate's proportion
@@ -56,7 +56,7 @@ The local before and after are one command, run from the repository root, with a
 CI=true EFFECTED_TEST_TIER=fast pnpm exec vitest run --project @effected/markdown-lint
 ```
 
-Coverage of the package's own source was read at both depths with the command in [the markdown-lint module](../modules/markdown-lint.md#testing), which narrows the report to `packages/markdown-lint/src/**`. The hostile tier was run twice with `pnpm test:hostile`.
+Coverage of the package's own source was read at both depths with the command in [the markdown module](../modules/markdown.md#lint-testing), which narrows the report to `packages/markdown-lint/src/**`. The hostile tier was run twice with `pnpm test:hostile`.
 
 ## Results
 
@@ -122,7 +122,7 @@ It rules in the depth axis of [the test tiers](../decisions/vitest-test-tiers.md
 
 [^pr-1414-run]: GitHub Actions, the Silk workflow's Run Tests step and the Slow Tests job on PR 1414, job 45512991811.
 [^local-runs]: Local runs on the branch that added the corpus sample, 2026-11-24; the commands are in Method.
-[^choose-sample]: `packages/markdown-lint/__test__/helpers/choose-sample.ts` — the header comment records the coverage at both depths and what the wider sample cost.
-[^corpus-sample]: `packages/markdown-lint/__test__/helpers/corpus-sample.ts` — the committed sample.
+[^choose-sample]: `packages/markdown/__test__/lint/helpers/choose-sample.ts` — the header comment records the coverage at both depths and what the wider sample cost.
+[^corpus-sample]: `packages/markdown/__test__/lint/helpers/corpus-sample.ts` — the committed sample.
 [^owner-design]: The design the repository owner approved on 2026-11-24: the 15-minute step budget, the 7-minute vitest budget, the 240 s gate and the one-point coverage rule above it.
 [^pr-1419-runs]: GitHub Actions, the Silk workflow's Run Tests step and the Slow Tests workflow's jobs on PR 1419, at commits `2b20b0008`, `0a4462447` and `886319109`.

@@ -2,19 +2,21 @@
 // runs: a file it parses fails no default rule, and a file it refuses fails
 // one. It is loaded from beside @changesets/get-release-plan, as that package
 // resolves it. Each input also runs through markdownlint, which
-// @effected/markdown-lint pins, so the two hosts agree.
+// @effected/markdown pins, so the two hosts agree.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
-import type { LintDiagnostic, MarkdownlintRule } from "@effected/markdown-lint";
-import { LintRule, MarkdownlintAdapter } from "@effected/markdown-lint";
+import type { LintDiagnostic } from "@effected/markdown/LintDiagnostic";
+import { LintRule } from "@effected/markdown/LintRule";
+import type { MarkdownlintRule } from "@effected/markdown/MarkdownlintAdapter";
+import { MarkdownlintAdapter } from "@effected/markdown/MarkdownlintAdapter";
 import { Option } from "effect";
 import { ChangesetLint } from "../src/ChangesetLint.js";
 import { frontMatterCorpus as corpus } from "./support/frontMatterCorpus.js";
 import { loadParse } from "./support/oracle.js";
 
-// The markdownlint @effected/markdown-lint pins for its own host test: this
+// The markdownlint @effected/markdown pins for its own host test: this
 // package takes no dependency on it.
 interface MarkdownlintFinding {
 	readonly lineNumber: number;
@@ -28,7 +30,7 @@ interface MarkdownlintApi {
 	}) => Promise<Record<string, ReadonlyArray<MarkdownlintFinding>>>;
 }
 const markdownlintSpecifier = new URL(
-	"../../markdown-lint/node_modules/markdownlint/lib/exports-promise.mjs",
+	"../../markdown/node_modules/markdownlint/lib/exports-promise.mjs",
 	import.meta.url,
 ).href;
 const markdownlint = (await import(markdownlintSpecifier)) as MarkdownlintApi;
@@ -49,7 +51,7 @@ const ids = (findings: ReadonlyArray<LintDiagnostic>) =>
 
 const golden: { readonly cases: ReadonlyArray<{ readonly id: number; readonly markdown: string }> } = JSON.parse(
 	readFileSync(
-		fileURLToPath(new URL("../../markdown-lint/__test__/fixtures/changesets/golden.json", import.meta.url)),
+		fileURLToPath(new URL("../../markdown/__test__/lint/fixtures/changesets/golden.json", import.meta.url)),
 		"utf8",
 	),
 );

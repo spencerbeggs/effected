@@ -5,9 +5,9 @@ import { assert, describe, it } from "vitest";
 
 /**
  * One search decides which fixes a lint may apply, and it is written twice: `settleEdits` in
- * `packages/yaml/src/internal/settle-edits.ts` and `settleFixes` in `packages/markdown-lint/src/internal/content.ts`. One trial applies every fix;
+ * `packages/yaml/src/internal/settle-edits.ts` and `settleFixes` in `packages/markdown/src/internal/lint/content.ts`. One trial applies every fix;
  * when that damages the document the set is halved, down to the fixes responsible, within a budget of trials.
- * `markdown-lint`'s root may reach no format engine, so the two have no shared home that is not new public API.
+ * `markdown`'s root may reach no format engine, so the two have no shared home that is not new public API.
  *
  * What the copies check a trial with is each package's own, so they are compared by what they do: one plan of fixes is
  * written out as YAML and as markdown, and the public fix report of each must reach the same verdicts. A plan longer
@@ -46,15 +46,19 @@ const { YamlEdit, YamlLint } = await load<{
 		readonly Diagnostic: Made<object>;
 	};
 }>("packages/yaml/src/index.ts");
-const { MarkdownEdit } = await load<{ readonly MarkdownEdit: { readonly MarkdownEdit: Made<Edit> } }>(
-	"packages/markdown/src/index.ts",
-);
-const { LintDiagnostic, MarkdownLint } = await load<{
-	readonly LintDiagnostic: Made<object>;
+const {
+	LintDiagnostic: { LintDiagnostic },
+	MarkdownEdit,
+	MarkdownLint: { MarkdownLint },
+} = await load<{
+	readonly LintDiagnostic: { readonly LintDiagnostic: Made<object> };
+	readonly MarkdownEdit: { readonly MarkdownEdit: Made<Edit> };
 	readonly MarkdownLint: {
-		readonly fixReport: (source: string, findings: ReadonlyArray<object>) => Report<object>;
+		readonly MarkdownLint: {
+			readonly fixReport: (source: string, findings: ReadonlyArray<object>) => Report<object>;
+		};
 	};
-}>("packages/markdown-lint/src/index.ts");
+}>("packages/markdown/src/index.ts");
 
 /**
  * A plan is one letter per line of the document. Each line is a list item, which both languages read, and carries the

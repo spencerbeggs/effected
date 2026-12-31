@@ -15,6 +15,9 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.markdown.MarkdownDocument.parse` | Info | sealed | `packages/markdown/src/MarkdownDocument.ts` |
 | `effected.markdown.MarkdownFormat.modify` | Info | sealed | `packages/markdown/src/MarkdownFormat.ts` |
 | `effected.markdown.MarkdownFormat.modifyToString` | Info | sealed | `packages/markdown/src/MarkdownFormat.ts` |
+| `effected.markdown.MarkdownLint.lint` | Info | sealed | `packages/markdown/src/MarkdownLint.ts` |
+| `effected.markdown.MarkdownlintConfigFile.read` | Info | sealed | `packages/markdown/src/MarkdownlintConfigFile.ts` |
+| `effected.markdown.MarkdownlintConfigFile.resolve` | Info | sealed | `packages/markdown/src/MarkdownlintConfigFile.ts` |
 | `effected.markdown.Mdast.fromMdast` | Info | sealed | `packages/markdown/src/Mdast.ts` |
 | `effected.markdown.TomlFrontmatter.decode` | Info | sealed | `packages/markdown/src/TomlFrontmatter.ts` |
 | `effected.markdown.TomlFrontmatter.encode` | Info | sealed | `packages/markdown/src/TomlFrontmatter.ts` |

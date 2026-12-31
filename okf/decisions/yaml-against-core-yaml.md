@@ -27,10 +27,10 @@ sources:
     resource: ../../packages/yaml/__test__/e2e/yaml-test-suite.e2e.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T13:14:03Z
+  at: 2026-12-31T21:16:22Z
 x-okfit-integrity:
   generated:
-    body: ffe71f8ea72b211d
+    body: 9bc5860869f49a02
   verified:
     by: human:spencer
     at: 2026-12-30T16:14:21Z
@@ -578,7 +578,7 @@ only. "Could core serve it?" is judged from each call site.
 | `workspaces` | `Yaml.parse`, `Yaml.parseResult`; one `YamlFormat.modifyToStringResult` | Yes. Its one edit removes a key from a scratch copy of pnpm's configuration, where comments do not matter |
 | `changesets` | `Yaml.parseResult`, `Yaml.stringifyResult` | Yes |
 | `github-actions` | `Yaml.parseResult`, on `action.yml` | Yes |
-| `markdown-lint` | `Yaml.parseResult`, on its configuration file | Yes |
+| `markdown`, its config reader | `Yaml.parseResult`, on its configuration file | Yes |
 | `app`, `xdg` | Nothing in their source; they declare it because `config-file` asks for it | Not applicable |
 
 "Yes" still means the changes of behaviour shown above: core would apply merge
@@ -780,7 +780,7 @@ workspace file without losing its comments and style, and `bundler` would lose
 the comments in a copied `action.yml`. `config-file` and `markdown` would lose
 the line and column in their errors. Consumers would lose the `Schema` functions,
 `bigint` integers, and any document with an explicit key or a custom tag.
-`changesets`, `github-actions`, `markdown-lint` and `workspaces` could move with
+`changesets`, `github-actions`, `markdown`'s config reader and `workspaces` could move with
 little work.
 
 **Keep the package and read values through core.** The kit could ask core first

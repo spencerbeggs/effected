@@ -56,7 +56,6 @@ catalogs:
     "@effected/lsp": ^0.17.2
     "@effected/manifest": ^0.3.2
     "@effected/markdown": ^0.46.2
-    "@effected/markdown-lint": ^0.6.2
     "@effected/mcp": ^0.22.2
     "@effected/mcp-kit": ^0.27.2
     "@effected/memfs": ^0.38.2
@@ -164,7 +163,6 @@ catalogs:
     "@effected/lsp": ^0.17.0
     "@effected/manifest": ^0.3.0
     "@effected/markdown": ^0.46.0
-    "@effected/markdown-lint": ^0.6.0
     "@effected/mcp": ^0.22.0
     "@effected/mcp-kit": ^0.27.0
     "@effected/memfs": ^0.38.0
@@ -272,7 +270,6 @@ catalogs:
     "@effected/lsp": 0.17.2
     "@effected/manifest": 0.3.2
     "@effected/markdown": 0.46.2
-    "@effected/markdown-lint": 0.6.2
     "@effected/mcp": 0.22.2
     "@effected/mcp-kit": 0.27.2
     "@effected/memfs": 0.38.2

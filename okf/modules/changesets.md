@@ -32,10 +32,10 @@ sources:
     title: "The bundler research report and the owner's rulings"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T17:28:05Z
+  at: 2026-12-31T21:16:22Z
 x-okfit-integrity:
   generated:
-    body: ccac93852cf8ee67
+    body: b76863b6f96012c7
 ---
 
 # @effected/changesets
@@ -54,7 +54,7 @@ It exists because `@savvy-web/tsdown-plugins` carries `@changesets/get-release-p
 
 The file parsers are pure, and reading a workspace's changesets requires core's `FileSystem` and `Path` in `R`, with the platform layer supplied at the edge. Its runtime dependencies are [`yaml`](yaml.md) for frontmatter, [`semver`](semver.md) for ranges and bumps, [`glob`](glob.md) for `ignore` patterns, [`pnpm`](pnpm.md) for `PnpmSettings` (release-manager detection), [`telemetry`](telemetry.md) for the guarded `CauseMessage.fromUnknown` read, and [`workspaces`](workspaces.md) for the packages and dependency edges a plan walks. Each edge follows the [peer discipline](../conventions/peer-dependency-discipline.md).
 
-The changeset front-matter lint rules ship from a separate `./lint` entry point, whose [`markdown`](markdown.md) and [`markdown-lint`](markdown-lint.md) edges are **optional peers**. They are peers because a consumer passes the package's `LintRule` instances to its own `MarkdownLint` or `MarkdownlintAdapter`, which is a shared-instance contract. They are optional because a consumer of the planner alone never installs them, and the root entry never imports either, the same layout [`config-file`](config-file.md) uses to keep its codec engines off its root.
+The changeset front-matter lint rules ship from a separate `./lint` entry point, whose [`markdown`](markdown.md) edge is an **optional peer**. It is a peer because a consumer passes the package's `LintRule` instances to its own `MarkdownLint` or `MarkdownlintAdapter`, which is a shared-instance contract. It is optional because a consumer of the planner alone never installs it, and the root entry never imports it, the same layout [`config-file`](config-file.md) uses to keep its codec engines off its root.
 
 `@changesets/get-release-plan`, `@changesets/assemble-release-plan`, `@changesets/apply-release-plan`, `@changesets/changelog-git` and `@changesets/types` are its **test oracles only**: devDependencies whose answers the tests compare against, never in a published manifest's `dependencies` or `peerDependencies`. A disagreement is a bug in this package until shown otherwise, and every deliberate difference is ruled in TSDoc and the package's `CLAUDE.md`.
 
@@ -113,7 +113,7 @@ The defaults are held to `@changesets/parse`. A file it parses fails none of the
 - a key is a package name when it is 1 to 214 characters, so a whitespace-only key is legal;
 - an array block is a mapping by its indices, so `- minor` releases a package named `0`, which `CF004` reports when the workspace's names are given.
 
-savvy-web's changeset rules, CSH001 to CSH005, are savvy-web's house style, and savvy-web owns them. The kit no longer provides them. [`markdown-lint`](markdown-lint.md) keeps their golden corpus and test-only copies as an engine-fidelity corpus: two independent reference engines prove one `LintRule` definition gives byte-identical output in `MarkdownLint` and `MarkdownlintAdapter`.
+savvy-web's changeset rules, CSH001 to CSH005, are savvy-web's house style, and savvy-web owns them. The kit no longer provides them. [`markdown`](markdown.md#lint-testing) keeps their golden corpus and test-only copies as an engine-fidelity corpus: two independent reference engines prove one `LintRule` definition gives byte-identical output in `MarkdownLint` and `MarkdownlintAdapter`.
 
 [^issue-1255]: Issue 1255, `changesets: lint rules, pre and snapshot modes, fixed and linked groups`.
 [^issue-1148]: Issue 1148, `changesets: an @effected/changesets package`.

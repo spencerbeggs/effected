@@ -39,7 +39,6 @@
 		"@effected/lsp": "workspace:*",
 		"@effected/manifest": "workspace:*",
 		"@effected/markdown": "workspace:*",
-		"@effected/markdown-lint": "workspace:*",
 		"@effected/mcp": "workspace:*",
 		"@effected/mcp-kit": "workspace:*",
 		"@effected/memfs": "workspace:*",

@@ -48,6 +48,15 @@
 * Updated Writing frontmatter re-serializes the whole block and can drop untracked data
 * Added Converting markdown cut a parse from 116,671 to 100,222 bytes under rolldown and made applyAll linear in the number of edits
 * Added MarkdownFormat edits can merge a block into its neighbour
+* Updated @effected/changesets
+* Updated @effected/jsonc evaluated against core Jsonc
+* Updated @effected/yaml evaluated against core Yaml
+* Updated Sampling markdown-lint's corpus cut its local file time from 1,675 s to 160 s, short of the 240 s CI gate's proportion
+* Updated The kit's markdown lint reads markdownlint's own configuration model, not markdownlint-cli2's
+* Added The markdown lint lives in @effected/markdown
+* Updated The markdownlint-compatible lint shape is its own pure package; @effected/markdown gains only the callback visitor
+* Updated effected
+* Updated workspace
 
 ## 2026-12-30
 

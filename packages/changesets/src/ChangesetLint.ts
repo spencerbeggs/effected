@@ -1,10 +1,7 @@
-import type {
-	LintContext,
-	LintDiagnostic,
-	LintRule as LintRuleType,
-	MarkdownLintOptions,
-} from "@effected/markdown-lint";
-import { LintRule, MarkdownLint } from "@effected/markdown-lint";
+import type * as LintContext from "@effected/markdown/LintContext";
+import type * as LintDiagnostic from "@effected/markdown/LintDiagnostic";
+import * as LintRule from "@effected/markdown/LintRule";
+import * as MarkdownLint from "@effected/markdown/MarkdownLint";
 import { nameProblem, readFrontMatter } from "./internal/frontMatter.js";
 
 const RELEASE_TYPES: ReadonlySet<unknown> = new Set(["major", "minor", "patch", "none"]);
@@ -25,12 +22,12 @@ const showValue = (value: unknown): string => {
 };
 
 /** The entries of a front matter `@changesets/parse` accepts; none when it refuses one, which `frontMatter` reports. */
-const entriesOf = (context: LintContext) => {
+const entriesOf = (context: LintContext.LintContext) => {
 	const read = readFrontMatter(context.source);
 	return read.ok ? read.entries : [];
 };
 
-const frontMatter = LintRule.make({
+const frontMatter = LintRule.LintRule.make({
 	names: ["changeset-front-matter", "CF001"],
 	description: "A changeset starts with a front matter block of YAML mapping package names to release types",
 	tags: [...TAGS],
@@ -40,7 +37,7 @@ const frontMatter = LintRule.make({
 	},
 });
 
-const packageName = LintRule.make({
+const packageName = LintRule.LintRule.make({
 	names: ["changeset-package-name", "CF002"],
 	description: "Every front matter key names a package",
 	tags: [...TAGS],
@@ -58,7 +55,7 @@ const packageName = LintRule.make({
 	},
 });
 
-const releaseType = LintRule.make({
+const releaseType = LintRule.LintRule.make({
 	names: ["changeset-release-type", "CF003"],
 	description: "Every front matter value is major, minor, patch or none",
 	tags: [...TAGS],
@@ -82,7 +79,7 @@ const releaseType = LintRule.make({
  *
  * @public
  */
-export interface ChangesetLintOptions extends MarkdownLintOptions {
+export interface ChangesetLintOptions extends MarkdownLint.MarkdownLintOptions {
 	/**
 	 * The workspace's package names. When given, the
 	 * {@link ChangesetLint.knownPackages} rule runs over them; without them,
@@ -90,12 +87,12 @@ export interface ChangesetLintOptions extends MarkdownLintOptions {
 	 */
 	readonly packages?: Iterable<string> | undefined;
 	/** Rules run after the defaults: a house style's own, for example. */
-	readonly rules?: ReadonlyArray<LintRuleType> | undefined;
+	readonly rules?: ReadonlyArray<LintRule.LintRule> | undefined;
 	/**
 	 * The default set to run, replacing {@link ChangesetLint.defaults}; pass
 	 * `[]` to run only `rules`.
 	 */
-	readonly defaults?: ReadonlyArray<LintRuleType> | undefined;
+	readonly defaults?: ReadonlyArray<LintRule.LintRule> | undefined;
 }
 
 /**
@@ -105,7 +102,7 @@ export interface ChangesetLintOptions extends MarkdownLintOptions {
  * package exists.
  *
  * @remarks
- * Each rule is an `@effected/markdown-lint` `LintRule`, so one definition
+ * Each rule is an `@effected/markdown` `LintRule`, so one definition
  * runs in `MarkdownLint` and, through `MarkdownlintAdapter`, in markdownlint
  * and markdownlint-cli2. A house style (section headings, summary layout)
  * is not here: pass its rules as `rules`, or beside these to
@@ -139,7 +136,7 @@ export interface ChangesetLintOptions extends MarkdownLintOptions {
  *
  * @example
  * ```ts
- * import { MarkdownlintAdapter } from "@effected/markdown-lint";
+ * import { MarkdownlintAdapter } from "@effected/markdown/MarkdownlintAdapter";
  * import { ChangesetLint } from "@effected/changesets/lint";
  *
  * // .markdownlint-cli2.mjs
@@ -150,14 +147,14 @@ export interface ChangesetLintOptions extends MarkdownLintOptions {
  */
 export class ChangesetLint {
 	/** `CF001`: a front matter block of YAML, a mapping when not empty, with `_` a mapping when present. */
-	static readonly frontMatter: LintRuleType = frontMatter;
+	static readonly frontMatter: LintRule.LintRule = frontMatter;
 	/** `CF002`: every key names a package. */
-	static readonly packageName: LintRuleType = packageName;
+	static readonly packageName: LintRule.LintRule = packageName;
 	/** `CF003`: every value is a release type. */
-	static readonly releaseType: LintRuleType = releaseType;
+	static readonly releaseType: LintRule.LintRule = releaseType;
 
 	/** The default rules, `CF001` to `CF003`, in that order. */
-	static readonly defaults: ReadonlyArray<LintRuleType> = [frontMatter, packageName, releaseType];
+	static readonly defaults: ReadonlyArray<LintRule.LintRule> = [frontMatter, packageName, releaseType];
 
 	/**
 	 * `CF004` `changeset-known-package`: every front matter key names one of
@@ -165,9 +162,9 @@ export class ChangesetLint {
 	 *
 	 * @param packages - The workspace's package names.
 	 */
-	static knownPackages(packages: Iterable<string>): LintRuleType {
+	static knownPackages(packages: Iterable<string>): LintRule.LintRule {
 		const known = new Set(packages);
-		return LintRule.make({
+		return LintRule.LintRule.make({
 			names: ["changeset-known-package", "CF004"],
 			description: "Every front matter key names a package of the workspace",
 			tags: [...TAGS],
@@ -196,9 +193,9 @@ export class ChangesetLint {
 	 * @param source - The changeset file's text.
 	 * @param options - The rules and the parse options.
 	 */
-	static lint(source: string, options?: ChangesetLintOptions): ReadonlyArray<LintDiagnostic> {
+	static lint(source: string, options?: ChangesetLintOptions): ReadonlyArray<LintDiagnostic.LintDiagnostic> {
 		const { packages, rules, defaults, ...parse } = options ?? {};
-		return MarkdownLint.lint(
+		return MarkdownLint.MarkdownLint.lint(
 			source,
 			[
 				...(defaults ?? ChangesetLint.defaults),

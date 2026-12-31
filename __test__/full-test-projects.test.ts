@@ -4,20 +4,20 @@ import { projectFlags, requestedProjects } from "../lib/scripts/full-test-projec
 
 /** Which packages a dispatched Deep Tests run of the full tier selects (#1415). */
 const packages: ReadonlyArray<PackageFacts> = [
-	{ name: "@effected/markdown-lint", hasDepthAwareTests: true },
+	{ name: "@effected/markdown", hasDepthAwareTests: true },
 	{ name: "@effected/glob", hasDepthAwareTests: true },
 	{ name: "@effected/xdg", hasDepthAwareTests: false },
 ];
 
 describe("requestedProjects", () => {
 	it("returns every depth-aware package for an empty request", () => {
-		assert.deepStrictEqual(requestedProjects(packages, []), ["@effected/glob", "@effected/markdown-lint"]);
+		assert.deepStrictEqual(requestedProjects(packages, []), ["@effected/glob", "@effected/markdown"]);
 	});
 
 	it("returns the named packages, sorted", () => {
-		assert.deepStrictEqual(requestedProjects(packages, ["@effected/markdown-lint", "@effected/glob"]), [
+		assert.deepStrictEqual(requestedProjects(packages, ["@effected/markdown", "@effected/glob"]), [
 			"@effected/glob",
-			"@effected/markdown-lint",
+			"@effected/markdown",
 		]);
 	});
 
@@ -31,8 +31,8 @@ describe("requestedProjects", () => {
 describe("projectFlags", () => {
 	it("prints one --project flag per name, and nothing for none", () => {
 		assert.strictEqual(
-			projectFlags(["@effected/glob", "@effected/markdown-lint"]),
-			"--project @effected/glob --project @effected/markdown-lint",
+			projectFlags(["@effected/glob", "@effected/markdown"]),
+			"--project @effected/glob --project @effected/markdown",
 		);
 		assert.strictEqual(projectFlags([]), "");
 	});
