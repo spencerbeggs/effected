@@ -104,7 +104,7 @@ export class MarkdownParseError extends Schema.TaggedError<MarkdownParseError>()
  * The dialect an options object resolves to. The PUBLIC default — `"gfm"`,
  * a product decision — is spelled exactly once, here. The engine's own
  * `parseBlocks` default is `"commonmark"` and means something different: the
- * base dialect the registries compose on top of. The facade always passes
+ * base dialect the registries compose on top of. Every public parse passes
  * this resolved value explicitly, so the two defaults never interact.
  */
 export const dialectOf = (options?: ParseOptions): Dialect => options?.dialect ?? "gfm";

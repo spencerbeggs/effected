@@ -7,8 +7,9 @@
 
 // The frontmatter $schema declaration contract and the registry-backed
 // resolver. Dependency-free by design: this module imports `effect` only —
-// the version grammar below is the X[.Y[.Z]] contract in ~30 lines, and `@effected/semver` was consciously declined as a peer so
-// a consumer who never resolves declarations never loads anything for it.
+// the version grammar below is the X[.Y[.Z]] contract in ~30 lines, and
+// `@effected/semver` was consciously declined as a peer so a consumer who
+// never resolves declarations never loads anything for it.
 //
 // Its own module (not `MarkdownFrontmatter.ts`) for the same tree-shaking reason the
 // codecs are free-standing: `MarkdownFrontmatter.ts` stays the lean composition seam,

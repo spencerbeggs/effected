@@ -342,11 +342,11 @@ let makeOutline: (parts: Parts) => MarkdownOutline;
  *
  * @example
  * ```ts
- * import { MarkdownDocument.MarkdownDocument, MarkdownOutline } from "@effected/markdown";
+ * import { MarkdownDocument, MarkdownOutline } from "@effected/markdown";
  * import { Equal, Result } from "effect";
  *
  * const outlineOf = (source: string) =>
- *   fromDocument(Result.getOrThrow(MarkdownDocument.parseResult(source)));
+ *   MarkdownOutline.fromDocument(Result.getOrThrow(MarkdownDocument.parseResult(source)));
  *
  * const before = outlineOf("# Deploy\n\n## Steps\n\n1. Build\n");
  * const after = outlineOf("# Deploy\n\n## Steps\n\n1. Build the image first\n");
@@ -410,11 +410,11 @@ export class MarkdownOutline {
 	 *
 	 * @example
 	 * ```ts
-	 * import { MarkdownDocument.MarkdownDocument, MarkdownEdit.MarkdownEdit, MarkdownOutline } from "@effected/markdown";
+	 * import { MarkdownDocument, MarkdownEdit, MarkdownOutline } from "@effected/markdown";
 	 * import { Result } from "effect";
 	 *
 	 * const source = "# Deploy\n\n## Trigger\n\nA tag.\n\n## End state\n\nLive.\n";
-	 * const outline = fromDocument(Result.getOrThrow(MarkdownDocument.parseResult(source)));
+	 * const outline = MarkdownOutline.fromDocument(Result.getOrThrow(MarkdownDocument.parseResult(source)));
 	 * const edit = outline.insertSectionResult({ heading: "Steps", depth: 2, at: { after: "trigger" } });
 	 * console.log(Result.getOrThrow(Result.map(edit, (found) => MarkdownEdit.applyAll(source, [found]))));
 	 * // => "# Deploy\n\n## Trigger\n\nA tag.\n\n## Steps\n\n## End state\n\nLive.\n"
