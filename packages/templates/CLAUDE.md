@@ -62,6 +62,7 @@ Each module is a namespace of plain exports, from the root index or from `@effec
 | `SectionDocument.ts` | `SectionParseError`, `makeParseErrorAt`, `SectionReconciliation`, `parse`/`parseResult`, the pure core |
 | `SectionOutcome.ts` | `SyncOutcome`, `CheckOutcome` (`Data.TaggedEnum`) |
 | `ManagedSection.ts` | the service, its layers, `SectionFileError` |
+| `internal/renderError.ts` | the declaration of `SectionRenderError`, which `SectionDialect` re-exports |
 | `internal/scan.ts` | the marker scanner, EOL detection/normalization |
 | `internal/reconcile.ts` | the spans/placeholder algorithm |
 | `internal/attributes.ts` | the marker attribute grammar, shared by renderer and scanner |

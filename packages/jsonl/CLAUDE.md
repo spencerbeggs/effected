@@ -73,7 +73,8 @@ and each error identifier and tag.
   so an envelope or a raw frame both match without being rebuilt. It is in
   `internal/slice.ts`.
 - **`JsonlError`** — the eight-tag error taxonomy (below) plus `JsonlError.DecodeError`. Several
-  modules raise them, so the module holds them all.
+  modules raise them, so the module holds them all. The classes that `internal/`
+  constructs are declared in `internal/jsonlError.ts` and re-exported by it.
 - **`JournalWatcher`** — the watch seam the engine requires in `R`:
   `watch(path)` succeeds only once the watch is **registered**, then streams
   untyped pokes (a possibly-bare name, never opened). Core's
