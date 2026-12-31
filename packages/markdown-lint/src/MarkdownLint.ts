@@ -354,8 +354,8 @@ export class MarkdownLint {
 	 * `"content-change"`. A fix that reaches outside `source` is withheld the
 	 * same way, without a trial. `n` fixes cost at most `min(2n - 1, 128)` trial
 	 * parses, one when nothing is lost; a fix not reached within that bound is
-	 * withheld as `"unverified"`, and so is every fix of a source the parser
-	 * refuses.
+	 * withheld as `"unverified"`, and so is every other fix of a source the
+	 * parser refuses.
 	 *
 	 * `text` is always what {@link MarkdownLint.applyFixes} makes of the
 	 * findings not withheld, one line ending throughout included, so with none

@@ -245,6 +245,10 @@ describe("a custom rule's fix that reaches outside the text", () => {
 					findings.map((finding) => finding.ruleNames[0]),
 					["outside-probe", "MD009"],
 				);
+				// The refused fix stays on the finding as its `edit`, and markdownlint's own form of it is not made.
+				const refused = findings.find((finding) => finding.ruleNames[0] === "outside-probe");
+				assert.isTrue(refused !== undefined && Option.isSome(refused.edit), "the finding keeps its edit");
+				assert.isTrue(refused !== undefined && Option.isNone(refused.fixInfo), "the finding has no fixInfo");
 				const report = MarkdownLint.fixReport(source, findings);
 				assert.strictEqual(report.text, expected);
 				assert.deepStrictEqual(summary(report), ["outside-probe 1 content-change"]);
