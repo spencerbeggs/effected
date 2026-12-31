@@ -108,11 +108,19 @@ const BLOCKS = [
 	"```\n  x\n```",
 	"|\\|\\||c|\n|-|-|\n|\\|*x*||",
 	"a \\| b",
+	"\\` \\| <a> **b**",
 	"a\\\n|x **b**",
 	"> a  \n> b",
+	"> a\n>  *b*",
+	"a  \n    > b",
 	"> a\n> - b\nlazy",
 ];
-const pairs = BLOCKS.flatMap((first) => BLOCKS.map((second) => `${first}\n${second}\n`));
+const pairsOf = (blocks: ReadonlyArray<string>): ReadonlyArray<string> =>
+	blocks.flatMap((first) => blocks.map((second) => `${first}\n${second}\n`));
+const pairs = pairsOf(BLOCKS);
+
+/** {@link BLOCKS} and a paragraph that holds two pieces of indented code apart, which is refused for what is below it. */
+const NEAR_BLOCKS = [...BLOCKS, "    a\n\nb\n\n    c"];
 
 type FormatStyle = Parameters<typeof MarkdownFormat.FormatOptions.make>[0];
 
@@ -276,11 +284,9 @@ const without = (root: MarkdownNode.Root, path: BlockPath, count: number): reado
 const definesLabels = (node: MarkdownNode.MarkdownNode): boolean =>
 	node.type === "definition" || node.type === "footnoteDefinition" || childrenOf(node).some(definesLabels);
 
-/** The type of every block, for a document whose references an edit was asked to change. */
-const typesOf = (plain: Plain): Plain => ({
-	type: plain.type,
-	...(plain.children === undefined || INLINE_HOSTS.has(plain.type) ? {} : { children: plain.children.map(typesOf) }),
-});
+/** Every block without its inline content, for a document whose references an edit was asked to change. */
+const blocksOf = ({ children, ...own }: Plain): Plain =>
+	children === undefined || INLINE_HOSTS.has(own.type) ? own : { ...own, children: children.map(blocksOf) };
 
 /** Drops `spread` from the ancestors of a removed block that are tight after it: its blank line went with it. */
 const allowTightened = (was: Plain, now: Plain, path: BlockPath): void => {
@@ -291,18 +297,38 @@ const allowTightened = (was: Plain, now: Plain, path: BlockPath): void => {
 };
 
 /** Source text without white space, the quote markers that start its lines and the backslash of a pipe. */
-const squash = (source: string): string =>
+const squash = (source: string, prefix: string): string =>
 	source
-		.replace(/[\r\n][ \t>]*/g, "")
+		.replace(new RegExp(`(?:\\r\\n|\\r|\\n)${prefix}`, "g"), "")
 		.replace(/\\\|/g, "|")
 		.replace(/\s+/g, "");
 
-/** The quote markers and indentation of the next line, when `offset` is where a line starts. */
-const prefixAfter = (source: string, offset: number): string =>
-	/[\r\n]/.test(source[offset - 1] ?? "") ? (/^[ \t>]*/.exec(source.slice(offset))?.[0] ?? "") : "";
+/** What of the next line the pattern `prefix` covers, when `offset` is where a line starts. */
+const prefixAfter = (source: string, offset: number, prefix: string): string => {
+	const before = source[offset - 1] ?? "";
+	if (!/[\r\n]/.test(before)) return "";
+	// A position can end inside a CRLF.
+	const lineFeed = before === "\r" ? "\\n?" : "";
+	return new RegExp(`^${lineFeed}${prefix}`).exec(source.slice(offset))?.[0] ?? "";
+};
 
 const nodeAt = (root: MarkdownNode.MarkdownNode, path: BlockPath): MarkdownNode.MarkdownNode | undefined =>
 	path.reduce<MarkdownNode.MarkdownNode | undefined>((node, index) => node && childrenOf(node)[index], root);
+
+/**
+ * The pattern of what stands in front of a line's own text in the block at `path`: a marker of each block quote around
+ * it, which a lazy line can leave out from the inside, and indentation. A further `>` is text. So is one four columns
+ * in, unless a list item or a footnote around the quote is what indents it.
+ */
+const prefixOf = (root: MarkdownNode.Root, path: BlockPath): string => {
+	const around = path.map((_, depth) => nodeAt(root, path.slice(0, depth))?.type);
+	const markers = around.flatMap((type, depth) => {
+		if (type !== "blockquote") return [];
+		const isIndented = around.slice(0, depth).some((outer) => outer === "listItem" || outer === "footnoteDefinition");
+		return [`${isIndented ? "[ \\t]*" : " {0,3}"}>[ \\t]?`];
+	});
+	return `${markers.reduceRight((inner, marker) => `(?:${marker}${inner})?`, "")}[ \\t]*`;
+};
 
 /** Whether the block that holds an inline target covers its old text in `edited`, the target's swapped for `rendered`. */
 const readsAsAsked = (
@@ -318,9 +344,10 @@ const readsAsAsked = (
 	// The text of an escaped pipe starts behind its backslash.
 	const isEscapedPipe = was.type === "tableCell" && source.startsWith("\\|", start.offset - 1);
 	const head = source.slice(was.position.start.offset, start.offset - (isEscapedPipe ? 1 : 0));
-	const tail = source.slice(end.offset + prefixAfter(source, end.offset).length, was.position.end.offset);
+	const prefix = prefixOf(root, target.path);
+	const tail = source.slice(end.offset + prefixAfter(source, end.offset, prefix).length, was.position.end.offset);
 	const expected = head + rendered + tail;
-	return squash(edited.slice(now.position.start.offset, now.position.end.offset)) === squash(expected);
+	return squash(edited.slice(now.position.start.offset, now.position.end.offset), prefix) === squash(expected, prefix);
 };
 
 /** Why `edited` is not `document` with the target replaced by `rendered` alone, or `undefined` when it is. */
@@ -333,7 +360,7 @@ const damageOf = (
 ): string | undefined => {
 	const { root } = parse(edited, { dialect });
 	const [own] = parse(rendered, { dialect }).root.children;
-	const see = definesLabels(target.node) ? typesOf : (plain: Plain): Plain => plain;
+	const see = definesLabels(target.node) ? blocksOf : (plain: Plain): Plain => plain;
 	for (const count of rendered === "" ? [0, 1] : [1]) {
 		const [rest, held] = without(document.root, target.path, 1);
 		const [others, block] = without(root, target.path, count);
@@ -441,13 +468,13 @@ const plainWritingsOf = ({ node, path }: Target, rendered: string): ReadonlyArra
 
 /** An inline target's own place, with and without a backslash in front of it and the prefix of a line behind it. */
 const inlineWritingsOf = (
-	source: string,
-	{ node }: Target,
+	{ source, root }: MarkdownDocument.MarkdownDocument,
+	{ node, path }: Target,
 	rendered: string,
 ): ReadonlyArray<MarkdownEdit.MarkdownEdit> => {
 	const { start, end } = node.position;
 	const starts = source[start.offset - 1] === "\\" ? [start.offset, start.offset - 1] : [start.offset];
-	const ends = new Set([end.offset, end.offset + prefixAfter(source, end.offset).length]);
+	const ends = new Set([end.offset, end.offset + prefixAfter(source, end.offset, prefixOf(root, path)).length]);
 	const contents = new Set([rendered, rendered.replace(/\|/g, "\\|")]);
 	return starts.flatMap((offset) =>
 		[...ends].flatMap((to) =>
@@ -479,7 +506,7 @@ const checkModify = (
 		(spelling) => target.path.length === 1 || !spelling.includes("\n"),
 	);
 	const writings = target.inline
-		? inlineWritingsOf(source, target, rendered)
+		? inlineWritingsOf(document, target, rendered)
 		: [...plainWritingsOf(target, rendered), ...(searches ? writingsOf(source, target, spellings) : [])];
 	for (const edit of writings) {
 		const edited = MarkdownEdit.applyAll(source, [edit]);
@@ -533,7 +560,7 @@ const checkReach = (source: string): number => {
 
 const blockJoins = Arbitrary.schema(
 	Schema.Tuple([
-		Schema.Array(Schema.Literals(BLOCKS)).check(Schema.isBetweenLength(3, 6)),
+		Schema.Array(Schema.Literals(NEAR_BLOCKS)).check(Schema.isBetweenLength(3, 6)),
 		Schema.Literals(["\n", "\n\n"]),
 		Schema.Literals(["\n", "\r\n"]),
 	]),
@@ -602,9 +629,23 @@ describe("MarkdownFormat.modify — property", () => {
 		{ arbitrary: { runs: Depth.pick({ sample: 100, full: 1_000 }) }, timeout: 600_000 },
 	);
 
+	it.prop(
+		"keeps every other block of random joins of short blocks",
+		[blockJoins, picks],
+		([[blocks, joiner, lineEnding], offset]) => {
+			const source = `${blocks.join(joiner)}\n`.replace(/\n/g, lineEnding);
+			checkEveryModify(source, false, (index) => (index + offset) % 7 === 0);
+			return true;
+		},
+		{ arbitrary: { runs: Depth.pick({ sample: 100, full: 2_000 }) }, timeout: 600_000 },
+	);
+
 	it("judges every pair of short blocks as the whole document does", { timeout: 300_000 }, () => {
 		const step = Depth.pick({ sample: 5, full: 1 });
-		const compared = pairs.reduce((sum, pair, index) => sum + (index % step === 0 ? checkReach(pair) : 0), 0);
+		const compared = pairsOf(NEAR_BLOCKS).reduce(
+			(sum, pair, index) => sum + (index % step === 0 ? checkReach(pair) : 0),
+			0,
+		);
 		assert.isAbove(compared, 10_000);
 	});
 

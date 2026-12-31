@@ -862,8 +862,10 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * the replacement would run into a neighbour, the edit sets it apart: with a
  * blank line, with other indentation, or in another spelling (another bullet, a
  * fence for indented code). It can therefore cover the blank text around the
- * target. One thing does change: removing a block can leave the list item that
- * held it with a single block, and an item with one block is tight.
+ * target. Replacing a phrasing node that ends its line, such as a hard break,
+ * joins the next line to it, without that line's quote markers and indentation.
+ * One thing does change: removing a block can leave the list item that held it
+ * with a single block, and an item with one block is tight.
  *
  * `modify` refuses with `UnsupportedTarget`, and `detail` says which of these it
  * met:
@@ -874,10 +876,13 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * - Each of these ways to write the replacement would change another block, or
  *   the replacement would not be read as what it is. `detail` names the block and
  *   what would happen to it. Removing the only block between two lists with the
- *   same marker, or between two pieces of indented code, joins the two. A list
+ *   same marker, or between two pieces of indented code, joins the two, and
+ *   indented code below a footnote definition joins the footnote. A list
  *   of several lines, or one below another list, takes in indented code below
  *   it. A second block in a tight list item makes the list loose. A line that is
  *   text only because of the definition above it is a block of its own without it.
+ *   An escaped pipe in code or in a link label directly above a table keeps its
+ *   backslash without the table.
  * - A phrasing replacement would make the block around it another kind of block,
  *   or cost it text. A comment or a `<div>` at the start of a paragraph starts an
  *   HTML block whatever text follows it, and another tag does when it is alone on

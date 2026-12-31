@@ -128,16 +128,23 @@ const isLoose = (node: MarkdownNode): boolean => "spread" in node && node.spread
 
 const unescapePipes = (text: string): string => text.replace(/\\\|/g, "|");
 
-/** What the inline pass can read `\\|` and `|` apart in: code, raw HTML, a label, an escaped backslash. */
-const TELLS_PIPES_APART = /[`<[]|\\\\/;
+/** A label that can hold an escaped pipe. Whether something defines it can be outside the lines that are read. */
+const LABEL_WITH_PIPE = /(?<!\\)(?:\\\\)*\[(?:[^\\[\]]|\\[^|])*\\\|/;
 
-/** Whether two leaves read the same. A line above a table loses the backslash of its pipes, and has it without one. */
-const hasSameText = (was: string | undefined, now: string | undefined): boolean =>
-	was === now ||
+const inlineTextOf = ({ parent }: RawInlineSlice): string =>
+	JSON.stringify(parent.children, (key, value) => (key === "position" ? undefined : value));
+
+/**
+ * Whether two leaves read the same. A line above a table loses the backslash of its pipes, and has it without one: only
+ * the inline pass can say whether that is markup or text, as it is in code.
+ */
+const hasSameText = (was: RawInlineSlice | undefined, now: RawInlineSlice | undefined): boolean =>
+	was?.text === now?.text ||
 	(was !== undefined &&
 		now !== undefined &&
-		!TELLS_PIPES_APART.test(was + now) &&
-		unescapePipes(was) === unescapePipes(now));
+		unescapePipes(was.text) === unescapePipes(now.text) &&
+		!LABEL_WITH_PIPE.test(`${was.text}\n${now.text}`) &&
+		inlineTextOf(was) === inlineTextOf(now));
 
 /** Whether `now` is the block `was`, moved by `shift`. */
 const isSame = (was: Block, now: Block | undefined, shift: number): boolean =>
@@ -145,7 +152,7 @@ const isSame = (was: Block, now: Block | undefined, shift: number): boolean =>
 	was.depth === now.depth &&
 	was.start + shift === now.start &&
 	was.end + shift === now.end &&
-	hasSameText(was.leaf?.text, now.leaf?.text) &&
+	hasSameText(was.leaf, now.leaf) &&
 	isLoose(was.node) === isLoose(now.node) &&
 	hasSameFields(was.node, now.node);
 
@@ -253,6 +260,27 @@ class Windows {
 		}
 		if (!this.known.has(to)) this.known.set(to, this.windowTo(to));
 		return this.known.get(to);
+	}
+
+	/**
+	 * Where the edited block's text goes on behind `offset`, the best place first. That is `offset` itself, except where
+	 * a line of the block ends in front of it: the prefix and indentation of the next line are no text, and would be with
+	 * no line ending in front of them. With the target a whole line, that indentation can keep the next one a line of text.
+	 */
+	textFrom(offset: number): ReadonlyArray<number> {
+		const { source } = this.site;
+		if (!/[\r\n]/.test(source[offset - 1] ?? "")) return [offset];
+		const window = this.around({ offset, length: 0, content: "" }, source);
+		// A position can end inside a CRLF.
+		const line = pastLineEnding(source, offset - 1);
+		const from = window?.from ?? 0;
+		const next = window?.focus.leaf?.segments.find(({ sourceOffset }) => from + sourceOffset >= line);
+		if (next === undefined) return [offset];
+		let at = from + next.sourceOffset;
+		while (/[ \t]/.test(source[at] ?? "")) at += 1;
+		let indented = at;
+		while (indented > line && /[ \t]/.test(source[indented - 1] ?? "")) indented -= 1;
+		return indented === at ? [at] : [at, indented];
 	}
 
 	private windowTo(to: number): Window | undefined {
@@ -517,9 +545,20 @@ export const placeBlock = (site: Site, renderings: ReadonlyArray<string>, isInde
 	return { refusal: damageOf(source, window, blocks, shift) };
 };
 
-/** The text of a `host` without what the block pass can leave out of it: white space, and in a cell a pipe's backslash. */
-const squash = (host: MarkdownNode, text: string): string =>
-	(host.type === "tableCell" ? unescapePipes(text) : text).replace(/\s+/g, "");
+/**
+ * Whether the edited block `now` of the kind `host` reads as `expected`, apart from what the block pass can leave out of
+ * a text: white space, and the backslash of a pipe in a cell or above a table. A block that is no longer above one has
+ * that backslash, which code and the like would show.
+ */
+const readsAs = (host: MarkdownNode, now: RawInlineSlice | undefined, expected: string): boolean => {
+	const bare = (text: string): string => text.replace(/\s+/g, "");
+	const own = bare(now?.text ?? "");
+	const asked = bare(expected);
+	if (own === asked) return true;
+	if (host.type === "tableCell") return unescapePipes(own) === unescapePipes(asked);
+	if (now === undefined || asked.includes("\\|") || unescapePipes(own) !== asked) return false;
+	return !LABEL_WITH_PIPE.test(now.text) && !inlineTextOf(now).includes(JSON.stringify("\\|").slice(1, -1));
+};
 
 /** What the inline pass has to read when `content` stands in the place of the characters from `start` to `end`. */
 const textWith = (leaf: RawInlineSlice | undefined, start: number, end: number, content: string): string => {
@@ -541,9 +580,11 @@ const inlineDamageOf = ({ source, target }: Site, window: Window, splice: Splice
 	const blocks = read(spliced(source.slice(from, to), { offset: offset - from, length, content }), options);
 	if (blocks === undefined) return "the document would not parse";
 	const now = blocks[before.length];
-	const isKept = now !== undefined && now.depth === focus.depth && hasSameFields(focus.node, now.node);
+	// Without the target's block, the one below it stands in its place in the order.
+	const isThere = now !== undefined && now.depth === focus.depth && now.start <= focus.end + shift;
+	const isKept = isThere && hasSameFields(focus.node, now.node);
 	const expected = textWith(focus.leaf, offset - from, offset + length - from, content);
-	const isRead = isKept && squash(focus.node, now.leaf?.text ?? "") === squash(focus.node, expected);
+	const isRead = isKept && readsAs(focus.node, now.leaf, expected);
 	// A paragraph with no text left is no block at all.
 	const fits = [...(isRead ? [1] : []), ...(content === "" ? [0] : [])].some((own) =>
 		keepsSurroundings(window, blocks.slice(0, before.length), blocks.slice(before.length + own), shift, content === ""),
@@ -552,7 +593,7 @@ const inlineDamageOf = ({ source, target }: Site, window: Window, splice: Splice
 	if (isRead) return damageOf(source, window, blocks, shift);
 	const holder = `the ${focus.node.type}${target.type === "tableCell" ? "" : " that holds the target"}`;
 	if (isKept) return `${holder} would lose some of its text to its markup`;
-	return now?.depth === focus.depth && now.start === focus.start
+	return isThere && now.start === focus.start
 		? `${holder} would be read as ${now.node.type}, so replace the ${focus.node.type} itself`
 		: `${holder} would no longer be a block of its own`;
 };
@@ -565,27 +606,20 @@ export const placeInline = (site: Site, renderings: ReadonlyArray<string>): Plac
 	const { source, target, readings } = site;
 	const windows = readings.map((options) => new Windows(site, options));
 	const { start: begins, end: ends } = target.position;
-	const path = [target, ...site.ancestry];
 	// The backslash of a pipe in a table cell belongs to the table, so a node that starts there starts at the pipe.
-	const isEscapedPipe = path.some(({ type }) => type === "tableCell") && source.startsWith("\\|", begins.offset - 1);
-	const start = begins.offset - (isEscapedPipe ? 1 : 0);
-	// A break ends in front of the next line, whose quote markers are no longer at the start of a line without it.
-	const quotes = path.filter(({ type }) => type === "blockquote").length;
-	let end = ends.offset;
-	if (target.type === "break" && quotes > 0) {
-		end += blankPrefixAfter(source, end - 1, quotes).length;
-		while (/[ \t]/.test(source[end] ?? "")) end += 1;
-	}
+	const isInCell = [target, ...site.ancestry].some(({ type }) => type === "tableCell");
+	const start = begins.offset - (isInCell && source.startsWith("\\|", begins.offset - 1) ? 1 : 0);
+	const writings = renderings.flatMap((content) =>
+		windows.flatMap((finder) =>
+			finder.textFrom(ends.offset).map((end) => ({ finder, splice: { offset: start, length: end - start, content } })),
+		),
+	);
 	let plain: { readonly windows: Windows; readonly splice: Splice } | undefined;
-	for (const content of renderings) {
-		const splice: Splice = { offset: start, length: end - start, content };
-		const edited = spliced(source, splice);
-		for (const finder of windows) {
-			const window = finder.around(splice, edited);
-			if (window === undefined) continue;
-			if (inlineDamageOf(site, window, splice) === undefined) return { splice };
-			plain ??= { windows: finder, splice };
-		}
+	for (const { finder, splice } of writings) {
+		const window = finder.around(splice, spliced(source, splice));
+		if (window === undefined) continue;
+		if (inlineDamageOf(site, window, splice) === undefined) return { splice };
+		plain ??= { windows: finder, splice };
 	}
 	const window = plain?.windows.around(plain.splice, spliced(source, plain.splice), true);
 	if (plain === undefined || window === undefined) return { refusal: NOT_IN_SOURCE };

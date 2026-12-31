@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T11:18:45Z
+  at: 2026-12-31T14:10:37Z
 x-okfit-integrity:
   generated:
-    body: 3ab745e24c3db649
+    body: '5761429e99940075'
 ---
 
 # `@effected/markdown`
@@ -364,7 +364,10 @@ is the same whole line in the edited text, its indentation included. Behind such
 a line the parser is in the state it was in before, so the rest of the document
 reads as before. The edited text has to show it, because an edit that takes a
 line ending leaves the indentation in front of it on the line below, and the
-column a block starts in decides what its later lines are. With `frontmatter` on and none in the document the window is the whole
+column a block starts in decides what its later lines are. An inline target
+that ends its line is replaced up to where the parser's segments say the next
+line's own text starts, because a quote marker or indentation in the middle of a
+line is text. With `frontmatter` on and none in the document the window is the whole
 document, because an open fence can pair with any line. It judges in the parse
 options `internal/documentDialect.ts` recorded; a document that came from no
 parse is judged in both dialects, and one of them has to fit. The rule for what
