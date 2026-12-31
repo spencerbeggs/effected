@@ -146,7 +146,7 @@ export const stringifyResult = (
  * `effected.markdown.Markdown.stringify` tracing span, so a trace reads the
  * same whichever of the two the caller used.
  *
- * **Fidelity fields must be set on the DECODED tree.** `Mdast.fromMdast`
+ * **Fidelity fields must be set on the DECODED tree.** `Mdast.decode`
  * admits spec mdast and strips everything outside it, so a `fenceChar`,
  * `headingStyle`, `markerChar` or `delimiter` placed on a plain mdast tree
  * before admission is silently dropped and the canonical default applies.

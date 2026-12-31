@@ -422,7 +422,7 @@ describe("mdx nodes", () => {
 					},
 				],
 			};
-			const result = Mdast.fromMdastResult(foreign);
+			const result = Mdast.decodeResult(foreign);
 			assert.isTrue(Result.isSuccess(result));
 			if (Result.isSuccess(result)) {
 				const [fragment, expression, wrapper] = result.success.children;
@@ -446,12 +446,12 @@ describe("mdx nodes", () => {
 				type: "root",
 				children: [{ type: "mdxJsxFlowElement", name: 42, attributes: [], children: [] }],
 			};
-			assert.isTrue(Result.isFailure(Mdast.fromMdastResult(numericName)));
+			assert.isTrue(Result.isFailure(Mdast.decodeResult(numericName)));
 			const emptyName = {
 				type: "root",
 				children: [{ type: "mdxJsxFlowElement", name: "", attributes: [], children: [] }],
 			};
-			assert.isTrue(Result.isFailure(Mdast.fromMdastResult(emptyName)));
+			assert.isTrue(Result.isFailure(Mdast.decodeResult(emptyName)));
 		});
 
 		it("passes non-array attributes and children through so the decode fails typed", () => {
@@ -463,12 +463,12 @@ describe("mdx nodes", () => {
 				type: "root",
 				children: [{ type: "mdxJsxFlowElement", name: "x", attributes: {}, children: [] }],
 			};
-			assert.isTrue(Result.isFailure(Mdast.fromMdastResult(objectAttributes)));
+			assert.isTrue(Result.isFailure(Mdast.decodeResult(objectAttributes)));
 			const stringChildren = {
 				type: "root",
 				children: [{ type: "mdxJsxFlowElement", name: "x", attributes: [], children: "text" }],
 			};
-			assert.isTrue(Result.isFailure(Mdast.fromMdastResult(stringChildren)));
+			assert.isTrue(Result.isFailure(Mdast.decodeResult(stringChildren)));
 		});
 
 		it("round-trips project-then-admit for a tree with every MDX node type", () => {
@@ -478,7 +478,7 @@ describe("mdx nodes", () => {
 				MarkdownNode.MdxFlowExpression.make({ value: "1 + 1" }),
 				paragraph(textElement("i", [], [text("z")]), MarkdownNode.MdxTextExpression.make({ value: "q" })),
 			);
-			const back = Mdast.fromMdastResult(Mdast.toMdast(tree));
+			const back = Mdast.decodeResult(Mdast.toMdast(tree));
 			assert.isTrue(Result.isSuccess(back));
 			if (Result.isSuccess(back)) {
 				assert.deepStrictEqual(Mdast.toMdast(back.success), Mdast.toMdast(tree));

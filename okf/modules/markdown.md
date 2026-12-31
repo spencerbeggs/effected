@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T04:46:43Z
+  at: 2026-12-31T05:12:44Z
 x-okfit-integrity:
   generated:
-    body: 370b04bb3ef07737
+    body: 0547c6967d4aacd6
 ---
 
 # `@effected/markdown`
@@ -150,7 +150,7 @@ character and info string, ATX vs setext heading style, delimiter runs,
 spacing — ride alongside the mdast shape; the `Mdast` module projects to
 plain spec-valid mdast JSON by stripping them. The one exception is `Text`'s
 `escapeStyle`: an instruction to the emitter rather than a record of source
-spelling, it is admitted by `Mdast.fromMdast` and projected back out by
+spelling, it is admitted by `Mdast.decode` and projected back out by
 `Mdast.toMdast` when set, so a consumer building plain mdast can carry it in.
 
 Node discriminators use `Schema.Class` with an explicit tag field named
@@ -688,7 +688,7 @@ propagates its exception unchanged[^transform-src].
   content, takes each body's end from the next span's `headingIndex` (or
   the window's end for the last span) instead.
 - **No depth guard.** `map`, `shiftHeadings` and `Mdast.toText` recurse
-  once per nesting level. Every tree `Markdown.parse` or `Mdast.fromMdast`
+  once per nesting level. Every tree `Markdown.parse` or `Mdast.decode`
   produces stays within `MAX_NESTING_DEPTH`, but a hand-built tree nested
   far deeper than parse output can overflow the call stack.
 
@@ -864,7 +864,7 @@ fix here.
 effected#485[^issue-485] and savvy-web/systems#804[^systems-804], worked
 through the `markdown-transform` dogfood loop with savvy-web/systems.
 
-Two issues remain open against this surface. `Mdast.fromMdastResult` throws
+Two issues remain open against this surface. `Mdast.decodeResult` throws
 rather than failing typed on foreign mdast nested 1000 or more levels
 deep[^issue-1029]. A markdownlint-compatible lint shape, so a rule is
 defined once over kit trees, is under design[^issue-1030].

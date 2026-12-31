@@ -37,7 +37,7 @@
 // visitors take TEXT and parse internally, because their event source is the
 // parse itself; this visitor walks an ALREADY-PARSED tree, which is what lets it stay infallible
 // at the type level with no parse-error channel. Consumers compose
-// `Markdown.parse` (or `Mdast.fromMdast`) with `MarkdownVisitor.visit`.
+// `Markdown.parse` (or `Mdast.decode`) with `MarkdownVisitor.visit`.
 //
 // A third form, `traverse`, drives the same engine with enter/exit callbacks
 // and `skip`/`exit` signals: the generator receives each `Enter`'s answer
@@ -47,7 +47,7 @@
 //
 // Guard posture: a tree this package's own parser produced can never exceed
 // `MAX_NESTING_DEPTH` (the parse guard refuses deeper input), and neither
-// can a decoded foreign tree (`Mdast.fromMdast`) — the decode boundary
+// can a decoded foreign tree (`Mdast.decode`) — the decode boundary
 // refuses it first. Only a hand-constructed tree can trip the guard.
 // Mirroring stringify — which fails typed on the same tree — the walk
 // surfaces the trip deliberately as a terminal `Error` event carrying a
@@ -167,7 +167,7 @@ export interface TraverseVisitor<N extends MarkdownNode = MarkdownNode> {
  * depth cap surfaces as a terminal `MarkdownVisitor.Event` `Error` event
  * carrying a `NestingDepthExceeded` {@link MarkdownDiagnostic.MarkdownDiagnostic}, after which
  * nothing is yielded — the same posture as `visit`. A tree produced by
- * `Markdown.parse` or decoded by `Mdast.fromMdast` can never trip it.
+ * `Markdown.parse` or decoded by `Mdast.decode` can never trip it.
  *
  * @example
  * ```ts
@@ -242,7 +242,7 @@ export const EXIT: "exit" = "exit";
  * Returns `Option.none()` when the walk ends normally or by `EXIT`, and
  * `Option.some` of a `NestingDepthExceeded` {@link MarkdownDiagnostic.MarkdownDiagnostic} when
  * the depth guard ended it — which only a hand-constructed tree can do: a
- * tree from `Markdown.parse` or `Mdast.fromMdast` never trips it. Not named
+ * tree from `Markdown.parse` or `Mdast.decode` never trips it. Not named
  * `traverseResult`, because a depth trip is not a failure of the walk but
  * the end of it, reported the way `walk` reports it as an `Error` event.
  *
@@ -359,7 +359,7 @@ export function traverse(
  * @remarks
  * Infallible at the type level. A tree produced by `Markdown.parse` can
  * never trip the walk's depth guard — the parser refuses deeper input —
- * and neither can a decoded foreign tree (`Mdast.fromMdast`), because the
+ * and neither can a decoded foreign tree (`Mdast.decode`), because the
  * decode boundary refuses it first; only a hand-constructed tree can trip
  * the guard. The trip surfaces as a terminal `MarkdownVisitor.Event`
  * `Error` event carrying a `NestingDepthExceeded` {@link MarkdownDiagnostic.MarkdownDiagnostic},

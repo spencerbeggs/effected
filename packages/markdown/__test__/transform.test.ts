@@ -49,8 +49,8 @@ const toReference = (link: MarkdownNode.Link): MarkdownNode.PhrasingContent =>
 
 const corpus: ReadonlyArray<SpecExample> = [...loadSpecExamples(), ...loadGfmSpecExtensionExamples()];
 
-const fromMdast = (root: MarkdownNode.Root): MarkdownNode.Root => {
-	const decoded = Mdast.fromMdastResult(Mdast.toMdast(root));
+const throughMdast = (root: MarkdownNode.Root): MarkdownNode.Root => {
+	const decoded = Mdast.decodeResult(Mdast.toMdast(root));
 	assert.isTrue(Result.isSuccess(decoded));
 	return Result.getOrThrow(decoded);
 };
@@ -157,7 +157,7 @@ describe("MarkdownTransform.map", () => {
 
 	for (const [label, build] of [
 		["Markdown.parse", (source: string) => parse(source)],
-		["Mdast.fromMdast", (source: string) => fromMdast(parse(source))],
+		["Mdast.decode", (source: string) => throughMdast(parse(source))],
 	] as const) {
 		it(`changes link to linkReference inside paragraph, heading, table cell and emphasis (${label})`, () => {
 			const root = build(everywhere);

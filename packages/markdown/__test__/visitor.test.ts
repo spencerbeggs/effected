@@ -156,18 +156,18 @@ describe("MarkdownVisitor", () => {
 		Effect.gen(function* () {
 			// Root(0) + 255 blockquotes + paragraph + text: max depth 257... keep
 			// below the cap: 254 blockquotes puts text at depth 256 == cap, legal.
-			const result = Mdast.fromMdastResult(deepForeignTree(254));
+			const result = Mdast.decodeResult(deepForeignTree(254));
 			assert.isTrue(Result.isSuccess(result));
 			const events = yield* collect(Result.getOrThrow(result));
 			assert.isFalse(events.some((event) => event._tag === "Error"));
 		}),
 	);
 
-	it("fromMdastResult fails typed on a decoded foreign tree past the cap (depth guard at the boundary)", () => {
+	it("Mdast.decodeResult fails typed on a decoded foreign tree past the cap (depth guard at the boundary)", () => {
 		// root(0) + 300 blockquotes + paragraph + text exceeds MAX_NESTING_DEPTH;
 		// the depth guard at the decode boundary converts it to a typed Failure
 		// instead of throwing or surfacing it as a visitor Error event.
-		const result = Mdast.fromMdastResult(deepForeignTree(300));
+		const result = Mdast.decodeResult(deepForeignTree(300));
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isFailure(result)) {
 			assert.instanceOf(result.failure, Mdast.MdastDecodeError);

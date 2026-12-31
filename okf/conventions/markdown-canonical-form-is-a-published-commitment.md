@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/markdown/__test__/stringify.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T04:46:43Z
+  at: 2026-12-31T05:12:44Z
 x-okfit-integrity:
   generated:
-    body: cee484955d08f7e8
+    body: f676e63f0ca1864a
 ---
 
 # The markdown canonical form is a published commitment — a row that moves is a breaking change
@@ -66,7 +66,7 @@ documented on the same surfaces rather than left to be rediscovered:
   A representability fix — canonical output that did not round-trip, such
   as a table that re-parsed as a paragraph — changes bytes only for output
   that was already broken, so it ships as a minor, not a breaking change.
-- **`Mdast.fromMdast` strips fidelity fields**, being a spec-mdast admission
+- **`Mdast.decode` strips fidelity fields**, being a spec-mdast admission
   boundary, so fidelity fields are settable only on the decoded tree; the
   drop is correct and silent, which is why both the boundary and the
   emitter document it. The single exception is `Text`'s `escapeStyle`, an

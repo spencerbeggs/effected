@@ -187,7 +187,7 @@ describe("the built package", () => {
 		assert.match(fromRoot, /Markdown\.MarkdownParseError/);
 		assert.match(fromModule, /import\("@effected\/markdown\/Markdown"\)\.MarkdownParseError/);
 		assert.match(fromModule, /readonly title: string/);
-		assert.match(fromModule, /import\("@effected\/markdown\/MarkdownFrontmatter"\)\.SchemaError/);
+		assert.match(fromModule, /import\("@effected\/markdown\/MarkdownFrontmatter"\)\.ReadError/);
 		assert.notInclude(fromRoot, "internal");
 		assert.notInclude(fromModule, "internal");
 	});

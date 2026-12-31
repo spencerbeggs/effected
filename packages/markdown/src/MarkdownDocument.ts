@@ -165,7 +165,7 @@ export class Section {
  *
  * @public
  */
-export interface SectionQueryOptions {
+export interface FirstSectionOptions {
 	/**
 	 * Restrict to sections opened by a heading of exactly this depth.
 	 *
@@ -668,7 +668,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * @returns The first matching section, or `Option.none()` when no section
 	 *   matches.
 	 */
-	firstSection(options?: SectionQueryOptions): Option.Option<Section> {
+	firstSection(options?: FirstSectionOptions): Option.Option<Section> {
 		const depth = options?.depth;
 		return Option.fromUndefinedOr(this.sections.find((section) => depth === undefined || section.depth === depth));
 	}
@@ -691,7 +691,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * @returns The first matching section, or `Option.none()` when no section
 	 *   matches.
 	 */
-	sectionByHeading(match: SectionHeadingMatch, options?: SectionQueryOptions): Option.Option<Section> {
+	sectionByHeading(match: SectionHeadingMatch, options?: FirstSectionOptions): Option.Option<Section> {
 		const depth = options?.depth;
 		const matches: (section: Section) => boolean =
 			typeof match === "string"

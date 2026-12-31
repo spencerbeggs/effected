@@ -294,7 +294,7 @@ export const parsePhrasing = Effect.fn("effected.markdown.Markdown.parsePhrasing
  * cleared first, so a parsed `* a` list, setext heading, `_em_`, `~~~` fence
  * or `***` break all emit the canonical spelling. It is the same as
  * serializing `MarkdownTransform.canonicalize(node)`, without the
- * `Mdast.toMdast` / `Mdast.fromMdastResult` round trip. The default keeps
+ * `Mdast.toMdast` / `Mdast.decodeResult` round trip. The default keeps
  * honouring fidelity fields.
  *
  * @param node - The document tree, or a single flow node, to serialize.
@@ -325,7 +325,7 @@ export function stringifyResult(
  * is a breaking change, are documented on
  * {@link Markdown.stringifyResult}.
  *
- * **Fidelity fields must be set on the DECODED tree.** `Mdast.fromMdast`
+ * **Fidelity fields must be set on the DECODED tree.** `Mdast.decode`
  * admits spec mdast and strips everything outside it, so a `fenceChar`,
  * `headingStyle`, `markerChar` or `delimiter` placed on a plain mdast tree
  * before admission is silently dropped and the canonical default applies.

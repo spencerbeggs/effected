@@ -1,6 +1,6 @@
 // The Mdast projection facade: toMdast's canonical plain-JSON emission
 // (the mdast-util-from-markdown shape the interop corpus pins), and
-// fromMdast's checked admission of foreign mdast — null normalization,
+// decode's checked admission of foreign mdast — null normalization,
 // sentinel positions, frontmatter literal mapping, and typed failure.
 
 import { assert, describe, it } from "@effect/vitest";
@@ -105,10 +105,10 @@ describe("Mdast.toMdast", () => {
 	});
 });
 
-describe("Mdast.fromMdast", () => {
+describe("Mdast.decode", () => {
 	it("round-trips a parsed tree through plain mdast, positions included", () => {
 		const root = gfm("# T\n\ntext with *emphasis* and ~~strike~~\n\n- [x] item\n");
-		const back = Mdast.fromMdastResult(Mdast.toMdast(root));
+		const back = Mdast.decodeResult(Mdast.toMdast(root));
 		assert.isTrue(Result.isSuccess(back));
 		if (Result.isSuccess(back)) {
 			assert.instanceOf(back.success, MarkdownNode.Root);
@@ -117,7 +117,7 @@ describe("Mdast.fromMdast", () => {
 	});
 
 	it("normalizes explicit nulls to absence", () => {
-		const back = Mdast.fromMdastResult({
+		const back = Mdast.decodeResult({
 			type: "root",
 			children: [
 				{
@@ -145,7 +145,7 @@ describe("Mdast.fromMdast", () => {
 	});
 
 	it("synthesizes the zero-width sentinel for missing positions", () => {
-		const back = Mdast.fromMdastResult({
+		const back = Mdast.decodeResult({
 			type: "root",
 			children: [{ type: "paragraph", children: [{ type: "text", value: "hi" }] }],
 		});
@@ -157,7 +157,7 @@ describe("Mdast.fromMdast", () => {
 	});
 
 	it("keeps complete foreign positions and drops incomplete ones", () => {
-		const back = Mdast.fromMdastResult({
+		const back = Mdast.decodeResult({
 			type: "root",
 			children: [
 				{
@@ -183,7 +183,7 @@ describe("Mdast.fromMdast", () => {
 	});
 
 	it("decodes frontmatter literal nodes into the capture class", () => {
-		const back = Mdast.fromMdastResult({
+		const back = Mdast.decodeResult({
 			type: "root",
 			children: [{ type: "yaml", value: "a: 1" }],
 		});
@@ -199,7 +199,7 @@ describe("Mdast.fromMdast", () => {
 	});
 
 	it("restores the code value terminator", () => {
-		const back = Mdast.fromMdastResult({
+		const back = Mdast.decodeResult({
 			type: "root",
 			children: [{ type: "code", lang: null, meta: null, value: "body" }],
 		});
@@ -211,7 +211,7 @@ describe("Mdast.fromMdast", () => {
 	});
 
 	it("drops foreign data fields at the boundary", () => {
-		const back = Mdast.fromMdastResult({
+		const back = Mdast.decodeResult({
 			type: "root",
 			children: [{ type: "paragraph", data: { custom: true }, children: [{ type: "text", value: "x" }] }],
 		});
@@ -222,7 +222,7 @@ describe("Mdast.fromMdast", () => {
 	});
 
 	it("fails typed on an unknown node type, carrying the structured issue", () => {
-		const back = Mdast.fromMdastResult({
+		const back = Mdast.decodeResult({
 			type: "root",
 			children: [{ type: "widget", value: "?" }],
 		});
@@ -235,7 +235,7 @@ describe("Mdast.fromMdast", () => {
 
 	it("fails typed on non-tree junk", () => {
 		for (const junk of [42, "root", null, { type: 7 }]) {
-			assert.isTrue(Result.isFailure(Mdast.fromMdastResult(junk)));
+			assert.isTrue(Result.isFailure(Mdast.decodeResult(junk)));
 		}
 	});
 
@@ -243,8 +243,8 @@ describe("Mdast.fromMdast", () => {
 		Effect.gen(function* () {
 			const good = { type: "root", children: [] };
 			const bad = { type: "widget" };
-			assert.deepStrictEqual(yield* Effect.result(Mdast.fromMdast(good)), Mdast.fromMdastResult(good) as never);
-			const effectFailure = yield* Effect.result(Effect.flip(Mdast.fromMdast(bad)));
+			assert.deepStrictEqual(yield* Effect.result(Mdast.decode(good)), Mdast.decodeResult(good) as never);
+			const effectFailure = yield* Effect.result(Effect.flip(Mdast.decode(bad)));
 			assert.isTrue(Result.isSuccess(effectFailure));
 		}),
 	);
@@ -260,11 +260,11 @@ describe("Mdast.fromMdast", () => {
 		};
 
 		it("decodes a tree whose deepest node sits exactly at the cap", () => {
-			assert.isTrue(Result.isSuccess(Mdast.fromMdastResult(emphasisChain(254))));
+			assert.isTrue(Result.isSuccess(Mdast.decodeResult(emphasisChain(254))));
 		});
 
 		it("fails typed one level past the cap, naming the depth", () => {
-			const result = Mdast.fromMdastResult(emphasisChain(255));
+			const result = Mdast.decodeResult(emphasisChain(255));
 			assert.isTrue(Result.isFailure(result));
 			if (Result.isFailure(result)) {
 				assert.instanceOf(result.failure, Mdast.MdastDecodeError);
@@ -278,7 +278,7 @@ describe("Mdast.fromMdast", () => {
 		it("fails typed rather than throwing on input deep enough to exhaust the stack", () => {
 			// 1000 levels once threw from the schema decoder; 3000 overflowed the stack.
 			for (const levels of [1000, 3000]) {
-				const result = Mdast.fromMdastResult(emphasisChain(levels));
+				const result = Mdast.decodeResult(emphasisChain(levels));
 				assert.isTrue(Result.isFailure(result), `${levels} levels`);
 				if (Result.isFailure(result)) assert.instanceOf(result.failure, Mdast.MdastDecodeError);
 			}
@@ -288,9 +288,9 @@ describe("Mdast.fromMdast", () => {
 			// The parser caps container depth, not leaf depth: 255 nested
 			// blockquotes parse, but the text leaf lands at depth 257.
 			const atCap = gfm(`${"> ".repeat(254)}x\n`);
-			assert.isTrue(Result.isSuccess(Mdast.fromMdastResult(Mdast.toMdast(atCap))));
+			assert.isTrue(Result.isSuccess(Mdast.decodeResult(Mdast.toMdast(atCap))));
 			const pastCap = gfm(`${"> ".repeat(255)}x\n`);
-			assert.isTrue(Result.isFailure(Mdast.fromMdastResult(Mdast.toMdast(pastCap))));
+			assert.isTrue(Result.isFailure(Mdast.decodeResult(Mdast.toMdast(pastCap))));
 			assert.isTrue(Result.isFailure(Markdown.stringifyResult(pastCap)));
 		});
 	});

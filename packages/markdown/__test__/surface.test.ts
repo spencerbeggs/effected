@@ -245,7 +245,7 @@ describe("the module surfaces", () => {
 		assert.deepStrictEqual(keys(MarkdownVisitor), ["CONTINUE", "EXIT", "Event", "SKIP", "traverse", "visit", "walk"]);
 	});
 	it("Mdast exports the projections, the text reading and the decode error", () => {
-		assert.deepStrictEqual(keys(Mdast), ["MdastDecodeError", "fromMdast", "fromMdastResult", "toMdast", "toText"]);
+		assert.deepStrictEqual(keys(Mdast), ["MdastDecodeError", "decode", "decodeResult", "toMdast", "toText"]);
 	});
 	it("SchemaResolver exports the declaration union, its functions, the registry resolver and the four errors", () => {
 		assert.deepStrictEqual(keys(SchemaResolver), [

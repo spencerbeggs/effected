@@ -54,7 +54,7 @@ const cellValues = (root: MarkdownNode.Root): ReadonlyArray<ReadonlyArray<string
 };
 
 // The consumer's shape: savvy-web/systems silk-effects builds plain mdast
-// `tableCell > text` nodes and admits them through `Mdast.fromMdastResult`.
+// `tableCell > text` nodes and admits them through `Mdast.decodeResult`.
 const HEADER = ["Dependency", "Type", "Action", "From", "To"];
 const ROWS = [
 	["@scope/pkg", "dependency", "updated", "~0.2.1", "^1.0.0"],
@@ -79,7 +79,7 @@ const plainTable = (escapeStyle: EscapeStyle | undefined): unknown => ({
 });
 
 const decodePlain = (input: unknown): MarkdownNode.Root => {
-	const result = Mdast.fromMdastResult(input);
+	const result = Mdast.decodeResult(input);
 	if (Result.isFailure(result)) {
 		assert.fail(`decode failed: ${result.failure.message}`);
 	}
@@ -381,7 +381,7 @@ describe("Text escapeStyle: literal", () => {
 			assert.isFalse("escapeStyle" in canonical("x"));
 		});
 
-		it("Mdast.fromMdast admits escapeStyle on a text node", () => {
+		it("Mdast.decode admits escapeStyle on a text node", () => {
 			const root = decodePlain({
 				type: "root",
 				children: [{ type: "paragraph", children: [{ type: "text", value: "~1", escapeStyle: "literal" }] }],
@@ -393,8 +393,8 @@ describe("Text escapeStyle: literal", () => {
 			}
 		});
 
-		it("Mdast.fromMdast fails typed on an unknown escapeStyle", () => {
-			const result = Mdast.fromMdastResult({
+		it("Mdast.decode fails typed on an unknown escapeStyle", () => {
+			const result = Mdast.decodeResult({
 				type: "root",
 				children: [{ type: "paragraph", children: [{ type: "text", value: "x", escapeStyle: "raw" }] }],
 			});

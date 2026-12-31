@@ -154,7 +154,7 @@ describe("the parsed Frontmatter node's valueStart", () => {
 	it("is absent on a node built by hand or admitted from plain mdast", () => {
 		assert.isUndefined(MarkdownNode.Frontmatter.make({ format: "yaml", value: "a: 1" }).valueStart);
 		const admitted = Result.getOrThrow(
-			Mdast.fromMdastResult({ type: "root", children: [{ type: "yaml", value: "a: 1" }] }),
+			Mdast.decodeResult({ type: "root", children: [{ type: "yaml", value: "a: 1" }] }),
 		);
 		const head = admitted.children[0];
 		assert.strictEqual(head?.type, "frontmatter");

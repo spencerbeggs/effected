@@ -19,7 +19,7 @@
  * per the `mdast-util-frontmatter` custom-preset convention (presets name the
  * node type after the language).
  *
- * `Mdast.fromMdast` admits foreign plain mdast back into the package's Schema
+ * `Mdast.decode` admits foreign plain mdast back into the package's Schema
  * node classes, synthesizing zero-width sentinel positions where unist leaves
  * them optional.
  *
@@ -31,7 +31,7 @@
  * const program = Effect.gen(function* () {
  *   const root = yield* Markdown.parse("# Hello\n");
  *   const plain = Mdast.toMdast(root); // plain mdast JSON
- *   return yield* Mdast.fromMdast(plain); // back to node classes
+ *   return yield* Mdast.decode(plain); // back to node classes
  * });
  * ```
  *
@@ -69,7 +69,7 @@ import { unescapeString } from "./internal/unescape.js";
  * @remarks
  * Deliberately loose — plain-object mdast is a foreign, structurally-typed
  * contract; the precise shapes live in the mdast specification, and
- * {@link Mdast.fromMdast} is the checked way back into typed nodes.
+ * {@link Mdast.decode} is the checked way back into typed nodes.
  *
  * @public
  */
@@ -389,7 +389,7 @@ const normalizePosition = (value: unknown): Record<string, unknown> => {
 // Unrecognized types pass through shallowly so schema decoding reports them
 // as typed failures rather than this walk throwing. The one throw is the
 // depth guard: it trips before the recursive schema decode can exhaust the
-// stack, and `fromMdastResult` materializes it as a typed failure. Foreign
+// stack, and `decodeResult` materializes it as a typed failure. Foreign
 // input carries no trustworthy source offset, so the carrier records 0.
 const normalizeNode = (value: unknown, depth: number = 0): unknown => {
 	if (!Predicate.isObject(value) || typeof value.type !== "string") {
@@ -495,7 +495,7 @@ const decodeRoot = Schema.decodeUnknownResult(Root);
  * Project a parsed {@link MarkdownNode.Root} to plain mdast JSON.
  *
  * @remarks
- * Total and pure: every tree the parser or {@link Mdast.fromMdast}
+ * Total and pure: every tree the parser or {@link Mdast.decode}
  * produces projects without failure. Fidelity extras are stripped;
  * optional mdast fields are spelled the way `mdast-util-from-markdown`
  * spells them, so the output deep-equals the reference utility's trees
@@ -514,7 +514,7 @@ export function toMdast(root: Root): Node {
 /**
  * Decode foreign plain mdast into the package's node classes,
  * synchronously, as a `Result`. The pure primitive twin of
- * {@link Mdast.fromMdast}.
+ * {@link Mdast.decode}.
  *
  * @remarks
  * unist makes positions optional and this package's classes require
@@ -557,7 +557,7 @@ export function toMdast(root: Root): Node {
  *
  * @public
  */
-export function fromMdastResult(input: unknown): Result.Result<Root, MdastDecodeError> {
+export function decodeResult(input: unknown): Result.Result<Root, MdastDecodeError> {
 	let normalized: unknown;
 	try {
 		normalized = normalizeNode(input);
@@ -570,7 +570,7 @@ export function fromMdastResult(input: unknown): Result.Result<Root, MdastDecode
 
 /**
  * Decode foreign plain mdast into the package's node classes. Defined in
- * terms of {@link Mdast.fromMdastResult} — synchronous callers can use
+ * terms of {@link Mdast.decodeResult} — synchronous callers can use
  * that variant directly.
  *
  * @param input - A plain mdast tree, typically a `root`.
@@ -579,8 +579,8 @@ export function fromMdastResult(input: unknown): Result.Result<Root, MdastDecode
  *
  * @public
  */
-export const fromMdast = Effect.fn("effected.markdown.Mdast.fromMdast")(
-	(input: unknown) => Effect.fromResult(fromMdastResult(input)),
+export const decode = Effect.fn("effected.markdown.Mdast.fromMdast")(
+	(input: unknown) => Effect.fromResult(decodeResult(input)),
 	SpanSeal.seal,
 );
 
@@ -611,7 +611,7 @@ export const fromMdast = Effect.fn("effected.markdown.Mdast.fromMdast")(
  * the display text so raw HTML stays out of the slug.
  *
  * The walk recurses once per nesting level. Every tree `Markdown.parse` or
- * `Mdast.fromMdast` produces stays within the package's nesting cap, but a
+ * `Mdast.decode` produces stays within the package's nesting cap, but a
  * hand-built tree nested far deeper than that can overflow the call stack.
  *
  * @param node - The node to flatten.

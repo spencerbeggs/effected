@@ -9,7 +9,7 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T04:46:43Z
+  at: 2026-12-31T05:12:44Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:41.636Z
@@ -25,7 +25,7 @@ verified:
     at: 2026-12-14T21:05:15Z
 x-okfit-integrity:
   generated:
-    body: 5d73db3b0c365a6f
+    body: 661d9392e73cb93a
   verified:
     by: human:spencer
     at: 2026-12-14T21:05:15Z
@@ -77,7 +77,7 @@ The node's optional `valueStart` is the UTF-16 code-unit offset in the parsed
 source where its value begins, the start of the line after the opening fence.
 A format parser's offset inside the value plus `valueStart` is the offset in
 the whole file, with no fence arithmetic in the consumer. The parser always
-sets it; a node built with `make` or admitted by `Mdast.fromMdast` has none,
+sets it; a node built with `make` or admitted by `Mdast.decode` has none,
 and neither the stringifier nor the `Mdast` projection reads it.
 
 ## Read and write

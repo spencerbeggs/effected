@@ -324,7 +324,7 @@ export class FrontmatterValidationError extends Schema.TaggedError<FrontmatterVa
  *
  * @public
  */
-export type SchemaError =
+export type ReadError =
 	FrontmatterMissingError | FrontmatterFormatMismatchError | FrontmatterDecodeError | FrontmatterValidationError;
 
 /**
@@ -395,7 +395,7 @@ const renderBlock = (format: FrontmatterFormat, body: string): string => {
 export function decodeWith<T, E, RD = never, RE = never>(
 	schema: Schema.Codec<T, E, RD, RE>,
 	codec: Codec,
-): (document: MarkdownDocument.MarkdownDocument) => Effect.Effect<T, SchemaError, RD> {
+): (document: MarkdownDocument.MarkdownDocument) => Effect.Effect<T, ReadError, RD> {
 	return (document) => {
 		const node = Option.getOrUndefined(document.frontmatter);
 		return node === undefined

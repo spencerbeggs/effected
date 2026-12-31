@@ -59,7 +59,7 @@ export class Position extends Schema.Class<Position>("Position")({
 /**
  * The zero-width synthetic position: line 1, column 1, offset 0 at both
  * ends — the span every node class's `make` fills in when `position` is
- * omitted, and the same sentinel `Mdast.fromMdast` synthesizes for foreign
+ * omitted, and the same sentinel `Mdast.decode` synthesizes for foreign
  * nodes that carry none.
  *
  * @remarks
@@ -296,7 +296,7 @@ export type TableAlign = typeof TableAlign.Type;
  * **A literal text whose value parses as markdown does not round-trip to the
  * same value**: `*a*` emits verbatim and re-parses as emphasis. Keeping the
  * value free of inline syntax is the caller's promise, not something the
- * emitter checks. `Mdast.fromMdast` admits this field on a `text` node (it is
+ * emitter checks. `Mdast.decode` admits this field on a `text` node (it is
  * the one emitter instruction a plain tree can carry in), and `Mdast.toMdast`
  * projects it back out when present.
  *
@@ -1087,7 +1087,7 @@ export type FrontmatterFormat = typeof FrontmatterFormat.Type;
  * that fence and its line terminator were. An offset a YAML, TOML or JSON
  * parser reports inside `value` plus `valueStart` is the offset in the whole
  * file. The parser always sets it; a node built with `make` or admitted by
- * `Mdast.fromMdast` has none, and neither the stringifier nor the `Mdast`
+ * `Mdast.decode` has none, and neither the stringifier nor the `Mdast`
  * projection reads it.
  *
  * @public

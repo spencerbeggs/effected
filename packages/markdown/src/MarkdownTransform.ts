@@ -163,7 +163,7 @@ export interface SectionSpan {
  * exception unchanged; `map` has no error channel of its own.
  *
  * The walk recurses once per nesting level. Every tree `Markdown.parse` or
- * `Mdast.fromMdast` produces stays within the package's nesting cap, but a
+ * `Mdast.decode` produces stays within the package's nesting cap, but a
  * hand-built tree nested far deeper than that can overflow the call stack.
  *
  * **Two signatures.** This one covers every node whose handler cannot
@@ -223,7 +223,7 @@ export function map(node: MarkdownNode, handlers: Handlers): MarkdownNode {
  * including a lone {@link MarkdownNode.Heading}.
  *
  * Built on `map`, it recurses the same way: a hand-built tree nested far
- * deeper than anything `Markdown.parse` or `Mdast.fromMdast` produces can
+ * deeper than anything `Markdown.parse` or `Mdast.decode` produces can
  * overflow the call stack.
  *
  * @param node - The node whose headings to shift.
