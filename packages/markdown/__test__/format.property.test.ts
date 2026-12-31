@@ -106,6 +106,11 @@ const BLOCKS = [
 	"* b\n\n  c",
 	"* b\n  * c",
 	"```\n  x\n```",
+	"|\\|\\||c|\n|-|-|\n|\\|*x*||",
+	"a \\| b",
+	"a\\\n|x **b**",
+	"> a  \n> b",
+	"> a\n> - b\nlazy",
 ];
 const pairs = BLOCKS.flatMap((first) => BLOCKS.map((second) => `${first}\n${second}\n`));
 
@@ -252,6 +257,7 @@ const targetsOf = (root: MarkdownNode.Root): ReadonlyArray<Target> => {
 			const here = [...path, index];
 			const isBlock = FLOW_PARENTS.has(parent.type);
 			if (isBlock) targets.push({ node, path: here, inline: false });
+			else if (node.type === "tableCell") targets.push({ node, path: here, inline: true });
 			else if (host !== undefined) targets.push({ node, path: host, inline: true });
 			visit(node, here, host ?? (INLINE_HOSTS.has(node.type) ? here : undefined));
 		}
@@ -284,8 +290,16 @@ const allowTightened = (was: Plain, now: Plain, path: BlockPath): void => {
 	if (rest.length > 0 && wasChild !== undefined && nowChild !== undefined) allowTightened(wasChild, nowChild, rest);
 };
 
-/** Source text without white space, quote markers and the backslash of a pipe in a table cell. */
-const squash = (source: string): string => source.replace(/\\\|/g, "|").replace(/[\s>]+/g, "");
+/** Source text without white space, the quote markers that start its lines and the backslash of a pipe. */
+const squash = (source: string): string =>
+	source
+		.replace(/[\r\n][ \t>]*/g, "")
+		.replace(/\\\|/g, "|")
+		.replace(/\s+/g, "");
+
+/** The quote markers and indentation of the next line, when `offset` is where a line starts. */
+const prefixAfter = (source: string, offset: number): string =>
+	/[\r\n]/.test(source[offset - 1] ?? "") ? (/^[ \t>]*/.exec(source.slice(offset))?.[0] ?? "") : "";
 
 const nodeAt = (root: MarkdownNode.MarkdownNode, path: BlockPath): MarkdownNode.MarkdownNode | undefined =>
 	path.reduce<MarkdownNode.MarkdownNode | undefined>((node, index) => node && childrenOf(node)[index], root);
@@ -302,9 +316,10 @@ const readsAsAsked = (
 	if (was === undefined || now === undefined) return false;
 	const { start, end } = target.node.position;
 	// The text of an escaped pipe starts behind its backslash.
-	const isEscapedPipe = was.type === "tableCell" && source[start.offset] === "|";
+	const isEscapedPipe = was.type === "tableCell" && source.startsWith("\\|", start.offset - 1);
 	const head = source.slice(was.position.start.offset, start.offset - (isEscapedPipe ? 1 : 0));
-	const expected = head + rendered + source.slice(end.offset, was.position.end.offset);
+	const tail = source.slice(end.offset + prefixAfter(source, end.offset).length, was.position.end.offset);
+	const expected = head + rendered + tail;
 	return squash(edited.slice(now.position.start.offset, now.position.end.offset)) === squash(expected);
 };
 
@@ -415,6 +430,32 @@ const writingsOf = (
 	);
 };
 
+/** A block in the target's own place, and at the root with a blank line on both sides too. */
+const plainWritingsOf = ({ node, path }: Target, rendered: string): ReadonlyArray<MarkdownEdit.MarkdownEdit> => {
+	const { start, end } = node.position;
+	const contents = path.length === 1 ? [rendered, `\n${rendered}\n`] : [rendered];
+	return contents.map((content) =>
+		MarkdownEdit.MarkdownEdit.make({ offset: start.offset, length: end.offset - start.offset, content }),
+	);
+};
+
+/** An inline target's own place, with and without a backslash in front of it and the prefix of a line behind it. */
+const inlineWritingsOf = (
+	source: string,
+	{ node }: Target,
+	rendered: string,
+): ReadonlyArray<MarkdownEdit.MarkdownEdit> => {
+	const { start, end } = node.position;
+	const starts = source[start.offset - 1] === "\\" ? [start.offset, start.offset - 1] : [start.offset];
+	const ends = new Set([end.offset, end.offset + prefixAfter(source, end.offset).length]);
+	const contents = new Set([rendered, rendered.replace(/\|/g, "\\|")]);
+	return starts.flatMap((offset) =>
+		[...ends].flatMap((to) =>
+			[...contents].map((content) => MarkdownEdit.MarkdownEdit.make({ offset, length: to - offset, content })),
+		),
+	);
+};
+
 /** Returns whether the replacement was made, after asserting what it did, or that nothing could have been written. */
 const checkModify = (
 	document: MarkdownDocument.MarkdownDocument,
@@ -432,18 +473,15 @@ const checkModify = (
 		assert.strictEqual(damage, undefined, `${context} => ${JSON.stringify(exit.value)}`);
 		return true;
 	}
-	const { start, end } = target.node.position;
-	const own = MarkdownEdit.MarkdownEdit.make({
-		offset: start.offset,
-		length: end.offset - start.offset,
-		content: rendered,
-	});
 	// A replacement of several lines is refused in a container whatever it does.
 	if (target.path.length > 1 && rendered.includes("\n")) return false;
 	const spellings = [rendered, ...spellingsOf(replacement)].filter(
 		(spelling) => target.path.length === 1 || !spelling.includes("\n"),
 	);
-	for (const edit of target.inline || !searches ? [own] : [own, ...writingsOf(source, target, spellings)]) {
+	const writings = target.inline
+		? inlineWritingsOf(source, target, rendered)
+		: [...plainWritingsOf(target, rendered), ...(searches ? writingsOf(source, target, spellings) : [])];
+	for (const edit of writings) {
 		const edited = MarkdownEdit.applyAll(source, [edit]);
 		const damage = damageOf(document, target, rendered, edited, dialect);
 		assert.isDefined(damage, `${context}: refused, though ${JSON.stringify(edited)} is right`);

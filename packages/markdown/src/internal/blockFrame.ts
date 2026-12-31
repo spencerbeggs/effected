@@ -126,13 +126,26 @@ const hasSameFields = (was: MarkdownNode, now: MarkdownNode): boolean => {
 
 const isLoose = (node: MarkdownNode): boolean => "spread" in node && node.spread === true;
 
+const unescapePipes = (text: string): string => text.replace(/\\\|/g, "|");
+
+/** What the inline pass can read `\\|` and `|` apart in: code, raw HTML, a label, an escaped backslash. */
+const TELLS_PIPES_APART = /[`<[]|\\\\/;
+
+/** Whether two leaves read the same. A line above a table loses the backslash of its pipes, and has it without one. */
+const hasSameText = (was: string | undefined, now: string | undefined): boolean =>
+	was === now ||
+	(was !== undefined &&
+		now !== undefined &&
+		!TELLS_PIPES_APART.test(was + now) &&
+		unescapePipes(was) === unescapePipes(now));
+
 /** Whether `now` is the block `was`, moved by `shift`. */
 const isSame = (was: Block, now: Block | undefined, shift: number): boolean =>
 	now !== undefined &&
 	was.depth === now.depth &&
 	was.start + shift === now.start &&
 	was.end + shift === now.end &&
-	was.leaf?.text === now.leaf?.text &&
+	hasSameText(was.leaf?.text, now.leaf?.text) &&
 	isLoose(was.node) === isLoose(now.node) &&
 	hasSameFields(was.node, now.node);
 
@@ -216,12 +229,16 @@ class Windows {
 	 * the block starts there after the edit too, the parser is behind that line in the state it was in before, and every
 	 * line below reads as it did. The edited text has to show it, because an edit that takes a line ending leaves what
 	 * stood in front of it on the line below, and the column a block starts in decides what its later lines are.
+	 *
+	 * The last block is cut behind that line. With `isForNaming` the window goes on to the next safe line, so that a
+	 * refusal names a heading of two lines or a table as what it is.
 	 */
-	around(splice: Splice, edited: string): Window | undefined {
+	around(splice: Splice, edited: string, isForNaming = false): Window | undefined {
 		const { source } = this.site;
 		const past = splice.offset + splice.length;
 		const shift = shiftOf(splice);
 		let to = source.length;
+		let toPass = isForNaming ? 1 : 0;
 		for (let index = this.index + 1; !this.isWhole && index < this.roots.length; index += 1) {
 			const node = this.roots[index];
 			const start = this.startOf(index);
@@ -229,24 +246,21 @@ class Windows {
 			if (node === undefined || line < past || lineStartOf(edited, line + shift) !== line + shift) continue;
 			const isApart = isBlankLineBefore(source, start) && isBlankLineBefore(edited, start + shift);
 			if (!isApart && !opensItsLine(node)) continue;
+			toPass -= 1;
+			if (toPass >= 0) continue;
 			to = pastLineEnding(source, lineEndOf(source, start));
 			break;
 		}
-		if (!this.known.has(to)) this.known.set(to, this.windowOf(this.first, to));
+		if (!this.known.has(to)) this.known.set(to, this.windowTo(to));
 		return this.known.get(to);
 	}
 
-	/** The whole document, for a refusal to name a block by what it is and not by the first line of it. */
-	whole(): Window | undefined {
-		return this.windowOf(0, this.site.source.length);
-	}
-
-	private windowOf(first: number, to: number): Window | undefined {
+	private windowTo(to: number): Window | undefined {
 		const { source, target } = this.site;
-		const from = first === 0 ? 0 : lineStartOf(source, this.startOf(first));
-		const options = first === 0 ? this.options : ParseOptions.make({ dialect: dialectOf(this.options) });
+		const from = this.first === 0 ? 0 : lineStartOf(source, this.startOf(this.first));
+		const options = this.first === 0 ? this.options : ParseOptions.make({ dialect: dialectOf(this.options) });
 		const blocks = read(source.slice(from, to), options) ?? [];
-		const at = blocksBefore(this.roots.slice(first), this.block);
+		const at = blocksBefore(this.roots.slice(this.first), this.block);
 		const focus = blocks[at];
 		const { type, position } = this.block;
 		// A document that was built can have a tree that its source does not parse to.
@@ -364,10 +378,13 @@ const settingsOf = ({ source, readings, target, ancestry }: Site) => {
 	const ends = target.position.end.offset;
 	const line = lineStartOf(source, begins, contentStart(source, readings[0]?.bom === "skip"));
 	const heads: Array<Head> = [{ offset: begins, content: "" }];
-	// The first line of a heading under a definition can stand outside its container. Its last line cannot.
-	const prefix = atRoot ? "" : containerPrefixAt(source, ends);
+	// The first line of a heading under a definition can stand outside its container, and so can the last line of a
+	// paragraph. The other one has the prefix then.
+	const prefixes = atRoot ? [""] : [containerPrefixAt(source, ends), containerPrefixAt(source, begins)];
 	if (atRoot || index > 0) {
-		heads.push({ offset: line, content: prefix }, { offset: line, content: prefix.trimEnd() + lineEnding + prefix });
+		for (const own of new Set(prefixes)) {
+			heads.push({ offset: line, content: own }, { offset: line, content: own.trimEnd() + lineEnding + own });
+		}
 	}
 	if (parent?.type === "listItem") {
 		// The target can start inside a tab that is partly the item's: what is missing up to the content is spaces.
@@ -379,8 +396,8 @@ const settingsOf = ({ source, readings, target, ancestry }: Site) => {
 
 	// A position can end past the block's last line ending, and past the container prefix of the line below. Both stay.
 	const covered = source.slice(begins, ends);
-	const below = lineEndOf(source, ends) > ends ? /(?:\r\n|\r|\n)[ \t>]*$/ : /[\r\n]+$/;
-	const text = ends - (below.exec(covered)?.[0].length ?? 0);
+	const trailing = lineEndOf(source, ends) > ends ? /(?:\r\n|\r|\n)[ \t>]*$/ : /[\r\n]+$/;
+	const text = ends - (trailing.exec(covered)?.[0].length ?? 0);
 	const quotes = ancestry.filter((node) => node.type === "blockquote").length;
 	const near: Array<Tail> = [
 		{ end: ends, content: "" },
@@ -402,8 +419,8 @@ const settingsOf = ({ source, readings, target, ancestry }: Site) => {
 		while (/[ \t]/.test(source[start] ?? "")) start += 1;
 		const { position } = next;
 		const last = textEndOf(source, position.start.offset, position.end.offset);
-		const prefixes = atRoot ? [""] : [prefix, containerPrefixAt(source, start), containerPrefixAt(source, last)];
-		for (const own of new Set(prefixes)) {
+		const below = atRoot ? [] : [containerPrefixAt(source, start), containerPrefixAt(source, last)];
+		for (const own of new Set([...prefixes, ...below])) {
 			far.push({ end: start, content: lineEnding + own });
 			far.push({ end: start, content: lineEnding + own.trimEnd() + lineEnding + own });
 		}
@@ -491,14 +508,18 @@ export const placeBlock = (site: Site, renderings: ReadonlyArray<string>, isInde
 			plain ??= { windows, splice };
 		}
 	}
-	const window = plain?.windows.whole();
-	if (plain === undefined || window === undefined) return { refusal: NOT_IN_SOURCE };
-	const blocks = read(spliced(source, plain.splice), window.options) ?? [];
-	return { refusal: damageOf(source, window, blocks, shiftOf(plain.splice)) };
+	if (plain === undefined) return { refusal: NOT_IN_SOURCE };
+	const edited = spliced(source, plain.splice);
+	const window = plain.windows.around(plain.splice, edited, true);
+	if (window === undefined) return { refusal: NOT_IN_SOURCE };
+	const shift = shiftOf(plain.splice);
+	const blocks = read(edited.slice(window.from, window.to + shift), window.options) ?? [];
+	return { refusal: damageOf(source, window, blocks, shift) };
 };
 
-/** Text without what the block pass can leave out of it: white space, and the backslash of a pipe in a table cell. */
-const squash = (text: string): string => text.replace(/\\\|/g, "|").replace(/\s+/g, "");
+/** The text of a `host` without what the block pass can leave out of it: white space, and in a cell a pipe's backslash. */
+const squash = (host: MarkdownNode, text: string): string =>
+	(host.type === "tableCell" ? unescapePipes(text) : text).replace(/\s+/g, "");
 
 /** What the inline pass has to read when `content` stands in the place of the characters from `start` to `end`. */
 const textWith = (leaf: RawInlineSlice | undefined, start: number, end: number, content: string): string => {
@@ -513,7 +534,7 @@ const textWith = (leaf: RawInlineSlice | undefined, start: number, end: number, 
 };
 
 /** What `splice` over an inline target or a table cell damages when `window` is read again, or `undefined` for nothing. */
-const inlineDamageOf = (source: string, window: Window, splice: Splice): string | undefined => {
+const inlineDamageOf = ({ source, target }: Site, window: Window, splice: Splice): string | undefined => {
 	const { from, to, options, before, focus } = window;
 	const { offset, length, content } = splice;
 	const shift = shiftOf(splice);
@@ -522,14 +543,14 @@ const inlineDamageOf = (source: string, window: Window, splice: Splice): string 
 	const now = blocks[before.length];
 	const isKept = now !== undefined && now.depth === focus.depth && hasSameFields(focus.node, now.node);
 	const expected = textWith(focus.leaf, offset - from, offset + length - from, content);
-	const isRead = isKept && squash(now.leaf?.text ?? "") === squash(expected);
+	const isRead = isKept && squash(focus.node, now.leaf?.text ?? "") === squash(focus.node, expected);
 	// A paragraph with no text left is no block at all.
 	const fits = [...(isRead ? [1] : []), ...(content === "" ? [0] : [])].some((own) =>
 		keepsSurroundings(window, blocks.slice(0, before.length), blocks.slice(before.length + own), shift, content === ""),
 	);
 	if (fits) return undefined;
 	if (isRead) return damageOf(source, window, blocks, shift);
-	const holder = `the ${focus.node.type} that holds the target`;
+	const holder = `the ${focus.node.type}${target.type === "tableCell" ? "" : " that holds the target"}`;
 	if (isKept) return `${holder} would lose some of its text to its markup`;
 	return now?.depth === focus.depth && now.start === focus.start
 		? `${holder} would be read as ${now.node.type}, so replace the ${focus.node.type} itself`
@@ -543,23 +564,30 @@ const inlineDamageOf = (source: string, window: Window, splice: Splice): string 
 export const placeInline = (site: Site, renderings: ReadonlyArray<string>): Placement => {
 	const { source, target, readings } = site;
 	const windows = readings.map((options) => new Windows(site, options));
-	const { end } = target.position;
-	// The backslash of a pipe in a table cell belongs to the table, so the text behind it starts at the pipe.
-	const isEscapedPipe =
-		site.ancestry.some(({ type }) => type === "tableCell") && source[target.position.start.offset] === "|";
-	const start = target.position.start.offset - (isEscapedPipe ? 1 : 0);
+	const { start: begins, end: ends } = target.position;
+	const path = [target, ...site.ancestry];
+	// The backslash of a pipe in a table cell belongs to the table, so a node that starts there starts at the pipe.
+	const isEscapedPipe = path.some(({ type }) => type === "tableCell") && source.startsWith("\\|", begins.offset - 1);
+	const start = begins.offset - (isEscapedPipe ? 1 : 0);
+	// A break ends in front of the next line, whose quote markers are no longer at the start of a line without it.
+	const quotes = path.filter(({ type }) => type === "blockquote").length;
+	let end = ends.offset;
+	if (target.type === "break" && quotes > 0) {
+		end += blankPrefixAfter(source, end - 1, quotes).length;
+		while (/[ \t]/.test(source[end] ?? "")) end += 1;
+	}
 	let plain: { readonly windows: Windows; readonly splice: Splice } | undefined;
 	for (const content of renderings) {
-		const splice: Splice = { offset: start, length: end.offset - start, content };
+		const splice: Splice = { offset: start, length: end - start, content };
 		const edited = spliced(source, splice);
 		for (const finder of windows) {
 			const window = finder.around(splice, edited);
 			if (window === undefined) continue;
-			if (inlineDamageOf(source, window, splice) === undefined) return { splice };
+			if (inlineDamageOf(site, window, splice) === undefined) return { splice };
 			plain ??= { windows: finder, splice };
 		}
 	}
-	const window = plain?.windows.whole();
+	const window = plain?.windows.around(plain.splice, spliced(source, plain.splice), true);
 	if (plain === undefined || window === undefined) return { refusal: NOT_IN_SOURCE };
-	return { refusal: inlineDamageOf(source, window, plain.splice) ?? MISREAD };
+	return { refusal: inlineDamageOf(site, window, plain.splice) ?? MISREAD };
 };

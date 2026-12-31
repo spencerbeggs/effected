@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T09:04:07Z
+  at: 2026-12-31T11:18:45Z
 x-okfit-integrity:
   generated:
-    body: 9954afaac0c89064
+    body: 3ab745e24c3db649
 ---
 
 # `@effected/markdown`
@@ -359,9 +359,12 @@ each, a bounded number of times, and keeps the first in which every other
 block has its place, its fields and the text the inline pass reads, and the
 replacement is what it is alone. What it parses is a window: from the root
 block above the target, or further up to one behind a blank line, to the first
-root block below that nothing above can reach into. Where a root block starts
-on its own line nothing above it is open, so the rest of the document reads as
-before. With `frontmatter` on and none in the document the window is the whole
+line of a root block below that is safe: nothing above can reach into it, and it
+is the same whole line in the edited text, its indentation included. Behind such
+a line the parser is in the state it was in before, so the rest of the document
+reads as before. The edited text has to show it, because an edit that takes a
+line ending leaves the indentation in front of it on the line below, and the
+column a block starts in decides what its later lines are. With `frontmatter` on and none in the document the window is the whole
 document, because an open fence can pair with any line. It judges in the parse
 options `internal/documentDialect.ts` recorded; a document that came from no
 parse is judged in both dialects, and one of them has to fit. The rule for what
@@ -374,7 +377,10 @@ beside a replaced phrasing node in the same paragraph, and two edits applied
 together. `format.property.test.ts` holds both operations to the rule over the
 corpora, every pair of its short blocks and random joins, and holds a refusal
 of a block to its own search: it writes the replacement in every plausible way
-and fails when one of them is right. `format.hostile.test.ts` holds their
+and fails when one of them is right. It also compares every answer with the one
+the whole document gives, through `planReplacement` of `internal/replacement.ts`,
+which takes the choice between the two. Nothing else asks for the whole
+document. `format.hostile.test.ts` holds their
 growth. The targets refused for their kind are in the [frontmatter-refusal
 limitation](../limitations/markdown-modify-refuses-frontmatter.md).
 

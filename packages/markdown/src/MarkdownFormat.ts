@@ -56,16 +56,16 @@
 // one, a backtick fence whose info string holds a backtick, a heading whose
 // text is another block on a line of its own.
 //
-// `modify` is one edit, so it can afford to ask the parser: `blockFrame.ts`
-// tries the places and spellings a replacement can have and keeps the first
-// that leaves the other blocks alone. A replacement is a node fragment or plain
-// text, both rendered through the canonical stringifier. Raw markdown is
-// deliberately not offered; it would delegate the structure-escape problem to
-// the caller. Target scope: flow nodes, phrasing nodes and table cells;
-// container-slot nodes (list items, table rows, the root, frontmatter) refuse
-// with a typed error, as does any multi-line replacement whose target sits
-// inside a container whose continuation lines carry a prefix the splice cannot
-// reproduce.
+// `modify` is one edit, so it can afford to ask the parser: `replacement.ts`
+// checks and renders the replacement, and `blockFrame.ts` tries the places and
+// spellings it can have and keeps the first that leaves the other blocks alone.
+// A replacement is a node fragment or plain text, both rendered through the
+// canonical stringifier. Raw markdown is deliberately not offered; it would
+// delegate the structure-escape problem to the caller. Target scope: flow nodes,
+// phrasing nodes and table cells; container-slot nodes (list items, table rows,
+// the root, frontmatter) refuse with a typed error, as does any multi-line
+// replacement whose target sits inside a container whose continuation lines
+// carry a prefix the splice cannot reproduce.
 
 import * as SourceEdit from "@effected/source/SourceEdit";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -82,6 +82,7 @@ import {
 	columnAt,
 	containerPrefixAt,
 	contentColumnOf,
+	isBlankLineBefore,
 	lineEndOf,
 	lineEndingOf,
 	lineStartOf,
@@ -239,14 +240,6 @@ const spanOf = (node: MarkdownNode): { readonly start: number; readonly end: num
 
 const ALPHANUMERIC = /[\p{L}\p{N}]/u;
 
-/** True when the `\n`-ended line before the one containing `offset` is blank or absent. */
-const previousLineBlank = (source: string, offset: number): boolean => {
-	const lineStart = lineStartOf(source, offset);
-	if (lineStart === 0 || source[lineStart - 1] === "\r") return true;
-	const previousEnd = lineStart - (source[lineStart - 2] === "\r" ? 2 : 1);
-	return BLANK_LINE.test(source.slice(lineStartOf(source, previousEnd), previousEnd));
-};
-
 /** A line that is empty or holds only spaces and tabs. */
 const BLANK_LINE = /^[ \t]*$/;
 
@@ -330,7 +323,7 @@ const isConvertibleBreak = (
 	if ((node.markerChar ?? "*") === target || !format.inRange(node)) return false;
 	if (target !== "-") return true;
 	// A run of `-` under a paragraph makes a heading of it.
-	if (!previousLineBlank(source, start)) return false;
+	if (!isBlankLineBefore(source, start)) return false;
 	if (previous?.type === "paragraph" && isDirectlyUnder(node, previous)) return false;
 	const line = source.slice(lineStartOf(source, start), start) + target.repeat(BREAK_LENGTH);
 	return !(lineEndOf(source, end) === end && closesFrontmatter(format, line));
@@ -701,7 +694,7 @@ const formatCodeBlockStyle = (
 	if (lines.some((line) => line !== "" && BLANK_LINE.test(line))) {
 		return false;
 	}
-	if (!previousLineBlank(source, start)) {
+	if (!isBlankLineBefore(source, start)) {
 		return false;
 	}
 	const previous = index > 0 ? siblings[index - 1] : undefined;
@@ -878,14 +871,13 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * - The target is the root, frontmatter, a list item or a table row.
  * - The replacement has several lines and the target is inside a block quote, a
  *   list, a footnote definition, a table or a heading.
- * - Every way to write the replacement there would change another block, or the
- *   replacement would not be read as what it is. `detail` names the block and
+ * - Each of these ways to write the replacement would change another block, or
+ *   the replacement would not be read as what it is. `detail` names the block and
  *   what would happen to it. Removing the only block between two lists with the
  *   same marker, or between two pieces of indented code, joins the two. A list
  *   of several lines, or one below another list, takes in indented code below
- *   it. A second block in a tight
- *   list item makes the list loose. A line that is text only because of the
- *   definition above it is a block of its own without it.
+ *   it. A second block in a tight list item makes the list loose. A line that is
+ *   text only because of the definition above it is a block of its own without it.
  * - A phrasing replacement would make the block around it another kind of block,
  *   or cost it text. A comment or a `<div>` at the start of a paragraph starts an
  *   HTML block whatever text follows it, and another tag does when it is alone on

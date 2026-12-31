@@ -118,6 +118,7 @@ const numbers = (start: number): MarkdownNode.List =>
 const code = MarkdownNode.Code.make({ value: "n" });
 const tag = MarkdownNode.Html.make({ value: "<a>" });
 const comment = MarkdownNode.Html.make({ value: "<!-- c -->" });
+const openComment = MarkdownNode.Html.make({ value: "<!-- c" });
 const heading = MarkdownNode.Heading.make({ depth: 2, children: [text("n")] });
 const pipe = MarkdownNode.InlineCode.make({ value: "a|b" });
 const twoItems = MarkdownNode.List.make({ ordered: false, children: [item, item] });
@@ -158,6 +159,14 @@ const WRITTEN: ReadonlyArray<
 	["nothing for an indented empty list above an item", "   -\n* b\n\n  c\n", [0], "", "   \n* b\n\n  c\n"],
 	["nothing for an indented empty list above a nested one", "  -\n* b\n  * c\n", [0], "", "  \n* b\n  * c\n"],
 	["nothing for an indented empty list above a fence", "   -\n```\n  x\n```\n", [0], "", "   \n```\n  x\n```\n"],
+	["a cell that starts with a pipe", "|a|b|\n|-|-|\n|\\|\\||c|\n", [0, 1, 0], "n", "|a|b|\n|-|-|\n|n|c|\n"],
+	["a cell that is one pipe", "|a|\n|-|\n|\\||\n", [0, 1, 0], "n", "|a|\n|-|\n|n|\n"],
+	["nothing for a cell that starts with a pipe", "|a|\n|-|\n|\\|*q*|\n", [0, 1, 0], "", "|a|\n|-|\n||\n"],
+	["text under a break above a pipe", "a\\\n|x **b**\n", [0, 3], "n", "a\\\n|x n\n"],
+	["text for a list that ends in a lazy line", "> a\n> - b\nlazy\n", [0, 1], "n", "> a\n>\n> n\n"],
+	["text for a break in a quote", "> a  \n> b\n", [0, 0, 1], "n", "> anb\n"],
+	["nothing for a break in a quote", "> a\\\n> b\n", [0, 0, 1], "", "> ab\n"],
+	["text for a table under a pipe", "a \\| b\n|x|\n|-|\n", [1], "n", "a \\| b\n\nn\n"],
 	["a pipe in a one-column row", "|a|\n|-|\ntext\n", [0, 1, 0, 0], pipe, "|a|\n|-|\n`a\\|b`\n"],
 	["text for an escaped pipe in a cell", "|a|\n|-|\n|**\\|**|\n", [0, 1, 0, 0, 0], "n", "|a|\n|-|\n|**n**|\n"],
 	["nothing for one of two blocks, which tightens the item", "- a\n\n  b\n", [0, 0, 1], "", "- a\n\n  \n"],
@@ -188,6 +197,13 @@ const REFUSED: ReadonlyArray<
 	["no text above a line of dashes", "B\n---\n", [0, 0], "", "the heading that holds the target would no longer be"],
 	["a tag as the only text", "text\n", [0, 0], tag, "would be read as html, so replace the paragraph itself"],
 	["a comment with text behind it", "text **b**\n", [0, 0], comment, "would be read as html, so replace the paragraph"],
+	[
+		"a comment above a heading of two lines",
+		"# [x]: /u\n\nB\n===\n",
+		[0],
+		openComment,
+		"the heading on line 3 would no longer",
+	],
 	["several lines in a quote", "> a\n", [0, 0], twoItems, "a multi-line replacement cannot be spliced"],
 ];
 
