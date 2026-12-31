@@ -14,8 +14,8 @@ import * as Equal from "effect/Equal";
 import * as Result from "effect/Result";
 import type { PlacedSection, Section } from "../Section.js";
 import type { Eol, SectionDialect } from "../SectionDialect.js";
-import { SectionRenderError } from "../SectionDialect.js";
 import { SyncOutcome } from "../SectionOutcome.js";
+import { SectionRenderError } from "./renderError.js";
 import { identityOf } from "./scan.js";
 
 export interface ReconcileInput {

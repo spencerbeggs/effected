@@ -31,10 +31,10 @@ sources:
     resource: ../measurements/small-leaves-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T00:19:45Z
+  at: 2026-12-31T00:43:06Z
 x-okfit-integrity:
   generated:
-    body: c3820c0c410529d2
+    body: 7944171fae963cf9
 ---
 
 # Convert a package to one namespace per module
@@ -66,7 +66,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 2. Write the table of names: every public name, its new name and the rule that gives it. Read every table of [the naming ruleset](../conventions/naming-ruleset.md), with [the new names](../conventions/naming-ruleset.md#new-names-for-each-retired-name) and [the modules that collide with an Effect root name](../conventions/naming-ruleset.md#modules-that-collide-with-an-effect-root-name). The ruleset outranks a plan or a brief that gives a different name: use the ruleset's and report the difference. Check these by hand, because no gate does:
 
    - `Options` alone is for the options of the module's one main operation. A named operation takes `<Operation>Options`. The variants of one operation, such as `parse` and `parseResult`, count as one. A type that several operations take is `Options` when it configures the main operation and the others accept the same bag, as `GlobPattern.Options` does, and otherwise `<Operation>Options` after the operation that defines it: `Range.ParseOptions` in `semver`, which `writtenSets` takes too. It never carries the module's prefix.
-   - An error class lives in the module that raises it, and is reached through that module. When one module raises the classes of an error-only module, fold them into it and drop the error module (`s3`, `images`). When several modules raise a class, it stays where it is declared: in a domain module (`spdx`'s `License`, `store`'s `Store`), or in an error module of its own when the package has one (`webhooks`, `jsonl`, `jwt`). An error module whose class `src/internal/` constructs has the class declared there and re-exports it by name (`webhooks`, `jwt`). Make no new module that holds only errors. Find who raises a class by reading every hit of `git grep -nw '<Error>' -- packages/<pkg>/src`, and follow each factory to its callers.
+   - An error class lives in the module that raises it, and is reached through that module. When one module raises the classes of an error-only module, fold them into it and drop the error module (`s3`, `images`). When several modules raise a class, it stays where it is declared: in a domain module (`spdx`'s `License`, `store`'s `Store`), or in an error module of its own when the package has one (`webhooks`, `jsonl`, `jwt`). A class that `src/internal/` constructs is declared there, and the module that publishes it, an error module (`webhooks`, `jsonl`, `jwt`) or a domain module (`templates`), re-exports it by name. Make no new module that holds only errors. Find who raises a class by reading every hit of `git grep -nw '<Error>' -- packages/<pkg>/src`, and follow each factory to its callers.
    - Every error class ends in `Error`: `XFailure` becomes `XError`, and a bare noun gains the suffix (`FactCycle` becomes `FactCycleError`). Its `_tag` changes with it.
    - The throwing twin of a function that returns a `Result` ends in `Unsafe`. This holds for instance methods too: `getOrThrow` beside a `get` that returns a `Result` is `getUnsafe`.
    - A boolean positional becomes a named field of an options object, a sole parameter included ([the rule](../conventions/naming-ruleset.md#boolean-positionals-become-option-bags)).
@@ -352,7 +352,7 @@ The package's manifest has `"./*"` and every root gate passes. Its budget entrie
 
 ## What conversions found
 
-Twenty-two packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`, then `http`, `semver`, `crypto`, `glob` and `jsonc`, then `toml` and `yaml`, then `github-commands`, `spdx`, `webhooks`, `s3`, `templates`, `jsonl`, `store`, `images` and `jwt`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot], [the foundation wave's](../measurements/foundation-wave-conversion.md)[^wave], [the leaf wave's](../measurements/leaf-wave-conversion.md)[^leaf-wave] [the format wave's](../measurements/format-wave-conversion.md)[^format-wave] and [the small leaves'](../measurements/small-leaves-conversion.md).[^small-leaves] These facts are in none of them:
+Twenty-two packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`, then `http`, `semver`, `crypto`, `glob` and `jsonc`, then `toml` and `yaml`, then `github-commands`, `spdx`, `webhooks`, `s3`, `templates`, `jsonl`, `store`, `images` and `jwt`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot], [the foundation wave's](../measurements/foundation-wave-conversion.md)[^wave], [the leaf wave's](../measurements/leaf-wave-conversion.md)[^leaf-wave], [the format wave's](../measurements/format-wave-conversion.md)[^format-wave] and [the small leaves'](../measurements/small-leaves-conversion.md).[^small-leaves] These facts are in none of them:
 
 - A part declared under a closed `./internal/*` and re-exported by its module builds with no forgotten-export error, and a consumer's inferred types name it through the module. Dropping that re-export from the built declarations fails the consumer with `TS2883`, so the fixture does catch it.
 - On macOS the fixture's scratch directory needs its real path: through the `/var` link the consumer's compile fails with `TS2883` naming `effect` itself.

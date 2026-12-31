@@ -8,10 +8,10 @@ resource: ../../packages/templates
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T20:53:37Z
+  at: 2026-12-31T00:43:06Z
 x-okfit-integrity:
   generated:
-    body: a2066607cf659eea
+    body: a9665872dbf31c40
 ---
 
 # @effected/templates
@@ -70,7 +70,8 @@ subpath ([the module shape](../conventions/module-shape.md)); see
 
 - `CommentStyle.ts` — the `CommentStyle` class and its preset constants.
 - `SectionDialect.ts` — the marker phrase, the recognized styles, marker
-  rendering, `defaultDialect`, `SectionRenderError`.
+  rendering, `defaultDialect`, `SectionRenderError` (declared in
+  `internal/renderError.ts` and re-exported by name).
 - `Section.ts` — `Key`, `Id`, `Section`, `PlacedSection`. The class
   identifier of `Id` is still `SectionId`.
 - `SectionDocument.ts` — the pure core: `parse`, `parseResult`, inspect,

@@ -12,6 +12,8 @@
 * Updated Import Effect modules by subpath in kit source
 * Added Merge a package into another
 * Updated One name per concept across the kit
+* Updated @effected/jsonl
+* Updated @effected/templates
 
 ## 2026-12-30
 

@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T21:39:09Z
+  at: 2026-12-31T00:43:06Z
 x-okfit-integrity:
   generated:
-    body: b6f0304173de8beb
+    body: eff09eb2ee666186
 ---
 
 # `@effected/jsonl`
@@ -251,7 +251,8 @@ reached as `Line.split` or `Journal.Service` and each module is also a subpath
   `UnknownEventError`, `InvalidDataError`, `UnserializableDataError`, `TerminalViolationError`,
   `JournalClosedError`, `JournalNotFoundError`, `JournalResyncError`), each tag naming a
   distinct recovery a caller would actually make, with core `PlatformError`
-  passed through rather than wrapped. Two distinctions are load-bearing:
+  passed through rather than wrapped. The classes that `internal/` constructs
+  are declared in `internal/jsonlError.ts` and re-exported by name. Two distinctions are load-bearing:
   shutdown refusal (`JournalClosedError`) is a lifecycle condition — the service
   is going away, the recovery is a new layer — while a terminal-event
   refusal (`TerminalViolationError`) is a journal-state condition — the recovery
