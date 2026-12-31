@@ -8,7 +8,7 @@ import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import type { LintDiagnostic } from "../LintDiagnostic.js";
-import { applyFixes } from "./apply-fixes.js";
+import { applyFixes, liesInside } from "./apply-fixes.js";
 import type { ParseSettings } from "./host.js";
 import { readSource } from "./host.js";
 import { frontMatterLineCount } from "./reading.js";
@@ -165,12 +165,18 @@ export const settleFixes = (
 	settings: ParseSettings,
 ): ReadonlyArray<FixVerdict> => {
 	// In source order, so a half is a stretch of the text.
-	const fixes = findings
-		.flatMap((finding, index) =>
-			Option.isSome(finding.edit) ? [{ finding, index, offset: finding.edit.value.offset }] : [],
-		)
-		.sort((a, b) => a.offset - b.offset);
 	const verdicts: Array<FixVerdict> = findings.map(() => "applied");
+	const fixes = findings
+		.flatMap((finding, index) => {
+			if (Option.isNone(finding.edit)) return [];
+			// A fix that reaches outside the text takes no trial: it is never applied.
+			if (!liesInside(finding.edit.value, source)) {
+				verdicts[index] = "content-change";
+				return [];
+			}
+			return [{ finding, index, offset: finding.edit.value.offset }];
+		})
+		.sort((a, b) => a.offset - b.offset);
 	if (fixes.length === 0) return verdicts;
 	for (const { index } of fixes) verdicts[index] = "unverified";
 	const abbreviate = abbreviator();

@@ -139,6 +139,8 @@ console.log(withheld.map(({ diagnostic, reason }) => [diagnostic.ruleNames[0], d
 
 It keeps the front matter, every word in order and the kind of text it is in (prose, inline code, code block, HTML), and every link and image destination. Structure, punctuation, white space and letter case are not compared, because rules change them on purpose. A custom rule whose fix changes words is therefore withheld: apply it with `applyFixes`. Pass `dialect` and `frontmatter` as you passed them to `lint`.
 
+A custom rule's fix that reaches outside the source is never applied: `applyFixes` ignores it, and `fixReport` lists it in `withheld` as `"content-change"`.
+
 ## Read config files
 
 `@effected/markdown-lint/config` reads markdownlint's own config files (`.markdownlint.jsonc`, `.json`, `.yaml`, `.yml`) and their `extends` chains. `MarkdownlintConfigFile.resolve` finds the config that applies to a markdown file the way markdownlint-cli2 does: the nearest directory with one decides, up to `root`. It needs `FileSystem` and `Path` from your platform layer, and fails with a `MarkdownlintConfigError` carrying a `reason` and the offending `path`:

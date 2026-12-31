@@ -21,6 +21,7 @@ import type { LintContext, LintFrontmatter, LintReport } from "../LintContext.js
 import { LintDiagnostic, LintFixInfo } from "../LintDiagnostic.js";
 import type { LintRule } from "../LintRule.js";
 import { PositionMapping } from "../PositionMapping.js";
+import { liesInside } from "./apply-fixes.js";
 import { registerUnmaskedSource } from "./memo.js";
 import { frontMatterLineCount, maskContent, offsetAfterLines } from "./reading.js";
 
@@ -185,6 +186,8 @@ export const makeContext = (reading: Reading, rule: LintRule, run: RuleRun): Lin
 					? Option.none()
 					: mapping.range(report.range === true ? span : report.range, lineNumber);
 			const edit = report.fix === undefined ? undefined : PositionMapping.edit(report.fix);
+			// A fix outside the text has no line or column, so no `fixInfo`. The finding keeps it, to report as withheld.
+			const fixable = edit !== undefined && liesInside(edit, reading.source);
 			return LintDiagnostic.make({
 				ruleNames: rule.names,
 				lineNumber,
@@ -193,12 +196,11 @@ export const makeContext = (reading: Reading, rule: LintRule, run: RuleRun): Lin
 				detail: report.detail === undefined || report.detail === "" ? Option.none() : Option.some(report.detail),
 				context: report.context === undefined || report.context === "" ? Option.none() : Option.some(report.context),
 				range,
-				fixInfo:
-					edit === undefined
-						? Option.none()
-						: report.deletesLine === true
-							? Option.some(LintFixInfo.make({ deleteCount: -1 }))
-							: mapping.fixInfo(edit, lineNumber),
+				fixInfo: !fixable
+					? Option.none()
+					: report.deletesLine === true
+						? Option.some(LintFixInfo.make({ deleteCount: -1 }))
+						: mapping.fixInfo(edit, lineNumber),
 				edit: edit === undefined ? Option.none() : Option.some(edit),
 			});
 		},

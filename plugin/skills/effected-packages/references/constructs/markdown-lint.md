@@ -79,7 +79,7 @@
 | `MarkdownLintFixReport` | Interface | What `MarkdownLint.fixReport` did: the fixed `text`, and the fixes it `withheld`, in the order their findings were given. | |
 | `MarkdownLintOptions` | Interface | Options for `MarkdownLint.lint`. | |
 | `MarkdownLintWithheldFix` | Interface | A fix `MarkdownLint.fixReport` did not apply: the finding that carries it, and the reason. | |
-| `MarkdownLintWithheldReason` | TypeAlias | Why `MarkdownLint.fixReport` left a fix out. `"content-change"`: applying it on top of the fixes already kept loses content. `"unverified"`: the re-parse budget ran out before it could be checked, or the source itself does not parse. | |
+| `MarkdownLintWithheldReason` | TypeAlias | Why `MarkdownLint.fixReport` left a fix out. `"content-change"`: applying it on top of the fixes already kept loses content. A fix that reaches outside the text is `"content-change"` too: it is never applied. `"unverified"`: the re-parse budget ran out before it could be checked, or the source itself does not parse. | |
 | `MarkdownlintAdapter` | Class | Run `LintRule`s inside markdownlint. Not instantiable. | run a kit lint rule inside markdownlint-cli2 or vs code as a custom rule |
 | `MarkdownlintAdapterOptions` | Interface | Options for `MarkdownlintAdapter.rule`. | |
 | `MarkdownlintConfigError` | Class | A markdownlint configuration file could not be read or resolved. | from `@effected/markdown-lint/config` — markdownlint config read failure, unreadable parse extends-cycle too-large unsupported |

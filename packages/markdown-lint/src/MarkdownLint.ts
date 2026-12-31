@@ -17,9 +17,12 @@ import type { LintConfigRecord } from "./LintConfig.js";
 import { LintDiagnostic } from "./LintDiagnostic.js";
 import type { LintRule } from "./LintRule.js";
 
-/** `finding` with its kit edit moved `shift` code units right, to address the BOM-prefixed source. */
+/**
+ * `finding` with its kit edit moved `shift` code units right, to address the BOM-prefixed source. An edit before the
+ * text stays where it is, outside it: moved, it would look like a fix of the mark.
+ */
 const shiftEdit = (finding: LintDiagnostic, shift: number): LintDiagnostic =>
-	Option.isNone(finding.edit)
+	Option.isNone(finding.edit) || finding.edit.value.offset < 0
 		? finding
 		: LintDiagnostic.make({
 				...finding,
@@ -109,8 +112,9 @@ export interface MarkdownLintFixOptions {
 /**
  * Why {@link MarkdownLint.fixReport} left a fix out. `"content-change"`:
  * applying it on top of the fixes already kept loses content.
- * `"unverified"`: the re-parse budget ran out before it could be checked, or
- * the source itself does not parse.
+ * A fix that reaches outside the text is `"content-change"` too: it is never
+ * applied. `"unverified"`: the re-parse budget ran out before it could be
+ * checked, or the source itself does not parse.
  *
  * @public
  */
@@ -305,7 +309,10 @@ export class MarkdownLint {
 	 * so it differs where those differ: each fix is ordered and matched by its
 	 * finding's `fixInfo`, and an edit with no `fixInfo` (one crossing a line
 	 * break, which markdownlint cannot say) by its own start line and column.
-	 * Findings without a fix are ignored. Edits address `source` as given, as
+	 * Findings without a fix are ignored, and so is a fix that reaches outside
+	 * `source` (a custom rule's `offset` or `length` is not an integer of zero
+	 * or more, or it ends past the text), which carries no `fixInfo` either.
+	 * Edits address `source` as given, as
 	 * {@link MarkdownLint.lint} reports them, byte order mark included, which
 	 * is kept. Pure and synchronous.
 	 *
@@ -344,7 +351,8 @@ export class MarkdownLint {
 	 *
 	 * When the fixes together lose content, the set is halved until the fixes
 	 * responsible are found, and only those are withheld, as
-	 * `"content-change"`. `n` fixes cost at most `min(2n - 1, 128)` trial
+	 * `"content-change"`. A fix that reaches outside `source` is withheld the
+	 * same way, without a trial. `n` fixes cost at most `min(2n - 1, 128)` trial
 	 * parses, one when nothing is lost; a fix not reached within that bound is
 	 * withheld as `"unverified"`, and so is every fix of a source the parser
 	 * refuses.

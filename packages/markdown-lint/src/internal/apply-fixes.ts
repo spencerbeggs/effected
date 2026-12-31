@@ -4,6 +4,7 @@
 // markdownlint's order by each finding's `fixInfo` and applying the chosen
 // edits to the text.
 
+import type { MarkdownEdit } from "@effected/markdown";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as LineEnding from "@effected/source/LineEnding";
 import * as Option from "effect/Option";
@@ -47,6 +48,17 @@ const countCrlf = (text: string): number => {
 };
 
 /**
+ * Whether `edit` stays inside `source`. A custom rule computes its own edits, and one that reaches outside the text is
+ * never applied. @internal
+ */
+export const liesInside = ({ offset, length }: MarkdownEdit, source: string): boolean =>
+	Number.isInteger(offset) &&
+	Number.isInteger(length) &&
+	offset >= 0 &&
+	length >= 0 &&
+	offset + length <= source.length;
+
+/**
  * Apply `findings`' kit edits to `source` under markdownlint's fix policy, and
  * count the edits the splice skipped because they reached into one already
  * applied: a skip markdownlint's policy does not make, so a sign of an edit
@@ -62,6 +74,7 @@ export const applyFixesCounted = (
 	for (const finding of inMarkdownlintOrder(findings)) {
 		if (Option.isNone(finding.edit)) continue;
 		const edit = finding.edit.value;
+		if (!liesInside(edit, source)) continue;
 		// markdownlint's `normalizeFixInfo` over the finding's `fixInfo` (its own line or the finding's, column 1,
 		// nothing deleted). An edit with no `fixInfo`, one markdownlint could not say, is placed by its own offset.
 		const fixInfo = Option.getOrUndefined(finding.fixInfo);
