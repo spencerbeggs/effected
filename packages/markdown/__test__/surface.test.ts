@@ -402,4 +402,16 @@ describe("the module surfaces", () => {
 			["extra"],
 		);
 	});
+	it("a view comes only from its document: no constructor is open to a consumer", () => {
+		// Never called: `types:check` reports a directive with nothing to expect once a constructor opens.
+		const closed = (): ReadonlyArray<unknown> => [
+			// @ts-expect-error the constructor is private
+			new MarkdownProse.MarkdownProse([]),
+			// @ts-expect-error the constructor is private
+			new MarkdownProse.Paragraph({} as never),
+			// @ts-expect-error the constructor is private
+			new MarkdownOutline.MarkdownOutline({} as never),
+		];
+		assert.isFunction(closed);
+	});
 });

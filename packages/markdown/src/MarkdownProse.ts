@@ -429,6 +429,9 @@ class TextBuilder {
 	}
 }
 
+// Assigned in the class body, which alone can reach the private constructor.
+let makeProse: (paragraphs: ReadonlyArray<Paragraph>) => MarkdownProse;
+
 /**
  * A document read as prose: its paragraphs, headings, list items and table
  * cells as plain text, split into sentences, each with its source range.
@@ -479,8 +482,11 @@ export class MarkdownProse {
 	/** The blocks of running text, in document order. */
 	readonly paragraphs: ReadonlyArray<Paragraph>;
 
-	/** A view over paragraphs already read. Take one from {@link MarkdownProse.fromDocument} instead. */
-	constructor(paragraphs: ReadonlyArray<Paragraph>) {
+	static {
+		makeProse = (paragraphs) => new MarkdownProse(paragraphs);
+	}
+
+	private constructor(paragraphs: ReadonlyArray<Paragraph>) {
 		this.paragraphs = paragraphs;
 	}
 }
@@ -570,5 +576,5 @@ export function fromDocument(document: MarkdownDocument.MarkdownDocument, option
 				break;
 		}
 	}
-	return new MarkdownProse(paragraphs);
+	return makeProse(paragraphs);
 }
