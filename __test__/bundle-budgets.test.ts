@@ -47,7 +47,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the forty-six one-member consumers, each with a number per bundler", () => {
+	it("cover the forty-seven one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -72,6 +72,7 @@ describe("the budgets", () => {
 				"@effected/telemetry/SpawnMetrics observeSpawn",
 				"@effected/source LineDiff.unified",
 				"@effected/source/LineDiff unified",
+				"@effected/source SourceEdit.applyAll",
 				"@effected/memfs MemoryFileSystem.layer",
 				"@effected/memfs/MemoryFileSystem layer",
 				"@effected/http ResponseBody.readLimited",

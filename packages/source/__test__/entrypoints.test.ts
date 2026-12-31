@@ -29,6 +29,7 @@ describe("@effected/source entrypoint", () => {
 			"LineIndex",
 			"LineSplitter",
 			"SourceDiagnostic",
+			"SourceEdit",
 			"SourceIndex",
 			"SourcePosition",
 			"SourceRange",

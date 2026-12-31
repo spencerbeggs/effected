@@ -1,9 +1,9 @@
 // The non-mutating text-edit vocabulary shared by the formatter and the
 // modifier: MarkdownEdit, MarkdownRange, MarkdownPath and MarkdownSegment.
 //
-// Edits describe replacements as `offset`/`length`/`content`; applying them in
-// reverse-offset order is byte-minimal and preserves everything outside the
-// spliced spans — the offset-splice editing model chosen over a
+// Edits describe replacements as `offset`/`length`/`content`; splicing each at
+// its offset in the original text is byte-minimal and preserves everything
+// outside the spliced spans — the offset-splice editing model chosen over a
 // lossless CST (nobody in the ecosystem ships one; positional splicing is the
 // remark maintainers' own recommendation).
 //
@@ -18,6 +18,7 @@
 // The `format` range-filter posture still diverges: this module and toml use
 // owning-node/expression intersection, yaml requires edits fully within range.
 
+import * as SourceEdit from "@effected/source/SourceEdit";
 import * as Schema from "effect/Schema";
 
 /**
@@ -66,30 +67,18 @@ export class MarkdownEdit extends Schema.Class<MarkdownEdit>("MarkdownEdit")({
 	content: Schema.String,
 }) {
 	/**
-	 * Apply `edits` to `text`, producing a new string. Edits are applied in
-	 * reverse-offset order so earlier offsets stay valid; the input `edits`
-	 * array is not mutated. Overlapping edits are a programmer error and throw
-	 * as a defect — `MarkdownFormat` never produces them.
+	 * Apply `edits` to `text`, producing a new string. The offset of each edit
+	 * is one of `text`, whatever the other edits do; the input `edits` array is
+	 * not mutated. Of two edits at one offset, the one given last is written
+	 * first. Overlapping edits are a programmer error and throw
+	 * as a defect — `MarkdownFormat` never produces them. Each edit must lie
+	 * inside `text`: what an edit outside it produces is unspecified.
 	 *
 	 * @param text - The source text to edit.
 	 * @param edits - The edits to apply, in any order.
 	 * @returns The edited text.
 	 */
 	static applyAll(text: string, edits: ReadonlyArray<MarkdownEdit>): string {
-		const sorted = [...edits].sort((a, b) => b.offset - a.offset);
-		for (let i = 0; i + 1 < sorted.length; i++) {
-			const upper = sorted[i];
-			const lower = sorted[i + 1];
-			if (lower.offset + lower.length > upper.offset) {
-				throw new Error(
-					`MarkdownEdit.applyAll received overlapping edits at offsets ${lower.offset} and ${upper.offset} — overlapping edits are a programmer error`,
-				);
-			}
-		}
-		let result = text;
-		for (const edit of sorted) {
-			result = result.slice(0, edit.offset) + edit.content + result.slice(edit.offset + edit.length);
-		}
-		return result;
+		return SourceEdit.applyAll(text, edits, "MarkdownEdit.applyAll");
 	}
 }

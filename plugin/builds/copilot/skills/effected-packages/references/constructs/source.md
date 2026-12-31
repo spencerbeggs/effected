@@ -49,6 +49,8 @@
 | `SourceDiagnostic` | Namespace | The shape of a diagnostic about a source text, and of its location. | |
 | `SourceDiagnostic.SourceDiagnostic` | Interface | A diagnostic about a source text: a machine-readable `code`, a human-readable `message`, and its `SourceLocation`. | |
 | `SourceDiagnostic.SourceLocation` | Interface | Where something sits in a source text, said both ways: the `SourceRange` (`offset`, `length`) and the `SourcePosition` of its start (`line`, `character`, zero-based). | |
+| `SourceEdit` | Namespace | Text edits over a source text: replacing `length` code units at `offset` with `content`. | apply offset, length, content text edits to a string in one pass, splice replacements, overlapping edits refused |
+| `SourceEdit.applyAll` | Function | Apply `edits` to `text`, producing a new string. Each edit replaces the `length` UTF-16 code units at `offset` with `content`, where `offset` is one of `text`, whatever the other edits do. The input `edits` array is not mutated. Of two edits at one offset, the one given last is written first. The cost grows with the length of the text and with sorting the edits, not with their number times the length. | apply a list of text edits to a string, overlapping edits refused |
 | `SourceIndex` | Namespace | The public surface of a line index, as a structural interface. | |
 | `SourceIndex.SourceIndex` | Interface | The public surface of a line index, as a structural interface: what `LineIndex.LineIndex` answers, with nothing that ties a value to one copy of this package. | |
 | `SourcePosition` | Namespace | A zero-based line and character, the shape of an LSP `Position`. | |
