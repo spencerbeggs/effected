@@ -42,7 +42,7 @@ describe("@effected/source surface", () => {
 			LineIndex: ["LineIndex", "make"],
 			LineSplitter: ["bytes", "text"],
 			SourceDiagnostic: [],
-			SourceEdit: ["applyAll"],
+			SourceEdit: ["applyAll", "isInside"],
 			SourceIndex: [],
 			SourcePosition: [],
 			SourceRange: [],

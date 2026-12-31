@@ -5,10 +5,11 @@
 import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import * as Mdast from "@effected/markdown/Mdast";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as SourceEdit from "@effected/source/SourceEdit";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import type { LintDiagnostic } from "../LintDiagnostic.js";
-import { applyFixes, liesInside } from "./apply-fixes.js";
+import { applyFixes } from "./apply-fixes.js";
 import type { ParseSettings } from "./host.js";
 import { readSource } from "./host.js";
 import { frontMatterLineCount } from "./reading.js";
@@ -170,7 +171,7 @@ export const settleFixes = (
 		.flatMap((finding, index) => {
 			if (Option.isNone(finding.edit)) return [];
 			// A fix that reaches outside the text takes no trial: it is never applied.
-			if (!liesInside(finding.edit.value, source)) {
+			if (!SourceEdit.isInside(source, finding.edit.value)) {
 				verdicts[index] = "content-change";
 				return [];
 			}

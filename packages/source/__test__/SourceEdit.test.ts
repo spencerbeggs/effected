@@ -96,3 +96,40 @@ describe("SourceEdit.applyAll with an edit outside the text", () => {
 		assert.strictEqual(refusal("abc", [edit(2, 2, ""), edit(2, 1, "")]), outside(2, 2, 3));
 	});
 });
+
+describe("SourceEdit.isInside", () => {
+	// Each boundary against "abc", whose length is 3.
+	const cases: ReadonlyArray<readonly [name: string, offset: number, length: number, inside: boolean]> = [
+		["an empty range at the start", 0, 0, true],
+		["the whole text", 0, 3, true],
+		["an insertion at the end of the text", 3, 0, true],
+		["a negative zero offset", -0, 1, true],
+		["a negative zero length", 1, -0, true],
+		["a negative offset", -1, 0, false],
+		["a negative length", 2, -1, false],
+		["a negative offset and length", -2, -2, false],
+		["an offset past the end", 4, 0, false],
+		["a length past the end", 2, 2, false],
+		["a fractional offset", 0.5, 1, false],
+		["a fractional length", 1, 0.5, false],
+		["two fractions that sum to an integer", 0.5, 0.5, false],
+		["a NaN offset", Number.NaN, 0, false],
+		["a NaN length", 0, Number.NaN, false],
+		["an infinite offset", Number.POSITIVE_INFINITY, 0, false],
+		["an infinite length", 0, Number.POSITIVE_INFINITY, false],
+		["a negative infinite offset", Number.NEGATIVE_INFINITY, 0, false],
+		["integers whose sum overflows", Number.MAX_VALUE, Number.MAX_VALUE, false],
+	];
+
+	for (const [name, offset, length, inside] of cases) {
+		it(`answers ${inside} for ${name}`, () => {
+			assert.strictEqual(SourceEdit.isInside("abc", { offset, length }), inside);
+		});
+	}
+
+	it("holds only an empty range at the start inside the empty text", () => {
+		assert.isTrue(SourceEdit.isInside("", { offset: 0, length: 0 }));
+		assert.isFalse(SourceEdit.isInside("", { offset: 0, length: 1 }));
+		assert.isFalse(SourceEdit.isInside("", { offset: 1, length: 0 }));
+	});
+});

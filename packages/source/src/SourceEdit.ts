@@ -8,14 +8,32 @@
  */
 
 /**
+ * Whether `edit` lies inside `text`: `offset` and `length` are integers of zero or more, and `offset + length` is no
+ * more than `text.length`. An insertion at `text.length` lies inside it. Offsets and lengths are UTF-16 code units.
+ *
+ * {@link applyAll} refuses an edit for which this is `false`. It says nothing about whether two edits overlap.
+ *
+ * @param text - The text the edit was computed against.
+ * @param edit - The `offset` and `length` of the edit.
+ * @returns Whether `applyAll` takes the edit, on its own, over `text`.
+ *
+ * @public
+ */
+export function isInside(text: string, edit: { readonly offset: number; readonly length: number }): boolean {
+	const { offset, length } = edit;
+	return (
+		Number.isInteger(offset) && Number.isInteger(length) && offset >= 0 && length >= 0 && offset + length <= text.length
+	);
+}
+
+/**
  * Apply `edits` to `text`, producing a new string. Each edit replaces the `length` UTF-16 code units at `offset` with
  * `content`, where `offset` is one of `text`, whatever the other edits do. The input `edits` array is not mutated. Of
  * two edits at one offset, the one given last is written first. An edit outside the text, and edits that overlap, are
  * refused with a thrown `Error`. The cost grows with the length of the text and with sorting the edits, not with their
  * number times the length.
  *
- * Each edit must lie inside the text: `offset` and `length` integers of zero or more, and `offset + length` no more
- * than `text.length`. An insertion at `text.length` lies inside it. An edit computed against another version of the
+ * Each edit must lie inside the text, as {@link isInside} answers. An edit computed against another version of the
  * text is the usual way to break this.
  *
  * An edit outside the text and edits that overlap are programmer errors: each throws an `Error` whose message begins
@@ -33,14 +51,9 @@ export function applyAll(
 	edits: ReadonlyArray<{ readonly offset: number; readonly length: number; readonly content: string }>,
 	label: string,
 ): string {
-	for (const { offset, length } of edits) {
-		if (
-			!Number.isInteger(offset) ||
-			!Number.isInteger(length) ||
-			offset < 0 ||
-			length < 0 ||
-			offset + length > text.length
-		) {
+	for (const edit of edits) {
+		if (!isInside(text, edit)) {
+			const { offset, length } = edit;
 			throw new Error(
 				`${label} received an edit outside the text at offset ${offset} with length ${length}; the text has length ${text.length}`,
 			);

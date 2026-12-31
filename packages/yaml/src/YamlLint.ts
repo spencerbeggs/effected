@@ -35,6 +35,7 @@
 // string out. The runner is someone else's tier.
 
 import * as LineIndex from "@effected/source/LineIndex";
+import * as SourceEdit from "@effected/source/SourceEdit";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { composeAllDocuments, composeFirstDocument, nestsTooDeep } from "./internal/composer/document.js";
@@ -609,10 +610,6 @@ const settleFixes = (text: string, edits: ReadonlyArray<YamlEdit.YamlEdit>): Set
 	return settleEdits(edits, (tried) => compositionOf(YamlEdit.applyAll(text, tried)) === original);
 };
 
-/** Whether a rule's fix stays inside `text`, which `YamlEdit.applyAll` requires. */
-const liesInside = ({ offset, length }: YamlEdit.YamlEdit, text: string): boolean =>
-	Number.isInteger(offset) && Number.isInteger(length) && offset >= 0 && length >= 0 && offset + length <= text.length;
-
 // ── Operations ──────────────────────────────────────────────────────────────────
 
 /** Resolve the effective severity of a configured entry. */
@@ -777,7 +774,7 @@ export function fixReportResult(
 		const fix = diagnostic.fix;
 		if (fix === undefined) continue;
 		// Refused before it is compared, so it takes no span from a later fix.
-		if (!liesInside(fix, text)) {
+		if (!SourceEdit.isInside(text, fix)) {
 			withheld.push({ diagnostic, reason: "value-change" });
 			continue;
 		}

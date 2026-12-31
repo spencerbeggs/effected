@@ -68,6 +68,38 @@ const applied = (whole: string, edits: ReadonlyArray<Edit>): string => {
 	}
 };
 
+// Numbers on and around every boundary of a text of up to eight code units.
+const bounds = [-2, -1, -0, 0, 0.5, 1, 2, 3, 7, 8, 9, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_VALUE];
+// Picked by index: a literal schema takes no `NaN` and no infinity.
+const bound = Arbitrary.schema(Schema.Literals([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])).pipe(
+	Arbitrary.map((index) => bounds[index] as number),
+);
+
+/** Whether `applyAll` takes the one edit, or refuses it as outside the text. Any other throw fails the test. */
+const takes = (whole: string, offset: number, length: number): boolean => {
+	try {
+		SourceEdit.applyAll(whole, [{ offset, length, content: "X" }], "Test.applyAll");
+		return true;
+	} catch (error) {
+		assert.match(String(error), /^Error: Test[.]applyAll received an edit outside the text /);
+		return false;
+	}
+};
+
+describe("SourceEdit.isInside: properties", () => {
+	it.prop(
+		"is true exactly when applyAll takes that one edit",
+		[Arbitrary.schema(Schema.Literals(["", "a", "abc", "a\r\nb", "abcdefgh"])), bound, bound],
+		([whole, offset, length]) => {
+			assert.strictEqual(SourceEdit.isInside(whole, { offset, length }), takes(whole, offset, length));
+		},
+		{
+			arbitrary: { runs: Depth.pick({ sample: 2_000, full: 40_000 }), size: 24 },
+			timeout: Depth.pick({ sample: 10_000, full: 120_000 }),
+		},
+	);
+});
+
 describe("SourceEdit.applyAll: properties", () => {
 	it.prop(
 		"agrees with splicing one edit at a time, in the order the edits are given and in reverse",

@@ -292,6 +292,14 @@
 		"esbuild": 1000
 	},
 	{
+		"package": "@effected/source",
+		"entry": "./SourceEdit",
+		"member": "applyAll",
+		"marker": "received overlapping edits at offsets",
+		"rolldown": 1500,
+		"esbuild": 1500
+	},
+	{
 		"package": "@effected/memfs",
 		"entry": ".",
 		"member": "MemoryFileSystem.layer",

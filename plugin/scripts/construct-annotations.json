@@ -1932,7 +1932,8 @@
 		"ByteOrderMark": "detect, strip or restore a UTF-8 byte order mark, BOM, U+FEFF, text or bytes",
 		"LineEnding": "detect a document's line ending, CRLF or LF, normalize or convert line breaks, EOL",
 		"SourceEdit": "apply offset, length, content text edits to a string in one pass, splice replacements, edits outside the text and overlapping edits refused",
-		"SourceEdit.applyAll": "apply a list of text edits to a string, refuses an edit outside the text (out of bounds) and overlapping edits"
+		"SourceEdit.applyAll": "apply a list of text edits to a string, refuses an edit outside the text (out of bounds) and overlapping edits",
+		"SourceEdit.isInside": "check an edit's offset and length are in bounds of a text, validate a custom rule's fix before applying it"
 	},
 	"spdx": {
 		"License": "validate an spdx license identifier, catalog lookup, known and deprecated ids",

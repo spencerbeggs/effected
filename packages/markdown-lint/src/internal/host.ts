@@ -9,6 +9,7 @@ import * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
 import type * as MarkdownFormat from "@effected/markdown/MarkdownFormat";
 import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as SourceEdit from "@effected/source/SourceEdit";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { InlineDirectives } from "../InlineDirectives.js";
@@ -18,7 +19,6 @@ import type { LintContext, LintFrontmatter, LintReport } from "../LintContext.js
 import { LintDiagnostic, LintFixInfo } from "../LintDiagnostic.js";
 import type { LintRule } from "../LintRule.js";
 import { PositionMapping } from "../PositionMapping.js";
-import { liesInside } from "./apply-fixes.js";
 import { registerUnmaskedSource } from "./memo.js";
 import { frontMatterLineCount, maskContent, offsetAfterLines } from "./reading.js";
 
@@ -188,7 +188,7 @@ export const makeContext = (reading: Reading, rule: LintRule, run: RuleRun): Lin
 					: mapping.range(report.range === true ? span : report.range, lineNumber);
 			const edit = report.fix === undefined ? undefined : PositionMapping.edit(report.fix);
 			// A fix outside the text has no line or column, so no `fixInfo`. The finding keeps it, to report as withheld.
-			const fixable = edit !== undefined && liesInside(edit, reading.source);
+			const fixable = edit !== undefined && SourceEdit.isInside(reading.source, edit);
 			return LintDiagnostic.make({
 				ruleNames: rule.names,
 				lineNumber,
