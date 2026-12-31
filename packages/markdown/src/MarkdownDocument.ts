@@ -25,6 +25,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type * as FrontmatterSource from "./FrontmatterSource.js";
 import { scanFrontmatter, scanRawFence } from "./internal/blocks/frontmatter.js";
+import { recordDialect } from "./internal/documentDialect.js";
 import { imageDescriptionOf } from "./internal/imageDescriptions.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import type { NavigationNode } from "./internal/navigation.js";
@@ -45,7 +46,7 @@ import type {
 	Type,
 } from "./internal/node.js";
 import { Definition, Root } from "./internal/node.js";
-import { ParseOptions, parsePassResult } from "./internal/parsePass.js";
+import { ParseOptions, dialectOf, parsePassResult } from "./internal/parsePass.js";
 import { contentStart, preprocessLines } from "./internal/preprocess.js";
 import { normalizeLabelText } from "./internal/references.js";
 import { rootHeadingBounds } from "./internal/sectionBounds.js";
@@ -902,6 +903,7 @@ export function parseResult(
 		// to the document rather than rescanning on first access.
 		lineIndexes.set(document, pass.lineIndex);
 		unresolvedFootnotes.set(document, pass.unresolvedFootnotes);
+		recordDialect(document, dialectOf(options));
 		return document;
 	});
 }

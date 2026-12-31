@@ -135,7 +135,7 @@
 | `MarkdownOutline.Content` | Interface | What a section holds, as flags: each is `true` when at least one such node sits in the section's own content. | |
 | `MarkdownOutline.Counts` | Interface | How many of each `MarkdownOutline.Content` node a section's own content holds. | |
 | `MarkdownOutline.Insertion` | Interface | The section `MarkdownOutline.MarkdownOutline.insertSectionResult` inserts. | |
-| `MarkdownOutline.InsertionReason` | Variable + TypeAlias | Why `MarkdownOutline.MarkdownOutline.insertSectionResult` has no edit. | branch on why a section insertion failed: unknown slug, would adopt sections, unclosed html block |
+| `MarkdownOutline.InsertionReason` | Variable + TypeAlias | Why `MarkdownOutline.MarkdownOutline.insertSectionResult` has no edit. | branch on why a section insertion failed: unknown slug, would adopt sections, unclosed html block, heading that continues a link definition |
 | `MarkdownOutline.MarkdownOutline` | Class | The structure of one parsed document: its heading tree, what each section holds, and where a missing section would go. | the heading tree of a document with a shape to compare across edits and an edit for a missing section |
 | `MarkdownOutline.OutlineInsertionError` | Class | Fails `MarkdownOutline.MarkdownOutline.insertSectionResult` when the section has no place. | handle a section that cannot be inserted into a markdown document, why a missing section has no safe place |
 | `MarkdownOutline.Place` | TypeAlias | Where `MarkdownOutline.MarkdownOutline.insertSectionResult` puts a section: after the section with a slug, before it, or at the end of the document. | |

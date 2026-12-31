@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T05:39:39Z
+  at: 2026-12-31T05:56:03Z
 x-okfit-integrity:
   generated:
-    body: d1b06e4bec41519c
+    body: 70258f173fbaf5a5
 ---
 
 # `@effected/markdown`
@@ -514,9 +514,11 @@ fence at the end of the document would swallow the new heading, so the edit
 closes it, while an unclosed HTML block of types 1 to 5 has no place after it.
 What follows the insertion must also start the same block after a blank line.
 A setext heading directly under a link definition need not: its first line
-continues the definition's paragraph, so it can look like indented code, a list
-or raw HTML. The edit goes behind an indentation, and is refused with
-`continues-definition` for the other two.
+continues the definition's paragraph, so it can look like the start of another
+block. The edit goes behind an indentation, which is all that indented code
+needs, and is refused with `continues-definition` where the line would still
+open a block. The document's own dialect decides, which
+`internal/documentDialect.ts` records at the parse in a side table.
 `outline.property.test.ts` inserts at every place of every corpus example and
 of random joins of them, and asserts that every other block is unchanged.
 

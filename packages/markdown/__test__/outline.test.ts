@@ -382,6 +382,51 @@ describe("MarkdownOutline.insertSectionResult", () => {
 			assert.isTrue(Result.isSuccess(outline.insertSectionResult({ heading: "New", depth: 1, at: "end" })));
 		});
 
+		it.each([
+			["a footnote-like line", "[foo]: /u\n", "[^1]: B c\n---\n"],
+			["a footnote-like line after a blank one", "[foo]: /u\n\n", "[^1]: B c\n---\n"],
+			["table-like lines after a blank one", "[foo]: /u\n\n", "| a |\n| - |\n===\n"],
+		])("reads the line in the document's own dialect: %s", (_name, definition, heading) => {
+			const source = definition + heading;
+			const document = parse(source, { dialect: "commonmark" });
+			const slug = document.headingSlugs[0] ?? "";
+			const edited = insert(source, { heading: "New", depth: 2, at: { before: slug } }, { dialect: "commonmark" });
+			assert.strictEqual(edited, `[foo]: /u\n\n## New\n\n${heading}`);
+			assert.deepStrictEqual(
+				parse(edited, { dialect: "commonmark" }).headings.map(({ text }) => text),
+				["New", ...document.headings.map(({ text }) => text)],
+			);
+			// Under GFM the same text holds a footnote definition or a table and no heading, so nothing can go before it.
+			assert.lengthOf(parse(source, { dialect: "gfm" }).headings, 0);
+		});
+
+		it("goes behind the indentation of a footnote-like line in commonmark, and has no place there in GFM", () => {
+			const source = "[foo]: /u\n\t[^1]: B c\n---\n";
+			const before = (dialect: Markdown.Dialect) =>
+				outlineOf(source, { dialect }).insertSectionResult({
+					heading: "New",
+					depth: 2,
+					at: { before: parse(source, { dialect }).headingSlugs[0] ?? "" },
+				});
+			assert.strictEqual(
+				MarkdownEdit.applyAll(source, [Result.getOrThrow(before("commonmark"))]),
+				"[foo]: /u\n\t\n## New\n\n[^1]: B c\n---\n",
+			);
+			assert.strictEqual(Result.getOrThrow(Result.flip(before("gfm"))).reason, "continues-definition");
+		});
+
+		it.each(["commonmark", "gfm"] as const)("a blank line under the definition ends its paragraph: %s", (dialect) => {
+			for (const blank of ["\n", "\t\n", "  \n\n"]) {
+				for (const heading of ["B\n===\n", "   B\n===\n", "# B\n"]) {
+					const source = `[foo]: /u\n${blank}${heading}`;
+					assert.strictEqual(
+						insert(source, { heading: "New", depth: 1, at: { before: "b" } }, { dialect }),
+						`[foo]: /u\n${blank}# New\n\n${heading}`,
+					);
+				}
+			}
+		});
+
 		it("goes between the two when the heading's line reads the same on its own", () => {
 			assert.strictEqual(
 				insert("[foo]: /u\nB\n===\n", { heading: "New", depth: 1, at: { before: "b" } }),

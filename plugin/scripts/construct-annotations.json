@@ -1292,7 +1292,7 @@
 		"MarkdownNode.ThematicBreakChar": "thematic break character literals, dash asterisk underscore",
 		"MarkdownNode.syntheticPosition": "the position a node built by hand has, tell a built node from a parsed one",
 		"MarkdownOutline": "check that a document has its required sections, heading tree with what each section holds, compare document structure across edits, insert a missing section",
-		"MarkdownOutline.InsertionReason": "branch on why a section insertion failed: unknown slug, would adopt sections, unclosed html block",
+		"MarkdownOutline.InsertionReason": "branch on why a section insertion failed: unknown slug, would adopt sections, unclosed html block, heading that continues a link definition",
 		"MarkdownOutline.MarkdownOutline": "the heading tree of a document with a shape to compare across edits and an edit for a missing section",
 		"MarkdownOutline.OutlineInsertionError": "handle a section that cannot be inserted into a markdown document, why a missing section has no safe place",
 		"MarkdownOutline.fromDocument": "read the heading tree of a parsed document",

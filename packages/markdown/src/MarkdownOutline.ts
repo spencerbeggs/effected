@@ -14,9 +14,11 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { isHtmlBlockUnclosed } from "./internal/blocks/htmlBlock.js";
+import { dialectOfDocument } from "./internal/documentDialect.js";
 import { phrasingText, walkTree } from "./internal/navigation.js";
 import type { Code, HeadingDepth, Root } from "./internal/node.js";
 import { Heading, Text } from "./internal/node.js";
+import type { Dialect } from "./internal/parsePass.js";
 import { parsePassResult } from "./internal/parsePass.js";
 import { rootHeadingBounds } from "./internal/sectionBounds.js";
 import type * as MarkdownDocument from "./MarkdownDocument.js";
@@ -170,8 +172,9 @@ export interface Insertion {
  * - `"unclosed-html-block"`: the section goes last and the document ends inside
  *   an HTML block that never closes, such as an unfinished comment.
  * - `"continues-definition"`: the section goes before a setext heading that sits
- *   directly under a link definition, and whose first line, such as `2. Setup`,
- *   would open a list or raw HTML after a blank line.
+ *   directly under a link definition, and whose first line would open another
+ *   block after a blank line. The line is text only where it is: `2. Setup` would
+ *   open a list there, and an indented `> Setup` a block quote.
  *
  * @public
  */
@@ -300,9 +303,9 @@ const lineStartOf = (source: string, offset: number, floor: number): number => {
 	return at;
 };
 
-/** Whether `source` is one heading and nothing else when it opens a document, in the dialect with the most blocks. */
-const isHeadingAlone = (source: string): boolean => {
-	const parsed = parsePassResult(source);
+/** Whether `source` is one heading and nothing else when it opens a document of that dialect. */
+const isHeadingAlone = (source: string, dialect: Dialect): boolean => {
+	const parsed = parsePassResult(source, { dialect });
 	if (Result.isFailure(parsed)) return false;
 	const { children } = parsed.success.root;
 	return children.length === 1 && children[0]?.type === "heading";
@@ -313,23 +316,28 @@ const isHeadingAlone = (source: string): boolean => {
  *
  * The section ends in a blank line, so what follows it has to start the same block after one. A heading's line does,
  * except in a setext heading directly under a link definition: there it continues the definition's paragraph and can only
- * be text, while after a blank line the same line can open indented code, a list or HTML. Behind its indentation the
- * line can no longer be code, and the indentation left in front is a blank line. Nothing inserted turns the other two
- * back into text.
+ * be text, while after a blank line the same line can open another block of the document's dialect. Behind its
+ * indentation the line can no longer be indented code, and the indentation left in front is a blank line. Nothing
+ * inserted turns any other block back into text.
  */
 const insertionPointOf = (
-	source: string,
-	blocks: Root["children"],
+	document: MarkdownDocument.MarkdownDocument,
 	index: number,
 	floor: number,
 ): number | undefined => {
+	const { source } = document;
+	const blocks = document.root.children;
 	const heading = blocks[index];
 	if (heading === undefined) return source.length;
 	const { start, end } = heading.position;
 	const line = lineStartOf(source, start.offset, floor);
-	if (blocks[index - 1]?.type !== "definition" || isHeadingAlone(source.slice(line, end.offset))) return line;
+	if (blocks[index - 1]?.type !== "definition") return line;
+	// Nothing to pad means that a blank line is there already, so the heading continues nothing.
+	if (paddingAfter(source.slice(floor, line), "\n") === "") return line;
+	const dialect = dialectOfDocument(document);
+	if (isHeadingAlone(source.slice(line, end.offset), dialect)) return line;
 	const text = line + (/^[ \t]*/.exec(source.slice(line, end.offset))?.[0].length ?? 0);
-	return isHeadingAlone(source.slice(text, end.offset)) ? text : undefined;
+	return isHeadingAlone(source.slice(text, end.offset), dialect) ? text : undefined;
 };
 
 /** The line endings needed after `before` so that the next line follows a blank one, or opens the text. */
@@ -442,9 +450,10 @@ export class MarkdownOutline {
 	 *
 	 * A setext heading directly under a link definition can have a first line that
 	 * is text only there. One indented like code loses its indentation to the
-	 * blank line above it, and stays the same heading. For one that would open a
-	 * list or raw HTML there is no place before it, and the insertion fails
-	 * `"continues-definition"`.
+	 * blank line above it, and stays the same heading. For one that would open any
+	 * other block, such as a list or raw HTML, there is no place before it, and the
+	 * insertion fails `"continues-definition"`. What a line opens is judged in the
+	 * dialect the document was parsed with.
 	 *
 	 * The edit uses the document's line endings and surrounds the section with
 	 * blank lines. A document with no final line ending still has none after it.
@@ -499,7 +508,7 @@ export class MarkdownOutline {
 
 		if (boundary < this.#flat.length) {
 			const index = this.#flat[boundary]?.index ?? root.children.length;
-			const offset = insertionPointOf(source, root.children, index, floor);
+			const offset = insertionPointOf(this.#document, index, floor);
 			if (offset === undefined) return fail("continues-definition");
 			const padding = paddingAfter(source.slice(floor, offset), lineEnding);
 			return Result.succeed(
