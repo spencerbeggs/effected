@@ -8,9 +8,10 @@ cut across packages.
 - **Every published kit package is `0.x`, so a minor is a breaking line.** Whether a package has published at all is a check, not something to remember: `npm view @effected/<name> version`.
 - **`@effected/markdown` peers on `@effected/yaml` / `@effected/toml` /
   `@effected/jsonc` *optionally*** (`peerDependenciesMeta`), consumed only by the
-  three frontmatter codecs, each a module imported by its own subpath
-  (`@effected/markdown/YamlFrontmatter`, `/TomlFrontmatter`, `/JsonFrontmatter`) and
-  never from the root. Parsing markdown pulls in none of them. Note
+  three frontmatter codecs and the markdownlint config reader, each a module
+  imported by its own subpath (`@effected/markdown/YamlFrontmatter`,
+  `/TomlFrontmatter`, `/JsonFrontmatter`, `/MarkdownlintConfigFile`) and never
+  from the root. Parsing or linting markdown pulls in none of them. Note
   also that **markdown→HTML and HTML→markdown are permanently out of scope**: to
   render, project via `Mdast` and hand the plain-mdast tree to a renderer.
 - **`@effected/package-json` delegates license validity to `@effected/spdx`** —

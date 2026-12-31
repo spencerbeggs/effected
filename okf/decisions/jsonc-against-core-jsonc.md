@@ -23,19 +23,21 @@ sources:
     resource: ../../packages/jsonc/src/JsoncFormat.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T17:03:30Z
+  at: 2026-12-31T21:16:22Z
 x-okfit-integrity:
   generated:
-    body: 3d14e5fd4606867a
+    body: a64d75357bcc3e56
   verified:
     by: human:spencer
-    at: 2026-12-29T18:44:07Z
-    content: 0a7573ed67db7619
+    at: 2026-12-31T23:03:28Z
+    content: b82079ec7d4a58b0
 verified:
   - by: human:spencer
     at: 2026-12-29T05:17:47Z
   - by: human:spencer
     at: 2026-12-29T18:44:07Z
+  - by: human:spencer
+    at: 2026-12-31T23:03:28Z
 ---
 
 # @effected/jsonc evaluated against core Jsonc
@@ -364,7 +366,7 @@ each call site.
 | `bun` | `Jsonc.parse`, for `bun.lock` | Yes. It reports the line of a mistake, which core gives only inside its message |
 | `config-file` | `Jsonc.parse`, in its JSONC codec; it writes with `JSON.stringify` | Yes, with the same loss for the line and column its errors expose |
 | `markdown` | `Jsonc.parseResult`, `Jsonc.stringifyResult`, for front matter | Reading, yes, with the same loss. Core has no writer, but `JSON.stringify` would do |
-| `markdown-lint` | `Jsonc.parseResult`, `JsoncParseOptions` | Yes, once it handles an empty file itself |
+| `markdown`, its config reader | `Jsonc.parseResult`, `JsoncParseOptions` | Yes, once it handles an empty file itself |
 | `tsconfig-json` | `Jsonc.parse`, `Jsonc.schema` | Yes, but it would need its own `Schema` around `parse` |
 | `app`, `bundler`, `workspaces`, `xdg` | Nothing in their source; they declare it because a package they use asks for it | Not applicable |
 

@@ -648,9 +648,6 @@ importers:
       '@effected/markdown':
         specifier: workspace:*
         version: link:../markdown
-      '@effected/markdown-lint':
-        specifier: workspace:*
-        version: link:../markdown-lint
       '@effected/memfs':
         specifier: workspace:*
         version: link:../memfs
@@ -1582,6 +1579,9 @@ importers:
       '@effected/jsonc':
         specifier: workspace:*
         version: link:../jsonc
+      '@effected/memfs':
+        specifier: workspace:*
+        version: link:../memfs
       '@effected/testing':
         specifier: workspace:*
         version: link:../testing
@@ -1597,43 +1597,6 @@ importers:
       commonmark:
         specifier: 0.31.2
         version: 0.31.2
-      effect:
-        specifier: catalog:effected
-        version: 4.2.2
-      typescript:
-        specifier: catalog:effected
-        version: 7.1.2
-
-  packages/markdown-lint:
-    dependencies:
-      '@effected/jsonc':
-        specifier: workspace:^
-        version: link:../jsonc
-      '@effected/markdown':
-        specifier: workspace:^
-        version: link:../markdown
-      '@effected/source':
-        specifier: workspace:^
-        version: link:../source
-      '@effected/telemetry':
-        specifier: workspace:^
-        version: link:../telemetry
-      '@effected/yaml':
-        specifier: workspace:^
-        version: link:../yaml
-    devDependencies:
-      '@effect/vitest':
-        specifier: catalog:effected
-        version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
-      '@effected/memfs':
-        specifier: workspace:*
-        version: link:../memfs
-      '@effected/testing':
-        specifier: workspace:*
-        version: link:../testing
-      '@types/node':
-        specifier: catalog:effected
-        version: 26.6.12
       effect:
         specifier: catalog:effected
         version: 4.2.2
@@ -2714,9 +2677,6 @@ importers:
       '@effected/markdown':
         specifier: workspace:*
         version: link:../packages/markdown
-      '@effected/markdown-lint':
-        specifier: workspace:*
-        version: link:../packages/markdown-lint
       '@effected/mcp':
         specifier: workspace:*
         version: link:../packages/mcp

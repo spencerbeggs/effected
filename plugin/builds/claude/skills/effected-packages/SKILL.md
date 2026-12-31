@@ -1,14 +1,14 @@
 ---
 name: effected-packages
 description: >-
-  Use before writing a helper the @effected kit's 58 packages may already ship: YAML, JSONC, TOML or Markdown, globs,
+  Use before writing a helper the @effected kit's 57 packages may already ship: YAML, JSONC, TOML or Markdown, globs,
   directory walks, package.json, lockfiles, semver, commands, the GitHub API, memfs, CLI output, MCP, tokens, OAuth
   sign-in, memoized derived values. Also when choosing dependencies.
 ---
 
 # The @effected package index
 
-`@effected/*` is an Effect v4-first app kit: 58 packages (53 libraries, the `pnpm-plugin-effected` companion, and the
+`@effected/*` is an Effect v4-first app kit: 57 packages (52 libraries, the `pnpm-plugin-effected` companion, and the
 four packages of the `effected` tool). Every `effect` dependency comes from one pnpm catalog range, held to one Effect
 minor.
 
@@ -64,8 +64,7 @@ test code that uses it.
 | `@effected/jsonc` | Zero-dependency JSONC parsing, editing and formatting as Effect schemas | [jsonc.md](references/jsonc.md) |
 | `@effected/yaml` | YAML parsing, editing, formatting and linting as Effect schemas, with no IO and no dependency beyond effect and the kit's own position helpers | [yaml.md](references/yaml.md) |
 | `@effected/toml` | TOML 1.1.0 parsing, editing and formatting as Effect schemas: typed diagnostics, a lossless CST and first-class date-time values | [toml.md](references/toml.md) |
-| `@effected/markdown` | CommonMark and GFM markdown parse, edit and transform schemas for Effect | [markdown.md](references/markdown.md) |
-| `@effected/markdown-lint` | A markdownlint-compatible rule shape, linter and markdownlint-cli2 adapter over @effected/markdown trees | [markdown-lint.md](references/markdown-lint.md) |
+| `@effected/markdown` | CommonMark and GFM markdown parse, edit, transform and lint schemas for Effect | [markdown.md](references/markdown.md) |
 | `@effected/source` | Source-text positions as plain values: a line index over a text, LSP-style line and character, and the structural range and diagnostic shapes the kit's format packages share | [source.md](references/source.md) |
 | `@effected/spdx` | SPDX license expressions as Effect Schema classes | [spdx.md](references/spdx.md) |
 | `@effected/glob` | Full-fidelity glob matching as Effect schemas: the complete minimatch dialect compiled to pure string predicates | [glob.md](references/glob.md) |

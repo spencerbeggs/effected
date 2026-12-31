@@ -191,11 +191,6 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "^0.27.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
-				"@effected/markdown-lint": {
-					dependency: "^0.6.2",
-					peer: { value: "^0.6.0", strategy: "lock-minor" },
-					source: "workspace",
-				},
 				"@effected/s3": {
 					dependency: "^0.5.2",
 					peer: { value: "^0.5.0", strategy: "lock-minor" },

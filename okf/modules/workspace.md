@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-31T21:16:22Z
 x-okfit-integrity:
   generated:
-    body: 51f4fb2205404d2f
+    body: 4ee499772f64699a
 ---
 
 # workspace
@@ -84,7 +84,7 @@ The root `globalSetup` (`vitest.setup.ts`) runs `pnpm exec turbo run build` for 
 
 CI runs the suite in tiers: `pnpm ci:test` (fast: no workspace build), `pnpm ci:test:e2e` and `pnpm ci:okf` (bundle validation and the tests that read `okf/`) as lanes of the Silk workflow, sharded by the Savvy Web bot; and `ci:test:hostile`, `ci:test:slow`, `ci:test:full` and `ci:construct-index` as lanes on the release pull request alone, or by hand through `deep-tests.yml`. An unset tier, every local run, runs everything but the hostile files. See [the vitest test tiers](../decisions/vitest-test-tiers.md). Coverage is collected only by `pnpm test:coverage`, whose thresholds are a 50 per cent floor over the whole repository; a filtered or sharded run is partial, and `@vitest-agent/plugin` skips the thresholds for it.
 
-`pnpm benchmark [package...]` (`lib/scripts/benchmark.ts`) times glob, lockfiles, markdown, markdown-lint, shell and walker against their last npm release. It needs the packages built. It installs the release in one directory outside the workspace and copies the current build into another, then runs the same cases (`lib/benchmark/worker.mjs`) through the public entry points of both, on the same inputs and in alternating processes, and compares the median of the rounds. No result is stored, so no two machines are ever compared. A case at least 25% slower is measured again with twice the rounds before it is reported. It reports and never gates: `.github/workflows/benchmark.yml` runs it weekly on `main` and opens or updates an issue for a slowdown or a run that did not finish (#1476). A case whose public API the release lacks is listed as not compared until the next release. The cases are not vitest bench files, because a comparison needs each side in its own process with its own `node_modules`.
+`pnpm benchmark [package...]` (`lib/scripts/benchmark.ts`) times glob, lockfiles, markdown, shell and walker against their last npm release. It needs the packages built. It installs the release in one directory outside the workspace and copies the current build into another, then runs the same cases (`lib/benchmark/worker.mjs`) through the public entry points of both, on the same inputs and in alternating processes, and compares the median of the rounds. No result is stored, so no two machines are ever compared. A case at least 25% slower is measured again with twice the rounds before it is reported. It reports and never gates: `.github/workflows/benchmark.yml` runs it weekly on `main` and opens or updates an issue for a slowdown or a run that did not finish (#1476). A case whose public API the release lacks is listed as not compared until the next release. The cases are not vitest bench files, because a comparison needs each side in its own process with its own `node_modules`.
 
 Coverage is measured on our own sources only (`coverage.include`: `packages/*/src/**` and `lib/scripts/**`), so dependency files never reach the report. Under `CI` the config sets `persist: false` on `AgentPlugin`, skipping the SQLite history an ephemeral runner discards; `VITEST_AGENT_PERSIST` overrides it either way. The BATS construct-index positive control skips under `CI` (it would run a cold `pnpm build`; the pre-push gate proves it). `plugin/__test__/construct-index-repo.bats`, which checks the committed construct index against every package's doc model, skips in the Silk shell-test step for the same reason and runs under `pnpm ci:construct-index`, after a full build, in the Construct Index lane on the release pull request only (or a `deep-tests.yml` dispatch), so index drift surfaces there rather than on the pull request that caused it. `pnpm test:bats` runs the suites through `lib/scripts/test-bats.sh`, which repeats every `not ok` line and the counts after bats' TAP stream and exits with bats' own status: TAP has no summary, so a failure early in the run used to scroll off the tail a task view kept, leaving only `ok` lines and pnpm's `ELIFECYCLE` line (#1487).
 

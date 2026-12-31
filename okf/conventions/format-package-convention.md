@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T07:45:32Z
+  at: 2026-12-31T21:16:22Z
 x-okfit-integrity:
   generated:
-    body: 79bdc945bfe97323
+    body: bc5f5b19246664a9
 ---
 
 # Format-package convention
@@ -89,7 +89,7 @@ comparison: no package writes it again. The `applyAll` of `jsonc`, `toml`,
 such an edit, as on overlapping ones, because both are programmer errors. A
 lint fix function that returns a `Result` is different: the edit comes from
 a rule it did not write, so it refuses that fix, reports it and applies the
-others (`YamlLint` as `"value-change"`, `markdown-lint` as
+others (`YamlLint` as `"value-change"`, `MarkdownLint` as
 `"content-change"`). Without one rule, a splicing
 loop returns a string for such an edit, and which string depends on how it
 splices.

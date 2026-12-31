@@ -2,7 +2,7 @@
 
 Changeset files, `.changeset/config.json` and the release plan as Effect schemas and pure functions. Nothing here versions a package or publishes one; `ChangesetFile.write` is the one write, of a single changeset file.
 
-The parsers and the planner are pure; reading a repository requires core's `FileSystem` and `Path` in `R`, plus `WorkspaceDiscovery` for `ReleasePlan.read`. Runtime deps are `@effected/yaml` (front matter), `@effected/semver` (ranges and bumps), `@effected/glob` (`ignore` and group patterns), `@effected/pnpm` (`PnpmSettings` and `VersioningConfig`, for `ReleaseManager.detect` and the pnpm planner, and `PnpmMatcher` for epic selectors), `@effected/telemetry` (`CauseMessage.fromUnknown`) and `@effected/workspaces` (packages and dependency edges). `@effected/npm` (`NpmRegistry` and `NpmConfig`, for `RegistryVersions`) is a **required peer**: `RegistryVersions.layerFrom` takes the caller's `NpmConfig`, a nominal class, so both must share one copy. The `./lint` subpath adds `@effected/markdown` and `@effected/markdown-lint` as **optional peers**: a consumer hands our `LintRule` instances to its own `MarkdownLint`, so they share one copy. **The root must never import either**, directly or transitively; `entrypoints.test.ts` walks the root's imports to hold that.
+The parsers and the planner are pure; reading a repository requires core's `FileSystem` and `Path` in `R`, plus `WorkspaceDiscovery` for `ReleasePlan.read`. Runtime deps are `@effected/yaml` (front matter), `@effected/semver` (ranges and bumps), `@effected/glob` (`ignore` and group patterns), `@effected/pnpm` (`PnpmSettings` and `VersioningConfig`, for `ReleaseManager.detect` and the pnpm planner, and `PnpmMatcher` for epic selectors), `@effected/telemetry` (`CauseMessage.fromUnknown`) and `@effected/workspaces` (packages and dependency edges). `@effected/npm` (`NpmRegistry` and `NpmConfig`, for `RegistryVersions`) is a **required peer**: `RegistryVersions.layerFrom` takes the caller's `NpmConfig`, a nominal class, so both must share one copy. The `./lint` subpath adds `@effected/markdown` as an **optional peer**: a consumer hands our `LintRule` instances to its own `MarkdownLint`, so they share one copy. **The root must never import it**, directly or transitively; `entrypoints.test.ts` walks the root's imports to hold that.
 
 **For the full design:** → `@./okf/modules/changesets.md`
 
@@ -115,7 +115,7 @@ These are deliberate, and each is ruled or stated in TSDoc. Do not "fix" one wit
 
 **This package ships no house style.** `CF001`–`CF004` hold only what the changesets tool itself refuses a file for, so they are right under any style: the front matter is present, is YAML, and is a mapping when not empty (`CF001`, `changeset-front-matter`); every key names a package (`CF002`, `changeset-package-name`); every value is a release type (`CF003`, `changeset-release-type`); and, only when the workspace's names are given, every key is one of them (`CF004`, `changeset-known-package`). `CF` is this package's own scheme, for changeset front matter.
 
-**`@changesets/parse` is the oracle**, loaded in `__test__/ChangesetLint.test.ts` from beside `@changesets/read`, as `get-release-plan` resolves it. A file it parses must fail no default rule, and a file it refuses must fail one. The test checks both directions over its corpus and every golden-corpus input, through both hosts (markdownlint is loaded by path from `@effected/markdown-lint`; this package takes no markdownlint dependency). Its rules are looser than they look, and a "fix" toward a stricter reading breaks the oracle check:
+**`@changesets/parse` is the oracle**, loaded in `__test__/ChangesetLint.test.ts` from beside `@changesets/read`, as `get-release-plan` resolves it. A file it parses must fail no default rule, and a file it refuses must fail one. The test checks both directions over its corpus and every golden-corpus input, through both hosts (markdownlint is loaded by path from `@effected/markdown`; this package takes no markdownlint dependency). Its rules are looser than they look, and a "fix" toward a stricter reading breaks the oracle check:
 
 - The fence pattern is upstream's unanchored `mdRegex`: leading whitespace, and even text before the block, are accepted.
 - An empty or `null` block (`---\n---`, `null`, `~`) has no entries and is legal; an empty summary is legal. `changeset add --empty` writes both. A scalar block (`false`, `0`, `""`, `hello`) is refused: `CF001`.
@@ -125,7 +125,7 @@ These are deliberate, and each is ruled or stated in TSDoc. Do not "fix" one wit
 
 `CF002`–`CF004` read only a front matter `CF001` accepts, so a broken block is reported once. `CF004` is the one default that can fail a file the oracle parses: it looks past the file, at the workspace.
 
-**savvy-web's CSH001–CSH005 are not here.** They are savvy-web's house style, and savvy-web owns them. `packages/markdown-lint` keeps its golden corpus and its test-only copies as an engine-fidelity corpus; no kit package provides those rules.
+**savvy-web's CSH001–CSH005 are not here.** They are savvy-web's house style, and savvy-web owns them. `packages/markdown/__test__/lint` keeps their golden corpus and test-only copies as an engine-fidelity corpus; no kit package provides those rules.
 
 ## Sync forms
 

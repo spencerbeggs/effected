@@ -44,7 +44,7 @@ jobs:
 
       - name: Build the packages
         run: >-
-          pnpm build --filter @effected/glob --filter @effected/lockfiles --filter @effected/markdown --filter @effected/markdown-lint --filter @effected/shell --filter @effected/walker
+          pnpm build --filter @effected/glob --filter @effected/lockfiles --filter @effected/markdown --filter @effected/shell --filter @effected/walker
 
       - name: Compare with the last release
         id: compare

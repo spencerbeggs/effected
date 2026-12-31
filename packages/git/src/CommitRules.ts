@@ -8,7 +8,7 @@ import { CommitMessage } from "./CommitMessage.js";
 
 /**
  * How much a finding matters: an `"error"` makes a report invalid, a `"warning"` does not. The same pair
- * `@effected/markdown-lint` and `@effected/yaml` lint with.
+ * `@effected/markdown` and `@effected/yaml` lint with.
  *
  * @public
  */

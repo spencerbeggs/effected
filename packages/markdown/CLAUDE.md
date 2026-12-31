@@ -2,10 +2,11 @@
 
 CommonMark 0.31.2 + GFM as pure Effect schemas: parse into mdast-shaped nodes
 with byte offsets, compute offset-splice edits, format, modify by node, project
-to and from plain mdast, walk as a `Stream`, and read and write frontmatter
-through free-standing codecs. It does no IO and has two runtime deps (the dependency-free `@effected/source`,
+to and from plain mdast, walk as a `Stream`, read and write frontmatter
+through free-standing codecs, and lint with markdownlint's rules (see Lint
+below). It does no IO outside `MarkdownlintConfigFile` and has two runtime deps (the dependency-free `@effected/source`,
 whose `LineIndex` positions every node and diagnostic, and `@effected/telemetry`, which depends only on `effect`),
-optional kit peers only for the frontmatter codecs.
+optional kit peers only for the frontmatter codecs and `MarkdownlintConfigFile`.
 
 Durable knowledge about this package lives in the OKF bundle, not here. Load
 the concept a task needs:
@@ -69,6 +70,82 @@ features; `__test__/e2e/support/htmlWriter.ts` is test-harness machinery — do
 not promote it to `src/`. Never add a public extension API: a dialect is a
 registry composition and a future one lands as construct modules only.
 
+## Lint
+
+Each lint module is a namespace, so a module's own class is written twice. A
+`LintRule.LintRule` (markdownlint metadata plus a synchronous `check` over a
+`LintContext.LintContext`) is defined once and run by two hosts: `MarkdownLint`, a pure
+programmatic linter, and `MarkdownlintAdapter`, which turns it into a
+markdownlint custom rule. `LintConfig` and `InlineDirectives` resolve
+markdownlint's configuration and inline comments, `LintRules` lists all 53 ported
+built-in rules, and `MarkdownlintConfigFile` reads config files through core
+`FileSystem` and `Path`, required in `R`. Shared parts live in
+`src/internal/lint/`, one file per rule in `src/internal/rules/`. The rule and
+finding classes are declared in `src/internal/lint/rule.ts` and `diagnostic.ts`,
+because the rule files and the host construct them; `LintRule` and
+`LintDiagnostic` re-export them.
+
+- `okf/modules/markdown.md`, its lint sections — Load when: changing the lint
+  surface, the mapping, the adapter's numbering, a rule port, the config
+  reader, a recorded divergence, what `fixReport` withholds or the lint corpus.
+- `okf/decisions/markdown-lint-in-markdown.md` — Load when: asking why the lint
+  is in this package, or tempted to import markdownlint or read micromark
+  tokens.
+- `okf/decisions/markdown-lint-targets-markdownlint.md` — Load when: asked to
+  read `.markdownlint-cli2.*` files or model cli2 `overrides` or `customRules`.
+
+Rules that are load-bearing:
+
+- **Never import `markdownlint`, in `src/` or as a dependency or peer.** The
+  adapter's local types are a structural subset of markdownlint's
+  `lib/markdownlint.d.mts`. Keep them mutable where markdownlint's are (`names`,
+  `tags`, `range` are `Array`s) or the adapted object stops being assignable to
+  markdownlint's `Rule`.
+- **Every position goes through `PositionMapping`.** Both hosts build contexts
+  in `src/internal/lint/host.ts`; never compute a line number anywhere else, or
+  the hosts can disagree.
+- **Diagnostic line numbers count the whole source.** Only
+  `MarkdownlintAdapter`'s `forward` converts to markdownlint's numbering.
+- **`LintRule.LintRule.make` validates to markdownlint's custom-rule validation.** A
+  metadata rule markdownlint would refuse must throw at `make`.
+- **Both hosts report a parse refusal as one finding per rule.** Neither throws
+  on input.
+- **Only `LintRules` reaches a rule, and only `MarkdownlintConfigFile` reaches
+  the config reader or a format engine.** `lint/rules-metadata.test.ts` walks
+  the source import graph of the other lint modules, and `lint/subpaths.test.ts`
+  reads the built declarations of these two.
+- **`applyFixes` is markdownlint's own policy, losses included; `fixReport` is
+  the checked path.** Never put a guard in `applyFixes`: the differential
+  harness holds it to markdownlint's text. The content invariant and its search
+  live in `src/internal/lint/content.ts`; `@effected/yaml` holds a copy of the
+  search, so change both.
+- **A rule port matches markdownlint finding for finding.** Every rule test runs
+  the differential harness (`__test__/lint/helpers/differential.ts`) over the
+  vendored corpus and asserts its exact divergence list; a divergence is fixed,
+  or pinned there and recorded by name in the module concept, never silent.
+
+Lint tests, all under `__test__/lint/`:
+
+- `rules/` also holds five changeset rules (CSH001–CSH005, savvy-web's house
+  style, which savvy-web owns) as test-only copies: an engine-fidelity corpus,
+  never public API.
+- `fixtures/changesets/golden.json` is captured: regenerate it only with
+  `capture/` per its `README.md`, and never edit a diagnostic by hand.
+  `@effected/changesets`' tests read it too.
+- `fixtures/markdownlint/` is copied from `.repos/markdownlint` by
+  `scripts/capture-markdownlint-corpus.mjs`; never edit a fixture by hand.
+- **The corpus runs as a fixed sample on pull requests and in full for a
+  release.** Every file that imports the harness is named `.parity.test.ts`, and
+  exact corpus counts go through `Corpus.pin`. Never edit the sample by hand:
+  `pnpm --filter @effected/markdown run corpus:sample --write` rewrites it. Run
+  the whole corpus with `pnpm test:full --project @effected/markdown`.
+- `inputs.hostile.test.ts` holds each once-superlinear input to linear growth:
+  `pnpm test:hostile --project @effected/markdown`.
+- Only test code imports markdownlint, all of it through
+  `helpers/markdownlint-oracle.ts`: an exact-pinned devDependency at the version
+  of `.repos/markdownlint` and of the workspace root's markdownlint-cli2, through
+  a variable specifier so no `src/` type resolves against its declarations.
+
 ## Working here
 
 ```bash
@@ -81,8 +158,9 @@ pnpm build --filter @effected/markdown
   `position` with `deepStrictEqual`, never `strictEqual`: `make` re-constructs
   nested values.
 - `src/internal/` throws raw carriers and **never imports a public module**,
-  with one exception: `internal/replacement.ts` imports the parser-free
-  `MarkdownStringify`. That house rule is what holds error-level
+  with two exceptions: `internal/replacement.ts` imports the parser-free
+  `MarkdownStringify`, and `internal/lint/` and `internal/rules/` import public
+  modules. Nothing outside the lint imports those two folders. That house rule is what holds error-level
   `noImportCycles`; never add an import of a module that reaches back.
 - `src/internal/entityMap.ts` is generated by
   `__test__/tools/generate-entities.ts` from the WHATWG entity document —
@@ -90,7 +168,8 @@ pnpm build --filter @effected/markdown
   on entry-for-entry data equality with the old map.
 - The `commonmark` oracle is an exact-pinned devDependency imported only by
   `__test__/oracle.property.test.ts` — never a runtime dep, never elsewhere.
-- `YamlFrontmatter`, `TomlFrontmatter` and `JsonFrontmatter` are subpath-only
+- `YamlFrontmatter`, `TomlFrontmatter`, `JsonFrontmatter` and
+  `MarkdownlintConfigFile` are subpath-only
   modules, never listed in `src/index.ts`: each needs an optional peer, and a
   root re-export makes
   `import "@effected/markdown"` fail wherever that peer is missing.

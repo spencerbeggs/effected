@@ -24,7 +24,6 @@
 				"../jsonl/package.json",
 				"../lockfiles/package.json",
 				"../lsp/package.json",
-				"../markdown-lint/package.json",
 				"../markdown/package.json",
 				"../memfs/package.json",
 				"../npm/package.json",

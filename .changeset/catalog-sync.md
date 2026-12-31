@@ -4,7 +4,7 @@
 
 ## Maintenance
 
-### Updates 57 catalog:effected versions
+### Updates 56 catalog:effected versions
 
 - `@effected/app` ^0.53.1 -> ^0.53.2 (peer ^0.53.0)
 - `@effected/bun` ^0.4.1 -> ^0.4.2 (peer ^0.4.0)
@@ -35,7 +35,6 @@
 - `@effected/lsp` ^0.17.1 -> ^0.17.2 (peer ^0.17.0)
 - `@effected/manifest` ^0.3.1 -> ^0.3.2 (peer ^0.3.0)
 - `@effected/markdown` ^0.46.1 -> ^0.46.2 (peer ^0.46.0)
-- `@effected/markdown-lint` ^0.6.1 -> ^0.6.2 (peer ^0.6.0)
 - `@effected/mcp` ^0.22.1 -> ^0.22.2 (peer ^0.22.0)
 - `@effected/mcp-kit` ^0.27.1 -> ^0.27.2 (peer ^0.27.0)
 - `@effected/memfs` ^0.38.1 -> ^0.38.2 (peer ^0.38.0)

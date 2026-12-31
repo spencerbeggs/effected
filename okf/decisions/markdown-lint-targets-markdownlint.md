@@ -1,7 +1,7 @@
 ---
 type: Decision
-title: The kit's markdown lint reads markdownlint's own configuration model, not markdownlint-cli2's, and stays in @effected/markdown-lint for now
-description: "@effected/markdown-lint's rule set, config model and ./config reader target markdownlint's configuration object and .markdownlint.{jsonc,json,yaml,yml} files; .markdownlint-cli2.* files, customRules, overrides, globs and formatters are the consuming tool's concern. A separate @effected/markdownlint package and consumer-side config reading were rejected; folding into @effected/markdown/lint is deferred."
+title: The kit's markdown lint reads markdownlint's own configuration model, not markdownlint-cli2's
+description: "The rule set, config model and config reader of @effected/markdown's lint target markdownlint's configuration object and .markdownlint.{jsonc,json,yaml,yml} files; .markdownlint-cli2.* files, customRules, overrides, globs and formatters are the consuming tool's concern. A separate @effected/markdownlint package and consumer-side config reading were rejected."
 status: draft
 tags:
   - architecture
@@ -16,16 +16,16 @@ sources:
     resource: https://github.com/spencerbeggs/okfit/issues/435
     title: "Epic: markdown linting through okfit, on a shared analysis layer"
   - id: config-file-tests
-    resource: ../../packages/markdown-lint/__test__/config-file.test.ts
+    resource: ../../packages/markdown/__test__/lint/config-file.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-24T05:55:52Z
+  at: 2026-12-31T22:13:34Z
 x-okfit-integrity:
   generated:
-    body: df2ca7006b61e53c
+    body: 7999407ac66e679a
 ---
 
-# The kit's markdown lint reads markdownlint's own configuration model, not markdownlint-cli2's, and stays in @effected/markdown-lint for now
+# The kit's markdown lint reads markdownlint's own configuration model, not markdownlint-cli2's
 
 ## Context
 
@@ -49,19 +49,19 @@ a `config` key holding markdownlint's object.
 
 - **The target is markdownlint's configuration model.** `LintConfig`,
   `InlineDirectives` and the host options `config` and `noInlineConfig`
-  model markdownlint's object and inline comments, and the `./config`
-  reader reads only `.markdownlint.jsonc`, `.json`, `.yaml` and `.yml`, with
+  model markdownlint's object and inline comments, and
+  `MarkdownlintConfigFile` reads only `.markdownlint.jsonc`, `.json`, `.yaml` and `.yml`, with
   their `extends` chains[^owner-ruling].
 - **Discovery follows markdownlint-cli2's walk**, because that is how a
   repository's configuration is found today: the nearest directory with a
   supported file decides, a farther one is replaced rather than merged, and
   `extends` composes within that file's own chain[^config-file-tests]. The
   files the walk reads are markdownlint's, never cli2's.
-- **Everything lives in `@effected/markdown-lint`, split by subpath.** The
-  root stays free of IO and gains the configuration model, `./rules` holds
-  the rule set, and `./config` holds the reader that requires `FileSystem`
-  and `Path`: one package spanning two tiers, as `config-file` and `jsonl`
-  already do.
+- **The reader is one module, apart from everything pure.** The
+  configuration model and the rule set do no IO, and `MarkdownlintConfigFile`
+  alone requires `FileSystem` and `Path`: one package spanning two tiers, as
+  `config-file` and `jsonl` already do. Which package that is, is [its own
+  decision](markdown-lint-in-markdown.md).
 
 ## Alternatives rejected
 
@@ -72,8 +72,7 @@ a `config` key holding markdownlint's object.
   per repository, which is cheaper than modelling a second format forever.
 - **A separate `@effected/markdownlint` package for the rules and the
   config.** Cleaner tiers, but a 56th package beside a confusingly similar
-  name, and the rule shape in `@effected/markdown-lint` is already
-  markdownlint-shaped.
+  name, and the kit's rule shape is already markdownlint-shaped.
 - **Leaving configuration reading to each consumer.** The smallest kit
   change, but every consumer would rewrite discovery and `extends` and they
   would drift apart.
@@ -82,24 +81,16 @@ a `config` key holding markdownlint's object.
 
 - Each repository moves its cli2 rule block into a `.markdownlint.jsonc`
   once. Until it does, a directory holding only cli2 or JavaScript configs
-  is skipped and reported in `ResolvedLintConfig.skipped`, and a file named
+  is skipped and reported in `MarkdownlintConfigFile.Resolved.skipped`, and a file named
   directly or by `extends` that the reader cannot load fails `unsupported`.
 - cli2's `overrides`, `customRules`, globs, ignores and formatters are the
   consuming tool's concern. A consumer passes its own `LintRule`s to the
   host and merges its own per-glob overrides onto the resolved
   configuration.
-- **Folding the package into `@effected/markdown/lint` is deferred, not
-  rejected.** It is the likely final form once document-set analysis lands
-  in `@effected/markdown`. It is not done now because fifty rules chasing
-  markdownlint fidelity would version the parser on every rule fix. The
-  root, `./rules` and `./rules/all` keep nothing `@effected/markdown` could
-  not host, so their move stays mechanical. `./config` is the exception: it
-  needs `@effected/jsonc`, `@effected/yaml`, `FileSystem` and `Path`, which
-  would take a pure package to the boundary tier, so it stays outside any
-  fold or moves to its own subpath there. The [placement
-  decision](markdown-lint-package.md) records why the lint shape left the
-  parser in the first place.
+- This decision first deferred folding the lint into `@effected/markdown`.
+  [That fold is made](markdown-lint-in-markdown.md), with the reader on its own
+  subpath.
 
-[^owner-ruling]: Conversation with the repository owner, 2026-11-23: approach A (one package, split by subpath), no markdownlint-cli2 compatibility, and the fold into `@effected/markdown/lint` deferred.
+[^owner-ruling]: Conversation with the repository owner, 2026-11-23: approach A (one package, split by subpath), no markdownlint-cli2 compatibility, and the fold into `@effected/markdown/lint` deferred at that time.
 [^okfit-435]: <https://github.com/spencerbeggs/okfit/issues/435>
-[^config-file-tests]: `packages/markdown-lint/__test__/config-file.test.ts`.
+[^config-file-tests]: `packages/markdown/__test__/lint/config-file.test.ts`.

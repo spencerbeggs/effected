@@ -39,10 +39,10 @@ pnpm add @effected/changesets effect
 
 Requires Node.js >=24.11.0. `effect` v4 is a peer dependency.
 
-The changeset front-matter lint rules ship from `@effected/changesets/lint`, which also needs `@effected/markdown` and `@effected/markdown-lint`. Both are optional peers: install them only if you import that entry point. The root entry never loads them.
+The changeset front-matter lint rules ship from `@effected/changesets/lint`, which also needs `@effected/markdown`. It is an optional peer: install it only if you import that entry point. The root entry never loads it.
 
 ```bash
-pnpm add @effected/markdown @effected/markdown-lint
+pnpm add @effected/markdown
 ```
 
 All `@effected/*` packages are ESM-only: the exports maps publish only `import` conditions, so `require()` — including tools that resolve in CJS mode — fails with Node's `ERR_PACKAGE_PATH_NOT_EXPORTED` rather than loading a CJS build that does not exist. Import from an ES module.
@@ -91,10 +91,10 @@ For `changeset version --snapshot`, pass `snapshot: { tag?, commit?, timestamp }
 
 ```js
 // .markdownlint-cli2.mjs
-import { MarkdownlintAdapter } from "@effected/markdown-lint";
+import * as MarkdownlintAdapter from "@effected/markdown/MarkdownlintAdapter";
 import { ChangesetLint } from "@effected/changesets/lint";
 
-export default { customRules: MarkdownlintAdapter.rules(ChangesetLint.defaults) };
+export default { customRules: MarkdownlintAdapter.fromRules(ChangesetLint.defaults) };
 ```
 
 Or lint a file's text directly, with no Effect runtime:

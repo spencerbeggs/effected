@@ -57,14 +57,14 @@ it("the lint entry exports exactly ChangesetLint", async () => {
 	assert.deepStrictEqual(Object.keys(Lint), ["ChangesetLint"]);
 });
 
-it("the root never reaches the optional markdown peers", () => {
+it("the root never reaches the optional markdown peer", () => {
 	// Walk the root's relative imports: a consumer of the planner alone does not
-	// install @effected/markdown or @effected/markdown-lint.
+	// install @effected/markdown.
 	const walk = (entry: string) =>
 		ModuleGraph.walk(fileURLToPath(new URL(entry, import.meta.url)), { extension: ".ts" });
 	const root = walk("../src/index.ts");
 	assert.isAbove(root.modules.length, 5);
 	assert.include(root.packages, "@effected/semver/Range");
 	assert.isFalse(root.packages.some((specifier) => specifier.startsWith("@effected/markdown")));
-	assert.include(walk("../src/lint.ts").packages, "@effected/markdown-lint");
+	assert.include(walk("../src/lint.ts").packages, "@effected/markdown/LintRule");
 });

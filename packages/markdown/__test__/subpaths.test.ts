@@ -50,6 +50,7 @@ describe("the built module graph", () => {
 		assert.include(reached, "effect", "the control: the root graph was walked");
 		assert.deepStrictEqual(kitPackages(reached), [
 			"@effected/source/ByteOrderMark",
+			"@effected/source/LineEnding",
 			"@effected/source/LineIndex",
 			"@effected/source/SourceEdit",
 			"@effected/telemetry/SpanSeal",

@@ -14,8 +14,8 @@ x-okfit-integrity:
     body: c7337e9bd0fe72c0
   verified:
     by: human:spencer
-    at: 2026-12-30T16:14:26Z
-    content: ceaffc5e684df01a
+    at: 2026-12-31T23:16:15Z
+    content: 6fee1fbd2b2c46d9
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -23,6 +23,8 @@ verified:
     at: 2026-10-25T20:04:29Z
   - by: human:spencer
     at: 2026-12-30T16:14:26Z
+  - by: human:spencer
+    at: 2026-12-31T23:16:15Z
 ---
 
 # Format-package naming is `*Format`, not `*Unvalidated`

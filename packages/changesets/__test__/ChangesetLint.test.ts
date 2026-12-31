@@ -2,19 +2,20 @@
 // runs: a file it parses fails no default rule, and a file it refuses fails
 // one. It is loaded from beside @changesets/get-release-plan, as that package
 // resolves it. Each input also runs through markdownlint, which
-// @effected/markdown-lint pins, so the two hosts agree.
+// @effected/markdown pins, so the two hosts agree.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
-import type { LintDiagnostic, MarkdownlintRule } from "@effected/markdown-lint";
-import { LintRule, MarkdownlintAdapter } from "@effected/markdown-lint";
+import type * as LintDiagnostic from "@effected/markdown/LintDiagnostic";
+import * as LintRule from "@effected/markdown/LintRule";
+import * as MarkdownlintAdapter from "@effected/markdown/MarkdownlintAdapter";
 import { Option } from "effect";
 import { ChangesetLint } from "../src/ChangesetLint.js";
 import { frontMatterCorpus as corpus } from "./support/frontMatterCorpus.js";
 import { loadParse } from "./support/oracle.js";
 
-// The markdownlint @effected/markdown-lint pins for its own host test: this
+// The markdownlint @effected/markdown pins for its own host test: this
 // package takes no dependency on it.
 interface MarkdownlintFinding {
 	readonly lineNumber: number;
@@ -23,33 +24,33 @@ interface MarkdownlintFinding {
 interface MarkdownlintApi {
 	readonly lint: (options: {
 		readonly strings: Readonly<Record<string, string>>;
-		readonly customRules: ReadonlyArray<MarkdownlintRule>;
+		readonly customRules: ReadonlyArray<MarkdownlintAdapter.Rule>;
 		readonly config: Readonly<Record<string, unknown>>;
 	}) => Promise<Record<string, ReadonlyArray<MarkdownlintFinding>>>;
 }
 const markdownlintSpecifier = new URL(
-	"../../markdown-lint/node_modules/markdownlint/lib/exports-promise.mjs",
+	"../../markdown/node_modules/markdownlint/lib/exports-promise.mjs",
 	import.meta.url,
 ).href;
 const markdownlint = (await import(markdownlintSpecifier)) as MarkdownlintApi;
 
-const hosted = async (text: string, rules: ReadonlyArray<LintRule>) => {
+const hosted = async (text: string, rules: ReadonlyArray<LintRule.LintRule>) => {
 	const config: Record<string, unknown> = { default: false };
 	for (const rule of rules) config[rule.name] = true;
 	const found = await markdownlint.lint({
 		strings: { input: text },
-		customRules: MarkdownlintAdapter.rules(rules),
+		customRules: MarkdownlintAdapter.fromRules(rules),
 		config,
 	});
 	return (found.input ?? []).map((f) => [f.ruleNames[1] ?? "", f.lineNumber] as const);
 };
 
-const ids = (findings: ReadonlyArray<LintDiagnostic>) =>
+const ids = (findings: ReadonlyArray<LintDiagnostic.LintDiagnostic>) =>
 	findings.map((d) => [d.ruleNames[1] ?? "", d.lineNumber] as const);
 
 const golden: { readonly cases: ReadonlyArray<{ readonly id: number; readonly markdown: string }> } = JSON.parse(
 	readFileSync(
-		fileURLToPath(new URL("../../markdown-lint/__test__/fixtures/changesets/golden.json", import.meta.url)),
+		fileURLToPath(new URL("../../markdown/__test__/lint/fixtures/changesets/golden.json", import.meta.url)),
 		"utf8",
 	),
 );
@@ -158,7 +159,7 @@ describe("ChangesetLint", () => {
 	});
 
 	it("runs the caller's rules after the defaults, and lets the defaults be replaced", () => {
-		const noSummary = LintRule.make({
+		const noSummary = LintRule.LintRule.make({
 			names: ["house-summary"],
 			description: "A summary follows the front matter",
 			tags: ["house"],

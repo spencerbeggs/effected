@@ -75,7 +75,6 @@ export const READS_OWN_BUILD = [
 	"@effected/manifest",
 	// Its subpaths and built-package tests read the built graph: the root must reach no optional frontmatter engine.
 	"@effected/markdown",
-	"@effected/markdown-lint",
 	"@effected/mcp",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/memfs",
