@@ -12,9 +12,9 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Result } from "effect";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
 
-const parse = (source: string): MarkdownDocument => {
+const parse = (source: string): MarkdownDocument.MarkdownDocument => {
 	const result = MarkdownDocument.parseResult(source);
 	if (Result.isFailure(result)) {
 		assert.fail("expected the document to parse");
@@ -43,7 +43,7 @@ const changelog = [
 	"",
 ].join("\n");
 
-describe("DocumentSection.text", () => {
+describe("MarkdownDocument.Section.text", () => {
 	it("carries the heading's plain-text content", () => {
 		const document = parse(changelog);
 		// EVERY root-level heading opens a section, H3s included — the shipped
@@ -56,13 +56,13 @@ describe("DocumentSection.text", () => {
 	});
 
 	it("flattens inline formatting in the heading", () => {
-		// `DocumentHeading.text` already did this; a section could not reach it
+		// `MarkdownDocument.Heading.text` already did this; a section could not reach it
 		// because the derivation was module-private. That was the blocking gap.
 		const document = parse("## **1.2.3** _(beta)_\n\nbody\n");
 		assert.strictEqual(document.sections[0]?.text, "1.2.3 (beta)");
 	});
 
-	it("agrees with the matching DocumentHeading entry", () => {
+	it("agrees with the matching MarkdownDocument.Heading entry", () => {
 		// Every heading here is root-level, so the two lists must coincide exactly.
 		// If they ever diverge, one of the derivations drifted.
 		const document = parse(changelog);
@@ -73,7 +73,7 @@ describe("DocumentSection.text", () => {
 	});
 });
 
-describe("DocumentSection — source and body", () => {
+describe("MarkdownDocument.Section — source and body", () => {
 	/** Address sections by heading text, never by index — indices drift. */
 	const sectionNamed = (source: string, text: string) => {
 		return Option.getOrThrow(parse(source).sectionByHeading(text));

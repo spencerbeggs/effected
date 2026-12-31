@@ -4,7 +4,7 @@
 // code span lines — and this module derives each from kit node positions and
 // the raw lines instead.
 
-import type { List, MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { codeNodes, fencedInterior, indentedEndLine } from "../internal/code-blocks.js";
 import { addRange, firstContentLine } from "../internal/lines.js";
@@ -25,24 +25,26 @@ const codeLines = (context: Lint.LintContext): Set<number> => {
 	return lines;
 };
 
-const isContent = (node: MarkdownNode): boolean => node.type === "paragraph" || node.type === "definition";
+const isContent = (node: MarkdownNode.MarkdownNode): boolean => node.type === "paragraph" || node.type === "definition";
 
 // markdownlint forgives a list's lines, less each item's indented lines after
 // its last paragraph: micromark's direct `listItemIndent` tokens, the
 // indentation of a line that no child block of the item already spans.
 const listLines = (context: Lint.LintContext): Set<number> => {
 	const lines = new Set<number>();
-	for (const list of context.document.findAll("list") as ReadonlyArray<List>) {
+	for (const list of context.document.findAll("list") as ReadonlyArray<MarkdownNode.List>) {
 		addRange(lines, list.position.start.line, list.position.end.line);
 		const items = list.children;
 		for (const [index, item] of items.entries()) {
 			const regionEnd =
-				index + 1 < items.length ? (items[index + 1] as MarkdownNode).position.start.line - 1 : list.position.end.line;
+				index + 1 < items.length
+					? (items[index + 1] as MarkdownNode.MarkdownNode).position.start.line - 1
+					: list.position.end.line;
 			const contents = item.children.filter(isContent);
 			const after =
 				contents.length === 0
 					? item.position.start.line
-					: (contents[contents.length - 1] as MarkdownNode).position.end.line;
+					: (contents[contents.length - 1] as MarkdownNode.MarkdownNode).position.end.line;
 			for (let line = after + 1; line <= regionEnd; line++) {
 				const inChild = item.children.some(
 					(child) => child.position.start.line < line && line <= child.position.end.line,

@@ -1,5 +1,5 @@
 // @module-tag property
-// insertSection over the vendored conformance corpora and random joins of
+// insertSectionResult over the vendored conformance corpora and random joins of
 // them: the edited document re-parses to the old blocks with the new heading
 // in the promised place, and nothing else moves. The fixed cases are in
 // `outline.test.ts`.
@@ -7,8 +7,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Equal, Result, Schema } from "effect";
-import type { HeadingDepth, OutlinePlace } from "../src/index.js";
-import { MarkdownDocument, MarkdownEdit, MarkdownOutline, Mdast } from "../src/index.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownEdit from "../src/MarkdownEdit.js";
+import type * as MarkdownNode from "../src/MarkdownNode.js";
+import * as MarkdownOutline from "../src/MarkdownOutline.js";
+import * as Mdast from "../src/Mdast.js";
 import { loadGfmExtensionsExamples, loadGfmSpecExtensionExamples, loadSpecExamples } from "./e2e/support/corpus.js";
 
 const corpus = [...loadSpecExamples(), ...loadGfmSpecExtensionExamples(), ...loadGfmExtensionsExamples()].map(
@@ -17,17 +20,22 @@ const corpus = [...loadSpecExamples(), ...loadGfmSpecExtensionExamples(), ...loa
 const NEW = "Zz new section";
 
 /** A document's root blocks as plain mdast with no positions. */
-const blocksOf = (document: MarkdownDocument): ReadonlyArray<string> =>
+const blocksOf = (document: MarkdownDocument.MarkdownDocument): ReadonlyArray<string> =>
 	(Mdast.toMdast(document.root).children as ReadonlyArray<unknown>).map((block) =>
 		JSON.stringify(block, (key, value: unknown) => (key === "position" ? undefined : value)),
 	);
 
-const parse = (source: string): MarkdownDocument => Result.getOrThrow(MarkdownDocument.parseResult(source));
+const parse = (source: string): MarkdownDocument.MarkdownDocument =>
+	Result.getOrThrow(MarkdownDocument.parseResult(source));
 
 /** Returns whether a place existed, after asserting that the insertion there kept its promise. */
-const check = (document: MarkdownDocument, at: OutlinePlace, depth: HeadingDepth): boolean => {
+const check = (
+	document: MarkdownDocument.MarkdownDocument,
+	at: MarkdownOutline.Place,
+	depth: MarkdownNode.HeadingDepth,
+): boolean => {
 	const { source } = document;
-	const edit = MarkdownOutline.of(document).insertSection({ heading: NEW, depth, at });
+	const edit = MarkdownOutline.fromDocument(document).insertSectionResult({ heading: NEW, depth, at });
 	if (Result.isFailure(edit)) return false;
 	const context = JSON.stringify({ source, at, depth });
 	assert.strictEqual(edit.success.length, 0, context);
@@ -67,9 +75,9 @@ const check = (document: MarkdownDocument, at: OutlinePlace, depth: HeadingDepth
 
 const checkEverywhere = (source: string): number => {
 	const document = parse(source);
-	const slugs = MarkdownOutline.of(document);
-	const places: Array<OutlinePlace> = ["end"];
-	const visit = (sections: MarkdownOutline["sections"]): void => {
+	const slugs = MarkdownOutline.fromDocument(document);
+	const places: Array<MarkdownOutline.Place> = ["end"];
+	const visit = (sections: MarkdownOutline.MarkdownOutline["sections"]): void => {
 		for (const { slug, children } of sections) {
 			places.push({ after: slug }, { before: slug });
 			visit(children);
@@ -81,7 +89,7 @@ const checkEverywhere = (source: string): number => {
 	return found;
 };
 
-describe("MarkdownOutline.insertSection — property", () => {
+describe("MarkdownOutline.insertSectionResult — property", () => {
 	it("holds at every place of every corpus example", { timeout: 60_000 }, () => {
 		let found = 0;
 		let none = 0;
@@ -127,8 +135,8 @@ describe("MarkdownOutline.insertSection — property", () => {
 			if (paragraph === undefined) continue;
 			const { offset } = paragraph.position.start;
 			const longer = `${source.slice(0, offset)}Plain words. ${source.slice(offset)}`;
-			const before = MarkdownOutline.of(document).shape;
-			assert.isTrue(Equal.equals(before, MarkdownOutline.of(parse(longer)).shape), JSON.stringify(source));
+			const before = MarkdownOutline.fromDocument(document).shape;
+			assert.isTrue(Equal.equals(before, MarkdownOutline.fromDocument(parse(longer)).shape), JSON.stringify(source));
 			compared += 1;
 		}
 		assert.isAbove(compared, 200);

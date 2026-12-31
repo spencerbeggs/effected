@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T14:19:12Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: 9bde58bd069ebefe
+    body: 980b28f90faa22bb
 ---
 
 # Format-package convention
@@ -87,7 +87,7 @@ and a value path passing non-objects through are the same rule.
 | `jsonc` | `JsoncFormat.format` / `.formatToString` (`packages/jsonc/src/JsoncFormat.ts`) | `string → ReadonlyArray<JsoncEdit.JsoncEdit>` / `string → string` | No — pure and total |
 | `yaml` | `YamlFormat.format` / `.formatToString` (`packages/yaml/src/YamlFormat.ts:947,1030`) | same shape | No — malformed input yields no edits rather than corrupting the document |
 | `toml` | `TomlFormat.format` / `.formatToString` (`packages/toml/src/TomlFormat.ts:1125,1150`) | same shape | No — same construction |
-| `markdown` | `MarkdownFormat.format` / `.formatToString` (`packages/markdown/src/MarkdownFormat.ts:650,721`) | same shape | No — an unparseable document yields no edits |
+| `markdown` | `MarkdownFormat.format` / `.formatToString` (`packages/markdown/src/MarkdownFormat.ts:649,722`) | same shape | No — an unparseable document yields no edits |
 | `package-json` | `PackageJsonFormat.sortValue` / `.formatToString` (`packages/package-json/src/PackageJsonFormat.ts:308,346`) | `T → T` / `string → Result<string, …>` | Text path fails on non-JSON only |
 
 The four format packages converged independently on the same shape: a

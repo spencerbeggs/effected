@@ -5,8 +5,8 @@
 // The fenced-code block start. The construct both code spellings share lives
 // in `code.ts`, which branches on the `isFenced` flag this start sets.
 
-import type { FenceChar } from "../../MarkdownNode.js";
 import type { BlockStart } from "../blockTypes.js";
+import type { FenceChar } from "../node.js";
 
 const reCodeFence = /^`{3,}(?!.*`)|^~{3,}/;
 

@@ -83,6 +83,7 @@ export const BUILD_READING_TESTS: ReadonlyArray<string> = [
 	"packages/kit/__test__/entrypoints.test.ts",
 	"packages/manifest/__test__/integration/built-package.int.test.ts",
 	"packages/markdown-lint/__test__/subpaths.test.ts",
+	"packages/markdown/__test__/integration/built-package.int.test.ts",
 	"packages/markdown/__test__/subpaths.test.ts",
 	"packages/memfs/__test__/integration/built-package.int.test.ts",
 	"packages/npm/__test__/node-declarations.test.ts",

@@ -5,11 +5,11 @@
 // with the source provenance attached (`segments.ts`), so the inline pass can
 // give every node it builds an absolute position in the original document.
 
-import type { Definition, PhrasingContent, Position } from "../MarkdownNode.js";
 import type { BlockNode, PreparedInline, RawInlineSegment } from "./blockTypes.js";
 import { parseInlines } from "./inlineParser.js";
 import type { InlineDialectName } from "./inlineRegistry.js";
 import type { RawUnresolvedFootnote } from "./inlineTypes.js";
+import type { Definition, PhrasingContent, Position } from "./node.js";
 
 /** Builds the `Position` for an absolute source range. */
 type PositionOf = (start: number, end: number) => Position;

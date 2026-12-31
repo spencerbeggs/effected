@@ -1,5 +1,5 @@
 // The single root-level section-boundary rule, shared by
-// `MarkdownDocument.sections` and `MarkdownTransform.sections` so the two
+// `MarkdownDocument.MarkdownDocument.sections` and `MarkdownTransform.sections` so the two
 // cannot drift: a root-level heading's section ends at the next ROOT-level
 // heading of equal or shallower depth, or at the end of the children.
 //
@@ -7,7 +7,7 @@
 // transform-side finder run on a tree a `MarkdownTransform.map` has reshaped.
 // Type-only imports keep the cycle firewall intact.
 
-import type { Heading, Root } from "../MarkdownNode.js";
+import type { Heading, Root } from "./node.js";
 
 /** One root-level heading and the child index its section ends at. */
 export interface RootHeadingBound {

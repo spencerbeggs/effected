@@ -8,10 +8,13 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { parseBlocks } from "../src/internal/blockParser.js";
-import type { PhrasingContent } from "../src/MarkdownNode.js";
+import type * as MarkdownNode from "../src/MarkdownNode.js";
 
 /** The phrasing children of a source that parses to a single leaf block. */
-const inlinesOf = (source: string, dialect: "commonmark" | "gfm" = "gfm"): ReadonlyArray<PhrasingContent> => {
+const inlinesOf = (
+	source: string,
+	dialect: "commonmark" | "gfm" = "gfm",
+): ReadonlyArray<MarkdownNode.PhrasingContent> => {
 	const [first] = parseBlocks(source, dialect).root.children;
 	return first?.type === "paragraph" || first?.type === "heading" ? first.children : [];
 };
@@ -21,7 +24,7 @@ const inlinesOf = (source: string, dialect: "commonmark" | "gfm" = "gfm"): Reado
  * asserts: text is quoted, containers bracket their children, and a link
  * carries its destination.
  */
-const sketch = (nodes: ReadonlyArray<PhrasingContent>): string =>
+const sketch = (nodes: ReadonlyArray<MarkdownNode.PhrasingContent>): string =>
 	nodes
 		.map((node) => {
 			switch (node.type) {

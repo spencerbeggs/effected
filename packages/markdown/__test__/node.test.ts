@@ -1,40 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Schema } from "effect";
-import {
-	Blockquote,
-	Break,
-	Code,
-	Definition,
-	Delete,
-	Emphasis,
-	FootnoteDefinition,
-	FootnoteReference,
-	Heading,
-	Html,
-	Image,
-	ImageReference,
-	InlineCode,
-	Link,
-	LinkReference,
-	List,
-	ListItem,
-	Paragraph,
-	Point,
-	Position,
-	Root,
-	Strong,
-	Table,
-	TableCell,
-	TableRow,
-	Text,
-	ThematicBreak,
-} from "../src/MarkdownNode.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
 
 /** A throwaway span. Node identity in these tests never depends on the span. */
-const span = (startOffset = 0, endOffset = 0): Position =>
-	Position.make({
-		start: Point.make({ line: 1, column: 1, offset: startOffset }),
-		end: Point.make({ line: 1, column: 1 + endOffset - startOffset, offset: endOffset }),
+const span = (startOffset = 0, endOffset = 0): MarkdownNode.Position =>
+	MarkdownNode.Position.make({
+		start: MarkdownNode.Point.make({ line: 1, column: 1, offset: startOffset }),
+		end: MarkdownNode.Point.make({ line: 1, column: 1 + endOffset - startOffset, offset: endOffset }),
 	});
 
 /** A plain-object span, for decoding tests that start from untyped JSON. */
@@ -46,19 +18,19 @@ const rawSpan = (startOffset = 0, endOffset = 0) => ({
 describe("MarkdownNode", () => {
 	describe("construction", () => {
 		it("builds a document tree with X.make, filling `type` from the tag default", () => {
-			const document = Root.make({
+			const document = MarkdownNode.Root.make({
 				children: [
-					Heading.make({
+					MarkdownNode.Heading.make({
 						depth: 1,
-						children: [Text.make({ value: "Title", position: span(2, 7) })],
+						children: [MarkdownNode.Text.make({ value: "Title", position: span(2, 7) })],
 						position: span(0, 7),
 						headingStyle: "atx",
 					}),
-					Paragraph.make({
+					MarkdownNode.Paragraph.make({
 						children: [
-							Text.make({ value: "hello ", position: span(9, 15) }),
-							Emphasis.make({
-								children: [Text.make({ value: "world", position: span(16, 21) })],
+							MarkdownNode.Text.make({ value: "hello ", position: span(9, 15) }),
+							MarkdownNode.Emphasis.make({
+								children: [MarkdownNode.Text.make({ value: "world", position: span(16, 21) })],
 								position: span(15, 22),
 								markerChar: "*",
 							}),
@@ -78,8 +50,8 @@ describe("MarkdownNode", () => {
 		});
 
 		it("omits an absent optionalKey field rather than storing undefined", () => {
-			const indented = Code.make({ value: "x = 1", position: span(0, 5) });
-			const fenced = Code.make({ value: "x = 1", position: span(0, 13), fenceChar: "`", fenceLength: 3 });
+			const indented = MarkdownNode.Code.make({ value: "x = 1", position: span(0, 5) });
+			const fenced = MarkdownNode.Code.make({ value: "x = 1", position: span(0, 13), fenceChar: "`", fenceLength: 3 });
 
 			assert.isFalse(Object.hasOwn(indented, "fenceChar"));
 			assert.isFalse(Object.hasOwn(indented, "lang"));
@@ -88,7 +60,7 @@ describe("MarkdownNode", () => {
 		});
 
 		it("keeps every node's position on the instance", () => {
-			const text = Text.make({ value: "a", position: span(3, 4) });
+			const text = MarkdownNode.Text.make({ value: "a", position: span(3, 4) });
 			assert.strictEqual(text.position.start.offset, 3);
 			assert.strictEqual(text.position.end.offset, 4);
 		});
@@ -103,31 +75,31 @@ describe("MarkdownNode", () => {
 			// `TableContent`) both preserve identity on `make`; this test pins
 			// that pass-through specifically for the category-union `children`
 			// fields that back `TableRow`/`Table`/`List`.
-			const text = Text.make({ value: "x", position: span(0, 1) });
-			const cell = TableCell.make({ children: [text], position: span(0, 1) });
+			const text = MarkdownNode.Text.make({ value: "x", position: span(0, 1) });
+			const cell = MarkdownNode.TableCell.make({ children: [text], position: span(0, 1) });
 			assert.strictEqual(cell.children[0], text);
 
-			const row = TableRow.make({ children: [cell], position: span(0, 1) });
+			const row = MarkdownNode.TableRow.make({ children: [cell], position: span(0, 1) });
 			assert.strictEqual(row.children[0], cell);
 
-			const table = Table.make({ children: [row], position: span(0, 1) });
+			const table = MarkdownNode.Table.make({ children: [row], position: span(0, 1) });
 			assert.strictEqual(table.children[0], row);
 
-			const item = ListItem.make({ children: [], position: span(0, 1) });
-			const list = List.make({ children: [item], position: span(0, 1) });
+			const item = MarkdownNode.ListItem.make({ children: [], position: span(0, 1) });
+			const list = MarkdownNode.List.make({ children: [item], position: span(0, 1) });
 			assert.strictEqual(list.children[0], item);
 		});
 	});
 
 	describe("structural equality", () => {
 		it("treats two identically-shaped trees as equal", () => {
-			const build = (): Root =>
-				Root.make({
+			const build = (): MarkdownNode.Root =>
+				MarkdownNode.Root.make({
 					children: [
-						Blockquote.make({
+						MarkdownNode.Blockquote.make({
 							children: [
-								Paragraph.make({
-									children: [Text.make({ value: "quoted", position: span(2, 8) })],
+								MarkdownNode.Paragraph.make({
+									children: [MarkdownNode.Text.make({ value: "quoted", position: span(2, 8) })],
 									position: span(2, 8),
 								}),
 							],
@@ -141,8 +113,8 @@ describe("MarkdownNode", () => {
 		});
 
 		it("distinguishes trees differing only in a fidelity extra", () => {
-			const withMarker = ThematicBreak.make({ position: span(0, 3), markerChar: "-" });
-			const withoutMarker = ThematicBreak.make({ position: span(0, 3) });
+			const withMarker = MarkdownNode.ThematicBreak.make({ position: span(0, 3), markerChar: "-" });
+			const withoutMarker = MarkdownNode.ThematicBreak.make({ position: span(0, 3) });
 
 			assert.notDeepEqual(withMarker, withoutMarker);
 		});
@@ -152,25 +124,25 @@ describe("MarkdownNode", () => {
 		it("spells every node type exactly as mdast does", () => {
 			const p = span(0, 0);
 			const types = [
-				Root.make({ children: [], position: p }).type,
-				Paragraph.make({ children: [], position: p }).type,
-				Heading.make({ depth: 1, children: [], position: p }).type,
-				ThematicBreak.make({ position: p }).type,
-				Blockquote.make({ children: [], position: p }).type,
-				List.make({ children: [], position: p }).type,
-				ListItem.make({ children: [], position: p }).type,
-				Code.make({ value: "", position: p }).type,
-				Html.make({ value: "", position: p }).type,
-				Definition.make({ identifier: "a", url: "/a", position: p }).type,
-				Text.make({ value: "", position: p }).type,
-				Emphasis.make({ children: [], position: p }).type,
-				Strong.make({ children: [], position: p }).type,
-				InlineCode.make({ value: "", position: p }).type,
-				Break.make({ position: p }).type,
-				Link.make({ url: "/a", children: [], position: p }).type,
-				Image.make({ url: "/a", position: p }).type,
-				LinkReference.make({ identifier: "a", referenceType: "shortcut", children: [], position: p }).type,
-				ImageReference.make({ identifier: "a", referenceType: "full", position: p }).type,
+				MarkdownNode.Root.make({ children: [], position: p }).type,
+				MarkdownNode.Paragraph.make({ children: [], position: p }).type,
+				MarkdownNode.Heading.make({ depth: 1, children: [], position: p }).type,
+				MarkdownNode.ThematicBreak.make({ position: p }).type,
+				MarkdownNode.Blockquote.make({ children: [], position: p }).type,
+				MarkdownNode.List.make({ children: [], position: p }).type,
+				MarkdownNode.ListItem.make({ children: [], position: p }).type,
+				MarkdownNode.Code.make({ value: "", position: p }).type,
+				MarkdownNode.Html.make({ value: "", position: p }).type,
+				MarkdownNode.Definition.make({ identifier: "a", url: "/a", position: p }).type,
+				MarkdownNode.Text.make({ value: "", position: p }).type,
+				MarkdownNode.Emphasis.make({ children: [], position: p }).type,
+				MarkdownNode.Strong.make({ children: [], position: p }).type,
+				MarkdownNode.InlineCode.make({ value: "", position: p }).type,
+				MarkdownNode.Break.make({ position: p }).type,
+				MarkdownNode.Link.make({ url: "/a", children: [], position: p }).type,
+				MarkdownNode.Image.make({ url: "/a", position: p }).type,
+				MarkdownNode.LinkReference.make({ identifier: "a", referenceType: "shortcut", children: [], position: p }).type,
+				MarkdownNode.ImageReference.make({ identifier: "a", referenceType: "full", position: p }).type,
 			];
 
 			assert.deepStrictEqual(types, [
@@ -199,7 +171,7 @@ describe("MarkdownNode", () => {
 	});
 
 	describe("decoding", () => {
-		const decodeRoot = Schema.decodeUnknownSync(Root);
+		const decodeRoot = Schema.decodeUnknownSync(MarkdownNode.Root);
 
 		it("decodes a plain-object tree covering every node type", () => {
 			const tree = {
@@ -304,19 +276,19 @@ describe("MarkdownNode", () => {
 
 			const decoded = decodeRoot(tree);
 
-			assert.instanceOf(decoded, Root);
+			assert.instanceOf(decoded, MarkdownNode.Root);
 			assert.strictEqual(decoded.children.length, 7);
 
 			const list = decoded.children[5];
 			assert.strictEqual(list?.type, "list");
-			assert.instanceOf(list, List);
+			assert.instanceOf(list, MarkdownNode.List);
 			assert.strictEqual(list.start, 3);
 			assert.strictEqual(list.ordered, true);
 
 			const item = list.children[0];
-			assert.instanceOf(item, ListItem);
+			assert.instanceOf(item, MarkdownNode.ListItem);
 			const quote = item?.children[0];
-			assert.instanceOf(quote, Blockquote);
+			assert.instanceOf(quote, MarkdownNode.Blockquote);
 		});
 
 		it("round-trips a decoded tree back through encode", () => {
@@ -333,7 +305,7 @@ describe("MarkdownNode", () => {
 			};
 
 			const decoded = decodeRoot(tree);
-			const encoded = Schema.encodeUnknownSync(Root)(decoded);
+			const encoded = Schema.encodeUnknownSync(MarkdownNode.Root)(decoded);
 
 			// Compared as plain JSON: the encoded side is typed against Root's
 			// literal `type` fields, which the untyped fixture widens to `string`.
@@ -384,27 +356,36 @@ describe("MarkdownNode", () => {
 
 			let cursor: unknown = decoded.children[0];
 			let seen = 0;
-			while (cursor instanceof Blockquote) {
+			while (cursor instanceof MarkdownNode.Blockquote) {
 				seen += 1;
 				cursor = cursor.children[0];
 			}
 
 			assert.strictEqual(seen, 40);
-			assert.instanceOf(cursor, Paragraph);
+			assert.instanceOf(cursor, MarkdownNode.Paragraph);
 		});
 	});
 
 	describe("GFM extensions", () => {
 		describe("construction", () => {
 			it("builds a table with X.make", () => {
-				const table = Table.make({
+				const table = MarkdownNode.Table.make({
 					align: ["left", null, "right"],
 					children: [
-						TableRow.make({
+						MarkdownNode.TableRow.make({
 							children: [
-								TableCell.make({ children: [Text.make({ value: "a", position: span(0, 1) })], position: span(0, 1) }),
-								TableCell.make({ children: [Text.make({ value: "b", position: span(2, 3) })], position: span(2, 3) }),
-								TableCell.make({ children: [Text.make({ value: "c", position: span(4, 5) })], position: span(4, 5) }),
+								MarkdownNode.TableCell.make({
+									children: [MarkdownNode.Text.make({ value: "a", position: span(0, 1) })],
+									position: span(0, 1),
+								}),
+								MarkdownNode.TableCell.make({
+									children: [MarkdownNode.Text.make({ value: "b", position: span(2, 3) })],
+									position: span(2, 3),
+								}),
+								MarkdownNode.TableCell.make({
+									children: [MarkdownNode.Text.make({ value: "c", position: span(4, 5) })],
+									position: span(4, 5),
+								}),
 							],
 							position: span(0, 5),
 						}),
@@ -419,8 +400,8 @@ describe("MarkdownNode", () => {
 			});
 
 			it("builds a delete node with X.make", () => {
-				const strikethrough = Delete.make({
-					children: [Text.make({ value: "gone", position: span(2, 6) })],
+				const strikethrough = MarkdownNode.Delete.make({
+					children: [MarkdownNode.Text.make({ value: "gone", position: span(2, 6) })],
 					position: span(0, 8),
 				});
 
@@ -429,15 +410,22 @@ describe("MarkdownNode", () => {
 			});
 
 			it("builds a footnote definition and a resolving reference with X.make", () => {
-				const definition = FootnoteDefinition.make({
+				const definition = MarkdownNode.FootnoteDefinition.make({
 					identifier: "alpha",
 					label: "alpha",
 					children: [
-						Paragraph.make({ children: [Text.make({ value: "bravo", position: span(0, 5) })], position: span(0, 5) }),
+						MarkdownNode.Paragraph.make({
+							children: [MarkdownNode.Text.make({ value: "bravo", position: span(0, 5) })],
+							position: span(0, 5),
+						}),
 					],
 					position: span(0, 5),
 				});
-				const reference = FootnoteReference.make({ identifier: "alpha", label: "alpha", position: span(10, 17) });
+				const reference = MarkdownNode.FootnoteReference.make({
+					identifier: "alpha",
+					label: "alpha",
+					position: span(10, 17),
+				});
 
 				assert.strictEqual(definition.type, "footnoteDefinition");
 				assert.strictEqual(reference.type, "footnoteReference");
@@ -445,9 +433,9 @@ describe("MarkdownNode", () => {
 			});
 
 			it("sets checked on a task-list item", () => {
-				const done = ListItem.make({ checked: true, children: [], position: span(0, 5) });
-				const notDone = ListItem.make({ checked: false, children: [], position: span(0, 5) });
-				const notATask = ListItem.make({ children: [], position: span(0, 5) });
+				const done = MarkdownNode.ListItem.make({ checked: true, children: [], position: span(0, 5) });
+				const notDone = MarkdownNode.ListItem.make({ checked: false, children: [], position: span(0, 5) });
+				const notATask = MarkdownNode.ListItem.make({ children: [], position: span(0, 5) });
 
 				assert.strictEqual(done.checked, true);
 				assert.strictEqual(notDone.checked, false);
@@ -457,18 +445,22 @@ describe("MarkdownNode", () => {
 
 		describe("absent optionalKey fields", () => {
 			it("omits checked on a non-task list item rather than storing undefined", () => {
-				const item = ListItem.make({ children: [], position: span(0, 1) });
+				const item = MarkdownNode.ListItem.make({ children: [], position: span(0, 1) });
 				assert.isFalse(Object.hasOwn(item, "checked"));
 			});
 
 			it("omits align on a table with no declared alignment rather than storing undefined", () => {
-				const table = Table.make({ children: [], position: span(0, 1) });
+				const table = MarkdownNode.Table.make({ children: [], position: span(0, 1) });
 				assert.isFalse(Object.hasOwn(table, "align"));
 			});
 
 			it("omits label on a footnote definition and reference rather than storing undefined", () => {
-				const definition = FootnoteDefinition.make({ identifier: "a", children: [], position: span(0, 1) });
-				const reference = FootnoteReference.make({ identifier: "a", position: span(0, 1) });
+				const definition = MarkdownNode.FootnoteDefinition.make({
+					identifier: "a",
+					children: [],
+					position: span(0, 1),
+				});
+				const reference = MarkdownNode.FootnoteReference.make({ identifier: "a", position: span(0, 1) });
 				assert.isFalse(Object.hasOwn(definition, "label"));
 				assert.isFalse(Object.hasOwn(reference, "label"));
 			});
@@ -476,16 +468,16 @@ describe("MarkdownNode", () => {
 
 		describe("structural equality", () => {
 			it("treats two identically-shaped GFM trees as equal", () => {
-				const build = (): Root =>
-					Root.make({
+				const build = (): MarkdownNode.Root =>
+					MarkdownNode.Root.make({
 						children: [
-							Table.make({
+							MarkdownNode.Table.make({
 								align: ["left"],
 								children: [
-									TableRow.make({
+									MarkdownNode.TableRow.make({
 										children: [
-											TableCell.make({
-												children: [Text.make({ value: "h", position: span(0, 1) })],
+											MarkdownNode.TableCell.make({
+												children: [MarkdownNode.Text.make({ value: "h", position: span(0, 1) })],
 												position: span(0, 1),
 											}),
 										],
@@ -502,8 +494,8 @@ describe("MarkdownNode", () => {
 			});
 
 			it("distinguishes list items differing only in checked", () => {
-				const done = ListItem.make({ checked: true, children: [], position: span(0, 1) });
-				const notATask = ListItem.make({ children: [], position: span(0, 1) });
+				const done = MarkdownNode.ListItem.make({ checked: true, children: [], position: span(0, 1) });
+				const notATask = MarkdownNode.ListItem.make({ children: [], position: span(0, 1) });
 
 				assert.notDeepEqual(done, notATask);
 			});
@@ -513,12 +505,12 @@ describe("MarkdownNode", () => {
 			it("spells every GFM node type exactly as mdast does", () => {
 				const p = span(0, 0);
 				const types = [
-					Delete.make({ children: [], position: p }).type,
-					FootnoteDefinition.make({ identifier: "a", children: [], position: p }).type,
-					FootnoteReference.make({ identifier: "a", position: p }).type,
-					Table.make({ children: [], position: p }).type,
-					TableRow.make({ children: [], position: p }).type,
-					TableCell.make({ children: [], position: p }).type,
+					MarkdownNode.Delete.make({ children: [], position: p }).type,
+					MarkdownNode.FootnoteDefinition.make({ identifier: "a", children: [], position: p }).type,
+					MarkdownNode.FootnoteReference.make({ identifier: "a", position: p }).type,
+					MarkdownNode.Table.make({ children: [], position: p }).type,
+					MarkdownNode.TableRow.make({ children: [], position: p }).type,
+					MarkdownNode.TableCell.make({ children: [], position: p }).type,
 				];
 
 				assert.deepStrictEqual(types, [
@@ -533,7 +525,7 @@ describe("MarkdownNode", () => {
 		});
 
 		describe("decoding", () => {
-			const decodeRoot = Schema.decodeUnknownSync(Root);
+			const decodeRoot = Schema.decodeUnknownSync(MarkdownNode.Root);
 
 			it("decodes a plain-object tree through the GFM-widened flow and phrasing unions", () => {
 				const tree = {
@@ -612,29 +604,29 @@ describe("MarkdownNode", () => {
 
 				const decoded = decodeRoot(tree);
 
-				assert.instanceOf(decoded, Root);
+				assert.instanceOf(decoded, MarkdownNode.Root);
 				assert.strictEqual(decoded.children.length, 4);
 
 				const paragraph = decoded.children[0];
-				assert.instanceOf(paragraph, Paragraph);
-				assert.instanceOf(paragraph.children[0], Delete);
-				assert.instanceOf(paragraph.children[1], FootnoteReference);
+				assert.instanceOf(paragraph, MarkdownNode.Paragraph);
+				assert.instanceOf(paragraph.children[0], MarkdownNode.Delete);
+				assert.instanceOf(paragraph.children[1], MarkdownNode.FootnoteReference);
 
 				const list = decoded.children[1];
-				assert.instanceOf(list, List);
+				assert.instanceOf(list, MarkdownNode.List);
 				const item = list.children[0];
-				assert.instanceOf(item, ListItem);
+				assert.instanceOf(item, MarkdownNode.ListItem);
 				assert.strictEqual(item.checked, true);
 
 				const table = decoded.children[2];
-				assert.instanceOf(table, Table);
+				assert.instanceOf(table, MarkdownNode.Table);
 				assert.deepStrictEqual(table.align, ["left", null]);
 				const row = table.children[0];
-				assert.instanceOf(row, TableRow);
-				assert.instanceOf(row.children[0], TableCell);
+				assert.instanceOf(row, MarkdownNode.TableRow);
+				assert.instanceOf(row.children[0], MarkdownNode.TableCell);
 
 				const footnoteDefinition = decoded.children[3];
-				assert.instanceOf(footnoteDefinition, FootnoteDefinition);
+				assert.instanceOf(footnoteDefinition, MarkdownNode.FootnoteDefinition);
 				assert.strictEqual(footnoteDefinition.identifier, "note");
 			});
 
@@ -665,7 +657,7 @@ describe("MarkdownNode", () => {
 				};
 
 				const decoded = decodeRoot(tree);
-				const encoded = Schema.encodeUnknownSync(Root)(decoded);
+				const encoded = Schema.encodeUnknownSync(MarkdownNode.Root)(decoded);
 
 				assert.deepStrictEqual<unknown>(encoded, tree);
 			});

@@ -3,7 +3,7 @@
 // `listItemPrefixWhitespace`, the spaces after the marker; the kit reads the
 // same through the shared prefix reading.
 
-import type { List, ListItem } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { flowNodesWithAncestors, listItemPrefix, listTokenEndLine } from "../internal/containers.js";
 import { inMathBlock, mathFlowBlocks } from "../internal/math-flow.js";
@@ -35,10 +35,10 @@ export const MD030: Lint.LintRule = LintRule.make({
 		const olMulti = numberSetting(context.config, "ol_multi", 1);
 		const math = mathFlowBlocks(context);
 		for (const { node, ancestors } of flowNodesWithAncestors(context, new Set(["list"]))) {
-			const list = node as List;
+			const list = node as MarkdownNode.List;
 			// Strict: a list starting on a math opener line holds the opener (see `inMathBlock`).
 			if (inMathBlock(math, list.position.start.line)) continue;
-			const items = list.children as ReadonlyArray<ListItem>;
+			const items = list.children as ReadonlyArray<MarkdownNode.ListItem>;
 			// The list's last line as micromark's token ends it (see `listTokenEndLine`).
 			const endLine = listTokenEndLine(context, list, ancestors);
 			const allSingleLine = endLine - list.position.start.line + 1 === items.length;

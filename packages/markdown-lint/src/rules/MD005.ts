@@ -4,7 +4,7 @@
 // item starting at its marker, and the lists the kit reads inside a math
 // block are dropped, as micromark reads those lines as math.
 
-import type { List, ListItem } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { listItemPrefix } from "../internal/containers.js";
 import { inMathBlock, mathFlowBlocks } from "../internal/math-flow.js";
@@ -27,13 +27,13 @@ export const MD005: Lint.LintRule = LintRule.make({
 	information: "https://github.com/DavidAnson/markdownlint/blob/v0.42.2/doc/md005.md",
 	check: (context, report) => {
 		const math = mathFlowBlocks(context);
-		for (const list of context.document.findAll("list") as ReadonlyArray<List>) {
+		for (const list of context.document.findAll("list") as ReadonlyArray<MarkdownNode.List>) {
 			// Strict: a list starting on a math opener line holds the opener (see `inMathBlock`).
 			if (inMathBlock(math, list.position.start.line)) continue;
 			const expectedIndent = list.position.start.column - 1;
 			let expectedEnd = 0;
 			let endMatching = false;
-			for (const item of list.children as ReadonlyArray<ListItem>) {
+			for (const item of list.children as ReadonlyArray<MarkdownNode.ListItem>) {
 				const prefix = listItemPrefix(context, item);
 				const lineStart = context.mapping.lineStart(item.position.start.line);
 				const actualIndent = item.position.start.column - 1;

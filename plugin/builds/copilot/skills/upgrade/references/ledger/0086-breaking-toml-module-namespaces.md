@@ -16,7 +16,7 @@ exclude: ["*.md"]
 - `Toml`, `TomlFormat` and `TomlVisitor` were classes that held only functions. A type or an `instanceof` that named one has no replacement.
 - No pattern finds a flat name read through a namespace import of the root or a dynamic `import("@effected/toml")`. After `import * as T from "@effected/toml"`, the old `T.TomlParseError` is `T.Toml.TomlParseError`, and `T.Toml.parse` stays. Nor does one find a line of a multi-line import that holds several names, such as `TomlParseError, TomlLocalDate,`. The typecheck reports both.
 - Every error keeps its fields, message and `_tag`, so `Effect.catchTag("TomlParseError", ...)` and the other two stay as they are. Every node keeps its `_tag`, and every class keeps its schema identifier, so a decode message or a generated schema that says `TomlLocalDate` still says it. Every span keeps its name.
-- `TomlCodec` of `@effected/config-file/toml` and `TomlFrontmatter` of `@effected/markdown/toml` do not change. Both load `@effected/toml/Toml`, so upgrade `@effected/toml` together with them.
+- `TomlCodec` of `@effected/config-file/toml` does not change, and `TomlFrontmatter` of `@effected/markdown` changes only its specifier (entry `0234`). Both load `@effected/toml/Toml`, so upgrade `@effected/toml` together with them.
 - Where another entry names one of the old names, write the new name.
 - Under esbuild, import the module subpath to drop the members you do not use.
 - Rename:

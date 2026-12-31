@@ -2,7 +2,7 @@
 // tree. A thematic break's text is micromark's `thematicBreak` token's: from
 // its first marker to its line's end, trailing whitespace included.
 
-import type { MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { mathFlowLines } from "../internal/math-flow.js";
 import { stringSetting } from "../internal/settings.js";
@@ -26,7 +26,7 @@ export const MD035: Lint.LintRule = LintRule.make({
 	check: (context, report) => {
 		let style = stringSetting(context.config, "style", "consistent").trim();
 		const math = mathFlowLines(context);
-		for (const node of context.document.findAll("thematicBreak") as ReadonlyArray<MarkdownNode>) {
+		for (const node of context.document.findAll("thematicBreak") as ReadonlyArray<MarkdownNode.MarkdownNode>) {
 			const { line: lineNumber, offset } = node.position.start;
 			if (math.has(lineNumber)) continue;
 			const line = context.lines[lineNumber - 1] ?? "";

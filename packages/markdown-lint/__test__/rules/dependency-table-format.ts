@@ -7,8 +7,8 @@
 // Copyright (c) 2026 Savvy Web Systems), and the golden test pins exactly
 // which fixtures that choice moves. An example rule, not public API.
 
-import type { TableRow } from "@effected/markdown";
-import { Mdast } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
+import * as Mdast from "@effected/markdown/Mdast";
 import { LintRule } from "../../src/LintRule.js";
 import { RULE_DOCS, VERSION_RE } from "./docs.js";
 
@@ -26,7 +26,7 @@ const VALID_TYPES = [
 const VALID_ACTIONS = ["added", "updated", "removed"];
 const EXPECTED_HEADERS = ["dependency", "type", "action", "from", "to"];
 
-const cellsOf = (row: TableRow): Array<string> => row.children.map((cell) => Mdast.toText(cell).trim());
+const cellsOf = (row: MarkdownNode.TableRow): Array<string> => row.children.map((cell) => Mdast.toText(cell).trim());
 
 export const DependencyTableFormat = LintRule.make({
 	names: ["changeset-dependency-table-format", "CSH005"],

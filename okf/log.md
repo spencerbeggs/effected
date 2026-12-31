@@ -36,6 +36,16 @@
 * Updated @effected/yaml lint system
 * Updated jsonc
 * Updated toml
+* Updated @effected/markdown MDX vocabulary
+* Updated @effected/markdown frontmatter
+* Updated A language-less Code node stringifies as an indented block, not a fenced one
+* Updated A public lookup that can miss returns Option, never T | undefined
+* Updated Each format package keeps its own options type
+* Updated Format-package convention
+* Updated Format-package naming is `*Format`, not `*Unvalidated`
+* Updated MarkdownFormat.modify refuses frontmatter, list items, table rows and the root
+* Updated The markdown canonical form is a published commitment — a row that moves is a breaking change
+* Updated Writing frontmatter re-serializes the whole block and can drop untracked data
 
 ## 2026-12-30
 

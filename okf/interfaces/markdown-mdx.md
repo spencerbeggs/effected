@@ -4,13 +4,13 @@ title: "@effected/markdown MDX vocabulary"
 description: A construction-and-serialization-only extension of the node model for MDX, shaped to three vendored oracle packages, with no MDX parse support.
 status: stable
 x-okfit-kind: api
-resource: ../../packages/markdown/src/MarkdownNode.ts
+resource: ../../packages/markdown/src/internal/node.ts
 tags:
   - architecture
   - compat
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-31T04:46:43Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:40.582Z
@@ -20,7 +20,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: f606ab142ffe8e59
+    body: 155b67d93aea5998
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -31,7 +31,7 @@ x-okfit-integrity:
 
 The MDX vocabulary is a construction-and-serialization-only extension of the
 [markdown module](../modules/markdown.md)'s node model: the MDX node classes
-in `packages/markdown/src/MarkdownNode.ts`, the three unions they widen, and
+in `packages/markdown/src/internal/node.ts`, the three unions they widen, and
 the serialization rules `packages/markdown/src/internal/stringify.ts` applies
 to them.
 

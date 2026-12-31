@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,14 +22,14 @@ const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BUILT = join(PACKAGE, "dist", "prod", "npm", "pkg");
 const TSC = join(PACKAGE, "node_modules", ".bin", "tsc");
 
-/** The three format engines, each an optional peer reachable from its own codec subpath only. */
+/** The three format engines, each an optional peer reachable from its own codec module only. */
 const ENGINES = ["@effected/jsonc", "@effected/toml", "@effected/yaml"] as const;
 
-/** Each codec subpath, its built entry, the codec it exports and the one engine module it may load. */
-const SUBPATHS = [
-	{ subpath: "./json", entry: "json", codec: "JsonFrontmatter", engine: "@effected/jsonc/Jsonc" },
-	{ subpath: "./toml", entry: "toml", codec: "TomlFrontmatter", engine: "@effected/toml/Toml" },
-	{ subpath: "./yaml", entry: "yaml", codec: "YamlFrontmatter", engine: "@effected/yaml/Yaml" },
+/** Each codec module, which exports one codec of its own name, and the one engine module it may load. */
+const CODECS = [
+	{ codec: "JsonFrontmatter", engine: "@effected/jsonc/Jsonc" },
+	{ codec: "TomlFrontmatter", engine: "@effected/toml/Toml" },
+	{ codec: "YamlFrontmatter", engine: "@effected/yaml/Yaml" },
 ] as const;
 
 /** The bare (package) specifiers every module reachable from `entry` loads, transitively, sorted. */
@@ -48,18 +57,18 @@ describe("the built module graph", () => {
 		for (const engine of ENGINES) assert.deepStrictEqual(engineReached(reached, engine), [], engine);
 	});
 
-	it("keeps the parser-free ./stringify entry off every frontmatter engine too", () => {
-		const reached = packagesReachedFrom(join(BUILT, "stringify.js"));
+	it("keeps the parser-free MarkdownStringify off every frontmatter engine too", () => {
+		const reached = packagesReachedFrom(join(BUILT, "MarkdownStringify.js"));
 		for (const engine of ENGINES) assert.deepStrictEqual(engineReached(reached, engine), [], engine);
 	});
 
-	it("lets each codec subpath reach its own engine and no other", () => {
-		for (const { entry, engine } of SUBPATHS) {
-			const reached = packagesReachedFrom(join(BUILT, `${entry}.js`));
+	it("lets each codec module reach its own engine and no other", () => {
+		for (const { codec, engine } of CODECS) {
+			const reached = packagesReachedFrom(join(BUILT, `${codec}.js`));
 			assert.deepStrictEqual(
 				kitPackages(reached),
 				[engine, "@effected/source/SourceEdit", "@effected/telemetry/SpanSeal"].sort(),
-				entry,
+				codec,
 			);
 		}
 	});
@@ -94,7 +103,13 @@ describe("the published manifest", () => {
 	};
 
 	it("exports one subpath per frontmatter codec", () => {
-		for (const { subpath } of SUBPATHS) assert.property(manifest.exports, subpath, subpath);
+		for (const { codec } of CODECS) {
+			assert.property(manifest.exports, `./${codec}`, codec);
+			assert.isTrue(existsSync(join(BUILT, `${codec}.js`)), `${codec} is built`);
+		}
+		for (const retired of ["./json", "./toml", "./yaml", "./stringify", "./internal/node"]) {
+			assert.notProperty(manifest.exports, retired, retired);
+		}
 	});
 
 	it("marks the three engines optional and keeps effect required", () => {
@@ -111,57 +126,57 @@ describe("the built codec declarations", () => {
 	const files = BuiltDeclarations.files(BUILT);
 	const built = BuiltDeclarations.of(files);
 
-	it("export exactly their codec, tagged @public, typed through the root rather than a copy", () => {
-		for (const { entry, codec } of SUBPATHS) {
-			const dts = `${entry}.d.ts`;
-			assert.deepStrictEqual(built.exportsOf(dts), [codec], entry);
-			assert.deepStrictEqual(built.untaggedBy(dts, "public"), [], entry);
-			assert.deepStrictEqual(built.forgottenBy(dts), [], entry);
+	it("export exactly their codec, tagged @public, typed through MarkdownFrontmatter rather than a copy", () => {
+		for (const { codec } of CODECS) {
+			const dts = `${codec}.d.ts`;
+			assert.deepStrictEqual(built.exportsOf(dts), [codec], codec);
+			assert.deepStrictEqual(built.untaggedBy(dts, "public"), [], codec);
+			assert.deepStrictEqual(built.forgottenBy(dts), [], codec);
 		}
 		assert.deepStrictEqual(
-			built.filesDeclaring("FrontmatterCodec"),
-			["Frontmatter.d.ts"],
+			built.filesDeclaring("Codec"),
+			["MarkdownFrontmatter.d.ts"],
 			"one declaration in the package",
 		);
 		assert.deepStrictEqual(
-			built.declarationOf("index.d.ts", "FrontmatterCodec"),
-			["Frontmatter.d.ts"],
-			"and it is the root's",
+			built.declarationOf("MarkdownFrontmatter.d.ts", "Codec"),
+			["MarkdownFrontmatter.d.ts"],
+			"and it is the module's own",
 		);
 	});
 
-	it("mutation control: an extra export, a lost tag, a forgotten type and a copy of the root's are each reported", () => {
-		for (const { entry, codec } of SUBPATHS) {
-			const dts = `${entry}.d.ts`;
+	it("mutation control: an extra export, a lost tag, a forgotten type and a copy of the interface are each reported", () => {
+		for (const { codec } of CODECS) {
+			const dts = `${codec}.d.ts`;
 			const [module = ""] = built.declarationOf(dts, codec);
 			const mutated = (text: string) => BuiltDeclarations.of({ ...files, [module]: `${files[module]}\n${text}` });
 			const extra = BuiltDeclarations.of({ ...files, [dts]: `${files[dts]}\nexport declare const extra: number;` });
-			assert.deepStrictEqual(extra.exportsOf(dts), [codec, "extra"], entry);
-			assert.deepStrictEqual(extra.untaggedBy(dts), ["extra"], entry);
-			const leaked = mutated(`interface Leaked {}\nexport interface ${codec} { readonly leaked: Leaked }`);
-			assert.deepStrictEqual(leaked.forgottenBy(dts), [`Leaked (${module})`], entry);
+			assert.deepStrictEqual(extra.exportsOf(dts), [codec, "extra"], codec);
+			assert.deepStrictEqual(extra.untaggedBy(dts), ["extra"], codec);
+			const leaked = mutated(`interface Leaked {}\nexport interface ${codec} { readonly leaked: Leaked }\nexport {};`);
+			assert.deepStrictEqual(leaked.forgottenBy(dts), [`Leaked (${module})`], codec);
 			assert.deepStrictEqual(
-				mutated("interface FrontmatterCodec {}").filesDeclaring("FrontmatterCodec"),
-				["Frontmatter.d.ts", module].sort(),
-				entry,
+				mutated("interface Codec {}").filesDeclaring("Codec"),
+				["MarkdownFrontmatter.d.ts", module].sort(),
+				codec,
 			);
 		}
 	});
 
-	it("type-check in a consumer, with each codec a real FrontmatterCodec rather than an unresolved any", () => {
+	it("type-check in a consumer, with each codec a real Codec rather than an unresolved any", () => {
 		const consumer = `import { MarkdownFrontmatter } from "@effected/markdown";
-import { JsonFrontmatter } from "@effected/markdown/json";
-import { TomlFrontmatter } from "@effected/markdown/toml";
-import { YamlFrontmatter } from "@effected/markdown/yaml";
+import { JsonFrontmatter } from "@effected/markdown/JsonFrontmatter";
+import { TomlFrontmatter } from "@effected/markdown/TomlFrontmatter";
+import { YamlFrontmatter } from "@effected/markdown/YamlFrontmatter";
 import { Schema } from "effect";
 
 const Post = Schema.Struct({ title: Schema.String });
 export const decoders = [JsonFrontmatter, TomlFrontmatter, YamlFrontmatter].map((codec) =>
-	MarkdownFrontmatter.schema(Post, codec),
+	MarkdownFrontmatter.decodeWith(Post, codec),
 );
 `;
-		// The live control: if a subpath's FrontmatterCodec import failed to resolve, the codec would be any and assign.
-		const control = `import { TomlFrontmatter } from "@effected/markdown/toml";
+		// The live control: if a module's Codec import failed to resolve, the codec would be any and assign.
+		const control = `import { TomlFrontmatter } from "@effected/markdown/TomlFrontmatter";
 export const wrong: number = TomlFrontmatter;
 `;
 		const fixture = mkdtempSync(join(tmpdir(), "markdown-subpaths-"));
@@ -201,7 +216,7 @@ export const wrong: number = TomlFrontmatter;
 			const controlLines = lines.filter((line) => line.startsWith("control.ts"));
 			assert.isNotEmpty(controlLines, "live control: a codec assigned to number is reported, so the gate can fail");
 			assert.isTrue(
-				controlLines.some((line) => line.includes("FrontmatterCodec")),
+				controlLines.some((line) => line.includes("'Codec'")),
 				`the control fails for the codec's type: ${controlLines.join(" | ")}`,
 			);
 		} finally {

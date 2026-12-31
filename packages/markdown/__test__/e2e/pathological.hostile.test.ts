@@ -56,7 +56,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { parseBlocks } from "../../src/internal/blockParser.js";
 import { isGuardExceeded } from "../../src/internal/carriers.js";
-import { Markdown } from "../../src/Markdown.js";
+import * as Markdown from "../../src/Markdown.js";
 import { renderHtml } from "./support/htmlWriter.js";
 import { PATHOLOGICAL_CASES } from "./support/pathological/cases.js";
 

@@ -5,7 +5,7 @@
 // container owns (one space after a blockquote marker, a list item's content
 // indentation).
 
-import type { ListItem, MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { flowNodesWithAncestors, itemContentColumn } from "../internal/containers.js";
 import { headingNodes } from "../internal/headings.js";
@@ -26,7 +26,7 @@ export const MD023: Lint.LintRule = LintRule.make({
 	tags: ["headings", "spaces"],
 	information: "https://github.com/DavidAnson/markdownlint/blob/v0.42.2/doc/md023.md",
 	check: (context, report) => {
-		const seen = new Set<MarkdownNode>(headingNodes(context));
+		const seen = new Set<MarkdownNode.MarkdownNode>(headingNodes(context));
 		for (const { node, ancestors } of flowNodesWithAncestors(context, new Set(["heading"]))) {
 			if (!seen.has(node)) continue;
 			const lineNumber = node.position.start.line;
@@ -37,7 +37,7 @@ export const MD023: Lint.LintRule = LintRule.make({
 			const container = ancestors.filter((each) => each.type === "blockquote" || each.type === "listItem").at(-1);
 			if (container?.type === "listItem") {
 				if (container.position.start.line === lineNumber) continue;
-				from = Math.max(from, itemContentColumn(container as ListItem));
+				from = Math.max(from, itemContentColumn(container as MarkdownNode.ListItem));
 			} else if (container?.type === "blockquote" && line[from - 1] === ">" && from < column) {
 				from++;
 			}

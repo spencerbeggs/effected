@@ -4,7 +4,7 @@
 // item's indent past the last blockquote marker on its line; the kit reads the
 // same from each list's ancestors and the item's line.
 
-import type { List, ListItem, MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { blockQuotePrefixEnd, flowNodesWithAncestors, listItemPrefix } from "../internal/containers.js";
 import { inMathBlock, mathFlowBlocks } from "../internal/math-flow.js";
@@ -13,13 +13,13 @@ import { LintRule } from "../LintRule.js";
 
 // markdownlint's nesting: the unordered lists around `list` up to its nearest blockquote; `undefined` inside an
 // ordered list.
-const nestingOf = (ancestors: ReadonlyArray<MarkdownNode>): number | undefined => {
+const nestingOf = (ancestors: ReadonlyArray<MarkdownNode.MarkdownNode>): number | undefined => {
 	let nesting = 0;
 	for (let index = ancestors.length - 1; index >= 0; index--) {
-		const ancestor = ancestors[index] as MarkdownNode;
+		const ancestor = ancestors[index] as MarkdownNode.MarkdownNode;
 		if (ancestor.type === "blockquote") break;
 		if (ancestor.type !== "list") continue;
-		if ((ancestor as List).ordered === true) return undefined;
+		if ((ancestor as MarkdownNode.List).ordered === true) return undefined;
 		nesting++;
 	}
 	return nesting;
@@ -49,14 +49,14 @@ export const MD007: Lint.LintRule = LintRule.make({
 		const startIndent = numberSetting(context.config, "start_indent", indent);
 		const math = mathFlowBlocks(context);
 		for (const { node, ancestors } of flowNodesWithAncestors(context, new Set(["list"]))) {
-			const list = node as List;
+			const list = node as MarkdownNode.List;
 			// Strict: a list starting on a math opener line holds the opener (see `inMathBlock`).
 			if (list.ordered === true || inMathBlock(math, list.position.start.line)) continue;
 			const nesting = nestingOf(ancestors);
 			if (nesting === undefined) continue;
 			const baseIndent = ancestors.some((ancestor) => ancestor.type === "footnoteDefinition") ? 4 : 0;
 			const expectedIndent = baseIndent + (startIndented ? startIndent : 0) + nesting * indent;
-			for (const item of list.children as ReadonlyArray<ListItem>) {
+			for (const item of list.children as ReadonlyArray<MarkdownNode.ListItem>) {
 				const lineNumber = item.position.start.line;
 				const prefix = listItemPrefix(context, item);
 				const lineStart = context.mapping.lineStart(lineNumber);

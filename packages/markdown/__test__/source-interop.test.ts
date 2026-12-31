@@ -4,9 +4,10 @@
 // members make it nominal.
 
 import { assert, describe, it } from "@effect/vitest";
+import type * as SourceIndex from "@effected/source/SourceIndex";
 import { Result } from "effect";
-import type { SourceIndex } from "../src/index.js";
-import { MarkdownDiagnostic, MarkdownDocument } from "../src/index.js";
+import * as MarkdownDiagnostic from "../src/MarkdownDiagnostic.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
 import { SecondCopyLineIndex } from "./second-copy-index.js";
 
 type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -25,7 +26,7 @@ describe("@effected/source interop", () => {
 			// A `LineIndex` return type fails this: the class is not assignable
 			// from the interface, so a consumer typing against its own copy's
 			// `SourceIndex` would get a narrower promise than the getter makes.
-			const declared: Exact<typeof parsed.success.lineIndex, SourceIndex> = true;
+			const declared: Exact<typeof parsed.success.lineIndex, SourceIndex.SourceIndex> = true;
 			assert.isTrue(declared);
 			assert.deepStrictEqual(parsed.success.lineIndex.positionAt(4), { line: 1, character: 0 });
 		}

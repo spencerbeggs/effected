@@ -10,38 +10,15 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import type { FlowContent, HeadingDepth, MarkdownNode, PhrasingContent } from "../src/MarkdownNode.js";
-import {
-	Blockquote,
-	Delete,
-	Emphasis,
-	FootnoteDefinition,
-	Heading,
-	Html,
-	Link,
-	LinkReference,
-	List,
-	ListItem,
-	MdxJsxFlowElement,
-	MdxJsxTextElement,
-	Paragraph,
-	Root,
-	Strong,
-	Table,
-	TableCell,
-	TableRow,
-	Text,
-	ThematicBreak,
-} from "../src/MarkdownNode.js";
-import type { MarkdownPhrasingOnlyType } from "../src/MarkdownTransform.js";
-import { MarkdownTransform } from "../src/MarkdownTransform.js";
-import { Mdast } from "../src/Mdast.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as MarkdownTransform from "../src/MarkdownTransform.js";
+import * as Mdast from "../src/Mdast.js";
 import type { SpecExample } from "./e2e/support/corpus.js";
 import { loadGfmSpecExtensionExamples, loadSpecExamples } from "./e2e/support/corpus.js";
 
-const parse = (text: string): Root => {
+const parse = (text: string): MarkdownNode.Root => {
 	const result = Markdown.parseResult(text);
 	assert.isTrue(Result.isSuccess(result));
 	return Result.getOrThrow(result);
@@ -51,10 +28,10 @@ const stringify = (node: Parameters<typeof Markdown.stringifyResult>[0]): string
 	Result.getOrThrow(Markdown.stringifyResult(node));
 
 /** The parent `type` of every node of `type`, in pre-order. */
-const parentsOf = (node: MarkdownNode, type: string): Array<string> => {
+const parentsOf = (node: MarkdownNode.MarkdownNode, type: string): Array<string> => {
 	const out: Array<string> = [];
 	if ("children" in node) {
-		for (const child of node.children as ReadonlyArray<MarkdownNode>) {
+		for (const child of node.children as ReadonlyArray<MarkdownNode.MarkdownNode>) {
 			if (child.type === type) out.push(node.type);
 			out.push(...parentsOf(child, type));
 		}
@@ -62,12 +39,17 @@ const parentsOf = (node: MarkdownNode, type: string): Array<string> => {
 	return out;
 };
 
-const toReference = (link: Link): PhrasingContent =>
-	LinkReference.make({ identifier: link.url, label: link.url, referenceType: "full", children: link.children });
+const toReference = (link: MarkdownNode.Link): MarkdownNode.PhrasingContent =>
+	MarkdownNode.LinkReference.make({
+		identifier: link.url,
+		label: link.url,
+		referenceType: "full",
+		children: link.children,
+	});
 
 const corpus: ReadonlyArray<SpecExample> = [...loadSpecExamples(), ...loadGfmSpecExtensionExamples()];
 
-const fromMdast = (root: Root): Root => {
+const fromMdast = (root: MarkdownNode.Root): MarkdownNode.Root => {
 	const decoded = Mdast.fromMdastResult(Mdast.toMdast(root));
 	assert.isTrue(Result.isSuccess(decoded));
 	return Result.getOrThrow(decoded);
@@ -94,8 +76,8 @@ describe("MarkdownTransform.map", () => {
 		assert.strictEqual(mapped.children[0], root.children[0]);
 		assert.notStrictEqual(mapped.children[1], root.children[1]);
 		assert.strictEqual(mapped.children[2], root.children[2]);
-		const before = root.children[1] as Paragraph;
-		const after = mapped.children[1] as Paragraph;
+		const before = root.children[1] as MarkdownNode.Paragraph;
+		const after = mapped.children[1] as MarkdownNode.Paragraph;
 		assert.strictEqual(after.children[0], before.children[0]);
 		assert.strictEqual(after.children[2], before.children[2]);
 		assert.strictEqual(after.children[1]?.type, "linkReference");
@@ -104,24 +86,26 @@ describe("MarkdownTransform.map", () => {
 	it("keeps every other field of a rebuilt parent, including position, and keeps absent optional keys absent", () => {
 		const root = parse("- [a](u)\n");
 		const mapped = MarkdownTransform.map(root, { link: toReference });
-		const item = (root.children[0] as { children: ReadonlyArray<ListItem> }).children[0] as ListItem;
-		const rebuilt = (mapped.children[0] as { children: ReadonlyArray<ListItem> }).children[0] as ListItem;
+		const item = (root.children[0] as { children: ReadonlyArray<MarkdownNode.ListItem> })
+			.children[0] as MarkdownNode.ListItem;
+		const rebuilt = (mapped.children[0] as { children: ReadonlyArray<MarkdownNode.ListItem> })
+			.children[0] as MarkdownNode.ListItem;
 		assert.notStrictEqual(rebuilt, item);
-		assert.instanceOf(rebuilt, ListItem);
+		assert.instanceOf(rebuilt, MarkdownNode.ListItem);
 		assert.isFalse("checked" in rebuilt);
 		assert.strictEqual(rebuilt.spread, item.spread);
 		assert.deepStrictEqual(rebuilt.position, item.position);
 		assert.deepStrictEqual(mapped.position, root.position);
-		assert.instanceOf(mapped, Root);
+		assert.instanceOf(mapped, MarkdownNode.Root);
 	});
 
 	it("hands a handler its node with already-transformed children", () => {
 		const root = parse("Hello *world*\n");
 		const seen: Array<string> = [];
 		MarkdownTransform.map(root, {
-			text: (node) => Text.make({ value: node.value.toUpperCase(), position: node.position }),
+			text: (node) => MarkdownNode.Text.make({ value: node.value.toUpperCase(), position: node.position }),
 			paragraph: (node) => {
-				seen.push(stringify(Root.make({ children: [node] })));
+				seen.push(stringify(MarkdownNode.Root.make({ children: [node] })));
 				return node;
 			},
 		});
@@ -161,7 +145,7 @@ describe("MarkdownTransform.map", () => {
 		const seen = new Set<string>();
 		const mapped = MarkdownTransform.map(root, {
 			link: (link) => {
-				if (seen.has(link.url)) return Text.make({ value: "dup" });
+				if (seen.has(link.url)) return MarkdownNode.Text.make({ value: "dup" });
 				seen.add(link.url);
 				return link;
 			},
@@ -195,47 +179,51 @@ describe("MarkdownTransform.map", () => {
 		// them — appears at least once, each holding a Text leaf (directly or via
 		// its required child kind). The corpus has no footnoteDefinition and no
 		// MDX, which is why this tree is constructed.
-		const leaf = (label: string) => Text.make({ value: label });
+		const leaf = (label: string) => MarkdownNode.Text.make({ value: label });
 		const phrasing = [
 			leaf("p"),
-			Emphasis.make({ children: [leaf("em")] }),
-			Strong.make({ children: [leaf("strong")] }),
-			Delete.make({ children: [leaf("del")] }),
-			Link.make({ url: "u", children: [leaf("link")] }),
-			LinkReference.make({ identifier: "r", referenceType: "shortcut", children: [leaf("linkref")] }),
-			MdxJsxTextElement.make({ name: "b", attributes: [], children: [leaf("jsxtext")] }),
+			MarkdownNode.Emphasis.make({ children: [leaf("em")] }),
+			MarkdownNode.Strong.make({ children: [leaf("strong")] }),
+			MarkdownNode.Delete.make({ children: [leaf("del")] }),
+			MarkdownNode.Link.make({ url: "u", children: [leaf("link")] }),
+			MarkdownNode.LinkReference.make({ identifier: "r", referenceType: "shortcut", children: [leaf("linkref")] }),
+			MarkdownNode.MdxJsxTextElement.make({ name: "b", attributes: [], children: [leaf("jsxtext")] }),
 		];
-		const root = Root.make({
+		const root = MarkdownNode.Root.make({
 			children: [
-				Heading.make({ depth: 1, children: [leaf("heading")] }),
-				Paragraph.make({ children: phrasing }),
-				Blockquote.make({ children: [Paragraph.make({ children: [leaf("quote")] })] }),
-				List.make({
+				MarkdownNode.Heading.make({ depth: 1, children: [leaf("heading")] }),
+				MarkdownNode.Paragraph.make({ children: phrasing }),
+				MarkdownNode.Blockquote.make({ children: [MarkdownNode.Paragraph.make({ children: [leaf("quote")] })] }),
+				MarkdownNode.List.make({
 					ordered: false,
-					children: [ListItem.make({ children: [Paragraph.make({ children: [leaf("item")] })] })],
+					children: [
+						MarkdownNode.ListItem.make({ children: [MarkdownNode.Paragraph.make({ children: [leaf("item")] })] }),
+					],
 				}),
-				Table.make({
+				MarkdownNode.Table.make({
 					align: [null],
-					children: [TableRow.make({ children: [TableCell.make({ children: [leaf("cell")] })] })],
+					children: [
+						MarkdownNode.TableRow.make({ children: [MarkdownNode.TableCell.make({ children: [leaf("cell")] })] }),
+					],
 				}),
-				FootnoteDefinition.make({
+				MarkdownNode.FootnoteDefinition.make({
 					identifier: "1",
-					children: [Paragraph.make({ children: [leaf("footnote")] })],
+					children: [MarkdownNode.Paragraph.make({ children: [leaf("footnote")] })],
 				}),
-				MdxJsxFlowElement.make({
+				MarkdownNode.MdxJsxFlowElement.make({
 					name: "Note",
 					attributes: [],
-					children: [Paragraph.make({ children: [leaf("jsxflow")] })],
+					children: [MarkdownNode.Paragraph.make({ children: [leaf("jsxflow")] })],
 				}),
 			],
 		});
 		const containers = new Set<string>();
 		const texts: Array<string> = [];
-		const collect = (node: MarkdownNode): void => {
+		const collect = (node: MarkdownNode.MarkdownNode): void => {
 			if (node.type === "text") texts.push(node.value);
 			if ("children" in node) {
 				containers.add(node.type);
-				for (const child of node.children as ReadonlyArray<MarkdownNode>) collect(child);
+				for (const child of node.children as ReadonlyArray<MarkdownNode.MarkdownNode>) collect(child);
 			}
 		};
 		collect(root);
@@ -262,14 +250,15 @@ describe("MarkdownTransform.map", () => {
 		const mapped = MarkdownTransform.map(root, {
 			text: (node) => {
 				calls += 1;
-				return Text.make({ value: node.value.toUpperCase() });
+				return MarkdownNode.Text.make({ value: node.value.toUpperCase() });
 			},
 		});
 		assert.strictEqual(calls, texts.length);
 		const after: Array<string> = [];
-		const collectAfter = (node: MarkdownNode): void => {
+		const collectAfter = (node: MarkdownNode.MarkdownNode): void => {
 			if (node.type === "text") after.push(node.value);
-			if ("children" in node) for (const child of node.children as ReadonlyArray<MarkdownNode>) collectAfter(child);
+			if ("children" in node)
+				for (const child of node.children as ReadonlyArray<MarkdownNode.MarkdownNode>) collectAfter(child);
 		};
 		collectAfter(mapped);
 		assert.deepStrictEqual(
@@ -279,38 +268,45 @@ describe("MarkdownTransform.map", () => {
 	});
 
 	it("reaches the children of MDX JSX flow and text elements", () => {
-		const root = Root.make({
+		const root = MarkdownNode.Root.make({
 			children: [
-				MdxJsxFlowElement.make({
+				MarkdownNode.MdxJsxFlowElement.make({
 					name: "Note",
 					attributes: [],
 					children: [
-						Paragraph.make({
+						MarkdownNode.Paragraph.make({
 							children: [
-								MdxJsxTextElement.make({ name: "b", attributes: [], children: [Text.make({ value: "inner" })] }),
+								MarkdownNode.MdxJsxTextElement.make({
+									name: "b",
+									attributes: [],
+									children: [MarkdownNode.Text.make({ value: "inner" })],
+								}),
 							],
 						}),
 					],
 				}),
 			],
 		});
-		const mapped = MarkdownTransform.map(root, { text: (node) => Text.make({ value: node.value.toUpperCase() }) });
+		const mapped = MarkdownTransform.map(root, {
+			text: (node) => MarkdownNode.Text.make({ value: node.value.toUpperCase() }),
+		});
 		assert.include(stringify(mapped), "<b>INNER</b>");
 		assert.notStrictEqual(mapped.children[0], root.children[0]);
-		assert.instanceOf(mapped.children[0], MdxJsxFlowElement);
+		assert.instanceOf(mapped.children[0], MarkdownNode.MdxJsxFlowElement);
 	});
 
 	it("produces the output the class TSDoc example states", () => {
 		const shifted = MarkdownTransform.shiftHeadings(parse("# Title\n\nSee [docs](https://example.com).\n"), 1);
 		const rewritten = MarkdownTransform.map(shifted, {
-			link: (link) => LinkReference.make({ identifier: "docs", referenceType: "full", children: link.children }),
+			link: (link) =>
+				MarkdownNode.LinkReference.make({ identifier: "docs", referenceType: "full", children: link.children }),
 		});
 		assert.strictEqual(stringify(rewritten), "## Title\n\nSee [docs][docs].\n");
 	});
 
 	it("maps a lone phrasing node to any phrasing content", () => {
-		const link = Link.make({ url: "u", children: [Text.make({ value: "x" })] });
-		const mapped: PhrasingContent = MarkdownTransform.map(link, { link: toReference });
+		const link = MarkdownNode.Link.make({ url: "u", children: [MarkdownNode.Text.make({ value: "x" })] });
+		const mapped: MarkdownNode.PhrasingContent = MarkdownTransform.map(link, { link: toReference });
 		assert.strictEqual(mapped.type, "linkReference");
 	});
 
@@ -329,27 +325,30 @@ describe("MarkdownTransform.map", () => {
 	it("returns the type parameter itself to a generic caller over non-phrasing nodes", () => {
 		// The first overload: a caller generic over Root | FlowContent (or any
 		// non-phrasing-only node) gets N back, not a deferred conditional.
-		const upper = <N extends Root | FlowContent>(node: N): N =>
-			MarkdownTransform.map(node, { text: (text) => Text.make({ value: text.value.toUpperCase() }) });
-		const item = <N extends ListItem | TableRow | TableCell>(node: N): N => MarkdownTransform.map(node, {});
+		const upper = <N extends MarkdownNode.Root | MarkdownNode.FlowContent>(node: N): N =>
+			MarkdownTransform.map(node, { text: (text) => MarkdownNode.Text.make({ value: text.value.toUpperCase() }) });
+		const item = <N extends MarkdownNode.ListItem | MarkdownNode.TableRow | MarkdownNode.TableCell>(node: N): N =>
+			MarkdownTransform.map(node, {});
 		const root = parse("a\n");
-		const mappedRoot: Root = upper(root);
+		const mappedRoot: MarkdownNode.Root = upper(root);
 		assert.strictEqual(stringify(mappedRoot), "A\n");
-		const paragraph: Paragraph = upper(Paragraph.make({ children: [Text.make({ value: "b" })] }));
-		assert.instanceOf(paragraph, Paragraph);
-		const row = TableRow.make({ children: [] });
+		const paragraph: MarkdownNode.Paragraph = upper(
+			MarkdownNode.Paragraph.make({ children: [MarkdownNode.Text.make({ value: "b" })] }),
+		);
+		assert.instanceOf(paragraph, MarkdownNode.Paragraph);
+		const row = MarkdownNode.TableRow.make({ children: [] });
 		assert.strictEqual(item(row), row);
-		const html = Html.make({ value: "<i>" });
-		const sameHtml: Html = MarkdownTransform.map(html, {});
+		const html = MarkdownNode.Html.make({ value: "<i>" });
+		const sameHtml: MarkdownNode.Html = MarkdownTransform.map(html, {});
 		assert.strictEqual(sameHtml, html);
 	});
 
 	it("widens a lone phrasing-only node's result to PhrasingContent", () => {
-		const link = Link.make({ url: "u", children: [Text.make({ value: "x" })] });
+		const link = MarkdownNode.Link.make({ url: "u", children: [MarkdownNode.Text.make({ value: "x" })] });
 		const widened = MarkdownTransform.map(link, { link: toReference });
 		// @ts-expect-error -- the result is PhrasingContent, not Link: the handler may change its type
-		const narrow: Link = widened;
-		const wide: PhrasingContent = widened;
+		const narrow: MarkdownNode.Link = widened;
+		const wide: MarkdownNode.PhrasingContent = widened;
 		assert.strictEqual(wide.type, "linkReference");
 		assert.strictEqual(narrow, widened);
 	});
@@ -357,25 +356,27 @@ describe("MarkdownTransform.map", () => {
 	it("types handlers so only phrasing-only types may change type", () => {
 		const root = parse("x\n");
 		// @ts-expect-error -- a heading handler must return a Heading
-		MarkdownTransform.map(root, { heading: () => Paragraph.make({ children: [] }) });
+		MarkdownTransform.map(root, { heading: () => MarkdownNode.Paragraph.make({ children: [] }) });
 		// @ts-expect-error -- html is also flow content, so its handler must return Html
-		MarkdownTransform.map(root, { html: () => Text.make({ value: "x" }) });
+		MarkdownTransform.map(root, { html: () => MarkdownNode.Text.make({ value: "x" }) });
 		// @ts-expect-error -- an html handler returning a Link would put a Link in a flow child list
-		MarkdownTransform.map(root, { html: () => Link.make({ url: "u", children: [] }) });
-		const html = Html.make({ value: "<b>" });
-		const mappedHtml: Html = MarkdownTransform.map(html, { html: (node) => node });
+		MarkdownTransform.map(root, { html: () => MarkdownNode.Link.make({ url: "u", children: [] }) });
+		const html = MarkdownNode.Html.make({ value: "<b>" });
+		const mappedHtml: MarkdownNode.Html = MarkdownTransform.map(html, { html: (node) => node });
 		assert.strictEqual(mappedHtml, html);
-		const root2: Root = MarkdownTransform.map(root, { emphasis: (node) => Text.make({ value: node.type }) });
-		assert.instanceOf(root2, Root);
+		const root2: MarkdownNode.Root = MarkdownTransform.map(root, {
+			emphasis: (node) => MarkdownNode.Text.make({ value: node.type }),
+		});
+		assert.instanceOf(root2, MarkdownNode.Root);
 	});
 });
 
 // The overlap the handler typing rests on: `html` is the ONLY node class in
 // both the phrasing and the flow unions. If a future member joins both, this
 // fails to compile and the type-changing set must be re-examined.
-type PhrasingFlowOverlap = Extract<PhrasingContent, FlowContent>;
-const overlapIsExactlyHtml: [PhrasingFlowOverlap] extends [Html]
-	? [Html] extends [PhrasingFlowOverlap]
+type PhrasingFlowOverlap = Extract<MarkdownNode.PhrasingContent, MarkdownNode.FlowContent>;
+const overlapIsExactlyHtml: [PhrasingFlowOverlap] extends [MarkdownNode.Html]
+	? [MarkdownNode.Html] extends [PhrasingFlowOverlap]
 		? true
 		: false
 	: false = true;
@@ -383,7 +384,7 @@ const overlapIsExactlyHtml: [PhrasingFlowOverlap] extends [Html]
 describe("MarkdownTransform handler typing", () => {
 	it("rests on html being the only phrasing/flow overlap", () => {
 		assert.isTrue(overlapIsExactlyHtml);
-		const phrasingOnly: ReadonlyArray<MarkdownPhrasingOnlyType> = [
+		const phrasingOnly: ReadonlyArray<MarkdownTransform.PhrasingOnlyType> = [
 			"break",
 			"delete",
 			"emphasis",
@@ -399,7 +400,7 @@ describe("MarkdownTransform handler typing", () => {
 			"text",
 		];
 		// @ts-expect-error -- html is not phrasing-only
-		const notPhrasingOnly: MarkdownPhrasingOnlyType = "html";
+		const notPhrasingOnly: MarkdownTransform.PhrasingOnlyType = "html";
 		assert.strictEqual(phrasingOnly.length, 13);
 		assert.strictEqual(notPhrasingOnly, "html");
 	});
@@ -412,9 +413,9 @@ describe("MarkdownTransform.shiftHeadings", () => {
 	it("clamps depth + by into [min, max] for every depth, offset in [-10, 10] and bound pair", () => {
 		for (const depth of depths) {
 			for (const style of depth <= 2 ? (["setext", "atx", undefined] as const) : (["atx", undefined] as const)) {
-				const heading = Heading.make({
+				const heading = MarkdownNode.Heading.make({
 					depth,
-					children: [Text.make({ value: "h" })],
+					children: [MarkdownNode.Text.make({ value: "h" })],
 					...(style === undefined ? {} : { headingStyle: style }),
 				});
 				for (let by = -10; by <= 10; by += 1) {
@@ -440,7 +441,7 @@ describe("MarkdownTransform.shiftHeadings", () => {
 
 	it("defaults the bounds to 1 and 6", () => {
 		for (const depth of depths) {
-			const heading = Heading.make({ depth, children: [] });
+			const heading = MarkdownNode.Heading.make({ depth, children: [] });
 			assert.strictEqual(MarkdownTransform.shiftHeadings(heading, 3).depth, clamp(depth + 3, 1, 6));
 			assert.strictEqual(MarkdownTransform.shiftHeadings(heading, -3).depth, clamp(depth - 3, 1, 6));
 		}
@@ -450,7 +451,7 @@ describe("MarkdownTransform.shiftHeadings", () => {
 		const root = parse("# 1\n\n## 2\n\n### 3\n\n#### 4\n\n##### 5\n\n###### 6\n");
 		const shifted = MarkdownTransform.shiftHeadings(root, 1, { min: 4 });
 		assert.deepStrictEqual(
-			shifted.children.map((child) => (child as Heading).depth),
+			shifted.children.map((child) => (child as MarkdownNode.Heading).depth),
 			[4, 4, 4, 5, 6, 6],
 		);
 	});
@@ -461,7 +462,7 @@ describe("MarkdownTransform.shiftHeadings", () => {
 		assert.strictEqual(output, "## A\n\n### B\n\nSetext\n------\n\n### Two\n");
 		const reparsed = parse(output);
 		assert.deepStrictEqual(
-			reparsed.children.map((child) => (child as Heading).depth),
+			reparsed.children.map((child) => (child as MarkdownNode.Heading).depth),
 			[2, 3, 2, 3],
 		);
 	});
@@ -475,12 +476,18 @@ describe("MarkdownTransform.shiftHeadings", () => {
 	});
 
 	it("throws RangeError on a non-integer offset or invalid bounds", () => {
-		const heading = Heading.make({ depth: 2, children: [] });
+		const heading = MarkdownNode.Heading.make({ depth: 2, children: [] });
 		assert.throws(() => MarkdownTransform.shiftHeadings(heading, 1.5), RangeError);
 		assert.throws(() => MarkdownTransform.shiftHeadings(heading, Number.NaN), RangeError);
 		assert.throws(() => MarkdownTransform.shiftHeadings(heading, 1, { min: 5, max: 3 }), RangeError);
-		assert.throws(() => MarkdownTransform.shiftHeadings(heading, 1, { min: 0 as HeadingDepth }), RangeError);
-		assert.throws(() => MarkdownTransform.shiftHeadings(heading, 1, { max: 7 as HeadingDepth }), RangeError);
+		assert.throws(
+			() => MarkdownTransform.shiftHeadings(heading, 1, { min: 0 as MarkdownNode.HeadingDepth }),
+			RangeError,
+		);
+		assert.throws(
+			() => MarkdownTransform.shiftHeadings(heading, 1, { max: 7 as MarkdownNode.HeadingDepth }),
+			RangeError,
+		);
 	});
 });
 
@@ -495,7 +502,7 @@ describe("MarkdownTransform.sections", () => {
 		];
 		for (const source of documents) {
 			const document = Result.getOrThrow(
-				MarkdownDocument.parseResult(source, MarkdownParseOptions.make({ frontmatter: true })),
+				MarkdownDocument.parseResult(source, Markdown.ParseOptions.make({ frontmatter: true })),
 			);
 			const children = document.root.children;
 			for (const depth of [1, 2, 3, 4, 5, 6] as const) {
@@ -600,11 +607,11 @@ describe("MarkdownTransform.sections", () => {
 		const root = parse(changelog);
 		const reshaped = MarkdownTransform.map(root, {
 			root: (node) =>
-				Root.make({
+				MarkdownNode.Root.make({
 					children: [
-						ThematicBreak.make({}),
+						MarkdownNode.ThematicBreak.make({}),
 						...node.children.filter((child) => child.type !== "paragraph"),
-						Heading.make({ depth: 2, children: [Text.make({ value: "0.1" })] }),
+						MarkdownNode.Heading.make({ depth: 2, children: [MarkdownNode.Text.make({ value: "0.1" })] }),
 					],
 				}),
 		});
@@ -627,7 +634,7 @@ describe("MarkdownTransform.sections", () => {
 		assert.throws(() => MarkdownTransform.sections(root, { depth: 2, start: 0.5 }), RangeError);
 		for (const depth of [0, 7, 2.5, -1, Number.NaN]) {
 			assert.throws(
-				() => MarkdownTransform.sections(root, { depth: depth as HeadingDepth }),
+				() => MarkdownTransform.sections(root, { depth: depth as MarkdownNode.HeadingDepth }),
 				RangeError,
 				undefined,
 				`depth ${depth}`,
@@ -679,16 +686,21 @@ describe("canonical output", () => {
 	});
 
 	it("canonical stringify fails typed past the depth cap instead of overflowing the stack", () => {
-		const nested = (levels: number): Root => {
-			let node: FlowContent = Paragraph.make({ children: [Text.make({ value: "x" })] });
-			const ctor = Blockquote as unknown as new (
+		const nested = (levels: number): MarkdownNode.Root => {
+			let node: MarkdownNode.FlowContent = MarkdownNode.Paragraph.make({
+				children: [MarkdownNode.Text.make({ value: "x" })],
+			});
+			const ctor = MarkdownNode.Blockquote as unknown as new (
 				input: unknown,
 				options: { readonly disableChecks: true },
-			) => Blockquote;
+			) => MarkdownNode.Blockquote;
 			for (let i = 0; i < levels; i += 1) {
-				node = new ctor({ ...Blockquote.make({ children: [] }), children: [node] }, { disableChecks: true });
+				node = new ctor(
+					{ ...MarkdownNode.Blockquote.make({ children: [] }), children: [node] },
+					{ disableChecks: true },
+				);
 			}
-			return Root.make({ children: [node] });
+			return MarkdownNode.Root.make({ children: [node] });
 		};
 		for (const levels of [300, 5000, 30000]) {
 			const tree = nested(levels);

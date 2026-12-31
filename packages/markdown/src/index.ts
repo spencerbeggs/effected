@@ -1,190 +1,59 @@
 /**
  * CommonMark and GFM markdown parse, edit and transform schemas for Effect.
  *
- * @remarks
- * The parse surface covers CommonMark 0.31.2 and the GFM dialect (tables,
- * strikethrough, autolink literals, task-list items and footnotes; `gfm` is
- * the default dialect): {@link Markdown} (the `parseResult` primitive, the
- * `parse` Effect and the `MarkdownFromString` codec), {@link MarkdownDocument}
- * (source, tree, diagnostics, definitions), the mdast-shaped node classes, and
- * {@link MarkdownDiagnostic}. Frontmatter is captured raw behind a parse
- * toggle and decoded through the free-standing codecs, each on its own
- * entry point because each peers optionally on its format package and this
- * root entry never reaches one: `YamlFrontmatter` from
- * `@effected/markdown/yaml`, `TomlFrontmatter` from `@effected/markdown/toml`
- * and `JsonFrontmatter` from `@effected/markdown/json`. The edit vocabulary (`MarkdownEdit`, `MarkdownRange` and
- * `MarkdownEdit.applyAll`) carries the cross-package offset-splice parity
- * contract; `Markdown.stringify` serializes trees canonically (and the free
- * `stringify`/`stringifyResult` functions, also the whole surface of the
- * parser-free `@effected/markdown/stringify` entry point, do the same without
- * keeping the parser reachable), and
- * `MarkdownFormat` computes marker-normalization and surgical-replacement
- * edits over it. {@link Mdast} is the remark-ecosystem interop boundary:
- * projection to plain mdast JSON and checked decoding back;
- * {@link MarkdownVisitor} walks a tree as events or through skip-aware callbacks; {@link MarkdownTransform}
- * maps, re-levels and sections trees without source text; and the document's navigation
- * accessors (headings, sections, links) serve navigation and link extraction.
- * {@link MarkdownOutline} is a document's heading tree with what each section
- * holds, comparable across prose edits, and the edit for a missing section.
- * {@link MarkdownProse} reads a document as sentences that map back to the source.
+ * Parse CommonMark 0.31.2 and the GFM dialect (tables, strikethrough, autolink literals, task-list items and footnotes)
+ * into mdast-shaped nodes that keep their source positions, navigate a document by heading, section and link, compute
+ * edits that leave the rest of the source untouched, stringify to a canonical form, and exchange trees with the remark
+ * ecosystem. All of it is pure (no IO), and every failure is typed.
  *
- * {@link MarkdownDocument.lineIndex} converts offsets to zero-based
- * `{ line, character }` and back with the rules every position in the package
- * uses; `LineIndex` and the position shapes are re-exported from
- * `@effected/source`, so a consumer needs no second dependency to name them.
+ * Every position the package reports is `LineIndex.make(source).positionAt(offset)`, with `LineIndex` from
+ * `@effected/source`.
+ *
+ * @remarks
+ * The three frontmatter codecs are not listed here, because each needs an optional peer: import
+ * `@effected/markdown/YamlFrontmatter`, `@effected/markdown/TomlFrontmatter` or `@effected/markdown/JsonFrontmatter`.
+ *
+ * @example
+ * ```ts
+ * import { MarkdownDocument } from "@effected/markdown";
+ * import { Effect } from "effect";
+ *
+ * const program = Effect.gen(function* () {
+ *   const document = yield* MarkdownDocument.parse("# Title\n\nSee [docs](./docs.md).\n\n## Usage\n");
+ *   return document.headings.map((heading) => heading.text); // ["Title", "Usage"]
+ * });
+ * ```
  *
  * @packageDocumentation
  */
 
-export type { LineBreaks, Options as LineIndexOptions } from "@effected/source/LineIndex";
-export * as LineIndex from "@effected/source/LineIndex";
-export type { SourceDiagnostic, SourceLocation } from "@effected/source/SourceDiagnostic";
-export type { SourceIndex } from "@effected/source/SourceIndex";
-export type { SourcePosition } from "@effected/source/SourcePosition";
-export type { SourceRange } from "@effected/source/SourceRange";
-export type { SourceSpan } from "@effected/source/SourceSpan";
-export type { FrontmatterCodec, FrontmatterSchemaError, FrontmatterWriteError } from "./Frontmatter.js";
-export {
-	FrontmatterDecodeError,
-	FrontmatterEncodeError,
-	FrontmatterFormatMismatchError,
-	FrontmatterMissingError,
-	FrontmatterMissingReason,
-	FrontmatterValidationError,
-	MarkdownFrontmatter,
-} from "./Frontmatter.js";
-export type { FrontmatterResolveError, FrontmatterSchemaResolver } from "./FrontmatterResolver.js";
-export {
-	SchemaDeclaration,
-	SchemaDeclarationByName,
-	SchemaDeclarationByPath,
-	SchemaDeclarationByUrl,
-	SchemaDeclarationInline,
-	SchemaDeclarationInvalidError,
-	SchemaDeclarationMissingError,
-	SchemaNameUnknownError,
-	SchemaResolver,
-	SchemaVersionUnresolvableError,
-} from "./FrontmatterResolver.js";
-export {
-	FrontmatterFenceState,
-	FrontmatterNewline,
-	FrontmatterSource,
-	FrontmatterSourceBlock,
-	FrontmatterSourceSplit,
-	type FrontmatterSourceSplitOptions,
-} from "./FrontmatterSource.js";
-export { Markdown, MarkdownDialect, MarkdownParseError, MarkdownParseOptions } from "./Markdown.js";
-export { MarkdownDiagnostic, MarkdownParseErrorCode } from "./MarkdownDiagnostic.js";
-export type {
-	DocumentHeading,
-	DocumentLink,
-	LinkBearingNode,
-	SectionHeadingMatch,
-	SectionQueryOptions,
-	UnresolvedFootnoteReference,
-} from "./MarkdownDocument.js";
-export { DocumentSection, MarkdownDocument } from "./MarkdownDocument.js";
-export type { MarkdownPath, MarkdownSegment } from "./MarkdownEdit.js";
-export { MarkdownEdit, MarkdownRange } from "./MarkdownEdit.js";
-export type { MarkdownRangeLike } from "./MarkdownFormat.js";
-export {
-	CodeBlockStyle,
-	MarkdownFormat,
-	MarkdownFormattingOptions,
-	MarkdownModificationError,
-	MarkdownModificationErrorCode,
-} from "./MarkdownFormat.js";
-export type { MarkdownNodeOfType, MarkdownNodeType } from "./MarkdownNode.js";
-export {
-	Blockquote,
-	Break,
-	BreakStyle,
-	BulletChar,
-	Code,
-	Definition,
-	Delete,
-	Emphasis,
-	EmphasisChar,
-	FenceChar,
-	FlowContent,
-	FootnoteDefinition,
-	FootnoteReference,
-	Frontmatter,
-	FrontmatterContent,
-	FrontmatterFormat,
-	Heading,
-	HeadingDepth,
-	HeadingStyle,
-	Html,
-	Image,
-	ImageReference,
-	InlineCode,
-	Link,
-	LinkReference,
-	List,
-	ListContent,
-	ListDelimiter,
-	ListItem,
-	MarkdownNode,
-	MdxFlowExpression,
-	MdxJsxAttribute,
-	MdxJsxAttributeContent,
-	MdxJsxAttributeValueExpression,
-	MdxJsxExpressionAttribute,
-	MdxJsxFlowElement,
-	MdxJsxTextElement,
-	MdxTextExpression,
-	MdxjsEsm,
-	Paragraph,
-	PhrasingContent,
-	Point,
-	Position,
-	ReferenceType,
-	Root,
-	RowContent,
-	Strong,
-	Table,
-	TableAlign,
-	TableCell,
-	TableContent,
-	TableRow,
-	Text,
-	ThematicBreak,
-	ThematicBreakChar,
-} from "./MarkdownNode.js";
-export type {
-	OutlineContent,
-	OutlineCounts,
-	OutlineInsertion,
-	OutlinePlace,
-	OutlinePreamble,
-	OutlineSection,
-	OutlineSectionShape,
-	OutlineShape,
-} from "./MarkdownOutline.js";
-export { MarkdownOutline, OutlineInsertionError, OutlineInsertionReason } from "./MarkdownOutline.js";
-export type {
-	MarkdownProseOptions,
-	ProseContainer,
-	ProseKind,
-	ProseSentence,
-	ProseSkip,
-	ProseWord,
-} from "./MarkdownProse.js";
-export { MarkdownProse, ProseParagraph } from "./MarkdownProse.js";
-export type { MarkdownStringifyOptions } from "./MarkdownStringify.js";
-export { MarkdownStringifyError, stringify, stringifyResult } from "./MarkdownStringify.js";
-export type {
-	MarkdownPhrasingOnlyType,
-	MarkdownTransformHandlers,
-	MarkdownTransformResult,
-	SectionSpan,
-	SectionSpanOptions,
-	ShiftHeadingsOptions,
-} from "./MarkdownTransform.js";
-export { MarkdownTransform } from "./MarkdownTransform.js";
-export type { MarkdownTraverseVisitor, MarkdownVisitAction, MarkdownVisitContext } from "./MarkdownVisitor.js";
-export { MarkdownVisitor, MarkdownVisitorEvent } from "./MarkdownVisitor.js";
-export type { MdastNode, MdastToTextOptions } from "./Mdast.js";
-export { Mdast, MdastDecodeError } from "./Mdast.js";
+/** Raw source split into its frontmatter block and its body and joined back, byte for byte, with nothing parsed. */
+export * as FrontmatterSource from "./FrontmatterSource.js";
+/** Markdown source to a tree and a tree to markdown source: parsing, stringifying and the string codecs. */
+export * as Markdown from "./Markdown.js";
+/** The diagnostic every failure carries, its error codes, and what places an engine record in a source text. */
+export * as MarkdownDiagnostic from "./MarkdownDiagnostic.js";
+/** The parsed document: its source, tree and link definitions, and the readings that navigate it. */
+export * as MarkdownDocument from "./MarkdownDocument.js";
+/** The text edit, the range and the path an edit entry point takes, and what applies edits. */
+export * as MarkdownEdit from "./MarkdownEdit.js";
+/** Edits that normalize how markdown is spelled or replace one node, leaving the rest of the source untouched. */
+export * as MarkdownFormat from "./MarkdownFormat.js";
+/** Frontmatter decoded into a schema's type and written back as a block, over a codec for its format. */
+export * as MarkdownFrontmatter from "./MarkdownFrontmatter.js";
+/** The syntax tree: the node classes, their unions and the vocabularies of the styles they are written in. */
+export * as MarkdownNode from "./MarkdownNode.js";
+/** A document's heading tree, what each section holds, and the edit that inserts a missing section. */
+export * as MarkdownOutline from "./MarkdownOutline.js";
+/** A document read as paragraphs, sentences and words that map back to the source. */
+export * as MarkdownProse from "./MarkdownProse.js";
+/** A tree to canonical markdown source, without the parser. */
+export * as MarkdownStringify from "./MarkdownStringify.js";
+/** Pure tree-to-tree transforms: mapping nodes, shifting headings, clearing spellings and finding sections. */
+export * as MarkdownTransform from "./MarkdownTransform.js";
+/** A walk over a tree as an iterable, as a `Stream`, or through callbacks that can skip or stop it. */
+export * as MarkdownVisitor from "./MarkdownVisitor.js";
+/** Trees to plain mdast and back, for the remark ecosystem, and the plain text of a node. */
+export * as Mdast from "./Mdast.js";
+/** The `$schema` declaration of a frontmatter block: classifying it, and resolving it against a registry of schemas. */
+export * as SchemaResolver from "./SchemaResolver.js";

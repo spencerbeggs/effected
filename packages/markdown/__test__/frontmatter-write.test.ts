@@ -13,20 +13,15 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
-import {
-	FrontmatterEncodeError,
-	FrontmatterFormatMismatchError,
-	FrontmatterValidationError,
-	MarkdownFrontmatter,
-} from "../src/Frontmatter.js";
-import { JsonFrontmatter } from "../src/JsonFrontmatter.js";
-import { MarkdownParseOptions } from "../src/Markdown.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import { MarkdownEdit } from "../src/MarkdownEdit.js";
-import { TomlFrontmatter } from "../src/TomlFrontmatter.js";
-import { YamlFrontmatter } from "../src/YamlFrontmatter.js";
+import * as JsonFrontmatter from "../src/JsonFrontmatter.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownEdit from "../src/MarkdownEdit.js";
+import * as MarkdownFrontmatter from "../src/MarkdownFrontmatter.js";
+import * as TomlFrontmatter from "../src/TomlFrontmatter.js";
+import * as YamlFrontmatter from "../src/YamlFrontmatter.js";
 
-const withFrontmatter = MarkdownParseOptions.make({ frontmatter: true });
+const withFrontmatter = Markdown.ParseOptions.make({ frontmatter: true });
 const parseDoc = (source: string) => MarkdownDocument.parse(source, withFrontmatter);
 
 const Meta = Schema.Struct({
@@ -37,27 +32,27 @@ const Meta = Schema.Struct({
 describe("codec encode", () => {
 	it.effect("YamlFrontmatter.encode pins the empty object to the flow mapping body", () =>
 		Effect.gen(function* () {
-			assert.strictEqual(yield* YamlFrontmatter.encode({}), "{}\n");
+			assert.strictEqual(yield* YamlFrontmatter.YamlFrontmatter.encode({}), "{}\n");
 		}),
 	);
 
 	it.effect("TomlFrontmatter.encode pins the empty object to the empty body", () =>
 		Effect.gen(function* () {
-			assert.strictEqual(yield* TomlFrontmatter.encode({}), "");
+			assert.strictEqual(yield* TomlFrontmatter.TomlFrontmatter.encode({}), "");
 		}),
 	);
 
 	it.effect("JsonFrontmatter.encode pins the empty object to {}", () =>
 		Effect.gen(function* () {
-			assert.strictEqual(yield* JsonFrontmatter.encode({}), "{}");
+			assert.strictEqual(yield* JsonFrontmatter.JsonFrontmatter.encode({}), "{}");
 		}),
 	);
 
 	it.effect("encode output is the body only — never fences", () =>
 		Effect.gen(function* () {
-			const yaml = yield* YamlFrontmatter.encode({ title: "Hi" });
-			const toml = yield* TomlFrontmatter.encode({ title: "Hi" });
-			const json = yield* JsonFrontmatter.encode({ title: "Hi" });
+			const yaml = yield* YamlFrontmatter.YamlFrontmatter.encode({ title: "Hi" });
+			const toml = yield* TomlFrontmatter.TomlFrontmatter.encode({ title: "Hi" });
+			const json = yield* JsonFrontmatter.JsonFrontmatter.encode({ title: "Hi" });
 			assert.strictEqual(yaml, "title: Hi\n");
 			assert.strictEqual(toml, 'title = "Hi"\n');
 			assert.strictEqual(json, '{\n  "title": "Hi"\n}');
@@ -66,8 +61,8 @@ describe("codec encode", () => {
 
 	it.effect("a serialization failure is typed with the format package's error preserved structurally", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(JsonFrontmatter.encode({ big: BigInt(1) }));
-			assert.instanceOf(error, FrontmatterEncodeError);
+			const error = yield* Effect.flip(JsonFrontmatter.JsonFrontmatter.encode({ big: BigInt(1) }));
+			assert.instanceOf(error, MarkdownFrontmatter.FrontmatterEncodeError);
 			assert.strictEqual(error._tag, "FrontmatterEncodeError");
 			assert.strictEqual(error.format, "json");
 			// The cause is the jsonc engine's typed stringify error, never a string.
@@ -82,7 +77,10 @@ describe("MarkdownFrontmatter.set", () => {
 			const source = "---\ntitle: Old\ncount: 1\n---\n\n# Body\n\ntext after the block\n";
 			const document = yield* parseDoc(source);
 			const node = Option.getOrThrow(document.frontmatter);
-			const edits = yield* MarkdownFrontmatter.set(Meta, YamlFrontmatter)(document, { title: "New", count: 2 });
+			const edits = yield* MarkdownFrontmatter.set(Meta, YamlFrontmatter.YamlFrontmatter)(document, {
+				title: "New",
+				count: 2,
+			});
 			assert.strictEqual(edits.length, 1);
 			assert.strictEqual(edits[0]?.offset, 0);
 			const updated = MarkdownEdit.applyAll(source, edits);
@@ -90,7 +88,7 @@ describe("MarkdownFrontmatter.set", () => {
 			assert.isTrue(updated.endsWith(source.slice(node.position.end.offset)));
 			// The re-parsed document decodes the new data with the same tree shape.
 			const reparsed = yield* parseDoc(updated);
-			const data = yield* MarkdownFrontmatter.schema(Meta, YamlFrontmatter)(reparsed);
+			const data = yield* MarkdownFrontmatter.decodeWith(Meta, YamlFrontmatter.YamlFrontmatter)(reparsed);
 			assert.deepStrictEqual(data, { title: "New", count: 2 });
 			assert.deepStrictEqual(
 				reparsed.root.children.map((child) => child.type),
@@ -103,7 +101,10 @@ describe("MarkdownFrontmatter.set", () => {
 		Effect.gen(function* () {
 			const source = "# Body\n\ntext\n";
 			const document = yield* parseDoc(source);
-			const edits = yield* MarkdownFrontmatter.set(Meta, TomlFrontmatter)(document, { title: "Hi", count: 3 });
+			const edits = yield* MarkdownFrontmatter.set(Meta, TomlFrontmatter.TomlFrontmatter)(document, {
+				title: "Hi",
+				count: 3,
+			});
 			assert.strictEqual(edits.length, 1);
 			assert.strictEqual(edits[0]?.offset, 0);
 			assert.strictEqual(edits[0]?.length, 0);
@@ -111,7 +112,7 @@ describe("MarkdownFrontmatter.set", () => {
 			// The existing content survives byte-identical after the blank line.
 			assert.isTrue(updated.endsWith(`\n\n${source}`));
 			const reparsed = yield* parseDoc(updated);
-			const data = yield* MarkdownFrontmatter.schema(Meta, TomlFrontmatter)(reparsed);
+			const data = yield* MarkdownFrontmatter.decodeWith(Meta, TomlFrontmatter.TomlFrontmatter)(reparsed);
 			assert.deepStrictEqual(data, { title: "Hi", count: 3 });
 		}),
 	);
@@ -120,9 +121,9 @@ describe("MarkdownFrontmatter.set", () => {
 		Effect.gen(function* () {
 			const document = yield* parseDoc('+++\ntitle = "Old"\ncount = 1\n+++\n\nbody\n');
 			const error = yield* Effect.flip(
-				MarkdownFrontmatter.set(Meta, YamlFrontmatter)(document, { title: "New", count: 2 }),
+				MarkdownFrontmatter.set(Meta, YamlFrontmatter.YamlFrontmatter)(document, { title: "New", count: 2 }),
 			);
-			assert.instanceOf(error, FrontmatterFormatMismatchError);
+			assert.instanceOf(error, MarkdownFrontmatter.FrontmatterFormatMismatchError);
 			assert.strictEqual(error.expected, "yaml");
 			assert.strictEqual(error.actual, "toml");
 		}),
@@ -134,9 +135,9 @@ describe("MarkdownFrontmatter.set", () => {
 			Effect.gen(function* () {
 				const document = yield* parseDoc("# Body\n");
 				const error = yield* Effect.flip(
-					MarkdownFrontmatter.set(Meta, YamlFrontmatter)(document, { title: 42, count: "x" } as never),
+					MarkdownFrontmatter.set(Meta, YamlFrontmatter.YamlFrontmatter)(document, { title: 42, count: "x" } as never),
 				);
-				assert.instanceOf(error, FrontmatterValidationError);
+				assert.instanceOf(error, MarkdownFrontmatter.FrontmatterValidationError);
 				// The issue is the structured v4 issue tree, never a string.
 				assert.isObject(error.issue);
 				assert.isString((error.issue as { readonly _tag: string })._tag);
@@ -147,9 +148,9 @@ describe("MarkdownFrontmatter.set", () => {
 		Effect.gen(function* () {
 			const document = yield* parseDoc("# Body\n");
 			const error = yield* Effect.flip(
-				MarkdownFrontmatter.set(Schema.Unknown, JsonFrontmatter)(document, { big: BigInt(1) }),
+				MarkdownFrontmatter.set(Schema.Unknown, JsonFrontmatter.JsonFrontmatter)(document, { big: BigInt(1) }),
 			);
-			assert.instanceOf(error, FrontmatterEncodeError);
+			assert.instanceOf(error, MarkdownFrontmatter.FrontmatterEncodeError);
 			assert.strictEqual(error.format, "json");
 		}),
 	);
@@ -162,12 +163,15 @@ describe("MarkdownFrontmatter.setToString", () => {
 		Effect.gen(function* () {
 			const document = yield* parseDoc("");
 			assert.strictEqual(
-				yield* MarkdownFrontmatter.setToString(Empty, YamlFrontmatter)(document, {}),
+				yield* MarkdownFrontmatter.setToString(Empty, YamlFrontmatter.YamlFrontmatter)(document, {}),
 				"---\n{}\n---\n",
 			);
-			assert.strictEqual(yield* MarkdownFrontmatter.setToString(Empty, TomlFrontmatter)(document, {}), "+++\n+++\n");
 			assert.strictEqual(
-				yield* MarkdownFrontmatter.setToString(Empty, JsonFrontmatter)(document, {}),
+				yield* MarkdownFrontmatter.setToString(Empty, TomlFrontmatter.TomlFrontmatter)(document, {}),
+				"+++\n+++\n",
+			);
+			assert.strictEqual(
+				yield* MarkdownFrontmatter.setToString(Empty, JsonFrontmatter.JsonFrontmatter)(document, {}),
 				"---json\n{}\n---\n",
 			);
 		}),
@@ -176,10 +180,14 @@ describe("MarkdownFrontmatter.setToString", () => {
 	it.effect("the empty-object block re-parses and decodes back to the empty object in every codec", () =>
 		Effect.gen(function* () {
 			const document = yield* parseDoc("");
-			for (const codec of [YamlFrontmatter, TomlFrontmatter, JsonFrontmatter]) {
+			for (const codec of [
+				YamlFrontmatter.YamlFrontmatter,
+				TomlFrontmatter.TomlFrontmatter,
+				JsonFrontmatter.JsonFrontmatter,
+			]) {
 				const updated = yield* MarkdownFrontmatter.setToString(Empty, codec)(document, {});
 				const reparsed = yield* parseDoc(updated);
-				const data = yield* MarkdownFrontmatter.schema(Empty, codec)(reparsed);
+				const data = yield* MarkdownFrontmatter.decodeWith(Empty, codec)(reparsed);
 				assert.deepStrictEqual(data, {});
 			}
 		}),
@@ -188,7 +196,7 @@ describe("MarkdownFrontmatter.setToString", () => {
 	it.effect("writes the json block with its language-hint fence", () =>
 		Effect.gen(function* () {
 			const document = yield* parseDoc("body\n");
-			const updated = yield* MarkdownFrontmatter.setToString(Meta, JsonFrontmatter)(document, {
+			const updated = yield* MarkdownFrontmatter.setToString(Meta, JsonFrontmatter.JsonFrontmatter)(document, {
 				title: "Hi",
 				count: 1,
 			});

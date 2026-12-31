@@ -29,8 +29,6 @@
 // the cycle firewall) and nothing else public.
 
 import * as LineIndex from "@effected/source/LineIndex";
-import type { Definition } from "../MarkdownNode.js";
-import { Frontmatter, Position, Root } from "../MarkdownNode.js";
 import type { MarkdownDialect } from "./blockRegistry.js";
 import { blockDialect } from "./blockRegistry.js";
 import type { FrontmatterCapture } from "./blocks/frontmatter.js";
@@ -53,6 +51,8 @@ import type { RawDiagnostic } from "./carriers.js";
 import { GuardExceeded } from "./carriers.js";
 import type { RawUnresolvedFootnote } from "./inlineTypes.js";
 import { MAX_NESTING_DEPTH } from "./limits.js";
+import type { Definition } from "./node.js";
+import { Frontmatter, Position, Root } from "./node.js";
 import { pointAt } from "./point.js";
 import type { SourceLine } from "./preprocess.js";
 import { columnsToNextTabStop, contentStart, preprocessLines } from "./preprocess.js";
@@ -70,7 +70,7 @@ export interface BlockPassResult {
 	/** Non-fatal engine diagnostics; the facade materializes them. */
 	readonly carriers: ReadonlyArray<RawDiagnostic>;
 	/**
-	 * Every {@link Definition} in the tree, keyed by its case-folded label,
+	 * Every {@link MarkdownNode.Definition} in the tree, keyed by its case-folded label,
 	 * first definition winning.
 	 *
 	 * The definitions stay in `root` as well — this map is a lookup index
@@ -688,7 +688,7 @@ class BlockParser implements BlockScanner {
 /**
  * Run the block pass over `text`.
  *
- * Every node carries a complete {@link Position}, leaf blocks have their
+ * Every node carries a complete {@link MarkdownNode.Position}, leaf blocks have their
  * inline content parsed, and `rawInlines` reports the raw text each leaf was
  * built from.
  */

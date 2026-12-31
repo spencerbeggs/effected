@@ -13,7 +13,7 @@ sources:
     resource: ../../packages/markdown/src/MarkdownTransform.ts
   - id: section-bounds
     resource: ../../packages/markdown/src/internal/sectionBounds.ts
-  - id: stringify-facade
+  - id: stringify-functions
     resource: ../../packages/markdown/src/Markdown.ts
   - id: stringify-blocks
     resource: ../../packages/markdown/src/internal/stringify.ts
@@ -35,8 +35,8 @@ sources:
     resource: https://github.com/spencerbeggs/effected/issues/1030
   - id: stringify-module
     resource: ../../packages/markdown/src/MarkdownStringify.ts
-  - id: stringify-entry-tests
-    resource: ../../packages/markdown/__test__/stringify-entry.test.ts
+  - id: stringify-module-tests
+    resource: ../../packages/markdown/__test__/stringify-module.test.ts
   - id: footnote-unresolved-tests
     resource: ../../packages/markdown/__test__/footnote-unresolved.test.ts
   - id: frontmatter-fence-tests
@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T04:07:11Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: 2f5c3ebdec0cb8eb
+    body: 370b04bb3ef07737
 ---
 
 # `@effected/markdown`
@@ -66,11 +66,11 @@ transforms, project to and from plain mdast,
 walk the tree synchronously, as a `Stream` or through skip-aware callbacks, and read and write frontmatter through
 free-standing codecs. It also carries the MDX node vocabulary (construction
 and serialization only), a phrasing-level parse entry point, and a
-string-level frontmatter split/join facade, and a second, parser-free entry
-point (`@effected/markdown/stringify`) for bundles that only emit markdown. It carries the full-parity
+string-level frontmatter split/join, and a parser-free module
+(`MarkdownStringify`) for bundles that only emit markdown. It carries the full-parity
 ambition of its format siblings — parse, edit, format and a shared surface
 contract, not a read-only projection — and is second in size only to
-`@effected/yaml` at roughly 14,000 lines of `src` across 15 public modules
+`@effected/yaml` at roughly 14,000 lines of `src` across 18 public modules
 plus the `src/internal/` engine.
 
 Markdown→HTML and HTML→markdown conversion are permanently out of scope as
@@ -88,16 +88,18 @@ discipline](../conventions/peer-dependency-discipline.md) asks for no peer.
 `peerDependencies` is `effect` plus
 **optional** kit peers on `@effected/yaml`, `@effected/toml` and
 `@effected/jsonc` (via `peerDependenciesMeta`), consumed only by the
-respective frontmatter codec modules, each of which ships from its own entry
-point — `@effected/markdown/yaml`, `/toml` and `/json` — that the root entry
-never reaches. That is the shape of
+respective frontmatter codec modules — `YamlFrontmatter`, `TomlFrontmatter` and
+`JsonFrontmatter` — each imported by its own subpath and never listed in
+`src/index.ts`. That is the shape of
 [`@effected/config-file`'s codecs](../decisions/codecs-are-free-standing-named-exports.md),
 for the same reason: a root re-export of a codec made `import
 "@effected/markdown"` die with `ERR_MODULE_NOT_FOUND` wherever its optional
 peer was not installed. `__test__/subpaths.test.ts` walks the built module
 graph, so the package is in the pre-test build's `READS_OWN_BUILD` list. The
-codecs import `FrontmatterCodec` as a type from `@effected/markdown`, and the
-same test pins that their declarations name the root's own. `"sideEffects": false`.
+codecs take the `MarkdownFrontmatter.Codec` interface as a type, and the
+same test pins that their declarations name that one declaration.
+`__test__/integration/built-package.int.test.ts` imports every built module in a
+consumer with no peer, and each codec with its own peer alone. `"sideEffects": false`.
 
 The HTML5 named character references ship as a committed TypeScript map
 generated from the WHATWG HTML standard's entity document
@@ -142,7 +144,7 @@ at the top of the block pass and never enters the inline pass.
 
 Node Schema classes use mdast's exact node type names and field shapes — the
 CommonMark types, the GFM additions and the frontmatter node
-(`packages/markdown/src/MarkdownNode.ts`). Positions are unist positions with
+(`packages/markdown/src/internal/node.ts`, exported by `MarkdownNode`). Positions are unist positions with
 line/column and UTF-16 code-unit offsets. Fidelity fields — bullet character, fence
 character and info string, ATX vs setext heading style, delimiter runs,
 spacing — ride alongside the mdast shape; the `Mdast` module projects to
@@ -191,7 +193,7 @@ of a nested chain re-parses only its own characters (#1416).
 
 See [the closed-dialect-set decision](../decisions/markdown-dialects-closed-set.md)
 for the full rationale. In brief: a dialect option defaults to GFM at the
-facade (`Markdown.parse*`), plus a frontmatter toggle; the engine's
+public parse functions (`Markdown.parse*`), plus a frontmatter toggle; the engine's
 `parseBlocks` substrate defaults to `commonmark`, which is not an
 inconsistency — the substrate default is the registry-composition base the
 conformance harnesses and the differential oracle drive directly. GFM means tables, strikethrough, autolink literals,
@@ -259,38 +261,30 @@ interface](../interfaces/markdown-mdx.md).
 
 The one stringify option is `canonical: true` (on `stringify` and `stringifyResult`), which ignores fidelity fields. It is defined as `stringify(MarkdownTransform.canonicalize(tree))`, and both read the single fidelity-field table in `src/internal/fidelity.ts`, so the option and the transform cannot drift. `Text.escapeStyle` is an emitter instruction, not a fidelity field, and survives.
 
-### Serialization without the parser: the `./stringify` entry point
+### Serialization without the parser: `MarkdownStringify`
 
-Serialization lives in `packages/markdown/src/MarkdownStringify.ts` as the
-free functions `stringify` and `stringifyResult` (with
-`MarkdownStringifyError` and `MarkdownStringifyOptions`), and the `Markdown`
-statics delegate to them: `Markdown.stringify` *is* the free function, span
-name `Markdown.stringify` included, and `Markdown.stringifyResult` calls
-it[^stringify-module]. The reason is bundle size, not style: a bundler cannot
-drop an unused static member of a class, so serialization reachable only
-through `Markdown` kept the block and inline passes in every bundle that
-stringified a tree, which silk-app's markdown-emitting Worker could not
-afford[^issue-1218]. The package therefore ships a second entry point,
-`@effected/markdown/stringify` (`src/stringify.ts`), exporting the node
-vocabulary, the two functions, the error and `MarkdownDiagnostic` — the
-types its own signatures name, as a second API Extractor surface requires.
-Its built declarations re-export from `index.d.ts` rather than carrying
-copies, and its runtime exports are the root's by identity, so a tree built
-from either import serializes through both.
+Serialization lives in `packages/markdown/src/MarkdownStringify.ts`:
+`stringify`, `stringifyResult`, `MarkdownStringifyError` and `Options`.
+`Markdown.stringify` and `Markdown.stringifyResult` call them, and the span name
+is `effected.markdown.Markdown.stringify` whichever is called[^stringify-module]. The
+module exists for bundle size: silk-app's Worker only emits markdown and could not
+afford the block and inline passes[^issue-1218]. It is the package's parser-free
+import, beside `MarkdownNode` for the node classes a tree is built from.
 
-The entry's module graph is load-bearing: it must never reach `Markdown.ts`,
+The module graph of the two is load-bearing: it must never reach `Markdown.ts`,
 `MarkdownDocument.ts`, the block or inline passes, or `internal/entityMap.ts`.
-The stringifier needed the entity *grammar* (to escape text that would read
-as a character reference) but imported it from `internal/unescape.ts`, which
-loads the entity table, so the grammar moved to the `internal/grammar.ts`
-leaf. A structural test walks the runtime imports from `src/stringify.ts`
-(type-only imports dropped, since they are erased) and pins the exclusion,
-with a positive control on the root entry and a mutation control on the
-walker[^stringify-entry-tests]. Measured with rolldown over the built
-package, `effect` and `@effected/source` external: a stringify-only bundle is
-about 21.7 KB minified (77.5 KB unminified) whether it imports
-`./stringify` or the free function from the root, against about 104.6 KB
-minified (266.6 KB) through `Markdown.stringifyResult`.
+The stringifier needs the entity *grammar* (to escape text that would read
+as a character reference) but not the entity table, so the grammar is the
+`internal/grammar.ts` leaf. A structural test walks the runtime imports from both
+source modules (type-only imports dropped, since they are erased) and pins the
+exclusion, with a positive control on the index and a mutation control on the
+walker[^stringify-module-tests]. The built-package test holds the same over the
+build, and the bundle budgets hold it over a consumer: `MarkdownStringify.stringify`
+costs about 14.7 KB minified with `effect` external, against about 100 KB for
+`Markdown.parse`, and its bundle holds no string of the parser or of the entity
+table. A consumer of `Markdown.stringifyResult` gets the same small bundle under
+rolldown, and under esbuild from `@effected/markdown/Markdown` but not from the
+root, where esbuild keeps every member of a namespace.
 
 `Markdown.stringify` and `Markdown.stringifyResult` accept `Root |
 FlowContent`. A lone flow node serializes as the one-block list `[node]`
@@ -298,7 +292,7 @@ through the same internal path a root's children take
 (`stringifyBlocks`), so its output is byte-identical to a one-child root's:
 the same canonical choices and the same trailing newline, with no wrapper
 node built and so nothing that can fail a schema
-constructor[^stringify-facade][^stringify-blocks]. `Frontmatter` and
+constructor[^stringify-functions][^stringify-blocks]. `Frontmatter` and
 `MdxjsEsm` are not admitted alone, since each means something only at a
 document's root; a caller wraps them in a `Root`. The single-node suite pins
 the equivalence[^stringify-node-tests].
@@ -345,7 +339,7 @@ spelling at all.
 `MarkdownFormat.modify` is strict with no raw markdown: replacements are node
 fragments or literal strings rendered through the canonical stringifier, so
 modified documents re-parse cleanly by construction
-(`packages/markdown/src/MarkdownFormat.ts:690`). Its refusals — list items,
+(`packages/markdown/src/MarkdownFormat.ts:749`). Its refusals — list items,
 table rows, frontmatter, the root, and a multi-line replacement into a
 container whose continuation lines the splice cannot prefix — fail typed
 with a code naming which refusal applied. See the [frontmatter-refusal
@@ -368,7 +362,7 @@ terminator, where the root's end point sits. The old one-based
   `fromRaw(source | SourceIndex, raw)` accepts a prebuilt index, typed as the
   structural `SourceIndex` so an index from another installed copy of
   `@effected/source` is accepted; the parse
-  reuses its own. It satisfies `SourceDiagnostic<MarkdownParseErrorCode>`.
+  reuses its own. It satisfies `SourceDiagnostic<MarkdownDiagnostic.ParseErrorCode>`.
 - **A node's unist `Point`** (`internal/point.ts`, `pointAt`) is
   `line = lineAt(offset) + 1`, `column = offset - lineStart(line) + 1`. That
   is `positionAt` plus one everywhere except the `\n` of a `\r\n`, which
@@ -378,15 +372,14 @@ terminator, where the root's end point sits. The old one-based
   empty list item before a CRLF, `"*\r\na"`, ends at offset 2, line 1,
   column 3), and the differential showed 130 strings of up to five
   characters whose trees would have moved.
-- **`MarkdownDocument.lineIndex`** ([#1126](https://github.com/spencerbeggs/effected/issues/1126))
+- **`MarkdownDocument.MarkdownDocument.lineIndex`** ([#1126](https://github.com/spencerbeggs/effected/issues/1126))
   returns the index over `source`, declared as `SourceIndex` rather than
   the nominal `LineIndex` class: the parse's own for a parsed document,
   built once on first access for one constructed with `make`, kept in a
   module `WeakMap` so it is no part of the schema, equality or encoding. The
-  entry point re-exports `@effected/source`'s surface (the `LineIndex`
-  namespace, whose class is `LineIndex.LineIndex`, `SourceIndex` and the position shapes), so a consumer converting offsets to LSP positions and
-  back needs no second dependency, and `LineIndex.make(text)` gives the same
-  answers with no document.
+  package re-exports nothing of `@effected/source`: a consumer with no
+  document imports `@effected/source/LineIndex`, and `LineIndex.make(text)`
+  gives the same answers.
 
 Adoption changed output in one class: a `MarkdownDiagnostic` at the `\n` of
 a `\r\n`. A differential of the pre-adoption build against the new one —
@@ -407,26 +400,54 @@ packages put on their error channel.
 
 ## Module layout
 
-One concern per file, mirroring the `yaml` package's layout; `src/index.ts`
-is the barrel of the root entry, and `stringify.ts`, `yaml.ts`, `toml.ts` and
-`json.ts` are the other entry points. `MarkdownNode.ts` co-locates every node
-class in one file
-to break the recursive-AST cycle (`Schema.suspend`, no parent pointers,
-recursive references typed as codecs), and also owns the position type and
-the node-type selector vocabulary. `FrontmatterResolver.ts` is its own module
-so the frontmatter resolver seam stays a lean composition point and a
-consumer who never resolves declarations never loads the resolution
-machinery. The three frontmatter codecs (`YamlFrontmatter.ts`,
-`TomlFrontmatter.ts`, `JsonFrontmatter.ts`) are separate modules for the same
-tree-shaking reason, and are re-exported by the `yaml.ts`, `toml.ts` and
-`json.ts` entry points rather than by `src/index.ts`. Each codec's `decodeResult` and
+The package has [the module shape](../conventions/module-shape.md):
+`src/index.ts` is one `export * as X` line for each of fifteen modules, and the
+manifest publishes every module at its own subpath and closes `./internal/*`.
+
+- `Markdown.ts` — text to a node tree and back: `parse`, `parsePhrasing`,
+  `stringify`, their `Result` twins and the string codecs, with the parse options
+  and the parse error.
+- `MarkdownDocument.ts` — the parsed document with its source, its navigation
+  accessors and finders, `slug` and `plainText`.
+- `MarkdownNode.ts` — the node classes, their unions, the fidelity
+  vocabularies, the `Type` / `OfType` selector vocabulary and
+  `syntheticPosition`.
+- `MarkdownStringify.ts` — the parser-free serializer.
+- `MarkdownEdit.ts`, `MarkdownFormat.ts` — the edit vocabulary with `applyAll`, and
+  `format` / `modify`.
+- `MarkdownTransform.ts`, `MarkdownVisitor.ts`, `Mdast.ts` — tree rewrites, tree
+  walks and the plain-mdast projection.
+- `MarkdownOutline.ts`, `MarkdownProse.ts` — two readings of a parsed document,
+  each made by its module's `fromDocument`.
+- `MarkdownDiagnostic.ts` — the diagnostic, its code union and `fromRaw`.
+- `MarkdownFrontmatter.ts`, `SchemaResolver.ts`, `FrontmatterSource.ts` — typed
+  frontmatter over a codec, the `$schema` resolver seam, and the string-level
+  split. `SchemaResolver.ts` is its own module so a consumer who never resolves
+  declarations never loads the resolution machinery.
+- `YamlFrontmatter.ts`, `TomlFrontmatter.ts`, `JsonFrontmatter.ts` — one codec each.
+  They are subpath-only: the index leaves them out because each needs an
+  optional peer.
+- Three files of public declarations under `internal/`, which a module re-exports
+  by name because the engine or a sibling builds them: `node.ts` (every node class
+  in one file, which breaks the recursive-AST cycle through `Schema.suspend`),
+  `markdownDiagnostic.ts` and `parsePass.ts` (the parse options, the parse error
+  and the one place raw carriers of a parse become typed).
+
+The node classes, `MarkdownDocument`, `MarkdownEdit`, `MarkdownDiagnostic`,
+`MarkdownOutline`, `MarkdownProse` and the errors keep their names. Every other class drops
+its prefix and keeps the schema identifier it had with it, such as
+`MarkdownParseOptions` for `Markdown.ParseOptions` and
+`MarkdownFormattingOptions` for `MarkdownFormat.FormatOptions`, which
+`surface.test.ts` pins.
+
+Each codec's `decodeResult` and
 `encodeResult` are its synchronous primitives over the engine's `parseResult` and
 `stringifyResult`; `decode` and `encode` are built from them and add only the
 `effected.markdown.<Codec>.decode` / `.encode` spans, per the
 [sync-primitive policy](../conventions/sync-primitive-policy.md) (#1590, #1697).
-`FrontmatterCodec` requires all four, so a codec written outside the kit
+`MarkdownFrontmatter.Codec` requires all four, so a codec written outside the kit
 implements the Result pair too. `src/internal/` never imports a public module — the
-raw-carrier cycle firewall, with the facade materializing diagnostics.
+raw-carrier cycle firewall.
 
 House schema conventions apply throughout: `make` rather than `new` in the
 public surface, bare `optionalKey` fields with implementation-level
@@ -451,7 +472,7 @@ runs) and `EXIT` (stop at once, no pending exits), each handed the node's
 callback that sees the same ancestors, so a walk copies once per distinct
 ancestor stack rather than twice per node), and an optional node-type
 selector (one type or an array) that narrows the callbacks'
-node type through `MarkdownNodeOfType` while the walk still descends
+node type through `MarkdownNode.OfType` while the walk still descends
 through every node. The engine is one generator: each `Enter` receives the
 consumer's reply through `next(...)` down a `yield*` delegation chain, so a
 skip is the walk not descending rather than a filter over a full walk, and
@@ -466,17 +487,17 @@ derived getters using a plain sync walk whose depth guard is a thrown
 defect, since getters have no error channel. `headingSlugs` is computed once per
 document, in a `WeakMap` as the line index is; the others recompute per access,
 so a caller checking repeatedly binds the result once. `find`/`findAll` take a node-type tag (narrowing the result through
-`MarkdownNodeOfType`, so `find("heading")` is `Option<Heading>`), a
+`MarkdownNode.OfType`, so `find("heading")` is `Option<Heading>`), a
 type-guard, or a plain predicate; they walk in pre-order — the same order
 the visitor enters nodes, starting at the root — and return matches by
 identity, so a match feeds `MarkdownFormat.modify` directly. Headings list
-in document order, and `headingSlugs` gives each one's GitHub-style anchor, deduplicated the way `github-slugger` does it and derived from `DocumentHeading.text` (vendored table in `src/internal/slug.ts`, ISC; parity is with `github-slugger`, not GitHub itself); `MarkdownDocument.slug` is the undeduplicated primitive; sections are delimited by root-level headings only, with ranges
+in document order, and `headingSlugs` gives each one's GitHub-style anchor, deduplicated the way `github-slugger` does it and derived from `MarkdownDocument.Heading.text` (vendored table in `src/internal/slug.ts`, ISC; parity is with `github-slugger`, not GitHub itself); `MarkdownDocument.slug` is the undeduplicated primitive; sections are delimited by root-level headings only, with ranges
 spanning their subsections so the edit layer can splice whole sections;
 links pass URL strings through unmodified, with reference forms resolved
 through the definition index and an unresolvable foreign reference leaving
 the URL genuinely absent.
 
-`MarkdownOutline.of(document)` (`src/MarkdownOutline.ts`) is the structure as a
+`MarkdownOutline.fromDocument(document)` (`src/MarkdownOutline.ts`) is the structure as a
 value: the tree of root-level sections, each with its ranges and a summary of
 its own content (the blocks before the next root-level heading). It adds no
 section rule: boundaries come from `rootHeadingBounds` and slugs from
@@ -484,7 +505,7 @@ section rule: boundaries come from `rootHeadingBounds` and slugs from
 counts, for diagnostics. `shape` carries neither, so `Equal.equals` on two
 shapes holds across an edit that changes only prose or offsets. Counts are
 left out of the shape because a second link in a paragraph is a prose edit; a
-rule on a count has to read `sections`. `insertSection` returns the
+rule on a count has to read `sections`. `insertSectionResult` returns the
 `MarkdownEdit` for a missing section at a place where it takes over no
 existing section and stays under the target's parent, or an
 `OutlineInsertionError` with the reason. A `before` whose only place is outside
@@ -497,7 +518,7 @@ of random joins of them, and asserts that every other block is unchanged.
 `MarkdownDocument.plainText` exports the derivation behind heading and section
 text.
 
-`MarkdownProse.of(document)` (`src/MarkdownProse.ts`) is the document as running
+`MarkdownProse.fromDocument(document)` (`src/MarkdownProse.ts`) is the document as running
 text: paragraphs, headings and table cells, each split into sentences with a
 source range. Two parts carry it:
 
@@ -514,7 +535,7 @@ source range. Two parts carry it:
   rules move with the platform's ICU version. The rules err toward joining two
   sentences, so `names` exists for a project whose own name is lower case: a
   list, or a function for a rule no list can hold (`savvy-web/systems#657`).
-- **What a word is** (`internal/words.ts`), shared by `ProseParagraph.words`, the
+- **What a word is** (`internal/words.ts`), shared by `MarkdownProse.Paragraph.words`, the
   sentence rules' `names` lookup and the test that a sentence says anything. The
   TSDoc on `words` is the definition. `Intl.Segmenter` was not used here either:
   it splits `well-known` and `npm/cli`, which the sentence rules and a word count
@@ -523,7 +544,7 @@ source range. Two parts carry it:
   scripts is one word. Abbreviations keep their own short look-back, since
   `and/e.g.` must still end in `e.g`.
 
-`ProseParagraph.isVerbatim` says whether a fix may replace a span. Equal source
+`MarkdownProse.Paragraph.isVerbatim` says whether a fix may replace a span. Equal source
 and text are not enough: the text of an autolink, `[label]` or `[label][]` is
 also the link's target, so new text there breaks the link, and it answers
 `false`. The property test replaces every verbatim word of the corpus and
@@ -556,14 +577,14 @@ packages' tree lookups (the `find` of `JsoncNode.JsoncNode` and `YamlNode.YamlNo
 counts as a lookup, not a data field, because it recomputes from the tree on
 each access; the optional fields of the node classes themselves keep mdast's
 `T | undefined` shape, since they are data. The rule reaches inside a
-`Result` too: `SchemaResolver.declarationOf` is a lookup over decoded
+`Result` too: `SchemaResolver.declarationOfResult` is a lookup over decoded
 frontmatter that can miss, so it returns
-`Result<Option<SchemaDeclaration>, …>` — `Option.none()` for data without a
-`$schema` key — rather than `SchemaDeclaration | undefined`. Its
+`Result<Option<SchemaResolver.Declaration>, …>` — `Option.none()` for data without a
+`$schema` key — rather than `SchemaResolver.Declaration | undefined`. Its
 `requireDeclaration: true` overload turns the miss into a typed failure and
-so returns the bare `SchemaDeclaration`, with `SchemaDeclarationMissingError`
+so returns the bare `SchemaResolver.Declaration`, with `SchemaDeclarationMissingError`
 in the error union only on that path. The
-`FrontmatterSchemaResolver.resolve` seam still receives the absent case as
+seam a resolver implements, `SchemaResolver.SchemaResolver.resolve`, still receives the absent case as
 `undefined`, because that is a caller-supplied callback whose parameter
 shape is its own contract; a caller bridges with `Option.getOrUndefined`.
 
@@ -614,7 +635,7 @@ describes, so the string and offsets can never disagree.
 `MarkdownTransform` is the tree-rewrite surface, beside `MarkdownVisitor`
 (reads) and `MarkdownEdit` (source splices). It works on a tree, never on
 source text, so its output composes with `Markdown.stringify` and with
-itself. Every method is total with no error channel, so each returns a plain
+itself. Every function is total with no error channel, so each returns a plain
 value with no `Result`/`Effect` twin and no span; a handler that throws
 propagates its exception unchanged[^transform-src].
 
@@ -623,7 +644,7 @@ propagates its exception unchanged[^transform-src].
   or cell, an `html` node) and returns `N` itself, so a generic caller
   constrained to `Root | FlowContent` gets its own type back. The second
   takes any node; for a lone phrasing-only node its result widens to
-  `PhrasingContent` (`MarkdownTransformResult<N>`).
+  `PhrasingContent` (`MarkdownTransform.Result<N>`).
 - **The walk is post-order, children left to right, as a contract.** A
   handler sees its node with its children already transformed, and handlers
   run in the document order of nodes' closing positions, so a stateful
@@ -638,7 +659,7 @@ propagates its exception unchanged[^transform-src].
   reference.
 - **A rebuilt parent keeps its original `position`**: offsets into the
   pre-transform source, which no longer describe the transformed tree.
-- **Phrasing-only handlers may change type** (`MarkdownPhrasingOnlyType`):
+- **Phrasing-only handlers may change type** (`MarkdownTransform.PhrasingOnlyType`):
   a `link` handler may return a `linkReference`, because every parent of a
   phrasing node holds phrasing children. Every other handler returns its own
   type, which keeps `map` total. `html` is excluded from the type-changing
@@ -680,8 +701,8 @@ options. The one value the projection changes is a code node's: a parsed
 `toText` strips it, giving `"let x"` rather than `"let x\n"` for a one-line
 fenced block[^mdast-totext]. This is the remark-ecosystem derivation, for
 matching what remark tooling computes (search indexes). It is
-distinct from the display text on `DocumentHeading.text` and
-`DocumentSection.text`, which render a hard break as a space and drop raw
+distinct from the display text on `MarkdownDocument.Heading.text` and
+`MarkdownDocument.Section.text`, which render a hard break as a space and drop raw
 HTML.
 
 ## Hardening
@@ -717,7 +738,7 @@ walk inherited from commonmark.js ran on to the base of every delimiter
 still open below. The reference map is keyed through
 a real `Map`, since link labels are attacker-controlled. Malformed input
 yields a typed error or a diagnostic, never a defect, and defect passthrough
-is proven at the facade.
+is proven at the public functions.
 
 Schema class construction dominates parse cost; stringify is orders of
 magnitude cheaper because it builds no Schema nodes. That inward
@@ -775,7 +796,7 @@ code in the blockquote, while micromark keeps it inside the definition.
 By default the parser does not drop a leading byte order mark (U+FEFF), as
 micromark's preprocessing does: the mark is text at offset 0, so the mark
 followed by `# Title` parses as a paragraph, not a heading, and offset 0 is
-not a frontmatter fence. `MarkdownParseOptions.bom: "skip"` gives micromark's
+not a frontmatter fence. `Markdown.ParseOptions.bom: "skip"` gives micromark's
 reading: the preprocessor and the frontmatter pre-scan start at offset 1
 past exactly one leading mark (a second one is text), so the document parses
 as its markless twin, every node at offsets one higher (and column one higher
@@ -890,9 +911,9 @@ from the ported CommonMark version.
 
 [^transform-src]: `packages/markdown/src/MarkdownTransform.ts` — `map` overloads, walk order, structural sharing, `shiftHeadings`, `sections`.
 [^section-bounds]: `packages/markdown/src/internal/sectionBounds.ts` — `rootHeadingBounds`, shared by `MarkdownDocument.sections` and `MarkdownTransform.sections`.
-[^stringify-facade]: `packages/markdown/src/Markdown.ts` — `stringifyResult` / `stringify` over `Root | FlowContent`.
+[^stringify-functions]: `packages/markdown/src/Markdown.ts` — `stringifyResult` / `stringify` over `Root | FlowContent`.
 [^stringify-blocks]: `packages/markdown/src/internal/stringify.ts` — `stringifyBlocks`, the one path behind a root and a lone node.
-[^mdast-totext]: `packages/markdown/src/Mdast.ts` — `Mdast.toText` and `MdastToTextOptions`.
+[^mdast-totext]: `packages/markdown/src/Mdast.ts` — `Mdast.toText` and `Mdast.ToTextOptions`.
 [^transform-tests]: `packages/markdown/__test__/transform.test.ts` — the html-only-overlap type test and the every-container traversal tree.
 [^totext-tests]: `packages/markdown/__test__/mdast-to-text.test.ts` — the projection oracle and the parsed-fixture table.
 [^stringify-node-tests]: `packages/markdown/__test__/stringify-node.test.ts` — "Markdown.stringify on a single flow node".
@@ -900,8 +921,8 @@ from the ported CommonMark version.
 [^systems-804]: <https://github.com/savvy-web/systems/issues/804>
 [^issue-1029]: <https://github.com/spencerbeggs/effected/issues/1029>
 [^issue-1030]: <https://github.com/spencerbeggs/effected/issues/1030>
-[^stringify-module]: `packages/markdown/src/MarkdownStringify.ts` — the free `stringify`/`stringifyResult`, `MarkdownStringifyError`, `MarkdownStringifyOptions`.
-[^stringify-entry-tests]: `packages/markdown/__test__/stringify-entry.test.ts` — the parser-free import graph, the export set and export identity.
+[^stringify-module]: `packages/markdown/src/MarkdownStringify.ts` — `stringify`, `stringifyResult`, `MarkdownStringifyError`, `Options`.
+[^stringify-module-tests]: `packages/markdown/__test__/stringify-module.test.ts` — the parser-free import graph, the export sets and export identity.
 [^footnote-unresolved-tests]: `packages/markdown/__test__/footnote-unresolved.test.ts` — defined versus undefined markers, the exclusions, nesting and the `make` derivation.
 [^frontmatter-fence-tests]: `packages/markdown/__test__/frontmatter-fence.test.ts` — fence states, value offsets and the fence/`hasFrontmatterBlock` agreement sweep.
 [^issue-1218]: <https://github.com/spencerbeggs/effected/issues/1218>

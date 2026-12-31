@@ -4,7 +4,7 @@
 // offsets by `PositionMapping`; a rule author normally builds a diagnostic
 // through `LintContext.diagnostic`, never by counting lines.
 
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import * as Schema from "effect/Schema";
 
 const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
@@ -94,5 +94,5 @@ export class LintDiagnostic extends Schema.Class<LintDiagnostic>("LintDiagnostic
 	 * `MarkdownLint.applyFixes`, which chooses among fixes that meet as
 	 * markdownlint does; `MarkdownEdit.applyAll` over the raw edits does not.
 	 */
-	edit: Schema.Option(MarkdownEdit),
+	edit: Schema.Option(MarkdownEdit.MarkdownEdit),
 }) {}

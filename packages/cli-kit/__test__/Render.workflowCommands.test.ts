@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { AudienceKind } from "@effected/env";
 import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
-import { Markdown } from "@effected/markdown";
+import * as Markdown from "@effected/markdown/Markdown";
 import { Cause, ConfigProvider, Console, Effect, Layer, Option, Stdio } from "effect";
 import type { Document } from "../src/index.js";
 import { CliFailure, CliLinks, CliRuntime, CliTheme, Doc, Render } from "../src/index.js";

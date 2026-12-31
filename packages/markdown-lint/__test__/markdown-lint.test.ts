@@ -4,7 +4,8 @@
 // check, refusal reporting and Effect twin.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownDocument, MarkdownEdit } from "@effected/markdown";
+import * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Cause, Effect, Exit, Option, Result } from "effect";
 import type { LintContext } from "../src/LintContext.js";
 import { LintDiagnostic, LintFixInfo } from "../src/LintDiagnostic.js";
@@ -175,7 +176,10 @@ describe("LintContext", () => {
 				finding.fixInfo,
 				Option.some(LintFixInfo.make({ editColumn: 1, deleteCount: 2, insertText: "#" })),
 			);
-			assert.deepStrictEqual(finding.edit, Option.some(MarkdownEdit.make({ offset, length: 2, content: "#" })));
+			assert.deepStrictEqual(
+				finding.edit,
+				Option.some(MarkdownEdit.MarkdownEdit.make({ offset, length: 2, content: "#" })),
+			);
 			assert.strictEqual(MarkdownEdit.applyAll(source, Option.toArray(finding.edit)), "Intro\n\n# Heading *here*\n");
 		});
 

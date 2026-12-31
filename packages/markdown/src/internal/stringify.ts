@@ -65,6 +65,9 @@
 // `MAX_NESTING_DEPTH` cap applies (a decoded hostile tree must trip a typed
 // guard, never a RangeError). Blocks and inlines share one counter.
 
+import { GuardExceeded } from "./carriers.js";
+import { ENTITY } from "./grammar.js";
+import { MAX_NESTING_DEPTH } from "./limits.js";
 import type {
 	Code,
 	Definition,
@@ -83,10 +86,7 @@ import type {
 	Root,
 	Table,
 	Text,
-} from "../MarkdownNode.js";
-import { GuardExceeded } from "./carriers.js";
-import { ENTITY } from "./grammar.js";
-import { MAX_NESTING_DEPTH } from "./limits.js";
+} from "./node.js";
 
 /** How inline content is being assembled. */
 interface InlineContext {

@@ -1,19 +1,26 @@
+/**
+ * A document's structure as a value: its heading tree, what each section holds, a shape that stays equal when only prose
+ * changes, and the edit that inserts a missing section.
+ *
+ * @packageDocumentation
+ */
+
 // A document's structure as a value: the heading tree, what each section
 // holds, and where a missing section would go. A reading of the parsed tree —
 // it adds no parsing and no section rule of its own: boundaries come from
-// `rootHeadingBounds`, slugs from `MarkdownDocument.headingSlugs`.
+// `rootHeadingBounds`, slugs from `MarkdownDocument.MarkdownDocument.headingSlugs`.
 
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { isHtmlBlockUnclosed } from "./internal/blocks/htmlBlock.js";
 import { phrasingText, walkTree } from "./internal/navigation.js";
+import type { Code, HeadingDepth, Root } from "./internal/node.js";
+import { Heading, Text } from "./internal/node.js";
 import { rootHeadingBounds } from "./internal/sectionBounds.js";
-import type { MarkdownDocument } from "./MarkdownDocument.js";
-import { MarkdownEdit, MarkdownRange } from "./MarkdownEdit.js";
-import type { Code, HeadingDepth, Root } from "./MarkdownNode.js";
-import { Heading, Text } from "./MarkdownNode.js";
-import { stringifyResult } from "./MarkdownStringify.js";
+import type * as MarkdownDocument from "./MarkdownDocument.js";
+import * as MarkdownEdit from "./MarkdownEdit.js";
+import * as MarkdownStringify from "./MarkdownStringify.js";
 
 /**
  * What a section holds, as flags: each is `true` when at least one such node
@@ -27,7 +34,7 @@ import { stringifyResult } from "./MarkdownStringify.js";
  *
  * @public
  */
-export interface OutlineContent {
+export interface Content {
 	/** A numbered list. */
 	readonly orderedList: boolean;
 	/** A bulleted list, task lists included. */
@@ -46,11 +53,11 @@ export interface OutlineContent {
 }
 
 /**
- * How many of each {@link OutlineContent} node a section's own content holds.
+ * How many of each {@link MarkdownOutline.Content} node a section's own content holds.
  *
  * @public
  */
-export interface OutlineCounts {
+export interface Counts {
 	readonly orderedLists: number;
 	readonly unorderedLists: number;
 	readonly tables: number;
@@ -63,57 +70,57 @@ export interface OutlineCounts {
  *
  * @public
  */
-export interface OutlinePreamble {
+export interface Preamble {
 	/** From the end of the frontmatter, or the start of the document, to the first heading or the end. */
-	readonly contentRange: MarkdownRange;
-	readonly content: OutlineContent;
-	readonly counts: OutlineCounts;
+	readonly contentRange: MarkdownEdit.Range;
+	readonly content: Content;
+	readonly counts: Counts;
 }
 
 /**
- * One section of a {@link MarkdownOutline}: a root-level heading, what its own
+ * One section of a {@link MarkdownOutline.MarkdownOutline}: a root-level heading, what its own
  * content holds and its subsections.
  *
  * @public
  */
-export interface OutlineSection {
+export interface Section {
 	readonly depth: HeadingDepth;
 	/**
-	 * The heading's plain text, exactly `DocumentHeading.text` and
+	 * The heading's plain text, exactly `MarkdownDocument.Heading.text` and
 	 * `MarkdownDocument.plainText`: markup is dropped, escapes and character
 	 * references are decoded, an image gives its `alt` and a hard break is a
 	 * space. Nothing else is normalized: case stays, and a line ending inside
 	 * a setext heading stays. To find a section, compare `slug`.
 	 */
 	readonly text: string;
-	/** The heading's unique anchor slug, the one `MarkdownDocument.headingSlugs` gives it. */
+	/** The heading's unique anchor slug, the one `MarkdownDocument.MarkdownDocument.headingSlugs` gives it. */
 	readonly slug: string;
 	/** The whole section: heading, own content and subsections. */
-	readonly range: MarkdownRange;
+	readonly range: MarkdownEdit.Range;
 	/** The heading alone. */
-	readonly headingRange: MarkdownRange;
-	/** The section without its heading, subsections included, as `DocumentSection.bodyRange`. */
-	readonly bodyRange: MarkdownRange;
+	readonly headingRange: MarkdownEdit.Range;
+	/** The section without its heading, subsections included, as `MarkdownDocument.Section.bodyRange`. */
+	readonly bodyRange: MarkdownEdit.Range;
 	/** The section's own content: from the heading's end to the next root-level heading of any depth. */
-	readonly contentRange: MarkdownRange;
-	readonly content: OutlineContent;
-	readonly counts: OutlineCounts;
+	readonly contentRange: MarkdownEdit.Range;
+	readonly content: Content;
+	readonly counts: Counts;
 	/** The subsections, in document order. */
-	readonly children: ReadonlyArray<OutlineSection>;
+	readonly children: ReadonlyArray<Section>;
 }
 
 /**
- * One section of an {@link OutlineShape}: an {@link OutlineSection} without its
+ * One section of an {@link MarkdownOutline.Shape}: an {@link MarkdownOutline.Section} without its
  * ranges and counts.
  *
  * @public
  */
-export interface OutlineSectionShape {
+export interface SectionShape {
 	readonly depth: HeadingDepth;
 	readonly text: string;
 	readonly slug: string;
-	readonly content: OutlineContent;
-	readonly children: ReadonlyArray<OutlineSectionShape>;
+	readonly content: Content;
+	readonly children: ReadonlyArray<SectionShape>;
 }
 
 /**
@@ -122,39 +129,39 @@ export interface OutlineSectionShape {
  *
  * @remarks
  * It holds no range and no count. A rule such as "at least two links" depends
- * on {@link OutlineSection.counts}, so it must read the outline, not the shape.
+ * on {@link MarkdownOutline.Section.counts}, so it must read the outline, not the shape.
  *
  * @public
  */
-export interface OutlineShape {
-	readonly preamble: OutlineContent;
-	readonly sections: ReadonlyArray<OutlineSectionShape>;
+export interface Shape {
+	readonly preamble: Content;
+	readonly sections: ReadonlyArray<SectionShape>;
 }
 
 /**
- * Where {@link MarkdownOutline.insertSection} puts a section: after the section
+ * Where {@link MarkdownOutline.MarkdownOutline.insertSectionResult} puts a section: after the section
  * with a slug, before it, or at the end of the document.
  *
  * @public
  */
-export type OutlinePlace = "end" | { readonly after: string } | { readonly before: string };
+export type Place = "end" | { readonly after: string } | { readonly before: string };
 
 /**
- * The section {@link MarkdownOutline.insertSection} inserts.
+ * The section {@link MarkdownOutline.MarkdownOutline.insertSectionResult} inserts.
  *
  * @public
  */
-export interface OutlineInsertion {
+export interface Insertion {
 	/** The heading's text. It is plain text: markdown syntax in it is escaped. */
 	readonly heading: string;
 	readonly depth: HeadingDepth;
-	readonly at: OutlinePlace;
+	readonly at: Place;
 	/** Markdown to put under the heading, inserted as written. */
 	readonly body?: string;
 }
 
 /**
- * Why {@link MarkdownOutline.insertSection} has no edit.
+ * Why {@link MarkdownOutline.MarkdownOutline.insertSectionResult} has no edit.
  *
  * - `"section-not-found"`: no section has the slug that `at` names.
  * - `"takes-over-section"`: a section of that depth there would become the
@@ -164,21 +171,17 @@ export interface OutlineInsertion {
  *
  * @public
  */
-export const OutlineInsertionReason = Schema.Literals([
-	"section-not-found",
-	"takes-over-section",
-	"unclosed-html-block",
-]);
+export const InsertionReason = Schema.Literals(["section-not-found", "takes-over-section", "unclosed-html-block"]);
 /** @public */
-export type OutlineInsertionReason = typeof OutlineInsertionReason.Type;
+export type InsertionReason = typeof InsertionReason.Type;
 
 /**
- * Fails {@link MarkdownOutline.insertSection} when the section has no place.
+ * Fails {@link MarkdownOutline.MarkdownOutline.insertSectionResult} when the section has no place.
  *
  * @public
  */
 export class OutlineInsertionError extends Schema.TaggedError<OutlineInsertionError>()("OutlineInsertionError", {
-	reason: OutlineInsertionReason,
+	reason: InsertionReason,
 	/** The heading that was to be inserted. */
 	heading: Schema.String,
 	/** The slug `at` named; absent for `"end"`. */
@@ -224,9 +227,7 @@ const isInvisible = (block: RootBlock): boolean =>
 	block.type === "definition" ||
 	(block.type === "html" && isCommentOnly(block.value));
 
-const summarize = (
-	blocks: ReadonlyArray<RootBlock>,
-): { readonly content: OutlineContent; readonly counts: OutlineCounts } => {
+const summarize = (blocks: ReadonlyArray<RootBlock>): { readonly content: Content; readonly counts: Counts } => {
 	let orderedLists = 0;
 	let unorderedLists = 0;
 	let tables = 0;
@@ -267,10 +268,10 @@ const summarize = (
 	};
 };
 
-const rangeBetween = (start: number, end: number): MarkdownRange =>
-	MarkdownRange.make({ offset: start, length: Math.max(0, end - start) });
+const rangeBetween = (start: number, end: number): MarkdownEdit.Range =>
+	MarkdownEdit.Range.make({ offset: start, length: Math.max(0, end - start) });
 
-const shapeOf = (section: OutlineSection): OutlineSectionShape => ({
+const shapeOf = (section: Section): SectionShape => ({
 	depth: section.depth,
 	text: section.text,
 	slug: section.slug,
@@ -310,12 +311,23 @@ const missingFence = (code: Code, source: string): string | undefined => {
 	return closed ? undefined : code.fenceChar.repeat(length);
 };
 
+/** What an outline is made of. */
+interface Parts {
+	readonly document: MarkdownDocument.MarkdownDocument;
+	readonly sections: ReadonlyArray<Section>;
+	readonly preamble: Preamble;
+	readonly flat: ReadonlyArray<FlatSection>;
+}
+
+// Assigned in the class body, which alone can reach the private constructor.
+let makeOutline: (parts: Parts) => MarkdownOutline;
+
 /**
  * The structure of one parsed document: its heading tree, what each section
  * holds, and where a missing section would go.
  *
  * @remarks
- * Sections follow root-level headings only, as `MarkdownDocument.sections`
+ * Sections follow root-level headings only, as `MarkdownDocument.MarkdownDocument.sections`
  * does: a heading inside a block quote or a list item opens no section. A
  * heading nests under the nearest earlier heading that is shallower, so an h3
  * straight after an h1 is the h1's child, and a document may open with any
@@ -326,15 +338,15 @@ const missingFence = (code: Code, source: string): string | undefined => {
  * prose or moves offsets. Compare shapes to skip work, but read ranges and
  * build edits from the outline of the current text. An outline belongs to the
  * document it was made from: one kept because its shape compared equal has
- * ranges, and an `insertSection`, that point into the old text.
+ * ranges, and an `insertSectionResult`, that point into the old text.
  *
  * @example
  * ```ts
- * import { MarkdownDocument, MarkdownOutline } from "@effected/markdown";
+ * import { MarkdownDocument.MarkdownDocument, MarkdownOutline } from "@effected/markdown";
  * import { Equal, Result } from "effect";
  *
  * const outlineOf = (source: string) =>
- *   MarkdownOutline.of(Result.getOrThrow(MarkdownDocument.parseResult(source)));
+ *   fromDocument(Result.getOrThrow(MarkdownDocument.parseResult(source)));
  *
  * const before = outlineOf("# Deploy\n\n## Steps\n\n1. Build\n");
  * const after = outlineOf("# Deploy\n\n## Steps\n\n1. Build the image first\n");
@@ -346,82 +358,25 @@ const missingFence = (code: Code, source: string): string | undefined => {
  */
 export class MarkdownOutline {
 	/** The top-level sections, each holding its subsections. */
-	readonly sections: ReadonlyArray<OutlineSection>;
+	readonly sections: ReadonlyArray<Section>;
 	/** What precedes the first heading. */
-	readonly preamble: OutlinePreamble;
+	readonly preamble: Preamble;
 	/** The outline without ranges and counts, for comparison with `Equal.equals`. */
-	readonly shape: OutlineShape;
+	readonly shape: Shape;
 
-	readonly #document: MarkdownDocument;
+	readonly #document: MarkdownDocument.MarkdownDocument;
 	readonly #flat: ReadonlyArray<FlatSection>;
 
-	private constructor(options: {
-		readonly document: MarkdownDocument;
-		readonly sections: ReadonlyArray<OutlineSection>;
-		readonly preamble: OutlinePreamble;
-		readonly flat: ReadonlyArray<FlatSection>;
-	}) {
+	static {
+		makeOutline = (parts) => new MarkdownOutline(parts);
+	}
+
+	private constructor(options: Parts) {
 		this.sections = options.sections;
 		this.preamble = options.preamble;
 		this.shape = { preamble: options.preamble.content, sections: options.sections.map(shapeOf) };
 		this.#document = options.document;
 		this.#flat = options.flat;
-	}
-
-	/**
-	 * The outline of a parsed document. Pure and synchronous.
-	 *
-	 * @param document - The document to read.
-	 * @returns Its outline.
-	 */
-	static of(document: MarkdownDocument): MarkdownOutline {
-		const { source, root } = document;
-		const blocks = root.children;
-		const slugs = new Map(document.headings.map(({ node }, index) => [node, index]));
-		const headingSlugs = document.headingSlugs;
-		const bounds = rootHeadingBounds(blocks);
-		const startOf = (index: number): number => blocks[index]?.position.start.offset ?? source.length;
-
-		const sections: Array<OutlineSection> = [];
-		const flat: Array<FlatSection> = [];
-		// The headings that can still take children, shallowest first.
-		const open: Array<{ readonly depth: HeadingDepth; readonly children: Array<OutlineSection> }> = [];
-		for (const [position, { heading, index, end }] of bounds.entries()) {
-			const next = bounds[position + 1]?.index ?? blocks.length;
-			const start = heading.position.start.offset;
-			const headingEnd = heading.position.end.offset;
-			const slug = headingSlugs[slugs.get(heading) ?? -1] ?? "";
-			const children: Array<OutlineSection> = [];
-			while ((open[open.length - 1]?.depth ?? 0) >= heading.depth) open.pop();
-			(open[open.length - 1]?.children ?? sections).push({
-				depth: heading.depth,
-				text: phrasingText(heading.children),
-				slug,
-				range: rangeBetween(start, startOf(end)),
-				headingRange: rangeBetween(start, headingEnd),
-				bodyRange: rangeBetween(headingEnd, startOf(end)),
-				contentRange: rangeBetween(headingEnd, startOf(next)),
-				...summarize(blocks.slice(index + 1, next)),
-				children,
-			});
-			open.push({ depth: heading.depth, children });
-			flat.push({ depth: heading.depth, slug, start });
-		}
-
-		const first = bounds[0]?.index ?? blocks.length;
-		const preambleStart = Option.match(document.frontmatter, {
-			onNone: () => (document.bom === true ? 1 : 0),
-			onSome: (frontmatter) => frontmatter.position.end.offset,
-		});
-		return new MarkdownOutline({
-			document,
-			sections,
-			preamble: {
-				contentRange: rangeBetween(preambleStart, startOf(first)),
-				...summarize(blocks.slice(0, first)),
-			},
-			flat,
-		});
 	}
 
 	/**
@@ -455,12 +410,12 @@ export class MarkdownOutline {
 	 *
 	 * @example
 	 * ```ts
-	 * import { MarkdownDocument, MarkdownEdit, MarkdownOutline } from "@effected/markdown";
+	 * import { MarkdownDocument.MarkdownDocument, MarkdownEdit.MarkdownEdit, MarkdownOutline } from "@effected/markdown";
 	 * import { Result } from "effect";
 	 *
 	 * const source = "# Deploy\n\n## Trigger\n\nA tag.\n\n## End state\n\nLive.\n";
-	 * const outline = MarkdownOutline.of(Result.getOrThrow(MarkdownDocument.parseResult(source)));
-	 * const edit = outline.insertSection({ heading: "Steps", depth: 2, at: { after: "trigger" } });
+	 * const outline = fromDocument(Result.getOrThrow(MarkdownDocument.parseResult(source)));
+	 * const edit = outline.insertSectionResult({ heading: "Steps", depth: 2, at: { after: "trigger" } });
 	 * console.log(Result.getOrThrow(Result.map(edit, (found) => MarkdownEdit.applyAll(source, [found]))));
 	 * // => "# Deploy\n\n## Trigger\n\nA tag.\n\n## Steps\n\n## End state\n\nLive.\n"
 	 * ```
@@ -468,10 +423,10 @@ export class MarkdownOutline {
 	 * @param insertion - The heading, its depth, its place and an optional body.
 	 * @returns The edit against the outlined document's source, or why there is none.
 	 */
-	insertSection(insertion: OutlineInsertion): Result.Result<MarkdownEdit, OutlineInsertionError> {
+	insertSectionResult(insertion: Insertion): Result.Result<MarkdownEdit.MarkdownEdit, OutlineInsertionError> {
 		const { source, root, bom } = this.#document;
 		const { at } = insertion;
-		const fail = (reason: OutlineInsertionReason) =>
+		const fail = (reason: InsertionReason) =>
 			Result.fail(
 				new OutlineInsertionError({
 					reason,
@@ -489,7 +444,7 @@ export class MarkdownOutline {
 			children: [Text.make({ value: insertion.heading.replace(/\s+/g, " ").trim() })],
 		});
 		// Cannot fail: the node is one heading over one text, built just above.
-		const headingLine = Result.getOrThrow(stringifyResult(heading));
+		const headingLine = Result.getOrThrow(MarkdownStringify.stringifyResult(heading));
 		const body = (insertion.body ?? "").replace(/^(?:[ \t]*[\r\n])+/, "").trimEnd();
 		const section = headingLine.trimEnd() + (body === "" ? "" : lineEnding + lineEnding + body);
 
@@ -498,7 +453,7 @@ export class MarkdownOutline {
 			const offset = lineStartOf(source, start, floor);
 			const padding = paddingAfter(source.slice(floor, offset), lineEnding);
 			return Result.succeed(
-				MarkdownEdit.make({ offset, length: 0, content: padding + section + lineEnding + lineEnding }),
+				MarkdownEdit.MarkdownEdit.make({ offset, length: 0, content: padding + section + lineEnding + lineEnding }),
 			);
 		}
 
@@ -512,7 +467,7 @@ export class MarkdownOutline {
 		const before = source.slice(floor) + closing;
 		const final = source.length === floor || /[\r\n]$/.test(source) ? lineEnding : "";
 		return Result.succeed(
-			MarkdownEdit.make({
+			MarkdownEdit.MarkdownEdit.make({
 				offset: source.length,
 				length: 0,
 				content: closing + paddingAfter(before, lineEnding) + section + final,
@@ -524,7 +479,7 @@ export class MarkdownOutline {
 	 * The index of the heading the new section goes before, the heading count
 	 * for the end of the document, or why there is no place.
 	 */
-	#boundary(at: OutlinePlace, depth: HeadingDepth): number | OutlineInsertionReason {
+	#boundary(at: Place, depth: HeadingDepth): number | InsertionReason {
 		const flat = this.#flat;
 		if (at === "end") return flat.length;
 		const slug = "after" in at ? at.after : at.before;
@@ -544,4 +499,62 @@ export class MarkdownOutline {
 		}
 		return "takes-over-section";
 	}
+}
+
+/**
+ * The outline of a parsed document. Pure and synchronous.
+ *
+ * @param document - The document to read.
+ * @returns Its outline.
+ *
+ * @public
+ */
+export function fromDocument(document: MarkdownDocument.MarkdownDocument): MarkdownOutline {
+	const { source, root } = document;
+	const blocks = root.children;
+	const slugs = new Map(document.headings.map(({ node }, index) => [node, index]));
+	const headingSlugs = document.headingSlugs;
+	const bounds = rootHeadingBounds(blocks);
+	const startOf = (index: number): number => blocks[index]?.position.start.offset ?? source.length;
+
+	const sections: Array<Section> = [];
+	const flat: Array<FlatSection> = [];
+	// The headings that can still take children, shallowest first.
+	const open: Array<{ readonly depth: HeadingDepth; readonly children: Array<Section> }> = [];
+	for (const [position, { heading, index, end }] of bounds.entries()) {
+		const next = bounds[position + 1]?.index ?? blocks.length;
+		const start = heading.position.start.offset;
+		const headingEnd = heading.position.end.offset;
+		const slug = headingSlugs[slugs.get(heading) ?? -1] ?? "";
+		const children: Array<Section> = [];
+		while ((open[open.length - 1]?.depth ?? 0) >= heading.depth) open.pop();
+		(open[open.length - 1]?.children ?? sections).push({
+			depth: heading.depth,
+			text: phrasingText(heading.children),
+			slug,
+			range: rangeBetween(start, startOf(end)),
+			headingRange: rangeBetween(start, headingEnd),
+			bodyRange: rangeBetween(headingEnd, startOf(end)),
+			contentRange: rangeBetween(headingEnd, startOf(next)),
+			...summarize(blocks.slice(index + 1, next)),
+			children,
+		});
+		open.push({ depth: heading.depth, children });
+		flat.push({ depth: heading.depth, slug, start });
+	}
+
+	const first = bounds[0]?.index ?? blocks.length;
+	const preambleStart = Option.match(document.frontmatter, {
+		onNone: () => (document.bom === true ? 1 : 0),
+		onSome: (frontmatter) => frontmatter.position.end.offset,
+	});
+	return makeOutline({
+		document,
+		sections,
+		preamble: {
+			contentRange: rangeBetween(preambleStart, startOf(first)),
+			...summarize(blocks.slice(0, first)),
+		},
+		flat,
+	});
 }

@@ -1,8 +1,18 @@
+/**
+ * The parsed document: its source, its tree and its link definitions in one value, with the readings that navigate it
+ * and the functions that parse one.
+ *
+ * A {@link MarkdownDocument.MarkdownDocument} finds its headings, sections, links, frontmatter and footnote markers, and
+ * converts its offsets to lines. The parse has a `Result` form that the traced `Effect` form is defined by.
+ *
+ * @packageDocumentation
+ */
+
 // The lossless unit: source text plus the parsed tree, the materialized
 // diagnostics and the link-reference definition index, in one Schema class.
 //
 // Cycle firewall: this module never touches raw carriers directly — it shares
-// `Markdown.ts`'s single carrier-catching helper, so the document and the
+// `internal/parsePass.ts`, the one carrier-catching helper, with `Markdown.ts`, so the document and the
 // bare-tree entry points agree exactly on what is a typed failure and what is
 // a defect.
 
@@ -13,39 +23,39 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import type { FrontmatterFenceState } from "./FrontmatterSource.js";
+import type * as FrontmatterSource from "./FrontmatterSource.js";
 import { scanFrontmatter, scanRawFence } from "./internal/blocks/frontmatter.js";
 import { imageDescriptionOf } from "./internal/imageDescriptions.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
 import type { NavigationNode } from "./internal/navigation.js";
 import { phrasingText, walkTree } from "./internal/navigation.js";
+import type {
+	FlowContent,
+	Frontmatter,
+	HeadingDepth,
+	Heading as HeadingNode,
+	Image,
+	ImageReference,
+	Link as LinkNode,
+	LinkReference,
+	MarkdownNode,
+	OfType,
+	PhrasingContent,
+	Position,
+	Type,
+} from "./internal/node.js";
+import { Definition, Root } from "./internal/node.js";
+import { ParseOptions, parsePassResult } from "./internal/parsePass.js";
 import { contentStart, preprocessLines } from "./internal/preprocess.js";
 import { normalizeLabelText } from "./internal/references.js";
 import { rootHeadingBounds } from "./internal/sectionBounds.js";
 import { dedupeSlugs, slugify } from "./internal/slug.js";
-import type { MarkdownParseError } from "./Markdown.js";
-import { MarkdownParseOptions, parsePassResult } from "./Markdown.js";
-import { MarkdownDiagnostic } from "./MarkdownDiagnostic.js";
-import { MarkdownRange } from "./MarkdownEdit.js";
-import type {
-	FlowContent,
-	Frontmatter,
-	Heading,
-	HeadingDepth,
-	Image,
-	ImageReference,
-	Link,
-	LinkReference,
-	MarkdownNode,
-	MarkdownNodeOfType,
-	MarkdownNodeType,
-	PhrasingContent,
-	Position,
-} from "./MarkdownNode.js";
-import { Definition, Root } from "./MarkdownNode.js";
+import type * as Markdown from "./Markdown.js";
+import * as MarkdownDiagnostic from "./MarkdownDiagnostic.js";
+import * as MarkdownEdit from "./MarkdownEdit.js";
 
 /**
- * A heading entry from {@link MarkdownDocument.headings}: the {@link Heading}
+ * A heading entry from {@link MarkdownDocument.MarkdownDocument.headings}: the {@link MarkdownNode.Heading}
  * node plus the derivations navigation wants — its `depth` and its plain-text
  * content.
  *
@@ -56,14 +66,14 @@ import { Definition, Root } from "./MarkdownNode.js";
  *
  * @public
  */
-export interface DocumentHeading {
-	readonly node: Heading;
+export interface Heading {
+	readonly node: HeadingNode;
 	readonly depth: HeadingDepth;
 	readonly text: string;
 }
 
 /**
- * A heading-delimited span from {@link MarkdownDocument.sections}: the
+ * A heading-delimited span from {@link MarkdownDocument.MarkdownDocument.sections}: the
  * heading, its depth, the source `range` the section occupies and the
  * root-level blocks that follow the heading inside it.
  *
@@ -74,25 +84,25 @@ export interface DocumentHeading {
  * `children` include its subsections — the list is flat, in document order,
  * with `depth` carrying the hierarchy.
  *
- * Instances come from {@link MarkdownDocument.sections} and the two finders;
+ * Instances come from {@link MarkdownDocument.MarkdownDocument.sections} and the two finders;
  * there is no reason to construct one directly.
  *
  * @public
  */
-export class DocumentSection {
+export class Section {
 	/** The heading that opens the section. */
-	readonly heading: Heading;
+	readonly heading: HeadingNode;
 	/** The heading's depth, and the section's. */
 	readonly depth: HeadingDepth;
 	/** The whole section including its heading — spliceable by `MarkdownEdit`. */
-	readonly range: MarkdownRange;
+	readonly range: MarkdownEdit.Range;
 	/** The root-level blocks after the heading, subsections included. */
 	readonly children: ReadonlyArray<FlowContent>;
 	/**
 	 * The heading's plain-text content.
 	 *
 	 * @remarks
-	 * The same derivation as {@link DocumentHeading.text}: text and inline-code
+	 * The same derivation as {@link MarkdownDocument.Heading.text}: text and inline-code
 	 * values concatenated, image `alt` where present, a hard break as one space,
 	 * nothing for raw HTML or footnote references. So `## **1.2.3**` reads
 	 * `1.2.3`.
@@ -106,18 +116,18 @@ export class DocumentSection {
 	 * This is the span a "give me the release notes under this version" reader
 	 * wants, and the one that is fiddly to derive by hand.
 	 */
-	readonly bodyRange: MarkdownRange;
+	readonly bodyRange: MarkdownEdit.Range;
 
 	/** The document source these ranges index into. */
 	readonly #documentSource: string;
 
 	constructor(options: {
-		readonly heading: Heading;
+		readonly heading: HeadingNode;
 		readonly depth: HeadingDepth;
-		readonly range: MarkdownRange;
+		readonly range: MarkdownEdit.Range;
 		readonly children: ReadonlyArray<FlowContent>;
 		readonly text: string;
-		readonly bodyRange: MarkdownRange;
+		readonly bodyRange: MarkdownEdit.Range;
 		readonly documentSource: string;
 	}) {
 		this.heading = options.heading;
@@ -139,7 +149,7 @@ export class DocumentSection {
 	 *
 	 * @remarks
 	 * **Untrimmed, deliberately.** It is exactly the bytes {@link
-	 * DocumentSection.bodyRange} describes, so the string and the offsets can
+	 * MarkdownDocument.Section.bodyRange} describes, so the string and the offsets can
 	 * never disagree — a package that publishes a span's offsets and then hands
 	 * back a different span is lying about it. Callers that want the tidy form
 	 * write `.body.trim()`, visibly.
@@ -150,8 +160,8 @@ export class DocumentSection {
 }
 
 /**
- * Narrowing options for {@link MarkdownDocument.firstSection} and
- * {@link MarkdownDocument.sectionByHeading}.
+ * Narrowing options for {@link MarkdownDocument.MarkdownDocument.firstSection} and
+ * {@link MarkdownDocument.MarkdownDocument.sectionByHeading}.
  *
  * @public
  */
@@ -168,26 +178,26 @@ export interface SectionQueryOptions {
 }
 
 /**
- * How {@link MarkdownDocument.sectionByHeading} decides a section matches: an
+ * How {@link MarkdownDocument.MarkdownDocument.sectionByHeading} decides a section matches: an
  * exact trimmed-text string, a `RegExp`, or a predicate over the text and the
  * section.
  *
  * @public
  */
-export type SectionHeadingMatch = string | RegExp | ((text: string, section: DocumentSection) => boolean);
+export type SectionHeadingMatch = string | RegExp | ((text: string, section: Section) => boolean);
 
 /**
- * The node types {@link MarkdownDocument.links} collects: the nodes that
- * carry an outbound URL themselves ({@link Link}, {@link Image},
- * {@link Definition}) and the reference nodes that reach one through the
- * definition index ({@link LinkReference}, {@link ImageReference}).
+ * The node types {@link MarkdownDocument.MarkdownDocument.links} collects: the nodes that
+ * carry an outbound URL themselves ({@link MarkdownNode.Link}, {@link MarkdownNode.Image},
+ * {@link MarkdownNode.Definition}) and the reference nodes that reach one through the
+ * definition index ({@link MarkdownNode.LinkReference}, {@link MarkdownNode.ImageReference}).
  *
  * @public
  */
-export type LinkBearingNode = Link | Image | Definition | LinkReference | ImageReference;
+export type LinkBearingNode = LinkNode | Image | Definition | LinkReference | ImageReference;
 
 /**
- * A link entry from {@link MarkdownDocument.links}: the link-bearing node and
+ * A link entry from {@link MarkdownDocument.MarkdownDocument.links}: the link-bearing node and
  * the URL it points at.
  *
  * @remarks
@@ -199,20 +209,20 @@ export type LinkBearingNode = Link | Image | Definition | LinkReference | ImageR
  *
  * @public
  */
-export interface DocumentLink {
+export interface Link {
 	readonly node: LinkBearingNode;
 	readonly url?: string;
 }
 
 /**
  * A GFM footnote marker with no matching definition, from
- * {@link MarkdownDocument.unresolvedFootnoteReferences}: the `[^label]` the
+ * {@link MarkdownDocument.MarkdownDocument.unresolvedFootnoteReferences}: the `[^label]` the
  * parse left as literal text.
  *
  * @remarks
  * `label` is the raw source between `[^` and `]`, verbatim, and
  * `identifier` the same label case-folded the way a resolved
- * {@link FootnoteReference}'s `identifier` is, so it compares directly
+ * {@link MarkdownNode.FootnoteReference}'s `identifier` is, so it compares directly
  * against a `FootnoteDefinition`'s. `position` spans the whole marker, `[`
  * through `]`, with the same unist points and UTF-16 offsets every node
  * carries.
@@ -251,9 +261,7 @@ const findInTree = (
 };
 
 /** Normalize a find/findAll selector — a `type` tag or a predicate — to a predicate. */
-const selectorPredicate = (
-	selector: MarkdownNodeType | ((node: MarkdownNode) => boolean),
-): ((node: MarkdownNode) => boolean) =>
+const selectorPredicate = (selector: Type | ((node: MarkdownNode) => boolean)): ((node: MarkdownNode) => boolean) =>
 	typeof selector === "string" ? (node: MarkdownNode): boolean => node.type === selector : selector;
 
 /**
@@ -282,7 +290,7 @@ const contentStartOf = (document: MarkdownDocument): 0 | 1 => (document.bom === 
 
 /**
  * A parsed markdown document: the original `source`, the mdast-shaped
- * {@link Root} tree, the non-fatal {@link MarkdownDiagnostic}s the parse
+ * {@link MarkdownNode.Root} tree, the non-fatal {@link MarkdownDiagnostic.MarkdownDiagnostic}s the parse
  * produced, and the link-reference `definitions` index.
  *
  * @remarks
@@ -290,7 +298,7 @@ const contentStartOf = (document: MarkdownDocument): 0 | 1 => (document.bom === 
  * tree stay meaningful and so the edit and format layer can splice against
  * the exact bytes that were parsed.
  *
- * `definitions` is an index over the {@link Definition} nodes that remain in
+ * `definitions` is an index over the {@link MarkdownNode.Definition} nodes that remain in
  * the tree, keyed by case-folded label with the first definition winning; it
  * is not a place they were moved to. References are emitted unresolved, so
  * resolution happens against this map.
@@ -306,7 +314,7 @@ const contentStartOf = (document: MarkdownDocument): 0 | 1 => (document.bom === 
  * never disagree with the tree they read.
  *
  * `bom` is set only when {@link MarkdownDocument.parseResult} was asked to
- * `"skip"` a leading byte order mark (`MarkdownParseOptions.bom`): `true`
+ * `"skip"` a leading byte order mark (`Markdown.ParseOptions.bom`): `true`
  * when it stepped over one, `false` when the source had none. `source` keeps
  * the mark either way, and every offset on the tree counts it. The source
  * accessors (`hasFrontmatterBlock`, `frontmatterFence`) and a re-derivation
@@ -330,7 +338,7 @@ const contentStartOf = (document: MarkdownDocument): 0 | 1 => (document.bom === 
 export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDocument")({
 	source: Schema.String,
 	root: Root,
-	diagnostics: Schema.Array(MarkdownDiagnostic),
+	diagnostics: Schema.Array(MarkdownDiagnostic.MarkdownDiagnostic),
 	definitions: Schema.ReadonlyMap(Schema.String, Definition),
 	bom: Schema.optionalKey(Schema.Boolean),
 }) {
@@ -339,12 +347,12 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * none.
 	 *
 	 * @remarks
-	 * Derived from the tree rather than stored: a {@link Frontmatter} node can
+	 * Derived from the tree rather than stored: a {@link MarkdownNode.Frontmatter} node can
 	 * only ever sit at the head of `root.children` (the capture fires at most
 	 * once, at offset 0), so the tree is the single source of truth and the
 	 * accessor can never disagree with it. `Option.none()` covers both a
 	 * document with no frontmatter block and one parsed with the capture toggle
-	 * off — {@link MarkdownDocument.hasFrontmatterBlock} tells the two apart.
+	 * off — {@link MarkdownDocument.MarkdownDocument.hasFrontmatterBlock} tells the two apart.
 	 *
 	 * An `Option` rather than `Frontmatter | undefined` because this is a
 	 * lookup that can miss, and the kit's lookups return `Option` — the same
@@ -363,7 +371,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 *
 	 * @remarks
 	 * The structural signal that disambiguates the `frontmatter` accessor's
-	 * `Option.none()`: capture is opt-in (`MarkdownParseOptions.frontmatter`
+	 * `Option.none()`: capture is opt-in (`Markdown.ParseOptions.frontmatter`
 	 * defaults off), so a document whose source visibly starts with `---` can
 	 * still carry no capture node — spec-correct CommonMark reads the fences as
 	 * a thematic break plus content. An empty `frontmatter` with
@@ -391,17 +399,17 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * The fence-state accessor a frontmatter linter needs: an opening fence
 	 * with no closing fence is not frontmatter (the grammar's rule, which is
 	 * remark-frontmatter's too), so the parse reads it as ordinary content
-	 * and {@link MarkdownDocument.frontmatter} is `Option.none()` — exactly as
+	 * and {@link MarkdownDocument.MarkdownDocument.frontmatter} is `Option.none()` — exactly as
 	 * for a document with no fence. `"unclosed"` tells the two apart, so the
 	 * missing closing fence can be diagnosed instead of silently ignored.
 	 *
-	 * `"closed"` holds exactly when {@link MarkdownDocument.hasFrontmatterBlock}
+	 * `"closed"` holds exactly when {@link MarkdownDocument.MarkdownDocument.hasFrontmatterBlock}
 	 * does. The fence set is the closed grammar's (`---` yaml, `+++` toml,
 	 * `---json` json); a linter accepting fewer fences checks the format too,
 	 * through `FrontmatterSource.split(source).fenceFormat`. Derived from
 	 * `source` on every access, like the other accessors.
 	 */
-	get frontmatterFence(): FrontmatterFenceState {
+	get frontmatterFence(): FrontmatterSource.FenceState {
 		return scanRawFence(this.source.slice(contentStartOf(this))).state;
 	}
 
@@ -410,8 +418,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * and back, with exactly the rules this package's own positions use.
 	 *
 	 * @remarks
-	 * A `LineIndex` from `@effected/source` (re-exported from this package's
-	 * entry point), typed as the structural `SourceIndex` so a consumer on
+	 * A `LineIndex` from `@effected/source` , typed as the structural `SourceIndex` so a consumer on
 	 * another installed copy of `@effected/source` can pass it on, with its
 	 * default `"lsp"` line breaks: `\n`, `\r\n` and a
 	 * bare `\r`, `character` in UTF-16 code units, an offset at the `\n` of a
@@ -419,14 +426,14 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * `source`:
 	 *
 	 * - `doc.lineIndex.positionAt(offset)` is the `line`/`character` a
-	 *   {@link MarkdownDiagnostic} at that offset carries;
+	 *   {@link MarkdownDiagnostic.MarkdownDiagnostic} at that offset carries;
 	 * - a node's unist `Point` has `line` = `lineAt(offset) + 1` and
 	 *   `column` = `offset - lineStart(line) + 1`: `positionAt` plus one on
 	 *   both axes everywhere except at the `\n` of a `\r\n`, which a Point
 	 *   counts as one column past the `\r` (as `vfile-location` does) and
 	 *   `positionAt` reads as the end of its line;
 	 * - `offsetAt`, `spanOf` and `rangeOf` convert an LSP `Position` or
-	 *   `Range` back to an offset or a `MarkdownRange`-shaped
+	 *   `Range` back to an offset or a `MarkdownEdit.Range`-shaped
 	 *   `{ offset, length }`.
 	 *
 	 * A parsed document returns the index the parse itself built; a document
@@ -462,7 +469,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * @remarks
 	 * A footnote reference forms only when a definition with its label exists
 	 * somewhere in the document, so an undefined marker never becomes a
-	 * {@link FootnoteReference} node: it stays literal text, merged with the
+	 * {@link MarkdownNode.FootnoteReference} node: it stays literal text, merged with the
 	 * text around it, and `findAll("footnoteReference")` cannot see it. This
 	 * accessor reports exactly those markers, each with its label and span,
 	 * recorded by the parse at the moment it rejected them — so it excludes
@@ -476,7 +483,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * always empty. A document built with `make` or decoded, rather than
 	 * parsed, has no record, so the first access derives one by parsing
 	 * `source` as GFM — with frontmatter capture exactly when `root` is
-	 * headed by a {@link Frontmatter} node — and caches it. That parse can
+	 * headed by a {@link MarkdownNode.Frontmatter} node — and caches it. That parse can
 	 * only fail on a source nesting past the hardening cap, which a getter
 	 * has no channel for, so it throws as a defect.
 	 *
@@ -498,7 +505,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 		const head = this.root.children[0];
 		const pass = parsePassResult(
 			this.source,
-			MarkdownParseOptions.make({
+			ParseOptions.make({
 				dialect: "gfm",
 				frontmatter: head?.type === "frontmatter",
 				...(contentStartOf(this) === 1 ? { bom: "skip" as const } : {}),
@@ -519,11 +526,11 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 *
 	 * @remarks
 	 * An mdast image has no children — its bracket content flattens to the
-	 * `alt` string, and {@link Image} and {@link ImageReference} keep that
+	 * `alt` string, and {@link MarkdownNode.Image} and {@link MarkdownNode.ImageReference} keep that
 	 * shape. The parse still reads the content as inline nodes (emphasis, code
 	 * spans, links, nested images), and this lookup returns them, positioned
 	 * in this document's source like every other node. A nested image is an
-	 * {@link Image} leaf here too, whose own description the same lookup
+	 * {@link MarkdownNode.Image} leaf here too, whose own description the same lookup
 	 * returns, so a chain of nested images reads one level at a time.
 	 *
 	 * The description is materialized on the first lookup and kept, from a
@@ -560,13 +567,13 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * including headings nested inside blockquotes and list items.
 	 *
 	 * @remarks
-	 * Each {@link DocumentHeading} carries the node, its depth and its
+	 * Each {@link MarkdownDocument.Heading} carries the node, its depth and its
 	 * plain-text content. For an outline restricted to section boundaries, use
-	 * {@link MarkdownDocument.sections}, which considers root-level headings
+	 * {@link MarkdownDocument.MarkdownDocument.sections}, which considers root-level headings
 	 * only.
 	 */
-	get headings(): ReadonlyArray<DocumentHeading> {
-		const entries: Array<DocumentHeading> = [];
+	get headings(): ReadonlyArray<Heading> {
+		const entries: Array<Heading> = [];
 		for (const child of this.root.children) {
 			walkTree(child, 1, (node) => {
 				if (node.type === "heading") {
@@ -579,14 +586,14 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 
 	/**
 	 * The GitHub-style anchor slug of every heading, parallel to
-	 * {@link MarkdownDocument.headings} and in document order.
+	 * {@link MarkdownDocument.MarkdownDocument.headings} and in document order.
 	 *
 	 * @remarks
 	 * Slugs are made unique the way `github-slugger` does it: a repeat takes
 	 * `-1`, `-2`, ... and the suffixed slug is itself reserved, so the headings
 	 * `dup`, `dup`, `dup-1`, `dup` yield `dup`, `dup-1`, `dup-1-1`, `dup-2`.
 	 *
-	 * Each slug is derived from {@link DocumentHeading.text}, so raw HTML in a
+	 * Each slug is derived from {@link MarkdownDocument.Heading.text}, so raw HTML in a
 	 * heading contributes nothing, and an image's `alt` text is included as
 	 * extracted. Parity is with `github-slugger`, not with GitHub itself, whose
 	 * algorithm is not public; how GitHub treats image alt in a heading is not
@@ -609,13 +616,13 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * Only root-level headings delimit sections — a heading inside a
 	 * blockquote or list cannot mark a span of root-level source. Content
 	 * before the first heading (the preamble) and the frontmatter block belong
-	 * to no section. Each {@link DocumentSection.range} is spliceable by the
+	 * to no section. Each {@link MarkdownDocument.Section.range} is spliceable by the
 	 * edit layer: it runs from the heading's start offset to the next
 	 * boundary heading's start, or to the end of the source.
 	 */
-	get sections(): ReadonlyArray<DocumentSection> {
+	get sections(): ReadonlyArray<Section> {
 		const blocks = this.root.children;
-		const sections: Array<DocumentSection> = [];
+		const sections: Array<Section> = [];
 		// `sections` boundaries are defined by ROOT headings only; the shared
 		// helper owns that rule so `MarkdownTransform.sections` cannot drift.
 		for (const { heading: block, index, end } of rootHeadingBounds(blocks)) {
@@ -624,10 +631,10 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 			const start = block.position.start.offset;
 			const bodyStart = block.position.end.offset;
 			sections.push(
-				new DocumentSection({
+				new Section({
 					heading: block,
 					depth: block.depth,
-					range: MarkdownRange.make({ offset: start, length: boundary - start }),
+					range: MarkdownEdit.Range.make({ offset: start, length: boundary - start }),
 					children: blocks
 						.slice(index + 1, end)
 						// Navigation is prose-oriented: the frontmatter block and MDX
@@ -639,7 +646,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 					// The body starts where the heading NODE ends, which is what makes
 					// this correct for setext headings too: their node span covers the
 					// underline, so the body never begins mid-`---`.
-					bodyRange: MarkdownRange.make({ offset: bodyStart, length: Math.max(0, boundary - bodyStart) }),
+					bodyRange: MarkdownEdit.Range.make({ offset: bodyStart, length: Math.max(0, boundary - bodyStart) }),
 					documentSource: this.source,
 				}),
 			);
@@ -654,14 +661,14 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * @remarks
 	 * `firstSection({ depth: 2 })` is "the newest entry" for a changelog whose
 	 * releases are H2s under an H1 title. Like the other navigation accessors
-	 * this recomputes {@link MarkdownDocument.sections}; a caller scanning one
+	 * this recomputes {@link MarkdownDocument.MarkdownDocument.sections}; a caller scanning one
 	 * document repeatedly should bind `document.sections` once instead.
 	 *
 	 * @param options - Depth restriction.
 	 * @returns The first matching section, or `Option.none()` when no section
 	 *   matches.
 	 */
-	firstSection(options?: SectionQueryOptions): Option.Option<DocumentSection> {
+	firstSection(options?: SectionQueryOptions): Option.Option<Section> {
 		const depth = options?.depth;
 		return Option.fromUndefinedOr(this.sections.find((section) => depth === undefined || section.depth === depth));
 	}
@@ -676,7 +683,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * sorts newer and therefore sits *earlier*) that silently publishes the
 	 * wrong release. A `RegExp` is tested against the same trimmed text, and its
 	 * `lastIndex` is reset first so a `/g/` pattern cannot skip sections. A
-	 * predicate receives the raw {@link DocumentSection.text} plus the section
+	 * predicate receives the raw {@link MarkdownDocument.Section.text} plus the section
 	 * itself and decides freely.
 	 *
 	 * @param match - A string, a RegExp, or a predicate.
@@ -684,9 +691,9 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * @returns The first matching section, or `Option.none()` when no section
 	 *   matches.
 	 */
-	sectionByHeading(match: SectionHeadingMatch, options?: SectionQueryOptions): Option.Option<DocumentSection> {
+	sectionByHeading(match: SectionHeadingMatch, options?: SectionQueryOptions): Option.Option<Section> {
 		const depth = options?.depth;
-		const matches: (section: DocumentSection) => boolean =
+		const matches: (section: Section) => boolean =
 			typeof match === "string"
 				? (section) => section.text.trim() === match
 				: match instanceof RegExp
@@ -709,14 +716,14 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * definition index.
 	 *
 	 * @remarks
-	 * See {@link DocumentLink} for the url semantics — the raw `url` string
+	 * See {@link MarkdownDocument.Link} for the url semantics — the raw `url` string
 	 * passes through unmodified, and an unresolvable foreign reference leaves
 	 * the field genuinely absent. Autolinks and GFM autolink literals are
-	 * {@link Link} nodes, so they appear with no special casing. Footnote
+	 * {@link MarkdownNode.Link} nodes, so they appear with no special casing. Footnote
 	 * references carry no URL and are not link entries.
 	 */
-	get links(): ReadonlyArray<DocumentLink> {
-		const entries: Array<DocumentLink> = [];
+	get links(): ReadonlyArray<Link> {
+		const entries: Array<Link> = [];
 		for (const child of this.root.children) {
 			walkTree(child, 1, (node) => {
 				switch (node.type) {
@@ -741,7 +748,7 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 
 	/**
 	 * Find the first node matching a selector, in document pre-order — the
-	 * same order {@link MarkdownVisitor} enters nodes, starting at the root
+	 * same order {@link MarkdownVisitor.walk} enters nodes, starting at the root
 	 * itself.
 	 *
 	 * @remarks
@@ -758,19 +765,19 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * @returns The first matching node in document order, or `Option.none()`
 	 *   when none matches.
 	 */
-	find<T extends MarkdownNodeType>(selector: T): Option.Option<MarkdownNodeOfType<T>>;
+	find<T extends Type>(selector: T): Option.Option<OfType<T>>;
 	find<T extends MarkdownNode>(selector: (node: MarkdownNode) => node is T): Option.Option<T>;
 	find(selector: (node: MarkdownNode) => boolean): Option.Option<MarkdownNode>;
-	find(selector: MarkdownNodeType | ((node: MarkdownNode) => boolean)): Option.Option<MarkdownNode> {
+	find(selector: Type | ((node: MarkdownNode) => boolean)): Option.Option<MarkdownNode> {
 		return Option.fromUndefinedOr(findInTree(this.root, 0, selectorPredicate(selector)));
 	}
 
 	/**
 	 * Find every node matching a selector, in document pre-order — the same
-	 * order {@link MarkdownVisitor} enters nodes, starting at the root itself.
+	 * order {@link MarkdownVisitor.walk} enters nodes, starting at the root itself.
 	 *
 	 * @remarks
-	 * Selector and narrowing semantics are `MarkdownDocument.find`'s; so is
+	 * Selector and narrowing semantics are `MarkdownDocument.MarkdownDocument.find`'s; so is
 	 * the guard posture — an over-deep hand-built or foreign tree is a
 	 * thrown defect. Nodes are the document's own, matched by identity, so
 	 * `findAll("heading")[1]` addresses the second heading for
@@ -779,10 +786,10 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 	 * @param selector - A node `type` tag or a predicate over nodes.
 	 * @returns Every matching node, in document order; empty when none match.
 	 */
-	findAll<T extends MarkdownNodeType>(selector: T): ReadonlyArray<MarkdownNodeOfType<T>>;
+	findAll<T extends Type>(selector: T): ReadonlyArray<OfType<T>>;
 	findAll<T extends MarkdownNode>(selector: (node: MarkdownNode) => node is T): ReadonlyArray<T>;
 	findAll(selector: (node: MarkdownNode) => boolean): ReadonlyArray<MarkdownNode>;
-	findAll(selector: MarkdownNodeType | ((node: MarkdownNode) => boolean)): ReadonlyArray<MarkdownNode> {
+	findAll(selector: Type | ((node: MarkdownNode) => boolean)): ReadonlyArray<MarkdownNode> {
 		const predicate = selectorPredicate(selector);
 		const matches: Array<MarkdownNode> = [];
 		walkTree(this.root, 0, (node) => {
@@ -792,119 +799,127 @@ export class MarkdownDocument extends Schema.Class<MarkdownDocument>("MarkdownDo
 		});
 		return matches;
 	}
-
-	/**
-	 * The GitHub-style anchor slug of one heading text, undeduplicated.
-	 *
-	 * @remarks
-	 * Lowercases, drops every character `github-slugger` drops, then turns each
-	 * space into one hyphen — no trimming, no collapsing — so `a & b` is
-	 * `a--b`. Only the plain space counts. Every other kind is dropped, so a
-	 * no-break space, a tab or a line ending joins the words on its two sides:
-	 * `a&nbsp;b` is `ab`. To match headings however they are spaced, normalize
-	 * the spaces in both texts before the call.
-	 *
-	 * Repeated calls with the same text give the same slug; use
-	 * {@link MarkdownDocument.headingSlugs} for the document's unique anchors.
-	 * Parity is with `github-slugger`, not with GitHub itself.
-	 *
-	 * @param text - The heading text, such as a {@link DocumentHeading}'s `text`.
-	 * @returns The slug.
-	 */
-	static slug(text: string): string {
-		return slugify(text);
-	}
-
-	/**
-	 * The plain text of inline content: the derivation behind
-	 * {@link DocumentHeading.text} and {@link DocumentSection.text}.
-	 *
-	 * @remarks
-	 * Concatenates text and inline-code values, uses image `alt` text where
-	 * present, renders a hard break as one space and contributes nothing for raw
-	 * HTML, footnote references or MDX expressions. `Mdast.toText` follows
-	 * `mdast-util-to-string` instead, which differs on breaks and raw HTML.
-	 *
-	 * @param nodes - Inline content, such as a heading's or a paragraph's `children`.
-	 * @returns The text.
-	 */
-	static plainText(nodes: ReadonlyArray<PhrasingContent>): string {
-		return phrasingText(nodes);
-	}
-
-	/**
-	 * Parse markdown into a {@link MarkdownDocument}, synchronously, as a
-	 * `Result`. The pure primitive; {@link MarkdownDocument.parse} is defined
-	 * in terms of it, so the two never diverge.
-	 *
-	 * @remarks
-	 * Carries no span: it is not an `Effect`. Effect callers should reach for
-	 * {@link MarkdownDocument.parse}, which carries the
-	 * `MarkdownDocument.parse` tracing span.
-	 *
-	 * By default a leading BOM is an ordinary character, so a mark-led
-	 * heading reads as a paragraph and offset 0 is not a frontmatter fence.
-	 * Pass `{ bom: "skip" }` for a source that may carry one (a file read
-	 * from disk): the parse steps over exactly one leading U+FEFF, reports it
-	 * as `bom: true`, and keeps every offset, position and range relative to
-	 * `text` as passed, so a caller never strips the mark and shifts offsets
-	 * back itself — and an edit computed against the document never covers
-	 * the mark.
-	 *
-	 * @example
-	 * ```ts
-	 * import { MarkdownDocument } from "@effected/markdown";
-	 * import { Result } from "effect";
-	 *
-	 * const result = MarkdownDocument.parseResult("\uFEFF---\ntitle: hi\n---\n# Body\n", {
-	 *   frontmatter: true,
-	 *   bom: "skip",
-	 * });
-	 * if (Result.isSuccess(result)) {
-	 *   console.log(result.success.bom); // => true
-	 *   console.log(result.success.root.children[1]?.position.start.offset); // => 19
-	 * }
-	 * ```
-	 *
-	 * @param text - The markdown source to parse.
-	 * @param options - Optional {@link MarkdownParseOptions}; the dialect
-	 *   defaults to `"gfm"`, `frontmatter` to `false` and `bom` to `"keep"`.
-	 * @returns A `Result` succeeding with the document, or failing with
-	 *   `MarkdownParseError`.
-	 */
-	static parseResult(
-		text: string,
-		options?: MarkdownParseOptions,
-	): Result.Result<MarkdownDocument, MarkdownParseError> {
-		return Result.map(parsePassResult(text, options), (pass) => {
-			const document = MarkdownDocument.make({
-				source: text,
-				root: pass.root,
-				diagnostics: pass.carriers.map((carrier) => MarkdownDiagnostic.fromRaw(pass.lineIndex, carrier)),
-				definitions: pass.refmap,
-				...(options?.bom === "skip" ? { bom: contentStart(text, true) === 1 } : {}),
-			});
-			// The parse already built an index over this exact source; hand it
-			// to the document rather than rescanning on first access.
-			lineIndexes.set(document, pass.lineIndex);
-			unresolvedFootnotes.set(document, pass.unresolvedFootnotes);
-			return document;
-		});
-	}
-
-	/**
-	 * Parse markdown into a {@link MarkdownDocument}. Defined in terms of
-	 * {@link MarkdownDocument.parseResult} — synchronous callers can use that
-	 * variant directly.
-	 *
-	 * @param text - The markdown source to parse.
-	 * @param options - Optional {@link MarkdownParseOptions}; the dialect
-	 *   defaults to `"gfm"`.
-	 * @returns An `Effect` that succeeds with the document, or fails with
-	 *   `MarkdownParseError`.
-	 */
-	static readonly parse = Effect.fn("effected.markdown.MarkdownDocument.parse")(
-		(text: string, options?: MarkdownParseOptions) => Effect.fromResult(MarkdownDocument.parseResult(text, options)),
-		SpanSeal.seal,
-	);
 }
+
+/**
+ * The GitHub-style anchor slug of one heading text, undeduplicated.
+ *
+ * @remarks
+ * Lowercases, drops every character `github-slugger` drops, then turns each
+ * space into one hyphen — no trimming, no collapsing — so `a & b` is
+ * `a--b`. Only the plain space counts. Every other kind is dropped, so a
+ * no-break space, a tab or a line ending joins the words on its two sides:
+ * `a&nbsp;b` is `ab`. To match headings however they are spaced, normalize
+ * the spaces in both texts before the call.
+ *
+ * Repeated calls with the same text give the same slug; use
+ * {@link MarkdownDocument.MarkdownDocument.headingSlugs} for the document's unique anchors.
+ * Parity is with `github-slugger`, not with GitHub itself.
+ *
+ * @param text - The heading text, such as a {@link MarkdownDocument.Heading}'s `text`.
+ * @returns The slug.
+ *
+ * @public
+ */
+export function slug(text: string): string {
+	return slugify(text);
+}
+
+/**
+ * The plain text of inline content: the derivation behind
+ * {@link MarkdownDocument.Heading.text} and {@link MarkdownDocument.Section.text}.
+ *
+ * @remarks
+ * Concatenates text and inline-code values, uses image `alt` text where
+ * present, renders a hard break as one space and contributes nothing for raw
+ * HTML, footnote references or MDX expressions. `Mdast.toText` follows
+ * `mdast-util-to-string` instead, which differs on breaks and raw HTML.
+ *
+ * @param nodes - Inline content, such as a heading's or a paragraph's `children`.
+ * @returns The text.
+ *
+ * @public
+ */
+export function plainText(nodes: ReadonlyArray<PhrasingContent>): string {
+	return phrasingText(nodes);
+}
+
+/**
+ * Parse markdown into a {@link MarkdownDocument.MarkdownDocument}, synchronously, as a
+ * `Result`. The pure primitive; {@link MarkdownDocument.parse} is defined
+ * in terms of it, so the two never diverge.
+ *
+ * @remarks
+ * Carries no span: it is not an `Effect`. Effect callers should reach for
+ * {@link MarkdownDocument.parse}, which carries the
+ * `MarkdownDocument.parse` tracing span.
+ *
+ * By default a leading BOM is an ordinary character, so a mark-led
+ * heading reads as a paragraph and offset 0 is not a frontmatter fence.
+ * Pass `{ bom: "skip" }` for a source that may carry one (a file read
+ * from disk): the parse steps over exactly one leading U+FEFF, reports it
+ * as `bom: true`, and keeps every offset, position and range relative to
+ * `text` as passed, so a caller never strips the mark and shifts offsets
+ * back itself — and an edit computed against the document never covers
+ * the mark.
+ *
+ * @example
+ * ```ts
+ * import { MarkdownDocument } from "@effected/markdown";
+ * import { Result } from "effect";
+ *
+ * const result = MarkdownDocument.parseResult("\uFEFF---\ntitle: hi\n---\n# Body\n", {
+ *   frontmatter: true,
+ *   bom: "skip",
+ * });
+ * if (Result.isSuccess(result)) {
+ *   console.log(result.success.bom); // => true
+ *   console.log(result.success.root.children[1]?.position.start.offset); // => 19
+ * }
+ * ```
+ *
+ * @param text - The markdown source to parse.
+ * @param options - Optional {@link Markdown.ParseOptions}; the dialect
+ *   defaults to `"gfm"`, `frontmatter` to `false` and `bom` to `"keep"`.
+ * @returns A `Result` succeeding with the document, or failing with
+ *   `MarkdownParseError`.
+ *
+ * @public
+ */
+export function parseResult(
+	text: string,
+	options?: Markdown.ParseOptions,
+): Result.Result<MarkdownDocument, Markdown.MarkdownParseError> {
+	return Result.map(parsePassResult(text, options), (pass) => {
+		const document = MarkdownDocument.make({
+			source: text,
+			root: pass.root,
+			diagnostics: pass.carriers.map((carrier) => MarkdownDiagnostic.fromRaw(pass.lineIndex, carrier)),
+			definitions: pass.refmap,
+			...(options?.bom === "skip" ? { bom: contentStart(text, true) === 1 } : {}),
+		});
+		// The parse already built an index over this exact source; hand it
+		// to the document rather than rescanning on first access.
+		lineIndexes.set(document, pass.lineIndex);
+		unresolvedFootnotes.set(document, pass.unresolvedFootnotes);
+		return document;
+	});
+}
+
+/**
+ * Parse markdown into a {@link MarkdownDocument.MarkdownDocument}. Defined in terms of
+ * {@link MarkdownDocument.parseResult} — synchronous callers can use that
+ * variant directly.
+ *
+ * @param text - The markdown source to parse.
+ * @param options - Optional {@link Markdown.ParseOptions}; the dialect
+ *   defaults to `"gfm"`.
+ * @returns An `Effect` that succeeds with the document, or fails with
+ *   `MarkdownParseError`.
+ *
+ * @public
+ */
+export const parse = Effect.fn("effected.markdown.MarkdownDocument.parse")(
+	(text: string, options?: Markdown.ParseOptions) => Effect.fromResult(parseResult(text, options)),
+	SpanSeal.seal,
+);

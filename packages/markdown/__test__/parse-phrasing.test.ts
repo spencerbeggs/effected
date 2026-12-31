@@ -4,8 +4,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
-import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
-import type { PhrasingContent } from "../src/MarkdownNode.js";
+import * as Markdown from "../src/Markdown.js";
+import type * as MarkdownNode from "../src/MarkdownNode.js";
 
 const phrasing = (text: string, options?: Parameters<typeof Markdown.parsePhrasingResult>[1]) => {
 	const result = Markdown.parsePhrasingResult(text, options);
@@ -14,7 +14,7 @@ const phrasing = (text: string, options?: Parameters<typeof Markdown.parsePhrasi
 };
 
 /** The paragraph-splice the consumer hand-rolls today, as the oracle. */
-const splicedFromFullParse = (text: string): ReadonlyArray<PhrasingContent> => {
+const splicedFromFullParse = (text: string): ReadonlyArray<MarkdownNode.PhrasingContent> => {
 	const parsed = Markdown.parseResult(text);
 	assert.isTrue(Result.isSuccess(parsed));
 	if (!Result.isSuccess(parsed)) {
@@ -83,7 +83,7 @@ describe("Markdown.parsePhrasingResult", () => {
 	it("honors the dialect option", () => {
 		const gfm = phrasing("~~x~~");
 		assert.strictEqual(gfm[0]?.type, "delete");
-		const commonmark = phrasing("~~x~~", MarkdownParseOptions.make({ dialect: "commonmark" }));
+		const commonmark = phrasing("~~x~~", Markdown.ParseOptions.make({ dialect: "commonmark" }));
 		assert.strictEqual(commonmark[0]?.type, "text");
 	});
 

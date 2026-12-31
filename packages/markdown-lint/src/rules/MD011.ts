@@ -5,7 +5,7 @@
 // (it treats a token's exclusive end as inclusive, so a span that ends right
 // before the match counts).
 
-import type { MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { atxLineRuleSkippedLines } from "../internal/headings.js";
 import { firstContentLine } from "../internal/lines.js";
@@ -33,7 +33,7 @@ export const MD011: Lint.LintRule = LintRule.make({
 		const ignored = atxLineRuleSkippedLines(context);
 		// Code spans and inline math, as `[start, end]` with markdownlint's inclusive reading of the end.
 		const spans = [
-			...(context.document.findAll("inlineCode") as ReadonlyArray<MarkdownNode>).map((node) => ({
+			...(context.document.findAll("inlineCode") as ReadonlyArray<MarkdownNode.MarkdownNode>).map((node) => ({
 				start: node.position.start.offset,
 				end: node.position.end.offset,
 			})),

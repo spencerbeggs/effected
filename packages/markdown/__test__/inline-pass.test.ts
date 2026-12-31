@@ -4,10 +4,10 @@ import { GuardExceeded } from "../src/internal/carriers.js";
 import { decodeEntity } from "../src/internal/entities.js";
 import { ENTITY_MAP } from "../src/internal/entityMap.js";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
-import type { PhrasingContent } from "../src/MarkdownNode.js";
+import type * as MarkdownNode from "../src/MarkdownNode.js";
 
 /** The phrasing children of a source that parses to a single paragraph. */
-const inlinesOf = (source: string): ReadonlyArray<PhrasingContent> => {
+const inlinesOf = (source: string): ReadonlyArray<MarkdownNode.PhrasingContent> => {
 	const [first] = parseBlocks(source).root.children;
 	return first?.type === "paragraph" || first?.type === "heading" ? first.children : [];
 };
@@ -16,7 +16,7 @@ const inlinesOf = (source: string): ReadonlyArray<PhrasingContent> => {
 const shapeOf = (source: string): ReadonlyArray<string> => inlinesOf(source).map((node) => node.type);
 
 /** The single phrasing child of a source, when there is exactly one. */
-const onlyInline = (source: string): PhrasingContent | undefined => {
+const onlyInline = (source: string): MarkdownNode.PhrasingContent | undefined => {
 	const children = inlinesOf(source);
 	return children.length === 1 ? children[0] : undefined;
 };
@@ -303,7 +303,7 @@ describe("inline pass", () => {
 
 describe("the delimiter stack", () => {
 	/** A compact shape rendering, for asserting nesting without HTML. */
-	const treeOf = (nodes: ReadonlyArray<PhrasingContent>): string =>
+	const treeOf = (nodes: ReadonlyArray<MarkdownNode.PhrasingContent>): string =>
 		nodes
 			.map((node) => {
 				switch (node.type) {

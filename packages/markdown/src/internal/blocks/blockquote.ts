@@ -6,9 +6,9 @@
 // optional following space or tab, which is where a partially consumed tab
 // first becomes reachable (`addLine` pads the remainder back out).
 
-import { Blockquote } from "../../MarkdownNode.js";
 import type { BlockConstruct, BlockStart } from "../blockTypes.js";
 import { flowChildren } from "../blockTypes.js";
+import { Blockquote } from "../node.js";
 import { isSpaceOrTab, peekCode } from "../preprocess.js";
 
 const C_GREATERTHAN = 0x3e;

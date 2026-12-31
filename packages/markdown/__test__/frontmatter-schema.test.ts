@@ -1,22 +1,22 @@
 // Unit coverage for the frontmatter schema composition seam (P3 Task 3):
-// `MarkdownFrontmatter.schema` and the `MarkdownDocument` frontmatter
+// `MarkdownFrontmatter.decodeWith` and the `MarkdownDocument` frontmatter
 // accessor. The round-trip property is in `frontmatter-schema.property.test.ts`.
 //
 // Naming note: the design doc's indicative spelling was `Frontmatter.schema`,
 // but `Frontmatter` names the mdast-shaped capture node class (the Task 1
 // co-location ruling), so the seam facade follows the package's
-// Markdown-prefix convention instead — `MarkdownFrontmatter.schema`.
+// Markdown-prefix convention instead — `MarkdownFrontmatter.decodeWith`.
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
-import { FrontmatterMissingError, FrontmatterValidationError, MarkdownFrontmatter } from "../src/Frontmatter.js";
-import { JsonFrontmatter } from "../src/JsonFrontmatter.js";
-import { MarkdownParseOptions } from "../src/Markdown.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import { TomlFrontmatter } from "../src/TomlFrontmatter.js";
-import { YamlFrontmatter } from "../src/YamlFrontmatter.js";
+import * as JsonFrontmatter from "../src/JsonFrontmatter.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownFrontmatter from "../src/MarkdownFrontmatter.js";
+import * as TomlFrontmatter from "../src/TomlFrontmatter.js";
+import * as YamlFrontmatter from "../src/YamlFrontmatter.js";
 
-const withFrontmatter = MarkdownParseOptions.make({ frontmatter: true });
+const withFrontmatter = Markdown.ParseOptions.make({ frontmatter: true });
 
 const Meta = Schema.Struct({
 	title: Schema.String,
@@ -25,11 +25,11 @@ const Meta = Schema.Struct({
 
 const parseDoc = (source: string) => MarkdownDocument.parse(source, withFrontmatter);
 
-describe("MarkdownFrontmatter.schema", () => {
+describe("MarkdownFrontmatter.decodeWith", () => {
 	it.effect("decodes yaml frontmatter to typed data end to end", () =>
 		Effect.gen(function* () {
 			const document = yield* parseDoc("---\ntitle: Hello\ncount: 2\n---\n\n# Body\n");
-			const data = yield* MarkdownFrontmatter.schema(Meta, YamlFrontmatter)(document);
+			const data = yield* MarkdownFrontmatter.decodeWith(Meta, YamlFrontmatter.YamlFrontmatter)(document);
 			assert.deepStrictEqual(data, { title: "Hello", count: 2 });
 		}),
 	);
@@ -37,7 +37,7 @@ describe("MarkdownFrontmatter.schema", () => {
 	it.effect("decodes toml frontmatter to typed data end to end", () =>
 		Effect.gen(function* () {
 			const document = yield* parseDoc('+++\ntitle = "Hello"\ncount = 2\n+++\n\n# Body\n');
-			const data = yield* MarkdownFrontmatter.schema(Meta, TomlFrontmatter)(document);
+			const data = yield* MarkdownFrontmatter.decodeWith(Meta, TomlFrontmatter.TomlFrontmatter)(document);
 			assert.deepStrictEqual(data, { title: "Hello", count: 2 });
 		}),
 	);
@@ -45,7 +45,7 @@ describe("MarkdownFrontmatter.schema", () => {
 	it.effect("decodes json frontmatter to typed data end to end", () =>
 		Effect.gen(function* () {
 			const document = yield* parseDoc('---json\n{ "title": "Hello", "count": 2 }\n---\n\n# Body\n');
-			const data = yield* MarkdownFrontmatter.schema(Meta, JsonFrontmatter)(document);
+			const data = yield* MarkdownFrontmatter.decodeWith(Meta, JsonFrontmatter.JsonFrontmatter)(document);
 			assert.deepStrictEqual(data, { title: "Hello", count: 2 });
 		}),
 	);
@@ -53,9 +53,9 @@ describe("MarkdownFrontmatter.schema", () => {
 	it.effect("fails typed with FrontmatterMissingError reason absent when the source has no block", () =>
 		Effect.gen(function* () {
 			const document = yield* parseDoc("# Just a heading\n");
-			const error = yield* Effect.flip(MarkdownFrontmatter.schema(Meta, YamlFrontmatter)(document));
+			const error = yield* Effect.flip(MarkdownFrontmatter.decodeWith(Meta, YamlFrontmatter.YamlFrontmatter)(document));
 			assert.strictEqual(error._tag, "FrontmatterMissingError");
-			assert.instanceOf(error, FrontmatterMissingError);
+			assert.instanceOf(error, MarkdownFrontmatter.FrontmatterMissingError);
 			// Capture was ON here — the source genuinely carries no block.
 			assert.strictEqual(error.reason, "absent");
 		}),
@@ -64,9 +64,9 @@ describe("MarkdownFrontmatter.schema", () => {
 	it.effect("a fenced document parsed with capture off reports missing with reason captureDisabled", () =>
 		Effect.gen(function* () {
 			const document = yield* MarkdownDocument.parse("---\ntitle: Hello\n---\n");
-			const error = yield* Effect.flip(MarkdownFrontmatter.schema(Meta, YamlFrontmatter)(document));
+			const error = yield* Effect.flip(MarkdownFrontmatter.decodeWith(Meta, YamlFrontmatter.YamlFrontmatter)(document));
 			assert.strictEqual(error._tag, "FrontmatterMissingError");
-			assert.instanceOf(error, FrontmatterMissingError);
+			assert.instanceOf(error, MarkdownFrontmatter.FrontmatterMissingError);
 			// The distinction this reason exists for: the source visibly opens
 			// with a frontmatter block, but the parse ran with the toggle off.
 			assert.strictEqual(error.reason, "captureDisabled");
@@ -82,10 +82,12 @@ describe("MarkdownFrontmatter.schema", () => {
 			for (const frontmatter of [false, true]) {
 				const document = yield* MarkdownDocument.parse(
 					"---\ntitle: Hello\n\n# Body\n",
-					MarkdownParseOptions.make({ frontmatter }),
+					Markdown.ParseOptions.make({ frontmatter }),
 				);
-				const error = yield* Effect.flip(MarkdownFrontmatter.schema(Meta, YamlFrontmatter)(document));
-				assert.instanceOf(error, FrontmatterMissingError);
+				const error = yield* Effect.flip(
+					MarkdownFrontmatter.decodeWith(Meta, YamlFrontmatter.YamlFrontmatter)(document),
+				);
+				assert.instanceOf(error, MarkdownFrontmatter.FrontmatterMissingError);
 				assert.strictEqual(error.reason, "unclosed");
 				assert.strictEqual(error.message, "the source opens with a frontmatter fence that is never closed");
 			}
@@ -95,7 +97,7 @@ describe("MarkdownFrontmatter.schema", () => {
 	it.effect("propagates the codec's format mismatch error", () =>
 		Effect.gen(function* () {
 			const document = yield* parseDoc('+++\ntitle = "Hello"\ncount = 2\n+++\n');
-			const error = yield* Effect.flip(MarkdownFrontmatter.schema(Meta, YamlFrontmatter)(document));
+			const error = yield* Effect.flip(MarkdownFrontmatter.decodeWith(Meta, YamlFrontmatter.YamlFrontmatter)(document));
 			assert.strictEqual(error._tag, "FrontmatterFormatMismatchError");
 		}),
 	);
@@ -103,7 +105,7 @@ describe("MarkdownFrontmatter.schema", () => {
 	it.effect("propagates the codec's decode error for unparseable content", () =>
 		Effect.gen(function* () {
 			const document = yield* parseDoc("---\n: [\n---\n");
-			const error = yield* Effect.flip(MarkdownFrontmatter.schema(Meta, YamlFrontmatter)(document));
+			const error = yield* Effect.flip(MarkdownFrontmatter.decodeWith(Meta, YamlFrontmatter.YamlFrontmatter)(document));
 			assert.strictEqual(error._tag, "FrontmatterDecodeError");
 		}),
 	);
@@ -111,9 +113,9 @@ describe("MarkdownFrontmatter.schema", () => {
 	it.effect("fails typed with FrontmatterValidationError carrying the structured issue", () =>
 		Effect.gen(function* () {
 			const document = yield* parseDoc("---\ntitle: 42\ncount: 2\n---\n");
-			const error = yield* Effect.flip(MarkdownFrontmatter.schema(Meta, YamlFrontmatter)(document));
+			const error = yield* Effect.flip(MarkdownFrontmatter.decodeWith(Meta, YamlFrontmatter.YamlFrontmatter)(document));
 			assert.strictEqual(error._tag, "FrontmatterValidationError");
-			assert.instanceOf(error, FrontmatterValidationError);
+			assert.instanceOf(error, MarkdownFrontmatter.FrontmatterValidationError);
 			// The issue is the structured v4 issue tree, never a string.
 			assert.isObject(error.issue);
 			assert.isString((error.issue as { readonly _tag: string })._tag);

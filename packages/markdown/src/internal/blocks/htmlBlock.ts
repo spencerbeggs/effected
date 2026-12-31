@@ -10,9 +10,9 @@
 // The tag grammar lives in `htmlTags.ts`, shared with the inline pass, which
 // matches the full `HTMLTAG` union this file's type 7 is a subset of.
 
-import { Html } from "../../MarkdownNode.js";
 import type { BlockConstruct, BlockNode, BlockStart } from "../blockTypes.js";
 import { CLOSETAG, OPENTAG } from "../htmlTags.js";
+import { Html } from "../node.js";
 import { peekCode } from "../preprocess.js";
 
 const C_LESSTHAN = 0x3c;

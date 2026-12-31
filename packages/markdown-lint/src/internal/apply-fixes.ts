@@ -4,7 +4,7 @@
 // markdownlint's order by each finding's `fixInfo` and applying the chosen
 // edits to the text.
 
-import type { MarkdownEdit } from "@effected/markdown";
+import type * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as LineEnding from "@effected/source/LineEnding";
 import * as Option from "effect/Option";
@@ -51,7 +51,7 @@ const countCrlf = (text: string): number => {
  * Whether `edit` stays inside `source`. A custom rule computes its own edits, and one that reaches outside the text is
  * never applied. @internal
  */
-export const liesInside = ({ offset, length }: MarkdownEdit, source: string): boolean =>
+export const liesInside = ({ offset, length }: MarkdownEdit.MarkdownEdit, source: string): boolean =>
 	Number.isInteger(offset) &&
 	Number.isInteger(length) &&
 	offset >= 0 &&

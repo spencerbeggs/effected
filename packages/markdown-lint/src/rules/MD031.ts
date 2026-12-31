@@ -5,7 +5,7 @@
 // dropped, as micromark reads those lines as math. The blank-line checks and
 // the fix's blockquote prefix are read from the raw content lines.
 
-import type { Code } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import * as LineEnding from "@effected/source/LineEnding";
 import { fencedEndLine } from "../internal/code-blocks.js";
@@ -61,7 +61,7 @@ export const MD031: Lint.LintRule = LintRule.make({
 			);
 		};
 		for (const { node, ancestors } of flowNodesWithAncestors(context, new Set(["code"]))) {
-			const code = node as Code;
+			const code = node as MarkdownNode.Code;
 			// Strict: a list or fence starting on a math opener line holds the opener (see `inMathBlock`).
 			if (code.fenceChar === undefined || inMathBlock(math, code.position.start.line)) continue;
 			if (!includeListItems && ancestors.some((ancestor) => ancestor.type === "list")) continue;

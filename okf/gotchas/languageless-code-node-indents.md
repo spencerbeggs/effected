@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: d5148fbe654dfaf3
+    body: f13eed320bb55af0
 ---
 
 # A language-less Code node stringifies as an indented block, not a fenced one
@@ -46,7 +46,7 @@ specifically because "a code block" is colloquially the fenced kind.
 ## The check
 
 Set `fenceChar` (or `lang`) explicitly on any `Code` node that must
-serialize as fenced, or pass `MarkdownFormattingOptions.codeBlockStyle:
+serialize as fenced, or pass `MarkdownFormat.FormatOptions.codeBlockStyle:
 "fenced"` to `Markdown.stringify` to force every code block — including
 language-less ones — through the fenced spelling.[^markdown-format] Note
 the one exception this override cannot reach: a language-less block
@@ -54,8 +54,8 @@ directly after a list item is absorbed as list content if indented, so
 the serializer forces a fence there regardless of the requested style,
 independent of the general default.
 
-[^markdown-format]: `packages/markdown/src/MarkdownFormat.ts:426-436` —
+[^markdown-format]: `packages/markdown/src/MarkdownFormat.ts:466-476` —
     `isLanguagelessCode` and the surrounding comment on the fenced-versus-
-    indented decision; `packages/markdown/src/MarkdownNode.ts:486-497`
+    indented decision; `packages/markdown/src/internal/node.ts:540-557`
     documents `lang`/`fenceChar`'s presence-as-signal on the `Code` node
     itself.

@@ -3,7 +3,7 @@
 // posture on decoded foreign trees.
 //
 // Sibling contract: the event union is a Data.TaggedEnum with a taggedEnum
-// constructor const (yaml/toml precedent) and the statics class exposes a
+// constructor const (yaml/toml precedent) and the module exports a
 // single visit. Deviation, recorded: yaml and toml visit TEXT (their event
 // source is the parse itself), while this visitor walks an already-parsed
 // tree — that is what lets it stay infallible at the type level. The guard
@@ -14,10 +14,10 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Result, Stream } from "effect";
-import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
-import { Blockquote, Paragraph, Point, Position, Root, Text } from "../src/MarkdownNode.js";
-import { MarkdownVisitor, MarkdownVisitorEvent } from "../src/MarkdownVisitor.js";
-import { Mdast, MdastDecodeError } from "../src/Mdast.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as MarkdownVisitor from "../src/MarkdownVisitor.js";
+import * as Mdast from "../src/Mdast.js";
 import { loadSpecExamples } from "./e2e/support/corpus.js";
 import { assertMatchesOracle } from "./walkOracle.js";
 
@@ -27,7 +27,7 @@ const parse = (text: string, options?: Parameters<typeof Markdown.parseResult>[1
 	return Result.getOrThrow(result);
 };
 
-const collect = (root: Root) => Stream.runCollect(MarkdownVisitor.visit(root));
+const collect = (root: MarkdownNode.Root) => Stream.runCollect(MarkdownVisitor.visit(root));
 
 /** A plain-mdast tree of `depth` nested blockquotes around one paragraph. */
 const deepForeignTree = (depth: number): unknown => {
@@ -38,9 +38,9 @@ const deepForeignTree = (depth: number): unknown => {
 	return { type: "root", children: [node] };
 };
 
-const syntheticPosition = Position.make({
-	start: Point.make({ line: 1, column: 1, offset: 0 }),
-	end: Point.make({ line: 1, column: 1, offset: 0 }),
+const syntheticPosition = MarkdownNode.Position.make({
+	start: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
+	end: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
 });
 
 describe("MarkdownVisitor", () => {
@@ -94,7 +94,7 @@ describe("MarkdownVisitor", () => {
 				"[^f]: note",
 				"",
 			].join("\n");
-			const root = parse(source, MarkdownParseOptions.make({ dialect: "gfm", frontmatter: true }));
+			const root = parse(source, Markdown.ParseOptions.make({ dialect: "gfm", frontmatter: true }));
 			const events = yield* collect(root);
 
 			// Balanced: every Enter has a matching LIFO Exit, and no Error events.
@@ -170,7 +170,7 @@ describe("MarkdownVisitor", () => {
 		const result = Mdast.fromMdastResult(deepForeignTree(300));
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isFailure(result)) {
-			assert.instanceOf(result.failure, MdastDecodeError);
+			assert.instanceOf(result.failure, Mdast.MdastDecodeError);
 		}
 	});
 
@@ -181,14 +181,14 @@ describe("MarkdownVisitor", () => {
 			// Paragraph.children is PhrasingContent, so Paragraph cannot wrap
 			// Paragraph. Use Blockquote (a Block that wraps Block content) around
 			// an innermost Paragraph(Text).
-			let node: Blockquote | Paragraph = Paragraph.make({
-				children: [Text.make({ value: "x", position: syntheticPosition })],
+			let node: MarkdownNode.Blockquote | MarkdownNode.Paragraph = MarkdownNode.Paragraph.make({
+				children: [MarkdownNode.Text.make({ value: "x", position: syntheticPosition })],
 				position: syntheticPosition,
 			});
 			for (let i = 0; i < 300; i++) {
-				node = Blockquote.make({ children: [node], position: syntheticPosition });
+				node = MarkdownNode.Blockquote.make({ children: [node], position: syntheticPosition });
 			}
-			const tree = Root.make({ children: [node], position: syntheticPosition });
+			const tree = MarkdownNode.Root.make({ children: [node], position: syntheticPosition });
 
 			const events = yield* collect(tree);
 			const last = events[events.length - 1];
@@ -203,19 +203,19 @@ describe("MarkdownVisitor", () => {
 	);
 
 	it("constructs events via the taggedEnum constructors", () => {
-		const node = Text.make({ value: "x", position: syntheticPosition });
-		const event = MarkdownVisitorEvent.Enter({ node, path: [0], depth: 1 });
+		const node = MarkdownNode.Text.make({ value: "x", position: syntheticPosition });
+		const event = MarkdownVisitor.Event.Enter({ node, path: [0], depth: 1 });
 		assert.strictEqual(event._tag, "Enter");
-		assert.isTrue(MarkdownVisitorEvent.$is("Enter")(event));
+		assert.isTrue(MarkdownVisitor.Event.$is("Enter")(event));
 	});
 
 	it.effect("enter and exit fire for a leaf back to back", () =>
 		Effect.gen(function* () {
-			const paragraph = Paragraph.make({
-				children: [Text.make({ value: "x", position: syntheticPosition })],
+			const paragraph = MarkdownNode.Paragraph.make({
+				children: [MarkdownNode.Text.make({ value: "x", position: syntheticPosition })],
 				position: syntheticPosition,
 			});
-			const root = Root.make({ children: [paragraph], position: syntheticPosition });
+			const root = MarkdownNode.Root.make({ children: [paragraph], position: syntheticPosition });
 			const events = yield* collect(root);
 			const tags = events.map((event) => event._tag);
 			assert.deepStrictEqual(tags, ["Enter", "Enter", "Enter", "Exit", "Exit", "Exit"]);
@@ -224,14 +224,14 @@ describe("MarkdownVisitor", () => {
 
 	it.effect("blockquote nesting inside the cap via make-constructed classes walks clean", () =>
 		Effect.gen(function* () {
-			let node: Blockquote | Paragraph = Paragraph.make({
-				children: [Text.make({ value: "x", position: syntheticPosition })],
+			let node: MarkdownNode.Blockquote | MarkdownNode.Paragraph = MarkdownNode.Paragraph.make({
+				children: [MarkdownNode.Text.make({ value: "x", position: syntheticPosition })],
 				position: syntheticPosition,
 			});
 			for (let i = 0; i < 10; i++) {
-				node = Blockquote.make({ children: [node], position: syntheticPosition });
+				node = MarkdownNode.Blockquote.make({ children: [node], position: syntheticPosition });
 			}
-			const root = Root.make({ children: [node], position: syntheticPosition });
+			const root = MarkdownNode.Root.make({ children: [node], position: syntheticPosition });
 			const events = yield* collect(root);
 			assert.strictEqual(events.length, 2 * (1 + 10 + 1 + 1));
 			assert.isFalse(events.some((event) => event._tag === "Error"));
@@ -244,7 +244,7 @@ describe("MarkdownVisitor", () => {
 // against `visit`, which is defined from `walk` and so cannot disagree with it),
 // produced lazily, and a fresh walk per iteration.
 describe("MarkdownVisitor.walk", () => {
-	const shapeOf = (event: MarkdownVisitorEvent): string =>
+	const shapeOf = (event: MarkdownVisitor.Event): string =>
 		event._tag === "Error" ? "Error" : `${event._tag}:${event.node.type}@${event.depth}[${event.path.join(".")}]`;
 
 	it("matches an independent recursive pre-order over the whole CommonMark corpus", () => {
@@ -266,8 +266,8 @@ describe("MarkdownVisitor.walk", () => {
 	);
 
 	it("is lazy: breaking out never touches the rest of the tree", () => {
-		const first = Paragraph.make({ children: [Text.make({ value: "a" })] });
-		const second = Paragraph.make({ children: [Text.make({ value: "b" })] });
+		const first = MarkdownNode.Paragraph.make({ children: [MarkdownNode.Text.make({ value: "a" })] });
+		const second = MarkdownNode.Paragraph.make({ children: [MarkdownNode.Text.make({ value: "b" })] });
 		// A tripwire: any read of the second paragraph's children throws. An
 		// eager walk materializes every event before handing out the first, so
 		// it trips the wire even though the loop below stops long before.
@@ -276,7 +276,7 @@ describe("MarkdownVisitor.walk", () => {
 				throw new Error("the walk read past the point the consumer stopped at");
 			},
 		});
-		const root = Root.make({ children: [first, second] });
+		const root = MarkdownNode.Root.make({ children: [first, second] });
 		const seen: Array<string> = [];
 		for (const event of MarkdownVisitor.walk(root)) {
 			seen.push(shapeOf(event));
@@ -308,14 +308,14 @@ describe("MarkdownVisitor.walk", () => {
 	});
 
 	it("ends an over-deep hand-built tree with exactly one terminal Error event", () => {
-		let node: Blockquote | Paragraph = Paragraph.make({
-			children: [Text.make({ value: "x", position: syntheticPosition })],
+		let node: MarkdownNode.Blockquote | MarkdownNode.Paragraph = MarkdownNode.Paragraph.make({
+			children: [MarkdownNode.Text.make({ value: "x", position: syntheticPosition })],
 			position: syntheticPosition,
 		});
 		for (let i = 0; i < 300; i++) {
-			node = Blockquote.make({ children: [node], position: syntheticPosition });
+			node = MarkdownNode.Blockquote.make({ children: [node], position: syntheticPosition });
 		}
-		const tree = Root.make({ children: [node], position: syntheticPosition });
+		const tree = MarkdownNode.Root.make({ children: [node], position: syntheticPosition });
 		const events = [...MarkdownVisitor.walk(tree)];
 		const errors = events.filter((event) => event._tag === "Error");
 		assert.strictEqual(errors.length, 1);

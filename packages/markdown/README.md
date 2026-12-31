@@ -41,9 +41,9 @@ npm install @effected/markdown effect
 pnpm add @effected/markdown effect
 ```
 
-Requires Node.js >=24.11.0. `effect` v4 is a peer dependency; the package's runtime dependencies are the dependency-free `@effected/source`, whose `LineIndex` it re-exports, and `@effected/telemetry`, which itself depends only on `effect`.
+Requires Node.js >=24.11.0. `effect` v4 is a peer dependency; the package's runtime dependencies are the dependency-free `@effected/source`, whose `LineIndex` positions every node and diagnostic, and `@effected/telemetry`, which itself depends only on `effect`.
 
-`@effected/yaml`, `@effected/toml` and `@effected/jsonc` are **optional** peers, required only by the frontmatter codec entry point you import (`@effected/markdown/yaml`, `/toml` or `/json`); the root entry never loads one. A consumer decoding yaml frontmatter installs `@effected/yaml` and nothing else; a consumer who never touches frontmatter installs none of them.
+`@effected/yaml`, `@effected/toml` and `@effected/jsonc` are **optional** peers, required only by the frontmatter codec module you import (`@effected/markdown/YamlFrontmatter`, `/TomlFrontmatter` or `/JsonFrontmatter`); the root never loads one. A consumer decoding yaml frontmatter installs `@effected/yaml` and nothing else; a consumer who never touches frontmatter installs none of them.
 
 ```bash
 npm install @effected/yaml
@@ -75,7 +75,7 @@ Effect.runPromise(program).then(console.log);
 // [ "# Release notes", "## Fixed" ]
 ```
 
-The dialect defaults to `gfm`, so the strikethrough above parses as a `delete` node with no configuration. Pass `MarkdownParseOptions.make({ dialect: "commonmark" })` for strict CommonMark.
+The dialect defaults to `gfm`, so the strikethrough above parses as a `delete` node with no configuration. Pass `Markdown.ParseOptions.make({ dialect: "commonmark" })` for strict CommonMark.
 
 Every parse has a synchronous twin — `MarkdownDocument.parseResult` and `Markdown.parseResult` return a `Result` — so a build script, a Vite plugin or a language-server tick can call in without an Effect runtime.
 
@@ -109,7 +109,7 @@ Effect.runPromise(program).then(console.log);
 `MarkdownFormat.format` handles the other half: conservative marker normalization, never content rewriting. It converts heading style, bullet character, emphasis marker, fence character, thematic-break character and code-block style, and skips any conversion that would not be safe rather than attempting it cleverly:
 
 ```ts
-import { MarkdownFormat, MarkdownFormattingOptions } from "@effected/markdown";
+import { MarkdownFormat } from "@effected/markdown";
 
 const source = `Setext heading
 ==============
@@ -118,7 +118,7 @@ const source = `Setext heading
 * two
 `;
 
-const options = MarkdownFormattingOptions.make({ headingStyle: "atx", bulletChar: "-" });
+const options = MarkdownFormat.FormatOptions.make({ headingStyle: "atx", bulletChar: "-" });
 
 console.log(MarkdownFormat.formatToString(source, undefined, options));
 // # Setext heading
@@ -140,11 +140,11 @@ console.log(MarkdownFormat.format(source, undefined, options));
 
 ## Frontmatter
 
-Frontmatter capture is opt-in, because enabling it changes how a document opening with `---` parses: CommonMark reads `---\ntitle: x\n---` as a thematic break and a setext heading, and that spec-conformant reading holds unless you ask for something else. Turn it on and compose your schema with a codec for typed gray-matter parity. Each codec ships from its own entry point and needs its format package installed beside this one (`npm install @effected/yaml` for the example):
+Frontmatter capture is opt-in, because enabling it changes how a document opening with `---` parses: CommonMark reads `---\ntitle: x\n---` as a thematic break and a setext heading, and that spec-conformant reading holds unless you ask for something else. Turn it on and compose your schema with a codec for typed gray-matter parity. Each codec is a module of its own, imported by its subpath, and needs its format package installed beside this one (`npm install @effected/yaml` for the example):
 
 ```ts
-import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions } from "@effected/markdown";
-import { YamlFrontmatter } from "@effected/markdown/yaml";
+import { Markdown, MarkdownDocument, MarkdownFrontmatter } from "@effected/markdown";
+import * as YamlFrontmatter from "@effected/markdown/YamlFrontmatter";
 import { Effect, Schema } from "effect";
 
 const source = `---
@@ -156,10 +156,10 @@ draft: false
 `;
 
 const Post = Schema.Struct({ title: Schema.String, draft: Schema.Boolean });
-const decodePost = MarkdownFrontmatter.schema(Post, YamlFrontmatter);
+const decodePost = MarkdownFrontmatter.decodeWith(Post, YamlFrontmatter.YamlFrontmatter);
 
 const program = Effect.gen(function* () {
-  const doc = yield* MarkdownDocument.parse(source, MarkdownParseOptions.make({ frontmatter: true }));
+  const doc = yield* MarkdownDocument.parse(source, Markdown.ParseOptions.make({ frontmatter: true }));
   return yield* decodePost(doc);
 });
 
@@ -169,17 +169,17 @@ Effect.runPromise(program).then(console.log);
 
 Each stage fails typed and separately: no capture is a `FrontmatterMissingError` (catch the tag for optional semantics), a codec handed the wrong fence is a `FrontmatterFormatMismatchError`, unparseable content is a `FrontmatterDecodeError` carrying the format package's own positioned failure structurally, and schema-invalid data is a `FrontmatterValidationError` carrying the structured issue tree rather than a stringified rendering.
 
-"There is no frontmatter" has three meanings, and `FrontmatterMissingError.reason` tells them apart: `"absent"` when the source genuinely has no block, `"captureDisabled"` when it opens with one but was parsed with the toggle off — where the fix is a parse option, not a document edit — and `"unclosed"` when it opens with a fence that no closing fence follows. An unclosed fence is not frontmatter (the grammar's rule, and remark-frontmatter's), so nothing is captured, but the author almost certainly meant a block. `MarkdownDocument.hasFrontmatterBlock` and `MarkdownDocument.frontmatterFence` (`"absent"`, `"unclosed"` or `"closed"`) answer the same questions directly from the source, so the accessors and the error can never disagree.
+"There is no frontmatter" has three meanings, and `FrontmatterMissingError.reason` tells them apart: `"absent"` when the source genuinely has no block, `"captureDisabled"` when it opens with one but was parsed with the toggle off — where the fix is a parse option, not a document edit — and `"unclosed"` when it opens with a fence that no closing fence follows. An unclosed fence is not frontmatter (the grammar's rule, and remark-frontmatter's), so nothing is captured, but the author almost certainly meant a block. `MarkdownDocument.MarkdownDocument.hasFrontmatterBlock` and `MarkdownDocument.MarkdownDocument.frontmatterFence` (`"absent"`, `"unclosed"` or `"closed"`) answer the same questions directly from the source, so the accessors and the error can never disagree.
 
 `FrontmatterDecodeError.diagnostics` lists where the content failed to parse, in one shape for all three formats, so no import of the format package is needed to read it. To report a YAML, TOML or JSON diagnostic against the whole file, add the parsed `Frontmatter` node's `valueStart` — the offset where its value begins, after the opening fence line and its terminator, whatever they were — to the offset the format parser reports inside the value. No fence arithmetic of your own:
 
 ```ts
-import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
+import { Markdown, MarkdownDocument } from "@effected/markdown";
 import { Yaml } from "@effected/yaml";
 import { Option, Result } from "effect";
 
 const source = "---\r\ntitle: [unclosed\r\n---\r\n# Body\r\n";
-const doc = Result.getOrThrow(MarkdownDocument.parseResult(source, MarkdownParseOptions.make({ frontmatter: true })));
+const doc = Result.getOrThrow(MarkdownDocument.parseResult(source, Markdown.ParseOptions.make({ frontmatter: true })));
 const node = Option.getOrThrow(doc.frontmatter);
 const yaml = Yaml.parseResult(node.value);
 if (Result.isFailure(yaml)) {
@@ -188,9 +188,9 @@ if (Result.isFailure(yaml)) {
 }
 ```
 
-The three codecs — `YamlFrontmatter` (`---`) from `@effected/markdown/yaml`, `TomlFrontmatter` (`+++`) from `@effected/markdown/toml` and `JsonFrontmatter` (`---json`) from `@effected/markdown/json` — are free-standing named exports, one entry point each, deliberately never collected into a namespace object. Each format package (`@effected/yaml`, `@effected/toml`, `@effected/jsonc`) is an optional peer that only its codec's entry point loads, and the root entry never reaches one: parsing markdown installs no frontmatter engine, and a JSON-frontmatter consumer never pays for the yaml parser.
+The three codecs — `YamlFrontmatter` (`---`), `TomlFrontmatter` (`+++`) and `JsonFrontmatter` (`---json`) — are free-standing exports, one module each, imported from `@effected/markdown/YamlFrontmatter` and its siblings and deliberately never listed on the root. Each format package (`@effected/yaml`, `@effected/toml`, `@effected/jsonc`) is an optional peer that only its codec's module loads, and the root never reaches one: parsing markdown installs no frontmatter engine, and a JSON-frontmatter consumer never pays for the yaml parser.
 
-Frontmatter blocks can also describe their own schema. `SchemaResolver.classify` sorts a `$schema` value into a tagged union — `ByUrl`, `ByPath`, `Inline` and `ByName` — and `SchemaResolver.fromRegistry` resolves `ByName` declarations like `skill@2.1.0` against schemas you register. URLs, paths and inline documents are carried as data and never fetched: this is a pure package and it performs no IO.
+Frontmatter blocks can also describe their own schema. `SchemaResolver.classifyResult` sorts a `$schema` value into a tagged union — `ByUrl`, `ByPath`, `Inline` and `ByName` — and `SchemaResolver.fromRegistry` resolves `ByName` declarations like `skill@2.1.0` against schemas you register. URLs, paths and inline documents are carried as data and never fetched: this is a pure package and it performs no IO.
 
 When the body should not go through the CommonMark engine at all — an MDX page, a template, a snapshot-hash contract that needs byte-exact boundaries — `FrontmatterSource.split` runs the same closed fence grammar over the raw string and nothing else. It is total: it returns the block's format, the exact bytes between the fence lines with their offsets in the source (`valueStart`, `valueEnd`), and the body remainder (`body` is always exactly `source.slice(bodyOffset)`), with absence a representable result rather than an error. `fence` reports `"absent"`, `"unclosed"` or `"closed"`, and `fenceFormat` the format the opening fence declared, so an unclosed `---` is distinguishable from no fence at all. `FrontmatterSource.join` serializes the parts back, reproducing the original bytes for an unmodified round-trip. Two edges normalize instead of reproducing: a closing fence that ends the document without a line terminator gains one, and fence lines with mismatched terminators (say `---\r\n … ---\n`) re-emit both with the opening fence's. The value and body bytes survive verbatim in every case, and neither is ever parsed at this level — decoding stays the codec modules' business.
 
@@ -216,7 +216,7 @@ Effect.runPromise(program).then(console.log);
 // [ "./CHANGELOG.md", "https://example.com/docs" ]
 ```
 
-`headings` lists every heading wherever it sits, including inside blockquotes and list items. `headingSlugs` is parallel to it: GitHub-style anchors, deduplicated the way `github-slugger` does (`dup, dup, dup-1, dup` gives `dup, dup-1, dup-1-1, dup-2`), and `MarkdownDocument.slug(text)` is the undeduplicated primitive. Each space becomes one hyphen and runs are kept, so `a & b` is `a--b`. A no-break space is dropped, not turned into a hyphen. Parity is with `github-slugger`, not with GitHub itself. `sections` are delimited by root-level headings only, and each section's range spans its subsections, so the edit layer can splice a whole section out in one edit. `firstSection` and `sectionByHeading` find one `DocumentSection` without scanning `sections` yourself — the second matches on an exact trimmed heading string, a `RegExp`, or a predicate, and both accept `{ depth }` to restrict to one heading level. Both return an `Option`, as every lookup in the kit does (the `frontmatter` accessor and `find` too):
+`headings` lists every heading wherever it sits, including inside blockquotes and list items. `headingSlugs` is parallel to it: GitHub-style anchors, deduplicated the way `github-slugger` does (`dup, dup, dup-1, dup` gives `dup, dup-1, dup-1-1, dup-2`), and `MarkdownDocument.slug(text)` is the undeduplicated primitive. Each space becomes one hyphen and runs are kept, so `a & b` is `a--b`. A no-break space is dropped, not turned into a hyphen. Parity is with `github-slugger`, not with GitHub itself. `sections` are delimited by root-level headings only, and each section's range spans its subsections, so the edit layer can splice a whole section out in one edit. `firstSection` and `sectionByHeading` find one `MarkdownDocument.Section` without scanning `sections` yourself — the second matches on an exact trimmed heading string, a `RegExp`, or a predicate, and both accept `{ depth }` to restrict to one heading level. Both return an `Option`, as every lookup in the kit does (the `frontmatter` accessor and `find` too):
 
 ```ts
 import { MarkdownDocument } from "@effected/markdown";
@@ -245,17 +245,17 @@ Effect.runPromise(program).then(console.log);
 // Fixed a bug.
 ```
 
-`DocumentSection.body` is the section without its heading, and it is deliberately untrimmed — exactly the bytes `bodyRange` describes — so callers write `.body.trim()` when they want the tidy form.
+`MarkdownDocument.Section.body` is the section without its heading, and it is deliberately untrimmed — exactly the bytes `bodyRange` describes — so callers write `.body.trim()` when they want the tidy form.
 
 ### Outline
 
-`MarkdownOutline.of(doc)` describes a document's structure: the tree of sections, what each one's own content holds, and where a missing section would go.
+`MarkdownOutline.fromDocument(doc)` describes a document's structure: the tree of sections, what each one's own content holds, and where a missing section would go.
 
 ```ts
 import { MarkdownDocument, MarkdownEdit, MarkdownOutline } from "@effected/markdown";
 import { Equal, Result } from "effect";
 
-const outlineOf = (text: string) => MarkdownOutline.of(Result.getOrThrow(MarkdownDocument.parseResult(text)));
+const outlineOf = (text: string) => MarkdownOutline.fromDocument(Result.getOrThrow(MarkdownDocument.parseResult(text)));
 
 const source = "# Deploy\n\n## Steps\n\n1. Build\n";
 const outline = outlineOf(source);
@@ -266,7 +266,7 @@ console.log(outline.sections[0]?.children[0]?.content.orderedList);
 console.log(Equal.equals(outline.shape, outlineOf(source.replace("Build", "Build the image")).shape));
 // true
 
-const edit = outline.insertSection({ heading: "Trigger", depth: 2, at: { before: "steps" } });
+const edit = outline.insertSectionResult({ heading: "Trigger", depth: 2, at: { before: "steps" } });
 console.log(Result.getOrThrow(edit).content);
 // "## Trigger\n\n"
 console.log(MarkdownEdit.applyAll(source, [Result.getOrThrow(edit)]));
@@ -275,11 +275,11 @@ console.log(MarkdownEdit.applyAll(source, [Result.getOrThrow(edit)]));
 
 Like `sections`, the outline follows root-level headings only. `sections` carries source ranges and counts (`counts.links`), for reporting. `shape` carries neither, so two shapes are equal unless the structure changed. A rule about a count must read `sections`.
 
-`insertSection` never takes over a section that is already there: a heading shallower than its target moves past the sections that would become its children. When there is no place, it fails with an `OutlineInsertionError` whose `reason` is `section-not-found`, `takes-over-section` or `unclosed-html-block`. Call it on the outline of the current text: an outline kept because its shape compared equal points into the old text.
+`insertSectionResult` never takes over a section that is already there: a heading shallower than its target moves past the sections that would become its children. When there is no place, it fails with an `OutlineInsertionError` whose `reason` is `section-not-found`, `takes-over-section` or `unclosed-html-block`. Call it on the outline of the current text: an outline kept because its shape compared equal points into the old text.
 
 ### Prose
 
-`MarkdownProse.of(doc)` reads a document as running text: each paragraph, heading, list item and table cell as plain text, split into English sentences, with the way back to the source.
+`MarkdownProse.fromDocument(doc)` reads a document as running text: each paragraph, heading, list item and table cell as plain text, split into English sentences, with the way back to the source.
 
 ```ts
 import { MarkdownDocument, MarkdownProse } from "@effected/markdown";
@@ -287,7 +287,7 @@ import { Result } from "effect";
 
 const source = "Run `npm ci` first. See [the *setup* guide](./setup.md).\n";
 const doc = Result.getOrThrow(MarkdownDocument.parseResult(source));
-const prose = MarkdownProse.of(doc, { skip: ["inlineCode"] });
+const prose = MarkdownProse.fromDocument(doc, { skip: ["inlineCode"] });
 
 const paragraph = prose.paragraphs[0];
 console.log(paragraph?.sentences.map((sentence) => sentence.text));
@@ -311,12 +311,12 @@ import { Result } from "effect";
 
 const source = "Utilize the [utilize] guide, and `utilize`.\n\n[utilize]: ./u.md\n";
 const doc = Result.getOrThrow(MarkdownDocument.parseResult(source));
-const edits = MarkdownProse.of(doc).paragraphs.flatMap((paragraph) =>
+const edits = MarkdownProse.fromDocument(doc).paragraphs.flatMap((paragraph) =>
   paragraph
     .words()
     .filter((word) => !word.code && paragraph.isVerbatim(word))
     .filter(({ offset, length }) => /^utilize$/i.test(paragraph.text.slice(offset, offset + length)))
-    .map((word) => MarkdownEdit.make({ ...paragraph.sourceRange(word), content: "Use" })),
+    .map((word) => MarkdownEdit.MarkdownEdit.make({ ...paragraph.sourceRange(word), content: "Use" })),
 );
 console.log(MarkdownEdit.applyAll(source, edits));
 // Use the [utilize] guide, and `utilize`.
@@ -417,17 +417,17 @@ if (Result.isSuccess(parsed)) {
 The MDX node vocabulary — `MdxJsxFlowElement` and `MdxJsxTextElement` (with `MdxJsxAttribute`, `MdxJsxExpressionAttribute` and `MdxJsxAttributeValueExpression` as their attribute carriers), `MdxFlowExpression`, `MdxTextExpression` and `MdxjsEsm` — is shaped exactly to the `mdast-util-mdx` contracts and constructs like every other node class. The parser does not read MDX syntax; these nodes exist so a **synthesized** tree can carry JSX and serialize to valid MDX instead of joining strings:
 
 ```ts
-import { Markdown, MdxJsxAttribute, MdxJsxAttributeValueExpression, MdxJsxFlowElement, Root } from "@effected/markdown";
+import { Markdown, MarkdownNode } from "@effected/markdown";
 import { Result } from "effect";
 
-const page = Root.make({
+const page = MarkdownNode.Root.make({
   children: [
-    MdxJsxFlowElement.make({
+    MarkdownNode.MdxJsxFlowElement.make({
       name: "ApiSignature",
       attributes: [
-        MdxJsxAttribute.make({
+        MarkdownNode.MdxJsxAttribute.make({
           name: "code",
-          value: MdxJsxAttributeValueExpression.make({ value: JSON.stringify({ lang: "ts" }) }),
+          value: MarkdownNode.MdxJsxAttributeValueExpression.make({ value: JSON.stringify({ lang: "ts" }) }),
         }),
       ],
       children: [],
@@ -504,39 +504,42 @@ Escapes that protect the surrounding **block** still apply, because dropping the
 
 **A literal value that parses as markdown does not round-trip**: `*a*` emits verbatim and re-parses as emphasis. Keeping the value free of inline syntax is the caller's promise; the emitter does not check it. The parser never sets `escapeStyle`, and `Mdast.fromMdast` admits it on a `text` node — the one fidelity field that crosses that boundary, because it is an instruction to the emitter rather than a record of source spelling — so a plain mdast tree can carry it straight in. The opt-out is additive: a tree that never sets it serializes byte-identically to the canonical form above.
 
-To *normalize* an existing document to different choices, use `MarkdownFormat` with `MarkdownFormattingOptions`. That is the configurable surface; this one deliberately is not.
+To *normalize* an existing document to different choices, use `MarkdownFormat` with `MarkdownFormat.FormatOptions`. That is the configurable surface; this one deliberately is not.
 
 ## Emitting markdown without the parser
 
-A bundle that only builds trees and serializes them — a Worker rendering content to markdown, say — imports from `@effected/markdown/stringify`. That entry point exports the node classes, `stringify` and `stringifyResult`, `MarkdownStringifyError` and `MarkdownDiagnostic`, and nothing it reaches loads the block pass, the inline pass or the HTML entity table, so a bundler leaves all three out:
+A bundle that only builds trees and serializes them — a Worker rendering content to markdown, say — imports two modules by their subpaths: `MarkdownStringify`, with `stringify`, `stringifyResult` and `MarkdownStringifyError`, and `MarkdownNode`, with the node classes. Nothing they reach loads the block pass, the inline pass or the HTML entity table, so a bundler leaves all three out:
 
 ```ts
-import { Heading, Root, Text, stringifyResult } from "@effected/markdown/stringify";
+import * as MarkdownNode from "@effected/markdown/MarkdownNode";
+import * as MarkdownStringify from "@effected/markdown/MarkdownStringify";
 import { Result } from "effect";
 
-const tree = Root.make({ children: [Heading.make({ depth: 2, children: [Text.make({ value: "Usage" })] })] });
-console.log(Result.getOrThrow(stringifyResult(tree)));
+const tree = MarkdownNode.Root.make({
+  children: [MarkdownNode.Heading.make({ depth: 2, children: [MarkdownNode.Text.make({ value: "Usage" })] })],
+});
+console.log(Result.getOrThrow(MarkdownStringify.stringifyResult(tree)));
 // ## Usage
 ```
 
-The bytes are exactly `Markdown.stringify`'s — those statics delegate to these functions — and the root entry exports the same functions and classes, by identity, so the free functions tree-shake from either import. What keeps the parser in a bundle is reaching serialization through the `Markdown` class: a bundler cannot drop an unused static member.
+The bytes are exactly `Markdown.stringify`'s, which calls these functions, and the classes are the root's by identity. A consumer of the root's `Markdown.stringify` gets the same small bundle where the bundler drops the unused members of a namespace: rolldown does, and esbuild does so only from a module subpath.
 
 ## Features
 
 - `Markdown` — `parse`/`stringify` as `Effect`s with typed `MarkdownParseError`/`MarkdownStringifyError` channels, the pure `parseResult`/`stringifyResult` twins for synchronous callers, and the `MarkdownFromString` two-way codec.
-- `stringify`/`stringifyResult` — the serializer as free functions, on the root entry and on the parser-free `@effected/markdown/stringify` entry point beside the node classes.
+- `MarkdownStringify` — the same serializer with nothing of the parser behind it, for a bundle that only emits markdown.
 - `Markdown.parsePhrasing`/`parsePhrasingResult` — parse a prose fragment as a single paragraph's inline content, without a full document parse and a paragraph splice: blank lines stay inline, references never form (no reference context), and positions are correct relative to the input string.
-- `MarkdownOutline` — the heading tree with a summary of each section's own content, a `shape` comparable with `Equal.equals` across prose edits, and `insertSection` for a missing section.
+- `MarkdownOutline` — the heading tree with a summary of each section's own content, a `shape` comparable with `Equal.equals` across prose edits, and `insertSectionResult` for a missing section.
 - `MarkdownProse` — the document as plain-text paragraphs and English sentences, each with its source range, `words()`, and `sourceRange` / `toSource` / `isVerbatim` for a match inside one.
-- `MarkdownDocument` — source, tree, diagnostics and the link-definition index, plus the derived `headings`, `headingSlugs`, `sections` and `links` accessors, the `firstSection`/`sectionByHeading` finders over a `DocumentSection` (heading, depth, range, body), the `find`/`findAll` tree queries over type-narrowed selectors, `unresolvedFootnoteReferences` for `[^label]` markers with no definition, and the `frontmatter` capture with `hasFrontmatterBlock` and `frontmatterFence` to tell an absent block from an uncaptured or unclosed one.
+- `MarkdownDocument` — source, tree, diagnostics and the link-definition index, plus the derived `headings`, `headingSlugs`, `sections` and `links` accessors, the `firstSection`/`sectionByHeading` finders over a `MarkdownDocument.Section` (heading, depth, range, body), the `find`/`findAll` tree queries over type-narrowed selectors, `unresolvedFootnoteReferences` for `[^label]` markers with no definition, and the `frontmatter` capture with `hasFrontmatterBlock` and `frontmatterFence` to tell an absent block from an uncaptured or unclosed one.
 - The mdast-shaped node classes — the CommonMark types plus GFM's `delete`, `table`, `tableRow`, `tableCell`, `footnoteDefinition`, `footnoteReference` and task-list `checked`, each carrying unist positions with byte offsets and this package's fidelity fields. `position` defaults to the zero-width synthetic sentinel, so a replacement fragment constructs in one line — `Text.make({ value: "shipped" })`.
 - The MDX node vocabulary — `MdxJsxFlowElement`/`MdxJsxTextElement` with their attribute carriers, `MdxFlowExpression`/`MdxTextExpression` and `MdxjsEsm`, shaped to the `mdast-util-mdx` contracts for construction and serialization (the parser reads no MDX syntax).
-- `FrontmatterSource` — string-level frontmatter `split`/`join` over the same closed fence grammar, byte-exact boundaries and value offsets, a `FrontmatterFenceState` that tells an unclosed fence from none, no parsing of value or body; for bodies the CommonMark engine should not touch.
-- `MarkdownEdit` / `MarkdownRange` (with `applyAll`) — the non-mutating text-edit vocabulary, field-identical to `@effected/jsonc`'s, `@effected/yaml`'s and `@effected/toml`'s.
+- `FrontmatterSource` — string-level frontmatter `split`/`join` over the same closed fence grammar, byte-exact boundaries and value offsets, a `FrontmatterSource.FenceState` that tells an unclosed fence from none, no parsing of value or body; for bodies the CommonMark engine should not touch.
+- `MarkdownEdit` / `MarkdownEdit.Range` (with `applyAll`) — the non-mutating text-edit vocabulary, field-identical to `@effected/jsonc`'s, `@effected/yaml`'s and `@effected/toml`'s.
 - `MarkdownFormat` — `format`/`formatToString` compute conservative marker-normalization edits; `modify`/`modifyToString` replace a node by identity through the canonical stringifier.
 - `MarkdownVisitor` — walk a parsed tree as `Enter`/`Exit` events with child-index paths and depth: synchronously as a lazy `Iterable` (`walk`), as a `Stream` (`visit`), or through `enter`/`exit` callbacks with `SKIP`/`EXIT` signals, ancestors and type-narrowed selectors (`traverse`).
 - `Mdast` — `toMdast` projects to plain mdast JSON; `fromMdast`/`fromMdastResult` admit a foreign mdast tree with validation.
-- `MarkdownFrontmatter.schema` plus the `YamlFrontmatter`, `TomlFrontmatter` and `JsonFrontmatter` codecs from the `./yaml`, `./toml` and `./json` entry points — typed frontmatter decoding over optional per-format peers, with four separately catchable failure modes and a `FrontmatterMissingReason` on the absent one.
+- `MarkdownFrontmatter.decodeWith` plus the `YamlFrontmatter`, `TomlFrontmatter` and `JsonFrontmatter` codecs, each from its own subpath — typed frontmatter decoding over optional per-format peers, with four separately catchable failure modes and a `MarkdownFrontmatter.MissingReason` on the absent one.
 - `SchemaResolver` — classify a frontmatter `$schema` declaration into `ByUrl`/`ByPath`/`Inline`/`ByName` and resolve names against a registry, with no IO and no dependencies.
 - `MarkdownDiagnostic` — the structured diagnostic (`code`, `message`, `offset`, `length`, `line`, `character`) every typed error carries, shaped identically to the sibling packages'.
 

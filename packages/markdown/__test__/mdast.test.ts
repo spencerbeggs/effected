@@ -5,11 +5,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, SchemaIssue } from "effect";
-import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
-import { Frontmatter, Root } from "../src/MarkdownNode.js";
-import { Mdast, MdastDecodeError } from "../src/Mdast.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as Mdast from "../src/Mdast.js";
 
-const gfm = (text: string): Root => {
+const gfm = (text: string): MarkdownNode.Root => {
 	const parsed = Markdown.parseResult(text);
 	assert.isTrue(Result.isSuccess(parsed));
 	return Result.isSuccess(parsed) ? parsed.success : (undefined as never);
@@ -94,7 +94,7 @@ describe("Mdast.toMdast", () => {
 			["+++\na = 1\n+++\nbody\n", "toml", "a = 1"],
 			['---json\n{ "a": 1 }\n---\nbody\n', "json", '{ "a": 1 }'],
 		] as const) {
-			const parsed = Markdown.parseResult(source, MarkdownParseOptions.make({ frontmatter: true }));
+			const parsed = Markdown.parseResult(source, Markdown.ParseOptions.make({ frontmatter: true }));
 			assert.isTrue(Result.isSuccess(parsed));
 			if (Result.isSuccess(parsed)) {
 				const node = first(Mdast.toMdast(parsed.success));
@@ -111,7 +111,7 @@ describe("Mdast.fromMdast", () => {
 		const back = Mdast.fromMdastResult(Mdast.toMdast(root));
 		assert.isTrue(Result.isSuccess(back));
 		if (Result.isSuccess(back)) {
-			assert.instanceOf(back.success, Root);
+			assert.instanceOf(back.success, MarkdownNode.Root);
 			assert.deepStrictEqual(Mdast.toMdast(back.success), Mdast.toMdast(root));
 		}
 	});
@@ -190,8 +190,8 @@ describe("Mdast.fromMdast", () => {
 		assert.isTrue(Result.isSuccess(back));
 		if (Result.isSuccess(back)) {
 			const node = back.success.children[0];
-			assert.instanceOf(node, Frontmatter);
-			if (node instanceof Frontmatter) {
+			assert.instanceOf(node, MarkdownNode.Frontmatter);
+			if (node instanceof MarkdownNode.Frontmatter) {
 				assert.strictEqual(node.format, "yaml");
 				assert.strictEqual(node.value, "a: 1");
 			}
@@ -228,7 +228,7 @@ describe("Mdast.fromMdast", () => {
 		});
 		assert.isTrue(Result.isFailure(back));
 		if (Result.isFailure(back)) {
-			assert.instanceOf(back.failure, MdastDecodeError);
+			assert.instanceOf(back.failure, Mdast.MdastDecodeError);
 			assert.isDefined(back.failure.issue);
 		}
 	});
@@ -267,7 +267,7 @@ describe("Mdast.fromMdast", () => {
 			const result = Mdast.fromMdastResult(emphasisChain(255));
 			assert.isTrue(Result.isFailure(result));
 			if (Result.isFailure(result)) {
-				assert.instanceOf(result.failure, MdastDecodeError);
+				assert.instanceOf(result.failure, Mdast.MdastDecodeError);
 				const issue = result.failure.issue;
 				assert.instanceOf(issue, SchemaIssue.InvalidValue);
 				assert.isTrue(SchemaIssue.isIssue(issue));
@@ -280,7 +280,7 @@ describe("Mdast.fromMdast", () => {
 			for (const levels of [1000, 3000]) {
 				const result = Mdast.fromMdastResult(emphasisChain(levels));
 				assert.isTrue(Result.isFailure(result), `${levels} levels`);
-				if (Result.isFailure(result)) assert.instanceOf(result.failure, MdastDecodeError);
+				if (Result.isFailure(result)) assert.instanceOf(result.failure, Mdast.MdastDecodeError);
 			}
 		});
 

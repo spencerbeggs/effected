@@ -13,27 +13,7 @@
 // commonmark.js is BSD-2-Clause, Copyright (c) 2014-2020 John MacFarlane.
 // mdurl is MIT, Copyright (c) 2015 Vitaly Puzrin, Alex Kocharin.
 
-import type {
-	Blockquote,
-	Code,
-	Definition,
-	FlowContent,
-	FootnoteDefinition,
-	FootnoteReference,
-	Frontmatter,
-	Heading,
-	ImageReference,
-	LinkReference,
-	List,
-	ListItem,
-	MdxjsEsm,
-	Paragraph,
-	PhrasingContent,
-	Root,
-	Table,
-	TableAlign,
-	TableCell,
-} from "../../../src/MarkdownNode.js";
+import type * as MarkdownNode from "../../../src/MarkdownNode.js";
 
 // --- escaping ---------------------------------------------------------------
 
@@ -152,8 +132,8 @@ export const normalizeLabel = (label: string): string =>
  * anywhere flow content can nest" traversal.
  */
 const walkFlowContainers = (
-	nodes: ReadonlyArray<Frontmatter | MdxjsEsm | FlowContent>,
-	visit: (node: FlowContent) => void,
+	nodes: ReadonlyArray<MarkdownNode.Frontmatter | MarkdownNode.MdxjsEsm | MarkdownNode.FlowContent>,
+	visit: (node: MarkdownNode.FlowContent) => void,
 ): void => {
 	for (const node of nodes) {
 		// A frontmatter head is raw metadata, not flow content — it renders to
@@ -186,10 +166,10 @@ const walkFlowContainers = (
  * in the tree, so resolution is the renderer's job. First definition wins,
  * matching CommonMark's rule that an earlier definition takes precedence.
  */
-export const collectDefinitions = (root: Root): ReadonlyMap<string, Definition> => {
+export const collectDefinitions = (root: MarkdownNode.Root): ReadonlyMap<string, MarkdownNode.Definition> => {
 	// A real Map, not an object: link labels are attacker-controlled, and a
 	// `__proto__` label must be a key, not a prototype write.
-	const definitions = new Map<string, Definition>();
+	const definitions = new Map<string, MarkdownNode.Definition>();
 
 	walkFlowContainers(root.children, (node) => {
 		if (node.type === "definition") {
@@ -208,8 +188,10 @@ export const collectDefinitions = (root: Root): ReadonlyMap<string, Definition> 
  * identifier — the same "kept at source position, resolved by the renderer"
  * treatment {@link collectDefinitions} gives link reference definitions.
  */
-export const collectFootnoteDefinitions = (root: Root): ReadonlyMap<string, FootnoteDefinition> => {
-	const definitions = new Map<string, FootnoteDefinition>();
+export const collectFootnoteDefinitions = (
+	root: MarkdownNode.Root,
+): ReadonlyMap<string, MarkdownNode.FootnoteDefinition> => {
+	const definitions = new Map<string, MarkdownNode.FootnoteDefinition>();
 
 	walkFlowContainers(root.children, (node) => {
 		if (node.type === "footnoteDefinition") {
@@ -271,20 +253,20 @@ class HtmlWriter {
 	// tracks it, because `cr()` compares it against "\n" by identity.
 	private lastOut = "\n";
 	private disableTags = 0;
-	private readonly definitions: ReadonlyMap<string, Definition>;
-	private readonly footnoteDefinitions: ReadonlyMap<string, FootnoteDefinition>;
+	private readonly definitions: ReadonlyMap<string, MarkdownNode.Definition>;
+	private readonly footnoteDefinitions: ReadonlyMap<string, MarkdownNode.FootnoteDefinition>;
 	private readonly gfm: boolean;
 	// Footnote numbering state, built lazily as references are encountered
 	// during the main-body render pass — see `footnoteReference` and
 	// `renderFootnoteSection`.
 	private readonly footnoteIndex = new Map<string, number>();
 	private readonly footnoteRefCount = new Map<string, number>();
-	private readonly footnoteOrder: FootnoteDefinition[] = [];
+	private readonly footnoteOrder: MarkdownNode.FootnoteDefinition[] = [];
 	private nextFootnoteIndex = 1;
 
 	constructor(
-		definitions: ReadonlyMap<string, Definition>,
-		footnoteDefinitions: ReadonlyMap<string, FootnoteDefinition>,
+		definitions: ReadonlyMap<string, MarkdownNode.Definition>,
+		footnoteDefinitions: ReadonlyMap<string, MarkdownNode.FootnoteDefinition>,
 		gfm: boolean,
 	) {
 		this.definitions = definitions;
@@ -322,15 +304,15 @@ class HtmlWriter {
 		this.lastOut = ">";
 	}
 
-	render(root: Root): string {
+	render(root: MarkdownNode.Root): string {
 		// Frontmatter renders to nothing — gray-matter and remark both strip
 		// it from output; the head node is metadata, not content.
-		this.renderFlow(root.children.filter((child): child is FlowContent => child.type !== "frontmatter"));
+		this.renderFlow(root.children.filter((child): child is MarkdownNode.FlowContent => child.type !== "frontmatter"));
 		this.renderFootnoteSection();
 		return this.buffer;
 	}
 
-	private renderFlow(nodes: ReadonlyArray<FlowContent>): void {
+	private renderFlow(nodes: ReadonlyArray<MarkdownNode.FlowContent>): void {
 		for (const node of nodes) {
 			switch (node.type) {
 				case "paragraph":
@@ -374,7 +356,7 @@ class HtmlWriter {
 		}
 	}
 
-	private paragraph(node: Paragraph, tight: boolean): void {
+	private paragraph(node: MarkdownNode.Paragraph, tight: boolean): void {
 		// commonmark.js suppresses <p> when the paragraph's grandparent is a
 		// tight list. Tightness is passed down here instead of read from a
 		// parent pointer, because mdast nodes carry no parent.
@@ -389,7 +371,7 @@ class HtmlWriter {
 		this.cr();
 	}
 
-	private heading(node: Heading): void {
+	private heading(node: MarkdownNode.Heading): void {
 		const tagname = `h${node.depth}`;
 		this.cr();
 		this.tag(tagname);
@@ -398,7 +380,7 @@ class HtmlWriter {
 		this.cr();
 	}
 
-	private blockquote(node: Blockquote): void {
+	private blockquote(node: MarkdownNode.Blockquote): void {
 		this.cr();
 		this.tag("blockquote");
 		this.cr();
@@ -408,7 +390,7 @@ class HtmlWriter {
 		this.cr();
 	}
 
-	private list(node: List): void {
+	private list(node: MarkdownNode.List): void {
 		const tagname = node.ordered === true ? "ol" : "ul";
 		const attrs: Attr[] = [];
 		// commonmark.js: `start !== null && start !== 1`.
@@ -430,7 +412,7 @@ class HtmlWriter {
 		this.cr();
 	}
 
-	private listItem(node: ListItem, tight: boolean): void {
+	private listItem(node: MarkdownNode.ListItem, tight: boolean): void {
 		this.tag("li");
 		// GFM task-list marker: cmark-gfm emits it unconditionally right after
 		// `<li>`, before any child content, regardless of tight/loose.
@@ -450,7 +432,7 @@ class HtmlWriter {
 		this.cr();
 	}
 
-	private codeBlock(node: Code): void {
+	private codeBlock(node: MarkdownNode.Code): void {
 		const attrs: Attr[] = [];
 		// commonmark.js takes the first whitespace-run-delimited word of the
 		// info string; `lang` IS that word after the parser's split.
@@ -470,10 +452,10 @@ class HtmlWriter {
 		this.cr();
 	}
 
-	private table(node: Table): void {
+	private table(node: MarkdownNode.Table): void {
 		this.cr();
 		this.tag("table");
-		const align: ReadonlyArray<TableAlign | null> = node.align ?? [];
+		const align: ReadonlyArray<MarkdownNode.TableAlign | null> = node.align ?? [];
 		let bodyOpen = false;
 
 		node.children.forEach((row, rowIndex) => {
@@ -508,7 +490,7 @@ class HtmlWriter {
 		this.cr();
 	}
 
-	private tableCell(node: TableCell, isHeader: boolean, align: TableAlign | null): void {
+	private tableCell(node: MarkdownNode.TableCell, isHeader: boolean, align: MarkdownNode.TableAlign | null): void {
 		const attrs: Attr[] = align === null ? [] : [["align", align]];
 		this.cr();
 		this.tag(isHeader ? "th" : "td", attrs);
@@ -516,7 +498,7 @@ class HtmlWriter {
 		this.tag(isHeader ? "/th" : "/td");
 	}
 
-	private renderPhrasing(nodes: ReadonlyArray<PhrasingContent>): void {
+	private renderPhrasing(nodes: ReadonlyArray<MarkdownNode.PhrasingContent>): void {
 		for (const node of nodes) {
 			switch (node.type) {
 				case "text":
@@ -572,7 +554,7 @@ class HtmlWriter {
 		}
 	}
 
-	private link(url: string, title: string | undefined, children: ReadonlyArray<PhrasingContent>): void {
+	private link(url: string, title: string | undefined, children: ReadonlyArray<MarkdownNode.PhrasingContent>): void {
 		const attrs: Attr[] = [["href", escapeXml(normalizeUri(url))]];
 		if (title !== undefined && title !== "") {
 			attrs.push(["title", escapeXml(title)]);
@@ -600,7 +582,7 @@ class HtmlWriter {
 		}
 	}
 
-	private linkReference(node: LinkReference): void {
+	private linkReference(node: MarkdownNode.LinkReference): void {
 		const definition = this.definitions.get(normalizeLabel(node.identifier));
 		if (definition === undefined) {
 			// No matching definition: CommonMark leaves the source text alone,
@@ -615,7 +597,7 @@ class HtmlWriter {
 		this.link(definition.url, definition.title, node.children);
 	}
 
-	private imageReference(node: ImageReference): void {
+	private imageReference(node: MarkdownNode.ImageReference): void {
 		const definition = this.definitions.get(normalizeLabel(node.identifier));
 		if (definition === undefined) {
 			this.out(`![${node.alt ?? ""}]`);
@@ -654,7 +636,7 @@ class HtmlWriter {
 	// renders to nothing at its own tree position here (see `renderFlow`)
 	// for the same reason `Definition` does.
 
-	private footnoteReference(node: FootnoteReference): void {
+	private footnoteReference(node: MarkdownNode.FootnoteReference): void {
 		const key = normalizeLabel(node.identifier);
 		const definition = this.footnoteDefinitions.get(key);
 		if (definition === undefined) {
@@ -705,7 +687,7 @@ class HtmlWriter {
 		this.cr();
 	}
 
-	private footnoteDefinitionItem(node: FootnoteDefinition): void {
+	private footnoteDefinitionItem(node: MarkdownNode.FootnoteDefinition): void {
 		const escId = escapeXml(normalizeUri(node.identifier));
 		this.cr();
 		this.tag("li", [["id", `fn-${escId}`]]);
@@ -731,7 +713,7 @@ class HtmlWriter {
 		this.cr();
 	}
 
-	private footnoteParagraph(node: Paragraph, backrefHtml: string): void {
+	private footnoteParagraph(node: MarkdownNode.Paragraph, backrefHtml: string): void {
 		this.cr();
 		this.tag("p");
 		this.renderPhrasing(node.children);
@@ -742,7 +724,7 @@ class HtmlWriter {
 	}
 
 	/** Ported from cmark-gfm's `S_put_footnote_backref` (src/html.c). */
-	private buildFootnoteBackref(node: FootnoteDefinition, escId: string): string {
+	private buildFootnoteBackref(node: MarkdownNode.FootnoteDefinition, escId: string): string {
 		const index = this.footnoteIndex.get(normalizeLabel(node.identifier));
 		const useCount = this.footnoteRefCount.get(normalizeLabel(node.identifier)) ?? 0;
 
@@ -775,5 +757,5 @@ export interface RenderHtmlOptions {
  * {@link FootnoteDefinition} nodes found anywhere in the tree, because the
  * parser emits them unresolved.
  */
-export const renderHtml = (root: Root, options?: RenderHtmlOptions): string =>
+export const renderHtml = (root: MarkdownNode.Root, options?: RenderHtmlOptions): string =>
 	new HtmlWriter(collectDefinitions(root), collectFootnoteDefinitions(root), options?.gfm ?? false).render(root);

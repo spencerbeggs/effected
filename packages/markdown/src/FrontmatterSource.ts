@@ -1,3 +1,10 @@
+/**
+ * Frontmatter at string level: split raw source at the fence boundaries and
+ * join it back, without parsing anything.
+ *
+ * @packageDocumentation
+ */
+
 // String-level frontmatter split and join — the raw-source surface, usable
 // without parsing the body at all.
 //
@@ -15,8 +22,8 @@ import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { scanRawFence } from "./internal/blocks/frontmatter.js";
+import { FrontmatterFormat } from "./internal/node.js";
 import { contentStart } from "./internal/preprocess.js";
-import { FrontmatterFormat } from "./MarkdownNode.js";
 
 /**
  * The three line-terminator spellings a fence line may end with. Recorded by
@@ -25,14 +32,14 @@ import { FrontmatterFormat } from "./MarkdownNode.js";
  *
  * @public
  */
-export const FrontmatterNewline = Schema.Literals(["\n", "\r\n", "\r"]);
+export const Newline = Schema.Literals(["\n", "\r\n", "\r"]);
 
 /**
  * The union of all fence line-terminator literals.
  *
  * @public
  */
-export type FrontmatterNewline = typeof FrontmatterNewline.Type;
+export type Newline = typeof Newline.Type;
 
 /**
  * What the head of a source says about frontmatter: `"absent"` (offset 0 is
@@ -48,14 +55,14 @@ export type FrontmatterNewline = typeof FrontmatterNewline.Type;
  *
  * @public
  */
-export const FrontmatterFenceState = Schema.Literals(["absent", "unclosed", "closed"]);
+export const FenceState = Schema.Literals(["absent", "unclosed", "closed"]);
 
 /**
  * The union of all fence-state literals.
  *
  * @public
  */
-export type FrontmatterFenceState = typeof FrontmatterFenceState.Type;
+export type FenceState = typeof FenceState.Type;
 
 /**
  * A frontmatter block at string level: the format its fence declared, the
@@ -88,10 +95,10 @@ export type FrontmatterFenceState = typeof FrontmatterFenceState.Type;
  *
  * @public
  */
-export class FrontmatterSourceBlock extends Schema.Class<FrontmatterSourceBlock>("FrontmatterSourceBlock")({
+export class Block extends Schema.Class<Block>("FrontmatterSourceBlock")({
 	format: FrontmatterFormat,
 	value: Schema.String,
-	newline: Schema.optionalKey(FrontmatterNewline),
+	newline: Schema.optionalKey(Newline),
 	valueStart: Schema.optionalKey(Schema.Number),
 	valueEnd: Schema.optionalKey(Schema.Number),
 }) {}
@@ -124,7 +131,7 @@ export class FrontmatterSourceBlock extends Schema.Class<FrontmatterSourceBlock>
  * and it constructor-defaults to `0` so a hand-built value for `join` can
  * omit it.
  *
- * `fence` is the {@link (FrontmatterFenceState:type)} `split` found, and
+ * `fence` is the {@link FrontmatterSource.(FenceState:type)} `split` found, and
  * `fenceFormat` the format the opening fence declared whenever there was
  * one (`"unclosed"` or `"closed"`). They tell "no frontmatter" apart from
  * "an opening fence that never closes", which `frontmatter` alone cannot:
@@ -134,11 +141,11 @@ export class FrontmatterSourceBlock extends Schema.Class<FrontmatterSourceBlock>
  *
  * @public
  */
-export class FrontmatterSourceSplit extends Schema.Class<FrontmatterSourceSplit>("FrontmatterSourceSplit")({
-	frontmatter: Schema.optionalKey(FrontmatterSourceBlock),
+export class Split extends Schema.Class<Split>("FrontmatterSourceSplit")({
+	frontmatter: Schema.optionalKey(Block),
 	body: Schema.String,
 	bodyOffset: Schema.Number.pipe(Schema.withConstructorDefault(Effect.succeed(0))),
-	fence: Schema.optionalKey(FrontmatterFenceState),
+	fence: Schema.optionalKey(FenceState),
 	fenceFormat: Schema.optionalKey(FrontmatterFormat),
 	bom: Schema.optionalKey(Schema.Boolean),
 }) {}
@@ -148,7 +155,7 @@ export class FrontmatterSourceSplit extends Schema.Class<FrontmatterSourceSplit>
  *
  * @public
  */
-export interface FrontmatterSourceSplitOptions {
+export interface SplitOptions {
 	/**
 	 * What to do with a leading byte order mark (U+FEFF). `"keep"`, the
 	 * default, reads it as an ordinary character, so offset 0 is not a fence.
@@ -175,136 +182,130 @@ const CLOSE_FENCE: Record<FrontmatterFormat, string> = {
 };
 
 /**
- * The string-level frontmatter facade: split raw source at the fence
- * boundaries and join it back, without parsing anything.
+ * Split raw source into its frontmatter block and body, at string level.
+ * Total: never fails, never parses — absence of a block (including an
+ * opening fence with no closing fence, which per the grammar is not
+ * frontmatter) is a representable result, not an error.
+ *
+ * @remarks
+ * The grammar is the parser's own offset-0 pre-scan, over raw bytes:
+ * the fence set is closed (`---` yaml, `+++` toml, `---json` json), a
+ * fence line is exactly the fence with no surrounding whitespace, and by
+ * default a leading BOM means offset 0 is not a fence. Pass
+ * `{ bom: "skip" }` for a source that may carry one (a file read from
+ * disk): `split` steps over exactly one leading U+FEFF, reports it as
+ * `bom: true`, and keeps every offset relative to `source` as passed, so
+ * a caller never strips the mark and shifts offsets back itself. Unlike the parse path there is no capture
+ * toggle here: `frontmatter` is absent exactly when the source has no
+ * closed block, and `fence` says why — `"absent"` for no opening fence,
+ * `"unclosed"` for one that never closes.
+ *
+ * Byte exactness: `source.slice(0, result.bodyOffset) + result.body`
+ * reassembles `source` exactly, and {@link FrontmatterSource.join}
+ * reproduces the original bytes for an unmodified round-trip — see
+ * `join` for the two normalizations at the contract's edge.
+ *
+ * @example
+ * ```ts
+ * import { FrontmatterSource } from "@effected/markdown";
+ *
+ * const split = FrontmatterSource.split("---\ntitle: hi\n---\n\n# Body\n");
+ * console.log(split.frontmatter?.format); // => "yaml"
+ * console.log(split.frontmatter?.value); // => "title: hi\n"
+ * console.log(split.body); // => "\n# Body\n"
+ * console.log(split.frontmatter?.valueStart); // => 4
+ * console.log(FrontmatterSource.split("---\ntitle: hi\n").fence); // => "unclosed"
+ *
+ * const marked = FrontmatterSource.split("\uFEFF---\ntitle: hi\n---\n", { bom: "skip" });
+ * console.log(marked.bom); // => true
+ * console.log(marked.frontmatter?.valueStart); // => 5
+ * ```
+ *
+ * @param source - The raw document source, body format irrelevant.
+ * @param options - {@link FrontmatterSource.SplitOptions}; `bom` defaults
+ *   to `"keep"`.
+ * @returns A {@link FrontmatterSource.Split}; `frontmatter` is absent when
+ *   the source opens with no closed fence block, and `fence` says which.
  *
  * @public
  */
-export class FrontmatterSource {
-	private constructor() {}
-
-	/**
-	 * Split raw source into its frontmatter block and body, at string level.
-	 * Total: never fails, never parses — absence of a block (including an
-	 * opening fence with no closing fence, which per the grammar is not
-	 * frontmatter) is a representable result, not an error.
-	 *
-	 * @remarks
-	 * The grammar is the parser's own offset-0 pre-scan, over raw bytes:
-	 * the fence set is closed (`---` yaml, `+++` toml, `---json` json), a
-	 * fence line is exactly the fence with no surrounding whitespace, and by
-	 * default a leading BOM means offset 0 is not a fence. Pass
-	 * `{ bom: "skip" }` for a source that may carry one (a file read from
-	 * disk): `split` steps over exactly one leading U+FEFF, reports it as
-	 * `bom: true`, and keeps every offset relative to `source` as passed, so
-	 * a caller never strips the mark and shifts offsets back itself. Unlike the parse path there is no capture
-	 * toggle here: `frontmatter` is absent exactly when the source has no
-	 * closed block, and `fence` says why — `"absent"` for no opening fence,
-	 * `"unclosed"` for one that never closes.
-	 *
-	 * Byte exactness: `source.slice(0, result.bodyOffset) + result.body`
-	 * reassembles `source` exactly, and {@link FrontmatterSource.join}
-	 * reproduces the original bytes for an unmodified round-trip — see
-	 * `join` for the two normalizations at the contract's edge.
-	 *
-	 * @example
-	 * ```ts
-	 * import { FrontmatterSource } from "@effected/markdown";
-	 *
-	 * const split = FrontmatterSource.split("---\ntitle: hi\n---\n\n# Body\n");
-	 * console.log(split.frontmatter?.format); // => "yaml"
-	 * console.log(split.frontmatter?.value); // => "title: hi\n"
-	 * console.log(split.body); // => "\n# Body\n"
-	 * console.log(split.frontmatter?.valueStart); // => 4
-	 * console.log(FrontmatterSource.split("---\ntitle: hi\n").fence); // => "unclosed"
-	 *
-	 * const marked = FrontmatterSource.split("\uFEFF---\ntitle: hi\n---\n", { bom: "skip" });
-	 * console.log(marked.bom); // => true
-	 * console.log(marked.frontmatter?.valueStart); // => 5
-	 * ```
-	 *
-	 * @param source - The raw document source, body format irrelevant.
-	 * @param options - {@link FrontmatterSourceSplitOptions}; `bom` defaults
-	 *   to `"keep"`.
-	 * @returns A {@link FrontmatterSourceSplit}; `frontmatter` is absent when
-	 *   the source opens with no closed fence block, and `fence` says which.
-	 */
-	static split(source: string, options?: FrontmatterSourceSplitOptions): FrontmatterSourceSplit {
-		// Under `bom: "skip"` the grammar runs on the source after one leading
-		// U+FEFF, and `start` shifts every reported offset back onto `source`.
-		const skipBom = options?.bom === "skip";
-		const start = contentStart(source, skipBom);
-		const bom = skipBom ? { bom: start === 1 } : {};
-		const fence = scanRawFence(start === 0 ? source : source.slice(start));
-		if (fence.state === "absent") {
-			return FrontmatterSourceSplit.make({ body: source.slice(start), bodyOffset: start, fence: "absent", ...bom });
-		}
-		if (fence.state === "unclosed") {
-			return FrontmatterSourceSplit.make({
-				body: source.slice(start),
-				bodyOffset: start,
-				fence: "unclosed",
-				fenceFormat: fence.format,
-				...bom,
-			});
-		}
-		const bodyOffset = start + fence.bodyOffset;
-		return FrontmatterSourceSplit.make({
-			frontmatter: FrontmatterSourceBlock.make({
-				format: fence.format,
-				value: fence.value,
-				newline: fence.newline,
-				valueStart: start + fence.valueStart,
-				valueEnd: start + fence.valueEnd,
-			}),
-			body: source.slice(bodyOffset),
-			bodyOffset,
-			fence: "closed",
+export function split(source: string, options?: SplitOptions): Split {
+	// Under `bom: "skip"` the grammar runs on the source after one leading
+	// U+FEFF, and `start` shifts every reported offset back onto `source`.
+	const skipBom = options?.bom === "skip";
+	const start = contentStart(source, skipBom);
+	const bom = skipBom ? { bom: start === 1 } : {};
+	const fence = scanRawFence(start === 0 ? source : source.slice(start));
+	if (fence.state === "absent") {
+		return Split.make({ body: source.slice(start), bodyOffset: start, fence: "absent", ...bom });
+	}
+	if (fence.state === "unclosed") {
+		return Split.make({
+			body: source.slice(start),
+			bodyOffset: start,
+			fence: "unclosed",
 			fenceFormat: fence.format,
 			...bom,
 		});
 	}
+	const bodyOffset = start + fence.bodyOffset;
+	return Split.make({
+		frontmatter: Block.make({
+			format: fence.format,
+			value: fence.value,
+			newline: fence.newline,
+			valueStart: start + fence.valueStart,
+			valueEnd: start + fence.valueEnd,
+		}),
+		body: source.slice(bodyOffset),
+		bodyOffset,
+		fence: "closed",
+		fenceFormat: fence.format,
+		...bom,
+	});
+}
 
-	/**
-	 * Serialize a split back to one source string. Total and pure.
-	 *
-	 * @remarks
-	 * With no block the body is returned verbatim. With a block the output
-	 * is the opening fence, `newline` (default `"\n"`), the value — a
-	 * non-empty value missing a final line terminator gets `newline`
-	 * appended, so the closing fence always starts its own line — the
-	 * closing fence, `newline`, then the body verbatim. A split whose `bom`
-	 * is `true` gets one U+FEFF before all of it, so
-	 * `join(split(source, { bom: "skip" })) === source` under the same
-	 * contract.
-	 *
-	 * **Round-trip contract:** `join(split(source)) === source`, byte for
-	 * byte, for every source whose closing fence line ends with a line
-	 * terminator matching the opening fence's. The two edges where join
-	 * normalizes instead: a closing fence at end-of-document gains a final
-	 * `newline` (the block's one unterminated spelling), and fence lines
-	 * with MISMATCHED terminators (say `---\r\n … ---\n`) re-emit both with
-	 * the opening one. Value and body bytes survive verbatim in every case.
-	 *
-	 * @param split - The parts to serialize, typically from
-	 *   {@link FrontmatterSource.split} or built with
-	 *   `FrontmatterSourceSplit.make`.
-	 * @returns The combined source string.
-	 */
-	static join(split: FrontmatterSourceSplit): string {
-		const bom = split.bom === true;
-		const block = split.frontmatter;
-		if (block === undefined) {
-			return ByteOrderMark.restore(split.body, { bom });
-		}
-		const newline = block.newline ?? "\n";
-		const value =
-			block.value === "" || block.value.endsWith("\n") || block.value.endsWith("\r")
-				? block.value
-				: `${block.value}${newline}`;
-		return ByteOrderMark.restore(
-			`${OPEN_FENCE[block.format]}${newline}${value}${CLOSE_FENCE[block.format]}${newline}${split.body}`,
-			{ bom },
-		);
+/**
+ * Serialize a split back to one source string. Total and pure.
+ *
+ * @remarks
+ * With no block the body is returned verbatim. With a block the output
+ * is the opening fence, `newline` (default `"\n"`), the value — a
+ * non-empty value missing a final line terminator gets `newline`
+ * appended, so the closing fence always starts its own line — the
+ * closing fence, `newline`, then the body verbatim. A split whose `bom`
+ * is `true` gets one U+FEFF before all of it, so
+ * `join(split(source, { bom: "skip" })) === source` under the same
+ * contract.
+ *
+ * **Round-trip contract:** `join(split(source)) === source`, byte for
+ * byte, for every source whose closing fence line ends with a line
+ * terminator matching the opening fence's. The two edges where join
+ * normalizes instead: a closing fence at end-of-document gains a final
+ * `newline` (the block's one unterminated spelling), and fence lines
+ * with MISMATCHED terminators (say `---\r\n … ---\n`) re-emit both with
+ * the opening one. Value and body bytes survive verbatim in every case.
+ *
+ * @param split - The parts to serialize, typically from
+ *   {@link FrontmatterSource.split} or built with
+ *   `FrontmatterSource.Split.make`.
+ * @returns The combined source string.
+ *
+ * @public
+ */
+export function join(split: Split): string {
+	const bom = split.bom === true;
+	const block = split.frontmatter;
+	if (block === undefined) {
+		return ByteOrderMark.restore(split.body, { bom });
 	}
+	const newline = block.newline ?? "\n";
+	const value =
+		block.value === "" || block.value.endsWith("\n") || block.value.endsWith("\r")
+			? block.value
+			: `${block.value}${newline}`;
+	return ByteOrderMark.restore(
+		`${OPEN_FENCE[block.format]}${newline}${value}${CLOSE_FENCE[block.format]}${newline}${split.body}`,
+		{ bom },
+	);
 }

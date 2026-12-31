@@ -4,25 +4,27 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { MarkdownParseOptions } from "../src/Markdown.js";
-import type { UnresolvedFootnoteReference } from "../src/MarkdownDocument.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import { Point, Position } from "../src/MarkdownNode.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
 
-const parse = (source: string, options: Partial<MarkdownParseOptions> = {}): MarkdownDocument =>
-	Result.getOrThrow(MarkdownDocument.parseResult(source, MarkdownParseOptions.make(options)));
+const parse = (source: string, options: Partial<Markdown.ParseOptions> = {}): MarkdownDocument.MarkdownDocument =>
+	Result.getOrThrow(MarkdownDocument.parseResult(source, Markdown.ParseOptions.make(options)));
 
-const labelsOf = (source: string, options: Partial<MarkdownParseOptions> = {}): ReadonlyArray<string> =>
+const labelsOf = (source: string, options: Partial<Markdown.ParseOptions> = {}): ReadonlyArray<string> =>
 	parse(source, options).unresolvedFootnoteReferences.map((marker) => marker.label);
 
 /** The source text a marker's span covers — always the whole `[^label]`. */
-const spanned = (source: string, marker: UnresolvedFootnoteReference): string =>
+const spanned = (source: string, marker: MarkdownDocument.UnresolvedFootnoteReference): string =>
 	source.slice(marker.position.start.offset, marker.position.end.offset);
 
-const position = (start: readonly [number, number, number], end: readonly [number, number, number]): Position =>
-	Position.make({
-		start: Point.make({ line: start[0], column: start[1], offset: start[2] }),
-		end: Point.make({ line: end[0], column: end[1], offset: end[2] }),
+const position = (
+	start: readonly [number, number, number],
+	end: readonly [number, number, number],
+): MarkdownNode.Position =>
+	MarkdownNode.Position.make({
+		start: MarkdownNode.Point.make({ line: start[0], column: start[1], offset: start[2] }),
+		end: MarkdownNode.Point.make({ line: end[0], column: end[1], offset: end[2] }),
 	});
 
 describe("MarkdownDocument.unresolvedFootnoteReferences", () => {
@@ -117,7 +119,7 @@ describe("MarkdownDocument.unresolvedFootnoteReferences", () => {
 		const source = "a\r\nb [^x]\r\n";
 		const [marker] = parse(source).unresolvedFootnoteReferences;
 		assert.deepStrictEqual(marker?.position, position([2, 3, 5], [2, 7, 9]));
-		assert.strictEqual(spanned(source, marker as UnresolvedFootnoteReference), "[^x]");
+		assert.strictEqual(spanned(source, marker as MarkdownDocument.UnresolvedFootnoteReference), "[^x]");
 	});
 
 	it("keeps the raw label, inline syntax included, when the brackets enclosed some", () => {
@@ -139,7 +141,7 @@ describe("MarkdownDocument.unresolvedFootnoteReferences", () => {
 	it("derives the record once for a document built with make, from source, as GFM", () => {
 		const source = "---\ntitle: '[^fm]'\n---\n[^body] and [^more]\n";
 		const parsed = parse(source, { frontmatter: true });
-		const built = MarkdownDocument.make({
+		const built = MarkdownDocument.MarkdownDocument.make({
 			source: parsed.source,
 			root: parsed.root,
 			diagnostics: [],
@@ -149,7 +151,7 @@ describe("MarkdownDocument.unresolvedFootnoteReferences", () => {
 		assert.deepStrictEqual(first, parsed.unresolvedFootnoteReferences);
 		assert.strictEqual(built.unresolvedFootnoteReferences, first, "cached after the first access");
 		// The root carries no frontmatter node, so the derivation reads the fences as ordinary content.
-		const bare = MarkdownDocument.make({
+		const bare = MarkdownDocument.MarkdownDocument.make({
 			source,
 			root: parse(source).root,
 			diagnostics: [],

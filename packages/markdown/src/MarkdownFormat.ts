@@ -1,3 +1,38 @@
+/**
+ * Normalizes markdown markers and replaces a single node, as byte-minimal
+ * edits that leave the rest of the source untouched.
+ *
+ * @example
+ * ```ts
+ * import { MarkdownDocument, MarkdownFormat } from "@effected/markdown";
+ * import { Effect } from "effect";
+ *
+ * const options = MarkdownFormat.FormatOptions.make({ bulletChar: "-", headingStyle: "atx" });
+ * const normalized = MarkdownFormat.formatToString("* a\n* b\n\nSetext\n======\n", undefined, options);
+ * // => "- a\n- b\n\n# Setext\n"
+ *
+ * const program = Effect.gen(function* () {
+ *   const doc = yield* MarkdownDocument.parse("# Title\n\nHello world\n");
+ *   const paragraph = doc.root.children[1];
+ *   if (paragraph === undefined) return doc.source;
+ *   return yield* MarkdownFormat.modifyToString(doc, paragraph, "Goodbye");
+ *   // => "# Title\n\nGoodbye\n"
+ * });
+ * ```
+ *
+ * @remarks
+ * `format`/`formatToString` are pure and total: input that trips a parse
+ * hardening guard yields no edits rather than corrupting the document, and
+ * every emitted edit is guarded against re-parse hazards: a hazardous
+ * conversion is skipped, never attempted.
+ * `modify`/`modifyToString` carry a real error channel
+ * ({@link MarkdownFormat.MarkdownModificationError}) and render every replacement through
+ * the canonical stringifier, so a modified document re-parses cleanly by
+ * construction.
+ *
+ * @packageDocumentation
+ */
+
 // The formatting/modification concept: non-mutating text splices
 // (MarkdownEdit) that normalize concrete-syntax markers or surgically replace
 // one node, both computed against the original source so everything outside
@@ -25,7 +60,7 @@
 // sits inside a container whose continuation lines carry a prefix the splice
 // cannot reproduce.
 //
-// Cycle firewall: this module composes the public facades (`Markdown.
+// Cycle firewall: this module composes the public functions (`Markdown.
 // parseResult`/`Markdown.stringifyResult`) and the node classes; it never
 // imports the engine.
 
@@ -33,12 +68,7 @@ import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { contentStart as documentStart } from "./internal/preprocess.js";
-import { Markdown, MarkdownDialect, MarkdownParseOptions } from "./Markdown.js";
-import type { MarkdownDocument } from "./MarkdownDocument.js";
-import type { MarkdownRange } from "./MarkdownEdit.js";
-import { MarkdownEdit } from "./MarkdownEdit.js";
-import type { Code, FlowContent, Heading, List, MarkdownNode, PhrasingContent } from "./MarkdownNode.js";
+import type { Code, FlowContent, Heading, List, MarkdownNode, PhrasingContent } from "./internal/node.js";
 import {
 	BulletChar,
 	EmphasisChar,
@@ -48,24 +78,28 @@ import {
 	Root,
 	Text,
 	ThematicBreakChar,
-} from "./MarkdownNode.js";
+} from "./internal/node.js";
+import { contentStart as documentStart } from "./internal/preprocess.js";
+import * as Markdown from "./Markdown.js";
+import type * as MarkdownDocument from "./MarkdownDocument.js";
+import * as MarkdownEdit from "./MarkdownEdit.js";
 
 /**
  * A range accepted at the `format`/`formatToString` call sites: either a
- * {@link MarkdownRange} instance or a plain `{ offset, length }` literal (the
+ * {@link MarkdownEdit.Range} instance or a plain `{ offset, length }` literal (the
  * two are structurally interchangeable — only `offset`/`length` are read).
  *
  * @public
  */
-export type MarkdownRangeLike = MarkdownRange | { readonly offset: number; readonly length: number };
+export type RangeLike = MarkdownEdit.Range | { readonly offset: number; readonly length: number };
 
 /**
  * The two ways CommonMark spells a code block: `fenced` (a backtick or tilde
  * fence) and `indented` (four-space indentation).
  *
  * @remarks
- * A formatting target for {@link MarkdownFormattingOptions}, not a node
- * fidelity field: on a {@link Code} node the two spellings are told apart by
+ * A formatting target for {@link MarkdownFormat.FormatOptions}, not a node
+ * fidelity field: on a {@link MarkdownNode.Code} node the two spellings are told apart by
  * the presence or absence of `fenceChar`/`fenceLength`, and a language-less
  * node with neither serializes as an **indented** block by default.
  *
@@ -96,7 +130,7 @@ export type CodeBlockStyle = typeof CodeBlockStyle.Type;
  * spellings for **language-less** blocks (a block with a `lang` has no
  * indented spelling and is never touched). It exists because the default
  * surprises: absent this option, a language-less code block keeps its
- * spelling — and a language-less {@link Code} node with no explicit
+ * spelling — and a language-less {@link MarkdownNode.Code} node with no explicit
  * `fenceChar` **serializes as an indented block** through
  * `Markdown.stringify`. `"fenced"` rewrites indented blocks to fences (the
  * fence character follows `fenceChar` when also set, backtick otherwise);
@@ -108,15 +142,15 @@ export type CodeBlockStyle = typeof CodeBlockStyle.Type;
  * list or footnote definition, merge with an adjacent code block, or fail
  * representability (empty, or blank first/last lines).
  *
- * `bom` is `MarkdownParseOptions.bom`: `"skip"` formats a source that opens
+ * `bom` is `Markdown.ParseOptions.bom`: `"skip"` formats a source that opens
  * with a byte order mark as its markless twin (a mark-led `Title\n===` is a
  * heading to normalize, not a paragraph). The mark belongs to no node, so no
  * edit ever covers it and the formatted text keeps it.
  *
  * @public
  */
-export class MarkdownFormattingOptions extends Schema.Class<MarkdownFormattingOptions>("MarkdownFormattingOptions")({
-	dialect: Schema.optionalKey(MarkdownDialect),
+export class FormatOptions extends Schema.Class<FormatOptions>("MarkdownFormattingOptions")({
+	dialect: Schema.optionalKey(Markdown.Dialect),
 	frontmatter: Schema.optionalKey(Schema.Boolean),
 	bom: Schema.optionalKey(Schema.Literals(["keep", "skip"])),
 	headingStyle: Schema.optionalKey(HeadingStyle),
@@ -132,7 +166,7 @@ export class MarkdownFormattingOptions extends Schema.Class<MarkdownFormattingOp
  *
  * @public
  */
-export const MarkdownModificationErrorCode = Schema.Literals([
+export const ModificationErrorCode = Schema.Literals([
 	"NodeNotInDocument",
 	"UnsupportedTarget",
 	"FragmentCategoryMismatch",
@@ -144,7 +178,7 @@ export const MarkdownModificationErrorCode = Schema.Literals([
  *
  * @public
  */
-export type MarkdownModificationErrorCode = typeof MarkdownModificationErrorCode.Type;
+export type ModificationErrorCode = typeof ModificationErrorCode.Type;
 
 /**
  * Raised when `MarkdownFormat.modify` cannot perform the requested
@@ -161,7 +195,7 @@ export type MarkdownModificationErrorCode = typeof MarkdownModificationErrorCode
 export class MarkdownModificationError extends Schema.TaggedError<MarkdownModificationError>()(
 	"MarkdownModificationError",
 	{
-		code: MarkdownModificationErrorCode,
+		code: ModificationErrorCode,
 		detail: Schema.String,
 		offset: Schema.Number,
 		length: Schema.Number,
@@ -586,246 +620,218 @@ const findAncestry = (root: Root, target: MarkdownNode): ReadonlyArray<MarkdownN
 // ── Facade ──────────────────────────────────────────────────────────────────
 
 /**
- * Normalizes markdown markers and replaces a single node, as byte-minimal
- * edits that leave the rest of the source untouched. Not instantiable.
+ * Compute marker-normalization edits per the requested
+ * {@link MarkdownFormat.FormatOptions}: heading style, bullet character,
+ * emphasis/strong marker, fence character, thematic-break character and
+ * code-block style, each only where the node's concrete syntax differs
+ * from the target and the rewrite is provably safe. Content is never
+ * touched. `range` restricts edits to the nodes intersecting it (the
+ * owning-node intersection posture, matching toml). Non-mutating — apply
+ * with `MarkdownEdit.applyAll` (or use
+ * {@link MarkdownFormat.formatToString}).
  *
- * @example
- * ```ts
- * import { MarkdownDocument, MarkdownFormat, MarkdownFormattingOptions } from "@effected/markdown";
- * import { Effect } from "effect";
+ * Note the code-block default: absent `codeBlockStyle`, a language-less
+ * code block keeps whichever spelling it has — `fenceChar` alone
+ * normalizes existing fences and deliberately leaves indented blocks
+ * indented.
  *
- * const options = MarkdownFormattingOptions.make({ bulletChar: "-", headingStyle: "atx" });
- * const normalized = MarkdownFormat.formatToString("* a\n* b\n\nSetext\n======\n", undefined, options);
- * // => "- a\n- b\n\n# Setext\n"
- *
- * const program = Effect.gen(function* () {
- *   const doc = yield* MarkdownDocument.parse("# Title\n\nHello world\n");
- *   const paragraph = doc.root.children[1];
- *   if (paragraph === undefined) return doc.source;
- *   return yield* MarkdownFormat.modifyToString(doc, paragraph, "Goodbye");
- *   // => "# Title\n\nGoodbye\n"
- * });
- * ```
- *
- * @remarks
- * `format`/`formatToString` are pure and total: input that trips a parse
- * hardening guard yields no edits rather than corrupting the document, and
- * every emitted edit is guarded against the re-parse hazards listed in the
- * module documentation — a hazardous conversion is skipped, never attempted.
- * `modify`/`modifyToString` carry a real error channel
- * ({@link MarkdownModificationError}) and render every replacement through
- * the canonical stringifier, so a modified document re-parses cleanly by
- * construction.
+ * @param text - The markdown source to format.
+ * @param range - Optional sub-range; only edits whose node intersects it are
+ *   returned.
+ * @param options - Optional {@link MarkdownFormat.FormatOptions}; an absent
+ *   marker option normalizes nothing.
+ * @returns The edits that normalize the requested markers; apply them with
+ *   `MarkdownEdit.applyAll`. Empty when the input trips a parse hardening
+ *   guard.
  *
  * @public
  */
-export class MarkdownFormat {
-	private constructor() {}
-
-	/**
-	 * Compute marker-normalization edits per the requested
-	 * {@link MarkdownFormattingOptions}: heading style, bullet character,
-	 * emphasis/strong marker, fence character, thematic-break character and
-	 * code-block style, each only where the node's concrete syntax differs
-	 * from the target and the rewrite is provably safe. Content is never
-	 * touched. `range` restricts edits to the nodes intersecting it (the
-	 * owning-node intersection posture, matching toml). Non-mutating — apply
-	 * with `MarkdownEdit.applyAll` (or use
-	 * {@link MarkdownFormat.formatToString}).
-	 *
-	 * Note the code-block default: absent `codeBlockStyle`, a language-less
-	 * code block keeps whichever spelling it has — `fenceChar` alone
-	 * normalizes existing fences and deliberately leaves indented blocks
-	 * indented.
-	 *
-	 * @param text - The markdown source to format.
-	 * @param range - Optional sub-range; only edits whose node intersects it are
-	 *   returned.
-	 * @param options - Optional {@link MarkdownFormattingOptions}; an absent
-	 *   marker option normalizes nothing.
-	 * @returns The edits that normalize the requested markers; apply them with
-	 *   `MarkdownEdit.applyAll`. Empty when the input trips a parse hardening
-	 *   guard.
-	 */
-	static format(
-		text: string,
-		range?: MarkdownRangeLike,
-		options?: MarkdownFormattingOptions,
-	): ReadonlyArray<MarkdownEdit> {
-		const parsed = Markdown.parseResult(
-			text,
-			MarkdownParseOptions.make({
-				...(options?.dialect !== undefined ? { dialect: options.dialect } : {}),
-				...(options?.frontmatter !== undefined ? { frontmatter: options.frontmatter } : {}),
-				...(options?.bom !== undefined ? { bom: options.bom } : {}),
-			}),
-		);
-		if (Result.isFailure(parsed)) {
-			return [];
-		}
-		const emit = new FormatEmitter(text);
-		walk(parsed.success, undefined, [], 0, (node, parent, siblings, index) => {
-			if (options?.thematicBreakChar !== undefined && node.type === "thematicBreak") {
-				formatThematicBreak(text, emit, node, options.thematicBreakChar);
-			}
-			if (options?.headingStyle !== undefined && node.type === "heading") {
-				formatHeading(text, emit, node as Heading, options.headingStyle);
-			}
-			if (options?.bulletChar !== undefined && node.type === "list") {
-				formatList(text, emit, node as List, siblings, index, options.bulletChar);
-			}
-			if (options?.emphasisChar !== undefined && isEmphasisLike(node)) {
-				formatEmphasis(text, emit, node, siblings, index, options.emphasisChar);
-			}
-			if (node.type === "code") {
-				// A style conversion rewrites the whole block; formatFence must
-				// not also splice inside a span the conversion replaced.
-				const converted =
-					options?.codeBlockStyle !== undefined &&
-					formatCodeBlockStyle(
-						text,
-						emit,
-						node as Code,
-						parent,
-						siblings,
-						index,
-						options.codeBlockStyle,
-						options.fenceChar,
-					);
-				if (!converted && options?.fenceChar !== undefined) {
-					formatFence(text, emit, node as Code, options.fenceChar);
-				}
-			}
-		});
-		const filtered =
-			range === undefined
-				? emit.edits
-				: emit.edits.filter(
-						(edit) => Math.max(edit.nodeStart, range.offset) <= Math.min(edit.nodeEnd, range.offset + range.length),
-					);
-		return filtered.map((edit) =>
-			MarkdownEdit.make({ offset: edit.offset, length: edit.length, content: edit.content }),
-		);
+export function format(
+	text: string,
+	range?: RangeLike,
+	options?: FormatOptions,
+): ReadonlyArray<MarkdownEdit.MarkdownEdit> {
+	const parsed = Markdown.parseResult(
+		text,
+		Markdown.ParseOptions.make({
+			...(options?.dialect !== undefined ? { dialect: options.dialect } : {}),
+			...(options?.frontmatter !== undefined ? { frontmatter: options.frontmatter } : {}),
+			...(options?.bom !== undefined ? { bom: options.bom } : {}),
+		}),
+	);
+	if (Result.isFailure(parsed)) {
+		return [];
 	}
+	const emit = new FormatEmitter(text);
+	walk(parsed.success, undefined, [], 0, (node, parent, siblings, index) => {
+		if (options?.thematicBreakChar !== undefined && node.type === "thematicBreak") {
+			formatThematicBreak(text, emit, node, options.thematicBreakChar);
+		}
+		if (options?.headingStyle !== undefined && node.type === "heading") {
+			formatHeading(text, emit, node as Heading, options.headingStyle);
+		}
+		if (options?.bulletChar !== undefined && node.type === "list") {
+			formatList(text, emit, node as List, siblings, index, options.bulletChar);
+		}
+		if (options?.emphasisChar !== undefined && isEmphasisLike(node)) {
+			formatEmphasis(text, emit, node, siblings, index, options.emphasisChar);
+		}
+		if (node.type === "code") {
+			// A style conversion rewrites the whole block; formatFence must
+			// not also splice inside a span the conversion replaced.
+			const converted =
+				options?.codeBlockStyle !== undefined &&
+				formatCodeBlockStyle(
+					text,
+					emit,
+					node as Code,
+					parent,
+					siblings,
+					index,
+					options.codeBlockStyle,
+					options.fenceChar,
+				);
+			if (!converted && options?.fenceChar !== undefined) {
+				formatFence(text, emit, node as Code, options.fenceChar);
+			}
+		}
+	});
+	const filtered =
+		range === undefined
+			? emit.edits
+			: emit.edits.filter(
+					(edit) => Math.max(edit.nodeStart, range.offset) <= Math.min(edit.nodeEnd, range.offset + range.length),
+				);
+	return filtered.map((edit) =>
+		MarkdownEdit.MarkdownEdit.make({ offset: edit.offset, length: edit.length, content: edit.content }),
+	);
+}
 
-	/**
-	 * Format `text` and apply the resulting edits in one step
-	 * (`MarkdownEdit.applyAll ∘ format`). Pure and total.
-	 *
-	 * @param text - The markdown source to format.
-	 * @param range - Optional sub-range; only edits whose node intersects it are
-	 *   applied.
-	 * @param options - Optional {@link MarkdownFormattingOptions}.
-	 * @returns The formatted text.
-	 */
-	static formatToString(text: string, range?: MarkdownRangeLike, options?: MarkdownFormattingOptions): string {
-		return MarkdownEdit.applyAll(text, MarkdownFormat.format(text, range, options));
+/**
+ * Format `text` and apply the resulting edits in one step
+ * (`MarkdownEdit.applyAll ∘ format`). Pure and total.
+ *
+ * @param text - The markdown source to format.
+ * @param range - Optional sub-range; only edits whose node intersects it are
+ *   applied.
+ * @param options - Optional {@link MarkdownFormat.FormatOptions}.
+ * @returns The formatted text.
+ *
+ * @public
+ */
+export function formatToString(text: string, range?: RangeLike, options?: FormatOptions): string {
+	return MarkdownEdit.applyAll(text, format(text, range, options));
+}
+
+/**
+ * Compute the edit that replaces `target` — a node from `document`'s own
+ * tree, matched by identity — with `replacement`: a plain string (treated
+ * as literal text and escaped; block-wrapped when the target is a flow
+ * node) or a node fragment whose content category must fit the target's
+ * slot (flow for flow targets, phrasing for phrasing targets and table
+ * cells). Every replacement renders through the canonical stringifier, so
+ * the modified document re-parses cleanly by construction. List
+ * items, table rows, frontmatter and the root refuse with
+ * `UnsupportedTarget`, as does a multi-line replacement whose target sits
+ * inside a container (a blockquote, list, table or heading) whose
+ * continuation lines the splice cannot prefix.
+ *
+ * @param document - The parsed {@link MarkdownDocument.MarkdownDocument} the target belongs to.
+ * @param target - The node to replace; it must be a node of
+ *   `document.root`, matched by identity.
+ * @param replacement - A plain string (literal text) or a node fragment of
+ *   the target's content category.
+ * @returns An `Effect` that succeeds with the edit to apply (via
+ *   `MarkdownEdit.applyAll`), or fails with {@link MarkdownFormat.MarkdownModificationError}.
+ *
+ * @public
+ */
+export const modify = Effect.fn("effected.markdown.MarkdownFormat.modify")(function* (
+	document: MarkdownDocument.MarkdownDocument,
+	target: MarkdownNode,
+	replacement: MarkdownNode | string,
+) {
+	const { start, end } = spanOf(target);
+	const fail = (code: ModificationErrorCode, detail: string) =>
+		new MarkdownModificationError({ code, detail, offset: start, length: end - start });
+	const ancestry = findAncestry(document.root, target);
+	if (ancestry === undefined) {
+		return yield* fail("NodeNotInDocument", "the target node is not part of the document's tree");
 	}
-
-	/**
-	 * Compute the edit that replaces `target` — a node from `document`'s own
-	 * tree, matched by identity — with `replacement`: a plain string (treated
-	 * as literal text and escaped; block-wrapped when the target is a flow
-	 * node) or a node fragment whose content category must fit the target's
-	 * slot (flow for flow targets, phrasing for phrasing targets and table
-	 * cells). Every replacement renders through the canonical stringifier, so
-	 * the modified document re-parses cleanly by construction. List
-	 * items, table rows, frontmatter and the root refuse with
-	 * `UnsupportedTarget`, as does a multi-line replacement whose target sits
-	 * inside a container (a blockquote, list, table or heading) whose
-	 * continuation lines the splice cannot prefix.
-	 *
-	 * @param document - The parsed {@link MarkdownDocument} the target belongs to.
-	 * @param target - The node to replace; it must be a node of
-	 *   `document.root`, matched by identity.
-	 * @param replacement - A plain string (literal text) or a node fragment of
-	 *   the target's content category.
-	 * @returns An `Effect` that succeeds with the edit to apply (via
-	 *   `MarkdownEdit.applyAll`), or fails with {@link MarkdownModificationError}.
-	 */
-	static readonly modify = Effect.fn("effected.markdown.MarkdownFormat.modify")(function* (
-		document: MarkdownDocument,
-		target: MarkdownNode,
-		replacement: MarkdownNode | string,
-	) {
-		const { start, end } = spanOf(target);
-		const fail = (code: MarkdownModificationErrorCode, detail: string) =>
-			new MarkdownModificationError({ code, detail, offset: start, length: end - start });
-		const ancestry = findAncestry(document.root, target);
-		if (ancestry === undefined) {
-			return yield* fail("NodeNotInDocument", "the target node is not part of the document's tree");
-		}
-		const parent = ancestry[0];
-		if (parent === undefined || target.type === "frontmatter") {
-			return yield* fail("UnsupportedTarget", `a ${target.type} node cannot be replaced`);
-		}
-		let slot: "flow" | "phrasing" | "cell";
-		if (target.type === "tableCell" && parent.type === "tableRow") {
-			slot = "cell";
-		} else if (FLOW_PARENTS.has(parent.type)) {
-			slot = "flow";
-		} else if (PHRASING_PARENTS.has(parent.type)) {
-			slot = "phrasing";
-		} else {
-			return yield* fail("UnsupportedTarget", `a ${target.type} node inside a ${parent.type} cannot be replaced`);
-		}
-		let renderRoot: Root;
-		if (typeof replacement === "string") {
-			// Synthesized render scaffolding: `make` fills the zero-width
-			// sentinel position, and the stringifier never reads it.
-			const textNode = Text.make({ value: replacement });
-			const paragraph = Paragraph.make({ children: [textNode] });
-			renderRoot = Root.make({ children: [paragraph] });
-		} else if (slot === "flow") {
-			if (!FLOW_TYPES.has(replacement.type)) {
-				return yield* fail(
-					"FragmentCategoryMismatch",
-					`a ${replacement.type} fragment does not fit a flow slot — pass flow content or a plain string`,
-				);
-			}
-			renderRoot = Root.make({ children: [replacement as FlowContent] });
-		} else {
-			if (!PHRASING_TYPES.has(replacement.type)) {
-				return yield* fail(
-					"FragmentCategoryMismatch",
-					`a ${replacement.type} fragment does not fit a phrasing slot — pass phrasing content or a plain string`,
-				);
-			}
-			const paragraph = Paragraph.make({ children: [replacement as PhrasingContent] });
-			renderRoot = Root.make({ children: [paragraph] });
-		}
-		const rendered = Markdown.stringifyResult(renderRoot);
-		if (Result.isFailure(rendered)) {
-			return yield* fail("FragmentUnrenderable", rendered.failure.message);
-		}
-		const content = rendered.success.replace(/\n+$/, "");
-		if (content.includes("\n") && ancestry.some((ancestor) => NO_MULTILINE_ANCESTORS.has(ancestor.type))) {
+	const parent = ancestry[0];
+	if (parent === undefined || target.type === "frontmatter") {
+		return yield* fail("UnsupportedTarget", `a ${target.type} node cannot be replaced`);
+	}
+	let slot: "flow" | "phrasing" | "cell";
+	if (target.type === "tableCell" && parent.type === "tableRow") {
+		slot = "cell";
+	} else if (FLOW_PARENTS.has(parent.type)) {
+		slot = "flow";
+	} else if (PHRASING_PARENTS.has(parent.type)) {
+		slot = "phrasing";
+	} else {
+		return yield* fail("UnsupportedTarget", `a ${target.type} node inside a ${parent.type} cannot be replaced`);
+	}
+	let renderRoot: Root;
+	if (typeof replacement === "string") {
+		// Synthesized render scaffolding: `make` fills the zero-width
+		// sentinel position, and the stringifier never reads it.
+		const textNode = Text.make({ value: replacement });
+		const paragraph = Paragraph.make({ children: [textNode] });
+		renderRoot = Root.make({ children: [paragraph] });
+	} else if (slot === "flow") {
+		if (!FLOW_TYPES.has(replacement.type)) {
 			return yield* fail(
-				"UnsupportedTarget",
-				"a multi-line replacement cannot be spliced inside a container whose continuation lines carry a prefix",
+				"FragmentCategoryMismatch",
+				`a ${replacement.type} fragment does not fit a flow slot — pass flow content or a plain string`,
 			);
 		}
-		return [MarkdownEdit.make({ offset: start, length: end - start, content })] as ReadonlyArray<MarkdownEdit>;
-	}, SpanSeal.seal);
+		renderRoot = Root.make({ children: [replacement as FlowContent] });
+	} else {
+		if (!PHRASING_TYPES.has(replacement.type)) {
+			return yield* fail(
+				"FragmentCategoryMismatch",
+				`a ${replacement.type} fragment does not fit a phrasing slot — pass phrasing content or a plain string`,
+			);
+		}
+		const paragraph = Paragraph.make({ children: [replacement as PhrasingContent] });
+		renderRoot = Root.make({ children: [paragraph] });
+	}
+	const rendered = Markdown.stringifyResult(renderRoot);
+	if (Result.isFailure(rendered)) {
+		return yield* fail("FragmentUnrenderable", rendered.failure.message);
+	}
+	const content = rendered.success.replace(/\n+$/, "");
+	if (content.includes("\n") && ancestry.some((ancestor) => NO_MULTILINE_ANCESTORS.has(ancestor.type))) {
+		return yield* fail(
+			"UnsupportedTarget",
+			"a multi-line replacement cannot be spliced inside a container whose continuation lines carry a prefix",
+		);
+	}
+	return [
+		MarkdownEdit.MarkdownEdit.make({ offset: start, length: end - start, content }),
+	] as ReadonlyArray<MarkdownEdit.MarkdownEdit>;
+}, SpanSeal.seal);
 
-	/**
-	 * Modify `document` and apply the resulting edit in one step
-	 * (`MarkdownEdit.applyAll ∘ modify`).
-	 *
-	 * @param document - The parsed {@link MarkdownDocument} the target belongs to.
-	 * @param target - The node to replace; it must be a node of
-	 *   `document.root`, matched by identity.
-	 * @param replacement - A plain string (literal text) or a node fragment of
-	 *   the target's content category.
-	 * @returns An `Effect` that succeeds with the modified source, or fails with
-	 *   {@link MarkdownModificationError}.
-	 */
-	static readonly modifyToString = Effect.fn("effected.markdown.MarkdownFormat.modifyToString")(function* (
-		document: MarkdownDocument,
-		target: MarkdownNode,
-		replacement: MarkdownNode | string,
-	) {
-		const edits = yield* MarkdownFormat.modify(document, target, replacement);
-		return MarkdownEdit.applyAll(document.source, edits);
-	}, SpanSeal.seal);
-}
+/**
+ * Modify `document` and apply the resulting edit in one step
+ * (`MarkdownEdit.applyAll ∘ modify`).
+ *
+ * @param document - The parsed {@link MarkdownDocument.MarkdownDocument} the target belongs to.
+ * @param target - The node to replace; it must be a node of
+ *   `document.root`, matched by identity.
+ * @param replacement - A plain string (literal text) or a node fragment of
+ *   the target's content category.
+ * @returns An `Effect` that succeeds with the modified source, or fails with
+ *   {@link MarkdownFormat.MarkdownModificationError}.
+ *
+ * @public
+ */
+export const modifyToString = Effect.fn("effected.markdown.MarkdownFormat.modifyToString")(function* (
+	document: MarkdownDocument.MarkdownDocument,
+	target: MarkdownNode,
+	replacement: MarkdownNode | string,
+) {
+	const edits = yield* modify(document, target, replacement);
+	return MarkdownEdit.applyAll(document.source, edits);
+}, SpanSeal.seal);

@@ -12,25 +12,25 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { Markdown } from "../src/Markdown.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import { MarkdownEdit } from "../src/MarkdownEdit.js";
-import { MarkdownFormat, MarkdownFormattingOptions, MarkdownModificationError } from "../src/MarkdownFormat.js";
-import type { MarkdownNode } from "../src/MarkdownNode.js";
-import { Blockquote, Heading, Paragraph, Point, Position, Text } from "../src/MarkdownNode.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownEdit from "../src/MarkdownEdit.js";
+import * as MarkdownFormat from "../src/MarkdownFormat.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
 import { renderHtml } from "./e2e/support/htmlWriter.js";
 
 /** A throwaway span for hand-built fragments; modify never reads fragment offsets. */
-const span = (): Position =>
-	Position.make({
-		start: Point.make({ line: 1, column: 1, offset: 0 }),
-		end: Point.make({ line: 1, column: 1, offset: 0 }),
+const span = (): MarkdownNode.Position =>
+	MarkdownNode.Position.make({
+		start: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
+		end: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
 	});
 
-const fmt = (text: string, options: Parameters<typeof MarkdownFormattingOptions.make>[0]): string =>
-	MarkdownFormat.formatToString(text, undefined, MarkdownFormattingOptions.make(options));
+const fmt = (text: string, options: Parameters<typeof MarkdownFormat.FormatOptions.make>[0]): string =>
+	MarkdownFormat.formatToString(text, undefined, MarkdownFormat.FormatOptions.make(options));
 
-const parseDoc = (text: string): Effect.Effect<MarkdownDocument, unknown> => MarkdownDocument.parse(text);
+const parseDoc = (text: string): Effect.Effect<MarkdownDocument.MarkdownDocument, unknown> =>
+	MarkdownDocument.parse(text);
 
 /** Render-equivalence: the formatted text parses to the same HTML as the original. */
 const assertEquivalent = (original: string, formatted: string): void => {
@@ -230,7 +230,7 @@ describe("MarkdownFormat.format", () => {
 
 		it("both directions are idempotent", () => {
 			for (const codeBlockStyle of ["fenced", "indented"] as const) {
-				const options = MarkdownFormattingOptions.make({ codeBlockStyle });
+				const options = MarkdownFormat.FormatOptions.make({ codeBlockStyle });
 				const source = "    a\n\npara\n\n```\nb\n```\n";
 				const once = MarkdownFormat.formatToString(source, undefined, options);
 				const twice = MarkdownFormat.formatToString(once, undefined, options);
@@ -257,7 +257,7 @@ describe("MarkdownFormat.format", () => {
 			const edits = MarkdownFormat.format(
 				canonical,
 				undefined,
-				MarkdownFormattingOptions.make({
+				MarkdownFormat.FormatOptions.make({
 					headingStyle: "atx",
 					bulletChar: "-",
 					thematicBreakChar: "*",
@@ -271,7 +271,7 @@ describe("MarkdownFormat.format", () => {
 
 		it("is idempotent", () => {
 			const source = "foo\n===\n\n* a\n* b\n\n___\n\n__x__\n";
-			const options = MarkdownFormattingOptions.make({
+			const options = MarkdownFormat.FormatOptions.make({
 				headingStyle: "atx",
 				bulletChar: "-",
 				thematicBreakChar: "*",
@@ -299,7 +299,7 @@ describe("MarkdownFormat.format", () => {
 			const edits = MarkdownFormat.format(
 				source,
 				{ offset: 0, length: 6 },
-				MarkdownFormattingOptions.make({ thematicBreakChar: "-" }),
+				MarkdownFormat.FormatOptions.make({ thematicBreakChar: "-" }),
 			);
 			assert.strictEqual(edits.length, 1);
 			assert.strictEqual(edits[0].offset, 3);
@@ -307,14 +307,15 @@ describe("MarkdownFormat.format", () => {
 
 		it("returns no edits when parsing trips a hardening guard", () => {
 			const hostile = `${">".repeat(300)}a`;
-			const edits = MarkdownFormat.format(hostile, undefined, MarkdownFormattingOptions.make({ bulletChar: "-" }));
+			const edits = MarkdownFormat.format(hostile, undefined, MarkdownFormat.FormatOptions.make({ bulletChar: "-" }));
 			assert.strictEqual(edits.length, 0);
 		});
 	});
 });
 
 describe("MarkdownFormat.modify", () => {
-	const firstChild = (doc: MarkdownDocument): MarkdownNode => doc.root.children[0] as MarkdownNode;
+	const firstChild = (doc: MarkdownDocument.MarkdownDocument): MarkdownNode.MarkdownNode =>
+		doc.root.children[0] as MarkdownNode.MarkdownNode;
 
 	it.effect("replaces a flow node with plain text, block-wrapped", () =>
 		Effect.gen(function* () {
@@ -327,9 +328,9 @@ describe("MarkdownFormat.modify", () => {
 	it.effect("replaces a flow node with a flow fragment rendered canonically", () =>
 		Effect.gen(function* () {
 			const doc = yield* parseDoc("p one\n\np two\n");
-			const fragment = Heading.make({
+			const fragment = MarkdownNode.Heading.make({
 				depth: 2,
-				children: [Text.make({ value: "t", position: span() })],
+				children: [MarkdownNode.Text.make({ value: "t", position: span() })],
 				position: span(),
 			});
 			const out = yield* MarkdownFormat.modifyToString(doc, firstChild(doc), fragment);
@@ -340,8 +341,8 @@ describe("MarkdownFormat.modify", () => {
 	it.effect("escapes plain-text replacement of a phrasing node", () =>
 		Effect.gen(function* () {
 			const doc = yield* parseDoc("before *target* after\n");
-			const para = firstChild(doc) as Paragraph;
-			const target = para.children[1] as MarkdownNode;
+			const para = firstChild(doc) as MarkdownNode.Paragraph;
+			const target = para.children[1] as MarkdownNode.MarkdownNode;
 			const out = yield* MarkdownFormat.modifyToString(doc, target, "a *b*");
 			const reparsed = yield* parseDoc(out);
 			assert.strictEqual(renderHtml(reparsed.root, { gfm: true }), "<p>before a *b* after</p>\n");
@@ -351,7 +352,9 @@ describe("MarkdownFormat.modify", () => {
 	it.effect("replaces table-cell content with pipe-safe text", () =>
 		Effect.gen(function* () {
 			const doc = yield* parseDoc("| h |\n| - |\n| x |\n");
-			const table = doc.root.children[0] as { children: ReadonlyArray<{ children: ReadonlyArray<MarkdownNode> }> };
+			const table = doc.root.children[0] as {
+				children: ReadonlyArray<{ children: ReadonlyArray<MarkdownNode.MarkdownNode> }>;
+			};
 			const cell = table.children[1].children[0];
 			const out = yield* MarkdownFormat.modifyToString(doc, cell, "a|b");
 			const reparsed = yield* parseDoc(out);
@@ -362,9 +365,12 @@ describe("MarkdownFormat.modify", () => {
 	it.effect("fails typed when the node is not in the document", () =>
 		Effect.gen(function* () {
 			const doc = yield* parseDoc("p\n");
-			const stranger = Paragraph.make({ children: [Text.make({ value: "x", position: span() })], position: span() });
+			const stranger = MarkdownNode.Paragraph.make({
+				children: [MarkdownNode.Text.make({ value: "x", position: span() })],
+				position: span(),
+			});
 			const error = yield* Effect.flip(MarkdownFormat.modify(doc, stranger, "y"));
-			assert.instanceOf(error, MarkdownModificationError);
+			assert.instanceOf(error, MarkdownFormat.MarkdownModificationError);
 			assert.strictEqual(error.code, "NodeNotInDocument");
 		}),
 	);
@@ -372,9 +378,9 @@ describe("MarkdownFormat.modify", () => {
 	it.effect("fails typed on a fragment category mismatch", () =>
 		Effect.gen(function* () {
 			const doc = yield* parseDoc("p\n");
-			const phrasing = Text.make({ value: "x", position: span() });
+			const phrasing = MarkdownNode.Text.make({ value: "x", position: span() });
 			const error = yield* Effect.flip(MarkdownFormat.modify(doc, firstChild(doc), phrasing));
-			assert.instanceOf(error, MarkdownModificationError);
+			assert.instanceOf(error, MarkdownFormat.MarkdownModificationError);
 			assert.strictEqual(error.code, "FragmentCategoryMismatch");
 		}),
 	);
@@ -382,10 +388,10 @@ describe("MarkdownFormat.modify", () => {
 	it.effect("refuses an unsupported target kind", () =>
 		Effect.gen(function* () {
 			const doc = yield* parseDoc("- a\n");
-			const list = doc.root.children[0] as { children: ReadonlyArray<MarkdownNode> };
+			const list = doc.root.children[0] as { children: ReadonlyArray<MarkdownNode.MarkdownNode> };
 			const item = list.children[0];
 			const error = yield* Effect.flip(MarkdownFormat.modify(doc, item, "x"));
-			assert.instanceOf(error, MarkdownModificationError);
+			assert.instanceOf(error, MarkdownFormat.MarkdownModificationError);
 			assert.strictEqual(error.code, "UnsupportedTarget");
 		}),
 	);
@@ -393,17 +399,23 @@ describe("MarkdownFormat.modify", () => {
 	it.effect("refuses a multi-line replacement inside a container", () =>
 		Effect.gen(function* () {
 			const doc = yield* parseDoc("> p\n");
-			const quote = doc.root.children[0] as { children: ReadonlyArray<MarkdownNode> };
+			const quote = doc.root.children[0] as { children: ReadonlyArray<MarkdownNode.MarkdownNode> };
 			const target = quote.children[0];
-			const fragment = Blockquote.make({
+			const fragment = MarkdownNode.Blockquote.make({
 				children: [
-					Paragraph.make({ children: [Text.make({ value: "a", position: span() })], position: span() }),
-					Paragraph.make({ children: [Text.make({ value: "b", position: span() })], position: span() }),
+					MarkdownNode.Paragraph.make({
+						children: [MarkdownNode.Text.make({ value: "a", position: span() })],
+						position: span(),
+					}),
+					MarkdownNode.Paragraph.make({
+						children: [MarkdownNode.Text.make({ value: "b", position: span() })],
+						position: span(),
+					}),
 				],
 				position: span(),
 			});
 			const error = yield* Effect.flip(MarkdownFormat.modify(doc, target, fragment));
-			assert.instanceOf(error, MarkdownModificationError);
+			assert.instanceOf(error, MarkdownFormat.MarkdownModificationError);
 			assert.strictEqual(error.code, "UnsupportedTarget");
 		}),
 	);
@@ -411,7 +423,7 @@ describe("MarkdownFormat.modify", () => {
 	it.effect("single-line replacement inside a container works", () =>
 		Effect.gen(function* () {
 			const doc = yield* parseDoc("> p\n");
-			const quote = doc.root.children[0] as { children: ReadonlyArray<MarkdownNode> };
+			const quote = doc.root.children[0] as { children: ReadonlyArray<MarkdownNode.MarkdownNode> };
 			const target = quote.children[0];
 			const out = yield* MarkdownFormat.modifyToString(doc, target, "q");
 			assert.strictEqual(out, "> q\n");

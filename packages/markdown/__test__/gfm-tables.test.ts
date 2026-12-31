@@ -9,27 +9,27 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { parseBlocks } from "../src/internal/blockParser.js";
-import type { PhrasingContent, Table, TableAlign } from "../src/MarkdownNode.js";
+import type * as MarkdownNode from "../src/MarkdownNode.js";
 
 /** The first block of a source parsed under a dialect. */
 const firstBlock = (source: string, dialect: "commonmark" | "gfm" = "gfm") =>
 	parseBlocks(source, dialect).root.children[0];
 
 /** The table a source parses to, or `undefined` if it produced anything else. */
-const tableOf = (source: string, dialect: "commonmark" | "gfm" = "gfm"): Table | undefined => {
+const tableOf = (source: string, dialect: "commonmark" | "gfm" = "gfm"): MarkdownNode.Table | undefined => {
 	const block = parseBlocks(source, dialect).root.children.find((child) => child.type === "table");
 	return block?.type === "table" ? block : undefined;
 };
 
 /** The table a source must parse to; fails the test if it did not form one. */
-const requireTable = (source: string, dialect: "commonmark" | "gfm" = "gfm"): Table => {
+const requireTable = (source: string, dialect: "commonmark" | "gfm" = "gfm"): MarkdownNode.Table => {
 	const table = tableOf(source, dialect);
 	assert.isDefined(table, "expected the source to parse as a table");
 	return table;
 };
 
 /** A compact rendering of a table: rows of cells, cells as their text. */
-const sketchInline = (nodes: ReadonlyArray<PhrasingContent>): string =>
+const sketchInline = (nodes: ReadonlyArray<MarkdownNode.PhrasingContent>): string =>
 	nodes
 		.map((node) => {
 			switch (node.type) {
@@ -56,11 +56,12 @@ const sketchInline = (nodes: ReadonlyArray<PhrasingContent>): string =>
 		.join(",");
 
 /** `row|row`, each row `cell/cell`, each cell its compact inline shape. */
-const grid = (table: Table): string =>
+const grid = (table: MarkdownNode.Table): string =>
 	table.children.map((row) => row.children.map((cell) => sketchInline(cell.children)).join("/")).join("|");
 
 /** The alignment array, with `null` spelled `-` so a test reads as one string. */
-const alignOf = (table: Table): string => (table.align ?? []).map((entry: TableAlign | null) => entry ?? "-").join(",");
+const alignOf = (table: MarkdownNode.Table): string =>
+	(table.align ?? []).map((entry: MarkdownNode.TableAlign | null) => entry ?? "-").join(",");
 
 describe("gfm tables", () => {
 	describe("formation", () => {

@@ -4,8 +4,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { Result } from "effect";
-import { MarkdownDocument, MarkdownProse } from "../../src/index.js";
 import { wordBounds } from "../../src/internal/words.js";
+import * as MarkdownDocument from "../../src/MarkdownDocument.js";
+import * as MarkdownProse from "../../src/MarkdownProse.js";
 
 const shapes: ReadonlyArray<readonly [string, (size: number) => string]> = [
 	["one paragraph of escapes and links", (size) => `${"a \\* [b *c*](d) &amp; `e`. F ".repeat(size)}\n`],
@@ -16,12 +17,12 @@ const shapes: ReadonlyArray<readonly [string, (size: number) => string]> = [
 	["many paragraphs", (size) => "> - one. Two\n\npara\n\n".repeat(size)],
 ];
 
-describe("MarkdownProse.of cost", () => {
+describe("MarkdownProse.fromDocument cost", () => {
 	it.each(shapes)("grows in proportion to %s", (label, shape) => {
 		Growth.assertOrder(
 			(size) => {
 				const document = Result.getOrThrow(MarkdownDocument.parseResult(shape(size)));
-				return () => MarkdownProse.of(document, { names: ["a"] });
+				return () => MarkdownProse.fromDocument(document, { names: ["a"] });
 			},
 			{ from: 500, order: 1, label },
 		);
@@ -38,9 +39,9 @@ const words: ReadonlyArray<readonly [string, (size: number) => string]> = [
 	["underscores", (size) => "_://".repeat(size)],
 ];
 
-describe("ProseParagraph cost", () => {
+describe("MarkdownProse.Paragraph cost", () => {
 	const paragraphOf = (source: string) =>
-		MarkdownProse.of(Result.getOrThrow(MarkdownDocument.parseResult(`${source}\n`))).paragraphs[0];
+		MarkdownProse.fromDocument(Result.getOrThrow(MarkdownDocument.parseResult(`${source}\n`))).paragraphs[0];
 
 	it.each(words)("words grows in proportion to %s", (label, shape) => {
 		Growth.assertOrder(

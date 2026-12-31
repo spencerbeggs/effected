@@ -2,8 +2,9 @@
 // document) with a list of rules, purely and synchronously, with no
 // markdownlint and no unified anywhere in the graph.
 
-import type { MarkdownDialect, MarkdownDocument } from "@effected/markdown";
-import { MarkdownEdit } from "@effected/markdown";
+import type * as Markdown from "@effected/markdown/Markdown";
+import type * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
@@ -27,7 +28,7 @@ const shiftEdit = (finding: LintDiagnostic, shift: number): LintDiagnostic =>
 		: LintDiagnostic.make({
 				...finding,
 				edit: Option.some(
-					MarkdownEdit.make({
+					MarkdownEdit.MarkdownEdit.make({
 						offset: finding.edit.value.offset + shift,
 						length: finding.edit.value.length,
 						content: finding.edit.value.content,
@@ -44,7 +45,7 @@ export interface MarkdownLintOptions {
 	/** The name rules see as `LintContext.name`; defaults to `"<input>"`. */
 	readonly name?: string;
 	/** The dialect to parse with; defaults to `"gfm"`. */
-	readonly dialect?: MarkdownDialect;
+	readonly dialect?: Markdown.Dialect;
 	/**
 	 * Read markdownlint's front matter block as front matter rather than
 	 * parsing its lines as markdown; defaults to `true`, as markdownlint
@@ -93,7 +94,7 @@ export interface MarkdownLintDocumentOptions {
 	 * not record the dialect it was parsed with, so a caller who parsed as
 	 * commonmark passes `dialect: "commonmark"`.
 	 */
-	readonly dialect?: MarkdownDialect;
+	readonly dialect?: Markdown.Dialect;
 }
 
 /**
@@ -104,7 +105,7 @@ export interface MarkdownLintDocumentOptions {
  */
 export interface MarkdownLintFixOptions {
 	/** The dialect to parse with; defaults to `"gfm"`, as {@link MarkdownLint.lint} does. */
-	readonly dialect?: MarkdownDialect;
+	readonly dialect?: Markdown.Dialect;
 	/** Read markdownlint's front matter block as front matter; defaults to `true`, as {@link MarkdownLint.lint} does. */
 	readonly frontmatter?: boolean;
 }
@@ -273,7 +274,7 @@ export class MarkdownLint {
 	 * @returns Every finding.
 	 */
 	static lintDocument(
-		document: MarkdownDocument,
+		document: MarkdownDocument.MarkdownDocument,
 		rules: ReadonlyArray<LintRule>,
 		options?: MarkdownLintDocumentOptions,
 	): ReadonlyArray<LintDiagnostic> {

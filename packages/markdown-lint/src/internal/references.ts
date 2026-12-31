@@ -17,8 +17,9 @@
 // labelled by the second. A failed `]` is data, so any later shim back to an
 // earlier start holds it and records nothing.
 
-import type { Image, ImageReference, MarkdownNode } from "@effected/markdown";
-import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
+import * as Markdown from "@effected/markdown/Markdown";
+import * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import * as Result from "effect/Result";
 import type { LintContext } from "../LintContext.js";
 import { contentInContainers } from "./containers.js";
@@ -85,10 +86,10 @@ export interface ReferenceData {
 	readonly definitionSpans: ReadonlyArray<{ readonly start: number; readonly end: number }>;
 }
 
-const options = MarkdownParseOptions.make({ dialect: "gfm", frontmatter: false });
+const options = Markdown.ParseOptions.make({ dialect: "gfm", frontmatter: false });
 
-const childrenOf = (node: MarkdownNode): ReadonlyArray<MarkdownNode> =>
-	(node as { readonly children?: ReadonlyArray<MarkdownNode> }).children ?? [];
+const childrenOf = (node: MarkdownNode.MarkdownNode): ReadonlyArray<MarkdownNode.MarkdownNode> =>
+	(node as { readonly children?: ReadonlyArray<MarkdownNode.MarkdownNode> }).children ?? [];
 
 /** Past whitespace, and at most one line ending (and the next line's container prefix), from `at`. @internal */
 export const skipSpace = (source: string, at: number, end: number): number => {
@@ -399,7 +400,7 @@ export const referenceData: (context: LintContext) => ReferenceData = perReading
 	const later = (task: () => void): void => {
 		(frame as Array<() => void>).push(task);
 	};
-	const visit = (view: View, events: BlockEvents, node: MarkdownNode): void => {
+	const visit = (view: View, events: BlockEvents, node: MarkdownNode.MarkdownNode): void => {
 		const task = () => step(view, events, node);
 		if (frame !== undefined) {
 			frame.push(task);
@@ -418,7 +419,7 @@ export const referenceData: (context: LintContext) => ReferenceData = perReading
 		}
 	};
 
-	const step = (view: View, events: BlockEvents, node: MarkdownNode): void => {
+	const step = (view: View, events: BlockEvents, node: MarkdownNode.MarkdownNode): void => {
 		const { text } = view;
 		const start = node.position.start.offset;
 		const end = node.position.end.offset;
@@ -479,7 +480,9 @@ export const referenceData: (context: LintContext) => ReferenceData = perReading
 				// is its own when the label holding it was read with it left out (see `labelSource`). The reading's own
 				// image ends its label where the kit's parse did, past any `]` in a code span in it.
 				const reading = view === documentView;
-				const close = reading ? imageLabelEnd(context, node as Image | ImageReference) : labelEnd(text, start + 1, end);
+				const close = reading
+					? imageLabelEnd(context, node as MarkdownNode.Image | MarkdownNode.ImageReference)
+					: labelEnd(text, start + 1, end);
 				const open = view.toSource(start + 1);
 				const inner = view.nested?.get(open);
 				const original = reading ? node : inner?.node;
@@ -497,14 +500,16 @@ export const referenceData: (context: LintContext) => ReferenceData = perReading
 					return;
 				}
 				// Emphasis, strong and strikethrough: their delimiters are data (markdownlint reads no strikethrough).
-				scanText(view, events, start, (children[0] as MarkdownNode).position.start.offset);
+				scanText(view, events, start, (children[0] as MarkdownNode.MarkdownNode).position.start.offset);
 				for (const child of children) visit(view, events, child);
-				later(() => scanText(view, events, (children[children.length - 1] as MarkdownNode).position.end.offset, end));
+				later(() =>
+					scanText(view, events, (children[children.length - 1] as MarkdownNode.MarkdownNode).position.end.offset, end),
+				);
 		}
 	};
 
 	// A formed reference: a link or image reference's label, or its reference's for a full one.
-	const record = (view: View, node: MarkdownNode, start: number, end: number, close: number): void => {
+	const record = (view: View, node: MarkdownNode.MarkdownNode, start: number, end: number, close: number): void => {
 		const referenceType = (node as { readonly referenceType?: string }).referenceType;
 		if (referenceType === undefined) return;
 		const opener = node.type === "imageReference" ? 2 : 1;
@@ -526,7 +531,14 @@ export const referenceData: (context: LintContext) => ReferenceData = perReading
 
 	// A link or image as MD054 reads it: an inline one's resource parsed from its source, a reference's label and
 	// reference as written.
-	const medium = (view: View, node: MarkdownNode, start: number, end: number, close: number, own?: string): void => {
+	const medium = (
+		view: View,
+		node: MarkdownNode.MarkdownNode,
+		start: number,
+		end: number,
+		close: number,
+		own?: string,
+	): void => {
 		const image = node.type === "image" || node.type === "imageReference";
 		const from = view.toSource(start);
 		const to = view.toSource(end - 1) + 1;
@@ -586,7 +598,7 @@ export const referenceData: (context: LintContext) => ReferenceData = perReading
 			contentStart: (offset) => offset,
 			nested,
 		};
-		const paragraph = childrenOf(document.root as MarkdownNode)[0];
+		const paragraph = childrenOf(document.root as MarkdownNode.MarkdownNode)[0];
 		if (paragraph === undefined) return;
 		for (const child of childrenOf(paragraph)) {
 			if (child.position.start.offset >= label.length + 1) break;
@@ -627,7 +639,7 @@ export const referenceData: (context: LintContext) => ReferenceData = perReading
 			return context.mapping.lineStart(line) + contentPrefix(line) + offset - (starts[index] as number);
 		};
 		let next = first;
-		for (const node of childrenOf(parsed.success.root as MarkdownNode)) {
+		for (const node of childrenOf(parsed.success.root as MarkdownNode.MarkdownNode)) {
 			if (node.type !== "definition") break;
 			const start = toSource(node.position.start.offset);
 			const end = toSource(node.position.end.offset - 1) + 1;
@@ -640,7 +652,7 @@ export const referenceData: (context: LintContext) => ReferenceData = perReading
 	const blocks = context.document.findAll(
 		(node) =>
 			node.type === "paragraph" || node.type === "heading" || node.type === "tableCell" || node.type === "listItem",
-	) as ReadonlyArray<MarkdownNode>;
+	) as ReadonlyArray<MarkdownNode.MarkdownNode>;
 	let checkbox: { readonly from: number; readonly to: number } | undefined;
 	for (const block of blocks) {
 		if (block.type === "listItem") {
@@ -716,7 +728,7 @@ export const referenceData: (context: LintContext) => ReferenceData = perReading
 	const spans: Array<{ readonly start: number; readonly end: number; readonly footnote: boolean }> = [];
 	for (const node of context.document.findAll(
 		(each) => each.type === "definition" || each.type === "footnoteDefinition",
-	) as ReadonlyArray<MarkdownNode>) {
+	) as ReadonlyArray<MarkdownNode.MarkdownNode>) {
 		if (flow.has(node.position.start.line)) continue;
 		spans.push({
 			start: node.position.start.offset,

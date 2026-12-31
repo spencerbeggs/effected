@@ -13,38 +13,20 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Markdown } from "../src/Markdown.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import {
-	Blockquote,
-	Code,
-	FootnoteDefinition,
-	Heading,
-	List,
-	ListItem,
-	MdxFlowExpression,
-	MdxJsxAttribute,
-	MdxJsxAttributeValueExpression,
-	MdxJsxExpressionAttribute,
-	MdxJsxFlowElement,
-	MdxJsxTextElement,
-	MdxTextExpression,
-	MdxjsEsm,
-	Paragraph,
-	Root,
-	Strong,
-	Text,
-} from "../src/MarkdownNode.js";
-import { Mdast } from "../src/Mdast.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as Mdast from "../src/Mdast.js";
 
-const text = (value: string): Text => Text.make({ value });
+const text = (value: string): MarkdownNode.Text => MarkdownNode.Text.make({ value });
 
-const paragraph = (...children: ReadonlyArray<Paragraph["children"][number]>): Paragraph =>
-	Paragraph.make({ children });
+const paragraph = (...children: ReadonlyArray<MarkdownNode.Paragraph["children"][number]>): MarkdownNode.Paragraph =>
+	MarkdownNode.Paragraph.make({ children });
 
-const rootOf = (...children: ReadonlyArray<Root["children"][number]>): Root => Root.make({ children });
+const rootOf = (...children: ReadonlyArray<MarkdownNode.Root["children"][number]>): MarkdownNode.Root =>
+	MarkdownNode.Root.make({ children });
 
-const stringified = (root: Root): string => {
+const stringified = (root: MarkdownNode.Root): string => {
 	const result = Markdown.stringifyResult(root);
 	assert.isTrue(Result.isSuccess(result));
 	return Result.isSuccess(result) ? result.success : "";
@@ -52,27 +34,28 @@ const stringified = (root: Root): string => {
 
 const flowElement = (
 	name: string | null,
-	attributes: ReadonlyArray<MdxJsxFlowElement["attributes"][number]> = [],
-	children: ReadonlyArray<MdxJsxFlowElement["children"][number]> = [],
-): MdxJsxFlowElement => MdxJsxFlowElement.make({ name, attributes, children });
+	attributes: ReadonlyArray<MarkdownNode.MdxJsxFlowElement["attributes"][number]> = [],
+	children: ReadonlyArray<MarkdownNode.MdxJsxFlowElement["children"][number]> = [],
+): MarkdownNode.MdxJsxFlowElement => MarkdownNode.MdxJsxFlowElement.make({ name, attributes, children });
 
 const textElement = (
 	name: string | null,
-	attributes: ReadonlyArray<MdxJsxTextElement["attributes"][number]> = [],
-	children: ReadonlyArray<MdxJsxTextElement["children"][number]> = [],
-): MdxJsxTextElement => MdxJsxTextElement.make({ name, attributes, children });
+	attributes: ReadonlyArray<MarkdownNode.MdxJsxTextElement["attributes"][number]> = [],
+	children: ReadonlyArray<MarkdownNode.MdxJsxTextElement["children"][number]> = [],
+): MarkdownNode.MdxJsxTextElement => MarkdownNode.MdxJsxTextElement.make({ name, attributes, children });
 
-const expressionAttribute = (value: string): MdxJsxExpressionAttribute => MdxJsxExpressionAttribute.make({ value });
+const expressionAttribute = (value: string): MarkdownNode.MdxJsxExpressionAttribute =>
+	MarkdownNode.MdxJsxExpressionAttribute.make({ value });
 
 describe("mdx nodes", () => {
 	describe("construction checks", () => {
 		it("refuses a fragment carrying attributes, at make and at decode", () => {
 			assert.throws(() => flowElement(null, [expressionAttribute("x")]));
-			assert.throws(() => textElement(null, [MdxJsxAttribute.make({ name: "a" })]));
+			assert.throws(() => textElement(null, [MarkdownNode.MdxJsxAttribute.make({ name: "a" })]));
 		});
 
 		it("refuses an attribute without a name", () => {
-			assert.throws(() => MdxJsxAttribute.make({ name: "" }));
+			assert.throws(() => MarkdownNode.MdxJsxAttribute.make({ name: "" }));
 		});
 
 		it("refuses an empty-string element name — `null` is the fragment spelling", () => {
@@ -84,11 +67,11 @@ describe("mdx nodes", () => {
 
 		it("admits every attribute value spelling the oracle contract has", () => {
 			// Absent, null, string, expression — never explicit undefined.
-			assert.strictEqual(MdxJsxAttribute.make({ name: "a" }).value, undefined);
-			assert.strictEqual(MdxJsxAttribute.make({ name: "a", value: null }).value, null);
-			assert.strictEqual(MdxJsxAttribute.make({ name: "a", value: "b" }).value, "b");
-			const expression = MdxJsxAttributeValueExpression.make({ value: "c" });
-			const attribute = MdxJsxAttribute.make({ name: "a", value: expression });
+			assert.strictEqual(MarkdownNode.MdxJsxAttribute.make({ name: "a" }).value, undefined);
+			assert.strictEqual(MarkdownNode.MdxJsxAttribute.make({ name: "a", value: null }).value, null);
+			assert.strictEqual(MarkdownNode.MdxJsxAttribute.make({ name: "a", value: "b" }).value, "b");
+			const expression = MarkdownNode.MdxJsxAttributeValueExpression.make({ value: "c" });
+			const attribute = MarkdownNode.MdxJsxAttribute.make({ name: "a", value: expression });
 			assert.strictEqual(
 				attribute.value !== null && typeof attribute.value === "object" ? attribute.value.value : "",
 				"c",
@@ -131,20 +114,26 @@ describe("mdx nodes", () => {
 		});
 
 		it("serializes named attributes: boolean, string and expression values", () => {
-			assert.strictEqual(stringified(rootOf(flowElement("x", [MdxJsxAttribute.make({ name: "y" })]))), "<x y />\n");
 			assert.strictEqual(
-				stringified(rootOf(flowElement("x", [MdxJsxAttribute.make({ name: "y", value: null })]))),
+				stringified(rootOf(flowElement("x", [MarkdownNode.MdxJsxAttribute.make({ name: "y" })]))),
 				"<x y />\n",
 			);
 			assert.strictEqual(
-				stringified(rootOf(flowElement("x", [MdxJsxAttribute.make({ name: "y", value: "z" })]))),
+				stringified(rootOf(flowElement("x", [MarkdownNode.MdxJsxAttribute.make({ name: "y", value: null })]))),
+				"<x y />\n",
+			);
+			assert.strictEqual(
+				stringified(rootOf(flowElement("x", [MarkdownNode.MdxJsxAttribute.make({ name: "y", value: "z" })]))),
 				'<x y="z" />\n',
 			);
 			assert.strictEqual(
 				stringified(
 					rootOf(
 						flowElement("x", [
-							MdxJsxAttribute.make({ name: "y", value: MdxJsxAttributeValueExpression.make({ value: "z" }) }),
+							MarkdownNode.MdxJsxAttribute.make({
+								name: "y",
+								value: MarkdownNode.MdxJsxAttributeValueExpression.make({ value: "z" }),
+							}),
 						]),
 					),
 				),
@@ -154,7 +143,10 @@ describe("mdx nodes", () => {
 				stringified(
 					rootOf(
 						flowElement("x", [
-							MdxJsxAttribute.make({ name: "y", value: MdxJsxAttributeValueExpression.make({ value: "" }) }),
+							MarkdownNode.MdxJsxAttribute.make({
+								name: "y",
+								value: MarkdownNode.MdxJsxAttributeValueExpression.make({ value: "" }),
+							}),
 						]),
 					),
 				),
@@ -164,7 +156,7 @@ describe("mdx nodes", () => {
 
 		it("escapes the quote in a string attribute value as the oracle spells it", () => {
 			assert.strictEqual(
-				stringified(rootOf(flowElement("x", [MdxJsxAttribute.make({ name: "y", value: "z\"a'b" })]))),
+				stringified(rootOf(flowElement("x", [MarkdownNode.MdxJsxAttribute.make({ name: "y", value: "z\"a'b" })]))),
 				'<x y="z&#x22;a\'b" />\n',
 			);
 		});
@@ -182,11 +174,11 @@ describe("mdx nodes", () => {
 					"x",
 					[],
 					[
-						Blockquote.make({ children: [paragraph(text("a"))] }),
-						List.make({
+						MarkdownNode.Blockquote.make({ children: [paragraph(text("a"))] }),
+						MarkdownNode.List.make({
 							children: [
-								ListItem.make({ children: [paragraph(text("b\nc"))] }),
-								ListItem.make({ children: [paragraph(text("d"))] }),
+								MarkdownNode.ListItem.make({ children: [paragraph(text("b\nc"))] }),
+								MarkdownNode.ListItem.make({ children: [paragraph(text("d"))] }),
 							],
 						}),
 					],
@@ -201,7 +193,7 @@ describe("mdx nodes", () => {
 		});
 
 		it("restarts JSX indentation inside a blockquote and a list item", () => {
-			const quoted = rootOf(Blockquote.make({ children: [flowElement("x", [], [paragraph(text("y"))])] }));
+			const quoted = rootOf(MarkdownNode.Blockquote.make({ children: [flowElement("x", [], [paragraph(text("y"))])] }));
 			assert.strictEqual(stringified(quoted), "> <x>\n>   y\n> </x>\n");
 			// The list item's hanging indent owns indentation from there in, so a
 			// JSX element inside an item of a list that itself sits inside a JSX
@@ -212,8 +204,8 @@ describe("mdx nodes", () => {
 					"x",
 					[],
 					[
-						List.make({
-							children: [ListItem.make({ children: [flowElement("y", [], [paragraph(text("z"))])] })],
+						MarkdownNode.List.make({
+							children: [MarkdownNode.ListItem.make({ children: [flowElement("y", [], [paragraph(text("z"))])] })],
 						}),
 					],
 				),
@@ -236,7 +228,7 @@ describe("mdx nodes", () => {
 					"a",
 					[],
 					[
-						FootnoteDefinition.make({
+						MarkdownNode.FootnoteDefinition.make({
 							identifier: "x",
 							children: [flowElement("b", [], [paragraph(text("y"))])],
 						}),
@@ -247,7 +239,7 @@ describe("mdx nodes", () => {
 			// With no JSX ancestor the inner element sits at depth 0 and only
 			// the footnote's continuation indent applies.
 			const topLevel = rootOf(
-				FootnoteDefinition.make({
+				MarkdownNode.FootnoteDefinition.make({
 					identifier: "x",
 					children: [flowElement("b", [], [paragraph(text("y"))])],
 				}),
@@ -259,7 +251,7 @@ describe("mdx nodes", () => {
 			// The oracle's indentLines splits on `\r\n`, `\n` and bare `\r`,
 			// keeps each terminator verbatim, and never indents a blank line —
 			// a blank CRLF line must not become `  \r`.
-			const tree = rootOf(flowElement("x", [], [Code.make({ value: "a\r\n\r\nb\n", lang: "txt" })]));
+			const tree = rootOf(flowElement("x", [], [MarkdownNode.Code.make({ value: "a\r\n\r\nb\n", lang: "txt" })]));
 			assert.strictEqual(stringified(tree), "<x>\n  ```txt\n  a\r\n\r\n  b\n  ```\n</x>\n");
 		});
 	});
@@ -271,7 +263,7 @@ describe("mdx nodes", () => {
 				"w <x>y</x> z.\n",
 			);
 			assert.strictEqual(
-				stringified(rootOf(paragraph(textElement("x", [], [Strong.make({ children: [text("y")] })])))),
+				stringified(rootOf(paragraph(textElement("x", [], [MarkdownNode.Strong.make({ children: [text("y")] })])))),
 				"<x>**y**</x>\n",
 			);
 			assert.strictEqual(stringified(rootOf(paragraph(textElement(null)))), "<></>\n");
@@ -280,7 +272,10 @@ describe("mdx nodes", () => {
 				stringified(
 					rootOf(
 						paragraph(
-							textElement("x", [MdxJsxAttribute.make({ name: "y", value: "z" }), MdxJsxAttribute.make({ name: "a" })]),
+							textElement("x", [
+								MarkdownNode.MdxJsxAttribute.make({ name: "y", value: "z" }),
+								MarkdownNode.MdxJsxAttribute.make({ name: "a" }),
+							]),
 						),
 					),
 				),
@@ -291,29 +286,35 @@ describe("mdx nodes", () => {
 
 	describe("expressions and ESM", () => {
 		it("serializes flow expressions with two-space continuation indent", () => {
-			assert.strictEqual(stringified(rootOf(MdxFlowExpression.make({ value: "a + b" }))), "{a + b}\n");
-			assert.strictEqual(stringified(rootOf(MdxFlowExpression.make({ value: "a\nb" }))), "{a\n  b}\n");
+			assert.strictEqual(stringified(rootOf(MarkdownNode.MdxFlowExpression.make({ value: "a + b" }))), "{a + b}\n");
+			assert.strictEqual(stringified(rootOf(MarkdownNode.MdxFlowExpression.make({ value: "a\nb" }))), "{a\n  b}\n");
 		});
 
 		it("indents expression continuation lines across every terminator spelling", () => {
 			// Oracle line handling: a bare `\r` separates lines too, terminators
 			// survive verbatim, and blank lines take no indent.
-			assert.strictEqual(stringified(rootOf(MdxFlowExpression.make({ value: "a\rb" }))), "{a\r  b}\n");
-			assert.strictEqual(stringified(rootOf(MdxFlowExpression.make({ value: "a\r\n\r\nb" }))), "{a\r\n\r\n  b}\n");
+			assert.strictEqual(stringified(rootOf(MarkdownNode.MdxFlowExpression.make({ value: "a\rb" }))), "{a\r  b}\n");
+			assert.strictEqual(
+				stringified(rootOf(MarkdownNode.MdxFlowExpression.make({ value: "a\r\n\r\nb" }))),
+				"{a\r\n\r\n  b}\n",
+			);
 		});
 
 		it("serializes text expressions inline", () => {
 			assert.strictEqual(
-				stringified(rootOf(paragraph(text("a "), MdxTextExpression.make({ value: "b" }), text(" c.")))),
+				stringified(rootOf(paragraph(text("a "), MarkdownNode.MdxTextExpression.make({ value: "b" }), text(" c.")))),
 				"a {b} c.\n",
 			);
 		});
 
 		it("serializes ESM values verbatim as blocks", () => {
-			assert.strictEqual(stringified(rootOf(MdxjsEsm.make({ value: 'import a from "b"' }))), 'import a from "b"\n');
+			assert.strictEqual(
+				stringified(rootOf(MarkdownNode.MdxjsEsm.make({ value: 'import a from "b"' }))),
+				'import a from "b"\n',
+			);
 			const tree = rootOf(
-				MdxjsEsm.make({ value: 'import {A} from "./a.js"' }),
-				Heading.make({ depth: 1, children: [text("Title")] }),
+				MarkdownNode.MdxjsEsm.make({ value: 'import {A} from "./a.js"' }),
+				MarkdownNode.Heading.make({ depth: 1, children: [text("Title")] }),
 				flowElement("A"),
 			);
 			assert.strictEqual(stringified(tree), 'import {A} from "./a.js"\n\n# Title\n\n<A />\n');
@@ -338,9 +339,9 @@ describe("mdx nodes", () => {
 			const props = { code: 'const a: string = "quoted"', apiScope: "public", n: 1 };
 			const tree = rootOf(
 				flowElement("ApiSignature", [
-					MdxJsxAttribute.make({
+					MarkdownNode.MdxJsxAttribute.make({
 						name: "code",
-						value: MdxJsxAttributeValueExpression.make({ value: JSON.stringify(props) }),
+						value: MarkdownNode.MdxJsxAttributeValueExpression.make({ value: JSON.stringify(props) }),
 					}),
 				]),
 			);
@@ -357,13 +358,16 @@ describe("mdx nodes", () => {
 				flowElement(
 					"x",
 					[
-						MdxJsxAttribute.make({ name: "a" }),
-						MdxJsxAttribute.make({ name: "b", value: MdxJsxAttributeValueExpression.make({ value: "c" }) }),
+						MarkdownNode.MdxJsxAttribute.make({ name: "a" }),
+						MarkdownNode.MdxJsxAttribute.make({
+							name: "b",
+							value: MarkdownNode.MdxJsxAttributeValueExpression.make({ value: "c" }),
+						}),
 						expressionAttribute("...d"),
 					],
-					[paragraph(text("y"), MdxTextExpression.make({ value: "z" }))],
+					[paragraph(text("y"), MarkdownNode.MdxTextExpression.make({ value: "z" }))],
 				),
-				MdxjsEsm.make({ value: "export const a = 1" }),
+				MarkdownNode.MdxjsEsm.make({ value: "export const a = 1" }),
 			);
 			const projected = Mdast.toMdast(tree) as unknown as {
 				children: ReadonlyArray<Record<string, unknown>>;
@@ -469,10 +473,10 @@ describe("mdx nodes", () => {
 
 		it("round-trips project-then-admit for a tree with every MDX node type", () => {
 			const tree = rootOf(
-				MdxjsEsm.make({ value: "import a from 'b'" }),
-				flowElement("x", [MdxJsxAttribute.make({ name: "a", value: "b" })], [paragraph(text("y"))]),
-				MdxFlowExpression.make({ value: "1 + 1" }),
-				paragraph(textElement("i", [], [text("z")]), MdxTextExpression.make({ value: "q" })),
+				MarkdownNode.MdxjsEsm.make({ value: "import a from 'b'" }),
+				flowElement("x", [MarkdownNode.MdxJsxAttribute.make({ name: "a", value: "b" })], [paragraph(text("y"))]),
+				MarkdownNode.MdxFlowExpression.make({ value: "1 + 1" }),
+				paragraph(textElement("i", [], [text("z")]), MarkdownNode.MdxTextExpression.make({ value: "q" })),
 			);
 			const back = Mdast.fromMdastResult(Mdast.toMdast(tree));
 			assert.isTrue(Result.isSuccess(back));
@@ -484,8 +488,10 @@ describe("mdx nodes", () => {
 	});
 
 	describe("document navigation over MDX nodes", () => {
-		const docOf = (...children: ReadonlyArray<Root["children"][number]>): MarkdownDocument =>
-			MarkdownDocument.make({
+		const docOf = (
+			...children: ReadonlyArray<MarkdownNode.Root["children"][number]>
+		): MarkdownDocument.MarkdownDocument =>
+			MarkdownDocument.MarkdownDocument.make({
 				source: "",
 				root: rootOf(...children),
 				diagnostics: [],
@@ -494,9 +500,9 @@ describe("mdx nodes", () => {
 
 		it("reads heading text through a JSX text wrapper; an expression contributes none", () => {
 			const document = docOf(
-				Heading.make({
+				MarkdownNode.Heading.make({
 					depth: 1,
-					children: [textElement("span", [], [text("Title")]), MdxTextExpression.make({ value: "x" })],
+					children: [textElement("span", [], [text("Title")]), MarkdownNode.MdxTextExpression.make({ value: "x" })],
 				}),
 			);
 			assert.strictEqual(document.headings[0]?.text, "Title");
@@ -505,8 +511,8 @@ describe("mdx nodes", () => {
 
 		it("sections a document carrying an ESM statement, excluding it from section children", () => {
 			const document = docOf(
-				Heading.make({ depth: 1, children: [text("T")] }),
-				MdxjsEsm.make({ value: 'import a from "b"' }),
+				MarkdownNode.Heading.make({ depth: 1, children: [text("T")] }),
+				MarkdownNode.MdxjsEsm.make({ value: 'import a from "b"' }),
 				paragraph(text("body")),
 			);
 			const sections = document.sections;

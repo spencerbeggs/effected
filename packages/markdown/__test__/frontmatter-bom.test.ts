@@ -2,7 +2,7 @@
 // over, reported, and counted in every offset; the default reads it as text.
 
 import { assert, describe, it } from "@effect/vitest";
-import { FrontmatterSource } from "../src/FrontmatterSource.js";
+import * as FrontmatterSource from "../src/FrontmatterSource.js";
 
 const BOM = "\uFEFF";
 const skip = (source: string) => FrontmatterSource.split(source, { bom: "skip" });

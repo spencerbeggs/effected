@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { Root } from "@effected/markdown";
-import { Markdown } from "@effected/markdown";
+import * as Markdown from "@effected/markdown/Markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import { DateTime, Result, Schema } from "effect";
 import { GitHubMarkdown } from "../src/GitHubMarkdown.js";
 
@@ -357,7 +357,7 @@ const HOSTILE: ReadonlyArray<string> = [
 	"",
 ];
 
-const parse = (markdown: string): Root => Result.getOrThrow(Markdown.parseResult(markdown));
+const parse = (markdown: string): MarkdownNode.Root => Result.getOrThrow(Markdown.parseResult(markdown));
 
 /** The one text child of `node`, failing the test unless there is exactly one and nothing else. */
 const onlyText = (node: { readonly children?: ReadonlyArray<unknown> } | undefined, input: string): string => {

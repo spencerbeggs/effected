@@ -5,8 +5,9 @@
 // definitions and fence info. A token's edges are word boundaries to its
 // pattern, so the kit reads the same token texts (see `textTokens`).
 
-import type { MarkdownNode } from "@effected/markdown";
-import { MarkdownDocument as Document, MarkdownParseOptions } from "@effected/markdown";
+import * as Markdown from "@effected/markdown/Markdown";
+import * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import * as Result from "effect/Result";
 import type { DataSegment } from "../internal/inline.js";
@@ -15,7 +16,7 @@ import { unmaskedSource } from "../internal/memo.js";
 import { flagSettingOn, rawSetting } from "../internal/settings.js";
 import { LintRule } from "../LintRule.js";
 
-const autolinkOptions = MarkdownParseOptions.make({ dialect: "gfm", frontmatter: false });
+const autolinkOptions = Markdown.ParseOptions.make({ dialect: "gfm", frontmatter: false });
 
 // markdownlint's `escapeForRegExp`.
 const escapeForRegExp = (text: string): string => text.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
@@ -111,9 +112,9 @@ export const MD044: Lint.LintRule = LintRule.make({
 const literalAutolinks = (text: string): ReadonlyArray<DataSegment> => {
 	// A GFM literal autolink starts `www.`, a scheme or holds an `@`: a text with none of them has none, unparsed.
 	if (!/www\.|https?:|ftp:|mailto:|xmpp:|@/i.test(text)) return [];
-	const parsed = Document.parseResult(text, autolinkOptions);
+	const parsed = MarkdownDocument.parseResult(text, autolinkOptions);
 	if (!Result.isSuccess(parsed)) return [];
-	return (parsed.success.findAll("link") as ReadonlyArray<MarkdownNode>)
+	return (parsed.success.findAll("link") as ReadonlyArray<MarkdownNode.MarkdownNode>)
 		.filter((link) => !"[<".includes(text.charAt(link.position.start.offset)))
 		.map((link) => ({ start: link.position.start.offset, end: link.position.end.offset }));
 };

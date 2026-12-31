@@ -3,7 +3,7 @@
 // their `listItemValue`, the item's number as written; the kit reads the same
 // from each item's line through the shared prefix reading.
 
-import type { List, ListItem } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { listItemPrefix } from "../internal/containers.js";
 import { inMathBlock, mathFlowBlocks } from "../internal/math-flow.js";
@@ -31,10 +31,10 @@ export const MD029: Lint.LintRule = LintRule.make({
 	check: (context, report) => {
 		const style = coercedText(rawSetting(context.config, "style"));
 		const math = mathFlowBlocks(context);
-		for (const list of context.document.findAll("list") as ReadonlyArray<List>) {
+		for (const list of context.document.findAll("list") as ReadonlyArray<MarkdownNode.List>) {
 			// Strict: a list starting on a math opener line holds the opener (see `inMathBlock`).
 			if (list.ordered !== true || inMathBlock(math, list.position.start.line)) continue;
-			const items = (list.children as ReadonlyArray<ListItem>).map((item) => {
+			const items = (list.children as ReadonlyArray<MarkdownNode.ListItem>).map((item) => {
 				const prefix = listItemPrefix(context, item);
 				const digits = prefix.marker - 1;
 				const text = context.source.slice(prefix.offset, prefix.offset + digits);

@@ -1,22 +1,18 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Equal, Result } from "effect";
-import type { OutlineInsertion, OutlineInsertionReason, OutlineSection } from "../src/index.js";
-import {
-	MarkdownDocument,
-	MarkdownEdit,
-	MarkdownOutline,
-	MarkdownParseOptions,
-	OutlineInsertionError,
-} from "../src/index.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownEdit from "../src/MarkdownEdit.js";
+import * as MarkdownOutline from "../src/MarkdownOutline.js";
 
-const parse = (source: string, options?: MarkdownParseOptions): MarkdownDocument =>
+const parse = (source: string, options?: Markdown.ParseOptions): MarkdownDocument.MarkdownDocument =>
 	Result.getOrThrow(MarkdownDocument.parseResult(source, options));
-const outlineOf = (source: string, options?: MarkdownParseOptions): MarkdownOutline =>
-	MarkdownOutline.of(parse(source, options));
+const outlineOf = (source: string, options?: Markdown.ParseOptions): MarkdownOutline.MarkdownOutline =>
+	MarkdownOutline.fromDocument(parse(source, options));
 
 /** The tree as nested `[slug, children]` pairs. */
 type Tree = ReadonlyArray<readonly [string, Tree]>;
-const tree = (sections: ReadonlyArray<OutlineSection>): Tree =>
+const tree = (sections: ReadonlyArray<MarkdownOutline.Section>): Tree =>
 	sections.map((section) => [section.slug, tree(section.children)]);
 
 const NOTHING = {
@@ -28,10 +24,10 @@ const NOTHING = {
 	empty: false,
 };
 
-const insert = (source: string, insertion: OutlineInsertion, options?: MarkdownParseOptions): string =>
-	MarkdownEdit.applyAll(source, [Result.getOrThrow(outlineOf(source, options).insertSection(insertion))]);
+const insert = (source: string, insertion: MarkdownOutline.Insertion, options?: Markdown.ParseOptions): string =>
+	MarkdownEdit.applyAll(source, [Result.getOrThrow(outlineOf(source, options).insertSectionResult(insertion))]);
 
-describe("MarkdownOutline.of", () => {
+describe("MarkdownOutline.fromDocument", () => {
 	it("nests each heading under the nearest shallower one, across skipped depths", () => {
 		assert.deepStrictEqual(tree(outlineOf("### c\n\n# a\n\n### a3\n\n## a2\n\n### a23\n\n# b\n").sections), [
 			["c", []],
@@ -48,7 +44,7 @@ describe("MarkdownOutline.of", () => {
 
 	it("reads setext headings, and gives repeated headings the slugs headingSlugs gives them", () => {
 		const document = parse("Dup\n===\n\n> # Dup\n\nDup\n---\n\n# Dup\n");
-		const outline = MarkdownOutline.of(document);
+		const outline = MarkdownOutline.fromDocument(document);
 		assert.deepStrictEqual(document.headingSlugs, ["dup", "dup-1", "dup-2", "dup-3"]);
 		assert.deepStrictEqual(tree(outline.sections), [
 			["dup", [["dup-2", []]]],
@@ -56,10 +52,10 @@ describe("MarkdownOutline.of", () => {
 		]);
 	});
 
-	it("carries the ranges DocumentSection does, and the section's own content apart", () => {
+	it("carries the ranges MarkdownDocument.Section does, and the section's own content apart", () => {
 		const source = "intro\n\n# A\n\nown\n\n## B\n\nsub\n";
 		const document = parse(source);
-		const { sections, preamble } = MarkdownOutline.of(document);
+		const { sections, preamble } = MarkdownOutline.fromDocument(document);
 		const [a] = sections;
 		const [b] = a?.children ?? [];
 		assert.deepStrictEqual(
@@ -112,7 +108,7 @@ describe("MarkdownOutline.of", () => {
 
 	it("reads the preamble after the frontmatter, and a byte order mark the parse skipped", () => {
 		const source = "\uFEFF---\na: 1\n---\n1. x\n";
-		const { preamble, sections } = outlineOf(source, MarkdownParseOptions.make({ frontmatter: true, bom: "skip" }));
+		const { preamble, sections } = outlineOf(source, Markdown.ParseOptions.make({ frontmatter: true, bom: "skip" }));
 		assert.deepStrictEqual(sections, []);
 		assert.deepStrictEqual(preamble.content, { ...NOTHING, orderedList: true });
 		assert.include(source.slice(preamble.contentRange.offset), "1. x");
@@ -147,10 +143,10 @@ describe("MarkdownOutline.shape", () => {
 	});
 });
 
-describe("MarkdownOutline.insertSection", () => {
+describe("MarkdownOutline.insertSectionResult", () => {
 	const doc = "# T\n\n## A\n\na\n\n### A1\n\n## B\n\nb\n";
 
-	it.each<[string, OutlineInsertion, Tree]>([
+	it.each<[string, MarkdownOutline.Insertion, Tree]>([
 		[
 			"after a section and its subsections",
 			{ heading: "N", depth: 2, at: { after: "a" } },
@@ -258,7 +254,7 @@ describe("MarkdownOutline.insertSection", () => {
 		assert.deepStrictEqual(tree(outlineOf(insert(doc, insertion)).sections), expected);
 	});
 
-	it.each<[string, string, OutlineInsertion, OutlineInsertionReason]>([
+	it.each<[string, string, MarkdownOutline.Insertion, MarkdownOutline.InsertionReason]>([
 		["an unknown slug", "# a\n", { heading: "N", depth: 3, at: { after: "x" } }, "section-not-found"],
 		[
 			"orphans it would adopt",
@@ -285,8 +281,8 @@ describe("MarkdownOutline.insertSection", () => {
 			"unclosed-html-block",
 		],
 	])("gives the reason for %s", (_, source, insertion, reason) => {
-		const error = Result.getOrThrow(Result.flip(outlineOf(source).insertSection(insertion)));
-		assert.instanceOf(error, OutlineInsertionError);
+		const error = Result.getOrThrow(Result.flip(outlineOf(source).insertSectionResult(insertion)));
+		assert.instanceOf(error, MarkdownOutline.OutlineInsertionError);
 		const { at } = insertion;
 		assert.strictEqual(error.reason, reason);
 		assert.strictEqual(error.heading, "N");
@@ -317,7 +313,7 @@ describe("MarkdownOutline.insertSection", () => {
 	});
 
 	it("keeps the byte order mark first and goes after the frontmatter", () => {
-		const options = MarkdownParseOptions.make({ frontmatter: true, bom: "skip" });
+		const options = Markdown.ParseOptions.make({ frontmatter: true, bom: "skip" });
 		assert.strictEqual(
 			insert("\uFEFF## B\n", { heading: "N", depth: 2, at: { before: "b" } }, options),
 			"\uFEFF## N\n\n## B\n",
@@ -331,7 +327,7 @@ describe("MarkdownOutline.insertSection", () => {
 
 	it("has a place before an unclosed HTML block", () => {
 		const outline = outlineOf("# A\n\n<!-- unfinished\n");
-		assert.isTrue(Result.isSuccess(outline.insertSection({ heading: "N", depth: 1, at: { before: "a" } })));
+		assert.isTrue(Result.isSuccess(outline.insertSectionResult({ heading: "N", depth: 1, at: { before: "a" } })));
 	});
 
 	it("inserts the body as written and the heading as plain text", () => {

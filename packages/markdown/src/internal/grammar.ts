@@ -4,7 +4,7 @@
 // Leaf module: imports nothing. Kept apart from `unescape.ts` because the
 // stringifier needs the entity GRAMMAR (to know what text would read as a
 // character reference) but never the entity TABLE that decoding loads, and
-// the `./stringify` entry point must not reach `entityMap.ts`.
+// `MarkdownStringify.ts` must not reach `entityMap.ts`.
 
 /** The punctuation set a backslash may escape, per the spec. */
 export const ESCAPABLE = "[!\"#$%&'()*+,./:;<=>?@[\\\\\\]^_`{|}~-]";

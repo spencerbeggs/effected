@@ -3,7 +3,7 @@
 // fixture corpus (LF and CRLF) and over inputs each setting changes.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { Code, Html, MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import { Corpus } from "@effected/testing";
 import { Option } from "effect";
 import { rereadHtmlBlock } from "../../src/internal/html-reread.js";
@@ -257,14 +257,16 @@ describe("MD033 no-inline-html", () => {
 			// No line is left read as an HTML block or code, and every tag is inline HTML.
 			const blocks: Array<string> = [];
 			const inline: Array<string> = [];
-			const visit = (node: MarkdownNode): void => {
-				for (const child of ("children" in node ? node.children : []) as ReadonlyArray<MarkdownNode>) {
-					if (child.type === "html") (flowParents.has(node.type) ? blocks : inline).push((child as Html).value);
-					if (child.type === "code" && (child as Code).fenceChar === undefined) blocks.push((child as Code).value);
+			const visit = (node: MarkdownNode.MarkdownNode): void => {
+				for (const child of ("children" in node ? node.children : []) as ReadonlyArray<MarkdownNode.MarkdownNode>) {
+					if (child.type === "html")
+						(flowParents.has(node.type) ? blocks : inline).push((child as MarkdownNode.Html).value);
+					if (child.type === "code" && (child as MarkdownNode.Code).fenceChar === undefined)
+						blocks.push((child as MarkdownNode.Code).value);
 					visit(child);
 				}
 			};
-			if (document !== undefined) visit(document.root as MarkdownNode);
+			if (document !== undefined) visit(document.root as MarkdownNode.MarkdownNode);
 			assert.deepStrictEqual(blocks, [], source);
 			for (const tag of ["<b>", "</b>"]) assert.strictEqual(inline.filter((value) => value === tag).length, 3, source);
 		}

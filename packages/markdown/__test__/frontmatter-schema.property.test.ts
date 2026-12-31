@@ -1,6 +1,6 @@
 // @module-tag property
 // The round-trip property for the frontmatter schema composition seam
-// (`MarkdownFrontmatter.schema`). The unit coverage is in
+// (`MarkdownFrontmatter.decodeWith`). The unit coverage is in
 // `frontmatter-schema.test.ts`.
 //
 // The round-trip property generates data, stringifies it through each format
@@ -19,14 +19,14 @@ import { Depth } from "@effected/testing";
 import * as Toml from "@effected/toml/Toml";
 import * as Yaml from "@effected/yaml/Yaml";
 import { Effect, Schema } from "effect";
-import { MarkdownFrontmatter } from "../src/Frontmatter.js";
-import { JsonFrontmatter } from "../src/JsonFrontmatter.js";
-import { MarkdownParseOptions } from "../src/Markdown.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import { TomlFrontmatter } from "../src/TomlFrontmatter.js";
-import { YamlFrontmatter } from "../src/YamlFrontmatter.js";
+import * as JsonFrontmatter from "../src/JsonFrontmatter.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownFrontmatter from "../src/MarkdownFrontmatter.js";
+import * as TomlFrontmatter from "../src/TomlFrontmatter.js";
+import * as YamlFrontmatter from "../src/YamlFrontmatter.js";
 
-const withFrontmatter = MarkdownParseOptions.make({ frontmatter: true });
+const withFrontmatter = Markdown.ParseOptions.make({ frontmatter: true });
 
 const Meta = Schema.Struct({
 	title: Schema.String,
@@ -52,8 +52,8 @@ describe("frontmatter round-trip property", () => {
 	const fenced = (open: string, block: string, close: string): string =>
 		`${open}\n${block}${block.endsWith("\n") ? "" : "\n"}${close}\n\nbody\n`;
 
-	const decodeVia = (source: string, codec: typeof YamlFrontmatter) =>
-		Effect.flatMap(parseDoc(source), (document) => MarkdownFrontmatter.schema(Meta, codec)(document));
+	const decodeVia = (source: string, codec: typeof YamlFrontmatter.YamlFrontmatter) =>
+		Effect.flatMap(parseDoc(source), (document) => MarkdownFrontmatter.decodeWith(Meta, codec)(document));
 
 	it.effect.prop(
 		"yaml: stringify, parse and decode recovers the data",
@@ -61,7 +61,7 @@ describe("frontmatter round-trip property", () => {
 		([data]) =>
 			Effect.gen(function* () {
 				const block = yield* Yaml.stringify(data);
-				assert.deepStrictEqual(yield* decodeVia(fenced("---", block, "---"), YamlFrontmatter), data);
+				assert.deepStrictEqual(yield* decodeVia(fenced("---", block, "---"), YamlFrontmatter.YamlFrontmatter), data);
 			}),
 		{ arbitrary: { runs: Depth.pick({ sample: 60, full: 600 }) } },
 	);
@@ -72,7 +72,7 @@ describe("frontmatter round-trip property", () => {
 		([data]) =>
 			Effect.gen(function* () {
 				const block = yield* Toml.stringify(data);
-				assert.deepStrictEqual(yield* decodeVia(fenced("+++", block, "+++"), TomlFrontmatter), data);
+				assert.deepStrictEqual(yield* decodeVia(fenced("+++", block, "+++"), TomlFrontmatter.TomlFrontmatter), data);
 			}),
 		{ arbitrary: { runs: Depth.pick({ sample: 60, full: 600 }) } },
 	);
@@ -83,7 +83,10 @@ describe("frontmatter round-trip property", () => {
 		([data]) =>
 			Effect.gen(function* () {
 				const block = yield* Jsonc.stringify(data);
-				assert.deepStrictEqual(yield* decodeVia(fenced("---json", block, "---"), JsonFrontmatter), data);
+				assert.deepStrictEqual(
+					yield* decodeVia(fenced("---json", block, "---"), JsonFrontmatter.JsonFrontmatter),
+					data,
+				);
 			}),
 		{ arbitrary: { runs: Depth.pick({ sample: 60, full: 600 }) } },
 	);

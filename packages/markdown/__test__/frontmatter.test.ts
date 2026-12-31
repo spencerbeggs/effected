@@ -11,15 +11,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
 import { parseBlocks } from "../src/internal/blockParser.js";
-import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import type { Frontmatter as FrontmatterNode } from "../src/MarkdownNode.js";
-import { Frontmatter, Point, Position, Root } from "../src/MarkdownNode.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
 
-const withFrontmatter = MarkdownParseOptions.make({ frontmatter: true });
+const withFrontmatter = Markdown.ParseOptions.make({ frontmatter: true });
 
 /** Parse with capture enabled and return the root. */
-const parseOn = (source: string): Root => {
+const parseOn = (source: string): MarkdownNode.Root => {
 	const result = Markdown.parseResult(source, withFrontmatter);
 	assert.isTrue(Result.isSuccess(result));
 	if (!Result.isSuccess(result)) {
@@ -29,7 +28,7 @@ const parseOn = (source: string): Root => {
 };
 
 /** The head frontmatter node of a capture-enabled parse; fails if absent. */
-const captureOf = (source: string): FrontmatterNode => {
+const captureOf = (source: string): MarkdownNode.Frontmatter => {
 	const head = parseOn(source).children[0];
 	assert.isDefined(head, "expected the document to have a head node");
 	assert.strictEqual(head?.type, "frontmatter");
@@ -195,7 +194,7 @@ describe("frontmatter capture", () => {
 		it("captures identically under commonmark and gfm", () => {
 			const commonmark = Markdown.parseResult(
 				"---\na: 1\n---\n",
-				MarkdownParseOptions.make({ dialect: "commonmark", frontmatter: true }),
+				Markdown.ParseOptions.make({ dialect: "commonmark", frontmatter: true }),
 			);
 			assert.isTrue(Result.isSuccess(commonmark));
 			if (!Result.isSuccess(commonmark)) {
@@ -217,18 +216,18 @@ describe("frontmatter capture", () => {
 
 		it("a frontmatter head survives a Root decode round-trip", () => {
 			const root = parseOn("---\na: 1\n---\nrest\n");
-			const decoded = Schema.decodeUnknownSync(Root)(Schema.encodeUnknownSync(Root)(root));
+			const decoded = Schema.decodeUnknownSync(MarkdownNode.Root)(Schema.encodeUnknownSync(MarkdownNode.Root)(root));
 			assert.deepStrictEqual(decoded, root);
 		});
 
 		it("Frontmatter.make constructs the node directly", () => {
-			const node = Frontmatter.make({
+			const node = MarkdownNode.Frontmatter.make({
 				type: "frontmatter",
 				format: "yaml",
 				value: "a: 1",
-				position: Position.make({
-					start: Point.make({ line: 1, column: 1, offset: 0 }),
-					end: Point.make({ line: 3, column: 4, offset: 12 }),
+				position: MarkdownNode.Position.make({
+					start: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
+					end: MarkdownNode.Point.make({ line: 3, column: 4, offset: 12 }),
 				}),
 			});
 			assert.strictEqual(node.format, "yaml");
@@ -240,7 +239,7 @@ describe("frontmatter capture", () => {
 		// instance tree rather than requiring the caller to pre-construct one.
 		// This asserts that promotion.
 		it("make accepts a plain-object position and promotes it to instances", () => {
-			const node = Frontmatter.make({
+			const node = MarkdownNode.Frontmatter.make({
 				type: "frontmatter",
 				format: "yaml",
 				value: "a: 1",
@@ -249,9 +248,9 @@ describe("frontmatter capture", () => {
 					end: { line: 3, column: 4, offset: 12 },
 				},
 			});
-			assert.instanceOf(node.position, Position);
-			assert.instanceOf(node.position.start, Point);
-			assert.instanceOf(node.position.end, Point);
+			assert.instanceOf(node.position, MarkdownNode.Position);
+			assert.instanceOf(node.position.start, MarkdownNode.Point);
+			assert.instanceOf(node.position.end, MarkdownNode.Point);
 			assert.strictEqual(node.position.end.offset, 12);
 		});
 	});

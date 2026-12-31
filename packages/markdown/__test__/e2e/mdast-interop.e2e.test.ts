@@ -32,11 +32,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Markdown, MarkdownParseOptions } from "../../src/Markdown.js";
-import { Mdast } from "../../src/Mdast.js";
+import * as Markdown from "../../src/Markdown.js";
+import * as Mdast from "../../src/Mdast.js";
 import { loadMdastFixturePairs } from "./support/corpus.js";
 
-const options = MarkdownParseOptions.make({ dialect: "commonmark" });
+const options = Markdown.ParseOptions.make({ dialect: "commonmark" });
 
 /**
  * Mask the three documented divergences, on both trees: inlineCode line

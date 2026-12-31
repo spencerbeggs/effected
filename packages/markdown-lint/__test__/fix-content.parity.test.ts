@@ -3,7 +3,8 @@
 // rules and no other. A rule whose fix starts to lose content shows up here, and so does one the check wrongly stops.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
+import * as Markdown from "@effected/markdown/Markdown";
+import * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
 import { Corpus } from "@effected/testing";
 import { Result } from "effect";
 import { LintRule } from "../src/LintRule.js";
@@ -26,7 +27,7 @@ const WITHHELD: Readonly<Record<string, number>> = { MD010: 15, MD011: 2, MD029:
 // Read apart from the check's own reading: the text of every code block, and every URL a link or image goes to.
 const facts = (source: string) => {
 	const document = Result.getOrThrow(
-		MarkdownDocument.parseResult(source, MarkdownParseOptions.make({ dialect: "gfm", frontmatter: true })),
+		MarkdownDocument.parseResult(source, Markdown.ParseOptions.make({ dialect: "gfm", frontmatter: true })),
 	);
 	return {
 		code: document.findAll("code").map((code) => code.value.replace(/\W+/g, "").toLowerCase()),

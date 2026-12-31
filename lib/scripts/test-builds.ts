@@ -73,7 +73,7 @@ export const READS_OWN_BUILD = [
 	"@effected/kit",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/manifest",
-	// Its subpaths test walks the built module graph: the root must reach no optional frontmatter engine.
+	// Its subpaths and built-package tests read the built graph: the root must reach no optional frontmatter engine.
 	"@effected/markdown",
 	"@effected/markdown-lint",
 	"@effected/mcp",
@@ -126,6 +126,14 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/jsonl": ["@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of jwt's three kit dependencies.
 	"@effected/jwt": ["@effected/crypto", "@effected/http", "@effected/telemetry"],
+	// The built-package test's consumers install the builds of markdown's two kit dependencies and its three peers.
+	"@effected/markdown": [
+		"@effected/jsonc",
+		"@effected/source",
+		"@effected/telemetry",
+		"@effected/toml",
+		"@effected/yaml",
+	],
 	// The plugin's entry test loads the engine's built build entry; the engine's own tests read no build.
 	"@effected/plugin": ["@effected/engine"],
 	// The built-package test's consumer installs the builds of s3's three kit dependencies.

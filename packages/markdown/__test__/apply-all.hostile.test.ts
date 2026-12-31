@@ -4,7 +4,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
-import { MarkdownEdit } from "../src/MarkdownEdit.js";
+import * as MarkdownEdit from "../src/MarkdownEdit.js";
 
 describe("MarkdownEdit.applyAll: growth", () => {
 	it("applies an edit to every second character in time linear in the edits", () => {
@@ -12,7 +12,7 @@ describe("MarkdownEdit.applyAll: growth", () => {
 			(count) => {
 				const text = "ab".repeat(count);
 				const edits = Array.from({ length: count }, (_, i) =>
-					MarkdownEdit.make({ offset: i * 2, length: 1, content: "xyz" }),
+					MarkdownEdit.MarkdownEdit.make({ offset: i * 2, length: 1, content: "xyz" }),
 				);
 				assert.strictEqual(MarkdownEdit.applyAll(text, edits), "xyzb".repeat(count));
 				return () => MarkdownEdit.applyAll(text, edits);

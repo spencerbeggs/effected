@@ -11,8 +11,8 @@
 // tells an indented block from a fenced one on the way back out, so the
 // indented branch must never set them (the `Code` schema contract).
 
-import { Code } from "../../MarkdownNode.js";
 import type { BlockConstruct, BlockNode } from "../blockTypes.js";
+import { Code } from "../node.js";
 import { CODE_INDENT, isSpaceOrTab, peekCode } from "../preprocess.js";
 import { unescapeString } from "../unescape.js";
 

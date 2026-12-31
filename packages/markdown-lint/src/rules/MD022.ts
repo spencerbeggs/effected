@@ -4,7 +4,7 @@
 // carrying the blockquote prefix of the line they go next to, which this
 // module reads from that line's raw text.
 
-import type { Heading } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import * as LineEnding from "@effected/source/LineEnding";
 import { blockQuotePrefixText, flowNodes } from "../internal/containers.js";
@@ -26,7 +26,10 @@ import { LintRule } from "../LintRule.js";
 // as written (missing levels 1); any other value is one count, `Number(value ?? 1)`. markdownlint compares an
 // item as written: by coercion to count and to test the side is on (`<`, `>=`), strictly to decide the finding
 // (`!==`, so `["2"]` reports two blank lines as wrong), and as text in the detail.
-const linesFunction = (config: Readonly<Record<string, unknown>>, name: string): ((heading: Heading) => unknown) => {
+const linesFunction = (
+	config: Readonly<Record<string, unknown>>,
+	name: string,
+): ((heading: MarkdownNode.Heading) => unknown) => {
 	const value = rawSetting(config, name);
 	if (Array.isArray(value)) {
 		const levels: Array<unknown> = [1, 1, 1, 1, 1, 1];

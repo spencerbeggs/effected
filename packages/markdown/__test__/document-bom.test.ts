@@ -1,24 +1,27 @@
-// `MarkdownParseOptions.bom`: under `"skip"` one leading U+FEFF is stepped
+// `Markdown.ParseOptions.bom`: under `"skip"` one leading U+FEFF is stepped
 // over, recorded as the document's `bom`, and counted in every offset; the
 // default reads it as text.
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
-import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import { MarkdownEdit } from "../src/MarkdownEdit.js";
-import { MarkdownFormat, MarkdownFormattingOptions } from "../src/MarkdownFormat.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownEdit from "../src/MarkdownEdit.js";
+import * as MarkdownFormat from "../src/MarkdownFormat.js";
 
 const BOM = "\uFEFF";
 
-const parse = (text: string, options?: Parameters<typeof MarkdownDocument.parseResult>[1]): MarkdownDocument => {
+const parse = (
+	text: string,
+	options?: Parameters<typeof MarkdownDocument.parseResult>[1],
+): MarkdownDocument.MarkdownDocument => {
 	const result = MarkdownDocument.parseResult(text, options);
 	if (Result.isFailure(result)) throw new Error(result.failure.message);
 	return result.success;
 };
 
-const skip = (text: string, frontmatter = false): MarkdownDocument =>
-	parse(text, MarkdownParseOptions.make({ bom: "skip", ...(frontmatter ? { frontmatter } : {}) }));
+const skip = (text: string, frontmatter = false): MarkdownDocument.MarkdownDocument =>
+	parse(text, Markdown.ParseOptions.make({ bom: "skip", ...(frontmatter ? { frontmatter } : {}) }));
 
 interface PointShape {
 	readonly line: number;
@@ -70,7 +73,7 @@ const corpus = [
 describe("MarkdownDocument.parseResult without the bom option", () => {
 	it("reads a leading BOM as text, so a mark-led heading is a paragraph and no bom field is recorded", () => {
 		const source = `${BOM}# Title\n`;
-		for (const doc of [parse(source), parse(source, MarkdownParseOptions.make({ bom: "keep" }))]) {
+		for (const doc of [parse(source), parse(source, Markdown.ParseOptions.make({ bom: "keep" }))]) {
 			assert.strictEqual(doc.root.children[0]?.type, "paragraph");
 			assert.strictEqual(doc.root.position.start.offset, 0);
 			assert.isFalse("bom" in doc);
@@ -78,7 +81,7 @@ describe("MarkdownDocument.parseResult without the bom option", () => {
 	});
 
 	it("reads a mark-led fence as no frontmatter, and the accessors agree", () => {
-		const doc = parse(`${BOM}---\ntitle: hi\n---\n`, MarkdownParseOptions.make({ frontmatter: true }));
+		const doc = parse(`${BOM}---\ntitle: hi\n---\n`, Markdown.ParseOptions.make({ frontmatter: true }));
 		assert.isTrue(doc.root.children[0]?.type !== "frontmatter");
 		assert.isFalse(doc.hasFrontmatterBlock);
 		assert.strictEqual(doc.frontmatterFence, "absent");
@@ -119,7 +122,7 @@ describe('MarkdownDocument.parseResult with bom: "skip"', () => {
 			"---\r\ntitle: hi\r\nn: 2\r\n---\r\n# Body\r\n",
 			"+++\na = 1\n+++\n",
 		]) {
-			const plain = parse(bare, MarkdownParseOptions.make({ frontmatter: true }));
+			const plain = parse(bare, Markdown.ParseOptions.make({ frontmatter: true }));
 			const marked = skip(`${BOM}${bare}`, true);
 			assert.strictEqual(marked.root.children[0]?.type, "frontmatter", JSON.stringify(bare));
 			assert.deepStrictEqual(shape(marked.root), shifted(shape(plain.root)), JSON.stringify(bare));
@@ -193,7 +196,7 @@ describe('MarkdownDocument.parseResult with bom: "skip"', () => {
 	it("re-derives unresolved footnotes past the mark for a document built with make", () => {
 		const source = `${BOM}---\nn: 1\n---\nSee [^a].\n`;
 		const parsed = skip(source, true);
-		const made = MarkdownDocument.make({
+		const made = MarkdownDocument.MarkdownDocument.make({
 			source: parsed.source,
 			root: parsed.root,
 			diagnostics: parsed.diagnostics,
@@ -216,11 +219,15 @@ describe('MarkdownDocument.parseResult with bom: "skip"', () => {
 		if (heading === undefined) throw new Error("no heading");
 		const start = heading.position.start.offset;
 		const edited = MarkdownEdit.applyAll(source, [
-			MarkdownEdit.make({ offset: start, length: heading.position.end.offset - start, content: "# Renamed" }),
+			MarkdownEdit.MarkdownEdit.make({
+				offset: start,
+				length: heading.position.end.offset - start,
+				content: "# Renamed",
+			}),
 		]);
 		assert.strictEqual(edited, `${BOM}# Renamed\r\n\r\nBody\r\n`);
 		const whole = MarkdownEdit.applyAll(source, [
-			MarkdownEdit.make({
+			MarkdownEdit.MarkdownEdit.make({
 				offset: doc.root.position.start.offset,
 				length: doc.root.position.end.offset - doc.root.position.start.offset,
 				content: "new\n",
@@ -232,7 +239,7 @@ describe('MarkdownDocument.parseResult with bom: "skip"', () => {
 
 	it("gives Markdown.parseResult the same tree", () => {
 		const source = `${BOM}---\na: 1\n---\n- x\n`;
-		const root = Markdown.parseResult(source, MarkdownParseOptions.make({ bom: "skip", frontmatter: true }));
+		const root = Markdown.parseResult(source, Markdown.ParseOptions.make({ bom: "skip", frontmatter: true }));
 		assert.isTrue(Result.isSuccess(root));
 		if (Result.isSuccess(root)) assert.deepStrictEqual(shape(root.success), shape(skip(source, true).root));
 	});
@@ -240,7 +247,7 @@ describe('MarkdownDocument.parseResult with bom: "skip"', () => {
 	it.effect("gives MarkdownDocument.parse the same document", () =>
 		Effect.gen(function* () {
 			const source = `${BOM}# Title\n`;
-			const doc = yield* MarkdownDocument.parse(source, MarkdownParseOptions.make({ bom: "skip" }));
+			const doc = yield* MarkdownDocument.parse(source, Markdown.ParseOptions.make({ bom: "skip" }));
 			assert.strictEqual(doc.bom, true);
 			assert.deepStrictEqual(shape(doc.root), shape(skip(source).root));
 		}),
@@ -250,13 +257,13 @@ describe('MarkdownDocument.parseResult with bom: "skip"', () => {
 describe('MarkdownFormat with bom: "skip"', () => {
 	it("normalizes a mark-led heading as a heading and keeps the mark", () => {
 		const source = `${BOM}Title\n=====\n\n* a\n* b\n`;
-		const options = MarkdownFormattingOptions.make({ bom: "skip", headingStyle: "atx", bulletChar: "-" });
+		const options = MarkdownFormat.FormatOptions.make({ bom: "skip", headingStyle: "atx", bulletChar: "-" });
 		assert.strictEqual(MarkdownFormat.formatToString(source, undefined, options), `${BOM}# Title\n\n- a\n- b\n`);
 		for (const edit of MarkdownFormat.format(source, undefined, options)) assert.isAbove(edit.offset, 0);
 	});
 
 	it("keeps the mark on a frontmatter document and on a CRLF one", () => {
-		const options = MarkdownFormattingOptions.make({ bom: "skip", frontmatter: true, headingStyle: "atx" });
+		const options = MarkdownFormat.FormatOptions.make({ bom: "skip", frontmatter: true, headingStyle: "atx" });
 		assert.strictEqual(
 			MarkdownFormat.formatToString(`${BOM}---\na: 1\n---\nTitle\r\n=====\r\n`, undefined, options),
 			`${BOM}---\na: 1\n---\n# Title\r\n`,
@@ -269,7 +276,7 @@ describe('MarkdownFormat with bom: "skip"', () => {
 			MarkdownFormat.formatToString(
 				source,
 				undefined,
-				MarkdownFormattingOptions.make({ headingStyle: "setext", ...(bom === undefined ? {} : { bom }) }),
+				MarkdownFormat.FormatOptions.make({ headingStyle: "setext", ...(bom === undefined ? {} : { bom }) }),
 			);
 		assert.strictEqual(setext(), source);
 		assert.strictEqual(setext("keep"), source);
@@ -278,7 +285,7 @@ describe('MarkdownFormat with bom: "skip"', () => {
 
 	it("formats a source that is only a mark to itself", () => {
 		assert.strictEqual(
-			MarkdownFormat.formatToString(BOM, undefined, MarkdownFormattingOptions.make({ bom: "skip" })),
+			MarkdownFormat.formatToString(BOM, undefined, MarkdownFormat.FormatOptions.make({ bom: "skip" })),
 			BOM,
 		);
 	});

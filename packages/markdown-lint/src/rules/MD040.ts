@@ -6,7 +6,7 @@
 // and `meta` are decoded. The fences the kit reads inside a math block are
 // dropped, as micromark reads those lines as math.
 
-import type { Code } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { codeNodes } from "../internal/code-blocks.js";
 import { errorContext } from "../internal/lines.js";
@@ -37,7 +37,7 @@ export const MD040: Lint.LintRule = LintRule.make({
 		const allowed = Array.isArray(languages) ? (languages as ReadonlyArray<unknown>) : [];
 		const languageOnly = flagSetting(context.config, "language_only");
 		const math = mathFlowBlocks(context);
-		for (const code of codeNodes(context) as ReadonlyArray<Code>) {
+		for (const code of codeNodes(context) as ReadonlyArray<MarkdownNode.Code>) {
 			// Strict: a list or fence starting on a math opener line holds the opener (see `inMathBlock`).
 			if (code.fenceChar === undefined || inMathBlock(math, code.position.start.line)) continue;
 			const offset = code.position.start.offset;

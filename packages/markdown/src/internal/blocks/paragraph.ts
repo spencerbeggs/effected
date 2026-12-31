@@ -9,8 +9,8 @@
 // one structural difference: upstream defers it to a tree walk at the end,
 // this port does it as each paragraph closes.
 
-import { Paragraph } from "../../MarkdownNode.js";
 import type { BlockConstruct } from "../blockTypes.js";
+import { Paragraph } from "../node.js";
 import { extractDefinitions } from "./linkReferenceDefinition.js";
 
 /** Paragraph: absorbs lines until a blank one, and contains nothing. */

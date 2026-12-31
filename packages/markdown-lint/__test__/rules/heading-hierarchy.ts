@@ -3,7 +3,7 @@
 // (c) 2026 Savvy Web Systems) as ONE definition over kit trees. An example
 // rule for the golden corpus, not public API.
 
-import { MarkdownVisitor } from "@effected/markdown";
+import * as MarkdownVisitor from "@effected/markdown/MarkdownVisitor";
 import { LintRule } from "../../src/LintRule.js";
 import { RULE_DOCS } from "./docs.js";
 

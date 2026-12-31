@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Markdown } from "@effected/markdown";
+import * as Markdown from "@effected/markdown/Markdown";
 import { Effect } from "effect";
 import type { Block, RenderContext } from "../src/index.js";
 import { Doc, Glyphs, Render, Status } from "../src/index.js";

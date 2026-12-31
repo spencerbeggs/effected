@@ -119,6 +119,45 @@
 		"esbuild": 95000
 	},
 	{
+		"package": "@effected/markdown",
+		"entry": ".",
+		"member": "Markdown.parse",
+		"marker": "effected.markdown.Markdown.parse",
+		"absent": {
+			"rolldown": [
+				"effected.markdown.Markdown.stringify",
+				"effected.markdown.MarkdownFormat.modify",
+				"Markdown stringify failed"
+			]
+		},
+		"rolldown": 101000,
+		"esbuild": 120500
+	},
+	{
+		"package": "@effected/markdown",
+		"entry": "./Markdown",
+		"member": "parse",
+		"marker": "effected.markdown.Markdown.parse",
+		"absent": {
+			"rolldown": ["effected.markdown.Markdown.stringify", "Markdown stringify failed"],
+			"esbuild": ["effected.markdown.Markdown.stringify", "Markdown stringify failed"]
+		},
+		"rolldown": 101000,
+		"esbuild": 105500
+	},
+	{
+		"package": "@effected/markdown",
+		"entry": "./MarkdownStringify",
+		"member": "stringify",
+		"marker": "effected.markdown.Markdown.stringify",
+		"absent": {
+			"rolldown": ["CounterClockwiseContourIntegral", "effected.markdown.Markdown.parse", "Markdown parse failed"],
+			"esbuild": ["CounterClockwiseContourIntegral", "effected.markdown.Markdown.parse", "Markdown parse failed"]
+		},
+		"rolldown": 15500,
+		"esbuild": 15500
+	},
+	{
 		"package": "@effected/glob",
 		"entry": ".",
 		"member": "GlobPattern.compile",

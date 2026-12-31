@@ -3,13 +3,17 @@
 // diagnostic go through it, so the programmatic linter and the markdownlint
 // adapter cannot disagree about where a finding is.
 //
-// The line table is `@effected/source`'s `LineIndex` (re-exported by
-// `@effected/markdown`, whose positions it already builds), with its default
+// The line table is `@effected/source`'s `LineIndex` (the one
+// `@effected/markdown` builds its positions with), with its default
 // "lsp" line breaks: `\n`, `\r\n` and a bare `\r` — exactly markdownlint's
 // own `\r\n?|\n` split, so a line here is a line in `params.lines`.
 
-import type { MarkdownDocument, MarkdownNode, MarkdownRangeLike, SourceIndex } from "@effected/markdown";
-import { LineIndex, MarkdownEdit } from "@effected/markdown";
+import type * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
+import type * as MarkdownFormat from "@effected/markdown/MarkdownFormat";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
+import * as LineIndex from "@effected/source/LineIndex";
+import type * as SourceIndex from "@effected/source/SourceIndex";
 import * as Option from "effect/Option";
 import { LINE_BREAK } from "./internal/line-endings.js";
 import type { LintRange } from "./LintDiagnostic.js";
@@ -23,7 +27,7 @@ import { LintFixInfo } from "./LintDiagnostic.js";
  * @public
  */
 export type LintEditLike =
-	MarkdownEdit | { readonly offset: number; readonly length: number; readonly content: string };
+	MarkdownEdit.MarkdownEdit | { readonly offset: number; readonly length: number; readonly content: string };
 
 /**
  * Translates kit source offsets into markdownlint's coordinates: 1-based line
@@ -55,7 +59,7 @@ export type LintEditLike =
  * @public
  */
 export class PositionMapping {
-	private constructor(private readonly index: SourceIndex) {}
+	private constructor(private readonly index: SourceIndex.SourceIndex) {}
 
 	/**
 	 * Index `source` for mapping.
@@ -74,7 +78,7 @@ export class PositionMapping {
 	 * @param document - A parsed (or constructed) document.
 	 * @returns The mapping over `document.source`.
 	 */
-	static fromDocument(document: MarkdownDocument): PositionMapping {
+	static fromDocument(document: MarkdownDocument.MarkdownDocument): PositionMapping {
 		return new PositionMapping(document.lineIndex);
 	}
 
@@ -145,7 +149,7 @@ export class PositionMapping {
 	 * @param node - A node from this source's tree.
 	 * @returns The line number.
 	 */
-	nodeLineNumber(node: MarkdownNode): number {
+	nodeLineNumber(node: MarkdownNode.MarkdownNode): number {
 		return this.lineNumber(node.position.start.offset);
 	}
 
@@ -172,7 +176,7 @@ export class PositionMapping {
 	 *   the line of `span.offset`.
 	 * @returns The `[column, length]` range, or `Option.none()`.
 	 */
-	range(span: MarkdownRangeLike, lineNumber?: number): Option.Option<LintRange> {
+	range(span: MarkdownFormat.RangeLike, lineNumber?: number): Option.Option<LintRange> {
 		const line = lineNumber === undefined ? this.index.lineAt(span.offset) : lineNumber - 1;
 		if (line < 0 || line >= this.index.lineCount) return Option.none();
 		const start = this.index.lineStart(line);
@@ -260,9 +264,9 @@ export class PositionMapping {
 	 * @param edit - The edit, an instance or a plain literal.
 	 * @returns The `MarkdownEdit`.
 	 */
-	static edit(edit: LintEditLike): MarkdownEdit {
-		return edit instanceof MarkdownEdit
+	static edit(edit: LintEditLike): MarkdownEdit.MarkdownEdit {
+		return edit instanceof MarkdownEdit.MarkdownEdit
 			? edit
-			: MarkdownEdit.make({ offset: edit.offset, length: edit.length, content: edit.content });
+			: MarkdownEdit.MarkdownEdit.make({ offset: edit.offset, length: edit.length, content: edit.content });
 	}
 }

@@ -6,7 +6,7 @@
 // whitespace after) ends at one column.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Corpus, Depth } from "@effected/testing";
 import { Option } from "effect";
 import { MD029 } from "../../src/rules/MD029.js";

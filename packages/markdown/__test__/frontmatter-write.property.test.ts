@@ -12,14 +12,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Effect, Schema } from "effect";
-import { MarkdownFrontmatter } from "../src/Frontmatter.js";
-import { JsonFrontmatter } from "../src/JsonFrontmatter.js";
-import { MarkdownParseOptions } from "../src/Markdown.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import { TomlFrontmatter } from "../src/TomlFrontmatter.js";
-import { YamlFrontmatter } from "../src/YamlFrontmatter.js";
+import * as JsonFrontmatter from "../src/JsonFrontmatter.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownFrontmatter from "../src/MarkdownFrontmatter.js";
+import * as TomlFrontmatter from "../src/TomlFrontmatter.js";
+import * as YamlFrontmatter from "../src/YamlFrontmatter.js";
 
-const withFrontmatter = MarkdownParseOptions.make({ frontmatter: true });
+const withFrontmatter = Markdown.ParseOptions.make({ frontmatter: true });
 const parseDoc = (source: string) => MarkdownDocument.parse(source, withFrontmatter);
 
 const Meta = Schema.Struct({
@@ -41,14 +41,17 @@ describe("frontmatter write round-trip property", () => {
 	});
 	const bodyDoc = "# Title\n\nsome *emphasis* text\n";
 
-	const insertRoundTrip = (codec: typeof YamlFrontmatter, data: { readonly title: string; readonly count: number }) =>
+	const insertRoundTrip = (
+		codec: typeof YamlFrontmatter.YamlFrontmatter,
+		data: { readonly title: string; readonly count: number },
+	) =>
 		Effect.gen(function* () {
 			const document = yield* parseDoc(bodyDoc);
 			const updated = yield* MarkdownFrontmatter.setToString(Meta, codec)(document, data);
 			// The pre-existing content survives byte-identical.
 			assert.isTrue(updated.endsWith(`\n\n${bodyDoc}`));
 			const reparsed = yield* parseDoc(updated);
-			return yield* MarkdownFrontmatter.schema(Meta, codec)(reparsed);
+			return yield* MarkdownFrontmatter.decodeWith(Meta, codec)(reparsed);
 		});
 
 	it.effect.prop(
@@ -56,7 +59,7 @@ describe("frontmatter write round-trip property", () => {
 		[MetaArb],
 		([data]) =>
 			Effect.gen(function* () {
-				assert.deepStrictEqual(yield* insertRoundTrip(YamlFrontmatter, data), data);
+				assert.deepStrictEqual(yield* insertRoundTrip(YamlFrontmatter.YamlFrontmatter, data), data);
 			}),
 		{ arbitrary: { runs: Depth.pick({ sample: 60, full: 600 }) } },
 	);
@@ -66,7 +69,7 @@ describe("frontmatter write round-trip property", () => {
 		[MetaArb],
 		([data]) =>
 			Effect.gen(function* () {
-				assert.deepStrictEqual(yield* insertRoundTrip(TomlFrontmatter, data), data);
+				assert.deepStrictEqual(yield* insertRoundTrip(TomlFrontmatter.TomlFrontmatter, data), data);
 			}),
 		{ arbitrary: { runs: Depth.pick({ sample: 60, full: 600 }) } },
 	);
@@ -76,7 +79,7 @@ describe("frontmatter write round-trip property", () => {
 		[MetaArb],
 		([data]) =>
 			Effect.gen(function* () {
-				assert.deepStrictEqual(yield* insertRoundTrip(JsonFrontmatter, data), data);
+				assert.deepStrictEqual(yield* insertRoundTrip(JsonFrontmatter.JsonFrontmatter, data), data);
 			}),
 		{ arbitrary: { runs: Depth.pick({ sample: 60, full: 600 }) } },
 	);
@@ -88,10 +91,10 @@ describe("frontmatter write round-trip property", () => {
 		([data]) =>
 			Effect.gen(function* () {
 				const document = yield* parseDoc(fenced);
-				const updated = yield* MarkdownFrontmatter.setToString(Meta, YamlFrontmatter)(document, data);
+				const updated = yield* MarkdownFrontmatter.setToString(Meta, YamlFrontmatter.YamlFrontmatter)(document, data);
 				assert.isTrue(updated.endsWith(`\n\n${bodyDoc}`));
 				const reparsed = yield* parseDoc(updated);
-				const result = yield* MarkdownFrontmatter.schema(Meta, YamlFrontmatter)(reparsed);
+				const result = yield* MarkdownFrontmatter.decodeWith(Meta, YamlFrontmatter.YamlFrontmatter)(reparsed);
 				assert.deepStrictEqual(result, data);
 			}),
 		{ arbitrary: { runs: Depth.pick({ sample: 60, full: 600 }) } },

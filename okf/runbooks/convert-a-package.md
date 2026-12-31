@@ -31,10 +31,10 @@ sources:
     resource: ../measurements/small-leaves-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T01:36:40Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: bf520bc08296e8da
+    body: 325548f00d1a88b0
 ---
 
 # Convert a package to one namespace per module
@@ -333,11 +333,11 @@ A class that only its own module constructs stays in that module.
 
 ## A format package
 
-`jsonc`, `toml` and `yaml` are converted and `markdown` is not. A format package has an engine under `src/internal/` that builds most of the public classes, so most of its declarations move there. Convert in this order: the modules no kit package imports, then the value module, the manifest and the importers. Before the first, list each function that is exported only for a sibling module, because it becomes internal, and each dependent that re-exports a name.
+`jsonc`, `toml`, `yaml` and `markdown` are converted. A format package has an engine under `src/internal/` that builds most of the public classes, so most of its declarations move there. Convert in this order: the modules no kit package imports, then the value module, the manifest and the importers. Before the first, list each function that is exported only for a sibling module, because it becomes internal, and each dependent that re-exports a name.
 
 - **The value module** (`Yaml`, `Toml`) holds `parse`, `parseResult`, `stringify`, `stringifyResult`, the codecs `FromString` and `schemaFromString(...)`, the errors and the options. The document module raises the parse error too, so declare it in an internal file and re-export it from the value module: `yamlError.ts` in `yaml`, and `parseError.ts` in `toml`, which also holds the private `toParseError` that three modules build it with.
 - **The diagnostic module** stays a module of its own in `toml` and `yaml`, because every stage reports one diagnostic type. Its class, code schemas and the function that adds a position are declared in `internal/<fmt>Diagnostic.ts`, and `<Fmt>Diagnostic.ts` re-exports them by name. It may declare a small function of its own, as `YamlDiagnostic.isFatal`. `jsonc` has no such module: its diagnostic is `Jsonc.ParseErrorDetail`, declared in `internal/parseErrorDetail.ts`.
-- **The node family.** `internal/node.ts` holds every class the parser builds, in one file, because the types are recursive. `<Fmt>Node.ts` re-exports them. The classes keep the module's prefix, and the enumerations, plain types and unions beside them drop it, except the type that has the module's own name ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)). `toml`'s date-times move the same way and drop the prefix.
+- **The node family.** `internal/node.ts` holds every class the parser builds, in one file, because the types are recursive. `<Fmt>Node.ts` re-exports them. The classes keep the module's prefix, and the enumerations, plain types and unions beside them drop it, except the type that has the module's own name ([the ruleset](../conventions/naming-ruleset.md#module-prefixes-on-types-and-errors)). `toml`'s date-times move the same way and drop the prefix. `markdown`'s node classes never had one, because they carry mdast's names, so they keep the names as they are.
 - **The document module.** What an instance answers stays a method. `parse`, `parseResult` and the codecs become functions.
 - **The edit module** holds the edit, `Range` and `applyAll`, and imports nothing of the engine. `Path` and `Segment` are there in `toml` and `yaml`, and in `JsoncNode` in `jsonc`. By subpath it is under 500 bytes in `toml` and `yaml`.[^format-wave]
 - **The format options** follow the options rule of step 2, and the answer differs between siblings: `TomlFormat.Options`, which `format` and `modify` both take, `YamlFormat.FormatOptions`, because `modify` takes `Yaml.StringifyOptions`, and `JsoncEdit.FormattingOptions`, which `JsoncFormat.ModifyOptions` holds as a field.
@@ -352,11 +352,11 @@ The package's manifest has `"./*"` and every root gate passes. Its budget entrie
 
 ## What conversions found
 
-Twenty-two packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`, then `http`, `semver`, `crypto`, `glob` and `jsonc`, then `toml` and `yaml`, then `github-commands`, `spdx`, `webhooks`, `s3`, `templates`, `jsonl`, `store`, `images` and `jwt`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot], [the foundation wave's](../measurements/foundation-wave-conversion.md)[^wave], [the leaf wave's](../measurements/leaf-wave-conversion.md)[^leaf-wave], [the format wave's](../measurements/format-wave-conversion.md)[^format-wave] and [the small leaves'](../measurements/small-leaves-conversion.md).[^small-leaves] These facts are in none of them:
+Twenty-three packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`, then `http`, `semver`, `crypto`, `glob` and `jsonc`, then `toml` and `yaml`, then `github-commands`, `spdx`, `webhooks`, `s3`, `templates`, `jsonl`, `store`, `images` and `jwt`, then `markdown`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot], [the foundation wave's](../measurements/foundation-wave-conversion.md)[^wave], [the leaf wave's](../measurements/leaf-wave-conversion.md)[^leaf-wave], [the format wave's](../measurements/format-wave-conversion.md)[^format-wave] and [the small leaves'](../measurements/small-leaves-conversion.md).[^small-leaves] These facts are in none of them:
 
 - A part declared under a closed `./internal/*` and re-exported by its module builds with no forgotten-export error, and a consumer's inferred types name it through the module. Dropping that re-export from the built declarations fails the consumer with `TS2883`, so the fixture does catch it.
 - On macOS the fixture's scratch directory needs its real path: through the `/var` link the consumer's compile fails with `TS2883` naming `effect` itself.
-- Turbo restores a hand-edited `dist` from its cache, so a red run against built output has to change `src`.
+- Turbo restores a hand-edited `dist` from its cache, so a red run against built output has to change `src`, or run with `EFFECTED_TEST_NO_BUILD=1` and put the files back.
 - `git grep -E` with `\b` matches nothing on macOS and reports nothing. Use `git grep -w`.
 - `rederive-anchors.mjs` cannot move an anchor whose symbol is gone. Edit its entry in `plugin/__test__/helpers/skill-anchors.json` by hand.
 - An edit of a comment makes the build's API model stale, so build the package again before `pnpm constructs:generate`.

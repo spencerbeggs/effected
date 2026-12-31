@@ -6,7 +6,7 @@
 // blank line holding the table line's blockquote markers.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Corpus } from "@effected/testing";
 import { Option } from "effect";
 import { MD058 } from "../../src/rules/MD058.js";

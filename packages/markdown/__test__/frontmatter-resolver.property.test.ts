@@ -6,27 +6,22 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Result, Schema } from "effect";
-import {
-	SchemaDeclarationByName,
-	SchemaDeclarationByPath,
-	SchemaDeclarationByUrl,
-	SchemaResolver,
-} from "../src/FrontmatterResolver.js";
+import * as SchemaResolver from "../src/SchemaResolver.js";
 
-describe("SchemaResolver.classify — properties", () => {
+describe("SchemaResolver.classifyResult — properties", () => {
 	it.prop(
 		"classification totality: any string classifies without throwing, to exactly one shape",
 		[Schema.String],
 		([s]) => {
-			const result = SchemaResolver.classify(s);
+			const result = SchemaResolver.classifyResult(s);
 			if (Result.isSuccess(result)) {
 				const declaration = result.success;
 				if (s.includes("://")) {
-					assert.instanceOf(declaration, SchemaDeclarationByUrl);
+					assert.instanceOf(declaration, SchemaResolver.DeclarationByUrl);
 				} else if (s.startsWith("./") || s.startsWith("../") || s.startsWith("/")) {
-					assert.instanceOf(declaration, SchemaDeclarationByPath);
+					assert.instanceOf(declaration, SchemaResolver.DeclarationByPath);
 				} else {
-					assert.instanceOf(declaration, SchemaDeclarationByName);
+					assert.instanceOf(declaration, SchemaResolver.DeclarationByName);
 				}
 			}
 		},
@@ -42,16 +37,16 @@ describe("SchemaResolver.classify — properties", () => {
 		[Segments],
 		([parts]) => {
 			const version = parts.join(".");
-			const result = SchemaResolver.classify(`skill@${version}`);
+			const result = SchemaResolver.classifyResult(`skill@${version}`);
 			assert.isTrue(Result.isSuccess(result));
 			if (Result.isSuccess(result)) {
 				const declaration = result.success;
-				assert.instanceOf(declaration, SchemaDeclarationByName);
-				if (declaration instanceof SchemaDeclarationByName) {
+				assert.instanceOf(declaration, SchemaResolver.DeclarationByName);
+				if (declaration instanceof SchemaResolver.DeclarationByName) {
 					assert.strictEqual(declaration.version, version);
 				}
 			}
-			const junk = SchemaResolver.classify(`skill@${version}-beta`);
+			const junk = SchemaResolver.classifyResult(`skill@${version}-beta`);
 			assert.isTrue(Result.isFailure(junk));
 		},
 		{ arbitrary: { runs: Depth.pick({ sample: 200, full: 2_000 }) } },

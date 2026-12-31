@@ -3,14 +3,11 @@
 // findings. Keeping it in one module is what makes "the two hosts agree" a
 // property of the code rather than of two copies of it.
 
-import type {
-	Frontmatter,
-	MarkdownDialect,
-	MarkdownNode,
-	MarkdownParseError,
-	MarkdownRangeLike,
-} from "@effected/markdown";
-import { FrontmatterSource, MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
+import * as FrontmatterSource from "@effected/markdown/FrontmatterSource";
+import * as Markdown from "@effected/markdown/Markdown";
+import * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import type * as MarkdownFormat from "@effected/markdown/MarkdownFormat";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -27,20 +24,23 @@ import { frontMatterLineCount, maskContent, offsetAfterLines } from "./reading.j
 
 /** How a host parses the text it lints. @internal */
 export interface ParseSettings {
-	readonly dialect: MarkdownDialect;
+	readonly dialect: Markdown.Dialect;
 	readonly frontmatter: boolean;
 }
 
 /** Resolve the parse settings; both hosts default to gfm with frontmatter capture on. @internal */
 export const parseSettings = (options?: {
-	readonly dialect?: MarkdownDialect;
+	readonly dialect?: Markdown.Dialect;
 	readonly frontmatter?: boolean;
 }): ParseSettings => ({ dialect: options?.dialect ?? "gfm", frontmatter: options?.frontmatter ?? true });
 
-const parseDocument = (source: string, settings: ParseSettings): Result.Result<MarkdownDocument, MarkdownParseError> =>
+const parseDocument = (
+	source: string,
+	settings: ParseSettings,
+): Result.Result<MarkdownDocument.MarkdownDocument, Markdown.MarkdownParseError> =>
 	MarkdownDocument.parseResult(
 		source,
-		MarkdownParseOptions.make({ dialect: settings.dialect, frontmatter: settings.frontmatter }),
+		Markdown.ParseOptions.make({ dialect: settings.dialect, frontmatter: settings.frontmatter }),
 	);
 
 /**
@@ -53,13 +53,13 @@ export interface Reading {
 	readonly source: string;
 	/** `source` before comment masking: the same offsets, comment bodies as written. */
 	readonly unmaskedSource: string;
-	readonly document: MarkdownDocument;
+	readonly document: MarkdownDocument.MarkdownDocument;
 	readonly mapping: PositionMapping;
 	readonly frontmatter: Option.Option<LintFrontmatter>;
 }
 
 const frontmatterFacts = (
-	node: Option.Option<Frontmatter>,
+	node: Option.Option<MarkdownNode.Frontmatter>,
 	lineCount: number,
 	mapping: PositionMapping,
 ): LintFrontmatter => {
@@ -73,10 +73,10 @@ const frontmatterFacts = (
 const readingOf = (
 	source: string,
 	unmaskedSource: string,
-	document: MarkdownDocument,
+	document: MarkdownDocument.MarkdownDocument,
 	mapping: PositionMapping,
 	frontMatterLines: number,
-	node: Option.Option<Frontmatter>,
+	node: Option.Option<MarkdownNode.Frontmatter>,
 ): Reading => {
 	registerUnmaskedSource(mapping, unmaskedSource);
 	return {
@@ -112,7 +112,7 @@ export const readSource = (
 	frontMatterLines: number,
 	settings: ParseSettings,
 	unmaskedSource: string = source,
-): Result.Result<Reading, MarkdownParseError> => {
+): Result.Result<Reading, Markdown.MarkdownParseError> => {
 	const count = settings.frontmatter ? frontMatterLines : 0;
 	if (count > 0 && captureFits(source, count)) {
 		return Result.map(parseDocument(source, settings), (document) =>
@@ -140,7 +140,7 @@ export const readSource = (
  * (so no `{…}` block to blank and no `---json` capture). Otherwise
  * `Option.none()`, and the caller re-reads the source. @internal
  */
-export const alignedReading = (document: MarkdownDocument): Option.Option<Reading> => {
+export const alignedReading = (document: MarkdownDocument.MarkdownDocument): Option.Option<Reading> => {
 	const source = document.source;
 	if (ByteOrderMark.detect(source)) return Option.none();
 	const count = frontMatterLineCount(source);
@@ -152,9 +152,10 @@ export const alignedReading = (document: MarkdownDocument): Option.Option<Readin
 	);
 };
 
-const isNode = (at: MarkdownNode | MarkdownRangeLike): at is MarkdownNode => "type" in at && "position" in at;
+const isNode = (at: MarkdownNode.MarkdownNode | MarkdownFormat.RangeLike): at is MarkdownNode.MarkdownNode =>
+	"type" in at && "position" in at;
 
-const spanOf = (at: MarkdownNode | MarkdownRangeLike): MarkdownRangeLike =>
+const spanOf = (at: MarkdownNode.MarkdownNode | MarkdownFormat.RangeLike): MarkdownFormat.RangeLike =>
 	isNode(at)
 		? { offset: at.position.start.offset, length: Math.max(0, at.position.end.offset - at.position.start.offset) }
 		: at;
@@ -229,7 +230,7 @@ export const runRule = (reading: Reading, rule: LintRule, run: RuleRun): Array<L
  * nested past the cap. Positioned at the refusal, attributed to the rule,
  * because both hosts report per rule; always an error. @internal
  */
-export const refusalDiagnostic = (error: MarkdownParseError, rule: LintRule): LintDiagnostic =>
+export const refusalDiagnostic = (error: Markdown.MarkdownParseError, rule: LintRule): LintDiagnostic =>
 	LintDiagnostic.make({
 		ruleNames: rule.names,
 		lineNumber: error.diagnostic.line + 1,
@@ -257,7 +258,7 @@ export interface LintRun {
  * finding on a line where its rule is disabled is dropped. @internal
  */
 export const lintReading = (
-	reading: Result.Result<Reading, MarkdownParseError>,
+	reading: Result.Result<Reading, Markdown.MarkdownParseError>,
 	directiveLines: ReadonlyArray<string>,
 	rules: ReadonlyArray<LintRule>,
 	run: LintRun,

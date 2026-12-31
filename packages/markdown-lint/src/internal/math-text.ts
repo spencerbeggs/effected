@@ -3,7 +3,8 @@
 // re-reads it from the source. When @effected/markdown parses math, delete
 // this module and read the tree's inline math nodes instead.
 
-import type { MarkdownDocument, MarkdownNode } from "@effected/markdown";
+import type * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 
 /** A source span, `[start, end)`. @internal */
 export interface Span {
@@ -29,7 +30,7 @@ export const labelEnd = (source: string, open: number, end: number): number => {
 // What micromark reads as one token before a `$` inside it could open math: a code span, inline HTML, an
 // autolink, a footnote call, and a link's or image's destination or reference (all after its label, which
 // micromark parses inline, so math can open there).
-const atomicSpans = (node: MarkdownNode, source: string, found: Array<Span>): Array<Span> => {
+const atomicSpans = (node: MarkdownNode.MarkdownNode, source: string, found: Array<Span>): Array<Span> => {
 	const { start, end } = { start: node.position.start.offset, end: node.position.end.offset };
 	if (node.type === "inlineCode" || node.type === "html" || node.type === "footnoteReference") {
 		found.push({ start, end });
@@ -40,11 +41,14 @@ const atomicSpans = (node: MarkdownNode, source: string, found: Array<Span>): Ar
 		found.push({ start: labelEnd(source, start + 1, end), end });
 	}
 	if ("children" in node)
-		for (const child of node.children as ReadonlyArray<MarkdownNode>) atomicSpans(child, source, found);
+		for (const child of node.children as ReadonlyArray<MarkdownNode.MarkdownNode>) atomicSpans(child, source, found);
 	return found;
 };
 
-const mathTextCache = new WeakMap<MarkdownDocument, { readonly source: string; readonly spans: ReadonlyArray<Span> }>();
+const mathTextCache = new WeakMap<
+	MarkdownDocument.MarkdownDocument,
+	{ readonly source: string; readonly spans: ReadonlyArray<Span> }
+>();
 
 /**
  * The inline math spans of a document: markdownlint's micromark runs the
@@ -58,7 +62,7 @@ const mathTextCache = new WeakMap<MarkdownDocument, { readonly source: string; r
  * document and source, and shared: read-only.
  * @internal
  */
-export const mathTextSpans = (document: MarkdownDocument, source: string): ReadonlyArray<Span> => {
+export const mathTextSpans = (document: MarkdownDocument.MarkdownDocument, source: string): ReadonlyArray<Span> => {
 	const cached = mathTextCache.get(document);
 	if (cached !== undefined && cached.source === source) return cached.spans;
 	const spans: Array<Span> = [];

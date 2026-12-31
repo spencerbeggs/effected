@@ -2,8 +2,8 @@
 // structure on purpose (a heading's style, a list's markers, a line that becomes a heading), so the tree is not
 // compared: only the words a reader sees, what kind of text they are, and where the links go.
 
-import type { MarkdownNode } from "@effected/markdown";
-import { Mdast } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
+import * as Mdast from "@effected/markdown/Mdast";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -101,7 +101,7 @@ const contentOf = (source: string, settings: ParseSettings, abbreviate: Abbrevia
 		emit("prose", ` ${target.title} `);
 	};
 
-	const visit = (node: MarkdownNode): void => {
+	const visit = (node: MarkdownNode.MarkdownNode): void => {
 		if (node.type === "text") emit("prose", node.value);
 		else if (node.type === "inlineCode" || node.type === "html") emit(node.type, node.value);
 		else if (node.type === "code") emit("code", ` ${node.lang ?? ""} ${node.meta ?? ""} ${node.value} `);

@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/markdown/__test__/stringify.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-27T21:38:36Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: 1ca4e0d7e7243e42
+    body: cee484955d08f7e8
 ---
 
 # The markdown canonical form is a published commitment — a row that moves is a breaking change
@@ -44,7 +44,7 @@ byte-for-byte[^stringify-suite].
   "documented canonical form" suite. A row present in one and absent from
   another is a drifted promise.
 - **Never add a `stringify` option.** The configurable surface is
-  `MarkdownFormat` + `MarkdownFormattingOptions`; the canonical stringifier
+  `MarkdownFormat` + `MarkdownFormat.FormatOptions`; the canonical stringifier
   is deliberately option-free so the corpora stay byte-stable. In
   particular the MDX `{` escape stays presence-keyed rather than becoming an
   option — see [the presence-keyed escape

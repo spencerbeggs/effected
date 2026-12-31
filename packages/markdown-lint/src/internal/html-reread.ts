@@ -4,12 +4,13 @@
 // those two constructs read. When @effected/markdown can parse with them off,
 // delete this module and re-parse once with them disabled.
 
-import type { Code, MarkdownNode } from "@effected/markdown";
-import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
+import * as Markdown from "@effected/markdown/Markdown";
+import * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import * as Result from "effect/Result";
 import { CONTAINERS } from "./containers.js";
 
-const reparseOptions = MarkdownParseOptions.make({ dialect: "gfm", frontmatter: false });
+const reparseOptions = Markdown.ParseOptions.make({ dialect: "gfm", frontmatter: false });
 
 /** One line of an HTML block's re-read text: its text, its source line (0 for a stub) and the columns inserted. @internal */
 export interface RereadLine {
@@ -89,7 +90,7 @@ export const rereadHtmlBlock = (
 	firstLine: number,
 	options?: { readonly maxPasses?: number },
 ): {
-	readonly document: MarkdownDocument | undefined;
+	readonly document: MarkdownDocument.MarkdownDocument | undefined;
 	readonly lines: ReadonlyArray<RereadLine>;
 	readonly passes: number;
 	readonly settled: boolean;
@@ -97,7 +98,7 @@ export const rereadHtmlBlock = (
 } => {
 	const maxPasses = options?.maxPasses ?? HTML_REREAD_MAX_PASSES;
 	const lines: Array<RereadLine> = blockLines.map((text, index) => ({ text, origin: firstLine + index, inserts: [] }));
-	const parse = (): MarkdownDocument | undefined => {
+	const parse = (): MarkdownDocument.MarkdownDocument | undefined => {
 		const parsed = MarkdownDocument.parseResult(lines.map((line) => line.text).join("\n"), reparseOptions);
 		return Result.isSuccess(parsed) ? parsed.success : undefined;
 	};
@@ -123,7 +124,11 @@ export const rereadHtmlBlock = (
 			indent > 0 ? insert(blanked, at, " ".repeat(indent)) : blanked,
 		);
 	};
-	const neutralize = (node: MarkdownNode, previous: MarkdownNode | undefined, sweep: boolean): void => {
+	const neutralize = (
+		node: MarkdownNode.MarkdownNode,
+		previous: MarkdownNode.MarkdownNode | undefined,
+		sweep: boolean,
+	): void => {
 		const row = node.position.start.line - 1;
 		const at = node.position.start.column - 1;
 		const isHtml = node.type === "html";
@@ -152,18 +157,21 @@ export const rereadHtmlBlock = (
 		else if (follows === "table" && !sweep) lines[row] = insert(line, at, "|");
 		else stub(row, at, isHtml || sweep ? 4 : 0);
 	};
-	const candidates = (document: MarkdownDocument) => {
-		const found: Array<{ readonly node: MarkdownNode; readonly previous: MarkdownNode | undefined }> = [];
-		const visit = (node: MarkdownNode): void => {
-			const children = ("children" in node ? node.children : []) as ReadonlyArray<MarkdownNode>;
+	const candidates = (document: MarkdownDocument.MarkdownDocument) => {
+		const found: Array<{
+			readonly node: MarkdownNode.MarkdownNode;
+			readonly previous: MarkdownNode.MarkdownNode | undefined;
+		}> = [];
+		const visit = (node: MarkdownNode.MarkdownNode): void => {
+			const children = ("children" in node ? node.children : []) as ReadonlyArray<MarkdownNode.MarkdownNode>;
 			for (const [index, child] of children.entries()) {
-				if (child.type === "html" || (child.type === "code" && (child as Code).fenceChar === undefined)) {
+				if (child.type === "html" || (child.type === "code" && (child as MarkdownNode.Code).fenceChar === undefined)) {
 					found.push({ node: child, previous: children[index - 1] });
 				}
 				if (CONTAINERS.has(child.type)) visit(child);
 			}
 		};
-		visit(document.root as MarkdownNode);
+		visit(document.root as MarkdownNode.MarkdownNode);
 		// Bottom up, so a stub line inserted below never moves a node still to come.
 		return found.reverse();
 	};

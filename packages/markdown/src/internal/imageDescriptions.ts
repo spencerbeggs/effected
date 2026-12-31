@@ -14,8 +14,8 @@
 // nesting cap where today it only ever flattens: an input the parse accepts
 // would start refusing. A description deeper than the cap reads as absent.
 
-import type { PhrasingContent } from "../MarkdownNode.js";
 import { isGuardExceeded } from "./carriers.js";
+import type { PhrasingContent } from "./node.js";
 
 const descriptions = new WeakMap<object, () => ReadonlyArray<PhrasingContent>>();
 const materialized = new WeakMap<object, ReadonlyArray<PhrasingContent> | undefined>();

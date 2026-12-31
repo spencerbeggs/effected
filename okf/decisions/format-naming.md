@@ -8,10 +8,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:38:03Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: a32ed8f724611438
+    body: c7337e9bd0fe72c0
   verified:
     by: human:spencer
     at: 2026-12-30T16:14:26Z
@@ -43,7 +43,7 @@ The `*Format` concept class with total statics is the kit's naming
 convention. `formatToString` is the shared name for the bytes→bytes shape, so
 a consumer who has met one kit formatter has met them all
 (`packages/jsonc/src/JsoncFormat.ts`, `packages/yaml/src/YamlFormat.ts:913`,
-`packages/toml/src/TomlFormat.ts:819`, `packages/markdown/src/MarkdownFormat.ts:707`,
+`packages/toml/src/TomlFormat.ts:819`, `packages/markdown/src/MarkdownFormat.ts:722`,
 `packages/package-json/src/PackageJsonFormat.ts:309`). A package-specific
 shape gets a package-specific name instead of being forced into the shared
 one — `package-json`'s value-path entry point is `sortValue`

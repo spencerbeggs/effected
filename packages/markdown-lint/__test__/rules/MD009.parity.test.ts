@@ -3,7 +3,7 @@
 // upstream fixture corpus (LF and CRLF) and over inputs each setting changes.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Corpus, Depth } from "@effected/testing";
 import { Option } from "effect";
 import { MD009 } from "../../src/rules/MD009.js";

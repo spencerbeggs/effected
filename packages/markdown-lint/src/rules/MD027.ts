@@ -11,7 +11,7 @@
 // content (the item's blank continuation), and on a fenced code block's inner
 // line only as much as the fence is indented.
 
-import type { Code, MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { fenceIndent, fencedInterior, indentedEndLine } from "../internal/code-blocks.js";
 import {
@@ -36,13 +36,13 @@ const prefixLimits = (context: LintContext): ReadonlyMap<number, number> => {
 		const { start, end } = node.position;
 		if (node.type === "table") {
 			limits.set(start.line + 1, 0);
-		} else if (node.type === "html" || (node as Code).fenceChar === undefined) {
+		} else if (node.type === "html" || (node as MarkdownNode.Code).fenceChar === undefined) {
 			// An indented block runs on over the whitespace-only lines micromark's token takes in.
-			const last = node.type === "html" ? end.line : indentedEndLine(context, node as Code);
+			const last = node.type === "html" ? end.line : indentedEndLine(context, node as MarkdownNode.Code);
 			for (let line = start.line; line <= last; line++) limits.set(line, 0);
 		} else {
-			const indent = fenceIndent(context, node as Code);
-			const inner = fencedInterior(context, node as Code);
+			const indent = fenceIndent(context, node as MarkdownNode.Code);
+			const inner = fencedInterior(context, node as MarkdownNode.Code);
 			for (let line = inner.start; line <= inner.end; line++) limits.set(line, indent);
 			for (let line = inner.end + 1; line <= end.line; line++) limits.set(line, 0);
 		}
@@ -109,7 +109,7 @@ export const MD027: Lint.LintRule = LintRule.make({
 			let afterQuote = false;
 			let inList = listContinues.has(lineNumber);
 			let lazy = false;
-			for (const container of chain as ReadonlyArray<MarkdownNode>) {
+			for (const container of chain as ReadonlyArray<MarkdownNode.MarkdownNode>) {
 				const opens = container.position.start.line === lineNumber;
 				if (container.type === "blockquote") {
 					const leading = (/^[ \t]*/.exec(line.slice(at))?.[0] ?? "").length;

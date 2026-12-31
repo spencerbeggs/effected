@@ -6,15 +6,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Yaml from "@effected/yaml/Yaml";
 import { Option, Result } from "effect";
-import { FrontmatterSource, FrontmatterSourceBlock, FrontmatterSourceSplit } from "../src/FrontmatterSource.js";
-import { MarkdownParseOptions } from "../src/Markdown.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import { Frontmatter } from "../src/MarkdownNode.js";
-import type { MdastNode } from "../src/Mdast.js";
-import { Mdast } from "../src/Mdast.js";
+import * as FrontmatterSource from "../src/FrontmatterSource.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as Mdast from "../src/Mdast.js";
 
-const parse = (source: string, frontmatter = true): MarkdownDocument =>
-	Result.getOrThrow(MarkdownDocument.parseResult(source, MarkdownParseOptions.make({ frontmatter })));
+const parse = (source: string, frontmatter = true): MarkdownDocument.MarkdownDocument =>
+	Result.getOrThrow(MarkdownDocument.parseResult(source, Markdown.ParseOptions.make({ frontmatter })));
 
 describe("FrontmatterSource.split fence state", () => {
 	it("reports absent, with no format, when offset 0 is not an opening fence", () => {
@@ -123,8 +122,8 @@ describe("FrontmatterSource.split value offsets", () => {
 	});
 
 	it("still joins a hand-built split that carries none of the informational fields", () => {
-		const split = FrontmatterSourceSplit.make({
-			frontmatter: FrontmatterSourceBlock.make({ format: "yaml", value: "a: 1\n" }),
+		const split = FrontmatterSource.Split.make({
+			frontmatter: FrontmatterSource.Block.make({ format: "yaml", value: "a: 1\n" }),
 			body: "body\n",
 		});
 		assert.isUndefined(split.fence);
@@ -153,7 +152,7 @@ describe("the parsed Frontmatter node's valueStart", () => {
 	});
 
 	it("is absent on a node built by hand or admitted from plain mdast", () => {
-		assert.isUndefined(Frontmatter.make({ format: "yaml", value: "a: 1" }).valueStart);
+		assert.isUndefined(MarkdownNode.Frontmatter.make({ format: "yaml", value: "a: 1" }).valueStart);
 		const admitted = Result.getOrThrow(
 			Mdast.fromMdastResult({ type: "root", children: [{ type: "yaml", value: "a: 1" }] }),
 		);
@@ -164,7 +163,7 @@ describe("the parsed Frontmatter node's valueStart", () => {
 
 	it("is never projected to plain mdast", () => {
 		const projected = Mdast.toMdast(parse("---\na: 1\n---\n").root);
-		const children = projected.children as ReadonlyArray<MdastNode>;
+		const children = projected.children as ReadonlyArray<Mdast.Node>;
 		const head = children[0];
 		assert.strictEqual(head?.type, "yaml");
 		assert.notProperty(head, "valueStart");
@@ -187,7 +186,7 @@ describe("MarkdownDocument.frontmatterFence", () => {
 		let checked = 0;
 		let closed = 0;
 		const visit = (prefix: string, depth: number): void => {
-			const document = MarkdownDocument.make({
+			const document = MarkdownDocument.MarkdownDocument.make({
 				source: prefix,
 				root: parse("").root,
 				diagnostics: [],

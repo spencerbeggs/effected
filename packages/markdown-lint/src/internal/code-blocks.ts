@@ -1,7 +1,7 @@
 // Code-block extents as micromark's `codeFenced` and `codeIndented` tokens
 // give them, derived from the kit tree.
 
-import type { Code } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type { LintContext } from "../LintContext.js";
 import { containerNodes, contentInContainers } from "./containers.js";
 import type { LineRange } from "./lines.js";
@@ -10,7 +10,7 @@ import { perReading } from "./memo.js";
 
 // A closed fence ends on its closing fence line: only container markers,
 // indentation and at least the opener's run of its character.
-const isClosingFence = (line: string, node: Code): boolean => {
+const isClosingFence = (line: string, node: MarkdownNode.Code): boolean => {
 	const match = /^(?:[ \t]*>)*[ \t]*(([`~])\2*)[ \t]*$/.exec(line);
 	return match !== null && match[2] === node.fenceChar && (match[1] as string).length >= (node.fenceLength ?? 3);
 };
@@ -30,7 +30,7 @@ const containerStartLines: (context: LintContext) => ReadonlySet<number> = perRe
  * item or footnote continues onto an empty line; a blockquote does not).
  * @internal
  */
-export const fencedEndLine = (context: LintContext, node: Code): number => {
+export const fencedEndLine = (context: LintContext, node: MarkdownNode.Code): number => {
 	const start = node.position.start.line;
 	const end = node.position.end.line;
 	const closed = end > start && isClosingFence(context.lines[end - 1] ?? "", node);
@@ -65,7 +65,7 @@ const indentColumns = (text: string): number => {
  * of four columns is all it asks), and the blank lines before one, up to the first line with text or a lazy line.
  * @internal
  */
-export const indentedEndLine = (context: LintContext, node: Code): number => {
+export const indentedEndLine = (context: LintContext, node: MarkdownNode.Code): number => {
 	let end = node.position.end.line;
 	for (let lineNumber = end + 1; lineNumber <= context.lines.length; lineNumber++) {
 		const content = contentInContainers(context, lineNumber);
@@ -80,14 +80,14 @@ export const indentedEndLine = (context: LintContext, node: Code): number => {
  * `codeFenced` token gives them: `startLine + 1` to `endLine - 1`.
  * @internal
  */
-export const fencedInterior = (context: LintContext, node: Code): LineRange => ({
+export const fencedInterior = (context: LintContext, node: MarkdownNode.Code): LineRange => ({
 	start: node.position.start.line + 1,
 	end: fencedEndLine(context, node) - 1,
 });
 
 /** Every kit code node, fenced or indented. @internal */
-export const codeNodes = (context: LintContext): ReadonlyArray<Code> =>
-	context.document.findAll("code") as ReadonlyArray<Code>;
+export const codeNodes = (context: LintContext): ReadonlyArray<MarkdownNode.Code> =>
+	context.document.findAll("code") as ReadonlyArray<MarkdownNode.Code>;
 
 /**
  * Every line of every code block, fences included, as micromark's
@@ -110,7 +110,7 @@ export const codeBlockLines: (context: LintContext) => ReadonlySet<number> = per
  * as a `linePrefix`.
  * @internal
  */
-export const fenceIndent = (context: LintContext, node: Code): number => {
+export const fenceIndent = (context: LintContext, node: MarkdownNode.Code): number => {
 	const opener = context.lines[node.position.start.line - 1] ?? "";
 	const content = contentInContainers(context, node.position.start.line) ?? opener;
 	return node.position.start.column - 1 - (opener.length - content.length);
@@ -144,7 +144,7 @@ const strippedIndent = (text: string, columns: number): number => {
  * fence's, or four columns), when anything is left, whitespace included.
  * @internal
  */
-export const codeFlowValues = (context: LintContext, node: Code): ReadonlyArray<CodeFlowValue> => {
+export const codeFlowValues = (context: LintContext, node: MarkdownNode.Code): ReadonlyArray<CodeFlowValue> => {
 	const fenced = node.fenceChar !== undefined;
 	const range: { start: number; end: number } = fenced
 		? fencedInterior(context, node)

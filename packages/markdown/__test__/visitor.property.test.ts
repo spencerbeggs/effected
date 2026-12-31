@@ -5,7 +5,7 @@
 import { describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Result, Schema } from "effect";
-import { Markdown } from "../src/Markdown.js";
+import * as Markdown from "../src/Markdown.js";
 import { assertMatchesOracle } from "./walkOracle.js";
 
 describe("MarkdownVisitor.walk — property", () => {

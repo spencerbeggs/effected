@@ -38,21 +38,6 @@
 // Imports node classes from `../MarkdownNode.js` (the sanctioned exception to
 // the cycle firewall) and nothing else public.
 
-import type { Definition, PhrasingContent, Position } from "../MarkdownNode.js";
-import {
-	Break,
-	Delete,
-	Emphasis,
-	FootnoteReference,
-	Html,
-	Image,
-	ImageReference,
-	InlineCode,
-	Link,
-	LinkReference,
-	Strong,
-	Text,
-} from "../MarkdownNode.js";
 import { GuardExceeded } from "./carriers.js";
 import { registerImageDescription } from "./imageDescriptions.js";
 import type { InlineNode } from "./inlineNode.js";
@@ -69,6 +54,21 @@ import type {
 	RawUnresolvedFootnote,
 } from "./inlineTypes.js";
 import { MAX_NESTING_DEPTH } from "./limits.js";
+import type { Definition, PhrasingContent, Position } from "./node.js";
+import {
+	Break,
+	Delete,
+	Emphasis,
+	FootnoteReference,
+	Html,
+	Image,
+	ImageReference,
+	InlineCode,
+	Link,
+	LinkReference,
+	Strong,
+	Text,
+} from "./node.js";
 import { globalOf, stickyOf } from "./patterns.js";
 import { sourceOffsetAt } from "./segments.js";
 import type { TextRun } from "./textSources.js";
@@ -111,7 +111,7 @@ const indexBacktickRuns = (subject: string): Map<number, number[]> => {
 };
 
 /**
- * Builds a {@link Position} from an absolute source range. The block pass owns
+ * Builds a {@link MarkdownNode.Position} from an absolute source range. The block pass owns
  * the line index, so it supplies this rather than the inline pass building a
  * second one.
  */

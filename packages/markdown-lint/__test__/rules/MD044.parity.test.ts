@@ -5,7 +5,7 @@
 // name sits (see `properNamesGrid`) under each setting.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Corpus } from "@effected/testing";
 import { Option } from "effect";
 import { MD044 } from "../../src/rules/MD044.js";

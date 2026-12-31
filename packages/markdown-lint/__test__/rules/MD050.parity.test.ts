@@ -4,7 +4,7 @@
 // `emphasisStyleGrid`) and over inputs its setting changes.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Corpus, Depth } from "@effected/testing";
 import { Option } from "effect";
 import { MD050 } from "../../src/rules/MD050.js";

@@ -8,17 +8,17 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: 016d270274695b2f
+    body: 74edfce2efc5e1c3
 ---
 
 # `MarkdownFormat.modify` refuses frontmatter, list items, table rows and the root
 
 ## Condition and symptom
 
-Calling `MarkdownFormat.modify` (`packages/markdown/src/MarkdownFormat.ts:690`)
+Calling `MarkdownFormat.modify` (`packages/markdown/src/MarkdownFormat.ts:749`)
 with a target node whose type is `frontmatter`, or with a target that is a
 list item, a table row, or the document root, fails typed with an
 `UnsupportedTarget` error rather than performing the replacement. The same

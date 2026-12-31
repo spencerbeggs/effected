@@ -7,7 +7,7 @@
 // `imageLabelNodes`). Links micromark reads as math, or inside an HTML block,
 // are none.
 
-import type { MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { imageLabelNodes, inlineNodes } from "../internal/inline.js";
 import { errorContext } from "../internal/lines.js";
@@ -59,7 +59,7 @@ export const MD059: Lint.LintRule = LintRule.make({
 				const open = node.position.start.offset;
 				// An autolink has no label.
 				if (source.charAt(open) !== "[") continue;
-				const children = (node as { readonly children?: ReadonlyArray<MarkdownNode> }).children ?? [];
+				const children = (node as { readonly children?: ReadonlyArray<MarkdownNode.MarkdownNode> }).children ?? [];
 				const coded = children.some((child) => child.type === "inlineCode" || child.type === "html");
 				if (!coded) labels.push([open, labelEnd(source, open, node.position.end.offset)]);
 			}
