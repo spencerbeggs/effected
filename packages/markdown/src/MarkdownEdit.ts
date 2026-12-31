@@ -11,10 +11,11 @@
 // bound by the jsonc/yaml/toml parity convention: they are structurally
 // identical to their `Jsonc*`, `Yaml*` and `Toml*` counterparts (same field
 // names, types and semantics) so consumer code can be written once over "a
-// document codec's Edit/Range/Path". All four packages share the `applyAll`
-// overlap check: rejecting overlapping edits as a thrown defect. The formatter
-// and modifier never produce overlapping edits, so the check only ever fires on
-// a hand-constructed edit array, which is a programmer error worth surfacing.
+// document codec's Edit/Range/Path". All four packages share one `applyAll`,
+// which rejects an edit outside the text, and overlapping edits, as a thrown
+// defect. The formatter and modifier produce neither, so it fires only on a
+// hand-constructed edit array or on edits applied to another version of the
+// text, both programmer errors worth surfacing.
 // The `format` range-filter posture still diverges: this module and toml use
 // owning-node/expression intersection, yaml requires edits fully within range.
 
@@ -70,9 +71,10 @@ export class MarkdownEdit extends Schema.Class<MarkdownEdit>("MarkdownEdit")({
 	 * Apply `edits` to `text`, producing a new string. The offset of each edit
 	 * is one of `text`, whatever the other edits do; the input `edits` array is
 	 * not mutated. Of two edits at one offset, the one given last is written
-	 * first. Overlapping edits are a programmer error and throw
-	 * as a defect — `MarkdownFormat` never produces them. Each edit must lie
-	 * inside `text`: what an edit outside it produces is unspecified.
+	 * first. Every edit lies inside `text`: an `offset` and a `length` that are
+	 * integers of zero or more, ending at `text.length` at most. An edit outside
+	 * it, and edits that overlap, are programmer errors and throw as a defect —
+	 * `MarkdownFormat` never produces either.
 	 *
 	 * @param text - The source text to edit.
 	 * @param edits - The edits to apply, in any order.

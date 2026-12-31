@@ -93,7 +93,7 @@ console.log(Result.isSuccess(result) ? result.success : result.failure);
 
 ## Editing without losing comments
 
-`JsoncFormat.modify` returns a `JsoncEdit.JsoncEdit` array — offset, length and replacement content — that `JsoncEdit.applyAll` splices into the original text. Only the bytes covered by an edit change:
+`JsoncFormat.modify` returns a `JsoncEdit.JsoncEdit` array — offset, length and replacement content — that `JsoncEdit.applyAll` splices into the original text. Apply edits to the text they were computed from: `applyAll` throws on an edit that reaches outside the text, and on overlapping edits. Only the bytes covered by an edit change:
 
 ```ts
 import { JsoncEdit, JsoncFormat } from "@effected/jsonc";

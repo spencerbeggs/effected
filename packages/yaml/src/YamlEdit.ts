@@ -17,10 +17,10 @@ export { Range, YamlEdit } from "./internal/edit.js";
 /**
  * Apply `edits` to `text`, producing a new string. The offset of each
  * edit is one of `text`, whatever the other edits do; the input `edits` array
- * is not mutated. Overlapping edits are a programmer error and throw
- * as a defect — `YamlFormat` never produces them.
- * Each edit must lie inside `text`: what an edit outside it produces is
- * unspecified.
+ * is not mutated. Every edit lies inside `text`: an `offset` and a `length`
+ * that are integers of zero or more, ending at `text.length` at most. An edit
+ * outside it, and edits that overlap, are programmer errors and throw as a
+ * defect — `YamlFormat` never produces either.
  *
  * @param text - The source text to edit.
  * @param edits - The edits to apply, in any order.

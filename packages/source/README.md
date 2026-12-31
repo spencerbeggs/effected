@@ -71,7 +71,7 @@ SourceEdit.applyAll(
 // "a: 0\nb: 3\n"
 ```
 
-`SourceEdit.applyAll` replaces `length` code units at `offset` with `content`, for every edit, in one pass. Each offset is one of the original text, whatever order the edits are in. Overlapping edits throw an `Error` whose message begins with the label you pass. The edits of `@effected/jsonc`, `@effected/yaml`, `@effected/toml` and `@effected/markdown` have this shape, and each package's own `applyAll` delegates here.
+`SourceEdit.applyAll` replaces `length` code units at `offset` with `content`, for every edit, in one pass. Each offset is one of the original text, whatever order the edits are in. Every edit must lie inside the text, and no two may overlap: otherwise it throws an `Error` whose message begins with the label you pass. The edits of `@effected/jsonc`, `@effected/yaml`, `@effected/toml` and `@effected/markdown` have this shape, and each package's own `applyAll` delegates here.
 
 ### Split a stream into lines, under a limit
 

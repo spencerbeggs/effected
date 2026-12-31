@@ -13,10 +13,12 @@
  * two edits at one offset, the one given last is written first. The cost grows with the length of the text and with
  * sorting the edits, not with their number times the length.
  *
- * Each edit must lie inside the text: `offset` and `length` zero or more, and `offset + length` no more than
- * `text.length`. That is not checked, and what an edit outside the text produces is unspecified.
+ * Each edit must lie inside the text: `offset` and `length` integers of zero or more, and `offset + length` no more
+ * than `text.length`. An insertion at `text.length` lies inside it. An edit computed against another version of the
+ * text is the usual way to break this.
  *
- * Overlapping edits are a programmer error and throw an `Error` whose message begins with `label`.
+ * An edit outside the text and edits that overlap are programmer errors: each throws an `Error` whose message begins
+ * with `label`. Every edit is checked to lie inside the text, in the order given, before any two are compared.
  *
  * @param text - The source text to edit.
  * @param edits - The edits to apply, in any order.
@@ -30,6 +32,19 @@ export function applyAll(
 	edits: ReadonlyArray<{ readonly offset: number; readonly length: number; readonly content: string }>,
 	label: string,
 ): string {
+	for (const { offset, length } of edits) {
+		if (
+			!Number.isInteger(offset) ||
+			!Number.isInteger(length) ||
+			offset < 0 ||
+			length < 0 ||
+			offset + length > text.length
+		) {
+			throw new Error(
+				`${label} received an edit outside the text at offset ${offset} with length ${length}; the text has length ${text.length}`,
+			);
+		}
+	}
 	const sorted = [...edits].sort((a, b) => b.offset - a.offset);
 	for (let i = 0; i + 1 < sorted.length; i++) {
 		const upper = sorted[i];

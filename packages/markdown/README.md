@@ -134,7 +134,7 @@ console.log(MarkdownFormat.format(source, undefined, options));
 // ]
 ```
 
-`format` is pure and total, and the edits are non-mutating data — hand them to `MarkdownEdit.applyAll`, or send them to an editor as a text-edit payload.
+`format` is pure and total, and the edits are non-mutating data — hand them to `MarkdownEdit.applyAll` with the same text (it throws on an edit that reaches outside it, and on overlapping edits), or send them to an editor as a text-edit payload.
 
 `codeBlockStyle` is the option to know about before you hit its default: absent it, a language-less code block keeps whichever spelling it already has, and a language-less `Code` node with no `fenceChar` serializes as an *indented* block. `"fenced"` rewrites indented blocks to fences, `"indented"` goes the other way where the result provably re-parses the same, and both directions apply to root-level flush-left blocks only. A block with a language has no indented spelling and is never touched.
 

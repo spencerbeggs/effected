@@ -47,3 +47,52 @@ describe("SourceEdit.applyAll", () => {
 		assert.throws(() => apply("abc", [edit(1, 0, "I"), edit(1, 1, "R")]), Error, "offsets 1 and 1");
 	});
 });
+
+/** What `applyAll` threw, by class and whole message. */
+const refusal = (text: string, edits: ReadonlyArray<ReturnType<typeof edit>>): string => {
+	try {
+		return `returned ${JSON.stringify(apply(text, edits))}`;
+	} catch (error) {
+		return error instanceof Error ? `${error.constructor.name}: ${error.message}` : "threw no Error";
+	}
+};
+
+const outside = (offset: number, length: number, textLength: number): string =>
+	`Error: Test.applyAll received an edit outside the text at offset ${offset} with length ${length}; the text has length ${textLength}`;
+
+describe("SourceEdit.applyAll with an edit outside the text", () => {
+	const cases: ReadonlyArray<readonly [name: string, offset: number, length: number]> = [
+		["a negative offset", -1, 0],
+		["a negative length", 2, -1],
+		["a negative offset and length", -2, -2],
+		["an offset past the end", 4, 0],
+		["a length past the end", 2, 2],
+		["a fractional offset", 0.5, 1],
+		["a fractional length", 1, 0.5],
+		["a NaN offset", Number.NaN, 0],
+		["a NaN length", 0, Number.NaN],
+		["an infinite offset", Number.POSITIVE_INFINITY, 0],
+		["an infinite length", 0, Number.POSITIVE_INFINITY],
+	];
+
+	for (const [name, offset, length] of cases) {
+		it(`refuses ${name}`, () => {
+			assert.strictEqual(refusal("abc", [edit(offset, length, "X")]), outside(offset, length, 3));
+		});
+	}
+
+	it("accepts an edit that ends at the end of the text", () => {
+		assert.strictEqual(apply("abc", [edit(0, 3, "X")]), "X");
+		assert.strictEqual(apply("abc", [edit(3, 0, "X")]), "abcX");
+	});
+
+	it("names the first edit outside the text in the order given", () => {
+		assert.strictEqual(refusal("ab", [edit(5, 0, "X"), edit(3, 0, "Y")]), outside(5, 0, 2));
+		assert.strictEqual(refusal("ab", [edit(3, 0, "Y"), edit(5, 0, "X")]), outside(3, 0, 2));
+	});
+
+	it("refuses an edit outside the text before it looks for an overlap", () => {
+		assert.strictEqual(refusal("abc", [edit(0, 2, "X"), edit(1, 1, "Y"), edit(9, 0, "Z")]), outside(9, 0, 3));
+		assert.strictEqual(refusal("abc", [edit(2, 2, ""), edit(2, 1, "")]), outside(2, 2, 3));
+	});
+});
