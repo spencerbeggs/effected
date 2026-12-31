@@ -8,7 +8,6 @@
 // `imageLabelNodes`). Links micromark reads as math, or inside an HTML block,
 // are none.
 
-import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { imageLabelNodes, inlineNodes } from "../internal/inline.js";
 import { errorContext } from "../internal/lines.js";

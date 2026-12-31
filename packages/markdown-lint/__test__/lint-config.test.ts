@@ -62,9 +62,8 @@ describe("LintConfig.effective", () => {
 	});
 
 	it("reads a null-prototype object as settings, as markdownlint does", () => {
-		const value: Record<string, unknown> = Object.create(null);
-		value["severity"] = "warning";
-		value["style"] = "dash";
+		const value: Record<string, unknown> = Object.assign(Object.create(null), { severity: "warning", style: "dash" });
+		assert.isNull(Object.getPrototypeOf(value));
 		assert.deepStrictEqual(resolve({ default: false, AAA001: value }), {
 			a: { enabled: true, severity: "warning", settings: { style: "dash" } },
 			b: off,

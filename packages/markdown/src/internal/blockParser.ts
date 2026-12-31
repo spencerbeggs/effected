@@ -205,7 +205,7 @@ class BlockParser implements BlockScanner {
 				const charsToTab = columnsToNextTabStop(this.column);
 				if (columns) {
 					this.partiallyConsumedTab = charsToTab > remaining;
-					const charsToAdvance = charsToTab > remaining ? remaining : charsToTab;
+					const charsToAdvance = Math.min(charsToTab, remaining);
 					this.column += charsToAdvance;
 					this.offset += this.partiallyConsumedTab ? 0 : 1;
 					remaining -= charsToAdvance;

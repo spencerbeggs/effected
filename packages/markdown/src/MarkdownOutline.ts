@@ -19,7 +19,7 @@ import { phrasingText, walkTree } from "./internal/navigation.js";
 import type { Code, HeadingDepth, Root } from "./internal/node.js";
 import { Heading, Text } from "./internal/node.js";
 import type { Dialect } from "./internal/parsePass.js";
-import { parsePassResult } from "./internal/parsePass.js";
+import { ParseOptions, parsePassResult } from "./internal/parsePass.js";
 import { rootHeadingBounds } from "./internal/sectionBounds.js";
 import type * as MarkdownDocument from "./MarkdownDocument.js";
 import * as MarkdownEdit from "./MarkdownEdit.js";
@@ -306,7 +306,7 @@ const lineStartOf = (source: string, offset: number, floor: number): number => {
 
 /** Whether `source` is one heading and nothing else when it opens a document of that dialect. */
 const isHeadingAlone = (source: string, dialect: Dialect): boolean => {
-	const parsed = parsePassResult(source, { dialect });
+	const parsed = parsePassResult(source, ParseOptions.make({ dialect }));
 	if (Result.isFailure(parsed)) return false;
 	const { children } = parsed.success.root;
 	return children.length === 1 && children[0]?.type === "heading";

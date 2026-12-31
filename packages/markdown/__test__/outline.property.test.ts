@@ -7,7 +7,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Equal, Result, Schema } from "effect";
-import type * as Markdown from "../src/Markdown.js";
+import * as Markdown from "../src/Markdown.js";
 import * as MarkdownDocument from "../src/MarkdownDocument.js";
 import * as MarkdownEdit from "../src/MarkdownEdit.js";
 import type * as MarkdownNode from "../src/MarkdownNode.js";
@@ -29,7 +29,7 @@ const blocksOf = (document: MarkdownDocument.MarkdownDocument): ReadonlyArray<st
 const DIALECTS = ["gfm", "commonmark"] as const;
 
 const parse = (source: string, dialect: Markdown.Dialect): MarkdownDocument.MarkdownDocument =>
-	Result.getOrThrow(MarkdownDocument.parseResult(source, { dialect }));
+	Result.getOrThrow(MarkdownDocument.parseResult(source, Markdown.ParseOptions.make({ dialect })));
 
 /** The index of the section `at` names, among the root-level headings. */
 const targetOf = (document: MarkdownDocument.MarkdownDocument, wanted: string): number => {
@@ -119,7 +119,7 @@ const check = (
 		);
 	}
 
-	const heading = edited.root.children.findIndex((block) => block === inserted?.heading);
+	const heading = (edited.root.children as ReadonlyArray<unknown>).indexOf(inserted?.heading);
 	const rest = blocksOf(edited).filter((_, position) => position !== heading);
 	assert.deepStrictEqual(rest, blocksOf(document), `${context}: every other block is unchanged`);
 	return true;

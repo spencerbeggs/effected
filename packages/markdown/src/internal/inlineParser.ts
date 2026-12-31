@@ -340,9 +340,7 @@ class InlineParser implements InlineScanner {
 	/** Backtick run starts, by run length; built on first use. */
 	private backtickRuns: Map<number, number[]> | undefined;
 
-	private readonly source: InlineSource;
 	private readonly dialect: InlineDialect;
-	private readonly positionOf: PositionOf;
 	/**
 	 * Turns the output list into mdast nodes. Its own object, holding only what
 	 * that needs, because each image's lazy description captures it: capturing
@@ -364,10 +362,8 @@ class InlineParser implements InlineScanner {
 		unresolvedFootnotes: Array<RawUnresolvedFootnote>,
 	) {
 		this.unresolvedFootnotes = unresolvedFootnotes;
-		this.source = source;
 		this.subject = source.text;
 		this.dialect = dialect;
-		this.positionOf = positionOf;
 		this.refmap = refmap;
 		this.footnoteLabels = footnoteLabels;
 		this.root = makeInlineNode("text", 0, source.text.length);
