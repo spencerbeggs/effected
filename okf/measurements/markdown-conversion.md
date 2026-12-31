@@ -26,10 +26,10 @@ sources:
     resource: ../decisions/markdown-lint-in-markdown.md
 generated:
   by: okfit/claude-code
-  at: 2026-12-31T22:33:16Z
+  at: 2026-12-31T22:54:32Z
 x-okfit-integrity:
   generated:
-    body: 0708b2168927aee7
+    body: ac476913bac8d5ba
 ---
 
 # Converting markdown cut a parse from 116,671 to 100,222 bytes under rolldown and made applyAll linear in the number of edits
@@ -52,7 +52,7 @@ Taken on 2026-12-31 on an Apple M4 Pro with Node 26.15.0. The base was a copy of
 - **Sizes**: minified bytes of a consumer of one member, bundled from the built package with `effect` external, by `measure` of `lib/scripts/bundle-budgets.ts`, which takes the root of the copy to measure.[^bundle-budgets]
 - **Growth**: `Growth.assertOrder` over `MarkdownEdit.applyAll` as `apply-all.hostile.test.ts` sets it up, 16,000 edits against 64,000, with `report` naming a file and `bound` raised so that the base run finished; three readings on each copy.[^growth]
 - **Property failure rate**: `EFFECTED_TEST_DEPTH=full pnpm vitest run packages/markdown/__test__/outline.property.test.ts`, run again and again on each copy.[^property]
-- **The merge**: files by `git diff -M --name-status` and `git ls-tree`, lines through `wc -l` with comments, sizes by the same `measure` over a `git archive` copy of `0c24304e2` installed and built the same way. The case totals of `0c24304e2` are the merge's own record and were not run again.
+- **The merge**: files by `git diff -M --name-status` and `git ls-tree`, lines through `wc -l` with comments, sizes by the same `measure` over a `git archive` copy of `0c24304e2` installed and built the same way. The hostile cases of `0c24304e2` were run on that copy: 67 in `markdown`, which had 56 at `bb064a410` and gained the 11 of `format.hostile.test.ts` in between, and 60 in `markdown-lint`. Its other case totals are the merge's own record and were not run again.
 
 ## Results
 
@@ -122,7 +122,7 @@ A test in the "Test 2" shard of CI was red once on pull request 1900.[^pull-1900
 | Spans in the kit | 673 | 673 |
 | Budget entries in the kit | 51 | 53 |
 | Fast-tier cases of `markdown`, `markdown-lint` and `changesets` | 6,445 | 6,460 |
-| Hostile cases of `markdown` and `markdown-lint` | 127 | 127 |
+| Hostile cases of `markdown` and `markdown-lint` | 67 + 60 = 127 | 127 |
 | Upgrade-ledger entries | 237 | 240 |
 
 The merge commit touched 746 files, almost all of them moves. The commits after it changed 176. Outside the package itself, 3 files imported `markdown-lint`: 2 in `changesets` and `lib/benchmark/worker.mjs`. The entries are `0238` to `0240`.

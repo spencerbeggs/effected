@@ -5,7 +5,7 @@ kind: breaking
 shows: behavioural
 applies:
   "@effected/markdown": ">=0.47.0"
-detect: ["(^|[^A-Za-z0-9_.])(MarkdownlintAdapter[.]rules?|MarkdownlintConfigFile[.]resolve|LintConfig[.](effective|key)|PositionMapping[.](of|edit)|(LintRule|LintDiagnostic|LintFixInfo)[.]make)([^A-Za-z0-9_]|$)"]
+detect: ["(^|[^A-Za-z0-9_.])(MarkdownlintAdapter[.]rules?|MarkdownlintConfigFile[.]resolve|LintConfig[.](effective|key)|PositionMapping[.](of|edit)|(LintRule|LintDiagnostic|LintFixInfo)[.]make)([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_.])(new|instanceof)[[:space:]]+(LintRule|LintDiagnostic|LintFixInfo)([^A-Za-z0-9_.]|$)"]
 exclude: ["*.md"]
 ---
 
@@ -16,6 +16,7 @@ exclude: ["*.md"]
 | `MarkdownlintAdapter.rules(rules)`, `MarkdownlintAdapter.rule(rule)` | `MarkdownlintAdapter.fromRules(rules)`, `MarkdownlintAdapter.fromRule(rule)` |
 | `LintRule.make({ ... })` | `LintRule.LintRule.make({ ... })` |
 | `LintDiagnostic.make({ ... })`, `LintFixInfo.make({ ... })` | `LintDiagnostic.LintDiagnostic.make({ ... })`, `LintDiagnostic.FixInfo.make({ ... })` |
+| `new LintRule(...)`, `new LintDiagnostic(...)`, `new LintFixInfo(...)`, and `instanceof` of the three | the same with `LintRule.LintRule`, `LintDiagnostic.LintDiagnostic`, `LintDiagnostic.FixInfo` |
 | `MarkdownlintConfigFile.resolve(path, { root })` | `MarkdownlintConfigFile.load(path, { root })` |
 | `LintConfig.effective(config, rules)`, `LintConfig.key(rule)` | `LintConfig.resolve(config, rules)`, `LintConfig.ruleKey(rule)` |
 | `PositionMapping.of(source)`, `PositionMapping.edit(edit)` | `PositionMapping.fromSource(source)`, `PositionMapping.makeEdit(edit)` |

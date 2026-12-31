@@ -57,6 +57,7 @@
 * Updated The markdownlint-compatible lint shape is its own pure package; @effected/markdown gains only the callback visitor
 * Updated effected
 * Updated workspace
+* Updated Peer-dependency discipline
 
 ## 2026-12-30
 

@@ -14,10 +14,10 @@ sources:
     resource: ../../packages/workspaces/__test__/integration/peerClosure.int.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T20:04:19Z
+  at: 2026-12-31T22:54:32Z
 x-okfit-integrity:
   generated:
-    body: c362f0826fb9398c
+    body: 24c5bbc2b03e948d
 ---
 
 # Peer-dependency discipline
@@ -28,7 +28,11 @@ An edge from one `@effected/*` package to another stays a peer only when an
 instance of a class or a service from the dependency crosses the package
 boundary at runtime: it is passed in, returned, checked with `instanceof`, or
 provided as a layer the consumer also provides. Types alone do not make a peer.
-Every other kit edge is a regular dependency.
+Every other kit edge is a regular dependency, with one exception: a package
+that only subpath-only modules reach is an optional peer, so that a consumer of
+the rest installs nothing for it. The format engines of
+[`config-file`](../modules/config-file.md) and
+[`markdown`](../modules/markdown.md) are such peers.
 
 The reason is what a second copy does. Two copies of a class or a service tag
 are two identities, so a value from one is not recognised by the other. Where

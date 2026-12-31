@@ -21,10 +21,10 @@ sources:
     title: "The test that the root imports with no format engine installed"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T21:16:22Z
+  at: 2026-12-31T22:54:32Z
 x-okfit-integrity:
   generated:
-    body: 89720ad9b6401f57
+    body: 994c88a4b6a23ff5
 ---
 
 # The markdown lint lives in @effected/markdown
@@ -35,9 +35,9 @@ x-okfit-integrity:
 
 ## Decision
 
-The lint is modules of `@effected/markdown`, and `@effected/markdown-lint` is removed with no shim.[^owner] The merged code takes `markdown`'s names: its three spans are `effected.markdown.MarkdownLint.lint` and `effected.markdown.MarkdownlintConfigFile.read` and `.resolve`.
+The lint is modules of `@effected/markdown`, and `@effected/markdown-lint` is removed with no shim.[^owner] The merged code takes `markdown`'s names: its three spans are `effected.markdown.MarkdownLint.lint` and `effected.markdown.MarkdownlintConfigFile.read` and `.load`.
 
-- `LintRules` exports each ported rule by name, with `rules` and `uncovered`. No other lint module reaches a rule, and a test walks the imports to hold that.[^reach]
+- `LintRules` exports each ported rule by name, with `all` and `uncovered`. No other lint module reaches a rule, and a test walks the imports to hold that.[^reach]
 - `MarkdownlintConfigFile` is subpath-only. `@effected/jsonc` and `@effected/yaml`, which it parses with, are optional peers of `markdown`, as they are for the frontmatter codecs, so `import "@effected/markdown"` works where neither is installed.[^peers]
 
 What the earlier decision says of the adapter stands: it matches markdownlint's custom-rule contract structurally, imports no markdownlint, counts lines over the whole source and reports a parse refusal as a finding.
