@@ -11,12 +11,14 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { parseBlocks } from "../src/internal/blockParser.js";
-import type { FlowContent, Frontmatter, ListItem, MdxjsEsm, Text } from "../src/MarkdownNode.js";
+import type * as MarkdownNode from "../src/MarkdownNode.js";
 
 /** Every list item in a source, in document order, however deeply nested. */
-const itemsOf = (source: string, dialect: "commonmark" | "gfm" = "gfm"): ReadonlyArray<ListItem> => {
-	const found: ListItem[] = [];
-	const walk = (nodes: ReadonlyArray<Frontmatter | MdxjsEsm | FlowContent>): void => {
+const itemsOf = (source: string, dialect: "commonmark" | "gfm" = "gfm"): ReadonlyArray<MarkdownNode.ListItem> => {
+	const found: MarkdownNode.ListItem[] = [];
+	const walk = (
+		nodes: ReadonlyArray<MarkdownNode.Frontmatter | MarkdownNode.MdxjsEsm | MarkdownNode.FlowContent>,
+	): void => {
 		for (const node of nodes) {
 			if (node.type === "list") {
 				for (const item of node.children) {
@@ -33,14 +35,14 @@ const itemsOf = (source: string, dialect: "commonmark" | "gfm" = "gfm"): Readonl
 };
 
 /** The first list item a source produces; fails the test if it produced none. */
-const firstItem = (source: string, dialect: "commonmark" | "gfm" = "gfm"): ListItem => {
+const firstItem = (source: string, dialect: "commonmark" | "gfm" = "gfm"): MarkdownNode.ListItem => {
 	const item = itemsOf(source, dialect)[0];
 	assert.isDefined(item, "expected the source to parse as a list item");
 	return item;
 };
 
 /** The first text node inside a list item, or `undefined` if it holds none. */
-const firstText = (item: ListItem): Text | undefined => {
+const firstText = (item: MarkdownNode.ListItem): MarkdownNode.Text | undefined => {
 	const paragraph = item.children[0];
 	if (paragraph?.type !== "paragraph") {
 		return undefined;
@@ -50,7 +52,7 @@ const firstText = (item: ListItem): Text | undefined => {
 };
 
 /** The first text node's value, or `""` when the item has no text at all. */
-const textOf = (item: ListItem): string => firstText(item)?.value ?? "";
+const textOf = (item: MarkdownNode.ListItem): string => firstText(item)?.value ?? "";
 
 describe("gfm task-list items", () => {
 	describe("the marker sets checked", () => {

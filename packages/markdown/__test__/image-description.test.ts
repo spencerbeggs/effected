@@ -4,23 +4,28 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Result } from "effect";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import type { ImageReference, MarkdownNode, PhrasingContent } from "../src/MarkdownNode.js";
-import { Image } from "../src/MarkdownNode.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
 
-const parse = (source: string): MarkdownDocument => Result.getOrThrow(MarkdownDocument.parseResult(source));
+const parse = (source: string): MarkdownDocument.MarkdownDocument =>
+	Result.getOrThrow(MarkdownDocument.parseResult(source));
 
-const firstImage = (document: MarkdownDocument): Image | ImageReference => {
+const firstImage = (document: MarkdownDocument.MarkdownDocument): MarkdownNode.Image | MarkdownNode.ImageReference => {
 	const [image] = document.findAll((node) => node.type === "image" || node.type === "imageReference");
 	assert.isDefined(image);
-	return image as Image | ImageReference;
+	return image as MarkdownNode.Image | MarkdownNode.ImageReference;
 };
 
-const described = (document: MarkdownDocument, image: Image | ImageReference): ReadonlyArray<PhrasingContent> =>
-	Option.getOrThrow(document.imageDescription(image));
+const described = (
+	document: MarkdownDocument.MarkdownDocument,
+	image: MarkdownNode.Image | MarkdownNode.ImageReference,
+): ReadonlyArray<MarkdownNode.PhrasingContent> => Option.getOrThrow(document.imageDescription(image));
 
 // Each node as its type and the source it spans.
-const spans = (source: string, nodes: ReadonlyArray<MarkdownNode>): ReadonlyArray<readonly [string, string]> =>
+const spans = (
+	source: string,
+	nodes: ReadonlyArray<MarkdownNode.MarkdownNode>,
+): ReadonlyArray<readonly [string, string]> =>
 	nodes.map((node) => [node.type, source.slice(node.position.start.offset, node.position.end.offset)] as const);
 
 describe("MarkdownDocument.imageDescription", () => {
@@ -48,13 +53,13 @@ describe("MarkdownDocument.imageDescription", () => {
 			["text", "a "],
 			["image", "![b ![c](x)](y)"],
 		]);
-		const middle = first[1] as Image;
+		const middle = first[1] as MarkdownNode.Image;
 		const second = described(document, middle);
 		assert.deepStrictEqual(spans(source, second), [
 			["text", "b "],
 			["image", "![c](x)"],
 		]);
-		assert.deepStrictEqual(spans(source, described(document, second[1] as Image)), [["text", "c"]]);
+		assert.deepStrictEqual(spans(source, described(document, second[1] as MarkdownNode.Image)), [["text", "c"]]);
 	});
 
 	it("describes an image reference and an empty label", () => {
@@ -62,9 +67,11 @@ describe("MarkdownDocument.imageDescription", () => {
 		const document = parse(source);
 		const [reference, empty] = document.findAll(
 			(node) => node.type === "image" || node.type === "imageReference",
-		) as ReadonlyArray<Image | ImageReference>;
-		assert.deepStrictEqual(spans(source, described(document, reference as ImageReference)), [["emphasis", "*a*"]]);
-		assert.deepStrictEqual(described(document, empty as Image), []);
+		) as ReadonlyArray<MarkdownNode.Image | MarkdownNode.ImageReference>;
+		assert.deepStrictEqual(spans(source, described(document, reference as MarkdownNode.ImageReference)), [
+			["emphasis", "*a*"],
+		]);
+		assert.deepStrictEqual(described(document, empty as MarkdownNode.Image), []);
 	});
 
 	it("positions a description inside a blockquote in the original source", () => {
@@ -84,8 +91,8 @@ describe("MarkdownDocument.imageDescription", () => {
 
 	it("is none for an image the parse did not produce", () => {
 		const document = parse("![a *b*](c)\n");
-		const image = firstImage(document) as Image;
-		assert.isTrue(Option.isNone(document.imageDescription(Image.make({ ...image }))));
+		const image = firstImage(document) as MarkdownNode.Image;
+		assert.isTrue(Option.isNone(document.imageDescription(MarkdownNode.Image.make({ ...image }))));
 	});
 
 	it("reads a description nesting past the hardening cap as none, where the parse still succeeds", () => {
@@ -96,11 +103,11 @@ describe("MarkdownDocument.imageDescription", () => {
 	it("walks images nested 20,000 deep one level at a time", () => {
 		const depth = 20_000;
 		const document = parse(`${"![".repeat(depth)}a${"](b)".repeat(depth)}\n`);
-		let image: MarkdownNode | undefined = firstImage(document);
+		let image: MarkdownNode.MarkdownNode | undefined = firstImage(document);
 		let levels = 0;
 		while (image !== undefined) {
 			levels++;
-			image = described(document, image as Image).find((node) => node.type === "image");
+			image = described(document, image as MarkdownNode.Image).find((node) => node.type === "image");
 		}
 		assert.strictEqual(levels, depth);
 	});

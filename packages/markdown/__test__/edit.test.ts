@@ -1,4 +1,4 @@
-// The edit parity vocabulary: MarkdownEdit/MarkdownRange shape, applyAll
+// The edit parity vocabulary: MarkdownEdit/MarkdownEdit.Range shape, applyAll
 // splice semantics, and the overlap posture.
 //
 // Parity note: the shape ({ offset, length, content } / { offset, length })
@@ -9,24 +9,28 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Equal } from "effect";
-import { MarkdownEdit, MarkdownRange } from "../src/MarkdownEdit.js";
+import * as MarkdownEdit from "../src/MarkdownEdit.js";
 
-describe("MarkdownRange", () => {
+describe("MarkdownEdit.Range", () => {
 	it("constructs via make with offset and length", () => {
-		const range = MarkdownRange.make({ offset: 4, length: 10 });
+		const range = MarkdownEdit.Range.make({ offset: 4, length: 10 });
 		assert.strictEqual(range.offset, 4);
 		assert.strictEqual(range.length, 10);
 	});
 
 	it("is structurally equal for identical fields", () => {
 		assert.isTrue(
-			Equal.equals(MarkdownRange.make({ offset: 1, length: 2 }), MarkdownRange.make({ offset: 1, length: 2 })),
+			Equal.equals(
+				MarkdownEdit.Range.make({ offset: 1, length: 2 }),
+				MarkdownEdit.Range.make({ offset: 1, length: 2 }),
+			),
 		);
 	});
 });
 
 describe("MarkdownEdit", () => {
-	const edit = (offset: number, length: number, content: string) => MarkdownEdit.make({ offset, length, content });
+	const edit = (offset: number, length: number, content: string) =>
+		MarkdownEdit.MarkdownEdit.make({ offset, length, content });
 
 	it("applies a single replacement splice", () => {
 		assert.strictEqual(MarkdownEdit.applyAll("# Hello", [edit(2, 5, "World")]), "# World");
@@ -78,5 +82,28 @@ describe("MarkdownEdit", () => {
 
 	it("empty edits array returns the text unchanged", () => {
 		assert.strictEqual(MarkdownEdit.applyAll("unchanged", []), "unchanged");
+	});
+});
+
+describe("MarkdownEdit.applyAll with an edit outside the text", () => {
+	const edit = (offset: number, length: number, content: string) =>
+		MarkdownEdit.MarkdownEdit.make({ offset, length, content });
+
+	it("refuses it, naming itself, the edit and the length of the text", () => {
+		assert.throws(
+			() => MarkdownEdit.applyAll("ab", [edit(5, 0, "X"), edit(3, 0, "Y")]),
+			Error,
+			/^MarkdownEdit\.applyAll received an edit outside the text at offset 5 with length 0; the text has length 2$/,
+		);
+		assert.throws(
+			() => MarkdownEdit.applyAll("abc", [edit(-1, 0, "X")]),
+			Error,
+			/^MarkdownEdit\.applyAll received an edit outside the text at offset -1 with length 0; the text has length 3$/,
+		);
+		assert.throws(
+			() => MarkdownEdit.applyAll("abc", [edit(2, 2, "")]),
+			Error,
+			/^MarkdownEdit\.applyAll received an edit outside the text at offset 2 with length 2; the text has length 3$/,
+		);
 	});
 });

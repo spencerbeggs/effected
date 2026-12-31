@@ -7,6 +7,7 @@ import * as LineEnding from "../src/LineEnding.js";
 import * as LineIndex from "../src/LineIndex.js";
 import * as LineSplitter from "../src/LineSplitter.js";
 import * as SourceDiagnostic from "../src/SourceDiagnostic.js";
+import * as SourceEdit from "../src/SourceEdit.js";
 import * as SourceIndex from "../src/SourceIndex.js";
 import * as SourcePosition from "../src/SourcePosition.js";
 import * as SourceRange from "../src/SourceRange.js";
@@ -23,6 +24,7 @@ const MODULES = {
 	LineIndex,
 	LineSplitter,
 	SourceDiagnostic,
+	SourceEdit,
 	SourceIndex,
 	SourcePosition,
 	SourceRange,
@@ -40,6 +42,7 @@ describe("@effected/source surface", () => {
 			LineIndex: ["LineIndex", "make"],
 			LineSplitter: ["bytes", "text"],
 			SourceDiagnostic: [],
+			SourceEdit: ["applyAll", "isInside"],
 			SourceIndex: [],
 			SourcePosition: [],
 			SourceRange: [],

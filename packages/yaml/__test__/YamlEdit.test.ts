@@ -77,3 +77,25 @@ describe("YamlEdit", () => {
 		});
 	});
 });
+
+describe("YamlEdit.applyAll with an edit outside the text", () => {
+	const edit = (offset: number, length: number, content: string) => YamlEdit.YamlEdit.make({ offset, length, content });
+
+	it("refuses it, naming itself, the edit and the length of the text", () => {
+		assert.throws(
+			() => YamlEdit.applyAll("ab", [edit(5, 0, "X"), edit(3, 0, "Y")]),
+			Error,
+			/^YamlEdit\.applyAll received an edit outside the text at offset 5 with length 0; the text has length 2$/,
+		);
+		assert.throws(
+			() => YamlEdit.applyAll("abc", [edit(-1, 0, "X")]),
+			Error,
+			/^YamlEdit\.applyAll received an edit outside the text at offset -1 with length 0; the text has length 3$/,
+		);
+		assert.throws(
+			() => YamlEdit.applyAll("abc", [edit(2, 2, "")]),
+			Error,
+			/^YamlEdit\.applyAll received an edit outside the text at offset 2 with length 2; the text has length 3$/,
+		);
+	});
+});

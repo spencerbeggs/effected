@@ -46,7 +46,9 @@ const { YamlEdit, YamlLint } = await load<{
 		readonly Diagnostic: Made<object>;
 	};
 }>("packages/yaml/src/index.ts");
-const { MarkdownEdit } = await load<{ readonly MarkdownEdit: Made<Edit> }>("packages/markdown/src/index.ts");
+const { MarkdownEdit } = await load<{ readonly MarkdownEdit: { readonly MarkdownEdit: Made<Edit> } }>(
+	"packages/markdown/src/index.ts",
+);
 const { LintDiagnostic, MarkdownLint } = await load<{
 	readonly LintDiagnostic: Made<object>;
 	readonly MarkdownLint: {
@@ -120,7 +122,7 @@ const markdown = (plan: string): string => {
 			context: Option.none(),
 			range: Option.none(),
 			fixInfo: Option.none(),
-			edit: Option.some(MarkdownEdit.make({ offset, length, content })),
+			edit: Option.some(MarkdownEdit.MarkdownEdit.make({ offset, length, content })),
 		}),
 	);
 	return spelled(findings, MarkdownLint.fixReport(text, findings).withheld);

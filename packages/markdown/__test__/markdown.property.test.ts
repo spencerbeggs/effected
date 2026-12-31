@@ -7,13 +7,13 @@
 import { describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Result, Schema } from "effect";
-import { Markdown } from "../src/Markdown.js";
-import type { MarkdownNode } from "../src/MarkdownNode.js";
+import * as Markdown from "../src/Markdown.js";
+import type * as MarkdownNode from "../src/MarkdownNode.js";
 
 /** Walk every node of a tree, children-first-agnostic, yielding each node. */
-const walk = (node: MarkdownNode, visit: (n: MarkdownNode) => void): void => {
+const walk = (node: MarkdownNode.MarkdownNode, visit: (n: MarkdownNode.MarkdownNode) => void): void => {
 	visit(node);
-	const children = (node as { readonly children?: ReadonlyArray<MarkdownNode> }).children;
+	const children = (node as { readonly children?: ReadonlyArray<MarkdownNode.MarkdownNode> }).children;
 	if (children !== undefined) {
 		for (const child of children) {
 			walk(child, visit);

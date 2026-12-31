@@ -6,6 +6,7 @@
 
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as LineEnding from "@effected/source/LineEnding";
+import * as SourceEdit from "@effected/source/SourceEdit";
 import * as Option from "effect/Option";
 import type { LintDiagnostic } from "../LintDiagnostic.js";
 import { PositionMapping } from "../PositionMapping.js";
@@ -62,6 +63,8 @@ export const applyFixesCounted = (
 	for (const finding of inMarkdownlintOrder(findings)) {
 		if (Option.isNone(finding.edit)) continue;
 		const edit = finding.edit.value;
+		// A custom rule computes its own edits, and one that reaches outside the text is never applied.
+		if (!SourceEdit.isInside(source, edit)) continue;
 		// markdownlint's `normalizeFixInfo` over the finding's `fixInfo` (its own line or the finding's, column 1,
 		// nothing deleted). An edit with no `fixInfo`, one markdownlint could not say, is placed by its own offset.
 		const fixInfo = Option.getOrUndefined(finding.fixInfo);

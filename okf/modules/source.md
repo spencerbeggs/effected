@@ -30,10 +30,10 @@ sources:
     title: "LSP 3.17 Position: zero-based, UTF-16 by default, line endings \\n, \\r\\n and \\r"
 generated:
   by: "claude-code/sonnet-5.6"
-  at: 2026-12-29T22:56:52Z
+  at: 2026-12-31T06:18:41Z
 x-okfit-integrity:
   generated:
-    body: 7de23a3030c8f0b5
+    body: b0f086caa09e604f
 ---
 
 # @effected/source
@@ -108,6 +108,7 @@ a class beside its factory, and the five `Source*` modules are types only.
 | `TerminalText` | `HIDDEN_CONTROLS`, `isControl`, `isLineSeparator`, `isBidiControl`, `isBlankFiller`, `isUnsafeCodePoint`, `replaceUnsafeCodePoints`, `jsonEscape` | The characters untrusted text must not carry to a terminal. See [terminal text](#terminal-text). |
 | `ByteOrderMark` | `BYTE_LENGTH`, `detect`, `detectBytes`, `strip`, `stripBytes`, `split`, `splitBytes`, `restore`, `Split`, `RestoreOptions` | The UTF-8 byte-order mark only: U+FEFF at the start of a string, `EF BB BF` at the start of bytes. `detect` / `detectBytes`, `strip` / `stripBytes` (a view, not a copy), and `split` / `restore(text, { bom })`, which round-trip every text. `splitBytes` decodes bytes as UTF-8 and splits the result. Only the first mark is one; a second or a later U+FEFF is content. UTF-16 and UTF-32 marks answer `false` and are left untouched. |
 | `LineEnding` | `detect`, `normalize`, `apply`, `DocumentLineEnding` | A whole document's line ending: `detect` answers its most common break of `\n`, `\r\n` and `\r` (a tie goes to LF, then CRLF; none is LF), `normalize` makes every break `\n`, and `apply` makes every break the ending given. A `\r\n` is one break; U+2028 and U+2029 are none. See [the line-ending convention](../conventions/line-endings-first-class.md). |
+| `SourceEdit` | `applyAll`, `isInside` | `isInside(text, { offset, length })` says whether an edit lies inside the text (`offset` and `length` integers of zero or more, an end at `text.length` at most); `applyAll` refuses by it, and `YamlLint` and `markdown-lint` refuse a custom rule's fix by it. `applyAll(text, edits, label)` applies `{ offset, length, content }` edits in one pass, offsets those of the original text, and of two at one offset the one given last written first. An edit outside the text (`offset` or `length` not an integer of zero or more, or an end past `text.length`) and overlapping edits each throw an `Error` whose message begins with `label`; bounds are checked first, in the order given. It is the body behind the `applyAll` of `jsonc`, `toml`, `yaml` and `markdown`, so a change to it changes all four. |
 | `SourceIndex` | `SourceIndex` | `LineIndex`'s public surface as a structural interface: the type to name in a signature that takes or returns an index, so two installed copies interoperate. |
 | `SourcePosition` | `SourcePosition` | `{ line, character }`, zero-based, `character` in UTF-16 code units: an LSP `Position`. |
 | `SourceRange` | `SourceRange` | `{ offset, length }` in UTF-16 code units. |
@@ -312,7 +313,7 @@ oracle**: a regular-expression splitter sharing no code with it, over every
 string of up to six characters drawn from `{a, \n, \r, U+2028, \uD83D,
 \uDE00}`, every offset, and all three rules, including the
 position-to-offset round trip. `__test__/entrypoints.test.ts` pins the export
-list (one namespace per module, twelve in all), that `src/`
+list (one namespace per module, thirteen in all), that `src/`
 imports nothing but itself, and that the manifest declares no dependency or
 peer.
 

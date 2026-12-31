@@ -8,37 +8,25 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Markdown } from "../src/Markdown.js";
-import {
-	Break,
-	Emphasis,
-	Heading,
-	Paragraph,
-	Point,
-	Position,
-	Root,
-	Table,
-	TableCell,
-	TableRow,
-	Text,
-} from "../src/MarkdownNode.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
 
-const span = (): Position =>
-	Position.make({
-		start: Point.make({ line: 1, column: 1, offset: 0 }),
-		end: Point.make({ line: 1, column: 1, offset: 0 }),
+const span = (): MarkdownNode.Position =>
+	MarkdownNode.Position.make({
+		start: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
+		end: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
 	});
 
-const text = (value: string, literal = false): Text =>
-	Text.make({ value, position: span(), ...(literal ? { escapeStyle: "literal" as const } : {}) });
+const text = (value: string, literal = false): MarkdownNode.Text =>
+	MarkdownNode.Text.make({ value, position: span(), ...(literal ? { escapeStyle: "literal" as const } : {}) });
 
-const rootOf = (...children: ReadonlyArray<Root["children"][number]>): Root =>
-	Root.make({ children, position: span() });
+const rootOf = (...children: ReadonlyArray<MarkdownNode.Root["children"][number]>): MarkdownNode.Root =>
+	MarkdownNode.Root.make({ children, position: span() });
 
-const paragraph = (...children: Paragraph["children"][number][]): Paragraph =>
-	Paragraph.make({ children, position: span() });
+const paragraph = (...children: MarkdownNode.Paragraph["children"][number][]): MarkdownNode.Paragraph =>
+	MarkdownNode.Paragraph.make({ children, position: span() });
 
-const emit = (root: Root): string => {
+const emit = (root: MarkdownNode.Root): string => {
 	const result = Markdown.stringifyResult(root);
 	if (Result.isFailure(result)) {
 		assert.fail(`stringify failed: ${result.failure.message}`);
@@ -46,7 +34,7 @@ const emit = (root: Root): string => {
 	return result.success;
 };
 
-const parse = (source: string): Root => {
+const parse = (source: string): MarkdownNode.Root => {
 	const result = Markdown.parseResult(source);
 	if (Result.isFailure(result)) {
 		assert.fail(`parse failed: ${result.failure.message}`);
@@ -59,8 +47,8 @@ const parse = (source: string): Root => {
  * as `type`, and its phrasing must be exactly `expected` (types and values).
  */
 const roundTrip = (
-	block: Root["children"][number],
-	read: (root: Root) => ReadonlyArray<{ readonly type: string; readonly value?: string }> | undefined,
+	block: MarkdownNode.Root["children"][number],
+	read: (root: MarkdownNode.Root) => ReadonlyArray<{ readonly type: string; readonly value?: string }> | undefined,
 	expected: ReadonlyArray<{ readonly type: string; readonly value?: string }>,
 ): void => {
 	const emitted = emit(rootOf(block));
@@ -76,17 +64,17 @@ const roundTrip = (
 	);
 };
 
-const paragraphPhrasing = (root: Root) => {
+const paragraphPhrasing = (root: MarkdownNode.Root) => {
 	const block = root.children[0];
 	return block?.type === "paragraph" ? block.children : undefined;
 };
 
-const headingPhrasing = (root: Root) => {
+const headingPhrasing = (root: MarkdownNode.Root) => {
 	const block = root.children[0];
 	return block?.type === "heading" ? block.children : undefined;
 };
 
-const cellPhrasing = (root: Root) => {
+const cellPhrasing = (root: MarkdownNode.Root) => {
 	const block = root.children[0];
 	return block?.type === "table" ? block.children[0]?.children[0]?.children : undefined;
 };
@@ -146,49 +134,51 @@ describe("Markdown.stringify — the text round trip (#1646)", () => {
 		it("trailing spaces before a newline in the next text sibling", () =>
 			roundTrip(paragraph(text("a  "), text("\nb")), paragraphPhrasing, textOnly("a  \nb")));
 		it("trailing spaces before a hard break", () =>
-			roundTrip(paragraph(text("a  "), Break.make({ position: span() }), text("b")), paragraphPhrasing, [
+			roundTrip(paragraph(text("a  "), MarkdownNode.Break.make({ position: span() }), text("b")), paragraphPhrasing, [
 				{ type: "text", value: "a  " },
 				{ type: "break" },
 				{ type: "text", value: "b" },
 			]));
 		it("trailing spaces before a spaces hard break", () =>
 			roundTrip(
-				paragraph(text("a  "), Break.make({ breakStyle: "spaces", position: span() }), text("b")),
+				paragraph(text("a  "), MarkdownNode.Break.make({ breakStyle: "spaces", position: span() }), text("b")),
 				paragraphPhrasing,
 				[{ type: "text", value: "a  " }, { type: "break" }, { type: "text", value: "b" }],
 			));
 		it("a newline before a spaces hard break", () =>
 			roundTrip(
-				paragraph(text("a\n"), Break.make({ breakStyle: "spaces", position: span() }), text("b")),
+				paragraph(text("a\n"), MarkdownNode.Break.make({ breakStyle: "spaces", position: span() }), text("b")),
 				paragraphPhrasing,
 				[{ type: "text", value: "a\n" }, { type: "break" }, { type: "text", value: "b" }],
 			));
 		it("a trailing space before a newline in a sibling after a non-text inline", () =>
 			roundTrip(
-				paragraph(Emphasis.make({ children: [text("a")], position: span() }), text(" "), text("\nb")),
+				paragraph(MarkdownNode.Emphasis.make({ children: [text("a")], position: span() }), text(" "), text("\nb")),
 				paragraphPhrasing,
 				[{ type: "emphasis" }, { type: "text", value: " \nb" }],
 			));
 		it("leading whitespace after a hard break", () =>
-			roundTrip(paragraph(text("a"), Break.make({ position: span() }), text("  b")), paragraphPhrasing, [
+			roundTrip(paragraph(text("a"), MarkdownNode.Break.make({ position: span() }), text("  b")), paragraphPhrasing, [
 				{ type: "text", value: "a" },
 				{ type: "break" },
 				{ type: "text", value: "  b" },
 			]));
 		it("whitespace before emphasis is content, not a line end", () =>
-			roundTrip(paragraph(text("a "), Emphasis.make({ children: [text("b")], position: span() })), paragraphPhrasing, [
-				{ type: "text", value: "a " },
-				{ type: "emphasis" },
-			]));
+			roundTrip(
+				paragraph(text("a "), MarkdownNode.Emphasis.make({ children: [text("b")], position: span() })),
+				paragraphPhrasing,
+				[{ type: "text", value: "a " }, { type: "emphasis" }],
+			));
 	});
 
 	describe("single-line containers", () => {
-		const heading = (value: string): Heading => Heading.make({ depth: 2, children: [text(value)], position: span() });
-		const table = (value: string): Table =>
-			Table.make({
+		const heading = (value: string): MarkdownNode.Heading =>
+			MarkdownNode.Heading.make({ depth: 2, children: [text(value)], position: span() });
+		const table = (value: string): MarkdownNode.Table =>
+			MarkdownNode.Table.make({
 				children: [
-					TableRow.make({
-						children: [TableCell.make({ children: [text(value)], position: span() })],
+					MarkdownNode.TableRow.make({
+						children: [MarkdownNode.TableCell.make({ children: [text(value)], position: span() })],
 						position: span(),
 					}),
 				],
@@ -225,7 +215,7 @@ describe("Markdown.stringify — the text round trip (#1646)", () => {
 			assert.strictEqual(emit(rootOf(paragraph(text("a\t\nb")))), "a\t\nb\n"));
 		it("whitespace at a heading's edges", () =>
 			assert.strictEqual(
-				emit(rootOf(Heading.make({ depth: 1, children: [text(" a ")], position: span() }))),
+				emit(rootOf(MarkdownNode.Heading.make({ depth: 1, children: [text(" a ")], position: span() }))),
 				"# &#32;a&#32;\n",
 			));
 		it("a trailing tab at the paragraph end", () =>

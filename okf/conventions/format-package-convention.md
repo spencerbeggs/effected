@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T14:19:12Z
+  at: 2026-12-31T07:45:32Z
 x-okfit-integrity:
   generated:
-    body: 9bde58bd069ebefe
+    body: 79bdc945bfe97323
 ---
 
 # Format-package convention
@@ -56,7 +56,7 @@ cannot then be changed without a breaking release.
 
 ## The rules
 
-Four rules, stated so a reviewer can check a package against them.
+Five rules, stated so a reviewer can check a package against them.
 
 **P1 — the tolerant path is its own named entry point, never a flag.** A
 `{ strict: false }` option on the strict path is banned: it makes the strict
@@ -80,6 +80,20 @@ belongs on the text path with an explicitly-defaulted-off option.
 partially rewritten. A formatter returning zero edits on a fatal parse error
 and a value path passing non-objects through are the same rule.
 
+**P5 — an edit outside the text is refused, never applied.** An edit lies
+inside a text when `offset` and `length` are integers of zero or more and
+`offset + length` is no more than `text.length`. `SourceEdit.isInside` of
+[`@effected/source`](../modules/source.md) is the one statement of that
+comparison: no package writes it again. The `applyAll` of `jsonc`, `toml`,
+`yaml` and `markdown` delegates to `SourceEdit.applyAll`, which throws on
+such an edit, as on overlapping ones, because both are programmer errors. A
+lint fix function that returns a `Result` is different: the edit comes from
+a rule it did not write, so it refuses that fix, reports it and applies the
+others (`YamlLint` as `"value-change"`, `markdown-lint` as
+`"content-change"`). Without one rule, a splicing
+loop returns a string for such an edit, and which string depends on how it
+splices.
+
 ## The five packages as they are
 
 | Package | Formatting surface | Shape | Fails on bad input? |
@@ -87,7 +101,7 @@ and a value path passing non-objects through are the same rule.
 | `jsonc` | `JsoncFormat.format` / `.formatToString` (`packages/jsonc/src/JsoncFormat.ts`) | `string → ReadonlyArray<JsoncEdit.JsoncEdit>` / `string → string` | No — pure and total |
 | `yaml` | `YamlFormat.format` / `.formatToString` (`packages/yaml/src/YamlFormat.ts:947,1030`) | same shape | No — malformed input yields no edits rather than corrupting the document |
 | `toml` | `TomlFormat.format` / `.formatToString` (`packages/toml/src/TomlFormat.ts:1125,1150`) | same shape | No — same construction |
-| `markdown` | `MarkdownFormat.format` / `.formatToString` (`packages/markdown/src/MarkdownFormat.ts:650,721`) | same shape | No — an unparseable document yields no edits |
+| `markdown` | `MarkdownFormat.format` / `.formatToString` (`packages/markdown/src/MarkdownFormat.ts:649,722`) | same shape | No — an unparseable document yields no edits |
 | `package-json` | `PackageJsonFormat.sortValue` / `.formatToString` (`packages/package-json/src/PackageJsonFormat.ts:308,346`) | `T → T` / `string → Result<string, …>` | Text path fails on non-JSON only |
 
 The four format packages converged independently on the same shape: a
@@ -99,6 +113,13 @@ available evidence about what the convention should be. `MarkdownFormat` and
 or field through the canonical emitter — an editing operation rather than a
 formatting entry point, and not governed by the [return-type
 decision](../decisions/format-return-type.md).
+
+In `markdown` a rewrite that is well formed alone can still change a block
+beside it, because a line's meaning depends on the lines around it. Its
+formatter and its `modify` are held to the parsed result, not to the rendered
+text: a property test formats and modifies the corpora and compares the blocks
+([the module](../modules/markdown.md)). A formatter for another
+context-sensitive format needs the same test.
 
 `package-json` differs for a real reason: it is the only one of the five with
 a schema between text and text, so it is the only one where a formatting path

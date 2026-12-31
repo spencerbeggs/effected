@@ -1,3 +1,28 @@
+/**
+ * Walks a parsed markdown tree as a lazy sequence of `Enter`/`Exit` events in
+ * document pre-order — synchronously with {@link MarkdownVisitor.walk}, as a
+ * `Stream` with {@link MarkdownVisitor.visit}, or through enter/exit callbacks
+ * that can skip a subtree or stop the walk with `MarkdownVisitor.traverse`.
+ *
+ * @example
+ * ```ts
+ * import { Markdown, MarkdownVisitor } from "@effected/markdown";
+ * import { Effect, Stream } from "effect";
+ *
+ * const program = Effect.gen(function* () {
+ *   const root = yield* Markdown.parse("# Hi\n\ntext\n");
+ *   return yield* MarkdownVisitor.visit(root).pipe(
+ *     Stream.filter(MarkdownVisitor.Event.$is("Enter")),
+ *     Stream.map((event) => event.node.type),
+ *     Stream.runCollect,
+ *   );
+ *   // => ["root", "heading", "text", "paragraph", "text"]
+ * });
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // SAX-style tree visitor: a demand-driven sequence of enter/exit events over
 // a parsed markdown tree, enabling early termination without materializing
 // the full event sequence. Two forms over one engine: `walk` is the
@@ -7,12 +32,12 @@
 // sync one, never the reverse).
 //
 // Sibling contract (yaml/toml precedent): the event union is a
-// `Data.TaggedEnum` with a `taggedEnum` constructor const, and the statics
-// class exposes a single `visit`. One recorded deviation: the yaml and toml
+// `Data.TaggedEnum` with a `taggedEnum` constructor const, and the
+// module exports a `visit`. One recorded deviation: the yaml and toml
 // visitors take TEXT and parse internally, because their event source is the
 // parse itself; this visitor walks an ALREADY-PARSED tree, which is what lets it stay infallible
 // at the type level with no parse-error channel. Consumers compose
-// `Markdown.parse` (or `Mdast.fromMdast`) with `MarkdownVisitor.visit`.
+// `Markdown.parse` (or `Mdast.decode`) with `MarkdownVisitor.visit`.
 //
 // A third form, `traverse`, drives the same engine with enter/exit callbacks
 // and `skip`/`exit` signals: the generator receives each `Enter`'s answer
@@ -22,7 +47,7 @@
 //
 // Guard posture: a tree this package's own parser produced can never exceed
 // `MAX_NESTING_DEPTH` (the parse guard refuses deeper input), and neither
-// can a decoded foreign tree (`Mdast.fromMdast`) — the decode boundary
+// can a decoded foreign tree (`Mdast.decode`) — the decode boundary
 // refuses it first. Only a hand-constructed tree can trip the guard.
 // Mirroring stringify — which fails typed on the same tree — the walk
 // surfaces the trip deliberately as a terminal `Error` event carrying a
@@ -33,9 +58,9 @@ import * as Data from "effect/Data";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
-import { MarkdownDiagnostic } from "./MarkdownDiagnostic.js";
-import type { MarkdownPath } from "./MarkdownEdit.js";
-import type { MarkdownNode, MarkdownNodeOfType, MarkdownNodeType, Root } from "./MarkdownNode.js";
+import type { MarkdownNode, OfType, Root, Type } from "./internal/node.js";
+import * as MarkdownDiagnostic from "./MarkdownDiagnostic.js";
+import type * as MarkdownEdit from "./MarkdownEdit.js";
 
 /**
  * The discriminated union of markdown visitor events, in document pre-order.
@@ -48,20 +73,24 @@ import type { MarkdownNode, MarkdownNodeOfType, MarkdownNodeType, Root } from ".
  *
  * @public
  */
-export type MarkdownVisitorEvent = Data.TaggedEnum<{
-	Enter: { readonly node: MarkdownNode; readonly path: MarkdownPath; readonly depth: number };
-	Exit: { readonly node: MarkdownNode; readonly path: MarkdownPath; readonly depth: number };
-	Error: { readonly diagnostic: MarkdownDiagnostic; readonly path: MarkdownPath; readonly depth: number };
+export type Event = Data.TaggedEnum<{
+	Enter: { readonly node: MarkdownNode; readonly path: MarkdownEdit.Path; readonly depth: number };
+	Exit: { readonly node: MarkdownNode; readonly path: MarkdownEdit.Path; readonly depth: number };
+	Error: {
+		readonly diagnostic: MarkdownDiagnostic.MarkdownDiagnostic;
+		readonly path: MarkdownEdit.Path;
+		readonly depth: number;
+	};
 }>;
 
 /**
- * Constructors and matchers for the `MarkdownVisitorEvent` union (e.g.
- * `MarkdownVisitorEvent.Enter({ node, path, depth })`,
- * `MarkdownVisitorEvent.$is("Exit")`).
+ * Constructors and matchers for the `MarkdownVisitor.Event` union (e.g.
+ * `MarkdownVisitor.Event.Enter({ node, path, depth })`,
+ * `MarkdownVisitor.Event.$is("Exit")`).
  *
  * @public
  */
-export const MarkdownVisitorEvent = Data.taggedEnum<MarkdownVisitorEvent>();
+export const Event = Data.taggedEnum<Event>();
 
 /**
  * What a `MarkdownVisitor.traverse` callback tells the walk to do next.
@@ -74,21 +103,21 @@ export const MarkdownVisitorEvent = Data.taggedEnum<MarkdownVisitorEvent>();
  * - `"exit"` from either callback ends the whole walk at once: no further
  *   callback runs, not even the pending `exit` callbacks of the ancestors.
  *
- * The three values are also the statics `MarkdownVisitor.CONTINUE`,
+ * The three values are also the constants `MarkdownVisitor.CONTINUE`,
  * `MarkdownVisitor.SKIP` and `MarkdownVisitor.EXIT`.
  *
  * @public
  */
-export type MarkdownVisitAction = "continue" | "skip" | "exit";
+export type VisitAction = "continue" | "skip" | "exit";
 
 /**
  * Where a `MarkdownVisitor.traverse` callback's node sits in the tree.
  *
  * @public
  */
-export interface MarkdownVisitContext {
+export interface VisitContext {
 	/** Child indexes from the root to the node; the root's own path is empty. */
-	readonly path: MarkdownPath;
+	readonly path: MarkdownEdit.Path;
 	/** Zero-based depth; the root is `0`. */
 	readonly depth: number;
 	/**
@@ -105,264 +134,249 @@ export interface MarkdownVisitContext {
  * node type when `traverse` is given a type selector.
  *
  * @remarks
- * A callback returns a {@link MarkdownVisitAction}, or nothing to continue.
+ * A callback returns a {@link MarkdownVisitor.VisitAction}, or nothing to continue.
  * A `throw` from a callback is not caught: it propagates out of `traverse`
  * unchanged, because a callback that throws has broken its own contract and
  * the walk has no channel that could honestly carry it.
  *
  * @public
  */
-export interface MarkdownTraverseVisitor<N extends MarkdownNode = MarkdownNode> {
+export interface TraverseVisitor<N extends MarkdownNode = MarkdownNode> {
 	/** Called when the walk reaches a matching node, before its children. */
-	readonly enter?: (node: N, context: MarkdownVisitContext) => MarkdownVisitAction | undefined;
+	readonly enter?: (node: N, context: VisitContext) => VisitAction | undefined;
 	/** Called when the walk leaves a matching node, after its children. */
-	readonly exit?: (node: N, context: MarkdownVisitContext) => MarkdownVisitAction | undefined;
+	readonly exit?: (node: N, context: VisitContext) => VisitAction | undefined;
 }
 
 /**
- * Walks a parsed markdown tree as a lazy sequence of `Enter`/`Exit` events in
- * document pre-order — synchronously with {@link MarkdownVisitor.walk}, as a
- * `Stream` with {@link MarkdownVisitor.visit}, or through enter/exit callbacks
- * that can skip a subtree or stop the walk with `MarkdownVisitor.traverse`.
- * Not instantiable.
+ * Walk `root` synchronously, as a lazy `Iterable` of `MarkdownVisitor.Event`
+ * in document pre-order: `Enter` and `Exit` for every node including the
+ * root and every leaf. The primitive {@link MarkdownVisitor.visit} is
+ * defined in terms of, so the two yield the same events in the same order.
+ *
+ * @remarks
+ * For callers that cannot suspend — a lint rule whose host calls it
+ * synchronously, a getter, a non-Effect adapter. Events are produced on
+ * demand: a `for…of` that `break`s stops the walk without visiting the
+ * rest of the tree. The iterable is re-iterable — every `[Symbol.iterator]()`
+ * call starts a fresh walk from the root, so binding the result once and
+ * iterating it twice walks the tree twice, independently.
+ *
+ * Not named `walkResult`: it returns no `Result`, and the walk has no
+ * failure channel to put in one. A hand-constructed tree nested past the
+ * depth cap surfaces as a terminal `MarkdownVisitor.Event` `Error` event
+ * carrying a `NestingDepthExceeded` {@link MarkdownDiagnostic.MarkdownDiagnostic}, after which
+ * nothing is yielded — the same posture as `visit`. A tree produced by
+ * `Markdown.parse` or decoded by `Mdast.decode` can never trip it.
  *
  * @example
  * ```ts
- * import { Markdown, MarkdownVisitor, MarkdownVisitorEvent } from "@effected/markdown";
- * import { Effect, Stream } from "effect";
+ * import { Markdown, MarkdownVisitor } from "@effected/markdown";
+ * import { Result } from "effect";
  *
- * const program = Effect.gen(function* () {
- *   const root = yield* Markdown.parse("# Hi\n\ntext\n");
- *   return yield* MarkdownVisitor.visit(root).pipe(
- *     Stream.filter(MarkdownVisitorEvent.$is("Enter")),
- *     Stream.map((event) => event.node.type),
- *     Stream.runCollect,
- *   );
- *   // => ["root", "heading", "text", "paragraph", "text"]
- * });
+ * const root = Result.getOrThrow(Markdown.parseResult("# Hi\n\ntext\n"));
+ * const entered: Array<string> = [];
+ * for (const event of MarkdownVisitor.walk(root)) {
+ *   if (event._tag === "Enter") entered.push(event.node.type);
+ * }
+ * console.log(entered);
+ * // => ["root", "heading", "text", "paragraph", "text"]
  * ```
+ *
+ * @param root - The tree to walk.
+ * @returns A lazy, re-iterable `Iterable` of `MarkdownVisitor.Event`.
  *
  * @public
  */
-export class MarkdownVisitor {
-	private constructor() {}
+export function walk(root: Root): Iterable<Event> {
+	return {
+		[Symbol.iterator]() {
+			return walkNode(root, [], 0);
+		},
+	};
+}
 
-	/**
-	 * Walk `root` synchronously, as a lazy `Iterable` of `MarkdownVisitorEvent`
-	 * in document pre-order: `Enter` and `Exit` for every node including the
-	 * root and every leaf. The primitive {@link MarkdownVisitor.visit} is
-	 * defined in terms of, so the two yield the same events in the same order.
-	 *
-	 * @remarks
-	 * For callers that cannot suspend — a lint rule whose host calls it
-	 * synchronously, a getter, a non-Effect adapter. Events are produced on
-	 * demand: a `for…of` that `break`s stops the walk without visiting the
-	 * rest of the tree. The iterable is re-iterable — every `[Symbol.iterator]()`
-	 * call starts a fresh walk from the root, so binding the result once and
-	 * iterating it twice walks the tree twice, independently.
-	 *
-	 * Not named `walkResult`: it returns no `Result`, and the walk has no
-	 * failure channel to put in one. A hand-constructed tree nested past the
-	 * depth cap surfaces as a terminal `MarkdownVisitorEvent` `Error` event
-	 * carrying a `NestingDepthExceeded` {@link MarkdownDiagnostic}, after which
-	 * nothing is yielded — the same posture as `visit`. A tree produced by
-	 * `Markdown.parse` or decoded by `Mdast.fromMdast` can never trip it.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Markdown, MarkdownVisitor } from "@effected/markdown";
-	 * import { Result } from "effect";
-	 *
-	 * const root = Result.getOrThrow(Markdown.parseResult("# Hi\n\ntext\n"));
-	 * const entered: Array<string> = [];
-	 * for (const event of MarkdownVisitor.walk(root)) {
-	 *   if (event._tag === "Enter") entered.push(event.node.type);
-	 * }
-	 * console.log(entered);
-	 * // => ["root", "heading", "text", "paragraph", "text"]
-	 * ```
-	 *
-	 * @param root - The tree to walk.
-	 * @returns A lazy, re-iterable `Iterable` of `MarkdownVisitorEvent`.
-	 */
-	static walk(root: Root): Iterable<MarkdownVisitorEvent> {
-		return {
-			[Symbol.iterator]() {
-				return walkNode(root, [], 0);
-			},
-		};
-	}
+/**
+ * The {@link MarkdownVisitor.VisitAction} that walks on normally — the same as
+ * returning nothing from a `MarkdownVisitor.traverse` callback.
+ *
+ * @public
+ */
+export const CONTINUE: "continue" = "continue";
 
-	/**
-	 * The {@link MarkdownVisitAction} that walks on normally — the same as
-	 * returning nothing from a `MarkdownVisitor.traverse` callback.
-	 */
-	static readonly CONTINUE: "continue" = "continue";
+/**
+ * The {@link MarkdownVisitor.VisitAction} that, returned from an `enter` callback,
+ * stops `MarkdownVisitor.traverse` from descending into the node.
+ *
+ * @public
+ */
+export const SKIP: "skip" = "skip";
 
-	/**
-	 * The {@link MarkdownVisitAction} that, returned from an `enter` callback,
-	 * stops `MarkdownVisitor.traverse` from descending into the node.
-	 */
-	static readonly SKIP: "skip" = "skip";
+/**
+ * The {@link MarkdownVisitor.VisitAction} that ends a `MarkdownVisitor.traverse`
+ * walk at once.
+ *
+ * @public
+ */
+export const EXIT: "exit" = "exit";
 
-	/**
-	 * The {@link MarkdownVisitAction} that ends a `MarkdownVisitor.traverse`
-	 * walk at once.
-	 */
-	static readonly EXIT: "exit" = "exit";
-
-	/**
-	 * Walk `root` synchronously in document pre-order, calling `visitor.enter`
-	 * when the walk reaches each node and `visitor.exit` when it leaves it.
-	 *
-	 * @remarks
-	 * The callback form of {@link MarkdownVisitor.walk}, over the same engine:
-	 * the same order, the same `path` and `depth`, the same depth guard. Two
-	 * things it adds. A callback steers the walk — `MarkdownVisitor.SKIP` from
-	 * `enter` keeps the walk out of that node's children (its `exit` still
-	 * runs), and `MarkdownVisitor.EXIT` from either callback ends the walk.
-	 * And each callback receives the node's ancestors, root first.
-	 *
-	 * Given a type selector — one node `type`, or an array of them — only
-	 * matching nodes reach the callbacks, typed as that node class
-	 * (`traverse(root, "heading", { enter: (heading) => … })` hands the
-	 * callback a `Heading`). The walk still descends through every node, so a
-	 * selector filters callbacks, never the tree; `SKIP` applies to the matched
-	 * node's subtree.
-	 *
-	 * Returns `Option.none()` when the walk ends normally or by `EXIT`, and
-	 * `Option.some` of a `NestingDepthExceeded` {@link MarkdownDiagnostic} when
-	 * the depth guard ended it — which only a hand-constructed tree can do: a
-	 * tree from `Markdown.parse` or `Mdast.fromMdast` never trips it. Not named
-	 * `traverseResult`, because a depth trip is not a failure of the walk but
-	 * the end of it, reported the way `walk` reports it as an `Error` event.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Markdown, MarkdownVisitor } from "@effected/markdown";
-	 * import { Result } from "effect";
-	 *
-	 * const root = Result.getOrThrow(Markdown.parseResult("# A\n\n> # B\n\n## C\n"));
-	 * const depths: Array<number> = [];
-	 * MarkdownVisitor.traverse(root, ["heading", "blockquote"], {
-	 *   enter: (node) => {
-	 *     if (node.type === "blockquote") return MarkdownVisitor.SKIP;
-	 *     depths.push(node.depth);
-	 *     return undefined;
-	 *   },
-	 * });
-	 * console.log(depths);
-	 * // => [1, 2]
-	 * ```
-	 *
-	 * @param root - The tree to walk.
-	 * @param visitor - The `enter`/`exit` callbacks.
-	 * @returns `Option.none()`, or the depth-guard diagnostic that ended the walk.
-	 */
-	static traverse(root: Root, visitor: MarkdownTraverseVisitor): Option.Option<MarkdownDiagnostic>;
-	/**
-	 * Walk `root`, calling `visitor` only for nodes whose `type` is `type` (or
-	 * one of the types in the array), each typed as its node class.
-	 *
-	 * @param root - The tree to walk.
-	 * @param type - The node type, or types, the callbacks receive.
-	 * @param visitor - The `enter`/`exit` callbacks, typed by `type`.
-	 * @returns `Option.none()`, or the depth-guard diagnostic that ended the walk.
-	 */
-	static traverse<T extends MarkdownNodeType>(
-		root: Root,
-		type: T | ReadonlyArray<T>,
-		visitor: MarkdownTraverseVisitor<MarkdownNodeOfType<T>>,
-	): Option.Option<MarkdownDiagnostic>;
-	static traverse(
-		root: Root,
-		selectorOrVisitor: MarkdownNodeType | ReadonlyArray<MarkdownNodeType> | MarkdownTraverseVisitor,
-		maybeVisitor?: MarkdownTraverseVisitor,
-	): Option.Option<MarkdownDiagnostic> {
-		const selected: ReadonlySet<string> | undefined =
-			typeof selectorOrVisitor === "string"
-				? new Set([selectorOrVisitor])
-				: Array.isArray(selectorOrVisitor)
-					? new Set<string>(selectorOrVisitor)
-					: undefined;
-		const visitor = (selected === undefined ? selectorOrVisitor : maybeVisitor) as MarkdownTraverseVisitor | undefined;
-		const enter = visitor?.enter;
-		const exit = visitor?.exit;
-		const ancestors: Array<MarkdownNode> = [];
-		// snapshots[n] is a frozen copy of the first n ancestors, shared by
-		// every callback that sees that stack: a parent's enter and exit, and
-		// all of its children. A push replaces the stack's top, so it drops
-		// the snapshot of the new length; a pop leaves every shorter prefix,
-		// and its snapshot, intact. A copy is made only when a callback runs,
-		// once per distinct stack rather than twice per node.
-		const snapshots: Array<ReadonlyArray<MarkdownNode>> = [];
-		const snapshot = (): ReadonlyArray<MarkdownNode> => {
-			const cached = snapshots[ancestors.length];
-			if (cached !== undefined) return cached;
-			const copy = Object.freeze(ancestors.slice());
-			snapshots[ancestors.length] = copy;
-			return copy;
-		};
-		const events = walkNode(root, [], 0);
-		let reply: MarkdownVisitAction | undefined;
-		for (;;) {
-			const step = events.next(reply);
-			reply = undefined;
-			if (step.done === true) return Option.none();
-			const event = step.value;
-			if (event._tag === "Error") return Option.some(event.diagnostic);
-			const matches = selected === undefined || selected.has(event.node.type);
-			if (event._tag === "Enter") {
-				if (matches && enter !== undefined) {
-					const action = enter(event.node, { path: event.path, depth: event.depth, ancestors: snapshot() });
-					if (action === "exit") {
-						events.return(false);
-						return Option.none();
-					}
-					if (action === "skip") reply = "skip";
+/**
+ * Walk `root` synchronously in document pre-order, calling `visitor.enter`
+ * when the walk reaches each node and `visitor.exit` when it leaves it.
+ *
+ * @remarks
+ * The callback form of {@link MarkdownVisitor.walk}, over the same engine:
+ * the same order, the same `path` and `depth`, the same depth guard. Two
+ * things it adds. A callback steers the walk — `MarkdownVisitor.SKIP` from
+ * `enter` keeps the walk out of that node's children (its `exit` still
+ * runs), and `MarkdownVisitor.EXIT` from either callback ends the walk.
+ * And each callback receives the node's ancestors, root first.
+ *
+ * Given a type selector — one node `type`, or an array of them — only
+ * matching nodes reach the callbacks, typed as that node class
+ * (`traverse(root, "heading", { enter: (heading) => … })` hands the
+ * callback a `Heading`). The walk still descends through every node, so a
+ * selector filters callbacks, never the tree; `SKIP` applies to the matched
+ * node's subtree.
+ *
+ * Returns `Option.none()` when the walk ends normally or by `EXIT`, and
+ * `Option.some` of a `NestingDepthExceeded` {@link MarkdownDiagnostic.MarkdownDiagnostic} when
+ * the depth guard ended it — which only a hand-constructed tree can do: a
+ * tree from `Markdown.parse` or `Mdast.decode` never trips it. Not named
+ * `traverseResult`, because a depth trip is not a failure of the walk but
+ * the end of it, reported the way `walk` reports it as an `Error` event.
+ *
+ * @example
+ * ```ts
+ * import { Markdown, MarkdownVisitor } from "@effected/markdown";
+ * import { Result } from "effect";
+ *
+ * const root = Result.getOrThrow(Markdown.parseResult("# A\n\n> # B\n\n## C\n"));
+ * const depths: Array<number> = [];
+ * MarkdownVisitor.traverse(root, ["heading", "blockquote"], {
+ *   enter: (node) => {
+ *     if (node.type === "blockquote") return MarkdownVisitor.SKIP;
+ *     depths.push(node.depth);
+ *     return undefined;
+ *   },
+ * });
+ * console.log(depths);
+ * // => [1, 2]
+ * ```
+ *
+ * @param root - The tree to walk.
+ * @param visitor - The `enter`/`exit` callbacks.
+ * @returns `Option.none()`, or the depth-guard diagnostic that ended the walk.
+ *
+ * @public
+ */
+export function traverse(root: Root, visitor: TraverseVisitor): Option.Option<MarkdownDiagnostic.MarkdownDiagnostic>;
+/**
+ * Walk `root`, calling `visitor` only for nodes whose `type` is `type` (or
+ * one of the types in the array), each typed as its node class.
+ *
+ * @param root - The tree to walk.
+ * @param type - The node type, or types, the callbacks receive.
+ * @param visitor - The `enter`/`exit` callbacks, typed by `type`.
+ * @returns `Option.none()`, or the depth-guard diagnostic that ended the walk.
+ *
+ * @public
+ */
+export function traverse<T extends Type>(
+	root: Root,
+	type: T | ReadonlyArray<T>,
+	visitor: TraverseVisitor<OfType<T>>,
+): Option.Option<MarkdownDiagnostic.MarkdownDiagnostic>;
+export function traverse(
+	root: Root,
+	selectorOrVisitor: Type | ReadonlyArray<Type> | TraverseVisitor,
+	maybeVisitor?: TraverseVisitor,
+): Option.Option<MarkdownDiagnostic.MarkdownDiagnostic> {
+	const selected: ReadonlySet<string> | undefined =
+		typeof selectorOrVisitor === "string"
+			? new Set([selectorOrVisitor])
+			: Array.isArray(selectorOrVisitor)
+				? new Set<string>(selectorOrVisitor)
+				: undefined;
+	const visitor = (selected === undefined ? selectorOrVisitor : maybeVisitor) as TraverseVisitor | undefined;
+	const enter = visitor?.enter;
+	const exit = visitor?.exit;
+	const ancestors: Array<MarkdownNode> = [];
+	// snapshots[n] is a frozen copy of the first n ancestors, shared by
+	// every callback that sees that stack: a parent's enter and exit, and
+	// all of its children. A push replaces the stack's top, so it drops
+	// the snapshot of the new length; a pop leaves every shorter prefix,
+	// and its snapshot, intact. A copy is made only when a callback runs,
+	// once per distinct stack rather than twice per node.
+	const snapshots: Array<ReadonlyArray<MarkdownNode>> = [];
+	const snapshot = (): ReadonlyArray<MarkdownNode> => {
+		const cached = snapshots[ancestors.length];
+		if (cached !== undefined) return cached;
+		const copy = Object.freeze(ancestors.slice());
+		snapshots[ancestors.length] = copy;
+		return copy;
+	};
+	const events = walkNode(root, [], 0);
+	let reply: VisitAction | undefined;
+	for (;;) {
+		const step = events.next(reply);
+		reply = undefined;
+		if (step.done === true) return Option.none();
+		const event = step.value;
+		if (event._tag === "Error") return Option.some(event.diagnostic);
+		const matches = selected === undefined || selected.has(event.node.type);
+		if (event._tag === "Enter") {
+			if (matches && enter !== undefined) {
+				const action = enter(event.node, { path: event.path, depth: event.depth, ancestors: snapshot() });
+				if (action === "exit") {
+					events.return(false);
+					return Option.none();
 				}
-				ancestors.push(event.node);
-				if (snapshots.length > ancestors.length) snapshots.length = ancestors.length;
-			} else {
-				ancestors.pop();
-				if (matches && exit !== undefined) {
-					const action = exit(event.node, { path: event.path, depth: event.depth, ancestors: snapshot() });
-					if (action === "exit") {
-						events.return(false);
-						return Option.none();
-					}
+				if (action === "skip") reply = "skip";
+			}
+			ancestors.push(event.node);
+			if (snapshots.length > ancestors.length) snapshots.length = ancestors.length;
+		} else {
+			ancestors.pop();
+			if (matches && exit !== undefined) {
+				const action = exit(event.node, { path: event.path, depth: event.depth, ancestors: snapshot() });
+				if (action === "exit") {
+					events.return(false);
+					return Option.none();
 				}
 			}
 		}
 	}
+}
 
-	/**
-	 * Create a lazy `Stream` of `MarkdownVisitorEvent` walking `root` in
-	 * document pre-order: `Enter` and `Exit` for every node including the
-	 * root and every leaf. Events are produced on demand, so combining with
-	 * `Stream.take` allows efficient partial scans without walking the rest
-	 * of the tree.
-	 *
-	 * @remarks
-	 * Infallible at the type level. A tree produced by `Markdown.parse` can
-	 * never trip the walk's depth guard — the parser refuses deeper input —
-	 * and neither can a decoded foreign tree (`Mdast.fromMdast`), because the
-	 * decode boundary refuses it first; only a hand-constructed tree can trip
-	 * the guard. The trip surfaces as a terminal `MarkdownVisitorEvent`
-	 * `Error` event carrying a `NestingDepthExceeded` {@link MarkdownDiagnostic},
-	 * mirroring the typed failure `Markdown.stringify` produces for the same
-	 * tree.
-	 *
-	 * Defined as `Stream.fromIterable(MarkdownVisitor.walk(root))`: every run
-	 * of the stream walks afresh, and the two forms never diverge.
-	 *
-	 * @param root - The tree to walk.
-	 * @returns A lazy `Stream` of `MarkdownVisitorEvent`, infallible at the type
-	 *   level.
-	 */
-	static visit(root: Root): Stream.Stream<MarkdownVisitorEvent> {
-		return Stream.fromIterable(MarkdownVisitor.walk(root));
-	}
+/**
+ * Create a lazy `Stream` of `MarkdownVisitor.Event` walking `root` in
+ * document pre-order: `Enter` and `Exit` for every node including the
+ * root and every leaf. Events are produced on demand, so combining with
+ * `Stream.take` allows efficient partial scans without walking the rest
+ * of the tree.
+ *
+ * @remarks
+ * Infallible at the type level. A tree produced by `Markdown.parse` can
+ * never trip the walk's depth guard — the parser refuses deeper input —
+ * and neither can a decoded foreign tree (`Mdast.decode`), because the
+ * decode boundary refuses it first; only a hand-constructed tree can trip
+ * the guard. The trip surfaces as a terminal `MarkdownVisitor.Event`
+ * `Error` event carrying a `NestingDepthExceeded` {@link MarkdownDiagnostic.MarkdownDiagnostic},
+ * mirroring the typed failure `Markdown.stringify` produces for the same
+ * tree.
+ *
+ * Defined as `Stream.fromIterable(MarkdownVisitor.walk(root))`: every run
+ * of the stream walks afresh, and the two forms never diverge.
+ *
+ * @param root - The tree to walk.
+ * @returns A lazy `Stream` of `MarkdownVisitor.Event`, infallible at the type
+ *   level.
+ *
+ * @public
+ */
+export function visit(root: Root): Stream.Stream<Event> {
+	return Stream.fromIterable(walk(root));
 }
 
 // The one engine behind `walk`, `visit` and `traverse`. Each `Enter` yield
@@ -374,15 +388,15 @@ export class MarkdownVisitor {
 // every ancestor at once with nothing after the `Error` event.
 function* walkNode(
 	node: MarkdownNode,
-	path: MarkdownPath,
+	path: MarkdownEdit.Path,
 	depth: number,
-): Generator<MarkdownVisitorEvent, boolean, MarkdownVisitAction | undefined> {
+): Generator<Event, boolean, VisitAction | undefined> {
 	if (depth > MAX_NESTING_DEPTH) {
 		// Zero-based diagnostic line/character derived from the node's own
 		// 1-based position (there is no source text in a tree walk); foreign
 		// sentinel positions collapse to 0,0.
-		yield MarkdownVisitorEvent.Error({
-			diagnostic: MarkdownDiagnostic.make({
+		yield Event.Error({
+			diagnostic: MarkdownDiagnostic.MarkdownDiagnostic.make({
 				code: "NestingDepthExceeded",
 				message: `NestingDepthExceeded: limit ${MAX_NESTING_DEPTH}, actual ${depth}`,
 				offset: node.position.start.offset,
@@ -396,7 +410,7 @@ function* walkNode(
 		return true;
 	}
 
-	const reply = yield MarkdownVisitorEvent.Enter({ node, path, depth });
+	const reply = yield Event.Enter({ node, path, depth });
 
 	if (reply !== "skip" && "children" in node) {
 		const children = node.children as ReadonlyArray<MarkdownNode>;
@@ -408,6 +422,6 @@ function* walkNode(
 		}
 	}
 
-	yield MarkdownVisitorEvent.Exit({ node, path, depth });
+	yield Event.Exit({ node, path, depth });
 	return false;
 }

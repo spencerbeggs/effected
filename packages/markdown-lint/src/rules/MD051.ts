@@ -11,7 +11,7 @@
 // that differs from a defined fragment only in case is reported with that
 // fragment as the fix, unless `ignore_case`.
 
-import type { MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { htmlTagInfo, htmlTextTokens } from "../internal/html-text.js";
 import { characterReference, codeSpanParts, isReference } from "../internal/inline.js";
@@ -27,8 +27,8 @@ const nameRe = /\sname\s*=\s*['"]?([^'"\s>]*)/iu;
 const anchorRe = /\{(#[a-z\d]+(?:[-_]+[a-z\d]+)*)\}/gu;
 const lineFragmentRe = /^#(?:L\d+(?:C\d+)?-L\d+(?:C\d+)?|L\d+)$/;
 
-const childrenOf = (node: MarkdownNode): ReadonlyArray<MarkdownNode> =>
-	(node as { readonly children?: ReadonlyArray<MarkdownNode> }).children ?? [];
+const childrenOf = (node: MarkdownNode.MarkdownNode): ReadonlyArray<MarkdownNode.MarkdownNode> =>
+	(node as { readonly children?: ReadonlyArray<MarkdownNode.MarkdownNode> }).children ?? [];
 
 /**
  * markdownlint's `new RegExp(ignored_pattern || "^$")`, run as written. Where it throws (a pattern that does not
@@ -60,7 +60,7 @@ const fragmentOf = (text: string): string =>
 // character reference, an autolink, inline HTML or an emphasis sequence.
 const headingText = (
 	context: LintContext,
-	heading: MarkdownNode,
+	heading: MarkdownNode.MarkdownNode,
 	math: ReadonlyArray<{ readonly start: number; readonly end: number }>,
 ): string => {
 	const { source } = context;
@@ -122,7 +122,7 @@ const headingText = (
 			text += char;
 		}
 	};
-	const visit = (node: MarkdownNode): void => {
+	const visit = (node: MarkdownNode.MarkdownNode): void => {
 		const start = node.position.start.offset;
 		const end = node.position.end.offset;
 		if (end <= skipUntil) return;
@@ -137,9 +137,10 @@ const headingText = (
 				return;
 			case "delete":
 				// markdownlint reads no strikethrough: its delimiters are data.
-				scan(start, (children[0] as MarkdownNode | undefined)?.position.start.offset ?? end);
+				scan(start, (children[0] as MarkdownNode.MarkdownNode | undefined)?.position.start.offset ?? end);
 				for (const child of children) visit(child);
-				if (children.length > 0) scan((children[children.length - 1] as MarkdownNode).position.end.offset, end);
+				if (children.length > 0)
+					scan((children[children.length - 1] as MarkdownNode.MarkdownNode).position.end.offset, end);
 				return;
 			case "link":
 			case "linkReference":
@@ -161,7 +162,7 @@ const headingText = (
 };
 
 // A heading's text as written, for its `{#anchor}`s: from its first inline node to its last.
-const headingSource = (source: string, heading: MarkdownNode): string => {
+const headingSource = (source: string, heading: MarkdownNode.MarkdownNode): string => {
 	const children = childrenOf(heading);
 	const first = children[0];
 	const last = children[children.length - 1];
@@ -217,7 +218,7 @@ export const MD051: Lint.LintRule = LintRule.make({
 		const math = [...mathTextSpans(context.document, source)].sort((a, b) => a.start - b.start);
 		const fragments = new Map<string, number>([["#top", 0]]);
 
-		const headings = (context.document.findAll("heading") as ReadonlyArray<MarkdownNode>).filter(
+		const headings = (context.document.findAll("heading") as ReadonlyArray<MarkdownNode.MarkdownNode>).filter(
 			(heading) => !flow.has(heading.position.start.line),
 		);
 		for (const heading of headings) {

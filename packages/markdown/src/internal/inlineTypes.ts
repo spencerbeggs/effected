@@ -11,9 +11,9 @@
 // is what lets the GFM constructs (autolink literals, strikethrough) register
 // without touching the parser.
 
-import type { Definition, Position } from "../MarkdownNode.js";
 import type { RawInlineSegment } from "./blockTypes.js";
 import type { InlineNode } from "./inlineNode.js";
+import type { Definition, Position } from "./node.js";
 
 /**
  * A leaf block's raw text with the provenance needed to position what the

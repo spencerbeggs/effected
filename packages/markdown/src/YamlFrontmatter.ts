@@ -1,17 +1,32 @@
-import type { FrontmatterCodec, Frontmatter as FrontmatterNode } from "@effected/markdown";
+/**
+ * The yaml frontmatter codec, over `@effected/yaml`.
+ *
+ * `@effected/yaml` is an optional peer, so the package root does not list this module: import it by this subpath, which
+ * is what requires the peer.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Yaml from "@effected/yaml/Yaml";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "./Frontmatter.js";
+import type { Frontmatter } from "./internal/node.js";
+import * as MarkdownFrontmatter from "./MarkdownFrontmatter.js";
 
 // The primitives the exported codec's Effect forms are built from.
-const decodeResult: FrontmatterCodec["decodeResult"] = (node) =>
+const decodeResult: MarkdownFrontmatter.Codec["decodeResult"] = (node) =>
 	node.format !== "yaml"
-		? Result.fail(new FrontmatterFormatMismatchError({ expected: "yaml", actual: node.format }))
-		: Result.mapError(Yaml.parseResult(node.value), (cause) => new FrontmatterDecodeError({ format: "yaml", cause }));
-const encodeResult: FrontmatterCodec["encodeResult"] = (data) =>
-	Result.mapError(Yaml.stringifyResult(data), (cause) => new FrontmatterEncodeError({ format: "yaml", cause }));
+		? Result.fail(new MarkdownFrontmatter.FrontmatterFormatMismatchError({ expected: "yaml", actual: node.format }))
+		: Result.mapError(
+				Yaml.parseResult(node.value),
+				(cause) => new MarkdownFrontmatter.FrontmatterDecodeError({ format: "yaml", cause }),
+			);
+const encodeResult: MarkdownFrontmatter.Codec["encodeResult"] = (data) =>
+	Result.mapError(
+		Yaml.stringifyResult(data),
+		(cause) => new MarkdownFrontmatter.FrontmatterEncodeError({ format: "yaml", cause }),
+	);
 
 /**
  * The yaml frontmatter codec, over `@effected/yaml`.
@@ -34,19 +49,17 @@ const encodeResult: FrontmatterCodec["encodeResult"] = (data) =>
  * caller with no Effect runtime; `decode` and `encode` are built from them
  * and add only the `effected.markdown.YamlFrontmatter.decode` and `.encode` spans.
  *
- * `@effected/yaml` is an optional peer, so this codec ships from the
- * `@effected/markdown/yaml` entry point and never from the package root:
- * importing that entry point is what requires the peer, and a consumer who
- * never touches yaml frontmatter neither installs nor loads the yaml engine.
+ * A consumer who never touches yaml frontmatter neither installs nor loads the
+ * yaml engine.
  *
  * @public
  */
-export const YamlFrontmatter: FrontmatterCodec = {
+export const YamlFrontmatter: MarkdownFrontmatter.Codec = {
 	format: "yaml",
 	decodeResult,
 	encodeResult,
 	decode: Effect.fn("effected.markdown.YamlFrontmatter.decode")(
-		(node: FrontmatterNode) => Effect.fromResult(decodeResult(node)),
+		(node: Frontmatter) => Effect.fromResult(decodeResult(node)),
 		SpanSeal.seal,
 	),
 	encode: Effect.fn("effected.markdown.YamlFrontmatter.encode")(

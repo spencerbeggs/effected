@@ -8,10 +8,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:38:03Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: fcca227758b416dd
+    body: 413eae7a057da74e
   verified:
     by: human:spencer
     at: 2026-12-30T16:14:28Z
@@ -36,7 +36,7 @@ the entry-point names do.
 
 Each package keeps its own options type (`JsoncEdit.FormattingOptions`,
 `YamlFormat.FormatOptions`, `TomlFormat.Options`,
-`MarkdownFormattingOptions`). No shared kit-wide formatter options shape
+`MarkdownFormat.FormatOptions`). No shared kit-wide formatter options shape
 exists or is planned.
 
 What the decision does mandate is documentation discipline: where a tolerant

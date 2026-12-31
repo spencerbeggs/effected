@@ -2,8 +2,9 @@
 // document) with a list of rules, purely and synchronously, with no
 // markdownlint and no unified anywhere in the graph.
 
-import type { MarkdownDialect, MarkdownDocument } from "@effected/markdown";
-import { MarkdownEdit } from "@effected/markdown";
+import type * as Markdown from "@effected/markdown/Markdown";
+import type * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
@@ -17,14 +18,17 @@ import type { LintConfigRecord } from "./LintConfig.js";
 import { LintDiagnostic } from "./LintDiagnostic.js";
 import type { LintRule } from "./LintRule.js";
 
-/** `finding` with its kit edit moved `shift` code units right, to address the BOM-prefixed source. */
+/**
+ * `finding` with its kit edit moved `shift` code units right, to address the BOM-prefixed source. An edit before the
+ * text stays where it is, outside it: moved, it would look like a fix of the mark.
+ */
 const shiftEdit = (finding: LintDiagnostic, shift: number): LintDiagnostic =>
-	Option.isNone(finding.edit)
+	Option.isNone(finding.edit) || finding.edit.value.offset < 0
 		? finding
 		: LintDiagnostic.make({
 				...finding,
 				edit: Option.some(
-					MarkdownEdit.make({
+					MarkdownEdit.MarkdownEdit.make({
 						offset: finding.edit.value.offset + shift,
 						length: finding.edit.value.length,
 						content: finding.edit.value.content,
@@ -41,7 +45,7 @@ export interface MarkdownLintOptions {
 	/** The name rules see as `LintContext.name`; defaults to `"<input>"`. */
 	readonly name?: string;
 	/** The dialect to parse with; defaults to `"gfm"`. */
-	readonly dialect?: MarkdownDialect;
+	readonly dialect?: Markdown.Dialect;
 	/**
 	 * Read markdownlint's front matter block as front matter rather than
 	 * parsing its lines as markdown; defaults to `true`, as markdownlint
@@ -90,7 +94,7 @@ export interface MarkdownLintDocumentOptions {
 	 * not record the dialect it was parsed with, so a caller who parsed as
 	 * commonmark passes `dialect: "commonmark"`.
 	 */
-	readonly dialect?: MarkdownDialect;
+	readonly dialect?: Markdown.Dialect;
 }
 
 /**
@@ -101,7 +105,7 @@ export interface MarkdownLintDocumentOptions {
  */
 export interface MarkdownLintFixOptions {
 	/** The dialect to parse with; defaults to `"gfm"`, as {@link MarkdownLint.lint} does. */
-	readonly dialect?: MarkdownDialect;
+	readonly dialect?: Markdown.Dialect;
 	/** Read markdownlint's front matter block as front matter; defaults to `true`, as {@link MarkdownLint.lint} does. */
 	readonly frontmatter?: boolean;
 }
@@ -109,8 +113,9 @@ export interface MarkdownLintFixOptions {
 /**
  * Why {@link MarkdownLint.fixReport} left a fix out. `"content-change"`:
  * applying it on top of the fixes already kept loses content.
- * `"unverified"`: the re-parse budget ran out before it could be checked, or
- * the source itself does not parse.
+ * A fix that reaches outside the text is `"content-change"` too: it is never
+ * applied. `"unverified"`: the re-parse budget ran out before it could be
+ * checked, or the source itself does not parse.
  *
  * @public
  */
@@ -269,7 +274,7 @@ export class MarkdownLint {
 	 * @returns Every finding.
 	 */
 	static lintDocument(
-		document: MarkdownDocument,
+		document: MarkdownDocument.MarkdownDocument,
 		rules: ReadonlyArray<LintRule>,
 		options?: MarkdownLintDocumentOptions,
 	): ReadonlyArray<LintDiagnostic> {
@@ -305,7 +310,10 @@ export class MarkdownLint {
 	 * so it differs where those differ: each fix is ordered and matched by its
 	 * finding's `fixInfo`, and an edit with no `fixInfo` (one crossing a line
 	 * break, which markdownlint cannot say) by its own start line and column.
-	 * Findings without a fix are ignored. Edits address `source` as given, as
+	 * Findings without a fix are ignored, and so is a fix that reaches outside
+	 * `source` (a custom rule's `offset` or `length` is not an integer of zero
+	 * or more, or it ends past the text), which carries no `fixInfo` either.
+	 * Edits address `source` as given, as
 	 * {@link MarkdownLint.lint} reports them, byte order mark included, which
 	 * is kept. Pure and synchronous.
 	 *
@@ -344,10 +352,11 @@ export class MarkdownLint {
 	 *
 	 * When the fixes together lose content, the set is halved until the fixes
 	 * responsible are found, and only those are withheld, as
-	 * `"content-change"`. `n` fixes cost at most `min(2n - 1, 128)` trial
+	 * `"content-change"`. A fix that reaches outside `source` is withheld the
+	 * same way, without a trial. `n` fixes cost at most `min(2n - 1, 128)` trial
 	 * parses, one when nothing is lost; a fix not reached within that bound is
-	 * withheld as `"unverified"`, and so is every fix of a source the parser
-	 * refuses.
+	 * withheld as `"unverified"`, and so is every other fix of a source the
+	 * parser refuses.
 	 *
 	 * `text` is always what {@link MarkdownLint.applyFixes} makes of the
 	 * findings not withheld, one line ending throughout included, so with none

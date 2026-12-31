@@ -5,7 +5,8 @@
 // markdownlint (through the shared oracle helper) with the probes adapted, and require the two hosts to agree.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
+import * as Markdown from "@effected/markdown/Markdown";
+import * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
 import { Option, Result } from "effect";
 import { unmaskedSource } from "../src/internal/memo.js";
 import type { LintConfigRecord } from "../src/LintConfig.js";
@@ -293,7 +294,7 @@ const seeing = (into: Array<LintContext>) =>
 	});
 
 const parsed = (source: string, frontmatter: boolean, dialect: "gfm" | "commonmark" = "gfm") =>
-	Result.getOrThrow(MarkdownDocument.parseResult(source, MarkdownParseOptions.make({ dialect, frontmatter })));
+	Result.getOrThrow(MarkdownDocument.parseResult(source, Markdown.ParseOptions.make({ dialect, frontmatter })));
 
 describe("lintDocument gives a rule what lint gives it", () => {
 	for (const [label, text] of inputs) {

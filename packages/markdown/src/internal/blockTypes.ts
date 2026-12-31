@@ -33,7 +33,7 @@ import type {
 	TableCell,
 	TableRow,
 	ThematicBreakChar,
-} from "../MarkdownNode.js";
+} from "./node.js";
 
 /**
  * The block constructs the engine knows. Keys of a dialect's construct table.
@@ -349,7 +349,7 @@ export type MaterializedBlock = Root | FlowContent | ListItem | TableRow | Table
 
 /** Services a construct needs to turn its {@link BlockNode} into a real node. */
 export interface MaterializeContext {
-	/** Build a {@link Position} from an absolute source range. */
+	/** Build a {@link MarkdownNode.Position} from an absolute source range. */
 	position(startOffset: number, endOffset: number): Position;
 	/** Trim and prepare a leaf's accumulated content for the inline pass. */
 	inlineSlice(block: BlockNode): PreparedInline;

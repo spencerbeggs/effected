@@ -55,6 +55,33 @@ index.spanOf({ offset: 11, length: 7 });
 - **Out-of-range input clamps** to the nearest valid position, as `vscode-languageserver-textdocument` does. A value that is not an integer throws a `RangeError`.
 - **`SourcePosition`, `SourceRange`, `SourceSpan` and `SourceDiagnostic`** (which holds `SourceLocation`) are modules of structural interfaces, so the diagnostics and ranges of `@effected/jsonc`, `@effected/yaml`, `@effected/toml` and `@effected/markdown` can be read through them as they are.
 
+### Apply text edits
+
+```ts
+import * as SourceEdit from "@effected/source/SourceEdit";
+
+SourceEdit.applyAll(
+  "a: 1\nb: 2\n",
+  [
+    { offset: 8, length: 1, content: "3" },
+    { offset: 3, length: 1, content: "0" },
+  ],
+  "Rename.applyAll",
+);
+// "a: 0\nb: 3\n"
+```
+
+`SourceEdit.applyAll` replaces `length` code units at `offset` with `content`, for every edit, in one pass. Each offset is one of the original text, whatever order the edits are in. Every edit must lie inside the text, and no two may overlap: otherwise it throws an `Error` whose message begins with the label you pass. The edits of `@effected/jsonc`, `@effected/yaml`, `@effected/toml` and `@effected/markdown` have this shape, and each package's own `applyAll` delegates here.
+
+`SourceEdit.isInside(text, edit)` answers whether one edit lies inside the text, so you can check an edit you computed, such as a custom lint rule's fix, before you apply it: `offset` and `length` are integers of zero or more, ending at `text.length` at most.
+
+```ts
+import * as SourceEdit from "@effected/source/SourceEdit";
+
+SourceEdit.isInside("a: 1\n", { offset: 5, length: 0 }); // true: an insertion at the end
+SourceEdit.isInside("a: 1\n", { offset: 4, length: 2 }); // false: it ends past the text
+```
+
 ### Split a stream into lines, under a limit
 
 A splitter that waits for a line break holds everything until one arrives, so a peer that never writes one decides how much memory it uses. `LineSplitter` holds at most `limit` of a line, and `overflow` says what a longer one becomes: `"fail"` reports it and reads nothing more, `"drop"` reports it and resumes at the next line, `"truncate"` cuts it into pieces.

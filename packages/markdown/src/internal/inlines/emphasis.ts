@@ -11,8 +11,8 @@
 // deliberately not ported: the `smart` option is not offered, so those
 // two characters never reach the delimiter stack at all.
 
-import type { EmphasisChar } from "../../MarkdownNode.js";
 import type { InlineConstruct, InlineScanner } from "../inlineTypes.js";
+import type { EmphasisChar } from "../node.js";
 
 const C_ASTERISK = 0x2a;
 const C_UNDERSCORE = 0x5f;

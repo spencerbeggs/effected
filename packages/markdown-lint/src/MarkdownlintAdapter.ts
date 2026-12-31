@@ -9,7 +9,7 @@
 // checked against markdownlint 0.42, the copy markdownlint-cli2 0.24 —
 // this repository's own markdown linter — runs.
 
-import type { MarkdownDialect, MarkdownParseError } from "@effected/markdown";
+import type * as Markdown from "@effected/markdown/Markdown";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import type { Reading } from "./internal/host.js";
@@ -120,7 +120,7 @@ export interface MarkdownlintRule {
  */
 export interface MarkdownlintAdapterOptions {
 	/** The dialect to parse with; defaults to `"gfm"`. */
-	readonly dialect?: MarkdownDialect;
+	readonly dialect?: Markdown.Dialect;
 	/**
 	 * Capture a leading frontmatter block with the kit's fence grammar;
 	 * defaults to `true`, so a rule sees the same tree under markdownlint as
@@ -132,7 +132,7 @@ export interface MarkdownlintAdapterOptions {
 interface CachedParse {
 	readonly frontMatterLines: ReadonlyArray<string>;
 	readonly key: string;
-	readonly result: Result.Result<Reading, MarkdownParseError>;
+	readonly result: Result.Result<Reading, Markdown.MarkdownParseError>;
 }
 
 // One parse per linted file, shared by every adapted rule markdownlint runs
@@ -148,7 +148,7 @@ const sourceOf = (params: MarkdownlintRuleParams): string =>
 const documentFor = (
 	params: MarkdownlintRuleParams,
 	options: MarkdownlintAdapterOptions | undefined,
-): Result.Result<Reading, MarkdownParseError> => {
+): Result.Result<Reading, Markdown.MarkdownParseError> => {
 	const settings = parseSettings(options);
 	const key = `${settings.dialect}|${settings.frontmatter}`;
 	let entries = parses.get(params.lines);

@@ -6,7 +6,7 @@
 // no settings.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Corpus } from "@effected/testing";
 import { Option } from "effect";
 import { MD034 } from "../../src/rules/MD034.js";

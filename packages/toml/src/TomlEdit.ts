@@ -13,6 +13,7 @@
 // structurally identical (same field names, types and semantics) so consumer
 // code can be written once over "a document codec's Edit/Range/Path".
 
+import * as SourceEdit from "@effected/source/SourceEdit";
 import * as Schema from "effect/Schema";
 
 /**
@@ -65,8 +66,10 @@ export class TomlEdit extends Schema.Class<TomlEdit>("TomlEdit")({
  * Apply `edits` to `text`, producing a new string. The offset of each
  * edit is one of `text`, whatever the other edits do; the input `edits` array
  * is not mutated. Of two edits at one offset, the one given last is written
- * first. Overlapping edits are a programmer error and throw
- * as a defect — `TomlFormat` never produces them.
+ * first. Every edit lies inside `text`: an `offset` and a `length` that are
+ * integers of zero or more, ending at `text.length` at most. An edit outside
+ * it, and edits that overlap, are programmer errors and throw as a defect —
+ * `TomlFormat` never produces either.
  *
  * @param text - The source text to edit.
  * @param edits - The edits to apply, in any order.
@@ -75,22 +78,5 @@ export class TomlEdit extends Schema.Class<TomlEdit>("TomlEdit")({
  * @public
  */
 export function applyAll(text: string, edits: ReadonlyArray<TomlEdit>): string {
-	const sorted = [...edits].sort((a, b) => b.offset - a.offset);
-	for (let i = 0; i + 1 < sorted.length; i++) {
-		const upper = sorted[i];
-		const lower = sorted[i + 1];
-		if (lower.offset + lower.length > upper.offset) {
-			throw new Error(
-				`TomlEdit.applyAll received overlapping edits at offsets ${lower.offset} and ${upper.offset} — overlapping edits are a programmer error`,
-			);
-		}
-	}
-	// One pass from the start of the text: an edit costs its own length, however many there are.
-	const parts: Array<string> = [];
-	let end = 0;
-	for (const { offset, length, content } of sorted.reverse()) {
-		parts.push(text.slice(end, offset), content);
-		end = offset + length;
-	}
-	return parts.join("") + text.slice(end);
+	return SourceEdit.applyAll(text, edits, "TomlEdit.applyAll");
 }

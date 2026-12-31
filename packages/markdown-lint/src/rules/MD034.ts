@@ -20,8 +20,9 @@
 //   unbalanced, a `]` balancing the latest opener whether or not it makes a
 //   link.
 
-import type { MarkdownNode } from "@effected/markdown";
-import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
+import * as Markdown from "@effected/markdown/Markdown";
+import * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import * as Result from "effect/Result";
 import { CONTAINERS } from "../internal/containers.js";
@@ -32,7 +33,7 @@ import { mathFlowLines } from "../internal/math-flow.js";
 import type { LintContext } from "../LintContext.js";
 import { LintRule } from "../LintRule.js";
 
-const options = MarkdownParseOptions.make({ dialect: "gfm", frontmatter: false });
+const options = Markdown.ParseOptions.make({ dialect: "gfm", frontmatter: false });
 
 interface Literal {
 	readonly start: number;
@@ -41,13 +42,13 @@ interface Literal {
 
 type Span = readonly [start: number, end: number];
 
-const childrenOf = (node: MarkdownNode): ReadonlyArray<MarkdownNode> =>
-	(node as { readonly children?: ReadonlyArray<MarkdownNode> }).children ?? [];
+const childrenOf = (node: MarkdownNode.MarkdownNode): ReadonlyArray<MarkdownNode.MarkdownNode> =>
+	(node as { readonly children?: ReadonlyArray<MarkdownNode.MarkdownNode> }).children ?? [];
 
-const sliceOf = (source: string, node: MarkdownNode): string =>
+const sliceOf = (source: string, node: MarkdownNode.MarkdownNode): string =>
 	source.slice(node.position.start.offset, node.position.end.offset);
 
-const isLiteral = (source: string, node: MarkdownNode): boolean =>
+const isLiteral = (source: string, node: MarkdownNode.MarkdownNode): boolean =>
 	node.type === "link" && !"[<".includes(source.charAt(node.position.start.offset));
 
 // A URL or `www.` literal, as against an email address.
@@ -64,7 +65,7 @@ const isUrl = (text: string): boolean => /^(?:https?:\/\/|ftp:\/\/|www\.)/i.test
 const urlsIn = (text: string): ReadonlyArray<Literal> => {
 	const parsed = MarkdownDocument.parseResult(text, options);
 	if (!Result.isSuccess(parsed)) return [];
-	return (parsed.success.findAll("link") as ReadonlyArray<MarkdownNode>)
+	return (parsed.success.findAll("link") as ReadonlyArray<MarkdownNode.MarkdownNode>)
 		.filter((link) => isLiteral(text, link) && isUrl(sliceOf(text, link)))
 		.map((link) => ({ start: link.position.start.offset, end: link.position.end.offset }));
 };
@@ -103,7 +104,7 @@ const urlsAt = (source: string, offset: number, text: string): ReadonlyArray<Lit
 // `www` in another case inside a text node in `texts` (disjoint, in document order).
 const otherCaseWww = (
 	source: string,
-	blocks: ReadonlyArray<MarkdownNode>,
+	blocks: ReadonlyArray<MarkdownNode.MarkdownNode>,
 	texts: ReadonlyArray<Span>,
 ): ReadonlyArray<Literal> => {
 	const found: Array<Literal> = [];
@@ -188,7 +189,7 @@ interface BlockScan {
  */
 const scanBlocks = (
 	context: LintContext,
-	blocks: ReadonlyArray<MarkdownNode>,
+	blocks: ReadonlyArray<MarkdownNode.MarkdownNode>,
 	urls: ReadonlyArray<Literal>,
 ): BlockScan => {
 	const { source } = context;
@@ -197,7 +198,7 @@ const scanBlocks = (
 	const urlSpans = urls.map((url) => [url.start, url.end] as Span).sort((a, b) => a[0] - b[0]);
 	for (const block of blocks) {
 		const skips: Array<Span> = [];
-		const collect = (nodes: ReadonlyArray<MarkdownNode>): void => {
+		const collect = (nodes: ReadonlyArray<MarkdownNode.MarkdownNode>): void => {
 			for (const node of nodes) {
 				const start = node.position.start.offset;
 				if (
@@ -298,9 +299,9 @@ const within = (spans: ReadonlyArray<Span>, offset: number): boolean => {
 // bracket matching per name, so one stack per name pairs every tag in one pass.
 const walked = (
 	source: string,
-	children: ReadonlyArray<MarkdownNode>,
+	children: ReadonlyArray<MarkdownNode.MarkdownNode>,
 	inline: boolean,
-): ReadonlyArray<MarkdownNode> => {
+): ReadonlyArray<MarkdownNode.MarkdownNode> => {
 	if (!inline) return children;
 	const tags = children.map((child) => (child.type === "html" ? htmlTagInfo(sliceOf(source, child)) : undefined));
 	const match = new Map<number, number>();
@@ -315,10 +316,10 @@ const walked = (
 			if (open !== undefined) match.set(open, index);
 		}
 	}
-	const kept: Array<MarkdownNode> = [];
+	const kept: Array<MarkdownNode.MarkdownNode> = [];
 	for (let index = 0; index < children.length; index++) {
 		const tag = tags[index];
-		if (tag === undefined || tag.close) kept.push(children[index] as MarkdownNode);
+		if (tag === undefined || tag.close) kept.push(children[index] as MarkdownNode.MarkdownNode);
 		else index = match.get(index) ?? index;
 	}
 	return kept;
@@ -333,9 +334,13 @@ const bareUrls = (context: LintContext): ReadonlyArray<Literal> => {
 	// The URL literals, wrapped or not, and the text and literal nodes markdownlint's walk reaches, in document order
 	// (an address counts where its `@` is in one).
 	const urls: Array<Literal & { readonly wrapped: boolean }> = [];
-	const texts: Array<MarkdownNode> = [];
+	const texts: Array<MarkdownNode.MarkdownNode> = [];
 	const reached: Array<Span> = [];
-	const visit = (node: MarkdownNode, siblings: ReadonlyArray<MarkdownNode>, index: number): void => {
+	const visit = (
+		node: MarkdownNode.MarkdownNode,
+		siblings: ReadonlyArray<MarkdownNode.MarkdownNode>,
+		index: number,
+	): void => {
 		if (isLiteral(source, node)) {
 			if (!keep(node)) return;
 			const start = node.position.start.offset;
@@ -369,13 +374,13 @@ const bareUrls = (context: LintContext): ReadonlyArray<Literal> => {
 			visit(child, children, positions.get(child) ?? 0);
 		}
 	};
-	const root = context.document.root as MarkdownNode;
+	const root = context.document.root as MarkdownNode.MarkdownNode;
 	for (const [index, child] of childrenOf(root).entries()) visit(child, childrenOf(root), index);
 
 	// The inline blocks (paragraphs, headings, table cells) the scans and re-reads go over, in document order.
 	const blocks = context.document.findAll(
 		(node) => node.type === "paragraph" || node.type === "heading" || node.type === "tableCell",
-	) as ReadonlyArray<MarkdownNode>;
+	) as ReadonlyArray<MarkdownNode.MarkdownNode>;
 	const textSpans = texts.map((text) => [text.position.start.offset, text.position.end.offset] as Span);
 	for (const literal of otherCaseWww(source, blocks, textSpans)) {
 		if (!inMath(literal.start)) urls.push({ ...literal, wrapped: false });

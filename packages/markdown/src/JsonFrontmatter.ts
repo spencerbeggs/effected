@@ -1,17 +1,32 @@
+/**
+ * The json frontmatter codec, over `@effected/jsonc`.
+ *
+ * `@effected/jsonc` is an optional peer, so the package root does not list this module: import it by this subpath, which
+ * is what requires the peer.
+ *
+ * @packageDocumentation
+ */
+
 import * as Jsonc from "@effected/jsonc/Jsonc";
-import type { FrontmatterCodec, Frontmatter as FrontmatterNode } from "@effected/markdown";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "./Frontmatter.js";
+import type { Frontmatter } from "./internal/node.js";
+import * as MarkdownFrontmatter from "./MarkdownFrontmatter.js";
 
 // The primitives the exported codec's Effect forms are built from.
-const decodeResult: FrontmatterCodec["decodeResult"] = (node) =>
+const decodeResult: MarkdownFrontmatter.Codec["decodeResult"] = (node) =>
 	node.format !== "json"
-		? Result.fail(new FrontmatterFormatMismatchError({ expected: "json", actual: node.format }))
-		: Result.mapError(Jsonc.parseResult(node.value), (cause) => new FrontmatterDecodeError({ format: "json", cause }));
-const encodeResult: FrontmatterCodec["encodeResult"] = (data) =>
-	Result.mapError(Jsonc.stringifyResult(data), (cause) => new FrontmatterEncodeError({ format: "json", cause }));
+		? Result.fail(new MarkdownFrontmatter.FrontmatterFormatMismatchError({ expected: "json", actual: node.format }))
+		: Result.mapError(
+				Jsonc.parseResult(node.value),
+				(cause) => new MarkdownFrontmatter.FrontmatterDecodeError({ format: "json", cause }),
+			);
+const encodeResult: MarkdownFrontmatter.Codec["encodeResult"] = (data) =>
+	Result.mapError(
+		Jsonc.stringifyResult(data),
+		(cause) => new MarkdownFrontmatter.FrontmatterEncodeError({ format: "json", cause }),
+	);
 
 /**
  * The json frontmatter codec, over `@effected/jsonc`.
@@ -35,19 +50,17 @@ const encodeResult: FrontmatterCodec["encodeResult"] = (data) =>
  * caller with no Effect runtime; `decode` and `encode` are built from them
  * and add only the `effected.markdown.JsonFrontmatter.decode` and `.encode` spans.
  *
- * `@effected/jsonc` is an optional peer, so this codec ships from the
- * `@effected/markdown/json` entry point and never from the package root:
- * importing that entry point is what requires the peer, and a consumer who
- * never touches json frontmatter neither installs nor loads the jsonc engine.
+ * A consumer who never touches json frontmatter neither installs nor loads the
+ * jsonc engine.
  *
  * @public
  */
-export const JsonFrontmatter: FrontmatterCodec = {
+export const JsonFrontmatter: MarkdownFrontmatter.Codec = {
 	format: "json",
 	decodeResult,
 	encodeResult,
 	decode: Effect.fn("effected.markdown.JsonFrontmatter.decode")(
-		(node: FrontmatterNode) => Effect.fromResult(decodeResult(node)),
+		(node: Frontmatter) => Effect.fromResult(decodeResult(node)),
 		SpanSeal.seal,
 	),
 	encode: Effect.fn("effected.markdown.JsonFrontmatter.encode")(

@@ -20,11 +20,11 @@
 // pass's delimiter/bracket stacks); the facade materializes the typed error.
 
 import * as LineIndex from "@effected/source/LineIndex";
-import type { Definition, PhrasingContent, Position } from "../MarkdownNode.js";
-import { Position as PositionClass } from "../MarkdownNode.js";
 import type { RawInlineSegment } from "./blockTypes.js";
 import { parseInlines } from "./inlineParser.js";
 import type { InlineDialectName } from "./inlineRegistry.js";
+import type { Definition, PhrasingContent, Position } from "./node.js";
+import { Position as PositionClass } from "./node.js";
 import { pointAt } from "./point.js";
 import { preprocessLines } from "./preprocess.js";
 import { trimWithSegments } from "./rawInline.js";

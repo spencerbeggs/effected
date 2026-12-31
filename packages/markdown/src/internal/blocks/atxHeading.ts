@@ -13,9 +13,9 @@
 // block's segment table with its absolute source offset, so the inline pass
 // can place real offsets inside the heading.
 
-import type { HeadingDepth } from "../../MarkdownNode.js";
-import { Heading } from "../../MarkdownNode.js";
 import type { BlockConstruct, BlockStart } from "../blockTypes.js";
+import type { HeadingDepth } from "../node.js";
+import { Heading } from "../node.js";
 
 const reATXHeadingMarker = /^#{1,6}(?:[ \t]+|$)/;
 const reOnlyTrailingHashes = /^[ \t]*#+[ \t]*$/;

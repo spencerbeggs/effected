@@ -6,20 +6,18 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Result } from "effect";
-import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
-import type { Heading, MarkdownNode, Root } from "../src/MarkdownNode.js";
-import { Blockquote, Paragraph, Point, Position, Root as RootNode, Text } from "../src/MarkdownNode.js";
-import type { MarkdownVisitContext } from "../src/MarkdownVisitor.js";
-import { MarkdownVisitor } from "../src/MarkdownVisitor.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as MarkdownVisitor from "../src/MarkdownVisitor.js";
 import { loadSpecExamples } from "./e2e/support/corpus.js";
 
-const parse = (text: string): Root => {
-	const result = Markdown.parseResult(text, MarkdownParseOptions.make({ dialect: "gfm", frontmatter: true }));
+const parse = (text: string): MarkdownNode.Root => {
+	const result = Markdown.parseResult(text, Markdown.ParseOptions.make({ dialect: "gfm", frontmatter: true }));
 	assert.isTrue(Result.isSuccess(result));
 	return Result.getOrThrow(result);
 };
 
-const fromWalk = (root: Root): Array<string> => {
+const fromWalk = (root: MarkdownNode.Root): Array<string> => {
 	const out: Array<string> = [];
 	for (const event of MarkdownVisitor.walk(root)) {
 		if (event._tag === "Error") out.push("Error");
@@ -28,9 +26,9 @@ const fromWalk = (root: Root): Array<string> => {
 	return out;
 };
 
-const fromTraverse = (root: Root): Array<string> => {
+const fromTraverse = (root: MarkdownNode.Root): Array<string> => {
 	const out: Array<string> = [];
-	const record = (tag: string) => (node: MarkdownNode, context: MarkdownVisitContext) => {
+	const record = (tag: string) => (node: MarkdownNode.MarkdownNode, context: MarkdownVisitor.VisitContext) => {
 		out.push(`${tag}:${node.type}@${context.depth}[${context.path.join(".")}]`);
 		return undefined;
 	};
@@ -38,7 +36,10 @@ const fromTraverse = (root: Root): Array<string> => {
 	return out;
 };
 
-const entered = (root: Root, enter: (node: MarkdownNode) => "skip" | "exit" | undefined): Array<string> => {
+const entered = (
+	root: MarkdownNode.Root,
+	enter: (node: MarkdownNode.MarkdownNode) => "skip" | "exit" | undefined,
+): Array<string> => {
 	const out: Array<string> = [];
 	MarkdownVisitor.traverse(root, {
 		enter: (node) => {
@@ -53,9 +54,9 @@ const entered = (root: Root, enter: (node: MarkdownNode) => "skip" | "exit" | un
 	return out;
 };
 
-const synthetic = Position.make({
-	start: Point.make({ line: 1, column: 1, offset: 0 }),
-	end: Point.make({ line: 1, column: 1, offset: 0 }),
+const synthetic = MarkdownNode.Position.make({
+	start: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
+	end: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
 });
 
 describe("MarkdownVisitor.traverse", () => {
@@ -124,7 +125,7 @@ describe("MarkdownVisitor.traverse", () => {
 		const root = parse("# One\n\n> ## Two\n\n- ### Three\n");
 		const depths: Array<number> = [];
 		MarkdownVisitor.traverse(root, "heading", {
-			enter: (heading: Heading) => {
+			enter: (heading: MarkdownNode.Heading) => {
 				// `depth` exists only on Heading: the selector narrowed the type.
 				depths.push(heading.depth);
 				return undefined;
@@ -158,7 +159,7 @@ describe("MarkdownVisitor.traverse", () => {
 
 	it("hands each callback its ancestors, root first and parent last, as a snapshot", () => {
 		const root = parse("> - item\n");
-		const snapshots: Array<ReadonlyArray<MarkdownNode>> = [];
+		const snapshots: Array<ReadonlyArray<MarkdownNode.MarkdownNode>> = [];
 		MarkdownVisitor.traverse(root, "text", {
 			enter: (_node, context) => {
 				snapshots.push(context.ancestors);
@@ -170,7 +171,7 @@ describe("MarkdownVisitor.traverse", () => {
 			},
 		});
 		assert.lengthOf(snapshots, 2);
-		const types = (ancestors: ReadonlyArray<MarkdownNode>) => ancestors.map((node) => node.type);
+		const types = (ancestors: ReadonlyArray<MarkdownNode.MarkdownNode>) => ancestors.map((node) => node.type);
 		assert.deepStrictEqual(types(snapshots[0] ?? []), ["root", "blockquote", "list", "listItem", "paragraph"]);
 		// The enter snapshot is unchanged after the walk moved on.
 		assert.deepStrictEqual(types(snapshots[0] ?? []), types(snapshots[1] ?? []));
@@ -180,21 +181,23 @@ describe("MarkdownVisitor.traverse", () => {
 	it("keeps every kept ancestors snapshot true to its node after the walk moves on, sharing and freezing them", () => {
 		const root = parse("# A *b*\n\n- one\n- two **x**\n\n> quote\n\npara\n");
 		const seen: Array<{
-			readonly path: MarkdownVisitContext["path"];
-			readonly ancestors: ReadonlyArray<MarkdownNode>;
+			readonly path: MarkdownVisitor.VisitContext["path"];
+			readonly ancestors: ReadonlyArray<MarkdownNode.MarkdownNode>;
 		}> = [];
-		const record = (_node: MarkdownNode, context: MarkdownVisitContext) => {
+		const record = (_node: MarkdownNode.MarkdownNode, context: MarkdownVisitor.VisitContext) => {
 			seen.push({ path: context.path, ancestors: context.ancestors });
 			return undefined;
 		};
 		MarkdownVisitor.traverse(root, { enter: record, exit: record });
 		// Each node's ancestors, re-derived from its path after the walk ended.
-		const expected = (path: MarkdownVisitContext["path"]): Array<MarkdownNode> => {
-			const out: Array<MarkdownNode> = [];
-			let node: MarkdownNode = root;
+		const expected = (path: MarkdownVisitor.VisitContext["path"]): Array<MarkdownNode.MarkdownNode> => {
+			const out: Array<MarkdownNode.MarkdownNode> = [];
+			let node: MarkdownNode.MarkdownNode = root;
 			for (const index of path) {
 				out.push(node);
-				node = (node as { readonly children: ReadonlyArray<MarkdownNode> }).children[Number(index)] as MarkdownNode;
+				node = (node as { readonly children: ReadonlyArray<MarkdownNode.MarkdownNode> }).children[
+					Number(index)
+				] as MarkdownNode.MarkdownNode;
 			}
 			return out;
 		};
@@ -212,7 +215,7 @@ describe("MarkdownVisitor.traverse", () => {
 
 	it("the root's ancestors are empty", () => {
 		const root = parse("x\n");
-		let rootAncestors: ReadonlyArray<MarkdownNode> | undefined;
+		let rootAncestors: ReadonlyArray<MarkdownNode.MarkdownNode> | undefined;
 		MarkdownVisitor.traverse(root, "root", {
 			enter: (_node, context) => {
 				rootAncestors = context.ancestors;
@@ -223,12 +226,12 @@ describe("MarkdownVisitor.traverse", () => {
 	});
 
 	it("returns the depth-guard diagnostic for a hand-built tree nested past the cap", () => {
-		let node: Blockquote | Paragraph = Paragraph.make({
-			children: [Text.make({ value: "x", position: synthetic })],
+		let node: MarkdownNode.Blockquote | MarkdownNode.Paragraph = MarkdownNode.Paragraph.make({
+			children: [MarkdownNode.Text.make({ value: "x", position: synthetic })],
 			position: synthetic,
 		});
-		for (let i = 0; i < 300; i++) node = Blockquote.make({ children: [node], position: synthetic });
-		const tree = RootNode.make({ children: [node], position: synthetic });
+		for (let i = 0; i < 300; i++) node = MarkdownNode.Blockquote.make({ children: [node], position: synthetic });
+		const tree = MarkdownNode.Root.make({ children: [node], position: synthetic });
 		let enters = 0;
 		const outcome = MarkdownVisitor.traverse(tree, {
 			enter: () => {
@@ -243,12 +246,12 @@ describe("MarkdownVisitor.traverse", () => {
 	});
 
 	it("a walk past the depth cap is skipped when SKIP keeps it out of the deep subtree", () => {
-		let node: Blockquote | Paragraph = Paragraph.make({
-			children: [Text.make({ value: "x", position: synthetic })],
+		let node: MarkdownNode.Blockquote | MarkdownNode.Paragraph = MarkdownNode.Paragraph.make({
+			children: [MarkdownNode.Text.make({ value: "x", position: synthetic })],
 			position: synthetic,
 		});
-		for (let i = 0; i < 300; i++) node = Blockquote.make({ children: [node], position: synthetic });
-		const tree = RootNode.make({ children: [node], position: synthetic });
+		for (let i = 0; i < 300; i++) node = MarkdownNode.Blockquote.make({ children: [node], position: synthetic });
+		const tree = MarkdownNode.Root.make({ children: [node], position: synthetic });
 		const outcome = MarkdownVisitor.traverse(tree, {
 			enter: (visited) => (visited.type === "blockquote" ? MarkdownVisitor.SKIP : undefined),
 		});

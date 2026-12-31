@@ -5,9 +5,9 @@
 // Port notes: `markerChar` is a fidelity extra with no upstream counterpart —
 // upstream renders `<hr />` and forgets which character drew it.
 
-import type { ThematicBreakChar } from "../../MarkdownNode.js";
-import { ThematicBreak } from "../../MarkdownNode.js";
 import type { BlockConstruct, BlockStart } from "../blockTypes.js";
+import type { ThematicBreakChar } from "../node.js";
+import { ThematicBreak } from "../node.js";
 
 const reThematicBreak = /^(?:\*[ \t]*){3,}$|^(?:_[ \t]*){3,}$|^(?:-[ \t]*){3,}$/;
 

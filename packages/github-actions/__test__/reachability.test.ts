@@ -276,17 +276,19 @@ describe("bundle reachability", () => {
 
 	it("the markdown engine is confined to the writer", () => {
 		// `@effected/markdown` is the second-heaviest engine this package can
-		// reach, and only the fluent writer earns it. The control comes first:
-		// a blinded walker must fail here, not pass everything below.
+		// reach, and only the fluent writer earns it, by module and never by the
+		// root. The control comes first: a blinded walker must fail here, not
+		// pass everything below.
+		const reachesMarkdown = (entry: string): boolean =>
+			[...reachableBareImports(entry)].some(
+				(name) => name === "@effected/markdown" || name.startsWith("@effected/markdown/"),
+			);
 		assert.isTrue(
-			[...reachableBareImports("GitHubMarkdown.ts")].includes("@effected/markdown"),
+			reachesMarkdown("GitHubMarkdown.ts"),
 			"GitHubMarkdown does not reach the engine — the walker is blind",
 		);
 		for (const entry of LIGHT_MODULES.filter((module) => module !== "GitHubMarkdown.ts")) {
-			assert.isFalse(
-				[...reachableBareImports(entry)].includes("@effected/markdown"),
-				`${entry} reaches @effected/markdown — the writer confinement has leaked`,
-			);
+			assert.isFalse(reachesMarkdown(entry), `${entry} reaches @effected/markdown — the writer confinement has leaked`);
 		}
 		// Exact edge sets for the new modules, same discipline as the light half:
 		// the vocabulary reaches nothing but effect (in particular NOT
@@ -304,7 +306,11 @@ describe("bundle reachability", () => {
 				"effect",
 			]);
 		}
-		assert.deepStrictEqual([...reachableBareImports("GitHubMarkdown.ts")].sort(), ["@effected/markdown", "effect"]);
+		assert.deepStrictEqual([...reachableBareImports("GitHubMarkdown.ts")].sort(), [
+			"@effected/markdown/MarkdownNode",
+			"@effected/markdown/MarkdownStringify",
+			"effect",
+		]);
 	});
 
 	it("the yaml engine is confined to the manifest decoder", () => {

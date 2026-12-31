@@ -17,10 +17,10 @@ sources:
     title: "jsonc: a lenient JsoncFingerprint canonicalization mode (bigint, undefined, toJSON)"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-30T13:48:09Z
+  at: 2026-12-31T04:07:11Z
 x-okfit-integrity:
   generated:
-    body: 6e8e5beff6a24e9d
+    body: f7561ba7d1b344a9
 ---
 
 # jsonc
@@ -60,7 +60,7 @@ Each operation is a function of its module, with a single optional options param
 
 **`JsoncNode.JsoncNode`** is a `Schema.Class` recursive AST node via `Schema.suspend`, with **no parent pointers** — circular references would break structural equality, serialization and Schema encode/decode. Absence is always `Option`, never a `NotFound` error. Its tight token-end offset discipline — node spans never swallow trailing whitespace or comments — is a load-bearing invariant with its own regression tests.
 
-**`JsoncEdit.applyAll`** writes the text once from its start, whatever the number of edits, with every offset taken as one of the source, and **rejects overlapping edits as a defect**: overlapping splices are a caller wiring error on a hand-constructed array, not recoverable input, so the defect channel is right — a programmer-error guard, not input hardening, and all four format siblings share this posture.
+**`JsoncEdit.applyAll`** writes the text once from its start, whatever the number of edits, with every offset taken as one of the source, and **rejects overlapping edits, and edits outside the text, as a defect** (it delegates to `SourceEdit.applyAll` of [`@effected/source`](source.md)): both are a caller wiring error on a hand-constructed array, not recoverable input, so the defect channel is right — a programmer-error guard, not input hardening, and all four format siblings share this posture.
 
 **`JsoncFormat.modify`** treats `value === undefined` as delete (comma handling included) and appends on insert. Layout is decided in the edit computation, never in `Jsonc.stringifyResult`, whose output stays plain `JSON.stringify` text: a generated value is re-indented by line to its position in the document, taken from the sibling's or member's actual line, with the unit and `eol` coming from `formattingOptions` or, absent those, inferred from the document. A line of the document starts after `\n` or `\r` only, so U+2028 or U+2029 in a string neither moves an edit nor lends it an indentation. A new member lines up with the sibling it follows and leaves that sibling's trailing comment with it, which is why an insert can return two edits: a comma at the value and the new line after the comment. `insertAfter` names that sibling and otherwise it is the last entry; an inline container gets no special rule, so the new member opens a line at the sibling's value. `navigate` reports a missing object ancestor as its own `MissingAncestor` result, separate from `Mismatch`, so `createParents` can repair the first and never overwrite the second; with the option off it maps back to the same `JsoncModificationError`. A numeric segment under a missing ancestor still fails, because arrays are never invented. A delete takes the line of an entry that had one to itself and collapses a container left with nothing in it to `{}` or `[]`; it removes the comments inside its cut, between the entry's key and its comma and, for a later entry, back to the preceding comma, and leaves the others. It is defined over `JsoncFormat.modifyResult` and serializes every written value through `Jsonc.stringifyResult`, so its error channel is `JsoncModificationError | JsoncStringifyError`: navigation misses raise the first, and circular, `bigint`, function and symbol values raise the second, exactly as `Jsonc.stringify` would. `JsoncStringifyError` carries no `path`; a caller needing it re-attaches the path it passed. Serialization runs per branch, after navigation, so a mismatch wins over an unserializable value and a delete never serializes. Navigation goes through `internal/navigate.ts`, a scanner-based navigator resolving segments through structural tokens rather than a raw substring match — a correctness property, since a naive backwards string search breaks on keys containing quotes.
 

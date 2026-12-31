@@ -2,7 +2,7 @@
 // tree. Whether the first matching heading is the document's title is read
 // from the top-level blocks before it, which may only be HTML comments.
 
-import type { Link } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { contentBlocks, frontMatterHasTitle, headingNodes, headingStyle, headingText } from "../internal/headings.js";
 import { isHtmlFlowComment } from "../internal/html-text.js";
@@ -37,7 +37,7 @@ export const MD025: Lint.LintRule = LintRule.make({
 				headingStyle(context, heading) !== "setext" &&
 				heading.children.length === 1 &&
 				only?.type === "link" &&
-				(only as Link).url.startsWith("#tab/");
+				(only as MarkdownNode.Link).url.startsWith("#tab/");
 			return !docfxTab;
 		});
 		const [first] = matching;

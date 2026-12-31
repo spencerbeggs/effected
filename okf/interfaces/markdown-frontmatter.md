@@ -1,15 +1,15 @@
 ---
 type: Interface
 title: "@effected/markdown frontmatter"
-description: The frontmatter capture node, its read/write codec contract, the $schema declaration grammar and resolver seam, and the string-level split/join facade.
+description: The frontmatter capture node, its read/write codec contract, the $schema declaration grammar and resolver seam, and the string-level split/join.
 status: stable
 x-okfit-kind: api
-resource: ../../packages/markdown/src/Frontmatter.ts
+resource: ../../packages/markdown/src/MarkdownFrontmatter.ts
 tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-31T05:12:44Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:41.636Z
@@ -25,7 +25,7 @@ verified:
     at: 2026-12-14T21:05:15Z
 x-okfit-integrity:
   generated:
-    body: 836b8567ea450bbf
+    body: 661d9392e73cb93a
   verified:
     by: human:spencer
     at: 2026-12-14T21:05:15Z
@@ -38,9 +38,9 @@ Frontmatter is the one subsystem of the [markdown module](../modules/markdown.md
 that reaches across packages: the engine captures the frontmatter block as a
 raw fidelity-preserving node, and three free-standing codec modules — each on
 an optional peer, `@effected/yaml`, `@effected/toml` or `@effected/jsonc` —
-decode and encode its body. Each codec ships from its own entry point,
-`@effected/markdown/yaml`, `/toml` or `/json`, and the root entry never reaches
-one, so importing the root loads no format package.
+decode and encode its body. Each codec is a module imported by its own subpath,
+`@effected/markdown/YamlFrontmatter`, `/TomlFrontmatter` or `/JsonFrontmatter`,
+and the root never reaches one, so importing the root loads no format package.
 
 ## The capture node
 
@@ -77,12 +77,12 @@ The node's optional `valueStart` is the UTF-16 code-unit offset in the parsed
 source where its value begins, the start of the line after the opening fence.
 A format parser's offset inside the value plus `valueStart` is the offset in
 the whole file, with no fence arithmetic in the consumer. The parser always
-sets it; a node built with `make` or admitted by `Mdast.fromMdast` has none,
+sets it; a node built with `make` or admitted by `Mdast.decode` has none,
 and neither the stringifier nor the `Mdast` projection reads it.
 
 ## Read and write
 
-The `FrontmatterCodec` contract carries both directions, and `encode` is
+The `MarkdownFrontmatter.Codec` contract carries both directions, and `encode` is
 required, not optional — the codecs stay field-identical, pinned by a
 contract-shape test. Encoding serializes data to the body text that belongs
 between the fences and never the fences themselves, which are
@@ -182,10 +182,10 @@ model, where a partial version selects the highest matching registration; no
 grammar or API change is needed, since the version error would simply stop
 firing for satisfiable prefixes.
 
-## The string-level facade
+## The string-level split
 
 `FrontmatterSource.split`/`.join` (`packages/markdown/src/FrontmatterSource.ts`)
-is a string-level, pure, total frontmatter facade: split raw source into its
+is a string-level, pure, total frontmatter surface: split raw source into its
 frontmatter block and body without parsing the body, or the frontmatter
 value, at all. It exists for a consumer whose body the CommonMark engine
 cannot or should not parse (an MDX page whose body is not CommonMark, a
@@ -198,7 +198,7 @@ about whether a document has frontmatter. Unlike the parse path, there is no
 capture toggle at this level, so `captureDisabled` does not apply, since this
 surface always looks: the block is absent exactly when the source has no closed
 one. The other two reasons remain, and `split` tells them apart with `fence`
-(`FrontmatterFenceState`: `absent` for no opening fence, `unclosed` for one that
+(`FrontmatterSource.FenceState`: `absent` for no opening fence, `unclosed` for one that
 never closes, `closed` for a block) and `fenceFormat`, the format the opening
 fence declared whenever there was one. `join` reads neither. A block `split`
 produced also records `valueStart` and `valueEnd`, UTF-16 code-unit offsets with
@@ -212,10 +212,10 @@ without the option), and counts the mark in every offset, so `valueStart`,
 `valueEnd` and `bodyOffset` index the source as passed and `body` never starts
 with the skipped mark. `join` re-emits the mark when `bom` is `true`, keeping
 the round trip byte-exact. The parse path takes the same option:
-`MarkdownParseOptions.bom: "skip"` captures a mark-led block, and the
+`Markdown.ParseOptions.bom: "skip"` captures a mark-led block, and the
 `Frontmatter` node's position and `valueStart` count the mark the same way.
 
-`FrontmatterSourceBlock.value` deliberately differs from the parsed
+`FrontmatterSource.Block.value` deliberately differs from the parsed
 `Frontmatter` node's `value`: the string-level surface keeps every line's own
 terminator (so a one-blank-line block stays distinct from a
 no-value-lines block, and interior CRLF survives), while the node's `value`

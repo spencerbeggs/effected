@@ -6,7 +6,7 @@
 import { describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Schema } from "effect";
-import { MarkdownEdit } from "../src/MarkdownEdit.js";
+import * as MarkdownEdit from "../src/MarkdownEdit.js";
 
 describe("MarkdownEdit — property", () => {
 	const Nat = (max: number) => Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: max }));
@@ -24,14 +24,14 @@ describe("MarkdownEdit — property", () => {
 			// always advances at least one unit past each edit's offset, so a
 			// zero-length insertion can never share an offset with the next
 			// edit's start (which the overlap guard rightly rejects).
-			const edits: Array<MarkdownEdit> = [];
+			const edits: Array<MarkdownEdit.MarkdownEdit> = [];
 			let cursor = 0;
 			for (const [gap, length, content] of raw) {
 				const offset = cursor + gap;
 				if (offset + length > text.length) {
 					break;
 				}
-				edits.push(MarkdownEdit.make({ offset, length, content }));
+				edits.push(MarkdownEdit.MarkdownEdit.make({ offset, length, content }));
 				cursor = offset + Math.max(length, 1);
 			}
 			return { text, edits };

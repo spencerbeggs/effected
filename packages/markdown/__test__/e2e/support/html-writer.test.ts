@@ -1,31 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import {
-	Blockquote,
-	Break,
-	Code,
-	Definition,
-	Delete,
-	Emphasis,
-	FootnoteDefinition,
-	FootnoteReference,
-	Heading,
-	Html,
-	Image,
-	ImageReference,
-	InlineCode,
-	Link,
-	LinkReference,
-	List,
-	ListItem,
-	Paragraph,
-	Root,
-	Strong,
-	Table,
-	TableCell,
-	TableRow,
-	Text,
-	ThematicBreak,
-} from "../../../src/MarkdownNode.js";
+import * as MarkdownNode from "../../../src/MarkdownNode.js";
 import { applyTagfilter, escapeXml, normalizeLabel, normalizeUri, renderHtml } from "./htmlWriter.js";
 import { normalizeHtml } from "./normalizeHtml.js";
 import { span } from "./span.js";
@@ -33,12 +7,13 @@ import { span } from "./span.js";
 const p = span(0, 0);
 
 /** A document wrapping the given flow children. */
-const doc = (...children: ReadonlyArray<Parameters<typeof Root.make>[0]["children"][number]>): Root =>
-	Root.make({ children, position: p });
+const doc = (
+	...children: ReadonlyArray<Parameters<typeof MarkdownNode.Root.make>[0]["children"][number]>
+): MarkdownNode.Root => MarkdownNode.Root.make({ children, position: p });
 
 /** A paragraph of plain text. */
-const para = (value: string): Paragraph =>
-	Paragraph.make({ children: [Text.make({ value, position: p })], position: p });
+const para = (value: string): MarkdownNode.Paragraph =>
+	MarkdownNode.Paragraph.make({ children: [MarkdownNode.Text.make({ value, position: p })], position: p });
 
 describe("renderHtml", () => {
 	describe("leaf blocks", () => {
@@ -48,7 +23,11 @@ describe("renderHtml", () => {
 
 		it("renders headings at every depth", () => {
 			const headings = ([1, 2, 3, 4, 5, 6] as const).map((depth) =>
-				Heading.make({ depth, children: [Text.make({ value: "t", position: p })], position: p }),
+				MarkdownNode.Heading.make({
+					depth,
+					children: [MarkdownNode.Text.make({ value: "t", position: p })],
+					position: p,
+				}),
 			);
 			assert.strictEqual(
 				renderHtml(doc(...headings)),
@@ -57,37 +36,40 @@ describe("renderHtml", () => {
 		});
 
 		it("renders a thematic break as a self-closing hr", () => {
-			assert.strictEqual(renderHtml(doc(ThematicBreak.make({ position: p }))), "<hr />\n");
+			assert.strictEqual(renderHtml(doc(MarkdownNode.ThematicBreak.make({ position: p }))), "<hr />\n");
 		});
 
 		it("renders an indented code block without a language class", () => {
-			assert.strictEqual(renderHtml(doc(Code.make({ value: "a\n", position: p }))), "<pre><code>a\n</code></pre>\n");
+			assert.strictEqual(
+				renderHtml(doc(MarkdownNode.Code.make({ value: "a\n", position: p }))),
+				"<pre><code>a\n</code></pre>\n",
+			);
 		});
 
 		it("prefixes a fenced code block's info word with language-", () => {
 			assert.strictEqual(
-				renderHtml(doc(Code.make({ value: "a\n", lang: "ts", position: p }))),
+				renderHtml(doc(MarkdownNode.Code.make({ value: "a\n", lang: "ts", position: p }))),
 				'<pre><code class="language-ts">a\n</code></pre>\n',
 			);
 		});
 
 		it("leaves an info word that already starts with language- alone", () => {
 			assert.strictEqual(
-				renderHtml(doc(Code.make({ value: "", lang: "language-ts", position: p }))),
+				renderHtml(doc(MarkdownNode.Code.make({ value: "", lang: "language-ts", position: p }))),
 				'<pre><code class="language-ts"></code></pre>\n',
 			);
 		});
 
 		it("ignores a code block's meta when building the class", () => {
 			assert.strictEqual(
-				renderHtml(doc(Code.make({ value: "", lang: "ts", meta: "twoslash title=x", position: p }))),
+				renderHtml(doc(MarkdownNode.Code.make({ value: "", lang: "ts", meta: "twoslash title=x", position: p }))),
 				'<pre><code class="language-ts"></code></pre>\n',
 			);
 		});
 
 		it("passes an html block through raw", () => {
 			assert.strictEqual(
-				renderHtml(doc(Html.make({ value: "<div>\n<i>x</i>\n</div>", position: p }))),
+				renderHtml(doc(MarkdownNode.Html.make({ value: "<div>\n<i>x</i>\n</div>", position: p }))),
 				"<div>\n<i>x</i>\n</div>\n",
 			);
 		});
@@ -96,7 +78,7 @@ describe("renderHtml", () => {
 	describe("definitions", () => {
 		it("renders a definition to nothing at all", () => {
 			assert.strictEqual(
-				renderHtml(doc(Definition.make({ identifier: "ref", url: "/u", position: p }), para("after"))),
+				renderHtml(doc(MarkdownNode.Definition.make({ identifier: "ref", url: "/u", position: p }), para("after"))),
 				"<p>after</p>\n",
 			);
 		});
@@ -105,17 +87,17 @@ describe("renderHtml", () => {
 	describe("containers", () => {
 		it("renders a blockquote", () => {
 			assert.strictEqual(
-				renderHtml(doc(Blockquote.make({ children: [para("q")], position: p }))),
+				renderHtml(doc(MarkdownNode.Blockquote.make({ children: [para("q")], position: p }))),
 				"<blockquote>\n<p>q</p>\n</blockquote>\n",
 			);
 		});
 
 		it("omits paragraph tags inside a tight list", () => {
-			const list = List.make({
+			const list = MarkdownNode.List.make({
 				spread: false,
 				children: [
-					ListItem.make({ children: [para("a")], position: p }),
-					ListItem.make({ children: [para("b")], position: p }),
+					MarkdownNode.ListItem.make({ children: [para("a")], position: p }),
+					MarkdownNode.ListItem.make({ children: [para("b")], position: p }),
 				],
 				position: p,
 			});
@@ -123,30 +105,30 @@ describe("renderHtml", () => {
 		});
 
 		it("treats an absent spread as tight", () => {
-			const list = List.make({
-				children: [ListItem.make({ children: [para("a")], position: p })],
+			const list = MarkdownNode.List.make({
+				children: [MarkdownNode.ListItem.make({ children: [para("a")], position: p })],
 				position: p,
 			});
 			assert.strictEqual(renderHtml(doc(list)), "<ul>\n<li>a</li>\n</ul>\n");
 		});
 
 		it("keeps paragraph tags inside a loose list", () => {
-			const list = List.make({
+			const list = MarkdownNode.List.make({
 				spread: true,
-				children: [ListItem.make({ children: [para("a")], position: p })],
+				children: [MarkdownNode.ListItem.make({ children: [para("a")], position: p })],
 				position: p,
 			});
 			assert.strictEqual(renderHtml(doc(list)), "<ul>\n<li>\n<p>a</p>\n</li>\n</ul>\n");
 		});
 
 		it("renders an ordered list, emitting start only when it is not 1", () => {
-			const ordered = (start: number): Root =>
+			const ordered = (start: number): MarkdownNode.Root =>
 				doc(
-					List.make({
+					MarkdownNode.List.make({
 						ordered: true,
 						start,
 						spread: false,
-						children: [ListItem.make({ children: [para("a")], position: p })],
+						children: [MarkdownNode.ListItem.make({ children: [para("a")], position: p })],
 						position: p,
 					}),
 				);
@@ -155,11 +137,11 @@ describe("renderHtml", () => {
 		});
 
 		it("renders a non-paragraph child of a tight list item normally", () => {
-			const list = List.make({
+			const list = MarkdownNode.List.make({
 				spread: false,
 				children: [
-					ListItem.make({
-						children: [para("a"), Code.make({ value: "x\n", position: p })],
+					MarkdownNode.ListItem.make({
+						children: [para("a"), MarkdownNode.Code.make({ value: "x\n", position: p })],
 						position: p,
 					}),
 				],
@@ -170,14 +152,15 @@ describe("renderHtml", () => {
 	});
 
 	describe("phrasing", () => {
-		const inline = (...children: ReadonlyArray<Parameters<typeof Paragraph.make>[0]["children"][number]>): string =>
-			renderHtml(doc(Paragraph.make({ children, position: p })));
+		const inline = (
+			...children: ReadonlyArray<Parameters<typeof MarkdownNode.Paragraph.make>[0]["children"][number]>
+		): string => renderHtml(doc(MarkdownNode.Paragraph.make({ children, position: p })));
 
 		it("renders emphasis and strong", () => {
 			assert.strictEqual(
 				inline(
-					Emphasis.make({ children: [Text.make({ value: "e", position: p })], position: p }),
-					Strong.make({ children: [Text.make({ value: "s", position: p })], position: p }),
+					MarkdownNode.Emphasis.make({ children: [MarkdownNode.Text.make({ value: "e", position: p })], position: p }),
+					MarkdownNode.Strong.make({ children: [MarkdownNode.Text.make({ value: "s", position: p })], position: p }),
 				),
 				"<p><em>e</em><strong>s</strong></p>\n",
 			);
@@ -185,7 +168,7 @@ describe("renderHtml", () => {
 
 		it("renders inline code, escaping its content", () => {
 			assert.strictEqual(
-				inline(InlineCode.make({ value: "a < b & c", position: p })),
+				inline(MarkdownNode.InlineCode.make({ value: "a < b & c", position: p })),
 				"<p><code>a &lt; b &amp; c</code></p>\n",
 			);
 		});
@@ -193,62 +176,86 @@ describe("renderHtml", () => {
 		it("renders a hard break as br followed by a newline", () => {
 			assert.strictEqual(
 				inline(
-					Text.make({ value: "a", position: p }),
-					Break.make({ position: p }),
-					Text.make({ value: "b", position: p }),
+					MarkdownNode.Text.make({ value: "a", position: p }),
+					MarkdownNode.Break.make({ position: p }),
+					MarkdownNode.Text.make({ value: "b", position: p }),
 				),
 				"<p>a<br />\nb</p>\n",
 			);
 		});
 
 		it("emits a soft break as the newline already inside the text value", () => {
-			assert.strictEqual(inline(Text.make({ value: "a\nb", position: p })), "<p>a\nb</p>\n");
+			assert.strictEqual(inline(MarkdownNode.Text.make({ value: "a\nb", position: p })), "<p>a\nb</p>\n");
 		});
 
 		it("passes inline html through raw, with no surrounding newlines", () => {
 			assert.strictEqual(
-				inline(Text.make({ value: "a", position: p }), Html.make({ value: "<b>", position: p })),
+				inline(
+					MarkdownNode.Text.make({ value: "a", position: p }),
+					MarkdownNode.Html.make({ value: "<b>", position: p }),
+				),
 				"<p>a<b></p>\n",
 			);
 		});
 
 		it("renders a link, with and without a title", () => {
 			assert.strictEqual(
-				inline(Link.make({ url: "/u", children: [Text.make({ value: "t", position: p })], position: p })),
+				inline(
+					MarkdownNode.Link.make({
+						url: "/u",
+						children: [MarkdownNode.Text.make({ value: "t", position: p })],
+						position: p,
+					}),
+				),
 				'<p><a href="/u">t</a></p>\n',
 			);
 			assert.strictEqual(
-				inline(Link.make({ url: "/u", title: "T", children: [Text.make({ value: "t", position: p })], position: p })),
+				inline(
+					MarkdownNode.Link.make({
+						url: "/u",
+						title: "T",
+						children: [MarkdownNode.Text.make({ value: "t", position: p })],
+						position: p,
+					}),
+				),
 				'<p><a href="/u" title="T">t</a></p>\n',
 			);
 		});
 
 		it("renders an image from its alt text, with and without a title", () => {
-			assert.strictEqual(inline(Image.make({ url: "/u", alt: "a", position: p })), '<p><img src="/u" alt="a" /></p>\n');
 			assert.strictEqual(
-				inline(Image.make({ url: "/u", title: "T", alt: "a", position: p })),
+				inline(MarkdownNode.Image.make({ url: "/u", alt: "a", position: p })),
+				'<p><img src="/u" alt="a" /></p>\n',
+			);
+			assert.strictEqual(
+				inline(MarkdownNode.Image.make({ url: "/u", title: "T", alt: "a", position: p })),
 				'<p><img src="/u" alt="a" title="T" /></p>\n',
 			);
 		});
 
 		it("escapes text content", () => {
 			assert.strictEqual(
-				inline(Text.make({ value: '<a> & "b"', position: p })),
+				inline(MarkdownNode.Text.make({ value: '<a> & "b"', position: p })),
 				"<p>&lt;a&gt; &amp; &quot;b&quot;</p>\n",
 			);
 		});
 	});
 
 	describe("references", () => {
-		const definition = Definition.make({ identifier: "ref", url: "/u", title: "T", position: p });
-		const refText = [Text.make({ value: "text", position: p })];
+		const definition = MarkdownNode.Definition.make({ identifier: "ref", url: "/u", title: "T", position: p });
+		const refText = [MarkdownNode.Text.make({ value: "text", position: p })];
 
 		it("renders a shortcut reference as a link when a definition matches", () => {
 			const tree = doc(
 				definition,
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						LinkReference.make({ identifier: "ref", referenceType: "shortcut", children: refText, position: p }),
+						MarkdownNode.LinkReference.make({
+							identifier: "ref",
+							referenceType: "shortcut",
+							children: refText,
+							position: p,
+						}),
 					],
 					position: p,
 				}),
@@ -258,9 +265,14 @@ describe("renderHtml", () => {
 
 		it("renders an unmatched shortcut reference as literal bracket text", () => {
 			const tree = doc(
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						LinkReference.make({ identifier: "missing", referenceType: "shortcut", children: refText, position: p }),
+						MarkdownNode.LinkReference.make({
+							identifier: "missing",
+							referenceType: "shortcut",
+							children: refText,
+							position: p,
+						}),
 					],
 					position: p,
 				}),
@@ -272,9 +284,9 @@ describe("renderHtml", () => {
 			const reference = (referenceType: "collapsed" | "full"): string =>
 				renderHtml(
 					doc(
-						Paragraph.make({
+						MarkdownNode.Paragraph.make({
 							children: [
-								LinkReference.make({
+								MarkdownNode.LinkReference.make({
 									identifier: "missing",
 									label: "Missing",
 									referenceType,
@@ -292,12 +304,17 @@ describe("renderHtml", () => {
 
 		it("renders inline markup inside an unmatched reference's brackets", () => {
 			const tree = doc(
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						LinkReference.make({
+						MarkdownNode.LinkReference.make({
 							identifier: "missing",
 							referenceType: "shortcut",
-							children: [Emphasis.make({ children: [Text.make({ value: "x", position: p })], position: p })],
+							children: [
+								MarkdownNode.Emphasis.make({
+									children: [MarkdownNode.Text.make({ value: "x", position: p })],
+									position: p,
+								}),
+							],
 							position: p,
 						}),
 					],
@@ -310,9 +327,15 @@ describe("renderHtml", () => {
 		it("resolves an image reference against a definition", () => {
 			const tree = doc(
 				definition,
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						ImageReference.make({ identifier: "ref", referenceType: "full", label: "Ref", alt: "a", position: p }),
+						MarkdownNode.ImageReference.make({
+							identifier: "ref",
+							referenceType: "full",
+							label: "Ref",
+							alt: "a",
+							position: p,
+						}),
 					],
 					position: p,
 				}),
@@ -322,8 +345,15 @@ describe("renderHtml", () => {
 
 		it("renders an unmatched image reference as literal text", () => {
 			const tree = doc(
-				Paragraph.make({
-					children: [ImageReference.make({ identifier: "missing", referenceType: "shortcut", alt: "a", position: p })],
+				MarkdownNode.Paragraph.make({
+					children: [
+						MarkdownNode.ImageReference.make({
+							identifier: "missing",
+							referenceType: "shortcut",
+							alt: "a",
+							position: p,
+						}),
+					],
 					position: p,
 				}),
 			);
@@ -332,10 +362,15 @@ describe("renderHtml", () => {
 
 		it("matches labels case-insensitively and across whitespace runs", () => {
 			const tree = doc(
-				Definition.make({ identifier: "Foo Bar", url: "/u", position: p }),
-				Paragraph.make({
+				MarkdownNode.Definition.make({ identifier: "Foo Bar", url: "/u", position: p }),
+				MarkdownNode.Paragraph.make({
 					children: [
-						LinkReference.make({ identifier: "foo   bar", referenceType: "shortcut", children: refText, position: p }),
+						MarkdownNode.LinkReference.make({
+							identifier: "foo   bar",
+							referenceType: "shortcut",
+							children: refText,
+							position: p,
+						}),
 					],
 					position: p,
 				}),
@@ -345,13 +380,18 @@ describe("renderHtml", () => {
 
 		it("finds definitions nested inside containers", () => {
 			const tree = doc(
-				Blockquote.make({
-					children: [Definition.make({ identifier: "ref", url: "/nested", position: p })],
+				MarkdownNode.Blockquote.make({
+					children: [MarkdownNode.Definition.make({ identifier: "ref", url: "/nested", position: p })],
 					position: p,
 				}),
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						LinkReference.make({ identifier: "ref", referenceType: "shortcut", children: refText, position: p }),
+						MarkdownNode.LinkReference.make({
+							identifier: "ref",
+							referenceType: "shortcut",
+							children: refText,
+							position: p,
+						}),
 					],
 					position: p,
 				}),
@@ -361,11 +401,16 @@ describe("renderHtml", () => {
 
 		it("lets the first of two competing definitions win", () => {
 			const tree = doc(
-				Definition.make({ identifier: "ref", url: "/first", position: p }),
-				Definition.make({ identifier: "ref", url: "/second", position: p }),
-				Paragraph.make({
+				MarkdownNode.Definition.make({ identifier: "ref", url: "/first", position: p }),
+				MarkdownNode.Definition.make({ identifier: "ref", url: "/second", position: p }),
+				MarkdownNode.Paragraph.make({
 					children: [
-						LinkReference.make({ identifier: "ref", referenceType: "shortcut", children: refText, position: p }),
+						MarkdownNode.LinkReference.make({
+							identifier: "ref",
+							referenceType: "shortcut",
+							children: refText,
+							position: p,
+						}),
 					],
 					position: p,
 				}),
@@ -375,10 +420,15 @@ describe("renderHtml", () => {
 
 		it("treats a __proto__ label as data, never as a prototype write", () => {
 			const tree = doc(
-				Definition.make({ identifier: "__proto__", url: "/x", position: p }),
-				Paragraph.make({
+				MarkdownNode.Definition.make({ identifier: "__proto__", url: "/x", position: p }),
+				MarkdownNode.Paragraph.make({
 					children: [
-						LinkReference.make({ identifier: "__proto__", referenceType: "shortcut", children: refText, position: p }),
+						MarkdownNode.LinkReference.make({
+							identifier: "__proto__",
+							referenceType: "shortcut",
+							children: refText,
+							position: p,
+						}),
 					],
 					position: p,
 				}),
@@ -417,8 +467,14 @@ describe("renderHtml", () => {
 			assert.strictEqual(
 				renderHtml(
 					doc(
-						Paragraph.make({
-							children: [Link.make({ url: "/a&b", children: [Text.make({ value: "t", position: p })], position: p })],
+						MarkdownNode.Paragraph.make({
+							children: [
+								MarkdownNode.Link.make({
+									url: "/a&b",
+									children: [MarkdownNode.Text.make({ value: "t", position: p })],
+									position: p,
+								}),
+							],
 							position: p,
 						}),
 					),
@@ -449,10 +505,10 @@ describe("renderHtml", () => {
 			// cmark-gfm test/spec.txt "Strikethrough (extension)" example 491:
 			// "~~Hi~~ Hello, world!" -> "<p><del>Hi</del> Hello, world!</p>\n"
 			const tree = doc(
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						Delete.make({ children: [Text.make({ value: "Hi", position: p })], position: p }),
-						Text.make({ value: " Hello, world!", position: p }),
+						MarkdownNode.Delete.make({ children: [MarkdownNode.Text.make({ value: "Hi", position: p })], position: p }),
+						MarkdownNode.Text.make({ value: " Hello, world!", position: p }),
 					],
 					position: p,
 				}),
@@ -462,14 +518,17 @@ describe("renderHtml", () => {
 	});
 
 	describe("gfm: tables", () => {
-		const cell = (value: string): TableCell =>
-			TableCell.make({ children: [Text.make({ value, position: p })], position: p });
-		const row = (...values: ReadonlyArray<string>): TableRow =>
-			TableRow.make({ children: values.map(cell), position: p });
+		const cell = (value: string): MarkdownNode.TableCell =>
+			MarkdownNode.TableCell.make({ children: [MarkdownNode.Text.make({ value, position: p })], position: p });
+		const row = (...values: ReadonlyArray<string>): MarkdownNode.TableRow =>
+			MarkdownNode.TableRow.make({ children: values.map(cell), position: p });
 
 		it("renders a header and body, matching the extensions fixture shape", () => {
 			// __test__/fixtures/gfm/extensions.json example 1.
-			const table = Table.make({ children: [row("abc", "def"), row("ghi", "jkl"), row("mno", "pqr")], position: p });
+			const table = MarkdownNode.Table.make({
+				children: [row("abc", "def"), row("ghi", "jkl"), row("mno", "pqr")],
+				position: p,
+			});
 			assert.strictEqual(
 				renderHtml(doc(table)),
 				"<table>\n<thead>\n<tr>\n<th>abc</th>\n<th>def</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>ghi</td>\n<td>jkl</td>\n</tr>\n<tr>\n<td>mno</td>\n<td>pqr</td>\n</tr>\n</tbody>\n</table>\n",
@@ -478,7 +537,7 @@ describe("renderHtml", () => {
 
 		it("omits tbody entirely when there are no body rows", () => {
 			// __test__/fixtures/gfm/spec-extensions.json example 205.
-			const table = Table.make({ children: [row("abc", "def")], position: p });
+			const table = MarkdownNode.Table.make({ children: [row("abc", "def")], position: p });
 			assert.strictEqual(
 				renderHtml(doc(table)),
 				"<table>\n<thead>\n<tr>\n<th>abc</th>\n<th>def</th>\n</tr>\n</thead>\n</table>\n",
@@ -487,7 +546,7 @@ describe("renderHtml", () => {
 
 		it("emits align only for columns with a declared alignment", () => {
 			// __test__/fixtures/gfm/extensions.json example 6.
-			const table = Table.make({
+			const table = MarkdownNode.Table.make({
 				align: ["left", null, "center", null, "right"],
 				children: [row("aaa", "bbb", "ccc", "ddd", "eee"), row("fff", "ggg", "hhh", "iii", "jjj")],
 				position: p,
@@ -502,11 +561,11 @@ describe("renderHtml", () => {
 	describe("gfm: task list items", () => {
 		it("renders unchecked and checked markers, matching the extensions fixture shape", () => {
 			// __test__/fixtures/gfm/extensions.json example 28.
-			const list = List.make({
+			const list = MarkdownNode.List.make({
 				spread: false,
 				children: [
-					ListItem.make({ checked: false, children: [para("foo")], position: p }),
-					ListItem.make({ checked: true, children: [para("bar")], position: p }),
+					MarkdownNode.ListItem.make({ checked: false, children: [para("foo")], position: p }),
+					MarkdownNode.ListItem.make({ checked: true, children: [para("bar")], position: p }),
 				],
 				position: p,
 			});
@@ -517,9 +576,9 @@ describe("renderHtml", () => {
 		});
 
 		it("omits the marker on a list item that is not a task item", () => {
-			const list = List.make({
+			const list = MarkdownNode.List.make({
 				spread: false,
-				children: [ListItem.make({ children: [para("a")], position: p })],
+				children: [MarkdownNode.ListItem.make({ children: [para("a")], position: p })],
 				position: p,
 			});
 			assert.strictEqual(renderHtml(doc(list)), "<ul>\n<li>a</li>\n</ul>\n");
@@ -527,19 +586,19 @@ describe("renderHtml", () => {
 
 		it("renders the marker before a nested sublist, matching the extensions fixture shape", () => {
 			// __test__/fixtures/gfm/extensions.json example 29 (outer list only).
-			const inner = List.make({
+			const inner = MarkdownNode.List.make({
 				spread: false,
 				children: [
-					ListItem.make({ checked: false, children: [para("bar")], position: p }),
-					ListItem.make({ checked: true, children: [para("baz")], position: p }),
+					MarkdownNode.ListItem.make({ checked: false, children: [para("bar")], position: p }),
+					MarkdownNode.ListItem.make({ checked: true, children: [para("baz")], position: p }),
 				],
 				position: p,
 			});
-			const outer = List.make({
+			const outer = MarkdownNode.List.make({
 				spread: false,
 				children: [
-					ListItem.make({ checked: true, children: [para("foo"), inner], position: p }),
-					ListItem.make({ checked: false, children: [para("bim")], position: p }),
+					MarkdownNode.ListItem.make({ checked: true, children: [para("foo"), inner], position: p }),
+					MarkdownNode.ListItem.make({ checked: false, children: [para("bim")], position: p }),
 				],
 				position: p,
 			});
@@ -557,58 +616,63 @@ describe("renderHtml", () => {
 			// definitions are placed at their mdast source positions, same as
 			// `Definition`; the writer relocates them to the section itself.
 			const tree = doc(
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						Text.make({ value: "This is some text!", position: p }),
-						FootnoteReference.make({ identifier: "1", position: p }),
-						Text.make({ value: ". Other text.", position: p }),
-						FootnoteReference.make({ identifier: "footnote", position: p }),
-						Text.make({ value: ".", position: p }),
+						MarkdownNode.Text.make({ value: "This is some text!", position: p }),
+						MarkdownNode.FootnoteReference.make({ identifier: "1", position: p }),
+						MarkdownNode.Text.make({ value: ". Other text.", position: p }),
+						MarkdownNode.FootnoteReference.make({ identifier: "footnote", position: p }),
+						MarkdownNode.Text.make({ value: ".", position: p }),
 					],
 					position: p,
 				}),
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						Text.make({ value: "Here's a thing", position: p }),
-						FootnoteReference.make({ identifier: "other-note", position: p }),
-						Text.make({ value: ".", position: p }),
+						MarkdownNode.Text.make({ value: "Here's a thing", position: p }),
+						MarkdownNode.FootnoteReference.make({ identifier: "other-note", position: p }),
+						MarkdownNode.Text.make({ value: ".", position: p }),
 					],
 					position: p,
 				}),
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						Text.make({ value: "And another thing", position: p }),
-						FootnoteReference.make({ identifier: "codeblock-note", position: p }),
-						Text.make({ value: ".", position: p }),
+						MarkdownNode.Text.make({ value: "And another thing", position: p }),
+						MarkdownNode.FootnoteReference.make({ identifier: "codeblock-note", position: p }),
+						MarkdownNode.Text.make({ value: ".", position: p }),
 					],
 					position: p,
 				}),
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						Text.make({ value: "This doesn't have a referent", position: p }),
-						FootnoteReference.make({ identifier: "nope", position: p }),
-						Text.make({ value: ".", position: p }),
+						MarkdownNode.Text.make({ value: "This doesn't have a referent", position: p }),
+						MarkdownNode.FootnoteReference.make({ identifier: "nope", position: p }),
+						MarkdownNode.Text.make({ value: ".", position: p }),
 					],
 					position: p,
 				}),
-				FootnoteDefinition.make({
+				MarkdownNode.FootnoteDefinition.make({
 					identifier: "other-note",
 					children: [para("no code block here (spaces are stripped away)")],
 					position: p,
 				}),
-				FootnoteDefinition.make({
+				MarkdownNode.FootnoteDefinition.make({
 					identifier: "codeblock-note",
-					children: [Code.make({ value: "this is now a code block (8 spaces indentation)\n", position: p })],
+					children: [
+						MarkdownNode.Code.make({ value: "this is now a code block (8 spaces indentation)\n", position: p }),
+					],
 					position: p,
 				}),
-				FootnoteDefinition.make({
+				MarkdownNode.FootnoteDefinition.make({
 					identifier: "1",
 					children: [
-						Paragraph.make({
+						MarkdownNode.Paragraph.make({
 							children: [
-								Text.make({ value: "Some ", position: p }),
-								Emphasis.make({ children: [Text.make({ value: "bolded", position: p })], position: p }),
-								Text.make({ value: " footnote definition.", position: p }),
+								MarkdownNode.Text.make({ value: "Some ", position: p }),
+								MarkdownNode.Emphasis.make({
+									children: [MarkdownNode.Text.make({ value: "bolded", position: p })],
+									position: p,
+								}),
+								MarkdownNode.Text.make({ value: " footnote definition.", position: p }),
 							],
 							position: p,
 						}),
@@ -616,16 +680,20 @@ describe("renderHtml", () => {
 					position: p,
 				}),
 				para("Hi!"),
-				FootnoteDefinition.make({
+				MarkdownNode.FootnoteDefinition.make({
 					identifier: "footnote",
 					children: [
-						Blockquote.make({ children: [para("Blockquotes can be in a footnote.")], position: p }),
-						Code.make({ value: "as well as code blocks\n", position: p }),
+						MarkdownNode.Blockquote.make({ children: [para("Blockquotes can be in a footnote.")], position: p }),
+						MarkdownNode.Code.make({ value: "as well as code blocks\n", position: p }),
 						para("or, naturally, simple paragraphs."),
 					],
 					position: p,
 				}),
-				FootnoteDefinition.make({ identifier: "unused", children: [para("This is unused.")], position: p }),
+				MarkdownNode.FootnoteDefinition.make({
+					identifier: "unused",
+					children: [para("This is unused.")],
+					position: p,
+				}),
 			);
 
 			const expected = [
@@ -666,24 +734,24 @@ describe("renderHtml", () => {
 		it("inserts multiple backrefs when a footnote is referenced more than once, matching the extensions fixture shape", () => {
 			// __test__/fixtures/gfm/extensions.json example 24.
 			const tree = doc(
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						Text.make({ value: "This is some text. It has a footnote", position: p }),
-						FootnoteReference.make({ identifier: "a-footnote", position: p }),
-						Text.make({ value: ".", position: p }),
+						MarkdownNode.Text.make({ value: "This is some text. It has a footnote", position: p }),
+						MarkdownNode.FootnoteReference.make({ identifier: "a-footnote", position: p }),
+						MarkdownNode.Text.make({ value: ".", position: p }),
 					],
 					position: p,
 				}),
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						Text.make({ value: "This footnote is referenced", position: p }),
-						FootnoteReference.make({ identifier: "a-footnote", position: p }),
-						Text.make({ value: " multiple times, in lots of different places.", position: p }),
-						FootnoteReference.make({ identifier: "a-footnote", position: p }),
+						MarkdownNode.Text.make({ value: "This footnote is referenced", position: p }),
+						MarkdownNode.FootnoteReference.make({ identifier: "a-footnote", position: p }),
+						MarkdownNode.Text.make({ value: " multiple times, in lots of different places.", position: p }),
+						MarkdownNode.FootnoteReference.make({ identifier: "a-footnote", position: p }),
 					],
 					position: p,
 				}),
-				FootnoteDefinition.make({
+				MarkdownNode.FootnoteDefinition.make({
 					identifier: "a-footnote",
 					children: [para("This footnote definition should have three backrefs.")],
 					position: p,
@@ -710,11 +778,14 @@ describe("renderHtml", () => {
 			// __test__/fixtures/gfm/extensions.json example 25.
 			const identifier = '"><script>alert(1)</script>';
 			const tree = doc(
-				Paragraph.make({
-					children: [Text.make({ value: "Hello", position: p }), FootnoteReference.make({ identifier, position: p })],
+				MarkdownNode.Paragraph.make({
+					children: [
+						MarkdownNode.Text.make({ value: "Hello", position: p }),
+						MarkdownNode.FootnoteReference.make({ identifier, position: p }),
+					],
 					position: p,
 				}),
-				FootnoteDefinition.make({ identifier, children: [para("pwned")], position: p }),
+				MarkdownNode.FootnoteDefinition.make({ identifier, children: [para("pwned")], position: p }),
 			);
 
 			const expected = [
@@ -734,10 +805,10 @@ describe("renderHtml", () => {
 
 		it("renders an unresolved footnote reference as literal bracket text", () => {
 			const tree = doc(
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						Text.make({ value: "orphan", position: p }),
-						FootnoteReference.make({ identifier: "missing", position: p }),
+						MarkdownNode.Text.make({ value: "orphan", position: p }),
+						MarkdownNode.FootnoteReference.make({ identifier: "missing", position: p }),
 					],
 					position: p,
 				}),
@@ -747,8 +818,10 @@ describe("renderHtml", () => {
 
 		it("prefers label over identifier when reconstructing an unresolved reference", () => {
 			const tree = doc(
-				Paragraph.make({
-					children: [FootnoteReference.make({ identifier: "missing", label: "Missing Label", position: p })],
+				MarkdownNode.Paragraph.make({
+					children: [
+						MarkdownNode.FootnoteReference.make({ identifier: "missing", label: "Missing Label", position: p }),
+					],
 					position: p,
 				}),
 			);
@@ -760,15 +833,15 @@ describe("renderHtml", () => {
 		it("leaves the nine disallowed tags alone when the gfm option is off", () => {
 			// __test__/fixtures/gfm/spec-extensions.json example 652, gfm: false.
 			const tree = doc(
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						Html.make({ value: "<strong>", position: p }),
-						Text.make({ value: " ", position: p }),
-						Html.make({ value: "<title>", position: p }),
-						Text.make({ value: " ", position: p }),
-						Html.make({ value: "<style>", position: p }),
-						Text.make({ value: " ", position: p }),
-						Html.make({ value: "<em>", position: p }),
+						MarkdownNode.Html.make({ value: "<strong>", position: p }),
+						MarkdownNode.Text.make({ value: " ", position: p }),
+						MarkdownNode.Html.make({ value: "<title>", position: p }),
+						MarkdownNode.Text.make({ value: " ", position: p }),
+						MarkdownNode.Html.make({ value: "<style>", position: p }),
+						MarkdownNode.Text.make({ value: " ", position: p }),
+						MarkdownNode.Html.make({ value: "<em>", position: p }),
 					],
 					position: p,
 				}),
@@ -779,15 +852,15 @@ describe("renderHtml", () => {
 		it("escapes the leading < of the nine disallowed tags when the gfm option is on", () => {
 			// __test__/fixtures/gfm/spec-extensions.json example 652, gfm: true.
 			const tree = doc(
-				Paragraph.make({
+				MarkdownNode.Paragraph.make({
 					children: [
-						Html.make({ value: "<strong>", position: p }),
-						Text.make({ value: " ", position: p }),
-						Html.make({ value: "<title>", position: p }),
-						Text.make({ value: " ", position: p }),
-						Html.make({ value: "<style>", position: p }),
-						Text.make({ value: " ", position: p }),
-						Html.make({ value: "<em>", position: p }),
+						MarkdownNode.Html.make({ value: "<strong>", position: p }),
+						MarkdownNode.Text.make({ value: " ", position: p }),
+						MarkdownNode.Html.make({ value: "<title>", position: p }),
+						MarkdownNode.Text.make({ value: " ", position: p }),
+						MarkdownNode.Html.make({ value: "<style>", position: p }),
+						MarkdownNode.Text.make({ value: " ", position: p }),
+						MarkdownNode.Html.make({ value: "<em>", position: p }),
 					],
 					position: p,
 				}),
@@ -796,8 +869,11 @@ describe("renderHtml", () => {
 		});
 
 		it("filters case-insensitively and in an html block, not just inline", () => {
-			assert.strictEqual(renderHtml(doc(Html.make({ value: "<XMP>", position: p })), { gfm: true }), "&lt;XMP>\n");
-			assert.strictEqual(renderHtml(doc(Html.make({ value: "<XMP>", position: p }))), "<XMP>\n");
+			assert.strictEqual(
+				renderHtml(doc(MarkdownNode.Html.make({ value: "<XMP>", position: p })), { gfm: true }),
+				"&lt;XMP>\n",
+			);
+			assert.strictEqual(renderHtml(doc(MarkdownNode.Html.make({ value: "<XMP>", position: p }))), "<XMP>\n");
 		});
 
 		it("filters a closing tag form too", () => {
@@ -938,17 +1014,21 @@ describe("normalizeHtml", () => {
 describe("renderHtml and normalizeHtml together", () => {
 	it("agrees with spec-shaped expected html for a small document", () => {
 		const tree = doc(
-			Heading.make({ depth: 1, children: [Text.make({ value: "Title", position: p })], position: p }),
+			MarkdownNode.Heading.make({
+				depth: 1,
+				children: [MarkdownNode.Text.make({ value: "Title", position: p })],
+				position: p,
+			}),
 			para("Some text."),
-			List.make({
+			MarkdownNode.List.make({
 				spread: false,
 				children: [
-					ListItem.make({ children: [para("one")], position: p }),
-					ListItem.make({ children: [para("two")], position: p }),
+					MarkdownNode.ListItem.make({ children: [para("one")], position: p }),
+					MarkdownNode.ListItem.make({ children: [para("two")], position: p }),
 				],
 				position: p,
 			}),
-			Blockquote.make({ children: [para("quoted")], position: p }),
+			MarkdownNode.Blockquote.make({ children: [para("quoted")], position: p }),
 		);
 
 		const expected = `<h1>Title</h1>

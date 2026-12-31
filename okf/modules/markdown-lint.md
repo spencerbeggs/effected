@@ -33,10 +33,10 @@ sources:
     resource: ../../packages/markdown-lint/__test__/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:38:03Z
+  at: 2026-12-31T04:07:11Z
 x-okfit-integrity:
   generated:
-    body: 9be7677044f92fc1
+    body: 1713763d9e41adf9
 ---
 
 # `@effected/markdown-lint`
@@ -242,6 +242,11 @@ It does not compare structure (headings, lists, tables, emphasis, hard
 breaks), punctuation, white space, the case of words or of a link's fragment,
 or definitions nothing refers to. A custom rule whose fix changes words is
 withheld; `applyFixes` is where that rule's caller goes.
+
+A custom rule's fix that reaches outside the source is never applied by either:
+`fixReport` lists it as `"content-change"` without a trial, `applyFixes` skips
+it, and the finding carries its `edit` with no `fixInfo`, since it has no line
+or column.
 
 `src/internal/content.ts` holds both the reading and the search, which halves
 the set as the YAML guard does: at most `min(2n - 1, 128)` trial parses, one

@@ -10,7 +10,7 @@
 // inline math) leave it whole. markdownlint parses no strikethrough, so the
 // kit's `delete` of plain text is part of the `data`, tildes and all.
 
-import type { MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { sourceColumn } from "../internal/html-reread.js";
 import { isHtmlFlowComment } from "../internal/html-text.js";
@@ -28,12 +28,12 @@ const allPunctuation = ".,;:!?。，；：！？";
 const lineBreak = /[\r\n]/;
 const trailingWhitespace = /[ \t]$/;
 
-const childrenOf = (node: MarkdownNode): ReadonlyArray<MarkdownNode> =>
-	(node as { readonly children?: ReadonlyArray<MarkdownNode> }).children ?? [];
+const childrenOf = (node: MarkdownNode.MarkdownNode): ReadonlyArray<MarkdownNode.MarkdownNode> =>
+	(node as { readonly children?: ReadonlyArray<MarkdownNode.MarkdownNode> }).children ?? [];
 
 // How many of micromark's meaningful paragraph children the part of a kit child inside `window` stands for, as far
 // as one or more matters.
-const meaningful = (text: string, node: MarkdownNode, window: Span): number => {
+const meaningful = (text: string, node: MarkdownNode.MarkdownNode, window: Span): number => {
 	const start = Math.max(node.position.start.offset, window.start);
 	const end = Math.min(node.position.end.offset, window.end);
 	if (start >= end || node.type === "html") return 0;
@@ -44,11 +44,11 @@ const meaningful = (text: string, node: MarkdownNode, window: Span): number => {
 
 // Whether `node` is plain text: a `text`, or a `delete` of nothing but plain text (markdownlint parses no
 // strikethrough, so its tildes are data).
-const plainText = (node: MarkdownNode): boolean =>
+const plainText = (node: MarkdownNode.MarkdownNode): boolean =>
 	node.type === "text" || (node.type === "delete" && childrenOf(node).every(plainText));
 
 // The emphasis's text when micromark reads it as one `data` token: its plain content is one token whole.
-const singleDataText = (view: TokenView, node: MarkdownNode): string | undefined => {
+const singleDataText = (view: TokenView, node: MarkdownNode.MarkdownNode): string | undefined => {
 	const children = childrenOf(node);
 	const first = children[0];
 	const last = children.at(-1);
@@ -68,10 +68,10 @@ const singleDataText = (view: TokenView, node: MarkdownNode): string | undefined
  */
 const emphasisHeading = (
 	view: TokenView,
-	paragraph: MarkdownNode,
+	paragraph: MarkdownNode.MarkdownNode,
 	window: Span,
 	trailing: boolean,
-): { readonly node: MarkdownNode; readonly text: string } | undefined => {
+): { readonly node: MarkdownNode.MarkdownNode; readonly text: string } | undefined => {
 	const text = view.source;
 	const children = childrenOf(paragraph);
 	const count = children.reduce((sum, child) => sum + meaningful(text, child, window), trailing ? 1 : 0);
@@ -94,11 +94,11 @@ interface Found {
 }
 
 // The paragraphs at the top of markdownlint's re-parse of a top-level HTML block, each read on its one source line.
-const fromHtmlBlock = (context: LintContext, block: MarkdownNode, found: Array<Found>): void => {
+const fromHtmlBlock = (context: LintContext, block: MarkdownNode.MarkdownNode, found: Array<Found>): void => {
 	const reread = rereadDataView(context, block);
 	if (reread === undefined) return;
 	const { document, lines, view } = reread;
-	for (const paragraph of childrenOf(document.root as MarkdownNode)) {
+	for (const paragraph of childrenOf(document.root as MarkdownNode.MarkdownNode)) {
 		if (paragraph.type !== "paragraph") continue;
 		// A stub line the re-read put before the paragraph is no part of it to markdownlint.
 		const real: Array<number> = [];
@@ -154,7 +154,7 @@ export const MD036: Lint.LintRule = LintRule.make({
 		const trailing = punctuationPattern(stringSettingUnlessAbsent(context.config, "punctuation", allPunctuation));
 		const math = mathFlowLines(context);
 		const found: Array<Found> = [];
-		for (const node of context.root.children as ReadonlyArray<MarkdownNode>) {
+		for (const node of context.root.children as ReadonlyArray<MarkdownNode.MarkdownNode>) {
 			// Inclusive: on a math opener line, this is the fence's meta (see `mathFlowLines`).
 			if (math.has(node.position.start.line)) continue;
 			if (node.type === "html" && !isHtmlFlowComment(context, node)) fromHtmlBlock(context, node, found);

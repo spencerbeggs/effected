@@ -1,3 +1,43 @@
+/**
+ * Projects parsed markdown trees to plain mdast JSON and admits foreign mdast
+ * back into this package's node classes, for interop with the remark
+ * ecosystem.
+ *
+ * @remarks
+ * `Mdast.toMdast` projects a parsed {@link MarkdownNode.Root} to plain spec-valid mdast
+ * objects — fidelity extras stripped, optional fields spelled the way
+ * `mdast-util-from-markdown@2.0.3` spells them (explicit `null`/`false` where
+ * the reference utility emits them), so the output deep-equals what the
+ * remark ecosystem produces and consumes: `list.ordered`/`start`/`spread` and
+ * `listItem.spread`/`checked` are always explicit (`null` for unknown
+ * `start`/`checked`), `code.lang`/`meta` and every `title` are explicit
+ * `null` when absent, and `image.alt`/`imageReference.alt` are always
+ * strings. Under unist's null-equals-absent convention for optional fields
+ * this stays spec-valid mdast. GFM shapes follow the same convention from
+ * `mdast-util-gfm`; the frontmatter capture projects to mdast's `yaml`/`toml`
+ * literal nodes, and a `json` capture projects to a `json`-typed literal node
+ * per the `mdast-util-frontmatter` custom-preset convention (presets name the
+ * node type after the language).
+ *
+ * `Mdast.decode` admits foreign plain mdast back into the package's Schema
+ * node classes, synthesizing zero-width sentinel positions where unist leaves
+ * them optional.
+ *
+ * @example
+ * ```ts
+ * import { Markdown, Mdast } from "@effected/markdown";
+ * import { Effect } from "effect";
+ *
+ * const program = Effect.gen(function* () {
+ *   const root = yield* Markdown.parse("# Hello\n");
+ *   const plain = Mdast.toMdast(root); // plain mdast JSON
+ *   return yield* Mdast.decode(plain); // back to node classes
+ * });
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // The remark-ecosystem interop boundary: projection between this package's
 // node classes and plain mdast JSON. The emission conventions are documented on
 // the exported `Mdast` class.
@@ -10,7 +50,6 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import { GuardExceeded, isGuardExceeded } from "./internal/carriers.js";
 import { MAX_NESTING_DEPTH } from "./internal/limits.js";
-import { unescapeString } from "./internal/unescape.js";
 import type {
 	FlowContent,
 	Frontmatter,
@@ -20,8 +59,9 @@ import type {
 	MdxJsxAttributeContent,
 	PhrasingContent,
 	Position,
-} from "./MarkdownNode.js";
-import { Root } from "./MarkdownNode.js";
+} from "./internal/node.js";
+import { Root } from "./internal/node.js";
+import { unescapeString } from "./internal/unescape.js";
 
 /**
  * A plain mdast node: a `type` tag plus whatever fields that type carries.
@@ -29,11 +69,11 @@ import { Root } from "./MarkdownNode.js";
  * @remarks
  * Deliberately loose — plain-object mdast is a foreign, structurally-typed
  * contract; the precise shapes live in the mdast specification, and
- * {@link Mdast.fromMdast} is the checked way back into typed nodes.
+ * {@link Mdast.decode} is the checked way back into typed nodes.
  *
  * @public
  */
-export interface MdastNode {
+export interface Node {
 	readonly type: string;
 	readonly [key: string]: unknown;
 }
@@ -43,7 +83,7 @@ export interface MdastNode {
  *
  * @public
  */
-export interface MdastToTextOptions {
+export interface ToTextOptions {
 	/** Whether an `image` or `imageReference` contributes its `alt` text. Defaults to `true`. */
 	readonly includeImageAlt?: boolean;
 	/** Whether an `html` node contributes its raw value. Defaults to `true`. */
@@ -349,7 +389,7 @@ const normalizePosition = (value: unknown): Record<string, unknown> => {
 // Unrecognized types pass through shallowly so schema decoding reports them
 // as typed failures rather than this walk throwing. The one throw is the
 // depth guard: it trips before the recursive schema decode can exhaust the
-// stack, and `fromMdastResult` materializes it as a typed failure. Foreign
+// stack, and `decodeResult` materializes it as a typed failure. Foreign
 // input carries no trustworthy source offset, so the carrier records 0.
 const normalizeNode = (value: unknown, depth: number = 0): unknown => {
 	if (!Predicate.isObject(value) || typeof value.type !== "string") {
@@ -452,169 +492,136 @@ const normalizeMdxAttribute = (value: unknown): unknown => {
 const decodeRoot = Schema.decodeUnknownResult(Root);
 
 /**
- * Projects parsed markdown trees to plain mdast JSON and admits foreign mdast
- * back into this package's node classes, for interop with the remark
- * ecosystem.
+ * Project a parsed {@link MarkdownNode.Root} to plain mdast JSON.
  *
  * @remarks
- * `Mdast.toMdast` projects a parsed {@link Root} to plain spec-valid mdast
- * objects — fidelity extras stripped, optional fields spelled the way
- * `mdast-util-from-markdown@2.0.3` spells them (explicit `null`/`false` where
- * the reference utility emits them), so the output deep-equals what the
- * remark ecosystem produces and consumes: `list.ordered`/`start`/`spread` and
- * `listItem.spread`/`checked` are always explicit (`null` for unknown
- * `start`/`checked`), `code.lang`/`meta` and every `title` are explicit
- * `null` when absent, and `image.alt`/`imageReference.alt` are always
- * strings. Under unist's null-equals-absent convention for optional fields
- * this stays spec-valid mdast. GFM shapes follow the same convention from
- * `mdast-util-gfm`; the frontmatter capture projects to mdast's `yaml`/`toml`
- * literal nodes, and a `json` capture projects to a `json`-typed literal node
- * per the `mdast-util-frontmatter` custom-preset convention (presets name the
- * node type after the language).
+ * Total and pure: every tree the parser or {@link Mdast.decode}
+ * produces projects without failure. Fidelity extras are stripped;
+ * optional mdast fields are spelled the way `mdast-util-from-markdown`
+ * spells them, so the output deep-equals the reference utility's trees
+ * (the vendored interop corpus pins this). The frontmatter capture
+ * projects to a `yaml`/`toml`/`json` literal node.
  *
- * `Mdast.fromMdast` admits foreign plain mdast back into the package's Schema
- * node classes, synthesizing zero-width sentinel positions where unist leaves
- * them optional.
- *
- * @example
- * ```ts
- * import { Markdown, Mdast } from "@effected/markdown";
- * import { Effect } from "effect";
- *
- * const program = Effect.gen(function* () {
- *   const root = yield* Markdown.parse("# Hello\n");
- *   const plain = Mdast.toMdast(root); // plain mdast JSON
- *   return yield* Mdast.fromMdast(plain); // back to node classes
- * });
- * ```
+ * @param root - The parsed document tree.
+ * @returns A plain mdast `root` object with unist positions.
  *
  * @public
  */
-export class Mdast {
-	/**
-	 * Project a parsed {@link Root} to plain mdast JSON.
-	 *
-	 * @remarks
-	 * Total and pure: every tree the parser or {@link Mdast.fromMdast}
-	 * produces projects without failure. Fidelity extras are stripped;
-	 * optional mdast fields are spelled the way `mdast-util-from-markdown`
-	 * spells them, so the output deep-equals the reference utility's trees
-	 * (the vendored interop corpus pins this). The frontmatter capture
-	 * projects to a `yaml`/`toml`/`json` literal node.
-	 *
-	 * @param root - The parsed document tree.
-	 * @returns A plain mdast `root` object with unist positions.
-	 */
-	static toMdast(root: Root): MdastNode {
-		return projectNode(root) as unknown as MdastNode;
-	}
+export function toMdast(root: Root): Node {
+	return projectNode(root) as unknown as Node;
+}
 
-	/**
-	 * Decode foreign plain mdast into the package's node classes,
-	 * synchronously, as a `Result`. The pure primitive twin of
-	 * {@link Mdast.fromMdast}.
-	 *
-	 * @remarks
-	 * unist makes positions optional and this package's classes require
-	 * them, so missing or incomplete positions are synthesized as the
-	 * zero-width sentinel (line 1, column 1, offset 0) — clearly synthetic
-	 * and inert for rendering. Trees carrying sentinel positions serve
-	 * tree-level workflows (stringify, the visitor, projection back out),
-	 * not offset-splice editing, whose offsets must come from a real parse.
-	 * `null` values on optional fields normalize to absence per unist's
-	 * null-equals-absent convention; foreign `data` and other unrecognized
-	 * fields are dropped at the boundary; `yaml`/`toml`/`json` literal nodes
-	 * decode into the {@link Frontmatter} capture. Unknown node types fail
-	 * typed.
-	 *
-	 * **This package's fidelity fields are among the fields dropped**, because
-	 * they are not spec mdast. A `fenceChar`, `headingStyle`, `markerChar` or
-	 * `delimiter` set on the tree BEFORE admission is silently discarded, and
-	 * the node then serializes with the canonical default — set them on the
-	 * decoded nodes this returns instead. The drop is correct (the boundary
-	 * admits spec mdast and nothing else) but it is silent, which is why it is
-	 * called out here.
-	 *
-	 * **One exception: `escapeStyle` on a `text` node is admitted.** It
-	 * records no source spelling; it is the caller's instruction to the
-	 * emitter (`"literal"` writes the value verbatim, see {@link Text}), so a
-	 * plain tree built for `Markdown.stringify` can carry it straight in. A
-	 * value outside `"canonical" | "literal"` fails the decode typed.
-	 *
-	 * **Nesting is capped at 256 levels below the root**, the same cap the
-	 * parser and `Markdown.stringify` enforce. A tree with any node deeper
-	 * than that, leaves included, fails typed with a `SchemaIssue.InvalidValue`
-	 * issue before the schema decode runs, so hostile depth is never a defect.
-	 * Because leaves count, a document the parser accepts can still be
-	 * refused here: `"> ".repeat(255) + "x"` parses, but its `text` leaf sits
-	 * at depth 257, and `Markdown.stringify` refuses that tree too.
-	 *
-	 * @param input - A plain mdast tree, typically a `root`.
-	 * @returns A `Result` succeeding with the decoded {@link Root}, or
-	 *   failing with {@link MdastDecodeError} carrying the structured issue.
-	 */
-	static fromMdastResult(input: unknown): Result.Result<Root, MdastDecodeError> {
-		let normalized: unknown;
-		try {
-			normalized = normalizeNode(input);
-		} catch (error) {
-			if (!isGuardExceeded(error)) throw error;
-			return Result.fail(new MdastDecodeError({ issue: new SchemaIssue.InvalidValue({ message: error.message }) }));
-		}
-		return Result.mapError(decodeRoot(normalized), (error) => new MdastDecodeError({ issue: error.issue }));
+/**
+ * Decode foreign plain mdast into the package's node classes,
+ * synchronously, as a `Result`. The pure primitive twin of
+ * {@link Mdast.decode}.
+ *
+ * @remarks
+ * unist makes positions optional and this package's classes require
+ * them, so missing or incomplete positions are synthesized as the
+ * zero-width sentinel (line 1, column 1, offset 0) — clearly synthetic
+ * and inert for rendering. Trees carrying sentinel positions serve
+ * tree-level workflows (stringify, the visitor, projection back out),
+ * not offset-splice editing, whose offsets must come from a real parse.
+ * `null` values on optional fields normalize to absence per unist's
+ * null-equals-absent convention; foreign `data` and other unrecognized
+ * fields are dropped at the boundary; `yaml`/`toml`/`json` literal nodes
+ * decode into the {@link MarkdownNode.Frontmatter} capture. Unknown node types fail
+ * typed.
+ *
+ * **This package's fidelity fields are among the fields dropped**, because
+ * they are not spec mdast. A `fenceChar`, `headingStyle`, `markerChar` or
+ * `delimiter` set on the tree BEFORE admission is silently discarded, and
+ * the node then serializes with the canonical default — set them on the
+ * decoded nodes this returns instead. The drop is correct (the boundary
+ * admits spec mdast and nothing else) but it is silent, which is why it is
+ * called out here.
+ *
+ * **One exception: `escapeStyle` on a `text` node is admitted.** It
+ * records no source spelling; it is the caller's instruction to the
+ * emitter (`"literal"` writes the value verbatim, see {@link MarkdownNode.Text}), so a
+ * plain tree built for `Markdown.stringify` can carry it straight in. A
+ * value outside `"canonical" | "literal"` fails the decode typed.
+ *
+ * **Nesting is capped at 256 levels below the root**, the same cap the
+ * parser and `Markdown.stringify` enforce. A tree with any node deeper
+ * than that, leaves included, fails typed with a `SchemaIssue.InvalidValue`
+ * issue before the schema decode runs, so hostile depth is never a defect.
+ * Because leaves count, a document the parser accepts can still be
+ * refused here: `"> ".repeat(255) + "x"` parses, but its `text` leaf sits
+ * at depth 257, and `Markdown.stringify` refuses that tree too.
+ *
+ * @param input - A plain mdast tree, typically a `root`.
+ * @returns A `Result` succeeding with the decoded {@link MarkdownNode.Root}, or
+ *   failing with {@link Mdast.MdastDecodeError} carrying the structured issue.
+ *
+ * @public
+ */
+export function decodeResult(input: unknown): Result.Result<Root, MdastDecodeError> {
+	let normalized: unknown;
+	try {
+		normalized = normalizeNode(input);
+	} catch (error) {
+		if (!isGuardExceeded(error)) throw error;
+		return Result.fail(new MdastDecodeError({ issue: new SchemaIssue.InvalidValue({ message: error.message }) }));
 	}
+	return Result.mapError(decodeRoot(normalized), (error) => new MdastDecodeError({ issue: error.issue }));
+}
 
-	/**
-	 * Decode foreign plain mdast into the package's node classes. Defined in
-	 * terms of {@link Mdast.fromMdastResult} — synchronous callers can use
-	 * that variant directly.
-	 *
-	 * @param input - A plain mdast tree, typically a `root`.
-	 * @returns An `Effect` that succeeds with the decoded {@link Root}, or
-	 *   fails with {@link MdastDecodeError}.
-	 */
-	static readonly fromMdast = Effect.fn("effected.markdown.Mdast.fromMdast")(
-		(input: unknown) => Effect.fromResult(Mdast.fromMdastResult(input)),
-		SpanSeal.seal,
-	);
+/**
+ * Decode foreign plain mdast into the package's node classes. Defined in
+ * terms of {@link Mdast.decodeResult} — synchronous callers can use
+ * that variant directly.
+ *
+ * @param input - A plain mdast tree, typically a `root`.
+ * @returns An `Effect` that succeeds with the decoded {@link MarkdownNode.Root}, or
+ *   fails with {@link Mdast.MdastDecodeError}.
+ *
+ * @public
+ */
+export const decode = Effect.fn("effected.markdown.Mdast.fromMdast")(
+	(input: unknown) => Effect.fromResult(decodeResult(input)),
+	SpanSeal.seal,
+);
 
-	/**
-	 * The plain-text content of a node, defined as `mdast-util-to-string`
-	 * applied to the node's {@link Mdast.toMdast} projection.
-	 *
-	 * @remarks
-	 * A node carrying a string `value` yields it (an `html` node only when
-	 * `includeHtml`); an `image` or `imageReference` yields its non-empty
-	 * `alt` when `includeImageAlt`; a node with children yields the
-	 * concatenation of its children's text; anything else — a `break`, a
-	 * `thematicBreak`, a `definition` — yields `""`. Both options default to
-	 * `true`. Pure and total.
-	 *
-	 * **Values are read as the projection spells them.** The one value the
-	 * projection changes is a `code` node's: this package keeps the final line
-	 * ending of a code block's content, plain mdast does not, so `toText`
-	 * strips it exactly as {@link Mdast.toMdast} does — `"let x"`, not
-	 * `"let x\n"`, for a fenced block holding one line.
-	 *
-	 * This is the remark-ecosystem derivation, and it deliberately differs
-	 * from the display derivation behind `DocumentHeading.text` and
-	 * `DocumentSection.text`, which render a hard break as a space and drop
-	 * raw HTML. Reach for `toText` when matching what remark tooling computes
-	 * (search indexes); reach for the document accessors for display. For
-	 * heading anchors use `MarkdownDocument.headingSlugs`, which derives from
-	 * the display text so raw HTML stays out of the slug.
-	 *
-	 * The walk recurses once per nesting level. Every tree `Markdown.parse` or
-	 * `Mdast.fromMdast` produces stays within the package's nesting cap, but a
-	 * hand-built tree nested far deeper than that can overflow the call stack.
-	 *
-	 * @param node - The node to flatten.
-	 * @param options - Optional {@link MdastToTextOptions}.
-	 * @returns The node's text content.
-	 */
-	static toText(node: MarkdownNode, options?: MdastToTextOptions): string {
-		return nodeText(node, options?.includeImageAlt ?? true, options?.includeHtml ?? true);
-	}
+/**
+ * The plain-text content of a node, defined as `mdast-util-to-string`
+ * applied to the node's {@link Mdast.toMdast} projection.
+ *
+ * @remarks
+ * A node carrying a string `value` yields it (an `html` node only when
+ * `includeHtml`); an `image` or `imageReference` yields its non-empty
+ * `alt` when `includeImageAlt`; a node with children yields the
+ * concatenation of its children's text; anything else — a `break`, a
+ * `thematicBreak`, a `definition` — yields `""`. Both options default to
+ * `true`. Pure and total.
+ *
+ * **Values are read as the projection spells them.** The one value the
+ * projection changes is a `code` node's: this package keeps the final line
+ * ending of a code block's content, plain mdast does not, so `toText`
+ * strips it exactly as {@link Mdast.toMdast} does — `"let x"`, not
+ * `"let x\n"`, for a fenced block holding one line.
+ *
+ * This is the remark-ecosystem derivation, and it deliberately differs
+ * from the display derivation behind `MarkdownDocument.Heading.text` and
+ * `MarkdownDocument.Section.text`, which render a hard break as a space and drop
+ * raw HTML. Reach for `toText` when matching what remark tooling computes
+ * (search indexes); reach for the document accessors for display. For
+ * heading anchors use `MarkdownDocument.MarkdownDocument.headingSlugs`, which derives from
+ * the display text so raw HTML stays out of the slug.
+ *
+ * The walk recurses once per nesting level. Every tree `Markdown.parse` or
+ * `Mdast.decode` produces stays within the package's nesting cap, but a
+ * hand-built tree nested far deeper than that can overflow the call stack.
+ *
+ * @param node - The node to flatten.
+ * @param options - Optional {@link Mdast.ToTextOptions}.
+ * @returns The node's text content.
+ *
+ * @public
+ */
+export function toText(node: MarkdownNode, options?: ToTextOptions): string {
+	return nodeText(node, options?.includeImageAlt ?? true, options?.includeHtml ?? true);
 }
 
 /** `mdast-util-to-string`'s `one`, over the node classes as `toMdast` projects them. */

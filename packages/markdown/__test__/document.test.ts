@@ -5,11 +5,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
-import { MarkdownParseOptions } from "../src/Markdown.js";
-import { MarkdownDiagnostic } from "../src/MarkdownDiagnostic.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import type { FlowContent } from "../src/MarkdownNode.js";
-import { Blockquote, Definition, LinkReference, Paragraph, Point, Position, Root, Text } from "../src/MarkdownNode.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDiagnostic from "../src/MarkdownDiagnostic.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
 
 const nestingBomb = `${">".repeat(MAX_NESTING_DEPTH + 44)} foo\n`;
 
@@ -29,7 +28,7 @@ describe("MarkdownDocument.parseResult", () => {
 			assert.fail("expected the document to parse");
 			return;
 		}
-		assert.instanceOf(result.success.root, Root);
+		assert.instanceOf(result.success.root, MarkdownNode.Root);
 		assert.deepStrictEqual(
 			result.success.root.children.map((child) => child.type),
 			["heading", "paragraph", "definition", "definition"],
@@ -48,7 +47,7 @@ describe("MarkdownDocument.parseResult", () => {
 		assert.instanceOf(definitions, Map);
 		assert.strictEqual(definitions.size, 2);
 		for (const definition of definitions.values()) {
-			assert.instanceOf(definition, Definition);
+			assert.instanceOf(definition, MarkdownNode.Definition);
 		}
 		// Labels fold case, so `[a]` and `[B]` land under one normalized key each.
 		const urls = [...definitions.values()].map((definition) => definition.url).sort();
@@ -129,7 +128,7 @@ describe("MarkdownDocument.parseResult", () => {
 });
 
 describe("MarkdownDocument.lineIndex", () => {
-	const parsed = (text: string): MarkdownDocument => {
+	const parsed = (text: string): MarkdownDocument.MarkdownDocument => {
 		const result = MarkdownDocument.parseResult(text);
 		assert.isTrue(Result.isSuccess(result));
 		if (!Result.isSuccess(result)) throw new Error("parse failed");
@@ -141,8 +140,8 @@ describe("MarkdownDocument.lineIndex", () => {
 		const doc = parsed(source);
 		const index = doc.lineIndex;
 		assert.strictEqual(index.text, source);
-		const points: Array<Point> = [];
-		const walk = (node: { position?: Position; children?: ReadonlyArray<unknown> }): void => {
+		const points: Array<MarkdownNode.Point> = [];
+		const walk = (node: { position?: MarkdownNode.Position; children?: ReadonlyArray<unknown> }): void => {
 			if (node.position !== undefined) points.push(node.position.start, node.position.end);
 			for (const child of node.children ?? []) walk(child as never);
 		};
@@ -161,9 +160,9 @@ describe("MarkdownDocument.lineIndex", () => {
 	});
 
 	it("builds one for a document constructed with make", () => {
-		const doc = MarkdownDocument.make({
+		const doc = MarkdownDocument.MarkdownDocument.make({
 			source: "x\r\ny",
-			root: Root.make({ type: "root", children: [] }),
+			root: MarkdownNode.Root.make({ type: "root", children: [] }),
 			diagnostics: [],
 			definitions: new Map(),
 		});
@@ -205,7 +204,7 @@ describe("MarkdownDocument.parse", () => {
 	it.effect("defaults the dialect to gfm, matching an explicit gfm parse", () =>
 		Effect.gen(function* () {
 			const implicit = yield* MarkdownDocument.parse(source);
-			const explicit = yield* MarkdownDocument.parse(source, MarkdownParseOptions.make({ dialect: "gfm" }));
+			const explicit = yield* MarkdownDocument.parse(source, Markdown.ParseOptions.make({ dialect: "gfm" }));
 			assert.deepStrictEqual(explicit, implicit);
 		}),
 	);
@@ -213,13 +212,19 @@ describe("MarkdownDocument.parse", () => {
 	it.effect("diverges from an explicit commonmark parse exactly where extension syntax appears", () =>
 		Effect.gen(function* () {
 			// No extension syntax: the dialects agree on the shared source.
-			const gfmDoc = yield* MarkdownDocument.parse(source, MarkdownParseOptions.make({ dialect: "gfm" }));
-			const commonmarkDoc = yield* MarkdownDocument.parse(source, MarkdownParseOptions.make({ dialect: "commonmark" }));
+			const gfmDoc = yield* MarkdownDocument.parse(source, Markdown.ParseOptions.make({ dialect: "gfm" }));
+			const commonmarkDoc = yield* MarkdownDocument.parse(
+				source,
+				Markdown.ParseOptions.make({ dialect: "commonmark" }),
+			);
 			assert.deepStrictEqual(gfmDoc.root, commonmarkDoc.root);
 			// Extension syntax: they must not agree.
 			const struck = "~~struck~~\n";
 			const viaDefault = yield* MarkdownDocument.parse(struck);
-			const viaCommonmark = yield* MarkdownDocument.parse(struck, MarkdownParseOptions.make({ dialect: "commonmark" }));
+			const viaCommonmark = yield* MarkdownDocument.parse(
+				struck,
+				Markdown.ParseOptions.make({ dialect: "commonmark" }),
+			);
 			assert.notDeepEqual(viaDefault.root, viaCommonmark.root);
 		}),
 	);
@@ -232,8 +237,8 @@ describe("MarkdownDocument schema", () => {
 			assert.fail("expected the document to parse");
 			return;
 		}
-		const encoded = Schema.encodeUnknownSync(MarkdownDocument)(result.success);
-		const decoded = Schema.decodeUnknownSync(MarkdownDocument)(encoded);
+		const encoded = Schema.encodeUnknownSync(MarkdownDocument.MarkdownDocument)(result.success);
+		const decoded = Schema.decodeUnknownSync(MarkdownDocument.MarkdownDocument)(encoded);
 		assert.strictEqual(decoded.source, result.success.source);
 		assert.strictEqual(decoded.definitions.size, result.success.definitions.size);
 		assert.deepStrictEqual(
@@ -272,7 +277,7 @@ describe("MarkdownDocument navigation accessors", () => {
 	].join("\n");
 
 	const parseNav = () => {
-		const result = MarkdownDocument.parseResult(navSource, MarkdownParseOptions.make({ frontmatter: true }));
+		const result = MarkdownDocument.parseResult(navSource, Markdown.ParseOptions.make({ frontmatter: true }));
 		if (Result.isFailure(result)) {
 			assert.fail("expected the navigation document to parse");
 			throw new Error("unreachable");
@@ -378,20 +383,23 @@ describe("MarkdownDocument navigation accessors", () => {
 	});
 
 	it("leaves url genuinely absent on an unresolved foreign reference", () => {
-		const point = Point.make({ line: 1, column: 1, offset: 0 });
-		const position = Position.make({ start: point, end: Point.make({ line: 1, column: 7, offset: 6 }) });
-		const reference = LinkReference.make({
+		const point = MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 });
+		const position = MarkdownNode.Position.make({
+			start: point,
+			end: MarkdownNode.Point.make({ line: 1, column: 7, offset: 6 }),
+		});
+		const reference = MarkdownNode.LinkReference.make({
 			type: "linkReference",
 			identifier: "nope",
 			referenceType: "shortcut",
-			children: [Text.make({ type: "text", value: "nope", position })],
+			children: [MarkdownNode.Text.make({ type: "text", value: "nope", position })],
 			position,
 		});
-		const document = MarkdownDocument.make({
+		const document = MarkdownDocument.MarkdownDocument.make({
 			source: "[nope]",
-			root: Root.make({
+			root: MarkdownNode.Root.make({
 				type: "root",
-				children: [Paragraph.make({ type: "paragraph", children: [reference], position })],
+				children: [MarkdownNode.Paragraph.make({ type: "paragraph", children: [reference], position })],
 				position,
 			}),
 			diagnostics: [],
@@ -437,19 +445,19 @@ describe("MarkdownDocument navigation accessors", () => {
 	});
 
 	it("refuses an over-deep foreign tree as a defect, mirroring the guarded walks", () => {
-		const point = Point.make({ line: 1, column: 1, offset: 0 });
-		const position = Position.make({ start: point, end: point });
-		let flow: FlowContent = Paragraph.make({
+		const point = MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 });
+		const position = MarkdownNode.Position.make({ start: point, end: point });
+		let flow: MarkdownNode.FlowContent = MarkdownNode.Paragraph.make({
 			type: "paragraph",
-			children: [Text.make({ type: "text", value: "x", position })],
+			children: [MarkdownNode.Text.make({ type: "text", value: "x", position })],
 			position,
 		});
 		for (let index = 0; index < MAX_NESTING_DEPTH + 44; index += 1) {
-			flow = Blockquote.make({ type: "blockquote", children: [flow], position });
+			flow = MarkdownNode.Blockquote.make({ type: "blockquote", children: [flow], position });
 		}
-		const document = MarkdownDocument.make({
+		const document = MarkdownDocument.MarkdownDocument.make({
 			source: "",
-			root: Root.make({ type: "root", children: [flow], position }),
+			root: MarkdownNode.Root.make({ type: "root", children: [flow], position }),
 			diagnostics: [],
 			definitions: new Map(),
 		});

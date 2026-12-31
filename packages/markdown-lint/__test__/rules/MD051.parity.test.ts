@@ -5,7 +5,7 @@
 // change. A heading's fragment is GitHub's, as markdownlint builds it.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Corpus, Depth } from "@effected/testing";
 import { Option } from "effect";
 import { MD051 } from "../../src/rules/MD051.js";

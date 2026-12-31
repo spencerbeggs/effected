@@ -8,7 +8,7 @@
 // by node identity, like image descriptions: it describes the source, so it is
 // no part of any node's schema, equality or encoded form.
 
-import type { InlineCode, Text } from "../MarkdownNode.js";
+import type { InlineCode, Text } from "./node.js";
 
 /** One run of a node's value. `verbatim` runs map character by character; the others map whole. */
 export interface TextRun {

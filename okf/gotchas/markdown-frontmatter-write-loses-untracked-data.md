@@ -4,15 +4,15 @@ title: Writing frontmatter re-serializes the whole block and can drop untracked 
 description: A frontmatter write looks like a targeted update but actually re-serializes the entire block from the decoded value, silently dropping anything the codec's data model does not carry — such as yaml comments.
 status: stable
 stale_after: 2027-01-13T00:00:00Z
-resource: ../../packages/markdown/src/Frontmatter.ts
+resource: ../../packages/markdown/src/MarkdownFrontmatter.ts
 tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: 5fd20b4f2585ad19
+    body: 95210efe722ffdd1
 ---
 
 # Writing frontmatter re-serializes the whole block and can drop untracked data
@@ -45,7 +45,7 @@ have preserved them.
 
 ## The check
 
-Read `packages/markdown/src/Frontmatter.ts`'s write-seam implementation and
+Read `packages/markdown/src/MarkdownFrontmatter.ts`'s write-seam implementation and
 the ["read and write" section](../interfaces/markdown-frontmatter.md#read-and-write)
 of the frontmatter interface before assuming a frontmatter write is
 surgical. A consumer that needs comment-preserving frontmatter edits must

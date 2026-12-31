@@ -3,7 +3,7 @@
 // blocks, tables, links, paragraph text and definitions — and this module
 // derives each from kit node positions and the raw source instead.
 
-import type { MarkdownNode, Paragraph } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { codeBlockLines } from "../internal/code-blocks.js";
 import { headingNodes } from "../internal/headings.js";
@@ -38,8 +38,8 @@ const withoutLineSuffix = (text: string): string => {
 // directly under `paragraph`).
 const paragraphTextLines = (context: Lint.LintContext): Set<number> => {
 	const lines = new Set<number>();
-	for (const paragraph of context.document.findAll("paragraph") as ReadonlyArray<Paragraph>) {
-		for (const child of paragraph.children as ReadonlyArray<MarkdownNode>) {
+	for (const paragraph of context.document.findAll("paragraph") as ReadonlyArray<MarkdownNode.Paragraph>) {
+		for (const child of paragraph.children as ReadonlyArray<MarkdownNode.MarkdownNode>) {
 			if (child.type !== "text") continue;
 			const text = context.source.slice(child.position.start.offset, child.position.end.offset);
 			const value = (child as { readonly value: string }).value;

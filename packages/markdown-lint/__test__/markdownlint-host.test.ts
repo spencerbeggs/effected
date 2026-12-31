@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Option } from "effect";
 import type { LintDiagnostic } from "../src/LintDiagnostic.js";
 import { LintRule } from "../src/LintRule.js";

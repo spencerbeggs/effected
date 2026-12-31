@@ -4,7 +4,7 @@
 // marker, and the lists the kit reads inside a math block are dropped, as
 // micromark reads those lines as math.
 
-import type { List, MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { inMathBlock, mathFlowBlocks } from "../internal/math-flow.js";
 import { stringSetting } from "../internal/settings.js";
@@ -19,13 +19,16 @@ const differentItemStyle = (style: Style): Style =>
 const validStyles = new Set(["asterisk", "consistent", "dash", "plus", "sublist"]);
 
 // Every list node with how many lists (ordered or unordered) enclose it, in document order.
-const listsWithNesting = (root: MarkdownNode): Array<{ readonly list: List; readonly nesting: number }> => {
-	const found: Array<{ readonly list: List; readonly nesting: number }> = [];
-	const visit = (node: MarkdownNode, nesting: number): void => {
+const listsWithNesting = (
+	root: MarkdownNode.MarkdownNode,
+): Array<{ readonly list: MarkdownNode.List; readonly nesting: number }> => {
+	const found: Array<{ readonly list: MarkdownNode.List; readonly nesting: number }> = [];
+	const visit = (node: MarkdownNode.MarkdownNode, nesting: number): void => {
 		const isList = node.type === "list";
-		if (isList) found.push({ list: node as List, nesting });
+		if (isList) found.push({ list: node as MarkdownNode.List, nesting });
 		if ("children" in node) {
-			for (const child of node.children as ReadonlyArray<MarkdownNode>) visit(child, isList ? nesting + 1 : nesting);
+			for (const child of node.children as ReadonlyArray<MarkdownNode.MarkdownNode>)
+				visit(child, isList ? nesting + 1 : nesting);
 		}
 	};
 	visit(root, 0);
@@ -54,7 +57,7 @@ export const MD004: Lint.LintRule = LintRule.make({
 		let expectedStyle: string = validStyles.has(style) ? style : "dash";
 		const nestingStyles: Array<Style> = [];
 		const math = mathFlowBlocks(context);
-		for (const { list, nesting } of listsWithNesting(context.root as MarkdownNode)) {
+		for (const { list, nesting } of listsWithNesting(context.root as MarkdownNode.MarkdownNode)) {
 			// Strict: a list or fence starting on a math opener line holds the opener (see `inMathBlock`).
 			if (list.ordered === true || inMathBlock(math, list.position.start.line)) continue;
 			for (const item of list.children) {

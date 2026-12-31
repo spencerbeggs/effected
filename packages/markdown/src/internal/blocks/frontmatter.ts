@@ -30,7 +30,7 @@
 //   behavior too, and it is not a diagnostic — an opening fence with no
 //   close IS a thematic break followed by content.
 
-import type { FrontmatterFormat } from "../../MarkdownNode.js";
+import type { FrontmatterFormat } from "../node.js";
 import type { SourceLine } from "../preprocess.js";
 
 /** What the fence's opening line commits the scan to. */

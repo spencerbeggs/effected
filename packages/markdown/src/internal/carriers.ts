@@ -1,6 +1,6 @@
 // The engine's raw carrier vocabulary. The internal parser throws these; ONLY
-// the public modules (src/MarkdownDiagnostic.ts, src/Markdown.ts,
-// src/MarkdownDocument.ts) catch them and materialize a MarkdownDiagnostic or
+// the parse pass (parsePass.ts) and the public modules over the engine
+// (src/Markdown.ts, src/MarkdownStringify.ts, src/Mdast.ts) catch them and materialize a MarkdownDiagnostic or
 // a tagged error. This module imports nothing public — the dependency edge
 // runs public modules -> engine only (toml src/internal/diagnostics.ts and
 // src/internal/limits.ts precedent, collapsed into one file).

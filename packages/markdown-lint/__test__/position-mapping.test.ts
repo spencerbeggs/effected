@@ -4,13 +4,15 @@
 // pins it through a parsed tree, not a hand-picked offset, where it can.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownDocument, MarkdownEdit, MarkdownParseOptions } from "@effected/markdown";
+import * as Markdown from "@effected/markdown/Markdown";
+import * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Option, Result } from "effect";
 import { LintFixInfo } from "../src/LintDiagnostic.js";
 import { PositionMapping } from "../src/PositionMapping.js";
 
 const document = (source: string) => {
-	const result = MarkdownDocument.parseResult(source, MarkdownParseOptions.make({ frontmatter: true }));
+	const result = MarkdownDocument.parseResult(source, Markdown.ParseOptions.make({ frontmatter: true }));
 	assert.isTrue(Result.isSuccess(result));
 	return Result.getOrThrow(result);
 };
@@ -184,7 +186,7 @@ describe("PositionMapping", () => {
 	});
 
 	it("copies a plain edit literal into a MarkdownEdit and passes an instance through", () => {
-		const edit = MarkdownEdit.make({ offset: 1, length: 2, content: "x" });
+		const edit = MarkdownEdit.MarkdownEdit.make({ offset: 1, length: 2, content: "x" });
 		assert.strictEqual(PositionMapping.edit(edit), edit);
 		assert.deepStrictEqual(PositionMapping.edit({ offset: 1, length: 2, content: "x" }), edit);
 	});

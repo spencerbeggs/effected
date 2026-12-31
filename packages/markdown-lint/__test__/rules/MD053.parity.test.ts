@@ -7,7 +7,7 @@
 // line, and a definition on one line is deleted by the fix.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Corpus, Depth } from "@effected/testing";
 import { Option } from "effect";
 import { MD012 } from "../../src/rules/MD012.js";

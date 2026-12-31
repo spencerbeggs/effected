@@ -17,10 +17,10 @@
 //    `markerOffset + padding`; the offset form of that is the item's start
 //    plus its padding, which is what the fallback below uses.
 
-import type { BulletChar, ListDelimiter } from "../../MarkdownNode.js";
-import { List, ListItem } from "../../MarkdownNode.js";
 import type { BlockConstruct, BlockNode, BlockScanner, BlockStart, ListData } from "../blockTypes.js";
 import { flowChildren, listItemChildren } from "../blockTypes.js";
+import type { BulletChar, ListDelimiter } from "../node.js";
+import { List, ListItem } from "../node.js";
 import { isSpaceOrTab, peekCode } from "../preprocess.js";
 
 const reBulletListMarker = /^[*+-]/;

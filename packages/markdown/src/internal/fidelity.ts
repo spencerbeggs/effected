@@ -4,10 +4,10 @@
 // `Text.escapeStyle` is deliberately absent — it is an emitter instruction,
 // not a source spelling, and the Mdast boundary keeps it too.
 
-import type { MarkdownNode, MarkdownNodeType } from "../MarkdownNode.js";
+import type { MarkdownNode, Type } from "./node.js";
 
 /** Node type to the fidelity keys that node may carry. */
-export const FIDELITY_FIELDS: { readonly [T in MarkdownNodeType]?: ReadonlyArray<string> } = {
+export const FIDELITY_FIELDS: { readonly [T in Type]?: ReadonlyArray<string> } = {
 	heading: ["headingStyle"],
 	emphasis: ["markerChar"],
 	strong: ["markerChar"],

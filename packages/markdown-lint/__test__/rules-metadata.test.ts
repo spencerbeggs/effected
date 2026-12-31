@@ -170,7 +170,7 @@ describe("the package root stays pure", () => {
 
 	it("walks the real graph: the root reaches the host and names @effected/markdown", () => {
 		assert.include([...root.modules], join(srcDir, "internal", "host.ts"));
-		assert.include([...root.bare], "@effected/markdown");
+		assert.include([...root.bare], "@effected/markdown/MarkdownDocument");
 	});
 });
 

@@ -1,4 +1,4 @@
-// What a word is, for the sentence rules and for `ProseParagraph.words`. Fixed
+// What a word is, for the sentence rules and for `MarkdownProse.Paragraph.words`. Fixed
 // patterns rather than `Intl.Segmenter`: the platform's rules split
 // `well-known` and `npm/cli`, and they change with its ICU version.
 

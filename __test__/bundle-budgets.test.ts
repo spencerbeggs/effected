@@ -47,7 +47,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the forty-six one-member consumers, each with a number per bundler", () => {
+	it("cover the fifty-one one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -61,6 +61,9 @@ describe("the budgets", () => {
 				"@effected/toml/Toml parse",
 				"@effected/yaml Yaml.parse",
 				"@effected/yaml/Yaml parse",
+				"@effected/markdown Markdown.parse",
+				"@effected/markdown/Markdown parse",
+				"@effected/markdown/MarkdownStringify stringify",
 				"@effected/glob GlobPattern.compile",
 				"@effected/glob/GlobPattern compile",
 				"@effected/manifest BundleManifest.decode",
@@ -72,6 +75,8 @@ describe("the budgets", () => {
 				"@effected/telemetry/SpawnMetrics observeSpawn",
 				"@effected/source LineDiff.unified",
 				"@effected/source/LineDiff unified",
+				"@effected/source SourceEdit.applyAll",
+				"@effected/source/SourceEdit applyAll",
 				"@effected/memfs MemoryFileSystem.layer",
 				"@effected/memfs/MemoryFileSystem layer",
 				"@effected/http ResponseBody.readLimited",
@@ -216,6 +221,9 @@ describe("a budget the gate must judge", () => {
 			"@effected/toml/Toml": "StringifyOptions",
 			"@effected/yaml": "YamlEdit.applyAll",
 			"@effected/yaml/Yaml": "StringifyOptions",
+			"@effected/markdown": "MarkdownEdit.applyAll",
+			"@effected/markdown/Markdown": "ParseOptions",
+			"@effected/markdown/MarkdownStringify": "MarkdownStringifyError",
 			"@effected/glob": "Wildcard.Options",
 			"@effected/glob/GlobPattern": "GlobPatternError",
 			"@effected/manifest": "BundleManifest.isKnownRegistryType",
@@ -226,6 +234,7 @@ describe("a budget the gate must judge", () => {
 			"@effected/telemetry/SpawnMetrics": "observeExit",
 			"@effected/source": "EditDistance.suggest",
 			"@effected/source/LineDiff": "compute",
+			"@effected/source/SourceEdit": "isInside",
 			"@effected/memfs": "MemoryFileSystem.file",
 			"@effected/memfs/MemoryFileSystem": "file",
 			"@effected/http": "HttpTracing.withoutPropagation",

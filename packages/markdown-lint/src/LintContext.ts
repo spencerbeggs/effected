@@ -3,7 +3,9 @@
 // rule reports through. Type-only — both hosts build contexts the same way,
 // so a rule cannot tell which host is running it.
 
-import type { Frontmatter, MarkdownDocument, MarkdownNode, MarkdownRangeLike, Root } from "@effected/markdown";
+import type * as MarkdownDocument from "@effected/markdown/MarkdownDocument";
+import type * as MarkdownFormat from "@effected/markdown/MarkdownFormat";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Option from "effect/Option";
 import type { LintDiagnostic } from "./LintDiagnostic.js";
 import type { LintEditLike, PositionMapping } from "./PositionMapping.js";
@@ -25,7 +27,7 @@ import type { LintEditLike, PositionMapping } from "./PositionMapping.js";
  */
 export interface LintFrontmatter {
 	/** The kit capture node — its `format`, raw `value` and `position` — when the kit captured the block. */
-	readonly node: Option.Option<Frontmatter>;
+	readonly node: Option.Option<MarkdownNode.Frontmatter>;
 	/**
 	 * How many lines the block occupies, fences and swallowed blank lines
 	 * included: markdownlint's `frontMatterLines.length`. The content starts
@@ -48,7 +50,7 @@ export interface LintReport {
 	 * Where the finding is: a node from the context's tree, or an offset span.
 	 * Its start offset gives the diagnostic's `lineNumber` and `column`.
 	 */
-	readonly at: MarkdownNode | MarkdownRangeLike;
+	readonly at: MarkdownNode.MarkdownNode | MarkdownFormat.RangeLike;
 	/** What is wrong, for a reader; becomes markdownlint's `detail`. */
 	readonly detail?: string;
 	/** The offending text; becomes markdownlint's `context`. */
@@ -60,7 +62,7 @@ export interface LintReport {
 	 * {@link PositionMapping.range}); a named span with no part on that line
 	 * reports no range. Absent or `false` reports no range.
 	 */
-	readonly range?: boolean | MarkdownRangeLike;
+	readonly range?: boolean | MarkdownFormat.RangeLike;
 	/** A fix, as a kit offset edit over the context's `source`. */
 	readonly fix?: LintEditLike;
 	/**
@@ -108,9 +110,9 @@ export interface LintContext {
 	/** The name of the linted text: a file path, or the host's label for it. */
 	readonly name: string;
 	/** The parsed document: tree, diagnostics, definitions, line index. */
-	readonly document: MarkdownDocument;
+	readonly document: MarkdownDocument.MarkdownDocument;
 	/** The document's tree — `document.root`. */
-	readonly root: Root;
+	readonly root: MarkdownNode.Root;
 	/** The linted text, as markdownlint hands it to rules. */
 	readonly source: string;
 	/** Every line of `source` without its terminator, first to last. */

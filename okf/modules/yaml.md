@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T14:09:15Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: a2c40e47814b6231
+    body: cb2d2ad67f04340e
 ---
 
 # @effected/yaml
@@ -80,7 +80,7 @@ A byte order mark (U+FEFF) is framing only where a document may start (YAML
 1.2 §5.2): at the head of the text, and in front of a later document, to which
 it then belongs. Anywhere else it is content and is kept. Every parse steps
 over a framing mark with no option, unlike `@effected/markdown`,
-whose `MarkdownParseOptions.bom` defaults to `"keep"`. Positions still count
+whose `Markdown.ParseOptions.bom` defaults to `"keep"`. Positions still count
 it: node offsets and diagnostic offsets are relative to the text as passed,
 and a line-0 diagnostic's `character` is one higher than its markless twin's.
 The lexer gives the mark no column, so indentation on line 0 is unaffected.
@@ -332,8 +332,8 @@ multi-document parse builds an independent anchor map per document. And
 transformation to produce the class's *encoded* struct rather than instances.
 
 `YamlEdit.applyAll` leaves every byte outside of the edits as it is, comments
-and whitespace included, the library's real differentiator, and rejects overlapping edits as a defect. It is a programmer-error guard on
-hand-constructed arrays; `YamlFormat` never emits overlapping edits. All
+and whitespace included, the library's real differentiator, and rejects overlapping edits, and edits outside the text, as a defect. It is a programmer-error guard on
+hand-constructed arrays; `YamlFormat` emits neither. A lint rule's fix outside the text never reaches it (see [the lint](../interfaces/yaml-lint.md)). All
 four format siblings across the kit share this posture.
 
 ## Schema transformation strategy

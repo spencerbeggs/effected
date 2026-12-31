@@ -19,9 +19,9 @@
 // called from a paragraph's finalize and from the setext start before it
 // decides whether any paragraph content is left to promote.
 
-import { Definition } from "../../MarkdownNode.js";
 import type { BlockConstruct, BlockNode } from "../blockTypes.js";
 import { makeBlockNode } from "../blockTypes.js";
+import { Definition } from "../node.js";
 import { parseReference } from "../references.js";
 import { sliceWithSegments } from "../segments.js";
 

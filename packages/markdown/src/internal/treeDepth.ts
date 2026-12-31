@@ -5,9 +5,9 @@
 // same `GuardExceeded` carrier at the same `MAX_NESTING_DEPTH` the
 // stringifier uses.
 
-import type { MarkdownNode } from "../MarkdownNode.js";
 import { GuardExceeded } from "./carriers.js";
 import { MAX_NESTING_DEPTH } from "./limits.js";
+import type { MarkdownNode } from "./node.js";
 
 /**
  * Throws {@link GuardExceeded} when `node` nests deeper than `MAX_NESTING_DEPTH`;

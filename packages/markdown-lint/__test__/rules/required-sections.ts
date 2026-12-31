@@ -2,7 +2,8 @@
 // and its markdownlint twin; MIT, Copyright (c) 2026 Savvy Web Systems) as ONE
 // definition over kit trees. An example rule, not public API.
 
-import { MarkdownVisitor, Mdast } from "@effected/markdown";
+import * as MarkdownVisitor from "@effected/markdown/MarkdownVisitor";
+import * as Mdast from "@effected/markdown/Mdast";
 import { LintRule } from "../../src/LintRule.js";
 import { CATEGORY_HEADINGS, RULE_DOCS, isValidHeading } from "./docs.js";
 

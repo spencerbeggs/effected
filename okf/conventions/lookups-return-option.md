@@ -26,13 +26,13 @@ sources:
   - id: ui-key
     resource: ../../packages/cli-kit/src/ui/UiKey.ts
   - id: frontmatter-resolver
-    resource: ../../packages/markdown/src/FrontmatterResolver.ts
+    resource: ../../packages/markdown/src/SchemaResolver.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T16:46:57Z
+  at: 2026-12-31T04:46:43Z
 x-okfit-integrity:
   generated:
-    body: be974daf1c6ac506
+    body: 9b32b40f9ee7d70e
 ---
 
 # A public lookup that can miss returns Option, never T | undefined
@@ -51,10 +51,10 @@ review can cite a rule instead of a precedent. It also brings
 `MarkdownDocument`'s `frontmatter`, `firstSection`, `sectionByHeading` and
 `find`, and `HostedSchema.resolvedCurrent`,[^hosted-schema] onto `Option`.
 
-A `Result`-returning lookup is still a lookup. `SchemaResolver.declarationOf`
+A `Result`-returning lookup is still a lookup. `SchemaResolver.declarationOfResult`
 extracts a `$schema` declaration from decoded frontmatter and can miss, so
-its success channel is `Option<SchemaDeclaration>`, giving
-`Result<Option<SchemaDeclaration>, …>`.[^frontmatter-resolver] An overload
+its success channel is `Option<SchemaResolver.Declaration>`, giving
+`Result<Option<SchemaResolver.Declaration>, …>`.[^frontmatter-resolver] An overload
 narrows the shape when the caller rules the miss out: under
 `requireDeclaration: true` the miss is a typed failure, so the success is the
 bare declaration and no `Option` is wrapped around a value the type knows is
@@ -155,11 +155,11 @@ there an omitted ceiling would have meant an unbounded walk, while
     absent path.
 [^import-graph]: `packages/workspaces/src/ImportGraph.ts` —
     `followPackage` returns `undefined` to decline following a specifier.
-[^frontmatter-resolver]: `packages/markdown/src/FrontmatterResolver.ts` —
-    `SchemaResolver.declarationOf` returns
-    `Result.Result<Option.Option<SchemaDeclaration>, …>`; `Option.none()`
+[^frontmatter-resolver]: `packages/markdown/src/SchemaResolver.ts` —
+    `SchemaResolver.declarationOfResult` returns
+    `Result.Result<Option.Option<SchemaResolver.Declaration>, …>`; `Option.none()`
     for data with no `$schema` key. The `requireDeclaration: true` overload
-    returns `Result.Result<SchemaDeclaration, …>` with the miss as a typed
+    returns `Result.Result<SchemaResolver.Declaration, …>` with the miss as a typed
     failure.
 [^ui-key]: `packages/cli-kit/src/ui/UiKey.ts` — `fromInk` maps an Ink key
     event to a `UiKey`, or `undefined` when the event has no binding.

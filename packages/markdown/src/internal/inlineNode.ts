@@ -15,7 +15,7 @@
 //
 // Leaf module: imports only node-shape types.
 
-import type { BreakStyle, EmphasisChar, ReferenceType } from "../MarkdownNode.js";
+import type { BreakStyle, EmphasisChar, ReferenceType } from "./node.js";
 
 /** The node kinds the inline pass builds. */
 export type InlineNodeType =

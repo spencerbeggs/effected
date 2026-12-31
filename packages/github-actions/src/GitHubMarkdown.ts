@@ -1,18 +1,5 @@
-import {
-	Code,
-	Html,
-	InlineCode,
-	Link,
-	List,
-	ListItem,
-	Markdown,
-	Paragraph,
-	Root,
-	Table,
-	TableCell,
-	TableRow,
-	Text,
-} from "@effected/markdown";
+import * as MarkdownNode from "@effected/markdown/MarkdownNode";
+import * as MarkdownStringify from "@effected/markdown/MarkdownStringify";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
@@ -146,13 +133,13 @@ interface ColumnRuntime {
  * exactly how a pre-rendered markdown fragment must travel: GFM structure
  * around it is escaped, the fragment itself is not.
  */
-const passthrough = (value: string): Html => Html.make({ value });
+const passthrough = (value: string): MarkdownNode.Html => MarkdownNode.Html.make({ value });
 
 /**
  * Serialize a tree the writer built itself.
  *
  * @remarks
- * `Markdown.stringifyResult` is total over every tree this module can
+ * `MarkdownStringify.stringifyResult` is total over every tree this module can
  * construct — its only failure is the hardening nesting-depth guard (cap
  * 256) — so the impossible arm is a defect, **not** a silent fallback to
  * unescaped string joining.
@@ -172,9 +159,11 @@ const passthrough = (value: string): Html => Html.make({ value });
  * that re-parses a fragment into one, makes depth input-dependent and this
  * whole argument — and the no-wrapping guidance on the class — collapses.
  */
-const render = (root: Root): string => Result.getOrThrow(Markdown.stringifyResult(root)).trimEnd();
+const render = (root: MarkdownNode.Root): string =>
+	Result.getOrThrow(MarkdownStringify.stringifyResult(root)).trimEnd();
 
-const block = (node: Root["children"][number]): string => render(Root.make({ children: [node] }));
+const block = (node: MarkdownNode.Root["children"][number]): string =>
+	render(MarkdownNode.Root.make({ children: [node] }));
 
 /** Each character as a numeric character reference, which Markdown decodes back to the character and reads as text. */
 const references = (chars: string): string => Array.from(chars, (char) => `&#${char.codePointAt(0)};`).join("");
@@ -193,7 +182,8 @@ const textLine = (line: string): string => {
 	const core = line.trim();
 	const lead = line.slice(0, start);
 	const trail = line.slice(start + core.length);
-	const escaped = core === "" ? "" : block(Paragraph.make({ children: [Text.make({ value: core })] }));
+	const escaped =
+		core === "" ? "" : block(MarkdownNode.Paragraph.make({ children: [MarkdownNode.Text.make({ value: core })] }));
 	let hashes = escaped.length;
 	while (hashes > 0 && escaped[hashes - 1] === "#") hashes -= 1;
 	const before = escaped[hashes - 1];
@@ -267,13 +257,13 @@ export class GitHubMarkdown {
 		// through a multi-line `format` result or a multi-line value. GitHub
 		// renders `<br>` inside a cell, so line structure survives inline.
 		const inline = (value: string): string => value.replace(/\r?\n/g, "<br>");
-		const cells = (values: ReadonlyArray<string>): TableRow =>
-			TableRow.make({
+		const cells = (values: ReadonlyArray<string>): MarkdownNode.TableRow =>
+			MarkdownNode.TableRow.make({
 				children: Array.from({ length: headers.length }, (_, index) =>
-					TableCell.make({ children: [passthrough(inline(values[index] ?? ""))] }),
+					MarkdownNode.TableCell.make({ children: [passthrough(inline(values[index] ?? ""))] }),
 				),
 			});
-		return block(Table.make({ children: [cells(headers), ...rows.map(cells)] }));
+		return block(MarkdownNode.Table.make({ children: [cells(headers), ...rows.map(cells)] }));
 	}
 
 	/**
@@ -417,7 +407,9 @@ export class GitHubMarkdown {
 
 	/** A link. URLs the destination cannot carry raw are angle-bracketed. */
 	static link(text: string, url: string): string {
-		return block(Paragraph.make({ children: [Link.make({ url, children: [passthrough(text)] })] }));
+		return block(
+			MarkdownNode.Paragraph.make({ children: [MarkdownNode.Link.make({ url, children: [passthrough(text)] })] }),
+		);
 	}
 
 	/**
@@ -435,7 +427,11 @@ export class GitHubMarkdown {
 	 * escape and keeps the result to one line.
 	 */
 	static code(text: string): string {
-		return block(Paragraph.make({ children: [InlineCode.make({ value: text.replace(/\r\n|\r|\n/g, " ") })] }));
+		return block(
+			MarkdownNode.Paragraph.make({
+				children: [MarkdownNode.InlineCode.make({ value: text.replace(/\r\n|\r|\n/g, " ") })],
+			}),
+		);
 	}
 
 	/** A fenced code block. Content containing a fence lengthens the fence. */
@@ -444,7 +440,7 @@ export class GitHubMarkdown {
 		// the serializer falls back to an indented code block, which GitHub
 		// renders but which cannot be copy-pasted around other markdown safely.
 		return block(
-			Code.make({
+			MarkdownNode.Code.make({
 				value: content,
 				fenceChar: "`",
 				...(language === undefined || language === "" ? {} : { lang: language }),
@@ -462,10 +458,10 @@ export class GitHubMarkdown {
 	static list(items: ReadonlyArray<string>, options?: GitHubListOptions): string {
 		const ordered = options?.ordered ?? false;
 		return block(
-			List.make({
+			MarkdownNode.List.make({
 				ordered,
 				...(ordered ? { start: 1 } : {}),
-				children: items.map((item) => ListItem.make({ children: [passthrough(item)] })),
+				children: items.map((item) => MarkdownNode.ListItem.make({ children: [passthrough(item)] })),
 			}),
 		);
 	}

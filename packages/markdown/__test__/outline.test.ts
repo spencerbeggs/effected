@@ -1,22 +1,18 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Equal, Result } from "effect";
-import type { OutlineInsertion, OutlineInsertionReason, OutlineSection } from "../src/index.js";
-import {
-	MarkdownDocument,
-	MarkdownEdit,
-	MarkdownOutline,
-	MarkdownParseOptions,
-	OutlineInsertionError,
-} from "../src/index.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownEdit from "../src/MarkdownEdit.js";
+import * as MarkdownOutline from "../src/MarkdownOutline.js";
 
-const parse = (source: string, options?: MarkdownParseOptions): MarkdownDocument =>
+const parse = (source: string, options?: Markdown.ParseOptions): MarkdownDocument.MarkdownDocument =>
 	Result.getOrThrow(MarkdownDocument.parseResult(source, options));
-const outlineOf = (source: string, options?: MarkdownParseOptions): MarkdownOutline =>
-	MarkdownOutline.of(parse(source, options));
+const outlineOf = (source: string, options?: Markdown.ParseOptions): MarkdownOutline.MarkdownOutline =>
+	MarkdownOutline.fromDocument(parse(source, options));
 
 /** The tree as nested `[slug, children]` pairs. */
 type Tree = ReadonlyArray<readonly [string, Tree]>;
-const tree = (sections: ReadonlyArray<OutlineSection>): Tree =>
+const tree = (sections: ReadonlyArray<MarkdownOutline.Section>): Tree =>
 	sections.map((section) => [section.slug, tree(section.children)]);
 
 const NOTHING = {
@@ -28,10 +24,10 @@ const NOTHING = {
 	empty: false,
 };
 
-const insert = (source: string, insertion: OutlineInsertion, options?: MarkdownParseOptions): string =>
-	MarkdownEdit.applyAll(source, [Result.getOrThrow(outlineOf(source, options).insertSection(insertion))]);
+const insert = (source: string, insertion: MarkdownOutline.Insertion, options?: Markdown.ParseOptions): string =>
+	MarkdownEdit.applyAll(source, [Result.getOrThrow(outlineOf(source, options).insertSectionResult(insertion))]);
 
-describe("MarkdownOutline.of", () => {
+describe("MarkdownOutline.fromDocument", () => {
 	it("nests each heading under the nearest shallower one, across skipped depths", () => {
 		assert.deepStrictEqual(tree(outlineOf("### c\n\n# a\n\n### a3\n\n## a2\n\n### a23\n\n# b\n").sections), [
 			["c", []],
@@ -48,7 +44,7 @@ describe("MarkdownOutline.of", () => {
 
 	it("reads setext headings, and gives repeated headings the slugs headingSlugs gives them", () => {
 		const document = parse("Dup\n===\n\n> # Dup\n\nDup\n---\n\n# Dup\n");
-		const outline = MarkdownOutline.of(document);
+		const outline = MarkdownOutline.fromDocument(document);
 		assert.deepStrictEqual(document.headingSlugs, ["dup", "dup-1", "dup-2", "dup-3"]);
 		assert.deepStrictEqual(tree(outline.sections), [
 			["dup", [["dup-2", []]]],
@@ -56,10 +52,10 @@ describe("MarkdownOutline.of", () => {
 		]);
 	});
 
-	it("carries the ranges DocumentSection does, and the section's own content apart", () => {
+	it("carries the ranges MarkdownDocument.Section does, and the section's own content apart", () => {
 		const source = "intro\n\n# A\n\nown\n\n## B\n\nsub\n";
 		const document = parse(source);
-		const { sections, preamble } = MarkdownOutline.of(document);
+		const { sections, preamble } = MarkdownOutline.fromDocument(document);
 		const [a] = sections;
 		const [b] = a?.children ?? [];
 		assert.deepStrictEqual(
@@ -112,7 +108,7 @@ describe("MarkdownOutline.of", () => {
 
 	it("reads the preamble after the frontmatter, and a byte order mark the parse skipped", () => {
 		const source = "\uFEFF---\na: 1\n---\n1. x\n";
-		const { preamble, sections } = outlineOf(source, MarkdownParseOptions.make({ frontmatter: true, bom: "skip" }));
+		const { preamble, sections } = outlineOf(source, Markdown.ParseOptions.make({ frontmatter: true, bom: "skip" }));
 		assert.deepStrictEqual(sections, []);
 		assert.deepStrictEqual(preamble.content, { ...NOTHING, orderedList: true });
 		assert.include(source.slice(preamble.contentRange.offset), "1. x");
@@ -147,10 +143,10 @@ describe("MarkdownOutline.shape", () => {
 	});
 });
 
-describe("MarkdownOutline.insertSection", () => {
+describe("MarkdownOutline.insertSectionResult", () => {
 	const doc = "# T\n\n## A\n\na\n\n### A1\n\n## B\n\nb\n";
 
-	it.each<[string, OutlineInsertion, Tree]>([
+	it.each<[string, MarkdownOutline.Insertion, Tree]>([
 		[
 			"after a section and its subsections",
 			{ heading: "N", depth: 2, at: { after: "a" } },
@@ -258,7 +254,7 @@ describe("MarkdownOutline.insertSection", () => {
 		assert.deepStrictEqual(tree(outlineOf(insert(doc, insertion)).sections), expected);
 	});
 
-	it.each<[string, string, OutlineInsertion, OutlineInsertionReason]>([
+	it.each<[string, string, MarkdownOutline.Insertion, MarkdownOutline.InsertionReason]>([
 		["an unknown slug", "# a\n", { heading: "N", depth: 3, at: { after: "x" } }, "section-not-found"],
 		[
 			"orphans it would adopt",
@@ -285,8 +281,8 @@ describe("MarkdownOutline.insertSection", () => {
 			"unclosed-html-block",
 		],
 	])("gives the reason for %s", (_, source, insertion, reason) => {
-		const error = Result.getOrThrow(Result.flip(outlineOf(source).insertSection(insertion)));
-		assert.instanceOf(error, OutlineInsertionError);
+		const error = Result.getOrThrow(Result.flip(outlineOf(source).insertSectionResult(insertion)));
+		assert.instanceOf(error, MarkdownOutline.OutlineInsertionError);
 		const { at } = insertion;
 		assert.strictEqual(error.reason, reason);
 		assert.strictEqual(error.heading, "N");
@@ -317,7 +313,7 @@ describe("MarkdownOutline.insertSection", () => {
 	});
 
 	it("keeps the byte order mark first and goes after the frontmatter", () => {
-		const options = MarkdownParseOptions.make({ frontmatter: true, bom: "skip" });
+		const options = Markdown.ParseOptions.make({ frontmatter: true, bom: "skip" });
 		assert.strictEqual(
 			insert("\uFEFF## B\n", { heading: "N", depth: 2, at: { before: "b" } }, options),
 			"\uFEFF## N\n\n## B\n",
@@ -331,7 +327,117 @@ describe("MarkdownOutline.insertSection", () => {
 
 	it("has a place before an unclosed HTML block", () => {
 		const outline = outlineOf("# A\n\n<!-- unfinished\n");
-		assert.isTrue(Result.isSuccess(outline.insertSection({ heading: "N", depth: 1, at: { before: "a" } })));
+		assert.isTrue(Result.isSuccess(outline.insertSectionResult({ heading: "N", depth: 1, at: { before: "a" } })));
+	});
+
+	describe("before a setext heading that continues a definition's paragraph", () => {
+		// Under a definition the heading's first line can only be text, whatever it looks like. After the blank line that
+		// ends the new section it could open a block of its own.
+		const headingsOf = (source: string): ReadonlyArray<string> => parse(source).headings.map(({ text }) => text);
+
+		it.each([
+			["a tab", "[foo]: /u\n", "\t", "B\n===\n"],
+			["four spaces", "[foo]: /u\n", "    ", "B\n===\n"],
+			["two definitions", "[foo]: /u\n[bar]: /v\n", "\t", "B\n===\n"],
+			["a definition over three lines", "[foo]:\n/u\n'title'\n", "\t", "B\n===\n"],
+			["a title over two lines", "[foo]: /u 'one\ntwo'\n", "\t", "B\n===\n"],
+			["a heading over two lines", "[foo]: /u\n", "\t", "B\n\tC\n===\n"],
+		])("goes behind the indentation: %s", (_name, definitions, indent, heading) => {
+			const source = `# A\n\n${definitions}${indent}${heading}`;
+			const old = headingsOf(source);
+			assert.lengthOf(old, 2, "the control: the block is a heading to begin with");
+			const edited = insert(source, { heading: "New", depth: 1, at: { after: "a" } });
+			assert.deepStrictEqual(headingsOf(edited), [old[0], "New", old[1]]);
+			assert.strictEqual(edited, `# A\n\n${definitions}${indent}\n# New\n\n${heading}`);
+		});
+
+		it("the document the property test found", () => {
+			const source = '[foo]\r\r[foo]: /bar\\* "ti\\*tle"\r\tfoo\tbaz\t\tbim\r===';
+			const [old] = headingsOf(source);
+			const edited = insert(source, { heading: "New", depth: 1, at: { before: "foobazbim" } });
+			assert.deepStrictEqual(headingsOf(edited), ["New", old]);
+			assert.strictEqual(edited, '[foo]\r\r[foo]: /bar\\* "ti\\*tle"\r\t\r# New\r\rfoo\tbaz\t\tbim\r===');
+		});
+
+		it.each([
+			["an open tag alone on its line", "<a>\nB\n===\n"],
+			["a closing tag alone on its line", "</a>\nB\n===\n"],
+			["a list marker that does not start at 1", "2. B\n===\n"],
+			["an indented list marker", "\t2. B\n===\n"],
+			["an empty bullet", "*\n===\n"],
+			["an empty numbered item", "1.\n===\n"],
+			["list markers nested past the parser's cap", `${"2. ".repeat(300)}B\n===\n`],
+		])("has no place: %s", (_name, heading) => {
+			const source = `# A\n\n[foo]: /u\n${heading}`;
+			assert.lengthOf(headingsOf(source), 2, "the control: the block is a heading to begin with");
+			const outline = outlineOf(source);
+			const error = Result.getOrThrow(
+				Result.flip(outline.insertSectionResult({ heading: "New", depth: 1, at: { after: "a" } })),
+			);
+			assert.strictEqual(error.reason, "continues-definition");
+			assert.strictEqual(
+				error.message,
+				'Cannot insert the section "New": the heading it goes before is one only as a continuation of a link definition\'s paragraph',
+			);
+			assert.isTrue(Result.isSuccess(outline.insertSectionResult({ heading: "New", depth: 1, at: "end" })));
+		});
+
+		it.each([
+			["a footnote-like line", "[foo]: /u\n", "[^1]: B c\n---\n"],
+			["a footnote-like line after a blank one", "[foo]: /u\n\n", "[^1]: B c\n---\n"],
+			["table-like lines after a blank one", "[foo]: /u\n\n", "| a |\n| - |\n===\n"],
+		])("reads the line in the document's own dialect: %s", (_name, definition, heading) => {
+			const source = definition + heading;
+			const commonmark = Markdown.ParseOptions.make({ dialect: "commonmark" });
+			const document = parse(source, commonmark);
+			const slug = document.headingSlugs[0] ?? "";
+			const edited = insert(source, { heading: "New", depth: 2, at: { before: slug } }, commonmark);
+			assert.strictEqual(edited, `[foo]: /u\n\n## New\n\n${heading}`);
+			assert.deepStrictEqual(
+				parse(edited, commonmark).headings.map(({ text }) => text),
+				["New", ...document.headings.map(({ text }) => text)],
+			);
+			// Under GFM the same text holds a footnote definition or a table and no heading, so nothing can go before it.
+			assert.lengthOf(parse(source, Markdown.ParseOptions.make({ dialect: "gfm" })).headings, 0);
+		});
+
+		it("goes behind the indentation of a footnote-like line in commonmark, and has no place there in GFM", () => {
+			const source = "[foo]: /u\n\t[^1]: B c\n---\n";
+			const before = (dialect: Markdown.Dialect) =>
+				outlineOf(source, Markdown.ParseOptions.make({ dialect })).insertSectionResult({
+					heading: "New",
+					depth: 2,
+					at: { before: parse(source, Markdown.ParseOptions.make({ dialect })).headingSlugs[0] ?? "" },
+				});
+			assert.strictEqual(
+				MarkdownEdit.applyAll(source, [Result.getOrThrow(before("commonmark"))]),
+				"[foo]: /u\n\t\n## New\n\n[^1]: B c\n---\n",
+			);
+			assert.strictEqual(Result.getOrThrow(Result.flip(before("gfm"))).reason, "continues-definition");
+		});
+
+		it.each(["commonmark", "gfm"] as const)("a blank line under the definition ends its paragraph: %s", (dialect) => {
+			for (const blank of ["\n", "\t\n", "  \n\n"]) {
+				for (const heading of ["B\n===\n", "   B\n===\n", "# B\n"]) {
+					const source = `[foo]: /u\n${blank}${heading}`;
+					assert.strictEqual(
+						insert(source, { heading: "New", depth: 1, at: { before: "b" } }, Markdown.ParseOptions.make({ dialect })),
+						`[foo]: /u\n${blank}# New\n\n${heading}`,
+					);
+				}
+			}
+		});
+
+		it("goes between the two when the heading's line reads the same on its own", () => {
+			assert.strictEqual(
+				insert("[foo]: /u\nB\n===\n", { heading: "New", depth: 1, at: { before: "b" } }),
+				"[foo]: /u\n\n# New\n\nB\n===\n",
+			);
+			assert.strictEqual(
+				insert("[foo]: /u\n# B\n", { heading: "New", depth: 1, at: { before: "b" } }),
+				"[foo]: /u\n\n# New\n\n# B\n",
+			);
+		});
 	});
 
 	it("inserts the body as written and the heading as plain text", () => {

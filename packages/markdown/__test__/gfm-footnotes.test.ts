@@ -20,26 +20,18 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { parseBlocks } from "../src/internal/blockParser.js";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import { MarkdownFormat } from "../src/MarkdownFormat.js";
-import type {
-	FlowContent,
-	FootnoteDefinition,
-	FootnoteReference,
-	Frontmatter,
-	MdxjsEsm,
-	Paragraph,
-	PhrasingContent,
-	Text,
-} from "../src/MarkdownNode.js";
-import { Point, Position } from "../src/MarkdownNode.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownFormat from "../src/MarkdownFormat.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
 
 type Dialect = "commonmark" | "gfm";
 
 /** Every node in a source's flow tree, in document order, however deeply nested. */
-const flowNodes = (source: string, dialect: Dialect = "gfm"): ReadonlyArray<FlowContent> => {
-	const found: FlowContent[] = [];
-	const walk = (nodes: ReadonlyArray<Frontmatter | MdxjsEsm | FlowContent>): void => {
+const flowNodes = (source: string, dialect: Dialect = "gfm"): ReadonlyArray<MarkdownNode.FlowContent> => {
+	const found: MarkdownNode.FlowContent[] = [];
+	const walk = (
+		nodes: ReadonlyArray<MarkdownNode.Frontmatter | MarkdownNode.MdxjsEsm | MarkdownNode.FlowContent>,
+	): void => {
 		for (const node of nodes) {
 			if (node.type === "frontmatter" || node.type === "mdxjsEsm") {
 				continue;
@@ -59,20 +51,22 @@ const flowNodes = (source: string, dialect: Dialect = "gfm"): ReadonlyArray<Flow
 };
 
 /** Every footnote definition in a source, in document order. */
-const definitionsOf = (source: string, dialect: Dialect = "gfm"): ReadonlyArray<FootnoteDefinition> =>
-	flowNodes(source, dialect).filter((node): node is FootnoteDefinition => node.type === "footnoteDefinition");
+const definitionsOf = (source: string, dialect: Dialect = "gfm"): ReadonlyArray<MarkdownNode.FootnoteDefinition> =>
+	flowNodes(source, dialect).filter(
+		(node): node is MarkdownNode.FootnoteDefinition => node.type === "footnoteDefinition",
+	);
 
 /** The first footnote definition a source produces; fails the test if it produced none. */
-const firstDefinition = (source: string, dialect: Dialect = "gfm"): FootnoteDefinition => {
+const firstDefinition = (source: string, dialect: Dialect = "gfm"): MarkdownNode.FootnoteDefinition => {
 	const definition = definitionsOf(source, dialect)[0];
 	assert.isDefined(definition, "expected the source to parse a footnote definition");
 	return definition;
 };
 
 /** Every phrasing node in a source, in document order, however deeply nested. */
-const phrasingNodes = (source: string, dialect: Dialect = "gfm"): ReadonlyArray<PhrasingContent> => {
-	const found: PhrasingContent[] = [];
-	const walk = (nodes: ReadonlyArray<PhrasingContent>): void => {
+const phrasingNodes = (source: string, dialect: Dialect = "gfm"): ReadonlyArray<MarkdownNode.PhrasingContent> => {
+	const found: MarkdownNode.PhrasingContent[] = [];
+	const walk = (nodes: ReadonlyArray<MarkdownNode.PhrasingContent>): void => {
 		for (const node of nodes) {
 			found.push(node);
 			if (
@@ -95,11 +89,13 @@ const phrasingNodes = (source: string, dialect: Dialect = "gfm"): ReadonlyArray<
 };
 
 /** Every footnote reference in a source, in document order. */
-const referencesOf = (source: string, dialect: Dialect = "gfm"): ReadonlyArray<FootnoteReference> =>
-	phrasingNodes(source, dialect).filter((node): node is FootnoteReference => node.type === "footnoteReference");
+const referencesOf = (source: string, dialect: Dialect = "gfm"): ReadonlyArray<MarkdownNode.FootnoteReference> =>
+	phrasingNodes(source, dialect).filter(
+		(node): node is MarkdownNode.FootnoteReference => node.type === "footnoteReference",
+	);
 
 /** The first footnote reference a source produces; fails the test if it produced none. */
-const firstReference = (source: string, dialect: Dialect = "gfm"): FootnoteReference => {
+const firstReference = (source: string, dialect: Dialect = "gfm"): MarkdownNode.FootnoteReference => {
 	const reference = referencesOf(source, dialect)[0];
 	assert.isDefined(reference, "expected the source to parse a footnote reference");
 	return reference;
@@ -108,22 +104,22 @@ const firstReference = (source: string, dialect: Dialect = "gfm"): FootnoteRefer
 /** The concatenated text of every top-level paragraph in a source. */
 const paragraphText = (source: string, dialect: Dialect = "gfm"): string =>
 	phrasingNodes(source, dialect)
-		.filter((node): node is Text => node.type === "text")
+		.filter((node): node is MarkdownNode.Text => node.type === "text")
 		.map((node) => node.value)
 		.join("");
 
 /** A definition's child paragraph at `index`, asserted to be one. */
-const definitionParagraph = (definition: FootnoteDefinition, index = 0): Paragraph => {
+const definitionParagraph = (definition: MarkdownNode.FootnoteDefinition, index = 0): MarkdownNode.Paragraph => {
 	const child = definition.children[index];
 	assert.isDefined(child, `expected a child at ${String(index)}`);
 	assert.strictEqual(child.type, "paragraph");
-	return child as Paragraph;
+	return child as MarkdownNode.Paragraph;
 };
 
 /** A paragraph's flattened text. */
-const textOf = (paragraph: Paragraph): string =>
+const textOf = (paragraph: MarkdownNode.Paragraph): string =>
 	paragraph.children
-		.filter((node): node is Text => node.type === "text")
+		.filter((node): node is MarkdownNode.Text => node.type === "text")
 		.map((node) => node.value)
 		.join("");
 
@@ -457,19 +453,19 @@ describe("gfm footnotes", () => {
 		// from `mdast-util-from-markdown` 2.1.0 with `micromark-extension-gfm-footnote`
 		// 2.1.0 over the same source.
 		type At = readonly [line: number, column: number, offset: number];
-		const span = (start: At, end: At): Position =>
-			Position.make({
-				start: Point.make({ line: start[0], column: start[1], offset: start[2] }),
-				end: Point.make({ line: end[0], column: end[1], offset: end[2] }),
+		const span = (start: At, end: At): MarkdownNode.Position =>
+			MarkdownNode.Position.make({
+				start: MarkdownNode.Point.make({ line: start[0], column: start[1], offset: start[2] }),
+				end: MarkdownNode.Point.make({ line: end[0], column: end[1], offset: end[2] }),
 			});
-		const spanOf = (source: string, index = 0): Position => {
+		const spanOf = (source: string, index = 0): MarkdownNode.Position => {
 			const definition = definitionsOf(source)[index];
 			assert.isDefined(definition, "expected the source to parse a footnote definition");
 			return definition.position;
 		};
 		const top: At = [1, 1, 0];
 		const inItem: At = [1, 3, 2];
-		const cases: ReadonlyArray<readonly [string, string, Position]> = [
+		const cases: ReadonlyArray<readonly [string, string, MarkdownNode.Position]> = [
 			["a blank line then a heading", "[^1]: note\n\n# H\n", span(top, [1, 11, 10])],
 			["several blank lines then a heading", "[^1]: note\n\n\n\n# H\n", span(top, [1, 11, 10])],
 			["several blank lines then end of input", "[^1]: note\n\n\n", span(top, [1, 11, 10])],

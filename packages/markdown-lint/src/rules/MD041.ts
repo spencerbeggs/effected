@@ -4,7 +4,7 @@
 // tag, read from its source text, as markdownlint's re-parse of the block
 // finds it.
 
-import type { Heading } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { contentBlocks, frontMatterHasTitle } from "../internal/headings.js";
 import { isHtmlFlowComment } from "../internal/html-text.js";
@@ -38,7 +38,7 @@ export const MD041: Lint.LintRule = LintRule.make({
 		for (const block of contentBlocks(context)) {
 			if (isHtmlFlowComment(context, block)) continue;
 			if (block.type === "heading") {
-				if ((block as Heading).depth !== level) errorLine = block.position.start.line;
+				if ((block as MarkdownNode.Heading).depth !== level) errorLine = block.position.start.line;
 				break;
 			}
 			const html =

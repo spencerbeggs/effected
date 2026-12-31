@@ -15,25 +15,23 @@ import * as Jsonc from "@effected/jsonc/Jsonc";
 import * as Toml from "@effected/toml/Toml";
 import * as Yaml from "@effected/yaml/Yaml";
 import { Effect, Result } from "effect";
-import type { FrontmatterCodec } from "../src/Frontmatter.js";
-import { FrontmatterDecodeError, FrontmatterEncodeError, FrontmatterFormatMismatchError } from "../src/Frontmatter.js";
-import { JsonFrontmatter } from "../src/JsonFrontmatter.js";
-import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
-import type { FrontmatterFormat } from "../src/MarkdownNode.js";
-import { Frontmatter, Point, Position } from "../src/MarkdownNode.js";
-import { TomlFrontmatter } from "../src/TomlFrontmatter.js";
-import { YamlFrontmatter } from "../src/YamlFrontmatter.js";
+import * as JsonFrontmatter from "../src/JsonFrontmatter.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownFrontmatter from "../src/MarkdownFrontmatter.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as TomlFrontmatter from "../src/TomlFrontmatter.js";
+import * as YamlFrontmatter from "../src/YamlFrontmatter.js";
 
-const withFrontmatter = MarkdownParseOptions.make({ frontmatter: true });
+const withFrontmatter = Markdown.ParseOptions.make({ frontmatter: true });
 
 /** A hand-built capture node; the position is synthetic and irrelevant here. */
-const capture = (format: FrontmatterFormat, value: string): Frontmatter =>
-	Frontmatter.make({
+const capture = (format: MarkdownNode.FrontmatterFormat, value: string): MarkdownNode.Frontmatter =>
+	MarkdownNode.Frontmatter.make({
 		format,
 		value,
-		position: Position.make({
-			start: Point.make({ line: 1, column: 1, offset: 0 }),
-			end: Point.make({ line: 1, column: 1, offset: 0 }),
+		position: MarkdownNode.Position.make({
+			start: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
+			end: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
 		}),
 	});
 
@@ -50,7 +48,10 @@ const parsedCapture = (source: string) =>
 	});
 
 describe("FrontmatterDecodeError.diagnostics", () => {
-	const decodeFailure = (codec: FrontmatterCodec, value: string): FrontmatterDecodeError => {
+	const decodeFailure = (
+		codec: MarkdownFrontmatter.Codec,
+		value: string,
+	): MarkdownFrontmatter.FrontmatterDecodeError => {
 		const result = codec.decodeResult(capture(codec.format, value));
 		if (Result.isSuccess(result) || result.failure._tag !== "FrontmatterDecodeError") {
 			return assert.fail("expected a FrontmatterDecodeError");
@@ -59,7 +60,7 @@ describe("FrontmatterDecodeError.diagnostics", () => {
 	};
 
 	it("answers the engine's own diagnostics for yaml and toml", () => {
-		const yaml = decodeFailure(YamlFrontmatter, "ok: 1\na: [1\n");
+		const yaml = decodeFailure(YamlFrontmatter.YamlFrontmatter, "ok: 1\na: [1\n");
 		assert.instanceOf(yaml.cause, Yaml.YamlParseError);
 		assert.isAbove(yaml.diagnostics.length, 0);
 		assert.deepStrictEqual(
@@ -67,7 +68,7 @@ describe("FrontmatterDecodeError.diagnostics", () => {
 			(yaml.cause as Yaml.YamlParseError).diagnostics.map((entry) => ({ ...entry })),
 		);
 
-		const toml = decodeFailure(TomlFrontmatter, "ok = 1\na = \n");
+		const toml = decodeFailure(TomlFrontmatter.TomlFrontmatter, "ok = 1\na = \n");
 		assert.instanceOf(toml.cause, Toml.TomlParseError);
 		assert.isAbove(toml.diagnostics.length, 0);
 		assert.deepStrictEqual(
@@ -77,7 +78,7 @@ describe("FrontmatterDecodeError.diagnostics", () => {
 	});
 
 	it("gives a json entry its code as the message, since the jsonc engine records none", () => {
-		const json = decodeFailure(JsonFrontmatter, '{"a": }');
+		const json = decodeFailure(JsonFrontmatter.JsonFrontmatter, '{"a": }');
 		assert.instanceOf(json.cause, Jsonc.JsoncParseError);
 		const [expected] = (json.cause as Jsonc.JsoncParseError).errors;
 		assert.isDefined(expected);
@@ -88,7 +89,7 @@ describe("FrontmatterDecodeError.diagnostics", () => {
 		Effect.gen(function* () {
 			const source = "---\nok: 1\na: [1\n---\n\n# Body\n";
 			const node = yield* parsedCapture(source);
-			const error = yield* Effect.flip(YamlFrontmatter.decode(node));
+			const error = yield* Effect.flip(YamlFrontmatter.YamlFrontmatter.decode(node));
 			if (error._tag !== "FrontmatterDecodeError") return assert.fail("expected a FrontmatterDecodeError");
 			const [first] = error.diagnostics;
 			assert.isDefined(first);
@@ -100,7 +101,7 @@ describe("FrontmatterDecodeError.diagnostics", () => {
 
 	it("is empty when the cause carries no positions", () => {
 		for (const cause of [new Error("boom"), "boom", undefined, { diagnostics: [{ code: "X" }, null] }]) {
-			assert.deepStrictEqual(new FrontmatterDecodeError({ format: "yaml", cause }).diagnostics, []);
+			assert.deepStrictEqual(new MarkdownFrontmatter.FrontmatterDecodeError({ format: "yaml", cause }).diagnostics, []);
 		}
 	});
 });
@@ -109,22 +110,24 @@ describe("frontmatter codecs", () => {
 	describe("YamlFrontmatter", () => {
 		it.effect("decodes a valid yaml capture to data", () =>
 			Effect.gen(function* () {
-				const data = yield* YamlFrontmatter.decode(capture("yaml", "title: Hello\ntags:\n  - a\n  - b\n"));
+				const data = yield* YamlFrontmatter.YamlFrontmatter.decode(
+					capture("yaml", "title: Hello\ntags:\n  - a\n  - b\n"),
+				);
 				assert.deepStrictEqual(data, { title: "Hello", tags: ["a", "b"] });
 			}),
 		);
 
 		it.effect("decodes an empty capture to null, yaml's empty document", () =>
 			Effect.gen(function* () {
-				const data = yield* YamlFrontmatter.decode(capture("yaml", ""));
+				const data = yield* YamlFrontmatter.YamlFrontmatter.decode(capture("yaml", ""));
 				assert.isNull(data);
 			}),
 		);
 
 		it.effect("fails typed on unparseable yaml, carrying the YamlParseError structurally", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(YamlFrontmatter.decode(capture("yaml", "a: [1\n")));
-				assert.instanceOf(error, FrontmatterDecodeError);
+				const error = yield* Effect.flip(YamlFrontmatter.YamlFrontmatter.decode(capture("yaml", "a: [1\n")));
+				assert.instanceOf(error, MarkdownFrontmatter.FrontmatterDecodeError);
 				assert.strictEqual(error.format, "yaml");
 				assert.instanceOf(error.cause, Yaml.YamlParseError);
 			}),
@@ -132,8 +135,8 @@ describe("frontmatter codecs", () => {
 
 		it.effect("fails typed on a format mismatch, before any parsing", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(YamlFrontmatter.decode(capture("toml", "a = 1\n")));
-				assert.instanceOf(error, FrontmatterFormatMismatchError);
+				const error = yield* Effect.flip(YamlFrontmatter.YamlFrontmatter.decode(capture("toml", "a = 1\n")));
+				assert.instanceOf(error, MarkdownFrontmatter.FrontmatterFormatMismatchError);
 				assert.strictEqual(error.expected, "yaml");
 				assert.strictEqual(error.actual, "toml");
 			}),
@@ -143,22 +146,24 @@ describe("frontmatter codecs", () => {
 	describe("TomlFrontmatter", () => {
 		it.effect("decodes a valid toml capture to data", () =>
 			Effect.gen(function* () {
-				const data = yield* TomlFrontmatter.decode(capture("toml", 'title = "Hello"\n\n[owner]\nname = "spencer"\n'));
+				const data = yield* TomlFrontmatter.TomlFrontmatter.decode(
+					capture("toml", 'title = "Hello"\n\n[owner]\nname = "spencer"\n'),
+				);
 				assert.deepStrictEqual(data, { title: "Hello", owner: { name: "spencer" } });
 			}),
 		);
 
 		it.effect("decodes an empty capture to an empty table, toml's empty document", () =>
 			Effect.gen(function* () {
-				const data = yield* TomlFrontmatter.decode(capture("toml", ""));
+				const data = yield* TomlFrontmatter.TomlFrontmatter.decode(capture("toml", ""));
 				assert.deepStrictEqual(data, {});
 			}),
 		);
 
 		it.effect("fails typed on unparseable toml, carrying the TomlParseError structurally", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(TomlFrontmatter.decode(capture("toml", "a = = 1\n")));
-				assert.instanceOf(error, FrontmatterDecodeError);
+				const error = yield* Effect.flip(TomlFrontmatter.TomlFrontmatter.decode(capture("toml", "a = = 1\n")));
+				assert.instanceOf(error, MarkdownFrontmatter.FrontmatterDecodeError);
 				assert.strictEqual(error.format, "toml");
 				assert.instanceOf(error.cause, Toml.TomlParseError);
 			}),
@@ -166,8 +171,8 @@ describe("frontmatter codecs", () => {
 
 		it.effect("fails typed on a format mismatch, before any parsing", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(TomlFrontmatter.decode(capture("json", '{"a": 1}')));
-				assert.instanceOf(error, FrontmatterFormatMismatchError);
+				const error = yield* Effect.flip(TomlFrontmatter.TomlFrontmatter.decode(capture("json", '{"a": 1}')));
+				assert.instanceOf(error, MarkdownFrontmatter.FrontmatterFormatMismatchError);
 				assert.strictEqual(error.expected, "toml");
 				assert.strictEqual(error.actual, "json");
 			}),
@@ -177,22 +182,24 @@ describe("frontmatter codecs", () => {
 	describe("JsonFrontmatter", () => {
 		it.effect("decodes a valid json capture to data", () =>
 			Effect.gen(function* () {
-				const data = yield* JsonFrontmatter.decode(capture("json", '{"title": "Hello", "draft": false}'));
+				const data = yield* JsonFrontmatter.JsonFrontmatter.decode(
+					capture("json", '{"title": "Hello", "draft": false}'),
+				);
 				assert.deepStrictEqual(data, { title: "Hello", draft: false });
 			}),
 		);
 
 		it.effect("decodes jsonc leniencies — comments and trailing commas — rather than failing", () =>
 			Effect.gen(function* () {
-				const data = yield* JsonFrontmatter.decode(capture("json", '{\n\t// a comment\n\t"a": 1,\n}'));
+				const data = yield* JsonFrontmatter.JsonFrontmatter.decode(capture("json", '{\n\t// a comment\n\t"a": 1,\n}'));
 				assert.deepStrictEqual(data, { a: 1 });
 			}),
 		);
 
 		it.effect("fails typed on an empty capture: JSON has no empty document", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(JsonFrontmatter.decode(capture("json", "")));
-				assert.instanceOf(error, FrontmatterDecodeError);
+				const error = yield* Effect.flip(JsonFrontmatter.JsonFrontmatter.decode(capture("json", "")));
+				assert.instanceOf(error, MarkdownFrontmatter.FrontmatterDecodeError);
 				assert.strictEqual(error.format, "json");
 				assert.instanceOf(error.cause, Jsonc.JsoncParseError);
 			}),
@@ -200,8 +207,8 @@ describe("frontmatter codecs", () => {
 
 		it.effect("fails typed on unparseable json, carrying the JsoncParseError structurally", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(JsonFrontmatter.decode(capture("json", "{a: \n")));
-				assert.instanceOf(error, FrontmatterDecodeError);
+				const error = yield* Effect.flip(JsonFrontmatter.JsonFrontmatter.decode(capture("json", "{a: \n")));
+				assert.instanceOf(error, MarkdownFrontmatter.FrontmatterDecodeError);
 				assert.strictEqual(error.format, "json");
 				assert.instanceOf(error.cause, Jsonc.JsoncParseError);
 			}),
@@ -209,8 +216,8 @@ describe("frontmatter codecs", () => {
 
 		it.effect("fails typed on a format mismatch, before any parsing", () =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(JsonFrontmatter.decode(capture("yaml", "a: 1\n")));
-				assert.instanceOf(error, FrontmatterFormatMismatchError);
+				const error = yield* Effect.flip(JsonFrontmatter.JsonFrontmatter.decode(capture("yaml", "a: 1\n")));
+				assert.instanceOf(error, MarkdownFrontmatter.FrontmatterFormatMismatchError);
 				assert.strictEqual(error.expected, "json");
 				assert.strictEqual(error.actual, "yaml");
 			}),
@@ -221,7 +228,7 @@ describe("frontmatter codecs", () => {
 		it.effect("yaml: parse with capture, decode the captured node", () =>
 			Effect.gen(function* () {
 				const node = yield* parsedCapture("---\ntitle: Hello\n---\n\n# Body\n");
-				const data = yield* YamlFrontmatter.decode(node);
+				const data = yield* YamlFrontmatter.YamlFrontmatter.decode(node);
 				assert.deepStrictEqual(data, { title: "Hello" });
 			}),
 		);
@@ -229,7 +236,7 @@ describe("frontmatter codecs", () => {
 		it.effect("toml: parse with capture, decode the captured node", () =>
 			Effect.gen(function* () {
 				const node = yield* parsedCapture('+++\ntitle = "Hello"\n+++\n\n# Body\n');
-				const data = yield* TomlFrontmatter.decode(node);
+				const data = yield* TomlFrontmatter.TomlFrontmatter.decode(node);
 				assert.deepStrictEqual(data, { title: "Hello" });
 			}),
 		);
@@ -237,7 +244,7 @@ describe("frontmatter codecs", () => {
 		it.effect("json: parse with capture, decode the captured node", () =>
 			Effect.gen(function* () {
 				const node = yield* parsedCapture('---json\n{"title": "Hello"}\n---\n\n# Body\n');
-				const data = yield* JsonFrontmatter.decode(node);
+				const data = yield* JsonFrontmatter.JsonFrontmatter.decode(node);
 				assert.deepStrictEqual(data, { title: "Hello" });
 			}),
 		);
@@ -245,7 +252,11 @@ describe("frontmatter codecs", () => {
 
 	describe("contract shape", () => {
 		it("the three codecs carry field-identical contract shapes", () => {
-			const codecs: ReadonlyArray<FrontmatterCodec> = [YamlFrontmatter, TomlFrontmatter, JsonFrontmatter];
+			const codecs: ReadonlyArray<MarkdownFrontmatter.Codec> = [
+				YamlFrontmatter.YamlFrontmatter,
+				TomlFrontmatter.TomlFrontmatter,
+				JsonFrontmatter.JsonFrontmatter,
+			];
 			for (const codec of codecs) {
 				assert.deepStrictEqual(Object.keys(codec).sort(), [
 					"decode",
@@ -269,16 +280,16 @@ describe("frontmatter codecs", () => {
 	// #1590 / #1697: the synchronous Result forms, and the Effect forms agreeing with them.
 	describe("Result forms", () => {
 		const cases: ReadonlyArray<{
-			readonly codec: FrontmatterCodec;
+			readonly codec: MarkdownFrontmatter.Codec;
 			readonly valid: string;
 			readonly data: unknown;
 			readonly invalid: string;
-			readonly other: FrontmatterFormat;
+			readonly other: MarkdownNode.FrontmatterFormat;
 			readonly unencodable: unknown;
 			readonly parseError: new (...args: never) => unknown;
 		}> = [
 			{
-				codec: YamlFrontmatter,
+				codec: YamlFrontmatter.YamlFrontmatter,
 				valid: "title: Hello\n",
 				data: { title: "Hello" },
 				invalid: "a: [1\n",
@@ -287,7 +298,7 @@ describe("frontmatter codecs", () => {
 				parseError: Yaml.YamlParseError,
 			},
 			{
-				codec: TomlFrontmatter,
+				codec: TomlFrontmatter.TomlFrontmatter,
 				valid: 'title = "Hello"\n',
 				data: { title: "Hello" },
 				invalid: "a = \n",
@@ -296,7 +307,7 @@ describe("frontmatter codecs", () => {
 				parseError: Toml.TomlParseError,
 			},
 			{
-				codec: JsonFrontmatter,
+				codec: JsonFrontmatter.JsonFrontmatter,
 				valid: '{ "title": "Hello" }',
 				data: { title: "Hello" },
 				invalid: "{ bad",
@@ -317,12 +328,13 @@ describe("frontmatter codecs", () => {
 				const bad = codec.decodeResult(capture(codec.format, invalid));
 				assert.isTrue(Result.isFailure(bad));
 				if (Result.isFailure(bad)) {
-					assert.instanceOf(bad.failure, FrontmatterDecodeError);
+					assert.instanceOf(bad.failure, MarkdownFrontmatter.FrontmatterDecodeError);
 					if (bad.failure._tag === "FrontmatterDecodeError") assert.instanceOf(bad.failure.cause, parseError);
 				}
 				const mismatch = codec.decodeResult(capture(other, valid));
 				assert.isTrue(Result.isFailure(mismatch));
-				if (Result.isFailure(mismatch)) assert.instanceOf(mismatch.failure, FrontmatterFormatMismatchError);
+				if (Result.isFailure(mismatch))
+					assert.instanceOf(mismatch.failure, MarkdownFrontmatter.FrontmatterFormatMismatchError);
 			});
 
 			it(`${codec.format}: encodeResult round-trips through decodeResult, and fails typed on an unencodable value`, () => {
@@ -333,7 +345,7 @@ describe("frontmatter codecs", () => {
 				}
 				const bad = codec.encodeResult(unencodable);
 				assert.isTrue(Result.isFailure(bad));
-				if (Result.isFailure(bad)) assert.instanceOf(bad.failure, FrontmatterEncodeError);
+				if (Result.isFailure(bad)) assert.instanceOf(bad.failure, MarkdownFrontmatter.FrontmatterEncodeError);
 			});
 
 			it.effect(`${codec.format}: decode and encode answer exactly what the Result forms answer`, () =>

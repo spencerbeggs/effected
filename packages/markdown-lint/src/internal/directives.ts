@@ -7,7 +7,7 @@
 // A line inside a fenced or indented code block, an HTML block, a math block
 // or the front matter is no directive: micromark never reads one there.
 
-import type { MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import * as Option from "effect/Option";
 import type { LintContext } from "../LintContext.js";
 import { contentInContainers, flowNodes } from "./containers.js";
@@ -140,7 +140,7 @@ const opaqueLines = (context: LintContext): ReadonlySet<number> => {
 	const lines = new Set<number>(mathFlowLines(context));
 	const frontmatterLines = Option.match(context.frontmatter, { onNone: () => 0, onSome: (block) => block.lineCount });
 	for (let line = 1; line <= frontmatterLines; line++) lines.add(line);
-	for (const node of flowNodes(context, new Set(["code", "html"])) as ReadonlyArray<MarkdownNode>) {
+	for (const node of flowNodes(context, new Set(["code", "html"])) as ReadonlyArray<MarkdownNode.MarkdownNode>) {
 		for (let line = node.position.start.line; line <= node.position.end.line; line++) lines.add(line);
 	}
 	return lines;

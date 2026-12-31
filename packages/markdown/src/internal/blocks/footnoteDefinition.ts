@@ -39,9 +39,9 @@
 //    through. mdast ends it at its last content line, so `finalize` moves the
 //    end back to the last child, or to the end of the marker when it has none.
 
-import { FootnoteDefinition } from "../../MarkdownNode.js";
 import type { BlockConstruct, BlockStart } from "../blockTypes.js";
 import { flowChildren } from "../blockTypes.js";
+import { FootnoteDefinition } from "../node.js";
 import { stickyOf } from "../patterns.js";
 import { normalizeLabelText } from "../references.js";
 

@@ -1,7 +1,35 @@
+/**
+ * Frontmatter as typed data: decodes a parsed document's frontmatter with a schema, and writes typed data back as a
+ * frontmatter block, through a codec for the block's format.
+ *
+ * @remarks
+ * Named `MarkdownFrontmatter` rather than `Frontmatter` because `Frontmatter`
+ * names the capture node class (the node classes are named after their mdast
+ * types).
+ *
+ * @example
+ * ```ts
+ * import { Markdown, MarkdownDocument, MarkdownFrontmatter } from "@effected/markdown";
+ * import * as YamlFrontmatter from "@effected/markdown/YamlFrontmatter";
+ * import { Effect, Schema } from "effect";
+ *
+ * const Meta = Schema.Struct({ title: Schema.String });
+ *
+ * const program = Effect.gen(function* () {
+ *   // Frontmatter capture is opt-in at parse time.
+ *   const source = "---\ntitle: Hello\n---\n\n# Body\n";
+ *   const doc = yield* MarkdownDocument.parse(source, Markdown.ParseOptions.make({ frontmatter: true }));
+ *   return yield* MarkdownFrontmatter.decodeWith(Meta, YamlFrontmatter.YamlFrontmatter)(doc); // { title: "Hello" }
+ * });
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // The frontmatter composition seam: the codec contract the free-standing
 // codec modules (`YamlFrontmatter`, `TomlFrontmatter`, `JsonFrontmatter`)
 // implement, and the typed errors they fail with. The schema composition
-// helper (`MarkdownFrontmatter.schema`, typed gray-matter parity) and its
+// helper (`MarkdownFrontmatter.decodeWith`, typed gray-matter parity) and its
 // write mirror (`MarkdownFrontmatter.set`/`setToString`, schema-encode →
 // codec-encode → one offset-splice edit) live here too, keeping this module
 // the one lean seam between the raw capture node and a consumer's typed data.
@@ -19,10 +47,10 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import type { MarkdownDocument } from "./MarkdownDocument.js";
-import { MarkdownEdit } from "./MarkdownEdit.js";
-import type { Frontmatter as FrontmatterNode } from "./MarkdownNode.js";
-import { FrontmatterFormat } from "./MarkdownNode.js";
+import type { Frontmatter as FrontmatterNode } from "./internal/node.js";
+import { FrontmatterFormat } from "./internal/node.js";
+import type * as MarkdownDocument from "./MarkdownDocument.js";
+import * as MarkdownEdit from "./MarkdownEdit.js";
 
 /**
  * Indicates that a frontmatter codec was handed a capture of a different
@@ -50,7 +78,7 @@ export class FrontmatterFormatMismatchError extends Schema.TaggedError<Frontmatt
 }
 
 // One entry of a format engine's failure, read by shape: naming the engines'
-// error classes here would put every engine in the root entry point's graph.
+// error classes here would put every engine in the package root's graph.
 const toDiagnostic = (entry: unknown): ReadonlyArray<SourceDiagnostic.SourceDiagnostic> => {
 	if (!Predicate.isObject(entry)) return [];
 	const { code, message, offset, length, line, character } = entry;
@@ -70,7 +98,7 @@ const toDiagnostic = (entry: unknown): ReadonlyArray<SourceDiagnostic.SourceDiag
  * @remarks
  * The underlying format package's failure is preserved structurally in
  * `cause` — never stringified. Read where the content went wrong from
- * {@link FrontmatterDecodeError.diagnostics}, which needs no import of the
+ * {@link MarkdownFrontmatter.FrontmatterDecodeError.diagnostics}, which needs no import of the
  * format package. Route on the `"FrontmatterDecodeError"` tag with
  * `Effect.catchTag`.
  *
@@ -99,13 +127,13 @@ export class FrontmatterDecodeError extends Schema.TaggedError<FrontmatterDecode
 	 *
 	 * @example
 	 * ```ts
-	 * import type { Frontmatter } from "@effected/markdown";
-	 * import { YamlFrontmatter } from "@effected/markdown/yaml";
+	 * import { MarkdownNode } from "@effected/markdown";
+	 * import * as YamlFrontmatter from "@effected/markdown/YamlFrontmatter";
 	 * import { Result } from "effect";
 	 *
 	 * // The file offset of the first YAML parse failure, for an editor diagnostic.
-	 * const firstFailure = (node: Frontmatter): number | undefined => {
-	 *   const decoded = YamlFrontmatter.decodeResult(node);
+	 * const firstFailure = (node: MarkdownNode.Frontmatter): number | undefined => {
+	 *   const decoded = YamlFrontmatter.YamlFrontmatter.decodeResult(node);
 	 *   if (Result.isSuccess(decoded) || decoded.failure._tag !== "FrontmatterDecodeError") return undefined;
 	 *   const [first] = decoded.failure.diagnostics;
 	 *   // A node the parser did not build has no `valueStart`, so its place in a file is unknown.
@@ -126,7 +154,7 @@ export class FrontmatterDecodeError extends Schema.TaggedError<FrontmatterDecode
  * Indicates that frontmatter data failed to serialize in a codec's format.
  *
  * @remarks
- * The exact mirror of {@link FrontmatterDecodeError} on the write side: the
+ * The exact mirror of {@link MarkdownFrontmatter.FrontmatterDecodeError} on the write side: the
  * underlying format package's failure is preserved structurally in `cause` —
  * never stringified — so a consumer can reach the typed stringify error the
  * format engines carry (a `JsoncStringifyError`'s `code`, for example). Route
@@ -155,13 +183,14 @@ export class FrontmatterEncodeError extends Schema.TaggedError<FrontmatterEncode
  * peering on its format package (`@effected/yaml`, `@effected/toml`,
  * `@effected/jsonc`). They are deliberately never collected into a namespace
  * object: name the one codec you use and a bundler drops the rest, engines
- * included. Each ships from its own entry point (`@effected/markdown/yaml`,
- * `/toml` and `/json`), never from the package root, so a consumer installs
- * only the format package of the codec it imports.
+ * included. Each is imported by its own subpath
+ * (`@effected/markdown/YamlFrontmatter` and its siblings), never from the
+ * package root, so a consumer installs only the format package of the codec it
+ * imports.
  *
  * A codec checks the capture's `format` marker before parsing and fails with
- * {@link FrontmatterFormatMismatchError} when handed the wrong format;
- * unparseable content fails with {@link FrontmatterDecodeError} carrying the
+ * {@link MarkdownFrontmatter.FrontmatterFormatMismatchError} when handed the wrong format;
+ * unparseable content fails with {@link MarkdownFrontmatter.FrontmatterDecodeError} carrying the
  * format package's failure structurally.
  *
  * `encode` is the mirror: it serializes data to the body text that belongs
@@ -170,7 +199,7 @@ export class FrontmatterEncodeError extends Schema.TaggedError<FrontmatterEncode
  * ({@link MarkdownFrontmatter.set}). The engine's native output is returned
  * as-is; the seam normalizes the final line terminator when fencing.
  * Serialization failures — a circular reference, a value the format cannot
- * represent — fail with {@link FrontmatterEncodeError} carrying the format
+ * represent — fail with {@link MarkdownFrontmatter.FrontmatterEncodeError} carrying the format
  * package's failure structurally.
  *
  * Each direction comes in two forms. `decodeResult` and `encodeResult` are
@@ -182,17 +211,17 @@ export class FrontmatterEncodeError extends Schema.TaggedError<FrontmatterEncode
  *
  * @public
  */
-export interface FrontmatterCodec {
+export interface Codec {
 	/** The format this codec decodes and encodes. */
 	readonly format: FrontmatterFormat;
-	/** Decode a capture node's raw value into data. The `Effect` form of {@link FrontmatterCodec.decodeResult}. */
+	/** Decode a capture node's raw value into data. The `Effect` form of {@link MarkdownFrontmatter.Codec.decodeResult}. */
 	readonly decode: (
 		node: FrontmatterNode,
 	) => Effect.Effect<unknown, FrontmatterDecodeError | FrontmatterFormatMismatchError>;
-	/** Serialize data into a frontmatter body, without fences. The `Effect` form of {@link FrontmatterCodec.encodeResult}. */
+	/** Serialize data into a frontmatter body, without fences. The `Effect` form of {@link MarkdownFrontmatter.Codec.encodeResult}. */
 	readonly encode: (data: unknown) => Effect.Effect<string, FrontmatterEncodeError>;
 	/**
-	 * Decode a capture node's raw value into data, synchronously: the primitive {@link FrontmatterCodec.decode} is
+	 * Decode a capture node's raw value into data, synchronously: the primitive {@link MarkdownFrontmatter.Codec.decode} is
 	 * built from. Same failures, as a `Result`; carries no span.
 	 */
 	readonly decodeResult: (
@@ -200,7 +229,7 @@ export interface FrontmatterCodec {
 	) => Result.Result<unknown, FrontmatterDecodeError | FrontmatterFormatMismatchError>;
 	/**
 	 * Serialize data into a frontmatter body, without fences, synchronously: the primitive
-	 * {@link FrontmatterCodec.encode} is built from. Same failures, as a `Result`; carries no span.
+	 * {@link MarkdownFrontmatter.Codec.encode} is built from. Same failures, as a `Result`; carries no span.
 	 */
 	readonly encodeResult: (data: unknown) => Result.Result<string, FrontmatterEncodeError>;
 }
@@ -217,19 +246,19 @@ export interface FrontmatterCodec {
  * `"unclosed"` — the source opens with a frontmatter fence that no closing
  * fence follows. Per the grammar that is not frontmatter, so there is no
  * block to decode, but the author almost certainly meant one: the fix is
- * the missing closing fence (`MarkdownDocument.frontmatterFence` reports the
+ * the missing closing fence (`MarkdownDocument.MarkdownDocument.frontmatterFence` reports the
  * same fact).
  *
  * @public
  */
-export const FrontmatterMissingReason = Schema.Literals(["absent", "captureDisabled", "unclosed"]);
+export const MissingReason = Schema.Literals(["absent", "captureDisabled", "unclosed"]);
 
 /**
  * Why a frontmatter decoder found no capture on a document.
  *
  * @public
  */
-export type FrontmatterMissingReason = typeof FrontmatterMissingReason.Type;
+export type MissingReason = typeof MissingReason.Type;
 
 /**
  * Indicates that a document handed to a frontmatter decoder carries no
@@ -239,12 +268,12 @@ export type FrontmatterMissingReason = typeof FrontmatterMissingReason.Type;
  * `reason` distinguishes the three ways this happens: `"absent"` when the
  * source genuinely has no frontmatter block, `"captureDisabled"` when the
  * source opens with one but the document was parsed with the capture toggle
- * off (`MarkdownParseOptions.frontmatter` defaults to `false`) — the fix
+ * off (`Markdown.ParseOptions.frontmatter` defaults to `false`) — the fix
  * there is parsing with `frontmatter: true`, not editing the document — and
  * `"unclosed"` when the source opens with a fence that never closes. The
  * discriminant is computed from the same structural signals
- * `MarkdownDocument.hasFrontmatterBlock` and
- * `MarkdownDocument.frontmatterFence` expose, so the error and the accessors
+ * `MarkdownDocument.MarkdownDocument.hasFrontmatterBlock` and
+ * `MarkdownDocument.MarkdownDocument.frontmatterFence` expose, so the error and the accessors
  * can never disagree.
  *
  * Cause-free: there is nothing to diagnose beyond the absence itself.
@@ -255,7 +284,7 @@ export type FrontmatterMissingReason = typeof FrontmatterMissingReason.Type;
  */
 export class FrontmatterMissingError extends Schema.TaggedError<FrontmatterMissingError>()("FrontmatterMissingError", {
 	/** Why there is no capture: no block at all, or capture left off. */
-	reason: FrontmatterMissingReason,
+	reason: MissingReason,
 }) {
 	override get message(): string {
 		return this.reason === "captureDisabled"
@@ -295,7 +324,7 @@ export class FrontmatterValidationError extends Schema.TaggedError<FrontmatterVa
  *
  * @public
  */
-export type FrontmatterSchemaError =
+export type ReadError =
 	FrontmatterMissingError | FrontmatterFormatMismatchError | FrontmatterDecodeError | FrontmatterValidationError;
 
 /**
@@ -308,8 +337,7 @@ export type FrontmatterSchemaError =
  *
  * @public
  */
-export type FrontmatterWriteError =
-	FrontmatterFormatMismatchError | FrontmatterEncodeError | FrontmatterValidationError;
+export type WriteError = FrontmatterFormatMismatchError | FrontmatterEncodeError | FrontmatterValidationError;
 
 /**
  * The opening and closing fence lines for a frontmatter format — the closed
@@ -336,188 +364,169 @@ const renderBlock = (format: FrontmatterFormat, body: string): string => {
 };
 
 /**
- * The frontmatter schema composition facade: decodes a parsed document's frontmatter into typed data, and writes typed data back as a frontmatter block.
+ * Compose a consumer schema with a {@link MarkdownFrontmatter.Codec} into a typed
+ * decoder over a parsed `MarkdownDocument`.
  *
  * @remarks
- * Named `MarkdownFrontmatter` rather than `Frontmatter` because `Frontmatter`
- * names the capture node class (the node classes are named after their mdast
- * types).
+ * The decoder reads the document's frontmatter capture (parse with
+ * `frontmatter: true` — the toggle defaults off), decodes its raw value
+ * through the codec, then validates the data against `schema`. Each stage
+ * fails typed: no capture is {@link MarkdownFrontmatter.FrontmatterMissingError} (its `reason`
+ * says whether the block is genuinely absent or capture was left off), a
+ * wrong-format codec is {@link MarkdownFrontmatter.FrontmatterFormatMismatchError}, unparseable
+ * content is {@link MarkdownFrontmatter.FrontmatterDecodeError}, and schema-invalid data is
+ * {@link MarkdownFrontmatter.FrontmatterValidationError} carrying the structured issue.
  *
- * @example
- * ```ts
- * import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions } from "@effected/markdown";
- * import { YamlFrontmatter } from "@effected/markdown/yaml";
- * import { Effect, Schema } from "effect";
+ * The seam takes the parsed document, not raw source: parse options
+ * (dialect, the frontmatter toggle) stay at the consumer's parse call and
+ * are never guessed here. Node-level composition remains available through
+ * `MarkdownDocument.MarkdownDocument.frontmatter` plus the codec's own `decode`.
  *
- * const Meta = Schema.Struct({ title: Schema.String });
+ * Schema-producing in spirit: bind the returned decoder to a `const` when
+ * decoding many documents.
  *
- * const program = Effect.gen(function* () {
- *   // Frontmatter capture is opt-in at parse time.
- *   const source = "---\ntitle: Hello\n---\n\n# Body\n";
- *   const doc = yield* MarkdownDocument.parse(source, MarkdownParseOptions.make({ frontmatter: true }));
- *   return yield* MarkdownFrontmatter.schema(Meta, YamlFrontmatter)(doc); // { title: "Hello" }
- * });
- * ```
+ * @param schema - The schema the decoded frontmatter data must satisfy.
+ * @param codec - The format codec to decode the raw capture with.
+ * @returns A function from a parsed document to an `Effect` of the typed
+ *   frontmatter data.
  *
  * @public
  */
-export class MarkdownFrontmatter {
-	/**
-	 * Compose a consumer schema with a {@link FrontmatterCodec} into a typed
-	 * decoder over a parsed `MarkdownDocument`.
-	 *
-	 * @remarks
-	 * The decoder reads the document's frontmatter capture (parse with
-	 * `frontmatter: true` — the toggle defaults off), decodes its raw value
-	 * through the codec, then validates the data against `schema`. Each stage
-	 * fails typed: no capture is {@link FrontmatterMissingError} (its `reason`
-	 * says whether the block is genuinely absent or capture was left off), a
-	 * wrong-format codec is {@link FrontmatterFormatMismatchError}, unparseable
-	 * content is {@link FrontmatterDecodeError}, and schema-invalid data is
-	 * {@link FrontmatterValidationError} carrying the structured issue.
-	 *
-	 * The seam takes the parsed document, not raw source: parse options
-	 * (dialect, the frontmatter toggle) stay at the consumer's parse call and
-	 * are never guessed here. Node-level composition remains available through
-	 * `MarkdownDocument.frontmatter` plus the codec's own `decode`.
-	 *
-	 * Schema-producing in spirit: bind the returned decoder to a `const` when
-	 * decoding many documents.
-	 *
-	 * @param schema - The schema the decoded frontmatter data must satisfy.
-	 * @param codec - The format codec to decode the raw capture with.
-	 * @returns A function from a parsed document to an `Effect` of the typed
-	 *   frontmatter data.
-	 */
-	static schema<T, E, RD = never, RE = never>(
-		schema: Schema.Codec<T, E, RD, RE>,
-		codec: FrontmatterCodec,
-	): (document: MarkdownDocument) => Effect.Effect<T, FrontmatterSchemaError, RD> {
-		return (document) => {
-			const node = Option.getOrUndefined(document.frontmatter);
-			return node === undefined
-				? // The discriminant is the document's own structural signal: a source
-					// that opens with a capturable block but carries no capture node was
-					// parsed with the toggle off — the accessor and this error agree by
-					// construction.
-					Effect.fail(
-						new FrontmatterMissingError({
-							reason: document.hasFrontmatterBlock
-								? "captureDisabled"
-								: document.frontmatterFence === "unclosed"
-									? "unclosed"
-									: "absent",
-						}),
-					)
-				: codec.decode(node).pipe(
-						Effect.flatMap((data) =>
-							Schema.decodeUnknownEffect(schema)(data).pipe(
-								// Normalize the schema failure at the boundary. Never leak
-								// SchemaError deeper, never stringify it — carry its
-								// structured issue tree instead.
-								Effect.catchTag("SchemaError", (error) =>
-									Effect.fail(new FrontmatterValidationError({ issue: error.issue })),
-								),
+export function decodeWith<T, E, RD = never, RE = never>(
+	schema: Schema.Codec<T, E, RD, RE>,
+	codec: Codec,
+): (document: MarkdownDocument.MarkdownDocument) => Effect.Effect<T, ReadError, RD> {
+	return (document) => {
+		const node = Option.getOrUndefined(document.frontmatter);
+		return node === undefined
+			? // The discriminant is the document's own structural signal: a source
+				// that opens with a capturable block but carries no capture node was
+				// parsed with the toggle off — the accessor and this error agree by
+				// construction.
+				Effect.fail(
+					new FrontmatterMissingError({
+						reason: document.hasFrontmatterBlock
+							? "captureDisabled"
+							: document.frontmatterFence === "unclosed"
+								? "unclosed"
+								: "absent",
+					}),
+				)
+			: codec.decode(node).pipe(
+					Effect.flatMap((data) =>
+						Schema.decodeUnknownEffect(schema)(data).pipe(
+							// Normalize the schema failure at the boundary. Never leak
+							// SchemaError deeper, never stringify it — carry its
+							// structured issue tree instead.
+							Effect.catchTag("SchemaError", (error) =>
+								Effect.fail(new FrontmatterValidationError({ issue: error.issue })),
 							),
 						),
-					);
-		};
-	}
+					),
+				);
+	};
+}
 
-	/**
-	 * Compose a consumer schema with a {@link FrontmatterCodec} into a typed
-	 * frontmatter **writer** over a parsed `MarkdownDocument` — the write
-	 * mirror of {@link MarkdownFrontmatter.schema}.
-	 *
-	 * @remarks
-	 * The writer schema-**encodes** the typed data, serializes it through the
-	 * codec and returns the offset-splice edits that put the block in place —
-	 * always exactly one:
-	 *
-	 * - A document **with** a frontmatter capture of the codec's format gets a
-	 *   replacement of the entire block, both fence lines included; everything
-	 *   outside the block survives byte-identical. A capture of a *different*
-	 *   format fails with {@link FrontmatterFormatMismatchError} — the fences
-	 *   are never switched.
-	 * - A document with **no** capture gets one insert at offset 0: the fenced
-	 *   block plus a blank line separating it from the existing content. Parse
-	 *   with `frontmatter: true` (the toggle defaults off) — the same
-	 *   precondition `schema` has — so absence means genuinely-no-frontmatter
-	 *   and the insert cannot double a block the parse ignored.
-	 *
-	 * Each stage fails typed: schema-invalid data is
-	 * {@link FrontmatterValidationError} carrying the structured issue, and a
-	 * value the format cannot serialize is {@link FrontmatterEncodeError}
-	 * carrying the format package's failure structurally.
-	 *
-	 * The block is re-serialized **whole** from the encoded data — gray-matter
-	 * parity, not surgical editing — so anything the format's data model does
-	 * not carry is not preserved: comments inside a yaml frontmatter block do
-	 * **not** survive `set`. A per-key surgical mode over the format packages'
-	 * edit layers is not offered.
-	 *
-	 * Schema-producing in spirit: bind the returned writer to a `const` when
-	 * writing many documents.
-	 *
-	 * @param schema - The schema the frontmatter data is encoded through.
-	 * @param codec - The format codec to serialize the encoded data with.
-	 * @returns A function from a parsed document and the typed data to an
-	 *   `Effect` of the edits that install the block.
-	 */
-	static set<T, E, RD = never, RE = never>(
-		schema: Schema.Codec<T, E, RD, RE>,
-		codec: FrontmatterCodec,
-	): (document: MarkdownDocument, data: T) => Effect.Effect<ReadonlyArray<MarkdownEdit>, FrontmatterWriteError, RE> {
-		return (document, data) => {
-			const node = Option.getOrUndefined(document.frontmatter);
-			if (node !== undefined && node.format !== codec.format) {
-				return Effect.fail(new FrontmatterFormatMismatchError({ expected: codec.format, actual: node.format }));
-			}
-			return Schema.encodeUnknownEffect(schema)(data).pipe(
-				// Normalize the schema failure at the boundary, exactly as the
-				// decode side does: carry the structured issue tree, never a string.
-				Effect.catchTag("SchemaError", (error) => Effect.fail(new FrontmatterValidationError({ issue: error.issue }))),
-				Effect.flatMap((encoded) => codec.encode(encoded)),
-				Effect.map((body) => {
-					const block = renderBlock(codec.format, body);
-					if (node === undefined) {
-						// Insert at the head: the block, its line terminator, and a
-						// blank line before the existing content (nothing to separate
-						// from in an empty document).
-						const content = document.source.length === 0 ? `${block}\n` : `${block}\n\n`;
-						return [MarkdownEdit.make({ offset: 0, length: 0, content })];
-					}
-					// Replace the whole node span — both fences included, and the
-					// capture's position excludes the terminator after the closing
-					// fence, so everything outside the block is untouched.
-					const offset = node.position.start.offset;
-					return [MarkdownEdit.make({ offset, length: node.position.end.offset - offset, content: block })];
-				}),
-			);
-		};
-	}
+/**
+ * Compose a consumer schema with a {@link MarkdownFrontmatter.Codec} into a typed
+ * frontmatter **writer** over a parsed `MarkdownDocument` — the write
+ * mirror of {@link MarkdownFrontmatter.decodeWith}.
+ *
+ * @remarks
+ * The writer schema-**encodes** the typed data, serializes it through the
+ * codec and returns the offset-splice edits that put the block in place —
+ * always exactly one:
+ *
+ * - A document **with** a frontmatter capture of the codec's format gets a
+ *   replacement of the entire block, both fence lines included; everything
+ *   outside the block survives byte-identical. A capture of a *different*
+ *   format fails with {@link MarkdownFrontmatter.FrontmatterFormatMismatchError} — the fences
+ *   are never switched.
+ * - A document with **no** capture gets one insert at offset 0: the fenced
+ *   block plus a blank line separating it from the existing content. Parse
+ *   with `frontmatter: true` (the toggle defaults off) — the same
+ *   precondition `schema` has — so absence means genuinely-no-frontmatter
+ *   and the insert cannot double a block the parse ignored.
+ *
+ * Each stage fails typed: schema-invalid data is
+ * {@link MarkdownFrontmatter.FrontmatterValidationError} carrying the structured issue, and a
+ * value the format cannot serialize is {@link MarkdownFrontmatter.FrontmatterEncodeError}
+ * carrying the format package's failure structurally.
+ *
+ * The block is re-serialized **whole** from the encoded data — gray-matter
+ * parity, not surgical editing — so anything the format's data model does
+ * not carry is not preserved: comments inside a yaml frontmatter block do
+ * **not** survive `set`. A per-key surgical mode over the format packages'
+ * edit layers is not offered.
+ *
+ * Schema-producing in spirit: bind the returned writer to a `const` when
+ * writing many documents.
+ *
+ * @param schema - The schema the frontmatter data is encoded through.
+ * @param codec - The format codec to serialize the encoded data with.
+ * @returns A function from a parsed document and the typed data to an
+ *   `Effect` of the edits that install the block.
+ *
+ * @public
+ */
+export function set<T, E, RD = never, RE = never>(
+	schema: Schema.Codec<T, E, RD, RE>,
+	codec: Codec,
+): (
+	document: MarkdownDocument.MarkdownDocument,
+	data: T,
+) => Effect.Effect<ReadonlyArray<MarkdownEdit.MarkdownEdit>, WriteError, RE> {
+	return (document, data) => {
+		const node = Option.getOrUndefined(document.frontmatter);
+		if (node !== undefined && node.format !== codec.format) {
+			return Effect.fail(new FrontmatterFormatMismatchError({ expected: codec.format, actual: node.format }));
+		}
+		return Schema.encodeUnknownEffect(schema)(data).pipe(
+			// Normalize the schema failure at the boundary, exactly as the
+			// decode side does: carry the structured issue tree, never a string.
+			Effect.catchTag("SchemaError", (error) => Effect.fail(new FrontmatterValidationError({ issue: error.issue }))),
+			Effect.flatMap((encoded) => codec.encode(encoded)),
+			Effect.map((body) => {
+				const block = renderBlock(codec.format, body);
+				if (node === undefined) {
+					// Insert at the head: the block, its line terminator, and a
+					// blank line before the existing content (nothing to separate
+					// from in an empty document).
+					const content = document.source.length === 0 ? `${block}\n` : `${block}\n\n`;
+					return [MarkdownEdit.MarkdownEdit.make({ offset: 0, length: 0, content })];
+				}
+				// Replace the whole node span — both fences included, and the
+				// capture's position excludes the terminator after the closing
+				// fence, so everything outside the block is untouched.
+				const offset = node.position.start.offset;
+				return [MarkdownEdit.MarkdownEdit.make({ offset, length: node.position.end.offset - offset, content: block })];
+			}),
+		);
+	};
+}
 
-	/**
-	 * Like {@link MarkdownFrontmatter.set}, but applies the edits to the
-	 * document's source and returns the updated markdown text — the
-	 * `modifyToString` parallel.
-	 *
-	 * @remarks
-	 * Everything `set` documents holds verbatim: the whole-block
-	 * re-serialization, the format-mismatch posture, the `frontmatter: true`
-	 * precondition and the typed failures.
-	 *
-	 * @param schema - The schema the frontmatter data is encoded through.
-	 * @param codec - The format codec to serialize the encoded data with.
-	 * @returns A function from a parsed document and the typed data to an
-	 *   `Effect` of the updated source text.
-	 */
-	static setToString<T, E, RD = never, RE = never>(
-		schema: Schema.Codec<T, E, RD, RE>,
-		codec: FrontmatterCodec,
-	): (document: MarkdownDocument, data: T) => Effect.Effect<string, FrontmatterWriteError, RE> {
-		const write = MarkdownFrontmatter.set(schema, codec);
-		return (document, data) =>
-			write(document, data).pipe(Effect.map((edits) => MarkdownEdit.applyAll(document.source, edits)));
-	}
+/**
+ * Like {@link MarkdownFrontmatter.set}, but applies the edits to the
+ * document's source and returns the updated markdown text — the
+ * `modifyToString` parallel.
+ *
+ * @remarks
+ * Everything `set` documents holds verbatim: the whole-block
+ * re-serialization, the format-mismatch posture, the `frontmatter: true`
+ * precondition and the typed failures.
+ *
+ * @param schema - The schema the frontmatter data is encoded through.
+ * @param codec - The format codec to serialize the encoded data with.
+ * @returns A function from a parsed document and the typed data to an
+ *   `Effect` of the updated source text.
+ *
+ * @public
+ */
+export function setToString<T, E, RD = never, RE = never>(
+	schema: Schema.Codec<T, E, RD, RE>,
+	codec: Codec,
+): (document: MarkdownDocument.MarkdownDocument, data: T) => Effect.Effect<string, WriteError, RE> {
+	const write = set(schema, codec);
+	return (document, data) =>
+		write(document, data).pipe(Effect.map((edits) => MarkdownEdit.applyAll(document.source, edits)));
 }

@@ -40,7 +40,6 @@
 // where its content would have begun. A row spans its source line, and the
 // table spans from its header row to the end of its last row.
 
-import { Table, TableCell, TableRow } from "../../MarkdownNode.js";
 import type {
 	BlockConstruct,
 	BlockNode,
@@ -51,6 +50,7 @@ import type {
 } from "../blockTypes.js";
 import { tableCellChildren, tableRowChildren } from "../blockTypes.js";
 import { ESCAPABLE } from "../grammar.js";
+import { Table, TableCell, TableRow } from "../node.js";
 import { sliceWithSegments } from "../segments.js";
 import { extractDefinitions } from "./linkReferenceDefinition.js";
 

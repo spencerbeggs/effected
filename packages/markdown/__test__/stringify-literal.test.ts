@@ -7,27 +7,16 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { Markdown } from "../src/Markdown.js";
-import {
-	Emphasis,
-	Heading,
-	InlineCode,
-	MdxFlowExpression,
-	Paragraph,
-	Root,
-	Table,
-	TableCell,
-	TableRow,
-	Text,
-} from "../src/MarkdownNode.js";
-import { Mdast } from "../src/Mdast.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as Mdast from "../src/Mdast.js";
 
 type EscapeStyle = "canonical" | "literal";
 
-const literal = (value: string): Text => Text.make({ value, escapeStyle: "literal" });
-const canonical = (value: string): Text => Text.make({ value });
+const literal = (value: string): MarkdownNode.Text => MarkdownNode.Text.make({ value, escapeStyle: "literal" });
+const canonical = (value: string): MarkdownNode.Text => MarkdownNode.Text.make({ value });
 
-const out = (root: Root): string => {
+const out = (root: MarkdownNode.Root): string => {
 	const result = Markdown.stringifyResult(root);
 	if (Result.isFailure(result)) {
 		assert.fail(`stringify failed: ${result.failure.message}`);
@@ -35,24 +24,26 @@ const out = (root: Root): string => {
 	return Result.getOrThrow(result);
 };
 
-const parse = (source: string): Root => Result.getOrThrow(Markdown.parseResult(source));
+const parse = (source: string): MarkdownNode.Root => Result.getOrThrow(Markdown.parseResult(source));
 
-const tableOf = (rows: ReadonlyArray<ReadonlyArray<ReadonlyArray<Text>>>): Root =>
-	Root.make({
+const tableOf = (rows: ReadonlyArray<ReadonlyArray<ReadonlyArray<MarkdownNode.Text>>>): MarkdownNode.Root =>
+	MarkdownNode.Root.make({
 		children: [
-			Table.make({
+			MarkdownNode.Table.make({
 				children: rows.map((cells) =>
-					TableRow.make({ children: cells.map((children) => TableCell.make({ children: [...children] })) }),
+					MarkdownNode.TableRow.make({
+						children: cells.map((children) => MarkdownNode.TableCell.make({ children: [...children] })),
+					}),
 				),
 			}),
 		],
 	});
 
-const paragraphOf = (...children: ReadonlyArray<Paragraph["children"][number]>): Root =>
-	Root.make({ children: [Paragraph.make({ children: [...children] })] });
+const paragraphOf = (...children: ReadonlyArray<MarkdownNode.Paragraph["children"][number]>): MarkdownNode.Root =>
+	MarkdownNode.Root.make({ children: [MarkdownNode.Paragraph.make({ children: [...children] })] });
 
 /** Every cell's concatenated text value, row by row, from a parsed table. */
-const cellValues = (root: Root): ReadonlyArray<ReadonlyArray<string>> => {
+const cellValues = (root: MarkdownNode.Root): ReadonlyArray<ReadonlyArray<string>> => {
 	const table = root.children[0];
 	if (table?.type !== "table") {
 		assert.fail(`expected a table, got ${table?.type}`);
@@ -63,7 +54,7 @@ const cellValues = (root: Root): ReadonlyArray<ReadonlyArray<string>> => {
 };
 
 // The consumer's shape: savvy-web/systems silk-effects builds plain mdast
-// `tableCell > text` nodes and admits them through `Mdast.fromMdastResult`.
+// `tableCell > text` nodes and admits them through `Mdast.decodeResult`.
 const HEADER = ["Dependency", "Type", "Action", "From", "To"];
 const ROWS = [
 	["@scope/pkg", "dependency", "updated", "~0.2.1", "^1.0.0"],
@@ -87,8 +78,8 @@ const plainTable = (escapeStyle: EscapeStyle | undefined): unknown => ({
 	],
 });
 
-const decodePlain = (input: unknown): Root => {
-	const result = Mdast.fromMdastResult(input);
+const decodePlain = (input: unknown): MarkdownNode.Root => {
+	const result = Mdast.decodeResult(input);
 	if (Result.isFailure(result)) {
 		assert.fail(`decode failed: ${result.failure.message}`);
 	}
@@ -259,15 +250,15 @@ describe("Text escapeStyle: literal", () => {
 		});
 
 		it("escapes a marker whose next character belongs to a non-text sibling", () => {
-			const emitted = out(paragraphOf(literal("-"), InlineCode.make({ value: "x" })));
+			const emitted = out(paragraphOf(literal("-"), MarkdownNode.InlineCode.make({ value: "x" })));
 			assert.strictEqual(emitted, "\\-`x`\n");
-			const fence = out(paragraphOf(literal("``"), InlineCode.make({ value: "x" })));
+			const fence = out(paragraphOf(literal("``"), MarkdownNode.InlineCode.make({ value: "x" })));
 			assert.strictEqual(fence, "\\```x`\n");
 			assert.strictEqual(parse(fence).children[0]?.type, "paragraph");
 		});
 
 		it("escapes a break-shaped run that a parent's closing marker could complete", () => {
-			const emitted = out(paragraphOf(Emphasis.make({ children: [literal("a\n**")] })));
+			const emitted = out(paragraphOf(MarkdownNode.Emphasis.make({ children: [literal("a\n**")] })));
 			assert.strictEqual(emitted, "*a\n\\***\n");
 			const reparsed = parse(emitted);
 			assert.strictEqual(reparsed.children.length, 1);
@@ -300,7 +291,7 @@ describe("Text escapeStyle: literal", () => {
 
 	describe("a value-final backslash with more content after it", () => {
 		it("is doubled in a paragraph, so it cannot escape the next sibling", () => {
-			const emitted = out(paragraphOf(literal("C:\\"), InlineCode.make({ value: "x" })));
+			const emitted = out(paragraphOf(literal("C:\\"), MarkdownNode.InlineCode.make({ value: "x" })));
 			assert.strictEqual(emitted, "C:\\\\`x`\n");
 			const paragraph = parse(emitted).children[0];
 			assert.isTrue(paragraph?.type === "paragraph");
@@ -317,8 +308,13 @@ describe("Text escapeStyle: literal", () => {
 
 		it("is doubled in a heading, so it cannot escape the next sibling", () => {
 			const emitted = out(
-				Root.make({
-					children: [Heading.make({ depth: 2, children: [literal("C:\\"), InlineCode.make({ value: "x" })] })],
+				MarkdownNode.Root.make({
+					children: [
+						MarkdownNode.Heading.make({
+							depth: 2,
+							children: [literal("C:\\"), MarkdownNode.InlineCode.make({ value: "x" })],
+						}),
+					],
 				}),
 			);
 			assert.strictEqual(emitted, "## C:\\\\`x`\n");
@@ -348,7 +344,9 @@ describe("Text escapeStyle: literal", () => {
 
 	describe("structural escapes a literal heading keeps", () => {
 		it("escapes a trailing hash run that would read as the closing sequence", () => {
-			const emitted = out(Root.make({ children: [Heading.make({ depth: 2, children: [literal("v1 ~2 #")] })] }));
+			const emitted = out(
+				MarkdownNode.Root.make({ children: [MarkdownNode.Heading.make({ depth: 2, children: [literal("v1 ~2 #")] })] }),
+			);
 			assert.strictEqual(emitted, "## v1 ~2 \\#\n");
 			const heading = parse(emitted).children[0];
 			assert.isTrue(heading?.type === "heading" && heading.children[0]?.type === "text");
@@ -358,15 +356,20 @@ describe("Text escapeStyle: literal", () => {
 		});
 
 		it("turns a newline into a space", () => {
-			const emitted = out(Root.make({ children: [Heading.make({ depth: 1, children: [literal("a\nb")] })] }));
+			const emitted = out(
+				MarkdownNode.Root.make({ children: [MarkdownNode.Heading.make({ depth: 1, children: [literal("a\nb")] })] }),
+			);
 			assert.strictEqual(emitted, "# a b\n");
 		});
 	});
 
 	it("keeps `{` and `<` escaped in a tree carrying MDX", () => {
 		const emitted = out(
-			Root.make({
-				children: [Paragraph.make({ children: [literal("a {b} <c")] }), MdxFlowExpression.make({ value: "x" })],
+			MarkdownNode.Root.make({
+				children: [
+					MarkdownNode.Paragraph.make({ children: [literal("a {b} <c")] }),
+					MarkdownNode.MdxFlowExpression.make({ value: "x" }),
+				],
 			}),
 		);
 		assert.strictEqual(emitted, "a \\{b} \\<c\n\n{x}\n");
@@ -378,7 +381,7 @@ describe("Text escapeStyle: literal", () => {
 			assert.isFalse("escapeStyle" in canonical("x"));
 		});
 
-		it("Mdast.fromMdast admits escapeStyle on a text node", () => {
+		it("Mdast.decode admits escapeStyle on a text node", () => {
 			const root = decodePlain({
 				type: "root",
 				children: [{ type: "paragraph", children: [{ type: "text", value: "~1", escapeStyle: "literal" }] }],
@@ -390,8 +393,8 @@ describe("Text escapeStyle: literal", () => {
 			}
 		});
 
-		it("Mdast.fromMdast fails typed on an unknown escapeStyle", () => {
-			const result = Mdast.fromMdastResult({
+		it("Mdast.decode fails typed on an unknown escapeStyle", () => {
+			const result = Mdast.decodeResult({
 				type: "root",
 				children: [{ type: "paragraph", children: [{ type: "text", value: "x", escapeStyle: "raw" }] }],
 			});

@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as LineIndex from "@effected/source/LineIndex";
 import { Result } from "effect";
 import { pointAt } from "../src/internal/point.js";
-import { Markdown } from "../src/Markdown.js";
+import * as Markdown from "../src/Markdown.js";
 
 // `pointAt` is the one place a unist Point is computed: `@effected/source`'s
 // zero-based `LineIndex` line plus one, and the offset's distance from that

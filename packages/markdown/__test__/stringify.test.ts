@@ -10,56 +10,27 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
-import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
-import {
-	Blockquote,
-	Break,
-	Code,
-	Definition,
-	Delete,
-	Emphasis,
-	FootnoteDefinition,
-	FootnoteReference,
-	Frontmatter,
-	Heading,
-	Html,
-	Image,
-	ImageReference,
-	InlineCode,
-	Link,
-	LinkReference,
-	List,
-	ListItem,
-	Paragraph,
-	Point,
-	Position,
-	Root,
-	Strong,
-	Table,
-	TableCell,
-	TableRow,
-	Text,
-	ThematicBreak,
-} from "../src/MarkdownNode.js";
-import { MarkdownStringifyError } from "../src/MarkdownStringify.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as MarkdownStringify from "../src/MarkdownStringify.js";
 
 /** A throwaway span. Stringify never reads offsets, only shapes. */
-const span = (): Position =>
-	Position.make({
-		start: Point.make({ line: 1, column: 1, offset: 0 }),
-		end: Point.make({ line: 1, column: 1, offset: 0 }),
+const span = (): MarkdownNode.Position =>
+	MarkdownNode.Position.make({
+		start: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
+		end: MarkdownNode.Point.make({ line: 1, column: 1, offset: 0 }),
 	});
 
-const text = (value: string): Text => Text.make({ value, position: span() });
+const text = (value: string): MarkdownNode.Text => MarkdownNode.Text.make({ value, position: span() });
 
-const paragraph = (...children: Paragraph["children"][number][]): Paragraph =>
-	Paragraph.make({ children, position: span() });
+const paragraph = (...children: MarkdownNode.Paragraph["children"][number][]): MarkdownNode.Paragraph =>
+	MarkdownNode.Paragraph.make({ children, position: span() });
 
-const rootOf = (...children: ReadonlyArray<Root["children"][number]>): Root =>
-	Root.make({ children, position: span() });
+const rootOf = (...children: ReadonlyArray<MarkdownNode.Root["children"][number]>): MarkdownNode.Root =>
+	MarkdownNode.Root.make({ children, position: span() });
 
 /** stringify, asserting success. */
-const out = (root: Root): string => {
+const out = (root: MarkdownNode.Root): string => {
 	const result = Markdown.stringifyResult(root);
 	if (Result.isFailure(result)) {
 		assert.fail(`stringify failed: ${result.failure.message}`);
@@ -68,7 +39,7 @@ const out = (root: Root): string => {
 };
 
 /** Render-equivalence through the real parser: emitted text re-parses. */
-const reparses = (root: Root, expectType: string): void => {
+const reparses = (root: MarkdownNode.Root, expectType: string): void => {
 	const emitted = out(root);
 	const reparsed = Result.getOrThrow(Markdown.parseResult(emitted));
 	assert.strictEqual(reparsed.children[0]?.type, expectType, `emitted: ${JSON.stringify(emitted)}`);
@@ -85,30 +56,30 @@ const reparses = (root: Root, expectType: string): void => {
 describe("Markdown.stringify — the documented canonical form", () => {
 	it("heading: ATX at every depth", () => {
 		for (const depth of [1, 2, 3, 4, 5, 6] as const) {
-			const heading = Heading.make({ depth, children: [text("T")], position: span() });
+			const heading = MarkdownNode.Heading.make({ depth, children: [text("T")], position: span() });
 			assert.strictEqual(out(rootOf(heading)), `${"#".repeat(depth)} T\n`);
 		}
 	});
 
 	it("thematic break: ***", () => {
-		assert.strictEqual(out(rootOf(ThematicBreak.make({ position: span() }))), "***\n");
+		assert.strictEqual(out(rootOf(MarkdownNode.ThematicBreak.make({ position: span() }))), "***\n");
 	});
 
 	it("bullet list marker: -", () => {
-		const list = List.make({
+		const list = MarkdownNode.List.make({
 			ordered: false,
 			spread: false,
-			children: [ListItem.make({ spread: false, children: [paragraph(text("a"))], position: span() })],
+			children: [MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text("a"))], position: span() })],
 			position: span(),
 		});
 		assert.strictEqual(out(rootOf(list)), "- a\n");
 	});
 
 	it("ordered list delimiter: .", () => {
-		const list = List.make({
+		const list = MarkdownNode.List.make({
 			ordered: true,
 			spread: false,
-			children: [ListItem.make({ spread: false, children: [paragraph(text("a"))], position: span() })],
+			children: [MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text("a"))], position: span() })],
 			position: span(),
 		});
 		assert.strictEqual(out(rootOf(list)), "1. a\n");
@@ -116,9 +87,9 @@ describe("Markdown.stringify — the documented canonical form", () => {
 
 	it("ordered list delimiter flips to ) to separate an adjacent sibling list", () => {
 		const item = (value: string) =>
-			ListItem.make({ spread: false, children: [paragraph(text(value))], position: span() });
+			MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text(value))], position: span() });
 		const list = (child: string) =>
-			List.make({ ordered: true, spread: false, children: [item(child)], position: span() });
+			MarkdownNode.List.make({ ordered: true, spread: false, children: [item(child)], position: span() });
 		// The one documented exception to the row above, and the reason the table
 		// states it: two adjacent ordered lists that both emitted `.` would reparse
 		// as ONE list.
@@ -135,24 +106,24 @@ describe("Markdown.stringify — the documented canonical form", () => {
 	it("emphasis * and strong **", () => {
 		const tree = rootOf(
 			paragraph(
-				Emphasis.make({ children: [text("em")], position: span() }),
+				MarkdownNode.Emphasis.make({ children: [text("em")], position: span() }),
 				text(" "),
-				Strong.make({ children: [text("st")], position: span() }),
+				MarkdownNode.Strong.make({ children: [text("st")], position: span() }),
 			),
 		);
 		assert.strictEqual(out(tree), "*em* **st**\n");
 	});
 
 	it("code block: indented with neither lang nor fenceChar", () => {
-		const code = Code.make({ value: "let x = 1;", position: span() });
+		const code = MarkdownNode.Code.make({ value: "let x = 1;", position: span() });
 		assert.strictEqual(out(rootOf(code)), "    let x = 1;\n");
 	});
 
 	it("code block: fenced once a lang is present, and the fence grows past interior backticks", () => {
-		const plain = Code.make({ value: "x", lang: "js", position: span() });
+		const plain = MarkdownNode.Code.make({ value: "x", lang: "js", position: span() });
 		assert.strictEqual(out(rootOf(plain)), "```js\nx\n```\n");
 
-		const nested = Code.make({ value: "a ``` b", lang: "js", position: span() });
+		const nested = MarkdownNode.Code.make({ value: "a ``` b", lang: "js", position: span() });
 		const emitted = out(rootOf(nested));
 		// A fence that did not grow would terminate the block early — the emitted
 		// text must re-parse as ONE code node carrying the whole value.
@@ -166,11 +137,11 @@ describe("Markdown.stringify — the documented canonical form", () => {
 		// canonical form: an indented block directly after a list is absorbed as
 		// list content, so the emitter fences instead. A byte assertion over
 		// synthesized code blocks therefore depends on the preceding sibling.
-		const bare = Code.make({ value: "A", position: span() });
-		const list = List.make({
+		const bare = MarkdownNode.Code.make({ value: "A", position: span() });
+		const list = MarkdownNode.List.make({
 			ordered: false,
 			spread: false,
-			children: [ListItem.make({ spread: false, children: [paragraph(text("item"))], position: span() })],
+			children: [MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text("item"))], position: span() })],
 			position: span(),
 		});
 
@@ -203,11 +174,16 @@ describe("Markdown.stringify — the documented canonical form", () => {
 	it("a fidelity field overrides its row", () => {
 		// The table describes a SYNTHESIZED node; a parsed one re-serializes in its
 		// author's spelling. Both halves are load-bearing for the promise.
-		const setext = Heading.make({ depth: 1, children: [text("T")], position: span(), headingStyle: "setext" });
+		const setext = MarkdownNode.Heading.make({
+			depth: 1,
+			children: [text("T")],
+			position: span(),
+			headingStyle: "setext",
+		});
 		// The underline is sized to the heading text, so a one-character heading
 		// gets a one-character rule.
 		assert.strictEqual(out(rootOf(setext)), "T\n=\n");
-		const dashBreak = ThematicBreak.make({ position: span(), markerChar: "_" });
+		const dashBreak = MarkdownNode.ThematicBreak.make({ position: span(), markerChar: "_" });
 		assert.strictEqual(out(rootOf(dashBreak)), "___\n");
 	});
 });
@@ -219,12 +195,12 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("ATX heading by default", () => {
-			const heading = Heading.make({ depth: 2, children: [text("Title")], position: span() });
+			const heading = MarkdownNode.Heading.make({ depth: 2, children: [text("Title")], position: span() });
 			assert.strictEqual(out(rootOf(heading)), "## Title\n");
 		});
 
 		it("setext heading when fidelity says so", () => {
-			const heading = Heading.make({
+			const heading = MarkdownNode.Heading.make({
 				depth: 1,
 				children: [text("Title")],
 				position: span(),
@@ -234,7 +210,7 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("setext fidelity at depth 3 falls back to ATX", () => {
-			const heading = Heading.make({
+			const heading = MarkdownNode.Heading.make({
 				depth: 3,
 				children: [text("Title")],
 				position: span(),
@@ -244,15 +220,15 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("thematic break defaults to ***", () => {
-			assert.strictEqual(out(rootOf(ThematicBreak.make({ position: span() }))), "***\n");
+			assert.strictEqual(out(rootOf(MarkdownNode.ThematicBreak.make({ position: span() }))), "***\n");
 		});
 
 		it("thematic break honors markerChar", () => {
-			assert.strictEqual(out(rootOf(ThematicBreak.make({ position: span(), markerChar: "_" }))), "___\n");
+			assert.strictEqual(out(rootOf(MarkdownNode.ThematicBreak.make({ position: span(), markerChar: "_" }))), "___\n");
 		});
 
 		it("fenced code with fidelity", () => {
-			const code = Code.make({
+			const code = MarkdownNode.Code.make({
 				value: "let x = 1;",
 				lang: "js",
 				position: span(),
@@ -263,22 +239,22 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("indented code when fidelity marks it indented", () => {
-			const code = Code.make({ value: "a\nb", position: span() });
+			const code = MarkdownNode.Code.make({ value: "a\nb", position: span() });
 			assert.strictEqual(out(rootOf(code)), "    a\n    b\n");
 		});
 
 		it("indented fidelity with a lang forces a fence", () => {
-			const code = Code.make({ value: "x", lang: "js", position: span() });
+			const code = MarkdownNode.Code.make({ value: "x", lang: "js", position: span() });
 			assert.strictEqual(out(rootOf(code)), "```js\nx\n```\n");
 		});
 
 		it("fence grows past interior backtick runs", () => {
-			const code = Code.make({ value: "``` inside", position: span(), fenceChar: "`", fenceLength: 3 });
+			const code = MarkdownNode.Code.make({ value: "``` inside", position: span(), fenceChar: "`", fenceLength: 3 });
 			assert.strictEqual(out(rootOf(code)), "````\n``` inside\n````\n");
 		});
 
 		it("blockquote prefixes every line", () => {
-			const quote = Blockquote.make({
+			const quote = MarkdownNode.Blockquote.make({
 				children: [paragraph(text("a")), paragraph(text("b"))],
 				position: span(),
 			});
@@ -286,12 +262,12 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("html block passes through verbatim", () => {
-			const html = Html.make({ value: "<div>\n<p>x</p>\n</div>", position: span() });
+			const html = MarkdownNode.Html.make({ value: "<div>\n<p>x</p>\n</div>", position: span() });
 			assert.strictEqual(out(rootOf(html)), "<div>\n<p>x</p>\n</div>\n");
 		});
 
 		it("definition with title, label case preserved", () => {
-			const definition = Definition.make({
+			const definition = MarkdownNode.Definition.make({
 				identifier: "ref",
 				label: "Ref",
 				url: "/url",
@@ -302,8 +278,8 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("definition with an empty or spacey destination uses pointy brackets", () => {
-			const empty = Definition.make({ identifier: "a", url: "", position: span() });
-			const spacey = Definition.make({ identifier: "b", url: "/u r l", position: span() });
+			const empty = MarkdownNode.Definition.make({ identifier: "a", url: "", position: span() });
+			const spacey = MarkdownNode.Definition.make({ identifier: "b", url: "/u r l", position: span() });
 			assert.strictEqual(out(rootOf(empty)), "[a]: <>\n");
 			assert.strictEqual(out(rootOf(spacey)), "[b]: </u r l>\n");
 		});
@@ -319,12 +295,12 @@ describe("Markdown.stringify", () => {
 
 	describe("lists", () => {
 		it("tight bullet list with defaults", () => {
-			const list = List.make({
+			const list = MarkdownNode.List.make({
 				ordered: false,
 				spread: false,
 				children: [
-					ListItem.make({ spread: false, children: [paragraph(text("one"))], position: span() }),
-					ListItem.make({ spread: false, children: [paragraph(text("two"))], position: span() }),
+					MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text("one"))], position: span() }),
+					MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text("two"))], position: span() }),
 				],
 				position: span(),
 			});
@@ -332,13 +308,13 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("ordered list counts up from start with fidelity delimiter", () => {
-			const list = List.make({
+			const list = MarkdownNode.List.make({
 				ordered: true,
 				start: 3,
 				spread: false,
 				children: [
-					ListItem.make({ spread: false, children: [paragraph(text("a"))], position: span() }),
-					ListItem.make({ spread: false, children: [paragraph(text("b"))], position: span() }),
+					MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text("a"))], position: span() }),
+					MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text("b"))], position: span() }),
 				],
 				position: span(),
 				delimiter: ")",
@@ -347,12 +323,12 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("loose list separates items with a blank line", () => {
-			const list = List.make({
+			const list = MarkdownNode.List.make({
 				ordered: false,
 				spread: true,
 				children: [
-					ListItem.make({ spread: true, children: [paragraph(text("a"))], position: span() }),
-					ListItem.make({ spread: true, children: [paragraph(text("b"))], position: span() }),
+					MarkdownNode.ListItem.make({ spread: true, children: [paragraph(text("a"))], position: span() }),
+					MarkdownNode.ListItem.make({ spread: true, children: [paragraph(text("b"))], position: span() }),
 				],
 				position: span(),
 			});
@@ -360,11 +336,11 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("continuation lines indent to the marker width", () => {
-			const list = List.make({
+			const list = MarkdownNode.List.make({
 				ordered: false,
 				spread: true,
 				children: [
-					ListItem.make({
+					MarkdownNode.ListItem.make({
 						spread: true,
 						children: [paragraph(text("first")), paragraph(text("second"))],
 						position: span(),
@@ -376,12 +352,22 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("task items carry their checkbox", () => {
-			const list = List.make({
+			const list = MarkdownNode.List.make({
 				ordered: false,
 				spread: false,
 				children: [
-					ListItem.make({ spread: false, checked: true, children: [paragraph(text("done"))], position: span() }),
-					ListItem.make({ spread: false, checked: false, children: [paragraph(text("todo"))], position: span() }),
+					MarkdownNode.ListItem.make({
+						spread: false,
+						checked: true,
+						children: [paragraph(text("done"))],
+						position: span(),
+					}),
+					MarkdownNode.ListItem.make({
+						spread: false,
+						checked: false,
+						children: [paragraph(text("todo"))],
+						position: span(),
+					}),
 				],
 				position: span(),
 			});
@@ -389,10 +375,10 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("adjacent same-marker lists alternate markers so they stay separate", () => {
-			const item = (label: string): ListItem =>
-				ListItem.make({ spread: false, children: [paragraph(text(label))], position: span() });
-			const listA = List.make({ ordered: false, spread: false, children: [item("a")], position: span() });
-			const listB = List.make({ ordered: false, spread: false, children: [item("b")], position: span() });
+			const item = (label: string): MarkdownNode.ListItem =>
+				MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text(label))], position: span() });
+			const listA = MarkdownNode.List.make({ ordered: false, spread: false, children: [item("a")], position: span() });
+			const listB = MarkdownNode.List.make({ ordered: false, spread: false, children: [item("b")], position: span() });
 			const emitted = out(rootOf(listA, listB));
 			const reparsed = Result.getOrThrow(Markdown.parseResult(emitted));
 			assert.deepStrictEqual(
@@ -403,16 +389,20 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("nested list nests by indentation", () => {
-			const inner = List.make({
+			const inner = MarkdownNode.List.make({
 				ordered: false,
 				spread: false,
-				children: [ListItem.make({ spread: false, children: [paragraph(text("inner"))], position: span() })],
+				children: [
+					MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text("inner"))], position: span() }),
+				],
 				position: span(),
 			});
-			const outer = List.make({
+			const outer = MarkdownNode.List.make({
 				ordered: false,
 				spread: false,
-				children: [ListItem.make({ spread: false, children: [paragraph(text("outer")), inner], position: span() })],
+				children: [
+					MarkdownNode.ListItem.make({ spread: false, children: [paragraph(text("outer")), inner], position: span() }),
+				],
 				position: span(),
 			});
 			assert.strictEqual(out(rootOf(outer)), "- outer\n  - inner\n");
@@ -421,10 +411,11 @@ describe("Markdown.stringify", () => {
 
 	describe("gfm blocks", () => {
 		it("table with alignment row", () => {
-			const cell = (value: string): TableCell => TableCell.make({ children: [text(value)], position: span() });
-			const row = (...cells: ReadonlyArray<TableCell>): TableRow =>
-				TableRow.make({ children: cells, position: span() });
-			const table = Table.make({
+			const cell = (value: string): MarkdownNode.TableCell =>
+				MarkdownNode.TableCell.make({ children: [text(value)], position: span() });
+			const row = (...cells: ReadonlyArray<MarkdownNode.TableCell>): MarkdownNode.TableRow =>
+				MarkdownNode.TableRow.make({ children: cells, position: span() });
+			const table = MarkdownNode.Table.make({
 				align: ["left", null, "center"],
 				children: [row(cell("a"), cell("b"), cell("c")), row(cell("1"), cell("2"), cell("3"))],
 				position: span(),
@@ -433,10 +424,10 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("pipes inside cells are escaped", () => {
-			const table = Table.make({
+			const table = MarkdownNode.Table.make({
 				children: [
-					TableRow.make({
-						children: [TableCell.make({ children: [text("a|b")], position: span() })],
+					MarkdownNode.TableRow.make({
+						children: [MarkdownNode.TableCell.make({ children: [text("a|b")], position: span() })],
 						position: span(),
 					}),
 				],
@@ -454,20 +445,20 @@ describe("Markdown.stringify", () => {
 		// the post-pass must count the run rather than peek one character back.
 		describe("a raw cell pipe after an escaped backslash stays in its cell", () => {
 			const rawCells = [
-				["inline code", (value: string) => InlineCode.make({ value, position: span() })],
-				["html", (value: string) => Html.make({ value: `<b title="${value}">`, position: span() })],
+				["inline code", (value: string) => MarkdownNode.InlineCode.make({ value, position: span() })],
+				["html", (value: string) => MarkdownNode.Html.make({ value: `<b title="${value}">`, position: span() })],
 			] as const;
 			const values = ["a|b", "a\\\\|b", "a\\\\\\\\|b", "\\\\|"];
 			for (const [kind, make] of rawCells) {
 				for (const value of values) {
 					it(`${kind} ${JSON.stringify(value)}`, () => {
 						const node = make(value);
-						const table = Table.make({
+						const table = MarkdownNode.Table.make({
 							children: [
-								TableRow.make({
+								MarkdownNode.TableRow.make({
 									children: [
-										TableCell.make({ children: [node], position: span() }),
-										TableCell.make({ children: [text("x")], position: span() }),
+										MarkdownNode.TableCell.make({ children: [node], position: span() }),
+										MarkdownNode.TableCell.make({ children: [text("x")], position: span() }),
 									],
 									position: span(),
 								}),
@@ -493,20 +484,20 @@ describe("Markdown.stringify", () => {
 			}
 
 			it("pins the emitted bytes", () => {
-				const tableOf = (node: InlineCode | Html): Root =>
+				const tableOf = (node: MarkdownNode.InlineCode | MarkdownNode.Html): MarkdownNode.Root =>
 					rootOf(
-						Table.make({
+						MarkdownNode.Table.make({
 							children: [
-								TableRow.make({
-									children: [TableCell.make({ children: [node], position: span() })],
+								MarkdownNode.TableRow.make({
+									children: [MarkdownNode.TableCell.make({ children: [node], position: span() })],
 									position: span(),
 								}),
 							],
 							position: span(),
 						}),
 					);
-				const code = (value: string) => out(tableOf(InlineCode.make({ value, position: span() })));
-				const html = (value: string) => out(tableOf(Html.make({ value, position: span() })));
+				const code = (value: string) => out(tableOf(MarkdownNode.InlineCode.make({ value, position: span() })));
+				const html = (value: string) => out(tableOf(MarkdownNode.Html.make({ value, position: span() })));
 				assert.strictEqual(code("a|b"), "| `a\\|b` |\n| --- |\n");
 				assert.strictEqual(code("a\\\\|b"), "| `a\\\\\\|b` |\n| --- |\n");
 				assert.strictEqual(code("a\\\\\\\\|b"), "| `a\\\\\\\\\\|b` |\n| --- |\n");
@@ -515,7 +506,7 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("footnote definition with continuation indentation", () => {
-			const definition = FootnoteDefinition.make({
+			const definition = MarkdownNode.FootnoteDefinition.make({
 				identifier: "note",
 				children: [paragraph(text("first")), paragraph(text("second"))],
 				position: span(),
@@ -525,8 +516,12 @@ describe("Markdown.stringify", () => {
 
 		it("footnote reference round-trips against its definition", () => {
 			const tree = rootOf(
-				paragraph(text("body"), FootnoteReference.make({ identifier: "n", position: span() })),
-				FootnoteDefinition.make({ identifier: "n", children: [paragraph(text("note"))], position: span() }),
+				paragraph(text("body"), MarkdownNode.FootnoteReference.make({ identifier: "n", position: span() })),
+				MarkdownNode.FootnoteDefinition.make({
+					identifier: "n",
+					children: [paragraph(text("note"))],
+					position: span(),
+				}),
 			);
 			const emitted = out(tree);
 			assert.include(emitted, "[^n]");
@@ -544,23 +539,23 @@ describe("Markdown.stringify", () => {
 	describe("frontmatter fences", () => {
 		it("yaml", () => {
 			const tree = rootOf(
-				Frontmatter.make({ format: "yaml", value: "title: x", position: span() }),
+				MarkdownNode.Frontmatter.make({ format: "yaml", value: "title: x", position: span() }),
 				paragraph(text("body")),
 			);
 			assert.strictEqual(out(tree), "---\ntitle: x\n---\n\nbody\n");
 		});
 
 		it("toml", () => {
-			const tree = rootOf(Frontmatter.make({ format: "toml", value: 'title = "x"', position: span() }));
+			const tree = rootOf(MarkdownNode.Frontmatter.make({ format: "toml", value: 'title = "x"', position: span() }));
 			assert.strictEqual(out(tree), '+++\ntitle = "x"\n+++\n');
 		});
 
 		it("json closes with three dashes and re-parses", () => {
-			const tree = rootOf(Frontmatter.make({ format: "json", value: '{ "a": 1 }', position: span() }));
+			const tree = rootOf(MarkdownNode.Frontmatter.make({ format: "json", value: '{ "a": 1 }', position: span() }));
 			const emitted = out(tree);
 			assert.strictEqual(emitted, '---json\n{ "a": 1 }\n---\n');
 			const reparsed = Result.getOrThrow(
-				Markdown.parseResult(emitted, MarkdownParseOptions.make({ frontmatter: true })),
+				Markdown.parseResult(emitted, Markdown.ParseOptions.make({ frontmatter: true })),
 			);
 			assert.strictEqual(reparsed.children[0]?.type, "frontmatter");
 		});
@@ -570,29 +565,31 @@ describe("Markdown.stringify", () => {
 		it("emphasis and strong with default markers", () => {
 			const tree = rootOf(
 				paragraph(
-					Emphasis.make({ children: [text("em")], position: span() }),
+					MarkdownNode.Emphasis.make({ children: [text("em")], position: span() }),
 					text(" and "),
-					Strong.make({ children: [text("st")], position: span() }),
+					MarkdownNode.Strong.make({ children: [text("st")], position: span() }),
 				),
 			);
 			assert.strictEqual(out(tree), "*em* and **st**\n");
 		});
 
 		it("underscore fidelity is honored", () => {
-			const tree = rootOf(paragraph(Emphasis.make({ children: [text("em")], position: span(), markerChar: "_" })));
+			const tree = rootOf(
+				paragraph(MarkdownNode.Emphasis.make({ children: [text("em")], position: span(), markerChar: "_" })),
+			);
 			assert.strictEqual(out(tree), "_em_\n");
 		});
 
 		it("strikethrough", () => {
-			const tree = rootOf(paragraph(Delete.make({ children: [text("gone")], position: span() })));
+			const tree = rootOf(paragraph(MarkdownNode.Delete.make({ children: [text("gone")], position: span() })));
 			assert.strictEqual(out(tree), "~~gone~~\n");
 		});
 
 		it("nested strong-in-emphasis re-parses to the same shape", () => {
 			const tree = rootOf(
 				paragraph(
-					Emphasis.make({
-						children: [Strong.make({ children: [text("both")], position: span() })],
+					MarkdownNode.Emphasis.make({
+						children: [MarkdownNode.Strong.make({ children: [text("both")], position: span() })],
 						position: span(),
 					}),
 				),
@@ -607,8 +604,8 @@ describe("Markdown.stringify", () => {
 		it("emphasis-in-strong flips the inner marker rather than fusing runs", () => {
 			const tree = rootOf(
 				paragraph(
-					Strong.make({
-						children: [Emphasis.make({ children: [text("both")], position: span() })],
+					MarkdownNode.Strong.make({
+						children: [MarkdownNode.Emphasis.make({ children: [text("both")], position: span() })],
 						position: span(),
 					}),
 				),
@@ -620,22 +617,24 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("inline code picks a longer run than its content", () => {
-			const tree = rootOf(paragraph(InlineCode.make({ value: "a ` b", position: span() })));
+			const tree = rootOf(paragraph(MarkdownNode.InlineCode.make({ value: "a ` b", position: span() })));
 			assert.strictEqual(out(tree), "``a ` b``\n");
 		});
 
 		it("inline code starting with a backtick pads with spaces", () => {
-			const tree = rootOf(paragraph(InlineCode.make({ value: "`x", position: span() })));
+			const tree = rootOf(paragraph(MarkdownNode.InlineCode.make({ value: "`x", position: span() })));
 			assert.strictEqual(out(tree), "`` `x ``\n");
 		});
 
 		it("hard break defaults to backslash", () => {
-			const tree = rootOf(paragraph(text("a"), Break.make({ position: span() }), text("b")));
+			const tree = rootOf(paragraph(text("a"), MarkdownNode.Break.make({ position: span() }), text("b")));
 			assert.strictEqual(out(tree), "a\\\nb\n");
 		});
 
 		it("hard break honors the spaces spelling", () => {
-			const tree = rootOf(paragraph(text("a"), Break.make({ position: span(), breakStyle: "spaces" }), text("b")));
+			const tree = rootOf(
+				paragraph(text("a"), MarkdownNode.Break.make({ position: span(), breakStyle: "spaces" }), text("b")),
+			);
 			assert.strictEqual(out(tree), "a  \nb\n");
 		});
 
@@ -645,12 +644,14 @@ describe("Markdown.stringify", () => {
 		});
 
 		it("link with title", () => {
-			const tree = rootOf(paragraph(Link.make({ url: "/u", title: "t", children: [text("x")], position: span() })));
+			const tree = rootOf(
+				paragraph(MarkdownNode.Link.make({ url: "/u", title: "t", children: [text("x")], position: span() })),
+			);
 			assert.strictEqual(out(tree), '[x](/u "t")\n');
 		});
 
 		it("image with alt and no title", () => {
-			const tree = rootOf(paragraph(Image.make({ url: "/i.png", alt: "pic", position: span() })));
+			const tree = rootOf(paragraph(MarkdownNode.Image.make({ url: "/i.png", alt: "pic", position: span() })));
 			assert.strictEqual(out(tree), "![pic](/i.png)\n");
 		});
 
@@ -659,10 +660,10 @@ describe("Markdown.stringify", () => {
 			// those forms emit the label; only a full reference carries free
 			// content in its first bracket. In a parsed tree the label and
 			// children always agree — the divergence here is synthesized.
-			const make = (referenceType: "full" | "collapsed" | "shortcut"): Root =>
+			const make = (referenceType: "full" | "collapsed" | "shortcut"): MarkdownNode.Root =>
 				rootOf(
 					paragraph(
-						LinkReference.make({
+						MarkdownNode.LinkReference.make({
 							identifier: "ref",
 							label: "Ref",
 							referenceType,
@@ -670,7 +671,7 @@ describe("Markdown.stringify", () => {
 							position: span(),
 						}),
 					),
-					Definition.make({ identifier: "ref", label: "Ref", url: "/u", position: span() }),
+					MarkdownNode.Definition.make({ identifier: "ref", label: "Ref", url: "/u", position: span() }),
 				);
 			assert.strictEqual(out(make("full")), "[Ref][Ref]\n\n[Ref]: /u\n");
 			assert.strictEqual(out(make("collapsed")), "[Ref][]\n\n[Ref]: /u\n");
@@ -679,14 +680,21 @@ describe("Markdown.stringify", () => {
 
 		it("image reference", () => {
 			const tree = rootOf(
-				paragraph(ImageReference.make({ identifier: "ref", referenceType: "shortcut", alt: "ref", position: span() })),
-				Definition.make({ identifier: "ref", url: "/u", position: span() }),
+				paragraph(
+					MarkdownNode.ImageReference.make({
+						identifier: "ref",
+						referenceType: "shortcut",
+						alt: "ref",
+						position: span(),
+					}),
+				),
+				MarkdownNode.Definition.make({ identifier: "ref", url: "/u", position: span() }),
 			);
 			assert.strictEqual(out(tree), "![ref]\n\n[ref]: /u\n");
 		});
 
 		it("inline html passes through", () => {
-			const tree = rootOf(paragraph(text("a "), Html.make({ value: "<b>", position: span() }), text("c")));
+			const tree = rootOf(paragraph(text("a "), MarkdownNode.Html.make({ value: "<b>", position: span() }), text("c")));
 			assert.strictEqual(out(tree), "a <b>c\n");
 		});
 	});
@@ -775,8 +783,10 @@ describe("Markdown.stringify", () => {
 		// text it put in — byte for byte where the canonical form allows it.
 		// Every case below pins the emitted bytes AND re-parses them, asserting
 		// the single text node comes back with the original value.
-		const heading = (depth: Heading["depth"], ...children: Heading["children"][number][]): Heading =>
-			Heading.make({ depth, children, position: span() });
+		const heading = (
+			depth: MarkdownNode.Heading["depth"],
+			...children: MarkdownNode.Heading["children"][number][]
+		): MarkdownNode.Heading => MarkdownNode.Heading.make({ depth, children, position: span() });
 
 		/** The value of the sole text child of the first block, after re-parsing `emitted`. */
 		const reparsedText = (emitted: string, expectType: string): string => {
@@ -799,7 +809,7 @@ describe("Markdown.stringify", () => {
 			assert.strictEqual(reparsedText(emitted, "paragraph"), value);
 		};
 
-		const headingCase = (depth: Heading["depth"], value: string, expected: string): void => {
+		const headingCase = (depth: MarkdownNode.Heading["depth"], value: string, expected: string): void => {
 			const emitted = out(rootOf(heading(depth, text(value))));
 			assert.strictEqual(emitted, expected);
 			assert.strictEqual(reparsedText(emitted, "heading"), value);
@@ -851,7 +861,7 @@ describe("Markdown.stringify", () => {
 			});
 			it("an entity-prefix run before a non-text sibling is conservatively escaped", () => {
 				const emitted = out(
-					rootOf(paragraph(text("a &am"), Strong.make({ children: [text("p;")], position: span() }))),
+					rootOf(paragraph(text("a &am"), MarkdownNode.Strong.make({ children: [text("p;")], position: span() }))),
 				);
 				assert.strictEqual(emitted, "a \\&am**p;**\n");
 			});
@@ -875,7 +885,9 @@ describe("Markdown.stringify", () => {
 			});
 			it("a `#` that is the whole heading text is escaped", () => headingCase(2, "#", "## \\#\n"));
 			it("a trailing `#` before a non-text sibling is conservatively escaped", () => {
-				const emitted = out(rootOf(heading(2, text("a #"), Strong.make({ children: [text("b")], position: span() }))));
+				const emitted = out(
+					rootOf(heading(2, text("a #"), MarkdownNode.Strong.make({ children: [text("b")], position: span() }))),
+				);
 				assert.strictEqual(emitted, "## a \\#**b**\n");
 			});
 			it("a `#` run is judged against the contiguous text siblings", () => {
@@ -893,35 +905,47 @@ describe("Markdown.stringify", () => {
 		// need the entity, and stays covered by the negative control below.
 		describe("a soft break at a Text boundary stays a plain newline (#585)", () => {
 			it("before inlineCode", () => {
-				const tree = rootOf(paragraph(text("a\n"), InlineCode.make({ value: "b", position: span() })));
+				const tree = rootOf(paragraph(text("a\n"), MarkdownNode.InlineCode.make({ value: "b", position: span() })));
 				assert.strictEqual(out(tree), "a\n`b`\n");
 			});
 			it("after inlineCode", () => {
-				const tree = rootOf(paragraph(InlineCode.make({ value: "a", position: span() }), text("\nb")));
+				const tree = rootOf(paragraph(MarkdownNode.InlineCode.make({ value: "a", position: span() }), text("\nb")));
 				assert.strictEqual(out(tree), "`a`\nb\n");
 			});
 			it("before strong", () => {
-				const tree = rootOf(paragraph(text("a\n"), Strong.make({ children: [text("b")], position: span() })));
+				const tree = rootOf(
+					paragraph(text("a\n"), MarkdownNode.Strong.make({ children: [text("b")], position: span() })),
+				);
 				assert.strictEqual(out(tree), "a\n**b**\n");
 			});
 			it("after strong", () => {
-				const tree = rootOf(paragraph(Strong.make({ children: [text("a")], position: span() }), text("\nb")));
+				const tree = rootOf(
+					paragraph(MarkdownNode.Strong.make({ children: [text("a")], position: span() }), text("\nb")),
+				);
 				assert.strictEqual(out(tree), "**a**\nb\n");
 			});
 			it("before emphasis", () => {
-				const tree = rootOf(paragraph(text("a\n"), Emphasis.make({ children: [text("b")], position: span() })));
+				const tree = rootOf(
+					paragraph(text("a\n"), MarkdownNode.Emphasis.make({ children: [text("b")], position: span() })),
+				);
 				assert.strictEqual(out(tree), "a\n*b*\n");
 			});
 			it("after emphasis", () => {
-				const tree = rootOf(paragraph(Emphasis.make({ children: [text("a")], position: span() }), text("\nb")));
+				const tree = rootOf(
+					paragraph(MarkdownNode.Emphasis.make({ children: [text("a")], position: span() }), text("\nb")),
+				);
 				assert.strictEqual(out(tree), "*a*\nb\n");
 			});
 			it("before a link", () => {
-				const tree = rootOf(paragraph(text("a\n"), Link.make({ url: "/u", children: [text("b")], position: span() })));
+				const tree = rootOf(
+					paragraph(text("a\n"), MarkdownNode.Link.make({ url: "/u", children: [text("b")], position: span() })),
+				);
 				assert.strictEqual(out(tree), "a\n[b](/u)\n");
 			});
 			it("after a link", () => {
-				const tree = rootOf(paragraph(Link.make({ url: "/u", children: [text("a")], position: span() }), text("\nb")));
+				const tree = rootOf(
+					paragraph(MarkdownNode.Link.make({ url: "/u", children: [text("a")], position: span() }), text("\nb")),
+				);
 				assert.strictEqual(out(tree), "[a](/u)\nb\n");
 			});
 
@@ -944,7 +968,7 @@ describe("Markdown.stringify", () => {
 				// line; a soft break's leading newline right after it would open a
 				// second, blank line — checked via the line-start state, not the
 				// boundary position alone.
-				const tree = rootOf(paragraph(text("a"), Break.make({ position: span() }), text("\nb")));
+				const tree = rootOf(paragraph(text("a"), MarkdownNode.Break.make({ position: span() }), text("\nb")));
 				assert.strictEqual(out(tree), "a\\\n&#10;b\n");
 			});
 		});
@@ -952,14 +976,14 @@ describe("Markdown.stringify", () => {
 
 	describe("guard and facade posture", () => {
 		it("depth past the cap fails typed, never a RangeError", () => {
-			let tree: Root["children"][number] = paragraph(text("x"));
+			let tree: MarkdownNode.Root["children"][number] = paragraph(text("x"));
 			for (let i = 0; i < 300; i += 1) {
-				tree = Blockquote.make({ children: [tree as never], position: span() });
+				tree = MarkdownNode.Blockquote.make({ children: [tree as never], position: span() });
 			}
 			const result = Markdown.stringifyResult(rootOf(tree));
 			assert.isTrue(Result.isFailure(result));
 			if (Result.isFailure(result)) {
-				assert.instanceOf(result.failure, MarkdownStringifyError);
+				assert.instanceOf(result.failure, MarkdownStringify.MarkdownStringifyError);
 				assert.strictEqual(result.failure.diagnostic.code, "NestingDepthExceeded");
 			}
 		});
@@ -971,9 +995,9 @@ describe("Markdown.stringify", () => {
 				assert.strictEqual(fromEffect, Result.getOrThrow(Markdown.stringifyResult(tree)));
 			}).pipe(Effect.runPromise));
 
-		it("encode through MarkdownFromString round-trips", () => {
-			const encode = Schema.encodeEffect(Markdown.MarkdownFromString);
-			const decode = Schema.decodeUnknownEffect(Markdown.MarkdownFromString);
+		it("encode through FromString round-trips", () => {
+			const encode = Schema.encodeEffect(Markdown.FromString);
+			const decode = Schema.decodeUnknownEffect(Markdown.FromString);
 			return Effect.gen(function* () {
 				const root = yield* decode("# Title\n\npara *em* text\n\n- a\n- b\n");
 				const emitted = yield* encode(root);

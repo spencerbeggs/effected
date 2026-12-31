@@ -2,7 +2,7 @@
 // inside each HTML block (through the re-read in html-reread.ts), less any
 // inside math, with the tag readers MD033 and MD045 share.
 
-import type { MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type { LintContext } from "../LintContext.js";
 import { flowNodes, isContainer } from "./containers.js";
 import { rereadHtmlBlock, sourceColumn } from "./html-reread.js";
@@ -18,10 +18,14 @@ export interface HtmlText {
 }
 
 // Every inline `html` node under `node` (none an HTML block), with whether a table holds it.
-const inlineHtml = (node: MarkdownNode, inTable: boolean, found: Array<{ node: MarkdownNode; inTable: boolean }>) => {
+const inlineHtml = (
+	node: MarkdownNode.MarkdownNode,
+	inTable: boolean,
+	found: Array<{ node: MarkdownNode.MarkdownNode; inTable: boolean }>,
+) => {
 	const tabled = inTable || node.type === "table";
 	if ("children" in node) {
-		for (const child of node.children as ReadonlyArray<MarkdownNode>) {
+		for (const child of node.children as ReadonlyArray<MarkdownNode.MarkdownNode>) {
 			if (child.type === "html" && node.type !== "root" && !isContainer(node))
 				found.push({ node: child, inTable: tabled });
 			inlineHtml(child, tabled, found);
@@ -35,7 +39,7 @@ const inlineHtml = (node: MarkdownNode, inTable: boolean, found: Array<{ node: M
  * read from its unmasked source span.
  * @internal
  */
-export const isHtmlFlowComment = (context: LintContext, node: MarkdownNode): boolean => {
+export const isHtmlFlowComment = (context: LintContext, node: MarkdownNode.MarkdownNode): boolean => {
 	if (node.type !== "html") return false;
 	// markdownlint reads the comment before masking it, so `<!-- a --->` still ends in `-`.
 	const text = unmaskedSource(context).slice(node.position.start.offset, node.position.end.offset);
@@ -44,16 +48,18 @@ export const isHtmlFlowComment = (context: LintContext, node: MarkdownNode): boo
 	return !comment.startsWith(">") && !comment.startsWith("->") && !comment.endsWith("-");
 };
 
-const rereads: (context: LintContext) => Map<MarkdownNode, ReturnType<typeof rereadHtmlBlock>> = perReading(
-	() => new Map(),
-);
+const rereads: (context: LintContext) => Map<MarkdownNode.MarkdownNode, ReturnType<typeof rereadHtmlBlock>> =
+	perReading(() => new Map());
 
 /**
  * markdownlint's re-parse of an HTML block's lines (see
  * {@link rereadHtmlBlock}), re-read once per reading however many rules ask.
  * @internal
  */
-export const rereadBlock = (context: LintContext, block: MarkdownNode): ReturnType<typeof rereadHtmlBlock> => {
+export const rereadBlock = (
+	context: LintContext,
+	block: MarkdownNode.MarkdownNode,
+): ReturnType<typeof rereadHtmlBlock> => {
 	const cache = rereads(context);
 	const cached = cache.get(block);
 	if (cached !== undefined) return cached;
@@ -64,13 +70,13 @@ export const rereadBlock = (context: LintContext, block: MarkdownNode): ReturnTy
 };
 
 // The `htmlText` tokens markdownlint's re-parse of an HTML block's lines gives, at their offsets in `source`.
-const blockHtmlText = (context: LintContext, block: MarkdownNode) => {
+const blockHtmlText = (context: LintContext, block: MarkdownNode.MarkdownNode) => {
 	const { document, lines } = rereadBlock(context, block);
 	if (document === undefined) return [];
 	const text = lines.map((line) => line.text).join("\n");
 	const math = mathTextSpans(document, text);
 	const found: Array<HtmlText> = [];
-	for (const { node, inTable } of inlineHtml(document.root as MarkdownNode, false, [])) {
+	for (const { node, inTable } of inlineHtml(document.root as MarkdownNode.MarkdownNode, false, [])) {
 		const line = lines[node.position.start.line - 1];
 		if (line === undefined || line.origin === 0 || inSpans(math, node.position.start.offset)) continue;
 		const column = sourceColumn(
@@ -100,7 +106,7 @@ export const htmlTextTokens: (context: LintContext) => ReadonlyArray<HtmlText> =
 	const math = mathFlowLines(context);
 	const mathText = mathTextSpans(context.document, context.source);
 	const tokens: Array<HtmlText> = [];
-	for (const { node, inTable } of inlineHtml(context.root as MarkdownNode, false, [])) {
+	for (const { node, inTable } of inlineHtml(context.root as MarkdownNode.MarkdownNode, false, [])) {
 		// Inclusive: on a math opener line, this is the fence's meta (see `mathFlowLines`).
 		if (math.has(node.position.start.line) || inSpans(mathText, node.position.start.offset)) continue;
 		tokens.push({

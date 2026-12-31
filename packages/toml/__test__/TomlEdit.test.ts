@@ -45,6 +45,8 @@ describe("TomlEdit", () => {
 
 /** One edit at a time from the end of the text, each on the text the last one gave: the slow way, and the rule. */
 const oneByOne = (text: string, edits: ReadonlyArray<TomlEdit.TomlEdit>): string => {
+	const outside = edits.find(({ offset, length }) => offset < 0 || length < 0 || offset + length > text.length);
+	if (outside !== undefined) return `outside ${outside.offset} ${outside.length}`;
 	const sorted = [...edits].sort((a, b) => b.offset - a.offset);
 	for (const [i, lower] of sorted.slice(1).entries()) {
 		const upper = sorted[i] as TomlEdit.TomlEdit;
@@ -68,12 +70,14 @@ describe("TomlEdit.applyAll over every list of up to three edits of a short text
 		try {
 			return TomlEdit.applyAll(TEXT, edits);
 		} catch (error) {
+			const outside = /outside the text at offset (-?\d+) with length (-?\d+);/.exec(String(error));
+			if (outside !== null) return `outside ${outside[1]} ${outside[2]}`;
 			const [, lower, upper] = /overlapping edits at offsets (\d+) and (\d+) /.exec(String(error)) ?? [];
 			return `overlap ${lower} ${upper}`;
 		}
 	};
 
-	it("gives what one edit at a time gives, or refuses the same overlap", () => {
+	it("gives what one edit at a time gives, or refuses the same overlap or the same edit outside the text", () => {
 		const lists = PLACES.flatMap((a) => [[a], ...PLACES.flatMap((b) => [[a, b], ...PLACES.map((c) => [a, b, c])])]);
 		assert.lengthOf(lists, 15 + 15 ** 2 + 15 ** 3);
 		for (const places of lists) {
@@ -110,6 +114,28 @@ describe("TomlEdit.applyAll over every list of up to three edits of a short text
 				]),
 			),
 			"overlap 2 2",
+		);
+	});
+});
+
+describe("TomlEdit.applyAll with an edit outside the text", () => {
+	const edit = (offset: number, length: number, content: string) => TomlEdit.TomlEdit.make({ offset, length, content });
+
+	it("refuses it, naming itself, the edit and the length of the text", () => {
+		assert.throws(
+			() => TomlEdit.applyAll("ab", [edit(5, 0, "X"), edit(3, 0, "Y")]),
+			Error,
+			/^TomlEdit\.applyAll received an edit outside the text at offset 5 with length 0; the text has length 2$/,
+		);
+		assert.throws(
+			() => TomlEdit.applyAll("abc", [edit(-1, 0, "X")]),
+			Error,
+			/^TomlEdit\.applyAll received an edit outside the text at offset -1 with length 0; the text has length 3$/,
+		);
+		assert.throws(
+			() => TomlEdit.applyAll("abc", [edit(2, 2, "")]),
+			Error,
+			/^TomlEdit\.applyAll received an edit outside the text at offset 2 with length 2; the text has length 3$/,
 		);
 	});
 });

@@ -7,8 +7,8 @@
 // out. This package keeps definitions as nodes and splits them out as each paragraph closes
 // (`linkReferenceDefinition.ts`), so this construct's finalize is a no-op.
 
-import { Root } from "../../MarkdownNode.js";
 import type { BlockConstruct } from "../blockTypes.js";
+import { Root } from "../node.js";
 
 /** The document root: contains everything except a bare list item. */
 export const documentConstruct: BlockConstruct = {

@@ -212,3 +212,48 @@ describe("MarkdownLint.fixReport", () => {
 		assert.strictEqual(MarkdownLint.fixReport(source, [finding]).withheld[0]?.reason, "unverified");
 	});
 });
+
+// A custom rule computes its own fix, so it can reach outside the text. Such a fix is never applied: `fixReport`
+// withholds it as one that would lose content, and the other fixes of the run still apply.
+describe("a custom rule's fix that reaches outside the text", () => {
+	const reaching = (offset: number, length: number): LintRule =>
+		LintRule.make({
+			names: ["outside-probe"],
+			description: "Reports a fix outside the text",
+			tags: ["probe"],
+			check: (context, report) =>
+				report(context.diagnostic({ at: { offset: 0, length: 1 }, fix: { offset, length, content: "\n" } })),
+		});
+	const cases: ReadonlyArray<readonly [name: string, offset: number, length: number]> = [
+		["past the end", 100, 0],
+		["one past the end", 14, 0],
+		["ending past the end", 2, 500],
+		["at a negative offset", -1, 0],
+		["at a negative offset below the first", -5, 2],
+		["with a negative length", 3, -1],
+		["at a fractional offset", 1.5, 0],
+		["at a NaN offset", Number.NaN, 0],
+	];
+
+	for (const bom of ["", "\uFEFF"]) {
+		for (const [name, offset, length] of cases) {
+			it(`is withheld when it is ${name}${bom === "" ? "" : ", after a byte order mark"}`, () => {
+				const source = `${bom}# a\n\ntext   \n`;
+				const expected = `${bom}# a\n\ntext\n`;
+				const findings = MarkdownLint.lint(source, [reaching(offset, length), MD009]);
+				assert.sameMembers(
+					findings.map((finding) => finding.ruleNames[0]),
+					["outside-probe", "MD009"],
+				);
+				// The refused fix stays on the finding as its `edit`, and markdownlint's own form of it is not made.
+				const refused = findings.find((finding) => finding.ruleNames[0] === "outside-probe");
+				assert.isTrue(refused !== undefined && Option.isSome(refused.edit), "the finding keeps its edit");
+				assert.isTrue(refused !== undefined && Option.isNone(refused.fixInfo), "the finding has no fixInfo");
+				const report = MarkdownLint.fixReport(source, findings);
+				assert.strictEqual(report.text, expected);
+				assert.deepStrictEqual(summary(report), ["outside-probe 1 content-change"]);
+				assert.strictEqual(MarkdownLint.applyFixes(source, findings), expected);
+			});
+		}
+	}
+});

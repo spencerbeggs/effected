@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { MarkdownParseErrorCode, SourceDiagnostic } from "../src/index.js";
-import { LineIndex, MarkdownDiagnostic } from "../src/index.js";
+import * as LineIndex from "@effected/source/LineIndex";
+import type * as SourceDiagnostic from "@effected/source/SourceDiagnostic";
 import {
 	GuardExceeded,
 	MARKDOWN_PARSE_ERROR_CODES,
@@ -9,6 +9,7 @@ import {
 	isRawMarkdownError,
 } from "../src/internal/carriers.js";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
+import * as MarkdownDiagnostic from "../src/MarkdownDiagnostic.js";
 
 describe("MarkdownDiagnostic", () => {
 	it("derives line and character from offset against LF source", () => {
@@ -89,7 +90,7 @@ describe("MarkdownDiagnostic", () => {
 	it("satisfies @effected/source's SourceDiagnostic", () => {
 		// Type-level: remove a positional field from the class and this stops
 		// compiling.
-		const d: SourceDiagnostic<MarkdownParseErrorCode> = MarkdownDiagnostic.fromRaw("a", {
+		const d: SourceDiagnostic.SourceDiagnostic<MarkdownDiagnostic.ParseErrorCode> = MarkdownDiagnostic.fromRaw("a", {
 			code: "NestingDepthExceeded",
 			message: "m",
 			offset: 0,
@@ -99,7 +100,7 @@ describe("MarkdownDiagnostic", () => {
 	});
 
 	it("constructs via make and compares structurally equal for identical fields", () => {
-		const a = MarkdownDiagnostic.make({
+		const a = MarkdownDiagnostic.MarkdownDiagnostic.make({
 			code: "NestingDepthExceeded",
 			message: "m",
 			offset: 0,
@@ -107,7 +108,7 @@ describe("MarkdownDiagnostic", () => {
 			line: 0,
 			character: 0,
 		});
-		const b = MarkdownDiagnostic.make({
+		const b = MarkdownDiagnostic.MarkdownDiagnostic.make({
 			code: "NestingDepthExceeded",
 			message: "m",
 			offset: 0,

@@ -4,7 +4,8 @@
 // fences without a language, empty list items — the order both systems
 // engines agreed on. An example rule, not public API.
 
-import { MarkdownVisitor, Mdast } from "@effected/markdown";
+import * as MarkdownVisitor from "@effected/markdown/MarkdownVisitor";
+import * as Mdast from "@effected/markdown/Mdast";
 import type { LintDiagnostic } from "../../src/LintDiagnostic.js";
 import { LintRule } from "../../src/LintRule.js";
 import { RULE_DOCS } from "./docs.js";

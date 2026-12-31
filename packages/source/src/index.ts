@@ -8,7 +8,8 @@
  * installed copies of this package interoperate. {@link SourcePosition}, {@link SourceRange},
  * {@link SourceSpan} and {@link SourceDiagnostic} (with its location) are
  * the structural shapes the kit's format packages already share, so a
- * consumer can be written once over any of them. {@link LineDiff} is a pure
+ * consumer can be written once over any of them. {@link SourceEdit} applies text
+ * edits to a source in one pass. {@link LineDiff} is a pure
  * line diff grouped into unified-diff hunks. {@link EditDistance} is a pure
  * Levenshtein distance and "did you mean" list. {@link LineSplitter} splits the
  * chunks of a stream into lines under a limit, as a push machine with no stream
@@ -34,6 +35,8 @@ export * as LineIndex from "./LineIndex.js";
 export * as LineSplitter from "./LineSplitter.js";
 /** The shape of a diagnostic about a source text, and of its location. */
 export * as SourceDiagnostic from "./SourceDiagnostic.js";
+/** Text edits applied to a source text, in one pass. */
+export * as SourceEdit from "./SourceEdit.js";
 /** The public surface of a line index, as a structural interface. */
 export * as SourceIndex from "./SourceIndex.js";
 /** A zero-based line and character, the shape of an LSP `Position`. */

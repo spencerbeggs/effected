@@ -3,8 +3,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { FrontmatterSource, FrontmatterSourceBlock, FrontmatterSourceSplit } from "../src/FrontmatterSource.js";
-import { Markdown, MarkdownParseOptions } from "../src/Markdown.js";
+import * as FrontmatterSource from "../src/FrontmatterSource.js";
+import * as Markdown from "../src/Markdown.js";
 
 const split = FrontmatterSource.split;
 const join = FrontmatterSource.join;
@@ -88,7 +88,7 @@ describe("FrontmatterSource", () => {
 				"---\n---\n",
 			]) {
 				const stringLevel = split(source).frontmatter;
-				const parsed = Markdown.parseResult(source, MarkdownParseOptions.make({ frontmatter: true }));
+				const parsed = Markdown.parseResult(source, Markdown.ParseOptions.make({ frontmatter: true }));
 				assert.isTrue(Result.isSuccess(parsed));
 				if (Result.isSuccess(parsed)) {
 					const head = parsed.success.children[0];
@@ -127,8 +127,8 @@ describe("FrontmatterSource", () => {
 
 		it("serializes hand-built parts, appending the missing value terminator", () => {
 			const result = join(
-				FrontmatterSourceSplit.make({
-					frontmatter: FrontmatterSourceBlock.make({ format: "yaml", value: "a: 1" }),
+				FrontmatterSource.Split.make({
+					frontmatter: FrontmatterSource.Block.make({ format: "yaml", value: "a: 1" }),
 					body: "hi\n",
 				}),
 			);
@@ -139,8 +139,8 @@ describe("FrontmatterSource", () => {
 			const body = "b\n";
 			const of = (format: "yaml" | "toml" | "json"): string =>
 				join(
-					FrontmatterSourceSplit.make({
-						frontmatter: FrontmatterSourceBlock.make({ format, value: "v\n" }),
+					FrontmatterSource.Split.make({
+						frontmatter: FrontmatterSource.Block.make({ format, value: "v\n" }),
 						body,
 					}),
 				);
@@ -150,13 +150,13 @@ describe("FrontmatterSource", () => {
 		});
 
 		it("returns the body verbatim when there is no block", () => {
-			assert.strictEqual(join(FrontmatterSourceSplit.make({ body: "# doc\n" })), "# doc\n");
+			assert.strictEqual(join(FrontmatterSource.Split.make({ body: "# doc\n" })), "# doc\n");
 		});
 
 		it("honors a hand-built CRLF newline", () => {
 			const result = join(
-				FrontmatterSourceSplit.make({
-					frontmatter: FrontmatterSourceBlock.make({ format: "yaml", value: "a: 1", newline: "\r\n" }),
+				FrontmatterSource.Split.make({
+					frontmatter: FrontmatterSource.Block.make({ format: "yaml", value: "a: 1", newline: "\r\n" }),
 					body: "b",
 				}),
 			);

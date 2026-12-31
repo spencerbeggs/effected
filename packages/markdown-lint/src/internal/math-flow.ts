@@ -3,7 +3,7 @@
 // from raw lines. When @effected/markdown parses math, delete this module and
 // read the tree's math nodes instead.
 
-import type { MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type { LintContext } from "../LintContext.js";
 import { codeBlockLines } from "./code-blocks.js";
 import { containerStep, flowNodes, isContainer } from "./containers.js";
@@ -12,9 +12,9 @@ import { addRange, firstContentLine, nodeLines } from "./lines.js";
 import { perReading } from "./memo.js";
 
 // A container's child containers, looking through lists to their items.
-const childContainers = (node: MarkdownNode): Array<MarkdownNode> => {
-	const found: Array<MarkdownNode> = [];
-	for (const child of ("children" in node ? node.children : []) as ReadonlyArray<MarkdownNode>) {
+const childContainers = (node: MarkdownNode.MarkdownNode): Array<MarkdownNode.MarkdownNode> => {
+	const found: Array<MarkdownNode.MarkdownNode> = [];
+	for (const child of ("children" in node ? node.children : []) as ReadonlyArray<MarkdownNode.MarkdownNode>) {
 		if (isContainer(child)) found.push(child);
 		else if (child.type === "list") for (const item of childContainers(child)) found.push(item);
 	}
@@ -48,7 +48,7 @@ export const mathFlowBlocks: (context: LintContext) => ReadonlyArray<LineRange> 
 	// The offset on a line past `container` and every container outside it, from `outer`'s (the offset past
 	// those outside it), each line's computed once; `undefined` when the line is lazy to one of them. Each level
 	// takes one step from the level above, so no level re-strips the prefixes outside it.
-	const inside = (outer: Inside, container: MarkdownNode): Inside => {
+	const inside = (outer: Inside, container: MarkdownNode.MarkdownNode): Inside => {
 		const known = new Map<number, number | undefined>();
 		return (lineNumber) => {
 			if (known.has(lineNumber)) return known.get(lineNumber);
@@ -61,7 +61,7 @@ export const mathFlowBlocks: (context: LintContext) => ReadonlyArray<LineRange> 
 			return next;
 		};
 	};
-	const scan = (container: MarkdownNode, past: Inside): void => {
+	const scan = (container: MarkdownNode.MarkdownNode, past: Inside): void => {
 		const isRoot = container.type === "root";
 		const first = isRoot ? firstContentLine(context) : container.position.start.line;
 		const last = isRoot ? context.lines.length : container.position.end.line;
@@ -70,12 +70,15 @@ export const mathFlowBlocks: (context: LintContext) => ReadonlyArray<LineRange> 
 		// `children` is in document order and `childAt` is asked about ever later lines: a child ending before the
 		// line asked about holds no later line either, and none after one starting past it can hold it.
 		let firstOpen = 0;
-		const childAt = (lineNumber: number): MarkdownNode | undefined => {
-			while (firstOpen < children.length && (children[firstOpen] as MarkdownNode).position.end.line < lineNumber) {
+		const childAt = (lineNumber: number): MarkdownNode.MarkdownNode | undefined => {
+			while (
+				firstOpen < children.length &&
+				(children[firstOpen] as MarkdownNode.MarkdownNode).position.end.line < lineNumber
+			) {
 				firstOpen++;
 			}
 			for (let index = firstOpen; index < children.length; index++) {
-				const child = children[index] as MarkdownNode;
+				const child = children[index] as MarkdownNode.MarkdownNode;
 				if (child.position.start.line > lineNumber) return undefined;
 				if (lineNumber <= child.position.end.line) return child;
 			}
@@ -118,7 +121,7 @@ export const mathFlowBlocks: (context: LintContext) => ReadonlyArray<LineRange> 
 		if (open > 0) close(openedAt, last);
 		for (const child of children) scan(child, pastChild.get(child) as Inside);
 	};
-	scan(context.document.root as MarkdownNode, () => 0);
+	scan(context.document.root as MarkdownNode.MarkdownNode, () => 0);
 	return blocks;
 });
 

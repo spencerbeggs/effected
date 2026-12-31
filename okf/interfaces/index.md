@@ -8,7 +8,7 @@
 * [@effected/jsonl journal service](jsonl-journal.md) - The write half of @effected/jsonl — append, atomicity, publish ordering, shutdown, and the cooperative-writer process model with its watcher.
 * [@effected/jsonl read surfaces](jsonl-slice.md) - Slice, the one filter shape every read surface takes; the consumption model built on it; and the read economy that motivates the whole package.
 * [@effected/markdown MDX vocabulary](markdown-mdx.md) - A construction-and-serialization-only extension of the node model for MDX, shaped to three vendored oracle packages, with no MDX parse support.
-* [@effected/markdown frontmatter](markdown-frontmatter.md) - The frontmatter capture node, its read/write codec contract, the $schema declaration grammar and resolver seam, and the string-level split/join facade.
+* [@effected/markdown frontmatter](markdown-frontmatter.md) - The frontmatter capture node, its read/write codec contract, the $schema declaration grammar and resolver seam, and the string-level split/join.
 * [@effected/schema-org validate entrypoint](schema-org-validate.md) - The offline conformance validator and vocabulary read API over the vendored schema.org dataset, exposed only from the ./validate subpath.
 * [@effected/workspaces catalogs and the config-dependency seam](workspaces-catalogs.md) - WorkspaceCatalogs and CatalogSet assembly, the release-age gate, the ConfigDependencySpec value model, and the ConfigDependencyHooks opt-in replay seam over pnpm config dependencies.
 * [@effected/workspaces dependency graph](workspaces-graph.md) - The pure DependencyGraph value class over the discovered package list — the edge index, cycle detection, topological levels, and Mermaid rendering.

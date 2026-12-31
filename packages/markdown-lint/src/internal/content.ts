@@ -2,9 +2,10 @@
 // structure on purpose (a heading's style, a list's markers, a line that becomes a heading), so the tree is not
 // compared: only the words a reader sees, what kind of text they are, and where the links go.
 
-import type { MarkdownNode } from "@effected/markdown";
-import { Mdast } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
+import * as Mdast from "@effected/markdown/Mdast";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
+import * as SourceEdit from "@effected/source/SourceEdit";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import type { LintDiagnostic } from "../LintDiagnostic.js";
@@ -101,7 +102,7 @@ const contentOf = (source: string, settings: ParseSettings, abbreviate: Abbrevia
 		emit("prose", ` ${target.title} `);
 	};
 
-	const visit = (node: MarkdownNode): void => {
+	const visit = (node: MarkdownNode.MarkdownNode): void => {
 		if (node.type === "text") emit("prose", node.value);
 		else if (node.type === "inlineCode" || node.type === "html") emit(node.type, node.value);
 		else if (node.type === "code") emit("code", ` ${node.lang ?? ""} ${node.meta ?? ""} ${node.value} `);
@@ -165,12 +166,18 @@ export const settleFixes = (
 	settings: ParseSettings,
 ): ReadonlyArray<FixVerdict> => {
 	// In source order, so a half is a stretch of the text.
-	const fixes = findings
-		.flatMap((finding, index) =>
-			Option.isSome(finding.edit) ? [{ finding, index, offset: finding.edit.value.offset }] : [],
-		)
-		.sort((a, b) => a.offset - b.offset);
 	const verdicts: Array<FixVerdict> = findings.map(() => "applied");
+	const fixes = findings
+		.flatMap((finding, index) => {
+			if (Option.isNone(finding.edit)) return [];
+			// A fix that reaches outside the text takes no trial: it is never applied.
+			if (!SourceEdit.isInside(source, finding.edit.value)) {
+				verdicts[index] = "content-change";
+				return [];
+			}
+			return [{ finding, index, offset: finding.edit.value.offset }];
+		})
+		.sort((a, b) => a.offset - b.offset);
 	if (fixes.length === 0) return verdicts;
 	for (const { index } of fixes) verdicts[index] = "unverified";
 	const abbreviate = abbreviator();

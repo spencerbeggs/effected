@@ -1,17 +1,20 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import type { MarkdownProseOptions, MarkdownRange } from "../src/index.js";
-import { MarkdownDocument, MarkdownParseOptions, MarkdownProse, Paragraph, Root, Text } from "../src/index.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import type * as MarkdownEdit from "../src/MarkdownEdit.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as MarkdownProse from "../src/MarkdownProse.js";
 
-const proseOf = (source: string, options?: MarkdownProseOptions): MarkdownProse =>
-	MarkdownProse.of(Result.getOrThrow(MarkdownDocument.parseResult(source)), options);
-const slice = (source: string, range: MarkdownRange | undefined): string =>
+const proseOf = (source: string, options?: MarkdownProse.Options): MarkdownProse.MarkdownProse =>
+	MarkdownProse.fromDocument(Result.getOrThrow(MarkdownDocument.parseResult(source)), options);
+const slice = (source: string, range: MarkdownEdit.Range | undefined): string =>
 	source.slice(range?.offset, (range?.offset ?? 0) + (range?.length ?? 0));
-const sentencesOf = (source: string, options?: MarkdownProseOptions): ReadonlyArray<string> =>
+const sentencesOf = (source: string, options?: MarkdownProse.Options): ReadonlyArray<string> =>
 	proseOf(source, options).paragraphs.flatMap(({ sentences }) => sentences.map(({ text }) => text));
 
 /** The source range of the first match of `needle` in the first paragraph that holds it. */
-const find = (source: string, needle: string, options?: MarkdownProseOptions): string => {
+const find = (source: string, needle: string, options?: MarkdownProse.Options): string => {
 	for (const paragraph of proseOf(source, options).paragraphs) {
 		const offset = paragraph.text.indexOf(needle);
 		if (offset !== -1) return slice(source, paragraph.sourceRange({ offset, length: needle.length }));
@@ -19,7 +22,7 @@ const find = (source: string, needle: string, options?: MarkdownProseOptions): s
 	return assert.fail(`no paragraph holds ${JSON.stringify(needle)}`);
 };
 
-describe("MarkdownProse.of — blocks", () => {
+describe("MarkdownProse.fromDocument — blocks", () => {
 	const source = [
 		"# Title",
 		"para",
@@ -73,14 +76,14 @@ describe("MarkdownProse.of — blocks", () => {
 		const document = Result.getOrThrow(
 			MarkdownDocument.parseResult(
 				"---\na: b\n---\n![](x.png)\n\n`code`\n",
-				MarkdownParseOptions.make({ frontmatter: true }),
+				Markdown.ParseOptions.make({ frontmatter: true }),
 			),
 		);
-		assert.deepStrictEqual(MarkdownProse.of(document, { skip: ["inlineCode"] }).paragraphs, []);
+		assert.deepStrictEqual(MarkdownProse.fromDocument(document, { skip: ["inlineCode"] }).paragraphs, []);
 	});
 });
 
-describe("MarkdownProse.of — text", () => {
+describe("MarkdownProse.fromDocument — text", () => {
 	it("drops markup, and reads line endings and hard breaks as spaces", () => {
 		const [paragraph] = proseOf("A *b* **c** ~~d~~ [e](f) ![g *h*](i)\nj  \nk<br>l<b>m</b>\n").paragraphs;
 		assert.strictEqual(paragraph?.text, "A b c d e g h j k lm");
@@ -98,7 +101,7 @@ describe("MarkdownProse.of — text", () => {
 	});
 });
 
-describe("MarkdownProse.of — source ranges", () => {
+describe("MarkdownProse.fromDocument — source ranges", () => {
 	it.each([
 		["plain text", "a word here\n", "word", "word"],
 		["text in a link, not its URL", "see [link text](link-url) now\n", "text", "text"],
@@ -145,15 +148,20 @@ describe("MarkdownProse.of — source ranges", () => {
 
 	it("gives a text node no parse produced its whole range", () => {
 		const position = Result.getOrThrow(MarkdownDocument.parseResult("0123456789\n")).root.children[0]?.position;
-		const text = Text.make({ value: "abc", ...(position === undefined ? {} : { position }) });
-		const root = Root.make({ children: [Paragraph.make({ children: [text] })] });
-		const document = MarkdownDocument.make({ source: "0123456789\n", root, diagnostics: [], definitions: new Map() });
-		const [paragraph] = MarkdownProse.of(document).paragraphs;
+		const text = MarkdownNode.Text.make({ value: "abc", ...(position === undefined ? {} : { position }) });
+		const root = MarkdownNode.Root.make({ children: [MarkdownNode.Paragraph.make({ children: [text] })] });
+		const document = MarkdownDocument.MarkdownDocument.make({
+			source: "0123456789\n",
+			root,
+			diagnostics: [],
+			definitions: new Map(),
+		});
+		const [paragraph] = MarkdownProse.fromDocument(document).paragraphs;
 		assert.deepStrictEqual({ ...paragraph?.sourceRange({ offset: 1, length: 1 }) }, { offset: 0, length: 10 });
 	});
 });
 
-describe("MarkdownProse.of — sentences", () => {
+describe("MarkdownProse.fromDocument — sentences", () => {
 	it.each<[string, ReadonlyArray<string>]>([
 		["One. Two! Three? Four", ["One.", "Two!", "Three?", "Four"]],
 		['He said "stop." Then left. (It rained.) Done.', ['He said "stop."', "Then left.", "(It rained.)", "Done."]],
@@ -231,8 +239,8 @@ describe("MarkdownProse.of — sentences", () => {
 	});
 });
 
-describe("ProseParagraph.codeSpans", () => {
-	const spansOf = (source: string, options?: MarkdownProseOptions): ReadonlyArray<string> =>
+describe("MarkdownProse.Paragraph.codeSpans", () => {
+	const spansOf = (source: string, options?: MarkdownProse.Options): ReadonlyArray<string> =>
 		proseOf(source, options).paragraphs.flatMap(({ text, codeSpans }) =>
 			codeSpans.map(({ offset, length }) => text.slice(offset, offset + length)),
 		);
@@ -249,9 +257,9 @@ describe("ProseParagraph.codeSpans", () => {
 	});
 });
 
-describe("ProseParagraph.words", () => {
+describe("MarkdownProse.Paragraph.words", () => {
 	/** Each word's text, a code word in `<` `>`. */
-	const wordsOf = (source: string, options?: MarkdownProseOptions): ReadonlyArray<string> =>
+	const wordsOf = (source: string, options?: MarkdownProse.Options): ReadonlyArray<string> =>
 		proseOf(source, options).paragraphs.flatMap((paragraph) =>
 			paragraph.words().map(({ offset, length, code }) => {
 				const word = paragraph.text.slice(offset, offset + length);
@@ -310,8 +318,8 @@ describe("ProseParagraph.words", () => {
 	});
 });
 
-describe("ProseParagraph.isVerbatim", () => {
-	const verbatim = (source: string, needle: string, options?: MarkdownProseOptions): boolean | undefined => {
+describe("MarkdownProse.Paragraph.isVerbatim", () => {
+	const verbatim = (source: string, needle: string, options?: MarkdownProse.Options): boolean | undefined => {
 		const paragraph = proseOf(source, options).paragraphs.find(({ text }) => text.includes(needle));
 		return paragraph?.isVerbatim({ offset: paragraph.text.indexOf(needle), length: needle.length });
 	};
@@ -370,7 +378,7 @@ describe("ProseParagraph.isVerbatim", () => {
 	});
 });
 
-describe("MarkdownProse.of — nesting", () => {
+describe("MarkdownProse.fromDocument — nesting", () => {
 	it("reads every depth the parser accepts", () => {
 		const deep = `${"> ".repeat(200)}${"*a **b ".repeat(100)}x${"** c*".repeat(100)}\n`;
 		assert.include(proseOf(deep).paragraphs[0]?.text, "b x c");

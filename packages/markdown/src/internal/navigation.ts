@@ -1,8 +1,8 @@
 // Tree walks shared by the document accessors and the outline. Type-only
 // imports of public modules keep the cycle firewall intact.
 
-import type { Frontmatter, MarkdownNode, PhrasingContent } from "../MarkdownNode.js";
 import { MAX_NESTING_DEPTH } from "./limits.js";
+import type { Frontmatter, MarkdownNode, PhrasingContent } from "./node.js";
 
 export type NavigationNode = Frontmatter | MarkdownNode;
 
@@ -22,8 +22,8 @@ export const walkTree = (node: NavigationNode, depth: number, visit: (node: Navi
 	}
 };
 
-// The plain-text projection of phrasing content, for DocumentHeading.text,
-// DocumentSection.text and MarkdownDocument.plainText. MDX policy: a JSX text
+// The plain-text projection of phrasing content, for Heading.text and
+// Section.text of MarkdownDocument and MarkdownDocument.plainText. MDX policy: a JSX text
 // wrapper is transparent — its children's text comes through, so
 // `<span>Title</span>` reads "Title" — while a text EXPRESSION contributes
 // nothing: its value is code, not prose, and no rendering of it is faithful

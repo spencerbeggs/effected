@@ -9,11 +9,10 @@ import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
 import { Effect, Equal, Option, Result, Schema, Stream } from "effect";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
-import { MarkdownDocument } from "../src/MarkdownDocument.js";
-import { MarkdownFormat } from "../src/MarkdownFormat.js";
-import type { FlowContent, MarkdownNode } from "../src/MarkdownNode.js";
-import { Blockquote, Heading, List, Paragraph, Root, Table, Text } from "../src/MarkdownNode.js";
-import { MarkdownVisitor } from "../src/MarkdownVisitor.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownFormat from "../src/MarkdownFormat.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as MarkdownVisitor from "../src/MarkdownVisitor.js";
 
 const parseDoc = (text: string) => {
 	const result = MarkdownDocument.parseResult(text);
@@ -24,16 +23,16 @@ const parseDoc = (text: string) => {
 // Type-level contract: `find` returns `Option` and every overload still
 // narrows. Checked by `types:check` (the test tree is in the program); the
 // runtime suite only proves the module loaded.
-declare const typedDocument: MarkdownDocument;
+declare const typedDocument: MarkdownDocument.MarkdownDocument;
 /** Never called: the assertions inside are compile-time only. */
 const findOverloadsNarrow = (): void => {
 	const byTag = typedDocument.find("table");
-	assertSame<typeof byTag, Option.Option<Table>>();
-	const byGuard = typedDocument.find((node): node is Heading => node.type === "heading");
-	assertSame<typeof byGuard, Option.Option<Heading>>();
+	assertSame<typeof byTag, Option.Option<MarkdownNode.Table>>();
+	const byGuard = typedDocument.find((node): node is MarkdownNode.Heading => node.type === "heading");
+	assertSame<typeof byGuard, Option.Option<MarkdownNode.Heading>>();
 	// A predicate TypeScript cannot infer a type guard from stays wide.
 	const byPredicate = typedDocument.find((node) => node.position.start.line > 1);
-	assertSame<typeof byPredicate, Option.Option<MarkdownNode>>();
+	assertSame<typeof byPredicate, Option.Option<MarkdownNode.MarkdownNode>>();
 };
 
 const source = [
@@ -58,7 +57,7 @@ describe("MarkdownDocument.find", () => {
 	it("finds the first node of a type, narrowed through the type tag", () => {
 		const document = parseDoc(source);
 		const heading = Option.getOrThrow(document.find("heading"));
-		assert.instanceOf(heading, Heading);
+		assert.instanceOf(heading, MarkdownNode.Heading);
 		// The narrowed static type exposes `depth` without a cast.
 		assert.strictEqual(heading.depth, 1);
 		assert.isFunction(findOverloadsNarrow);
@@ -75,13 +74,13 @@ describe("MarkdownDocument.find", () => {
 	it("accepts a plain predicate and returns the wide node union", () => {
 		const document = parseDoc(source);
 		const found = Option.getOrThrow(document.find((node) => node.type === "heading" && node.depth === 2));
-		assert.instanceOf(found, Heading);
+		assert.instanceOf(found, MarkdownNode.Heading);
 	});
 
 	it("narrows through a type-guard predicate", () => {
 		const document = parseDoc(source);
-		const table = Option.getOrThrow(document.find((node): node is Table => node.type === "table"));
-		assert.instanceOf(table, Table);
+		const table = Option.getOrThrow(document.find((node): node is MarkdownNode.Table => node.type === "table"));
+		assert.instanceOf(table, MarkdownNode.Table);
 		assert.isDefined(table.align);
 	});
 
@@ -98,7 +97,7 @@ describe("MarkdownDocument.findAll", () => {
 		const headings = document.findAll("heading");
 		assert.strictEqual(headings.length, 3);
 		for (const heading of headings) {
-			assert.instanceOf(heading, Heading);
+			assert.instanceOf(heading, MarkdownNode.Heading);
 		}
 		// Document order: the quoted heading sits between the two root-level
 		// ones, and `findAll("heading")[1]` addresses it without child indexing.
@@ -132,9 +131,11 @@ describe("MarkdownDocument.findAll", () => {
 
 	it("collects with a type-guard predicate over fidelity fields", () => {
 		const document = parseDoc(source);
-		const unordered = document.findAll((node): node is List => node.type === "list" && node.ordered !== true);
+		const unordered = document.findAll(
+			(node): node is MarkdownNode.List => node.type === "list" && node.ordered !== true,
+		);
 		assert.strictEqual(unordered.length, 1);
-		assert.instanceOf(unordered[0], List);
+		assert.instanceOf(unordered[0], MarkdownNode.List);
 	});
 });
 
@@ -144,7 +145,7 @@ describe("query helpers feed MarkdownFormat.modify", () => {
 			const document = parseDoc(source);
 			const outro = document.findAll("heading")[2];
 			assert.isDefined(outro);
-			const replacement = Heading.make({ depth: 3, children: [Text.make({ value: "Fin" })] });
+			const replacement = MarkdownNode.Heading.make({ depth: 3, children: [MarkdownNode.Text.make({ value: "Fin" })] });
 			const out = yield* MarkdownFormat.modifyToString(document, outro, replacement);
 			assert.isTrue(out.includes("### Fin"));
 			assert.isFalse(out.includes("## Outro"));
@@ -153,14 +154,16 @@ describe("query helpers feed MarkdownFormat.modify", () => {
 });
 
 describe("guard posture", () => {
-	const overDeepDocument = (): MarkdownDocument => {
-		let flow: FlowContent = Paragraph.make({ children: [Text.make({ value: "x" })] });
+	const overDeepDocument = (): MarkdownDocument.MarkdownDocument => {
+		let flow: MarkdownNode.FlowContent = MarkdownNode.Paragraph.make({
+			children: [MarkdownNode.Text.make({ value: "x" })],
+		});
 		for (let index = 0; index < MAX_NESTING_DEPTH + 44; index += 1) {
-			flow = Blockquote.make({ children: [flow] });
+			flow = MarkdownNode.Blockquote.make({ children: [flow] });
 		}
-		return MarkdownDocument.make({
+		return MarkdownDocument.MarkdownDocument.make({
 			source: "",
-			root: Root.make({ children: [flow] }),
+			root: MarkdownNode.Root.make({ children: [flow] }),
 			diagnostics: [],
 			definitions: new Map(),
 		});
@@ -212,7 +215,7 @@ describe("heading slugs", () => {
 		const source = "# One\n\n# One\n";
 		const read = parseDoc(source);
 		const unread = parseDoc(source);
-		const encode = Schema.encodeSync(MarkdownDocument);
+		const encode = Schema.encodeSync(MarkdownDocument.MarkdownDocument);
 		assert.strictEqual(read.headingSlugs, read.headingSlugs);
 		assert.deepStrictEqual(read.headingSlugs, ["one", "one-1"]);
 		assert.isTrue(Equal.equals(read, unread));

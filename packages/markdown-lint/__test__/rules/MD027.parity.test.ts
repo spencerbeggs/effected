@@ -6,7 +6,7 @@
 // optional space where a block starts or a paragraph continues.
 
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownEdit } from "@effected/markdown";
+import * as MarkdownEdit from "@effected/markdown/MarkdownEdit";
 import { Corpus, Depth } from "@effected/testing";
 import { Option } from "effect";
 import { MD027 } from "../../src/rules/MD027.js";

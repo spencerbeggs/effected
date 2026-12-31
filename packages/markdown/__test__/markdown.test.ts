@@ -1,5 +1,5 @@
 // The `Markdown` facade: the pure `parseResult` primitive, the `Effect`
-// `parse` defined in terms of it, the options default, the `MarkdownFromString`
+// `parse` defined in terms of it, the options default, the `FromString`
 // codec, and the two invariants that hold for EVERY input — parse never
 // throws, and every position is inside the source — on fixed inputs. The same
 // invariants over generated hostile text are in `markdown.property.test.ts`.
@@ -12,9 +12,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
 import { MAX_NESTING_DEPTH } from "../src/internal/limits.js";
-import { Markdown, MarkdownParseError, MarkdownParseOptions } from "../src/Markdown.js";
-import type { MarkdownNode } from "../src/MarkdownNode.js";
-import { Paragraph, Root } from "../src/MarkdownNode.js";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
 
 /** An input nesting containers past the cap: the block pass's guard trip. */
 const nestingBomb = `${">".repeat(MAX_NESTING_DEPTH + 44)} foo\n`;
@@ -28,9 +27,9 @@ const nestingBomb = `${">".repeat(MAX_NESTING_DEPTH + 44)} foo\n`;
 const emphasisBomb = `${"*".repeat(2 * MAX_NESTING_DEPTH + 20)}a${"*".repeat(2 * MAX_NESTING_DEPTH + 20)}`;
 
 /** Walk every node of a tree, children-first-agnostic, yielding each node. */
-const walk = (node: MarkdownNode, visit: (n: MarkdownNode) => void): void => {
+const walk = (node: MarkdownNode.MarkdownNode, visit: (n: MarkdownNode.MarkdownNode) => void): void => {
 	visit(node);
-	const children = (node as { readonly children?: ReadonlyArray<MarkdownNode> }).children;
+	const children = (node as { readonly children?: ReadonlyArray<MarkdownNode.MarkdownNode> }).children;
 	if (children !== undefined) {
 		for (const child of children) {
 			walk(child, visit);
@@ -44,7 +43,7 @@ describe("Markdown.parseResult", () => {
 		assert.isTrue(Result.isSuccess(result));
 		if (Result.isFailure(result)) return;
 		const root = result.success;
-		assert.instanceOf(root, Root);
+		assert.instanceOf(root, MarkdownNode.Root);
 		assert.strictEqual(root.type, "root");
 		assert.deepStrictEqual(
 			root.children.map((child) => child.type),
@@ -64,7 +63,7 @@ describe("Markdown.parseResult", () => {
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isSuccess(result)) return;
 		const error = result.failure;
-		assert.instanceOf(error, MarkdownParseError);
+		assert.instanceOf(error, Markdown.MarkdownParseError);
 		assert.strictEqual(error._tag, "MarkdownParseError");
 		assert.strictEqual(error.diagnostic.code, "NestingDepthExceeded");
 	});
@@ -75,7 +74,7 @@ describe("Markdown.parseResult", () => {
 		const result = Markdown.parseResult(emphasisBomb);
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isSuccess(result)) return;
-		assert.instanceOf(result.failure, MarkdownParseError);
+		assert.instanceOf(result.failure, Markdown.MarkdownParseError);
 		assert.strictEqual(result.failure.diagnostic.code, "NestingDepthExceeded");
 	});
 
@@ -130,9 +129,9 @@ describe("Markdown.parseResult", () => {
 		// become typed failures. A programmer error inside a construct — here
 		// a plain Error thrown from the node constructor the block pass calls
 		// — must escape untouched, never be laundered into MarkdownParseError.
-		const original = Paragraph.make;
+		// `make` is inherited, so an own property hides it and deleting that restores it.
 		const boom = new Error("boom: a programmer error, not a carrier");
-		Object.defineProperty(Paragraph, "make", {
+		Object.defineProperty(MarkdownNode.Paragraph, "make", {
 			configurable: true,
 			writable: true,
 			value: () => {
@@ -142,9 +141,10 @@ describe("Markdown.parseResult", () => {
 		try {
 			assert.throws(() => Markdown.parseResult("a paragraph\n"), /boom: a programmer error/);
 		} finally {
-			Object.defineProperty(Paragraph, "make", { configurable: true, writable: true, value: original });
+			Reflect.deleteProperty(MarkdownNode.Paragraph, "make");
 		}
 		// And the seam really is restored — otherwise the assertion above is vacuous.
+		assert.isFalse(Object.hasOwn(MarkdownNode.Paragraph, "make"));
 		assert.isTrue(Result.isSuccess(Markdown.parseResult("a paragraph\n")));
 	});
 });
@@ -174,8 +174,7 @@ describe("Markdown.parse", () => {
 
 	it.effect("surfaces a non-carrier throw as a defect, not a typed failure", () =>
 		Effect.gen(function* () {
-			const original = Paragraph.make;
-			Object.defineProperty(Paragraph, "make", {
+			Object.defineProperty(MarkdownNode.Paragraph, "make", {
 				configurable: true,
 				writable: true,
 				value: () => {
@@ -183,7 +182,8 @@ describe("Markdown.parse", () => {
 				},
 			});
 			const exit = yield* Effect.exit(Markdown.parse("a paragraph\n"));
-			Object.defineProperty(Paragraph, "make", { configurable: true, writable: true, value: original });
+			Reflect.deleteProperty(MarkdownNode.Paragraph, "make");
+			assert.isFalse(Object.hasOwn(MarkdownNode.Paragraph, "make"));
 			assert.isTrue(exit._tag === "Failure");
 			if (exit._tag !== "Failure") return;
 			// A die, not a typed fail: no MarkdownParseError anywhere in the cause.
@@ -194,24 +194,26 @@ describe("Markdown.parse", () => {
 	);
 });
 
-describe("MarkdownParseOptions", () => {
+describe("Markdown.ParseOptions", () => {
 	// A construct only the gfm dialect parses: under commonmark the tildes
 	// stay literal text, under gfm they become a `delete` node.
 	const gfmMarker = "~~struck~~\n";
 
-	const firstChildTypes = (result: Result.Result<Root, MarkdownParseError>): ReadonlyArray<string> => {
+	const firstChildTypes = (
+		result: Result.Result<MarkdownNode.Root, Markdown.MarkdownParseError>,
+	): ReadonlyArray<string> => {
 		if (Result.isFailure(result)) {
 			assert.fail("expected the parse to succeed");
 		}
 		const paragraph = result.success.children[0];
-		assert.instanceOf(paragraph, Paragraph);
+		assert.instanceOf(paragraph, MarkdownNode.Paragraph);
 		return paragraph.children.map((child) => child.type);
 	};
 
 	it("defaults the dialect to gfm when options are omitted", () => {
 		const implicit = Markdown.parseResult(gfmMarker);
-		const explicit = Markdown.parseResult(gfmMarker, MarkdownParseOptions.make({ dialect: "gfm" }));
-		const empty = Markdown.parseResult(gfmMarker, MarkdownParseOptions.make({}));
+		const explicit = Markdown.parseResult(gfmMarker, Markdown.ParseOptions.make({ dialect: "gfm" }));
+		const empty = Markdown.parseResult(gfmMarker, Markdown.ParseOptions.make({}));
 		assert.deepStrictEqual(firstChildTypes(implicit), ["delete"]);
 		if (Result.isFailure(implicit) || Result.isFailure(explicit) || Result.isFailure(empty)) {
 			assert.fail("expected every options form to parse");
@@ -222,26 +224,26 @@ describe("MarkdownParseOptions", () => {
 	});
 
 	it("honors an explicit commonmark dialect by disabling every extension", () => {
-		const commonmark = Markdown.parseResult(gfmMarker, MarkdownParseOptions.make({ dialect: "commonmark" }));
+		const commonmark = Markdown.parseResult(gfmMarker, Markdown.ParseOptions.make({ dialect: "commonmark" }));
 		assert.deepStrictEqual(firstChildTypes(commonmark), ["text"]);
 	});
 
 	it("admits both dialect literals and rejects anything else, typed", () => {
-		const decode = Schema.decodeUnknownResult(MarkdownParseOptions);
+		const decode = Schema.decodeUnknownResult(Markdown.ParseOptions);
 		assert.isTrue(Result.isSuccess(decode({ dialect: "gfm" })));
 		assert.isTrue(Result.isSuccess(decode({ dialect: "commonmark" })));
 		assert.isTrue(Result.isFailure(decode({ dialect: "markdown-extra" })));
 	});
 });
 
-describe("Markdown.MarkdownFromString", () => {
-	const decode = Schema.decodeUnknownEffect(Markdown.MarkdownFromString);
-	const encode = Schema.encodeEffect(Markdown.MarkdownFromString);
+describe("Markdown.FromString", () => {
+	const decode = Schema.decodeUnknownEffect(Markdown.FromString);
+	const encode = Schema.encodeEffect(Markdown.FromString);
 
 	it.effect("decodes markdown source into a Root", () =>
 		Effect.gen(function* () {
 			const root = yield* decode("para *em*\n");
-			assert.instanceOf(root, Root);
+			assert.instanceOf(root, MarkdownNode.Root);
 			assert.deepStrictEqual(
 				root.children.map((child) => child.type),
 				["paragraph"],

@@ -2,7 +2,7 @@
 type: Decision
 title: The OpenID Connect modules live in @effected/jwt
 description: "Oidc, IdTokenClaims and the IdentityToken issuer contract are modules of @effected/jwt and take its names; @effected/oidc is gone with no shim, and a consumer that needs only the contract imports the IdentityToken subpath, which reaches nothing but effect."
-status: draft
+status: stable
 x-okfit-supersedes: oidc-package-scope.md
 tags:
   - architecture
@@ -25,6 +25,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 6a199e61a2db7db9
+  verified:
+    by: human:spencer
+    at: 2026-12-31T02:33:24Z
+    content: 1444bb6b832d66e3
+verified:
+  - by: human:spencer
+    at: 2026-12-31T02:33:24Z
 ---
 
 # The OpenID Connect modules live in @effected/jwt

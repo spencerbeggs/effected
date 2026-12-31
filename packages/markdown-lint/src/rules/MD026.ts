@@ -2,7 +2,7 @@
 // over the kit tree. A heading's text span runs from its first child's start
 // to its last child's end, micromark's heading text token.
 
-import type { MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { headingNodes } from "../internal/headings.js";
 import { stringSettingUnlessAbsent } from "../internal/settings.js";
@@ -36,7 +36,7 @@ export const MD026: Lint.LintRule = LintRule.make({
 		const punctuation = stringSettingUnlessAbsent(context.config, "punctuation", allPunctuationNoQuestion);
 		const trailing = new RegExp(`\\s*[${escapeForRegExp(punctuation)}]+$`);
 		for (const heading of headingNodes(context)) {
-			const children = heading.children as ReadonlyArray<MarkdownNode>;
+			const children = heading.children as ReadonlyArray<MarkdownNode.MarkdownNode>;
 			const first = children[0];
 			const last = children.at(-1);
 			if (first === undefined || last === undefined) continue;

@@ -5,7 +5,7 @@
 // the last content line is read from the list's last descendant. The fix's
 // blockquote prefix is read from the raw line.
 
-import type { List, ListItem, MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import * as LineEnding from "@effected/source/LineEnding";
 import {
@@ -22,9 +22,9 @@ import { inMathBlock, mathFlowBlocks } from "../internal/math-flow.js";
 import { LintRule } from "../LintRule.js";
 
 // The list's last descendant, when it is a paragraph.
-const lastParagraph = (node: MarkdownNode): MarkdownNode | undefined => {
+const lastParagraph = (node: MarkdownNode.MarkdownNode): MarkdownNode.MarkdownNode | undefined => {
 	if (node.type === "paragraph") return node;
-	const last = ("children" in node ? (node.children as ReadonlyArray<MarkdownNode>) : []).at(-1);
+	const last = ("children" in node ? (node.children as ReadonlyArray<MarkdownNode.MarkdownNode>) : []).at(-1);
 	return last === undefined || node.type === "heading" ? undefined : lastParagraph(last);
 };
 
@@ -33,7 +33,7 @@ const lastParagraph = (node: MarkdownNode): MarkdownNode | undefined => {
 // before it), and a lazy line after a block inside the item cannot continue one (the list ends on its last line).
 const mathCutLine = (
 	context: Lint.LintContext,
-	list: MarkdownNode,
+	list: MarkdownNode.MarkdownNode,
 	math: ReadonlyArray<LineRange>,
 ): number | undefined => {
 	const paragraph = lastParagraph(list);
@@ -58,10 +58,10 @@ const mathCutLine = (
 // continues the list lazily. markdownlint's directive extension ends the paragraph, and the list, before it: the list
 // ends on the line before, and the next list item after it, at any depth, opens another list. The cut lines, in
 // order; a directive line indented to the top-level item's content is a block of that item in both.
-const directiveCuts = (context: Lint.LintContext, list: MarkdownNode): ReadonlyArray<number> => {
+const directiveCuts = (context: Lint.LintContext, list: MarkdownNode.MarkdownNode): ReadonlyArray<number> => {
 	const directives = directiveLines(context);
 	if (directives.size === 0) return [];
-	const items = ("children" in list ? (list.children as ReadonlyArray<MarkdownNode>) : []).filter(
+	const items = ("children" in list ? (list.children as ReadonlyArray<MarkdownNode.MarkdownNode>) : []).filter(
 		(child) => child.type === "listItem",
 	);
 	const cuts: Array<number> = [];
@@ -70,19 +70,19 @@ const directiveCuts = (context: Lint.LintContext, list: MarkdownNode): ReadonlyA
 		const item = items.findLast((each) => each.position.start.line <= line);
 		if (item === undefined) continue;
 		const column = (context.lines[line - 1] ?? "").indexOf(":");
-		if (column >= 0 && column < itemContentColumn(item as ListItem)) cuts.push(line);
+		if (column >= 0 && column < itemContentColumn(item as MarkdownNode.ListItem)) cuts.push(line);
 	}
 	return cuts;
 };
 
 // The first list item, at any depth in `list`, starting after `line`.
-const itemAfter = (list: MarkdownNode, line: number): number | undefined => {
+const itemAfter = (list: MarkdownNode.MarkdownNode, line: number): number | undefined => {
 	let found: number | undefined;
-	const visit = (node: MarkdownNode): void => {
+	const visit = (node: MarkdownNode.MarkdownNode): void => {
 		if (node.type === "listItem" && node.position.start.line > line) {
 			if (found === undefined || node.position.start.line < found) found = node.position.start.line;
 		}
-		for (const child of "children" in node ? (node.children as ReadonlyArray<MarkdownNode>) : []) {
+		for (const child of "children" in node ? (node.children as ReadonlyArray<MarkdownNode.MarkdownNode>) : []) {
 			if (child.position.end.line > line) visit(child);
 		}
 	};
@@ -107,22 +107,22 @@ export const MD032: Lint.LintRule = LintRule.make({
 		const lineEnding = LineEnding.detect(context.source);
 		const math = mathFlowBlocks(context);
 		for (const { node, ancestors } of flowNodesWithAncestors(context, new Set(["list"]))) {
-			const list = node as List;
+			const list = node as MarkdownNode.List;
 			if (ancestors.some((ancestor) => ancestor.type === "list")) continue;
 			// Strict: a list or fence starting on a math opener line holds the opener (see `inMathBlock`).
 			if (inMathBlock(math, list.position.start.line)) continue;
 			// The lists markdownlint reads here: the kit's list, split at each directive line that cuts it.
 			const segments: Array<{ readonly first: number; readonly last: number }> = [];
 			let first: number | undefined = list.position.start.line;
-			for (const cut of directiveCuts(context, list as MarkdownNode)) {
+			for (const cut of directiveCuts(context, list as MarkdownNode.MarkdownNode)) {
 				if (first === undefined) break;
 				if (cut <= first) continue;
 				segments.push({ first, last: cut - 1 });
-				first = itemAfter(list as MarkdownNode, cut);
+				first = itemAfter(list as MarkdownNode.MarkdownNode, cut);
 			}
-			const mathCut = mathCutLine(context, list as MarkdownNode, math);
+			const mathCut = mathCutLine(context, list as MarkdownNode.MarkdownNode, math);
 			if (first !== undefined) {
-				segments.push({ first, last: mathCut ?? lastContentLine(list as MarkdownNode, context.lines) });
+				segments.push({ first, last: mathCut ?? lastContentLine(list as MarkdownNode.MarkdownNode, context.lines) });
 			} else {
 				const final = segments.pop();
 				if (final !== undefined) {

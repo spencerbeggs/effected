@@ -8,28 +8,30 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-31T09:04:07Z
 x-okfit-integrity:
   generated:
-    body: 016d270274695b2f
+    body: 1bbb66b25fd9e2d1
 ---
 
 # `MarkdownFormat.modify` refuses frontmatter, list items, table rows and the root
 
 ## Condition and symptom
 
-Calling `MarkdownFormat.modify` (`packages/markdown/src/MarkdownFormat.ts:690`)
+Calling `MarkdownFormat.modify` (in `packages/markdown/src/MarkdownFormat.ts`)
 with a target node whose type is `frontmatter`, or with a target that is a
 list item, a table row, or the document root, fails typed with an
 `UnsupportedTarget` error rather than performing the replacement. The same
 error also fires for a multi-line replacement whose target sits inside a
-container — a blockquote, list, table or heading — whose continuation lines
+container — a blockquote, list, footnote definition, table or heading — whose continuation lines
 the offset splice cannot prefix.
 
 ## Why this is acceptable
 
-`modify` renders every replacement through the canonical stringifier so that
-the modified document re-parses cleanly by construction. The refused targets
+`modify` renders every replacement through the canonical stringifier and parses
+the lines around it again, so that every other block stays the block it was;
+where no writing does that it refuses too, by the rule in its TSDoc. The targets
+refused here for their kind
 either have no single-node replacement slot the splice can express safely
 (the root, a list item's marker-prefixed content, a table row's cell
 alignment), or, for frontmatter specifically, already have a dedicated

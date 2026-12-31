@@ -10,7 +10,7 @@
 // phrasing.ts already make).
 
 import type * as SourceIndex from "@effected/source/SourceIndex";
-import { Point } from "../MarkdownNode.js";
+import { Point } from "./node.js";
 
 /**
  * The unist `Point` of `offset` within `index`'s text: one-based `line` and

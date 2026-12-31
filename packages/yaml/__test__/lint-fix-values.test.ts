@@ -276,3 +276,51 @@ describe("YamlLint.fixResult re-composes its output and withholds a fix that cha
 		assertStillReported(text, report, withRename);
 	});
 });
+
+// A custom rule computes its own fix, so it can reach outside the text. Such a fix is withheld as one that would
+// change what the text composes to, and the other fixes of the run still apply.
+describe("a custom rule's fix that reaches outside the text", () => {
+	const SOURCE = "a: 1   \n";
+	const reaching = (offset: number, length: number): YamlLint.Rule => ({
+		id: `outside:${offset},${length}`,
+		check: () => [
+			new YamlLint.Diagnostic({
+				rule: `outside:${offset},${length}`,
+				severity: "warning",
+				message: "outside",
+				offset: 0,
+				length: 1,
+				line: 0,
+				character: 0,
+				fix: YamlEdit.YamlEdit.make({ offset, length, content: "\n" }),
+			}),
+		],
+	});
+	const cases: ReadonlyArray<readonly [name: string, offset: number, length: number]> = [
+		["past the end", 100, 0],
+		["ending past the end", 0, 500],
+		["at a negative offset", -1, 0],
+		["at a negative offset below the first", -5, 2],
+		["with a negative length", 3, -1],
+		["at a fractional offset", 1.5, 0],
+		["at a NaN offset", Number.NaN, 0],
+	];
+
+	for (const [name, offset, length] of cases) {
+		it(`is withheld and reported when it is ${name}, and the other fixes apply`, () => {
+			const rule = reaching(offset, length);
+			const rules = [rule, ...YamlLint.builtins];
+			const withRule = YamlLint.Config.make({ rules: { ...config.rules, [rule.id]: "warning" } });
+			const expected = fixed(SOURCE);
+			assert.notStrictEqual(expected, SOURCE, "a built-in fix has work to do");
+
+			const report = Result.getOrThrow(YamlLint.fixReportResult(SOURCE, rules, withRule));
+			assert.strictEqual(report.text, expected);
+			assert.deepStrictEqual(
+				report.withheld.map(({ diagnostic, reason }) => `${diagnostic.rule} ${reason}`),
+				[`${rule.id} value-change`],
+			);
+			assert.strictEqual(Result.getOrThrow(YamlLint.fixResult(SOURCE, rules, withRule)), expected);
+		});
+	}
+});

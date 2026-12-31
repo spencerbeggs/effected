@@ -149,7 +149,7 @@ Effect.runPromise(Effect.result(Toml.stringify({ a: null }))).then(console.log);
 - `Toml.parse` / `Toml.stringify` — value-level parse and canonical stringify, with typed `Toml.TomlParseError` / `Toml.TomlStringifyError` channels, including nesting-depth guards on adversarial input.
 - `Toml.FromString` / `Toml.schemaFromString` / `Toml.bind` — string codecs: TOML text to its undecoded value, straight into your own `Schema`, or with both directions already derived.
 - `TomlDocument` — the lossless document: `parse` and the `FromString` codec, with `toValue` and `stringify` on the document they return, backed by the linear CST whose expression spans reconstruct the source byte-exact.
-- `TomlEdit` — the edit, the `Range` and `applyAll`: the non-mutating text-edit vocabulary shared by the formatter and the modifier, and identical in shape to `@effected/jsonc`'s and `@effected/yaml`'s.
+- `TomlEdit` — the edit, the `Range` and `applyAll` (which throws on an edit outside the text, and on overlapping edits): the non-mutating text-edit vocabulary shared by the formatter and the modifier, and identical in shape to `@effected/jsonc`'s and `@effected/yaml`'s.
 - `TomlFormat` — `format` and `formatToString` compute conservative, comment-preserving formatting edits; `modify` and `modifyToString` compute the edits to replace, delete or insert a value at a path; `insertTable` and `insertTableToString` add a new table.
 - `TomlVisitor` — walk a parsed document as a `Stream` of visitor events.
 - `TomlDiagnostic` — the structured diagnostic (`code`, `message`, `offset`, `length`, `line`, `character`) every typed error carries, across five staged error-code unions. `describe({ content: false })` renders one without quoting the source.

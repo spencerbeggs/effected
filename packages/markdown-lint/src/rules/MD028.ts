@@ -6,7 +6,7 @@
 // blockquote's marker has a `blockQuotePrefix` there, which ends the run, so
 // every line between the two must be whitespace.
 
-import type { MarkdownNode } from "@effected/markdown";
+import type * as MarkdownNode from "@effected/markdown/MarkdownNode";
 import type * as Lint from "@effected/markdown-lint";
 import { CONTAINERS } from "../internal/containers.js";
 import { inMathBlock, mathFlowBlocks } from "../internal/math-flow.js";
@@ -16,11 +16,11 @@ import { LintRule } from "../LintRule.js";
 // Every pair of consecutive sibling blockquotes, at any container depth. In a footnote definition the second
 // one's indentation is a token markdownlint does not pass over (`gfmFootnoteDefinitionIndent`), so none pairs there.
 const quotePairs = (
-	node: MarkdownNode,
-	found: Array<readonly [MarkdownNode, MarkdownNode]>,
-): Array<readonly [MarkdownNode, MarkdownNode]> => {
+	node: MarkdownNode.MarkdownNode,
+	found: Array<readonly [MarkdownNode.MarkdownNode, MarkdownNode.MarkdownNode]>,
+): Array<readonly [MarkdownNode.MarkdownNode, MarkdownNode.MarkdownNode]> => {
 	if (!CONTAINERS.has(node.type) || !("children" in node)) return found;
-	const children = node.children as ReadonlyArray<MarkdownNode>;
+	const children = node.children as ReadonlyArray<MarkdownNode.MarkdownNode>;
 	children.forEach((child, index) => {
 		const next = children[index + 1];
 		if (node.type !== "footnoteDefinition" && child.type === "blockquote" && next?.type === "blockquote")
@@ -48,7 +48,7 @@ export const MD028: Lint.LintRule = LintRule.make({
 	information: "https://github.com/DavidAnson/markdownlint/blob/v0.42.2/doc/md028.md",
 	check: (context, report) => {
 		const math = mathFlowBlocks(context);
-		for (const [first, second] of quotePairs(context.root as MarkdownNode, [])) {
+		for (const [first, second] of quotePairs(context.root as MarkdownNode.MarkdownNode, [])) {
 			// Strict: a blockquote starting on a math opener line holds the opener (see `inMathBlock`).
 			if (inMathBlock(math, first.position.start.line)) continue;
 			const between: Array<number> = [];

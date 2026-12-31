@@ -6,7 +6,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Result, Schema } from "effect";
-import { MarkdownDocument, MarkdownProse } from "../src/index.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownProse from "../src/MarkdownProse.js";
 import { loadGfmExtensionsExamples, loadGfmSpecExtensionExamples, loadSpecExamples } from "./e2e/support/corpus.js";
 
 const corpus = [...loadSpecExamples(), ...loadGfmSpecExtensionExamples(), ...loadGfmExtensionsExamples()].map(
@@ -22,8 +23,8 @@ const spells = (found: string, char: string): boolean =>
 	found === `\\${char}` ||
 	/^&[^;\s]+;$/.test(found);
 
-const proseOf = (source: string, skip: ReadonlyArray<"inlineCode">): MarkdownProse =>
-	MarkdownProse.of(Result.getOrThrow(MarkdownDocument.parseResult(source)), { skip });
+const proseOf = (source: string, skip: ReadonlyArray<"inlineCode">): MarkdownProse.MarkdownProse =>
+	MarkdownProse.fromDocument(Result.getOrThrow(MarkdownDocument.parseResult(source)), { skip });
 
 /** The values of the code spans under `node`, read from the tree. An image's are in its description, not the tree. */
 const codeValues = (node: unknown): ReadonlyArray<string> => {
@@ -88,7 +89,7 @@ const checkWords = (source: string, index: number, skip: ReadonlyArray<"inlineCo
 const check = (source: string, skip: ReadonlyArray<"inlineCode">): number => {
 	const document = Result.getOrThrow(MarkdownDocument.parseResult(source));
 	let read = 0;
-	for (const paragraph of MarkdownProse.of(document, { skip }).paragraphs) {
+	for (const paragraph of MarkdownProse.fromDocument(document, { skip }).paragraphs) {
 		const { text, range, sentences } = paragraph;
 		const end = range.offset + range.length;
 		const context = JSON.stringify({ source, text });
