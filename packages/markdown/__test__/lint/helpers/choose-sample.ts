@@ -15,8 +15,8 @@
 //    lints, so a few small fixtures beat one large one.
 //
 // The sample is deliberately this small. Each rule's own hand-written inputs run at every depth and carry nearly all
-// of the source coverage: measured when the sample was chosen, the lint source was covered 99.36% by line and
-// 93.38% by branch at sample depth against 99.51% and 94.00% over the whole corpus. Growing the sample to reach 95%
+// of the source coverage: the lint source is covered 99.34% by line and 93.08% by branch at sample depth against
+// 99.51% and 93.85% over the whole corpus, by the lint's own tests alone. Growing the sample to reach 95%
 // of the source the corpus executes bought ten more branches and nearly doubled the run. Re-measure both depths when
 // the sample changes (the command is in okf/modules/markdown.md); if the two drift more than a point apart, add
 // fixtures here rather than accept the gap.

@@ -68,10 +68,10 @@ sources:
     resource: ../../packages/markdown/__test__/lint/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T21:16:22Z
+  at: 2026-12-31T21:40:40Z
 x-okfit-integrity:
   generated:
-    body: c0139b4adfe86aa0
+    body: 73c3cb13e2b4b2c7
 ---
 
 # `@effected/markdown`
@@ -1519,19 +1519,21 @@ a plain synchronous function; no logging, no metrics.
   levels at sample depth and 50 and 300 at full.
 - **The sample is deliberately small, and its coverage is re-measured when
   it changes.** Each rule's hand-written inputs carry nearly all of the
-  source coverage: this package's source was covered 99.36% by line and
-  93.38% by branch at sample depth, against 99.51% and 94.00% over the whole
-  corpus ([the corpus-sample measurement](../measurements/corpus-sample-test-time.md)).
+  source coverage: the lint source is covered 99.34% by line and 93.08% by
+  branch at sample depth, against 99.51% and 93.85% over the whole corpus, by
+  the lint's own tests alone, on 2026-12-31. Growing the sample was measured
+  when it was chosen
+  ([the corpus-sample measurement](../measurements/corpus-sample-test-time.md)).
   The global coverage thresholds would not notice a drop in one package, so
   measure both depths when the sample changes, and add fixtures in
   `choose-sample.ts` if the two drift more than a point apart:
 
   ```sh
-  VITEST_AGENT_CONSOLE=passthrough CI=true EFFECTED_TEST_TIER=fast pnpm exec vitest run --project @effected/markdown --coverage.reporter=text-summary --coverage.include='packages/markdown/src/**'
+  VITEST_AGENT_CONSOLE=passthrough CI=true EFFECTED_TEST_TIER=fast pnpm exec vitest run --project @effected/markdown --coverage --coverage.reporter=text-summary --coverage.include='packages/markdown/src/{InlineDirectives,Lint*,MarkdownLint,Markdownlint*,PositionMapping}.ts' --coverage.include='packages/markdown/src/internal/{lint,rules}/**' packages/markdown/__test__/lint
   ```
 
   That is the sample side; add `EFFECTED_TEST_DEPTH=full` in front for the
-  full side. The vitest-agent plugin suppresses coverage report output in
+  full side. The includes keep the parser out of the numbers. The vitest-agent plugin suppresses coverage report output in
   agent mode, and `VITEST_AGENT_CONSOLE=passthrough` restores it.
 - **Hostile-input growth checks.** `inputs.hostile.test.ts` lints seven shapes that
   once made a lint with every rule superlinear (a 400-column table with CJK

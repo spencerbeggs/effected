@@ -3,9 +3,10 @@
 // markdownlint's order, and every built-in rule is either ported or listed as
 // uncovered; `LintRules` exports exactly the rules its `rules` lists. No lint
 // module but `LintRules` reaches a rule, and none but `MarkdownlintConfigFile`
-// reaches the config reader, `node:` or a format engine.
+// reaches the config reader, `node:` or a format engine. Nothing on the parser's
+// side imports a lint folder.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as ruleExports from "../../src/LintRules.js";
@@ -199,6 +200,43 @@ describe("the lint modules stay pure", () => {
 	it("walk the real graph: they reach the host and the document", () => {
 		assert.include([...root.modules], join(srcDir, "internal", "lint", "host.ts"));
 		assert.include([...root.modules], join(srcDir, "MarkdownDocument.ts"));
+	});
+});
+
+/** Every module of `src/` outside the lint, `index.ts` aside: it lists both sides. */
+const PARSER_SIDE = readdirSync(srcDir, { recursive: true, encoding: "utf8" })
+	.filter((file) => file.endsWith(".ts") && file !== "index.ts")
+	.filter((file) => !/^internal\/(?:lint|rules)\//.test(file))
+	.filter((file) => ![...LINT_MODULES, "LintRules.ts", "MarkdownlintConfigFile.ts"].includes(file));
+
+/** The files of `internal/lint/` and `internal/rules/` that `text`, a module at `file`, imports, type-only or not. */
+const lintInternalsOf = (file: string, text: string): ReadonlyArray<string> =>
+	specifiersOf(text)
+		.map((specifier) =>
+			specifier.startsWith(".")
+				? relative(srcDir, resolve(srcDir, dirname(file), specifier))
+				: specifier.replace("@effected/markdown/", ""),
+		)
+		.filter((target) => /^internal\/(?:lint|rules)\//.test(target));
+
+describe("the parser's side", () => {
+	it("imports nothing of internal/lint or internal/rules", () => {
+		assert.includeMembers(PARSER_SIDE, ["Markdown.ts", "MarkdownStringify.ts", "internal/blockParser.ts"]);
+		for (const file of PARSER_SIDE) {
+			assert.deepStrictEqual(lintInternalsOf(file, readFileSync(join(srcDir, file), "utf8")), [], file);
+		}
+	});
+
+	it("control: an edge into either folder is found from any depth, and one within another folder is not", () => {
+		const edge = (specifier: string) => `import type { X } from "${specifier}";`;
+		assert.deepStrictEqual(lintInternalsOf("Markdown.ts", edge("./internal/lint/host.js")), ["internal/lint/host.js"]);
+		assert.deepStrictEqual(lintInternalsOf("internal/blocks/code.ts", edge("../rules/MD001.js")), [
+			"internal/rules/MD001.js",
+		]);
+		assert.deepStrictEqual(lintInternalsOf("Markdown.ts", edge("@effected/markdown/internal/lint/host")), [
+			"internal/lint/host",
+		]);
+		assert.deepStrictEqual(lintInternalsOf("Markdown.ts", edge("./internal/lines.js")), []);
 	});
 });
 

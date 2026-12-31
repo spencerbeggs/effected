@@ -1,3 +1,12 @@
+/**
+ * Reads markdownlint's configuration files through `FileSystem` and `Path`.
+ *
+ * `@effected/jsonc` and `@effected/yaml` are optional peers, so the package root does not list this module: import it by
+ * this subpath, and install both peers, which it cannot load without.
+ *
+ * @packageDocumentation
+ */
+
 // Reads markdownlint configuration files from disk and resolves the one that
 // applies to a markdown file, the way markdownlint-cli2 does: in each
 // directory the first of `.markdownlint.jsonc`, `.json`, `.yaml`, `.yml` is

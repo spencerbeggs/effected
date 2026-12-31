@@ -1,7 +1,7 @@
 // @module-tag parity
 // The differential harness can fail, and can pass. Two throwaway ports of
 // markdownlint's MD047 `single-trailing-newline`, defined here and never in
-// src/rules/: a faithful one, held to zero divergences over the whole corpus
+// src/internal/rules/: a faithful one, held to zero divergences over the whole corpus
 // (the positive control), and one that reports a line late (the negative
 // control), which must diverge and name the fixtures it diverges on.
 
