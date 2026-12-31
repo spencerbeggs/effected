@@ -18,13 +18,15 @@ verified:
     at: 2026-10-13T21:42:59Z
   - by: human:spencer
     at: 2026-11-25T21:38:57Z
+  - by: human:spencer
+    at: 2026-12-31T23:16:23Z
 x-okfit-integrity:
   generated:
     body: 155b67d93aea5998
   verified:
     by: human:spencer
-    at: 2026-11-25T21:38:57Z
-    content: 46e79e1db68e216b
+    at: 2026-12-31T23:16:23Z
+    content: 8b51f05ac4608754
 ---
 
 # `@effected/markdown` MDX vocabulary

@@ -14,13 +14,15 @@ x-okfit-integrity:
     body: 413eae7a057da74e
   verified:
     by: human:spencer
-    at: 2026-12-30T16:14:28Z
-    content: e589607b94865120
+    at: 2026-12-31T23:16:18Z
+    content: c8f6ddc544b4459d
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
   - by: human:spencer
     at: 2026-12-30T16:14:28Z
+  - by: human:spencer
+    at: 2026-12-31T23:16:18Z
 ---
 
 # Each format package keeps its own options type
