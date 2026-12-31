@@ -641,10 +641,16 @@ const inlineDamageOf = (
 	if (fits) return undefined;
 	if (isRead) return damageOf(source, window, blocks, shift);
 	const holder = `the ${focus.node.type}${target.type === "tableCell" ? "" : " that holds the target"}`;
+	// The cell is still empty, so the text went to the cell that the row ends with.
+	if (isKept && target.type === "tableCell" && withoutSpace(now.leaf?.text ?? "") === "") {
+		return `the row ends before ${holder}, so the text would go to another cell`;
+	}
 	if (isKept) return `${holder} would lose some of its text to its markup`;
-	return isThere && now.start === focus.start
-		? `${holder} would be read as ${now.node.type}, so replace the ${focus.node.type} itself`
-		: `${holder} would no longer be a block of its own`;
+	if (!isThere || now.start !== focus.start) return `${holder} would no longer be a block of its own`;
+	// The block itself with the same text would be an HTML block too, so replacing it is no way out.
+	return now.node.type === "html"
+		? `${holder} would be read as an HTML block`
+		: `${holder} would be read as ${now.node.type}, so replace the ${focus.node.type} itself`;
 };
 
 /**

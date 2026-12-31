@@ -874,10 +874,11 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * - The replacement has several lines and the target is inside a block quote, a
  *   list, a footnote definition, a table or a heading.
  * - Each of these ways to write the replacement would change another block, or
- *   the replacement would not be read as what it is. `detail` names the block and
- *   what would happen to it. Removing the only block between two lists with the
- *   same marker, or between two pieces of indented code, joins the two, and
- *   indented code below a footnote definition joins the footnote. A list
+ *   the text of the replacement would be read there as something else than it is
+ *   alone. `detail` names the block and what would happen to it. Removing the
+ *   only block between two lists with the same marker, or between two pieces of
+ *   indented code, joins the two, and indented code below a footnote definition
+ *   joins the footnote. A list
  *   of several lines, or one below another list, takes in indented code below
  *   it. A second block in a tight list item makes the list loose. A line that is
  *   text only because of the definition above it is a block of its own without it.
@@ -887,7 +888,10 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  *   or cost it text. A comment or a `<div>` at the start of a paragraph starts an
  *   HTML block whatever text follows it, and another tag does when it is alone on
  *   the line. A paragraph or heading whose text is removed gives way to the line
- *   below it. Replace the block itself in these cases.
+ *   below it: replace the paragraph or heading itself. To write an HTML block,
+ *   replace the block with an `Html` node.
+ * - The target is a table cell that its row ends before, and the text would go to
+ *   another cell.
  * - Inline code or raw HTML with `\|` in it goes in a table cell or directly
  *   above a table. The table takes the backslash, so it would read without it.
  *   In a cell, one behind an even number of backslashes can be written.
@@ -898,8 +902,11 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * apart from it. In a document parsed for frontmatter that has none, the whole of
  * it is parsed each time.
  *
- * Three things are the caller's to know. Replacing or adding a link or footnote
- * definition changes what `[label]` means elsewhere in the document. Markers are
+ * Four things are the caller's to know. A block replacement is judged by its
+ * text and not by its node type: a paragraph that starts with a comment or a
+ * `<div>`, or has another tag alone on its first line, is written, and is read as
+ * an HTML block. Check the first child of a paragraph that can hold raw HTML.
+ * Replacing or adding a link or footnote definition changes what `[label]` means elsewhere in the document. Markers are
  * not compared, so a phrasing replacement can still pair with a marker beside it
  * in the same paragraph. And each edit is judged alone: to replace two
  * nodes, apply the first edit and parse again before the second.

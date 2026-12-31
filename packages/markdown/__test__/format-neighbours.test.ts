@@ -261,8 +261,15 @@ const REFUSED: ReadonlyArray<
 		"",
 		"the paragraph that holds the target would no longer be",
 	],
-	["a tag as the only text", "text\n", [0, 0], tag, "would be read as html, so replace the paragraph itself"],
-	["a comment with text behind it", "text **b**\n", [0, 0], comment, "would be read as html, so replace the paragraph"],
+	["text for a cell the row ends before", "a | b\n-|-\nx", [0, 1, 1], "q", "the row ends before the tableCell"],
+	[
+		"a tag as the only text",
+		"text\n",
+		[0, 0],
+		tag,
+		"the paragraph that holds the target would be read as an HTML block",
+	],
+	["a comment with text behind it", "text **b**\n", [0, 0], comment, "would be read as an HTML block"],
 	[
 		"a comment above a heading of two lines",
 		"# [x]: /u\n\nB\n===\n",
@@ -333,6 +340,23 @@ describe("MarkdownFormat.modify: neighbouring blocks", () => {
 			}),
 		);
 	});
+
+	// The rule compares the other blocks. That the paragraph is no paragraph is the caller's to see, by the TSDoc.
+	it.effect("writes a paragraph that starts with raw HTML, which is read as an HTML block", () =>
+		Effect.gen(function* () {
+			const document = yield* MarkdownDocument.parse("x\n\ny\n");
+			const replacement = MarkdownNode.Paragraph.make({
+				children: [MarkdownNode.Html.make({ value: "<div>" }), text(" text")],
+			});
+			const modified = yield* MarkdownFormat.modifyToString(document, nodeAt(document.root, [0]), replacement);
+			assert.strictEqual(modified, "<div> text\n\ny\n");
+			const { root } = yield* MarkdownDocument.parse(modified);
+			assert.deepStrictEqual(
+				root.children.map(({ type }) => type),
+				["html", "paragraph"],
+			);
+		}),
+	);
 
 	describe("refuses", () => {
 		it.effect.each(REFUSED)("%s", ([, source, path, replacement, reason]) =>

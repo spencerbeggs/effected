@@ -28,19 +28,22 @@ export function isInside(text: string, edit: { readonly offset: number; readonly
 
 /**
  * Apply `edits` to `text`, producing a new string. Each edit replaces the `length` UTF-16 code units at `offset` with
- * `content`, where `offset` is one of `text`, whatever the other edits do. The input `edits` array is not mutated. Of
- * two edits at one offset, the one given last is written first. An edit outside the text, and edits that overlap, are
- * refused with a thrown `Error`. The cost grows with the length of the text and with sorting the edits, not with their
- * number times the length.
+ * `content`, where `offset` is one of `text`, whatever the other edits do. The input `edits` array is not mutated. An
+ * edit outside the text, and edits that overlap, are refused with a thrown `Error`. The cost grows with the length of
+ * the text and with sorting the edits, not with their number times the length.
  *
  * Each edit must lie inside the text, as {@link isInside} answers. An edit computed against another version of the
  * text is the usual way to break this.
+ *
+ * The order of `edits` matters only among edits at one offset, where the one given last is written first. All of them
+ * but the one given first must be insertions, with a `length` of zero. So a replacement and then an insertion at its
+ * offset are applied, with the inserted text in front, and the same two the other way round are refused as overlapping.
  *
  * An edit outside the text and edits that overlap are programmer errors: each throws an `Error` whose message begins
  * with `label`. Every edit is checked to lie inside the text, in the order given, before any two are compared.
  *
  * @param text - The source text to edit.
- * @param edits - The edits to apply, in any order.
+ * @param edits - The edits to apply, in any order but for those at one offset.
  * @param label - The name of the calling operation, which begins the message of either refusal.
  * @returns The edited text.
  *

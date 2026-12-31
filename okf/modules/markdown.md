@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T19:47:04Z
+  at: 2026-12-31T20:19:27Z
 x-okfit-integrity:
   generated:
-    body: fcbfcee8af3ff2e3
+    body: 9c10e48b8d718448
 ---
 
 # `@effected/markdown`
@@ -357,7 +357,7 @@ line above or below, and in its other spellings (another bullet or delimiter,
 another break character, a fence for indented code). It parses the result of
 each, a bounded number of times, and keeps the first in which every other
 block has its place, its fields and the text the inline pass reads, and the
-replacement is what it is alone. What it parses is a window: from the root
+text of the replacement reads as it does alone. What it parses is a window: from the root
 block above the target, or further up to one behind a blank line, to the first
 line of a root block below that is safe: nothing above can reach into it, and it
 is the same whole line in the edited text, its indentation included. Behind such
@@ -376,9 +376,11 @@ plain writing would change. Removing a block may tighten the item that held it:
 an item is loose only by a blank line between two of its blocks, so no text
 keeps one loose with a single block. Inline code or raw HTML that holds `\|` is
 refused in a table cell and directly above a table, because the table takes the
-backslash; in a cell, a pipe behind an even number of them can be written. Three things it does not judge, all in its
-TSDoc: what a removed or added definition does to `[label]` elsewhere, markers
-beside a replaced phrasing node in the same paragraph, and two edits applied
+backslash; in a cell, a pipe behind an even number of them can be written.
+Four things it does not judge, all in its TSDoc: whether a block replacement's
+own text reads as the node that was given (a paragraph that starts with a `<div>`
+is written and is an HTML block), what a removed or added definition does to
+`[label]` elsewhere, markers beside a replaced phrasing node in the same paragraph, and two edits applied
 together. `format.property.test.ts` holds both operations to the rule over the
 corpora, every pair of its short blocks and random joins, and holds a refusal
 of a block to its own search: it writes the replacement in every plausible way
@@ -490,8 +492,9 @@ Each codec's `decodeResult` and
 `effected.markdown.<Codec>.decode` / `.encode` spans, per the
 [sync-primitive policy](../conventions/sync-primitive-policy.md) (#1590, #1697).
 `MarkdownFrontmatter.Codec` requires all four, so a codec written outside the kit
-implements the Result pair too. `src/internal/` never imports a public module — the
-raw-carrier cycle firewall.
+implements the Result pair too. `src/internal/` imports no public module but the
+parser-free `MarkdownStringify`, which `internal/replacement.ts` renders through —
+the raw-carrier cycle firewall.
 
 House schema conventions apply throughout: `make` rather than `new` in the
 public surface, bare `optionalKey` fields with implementation-level
