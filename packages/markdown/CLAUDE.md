@@ -16,8 +16,17 @@ the concept a task needs:
   commonmark.js/mdast, hardening (`MAX_NESTING_DEPTH`, the paren cap, the
   pathological suite), navigation and section finders, the edit/format/modify
   layer, testing corpora and the differential oracle, or the build.
+- The package has the module shape (`okf/conventions/module-shape.md`):
+  `src/index.ts` is `export * as X` lines only, one per module, and each module
+  is also a subpath. `__test__/surface.test.ts` pins every module's exports and
+  every class identifier. A part `src/internal/` builds is declared there
+  (`node.ts`, `markdownDiagnostic.ts`, `parsePass.ts`) and its public module
+  re-exports it by name.
+- `src/MarkdownStringify.ts` and `src/MarkdownNode.ts` are the parser-free
+  import: neither may reach a parser module. `stringify-module.test.ts`, the
+  built-package test and a bundle budget hold it.
 - `src/MarkdownOutline.ts` is a reading of the parsed tree (heading tree,
-  content summaries, `shape`, `insertSection`). It owns no section rule:
+  content summaries, `shape`, `insertSectionResult`). It owns no section rule:
   boundaries come from `internal/sectionBounds.ts`, slugs from `headingSlugs`.
 - `src/MarkdownProse.ts` reads the document as sentences that map back to the
   source. The splitting rules are `internal/sentences.ts`. The mapping is
@@ -75,17 +84,20 @@ pnpm build --filter @effected/markdown
   on entry-for-entry data equality with the old map.
 - The `commonmark` oracle is an exact-pinned devDependency imported only by
   `__test__/oracle.property.test.ts` — never a runtime dep, never elsewhere.
-- The frontmatter codecs ship from `./yaml`, `./toml` and `./json`, never from
-  `src/index.ts`: each needs an optional peer, and a root re-export makes
+- `YamlFrontmatter`, `TomlFrontmatter` and `JsonFrontmatter` are subpath-only
+  modules, never listed in `src/index.ts`: each needs an optional peer, and a
+  root re-export makes
   `import "@effected/markdown"` fail wherever that peer is missing.
-  `__test__/subpaths.test.ts` walks the built graph to hold the rule.
+  `__test__/subpaths.test.ts` walks the built graph to hold the rule, and
+  `__test__/integration/built-package.int.test.ts` imports the build in a
+  consumer without the peers.
   Each codec's `decodeResult`/`encodeResult` (module-local consts over the
   engine's `parseResult`/`stringifyResult`) are the primitives; `decode` and
   `encode` are `Effect.fn` spans over `Effect.fromResult` of them. Never call
   the engine's `Effect` form from a codec again.
 - The package has no `effected.toml`: the bundler's default suppresses
   `ae-forgotten-export` / `_base` for inline class-factory heritage symbols.
-  **Never widen it.** The codecs name `FrontmatterCodec` through a type-only
-  import of `@effected/markdown`, and per-module declarations, the kit default,
+  **Never widen it.** The codecs name `MarkdownFrontmatter.Codec` through a
+  type-only import, and per-module declarations, the kit default,
   declare it once. `package.json` stays `"private": true` — the bundler
   emits the publishable manifest.
