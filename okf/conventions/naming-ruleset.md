@@ -49,10 +49,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-31T01:55:26Z
+  at: 2026-12-31T02:46:17Z
 x-okfit-integrity:
   generated:
-    body: 986c8bbe5c0e9e36
+    body: 4b258ad55ba32fd1
   verified:
     by: human:spencer
     at: 2026-12-31T02:18:13Z
@@ -102,7 +102,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Other codecs | A codec constant is `FromX`, where X is the encoded side: `FromRecord`, `FromValue`, `FromField`. `schema` is only a function that returns a `Config` (`ActionInput.schema`). | `schema` as a record codec (`Manifest`, `Package`, `PackageManifest`, `Person`); `schema` as a decoder builder (`MarkdownFrontmatter`, which becomes `decodeWith`) | 5 (5 `FromX` and `ActionInput.schema` stay) | `cluster/Snowflake.ts:115` `SnowflakeFromBigInt`, for naming the encoded side only: it repeats its module's name, which this ruleset does not; `Config.ts:868` `schema` |
 | Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one, helpers included (`MemoryFileSystem.makeRecorder`).[^owner-wave-ruling] New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2), bare nouns in `MemoryFileSystem` (4) | 25 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
 | Edit entry points | One `XFormat` module holds `format` and `modify` and their variants. | `JsoncFormatter`, `JsoncModifier` (become `JsoncFormat`) | 4, in 2 modules | `SemVerRange.ts:455` `format`. Effect has no edit module |
-| Layers | Every member that is a layer, or returns a new one, starts with `layer`. A function that takes a layer and changes it does not. `layer` alone is the default layer, `layerWith` takes options, `layerFromX` names its source. A layer that needs a runtime is `layer` in the `/node` entry. A field of a value that holds a layer starts with `layer` too (`layerResolver` and `layerHttpClient` on the value of `jwt`'s `TestIssuer`): applied in the 2026-12-30 conversions and awaiting the owner's confirmation. New names are in [the list](#new-names-for-each-retired-name). | `testLayer`, `formatterLayer`, `clientLayer` (2), `appClientLayer`, `cachedClientLayer`, `localExecLayer`, `resolverLayer`, `layerLive` (9 in all); layers with no `layer` in the name (9); `layerFrom` with no source (8) | 26 | `Path.ts:931` `layer`; `cluster/SqlRunnerStorage.ts:1023` `layerWith`; `observability/Otlp.ts:147` `layerFromConfig`. The `/node` clause is the owner's layout decision:[^owner-ruling] the vendored Effect source holds no runtime package to cite |
+| Layers | Every member that is a layer, or returns a new one, starts with `layer`. A function that takes a layer and changes it does not. `layer` alone is the default layer, `layerWith` takes options, `layerFromX` names its source. A layer that needs a runtime is `layer` in the `/node` entry. A struct field that holds a layer starts with `layer` too (`TestIssuer.layerResolver` and `layerHttpClient` in `jwt`). Decided by the owner on 2026-12-30.[^owner-leaf-ruling] New names are in [the list](#new-names-for-each-retired-name). | `testLayer`, `formatterLayer`, `clientLayer` (2), `appClientLayer`, `cachedClientLayer`, `localExecLayer`, `resolverLayer`, `layerLive` (9 in all); layers with no `layer` in the name (9); `layerFrom` with no source (8) | 26 | `Path.ts:931` `layer`; `cluster/SqlRunnerStorage.ts:1023` `layerWith`; `observability/Otlp.ts:147` `layerFromConfig`. The `/node` clause is the owner's layout decision:[^owner-ruling] the vendored Effect source holds no runtime package to cite |
 | No-op, stub and in-memory services | `layerNoop` does nothing and is safe in production. `layerTest` takes overrides and is for tests. `layerMemory` works, in memory. The bare service value is `noop`, or `makeNoop` and `makeTest` when a function builds it. A double that returns a handle with its log is `makeRecording`. | `noop` as a layer (4), `layerNone` (3), `none` as a service (1), `Default` in `@effected/npm` (1), `recording` (7) | 16 | `cluster/MessageStorage.ts:1392` `layerNoop`; `graphql/GraphQLClient.ts:892` `layerTest` and `:841` `makeTest`; `persistence/KeyValueStore.ts:376` `layerMemory`; `FileSystem.ts:728` `makeNoop`; `cluster/MessageStorage.ts:997` `noop`, a service value |
 | Disk read | `read` takes the path of the very thing it reads. `load` takes a root, a start directory or options, and works out which files to read. The suffix `Option` marks the twin of a reader that fails on a missing file; a reader for which a missing file is normal returns `Option` under the bare name. `AtomicFile.readFileStringOption` keeps its name: it wraps core's `readFileString` and returns `Option.none()` for a missing file, and it is not the `Option` twin of `readText`, which keeps a byte order mark and fails on invalid bytes. | `load` of one given path (`TsconfigLoader`, `TsconfigLoaderSync`, `LayerPolicy`); `resolve` that finds and reads (`MarkdownlintConfigFile`); `read` over a value in hand (`PnpmPackageMap.read` and `readResult` become `decodeLenient` and `decodeResult`, `PnpmSettingsCatalog.read` becomes `get`); `read` from a root, in `@effected/changesets` (9): `ChangesetConfig.read`, `Ledger.read`, `PreState.read`, `PendingChangesets.read`, `readSettled`, `readSync` and `readSettledSync`, `ReleasePlan.read` and `readWithContext`, each with `load` in place of `read` | 16 | `FileSystem.ts:321` `readFileString` takes a path; `Schema.ts:1707` `decodeOption`. Effect has no public `load` in this sense |
 | Lint entry | See [the lint verb](#names-that-had-no-rule). | `run` on a lint or check module | 4 | see below |
@@ -471,8 +471,9 @@ even when a schema and a type share it.
     a prefix that the bare name would lose to `Error`, and an options type in a
     module with no operation keeps a descriptive name. The `Result` suffix covers
     instance methods, a service's single method is its module's main operation,
-    an error's module follows from how many modules raise it, and a secondary
-    schema class drops its module's prefix.
+    an error's module follows from how many modules raise it, a secondary
+    schema class drops its module's prefix, and a struct field that holds a
+    layer starts with `layer`.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
     classes keep their module's prefix as a family, and the enumerations and
     plain types beside them drop it. The ruling did not name unions: that a
