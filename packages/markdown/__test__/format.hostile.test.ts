@@ -1,7 +1,8 @@
 // @module-tag hostile
 // How the cost of `MarkdownFormat` grows with the document. Both operations read text again to judge an edit: `format`
-// the block it rewrites, once per block, and `modify` the whole document, a fixed number of times. Four times the
-// document must cost about four times the CPU time. `format-neighbours.test.ts` holds the answers.
+// the block it rewrites, once per block, and `modify` those around its target, a fixed number of times. Where no line
+// below the target stands apart from it, that is the whole document. Four times the document must cost about four times
+// the CPU time. `format-neighbours.test.ts` holds the answers.
 
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
@@ -40,12 +41,13 @@ describe("MarkdownFormat.modify: growth", () => {
 	const paragraph = MarkdownNode.Paragraph.make({ children: [MarkdownNode.Text.make({ value: "n" })] });
 	const list = MarkdownNode.List.make({
 		ordered: false,
-		children: [MarkdownNode.ListItem.make({ children: [paragraph] })],
+		children: [1, 2].map(() => MarkdownNode.ListItem.make({ children: [paragraph] })),
 	});
 
 	it.each([
 		["a replacement that needs a blank line", "text\n\n", paragraph, "Success"],
 		["a replacement that is refused", "    code\n\n", list, "Failure"],
+		["a replacement above an unbroken run", "[f]: /u\n", paragraph, "Success"],
 	] as const)("judges %s in linear time", (_, block, replacement, outcome) => {
 		Growth.assertOrder(
 			(count) => {

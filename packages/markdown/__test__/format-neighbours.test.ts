@@ -65,6 +65,24 @@ const LEFT: ReadonlyArray<readonly [name: string, style: FormatStyle, source: st
 	["emphasis that is part of a reference's label", { emphasisChar: "_" }, "[*foo*]\n\n[*foo*]: /u\n"],
 ];
 
+/** Formatting only `part`, whose neighbours keep their spelling. */
+const RANGED: ReadonlyArray<
+	readonly [name: string, style: FormatStyle, source: string, part: string, expected: string]
+> = [
+	["sets a heading apart on both sides", { headingStyle: "setext" }, "a\n# B\n# C\n", "# B", "a\n\nB\n===\n# C\n"],
+	["leaves a list where both would take the bullet", { bulletChar: "+" }, "* a\n\n- b\n", "* a", "* a\n\n- b\n"],
+	["leaves a list whose neighbour has the bullet", { bulletChar: "-" }, "* a\n\n- b\n", "* a", "* a\n\n- b\n"],
+	["leaves a break under a paragraph", { thematicBreakChar: "-" }, "a\n***\n\n___\n", "***", "a\n***\n\n___\n"],
+	[
+		"fences code above a fence",
+		{ codeBlockStyle: "fenced" },
+		"    a\n\n~~~\nb\n~~~\n",
+		"    a",
+		"```\na\n```\n\n~~~\nb\n~~~\n",
+	],
+	["rewrites one emphasis of two", { emphasisChar: "_" }, "*a* *b*\n", "*a*", "_a_ *b*\n"],
+];
+
 describe("MarkdownFormat.format: neighbouring blocks", () => {
 	const check = (style: FormatStyle, source: string, expected: string): void => {
 		const options = MarkdownFormat.FormatOptions.make(style);
@@ -81,6 +99,14 @@ describe("MarkdownFormat.format: neighbouring blocks", () => {
 	describe("leaves", () => {
 		it.each(LEFT)("%s", (_, style, source) => check(style, source, source));
 	});
+	describe("in a range", () => {
+		it.each(RANGED)("%s", (_, style, source, part, expected) => {
+			const range = { offset: source.indexOf(part), length: part.length };
+			const options = MarkdownFormat.FormatOptions.make(style);
+			assert.strictEqual(MarkdownFormat.formatToString(source, range, options), expected);
+			assert.strictEqual(blocksOf(expected, style), blocksOf(source, style));
+		});
+	});
 });
 
 const text = (value: string): MarkdownNode.Text => MarkdownNode.Text.make({ value });
@@ -91,6 +117,10 @@ const numbers = (start: number): MarkdownNode.List =>
 	MarkdownNode.List.make({ ordered: true, start, children: [item] });
 const code = MarkdownNode.Code.make({ value: "n" });
 const tag = MarkdownNode.Html.make({ value: "<a>" });
+const comment = MarkdownNode.Html.make({ value: "<!-- c -->" });
+const heading = MarkdownNode.Heading.make({ depth: 2, children: [text("n")] });
+const pipe = MarkdownNode.InlineCode.make({ value: "a|b" });
+const twoItems = MarkdownNode.List.make({ ordered: false, children: [item, item] });
 const dashes = MarkdownNode.ThematicBreak.make({ markerChar: "-" });
 
 type Replacement = MarkdownNode.MarkdownNode | string;
@@ -116,19 +146,46 @@ const WRITTEN: ReadonlyArray<
 	["code without the target's own indentation", "  # C\n", [0], code, "    n\n"],
 	["text in an item whose last child ends the line", "+ - -\n+\n", [0, 0, 0], "n", "+ n\n+\n"],
 	["text where the target starts inside a tab", "-\t\tfoo\n", [0, 0, 0], "n", "- n\n"],
-	["a pipe in a cell", "|a|\n|-|\n", [0, 0, 0], MarkdownNode.InlineCode.make({ value: "a|b" }), "|`a\\|b`|\n|-|\n"],
+	["a pipe in a cell", "|a|\n|-|\n", [0, 0, 0], pipe, "|`a\\|b`|\n|-|\n"],
 	["text for a list with an empty item in a quote", "> -\n>\n", [0, 0], "n", "> n\n>\n"],
 	["a list for one with an empty item in a quote", "> -\n>\n> # H\n", [0, 0], bullets, "> - n\n>\n> # H\n"],
 	["text for a numbered list with an empty item", "> # H\n>\n> 1.\n> \n", [0, 1], "n", "> # H\n>\n> n\n> \n"],
 	["text for a list in a quote in an item", "- > -\n  >\n", [0, 0, 0, 0], "n", "- > n\n  >\n"],
-	["nothing in a loose item", "- a\n\n  b\n", [0, 0, 1], "", "- a\n\n  \n"],
+	["a list above indented code, further in than the code", "# A\n\n    code\n", [0], bullets, "   - n\n\n    code\n"],
+	["a list above indented raw HTML", "text\n\n   <div>\n", [0], bullets, "- n\n<div>\n"],
+	["indented code behind a bare quote marker", ">text\n", [0, 0], code, ">     n\n"],
+	["nothing for the first block of an item", "- # A\n\n  text\n<a>\n", [0, 0, 0], "", "- \n  text\n<a>\n"],
+	["a pipe in a one-column row", "|a|\n|-|\ntext\n", [0, 1, 0, 0], pipe, "|a|\n|-|\n`a\\|b`\n"],
+	["text for an escaped pipe in a cell", "|a|\n|-|\n|**\\|**|\n", [0, 1, 0, 0, 0], "n", "|a|\n|-|\n|**n**|\n"],
+	["nothing for one of two blocks, which tightens the item", "- a\n\n  b\n", [0, 0, 1], "", "- a\n\n  \n"],
 ];
 
-const REFUSED: ReadonlyArray<readonly [name: string, source: string, path: Path, replacement: Replacement]> = [
-	["a list above indented code, which any list takes in", "# A\n\n    code\n", [0], bullets],
-	["a paragraph that would make a tight list loose", "- a\n  # C\n", [0, 0, 1], paragraph],
-	["no text above a line of dashes", "B\n---\n", [0, 0], ""],
-	["raw HTML as the only text of a paragraph", "text\n", [0, 0], tag],
+const REFUSED: ReadonlyArray<
+	readonly [name: string, source: string, path: Path, replacement: Replacement, reason: string]
+> = [
+	["nothing between two like lists", "- a\n\n# B\n\n- c\n", [1], "", "the list on line 5 would no longer be a block"],
+	["nothing between two like numbered lists", "1. a\n\nb\n\n2. c\n", [1], "", "the list on line 5 would no longer be"],
+	["nothing between indented code", "    a\n\nb\n\n    c\n", [1], "", "the code on line 5 would no longer be a block"],
+	[
+		"two items above indented code",
+		"# A\n\n    code\n",
+		[0],
+		twoItems,
+		"the code on line 3 would no longer be a block",
+	],
+	["a second paragraph in a tight item", "- a\n  # C\n", [0, 0, 1], paragraph, "the paragraph on line 1 would take in"],
+	["a heading beside a checkbox", "- [x] a\n", [0, 0, 0], heading, "it would not be read there as what it is"],
+	[
+		"a definition that keeps a line text",
+		"[f]: /u\n<a>\n",
+		[0],
+		heading,
+		"the paragraph on line 2 would be read as html",
+	],
+	["no text above a line of dashes", "B\n---\n", [0, 0], "", "the heading that holds the target would no longer be"],
+	["a tag as the only text", "text\n", [0, 0], tag, "would be read as html, so replace the paragraph itself"],
+	["a comment with text behind it", "text **b**\n", [0, 0], comment, "would be read as html, so replace the paragraph"],
+	["several lines in a quote", "> a\n", [0, 0], twoItems, "a multi-line replacement cannot be spliced"],
 ];
 
 const nodeAt = (root: MarkdownNode.MarkdownNode, path: Path): MarkdownNode.MarkdownNode => {
@@ -153,13 +210,14 @@ describe("MarkdownFormat.modify: neighbouring blocks", () => {
 	});
 
 	describe("refuses", () => {
-		it.effect.each(REFUSED)("%s", ([, source, path, replacement]) =>
+		it.effect.each(REFUSED)("%s", ([, source, path, replacement, reason]) =>
 			Effect.gen(function* () {
 				const document = yield* MarkdownDocument.parse(source);
 				const target = nodeAt(document.root, path);
 				const error = yield* Effect.flip(MarkdownFormat.modify(document, target, replacement));
 				assert.strictEqual(error.code, "UnsupportedTarget");
 				assert.strictEqual(error.offset, target.position.start.offset);
+				assert.include(error.detail, reason);
 			}),
 		);
 	});

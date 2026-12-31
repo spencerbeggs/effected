@@ -160,6 +160,31 @@ const checkFormat = (source: string): number => {
 	return changed;
 };
 
+/** {@link checkFormat} over the range of each root block alone. */
+const checkRanges = (source: string): number => {
+	let changed = 0;
+	for (const dialect of DIALECTS) {
+		const { root } = parse(source, { dialect });
+		const before = mdastOf(root);
+		for (const { position } of root.children) {
+			const offset = position.start.offset;
+			const range = { offset, length: position.end.offset - offset };
+			for (const style of STYLES) {
+				const formatted = MarkdownFormat.formatToString(
+					source,
+					range,
+					MarkdownFormat.FormatOptions.make({ ...style, dialect }),
+				);
+				if (formatted === source) continue;
+				changed += 1;
+				const context = JSON.stringify({ source, style, dialect, range, formatted });
+				assert.deepStrictEqual(mdastOf(parse(formatted, { dialect }).root), before, context);
+			}
+		}
+	}
+	return changed;
+};
+
 const text = (value: string): MarkdownNode.Text => MarkdownNode.Text.make({ value });
 const paragraph = MarkdownNode.Paragraph.make({ children: [text("n")] });
 const item = MarkdownNode.ListItem.make({ children: [paragraph] });
@@ -254,6 +279,30 @@ const allowTightened = (was: Plain, now: Plain, path: BlockPath): void => {
 	if (rest.length > 0 && wasChild !== undefined && nowChild !== undefined) allowTightened(wasChild, nowChild, rest);
 };
 
+/** Source text without white space, quote markers and the backslash of a pipe in a table cell. */
+const squash = (source: string): string => source.replace(/\\\|/g, "|").replace(/[\s>]+/g, "");
+
+const nodeAt = (root: MarkdownNode.MarkdownNode, path: BlockPath): MarkdownNode.MarkdownNode | undefined =>
+	path.reduce<MarkdownNode.MarkdownNode | undefined>((node, index) => node && childrenOf(node)[index], root);
+
+/** Whether the block that holds an inline target covers its old text in `edited`, the target's swapped for `rendered`. */
+const readsAsAsked = (
+	{ source, root }: MarkdownDocument.MarkdownDocument,
+	target: Target,
+	rendered: string,
+	edited: string,
+	now: MarkdownNode.MarkdownNode | undefined,
+): boolean => {
+	const was = nodeAt(root, target.path);
+	if (was === undefined || now === undefined) return false;
+	const { start, end } = target.node.position;
+	// The text of an escaped pipe starts behind its backslash.
+	const isEscapedPipe = was.type === "tableCell" && source[start.offset] === "|";
+	const head = source.slice(was.position.start.offset, start.offset - (isEscapedPipe ? 1 : 0));
+	const expected = head + rendered + source.slice(end.offset, was.position.end.offset);
+	return squash(edited.slice(now.position.start.offset, now.position.end.offset)) === squash(expected);
+};
+
 /** Why `edited` is not `document` with the target replaced by `rendered` alone, or `undefined` when it is. */
 const damageOf = (
 	document: MarkdownDocument.MarkdownDocument,
@@ -271,8 +320,10 @@ const damageOf = (
 		if (rendered === "") allowTightened(rest, others, target.path);
 		if (JSON.stringify(see(others)) !== JSON.stringify(see(rest))) continue;
 		if (target.inline) {
-			if (count === 0 || held?.type === block?.type) return undefined;
-			return "the block that holds the target became another kind of block";
+			if (count === 0) return undefined;
+			if (held?.type !== block?.type) return "the block that holds the target became another kind of block";
+			const now = nodeAt(root, target.path);
+			return readsAsAsked(document, target, rendered, edited, now) ? undefined : "text beside the target changed";
 		}
 		if (count === 0) return undefined;
 		const asked = own === undefined ? undefined : plainOf(MarkdownNode.Root.make({ children: [own] })).children?.[0];
@@ -292,12 +343,80 @@ const renderedOf = (replacement: MarkdownNode.MarkdownNode | string): string => 
 	return Result.getOrThrow(Markdown.stringifyResult(block)).replace(/\n+$/, "");
 };
 
-/** Returns whether the replacement was made, after asserting what it did, or that refusing it was right. */
+const render = (block: MarkdownNode.FlowContent): string =>
+	Result.getOrThrow(Markdown.stringifyResult(block)).replace(/\n+$/, "");
+
+/** Every spelling of a block: each bullet, delimiter and break character, and both kinds of code block. */
+const spellingsOf = (replacement: MarkdownNode.MarkdownNode | string): ReadonlyArray<string> => {
+	if (typeof replacement === "string") return [];
+	if (replacement.type === "list") {
+		return replacement.ordered === true
+			? MarkdownNode.ListDelimiter.literals.map((delimiter) =>
+					render(MarkdownNode.List.make({ ...replacement, delimiter })),
+				)
+			: MarkdownNode.BulletChar.literals.map((bulletChar) =>
+					render(MarkdownNode.List.make({ ...replacement, bulletChar })),
+				);
+	}
+	if (replacement.type === "thematicBreak") {
+		return MarkdownNode.ThematicBreakChar.literals.map((markerChar) =>
+			render(MarkdownNode.ThematicBreak.make({ markerChar })),
+		);
+	}
+	if (replacement.type === "code" && replacement.fenceChar === undefined) {
+		return [render(MarkdownNode.Code.make({ value: replacement.value, fenceChar: "`" }))];
+	}
+	return [];
+};
+
+/**
+ * Every plausible way to write `spellings` over `target`: from its own start or its line's, behind each prefix the lines
+ * around it have, with and without blank lines, up to its end, its text's end or the next text.
+ */
+const writingsOf = (
+	source: string,
+	{ node }: Target,
+	spellings: ReadonlyArray<string>,
+): ReadonlyArray<MarkdownEdit.MarkdownEdit> => {
+	const { start, end } = node.position;
+	const line = Math.max(...["\n", "\r"].map((char) => source.lastIndexOf(char, start.offset - 1))) + 1;
+	const covered = source.slice(start.offset, end.offset);
+	const text = start.offset + covered.replace(/[\s>]+$/, "").length;
+	const gap = /^[\s>]*/.exec(source.slice(text))?.[0] ?? "";
+	const next = text + gap.length;
+	const around = [
+		source.slice(line),
+		source.slice(source.lastIndexOf("\n", text - 1) + 1),
+		gap.split(/[\r\n]/).at(-1) ?? "",
+	];
+	const prefixes = [...new Set(["", ...around.flatMap((rest) => /^[ \t>]*/.exec(rest) ?? [])])];
+	const lines = [...new Set(prefixes.flatMap((prefix) => [`\n${prefix}`, `\n${prefix.trimEnd()}\n${prefix}`]))];
+	const heads = [
+		...["", " ", "  "].map((lead) => ({ from: start.offset, lead })),
+		...[...prefixes, ...lines].map((lead) => ({ from: line, lead })),
+	];
+	const tails = [
+		{ to: end.offset, trail: "" },
+		{ to: text, trail: "" },
+		...prefixes.map((prefix) => ({ to: text, trail: `\n${prefix.trimEnd()}` })),
+		...(next < source.length ? lines.map((trail) => ({ to: next, trail })) : []),
+	];
+	return spellings.flatMap((spelling) =>
+		heads.flatMap(({ from, lead }) =>
+			tails.map(({ to, trail }) =>
+				MarkdownEdit.MarkdownEdit.make({ offset: from, length: to - from, content: lead + spelling + trail }),
+			),
+		),
+	);
+};
+
+/** Returns whether the replacement was made, after asserting what it did, or that nothing could have been written. */
 const checkModify = (
 	document: MarkdownDocument.MarkdownDocument,
 	target: Target,
 	replacement: MarkdownNode.MarkdownNode | string,
 	dialect: Markdown.Dialect,
+	searches: boolean,
 ): boolean => {
 	const { source } = document;
 	const rendered = renderedOf(replacement);
@@ -308,20 +427,31 @@ const checkModify = (
 		assert.strictEqual(damage, undefined, `${context} => ${JSON.stringify(exit.value)}`);
 		return true;
 	}
-	if (target.path.length > 1 && rendered.includes("\n")) return false;
-	// A refused replacement damages the document as it is, and at the root with a blank line on both sides too.
 	const { start, end } = target.node.position;
-	const splices = [rendered, ...(target.path.length === 1 && !target.inline ? [`\n${rendered}\n`] : [])];
-	for (const content of splices) {
-		const edit = MarkdownEdit.MarkdownEdit.make({ offset: start.offset, length: end.offset - start.offset, content });
-		const damage = damageOf(document, target, rendered, MarkdownEdit.applyAll(source, [edit]), dialect);
-		assert.isDefined(damage, `${context}: refused, though ${JSON.stringify(content)} can go there`);
+	const own = MarkdownEdit.MarkdownEdit.make({
+		offset: start.offset,
+		length: end.offset - start.offset,
+		content: rendered,
+	});
+	// A replacement of several lines is refused in a container whatever it does.
+	if (target.path.length > 1 && rendered.includes("\n")) return false;
+	const spellings = [rendered, ...spellingsOf(replacement)].filter(
+		(spelling) => target.path.length === 1 || !spelling.includes("\n"),
+	);
+	for (const edit of target.inline || !searches ? [own] : [own, ...writingsOf(source, target, spellings)]) {
+		const edited = MarkdownEdit.applyAll(source, [edit]);
+		const damage = damageOf(document, target, rendered, edited, dialect);
+		assert.isDefined(damage, `${context}: refused, though ${JSON.stringify(edited)} is right`);
 	}
 	return false;
 };
 
 /** Every replacement of every target of `source`; `pick` thins the targets. Returns how many were made and refused. */
-const checkEveryModify = (source: string, pick: (index: number) => boolean = () => true): readonly [number, number] => {
+const checkEveryModify = (
+	source: string,
+	searches: boolean,
+	pick: (index: number) => boolean = () => true,
+): readonly [number, number] => {
 	let made = 0;
 	let refused = 0;
 	for (const dialect of DIALECTS) {
@@ -329,7 +459,7 @@ const checkEveryModify = (source: string, pick: (index: number) => boolean = () 
 		for (const [index, target] of targetsOf(document.root).entries()) {
 			if (!pick(index)) continue;
 			for (const replacement of target.inline ? INLINE : FLOW) {
-				if (checkModify(document, target, replacement, dialect)) made += 1;
+				if (checkModify(document, target, replacement, dialect, searches)) made += 1;
 				else refused += 1;
 			}
 		}
@@ -355,11 +485,19 @@ describe("MarkdownFormat.format — property", () => {
 		);
 	});
 
+	it("keeps every pair of short blocks when one of them is formatted", { timeout: 120_000 }, () => {
+		assert.isAbove(
+			pairs.reduce((changed, pair) => changed + checkRanges(pair), 0),
+			5_000,
+		);
+	});
+
 	it.prop(
 		"keeps random joins of corpus examples",
 		[joins],
 		([join]) => {
 			checkFormat(joinExamples(join));
+			checkRanges(joinExamples(join));
 			return true;
 		},
 		{ arbitrary: { runs: Depth.pick({ sample: 150, full: 2_000 }) }, timeout: 300_000 },
@@ -372,7 +510,7 @@ describe("MarkdownFormat.modify — property", () => {
 		let refused = 0;
 		for (const [index, pair] of pairs.entries()) {
 			if (index % Depth.pick({ sample: 5, full: 1 }) !== 0) continue;
-			const [here, not] = checkEveryModify(pair);
+			const [here, not] = checkEveryModify(pair, true);
 			made += here;
 			refused += not;
 		}
@@ -386,7 +524,7 @@ describe("MarkdownFormat.modify — property", () => {
 		"keeps every other block of random joins of corpus examples",
 		[joins, picks],
 		([join, offset]) => {
-			checkEveryModify(joinExamples(join), (index) => (index + offset) % 7 === 0);
+			checkEveryModify(joinExamples(join), false, (index) => (index + offset) % 7 === 0);
 			return true;
 		},
 		{ arbitrary: { runs: Depth.pick({ sample: 100, full: 1_000 }) }, timeout: 600_000 },

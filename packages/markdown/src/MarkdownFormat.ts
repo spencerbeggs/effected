@@ -976,27 +976,46 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  * as literal text and escaped; block-wrapped when the target is a flow
  * node) or a node fragment whose content category must fit the target's
  * slot (flow for flow targets, phrasing for phrasing targets and table
- * cells). Every replacement renders through the canonical stringifier. List
- * items, table rows, frontmatter and the root refuse with
- * `UnsupportedTarget`, as does a multi-line replacement whose target sits
- * inside a container (a blockquote, list, table or heading) whose
- * continuation lines the splice cannot prefix.
+ * cells). Every replacement renders through the canonical stringifier.
  *
  * @remarks
- * The edited document is parsed again, with the options `document` was parsed
- * with, and every block but the target has to be the block it was. Where the
- * replacement would run into a neighbour, the edit sets it apart: with a blank
- * line, without the target's own indentation, or in another spelling (another
- * bullet, a fence for indented code). It can therefore cover the blank text
- * around the target. Where no such text exists the edit is refused with
- * `UnsupportedTarget`: a list above indented code, which every list takes in, a
- * block that would make a tight list loose, or raw HTML as the only text of a
- * paragraph, which is an HTML block.
+ * Every block but the target stays the block it was, with the same text. Where
+ * the replacement would run into a neighbour, the edit sets it apart: with a
+ * blank line, with other indentation, or in another spelling (another bullet, a
+ * fence for indented code). It can therefore cover the blank text around the
+ * target. One thing does change: removing a block can leave the list item that
+ * held it with a single block, and an item with one block is tight.
+ *
+ * `modify` refuses with `UnsupportedTarget`, and `detail` says which of these it
+ * met:
+ *
+ * - The target is the root, frontmatter, a list item or a table row.
+ * - The replacement has several lines and the target is inside a block quote, a
+ *   list, a footnote definition, a table or a heading.
+ * - Every way to write the replacement there would change another block, or the
+ *   replacement would not be read as what it is. `detail` names the block and
+ *   what would happen to it. Removing the only block between two lists with the
+ *   same marker, or between two pieces of indented code, joins the two. A list
+ *   of several lines, or one below another list, takes in indented code below
+ *   it. A second block in a tight
+ *   list item makes the list loose. A line that is text only because of the
+ *   definition above it is a block of its own without it.
+ * - A phrasing replacement would make the block around it another kind of block,
+ *   or cost it text. A comment or a `<div>` at the start of a paragraph starts an
+ *   HTML block whatever text follows it, and another tag does when it is alone on
+ *   the line. A paragraph or heading whose text is removed gives way to the line
+ *   below it. Replace the block itself in these cases.
+ *
+ * The lines around the target are parsed again for each way to write the
+ * replacement, with the options `document` was parsed with. The size of the
+ * document does not multiply that work, unless no line below the target stands
+ * apart from it. In a document parsed for frontmatter that has none, the whole of
+ * it is parsed each time.
  *
  * Three things are the caller's to know. Replacing or adding a link or footnote
- * definition changes what `[label]` means elsewhere in the document. Only
- * blocks are compared, so a phrasing replacement can still pair with a marker
- * beside it in the same paragraph. And each edit is judged alone: to replace two
+ * definition changes what `[label]` means elsewhere in the document. Markers are
+ * not compared, so a phrasing replacement can still pair with a marker beside it
+ * in the same paragraph. And each edit is judged alone: to replace two
  * nodes, apply the first edit and parse again before the second.
  *
  * @param document - The parsed {@link MarkdownDocument.MarkdownDocument} the target belongs to.
@@ -1073,25 +1092,26 @@ export const modify = Effect.fn("effected.markdown.MarkdownFormat.modify")(funct
 		);
 	}
 	const site = { source: document.source, root: document.root, readings: readingsOf(document), target, ancestry };
-	const splice =
+	const placement =
 		slot === "flow"
-			? placeBlock(site, [
-					content,
-					...(typeof replacement === "string" ? [] : otherSpellings(replacement)).filter(
-						(spelling) => !(isInContainer && spelling.includes("\n")),
-					),
-				])
+			? placeBlock(
+					site,
+					[
+						content,
+						...(typeof replacement === "string" ? [] : otherSpellings(replacement)).filter(
+							(spelling) => !(isInContainer && spelling.includes("\n")),
+						),
+					],
+					typeof replacement !== "string" && replacement.type === "list" && !content.includes("\n"),
+				)
 			: placeInline(site, [
 					content,
 					...(ancestry.concat(target).some(({ type }) => type === "tableCell") ? [escapeCellPipes(content)] : []),
 				]);
-	if (splice === undefined) {
-		return yield* fail(
-			"UnsupportedTarget",
-			"the replacement cannot be written there without changing a neighbouring block or the replacement itself",
-		);
+	if ("refusal" in placement) {
+		return yield* fail("UnsupportedTarget", `the replacement cannot be written there: ${placement.refusal}`);
 	}
-	return [MarkdownEdit.MarkdownEdit.make(splice)] as ReadonlyArray<MarkdownEdit.MarkdownEdit>;
+	return [MarkdownEdit.MarkdownEdit.make(placement.splice)] as ReadonlyArray<MarkdownEdit.MarkdownEdit>;
 }, SpanSeal.seal);
 
 /**

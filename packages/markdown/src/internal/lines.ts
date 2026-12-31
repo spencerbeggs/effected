@@ -26,6 +26,16 @@ export const pastLineEnding = (source: string, offset: number): number => {
 	return source[offset] === "\n" ? offset + 1 : offset;
 };
 
+/** Whether the line above the one holding `offset` holds only spaces and tabs. */
+export const isBlankLineBefore = (source: string, offset: number): boolean => {
+	const line = lineStartOf(source, offset);
+	if (line === 0) return false;
+	const end = line - (source[line - 1] === "\n" && source[line - 2] === "\r" ? 2 : 1);
+	let at = end;
+	while (at > 0 && /[ \t]/.test(source[at - 1] ?? "")) at -= 1;
+	return at === 0 || source[at - 1] === "\n" || source[at - 1] === "\r";
+};
+
 /** What stands in front of a block on the line holding `offset`: indentation and block quote markers. */
 export const containerPrefixAt = (source: string, offset: number): string => {
 	const line = lineStartOf(source, offset);
