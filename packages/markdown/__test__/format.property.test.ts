@@ -235,6 +235,7 @@ const INLINE: ReadonlyArray<MarkdownNode.PhrasingContent | string> = [
 	"n",
 	"",
 	". n",
+	"a | b",
 	"===",
 	MarkdownNode.InlineCode.make({ value: "a|b" }),
 	MarkdownNode.Html.make({ value: "<a>" }),
@@ -642,8 +643,10 @@ describe("MarkdownFormat.modify — property", () => {
 
 	it("judges every pair of short blocks as the whole document does", { timeout: 300_000 }, () => {
 		const step = Depth.pick({ sample: 5, full: 1 });
+		// Removing an indented empty list moves what is below it, so its pairs are in every run.
+		const isKey = (pair: string): boolean => pair.startsWith("   -\n");
 		const compared = pairsOf(NEAR_BLOCKS).reduce(
-			(sum, pair, index) => sum + (index % step === 0 ? checkReach(pair) : 0),
+			(sum, pair, index) => sum + (index % step === 0 || isKey(pair) ? checkReach(pair) : 0),
 			0,
 		);
 		assert.isAbove(compared, 10_000);

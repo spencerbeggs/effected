@@ -131,8 +131,10 @@ const unescapePipes = (text: string): string => text.replace(/\\\|/g, "|");
 /** A label that can hold an escaped pipe. Whether something defines it can be outside the lines that are read. */
 const LABEL_WITH_PIPE = /(?<!\\)(?:\\\\)*\[(?:[^\\[\]]|\\[^|])*\\\|/;
 
-const inlineTextOf = ({ parent }: RawInlineSlice): string =>
-	JSON.stringify(parent.children, (key, value) => (key === "position" ? undefined : value));
+const withoutPositions = (nodes: ReadonlyArray<MarkdownNode>): string =>
+	JSON.stringify(nodes, (key, value) => (key === "position" ? undefined : value));
+
+const inlineTextOf = ({ parent }: RawInlineSlice): string => withoutPositions(parent.children);
 
 /**
  * Whether two leaves read the same. A line above a table loses the backslash of its pipes, and has it without one: only
@@ -251,6 +253,8 @@ class Windows {
 			const start = this.startOf(index);
 			const line = lineStartOf(source, start);
 			if (node === undefined || line < past || lineStartOf(edited, line + shift) !== line + shift) continue;
+			// No input is known that needs the blank line in front of a block that does not open its line: such a block starts
+			// there only when nothing above took it in. It is asked for as a caution, and costs a line or two more to read.
 			const isApart = isBlankLineBefore(source, start) && isBlankLineBefore(edited, start + shift);
 			if (!isApart && !opensItsLine(node)) continue;
 			toPass -= 1;
@@ -560,31 +564,59 @@ const readsAs = (host: MarkdownNode, now: RawInlineSlice | undefined, expected: 
 	return !LABEL_WITH_PIPE.test(now.text) && !inlineTextOf(now).includes(JSON.stringify("\\|").slice(1, -1));
 };
 
+/** Whether a definition under `node` has a label with a pipe, which text without the pipe's backslash does not name. */
+const definesPipe = (node: MarkdownNode): boolean => {
+	const isNamed = node.type === "definition" || node.type === "footnoteDefinition";
+	if (isNamed && (node.label ?? node.identifier).includes("|")) return true;
+	return !INLINE_HOSTS.has(node.type) && "children" in node && node.children.some(definesPipe);
+};
+
+/**
+ * Whether a text reads the same without the backslash of its pipes, which it loses above a table: not in code, in raw
+ * HTML, or in a label that something under `root` defines.
+ */
+const readsWithoutBackslash = (root: Root, options: ParseOptions, text: string, bare: string): boolean => {
+	const [was, now] = [text, bare].map((source) => {
+		const pass = parsePassResult(source.trim(), ParseOptions.make({ dialect: dialectOf(options) }));
+		return Result.isSuccess(pass)
+			? withoutPositions(pass.success.root.children as ReadonlyArray<MarkdownNode>)
+			: undefined;
+	});
+	return was !== undefined && was === now && !(LABEL_WITH_PIPE.test(text) && definesPipe(root));
+};
+
 /** What the inline pass has to read when `content` stands in the place of the characters from `start` to `end`. */
 const textWith = (leaf: RawInlineSlice | undefined, start: number, end: number, content: string): string => {
 	let head = "";
 	let tail = "";
 	for (const { textOffset, sourceOffset, length } of leaf?.segments ?? []) {
 		const text = leaf?.text.slice(textOffset, textOffset + length) ?? "";
-		head += text.slice(0, Math.max(0, start - sourceOffset));
-		tail += text.slice(Math.max(0, end - sourceOffset));
+		// A line ending is white space, and what is around it is not one word.
+		head += `${text.slice(0, Math.max(0, start - sourceOffset))}${sourceOffset + length < start ? " " : ""}`;
+		tail += `${text.slice(Math.max(0, end - sourceOffset))}${sourceOffset + length > end ? " " : ""}`;
 	}
 	return head + content + tail;
 };
 
 /** What `splice` over an inline target or a table cell damages when `window` is read again, or `undefined` for nothing. */
-const inlineDamageOf = ({ source, target }: Site, window: Window, splice: Splice): string | undefined => {
+const inlineDamageOf = ({ source, root, target }: Site, window: Window, splice: Splice): string | undefined => {
 	const { from, to, options, before, focus } = window;
 	const { offset, length, content } = splice;
 	const shift = shiftOf(splice);
 	const blocks = read(spliced(source.slice(from, to), { offset: offset - from, length, content }), options);
 	if (blocks === undefined) return "the document would not parse";
 	const now = blocks[before.length];
-	// Without the target's block, the one below it stands in its place in the order.
-	const isThere = now !== undefined && now.depth === focus.depth && now.start <= focus.end + shift;
+	// Without the target's block, the one below it stands in its place in the order. A block's end can lie in front of
+	// the edit: it leaves out a last line that is a literal `>`.
+	const isThere =
+		now !== undefined && now.depth === focus.depth && now.start <= Math.max(focus.start, focus.end + shift);
 	const isKept = isThere && hasSameFields(focus.node, now.node);
-	const expected = textWith(focus.leaf, offset - from, offset + length - from, content);
-	const isRead = isKept && readsAs(focus.node, now.leaf, expected);
+	const textOf = (own: string): string => textWith(focus.leaf, offset - from, offset + length - from, own);
+	const [expected, bare] = [textOf(content), textOf(unescapePipes(content))];
+	const isRead =
+		isKept &&
+		(readsAs(focus.node, now.leaf, expected) ||
+			(readsAs(focus.node, now.leaf, bare) && readsWithoutBackslash(root, options, expected, bare)));
 	// A paragraph with no text left is no block at all.
 	const fits = [...(isRead ? [1] : []), ...(content === "" ? [0] : [])].some((own) =>
 		keepsSurroundings(window, blocks.slice(0, before.length), blocks.slice(before.length + own), shift, content === ""),

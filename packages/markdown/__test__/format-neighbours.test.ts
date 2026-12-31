@@ -121,6 +121,7 @@ const comment = MarkdownNode.Html.make({ value: "<!-- c -->" });
 const openComment = MarkdownNode.Html.make({ value: "<!-- c" });
 const heading = MarkdownNode.Heading.make({ depth: 2, children: [text("n")] });
 const pipe = MarkdownNode.InlineCode.make({ value: "a|b" });
+const escapedPipe = MarkdownNode.InlineCode.make({ value: "a\\|b" });
 const twoItems = MarkdownNode.List.make({ ordered: false, children: [item, item] });
 const dashes = MarkdownNode.ThematicBreak.make({ markerChar: "-" });
 
@@ -182,6 +183,13 @@ const WRITTEN: ReadonlyArray<
 		"a\\\n    ```\n    c\n    ```\n",
 	],
 	["nothing for the line between a pipe and a table", "a \\| b\n<a>\n|x|\n|-|\n", [0, 1], "", "a \\| b\n\n|x|\n|-|\n"],
+	["text with a pipe above a table", "x\n|a|\n|-|\n", [0, 0], "a | b", "a \\| b\n|a|\n|-|\n"],
+	["text with a pipe for markup above a table", "see **y**\n|a|\n|-|\n", [0, 1], "a|b", "see a\\|b\n|a|\n|-|\n"],
+	["a pipe above a table in a quote", "> x\n> |a|\n> |-|\n", [0, 0, 0], "|", "> \\|\n> |a|\n> |-|\n"],
+	["a backslash and a pipe above a table", "x\n|a|\n|-|\n", [0, 0], "\\|", "\\\\\\|\n|a|\n|-|\n"],
+	["text with a pipe beside code above a table", "x `y`\n|a|\n|-|\n", [0, 0], "a | b", "a \\| b`y`\n|a|\n|-|\n"],
+	["text with a pipe in a link above a table", "[x](/u)\n|a|\n|-|\n", [0, 0, 0], "a|b", "[a\\|b](/u)\n|a|\n|-|\n"],
+	["text for a line that is a literal quote marker", "see\n    >\n\nnext\n", [0, 0], "n", "n\n\nnext\n"],
 	["text for a table under a pipe", "a \\| b\n|x|\n|-|\n", [1], "n", "a \\| b\n\nn\n"],
 	[
 		"text for a table under a pipe and an escaped code mark",
@@ -247,6 +255,20 @@ const REFUSED: ReadonlyArray<
 		"`a\\|b`\n<a>\n|x|\n|-|\n",
 		[0, 2],
 		"",
+		"would lose some of its text",
+	],
+	[
+		"code with a backslash and a pipe above a table",
+		"x\n|a|\n|-|\n",
+		[0, 0],
+		escapedPipe,
+		"would lose some of its text",
+	],
+	[
+		"a pipe in a label that is defined, above a table",
+		"[x][]\n|a|\n|-|\n\n[x]: /u\n[a\\|b]: /u\n",
+		[0, 0, 0],
+		"a|b",
 		"would lose some of its text",
 	],
 	["text for a table under code with a pipe", "`a\\|b`\n|x|\n|-|\n", [1], "n", "the paragraph on line 1 would take in"],
