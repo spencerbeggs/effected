@@ -2,7 +2,7 @@
 // port of markdownlint's `mapAliasToRuleNames`. Each rule name maps to that
 // one rule, each tag to every rule carrying it, all upper-cased.
 
-import type { LintRule } from "../../LintRule.js";
+import type { LintRule } from "./rule.js";
 
 /**
  * Map every upper-cased rule name and tag to the upper-cased first names of

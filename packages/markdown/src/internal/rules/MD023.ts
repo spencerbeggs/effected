@@ -5,11 +5,11 @@
 // container owns (one space after a blockquote marker, a list item's content
 // indentation).
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { flowNodesWithAncestors, itemContentColumn } from "../lint/containers.js";
 import { headingNodes } from "../lint/headings.js";
 import { errorContext } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 
 /**
  * MD023 `heading-start-left`: headings start at the beginning of their line.

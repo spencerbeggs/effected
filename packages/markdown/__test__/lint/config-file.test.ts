@@ -7,7 +7,7 @@ import { win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Duration, Effect, Layer, Option, Path } from "effect";
-import { MarkdownlintConfigFile } from "../../src/MarkdownlintConfigFile.js";
+import * as MarkdownlintConfigFile from "../../src/MarkdownlintConfigFile.js";
 
 const withVolume = (seed: Record<string, string>) => MemoryFileSystem.layerWithPath(seed);
 
@@ -304,7 +304,7 @@ describe("MarkdownlintConfigFile.read", () => {
 	);
 });
 
-describe("MarkdownlintConfigFile.resolve", () => {
+describe("MarkdownlintConfigFile.load", () => {
 	const layered = withVolume({
 		"/r/.markdownlint.json": '{ "default": false, "MD047": true, "MD010": true }',
 		"/r/a/b/.markdownlint.json": '{ "extends": "../../shared/base.json", "MD013": { "line_length": 20 } }',
@@ -313,7 +313,7 @@ describe("MarkdownlintConfigFile.resolve", () => {
 
 	it.effect("uses the nearest directory's config alone: a farther one's keys are absent", () =>
 		Effect.gen(function* () {
-			const resolved = yield* MarkdownlintConfigFile.resolve("/r/a/b/doc.md", { root: "/r" });
+			const resolved = yield* MarkdownlintConfigFile.load("/r/a/b/doc.md", { root: "/r" });
 			assert.deepStrictEqual(resolved.config, { default: false, MD001: true, MD013: { line_length: 20 } });
 			assert.deepStrictEqual(resolved.files, ["/r/a/b/.markdownlint.json", "/r/shared/base.json"]);
 			assert.deepStrictEqual(resolved.skipped, []);
@@ -322,7 +322,7 @@ describe("MarkdownlintConfigFile.resolve", () => {
 
 	it.effect("inherits the nearest ancestor's config in a directory with none", () =>
 		Effect.gen(function* () {
-			const resolved = yield* MarkdownlintConfigFile.resolve("/r/a/doc.md", { root: "/r" });
+			const resolved = yield* MarkdownlintConfigFile.load("/r/a/doc.md", { root: "/r" });
 			assert.deepStrictEqual(resolved.config, { default: false, MD047: true, MD010: true });
 			assert.deepStrictEqual(resolved.files, ["/r/.markdownlint.json"]);
 		}).pipe(Effect.provide(layered)),
@@ -330,26 +330,26 @@ describe("MarkdownlintConfigFile.resolve", () => {
 
 	it.effect("does not read above root", () =>
 		Effect.gen(function* () {
-			const resolved = yield* MarkdownlintConfigFile.resolve("/r/a/doc.md", { root: "/r/a" });
+			const resolved = yield* MarkdownlintConfigFile.load("/r/a/doc.md", { root: "/r/a" });
 			assert.deepStrictEqual(resolved, { config: {}, files: [], skipped: [] });
 		}).pipe(Effect.provide(layered)),
 	);
 
 	it.effect("skips a lone .markdownlint-cli2.jsonc without error", () =>
 		Effect.gen(function* () {
-			const resolved = yield* MarkdownlintConfigFile.resolve("/r/doc.md", { root: "/r" });
+			const resolved = yield* MarkdownlintConfigFile.load("/r/doc.md", { root: "/r" });
 			assert.deepStrictEqual(resolved, { config: {}, files: [], skipped: ["/r/.markdownlint-cli2.jsonc"] });
 		}).pipe(Effect.provide(withVolume({ "/r/.markdownlint-cli2.jsonc": '{ "config": { "MD001": false } }' }))),
 	);
 
 	it.effect("reads only the first of .jsonc, .json, .yaml, .yml in one directory", () =>
 		Effect.gen(function* () {
-			const resolved = yield* MarkdownlintConfigFile.resolve("/r/doc.md", { root: "/r" });
+			const resolved = yield* MarkdownlintConfigFile.load("/r/doc.md", { root: "/r" });
 			assert.deepStrictEqual(resolved.config, { MD001: "jsonc" });
 			assert.deepStrictEqual(resolved.files, ["/r/.markdownlint.jsonc"]);
-			const json = yield* MarkdownlintConfigFile.resolve("/s/doc.md", { root: "/s" });
+			const json = yield* MarkdownlintConfigFile.load("/s/doc.md", { root: "/s" });
 			assert.deepStrictEqual(json.files, ["/s/.markdownlint.json"]);
-			const yaml = yield* MarkdownlintConfigFile.resolve("/t/doc.md", { root: "/t" });
+			const yaml = yield* MarkdownlintConfigFile.load("/t/doc.md", { root: "/t" });
 			assert.deepStrictEqual(yaml.files, ["/t/.markdownlint.yaml"]);
 		}).pipe(
 			Effect.provide(
@@ -368,7 +368,7 @@ describe("MarkdownlintConfigFile.resolve", () => {
 
 	it.effect("does not report unsupported files beside a supported one, which cli2 would not read either", () =>
 		Effect.gen(function* () {
-			const resolved = yield* MarkdownlintConfigFile.resolve("/r/doc.md", { root: "/r" });
+			const resolved = yield* MarkdownlintConfigFile.load("/r/doc.md", { root: "/r" });
 			assert.deepStrictEqual(resolved, { config: { MD001: false }, files: ["/r/.markdownlint.json"], skipped: [] });
 		}).pipe(
 			Effect.provide(
@@ -387,7 +387,7 @@ describe("MarkdownlintConfigFile.resolve", () => {
 	// config and stop there.
 	it.effect("skips a directory holding only unsupported files and keeps walking (divergence from cli2)", () =>
 		Effect.gen(function* () {
-			const resolved = yield* MarkdownlintConfigFile.resolve("/r/a/doc.md", { root: "/r" });
+			const resolved = yield* MarkdownlintConfigFile.load("/r/a/doc.md", { root: "/r" });
 			assert.deepStrictEqual(resolved, {
 				config: { MD047: true },
 				files: ["/r/.markdownlint.yml"],
@@ -406,10 +406,10 @@ describe("MarkdownlintConfigFile.resolve", () => {
 
 	it.effect("fails unreadable for a file outside root, naming the file", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(MarkdownlintConfigFile.resolve("/elsewhere/doc.md", { root: "/r" }));
+			const error = yield* Effect.flip(MarkdownlintConfigFile.load("/elsewhere/doc.md", { root: "/r" }));
 			assert.strictEqual(error.reason, "unreadable");
 			assert.strictEqual(error.path, "/elsewhere/doc.md");
-			const sibling = yield* Effect.flip(MarkdownlintConfigFile.resolve("/rx/doc.md", { root: "/r" }));
+			const sibling = yield* Effect.flip(MarkdownlintConfigFile.load("/rx/doc.md", { root: "/r" }));
 			assert.strictEqual(sibling.reason, "unreadable");
 			assert.strictEqual(sibling.path, "/rx/doc.md");
 		}).pipe(Effect.provide(layered)),
@@ -417,7 +417,7 @@ describe("MarkdownlintConfigFile.resolve", () => {
 
 	it.effect("refuses a directory named .markdownlint.json found on the walk", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(MarkdownlintConfigFile.resolve("/r/a/doc.md", { root: "/r" }));
+			const error = yield* Effect.flip(MarkdownlintConfigFile.load("/r/a/doc.md", { root: "/r" }));
 			assert.strictEqual(error.reason, "unreadable");
 			assert.strictEqual(error.path, "/r/a/.markdownlint.json");
 			assert.include(error.message, "not a regular file");
@@ -433,7 +433,7 @@ describe("MarkdownlintConfigFile.resolve", () => {
 
 	it.effect("fails with the nearest file's own error rather than falling back to an ancestor", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(MarkdownlintConfigFile.resolve("/r/a/doc.md", { root: "/r" }));
+			const error = yield* Effect.flip(MarkdownlintConfigFile.load("/r/a/doc.md", { root: "/r" }));
 			assert.strictEqual(error.reason, "parse");
 			assert.strictEqual(error.path, "/r/a/.markdownlint.json");
 		}).pipe(
@@ -447,7 +447,7 @@ describe("MarkdownlintConfigFile.resolve", () => {
 // A Windows path whose drive letter and case differ from the root's: `path.win32.relative` treats the two as one
 // directory, so the outside-root guard passes, but the walk never meets the root's own spelling and once stopped
 // only on reaching it, looping at the drive root forever.
-describe("MarkdownlintConfigFile.resolve on Windows paths", () => {
+describe("MarkdownlintConfigFile.load on Windows paths", () => {
 	const windowsPath = Layer.succeed(Path.Path)(
 		Path.make({
 			sep: win32.sep,
@@ -469,7 +469,7 @@ describe("MarkdownlintConfigFile.resolve on Windows paths", () => {
 
 	it.effect("stops at the drive root when the root is spelled differently", () =>
 		Effect.gen(function* () {
-			const resolved = yield* MarkdownlintConfigFile.resolve("c:\\Repo\\docs\\a.md", { root: "C:\\repo" }).pipe(
+			const resolved = yield* MarkdownlintConfigFile.load("c:\\Repo\\docs\\a.md", { root: "C:\\repo" }).pipe(
 				Effect.timeoutOption(Duration.seconds(2)),
 			);
 			assert.isTrue(Option.isSome(resolved), "the walk did not stop");

@@ -5,13 +5,13 @@
 // module reads from that line's raw text.
 
 import * as LineEnding from "@effected/source/LineEnding";
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { blockQuotePrefixText, flowNodes } from "../lint/containers.js";
 import { headingNodes } from "../lint/headings.js";
 import { contentLine, firstContentLine, isBlankLine } from "../lint/lines.js";
 import { perReading } from "../lint/memo.js";
+import { LintRule } from "../lint/rule.js";
 import { REPEAT_CAP, coercedNumber, coercedText, flagSetting, numberSetting, rawSetting } from "../lint/settings.js";
 
 // markdownlint's `getLinesFunction` for `lines_above` / `lines_below`: an array gives each heading level its item
@@ -36,13 +36,18 @@ const linesFunction = (
 // `blockQuotePrefix` and `linePrefix` tokens (a list item's own indentation is neither), trailing space trimmed, then a
 // line break. markdownlint's token filter skips an HTML block's children, and micromark nests the container prefixes of
 // the block's later lines inside it, so those lines read as no prefix.
-const quotePrefixLines = (context: LintContext, lineNumber: number, count: number, lineEnding: string): string => {
+const quotePrefixLines = (
+	context: LintContext.LintContext,
+	lineNumber: number,
+	count: number,
+	lineEnding: string,
+): string => {
 	const inside = contentLine(context, lineNumber) !== undefined && !htmlInteriorLines(context).has(lineNumber);
 	return `${inside ? blockQuotePrefixText(context, lineNumber) : ""}${lineEnding}`.repeat(Math.max(0, count));
 };
 
 // The lines of each HTML block after its first.
-const htmlInteriorLines: (context: LintContext) => ReadonlySet<number> = perReading((context) => {
+const htmlInteriorLines: (context: LintContext.LintContext) => ReadonlySet<number> = perReading((context) => {
 	const lines = new Set<number>();
 	for (const node of flowNodes(context, new Set(["html"]))) {
 		for (let line = node.position.start.line + 1; line <= node.position.end.line; line++) lines.add(line);

@@ -132,30 +132,30 @@ Lint markdown with markdownlint's rules and configuration over this package's tr
 Reach for it to lint markdown in-process with markdownlint's rule set, or when a rule would otherwise be written twice, over kit nodes for your own linter and over markdownlint's micromark tokens for the editor. A parse's own facts (`frontmatterFence`, `unresolvedFootnoteReferences`) need no rule machinery.
 
 ```ts
-import { LintRule } from "@effected/markdown/LintRule";
-import { MD001, MD022, rules, uncovered } from "@effected/markdown/LintRules";
-import { MarkdownLint } from "@effected/markdown/MarkdownLint";
-import { MarkdownlintAdapter } from "@effected/markdown/MarkdownlintAdapter";
-import { MarkdownlintConfigFile } from "@effected/markdown/MarkdownlintConfigFile"; // needs @effected/jsonc and @effected/yaml
+import * as LintRule from "@effected/markdown/LintRule";
+import { all, MD001, MD022, uncovered } from "@effected/markdown/LintRules";
+import * as MarkdownLint from "@effected/markdown/MarkdownLint";
+import * as MarkdownlintAdapter from "@effected/markdown/MarkdownlintAdapter";
+import * as MarkdownlintConfigFile from "@effected/markdown/MarkdownlintConfigFile"; // needs @effected/jsonc and @effected/yaml
 ```
 
-- **Import a lint class from its own module.** The modules are `InlineDirectives`, `LintConfig`, `LintContext`, `LintDiagnostic` (with `LintFixInfo`), `LintRule`, `LintRules`, `MarkdownLint`, `MarkdownlintAdapter`, `MarkdownlintConfigFile` and `PositionMapping`. Through a namespace, or from the root, the name is written twice: `MarkdownLint.MarkdownLint.lint`.
-- **Only `LintRules` reaches a rule.** Naming it pulls in all of them unless your bundler drops the ones you do not name; the other lint modules carry none.
+- **Each lint module is a namespace**, imported from its subpath or named through the root: `InlineDirectives`, `LintConfig`, `LintContext`, `LintDiagnostic`, `LintRule`, `LintRules`, `MarkdownLint`, `MarkdownlintAdapter`, `MarkdownlintConfigFile` and `PositionMapping`. The functions are its own exports (`MarkdownLint.lint`). `LintRule`, `LintDiagnostic`, `LintContext`, `LintConfig` and `PositionMapping` each hold a class or type of the same name, so a rule is `LintRule.LintRule.make({ … })` and a finding's type is `LintDiagnostic.LintDiagnostic`.
+- **Only `LintRules` reaches a rule.** Import the rules by name from its subpath: rolldown and esbuild then keep only those, while esbuild keeps all 53 for one named through the root. The other lint modules carry none.
 - **Only `MarkdownlintConfigFile` does IO**, through core `FileSystem` and `Path` in `R`. The root does not list it, because it needs the `@effected/jsonc` and `@effected/yaml` optional peers: install both.
 
 ### Lint API
 
-- **`LintRule.make({ names, description, tags, information?, check })`** → `LintRule`. Metadata is validated to markdownlint's custom-rule validation (non-empty names and tags, no name twice ignoring case, no tag equal to a name, an absolute URL for `information`) and a violation **throws**. The first name is the rule's identity (`name` getter); the rest are aliases.
-- **`LintCheck`** — `(context: LintContext, report: (diagnostic: LintDiagnostic) => void) => void`. Synchronous, because markdownlint calls a custom rule synchronously. A `throw` is a broken rule, not a finding.
-- **`LintContext`** — `name`, `document` (`MarkdownDocument.MarkdownDocument`), `root`, `source` (the whole text, frontmatter included), `lines`, `frontmatter: Option<LintFrontmatter>` (`node: Option<MarkdownNode.Frontmatter>`, `lineCount`, `lines`: markdownlint's own `frontMatterLines`), `mapping` (`PositionMapping`), **`config`** (the rule's settings from the configuration, without `enabled` and `severity`: markdownlint's `params.config`), and **`diagnostic(report: LintReport)`** → `LintDiagnostic`.
-- **`LintReport`** — `at` (a node or an offset span), optional `detail`, `context`, `range` (`true` for `at`'s span, or another span), `fix` (a kit offset edit over `source`) and `deletesLine` (`true` when `fix` deletes the diagnostic's whole line: its `fixInfo` is then markdownlint's `{ deleteCount: -1 }` whatever the edit spans, and the edit should span the line).
-- **`LintDiagnostic`** — `ruleNames`, `lineNumber`, `column`, `severity` (`"error"` or `"warning"`, from the configuration), and `Option`s of `detail`, `context`, `range` (`[column, length]`), `fixInfo` (`LintFixInfo`, markdownlint's one-line fix) and `edit` (the kit `MarkdownEdit.MarkdownEdit`).
-- **`MarkdownLint.lint(source, rules, options?)`** → `ReadonlyArray<LintDiagnostic>`. Pure, synchronous and total. `MarkdownLintOptions`: `name` (default `"<input>"`), `dialect` (default `"gfm"`), `frontmatter` (default `true`), `config` (markdownlint's configuration object, default `{ default: true }`) and `noInlineConfig` (default `false`: inline `<!-- markdownlint-disable -->`, `enable`, `capture`/`restore`, `-file`, `-line`, `-next-line` and `configure-file` comments are honoured). Only rules enabled on some line run; a finding on a line where its rule is disabled is dropped. **`lintDocument(document, rules, options?)`** runs over an already-parsed `MarkdownDocument` with the same reading; pass `dialect: "commonmark"` if you parsed that way, since the document does not record its dialect. **`lintEffect`** is `lint` under an `effected.markdown.MarkdownLint.lint` span.
+- **`LintRule.LintRule.make({ names, description, tags, information?, check })`** → a rule. Metadata is validated to markdownlint's custom-rule validation (non-empty names and tags, no name twice ignoring case, no tag equal to a name, an absolute URL for `information`) and a violation **throws**. The first name is the rule's identity (`name` getter); the rest are aliases.
+- **`LintRule.Check`** — `(context: LintContext.LintContext, report: (diagnostic: LintDiagnostic.LintDiagnostic) => void) => void`. Synchronous, because markdownlint calls a custom rule synchronously. A `throw` is a broken rule, not a finding.
+- **`LintContext.LintContext`** — `name`, `document` (`MarkdownDocument.MarkdownDocument`), `root`, `source` (the whole text, frontmatter included), `lines`, `frontmatter: Option<LintContext.Frontmatter>` (`node: Option<MarkdownNode.Frontmatter>`, `lineCount`, `lines`: markdownlint's own `frontMatterLines`), `mapping` (a `PositionMapping.PositionMapping`), **`config`** (the rule's settings from the configuration, without `enabled` and `severity`: markdownlint's `params.config`), and **`diagnostic(report)`** → a finding.
+- **`LintContext.Report`** — `at` (a node or an offset span), optional `detail`, `context`, `range` (`true` for `at`'s span, or another span), `fix` (a kit offset edit over `source`) and `deletesLine` (`true` when `fix` deletes the diagnostic's whole line: its `fixInfo` is then markdownlint's `{ deleteCount: -1 }` whatever the edit spans, and the edit should span the line).
+- **`LintDiagnostic.LintDiagnostic`** — `ruleNames`, `lineNumber`, `column`, `severity` (`"error"` or `"warning"`, from the configuration), and `Option`s of `detail`, `context`, `range` (`[column, length]`), `fixInfo` (`LintDiagnostic.FixInfo`, markdownlint's one-line fix) and `edit` (the kit `MarkdownEdit.MarkdownEdit`).
+- **`MarkdownLint.lint(source, rules, options?)`** → the findings. Pure, synchronous and total. `MarkdownLint.Options`: `name` (default `"<input>"`), `dialect` (default `"gfm"`), `frontmatter` (default `true`), `config` (markdownlint's configuration object, default `{ default: true }`) and `noInlineConfig` (default `false`: inline `<!-- markdownlint-disable -->`, `enable`, `capture`/`restore`, `-file`, `-line`, `-next-line` and `configure-file` comments are honoured). Only rules enabled on some line run; a finding on a line where its rule is disabled is dropped. **`lintDocument(document, rules, options?)`** runs over an already-parsed `MarkdownDocument` with the same reading; pass `dialect: "commonmark"` if you parsed that way, since the document does not record its dialect. **`lintEffect`** is `lint` under an `effected.markdown.MarkdownLint.lint` span.
 - **`MarkdownLint.applyFixes(source, findings)`** → `string`. Applies findings' fixes as `markdownlint-cli2 --fix` does, in any order (it sorts them by rule name, then line, as markdownlint does): identical fixes once, overlapping ones skipped, a whole-line delete taking its line's other fixes, then every line break rewritten to the source's most common ending. It matches markdownlint's output exactly and is unguarded: some of markdownlint's own fixes change content (MD010 turns the tab of a tab-indented code block into one space, which makes the code a paragraph).
 - **`MarkdownLint.fixReport(source, findings, options?)`** → `{ text, withheld }`. Applies the same fixes as `applyFixes`, but withholds each one that changes the document's content: the front matter, a word or the kind of text it is in (prose, inline code, a code block, raw HTML), or a link or image destination. `withheld` lists each as `{ diagnostic, reason }`, `"content-change"` or `"unverified"` (not checked within the re-parse budget, or the source does not parse). `options` is the `dialect` and `frontmatter` the source was linted with. Pure, synchronous and total. A fix that reaches outside the source (a custom rule's `offset` or `length` that is not an integer of zero or more, or an end past the text) is never applied: the finding carries the `edit` but no `fixInfo`, `applyFixes` ignores it and `fixReport` lists it as `"content-change"`.
-- **`MarkdownlintAdapter.rule(lintRule, options?)`** / **`rules(lintRules, options?)`** → markdownlint `Rule` objects with `parser: "none"`. Parses once per file however many adapted rules run, and renumbers to markdownlint's front matter convention; markdownlint then does config, inline comments, severity and `--fix` itself, and hands the rule its settings as `context.config`.
-- **`LintConfig`** — static and pure: `effective(config, rules)` resolves a configuration object (`default`, rule names, aliases and tags as keys, case-insensitive, later keys winning) to per-rule `enabled`, `severity` and `settings` maps; `merge(base, over)` is markdownlint's shallow `extends` merge; `key(rule)` is the key a rule's state lives under. **`InlineDirectives.resolve(lines, config, rules, options?)`** gives the effective config after `configure-file` and each line's enabled map. `MarkdownLint` uses both; call them directly only to build another host.
-- **`PositionMapping.of(source)`** / **`fromDocument(document)`** — the one place an offset becomes a markdownlint coordinate: `lineNumber`, `column`, `lineStart(lineNumber)` (a line's start offset), `lineText`, `nodeLineNumber`, `range(span, lineNumber?)` → `Option<LintRange>`, `fixInfo(edit, lineNumber)` → `Option<LintFixInfo>`.
+- **`MarkdownlintAdapter.fromRule(lintRule, options?)`** / **`fromRules(lintRules, options?)`** → markdownlint `Rule` objects with `parser: "none"`. Parses once per file however many adapted rules run, and renumbers to markdownlint's front matter convention; markdownlint then does config, inline comments, severity and `--fix` itself, and hands the rule its settings as `context.config`.
+- **`LintConfig`** — pure functions: `LintConfig.resolve(config, rules)` resolves a configuration object (`default`, rule names, aliases and tags as keys, case-insensitive, later keys winning) to per-rule `enabled`, `severity` and `settings` maps; `merge(base, over)` is markdownlint's shallow `extends` merge; `key(rule)` is the key a rule's state lives under. **`InlineDirectives.resolve(lines, config, rules, options?)`** gives the effective config after `configure-file` and each line's enabled map. `MarkdownLint` uses both; call them directly only to build another host.
+- **`PositionMapping.fromSource(source)`** / **`fromDocument(document)`** — the one place an offset becomes a markdownlint coordinate: `lineNumber`, `column`, `lineStart(lineNumber)` (a line's start offset), `lineText`, `nodeLineNumber`, `range(span, lineNumber?)` → `Option<LintDiagnostic.Range>`, `fixInfo(edit, lineNumber)` → `Option<LintDiagnostic.FixInfo>`.
 
 ### The rule set
 
@@ -168,29 +168,29 @@ import { MarkdownlintConfigFile } from "@effected/markdown/MarkdownlintConfigFil
 `MarkdownlintConfigFile` needs `FileSystem` and `Path` in `R`, and every failure is a `MarkdownlintConfigError` (`reason`: `unreadable`, `parse`, `extends-missing`, `extends-cycle`, `extends-depth`, `too-large`, `unsupported`; the offending `path`; optional `detail`, `cause`).
 
 - **`MarkdownlintConfigFile.read(path)`** → the configuration object, with the file's `extends` chain merged (paths relative to the extending file, or absolute; at most 16 links, 1 MiB per file).
-- **`MarkdownlintConfigFile.resolve(filePath, { root })`** → `ResolvedLintConfig` (`config`, `files` it came from, `skipped` unsupported files). It walks from the file's directory up to `root` and the **nearest** directory holding `.markdownlint.jsonc`, `.json`, `.yaml` or `.yml` (first in that order) decides; a farther config is replaced, not merged, as markdownlint-cli2 does. No config found gives `{}`; a `filePath` outside `root` fails `unreadable`.
+- **`MarkdownlintConfigFile.load(filePath, { root })`** → `MarkdownlintConfigFile.Resolved` (`config`, `files` it came from, `skipped` unsupported files). It walks from the file's directory up to `root` and the **nearest** directory holding `.markdownlint.jsonc`, `.json`, `.yaml` or `.yml` (first in that order) decides; a farther config is replaced, not merged, as markdownlint-cli2 does. No config found gives `{}`; a `filePath` outside `root` fails `unreadable`.
 
 ```ts
-import { rules, uncovered } from "@effected/markdown/LintRules";
-import { MarkdownLint } from "@effected/markdown/MarkdownLint";
-import { MarkdownlintConfigFile } from "@effected/markdown/MarkdownlintConfigFile";
+import { all, uncovered } from "@effected/markdown/LintRules";
+import * as MarkdownLint from "@effected/markdown/MarkdownLint";
+import * as MarkdownlintConfigFile from "@effected/markdown/MarkdownlintConfigFile";
 import { Effect, FileSystem } from "effect";
 
 const lintFile = Effect.fn("lintFile")(function* (file: string, root: string) {
   const fs = yield* FileSystem.FileSystem;
-  const { config } = yield* MarkdownlintConfigFile.resolve(file, { root });
+  const { config } = yield* MarkdownlintConfigFile.load(file, { root });
   const source = yield* fs.readFileString(file);
-  return { findings: MarkdownLint.lint(source, rules, { name: file, config }), notChecked: uncovered };
+  return { findings: MarkdownLint.lint(source, all, { name: file, config }), notChecked: uncovered };
 });
 ```
 
 ### Writing a rule
 
 ```ts
-import { LintRule } from "@effected/markdown/LintRule";
-import { MarkdownLint } from "@effected/markdown/MarkdownLint";
+import * as LintRule from "@effected/markdown/LintRule";
+import * as MarkdownLint from "@effected/markdown/MarkdownLint";
 
-export const NoH1 = LintRule.make({
+export const NoH1 = LintRule.LintRule.make({
   names: ["no-h1", "X001"],
   description: "No level-1 headings",
   tags: ["headings"],
@@ -209,10 +209,10 @@ MarkdownLint.lint(source, [NoH1], { config: { default: false, "no-h1": { severit
 
 ```js
 // .markdownlint-cli2.mjs
-import { MarkdownlintAdapter } from "@effected/markdown/MarkdownlintAdapter";
+import * as MarkdownlintAdapter from "@effected/markdown/MarkdownlintAdapter";
 import { NoH1 } from "./rules/no-h1.js";
 
-export default { customRules: MarkdownlintAdapter.rules([NoH1]) };
+export default { customRules: MarkdownlintAdapter.fromRules([NoH1]) };
 ```
 
 `MarkdownVisitor.traverse` is the synchronous, skip-aware walk a check usually wants.

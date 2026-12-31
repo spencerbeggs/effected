@@ -5,9 +5,9 @@
 // closing one. The kit reads the bare runs from each block's top-level inline
 // content (see `bareMarkers`).
 
-import { LintRule } from "../../LintRule.js";
 import type { BareMarker } from "../lint/inline.js";
 import { bareMarkers } from "../lint/inline.js";
+import { LintRule } from "../lint/rule.js";
 
 const markers = ["_", "__", "___", "*", "**", "***"];
 

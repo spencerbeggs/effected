@@ -4,10 +4,10 @@
 // item's indent past the last blockquote marker on its line; the kit reads the
 // same from each list's ancestors and the item's line.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { blockQuotePrefixEnd, flowNodesWithAncestors, listItemPrefix } from "../lint/containers.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 import { REPEAT_CAP, flagSetting, numberSetting } from "../lint/settings.js";
 
 // markdownlint's nesting: the unordered lists around `list` up to its nearest blockquote; `undefined` inside an

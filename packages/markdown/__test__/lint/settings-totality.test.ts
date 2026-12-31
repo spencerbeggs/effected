@@ -6,8 +6,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { rules } from "../../src/LintRules.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import * as LintRules from "../../src/LintRules.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 
 interface SchemaRule {
 	readonly properties?: Readonly<Record<string, unknown>>;
@@ -71,11 +71,11 @@ const source = [
 
 describe("rule settings, hostile values", () => {
 	it("covers every rule with settings", () => {
-		const withSettings = rules.filter((rule) => settingNames(rule.names[0] as string).length > 0);
+		const withSettings = LintRules.all.filter((rule) => settingNames(rule.names[0] as string).length > 0);
 		assert.isAtLeast(withSettings.length, 30);
 	});
 
-	for (const rule of rules) {
+	for (const rule of LintRules.all) {
 		const name = rule.names[0] as string;
 		const names = settingNames(name);
 		if (names.length === 0) continue;

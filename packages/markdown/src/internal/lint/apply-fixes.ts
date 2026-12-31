@@ -8,8 +8,8 @@ import * as ByteOrderMark from "@effected/source/ByteOrderMark";
 import * as LineEnding from "@effected/source/LineEnding";
 import * as SourceEdit from "@effected/source/SourceEdit";
 import * as Option from "effect/Option";
-import type { LintDiagnostic } from "../../LintDiagnostic.js";
-import { PositionMapping } from "../../PositionMapping.js";
+import * as PositionMapping from "../../PositionMapping.js";
+import type { LintDiagnostic } from "./diagnostic.js";
 import { LINE_BREAK } from "./line-endings.js";
 
 interface Fix {
@@ -58,7 +58,7 @@ export const applyFixesCounted = (
 	findings: ReadonlyArray<LintDiagnostic>,
 ): { readonly text: string; readonly skipped: number } => {
 	const lead = ByteOrderMark.detect(source) ? 1 : 0;
-	const mapping = PositionMapping.of(source.slice(lead));
+	const mapping = PositionMapping.fromSource(source.slice(lead));
 	const fixes: Array<Fix> = [];
 	for (const finding of inMarkdownlintOrder(findings)) {
 		if (Option.isNone(finding.edit)) continue;

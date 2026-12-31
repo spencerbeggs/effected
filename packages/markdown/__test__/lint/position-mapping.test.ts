@@ -5,11 +5,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Result } from "effect";
-import { LintFixInfo } from "../../src/LintDiagnostic.js";
+import * as LintDiagnostic from "../../src/LintDiagnostic.js";
 import * as Markdown from "../../src/Markdown.js";
 import * as MarkdownDocument from "../../src/MarkdownDocument.js";
 import * as MarkdownEdit from "../../src/MarkdownEdit.js";
-import { PositionMapping } from "../../src/PositionMapping.js";
+import * as PositionMapping from "../../src/PositionMapping.js";
 
 const document = (source: string) => {
 	const result = MarkdownDocument.parseResult(source, Markdown.ParseOptions.make({ frontmatter: true }));
@@ -54,7 +54,7 @@ describe("PositionMapping", () => {
 	});
 
 	it("treats \\r\\n as one terminator, and an offset on its \\n as the line's end", () => {
-		const mapping = PositionMapping.of("ab\r\ncd\r\n");
+		const mapping = PositionMapping.fromSource("ab\r\ncd\r\n");
 		assert.strictEqual(mapping.lineNumber(4), 2);
 		assert.strictEqual(mapping.column(4), 1);
 		assert.strictEqual(mapping.lineNumber(3), 1);
@@ -64,18 +64,18 @@ describe("PositionMapping", () => {
 	});
 
 	it("splits lines exactly as markdownlint does: \\r\\n, a bare \\r and \\n", () => {
-		assert.deepStrictEqual(PositionMapping.of("a\r\nb\rc\nd").lines(), "a\r\nb\rc\nd".split(/\r\n?|\n/));
+		assert.deepStrictEqual(PositionMapping.fromSource("a\r\nb\rc\nd").lines(), "a\r\nb\rc\nd".split(/\r\n?|\n/));
 	});
 
 	it("counts columns in UTF-16 code units, as markdownlint's string indexes do", () => {
-		const mapping = PositionMapping.of("😀 x\n");
+		const mapping = PositionMapping.fromSource("😀 x\n");
 		// The emoji is two code units, so "x" sits at column 4.
 		assert.strictEqual(mapping.column(3), 4);
 		assert.deepStrictEqual(mapping.range({ offset: 3, length: 1 }), Option.some([4, 1] as const));
 	});
 
 	it("has no range for an empty span or one starting at a line's end", () => {
-		const mapping = PositionMapping.of("abc\ndef\n");
+		const mapping = PositionMapping.fromSource("abc\ndef\n");
 		assert.isTrue(Option.isNone(mapping.range({ offset: 1, length: 0 })));
 		assert.isTrue(Option.isNone(mapping.range({ offset: 3, length: 4 })));
 		assert.deepStrictEqual(mapping.range({ offset: 2, length: 9 }), Option.some([3, 1] as const));
@@ -83,7 +83,7 @@ describe("PositionMapping", () => {
 
 	it("cuts a span to a named line: the part on it, or nothing when the span lies elsewhere", () => {
 		// Line 1 "# H" (0-3), line 2 "" (4), line 3 "A much longer line" (5-23).
-		const mapping = PositionMapping.of("# H\n\nA much longer line\n");
+		const mapping = PositionMapping.fromSource("# H\n\nA much longer line\n");
 		// Wholly on line 3, asked for line 1: no range (markdownlint would throw on [11, 5] there).
 		assert.isTrue(Option.isNone(mapping.range({ offset: 15, length: 5 }, 1)));
 		// The same span on its own line.
@@ -96,19 +96,19 @@ describe("PositionMapping", () => {
 
 	describe("fixInfo", () => {
 		const source = "first\nsecond line\nthird\n";
-		const mapping = PositionMapping.of(source);
+		const mapping = PositionMapping.fromSource(source);
 
 		it("maps a replacement within one line, omitting lineNumber when it is the diagnostic's line", () => {
 			assert.deepStrictEqual(
 				mapping.fixInfo({ offset: 13, length: 4, content: "LINE" }, 2),
-				Option.some(LintFixInfo.make({ editColumn: 8, deleteCount: 4, insertText: "LINE" })),
+				Option.some(LintDiagnostic.FixInfo.make({ editColumn: 8, deleteCount: 4, insertText: "LINE" })),
 			);
 		});
 
 		it("names the line when the fix lands elsewhere", () => {
 			assert.deepStrictEqual(
 				mapping.fixInfo({ offset: 0, length: 0, content: "> " }, 3),
-				Option.some(LintFixInfo.make({ lineNumber: 1, editColumn: 1, insertText: "> " })),
+				Option.some(LintDiagnostic.FixInfo.make({ lineNumber: 1, editColumn: 1, insertText: "> " })),
 			);
 		});
 
@@ -121,8 +121,8 @@ describe("PositionMapping", () => {
 				["a\nb\n", "\n"],
 			] as const) {
 				assert.deepStrictEqual(
-					PositionMapping.of(text).fixInfo({ offset: 0, length: 0, content: `> x${ending}${ending}` }, 1),
-					Option.some(LintFixInfo.make({ editColumn: 1, insertText: "> x\n\n" })),
+					PositionMapping.fromSource(text).fixInfo({ offset: 0, length: 0, content: `> x${ending}${ending}` }, 1),
+					Option.some(LintDiagnostic.FixInfo.make({ editColumn: 1, insertText: "> x\n\n" })),
 					JSON.stringify(text),
 				);
 			}
@@ -131,19 +131,19 @@ describe("PositionMapping", () => {
 		it("maps a pure deletion with no insertText", () => {
 			assert.deepStrictEqual(
 				mapping.fixInfo({ offset: 6, length: 7, content: "" }, 2),
-				Option.some(LintFixInfo.make({ editColumn: 1, deleteCount: 7 })),
+				Option.some(LintDiagnostic.FixInfo.make({ editColumn: 1, deleteCount: 7 })),
 			);
 		});
 
 		it("maps a whole-line delete, terminator included, to deleteCount -1", () => {
 			assert.deepStrictEqual(
 				mapping.fixInfo({ offset: 6, length: 12, content: "" }, 2),
-				Option.some(LintFixInfo.make({ deleteCount: -1 })),
+				Option.some(LintDiagnostic.FixInfo.make({ deleteCount: -1 })),
 			);
-			const crlf = PositionMapping.of("a\r\nb\r\n");
+			const crlf = PositionMapping.fromSource("a\r\nb\r\n");
 			assert.deepStrictEqual(
 				crlf.fixInfo({ offset: 0, length: 3, content: "" }, 1),
-				Option.some(LintFixInfo.make({ deleteCount: -1 })),
+				Option.some(LintDiagnostic.FixInfo.make({ deleteCount: -1 })),
 			);
 		});
 
@@ -151,55 +151,59 @@ describe("PositionMapping", () => {
 			assert.isTrue(Option.isNone(mapping.fixInfo({ offset: 3, length: 5, content: "" }, 1)));
 			assert.isTrue(Option.isNone(mapping.fixInfo({ offset: 4, length: 2, content: "x" }, 1)));
 			assert.isTrue(Option.isNone(mapping.fixInfo({ offset: 2, length: 0, content: "" }, 1)));
-			assert.isTrue(Option.isNone(PositionMapping.of("a\r\nb").fixInfo({ offset: 2, length: 1, content: "" }, 1)));
+			assert.isTrue(
+				Option.isNone(PositionMapping.fromSource("a\r\nb").fixInfo({ offset: 2, length: 1, content: "" }, 1)),
+			);
 		});
 
 		it("maps the diagnostic's own line deleted from the previous line's end, the only spelling a last line has", () => {
 			// "a\n\n" : line 3 is the empty last line; deleting the terminator before it deletes it.
 			assert.deepStrictEqual(
-				PositionMapping.of("a\n\n").fixInfo({ offset: 2, length: 1, content: "" }, 3),
-				Option.some(LintFixInfo.make({ deleteCount: -1 })),
+				PositionMapping.fromSource("a\n\n").fixInfo({ offset: 2, length: 1, content: "" }, 3),
+				Option.some(LintDiagnostic.FixInfo.make({ deleteCount: -1 })),
 			);
 			assert.deepStrictEqual(
-				PositionMapping.of("a\r\nlast").fixInfo({ offset: 1, length: 6, content: "" }, 2),
-				Option.some(LintFixInfo.make({ deleteCount: -1 })),
+				PositionMapping.fromSource("a\r\nlast").fixInfo({ offset: 1, length: 6, content: "" }, 2),
+				Option.some(LintDiagnostic.FixInfo.make({ deleteCount: -1 })),
 			);
 			// The same span reported on another line is not that line's delete.
-			assert.isTrue(Option.isNone(PositionMapping.of("a\r\nlast").fixInfo({ offset: 1, length: 6, content: "" }, 1)));
+			assert.isTrue(
+				Option.isNone(PositionMapping.fromSource("a\r\nlast").fixInfo({ offset: 1, length: 6, content: "" }, 1)),
+			);
 		});
 
 		it("maps an empty edit on an empty source's one line to its whole-line delete, and on no other source", () => {
 			assert.deepStrictEqual(
-				PositionMapping.of("").fixInfo({ offset: 0, length: 0, content: "" }, 1),
-				Option.some(LintFixInfo.make({ deleteCount: -1 })),
+				PositionMapping.fromSource("").fixInfo({ offset: 0, length: 0, content: "" }, 1),
+				Option.some(LintDiagnostic.FixInfo.make({ deleteCount: -1 })),
 			);
-			assert.isTrue(Option.isNone(PositionMapping.of("\n").fixInfo({ offset: 0, length: 0, content: "" }, 1)));
-			assert.isTrue(Option.isNone(PositionMapping.of("x").fixInfo({ offset: 0, length: 0, content: "" }, 1)));
+			assert.isTrue(Option.isNone(PositionMapping.fromSource("\n").fixInfo({ offset: 0, length: 0, content: "" }, 1)));
+			assert.isTrue(Option.isNone(PositionMapping.fromSource("x").fixInfo({ offset: 0, length: 0, content: "" }, 1)));
 		});
 
 		it("deleting the last line's text, with no terminator after it, is a plain delete", () => {
 			assert.deepStrictEqual(
-				PositionMapping.of("a\nlast").fixInfo({ offset: 2, length: 4, content: "" }, 2),
-				Option.some(LintFixInfo.make({ editColumn: 1, deleteCount: 4 })),
+				PositionMapping.fromSource("a\nlast").fixInfo({ offset: 2, length: 4, content: "" }, 2),
+				Option.some(LintDiagnostic.FixInfo.make({ editColumn: 1, deleteCount: 4 })),
 			);
 		});
 	});
 
 	it("copies a plain edit literal into a MarkdownEdit and passes an instance through", () => {
 		const edit = MarkdownEdit.MarkdownEdit.make({ offset: 1, length: 2, content: "x" });
-		assert.strictEqual(PositionMapping.edit(edit), edit);
-		assert.deepStrictEqual(PositionMapping.edit({ offset: 1, length: 2, content: "x" }), edit);
+		assert.strictEqual(PositionMapping.makeEdit(edit), edit);
+		assert.deepStrictEqual(PositionMapping.makeEdit({ offset: 1, length: 2, content: "x" }), edit);
 	});
 
 	it("reads lineCount and lineText, clamping a line past the end", () => {
-		const mapping = PositionMapping.of("a\nb");
+		const mapping = PositionMapping.fromSource("a\nb");
 		assert.strictEqual(mapping.lineCount, 2);
 		assert.strictEqual(mapping.lineText(2), "b");
 		assert.strictEqual(mapping.lineText(9), "b");
 	});
 
 	it("reads lineStart after every terminator markdownlint splits on, clamping a line past the end", () => {
-		const mapping = PositionMapping.of("a\r\nbb\rc\nd");
+		const mapping = PositionMapping.fromSource("a\r\nbb\rc\nd");
 		assert.deepStrictEqual(
 			[1, 2, 3, 4].map((line) => mapping.lineStart(line)),
 			[0, 3, 6, 8],

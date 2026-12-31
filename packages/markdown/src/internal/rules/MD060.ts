@@ -7,7 +7,7 @@
 // pipe no backslash escapes, a cell's leading and trailing blanks its
 // whitespace. Widths are string-width's, as markdownlint measures them.
 
-import { LintRule } from "../../LintRule.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSetting, stringSetting } from "../lint/settings.js";
 import { prefixWidths } from "../lint/string-width.js";
 import type { TableRow } from "../lint/tables.js";

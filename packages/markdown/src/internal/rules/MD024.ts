@@ -2,9 +2,9 @@
 // the kit tree. A heading's text is its content as written, read from its
 // direct children's source spans (micromark's heading text token children).
 
-import { LintRule } from "../../LintRule.js";
 import { headingNodes, headingText } from "../lint/headings.js";
 import { errorContext } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSetting } from "../lint/settings.js";
 
 /**

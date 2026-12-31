@@ -2,9 +2,9 @@
 // tree. A thematic break's text is micromark's `thematicBreak` token's: from
 // its first marker to its line's end, trailing whitespace included.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { mathFlowLines } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 import { stringSetting } from "../lint/settings.js";
 
 /**

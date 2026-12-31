@@ -3,9 +3,9 @@
 // document order; the kit's code nodes give the same blocks, less the ones it
 // reads inside a math block, which micromark reads as math.
 
-import { LintRule } from "../../LintRule.js";
 import { codeNodes } from "../lint/code-blocks.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 import { stringSetting } from "../lint/settings.js";
 
 /**

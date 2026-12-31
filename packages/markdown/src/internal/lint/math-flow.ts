@@ -3,7 +3,7 @@
 // from raw lines. When the parser reads math, delete this module and
 // read the tree's math nodes instead.
 
-import type { LintContext } from "../../LintContext.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { codeBlockLines } from "./code-blocks.js";
 import { containerStep, flowNodes, isContainer } from "./containers.js";
@@ -36,7 +36,7 @@ type Inside = (lineNumber: number) => number | undefined;
  * container ends, as micromark's token does.
  * @internal
  */
-export const mathFlowBlocks: (context: LintContext) => ReadonlyArray<LineRange> = perReading((context) => {
+export const mathFlowBlocks: (context: LintContext.LintContext) => ReadonlyArray<LineRange> = perReading((context) => {
 	const excluded = new Set(codeBlockLines(context));
 	for (const line of nodeLines(flowNodes(context, new Set(["html"])))) excluded.add(line);
 	const math = new Set<number>();
@@ -132,7 +132,7 @@ export const mathFlowBlocks: (context: LintContext) => ReadonlyArray<LineRange> 
  * math to micromark. Its counterpart for a container is {@link inMathBlock}.
  * @internal
  */
-export const mathFlowLines: (context: LintContext) => ReadonlySet<number> = perReading((context) => {
+export const mathFlowLines: (context: LintContext.LintContext) => ReadonlySet<number> = perReading((context) => {
 	const lines = new Set<number>();
 	for (const block of mathFlowBlocks(context)) addRange(lines, block.start, block.end);
 	return lines;

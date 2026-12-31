@@ -7,10 +7,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
-import type { LintDiagnostic } from "@effected/markdown/LintDiagnostic";
-import { LintRule } from "@effected/markdown/LintRule";
-import type { MarkdownlintRule } from "@effected/markdown/MarkdownlintAdapter";
-import { MarkdownlintAdapter } from "@effected/markdown/MarkdownlintAdapter";
+import type * as LintDiagnostic from "@effected/markdown/LintDiagnostic";
+import * as LintRule from "@effected/markdown/LintRule";
+import * as MarkdownlintAdapter from "@effected/markdown/MarkdownlintAdapter";
 import { Option } from "effect";
 import { ChangesetLint } from "../src/ChangesetLint.js";
 import { frontMatterCorpus as corpus } from "./support/frontMatterCorpus.js";
@@ -25,7 +24,7 @@ interface MarkdownlintFinding {
 interface MarkdownlintApi {
 	readonly lint: (options: {
 		readonly strings: Readonly<Record<string, string>>;
-		readonly customRules: ReadonlyArray<MarkdownlintRule>;
+		readonly customRules: ReadonlyArray<MarkdownlintAdapter.Rule>;
 		readonly config: Readonly<Record<string, unknown>>;
 	}) => Promise<Record<string, ReadonlyArray<MarkdownlintFinding>>>;
 }
@@ -35,18 +34,18 @@ const markdownlintSpecifier = new URL(
 ).href;
 const markdownlint = (await import(markdownlintSpecifier)) as MarkdownlintApi;
 
-const hosted = async (text: string, rules: ReadonlyArray<LintRule>) => {
+const hosted = async (text: string, rules: ReadonlyArray<LintRule.LintRule>) => {
 	const config: Record<string, unknown> = { default: false };
 	for (const rule of rules) config[rule.name] = true;
 	const found = await markdownlint.lint({
 		strings: { input: text },
-		customRules: MarkdownlintAdapter.rules(rules),
+		customRules: MarkdownlintAdapter.fromRules(rules),
 		config,
 	});
 	return (found.input ?? []).map((f) => [f.ruleNames[1] ?? "", f.lineNumber] as const);
 };
 
-const ids = (findings: ReadonlyArray<LintDiagnostic>) =>
+const ids = (findings: ReadonlyArray<LintDiagnostic.LintDiagnostic>) =>
 	findings.map((d) => [d.ruleNames[1] ?? "", d.lineNumber] as const);
 
 const golden: { readonly cases: ReadonlyArray<{ readonly id: number; readonly markdown: string }> } = JSON.parse(
@@ -160,7 +159,7 @@ describe("ChangesetLint", () => {
 	});
 
 	it("runs the caller's rules after the defaults, and lets the defaults be replaced", () => {
-		const noSummary = LintRule.make({
+		const noSummary = LintRule.LintRule.make({
 			names: ["house-summary"],
 			description: "A summary follows the front matter",
 			tags: ["house"],

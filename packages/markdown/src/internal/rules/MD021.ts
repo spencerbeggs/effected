@@ -4,9 +4,9 @@
 // `whitespace` tokens, is read from the heading's source span.
 
 import * as Option from "effect/Option";
-import { LintRule } from "../../LintRule.js";
 import { atxParts, headingNodes, headingStyle } from "../lint/headings.js";
 import { errorContext } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 
 /**
  * MD021 `no-multiple-space-closed-atx`: one space separates a closed ATX

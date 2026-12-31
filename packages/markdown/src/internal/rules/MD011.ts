@@ -5,11 +5,11 @@
 // (it treats a token's exclusive end as inclusive, so a span that ends right
 // before the match counts).
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { atxLineRuleSkippedLines } from "../lint/headings.js";
 import { firstContentLine } from "../lint/lines.js";
 import { mathTextSpans } from "../lint/math-text.js";
+import { LintRule } from "../lint/rule.js";
 
 // markdownlint's pattern (run under re2 there): no part of it backtracks past the next paren or bracket.
 const reversedLink = /(^|[^\\])\(([^()]+)\)\[([^\]^][^\]]*)\]/g;

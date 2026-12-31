@@ -6,12 +6,12 @@
 // the fix's blockquote prefix are read from the raw content lines.
 
 import * as LineEnding from "@effected/source/LineEnding";
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { fencedEndLine } from "../lint/code-blocks.js";
 import { flowNodesWithAncestors } from "../lint/containers.js";
 import { contentLine, errorContext, isBlankLine } from "../lint/lines.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 import { rawSetting } from "../lint/settings.js";
 
 const codeFencePrefix = /^(.*?)[`~]/;

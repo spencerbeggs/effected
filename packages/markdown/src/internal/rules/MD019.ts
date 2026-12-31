@@ -3,9 +3,9 @@
 // heading's opening sequence, micromark's `whitespace` token, is read from
 // the heading's source span.
 
-import { LintRule } from "../../LintRule.js";
 import { atxParts, headingNodes, headingStyle } from "../lint/headings.js";
 import { errorContext } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 
 /**
  * MD019 `no-multiple-space-atx`: one space follows the hashes of an ATX

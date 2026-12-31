@@ -4,8 +4,8 @@
 // a change that moves one, fixing it or widening it, fails here and is recorded.
 
 import { assert, describe, it } from "@effect/vitest";
-import { rules } from "../../src/LintRules.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import * as LintRules from "../../src/LintRules.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 import { oracleLint } from "./helpers/markdownlint-oracle.js";
 
 const cases: ReadonlyArray<readonly [name: string, source: string, markdownlintOnly: string, kitOnly: string]> = [
@@ -71,7 +71,7 @@ describe("recorded divergences, every rule", () => {
 	for (const [name, source, markdownlintOnly, kitOnly] of cases) {
 		it(name, () => {
 			const oracle = oracleLint(source, config, { micromark: true }).map(key).sort();
-			const kit = MarkdownLint.lint(source, rules, { config }).map(key).sort();
+			const kit = MarkdownLint.lint(source, LintRules.all, { config }).map(key).sort();
 			assert.strictEqual(oracle.filter((each) => !kit.includes(each)).join(","), markdownlintOnly, "markdownlint only");
 			assert.strictEqual(kit.filter((each) => !oracle.includes(each)).join(","), kitOnly, "kit only");
 		});
@@ -88,6 +88,9 @@ describe("recorded divergences, every rule", () => {
 			thrown = error;
 		}
 		assert.match(String(thrown), /range.*MD026/);
-		assert.strictEqual(MarkdownLint.lint(source, rules, { config }).map(key).sort().join(","), "MD026:1,MD041:1");
+		assert.strictEqual(
+			MarkdownLint.lint(source, LintRules.all, { config }).map(key).sort().join(","),
+			"MD026:1,MD041:1",
+		);
 	});
 });

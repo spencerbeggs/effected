@@ -1,8 +1,8 @@
 // MD001 `heading-increment`: a port of markdownlint's lib/md001.mjs over the
 // kit tree's headings, in document order.
 
-import { LintRule } from "../../LintRule.js";
 import { frontMatterHasTitle, headingNodes } from "../lint/headings.js";
+import { LintRule } from "../lint/rule.js";
 
 /**
  * MD001 `heading-increment`: heading levels increment by one level at a time.

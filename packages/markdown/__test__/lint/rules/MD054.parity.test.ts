@@ -10,7 +10,7 @@ import { Corpus } from "@effected/testing";
 import { Option } from "effect";
 import { MD054 } from "../../../src/internal/rules/MD054.js";
 import * as MarkdownEdit from "../../../src/MarkdownEdit.js";
-import { MarkdownLint } from "../../../src/MarkdownLint.js";
+import * as MarkdownLint from "../../../src/MarkdownLint.js";
 import {
 	DIFFERENTIAL_TIMEOUT,
 	SETTINGS_PROBES,

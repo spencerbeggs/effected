@@ -7,18 +7,18 @@ import { assert, describe, it } from "@effect/vitest";
 import { Corpus } from "@effected/testing";
 import { MD004 } from "../../src/internal/rules/MD004.js";
 import { MD032 } from "../../src/internal/rules/MD032.js";
-import type { LintDiagnostic } from "../../src/LintDiagnostic.js";
-import { rules } from "../../src/LintRules.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import type * as LintDiagnostic from "../../src/LintDiagnostic.js";
+import * as LintRules from "../../src/LintRules.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 import { DIFFERENTIAL_TIMEOUT, corpus, fixesDifferential } from "./helpers/differential.js";
 import { oracleApplyFixes, oracleLint } from "./helpers/markdownlint-oracle.js";
 
 // The wired rules with these names, in markdownlint's order. A name no wired rule has throws: a pair named before its
 // rule is wired would otherwise run, and pin, the other rule alone.
 const byName = (...names: ReadonlyArray<string>) => {
-	const missing = names.filter((name) => !rules.some((rule) => rule.name === name));
+	const missing = names.filter((name) => !LintRules.all.some((rule) => rule.name === name));
 	if (missing.length > 0) throw new Error(`no wired rule named ${missing.join(", ")}`);
-	return rules.filter((rule) => names.includes(rule.name));
+	return LintRules.all.filter((rule) => names.includes(rule.name));
 };
 
 // A marker change and a blank-line insert at one column, under each line ending.
@@ -176,7 +176,7 @@ describe("applyFixes over several rules' fixes", () => {
 	const cases: ReadonlyArray<
 		readonly [string, ReadonlyArray<string>, number, number, ReadonlyArray<{ name: string; source: string }>?]
 	> = [
-		["every ported rule", rules.map((rule) => rule.name), ORACLE_FIXES_ALL, MEETING_ALL],
+		["every ported rule", LintRules.all.map((rule) => rule.name), ORACLE_FIXES_ALL, MEETING_ALL],
 		["MD004 and MD032", ["MD004", "MD032"], ORACLE_FIXES_MD004_MD032, MEETING_MD004_MD032],
 		["MD022 and MD009", ["MD022", "MD009"], ORACLE_FIXES_MD022_MD009, MEETING_MD022_MD009],
 		["MD031 and MD032", ["MD031", "MD032"], ORACLE_FIXES_MD031_MD032, MEETING_MD031_MD032],
@@ -528,7 +528,7 @@ describe("applyFixes over several rules' fixes", () => {
 	it(
 		"agrees with markdownlint on every ported rule run in reverse order",
 		() => {
-			const result = fixesDifferential([...rules].reverse(), { extra });
+			const result = fixesDifferential([...LintRules.all].reverse(), { extra });
 			assert.deepStrictEqual(result.divergences, []);
 			assert.isAbove(result.oracleFixes, 0);
 			Corpus.pin(result.oracleFixes, ORACLE_FIXES_ALL);
@@ -540,9 +540,9 @@ describe("applyFixes over several rules' fixes", () => {
 		"agrees with markdownlint on every ported rule with its findings shuffled, over every fourth corpus file",
 		() => {
 			const sample = corpus.filter((_, index) => index % 4 === 0);
-			const order = (findings: ReadonlyArray<LintDiagnostic>, input: { readonly name: string }) =>
+			const order = (findings: ReadonlyArray<LintDiagnostic.LintDiagnostic>, input: { readonly name: string }) =>
 				shuffled(findings, input.name);
-			const result = fixesDifferential(rules, { extra, inputs: sample, order });
+			const result = fixesDifferential(LintRules.all, { extra, inputs: sample, order });
 			assert.deepStrictEqual(result.divergences, []);
 			assert.strictEqual(result.compared, sample.length * 3 + extra.length);
 			Corpus.pin(result.meeting, MEETING_SAMPLE);

@@ -3,8 +3,8 @@
 // empty remainder is one empty line, which is blank.
 
 import * as LineEnding from "@effected/source/LineEnding";
-import { LintRule } from "../../LintRule.js";
 import { firstContentLine, isBlankLine } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 
 /**
  * MD047 `single-trailing-newline`: the file ends with a line break.

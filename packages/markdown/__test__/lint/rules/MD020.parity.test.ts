@@ -8,7 +8,7 @@ import { Corpus } from "@effected/testing";
 import { Option } from "effect";
 import { MD020 } from "../../../src/internal/rules/MD020.js";
 import * as MarkdownEdit from "../../../src/MarkdownEdit.js";
-import { MarkdownLint } from "../../../src/MarkdownLint.js";
+import * as MarkdownLint from "../../../src/MarkdownLint.js";
 import { DIFFERENTIAL_TIMEOUT, differential } from "../helpers/differential.js";
 
 const extra = [

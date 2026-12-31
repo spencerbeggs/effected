@@ -1,8 +1,8 @@
 // MD049 `emphasis-style`: a port of markdownlint's MD049 (in
 // lib/md049-md050.mjs) over the kit tree (see `emphasisStyleReports`).
 
-import { LintRule } from "../../LintRule.js";
 import { emphasisStyleReports } from "../lint/emphasis-style.js";
+import { LintRule } from "../lint/rule.js";
 
 /**
  * MD049 `emphasis-style`: emphasis uses one marker, `*` or `_`.

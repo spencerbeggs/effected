@@ -13,27 +13,29 @@
 | `FrontmatterSource.SplitOptions` | Interface | Options for `FrontmatterSource.split`. | |
 | `FrontmatterSource.join` | Function | Serialize a split back to one source string. Total and pure. | put a frontmatter block and a body back together as one source string, byte-exact |
 | `FrontmatterSource.split` | Function | Split raw source into its frontmatter block and body, at string level. Total: never fails, never parses — absence of a block (including an opening fence with no closing fence, which per the grammar is not frontmatter) is a representable result, not an error. | separate frontmatter from the body of an mdx page or template without parsing either, value offsets in the file |
-| `InlineDirectives` | Namespace | markdownlint's inline comments (`<!-- markdownlint-disable -->` and its siblings), resolved per rule and line. | honour markdownlint-disable comments, per-line rule state, configure-file inline config |
-| `InlineDirectives.InlineDirectives` | Class | Resolves markdownlint inline comments into per-line rule state. | honour markdownlint-disable comments, per-line rule state, configure-file inline config |
-| `InlineDirectives.InlineDirectivesResult` | Interface | The outcome of resolving inline comments over a document. | |
+| `InlineDirectives` | Namespace | markdownlint's inline comments (`<!-- markdownlint-disable -->` and its siblings), resolved into per-line rule state. | honour markdownlint-disable comments, per-line rule state, configure-file inline config |
+| `InlineDirectives.Result` | Interface | The outcome of resolving inline comments over a document. | |
+| `InlineDirectives.resolve` | Function | Resolve the inline comments in `lines` against `config` and `rules`. | read markdownlint-disable and enable comments of a text into which rules are on for each line |
 | `JsonFrontmatter` | Variable | The json frontmatter codec, over `@effected/jsonc`. | from `@effected/markdown/JsonFrontmatter` — json frontmatter codec, decode and encode json frontmatter over jsonc |
-| `LintConfig` | Namespace | markdownlint's configuration object: a rule's effective settings, and one configuration merged over another. | resolve a markdownlint config object, enable rules by name alias or tag, extends merge |
-| `LintConfig.EffectiveLintConfig` | Interface | A configuration resolved against a rule list. | |
-| `LintConfig.LintConfig` | Class | Resolves markdownlint configuration objects against a rule list. | resolve a markdownlint config object, enable rules by name alias or tag, extends merge |
-| `LintConfig.LintConfigRecord` | TypeAlias | A markdownlint configuration object. Keys match case-insensitively. | |
-| `LintConfig.LintSeverity` | TypeAlias | A rule's severity. | |
-| `LintContext` | Namespace | What a rule's check reads of a document, and what it reports through. | what a lint rule reads and reports through: the document, lines, front matter and the rule's settings |
+| `LintConfig` | Namespace | markdownlint's configuration object: resolved against a rule list, and merged over another. | resolve a markdownlint config object, enable rules by name alias or tag, extends merge |
+| `LintConfig.Effective` | Interface | A configuration resolved against a rule list. | |
+| `LintConfig.LintConfig` | TypeAlias | A markdownlint configuration object. Keys match case-insensitively. | |
+| `LintConfig.Severity` | TypeAlias | A rule's severity. | |
+| `LintConfig.key` | Function | The identity key for a rule: `rule.names[0].toUpperCase()`. | spell a rule name, alias or tag as markdownlint config keys compare, case-insensitive |
+| `LintConfig.merge` | Function | markdownlint's shallow `extends` merge: `{ ...base, ...over }` without `extends`. | merge a markdownlint config over the one it extends |
+| `LintConfig.resolve` | Function | Resolve `config` against `rules`: every rule gets an enabled state, a severity and a settings record, defaulting per the `default` key. | which lint rules a markdownlint config turns on, with their settings and severity |
+| `LintContext` | Namespace | What a lint rule's check reads of a document, and the builder it reports through. Types alone. | what a lint rule reads and reports through: the document, lines, front matter and the rule's settings |
+| `LintContext.Frontmatter` | Interface | The front matter block a lint context saw at the head of the source, read as markdownlint reads it. | |
 | `LintContext.LintContext` | Interface | Everything a lint rule's check reads, and the builder it reports through. | |
-| `LintContext.LintFrontmatter` | Interface | The front matter block a lint context saw at the head of the source, read as markdownlint reads it. | |
-| `LintContext.LintReport` | Interface | What a rule reports: where, what, and optionally a range and a fix — every position as a kit node or offset span. `LintContext` turns it into a `LintDiagnostic`. | |
-| `LintDiagnostic` | Namespace | One finding in markdownlint's terms, with its one-line fix. | read a lint finding, line column detail range and autofix edit |
+| `LintContext.Report` | Interface | What a rule reports: where, what, and optionally a range and a fix — every position as a kit node or offset span. `LintContext.LintContext` turns it into a `LintDiagnostic.LintDiagnostic`. | |
+| `LintDiagnostic` | Namespace | One finding in markdownlint's terms: the lines, columns and range an `onError` call takes, with its one-line fix and the kit edit behind it. | read a lint finding, line column detail range and autofix edit |
+| `LintDiagnostic.FixInfo` | Class | A markdownlint `fixInfo`: a one-line edit, 1-based, in markdownlint's own field names. Every field is optional, exactly as markdownlint's `RuleOnErrorFixInfo` is. | one-line autofix in markdownlint's shape, edit column delete count insert text |
 | `LintDiagnostic.LintDiagnostic` | Class | One finding a lint rule reports: markdownlint's `onError` fields, derived from kit positions, plus the reporting rule's names and the column. | read a lint finding, line column detail range and autofix edit |
-| `LintDiagnostic.LintFixInfo` | Class | A markdownlint `fixInfo`: a one-line edit, 1-based, in markdownlint's own field names. Every field is optional, exactly as markdownlint's `RuleOnErrorFixInfo` is. | one-line autofix in markdownlint's shape, edit column delete count insert text |
-| `LintDiagnostic.LintRange` | TypeAlias | A markdownlint `range`: the 1-based column and the length, in UTF-16 code units, of the reported span on the diagnostic's line. Both are at least 1. | |
-| `LintRule` | Namespace | A lint rule: markdownlint's metadata and one synchronous check. | write a markdownlint custom rule over an mdast tree, define a rule once |
-| `LintRule.LintCheck` | TypeAlias | A rule's check: read the context, report each finding through `report`. | |
+| `LintDiagnostic.Range` | TypeAlias | A markdownlint `range`: the 1-based column and the length, in UTF-16 code units, of the reported span on the diagnostic's line. Both are at least 1. | |
+| `LintRule` | Namespace | A lint rule: markdownlint's metadata and one synchronous check, run by either host. | write a markdownlint custom rule over an mdast tree, define a rule once |
+| `LintRule.Check` | TypeAlias | A rule's check: read the context, report each finding through `report`. | |
 | `LintRule.LintRule` | Class | A lint rule: markdownlint-style metadata plus one `check` over a parsed kit document. | write a markdownlint custom rule over an mdast tree, define a rule once |
-| `LintRules` | Namespace | markdownlint's built-in rules, one export per rule, and all of them in one array. | every markdownlint built-in rule by name, the array of all of them and the rules not ported |
+| `LintRules` | Namespace | markdownlint's built-in rules over this package's trees: one export per rule, and `all` of them in one array. | every markdownlint built-in rule by name, the array of all of them and the rules not ported |
 | `LintRules.MD001` | Variable | MD001 `heading-increment`: heading levels increment by one level at a time. | heading-increment, heading levels increment by one, no skipped heading level |
 | `LintRules.MD003` | Variable | MD003 `heading-style`: headings share one style. | heading-style, consistent heading style, atx closed-atx or setext |
 | `LintRules.MD004` | Variable | MD004 `ul-style`: unordered list markers follow one style. | ul-style, consistent unordered list style, dash asterisk or plus marker |
@@ -87,7 +89,7 @@
 | `LintRules.MD058` | Variable | MD058 `blanks-around-tables`: a table has a blank line before and after it. | blanks-around-tables, table without a blank line before or after it |
 | `LintRules.MD059` | Variable | MD059 `descriptive-link-text`: link text says where the link goes. | descriptive-link-text, generic link text such as click here, prohibited texts |
 | `LintRules.MD060` | Variable | MD060 `table-column-style`: table pipes are used consistently. | table-column-style, table column style, pipe alignment, aligned compact tight |
-| `LintRules.rules` | Variable | Every ported markdownlint rule, in markdownlint's own order. | run every ported markdownlint built-in rule, the full rule set |
+| `LintRules.all` | Variable | Every ported markdownlint rule, in markdownlint's own order. | run every ported markdownlint built-in rule, the full rule set |
 | `LintRules.uncovered` | Variable | The first names of markdownlint's built-in rules that are not ported, in markdownlint's order: currently empty, every built-in rule being ported. | markdownlint rules not ported, report what was not checked |
 | `Markdown` | Namespace | Markdown source to a tree and a tree to markdown source: parsing a document or a fragment of prose, stringifying, and the string codecs, with the options and the error of the parse. GFM is the default dialect and CommonMark an option. | parse markdown source into a tree, gfm or commonmark parse facade, stringify a tree or a single block, stringify text so carriage returns and edge whitespace round-trip, character references for CR LF and edge spaces |
 | `Markdown.Dialect` | Variable + TypeAlias | The markdown dialects the parser can be pointed at. `"gfm"` — CommonMark 0.31.2 plus the GitHub extensions (tables, strikethrough, autolink literals, task-list items, footnotes, and the tagfilter's output contract) — is the default; `"commonmark"` opts out of every extension. A dialect is a registry composition in the engine, so widening this union is additive and never changes an existing dialect's behavior. | markdown dialect literals, gfm vs commonmark |
@@ -147,14 +149,18 @@
 | `MarkdownFrontmatter.decodeWith` | Function | Compose a consumer schema with a `MarkdownFrontmatter.Codec` into a typed decoder over a parsed `MarkdownDocument`. | decode the frontmatter of a document into a schema, read typed post metadata |
 | `MarkdownFrontmatter.set` | Function | Compose a consumer schema with a `MarkdownFrontmatter.Codec` into a typed frontmatter **writer** over a parsed `MarkdownDocument` — the write mirror of `MarkdownFrontmatter.decodeWith`. | write a value into the frontmatter of a document as edits, add a missing block |
 | `MarkdownFrontmatter.setToString` | Function | Like `MarkdownFrontmatter.set`, but applies the edits to the document's source and returns the updated markdown text — the `modifyToString` parallel. | write a value into the frontmatter of a document and get the new text |
-| `MarkdownLint` | Namespace | The programmatic linter: runs rules over a source or a document, and applies the fixes they report. | lint markdown programmatically without markdownlint, run rules over a string or parsed document |
-| `MarkdownLint.MarkdownLint` | Class | The programmatic lint host: run `LintRule`s over markdown and collect their `LintDiagnostic`s. Not instantiable. | lint markdown programmatically without markdownlint, run rules over a string or parsed document |
-| `MarkdownLint.MarkdownLintDocumentOptions` | Interface | Options for `MarkdownLint.lintDocument`. | |
-| `MarkdownLint.MarkdownLintFixOptions` | Interface | Options for `MarkdownLint.fixReport`: how the findings' source was read, so the check reads it the same way. | |
-| `MarkdownLint.MarkdownLintFixReport` | Interface | What `MarkdownLint.fixReport` did: the fixed `text`, and the fixes it `withheld`, in the order their findings were given. | |
-| `MarkdownLint.MarkdownLintOptions` | Interface | Options for `MarkdownLint.lint`. | |
-| `MarkdownLint.MarkdownLintWithheldFix` | Interface | A fix `MarkdownLint.fixReport` did not apply: the finding that carries it, and the reason. | |
-| `MarkdownLint.MarkdownLintWithheldReason` | TypeAlias | Why `MarkdownLint.fixReport` left a fix out. `"content-change"`: applying it on top of the fixes already kept loses content. A fix that reaches outside the text is `"content-change"` too: it is never applied. `"unverified"`: the re-parse budget ran out before it could be checked, or the source itself does not parse. | |
+| `MarkdownLint` | Namespace | The programmatic lint host: runs lint rules over markdown, collects their findings, and applies the fixes they report. | lint markdown programmatically without markdownlint, run rules over a string or parsed document |
+| `MarkdownLint.FixReport` | Interface | What `MarkdownLint.fixReport` did: the fixed `text`, and the fixes it `withheld`, in the order their findings were given. | |
+| `MarkdownLint.FixReportOptions` | Interface | Options for `MarkdownLint.fixReport`: how the findings' source was read, so the check reads it the same way. | |
+| `MarkdownLint.LintDocumentOptions` | Interface | Options for `MarkdownLint.lintDocument`. | |
+| `MarkdownLint.Options` | Interface | Options for `MarkdownLint.lint`. | |
+| `MarkdownLint.WithheldFix` | Interface | A fix `MarkdownLint.fixReport` did not apply: the finding that carries it, and the reason. | |
+| `MarkdownLint.WithheldReason` | TypeAlias | Why `MarkdownLint.fixReport` left a fix out. `"content-change"`: applying it on top of the fixes already kept loses content. A fix that reaches outside the text is `"content-change"` too: it is never applied. `"unverified"`: the re-parse budget ran out before it could be checked, or the source itself does not parse. | |
+| `MarkdownLint.applyFixes` | Function | Apply findings' fixes to `source` as markdownlint's `applyFixes` does — the fix that `markdownlint-cli2 --fix` would make. | autofix markdown, apply the fixes lint findings carry like markdownlint --fix |
+| `MarkdownLint.fixReport` | Function | Apply findings' fixes as `MarkdownLint.applyFixes` does, but withhold each one that would lose content, and report which. | autofix markdown and withhold a fix that would change its content, dry-run safe lint fix |
+| `MarkdownLint.lint` | Function | Parse `source` and run every rule over it. | lint a markdown string synchronously with a rule list and a markdownlint config |
+| `MarkdownLint.lintDocument` | Function | Run every rule over an already-parsed document. | lint a parsed markdown document without parsing it again |
+| `MarkdownLint.lintEffect` | Function | `MarkdownLint.lint` as an `Effect`, under a `MarkdownLint.lint` span. | lint a markdown string in an Effect with a tracing span |
 | `MarkdownNode` | Namespace | The syntax tree: the node classes, named after their mdast types, their unions, and the vocabularies of the styles they are written in. | the markdown node classes: build headings, paragraphs, lists, tables, links and mdx nodes for stringify, mdast node types and positions |
 | `MarkdownNode.Blockquote` | Class | Blockquote — a section quoted from somewhere else. | build a blockquote node, construct quoted content, mdast blockquote |
 | `MarkdownNode.Break` | Class | Break — a hard line break. | build a hard line break node, construct a break for stringify |
@@ -264,16 +270,16 @@
 | `MarkdownVisitor.traverse` | Function | Walk `root` synchronously in document pre-order, calling `visitor.enter` when the walk reaches each node and `visitor.exit` when it leaves it. | walk a markdown tree with enter and exit callbacks that can skip a subtree or stop, by node type, with ancestors |
 | `MarkdownVisitor.visit` | Function | Create a lazy `Stream` of `MarkdownVisitor.Event` walking `root` in document pre-order: `Enter` and `Exit` for every node including the root and every leaf. Events are produced on demand, so combining with `Stream.take` allows efficient partial scans without walking the rest of the tree. | stream the enter and exit events of a markdown tree |
 | `MarkdownVisitor.walk` | Function | Walk `root` synchronously, as a lazy `Iterable` of `MarkdownVisitor.Event` in document pre-order: `Enter` and `Exit` for every node including the root and every leaf. The primitive `MarkdownVisitor.visit` is defined in terms of, so the two yield the same events in the same order. | iterate the enter and exit events of a markdown tree synchronously |
-| `MarkdownlintAdapter` | Namespace | A lint rule as a markdownlint custom rule. | run a kit lint rule inside markdownlint-cli2 or vs code as a custom rule |
-| `MarkdownlintAdapter.MarkdownlintAdapter` | Class | Run `LintRule`s inside markdownlint. Not instantiable. | run a kit lint rule inside markdownlint-cli2 or vs code as a custom rule |
-| `MarkdownlintAdapter.MarkdownlintAdapterOptions` | Interface | Options for `MarkdownlintAdapter.rule`. | |
-| `MarkdownlintAdapter.MarkdownlintErrorInfo` | Interface | markdownlint's `RuleOnErrorInfo`: what one `onError` call reports. | |
-| `MarkdownlintAdapter.MarkdownlintFixInfo` | Interface | markdownlint's `RuleOnErrorFixInfo`: a one-line fix, 1-based. | |
-| `MarkdownlintAdapter.MarkdownlintOnError` | TypeAlias | markdownlint's `RuleOnError` callback. | |
-| `MarkdownlintAdapter.MarkdownlintRule` | Interface | An object satisfying markdownlint's custom-rule contract (`Rule`): pass it in `customRules`, to `markdownlint`'s `lint` or to markdownlint-cli2. | |
-| `MarkdownlintAdapter.MarkdownlintRuleParams` | Interface | The part of markdownlint's `RuleParams` the adapter reads. | |
+| `MarkdownlintAdapter` | Namespace | Runs lint rules inside markdownlint, as its custom rules, without importing markdownlint. | run a kit lint rule inside markdownlint-cli2 or vs code as a custom rule |
+| `MarkdownlintAdapter.ErrorInfo` | Interface | markdownlint's `RuleOnErrorInfo`: what one `onError` call reports. | |
+| `MarkdownlintAdapter.FixInfo` | Interface | markdownlint's `RuleOnErrorFixInfo`: a one-line fix, 1-based. | |
+| `MarkdownlintAdapter.OnError` | TypeAlias | markdownlint's `RuleOnError` callback. | |
+| `MarkdownlintAdapter.Options` | Interface | Options for `MarkdownlintAdapter.fromRule`. | |
+| `MarkdownlintAdapter.Rule` | Interface | An object satisfying markdownlint's custom-rule contract (`Rule`): pass it in `customRules`, to `markdownlint`'s `lint` or to markdownlint-cli2. | |
+| `MarkdownlintAdapter.RuleParams` | Interface | The part of markdownlint's `RuleParams` the adapter reads. | |
+| `MarkdownlintAdapter.fromRule` | Function | Adapt one rule to markdownlint's custom-rule contract. | turn one kit lint rule into a markdownlint custom rule |
+| `MarkdownlintAdapter.fromRules` | Function | Adapt every rule, in order — the array markdownlint-cli2's `customRules` takes. | customRules for .markdownlint-cli2.mjs from a list of kit lint rules |
 | `MarkdownlintConfigError` | Class | A markdownlint configuration file could not be read or resolved. | from `@effected/markdown/MarkdownlintConfigFile` — markdownlint config read failure, unreadable parse extends-cycle too-large unsupported |
-| `MarkdownlintConfigFile` | Class | Reads markdownlint configuration files and resolves the configuration that applies to a markdown file. | from `@effected/markdown/MarkdownlintConfigFile` — read .markdownlint.jsonc or yaml, follow extends, find nearest config like markdownlint-cli2 |
 | `Mdast` | Namespace | Projects parsed markdown trees to plain mdast JSON and admits foreign mdast back into this package's node classes, for interop with the remark ecosystem. | project to and from plain mdast, remark ecosystem interop, strip fidelity extras, plain text of a node like mdast-util-to-string |
 | `Mdast.MdastDecodeError` | Class | Indicates that foreign mdast input failed to decode into the package's node classes. | handle foreign mdast input that fails to decode, typed mdast admission failure |
 | `Mdast.Node` | Interface | A plain mdast node: a `type` tag plus whatever fields that type carries. | |
@@ -282,10 +288,13 @@
 | `Mdast.decodeResult` | Function | Decode foreign plain mdast into the package's node classes, synchronously, as a `Result`. The pure primitive twin of `Mdast.decode`. | decode a plain mdast tree from remark into kit nodes synchronously, no runtime |
 | `Mdast.toMdast` | Function | Project a parsed `MarkdownNode.Root` to plain mdast JSON. | turn kit nodes into a plain mdast tree for remark, rehype or a renderer |
 | `Mdast.toText` | Function | The plain-text content of a node, defined as `mdast-util-to-string` applied to the node's `Mdast.toMdast` projection. | plain text of a node as mdast-util-to-string gives it, with image alt or html on request |
-| `PositionMapping` | Namespace | Offsets to markdownlint's lines, columns, ranges and one-line fixes. | convert offsets to markdownlint line numbers, columns, ranges and one-line fixes |
-| `PositionMapping.LintEditLike` | TypeAlias | A kit text edit as `PositionMapping.fixInfo` and `LintReport.fix` take it: a `MarkdownEdit` instance or a plain `{ offset, length, content }` literal — only those three fields are read. | |
+| `PositionMapping` | Namespace | Kit source offsets to markdownlint's 1-based lines, columns, ranges and one-line fixes. | convert offsets to markdownlint line numbers, columns, ranges and one-line fixes |
+| `PositionMapping.EditLike` | TypeAlias | A kit text edit as `PositionMapping.PositionMapping.fixInfo` and `LintContext.Report`'s `fix` take it: a `MarkdownEdit` instance or a plain `{ offset, length, content }` literal — only those three fields are read. | |
 | `PositionMapping.PositionMapping` | Class | Translates kit source offsets into markdownlint's coordinates: 1-based line numbers, 1-based columns, `range` tuples and one-line `fixInfo` edits. | convert offsets to markdownlint line numbers, columns, ranges and one-line fixes |
-| `ResolvedLintConfig` | Interface | The configuration that applies to one markdown file. | from `@effected/markdown/MarkdownlintConfigFile` |
+| `PositionMapping.fromDocument` | Function | Map positions in `document`, reusing the line index its parse already built. | map a parsed markdown document's offsets to markdownlint lines and columns |
+| `PositionMapping.fromSource` | Function | Index `source` for mapping. | map a markdown string's offsets to markdownlint lines and columns |
+| `PositionMapping.makeEdit` | Function | Copy a kit edit into a `MarkdownEdit`. | copy a plain offset, length and content into a MarkdownEdit |
+| `Resolved` | Interface | The configuration that applies to one markdown file. | from `@effected/markdown/MarkdownlintConfigFile` |
 | `SchemaResolver` | Namespace | The `$schema` declaration a frontmatter block may carry: its four shapes, the functions that find and classify one, the seam that resolves one to a schema, and the built-in resolver over a registry of named schemas. | classify a $schema declaration and resolve it to a schema, built-in name registry resolver |
 | `SchemaResolver.Declaration` | Variable + TypeAlias | The classified `$schema` declaration union — the full grammar contract for how a frontmatter block may self-describe its schema. | classified $schema declaration union, by name path url or inline |
 | `SchemaResolver.DeclarationByName` | Class | A `$schema` declaration referencing a registered schema by name — any other string, with the committed `name[@version]` grammar. | $schema declaration referencing a registered schema by name, name@version grammar |
@@ -303,3 +312,5 @@
 | `SchemaResolver.fromRegistry` | Function | The package's one built-in resolver: a name-keyed registry with exact version-segment resolution. | resolve $schema names such as skill@2.1.0 against schemas you register |
 | `TomlFrontmatter` | Variable | The toml frontmatter codec, over `@effected/toml`. | from `@effected/markdown/TomlFrontmatter` — toml frontmatter codec, decode and encode toml frontmatter over @effected/toml |
 | `YamlFrontmatter` | Variable | The yaml frontmatter codec, over `@effected/yaml`. | from `@effected/markdown/YamlFrontmatter` — yaml frontmatter codec, decode and encode yaml frontmatter over @effected/yaml |
+| `load` | Function | Resolve the configuration for the markdown file at `filePath`: walk from its directory up to `options.root`, inclusive, and read the first directory's supported config file. A directory holding only unsupported files is recorded in `skipped` and passed over. With no config found, `config` is `{}`. A `filePath` outside the root fails `unreadable`. | from `@effected/markdown/MarkdownlintConfigFile` — find the markdownlint config that applies to a file, nearest config like markdownlint-cli2 |
+| `read` | Function | Read one configuration file and follow its `extends` chain, merging each file over the one it extends (markdownlint's shallow merge) and dropping `extends`. An `extends` path is relative to the extending file's directory, or absolute. | from `@effected/markdown/MarkdownlintConfigFile` — read one .markdownlint.jsonc or yaml file and follow its extends |

@@ -3,13 +3,13 @@
 // blocks, tables, links, paragraph text and definitions — and this module
 // derives each from kit node positions and the raw source instead.
 
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { codeBlockLines } from "../lint/code-blocks.js";
 import { headingNodes } from "../lint/headings.js";
 import { LINE_BREAK } from "../lint/line-endings.js";
 import { firstContentLine, nodeLines } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSetting, flagSettingOn, numberSetting } from "../lint/settings.js";
 
 // A line that cannot wrap: optional heading or blockquote markers and space, then one run of non-space.
@@ -36,7 +36,7 @@ const withoutLineSuffix = (text: string): string => {
 // The lines holding a paragraph's own text: its direct text children, less the line breaks between them, the
 // indentation that opens a continuation line, and character escapes and references (micromark's `data` tokens
 // directly under `paragraph`).
-const paragraphTextLines = (context: LintContext): Set<number> => {
+const paragraphTextLines = (context: LintContext.LintContext): Set<number> => {
 	const lines = new Set<number>();
 	for (const paragraph of context.document.findAll("paragraph") as ReadonlyArray<MarkdownNode.Paragraph>) {
 		for (const child of paragraph.children as ReadonlyArray<MarkdownNode.MarkdownNode>) {
@@ -67,7 +67,7 @@ const paragraphTextLines = (context: LintContext): Set<number> => {
 
 // The lines markdownlint counts as links: inline links, images and autolinks, and references whose label is
 // defined (micromark makes a link of no other reference).
-const linkLines = (context: LintContext): Set<number> =>
+const linkLines = (context: LintContext.LintContext): Set<number> =>
 	nodeLines(
 		context.document.links
 			.filter(

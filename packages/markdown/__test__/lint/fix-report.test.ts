@@ -11,31 +11,30 @@ import { MD037 } from "../../src/internal/rules/MD037.js";
 import { MD047 } from "../../src/internal/rules/MD047.js";
 import { MD053 } from "../../src/internal/rules/MD053.js";
 import { MD054 } from "../../src/internal/rules/MD054.js";
-import type { LintConfigRecord } from "../../src/LintConfig.js";
-import { LintRule } from "../../src/LintRule.js";
-import type { MarkdownLintFixOptions, MarkdownLintFixReport } from "../../src/MarkdownLint.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import type * as LintConfig from "../../src/LintConfig.js";
+import * as LintRule from "../../src/LintRule.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 
 const fix = (
 	source: string,
-	rules: ReadonlyArray<LintRule>,
-	config: LintConfigRecord = { default: true },
+	rules: ReadonlyArray<LintRule.LintRule>,
+	config: LintConfig.LintConfig = { default: true },
 ): { readonly unchecked: string; readonly text: string; readonly withheld: ReadonlyArray<string> } => {
 	const findings = MarkdownLint.lint(source, rules, { config });
 	const report = MarkdownLint.fixReport(source, findings);
 	return { unchecked: MarkdownLint.applyFixes(source, findings), text: report.text, withheld: summary(report) };
 };
 
-const summary = (report: MarkdownLintFixReport): ReadonlyArray<string> =>
+const summary = (report: MarkdownLint.FixReport): ReadonlyArray<string> =>
 	report.withheld.map(({ diagnostic, reason }) => `${diagnostic.ruleNames[0]} ${diagnostic.lineNumber} ${reason}`);
 
 // The source with `from` replaced by `to` as the only fix, checked.
-const replacing = (source: string, from: string, to: string, options?: MarkdownLintFixOptions) => {
+const replacing = (source: string, from: string, to: string, options?: MarkdownLint.FixReportOptions) => {
 	const offset = source.indexOf(from);
 	assert.isAtLeast(offset, 0, `${JSON.stringify(from)} is in the source`);
 	// A rule's offsets start after a byte order mark.
 	const at = { offset: offset - (source.charCodeAt(0) === 0xfeff ? 1 : 0), length: from.length };
-	const rule = LintRule.make({
+	const rule = LintRule.LintRule.make({
 		names: ["replace-probe"],
 		description: "Replaces one span",
 		tags: ["probe"],
@@ -216,8 +215,8 @@ describe("MarkdownLint.fixReport", () => {
 // A custom rule computes its own fix, so it can reach outside the text. Such a fix is never applied: `fixReport`
 // withholds it as one that would lose content, and the other fixes of the run still apply.
 describe("a custom rule's fix that reaches outside the text", () => {
-	const reaching = (offset: number, length: number): LintRule =>
-		LintRule.make({
+	const reaching = (offset: number, length: number): LintRule.LintRule =>
+		LintRule.LintRule.make({
 			names: ["outside-probe"],
 			description: "Reports a fix outside the text",
 			tags: ["probe"],

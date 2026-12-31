@@ -4,6 +4,17 @@
  * `@effected/jsonc` and `@effected/yaml` are optional peers, so the package root does not list this module: import it by
  * this subpath, and install both peers, which it cannot load without.
  *
+ * @example
+ * ```ts
+ * import * as MarkdownlintConfigFile from "@effected/markdown/MarkdownlintConfigFile";
+ * import { Effect } from "effect";
+ *
+ * const program = Effect.gen(function* () {
+ *   const resolved = yield* MarkdownlintConfigFile.load("/repo/docs/guide.md", { root: "/repo" });
+ *   return resolved.config;
+ * });
+ * ```
+ *
  * @packageDocumentation
  */
 
@@ -40,8 +51,7 @@ import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import type { LintConfigRecord } from "./LintConfig.js";
-import { LintConfig } from "./LintConfig.js";
+import * as LintConfig from "./LintConfig.js";
 
 /** The most `extends` links one chain may follow. */
 const MAX_EXTENDS_DEPTH = 16;
@@ -67,7 +77,7 @@ const UNSUPPORTED_NAMES = [
 const isUnsupported = (name: string): boolean =>
 	name === ".markdownlint.cjs" || name === ".markdownlint.mjs" || name.startsWith(".markdownlint-cli2.");
 
-const isPlainObject = (value: unknown): value is LintConfigRecord =>
+const isPlainObject = (value: unknown): value is LintConfig.LintConfig =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
@@ -119,9 +129,9 @@ export class MarkdownlintConfigError extends Schema.TaggedError<MarkdownlintConf
  *
  * @public
  */
-export interface ResolvedLintConfig {
+export interface Resolved {
 	/** The configuration, with its `extends` chain applied. */
-	readonly config: LintConfigRecord;
+	readonly config: LintConfig.LintConfig;
 	/** Config files that contributed: the deciding file, then its `extends` chain in the order read. */
 	readonly files: ReadonlyArray<string>;
 	/** Unsupported files met on the walk and ignored. */
@@ -129,7 +139,7 @@ export interface ResolvedLintConfig {
 }
 
 interface ReadChain {
-	readonly config: LintConfigRecord;
+	readonly config: LintConfig.LintConfig;
 	readonly files: ReadonlyArray<string>;
 }
 
@@ -215,82 +225,61 @@ const readChain = (
 	});
 
 /**
- * Reads markdownlint configuration files and resolves the configuration that
- * applies to a markdown file.
- *
- * @remarks
- * Requires `FileSystem` and `Path` in `R`. Every failure is a
- * {@link MarkdownlintConfigError}.
- *
- * @example
- * ```ts
- * import { MarkdownlintConfigFile } from "@effected/markdown/MarkdownlintConfigFile";
- * import { Effect } from "effect";
- *
- * const program = Effect.gen(function* () {
- * 	const resolved = yield* MarkdownlintConfigFile.resolve("/repo/docs/guide.md", { root: "/repo" });
- * 	return resolved.config;
- * });
- * ```
+ * Read one configuration file and follow its `extends` chain, merging each
+ * file over the one it extends (markdownlint's shallow merge) and dropping
+ * `extends`. An `extends` path is relative to the extending file's
+ * directory, or absolute.
  *
  * @public
  */
-export class MarkdownlintConfigFile {
-	private constructor() {}
+export const read = Effect.fn("effected.markdown.MarkdownlintConfigFile.read")(function* (path: string) {
+	const paths = yield* Path.Path;
+	const resolved = yield* readChain(paths.resolve(path), []);
+	return resolved.config;
+}, SpanSeal.seal);
 
-	/**
-	 * Read one configuration file and follow its `extends` chain, merging each
-	 * file over the one it extends (markdownlint's shallow merge) and dropping
-	 * `extends`. An `extends` path is relative to the extending file's
-	 * directory, or absolute.
-	 */
-	static readonly read = Effect.fn("effected.markdown.MarkdownlintConfigFile.read")(function* (path: string) {
-		const paths = yield* Path.Path;
-		const resolved = yield* readChain(paths.resolve(path), []);
-		return resolved.config;
-	}, SpanSeal.seal);
-
-	/**
-	 * Resolve the configuration for the markdown file at `filePath`: walk from
-	 * its directory up to `options.root`, inclusive, and read the first
-	 * directory's supported config file. A directory holding only unsupported
-	 * files is recorded in `skipped` and passed over. With no config found,
-	 * `config` is `{}`. A `filePath` outside the root fails `unreadable`.
-	 */
-	static readonly resolve = Effect.fn("effected.markdown.MarkdownlintConfigFile.resolve")(function* (
-		filePath: string,
-		options: { readonly root: string },
-	) {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const root = path.resolve(options.root);
-		const file = path.resolve(filePath);
-		const relative = path.relative(root, file);
-		if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-			return yield* fail("unreadable", file, { detail: `outside the root "${root}"` });
-		}
-		const exists = (candidate: string) => fs.exists(candidate).pipe(unreadable(candidate));
-		const skipped: Array<string> = [];
-		let directory = path.dirname(file);
-		while (true) {
-			for (const name of SUPPORTED_NAMES) {
-				const candidate = path.join(directory, name);
-				if (yield* exists(candidate)) {
-					const resolved = yield* readChain(candidate, []);
-					return { config: resolved.config, files: resolved.files, skipped } satisfies ResolvedLintConfig;
-				}
+/**
+ * Resolve the configuration for the markdown file at `filePath`: walk from
+ * its directory up to `options.root`, inclusive, and read the first
+ * directory's supported config file. A directory holding only unsupported
+ * files is recorded in `skipped` and passed over. With no config found,
+ * `config` is `{}`. A `filePath` outside the root fails `unreadable`.
+ *
+ * @public
+ */
+export const load = Effect.fn("effected.markdown.MarkdownlintConfigFile.load")(function* (
+	filePath: string,
+	options: { readonly root: string },
+) {
+	const fs = yield* FileSystem.FileSystem;
+	const path = yield* Path.Path;
+	const root = path.resolve(options.root);
+	const file = path.resolve(filePath);
+	const relative = path.relative(root, file);
+	if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+		return yield* fail("unreadable", file, { detail: `outside the root "${root}"` });
+	}
+	const exists = (candidate: string) => fs.exists(candidate).pipe(unreadable(candidate));
+	const skipped: Array<string> = [];
+	let directory = path.dirname(file);
+	while (true) {
+		for (const name of SUPPORTED_NAMES) {
+			const candidate = path.join(directory, name);
+			if (yield* exists(candidate)) {
+				const resolved = yield* readChain(candidate, []);
+				return { config: resolved.config, files: resolved.files, skipped } satisfies Resolved;
 			}
-			for (const name of UNSUPPORTED_NAMES) {
-				const candidate = path.join(directory, name);
-				if (yield* exists(candidate)) skipped.push(candidate);
-			}
-			if (directory === root) break;
-			// A filesystem root is its own parent: stop there too, for a root spelled otherwise than the walk meets it
-			// (a Windows drive letter or case that `relative` treats as the same directory).
-			const parent = path.dirname(directory);
-			if (parent === directory) break;
-			directory = parent;
 		}
-		return { config: {}, files: [], skipped } satisfies ResolvedLintConfig;
-	}, SpanSeal.seal);
-}
+		for (const name of UNSUPPORTED_NAMES) {
+			const candidate = path.join(directory, name);
+			if (yield* exists(candidate)) skipped.push(candidate);
+		}
+		if (directory === root) break;
+		// A filesystem root is its own parent: stop there too, for a root spelled otherwise than the walk meets it
+		// (a Windows drive letter or case that `relative` treats as the same directory).
+		const parent = path.dirname(directory);
+		if (parent === directory) break;
+		directory = parent;
+	}
+	return { config: {}, files: [], skipped } satisfies Resolved;
+}, SpanSeal.seal);

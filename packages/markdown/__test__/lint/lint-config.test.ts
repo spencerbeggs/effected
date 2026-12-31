@@ -2,17 +2,16 @@
 // share tag t1; B also carries t2, so tag and name keys can be told apart.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { LintConfigRecord } from "../../src/LintConfig.js";
-import { LintConfig } from "../../src/LintConfig.js";
-import { LintRule } from "../../src/LintRule.js";
+import * as LintConfig from "../../src/LintConfig.js";
+import * as LintRule from "../../src/LintRule.js";
 
-const A = LintRule.make({ names: ["AAA001", "alpha"], description: "a", tags: ["t1"], check: () => {} });
-const B = LintRule.make({ names: ["BBB002"], description: "b", tags: ["t1", "t2"], check: () => {} });
+const A = LintRule.LintRule.make({ names: ["AAA001", "alpha"], description: "a", tags: ["t1"], check: () => {} });
+const B = LintRule.LintRule.make({ names: ["BBB002"], description: "b", tags: ["t1", "t2"], check: () => {} });
 const rules = [A, B];
 
-const resolve = (config: LintConfigRecord) => {
-	const result = LintConfig.effective(config, rules);
-	const view = (rule: LintRule) => ({
+const resolve = (config: LintConfig.LintConfig) => {
+	const result = LintConfig.resolve(config, rules);
+	const view = (rule: LintRule.LintRule) => ({
 		enabled: result.enabled.get(LintConfig.key(rule)),
 		severity: result.severity.get(LintConfig.key(rule)),
 		settings: result.settings.get(LintConfig.key(rule)),
@@ -23,7 +22,7 @@ const resolve = (config: LintConfigRecord) => {
 const on = { enabled: true, severity: "error" as const, settings: {} };
 const off = { enabled: false, severity: "error" as const, settings: {} };
 
-describe("LintConfig.effective", () => {
+describe("LintConfig.resolve", () => {
 	it("enables every rule as an error with no settings by default", () => {
 		assert.deepStrictEqual(resolve({}), { a: on, b: on });
 	});
@@ -84,11 +83,11 @@ describe("LintConfig.effective", () => {
 	});
 
 	it("freezes every settings object so one rule cannot leak into another", () => {
-		const result = LintConfig.effective({ t1: { x: 1 } }, rules);
+		const result = LintConfig.resolve({ t1: { x: 1 } }, rules);
 		for (const rule of rules) {
 			assert.isTrue(Object.isFrozen(result.settings.get(LintConfig.key(rule))));
 		}
-		assert.isTrue(Object.isFrozen(LintConfig.effective({}, rules).settings.get("AAA001")));
+		assert.isTrue(Object.isFrozen(LintConfig.resolve({}, rules).settings.get("AAA001")));
 	});
 });
 

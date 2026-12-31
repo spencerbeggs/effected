@@ -4,10 +4,10 @@
 // item starting at its marker, and the lists the kit reads inside a math
 // block are dropped, as micromark reads those lines as math.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { listItemPrefix } from "../lint/containers.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 
 /**
  * MD005 `list-indent`: the items of one list start at the same column.

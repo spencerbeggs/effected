@@ -9,7 +9,7 @@
 
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import type { LintContext } from "../../LintContext.js";
+import type * as LintContext from "../../LintContext.js";
 import * as Markdown from "../../Markdown.js";
 import * as MarkdownDocument from "../../MarkdownDocument.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
@@ -50,7 +50,7 @@ export const mathCheck = (
 };
 
 /** Whether `offset` lies in an inline math span. Built once per reading. @internal */
-export const inMathText: (context: LintContext) => (offset: number) => boolean = perReading((context) =>
+export const inMathText: (context: LintContext.LintContext) => (offset: number) => boolean = perReading((context) =>
 	mathCheck(context.document, context.source),
 );
 
@@ -61,20 +61,22 @@ export const inMathText: (context: LintContext) => (offset: number) => boolean =
  * no inline math span. Built once per reading.
  * @internal
  */
-export const outsideMath: (context: LintContext) => (node: MarkdownNode.MarkdownNode) => boolean = perReading(
-	(context) => {
+export const outsideMath: (context: LintContext.LintContext) => (node: MarkdownNode.MarkdownNode) => boolean =
+	perReading((context) => {
 		const flow = mathFlowLines(context);
 		const inMath = inMathText(context);
 		return (node) => !flow.has(node.position.start.line) && !inMath(node.position.start.offset);
-	},
-);
+	});
 
 /**
  * Every inline node of `type`, in document order, less any micromark reads
  * as math (see {@link outsideMath}).
  * @internal
  */
-export const inlineNodes = (context: LintContext, type: string): ReadonlyArray<MarkdownNode.MarkdownNode> => {
+export const inlineNodes = (
+	context: LintContext.LintContext,
+	type: string,
+): ReadonlyArray<MarkdownNode.MarkdownNode> => {
 	const keep = outsideMath(context);
 	return (context.document.findAll((node) => node.type === type) as ReadonlyArray<MarkdownNode.MarkdownNode>).filter(
 		keep,
@@ -145,12 +147,14 @@ const bareRunsIn = (
  * reading.
  * @internal
  */
-export const bareMarkers: (context: LintContext) => ReadonlyArray<ReadonlyArray<BareMarker>> = perReading((context) => {
-	const flow = mathFlowLines(context);
-	return bareRunsIn(context.document, context.source, inMathText(context), (block) =>
-		flow.has(block.position.start.line),
-	);
-});
+export const bareMarkers: (context: LintContext.LintContext) => ReadonlyArray<ReadonlyArray<BareMarker>> = perReading(
+	(context) => {
+		const flow = mathFlowLines(context);
+		return bareRunsIn(context.document, context.source, inMathText(context), (block) =>
+			flow.has(block.position.start.line),
+		);
+	},
+);
 
 /** A `data` token's text: `[start, end)` of a view's source, on one line. @internal */
 export interface DataSegment {
@@ -180,7 +184,7 @@ const bareMap = (runs: ReadonlyArray<ReadonlyArray<BareMarker>>): ReadonlyMap<nu
 };
 
 /** The reading's own {@link TokenView}. Built once per reading. @internal */
-export const documentDataView: (context: LintContext) => TokenView = perReading((context) => ({
+export const documentDataView: (context: LintContext.LintContext) => TokenView = perReading((context) => ({
 	source: context.source,
 	inMath: inMathText(context),
 	bare: bareMap(bareMarkers(context)),
@@ -434,7 +438,7 @@ export const codeSpanPartsIn = (
 
 /** A code span of the reading as micromark tokenizes it (see {@link codeSpanPartsIn}). @internal */
 export const codeSpanParts = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	code: MarkdownNode.MarkdownNode,
 ): ReturnType<typeof codeSpanPartsIn> => codeSpanPartsIn(documentDataView(context), code);
 
@@ -514,14 +518,14 @@ const isImage = (node: MarkdownNode.MarkdownNode): node is MarkdownNode.Image | 
 	node.type === "image" || node.type === "imageReference";
 
 // The source offsets of the reading's `$` characters, ascending. Built once per reading.
-const dollarOffsets: (context: LintContext) => ReadonlyArray<number> = perReading((context) => {
+const dollarOffsets: (context: LintContext.LintContext) => ReadonlyArray<number> = perReading((context) => {
 	const found: Array<number> = [];
 	for (let at = context.source.indexOf("$"); at !== -1; at = context.source.indexOf("$", at + 1)) found.push(at);
 	return found;
 });
 
 // Whether the reading's source holds a `$` in `[from, to)`: a binary search.
-const holdsDollar = (context: LintContext, from: number, to: number): boolean => {
+const holdsDollar = (context: LintContext.LintContext, from: number, to: number): boolean => {
 	const offsets = dollarOffsets(context);
 	let low = 0;
 	let high = offsets.length;
@@ -543,7 +547,7 @@ const holdsDollar = (context: LintContext, from: number, to: number): boolean =>
  * @internal
  */
 export const imageLabelEnd = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	image: MarkdownNode.Image | MarkdownNode.ImageReference,
 ): number => {
 	const { source } = context;
@@ -556,19 +560,25 @@ export const imageLabelEnd = (
 	return source.charAt(close) === "]" ? close : labelEnd(source, open, end);
 };
 
-const nestedCache: (context: LintContext) => Map<MarkdownNode.MarkdownNode, ReadonlyMap<number, NestedImage>> =
-	perReading(() => new Map());
+const nestedCache: (
+	context: LintContext.LintContext,
+) => Map<MarkdownNode.MarkdownNode, ReadonlyMap<number, NestedImage>> = perReading(() => new Map());
 
-const linkCache: (context: LintContext) => Map<MarkdownNode.MarkdownNode, boolean> = perReading(() => new Map());
+const linkCache: (context: LintContext.LintContext) => Map<MarkdownNode.MarkdownNode, boolean> = perReading(
+	() => new Map(),
+);
 
 // A link formed from brackets: an autolink (`<…>` or a bare URL) is none.
-const isBracketLink = (context: LintContext, node: MarkdownNode.MarkdownNode): boolean =>
+const isBracketLink = (context: LintContext.LintContext, node: MarkdownNode.MarkdownNode): boolean =>
 	node.type === "linkReference" || (node.type === "link" && context.source.charAt(node.position.start.offset) === "[");
 
 // Whether a link forms in `image`'s label, at any depth of images nested in it: micromark's label end makes every
 // link start before a formed link inactive, so the link counts in each label holding it. Each image is walked once
 // per reading: its nested images are settled first (a worklist, not recursion: images nest as deep as the input).
-const holdsLink = (context: LintContext, image: MarkdownNode.Image | MarkdownNode.ImageReference): boolean => {
+const holdsLink = (
+	context: LintContext.LintContext,
+	image: MarkdownNode.Image | MarkdownNode.ImageReference,
+): boolean => {
 	const cache = linkCache(context);
 	const settled = cache.get(image);
 	if (settled !== undefined) return settled;
@@ -617,7 +627,7 @@ const holdsLink = (context: LintContext, image: MarkdownNode.Image | MarkdownNod
  * @internal
  */
 export const nestedImages = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	image: MarkdownNode.MarkdownNode | undefined,
 ): ReadonlyMap<number, NestedImage> => {
 	if (image === undefined || !isImage(image)) return noNested;
@@ -658,7 +668,7 @@ export const nestedImages = (
  * @internal
  */
 export const labelSource = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	open: number,
 	close: number,
 	nested: ReadonlyMap<number, NestedImage>,
@@ -705,7 +715,7 @@ interface PendingLabel {
 // The inline content of `pending`'s image label, pushed in source offsets: its emphasis and strong, its `data` tokens
 // and its code spans' data runs. An image nested in it is handed to `nest`, to be read the same way.
 const readLabel = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	pending: PendingLabel,
 	inMath: (offset: number) => boolean,
 	push: (span: InlineSpan) => void,
@@ -792,28 +802,30 @@ const readLabel = (
  * reading.
  * @internal
  */
-export const imageLabelNodes: (context: LintContext) => ReadonlyArray<InlineSpan> = perReading((context) => {
-	const keep = outsideMath(context);
-	const inMath = inMathText(context);
-	const found: Array<InlineSpan> = [];
-	const images = context.document.findAll(
-		(node) => node.type === "image" || node.type === "imageReference",
-	) as ReadonlyArray<MarkdownNode.MarkdownNode>;
-	if (images.length === 0) return found;
-	const add = (span: InlineSpan) => found.push(span);
-	for (const image of images) {
-		if (!keep(image)) continue;
-		const open = image.position.start.offset + 1;
-		const close = imageLabelEnd(context, image as MarkdownNode.Image | MarkdownNode.ImageReference);
-		// A worklist, not recursion: images nest as deep as the input, past the call stack.
-		const pending: Array<PendingLabel> = [{ open, close, node: image }];
-		const nest = (label: PendingLabel) => pending.push(label);
-		for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-			readLabel(context, next, inMath, add, nest);
+export const imageLabelNodes: (context: LintContext.LintContext) => ReadonlyArray<InlineSpan> = perReading(
+	(context) => {
+		const keep = outsideMath(context);
+		const inMath = inMathText(context);
+		const found: Array<InlineSpan> = [];
+		const images = context.document.findAll(
+			(node) => node.type === "image" || node.type === "imageReference",
+		) as ReadonlyArray<MarkdownNode.MarkdownNode>;
+		if (images.length === 0) return found;
+		const add = (span: InlineSpan) => found.push(span);
+		for (const image of images) {
+			if (!keep(image)) continue;
+			const open = image.position.start.offset + 1;
+			const close = imageLabelEnd(context, image as MarkdownNode.Image | MarkdownNode.ImageReference);
+			// A worklist, not recursion: images nest as deep as the input, past the call stack.
+			const pending: Array<PendingLabel> = [{ open, close, node: image }];
+			const nest = (label: PendingLabel) => pending.push(label);
+			for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+				readLabel(context, next, inMath, add, nest);
+			}
 		}
-	}
-	return found.sort((a, b) => a.start - b.start);
-});
+		return found.sort((a, b) => a.start - b.start);
+	},
+);
 
 /**
  * An HTML block's re-read content as a {@link TokenView}: the re-read
@@ -825,7 +837,7 @@ export const imageLabelNodes: (context: LintContext) => ReadonlyArray<InlineSpan
  * @internal
  */
 export const rereadDataView = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	block: MarkdownNode.MarkdownNode,
 ):
 	| {
@@ -862,8 +874,9 @@ export const rereadDataView = (
 	return built;
 };
 
-const rereadViews: (context: LintContext) => Map<MarkdownNode.MarkdownNode, ReturnType<typeof rereadDataView>> =
-	perReading(() => new Map());
+const rereadViews: (
+	context: LintContext.LintContext,
+) => Map<MarkdownNode.MarkdownNode, ReturnType<typeof rereadDataView>> = perReading(() => new Map());
 
 /** Which tokens beside `data` a text scan reads: code (`codeFlowValue`, `codeTextData`) and HTML. @internal */
 export interface TextScan {
@@ -912,7 +925,7 @@ const blockSegments = (
  * block math is no token text.
  * @internal
  */
-export const textTokens = (context: LintContext, scan: TextScan): ReadonlyArray<DataSegment> => {
+export const textTokens = (context: LintContext.LintContext, scan: TextScan): ReadonlyArray<DataSegment> => {
 	const { source } = context;
 	const segments: Array<DataSegment> = [];
 	const push = (segment: DataSegment) => segments.push(segment);

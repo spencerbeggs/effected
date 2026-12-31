@@ -3,9 +3,9 @@
 // configured list with its `*`, `+`, `?`, `%` and `^` entries, step for step
 // as markdownlint walks it.
 
-import type { LintReport } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import { headingNodes, headingText } from "../lint/headings.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSetting, rawSetting } from "../lint/settings.js";
 
 const headingsItemsRe = /^(?:[*+?]|\^+|[#%]{1,6}\s+\S.*)$/u;
@@ -80,7 +80,7 @@ export const MD043: LintRule = LintRule.make({
 		let i = 0;
 		let remainingLoopsAllowed = maximumLoopsAllowed;
 		let allowAnyMatchFallback = false;
-		let finding: LintReport | undefined;
+		let finding: LintContext.Report | undefined;
 		let hasError = false;
 		const getExpected = (skipLoopHeadings: boolean): string => {
 			let expected: string;

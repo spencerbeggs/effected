@@ -3,9 +3,9 @@
 // sequence; the kit's fenced code nodes carry its character, less the fences
 // the kit reads inside a math block, which micromark reads as math.
 
-import { LintRule } from "../../LintRule.js";
 import { codeNodes } from "../lint/code-blocks.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 import { stringSetting } from "../lint/settings.js";
 
 /**

@@ -3,11 +3,11 @@
 // (c) 2026 Savvy Web Systems) as ONE definition over kit trees. An example
 // rule for the golden corpus, not public API.
 
-import { LintRule } from "../../../src/LintRule.js";
+import * as LintRule from "../../../src/LintRule.js";
 import * as MarkdownVisitor from "../../../src/MarkdownVisitor.js";
 import { RULE_DOCS } from "./docs.js";
 
-export const HeadingHierarchy = LintRule.make({
+export const HeadingHierarchy = LintRule.LintRule.make({
 	names: ["changeset-heading-hierarchy", "CSH001"],
 	description: "Heading hierarchy must start at h2 with no h1 or depth skips",
 	tags: ["changeset"],

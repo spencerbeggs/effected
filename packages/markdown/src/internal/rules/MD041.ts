@@ -4,11 +4,11 @@
 // tag, read from its source text, as markdownlint's re-parse of the block
 // finds it.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { contentBlocks, frontMatterHasTitle } from "../lint/headings.js";
 import { isHtmlFlowComment } from "../lint/html-text.js";
 import { errorContext } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSetting, numberSetting } from "../lint/settings.js";
 
 const headingTagName = /^h[1-6]$/;

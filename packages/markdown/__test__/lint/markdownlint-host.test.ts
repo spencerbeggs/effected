@@ -17,11 +17,11 @@ import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
 import { MD025 } from "../../src/internal/rules/MD025.js";
 import { MD041 } from "../../src/internal/rules/MD041.js";
-import type { LintDiagnostic } from "../../src/LintDiagnostic.js";
-import { LintRule } from "../../src/LintRule.js";
+import type * as LintDiagnostic from "../../src/LintDiagnostic.js";
+import * as LintRule from "../../src/LintRule.js";
 import * as MarkdownEdit from "../../src/MarkdownEdit.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
-import { MarkdownlintAdapter } from "../../src/MarkdownlintAdapter.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
+import * as MarkdownlintAdapter from "../../src/MarkdownlintAdapter.js";
 import type { MarkdownlintResult } from "./helpers/markdownlint-oracle.js";
 import { markdownlintLint, oracleApplyFixes, oracleVersion } from "./helpers/markdownlint-oracle.js";
 import { changesetRules } from "./rules/index.js";
@@ -39,14 +39,14 @@ const golden: { readonly cases: ReadonlyArray<GoldenCase> } = JSON.parse(
 
 const lintWith = async (
 	text: string,
-	rules: ReadonlyArray<LintRule>,
+	rules: ReadonlyArray<LintRule.LintRule>,
 	enabled: Readonly<Record<string, unknown>> = {},
 ): Promise<ReadonlyArray<MarkdownlintResult>> => {
 	const config: Record<string, unknown> = { default: false, ...enabled };
 	for (const rule of rules) if (!(rule.name in config)) config[rule.name] = true;
 	const results = markdownlintLint({
 		strings: { input: text },
-		customRules: MarkdownlintAdapter.rules(rules),
+		customRules: MarkdownlintAdapter.fromRules(rules),
 		config,
 	});
 	return results.input ?? [];
@@ -59,7 +59,7 @@ const fromMarkdownlint = ({ lineNumber, errorDetail, errorContext, errorRange }:
 	errorRange: errorRange === null ? null : [...errorRange],
 });
 
-const asResult = (finding: LintDiagnostic) => ({
+const asResult = (finding: LintDiagnostic.LintDiagnostic) => ({
 	lineNumber: finding.lineNumber,
 	errorDetail: Option.getOrNull(finding.detail),
 	errorContext: Option.getOrNull(finding.context),
@@ -68,7 +68,7 @@ const asResult = (finding: LintDiagnostic) => ({
 
 // A rule whose findings carry every optional field: the heading's text as
 // context, its span as the range, and a fix replacing the `#` run with `##`.
-const promoteH1 = LintRule.make({
+const promoteH1 = LintRule.LintRule.make({
 	names: ["promote-h1", "X001"],
 	description: "Level-1 headings become level-2",
 	tags: ["test"],
@@ -92,7 +92,7 @@ const promoteH1 = LintRule.make({
 
 // Reports on the frontmatter node itself, with a whole-line delete of its
 // first value line.
-const frontmatterRule = LintRule.make({
+const frontmatterRule = LintRule.LintRule.make({
 	names: ["frontmatter-note"],
 	description: "Notes the frontmatter block",
 	tags: ["test"],
@@ -190,7 +190,7 @@ describe("MarkdownlintAdapter under markdownlint", () => {
 	it("parses each file once, however many adapted rules run over it", async () => {
 		const documents = new Set<unknown>();
 		const seeing = (name: string) =>
-			LintRule.make({
+			LintRule.LintRule.make({
 				names: [name],
 				description: "Records the document it saw",
 				tags: ["test"],
@@ -220,7 +220,7 @@ describe("MarkdownlintAdapter under markdownlint", () => {
 
 	it("forwards a named span on another line than the finding without markdownlint rejecting the range", async () => {
 		const text = "# H\n\nA much longer paragraph line here\n";
-		const crossRange = LintRule.make({
+		const crossRange = LintRule.LintRule.make({
 			names: ["cross-range"],
 			description: "Reports at the heading, underlining the paragraph",
 			tags: ["test"],
@@ -269,7 +269,7 @@ describe("MarkdownlintAdapter under markdownlint", () => {
 	});
 
 	it("keeps BOM edits exact for an insertion at offset 0, a BOM-only file, CRLF and a non-leading U+FEFF", async () => {
-		const insertAtStart = LintRule.make({
+		const insertAtStart = LintRule.LintRule.make({
 			names: ["insert-at-start"],
 			description: "Inserts at the start of the text",
 			tags: ["test"],
@@ -309,7 +309,7 @@ describe("MarkdownlintAdapter under markdownlint", () => {
 	it("accepts every adapted rule's metadata through markdownlint's own custom-rule validation", async () => {
 		const results = markdownlintLint({
 			strings: { input: "# x\n" },
-			customRules: MarkdownlintAdapter.rules([...changesetRules, promoteH1, frontmatterRule]),
+			customRules: MarkdownlintAdapter.fromRules([...changesetRules, promoteH1, frontmatterRule]),
 			config: { default: true },
 		});
 		assert.isDefined(results.input);
@@ -319,8 +319,8 @@ describe("MarkdownlintAdapter under markdownlint", () => {
 	// text, so a comment that is not one to markdownlint (its body ends in `-`) reads as a comment to an adapted
 	// rule. The ported rules are adapted under other names, as a custom rule may not reuse a built-in's.
 	it("reads a comment whose body ends in a dash as a comment, where markdownlint's MD025 and MD041 do not", async () => {
-		const adapted = (rule: LintRule, name: string) =>
-			LintRule.make({ names: [name], description: rule.description, tags: ["test"], check: rule.check });
+		const adapted = (rule: LintRule.LintRule, name: string) =>
+			LintRule.LintRule.make({ names: [name], description: rule.description, tags: ["test"], check: rule.check });
 		const rules = [adapted(MD025, "X025"), adapted(MD041, "X041")];
 		const found = async (text: string) =>
 			(await lintWith(text, rules, { MD025: true, MD041: true })).map(

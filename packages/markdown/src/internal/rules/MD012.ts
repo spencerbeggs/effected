@@ -2,14 +2,14 @@
 // kit tree. markdownlint counts no blank line inside a code block's token
 // span, fences included; this module takes those spans from kit code nodes.
 
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import { codeBlockLines } from "../lint/code-blocks.js";
 import { firstContentLine } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 import { numberSetting } from "../lint/settings.js";
 
 // The offset the text of the line before `lineNumber` ends at, before its terminator.
-const previousEnd = (context: LintContext, lineNumber: number): number =>
+const previousEnd = (context: LintContext.LintContext, lineNumber: number): number =>
 	context.mapping.lineStart(lineNumber - 1) + (context.lines[lineNumber - 2] as string).length;
 
 /**

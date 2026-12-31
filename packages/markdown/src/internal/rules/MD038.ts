@@ -3,10 +3,10 @@
 // `codeTextPadding` children; the kit's code spans carry only their value, so
 // the tokens are read back from the span's source (see `codeSpanParts`).
 
-import { LintRule } from "../../LintRule.js";
 import type { CodeSpanToken as Token } from "../lint/inline.js";
 import { codeSpanParts, inlineNodes } from "../lint/inline.js";
 import { errorContext } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 
 /**
  * MD038 `no-space-in-code`: no extra space inside a code span's backticks.

@@ -35,8 +35,8 @@ const keys = (module: object): ReadonlyArray<string> => Object.keys(module).sort
 const CLASSES = {
 	"FrontmatterSource.Block": FrontmatterSource.Block,
 	"FrontmatterSource.Split": FrontmatterSource.Split,
+	"LintDiagnostic.FixInfo": LintDiagnostic.FixInfo,
 	"LintDiagnostic.LintDiagnostic": LintDiagnostic.LintDiagnostic,
-	"LintDiagnostic.LintFixInfo": LintDiagnostic.LintFixInfo,
 	"LintRule.LintRule": LintRule.LintRule,
 	"Markdown.ParseOptions": Markdown.ParseOptions,
 	"MarkdownDiagnostic.MarkdownDiagnostic": MarkdownDiagnostic.MarkdownDiagnostic,
@@ -104,24 +104,16 @@ const ERRORS = {
 	"SchemaResolver.SchemaVersionUnresolvableError": SchemaResolver.SchemaVersionUnresolvableError,
 };
 
-/** The classes that are no schema: each is read off a parsed document. */
+/** The classes that are no schema: each is read off a parsed document or a source text. */
 const READINGS = {
 	"MarkdownDocument.Section": MarkdownDocument.Section,
 	"MarkdownOutline.MarkdownOutline": MarkdownOutline.MarkdownOutline,
 	"MarkdownProse.MarkdownProse": MarkdownProse.MarkdownProse,
 	"MarkdownProse.Paragraph": MarkdownProse.Paragraph,
-};
-
-/** The lint classes that hold their module's functions as statics: none is a schema, and none is constructed by a caller. */
-const LINT_HOLDERS = {
-	"InlineDirectives.InlineDirectives": InlineDirectives.InlineDirectives,
-	"LintConfig.LintConfig": LintConfig.LintConfig,
-	"MarkdownLint.MarkdownLint": MarkdownLint.MarkdownLint,
-	"MarkdownlintAdapter.MarkdownlintAdapter": MarkdownlintAdapter.MarkdownlintAdapter,
 	"PositionMapping.PositionMapping": PositionMapping.PositionMapping,
 };
 
-/** The statics each lint class declares of its own, sorted. */
+/** The statics a class declares of its own. */
 const own = (cls: object): ReadonlyArray<string> =>
 	Object.getOwnPropertyNames(cls).filter((name) => !["length", "name", "prototype"].includes(name));
 
@@ -289,39 +281,40 @@ describe("the module surfaces", () => {
 			"fromRegistry",
 		]);
 	});
-	it("each lint module exports what it declares, and LintContext declares types alone", () => {
-		assert.deepStrictEqual(keys(InlineDirectives), ["InlineDirectives"]);
-		assert.deepStrictEqual(keys(LintConfig), ["LintConfig"]);
+	it("InlineDirectives exports resolve", () => {
+		assert.deepStrictEqual(keys(InlineDirectives), ["resolve"]);
+	});
+	it("LintConfig exports how a configuration resolves and merges, and a rule's key", () => {
+		assert.deepStrictEqual(keys(LintConfig), ["key", "merge", "resolve"]);
+	});
+	it("LintContext exports types alone", () => {
 		assert.deepStrictEqual(keys(LintContext), []);
-		assert.deepStrictEqual(keys(LintDiagnostic), ["LintDiagnostic", "LintFixInfo"]);
+	});
+	it("LintDiagnostic exports the finding and its fix", () => {
+		assert.deepStrictEqual(keys(LintDiagnostic), ["FixInfo", "LintDiagnostic"]);
+	});
+	it("LintRule exports the rule", () => {
 		assert.deepStrictEqual(keys(LintRule), ["LintRule"]);
-		assert.deepStrictEqual(keys(MarkdownLint), ["MarkdownLint"]);
-		assert.deepStrictEqual(keys(MarkdownlintAdapter), ["MarkdownlintAdapter"]);
-		assert.deepStrictEqual(keys(PositionMapping), ["PositionMapping"]);
 	});
 	it("LintRules exports each rule by name, the array of them and the rules not ported", () => {
-		assert.deepStrictEqual(keys(LintRules), [...LintRules.rules.map((rule) => rule.name), "rules", "uncovered"].sort());
-		assert.lengthOf(LintRules.rules, 53);
+		assert.deepStrictEqual(keys(LintRules), [...LintRules.all.map((rule) => rule.name), "all", "uncovered"].sort());
+		assert.lengthOf(LintRules.all, 53);
 	});
-	it("MarkdownlintConfigFile exports the reader and its error, and the index does not list it", () => {
-		assert.deepStrictEqual(keys(MarkdownlintConfigFile), ["MarkdownlintConfigError", "MarkdownlintConfigFile"]);
+	it("MarkdownLint exports the linter and the two ways to apply its fixes", () => {
+		assert.deepStrictEqual(keys(MarkdownLint), ["applyFixes", "fixReport", "lint", "lintDocument", "lintEffect"]);
+	});
+	it("MarkdownlintAdapter exports how one rule and several are adapted", () => {
+		assert.deepStrictEqual(keys(MarkdownlintAdapter), ["fromRule", "fromRules"]);
+	});
+	it("PositionMapping exports the mapping, how to build one and the edit it takes", () => {
+		assert.deepStrictEqual(keys(PositionMapping), ["PositionMapping", "fromDocument", "fromSource", "makeEdit"]);
+	});
+	it("MarkdownlintConfigFile exports the readers and their error, and the index does not list it", () => {
+		assert.deepStrictEqual(keys(MarkdownlintConfigFile), ["MarkdownlintConfigError", "load", "read"]);
 		assert.notProperty(Index, "MarkdownlintConfigFile");
 		const { MarkdownlintConfigError } = MarkdownlintConfigFile;
 		assert.strictEqual(MarkdownlintConfigError.identifier, "MarkdownlintConfigError");
 		assert.strictEqual(MarkdownlintConfigError.fields._tag.schema.literal, "MarkdownlintConfigError");
-	});
-	it("the lint classes hold the functions they are called through", () => {
-		assert.deepStrictEqual(
-			Object.fromEntries(Object.entries(LINT_HOLDERS).map(([name, cls]) => [name, [...own(cls)].sort()])),
-			{
-				"InlineDirectives.InlineDirectives": ["resolve"],
-				"LintConfig.LintConfig": ["effective", "key", "merge"],
-				"MarkdownLint.MarkdownLint": ["applyFixes", "fixReport", "lint", "lintDocument", "lintEffect"],
-				"MarkdownlintAdapter.MarkdownlintAdapter": ["rule", "rules"],
-				"PositionMapping.PositionMapping": ["edit", "fromDocument", "of"],
-			},
-		);
-		assert.deepStrictEqual([...own(MarkdownlintConfigFile.MarkdownlintConfigFile)].sort(), ["read", "resolve"]);
 	});
 	it("each codec module exports its codec alone, and the index lists none of the three", () => {
 		assert.deepStrictEqual(keys(JsonFrontmatter), ["JsonFrontmatter"]);
@@ -359,7 +352,7 @@ describe("the module surfaces", () => {
 	});
 	it("a class is the same one whichever way it is reached", () => {
 		const index: Readonly<Record<string, Readonly<Record<string, unknown>>>> = { ...Index };
-		for (const [name, cls] of Object.entries({ ...CLASSES, ...ERRORS, ...READINGS, ...LINT_HOLDERS })) {
+		for (const [name, cls] of Object.entries({ ...CLASSES, ...ERRORS, ...READINGS })) {
 			const [module = "", member = ""] = name.split(".");
 			assert.strictEqual(index[module]?.[member], cls, name);
 		}
@@ -372,18 +365,15 @@ describe("the module surfaces", () => {
 					: [],
 			),
 		);
-		assert.deepStrictEqual(
-			exported.sort(),
-			Object.keys({ ...CLASSES, ...ERRORS, ...READINGS, ...LINT_HOLDERS }).sort(),
-		);
+		assert.deepStrictEqual(exported.sort(), Object.keys({ ...CLASSES, ...ERRORS, ...READINGS }).sort());
 	});
 	it("each class keeps the identifier it decodes and reports under", () => {
 		// The identifiers are frozen: decode messages and generated schemas carry them.
 		assert.deepStrictEqual(identifiers(CLASSES), {
 			"FrontmatterSource.Block": "FrontmatterSourceBlock",
 			"FrontmatterSource.Split": "FrontmatterSourceSplit",
+			"LintDiagnostic.FixInfo": "LintFixInfo",
 			"LintDiagnostic.LintDiagnostic": "LintDiagnostic",
-			"LintDiagnostic.LintFixInfo": "LintFixInfo",
 			"LintRule.LintRule": "LintRule",
 			"Markdown.ParseOptions": "MarkdownParseOptions",
 			"MarkdownDiagnostic.MarkdownDiagnostic": "MarkdownDiagnostic",
@@ -462,8 +452,13 @@ describe("the module surfaces", () => {
 		assert.strictEqual(SchemaResolver.DeclarationByUrl.make({ url: "https://example.com/post.json" })._tag, "ByUrl");
 		assert.strictEqual(SchemaResolver.DeclarationInline.make({ document: {} })._tag, "Inline");
 	});
-	it("no class but a lint holder carries a static of its own: each one is an export of the module", () => {
-		for (const [name, cls] of Object.entries({ ...CLASSES, ...ERRORS, ...READINGS }))
+	it("no class carries a static of its own: each one is an export of the module", () => {
+		for (const [name, cls] of Object.entries({
+			...CLASSES,
+			...ERRORS,
+			...READINGS,
+			"MarkdownlintConfigFile.MarkdownlintConfigError": MarkdownlintConfigFile.MarkdownlintConfigError,
+		}))
 			assert.deepStrictEqual(own(cls), [], name);
 		// The control: a class that declares one shows it.
 		assert.deepStrictEqual(
@@ -484,6 +479,8 @@ describe("the module surfaces", () => {
 			new MarkdownProse.Paragraph({} as never),
 			// @ts-expect-error the constructor is private
 			new MarkdownOutline.MarkdownOutline({} as never),
+			// @ts-expect-error the constructor is private
+			new PositionMapping.PositionMapping({} as never),
 		];
 		assert.isFunction(closed);
 	});

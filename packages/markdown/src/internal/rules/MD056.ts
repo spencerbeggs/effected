@@ -4,7 +4,7 @@
 // than the table's first row is reported, too few at its last column, too
 // many from the first extra cell to its end.
 
-import { LintRule } from "../../LintRule.js";
+import { LintRule } from "../lint/rule.js";
 import { tables } from "../lint/tables.js";
 
 /**

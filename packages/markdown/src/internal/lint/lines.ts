@@ -3,7 +3,7 @@
 // markdownlint's error-context text.
 
 import * as Option from "effect/Option";
-import type { LintContext } from "../../LintContext.js";
+import type * as LintContext from "../../LintContext.js";
 import { LINE_BREAK } from "./line-endings.js";
 
 /** Add lines `start` to `end`, inclusive, to `set`. @internal */
@@ -18,7 +18,7 @@ export interface LineRange {
 }
 
 /** The 1-based line markdownlint's `params.lines` starts at: the first after its front matter. @internal */
-export const firstContentLine = (context: LintContext): number =>
+export const firstContentLine = (context: LintContext.LintContext): number =>
 	Option.match(context.frontmatter, { onNone: () => 1, onSome: (block) => block.lineCount + 1 });
 
 /**
@@ -27,7 +27,7 @@ export const firstContentLine = (context: LintContext): number =>
  * them.
  * @internal
  */
-export const contentLine = (context: LintContext, lineNumber: number): string | undefined =>
+export const contentLine = (context: LintContext.LintContext, lineNumber: number): string | undefined =>
 	lineNumber >= firstContentLine(context) && lineNumber <= context.lines.length
 		? context.lines[lineNumber - 1]
 		: undefined;

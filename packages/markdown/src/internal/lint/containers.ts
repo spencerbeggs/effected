@@ -2,7 +2,7 @@
 // each line's text inside the blockquotes, list items and footnote
 // definitions the kit places it in, read from raw lines.
 
-import type { LintContext } from "../../LintContext.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { perReading } from "./memo.js";
 
@@ -20,8 +20,10 @@ export const CONTAINERS: ReadonlySet<string> = new Set(["root", "list", ...CONTA
  * paragraph, heading or table, where the same node type is inline.
  * @internal
  */
-export const flowNodes = (context: LintContext, types: ReadonlySet<string>): Array<MarkdownNode.MarkdownNode> =>
-	flowNodesWithAncestors(context, types).map(({ node }) => node);
+export const flowNodes = (
+	context: LintContext.LintContext,
+	types: ReadonlySet<string>,
+): Array<MarkdownNode.MarkdownNode> => flowNodesWithAncestors(context, types).map(({ node }) => node);
 
 /**
  * The 0-based column a list item's content starts at: its first child's,
@@ -98,14 +100,13 @@ const contentOf = (
  * document order. Computed once per reading and shared: read-only.
  * @internal
  */
-export const containerNodes: (context: LintContext) => ReadonlyArray<MarkdownNode.MarkdownNode> = perReading(
-	(context) => context.document.findAll(isContainer),
-);
+export const containerNodes: (context: LintContext.LintContext) => ReadonlyArray<MarkdownNode.MarkdownNode> =
+	perReading((context) => context.document.findAll(isContainer));
 
 // Every line's containers, outermost first, built in one pass over the containers: each is added to the lines it
 // spans, in document order, then each line's are sorted by start offset as `containersAt` reads them.
-const containersByLine: (context: LintContext) => ReadonlyArray<ReadonlyArray<MarkdownNode.MarkdownNode>> = perReading(
-	(context) => {
+const containersByLine: (context: LintContext.LintContext) => ReadonlyArray<ReadonlyArray<MarkdownNode.MarkdownNode>> =
+	perReading((context) => {
 		const byLine: Array<Array<MarkdownNode.MarkdownNode>> = [];
 		for (const node of containerNodes(context)) {
 			for (let line = node.position.start.line; line <= node.position.end.line; line++) {
@@ -116,8 +117,7 @@ const containersByLine: (context: LintContext) => ReadonlyArray<ReadonlyArray<Ma
 		}
 		for (const nodes of byLine) nodes?.sort((a, b) => a.position.start.offset - b.position.start.offset);
 		return byLine;
-	},
-);
+	});
 
 /**
  * The containers (blockquotes, list items, footnote definitions) the kit
@@ -125,8 +125,10 @@ const containersByLine: (context: LintContext) => ReadonlyArray<ReadonlyArray<Ma
  * and shared: read-only.
  * @internal
  */
-export const containersAt = (context: LintContext, lineNumber: number): ReadonlyArray<MarkdownNode.MarkdownNode> =>
-	containersByLine(context)[lineNumber] ?? [];
+export const containersAt = (
+	context: LintContext.LintContext,
+	lineNumber: number,
+): ReadonlyArray<MarkdownNode.MarkdownNode> => containersByLine(context)[lineNumber] ?? [];
 
 /**
  * markdownlint's `getBlockQuotePrefixText` for one line, from its raw text:
@@ -136,7 +138,7 @@ export const containersAt = (context: LintContext, lineNumber: number): Readonly
  * trimmed.
  * @internal
  */
-export const blockQuotePrefixText = (context: LintContext, lineNumber: number): string =>
+export const blockQuotePrefixText = (context: LintContext.LintContext, lineNumber: number): string =>
 	containerParts(context.lines[lineNumber - 1] ?? "", lineNumber, containersAt(context, lineNumber)).quotes.trimEnd();
 
 /**
@@ -144,7 +146,7 @@ export const blockQuotePrefixText = (context: LintContext, lineNumber: number): 
  * markers and indentation removed; `undefined` for a lazy line.
  * @internal
  */
-export const contentInContainers = (context: LintContext, lineNumber: number): string | undefined =>
+export const contentInContainers = (context: LintContext.LintContext, lineNumber: number): string | undefined =>
 	contentOf(context.lines[lineNumber - 1] ?? "", lineNumber, containersAt(context, lineNumber));
 
 /**
@@ -152,7 +154,7 @@ export const contentInContainers = (context: LintContext, lineNumber: number): s
  * of one of the containers the kit places it in.
  * @internal
  */
-export const isLazyLine = (context: LintContext, lineNumber: number): boolean =>
+export const isLazyLine = (context: LintContext.LintContext, lineNumber: number): boolean =>
 	contentInContainers(context, lineNumber) === undefined;
 
 /**
@@ -161,7 +163,7 @@ export const isLazyLine = (context: LintContext, lineNumber: number): boolean =>
  * @internal
  */
 export const flowNodesWithAncestors = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	types: ReadonlySet<string>,
 ): Array<{
 	readonly node: MarkdownNode.MarkdownNode;
@@ -201,7 +203,7 @@ export interface ListItemPrefix {
  * no whitespace in its prefix.
  * @internal
  */
-export const listItemPrefix = (context: LintContext, item: MarkdownNode.ListItem): ListItemPrefix => {
+export const listItemPrefix = (context: LintContext.LintContext, item: MarkdownNode.ListItem): ListItemPrefix => {
 	const offset = item.position.start.offset;
 	const lineNumber = item.position.start.line;
 	const line = context.lines[lineNumber - 1] ?? "";
@@ -227,7 +229,7 @@ export const listItemPrefix = (context: LintContext, item: MarkdownNode.ListItem
  * @internal
  */
 export const blockQuotePrefixEnd = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	lineNumber: number,
 	chain: ReadonlyArray<MarkdownNode.MarkdownNode>,
 ): number => {
@@ -270,21 +272,22 @@ export const lastContentLine = (node: MarkdownNode.MarkdownNode, lines: Readonly
 };
 
 // Each node's next sibling, read once per reading.
-const nextSiblings: (context: LintContext) => ReadonlyMap<MarkdownNode.MarkdownNode, MarkdownNode.MarkdownNode> =
-	perReading((context) => {
-		const next = new Map<MarkdownNode.MarkdownNode, MarkdownNode.MarkdownNode>();
-		const visit = (node: MarkdownNode.MarkdownNode): void => {
-			if (!("children" in node)) return;
-			const children = node.children as ReadonlyArray<MarkdownNode.MarkdownNode>;
-			children.forEach((child, index) => {
-				const sibling = children[index + 1];
-				if (sibling !== undefined) next.set(child, sibling);
-				visit(child);
-			});
-		};
-		visit(context.document.root as MarkdownNode.MarkdownNode);
-		return next;
-	});
+const nextSiblings: (
+	context: LintContext.LintContext,
+) => ReadonlyMap<MarkdownNode.MarkdownNode, MarkdownNode.MarkdownNode> = perReading((context) => {
+	const next = new Map<MarkdownNode.MarkdownNode, MarkdownNode.MarkdownNode>();
+	const visit = (node: MarkdownNode.MarkdownNode): void => {
+		if (!("children" in node)) return;
+		const children = node.children as ReadonlyArray<MarkdownNode.MarkdownNode>;
+		children.forEach((child, index) => {
+			const sibling = children[index + 1];
+			if (sibling !== undefined) next.set(child, sibling);
+			visit(child);
+		});
+	};
+	visit(context.document.root as MarkdownNode.MarkdownNode);
+	return next;
+});
 
 // The blocks whose start micromark reads only after exiting the list before them: new containers.
 const followingContainers: ReadonlySet<string> = new Set(["list", "blockquote", "footnoteDefinition"]);
@@ -308,7 +311,7 @@ const followingContainers: ReadonlySet<string> = new Set(["list", "blockquote", 
  * @internal
  */
 export const listTokenEndLine = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	list: MarkdownNode.MarkdownNode,
 	ancestors: ReadonlyArray<MarkdownNode.MarkdownNode>,
 ): number => {

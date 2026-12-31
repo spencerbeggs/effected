@@ -6,10 +6,10 @@
 // line (ellipsized) and the range the whole line. A line holding the whole
 // definition (text after its `]:`) is deleted by the fix.
 
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import { errorContext } from "../lint/lines.js";
 import { referenceData } from "../lint/references.js";
+import { LintRule } from "../lint/rule.js";
 import { setSetting } from "../lint/settings.js";
 
 // markdownlint's `linkReferenceDefinitionRe`.
@@ -20,7 +20,7 @@ const singleLineDefinition = (line: string): boolean => line.replace(linkReferen
 
 // markdownlint's whole-line delete of `lineNumber`: through the next line's start, or from the previous line's end
 // on the last line.
-const deleteLine = (context: LintContext, lineNumber: number) => {
+const deleteLine = (context: LintContext.LintContext, lineNumber: number) => {
 	const start = context.mapping.lineStart(lineNumber);
 	const end = start + (context.lines[lineNumber - 1] ?? "").length;
 	if (lineNumber < context.lines.length) {

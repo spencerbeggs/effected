@@ -21,8 +21,7 @@
 //   link.
 
 import * as Result from "effect/Result";
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import * as Markdown from "../../Markdown.js";
 import * as MarkdownDocument from "../../MarkdownDocument.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
@@ -31,6 +30,7 @@ import { htmlTagInfo } from "../lint/html-text.js";
 import { inMathText, outsideMath } from "../lint/inline.js";
 import { errorContext } from "../lint/lines.js";
 import { mathFlowLines } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 
 const options = Markdown.ParseOptions.make({ dialect: "gfm", frontmatter: false });
 
@@ -187,7 +187,7 @@ interface BlockScan {
  * its last character as the one before what follows, which is what an address's start checks.
  */
 const scanBlocks = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	blocks: ReadonlyArray<MarkdownNode.MarkdownNode>,
 	urls: ReadonlyArray<Literal>,
 ): BlockScan => {
@@ -325,7 +325,7 @@ const walked = (
 };
 
 // The literal autolinks markdownlint reports, in document order.
-const bareUrls = (context: LintContext): ReadonlyArray<Literal> => {
+const bareUrls = (context: LintContext.LintContext): ReadonlyArray<Literal> => {
 	const { source } = context;
 	const keep = outsideMath(context);
 	const flow = mathFlowLines(context);

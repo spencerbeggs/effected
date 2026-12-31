@@ -3,11 +3,11 @@
 // directive and reads the per-line state of one rule.
 
 import { assert, describe, it } from "@effect/vitest";
-import { InlineDirectives } from "../../src/InlineDirectives.js";
-import { LintRule } from "../../src/LintRule.js";
+import * as InlineDirectives from "../../src/InlineDirectives.js";
+import * as LintRule from "../../src/LintRule.js";
 
-const A = LintRule.make({ names: ["AAA001", "alpha"], description: "a", tags: ["t1"], check: () => {} });
-const B = LintRule.make({ names: ["BBB002"], description: "b", tags: ["t1", "t2"], check: () => {} });
+const A = LintRule.LintRule.make({ names: ["AAA001", "alpha"], description: "a", tags: ["t1"], check: () => {} });
+const B = LintRule.LintRule.make({ names: ["BBB002"], description: "b", tags: ["t1", "t2"], check: () => {} });
 const rules = [A, B];
 
 const run = (lines: ReadonlyArray<string>, config = {}, options?: { readonly noInlineConfig?: boolean }) =>

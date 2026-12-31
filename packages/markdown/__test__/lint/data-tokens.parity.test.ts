@@ -5,8 +5,8 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { textTokens } from "../../src/internal/lint/inline.js";
-import { LintRule } from "../../src/LintRule.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import * as LintRule from "../../src/LintRule.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 import { dataTokenGrid } from "./helpers/data-token-grid.js";
 import { DIFFERENTIAL_TIMEOUT } from "./helpers/differential.js";
 import { oracleDataTokens } from "./helpers/markdownlint-oracle.js";
@@ -14,7 +14,7 @@ import { oracleDataTokens } from "./helpers/markdownlint-oracle.js";
 // The kit's `data` tokens for `source`, as `[line, column, text]`, read through a rule that records them.
 const kitDataTokens = (source: string): ReadonlyArray<string> => {
 	const found: Array<string> = [];
-	const probe = LintRule.make({
+	const probe = LintRule.LintRule.make({
 		names: ["X901", "data-tokens"],
 		description: "Records the data tokens",
 		tags: ["test"],

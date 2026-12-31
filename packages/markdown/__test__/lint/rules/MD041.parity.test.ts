@@ -7,7 +7,7 @@ import { Corpus, Depth } from "@effected/testing";
 import { Option, Result } from "effect";
 import { MD041 } from "../../../src/internal/rules/MD041.js";
 import * as MarkdownDocument from "../../../src/MarkdownDocument.js";
-import { MarkdownLint } from "../../../src/MarkdownLint.js";
+import * as MarkdownLint from "../../../src/MarkdownLint.js";
 import {
 	DIFFERENTIAL_TIMEOUT,
 	SETTINGS_PROBES,

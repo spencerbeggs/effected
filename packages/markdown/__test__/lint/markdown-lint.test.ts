@@ -5,19 +5,19 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Option, Result } from "effect";
-import type { LintContext } from "../../src/LintContext.js";
-import { LintDiagnostic, LintFixInfo } from "../../src/LintDiagnostic.js";
-import { LintRule } from "../../src/LintRule.js";
+import type * as LintContext from "../../src/LintContext.js";
+import * as LintDiagnostic from "../../src/LintDiagnostic.js";
+import * as LintRule from "../../src/LintRule.js";
 import * as MarkdownDocument from "../../src/MarkdownDocument.js";
 import * as MarkdownEdit from "../../src/MarkdownEdit.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 
-const ruleNamed = (names: ReadonlyArray<string>, check: LintRule["check"] = () => {}) =>
-	LintRule.make({ names: names as [string, ...Array<string>], description: "d", tags: ["t"], check });
+const ruleNamed = (names: ReadonlyArray<string>, check: LintRule.LintRule["check"] = () => {}) =>
+	LintRule.LintRule.make({ names: names as [string, ...Array<string>], description: "d", tags: ["t"], check });
 
 /** A rule that hands its context out, so a test can inspect it. */
-const capture = (source: string, options?: Parameters<typeof MarkdownLint.lint>[2]): LintContext => {
-	let seen: LintContext | undefined;
+const capture = (source: string, options?: Parameters<typeof MarkdownLint.lint>[2]): LintContext.LintContext => {
+	let seen: LintContext.LintContext | undefined;
 	MarkdownLint.lint(
 		source,
 		[
@@ -28,12 +28,12 @@ const capture = (source: string, options?: Parameters<typeof MarkdownLint.lint>[
 		options,
 	);
 	assert.isDefined(seen);
-	return seen as LintContext;
+	return seen as LintContext.LintContext;
 };
 
 describe("LintRule", () => {
 	it("makes a rule and names it by its first name", () => {
-		const rule = LintRule.make({
+		const rule = LintRule.LintRule.make({
 			names: ["my-rule", "MY001"],
 			description: "Checks things",
 			tags: ["style"],
@@ -58,10 +58,15 @@ describe("LintRule", () => {
 			["a check that is not a function", { ...base, check: "nope" }],
 		];
 		for (const [label, input] of refused) {
-			assert.throws(() => LintRule.make(input as Parameters<typeof LintRule.make>[0]), undefined, undefined, label);
+			assert.throws(
+				() => LintRule.LintRule.make(input as Parameters<typeof LintRule.LintRule.make>[0]),
+				undefined,
+				undefined,
+				label,
+			);
 		}
 		// The control: the base itself is accepted.
-		assert.strictEqual(LintRule.make(base).name, "ok");
+		assert.strictEqual(LintRule.LintRule.make(base).name, "ok");
 	});
 });
 
@@ -114,7 +119,7 @@ describe("LintContext", () => {
 			const finding = context.diagnostic({ at: heading, detail: "bad" });
 			assert.deepStrictEqual(
 				finding,
-				LintDiagnostic.make({
+				LintDiagnostic.LintDiagnostic.make({
 					ruleNames: ["capture"],
 					lineNumber: 3,
 					column: 1,
@@ -174,7 +179,7 @@ describe("LintContext", () => {
 			const finding = context.diagnostic({ at: heading, fix: { offset, length: 2, content: "#" } });
 			assert.deepStrictEqual(
 				finding.fixInfo,
-				Option.some(LintFixInfo.make({ editColumn: 1, deleteCount: 2, insertText: "#" })),
+				Option.some(LintDiagnostic.FixInfo.make({ editColumn: 1, deleteCount: 2, insertText: "#" })),
 			);
 			assert.deepStrictEqual(
 				finding.edit,

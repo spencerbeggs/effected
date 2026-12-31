@@ -4,8 +4,8 @@
 // they still differ, the difference is one of three named classes recorded in okf, pinned here finding for finding.
 
 import { assert, describe, it } from "@effect/vitest";
-import { rules } from "../../src/LintRules.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import * as LintRules from "../../src/LintRules.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 import { oracleLint } from "./helpers/markdownlint-oracle.js";
 
 // Each input, with the findings (rule:line) only markdownlint reports and only the kit reports.
@@ -52,7 +52,7 @@ describe("directive lines, every rule", () => {
 		it(name, () => {
 			const config = { default: true };
 			const oracle = oracleLint(source, config, { micromark: true }).map(key).sort();
-			const kit = MarkdownLint.lint(source, rules, { config }).map(key).sort();
+			const kit = MarkdownLint.lint(source, LintRules.all, { config }).map(key).sort();
 			assert.strictEqual(oracle.filter((each) => !kit.includes(each)).join(","), markdownlintOnly, "markdownlint only");
 			assert.strictEqual(kit.filter((each) => !oracle.includes(each)).join(","), kitOnly, "kit only");
 		});

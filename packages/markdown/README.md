@@ -534,12 +534,12 @@ It imports no markdownlint. The adapter produces an object that satisfies markdo
 
 ### Define a rule
 
-A rule is markdownlint-style metadata plus a `check`. The check reads a `LintContext` — the parsed document, the source, its lines and any frontmatter — and reports through `context.diagnostic`, naming a node (or an offset span) rather than counting lines:
+A rule is markdownlint-style metadata plus a `check`. The check reads a `LintContext.LintContext` — the parsed document, the source, its lines and any frontmatter — and reports through `context.diagnostic`, naming a node (or an offset span) rather than counting lines:
 
 ```ts
-import { LintRule } from "@effected/markdown/LintRule";
+import * as LintRule from "@effected/markdown/LintRule";
 
-export const NoH1 = LintRule.make({
+export const NoH1 = LintRule.LintRule.make({
   names: ["no-h1", "X001"],
   description: "No level-1 headings",
   tags: ["headings"],
@@ -561,12 +561,12 @@ export const NoH1 = LintRule.make({
 });
 ```
 
-`LintRule.make` checks the metadata against markdownlint's own custom-rule validation — non-empty names and tags, no name used twice ignoring case, no tag equal to a name, a URL for `information` — and throws on a violation, so markdownlint never refuses an adapted rule at lint time. `MarkdownVisitor.traverse` is the synchronous, skip-aware walk a check usually wants.
+`LintRule.LintRule.make` checks the metadata against markdownlint's own custom-rule validation — non-empty names and tags, no name used twice ignoring case, no tag equal to a name, a URL for `information` — and throws on a violation, so markdownlint never refuses an adapted rule at lint time. `MarkdownVisitor.traverse` is the synchronous, skip-aware walk a check usually wants.
 
 ### Run it programmatically
 
 ```ts
-import { MarkdownLint } from "@effected/markdown/MarkdownLint";
+import * as MarkdownLint from "@effected/markdown/MarkdownLint";
 import { Option } from "effect";
 
 const findings = MarkdownLint.lint("---\ntitle: Notes\n---\n\n# Notes\n", [NoH1], { name: "notes.md" });
@@ -578,17 +578,17 @@ for (const finding of findings) {
 
 `lint` is pure, synchronous and total. Line numbers count the whole file, frontmatter included. Findings come in rule order, then in the order each rule reported them. A document the kit refuses to parse — only one nested past its hardening cap — is reported as one finding per rule rather than thrown. `lintDocument` runs rules over an already-parsed `MarkdownDocument`, and `lintEffect` is `lint` as an `Effect` under a `MarkdownLint.lint` span.
 
-Each finding is a `LintDiagnostic`: `ruleNames`, `lineNumber`, `column`, and `Option`s of `detail`, `context`, `range` (`[column, length]`), `fixInfo` (markdownlint's one-line fix) and `edit` (the fix as a kit `MarkdownEdit`), and its rule's `severity`. Apply findings' fixes with `MarkdownLint.applyFixes`, which chooses among fixes that meet as markdownlint's `--fix` does.
+Each finding is a `LintDiagnostic.LintDiagnostic`: `ruleNames`, `lineNumber`, `column`, and `Option`s of `detail`, `context`, `range` (`[column, length]`), `fixInfo` (markdownlint's one-line fix) and `edit` (the fix as a kit `MarkdownEdit`), and its rule's `severity`. Apply findings' fixes with `MarkdownLint.applyFixes`, which chooses among fixes that meet as markdownlint's `--fix` does.
 
 ### Run it inside markdownlint
 
 ```js
 // .markdownlint-cli2.mjs
-import { MarkdownlintAdapter } from "@effected/markdown/MarkdownlintAdapter";
+import * as MarkdownlintAdapter from "@effected/markdown/MarkdownlintAdapter";
 import { NoH1 } from "./rules/no-h1.js";
 
 export default {
-  customRules: MarkdownlintAdapter.rules([NoH1]),
+  customRules: MarkdownlintAdapter.fromRules([NoH1]),
 };
 ```
 
@@ -612,14 +612,14 @@ Under markdownlint the adapter leaves all of this to markdownlint, which hands t
 
 ### Built-in rules
 
-`@effected/markdown/LintRules` ports markdownlint's built-in rules over kit trees, one named export per rule, each held finding for finding to markdownlint 0.42 by a differential test over markdownlint's own fixture corpus. Import only the rules you run. The module also exports `rules`, every port in markdownlint's order, and `uncovered`, the names of the built-in rules not ported (currently none):
+`@effected/markdown/LintRules` ports markdownlint's built-in rules over kit trees, one named export per rule, each held finding for finding to markdownlint 0.42 by a differential test over markdownlint's own fixture corpus. Import only the rules you run. The module also exports `all`, every port in markdownlint's order, and `uncovered`, the names of the built-in rules not ported (currently none):
 
 ```ts
-import { MD022, MD041, rules, uncovered } from "@effected/markdown/LintRules";
-import { MarkdownLint } from "@effected/markdown/MarkdownLint";
+import { all, MD022, MD041, uncovered } from "@effected/markdown/LintRules";
+import * as MarkdownLint from "@effected/markdown/MarkdownLint";
 
 MarkdownLint.lint(source, [MD022, MD041]);
-const everything = MarkdownLint.lint(source, rules);
+const everything = MarkdownLint.lint(source, all);
 if (uncovered.length > 0) console.log(`not checked: ${uncovered.join(", ")}`);
 ```
 
@@ -629,7 +629,7 @@ if (uncovered.length > 0) console.log(`not checked: ${uncovered.join(", ")}`);
 
 ```ts
 import { MD010 } from "@effected/markdown/LintRules";
-import { MarkdownLint } from "@effected/markdown/MarkdownLint";
+import * as MarkdownLint from "@effected/markdown/MarkdownLint";
 
 const source = "a\tb\n\n\tcode();\n";
 const { text, withheld } = MarkdownLint.fixReport(source, MarkdownLint.lint(source, [MD010]));
@@ -644,22 +644,22 @@ A custom rule's fix that reaches outside the source is never applied: `applyFixe
 
 ### Read config files
 
-`@effected/markdown/MarkdownlintConfigFile` reads markdownlint's own config files (`.markdownlint.jsonc`, `.json`, `.yaml`, `.yml`) and their `extends` chains. `MarkdownlintConfigFile.resolve` finds the config that applies to a markdown file the way markdownlint-cli2 does: the nearest directory with one decides, up to `root`. It needs `FileSystem` and `Path` from your platform layer, and fails with a `MarkdownlintConfigError` carrying a `reason` and the offending `path`. It parses with `@effected/jsonc` and `@effected/yaml`, so install both beside this package:
+`@effected/markdown/MarkdownlintConfigFile` reads markdownlint's own config files (`.markdownlint.jsonc`, `.json`, `.yaml`, `.yml`) and their `extends` chains. `MarkdownlintConfigFile.load` finds the config that applies to a markdown file the way markdownlint-cli2 does: the nearest directory with one decides, up to `root`. It needs `FileSystem` and `Path` from your platform layer, and fails with a `MarkdownlintConfigError` carrying a `reason` and the offending `path`. It parses with `@effected/jsonc` and `@effected/yaml`, so install both beside this package:
 
 ```ts
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { rules } from "@effected/markdown/LintRules";
-import { MarkdownLint } from "@effected/markdown/MarkdownLint";
-import { MarkdownlintConfigFile } from "@effected/markdown/MarkdownlintConfigFile";
+import { all } from "@effected/markdown/LintRules";
+import * as MarkdownLint from "@effected/markdown/MarkdownLint";
+import * as MarkdownlintConfigFile from "@effected/markdown/MarkdownlintConfigFile";
 import { Effect, FileSystem } from "effect";
 
 const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const resolved = yield* MarkdownlintConfigFile.resolve("docs/guide.md", { root: process.cwd() });
+  const resolved = yield* MarkdownlintConfigFile.load("docs/guide.md", { root: process.cwd() });
   // resolved.config: the configuration object; resolved.files: where it came from;
   // resolved.skipped: config files found but not read (JavaScript configs, .markdownlint-cli2.*)
   const source = yield* fs.readFileString("docs/guide.md");
-  return MarkdownLint.lint(source, rules, { config: resolved.config });
+  return MarkdownLint.lint(source, all, { config: resolved.config });
 });
 
 Effect.runPromise(program.pipe(Effect.provide(NodeServices.layer)));
@@ -678,17 +678,18 @@ markdownlint-cli2's own options files (`.markdownlint-cli2.*`) and JavaScript co
 
 ### Lint modules
 
-Each name below is a module of its own subpath, `@effected/markdown/<Module>`, and holds a class of the same name:
+Each name below is a namespace of the package root and a module of its own subpath, `@effected/markdown/<Module>`. The names in it are written through it, `LintDiagnostic.FixInfo`:
 
-- `LintRule` — a rule: `names`, `description`, `tags`, optional `information`, and `check`. `name` is its first name.
-- `LintContext` (`LintContext`, `LintReport`, `LintFrontmatter`) — what a check reads, and what it reports through `context.diagnostic`.
-- `LintDiagnostic` (`LintDiagnostic`, `LintFixInfo`, `LintRange`) — one finding, in markdownlint's `onError` fields.
-- `PositionMapping` — offsets to `lineNumber`, `column`, `range` and `fixInfo`, and `lineStart(lineNumber)`; `of(source)` or `fromDocument(document)`.
-- `MarkdownLint` — `lint`, `lintDocument`, `lintEffect`, `applyFixes` and `fixReport`, the programmatic host, with `MarkdownLintOptions` (`name`, `dialect`, `frontmatter`, `config`, `noInlineConfig`) and `MarkdownLintDocumentOptions`.
-- `LintConfig` / `InlineDirectives` — markdownlint's configuration object and inline comments, resolved per rule and per line; `LintSeverity`, `LintConfigRecord`, `EffectiveLintConfig`.
-- `MarkdownlintAdapter` — `rule` and `rules`, to markdownlint custom rules, with `MarkdownlintAdapterOptions` and the structural markdownlint types (`MarkdownlintRule`, `MarkdownlintRuleParams`, `MarkdownlintOnError`, `MarkdownlintErrorInfo`, `MarkdownlintFixInfo`).
-- `LintRules` — the ported built-in rules, `MD001` … `MD060`, with `rules` and `uncovered`. It is the one lint module that reaches a rule.
-- `MarkdownlintConfigFile` — `read` and `resolve`, with `MarkdownlintConfigError` and `ResolvedLintConfig`. The root does not list it.
+- `LintRule` — `LintRule`, a rule: `names`, `description`, `tags`, optional `information`, and `check`. `name` is its first name. `Check` is the type of its `check`.
+- `LintContext` — types alone: `LintContext`, what a check reads; `Report`, what it reports through `context.diagnostic`; and `Frontmatter`.
+- `LintDiagnostic` — `LintDiagnostic`, one finding in markdownlint's `onError` fields, with `FixInfo` and `Range`.
+- `PositionMapping` — `fromSource(source)` and `fromDocument(document)` build a `PositionMapping`, which maps offsets to `lineNumber`, `column`, `range` and `fixInfo`, and lines to offsets with `lineStart(lineNumber)`. `makeEdit(edit)` copies an `EditLike` into a `MarkdownEdit`.
+- `MarkdownLint` — `lint`, `lintDocument`, `lintEffect`, `applyFixes` and `fixReport`, the programmatic host, with `Options` (`name`, `dialect`, `frontmatter`, `config`, `noInlineConfig`), `LintDocumentOptions` and `FixReportOptions`.
+- `LintConfig` — `LintConfig`, markdownlint's configuration object; `resolve(config, rules)` to its `Effective` state per rule, with each rule's `Severity`; `merge` and `key`.
+- `InlineDirectives` — `resolve`, markdownlint's inline comments to the rules on for each line.
+- `MarkdownlintAdapter` — `fromRule` and `fromRules`, to markdownlint custom rules, with `Options` and the structural markdownlint types (`Rule`, `RuleParams`, `OnError`, `ErrorInfo`, `FixInfo`).
+- `LintRules` — the ported built-in rules, `MD001` … `MD060`, with `all` and `uncovered`. It is the one lint module that reaches a rule: import it by its subpath, because esbuild keeps every rule of a rule named through the root.
+- `MarkdownlintConfigFile` — `read` and `load`, with `MarkdownlintConfigError` and `Resolved`. The root does not list it.
 
 ## Features
 

@@ -11,14 +11,14 @@
 // that differs from a defined fragment only in case is reported with that
 // fragment as the fix, unless `ignore_case`.
 
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { htmlTagInfo, htmlTextTokens } from "../lint/html-text.js";
 import { characterReference, codeSpanParts, isReference } from "../lint/inline.js";
 import { mathFlowLines } from "../lint/math-flow.js";
 import { labelEnd, mathTextSpans } from "../lint/math-text.js";
 import { rawDestination, referenceData, skipSpace } from "../lint/references.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSetting, rawSetting } from "../lint/settings.js";
 
 const idRe = /\sid\s*=\s*['"]?([^'"\s>]*)/iu;
@@ -58,7 +58,7 @@ const fragmentOf = (text: string): string =>
 // whitespace), escapes' values, code and math data, links' labels; never an image, a reference, a resource, a
 // character reference, an autolink, inline HTML or an emphasis sequence.
 const headingText = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	heading: MarkdownNode.MarkdownNode,
 	math: ReadonlyArray<{ readonly start: number; readonly end: number }>,
 ): string => {

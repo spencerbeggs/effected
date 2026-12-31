@@ -11,19 +11,19 @@
 // content (the item's blank continuation), and on a fenced code block's inner
 // line only as much as the fence is indented.
 
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { fenceIndent, fencedInterior, indentedEndLine } from "../lint/code-blocks.js";
 import { containerStep, containersAt, flowNodes, flowNodesWithAncestors, lastContentLine } from "../lint/containers.js";
 import { directiveIndentedCode } from "../lint/directives.js";
 import { addRange, errorContext, firstContentLine } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSettingOn } from "../lint/settings.js";
 
 // How micromark reads the whitespace past a blockquote prefix, by line: `0` where it is no `linePrefix` beside the
 // prefix (an indented code block, an HTML block, a table's delimiter row, a fenced code block's closing line), and
 // on a fenced code block's inner line the most of it that is (the fence's own indentation; the rest is code).
-const prefixLimits = (context: LintContext): ReadonlyMap<number, number> => {
+const prefixLimits = (context: LintContext.LintContext): ReadonlyMap<number, number> => {
 	const limits = new Map<number, number>();
 	for (const node of flowNodes(context, new Set(["code", "html", "table"]))) {
 		const { start, end } = node.position;

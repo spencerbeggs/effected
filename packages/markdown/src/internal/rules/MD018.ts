@@ -3,9 +3,9 @@
 // so no heading node exists to read. markdownlint skips code blocks, HTML
 // blocks and math blocks.
 
-import { LintRule } from "../../LintRule.js";
 import { atxLineRuleSkippedLines } from "../lint/headings.js";
 import { errorContext, firstContentLine } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 
 /**
  * MD018 `no-missing-space-atx`: a space follows the hashes of an ATX heading.

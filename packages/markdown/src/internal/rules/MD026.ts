@@ -2,9 +2,9 @@
 // over the kit tree. A heading's text span runs from its first child's start
 // to its last child's end, micromark's heading text token.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { headingNodes } from "../lint/headings.js";
+import { LintRule } from "../lint/rule.js";
 import { stringSettingUnlessAbsent } from "../lint/settings.js";
 
 const allPunctuationNoQuestion = ".,;:!。，；：！";

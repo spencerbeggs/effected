@@ -4,16 +4,16 @@
 // code span lines — and this module derives each from kit node positions and
 // the raw lines instead.
 
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { codeNodes, fencedInterior, indentedEndLine } from "../lint/code-blocks.js";
 import { addRange, firstContentLine } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSetting, numberSetting } from "../lint/settings.js";
 
 // The lines markdownlint leaves to the code: an indented block's every line (as micromark's token spans them),
 // and a fenced block's lines between its fences.
-const codeLines = (context: LintContext): Set<number> => {
+const codeLines = (context: LintContext.LintContext): Set<number> => {
 	const lines = new Set<number>();
 	for (const node of codeNodes(context)) {
 		if (node.fenceChar === undefined) addRange(lines, node.position.start.line, indentedEndLine(context, node));
@@ -30,7 +30,7 @@ const isContent = (node: MarkdownNode.MarkdownNode): boolean => node.type === "p
 // markdownlint forgives a list's lines, less each item's indented lines after
 // its last paragraph: micromark's direct `listItemIndent` tokens, the
 // indentation of a line that no child block of the item already spans.
-const listLines = (context: LintContext): Set<number> => {
+const listLines = (context: LintContext.LintContext): Set<number> => {
 	const lines = new Set<number>();
 	for (const list of context.document.findAll("list") as ReadonlyArray<MarkdownNode.List>) {
 		addRange(lines, list.position.start.line, list.position.end.line);
@@ -56,7 +56,7 @@ const listLines = (context: LintContext): Set<number> => {
 	return lines;
 };
 
-const spanLines = (context: LintContext, type: "paragraph" | "inlineCode"): Set<number> => {
+const spanLines = (context: LintContext.LintContext, type: "paragraph" | "inlineCode"): Set<number> => {
 	const lines = new Set<number>();
 	for (const node of context.document.findAll(type))
 		addRange(lines, node.position.start.line, node.position.end.line - 1);

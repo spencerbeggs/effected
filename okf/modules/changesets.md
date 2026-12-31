@@ -32,10 +32,10 @@ sources:
     title: "The bundler research report and the owner's rulings"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-31T21:16:22Z
+  at: 2026-12-31T22:13:34Z
 x-okfit-integrity:
   generated:
-    body: b76863b6f96012c7
+    body: ffe6c214971bc2e8
 ---
 
 # @effected/changesets
@@ -102,7 +102,7 @@ The oracle is pnpm's applied runs on throwaway copies of `__test__/fixtures/pnpm
 - `CF003`: each value is `major`, `minor`, `patch` or `none`.
 - `CF004`: only when the workspace's names are given, each named package exists.
 
-`ChangesetLint.defaults` is the first three. A caller adds its own style's rules, or replaces the defaults, through `ChangesetLint.lint`'s options or `MarkdownlintAdapter.rules`.
+`ChangesetLint.defaults` is the first three. A caller adds its own style's rules, or replaces the defaults, through `ChangesetLint.lint`'s options or `MarkdownlintAdapter.fromRules`.
 
 A changeset file's own inline comment (`<!-- markdownlint-disable-file -->`, anywhere in the file, a YAML comment in the front matter included) silences a changeset rule under both hosts: `ChangesetLint.lint` honours inline comments by default, as markdownlint-cli2 does for the same rules adapted as custom rules, by the owner's choice of alignment with markdownlint. A caller using the rules as a gate over submitted files passes `noInlineConfig: true`, which `ChangesetLintOptions` forwards to `MarkdownLint.lint`.
 

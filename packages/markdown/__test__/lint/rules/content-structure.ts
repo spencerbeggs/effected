@@ -4,13 +4,13 @@
 // fences without a language, empty list items — the order both systems
 // engines agreed on. An example rule, not public API.
 
-import type { LintDiagnostic } from "../../../src/LintDiagnostic.js";
-import { LintRule } from "../../../src/LintRule.js";
+import type * as LintDiagnostic from "../../../src/LintDiagnostic.js";
+import * as LintRule from "../../../src/LintRule.js";
 import * as MarkdownVisitor from "../../../src/MarkdownVisitor.js";
 import * as Mdast from "../../../src/Mdast.js";
 import { RULE_DOCS } from "./docs.js";
 
-export const ContentStructure = LintRule.make({
+export const ContentStructure = LintRule.LintRule.make({
 	names: ["changeset-content-structure", "CSH003"],
 	description: "Sections must have content, code blocks need languages, list items need text",
 	tags: ["changeset"],
@@ -29,8 +29,8 @@ export const ContentStructure = LintRule.make({
 			}
 		});
 
-		const codes: Array<LintDiagnostic> = [];
-		const items: Array<LintDiagnostic> = [];
+		const codes: Array<LintDiagnostic.LintDiagnostic> = [];
+		const items: Array<LintDiagnostic.LintDiagnostic> = [];
 		MarkdownVisitor.traverse(context.root, ["code", "listItem"], {
 			enter: (node) => {
 				if (node.type === "code" && (node.lang === undefined || node.lang === "")) {

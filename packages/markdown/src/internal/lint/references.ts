@@ -18,7 +18,7 @@
 // earlier start holds it and records nothing.
 
 import * as Result from "effect/Result";
-import type { LintContext } from "../../LintContext.js";
+import type * as LintContext from "../../LintContext.js";
 import * as Markdown from "../../Markdown.js";
 import * as MarkdownDocument from "../../MarkdownDocument.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
@@ -336,7 +336,7 @@ const labelText = (view: View, from: number, to: number): string => {
  * hold no tree. Built once per reading.
  * @internal
  */
-export const referenceData: (context: LintContext) => ReferenceData = perReading((context) => {
+export const referenceData: (context: LintContext.LintContext) => ReferenceData = perReading((context) => {
 	const { source } = context;
 	const flow = mathFlowLines(context);
 	const shims: Array<Shim> = [];

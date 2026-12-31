@@ -7,11 +7,11 @@
 // `imageLabelNodes`). Links micromark reads as math, or inside an HTML block,
 // are none.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { imageLabelNodes, inlineNodes } from "../lint/inline.js";
 import { errorContext } from "../lint/lines.js";
 import { labelEnd } from "../lint/math-text.js";
+import { LintRule } from "../lint/rule.js";
 import { rawSetting } from "../lint/settings.js";
 
 const defaultProhibitedTexts = ["click here", "here", "link", "more"];

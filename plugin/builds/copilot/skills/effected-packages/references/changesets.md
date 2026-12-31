@@ -41,11 +41,11 @@ const plan = ReleasePlan.read("/repo").pipe(
 
 ```ts
 // .markdownlint-cli2.mjs
-import { MarkdownlintAdapter } from "@effected/markdown/MarkdownlintAdapter";
+import * as MarkdownlintAdapter from "@effected/markdown/MarkdownlintAdapter";
 import { ChangesetLint } from "@effected/changesets/lint";
 import { houseRules } from "./lint/house-rules.mjs"; // your style's own LintRules
 
-export default { customRules: MarkdownlintAdapter.rules([...ChangesetLint.defaults, ...houseRules]) };
+export default { customRules: MarkdownlintAdapter.fromRules([...ChangesetLint.defaults, ...houseRules]) };
 ```
 
 ```ts

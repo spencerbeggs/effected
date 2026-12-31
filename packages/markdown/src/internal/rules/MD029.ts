@@ -3,10 +3,10 @@
 // their `listItemValue`, the item's number as written; the kit reads the same
 // from each item's line through the shared prefix reading.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { listItemPrefix } from "../lint/containers.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 import { coercedText, rawSetting } from "../lint/settings.js";
 
 const listStyleExamples: Readonly<Record<string, string>> = { one: "1/1/1", ordered: "1/2/3", zero: "0/0/0" };

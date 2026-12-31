@@ -2,12 +2,12 @@
 // and its markdownlint twin; MIT, Copyright (c) 2026 Savvy Web Systems) as ONE
 // definition over kit trees. An example rule, not public API.
 
-import { LintRule } from "../../../src/LintRule.js";
+import * as LintRule from "../../../src/LintRule.js";
 import * as MarkdownVisitor from "../../../src/MarkdownVisitor.js";
 import * as Mdast from "../../../src/Mdast.js";
 import { CATEGORY_HEADINGS, RULE_DOCS, isValidHeading } from "./docs.js";
 
-export const RequiredSections = LintRule.make({
+export const RequiredSections = LintRule.LintRule.make({
 	names: ["changeset-required-sections", "CSH002"],
 	description: "Section headings must match known changeset categories",
 	tags: ["changeset"],

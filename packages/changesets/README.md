@@ -91,10 +91,10 @@ For `changeset version --snapshot`, pass `snapshot: { tag?, commit?, timestamp }
 
 ```js
 // .markdownlint-cli2.mjs
-import { MarkdownlintAdapter } from "@effected/markdown/MarkdownlintAdapter";
+import * as MarkdownlintAdapter from "@effected/markdown/MarkdownlintAdapter";
 import { ChangesetLint } from "@effected/changesets/lint";
 
-export default { customRules: MarkdownlintAdapter.rules(ChangesetLint.defaults) };
+export default { customRules: MarkdownlintAdapter.fromRules(ChangesetLint.defaults) };
 ```
 
 Or lint a file's text directly, with no Effect runtime:

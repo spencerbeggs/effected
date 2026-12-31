@@ -1,7 +1,7 @@
 // The rule metadata gate and the root-purity gate. Every ported rule carries
 // markdownlint's own names, description, tags and documentation link, sits in
 // markdownlint's order, and every built-in rule is either ported or listed as
-// uncovered; `LintRules` exports exactly the rules its `rules` lists. No lint
+// uncovered; `LintRules` exports exactly the rules its `all` lists. No lint
 // module but `LintRules` reaches a rule, and none but `MarkdownlintConfigFile`
 // reaches the config reader, `node:` or a format engine. Nothing on the parser's
 // side imports a lint folder.
@@ -9,8 +9,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import * as ruleExports from "../../src/LintRules.js";
-import { rules, uncovered } from "../../src/LintRules.js";
+import * as LintRules from "../../src/LintRules.js";
 import { oracleRules } from "./helpers/markdownlint-oracle.js";
 
 const oracle = oracleRules();
@@ -23,7 +22,7 @@ describe("the rule metadata gate", () => {
 	});
 
 	it("gives every ported rule markdownlint's names, description, tags and link", () => {
-		for (const rule of rules) {
+		for (const rule of LintRules.all) {
 			const reference = oracleByName.get(rule.name);
 			assert.isDefined(reference, rule.name);
 			assert.deepStrictEqual([...rule.names], reference?.names, rule.name);
@@ -34,14 +33,14 @@ describe("the rule metadata gate", () => {
 	});
 
 	it("accounts for every built-in rule exactly once, ported or uncovered", () => {
-		const accounted = [...rules.map((rule) => rule.name), ...uncovered];
+		const accounted = [...LintRules.all.map((rule) => rule.name), ...LintRules.uncovered];
 		assert.deepStrictEqual([...accounted].sort(), [...oracleOrder].sort());
 		assert.strictEqual(new Set(accounted).size, accounted.length);
 	});
 
 	it("keeps rules and uncovered in markdownlint's order", () => {
 		const positions = (names: ReadonlyArray<string>) => names.map((name) => oracleOrder.indexOf(name));
-		for (const list of [rules.map((rule) => rule.name), uncovered]) {
+		for (const list of [LintRules.all.map((rule) => rule.name), LintRules.uncovered]) {
 			const at = positions(list);
 			assert.deepStrictEqual(
 				at,
@@ -51,9 +50,9 @@ describe("the rule metadata gate", () => {
 	});
 
 	it("exports from LintRules by name exactly the rules its array lists", () => {
-		const { rules: _rules, uncovered: _uncovered, ...named } = ruleExports;
+		const { all, uncovered: _uncovered, ...named } = LintRules;
 		const exported = new Set<unknown>(Object.values(named));
-		const listed = new Set<unknown>(rules);
+		const listed = new Set<unknown>(all);
 		assert.strictEqual(exported.size, Object.values(named).length);
 		for (const value of exported) assert.isTrue(listed.has(value));
 		for (const rule of listed) assert.isTrue(exported.has(rule));
@@ -270,7 +269,7 @@ describe("the import walker's specifier reader", () => {
 			'// import { z } from "./line-comment.js";',
 			'/* export * from "./block-comment.js"; */',
 			"/**",
-			' * import { w } from "@effected/markdown/LintRules";',
+			' * import { w } from "../../src/LintRules.js";',
 			" */",
 			'import { kept } from "./kept.js";',
 		].join("\n");

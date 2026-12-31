@@ -3,8 +3,8 @@
 // source span ends in a closing sequence (micromark's second
 // `atxHeadingSequence`).
 
-import { LintRule } from "../../LintRule.js";
 import { headingNodes, headingStyle } from "../lint/headings.js";
+import { LintRule } from "../lint/rule.js";
 import { stringSetting } from "../lint/settings.js";
 
 /**

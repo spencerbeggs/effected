@@ -11,7 +11,7 @@
 // directive's closing fence (`:::`), which markdownlint's directive extension
 // parses, in any container, where the kit's parser reads each as one more row.
 
-import type { LintContext } from "../../LintContext.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { contentInContainers } from "./containers.js";
 import { directiveLines } from "./directives.js";
@@ -119,7 +119,7 @@ const rowCells = (tokens: ReadonlyArray<TableToken>): Array<TableCell> => {
  * once per reading.
  * @internal
  */
-export const tables: (context: LintContext) => ReadonlyArray<Table> = perReading((context) => {
+export const tables: (context: LintContext.LintContext) => ReadonlyArray<Table> = perReading((context) => {
 	const math = mathFlowLines(context);
 	const nodes = context.document.findAll("table") as ReadonlyArray<MarkdownNode.MarkdownNode>;
 	const ends = nodes.length === 0 ? new Map<number, string>() : directiveLines(context);

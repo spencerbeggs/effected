@@ -7,7 +7,7 @@
 // the package exports no subpath for it.
 
 import os from "node:os";
-import type { MarkdownlintRule } from "../../../src/MarkdownlintAdapter.js";
+import type * as MarkdownlintAdapter from "../../../src/MarkdownlintAdapter.js";
 
 /** One markdownlint result, as its `lint` reports it. */
 export interface OracleFinding {
@@ -30,7 +30,7 @@ export interface MarkdownlintResult extends OracleFinding {
 export interface MarkdownlintOptions {
 	readonly strings: Readonly<Record<string, string>>;
 	readonly config: Readonly<Record<string, unknown>>;
-	readonly customRules?: ReadonlyArray<MarkdownlintRule | object>;
+	readonly customRules?: ReadonlyArray<MarkdownlintAdapter.Rule | object>;
 	readonly noInlineConfig?: boolean;
 	readonly handleRuleFailures?: boolean;
 }

@@ -8,8 +8,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Corpus } from "@effected/testing";
 import { Option } from "effect";
-import type { LintContext, LintReport } from "../../src/LintContext.js";
-import { LintRule } from "../../src/LintRule.js";
+import type * as LintContext from "../../src/LintContext.js";
+import * as LintRule from "../../src/LintRule.js";
 import { corpus, differential } from "./helpers/differential.js";
 import { oracleLineEnding } from "./helpers/markdownlint-oracle.js";
 
@@ -38,7 +38,7 @@ const lineStarts = (source: string): Array<number> => {
 
 // MD047 over the kit context: markdownlint's last content line (its `lines`
 // exclude the front matter, and an empty remainder is one empty line).
-const md047Report = (context: LintContext, lineShift: number): LintReport | undefined => {
+const md047Report = (context: LintContext.LintContext, lineShift: number): LintContext.Report | undefined => {
 	const frontMatterLines = Option.match(context.frontmatter, { onNone: () => 0, onSome: (block) => block.lineCount });
 	const content = context.lines.slice(frontMatterLines);
 	const lastLine = content.length === 0 ? "" : (content[content.length - 1] as string);
@@ -53,7 +53,7 @@ const md047Report = (context: LintContext, lineShift: number): LintReport | unde
 };
 
 const md047 = (lineShift: number) =>
-	LintRule.make({
+	LintRule.LintRule.make({
 		names: ["MD047", "single-trailing-newline"],
 		description: "Files should end with a single newline character",
 		tags: ["blank_lines"],
@@ -103,7 +103,7 @@ describe("the differential harness", { timeout: 60_000 }, () => {
 	});
 
 	it("reports a missing finding and a wrong fix as divergences", () => {
-		const silent = LintRule.make({
+		const silent = LintRule.LintRule.make({
 			names: ["MD047", "single-trailing-newline"],
 			description: "Files should end with a single newline character",
 			tags: ["blank_lines"],
@@ -111,7 +111,7 @@ describe("the differential harness", { timeout: 60_000 }, () => {
 		});
 		const missing = differential(silent, { extra: [{ name: "unterminated", source: "a" }] });
 		assert.match(missing.divergences.find((d) => d.fixture === "unterminated")?.reason ?? "", /^missing finding 1/);
-		const wrongFix = LintRule.make({
+		const wrongFix = LintRule.LintRule.make({
 			names: ["MD047", "single-trailing-newline"],
 			description: "Files should end with a single newline character",
 			tags: ["blank_lines"],

@@ -2,11 +2,11 @@
 // tree. Whether the first matching heading is the document's title is read
 // from the top-level blocks before it, which may only be HTML comments.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { contentBlocks, frontMatterHasTitle, headingNodes, headingStyle, headingText } from "../lint/headings.js";
 import { isHtmlFlowComment } from "../lint/html-text.js";
 import { errorContext } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 import { numberSetting } from "../lint/settings.js";
 
 /**

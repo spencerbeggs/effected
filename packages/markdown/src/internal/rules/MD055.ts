@@ -6,7 +6,7 @@
 // unless it is `no_leading_or_trailing` or `trailing_only`, and a trailing
 // pipe unless it is `no_leading_or_trailing` or `leading_only`.
 
-import { LintRule } from "../../LintRule.js";
+import { LintRule } from "../lint/rule.js";
 import { stringSetting } from "../lint/settings.js";
 import type { TableCell } from "../lint/tables.js";
 import { tables } from "../lint/tables.js";

@@ -47,7 +47,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the fifty-one one-member consumers, each with a number per bundler", () => {
+	it("cover the fifty-three one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -64,6 +64,8 @@ describe("the budgets", () => {
 				"@effected/markdown Markdown.parse",
 				"@effected/markdown/Markdown parse",
 				"@effected/markdown/MarkdownStringify stringify",
+				"@effected/markdown LintRules.MD001",
+				"@effected/markdown/LintRules MD001",
 				"@effected/glob GlobPattern.compile",
 				"@effected/glob/GlobPattern compile",
 				"@effected/manifest BundleManifest.decode",
@@ -224,6 +226,7 @@ describe("a budget the gate must judge", () => {
 			"@effected/markdown": "MarkdownEdit.applyAll",
 			"@effected/markdown/Markdown": "ParseOptions",
 			"@effected/markdown/MarkdownStringify": "MarkdownStringifyError",
+			"@effected/markdown/LintRules": "MD013",
 			"@effected/glob": "Wildcard.Options",
 			"@effected/glob/GlobPattern": "GlobPatternError",
 			"@effected/manifest": "BundleManifest.isKnownRegistryType",

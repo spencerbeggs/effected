@@ -5,16 +5,18 @@
 // rules: type it read-only, and copy before adding to it. The host also
 // records here what a reading knows that no public context field carries.
 
-import type { LintContext } from "../../LintContext.js";
-import type { PositionMapping } from "../../PositionMapping.js";
+import type * as LintContext from "../../LintContext.js";
+import type * as PositionMapping from "../../PositionMapping.js";
 
 /**
  * `compute`, run once per reading: later calls with any context over the
  * same reading return the first result.
  * @internal
  */
-export const perReading = <A>(compute: (context: LintContext) => A): ((context: LintContext) => A) => {
-	const cache = new WeakMap<PositionMapping, A>();
+export const perReading = <A>(
+	compute: (context: LintContext.LintContext) => A,
+): ((context: LintContext.LintContext) => A) => {
+	const cache = new WeakMap<PositionMapping.PositionMapping, A>();
 	return (context) => {
 		if (cache.has(context.mapping)) return cache.get(context.mapping) as A;
 		const value = compute(context);
@@ -23,13 +25,13 @@ export const perReading = <A>(compute: (context: LintContext) => A): ((context: 
 	};
 };
 
-const unmaskedSources = new WeakMap<PositionMapping, string>();
+const unmaskedSources = new WeakMap<PositionMapping.PositionMapping, string>();
 
 /**
  * Record a reading's text before HTML comment masking, under its mapping.
  * The host calls it once per reading, as it builds the reading. @internal
  */
-export const registerUnmaskedSource = (mapping: PositionMapping, text: string): void => {
+export const registerUnmaskedSource = (mapping: PositionMapping.PositionMapping, text: string): void => {
 	unmaskedSources.set(mapping, text);
 };
 
@@ -40,4 +42,5 @@ export const registerUnmaskedSource = (mapping: PositionMapping, text: string): 
  * markdownlint the adapter is handed only the masked lines, so there it is
  * `source`. @internal
  */
-export const unmaskedSource = (context: LintContext): string => unmaskedSources.get(context.mapping) ?? context.source;
+export const unmaskedSource = (context: LintContext.LintContext): string =>
+	unmaskedSources.get(context.mapping) ?? context.source;

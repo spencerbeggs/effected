@@ -3,7 +3,7 @@
 // top-level blocks the title rules read.
 
 import * as Option from "effect/Option";
-import type { LintContext } from "../../LintContext.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { codeBlockLines } from "./code-blocks.js";
 import { flowNodes } from "./containers.js";
@@ -22,7 +22,7 @@ import { stringSetting } from "./settings.js";
  * throws, reads as the default.
  * @internal
  */
-export const frontMatterHasTitle = (context: LintContext): boolean => {
+export const frontMatterHasTitle = (context: LintContext.LintContext): boolean => {
 	const fallback = '^\\s*"?title"?\\s*[:=]';
 	// markdownlint turns front matter off for any falsy value (`""`, `false`, `0`, `null`), not only `""`.
 	const raw = context.config.front_matter_title;
@@ -54,7 +54,7 @@ export interface AtxParts {
  * tab, or the opening run itself, and only spaces or tabs follow it.
  * @internal
  */
-export const atxParts = (context: LintContext, heading: MarkdownNode.Heading): AtxParts => {
+export const atxParts = (context: LintContext.LintContext, heading: MarkdownNode.Heading): AtxParts => {
 	const start = heading.position.start.offset;
 	const text = context.source.slice(start, heading.position.end.offset);
 	const open = (/^#+/.exec(text)?.[0] ?? "").length;
@@ -73,7 +73,10 @@ export const atxParts = (context: LintContext, heading: MarkdownNode.Heading): A
 };
 
 /** A heading's style as markdownlint's `getHeadingStyle` reads it. @internal */
-export const headingStyle = (context: LintContext, heading: MarkdownNode.Heading): "atx" | "atx_closed" | "setext" =>
+export const headingStyle = (
+	context: LintContext.LintContext,
+	heading: MarkdownNode.Heading,
+): "atx" | "atx_closed" | "setext" =>
 	heading.headingStyle === "setext"
 		? "setext"
 		: Option.isSome(atxParts(context, heading).closing)
@@ -86,13 +89,15 @@ export const headingStyle = (context: LintContext, heading: MarkdownNode.Heading
  * Computed once per reading and shared.
  * @internal
  */
-export const headingNodes: (context: LintContext) => ReadonlyArray<MarkdownNode.Heading> = perReading((context) => {
-	const math = mathFlowLines(context);
-	// Inclusive: on a math opener line, this is the fence's meta (see `mathFlowLines`).
-	return (context.document.findAll("heading") as ReadonlyArray<MarkdownNode.Heading>).filter(
-		(heading) => !math.has(heading.position.start.line),
-	);
-});
+export const headingNodes: (context: LintContext.LintContext) => ReadonlyArray<MarkdownNode.Heading> = perReading(
+	(context) => {
+		const math = mathFlowLines(context);
+		// Inclusive: on a math opener line, this is the fence's meta (see `mathFlowLines`).
+		return (context.document.findAll("heading") as ReadonlyArray<MarkdownNode.Heading>).filter(
+			(heading) => !math.has(heading.position.start.line),
+		);
+	},
+);
 
 /**
  * markdownlint's `getHeadingText`: the heading's content as written — each
@@ -100,7 +105,7 @@ export const headingNodes: (context: LintContext) => ReadonlyArray<MarkdownNode.
  * as spaces, trimmed.
  * @internal
  */
-export const headingText = (context: LintContext, heading: MarkdownNode.Heading): string =>
+export const headingText = (context: LintContext.LintContext, heading: MarkdownNode.Heading): string =>
 	(heading.children as ReadonlyArray<MarkdownNode.MarkdownNode>)
 		.filter((child) => child.type !== "html")
 		.map((child) => context.source.slice(child.position.start.offset, child.position.end.offset))
@@ -109,7 +114,7 @@ export const headingText = (context: LintContext, heading: MarkdownNode.Heading)
 		.trim();
 
 /** The document's top-level blocks after its front matter: micromark's top-level content tokens. @internal */
-export const contentBlocks = (context: LintContext): ReadonlyArray<MarkdownNode.MarkdownNode> =>
+export const contentBlocks = (context: LintContext.LintContext): ReadonlyArray<MarkdownNode.MarkdownNode> =>
 	(context.document.root.children as ReadonlyArray<MarkdownNode.MarkdownNode>).filter(
 		(node) => node.type !== "frontmatter",
 	);
@@ -120,9 +125,11 @@ export const contentBlocks = (context: LintContext): ReadonlyArray<MarkdownNode.
  * once per reading and shared.
  * @internal
  */
-export const atxLineRuleSkippedLines: (context: LintContext) => ReadonlySet<number> = perReading((context) => {
-	const skipped = new Set(codeBlockLines(context));
-	for (const line of nodeLines(flowNodes(context, new Set(["html"])))) skipped.add(line);
-	for (const line of mathFlowLines(context)) skipped.add(line);
-	return skipped;
-});
+export const atxLineRuleSkippedLines: (context: LintContext.LintContext) => ReadonlySet<number> = perReading(
+	(context) => {
+		const skipped = new Set(codeBlockLines(context));
+		for (const line of nodeLines(flowNodes(context, new Set(["html"])))) skipped.add(line);
+		for (const line of mathFlowLines(context)) skipped.add(line);
+		return skipped;
+	},
+);

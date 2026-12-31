@@ -6,8 +6,7 @@
 // blockquote prefix is read from the raw line.
 
 import * as LineEnding from "@effected/source/LineEnding";
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import {
 	blockQuotePrefixText,
@@ -20,6 +19,7 @@ import { directiveLines } from "../lint/directives.js";
 import type { LineRange } from "../lint/lines.js";
 import { contentLine, errorContext, isBlankLine } from "../lint/lines.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 
 // The list's last descendant, when it is a paragraph.
 const lastParagraph = (node: MarkdownNode.MarkdownNode): MarkdownNode.MarkdownNode | undefined => {
@@ -32,7 +32,7 @@ const lastParagraph = (node: MarkdownNode.MarkdownNode): MarkdownNode.MarkdownNo
 // it. micromark ends the list there: a lazy math opener interrupts the paragraph (the list ends on the line
 // before it), and a lazy line after a block inside the item cannot continue one (the list ends on its last line).
 const mathCutLine = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	list: MarkdownNode.MarkdownNode,
 	math: ReadonlyArray<LineRange>,
 ): number | undefined => {
@@ -58,7 +58,7 @@ const mathCutLine = (
 // continues the list lazily. markdownlint's directive extension ends the paragraph, and the list, before it: the list
 // ends on the line before, and the next list item after it, at any depth, opens another list. The cut lines, in
 // order; a directive line indented to the top-level item's content is a block of that item in both.
-const directiveCuts = (context: LintContext, list: MarkdownNode.MarkdownNode): ReadonlyArray<number> => {
+const directiveCuts = (context: LintContext.LintContext, list: MarkdownNode.MarkdownNode): ReadonlyArray<number> => {
 	const directives = directiveLines(context);
 	if (directives.size === 0) return [];
 	const items = ("children" in list ? (list.children as ReadonlyArray<MarkdownNode.MarkdownNode>) : []).filter(

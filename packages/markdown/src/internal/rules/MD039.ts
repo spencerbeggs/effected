@@ -5,11 +5,11 @@
 // links of image descriptions from source (see `imageLabelNodes`). Links
 // micromark reads as math, or inside an HTML block, are none.
 
-import type { LintContext, LintReport } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import { imageLabelNodes, inlineNodes } from "../lint/inline.js";
 import { errorContext } from "../lint/lines.js";
 import { labelEnd } from "../lint/math-text.js";
+import { LintRule } from "../lint/rule.js";
 
 // markdownlint's `[^\S\r\n]` under re2, whose `\s` is ASCII (`[\t\n\f\r ]`): a no-break space is none, though
 // `trimStart` and `trimEnd` trim it.
@@ -17,11 +17,15 @@ const startSpaces = /^[\t\f ]+/;
 const endSpaces = /[\t\f ]+$/;
 
 // The reports for one label: `[open, close]` its brackets.
-const labelReports = (context: LintContext, open: number, close: number): ReadonlyArray<LintReport> => {
+const labelReports = (
+	context: LintContext.LintContext,
+	open: number,
+	close: number,
+): ReadonlyArray<LintContext.Report> => {
 	const { source } = context;
 	const text = source.slice(open + 1, close);
 	const label = source.slice(open, close + 1).replace(/\s+/g, " ");
-	const reports: Array<LintReport> = [];
+	const reports: Array<LintContext.Report> = [];
 	const lineOf = (offset: number) => context.mapping.lineNumber(offset);
 	if (text.trimStart().length !== text.length) {
 		const match = startSpaces.exec(text);

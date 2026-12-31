@@ -6,9 +6,9 @@
 // and defined `imageReference` nodes give the first, read as written, less
 // any inside inline or block math; `htmlTextTokens` gives the second.
 
-import { LintRule } from "../../LintRule.js";
 import { htmlTagInfo, htmlTextRange, htmlTextTokens } from "../lint/html-text.js";
 import { outsideMath } from "../lint/inline.js";
+import { LintRule } from "../lint/rule.js";
 
 // markdownlint's `getHtmlAttributeRe("alt")` and `getHtmlAttributeRe("aria-hidden")`.
 const altAttribute = /\salt\s*=\s*['"]?([^'"\s>]*)/iu;

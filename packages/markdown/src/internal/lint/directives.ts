@@ -8,7 +8,7 @@
 // or the front matter is no directive: micromark never reads one there.
 
 import * as Option from "effect/Option";
-import type { LintContext } from "../../LintContext.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { contentInContainers, flowNodes } from "./containers.js";
 import { mathFlowLines } from "./math-flow.js";
@@ -132,11 +132,11 @@ export const directiveLine = (
 
 // A line's text past its containers; for a line lazy to one (no marker or indentation for it), past its blockquote
 // markers, which a lazy line keeps.
-const contentOf = (context: LintContext, lineNumber: number, line: string): string =>
+const contentOf = (context: LintContext.LintContext, lineNumber: number, line: string): string =>
 	contentInContainers(context, lineNumber) ?? line.replace(/^(?:[ \t]{0,3}>[ \t]?)*/, "");
 
 // The lines micromark reads no directive on: the front matter, code and HTML blocks, math blocks.
-const opaqueLines = (context: LintContext): ReadonlySet<number> => {
+const opaqueLines = (context: LintContext.LintContext): ReadonlySet<number> => {
 	const lines = new Set<number>(mathFlowLines(context));
 	const frontmatterLines = Option.match(context.frontmatter, { onNone: () => 0, onSome: (block) => block.lineCount });
 	for (let line = 1; line <= frontmatterLines; line++) lines.add(line);
@@ -154,8 +154,8 @@ const opaqueLines = (context: LintContext): ReadonlySet<number> => {
  * document, not per container. Built once per reading.
  * @internal
  */
-export const directiveLines: (context: LintContext) => ReadonlyMap<number, "leaf" | "open" | "close"> = perReading(
-	(context) => {
+export const directiveLines: (context: LintContext.LintContext) => ReadonlyMap<number, "leaf" | "open" | "close"> =
+	perReading((context) => {
 		const ends = new Map<number, "leaf" | "open" | "close">();
 		if (!context.source.includes("::")) return ends;
 		const opaque = opaqueLines(context);
@@ -176,8 +176,7 @@ export const directiveLines: (context: LintContext) => ReadonlyMap<number, "leaf
 			ends.set(lineNumber, directive.kind);
 		}
 		return ends;
-	},
-);
+	});
 
 /**
  * The lines micromark reads as indented code right after a directive line, where the kit's parser, reading the
@@ -186,19 +185,21 @@ export const directiveLines: (context: LintContext) => ReadonlyMap<number, "leaf
  * Built once per reading.
  * @internal
  */
-export const directiveIndentedCode: (context: LintContext) => ReadonlySet<number> = perReading((context) => {
-	const code = new Set<number>();
-	for (const directive of directiveLines(context).keys()) {
-		for (let lineNumber = directive + 1; lineNumber <= context.lines.length; lineNumber++) {
-			if (directiveLines(context).has(lineNumber)) break;
-			const text = contentOf(context, lineNumber, context.lines[lineNumber - 1] ?? "");
-			if (/^[ \t]*$/.test(text)) continue;
-			if (!/^(?: {4}|\t| {0,3}\t)/.test(text)) break;
-			code.add(lineNumber);
+export const directiveIndentedCode: (context: LintContext.LintContext) => ReadonlySet<number> = perReading(
+	(context) => {
+		const code = new Set<number>();
+		for (const directive of directiveLines(context).keys()) {
+			for (let lineNumber = directive + 1; lineNumber <= context.lines.length; lineNumber++) {
+				if (directiveLines(context).has(lineNumber)) break;
+				const text = contentOf(context, lineNumber, context.lines[lineNumber - 1] ?? "");
+				if (/^[ \t]*$/.test(text)) continue;
+				if (!/^(?: {4}|\t| {0,3}\t)/.test(text)) break;
+				code.add(lineNumber);
+			}
 		}
-	}
-	return code;
-});
+		return code;
+	},
+);
 
 /**
  * The lines inside the kit's paragraphs where micromark ends a paragraph and, past the line, starts another: each
@@ -206,6 +207,6 @@ export const directiveIndentedCode: (context: LintContext) => ReadonlySet<number
  * paragraph). Built once per reading.
  * @internal
  */
-export const paragraphBreaks: (context: LintContext) => ReadonlySet<number> = perReading(
+export const paragraphBreaks: (context: LintContext.LintContext) => ReadonlySet<number> = perReading(
 	(context) => new Set<number>([...directiveLines(context).keys(), ...mathFlowLines(context)]),
 );

@@ -6,7 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Corpus } from "@effected/testing";
 import { Option } from "effect";
 import { MD060 } from "../../../src/internal/rules/MD060.js";
-import { MarkdownLint } from "../../../src/MarkdownLint.js";
+import * as MarkdownLint from "../../../src/MarkdownLint.js";
 import {
 	DIFFERENTIAL_TIMEOUT,
 	SETTINGS_PROBES,

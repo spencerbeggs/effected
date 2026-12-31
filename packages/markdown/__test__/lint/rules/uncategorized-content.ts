@@ -4,10 +4,10 @@
 // frontmatter node already dropped; here the host captures frontmatter as a
 // node and the rule skips it. An example rule, not public API.
 
-import { LintRule } from "../../../src/LintRule.js";
+import * as LintRule from "../../../src/LintRule.js";
 import { RULE_DOCS } from "./docs.js";
 
-export const UncategorizedContent = LintRule.make({
+export const UncategorizedContent = LintRule.LintRule.make({
 	names: ["changeset-uncategorized-content", "CSH004"],
 	description: "All content must be placed under a category heading (## heading)",
 	tags: ["changeset"],

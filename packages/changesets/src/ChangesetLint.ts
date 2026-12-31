@@ -79,7 +79,7 @@ const releaseType = LintRule.LintRule.make({
  *
  * @public
  */
-export interface ChangesetLintOptions extends MarkdownLint.MarkdownLintOptions {
+export interface ChangesetLintOptions extends MarkdownLint.Options {
 	/**
 	 * The workspace's package names. When given, the
 	 * {@link ChangesetLint.knownPackages} rule runs over them; without them,
@@ -106,7 +106,7 @@ export interface ChangesetLintOptions extends MarkdownLint.MarkdownLintOptions {
  * runs in `MarkdownLint` and, through `MarkdownlintAdapter`, in markdownlint
  * and markdownlint-cli2. A house style (section headings, summary layout)
  * is not here: pass its rules as `rules`, or beside these to
- * `MarkdownlintAdapter.rules`.
+ * `MarkdownlintAdapter.fromRules`.
  *
  * The rules, named in their own scheme: `CF` for changeset front matter.
  *
@@ -136,11 +136,11 @@ export interface ChangesetLintOptions extends MarkdownLint.MarkdownLintOptions {
  *
  * @example
  * ```ts
- * import { MarkdownlintAdapter } from "@effected/markdown/MarkdownlintAdapter";
+ * import * as MarkdownlintAdapter from "@effected/markdown/MarkdownlintAdapter";
  * import { ChangesetLint } from "@effected/changesets/lint";
  *
  * // .markdownlint-cli2.mjs
- * export default { customRules: MarkdownlintAdapter.rules(ChangesetLint.defaults) };
+ * export default { customRules: MarkdownlintAdapter.fromRules(ChangesetLint.defaults) };
  * ```
  *
  * @public
@@ -195,7 +195,7 @@ export class ChangesetLint {
 	 */
 	static lint(source: string, options?: ChangesetLintOptions): ReadonlyArray<LintDiagnostic.LintDiagnostic> {
 		const { packages, rules, defaults, ...parse } = options ?? {};
-		return MarkdownLint.MarkdownLint.lint(
+		return MarkdownLint.lint(
 			source,
 			[
 				...(defaults ?? ChangesetLint.defaults),

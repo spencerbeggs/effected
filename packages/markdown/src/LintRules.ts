@@ -1,10 +1,14 @@
-// markdownlint's built-in rules, ported over this package's trees: one named
-// export per rule, so a consumer imports only the rules it runs, and `rules`,
-// every rule in one array. Each is an ordinary `LintRule` with markdownlint's
-// own names, description, tags and documentation link, held finding for
-// finding to the installed markdownlint by a differential test over its
-// fixture corpus. `uncovered` lists the built-in rules not ported: currently
-// none.
+/**
+ * markdownlint's built-in rules over this package's trees: one export per rule, and `all` of them in one array.
+ *
+ * Each is an ordinary `LintRule` with markdownlint's own names, description, tags and documentation link. Import
+ * the rules by name from this subpath and a bundler keeps only those; `all` keeps every one.
+ *
+ * @packageDocumentation
+ */
+
+// A differential test over markdownlint's own fixture corpus holds each rule finding for finding to the installed
+// markdownlint.
 
 import { MD001 } from "./internal/rules/MD001.js";
 import { MD003 } from "./internal/rules/MD003.js";
@@ -59,7 +63,7 @@ import { MD056 } from "./internal/rules/MD056.js";
 import { MD058 } from "./internal/rules/MD058.js";
 import { MD059 } from "./internal/rules/MD059.js";
 import { MD060 } from "./internal/rules/MD060.js";
-import type { LintRule } from "./LintRule.js";
+import type * as LintRule from "./LintRule.js";
 
 export { MD001 } from "./internal/rules/MD001.js";
 export { MD003 } from "./internal/rules/MD003.js";
@@ -120,7 +124,7 @@ export { MD060 } from "./internal/rules/MD060.js";
  *
  * @public
  */
-export const rules: ReadonlyArray<LintRule> = [
+export const all: ReadonlyArray<LintRule.LintRule> = [
 	MD001,
 	MD003,
 	MD004,

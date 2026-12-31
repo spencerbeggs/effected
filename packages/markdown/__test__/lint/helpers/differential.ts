@@ -8,9 +8,9 @@
 import { Corpus } from "@effected/testing";
 import { Option } from "effect";
 import { applyFixesCounted } from "../../../src/internal/lint/apply-fixes.js";
-import type { LintDiagnostic } from "../../../src/LintDiagnostic.js";
-import type { LintRule } from "../../../src/LintRule.js";
-import { MarkdownLint } from "../../../src/MarkdownLint.js";
+import type * as LintDiagnostic from "../../../src/LintDiagnostic.js";
+import type * as LintRule from "../../../src/LintRule.js";
+import * as MarkdownLint from "../../../src/MarkdownLint.js";
 import type { DifferentialInput } from "./corpus-files.js";
 import { fullCorpus } from "./corpus-files.js";
 import { CORPUS_SAMPLE } from "./corpus-sample.js";
@@ -25,8 +25,8 @@ export const DIFFERENTIAL_TIMEOUT = 60_000;
 
 /** Lint `source` with `rule` alone, under `settings` (`true`, its defaults, when absent). */
 export const runRule =
-	(rule: LintRule) =>
-	(source: string, settings?: Record<string, unknown>): ReadonlyArray<LintDiagnostic> =>
+	(rule: LintRule.LintRule) =>
+	(source: string, settings?: Record<string, unknown>): ReadonlyArray<LintDiagnostic.LintDiagnostic> =>
 		MarkdownLint.lint(source, [rule], { config: { default: false, [rule.name]: settings ?? true } });
 
 /** One place the kit rule and markdownlint disagree. */
@@ -90,7 +90,7 @@ const fromOracle = (finding: OracleFinding): ComparableFinding => ({
 	severity: finding.severity,
 });
 
-const fromKit = (finding: LintDiagnostic): ComparableFinding => ({
+const fromKit = (finding: LintDiagnostic.LintDiagnostic): ComparableFinding => ({
 	lineNumber: finding.lineNumber,
 	ruleNames: [...finding.ruleNames],
 	detail: asResultText(finding.detail),
@@ -136,7 +136,11 @@ interface Comparison {
 export const READS_MICROMARK_UNASKED: ReadonlySet<string> = new Set(["MD052", "MD053"]);
 
 /** One input compared under `config` (the whole lint config): what markdownlint found, and why the two differ if they do. */
-export const compareOne = (rule: LintRule, config: Record<string, unknown>, input: DifferentialInput): Comparison => {
+export const compareOne = (
+	rule: LintRule.LintRule,
+	config: Record<string, unknown>,
+	input: DifferentialInput,
+): Comparison => {
 	const found = (reason: string | undefined): Comparison => ({ oracleFindings: oracleFindings.length, reason });
 	let oracleFindings: ReadonlyArray<OracleFinding>;
 	try {
@@ -189,7 +193,7 @@ export const compareOne = (rule: LintRule, config: Record<string, unknown>, inpu
  * comparison was not vacuous.
  */
 export const differential = (
-	rule: LintRule,
+	rule: LintRule.LintRule,
 	options?: {
 		readonly config?: Record<string, unknown>;
 		readonly extra?: ReadonlyArray<DifferentialInput>;
@@ -289,7 +293,7 @@ export interface SettingsDivergence extends Divergence {
  * markdownlint's findings over every case, so a test can assert the comparison was not vacuous.
  */
 export const settingsDifferential = (
-	rule: LintRule,
+	rule: LintRule.LintRule,
 	cases: ReadonlyArray<Record<string, unknown>>,
 	inputs: ReadonlyArray<DifferentialInput>,
 ): { readonly oracleFindings: number; readonly divergences: ReadonlyArray<SettingsDivergence> } => {
@@ -312,7 +316,7 @@ export const settingsDifferential = (
  * leave: the check behind a divergence recorded as a `fixInfo` difference alone.
  */
 export const settingsAppliedTextDivergences = (
-	rule: LintRule,
+	rule: LintRule.LintRule,
 	cases: ReadonlyArray<Record<string, unknown>>,
 	inputs: ReadonlyArray<DifferentialInput>,
 ): ReadonlyArray<SettingsDivergence> => {
@@ -344,14 +348,14 @@ export const settingsAppliedTextDivergences = (
  * on the order they arrive in.
  */
 export const fixesDifferential = (
-	rules: ReadonlyArray<LintRule>,
+	rules: ReadonlyArray<LintRule.LintRule>,
 	options?: {
 		readonly extra?: ReadonlyArray<DifferentialInput>;
 		readonly inputs?: ReadonlyArray<DifferentialInput>;
 		readonly order?: (
-			findings: ReadonlyArray<LintDiagnostic>,
+			findings: ReadonlyArray<LintDiagnostic.LintDiagnostic>,
 			input: DifferentialInput,
-		) => ReadonlyArray<LintDiagnostic>;
+		) => ReadonlyArray<LintDiagnostic.LintDiagnostic>;
 	},
 ): {
 	readonly compared: number;

@@ -19,10 +19,10 @@ sources:
     resource: ../../packages/markdown/__test__/lint/config-file.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T21:16:22Z
+  at: 2026-12-31T22:13:34Z
 x-okfit-integrity:
   generated:
-    body: 924492a3aa2fe8c0
+    body: 7999407ac66e679a
 ---
 
 # The kit's markdown lint reads markdownlint's own configuration model, not markdownlint-cli2's
@@ -81,7 +81,7 @@ a `config` key holding markdownlint's object.
 
 - Each repository moves its cli2 rule block into a `.markdownlint.jsonc`
   once. Until it does, a directory holding only cli2 or JavaScript configs
-  is skipped and reported in `ResolvedLintConfig.skipped`, and a file named
+  is skipped and reported in `MarkdownlintConfigFile.Resolved.skipped`, and a file named
   directly or by `extends` that the reader cannot load fails `unsupported`.
 - cli2's `overrides`, `customRules`, globs, ignores and formatters are the
   consuming tool's concern. A consumer passes its own `LintRule`s to the

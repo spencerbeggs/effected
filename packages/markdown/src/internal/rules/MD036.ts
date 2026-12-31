@@ -10,8 +10,7 @@
 // inline math) leave it whole. markdownlint parses no strikethrough, so the
 // kit's `delete` of plain text is part of the `data`, tildes and all.
 
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { sourceColumn } from "../lint/html-reread.js";
 import { isHtmlFlowComment } from "../lint/html-text.js";
@@ -20,6 +19,7 @@ import { documentDataView, rereadDataView, splitData } from "../lint/inline.js";
 import { errorContext } from "../lint/lines.js";
 import { mathFlowLines } from "../lint/math-flow.js";
 import type { Span } from "../lint/math-text.js";
+import { LintRule } from "../lint/rule.js";
 import { stringSettingUnlessAbsent } from "../lint/settings.js";
 
 const allPunctuation = ".,;:!?。，；：！？";
@@ -93,7 +93,11 @@ interface Found {
 }
 
 // The paragraphs at the top of markdownlint's re-parse of a top-level HTML block, each read on its one source line.
-const fromHtmlBlock = (context: LintContext, block: MarkdownNode.MarkdownNode, found: Array<Found>): void => {
+const fromHtmlBlock = (
+	context: LintContext.LintContext,
+	block: MarkdownNode.MarkdownNode,
+	found: Array<Found>,
+): void => {
 	const reread = rereadDataView(context, block);
 	if (reread === undefined) return;
 	const { document, lines, view } = reread;

@@ -68,10 +68,10 @@ sources:
     resource: ../../packages/markdown/__test__/lint/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T21:40:40Z
+  at: 2026-12-31T22:13:34Z
 x-okfit-integrity:
   generated:
-    body: 73c3cb13e2b4b2c7
+    body: 0f91adadf7adc779
 ---
 
 # `@effected/markdown`
@@ -1010,24 +1010,35 @@ own markdownlint and the package cannot pin it.
 | --- | --- | --- |
 | `LintRule`, `LintContext`, `LintDiagnostic`, `PositionMapping`, `LintConfig`, `InlineDirectives` | the rule shape, what a rule reads and reports, and markdownlint's coordinates and configuration | the document modules and `effect`; never a rule, the config reader, `node:` or a format engine |
 | `MarkdownLint`, `MarkdownlintAdapter` | the two hosts | the same |
-| `LintRules` | the 53 ported built-in rules, one free-standing named export each (`MD001` … `MD060`), `rules`, every port in markdownlint's order, and `uncovered`, the built-in rule names with no port, which is empty | every rule file |
+| `LintRules` | the 53 ported built-in rules, one free-standing named export each (`MD001` … `MD060`), `all`, every port in markdownlint's order, and `uncovered`, the built-in rule names with no port, which is empty | every rule file |
 | `MarkdownlintConfigFile` | the reader and `MarkdownlintConfigError` | `@effected/jsonc`, `@effected/yaml`, `FileSystem` and `Path` |
+
+Each module is one namespace: its functions are its own exports, and a class or
+type of the module's own name is written twice, `LintRule.LintRule.make`.
 
 The rule files sit in `src/internal/rules/` and `LintRules` re-exports each by
 name, because only a module file may re-export and only from `src/internal/`
-([the module shape](../conventions/module-shape.md)). What the modules share is
+([the module shape](../conventions/module-shape.md)). The rule files make their
+`LintRule` and `internal/lint/host.ts` makes every `LintDiagnostic` and
+`FixInfo`, so those classes are declared in `src/internal/lint/rule.ts` and
+`diagnostic.ts` and their modules re-export them by name. What the modules share is
 in `src/internal/lint/`: `lines.ts` and `references.ts` would collide with the
 engine's own files of those names. Both folders import public modules, which the
 engine's internals do not, and nothing outside the lint imports either folder.
 
 The rules are separate exports so a bundler keeps only the ones a consumer names.
+The bundle budgets hold it: `MD001` from the `LintRules` subpath is about 6 KB
+minified with `effect` external under rolldown and esbuild and holds no string of
+MD013. Named through the root it is the same under rolldown and about 224 KB
+under esbuild, which keeps every member of the namespace. A consumer of
+`Markdown.parse` holds no rule and no linter under either.
 The index lists `LintRules`, so an importer of the root that keeps every module
 keeps every rule; the eight other lint modules on the index reach none, which
 `rules-metadata.test.ts` holds by walking the source import graph.
 `MarkdownlintConfigFile` is subpath-only: it needs two optional peers, `jsonc` and
 `yaml`, and is the package's one module that does IO. `lint/subpaths.test.ts`
 reads the built declarations of these two and pins that they name the lint
-modules' own classes and no type a consumer cannot import.
+modules' own types and no type a consumer cannot import.
 
 ### Lint surface
 
@@ -1035,28 +1046,29 @@ One file per concept under `src/`, plus `src/internal/lint/host.ts` — the pars
 context construction and rule run both hosts share, which is what makes
 "the hosts agree" a property of one module rather than of two copies.
 
-- `LintRule` — a `Schema.Class` of `names`, `description`, `tags`, optional
+- `LintRule` — the class `LintRule`, a `Schema.Class` of `names`, `description`, `tags`, optional
   `information` (a URL string) and `check: (context, report) => void`.
   `make` validates the metadata to markdownlint's own custom-rule validation
   (non-empty names and tags, no name twice ignoring case, no tag equal to a
   name, an absolute URL), so an adapted rule is never refused by markdownlint
   at lint time. The first name is the rule's identity (`name` getter).
-- `LintContext` — type-only: `name`, `document` (`MarkdownDocument`),
+- `LintContext` — types alone. `LintContext`: `name`, `document` (`MarkdownDocument`),
   `root`, `source` (the whole text, frontmatter included), `lines`,
-  `frontmatter: Option<LintFrontmatter>` (the kit capture node, its line
+  `frontmatter: Option<Frontmatter>` (the kit capture node, its line
   count and lines), `mapping`, `config` (the rule's own settings, without
   `enabled` and `severity`), and `diagnostic(report)`, the builder a rule
-  reports through. A `LintReport` names its anchor as a node or an offset
+  reports through. A `Report` names its anchor as a node or an offset
   span, plus optional `detail`, `context`, `range` (`true` for the anchor's
   span, or another span) and `fix` (a kit offset edit).
-- `LintDiagnostic` — `ruleNames`, `lineNumber`, `column`, `severity`
-  (`LintSeverity`, `"error"` or `"warning"`), and `Option`s of
+- `LintDiagnostic` — the class `LintDiagnostic`: `ruleNames`, `lineNumber`, `column`, `severity`
+  (`LintConfig.Severity`, `"error"` or `"warning"`), and `Option`s of
   `detail`, `context`, `range` (`[column, length]`), `fixInfo`
-  (`LintFixInfo`, markdownlint's one-line fix with its own optional field
+  (`FixInfo`, whose schema identifier is `LintFixInfo`: markdownlint's one-line fix with its own optional field
   names) and `edit` (the kit `MarkdownEdit`). Absence is `Option.none()`
   everywhere; an empty `detail`/`context` reads as absent, as markdownlint
   reads it.
-- `PositionMapping` — the one place a position is translated: offsets to
+- `PositionMapping` — `fromSource` and `fromDocument` build the class of the
+  same name, the one place a position is translated: offsets to
   1-based lines and UTF-16 columns over `LineIndex`'s "lsp" line breaks
   (markdownlint's own `\r\n?|\n` split), `range` cut to one line (the
   diagnostic's own line, which `LintContext.diagnostic` passes, else the
@@ -1069,15 +1081,16 @@ context construction and rule run both hosts share, which is what makes
   writes it and its `applyFix` expects it; the kit `edit` keeps the source's
   own ending.
   `lineStart(lineNumber)` is a line's start offset: the one line table the
-  rules read, so no rule keeps a second one.
-- `LintConfig` — static, pure: `effective(config, rules)` resolves
+  rules read, so no rule keeps a second one. `makeEdit` copies a plain edit
+  into a `MarkdownEdit`.
+- `LintConfig` — pure functions: `resolve(config, rules)` resolves
   markdownlint's configuration object (`default`, rule and tag keys,
   `enabled` and `severity` inside a rule's object) to per-rule
   `enabled`, `severity` and settings maps (a key naming a tag or a
   name, case-insensitive, reaches every rule it names), `merge(base, over)`
   is markdownlint's shallow `extends` merge, and `key(rule)` is the key a rule's
   entries live under.
-- `InlineDirectives` — static, pure: `resolve(lines, config, rules,
+- `InlineDirectives` — pure: `resolve(lines, config, rules,
   options)` reads the `<!-- markdownlint-… -->` comments (`disable`,
   `enable`, `capture`, `restore`, the `-file`, `-line` and `-next-line`
   forms, `configure-file`) and returns the effective configuration and each
@@ -1102,16 +1115,15 @@ context construction and rule run both hosts share, which is what makes
   would lose content withheld and named (see
   [Fixes and a document's content](#fixes-and-a-documents-content)), and
   `lintEffect`, the `Effect` under a `MarkdownLint.lint` span defined in
-  terms of `lint`. Options (`MarkdownLintOptions`): `name`, `dialect`,
+  terms of `lint`. Options (`Options`): `name`, `dialect`,
   `frontmatter`, `config` and `noInlineConfig`. Defaults: gfm, frontmatter
   capture on (markdownlint always strips front matter), `{ default: true }`,
   inline comments honoured. Findings come in rule order, then report
   order. Two rules sharing a name throws, as a wiring error.
-- `MarkdownlintAdapter` — `rule(lintRule, options)` and `rules(lintRules,
+- `MarkdownlintAdapter` — `fromRule(rule, options)` and `fromRules(rules,
   options)` return objects satisfying markdownlint's `Rule` with
-  `parser: "none"`; the local types (`MarkdownlintRule`,
-  `MarkdownlintRuleParams`, `MarkdownlintOnError`, `MarkdownlintErrorInfo`,
-  `MarkdownlintFixInfo`) are a subset of markdownlint's
+  `parser: "none"`; the local types (`Rule`,
+  `RuleParams`, `OnError`, `ErrorInfo`, `FixInfo`) are a subset of markdownlint's
   `lib/markdownlint.d.mts`, mutable where markdownlint's are so the object
   is assignable to its `Rule`[^markdownlint-types].
 
@@ -1146,9 +1158,9 @@ BOM fixture and compares).
 same text and tree in both hosts: front matter is found by markdownlint's
 own pattern, run with the RE2 semantics markdownlint runs it under (ASCII
 `\s`, `^` and `$` at `\n` only), HTML comment bodies after the front matter
-are masked before the parse, and `LintFrontmatter.lineCount` and `lines` are
+are masked before the parse, and `LintContext.Frontmatter.lineCount` and `lines` are
 markdownlint's own front matter count (its closing `---` swallows trailing
-blank lines). `LintFrontmatter.node` is `Option.some` only when the kit
+blank lines). `LintContext.Frontmatter.node` is `Option.some` only when the kit
 captured that block too; a block the kit does not capture (`{…}`, a
 `...`-closed one) is parsed as spaces of equal length, so no tree node lies
 inside it and no offset moves. A `---json` block is not front matter to
@@ -1250,13 +1262,13 @@ a package specifier or a leading `~`, which markdownlint also resolves, is
 read as a relative path (see Lint known divergences).
 Each file is merged over the one it extends with `LintConfig.merge`. The caps
 are 16 links and 1 MiB per file, the size checked before parsing.
-`resolve(filePath, { root })` follows markdownlint-cli2, as a probe of cli2
+`load(filePath, { root })` follows markdownlint-cli2, as a probe of cli2
 0.24.2 established. It walks from the file's directory up to `root`. In each
 directory the first of `.markdownlint.jsonc`, `.json`, `.yaml`, `.yml` is
 that directory's config. The nearest directory holding one decides, with its
 own `extends` chain. A farther directory's config is **replaced**, not merged:
 cli2 inherits an ancestor's config only into a directory with none. The
-result, `ResolvedLintConfig`, is the `config`, the `files` it came from (the
+result, `Resolved`, is the `config`, the `files` it came from (the
 nearest file then its `extends` chain) and the unsupported files the walk
 `skipped`; with no config found it is `{}`. Every failure is a
 `MarkdownlintConfigError`, a `Schema.TaggedError` with a `reason`
@@ -1277,7 +1289,7 @@ lists any built-in rule with no port, is empty. The metadata gate in `rules-meta
 the installed markdownlint's rule list and requires every port's metadata
 to equal it, both lists to be in markdownlint's order, every built-in rule
 to be ported or uncovered exactly once, and `LintRules` to export by
-name exactly the rules its `rules` array lists.
+name exactly the rules its `all` array lists.
 
 MD034 reads micromark's GFM literal autolinks. micromark tokenizes a
 literal as it reads the text, before emphasis and brackets resolve, where
@@ -1317,7 +1329,7 @@ escape or entity was positioned inside it, and the email postprocess went
 quadratic on a run of many text nodes.
 
 MD053's fix is markdownlint's whole-line delete: it reports with
-`LintReport.deletesLine`, so its `fixInfo` is `deleteCount: -1` whatever the
+`LintContext.Report.deletesLine`, so its `fixInfo` is `deleteCount: -1` whatever the
 edit's span, and `MarkdownLint.applyFixes` removes each run of deleted
 lines as markdownlint does (a run reaching the source's end taking the line
 break before it), alone and beside other rules' edits on those lines.
@@ -1427,12 +1439,12 @@ hardening cap. Both hosts report that as one finding per rule at the
 refusal, `detail` the parse error's message, because markdownlint gives a
 rule no failure channel and the two hosts must agree. A rule's own `throw`
 propagates (in `lintEffect`, a defect); markdownlint reports or rethrows it
-per its `handleRuleFailures`. `LintRule.make` with bad metadata throws.
+per its `handleRuleFailures`. `LintRule.LintRule.make` with bad metadata throws.
 
 ### Lint observability
 
 Three named spans: `effected.markdown.MarkdownLint.lint` on `lintEffect`, and
-`effected.markdown.MarkdownlintConfigFile.read` and `.resolve`. Everything else is
+`effected.markdown.MarkdownlintConfigFile.read` and `.load`. Everything else is
 a plain synchronous function; no logging, no metrics.
 
 ### Lint testing
@@ -1881,7 +1893,7 @@ a plain synchronous function; no logging, no metrics.
 - **Findings come in rule order.** `MarkdownLint.lint` returns findings in
   the order of the rules it was given, each rule's in the order it reported
   them; markdownlint sorts its results by rule name, then line. With the
-  rules in name order (the order of `rules`) the two agree except where one
+  rules in name order (the order of `LintRules.all`) the two agree except where one
   rule reports lines out of order: over the corpus in LF and CRLF, 2 of 874
   inputs, `lists-in-blockquote.md`, where MD004 walks a nested list in a
   blockquote and reports lines 68 and 69 before 65. With the rule list
@@ -1891,7 +1903,7 @@ a plain synchronous function; no logging, no metrics.
 
 - `MarkdownlintConfigFile` loads no JavaScript config (`.markdownlint.cjs`, `.mjs`) and
   none of cli2's own options files (`.markdownlint-cli2.*`). A directory
-  holding only such files goes in `ResolvedLintConfig.skipped` and the walk
+  holding only such files goes in `MarkdownlintConfigFile.Resolved.skipped` and the walk
   continues to its parent; cli2 would load the JS config and stop there.
   Named directly or by `extends`, such a file fails `unsupported`. Beside a
   supported file it is not reported: cli2 prefers the supported file.

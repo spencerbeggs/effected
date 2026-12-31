@@ -5,11 +5,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Corpus } from "@effected/testing";
 import { Result } from "effect";
-import { LintRule } from "../../src/LintRule.js";
-import { rules } from "../../src/LintRules.js";
+import * as LintRule from "../../src/LintRule.js";
+import * as LintRules from "../../src/LintRules.js";
 import * as Markdown from "../../src/Markdown.js";
 import * as MarkdownDocument from "../../src/MarkdownDocument.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 import { DIFFERENTIAL_TIMEOUT, corpus } from "./helpers/differential.js";
 
 // Settings for the two rules that fix little or nothing under their defaults.
@@ -53,7 +53,7 @@ describe("the ported rules' fixes and a document's content", () => {
 		let fixes = 0;
 		for (const { name, source } of corpus) {
 			const before = facts(source);
-			for (const rule of rules) {
+			for (const rule of LintRules.all) {
 				const config = { default: false, [rule.name]: SETTINGS[rule.name] ?? true };
 				const findings = MarkdownLint.lint(source, [rule], { config });
 				const report = MarkdownLint.fixReport(source, findings);
@@ -76,7 +76,7 @@ describe("the ported rules' fixes and a document's content", () => {
 		for (const { name, source } of corpus) {
 			const report = MarkdownLint.fixReport(
 				source,
-				MarkdownLint.lint(source, rules, { config: { default: true, ...SETTINGS } }),
+				MarkdownLint.lint(source, LintRules.all, { config: { default: true, ...SETTINGS } }),
 			);
 			const [before, after] = [facts(source), facts(report.text)];
 			assert.deepStrictEqual(after.code, before.code, name);
@@ -86,7 +86,7 @@ describe("the ported rules' fixes and a document's content", () => {
 
 	// The control: a fix that loses a word, over the same documents, is withheld on every one.
 	it("are not all let through: a fix dropping a word is withheld everywhere", { timeout: DIFFERENTIAL_TIMEOUT }, () => {
-		const dropsWord = LintRule.make({
+		const dropsWord = LintRule.LintRule.make({
 			names: ["drops-word"],
 			description: "Drops the first word of the first text",
 			tags: ["probe"],

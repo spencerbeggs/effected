@@ -3,10 +3,10 @@
 // `listItemPrefixWhitespace`, the spaces after the marker; the kit reads the
 // same through the shared prefix reading.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { flowNodesWithAncestors, listItemPrefix, listTokenEndLine } from "../lint/containers.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 import { REPEAT_CAP, numberSetting } from "../lint/settings.js";
 
 /**

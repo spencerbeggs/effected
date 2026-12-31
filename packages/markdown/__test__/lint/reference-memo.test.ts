@@ -5,7 +5,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { isReference, referenceMemoLimit, referenceMemoSize } from "../../src/internal/lint/inline.js";
 import { MD037 } from "../../src/internal/rules/MD037.js";
 import { MD052 } from "../../src/internal/rules/MD052.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 
 describe("isReference's memo", () => {
 	it("stays bounded over more distinct references than it holds", () => {

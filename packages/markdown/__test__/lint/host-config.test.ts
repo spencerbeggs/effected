@@ -7,15 +7,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Result } from "effect";
 import { unmaskedSource } from "../../src/internal/lint/memo.js";
-import type { LintConfigRecord } from "../../src/LintConfig.js";
-import type { LintContext } from "../../src/LintContext.js";
-import type { LintDiagnostic } from "../../src/LintDiagnostic.js";
-import { LintRule } from "../../src/LintRule.js";
+import type * as LintConfig from "../../src/LintConfig.js";
+import type * as LintContext from "../../src/LintContext.js";
+import type * as LintDiagnostic from "../../src/LintDiagnostic.js";
+import * as LintRule from "../../src/LintRule.js";
 import * as Markdown from "../../src/Markdown.js";
 import * as MarkdownDocument from "../../src/MarkdownDocument.js";
-import type { MarkdownLintOptions } from "../../src/MarkdownLint.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
-import { MarkdownlintAdapter } from "../../src/MarkdownlintAdapter.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
+import * as MarkdownlintAdapter from "../../src/MarkdownlintAdapter.js";
 import { markdownlintLint } from "./helpers/markdownlint-oracle.js";
 
 // The 0-based offset each line of `source` starts at, split as markdownlint splits.
@@ -26,7 +25,7 @@ const lineStarts = (source: string): Array<number> => {
 };
 
 // Reports once per non-blank line, its text as the detail.
-const everyLine = LintRule.make({
+const everyLine = LintRule.LintRule.make({
 	names: ["every-line"],
 	description: "Reports every non-blank line",
 	tags: ["probe"],
@@ -40,7 +39,7 @@ const everyLine = LintRule.make({
 });
 
 // Reports its configuration once, on line 1.
-const echoConfig = LintRule.make({
+const echoConfig = LintRule.LintRule.make({
 	names: ["echo-config"],
 	description: "Reports its configuration",
 	tags: ["probe"],
@@ -51,14 +50,14 @@ const echoConfig = LintRule.make({
 
 const probes = [everyLine, echoConfig];
 
-const lines = (findings: ReadonlyArray<LintDiagnostic>) => findings.map((finding) => finding.lineNumber);
+const lines = (findings: ReadonlyArray<LintDiagnostic.LintDiagnostic>) => findings.map((finding) => finding.lineNumber);
 
-const capture = (source: string, options?: MarkdownLintOptions): LintContext => {
-	let seen: LintContext | undefined;
+const capture = (source: string, options?: MarkdownLint.Options): LintContext.LintContext => {
+	let seen: LintContext.LintContext | undefined;
 	MarkdownLint.lint(
 		source,
 		[
-			LintRule.make({
+			LintRule.LintRule.make({
 				names: ["capture"],
 				description: "Hands its context out",
 				tags: ["probe"],
@@ -70,13 +69,13 @@ const capture = (source: string, options?: MarkdownLintOptions): LintContext => 
 		options,
 	);
 	assert.isDefined(seen);
-	return seen as LintContext;
+	return seen as LintContext.LintContext;
 };
 
 describe("MarkdownLint applies markdownlint configuration", () => {
 	it("runs nothing under default: false, and a rule the config names", () => {
 		let ran = 0;
-		const counting = LintRule.make({
+		const counting = LintRule.LintRule.make({
 			names: ["counting"],
 			description: "Counts its runs",
 			tags: ["probe"],
@@ -217,7 +216,7 @@ const inputs: ReadonlyArray<readonly [string, string]> = [
 	["a byte order mark", "﻿a\n<!-- markdownlint-disable-line -->\n"],
 ];
 
-const configs: ReadonlyArray<LintConfigRecord> = [
+const configs: ReadonlyArray<LintConfig.LintConfig> = [
 	{ default: false, "every-line": true, "echo-config": true },
 	{ default: false },
 	{ default: false, "every-line": true },
@@ -228,11 +227,11 @@ const configs: ReadonlyArray<LintConfigRecord> = [
 
 const probeNames = new Set(probes.map((rule) => rule.name));
 
-const viaMarkdownlint = (text: string, config: LintConfigRecord, noInlineConfig: boolean) =>
+const viaMarkdownlint = (text: string, config: LintConfig.LintConfig, noInlineConfig: boolean) =>
 	(
 		markdownlintLint({
 			strings: { input: text },
-			customRules: MarkdownlintAdapter.rules(probes),
+			customRules: MarkdownlintAdapter.fromRules(probes),
 			config,
 			noInlineConfig,
 		}).input ?? []
@@ -245,7 +244,7 @@ const viaMarkdownlint = (text: string, config: LintConfigRecord, noInlineConfig:
 			severity: result.severity,
 		}));
 
-const viaHost = (text: string, config: LintConfigRecord, noInlineConfig: boolean) =>
+const viaHost = (text: string, config: LintConfig.LintConfig, noInlineConfig: boolean) =>
 	MarkdownLint.lint(text, probes, { config, noInlineConfig })
 		.map((finding) => ({
 			rule: finding.ruleNames[0],
@@ -283,8 +282,8 @@ describe("the programmatic host agrees with markdownlint", () => {
 });
 
 // A rule that hands out what it read, through either entry point.
-const seeing = (into: Array<LintContext>) =>
-	LintRule.make({
+const seeing = (into: Array<LintContext.LintContext>) =>
+	LintRule.LintRule.make({
 		names: ["seeing"],
 		description: "Hands its context out",
 		tags: ["probe"],
@@ -316,7 +315,7 @@ describe("lintDocument gives a rule what lint gives it", () => {
 
 	it("hides a comment's markup from lintDocument's rules, as from lint's", () => {
 		const source = "Text <!-- <b>x</b> -->\n";
-		const seen: Array<LintContext> = [];
+		const seen: Array<LintContext.LintContext> = [];
 		MarkdownLint.lintDocument(parsed(source, true), [seeing(seen)]);
 		MarkdownLint.lint(source, [seeing(seen)]);
 		assert.lengthOf(seen, 2);
@@ -328,9 +327,9 @@ describe("lintDocument gives a rule what lint gives it", () => {
 
 	it("reads a { } block through lintDocument as front matter with no node", () => {
 		const source = '{\n"title": "x"\n}\n# H\n';
-		const seen: Array<LintContext> = [];
+		const seen: Array<LintContext.LintContext> = [];
 		MarkdownLint.lintDocument(parsed(source, true), [seeing(seen)]);
-		const context = seen[0] as LintContext;
+		const context = seen[0] as LintContext.LintContext;
 		const frontmatter = Option.getOrThrow(context.frontmatter);
 		assert.strictEqual(frontmatter.lineCount, 3);
 		assert.isTrue(Option.isNone(frontmatter.node));
@@ -338,7 +337,7 @@ describe("lintDocument gives a rule what lint gives it", () => {
 	});
 
 	it("reuses the given parse when it already is the aligned reading, and re-reads otherwise", () => {
-		const seen: Array<LintContext> = [];
+		const seen: Array<LintContext.LintContext> = [];
 		const aligned = parsed("---\ntitle: x\n---\n# H\n", true);
 		MarkdownLint.lintDocument(aligned, [seeing(seen)]);
 		assert.strictEqual(seen[0]?.document, aligned);
@@ -356,7 +355,7 @@ describe("lintDocument gives a rule what lint gives it", () => {
 
 	it("re-reads a commonmark document with the dialect the caller names", () => {
 		const source = "~~gone~~ <!-- note -->\n";
-		const types = LintRule.make({
+		const types = LintRule.LintRule.make({
 			names: ["types"],
 			description: "Reports the paragraph's child types",
 			tags: ["probe"],

@@ -147,6 +147,8 @@ describe("the built package", () => {
 		assert.isUndefined(root.failure);
 		const listed = root.names?.split(",") ?? [];
 		assert.include(listed, "MarkdownFrontmatter");
+		assert.include(listed, "MarkdownLint");
+		assert.include(listed, "LintRules");
 		for (const module of listed) {
 			assert.isUndefined(importIn(directory, `@effected/markdown/${module}`).failure, module);
 		}
@@ -168,7 +170,7 @@ describe("the built package", () => {
 		assert.include(importIn(consumer("config-jsonc", ["jsonc"]), specifier).failure, "'@effected/yaml'");
 		assert.include(importIn(consumer("config-yaml", ["yaml"]), specifier).failure, "'@effected/jsonc'");
 		assert.deepStrictEqual(importIn(consumer("config-both", ["jsonc", "yaml"]), specifier), {
-			names: "MarkdownlintConfigError,MarkdownlintConfigFile",
+			names: "MarkdownlintConfigError,load,read",
 		});
 	});
 

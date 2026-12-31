@@ -1,8 +1,8 @@
 // MD050 `strong-style`: a port of markdownlint's MD050 (in
 // lib/md049-md050.mjs) over the kit tree (see `emphasisStyleReports`).
 
-import { LintRule } from "../../LintRule.js";
 import { emphasisStyleReports } from "../lint/emphasis-style.js";
+import { LintRule } from "../lint/rule.js";
 
 /**
  * MD050 `strong-style`: strong emphasis uses one marker, `**` or `__`.

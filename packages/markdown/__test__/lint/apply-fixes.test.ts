@@ -7,16 +7,16 @@ import { assert, describe, it } from "@effect/vitest";
 import { applyFixesCounted } from "../../src/internal/lint/apply-fixes.js";
 import { MD012 } from "../../src/internal/rules/MD012.js";
 import { MD022 } from "../../src/internal/rules/MD022.js";
-import { LintRule } from "../../src/LintRule.js";
-import { rules } from "../../src/LintRules.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
-import { MarkdownlintAdapter } from "../../src/MarkdownlintAdapter.js";
-import type { LintEditLike } from "../../src/PositionMapping.js";
+import * as LintRule from "../../src/LintRule.js";
+import * as LintRules from "../../src/LintRules.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
+import * as MarkdownlintAdapter from "../../src/MarkdownlintAdapter.js";
+import type * as PositionMapping from "../../src/PositionMapping.js";
 import { markdownlintLint, oracleApplyFixes, oracleLint } from "./helpers/markdownlint-oracle.js";
 
 // Reports one finding per edit, at the edit's offset.
-const reporting = (edits: ReadonlyArray<LintEditLike>) =>
-	LintRule.make({
+const reporting = (edits: ReadonlyArray<PositionMapping.EditLike>) =>
+	LintRule.LintRule.make({
 		names: ["fixes-probe"],
 		description: "Reports the given fixes",
 		tags: ["probe"],
@@ -26,16 +26,16 @@ const reporting = (edits: ReadonlyArray<LintEditLike>) =>
 	});
 
 // What markdownlint's own applyFixes makes of the rule's fixes, reported through the adapter.
-const viaMarkdownlint = (source: string, rule: LintRule): string => {
+const viaMarkdownlint = (source: string, rule: LintRule.LintRule): string => {
 	const results = markdownlintLint({
 		strings: { input: source },
-		customRules: [MarkdownlintAdapter.rule(rule)],
+		customRules: [MarkdownlintAdapter.fromRule(rule)],
 		config: { default: false, [rule.name]: true },
 	}).input;
 	return oracleApplyFixes(source, results ?? []);
 };
 
-const check = (source: string, edits: ReadonlyArray<LintEditLike>, expected: string) => {
+const check = (source: string, edits: ReadonlyArray<PositionMapping.EditLike>, expected: string) => {
 	const rule = reporting(edits);
 	const fixed = MarkdownLint.applyFixes(source, MarkdownLint.lint(source, [rule]));
 	assert.strictEqual(fixed, expected, "kit");
@@ -133,12 +133,12 @@ describe("MarkdownLint.applyFixes", () => {
 	});
 
 	it("returns one line ending throughout, the one the text uses most, as markdownlint's applyFixes does", () => {
-		const config = Object.fromEntries([["default", false], ...rules.map((rule) => [rule.name, true])]);
+		const config = Object.fromEntries([["default", false], ...LintRules.all.map((rule) => [rule.name, true])]);
 		for (const [source, expected] of [
 			["# A\r\n## B\n### C\r\n", "# A\r\n\r\n## B\r\n\r\n### C\r\n"],
 			["text\r\n# H\ntext\n", "text\n\n# H\n\ntext\n"],
 		] as const) {
-			const fixed = MarkdownLint.applyFixes(source, MarkdownLint.lint(source, rules, { config }));
+			const fixed = MarkdownLint.applyFixes(source, MarkdownLint.lint(source, LintRules.all, { config }));
 			assert.strictEqual(fixed, expected, JSON.stringify(source));
 			assert.strictEqual(oracleApplyFixes(source, oracleLint(source, config)), expected, JSON.stringify(source));
 		}

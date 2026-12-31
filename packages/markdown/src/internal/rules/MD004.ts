@@ -4,9 +4,9 @@
 // marker, and the lists the kit reads inside a math block are dropped, as
 // micromark reads those lines as math.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 import { stringSetting } from "../lint/settings.js";
 
 type Style = "asterisk" | "dash" | "plus";

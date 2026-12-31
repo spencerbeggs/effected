@@ -6,11 +6,11 @@
 // blockquote's marker has a `blockQuotePrefix` there, which ends the run, so
 // every line between the two must be whitespace.
 
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { CONTAINERS } from "../lint/containers.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 
 // Every pair of consecutive sibling blockquotes, at any container depth. In a footnote definition the second
 // one's indentation is a token markdownlint does not pass over (`gfmFootnoteDefinitionIndent`), so none pairs there.
@@ -29,7 +29,7 @@ const quotePairs = (
 	return found;
 };
 
-const blank = (context: LintContext, lineNumber: number): boolean =>
+const blank = (context: LintContext.LintContext, lineNumber: number): boolean =>
 	(context.lines[lineNumber - 1] ?? "").trim() === "";
 
 /**

@@ -38,9 +38,9 @@ import { MD052 } from "../../src/internal/rules/MD052.js";
 import { MD053 } from "../../src/internal/rules/MD053.js";
 import { MD054 } from "../../src/internal/rules/MD054.js";
 import { MD055 } from "../../src/internal/rules/MD055.js";
-import type { LintRule } from "../../src/LintRule.js";
-import { rules } from "../../src/LintRules.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import type * as LintRule from "../../src/LintRule.js";
+import * as LintRules from "../../src/LintRules.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 
 const wideTable = (columns: number, rows: number): string => {
 	const row = (cell: (column: number) => string) =>
@@ -174,7 +174,7 @@ const LINEAR_BOUND = 10;
 // 10,000 against 2,500 of `make`'s unit under `rule` alone, as `Growth.measure` times it.
 const scalingRatio = (
 	make: (count: number) => string,
-	rule: LintRule,
+	rule: LintRule.LintRule,
 	config: Record<string, unknown>,
 ): { readonly value: number; readonly detail: string } => {
 	const { ratio, detail } = Growth.measure(
@@ -196,7 +196,7 @@ const linear = (make: (count: number) => () => unknown, size: number): void => {
 };
 
 const scalingShapes: ReadonlyArray<
-	readonly [name: string, make: (count: number) => string, rule: LintRule, config: Record<string, unknown>]
+	readonly [name: string, make: (count: number) => string, rule: LintRule.LintRule, config: Record<string, unknown>]
 > = [
 	["re-reads URLs after a bracket in inline math", (count) => urlsAfterMathBracket(count), MD034, {}],
 	["reads undefined references and chains", undefinedReferences, MD052, { shortcut_syntax: true }],
@@ -259,10 +259,10 @@ const inputs: ReadonlyArray<readonly [name: string, make: (count: number) => str
 describe("hostile inputs", () => {
 	for (const [name, make, size] of inputs) {
 		it(`lints ${name} with every rule, in time linear in the input`, () => {
-			assert.isAbove(MarkdownLint.lint(make(size), rules).length, 0);
+			assert.isAbove(MarkdownLint.lint(make(size), LintRules.all).length, 0);
 			linear((count) => {
 				const source = make(count);
-				return () => MarkdownLint.lint(source, rules);
+				return () => MarkdownLint.lint(source, LintRules.all);
 			}, size);
 		});
 	}
@@ -402,7 +402,7 @@ describe("hostile settings", () => {
 	it("lints a heading under lines_above: 1e999", () => {
 		const source = '<!-- markdownlint-configure-file {"MD022":{"lines_above":1e999}} -->\n\n# T\n\nx\n';
 		assert.deepStrictEqual(
-			MarkdownLint.lint(source, rules).filter((finding) => finding.ruleNames[0] === "MD022"),
+			MarkdownLint.lint(source, LintRules.all).filter((finding) => finding.ruleNames[0] === "MD022"),
 			[],
 		);
 	});
@@ -411,30 +411,30 @@ describe("hostile settings", () => {
 		const under = (setting: number): string =>
 			`<!-- markdownlint-configure-file {"MD010":{"spaces_per_tab":${setting}}} -->\n\n# T\n\n\tx\n`;
 		const source = under(1e9);
-		const findings = MarkdownLint.lint(source, rules).filter((finding) => finding.ruleNames[0] === "MD010");
+		const findings = MarkdownLint.lint(source, LintRules.all).filter((finding) => finding.ruleNames[0] === "MD010");
 		assert.lengthOf(findings, 1);
 		assert.strictEqual(MarkdownLint.applyFixes(source, findings).split("\n")[4], `${" ".repeat(1_000)}x`);
-		flatInSetting((setting) => () => MarkdownLint.lint(under(setting), rules), 1_000);
+		flatInSetting((setting) => () => MarkdownLint.lint(under(setting), LintRules.all), 1_000);
 	});
 
 	it("lints a sublist under indent: 1e9 at the cost of 1e3, its fix capped", () => {
 		const under = (setting: number): string =>
 			`<!-- markdownlint-configure-file {"MD007":{"indent":${setting}}} -->\n\n# T\n\n- a\n  - b\n`;
 		const source = under(1e9);
-		const findings = MarkdownLint.lint(source, rules).filter((finding) => finding.ruleNames[0] === "MD007");
+		const findings = MarkdownLint.lint(source, LintRules.all).filter((finding) => finding.ruleNames[0] === "MD007");
 		assert.lengthOf(findings, 1);
 		assert.strictEqual(MarkdownLint.applyFixes(source, findings).split("\n")[5], `${" ".repeat(1_002)}- b`);
-		flatInSetting((setting) => () => MarkdownLint.lint(under(setting), rules), 1_000);
+		flatInSetting((setting) => () => MarkdownLint.lint(under(setting), LintRules.all), 1_000);
 	});
 
 	it("lints a list under ul_single: 1e9 at the cost of 1e3, its fix capped", () => {
 		const under = (setting: number): string =>
 			`<!-- markdownlint-configure-file {"MD030":{"ul_single":${setting}}} -->\n\n# T\n\n- a\n`;
 		const source = under(1e9);
-		const findings = MarkdownLint.lint(source, rules).filter((finding) => finding.ruleNames[0] === "MD030");
+		const findings = MarkdownLint.lint(source, LintRules.all).filter((finding) => finding.ruleNames[0] === "MD030");
 		assert.lengthOf(findings, 1);
 		assert.strictEqual(MarkdownLint.applyFixes(source, findings).split("\n")[4], `-${" ".repeat(1_000)}a`);
-		flatInSetting((setting) => () => MarkdownLint.lint(under(setting), rules), 1_000);
+		flatInSetting((setting) => () => MarkdownLint.lint(under(setting), LintRules.all), 1_000);
 	});
 
 	it("lints proper names under a list of 1,000 names, in time linear in the text", () => {
@@ -442,28 +442,28 @@ describe("hostile settings", () => {
 		const text = (lines: number): string =>
 			`${Array.from({ length: lines }, (_, index) => `name${index % 1_000} and www.name${index}.com and \`name1\``).join("\n\n")}\n`;
 		const config = { default: false, MD044: { names } };
-		assert.isAbove(MarkdownLint.lint(text(2_000), rules, { config }).length, 0);
+		assert.isAbove(MarkdownLint.lint(text(2_000), LintRules.all, { config }).length, 0);
 		linear((lines) => {
 			const source = text(lines);
-			return () => MarkdownLint.lint(source, rules, { config });
+			return () => MarkdownLint.lint(source, LintRules.all, { config });
 		}, 2_000);
 	});
 
 	it("lints a one-letter proper name matching 100,000 words, in time linear in the words", () => {
 		const config = { default: false, MD044: { names: ["A", "A B"] } };
-		assert.isAbove(MarkdownLint.lint(`${"a ".repeat(100_000)}\n`, rules, { config }).length, 0);
+		assert.isAbove(MarkdownLint.lint(`${"a ".repeat(100_000)}\n`, LintRules.all, { config }).length, 0);
 		linear((words) => {
 			const source = `${"a ".repeat(words)}\n`;
-			return () => MarkdownLint.lint(source, rules, { config });
+			return () => MarkdownLint.lint(source, LintRules.all, { config });
 		}, 100_000);
 	});
 
 	it("lints a heading under lines_above: 1e8 at the cost of 1e2, its fix capped", () => {
 		const source = "text\n# T\n";
 		const under = (setting: number) => ({ default: false, MD022: { lines_above: setting } });
-		const findings = MarkdownLint.lint(source, rules, { config: under(1e8) });
+		const findings = MarkdownLint.lint(source, LintRules.all, { config: under(1e8) });
 		assert.lengthOf(findings, 1);
 		assert.strictEqual(MarkdownLint.applyFixes(source, findings), `text\n${"\n".repeat(1_000)}# T\n`);
-		flatInSetting((setting) => () => MarkdownLint.lint(source, rules, { config: under(setting) }), 100);
+		flatInSetting((setting) => () => MarkdownLint.lint(source, LintRules.all, { config: under(setting) }), 100);
 	});
 });

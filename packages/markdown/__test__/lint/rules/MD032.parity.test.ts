@@ -6,7 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Corpus } from "@effected/testing";
 import { Option } from "effect";
 import { MD032 } from "../../../src/internal/rules/MD032.js";
-import { MarkdownLint } from "../../../src/MarkdownLint.js";
+import * as MarkdownLint from "../../../src/MarkdownLint.js";
 import { DIFFERENTIAL_TIMEOUT, differential, runRule } from "../helpers/differential.js";
 import { wrappedLinkEnds } from "../helpers/link-grid.js";
 import { oracleLint } from "../helpers/markdownlint-oracle.js";

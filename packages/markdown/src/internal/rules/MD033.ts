@@ -3,8 +3,8 @@
 // inline HTML, and the tags inside each HTML block, which it re-parses.
 // `htmlTextTokens` reads both from the kit tree.
 
-import { LintRule } from "../../LintRule.js";
 import { htmlTagInfo, htmlTextRange, htmlTextTokens } from "../lint/html-text.js";
+import { LintRule } from "../lint/rule.js";
 import { lowerCaseList, rawSetting } from "../lint/settings.js";
 
 /**

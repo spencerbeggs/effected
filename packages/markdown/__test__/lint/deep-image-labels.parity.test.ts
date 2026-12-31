@@ -14,7 +14,7 @@ import { MD052 } from "../../src/internal/rules/MD052.js";
 import { MD053 } from "../../src/internal/rules/MD053.js";
 import { MD054 } from "../../src/internal/rules/MD054.js";
 import { MD059 } from "../../src/internal/rules/MD059.js";
-import type { LintRule } from "../../src/LintRule.js";
+import type * as LintRule from "../../src/LintRule.js";
 import { compareOne } from "./helpers/differential.js";
 
 const LEVEL = "_e_ *f* __s__ **t** [ sp ](u) [z]() [x][q] [y][r] [r] [click here](u) ";
@@ -25,7 +25,7 @@ const nestedImages = (depth: number): string =>
 
 // Each rule and its settings, and whether markdownlint reports a finding per level (MD053 reports the one unused
 // definition, and reads the levels for the uses that keep `[r]` used).
-const readers: ReadonlyArray<readonly [rule: LintRule, settings: unknown, perLevel: boolean]> = [
+const readers: ReadonlyArray<readonly [rule: LintRule.LintRule, settings: unknown, perLevel: boolean]> = [
 	[MD039, true, true],
 	[MD042, true, true],
 	[MD049, true, true],
@@ -57,7 +57,7 @@ describe("images nested in image labels", () => {
 // plays no part in how the label holding it reads: a `$` in it can pair with one past it and open math, a link formed
 // in it makes the link starts before it inactive, and a `]` in a code span in it does not end the label holding it.
 const MD054_ALL = { inline: false, full: false, shortcut: false, collapsed: false, autolink: false };
-const across: ReadonlyArray<readonly [name: string, source: string, rule: LintRule, settings: unknown]> = [
+const across: ReadonlyArray<readonly [name: string, source: string, rule: LintRule.LintRule, settings: unknown]> = [
 	["a `$` pairing out of a nested label", "![x ![a $](x) [b][c] $](y)\n", MD052, true],
 	[
 		"a `$` pairing out of a nested label, shortcuts read",

@@ -5,7 +5,7 @@
 // one; those micromark reads as math are dropped (see `inlineNodes`), and
 // those of image descriptions are read from source (see `imageLabelNodes`).
 
-import type { LintContext, LintReport } from "../../LintContext.js";
+import type * as LintContext from "../../LintContext.js";
 import { imageLabelNodes, inlineNodes } from "./inline.js";
 import { coercedText } from "./settings.js";
 
@@ -18,15 +18,15 @@ const intraword = /^\w$/;
  * @internal
  */
 export const emphasisStyleReports = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	type: "emphasis" | "strong",
 	asterisk: string,
 	underline: string,
-): ReadonlyArray<LintReport> => {
+): ReadonlyArray<LintContext.Report> => {
 	const raw = context.config.style;
 	let style: unknown = raw || "consistent";
 	const width = asterisk.length;
-	const reports: Array<LintReport> = [];
+	const reports: Array<LintContext.Report> = [];
 	// The tree's nodes and those of image descriptions, in document order (an outer node before one it holds).
 	const spans = [
 		...inlineNodes(context, type).map((node) => ({ start: node.position.start.offset, end: node.position.end.offset })),

@@ -6,11 +6,11 @@
 // and `meta` are decoded. The fences the kit reads inside a math block are
 // dropped, as micromark reads those lines as math.
 
-import { LintRule } from "../../LintRule.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { codeNodes } from "../lint/code-blocks.js";
 import { errorContext } from "../lint/lines.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSetting, rawSetting } from "../lint/settings.js";
 
 // An opening fence line from its fence on: the fence, then the info word and the meta after it.

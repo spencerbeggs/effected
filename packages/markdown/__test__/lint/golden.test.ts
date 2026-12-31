@@ -18,8 +18,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { LintDiagnostic } from "../../src/LintDiagnostic.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import type * as LintDiagnostic from "../../src/LintDiagnostic.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 import { changesetRules } from "./rules/index.js";
 
 interface ProgrammaticFinding {
@@ -51,7 +51,7 @@ const golden: { readonly cases: ReadonlyArray<GoldenCase> } = JSON.parse(
 	readFileSync(join(import.meta.dirname, "fixtures", "changesets", "golden.json"), "utf8"),
 );
 
-const asProgrammatic = (finding: LintDiagnostic): ProgrammaticFinding => ({
+const asProgrammatic = (finding: LintDiagnostic.LintDiagnostic): ProgrammaticFinding => ({
 	rule: finding.ruleNames[0],
 	line: finding.lineNumber,
 	column: finding.column,

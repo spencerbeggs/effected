@@ -3,9 +3,9 @@
 // block's lines between its fences, an indented block's span, a code span's
 // span — and this module takes those spans from kit node positions.
 
-import { LintRule } from "../../LintRule.js";
 import { codeNodes, fencedInterior } from "../lint/code-blocks.js";
 import { firstContentLine } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 import { REPEAT_CAP, coercedNumber, flagSettingOn, rawSetting, stringListSetting } from "../lint/settings.js";
 
 // A token's extent by 1-based line and column, as markdownlint's micromark tokens carry it.

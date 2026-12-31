@@ -4,10 +4,10 @@
 // code blocks the kit reads inside a math block are dropped, as micromark
 // reads those lines as math.
 
-import { LintRule } from "../../LintRule.js";
 import { codeFlowValues, codeNodes } from "../lint/code-blocks.js";
 import { errorContext } from "../lint/lines.js";
 import { inMathBlock, mathFlowBlocks } from "../lint/math-flow.js";
+import { LintRule } from "../lint/rule.js";
 
 const dollarCommand = /^(\s*)(\$\s+)/;
 

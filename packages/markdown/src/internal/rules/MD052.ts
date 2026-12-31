@@ -5,8 +5,8 @@
 // no definition has and `ignored_labels` does not name, is reported at its
 // start, its context and range its source up to the end of that line.
 
-import { LintRule } from "../../LintRule.js";
 import { referenceData } from "../lint/references.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSetting, setSetting } from "../lint/settings.js";
 
 /**

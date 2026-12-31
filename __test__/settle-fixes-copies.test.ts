@@ -49,14 +49,12 @@ const { YamlEdit, YamlLint } = await load<{
 const {
 	LintDiagnostic: { LintDiagnostic },
 	MarkdownEdit,
-	MarkdownLint: { MarkdownLint },
+	MarkdownLint,
 } = await load<{
 	readonly LintDiagnostic: { readonly LintDiagnostic: Made<object> };
 	readonly MarkdownEdit: { readonly MarkdownEdit: Made<Edit> };
 	readonly MarkdownLint: {
-		readonly MarkdownLint: {
-			readonly fixReport: (source: string, findings: ReadonlyArray<object>) => Report<object>;
-		};
+		readonly fixReport: (source: string, findings: ReadonlyArray<object>) => Report<object>;
 	};
 }>("packages/markdown/src/index.ts");
 

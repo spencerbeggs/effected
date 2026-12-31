@@ -8,16 +8,16 @@
 // `imageLabelNodes`). Links micromark reads as math, or inside an HTML block,
 // are none.
 
-import type { LintContext } from "../../LintContext.js";
-import { LintRule } from "../../LintRule.js";
+import type * as LintContext from "../../LintContext.js";
 import { imageLabelNodes, inlineNodes } from "../lint/inline.js";
 import { errorContext } from "../lint/lines.js";
 import { labelEnd } from "../lint/math-text.js";
 import { normalizeLabel, rawDestination, referenceData, skipSpace } from "../lint/references.js";
+import { LintRule } from "../lint/rule.js";
 
 // markdownlint's `definitions` (see `referenceData`): each definition's normalized label to its destination as
 // written, the first one winning; a destination in angle brackets reads as none.
-const definitionsOf = (context: LintContext): ReadonlyMap<string, string> =>
+const definitionsOf = (context: LintContext.LintContext): ReadonlyMap<string, string> =>
 	new Map([...referenceData(context).definitions].map(([label, definition]) => [label, definition.destination]));
 
 // Whether the link at `[start, end)` is empty, as markdownlint reads its parts.

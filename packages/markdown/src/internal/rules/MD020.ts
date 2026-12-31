@@ -3,9 +3,9 @@
 // as a paragraph, so no heading node exists to read. markdownlint skips code
 // blocks, HTML blocks and math blocks, as MD018 does.
 
-import { LintRule } from "../../LintRule.js";
 import { atxLineRuleSkippedLines } from "../lint/headings.js";
 import { errorContext, firstContentLine } from "../lint/lines.js";
+import { LintRule } from "../lint/rule.js";
 
 // markdownlint's MD020 line shape: hashes, optional space, content, optional space, an optional escaped hash, hashes.
 const closedAtx = /^(#+)([ \t]*)([^# \t\\]|[^# \t][^#]*?[^# \t\\])([ \t]*)((?:\\#)?)(#+)(\s*)$/;

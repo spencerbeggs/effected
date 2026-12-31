@@ -2,7 +2,7 @@
 // inside each HTML block (through the re-read in html-reread.ts), less any
 // inside math, with the tag readers MD033 and MD045 share.
 
-import type { LintContext } from "../../LintContext.js";
+import type * as LintContext from "../../LintContext.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import { flowNodes, isContainer } from "./containers.js";
 import { rereadHtmlBlock, sourceColumn } from "./html-reread.js";
@@ -39,7 +39,7 @@ const inlineHtml = (
  * read from its unmasked source span.
  * @internal
  */
-export const isHtmlFlowComment = (context: LintContext, node: MarkdownNode.MarkdownNode): boolean => {
+export const isHtmlFlowComment = (context: LintContext.LintContext, node: MarkdownNode.MarkdownNode): boolean => {
 	if (node.type !== "html") return false;
 	// markdownlint reads the comment before masking it, so `<!-- a --->` still ends in `-`.
 	const text = unmaskedSource(context).slice(node.position.start.offset, node.position.end.offset);
@@ -48,8 +48,9 @@ export const isHtmlFlowComment = (context: LintContext, node: MarkdownNode.Markd
 	return !comment.startsWith(">") && !comment.startsWith("->") && !comment.endsWith("-");
 };
 
-const rereads: (context: LintContext) => Map<MarkdownNode.MarkdownNode, ReturnType<typeof rereadHtmlBlock>> =
-	perReading(() => new Map());
+const rereads: (
+	context: LintContext.LintContext,
+) => Map<MarkdownNode.MarkdownNode, ReturnType<typeof rereadHtmlBlock>> = perReading(() => new Map());
 
 /**
  * markdownlint's re-parse of an HTML block's lines (see
@@ -57,7 +58,7 @@ const rereads: (context: LintContext) => Map<MarkdownNode.MarkdownNode, ReturnTy
  * @internal
  */
 export const rereadBlock = (
-	context: LintContext,
+	context: LintContext.LintContext,
 	block: MarkdownNode.MarkdownNode,
 ): ReturnType<typeof rereadHtmlBlock> => {
 	const cache = rereads(context);
@@ -70,7 +71,7 @@ export const rereadBlock = (
 };
 
 // The `htmlText` tokens markdownlint's re-parse of an HTML block's lines gives, at their offsets in `source`.
-const blockHtmlText = (context: LintContext, block: MarkdownNode.MarkdownNode) => {
+const blockHtmlText = (context: LintContext.LintContext, block: MarkdownNode.MarkdownNode) => {
 	const { document, lines } = rereadBlock(context, block);
 	if (document === undefined) return [];
 	const text = lines.map((line) => line.text).join("\n");
@@ -102,7 +103,7 @@ const blockHtmlText = (context: LintContext, block: MarkdownNode.MarkdownNode) =
  * (each HTML block is re-read once, however many rules ask) and shared.
  * @internal
  */
-export const htmlTextTokens: (context: LintContext) => ReadonlyArray<HtmlText> = perReading((context) => {
+export const htmlTextTokens: (context: LintContext.LintContext) => ReadonlyArray<HtmlText> = perReading((context) => {
 	const math = mathFlowLines(context);
 	const mathText = mathTextSpans(context.document, context.source);
 	const tokens: Array<HtmlText> = [];

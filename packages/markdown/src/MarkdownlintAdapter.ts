@@ -1,3 +1,29 @@
+/**
+ * Runs lint rules inside markdownlint, as its custom rules, without importing markdownlint.
+ *
+ * @example
+ * ```ts
+ * // .markdownlint-cli2.mjs
+ * import * as LintRule from "@effected/markdown/LintRule";
+ * import * as MarkdownlintAdapter from "@effected/markdown/MarkdownlintAdapter";
+ *
+ * const noH1 = LintRule.LintRule.make({
+ *   names: ["no-h1"],
+ *   description: "No level-1 headings",
+ *   tags: ["headings"],
+ *   check: (context, report) => {
+ *     for (const node of context.root.children) {
+ *       if (node.type === "heading" && node.depth === 1) report(context.diagnostic({ at: node, detail: "Use ##" }));
+ *     }
+ *   },
+ * });
+ *
+ * export default { customRules: MarkdownlintAdapter.fromRules([noH1]) };
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 // The markdownlint host: turn a LintRule into an object markdownlint (and
 // markdownlint-cli2, and the VS Code extension) accepts as a custom rule. No
 // markdownlint import — the contract is matched structurally by the local
@@ -13,8 +39,8 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import type { Reading } from "./internal/lint/host.js";
 import { parseSettings, readSource, refusalDiagnostic, runRule } from "./internal/lint/host.js";
-import type { LintDiagnostic } from "./LintDiagnostic.js";
-import type { LintRule } from "./LintRule.js";
+import type * as LintDiagnostic from "./LintDiagnostic.js";
+import type * as LintRule from "./LintRule.js";
 import type * as Markdown from "./Markdown.js";
 
 /**
@@ -29,7 +55,7 @@ import type * as Markdown from "./Markdown.js";
  *
  * @public
  */
-export interface MarkdownlintRuleParams {
+export interface RuleParams {
 	/** The file or string name. */
 	readonly name: string;
 	/** The content lines, front matter removed. */
@@ -48,7 +74,7 @@ export interface MarkdownlintRuleParams {
  *
  * @public
  */
-export interface MarkdownlintFixInfo {
+export interface FixInfo {
 	/** The line of the fix, when it is not the error's line. */
 	lineNumber?: number;
 	/** The column the edit starts at. */
@@ -64,7 +90,7 @@ export interface MarkdownlintFixInfo {
  *
  * @public
  */
-export interface MarkdownlintErrorInfo {
+export interface ErrorInfo {
 	/** The 1-based line, in `lines` — or in `frontMatterLines` when `frontMatter` is set. */
 	lineNumber: number;
 	/** True when `lineNumber` counts `frontMatterLines`. */
@@ -76,7 +102,7 @@ export interface MarkdownlintErrorInfo {
 	/** The 1-based column and length on the line. */
 	range?: Array<number>;
 	/** The fix. */
-	fixInfo?: MarkdownlintFixInfo;
+	fixInfo?: FixInfo;
 }
 
 /**
@@ -84,7 +110,7 @@ export interface MarkdownlintErrorInfo {
  *
  * @public
  */
-export type MarkdownlintOnError = (info: MarkdownlintErrorInfo) => void;
+export type OnError = (info: ErrorInfo) => void;
 
 /**
  * An object satisfying markdownlint's custom-rule contract (`Rule`): pass it
@@ -98,7 +124,7 @@ export type MarkdownlintOnError = (info: MarkdownlintErrorInfo) => void;
  *
  * @public
  */
-export interface MarkdownlintRule {
+export interface Rule {
 	/** The rule's names. */
 	names: Array<string>;
 	/** The rule's description. */
@@ -110,15 +136,15 @@ export interface MarkdownlintRule {
 	/** The markdownlint parser the rule needs: none. */
 	parser: "none";
 	/** The rule body markdownlint calls. */
-	function: (params: MarkdownlintRuleParams, onError: MarkdownlintOnError) => void;
+	function: (params: RuleParams, onError: OnError) => void;
 }
 
 /**
- * Options for {@link MarkdownlintAdapter.rule}.
+ * Options for {@link MarkdownlintAdapter.fromRule}.
  *
  * @public
  */
-export interface MarkdownlintAdapterOptions {
+export interface Options {
 	/** The dialect to parse with; defaults to `"gfm"`. */
 	readonly dialect?: Markdown.Dialect;
 	/**
@@ -140,14 +166,14 @@ interface CachedParse {
 // frozen `lines` array, so the array's identity is the file's identity.
 const parses = new WeakMap<ReadonlyArray<string>, Array<CachedParse>>();
 
-const sourceOf = (params: MarkdownlintRuleParams): string =>
+const sourceOf = (params: RuleParams): string =>
 	params.frontMatterLines.length === 0
 		? params.lines.join("\n")
 		: `${params.frontMatterLines.join("\n")}\n${params.lines.join("\n")}`;
 
 const documentFor = (
-	params: MarkdownlintRuleParams,
-	options: MarkdownlintAdapterOptions | undefined,
+	params: RuleParams,
+	options: Options | undefined,
 ): Result.Result<Reading, Markdown.MarkdownParseError> => {
 	const settings = parseSettings(options);
 	const key = `${settings.dialect}|${settings.frontmatter}`;
@@ -181,10 +207,10 @@ const settingsOf = (config: unknown): Readonly<Record<string, unknown>> =>
  * the other side of that boundary from its finding cannot be expressed and is
  * dropped from `fixInfo` (the finding still reports).
  */
-const forward = (diagnostic: LintDiagnostic, frontMatterLineCount: number, onError: MarkdownlintOnError): void => {
+const forward = (diagnostic: LintDiagnostic.LintDiagnostic, frontMatterLineCount: number, onError: OnError): void => {
 	const inFrontMatter = diagnostic.lineNumber <= frontMatterLineCount;
 	const relative = (line: number): number => (inFrontMatter ? line : line - frontMatterLineCount);
-	const fixInfo = Option.flatMap(diagnostic.fixInfo, (fix): Option.Option<MarkdownlintFixInfo> => {
+	const fixInfo = Option.flatMap(diagnostic.fixInfo, (fix): Option.Option<FixInfo> => {
 		if (fix.lineNumber !== undefined && fix.lineNumber <= frontMatterLineCount !== inFrontMatter) {
 			return Option.none();
 		}
@@ -206,93 +232,68 @@ const forward = (diagnostic: LintDiagnostic, frontMatterLineCount: number, onErr
 };
 
 /**
- * Run {@link LintRule}s inside markdownlint. Not instantiable.
+ * Adapt one rule to markdownlint's custom-rule contract.
  *
- * @example
- * ```ts
- * // .markdownlint-cli2.mjs
- * import { LintRule } from "@effected/markdown/LintRule";
- * import { MarkdownlintAdapter } from "@effected/markdown/MarkdownlintAdapter";
+ * @remarks
+ * The returned rule's `function` rebuilds the whole file from
+ * `params.frontMatterLines` and `params.lines`, parses it with the kit —
+ * once per file, however many adapted rules run, the parse is shared —
+ * runs the rule's check exactly as `MarkdownLint.lint` would, and forwards
+ * each finding with `onError`. Its findings are therefore the
+ * programmatic host's, translated: a line after the front matter counts
+ * from the first content line, as markdownlint requires; a line inside it
+ * keeps its number and sets `frontMatter: true`. markdownlint adds the
+ * front matter back when it reports, so its `lineNumber`s equal the
+ * programmatic host's.
  *
- * const noH1 = LintRule.make({
- *   names: ["no-h1"],
- *   description: "No level-1 headings",
- *   tags: ["headings"],
- *   check: (context, report) => {
- *     for (const node of context.root.children) {
- *       if (node.type === "heading" && node.depth === 1) report(context.diagnostic({ at: node, detail: "Use ##" }));
- *     }
- *   },
- * });
+ * The check reads markdownlint's own front matter count and the text it
+ * hands rules, comment bodies masked, so it sees what it would see under
+ * `MarkdownLint.lint`. Its `context.config` is `params.config`. Every
+ * finding is forwarded with severity `"error"` on the kit side;
+ * markdownlint applies the configured severity, and its inline comments,
+ * itself.
  *
- * export default { customRules: MarkdownlintAdapter.rules([noH1]) };
- * ```
+ * A document nested past the kit's hardening cap is reported, not
+ * thrown: one finding at the refusal, as `MarkdownLint.lint` reports it.
+ * A rule's own `throw` propagates to markdownlint, which reports or
+ * rethrows it per its `handleRuleFailures` option.
+ *
+ * Each call mints a fresh rule object; bind the result to a `const` when
+ * passing the same rule to several configurations.
+ *
+ * @param rule - The rule to adapt.
+ * @param options - The dialect and frontmatter capture.
+ * @returns A markdownlint custom rule.
  *
  * @public
  */
-export class MarkdownlintAdapter {
-	private constructor() {}
+export function fromRule(rule: LintRule.LintRule, options?: Options): Rule {
+	return {
+		names: [...rule.names],
+		description: rule.description,
+		...(rule.information !== undefined ? { information: new URL(rule.information) } : {}),
+		tags: [...rule.tags],
+		parser: "none",
+		function: (params, onError) => {
+			const parsed = documentFor(params, options);
+			const findings = Result.isFailure(parsed)
+				? [refusalDiagnostic(parsed.failure, rule)]
+				: runRule(parsed.success, rule, { name: params.name, config: settingsOf(params.config), severity: "error" });
+			for (const finding of findings) forward(finding, params.frontMatterLines.length, onError);
+		},
+	};
+}
 
-	/**
-	 * Adapt one rule to markdownlint's custom-rule contract.
-	 *
-	 * @remarks
-	 * The returned rule's `function` rebuilds the whole file from
-	 * `params.frontMatterLines` and `params.lines`, parses it with the kit —
-	 * once per file, however many adapted rules run, the parse is shared —
-	 * runs the rule's check exactly as `MarkdownLint.lint` would, and forwards
-	 * each finding with `onError`. Its findings are therefore the
-	 * programmatic host's, translated: a line after the front matter counts
-	 * from the first content line, as markdownlint requires; a line inside it
-	 * keeps its number and sets `frontMatter: true`. markdownlint adds the
-	 * front matter back when it reports, so its `lineNumber`s equal the
-	 * programmatic host's.
-	 *
-	 * The check reads markdownlint's own front matter count and the text it
-	 * hands rules, comment bodies masked, so it sees what it would see under
-	 * `MarkdownLint.lint`. Its `context.config` is `params.config`. Every
-	 * finding is forwarded with severity `"error"` on the kit side;
-	 * markdownlint applies the configured severity, and its inline comments,
-	 * itself.
-	 *
-	 * A document nested past the kit's hardening cap is reported, not
-	 * thrown: one finding at the refusal, as `MarkdownLint.lint` reports it.
-	 * A rule's own `throw` propagates to markdownlint, which reports or
-	 * rethrows it per its `handleRuleFailures` option.
-	 *
-	 * Each call mints a fresh rule object; bind the result to a `const` when
-	 * passing the same rule to several configurations.
-	 *
-	 * @param rule - The rule to adapt.
-	 * @param options - The dialect and frontmatter capture.
-	 * @returns A markdownlint custom rule.
-	 */
-	static rule(rule: LintRule, options?: MarkdownlintAdapterOptions): MarkdownlintRule {
-		return {
-			names: [...rule.names],
-			description: rule.description,
-			...(rule.information !== undefined ? { information: new URL(rule.information) } : {}),
-			tags: [...rule.tags],
-			parser: "none",
-			function: (params, onError) => {
-				const parsed = documentFor(params, options);
-				const findings = Result.isFailure(parsed)
-					? [refusalDiagnostic(parsed.failure, rule)]
-					: runRule(parsed.success, rule, { name: params.name, config: settingsOf(params.config), severity: "error" });
-				for (const finding of findings) forward(finding, params.frontMatterLines.length, onError);
-			},
-		};
-	}
-
-	/**
-	 * Adapt every rule, in order — the array markdownlint-cli2's
-	 * `customRules` takes.
-	 *
-	 * @param rules - The rules to adapt.
-	 * @param options - The dialect and frontmatter capture, for every rule.
-	 * @returns The markdownlint custom rules.
-	 */
-	static rules(rules: ReadonlyArray<LintRule>, options?: MarkdownlintAdapterOptions): Array<MarkdownlintRule> {
-		return rules.map((rule) => MarkdownlintAdapter.rule(rule, options));
-	}
+/**
+ * Adapt every rule, in order — the array markdownlint-cli2's
+ * `customRules` takes.
+ *
+ * @param rules - The rules to adapt.
+ * @param options - The dialect and frontmatter capture, for every rule.
+ * @returns The markdownlint custom rules.
+ *
+ * @public
+ */
+export function fromRules(rules: ReadonlyArray<LintRule.LintRule>, options?: Options): Array<Rule> {
+	return rules.map((rule) => fromRule(rule, options));
 }

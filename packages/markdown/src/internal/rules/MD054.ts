@@ -8,10 +8,10 @@
 // inline form (the label's brackets and the destination's parentheses
 // escaped) or, when that is not allowed or a bare URL would do, an autolink.
 
-import { LintRule } from "../../LintRule.js";
 import { errorContext } from "../lint/lines.js";
 import type { Medium } from "../lint/references.js";
 import { normalizeLabel, referenceData } from "../lint/references.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSettingOn } from "../lint/settings.js";
 
 // markdownlint's `removeBackslashEscapes`.

@@ -6,14 +6,15 @@
 // exactly what each rule reports alone.
 
 import { assert, describe, it } from "@effect/vitest";
-import type { LintConfigRecord } from "../../src/LintConfig.js";
-import { rules } from "../../src/LintRules.js";
-import { MarkdownLint } from "../../src/MarkdownLint.js";
+import type * as LintConfig from "../../src/LintConfig.js";
+import * as LintRules from "../../src/LintRules.js";
+import * as MarkdownLint from "../../src/MarkdownLint.js";
 import { corpus } from "./helpers/differential.js";
 
-const together = (source: string, config: LintConfigRecord) => MarkdownLint.lint(source, rules, { config });
-const alone = (source: string, config: LintConfigRecord) =>
-	rules.flatMap((rule) => MarkdownLint.lint(source, [rule], { config }));
+const together = (source: string, config: LintConfig.LintConfig) =>
+	MarkdownLint.lint(source, LintRules.all, { config });
+const alone = (source: string, config: LintConfig.LintConfig) =>
+	LintRules.all.flatMap((rule) => MarkdownLint.lint(source, [rule], { config }));
 
 describe("shared document facts", () => {
 	it("a lint with every rule reports what each rule reports alone, over the corpus", { timeout: 120_000 }, () => {

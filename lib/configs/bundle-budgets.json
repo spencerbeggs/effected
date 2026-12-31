@@ -127,8 +127,11 @@
 			"rolldown": [
 				"effected.markdown.Markdown.stringify",
 				"effected.markdown.MarkdownFormat.modify",
-				"Markdown stringify failed"
-			]
+				"Markdown stringify failed",
+				"heading_line_length",
+				"effected.markdown.MarkdownLint.lint"
+			],
+			"esbuild": ["heading_line_length", "effected.markdown.MarkdownLint.lint"]
 		},
 		"rolldown": 101000,
 		"esbuild": 120500
@@ -139,8 +142,18 @@
 		"member": "parse",
 		"marker": "effected.markdown.Markdown.parse",
 		"absent": {
-			"rolldown": ["effected.markdown.Markdown.stringify", "Markdown stringify failed"],
-			"esbuild": ["effected.markdown.Markdown.stringify", "Markdown stringify failed"]
+			"rolldown": [
+				"effected.markdown.Markdown.stringify",
+				"Markdown stringify failed",
+				"heading_line_length",
+				"effected.markdown.MarkdownLint.lint"
+			],
+			"esbuild": [
+				"effected.markdown.Markdown.stringify",
+				"Markdown stringify failed",
+				"heading_line_length",
+				"effected.markdown.MarkdownLint.lint"
+			]
 		},
 		"rolldown": 101000,
 		"esbuild": 105500
@@ -156,6 +169,29 @@
 		},
 		"rolldown": 15500,
 		"esbuild": 15500
+	},
+	{
+		"package": "@effected/markdown",
+		"entry": ".",
+		"member": "LintRules.MD001",
+		"marker": "Heading levels should only increment by one level at a time",
+		"absent": {
+			"rolldown": ["heading_line_length"]
+		},
+		"rolldown": 6500,
+		"esbuild": 224500
+	},
+	{
+		"package": "@effected/markdown",
+		"entry": "./LintRules",
+		"member": "MD001",
+		"marker": "Heading levels should only increment by one level at a time",
+		"absent": {
+			"rolldown": ["heading_line_length"],
+			"esbuild": ["heading_line_length"]
+		},
+		"rolldown": 6500,
+		"esbuild": 6500
 	},
 	{
 		"package": "@effected/glob",

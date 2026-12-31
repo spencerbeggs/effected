@@ -8,19 +8,18 @@ import * as SourceEdit from "@effected/source/SourceEdit";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as FrontmatterSource from "../../FrontmatterSource.js";
-import { InlineDirectives } from "../../InlineDirectives.js";
-import type { LintConfigRecord, LintSeverity } from "../../LintConfig.js";
-import { LintConfig } from "../../LintConfig.js";
-import type { LintContext, LintFrontmatter, LintReport } from "../../LintContext.js";
-import { LintDiagnostic, LintFixInfo } from "../../LintDiagnostic.js";
-import type { LintRule } from "../../LintRule.js";
+import * as InlineDirectives from "../../InlineDirectives.js";
+import * as LintConfig from "../../LintConfig.js";
+import type * as LintContext from "../../LintContext.js";
 import * as Markdown from "../../Markdown.js";
 import * as MarkdownDocument from "../../MarkdownDocument.js";
 import type * as MarkdownFormat from "../../MarkdownFormat.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
-import { PositionMapping } from "../../PositionMapping.js";
+import * as PositionMapping from "../../PositionMapping.js";
+import { FixInfo, LintDiagnostic } from "./diagnostic.js";
 import { registerUnmaskedSource } from "./memo.js";
 import { frontMatterLineCount, maskContent, offsetAfterLines } from "./reading.js";
+import type { LintRule } from "./rule.js";
 
 /** How a host parses the text it lints. @internal */
 export interface ParseSettings {
@@ -54,15 +53,15 @@ export interface Reading {
 	/** `source` before comment masking: the same offsets, comment bodies as written. */
 	readonly unmaskedSource: string;
 	readonly document: MarkdownDocument.MarkdownDocument;
-	readonly mapping: PositionMapping;
-	readonly frontmatter: Option.Option<LintFrontmatter>;
+	readonly mapping: PositionMapping.PositionMapping;
+	readonly frontmatter: Option.Option<LintContext.Frontmatter>;
 }
 
 const frontmatterFacts = (
 	node: Option.Option<MarkdownNode.Frontmatter>,
 	lineCount: number,
-	mapping: PositionMapping,
-): LintFrontmatter => {
+	mapping: PositionMapping.PositionMapping,
+): LintContext.Frontmatter => {
 	const lines: Array<string> = [];
 	for (let line = 1; line <= lineCount; line++) lines.push(mapping.lineText(line));
 	return { node, lineCount, lines };
@@ -74,7 +73,7 @@ const readingOf = (
 	source: string,
 	unmaskedSource: string,
 	document: MarkdownDocument.MarkdownDocument,
-	mapping: PositionMapping,
+	mapping: PositionMapping.PositionMapping,
 	frontMatterLines: number,
 	node: Option.Option<MarkdownNode.Frontmatter>,
 ): Reading => {
@@ -123,7 +122,7 @@ export const readSource = (
 		const end = offsetAfterLines(source, count);
 		const blanked = source.slice(0, end).replace(/[^\r\n]/g, " ") + source.slice(end);
 		return Result.map(parseDocument(blanked, { ...settings, frontmatter: false }), (document) =>
-			readingOf(source, unmaskedSource, document, PositionMapping.of(source), count, Option.none()),
+			readingOf(source, unmaskedSource, document, PositionMapping.fromSource(source), count, Option.none()),
 		);
 	}
 	// No front matter for markdownlint: a kit capture (a `---json` block) would
@@ -164,11 +163,11 @@ const spanOf = (at: MarkdownNode.MarkdownNode | MarkdownFormat.RangeLike): Markd
 export interface RuleRun {
 	readonly name: string;
 	readonly config: Readonly<Record<string, unknown>>;
-	readonly severity: LintSeverity;
+	readonly severity: LintConfig.Severity;
 }
 
 /** Build the context `rule` runs in over `reading`. @internal */
-export const makeContext = (reading: Reading, rule: LintRule, run: RuleRun): LintContext => {
+export const makeContext = (reading: Reading, rule: LintRule, run: RuleRun): LintContext.LintContext => {
 	const { mapping } = reading;
 	return {
 		name: run.name,
@@ -179,14 +178,14 @@ export const makeContext = (reading: Reading, rule: LintRule, run: RuleRun): Lin
 		frontmatter: reading.frontmatter,
 		mapping,
 		config: run.config,
-		diagnostic: (report: LintReport) => {
+		diagnostic: (report: LintContext.Report) => {
 			const span = spanOf(report.at);
 			const lineNumber = mapping.lineNumber(span.offset);
 			const range =
 				report.range === undefined || report.range === false
 					? Option.none()
 					: mapping.range(report.range === true ? span : report.range, lineNumber);
-			const edit = report.fix === undefined ? undefined : PositionMapping.edit(report.fix);
+			const edit = report.fix === undefined ? undefined : PositionMapping.makeEdit(report.fix);
 			// A fix outside the text has no line or column, so no `fixInfo`. The finding keeps it, to report as withheld.
 			const fixable = edit !== undefined && SourceEdit.isInside(reading.source, edit);
 			return LintDiagnostic.make({
@@ -200,7 +199,7 @@ export const makeContext = (reading: Reading, rule: LintRule, run: RuleRun): Lin
 				fixInfo: !fixable
 					? Option.none()
 					: report.deletesLine === true
-						? Option.some(LintFixInfo.make({ deleteCount: -1 }))
+						? Option.some(FixInfo.make({ deleteCount: -1 }))
 						: mapping.fixInfo(edit, lineNumber),
 				edit: edit === undefined ? Option.none() : Option.some(edit),
 			});
@@ -246,7 +245,7 @@ export const refusalDiagnostic = (error: Markdown.MarkdownParseError, rule: Lint
 /** What the programmatic host lints with. @internal */
 export interface LintRun {
 	readonly name: string;
-	readonly config: LintConfigRecord;
+	readonly config: LintConfig.LintConfig;
 	readonly noInlineConfig: boolean;
 }
 

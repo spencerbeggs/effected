@@ -6,13 +6,13 @@
 // pattern, so the kit reads the same token texts (see `textTokens`).
 
 import * as Result from "effect/Result";
-import { LintRule } from "../../LintRule.js";
 import * as Markdown from "../../Markdown.js";
 import * as MarkdownDocument from "../../MarkdownDocument.js";
 import type * as MarkdownNode from "../../MarkdownNode.js";
 import type { DataSegment } from "../lint/inline.js";
 import { textTokens } from "../lint/inline.js";
 import { unmaskedSource } from "../lint/memo.js";
+import { LintRule } from "../lint/rule.js";
 import { flagSettingOn, rawSetting } from "../lint/settings.js";
 
 const autolinkOptions = Markdown.ParseOptions.make({ dialect: "gfm", frontmatter: false });
