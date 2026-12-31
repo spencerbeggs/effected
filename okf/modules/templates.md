@@ -8,10 +8,10 @@ resource: ../../packages/templates
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T01:03:01Z
+  at: 2026-12-31T01:38:05Z
 x-okfit-integrity:
   generated:
-    body: 4bb3473a5ecaeb8e
+    body: a0299be719c70230
 ---
 
 # @effected/templates
@@ -90,7 +90,7 @@ subpath ([the module shape](../conventions/module-shape.md)); see
   renderer and scanner so the two cannot disagree.
 
 Import direction is one-way: `CommentStyle → Section → SectionDialect →
-SectionDocument → ManagedSection`. `internal/` may import concept modules;
+SectionDocument → ManagedSection`. `internal/` may import concept modules for types;
 concept modules must not import `SectionDocument` (why the scanner returns
 a plain tagged result and `SectionDocument` mints the error).
 

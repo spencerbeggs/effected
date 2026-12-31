@@ -17,6 +17,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-28T00:00:00Z"
+  - id: owner-internal-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-30T00:00:00Z"
   - id: module-index
     resource: ../../__test__/module-index.test.ts
   - id: main-entry
@@ -47,10 +51,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T00:18:25Z
+  at: 2026-12-31T01:38:05Z
 x-okfit-integrity:
   generated:
-    body: 65e28c6f190d89cf
+    body: c88bc290e5911321
 ---
 
 # A converted package publishes one namespace per module
@@ -88,7 +92,7 @@ is stable and conversions follow it.
 - An error lives in the module that raises it and is reached through that
   module's namespace. A name has one home: never export an error both flat and
   through a namespace.
-- An error that several modules raise may be a module of its own. Where
+- An error that several modules raise is a module of its own. Where
   `internal/` constructs it, its class is declared under `src/internal/` and the
   error module re-exports it by name, as `JwtError` and
   `WebhookVerificationError` do.
@@ -97,6 +101,10 @@ is stable and conversions follow it.
   name, so a caller reaches it through that module's
   namespace.[^owner-layout-ruling] A type that `internal/` names may be declared
   there too, and is re-exported the same way.
+- A file under `src/internal/` may call a public module's function or yield its
+  service key, provided no import cycle results, and it does not construct a
+  part declared in that module: `jsonl`'s engine calls `Envelope` and `Line`,
+  and `spdx`'s parser calls `License` predicates.[^owner-internal-ruling]
 - Declare a class that two modules reach into, or build through a function that is
   not public, under `src/internal/`, beside that function. When the
   function needs a `#private` field, a `static {}` block in the class hands it
@@ -374,6 +382,9 @@ No gate checks these rules. Review holds them:
 [^owner-layout-ruling]: conversation with the repository owner, 2026-12-28: the
     layout of special entries, the parts `internal/` constructs, reach through a
     lazy import, imports between kit packages, and the two later conversions.
+[^owner-internal-ruling]: conversation with the repository owner, 2026-12-30:
+    what a file under `src/internal/` may use of a public module, and where an
+    error raised by several modules lives.
 [^special-entries]: `__test__/special-entries.test.ts` and
     `__test__/support/special-entries.ts`: `specialEntryProblems`.
 [^module-re-exports]: `__test__/module-re-exports.test.ts` and

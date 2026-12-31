@@ -49,10 +49,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-31T00:44:06Z
+  at: 2026-12-31T01:38:05Z
 x-okfit-integrity:
   generated:
-    body: c90202afb4a0edc2
+    body: 69a1f6b4338773c2
   verified:
     by: human:spencer
     at: 2026-12-31T01:25:51Z
@@ -95,7 +95,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Concept | Rule | Spellings it retires | Affected | Effect |
 | --- | --- | --- | --- | --- |
 | Text to model | `parse` for text, `decode` for unknown values and bytes. The bare name is the `Effect` form, and the `Result` form is `parseResult` or `decodeResult`. A parser whose only miss is absence returns `Option` and one that cannot fail returns the value, both under the bare name with no `Result` twin. The traced `Effect` form of a function that cannot fail is `parseEffect`: the suffix `Effect` on the bare name. In any module, the suffix `Result` is only for a function that returns a `Result`, or an array of them (`Envelope.decodeAllResult`). | `parseSync`; `decode` and `decodeResult` on text (`ActionManifest`); `decode` as an error constructor (`GitHubError`, `GitHubGraphQLError`); `readResult` that returns an `Effect` (`EnvOverride`) | 6 renamed, 9 gain a `Result` twin. `ShellSyntax.parseEffect` and `MarkdownLint.lintEffect` already conform | `SemVer.ts:373` `parse`; `Schema.ts:1741` `decodeUnknownResult`; `Number.ts:742` `parse` as `Option`; `encoding/Ndjson.ts:334` `decode`; `Schema.ts:1540` `decodeUnknownEffect` for the suffix |
-| Function that returns a `Result` and has no `Effect` twin | It takes the suffix `Result` all the same: `StableJson.encodeResult`, `GlobPattern.alternativeCountResult`. The suffix says what comes back, not that another form exists. Decided by the owner.[^owner-result-ruling] An instance method takes it too (`SectionDialect.renderResult`, `SectionDocument.reconcileResult`): applied in the 2026-12-30 conversions and awaiting the owner's confirmation. It will reach methods of packages still to convert, such as `GitConfig.set`, `MarkdownOutline.insertSection` and `PnpmSettings.versioning`. | A bare verb or noun that returns a `Result` | 2 | None cited |
+| Function that returns a `Result` and has no `Effect` twin | It takes the suffix `Result` all the same: `StableJson.encodeResult`, `GlobPattern.alternativeCountResult`. The suffix says what comes back, not that another form exists. Decided by the owner.[^owner-result-ruling] An instance method takes it too (`SectionDialect.renderResult`, `SectionDocument.reconcileResult`), decided by the owner too.[^owner-leaf-ruling] It will reach methods of packages still to convert, such as `GitConfig.set`, `MarkdownOutline.insertSection` and `PnpmSettings.versioning`. | A bare verb or noun that returns a `Result` | 2 | None cited |
 | String codec schema | The constant is `FromString`. | `JsoncFromString`, `YamlFromString`, `TomlFromString`, `MarkdownFromString`, `TsconfigJsonFromString` | 5 (12 already conform) | `chat/ChatThread.ts:119` `FromString` |
 | Other codecs | A codec constant is `FromX`, where X is the encoded side: `FromRecord`, `FromValue`, `FromField`. `schema` is only a function that returns a `Config` (`ActionInput.schema`). | `schema` as a record codec (`Manifest`, `Package`, `PackageManifest`, `Person`); `schema` as a decoder builder (`MarkdownFrontmatter`, which becomes `decodeWith`) | 5 (5 `FromX` and `ActionInput.schema` stay) | `cluster/Snowflake.ts:115` `SnowflakeFromBigInt`, for naming the encoded side only: it repeats its module's name, which this ruleset does not; `Config.ts:868` `schema` |
 | Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one, helpers included (`MemoryFileSystem.makeRecorder`).[^owner-wave-ruling] New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2), bare nouns in `MemoryFileSystem` (4) | 25 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
@@ -229,6 +229,8 @@ alternative.
   2026-12-29.[^owner-result-ruling]
   - Decided: the suffix `Result`, because a bare name reads as the `Effect`
     form or as a plain value, and the caller has to unwrap this one.
+  - Decided on 2026-12-30: an instance method takes it as a function
+    does.[^owner-leaf-ruling]
   - Rejected: the bare name, because it would change if the function gained an
     `Effect` form.
 - **`Effect` form of a parser that cannot fail.**
@@ -363,17 +365,28 @@ Inside a namespace:[^owner-prefix-ruling]
 - A type or schema drops its module prefix: `Hash.HashInput` becomes
   `MessageDigest.Input`. Effect's `SemVer.Components` (`SemVer.ts:241`) and
   `ByteSize.FormatOptions` (`ByteSize.ts:132`) have none.
+- A schema class that is a module's secondary shape is such a schema, so it
+  drops the prefix: `S3Object.Head`, `S3Object.PutResult` and
+  `S3ListPage.ObjectSummary`, as `Section.Id`, `SqlCache.Entry` and
+  `Store.MigrationStatus` do. The one family of classes that keeps the prefix
+  is a module's main vocabulary, the node classes below. Decided by the owner
+  on 2026-12-30.[^owner-leaf-ruling]
 - An error class keeps it: `Store.StoreError` stays, as Effect's
   `SemVer.SemVerError` (`SemVer.ts:73`) has one. Its tag equals its class name,
   and a tag must be clear outside the namespace.
 - A union alias of errors drops the module prefix. It keeps a prefix where the
   bare name would be `Error` and shadow the global: where the errors share a
   protocol prefix, the union takes that one, as `S3Client.S3Error` does.
-  Decided by the owner on 2026-12-30.[^owner-leaf-ruling]
-  `JournalFile.JournalFileError` keeps its prefix by the same reasoning, applied
-  in the conversion and awaiting the owner's confirmation.
+  A union of one module's errors keeps the module's prefix for the same
+  reason: `JournalFile.JournalFileError`. Decided by the owner on
+  2026-12-30.[^owner-leaf-ruling]
+- An error raised by one module lives in that module. An error that several
+  modules raise is a module of its own, declared under `src/internal/` and
+  re-exported by name, as [the module shape](module-shape.md) says. Decided by
+  the owner on 2026-12-30.[^owner-leaf-ruling]
 - A type keeps the prefix when the short name is already taken in its module.
-- The node classes of a syntax tree keep it as a family: `YamlNode.YamlMap`,
+- The node classes of a syntax tree are its module's main vocabulary, not
+  secondary shapes, and keep the prefix as a family: `YamlNode.YamlMap`,
   `YamlNode.YamlScalar`, `TomlNode.TomlArray`. Four of the 18 short names,
   `Map`, `Array`, `String` and `Boolean`, would shadow a global in their own
   module, and a family in which some members have the prefix is worse than one in
@@ -395,8 +408,8 @@ Inside a namespace:[^owner-prefix-ruling]
   descriptive `<Noun>Options` name: `WebhookRequest.FreshnessOptions`. Decided
   by the owner on 2026-12-30.[^owner-leaf-ruling]
 - A service's single operation is the module's main operation, so its options
-  type is `Options`: `ImageCache.Options`, `ImageCacheKey.Options`. Applied in
-  the 2026-12-30 conversions and awaiting the owner's confirmation.
+  type is `Options`: `ImageCache.Options`, `ImageCacheKey.Options`. Decided by
+  the owner on 2026-12-30.[^owner-leaf-ruling]
 
 839 public names start with their module's name, and 98 of them are errors.
 
@@ -448,7 +461,10 @@ even when a schema and a type share it.
 [^owner-leaf-ruling]: conversation with the repository owner, 2026-12-30: error
     classes are renamed for consistency with their tags, a union of errors keeps
     a prefix that the bare name would lose to `Error`, and an options type in a
-    module with no operation keeps a descriptive name.
+    module with no operation keeps a descriptive name. The `Result` suffix covers
+    instance methods, a service's single method is its module's main operation,
+    an error's module follows from how many modules raise it, and a secondary
+    schema class drops its module's prefix.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
     classes keep their module's prefix as a family, and the enumerations and
     plain types beside them drop it. The ruling did not name unions: that a
