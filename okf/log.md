@@ -5,6 +5,13 @@
 * Updated @effected/jwt
 * Updated actions-attestation
 * Updated github-actions
+* Updated A converted package publishes one namespace per module
+* Updated Contract inversion is the default answer to a tier-dragging edge
+* Updated Convert a package to one namespace per module
+* Added Converting nine small packages took the kit from 13 converted packages to 22 and cut most one-member bundles under rolldown
+* Updated Import Effect modules by subpath in kit source
+* Added Merge a package into another
+* Updated One name per concept across the kit
 
 ## 2026-12-30
 

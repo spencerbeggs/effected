@@ -14,7 +14,7 @@ sources:
     resource: ../../packages/jwt/src/IdentityToken.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T23:40:08Z
+  at: 2026-12-31T00:18:25Z
 verified:
   - by: human:spencer
     at: 2026-10-09T17:01:48Z
@@ -26,7 +26,7 @@ verified:
     at: 2026-10-25T20:04:29Z
 x-okfit-integrity:
   generated:
-    body: 70656790448e690d
+    body: b6b046cd629b7ae0
   verified:
     by: human:spencer
     at: 2026-10-25T20:04:29Z
@@ -105,8 +105,8 @@ it at the higher one, never invert that.
 [^commands-local-exec]: `packages/commands/src/LocalExec.ts:13` — "the
     `@effected/workspaces` contributes, through `LocalExec`" — the
     contract `commands` declares and `workspaces` implements.
-[^oidc-identity-token]: `packages/jwt/src/IdentityToken.ts:11-13` — "…
-    implements it (`ActionsIdentityToken.layer`, over its
-    `OidcTokenIssuer`), and a consumer already holding a token uses
-    `IdentityToken.layerStatic`" — the contract `jwt` declares,
+[^oidc-identity-token]: `packages/jwt/src/IdentityToken.ts:11-15` — "… this
+    module declares the narrow contract, `@effected/github-actions` ships the
+    layer that implements it (`ActionsIdentityToken.layer`), and a consumer
+    already holding a token uses `layerStatic`" — the contract `jwt` declares,
     `github-actions` implements and `sbom` consumes.

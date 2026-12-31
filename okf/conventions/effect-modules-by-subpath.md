@@ -16,10 +16,10 @@ sources:
     resource: ../../packages/mcp/src/main.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:09:51Z
+  at: 2026-12-31T00:18:25Z
 x-okfit-integrity:
   generated:
-    body: e3198982edd7e216
+    body: 2745c2d54e0a11bd
 ---
 
 # Import Effect modules by subpath in kit source
@@ -53,7 +53,7 @@ esbuild keeps far more of Effect when a module comes through the root. A consume
 
 ## Where stated
 
-The root test `__test__/effect-subpath-imports.test.ts` fails on a static root import that names a module, and checks that it scanned at least 59 packages.[^gate]
+The root test `__test__/effect-subpath-imports.test.ts` fails on a static root import that names a module, and checks that it scanned at least 58 packages.[^gate]
 
 [^codemod]: `lib/scripts/effect-subpath-imports.ts`: `rewriteEffectImports` and `rootImportLines`, both read from tokens, so an import in a comment or a string is not one.
 [^gate]: `__test__/effect-subpath-imports.test.ts`: the codemod's cases, the positive controls and the scan.

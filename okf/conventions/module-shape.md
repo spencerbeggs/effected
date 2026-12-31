@@ -47,10 +47,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T17:09:53Z
+  at: 2026-12-31T00:18:25Z
 x-okfit-integrity:
   generated:
-    body: f4f317d7406ffb44
+    body: 65e28c6f190d89cf
 ---
 
 # A converted package publishes one namespace per module
@@ -88,6 +88,10 @@ is stable and conversions follow it.
 - An error lives in the module that raises it and is reached through that
   module's namespace. A name has one home: never export an error both flat and
   through a namespace.
+- An error that several modules raise may be a module of its own. Where
+  `internal/` constructs it, its class is declared under `src/internal/` and the
+  error module re-exports it by name, as `JwtError` and
+  `WebhookVerificationError` do.
 - Declare a part that `internal/` constructs, such as an error class or a
   result class, under `src/internal/`. The concept's module re-exports it by
   name, so a caller reaches it through that module's
@@ -234,7 +238,8 @@ A public operation keeps its span, named
 [observability standards](observability-standards.md) say. `<Module>` and
 `<operation>` are the names in the code when the span was added. A conversion
 changes no span name, even when the module that emits the span moves or is
-renamed, because dashboards and alerts query it. Renaming a span is a separate,
+renamed, or the function is: `ImageFacts.decode` in `@effected/images` keeps
+`effected.images.ImageFacts.fromBytes`. Dashboards and alerts query the name. Renaming a span is a separate,
 deliberate change with its own ledger entry.
 
 ## Why
