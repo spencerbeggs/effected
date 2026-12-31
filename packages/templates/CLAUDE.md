@@ -56,13 +56,16 @@ Each module is a namespace of plain exports, from the root index or from `@effec
 
 | Module | Owns |
 | --- | --- |
-| `CommentStyle.ts` | the `{prefix, suffix?}` class + presets. Open set — a consumer can define its own. |
-| `Section.ts` | `Key`, `Id`, `Section`, `PlacedSection` |
+| `CommentStyle.ts` | the presets, and the re-export of the `{prefix, suffix?}` class. Open set — a consumer can define its own. |
+| `Section.ts` | `Key`, `Id`, `Section`, `PlacedSection`, re-exported from `internal/section.ts` |
 | `SectionDialect.ts` | `Eol`, `SectionRenderError`, `defaultDialect`, marker rendering, the compiled scanners |
 | `SectionDocument.ts` | `SectionParseError`, `makeParseErrorAt`, `SectionReconciliation`, `parse`/`parseResult`, the pure core |
-| `SectionOutcome.ts` | `SyncOutcome`, `CheckOutcome` (`Data.TaggedEnum`) |
+| `SectionOutcome.ts` | `SyncOutcome` (re-exported from `internal/syncOutcome.ts`), `CheckOutcome` (`Data.TaggedEnum`) |
 | `ManagedSection.ts` | the service, its layers, `SectionFileError` |
 | `internal/renderError.ts` | the declaration of `SectionRenderError`, which `SectionDialect` re-exports |
+| `internal/commentStyle.ts` | the declaration of `CommentStyle` |
+| `internal/section.ts` | the declarations of `Key`, `Id`, `Section` and `PlacedSection`, which the scanner builds |
+| `internal/syncOutcome.ts` | the declaration of `SyncOutcome`, which reconciliation builds |
 | `internal/scan.ts` | the marker scanner, EOL detection/normalization |
 | `internal/reconcile.ts` | the spans/placeholder algorithm |
 | `internal/attributes.ts` | the marker attribute grammar, shared by renderer and scanner |
@@ -74,7 +77,7 @@ returns a plain tagged result and `SectionDocument` mints the error).
 
 Spellings to leave alone: the class identifier `SectionId` (the class is `Section.Id`) and the service key `@effected/templates/ManagedSection`.
 
-`Section.ts` imports `Effect` **as a value** (`Schema.withConstructorDefault`
+`internal/section.ts` imports `Effect` **as a value** (`Schema.withConstructorDefault`
 takes an effect) — still `effect`, still no new dependency, and not evidence of
 anything about the pure/service split.
 
