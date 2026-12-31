@@ -4,10 +4,11 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type * as Envelope from "../Envelope.js";
-import * as JsonlError from "../JsonlError.js";
+import type * as JsonlError from "../JsonlError.js";
 import type * as JsonlEvent from "../JsonlEvent.js";
 import * as Line from "../Line.js";
 import type * as LineSlice from "../LineSlice.js";
+import { InvalidDataError, UnknownEventError } from "./jsonlError.js";
 
 /**
  * Stage one: the envelope with its payload left undecoded.
@@ -64,7 +65,7 @@ export const frameResult = (line: LineSlice.LineSlice): Result.Result<Frame, Jso
 	}
 	const frame = decodeFrame(parsed.success);
 	if (Result.isFailure(frame)) {
-		return Result.fail(new JsonlError.InvalidDataError({ line, event: Option.none(), error: frame.failure }));
+		return Result.fail(new InvalidDataError({ line, event: Option.none(), error: frame.failure }));
 	}
 	return Result.succeed(frame.success);
 };
@@ -82,11 +83,11 @@ export const completeResult = <R extends JsonlEvent.Registry>(
 	const { at, event, scope, data } = frame;
 	const definition = indexRegistry(events).get(event);
 	if (definition === undefined) {
-		return Result.fail(new JsonlError.UnknownEventError({ line, event, known: events.map((e) => e.tag) }));
+		return Result.fail(new UnknownEventError({ line, event, known: events.map((e) => e.tag) }));
 	}
 	const decoded = Schema.decodeUnknownResult(definition.data)(data);
 	if (Result.isFailure(decoded)) {
-		return Result.fail(new JsonlError.InvalidDataError({ line, event: Option.some(event), error: decoded.failure }));
+		return Result.fail(new InvalidDataError({ line, event: Option.some(event), error: decoded.failure }));
 	}
 	return Result.succeed({
 		at,

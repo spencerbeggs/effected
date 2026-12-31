@@ -9,9 +9,9 @@
 // disk forever.
 
 import type { CommentStyle } from "../CommentStyle.js";
-import { PlacedSection, Section } from "../Section.js";
 import type { Eol, SectionDialect } from "../SectionDialect.js";
 import { parseAttributeRun } from "./attributes.js";
+import { PlacedSection, Section } from "./section.js";
 
 /** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
 const NUL = String.fromCodePoint(0);

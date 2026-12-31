@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T00:43:06Z
+  at: 2026-12-31T01:03:01Z
 x-okfit-integrity:
   generated:
-    body: eff09eb2ee666186
+    body: bacf34156c898aa0
 ---
 
 # `@effected/jsonl`
@@ -209,6 +209,8 @@ reached as `Line.split` or `Journal.Service` and each module is also a subpath
     rather than a class, because `split` produces one per line of every
     read and a class instance costs far more on that hot path; the schema
     exists so errors can carry the line structurally — plus `LinePosition`.
+    The schema is declared in `internal/lineSlice.ts`, where the error
+    classes read it, and re-exported by name.
   - `Envelope.ts` holds `decodeResult`, `decodeAllResult(events, text,
     base)`, `encodeResult` and `lastValid(events, text, base)`. `lastValid`
     is *the* definition of a journal's current state: the service seeds

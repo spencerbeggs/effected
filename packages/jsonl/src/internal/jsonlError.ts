@@ -1,6 +1,6 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as LineSlice from "../LineSlice.js";
+import * as LineSlice from "./lineSlice.js";
 
 /**
  * `Schema.SchemaError` as a schema of itself.

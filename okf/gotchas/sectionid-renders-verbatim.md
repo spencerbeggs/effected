@@ -3,16 +3,16 @@ type: Gotcha
 title: Section.Id keys render into markers exactly as constructed, with no normalization
 description: Section.Id keys are stored, rendered and compared verbatim and case-sensitively — a consumer expecting the renderer to normalize case gets silent duplication instead of a match, because canonicalization never happens and must be done at construction.
 status: stable
-resource: ../../packages/templates/src/Section.ts
+resource: ../../packages/templates/src/internal/section.ts
 stale_after: "2027-03-13T00:00:00Z"
 tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T20:53:37Z
+  at: 2026-12-31T01:03:01Z
 x-okfit-integrity:
   generated:
-    body: 8f25bfdaaab7a889
+    body: 9a4c281467860c27
 ---
 
 # Section.Id keys render into markers exactly as constructed, with no normalization
@@ -57,6 +57,6 @@ predecessor tool. Do canonicalization, if any is wanted, at the point a
 `Section.Id` is constructed — never assume the renderer or scanner will
 normalize a key on the caller's behalf.[^section-id]
 
-[^section-id]: `packages/templates/src/Section.ts:17-18` — "Keys are
+[^section-id]: `packages/templates/src/internal/section.ts:10-11` — "Keys are
     **case-sensitive** and rendered verbatim: the key a consumer declares
     is the key the marker carries."

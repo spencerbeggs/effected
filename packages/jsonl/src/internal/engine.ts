@@ -25,13 +25,14 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import type * as Take from "effect/Take";
 import * as Envelope from "../Envelope.js";
 import * as JournalWatcher from "../JournalWatcher.js";
-import * as JsonlError from "../JsonlError.js";
+import type * as JsonlError from "../JsonlError.js";
 import type * as JsonlEvent from "../JsonlEvent.js";
 import * as Line from "../Line.js";
 import type * as LineSlice from "../LineSlice.js";
 import type { Frame } from "./frame.js";
 import { completeResult, frameResult } from "./frame.js";
 import { isBlank } from "./isBlank.js";
+import { JournalClosedError, JournalNotFoundError, JournalResyncError, TerminalViolationError } from "./jsonlError.js";
 import { canMerge, shallowMerge } from "./merge.js";
 import type { AnySlice } from "./slice.js";
 import { matchesFrame } from "./slice.js";
@@ -290,7 +291,7 @@ export const makeEngine = (
 
 		const requireStat = Effect.flatMap(statOrMissing, (info) =>
 			Option.match(info, {
-				onNone: () => Effect.fail(new JsonlError.JournalNotFoundError({ path })),
+				onNone: () => Effect.fail(new JournalNotFoundError({ path })),
 				onSome: Effect.succeed,
 			}),
 		);
@@ -442,17 +443,17 @@ export const makeEngine = (
 				// Checked BEFORE the permit too: a late append must not queue behind a
 				// draining flush only to be refused after waiting.
 				if (closed) {
-					return yield* new JsonlError.JournalClosedError({ event });
+					return yield* new JournalClosedError({ event });
 				}
 				const { envelope, before, after, link } = yield* writePermit.withPermits(1)(
 					Effect.gen(function* () {
 						if (closed) {
-							return yield* new JsonlError.JournalClosedError({ event });
+							return yield* new JournalClosedError({ event });
 						}
 						yield* requireStat;
 						const current = yield* SubscriptionRef.get(latest);
 						if (Option.isSome(current) && terminalTags.has(current.value.event) && !reopenTags.has(event)) {
-							return yield* new JsonlError.TerminalViolationError({ event, terminal: current.value.event });
+							return yield* new TerminalViolationError({ event, terminal: current.value.event });
 						}
 						const encoded = Envelope.encodeResult(events, {
 							event,
@@ -620,7 +621,7 @@ export const makeEngine = (
 					// A contract breach: surfaced, never silently reconciled. Subscribers
 					// end with it; the journal re-adopts the file as it now is — a node
 					// watcher follows the inode, so without this the journal goes blind.
-					const failure = new JsonlError.JournalResyncError({
+					const failure = new JournalResyncError({
 						path,
 						reason: replaced ? "replaced" : "truncated",
 						expected: floor,

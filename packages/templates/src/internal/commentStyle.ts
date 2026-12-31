@@ -1,0 +1,69 @@
+import * as Schema from "effect/Schema";
+
+/** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
+const NUL = String.fromCodePoint(0);
+
+/**
+ * A comment delimiter: non-empty, and free of control characters.
+ *
+ * @remarks
+ * Every constraint is load-bearing rather than decorative. An empty delimiter
+ * would make the marker scanner match every line in a document. A delimiter
+ * containing a line break would let a caller inject arbitrary lines into a
+ * rendered marker. And a delimiter containing NUL would collide in
+ * {@link CommentStyle.CommentStyle.id}, where NUL is the field separator — `{ prefix: "a\0b" }`
+ * and `{ prefix: "a", suffix: "b" }` would key the same lookup entry. All of
+ * them fail at construction.
+ *
+ * The pattern is a negated character class with a single quantifier, so it
+ * cannot backtrack on hostile input.
+ */
+const Delimiter = Schema.String.check(Schema.isPattern(/^\P{Cc}+$/u));
+
+/**
+ * How a managed section's markers are commented out in a given file format.
+ *
+ * @remarks
+ * A **line** style carries only a `prefix` (`#`, `//`); a **wrapped** style
+ * carries a `suffix` as well (`<!--` … `-->`). The wrapped form is what makes
+ * managed sections representable in Markdown, HTML and XML.
+ *
+ * The preset set is a convenience, not a closed world: a format nobody
+ * anticipated is one `CommentStyle.CommentStyle.make({ prefix: "%" })` away.
+ *
+ * @example
+ * ```ts
+ * import { CommentStyle } from "@effected/templates";
+ *
+ * CommentStyle.hash;                                               // # …
+ * CommentStyle.html;                                               // <!-- … -->
+ * CommentStyle.CommentStyle.make({ prefix: "(*", suffix: "*)" });  // ML, no preset needed
+ * ```
+ *
+ * @public
+ */
+export class CommentStyle extends Schema.Class<CommentStyle>("CommentStyle")({
+	/** Opens the comment. Non-empty, single-line. */
+	prefix: Delimiter,
+	/** Closes the comment, for wrapped styles. Omitted for line styles. */
+	suffix: Schema.optionalKey(Delimiter),
+}) {
+	/**
+	 * A stable string identity, for keying a plain `Map`.
+	 *
+	 * @remarks
+	 * The `NUL` separator is not cosmetic: without it `{ prefix: "ab" }`
+	 * and `{ prefix: "a", suffix: "b" }` would produce the same id and two
+	 * genuinely different styles would collide in a lookup table. `NUL`
+	 * cannot occur in a delimiter, because delimiters exclude control characters,
+	 * so the encoding is unambiguous.
+	 */
+	get id(): string {
+		return `${this.prefix}${NUL}${this.suffix ?? ""}`;
+	}
+
+	/** True when the style wraps its content, i.e. it carries a suffix. */
+	get isWrapped(): boolean {
+		return this.suffix !== undefined;
+	}
+}

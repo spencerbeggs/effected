@@ -8,10 +8,10 @@ resource: ../../packages/templates
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T00:43:06Z
+  at: 2026-12-31T01:03:01Z
 x-okfit-integrity:
   generated:
-    body: a9665872dbf31c40
+    body: 4bb3473a5ecaeb8e
 ---
 
 # @effected/templates
@@ -58,7 +58,7 @@ and renames it, so a crash cannot truncate the user's text. `ManagedSection.Opti
 for the integration suite only. No diff engine, no template engine, no
 `node:` import anywhere.
 
-`Section.ts` imports `Effect` as a value — `Schema.withConstructorDefault`
+`internal/section.ts` imports `Effect` as a value — `Schema.withConstructorDefault`
 takes an effect, for the attribute default below — which is still
 `effect`, not a new dependency, and does not move the split between IO and the rest.
 
@@ -68,16 +68,20 @@ Module-per-concept, each published as a namespace from the index and as a
 subpath ([the module shape](../conventions/module-shape.md)); see
 `packages/templates/src/`:
 
-- `CommentStyle.ts` — the `CommentStyle` class and its preset constants.
+- `CommentStyle.ts` — the preset styles and the `CommentStyle` class (declared
+  in `internal/commentStyle.ts` and re-exported by name).
 - `SectionDialect.ts` — the marker phrase, the recognized styles, marker
   rendering, `defaultDialect`, `SectionRenderError` (declared in
   `internal/renderError.ts` and re-exported by name).
-- `Section.ts` — `Key`, `Id`, `Section`, `PlacedSection`. The class
-  identifier of `Id` is still `SectionId`.
+- `Section.ts` — `Key`, `Id`, `Section`, `PlacedSection`, declared in
+  `internal/section.ts` and re-exported by name, because the scanner builds
+  sections. The class identifier of `Id` is still `SectionId`.
 - `SectionDocument.ts` — the pure core: `parse`, `parseResult`, inspect,
   reconcile; `SectionParseError` and `makeParseErrorAt`.
 - `SectionOutcome.ts` — the `SyncOutcome` / `CheckOutcome` unions, both in
-  one module because they are variants of one concept.
+  one module because they are variants of one concept. `SyncOutcome`, which
+  reconciliation builds, is declared in `internal/syncOutcome.ts` and
+  re-exported by name.
 - `ManagedSection.ts` — the `Context.Service`, its layers and test double,
   `SectionFileError`.
 - `internal/scan.ts` — the marker scanner (regex construction and
