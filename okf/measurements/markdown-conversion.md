@@ -1,7 +1,7 @@
 ---
 type: Measurement
 title: Converting markdown cut a parse from 116,671 to 100,222 bytes under rolldown and made applyAll linear in the number of edits
-description: 'Measured 2026-12-31 from base 79103bdbc on markdown: what the conversion and the two defect fixes beside it changed in sizes, importers, test cases, spans and the growth of applyAll.'
+description: 'Measured 2026-12-31 from base 79103bdbc on markdown: what the conversion and the two defect fixes beside it changed in sizes, importers, test cases, spans and the growth of applyAll. Then, from base 0c24304e2, what merging markdown-lint into it and converting the lint changed in files, sizes, spans and cases.'
 status: draft
 stale_after: 2027-06-30T00:00:00Z
 tags:
@@ -22,19 +22,23 @@ sources:
     resource: ../../plugin/skills/upgrade/references/ledger
   - id: pull-1900
     resource: https://github.com/spencerbeggs/effected/pull/1900
+  - id: lint-decision
+    resource: ../decisions/markdown-lint-in-markdown.md
 generated:
   by: okfit/claude-code
-  at: 2026-12-31T09:04:07Z
+  at: 2026-12-31T22:33:16Z
 x-okfit-integrity:
   generated:
-    body: 68b9b9bae13d96c9
+    body: 0708b2168927aee7
 ---
 
 # Converting markdown cut a parse from 116,671 to 100,222 bytes under rolldown and made applyAll linear in the number of edits
 
 ## Inputs
 
-`markdown` was converted to [the module shape](../conventions/module-shape.md) by [the runbook](../runbooks/convert-a-package.md). "Before" is commit `79103bdbc` and "after" is commit `bb064a410`, the converted branch with its two defect fixes: `applyAll` refusing an edit outside the text in the four format packages, and the outline insertion under a link reference definition described in [`@effected/markdown`](../modules/markdown.md). The sizes, growth and test counts therefore hold the fixes as well as the conversion.
+`markdown` was converted to [the module shape](../conventions/module-shape.md) by [the runbook](../runbooks/convert-a-package.md). For the conversion, "before" is commit `79103bdbc` and "after" is commit `bb064a410`, the converted branch with its two defect fixes: `applyAll` refusing an edit outside the text in the four format packages, and the outline insertion under a link reference definition described in [`@effected/markdown`](../modules/markdown.md). The sizes, growth and test counts therefore hold the fixes as well as the conversion.
+
+[The merge of markdown-lint](#the-merge-of-markdown-lint) is measured apart, by [the merge runbook](../runbooks/merge-a-package.md). There "before" is commit `0c24304e2`, "merged" is `17e019073` and "after" is `70600a7ea`, which holds the merge, the conversion of the lint modules and the fixes of both reviews.
 
 ## Method
 
@@ -48,6 +52,7 @@ Taken on 2026-12-31 on an Apple M4 Pro with Node 26.15.0. The base was a copy of
 - **Sizes**: minified bytes of a consumer of one member, bundled from the built package with `effect` external, by `measure` of `lib/scripts/bundle-budgets.ts`, which takes the root of the copy to measure.[^bundle-budgets]
 - **Growth**: `Growth.assertOrder` over `MarkdownEdit.applyAll` as `apply-all.hostile.test.ts` sets it up, 16,000 edits against 64,000, with `report` naming a file and `bound` raised so that the base run finished; three readings on each copy.[^growth]
 - **Property failure rate**: `EFFECTED_TEST_DEPTH=full pnpm vitest run packages/markdown/__test__/outline.property.test.ts`, run again and again on each copy.[^property]
+- **The merge**: files by `git diff -M --name-status` and `git ls-tree`, lines through `wc -l` with comments, sizes by the same `measure` over a `git archive` copy of `0c24304e2` installed and built the same way. The case totals of `0c24304e2` are the merge's own record and were not run again.
 
 ## Results
 
@@ -106,12 +111,44 @@ On the base, `holds at every place of random joins of corpus examples` failed 18
 
 A test in the "Test 2" shard of CI was red once on pull request 1900.[^pull-1900] This defect is the likely cause. The CI log was never read, so neither the failing test nor the cause is confirmed. A pull-request run reads this property at the sample depth, 150 runs against 2,000, so it meets such an input less often than the rate above; that rate was not measured.
 
+### The merge of markdown-lint
+
+| Figure | Before | After |
+| --- | --- | --- |
+| Packages in `packages/` | 59 | 58 |
+| Source files | 86 in `markdown`, 88 in `markdown-lint` | 173 |
+| Source lines | 18,443 and 11,758 | 30,189 |
+| Spans | 13 and 3 | 16 |
+| Spans in the kit | 673 | 673 |
+| Budget entries in the kit | 51 | 53 |
+| Fast-tier cases of `markdown`, `markdown-lint` and `changesets` | 6,445 | 6,460 |
+| Hostile cases of `markdown` and `markdown-lint` | 127 | 127 |
+| Upgrade-ledger entries | 237 | 240 |
+
+The merge commit touched 746 files, almost all of them moves. The commits after it changed 176. Outside the package itself, 3 files imported `markdown-lint`: 2 in `changesets` and `lib/benchmark/worker.mjs`. The entries are `0238` to `0240`.
+
+Each size is rolldown, then esbuild. "Before" is `@effected/markdown-lint`, from the entry named.
+
+| Member, after | Before | After, root | After, subpath |
+| --- | --- | --- | --- |
+| `MarkdownLint.lint` | 132,045 / 136,493, `.` | 124,749 / 136,281 | 124,742 / 128,898 |
+| `MarkdownlintAdapter.fromRules` | 121,486 / 125,705, `.` | 121,395 / 125,613 | 121,395 / 125,461 |
+| `LintRules.MD001` | 5,889 / 5,608, `./rules` | 5,903 / 223,921 | 5,889 / 5,608 |
+| `LintRules.all` | 220,136 / 223,264, `./rules/all` | not measured | 220,142 / 223,080 |
+| `MarkdownlintConfigFile.read` | 107,011 / 111,992, `./config` | not listed | 104,971 / 110,044 |
+
+`Markdown.parse` is 100,216 / 119,871 from the root and 100,215 / 104,674 by subpath, within 6 bytes of its size after the conversion above, and holds no string of a rule or of the linter.
+
 ## What it rules in or out
 
 - **Rolldown gains at the root with no change of import path.** A parse fell by 14% and a stringify through `Markdown` by 88%, because the static-only class that brought the parser is gone.
 - **esbuild keeps a whole namespace through the root.** `Markdown.stringifyResult` is 119,881 bytes from the root and 14,172 by subpath, and `MarkdownNode.Text` 7,521 and 516. A consumer on esbuild imports the module subpath.
 - **`applyAll` costs more bytes and far less time.** The bundle grew by 248 bytes under rolldown with the refusal of an edit outside the text, and its work now grows with the edits and not with their square.
 - **A full-depth property can be red on an old defect in one run of a few.** One green run of it said little.
+
+- **The merge cost a consumer of the parser nothing.** Its bundle is the size it was to within 6 bytes, with 53 rules and two lint hosts now in the package. This backs [the merge decision](../decisions/markdown-lint-in-markdown.md).[^lint-decision]
+- **One rule named through the root costs an esbuild consumer every rule.** It is 223,921 bytes against 5,608 by subpath, so the README and the skill page tell a consumer to import `LintRules` by its subpath.
+- **The conversion trimmed the linter under rolldown by 6%.** The functions of the old static-only class are separate exports, so the bundle of `MarkdownLint.lint` no longer holds `lintEffect`.
 
 Not measured: build time, the size of the published package, any consumer outside this repository, bundlers other than rolldown and esbuild, and the time the work took.
 
@@ -122,3 +159,4 @@ Not measured: build time, the size of the published package, any consumer outsid
 [^property]: `packages/markdown/__test__/outline.property.test.ts`.
 [^ledger]: `plugin/skills/upgrade/references/ledger`: the files `0232` to `0235`.
 [^pull-1900]: <https://github.com/spencerbeggs/effected/pull/1900>
+[^lint-decision]: [Markdown lint in markdown](../decisions/markdown-lint-in-markdown.md).
