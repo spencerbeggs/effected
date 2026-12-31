@@ -6,6 +6,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Effect, Exit, Result, Schema } from "effect";
+import { planReplacement } from "../src/internal/replacement.js";
 import * as Markdown from "../src/Markdown.js";
 import * as MarkdownDocument from "../src/MarkdownDocument.js";
 import * as MarkdownEdit from "../src/MarkdownEdit.js";
@@ -101,6 +102,10 @@ const BLOCKS = [
 	"[^1]: note",
 	"foo __*__ *_b_*",
 	"[*foo*]\n\n[*foo*]: /u",
+	"   -",
+	"* b\n\n  c",
+	"* b\n  * c",
+	"```\n  x\n```",
 ];
 const pairs = BLOCKS.flatMap((first) => BLOCKS.map((second) => `${first}\n${second}\n`));
 
@@ -467,6 +472,35 @@ const checkEveryModify = (
 	return [made, refused];
 };
 
+/**
+ * Asserts that every replacement of every target gets the same splice, or the same refusal, from the lines around it as
+ * from the whole document. Returns how many it compared.
+ */
+const checkReach = (source: string): number => {
+	let compared = 0;
+	for (const dialect of DIALECTS) {
+		const document = parse(source, { dialect });
+		for (const target of targetsOf(document.root)) {
+			for (const replacement of target.inline ? INLINE : FLOW) {
+				const near = planReplacement(document, target.node, replacement, "near");
+				const whole = planReplacement(document, target.node, replacement, "whole");
+				const context = { source, target: target.path, type: target.node.type, replacement, dialect };
+				assert.deepStrictEqual(near, whole, JSON.stringify(context));
+				compared += 1;
+			}
+		}
+	}
+	return compared;
+};
+
+const blockJoins = Arbitrary.schema(
+	Schema.Tuple([
+		Schema.Array(Schema.Literals(BLOCKS)).check(Schema.isBetweenLength(3, 6)),
+		Schema.Literals(["\n", "\n\n"]),
+		Schema.Literals(["\n", "\r\n"]),
+	]),
+);
+
 describe("MarkdownFormat.format — property", () => {
 	it("keeps every corpus example, alone and directly under a definition", { timeout: 120_000 }, () => {
 		let changed = 0;
@@ -528,5 +562,31 @@ describe("MarkdownFormat.modify — property", () => {
 			return true;
 		},
 		{ arbitrary: { runs: Depth.pick({ sample: 100, full: 1_000 }) }, timeout: 600_000 },
+	);
+
+	it("judges every pair of short blocks as the whole document does", { timeout: 300_000 }, () => {
+		const step = Depth.pick({ sample: 5, full: 1 });
+		const compared = pairs.reduce((sum, pair, index) => sum + (index % step === 0 ? checkReach(pair) : 0), 0);
+		assert.isAbove(compared, 10_000);
+	});
+
+	it.prop(
+		"judges random joins of short blocks as the whole document does",
+		[blockJoins],
+		([[blocks, joiner, lineEnding]]) => {
+			checkReach(`${blocks.join(joiner)}\n`.replace(/\n/g, lineEnding));
+			return true;
+		},
+		{ arbitrary: { runs: Depth.pick({ sample: 100, full: 2_000 }) }, timeout: 600_000 },
+	);
+
+	it.prop(
+		"judges random joins of corpus examples as the whole document does",
+		[joins],
+		([join]) => {
+			checkReach(joinExamples(join));
+			return true;
+		},
+		{ arbitrary: { runs: Depth.pick({ sample: 50, full: 1_000 }) }, timeout: 600_000 },
 	);
 });

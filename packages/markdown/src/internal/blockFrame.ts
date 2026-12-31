@@ -13,9 +13,10 @@
 // adds decides elsewhere whether `[label]` is a reference. That is what was
 // asked for, not damage.
 //
-// Only the lines around the edit are read (`windowOf`), because the block pass
-// is a machine over lines: where a root block starts on its own line, nothing
-// above it is open any more, so equal lines from there on give equal blocks.
+// Only the lines around the edit are read (`Windows`), because the block pass is
+// a machine over lines: where a root block starts on its own line, nothing above
+// it is open any more, so equal lines from there on give equal blocks. Equal
+// means the whole line, its indentation included, in the edited text.
 
 import * as Result from "effect/Result";
 import type { BlockPassResult } from "./blockParser.js";
@@ -41,6 +42,9 @@ export interface Splice {
 	readonly content: string;
 }
 
+/** How much of the document an edit is judged by: the lines around it that decide, or all of it. */
+export type Reach = "near" | "whole";
+
 /** What is to be replaced, and in which document. */
 export interface Site {
 	readonly source: string;
@@ -50,6 +54,7 @@ export interface Site {
 	readonly target: MarkdownNode;
 	/** The target's ancestors, nearest first. */
 	readonly ancestry: ReadonlyArray<MarkdownNode>;
+	readonly reach: Reach;
 }
 
 /** The splice that keeps every other block, or why there is none. */
@@ -185,7 +190,7 @@ class Windows {
 		private readonly site: Site,
 		readonly options: ParseOptions,
 	) {
-		const { source, root, target, ancestry } = site;
+		const { source, root, target, ancestry, reach } = site;
 		// An inline target rewrites the block that holds it.
 		const host = target.type !== "tableCell" ? ancestry.find((node) => INLINE_HOSTS.has(node.type)) : undefined;
 		this.block = host ?? target;
@@ -193,7 +198,7 @@ class Windows {
 		const top = [target, ...ancestry].at(-2);
 		this.index = top === undefined ? 0 : this.roots.indexOf(top);
 		// A fence that is no frontmatter yet can pair with any line of the document.
-		this.isWhole = options.frontmatter === true && this.roots[0]?.type !== "frontmatter";
+		this.isWhole = reach === "whole" || (options.frontmatter === true && this.roots[0]?.type !== "frontmatter");
 		// The block above is needed: it can take the replacement in.
 		let first = Math.max(0, this.index - 1);
 		while (first > 0 && !isBlankLineBefore(source, this.startOf(first))) first -= 1;
@@ -206,8 +211,11 @@ class Windows {
 
 	/**
 	 * The part of the source that decides about `splice`. It ends behind the first line of a root block below the edit
-	 * that nothing above can reach into: one that opens its own line, or one behind a blank line. When that block starts
-	 * there after the edit too, everything below it is as it was.
+	 * that is safe in two ways. Nothing above can reach into it: it opens its own line, or a blank line is above it
+	 * before and after the edit. And that line is the same whole line in the edited text, its indentation included. When
+	 * the block starts there after the edit too, the parser is behind that line in the state it was in before, and every
+	 * line below reads as it did. The edited text has to show it, because an edit that takes a line ending leaves what
+	 * stood in front of it on the line below, and the column a block starts in decides what its later lines are.
 	 */
 	around(splice: Splice, edited: string): Window | undefined {
 		const { source } = this.site;
@@ -217,22 +225,28 @@ class Windows {
 		for (let index = this.index + 1; !this.isWhole && index < this.roots.length; index += 1) {
 			const node = this.roots[index];
 			const start = this.startOf(index);
-			if (node === undefined || lineStartOf(source, start) < past) continue;
+			const line = lineStartOf(source, start);
+			if (node === undefined || line < past || lineStartOf(edited, line + shift) !== line + shift) continue;
 			const isApart = isBlankLineBefore(source, start) && isBlankLineBefore(edited, start + shift);
 			if (!isApart && !opensItsLine(node)) continue;
 			to = pastLineEnding(source, lineEndOf(source, start));
 			break;
 		}
-		if (!this.known.has(to)) this.known.set(to, this.windowTo(to));
+		if (!this.known.has(to)) this.known.set(to, this.windowOf(this.first, to));
 		return this.known.get(to);
 	}
 
-	private windowTo(to: number): Window | undefined {
+	/** The whole document, for a refusal to name a block by what it is and not by the first line of it. */
+	whole(): Window | undefined {
+		return this.windowOf(0, this.site.source.length);
+	}
+
+	private windowOf(first: number, to: number): Window | undefined {
 		const { source, target } = this.site;
-		const from = this.first === 0 ? 0 : lineStartOf(source, this.startOf(this.first));
-		const options = this.first === 0 ? this.options : ParseOptions.make({ dialect: dialectOf(this.options) });
+		const from = first === 0 ? 0 : lineStartOf(source, this.startOf(first));
+		const options = first === 0 ? this.options : ParseOptions.make({ dialect: dialectOf(this.options) });
 		const blocks = read(source.slice(from, to), options) ?? [];
-		const at = blocksBefore(this.roots.slice(this.first), this.block);
+		const at = blocksBefore(this.roots.slice(first), this.block);
 		const focus = blocks[at];
 		const { type, position } = this.block;
 		// A document that was built can have a tree that its source does not parse to.
@@ -284,6 +298,8 @@ const shiftOf = (splice: Splice): number => splice.content.length - splice.lengt
 const spliced = (source: string, { offset, length, content }: Splice): string =>
 	source.slice(0, offset) + content + source.slice(offset + length);
 
+const MISREAD = "it would not be read there as what it is";
+
 /** What reading `blocks` in place of the window's old ones does to the first other block it changes, in words. */
 const damageOf = (source: string, window: Window, blocks: ReadonlyArray<Block>, shift: number): string => {
 	const at = new Map(blocks.map((block) => [`${block.depth}:${block.start}`, block]));
@@ -305,7 +321,7 @@ const damageOf = (source: string, window: Window, blocks: ReadonlyArray<Block>, 
 				return `the ${was.node.type} on line ${lineOf(source, window.from + was.start)} ${effect}`;
 		}
 	}
-	return "it would not be read there as what it is";
+	return MISREAD;
 };
 
 const lineOf = (source: string, offset: number): number => source.slice(0, offset).split(/\r\n|\r|\n/).length;
@@ -395,6 +411,8 @@ const settingsOf = ({ source, readings, target, ancestry }: Site) => {
 	return { heads, near, far };
 };
 
+const NOT_IN_SOURCE = "the document's source does not hold the node";
+
 const MAX_INDENT = 3;
 
 /** One way to write a replacement. */
@@ -448,7 +466,8 @@ export const placeBlock = (site: Site, renderings: ReadonlyArray<string>, isInde
 			alone: new Map(renderings.map((rendering) => [rendering, read(rendering, dialect)])),
 		};
 	});
-	let refusal: string | undefined;
+	// The first writing is the plain one, so its damage is what the others tried to avoid.
+	let plain: { readonly windows: Windows; readonly splice: Splice } | undefined;
 	for (const { rendering, start, splice } of writingsOf(site, renderings, isIndentable)) {
 		const edited = spliced(source, splice);
 		const shift = shiftOf(splice);
@@ -469,11 +488,13 @@ export const placeBlock = (site: Site, renderings: ReadonlyArray<string>, isInde
 			if (isWhole && keepsSurroundings(window, blocks.slice(0, from), blocks.slice(to), shift, rendering === "")) {
 				return { splice };
 			}
-			// The first writing is the plain one, so its damage is what the others tried to avoid.
-			refusal ??= damageOf(source, window, blocks, shift);
+			plain ??= { windows, splice };
 		}
 	}
-	return { refusal: refusal ?? "the document's source does not hold the node" };
+	const window = plain?.windows.whole();
+	if (plain === undefined || window === undefined) return { refusal: NOT_IN_SOURCE };
+	const blocks = read(spliced(source, plain.splice), window.options) ?? [];
+	return { refusal: damageOf(source, window, blocks, shiftOf(plain.splice)) };
 };
 
 /** Text without what the block pass can leave out of it: white space, and the backslash of a pipe in a table cell. */
@@ -491,6 +512,30 @@ const textWith = (leaf: RawInlineSlice | undefined, start: number, end: number, 
 	return head + content + tail;
 };
 
+/** What `splice` over an inline target or a table cell damages when `window` is read again, or `undefined` for nothing. */
+const inlineDamageOf = (source: string, window: Window, splice: Splice): string | undefined => {
+	const { from, to, options, before, focus } = window;
+	const { offset, length, content } = splice;
+	const shift = shiftOf(splice);
+	const blocks = read(spliced(source.slice(from, to), { offset: offset - from, length, content }), options);
+	if (blocks === undefined) return "the document would not parse";
+	const now = blocks[before.length];
+	const isKept = now !== undefined && now.depth === focus.depth && hasSameFields(focus.node, now.node);
+	const expected = textWith(focus.leaf, offset - from, offset + length - from, content);
+	const isRead = isKept && squash(now.leaf?.text ?? "") === squash(expected);
+	// A paragraph with no text left is no block at all.
+	const fits = [...(isRead ? [1] : []), ...(content === "" ? [0] : [])].some((own) =>
+		keepsSurroundings(window, blocks.slice(0, before.length), blocks.slice(before.length + own), shift, content === ""),
+	);
+	if (fits) return undefined;
+	if (isRead) return damageOf(source, window, blocks, shift);
+	const holder = `the ${focus.node.type} that holds the target`;
+	if (isKept) return `${holder} would lose some of its text to its markup`;
+	return now?.depth === focus.depth && now.start === focus.start
+		? `${holder} would be read as ${now.node.type}, so replace the ${focus.node.type} itself`
+		: `${holder} would no longer be a block of its own`;
+};
+
 /**
  * The splice that puts one of `renderings` where the inline node or table cell `site.target` is, or what is in the way
  * when each of them changes another block, what kind of block the target is in, or what of its text is text.
@@ -503,41 +548,18 @@ export const placeInline = (site: Site, renderings: ReadonlyArray<string>): Plac
 	const isEscapedPipe =
 		site.ancestry.some(({ type }) => type === "tableCell") && source[target.position.start.offset] === "|";
 	const start = target.position.start.offset - (isEscapedPipe ? 1 : 0);
-	let refusal: string | undefined;
+	let plain: { readonly windows: Windows; readonly splice: Splice } | undefined;
 	for (const content of renderings) {
 		const splice: Splice = { offset: start, length: end.offset - start, content };
 		const edited = spliced(source, splice);
 		for (const finder of windows) {
 			const window = finder.around(splice, edited);
 			if (window === undefined) continue;
-			const { from, to, options, before, focus } = window;
-			const shift = shiftOf(splice);
-			const blocks = read(edited.slice(from, to + shift), options);
-			if (blocks === undefined) continue;
-			const now = blocks[before.length];
-			const isKept = now !== undefined && now.depth === focus.depth && hasSameFields(focus.node, now.node);
-			const expected = textWith(focus.leaf, start - from, end.offset - from, content);
-			const isRead = isKept && squash(now.leaf?.text ?? "") === squash(expected);
-			// A paragraph with no text left is no block at all.
-			const fits = [...(isRead ? [1] : []), ...(content === "" ? [0] : [])].some((own) =>
-				keepsSurroundings(
-					window,
-					blocks.slice(0, before.length),
-					blocks.slice(before.length + own),
-					shift,
-					content === "",
-				),
-			);
-			if (fits) return { splice };
-			const holder = `the ${focus.node.type} that holds the target`;
-			refusal ??= isRead
-				? damageOf(source, window, blocks, shift)
-				: isKept
-					? `${holder} would lose some of its text to its markup`
-					: now?.depth === focus.depth && now.start === focus.start
-						? `${holder} would be read as ${now.node.type}, so replace the ${focus.node.type} itself`
-						: `${holder} would no longer be a block of its own`;
+			if (inlineDamageOf(source, window, splice) === undefined) return { splice };
+			plain ??= { windows: finder, splice };
 		}
 	}
-	return { refusal: refusal ?? "the document's source does not hold the node" };
+	const window = plain?.windows.whole();
+	if (plain === undefined || window === undefined) return { refusal: NOT_IN_SOURCE };
+	return { refusal: inlineDamageOf(source, window, plain.splice) ?? MISREAD };
 };

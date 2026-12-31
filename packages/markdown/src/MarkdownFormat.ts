@@ -73,10 +73,9 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { Splice } from "./internal/blockFrame.js";
-import { INLINE_HOSTS, placeBlock, placeInline } from "./internal/blockFrame.js";
+import { INLINE_HOSTS } from "./internal/blockFrame.js";
 import type { BlockPassResult } from "./internal/blockParser.js";
 import { scanRawFence } from "./internal/blocks/frontmatter.js";
-import { parseOptionsOfDocument } from "./internal/documentDialect.js";
 import type { MarkerChange } from "./internal/emphasisMarkers.js";
 import { safeMarkerChanges } from "./internal/emphasisMarkers.js";
 import {
@@ -87,23 +86,11 @@ import {
 	lineEndingOf,
 	lineStartOf,
 } from "./internal/lines.js";
-import type { Emphasis, FlowContent, Heading, MarkdownNode, PhrasingContent, Strong } from "./internal/node.js";
-import {
-	BulletChar,
-	Code,
-	EmphasisChar,
-	FenceChar,
-	HeadingStyle,
-	List,
-	Paragraph,
-	Root,
-	Text,
-	ThematicBreak,
-	ThematicBreakChar,
-} from "./internal/node.js";
+import type { Code, Emphasis, Heading, List, MarkdownNode, Root, Strong, ThematicBreak } from "./internal/node.js";
+import { BulletChar, EmphasisChar, FenceChar, HeadingStyle, ThematicBreakChar } from "./internal/node.js";
 import { dialectOf, parsePassResult } from "./internal/parsePass.js";
 import { CODE_INDENT, contentStart as documentStart } from "./internal/preprocess.js";
-import { escapeCellPipes } from "./internal/stringify.js";
+import { planReplacement } from "./internal/replacement.js";
 import * as Markdown from "./Markdown.js";
 import type * as MarkdownDocument from "./MarkdownDocument.js";
 import * as MarkdownEdit from "./MarkdownEdit.js";
@@ -737,109 +724,8 @@ const withoutNewFrontmatter = ({ source, options, edits }: Formatting, bodyStart
 	return scanRawFence(formatted.slice(bodyStart)).state === "closed" ? edits.filter((edit) => edit !== opening) : edits;
 };
 
-// ── Internal: modify support ────────────────────────────────────────────────
-
-const FLOW_TYPES: ReadonlySet<string> = new Set([
-	"blockquote",
-	"code",
-	"definition",
-	"footnoteDefinition",
-	"heading",
-	"html",
-	"list",
-	"paragraph",
-	"table",
-	"thematicBreak",
-]);
-
-const PHRASING_TYPES: ReadonlySet<string> = new Set([
-	"break",
-	"delete",
-	"emphasis",
-	"footnoteReference",
-	"html",
-	"image",
-	"imageReference",
-	"inlineCode",
-	"link",
-	"linkReference",
-	"strong",
-	"text",
-]);
-
-/** Parent types whose child slot holds flow content. */
-const FLOW_PARENTS: ReadonlySet<string> = new Set(["root", "blockquote", "listItem", "footnoteDefinition"]);
-
-/** Parent types whose child slot holds phrasing content. */
-const PHRASING_PARENTS: ReadonlySet<string> = new Set([
-	"paragraph",
-	"heading",
-	"emphasis",
-	"strong",
-	"delete",
-	"link",
-	"linkReference",
-	"tableCell",
-]);
-
-/** Ancestor types whose continuation lines carry a prefix (or forbid newlines outright). */
-const NO_MULTILINE_ANCESTORS: ReadonlySet<string> = new Set([
-	"blockquote",
-	"list",
-	"listItem",
-	"footnoteDefinition",
-	"table",
-	"tableRow",
-	"tableCell",
-	"heading",
-]);
-
 /** The block types that hold other blocks and let a paragraph inside them continue on an unindented line. */
 const NESTING_TYPES: ReadonlySet<string> = new Set(["blockquote", "list", "listItem", "footnoteDefinition"]);
-
-/** Find `target` by identity; returns its ancestor chain (nearest first) or undefined. */
-const findAncestry = (root: Root, target: MarkdownNode): ReadonlyArray<MarkdownNode> | undefined => {
-	const search = (node: MarkdownNode, trail: Array<MarkdownNode>): ReadonlyArray<MarkdownNode> | undefined => {
-		if (node === target) {
-			return trail;
-		}
-		for (const child of childrenOf(node)) {
-			const found = search(child, [node, ...trail]);
-			if (found !== undefined) {
-				return found;
-			}
-		}
-		return undefined;
-	};
-	return search(root, []);
-};
-
-/** The ways `document` can have been read: as it was parsed, or both dialects for one that was built or decoded. */
-const readingsOf = (document: MarkdownDocument.MarkdownDocument): ReadonlyArray<Markdown.ParseOptions> => {
-	const parsed = parseOptionsOfDocument(document);
-	if (parsed !== undefined) return [parsed];
-	const frontmatter = document.root.children[0]?.type === "frontmatter";
-	const bom = document.bom === true ? "skip" : "keep";
-	return Markdown.Dialect.literals.map((dialect) => Markdown.ParseOptions.make({ dialect, frontmatter, bom }));
-};
-
-/** Other spellings of one block, for where a neighbour of the same kind would take its usual one over. */
-const otherSpellings = (node: MarkdownNode): ReadonlyArray<string> => {
-	const variants =
-		node.type === "list"
-			? node.ordered === true
-				? ([".", ")"] as const).map((delimiter) => List.make({ ...node, delimiter }))
-				: BulletChar.literals.map((bulletChar) => List.make({ ...node, bulletChar }))
-			: node.type === "code" && node.fenceChar === undefined
-				? [Code.make({ ...node, fenceChar: "`" })]
-				: node.type === "thematicBreak"
-					? ThematicBreakChar.literals.map((markerChar) => ThematicBreak.make({ ...node, markerChar }))
-					: [];
-	return variants.flatMap((variant) => {
-		const rendered = Markdown.stringifyResult(variant);
-		return Result.isSuccess(rendered) ? [rendered.success.replace(/\n+$/, "")] : [];
-	});
-};
 
 // ── Facade ──────────────────────────────────────────────────────────────────
 
@@ -1033,85 +919,12 @@ export const modify = Effect.fn("effected.markdown.MarkdownFormat.modify")(funct
 	target: MarkdownNode,
 	replacement: MarkdownNode | string,
 ) {
-	const { start, end } = spanOf(target);
-	const fail = (code: ModificationErrorCode, detail: string) =>
-		new MarkdownModificationError({ code, detail, offset: start, length: end - start });
-	const ancestry = findAncestry(document.root, target);
-	if (ancestry === undefined) {
-		return yield* fail("NodeNotInDocument", "the target node is not part of the document's tree");
+	const planned = planReplacement(document, target, replacement, "near");
+	if (Result.isFailure(planned)) {
+		const { start, end } = spanOf(target);
+		return yield* new MarkdownModificationError({ ...planned.failure, offset: start, length: end - start });
 	}
-	const parent = ancestry[0];
-	if (parent === undefined || target.type === "frontmatter") {
-		return yield* fail("UnsupportedTarget", `a ${target.type} node cannot be replaced`);
-	}
-	let slot: "flow" | "phrasing" | "cell";
-	if (target.type === "tableCell" && parent.type === "tableRow") {
-		slot = "cell";
-	} else if (FLOW_PARENTS.has(parent.type)) {
-		slot = "flow";
-	} else if (PHRASING_PARENTS.has(parent.type)) {
-		slot = "phrasing";
-	} else {
-		return yield* fail("UnsupportedTarget", `a ${target.type} node inside a ${parent.type} cannot be replaced`);
-	}
-	let renderRoot: Root;
-	if (typeof replacement === "string") {
-		// Synthesized render scaffolding: `make` fills the zero-width
-		// sentinel position, and the stringifier never reads it.
-		const textNode = Text.make({ value: replacement });
-		const paragraph = Paragraph.make({ children: [textNode] });
-		renderRoot = Root.make({ children: [paragraph] });
-	} else if (slot === "flow") {
-		if (!FLOW_TYPES.has(replacement.type)) {
-			return yield* fail(
-				"FragmentCategoryMismatch",
-				`a ${replacement.type} fragment does not fit a flow slot — pass flow content or a plain string`,
-			);
-		}
-		renderRoot = Root.make({ children: [replacement as FlowContent] });
-	} else {
-		if (!PHRASING_TYPES.has(replacement.type)) {
-			return yield* fail(
-				"FragmentCategoryMismatch",
-				`a ${replacement.type} fragment does not fit a phrasing slot — pass phrasing content or a plain string`,
-			);
-		}
-		const paragraph = Paragraph.make({ children: [replacement as PhrasingContent] });
-		renderRoot = Root.make({ children: [paragraph] });
-	}
-	const rendered = Markdown.stringifyResult(renderRoot);
-	if (Result.isFailure(rendered)) {
-		return yield* fail("FragmentUnrenderable", rendered.failure.message);
-	}
-	const content = rendered.success.replace(/\n+$/, "");
-	const isInContainer = ancestry.some((ancestor) => NO_MULTILINE_ANCESTORS.has(ancestor.type));
-	if (content.includes("\n") && isInContainer) {
-		return yield* fail(
-			"UnsupportedTarget",
-			"a multi-line replacement cannot be spliced inside a container whose continuation lines carry a prefix",
-		);
-	}
-	const site = { source: document.source, root: document.root, readings: readingsOf(document), target, ancestry };
-	const placement =
-		slot === "flow"
-			? placeBlock(
-					site,
-					[
-						content,
-						...(typeof replacement === "string" ? [] : otherSpellings(replacement)).filter(
-							(spelling) => !(isInContainer && spelling.includes("\n")),
-						),
-					],
-					typeof replacement !== "string" && replacement.type === "list" && !content.includes("\n"),
-				)
-			: placeInline(site, [
-					content,
-					...(ancestry.concat(target).some(({ type }) => type === "tableCell") ? [escapeCellPipes(content)] : []),
-				]);
-	if ("refusal" in placement) {
-		return yield* fail("UnsupportedTarget", `the replacement cannot be written there: ${placement.refusal}`);
-	}
-	return [MarkdownEdit.MarkdownEdit.make(placement.splice)] as ReadonlyArray<MarkdownEdit.MarkdownEdit>;
+	return [MarkdownEdit.MarkdownEdit.make(planned.success)] as ReadonlyArray<MarkdownEdit.MarkdownEdit>;
 }, SpanSeal.seal);
 
 /**
