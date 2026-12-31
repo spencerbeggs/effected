@@ -129,7 +129,7 @@ describe("Markdown.parseResult", () => {
 		// become typed failures. A programmer error inside a construct — here
 		// a plain Error thrown from the node constructor the block pass calls
 		// — must escape untouched, never be laundered into MarkdownParseError.
-		const original = MarkdownNode.Paragraph.make;
+		// `make` is inherited, so an own property hides it and deleting that restores it.
 		const boom = new Error("boom: a programmer error, not a carrier");
 		Object.defineProperty(MarkdownNode.Paragraph, "make", {
 			configurable: true,
@@ -141,9 +141,10 @@ describe("Markdown.parseResult", () => {
 		try {
 			assert.throws(() => Markdown.parseResult("a paragraph\n"), /boom: a programmer error/);
 		} finally {
-			Object.defineProperty(MarkdownNode.Paragraph, "make", { configurable: true, writable: true, value: original });
+			Reflect.deleteProperty(MarkdownNode.Paragraph, "make");
 		}
 		// And the seam really is restored — otherwise the assertion above is vacuous.
+		assert.isFalse(Object.hasOwn(MarkdownNode.Paragraph, "make"));
 		assert.isTrue(Result.isSuccess(Markdown.parseResult("a paragraph\n")));
 	});
 });
@@ -173,7 +174,6 @@ describe("Markdown.parse", () => {
 
 	it.effect("surfaces a non-carrier throw as a defect, not a typed failure", () =>
 		Effect.gen(function* () {
-			const original = MarkdownNode.Paragraph.make;
 			Object.defineProperty(MarkdownNode.Paragraph, "make", {
 				configurable: true,
 				writable: true,
@@ -182,7 +182,8 @@ describe("Markdown.parse", () => {
 				},
 			});
 			const exit = yield* Effect.exit(Markdown.parse("a paragraph\n"));
-			Object.defineProperty(MarkdownNode.Paragraph, "make", { configurable: true, writable: true, value: original });
+			Reflect.deleteProperty(MarkdownNode.Paragraph, "make");
+			assert.isFalse(Object.hasOwn(MarkdownNode.Paragraph, "make"));
 			assert.isTrue(exit._tag === "Failure");
 			if (exit._tag !== "Failure") return;
 			// A die, not a typed fail: no MarkdownParseError anywhere in the cause.
