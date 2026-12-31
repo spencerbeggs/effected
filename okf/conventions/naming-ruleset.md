@@ -49,10 +49,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-31T01:52:03Z
+  at: 2026-12-31T01:55:26Z
 x-okfit-integrity:
   generated:
-    body: db8375753efb962e
+    body: 986c8bbe5c0e9e36
   verified:
     by: human:spencer
     at: 2026-12-31T01:25:51Z
@@ -368,9 +368,11 @@ Inside a namespace:[^owner-prefix-ruling]
 - A schema class that is a module's secondary shape is such a schema, so it
   drops the prefix: `S3Object.Head`, `S3Object.PutResult` and
   `S3ListPage.ObjectSummary`, as `Section.Id`, `SqlCache.Entry` and
-  `Store.MigrationStatus` do. The one family of classes that keeps the prefix
-  is a module's main vocabulary, the node classes below. Decided by the owner
-  on 2026-12-30.[^owner-leaf-ruling]
+  `Store.MigrationStatus` do. So do the tagged variants of a union:
+  `DriftDecision.Apply`, `DriftDecision.Unchanged` and
+  `DriftDecision.Detected`. The one family of classes that keeps the prefix is a
+  module's main vocabulary, the node classes below. Decided by the owner on
+  2026-12-30.[^owner-leaf-ruling]
 - An error class keeps it: `Store.StoreError` stays, as Effect's
   `SemVer.SemVerError` (`SemVer.ts:73`) has one. Its tag equals its class name,
   and a tag must be clear outside the namespace.
@@ -380,8 +382,12 @@ Inside a namespace:[^owner-prefix-ruling]
   A union of one module's errors keeps the module's prefix for the same
   reason: `JournalFile.JournalFileError`. Decided by the owner on
   2026-12-30.[^owner-leaf-ruling]
-- An error raised by one module lives in that module. An error that several
-  modules raise is a module of its own, declared under `src/internal/` and
+- An error raised by one module lives in that module, or in the package's error
+  module when it has one: such a package may keep all its error classes there,
+  as `jsonl` does. A class several modules raise stays where it is declared, in
+  a domain module, or in an error module of its own when the package has one, so
+  an error that several modules raise may be a module of its own. Where
+  `internal/` constructs it, its class is declared under `src/internal/` and
   re-exported by name, as [the module shape](module-shape.md) says. Decided by
   the owner on 2026-12-30.[^owner-leaf-ruling]
 - A type keeps the prefix when the short name is already taken in its module.
