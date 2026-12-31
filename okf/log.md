@@ -28,6 +28,7 @@
 * Updated The image cache backend is a structural port, not a store dependency
 * Updated @effected/s3
 * Updated @effected/crypto
+* Updated The OpenID Connect modules live in @effected/jwt
 
 ## 2026-12-30
 

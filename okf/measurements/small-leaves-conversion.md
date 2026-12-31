@@ -2,7 +2,7 @@
 type: Measurement
 title: Converting nine small packages took the kit from 13 converted packages to 22 and cut most one-member bundles under rolldown
 description: "Measured 2026-12-30 from base 4ac26be66 on github-commands, spdx, webhooks, s3, templates, jsonl, store, images and jwt with oidc merged in: converted packages went from 13 to 22 and workspace packages from 60 to 59, the span count stayed at 673, 19 budgets were added, a jwt verify fell from 11,890 to 5,433 bytes under rolldown, and a root import under esbuild keeps the whole namespace it names."
-status: draft
+status: stable
 stale_after: 2027-06-30T00:00:00Z
 tags:
   - architecture
@@ -27,6 +27,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 7f3a01ae5ce514d7
+  verified:
+    by: human:spencer
+    at: 2026-12-31T02:33:26Z
+    content: 1f04af9195f349fd
+verified:
+  - by: human:spencer
+    at: 2026-12-31T02:33:26Z
 ---
 
 # Converting nine small packages took the kit from 13 converted packages to 22 and cut most one-member bundles under rolldown
