@@ -500,7 +500,8 @@ const inlineWritingsOf = (
 	const { start, end } = node.position;
 	const starts = source[start.offset - 1] === "\\" ? [start.offset, start.offset - 1] : [start.offset];
 	const ends = new Set([end.offset, end.offset + prefixAfter(source, end.offset, prefixOf(root, path)).length]);
-	const contents = new Set([rendered, rendered.replace(/\|/g, "\\|")]);
+	// A second spelling to try, with each pipe behind a backslash: a candidate text, not an escaping of input.
+	const contents = new Set([rendered, rendered.split("|").join("\\|")]);
 	return starts.flatMap((offset) =>
 		[...ends].flatMap((to) =>
 			[...contents].map((content) => MarkdownEdit.MarkdownEdit.make({ offset, length: to - offset, content })),
