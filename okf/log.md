@@ -46,6 +46,8 @@
 * Updated MarkdownFormat.modify refuses frontmatter, list items, table rows and the root
 * Updated The markdown canonical form is a published commitment — a row that moves is a breaking change
 * Updated Writing frontmatter re-serializes the whole block and can drop untracked data
+* Added Converting markdown cut a parse from 116,671 to 100,222 bytes under rolldown and made applyAll linear in the number of edits
+* Added MarkdownFormat edits can merge a block into its neighbour
 
 ## 2026-12-30
 

@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T04:46:43Z
+  at: 2026-12-31T07:02:25Z
 x-okfit-integrity:
   generated:
-    body: 980b28f90faa22bb
+    body: f51e3f2debbec6ce
 ---
 
 # Format-package convention
@@ -56,7 +56,7 @@ cannot then be changed without a breaking release.
 
 ## The rules
 
-Four rules, stated so a reviewer can check a package against them.
+Five rules, stated so a reviewer can check a package against them.
 
 **P1 — the tolerant path is its own named entry point, never a flag.** A
 `{ strict: false }` option on the strict path is banned: it makes the strict
@@ -79,6 +79,20 @@ belongs on the text path with an explicitly-defaulted-off option.
 **P4 — input the formatter cannot handle is returned unchanged.** Never
 partially rewritten. A formatter returning zero edits on a fatal parse error
 and a value path passing non-objects through are the same rule.
+
+**P5 — an edit outside the text is refused, never applied.** An edit lies
+inside a text when `offset` and `length` are integers of zero or more and
+`offset + length` is no more than `text.length`. `SourceEdit.isInside` of
+[`@effected/source`](../modules/source.md) is the one statement of that
+comparison: no package writes it again. The `applyAll` of `jsonc`, `toml`,
+`yaml` and `markdown` delegates to `SourceEdit.applyAll`, which throws on
+such an edit, as on overlapping ones, because both are programmer errors. A
+lint fix function that returns a `Result` is different: the edit comes from
+a rule it did not write, so it refuses that fix, reports it and applies the
+others (`YamlLint` as `"value-change"`, `markdown-lint` as
+`"content-change"`). Without one rule, a splicing
+loop returns a string for such an edit, and which string depends on how it
+splices.
 
 ## The five packages as they are
 

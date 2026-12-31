@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T06:23:03Z
+  at: 2026-12-31T07:02:25Z
 x-okfit-integrity:
   generated:
-    body: 6c2a07d5d46c06f4
+    body: 9b1881594194be93
 ---
 
 # `@effected/markdown`
@@ -70,7 +70,7 @@ string-level frontmatter split/join, and a parser-free module
 (`MarkdownStringify`) for bundles that only emit markdown. It carries the full-parity
 ambition of its format siblings — parse, edit, format and a shared surface
 contract, not a read-only projection — and is second in size only to
-`@effected/yaml` at roughly 14,000 lines of `src` across 18 public modules
+`@effected/yaml` at roughly 17,000 lines of `src` across 18 public modules
 plus the `src/internal/` engine.
 
 Markdown→HTML and HTML→markdown conversion are permanently out of scope as
@@ -322,8 +322,9 @@ outright rather than leaving it to be discovered — see
 [languageless-code-node-indents](../gotchas/languageless-code-node-indents.md).
 
 `MarkdownFormat.format` is conservative-by-skipping: marker-normalization
-options only, with hazardous conversions skipped rather than attempted
-cleverly, and both zero-edits-on-canonical and format idempotence are pinned
+options only, with hazardous conversions meant to be skipped rather than
+attempted cleverly (`headingStyle` does not yet: [the edits can merge
+blocks](../gotchas/markdown-format-merges-blocks.md)), and both zero-edits-on-canonical and format idempotence are pinned
 by tests. `codeBlockStyle` — converting between fenced and indented code — is
 a separate, opt-in formatting option; the fence character itself is never
 converted and never becomes a knob, because it is a fidelity field recording
@@ -338,8 +339,9 @@ spelling at all.
 
 `MarkdownFormat.modify` is strict with no raw markdown: replacements are node
 fragments or literal strings rendered through the canonical stringifier, so
-modified documents re-parse cleanly by construction
-(`packages/markdown/src/MarkdownFormat.ts:749`). Its refusals — list items,
+a replacement is well formed on its own. It does not look at the blocks beside
+the target, so the result can still [merge with a
+neighbour](../gotchas/markdown-format-merges-blocks.md). Its refusals — list items,
 table rows, frontmatter, the root, and a multi-line replacement into a
 container whose continuation lines the splice cannot prefix — fail typed
 with a code naming which refusal applied. See the [frontmatter-refusal
@@ -508,7 +510,8 @@ left out of the shape because a second link in a paragraph is a prose edit; a
 rule on a count has to read `sections`. `insertSectionResult` returns the
 `MarkdownEdit` for a missing section at a place where it takes over no
 existing section and stays under the target's parent, or an
-`OutlineInsertionError` with the reason. A `before` whose only place is outside
+`OutlineInsertionError` with the reason: `section-not-found`,
+`takes-over-section`, `unclosed-html-block` or `continues-definition`. A `before` whose only place is outside
 that parent is refused: a fix that misfiles a section is worse than none. Appending needs one repair: an unclosed
 fence at the end of the document would swallow the new heading, so the edit
 closes it, while an unclosed HTML block of types 1 to 5 has no place after it.
@@ -518,9 +521,12 @@ continues the definition's paragraph, so it can look like the start of another
 block. The edit goes behind an indentation, which is all that indented code
 needs, and is refused with `continues-definition` where the line would still
 open a block. The document's own dialect decides, which
-`internal/documentDialect.ts` records at the parse in a side table.
-`outline.property.test.ts` inserts at every place of every corpus example and
-of random joins of them, and asserts that every other block is unchanged.
+`internal/documentDialect.ts` records at the parse in a side table; a document
+that did not come from a parse, built by `make` or decoded, has no record and
+is judged as `gfm`. A blank line between the definition and the heading needs
+no judgment. `outline.property.test.ts` inserts at every place of every corpus
+example and of random joins of them, in both dialects, and asserts that every
+other block is unchanged.
 
 `MarkdownDocument.plainText` exports the derivation behind heading and section
 text.
