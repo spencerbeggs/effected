@@ -28,6 +28,10 @@ the concept a task needs:
 - `src/MarkdownOutline.ts` is a reading of the parsed tree (heading tree,
   content summaries, `shape`, `insertSectionResult`). It owns no section rule:
   boundaries come from `internal/sectionBounds.ts`, slugs from `headingSlugs`.
+- `src/MarkdownFormat.ts` may leave no other block changed. `format` checks the
+  lines beside each marker and never parses the document again; `modify` parses
+  every candidate through `internal/blockFrame.ts`. `format.property.test.ts`
+  holds both, so a new marker option or replacement spelling is added there too.
 - `src/MarkdownProse.ts` reads the document as sentences that map back to the
   source. The splitting rules are `internal/sentences.ts`. The mapping is
   `internal/textSources.ts`, filled by the inline pass: a pass that rewrites
