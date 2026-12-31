@@ -8,6 +8,7 @@
 // A document read as prose: its blocks of running text, the sentences in each,
 // and the way back from an offset in the extracted text to the source.
 
+import * as SourceEdit from "@effected/source/SourceEdit";
 import { imageDescriptionOf } from "./internal/imageDescriptions.js";
 import type { Heading, MarkdownNode, Paragraph as ParagraphNode, PhrasingContent, TableCell } from "./internal/node.js";
 import type { SentenceHints } from "./internal/sentences.js";
@@ -255,8 +256,7 @@ export class Paragraph {
 	isVerbatim(span: MarkdownFormat.RangeLike): boolean {
 		const { offset, length } = span;
 		const end = offset + length;
-		if (!Number.isInteger(offset) || !Number.isInteger(length)) return false;
-		if (offset < 0 || length <= 0 || end > this.text.length) return false;
+		if (!SourceEdit.isInside(this.text, span) || length === 0) return false;
 		const range = this.sourceRange(span);
 		if (range.length !== length || !this.#source.startsWith(this.text.slice(offset, end), range.offset)) return false;
 		for (let index = this.#pieceAt(offset); (this.#pieces[index]?.at ?? end) < end; index += 1) {
