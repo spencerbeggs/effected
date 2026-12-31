@@ -55,6 +55,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: b7d9176cdf6b2eda
+  verified:
+    by: human:spencer
+    at: 2026-12-31T02:18:15Z
+    content: 3e53d48869c5eaa2
+verified:
+  - by: human:spencer
+    at: 2026-12-31T02:18:15Z
 ---
 
 # A converted package publishes one namespace per module
