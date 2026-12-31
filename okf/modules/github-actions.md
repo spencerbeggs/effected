@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T23:40:08Z
+  at: 2026-12-31T00:02:52Z
 x-okfit-integrity:
   generated:
-    body: 45fd4f7df88250e2
+    body: d43116b4c78e1d13
 ---
 
 # github-actions
@@ -584,7 +584,7 @@ The doubles worth knowing before writing a test:
   `OidcTokenIssuer.layer` rather than the issuer: an `HttpClient` answering
   the token route with the runner's bearer check and audience default, the
   two token-request variables, and an `@effected/jwt/testing` `TestIssuer`
-  made under `ActionsOidc.issuer`, whose `resolverLayer` verifies the token
+  made under `ActionsOidc.issuer`, whose `layerResolver` verifies the token
   with `ActionsOidc.verify`. Its `handle(request)` is the same route as a
   web-standard handler, matched on path, for a real server when the action
   under test runs as a separate process, and `envFor(origin)` the

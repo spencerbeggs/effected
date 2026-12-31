@@ -54,7 +54,8 @@ in `@effected/jwt/IdentityToken` (`sbom` does not re-export it), a subpath
 that imports nothing but `effect`, so the signer links no JWT code through it:
 
 ```ts
-export interface IdentityTokenShape {
+// `Shape` of the `IdentityToken` module
+export interface Shape {
   readonly token: (audience: string) => Effect.Effect<Redacted.Redacted<string>, IdentityTokenError>;
 }
 ```
@@ -70,7 +71,7 @@ import { Layer } from "effect";
 
 // The signer needs IdentityToken and HttpClient.
 const signing = SigstoreSigner.layer.pipe(
-  Layer.provide(ActionsIdentityToken.layer), // Layer<IdentityToken, never, OidcTokenIssuer>
+  Layer.provide(ActionsIdentityToken.layer), // Layer<IdentityToken.IdentityToken, never, OidcTokenIssuer>
   Layer.provide(OidcTokenIssuer.layer), // Layer<OidcTokenIssuer, never, ActionEnvironment | HttpClient | ActionOutputs>
 );
 ```

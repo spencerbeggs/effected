@@ -1,7 +1,10 @@
 import { assert, layer } from "@effect/vitest";
 import { Effect, Fiber, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { IdTokenClaims, JwksResolver, JwksStore, Oidc } from "../src/index.js";
+import * as IdTokenClaims from "../src/IdTokenClaims.js";
+import * as JwksResolver from "../src/JwksResolver.js";
+import * as JwksStore from "../src/JwksStore.js";
+import * as Oidc from "../src/Oidc.js";
 import { TestIssuer } from "../src/testing.js";
 import { CryptoLive } from "./crypto.js";
 
@@ -58,7 +61,7 @@ const drive = (mode: HangMode) =>
 		const http = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, hang.fetch)));
 		const resolver = JwksResolver.layer.pipe(Layer.provide(Layer.merge(http, JwksStore.layerMemory)));
 		const fiber = yield* Effect.forkChild(
-			Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims }).pipe(
+			Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims.IdTokenClaims }).pipe(
 				Effect.provide(resolver),
 			),
 		);

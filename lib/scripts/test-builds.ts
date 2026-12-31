@@ -68,6 +68,8 @@ export const READS_OWN_BUILD = [
 	"@effected/jsonc",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/jsonl",
+	// Its built-package test reads the built exports, entries and declarations, and runs a verification.
+	"@effected/jwt",
 	"@effected/kit",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/manifest",
@@ -122,6 +124,8 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/jsonc": ["@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of source and telemetry, jsonl's two kit dependencies.
 	"@effected/jsonl": ["@effected/source", "@effected/telemetry"],
+	// The built-package test's consumer installs the builds of jwt's three kit dependencies.
+	"@effected/jwt": ["@effected/crypto", "@effected/http", "@effected/telemetry"],
 	// The plugin's entry test loads the engine's built build entry; the engine's own tests read no build.
 	"@effected/plugin": ["@effected/engine"],
 	// The built-package test's consumer installs the builds of s3's three kit dependencies.

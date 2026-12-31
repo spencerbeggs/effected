@@ -1,3 +1,9 @@
+/**
+ * Where the JWKS resolver caches each issuer's key set, and an in-process store.
+ *
+ * @packageDocumentation
+ */
+
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -24,7 +30,7 @@ export interface CachedJwks {
  *
  * @public
  */
-export interface JwksStoreShape {
+export interface Shape {
 	/** The cached key set for `issuer`, if one is held and unexpired. */
 	readonly get: (issuer: string) => Effect.Effect<Option.Option<CachedJwks>>;
 	/** Hold `value` for `issuer` for `ttl`. */
@@ -32,7 +38,7 @@ export interface JwksStoreShape {
 }
 
 /**
- * Where {@link (JwksResolver:class)} caches each issuer's key set.
+ * Where `JwksResolver` caches each issuer's key set.
  *
  * @remarks
  * {@link JwksStore.layerMemory} keeps it in process. A Cloudflare Worker,
@@ -51,26 +57,30 @@ export interface JwksStoreShape {
  *
  * @public
  */
-export class JwksStore extends Context.Service<JwksStore, JwksStoreShape>()("@effected/jwt/JwksStore") {
-	/** An in-process store over a `Ref`, expiring entries against `Clock`. */
-	static readonly layerMemory: Layer.Layer<JwksStore> = Layer.effect(
-		this,
-		Effect.map(
-			Ref.make(new Map<string, { readonly value: CachedJwks; readonly expiresAtMillis: number }>()),
-			(entries): JwksStoreShape => ({
-				get: (issuer) =>
-					Effect.gen(function* () {
-						const now = yield* Clock.currentTimeMillis;
-						const entry = (yield* Ref.get(entries)).get(issuer);
-						return entry !== undefined && now < entry.expiresAtMillis ? Option.some(entry.value) : Option.none();
-					}),
-				set: (issuer, value, ttl) =>
-					Effect.gen(function* () {
-						const now = yield* Clock.currentTimeMillis;
-						const expiresAtMillis = now + Duration.toMillis(ttl);
-						yield* Ref.update(entries, (map) => new Map(map).set(issuer, { value, expiresAtMillis }));
-					}),
-			}),
-		),
-	);
-}
+export class JwksStore extends Context.Service<JwksStore, Shape>()("@effected/jwt/JwksStore") {}
+
+/**
+ * An in-process store over a `Ref`, expiring entries against `Clock`.
+ *
+ * @public
+ */
+export const layerMemory: Layer.Layer<JwksStore> = Layer.effect(
+	JwksStore,
+	Effect.map(
+		Ref.make(new Map<string, { readonly value: CachedJwks; readonly expiresAtMillis: number }>()),
+		(entries): Shape => ({
+			get: (issuer) =>
+				Effect.gen(function* () {
+					const now = yield* Clock.currentTimeMillis;
+					const entry = (yield* Ref.get(entries)).get(issuer);
+					return entry !== undefined && now < entry.expiresAtMillis ? Option.some(entry.value) : Option.none();
+				}),
+			set: (issuer, value, ttl) =>
+				Effect.gen(function* () {
+					const now = yield* Clock.currentTimeMillis;
+					const expiresAtMillis = now + Duration.toMillis(ttl);
+					yield* Ref.update(entries, (map) => new Map(map).set(issuer, { value, expiresAtMillis }));
+				}),
+		}),
+	),
+);

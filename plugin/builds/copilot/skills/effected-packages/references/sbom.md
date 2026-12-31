@@ -35,7 +35,7 @@ declaring `@effected/package-json` itself.
 | `NtiaReport` | checking a document against the seven NTIA minimum elements before publishing it |
 | `InTotoStatement`, `InTotoSubject`, `Sha256Digest` | wrapping a predicate (provenance, a BOM, your own) around a content-addressed subject |
 | `SlsaProvenance` | building the SLSA Provenance v1 predicate for a GitHub Actions build |
-| `SigstoreSigner`, `SigstoreBundle` | signing a statement into a DSSE bundle; the OIDC token it needs comes from `@effected/jwt/IdentityToken`'s `IdentityToken` |
+| `SigstoreSigner`, `SigstoreBundle` | signing a statement into a DSSE bundle; the OIDC token it needs comes from `@effected/jwt/IdentityToken`'s `IdentityToken.IdentityToken` |
 | the constants (`CYCLONEDX_BOM_PREDICATE`, `IN_TOTO_STATEMENT_V1`, `IN_TOTO_PAYLOAD_TYPE`, `SLSA_PROVENANCE_V1`, `GITHUB_BUILD_TYPE`, `SIGSTORE_BUNDLE_V0_3_MEDIA_TYPE`, `SIGSTORE_OIDC_AUDIENCE`) | naming a predicate, payload or media type on the wire |
 
 [supply-chain attestation](../../actions/references/supply-chain-attestation.md) teaches the pipeline task-by-task — generate, sign,
@@ -114,7 +114,7 @@ upload; this file is the surface map. Uploading a bundle is
   test that sets them equal.
 - **`SigstoreSigner`** — `Context.Service` with one member,
   `sign(statement: InTotoStatement)` → `Effect<SigstoreBundle, SigningError>`.
-  `SigstoreSigner.layer` requires `@effected/jwt/IdentityToken`'s `IdentityToken` and core's
+  `SigstoreSigner.layer` requires `@effected/jwt/IdentityToken`'s `IdentityToken.IdentityToken` and core's
   `HttpClient`, and signs against the public-good Fulcio and Rekor.
   `layerWith(options)` takes `fulcioBaseUrl`, `rekorBaseUrl`, `transparencyLog`
   (default `true`; with `false` nothing is sent to Rekor) and `timeout` (default
@@ -139,9 +139,9 @@ upload; this file is the surface map. Uploading a bundle is
   `transparencyLog` is Rekor, `bundle` is everything else. A `sign` that runs
   out of time has the kind of the step it was in and core's `TimeoutError` as
   `cause`.
-- **`IdentityToken`** (from `@effected/jwt/IdentityToken`, not re-exported here) — the
+- **`IdentityToken.IdentityToken`** (`import * as IdentityToken from "@effected/jwt/IdentityToken"`, not re-exported here) — the
   inverted OIDC contract, one method:
-  `token(audience)` → `Effect<Redacted<string>, IdentityTokenError>`.
+  `token(audience)` → `Effect<Redacted<string>, IdentityToken.IdentityTokenError>`.
   `IdentityToken.layerStatic(token)` answers with a token the caller already
   holds and **ignores the audience** — minting it for the right audience is the
   caller's job, and a layer that pretended to check would be theatre.

@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T23:40:08Z
+  at: 2026-12-31T00:02:52Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:24.796Z
@@ -26,7 +26,7 @@ verified:
     at: 2026-12-10T01:35:52Z
 x-okfit-integrity:
   generated:
-    body: f7e827069450a684
+    body: e02bbeeff874bb2a
   verified:
     by: human:spencer
     at: 2026-12-10T01:35:52Z
@@ -124,7 +124,7 @@ the runner does. Every token is signed by an `@effected/jwt/testing`
 `TestIssuer` made under `ActionsOidc.issuer`, the one issuer
 `ActionsOidc.verify` accepts, over `ActionsOidc.testClaims` with the caller's
 overrides, and carries its own `jti`, so two tokens minted in one second
-differ. The issuer's `resolverLayer` verifies a minted token; nothing reaches
+differ. The issuer's `layerResolver` verifies a minted token; nothing reaches
 the network. `handle(request: Request)` is the route as a web-standard
 handler, and `httpClient` is built over it, so there is one implementation:
 `handle` matches the path and leaves the host to whatever server mounts it,

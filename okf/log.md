@@ -1,5 +1,11 @@
 # Log
 
+## 2026-12-31
+
+* Updated @effected/jwt
+* Updated actions-attestation
+* Updated github-actions
+
 ## 2026-12-30
 
 * Updated @effected/yaml comment model

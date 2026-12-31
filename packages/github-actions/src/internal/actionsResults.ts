@@ -6,7 +6,7 @@
 // a heavy import leaks into a light module's graph, so the one piece those
 // three modules share is the piece with no dependencies.
 
-import { Jws } from "@effected/jwt";
+import * as Jws from "@effected/jwt/Jws";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -82,10 +82,10 @@ export const misconfiguredDetail = (variable: string, service: string): string =
 export const backendIdsFrom = (token: string): Result.Result<BackendIds, string> => {
 	// No signature verification, deliberately: the runner handed this process
 	// the token, and the claim read here scopes a request rather than
-	// authorizing one. `Jws.decodeUnverified` rather than `Oidc.decodeUnverified`
+	// authorizing one. `Jws.decodeUnverifiedResult` rather than `Oidc.decodeUnverified`
 	// because this is a synchronous `Result` path and the one claim is checked
 	// by hand below.
-	const decoded = Jws.decodeUnverified(token);
+	const decoded = Jws.decodeUnverifiedResult(token);
 	if (Result.isFailure(decoded)) {
 		return Result.fail(`the runtime token is not a readable JWT: ${decoded.failure.detail}`);
 	}

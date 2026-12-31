@@ -11,20 +11,23 @@
  * @packageDocumentation
  */
 
-export type { IdentityTokenShape } from "./IdentityToken.js";
-export { IdentityToken, IdentityTokenError } from "./IdentityToken.js";
-export { IdTokenClaims } from "./IdTokenClaims.js";
-export { Jwk, Jwks } from "./Jwk.js";
-export type { JwksResolverOptions, JwksResolverShape } from "./JwksResolver.js";
-export { JwksResolver } from "./JwksResolver.js";
-export type { CachedJwks, JwksStoreShape } from "./JwksStore.js";
-export { JwksStore } from "./JwksStore.js";
-export type { DecodedJws } from "./Jws.js";
-export { JoseHeader, Jws } from "./Jws.js";
-export type { VerifyOptions } from "./Jwt.js";
-export { Jwt, RegisteredClaims } from "./Jwt.js";
-export { JwtError, JwtErrorReason } from "./JwtError.js";
-export type { JwtAlgorithm, SigningKey, VerificationKey } from "./JwtKey.js";
-export { JwtKey } from "./JwtKey.js";
-export type { OidcVerifyOptions } from "./Oidc.js";
-export { Oidc } from "./Oidc.js";
+/** The contract a runtime serves workload identity tokens through. */
+export * as IdentityToken from "./IdentityToken.js";
+/** The standard claims of an OpenID Connect ID token. */
+export * as IdTokenClaims from "./IdTokenClaims.js";
+/** The JSON Web Key and key set schemas. */
+export * as Jwk from "./Jwk.js";
+/** Verification keys from an issuer's published key set. */
+export * as JwksResolver from "./JwksResolver.js";
+/** Where the resolver caches each issuer's key set. */
+export * as JwksStore from "./JwksStore.js";
+/** Sign and verify a compact JWS. */
+export * as Jws from "./Jws.js";
+/** Sign and verify a JWT and its registered claims. */
+export * as Jwt from "./Jwt.js";
+/** The one error the package fails with. */
+export * as JwtError from "./JwtError.js";
+/** Importers and a generator for signing and verification keys. */
+export * as JwtKey from "./JwtKey.js";
+/** Read and verify OpenID Connect ID tokens. */
+export * as Oidc from "./Oidc.js";

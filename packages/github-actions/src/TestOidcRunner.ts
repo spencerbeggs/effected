@@ -1,6 +1,5 @@
 import { ActionsOidc } from "@effected/github";
-import type { JwtError } from "@effected/jwt";
-import type { TestIssuerShape } from "@effected/jwt/testing";
+import type * as JwtError from "@effected/jwt/JwtError";
 import { TestIssuer } from "@effected/jwt/testing";
 import type { Signature } from "effect/crypto";
 import * as Effect from "effect/Effect";
@@ -123,10 +122,10 @@ export interface TestOidcRunnerShape {
 	readonly handle: (request: Request) => Effect.Effect<Response>;
 	/**
 	 * The issuer signing every token, made under `ActionsOidc.issuer`, the one
-	 * issuer `ActionsOidc.verify` accepts. Provide its `resolverLayer` (and core
+	 * issuer `ActionsOidc.verify` accepts. Provide its `layerResolver` (and core
 	 * `Signature`) to verify a minted token.
 	 */
-	readonly issuer: TestIssuerShape;
+	readonly issuer: TestIssuer.Shape;
 	/**
 	 * A snapshot of the audience of each token minted, in order; `undefined`
 	 * for a request that named none. A refused request mints nothing.
@@ -149,7 +148,9 @@ export interface TestOidcRunnerShape {
 const json = (status: number, body: unknown): Response =>
 	new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const make = (options: TestOidcRunnerOptions = {}): Effect.Effect<TestOidcRunnerShape, JwtError, Signature.Signature> =>
+const make = (
+	options: TestOidcRunnerOptions = {},
+): Effect.Effect<TestOidcRunnerShape, JwtError.JwtError, Signature.Signature> =>
 	Effect.gen(function* () {
 		const issuer = yield* TestIssuer.make({ issuer: ActionsOidc.issuer });
 		// The route signs inside an `HttpClient`, whose requests carry no requirements of their own.
@@ -160,7 +161,7 @@ const make = (options: TestOidcRunnerOptions = {}): Effect.Effect<TestOidcRunner
 		const tokens: Array<string> = [];
 		let signed = 0;
 
-		const sign = (audience: string | undefined): Effect.Effect<string, JwtError> =>
+		const sign = (audience: string | undefined): Effect.Effect<string, JwtError.JwtError> =>
 			Effect.suspend(() => {
 				signed += 1;
 				return issuer
@@ -294,7 +295,7 @@ const make = (options: TestOidcRunnerOptions = {}): Effect.Effect<TestOidcRunner
  *     Effect.provide(issuer),
  *   );
  *   return yield* ActionsOidc.verify(Redacted.value(token), { audience: "https://my-service.example" }).pipe(
- *     Effect.provide(runner.issuer.resolverLayer),
+ *     Effect.provide(runner.issuer.layerResolver),
  *   );
  * }).pipe(Effect.provide(CryptoLive));
  * ```
@@ -313,5 +314,5 @@ export class TestOidcRunner {
 	 */
 	static readonly make: (
 		options?: TestOidcRunnerOptions,
-	) => Effect.Effect<TestOidcRunnerShape, JwtError, Signature.Signature> = make;
+	) => Effect.Effect<TestOidcRunnerShape, JwtError.JwtError, Signature.Signature> = make;
 }

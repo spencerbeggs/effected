@@ -4,20 +4,19 @@ import { assert, layer } from "@effect/vitest";
 import { Effect, Redacted, Schema } from "effect";
 import { Signature } from "effect/crypto";
 import type { Jwk as CoreJwk } from "effect/jose";
-import { Jwk, Jwks } from "../src/Jwk.js";
-import type { JwtAlgorithm, SigningKey, VerificationKey } from "../src/JwtKey.js";
-import { JwtKey } from "../src/JwtKey.js";
+import * as Jwk from "../src/Jwk.js";
+import * as JwtKey from "../src/JwtKey.js";
 import { CryptoLive } from "./crypto.js";
 
 const data = new TextEncoder().encode("header.payload");
 
 // Signs and verifies through core's Signature service, the one the package's keys are bound to.
-const signWith = (key: SigningKey, bytes: Uint8Array) =>
+const signWith = (key: JwtKey.SigningKey, bytes: Uint8Array) =>
 	Effect.gen(function* () {
 		const signature = yield* Signature.Signature;
 		return yield* signature.sign(key.key, bytes);
 	});
-const verifyWith = (key: VerificationKey, signature: Uint8Array, bytes: Uint8Array) =>
+const verifyWith = (key: JwtKey.VerificationKey, signature: Uint8Array, bytes: Uint8Array) =>
 	Effect.gen(function* () {
 		const service = yield* Signature.Signature;
 		return yield* service.verify(key.key, signature, bytes);
@@ -30,7 +29,7 @@ const rsaPair = (privateType: "pkcs1" | "pkcs8", modulusLength = 2048) =>
 		publicKeyEncoding: { type: "spki", format: "pem" },
 	});
 
-const actionsJwks = Schema.decodeUnknownSync(Jwks)(
+const actionsJwks = Schema.decodeUnknownSync(Jwk.Jwks)(
 	JSON.parse(readFileSync(new URL("./fixtures/actions-jwks.json", import.meta.url), "utf-8")),
 );
 const firstActionsKey = actionsJwks.keys[0];
@@ -144,7 +143,7 @@ layer(CryptoLive, { buildPerTest: true })("RSA key strength", (it) => {
 	it.effect("refuses a 1024-bit public JWK as key, and accepts 2048 bits", () =>
 		Effect.gen(function* () {
 			const jwkOf = (modulusLength: number) =>
-				Schema.decodeUnknownSync(Jwk)({
+				Schema.decodeUnknownSync(Jwk.Jwk)({
 					...generateKeyPairSync("rsa", { modulusLength }).publicKey.export({ format: "jwk" }),
 					alg: "RS256",
 				});
@@ -159,7 +158,7 @@ layer(CryptoLive, { buildPerTest: true })("RSA key strength", (it) => {
 layer(CryptoLive, { buildPerTest: true })("kid on import and strength failures", (it) => {
 	it.effect("carries the kid when a key fails to import or is too weak", () =>
 		Effect.gen(function* () {
-			const weakJwk = Schema.decodeUnknownSync(Jwk)({
+			const weakJwk = Schema.decodeUnknownSync(Jwk.Jwk)({
 				...generateKeyPairSync("rsa", { modulusLength: 1024 }).publicKey.export({ format: "jwk" }),
 				alg: "RS256",
 				kid: "weak",
@@ -168,7 +167,7 @@ layer(CryptoLive, { buildPerTest: true })("kid on import and strength failures",
 			assert.include(weak.detail, "at least 2048 bits");
 			assert.strictEqual(weak.kid, "weak");
 
-			const offCurve = Schema.decodeUnknownSync(Jwk)({
+			const offCurve = Schema.decodeUnknownSync(Jwk.Jwk)({
 				kty: "EC",
 				crv: "P-256",
 				alg: "ES256",
@@ -205,7 +204,7 @@ layer(CryptoLive, { buildPerTest: true })("JwtKey.fromPkcs8Pem labels", (it) => 
 });
 
 layer(CryptoLive, { buildPerTest: true })("JwtKey.fromJwk", (it) => {
-	const rsa = Schema.decodeUnknownSync(Jwk)({ kty: "RSA", n: firstActionsKey.n, e: firstActionsKey.e });
+	const rsa = Schema.decodeUnknownSync(Jwk.Jwk)({ kty: "RSA", n: firstActionsKey.n, e: firstActionsKey.e });
 
 	it.effect("imports the first Actions JWKS key as an RS256 verification key", () =>
 		Effect.gen(function* () {
@@ -303,7 +302,7 @@ layer(CryptoLive, { buildPerTest: true })("JwtKey.fromJwk", (it) => {
 		Effect.gen(function* () {
 			const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 			const exported = privateKey.export({ format: "jwk" });
-			const jwk = Schema.decodeUnknownSync(Jwk)({ ...exported, alg: "RS256" });
+			const jwk = Schema.decodeUnknownSync(Jwk.Jwk)({ ...exported, alg: "RS256" });
 			assert.isTrue(jwk.d !== undefined && Redacted.isRedacted(jwk.d));
 			const key = yield* JwtKey.fromJwk(jwk);
 			assert.isTrue(Signature.isPublicKey(key.key));
@@ -341,10 +340,10 @@ layer(CryptoLive, { buildPerTest: true })("JwtKey.generate", (it) => {
 	);
 });
 
-layer(CryptoLive, { buildPerTest: true })("JwtAlgorithm", (it) => {
+layer(CryptoLive, { buildPerTest: true })("JwtKey.Algorithm", (it) => {
 	it("is core's asymmetric algorithm union (a type-level check; types:check fails on drift)", () => {
-		const same: [CoreJwk.AsymmetricAlgorithm] extends [JwtAlgorithm]
-			? [JwtAlgorithm] extends [CoreJwk.AsymmetricAlgorithm]
+		const same: [CoreJwk.AsymmetricAlgorithm] extends [JwtKey.Algorithm]
+			? [JwtKey.Algorithm] extends [CoreJwk.AsymmetricAlgorithm]
 				? true
 				: never
 			: never = true;
@@ -353,7 +352,7 @@ layer(CryptoLive, { buildPerTest: true })("JwtAlgorithm", (it) => {
 });
 
 layer(CryptoLive, { buildPerTest: true })("JwtKey.verificationOf", (it) => {
-	const families: ReadonlyArray<JwtAlgorithm> = ["RS256", "PS384", "ES256", "ES512", "EdDSA"];
+	const families: ReadonlyArray<JwtKey.Algorithm> = ["RS256", "PS384", "ES256", "ES512", "EdDSA"];
 	for (const alg of families) {
 		it.effect(`${alg}: the derived key verifies what the signing key signed, under the same alg and kid`, () =>
 			Effect.gen(function* () {

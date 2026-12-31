@@ -2,8 +2,9 @@ import { assert, layer } from "@effect/vitest";
 import { Effect, Schema, Tracer } from "effect";
 import type { Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
-import { IdTokenClaims, Oidc } from "../src/index.js";
+import * as IdTokenClaims from "../src/IdTokenClaims.js";
 import { Attr } from "../src/internal/telemetry.js";
+import * as Oidc from "../src/Oidc.js";
 import { TestIssuer } from "../src/testing.js";
 import { CryptoLive } from "./crypto.js";
 
@@ -58,9 +59,11 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify", (it) => {
 		withIssuer((issuer) =>
 			Effect.gen(function* () {
 				const token = yield* issuer.sign(ID_TOKEN);
-				const claims = yield* Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims }).pipe(
-					Effect.provide(issuer.resolverLayer),
-				);
+				const claims = yield* Oidc.verify(token, {
+					issuer: ISSUER,
+					audience: "client-1",
+					claims: IdTokenClaims.IdTokenClaims,
+				}).pipe(Effect.provide(issuer.layerResolver));
 				assert.strictEqual(claims.iss, ISSUER);
 				assert.strictEqual(claims.sub, "user-1");
 				assert.strictEqual(claims.azp, "client-1");
@@ -80,8 +83,8 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify", (it) => {
 				const claims = yield* Oidc.verify(token, {
 					issuer: ISSUER,
 					audience: ["other", "client-1"],
-					claims: IdTokenClaims,
-				}).pipe(Effect.provide(issuer.resolverLayer));
+					claims: IdTokenClaims.IdTokenClaims,
+				}).pipe(Effect.provide(issuer.layerResolver));
 				assert.strictEqual(claims.aud, "client-1");
 			}),
 		),
@@ -93,7 +96,7 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify", (it) => {
 				const Provider = Schema.Struct({ email: Schema.String, sub: Schema.String });
 				const token = yield* issuer.sign(ID_TOKEN);
 				const claims = yield* Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: Provider }).pipe(
-					Effect.provide(issuer.resolverLayer),
+					Effect.provide(issuer.layerResolver),
 				);
 				assert.deepStrictEqual(claims, { email: "user@example.com", sub: "user-1" });
 			}),
@@ -105,8 +108,8 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify", (it) => {
 			Effect.gen(function* () {
 				const token = yield* issuer.sign({ ...ID_TOKEN, aud: "someone-else" });
 				const error = yield* Effect.flip(
-					Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims }).pipe(
-						Effect.provide(issuer.resolverLayer),
+					Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims.IdTokenClaims }).pipe(
+						Effect.provide(issuer.layerResolver),
 					),
 				);
 				assert.strictEqual(error.reason, "wrongAudience");
@@ -129,17 +132,19 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify", (it) => {
 				];
 				const reasons = yield* Effect.forEach(cases, ([token, audience]) =>
 					Effect.flip(
-						Oidc.verify(token, { issuer: ISSUER, audience, claims: IdTokenClaims }).pipe(
-							Effect.provide(issuer.resolverLayer),
+						Oidc.verify(token, { issuer: ISSUER, audience, claims: IdTokenClaims.IdTokenClaims }).pipe(
+							Effect.provide(issuer.layerResolver),
 						),
 					).pipe(Effect.map((error) => error.reason)),
 				);
 				assert.deepStrictEqual(reasons, ["wrongAudience", "wrongAudience", "wrongAudience", "wrongAudience"]);
 				// The control: the same garbage with a real audience is malformed.
 				const control = yield* Effect.flip(
-					Oidc.verify("not-a-token", { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims }).pipe(
-						Effect.provide(issuer.resolverLayer),
-					),
+					Oidc.verify("not-a-token", {
+						issuer: ISSUER,
+						audience: "client-1",
+						claims: IdTokenClaims.IdTokenClaims,
+					}).pipe(Effect.provide(issuer.layerResolver)),
 				);
 				assert.strictEqual(control.reason, "malformed");
 			}),
@@ -151,8 +156,8 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify", (it) => {
 			Effect.gen(function* () {
 				const token = yield* issuer.sign({ ...ID_TOKEN, iss: "https://evil.example" });
 				const error = yield* Effect.flip(
-					Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims }).pipe(
-						Effect.provide(issuer.resolverLayer),
+					Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims.IdTokenClaims }).pipe(
+						Effect.provide(issuer.layerResolver),
 					),
 				);
 				assert.strictEqual(error.reason, "wrongIssuer");
@@ -169,8 +174,8 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify", (it) => {
 					Effect.gen(function* () {
 						const token = yield* foreign.sign(ID_TOKEN);
 						const error = yield* Effect.flip(
-							Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims }).pipe(
-								Effect.provide(issuer.resolverLayer),
+							Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims.IdTokenClaims }).pipe(
+								Effect.provide(issuer.layerResolver),
 							),
 						);
 						return error.reason;
@@ -186,8 +191,8 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify", (it) => {
 			Effect.gen(function* () {
 				const token = yield* issuer.sign({ ...ID_TOKEN, amr: "pwd" });
 				const error = yield* Effect.flip(
-					Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims }).pipe(
-						Effect.provide(issuer.resolverLayer),
+					Oidc.verify(token, { issuer: ISSUER, audience: "client-1", claims: IdTokenClaims.IdTokenClaims }).pipe(
+						Effect.provide(issuer.layerResolver),
 					),
 				);
 				assert.strictEqual(error.reason, "claims");
@@ -204,9 +209,9 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify", (it) => {
 					Oidc.verify(token, {
 						issuer: ISSUER,
 						audience: "client-1",
-						claims: IdTokenClaims,
+						claims: IdTokenClaims.IdTokenClaims,
 						...(clockTolerance !== undefined ? { clockTolerance } : {}),
-					}).pipe(Effect.provide(issuer.resolverLayer));
+					}).pipe(Effect.provide(issuer.layerResolver));
 				const claims = yield* run();
 				assert.strictEqual(claims.exp, NOW - 30);
 				const error = yield* Effect.flip(run("0 seconds"));
@@ -225,8 +230,8 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify span attributes", (it) =>
 					Oidc.verify(token, {
 						issuer: "https://u:tok@issuer.example/x?y=1#f",
 						audience: "client-1",
-						claims: IdTokenClaims,
-					}).pipe(Effect.provide(issuer.resolverLayer)),
+						claims: IdTokenClaims.IdTokenClaims,
+					}).pipe(Effect.provide(issuer.layerResolver)),
 				);
 				const verify = spans.find((span) => span.name === "effected.jwt.Oidc.verify");
 				assert.strictEqual(verify?.attributes.get(Attr.issuer), "https://issuer.example/x");
@@ -240,9 +245,11 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.verify span attributes", (it) =>
 				const token = yield* issuer.sign({ ...ID_TOKEN });
 				const spans = yield* spanAttributes(
 					Effect.exit(
-						Oidc.verify(token, { issuer: "x:u:tok@h/p", audience: "client-1", claims: IdTokenClaims }).pipe(
-							Effect.provide(issuer.resolverLayer),
-						),
+						Oidc.verify(token, {
+							issuer: "x:u:tok@h/p",
+							audience: "client-1",
+							claims: IdTokenClaims.IdTokenClaims,
+						}).pipe(Effect.provide(issuer.layerResolver)),
 					),
 				);
 				const verify = spans.find((span) => span.name === "effected.jwt.Oidc.verify");
@@ -259,7 +266,7 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.decodeUnverified", (it) => {
 				// Signed by an issuer nobody trusts, for a stranger, long expired.
 				const stranger = yield* TestIssuer.make({ issuer: "https://evil.example" });
 				const token = yield* stranger.sign({ ...ID_TOKEN, aud: "nobody", iat: 1, exp: 2 });
-				const claims = yield* Oidc.decodeUnverified(token, IdTokenClaims);
+				const claims = yield* Oidc.decodeUnverified(token, IdTokenClaims.IdTokenClaims);
 				assert.strictEqual(claims.iss, "https://evil.example");
 				assert.strictEqual(claims.aud, "nobody");
 				assert.strictEqual(claims.nonce, ID_TOKEN.nonce);
@@ -269,7 +276,7 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.decodeUnverified", (it) => {
 
 	it.effect("fails as malformed when the token is not a compact JWS", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(Oidc.decodeUnverified("a.b", IdTokenClaims));
+			const error = yield* Effect.flip(Oidc.decodeUnverified("a.b", IdTokenClaims.IdTokenClaims));
 			assert.strictEqual(error._tag, "JwtError");
 			assert.strictEqual(error.reason, "malformed");
 		}),
@@ -279,7 +286,7 @@ layer(CryptoLive, { buildPerTest: true })("Oidc.decodeUnverified", (it) => {
 		withIssuer((issuer) =>
 			Effect.gen(function* () {
 				const token = yield* issuer.sign({ ...ID_TOKEN, auth_time: "yesterday" });
-				const error = yield* Effect.flip(Oidc.decodeUnverified(token, IdTokenClaims));
+				const error = yield* Effect.flip(Oidc.decodeUnverified(token, IdTokenClaims.IdTokenClaims));
 				assert.strictEqual(error.reason, "claims");
 			}),
 		),

@@ -7,7 +7,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Redacted } from "effect";
-import { IdentityToken, IdentityTokenError } from "../src/index.js";
+import * as IdentityToken from "../src/IdentityToken.js";
 
 /** One instance, so a test can assert identity rather than equality. */
 const HELD = Redacted.make("held-token");
@@ -15,7 +15,7 @@ const HELD = Redacted.make("held-token");
 describe("IdentityToken.layerStatic", () => {
 	it.effect("answers with a token the caller already holds", () =>
 		Effect.gen(function* () {
-			const identity = yield* IdentityToken;
+			const identity = yield* IdentityToken.IdentityToken;
 			const token = yield* identity.token("sigstore");
 			assert.strictEqual(Redacted.value(token), "held-token");
 		}).pipe(Effect.provide(IdentityToken.layerStatic("held-token"))),
@@ -26,7 +26,7 @@ describe("IdentityToken.layerStatic", () => {
 			// Identity, not equality: the layer must hand back the very value it was
 			// given. A `Redacted.value` round trip through a string would compare
 			// equal and would be a declassification the contract promises not to do.
-			const identity = yield* IdentityToken;
+			const identity = yield* IdentityToken.IdentityToken;
 			assert.strictEqual(yield* identity.token("sigstore"), HELD);
 		}).pipe(Effect.provide(IdentityToken.layerStatic(HELD))),
 	);
@@ -36,7 +36,7 @@ describe("IdentityToken.layerStatic", () => {
 			// Documented rather than pretended: a static token was minted before this
 			// layer existed, and a layer that filtered by audience would be claiming
 			// a check it cannot perform.
-			const identity = yield* IdentityToken;
+			const identity = yield* IdentityToken.IdentityToken;
 			const first = yield* identity.token("sigstore");
 			const second = yield* identity.token("something-else");
 			assert.strictEqual(Redacted.value(first), Redacted.value(second));
@@ -45,7 +45,7 @@ describe("IdentityToken.layerStatic", () => {
 
 	it.effect("keeps the token redacted — printing it does not leak it", () =>
 		Effect.gen(function* () {
-			const identity = yield* IdentityToken;
+			const identity = yield* IdentityToken.IdentityToken;
 			const token = yield* identity.token("sigstore");
 			assert.notInclude(String(token), "held-token");
 		}).pipe(Effect.provide(IdentityToken.layerStatic("held-token"))),
@@ -57,21 +57,22 @@ describe("IdentityToken doubles", () => {
 		Effect.gen(function* () {
 			// Contrast `SigstoreSigner.makeTest`, which dies: a fabricated OIDC token
 			// is a legitimate test answer, a fabricated signature is a lie.
-			const identity = yield* IdentityToken;
+			const identity = yield* IdentityToken.IdentityToken;
 			assert.strictEqual(Redacted.value(yield* identity.token("sigstore")), "test-identity-token");
 		}).pipe(Effect.provide(IdentityToken.layerTest())),
 	);
 
 	it.effect("take an override for the failure path", () =>
 		Effect.gen(function* () {
-			const identity = yield* IdentityToken;
+			const identity = yield* IdentityToken.IdentityToken;
 			const error = yield* Effect.flip(identity.token("sigstore"));
-			assert.instanceOf(error, IdentityTokenError);
+			assert.instanceOf(error, IdentityToken.IdentityTokenError);
 			assert.strictEqual(error.audience, "sigstore");
 		}).pipe(
 			Effect.provide(
 				IdentityToken.layerTest({
-					token: (audience) => Effect.fail(new IdentityTokenError({ audience, cause: new Error("nope") })),
+					token: (audience) =>
+						Effect.fail(new IdentityToken.IdentityTokenError({ audience, cause: new Error("nope") })),
 				}),
 			),
 		),
@@ -80,7 +81,7 @@ describe("IdentityToken doubles", () => {
 
 describe("IdentityTokenError", () => {
 	it("names the audience, because that is the first thing to check", () => {
-		const error = new IdentityTokenError({ audience: "sigstore", cause: new Error("403") });
+		const error = new IdentityToken.IdentityTokenError({ audience: "sigstore", cause: new Error("403") });
 		assert.include(error.message, "sigstore");
 		assert.strictEqual(error._tag, "IdentityTokenError");
 	});

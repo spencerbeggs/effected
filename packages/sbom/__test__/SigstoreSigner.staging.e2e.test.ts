@@ -22,7 +22,7 @@
  * it.
  */
 import { assert, describe, it } from "@effect/vitest";
-import { IdentityToken } from "@effected/jwt/IdentityToken";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import { bundleFromJSON } from "@sigstore/bundle";
 import { Effect, Layer, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";

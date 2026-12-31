@@ -35,8 +35,9 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./IdentityToken": "./src/IdentityToken.ts",
 		"./testing": "./src/testing.ts",
+		"./*": "./src/*.ts",
+		"./internal/*": null,
 		"./package.json": "./package.json"
 	},
 	"scripts": {

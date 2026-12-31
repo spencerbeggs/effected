@@ -381,7 +381,10 @@ describe("bundle reachability", () => {
 		// heavy modules share a Twirp client and a results-backend reader, and
 		// hoisting the blob transport into either one would put it on the graph
 		// of everything that speaks the protocol.
-		assert.deepStrictEqual([...reachableBareImports("internal/actionsResults.ts")].sort(), ["@effected/jwt", "effect"]);
+		assert.deepStrictEqual([...reachableBareImports("internal/actionsResults.ts")].sort(), [
+			"@effected/jwt/Jws",
+			"effect",
+		]);
 		assert.deepStrictEqual(
 			[...reachableBareImports("internal/twirp.ts")].sort(),
 			// `@effected/crypto` for `HttpRedaction`, which scrubs a kept cause, and `@effected/http` for the retry
@@ -456,7 +459,7 @@ describe("bundle reachability", () => {
 			"@effected/github-commands/WorkflowCommand",
 			"@effected/http/HttpMetrics",
 			"@effected/http/HttpTracing",
-			"@effected/jwt",
+			"@effected/jwt/Oidc",
 			"@effected/telemetry/SpanSeal",
 			"@effected/telemetry/SpanVeil",
 			"effect",
@@ -465,7 +468,10 @@ describe("bundle reachability", () => {
 			"effect/http/HttpClientResponse",
 		]);
 		for (const entry of ["ActionsIdentityToken.ts", "ActionsProvenance.ts"]) {
-			assert.isTrue(reachableBareImports(entry).has("@effected/jwt"), `${entry} does not reach @effected/jwt`);
+			assert.isTrue(
+				reachableBareImports(entry).has("@effected/jwt/Oidc"),
+				`${entry} does not reach @effected/jwt/Oidc`,
+			);
 		}
 		assert.isTrue(
 			reachableBareImports("ActionsIdentityToken.ts").has("@effected/jwt/IdentityToken"),

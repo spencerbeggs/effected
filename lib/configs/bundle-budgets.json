@@ -575,5 +575,74 @@
 		},
 		"rolldown": 7500,
 		"esbuild": 7500
+	},
+	{
+		"package": "@effected/jwt",
+		"entry": ".",
+		"member": "Jwt.verify",
+		"marker": "effected.jwt.Jwt.verify",
+		"absent": {
+			"rolldown": [
+				"effected.jwt.Jws.sign",
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.Oidc.verify",
+				"effected.jwt.JwtKey.fromPkcs8Pem",
+				"@effected/jwt/IdentityToken"
+			],
+			"esbuild": [
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.Oidc.verify",
+				"effected.jwt.JwtKey.fromPkcs8Pem",
+				"@effected/jwt/IdentityToken"
+			]
+		},
+		"rolldown": 6000,
+		"esbuild": 7500
+	},
+	{
+		"package": "@effected/jwt",
+		"entry": "./Jwt",
+		"member": "verify",
+		"marker": "effected.jwt.Jwt.verify",
+		"absent": {
+			"rolldown": [
+				"effected.jwt.Jws.sign",
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.Oidc.verify",
+				"effected.jwt.JwtKey.fromPkcs8Pem",
+				"@effected/jwt/IdentityToken"
+			],
+			"esbuild": [
+				"effected.jwt.Jws.sign",
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.Oidc.verify",
+				"effected.jwt.JwtKey.fromPkcs8Pem",
+				"@effected/jwt/IdentityToken"
+			]
+		},
+		"rolldown": 6000,
+		"esbuild": 6500
+	},
+	{
+		"package": "@effected/jwt",
+		"entry": "./IdentityToken",
+		"member": "IdentityToken",
+		"marker": "@effected/jwt/IdentityToken",
+		"absent": {
+			"rolldown": [
+				"IdentityTokenError",
+				"effected.jwt.Jwt.verify",
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.http.requests"
+			],
+			"esbuild": [
+				"IdentityTokenError",
+				"effected.jwt.Jwt.verify",
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.http.requests"
+			]
+		},
+		"rolldown": 1000,
+		"esbuild": 1000
 	}
 ]

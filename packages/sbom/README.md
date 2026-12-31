@@ -125,7 +125,7 @@ const program = Effect.gen(function* () {
 `SigstoreSigner` fetches an identity token, exchanges it with Fulcio for a certificate, signs the statement, and (unless `transparencyLog: false`) logs it to Rekor — all behind one method, `sign`, over `@effected/jwt`'s `IdentityToken` and core's `HttpClient`:
 
 ```ts
-import { IdentityToken } from "@effected/jwt/IdentityToken";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import { InTotoStatement, SigstoreSigner } from "@effected/sbom";
 import { Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
@@ -173,7 +173,7 @@ const program = sign.pipe(Effect.catchTag("SigningError", (error) => Effect.logE
 `SigstoreSigner.makeTest().sign` **dies** rather than fabricating a bundle: a signature-shaped lie is exactly the failure an attestation exists to prevent. A test that needs a real bundle without a network runs the real signer, through `SigstoreSigner.layerWith`, over an `HttpClient` that answers as Fulcio and Rekor do. `IdentityToken.makeTest`, by contrast, **answers** — a fabricated OIDC token is a real answer to "give me a token":
 
 ```ts
-import { IdentityToken } from "@effected/jwt/IdentityToken";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import { Effect, Redacted } from "effect";
 
 const TestToken = IdentityToken.layerTest({

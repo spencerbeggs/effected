@@ -1,3 +1,9 @@
+/**
+ * The standard claims of an OpenID Connect ID token.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
 import { RegisteredClaims } from "./Jwt.js";
 
@@ -9,11 +15,11 @@ import { RegisteredClaims } from "./Jwt.js";
  * Every claim is optional, so the schema decodes any provider's token, and
  * the schema is open: claims it does not name survive the decode. A
  * provider's own claims belong in a caller-supplied schema passed to
- * {@link (Oidc:class).verify} or {@link (Oidc:class).decodeUnverified},
+ * `Oidc.verify` or `Oidc.decodeUnverified`,
  * not in a subclass here. `@effected/github`'s `ActionsOidcClaims` is one.
  *
  * Optional here does not mean optional in a verified token:
- * {@link (Oidc:class).verify} still requires `exp` and checks `iss`, `aud`,
+ * `Oidc.verify` still requires `exp` and checks `iss`, `aud`,
  * `nbf` and `iat` whatever schema the payload is then decoded with.
  *
  * @public

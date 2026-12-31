@@ -6,11 +6,11 @@ import { Cause, Effect, Exit, Option, Redacted, Result, Schema } from "effect";
 import { CryptoError, Signature } from "effect/crypto";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { Jwk as CoreJwk } from "effect/jose";
-import { Jwk } from "../src/Jwk.js";
-import { Jws } from "../src/Jws.js";
-import { Jwt } from "../src/Jwt.js";
-import { JwtError } from "../src/JwtError.js";
-import { JwtKey } from "../src/JwtKey.js";
+import * as Jwk from "../src/Jwk.js";
+import * as Jws from "../src/Jws.js";
+import * as Jwt from "../src/Jwt.js";
+import * as JwtError from "../src/JwtError.js";
+import * as JwtKey from "../src/JwtKey.js";
 import { CryptoLive } from "./crypto.js";
 
 const segment = (value: unknown): string => Base64Url.encode(JSON.stringify(value));
@@ -80,9 +80,12 @@ layer(CryptoLive, { buildPerTest: true })("Jws node:crypto interop", (it) => {
 			const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 			const input = `${segment({ alg: "ES256", typ: "JWT" })}.${segment({ sub: "node" })}`;
 			const nodeSignature = nodeSign("sha256", Buffer.from(input), { key: privateKey, dsaEncoding: "ieee-p1363" });
-			const verification = yield* JwtKey.fromJwk(Schema.decodeUnknownSync(Jwk)(publicKey.export({ format: "jwk" })), {
-				alg: "ES256",
-			});
+			const verification = yield* JwtKey.fromJwk(
+				Schema.decodeUnknownSync(Jwk.Jwk)(publicKey.export({ format: "jwk" })),
+				{
+					alg: "ES256",
+				},
+			);
 			const verified = yield* Jws.verify(`${input}.${Base64Url.encode(nodeSignature)}`, verification);
 			assert.deepStrictEqual(verified.payload, { sub: "node" });
 			// control: node's default DER encoding is not a JWS signature
@@ -104,9 +107,12 @@ layer(CryptoLive, { buildPerTest: true })("Jws node:crypto interop", (it) => {
 
 			const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 			const input = `${segment({ alg: "RS256" })}.${segment({ sub: "node" })}`;
-			const verification = yield* JwtKey.fromJwk(Schema.decodeUnknownSync(Jwk)(publicKey.export({ format: "jwk" })), {
-				alg: "RS256",
-			});
+			const verification = yield* JwtKey.fromJwk(
+				Schema.decodeUnknownSync(Jwk.Jwk)(publicKey.export({ format: "jwk" })),
+				{
+					alg: "RS256",
+				},
+			);
 			const signature = nodeSign("sha256", Buffer.from(input), privateKey);
 			const verified = yield* Jws.verify(`${input}.${Base64Url.encode(signature)}`, verification);
 			assert.deepStrictEqual(verified.payload, { sub: "node" });
@@ -245,7 +251,7 @@ layer(CryptoLive, { buildPerTest: true })("Jws.verify refusals", (it) => {
 			const pair = yield* JwtKey.generate("RS256", { kid: "a" });
 			const token = yield* Jws.sign({ sub: "x" }, pair.signing);
 			const error = yield* Effect.flip(
-				Jws.verify(token, () => Effect.fail(JwtError.of("unknownKid", "no such key", { kid: "a" }))),
+				Jws.verify(token, () => Effect.fail(JwtError.make("unknownKid", "no such key", { kid: "a" }))),
 			);
 			assert.strictEqual(error.reason, "unknownKid");
 			assert.strictEqual(error.kid, "a");
@@ -259,7 +265,7 @@ layer(CryptoLive, { buildPerTest: true })("Jws.sign", (it) => {
 			const pair = yield* JwtKey.generate("RS256");
 			for (const alg of ["none", "HS256", "ES256"]) {
 				const token = yield* Jws.sign({ sub: "x" }, pair.signing, { alg, typ: "at+jwt", custom: 1 });
-				const decoded = Result.getOrThrow(Jws.decodeUnverified(token));
+				const decoded = Result.getOrThrow(Jws.decodeUnverifiedResult(token));
 				assert.strictEqual(decoded.header.alg, "RS256");
 				assert.strictEqual(decoded.header.typ, "at+jwt");
 				assert.strictEqual(decoded.header.custom, 1);
@@ -272,7 +278,7 @@ layer(CryptoLive, { buildPerTest: true })("Jws.sign", (it) => {
 		Effect.gen(function* () {
 			const bare = yield* JwtKey.generate("ES256");
 			const named = yield* JwtKey.generate("ES256", { kid: "key" });
-			const kidOf = (token: string) => Result.getOrThrow(Jws.decodeUnverified(token)).header.kid;
+			const kidOf = (token: string) => Result.getOrThrow(Jws.decodeUnverifiedResult(token)).header.kid;
 			assert.strictEqual(kidOf(yield* Jws.sign({}, bare.signing, { kid: "caller" })), "caller");
 			assert.strictEqual(kidOf(yield* Jws.sign({}, named.signing, { kid: "caller" })), "key");
 			assert.isUndefined(kidOf(yield* Jws.sign({}, bare.signing)));
@@ -315,15 +321,15 @@ layer(CryptoLive, { buildPerTest: true })("Jws.sign", (it) => {
 	);
 });
 
-layer(CryptoLive, { buildPerTest: true })("Jws.decodeUnverified", (it) => {
+layer(CryptoLive, { buildPerTest: true })("Jws.decodeUnverifiedResult", (it) => {
 	it.effect("reads header and payload without a key, and refuses what verify's codec refuses", () =>
 		Effect.gen(function* () {
 			const pair = yield* JwtKey.generate("RS256", { kid: "route" });
 			const token = yield* Jws.sign({ iss: "https://issuer" }, pair.signing);
-			const decoded = Result.getOrThrow(Jws.decodeUnverified(token));
+			const decoded = Result.getOrThrow(Jws.decodeUnverifiedResult(token));
 			assert.strictEqual(decoded.header.kid, "route");
 			assert.deepStrictEqual(decoded.payload, { iss: "https://issuer" });
-			const broken = Jws.decodeUnverified(`${segment(null)}.${segment({})}.AA`);
+			const broken = Jws.decodeUnverifiedResult(`${segment(null)}.${segment({})}.AA`);
 			assert.isTrue(Result.isFailure(broken) && broken.failure.reason === "malformed");
 		}),
 	);
@@ -399,7 +405,7 @@ layer(CryptoLive, { buildPerTest: true })("Jws backend failures", (it) => {
 			const error = yield* Effect.flip(
 				Jws.verify(token, pair.verification).pipe(Effect.provideService(Signature.Signature, unsupported)),
 			);
-			assert.instanceOf(error, JwtError);
+			assert.instanceOf(error, JwtError.JwtError);
 			assert.strictEqual(error.reason, "key");
 			assert.include(error.message, "Signature.verify: Unsupported");
 		}),

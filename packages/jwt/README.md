@@ -29,6 +29,8 @@ Reach for this package when you need what core leaves to you:
 - **OpenID Connect.** `Oidc.verify` checks an ID token against its issuer's discovered keys and refuses an empty audience, `IdTokenClaims` names the standard claims, and `IdentityToken` is one small contract through which any runtime serves a workload identity token.
 - **A test issuer.** `TestIssuer` signs tokens that verify through the real resolver, with no network.
 
+Every module is a namespace on the root and also has a subpath of its own, such as `@effected/jwt/Jwt`, so the service in `JwksStore` is `JwksStore.JwksStore` and the schema in `IdTokenClaims` is `IdTokenClaims.IdTokenClaims`. Under esbuild, import the subpath to drop the modules and members you do not use.
+
 Keys are core's own types, so a key from `JwtKey` also works with core `Jws` and `Jwt` directly.
 
 For a GitHub Actions OIDC token, use `ActionsOidc.verify` from [`@effected/github`](https://www.npmjs.com/package/@effected/github), which is `Oidc.verify` pinned to GitHub's issuer with typed claims.
@@ -52,18 +54,18 @@ Signing and verifying run on core services, which you provide once at your progr
 | Operation | Requires |
 | --- | --- |
 | `Jws.sign`, `Jws.verify`, `Jwt.sign`, `Jwt.verify`, `JwtKey.generate`, `TestIssuer` | `Signature.Signature` |
-| `JwksResolver.layer`, `JwksResolver.layerWith` | `HttpClient.HttpClient` and `JwksStore` |
-| `Jwt.verify` keyed by `JwksResolver.forIssuer`, and `Oidc.verify` | `Signature.Signature` and `JwksResolver` |
-| a program using `IdentityToken` | an `IdentityToken` layer |
+| `JwksResolver.layer`, `JwksResolver.layerWith` | `HttpClient.HttpClient` and `JwksStore.JwksStore` |
+| `Jwt.verify` keyed by `JwksResolver.forIssuer`, and `Oidc.verify` | `Signature.Signature` and `JwksResolver.JwksResolver` |
+| a program using `IdentityToken.IdentityToken` | an `IdentityToken` layer |
 
-`JwtKey.fromPkcs8Pem`, `JwtKey.fromJwk`, `Jws.decodeUnverified` and `Oidc.decodeUnverified` need nothing.
+`JwtKey.fromPkcs8Pem`, `JwtKey.fromJwk`, `Jws.decodeUnverifiedResult` and `Oidc.decodeUnverified` need nothing.
 
 | Service | Any WebCrypto runtime (Workers included) | Node |
 | --- | --- | --- |
 | `Signature.Signature` | `Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))` from `effect/crypto` | `NodeCrypto.layerSignature` from `@effect/platform-node` |
 | `HttpClient.HttpClient` | `FetchHttpClient.layer` from `effect/http` | `NodeHttpClient.layerUndici` from `@effect/platform-node`, or `FetchHttpClient.layer` |
-| `JwksStore` | `JwksStore.layerMemory`, or your own KV-backed layer | `JwksStore.layerMemory` |
-| `IdentityToken` | `IdentityToken.layerStatic(token)`; in GitHub Actions, `ActionsIdentityToken.layer` from `@effected/github-actions` | the same |
+| `JwksStore.JwksStore` | `JwksStore.layerMemory`, or your own KV-backed layer | `JwksStore.layerMemory` |
+| `IdentityToken.IdentityToken` | `IdentityToken.layerStatic(token)`; in GitHub Actions, `ActionsIdentityToken.layer` from `@effected/github-actions` | the same |
 
 ```ts
 import { JwksResolver, JwksStore } from "@effected/jwt";
@@ -111,27 +113,28 @@ const verify = (token: string) =>
     issuer: "https://issuer.example",
     audience: "my-service",
   });
-// Effect<{ readonly sub: string }, JwtError, JwksResolver | Signature>
+// Effect<{ readonly sub: string }, JwtError.JwtError, JwksResolver.JwksResolver | Signature.Signature>
 ```
 
 The checks run in this order: the signature, then `exp` present, `iss`, `aud`, `exp` not passed, `nbf` reached, your `claims` schema, and finally `iat` not in the future. `clockTolerance` and `requireExpiry` adjust the defaults.
 
 ## Verify with a key you hold
 
-`key` is a `VerificationKey`, or a function from the token's header to one.
+`key` is a `JwtKey.VerificationKey`, or a function from the token's header to one.
 
 ```ts
-import { Jwk, Jwt, JwtKey } from "@effected/jwt";
+import type { Jwk } from "@effected/jwt";
+import { Jwt, JwtKey } from "@effected/jwt";
 import { Effect, Schema } from "effect";
 
-const verifyWith = (jwk: Jwk, token: string) =>
+const verifyWith = (jwk: Jwk.Jwk, token: string) =>
   Effect.gen(function* () {
     const key = yield* JwtKey.fromJwk(jwk);
     return yield* Jwt.verify(token, { key, claims: Schema.Struct({ sub: Schema.String }) });
   });
 ```
 
-`Jws` is the same signature layer without claim rules (`Jws.sign`, `Jws.verify`), and `Jws.decodeUnverified` reads a token's header and payload as a synchronous `Result`, for routing on `kid` or `iss` before choosing a key. Never trust what it returns.
+`Jws` is the same signature layer without claim rules (`Jws.sign`, `Jws.verify`), and `Jws.decodeUnverifiedResult` reads a token's header and payload as a synchronous `Result`, for routing on `kid` or `iss` before choosing a key. Never trust what it returns.
 
 ## Verify an ID token
 
@@ -144,16 +147,16 @@ const verifyIdToken = (token: string) =>
   Oidc.verify(token, {
     issuer: "https://accounts.example.com",
     audience: "my-client-id",
-    claims: IdTokenClaims,
+    claims: IdTokenClaims.IdTokenClaims,
   });
-// Effect<IdTokenClaims, JwtError, JwksResolver | Signature>
+// Effect<IdTokenClaims.IdTokenClaims, JwtError.JwtError, JwksResolver.JwksResolver | Signature.Signature>
 ```
 
 The keys are discovered from `<issuer>/.well-known/openid-configuration`, and the discovery document must name that issuer exactly. Then come the checks of `Jwt.verify`, with `exp` required, `iss` equal to `issuer` and `aud` containing one of `audience`, which may be a list. An empty audience is refused as `wrongAudience` before any request.
 
-`IdTokenClaims` is the registered JWT claims (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat`, `jti`) plus the OpenID Connect ID-token claims `azp`, `nonce`, `auth_time`, `acr` and `amr`. Every claim is optional, so it decodes any provider's token, and the schema is open, so claims it does not name survive the decode. Optional in the schema does not mean optional in a verified token: `Oidc.verify` still requires `exp` and checks `iss` and `aud`.
+`IdTokenClaims.IdTokenClaims` is the registered JWT claims (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat`, `jti`) plus the OpenID Connect ID-token claims `azp`, `nonce`, `auth_time`, `acr` and `amr`. Every claim is optional, so it decodes any provider's token, and the schema is open, so claims it does not name survive the decode. Optional in the schema does not mean optional in a verified token: `Oidc.verify` still requires `exp` and checks `iss` and `aud`.
 
-A provider's own claims belong in your own schema, built on `IdTokenClaims`'s fields:
+A provider's own claims belong in your own schema, built on that schema's fields:
 
 ```ts
 import { IdTokenClaims, Oidc } from "@effected/jwt";
@@ -161,7 +164,7 @@ import { Schema } from "effect";
 
 const GoogleClaims = Schema.StructWithRest(
   Schema.Struct({
-    ...IdTokenClaims.schema.fields,
+    ...IdTokenClaims.IdTokenClaims.schema.fields,
     email: Schema.String,
     email_verified: Schema.Boolean,
   }),
@@ -179,11 +182,11 @@ const verifyGoogle = (token: string) =>
 `IdentityToken` is the other direction: a program that needs to *present* a workload identity (to exchange it for a signing certificate, say) asks for one token for one audience, and the runtime decides how to get it.
 
 ```ts
-import { IdentityToken } from "@effected/jwt/IdentityToken";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import { Effect, Redacted } from "effect";
 
 const presentIdentity = Effect.gen(function* () {
-  const identity = yield* IdentityToken;
+  const identity = yield* IdentityToken.IdentityToken;
   const token = yield* identity.token("https://my-service.example");
   return Redacted.value(token);
 });
@@ -200,7 +203,7 @@ Every asymmetric algorithm core implements: `RS256`, `RS384`, `RS512`, `PS256`, 
 
 ## Errors
 
-Every failure is a `JwtError`. Route on `reason`, never on `message` or `detail`; when core produced the failure, its `JoseError` is the `cause`.
+Every failure is a `JwtError.JwtError`, whose tag is `JwtError`. Route on `reason`, never on `message` or `detail`; when core produced the failure, its `JoseError` is the `cause`.
 
 | `reason` | Meaning |
 | --- | --- |
@@ -217,13 +220,13 @@ Every failure is a `JwtError`. Route on `reason`, never on `message` or `detail`
 | `key` | Key material did not import: a malformed or unsupported PEM, an RSA key under 2048 bits, a JWK whose type, curve, `use` or `key_ops` cannot verify. |
 | `jwksFetch` | The key set could not be discovered or fetched: unreachable, slow, oversized, not `https:`, redirected off `https:`, a discovery document naming another issuer, or a set with no supported keys. |
 
-`IdentityToken.token` fails with `IdentityTokenError`, carrying the `audience` the token was requested for and the underlying `cause`.
+The `token` operation fails with `IdentityToken.IdentityTokenError`, carrying the `audience` the token was requested for and the underlying `cause`.
 
 A token string is not an identity: ECDSA signatures are malleable, so one signed payload can have two valid token strings. Detect replay and revoke on verified claims (`jti`, or `iss` with `sub` and `iat`), never on the token text.
 
 ## Testing
 
-`@effected/jwt/testing` exports `TestIssuer`: a generated key pair, a signer that stamps `iss`, `iat` and a ten-minute `exp`, and `resolverLayer`, the real `JwksResolver` over an in-memory `HttpClient` serving the issuer's discovery document and key set.
+`@effected/jwt/testing` exports `TestIssuer`: a generated key pair, a signer that stamps `iss`, `iat` and a ten-minute `exp`, and `layerResolver`, the real `JwksResolver` over an in-memory `HttpClient` serving the issuer's discovery document and key set.
 
 ```ts
 import { JwksResolver, Jwt } from "@effected/jwt";
@@ -238,14 +241,14 @@ const program = Effect.gen(function* () {
     claims: Schema.Struct({ sub: Schema.String }),
     issuer: "https://issuer.test",
     audience: "my-app",
-  }).pipe(Effect.provide(issuer.resolverLayer));
+  }).pipe(Effect.provide(issuer.layerResolver));
 });
 // provide CryptoLive: TestIssuer and Jwt.verify both need Signature
 ```
 
-Provide `resolverLayer` once around a whole test when it relies on caching or a rotation. `TestIssuer.rotate(issuer, kid)` adds a key under a new `kid`; the resolver still refetches at most once per 30 seconds, so advance the `TestClock` before verifying with the new key. With `@effect/vitest`, provide `Signature` per test (`layer(CryptoLive, { buildPerTest: true })`): a layer built once for a whole block shares one `TestClock` across its tests.
+Provide `layerResolver` once around a whole test when it relies on caching or a rotation. `TestIssuer.rotate(issuer, kid)` adds a key under a new `kid`; the resolver still refetches at most once per 30 seconds, so advance the `TestClock` before verifying with the new key. With `@effect/vitest`, provide `Signature` per test (`layer(CryptoLive, { buildPerTest: true })`): a layer built once for a whole block shares one `TestClock` across its tests.
 
-`Oidc.verify` is tested the same way: sign with `TestIssuer` and provide its `resolverLayer`. `IdentityToken.layerTest()` answers every request with a fixed test token; pass `{ token }` to answer differently.
+`Oidc.verify` is tested the same way: sign with `TestIssuer` and provide its `layerResolver`. `IdentityToken.layerTest()` answers every request with a fixed test token; pass `{ token }` to answer differently.
 
 ## License
 

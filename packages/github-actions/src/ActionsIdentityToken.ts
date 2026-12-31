@@ -1,4 +1,4 @@
-import { IdentityToken, IdentityTokenError } from "@effected/jwt/IdentityToken";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { OidcTokenIssuer } from "./OidcTokenIssuer.js";
@@ -55,11 +55,13 @@ export class ActionsIdentityToken {
 	 * every action using `ActionRuntime.layer` has its requirements at hand —
 	 * does not construct a second one.
 	 */
-	static readonly layer: Layer.Layer<IdentityToken, never, OidcTokenIssuer> = Layer.effect(
-		IdentityToken,
+	static readonly layer: Layer.Layer<IdentityToken.IdentityToken, never, OidcTokenIssuer> = Layer.effect(
+		IdentityToken.IdentityToken,
 		Effect.map(OidcTokenIssuer, (issuer) => ({
 			token: (audience: string) =>
-				issuer.token(audience).pipe(Effect.mapError((cause) => new IdentityTokenError({ audience, cause }))),
+				issuer
+					.token(audience)
+					.pipe(Effect.mapError((cause) => new IdentityToken.IdentityTokenError({ audience, cause }))),
 		})),
 	);
 }

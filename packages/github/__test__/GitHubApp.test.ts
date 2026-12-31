@@ -1,7 +1,7 @@
 import { generateKeyPairSync, verify } from "node:crypto";
 import { inspect } from "node:util";
 import { assert, layer } from "@effect/vitest";
-import { JwtError } from "@effected/jwt";
+import * as JwtError from "@effected/jwt/JwtError";
 import { SpanCapture } from "@effected/testing";
 import { Cause, DateTime, Duration, Effect, Exit, Layer, Logger, Option, Redacted, Schema, Tracer } from "effect";
 import type { Signature } from "effect/crypto";
@@ -273,8 +273,8 @@ layer(CryptoLive, { buildPerTest: true })("GitHubApp.token", (it) => {
 				);
 				assert.strictEqual(error.kind, "jwt", name);
 				const cause = error.cause;
-				assert.instanceOf(cause, JwtError, name);
-				if (cause instanceof JwtError) {
+				assert.instanceOf(cause, JwtError.JwtError, name);
+				if (cause instanceof JwtError.JwtError) {
 					assert.strictEqual(cause.reason, "key", name);
 					// The reason carries the detail alone, with no "JWT key:" prefix stuttered into it.
 					assert.strictEqual(error.reason, cause.detail, name);

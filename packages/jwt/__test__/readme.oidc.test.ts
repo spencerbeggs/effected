@@ -3,7 +3,11 @@ import { assert, layer } from "@effect/vitest";
 import { Effect, Layer, Redacted, Schema } from "effect";
 import { SecureRandom, Signature } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
-import { IdTokenClaims, IdentityToken, IdentityTokenError, JwksResolver, JwksStore, Oidc } from "../src/index.js";
+import * as IdentityToken from "../src/IdentityToken.js";
+import * as IdTokenClaims from "../src/IdTokenClaims.js";
+import * as JwksResolver from "../src/JwksResolver.js";
+import * as JwksStore from "../src/JwksStore.js";
+import * as Oidc from "../src/Oidc.js";
 import { TestIssuer } from "../src/testing.js";
 
 const CryptoLive = Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto));
@@ -13,15 +17,18 @@ const verifyIdToken = (token: string) =>
 	Oidc.verify(token, {
 		issuer: "https://accounts.example.com",
 		audience: "my-client-id",
-		claims: IdTokenClaims,
+		claims: IdTokenClaims.IdTokenClaims,
 	});
-export const verifyProgram: Effect.Effect<IdTokenClaims, unknown, JwksResolver | Signature.Signature> =
-	verifyIdToken("eyJ...");
+export const verifyProgram: Effect.Effect<
+	IdTokenClaims.IdTokenClaims,
+	unknown,
+	JwksResolver.JwksResolver | Signature.Signature
+> = verifyIdToken("eyJ...");
 
 // README: Provider claims
 const GoogleClaims = Schema.StructWithRest(
 	Schema.Struct({
-		...IdTokenClaims.schema.fields,
+		...IdTokenClaims.IdTokenClaims.schema.fields,
 		email: Schema.String,
 		email_verified: Schema.Boolean,
 	}),
@@ -30,13 +37,13 @@ const GoogleClaims = Schema.StructWithRest(
 
 // README: The IdentityToken contract
 const presentIdentity = Effect.gen(function* () {
-	const identity = yield* IdentityToken;
+	const identity = yield* IdentityToken.IdentityToken;
 	const token = yield* identity.token("https://my-service.example");
 	return Redacted.value(token);
 });
 
 // README: What to provide
-export const OidcLive: Layer.Layer<JwksResolver | Signature.Signature> = Layer.merge(
+export const OidcLive: Layer.Layer<JwksResolver.JwksResolver | Signature.Signature> = Layer.merge(
 	JwksResolver.layer.pipe(Layer.provide(Layer.merge(FetchHttpClient.layer, JwksStore.layerMemory))),
 	Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 );
@@ -46,7 +53,7 @@ export const verifyGoogle = (token: string) =>
 	Oidc.verify(token, { issuer: "https://accounts.google.com", audience: "my-client-id", claims: GoogleClaims });
 
 // README: a token already held
-export const program: Effect.Effect<string, IdentityTokenError> = presentIdentity.pipe(
+export const program: Effect.Effect<string, IdentityToken.IdentityTokenError> = presentIdentity.pipe(
 	Effect.provide(IdentityToken.layerStatic(process.env.OIDC_TOKEN ?? "")),
 );
 
@@ -64,7 +71,7 @@ layer(CryptoLive, { buildPerTest: true })("README examples", (it) => {
 				issuer: "https://accounts.example.com",
 				audience: "my-client-id",
 				claims: GoogleClaims,
-			}).pipe(Effect.provide(issuer.resolverLayer));
+			}).pipe(Effect.provide(issuer.layerResolver));
 			assert.strictEqual(claims.email, "user@example.com");
 			assert.strictEqual(claims.sub, "user-1");
 		}),
@@ -81,7 +88,8 @@ layer(CryptoLive, { buildPerTest: true })("README examples", (it) => {
 		Effect.gen(function* () {
 			assert.isAbove((yield* presentIdentity.pipe(Effect.provide(IdentityToken.layerTest()))).length, 0);
 			const failing = IdentityToken.layerTest({
-				token: (audience) => Effect.fail(new IdentityTokenError({ audience, cause: new Error("no runner") })),
+				token: (audience) =>
+					Effect.fail(new IdentityToken.IdentityTokenError({ audience, cause: new Error("no runner") })),
 			});
 			const error = yield* Effect.flip(presentIdentity.pipe(Effect.provide(failing)));
 			assert.strictEqual(error.audience, "https://my-service.example");
@@ -92,7 +100,7 @@ layer(CryptoLive, { buildPerTest: true })("README examples", (it) => {
 		Effect.gen(function* () {
 			const issuer = yield* TestIssuer.make({ issuer: "https://accounts.example.com" });
 			const token = yield* issuer.sign({ sub: "user-1" });
-			const claims = yield* Oidc.decodeUnverified(token, IdTokenClaims);
+			const claims = yield* Oidc.decodeUnverified(token, IdTokenClaims.IdTokenClaims);
 			assert.strictEqual(claims.sub, "user-1");
 		}),
 	);
