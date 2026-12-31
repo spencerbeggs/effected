@@ -549,15 +549,16 @@ export const placeBlock = (site: Site, renderings: ReadonlyArray<string>, isInde
 	return { refusal: damageOf(source, window, blocks, shift) };
 };
 
+const withoutSpace = (text: string): string => text.replace(/\s+/g, "");
+
 /**
  * Whether the edited block `now` of the kind `host` reads as `expected`, apart from what the block pass can leave out of
  * a text: white space, and the backslash of a pipe in a cell or above a table. A block that is no longer above one has
  * that backslash, which code and the like would show.
  */
 const readsAs = (host: MarkdownNode, now: RawInlineSlice | undefined, expected: string): boolean => {
-	const bare = (text: string): string => text.replace(/\s+/g, "");
-	const own = bare(now?.text ?? "");
-	const asked = bare(expected);
+	const own = withoutSpace(now?.text ?? "");
+	const asked = withoutSpace(expected);
 	if (own === asked) return true;
 	if (host.type === "tableCell") return unescapePipes(own) === unescapePipes(asked);
 	if (now === undefined || asked.includes("\\|") || unescapePipes(own) !== asked) return false;
@@ -571,18 +572,15 @@ const definesPipe = (node: MarkdownNode): boolean => {
 	return !INLINE_HOSTS.has(node.type) && "children" in node && node.children.some(definesPipe);
 };
 
-/**
- * Whether a text reads the same without the backslash of its pipes, which it loses above a table: not in code, in raw
- * HTML, or in a label that something under `root` defines.
- */
-const readsWithoutBackslash = (root: Root, options: ParseOptions, text: string, bare: string): boolean => {
+/** Whether a text reads the same without the backslash of its pipes, definitions apart: not in code or raw HTML. */
+const readsWithoutBackslash = (options: ParseOptions, text: string, bare: string): boolean => {
 	const [was, now] = [text, bare].map((source) => {
 		const pass = parsePassResult(source.trim(), ParseOptions.make({ dialect: dialectOf(options) }));
 		return Result.isSuccess(pass)
 			? withoutPositions(pass.success.root.children as ReadonlyArray<MarkdownNode>)
 			: undefined;
 	});
-	return was !== undefined && was === now && !(LABEL_WITH_PIPE.test(text) && definesPipe(root));
+	return was !== undefined && was === now;
 };
 
 /** What the inline pass has to read when `content` stands in the place of the characters from `start` to `end`. */
@@ -593,13 +591,21 @@ const textWith = (leaf: RawInlineSlice | undefined, start: number, end: number, 
 		const text = leaf?.text.slice(textOffset, textOffset + length) ?? "";
 		// A line ending is white space, and what is around it is not one word.
 		head += `${text.slice(0, Math.max(0, start - sourceOffset))}${sourceOffset + length < start ? " " : ""}`;
-		tail += `${text.slice(Math.max(0, end - sourceOffset))}${sourceOffset + length > end ? " " : ""}`;
+		tail += `${text.slice(Math.max(0, end - sourceOffset))}${sourceOffset + length >= end ? " " : ""}`;
 	}
 	return head + content + tail;
 };
 
-/** What `splice` over an inline target or a table cell damages when `window` is read again, or `undefined` for nothing. */
-const inlineDamageOf = ({ source, root, target }: Site, window: Window, splice: Splice): string | undefined => {
+/**
+ * What `splice` over an inline target or a table cell damages when `window` is read again, or `undefined` for nothing.
+ * `asked` is what the replacement is written as outside a cell, where every backslash is its own.
+ */
+const inlineDamageOf = (
+	{ source, root, target }: Site,
+	window: Window,
+	splice: Splice,
+	asked: string,
+): string | undefined => {
 	const { from, to, options, before, focus } = window;
 	const { offset, length, content } = splice;
 	const shift = shiftOf(splice);
@@ -612,11 +618,22 @@ const inlineDamageOf = ({ source, root, target }: Site, window: Window, splice: 
 		now !== undefined && now.depth === focus.depth && now.start <= Math.max(focus.start, focus.end + shift);
 	const isKept = isThere && hasSameFields(focus.node, now.node);
 	const textOf = (own: string): string => textWith(focus.leaf, offset - from, offset + length - from, own);
-	const [expected, bare] = [textOf(content), textOf(unescapePipes(content))];
+	const bareAsked = unescapePipes(asked);
+	const [expected, bare] = [textOf(asked), textOf(bareAsked)];
+	// A cell takes the backslash of a pipe. Code and raw HTML in the replacement read differently without it, unless the
+	// writing has one more for the cell to take.
+	const isTaken =
+		focus.node.type === "tableCell" &&
+		asked !== bareAsked &&
+		withoutSpace(now?.leaf?.text ?? "") !== withoutSpace(expected) &&
+		!readsWithoutBackslash(options, asked, bareAsked);
 	const isRead =
 		isKept &&
+		!isTaken &&
 		(readsAs(focus.node, now.leaf, expected) ||
-			(readsAs(focus.node, now.leaf, bare) && readsWithoutBackslash(root, options, expected, bare)));
+			(readsAs(focus.node, now.leaf, bare) &&
+				readsWithoutBackslash(options, expected, bare) &&
+				!(LABEL_WITH_PIPE.test(expected) && definesPipe(root))));
 	// A paragraph with no text left is no block at all.
 	const fits = [...(isRead ? [1] : []), ...(content === "" ? [0] : [])].some((own) =>
 		keepsSurroundings(window, blocks.slice(0, before.length), blocks.slice(before.length + own), shift, content === ""),
@@ -646,14 +663,16 @@ export const placeInline = (site: Site, renderings: ReadonlyArray<string>): Plac
 			finder.textFrom(ends.offset).map((end) => ({ finder, splice: { offset: start, length: end - start, content } })),
 		),
 	);
+	// The first rendering is the plain one, with no pipe escaped for a cell.
+	const asked = renderings[0] ?? "";
 	let plain: { readonly windows: Windows; readonly splice: Splice } | undefined;
 	for (const { finder, splice } of writings) {
 		const window = finder.around(splice, spliced(source, splice));
 		if (window === undefined) continue;
-		if (inlineDamageOf(site, window, splice) === undefined) return { splice };
+		if (inlineDamageOf(site, window, splice, asked) === undefined) return { splice };
 		plain ??= { windows: finder, splice };
 	}
 	const window = plain?.windows.around(plain.splice, spliced(source, plain.splice), true);
 	if (plain === undefined || window === undefined) return { refusal: NOT_IN_SOURCE };
-	return { refusal: inlineDamageOf(site, window, plain.splice) ?? MISREAD };
+	return { refusal: inlineDamageOf(site, window, plain.splice, asked) ?? MISREAD };
 };

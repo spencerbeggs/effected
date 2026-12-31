@@ -122,6 +122,8 @@ const openComment = MarkdownNode.Html.make({ value: "<!-- c" });
 const heading = MarkdownNode.Heading.make({ depth: 2, children: [text("n")] });
 const pipe = MarkdownNode.InlineCode.make({ value: "a|b" });
 const escapedPipe = MarkdownNode.InlineCode.make({ value: "a\\|b" });
+const twoBackslashes = MarkdownNode.InlineCode.make({ value: "a\\\\|b" });
+const escapedPipeTag = MarkdownNode.Html.make({ value: '<a t="\\|">' });
 const twoItems = MarkdownNode.List.make({ ordered: false, children: [item, item] });
 const dashes = MarkdownNode.ThematicBreak.make({ markerChar: "-" });
 
@@ -199,10 +201,28 @@ const WRITTEN: ReadonlyArray<
 		"a \\| \\` \\[b\n\nn\n",
 	],
 	["text for a table under a pipe and a link", "a \\| [b](/u)\n|x|\n|-|\n", [1], "n", "a \\| [b](/u)\n\nn\n"],
+	["text with a backslash and a pipe in a cell", "|a|\n|-|\n|x|\n", [0, 1, 0, 0], "\\|", "|a|\n|-|\n|\\\\\\||\n"],
+	[
+		"code with two backslashes and a pipe in a cell",
+		"|a|\n|-|\n|x|\n",
+		[0, 1, 0, 0],
+		twoBackslashes,
+		"|a|\n|-|\n|`a\\\\\\|b`|\n",
+	],
+	[
+		"a pipe between two links in a cell",
+		"|a|\n|-|\n|www.a.b www.c.d|\n",
+		[0, 1, 0, 1],
+		"|",
+		"|a|\n|-|\n|www.a.b\\|www.c.d|\n",
+	],
+	["text with a pipe for a cell", "|a|\n|-|\n|x|\n", [0, 1, 0], "a|b", "|a|\n|-|\n|a\\|b|\n"],
 	["a pipe in a one-column row", "|a|\n|-|\ntext\n", [0, 1, 0, 0], pipe, "|a|\n|-|\n`a\\|b`\n"],
 	["text for an escaped pipe in a cell", "|a|\n|-|\n|**\\|**|\n", [0, 1, 0, 0, 0], "n", "|a|\n|-|\n|**n**|\n"],
 	["nothing for one of two blocks, which tightens the item", "- a\n\n  b\n", [0, 0, 1], "", "- a\n\n  \n"],
 ];
+
+const LOSES_TEXT = "would lose some of its text to its markup";
 
 const REFUSED: ReadonlyArray<
 	readonly [name: string, source: string, path: Path, replacement: Replacement, reason: string]
@@ -256,6 +276,17 @@ const REFUSED: ReadonlyArray<
 		[0, 2],
 		"",
 		"would lose some of its text",
+	],
+	["code with a backslash and a pipe in a cell", "|a|\n|-|\n|x|\n", [0, 1, 0, 0], escapedPipe, LOSES_TEXT],
+	["code with a backslash and a pipe for a cell", "|a|\n|-|\n|x|\n", [0, 1, 0], escapedPipe, LOSES_TEXT],
+	["a tag with a backslash and a pipe in a cell", "|a|\n|-|\n|x|\n", [0, 1, 0, 0], escapedPipeTag, LOSES_TEXT],
+	["a tag with a backslash and a pipe for a cell", "|a|\n|-|\n|x|\n", [0, 1, 0], escapedPipeTag, LOSES_TEXT],
+	[
+		"code with a backslash and a pipe above a line of code marks and a table",
+		"*x*\n``\ny\n``\n|a|\n|-|\n",
+		[0, 0],
+		escapedPipe,
+		LOSES_TEXT,
 	],
 	[
 		"code with a backslash and a pipe above a table",
@@ -324,6 +355,17 @@ describe("MarkdownFormat.modify: neighbouring blocks", () => {
 			const options = Markdown.ParseOptions.make({ dialect });
 			const document = yield* MarkdownDocument.parse("# A\n|a|\n|-|\n", options);
 			assert.strictEqual(yield* MarkdownFormat.modifyToString(document, nodeAt(document.root, [0]), "n"), expected);
+		}),
+	);
+
+	it.effect("writes code with a backslash and a pipe where the dialect has no table", () =>
+		Effect.gen(function* () {
+			const document = yield* MarkdownDocument.parse(
+				"|a|\n|-|\n**x**\n",
+				Markdown.ParseOptions.make({ dialect: "commonmark" }),
+			);
+			const modified = yield* MarkdownFormat.modifyToString(document, nodeAt(document.root, [0, 1]), escapedPipe);
+			assert.strictEqual(modified, "|a|\n|-|\n`a\\|b`\n");
 		}),
 	);
 

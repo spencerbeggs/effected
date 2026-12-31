@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T14:10:37Z
+  at: 2026-12-31T19:47:04Z
 x-okfit-integrity:
   generated:
-    body: '5761429e99940075'
+    body: fcbfcee8af3ff2e3
 ---
 
 # `@effected/markdown`
@@ -374,7 +374,9 @@ parse is judged in both dialects, and one of them has to fit. The rule for what
 it refuses is stated in one place, its TSDoc, and `detail` names the block the
 plain writing would change. Removing a block may tighten the item that held it:
 an item is loose only by a blank line between two of its blocks, so no text
-keeps one loose with a single block. Three things it does not judge, all in its
+keeps one loose with a single block. Inline code or raw HTML that holds `\|` is
+refused in a table cell and directly above a table, because the table takes the
+backslash; in a cell, a pipe behind an even number of them can be written. Three things it does not judge, all in its
 TSDoc: what a removed or added definition does to `[label]` elsewhere, markers
 beside a replaced phrasing node in the same paragraph, and two edits applied
 together. `format.property.test.ts` holds both operations to the rule over the

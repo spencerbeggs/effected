@@ -888,6 +888,9 @@ export function formatToString(text: string, range?: RangeLike, options?: Format
  *   HTML block whatever text follows it, and another tag does when it is alone on
  *   the line. A paragraph or heading whose text is removed gives way to the line
  *   below it. Replace the block itself in these cases.
+ * - Inline code or raw HTML with `\|` in it goes in a table cell or directly
+ *   above a table. The table takes the backslash, so it would read without it.
+ *   In a cell, one behind an even number of backslashes can be written.
  *
  * The lines around the target are parsed again for each way to write the
  * replacement, with the options `document` was parsed with. The size of the

@@ -238,6 +238,8 @@ const INLINE: ReadonlyArray<MarkdownNode.PhrasingContent | string> = [
 	"a | b",
 	"===",
 	MarkdownNode.InlineCode.make({ value: "a|b" }),
+	MarkdownNode.InlineCode.make({ value: "a\\|b" }),
+	MarkdownNode.Html.make({ value: '<a t="\\|">' }),
 	MarkdownNode.Html.make({ value: "<a>" }),
 	MarkdownNode.Emphasis.make({ children: [text("n")] }),
 ];
@@ -351,6 +353,27 @@ const readsAsAsked = (
 	return squash(edited.slice(now.position.start.offset, now.position.end.offset), prefix) === squash(expected, prefix);
 };
 
+/** The values of the code and raw HTML in `node`, where a backslash is no escape. */
+const verbatimIn = (node: MarkdownNode.MarkdownNode): ReadonlyArray<string> =>
+	node.type === "inlineCode" || node.type === "html" ? [node.value] : childrenOf(node).flatMap(verbatimIn);
+
+/** Whether code or raw HTML of `rendered` stands in `now` without the backslash of a pipe. */
+const losesBackslash = (rendered: string, now: MarkdownNode.MarkdownNode, dialect: Markdown.Dialect): boolean => {
+	const values = verbatimIn(now);
+	return verbatimIn(parse(rendered, { dialect }).root).some(
+		(value) => value.includes("\\|") && !values.includes(value) && values.includes(value.replace(/\\\|/g, "|")),
+	);
+};
+
+/** Whether `edited` holds the code and raw HTML of `rendered` with every backslash of its pipes. */
+const holdsBackslashes = (target: Target, rendered: string, edited: string, dialect: Markdown.Dialect): boolean => {
+	const asked = verbatimIn(parse(rendered, { dialect }).root).filter((value) => value.includes("\\|"));
+	if (asked.length === 0) return true;
+	const now = nodeAt(parse(edited, { dialect }).root, target.path);
+	const values = now === undefined ? [] : verbatimIn(now);
+	return asked.every((value) => values.includes(value));
+};
+
 /** Why `edited` is not `document` with the target replaced by `rendered` alone, or `undefined` when it is. */
 const damageOf = (
 	document: MarkdownDocument.MarkdownDocument,
@@ -371,6 +394,7 @@ const damageOf = (
 			if (count === 0) return undefined;
 			if (held?.type !== block?.type) return "the block that holds the target became another kind of block";
 			const now = nodeAt(root, target.path);
+			if (now !== undefined && losesBackslash(rendered, now, dialect)) return "the replacement lost a backslash";
 			return readsAsAsked(document, target, rendered, edited, now) ? undefined : "text beside the target changed";
 		}
 		if (count === 0) return undefined;
@@ -511,6 +535,7 @@ const checkModify = (
 		: [...plainWritingsOf(target, rendered), ...(searches ? writingsOf(source, target, spellings) : [])];
 	for (const edit of writings) {
 		const edited = MarkdownEdit.applyAll(source, [edit]);
+		if (target.inline && !holdsBackslashes(target, rendered, edited, dialect)) continue;
 		const damage = damageOf(document, target, rendered, edited, dialect);
 		assert.isDefined(damage, `${context}: refused, though ${JSON.stringify(edited)} is right`);
 	}
