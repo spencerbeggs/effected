@@ -524,7 +524,8 @@ export interface Inference {
  * Why {@link YamlLint.fixReportResult} left a fix out. `"overlap"`: it overlaps, or
  * starts at the same offset as, a fix earlier in {@link YamlLint.lint} order.
  * `"value-change"`: applying it on top of the fixes already kept changes what
- * the text composes to. `"unverified"`: the re-parse budget ran out before it
+ * the text composes to, or it reaches outside the text, so it is never applied.
+ * `"unverified"`: the re-parse budget ran out before it
  * could be checked.
  *
  * @public
@@ -608,6 +609,10 @@ const settleFixes = (text: string, edits: ReadonlyArray<YamlEdit.YamlEdit>): Set
 	return settleEdits(edits, (tried) => compositionOf(YamlEdit.applyAll(text, tried)) === original);
 };
 
+/** Whether a rule's fix stays inside `text`, which `YamlEdit.applyAll` requires. */
+const liesInside = ({ offset, length }: YamlEdit.YamlEdit, text: string): boolean =>
+	Number.isInteger(offset) && Number.isInteger(length) && offset >= 0 && length >= 0 && offset + length <= text.length;
+
 // ── Operations ──────────────────────────────────────────────────────────────────
 
 /** Resolve the effective severity of a configured entry. */
@@ -686,7 +691,8 @@ export function lint(text: string, rules: ReadonlyArray<Rule>, config: Config): 
  * `Yaml.parseAll` the answer the input gives it (the same values in the
  * same documents, or a failure both times), with every anchor, alias and
  * tag unchanged. A fix that would change it is withheld and its finding
- * stays reported by {@link YamlLint.lint}.
+ * stays reported by {@link YamlLint.lint}, and so is a custom rule's fix that
+ * reaches outside the text.
  *
  * @param text - The YAML source to fix.
  * @param rules - The rules to run, e.g. {@link YamlLint.builtins}.
@@ -725,7 +731,9 @@ export function fixResult(
  * - `"overlap"`: two fixes overlap, or start at the same offset, and the
  *   earlier one in {@link YamlLint.lint} order (position, then rule id)
  *   wins.
- * - `"value-change"`: the fixed text is composed again and compared with
+ * - `"value-change"`: the fix reaches outside the text (a custom rule's `offset`
+ *   or `length` is not an integer of zero or more, or it ends past
+ *   `text.length`), so it is never applied; or the fixed text is composed again and compared with
  *   the input, over every document of the stream: node kinds, scalar
  *   values, anchors, aliases and tags, and the diagnostics that make
  *   `Yaml.parseAll` fail. Comments, positions and quoting style are not
@@ -768,6 +776,11 @@ export function fixReportResult(
 	for (const diagnostic of runRules(ctx, rules, config)) {
 		const fix = diagnostic.fix;
 		if (fix === undefined) continue;
+		// Refused before it is compared, so it takes no span from a later fix.
+		if (!liesInside(fix, text)) {
+			withheld.push({ diagnostic, reason: "value-change" });
+			continue;
+		}
 		// Overlapping — and same-offset (two zero-length insertions at one
 		// position would apply in arbitrary order) — earlier fix wins.
 		if (fix.offset < lastEnd || fix.offset === lastOffset) {
