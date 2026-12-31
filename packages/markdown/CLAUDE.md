@@ -36,7 +36,7 @@ the concept a task needs:
   Load when: changing anything `Markdown.stringify` emits; a canonical row that
   moves is a breaking change and three copies of the table move together.
   `Text.escapeStyle: "literal"` is the one escaping opt-out (block-structure
-  escapes kept) and the one fidelity field `Mdast.fromMdast` admits.
+  escapes kept) and the one fidelity field `Mdast.decode` admits.
 - `okf/decisions/markdown-dialects-closed-set.md`,
   `okf/decisions/markdown-editing-is-offset-splice.md` — Load when: tempted to
   add a public extension API or a lossless CST; both were decided against.

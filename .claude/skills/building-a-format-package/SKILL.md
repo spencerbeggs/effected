@@ -122,7 +122,7 @@ format's spec and record it in the design doc.
 ## The parity contract (binding across siblings)
 
 - `<Fmt>Edit.<Fmt>Edit` and `<Fmt>Edit.Range` are **field-identical** across all format
-  packages (markdown, not yet in the module shape, spells the second `MarkdownRange`): `{ offset, length, content }` / `{ offset, length }`. This is
+  packages: `{ offset, length, content }` / `{ offset, length }`. This is
   what lets codec-generic consumer code work against any of them — do not
   innovate here without a kit-wide decision.
 - The diagnostic core carries the same five fields everywhere: `code`,
