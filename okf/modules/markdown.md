@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T07:45:32Z
+  at: 2026-12-31T09:04:07Z
 x-okfit-integrity:
   generated:
-    body: 1255dd8b0f254f06
+    body: 9954afaac0c89064
 ---
 
 # `@effected/markdown`
@@ -70,7 +70,7 @@ string-level frontmatter split/join, and a parser-free module
 (`MarkdownStringify`) for bundles that only emit markdown. It carries the full-parity
 ambition of its format siblings — parse, edit, format and a shared surface
 contract, not a read-only projection — and is second in size only to
-`@effected/yaml` at roughly 17,000 lines of `src` across 18 public modules
+`@effected/yaml` at roughly 18,000 lines of `src` across 18 public modules
 plus the `src/internal/` engine.
 
 Markdown→HTML and HTML→markdown conversion are permanently out of scope as
@@ -352,22 +352,30 @@ spelling at all.
 `MarkdownFormat.modify` is strict with no raw markdown: replacements are node
 fragments or literal strings rendered through the canonical stringifier. It is
 one edit, so it asks the parser: `internal/blockFrame.ts` tries the
-replacement in the target's place, then without the target's indentation, with
-a blank line above or below, and in its other spellings (another bullet or
-delimiter, another break character, a fence for indented code). It parses the
-whole edited document for each, a fixed number of times, and keeps the first
-in which every other block has its place and fields. It judges in the parse
+replacement in the target's place, then with other indentation, with a blank
+line above or below, and in its other spellings (another bullet or delimiter,
+another break character, a fence for indented code). It parses the result of
+each, a bounded number of times, and keeps the first in which every other
+block has its place, its fields and the text the inline pass reads, and the
+replacement is what it is alone. What it parses is a window: from the root
+block above the target, or further up to one behind a blank line, to the first
+root block below that nothing above can reach into. Where a root block starts
+on its own line nothing above it is open, so the rest of the document reads as
+before. With `frontmatter` on and none in the document the window is the whole
+document, because an open fence can pair with any line. It judges in the parse
 options `internal/documentDialect.ts` recorded; a document that came from no
-parse is judged in both dialects, and one of them has to fit. Three things it
-does not judge, all in its TSDoc: what a removed or added definition does to
-`[label]` elsewhere, markers beside a replaced phrasing node in the same
-paragraph, and two edits applied together. `format.property.test.ts` holds
-both operations to the rule over the corpora, every pair of forty short blocks
-and random joins; `format.hostile.test.ts` holds their growth. Its refusals —
-no place that keeps the other blocks, list items,
-table rows, frontmatter, the root, and a multi-line replacement into a
-container whose continuation lines the splice cannot prefix — fail typed
-with a code naming which refusal applied. See the [frontmatter-refusal
+parse is judged in both dialects, and one of them has to fit. The rule for what
+it refuses is stated in one place, its TSDoc, and `detail` names the block the
+plain writing would change. Removing a block may tighten the item that held it:
+an item is loose only by a blank line between two of its blocks, so no text
+keeps one loose with a single block. Three things it does not judge, all in its
+TSDoc: what a removed or added definition does to `[label]` elsewhere, markers
+beside a replaced phrasing node in the same paragraph, and two edits applied
+together. `format.property.test.ts` holds both operations to the rule over the
+corpora, every pair of its short blocks and random joins, and holds a refusal
+of a block to its own search: it writes the replacement in every plausible way
+and fails when one of them is right. `format.hostile.test.ts` holds their
+growth. The targets refused for their kind are in the [frontmatter-refusal
 limitation](../limitations/markdown-modify-refuses-frontmatter.md).
 
 ## Positions

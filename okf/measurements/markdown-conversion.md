@@ -24,17 +24,17 @@ sources:
     resource: https://github.com/spencerbeggs/effected/pull/1900
 generated:
   by: okfit/claude-code
-  at: 2026-12-31T07:02:25Z
+  at: 2026-12-31T09:04:07Z
 x-okfit-integrity:
   generated:
-    body: b1fcd7fd386d4507
+    body: 68b9b9bae13d96c9
 ---
 
 # Converting markdown cut a parse from 116,671 to 100,222 bytes under rolldown and made applyAll linear in the number of edits
 
 ## Inputs
 
-`markdown` was converted to [the module shape](../conventions/module-shape.md) by [the runbook](../runbooks/convert-a-package.md). "Before" is commit `79103bdbc` and "after" is the converted branch with its two defect fixes: `applyAll` refusing an edit outside the text in the four format packages, and the outline insertion under a link reference definition described in [`@effected/markdown`](../modules/markdown.md). The sizes, growth and test counts therefore hold the fixes as well as the conversion.
+`markdown` was converted to [the module shape](../conventions/module-shape.md) by [the runbook](../runbooks/convert-a-package.md). "Before" is commit `79103bdbc` and "after" is commit `bb064a410`, the converted branch with its two defect fixes: `applyAll` refusing an edit outside the text in the four format packages, and the outline insertion under a link reference definition described in [`@effected/markdown`](../modules/markdown.md). The sizes, growth and test counts therefore hold the fixes as well as the conversion.
 
 ## Method
 
