@@ -7,12 +7,14 @@
 // that, so each place is judged by reading the edited document again, in the
 // document's own parse options, and comparing its blocks with the old ones.
 //
-// The comparison is over blocks and where they sit, not over their inline
-// content. The same text in the same block has the same content, except that a
-// link or footnote definition the edit removes or adds decides elsewhere
-// whether `[label]` is a reference. That is what was asked for, not damage.
+// The comparison is over blocks, where they sit and their text before the
+// inline pass, not over inline nodes. The same text in the same block has the
+// same content, except that a link or footnote definition the edit removes or
+// adds decides elsewhere whether `[label]` is a reference. That is what was
+// asked for, not damage.
 
 import * as Result from "effect/Result";
+import type { BlockPassResult } from "./blockParser.js";
 import {
 	columnAt,
 	containerPrefixAt,
@@ -51,6 +53,8 @@ interface Block {
 	readonly start: number;
 	readonly end: number;
 	readonly fields: string;
+	/** What the inline pass reads, for a block whose content is inline. */
+	readonly text: string | undefined;
 }
 
 /** The block types whose content is inline. */
@@ -66,18 +70,31 @@ const fieldsOf = (node: MarkdownNode): string =>
 				: value,
 	);
 
+/** Where the text of a block ends: in front of its last line endings and the container prefixes behind them. */
+const textEndOf = (source: string, start: number, end: number): number => {
+	let last = end;
+	for (let at = end; at > start; at -= 1) {
+		const char = source[at - 1] ?? "";
+		if (char === "\n" || char === "\r") last = at - 1;
+		else if (!/[ \t>]/.test(char)) break;
+	}
+	while (last > start && /[ \t]/.test(source[last - 1] ?? "")) last -= 1;
+	return last;
+};
+
 /**
- * The blocks under `root` in document order. Raw HTML starts behind its indentation. A block's end leaves out the blank text and the container prefix after
- * it: how much of those a position covers depends on the block below.
+ * The blocks of a parsed `source` in document order. Raw HTML starts behind its indentation. A block's end leaves out
+ * blank lines and the container prefix after it: how much of those a position covers depends on the block below. A `>`
+ * on the block's own last line is text and stays.
  */
-const blocksOf = (root: Root, source: string): ReadonlyArray<Block> => {
+const blocksOf = ({ root, rawInlines }: BlockPassResult, source: string): ReadonlyArray<Block> => {
+	const texts = new Map<MarkdownNode, string>(rawInlines.map(({ parent, text }) => [parent, text]));
 	const blocks: Array<Block> = [];
 	const visit = (node: MarkdownNode, depth: number): void => {
 		let start = node.position.start.offset;
 		if (node.type === "html") while (/[ \t]/.test(source[start] ?? "")) start += 1;
-		let end = node.position.end.offset;
-		while (end > start && /[\s>]/.test(source[end - 1] ?? "")) end -= 1;
-		blocks.push({ node, depth, start, end, fields: fieldsOf(node) });
+		const end = textEndOf(source, start, node.position.end.offset);
+		blocks.push({ node, depth, start, end, fields: fieldsOf(node), text: texts.get(node) });
 		if (INLINE_HOSTS.has(node.type) || !("children" in node)) return;
 		for (const child of node.children) visit(child, depth + 1);
 	};
@@ -87,7 +104,7 @@ const blocksOf = (root: Root, source: string): ReadonlyArray<Block> => {
 
 const read = (source: string, options: ParseOptions): ReadonlyArray<Block> | undefined => {
 	const pass = parsePassResult(source, options);
-	return Result.isSuccess(pass) ? blocksOf(pass.success.root, source) : undefined;
+	return Result.isSuccess(pass) ? blocksOf(pass.success, source) : undefined;
 };
 
 /** Whether `now` is the block `was`, moved by `shift`. */
@@ -95,6 +112,7 @@ const isSame = (was: Block, now: Block | undefined, shift: number): boolean =>
 	now !== undefined &&
 	was.depth === now.depth &&
 	was.fields === now.fields &&
+	was.text === now.text &&
 	was.start + shift === now.start &&
 	was.end + shift === now.end;
 
@@ -114,32 +132,54 @@ const isSameAncestor = (was: Block, now: Block | undefined, edited: number, isRe
 
 /** A document's blocks around the one an edit rewrites. */
 interface Surroundings {
+	readonly options: ParseOptions;
 	readonly before: ReadonlyArray<Block>;
 	readonly after: ReadonlyArray<Block>;
 	/** The rewritten block itself. */
 	readonly focus: Block;
-	readonly ancestors: ReadonlySet<MarkdownNode>;
+	readonly ancestors: ReadonlySet<Block>;
 	/** Where the replaced text starts. */
 	readonly edited: number;
 }
 
-const surroundingsOf = ({ source, root, target, ancestry }: Site): Surroundings | undefined => {
-	const blocks = blocksOf(root, source);
-	const ancestors = new Set(ancestry);
-	// An inline target rewrites the block that holds it.
-	const block = target.type !== "tableCell" ? ancestry.find((node) => INLINE_HOSTS.has(node.type)) : undefined;
-	const at = blocks.findIndex(({ node }) => node === (block ?? target));
-	const focus = blocks[at];
-	if (focus === undefined) return undefined;
-	let next = at + 1;
-	while ((blocks[next]?.depth ?? 0) > focus.depth) next += 1;
-	return {
-		before: blocks.slice(0, at),
-		after: blocks.slice(next),
-		focus,
-		ancestors,
-		edited: target.position.start.offset,
+/** How many blocks stand before `target` in document order, itself left out. */
+const blocksBefore = (root: Root, target: MarkdownNode): number => {
+	let count = 0;
+	const reaches = (nodes: ReadonlyArray<MarkdownNode>): boolean => {
+		for (const node of nodes) {
+			if (node === target) return true;
+			count += 1;
+			if (!INLINE_HOSTS.has(node.type) && "children" in node && reaches(node.children)) return true;
+		}
+		return false;
 	};
+	reaches(root.children as ReadonlyArray<MarkdownNode>);
+	return count;
+};
+
+/** The surroundings under each reading in which the target is the block it is in the document's tree. */
+const surroundingsOf = ({ source, root, readings, target, ancestry }: Site): ReadonlyArray<Surroundings> => {
+	// An inline target rewrites the block that holds it.
+	const host = target.type !== "tableCell" ? ancestry.find((node) => INLINE_HOSTS.has(node.type)) : undefined;
+	const node = host ?? target;
+	const at = blocksBefore(root, node);
+	return readings.flatMap((options) => {
+		const blocks = read(source, options) ?? [];
+		const focus = blocks[at];
+		if (focus?.node.type !== node.type || focus.node.position.start.offset !== node.position.start.offset) return [];
+		const ancestors = new Set<Block>();
+		let depth = focus.depth;
+		for (let index = at - 1; index >= 0 && depth > 1; index -= 1) {
+			const block = blocks[index];
+			if (block === undefined || block.depth >= depth) continue;
+			ancestors.add(block);
+			depth = block.depth;
+		}
+		let next = at + 1;
+		while ((blocks[next]?.depth ?? 0) > focus.depth) next += 1;
+		const edited = target.position.start.offset;
+		return [{ options, before: blocks.slice(0, at), after: blocks.slice(next), focus, ancestors, edited }];
+	});
 };
 
 const keepsSurroundings = (
@@ -152,7 +192,7 @@ const keepsSurroundings = (
 	head.length === before.length &&
 	tail.length === after.length &&
 	before.every((was, index) =>
-		ancestors.has(was.node) ? isSameAncestor(was, head[index], edited, isRemoval) : isSame(was, head[index], 0),
+		ancestors.has(was) ? isSameAncestor(was, head[index], edited, isRemoval) : isSame(was, head[index], 0),
 	) &&
 	after.every((was, index) => isSame(was, tail[index], shift));
 
@@ -183,13 +223,12 @@ const blankPrefixAfter = (source: string, offset: number, quotes: number): strin
  */
 export const placeBlock = (site: Site, renderings: ReadonlyArray<string>): Splice | undefined => {
 	const { source, target, ancestry, readings } = site;
-	const surroundings = surroundingsOf(site);
 	const parent = ancestry[0];
-	if (surroundings === undefined || parent === undefined) return undefined;
+	if (parent === undefined) return undefined;
+	const readable = surroundingsOf(site);
 	const siblings = "children" in parent ? (parent.children as ReadonlyArray<MarkdownNode>) : [];
 	const index = siblings.indexOf(target);
 	const atRoot = parent.type === "root";
-	const { focus } = surroundings;
 	const lineEnding = lineEndingOf(source);
 
 	const begins = target.position.start.offset;
@@ -225,7 +264,7 @@ export const placeBlock = (site: Site, renderings: ReadonlyArray<string>): Splic
 
 	const tried = new Set<string>();
 	for (const rendering of renderings) {
-		const alone = readings.map((options) => read(rendering, ParseOptions.make({ dialect: dialectOf(options) })));
+		const alone = readable.map(({ options }) => read(rendering, ParseOptions.make({ dialect: dialectOf(options) })));
 		for (const head of heads) {
 			for (const tail of tails) {
 				const splice: Splice = {
@@ -239,15 +278,17 @@ export const placeBlock = (site: Site, renderings: ReadonlyArray<string>): Splic
 				const start = head.offset + head.content.length;
 				const end = start + rendering.length;
 				const edited = spliced(source, splice);
-				const fits = readings.some((options, reading) => {
+				const fits = readable.some((surroundings, reading) => {
 					const own = alone[reading];
-					const blocks = read(edited, options);
+					const blocks = read(edited, surroundings.options);
 					if (own === undefined || blocks === undefined) return false;
 					const first = blocks.findIndex((block) => block.start >= start && block.end <= end);
 					const from = first === -1 ? surroundings.before.length : first;
 					const to = first === -1 ? from : from + own.length;
 					return (
-						own.every((was, at) => isSame({ ...was, depth: was.depth + focus.depth - 1 }, blocks[from + at], start)) &&
+						own.every((was, at) =>
+							isSame({ ...was, depth: was.depth + surroundings.focus.depth - 1 }, blocks[from + at], start),
+						) &&
 						keepsSurroundings(surroundings, blocks.slice(0, from), blocks.slice(to), shiftOf(splice), rendering === "")
 					);
 				});
@@ -263,15 +304,14 @@ export const placeBlock = (site: Site, renderings: ReadonlyArray<string>): Splic
  * each of them changes another block, or what kind of block the target is in.
  */
 export const placeInline = (site: Site, renderings: ReadonlyArray<string>): Splice | undefined => {
-	const { source, target, readings } = site;
-	const surroundings = surroundingsOf(site);
-	if (surroundings === undefined) return undefined;
-	const { before, focus } = surroundings;
+	const { source, target } = site;
+	const readable = surroundingsOf(site);
 	const { start, end } = target.position;
 	return renderings
 		.map((content): Splice => ({ offset: start.offset, length: end.offset - start.offset, content }))
 		.find((splice) =>
-			readings.some((options) => {
+			readable.some((surroundings) => {
+				const { options, before, focus } = surroundings;
 				const blocks = read(spliced(source, splice), options);
 				if (blocks === undefined) return false;
 				const now = blocks[before.length];

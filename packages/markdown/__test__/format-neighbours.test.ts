@@ -117,6 +117,10 @@ const WRITTEN: ReadonlyArray<
 	["text in an item whose last child ends the line", "+ - -\n+\n", [0, 0, 0], "n", "+ n\n+\n"],
 	["text where the target starts inside a tab", "-\t\tfoo\n", [0, 0, 0], "n", "- n\n"],
 	["a pipe in a cell", "|a|\n|-|\n", [0, 0, 0], MarkdownNode.InlineCode.make({ value: "a|b" }), "|`a\\|b`|\n|-|\n"],
+	["text for a list with an empty item in a quote", "> -\n>\n", [0, 0], "n", "> n\n>\n"],
+	["a list for one with an empty item in a quote", "> -\n>\n> # H\n", [0, 0], bullets, "> - n\n>\n> # H\n"],
+	["text for a numbered list with an empty item", "> # H\n>\n> 1.\n> \n", [0, 1], "n", "> # H\n>\n> n\n> \n"],
+	["text for a list in a quote in an item", "- > -\n  >\n", [0, 0, 0, 0], "n", "- > n\n  >\n"],
 	["nothing in a loose item", "- a\n\n  b\n", [0, 0, 1], "", "- a\n\n  \n"],
 ];
 
