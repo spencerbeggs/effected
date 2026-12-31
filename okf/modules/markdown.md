@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T05:56:03Z
+  at: 2026-12-31T06:23:03Z
 x-okfit-integrity:
   generated:
-    body: 70258f173fbaf5a5
+    body: 6c2a07d5d46c06f4
 ---
 
 # `@effected/markdown`
@@ -871,10 +871,10 @@ fix here.
 effected#485[^issue-485] and savvy-web/systems#804[^systems-804], worked
 through the `markdown-transform` dogfood loop with savvy-web/systems.
 
-Two issues remain open against this surface. `Mdast.decodeResult` throws
-rather than failing typed on foreign mdast nested 1000 or more levels
-deep[^issue-1029]. A markdownlint-compatible lint shape, so a rule is
-defined once over kit trees, is under design[^issue-1030].
+Two reports against this surface are closed. `Mdast.decodeResult` fails with a
+typed `MdastDecodeError` on foreign mdast nested past the depth
+cap[^issue-1029], and the markdownlint-compatible lint shape, so a rule is
+defined once over kit trees, is `@effected/markdown-lint`[^issue-1030].
 
 ## Parity notes
 

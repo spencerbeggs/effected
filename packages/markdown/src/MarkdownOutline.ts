@@ -174,7 +174,8 @@ export interface Insertion {
  * - `"continues-definition"`: the section goes before a setext heading that sits
  *   directly under a link definition, and whose first line would open another
  *   block after a blank line. The line is text only where it is: `2. Setup` would
- *   open a list there, and an indented `> Setup` a block quote.
+ *   open a list there, and a `> Setup` indented by four or more spaces would open
+ *   indented code, or a block quote once that indentation is removed.
  *
  * @public
  */
@@ -453,7 +454,9 @@ export class MarkdownOutline {
 	 * blank line above it, and stays the same heading. For one that would open any
 	 * other block, such as a list or raw HTML, there is no place before it, and the
 	 * insertion fails `"continues-definition"`. What a line opens is judged in the
-	 * dialect the document was parsed with.
+	 * dialect the document was parsed with. A document that did not come from a
+	 * parse, one built by `make` or decoded from its encoded form, is judged as
+	 * `gfm`.
 	 *
 	 * The edit uses the document's line endings and surrounds the section with
 	 * blank lines. A document with no final line ending still has none after it.
