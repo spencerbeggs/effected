@@ -127,7 +127,7 @@ describe("the built package", () => {
 		assert.match(fromRoot, /StableJson\.StableJsonError/);
 		assert.match(fromRoot, /SigV4\.SigV4PathError/);
 		assert.match(fromRoot, /Effect<SigV4\.Canonical/);
-		assert.match(fromRoot, /import\("@effected\/crypto\/DriftDecision"\)\.DriftDetected/);
+		assert.match(fromRoot, /import\("@effected\/crypto\/DriftDecision"\)\.Detected/);
 		assert.match(fromRoot, /"Sha256Hex"/);
 		assert.match(fromModule, /import\("@effected\/crypto\/SigV4"\)\.SigV4EncodingError/);
 		assert.match(fromModule, /import\("@effected\/crypto\/SigV4"\)\.Signed/);

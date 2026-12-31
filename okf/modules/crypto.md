@@ -35,10 +35,10 @@ sources:
     title: "Intake's HMAC helpers and its hashed secretsEqual"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-29T18:01:36Z
+  at: 2026-12-31T01:52:03Z
 x-okfit-integrity:
   generated:
-    body: bb08e23ef874ca62
+    body: fb20141ef0c1d9a8
 ---
 
 # `@effected/crypto`
@@ -64,7 +64,7 @@ Core's `effect/crypto` declares `Digest` (a one-shot digest over bytes already i
 | `src/ConstantTime.ts` | `ConstantTime.equal` and `ConstantTime.secretsEqual` |
 | `src/SigV4.ts` | `SigV4.canonicalize`, `SigV4.signingKey`, `SigV4.sign`, `SigV4.encodePath`, `SigV4.EMPTY_PAYLOAD_HASH`, `SigV4.UNSIGNED_PAYLOAD`, the types `SigV4.Request`, `Credentials`, `Canonical` and `Signed`, and two caller-input errors: `SigV4.SigV4PathError` for a path with a `.` or `..` segment, carrying `path` and `segment`, and `SigV4.SigV4EncodingError` for a method, host, path, query key or value, or header name or value holding a lone UTF-16 surrogate, carrying `component` and an optional `subject` |
 | `src/Fingerprint.ts` | `Fingerprint.fromUnknown`, `Fingerprint.canonicalizeResult` and `Fingerprint.decide`: drift-detection fingerprints; and `Fingerprint.FingerprintError`, the caller-input error for a value with no canonical JSON form, carrying `path` and `detail` |
-| `src/DriftDecision.ts` | the `DriftDecision.DriftDecision` union of `DriftApply`, `DriftUnchanged` and `DriftDetected` |
+| `src/DriftDecision.ts` | the `DriftDecision.DriftDecision` union of `Apply`, `Unchanged` and `Detected` |
 | `src/HttpRedaction.ts` | `HttpRedaction`: credential-free copies of core `HttpClientError`, request and response values, for keeping as a `cause` |
 | `src/StableJson.ts` | `StableJson.encodeResult` and `StableJson.MAX_DEPTH`: one canonical JSON text per JSON value, for an identity or a cache key; and `StableJson.StableJsonError`, the caller-input error for a value with none, carrying `path` and `detail` |
 | `src/Sha256Hex.ts` | `Sha256Hex.Sha256Hex`: the branded schema of a SHA-256 digest as 64 hex digits, decoded to lower case |

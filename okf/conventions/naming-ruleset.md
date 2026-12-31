@@ -49,10 +49,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-31T01:38:05Z
+  at: 2026-12-31T01:52:03Z
 x-okfit-integrity:
   generated:
-    body: 69a1f6b4338773c2
+    body: db8375753efb962e
   verified:
     by: human:spencer
     at: 2026-12-31T01:25:51Z
@@ -416,7 +416,7 @@ Inside a namespace:[^owner-prefix-ruling]
 ## Names this ruleset leaves alone
 
 - The field `live` on `Fingerprint.DecideInput` and
-  `DriftDecision.DriftDetected` in `@effected/crypto` stays. It is data: the
+  `DriftDecision.Detected` in `@effected/crypto` stays. It is data: the
   fingerprint a resource holds now.
   `ProcessLiveness` stays too, because liveness is a different word.
 - `standIn` on `Git`, `CatalogResolver` and `CatalogAssemblyError` is not a
