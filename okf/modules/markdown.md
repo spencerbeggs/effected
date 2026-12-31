@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T07:02:25Z
+  at: 2026-12-31T07:45:32Z
 x-okfit-integrity:
   generated:
-    body: 9b1881594194be93
+    body: 1255dd8b0f254f06
 ---
 
 # `@effected/markdown`
@@ -321,10 +321,22 @@ indented block.** That is correct and canonical, and the TSDoc states it
 outright rather than leaving it to be discovered — see
 [languageless-code-node-indents](../gotchas/languageless-code-node-indents.md).
 
-`MarkdownFormat.format` is conservative-by-skipping: marker-normalization
-options only, with hazardous conversions meant to be skipped rather than
-attempted cleverly (`headingStyle` does not yet: [the edits can merge
-blocks](../gotchas/markdown-format-merges-blocks.md)), and both zero-edits-on-canonical and format idempotence are pinned
+Both editing operations of `MarkdownFormat` hold one rule: the edited text
+parses to the blocks the document had, the rewritten one apart, in the
+document's own dialect. A block's own text does not decide that, because
+markdown gives a line its meaning from the lines around it: a paragraph takes
+in the setext text under it, a list takes in indented code, `- ***` is a list
+and `- ---` a break.
+
+`MarkdownFormat.format` normalizes markers only. It stays linear, so it does
+not parse the document again: each marker has its hazards written out as a
+check on the lines and siblings beside it, while a converted heading and a
+paragraph's emphasis are read again on their own
+(`internal/emphasisMarkers.ts`). A heading made setext directly under a
+paragraph, list, quote, footnote or table gets a blank line in front, one made
+atx under a link definition is written at its container's indentation, and
+every other hazard leaves the marker as it is written. Zero edits on canonical text and
+format idempotence are pinned
 by tests. `codeBlockStyle` — converting between fenced and indented code — is
 a separate, opt-in formatting option; the fence character itself is never
 converted and never becomes a knob, because it is a fidelity field recording
@@ -338,10 +350,21 @@ merge with an adjacent code block across the blank line, or has no indented
 spelling at all.
 
 `MarkdownFormat.modify` is strict with no raw markdown: replacements are node
-fragments or literal strings rendered through the canonical stringifier, so
-a replacement is well formed on its own. It does not look at the blocks beside
-the target, so the result can still [merge with a
-neighbour](../gotchas/markdown-format-merges-blocks.md). Its refusals — list items,
+fragments or literal strings rendered through the canonical stringifier. It is
+one edit, so it asks the parser: `internal/blockFrame.ts` tries the
+replacement in the target's place, then without the target's indentation, with
+a blank line above or below, and in its other spellings (another bullet or
+delimiter, another break character, a fence for indented code). It parses the
+whole edited document for each, a fixed number of times, and keeps the first
+in which every other block has its place and fields. It judges in the parse
+options `internal/documentDialect.ts` recorded; a document that came from no
+parse is judged in both dialects, and one of them has to fit. Three things it
+does not judge, all in its TSDoc: what a removed or added definition does to
+`[label]` elsewhere, markers beside a replaced phrasing node in the same
+paragraph, and two edits applied together. `format.property.test.ts` holds
+both operations to the rule over the corpora, every pair of forty short blocks
+and random joins; `format.hostile.test.ts` holds their growth. Its refusals —
+no place that keeps the other blocks, list items,
 table rows, frontmatter, the root, and a multi-line replacement into a
 container whose continuation lines the splice cannot prefix — fail typed
 with a code naming which refusal applied. See the [frontmatter-refusal
@@ -521,7 +544,7 @@ continues the definition's paragraph, so it can look like the start of another
 block. The edit goes behind an indentation, which is all that indented code
 needs, and is refused with `continues-definition` where the line would still
 open a block. The document's own dialect decides, which
-`internal/documentDialect.ts` records at the parse in a side table; a document
+`internal/documentDialect.ts` records at the parse, with the other parse options, in a side table; a document
 that did not come from a parse, built by `make` or decoded, has no record and
 is judged as `gfm`. A blank line between the definition and the heading needs
 no judgment. `outline.property.test.ts` inserts at every place of every corpus

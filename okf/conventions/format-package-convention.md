@@ -9,10 +9,10 @@ tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T07:02:25Z
+  at: 2026-12-31T07:45:32Z
 x-okfit-integrity:
   generated:
-    body: f51e3f2debbec6ce
+    body: 79bdc945bfe97323
 ---
 
 # Format-package convention
@@ -113,6 +113,13 @@ available evidence about what the convention should be. `MarkdownFormat` and
 or field through the canonical emitter — an editing operation rather than a
 formatting entry point, and not governed by the [return-type
 decision](../decisions/format-return-type.md).
+
+In `markdown` a rewrite that is well formed alone can still change a block
+beside it, because a line's meaning depends on the lines around it. Its
+formatter and its `modify` are held to the parsed result, not to the rendered
+text: a property test formats and modifies the corpora and compares the blocks
+([the module](../modules/markdown.md)). A formatter for another
+context-sensitive format needs the same test.
 
 `package-json` differs for a real reason: it is the only one of the five with
 a schema between text and text, so it is the only one where a formatting path
