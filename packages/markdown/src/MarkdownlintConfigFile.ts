@@ -85,7 +85,7 @@ const isPlainObject = (value: unknown): value is LintConfig.LintConfig =>
  *
  * @remarks
  * `reason` says why:
- * - `unreadable`: the file could not be read, is not a regular file, or `resolve` was given a file
+ * - `unreadable`: the file could not be read, is not a regular file, or `load` was given a file
  *   outside its root
  * - `parse`: the content is neither JSONC nor YAML, is a value other than an object (an empty
  *   document reads as `{}`), or has a non-string `extends`

@@ -68,10 +68,10 @@ sources:
     resource: ../../packages/markdown/__test__/lint/inputs.hostile.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T22:13:34Z
+  at: 2026-12-31T22:31:43Z
 x-okfit-integrity:
   generated:
-    body: 0f91adadf7adc779
+    body: adc50b69c4d202a5
 ---
 
 # `@effected/markdown`
@@ -1035,6 +1035,8 @@ under esbuild, which keeps every member of the namespace. A consumer of
 The index lists `LintRules`, so an importer of the root that keeps every module
 keeps every rule; the eight other lint modules on the index reach none, which
 `rules-metadata.test.ts` holds by walking the source import graph.
+The same file holds the other direction: no module outside the lint imports a lint
+module, public or internal, nor the index, which lists them.
 `MarkdownlintConfigFile` is subpath-only: it needs two optional peers, `jsonc` and
 `yaml`, and is the package's one module that does IO. `lint/subpaths.test.ts`
 reads the built declarations of these two and pins that they name the lint
@@ -1081,14 +1083,14 @@ context construction and rule run both hosts share, which is what makes
   writes it and its `applyFix` expects it; the kit `edit` keeps the source's
   own ending.
   `lineStart(lineNumber)` is a line's start offset: the one line table the
-  rules read, so no rule keeps a second one. `makeEdit` copies a plain edit
-  into a `MarkdownEdit`.
+  rules read, so no rule keeps a second one. `makeEdit` builds a
+  `MarkdownEdit` from a plain edit and returns an instance as it is.
 - `LintConfig` — pure functions: `resolve(config, rules)` resolves
   markdownlint's configuration object (`default`, rule and tag keys,
   `enabled` and `severity` inside a rule's object) to per-rule
   `enabled`, `severity` and settings maps (a key naming a tag or a
   name, case-insensitive, reaches every rule it names), `merge(base, over)`
-  is markdownlint's shallow `extends` merge, and `key(rule)` is the key a rule's
+  is markdownlint's shallow `extends` merge, and `ruleKey(rule)` is the key a rule's
   entries live under.
 - `InlineDirectives` — pure: `resolve(lines, config, rules,
   options)` reads the `<!-- markdownlint-… -->` comments (`disable`,

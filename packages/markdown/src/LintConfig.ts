@@ -68,7 +68,7 @@ export function resolve(config: LintConfig, rules: ReadonlyArray<LintRule.LintRu
 	const settings = new Map<string, Readonly<Record<string, unknown>>>();
 	const noSettings = Object.freeze({});
 	for (const rule of rules) {
-		const name = key(rule);
+		const name = ruleKey(rule);
 		enabled.set(name, defaultEnabled);
 		severity.set(name, defaultSeverity);
 		settings.set(name, noSettings);
@@ -114,6 +114,6 @@ export function merge(base: LintConfig, over: LintConfig): LintConfig {
  *
  * @public
  */
-export function key(rule: LintRule.LintRule): string {
+export function ruleKey(rule: LintRule.LintRule): string {
 	return rule.names[0].toUpperCase();
 }

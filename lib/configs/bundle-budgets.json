@@ -129,9 +129,9 @@
 				"effected.markdown.MarkdownFormat.modify",
 				"Markdown stringify failed",
 				"heading_line_length",
-				"effected.markdown.MarkdownLint.lint"
+				"LintFixInfo"
 			],
-			"esbuild": ["heading_line_length", "effected.markdown.MarkdownLint.lint"]
+			"esbuild": ["heading_line_length", "LintFixInfo"]
 		},
 		"rolldown": 101000,
 		"esbuild": 120500
@@ -146,13 +146,13 @@
 				"effected.markdown.Markdown.stringify",
 				"Markdown stringify failed",
 				"heading_line_length",
-				"effected.markdown.MarkdownLint.lint"
+				"LintFixInfo"
 			],
 			"esbuild": [
 				"effected.markdown.Markdown.stringify",
 				"Markdown stringify failed",
 				"heading_line_length",
-				"effected.markdown.MarkdownLint.lint"
+				"LintFixInfo"
 			]
 		},
 		"rolldown": 101000,
@@ -164,8 +164,18 @@
 		"member": "stringify",
 		"marker": "effected.markdown.Markdown.stringify",
 		"absent": {
-			"rolldown": ["CounterClockwiseContourIntegral", "effected.markdown.Markdown.parse", "Markdown parse failed"],
-			"esbuild": ["CounterClockwiseContourIntegral", "effected.markdown.Markdown.parse", "Markdown parse failed"]
+			"rolldown": [
+				"CounterClockwiseContourIntegral",
+				"effected.markdown.Markdown.parse",
+				"Markdown parse failed",
+				"LintFixInfo"
+			],
+			"esbuild": [
+				"CounterClockwiseContourIntegral",
+				"effected.markdown.Markdown.parse",
+				"Markdown parse failed",
+				"LintFixInfo"
+			]
 		},
 		"rolldown": 15500,
 		"esbuild": 15500

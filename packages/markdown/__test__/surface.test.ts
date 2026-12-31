@@ -285,7 +285,7 @@ describe("the module surfaces", () => {
 		assert.deepStrictEqual(keys(InlineDirectives), ["resolve"]);
 	});
 	it("LintConfig exports how a configuration resolves and merges, and a rule's key", () => {
-		assert.deepStrictEqual(keys(LintConfig), ["key", "merge", "resolve"]);
+		assert.deepStrictEqual(keys(LintConfig), ["merge", "resolve", "ruleKey"]);
 	});
 	it("LintContext exports types alone", () => {
 		assert.deepStrictEqual(keys(LintContext), []);

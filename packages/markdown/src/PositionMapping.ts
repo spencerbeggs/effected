@@ -276,7 +276,7 @@ export function fromDocument(document: MarkdownDocument.MarkdownDocument): Posit
 }
 
 /**
- * Copy a kit edit into a `MarkdownEdit`.
+ * `edit` as a `MarkdownEdit`: the instance itself, or one built from a plain literal.
  *
  * @param edit - The edit, an instance or a plain literal.
  * @returns The `MarkdownEdit`.

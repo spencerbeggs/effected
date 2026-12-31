@@ -15,7 +15,7 @@ renames:
 
 - `@effected/markdown-lint` has no new version and no shim, and the `effected` catalog no longer lists it. A manifest that asks for it as `catalog:effected` or `catalog:effected:peers` fails at install.
 - In every `package.json`, replace `@effected/markdown-lint` with `@effected/markdown`, or remove it where `@effected/markdown` is already listed.
-- Import each name from the module that has it, `import * as MarkdownLint from "@effected/markdown/MarkdownLint"`, and write it as the second table does. `MarkdownLint.lint(...)`, `.lintDocument`, `.lintEffect`, `.applyFixes` and `.fixReport`, `InlineDirectives.resolve`, `LintConfig.merge` and `.key`, `PositionMapping.fromDocument` and `MarkdownlintConfigFile.read` keep their spelling.
+- Import each name from the module that has it, `import * as MarkdownLint from "@effected/markdown/MarkdownLint"`, and write it as the second table does. `MarkdownLint.lint(...)`, `.lintDocument`, `.lintEffect`, `.applyFixes` and `.fixReport`, `InlineDirectives.resolve`, `LintConfig.merge`, `PositionMapping.fromDocument` and `MarkdownlintConfigFile.read` keep their spelling.
 
 | Old specifier | Names | New module |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ renames:
 | `LintContext`, `LintReport`, `LintFrontmatter` | `LintContext.LintContext`, `LintContext.Report`, `LintContext.Frontmatter` |
 | `LintDiagnostic`, `LintFixInfo`, `LintRange` | `LintDiagnostic.LintDiagnostic`, `LintDiagnostic.FixInfo`, `LintDiagnostic.Range` |
 | `LintConfigRecord`, `EffectiveLintConfig`, `LintSeverity` | `LintConfig.LintConfig`, `LintConfig.Effective`, `LintConfig.Severity` |
-| `LintConfig.effective(config, rules)` | `LintConfig.resolve(config, rules)` |
+| `LintConfig.effective(config, rules)`, `LintConfig.key(rule)` | `LintConfig.resolve(config, rules)`, `LintConfig.ruleKey(rule)` |
 | `InlineDirectivesResult` | `InlineDirectives.Result` |
 | `PositionMapping` (the class), `LintEditLike` | `PositionMapping.PositionMapping`, `PositionMapping.EditLike` |
 | `PositionMapping.of(source)`, `PositionMapping.edit(edit)` | `PositionMapping.fromSource(source)`, `PositionMapping.makeEdit(edit)` |

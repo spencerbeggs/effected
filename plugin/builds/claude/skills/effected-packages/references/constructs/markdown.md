@@ -21,9 +21,9 @@
 | `LintConfig.Effective` | Interface | A configuration resolved against a rule list. | |
 | `LintConfig.LintConfig` | TypeAlias | A markdownlint configuration object. Keys match case-insensitively. | |
 | `LintConfig.Severity` | TypeAlias | A rule's severity. | |
-| `LintConfig.key` | Function | The identity key for a rule: `rule.names[0].toUpperCase()`. | spell a rule name, alias or tag as markdownlint config keys compare, case-insensitive |
 | `LintConfig.merge` | Function | markdownlint's shallow `extends` merge: `{ ...base, ...over }` without `extends`. | merge a markdownlint config over the one it extends |
 | `LintConfig.resolve` | Function | Resolve `config` against `rules`: every rule gets an enabled state, a severity and a settings record, defaulting per the `default` key. | which lint rules a markdownlint config turns on, with their settings and severity |
+| `LintConfig.ruleKey` | Function | The identity key for a rule: `rule.names[0].toUpperCase()`. | the key a rule's state has in a resolved markdownlint config, to read whether it is enabled, its severity and its settings |
 | `LintContext` | Namespace | What a lint rule's check reads of a document, and the builder it reports through. Types alone. | what a lint rule reads and reports through: the document, lines, front matter and the rule's settings |
 | `LintContext.Frontmatter` | Interface | The front matter block a lint context saw at the head of the source, read as markdownlint reads it. | |
 | `LintContext.LintContext` | Interface | Everything a lint rule's check reads, and the builder it reports through. | |
@@ -159,7 +159,7 @@
 | `MarkdownLint.applyFixes` | Function | Apply findings' fixes to `source` as markdownlint's `applyFixes` does — the fix that `markdownlint-cli2 --fix` would make. | autofix markdown, apply the fixes lint findings carry like markdownlint --fix |
 | `MarkdownLint.fixReport` | Function | Apply findings' fixes as `MarkdownLint.applyFixes` does, but withhold each one that would lose content, and report which. | autofix markdown and withhold a fix that would change its content, dry-run safe lint fix |
 | `MarkdownLint.lint` | Function | Parse `source` and run every rule over it. | lint a markdown string synchronously with a rule list and a markdownlint config |
-| `MarkdownLint.lintDocument` | Function | Run every rule over an already-parsed document. | lint a parsed markdown document without parsing it again |
+| `MarkdownLint.lintDocument` | Function | Run every rule over an already-parsed document. | lint an already parsed markdown document, reusing the parse when it can |
 | `MarkdownLint.lintEffect` | Function | `MarkdownLint.lint` as an `Effect`, under a `MarkdownLint.lint` span. | lint a markdown string in an Effect with a tracing span |
 | `MarkdownNode` | Namespace | The syntax tree: the node classes, named after their mdast types, their unions, and the vocabularies of the styles they are written in. | the markdown node classes: build headings, paragraphs, lists, tables, links and mdx nodes for stringify, mdast node types and positions |
 | `MarkdownNode.Blockquote` | Class | Blockquote — a section quoted from somewhere else. | build a blockquote node, construct quoted content, mdast blockquote |
@@ -293,7 +293,7 @@
 | `PositionMapping.PositionMapping` | Class | Translates kit source offsets into markdownlint's coordinates: 1-based line numbers, 1-based columns, `range` tuples and one-line `fixInfo` edits. | convert offsets to markdownlint line numbers, columns, ranges and one-line fixes |
 | `PositionMapping.fromDocument` | Function | Map positions in `document`, reusing the line index its parse already built. | map a parsed markdown document's offsets to markdownlint lines and columns |
 | `PositionMapping.fromSource` | Function | Index `source` for mapping. | map a markdown string's offsets to markdownlint lines and columns |
-| `PositionMapping.makeEdit` | Function | Copy a kit edit into a `MarkdownEdit`. | copy a plain offset, length and content into a MarkdownEdit |
+| `PositionMapping.makeEdit` | Function | `edit` as a `MarkdownEdit`: the instance itself, or one built from a plain literal. | a MarkdownEdit from a plain offset, length and content, or the instance it was given |
 | `Resolved` | Interface | The configuration that applies to one markdown file. | from `@effected/markdown/MarkdownlintConfigFile` |
 | `SchemaResolver` | Namespace | The `$schema` declaration a frontmatter block may carry: its four shapes, the functions that find and classify one, the seam that resolves one to a schema, and the built-in resolver over a registry of named schemas. | classify a $schema declaration and resolve it to a schema, built-in name registry resolver |
 | `SchemaResolver.Declaration` | Variable + TypeAlias | The classified `$schema` declaration union — the full grammar contract for how a frontmatter block may self-describe its schema. | classified $schema declaration union, by name path url or inline |

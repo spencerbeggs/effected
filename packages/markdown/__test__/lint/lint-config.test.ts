@@ -12,9 +12,9 @@ const rules = [A, B];
 const resolve = (config: LintConfig.LintConfig) => {
 	const result = LintConfig.resolve(config, rules);
 	const view = (rule: LintRule.LintRule) => ({
-		enabled: result.enabled.get(LintConfig.key(rule)),
-		severity: result.severity.get(LintConfig.key(rule)),
-		settings: result.settings.get(LintConfig.key(rule)),
+		enabled: result.enabled.get(LintConfig.ruleKey(rule)),
+		severity: result.severity.get(LintConfig.ruleKey(rule)),
+		settings: result.settings.get(LintConfig.ruleKey(rule)),
 	});
 	return { a: view(A), b: view(B) };
 };
@@ -85,7 +85,7 @@ describe("LintConfig.resolve", () => {
 	it("freezes every settings object so one rule cannot leak into another", () => {
 		const result = LintConfig.resolve({ t1: { x: 1 } }, rules);
 		for (const rule of rules) {
-			assert.isTrue(Object.isFrozen(result.settings.get(LintConfig.key(rule))));
+			assert.isTrue(Object.isFrozen(result.settings.get(LintConfig.ruleKey(rule))));
 		}
 		assert.isTrue(Object.isFrozen(LintConfig.resolve({}, rules).settings.get("AAA001")));
 	});

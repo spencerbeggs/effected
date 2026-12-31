@@ -266,7 +266,7 @@ export const lintReading = (
 		noInlineConfig: run.noInlineConfig,
 	});
 	return rules.flatMap((rule) => {
-		const key = LintConfig.key(rule);
+		const key = LintConfig.ruleKey(rule);
 		if (!enabledPerLine.some((enabled) => enabled.get(key) === true)) return [];
 		const findings = Result.isFailure(reading)
 			? [refusalDiagnostic(reading.failure, rule)]

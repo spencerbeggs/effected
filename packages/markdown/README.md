@@ -612,7 +612,7 @@ Under markdownlint the adapter leaves all of this to markdownlint, which hands t
 
 ### Built-in rules
 
-`@effected/markdown/LintRules` ports markdownlint's built-in rules over kit trees, one named export per rule, each held finding for finding to markdownlint 0.42 by a differential test over markdownlint's own fixture corpus. Import only the rules you run. The module also exports `all`, every port in markdownlint's order, and `uncovered`, the names of the built-in rules not ported (currently none):
+`@effected/markdown/LintRules` ports markdownlint's built-in rules over kit trees, one named export per rule, each held finding for finding to markdownlint 0.42 by a differential test over markdownlint's own fixture corpus. Import only the rules you run, from this subpath: esbuild keeps every rule when one is named through the root. The module also exports `all`, every port in markdownlint's order, and `uncovered`, the names of the built-in rules not ported (currently none):
 
 ```ts
 import { all, MD022, MD041, uncovered } from "@effected/markdown/LintRules";
@@ -678,17 +678,17 @@ markdownlint-cli2's own options files (`.markdownlint-cli2.*`) and JavaScript co
 
 ### Lint modules
 
-Each name below is a namespace of the package root and a module of its own subpath, `@effected/markdown/<Module>`. The names in it are written through it, `LintDiagnostic.FixInfo`:
+Each name below is a module of its own subpath, `@effected/markdown/<Module>`, and each but `MarkdownlintConfigFile` is a namespace of the package root. The names in it are written through it, `LintDiagnostic.FixInfo`:
 
 - `LintRule` — `LintRule`, a rule: `names`, `description`, `tags`, optional `information`, and `check`. `name` is its first name. `Check` is the type of its `check`.
 - `LintContext` — types alone: `LintContext`, what a check reads; `Report`, what it reports through `context.diagnostic`; and `Frontmatter`.
 - `LintDiagnostic` — `LintDiagnostic`, one finding in markdownlint's `onError` fields, with `FixInfo` and `Range`.
-- `PositionMapping` — `fromSource(source)` and `fromDocument(document)` build a `PositionMapping`, which maps offsets to `lineNumber`, `column`, `range` and `fixInfo`, and lines to offsets with `lineStart(lineNumber)`. `makeEdit(edit)` copies an `EditLike` into a `MarkdownEdit`.
+- `PositionMapping` — `fromSource(source)` and `fromDocument(document)` build a `PositionMapping`, which maps offsets to `lineNumber`, `column`, `range` and `fixInfo`, and lines to offsets with `lineStart(lineNumber)`. `makeEdit(edit)` gives an `EditLike` as a `MarkdownEdit`: the instance itself, or one built from a plain literal.
 - `MarkdownLint` — `lint`, `lintDocument`, `lintEffect`, `applyFixes` and `fixReport`, the programmatic host, with `Options` (`name`, `dialect`, `frontmatter`, `config`, `noInlineConfig`), `LintDocumentOptions` and `FixReportOptions`.
-- `LintConfig` — `LintConfig`, markdownlint's configuration object; `resolve(config, rules)` to its `Effective` state per rule, with each rule's `Severity`; `merge` and `key`.
+- `LintConfig` — `LintConfig`, markdownlint's configuration object; `resolve(config, rules)` to its `Effective` state per rule, with each rule's `Severity`; `merge`; and `ruleKey(rule)`, the key of a rule's entries in it.
 - `InlineDirectives` — `resolve`, markdownlint's inline comments to the rules on for each line.
 - `MarkdownlintAdapter` — `fromRule` and `fromRules`, to markdownlint custom rules, with `Options` and the structural markdownlint types (`Rule`, `RuleParams`, `OnError`, `ErrorInfo`, `FixInfo`).
-- `LintRules` — the ported built-in rules, `MD001` … `MD060`, with `all` and `uncovered`. It is the one lint module that reaches a rule: import it by its subpath, because esbuild keeps every rule of a rule named through the root.
+- `LintRules` — the ported built-in rules, `MD001` … `MD060`, with `all` and `uncovered`. It is the one lint module that reaches a rule.
 - `MarkdownlintConfigFile` — `read` and `load`, with `MarkdownlintConfigError` and `Resolved`. The root does not list it.
 
 ## Features

@@ -3,8 +3,8 @@
 // markdownlint's order, and every built-in rule is either ported or listed as
 // uncovered; `LintRules` exports exactly the rules its `all` lists. No lint
 // module but `LintRules` reaches a rule, and none but `MarkdownlintConfigFile`
-// reaches the config reader, `node:` or a format engine. Nothing on the parser's
-// side imports a lint folder.
+// reaches the config reader, `node:` or a format engine. No module outside the
+// lint imports a lint module, public or internal.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -169,6 +169,12 @@ const LINT_MODULES = [
 	"PositionMapping.ts",
 ];
 
+/** Every public module of the lint. Beside these, the lint is `internal/lint/` and `internal/rules/`. */
+const PUBLIC_LINT = [...LINT_MODULES, "LintRules.ts", "MarkdownlintConfigFile.ts"];
+
+/** A file of the lint, by its path under `src/`. */
+const isLint = (file: string): boolean => /^internal\/(?:lint|rules)\//.test(file) || PUBLIC_LINT.includes(file);
+
 describe("the lint modules stay pure", () => {
 	const root = walk(LINT_MODULES);
 
@@ -205,37 +211,49 @@ describe("the lint modules stay pure", () => {
 /** Every module of `src/` outside the lint, `index.ts` aside: it lists both sides. */
 const PARSER_SIDE = readdirSync(srcDir, { recursive: true, encoding: "utf8" })
 	.filter((file) => file.endsWith(".ts") && file !== "index.ts")
-	.filter((file) => !/^internal\/(?:lint|rules)\//.test(file))
-	.filter((file) => ![...LINT_MODULES, "LintRules.ts", "MarkdownlintConfigFile.ts"].includes(file));
+	.filter((file) => !isLint(file));
 
-/** The files of `internal/lint/` and `internal/rules/` that `text`, a module at `file`, imports, type-only or not. */
-const lintInternalsOf = (file: string, text: string): ReadonlyArray<string> =>
+/** The lint files that `text`, a module at `file`, imports, type-only or not, and the index, which lists them. */
+const lintEdgesOf = (file: string, text: string): ReadonlyArray<string> =>
 	specifiersOf(text)
+		.filter((specifier) => specifier.startsWith(".") || /^@effected\/markdown(?:\/|$)/.test(specifier))
 		.map((specifier) =>
 			specifier.startsWith(".")
 				? relative(srcDir, resolve(srcDir, dirname(file), specifier))
-				: specifier.replace("@effected/markdown/", ""),
+				: specifier.replace(/^@effected\/markdown\/?/, "") || "index",
 		)
-		.filter((target) => /^internal\/(?:lint|rules)\//.test(target));
+		.map((target) => `${target.replace(/\.js$/, "")}.ts`)
+		.filter((target) => isLint(target) || target === "index.ts");
 
 describe("the parser's side", () => {
-	it("imports nothing of internal/lint or internal/rules", () => {
+	it("imports no lint module, public or internal", () => {
 		assert.includeMembers(PARSER_SIDE, ["Markdown.ts", "MarkdownStringify.ts", "internal/blockParser.ts"]);
 		for (const file of PARSER_SIDE) {
-			assert.deepStrictEqual(lintInternalsOf(file, readFileSync(join(srcDir, file), "utf8")), [], file);
+			assert.deepStrictEqual(lintEdgesOf(file, readFileSync(join(srcDir, file), "utf8")), [], file);
 		}
 	});
 
-	it("control: an edge into either folder is found from any depth, and one within another folder is not", () => {
-		const edge = (specifier: string) => `import type { X } from "${specifier}";`;
-		assert.deepStrictEqual(lintInternalsOf("Markdown.ts", edge("./internal/lint/host.js")), ["internal/lint/host.js"]);
-		assert.deepStrictEqual(lintInternalsOf("internal/blocks/code.ts", edge("../rules/MD001.js")), [
-			"internal/rules/MD001.js",
-		]);
-		assert.deepStrictEqual(lintInternalsOf("Markdown.ts", edge("@effected/markdown/internal/lint/host")), [
-			"internal/lint/host",
-		]);
-		assert.deepStrictEqual(lintInternalsOf("Markdown.ts", edge("./internal/lines.js")), []);
+	it("knows every public lint module by a file that exists", () => {
+		assert.includeMembers(readdirSync(srcDir), PUBLIC_LINT);
+	});
+
+	it("control: an edge into the lint is found from any depth and by either spelling, and no other edge is", () => {
+		const cases: ReadonlyArray<readonly [file: string, specifier: string, found: ReadonlyArray<string>]> = [
+			["Markdown.ts", "./internal/lint/host.js", ["internal/lint/host.ts"]],
+			["internal/blocks/code.ts", "../rules/MD001.js", ["internal/rules/MD001.ts"]],
+			["Markdown.ts", "@effected/markdown/internal/lint/host", ["internal/lint/host.ts"]],
+			["Markdown.ts", "./LintRules.js", ["LintRules.ts"]],
+			["internal/blocks/code.ts", "../../MarkdownLint.js", ["MarkdownLint.ts"]],
+			["MarkdownDocument.ts", "@effected/markdown/LintRules", ["LintRules.ts"]],
+			["Markdown.ts", "./index.js", ["index.ts"]],
+			["Markdown.ts", "@effected/markdown", ["index.ts"]],
+			["Markdown.ts", "./internal/lines.js", []],
+			["Markdown.ts", "./MarkdownNode.js", []],
+			["Markdown.ts", "@effected/source/LineIndex", []],
+		];
+		for (const [file, specifier, found] of cases) {
+			assert.deepStrictEqual(lintEdgesOf(file, `import type { X } from "${specifier}";`), found, specifier);
+		}
 	});
 });
 

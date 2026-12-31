@@ -43,7 +43,7 @@ export * as LintContext from "./LintContext.js";
 export * as LintDiagnostic from "./LintDiagnostic.js";
 /** A lint rule: markdownlint's metadata and one synchronous check. */
 export * as LintRule from "./LintRule.js";
-/** markdownlint's built-in rules, one export per rule, and all of them in one array. */
+/** markdownlint's built-in rules, one export per rule. Import the subpath: esbuild keeps every rule when one is named here. */
 export * as LintRules from "./LintRules.js";
 /** Markdown source to a tree and a tree to markdown source: parsing, stringifying and the string codecs. */
 export * as Markdown from "./Markdown.js";
