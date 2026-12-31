@@ -49,10 +49,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-31T00:18:25Z
+  at: 2026-12-31T00:44:06Z
 x-okfit-integrity:
   generated:
-    body: 3bb1f8661570e761
+    body: c90202afb4a0edc2
   verified:
     by: human:spencer
     at: 2026-12-30T16:14:18Z
@@ -364,11 +364,12 @@ Inside a namespace:[^owner-prefix-ruling]
 - An error class keeps it: `Store.StoreError` stays, as Effect's
   `SemVer.SemVerError` (`SemVer.ts:73`) has one. Its tag equals its class name,
   and a tag must be clear outside the namespace.
-- A union alias of errors drops it. It keeps it where the bare name would be
-  `Error` and shadow the global, and where the errors share a protocol prefix
-  the union keeps that prefix: `S3Client.S3Error`,
-  `JournalFile.JournalFileError`. Decided by the owner on
-  2026-12-30.[^owner-leaf-ruling]
+- A union alias of errors drops the module prefix. It keeps a prefix where the
+  bare name would be `Error` and shadow the global: where the errors share a
+  protocol prefix, the union takes that one, as `S3Client.S3Error` does.
+  Decided by the owner on 2026-12-30.[^owner-leaf-ruling]
+  `JournalFile.JournalFileError` keeps its prefix by the same reasoning, applied
+  in the conversion and awaiting the owner's confirmation.
 - A type keeps the prefix when the short name is already taken in its module.
 - The node classes of a syntax tree keep it as a family: `YamlNode.YamlMap`,
   `YamlNode.YamlScalar`, `TomlNode.TomlArray`. Four of the 18 short names,

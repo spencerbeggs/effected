@@ -63,7 +63,7 @@ describe("License metadata", () => {
 		}),
 	);
 
-	it("answers from the catalog for an `of`-built instance, which never consults it", () => {
+	it("answers from the catalog for a `make`-built instance, which never consults it", () => {
 		const mit = License.make("MIT");
 		assert.deepStrictEqual(mit.referenceUrl, Option.some("https://spdx.org/licenses/MIT.html"));
 		assert.deepStrictEqual(mit.name, Option.some("MIT License"));

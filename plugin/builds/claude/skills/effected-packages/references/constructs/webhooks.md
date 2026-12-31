@@ -28,7 +28,7 @@
 | `Stripe` | Namespace | Stripe's `stripe-signature` scheme. | stripe webhook verification preset |
 | `Stripe.Verified` | Interface | What a verified Stripe delivery carries besides its body. | |
 | `Stripe.verify` | Function | Verify a delivery. | verify a stripe-signature header, timestamped v1 hmac, replay tolerance |
-| `WebhookRequest` | Namespace | The delivery every verifier takes. | |
+| `WebhookRequest` | Namespace | One inbound webhook delivery as plain data, and the freshness option the timestamped presets share. | |
 | `WebhookRequest.FreshnessOptions` | Interface | The tolerance option shared by the timestamped presets. | |
 | `WebhookRequest.WebhookRequest` | Interface | One inbound delivery, as every preset's `verify` takes it. | |
 | `WebhookVerificationError` | Namespace | The one error a webhook verifier fails with, its closed `reason` and `preset` sets, and `make`. | the webhook verification failure and its reason and preset sets |

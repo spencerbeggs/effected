@@ -1,3 +1,9 @@
+/**
+ * SPDX license expressions as a tagged syntax tree, with parsing, canonical serialization and a string codec.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

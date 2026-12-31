@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: package-json delegates SPDX license validity to @effected/spdx
-description: License.ts validates the license field's SPDX expression grammar by calling @effected/spdx's isValidExpression rather than owning that grammar itself, keeping only the two npm-specific special cases (UNLICENSED, SEE LICENSE IN); the delegation dropped the kit's last foreign spdx-expression-parse runtime dependency.
+description: License.ts validates the license field's SPDX expression grammar by calling @effected/spdx's SpdxExpression.isValid rather than owning that grammar itself, keeping only the two npm-specific special cases (UNLICENSED, SEE LICENSE IN); the delegation dropped the kit's last foreign spdx-expression-parse runtime dependency.
 status: stable
 tags:
   - architecture
@@ -13,10 +13,10 @@ sources:
     resource: ../../packages/package-json/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-31T00:44:06Z
 x-okfit-integrity:
   generated:
-    body: 007cda72f962dbf8
+    body: b5e95eed3f37ee76
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -43,7 +43,7 @@ made this package integrated tier.
 ## Decision
 
 `@effected/package-json`'s `License.ts` delegates real SPDX expression
-validity to `@effected/spdx`'s `isValidExpression`, and keeps only the
+validity to `@effected/spdx`'s `SpdxExpression.isValid`, and keeps only the
 npm-specific `UNLICENSED` and `SEE LICENSE IN <file>` cases as its own
 logic layered on top:[^package-json-license]
 
@@ -51,7 +51,7 @@ logic layered on top:[^package-json-license]
 isValidSpdx(value) =
   value === "UNLICENSED"
   || value starts with "SEE LICENSE IN " and has content after it
-  || SpdxExpressionOps.isValidExpression(value)
+  || SpdxExpression.isValid(value)
 ```
 
 This delegation is what dropped the former `spdx-expression-parse`
@@ -91,7 +91,7 @@ of the two npm carve-outs, and any consumer needing an actual expression
 that accessor rather than assuming every valid `SpdxLicense` parses.
 
 [^package-json-license]: `packages/package-json/src/License.ts:5-6,29-34`
-    — `isValidSpdx` calling `@effected/spdx`'s `isValidExpression` for
+    — `isValidSpdx` calling `@effected/spdx`'s `SpdxExpression.isValid` for
     the real grammar, with the two npm special cases handled inline.
 [^package-json-claude]: `packages/package-json/CLAUDE.md` — "Core SPDX
     license validity is delegated to `@effected/spdx`… That delegation

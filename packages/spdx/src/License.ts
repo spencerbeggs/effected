@@ -1,3 +1,10 @@
+/**
+ * A validated SPDX license identifier or `LicenseRef-` reference, its catalog metadata, and the error every SPDX
+ * parser in this package fails with.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

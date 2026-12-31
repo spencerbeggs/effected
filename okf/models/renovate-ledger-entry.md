@@ -23,10 +23,10 @@ sources:
     resource: applicable.mjs fixture probe of floor membership on 2026-11-05
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-27T00:19:09Z
+  at: 2026-12-31T00:44:06Z
 x-okfit-integrity:
   generated:
-    body: e4d0a1f6607d798e
+    body: 9baa0ac05f364da7
 ---
 
 # An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
@@ -86,7 +86,7 @@ with it.[^floor-probe]
 | `exclude` | no, and only with `detect` | A list of path patterns (git pathspecs, each joined to `:(exclude)`, no magic of its own) whose hits are dropped: where the patterns are known to match code that is not the old shape, such as `**/__test__/**` or `*.md`. A leading `**/` also excludes the repository root's copy, since a plain pathspec's `**/` needs a directory before it. |
 | `closes` | no | A list of the tracking issues the change closed. |
 | `changesets` | no | A list of `.changeset/` file names, without `.md`, that the entry records. |
-| `renames` | no | A map of old package name to new, for a config dependency that was republished under a new name. |
+| `renames` | no | A map of old package name to new, for a config dependency that was republished under a new name, or a library merged into another package. |
 
 The body must be non-empty. It speaks to the downstream agent in the
 imperative and names shapes rather than signatures, and it tells the

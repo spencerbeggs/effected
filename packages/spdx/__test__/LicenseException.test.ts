@@ -37,7 +37,7 @@ describe("LicenseException", () => {
 		assert.isTrue(Result.isSuccess(LicenseException.parseResult("Classpath-exception-2.0")));
 		assert.isTrue(Result.isFailure(LicenseException.parseResult("Not-An-Exception")));
 	});
-	it("of constructs from typed parts", () => {
+	it("make constructs from typed parts", () => {
 		const e = LicenseException.make("Classpath-exception-2.0");
 		assert.strictEqual(e.id, "Classpath-exception-2.0");
 		assert.isFalse(e.deprecated);

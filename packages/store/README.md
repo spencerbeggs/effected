@@ -143,7 +143,7 @@ The SQL core lives in `effect` itself, under `effect/sql` — there is no `@effe
 
 ### Driver options
 
-`NodeStore.layer` takes the rest of the driver's configuration through `client`, so tuning the SQLite client no longer means dropping to the abstract `layer` with a hand-wired driver:
+`NodeStore.layer` takes the rest of the driver's configuration through `client`, so tuning the SQLite client needs neither the abstract `layer` nor a hand-wired driver:
 
 ```ts
 const StoreLive = NodeStore.layer({

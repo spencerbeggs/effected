@@ -1,3 +1,9 @@
+/**
+ * One inbound webhook delivery as plain data, and the freshness option the timestamped presets share.
+ *
+ * @packageDocumentation
+ */
+
 import type * as DateTime from "effect/DateTime";
 import type * as Duration from "effect/Duration";
 import type * as Option from "effect/Option";

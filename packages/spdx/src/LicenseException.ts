@@ -1,3 +1,9 @@
+/**
+ * A validated SPDX license-exception identifier: the class, its constructors and its parsers.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";

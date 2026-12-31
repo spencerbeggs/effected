@@ -68,7 +68,7 @@ describe("License", () => {
 		const bad = License.parseResult("NOT-A-LICENSE");
 		assert.isTrue(Result.isFailure(bad));
 	});
-	it("of constructs from typed parts", () => {
+	it("make constructs from typed parts", () => {
 		const mit = License.make("MIT");
 		assert.strictEqual(mit.id, "MIT");
 		assert.isFalse(mit.deprecated);

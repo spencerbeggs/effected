@@ -40,6 +40,20 @@ describe("SectionDialect", () => {
 		});
 	});
 
+	describe("a phrase that holds two spaces", () => {
+		// The scanner turns each run of spaces in the escaped phrase into a whitespace gap, so it depends on the
+		// escape leaving a space as a space.
+		const dialect = SectionDialect.SectionDialect.make({ phrase: "MY  NOTES", styles: CommentStyle.presets });
+
+		it("reads a marker whatever whitespace separates the words", () => {
+			for (const gap of [" ", "  ", "   ", "\t"]) {
+				const content = `# --- BEGIN example-tool MY${gap}NOTES ---`;
+				const section = Section.Section.make({ key: "example-tool", commentStyle: CommentStyle.hash, content });
+				assert.strictEqual(expectFailure(dialect.renderResult(section)).reason, "markerInContent");
+			}
+		});
+	});
+
 	describe("markers", () => {
 		it("renders a line style in the v3-compatible shape", () => {
 			assert.strictEqual(

@@ -14,6 +14,9 @@
 * Updated One name per concept across the kit
 * Updated @effected/jsonl
 * Updated @effected/templates
+* Updated An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
+* Updated Raw S3 objects get their own boundary package, with a ListObjectsV2 reader that fails a wrong root
+* Updated package-json delegates SPDX license validity to @effected/spdx
 
 ## 2026-12-30
 
