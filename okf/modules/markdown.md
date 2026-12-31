@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T22:38:03Z
+  at: 2026-12-31T04:07:11Z
 x-okfit-integrity:
   generated:
-    body: 553b727741009e2e
+    body: 2f5c3ebdec0cb8eb
 ---
 
 # `@effected/markdown`
@@ -234,7 +234,7 @@ the binding cross-package parity contract, per the [format-package
 convention](../conventions/format-package-convention.md). Surgical edits are
 computed as offset-splices over the original source; the canonical
 stringifier serves synthesized trees. Apply-all adopts `toml`'s
-overlap-rejection posture, and range filtering adopts `toml`'s
+posture of rejecting overlapping edits and edits outside the text, and range filtering adopts `toml`'s
 owning-node-intersection posture — the range-filter posture is the one place
 the four format packages still document three different filters, and
 `markdown` follows `toml`'s.

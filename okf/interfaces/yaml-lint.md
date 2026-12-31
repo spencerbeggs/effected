@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/YamlLint.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T11:41:29Z
+  at: 2026-12-31T04:07:11Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:11.119Z
@@ -24,7 +24,7 @@ verified:
     at: 2026-12-30T16:14:36Z
 x-okfit-integrity:
   generated:
-    body: 97c7cf60f488cdaf
+    body: aa100cce01f3c500
   verified:
     by: human:spencer
     at: 2026-12-30T16:14:36Z
@@ -340,8 +340,13 @@ went in and each `withheld` entry is the finding with a reason:
 | Reason | Meaning |
 | --- | --- |
 | `"overlap"` | it overlaps, or starts at the same offset as, an earlier fix |
-| `"value-change"` | applying it on top of the fixes kept changes the composition |
+| `"value-change"` | applying it on top of the fixes kept changes the composition, or it reaches outside the text |
 | `"unverified"` | the trial budget ran out before it was tried |
+
+**A fix that reaches outside the text is never tried.** A custom rule computes
+its own offsets; one whose `offset` or `length` is not an integer of zero or
+more, or whose end is past the text, is listed as `"value-change"` before the
+overlap comparison, so it takes no span from a later fix.
 
 **A custom rule's fix is held to the same rule.** A rule whose fix rewrites
 a scalar's value (`TODO` to `DONE`) reports its finding and has its fix

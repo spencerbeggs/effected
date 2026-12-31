@@ -8,10 +8,10 @@ resource: ../../packages/yaml
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T14:09:15Z
+  at: 2026-12-31T04:07:11Z
 x-okfit-integrity:
   generated:
-    body: a2c40e47814b6231
+    body: ad6f711cc674a610
 ---
 
 # @effected/yaml
@@ -332,8 +332,8 @@ multi-document parse builds an independent anchor map per document. And
 transformation to produce the class's *encoded* struct rather than instances.
 
 `YamlEdit.applyAll` leaves every byte outside of the edits as it is, comments
-and whitespace included, the library's real differentiator, and rejects overlapping edits as a defect. It is a programmer-error guard on
-hand-constructed arrays; `YamlFormat` never emits overlapping edits. All
+and whitespace included, the library's real differentiator, and rejects overlapping edits, and edits outside the text, as a defect. It is a programmer-error guard on
+hand-constructed arrays; `YamlFormat` emits neither. A lint rule's fix outside the text never reaches it (see [the lint](../interfaces/yaml-lint.md)). All
 four format siblings across the kit share this posture.
 
 ## Schema transformation strategy

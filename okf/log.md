@@ -29,6 +29,13 @@
 * Updated @effected/s3
 * Updated @effected/crypto
 * Updated The OpenID Connect modules live in @effected/jwt
+* Updated @effected/markdown
+* Updated @effected/markdown-lint
+* Updated @effected/source
+* Updated @effected/yaml
+* Updated @effected/yaml lint system
+* Updated jsonc
+* Updated toml
 
 ## 2026-12-30
 
