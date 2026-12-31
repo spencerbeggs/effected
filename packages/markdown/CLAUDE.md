@@ -72,14 +72,18 @@ registry composition and a future one lands as construct modules only.
 
 ## Lint
 
-A `LintRule` (markdownlint metadata plus a synchronous `check` over a
-`LintContext`) is defined once and run by two hosts: `MarkdownLint`, a pure
+Each lint module is a namespace, so a module's own class is written twice. A
+`LintRule.LintRule` (markdownlint metadata plus a synchronous `check` over a
+`LintContext.LintContext`) is defined once and run by two hosts: `MarkdownLint`, a pure
 programmatic linter, and `MarkdownlintAdapter`, which turns it into a
 markdownlint custom rule. `LintConfig` and `InlineDirectives` resolve
 markdownlint's configuration and inline comments, `LintRules` lists all 53 ported
 built-in rules, and `MarkdownlintConfigFile` reads config files through core
 `FileSystem` and `Path`, required in `R`. Shared parts live in
-`src/internal/lint/`, one file per rule in `src/internal/rules/`.
+`src/internal/lint/`, one file per rule in `src/internal/rules/`. The rule and
+finding classes are declared in `src/internal/lint/rule.ts` and `diagnostic.ts`,
+because the rule files and the host construct them; `LintRule` and
+`LintDiagnostic` re-export them.
 
 - `okf/modules/markdown.md`, its lint sections — Load when: changing the lint
   surface, the mapping, the adapter's numbering, a rule port, the config
@@ -102,7 +106,7 @@ Rules that are load-bearing:
   the hosts can disagree.
 - **Diagnostic line numbers count the whole source.** Only
   `MarkdownlintAdapter`'s `forward` converts to markdownlint's numbering.
-- **`LintRule.make` validates to markdownlint's custom-rule validation.** A
+- **`LintRule.LintRule.make` validates to markdownlint's custom-rule validation.** A
   metadata rule markdownlint would refuse must throw at `make`.
 - **Both hosts report a parse refusal as one finding per rule.** Neither throws
   on input.
