@@ -275,7 +275,7 @@ console.log(MarkdownEdit.applyAll(source, [Result.getOrThrow(edit)]));
 
 Like `sections`, the outline follows root-level headings only. `sections` carries source ranges and counts (`counts.links`), for reporting. `shape` carries neither, so two shapes are equal unless the structure changed. A rule about a count must read `sections`.
 
-`insertSectionResult` never takes over a section that is already there: a heading shallower than its target moves past the sections that would become its children. When there is no place, it fails with an `OutlineInsertionError` whose `reason` is `section-not-found`, `takes-over-section` or `unclosed-html-block`. Call it on the outline of the current text: an outline kept because its shape compared equal points into the old text.
+`insertSectionResult` never takes over a section that is already there: a heading shallower than its target moves past the sections that would become its children. When there is no place, it fails with an `OutlineInsertionError` whose `reason` is `section-not-found`, `takes-over-section`, `unclosed-html-block` or `continues-definition`. Call it on the outline of the current text: an outline kept because its shape compared equal points into the old text.
 
 ### Prose
 

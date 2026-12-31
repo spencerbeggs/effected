@@ -7,7 +7,7 @@
 
 // A document's structure as a value: the heading tree, what each section
 // holds, and where a missing section would go. A reading of the parsed tree —
-// it adds no parsing and no section rule of its own: boundaries come from
+// it adds no section rule of its own: boundaries come from
 // `rootHeadingBounds`, slugs from `MarkdownDocument.MarkdownDocument.headingSlugs`.
 
 import * as Option from "effect/Option";
@@ -17,6 +17,7 @@ import { isHtmlBlockUnclosed } from "./internal/blocks/htmlBlock.js";
 import { phrasingText, walkTree } from "./internal/navigation.js";
 import type { Code, HeadingDepth, Root } from "./internal/node.js";
 import { Heading, Text } from "./internal/node.js";
+import { parsePassResult } from "./internal/parsePass.js";
 import { rootHeadingBounds } from "./internal/sectionBounds.js";
 import type * as MarkdownDocument from "./MarkdownDocument.js";
 import * as MarkdownEdit from "./MarkdownEdit.js";
@@ -168,10 +169,18 @@ export interface Insertion {
  *   parent of sections that already have one.
  * - `"unclosed-html-block"`: the section goes last and the document ends inside
  *   an HTML block that never closes, such as an unfinished comment.
+ * - `"continues-definition"`: the section goes before a setext heading that sits
+ *   directly under a link definition, and whose first line, such as `2. Setup`,
+ *   would open a list or raw HTML after a blank line.
  *
  * @public
  */
-export const InsertionReason = Schema.Literals(["section-not-found", "takes-over-section", "unclosed-html-block"]);
+export const InsertionReason = Schema.Literals([
+	"section-not-found",
+	"takes-over-section",
+	"unclosed-html-block",
+	"continues-definition",
+]);
 /** @public */
 export type InsertionReason = typeof InsertionReason.Type;
 
@@ -192,6 +201,8 @@ export class OutlineInsertionError extends Schema.TaggedError<OutlineInsertionEr
 			"section-not-found": `no section has the slug "${this.slug}"`,
 			"takes-over-section": `before "${this.slug}" it would become the parent of sections that already have one`,
 			"unclosed-html-block": "the document ends inside an unclosed HTML block",
+			"continues-definition":
+				"the heading it goes before is one only as a continuation of a link definition's paragraph",
 		}[this.reason];
 		return `Cannot insert the section "${this.heading}": ${why}`;
 	}
@@ -201,8 +212,8 @@ export class OutlineInsertionError extends Schema.TaggedError<OutlineInsertionEr
 interface FlatSection {
 	readonly depth: HeadingDepth;
 	readonly slug: string;
-	/** The heading's start offset. */
-	readonly start: number;
+	/** The heading's index in `root.children`. */
+	readonly index: number;
 }
 
 type RootBlock = Root["children"][number];
@@ -287,6 +298,38 @@ const lineStartOf = (source: string, offset: number, floor: number): number => {
 	let at = offset;
 	while (at > floor && source[at - 1] !== "\n" && source[at - 1] !== "\r") at -= 1;
 	return at;
+};
+
+/** Whether `source` is one heading and nothing else when it opens a document, in the dialect with the most blocks. */
+const isHeadingAlone = (source: string): boolean => {
+	const parsed = parsePassResult(source);
+	if (Result.isFailure(parsed)) return false;
+	const { children } = parsed.success.root;
+	return children.length === 1 && children[0]?.type === "heading";
+};
+
+/**
+ * The offset in front of the root-level heading `blocks[index]` where a section can go, or `undefined` for none.
+ *
+ * The section ends in a blank line, so what follows it has to start the same block after one. A heading's line does,
+ * except in a setext heading directly under a link definition: there it continues the definition's paragraph and can only
+ * be text, while after a blank line the same line can open indented code, a list or HTML. Behind its indentation the
+ * line can no longer be code, and the indentation left in front is a blank line. Nothing inserted turns the other two
+ * back into text.
+ */
+const insertionPointOf = (
+	source: string,
+	blocks: Root["children"],
+	index: number,
+	floor: number,
+): number | undefined => {
+	const heading = blocks[index];
+	if (heading === undefined) return source.length;
+	const { start, end } = heading.position;
+	const line = lineStartOf(source, start.offset, floor);
+	if (blocks[index - 1]?.type !== "definition" || isHeadingAlone(source.slice(line, end.offset))) return line;
+	const text = line + (/^[ \t]*/.exec(source.slice(line, end.offset))?.[0].length ?? 0);
+	return isHeadingAlone(source.slice(text, end.offset)) ? text : undefined;
 };
 
 /** The line endings needed after `before` so that the next line follows a blank one, or opens the text. */
@@ -397,6 +440,12 @@ export class MarkdownOutline {
 	 *   `# A`, `### C`, it fails `"takes-over-section"`.
 	 * - `"end"` puts it at the end of the document.
 	 *
+	 * A setext heading directly under a link definition can have a first line that
+	 * is text only there. One indented like code loses its indentation to the
+	 * blank line above it, and stays the same heading. For one that would open a
+	 * list or raw HTML there is no place before it, and the insertion fails
+	 * `"continues-definition"`.
+	 *
 	 * The edit uses the document's line endings and surrounds the section with
 	 * blank lines. A document with no final line ending still has none after it.
 	 * When the document ends inside an unclosed code fence and the section goes
@@ -449,8 +498,9 @@ export class MarkdownOutline {
 		const section = headingLine.trimEnd() + (body === "" ? "" : lineEnding + lineEnding + body);
 
 		if (boundary < this.#flat.length) {
-			const start = this.#flat[boundary]?.start ?? source.length;
-			const offset = lineStartOf(source, start, floor);
+			const index = this.#flat[boundary]?.index ?? root.children.length;
+			const offset = insertionPointOf(source, root.children, index, floor);
+			if (offset === undefined) return fail("continues-definition");
 			const padding = paddingAfter(source.slice(floor, offset), lineEnding);
 			return Result.succeed(
 				MarkdownEdit.MarkdownEdit.make({ offset, length: 0, content: padding + section + lineEnding + lineEnding }),
@@ -540,7 +590,7 @@ export function fromDocument(document: MarkdownDocument.MarkdownDocument): Markd
 			children,
 		});
 		open.push({ depth: heading.depth, children });
-		flat.push({ depth: heading.depth, slug, start });
+		flat.push({ depth: heading.depth, slug, index });
 	}
 
 	const first = bounds[0]?.index ?? blocks.length;

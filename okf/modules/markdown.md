@@ -51,10 +51,10 @@ sources:
     resource: ../../packages/markdown/__test__/visitor-traverse.test.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T05:12:44Z
+  at: 2026-12-31T05:39:39Z
 x-okfit-integrity:
   generated:
-    body: 0547c6967d4aacd6
+    body: d1b06e4bec41519c
 ---
 
 # `@effected/markdown`
@@ -512,6 +512,11 @@ existing section and stays under the target's parent, or an
 that parent is refused: a fix that misfiles a section is worse than none. Appending needs one repair: an unclosed
 fence at the end of the document would swallow the new heading, so the edit
 closes it, while an unclosed HTML block of types 1 to 5 has no place after it.
+What follows the insertion must also start the same block after a blank line.
+A setext heading directly under a link definition need not: its first line
+continues the definition's paragraph, so it can look like indented code, a list
+or raw HTML. The edit goes behind an indentation, and is refused with
+`continues-definition` for the other two.
 `outline.property.test.ts` inserts at every place of every corpus example and
 of random joins of them, and asserts that every other block is unchanged.
 

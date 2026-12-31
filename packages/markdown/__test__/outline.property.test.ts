@@ -104,6 +104,18 @@ describe("MarkdownOutline.insertSectionResult — property", () => {
 		assert.isBelow(none, 10);
 	});
 
+	it("holds at every place of every corpus example that continues a definition's paragraph", {
+		timeout: 60_000,
+	}, () => {
+		let continued = 0;
+		for (const example of corpus) {
+			const source = `[zz]: /u\n${example.replace(/\n+$/, "")}\n===\n`;
+			checkEverywhere(source);
+			if (parse(source).root.children[1]?.type === "heading") continued += 1;
+		}
+		assert.isAbove(continued, 100);
+	});
+
 	const Index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: corpus.length - 1 }));
 	const joins = Arbitrary.schema(
 		Schema.Tuple([

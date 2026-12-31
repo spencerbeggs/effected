@@ -330,6 +330,70 @@ describe("MarkdownOutline.insertSectionResult", () => {
 		assert.isTrue(Result.isSuccess(outline.insertSectionResult({ heading: "N", depth: 1, at: { before: "a" } })));
 	});
 
+	describe("before a setext heading that continues a definition's paragraph", () => {
+		// Under a definition the heading's first line can only be text, whatever it looks like. After the blank line that
+		// ends the new section it could open a block of its own.
+		const headingsOf = (source: string): ReadonlyArray<string> => parse(source).headings.map(({ text }) => text);
+
+		it.each([
+			["a tab", "[foo]: /u\n", "\t", "B\n===\n"],
+			["four spaces", "[foo]: /u\n", "    ", "B\n===\n"],
+			["two definitions", "[foo]: /u\n[bar]: /v\n", "\t", "B\n===\n"],
+			["a definition over three lines", "[foo]:\n/u\n'title'\n", "\t", "B\n===\n"],
+			["a title over two lines", "[foo]: /u 'one\ntwo'\n", "\t", "B\n===\n"],
+			["a heading over two lines", "[foo]: /u\n", "\t", "B\n\tC\n===\n"],
+		])("goes behind the indentation: %s", (_name, definitions, indent, heading) => {
+			const source = `# A\n\n${definitions}${indent}${heading}`;
+			const old = headingsOf(source);
+			assert.lengthOf(old, 2, "the control: the block is a heading to begin with");
+			const edited = insert(source, { heading: "New", depth: 1, at: { after: "a" } });
+			assert.deepStrictEqual(headingsOf(edited), [old[0], "New", old[1]]);
+			assert.strictEqual(edited, `# A\n\n${definitions}${indent}\n# New\n\n${heading}`);
+		});
+
+		it("the document the property test found", () => {
+			const source = '[foo]\r\r[foo]: /bar\\* "ti\\*tle"\r\tfoo\tbaz\t\tbim\r===';
+			const [old] = headingsOf(source);
+			const edited = insert(source, { heading: "New", depth: 1, at: { before: "foobazbim" } });
+			assert.deepStrictEqual(headingsOf(edited), ["New", old]);
+			assert.strictEqual(edited, '[foo]\r\r[foo]: /bar\\* "ti\\*tle"\r\t\r# New\r\rfoo\tbaz\t\tbim\r===');
+		});
+
+		it.each([
+			["an open tag alone on its line", "<a>\nB\n===\n"],
+			["a closing tag alone on its line", "</a>\nB\n===\n"],
+			["a list marker that does not start at 1", "2. B\n===\n"],
+			["an indented list marker", "\t2. B\n===\n"],
+			["an empty bullet", "*\n===\n"],
+			["an empty numbered item", "1.\n===\n"],
+			["list markers nested past the parser's cap", `${"2. ".repeat(300)}B\n===\n`],
+		])("has no place: %s", (_name, heading) => {
+			const source = `# A\n\n[foo]: /u\n${heading}`;
+			assert.lengthOf(headingsOf(source), 2, "the control: the block is a heading to begin with");
+			const outline = outlineOf(source);
+			const error = Result.getOrThrow(
+				Result.flip(outline.insertSectionResult({ heading: "New", depth: 1, at: { after: "a" } })),
+			);
+			assert.strictEqual(error.reason, "continues-definition");
+			assert.strictEqual(
+				error.message,
+				'Cannot insert the section "New": the heading it goes before is one only as a continuation of a link definition\'s paragraph',
+			);
+			assert.isTrue(Result.isSuccess(outline.insertSectionResult({ heading: "New", depth: 1, at: "end" })));
+		});
+
+		it("goes between the two when the heading's line reads the same on its own", () => {
+			assert.strictEqual(
+				insert("[foo]: /u\nB\n===\n", { heading: "New", depth: 1, at: { before: "b" } }),
+				"[foo]: /u\n\n# New\n\nB\n===\n",
+			);
+			assert.strictEqual(
+				insert("[foo]: /u\n# B\n", { heading: "New", depth: 1, at: { before: "b" } }),
+				"[foo]: /u\n\n# New\n\n# B\n",
+			);
+		});
+	});
+
 	it("inserts the body as written and the heading as plain text", () => {
 		assert.strictEqual(
 			insert("# A\n", { heading: "N", depth: 2, at: "end", body: "\n\n1. one\n2. two\n\n" }),
