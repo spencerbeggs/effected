@@ -1,7 +1,7 @@
 // `package_build` in process, with the bundler's side effects replaced and `issues.json` landing in the memfs volume the
 // engine reads it back from.
 import { assert, describe, it } from "@effect/vitest";
-import { JournalWatcher } from "@effected/jsonl";
+import * as JournalWatcher from "@effected/jsonl/JournalWatcher";
 import { McpHarness } from "@effected/mcp-kit/testing";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Deferred, Effect, Fiber, Layer, Stream } from "effect";
@@ -12,7 +12,7 @@ import { packageBuild } from "../../src/tools/package.js";
 const ROOT = "/repo";
 const CWD = `${ROOT}/packages/a`;
 
-const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
+const idleWatcher = Layer.succeed(JournalWatcher.JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 
 const workspace: MemoryFileSystem.Seed = {
 	[`${ROOT}/package.json`]: JSON.stringify({ name: "root" }),

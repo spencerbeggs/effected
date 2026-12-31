@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
-import type { JwtErrorReason } from "../JwtError.js";
-import { JwtError } from "../JwtError.js";
+import type { Reason } from "./jwtError.js";
+import { JwtError } from "./jwtError.js";
 
 /**
  * Metric instruments this package emits, and the tag keys and values each takes.
@@ -66,10 +66,10 @@ export type VerifyOutcome =
 	| "other";
 
 /**
- * The outcome each {@link JwtErrorReason} counts under. A `Record` over the reason union, so a new reason is a type
+ * The outcome each {@link Reason} counts under. A `Record` over the reason union, so a new reason is a type
  * error here until it is placed. Never an issuer, audience, key id or any other token-supplied value.
  */
-const OUTCOMES: Readonly<Record<JwtErrorReason, VerifyOutcome>> = {
+const OUTCOMES: Readonly<Record<Reason, VerifyOutcome>> = {
 	malformed: "malformed",
 	unsupportedAlgorithm: "unsupported_algorithm",
 	algorithmMismatch: "unsupported_algorithm",

@@ -1,3 +1,21 @@
+/**
+ * A shared secret sent verbatim in a caller-named header, such as Cloudflare's `cf-webhook-auth`, plus the
+ * attestation pair that lets an archived delivery be re-verified without archiving the secret.
+ *
+ * @remarks
+ * Compared with `ConstantTime.secretsEqual`, which blinds both sides with an HMAC under a fresh `Mac` key first,
+ * so neither the secret's length nor a matching prefix leaks. The header value is compared exactly as received:
+ * unlike the signature presets, it is never trimmed, because trimming would loosen a secret comparison. "As
+ * received" means as the header lookup returns it: a lookup over a fetch `Request` sees values the `Headers` class
+ * has already trimmed of leading and trailing whitespace, so padding never reaches the comparison there.
+ *
+ * A shared-secret vendor's "signature" is the route secret itself, so an archive must never keep it, and an archived
+ * delivery without it cannot be re-verified. {@link SharedSecret.attest} mints a proof to archive in its place, and
+ * {@link SharedSecret.verifyAttested} checks it on replay.
+ *
+ * @packageDocumentation
+ */
+
 import * as ConstantTime from "@effected/crypto/ConstantTime";
 import * as Hmac from "@effected/crypto/Hmac";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -12,8 +30,24 @@ import type { WebhookVerificationError } from "./WebhookVerificationError.js";
 
 const PRESET = "SharedSecret";
 
-/** The versioned domain tag every attestation prefix starts with. Bump the version to change the format. */
-const ATTESTATION_TAG = "effected-attestation.v1";
+/**
+ * The versioned domain tag every attestation's signed bytes start with: `effected-attestation.v1`.
+ *
+ * @remarks
+ * An attestation is the lower-case hex HMAC-SHA256, under the route secret's UTF-8 bytes, of this prefix followed
+ * by the raw body:
+ *
+ * `effected-attestation.v1.<count>.<part>.<part>.`
+ *
+ * where `<count>` is the number of context parts in decimal and each part is followed by `.`. For the context
+ * `["coolify", "production"]` the prefix is `effected-attestation.v1.2.coolify.production.`, and for an empty
+ * context it is `effected-attestation.v1.0.`. The tag keeps an attestation from doubling as any vendor's HMAC of
+ * the body under a reused secret; the context binds it to its route; the count makes the prefix self-delimiting,
+ * so a part cannot move across the boundary into the body.
+ *
+ * @public
+ */
+export const ATTESTATION_TAG: "effected-attestation.v1" = "effected-attestation.v1";
 
 /** The separator between the tag, the part count and each context part. No part may contain it. */
 const SEPARATOR = ".";
@@ -23,7 +57,7 @@ const SEPARATOR = ".";
  *
  * @public
  */
-export interface SharedSecretOptions {
+export interface Options {
 	/** The header carrying the secret itself, lower case. */
 	readonly header: string;
 }
@@ -33,7 +67,7 @@ export interface SharedSecretOptions {
  *
  * @public
  */
-export interface SharedSecretAttestOptions {
+export interface AttestOptions {
 	/**
 	 * The ordered parts the attestation is bound to, such as a vendor and an environment. Each must be non-empty and
 	 * must not contain `.`; order and count are significant.
@@ -46,7 +80,7 @@ export interface SharedSecretAttestOptions {
  *
  * @public
  */
-export interface SharedSecretAttestedOptions {
+export interface VerifyAttestedOptions {
 	/**
 	 * The header carrying the secret itself, lower case. When given and present on the delivery, the live secret is
 	 * checked as {@link SharedSecret.verify} checks it, and that check decides; when omitted, the live header is never
@@ -117,8 +151,27 @@ const checkSecret = (
 		if (!equal) return yield* reject(PRESET, "bad_signature");
 	});
 
-const verify = Effect.fn("effected.webhooks.SharedSecret.verify")(
-	function* (request: WebhookRequest, options: SharedSecretOptions) {
+/**
+ * Verify a delivery.
+ *
+ * @remarks
+ * `missing_signature` without the header or with an empty value; `bad_signature` when the raw value is not the
+ * secret, surrounding whitespace included.
+ *
+ * Requires `Mac.Mac` (`effect/crypto`) in `R`, as the HMAC presets do: `Mac.layerWebCrypto` with
+ * `SecureRandom.layerWebCrypto`, or a platform family layer such as `NodeCrypto.layerMac`. A `CryptoError` from the
+ * `Mac` layer is a defect, as is a runtime with no `crypto.subtle` on the WebCrypto layer.
+ *
+ * On `Mac.layerWebCrypto` this is truly asynchronous: a test that forks it and then adjusts `TestClock` can race or
+ * hang. Await it, or gate the clock on a latch.
+ *
+ * @public
+ */
+export const verify: (
+	request: WebhookRequest,
+	options: Options,
+) => Effect.Effect<void, WebhookVerificationError, Mac.Mac> = Effect.fn("effected.webhooks.SharedSecret.verify")(
+	function* (request: WebhookRequest, options: Options) {
 		// Raw, never trimmed: whitespace around a secret is a different secret.
 		const received = readRawHeader(request, options.header);
 		if (received === undefined) return yield* reject(PRESET, "missing_signature");
@@ -128,22 +181,68 @@ const verify = Effect.fn("effected.webhooks.SharedSecret.verify")(
 	SpanSeal.seal,
 );
 
-const attest = Effect.fn("effected.webhooks.SharedSecret.attest")(function* (
+/**
+ * Mint the attestation of a delivery on its route, to archive in place of the secret.
+ *
+ * @remarks
+ * The lower-case hex HMAC-SHA256 under `request.secret` of the domain-separated prefix for `context` followed by
+ * `request.body`; the format is under {@link SharedSecret.ATTESTATION_TAG}. Mint it only after the live secret
+ * verified, and archive it as a header the vendor never sends, stripping that header from what arrives on the
+ * wire, so an attestation is only ever read back from the archive. Forging one needs the secret, so accepting it
+ * admits nothing the live secret would not.
+ *
+ * Fails with {@link AttestationContextError} when a context part is empty or contains `.`. An empty secret is
+ * refused by core `Mac` as `InvalidKey`, which is a defect, as is any other `CryptoError`. Requires `Mac.Mac` in
+ * `R`, and is truly asynchronous on `Mac.layerWebCrypto`, as {@link SharedSecret.verify} is.
+ *
+ * @public
+ */
+export const attest: (
 	request: WebhookRequest,
-	options: SharedSecretAttestOptions,
-) {
-	const prefix = yield* Effect.fromResult(attestationPrefix(options.context));
-	// A CryptoError is a key core's Mac refuses (an empty secret): a broken route, never bad input.
-	return yield* Hmac.sign({
-		algorithm: "SHA-256",
-		key: request.secret,
-		message: [prefix, request.body],
-		encoding: "hex",
-	}).pipe(Effect.orDie);
-}, SpanSeal.seal);
+	options: AttestOptions,
+) => Effect.Effect<string, AttestationContextError, Mac.Mac> = Effect.fn("effected.webhooks.SharedSecret.attest")(
+	function* (request: WebhookRequest, options: AttestOptions) {
+		const prefix = yield* Effect.fromResult(attestationPrefix(options.context));
+		// A CryptoError is a key core's Mac refuses (an empty secret): a broken route, never bad input.
+		return yield* Hmac.sign({
+			algorithm: "SHA-256",
+			key: request.secret,
+			message: [prefix, request.body],
+			encoding: "hex",
+		}).pipe(Effect.orDie);
+	},
+	SpanSeal.seal,
+);
 
-const verifyAttested = Effect.fn("effected.webhooks.SharedSecret.verifyAttested")(
-	function* (request: WebhookRequest, options: SharedSecretAttestedOptions) {
+/**
+ * Verify a delivery by its live secret or, failing that, by the attestation {@link SharedSecret.attest} minted.
+ *
+ * @remarks
+ * Two steps, after the context is validated:
+ *
+ * 1. When `header` is given and the delivery carries it with a non-empty value, the live secret is compared raw, as
+ *    {@link SharedSecret.verify} compares it, and that answer is final: a wrong secret is `bad_signature` even
+ *    beside a valid attestation, and a whitespace-only value is a wrong secret, never a reason to consult the
+ *    attestation.
+ * 2. Otherwise the `attestation` header is read (trimmed; empty or whitespace is absent) and checked with
+ *    `@effected/crypto`'s `Hmac.verify`, which decodes the hex and compares bytes with `Mac.verify` in constant
+ *    time, so either case verifies and one that does not decode is `bad_signature`.
+ *
+ * Neither present is `missing_signature`. The same delivery therefore verifies live (secret, no attestation yet)
+ * and on replay (attestation, secret never archived). An invalid context fails with
+ * {@link AttestationContextError} before any header is read. Omit `header` to accept the attestation alone.
+ *
+ * Requires `Mac.Mac` in `R`; a `CryptoError` is a defect. The span records which step decided, never a value.
+ *
+ * @public
+ */
+export const verifyAttested: (
+	request: WebhookRequest,
+	options: VerifyAttestedOptions,
+) => Effect.Effect<void, WebhookVerificationError | AttestationContextError, Mac.Mac> = Effect.fn(
+	"effected.webhooks.SharedSecret.verifyAttested",
+)(
+	function* (request: WebhookRequest, options: VerifyAttestedOptions) {
 		const prefix = yield* Effect.fromResult(attestationPrefix(options.context));
 		// Step one: the live secret, raw and untrimmed as `verify` reads it. Present, it decides.
 		const live = options.header === undefined ? undefined : readRawHeader(request, options.header);
@@ -169,112 +268,3 @@ const verifyAttested = Effect.fn("effected.webhooks.SharedSecret.verifyAttested"
 	annotateOutcome(PRESET),
 	SpanSeal.seal,
 );
-
-/**
- * A shared secret sent verbatim in a caller-named header, such as Cloudflare's `cf-webhook-auth`, plus the
- * attestation pair that lets an archived delivery be re-verified without archiving the secret.
- *
- * @remarks
- * Compared with `ConstantTime.secretsEqual`, which blinds both sides with an HMAC under a fresh `Mac` key first,
- * so neither the secret's length nor a matching prefix leaks. The header value is compared exactly as received:
- * unlike the signature presets, it is never trimmed, because trimming would loosen a secret comparison. "As
- * received" means as the header lookup returns it: a lookup over a fetch `Request` sees values the `Headers` class
- * has already trimmed of leading and trailing whitespace, so padding never reaches the comparison there.
- *
- * A shared-secret vendor's "signature" is the route secret itself, so an archive must never keep it, and an archived
- * delivery without it cannot be re-verified. {@link SharedSecret.attest} mints a proof to archive in its place, and
- * {@link SharedSecret.verifyAttested} checks it on replay.
- *
- * @public
- */
-export class SharedSecret {
-	private constructor() {}
-
-	/**
-	 * The versioned domain tag every attestation's signed bytes start with: `effected-attestation.v1`.
-	 *
-	 * @remarks
-	 * An attestation is the lower-case hex HMAC-SHA256, under the route secret's UTF-8 bytes, of this prefix followed
-	 * by the raw body:
-	 *
-	 * `effected-attestation.v1.<count>.<part>.<part>.`
-	 *
-	 * where `<count>` is the number of context parts in decimal and each part is followed by `.`. For the context
-	 * `["coolify", "production"]` the prefix is `effected-attestation.v1.2.coolify.production.`, and for an empty
-	 * context it is `effected-attestation.v1.0.`. The tag keeps an attestation from doubling as any vendor's HMAC of
-	 * the body under a reused secret; the context binds it to its route; the count makes the prefix self-delimiting,
-	 * so a part cannot move across the boundary into the body.
-	 *
-	 * @public
-	 */
-	static readonly ATTESTATION_TAG: "effected-attestation.v1" = ATTESTATION_TAG;
-
-	/**
-	 * Verify a delivery.
-	 *
-	 * @remarks
-	 * `missing_signature` without the header or with an empty value; `bad_signature` when the raw value is not the
-	 * secret, surrounding whitespace included.
-	 *
-	 * Requires `Mac.Mac` (`effect/crypto`) in `R`, as the HMAC presets do: `Mac.layerWebCrypto` with
-	 * `SecureRandom.layerWebCrypto`, or a platform family layer such as `NodeCrypto.layerMac`. A `CryptoError` from the
-	 * `Mac` layer is a defect, as is a runtime with no `crypto.subtle` on the WebCrypto layer.
-	 *
-	 * On `Mac.layerWebCrypto` this is truly asynchronous: a test that forks it and then adjusts `TestClock` can race or
-	 * hang. Await it, or gate the clock on a latch.
-	 *
-	 * @public
-	 */
-	static readonly verify: (
-		request: WebhookRequest,
-		options: SharedSecretOptions,
-	) => Effect.Effect<void, WebhookVerificationError, Mac.Mac> = verify;
-
-	/**
-	 * Mint the attestation of a delivery on its route, to archive in place of the secret.
-	 *
-	 * @remarks
-	 * The lower-case hex HMAC-SHA256 under `request.secret` of the domain-separated prefix for `context` followed by
-	 * `request.body`; the format is under {@link SharedSecret.ATTESTATION_TAG}. Mint it only after the live secret
-	 * verified, and archive it as a header the vendor never sends, stripping that header from what arrives on the
-	 * wire, so an attestation is only ever read back from the archive. Forging one needs the secret, so accepting it
-	 * admits nothing the live secret would not.
-	 *
-	 * Fails with {@link AttestationContextError} when a context part is empty or contains `.`. An empty secret is
-	 * refused by core `Mac` as `InvalidKey`, which is a defect, as is any other `CryptoError`. Requires `Mac.Mac` in
-	 * `R`, and is truly asynchronous on `Mac.layerWebCrypto`, as {@link SharedSecret.verify} is.
-	 *
-	 * @public
-	 */
-	static readonly attest: (
-		request: WebhookRequest,
-		options: SharedSecretAttestOptions,
-	) => Effect.Effect<string, AttestationContextError, Mac.Mac> = attest;
-
-	/**
-	 * Verify a delivery by its live secret or, failing that, by the attestation {@link SharedSecret.attest} minted.
-	 *
-	 * @remarks
-	 * Two steps, after the context is validated:
-	 *
-	 * 1. When `header` is given and the delivery carries it with a non-empty value, the live secret is compared raw, as
-	 *    {@link SharedSecret.verify} compares it, and that answer is final: a wrong secret is `bad_signature` even
-	 *    beside a valid attestation, and a whitespace-only value is a wrong secret, never a reason to consult the
-	 *    attestation.
-	 * 2. Otherwise the `attestation` header is read (trimmed; empty or whitespace is absent) and checked with
-	 *    `@effected/crypto`'s `Hmac.verify`, which decodes the hex and compares bytes with `Mac.verify` in constant
-	 *    time, so either case verifies and one that does not decode is `bad_signature`.
-	 *
-	 * Neither present is `missing_signature`. The same delivery therefore verifies live (secret, no attestation yet)
-	 * and on replay (attestation, secret never archived). An invalid context fails with
-	 * {@link AttestationContextError} before any header is read. Omit `header` to accept the attestation alone.
-	 *
-	 * Requires `Mac.Mac` in `R`; a `CryptoError` is a defect. The span records which step decided, never a value.
-	 *
-	 * @public
-	 */
-	static readonly verifyAttested: (
-		request: WebhookRequest,
-		options: SharedSecretAttestedOptions,
-	) => Effect.Effect<void, WebhookVerificationError | AttestationContextError, Mac.Mac> = verifyAttested;
-}

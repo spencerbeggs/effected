@@ -1,3 +1,10 @@
+/**
+ * The pure core: parse a string into its managed sections, then read, check,
+ * reconcile and remove them without IO.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -6,10 +13,10 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { reconcile } from "./internal/reconcile.js";
 import { SCAN_FAILURE_REASONS, detectEol, identityOf, normalizeEol, scan } from "./internal/scan.js";
-import type { Section, SectionId } from "./Section.js";
+import type { Id, Section } from "./Section.js";
 import { PlacedSection } from "./Section.js";
 import type { Eol, SectionRenderError } from "./SectionDialect.js";
-import { SectionDialect } from "./SectionDialect.js";
+import { SectionDialect, defaultDialect } from "./SectionDialect.js";
 import type { SyncOutcome } from "./SectionOutcome.js";
 import { CheckOutcome } from "./SectionOutcome.js";
 
@@ -42,24 +49,25 @@ export class SectionParseError extends Schema.TaggedError<SectionParseError>()("
 		const which = this.key === undefined ? "" : ` for section "${this.key}"`;
 		return `${REASON_PROSE[this.reason]}${which} at ${where}`;
 	}
-
-	/**
-	 * The same failure, attributed to a file.
-	 *
-	 * @remarks
-	 * The pure core has no path to report; the service that read the file
-	 * attaches one on the way out.
-	 */
-	static at(path: string, error: SectionParseError): SectionParseError {
-		return SectionParseError.make({
-			reason: error.reason,
-			line: error.line,
-			// An `optionalKey` field must be OMITTED rather than set to undefined.
-			...(error.key === undefined ? {} : { key: error.key }),
-			path,
-		});
-	}
 }
+
+/**
+ * The same parse failure, attributed to a file.
+ *
+ * @remarks
+ * The pure core has no path to report; the service that read the file
+ * attaches one on the way out.
+ *
+ * @public
+ */
+export const makeParseErrorAt = (path: string, error: SectionParseError): SectionParseError =>
+	SectionParseError.make({
+		reason: error.reason,
+		line: error.line,
+		// An `optionalKey` field must be OMITTED rather than set to undefined.
+		...(error.key === undefined ? {} : { key: error.key }),
+		path,
+	});
 
 const REASON_PROSE: Record<(typeof SCAN_FAILURE_REASONS)[number], string> = {
 	unterminatedSection: "Managed section is never closed",
@@ -100,13 +108,13 @@ export interface SectionReconciliation {
  *
  * @example
  * ```ts
- * import { CommentStyle, SectionDocument, SectionId } from "@effected/templates";
+ * import { CommentStyle, Section, SectionDocument } from "@effected/templates";
  * import { Result } from "effect";
  *
  * const doc = SectionDocument.parseResult(source);
  * if (Result.isSuccess(doc)) {
- *   const id = SectionId.make({ key: "example-tool", commentStyle: CommentStyle.hash });
- *   const next = doc.success.reconcile([id.section("echo hello")]);
+ *   const id = Section.Id.make({ key: "example-tool", commentStyle: CommentStyle.hash });
+ *   const next = doc.success.reconcileResult([id.section("echo hello")]);
  * }
  * ```
  *
@@ -122,42 +130,8 @@ export class SectionDocument extends Schema.Class<SectionDocument>("SectionDocum
 	/** The document's dominant line ending. */
 	eol: Schema.Literals(["\n", "\r\n"]),
 }) {
-	/**
-	 * Parse a document. The synchronous primitive.
-	 *
-	 * @remarks
-	 * Pure computation exposes the sync form as the primitive; {@link SectionDocument.parse}
-	 * derives from this and adds only the tracing span, so the two cannot drift.
-	 * Synchronous callers — a lint hook, a build plugin — use this directly and
-	 * never build an Effect runtime.
-	 */
-	static parseResult(
-		text: string,
-		dialect: SectionDialect = SectionDialect.default,
-	): Result.Result<SectionDocument, SectionParseError> {
-		const scanned = scan(text, dialect);
-		if (!scanned.ok) {
-			const { reason, line, key } = scanned.failure;
-			return Result.fail(SectionParseError.make({ reason, line, ...(key === undefined ? {} : { key }) }));
-		}
-		return Result.succeed(SectionDocument.make({ text, dialect, sections: scanned.sections, eol: detectEol(text) }));
-	}
-
-	/**
-	 * Parse a document, in `Effect`.
-	 *
-	 * @remarks
-	 * Defined in terms of {@link SectionDocument.parseResult} — synchronous
-	 * callers can use that variant directly.
-	 */
-	static readonly parse = Effect.fn("effected.templates.SectionDocument.parse")(
-		(text: string, dialect: SectionDialect = SectionDialect.default) =>
-			Effect.fromResult(SectionDocument.parseResult(text, dialect)),
-		SpanSeal.seal,
-	);
-
 	/** The section with this identity, if the document has one. */
-	read(id: SectionId): Option.Option<Section> {
+	read(id: Id): Option.Option<Section> {
 		const identity = identityOf(id.key, id.commentStyle);
 		const found = this.sections.find(
 			(placed) => identityOf(placed.section.key, placed.section.commentStyle) === identity,
@@ -166,7 +140,7 @@ export class SectionDocument extends Schema.Class<SectionDocument>("SectionDocum
 	}
 
 	/** Whether the document carries a section with this identity. */
-	has(id: SectionId): boolean {
+	has(id: Id): boolean {
 		return Option.isSome(this.read(id));
 	}
 
@@ -200,7 +174,7 @@ export class SectionDocument extends Schema.Class<SectionDocument>("SectionDocum
 	 * declared section has rendered successfully, so a refusal leaves the
 	 * document untouched.
 	 */
-	reconcile(sections: ReadonlyArray<Section>): Result.Result<SectionReconciliation, SectionRenderError> {
+	reconcileResult(sections: ReadonlyArray<Section>): Result.Result<SectionReconciliation, SectionRenderError> {
 		return reconcile({
 			text: this.text,
 			placed: this.sections,
@@ -217,7 +191,7 @@ export class SectionDocument extends Schema.Class<SectionDocument>("SectionDocum
 	 * The blank lines around the removed block collapse into a single
 	 * separator, so repeated removals never accumulate gaps.
 	 */
-	remove(id: SectionId): Option.Option<string> {
+	remove(id: Id): Option.Option<string> {
 		const identity = identityOf(id.key, id.commentStyle);
 		const found = this.sections.find(
 			(placed) => identityOf(placed.section.key, placed.section.commentStyle) === identity,
@@ -237,3 +211,41 @@ export class SectionDocument extends Schema.Class<SectionDocument>("SectionDocum
 		return Option.some(after);
 	}
 }
+
+/**
+ * Parse a document. The synchronous primitive.
+ *
+ * @remarks
+ * Pure computation exposes the sync form as the primitive; {@link parse}
+ * derives from this and adds only the tracing span, so the two cannot drift.
+ * Synchronous callers — a lint hook, a build plugin — use this directly and
+ * never build an Effect runtime.
+ *
+ * @public
+ */
+export function parseResult(
+	text: string,
+	dialect: SectionDialect = defaultDialect,
+): Result.Result<SectionDocument, SectionParseError> {
+	const scanned = scan(text, dialect);
+	if (!scanned.ok) {
+		const { reason, line, key } = scanned.failure;
+		return Result.fail(SectionParseError.make({ reason, line, ...(key === undefined ? {} : { key }) }));
+	}
+	return Result.succeed(SectionDocument.make({ text, dialect, sections: scanned.sections, eol: detectEol(text) }));
+}
+
+/**
+ * Parse a document, in `Effect`.
+ *
+ * @remarks
+ * Defined in terms of {@link parseResult} — synchronous callers can use that
+ * variant directly.
+ *
+ * @public
+ */
+export const parse: (text: string, dialect?: SectionDialect) => Effect.Effect<SectionDocument, SectionParseError> =
+	Effect.fn("effected.templates.SectionDocument.parse")(
+		(text: string, dialect: SectionDialect = defaultDialect) => Effect.fromResult(parseResult(text, dialect)),
+		SpanSeal.seal,
+	);

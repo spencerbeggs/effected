@@ -12,17 +12,15 @@ sources:
     resource: https://github.com/savvy-web/systems/blob/main/okf/gotchas/tsgo-typeof-forgotten-export.md
   - id: integrity-hash-ts
     resource: ../../packages/npm/src/IntegrityHash.ts
-  - id: spdx-expression-ts
-    resource: ../../packages/spdx/src/SpdxExpression.ts
   - id: alias-probe
     resource: local declaration emit of a one-file module with TypeScript 7.1.2
     last_modified: 2026-12-28T00:00:00Z
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:24:10Z
+  at: 2026-12-30T19:43:55Z
 x-okfit-integrity:
   generated:
-    body: 0c820307ed760136
+    body: 131a4af30a9ad02d
   verified:
     by: human:spencer
     at: 2026-11-08T18:25:54Z
@@ -82,7 +80,7 @@ preference:
 1. Inline the body into the member, so the initializer is the function itself.
 2. On a class, convert the member to a static method.
 3. Annotate the member's type, with a one-line reason at the site, when the
-   local must stay (it is reused, or recursive).[^spdx-expression-ts]
+   local must stay (it is reused, or recursive).
 
 Type an `Object.assign` statics object with an exported `*Statics` interface
 joined to the schema type with `&`, and check the literal with
@@ -105,8 +103,6 @@ it in either the warnings or the suppressed bucket.
 [^systems-gotcha]: <https://github.com/savvy-web/systems/blob/main/okf/gotchas/tsgo-typeof-forgotten-export.md>
 [^integrity-hash-ts]: `packages/npm/src/IntegrityHash.ts` — `IntegrityHashStatics`
     and `CorepackIntegrityHashStatics`.
-[^spdx-expression-ts]: `packages/spdx/src/SpdxExpression.ts` — the annotated
-    facade locals, each with its reason comment.
 [^alias-probe]: `tsc --declaration --emitDeclarationOnly` at 7.1.2 over one file
     with a function and an arrow function, each exported through an alias, and
     one arrow function exported directly, 2026-12-28. Both aliases came out as

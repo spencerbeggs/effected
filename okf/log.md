@@ -1,5 +1,34 @@
 # Log
 
+## 2026-12-31
+
+* Updated @effected/jwt
+* Updated actions-attestation
+* Updated github-actions
+* Updated A converted package publishes one namespace per module
+* Updated Contract inversion is the default answer to a tier-dragging edge
+* Updated Convert a package to one namespace per module
+* Added Converting nine small packages took the kit from 13 converted packages to 22 and cut most one-member bundles under rolldown
+* Updated Import Effect modules by subpath in kit source
+* Added Merge a package into another
+* Updated One name per concept across the kit
+* Updated @effected/jsonl
+* Updated @effected/templates
+* Updated An upgrade-ledger entry is one change, selected by the versions a consumer's upgrade crosses
+* Updated Raw S3 objects get their own boundary package, with a ListObjectsV2 reader that fails a wrong root
+* Updated package-json delegates SPDX license validity to @effected/spdx
+* Updated Section.Id keys render into markers exactly as constructed, with no normalization
+* Updated @effected/jsonl journal service
+* Updated @effected/jsonl read surfaces
+* Updated @effected/oidc is a thin package that owns the IdentityToken contract
+* Updated @effected/yaml comment model
+* Updated NodeStore.migrateOnce keeps a process-global registry of plain Promises
+* Updated One GitHub Actions OIDC claims class, ActionsOidcClaims in @effected/github
+* Updated Store is named for its primitive, not its backend
+* Updated The image cache backend is a structural port, not a store dependency
+* Updated @effected/s3
+* Updated @effected/crypto
+
 ## 2026-12-30
 
 * Updated @effected/yaml comment model
@@ -21,6 +50,44 @@
 * Updated Format-package naming is `*Format`, not `*Unvalidated`
 * Updated The yaml lint system stays inside the pure tier
 * Updated types:check is effect-tsgo tsc, with the compiler pair pinned by the catalog
+* Updated @effected/cli-kit
+* Updated @effected/github-commands
+* Updated actions-step-log
+* Updated github-actions
+* Updated @effected/spdx
+* Updated New ae-forgotten-export errors after a bundler bump are TypeScript 7.1 emitting typeof a module local, not a bundler regression
+* Updated sbom
+* Updated @effected/webhooks
+* Updated @effected/s3
+* Updated @effected/files
+* Updated @effected/templates
+* Updated Section.Id keys render into markers exactly as constructed, with no normalization
+* Updated @effected/jsonl
+* Updated @effected/jsonl journal service
+* Updated @effected/jsonl read surfaces
+* Updated @effected/bundler
+* Updated @effected/commands
+* Updated Calling NodeStore.layer inline at two provide sites opens the database twice
+* Updated NodeStore.migrateOnce keeps a process-global registry of plain Promises
+* Updated Store is built on effect's own SQL core and @effect/sql-sqlite-node
+* Updated Store is named for its primitive, not its backend
+* Updated app
+* Updated store
+* Updated xdg does not depend on store
+* Updated A public name must not collide with an effect root export
+* Updated The image cache backend is a structural port, not a store dependency
+* Updated effected
+* Updated @effected/images
+* Updated @effected/jwt
+* Updated A package that names its own root types once showed one warning or none, until the bundler resolved the self-reference to declarations
+* Updated @effected/github
+* Updated @effected/oauth
+* Updated @effected/oidc is a thin package that owns the IdentityToken contract
+* Updated Contract inversion is the default answer to a tier-dragging edge
+* Updated Observability standards
+* Updated One GitHub Actions OIDC claims class, ActionsOidcClaims in @effected/github
+* Added The OpenID Connect modules live in @effected/jwt
+* Updated actions-attestation
 
 ## 2026-12-29
 

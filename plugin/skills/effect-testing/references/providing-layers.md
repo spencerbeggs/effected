@@ -188,14 +188,14 @@ and keep every other test on memfs.
 
 A service built on `@effected/store` is tested over its REAL implementation,
 never a hand-written double: share one implementation effect written against
-`Store` between `layer(filename)` (production, `Store.layerSqlite`) and a
-`layerMemory()` FACTORY over `Store.layerTest({ migrations })`, which opens a
+`Store` between `layer(filename)` (production, `NodeStore.layer`) and a
+`layerMemory()` FACTORY over `TestStore.layerMemory({ migrations })`, which opens a
 fresh migrated `:memory:` database per build. A factory, not a const, so two
 consumers in one composed graph never share a database by reference
 memoization. Pair it with `@effected/memfs` for a fully hermetic pipeline.
 
 An application wired through `@effected/app` tests over `AppTest.layer(options)`
-from `@effected/app/testing` — fixed XDG paths, `:memory:` `Store`/`Cache` and a
+from `@effected/app/testing` — fixed XDG paths, `:memory:` `Store`/`SqlCache` and a
 memfs volume, `R = never`; `@effected/memfs` is that subpath's optional peer, so
 add it as a devDependency.
 

@@ -1,5 +1,5 @@
-import type { AnnotationProperties } from "@effected/github-commands";
-import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
 import type * as Cause from "effect/Cause";
 import * as CauseModule from "effect/Cause";
@@ -173,7 +173,7 @@ const numericAnnotation = (record: Readonly<Record<string, unknown>>, key: strin
  * confined to {@link WorkflowCommand}. Undefined fields are omitted rather than
  * set, so a caller that annotated nothing renders a bare command.
  */
-const readAnnotations = (record: Readonly<Record<string, unknown>>): AnnotationProperties => {
+const readAnnotations = (record: Readonly<Record<string, unknown>>): WorkflowCommand.AnnotationProperties => {
 	const title = textAnnotation(record, "title");
 	const file = textAnnotation(record, "file");
 	const startLine = numericAnnotation(record, "startLine");
@@ -196,7 +196,9 @@ const readAnnotations = (record: Readonly<Record<string, unknown>>): AnnotationP
  * rather than present-and-`undefined`, and {@link readAnnotations} drops
  * anything that is not a string or number on the way back out.
  */
-const annotationRecord = (properties: AnnotationProperties): Record<string, unknown> => ({ ...properties });
+const annotationRecord = (properties: WorkflowCommand.AnnotationProperties): Record<string, unknown> => ({
+	...properties,
+});
 
 /**
  * Map one log entry onto the line the runner should see.
@@ -243,7 +245,7 @@ const commandLogger: Logger.Logger<unknown, void> = Logger.withConsoleLog(render
  * `Context.Reference` is provided around the body, so it unwinds on every
  * exit path with nothing to restore.
  *
- * Keyed by `WorkflowCommand.groupDepthKey`, the kit-wide key for this count,
+ * Keyed by `WorkflowCommand.GROUP_DEPTH_KEY`, the kit-wide key for this count,
  * rather than a key of this package's own: Effect looks a reference up by its
  * key, so `@effected/cli-kit`'s `Render.context`, which builds its own reference
  * from the same key, sees the depth this member provides, and a document it
@@ -251,7 +253,7 @@ const commandLogger: Logger.Logger<unknown, void> = Logger.withConsoleLog(render
  *
  * @internal
  */
-const GroupDepth = Context.Reference<number>(WorkflowCommand.groupDepthKey, {
+const GroupDepth = Context.Reference<number>(WorkflowCommand.GROUP_DEPTH_KEY, {
 	defaultValue: () => 0,
 });
 
@@ -377,7 +379,7 @@ export interface ActionLoggerShape {
 	 *    `forkChild` joined inside the group nests correctly; a detached fiber
 	 *    that outlives the group still writes headers rather than a group.
 	 * 3. **Only a writer that reads the shared depth is counted.** The depth
-	 *    lives in the fiber-local keyed by `WorkflowCommand.groupDepthKey`
+	 *    lives in the fiber-local keyed by `WorkflowCommand.GROUP_DEPTH_KEY`
 	 *    (from `@effected/github-commands`), which `@effected/cli-kit` reads too:
 	 *    `Render.context` built inside a group carries it as
 	 *    `RenderContext.groupDepth`, so `Doc.print` and `Render.githubLog`
@@ -450,7 +452,7 @@ export interface ActionLoggerShape {
 	 * A dedicated member rather than a log level, because Effect has no level
 	 * between `Info` and `Warn` to map onto notices.
 	 */
-	readonly notice: (message: string, properties?: AnnotationProperties) => Effect.Effect<void>;
+	readonly notice: (message: string, properties?: WorkflowCommand.AnnotationProperties) => Effect.Effect<void>;
 	/**
 	 * Attach source annotations to every `Effect.log*` inside an effect.
 	 *
@@ -460,7 +462,7 @@ export interface ActionLoggerShape {
 	 * rendered command.
 	 */
 	readonly annotated: <A, E, R>(
-		properties: AnnotationProperties,
+		properties: WorkflowCommand.AnnotationProperties,
 		effect: Effect.Effect<A, E, R>,
 	) => Effect.Effect<A, E, R>;
 }
@@ -758,10 +760,10 @@ const make = Effect.gen(function* () {
 
 		step,
 
-		notice: (message: string, properties: AnnotationProperties = {}) =>
+		notice: (message: string, properties: WorkflowCommand.AnnotationProperties = {}) =>
 			Console.log(WorkflowCommand.notice(message, properties)),
 
-		annotated: <A, E, R>(properties: AnnotationProperties, effect: Effect.Effect<A, E, R>) =>
+		annotated: <A, E, R>(properties: WorkflowCommand.AnnotationProperties, effect: Effect.Effect<A, E, R>) =>
 			// span-index-allow: caller-supplied annotation properties (file, line, title) that this logger reads back by name
 			Effect.annotateLogs(effect, annotationRecord(properties)),
 	} satisfies ActionLoggerShape;
@@ -849,7 +851,7 @@ export class ActionLogger extends Context.Service<ActionLogger, ActionLoggerShap
 		phase: <A, E, R>(_title: string, effect: Effect.Effect<A, E, R>) => effect,
 		step: <A, E, R>(_name: string, effect: Effect.Effect<A, E, R>) => effect,
 		notice: () => Effect.void,
-		annotated: <A, E, R>(_properties: AnnotationProperties, effect: Effect.Effect<A, E, R>) => effect,
+		annotated: <A, E, R>(_properties: WorkflowCommand.AnnotationProperties, effect: Effect.Effect<A, E, R>) => effect,
 		...overrides,
 	});
 

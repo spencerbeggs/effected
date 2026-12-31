@@ -183,7 +183,7 @@ export const fromUnknown: (value: unknown) => Effect.Effect<string, FingerprintE
  * import { Fingerprint } from "@effected/crypto";
  *
  * const decision = Fingerprint.decide({ applied: "aa", live: "bb", desired: "cc" });
- * // DriftDetected { _tag: "Drift", applied: "aa", live: "bb" }
+ * // Detected { _tag: "Drift", applied: "aa", live: "bb" }
  * ```
  *
  * @param input - The applied, live and desired fingerprints.
@@ -193,8 +193,8 @@ export const fromUnknown: (value: unknown) => Effect.Effect<string, FingerprintE
  */
 export const decide = (input: DecideInput): DriftDecision.DriftDecision => {
 	const { applied, live, desired } = input;
-	if (applied === undefined) return DriftDecision.DriftApply.make({});
-	if (live !== applied) return DriftDecision.DriftDetected.make({ applied, live });
-	if (desired !== applied) return DriftDecision.DriftApply.make({});
-	return DriftDecision.DriftUnchanged.make({});
+	if (applied === undefined) return DriftDecision.Apply.make({});
+	if (live !== applied) return DriftDecision.Detected.make({ applied, live });
+	if (desired !== applied) return DriftDecision.Apply.make({});
+	return DriftDecision.Unchanged.make({});
 };

@@ -1,6 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Equal, Option } from "effect";
-import { CommentStyle, SectionDialect, SectionDocument, SectionId } from "../src/index.js";
+import * as CommentStyle from "../src/CommentStyle.js";
+import * as Section from "../src/Section.js";
+import * as SectionDialect from "../src/SectionDialect.js";
+import * as SectionDocument from "../src/SectionDocument.js";
 import { begin, block, crlf, end, id, lines, parse, parseFailure, section } from "./fixtures.js";
 
 describe("SectionDocument.parseResult", () => {
@@ -62,7 +65,7 @@ describe("SectionDocument.parseResult", () => {
 		});
 
 		it("ignores a marker whose comment style the dialect does not recognize", () => {
-			const narrow = SectionDialect.make({ phrase: "MANAGED SECTION", styles: [CommentStyle.slash] });
+			const narrow = SectionDialect.SectionDialect.make({ phrase: "MANAGED SECTION", styles: [CommentStyle.slash] });
 			const doc = parse(block("example-tool", "body"), narrow);
 			assert.lengthOf(doc.sections, 0);
 		});
@@ -165,7 +168,7 @@ describe("SectionDocument.parseResult", () => {
 		});
 
 		it("does not match a different comment style", () => {
-			const slash = SectionId.make({ key: "example-tool", commentStyle: CommentStyle.slash });
+			const slash = Section.Id.make({ key: "example-tool", commentStyle: CommentStyle.slash });
 			assert.isTrue(Option.isNone(doc.read(slash)));
 		});
 

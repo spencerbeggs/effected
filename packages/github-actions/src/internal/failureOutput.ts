@@ -1,4 +1,4 @@
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

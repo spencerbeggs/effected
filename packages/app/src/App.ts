@@ -1,4 +1,5 @@
-import type { Cache, CacheError, Store, StoreError, StoreMigrationError } from "@effected/store";
+import type * as SqlCache from "@effected/store/SqlCache";
+import type * as Store from "@effected/store/Store";
 import type { AppDirsError, AppDirsOptions, XdgEnvError } from "@effected/xdg";
 import { AppDirs, Xdg } from "@effected/xdg";
 import type * as FileSystem from "effect/FileSystem";
@@ -22,7 +23,7 @@ import { AppStore } from "./AppStore.js";
  *
  * @public
  */
-export type AppError = XdgEnvError | AppDirsError | StoreError | StoreMigrationError | CacheError;
+export type AppError = XdgEnvError | AppDirsError | Store.StoreError | Store.StoreMigrationError | SqlCache.CacheError;
 
 /**
  * Options for {@link App.layer}.
@@ -43,7 +44,7 @@ export interface AppOptions extends AppDirsOptions {
 
 /**
  * The application control plane: one layer wiring `Xdg`, `AppDirs`, `Store`
- * and `Cache` to the same namespace.
+ * and `SqlCache` to the same namespace.
  *
  * @public
  */
@@ -63,7 +64,7 @@ export class App {
 	 * `App.layer` always provides **both** databases, and **building it opens
 	 * and migrates both eagerly** — `store.db` and `cache.db` exist on disk the
 	 * moment the layer is built, whether or not the program ever touches them.
-	 * Passing no `cache` options still opens `cache.db`, because `CacheOptions`
+	 * Passing no `cache` options still opens `cache.db`, because `SqlCache.Options`
 	 * are all-optional and absence means defaults. An application that wants
 	 * only one composes {@link App.layerDirs} with `AppStore.layer` or
 	 * `AppCache.layer` and never opens the other file.
@@ -87,7 +88,7 @@ export class App {
 	 * This is a layer-returning function: bind the result to a `const` once and
 	 * reuse that binding. Calling it inline at two provide sites opens two
 	 * databases — two connections onto one file, two migration ledgers, and two
-	 * independent `CacheEvent` PubSubs whose subscribers each see half the events.
+	 * independent `SqlCache.Event` PubSubs whose subscribers each see half the events.
 	 *
 	 * Testing cache expiry against this layer has one ordering rule: provide
 	 * `TestClock.layer()` **outside** the `Effect.provide` that supplies this
@@ -116,14 +117,13 @@ export class App {
 	 * ```ts
 	 * import { App, AppStore } from "@effected/app";
 	 * import { CliRuntime } from "@effected/cli-kit";
-	 * import type { StoreMigration } from "@effected/store";
 	 * import { Store } from "@effected/store";
 	 * import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 	 * import * as NodeServices from "@effect/platform-node/NodeServices";
 	 * import { Effect, Layer } from "effect";
 	 * import { Command } from "effect/cli";
 	 *
-	 * const migrations: ReadonlyArray<StoreMigration> = [
+	 * const migrations: ReadonlyArray<Store.Migration> = [
 	 * 	{ id: 1, name: "runs", up: (sql) => sql`CREATE TABLE runs (id TEXT PRIMARY KEY)` },
 	 * ];
 	 *
@@ -133,7 +133,7 @@ export class App {
 	 * // Opens store.db — only when `history` runs.
 	 * const history = Command.make("history", {}, () =>
 	 * 	Effect.gen(function* () {
-	 * 		const store = yield* Store;
+	 * 		const store = yield* Store.Store;
 	 * 		yield* store.client`SELECT id FROM runs`;
 	 * 	}),
 	 * ).pipe(Command.provide(StoreLive));
@@ -151,7 +151,7 @@ export class App {
 	 */
 	static readonly layer = (
 		options: AppOptions,
-	): Layer.Layer<Xdg | AppDirs | Store | Cache, AppError, FileSystem.FileSystem | Path.Path> => {
+	): Layer.Layer<Xdg | AppDirs | Store.Store | SqlCache.SqlCache, AppError, FileSystem.FileSystem | Path.Path> => {
 		const { store, cache, ...dirOptions } = options;
 		const databases = Layer.mergeAll(AppStore.layer(store), AppCache.layer(cache));
 		return Layer.provideMerge(databases, App.layerDirs(dirOptions));

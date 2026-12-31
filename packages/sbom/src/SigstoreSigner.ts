@@ -5,7 +5,7 @@
 // emits an SBOM must not pull the signing clients into its bundle, so no other
 // module imports this one.
 
-import { IdentityToken } from "@effected/oidc";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -158,9 +158,9 @@ const provenEntry = (options: Parameters<typeof createEntry>[0]) =>
 
 const make = (
 	options: SigstoreSignerOptions,
-): Effect.Effect<SigstoreSignerShape, never, IdentityToken | HttpClient.HttpClient> =>
+): Effect.Effect<SigstoreSignerShape, never, IdentityToken.IdentityToken | HttpClient.HttpClient> =>
 	Effect.gen(function* () {
-		const identity = yield* IdentityToken;
+		const identity = yield* IdentityToken.IdentityToken;
 		const client = yield* HttpClient.HttpClient;
 		const { transparencyLog = true } = options;
 		const fulcioBaseUrl = withoutTrailingSlashes(options.fulcioBaseUrl ?? FULCIO_URL);
@@ -230,7 +230,7 @@ const dies = unstubbed(
  *
  * @remarks
  * Fails with {@link SigningError}. The live {@link (SigstoreSigner:class).layer}
- * requires `@effected/oidc`'s `IdentityToken` and core's `HttpClient` in `R`,
+ * requires `@effected/jwt`'s `IdentityToken` and core's `HttpClient` in `R`,
  * and signs with WebCrypto, so it runs wherever those three are.
  *
  * Each `sign` makes a key of its own and sends the identity token to Fulcio in
@@ -250,8 +250,8 @@ const dies = unstubbed(
  *
  * @example
  * ```ts
+ * import * as IdentityToken from "@effected/jwt/IdentityToken";
  * import type { InTotoStatement } from "@effected/sbom";
- * import { IdentityToken } from "@effected/oidc";
  * import { SigstoreSigner } from "@effected/sbom";
  * import { Effect, Layer, Redacted } from "effect";
  * import { FetchHttpClient } from "effect/http";
@@ -274,15 +274,13 @@ export class SigstoreSigner extends Context.Service<SigstoreSigner, SigstoreSign
 	"@effected/sbom/SigstoreSigner",
 ) {
 	/** Signing against the public-good Fulcio and Rekor instances, within 60 seconds. */
-	static readonly layer: Layer.Layer<SigstoreSigner, never, IdentityToken | HttpClient.HttpClient> = Layer.effect(
-		this,
-		make({}),
-	);
+	static readonly layer: Layer.Layer<SigstoreSigner, never, IdentityToken.IdentityToken | HttpClient.HttpClient> =
+		Layer.effect(this, make({}));
 
 	/** {@link (SigstoreSigner:class).layer} with other endpoints, another time limit, or no transparency log. */
 	static readonly layerWith = (
 		options: SigstoreSignerOptions,
-	): Layer.Layer<SigstoreSigner, never, IdentityToken | HttpClient.HttpClient> =>
+	): Layer.Layer<SigstoreSigner, never, IdentityToken.IdentityToken | HttpClient.HttpClient> =>
 		Layer.effect(SigstoreSigner, make(options));
 
 	/**

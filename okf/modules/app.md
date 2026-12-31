@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/app/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:59:23Z
+  at: 2026-12-30T22:27:14Z
 x-okfit-integrity:
   generated:
-    body: 881893b949289afb
+    body: fed05368934b0783
 ---
 
 # app
@@ -41,10 +41,13 @@ consumers' trees, the exact leak [the dependency
 policy](../conventions/dependency-policy.md)'s R2 exists to prevent. This
 package sits at the top of the dependency graph.
 
-It carries `@effect/sql-sqlite-node` through `@effected/store` alone ([R2](../conventions/dependency-policy.md)). The package has **zero
+It reaches `@effect/sql-sqlite-node` through `@effected/store/node` alone ([R2](../conventions/dependency-policy.md)). The package has **zero
 external runtime dependencies of its own** and does no IO the three
 packages beneath it do not already do — the driver is inherited, not
-its own.[^app-package-json] `peerDependencies` is `effect` plus
+its own.[^app-package-json] `peerDependencies` is `effect`,
+`@effect/sql-sqlite-node` (required, because `AppStore` and `AppCache` reach
+it from the main entry and store, a peer, resolves its optional driver peer
+from the consumer's tree and not from this package's) plus
 `@effected/xdg`, `@effected/store`, `@effected/config-file` and
 `@effected/memfs` (and the closure peers those require); `dependencies`
 is empty. The workspace edges are **peers, not regular dependencies**,
@@ -85,8 +88,8 @@ that the two export disjoint surfaces.
 
 `AppConfig.ts` must stay a separate module and a free-standing export
 from anything that reaches the sqlite driver: `AppConfig` reaches `xdg`
-and `config-file` only, while `App`/`AppStore`/`AppCache` reach `store`
-and through it `@effect/sql-sqlite-node`. A consumer who wants
+and `config-file` only, while `App`/`AppStore`/`AppCache` reach `store`'s
+`./node` entry and through it `@effect/sql-sqlite-node`. A consumer who wants
 XDG-placed config files and no database must be able to import
 `AppConfig` without pulling a SQLite driver into their graph. Collecting
 the four concepts into one `App = { ... }` namespace object would
@@ -109,7 +112,7 @@ Each is a `layer(options)` factory built with `Layer.unwrap`: yield
 `"data"` or `"cache"`; state for stores and cache for caches by
 default), create an optional relative `subdir` beneath it with a
 recursive `mkdir`, join a `filename`, and hand the path to
-`Store.layerSqlite` / `Cache.layerSqlite`. The subdir `mkdir` is why both
+`NodeStore.layer` / `NodeSqlCache.layer`. The subdir `mkdir` is why both
 modules carry `FileSystem` in `R`; its failure is mapped onto xdg's
 `AppDirsError` (the directory kind, the full path), whose shape fits
 exactly, so the failure stays typed without this package defining an
@@ -118,7 +121,7 @@ derivation without creating anything (`R` is `AppDirs | Path`). A
 consumer that reports or persists the path therefore gets the file the
 layer opens, never a parallel derivation that could drift. An absolute
 or host-chosen path is deliberately not an option
-here — that is store's `layerSqliteAs` — and every other option
+here — that is `NodeStore.layerAs` in store's `./node` — and every other option
 (`client`, `checkpointOnClose`, `adoptMigratorLedger`) is store's,
 passed through.
 This ensure-before-open ordering is the entire reason this package
@@ -126,9 +129,9 @@ exists — see [The ensure-before-open contract](#the-ensure-before-open-contrac
 
 Each also has a `layerAs(tag, options)` form for an application with more
 than one database: the same glue, provided under a consumer-defined
-`Context.Service` key over `StoreShape` / `CacheShape`, built on
-store's `Store.layerSqliteAs` / `Cache.layerSqliteAs`. The inner
-`Store` / `Cache` never leaks, so a keyed layer composes beside the
+`Context.Service` key over `Store.Shape` / `SqlCache.Shape`, built on
+store's `NodeStore.layerAs` / `NodeSqlCache.layerAs`. The inner
+`Store` / `SqlCache` never leaks, so a keyed layer composes beside the
 primary without shadowing it, each file with its own migrations, ledger
 and location. Three
 properties are deliberate:
@@ -138,8 +141,8 @@ properties are deliberate:
   two connections and two migration ledgers on one database.
 - **The key's shape is pinned against wider shapes.** A class key is
   checked structurally and method bivariance makes that effectively
-  covariant, so the parameter is `Context.Key<I, S> & ([StoreShape]
-  extends [S] ? unknown : never)` with `S extends StoreShape`: an
+  covariant, so the parameter is `Context.Key<I, S> & ([Store.Shape]
+  extends [S] ? unknown : never)` with `S extends Store.Shape`: an
   unrelated shape, or one that adds members, is a compile error. The pin
   proves mutual assignability, not identity, so it cannot see through
   method-syntax parameter bivariance — a member redeclared as a method
@@ -159,9 +162,9 @@ those fields mean exactly what [xdg](xdg.md) says, precedence ladder
 included — plus a required `store` and optional `cache`.
 
 `App.layer` always provides **both** databases, and **building it opens
-and migrates both eagerly**. A conditional-`Cache` flag would either lie
+and migrates both eagerly**. A conditional-`SqlCache` flag would either lie
 in the type or force a second layer type for no gain — but passing no
-`cache` options **still opens `cache.db`**, because `CacheOptions` are
+`cache` options **still opens `cache.db`**, because `SqlCache.Options` are
 all-optional and absence means defaults, not absence.
 
 `App.layerDirs(options)` is the directories half alone — exactly
@@ -196,7 +199,7 @@ composes over `AppTest.layer` with one `Layer.provide` on the same volume:
 a config body seeded under the namespace's config directory loads, a
 `save` lands there, and `MemoryFileSystem.Volume` reads it back. One
 `AppTest.layer(...)` call is one volume, shared by a `layer(...)` block's
-tests. The databases stay off it — `Store` and `Cache` open SQLite
+tests. The databases stay off it — `Store` and `SqlCache` open SQLite
 through the native binding, which never sees `FileSystem` — so
 `AppStore.layer`/`AppCache.layer` must **never** be composed over
 `AppTest.layer` (their `ensure*` passes on the volume and the binding then
@@ -273,7 +276,7 @@ and `AppCache.layer` run the ensure inside `Layer.unwrap`, before the
 store layer is built — turns a setup failure into a directory that exists.
 Nothing is `orDie`d: "the state directory could not be created" is an
 expected, recoverable boundary failure and it stays on `E`. The
-integration suite watches a naive `Store.layerSqlite`-without-`ensureState`
+integration suite watches a naive `NodeStore.layer`-without-`ensureState`
 composition defect; do not reorder the two.
 
 ## Errors
@@ -301,7 +304,7 @@ telemetry-agnostic, but as the app-edge package its docs carry the kit's
 worked example of where OTel goes: the SDK layer composed once, at the
 top, beneath the application's own layer stack — libraries never import
 `@effect/opentelemetry`; applications do, exactly once. One caveat this
-package hands its consumers: the `Cache` it wires stores byte values, and
+package hands its consumers: the `SqlCache` it wires stores byte values, and
 Effect's `DateTimeUtc`/`Duration` schemas have no built-in transformation
 to a serializable form, so anything encoded into a cache value needs the
 `FromString`/`FromMillis` codecs rather than a bare `declare` schema.
@@ -312,7 +315,7 @@ Every export is a **parameterized layer factory**, so store's
 layer-memoization trap applies here in full and at maximum cost. Effect
 memoizes layers by reference; calling `App.layer(...)` inline at two
 provide sites opens **two databases** — two connections onto one file,
-two migration ledgers, and two independent `CacheEvent` PubSubs whose
+two migration ledgers, and two independent `SqlCache.Event` PubSubs whose
 subscribers each see half the events. **Bind the result to a `const`
 once and reuse that binding** — this is the package where an application
 is most likely to compose the same layer in two places, since `App.layer`

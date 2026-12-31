@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T04:24:56Z
+  at: 2026-12-30T23:40:08Z
 x-okfit-integrity:
   generated:
-    body: a6a49dda7c2dbd10
+    body: abe2b2d016e4d203
 ---
 
 # effected
@@ -41,7 +41,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `glob` | invention; a vendored minimatch dialect as pure string→predicate schemas |
 | `toml` | invention; a from-scratch, full-parity TOML engine |
 | `lockfiles` | extraction from `workspaces`; bun/npm/pnpm normalizers over the manager packages' document parsers |
-| `store` | extraction from `xdg`; migrated SQLite `Store` and TTL `Cache` |
+| `store` | extraction from `xdg`; migrated SQLite `Store` and TTL `SqlCache` |
 | `xdg` | port of `xdg-effect`; does not depend on `store` |
 | `files` | invention; `AtomicFile.write`, the atomic single-file write adopted across the kit, and `AtomicDirectory.write`, whole-directory replacement, over core `FileSystem` and `Path` in `R` |
 | `workspaces` | port of `workspaces-effect`; discovery, dependency graph, catalogs, change detection; pnpm 12's catalog semantics restated in-package, no `@pnpm/*` dependency |
@@ -72,8 +72,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `schema-org` | invention; schema.org vocabulary as Effect Schema classes |
 | `jsonl` | invention; append-only schema-validated JSONL journals |
 | `images` | invention; image facts (format, MIME, dimensions) from bytes and a generated-image cache behind a backend port store satisfies structurally |
-| `jwt` | invention; JWS, JWT, JWK and JWKS sign and verify over WebCrypto, with no `node:` import and `@effected/crypto` (also WebCrypto-only) and `@effected/http` as its only runtime dependencies, so it runs on Cloudflare workerd; the signer under `github`'s App auth and its Actions OIDC verifier |
-| `oidc` | invention; the OIDC vocabulary over `jwt`: the `IdentityToken` issuer contract (moved from `sbom`), ID-token claims, an unverified decode and an audience-guarded verify |
+| `jwt` | invention; JWS, JWT, JWK and JWKS sign and verify over WebCrypto, with no `node:` import and `@effected/crypto` (also WebCrypto-only) and `@effected/http` as its only runtime dependencies, so it runs on Cloudflare workerd; the signer under `github`'s App auth and its Actions OIDC verifier; the OpenID Connect modules `Oidc`, `IdTokenClaims` and `IdentityToken`, the last an issuer contract that reaches only `effect` |
 | `oauth` | port of the sign-in core of a consumer's SDK, plus invention; a public client's authorization-code flow with PKCE (`Pkce`, `OAuthClient`, `OAuthMetadata`, `TokenSet`), which sends each token request once and says how far a failed one came, over core `HttpClient`, `Digest` and `SecureRandom` with no `node:` import; `./node` adds the loopback callback, the browser, a private or keychain-encrypted token store and a `Session` that several processes share; `./testing` an authorization server in memory; regular dependencies on `http` and `crypto`, and on `files` and `commands` from `./node` alone |
 | `crypto` | extraction from `github-actions` and `savvy-web/build` intake; HMAC, constant-time comparison and AWS SigV4 over core `Mac` and `Digest` in `R`, no `node:` import |
 | `http` | extraction of the bounded body read `jwt` and `runtimes` each hand-rolled (#1699); `ResponseBody.readLimited` and `readLimitedText` over any core `HttpIncomingMessage`, refusing an oversized declared `content-length` before reading and stopping the stream at the cap through core's `Stream.limitBytes`; and the extraction of the outbound HTTP helpers five packages copied (#1572): `HttpMetrics`, the outbound HTTP family recorded on each package's own instruments, and `HttpTracing.withoutPropagation`; no `node:` import |
@@ -89,7 +88,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `mcp` | tool; invention; the `effected-mcp` stdio server with the `identity` tool and the `package_build`, `action_build`, `action_init`, `schema_build`, `schema_check` and `schema_validate` tools over `effect/ai`, `mcp-kit` and `engine` |
 | `engine` | tool; invention; the tool's shared logic that both front ends report through: `Identity.report`, and the `./schema` subpath (config loader, runner, report classes, version check, the two shipped ajv engines), and the `./build` subpath (`BuildRun`, `ActionRun` and their result classes), built on `kit`, `schemastore` and `bundler` |
 
-The roster is **59 packages**: 54 libraries, one companion (`pnpm-plugin-effected`) and the four packages of the `effected` tool (`plugin`, `cli`, `mcp`, `engine`), which are an application. `cli-kit`, `mcp-kit`, `kit`, `plugin`, `changesets`, `bundler`, `manifest`, `shell`, `s3`, `markdown-lint`, `pnpm`, `bun`, `facts`, `oauth` and `telemetry` are new npm names, not yet published. `cli`, `mcp` and `engine` published before as the old kit libraries, and their next release is the tool package under the same name. `pnpm-plugin-effected` is already published.
+The roster is **58 packages**: 53 libraries, one companion (`pnpm-plugin-effected`) and the four packages of the `effected` tool (`plugin`, `cli`, `mcp`, `engine`), which are an application. `cli-kit`, `mcp-kit`, `kit`, `plugin`, `changesets`, `bundler`, `manifest`, `shell`, `s3`, `markdown-lint`, `pnpm`, `bun`, `facts`, `oauth` and `telemetry` are new npm names, not yet published. `cli`, `mcp` and `engine` published before as the old kit libraries, and their next release is the tool package under the same name. `pnpm-plugin-effected` is already published.
 
 ### Consumers
 

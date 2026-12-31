@@ -312,5 +312,360 @@
 		},
 		"rolldown": 1000,
 		"esbuild": 1500
+	},
+	{
+		"package": "@effected/github-commands",
+		"entry": ".",
+		"member": "WorkflowCommand.addMask",
+		"marker": "add-mask",
+		"absent": {
+			"rolldown": ["endgroup", "@effected/github-commands/GroupDepth", "\\u1CD3\\uFE73"]
+		},
+		"importFree": true,
+		"rolldown": 1000,
+		"esbuild": 2000
+	},
+	{
+		"package": "@effected/spdx",
+		"entry": ".",
+		"member": "SpdxExpression.parse",
+		"marker": "effected.spdx.SpdxExpression.parse",
+		"absent": {
+			"rolldown": ["effected.spdx.License.parse", "effected.spdx.LicenseException.parse"]
+		},
+		"rolldown": 54000,
+		"esbuild": 56500
+	},
+	{
+		"package": "@effected/spdx",
+		"entry": "./SpdxExpression",
+		"member": "parse",
+		"marker": "effected.spdx.SpdxExpression.parse",
+		"absent": {
+			"rolldown": ["effected.spdx.License.parse", "effected.spdx.LicenseException.parse"],
+			"esbuild": ["effected.spdx.License.parse", "effected.spdx.LicenseException.parse"]
+		},
+		"rolldown": 54000,
+		"esbuild": 55500
+	},
+	{
+		"package": "@effected/webhooks",
+		"entry": ".",
+		"member": "SharedSecret.verify",
+		"marker": "effected.webhooks.SharedSecret.verify",
+		"absent": {
+			"rolldown": [
+				"effected.webhooks.SharedSecret.attest",
+				"effected.webhooks.SharedSecret.verifyAttested",
+				"effected.webhooks.GitHub.verify",
+				"effected.webhooks.HmacHeader.verify",
+				"effected.webhooks.Sanity.verify",
+				"effected.webhooks.StandardWebhooks.verify",
+				"effected.webhooks.Stripe.verify"
+			]
+		},
+		"rolldown": 4000,
+		"esbuild": 7000
+	},
+	{
+		"package": "@effected/webhooks",
+		"entry": "./SharedSecret",
+		"member": "verify",
+		"marker": "effected.webhooks.SharedSecret.verify",
+		"absent": {
+			"rolldown": [
+				"effected.webhooks.SharedSecret.attest",
+				"effected.webhooks.SharedSecret.verifyAttested",
+				"effected.webhooks.GitHub.verify",
+				"effected.webhooks.HmacHeader.verify",
+				"effected.webhooks.Sanity.verify",
+				"effected.webhooks.StandardWebhooks.verify",
+				"effected.webhooks.Stripe.verify"
+			],
+			"esbuild": [
+				"effected.webhooks.SharedSecret.attest",
+				"effected.webhooks.SharedSecret.verifyAttested",
+				"effected.webhooks.GitHub.verify",
+				"effected.webhooks.HmacHeader.verify",
+				"effected.webhooks.Sanity.verify",
+				"effected.webhooks.StandardWebhooks.verify",
+				"effected.webhooks.Stripe.verify"
+			]
+		},
+		"rolldown": 4000,
+		"esbuild": 4000
+	},
+	{
+		"package": "@effected/s3",
+		"entry": ".",
+		"member": "S3Client.S3NotFoundError",
+		"marker": "no such object",
+		"absent": {
+			"rolldown": [
+				"effected.s3.S3Client.put",
+				"effected.s3.S3Client.get",
+				"effected.s3.S3Client.head",
+				"effected.s3.S3Client.delete",
+				"effected.s3.S3Client.list"
+			]
+		},
+		"rolldown": 1500,
+		"esbuild": 30500
+	},
+	{
+		"package": "@effected/s3",
+		"entry": "./S3Client",
+		"member": "S3NotFoundError",
+		"marker": "no such object",
+		"absent": {
+			"rolldown": [
+				"effected.s3.S3Client.put",
+				"effected.s3.S3Client.get",
+				"effected.s3.S3Client.head",
+				"effected.s3.S3Client.delete",
+				"effected.s3.S3Client.list"
+			],
+			"esbuild": [
+				"effected.s3.S3Client.put",
+				"effected.s3.S3Client.get",
+				"effected.s3.S3Client.head",
+				"effected.s3.S3Client.delete",
+				"effected.s3.S3Client.list"
+			]
+		},
+		"rolldown": 1500,
+		"esbuild": 1500
+	},
+	{
+		"package": "@effected/templates",
+		"entry": ".",
+		"member": "SectionDocument.parse",
+		"marker": "effected.templates.SectionDocument.parse",
+		"absent": {
+			"rolldown": ["effected.templates.ManagedSection.syncAll", "@effected/templates/ManagedSection"],
+			"esbuild": ["effected.templates.ManagedSection.syncAll", "@effected/templates/ManagedSection"]
+		},
+		"rolldown": 12000,
+		"esbuild": 12000
+	},
+	{
+		"package": "@effected/templates",
+		"entry": "./SectionDocument",
+		"member": "parse",
+		"marker": "effected.templates.SectionDocument.parse",
+		"absent": {
+			"rolldown": ["effected.templates.ManagedSection.syncAll", "@effected/templates/ManagedSection"],
+			"esbuild": ["effected.templates.ManagedSection.syncAll", "@effected/templates/ManagedSection"]
+		},
+		"rolldown": 12000,
+		"esbuild": 11500
+	},
+	{
+		"package": "@effected/jsonl",
+		"entry": ".",
+		"member": "Line.parseResult",
+		"marker": "unterminated final line",
+		"absent": {
+			"rolldown": [
+				"cannot serialize payload for event",
+				"journal not found:",
+				"effected.jsonl.Journal.append",
+				"node:fs"
+			],
+			"esbuild": [
+				"cannot serialize payload for event",
+				"journal not found:",
+				"effected.jsonl.Journal.append",
+				"node:fs"
+			]
+		},
+		"rolldown": 1500,
+		"esbuild": 2000
+	},
+	{
+		"package": "@effected/jsonl",
+		"entry": "./Line",
+		"member": "parseResult",
+		"marker": "unterminated final line",
+		"absent": {
+			"rolldown": [
+				"cannot serialize payload for event",
+				"journal not found:",
+				"effected.jsonl.Journal.append",
+				"node:fs"
+			],
+			"esbuild": [
+				"cannot serialize payload for event",
+				"journal not found:",
+				"effected.jsonl.Journal.append",
+				"node:fs"
+			]
+		},
+		"rolldown": 1500,
+		"esbuild": 1500
+	},
+	{
+		"package": "@effected/store",
+		"entry": ".",
+		"member": "Utf8Bytes.FromString",
+		"marker": "not valid UTF-8",
+		"absent": {
+			"rolldown": [
+				"effected.store.Store.rollback",
+				"_cache_migrations",
+				"effected.store.Cache.get",
+				"degrading to a no-op cache"
+			],
+			"esbuild": [
+				"effected.store.Store.rollback",
+				"_cache_migrations",
+				"effected.store.Cache.get",
+				"degrading to a no-op cache"
+			]
+		},
+		"rolldown": 1500,
+		"esbuild": 1500
+	},
+	{
+		"package": "@effected/store",
+		"entry": ".",
+		"member": "Store.layer",
+		"marker": "effected.store.Store.migrate",
+		"absent": {
+			"rolldown": ["not valid UTF-8", "_cache_migrations", "effected.store.Cache.get", "degrading to a no-op cache"]
+		},
+		"rolldown": 16000,
+		"esbuild": 16500
+	},
+	{
+		"package": "@effected/store",
+		"entry": "./SqlCache",
+		"member": "through",
+		"marker": "@effected/store/Cache",
+		"absent": {
+			"rolldown": [
+				"effected.store.Store.rollback",
+				"_cache_migrations",
+				"effected.store.Cache.get",
+				"degrading to a no-op cache"
+			],
+			"esbuild": [
+				"effected.store.Store.rollback",
+				"_cache_migrations",
+				"effected.store.Cache.get",
+				"degrading to a no-op cache"
+			]
+		},
+		"rolldown": 2500,
+		"esbuild": 2000
+	},
+	{
+		"package": "@effected/images",
+		"entry": ".",
+		"member": "ImageFacts.decode",
+		"marker": "effected.images.ImageFacts.fromBytes",
+		"absent": {
+			"rolldown": [
+				"effected.images.ImageCacheKey.fromParams",
+				"effected.images.ImageCache.getOrGenerate",
+				"effected.images.ImageBackendDirectory.get"
+			],
+			"esbuild": [
+				"effected.images.ImageCacheKey.fromParams",
+				"effected.images.ImageCache.getOrGenerate",
+				"effected.images.ImageBackendDirectory.get"
+			]
+		},
+		"rolldown": 7500,
+		"esbuild": 7500
+	},
+	{
+		"package": "@effected/images",
+		"entry": "./ImageFacts",
+		"member": "decode",
+		"marker": "effected.images.ImageFacts.fromBytes",
+		"absent": {
+			"rolldown": [
+				"effected.images.ImageCacheKey.fromParams",
+				"effected.images.ImageCache.getOrGenerate",
+				"effected.images.ImageBackendDirectory.get"
+			],
+			"esbuild": [
+				"effected.images.ImageCacheKey.fromParams",
+				"effected.images.ImageCache.getOrGenerate",
+				"effected.images.ImageBackendDirectory.get"
+			]
+		},
+		"rolldown": 7500,
+		"esbuild": 7500
+	},
+	{
+		"package": "@effected/jwt",
+		"entry": ".",
+		"member": "Jwt.verify",
+		"marker": "effected.jwt.Jwt.verify",
+		"absent": {
+			"rolldown": [
+				"effected.jwt.Jws.sign",
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.Oidc.verify",
+				"effected.jwt.JwtKey.fromPkcs8Pem",
+				"@effected/jwt/IdentityToken"
+			],
+			"esbuild": [
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.Oidc.verify",
+				"effected.jwt.JwtKey.fromPkcs8Pem",
+				"@effected/jwt/IdentityToken"
+			]
+		},
+		"rolldown": 6000,
+		"esbuild": 7500
+	},
+	{
+		"package": "@effected/jwt",
+		"entry": "./Jwt",
+		"member": "verify",
+		"marker": "effected.jwt.Jwt.verify",
+		"absent": {
+			"rolldown": [
+				"effected.jwt.Jws.sign",
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.Oidc.verify",
+				"effected.jwt.JwtKey.fromPkcs8Pem",
+				"@effected/jwt/IdentityToken"
+			],
+			"esbuild": [
+				"effected.jwt.Jws.sign",
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.Oidc.verify",
+				"effected.jwt.JwtKey.fromPkcs8Pem",
+				"@effected/jwt/IdentityToken"
+			]
+		},
+		"rolldown": 6000,
+		"esbuild": 6500
+	},
+	{
+		"package": "@effected/jwt",
+		"entry": "./IdentityToken",
+		"member": "IdentityToken",
+		"marker": "@effected/jwt/IdentityToken",
+		"absent": {
+			"rolldown": [
+				"IdentityTokenError",
+				"effected.jwt.Jwt.verify",
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.http.requests"
+			],
+			"esbuild": [
+				"IdentityTokenError",
+				"effected.jwt.Jwt.verify",
+				"effected.jwt.JwksResolver.fetch",
+				"effected.jwt.http.requests"
+			]
+		},
+		"rolldown": 1000,
+		"esbuild": 1000
 	}
 ]

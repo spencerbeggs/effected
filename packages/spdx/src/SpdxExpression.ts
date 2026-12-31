@@ -1,3 +1,9 @@
+/**
+ * SPDX license expressions as a tagged syntax tree, with parsing, canonical serialization and a string codec.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -7,12 +13,13 @@ import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import type { RawExpression, RawSimpleLicense } from "./internal/parser.js";
 import { parse as parseRaw } from "./internal/parser.js";
-import { InvalidSpdxExpressionError, License } from "./License.js";
+import type { License } from "./License.js";
+import { InvalidSpdxExpressionError, parseResult as parseLicenseResult } from "./License.js";
 
 /**
  * The structural shape the AST instances and their encoded POJOs share: every
  * variant carries `_tag` plus its own field names. Because the class instances
- * and the encoded form produced by {@link (SpdxExpression:variable).FromString}'s encode
+ * and the encoded form produced by {@link SpdxExpression.FromString}'s encode
  * side are structurally identical, ONE serializer walks either representation.
  */
 type SpdxNode =
@@ -27,7 +34,7 @@ type SpdxNode =
  * the canonical, fully-parenthesized SPDX string. This is the single source of
  * truth for canonical form: every node's `toString` and the codec encode side
  * both route through it, so the instance method and
- * {@link (SpdxExpression:variable).FromString}'s encode can never drift.
+ * {@link SpdxExpression.FromString}'s encode can never drift.
  */
 function serialize(node: SpdxNode): string {
 	switch (node._tag) {
@@ -49,7 +56,7 @@ function serialize(node: SpdxNode): string {
 /**
  * A simple-license leaf of an SPDX expression: a license identifier with the
  * trailing `+` ("or later") marker. This is the expression-level license node,
- * distinct from the catalog {@link License} class, which validates and resolves
+ * distinct from the catalog {@link License.License} class, which validates and resolves
  * an identifier but does not model the `+` operator.
  *
  * @public
@@ -108,15 +115,15 @@ export class WithExceptionNode extends Schema.TaggedClass<WithExceptionNode>()("
 
 /**
  * The conjunction (`AND`) of two sub-expressions. Recursive: its children are
- * any {@link (SpdxExpression:type)}, expressed via `Schema.suspend`.
+ * any {@link SpdxExpression.(SpdxExpression:type)}, expressed via `Schema.suspend`.
  *
  * @public
  */
 export class AndNode extends Schema.TaggedClass<AndNode>()("And", {
 	/** The left operand. */
-	left: Schema.suspend((): Schema.Codec<SpdxExpression> => SpdxExpressionUnion),
+	left: Schema.suspend((): Schema.Codec<SpdxExpression> => SpdxExpression),
 	/** The right operand. */
-	right: Schema.suspend((): Schema.Codec<SpdxExpression> => SpdxExpressionUnion),
+	right: Schema.suspend((): Schema.Codec<SpdxExpression> => SpdxExpression),
 }) {
 	/** The canonical, fully-parenthesized string form `(left AND right)`. */
 	override toString(): string {
@@ -126,15 +133,15 @@ export class AndNode extends Schema.TaggedClass<AndNode>()("And", {
 
 /**
  * The disjunction (`OR`) of two sub-expressions. Recursive: its children are
- * any {@link (SpdxExpression:type)}, expressed via `Schema.suspend`.
+ * any {@link SpdxExpression.(SpdxExpression:type)}, expressed via `Schema.suspend`.
  *
  * @public
  */
 export class OrNode extends Schema.TaggedClass<OrNode>()("Or", {
 	/** The left operand. */
-	left: Schema.suspend((): Schema.Codec<SpdxExpression> => SpdxExpressionUnion),
+	left: Schema.suspend((): Schema.Codec<SpdxExpression> => SpdxExpression),
 	/** The right operand. */
-	right: Schema.suspend((): Schema.Codec<SpdxExpression> => SpdxExpressionUnion),
+	right: Schema.suspend((): Schema.Codec<SpdxExpression> => SpdxExpression),
 }) {
 	/** The canonical, fully-parenthesized string form `(left OR right)`. */
 	override toString(): string {
@@ -151,10 +158,19 @@ export class OrNode extends Schema.TaggedClass<OrNode>()("Or", {
  */
 export type SpdxExpression = LicenseNode | LicenseRefNode | WithExceptionNode | AndNode | OrNode;
 
-// The union schema. Declared after the member classes it names, and referenced
-// from `AndNode`/`OrNode` only through a `Schema.suspend` thunk, so no member's
-// static initializer touches it before it is defined.
-const SpdxExpressionUnion = Schema.Union([LicenseNode, LicenseRefNode, WithExceptionNode, AndNode, OrNode]);
+/**
+ * The recursive tagged-union `Schema` for the AST.
+ *
+ * @remarks
+ * The parser's nesting-depth cap guards STRING parsing only (via {@link SpdxExpression.parse}
+ * and {@link SpdxExpression.FromString}); decoding an already-built POJO directly through
+ * this raw `Schema` is not depth-capped.
+ *
+ * @public
+ */
+// Declared after the member classes it names, and referenced from `AndNode`/`OrNode` only through a
+// `Schema.suspend` thunk, so no member's static initializer touches it before it is defined.
+export const SpdxExpression = Schema.Union([LicenseNode, LicenseRefNode, WithExceptionNode, AndNode, OrNode]);
 
 // Materialize a raw simple-expression leaf — the shape a `WITH` clause binds
 // to — into its typed node. The `licenseRef` arm uses a conditional spread:
@@ -190,38 +206,35 @@ function materialize(raw: RawExpression): SpdxExpression {
 
 /**
  * Validate and parse an SPDX license expression synchronously, returning a
- * `Result`. This is the package's sync primitive: {@link isValidExpression},
- * the Effect {@link (SpdxExpression:variable).parse}, and {@link (SpdxExpression:variable).FromString}
+ * `Result`. This is the package's sync primitive: {@link SpdxExpression.isValid},
+ * the Effect {@link SpdxExpression.parse} and {@link SpdxExpression.FromString}
  * all derive from it, so the four surfaces can never disagree.
  *
  * Every malformation — a bad token, an unbalanced parenthesis, a dangling
  * `AND`/`OR`, an unknown identifier or exception, or nesting past the parser's
- * depth cap — fails with {@link InvalidSpdxExpressionError} on the failure
+ * depth cap — fails with {@link License.InvalidSpdxExpressionError} on the failure
  * channel; the parser never throws.
+ *
+ * @public
  */
-// Annotated with its explicit function type (not just a signature on the arrow):
-// as the `SpdxExpression.parseResult` facade member, an unannotated local is
-// emitted as `typeof parseResult` and leaks an un-exported symbol
-// (ae-forgotten-export) onto the `@public` surface, while an annotated const
-// inlines its declared type like `FromString` does.
-const parseResult: (input: string) => Result.Result<SpdxExpression, InvalidSpdxExpressionError> = (input) => {
+export function parseResult(input: string): Result.Result<SpdxExpression, InvalidSpdxExpressionError> {
 	const raw = parseRaw(input);
 	return raw === undefined ? Result.fail(new InvalidSpdxExpressionError({ input })) : Result.succeed(materialize(raw));
-};
+}
 
 /**
  * Whether `input` is a syntactically and catalog-valid SPDX license expression.
  * The synchronous, allocation-light predicate for non-Effect callers (lint
  * hooks, config-time checks); it shares its engine with
- * {@link (SpdxExpression:variable).parse}, so a `true` here guarantees a successful parse.
+ * {@link SpdxExpression.parse}, so a `true` here guarantees a successful parse.
  *
  * @example
  * ```ts
- * import { isValidExpression } from "@effected/spdx";
+ * import { SpdxExpression } from "@effected/spdx";
  *
- * console.log(isValidExpression("(MIT OR Apache-2.0)"));
+ * console.log(SpdxExpression.isValid("(MIT OR Apache-2.0)"));
  * // => true
- * console.log(isValidExpression("MIT AND"));
+ * console.log(SpdxExpression.isValid("MIT AND"));
  * // => false
  * ```
  *
@@ -229,18 +242,33 @@ const parseResult: (input: string) => Result.Result<SpdxExpression, InvalidSpdxE
  * @returns `true` when `input` parses, `false` otherwise
  * @public
  */
-export function isValidExpression(input: string): boolean {
+export function isValid(input: string): boolean {
 	return Result.isSuccess(parseResult(input));
 }
 
-const parseEffect = Effect.fn("effected.spdx.SpdxExpression.parse")(
+/**
+ * Parse an SPDX license expression, failing with
+ * {@link License.InvalidSpdxExpressionError} on any malformed or unknown input.
+ * Derived from {@link SpdxExpression.parseResult} behind the
+ * `SpdxExpression.parse` span, so the Effect and sync forms cannot drift.
+ *
+ * @public
+ */
+export const parse = Effect.fn("effected.spdx.SpdxExpression.parse")(
 	(input: string) => Effect.fromResult(parseResult(input)),
 	SpanSeal.seal,
 );
 
-const FromString: Schema.Codec<SpdxExpression, string> = Schema.String.pipe(
+/**
+ * A `Schema.Codec` from a raw expression string to the AST and back. Decoding
+ * runs the hardened parser; encoding emits the canonical, fully-parenthesized
+ * string via each node's `toString`.
+ *
+ * @public
+ */
+export const FromString: Schema.Codec<SpdxExpression, string> = Schema.String.pipe(
 	Schema.decodeTo(
-		SpdxExpressionUnion,
+		SpdxExpression,
 		SchemaTransformation.transformEffect({
 			decode: (input: string) => {
 				const result = parseResult(input);
@@ -259,7 +287,7 @@ const FromString: Schema.Codec<SpdxExpression, string> = Schema.String.pipe(
 );
 
 /**
- * Resolve one simple-license leaf to its catalog {@link License}.
+ * Resolve one simple-license leaf to its catalog {@link License.License}.
  *
  * @remarks
  * The `+` ("or later") marker is dropped: it qualifies a catalog entry rather
@@ -269,7 +297,7 @@ const FromString: Schema.Codec<SpdxExpression, string> = Schema.String.pipe(
  * validated, but a hand-built node can carry anything.
  */
 const licenseOfLeaf = (leaf: LicenseNode | LicenseRefNode): Option.Option<License> =>
-	Result.getSuccess(License.parseResult(leaf._tag === "License" ? leaf.id : serialize(leaf)));
+	Result.getSuccess(parseLicenseResult(leaf._tag === "License" ? leaf.id : serialize(leaf)));
 
 /** Append every license leaf, left to right, skipping ids that do not resolve. */
 const collectLicenses = (expr: SpdxExpression, into: Array<License>): void => {
@@ -317,9 +345,10 @@ const collectLicenses = (expr: SpdxExpression, into: Array<License>): void => {
  *
  * @param expr - the expression to read
  * @returns the licenses it names, in written order
+ *
+ * @public
  */
-// Annotated so the facade member emits its signature, not `typeof licensesOf`.
-const licensesOf: (expr: SpdxExpression) => ReadonlyArray<License> = (expr) => {
+export function licensesOf(expr: SpdxExpression): ReadonlyArray<License> {
 	const collected: Array<License> = [];
 	collectLicenses(expr, collected);
 	const seen = new Set<string>();
@@ -328,7 +357,7 @@ const licensesOf: (expr: SpdxExpression) => ReadonlyArray<License> = (expr) => {
 		seen.add(license.id);
 		return true;
 	});
-};
+}
 
 /**
  * The single license an expression can be said to be under, when there is one.
@@ -346,7 +375,7 @@ const licensesOf: (expr: SpdxExpression) => ReadonlyArray<License> = (expr) => {
  * - **`AND`** — `Option.none()`. A conjunction means every term binds at once,
  *   so no single license represents it, and picking one would silently drop a
  *   term that legally applies. A caller that reaches this should emit the array
- *   from {@link (SpdxExpression:variable).licensesOf} instead.
+ *   from {@link SpdxExpression.licensesOf} instead.
  *
  * @example
  * ```ts
@@ -363,9 +392,10 @@ const licensesOf: (expr: SpdxExpression) => ReadonlyArray<License> = (expr) => {
  *
  * @param expr - the expression to read
  * @returns the primary license, or none when the expression has no single one
+ *
+ * @public
  */
-// Annotated so the facade member emits its signature, not `typeof primaryLicense`.
-const primaryLicense: (expr: SpdxExpression) => Option.Option<License> = (expr) => {
+export function primaryLicense(expr: SpdxExpression): Option.Option<License> {
 	switch (expr._tag) {
 		case "License":
 		case "LicenseRef":
@@ -377,54 +407,4 @@ const primaryLicense: (expr: SpdxExpression) => Option.Option<License> = (expr) 
 		case "And":
 			return Option.none();
 	}
-};
-
-/**
- * The SPDX license-expression facade: the AST union schema plus the parse,
- * validate and codec entry points. The `SpdxExpression` name is both the AST
- * type (above) and this value namespace.
- *
- * @public
- */
-export const SpdxExpression = {
-	/**
-	 * The recursive tagged-union `Schema` for the AST.
-	 *
-	 * @remarks
-	 * The parser's nesting-depth cap guards STRING parsing only (via {@link (SpdxExpression:variable).parse}
-	 * and {@link (SpdxExpression:variable).FromString}); decoding an already-built POJO directly through
-	 * this raw `Schema` is not depth-capped.
-	 */
-	Schema: SpdxExpressionUnion,
-	/**
-	 * A `Schema.Codec` from a raw expression string to the AST and back. Decoding
-	 * runs the hardened parser; encoding emits the canonical, fully-parenthesized
-	 * string via each node's `toString`.
-	 */
-	FromString,
-	/**
-	 * Parse an SPDX license expression, failing with
-	 * {@link InvalidSpdxExpressionError} on any malformed or unknown input.
-	 * Derived from {@link (SpdxExpression:variable).parseResult} behind the
-	 * `SpdxExpression.parse` span, so the Effect and sync forms cannot drift.
-	 */
-	parse: parseEffect,
-	/**
-	 * The synchronous `Result`-returning parser — the single source of truth the
-	 * Effect {@link (SpdxExpression:variable).parse} and {@link isValidExpression} derive
-	 * from. Reach for it at synchronous boundaries.
-	 */
-	parseResult,
-	/**
-	 * The single license an expression can be said to be under, or none when it
-	 * has no single one — notably for `AND`, where every term binds at once.
-	 * Pair with {@link (SpdxExpression:variable).licensesOf} for the array form.
-	 */
-	primaryLicense,
-	/**
-	 * Every license an expression names, in written order, de-duplicated by
-	 * identifier. The accessor to reach for wherever more than one license is
-	 * permitted.
-	 */
-	licensesOf,
-} as const;
+}

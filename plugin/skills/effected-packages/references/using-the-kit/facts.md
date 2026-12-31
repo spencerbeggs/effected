@@ -124,21 +124,21 @@ cut across packages.
   the `@effect/platform-bun` equivalents. **`NodeServices.layer` carries no
   crypto service**, `Digest.Digest` included: a package that requires it
   (`@effected/crypto`'s `MessageDigest`, `SigV4` and `Fingerprint`, `@effected/s3`,
-  `@effected/images/cache`, `JsoncFingerprint.hash`, `@effected/npm`'s
+  `@effected/images`' `ImageCacheKey.fromParams`, `JsoncFingerprint.hash`, `@effected/npm`'s
   `PackageTarball` and `PackagePublish`, `@effected/oauth`, which needs
   `SecureRandom` too, `@effected/github-actions`'
   `S3BlobStore.layer`, which also needs `Mac.Mac`) also needs `NodeCrypto.layerDigest`
   from `@effect/platform-node` or core's `Digest.layerWebCrypto`, and a `Mac`,
   `Signature` or `SecureRandom` requirement needs its own family layer the
   same way. `runtimes` needs only
-  `FetchHttpClient.layer`; `store`'s sqlite layers bundle their own Node
-  driver. Pure packages and every `layerTest`/`testLayer` need nothing.
+  `FetchHttpClient.layer`; `@effected/store/node`'s layers need
+  nothing in `R` but the `@effect/sql-sqlite-node` package installed. Pure packages and every `layerTest`/`testLayer` need nothing.
 - Parameterized layer factories (`ConfigFile.layer(...)`,
-  `Store.layerSqlite(...)`, `App.layer(...)`, `WorkspaceDiscovery.layer(...)`)
+  `NodeStore.layer(...)`, `App.layer(...)`, `WorkspaceDiscovery.layer(...)`)
   mint a fresh layer per call and layers memoize by reference — bind the
   result to a `const` once and reuse it.
-- Test machinery worth knowing: `ConfigFile.testLayer`, `Store.layerTest`,
-  `Cache.layerTest`, `AppTest.layer` (`@effected/app/testing`), `@effected/npm`'s `Default` noop
+- Test machinery worth knowing: `ConfigFile.testLayer`, `TestStore.layerMemory`,
+  `TestSqlCache.layerMemory`, `AppTest.layer` (`@effected/app/testing`), `@effected/npm`'s `Default` noop
   resolvers, and `@effected/runtimes`' `.layerOffline`. Everything else tests
   against core layers (`Path.layer`; a `FileSystem` double is `@effected/memfs`,
   never `FileSystem.layerNoop`) or a mocked

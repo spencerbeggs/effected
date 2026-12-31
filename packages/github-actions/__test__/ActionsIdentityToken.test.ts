@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ActionsOidcClaims } from "@effected/github";
-import { IdentityToken, IdentityTokenError } from "@effected/oidc";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import { Cause, Effect, Equal, Exit, Layer, Redacted } from "effect";
 import { ActionsIdentityToken, OidcTokenError, OidcTokenIssuer } from "../src/index.js";
 
@@ -30,14 +30,16 @@ const CLAIMS = ActionsOidcClaims.make({
 	actorId: 583231,
 });
 
-const provided = <A, E>(program: Effect.Effect<A, E, IdentityToken>, issuer: Layer.Layer<OidcTokenIssuer>) =>
-	program.pipe(Effect.provide(ActionsIdentityToken.layer.pipe(Layer.provide(issuer))));
+const provided = <A, E>(
+	program: Effect.Effect<A, E, IdentityToken.IdentityToken>,
+	issuer: Layer.Layer<OidcTokenIssuer>,
+) => program.pipe(Effect.provide(ActionsIdentityToken.layer.pipe(Layer.provide(issuer))));
 
 describe("ActionsIdentityToken", () => {
 	it.effect("serves sbom's IdentityToken from the runner's OIDC issuer", () =>
 		provided(
 			Effect.gen(function* () {
-				const identity = yield* IdentityToken;
+				const identity = yield* IdentityToken.IdentityToken;
 				const token = yield* identity.token("sigstore");
 				// `layerFor` answers with a real decodable JWT built from the claims,
 				// so the value crossing the seam is a token, not a placeholder. The
@@ -56,7 +58,7 @@ describe("ActionsIdentityToken", () => {
 		Effect.gen(function* () {
 			const audiences: Array<string | undefined> = [];
 			yield* provided(
-				Effect.flatMap(IdentityToken, (identity) => identity.token("sigstore")),
+				Effect.flatMap(IdentityToken.IdentityToken, (identity) => identity.token("sigstore")),
 				OidcTokenIssuer.layerTest({
 					token: (audience) =>
 						Effect.suspend(() => {
@@ -74,9 +76,9 @@ describe("ActionsIdentityToken", () => {
 	it.effect("rewraps an issuer failure as IdentityTokenError, keeping the audience and the cause", () =>
 		provided(
 			Effect.gen(function* () {
-				const identity = yield* IdentityToken;
+				const identity = yield* IdentityToken.IdentityToken;
 				const error = yield* Effect.flip(identity.token("sigstore"));
-				assert.instanceOf(error, IdentityTokenError);
+				assert.instanceOf(error, IdentityToken.IdentityTokenError);
 				assert.strictEqual(error.audience, "sigstore");
 				// The original OidcTokenError survives structurally, so "why did the
 				// runner decline" (missing `id-token: write`) is still readable.
@@ -92,7 +94,7 @@ describe("ActionsIdentityToken", () => {
 	it.effect("an unstubbed issuer member still dies loudly through the adapter", () =>
 		provided(
 			Effect.gen(function* () {
-				const identity = yield* IdentityToken;
+				const identity = yield* IdentityToken.IdentityToken;
 				const exit = yield* Effect.exit(identity.token("sigstore"));
 				// The die-loudly default survives the bridge AS A DEFECT: a bare
 				// Failure check would also pass for a typed fail, which is exactly

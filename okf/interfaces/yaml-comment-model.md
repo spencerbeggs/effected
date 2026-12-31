@@ -8,7 +8,7 @@ resource: ../../packages/yaml/src/internal/composer/comments.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T11:48:27Z
+  at: 2026-12-30T18:59:27Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:07.272Z
@@ -18,13 +18,15 @@ verified:
     at: 2026-11-25T21:38:57Z
   - by: human:spencer
     at: 2026-12-30T16:14:33Z
+  - by: human:spencer
+    at: 2026-12-31T01:26:32Z
 x-okfit-integrity:
   generated:
-    body: ceaa0267379d14a7
+    body: 804ae0be35067fbd
   verified:
     by: human:spencer
-    at: 2026-12-30T16:14:33Z
-    content: 24e1cc656fe39370
+    at: 2026-12-31T01:26:32Z
+    content: bb0fbeefe79b0396
 ---
 
 # @effected/yaml comment model
@@ -40,27 +42,67 @@ undiscriminated `comment` field makes a composer attribute own-line comments
 *backward*, so `# section` above `b:` re-emits as `a: 1 # section` —
 relocating a comment onto the wrong line and construct, a worse fidelity bug
 than dropping it. And the fields live on the key and value nodes, not on
-`YamlPair`, which is where the model actually closes.
+`YamlPair`, but for the one line that is neither node's.
 
 ## The fields
 
 `YamlScalar`, `YamlMap`, `YamlSeq` and `YamlAlias` each carry
 `commentBefore` (own-line comment text directly above), `comment` (strictly
 **trailing**) and `spaceBefore` (a blank line preceded the node and its
-`commentBefore` block) — `src/internal/node.ts`. `YamlPair` carries none —
-it is `key` and `value`, nothing else. `YamlDocument.YamlDocument` uses the
-same two names as the node classes: `commentBefore` is the leading header block, and
+`commentBefore` block) — `src/internal/node.ts`. `YamlDocument.YamlDocument`
+uses the same two names as the node classes: `commentBefore` is the leading header block, and
 `comment` the trailing one.
 
-`YamlMap` and `YamlSeq` carry a fourth, `commentAfter`: the comment behind the
-closing bracket of a flow collection that spans two or more lines. Its
-`comment` is the run above that bracket, inside, and one field for both
-places loses which of them a comment stood at — the writer then moved the
-one behind the bracket inside. A flow collection on one line has no inner
-run, so the comment behind it stays its `comment`. On a collection that is
-the key of an entry with a `?`, the field also holds the comment behind the
-`:`, with the value on the lines below. On any other collection in block
-style, which only a caller builds, it is written below the last entry.
+Each field of a collection and of a pair has one meaning:
+
+| Field | Where the comment stands |
+| --- | --- |
+| `comment` of a scalar or an alias | on the line the node ends on; for a block scalar, in its header; for the value of an entry with a `?`, ahead of the `:` too |
+| `comment` of a flow collection | behind the closing bracket, on one line or several |
+| `comment` of a block collection | on the lines below the last entry |
+| `commentInside` of a `YamlMap` or a `YamlSeq` | on the lines before the closing bracket of a flow collection |
+| `comment` of a `YamlPair` | on the line of the `:` of an entry with a `?`, the value on the lines below or absent |
+
+One field for the first two places of a flow collection loses which of them a
+comment stood at, and a field whose meaning depends on how many lines the
+collection takes makes every reader ask that first. So `commentInside` is its
+own field. An empty collection is written `{}` or `[]`, with no line inside,
+so its `commentInside` is written behind it, ahead of its `comment`. A
+collection in block style has no bracket, and only a caller gives it a
+`commentInside`; it is written below the last entry, above the `comment`.
+
+The pair has a slot for the one line that belongs to no node: that of the `:`
+below a `?`. The kind of the key does not matter: `? a` and `? [a]` above
+`: # c` and a list both give the pair the comment. A key that cannot be
+written without a `?`, such as `[a]` in `[a]: # c`, gives it to the pair too.
+In `a: # c` the line is the key's, and so is the comment. The writer spells
+`? a` as `a:`, so that comment is the key's when the text is read again; the
+text does not change.
+
+A comment ahead of the `:` of an entry with a `?` is the `comment` of the key
+where the key cannot be an implicit one and has a line with room for it. Behind
+the bracket of a flow collection each such comment is the key's. A plain or a
+quoted scalar with a line break in its text owns the one on the line it ends on
+and hands on those on the lines below it. The writer may spell such a scalar as
+a block scalar, which has room for a comment in its header and nowhere else: a
+second one, written below the text, would be read as the pair's or the value's.
+The writer puts the comment of the key with the key again, with a value or
+without one, and never behind the `:`, where it would be read as the pair's.
+
+Any other key hands the comment on. A value that takes one line and has no
+comment holds it as its `comment`, so `? a # k` above `: v` is written
+`a: v # k`, and with a comment behind the value the two are joined, `? a # k`
+above `: 1 # c`. Where the value has no such line, or there is no value, the
+comment goes to a simple key, or else to the pair. A key on one line that the
+writer gives a `?` for its length alone counts as a simple one here: `? LONG # k`
+above `: v` gives the comment to the value, and above a `:` with no value the
+key has it, with those on the lines between the two.
+
+An encoded node with the former name for the comment behind a bracket fails to
+decode, with a typed error at that key (`refusedFields` in
+`src/internal/node.ts`). A decode ignores a key it does not know, so without
+that the comment would be dropped in silence. The declared type leaves the
+field out, so a reader of it fails to compile.
 
 **Two node slots per entry rather than one pair slot is the whole point.** A
 key-line comment and a value's trailing comment become different fields on
@@ -153,15 +195,17 @@ rendered line across the bare, `---` and tag/anchor branches.
 `preserveComments` delivers what its name promises instead of reaching only
 the document comment. Canonical mode (`forceDefaultStyles`) is comment-free
 — that is what keeps the e2e harness's byte-equality assertions comparing
-structure rather than trivia. The visitor's `Comment` event carries
-`placement: "leading" | "trailing"`; it walks alias comments and emits no
-pair-level events, which leaves the stream a consumer sees unchanged because
-the key and value walks run at the pair's own path. `YamlFormat.modify`
+structure rather than trivia. The visitor's `Comment` event carries a
+`placement`: `"leading"` and `"trailing"` for `commentBefore` and `comment` of
+a node, both ahead of its own event; `"inside"` for a `commentInside`, ahead of
+the end event of the collection; and `"entry"` for the `comment` of a pair,
+between the events of its key and those of its value, at the path and the
+depth of the `Pair` event. `YamlFormat.modify`
 replaces a value node outright, so the replacement starts comment-free while
 the entry's key keeps its own. What is written about the place stays: the
 comment and the blank line above a list item, the comment of an empty
 value, and a comment between a key and its value. The composer holds the last
-one on the key, above the value or, behind an explicit key, as the first part
+one on the key, on the pair, above the value or, behind an explicit key, as the first part
 of the value's own comment; the text between the two nodes tells it apart.
 
 Capture and emission are paired code, and a schema change leaves one half

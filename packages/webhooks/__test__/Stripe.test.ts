@@ -1,7 +1,7 @@
 import { assert, describe, layer } from "@effect/vitest";
 import { DateTime, Effect } from "effect";
 import StripeSdk from "stripe";
-import { Stripe } from "../src/Stripe.js";
+import * as Stripe from "../src/Stripe.js";
 import { NOON, STRIPE_SECRET } from "./fixtures/generate-vectors.js";
 import { MacLive, bytes, hmac, request } from "./helpers.js";
 

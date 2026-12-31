@@ -23,7 +23,9 @@
  */
 
 // `WorkflowCommand` and `CommandNeutralizer` are owned by the pure `@effected/github-commands`; this entrypoint re-exports them so they stay importable from here.
-export { type AnnotationProperties, CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
+export * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
+export type { AnnotationProperties } from "@effected/github-commands/WorkflowCommand";
+export * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 export {
 	Action,
 	type ActionRunOptions,

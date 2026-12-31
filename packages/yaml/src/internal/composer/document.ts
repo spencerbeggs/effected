@@ -25,11 +25,12 @@ import {
 	validatePropertyNotBeforeExplicitKey,
 } from "./block.js";
 import {
+	commentOfEmpty,
 	hasBlankLineAbove,
 	hasBlankLineBelow,
 	isDividedFrom,
 	isDividedFromComment,
-	joinComments,
+	joinOptional,
 	rawCommentText,
 	withCommentAbove,
 	withCommentFields,
@@ -364,7 +365,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 			continue;
 		}
 		// Comments after content (including after a `...` marker) — the
-		// document's TRAILING comment block (`commentAfter`), reference parity
+		// document's TRAILING comment block (its `comment`), reference parity
 		// with the yaml npm package's doc.commentBefore.
 		if (child.type === "comment") {
 			const text = rawCommentText(child.source);
@@ -615,14 +616,14 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 		contents !== null &&
 		!(contents instanceof YamlAlias) &&
 		(contents instanceof YamlScalar ? contents.value === "" : contents.items.length === 0);
-	if (holdsNothing && contents?.comment !== undefined) {
-		// Nor is there room inside `{}`, `[]` or `""`, which is how these are written.
-		const own = contents.comment;
-		documentCommentAfter = documentCommentAfter === undefined ? own : joinComments(own, documentCommentAfter);
-		contents = withoutField(contents, "comment");
+	// Nor is there room inside `{}`, `[]` or `""`, which is how these are written.
+	const inNothing = holdsNothing && contents !== null ? commentOfEmpty(contents) : undefined;
+	if (contents !== null && inNothing !== undefined) {
+		documentCommentAfter = joinOptional(inNothing, documentCommentAfter);
+		contents = withoutField(withoutField(contents, "commentInside"), "comment");
 	} else if (documentCommentAfter === undefined && !hasDocEnd && contents !== null && contents.comment !== undefined) {
-		// BLOCK style only: a flow collection's terminal comment sits INSIDE its
-		// brackets, so it has nowhere to escape to and stays on the collection.
+		// BLOCK style only: the comment of a flow collection stands behind its
+		// closing bracket, on a line of the collection, and so stays on it.
 		if ((contents instanceof YamlMap || contents instanceof YamlSeq) && contents.style !== "flow") {
 			documentCommentAfter = contents.comment;
 			contents = withoutField(contents, "comment");
@@ -655,8 +656,7 @@ export function composeDocument(cst: CstNode, state: ComposerState, nextDocCst?:
 		decorated = withCommentFields(decorated, { commentBefore: afterMarkerComment });
 	} else if (afterMarkerComment !== undefined) {
 		// No content node for it to lead, so it stands below the marker as the document's trailing comment.
-		documentCommentAfter =
-			documentCommentAfter === undefined ? afterMarkerComment : joinComments(afterMarkerComment, documentCommentAfter);
+		documentCommentAfter = joinOptional(afterMarkerComment, documentCommentAfter);
 	}
 
 	return {
@@ -885,6 +885,7 @@ function decorateSourceMultiline(node: YamlNode | null, text: string): YamlNode 
 		const items = node.items.map(
 			(pair) =>
 				new YamlPair({
+					...pair,
 					key: decorateSourceMultiline(pair.key, text) ?? pair.key,
 					value: decorateSourceMultiline(pair.value, text),
 				}),
@@ -1060,7 +1061,7 @@ function attachHeaderToFirstEntry(contents: YamlNode, header: string): YamlNode 
 	if (contents instanceof YamlMap && contents.items.length > 0) {
 		const [first, ...others] = contents.items;
 		const key = withCommentAbove(first.key, header);
-		return new YamlMap({ ...contents, items: [new YamlPair({ key, value: first.value }), ...others] });
+		return new YamlMap({ ...contents, items: [new YamlPair({ ...first, key }), ...others] });
 	}
 	if (contents instanceof YamlSeq && contents.items.length > 0) {
 		const [first, ...others] = contents.items;

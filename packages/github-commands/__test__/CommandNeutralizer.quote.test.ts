@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { CommandNeutralizer } from "../src/index.js";
+import * as CommandNeutralizer from "../src/CommandNeutralizer.js";
 import { isCommand } from "./helpers/runnerCommands.js";
 
 /** A string of the given code points, so the source carries no invisible character. */

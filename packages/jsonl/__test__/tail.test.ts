@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Option, Stream } from "effect";
 import type { TailWindow } from "../src/internal/tail.js";
 import { MAX_WINDOW, readLinePages, readTailUntil } from "../src/internal/tail.js";
-import { Line } from "../src/Line.js";
+import * as Line from "../src/Line.js";
 import type { MemFs } from "./helpers/memfs.js";
 import { makeMemFs } from "./helpers/memfs.js";
 

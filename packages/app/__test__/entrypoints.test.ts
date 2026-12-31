@@ -36,7 +36,7 @@ describe("entrypoint boundary", () => {
 	it("the walker resolves the main entry's modules, or it proves nothing", () => {
 		const { modules: files, packages: bare } = reachableFrom(resolve(SRC, "index.ts"));
 		assert.isTrue(files.some((file) => /src\/AppStore\.ts$/.test(file)));
-		assert.isTrue(bare.includes("@effected/store"));
+		assert.isTrue(bare.includes("@effected/store/Store"));
 	});
 
 	it("the main entry and ./testing export disjoint surfaces", async () => {

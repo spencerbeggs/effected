@@ -108,7 +108,7 @@ describe("Effect modules are imported by subpath", () => {
 	it("finds no root import of a module in the kit's source; `pnpm imports:effect` rewrites one", () => {
 		const files = kitSourceFiles(ROOT);
 		const packages = new Set(files.map((file) => file.split("/")[1]));
-		assert.isAtLeast(packages.size, 59, "the scan must reach every package");
+		assert.isAtLeast(packages.size, 58, "the scan must reach every package");
 		const offences = files.flatMap((file) =>
 			rootImportLines(readFileSync(join(ROOT, file), "utf8")).map((line) => `${file}:${line}`),
 		);

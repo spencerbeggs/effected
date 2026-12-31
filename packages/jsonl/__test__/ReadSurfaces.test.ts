@@ -15,15 +15,9 @@ import {
 	Scope,
 	Stream,
 } from "effect";
-import {
-	InvalidData,
-	Journal,
-	JournalNotFound,
-	JournalResync,
-	JsonlEvent,
-	MalformedLine,
-	UnknownEvent,
-} from "../src/index.js";
+import * as Journal from "../src/Journal.js";
+import * as JsonlError from "../src/JsonlError.js";
+import * as JsonlEvent from "../src/JsonlEvent.js";
 import type { MemFs, MemFsOptions } from "./helpers/memfs.js";
 import { makeMemFs, textOf } from "./helpers/memfs.js";
 
@@ -634,10 +628,10 @@ const settle = (done: () => boolean) =>
 	});
 
 // Every shape of undecodable line, each a distinct DecodeError.
-const alien = line("alien", { from: "a newer writer" }); // UnknownEvent
-const malformed = "{not json\n"; // MalformedLine — no frame at all
-const mineBad = line("mine", { round: "one" }); // InvalidData, frame "mine"
-const otherBad = line("other", { n: "one" }); // InvalidData, frame "other"
+const alien = line("alien", { from: "a newer writer" }); // UnknownEventError
+const malformed = "{not json\n"; // MalformedLineError — no frame at all
+const mineBad = line("mine", { round: "one" }); // InvalidDataError, frame "mine"
+const otherBad = line("other", { n: "one" }); // InvalidDataError, frame "other"
 
 describe("onInvalid — query", () => {
 	const mixed = line("mine", { round: 1 }) + alien + malformed + mineBad + otherBad + line("mine", { round: 2 });
@@ -655,9 +649,9 @@ describe("onInvalid — query", () => {
 	);
 
 	const failCases = [
-		{ name: "a foreign UNKNOWN tag", bad: alien, tag: UnknownEvent },
-		{ name: "a MALFORMED line", bad: malformed, tag: MalformedLine },
-		{ name: "a payload its schema REJECTS", bad: mineBad, tag: InvalidData },
+		{ name: "a foreign UNKNOWN tag", bad: alien, tag: JsonlError.UnknownEventError },
+		{ name: "a MALFORMED line", bad: malformed, tag: JsonlError.MalformedLineError },
+		{ name: "a payload its schema REJECTS", bad: mineBad, tag: JsonlError.InvalidDataError },
 	] as const;
 
 	for (const failCase of failCases) {
@@ -689,7 +683,7 @@ describe("onInvalid — query", () => {
 			Effect.gen(function* () {
 				const { got, exit } = yield* drain(journal.query({ events: ["mine"], onInvalid: "fail" }));
 				assert.deepStrictEqual(roundsOf(got), [1]);
-				assert.instanceOf(errorOf(exit), MalformedLine);
+				assert.instanceOf(errorOf(exit), JsonlError.MalformedLineError);
 			}),
 		),
 	);
@@ -698,7 +692,7 @@ describe("onInvalid — query", () => {
 		withJournal(line("mine", { round: 1 }) + mineBad, (journal) =>
 			Effect.gen(function* () {
 				const { exit } = yield* drain(journal.query({ events: ["mine"], onInvalid: "fail" }));
-				assert.instanceOf(errorOf(exit), InvalidData);
+				assert.instanceOf(errorOf(exit), JsonlError.InvalidDataError);
 			}),
 		),
 	);
@@ -730,8 +724,8 @@ describe("onInvalid — live changes", () => {
 	);
 
 	for (const failCase of [
-		{ name: "an UNKNOWN tag", bad: alien, tag: UnknownEvent },
-		{ name: "a MALFORMED line", bad: malformed, tag: MalformedLine },
+		{ name: "an UNKNOWN tag", bad: alien, tag: JsonlError.UnknownEventError },
+		{ name: "a MALFORMED line", bad: malformed, tag: JsonlError.MalformedLineError },
 	] as const) {
 		it.effect(`\`fail\` ends a LIVE subscriber at ${failCase.name} another writer appended`, () =>
 			Effect.gen(function* () {
@@ -782,7 +776,7 @@ describe("onInvalid — live changes", () => {
 			memfs.poke(PATH);
 			yield* settle(() => running.pollUnsafe() !== undefined);
 			const exit = yield* Fiber.join(running);
-			assert.instanceOf(errorOf(exit), InvalidData, "a bad line the slice selects does fail it");
+			assert.instanceOf(errorOf(exit), JsonlError.InvalidDataError, "a bad line the slice selects does fail it");
 			yield* Scope.close(scope, Exit.void);
 		}),
 	);
@@ -800,13 +794,13 @@ describe("query — a missing or unreadable journal", () => {
 		}),
 	});
 
-	it.effect("a journal removed after construction fails the query with JournalNotFound", () =>
+	it.effect("a journal removed after construction fails the query with JournalNotFoundError", () =>
 		Effect.gen(function* () {
 			const { memfs, scope, journal } = yield* openJournal(line("mine", { round: 1 }));
 			memfs.unlink(PATH);
 			const { exit } = yield* drain(journal.query());
 			const failed = errorOf(exit);
-			assert.instanceOf(failed, JournalNotFound);
+			assert.instanceOf(failed, JsonlError.JournalNotFoundError);
 			yield* Scope.close(scope, Exit.void);
 		}),
 	);
@@ -821,7 +815,7 @@ describe("query — a missing or unreadable journal", () => {
 			armed = true;
 			const { exit } = yield* drain(journal.query());
 			const failed = errorOf(exit);
-			assert.isFalse(failed instanceof JournalNotFound, "an unreadable journal is not a missing one");
+			assert.isFalse(failed instanceof JsonlError.JournalNotFoundError, "an unreadable journal is not a missing one");
 			assert.isTrue(PlatformError.isPlatformError(failed), `a PlatformError: ${String(failed)}`);
 			assert.strictEqual((failed as PlatformError.PlatformError).reason._tag, "PermissionDenied");
 			armed = false;
@@ -840,7 +834,7 @@ describe("query — a missing or unreadable journal", () => {
 			const { exit } = yield* drain(journal.changes({ cursor: 0 }));
 			const failed = errorOf(exit);
 			assert.isTrue(PlatformError.isPlatformError(failed));
-			assert.isFalse(failed instanceof JournalResync);
+			assert.isFalse(failed instanceof JsonlError.JournalResyncError);
 			armed = false;
 			yield* Scope.close(scope, Exit.void);
 		}),

@@ -61,7 +61,6 @@ catalogs:
     "@effected/mcp-kit": ^0.27.2
     "@effected/memfs": ^0.38.2
     "@effected/npm": ^0.42.2
-    "@effected/oidc": ^0.8.2
     "@effected/package-json": ^0.38.2
     "@effected/plugin": ^0.20.2
     "@effected/runtimes": ^0.26.2
@@ -170,7 +169,6 @@ catalogs:
     "@effected/mcp-kit": ^0.27.0
     "@effected/memfs": ^0.38.0
     "@effected/npm": ^0.42.0
-    "@effected/oidc": ^0.8.0
     "@effected/package-json": ^0.38.0
     "@effected/plugin": ^0.20.0
     "@effected/runtimes": ^0.26.0
@@ -279,7 +277,6 @@ catalogs:
     "@effected/mcp-kit": 0.27.2
     "@effected/memfs": 0.38.2
     "@effected/npm": 0.42.2
-    "@effected/oidc": 0.8.2
     "@effected/package-json": 0.38.2
     "@effected/plugin": 0.20.2
     "@effected/runtimes": 0.26.2

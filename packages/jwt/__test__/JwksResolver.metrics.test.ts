@@ -3,10 +3,10 @@ import { MetricSnapshot } from "@effected/testing";
 import { Deferred, Effect, Fiber, Layer } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { JwksResolver } from "../src/JwksResolver.js";
-import { JwksStore } from "../src/JwksStore.js";
-import { Jws } from "../src/Jws.js";
-import { JwtKey } from "../src/JwtKey.js";
+import * as JwksResolver from "../src/JwksResolver.js";
+import * as JwksStore from "../src/JwksStore.js";
+import * as Jws from "../src/Jws.js";
+import * as JwtKey from "../src/JwtKey.js";
 import { CryptoLive } from "./crypto.js";
 
 /**

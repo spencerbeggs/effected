@@ -1,8 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
-import type { S3ClientShape } from "../src/S3Client.js";
-import { S3Client } from "../src/S3Client.js";
+import * as S3Client from "../src/S3Client.js";
 import { CryptoLive, r2Options } from "./utils/fake-s3.js";
 
 // Interrupting a call must abort the fetch it has in flight. The abort is
@@ -47,7 +46,7 @@ const hangingFetch = (mode: HangMode) => {
 	return { fetch, hung, signal: () => signal };
 };
 
-const drive = (mode: HangMode, call: (s3: S3ClientShape) => Effect.Effect<unknown, unknown>) =>
+const drive = (mode: HangMode, call: (s3: S3Client.Shape) => Effect.Effect<unknown, unknown>) =>
 	Effect.gen(function* () {
 		const hang = hangingFetch(mode);
 		const http = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, hang.fetch)));

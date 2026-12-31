@@ -1,5 +1,5 @@
 import type { Audience, TerminalEnv } from "@effected/env";
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import type { Distribution, TelemetryRedactor } from "@effected/kit";
 import { TelemetryRedaction, withDistribution, withDistributionVersion } from "@effected/kit";
 import * as ErrorType from "@effected/telemetry/ErrorType";

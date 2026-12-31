@@ -216,8 +216,8 @@ tempted to reach for `as`.
   field is omitted, never a failure.
 - **`ActionsOidc`** — a static class with a private constructor (`issuer` and
   `verify`, nothing to construct or spread). `ActionsOidc.verify(token, { audience, clockTolerance? })`
-  → `Effect<ActionsOidcClaims, JwtError, JwksResolver | Signature>` (from `@effected/jwt`
-  and `effect/crypto`; provide `JwksResolver.layer` and the `Signature` layer at the edge). It is `@effected/oidc`'s `Oidc.verify`
+  → `Effect<ActionsOidcClaims, JwtError.JwtError, JwksResolver.JwksResolver | Signature.Signature>` (from `@effected/jwt`
+  and `effect/crypto`; provide `JwksResolver.layer` and the `Signature` layer at the edge). It is `@effected/jwt`'s `Oidc.verify`
   pinned to GitHub's issuer. It verifies against GitHub's JWKS
   for the github.com Actions issuer only (GHE.com and GHES issuers are
   `wrongIssuer`), with a **mandatory, non-empty audience**, then decodes

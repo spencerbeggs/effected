@@ -22,7 +22,7 @@ const liveIssuer = (runner: TestOidcRunnerShape, env: Readonly<Record<string, st
 };
 
 const verify = (runner: TestOidcRunnerShape, token: Redacted.Redacted<string>, audience: string) =>
-	ActionsOidc.verify(Redacted.value(token), { audience }).pipe(Effect.provide(runner.issuer.resolverLayer));
+	ActionsOidc.verify(Redacted.value(token), { audience }).pipe(Effect.provide(runner.issuer.layerResolver));
 
 describe("TestOidcRunner", () => {
 	it.effect("serves the live issuer a token ActionsOidc.verify accepts for the audience asked for", () =>

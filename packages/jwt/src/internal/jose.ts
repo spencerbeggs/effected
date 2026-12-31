@@ -13,9 +13,10 @@ import type { Jws as CoreJws } from "effect/jose";
 import { Jwk as CoreJwk, Jwks as CoreJwks, JoseError } from "effect/jose";
 import * as Schema from "effect/Schema";
 import type { Jwk } from "../Jwk.js";
-import { JwtError } from "../JwtError.js";
 import type { VerificationKey } from "../JwtKey.js";
 import { finiteMillis } from "./duration.js";
+import type { JwtError } from "./jwtError.js";
+import { make as jwtError } from "./jwtError.js";
 import { capped, kidLimit } from "./quote.js";
 
 /**
@@ -33,7 +34,7 @@ export const isAsymmetricAlgorithm: (alg: string) => alg is CoreJwk.AsymmetricAl
 
 /** @internal */
 export const unsupportedAlgorithm = (detail: string, kid?: string): JwtError =>
-	JwtError.of("unsupportedAlgorithm", detail, kid === undefined ? undefined : { kid });
+	jwtError("unsupportedAlgorithm", detail, kid === undefined ? undefined : { kid });
 
 /** The `kid` extra for a `JwtError`, capped: a header's `kid` is attacker-chosen. @internal */
 export const kidOf = (kid: string | undefined): { readonly kid: string } | undefined =>
@@ -78,42 +79,42 @@ export const toJwtError = (error: JoseError.JoseError | Schema.SchemaError, stat
 	if (state?.resolverFailure !== undefined) return state.resolverFailure;
 	const extra = kidOf(state?.resolved?.kid ?? state?.kid);
 	if (Schema.isSchemaError(error)) {
-		return JwtError.of("claims", "the payload does not match the expected claims", { ...extra, cause: error });
+		return jwtError("claims", "the payload does not match the expected claims", { ...extra, cause: error });
 	}
 	const reason = error.reason;
 	switch (reason._tag) {
 		case "InvalidToken":
-			return JwtError.of("malformed", reason.description, { ...extra, cause: error });
+			return jwtError("malformed", reason.description, { ...extra, cause: error });
 		case "AlgorithmNotAllowed":
 			return state?.resolved === undefined
 				? unsupportedAlgorithm(
 						"the token claims an algorithm outside RS256-512, PS256-512, ES256-512 and EdDSA",
 						extra?.kid,
 					)
-				: JwtError.of(
+				: jwtError(
 						"algorithmMismatch",
 						`the token's alg is not the key's algorithm, ${state.resolved.algorithm}`,
 						extra,
 					);
 		case "SignatureVerificationFailed":
-			return JwtError.of("badSignature", "the signature does not verify", extra);
+			return jwtError("badSignature", "the signature does not verify", extra);
 		case "InvalidKey":
-			return JwtError.of("key", reason.description, { ...extra, cause: error });
+			return jwtError("key", reason.description, { ...extra, cause: error });
 		case "CryptoFailed":
 			// The provider cannot use this key's algorithm: still a key the verifier
 			// cannot use, so the same reason a rejected key gets.
-			return JwtError.of("key", reason.message, { ...extra, cause: error });
+			return jwtError("key", reason.message, { ...extra, cause: error });
 		case "KeyNotFound":
 		case "AmbiguousKey":
-			return JwtError.of("unknownKid", reason.message, extra);
+			return jwtError("unknownKid", reason.message, extra);
 		case "KeySetUnavailable":
-			return JwtError.of("jwksFetch", reason.description, { ...extra, cause: error });
+			return jwtError("jwksFetch", reason.description, { ...extra, cause: error });
 		case "ClaimValidationFailed":
-			return JwtError.of(claimReason(reason), reason.message, { ...extra, cause: error });
+			return jwtError(claimReason(reason), reason.message, { ...extra, cause: error });
 		case "InvalidArgument":
-			return JwtError.of("claims", reason.description, { ...extra, cause: error });
+			return jwtError("claims", reason.description, { ...extra, cause: error });
 		case "DecryptionFailed":
-			return JwtError.of("malformed", reason.message, extra);
+			return jwtError("malformed", reason.message, extra);
 	}
 };
 

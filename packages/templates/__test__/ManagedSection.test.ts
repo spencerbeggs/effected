@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as AtomicFile from "@effected/files/AtomicFile";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, Layer, Option, Path, PlatformError } from "effect";
-import { ManagedSection } from "../src/index.js";
+import * as ManagedSection from "../src/ManagedSection.js";
 import { block, id, lines, memoryFs, section } from "./fixtures.js";
 
 const HOOK = ".husky/pre-commit";
@@ -10,7 +10,7 @@ const HOOK = ".husky/pre-commit";
 /** Run a program against a fresh in-memory filesystem. */
 const withFs = <A, E>(
 	fs: ReturnType<typeof memoryFs>,
-	program: Effect.Effect<A, E, ManagedSection>,
+	program: Effect.Effect<A, E, ManagedSection.ManagedSection>,
 ): Effect.Effect<A, E> =>
 	program.pipe(Effect.provide(ManagedSection.layer), Effect.provide(Layer.mergeAll(fs.layer, Path.layer)));
 
@@ -30,7 +30,7 @@ describe("ManagedSection", () => {
 			const original = lines("#!/bin/sh", "echo before", "");
 			const handle = MemoryFileSystem.makeSync({ [HOOK]: original }, { faults: { rename: renameDenied } });
 			return Effect.gen(function* () {
-				const service = yield* ManagedSection;
+				const service = yield* ManagedSection.ManagedSection;
 				const error = yield* Effect.flip(service.sync(HOOK, section("example-tool", "echo hi")));
 				assert.strictEqual(error._tag, "SectionFileError");
 				assert.strictEqual(handle.volume.text(HOOK), original);
@@ -42,7 +42,7 @@ describe("ManagedSection", () => {
 			const original = lines("#!/bin/sh", "echo user-line", block("example-tool", "echo old"), "echo after", "");
 			const handle = MemoryFileSystem.makeSync({ [HOOK]: original }, { faults: { rename: renameDenied } });
 			return Effect.gen(function* () {
-				const service = yield* ManagedSection;
+				const service = yield* ManagedSection.ManagedSection;
 				const error = yield* Effect.flip(service.sync(HOOK, section("example-tool", "echo new")));
 				assert.strictEqual(error._tag, "SectionFileError");
 				const kept = handle.volume.text(HOOK) ?? "";
@@ -60,7 +60,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const found = yield* service.read(HOOK, id("example-tool"));
 					assert.isTrue(Option.isSome(found));
 					assert.strictEqual(Option.getOrThrow(found).content, "echo hi");
@@ -73,7 +73,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					assert.isTrue(Option.isNone(yield* service.read(HOOK, id("example-tool"))));
 					assert.isFalse(yield* service.isManaged(HOOK, id("example-tool")));
 				}),
@@ -85,7 +85,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const all = yield* service.readAll(HOOK);
 					assert.deepStrictEqual(
 						all.map((s) => s.key),
@@ -105,7 +105,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const outcome = yield* service.sync(HOOK, section("example-tool", "echo hi"));
 					assert.strictEqual(outcome._tag, "Created");
 					assert.strictEqual(fs.text(HOOK), `${block("example-tool", "echo hi")}\n`);
@@ -118,7 +118,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const outcome = yield* service.sync(HOOK, section("example-tool", "new"));
 					assert.strictEqual(outcome._tag, "Updated");
 					assert.strictEqual(fs.text(HOOK), lines("#!/bin/sh", block("example-tool", "new"), "tail", ""));
@@ -134,7 +134,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					assert.strictEqual((yield* service.sync(HOOK, section("example-tool", "new")))._tag, "Updated");
 					assert.deepStrictEqual(
 						fs.volume.bytes(HOOK),
@@ -153,7 +153,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const outcome = yield* service.sync(HOOK, section("example-tool", "echo hi"));
 					assert.strictEqual(outcome._tag, "Unchanged");
 					assert.strictEqual(fs.writes(), 0, "an unchanged sync must not touch the file");
@@ -167,7 +167,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const outcomes = yield* service.syncAll(HOOK, [section("base", "preamble"), section("tool", "run")]);
 					assert.deepStrictEqual(
 						outcomes.map((o) => o._tag),
@@ -188,7 +188,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					yield* service.syncAll(HOOK, [section("base", "preamble"), section("tool", "run")]);
 					const after = fs.text(HOOK);
 					const writesAfterFirst = fs.writes();
@@ -210,7 +210,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const outcome = yield* service.check(HOOK, section("example-tool", "new"));
 					assert.strictEqual(outcome._tag, "Drifted");
 					assert.strictEqual(fs.writes(), 0);
@@ -223,7 +223,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const outcomes = yield* service.checkAll(HOOK, [section("a", "1"), section("b", "2")]);
 					assert.deepStrictEqual(
 						outcomes.map((o) => o._tag),
@@ -240,7 +240,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					assert.isTrue(yield* service.remove(HOOK, id("example-tool")));
 					assert.strictEqual(fs.text(HOOK), lines("#!/bin/sh", "", "tail", ""));
 				}),
@@ -252,7 +252,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					assert.isFalse(yield* service.remove(HOOK, id("example-tool")));
 					assert.strictEqual(fs.writes(), 0);
 				}),
@@ -264,7 +264,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					assert.isFalse(yield* service.remove(HOOK, id("example-tool")));
 				}),
 			);
@@ -277,7 +277,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const error = yield* Effect.flip(service.read(HOOK, id("example-tool")));
 					assert.strictEqual(error._tag, "SectionParseError");
 					if (error._tag !== "SectionParseError") {
@@ -296,7 +296,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const error = yield* Effect.flip(service.read(HOOK, id("example-tool")));
 					assert.strictEqual(error._tag, "SectionFileError");
 					if (error._tag !== "SectionFileError") {
@@ -320,7 +320,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const error = yield* Effect.flip(service.sync(HOOK, section("example-tool", "new")));
 					assert.strictEqual(error._tag, "SectionFileError");
 					if (error._tag !== "SectionFileError") {
@@ -344,7 +344,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					// The file is missing, so the read degrades to an absent document
 					// and the failure can only come from the WRITE half.
 					const error = yield* Effect.flip(service.sync(HOOK, section("example-tool", "body")));
@@ -363,7 +363,7 @@ describe("ManagedSection", () => {
 			return withFs(
 				fs,
 				Effect.gen(function* () {
-					const service = yield* ManagedSection;
+					const service = yield* ManagedSection.ManagedSection;
 					const hostile = section("example-tool", "# --- END example-tool MANAGED SECTION ---");
 					const error = yield* Effect.flip(service.sync(HOOK, hostile));
 					assert.strictEqual(error._tag, "SectionRenderError");
@@ -376,14 +376,14 @@ describe("ManagedSection", () => {
 	describe("test doubles", () => {
 		it.effect("layerTest serves the members a suite stubs", () =>
 			Effect.gen(function* () {
-				const service = yield* ManagedSection;
+				const service = yield* ManagedSection.ManagedSection;
 				assert.isFalse(yield* service.isManaged("anywhere", id("example-tool")));
 			}).pipe(Effect.provide(ManagedSection.layerTest({ isManaged: () => Effect.succeed(false) }))),
 		);
 
 		it.effect("an unstubbed member dies loudly rather than answering wrongly", () =>
 			Effect.gen(function* () {
-				const service = yield* ManagedSection;
+				const service = yield* ManagedSection.ManagedSection;
 				// The first member and two later ones: the double is one helper
 				// applied per member, and each must name its own member.
 				const calls: ReadonlyArray<readonly [string, () => Effect.Effect<unknown, unknown>]> = [

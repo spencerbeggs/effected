@@ -1,7 +1,7 @@
 import { assert, layer } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
 import { Effect } from "effect";
-import { GitHub } from "../src/GitHub.js";
+import * as GitHub from "../src/GitHub.js";
 import { GITHUB_SECRET, NOON } from "./fixtures/generate-vectors.js";
 import { MacLive, bytes, hmac, request } from "./helpers.js";
 

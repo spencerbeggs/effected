@@ -3,7 +3,9 @@ import type { Layer } from "effect";
 import { Cause, Duration, Effect, Exit, Result, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import { JwksResolver, Jws, Jwt } from "../src/index.js";
+import * as JwksResolver from "../src/JwksResolver.js";
+import * as Jws from "../src/Jws.js";
+import * as Jwt from "../src/Jwt.js";
 import { TestIssuer } from "../src/testing.js";
 import { CryptoLive } from "./crypto.js";
 
@@ -21,7 +23,7 @@ layer(CryptoLive, { buildPerTest: true })("TestIssuer", (it) => {
 				claims: Claims,
 				issuer: ISSUER,
 				audience: "x",
-			}).pipe(Effect.provide(issuer.resolverLayer));
+			}).pipe(Effect.provide(issuer.layerResolver));
 			assert.deepStrictEqual(claims, { iss: ISSUER, aud: "x", iat: 0, exp: 600 });
 		}),
 	);
@@ -30,13 +32,13 @@ layer(CryptoLive, { buildPerTest: true })("TestIssuer", (it) => {
 		Effect.gen(function* () {
 			yield* TestClock.setTime(1_000_500);
 			const issuer = yield* TestIssuer.make({ issuer: ISSUER, kid: "named" });
-			const defaults = Result.getOrThrow(Jws.decodeUnverified(yield* issuer.sign({ sub: "a" })));
+			const defaults = Result.getOrThrow(Jws.decodeUnverifiedResult(yield* issuer.sign({ sub: "a" })));
 			assert.deepStrictEqual(defaults.payload, { iss: ISSUER, iat: 1000, exp: 1600, sub: "a" });
 			assert.strictEqual(defaults.header.kid, "named");
 			assert.strictEqual(defaults.header.alg, "ES256");
-			const given = Result.getOrThrow(Jws.decodeUnverified(yield* issuer.sign({ iss: "other", iat: 1, exp: 2 })));
+			const given = Result.getOrThrow(Jws.decodeUnverifiedResult(yield* issuer.sign({ iss: "other", iat: 1, exp: 2 })));
 			assert.deepStrictEqual(given.payload, { iss: "other", iat: 1, exp: 2 });
-			const header = Result.getOrThrow(Jws.decodeUnverified(yield* issuer.sign({}, { typ: "at+jwt" }))).header;
+			const header = Result.getOrThrow(Jws.decodeUnverifiedResult(yield* issuer.sign({}, { typ: "at+jwt" }))).header;
 			assert.strictEqual(header.typ, "at+jwt");
 		}),
 	);
@@ -47,7 +49,7 @@ layer(CryptoLive, { buildPerTest: true })("TestIssuer", (it) => {
 			assert.strictEqual(issuer.jwks.keys[0]?.kty, "RSA");
 			const token = yield* issuer.sign({ aud: "x" });
 			yield* Jwt.verify(token, { key: JwksResolver.forIssuer(ISSUER), claims: Claims }).pipe(
-				Effect.provide(issuer.resolverLayer),
+				Effect.provide(issuer.layerResolver),
 			);
 		}),
 	);
@@ -69,16 +71,16 @@ layer(CryptoLive, { buildPerTest: true })("TestIssuer", (it) => {
 					"the original shape serves the rotated set too",
 				);
 				const after = yield* second.sign({ aud: "x" });
-				assert.strictEqual(Result.getOrThrow(Jws.decodeUnverified(after)).header.kid, "k2");
+				assert.strictEqual(Result.getOrThrow(Jws.decodeUnverifiedResult(after)).header.kid, "k2");
 				yield* TestClock.adjust(Duration.seconds(30));
 				yield* Jwt.verify(after, { key: JwksResolver.forIssuer(ISSUER), claims: Claims });
 				yield* Jwt.verify(before, { key: JwksResolver.forIssuer(ISSUER), claims: Claims });
 			});
-			yield* Effect.provide(program, first.resolverLayer);
+			yield* Effect.provide(program, first.layerResolver);
 		}),
 	);
 
-	it.effect("make's resolver options reach its resolverLayer", () =>
+	it.effect("make's resolver options reach its layerResolver", () =>
 		Effect.gen(function* () {
 			// A 1 second refetch interval, where the default is 30: the rotated kid is picked up after 1 second.
 			const first = yield* TestIssuer.make({
@@ -92,7 +94,7 @@ layer(CryptoLive, { buildPerTest: true })("TestIssuer", (it) => {
 				yield* TestClock.adjust(Duration.seconds(1));
 				yield* Jwt.verify(yield* second.sign({ aud: "x" }), { key: JwksResolver.forIssuer(ISSUER), claims: Claims });
 			});
-			yield* Effect.provide(program, first.resolverLayer);
+			yield* Effect.provide(program, first.layerResolver);
 		}),
 	);
 
@@ -113,7 +115,7 @@ layer(CryptoLive, { buildPerTest: true })("TestIssuer", (it) => {
 				const elsewhere = yield* client.get("https://other.test/.well-known/openid-configuration");
 				assert.strictEqual(elsewhere.status, 404);
 			});
-			yield* Effect.provide(program, issuer.httpClient);
+			yield* Effect.provide(program, issuer.layerHttpClient);
 		}),
 	);
 
@@ -123,7 +125,7 @@ layer(CryptoLive, { buildPerTest: true })("TestIssuer", (it) => {
 				const local = yield* TestIssuer.make({ issuer });
 				const token = yield* local.sign({ aud: "x" });
 				yield* Jwt.verify(token, { key: JwksResolver.forIssuer(issuer), claims: Claims }).pipe(
-					Effect.provide(local.resolverLayer),
+					Effect.provide(local.layerResolver),
 				);
 			}
 			const exit = yield* Effect.exit(TestIssuer.make({ issuer: "http://issuer.test" }));
@@ -131,11 +133,11 @@ layer(CryptoLive, { buildPerTest: true })("TestIssuer", (it) => {
 		}),
 	);
 
-	it.effect("its resolverLayer is self-contained: nothing else to provide", () =>
+	it.effect("its layerResolver is self-contained: nothing else to provide", () =>
 		Effect.gen(function* () {
 			const issuer = yield* TestIssuer.make({ issuer: ISSUER });
-			const layer: Layer.Layer<JwksResolver> = issuer.resolverLayer;
-			yield* Effect.provide(Effect.service(JwksResolver), layer);
+			const layer: Layer.Layer<JwksResolver.JwksResolver> = issuer.layerResolver;
+			yield* Effect.provide(Effect.service(JwksResolver.JwksResolver), layer);
 		}),
 	);
 });

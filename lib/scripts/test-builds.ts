@@ -57,11 +57,19 @@ export const READS_OWN_BUILD = [
 	// Its testing-declarations test reads the built `./testing` declarations.
 	"@effected/git",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/github-commands",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/glob",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/http",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/images",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/jsonc",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/jsonl",
+	// Its built-package test reads the built exports, entries and declarations, and runs a verification.
+	"@effected/jwt",
 	"@effected/kit",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/manifest",
@@ -76,11 +84,20 @@ export const READS_OWN_BUILD = [
 	"@effected/pnpm",
 	"@effected/pnpm-plugin-effected",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/s3",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/semver",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/source",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/spdx",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/store",
+	"@effected/webhooks",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/telemetry",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/templates",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/toml",
 	// Its schema-entry test walks the built ./schema graph: the workerd entry must reach `effect` alone.
@@ -95,16 +112,34 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/crypto": ["@effected/telemetry"],
 	// The built-package test's consumer installs the builds of the kit packages files depends on.
 	"@effected/files": ["@effected/source", "@effected/telemetry"],
+	// The built-package test's consumer installs the build of source, github-commands' one dependency.
+	"@effected/github-commands": ["@effected/source"],
 	// The built-package test's consumer installs the build of telemetry, glob's one kit dependency.
 	"@effected/glob": ["@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, http's one kit dependency.
 	"@effected/http": ["@effected/telemetry"],
+	// The built-package test's consumer installs the builds of images' two kit dependencies.
+	"@effected/images": ["@effected/crypto", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of source and telemetry, jsonc's two kit dependencies.
 	"@effected/jsonc": ["@effected/source", "@effected/telemetry"],
+	// The built-package test's consumer installs the builds of source and telemetry, jsonl's two kit dependencies.
+	"@effected/jsonl": ["@effected/source", "@effected/telemetry"],
+	// The built-package test's consumer installs the builds of jwt's three kit dependencies.
+	"@effected/jwt": ["@effected/crypto", "@effected/http", "@effected/telemetry"],
 	// The plugin's entry test loads the engine's built build entry; the engine's own tests read no build.
 	"@effected/plugin": ["@effected/engine"],
+	// The built-package test's consumer installs the builds of s3's three kit dependencies.
+	"@effected/s3": ["@effected/crypto", "@effected/http", "@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, semver's one kit dependency.
 	"@effected/semver": ["@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, spdx's one dependency.
+	"@effected/spdx": ["@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, store's one kit dependency.
+	"@effected/store": ["@effected/telemetry"],
+	// The built-package test's consumer installs the builds of files and telemetry, and of source for files.
+	"@effected/templates": ["@effected/files", "@effected/source", "@effected/telemetry"],
+	// The built-package test's consumer installs the builds of webhooks' two kit dependencies.
+	"@effected/webhooks": ["@effected/crypto", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of source and telemetry, toml's two kit dependencies.
 	"@effected/toml": ["@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of source and telemetry, yaml's two kit dependencies.

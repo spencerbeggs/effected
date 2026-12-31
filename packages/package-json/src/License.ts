@@ -2,8 +2,7 @@
 // SPDX expressions plus the `UNLICENSED` and `SEE LICENSE IN` special cases)
 // and the `InvalidSpdxLicenseError` the concept raises.
 
-import type { SpdxExpression } from "@effected/spdx";
-import { SpdxExpression as SpdxExpressionOps, isValidExpression } from "@effected/spdx";
+import * as SpdxExpression from "@effected/spdx/SpdxExpression";
 import type * as Brand from "effect/Brand";
 import type * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -35,7 +34,7 @@ export class InvalidSpdxLicenseError extends Schema.TaggedError<InvalidSpdxLicen
 export const isValidSpdx = (value: string): boolean => {
 	if (value === "UNLICENSED") return true;
 	if (value.startsWith("SEE LICENSE IN ") && value.length > "SEE LICENSE IN ".length) return true;
-	return isValidExpression(value);
+	return SpdxExpression.isValid(value);
 };
 
 /**
@@ -103,9 +102,9 @@ export type SpdxLicense = string & Brand.Brand<"SpdxLicense">;
  *
  * @public
  */
-export const licenseExpressionOf = (license: SpdxLicense): Option.Option<SpdxExpression> =>
+export const licenseExpressionOf = (license: SpdxLicense): Option.Option<SpdxExpression.SpdxExpression> =>
 	// No explicit screen for npm's two spellings: the grammar already declines
 	// them, so discarding the parse failure IS the screen. The absence is
 	// load-bearing — it is why a future third npm special case needs no change
 	// here.
-	Result.getSuccess(SpdxExpressionOps.parseResult(license));
+	Result.getSuccess(SpdxExpression.parseResult(license));

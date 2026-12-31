@@ -1,8 +1,8 @@
 import { assert, describe, it, layer } from "@effect/vitest";
 import { ConfigFile, JsonCodec } from "@effected/config-file";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type { StoreMigration } from "@effected/store";
-import { Cache, Store, StoreError } from "@effected/store";
+import * as SqlCache from "@effected/store/SqlCache";
+import * as Store from "@effected/store/Store";
 import type { XdgEnvError } from "@effected/xdg";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect";
@@ -10,7 +10,7 @@ import type { AppError } from "../src/index.js";
 import { App, AppConfig, AppStore } from "../src/index.js";
 import { AppTest } from "../src/testing.js";
 
-const migrations: ReadonlyArray<StoreMigration> = [
+const migrations: ReadonlyArray<Store.Migration> = [
 	{ id: 1, name: "create-notes", up: (sql) => sql`CREATE TABLE notes (id TEXT PRIMARY KEY, body TEXT)` },
 ];
 
@@ -20,16 +20,16 @@ describe("AppTest.layer", () => {
 	layer(AppTest.layer({ namespace: "myapp", store: { migrations } }))((it) => {
 		it.effect("provides a working Store with zero platform layers", () =>
 			Effect.gen(function* () {
-				const store = yield* Store;
+				const store = yield* Store.Store;
 				yield* store.client`INSERT INTO notes (id, body) VALUES ('a', 'hello')`;
 				const rows = yield* store.client<{ body: string }>`SELECT body FROM notes WHERE id = 'a'`;
 				assert.strictEqual(rows[0]?.body, "hello");
 			}),
 		);
 
-		it.effect("provides a working Cache with zero platform layers", () =>
+		it.effect("provides a working SqlCache with zero platform layers", () =>
 			Effect.gen(function* () {
-				const cache = yield* Cache;
+				const cache = yield* SqlCache.SqlCache;
 				yield* cache.set({ key: "greeting", value: new TextEncoder().encode("hi") });
 				const entry = yield* cache.get("greeting");
 				assert.isTrue(Option.isSome(entry));
@@ -110,11 +110,11 @@ describe("AppTest.layer", () => {
 	it("provides the platform and the volume beside the four services, with R = never", () => {
 		const live = AppTest.layer({ namespace: "myapp" });
 		const exact: Layer.Layer<
-			Xdg | AppDirs | Store | Cache | FileSystem.FileSystem | Path.Path | MemoryFileSystem.Volume,
+			Xdg | AppDirs | Store.Store | SqlCache.SqlCache | FileSystem.FileSystem | Path.Path | MemoryFileSystem.Volume,
 			AppError
 		> = live;
 		// Narrower outputs still hold: a consumer that only wants the four services is unaffected.
-		const four: Layer.Layer<Xdg | AppDirs | Store | Cache, AppError> = live;
+		const four: Layer.Layer<Xdg | AppDirs | Store.Store | SqlCache.SqlCache, AppError> = live;
 		for (const value of [exact, four]) assert.isDefined(value);
 	});
 
@@ -132,7 +132,7 @@ describe("AppTest.layer", () => {
 				assert.strictEqual(appDirs.dirs.state, "/pinned/state/other");
 				// No configHome in the pinned set: config falls back to $HOME/.<ns>.
 				assert.strictEqual(appDirs.dirs.config, "/pinned/.other");
-				const store = yield* Store;
+				const store = yield* Store.Store;
 				const status = yield* store.status;
 				assert.deepStrictEqual(status, []);
 			}),
@@ -158,8 +158,8 @@ describe("AppTest.layer", () => {
 				const failure = Cause.findErrorOption(exit.cause);
 				assert.isTrue(Option.isSome(failure));
 				if (Option.isSome(failure)) {
-					assert.isTrue(failure.value instanceof StoreError);
-					assert.strictEqual((failure.value as StoreError).operation, "setup");
+					assert.isTrue(failure.value instanceof Store.StoreError);
+					assert.strictEqual((failure.value as Store.StoreError).operation, "setup");
 				}
 			}
 		}),
@@ -172,9 +172,10 @@ describe("App.layerDirs", () => {
 		const live = App.layerDirs({ namespace: "myapp" });
 		const exact: Layer.Layer<Xdg | AppDirs, XdgEnvError, FileSystem.FileSystem | Path.Path> = live;
 		// @ts-expect-error no Store comes out — building layerDirs opens no database
-		const withStore: Layer.Layer<Xdg | AppDirs | Store, XdgEnvError, FileSystem.FileSystem | Path.Path> = live;
-		// @ts-expect-error no Cache comes out either
-		const withCache: Layer.Layer<Xdg | AppDirs | Cache, XdgEnvError, FileSystem.FileSystem | Path.Path> = live;
+		const withStore: Layer.Layer<Xdg | AppDirs | Store.Store, XdgEnvError, FileSystem.FileSystem | Path.Path> = live;
+		// @ts-expect-error no SqlCache comes out either
+		const withCache: Layer.Layer<Xdg | AppDirs | SqlCache.SqlCache, XdgEnvError, FileSystem.FileSystem | Path.Path> =
+			live;
 		// @ts-expect-error the platform is still required: R is FileSystem | Path, not never
 		const closed: Layer.Layer<Xdg | AppDirs, XdgEnvError> = live;
 		// @ts-expect-error an unset HOME stays on the typed channel

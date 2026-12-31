@@ -5,25 +5,46 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `Cache` | Class | A key → `Uint8Array` cache with TTL, tags, an eviction policy and a `CacheEvent` PubSub. | cache with ttl and tags, durable local state, tag invalidation and write-order eviction, second cache under your own key |
-| `CacheEntry` | Class | A stored cache entry: its key, value and bookkeeping fields. | a stored cache row, key value bytes, content type, tags and expiry |
-| `CacheEntryMeta` | Interface | Metadata for a cache entry, without its stored value. | |
-| `CacheError` | Class | Raised when a cache operation's SQL fails. | handle a cache sql operation failure, get set has invalidate prune failed |
-| `CacheEvent` | Class | A published cache event: the payload plus the instant it occurred. | a published cache lifecycle event with its timestamp |
-| `CacheEventPayload` | Variable + TypeAlias | Discriminated union of cache lifecycle events published on `CacheShape.events`. | cache hit, miss, set, expired, evicted, invalidated, pruned event shapes |
-| `CacheHit` | Interface | What `Cache.throughVerbose` returns: the value, and where it came from. | |
-| `CacheOptions` | Interface | Options for the `Cache` layers. | |
-| `CacheRemovalResult` | Interface | Result of a bulk cache-removal operation: how many entries were removed and which keys they were. | |
-| `CacheShape` | Interface | The service shape `Cache` provides. | |
-| `CacheSqliteOptions` | Interface | Options for `Cache.layerSqlite`. | |
-| `CacheThroughOptions` | Interface | Options for `Cache.through` and `Cache.throughVerbose`. | |
-| `Store` | Class | A schema-versioned, migrated SQL client: a managed database connection with a user-defined migration ledger. | durable local state, migrated sqlite database, schema-versioned store, adopt an effect sql migrator ledger, second database under your own key |
-| `StoreError` | Class | Raised when a store operation's own SQL fails — ledger bookkeeping or the queries around a migration — or when adopting a foreign ledger finds it disagrees with the migration list. | handle a store sql operation failure, migrate rollback status setup adopt failed |
-| `StoreMigration` | Interface | A single user-defined migration, applied in ascending `id` order. | |
-| `StoreMigrationError` | Class | Raised when a user-supplied migration fails with a typed `SqlError`. | handle a failing user-defined migration, sql error during up or down |
-| `StoreMigrationResult` | Interface | What a `StoreShape.migrate` or `StoreShape.rollback` call changed. | |
-| `StoreMigrationStatus` | Class | The applied/pending status of a single `StoreMigration`. | a migration's applied/pending status, when it ran |
-| `StoreOptions` | Interface | Options for the `Store` layers. | |
-| `StoreShape` | Interface | The service shape `Store` provides. | |
-| `StoreSqliteOptions` | Interface | Options for `Store.layerSqlite`. | |
-| `Uint8ArrayFromUtf8` | Variable | A `Uint8Array` codec over UTF-8 text: the last inch between a string-shaped schema and a byte-valued store. | encode text to bytes for a store or cache value, utf-8 codec to uint8array |
+| `NodeSqlCache` | Namespace | The `SqlCache` layer over `@effect/sql-sqlite-node`, for a program that runs on Node. | from `@effected/store/node` — open an on-disk cache in a sqlite file on node |
+| `NodeSqlCache.Options` | Interface | Options for `layer`. | from `@effected/store/node` — configure a sqlite cache file, wal, busy timeout, per-connection pragma, checkpoint on close |
+| `NodeSqlCache.layer` | Function | The batteries-included layer: a `SqlCache` over a SQLite database file via `@effect/sql-sqlite-node`. | from `@effected/store/node` — on-disk cache with ttl over a sqlite file, node sqlite driver |
+| `NodeSqlCache.layerAs` | Function | `layer` provided under a service key the consumer defines, for an application that keeps more than one cache. | from `@effected/store/node` — second cache file under your own service key |
+| `NodeStore` | Namespace | The `Store` layer over `@effect/sql-sqlite-node`, for a program that runs on Node. | from `@effected/store/node` — open a sqlite database file on node, migrate it |
+| `NodeStore.Options` | Interface | Options for `layer`. | from `@effected/store/node` — configure a sqlite database file, wal, busy timeout, per-connection pragma, checkpoint on close |
+| `NodeStore.layer` | Function | The batteries-included layer: a `Store` over a SQLite database file via `@effect/sql-sqlite-node`. | from `@effected/store/node` — migrated sqlite database file, node sqlite driver |
+| `NodeStore.layerAs` | Function | `layer` provided under a service key the consumer defines, for an application that keeps more than one database. | from `@effected/store/node` — second database file under your own service key |
+| `NodeStore.migrateOnce` | Function | Migrate a SQLite database file at most once per process, sharing one in-flight run between every concurrent caller — for several reporters or workers in one process that each open the same database. | from `@effected/store/node` — migrate a sqlite file once per process, concurrent reporters or workers sharing one run |
+| `SqlCache` | Namespace | A key → `Uint8Array` cache over a `SqlClient`, with TTL, tags, an eviction policy and a stream of events, as an Effect service. | keep bytes on disk with ttl, tags and eviction over a sql client |
+| `SqlCache.CacheError` | Class | Raised when a cache operation's SQL fails. | handle a cache sql operation failure, get set has invalidate prune failed |
+| `SqlCache.Entry` | Class | A stored cache entry: its key, value and bookkeeping fields. | a stored cache row, key value bytes, content type, tags and expiry |
+| `SqlCache.EntryMeta` | Interface | Metadata for a cache entry, without its stored value. | list cache entries without loading their values |
+| `SqlCache.Event` | Class | A published cache event: the payload plus the instant it occurred. | a published cache lifecycle event with its timestamp |
+| `SqlCache.EventPayload` | Variable + TypeAlias | Discriminated union of cache lifecycle events published on `Shape.events`. | cache hit, miss, set, expired, evicted, invalidated, pruned event shapes |
+| `SqlCache.Hit` | Interface | What `throughVerbose` returns: the value, and where it came from. | tell a cached value from a fresh one |
+| `SqlCache.Options` | Interface | Options for the `SqlCache` layers. | cap a cache's entries, set its default ttl |
+| `SqlCache.RemovalResult` | Interface | Result of a bulk cache-removal operation: how many entries were removed and which keys they were. | which keys an invalidation or a prune removed |
+| `SqlCache.Shape` | Interface | The service shape `SqlCache` provides. | type a cache service under your own key |
+| `SqlCache.SqlCache` | Class | A key → `Uint8Array` cache with TTL, tags, an eviction policy and a PubSub of its `Event`s. | cache with ttl and tags, durable local state, tag invalidation and write-order eviction |
+| `SqlCache.ThroughOptions` | Interface | Options for `through` and `throughVerbose`. | set the ttl, tags and content type of a read-through write |
+| `SqlCache.degrading` | Function | Wrap any `SqlCache` layer so that a **construction** failure yields a working, empty cache instead of failing the layer — reads miss, writes are discarded, and `Shape.degraded` reads `true`. | keep running when the cache database cannot open, no-op cache fallback |
+| `SqlCache.layer` | Function | The driver-agnostic layer: requires an abstract `SqlClient`, so any Effect SQL driver satisfies it. `NodeSqlCache.layer` in `@effected/store/node` supplies one over a SQLite database file. | cache over a sql client you provide, any driver or runtime |
+| `SqlCache.through` | Function | Read through the cache: return the stored value, or run `onMiss`, store its result and return that. | read through a cache, memoize an effect's result on disk with a schema |
+| `SqlCache.throughVerbose` | Function | `through`, reporting whether the value came from the cache. | read through a cache and learn whether it was a hit |
+| `Store` | Namespace | A schema-versioned, migrated SQL client as an Effect service. | migrate a sql database and query it, define migrations |
+| `Store.Migration` | Interface | A single user-defined migration, applied in ascending `id` order. | define one migration, up and down sql |
+| `Store.MigrationResult` | Interface | What a `Shape.migrate` or `Shape.rollback` call changed. | which migrations a migrate or a rollback ran |
+| `Store.MigrationStatus` | Class | The applied/pending status of a single `Migration`. | a migration's applied/pending status, when it ran |
+| `Store.Options` | Interface | Options for the `Store` layers. | pass migrations to a store, adopt or mirror an effect sql migrator ledger |
+| `Store.Shape` | Interface | The service shape `Store` provides. | type a store service under your own key |
+| `Store.Store` | Class | A schema-versioned, migrated SQL client: a managed database connection with a user-defined migration ledger. | durable local state, migrated sqlite database, schema-versioned store, adopt an effect sql migrator ledger |
+| `Store.StoreError` | Class | Raised when a store operation's own SQL fails — ledger bookkeeping or the queries around a migration — or when adopting a foreign ledger finds it disagrees with the migration list. | handle a store sql operation failure, migrate rollback status setup adopt failed |
+| `Store.StoreMigrationError` | Class | Raised when a user-supplied migration fails with a typed `SqlError`. | handle a failing user-defined migration, sql error during up or down |
+| `Store.fromMigratorRecord` | Function | Convert a migration record in effect/sql's `Migrator.fromRecord` shape — `"<id>_<name>"` → migration effect — into the `Migration` list `Store` runs, so a program moving off effect/sql's `Migrator` keeps its migration modules as they are. | reuse effect sql migrator modules as store migrations |
+| `Store.layer` | Function | The driver-agnostic layer: requires an abstract `SqlClient`, so any Effect SQL driver satisfies it. `NodeStore.layer` in `@effected/store/node` supplies one over a SQLite database file. | migrated store over a sql client you provide, any driver or runtime |
+| `Store.layerSqlClient` | Function | Provide the bare `SqlClient` from a keyed store's `client`, for layers written against `SqlClient` rather than a `Store` key. | give a keyed store's sql client to layers that need a bare SqlClient |
+| `TestSqlCache` | Namespace | The real `SqlCache` over an in-memory SQLite database, for tests. | from `@effected/store/testing` — in-memory cache for a test |
+| `TestSqlCache.layerMemory` | Function | An in-memory (`:memory:`) `SqlCache` layer for tests; each build is a fresh, empty cache. | from `@effected/store/testing` — in-memory sqlite cache layer for a test, fresh per build |
+| `TestStore` | Namespace | The real `Store` over an in-memory SQLite database, for tests. | from `@effected/store/testing` — in-memory migrated database for a test |
+| `TestStore.layerMemory` | Function | An in-memory (`:memory:`) `Store` layer for tests; each build is a fresh, empty database. | from `@effected/store/testing` — in-memory sqlite store layer for a test, migrations applied, fresh per build |
+| `Utf8Bytes` | Namespace | UTF-8 text as bytes, through a schema. | convert utf-8 text and bytes through a schema |
+| `Utf8Bytes.FromString` | Variable | A `Uint8Array` codec over UTF-8 text: the last inch between a string-shaped schema and a byte-valued store. | encode text to bytes for a store or cache value, utf-8 codec to uint8array |

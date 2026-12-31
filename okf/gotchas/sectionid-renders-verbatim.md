@@ -1,27 +1,27 @@
 ---
 type: Gotcha
-title: SectionId keys render into markers exactly as constructed, with no normalization
-description: SectionId keys are stored, rendered and compared verbatim and case-sensitively — a consumer expecting the renderer to normalize case gets silent duplication instead of a match, because canonicalization never happens and must be done at construction.
+title: Section.Id keys render into markers exactly as constructed, with no normalization
+description: Section.Id keys are stored, rendered and compared verbatim and case-sensitively — a consumer expecting the renderer to normalize case gets silent duplication instead of a match, because canonicalization never happens and must be done at construction.
 status: stable
-resource: ../../packages/templates/src/Section.ts
+resource: ../../packages/templates/src/internal/section.ts
 stale_after: "2027-03-13T00:00:00Z"
 tags:
   - dx
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-31T01:03:01Z
 x-okfit-integrity:
   generated:
-    body: 3c586552d1d8e844
+    body: 9a4c281467860c27
 ---
 
-# SectionId keys render into markers exactly as constructed, with no normalization
+# Section.Id keys render into markers exactly as constructed, with no normalization
 
 ## What a reader sees
 
 A file already carries managed section markers written with one casing —
 say, `SAVVY-LINT` — from a predecessor tool. A consumer constructs a
-`SectionId` with the key spelled differently in case (`savvy-lint`) and
+`Section.Id` with the key spelled differently in case (`savvy-lint`) and
 calls `check` or `sync` against the existing file, expecting the marker
 scanner to recognize the same logical section. `check` reports the section
 absent, and `sync` appends what looks like a brand-new copy of the block
@@ -36,7 +36,7 @@ not recognize, and the new one it just wrote.
 
 ## What is actually true
 
-`SectionId` keys are stored, rendered and compared verbatim and
+`Section.Id` keys are stored, rendered and compared verbatim and
 case-sensitively, by design: rendering verbatim and matching exactly go
 together, because an uppercasing renderer paired with case-sensitive keys
 would let two distinct keys collide into one marker, and an uppercasing
@@ -52,11 +52,11 @@ real files.
 ## The check
 
 Match the exact casing of any pre-existing markers when constructing a
-`SectionId` for a file that already has managed sections from a
+`Section.Id` for a file that already has managed sections from a
 predecessor tool. Do canonicalization, if any is wanted, at the point a
-`SectionId` is constructed — never assume the renderer or scanner will
+`Section.Id` is constructed — never assume the renderer or scanner will
 normalize a key on the caller's behalf.[^section-id]
 
-[^section-id]: `packages/templates/src/Section.ts:9-11` — "Keys are
+[^section-id]: `packages/templates/src/internal/section.ts:10-11` — "Keys are
     **case-sensitive** and rendered verbatim: the key a consumer declares
     is the key the marker carries."

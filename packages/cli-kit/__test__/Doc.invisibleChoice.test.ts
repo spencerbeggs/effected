@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import { Effect } from "effect";
 import { createElement } from "react";
 import type { Document, InvisiblePolicy, RenderContext } from "../src/index.js";

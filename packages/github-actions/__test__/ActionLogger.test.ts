@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { WorkflowCommand } from "@effected/github-commands";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import { Console, Context, Effect, Fiber, Latch, Layer, References } from "effect";
 import { TestConsole } from "effect/testing";
 import { ActionEnvironment, ActionLogger } from "../src/index.js";
@@ -259,10 +259,10 @@ describe("ActionLogger group nesting", () => {
 });
 
 describe("ActionLogger group depth is the kit-wide fiber-local", () => {
-	// The count lives under `WorkflowCommand.groupDepthKey`, so a reference built from
+	// The count lives under `WorkflowCommand.GROUP_DEPTH_KEY`, so a reference built from
 	// that key anywhere (cli's `Render.context`, a consumer's wrapper) reads the depth
 	// `group` provides, and a depth provided elsewhere is honoured here.
-	const GroupDepth = Context.Reference<number>(WorkflowCommand.groupDepthKey, { defaultValue: () => 0 });
+	const GroupDepth = Context.Reference<number>(WorkflowCommand.GROUP_DEPTH_KEY, { defaultValue: () => 0 });
 
 	it.effect("a reference built from the key reads the depth group provides, and phase leaves it alone", () =>
 		live(

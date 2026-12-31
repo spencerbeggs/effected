@@ -3,7 +3,7 @@
 // `@effected/github-commands` and nothing heavier, so an installer that takes it
 // carries no checkout and no git.
 
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 
 /**
  * A line break: CR, LF, the line and paragraph separators (U+2028, U+2029) and NEL (U+0085), which JavaScript's

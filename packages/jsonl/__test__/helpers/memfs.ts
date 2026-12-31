@@ -1,7 +1,7 @@
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { Cause, FileSystem, PlatformError } from "effect";
 import { Effect, Layer, Queue, Stream } from "effect";
-import { JournalWatcher } from "../../src/index.js";
+import * as JournalWatcher from "../../src/JournalWatcher.js";
 
 /**
  * The journal's test filesystem: a real `@effected/memfs` volume, with the
@@ -32,7 +32,7 @@ import { JournalWatcher } from "../../src/index.js";
  * watcher's event shapes) belongs in `__test__/integration/`.
  */
 export interface MemFs {
-	readonly layer: Layer.Layer<FileSystem.FileSystem | JournalWatcher>;
+	readonly layer: Layer.Layer<FileSystem.FileSystem | JournalWatcher.JournalWatcher>;
 	/**
 	 * Block every `writeAll` until {@link MemFs.openGate} is called.
 	 *
@@ -308,7 +308,7 @@ export const makeMemFs = (options?: MemFsOptions): MemFs => {
 
 	const isFile = (path: string): boolean => handle.volume.bytes(path) !== undefined;
 
-	const watcher = Layer.succeed(JournalWatcher, {
+	const watcher = Layer.succeed(JournalWatcher.JournalWatcher, {
 		watch: (target) =>
 			Effect.gen(function* () {
 				beforeWatchHook?.(target);
@@ -434,7 +434,7 @@ export const makeMemFs = (options?: MemFsOptions): MemFs => {
  * A `JournalWatcher` whose watches arm and never report, for a test that
  * brings its own filesystem layer and never drives the watcher.
  */
-export const idleWatcher: Layer.Layer<JournalWatcher> = Layer.succeed(JournalWatcher, {
+export const idleWatcher: Layer.Layer<JournalWatcher.JournalWatcher> = Layer.succeed(JournalWatcher.JournalWatcher, {
 	watch: () => Effect.succeed(Stream.never),
 });
 

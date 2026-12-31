@@ -37,6 +37,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-29T00:00:00Z"
+  - id: owner-leaf-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-30T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -45,14 +49,14 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T14:19:12Z
+  at: 2026-12-31T01:55:26Z
 x-okfit-integrity:
   generated:
-    body: b66c5cfacaf24a19
+    body: 986c8bbe5c0e9e36
   verified:
     by: human:spencer
-    at: 2026-12-30T16:14:18Z
-    content: 46909aad216a55b0
+    at: 2026-12-31T02:18:13Z
+    content: 34a3e675b2bb0e2f
 verified:
   - by: human:spencer
     at: 2026-12-28T21:58:33Z
@@ -64,6 +68,10 @@ verified:
     at: 2026-12-29T18:43:54Z
   - by: human:spencer
     at: 2026-12-30T16:14:18Z
+  - by: human:spencer
+    at: 2026-12-31T01:25:51Z
+  - by: human:spencer
+    at: 2026-12-31T02:18:13Z
 ---
 
 # One name per concept across the kit
@@ -89,12 +97,12 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Concept | Rule | Spellings it retires | Affected | Effect |
 | --- | --- | --- | --- | --- |
 | Text to model | `parse` for text, `decode` for unknown values and bytes. The bare name is the `Effect` form, and the `Result` form is `parseResult` or `decodeResult`. A parser whose only miss is absence returns `Option` and one that cannot fail returns the value, both under the bare name with no `Result` twin. The traced `Effect` form of a function that cannot fail is `parseEffect`: the suffix `Effect` on the bare name. In any module, the suffix `Result` is only for a function that returns a `Result`, or an array of them (`Envelope.decodeAllResult`). | `parseSync`; `decode` and `decodeResult` on text (`ActionManifest`); `decode` as an error constructor (`GitHubError`, `GitHubGraphQLError`); `readResult` that returns an `Effect` (`EnvOverride`) | 6 renamed, 9 gain a `Result` twin. `ShellSyntax.parseEffect` and `MarkdownLint.lintEffect` already conform | `SemVer.ts:373` `parse`; `Schema.ts:1741` `decodeUnknownResult`; `Number.ts:742` `parse` as `Option`; `encoding/Ndjson.ts:334` `decode`; `Schema.ts:1540` `decodeUnknownEffect` for the suffix |
-| Function that returns a `Result` and has no `Effect` twin | It takes the suffix `Result` all the same: `StableJson.encodeResult`, `GlobPattern.alternativeCountResult`. The suffix says what comes back, not that another form exists. Decided by the owner.[^owner-result-ruling] | A bare verb or noun that returns a `Result` | 2 | None cited |
+| Function that returns a `Result` and has no `Effect` twin | It takes the suffix `Result` all the same: `StableJson.encodeResult`, `GlobPattern.alternativeCountResult`. The suffix says what comes back, not that another form exists. Decided by the owner.[^owner-result-ruling] An instance method takes it too (`SectionDialect.renderResult`, `SectionDocument.reconcileResult`), decided by the owner too.[^owner-leaf-ruling] It will reach methods of packages still to convert, such as `GitConfig.set`, `MarkdownOutline.insertSection` and `PnpmSettings.versioning`. | A bare verb or noun that returns a `Result` | 2 | None cited |
 | String codec schema | The constant is `FromString`. | `JsoncFromString`, `YamlFromString`, `TomlFromString`, `MarkdownFromString`, `TsconfigJsonFromString` | 5 (12 already conform) | `chat/ChatThread.ts:119` `FromString` |
 | Other codecs | A codec constant is `FromX`, where X is the encoded side: `FromRecord`, `FromValue`, `FromField`. `schema` is only a function that returns a `Config` (`ActionInput.schema`). | `schema` as a record codec (`Manifest`, `Package`, `PackageManifest`, `Person`); `schema` as a decoder builder (`MarkdownFrontmatter`, which becomes `decodeWith`) | 5 (5 `FromX` and `ActionInput.schema` stay) | `cluster/Snowflake.ts:115` `SnowflakeFromBigInt`, for naming the encoded side only: it repeats its module's name, which this ruleset does not; `Config.ts:868` `schema` |
 | Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one, helpers included (`MemoryFileSystem.makeRecorder`).[^owner-wave-ruling] New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2), bare nouns in `MemoryFileSystem` (4) | 25 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
 | Edit entry points | One `XFormat` module holds `format` and `modify` and their variants. | `JsoncFormatter`, `JsoncModifier` (become `JsoncFormat`) | 4, in 2 modules | `SemVerRange.ts:455` `format`. Effect has no edit module |
-| Layers | Every member that is a layer, or returns a new one, starts with `layer`. A function that takes a layer and changes it does not. `layer` alone is the default layer, `layerWith` takes options, `layerFromX` names its source. A layer that needs a runtime is `layer` in the `/node` entry. New names are in [the list](#new-names-for-each-retired-name). | `testLayer`, `formatterLayer`, `clientLayer` (2), `appClientLayer`, `cachedClientLayer`, `localExecLayer`, `resolverLayer`, `layerLive` (9 in all); layers with no `layer` in the name (9); `layerFrom` with no source (8) | 26 | `Path.ts:931` `layer`; `cluster/SqlRunnerStorage.ts:1023` `layerWith`; `observability/Otlp.ts:147` `layerFromConfig`. The `/node` clause is the owner's layout decision:[^owner-ruling] the vendored Effect source holds no runtime package to cite |
+| Layers | Every member that is a layer, or returns a new one, starts with `layer`. A function that takes a layer and changes it does not. `layer` alone is the default layer, `layerWith` takes options, `layerFromX` names its source. A layer that needs a runtime is `layer` in the `/node` entry. A field of a value that holds a layer starts with `layer` too (`layerResolver` and `layerHttpClient` on the value of `jwt`'s `TestIssuer`): applied in the 2026-12-30 conversions and awaiting the owner's confirmation. New names are in [the list](#new-names-for-each-retired-name). | `testLayer`, `formatterLayer`, `clientLayer` (2), `appClientLayer`, `cachedClientLayer`, `localExecLayer`, `resolverLayer`, `layerLive` (9 in all); layers with no `layer` in the name (9); `layerFrom` with no source (8) | 26 | `Path.ts:931` `layer`; `cluster/SqlRunnerStorage.ts:1023` `layerWith`; `observability/Otlp.ts:147` `layerFromConfig`. The `/node` clause is the owner's layout decision:[^owner-ruling] the vendored Effect source holds no runtime package to cite |
 | No-op, stub and in-memory services | `layerNoop` does nothing and is safe in production. `layerTest` takes overrides and is for tests. `layerMemory` works, in memory. The bare service value is `noop`, or `makeNoop` and `makeTest` when a function builds it. A double that returns a handle with its log is `makeRecording`. | `noop` as a layer (4), `layerNone` (3), `none` as a service (1), `Default` in `@effected/npm` (1), `recording` (7) | 16 | `cluster/MessageStorage.ts:1392` `layerNoop`; `graphql/GraphQLClient.ts:892` `layerTest` and `:841` `makeTest`; `persistence/KeyValueStore.ts:376` `layerMemory`; `FileSystem.ts:728` `makeNoop`; `cluster/MessageStorage.ts:997` `noop`, a service value |
 | Disk read | `read` takes the path of the very thing it reads. `load` takes a root, a start directory or options, and works out which files to read. The suffix `Option` marks the twin of a reader that fails on a missing file; a reader for which a missing file is normal returns `Option` under the bare name. `AtomicFile.readFileStringOption` keeps its name: it wraps core's `readFileString` and returns `Option.none()` for a missing file, and it is not the `Option` twin of `readText`, which keeps a byte order mark and fails on invalid bytes. | `load` of one given path (`TsconfigLoader`, `TsconfigLoaderSync`, `LayerPolicy`); `resolve` that finds and reads (`MarkdownlintConfigFile`); `read` over a value in hand (`PnpmPackageMap.read` and `readResult` become `decodeLenient` and `decodeResult`, `PnpmSettingsCatalog.read` becomes `get`); `read` from a root, in `@effected/changesets` (9): `ChangesetConfig.read`, `Ledger.read`, `PreState.read`, `PendingChangesets.read`, `readSettled`, `readSync` and `readSettledSync`, `ReleasePlan.read` and `readWithContext`, each with `load` in place of `read` | 16 | `FileSystem.ts:321` `readFileString` takes a path; `Schema.ts:1707` `decodeOption`. Effect has no public `load` in this sense |
 | Lint entry | See [the lint verb](#names-that-had-no-rule). | `run` on a lint or check module | 4 | see below |
@@ -223,6 +231,8 @@ alternative.
   2026-12-29.[^owner-result-ruling]
   - Decided: the suffix `Result`, because a bare name reads as the `Effect`
     form or as a plain value, and the caller has to unwrap this one.
+  - Decided on 2026-12-30: an instance method takes it as a function
+    does.[^owner-leaf-ruling]
   - Rejected: the bare name, because it would change if the function gained an
     `Effect` form.
 - **`Effect` form of a parser that cannot fail.**
@@ -299,6 +309,8 @@ alternative.
   - Rejected: bare nouns, which Effect uses for the reasons inside an error
     (`crypto/CryptoError.ts:35` `InvalidArgument`), because the kit's bare
     nouns are failures themselves.
+  - Decided by the owner on 2026-12-30: the rewrite renames error classes for
+    consistency, their tags included.[^owner-leaf-ruling]
 - **View in a terminal region.** Decided by the owner on
   2026-12-28.[^owner-mount-ruling]
   - Decided: `mount`, because the view is mounted in a scope and unmounted when
@@ -355,12 +367,34 @@ Inside a namespace:[^owner-prefix-ruling]
 - A type or schema drops its module prefix: `Hash.HashInput` becomes
   `MessageDigest.Input`. Effect's `SemVer.Components` (`SemVer.ts:241`) and
   `ByteSize.FormatOptions` (`ByteSize.ts:132`) have none.
+- A schema class that is a module's secondary shape is such a schema, so it
+  drops the prefix: `S3Object.Head`, `S3Object.PutResult` and
+  `S3ListPage.ObjectSummary`, as `Section.Id`, `SqlCache.Entry` and
+  `Store.MigrationStatus` do. So do the tagged variants of a union:
+  `DriftDecision.Apply`, `DriftDecision.Unchanged` and
+  `DriftDecision.Detected`. The one family of classes that keeps the prefix is a
+  module's main vocabulary, the node classes below. Decided by the owner on
+  2026-12-30.[^owner-leaf-ruling]
 - An error class keeps it: `Store.StoreError` stays, as Effect's
   `SemVer.SemVerError` (`SemVer.ts:73`) has one. Its tag equals its class name,
   and a tag must be clear outside the namespace.
-- A union alias of errors drops it.
+- A union alias of errors drops the module prefix. It keeps a prefix where the
+  bare name would be `Error` and shadow the global: where the errors share a
+  protocol prefix, the union takes that one, as `S3Client.S3Error` does.
+  A union of one module's errors keeps the module's prefix for the same
+  reason: `JournalFile.JournalFileError`. Decided by the owner on
+  2026-12-30.[^owner-leaf-ruling]
+- An error raised by one module lives in that module, or in the package's error
+  module when it has one: such a package may keep all its error classes there,
+  as `jsonl` does. A class several modules raise stays where it is declared, in
+  a domain module, or in an error module of its own when the package has one, so
+  an error that several modules raise may be a module of its own. Where
+  `internal/` constructs it, its class is declared under `src/internal/` and
+  re-exported by name, as [the module shape](module-shape.md) says. Decided by
+  the owner on 2026-12-30.[^owner-leaf-ruling]
 - A type keeps the prefix when the short name is already taken in its module.
-- The node classes of a syntax tree keep it as a family: `YamlNode.YamlMap`,
+- The node classes of a syntax tree are its module's main vocabulary, not
+  secondary shapes, and keep the prefix as a family: `YamlNode.YamlMap`,
   `YamlNode.YamlScalar`, `TomlNode.TomlArray`. Four of the 18 short names,
   `Map`, `Array`, `String` and `Boolean`, would shadow a global in their own
   module, and a family in which some members have the prefix is worse than one in
@@ -378,13 +412,19 @@ Inside a namespace:[^owner-prefix-ruling]
   `<Operation>Options` after the operation that defines it: `Range.ParseOptions`,
   which `writtenSets` takes too. It never carries the module's
   prefix.[^owner-options-ruling]
+- An options type in a module that has no operation of its own keeps a
+  descriptive `<Noun>Options` name: `WebhookRequest.FreshnessOptions`. Decided
+  by the owner on 2026-12-30.[^owner-leaf-ruling]
+- A service's single operation is the module's main operation, so its options
+  type is `Options`: `ImageCache.Options`, `ImageCacheKey.Options`. Decided by
+  the owner on 2026-12-30.[^owner-leaf-ruling]
 
 839 public names start with their module's name, and 98 of them are errors.
 
 ## Names this ruleset leaves alone
 
 - The field `live` on `Fingerprint.DecideInput` and
-  `DriftDecision.DriftDetected` in `@effected/crypto` stays. It is data: the
+  `DriftDecision.Detected` in `@effected/crypto` stays. It is data: the
   fingerprint a resource holds now.
   `ProcessLiveness` stays too, because liveness is a different word.
 - `standIn` on `Git`, `CatalogResolver` and `CatalogAssemblyError` is not a
@@ -426,6 +466,13 @@ even when a schema and a type share it.
     function that returns a `Result` takes the suffix without an `Effect` twin.
 [^owner-options-ruling]: conversation with the repository owner, 2026-12-29: the
     name of an options type that several operations share.
+[^owner-leaf-ruling]: conversation with the repository owner, 2026-12-30: error
+    classes are renamed for consistency with their tags, a union of errors keeps
+    a prefix that the bare name would lose to `Error`, and an options type in a
+    module with no operation keeps a descriptive name. The `Result` suffix covers
+    instance methods, a service's single method is its module's main operation,
+    an error's module follows from how many modules raise it, and a secondary
+    schema class drops its module's prefix.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
     classes keep their module's prefix as a family, and the enumerations and
     plain types beside them drop it. The ruling did not name unions: that a

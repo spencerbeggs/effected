@@ -14,9 +14,9 @@ import * as Equal from "effect/Equal";
 import * as Result from "effect/Result";
 import type { PlacedSection, Section } from "../Section.js";
 import type { Eol, SectionDialect } from "../SectionDialect.js";
-import { SectionRenderError } from "../SectionDialect.js";
-import { SyncOutcome } from "../SectionOutcome.js";
+import { SectionRenderError } from "./renderError.js";
 import { identityOf } from "./scan.js";
+import { SyncOutcome } from "./syncOutcome.js";
 
 export interface ReconcileInput {
 	readonly text: string;
@@ -50,7 +50,7 @@ export const reconcile = (input: ReconcileInput): Result.Result<ReconcileOutput,
 		if (rendered.has(identity)) {
 			return Result.fail(new SectionRenderError({ reason: "duplicateDeclaration", key: section.key }));
 		}
-		const result = dialect.render(section, eol);
+		const result = dialect.renderResult(section, eol);
 		if (Result.isFailure(result)) {
 			// Re-wrap rather than returning `result`: its success type is `string`,
 			// not `ReconcileOutput`, and a Failure does not narrow it.

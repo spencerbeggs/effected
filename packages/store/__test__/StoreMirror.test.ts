@@ -7,9 +7,9 @@ import * as SqliteMigrator from "@effect/sql-sqlite-node/SqliteMigrator";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import type { StoreMigration, StoreOptions } from "../src/index.js";
-import { Store, StoreError } from "../src/index.js";
 import { applyPending } from "../src/internal/migrator.js";
+import { NodeStore } from "../src/node.js";
+import * as Store from "../src/Store.js";
 
 const dir = mkdtempSync(join(tmpdir(), "effected-store-mirror-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -45,13 +45,13 @@ const runOldVersion = (filename: string, keys: Record<string, string> = legacyRe
 
 // The same schema, as the NEWER program records it: Store migrations,
 // prefix-stripped names, reversible so rollback can be exercised.
-const notes: StoreMigration = {
+const notes: Store.Migration = {
 	id: 1,
 	name: "initial",
 	up: (sql) => sql`CREATE TABLE notes (id INTEGER PRIMARY KEY)`,
 	down: (sql) => sql`DROP TABLE notes`,
 };
-const artifacts: StoreMigration = {
+const artifacts: Store.Migration = {
 	id: 2,
 	name: "test_artifacts",
 	up: (sql) => sql`CREATE TABLE artifacts (id INTEGER PRIMARY KEY)`,
@@ -60,9 +60,9 @@ const artifacts: StoreMigration = {
 
 const openStore = <A, E>(
 	filename: string,
-	options: StoreOptions,
-	use: (store: Store["Service"]) => Effect.Effect<A, E>,
-) => Effect.exit(Effect.flatMap(Store, use).pipe(Effect.provide(Store.layerSqlite({ ...options, filename }))));
+	options: Store.Options,
+	use: (store: Store.Store["Service"]) => Effect.Effect<A, E>,
+) => Effect.exit(Effect.flatMap(Store.Store, use).pipe(Effect.provide(NodeStore.layer({ ...options, filename }))));
 
 const inspect = <A>(filename: string, read: (db: DatabaseSync) => A): A => {
 	const db = new DatabaseSync(filename, { readOnly: true });
@@ -83,7 +83,7 @@ const ownIds = (filename: string) =>
 		}>
 	).map((row) => row.id);
 
-const mirrored: StoreOptions = { migrations: [notes, artifacts], mirrorMigratorLedger: true };
+const mirrored: Store.Options = { migrations: [notes, artifacts], mirrorMigratorLedger: true };
 
 describe("Store mirrorMigratorLedger", () => {
 	it.effect("a database Store creates fresh is one an older SqliteMigrator finds fully migrated", () =>
@@ -226,15 +226,15 @@ describe("Store mirrorMigratorLedger outside SQLite", () => {
 		Effect.gen(function* () {
 			const exit = yield* Effect.exit(
 				Effect.provide(
-					Effect.flatMap(Store, (store) => store.status),
+					Effect.flatMap(Store.Store, (store) => store.status),
 					Store.layer({ migrations: [notes], mirrorMigratorLedger: true }).pipe(Layer.provide(PgLike)),
 				),
 			);
 			const cause = Option.getOrThrow(Exit.getCause(exit));
 			const error = cause.reasons.find(Cause.isFailReason)?.error;
-			assert.instanceOf(error, StoreError);
-			assert.strictEqual((error as StoreError).operation, "setup");
-			assert.match((error as StoreError).message, /SQLite only/);
+			assert.instanceOf(error, Store.StoreError);
+			assert.strictEqual((error as Store.StoreError).operation, "setup");
+			assert.match((error as Store.StoreError).message, /SQLite only/);
 		}),
 	);
 });
@@ -247,7 +247,7 @@ describe("Store mirrorMigratorLedger is two-way for matching rows", () => {
 		"0002_test_artifacts": "CREATE TABLE artifacts (id INTEGER PRIMARY KEY)",
 		"0003_seed": "CREATE TABLE IF NOT EXISTS seeds (label TEXT); INSERT INTO seeds (label) VALUES ('three')",
 	};
-	const seed: StoreMigration = {
+	const seed: Store.Migration = {
 		id: 3,
 		name: "seed",
 		up: (sql) =>
@@ -260,7 +260,7 @@ describe("Store mirrorMigratorLedger is two-way for matching rows", () => {
 		Number(
 			(inspect(filename, (db) => db.prepare("SELECT COUNT(*) AS n FROM seeds").get()) as { n: number } | undefined)?.n,
 		);
-	const both: Pick<StoreOptions, "adoptMigratorLedger" | "mirrorMigratorLedger"> = {
+	const both: Pick<Store.Options, "adoptMigratorLedger" | "mirrorMigratorLedger"> = {
 		adoptMigratorLedger: true,
 		mirrorMigratorLedger: true,
 	};
@@ -319,8 +319,8 @@ describe("Store mirrorMigratorLedger is two-way for matching rows", () => {
 			const exit = yield* openStore(filename, { migrations: [notes, artifacts], ...both }, () => Effect.void);
 			const cause = Option.getOrThrow(Exit.getCause(exit));
 			assert.isFalse(cause.reasons.some(Cause.isDieReason));
-			const error = cause.reasons.find(Cause.isFailReason)?.error as StoreError;
-			assert.instanceOf(error, StoreError);
+			const error = cause.reasons.find(Cause.isFailReason)?.error as Store.StoreError;
+			assert.instanceOf(error, Store.StoreError);
 			assert.strictEqual(error.operation, "setup");
 			assert.match(error.message, /records migration 3 "seed", which has no migration with that id/);
 			assert.deepStrictEqual(ownIds(filename), [1, 2]);
@@ -334,10 +334,10 @@ describe("Store mirrorMigratorLedger is two-way for matching rows", () => {
 				Exit.isSuccess(yield* openStore(filename, { migrations: [notes, artifacts], ...both }, () => Effect.void)),
 			);
 			yield* runOldVersion(filename, seedKeys);
-			const renamed: StoreMigration = { ...seed, name: "0003_seed" };
+			const renamed: Store.Migration = { ...seed, name: "0003_seed" };
 			const exit = yield* openStore(filename, { migrations: [notes, artifacts, renamed], ...both }, () => Effect.void);
-			const error = Option.getOrThrow(Exit.getCause(exit)).reasons.find(Cause.isFailReason)?.error as StoreError;
-			assert.instanceOf(error, StoreError);
+			const error = Option.getOrThrow(Exit.getCause(exit)).reasons.find(Cause.isFailReason)?.error as Store.StoreError;
+			assert.instanceOf(error, Store.StoreError);
 			assert.match(error.message, /records migration 3 as "seed", but migration 3 is named "0003_seed"/);
 			assert.strictEqual(seedCount(filename), 1);
 		}),
@@ -354,7 +354,7 @@ describe("rollback history keeps the mirror's import honest", () => {
 	const typedFailure = (exit: Exit.Exit<unknown, unknown>) => {
 		const cause = Option.getOrThrow(Exit.getCause(exit));
 		assert.isFalse(cause.reasons.some(Cause.isDieReason));
-		return cause.reasons.find(Cause.isFailReason)?.error as StoreError;
+		return cause.reasons.find(Cause.isFailReason)?.error as Store.StoreError;
 	};
 
 	it.effect(
@@ -384,7 +384,7 @@ describe("rollback history keeps the mirror's import honest", () => {
 	it.effect("the mirror retired, a rollback and a re-apply without it, then re-enabled: consistent both ways", () =>
 		Effect.gen(function* () {
 			const filename = freshFile();
-			const plain: StoreOptions = { migrations: [notes, artifacts] };
+			const plain: Store.Options = { migrations: [notes, artifacts] };
 			assert.isTrue(Exit.isSuccess(yield* openStore(filename, mirrored, () => Effect.void)));
 			assert.isTrue(Exit.isSuccess(yield* openStore(filename, plain, (store) => store.rollback(1))));
 			assert.isTrue(Exit.isSuccess(yield* openStore(filename, plain, () => Effect.void)));
@@ -415,7 +415,7 @@ describe("rollback history keeps the mirror's import honest", () => {
 	it.effect("a rollback that never saw the mirrored table cannot be judged, and is refused typed", () =>
 		Effect.gen(function* () {
 			const filename = freshFile();
-			const custom: StoreOptions = {
+			const custom: Store.Options = {
 				migrations: [notes, artifacts],
 				mirrorMigratorLedger: { table: "legacy_migrations" },
 			};
@@ -425,7 +425,7 @@ describe("rollback history keeps the mirror's import honest", () => {
 				Exit.isSuccess(yield* openStore(filename, { migrations: [notes, artifacts] }, (store) => store.rollback(1))),
 			);
 			const error = typedFailure(yield* openStore(filename, custom, () => Effect.void));
-			assert.instanceOf(error, StoreError);
+			assert.instanceOf(error, Store.StoreError);
 			assert.strictEqual(error.operation, "setup");
 			assert.match(error.message, /legacy_migrations records migration 2, which Store rolled back while not tracking/);
 		}),
@@ -440,8 +440,8 @@ describe("rollback history keeps the mirror's import honest", () => {
 				"0002_test_artifacts": legacyRecord["0002_test_artifacts"],
 				"0004_more": "CREATE TABLE more (id INTEGER PRIMARY KEY)",
 			});
-			const third: StoreMigration = { id: 3, name: "third", up: (sql) => sql`CREATE TABLE third (id INTEGER)` };
-			const fourth: StoreMigration = {
+			const third: Store.Migration = { id: 3, name: "third", up: (sql) => sql`CREATE TABLE third (id INTEGER)` };
+			const fourth: Store.Migration = {
 				id: 4,
 				name: "more",
 				up: (sql) => sql`CREATE TABLE more (id INTEGER PRIMARY KEY)`,
@@ -453,7 +453,7 @@ describe("rollback history keeps the mirror's import honest", () => {
 					() => Effect.void,
 				),
 			);
-			assert.instanceOf(error, StoreError);
+			assert.instanceOf(error, Store.StoreError);
 			assert.match(
 				error.message,
 				/migration 3 "third" is at or below effect_sql_migrations's imported id 4 but was never recorded there/,
@@ -509,7 +509,7 @@ describe("rollback tombstones are decoded, never trusted", () => {
 	const typedFailure = (exit: Exit.Exit<unknown, unknown>) => {
 		const cause = Option.getOrThrow(Exit.getCause(exit));
 		assert.isFalse(cause.reasons.some(Cause.isDieReason));
-		return cause.reasons.find(Cause.isFailReason)?.error as StoreError;
+		return cause.reasons.find(Cause.isFailReason)?.error as Store.StoreError;
 	};
 	/** Hand-edit `_store_meta`, as an older build or a stray tool could. */
 	const editMeta = (filename: string, statement: string, ...params: Array<string>) => {
@@ -537,7 +537,7 @@ describe("rollback tombstones are decoded, never trusted", () => {
 			const filename = yield* withTombstone();
 			editMeta(filename, "UPDATE _store_meta SET value = ? WHERE key = 'rollback:2'", "{not json");
 			const error = typedFailure(yield* openStore(filename, mirrored, () => Effect.void));
-			assert.instanceOf(error, StoreError);
+			assert.instanceOf(error, Store.StoreError);
 			assert.strictEqual(error.operation, "setup");
 			assert.match(
 				error.message,
@@ -559,7 +559,7 @@ describe("rollback tombstones are decoded, never trusted", () => {
 				JSON.stringify({ at: "2026-01-01T00:00:00Z", snapshots: ["effect_sql_migrations"] }),
 			);
 			const error = typedFailure(yield* openStore(filename, mirrored, () => Effect.void));
-			assert.instanceOf(error, StoreError);
+			assert.instanceOf(error, Store.StoreError);
 			assert.strictEqual(error.operation, "setup");
 			assert.match(error.message, /unreadable rollback tombstone for migration 2/);
 			assert.match(error.message, /snapshots/);
@@ -577,7 +577,7 @@ describe("rollback tombstones are decoded, never trusted", () => {
 				JSON.stringify({ at: "2026-01-01T00:00:00Z", snapshots: {} }),
 			);
 			const error = typedFailure(yield* openStore(filename, mirrored, () => Effect.void));
-			assert.instanceOf(error, StoreError);
+			assert.instanceOf(error, Store.StoreError);
 			assert.strictEqual(error.operation, "setup");
 			assert.match(error.message, /_store_meta holds a rollback tombstone with an unreadable key "rollback:two"/);
 			assert.deepStrictEqual(ownIds(filename), [1]);
@@ -605,7 +605,7 @@ describe("rollback tombstones are decoded, never trusted", () => {
 				}),
 			);
 			const error = typedFailure(exit);
-			assert.instanceOf(error, StoreError);
+			assert.instanceOf(error, Store.StoreError);
 			// Not "setup": the refusal came from `applyPending`, through `migrate`.
 			assert.strictEqual(error.operation, "migrate");
 			assert.match(error.message, /_store_meta holds an unreadable rollback tombstone for migration 2/);

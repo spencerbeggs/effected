@@ -11,10 +11,10 @@ sources:
   - id: commands-local-exec
     resource: ../../packages/commands/src/LocalExec.ts
   - id: oidc-identity-token
-    resource: ../../packages/oidc/src/IdentityToken.ts
+    resource: ../../packages/jwt/src/IdentityToken.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-23T22:03:44Z
+  at: 2026-12-31T00:18:25Z
 verified:
   - by: human:spencer
     at: 2026-10-09T17:01:48Z
@@ -24,13 +24,15 @@ verified:
     at: 2026-10-23T01:00:25Z
   - by: human:spencer
     at: 2026-10-25T20:04:29Z
+  - by: human:spencer
+    at: 2026-12-31T01:25:54Z
 x-okfit-integrity:
   generated:
-    body: 5afc3165da3f0e03
+    body: b6b046cd629b7ae0
   verified:
     by: human:spencer
-    at: 2026-10-25T20:04:29Z
-    content: 1083f562b0e0f13c
+    at: 2026-12-31T01:25:54Z
+    content: 2eca5f5099a74f80
 ---
 
 # Contract inversion is the default answer to a tier-dragging edge
@@ -65,7 +67,7 @@ This pattern now runs three times across the kit:
   `@effected/workspaces` ships that layer too, for the same reason: only
   `workspaces` knows how to resolve a locally installed tool inside a
   discovered monorepo.
-- `@effected/oidc` declares the `IdentityToken` contract that
+- `@effected/jwt` declares the `IdentityToken` contract that
   `@effected/sbom`'s signer needs;[^oidc-identity-token]
   `@effected/github-actions` ships the layer that implements it against a
   live OIDC token issuer, because only the Actions runtime has a runner
@@ -105,8 +107,8 @@ it at the higher one, never invert that.
 [^commands-local-exec]: `packages/commands/src/LocalExec.ts:13` — "the
     `@effected/workspaces` contributes, through `LocalExec`" — the
     contract `commands` declares and `workspaces` implements.
-[^oidc-identity-token]: `packages/oidc/src/IdentityToken.ts:11-13` — "…
-    implements it (`ActionsIdentityToken.layer`, over its
-    `OidcTokenIssuer`), and a consumer already holding a token uses
-    `IdentityToken.layerStatic`" — the contract `oidc` declares,
+[^oidc-identity-token]: `packages/jwt/src/IdentityToken.ts:11-15` — "… this
+    module declares the narrow contract, `@effected/github-actions` ships the
+    layer that implements it (`ActionsIdentityToken.layer`), and a consumer
+    already holding a token uses `layerStatic`" — the contract `jwt` declares,
     `github-actions` implements and `sbom` consumes.

@@ -1,3 +1,10 @@
+/**
+ * Resolves a token's verification key from its issuer's published key set: OIDC
+ * discovery, a cached JWKS and a rate-limited refetch on a new `kid`.
+ *
+ * @packageDocumentation
+ */
+
 import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as HttpMetrics from "@effected/http/HttpMetrics";
 import * as HttpTracing from "@effected/http/HttpTracing";
@@ -18,6 +25,8 @@ import * as Semaphore from "effect/Semaphore";
 import { finiteMillis } from "./internal/duration.js";
 import { isAcceptedIssuer, isLocalIssuer, issuerAttribute, protocolOf } from "./internal/issuer.js";
 import { isAsymmetricAlgorithm, kidOf, toCoreKeySet, toJwtError, unsupportedAlgorithm } from "./internal/jose.js";
+import type { JwtError } from "./internal/jwtError.js";
+import { make as jwtError } from "./internal/jwtError.js";
 import { outbound } from "./internal/metrics.js";
 import { kidLimit, quote } from "./internal/quote.js";
 import { Attr } from "./internal/telemetry.js";
@@ -25,15 +34,14 @@ import { Jwks } from "./Jwk.js";
 import type { CachedJwks } from "./JwksStore.js";
 import { JwksStore } from "./JwksStore.js";
 import type { JoseHeader } from "./Jws.js";
-import { JwtError } from "./JwtError.js";
 import type { VerificationKey } from "./JwtKey.js";
 
 /**
- * Options for {@link (JwksResolver:class).layerWith}.
+ * Options for {@link JwksResolver.layerWith}.
  *
  * @public
  */
-export interface JwksResolverOptions {
+export interface Options {
 	/** How long a fetched key set is cached; 1 hour by default. */
 	readonly ttl?: Duration.Input;
 	/** The least time between two fetches for one issuer; 30 seconds by default. */
@@ -70,7 +78,7 @@ export interface JwksResolverOptions {
 	 * `minRefetchInterval` throttles only the refetch an unknown `kid` triggers
 	 * once a set is held, answering `unknownKid` at once rather than waiting.
 	 * Use `false` for a resolver shared between requests on Workers, over a
-	 * {@link JwksStore} shared the same way.
+	 * `JwksStore` shared the same way.
 	 */
 	readonly coalesce?: boolean;
 	/**
@@ -81,11 +89,11 @@ export interface JwksResolverOptions {
 }
 
 /**
- * The operations of a {@link (JwksResolver:class)}.
+ * The operations of a {@link JwksResolver.JwksResolver}.
  *
  * @public
  */
-export interface JwksResolverShape {
+export interface Shape {
 	/** The verification key `issuer` publishes for the token whose header is `header`. */
 	readonly key: (issuer: string, header: JoseHeader) => Effect.Effect<VerificationKey, JwtError>;
 }
@@ -100,7 +108,7 @@ const RawKeys = Schema.Struct({ keys: Schema.Array(Schema.Unknown) });
 // request as a readable field, so an `authorization` header a consumer's
 // client adds (an authenticated JWKS endpoint) would ride along otherwise.
 const fetchFailed = (detail: string, cause?: unknown) =>
-	JwtError.of("jwksFetch", detail, cause === undefined ? undefined : { cause: HttpRedaction.cause(cause) });
+	jwtError("jwksFetch", detail, cause === undefined ? undefined : { cause: HttpRedaction.cause(cause) });
 
 // Core's client reads a response body whole (`json`, `text`) with no limit, so the body goes through
 // `ResponseBody.readLimitedText`: a declared length over the cap is refused unread, and the stream stops at the cap.
@@ -214,7 +222,7 @@ const positiveMillis = (name: string, input: Duration.Input): Effect.Effect<numb
 		: Effect.die(new Error(`JwksResolver: ${name} must be a finite, positive duration`));
 };
 
-const make = (options: JwksResolverOptions) =>
+const make = (options: Options) =>
 	Effect.gen(function* () {
 		// Instrumented before the status filter, so a refused status still counts by its class. The issuer is a third
 		// party: `b3` and `traceparent` would hand it this process's trace and span ids, so none are sent.
@@ -302,7 +310,7 @@ const make = (options: JwksResolverOptions) =>
 		// The header's `kid` is attacker-chosen and is read before any signature
 		// check, so it is capped, in the detail and on the error alike.
 		const unknownKid = (header: JoseHeader) =>
-			JwtError.of(
+			jwtError(
 				"unknownKid",
 				header.kid === undefined
 					? "the token names no kid and the JWKS does not hold exactly one matching key"
@@ -429,7 +437,7 @@ const make = (options: JwksResolverOptions) =>
 			return yield* coalesce ? lockFor(issuer).withPermit(refresh(issuer, header)) : refresh(issuer, header);
 		}, SpanSeal.seal);
 
-		return { key } satisfies JwksResolverShape;
+		return { key } satisfies Shape;
 	});
 
 /**
@@ -440,11 +448,11 @@ const make = (options: JwksResolverOptions) =>
  * must equal the requested issuer exactly, and its `jwks_uri` must be
  * `https:` unless the issuer is `http://localhost`, `http://127.0.0.1` or
  * `http://[::1]`, as must the issuer itself and the final URL after any redirect) or
- * by {@link JwksResolverOptions.jwksUri}, and cached in the
- * {@link JwksStore}. A token whose `kid` the cached set lacks triggers one
+ * by {@link JwksResolver.Options.jwksUri}, and cached in the
+ * `JwksStore`. A token whose `kid` the cached set lacks triggers one
  * refetch, at most once per `minRefetchInterval` per issuer, so a key
  * rotation is picked up while a flood of made-up `kid`s is not; concurrent
- * misses share that fetch, unless {@link JwksResolverOptions.coalesce} is
+ * misses share that fetch, unless {@link JwksResolver.Options.coalesce} is
  * `false`. Selection is core `effect/jose`'s: a key matches
  * on the header's `alg` and `kid` and on its own family, curve, `alg`, `use`
  * and `key_ops`; a header without `kid` matches when exactly one key fits the
@@ -461,7 +469,7 @@ const make = (options: JwksResolverOptions) =>
  * finite and positive; anything else is a defect when the layer is built.
  *
  * On Cloudflare Workers, a resolver shared between requests must be built
- * with `coalesce: false` (see {@link JwksResolverOptions.coalesce}): the
+ * with `coalesce: false` (see {@link JwksResolver.Options.coalesce}): the
  * default lock makes one request wait on another's fetch, which the runtime
  * cancels as hung and which then strands the lock. `JwksResolver.layer` is
  * the coalescing default, for Node and other runtimes where requests may
@@ -469,55 +477,62 @@ const make = (options: JwksResolverOptions) =>
  *
  * @public
  */
-export class JwksResolver extends Context.Service<JwksResolver, JwksResolverShape>()("@effected/jwt/JwksResolver") {
-	/**
-	 * A resolver with the given options, over an `HttpClient` and a {@link JwksStore}.
-	 *
-	 * @remarks
-	 * On Cloudflare Workers, pass `coalesce: false` for a resolver shared
-	 * between requests.
-	 */
-	static readonly layerWith = (
-		options: JwksResolverOptions,
-	): Layer.Layer<JwksResolver, never, HttpClient.HttpClient | JwksStore> => Layer.effect(JwksResolver, make(options));
+export class JwksResolver extends Context.Service<JwksResolver, Shape>()("@effected/jwt/JwksResolver") {}
 
-	/**
-	 * A resolver with the default options except `coalesce: false`: the one to
-	 * share between requests on Cloudflare Workers.
-	 *
-	 * @remarks
-	 * The same as `layerWith({ coalesce: false })`: no caller waits on
-	 * another's fetch (see {@link JwksResolverOptions.coalesce}). For other
-	 * options as well, use {@link (JwksResolver:class).layerWith}.
-	 */
-	static readonly layerUncoalesced: Layer.Layer<JwksResolver, never, HttpClient.HttpClient | JwksStore> = Layer.effect(
-		this,
-		make({ coalesce: false }),
-	);
+/**
+ * A resolver with the given options, over an `HttpClient` and a `JwksStore`.
+ *
+ * @remarks
+ * On Cloudflare Workers, pass `coalesce: false` for a resolver shared
+ * between requests.
+ *
+ * @public
+ */
+export const layerWith = (options: Options): Layer.Layer<JwksResolver, never, HttpClient.HttpClient | JwksStore> =>
+	Layer.effect(JwksResolver, make(options));
 
-	/**
-	 * A resolver with the default options: discovery, a 1 hour TTL, a 30 second
-	 * refetch interval and coalesced fetches.
-	 *
-	 * @remarks
-	 * Coalescing makes concurrent misses wait on one shared fetch, which on
-	 * Cloudflare Workers must not cross requests: share
-	 * {@link (JwksResolver:class).layerUncoalesced} there instead.
-	 */
-	static readonly layer: Layer.Layer<JwksResolver, never, HttpClient.HttpClient | JwksStore> = Layer.effect(
-		this,
-		make({}),
-	);
+/**
+ * A resolver with the default options except `coalesce: false`: the one to
+ * share between requests on Cloudflare Workers.
+ *
+ * @remarks
+ * The same as `layerWith({ coalesce: false })`: no caller waits on
+ * another's fetch (see {@link JwksResolver.Options.coalesce}). For other
+ * options as well, use {@link JwksResolver.layerWith}.
+ *
+ * @public
+ */
+export const layerUncoalesced: Layer.Layer<JwksResolver, never, HttpClient.HttpClient | JwksStore> = Layer.effect(
+	JwksResolver,
+	make({ coalesce: false }),
+);
 
-	/**
-	 * A key resolver for `issuer`, for `Jws.verify` and `Jwt.verify`'s `key`.
-	 *
-	 * @remarks
-	 * Always pass the issuer you expect, never one read from the token: the
-	 * issuer chooses which keys are trusted.
-	 */
-	static readonly forIssuer =
-		(issuer: string) =>
-		(header: JoseHeader): Effect.Effect<VerificationKey, JwtError, JwksResolver> =>
-			Effect.flatMap(Effect.service(JwksResolver), (resolver) => resolver.key(issuer, header));
-}
+/**
+ * A resolver with the default options: discovery, a 1 hour TTL, a 30 second
+ * refetch interval and coalesced fetches.
+ *
+ * @remarks
+ * Coalescing makes concurrent misses wait on one shared fetch, which on
+ * Cloudflare Workers must not cross requests: share
+ * {@link JwksResolver.layerUncoalesced} there instead.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<JwksResolver, never, HttpClient.HttpClient | JwksStore> = Layer.effect(
+	JwksResolver,
+	make({}),
+);
+
+/**
+ * A key resolver for `issuer`, for `Jws.verify` and `Jwt.verify`'s `key`.
+ *
+ * @remarks
+ * Always pass the issuer you expect, never one read from the token: the
+ * issuer chooses which keys are trusted.
+ *
+ * @public
+ */
+export const forIssuer =
+	(issuer: string) =>
+	(header: JoseHeader): Effect.Effect<VerificationKey, JwtError, JwksResolver> =>
+		Effect.flatMap(Effect.service(JwksResolver), (resolver) => resolver.key(issuer, header));

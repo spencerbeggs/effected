@@ -16,7 +16,9 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
 import type { Scope } from "effect";
 import { Effect, FileSystem, Layer, Option } from "effect";
-import { CommentStyle, ManagedSection, SectionId } from "../../src/index.js";
+import * as CommentStyle from "../../src/CommentStyle.js";
+import * as ManagedSection from "../../src/ManagedSection.js";
+import * as Section from "../../src/Section.js";
 
 const tempDir = Effect.acquireRelease(
 	Effect.promise(() => nodeFs.mkdtemp(nodePath.join(nodeOs.tmpdir(), "effected-templates-"))),
@@ -28,13 +30,15 @@ const tempDir = Effect.acquireRelease(
  * `Effect.acquireRelease` releases when the test ends — no `Effect.scoped`
  * needed, and the Scope stays in `R` for the runner to discharge.
  */
-const live = <A, E>(program: Effect.Effect<A, E, ManagedSection | FileSystem.FileSystem | Scope.Scope>) =>
+const live = <A, E>(
+	program: Effect.Effect<A, E, ManagedSection.ManagedSection | FileSystem.FileSystem | Scope.Scope>,
+) =>
 	program.pipe(
 		Effect.provide(ManagedSection.layer),
 		Effect.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)),
 	);
 
-const id = (key: string) => SectionId.make({ key, commentStyle: CommentStyle.hash });
+const id = (key: string) => Section.Id.make({ key, commentStyle: CommentStyle.hash });
 
 describe("ManagedSection (real filesystem)", () => {
 	describe("the missing-file assumption", () => {
@@ -62,7 +66,7 @@ describe("ManagedSection (real filesystem)", () => {
 			live(
 				Effect.gen(function* () {
 					const dir = yield* tempDir;
-					const sections = yield* ManagedSection;
+					const sections = yield* ManagedSection.ManagedSection;
 					const path = nodePath.join(dir, "absent");
 					assert.isTrue(Option.isNone(yield* sections.read(path, id("example-tool"))));
 					assert.isFalse(yield* sections.isManaged(path, id("example-tool")));
@@ -75,7 +79,7 @@ describe("ManagedSection (real filesystem)", () => {
 			live(
 				Effect.gen(function* () {
 					const dir = yield* tempDir;
-					const sections = yield* ManagedSection;
+					const sections = yield* ManagedSection.ManagedSection;
 					const path = nodePath.join(dir, "created");
 					const outcome = yield* sections.sync(path, id("example-tool").section("echo hi"));
 					assert.strictEqual(outcome._tag, "Created");
@@ -92,7 +96,7 @@ describe("ManagedSection (real filesystem)", () => {
 					// The converse of the degrade: reading a DIRECTORY as a file is a
 					// real platform failure, and it must not be mistaken for "absent".
 					const dir = yield* tempDir;
-					const sections = yield* ManagedSection;
+					const sections = yield* ManagedSection.ManagedSection;
 					const error = yield* Effect.flip(sections.read(dir, id("example-tool")));
 					assert.strictEqual(error._tag, "SectionFileError");
 					if (error._tag !== "SectionFileError") {
@@ -110,7 +114,7 @@ describe("ManagedSection (real filesystem)", () => {
 			live(
 				Effect.gen(function* () {
 					const dir = yield* tempDir;
-					const sections = yield* ManagedSection;
+					const sections = yield* ManagedSection.ManagedSection;
 					const path = nodePath.join(dir, "crlf.sh");
 					yield* Effect.promise(() => nodeFs.writeFile(path, "#!/bin/sh\r\n\r\ntail\r\n", "utf8"));
 
@@ -132,7 +136,7 @@ describe("ManagedSection (real filesystem)", () => {
 			live(
 				Effect.gen(function* () {
 					const dir = yield* tempDir;
-					const sections = yield* ManagedSection;
+					const sections = yield* ManagedSection.ManagedSection;
 					const path = nodePath.join(dir, "stable.sh");
 					yield* sections.sync(path, id("example-tool").section("echo hi"));
 					const first = yield* Effect.promise(() => nodeFs.stat(path));
@@ -155,7 +159,7 @@ describe("ManagedSection (real filesystem)", () => {
 			live(
 				Effect.gen(function* () {
 					const dir = yield* tempDir;
-					const sections = yield* ManagedSection;
+					const sections = yield* ManagedSection.ManagedSection;
 					const path = nodePath.join(dir, "bom.md");
 					yield* Effect.promise(() => nodeFs.writeFile(path, "﻿# Title\n", "utf8"));
 					yield* sections.sync(path, id("example-tool").section("body"));
@@ -171,7 +175,7 @@ describe("ManagedSection (real filesystem)", () => {
 			live(
 				Effect.gen(function* () {
 					const dir = yield* tempDir;
-					const sections = yield* ManagedSection;
+					const sections = yield* ManagedSection.ManagedSection;
 					const path = nodePath.join(dir, "pre-commit");
 					yield* Effect.promise(() => nodeFs.writeFile(path, "#!/bin/sh\n", "utf8"));
 

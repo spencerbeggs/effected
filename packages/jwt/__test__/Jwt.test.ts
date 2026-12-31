@@ -3,11 +3,10 @@ import { Context, Duration, Effect, Schema } from "effect";
 import { Signature } from "effect/crypto";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { TestClock } from "effect/testing";
-import { Jws } from "../src/Jws.js";
-import { Jwt, RegisteredClaims } from "../src/Jwt.js";
-import type { JwtError } from "../src/JwtError.js";
-import type { SigningKey, VerificationKey } from "../src/JwtKey.js";
-import { JwtKey } from "../src/JwtKey.js";
+import * as Jws from "../src/Jws.js";
+import * as Jwt from "../src/Jwt.js";
+import type * as JwtError from "../src/JwtError.js";
+import * as JwtKey from "../src/JwtKey.js";
 import { CryptoLive } from "./crypto.js";
 
 // 2026-10-09T00:00:00Z, in seconds.
@@ -15,7 +14,7 @@ const NOW = 1_791_504_000;
 
 const Claims = Schema.Struct({ sub: Schema.String });
 
-const reasonOf = <A, R>(effect: Effect.Effect<A, JwtError, R>) =>
+const reasonOf = <A, R>(effect: Effect.Effect<A, JwtError.JwtError, R>) =>
 	Effect.map(Effect.flip(effect), (error) => error.reason);
 
 const setup = Effect.gen(function* () {
@@ -24,7 +23,7 @@ const setup = Effect.gen(function* () {
 });
 
 // A token whose payload is raw JSON text, for values JSON.stringify cannot write (1e400).
-const rawToken = (pair: { readonly signing: SigningKey }, payloadJson: string) =>
+const rawToken = (pair: { readonly signing: JwtKey.SigningKey }, payloadJson: string) =>
 	Effect.gen(function* () {
 		const header = Base64Url.encode(JSON.stringify({ alg: "ES256", typ: "JWT" }));
 		const input = `${header}.${Base64Url.encode(payloadJson)}`;
@@ -125,9 +124,9 @@ layer(CryptoLive, { buildPerTest: true })("Jwt.verify time claims", (it) => {
 
 	it("RegisteredClaims refuses NaN, which JSON cannot carry but a decoded value could", () => {
 		for (const exp of [Number.NaN, Number.POSITIVE_INFINITY]) {
-			assert.isTrue(Schema.decodeUnknownExit(RegisteredClaims)({ exp })._tag === "Failure");
+			assert.isTrue(Schema.decodeUnknownExit(Jwt.RegisteredClaims)({ exp })._tag === "Failure");
 		}
-		assert.isTrue(Schema.decodeUnknownExit(RegisteredClaims)({ exp: 1.5 })._tag === "Success");
+		assert.isTrue(Schema.decodeUnknownExit(Jwt.RegisteredClaims)({ exp: 1.5 })._tag === "Success");
 	});
 });
 
@@ -226,7 +225,7 @@ layer(CryptoLive, { buildPerTest: true })("Jwt.verify claims decoding", (it) => 
 	it.effect("passes a key resolver's requirements through to R", () =>
 		Effect.gen(function* () {
 			const pair = yield* setup;
-			class Keys extends Context.Service<Keys, { readonly current: VerificationKey }>()("test/Keys") {}
+			class Keys extends Context.Service<Keys, { readonly current: JwtKey.VerificationKey }>()("test/Keys") {}
 			const token = yield* Jwt.sign({ sub: "a", exp: NOW + 600 }, pair.signing);
 			const program = Jwt.verify(token, {
 				key: () => Effect.map(Effect.service(Keys), (keys) => keys.current),

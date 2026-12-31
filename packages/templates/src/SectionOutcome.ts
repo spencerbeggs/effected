@@ -1,33 +1,13 @@
+/**
+ * What a sync did to a declared section, and what a check found.
+ *
+ * @packageDocumentation
+ */
+
 import * as Data from "effect/Data";
-import type { Section, SectionId } from "./Section.js";
+import type { Id, Section } from "./Section.js";
 
-/**
- * What a sync did to one declared section.
- *
- * @remarks
- * `Updated` carries **both sides** rather than a diff, so a pure line
- * reordering is never reported as "nothing changed". A caller wanting a
- * rendering diffs `before.content` against `after.content` with the diff
- * library of its choice.
- *
- * @public
- */
-export type SyncOutcome = Data.TaggedEnum<{
-	/** The section was not in the document and has been added. */
-	readonly Created: { readonly section: Section };
-	/** The section was present with different content and has been rewritten. */
-	readonly Updated: { readonly before: Section; readonly after: Section };
-	/** The section was already exactly as declared. */
-	readonly Unchanged: { readonly section: Section };
-}>;
-
-/**
- * Constructors and matchers for `SyncOutcome` — e.g.
- * `SyncOutcome.Created({ section })`, `SyncOutcome.$is("Updated")`.
- *
- * @public
- */
-export const SyncOutcome = Data.taggedEnum<SyncOutcome>();
+export { SyncOutcome } from "./internal/syncOutcome.js";
 
 /**
  * What a check found, without touching the document.
@@ -40,7 +20,7 @@ export const SyncOutcome = Data.taggedEnum<SyncOutcome>();
  */
 export type CheckOutcome = Data.TaggedEnum<{
 	/** No section with this identity is in the document. */
-	readonly Absent: { readonly id: SectionId };
+	readonly Absent: { readonly id: Id };
 	/** The document already says exactly what was declared. */
 	readonly UpToDate: { readonly section: Section };
 	/** The document has this section, with different content. */
@@ -49,7 +29,7 @@ export type CheckOutcome = Data.TaggedEnum<{
 
 /**
  * Constructors and matchers for `CheckOutcome` — e.g.
- * `CheckOutcome.Absent({ id })`, `CheckOutcome.$is("Drifted")`.
+ * `SectionOutcome.CheckOutcome.Absent({ id })`, `.$is("Drifted")`.
  *
  * @public
  */

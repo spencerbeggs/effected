@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { assert, describe, it } from "@effect/vitest";
-import * as Commands from "@effected/github-commands";
+import * as Neutralizer from "@effected/github-commands/CommandNeutralizer";
+import * as Command from "@effected/github-commands/WorkflowCommand";
 import { CommandNeutralizer, WorkflowCommand } from "../src/index.js";
 
 describe("re-exports from @effected/github-commands", () => {
 	it("are the same values, not copies", () => {
-		assert.strictEqual(CommandNeutralizer, Commands.CommandNeutralizer);
-		assert.strictEqual(WorkflowCommand, Commands.WorkflowCommand);
+		assert.strictEqual(CommandNeutralizer, Neutralizer);
+		assert.strictEqual(WorkflowCommand, Command);
 	});
 
 	it("cost nothing to an action that does not use them: the owner declares itself side-effect free", () => {

@@ -6,7 +6,7 @@
 import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { IdentityToken, IdentityTokenError } from "@effected/oidc";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import { MetricSnapshot, SpanCapture } from "@effected/testing";
 import { BUNDLE_V03_MEDIA_TYPE } from "@sigstore/bundle";
 import { Cause, Deferred, Effect, Exit, Fiber, Layer, Redacted } from "effect";
@@ -96,7 +96,7 @@ const holding = (token: string) => IdentityToken.layerStatic(Redacted.make(token
 const signWith = (
 	http: { readonly layer: Layer.Layer<HttpClient.HttpClient> },
 	options: SigstoreSignerOptions = {},
-	identity: Layer.Layer<IdentityToken> = holding(TOKEN),
+	identity: Layer.Layer<IdentityToken.IdentityToken> = holding(TOKEN),
 ) =>
 	Effect.gen(function* () {
 		const signer = yield* SigstoreSigner;
@@ -335,13 +335,14 @@ describe("SigstoreSigner.sign failures", () => {
 	it.effect("a refused identity token is kind `identity`, and nothing is sent", () =>
 		Effect.gen(function* () {
 			const failing = IdentityToken.layerTest({
-				token: (audience) => Effect.fail(new IdentityTokenError({ audience, cause: new Error("no token service") })),
+				token: (audience) =>
+					Effect.fail(new IdentityToken.IdentityTokenError({ audience, cause: new Error("no token service") })),
 			});
 			const http = sigstore();
 			const error = yield* Effect.flip(signWith(http, {}, failing));
 			assert.instanceOf(error, SigningError);
 			assert.strictEqual(error.kind, "identity");
-			assert.instanceOf(error.cause, IdentityTokenError);
+			assert.instanceOf(error.cause, IdentityToken.IdentityTokenError);
 			assert.strictEqual(http.sent.length, 0);
 		}),
 	);

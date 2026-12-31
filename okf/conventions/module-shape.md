@@ -17,6 +17,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-28T00:00:00Z"
+  - id: owner-internal-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2026-12-30T00:00:00Z"
   - id: module-index
     resource: ../../__test__/module-index.test.ts
   - id: main-entry
@@ -47,10 +51,17 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T17:09:53Z
+  at: 2026-12-31T01:55:26Z
 x-okfit-integrity:
   generated:
-    body: f4f317d7406ffb44
+    body: b7d9176cdf6b2eda
+  verified:
+    by: human:spencer
+    at: 2026-12-31T02:18:15Z
+    content: 3e53d48869c5eaa2
+verified:
+  - by: human:spencer
+    at: 2026-12-31T02:18:15Z
 ---
 
 # A converted package publishes one namespace per module
@@ -85,14 +96,26 @@ is stable and conversions follow it.
   an export of the module. A static that reads `this` stays, and so do those
   `Schema.Class` supplies, such as `make`: they are reached as
   `SemVer.SemVer.make`.
-- An error lives in the module that raises it and is reached through that
-  module's namespace. A name has one home: never export an error both flat and
-  through a namespace.
+- An error lives in the module that raises it, or in the package's error module
+  when it has one: such a package may keep all its error classes there, as
+  `jsonl` does. A caller reaches an error through its module's namespace. A name
+  has one home: never export an error both flat and through a namespace.
+- A class several modules raise stays where it is declared, in a domain module,
+  or in an error module of its own when the package has one. So an error that
+  several modules raise may be a module of its own, as `JwtError` and
+  `WebhookVerificationError` are. Where `internal/` constructs it, its class is
+  declared under `src/internal/` and the module that publishes it re-exports it
+  by name.
 - Declare a part that `internal/` constructs, such as an error class or a
   result class, under `src/internal/`. The concept's module re-exports it by
   name, so a caller reaches it through that module's
   namespace.[^owner-layout-ruling] A type that `internal/` names may be declared
   there too, and is re-exported the same way.
+- A file under `src/internal/` may call a public module's function or yield its
+  service key, provided no import cycle results: `jsonl`'s engine calls
+  `Envelope` and `Line`, and `spdx`'s parser calls `License`
+  predicates.[^owner-internal-ruling] A part that `internal/` constructs is
+  still declared under `src/internal/`, as the bullet above says.
 - Declare a class that two modules reach into, or build through a function that is
   not public, under `src/internal/`, beside that function. When the
   function needs a `#private` field, a `static {}` block in the class hands it
@@ -234,7 +257,8 @@ A public operation keeps its span, named
 [observability standards](observability-standards.md) say. `<Module>` and
 `<operation>` are the names in the code when the span was added. A conversion
 changes no span name, even when the module that emits the span moves or is
-renamed, because dashboards and alerts query it. Renaming a span is a separate,
+renamed, or the function is: `ImageFacts.decode` in `@effected/images` keeps
+`effected.images.ImageFacts.fromBytes`. Dashboards and alerts query the name. Renaming a span is a separate,
 deliberate change with its own ledger entry.
 
 ## Why
@@ -369,6 +393,9 @@ No gate checks these rules. Review holds them:
 [^owner-layout-ruling]: conversation with the repository owner, 2026-12-28: the
     layout of special entries, the parts `internal/` constructs, reach through a
     lazy import, imports between kit packages, and the two later conversions.
+[^owner-internal-ruling]: conversation with the repository owner, 2026-12-30:
+    what a file under `src/internal/` may use of a public module, and where an
+    error raised by several modules lives.
 [^special-entries]: `__test__/special-entries.test.ts` and
     `__test__/support/special-entries.ts`: `specialEntryProblems`.
 [^module-re-exports]: `__test__/module-re-exports.test.ts` and

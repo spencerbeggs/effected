@@ -21,7 +21,7 @@ and nothing under `src/` may import them (`reachability.test.ts`).
 
 | Edge | Why |
 | --- | --- |
-| `@effected/oidc` (`workspace:^`) | `IdentityToken`, the contract the signer asks for a token |
+| `@effected/jwt` (`workspace:^`), its `IdentityToken` subpath alone | `IdentityToken`, the contract the signer asks for a token |
 | `@effected/http` (`workspace:^`) | the capped body read, the outbound metric family, no trace context |
 | `@effected/telemetry` (`workspace:^`) | the sealed spans |
 | `@effected/spdx` (`workspace:^`) | license identifier vs expression, on components |
@@ -86,12 +86,12 @@ stayed within each file — no new imports, so the reachability wall holds.
   `effect` alone.
 - `SigstoreSigner.ts` — the service, its layers, `SigningError`. The **only**
   module outside `src/internal/` that reaches the signing clients.
-- The inverted OIDC contract, `IdentityToken`, lives in `@effected/oidc` and is
+- The inverted OIDC contract, `IdentityToken`, lives in `@effected/jwt/IdentityToken` and is
   **not** re-exported here; the signer imports it from there.
 
 ## The signer
 
-- `SigstoreSigner.layer` and `.layerWith` require `IdentityToken | HttpClient`.
+- `SigstoreSigner.layer` and `.layerWith` require `IdentityToken.IdentityToken | HttpClient`.
 - `SigstoreSignerOptions` is `fulcioBaseUrl`, `rekorBaseUrl`, `transparencyLog`
   (default `true`) and `timeout` (default 60 seconds, over everything from the
   token request on). Staging is `https://fulcio.sigstage.dev` and
@@ -142,7 +142,7 @@ identifier (the schema constrains `id` to the SPDX enumeration), a one-element
 `[{expression}]` tuple for an expression, `{license:{name}}` for anything else.
 Emitting every value as an `id` produces a document that looks right and fails
 validation — which the first cut did. The id-versus-expression question is
-`@effected/spdx`'s (`License.isKnownId`, `isValidExpression`), **never** a local
+`@effected/spdx`'s (`License.isKnownId`, `SpdxExpression.isValid`), **never** a local
 regex.
 
 ### The purl is `pkg:npm/%40scope/name@version`

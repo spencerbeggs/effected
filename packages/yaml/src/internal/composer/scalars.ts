@@ -418,18 +418,21 @@ export function foldFlowLines(text: string): string {
  * Collect a multi-line plain scalar key of a flow collection from consecutive CST children.
  * Like `collectMultilinePlainScalar`, but for keys: collects plain scalars
  * up until the `:` value separator, merging them with flow line folding.
- * Returns the folded key text and the index after the last consumed child.
+ * Returns the folded key text, the index after the last consumed child and the
+ * offset where the text ends.
  */
 export function collectMultilineKey(
 	children: readonly CstNode[],
 	startIdx: number,
-): { value: string; nextIdx: number } {
+): { value: string; nextIdx: number; endOffset: number } {
 	const first = children[startIdx];
 	if (first?.type !== "flow-scalar") {
-		return { value: trimWhite(first?.source ?? ""), nextIdx: startIdx + 1 };
+		const endOffset = first === undefined ? 0 : first.offset + first.length;
+		return { value: trimWhite(first?.source ?? ""), nextIdx: startIdx + 1, endOffset };
 	}
 
 	const parts: string[] = [trimWhite(first.source)];
+	let endOffset = first.offset + first.length;
 	let idx = startIdx + 1;
 	let breaks = 0;
 
@@ -449,6 +452,7 @@ export function collectMultilineKey(
 			for (; breaks > 1; breaks--) parts.push("");
 			breaks = 0;
 			parts.push(trimWhite(child.source));
+			endOffset = child.offset + child.length;
 			idx++;
 			continue;
 		}
@@ -457,10 +461,10 @@ export function collectMultilineKey(
 	}
 
 	if (parts.length === 1) {
-		return { value: parts[0] ?? "", nextIdx: idx };
+		return { value: parts[0] ?? "", nextIdx: idx, endOffset };
 	}
 
-	return { value: foldFlowLines(parts.join("\n")), nextIdx: idx };
+	return { value: foldFlowLines(parts.join("\n")), nextIdx: idx, endOffset };
 }
 
 /**
@@ -998,9 +1002,7 @@ export function makeScalar(cst: CstNode, state: ComposerState, meta?: NodeMeta):
 	// A block scalar's header-line comment (`| # c`) lives inside the
 	// CST token, so it is captured here as the SCALAR's trailing `comment`
 	// (reference `yaml` parity) rather than by the sibling attribution pass.
-	const headerComment =
-		style === "block-literal" || style === "block-folded" ? blockScalarHeaderComment(cst) : undefined;
-	const comment = headerComment ?? meta?.comment;
+	const comment = style === "block-literal" || style === "block-folded" ? blockScalarHeaderComment(cst) : undefined;
 	// Preserve the source representation when the resolved value is non-string
 	// (number/bool/null) and the source form is not the canonical JS output —
 	// e.g. `0xFFEEBB` resolves to 16772795 but should round-trip as hex,

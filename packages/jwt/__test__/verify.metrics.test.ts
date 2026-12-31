@@ -3,10 +3,10 @@ import { MetricSnapshot } from "@effected/testing";
 import { Duration, Effect, Schema } from "effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { TestClock } from "effect/testing";
-import { Jws } from "../src/Jws.js";
-import { Jwt } from "../src/Jwt.js";
-import { JwtError } from "../src/JwtError.js";
-import { JwtKey } from "../src/JwtKey.js";
+import * as Jws from "../src/Jws.js";
+import * as Jwt from "../src/Jwt.js";
+import * as JwtError from "../src/JwtError.js";
+import * as JwtKey from "../src/JwtKey.js";
 import { CryptoLive } from "./crypto.js";
 
 /**
@@ -114,7 +114,7 @@ layer(CryptoLive, { buildPerTest: true })("JWS and JWT verification metrics", (i
 			Effect.gen(function* () {
 				const pair = yield* setup;
 				const token = yield* Jws.sign({ sub: "a" }, pair.signing);
-				const error = yield* Effect.flip(Jws.verify(token, () => JwtError.of("jwksFetch", "the key set is down")));
+				const error = yield* Effect.flip(Jws.verify(token, () => JwtError.make("jwksFetch", "the key set is down")));
 				assert.strictEqual(error.reason, "jwksFetch");
 				assert.deepStrictEqual(yield* outcomes, [counted("key_unavailable", 1)]);
 			}),
@@ -126,7 +126,7 @@ layer(CryptoLive, { buildPerTest: true })("JWS and JWT verification metrics", (i
 			Effect.gen(function* () {
 				const pair = yield* setup;
 				const token = yield* Jws.sign({ sub: "a" }, pair.signing);
-				const error = yield* Effect.flip(Jws.verify(token, () => JwtError.of("unknownKid", "no such key")));
+				const error = yield* Effect.flip(Jws.verify(token, () => JwtError.make("unknownKid", "no such key")));
 				assert.strictEqual(error.reason, "unknownKid");
 				assert.deepStrictEqual(yield* outcomes, [counted("unknown_key", 1)]);
 			}),

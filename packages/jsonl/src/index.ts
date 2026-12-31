@@ -31,29 +31,51 @@
  * @packageDocumentation
  */
 
-// `Envelope`, `JsonlEvent` and `LineSlice` each carry BOTH a value and a type
-// declaration, so one export name covers the value and the type.
-export type { EnvelopeOf, EnvelopeUnion, EnvelopeWithTag } from "./Envelope.js";
-export { Envelope } from "./Envelope.js";
-export type { AppendError, AppendOptions, ChangesError, JournalConfig, QueryError } from "./internal/engine.js";
-export type { JournalClass, JournalShape } from "./Journal.js";
-export { Journal } from "./Journal.js";
-export type { JournalWatcherShape } from "./JournalWatcher.js";
-export { JournalWatcher } from "./JournalWatcher.js";
-export type { DecodeError, JsonlError } from "./JsonlError.js";
-export {
-	InvalidData,
-	JournalClosed,
-	JournalNotFound,
-	JournalResync,
-	MalformedLine,
-	TerminalViolation,
-	UnknownEvent,
-	UnserializableData,
-} from "./JsonlError.js";
-export type { DataSchema } from "./JsonlEvent.js";
-export { JsonlEvent } from "./JsonlEvent.js";
-export { Line } from "./Line.js";
-export type { LinePosition } from "./LineSlice.js";
-export { LineSlice } from "./LineSlice.js";
-export type { Slice } from "./Slice.js";
+/**
+ * Decoding, encoding and the envelope-level walk-back, synchronous and `Result`-based.
+ *
+ * @public
+ */
+export * as Envelope from "./Envelope.js";
+/**
+ * The journal service: append, read and follow one JSONL file.
+ *
+ * @public
+ */
+export * as Journal from "./Journal.js";
+/**
+ * The watch seam a journal requires, succeeding only once the watch is armed.
+ *
+ * @public
+ */
+export * as JournalWatcher from "./JournalWatcher.js";
+/**
+ * The errors of the line layer, the envelope layer and the journal.
+ *
+ * @public
+ */
+export * as JsonlError from "./JsonlError.js";
+/**
+ * Event definitions and the registry they form.
+ *
+ * @public
+ */
+export * as JsonlEvent from "./JsonlEvent.js";
+/**
+ * Splitting and parsing JSONL text.
+ *
+ * @public
+ */
+export * as Line from "./Line.js";
+/**
+ * One candidate line, located in the source by UTF-8 byte offset.
+ *
+ * @public
+ */
+export * as LineSlice from "./LineSlice.js";
+/**
+ * The one filter shape every read takes.
+ *
+ * @public
+ */
+export * as Slice from "./Slice.js";

@@ -7,7 +7,7 @@ import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import type { BundlerSeams } from "@effected/bundler";
 import { flattenIssues, serializeIssues } from "@effected/bundler";
-import { JournalWatcher } from "@effected/jsonl";
+import * as JournalWatcher from "@effected/jsonl/JournalWatcher";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Stream, Tracer } from "effect";
 import { BuildRun } from "../../src/build/BuildRun.js";
@@ -20,7 +20,7 @@ const ISSUE_JOURNAL = `${ROOT}/.cache/effected/issues.jsonl`;
 const SPAN = "effected.engine.BuildRun.run";
 const MARK = "HOOK-REPLAY-PRINTED-THIS";
 
-const idleWatcher = Layer.succeed(JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
+const idleWatcher = Layer.succeed(JournalWatcher.JournalWatcher, { watch: () => Effect.succeed(Stream.never) });
 
 const workspace = {
 	[`${ROOT}/package.json`]: JSON.stringify({ name: "root" }),

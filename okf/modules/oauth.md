@@ -66,15 +66,15 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-30T23:40:08Z
 x-okfit-integrity:
   generated:
-    body: 7cc85d4503dd81f3
+    body: f735a39f2c4f260f
 ---
 
 # `@effected/oauth`
 
-`@effected/oauth` signs a person in from a program that acts for them and cannot keep a secret: the authorization-code flow with PKCE, refresh and revocation.[^issue-1792] [`oidc`](oidc.md) and [`jwt`](jwt.md) are the other side of that exchange, where a server reads and verifies tokens.
+`@effected/oauth` signs a person in from a program that acts for them and cannot keep a secret: the authorization-code flow with PKCE, refresh and revocation.[^issue-1792] [`jwt`](jwt.md) is the other side of that exchange, where a server reads and verifies tokens.
 
 ## Dependencies and IO
 

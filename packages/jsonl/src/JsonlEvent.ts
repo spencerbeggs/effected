@@ -1,5 +1,9 @@
-// Event definitions and the registry they form.
-//
+/**
+ * Event definitions and the registry they form.
+ *
+ * @packageDocumentation
+ */
+
 // Modeled on core's `effect/eventlog` `Event` — a tag plus a payload
 // schema, defined once and collected into a group — so a reader who knows that
 // module recognizes this one. The mechanism is ours; the vocabulary is theirs.
@@ -53,7 +57,7 @@ export interface JsonlEvent<
 	 * Whether this event makes the journal quiescent.
 	 *
 	 * After a terminal event is the tail, appending fails with
-	 * `TerminalViolation` unless the appended event is marked `reopen`.
+	 * `TerminalViolationError` unless the appended event is marked `reopen`.
 	 */
 	readonly terminal: Terminal;
 	/** Whether this event may follow a terminal one, reopening the journal. */
@@ -61,42 +65,55 @@ export interface JsonlEvent<
 }
 
 /**
- * Helper types for working with event definitions and registries.
+ * A type-erased event definition.
+ *
+ * Note `data` is bounded by {@link DataSchema} rather than widened to
+ * `Schema.Top`: erasing to `Top` would lose the no-services guarantee that
+ * the sync codecs depend on.
  *
  * @public
  */
-export declare namespace JsonlEvent {
-	/**
-	 * A type-erased event definition.
-	 *
-	 * Note `data` is bounded by {@link DataSchema} rather than widened to
-	 * `Schema.Top`: erasing to `Top` would lose the no-services guarantee that
-	 * the sync codecs depend on.
-	 *
-	 * @public
-	 */
-	export interface Any {
-		readonly tag: string;
-		readonly data: DataSchema;
-		readonly terminal: boolean;
-		readonly reopen: boolean;
-	}
-
-	/** A registry: the set of events one journal may carry. */
-	export type Registry = ReadonlyArray<Any>;
-
-	/** The union of every event definition in a registry. */
-	export type Events<R extends Registry> = R[number];
-
-	/** The union of every tag in a registry — the envelope discriminant. */
-	export type Tag<R extends Registry> = Events<R>["tag"];
-
-	/** The event definition in a registry carrying a given tag. */
-	export type WithTag<R extends Registry, T extends string> = Extract<Events<R>, { readonly tag: T }>;
-
-	/** The decoded payload type registered for a given tag. */
-	export type Data<R extends Registry, T extends string> = WithTag<R, T>["data"]["Type"];
+export interface Any {
+	readonly tag: string;
+	readonly data: DataSchema;
+	readonly terminal: boolean;
+	readonly reopen: boolean;
 }
+
+/**
+ * A registry: the set of events one journal may carry.
+ *
+ * @public
+ */
+export type Registry = ReadonlyArray<Any>;
+
+/**
+ * The union of every event definition in a registry.
+ *
+ * @public
+ */
+export type Events<R extends Registry> = R[number];
+
+/**
+ * The union of every tag in a registry — the envelope discriminant.
+ *
+ * @public
+ */
+export type Tag<R extends Registry> = Events<R>["tag"];
+
+/**
+ * The event definition in a registry carrying a given tag.
+ *
+ * @public
+ */
+export type WithTag<R extends Registry, T extends string> = Extract<Events<R>, { readonly tag: T }>;
+
+/**
+ * The decoded payload type registered for a given tag.
+ *
+ * @public
+ */
+export type Data<R extends Registry, T extends string> = WithTag<R, T>["data"]["Type"];
 
 /**
  * Defines an event.
@@ -126,23 +143,21 @@ export declare namespace JsonlEvent {
  *
  * @public
  */
-export const JsonlEvent = {
-	make: <
-		const Tag extends string,
-		Data extends DataSchema,
-		const Terminal extends boolean = false,
-		const Reopen extends boolean = false,
-	>(
-		tag: Tag,
-		options: {
-			readonly data: Data;
-			readonly terminal?: Terminal | undefined;
-			readonly reopen?: Reopen | undefined;
-		},
-	): JsonlEvent<Tag, Data, Terminal, Reopen> => ({
-		tag,
-		data: options.data,
-		terminal: (options.terminal ?? false) as Terminal,
-		reopen: (options.reopen ?? false) as Reopen,
-	}),
-} as const;
+export const make = <
+	const Tag extends string,
+	Data extends DataSchema,
+	const Terminal extends boolean = false,
+	const Reopen extends boolean = false,
+>(
+	tag: Tag,
+	options: {
+		readonly data: Data;
+		readonly terminal?: Terminal | undefined;
+		readonly reopen?: Reopen | undefined;
+	},
+): JsonlEvent<Tag, Data, Terminal, Reopen> => ({
+	tag,
+	data: options.data,
+	terminal: (options.terminal ?? false) as Terminal,
+	reopen: (options.reopen ?? false) as Reopen,
+});

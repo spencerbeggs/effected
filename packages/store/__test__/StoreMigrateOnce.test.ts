@@ -8,8 +8,9 @@ import type { FileSystem, Path } from "effect";
 import { Cause, Deferred, Effect, Exit, Fiber } from "effect";
 import * as Migrator from "effect/sql/Migrator";
 import { SqlClient } from "effect/sql/SqlClient";
-import type { StoreMigration } from "../src/index.js";
-import { Store, StoreError, StoreMigrationError } from "../src/index.js";
+import { NodeStore } from "../src/node.js";
+import * as Store from "../src/Store.js";
+import { TestStore } from "../src/testing.js";
 
 const root = mkdtempSync(join(tmpdir(), "effected-store-migrate-once-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -37,7 +38,7 @@ const tables = (file: string): ReadonlyArray<string> => {
 /** One migration that counts its runs and creates `notes`. */
 const counted = () => {
 	const counter = { runs: 0 };
-	const migrations: ReadonlyArray<StoreMigration> = [
+	const migrations: ReadonlyArray<Store.Migration> = [
 		{
 			id: 1,
 			name: "notes",
@@ -103,10 +104,10 @@ describe("Store.fromMigratorRecord", () => {
 				"0001_initial": Effect.flatMap(SqlClient, (sql) => sql`CREATE TABLE notes (body TEXT)`),
 			});
 			const rows = yield* Effect.gen(function* () {
-				const store = yield* Store;
+				const store = yield* Store.Store;
 				yield* store.client`INSERT INTO notes (body) VALUES (${"hello"})`;
 				return yield* store.client<{ body: string }>`SELECT body FROM notes`;
-			}).pipe(Effect.provide(Store.layerTest({ migrations })));
+			}).pipe(Effect.provide(TestStore.layerMemory({ migrations })));
 			assert.deepStrictEqual(
 				rows.map((row) => row.body),
 				["hello"],
@@ -117,13 +118,13 @@ describe("Store.fromMigratorRecord", () => {
 	it.effect("leaves an id effect/sql accepts but Store does not to Store's wiring check", () =>
 		Effect.gen(function* () {
 			const migrations = Store.fromMigratorRecord({ "0_zero": Effect.void });
-			const exit = yield* Effect.exit(Effect.provide(Effect.void, Store.layerTest({ migrations })));
+			const exit = yield* Effect.exit(Effect.provide(Effect.void, TestStore.layerMemory({ migrations })));
 			assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
 		}),
 	);
 });
 
-describe("Store.migrateOnce", () => {
+describe("NodeStore.migrateOnce", () => {
 	it.effect("shares one run between concurrent callers", () =>
 		Effect.gen(function* () {
 			const filename = join(freshDir(), "state.db");
@@ -131,7 +132,7 @@ describe("Store.migrateOnce", () => {
 			let builds = 0;
 			const onConnect = () => Effect.sync(() => (builds += 1));
 			yield* Effect.all(
-				Array.from({ length: 8 }, () => Store.migrateOnce({ filename, migrations, onConnect })),
+				Array.from({ length: 8 }, () => NodeStore.migrateOnce({ filename, migrations, onConnect })),
 				{ concurrency: "unbounded" },
 			);
 			assert.strictEqual(builds, 1);
@@ -150,9 +151,9 @@ describe("Store.migrateOnce", () => {
 			// ledger and skip `up`, so only the build count can see a duplicate run.
 			let builds = 0;
 			const onConnect = () => Effect.sync(() => (builds += 1));
-			yield* Store.migrateOnce({ filename: join(dir, "state.db"), migrations, onConnect });
-			yield* Store.migrateOnce({ filename: join(link, "state.db"), migrations, onConnect });
-			yield* Store.migrateOnce({ filename: relative(process.cwd(), join(dir, "state.db")), migrations, onConnect });
+			yield* NodeStore.migrateOnce({ filename: join(dir, "state.db"), migrations, onConnect });
+			yield* NodeStore.migrateOnce({ filename: join(link, "state.db"), migrations, onConnect });
+			yield* NodeStore.migrateOnce({ filename: relative(process.cwd(), join(dir, "state.db")), migrations, onConnect });
 			assert.strictEqual(builds, 1);
 			assert.strictEqual(counter.runs, 1);
 		}).pipe(provide),
@@ -162,9 +163,9 @@ describe("Store.migrateOnce", () => {
 		Effect.gen(function* () {
 			const filename = join(freshDir(), "state.db");
 			const first = counted();
-			yield* Store.migrateOnce({ filename, migrations: first.migrations });
+			yield* NodeStore.migrateOnce({ filename, migrations: first.migrations });
 			let secondRuns = 0;
-			const extended: ReadonlyArray<StoreMigration> = [
+			const extended: ReadonlyArray<Store.Migration> = [
 				...first.migrations,
 				{
 					id: 2,
@@ -176,7 +177,7 @@ describe("Store.migrateOnce", () => {
 						}),
 				},
 			];
-			yield* Store.migrateOnce({ filename, migrations: extended });
+			yield* NodeStore.migrateOnce({ filename, migrations: extended });
 			assert.strictEqual(first.counter.runs, 1);
 			assert.strictEqual(secondRuns, 1);
 			assert.includeMembers([...tables(filename)], ["notes", "tags"]);
@@ -187,7 +188,7 @@ describe("Store.migrateOnce", () => {
 		Effect.gen(function* () {
 			const filename = join(freshDir(), "state.db");
 			let attempts = 0;
-			const migrations: ReadonlyArray<StoreMigration> = [
+			const migrations: ReadonlyArray<Store.Migration> = [
 				{
 					id: 1,
 					name: "flaky",
@@ -199,12 +200,12 @@ describe("Store.migrateOnce", () => {
 				},
 			];
 			const failures = yield* Effect.all(
-				Array.from({ length: 3 }, () => Effect.flip(Store.migrateOnce({ filename, migrations }))),
+				Array.from({ length: 3 }, () => Effect.flip(NodeStore.migrateOnce({ filename, migrations }))),
 				{ concurrency: "unbounded" },
 			);
 			assert.strictEqual(attempts, 1);
-			for (const failure of failures) assert.instanceOf(failure, StoreMigrationError);
-			yield* Store.migrateOnce({ filename, migrations });
+			for (const failure of failures) assert.instanceOf(failure, Store.StoreMigrationError);
+			yield* NodeStore.migrateOnce({ filename, migrations });
 			assert.strictEqual(attempts, 2);
 			assert.include(tables(filename), "notes");
 		}).pipe(provide),
@@ -216,7 +217,7 @@ describe("Store.migrateOnce", () => {
 			const started = yield* Deferred.make<void>();
 			const release = yield* Deferred.make<void>();
 			let runs = 0;
-			const migrations: ReadonlyArray<StoreMigration> = [
+			const migrations: ReadonlyArray<Store.Migration> = [
 				{
 					id: 1,
 					name: "slow",
@@ -229,10 +230,10 @@ describe("Store.migrateOnce", () => {
 						}),
 				},
 			];
-			const first = yield* Effect.forkChild(Store.migrateOnce({ filename, migrations }));
+			const first = yield* Effect.forkChild(NodeStore.migrateOnce({ filename, migrations }));
 			yield* Deferred.await(started);
 			yield* Fiber.interrupt(first);
-			const second = yield* Effect.forkChild(Store.migrateOnce({ filename, migrations }));
+			const second = yield* Effect.forkChild(NodeStore.migrateOnce({ filename, migrations }));
 			yield* Deferred.succeed(release, undefined);
 			yield* Fiber.join(second);
 			assert.strictEqual(runs, 1);
@@ -243,8 +244,8 @@ describe("Store.migrateOnce", () => {
 	it.effect("fails typed as setup when the directory does not exist", () =>
 		Effect.gen(function* () {
 			const filename = join(root, "missing", "state.db");
-			const error = yield* Effect.flip(Store.migrateOnce({ filename, migrations: [] }));
-			assert.instanceOf(error, StoreError);
+			const error = yield* Effect.flip(NodeStore.migrateOnce({ filename, migrations: [] }));
+			assert.instanceOf(error, Store.StoreError);
 			assert.strictEqual(error._tag === "StoreError" ? error.operation : undefined, "setup");
 		}).pipe(provide),
 	);
@@ -252,7 +253,7 @@ describe("Store.migrateOnce", () => {
 	it.effect("dies on a filename that names no shared file", () =>
 		Effect.gen(function* () {
 			for (const filename of [":memory:", "", "file:state.db?mode=memory"]) {
-				const exit = yield* Effect.exit(Store.migrateOnce({ filename, migrations: [] }));
+				const exit = yield* Effect.exit(NodeStore.migrateOnce({ filename, migrations: [] }));
 				assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), filename);
 			}
 		}).pipe(provide),

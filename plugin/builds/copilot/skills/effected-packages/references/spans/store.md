@@ -7,17 +7,17 @@ for each error, without the fields that can hold a secret or a child's output. T
 
 | Name | Level | Exit | File |
 | --- | --- | --- | --- |
-| `effected.store.Cache.entries` | Info | sealed | `packages/store/src/Cache.ts` |
-| `effected.store.Cache.get` | Info | sealed | `packages/store/src/Cache.ts` |
-| `effected.store.Cache.has` | Info | sealed | `packages/store/src/Cache.ts` |
-| `effected.store.Cache.invalidate` | Info | sealed | `packages/store/src/Cache.ts` |
-| `effected.store.Cache.invalidateAll` | Info | sealed | `packages/store/src/Cache.ts` |
-| `effected.store.Cache.invalidateByTag` | Info | sealed | `packages/store/src/Cache.ts` |
-| `effected.store.Cache.prune` | Info | sealed | `packages/store/src/Cache.ts` |
-| `effected.store.Cache.set` | Info | sealed | `packages/store/src/Cache.ts` |
+| `effected.store.Cache.entries` | Info | sealed | `packages/store/src/SqlCache.ts` |
+| `effected.store.Cache.get` | Info | sealed | `packages/store/src/SqlCache.ts` |
+| `effected.store.Cache.has` | Info | sealed | `packages/store/src/SqlCache.ts` |
+| `effected.store.Cache.invalidate` | Info | sealed | `packages/store/src/SqlCache.ts` |
+| `effected.store.Cache.invalidateAll` | Info | sealed | `packages/store/src/SqlCache.ts` |
+| `effected.store.Cache.invalidateByTag` | Info | sealed | `packages/store/src/SqlCache.ts` |
+| `effected.store.Cache.prune` | Info | sealed | `packages/store/src/SqlCache.ts` |
+| `effected.store.Cache.set` | Info | sealed | `packages/store/src/SqlCache.ts` |
 | `effected.store.Store.adoptMigratorLedger` | Info | sealed | `packages/store/src/Store.ts` |
 | `effected.store.Store.migrate` | Info | sealed | `packages/store/src/Store.ts` |
-| `effected.store.Store.migrateOnce` | Info | sealed | `packages/store/src/Store.ts` |
+| `effected.store.Store.migrateOnce` | Info | sealed | `packages/store/src/node/NodeStore.ts` |
 | `effected.store.Store.rollback` | Info | sealed | `packages/store/src/Store.ts` |
 | `effected.store.Store.status` | Info | sealed | `packages/store/src/Store.ts` |
 

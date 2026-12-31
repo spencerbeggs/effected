@@ -1,30 +1,32 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import type { Section, SectionDialect, SectionReconciliation, SectionRenderError } from "../src/index.js";
-import { CommentStyle, SectionDialect as Dialect, SectionId } from "../src/index.js";
+import * as CommentStyle from "../src/CommentStyle.js";
+import * as Section from "../src/Section.js";
+import * as SectionDialect from "../src/SectionDialect.js";
+import type * as SectionDocument from "../src/SectionDocument.js";
 import { block, crlf, lines, parse, section } from "./fixtures.js";
 
 const run = (
 	text: string,
-	sections: ReadonlyArray<Section>,
-	dialect: SectionDialect = Dialect.default,
-): SectionReconciliation => {
-	const result = parse(text, dialect).reconcile(sections);
+	sections: ReadonlyArray<Section.Section>,
+	dialect: SectionDialect.SectionDialect = SectionDialect.defaultDialect,
+): SectionDocument.SectionReconciliation => {
+	const result = parse(text, dialect).reconcileResult(sections);
 	if (!Result.isSuccess(result)) {
 		assert.fail(`expected reconciliation to succeed, got ${result.failure.reason}`);
 	}
 	return result.success;
 };
 
-const runFailure = (text: string, sections: ReadonlyArray<Section>): SectionRenderError => {
-	const result = parse(text).reconcile(sections);
+const runFailure = (text: string, sections: ReadonlyArray<Section.Section>): SectionDialect.SectionRenderError => {
+	const result = parse(text).reconcileResult(sections);
 	if (!Result.isFailure(result)) {
 		assert.fail("expected reconciliation to be refused");
 	}
 	return result.failure;
 };
 
-const tags = (outcome: SectionReconciliation) => outcome.outcomes.map((o) => o._tag);
+const tags = (outcome: SectionDocument.SectionReconciliation) => outcome.outcomes.map((o) => o._tag);
 
 const A = section("alpha", "a-body");
 const B = section("beta", "b-body");
@@ -170,9 +172,9 @@ describe("SectionDocument.reconcile", () => {
 		});
 
 		it("refuses a style the dialect cannot scan back", () => {
-			const narrow = Dialect.make({ phrase: "MANAGED SECTION", styles: [CommentStyle.hash] });
-			const slashSection = SectionId.make({ key: "alpha", commentStyle: CommentStyle.slash }).section("x");
-			const result = parse("header\n", narrow).reconcile([slashSection]);
+			const narrow = SectionDialect.SectionDialect.make({ phrase: "MANAGED SECTION", styles: [CommentStyle.hash] });
+			const slashSection = Section.Id.make({ key: "alpha", commentStyle: CommentStyle.slash }).section("x");
+			const result = parse("header\n", narrow).reconcileResult([slashSection]);
 			if (!Result.isFailure(result)) {
 				assert.fail("expected a refusal");
 			}

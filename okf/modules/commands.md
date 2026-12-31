@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T02:19:23Z
+  at: 2026-12-30T22:05:51Z
 x-okfit-integrity:
   generated:
-    body: fb901938e3b659a5
+    body: 7d080e16cb44146c
 ---
 
 # @effected/commands
@@ -1088,7 +1088,7 @@ restart.
   build a budget of its own and module state would give each copy of the
   package one, and both raise the cap without saying so. It holds only `Map`s
   and plain promises, as
-  [`Store.migrateOnce`](../decisions/migrate-once-registry.md)'s registry does,
+  [`NodeStore.migrateOnce`](../decisions/migrate-once-registry.md)'s registry does,
   since a copy on another Effect instance reads it; a change of shape takes a
   new key. A worker thread has its own modules and its own table.
 - **The caps are each call's ceiling on the shared count**, not a private

@@ -5,22 +5,34 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `GetOrGenerateOptions` | Interface | Options for `ImageCacheShape.getOrGenerate`. | from `@effected/images/cache` |
-| `ImageBackend` | Class | The storage port behind `ImageCache`. | from `@effected/images/cache` — storage port for cached images, directory backend, adapt store cache as image backend, layerNone no-op backend to switch the image cache off |
-| `ImageBackendError` | Class | An image backend read or write failed. | from `@effected/images/cache` — image cache storage read or write failed, unsupported content type |
-| `ImageBackendSetParams` | Interface | What `ImageBackendShape.set` writes. | from `@effected/images/cache` |
-| `ImageBackendShape` | Interface | The port an image cache stores through. | from `@effected/images/cache` |
-| `ImageBackendSource` | Interface | Any service whose shape can stand behind the image cache. | from `@effected/images/cache` |
-| `ImageCache` | Class | A cache for generated images, keyed by `ImageCacheKey`, stored through `ImageBackend`. | from `@effected/images/cache` — get or generate an image once, skip re-rendering an open graph image, cache satori output, accept list narrows the result format |
-| `ImageCacheKey` | Class | The identity of one generated image: a SHA-256 digest of the salt and the schema-encoded parameters. | from `@effected/images/cache` — cache key for a generated image from schema-encoded parameters via fromParams, content-addressed sha-256 of params and salt via core Crypto |
-| `ImageCacheKeyError` | Class | Cache-key parameters that could not be turned into a key. | from `@effected/images/cache` — cache key derivation failed, params rejected by schema or not json |
-| `ImageCacheKeyOptions` | Interface | Options for `ImageCacheKey.fromParams`. | from `@effected/images/cache` |
-| `ImageCacheResult` | Interface | What `ImageCacheShape.getOrGenerate` returns. | from `@effected/images/cache` |
-| `ImageCacheShape` | Interface | The image cache service. | from `@effected/images/cache` |
-| `ImageExtension` | TypeAlias | The conventional file extension for an image format, without the dot: `jpeg` is written `jpg`, the others keep their format name. The type of `ImageFacts#extension`. | file extension union for an image format, png jpg gif webp avif |
-| `ImageFacts` | Class | What an image's header says about it: format, MIME type and stored pixel dimensions. | image width height and format from bytes, mime type of an image, image dimensions without image-size, sync image header read, file extension for an image (jpg for jpeg) |
-| `ImageFormat` | Variable + TypeAlias | The image formats `@effected/images` reads. | supported image formats png jpeg gif webp avif |
-| `ImageGenerateError` | Class | A generator produced bytes the cache will not store. | from `@effected/images/cache` — generator returned empty, unreadable or wrong-format image bytes |
-| `ImageMimeType` | TypeAlias | One of the five media types `ImageFacts.mimeType` holds, one per `ImageFormat`. | image media type union, image/png image/jpeg image/gif image/webp image/avif |
-| `ImageParseError` | Class | Bytes that could not be read as an image header. | typed failure for unreadable image bytes, truncated or malformed header |
-| `StoredImage` | Interface | Bytes and media type a backend holds for one key. | from `@effected/images/cache` |
+| `ImageBackend` | Namespace | The storage port behind the image cache, its directory backend, its no-store backend and the adapter for any structurally matching service. | storage port for cached images, directory backend, adapt store cache as image backend, no-op backend to switch the image cache off |
+| `ImageBackend.ImageBackend` | Class | The storage port behind `ImageCache`. | the image cache storage port service, get and set bytes by key |
+| `ImageBackend.ImageBackendError` | Class | An image backend read or write failed. | image cache storage read or write failed, unsupported content type |
+| `ImageBackend.SetParams` | Interface | What `ImageBackend.Shape.set` writes. | what an image backend set writes, key bytes content type tags |
+| `ImageBackend.Shape` | Interface | The port an image cache stores through. | implement your own image cache storage backend |
+| `ImageBackend.Source` | Interface | Any service whose shape can stand behind the image cache. | service shape layerFromService adapts, structural port for a key value cache |
+| `ImageBackend.StoredImage` | Interface | Bytes and media type a backend holds for one key. | bytes and media type an image backend returns |
+| `ImageBackend.layerDirectory` | Function | A backend over one directory: `<directory>/<key>.<ext>`. | cache generated images in a directory on disk, atomic writes |
+| `ImageBackend.layerFromService` | Function | Adapt any structurally matching service, `@effected/store`'s `SqlCache` being the intended one, as the backend. | adapt store SqlCache or another key value service as the image backend |
+| `ImageBackend.layerNoop` | Variable | The backend that stores nothing: `get` always misses and `set` discards the bytes. | no-op image backend, switch the image cache off |
+| `ImageCache` | Namespace | A cache for generated images: run the generator only when the parameters have not been rendered before. | get or generate an image once, skip re-rendering an open graph image, cache satori output, accept list narrows the result format |
+| `ImageCache.ImageCache` | Class | A cache for generated images, keyed by `ImageCacheKey`, stored through `ImageBackend.ImageBackend`. | the image cache service, getOrGenerate |
+| `ImageCache.ImageGenerateError` | Class | A generator produced bytes the cache will not store. | generator returned empty, unreadable or wrong-format image bytes |
+| `ImageCache.Options` | Interface | Options for `ImageCache.Shape.getOrGenerate`. | accept list of image formats for getOrGenerate |
+| `ImageCache.Result` | Interface | What `ImageCache.Shape.getOrGenerate` returns. | bytes, image facts and hit flag getOrGenerate returns |
+| `ImageCache.Shape` | Interface | The image cache service. | type of the image cache service |
+| `ImageCache.layer` | Variable | The cache over whichever `ImageBackend.ImageBackend` the app provides. | image cache layer over an image backend |
+| `ImageCacheKey` | Namespace | The identity of one generated image, derived from the parameters that produce it. | cache key for a generated image from schema-encoded parameters via fromParams, content-addressed sha-256 of params and salt via core Crypto |
+| `ImageCacheKey.ImageCacheKey` | Class | The identity of one generated image: a SHA-256 digest of the salt and the schema-encoded parameters. | image cache key value, digest salt and namespace |
+| `ImageCacheKey.ImageCacheKeyError` | Class | Cache-key parameters that could not be turned into a key. | cache key derivation failed, params rejected by schema or not json |
+| `ImageCacheKey.Options` | Interface | Options for `ImageCacheKey.fromParams`. | salt and namespace of an image cache key |
+| `ImageCacheKey.fromParams` | Function | Derive a key. | derive a cache key from schema-encoded generator parameters |
+| `ImageFacts` | Namespace | Format, MIME type and pixel dimensions read from an image's bytes. No IO. | image width height and format from bytes, mime type of an image, image dimensions without image-size, sync image header read, file extension for an image (jpg for jpeg) |
+| `ImageFacts.Extension` | TypeAlias | The conventional file extension for an image format, without the dot: `jpeg` is written `jpg`, the others keep their format name. The type of `ImageFacts#extension`. | file extension union for an image format, png jpg gif webp avif |
+| `ImageFacts.ImageFacts` | Class | What an image's header says about it: format, MIME type and stored pixel dimensions. | image facts value, format mime type width height extension |
+| `ImageFacts.ImageParseError` | Class | Bytes that could not be read as an image header. | typed failure for unreadable image bytes, truncated or malformed header |
+| `ImageFacts.MimeType` | TypeAlias | One of the five media types `ImageFacts.mimeType` holds, one per `ImageFormat`. | image media type union, image/png image/jpeg image/gif image/webp image/avif |
+| `ImageFacts.decode` | Function | Read facts from an image's bytes — `ImageFacts.decodeResult` with a span. | read image dimensions and mime type from bytes in an Effect, with a tracing span |
+| `ImageFacts.decodeResult` | Function | Read facts from an image's bytes — the synchronous primitive. | read image dimensions from bytes synchronously, no runtime |
+| `ImageFormat` | Namespace | The image formats `@effected/images` reads. | supported image formats png jpeg gif webp avif |
+| `ImageFormat.ImageFormat` | Variable + TypeAlias | The image formats `@effected/images` reads. | image format literal schema and type |

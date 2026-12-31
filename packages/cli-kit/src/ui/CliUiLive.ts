@@ -1,7 +1,7 @@
 // Root types are named through the package's own name, as every ui file names them; the emitted .d.ts imports the root's modules.
 import type * as Cli from "@effected/cli-kit";
 import { Audience, TerminalEnv } from "@effected/env";
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import type * as Console from "effect/Console";

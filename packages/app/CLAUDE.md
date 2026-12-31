@@ -1,7 +1,7 @@
 # @effected/app
 
 The application control plane: one layer wiring XDG-namespaced directories, a
-migrated SQLite `Store`, a TTL `Cache` and a config file to the same place.
+migrated SQLite `Store`, a TTL `SqlCache` and a config file to the same place.
 The **fifteenth and final** migration — and the seventeenth workspace package,
 after the sixteen merged before it. The only greenfield one: it is the honest
 successor to the v3 glue the `xdg` and `store` ports deliberately parked
@@ -21,9 +21,13 @@ files alone takes `config-file` alone.
 
 ## Dependencies and IO
 
-It carries `@effect/sql-sqlite-node` through `@effected/store` alone. This package has **zero
+It reaches `@effect/sql-sqlite-node` through `@effected/store/node` alone. This package has **zero
 runtime dependencies of its own** and does no IO the three packages beneath it
-do not already do. The driver is inherited, not its own.
+do not already do. The driver is a **required peer** here (an optional one of
+store), because the main entry imports `@effected/store/node`. As a regular
+dependency here it would still resolve, but store binds the consumer's own copy
+when that version differs; a required peer states the need and warns when it is
+missing.
 
 `peerDependencies` is `effect` plus `@effected/xdg`, `@effected/store`,
 `@effected/config-file` and `@effected/memfs` (each `workspace:^`, so a
@@ -109,7 +113,7 @@ exists before the open.
 Nothing is `orDie`d — v3's `SqliteStateXdgLive` laundered the `AppDirsError`
 away to advertise a `never` channel. "The state directory could not be created"
 is an expected, recoverable boundary failure and it stays on `E`. The
-integration suite watches a naive `Store.layerSqlite`-without-`ensureState`
+integration suite watches a naive `NodeStore.layer`-without-`ensureState`
 composition defect; do not reorder the two.
 
 ## Invariants
@@ -175,7 +179,7 @@ composition defect; do not reorder the two.
 - **`App.layer` always provides both databases, and opens them eagerly.**
   Building it creates and migrates `store.db` and `cache.db` whether or not the
   program touches them. Passing no `cache` options **still opens `cache.db`** —
-  `CacheOptions` are all-optional, so absence means defaults, not absence. An app
+  `SqlCache.Options` are all-optional, so absence means defaults, not absence. An app
   that wants only one, or wants them only on some code paths, composes
   `App.layerDirs` with `AppStore.layer` / `AppCache.layer` (#923).
 - **`App.layerDirs` opens no database.** It is exactly
@@ -189,20 +193,20 @@ composition defect; do not reorder the two.
   with a positive control (`App.layer` built and unused DOES create both files).
 - **`layerAs` is the multi-database surface, and its `filename` is required**
   (#97). `AppStore.layerAs(tag, options)` / `AppCache.layerAs(tag, options)` take
-  a consumer-defined `Context.Service` key over `StoreShape` /
-  `CacheShape` and output **that key alone**: they resolve the path and hand it
-  to `Store.layerSqliteAs` / `Cache.layerSqliteAs`, whose re-tag never leaks the
-  inner `Store` / `Cache`, so a keyed layer composes beside the primary without
+  a consumer-defined `Context.Service` key over `Store.Shape` /
+  `SqlCache.Shape` and output **that key alone**: they resolve the path and hand it
+  to `NodeStore.layerAs` / `NodeSqlCache.layerAs`, whose re-tag never leaks the
+  inner `Store` / `SqlCache`, so a keyed layer composes beside the primary without
   shadowing it. `filename` has
   no default because a defaulted `store.db` / `cache.db` would land silently on
   the primary's file — two connections and two ledgers on one database. Do not
   give it one.
 - **The key's shape is pinned against wider shapes.** A class key
   is checked against `Context.Key` structurally and method bivariance makes that
-  effectively covariant, so a plain `Context.Service<I, StoreShape>` parameter
-  accepted a `StoreShape & { extra }` key and handed it a value missing `extra`.
-  The signature is `<I, S extends StoreShape>(tag: Context.Key<I, S> &
-  ([StoreShape] extends [S] ? unknown : never), …)`; the type tests pin
+  effectively covariant, so a plain `Context.Service<I, Store.Shape>` parameter
+  accepted a `Store.Shape & { extra }` key and handed it a value missing `extra`.
+  The signature is `<I, S extends Store.Shape>(tag: Context.Key<I, S> &
+  ([Store.Shape] extends [S] ? unknown : never), …)`; the type tests pin
   unrelated, wider and missing-filename as compile errors. The cost is a
   cryptic "not assignable to `never`" for the wider case, documented on the
   static. **The limit:** the pin proves mutual assignability, not identity, so
@@ -230,7 +234,7 @@ composition defect; do not reorder the two.
   failure is mapped onto `AppDirsError` — `directory` the kind, `path` the full
   subdir path — because its shape fits exactly and this package defines no error
   of its own. An absolute or host-chosen path is **not** an app option: that is
-  `Store.layerSqliteAs` / `Cache.layerSqliteAs` from `@effected/store`, which
+  `NodeStore.layerAs` / `NodeSqlCache.layerAs` from `@effected/store/node`, which
   `layerAs` builds on. The rest of the options (`client`, `checkpointOnClose`,
   `adoptMigratorLedger`) are store's, passed through untouched.
 - **A `filename` must be a single path component**, or it dies at construction —
@@ -255,7 +259,7 @@ composition defect; do not reorder the two.
 Every export is a **parameterized layer factory**, and Effect memoizes layers
 **by reference**. Calling `App.layer(…)` inline at two provide sites opens **two
 databases**: two connections onto one file, two migration ledgers, and two
-independent `CacheEvent` PubSubs whose subscribers each see half the events.
+independent `SqlCache.Event` PubSubs whose subscribers each see half the events.
 
 **Bind the result to a `const` once and reuse that binding.** Say so at the top
 of any example — this is the package where an application is most likely to
@@ -266,7 +270,7 @@ compose the same layer twice.
 `AppTest.layer` (from `@effected/app/testing`) is `Xdg.layerFrom` on synthetic paths (or `options.paths`),
 `:memory:` databases, and `Path.layer` plus
 `MemoryFileSystem.layerWith(options.files)` **merged into the output**: it
-provides `Xdg | AppDirs | Store | Cache | FileSystem | Path |
+provides `Xdg | AppDirs | Store.Store | SqlCache.SqlCache | FileSystem | Path |
 MemoryFileSystem.Volume` (the `AppTestServices` alias) with `R = never`. A
 consumer's first test is one line and needs **no platform package**. This is
 sound because the layer *satisfies* the platform requirements rather than
@@ -290,7 +294,7 @@ Three properties follow, and the tests pin each:
   `layer(...)` the block shares it, so tests see each other's writes; a clean
   filesystem is another `AppTest.layer` call or another block.
 
-**The databases stay off the volume.** `Store`/`Cache` are `:memory:` here,
+**The databases stay off the volume.** `Store`/`SqlCache` are `:memory:` here,
 and under `App.layer` they open SQLite through the native binding, which never
 sees the `FileSystem` service. **Never compose `AppStore.layer` /
 `AppCache.layer` over `AppTest.layer`**: `ensure*` succeeds on the volume, then

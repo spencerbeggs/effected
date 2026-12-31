@@ -1,6 +1,7 @@
 import type { AudienceKind, ColorLevel } from "@effected/env";
 import { Audience, TerminalEnv } from "@effected/env";
-import { CommandNeutralizer, WorkflowCommand } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type { CliLinksShape } from "./CliLinks.js";
@@ -88,7 +89,7 @@ export interface RenderContext {
 	 * one. The other renderers do not read it.
 	 *
 	 * @remarks
-	 * `Render.context` reads it from the fiber-local keyed by `WorkflowCommand.groupDepthKey`
+	 * `Render.context` reads it from the fiber-local keyed by `WorkflowCommand.GROUP_DEPTH_KEY`
 	 * (`@effected/github-commands`), the count `ActionLogger.group` in `@effected/github-actions` provides around a
 	 * group's body, so a context built inside a group knows it. It is read when the context is built, not when a
 	 * document is rendered: a context built outside a group and used inside one still says none is open, so build it
@@ -124,7 +125,7 @@ export interface RenderContext {
  * The fiber-local count of open Actions log groups, by the kit-wide key, so a group `@effected/github-actions`'
  * `ActionLogger.group` opened is visible here without an edge between the two packages.
  */
-const GroupDepth = Context.Reference<number>(WorkflowCommand.groupDepthKey, { defaultValue: () => 0 });
+const GroupDepth = Context.Reference<number>(WorkflowCommand.GROUP_DEPTH_KEY, { defaultValue: () => 0 });
 
 /**
  * Options for {@link Render.contextOf}.
@@ -240,7 +241,7 @@ export class Render {
 	 *   (`Infinity`) for a human whose stream is not one (`tool | grep`, `tool > out.txt`), an agent or a CI, so nothing
 	 *   a reader needs is truncated or wrapped for a terminal that is not there: a pipe has no width to honour;
 	 * - `groupDepth` is the fiber's count of open Actions log groups (the fiber-local keyed by
-	 *   `WorkflowCommand.groupDepthKey`, which `ActionLogger.group` provides), set when it is above `0`, so a
+	 *   `WorkflowCommand.GROUP_DEPTH_KEY`, which `ActionLogger.group` provides), set when it is above `0`, so a
 	 *   document printed inside a group opens no second one; see {@link RenderContext.groupDepth}.
 	 * - `displayPath` is the option, else the run's own path display (`CliEnvOptions.displayPath`, which
 	 *   `CliEnv.layer` sets), else the identity.
@@ -467,7 +468,7 @@ export class Render {
 	 *
 	 * A group already open around the output counts the same way. When the context's `groupDepth` is above `0`
 	 * ({@link RenderContext.groupDepth}, which `Render.context` reads from the fiber-local `ActionLogger.group` in
-	 * `@effected/github-actions` provides, by the key `WorkflowCommand.groupDepthKey`), a top-level collapsible keeps
+	 * `@effected/github-actions` provides, by the key `WorkflowCommand.GROUP_DEPTH_KEY`), a top-level collapsible keeps
 	 * plain's rendering too, so a document printed inside an `ActionLogger.group` does not open a second group, which
 	 * would end the first at the runner. The depth is the context's, read when the context was built. What no depth
 	 * can fix is two fibers writing groups at once: the runner has one log stream, so concurrent sibling groups, this

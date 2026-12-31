@@ -45,7 +45,6 @@
 		"@effected/memfs": "workspace:*",
 		"@effected/npm": "workspace:*",
 		"@effected/oauth": "workspace:*",
-		"@effected/oidc": "workspace:*",
 		"@effected/package-json": "workspace:*",
 		"@effected/pnpm": "workspace:*",
 		"@effected/pnpm-plugin-effected": "workspace:*",

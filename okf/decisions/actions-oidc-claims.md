@@ -19,17 +19,19 @@ sources:
     title: "ActionsOidcClaims: camelCase, integer ids, actor required, encodeKeys to the wire"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-10-22T23:55:11Z
+  at: 2026-12-30T23:40:08Z
 x-okfit-integrity:
   generated:
-    body: 25f3db58bcb64167
+    body: a94a3a361e69440b
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: cb791ffe70a63256
+    at: 2026-12-31T01:25:58Z
+    content: 29aa96d2ddcfd9dc
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-31T01:25:58Z
 ---
 
 # One GitHub Actions OIDC claims class, ActionsOidcClaims in @effected/github
@@ -45,7 +47,7 @@ Two classes described the same GitHub Actions ID token. [`github-actions`](../mo
 ## Alternatives rejected
 
 - **Keep both.** No cost today, but every new claim lands twice and the two drift.
-- **Move the class into `@effected/oidc`.** It is GitHub's vocabulary, not OIDC's; the [oidc package](oidc-package-scope.md) stays provider-free.
+- **Move the class into `@effected/oidc`.** It is GitHub's vocabulary, not OIDC's; the package stayed provider-free, as [`jwt`'s OpenID Connect modules](oidc-in-jwt.md) do now.
 - **Keep `OidcClaims` as the survivor.** Its string ids and missing `sub`/`aud` are the weaker type, and it is the class with fewer readers.
 
 ## Consequences

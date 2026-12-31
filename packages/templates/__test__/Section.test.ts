@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Equal, Schema } from "effect";
-import { CommentStyle, Section, SectionId, SectionKey } from "../src/index.js";
+import * as CommentStyle from "../src/CommentStyle.js";
+import * as Section from "../src/Section.js";
 
-describe("SectionId", () => {
+describe("Section.Id", () => {
 	it("builds a Section from an identity plus content", () => {
-		const id = SectionId.make({ key: "example-tool", commentStyle: CommentStyle.hash });
+		const id = Section.Id.make({ key: "example-tool", commentStyle: CommentStyle.hash });
 		const section = id.section("echo hi");
 		assert.strictEqual(section.key, "example-tool");
 		assert.strictEqual(section.content, "echo hi");
@@ -13,13 +14,13 @@ describe("SectionId", () => {
 
 	it("requires a comment style, so a shell marker can never land in a TypeScript file by omission", () => {
 		// @ts-expect-error commentStyle is required — no silent "#" default.
-		assert.throws(() => SectionId.make({ key: "example-tool" }));
+		assert.throws(() => Section.Id.make({ key: "example-tool" }));
 	});
 
 	describe("key validation", () => {
 		it("accepts the documented key shape", () => {
 			for (const key of ["a", "example-tool", "Example.Tool_2", "SAVVY-LINT", "x9"]) {
-				const id = SectionId.make({ key, commentStyle: CommentStyle.hash });
+				const id = Section.Id.make({ key, commentStyle: CommentStyle.hash });
 				assert.strictEqual(id.key, key);
 			}
 		});
@@ -28,39 +29,39 @@ describe("SectionId", () => {
 			// Whitespace would make the scanner's key capture ambiguous; the other
 			// characters cannot appear in a marker the scanner can read back.
 			for (const key of ["", " ", "two words", "-leading", ".leading", "has/slash", "has\nnewline"]) {
-				assert.throws(() => SectionId.make({ key, commentStyle: CommentStyle.hash }), undefined, undefined, key);
+				assert.throws(() => Section.Id.make({ key, commentStyle: CommentStyle.hash }), undefined, undefined, key);
 			}
 		});
 	});
 
 	describe("identity", () => {
 		it("is case-sensitive: a key is the exact string in the file", () => {
-			const lower = SectionId.make({ key: "savvy-lint", commentStyle: CommentStyle.hash });
-			const upper = SectionId.make({ key: "SAVVY-LINT", commentStyle: CommentStyle.hash });
+			const lower = Section.Id.make({ key: "savvy-lint", commentStyle: CommentStyle.hash });
+			const upper = Section.Id.make({ key: "SAVVY-LINT", commentStyle: CommentStyle.hash });
 			assert.isFalse(Equal.equals(lower, upper));
 		});
 
 		it("distinguishes the same key under different comment styles", () => {
-			const hash = SectionId.make({ key: "k", commentStyle: CommentStyle.hash });
-			const slash = SectionId.make({ key: "k", commentStyle: CommentStyle.slash });
+			const hash = Section.Id.make({ key: "k", commentStyle: CommentStyle.hash });
+			const slash = Section.Id.make({ key: "k", commentStyle: CommentStyle.slash });
 			assert.isFalse(Equal.equals(hash, slash));
 		});
 
 		it("compares equal across separately constructed but equal styles", () => {
-			const a = SectionId.make({ key: "k", commentStyle: CommentStyle.make({ prefix: "#" }) });
-			const b = SectionId.make({ key: "k", commentStyle: CommentStyle.make({ prefix: "#" }) });
+			const a = Section.Id.make({ key: "k", commentStyle: CommentStyle.CommentStyle.make({ prefix: "#" }) });
+			const b = Section.Id.make({ key: "k", commentStyle: CommentStyle.CommentStyle.make({ prefix: "#" }) });
 			assert.isTrue(Equal.equals(a, b));
 		});
 	});
 });
 
 describe("Section", () => {
-	const style = CommentStyle.make({ prefix: "#" });
-	const make = (content: string) => Section.make({ key: "k", commentStyle: style, content });
+	const style = CommentStyle.CommentStyle.make({ prefix: "#" });
+	const make = (content: string) => Section.Section.make({ key: "k", commentStyle: style, content });
 
 	it("exposes its identity", () => {
 		const section = make("body");
-		assert.isTrue(Equal.equals(section.id, SectionId.make({ key: "k", commentStyle: style })));
+		assert.isTrue(Equal.equals(section.id, Section.Id.make({ key: "k", commentStyle: style })));
 	});
 
 	it("replaces content without disturbing identity", () => {
@@ -82,12 +83,12 @@ describe("Section", () => {
 	});
 });
 
-describe("SectionKey JSON Schema export", () => {
-	it("exports its key pattern, standalone and inside SectionId", () => {
+describe("Section.Key JSON Schema export", () => {
+	it("exports its key pattern, standalone and inside Section.Id", () => {
 		const pattern = "^[A-Za-z0-9][A-Za-z0-9._-]*$";
-		assert.nestedPropertyVal(Schema.toJsonSchemaDocument(SectionKey), "schema.pattern", pattern);
+		assert.nestedPropertyVal(Schema.toJsonSchemaDocument(Section.Key), "schema.pattern", pattern);
 		assert.nestedPropertyVal(
-			Schema.toJsonSchemaDocument(SectionId),
+			Schema.toJsonSchemaDocument(Section.Id),
 			"definitions.SectionIdEncoded.properties.key.pattern",
 			pattern,
 		);

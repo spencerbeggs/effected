@@ -1,3 +1,14 @@
+/**
+ * Stripe's `stripe-signature` scheme.
+ *
+ * @remarks
+ * The header is comma-separated `key=value` pairs: the last valid `t` (Unix seconds) wins, every `v1` is a
+ * candidate and `v0` is ignored. The signed bytes are `${t}.` and then the body, and the signature is the lower-case
+ * hex HMAC-SHA256 keyed by the secret string verbatim, `whsec_` prefix and all.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import type { Mac } from "effect/crypto";
 import type * as DateTime from "effect/DateTime";
@@ -14,7 +25,7 @@ const TIMESTAMP = /^\d{1,15}$/;
  *
  * @public
  */
-export interface StripeVerified {
+export interface Verified {
 	/** The signed timestamp, the header's `t`. */
 	readonly timestamp: DateTime.Utc;
 }
@@ -34,7 +45,27 @@ const parse = (header: string): { readonly t: string | undefined; readonly v1: R
 	return { t, v1 };
 };
 
-const verify = Effect.fn("effected.webhooks.Stripe.verify")(
+/**
+ * Verify a delivery.
+ *
+ * @remarks
+ * `missing_signature` without the header; `bad_signature` when it carries no `t` or no `v1`, or no `v1` matches;
+ * `stale_timestamp` when the signature matches but `t` sits outside `tolerance` (five minutes by default) of
+ * `receivedAt`. The signature is always checked before the timestamp.
+ *
+ * Requires `Mac.Mac` (`effect/crypto`) in `R`: `Mac.layerWebCrypto` with `SecureRandom.layerWebCrypto`, or a
+ * platform family layer such as `NodeCrypto.layerMac`. A `CryptoError` from the `Mac` layer is a defect, as is a
+ * runtime with no `crypto.subtle` on the WebCrypto layer.
+ *
+ * On `Mac.layerWebCrypto` this is truly asynchronous: a test that forks it and then adjusts `TestClock` can race or
+ * hang. Await it, or gate the clock on a latch.
+ *
+ * @public
+ */
+export const verify: (
+	request: WebhookRequest,
+	options?: FreshnessOptions,
+) => Effect.Effect<Verified, WebhookVerificationError, Mac.Mac> = Effect.fn("effected.webhooks.Stripe.verify")(
 	function* (request: WebhookRequest, options?: FreshnessOptions) {
 		const header = readHeader(request, "stripe-signature");
 		if (header === undefined) return yield* reject(PRESET, "missing_signature");
@@ -47,45 +78,9 @@ const verify = Effect.fn("effected.webhooks.Stripe.verify")(
 			return yield* reject(PRESET, "bad_signature");
 		}
 		const timestamp = yield* checkFresh(PRESET, Number(t) * 1000, request.receivedAt, options);
-		const verified: StripeVerified = { timestamp };
+		const verified: Verified = { timestamp };
 		return verified;
 	},
 	annotateOutcome(PRESET),
 	SpanSeal.seal,
 );
-
-/**
- * Stripe's `stripe-signature` scheme.
- *
- * @remarks
- * The header is comma-separated `key=value` pairs: the last valid `t` (Unix seconds) wins, every `v1` is a
- * candidate and `v0` is ignored. The signed bytes are `${t}.` and then the body, and the signature is the lower-case
- * hex HMAC-SHA256 keyed by the secret string verbatim, `whsec_` prefix and all.
- *
- * @public
- */
-export class Stripe {
-	private constructor() {}
-
-	/**
-	 * Verify a delivery.
-	 *
-	 * @remarks
-	 * `missing_signature` without the header; `bad_signature` when it carries no `t` or no `v1`, or no `v1` matches;
-	 * `stale_timestamp` when the signature matches but `t` sits outside `tolerance` (five minutes by default) of
-	 * `receivedAt`. The signature is always checked before the timestamp.
-	 *
-	 * Requires `Mac.Mac` (`effect/crypto`) in `R`: `Mac.layerWebCrypto` with `SecureRandom.layerWebCrypto`, or a
-	 * platform family layer such as `NodeCrypto.layerMac`. A `CryptoError` from the `Mac` layer is a defect, as is a
-	 * runtime with no `crypto.subtle` on the WebCrypto layer.
-	 *
-	 * On `Mac.layerWebCrypto` this is truly asynchronous: a test that forks it and then adjusts `TestClock` can race or
-	 * hang. Await it, or gate the clock on a latch.
-	 *
-	 * @public
-	 */
-	static readonly verify: (
-		request: WebhookRequest,
-		options?: FreshnessOptions,
-	) => Effect.Effect<StripeVerified, WebhookVerificationError, Mac.Mac> = verify;
-}

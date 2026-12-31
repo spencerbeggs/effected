@@ -4,7 +4,7 @@
  *
  * @internal
  */
-import type { S3InvalidRequestReason } from "../S3Error.js";
+import type { InvalidRequestReason } from "../S3Client.js";
 
 /**
  * Where the client's requests go, resolved once from its options.
@@ -140,7 +140,7 @@ const MAX_KEY_BYTES = 1024;
  *
  * @internal
  */
-export const keyProblem = (key: string): S3InvalidRequestReason | undefined =>
+export const keyProblem = (key: string): InvalidRequestReason | undefined =>
 	key === ""
 		? "empty-key"
 		: !isWellFormed(key)

@@ -138,7 +138,7 @@ describe("a nested flow collection with a comment", () => {
 		const at = { offset: 0, length: 0 };
 		const one = YamlNode.YamlScalar.make({ value: 1, style: "plain", comment: " one", ...at });
 		const inner = YamlNode.YamlSeq.make({ items: [one], style: "flow", ...at });
-		const outer = YamlNode.YamlSeq.make({ items: [inner], style: "flow", comment: " two", ...at });
+		const outer = YamlNode.YamlSeq.make({ items: [inner], style: "flow", commentInside: " two", ...at });
 		const key = YamlNode.YamlScalar.make({ value: "x", style: "plain", ...at });
 		const contents = YamlNode.YamlMap.make({
 			items: [YamlNode.YamlPair.make({ key, value: outer })],

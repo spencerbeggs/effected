@@ -16,6 +16,8 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.jwt.JwtKey.fromPkcs8Pem` | Info | sealed | `packages/jwt/src/JwtKey.ts` |
 | `effected.jwt.JwtKey.generate` | Info | sealed | `packages/jwt/src/JwtKey.ts` |
 | `effected.jwt.JwtKey.verificationOf` | Info | sealed | `packages/jwt/src/JwtKey.ts` |
+| `effected.jwt.Oidc.decodeUnverified` | Info | sealed | `packages/jwt/src/Oidc.ts` |
+| `effected.jwt.Oidc.verify` | Info | sealed | `packages/jwt/src/Oidc.ts` |
 
 ## Attributes
 
@@ -23,6 +25,7 @@ The span attribute and log annotation keys this package declares in its `Attr` r
 
 | Key | Registry member |
 | --- | --- |
+| `effected.jwt.audience` | `Attr.audience` |
 | `effected.jwt.dropped_key_count` | `Attr.droppedKeyCount` |
 | `effected.jwt.issuer` | `Attr.issuer` |
 | `effected.jwt.key_count` | `Attr.keyCount` |

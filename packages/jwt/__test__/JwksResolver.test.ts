@@ -4,12 +4,12 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { Attr } from "../src/internal/telemetry.js";
-import { Jwks } from "../src/Jwk.js";
-import { JwksResolver } from "../src/JwksResolver.js";
-import { JwksStore } from "../src/JwksStore.js";
-import { Jws } from "../src/Jws.js";
-import type { JwtError } from "../src/JwtError.js";
-import { JwtKey } from "../src/JwtKey.js";
+import * as Jwk from "../src/Jwk.js";
+import * as JwksResolver from "../src/JwksResolver.js";
+import * as JwksStore from "../src/JwksStore.js";
+import * as Jws from "../src/Jws.js";
+import type * as JwtError from "../src/JwtError.js";
+import * as JwtKey from "../src/JwtKey.js";
 import { CryptoLive } from "./crypto.js";
 
 const ISSUER = "https://issuer.example";
@@ -62,7 +62,7 @@ const resolverLayer = (client: Layer.Layer<HttpClient.HttpClient>, store = JwksS
 
 const verify = (token: string) => Jws.verify(token, JwksResolver.forIssuer(ISSUER));
 
-const reasonOf = <A, R>(effect: Effect.Effect<A, JwtError, R>) =>
+const reasonOf = <A, R>(effect: Effect.Effect<A, JwtError.JwtError, R>) =>
 	Effect.map(Effect.flip(effect), (error) => error.reason);
 
 /** The attributes of every span that ended in `effect`, by span name. */
@@ -329,7 +329,7 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver", (it) => {
 		Effect.gen(function* () {
 			const a = yield* generate("a");
 			const http = stub(issuerRoutes(() => [a.jwk]));
-			const dying = Layer.succeed(JwksStore, {
+			const dying = Layer.succeed(JwksStore.JwksStore, {
 				get: () => Effect.die(new Error("store down")),
 				set: () => Effect.die(new Error("store down")),
 			});
@@ -354,12 +354,12 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver", (it) => {
 });
 
 layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (it) => {
-	const ttlLayer = (client: Layer.Layer<HttpClient.HttpClient>, store: Layer.Layer<JwksStore>) =>
+	const ttlLayer = (client: Layer.Layer<HttpClient.HttpClient>, store: Layer.Layer<JwksStore.JwksStore>) =>
 		JwksResolver.layerWith({ ttl: "1 minute" }).pipe(Layer.provide(Layer.mergeAll(client, store)));
 
-	const staleForever = (): Layer.Layer<JwksStore> => {
-		let held: Option.Option<{ readonly jwks: Jwks; readonly fetchedAtMillis: number }> = Option.none();
-		return Layer.succeed(JwksStore, {
+	const staleForever = (): Layer.Layer<JwksStore.JwksStore> => {
+		let held: Option.Option<{ readonly jwks: Jwk.Jwks; readonly fetchedAtMillis: number }> = Option.none();
+		return Layer.succeed(JwksStore.JwksStore, {
 			get: () => Effect.succeed(held),
 			set: (_issuer, value) =>
 				Effect.sync(() => {
@@ -372,7 +372,7 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (
 		["the memory store", () => JwksStore.layerMemory],
 		[
 			"a dying store (the resolver's own fallback)",
-			() => Layer.succeed(JwksStore, { get: () => Effect.die("down"), set: () => Effect.die("down") }),
+			() => Layer.succeed(JwksStore.JwksStore, { get: () => Effect.die("down"), set: () => Effect.die("down") }),
 		],
 		["a store that ignores the TTL", staleForever],
 	] as const) {
@@ -402,7 +402,7 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (
 		["the memory store", () => JwksStore.layerMemory],
 		[
 			"a dying store (the resolver's own fallback)",
-			() => Layer.succeed(JwksStore, { get: () => Effect.die("down"), set: () => Effect.die("down") }),
+			() => Layer.succeed(JwksStore.JwksStore, { get: () => Effect.die("down"), set: () => Effect.die("down") }),
 		],
 		["a store that ignores the TTL", staleForever],
 	] as const) {
@@ -427,7 +427,7 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (
 					const outcomes: Array<string> = [];
 					for (let step = 0; step < 16; step++) {
 						const exit = yield* Effect.exit(verify(token));
-						outcomes.push(Exit.isSuccess(exit) ? "success" : (Cause.squash(exit.cause) as JwtError).reason);
+						outcomes.push(Exit.isSuccess(exit) ? "success" : (Cause.squash(exit.cause) as JwtError.JwtError).reason);
 						yield* TestClock.adjust(Duration.seconds(25));
 					}
 					assert.notInclude(outcomes, "success", outcomes.join(","));
@@ -446,8 +446,8 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (
 			// An eventually consistent store (KV read through an edge cache): every
 			// write is lost, and every read returns the pre-rotation set, fetched
 			// 40 seconds ago and still inside the TTL.
-			const preRotation = Schema.decodeUnknownSync(Jwks)({ keys: [k1.jwk] });
-			const lagging = Layer.succeed(JwksStore, {
+			const preRotation = Schema.decodeUnknownSync(Jwk.Jwks)({ keys: [k1.jwk] });
+			const lagging = Layer.succeed(JwksStore.JwksStore, {
 				get: () => Effect.succeed(Option.some({ jwks: preRotation, fetchedAtMillis: 60_000 })),
 				set: () => Effect.void,
 			});
@@ -469,14 +469,14 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (
 			const [k1, k2] = [yield* generate("k1"), yield* generate("k2")];
 			const http = stub(issuerRoutes(() => [k1.jwk]));
 			// Another isolate fetches after this one and writes a set that dropped k1.
-			let held: Option.Option<{ readonly jwks: Jwks; readonly fetchedAtMillis: number }> = Option.none();
-			const shared = Layer.succeed(JwksStore, { get: () => Effect.sync(() => held), set: () => Effect.void });
+			let held: Option.Option<{ readonly jwks: Jwk.Jwks; readonly fetchedAtMillis: number }> = Option.none();
+			const shared = Layer.succeed(JwksStore.JwksStore, { get: () => Effect.sync(() => held), set: () => Effect.void });
 			const token = yield* Jws.sign({}, k1.signing);
 			const program = Effect.gen(function* () {
 				yield* verify(token);
 				assert.strictEqual(http.count(JWKS_URI), 1);
 				yield* TestClock.adjust(Duration.seconds(10));
-				held = Option.some({ jwks: Schema.decodeUnknownSync(Jwks)({ keys: [k2.jwk] }), fetchedAtMillis: 10_000 });
+				held = Option.some({ jwks: Schema.decodeUnknownSync(Jwk.Jwks)({ keys: [k2.jwk] }), fetchedAtMillis: 10_000 });
 				yield* TestClock.adjust(Duration.seconds(10));
 				assert.strictEqual(yield* reasonOf(verify(token)), "unknownKid");
 				assert.strictEqual(http.count(JWKS_URI), 1, "inside the refetch interval, no fetch");
@@ -493,7 +493,10 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (
 				const base = issuerRoutes(() => [a.jwk])(url);
 				return url === JWKS_URI && gate !== undefined ? { ...base, gate } : base;
 			});
-			const forgetful = Layer.succeed(JwksStore, { get: () => Effect.succeed(Option.none()), set: () => Effect.void });
+			const forgetful = Layer.succeed(JwksStore.JwksStore, {
+				get: () => Effect.succeed(Option.none()),
+				set: () => Effect.void,
+			});
 			const token = yield* Jws.sign({}, a.signing);
 			const program = Effect.gen(function* () {
 				yield* verify(token);
@@ -608,7 +611,7 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (
 					const layer = JwksResolver.layerWith({ [name]: value }).pipe(
 						Layer.provide(Layer.mergeAll(http.layer, JwksStore.layerMemory)),
 					);
-					const exit = yield* Effect.exit(Effect.provide(Effect.service(JwksResolver), layer));
+					const exit = yield* Effect.exit(Effect.provide(Effect.service(JwksResolver.JwksResolver), layer));
 					assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), `${name}=${String(value)}`);
 					if (Exit.isFailure(exit)) assert.include(String(Cause.squash(exit.cause)), name);
 				}
@@ -616,7 +619,7 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (
 			const ok = JwksResolver.layerWith({ ttl: "5 minutes", minRefetchInterval: 1, fetchTimeout: "2 seconds" }).pipe(
 				Layer.provide(Layer.mergeAll(http.layer, JwksStore.layerMemory)),
 			);
-			yield* Effect.provide(Effect.service(JwksResolver), ok);
+			yield* Effect.provide(Effect.service(JwksResolver.JwksResolver), ok);
 		}),
 	);
 });
@@ -624,8 +627,8 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver freshness and bounds", (
 layer(CryptoLive, { buildPerTest: true })("JwksStore.layerMemory", (it) => {
 	it.effect("expires an entry after its TTL", () =>
 		Effect.gen(function* () {
-			const store = yield* JwksStore;
-			const jwks = Schema.decodeUnknownSync(Jwks)({ keys: [] });
+			const store = yield* JwksStore.JwksStore;
+			const jwks = Schema.decodeUnknownSync(Jwk.Jwks)({ keys: [] });
 			yield* store.set(ISSUER, { jwks, fetchedAtMillis: 0 }, Duration.seconds(10));
 			assert.isTrue(Option.isSome(yield* store.get(ISSUER)));
 			yield* TestClock.adjust(Duration.seconds(9));
@@ -646,7 +649,7 @@ const uncoalesced = (client: Layer.Layer<HttpClient.HttpClient>, store = JwksSto
 	JwksResolver.layerWith({ coalesce: false }).pipe(Layer.provide(Layer.mergeAll(client, store)));
 
 /** A store that holds nothing, so only the resolver's own copy of the last fetch answers. */
-const forgetful = Layer.succeed(JwksStore, { get: () => Effect.succeedNone, set: () => Effect.void });
+const forgetful = Layer.succeed(JwksStore.JwksStore, { get: () => Effect.succeedNone, set: () => Effect.void });
 
 /** Let every runnable fiber run until it blocks. */
 const settle = Effect.gen(function* () {
@@ -812,8 +815,8 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver store writes follow newe
 					return seen === 1 ? { body: { keys: [a.jwk] }, gate: late } : { body: { keys: [a.jwk, b.jwk] } };
 				});
 				// One store shared by two resolvers, as a KV namespace is shared by two isolates.
-				const shared = yield* Effect.provide(Effect.service(JwksStore), JwksStore.layerMemory);
-				const store = Layer.succeed(JwksStore, shared);
+				const shared = yield* Effect.provide(Effect.service(JwksStore.JwksStore), JwksStore.layerMemory);
+				const store = Layer.succeed(JwksStore.JwksStore, shared);
 				const isolateA = Effect.gen(function* () {
 					const older = yield* Effect.forkChild(verify(yield* Jws.sign({}, a.signing)));
 					yield* settle;
@@ -900,9 +903,9 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver overlapping uncoalesced 
 				]),
 			);
 			// A shared in-memory store whose next read, once armed, waits on a latch.
-			const memory = yield* Effect.provide(Effect.service(JwksStore), JwksStore.layerMemory);
+			const memory = yield* Effect.provide(Effect.service(JwksStore.JwksStore), JwksStore.layerMemory);
 			let armed = false;
-			const store = Layer.succeed(JwksStore, {
+			const store = Layer.succeed(JwksStore.JwksStore, {
 				get: (issuer) =>
 					Effect.gen(function* () {
 						if (armed) {
@@ -975,9 +978,9 @@ layer(CryptoLive, { buildPerTest: true })("JwksResolver uncoalesced, after a slo
 				]),
 			);
 			// A shared in-memory store whose first write is held until released, landing after the second.
-			const memory = yield* Effect.provide(Effect.service(JwksStore), JwksStore.layerMemory);
+			const memory = yield* Effect.provide(Effect.service(JwksStore.JwksStore), JwksStore.layerMemory);
 			let writes = 0;
-			const store = Layer.succeed(JwksStore, {
+			const store = Layer.succeed(JwksStore.JwksStore, {
 				get: memory.get,
 				set: (issuer, value, ttl) =>
 					Effect.gen(function* () {

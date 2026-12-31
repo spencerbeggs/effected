@@ -3,8 +3,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Effect, Option } from "effect";
-import { S3Client } from "../src/S3Client.js";
-import type { S3ListPage } from "../src/S3ListPage.js";
+import * as S3Client from "../src/S3Client.js";
+import type * as S3ListPage from "../src/S3ListPage.js";
 import { fakeS3 } from "./utils/fake-s3.js";
 
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures/listing");
@@ -18,18 +18,18 @@ const listWith = (body: string | Uint8Array) => {
 		key === undefined && request.method === "GET" ? new Response(body, { status: 200 }) : undefined,
 	);
 	return Effect.gen(function* () {
-		const s3 = yield* S3Client;
+		const s3 = yield* S3Client.S3Client;
 		return yield* Effect.result(s3.list());
 	}).pipe(Effect.provide(store.layer()));
 };
 
 type Outcome =
-	| { readonly ok: (page: S3ListPage) => void }
-	| { readonly fails: "S3MalformedResponse"; readonly received?: string; readonly hasCause?: boolean }
-	| { readonly fails: "S3RequestFailed"; readonly code: string };
+	| { readonly ok: (page: S3ListPage.S3ListPage) => void }
+	| { readonly fails: "S3MalformedResponseError"; readonly received?: string; readonly hasCause?: boolean }
+	| { readonly fails: "S3RequestFailedError"; readonly code: string };
 
 const malformed = (received?: string, hasCause?: boolean): Outcome => ({
-	fails: "S3MalformedResponse",
+	fails: "S3MalformedResponseError",
 	...(received === undefined ? {} : { received }),
 	...(hasCause === undefined ? {} : { hasCause }),
 });
@@ -91,7 +91,7 @@ const OUTCOMES: Readonly<Record<string, Outcome>> = {
 		},
 	},
 	"bom-declaration.xml": { ok: (page) => assert.lengthOf(page.keys, 0) },
-	"error-on-200.xml": { fails: "S3RequestFailed", code: "InternalError" },
+	"error-on-200.xml": { fails: "S3RequestFailedError", code: "InternalError" },
 	"html-proxy-page.html": malformed(undefined, true),
 	"xhtml-page.html": malformed("a root element <html>"),
 	"wrong-root.xml": malformed("a root element <ListAllMyBucketsResult>"),
@@ -141,12 +141,12 @@ describe("the ListObjectsV2 corpus", () => {
 					return assert.fail(`${name} read as a page of ${result.success.keys.length} keys`);
 				const error = result.failure;
 				assert.strictEqual(error._tag, outcome.fails, error.message);
-				if (outcome.fails === "S3RequestFailed" && error._tag === "S3RequestFailed") {
+				if (outcome.fails === "S3RequestFailedError" && error._tag === "S3RequestFailedError") {
 					assert.strictEqual(error.status, 200);
 					assert.strictEqual(error.code, outcome.code);
 					assert.strictEqual(error.requestId, "4442587FB7D0A2F9");
 				}
-				if (outcome.fails === "S3MalformedResponse" && error._tag === "S3MalformedResponse") {
+				if (outcome.fails === "S3MalformedResponseError" && error._tag === "S3MalformedResponseError") {
 					assert.strictEqual(error.status, 200);
 					if (outcome.received !== undefined) assert.include(error.received, outcome.received);
 					if (outcome.hasCause !== undefined) assert.strictEqual(error.cause !== undefined, outcome.hasCause);
@@ -162,7 +162,7 @@ describe("decoder limits", () => {
 			const deep = `${"<a>".repeat(40)}${"</a>".repeat(40)}`;
 			const result = yield* listWith(deep);
 			if (result._tag === "Success") return assert.fail("an over-deep document read as a page");
-			assert.strictEqual(result.failure._tag, "S3MalformedResponse");
+			assert.strictEqual(result.failure._tag, "S3MalformedResponseError");
 			assert.include(result.failure.message, "maxDepth");
 		}),
 	);
@@ -184,7 +184,7 @@ describe("decoder limits", () => {
 				`<ListBucketResult><IsTruncated>false</IsTruncated><Name>${"x".repeat(1024 * 1024 + 1)}</Name></ListBucketResult>`,
 			);
 			if (result._tag === "Success") return assert.fail("an over-long token read as a page");
-			assert.strictEqual(result.failure._tag, "S3MalformedResponse");
+			assert.strictEqual(result.failure._tag, "S3MalformedResponseError");
 		}),
 	);
 
@@ -192,7 +192,7 @@ describe("decoder limits", () => {
 		Effect.gen(function* () {
 			const result = yield* listWith(new Uint8Array([0x3c, 0x61, 0x3e, 0xff, 0xfe, 0x3c, 0x2f, 0x61, 0x3e]));
 			if (result._tag === "Success") return assert.fail("invalid UTF-8 read as a page");
-			assert.strictEqual(result.failure._tag, "S3MalformedResponse");
+			assert.strictEqual(result.failure._tag, "S3MalformedResponseError");
 		}),
 	);
 });

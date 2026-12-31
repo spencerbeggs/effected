@@ -123,7 +123,7 @@ export function refuseStrayCloser(closer: CstNode, state: ComposerState): void {
 }
 
 // ---------------------------------------------------------------------------
-// Metadata for anchors/tags/comments attached to nodes
+// Metadata for anchors/tags attached to nodes
 // ---------------------------------------------------------------------------
 
 /**
@@ -137,11 +137,10 @@ export interface NodeMeta {
 	anchorRange?: Range;
 	tag?: string;
 	tagRange?: Range;
-	comment?: string;
 }
 
 export function hasMeta(m: NodeMeta): boolean {
-	return m.anchor !== undefined || m.tag !== undefined || m.comment !== undefined;
+	return m.anchor !== undefined || m.tag !== undefined;
 }
 
 /** Record a tag property token (its source text and span) on `m`. */
@@ -180,7 +179,7 @@ export function propertyProps(m: NodeMeta | undefined): {
  * Where an empty scalar synthesized from pending properties sits: zero-length,
  * immediately after its last property token (whichever of the tag and anchor
  * ends later). `fallback` is used when the meta carries no property span (a
- * comment-only meta, or a synthetic one).
+ * synthetic one).
  */
 export function emptyScalarOffset(m: NodeMeta, fallback: number): number {
 	const tagEnd = m.tagRange !== undefined ? m.tagRange.offset + m.tagRange.length : -1;

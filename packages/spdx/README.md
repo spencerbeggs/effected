@@ -5,7 +5,7 @@
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org/)
 
-SPDX license identifiers, exceptions and license expressions as Effect Schema classes. `License.parse` validates a single identifier against the full SPDX License List; `SpdxExpression.parse` validates and parses a whole expression — `(MIT OR Apache-2.0)`, `GPL-2.0-only WITH Classpath-exception-2.0` — into a typed AST rather than a string you re-parse at every call site. Zero runtime dependencies: the SPDX datasets are vendored as generated TypeScript, not read from a CJS package at runtime.
+SPDX license identifiers, exceptions and license expressions as Effect Schema classes. `License.parse` validates a single identifier against the full SPDX License List; `SpdxExpression.parse` validates and parses a whole expression — `(MIT OR Apache-2.0)`, `GPL-2.0-only WITH Classpath-exception-2.0` — into a typed AST rather than a string you re-parse at every call site. No third-party runtime dependencies: the SPDX datasets are vendored as generated TypeScript, not read from a CJS package at runtime.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, built on stable
 > Effect v4 (`effect` `~4.1.0`) and still in `0.x` development. Stable Effect
@@ -59,22 +59,26 @@ console.log(Effect.runSync(program));
 Check a whole license expression synchronously, with no `Effect` runtime needed:
 
 ```ts
-import { isValidExpression } from "@effected/spdx";
+import { SpdxExpression } from "@effected/spdx";
 
-console.log(isValidExpression("(MIT OR Apache-2.0)"));
+console.log(SpdxExpression.isValid("(MIT OR Apache-2.0)"));
 // => true
-console.log(isValidExpression("MIT AND"));
+console.log(SpdxExpression.isValid("MIT AND"));
 // => false
 ```
 
+## Modules
+
+The package publishes one namespace per module, from the root (`import { License } from "@effected/spdx"`) and as a subpath (`import * as License from "@effected/spdx/License"`). An esbuild consumer imports the subpath to drop the members it does not use.
+
 ## Features
 
-- `License` — a validated SPDX license identifier (`Schema.Class`), with `parse` (Effect) and `parseResult` (sync `Result`) constructors, an `of(...)` convenience for known-good values, and the static predicates `isKnownId`, `isDeprecatedId` and `isLicenseRef`.
-- License metadata from the vendored dataset, as getters on a `License`: `name` and `referenceUrl` (both `Option`, `none` for a `LicenseRef-` identifier the list does not describe) and the `osiApproved` / `fsfLibre` flags, for a UI or a policy gate that needs more than the identifier.
-- `LicenseException` — the same pattern over the SPDX exception identifiers, with its own catalog and `parse` / `parseResult` / `of`.
-- `SpdxExpression` — the recursive license-expression AST (`LicenseNode`, `LicenseRefNode`, `WithExceptionNode`, `AndNode`, `OrNode`), an Effect `parse`, the sync `isValidExpression` predicate, a `FromString` codec for embedding in your own schemas, and a canonical, fully-parenthesized `.toString()`.
+- `License` — `License.License`, a validated SPDX license identifier (`Schema.Class`), with `License.parse` (Effect) and `License.parseResult` (sync `Result`), a `License.make(id, { deprecated })` convenience for known-good values, the `License.catalog` map and the predicates `isKnownId`, `isDeprecatedId` and `isLicenseRef`.
+- License metadata from the vendored dataset, as getters on a `License.License`: `name` and `referenceUrl` (both `Option`, `none` for a `LicenseRef-` identifier the list does not describe) and the `osiApproved` / `fsfLibre` flags, for a UI or a policy gate that needs more than the identifier.
+- `LicenseException` — the same pattern over the SPDX exception identifiers, with its own `catalog` and `parse` / `parseResult` / `make`.
+- `SpdxExpression` — the recursive license-expression AST (`LicenseNode`, `LicenseRefNode`, `WithExceptionNode`, `AndNode`, `OrNode`, with the union schema `SpdxExpression.SpdxExpression`), an Effect `parse`, the sync `isValid` predicate, a `FromString` codec for embedding in your own schemas, and a canonical, fully-parenthesized `.toString()`.
 - `SpdxExpression.licensesOf` / `SpdxExpression.primaryLicense` — every license an expression names, in written order and deduplicated, and the single one to display where only one fits. `primaryLicense` is deliberately `none` for an `AND` expression: a conjunction imposes all of its terms at once, so no one of them stands for the whole, and picking a side would misstate the obligations. Reach for `licensesOf` wherever more than one can be shown.
-- `InvalidSpdxExpressionError` — the package's single typed error; malformed grammar and an unknown identifier both fail through it, never as a defect.
+- `License.InvalidSpdxExpressionError` — the package's single typed error; malformed grammar and an unknown identifier both fail through it, never as a defect.
 - Deprecated license and exception identifiers parse successfully and carry `deprecated: true` rather than being rejected outright.
 
 ## License

@@ -8,10 +8,10 @@ resource: ../../packages/templates
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-31T01:38:05Z
 x-okfit-integrity:
   generated:
-    body: 39f8d6259618db89
+    body: a0299be719c70230
 ---
 
 # @effected/templates
@@ -54,28 +54,35 @@ definition" is not a shell abstraction; it is a section id with
 `FileSystem` and `Path` arrive in `R` from the consumer's platform layer,
 the walker/xdg/git pattern. `Path` is required because a sync replaces the
 file through `AtomicFile.write`, which writes a temp file beside the target
-and renames it, so a crash cannot truncate the user's text. `ManagedSectionOptions.links` (`"follow"` by default, or `"replace"`) is forwarded to it, so a sync can replace a symlinked file instead of writing through it. `ManagedSectionOptions.confineTo` is forwarded too: the write must stay inside that root with `AtomicFile.write`'s semantics, and a refusal is the write `SectionFileError`'s `cause`. The read before the write is not confined. `@effect/platform-node` is a devDependency
+and renames it, so a crash cannot truncate the user's text. `ManagedSection.Options.links` (`"follow"` by default, or `"replace"`) is forwarded to it, so a sync can replace a symlinked file instead of writing through it. `ManagedSection.Options.confineTo` is forwarded too: the write must stay inside that root with `AtomicFile.write`'s semantics, and a refusal is the write `SectionFileError`'s `cause`. The read before the write is not confined. `@effect/platform-node` is a devDependency
 for the integration suite only. No diff engine, no template engine, no
 `node:` import anywhere.
 
-`Section.ts` imports `Effect` as a value — `Schema.withConstructorDefault`
+`internal/section.ts` imports `Effect` as a value — `Schema.withConstructorDefault`
 takes an effect, for the attribute default below — which is still
 `effect`, not a new dependency, and does not move the split between IO and the rest.
 
 ## Module layout
 
-Module-per-concept; see `packages/templates/src/`:
+Module-per-concept, each published as a namespace from the index and as a
+subpath ([the module shape](../conventions/module-shape.md)); see
+`packages/templates/src/`:
 
-- `CommentStyle.ts` — the `CommentStyle` class and its preset set.
+- `CommentStyle.ts` — the preset styles and the `CommentStyle` class (declared
+  in `internal/commentStyle.ts` and re-exported by name).
 - `SectionDialect.ts` — the marker phrase, the recognized styles, marker
-  rendering, `SectionRenderError`.
-- `Section.ts` — `SectionKey`, `SectionId`, `Section`.
-- `SectionDocument.ts` — the pure core: parse, inspect, reconcile, render;
-  `SectionParseError`.
+  rendering, `defaultDialect`, `SectionRenderError` (declared in
+  `internal/renderError.ts` and re-exported by name).
+- `Section.ts` — `Key`, `Id`, `Section`, `PlacedSection`, declared in
+  `internal/section.ts` and re-exported by name, because the scanner builds
+  sections. The class identifier of `Id` is still `SectionId`.
+- `SectionDocument.ts` — the pure core: `parse`, `parseResult`, inspect,
+  reconcile; `SectionParseError` and `makeParseErrorAt`.
 - `SectionOutcome.ts` — the `SyncOutcome` / `CheckOutcome` unions, both in
-  one module because they are variants of one concept sharing a module
-  under the grouped-statics carve-out.
-- `ManagedSection.ts` — the `Context.Service`, its layers,
+  one module because they are variants of one concept. `SyncOutcome`, which
+  reconciliation builds, is declared in `internal/syncOutcome.ts` and
+  re-exported by name.
+- `ManagedSection.ts` — the `Context.Service`, its layers and test double,
   `SectionFileError`.
 - `internal/scan.ts` — the marker scanner (regex construction and
   escaping); `internal/reconcile.ts` — the spans and placeholder
@@ -83,7 +90,7 @@ Module-per-concept; see `packages/templates/src/`:
   renderer and scanner so the two cannot disagree.
 
 Import direction is one-way: `CommentStyle → Section → SectionDialect →
-SectionDocument → ManagedSection`. `internal/` may import concept modules;
+SectionDocument → ManagedSection`. `internal/` may import concept modules for types;
 concept modules must not import `SectionDocument` (why the scanner returns
 a plain tagged result and `SectionDocument` mints the error).
 
@@ -101,7 +108,7 @@ an empty prefix would make the scanner match every line — both fail at
 construction, typed, with a negated character class and no nested
 quantifier, so the pattern cannot backtrack.
 
-**`commentStyle` is required on a `SectionId`, with no default.** A
+**`commentStyle` is required on a `Section.Id`, with no default.** A
 defaulted style means a caller who forgets it writes `#` markers into a
 TypeScript file — a syntax error in the user's file, produced silently by
 an omitted argument.
@@ -143,7 +150,7 @@ every run.
 Marker injection is refused, not written. If a section's content contains
 a line the scanner would read as a marker, rendering it produces a
 document that re-parses into a different set of sections — the block
-boundary moves and the next sync eats user content — so `render` fails
+boundary moves and the next sync eats user content — so `renderResult` fails
 typed. Regex construction is escaped throughout: prefix, suffix and phrase
 are all caller-supplied and all reach the scanning pattern, escaped before
 interpolation. The compiled pattern is anchored per line, uses a bounded
@@ -208,7 +215,7 @@ a free addition.
 
 ## Reconciliation
 
-`reconcile` is the whole algorithm; the single-section paths are it with
+`reconcileResult` is the whole algorithm; the single-section paths are it with
 one element, because two entry points that re-derive the same ordering
 will drift. See `packages/templates/src/internal/reconcile.ts`:
 
@@ -259,7 +266,7 @@ ones it could not see.
 - The document's dominant EOL is detected at parse and exposed; markers
   and inserted separators render with it, and a new file uses `\n`.
 - Drift comparison is EOL-normalized, on both the parsed side (at scan
-  time) and the declared side (in `check`/`reconcile`) — not inside
+  time) and the declared side (in `check`/`reconcileResult`) — not inside
   equality, since putting it in a custom `Equal` would make
   `Equal.equals` dishonest for a consumer comparing two sections directly.
   Dropping either side means a CRLF document, or a caller supplying CRLF
@@ -303,9 +310,9 @@ reference.
   exactly how a permissions problem becomes a duplicate block on the next
   sync. Here a missing file is `false` and an unreadable one fails typed.
 
-Only `parse` gets the `Result` primitive plus `Effect` twin pair, because
+Only `parse` gets the `parseResult` primitive plus `Effect` twin pair, because
 only `parse` is a public boundary a consumer would want as an `Effect`;
-`reconcile`, `check`, `read` and `remove` are instance methods on an
+`reconcileResult`, `check`, `read` and `remove` are instance methods on an
 already-parsed document and their `Effect` form *is* the service.
 
 ## Errors and outcomes

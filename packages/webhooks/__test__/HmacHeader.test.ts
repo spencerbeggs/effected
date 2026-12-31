@@ -1,18 +1,17 @@
 import { createHmac } from "node:crypto";
 import { assert, describe, layer } from "@effect/vitest";
 import { Effect } from "effect";
-import type { HmacHeaderOptions } from "../src/HmacHeader.js";
-import { HmacHeader } from "../src/HmacHeader.js";
+import * as HmacHeader from "../src/HmacHeader.js";
 import { LINEAR_SECRET, NOON } from "./fixtures/generate-vectors.js";
 import { MacLive, bytes, hmac, request } from "./helpers.js";
 
 const BODY = '{"type":"Issue","action":"update","webhookTimestamp":1792411200000}';
-const linear: HmacHeaderOptions = { header: "linear-signature", encoding: "hex" };
+const linear: HmacHeader.Options = { header: "linear-signature", encoding: "hex" };
 const good = hmac(LINEAR_SECRET, [BODY], "hex");
 
-const verify = (head: Record<string, string>, options: HmacHeaderOptions = linear, body: string = BODY) =>
+const verify = (head: Record<string, string>, options: HmacHeader.Options = linear, body: string = BODY) =>
 	HmacHeader.verify(request(head, bytes(body), LINEAR_SECRET, NOON), options);
-const reason = (head: Record<string, string>, options?: HmacHeaderOptions, body?: string) =>
+const reason = (head: Record<string, string>, options?: HmacHeader.Options, body?: string) =>
 	Effect.flip(verify(head, options, body)).pipe(Effect.map((error) => error.reason));
 
 layer(MacLive)("HmacHeader.verify", (it) => {
@@ -48,9 +47,9 @@ layer(MacLive)("HmacHeader.verify", (it) => {
 	);
 
 	describe("every part wrong in exactly one way is bad_signature", () => {
-		const prefixed: HmacHeaderOptions = { header: "x-sig", encoding: "base64", prefix: "sig=" };
+		const prefixed: HmacHeader.Options = { header: "x-sig", encoding: "base64", prefix: "sig=" };
 		const base64 = hmac(LINEAR_SECRET, [BODY], "base64");
-		const cases: ReadonlyArray<readonly [string, Record<string, string>, HmacHeaderOptions]> = [
+		const cases: ReadonlyArray<readonly [string, Record<string, string>, HmacHeader.Options]> = [
 			["the body, by one byte", { "linear-signature": hmac(LINEAR_SECRET, [`${BODY} `], "hex") }, linear],
 			["the key", { "linear-signature": hmac("nope", [BODY], "hex") }, linear],
 			["the encoding: base64 where hex is configured", { "linear-signature": base64 }, linear],

@@ -5,5 +5,9 @@
  * @packageDocumentation
  */
 
-export type { TestIssuerShape } from "./TestIssuer.js";
-export { TestIssuer } from "./TestIssuer.js";
+/**
+ * A network-free OIDC issuer: a generated key pair, a signer and the layers that verify its tokens.
+ *
+ * @public
+ */
+export * as TestIssuer from "./testing/TestIssuer.js";

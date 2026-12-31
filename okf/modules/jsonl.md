@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-31T01:03:01Z
 x-okfit-integrity:
   generated:
-    body: 4fea066241afb281
+    body: bacf34156c898aa0
 ---
 
 # `@effected/jsonl`
@@ -193,7 +193,10 @@ envelope optional, and an optional envelope is not a contract.
 
 ## Module layout
 
-Module-per-concept, no barrels, no namespace objects. See `packages/jsonl/src/`:
+One file per module, and the index is `export * as X` lines alone, so each name is
+reached as `Line.split` or `Journal.Service` and each module is also a subpath
+(`@effected/jsonl/Line`), per the [module shape](../conventions/module-shape.md).
+`./node` is the one special entry. See `packages/jsonl/src/`:
 
 - **The pure core**, synchronous and `Result`-based per the [sync-primitive
   policy](../conventions/sync-primitive-policy.md), with no `Effect` twins:
@@ -201,29 +204,32 @@ Module-per-concept, no barrels, no namespace objects. See `packages/jsonl/src/`:
   - `Line.ts` knows JSON, not envelopes: `byteLength` (the UTF-8 measure
     every offset uses), `split(text, base)` (candidate lines with byte
     offsets shifted by where `text` starts in its file) and `parseResult`
-    (one line's parsed value, or `MalformedLine`).
+    (one line's parsed value, or `JsonlError.MalformedLineError`).
   - `LineSlice.ts` is the line record — a `Schema.Struct` of plain records
     rather than a class, because `split` produces one per line of every
     read and a class instance costs far more on that hot path; the schema
     exists so errors can carry the line structurally — plus `LinePosition`.
+    The schema is declared in `internal/lineSlice.ts`, where the error
+    classes read it, and re-exported by name.
   - `Envelope.ts` holds `decodeResult`, `decodeAllResult(events, text,
     base)`, `encodeResult` and `lastValid(events, text, base)`. `lastValid`
     is *the* definition of a journal's current state: the service seeds
     `latest` by running it over bounded tail windows, so the runtime-free
     hook path and the service cannot disagree about what "current" means.
   - `JsonlEvent.ts` holds `JsonlEvent.make` and the registry types.
-- **The service**: `Journal.ts` is the typed boundary — the static
-  `Journal` class and its `Journal.Service` factory. Beneath it,
+- **The service**: `Journal.ts` is the typed boundary — the `Journal.Service`
+  factory, the `Journal.Shape` and `Journal.Class` types and the per-operation
+  error unions. Beneath it,
   `internal/engine.ts` is the registry-erased engine (tags as strings,
   payloads `unknown`) that `Journal` types once, with a single cast, and
   `internal/tail.ts` holds the bounded reads. See the [journal
   interface](../interfaces/jsonl-journal.md).
-- **The watch seam**: `JournalWatcher.ts` is the `Context.Service`
-  (`JournalWatcherShape`, one `watch` member) the engine requires. The
-  `./node` entry, `node.ts`, re-exports `NodeJournalWatcher` and
-  `JournalFile` and nothing else; those two are the only modules that
-  import `node:*`.
-- **The sync file reader**: `JournalFile.ts` (`./node`) is the runtime-free
+- **The watch seam**: `JournalWatcher.ts` holds the `JournalWatcher`
+  `Context.Service` (`JournalWatcher.Shape`, one `watch` member) the engine
+  requires. The `./node` entry, `node.ts`, publishes the two modules of
+  `src/node/` as namespaces, `NodeJournalWatcher` and `JournalFile`; those
+  two are the only modules that import `node:*`.
+- **The sync file reader**: `node/JournalFile.ts` (`./node`) is the runtime-free
   read path over `node:fs`, for a consumer that cannot ship the service: a
   hook, a monitor, a plugin build with no `node_modules` (#1380).
   `readFromResult(path, cursor?)` reads the complete lines appended since a
@@ -232,37 +238,36 @@ Module-per-concept, no barrels, no namespace objects. See `packages/jsonl/src/`:
   from 0 with a `reset` of `truncated`, `replaced` or `rewritten` (same size
   with a new mtime, or the 64 bytes before `end`, kept in the cursor as
   `tail`, no longer the same) where the
-  service would fail `JournalResync`: the caller decides. `lastValidResult`
+  service would fail `JournalResyncError`: the caller decides. `lastValidResult`
   is `latest`'s read, ported to sync `readSync`: non-overlapping windows
   from 8 KiB by fours to the 1 MiB clamp, a longer line read whole. Offsets
   are logical (past any BOM), the service's own, so a cursor crosses between
-  the two. Both return `Result`, failing `JournalNotFound` or an
+  the two. Both return `Result`, failing `JournalNotFoundError` or an
   untranslated core `PlatformError`, and never throw.
-  `NodeJournalWatcher.ts` names root types through `import type * as Jsonl from
-  "@effected/jsonl"`, the same arrangement as [cli's ui
-  declarations](../decisions/ui-declarations-reference-the-root-by-name.md).
-  The package has no `effected.toml`: per-module declarations, the kit default,
+  The modules of `src/node/` import the root modules by relative path. The
+  package has no `effected.toml`: per-module declarations, the kit default,
   declare each root type once, and the build itself records as suppressed the
   root types that `node.d.ts` names and does not export. A clean build reports
   no warnings.
-- **The errors**: `JsonlError.ts` — an eight-tag taxonomy (`MalformedLine`,
-  `UnknownEvent`, `InvalidData`, `UnserializableData`, `TerminalViolation`,
-  `JournalClosed`, `JournalNotFound`, `JournalResync`), each tag naming a
+- **The errors**: `JsonlError.ts` — an eight-tag taxonomy (`MalformedLineError`,
+  `UnknownEventError`, `InvalidDataError`, `UnserializableDataError`, `TerminalViolationError`,
+  `JournalClosedError`, `JournalNotFoundError`, `JournalResyncError`), each tag naming a
   distinct recovery a caller would actually make, with core `PlatformError`
-  passed through rather than wrapped. Two distinctions are load-bearing:
-  shutdown refusal (`JournalClosed`) is a lifecycle condition — the service
+  passed through rather than wrapped. The classes that `internal/` constructs
+  are declared in `internal/jsonlError.ts` and re-exported by name. Two distinctions are load-bearing:
+  shutdown refusal (`JournalClosedError`) is a lifecycle condition — the service
   is going away, the recovery is a new layer — while a terminal-event
-  refusal (`TerminalViolation`) is a journal-state condition — the recovery
+  refusal (`TerminalViolationError`) is a journal-state condition — the recovery
   is an event declared `reopen` — and a truncation-or-replacement breach
-  (`JournalResync`) is its own tag because its recovery, discard all
+  (`JournalResyncError`) is its own tag because its recovery, discard all
   cursor-derived state and re-read, matches nothing else. Each operation
-  declares only the tags it can raise: `AppendError`, `QueryError` and
-  `ChangesError` are per-operation unions (see the [journal
+  declares only the tags it can raise: `Journal.AppendError`, `Journal.QueryError` and
+  `Journal.ChangesError` are per-operation unions (see the [journal
   interface](../interfaces/jsonl-journal.md#operations)), and `DecodeError`
-  (`MalformedLine | InvalidData | UnknownEvent`) is why one line could not
-  become an envelope. `InvalidData` and `UnknownEvent` carry an optional
+  (`MalformedLineError | InvalidDataError | UnknownEventError`) is why one line could not
+  become an envelope. `InvalidDataError` and `UnknownEventError` carry an optional
   `line`, absent when the failure came from encoding a payload for append,
-  which has no line yet; `UnserializableData` carries the thrown value
+  which has no line yet; `UnserializableDataError` carries the thrown value
   structurally as a `Schema.Defect()` `cause`.
 
 Every offset the package emits is a UTF-8 byte offset, never a UTF-16
@@ -271,21 +276,13 @@ read and get persisted across process restarts. A `String.length`-derived
 offset is correct only for ASCII journals and is the single most likely bug
 in the line module.
 
-`Envelope` and `JsonlEvent` land as a merged `interface` plus `const`, not
-as static classes like `Journal` and `Line`, because each name is shared
-with a same-file generic interface, and merging a class into one of those
-is a compile error. The
-accepted cost is that an object literal's member types are inferred in the
-built `.d.ts` and lose their TSDoc, and a bare `{@link}` to either name is
-ambiguous and needs the variable-selector form.
-
 ## The service is a factory, not a generic key
 
 See [the factory decision](../decisions/jsonl-service-is-a-factory.md) for
 the full rationale. In brief: `Journal` cannot be a `Context.Service`
 generic over the registry, because `Context.Service` binds a concrete shape
 at declaration and the resulting key cannot be parameterized at retrieval.
-The answer is a per-registry service-class factory, with the journal's
+The answer is a per-registry service-class factory, `Journal.Service`, with the journal's
 config supplied at the definition site:
 
 ```ts

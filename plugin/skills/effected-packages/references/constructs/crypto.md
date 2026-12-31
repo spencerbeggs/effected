@@ -10,10 +10,10 @@
 | `ConstantTime.equal` | Function | Whether `a` and `b` hold the same bytes. | constant-time compare bytes or strings, timing-safe mac or digest equality |
 | `ConstantTime.secretsEqual` | Function | Whether two secrets are equal, compared through their HMACs under a fresh random key. | timing-safe secret equality, compare a shared secret or api key without leaking its length |
 | `DriftDecision` | Namespace | The outcome of a three-way drift comparison, as `Fingerprint.decide` returns it, and its three cases. | drift outcome of a declared resource |
-| `DriftDecision.DriftApply` | Class | Apply the desired value: there is no baseline yet, or the desired value changed and the live value still matches what was last applied. | drift decision to apply desired config, no baseline or desired changed |
+| `DriftDecision.Apply` | Class | Apply the desired value: there is no baseline yet, or the desired value changed and the live value still matches what was last applied. | drift decision to apply desired config, no baseline or desired changed |
+| `DriftDecision.Detected` | Class | Somebody else changed the resource: its live fingerprint no longer matches the one last applied. | drift decision, live resource changed out of band, carries applied and live fingerprints |
 | `DriftDecision.DriftDecision` | Variable + TypeAlias | The outcome of a three-way drift comparison: `Apply`, `Unchanged` or `Drift`, as returned by `Fingerprint.decide`. | three-way drift outcome apply unchanged or drift, reconcile declared config against a remote |
-| `DriftDecision.DriftDetected` | Class | Somebody else changed the resource: its live fingerprint no longer matches the one last applied. | drift decision, live resource changed out of band, carries applied and live fingerprints |
-| `DriftDecision.DriftUnchanged` | Class | Leave the resource alone: the live value matches the baseline, and the desired value is the one that was applied. | drift decision to leave a resource alone, live matches applied and desired |
+| `DriftDecision.Unchanged` | Class | Leave the resource alone: the live value matches the baseline, and the desired value is the one that was applied. | drift decision to leave a resource alone, live matches applied and desired |
 | `Fingerprint` | Namespace | Stable fingerprints of JSON-shaped values, and the three-way drift decision built on them. | stable fingerprint of a json value for drift detection |
 | `Fingerprint.DecideInput` | Interface | The three fingerprints `decide` compares. | |
 | `Fingerprint.FingerprintError` | Class | A value handed to `Fingerprint` has no canonical JSON form, so it cannot be fingerprinted. | handle a value with no canonical json form, bigint cycle map or class instance refused |

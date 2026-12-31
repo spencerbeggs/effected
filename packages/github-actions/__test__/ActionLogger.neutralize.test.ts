@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { WorkflowCommand } from "@effected/github-commands";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import { Effect, Layer, References } from "effect";
 import { TestConsole } from "effect/testing";
 import { ActionEnvironment, ActionLogger, ActionOutputs } from "../src/index.js";

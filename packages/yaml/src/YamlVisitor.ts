@@ -97,8 +97,12 @@ export type Event = Data.TaggedEnum<{
 		readonly path: Path;
 		readonly depth: number;
 		readonly text: string;
-		/** Where the comment sits relative to its construct: own-line above (`"leading"`) or same-line after (`"trailing"`). */
-		readonly placement: "leading" | "trailing";
+		/**
+		 * Where the comment sits relative to its construct: above it (`"leading"`), behind it (`"trailing"`), before the
+		 * closing bracket of a flow collection (`"inside"`, emitted ahead of its end event), or on the line of the `:` of
+		 * an entry with a `?` (`"entry"`, emitted between its key and its value).
+		 */
+		readonly placement: "leading" | "trailing" | "inside" | "entry";
 	};
 	Directive: { readonly path: Path; readonly depth: number; readonly name: string; readonly parameters: string };
 	Error: { readonly path: Path; readonly depth: number; readonly diagnostic: YamlDiagnostic };
@@ -222,9 +226,6 @@ function* walkNode(node: YamlNode, path: Path, depth: number, nameOf: KeyName): 
 		if (node.comment !== undefined) {
 			yield Event.Comment({ path, depth, text: node.comment, placement: "trailing" });
 		}
-		if (node.commentAfter !== undefined) {
-			yield Event.Comment({ path, depth, text: node.commentAfter, placement: "trailing" });
-		}
 		yield Event.MapStart({
 			path,
 			depth,
@@ -235,6 +236,9 @@ function* walkNode(node: YamlNode, path: Path, depth: number, nameOf: KeyName): 
 		for (const pair of node.items) {
 			yield* walkPair(pair, path, depth + 1, nameOf);
 		}
+		if (node.commentInside !== undefined) {
+			yield Event.Comment({ path, depth, text: node.commentInside, placement: "inside" });
+		}
 		yield Event.MapEnd({ path, depth });
 	} else if (node instanceof YamlSeq) {
 		if (node.commentBefore !== undefined) {
@@ -242,9 +246,6 @@ function* walkNode(node: YamlNode, path: Path, depth: number, nameOf: KeyName): 
 		}
 		if (node.comment !== undefined) {
 			yield Event.Comment({ path, depth, text: node.comment, placement: "trailing" });
-		}
-		if (node.commentAfter !== undefined) {
-			yield Event.Comment({ path, depth, text: node.commentAfter, placement: "trailing" });
 		}
 		yield Event.SeqStart({
 			path,
@@ -257,6 +258,9 @@ function* walkNode(node: YamlNode, path: Path, depth: number, nameOf: KeyName): 
 			const item = node.items[i] as YamlNode;
 			yield* walkNode(item, [...path, i], depth + 1, nameOf);
 		}
+		if (node.commentInside !== undefined) {
+			yield Event.Comment({ path, depth, text: node.commentInside, placement: "inside" });
+		}
 		yield Event.SeqEnd({ path, depth });
 	}
 }
@@ -267,15 +271,18 @@ function* walkPair(pair: YamlPair, parentPath: Path, depth: number, nameOf: KeyN
 
 	const pairPath: Path = [...parentPath, nameOf(pair.key) ?? ""];
 
-	// An entry's comments live on its key and value NODES, and both walks below
-	// run at this same pairPath — so the Comment events a consumer sees are
-	// unchanged, and emitting them here as well would duplicate every one.
+	// The comments of the key and the value are emitted by their own walks below,
+	// at this same pairPath. The one on the line of the `:` is the entry's.
 
 	yield Event.Pair({ path: pairPath, depth, key: resolvedKey, value: resolvedValue });
 
 	// Walk into the key node — emits a Scalar event for scalar keys, or
 	// sub-events for complex keys (e.g. a YamlMap used as a key).
 	yield* walkNode(pair.key, pairPath, depth + 1, nameOf);
+
+	if (pair.comment !== undefined) {
+		yield Event.Comment({ path: pairPath, depth, text: pair.comment, placement: "entry" });
+	}
 
 	// Walk into the value node — emits a Scalar event for scalar values, or
 	// sub-events for complex values (maps, sequences, aliases).

@@ -107,7 +107,7 @@ reason:
 | `DryRun.makeTest` | defaults to rehearsing (`true`) | the safe direction; the members are the real `make(true)`, so the double cannot drift from production logic |
 | `ActionCache.makeTest` | `restore` answers a miss (`Option.none()`); `save` still dies | a cold cache is what the live service answers for any key it never saved, and a caller must already handle it; an unstubbed write would report a save that did not happen |
 | `LocalExec.makeTest` (`@effected/commands`) | answers `Option.none()` | *is* the honest global-only wiring, not a fabrication |
-| `IdentityToken.makeTest` (`@effected/oidc`) | answers a real token | a fabricated OIDC token is a real answer to "give me a token" |
+| `IdentityToken.makeTest` (`@effected/jwt/IdentityToken`) | answers a real token | a fabricated OIDC token is a real answer to "give me a token" |
 | `SigstoreSigner.makeTest().sign` (`@effected/sbom`) | **dies** | the opposite judgement on the same test: a fabricated bundle is a signature-shaped lie |
 
 `IdentityToken` and `SigstoreSigner` sit on either side of the same line on
@@ -133,7 +133,7 @@ default is a real answer or a fabrication wearing a real answer's shape.
   masking and decode. Merge its `env` into `ActionEnvironment.layerTest`, give
   the issuer its `httpClient` and an `ActionOutputs.recording().layer`, and
   verify the token the issuer returns with `ActionsOidc.verify` under
-  `runner.issuer.resolverLayer`. Its route checks the bearer (401 otherwise),
+  `runner.issuer.layerResolver`. Its route checks the bearer (401 otherwise),
   mints for the request's `audience` (the repository owner's URL when none is
   named) and gives every token its own `jti`; its issuer is made under
   `ActionsOidc.issuer`, the one issuer `ActionsOidc.verify` accepts. Making it

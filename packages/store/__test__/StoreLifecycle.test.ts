@@ -8,9 +8,10 @@ import { afterAll, assert, describe, it } from "@effect/vitest";
 import { Cause, Context, Effect, Exit, Layer, Logger, Option, References } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
-import type { StoreMigration, StoreShape } from "../src/index.js";
-import { Cache, CacheError, Store, StoreError } from "../src/index.js";
 import { Attr } from "../src/internal/telemetry.js";
+import { NodeSqlCache, NodeStore } from "../src/node.js";
+import * as SqlCache from "../src/SqlCache.js";
+import * as Store from "../src/Store.js";
 
 const dir = mkdtempSync(join(tmpdir(), "effected-store-lifecycle-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -34,12 +35,12 @@ const tables = (filename: string) => {
 	}
 };
 
-const notes: StoreMigration = {
+const notes: Store.Migration = {
 	id: 1,
 	name: "initial",
 	up: (sql) => sql`CREATE TABLE notes (id INTEGER PRIMARY KEY)`,
 };
-const artifacts: StoreMigration = {
+const artifacts: Store.Migration = {
 	id: 2,
 	name: "test_artifacts",
 	up: (sql) => sql`CREATE TABLE artifacts (id INTEGER PRIMARY KEY)`,
@@ -47,12 +48,15 @@ const artifacts: StoreMigration = {
 
 describe("StoreError.message carries the cause", () => {
 	it("appends a cross-realm-like plain { message } cause, which instanceof Error would miss", () => {
-		const error = new StoreError({ operation: "status", cause: { message: "foreign" } });
+		const error = new Store.StoreError({ operation: "status", cause: { message: "foreign" } });
 		assert.strictEqual(error.message, "Store status failed: foreign");
 	});
 
 	it("renders the summary alone when the cause's message is empty", () => {
-		assert.strictEqual(new StoreError({ operation: "status", cause: new Error("") }).message, "Store status failed");
+		assert.strictEqual(
+			new Store.StoreError({ operation: "status", cause: new Error("") }).message,
+			"Store status failed",
+		);
 	});
 
 	it.effect("an adopt refusal reads as one sentence: operation and reason", () =>
@@ -67,18 +71,18 @@ describe("StoreError.message carries the cause", () => {
 				}),
 			}).pipe(Effect.provide(SqliteClient.layer({ filename })));
 
-			const misnamed: StoreMigration = { ...notes, name: "initialx" };
+			const misnamed: Store.Migration = { ...notes, name: "initialx" };
 			const exit = yield* Effect.exit(
-				Effect.provide(Effect.void, Store.layerSqlite({ filename, migrations: [misnamed], adoptMigratorLedger: true })),
+				Effect.provide(Effect.void, NodeStore.layer({ filename, migrations: [misnamed], adoptMigratorLedger: true })),
 			);
 			const error = failureOf(exit);
-			assert.instanceOf(error, StoreError);
+			assert.instanceOf(error, Store.StoreError);
 			assert.strictEqual(
-				(error as StoreError).message,
+				(error as Store.StoreError).message,
 				'Store adopt failed: effect_sql_migrations records migration 1 as "initial", but migration 1 is named "initialx"',
 			);
 			// The structure is kept: the cause is still there to inspect.
-			assert.instanceOf((error as StoreError).cause, Error);
+			assert.instanceOf((error as Store.StoreError).cause, Error);
 		}),
 	);
 
@@ -87,15 +91,15 @@ describe("StoreError.message carries the cause", () => {
 			const exit = yield* Effect.exit(
 				Effect.provide(
 					Effect.void,
-					Store.layerSqlite({
+					NodeStore.layer({
 						filename: freshFile(),
 						migrations: [],
 						onConnect: (sql) => sql`SELECT * FROM no_such_table`,
 					}),
 				),
 			);
-			const error = failureOf(exit) as StoreError;
-			assert.instanceOf(error, StoreError);
+			const error = failureOf(exit) as Store.StoreError;
+			assert.instanceOf(error, Store.StoreError);
 			// The direct cause is the SqlError ("Failed to prepare statement"); the
 			// message folds in the innermost node:sqlite text instead.
 			assert.strictEqual((error.cause as Error).message, "Failed to prepare statement");
@@ -112,7 +116,7 @@ describe("StoreError.message carries the cause", () => {
 			const exit = yield* Effect.exit(
 				Effect.provide(
 					Effect.void,
-					Store.layerSqlite({
+					NodeStore.layer({
 						filename: freshFile(),
 						migrations: [],
 						onConnect: (sql) =>
@@ -124,7 +128,7 @@ describe("StoreError.message carries the cause", () => {
 					}),
 				),
 			);
-			const error = failureOf(exit) as StoreError;
+			const error = failureOf(exit) as Store.StoreError;
 			assert.strictEqual(
 				error.message,
 				"Store setup failed: Failed to execute statement: UNIQUE constraint failed: t.id",
@@ -165,7 +169,7 @@ describe("migration log records (effect/sql's shape)", () => {
 	it.effect("one Running migration per applied migration, then Migrations complete with the latest", () =>
 		Effect.gen(function* () {
 			const { exit, records } = yield* captureLogs(
-				Effect.provide(Effect.void, Store.layerSqlite({ filename: freshFile(), migrations: [notes, artifacts] })),
+				Effect.provide(Effect.void, NodeStore.layer({ filename: freshFile(), migrations: [notes, artifacts] })),
 			);
 			assert.isTrue(Exit.isSuccess(exit));
 			const running = records.filter((record) => record.message === "Running migration");
@@ -186,10 +190,10 @@ describe("migration log records (effect/sql's shape)", () => {
 	it.effect("a reopen with nothing pending logs only the completion record", () =>
 		Effect.gen(function* () {
 			const filename = freshFile();
-			const StoreLive = Store.layerSqlite({ filename, migrations: [notes] });
+			const StoreLive = NodeStore.layer({ filename, migrations: [notes] });
 			assert.isTrue(Exit.isSuccess(yield* Effect.exit(Effect.provide(Effect.void, StoreLive))));
 			const { records } = yield* captureLogs(
-				Effect.provide(Effect.void, Store.layerSqlite({ filename, migrations: [notes] })),
+				Effect.provide(Effect.void, NodeStore.layer({ filename, migrations: [notes] })),
 			);
 			assert.strictEqual(records.filter((record) => record.message === "Running migration").length, 0);
 			assert.strictEqual(records.filter((record) => record.message === "Migrations complete").length, 1);
@@ -210,7 +214,7 @@ describe("migration log records (effect/sql's shape)", () => {
 			const { exit, records } = yield* captureLogs(
 				Effect.provide(
 					Effect.void,
-					Store.layerSqlite({ filename, migrations: [notes, artifacts], adoptMigratorLedger: true }),
+					NodeStore.layer({ filename, migrations: [notes, artifacts], adoptMigratorLedger: true }),
 				),
 			);
 			assert.isTrue(Exit.isSuccess(exit));
@@ -228,10 +232,10 @@ describe("migration log records (effect/sql's shape)", () => {
 		}),
 	);
 
-	it.effect("Cache's own ledger shares the engine and logs the same records", () =>
+	it.effect("SqlCache's own ledger shares the engine and logs the same records", () =>
 		Effect.gen(function* () {
 			const { exit, records } = yield* captureLogs(
-				Effect.provide(Effect.void, Cache.layerSqlite({ filename: freshFile() })),
+				Effect.provide(Effect.void, NodeSqlCache.layer({ filename: freshFile() })),
 			);
 			assert.isTrue(Exit.isSuccess(exit));
 			assert.isAbove(records.filter((record) => record.message === "Running migration").length, 0);
@@ -240,7 +244,7 @@ describe("migration log records (effect/sql's shape)", () => {
 	);
 });
 
-const parentChild: ReadonlyArray<StoreMigration> = [
+const parentChild: ReadonlyArray<Store.Migration> = [
 	{ id: 1, name: "parents", up: (sql) => sql`CREATE TABLE parents (id INTEGER PRIMARY KEY)` },
 	{
 		id: 2,
@@ -252,7 +256,7 @@ const parentChild: ReadonlyArray<StoreMigration> = [
 
 /** Insert a parent and its child, then try to delete the parent. */
 const deleteReferencedParent = Effect.gen(function* () {
-	const store = yield* Store;
+	const store = yield* Store.Store;
 	yield* store.client`INSERT INTO parents (id) VALUES (1)`;
 	yield* store.client`INSERT INTO children (id, parent_id) VALUES (1, 1)`;
 	return yield* Effect.exit(store.client`DELETE FROM parents WHERE id = 1`);
@@ -261,9 +265,9 @@ const deleteReferencedParent = Effect.gen(function* () {
 describe("the degraded cache log", () => {
 	it.effect("carries the cause as the logged value and only the failure type as an annotation", () =>
 		Effect.gen(function* () {
-			const failure = new CacheError({ operation: "setup", cause: "boom" });
+			const failure = new SqlCache.CacheError({ operation: "setup", cause: "boom" });
 			const { records } = yield* captureLogs(
-				Effect.provide(Effect.void, Cache.degrading(Layer.effect(Cache, Effect.fail(failure)))),
+				Effect.provide(Effect.void, SqlCache.degrading(Layer.effect(SqlCache.SqlCache, Effect.fail(failure)))),
 			);
 			const degraded = records.find((record) => record.message.startsWith("Cache construction failed"));
 			assert.isDefined(degraded);
@@ -277,7 +281,7 @@ describe("the degraded cache log", () => {
 	it.effect("names a failure that carries no type _OTHER, the kit's shared rule", () =>
 		Effect.gen(function* () {
 			const { records } = yield* captureLogs(
-				Effect.provide(Effect.void, Cache.degrading(Layer.effect(Cache, Effect.die("token=hunter2")))),
+				Effect.provide(Effect.void, SqlCache.degrading(Layer.effect(SqlCache.SqlCache, Effect.die("token=hunter2")))),
 			);
 			const degraded = records.find((record) => record.message.startsWith("Cache construction failed"));
 			assert.strictEqual(degraded?.annotations["error.type"], "_OTHER");
@@ -292,7 +296,7 @@ describe("onConnect", () => {
 			// (DatabaseSync's enableForeignKeyConstraints defaults to true), and the
 			// driver does not override it.
 			const deleted = yield* deleteReferencedParent.pipe(
-				Effect.provide(Store.layerSqlite({ filename: freshFile(), migrations: parentChild })),
+				Effect.provide(NodeStore.layer({ filename: freshFile(), migrations: parentChild })),
 			);
 			assert.isTrue(Exit.isFailure(deleted));
 		}),
@@ -304,7 +308,7 @@ describe("onConnect", () => {
 			// takes effect if the hook really runs on the connection, outside one.
 			const deleted = yield* deleteReferencedParent.pipe(
 				Effect.provide(
-					Store.layerSqlite({
+					NodeStore.layer({
 						filename: freshFile(),
 						migrations: parentChild,
 						onConnect: (sql) => sql`PRAGMA foreign_keys = OFF`,
@@ -319,13 +323,13 @@ describe("onConnect", () => {
 		Effect.gen(function* () {
 			// The documented multi-pragma body: sequence the statements with Effect.andThen.
 			const settings = yield* Effect.gen(function* () {
-				const store = yield* Store;
+				const store = yield* Store.Store;
 				const synchronous = yield* store.client`PRAGMA synchronous`;
 				const tempStore = yield* store.client`PRAGMA temp_store`;
 				return { synchronous: synchronous[0]?.synchronous, tempStore: tempStore[0]?.temp_store };
 			}).pipe(
 				Effect.provide(
-					Store.layerSqlite({
+					NodeStore.layer({
 						filename: freshFile(),
 						migrations: parentChild,
 						onConnect: (sql) => Effect.andThen(sql`PRAGMA synchronous = NORMAL`, sql`PRAGMA temp_store = MEMORY`),
@@ -343,26 +347,26 @@ describe("onConnect", () => {
 			const exit = yield* Effect.exit(
 				Effect.provide(
 					Effect.void,
-					Store.layerSqlite({ filename, migrations: [notes], onConnect: (sql) => sql`SELECT * FROM no_such_table` }),
+					NodeStore.layer({ filename, migrations: [notes], onConnect: (sql) => sql`SELECT * FROM no_such_table` }),
 				),
 			);
-			assert.strictEqual((failureOf(exit) as StoreError).operation, "setup");
+			assert.strictEqual((failureOf(exit) as Store.StoreError).operation, "setup");
 			assert.notInclude(tables(filename), "_store_migrations");
 			assert.notInclude(tables(filename), "notes");
 		}),
 	);
 
-	it.effect("Cache takes the same hook; a failure is CacheError setup", () =>
+	it.effect("SqlCache takes the same hook; a failure is CacheError setup", () =>
 		Effect.gen(function* () {
 			const exit = yield* Effect.exit(
 				Effect.provide(
 					Effect.void,
-					Cache.layerSqlite({ filename: freshFile(), onConnect: (sql) => sql`SELECT * FROM no_such_table` }),
+					NodeSqlCache.layer({ filename: freshFile(), onConnect: (sql) => sql`SELECT * FROM no_such_table` }),
 				),
 			);
 			const error = failureOf(exit);
-			assert.instanceOf(error, CacheError);
-			assert.strictEqual((error as CacheError).operation, "setup");
+			assert.instanceOf(error, SqlCache.CacheError);
+			assert.strictEqual((error as SqlCache.CacheError).operation, "setup");
 		}),
 	);
 });
@@ -373,36 +377,36 @@ describe("driver setup failures", () => {
 	// re-raise it as their own setup error, keeping their declared unions.
 	const unopenable = () => join(dir, "no-such-dir", `db-${++counter}.sqlite`);
 
-	it.effect("Store.layerSqlite reports an unopenable file as StoreError setup, not a defect", () =>
+	it.effect("NodeStore.layer reports an unopenable file as StoreError setup, not a defect", () =>
 		Effect.gen(function* () {
 			const exit = yield* Effect.exit(
-				Effect.provide(Effect.void, Store.layerSqlite({ filename: unopenable(), migrations: [] })),
+				Effect.provide(Effect.void, NodeStore.layer({ filename: unopenable(), migrations: [] })),
 			);
 			const error = failureOf(exit);
-			assert.instanceOf(error, StoreError);
-			assert.strictEqual((error as StoreError).operation, "setup");
-			assert.instanceOf((error as StoreError).cause, SqlError.SqlError);
+			assert.instanceOf(error, Store.StoreError);
+			assert.strictEqual((error as Store.StoreError).operation, "setup");
+			assert.instanceOf((error as Store.StoreError).cause, SqlError.SqlError);
 		}),
 	);
 
-	it.effect("Cache.layerSqlite reports an unopenable file as CacheError setup, not a defect", () =>
+	it.effect("NodeSqlCache.layer reports an unopenable file as CacheError setup, not a defect", () =>
 		Effect.gen(function* () {
-			const exit = yield* Effect.exit(Effect.provide(Effect.void, Cache.layerSqlite({ filename: unopenable() })));
+			const exit = yield* Effect.exit(Effect.provide(Effect.void, NodeSqlCache.layer({ filename: unopenable() })));
 			const error = failureOf(exit);
-			assert.instanceOf(error, CacheError);
-			assert.strictEqual((error as CacheError).operation, "setup");
-			assert.instanceOf((error as CacheError).cause, SqlError.SqlError);
+			assert.instanceOf(error, SqlCache.CacheError);
+			assert.strictEqual((error as SqlCache.CacheError).operation, "setup");
+			assert.instanceOf((error as SqlCache.CacheError).cause, SqlError.SqlError);
 		}),
 	);
 });
 
-describe("Store.sqlClient", () => {
-	class RegistryStore extends Context.Service<RegistryStore, StoreShape>()("lifecycle/RegistryStore") {}
+describe("Store.layerSqlClient", () => {
+	class RegistryStore extends Context.Service<RegistryStore, Store.Shape>()("lifecycle/RegistryStore") {}
 
 	it.effect("bridges a keyed store's client to the bare SqlClient", () =>
 		Effect.gen(function* () {
 			const filename = freshFile();
-			const RegistryLive = Store.layerSqliteAs(RegistryStore, { filename, migrations: [notes] });
+			const RegistryLive = NodeStore.layerAs(RegistryStore, { filename, migrations: [notes] });
 			// A query written against the bare SqlClient, as an existing Live layer would be.
 			const viaSqlClient = Effect.gen(function* () {
 				const sql = yield* SqlClient.SqlClient;
@@ -410,7 +414,7 @@ describe("Store.sqlClient", () => {
 				return yield* sql<{ id: number }>`SELECT id FROM notes`;
 			});
 			const rows = yield* viaSqlClient.pipe(
-				Effect.provide(Store.sqlClient(RegistryStore).pipe(Layer.provide(RegistryLive))),
+				Effect.provide(Store.layerSqlClient(RegistryStore).pipe(Layer.provide(RegistryLive))),
 			);
 			assert.deepStrictEqual(
 				rows.map((row) => row.id),

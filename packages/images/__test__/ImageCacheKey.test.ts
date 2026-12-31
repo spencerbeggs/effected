@@ -3,7 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { Effect, Exit, Layer, Schema, SchemaTransformation } from "effect";
 import { Digest } from "effect/crypto";
-import { ImageCacheKey, ImageCacheKeyError } from "../src/cache.js";
+import * as ImageCacheKey from "../src/ImageCacheKey.js";
 
 const Params = Schema.Struct({
 	name: Schema.String,
@@ -85,7 +85,7 @@ layer(NodeCrypto.layerDigest)("ImageCacheKey.fromParams", (it) => {
 	it.effect("a schema rejection is an encode failure", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(ImageCacheKey.fromParams(Params, { name: 7 } as never, OPTIONS));
-			assert.instanceOf(error, ImageCacheKeyError);
+			assert.instanceOf(error, ImageCacheKey.ImageCacheKeyError);
 			assert.strictEqual(error.reason, "encode");
 			assert.instanceOf(error.cause, Schema.SchemaError);
 		}),
@@ -125,7 +125,7 @@ describe("ImageCacheKey.fromParams with a Digest double", () => {
 
 describe("ImageCacheKey decoding", () => {
 	const LOWER = "0123456789abcdef".repeat(4);
-	const decode = Schema.decodeUnknownEffect(ImageCacheKey);
+	const decode = Schema.decodeUnknownEffect(ImageCacheKey.ImageCacheKey);
 
 	it.effect("lowers an upper- or mixed-case digest, where it used to reject one", () =>
 		Effect.gen(function* () {

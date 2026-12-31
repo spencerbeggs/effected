@@ -1,27 +1,29 @@
-// Root types are named through the package's own name, and the emitted ImageCache.d.ts imports the root's own modules,
-// never copies.
+/**
+ * A cache for generated images: run the generator only when the parameters have not been rendered before.
+ *
+ * @packageDocumentation
+ */
 
-import type * as Images from "@effected/images";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Result from "effect/Result";
-import { ImageBackend } from "./ImageBackend.js";
-import type { ImageBackendError } from "./ImageBackendError.js";
-import type { ImageCacheKey } from "./ImageCacheKey.js";
-import { ImageFacts } from "./ImageFacts.js";
-import { ImageGenerateError } from "./ImageGenerateError.js";
+import * as EffectResult from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as ImageBackend from "./ImageBackend.js";
+import type * as ImageCacheKey from "./ImageCacheKey.js";
+import * as ImageFacts from "./ImageFacts.js";
+import { ImageFormat } from "./ImageFormat.js";
 import { recordLookup } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
 
 /**
- * Options for {@link ImageCacheShape.getOrGenerate}.
+ * Options for {@link ImageCache.Shape.getOrGenerate}.
  *
  * @public
  */
-export interface GetOrGenerateOptions<F extends Images.ImageFormat = Images.ImageFormat> {
+export interface Options<F extends ImageFormat = ImageFormat> {
 	/**
 	 * Formats the caller will use. A stored image outside it is a miss; a generated one outside it fails. The result's
 	 * `facts.format` is narrowed to these formats.
@@ -30,17 +32,45 @@ export interface GetOrGenerateOptions<F extends Images.ImageFormat = Images.Imag
 }
 
 /**
- * What {@link ImageCacheShape.getOrGenerate} returns.
+ * What {@link ImageCache.Shape.getOrGenerate} returns.
  *
  * @public
  */
-export interface ImageCacheResult<F extends Images.ImageFormat = Images.ImageFormat> {
+export interface Result<F extends ImageFormat = ImageFormat> {
 	/** The image bytes. */
 	readonly bytes: Uint8Array;
 	/** The facts read from those bytes, with `format` narrowed to the formats the call accepted. */
-	readonly facts: Images.ImageFacts & { readonly format: F };
+	readonly facts: ImageFacts.ImageFacts & { readonly format: F };
 	/** True when the bytes came from the backend rather than the generator. */
 	readonly hit: boolean;
+}
+
+/**
+ * A generator produced bytes the cache will not store.
+ *
+ * @remarks
+ * `empty`: zero bytes. `unparseable`: not a readable image (`cause` is the `ImageParseError`).
+ * `rejected-format`: a readable image whose format is outside the caller's `accept` list.
+ *
+ * @public
+ */
+export class ImageGenerateError extends Schema.TaggedError<ImageGenerateError>()("ImageGenerateError", {
+	/** Why the output was refused. */
+	reason: Schema.Literals(["empty", "unparseable", "rejected-format"]),
+	/** The output's format, when it was readable. */
+	format: Schema.optionalKey(ImageFormat),
+	/** The formats the caller accepts, for `rejected-format`. */
+	accept: Schema.optionalKey(Schema.Array(ImageFormat)),
+	/** The parse failure, for `unparseable`. */
+	cause: Schema.optionalKey(Schema.Defect()),
+}) {
+	override get message(): string {
+		return this.reason === "empty"
+			? "Image generator returned no bytes"
+			: this.reason === "unparseable"
+				? "Image generator returned bytes that are not a readable image"
+				: `Image generator returned a ${this.format ?? "?"} image; accepted: ${(this.accept ?? []).join(", ")}`;
+	}
 }
 
 /**
@@ -48,7 +78,7 @@ export interface ImageCacheResult<F extends Images.ImageFormat = Images.ImageFor
  *
  * @public
  */
-export interface ImageCacheShape {
+export interface Shape {
 	/**
 	 * Return the image stored under `key`, or run `generate`, check its output, store it and return it.
 	 *
@@ -60,16 +90,16 @@ export interface ImageCacheShape {
 	 * argument can only be given alongside the `accept` list that enforces it at run time.
 	 */
 	readonly getOrGenerate: {
-		<E, R, const F extends Images.ImageFormat>(
-			key: ImageCacheKey,
+		<E, R, const F extends ImageFormat>(
+			key: ImageCacheKey.ImageCacheKey,
 			generate: () => Effect.Effect<Uint8Array, E, R>,
-			options: GetOrGenerateOptions<F> & { readonly accept: ReadonlyArray<F> },
-		): Effect.Effect<ImageCacheResult<F>, ImageGenerateError | ImageBackendError | E, R>;
+			options: Options<F> & { readonly accept: ReadonlyArray<F> },
+		): Effect.Effect<Result<F>, ImageGenerateError | ImageBackend.ImageBackendError | E, R>;
 		<E, R>(
-			key: ImageCacheKey,
+			key: ImageCacheKey.ImageCacheKey,
 			generate: () => Effect.Effect<Uint8Array, E, R>,
-			options?: GetOrGenerateOptions,
-		): Effect.Effect<ImageCacheResult, ImageGenerateError | ImageBackendError | E, R>;
+			options?: Options,
+		): Effect.Effect<Result, ImageGenerateError | ImageBackend.ImageBackendError | E, R>;
 	};
 }
 
@@ -77,66 +107,70 @@ export interface ImageCacheShape {
  * True when `accept` admits the facts' format. With `accept` omitted the call's `F` is every format, so admitting
  * everything is exactly the narrowing the guard claims.
  */
-const accepted = <F extends Images.ImageFormat>(
-	facts: Images.ImageFacts,
+const accepted = <F extends ImageFormat>(
+	facts: ImageFacts.ImageFacts,
 	accept: ReadonlyArray<F> | undefined,
-): facts is Images.ImageFacts & { readonly format: F } =>
-	accept === undefined || (accept as ReadonlyArray<Images.ImageFormat>).includes(facts.format);
+): facts is ImageFacts.ImageFacts & { readonly format: F } =>
+	accept === undefined || (accept as ReadonlyArray<ImageFormat>).includes(facts.format);
 
 /**
- * A cache for generated images, keyed by `ImageCacheKey`, stored through {@link ImageBackend}.
+ * A cache for generated images, keyed by `ImageCacheKey`, stored through {@link ImageBackend.ImageBackend}.
  *
  * @public
  */
-export class ImageCache extends Context.Service<ImageCache, ImageCacheShape>()("@effected/images/ImageCache") {
-	/** The cache over whichever {@link ImageBackend} the app provides. */
-	static readonly layer: Layer.Layer<ImageCache, never, ImageBackend> = Layer.effect(
-		ImageCache,
-		Effect.gen(function* () {
-			const backend = yield* ImageBackend;
-			const getOrGenerate = <E, R, const F extends Images.ImageFormat = Images.ImageFormat>(
-				key: ImageCacheKey,
-				generate: () => Effect.Effect<Uint8Array, E, R>,
-				options?: GetOrGenerateOptions<F>,
-			): Effect.Effect<ImageCacheResult<F>, ImageGenerateError | ImageBackendError | E, R> =>
-				Effect.gen(function* () {
-					const accept = options?.accept;
-					const stored = yield* backend.get(key.digest);
-					if (Option.isSome(stored)) {
-						const facts = ImageFacts.fromBytesResult(stored.value.value);
-						if (Result.isSuccess(facts) && accepted(facts.success, accept)) {
-							yield* Effect.annotateCurrentSpan({ [Attr.hit]: true, [Attr.format]: facts.success.format });
-							yield* recordLookup(true);
-							return { bytes: stored.value.value, facts: facts.success, hit: true };
-						}
+export class ImageCache extends Context.Service<ImageCache, Shape>()("@effected/images/ImageCache") {}
+
+/**
+ * The cache over whichever {@link ImageBackend.ImageBackend} the app provides.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<ImageCache, never, ImageBackend.ImageBackend> = Layer.effect(
+	ImageCache,
+	Effect.gen(function* () {
+		const backend = yield* ImageBackend.ImageBackend;
+		const getOrGenerate = <E, R, const F extends ImageFormat = ImageFormat>(
+			key: ImageCacheKey.ImageCacheKey,
+			generate: () => Effect.Effect<Uint8Array, E, R>,
+			options?: Options<F>,
+		): Effect.Effect<Result<F>, ImageGenerateError | ImageBackend.ImageBackendError | E, R> =>
+			Effect.gen(function* () {
+				const accept = options?.accept;
+				const stored = yield* backend.get(key.digest);
+				if (Option.isSome(stored)) {
+					const facts = ImageFacts.decodeResult(stored.value.value);
+					if (EffectResult.isSuccess(facts) && accepted(facts.success, accept)) {
+						yield* Effect.annotateCurrentSpan({ [Attr.hit]: true, [Attr.format]: facts.success.format });
+						yield* recordLookup(true);
+						return { bytes: stored.value.value, facts: facts.success, hit: true };
 					}
-					// Annotated as soon as each fact is known, so a miss that fails later still carries it.
-					yield* Effect.annotateCurrentSpan(Attr.hit, false);
-					yield* recordLookup(false);
-					const bytes = yield* generate();
-					if (bytes.byteLength === 0) return yield* new ImageGenerateError({ reason: "empty" });
-					const parsed = ImageFacts.fromBytesResult(bytes);
-					if (Result.isFailure(parsed)) {
-						return yield* new ImageGenerateError({ reason: "unparseable", cause: parsed.failure });
-					}
-					const facts = parsed.success;
-					yield* Effect.annotateCurrentSpan(Attr.format, facts.format);
-					if (!accepted(facts, accept)) {
-						return yield* new ImageGenerateError({
-							reason: "rejected-format",
-							format: facts.format,
-							accept: [...(accept ?? [])],
-						});
-					}
-					yield* backend.set({ key: key.digest, value: bytes, contentType: facts.mimeType, tags: [key.namespace] });
-					return { bytes, facts, hit: false };
-				}).pipe(
-					SpanSeal.seal,
-					Effect.withSpan("effected.images.ImageCache.getOrGenerate", {
-						attributes: { [Attr.namespace]: key.namespace },
-					}),
-				);
-			return { getOrGenerate };
-		}),
-	);
-}
+				}
+				// Annotated as soon as each fact is known, so a miss that fails later still carries it.
+				yield* Effect.annotateCurrentSpan(Attr.hit, false);
+				yield* recordLookup(false);
+				const bytes = yield* generate();
+				if (bytes.byteLength === 0) return yield* new ImageGenerateError({ reason: "empty" });
+				const parsed = ImageFacts.decodeResult(bytes);
+				if (EffectResult.isFailure(parsed)) {
+					return yield* new ImageGenerateError({ reason: "unparseable", cause: parsed.failure });
+				}
+				const facts = parsed.success;
+				yield* Effect.annotateCurrentSpan(Attr.format, facts.format);
+				if (!accepted(facts, accept)) {
+					return yield* new ImageGenerateError({
+						reason: "rejected-format",
+						format: facts.format,
+						accept: [...(accept ?? [])],
+					});
+				}
+				yield* backend.set({ key: key.digest, value: bytes, contentType: facts.mimeType, tags: [key.namespace] });
+				return { bytes, facts, hit: false };
+			}).pipe(
+				SpanSeal.seal,
+				Effect.withSpan("effected.images.ImageCache.getOrGenerate", {
+					attributes: { [Attr.namespace]: key.namespace },
+				}),
+			);
+		return { getOrGenerate };
+	}),
+);

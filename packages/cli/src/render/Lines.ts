@@ -2,7 +2,7 @@
 
 import type { CoreStatusName, GlyphSet, LinkTarget } from "@effected/cli-kit";
 import { Fmt, GithubAnnotation, Status } from "@effected/cli-kit";
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import { formatBytes, formatDelta, formatMs } from "./format.js";
 import { layoutIssues } from "./issues.js";
 import type { Cell, Group, Issue, Level, Row, RowState, RunView, SizeTotal, Tone, Verdict } from "./RunView.js";

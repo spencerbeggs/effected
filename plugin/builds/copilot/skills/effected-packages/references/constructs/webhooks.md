@@ -5,23 +5,37 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `AttestationContextError` | Class | An attestation context that cannot be encoded unambiguously: a part is empty, or contains the `.` separator. | invalid attestation context part, empty or contains a separator |
-| `FreshnessOptions` | Interface | The tolerance option shared by the timestamped presets. | |
-| `GitHub` | Class | GitHub's `x-hub-signature-256` scheme. | verify a github webhook delivery, x-hub-signature-256 sha256 hmac |
-| `HmacHeader` | Class | A generic HMAC of the body in a caller-named header, for senders with no timestamp in the signed bytes. | verify a generic hmac signature header, hex or base64, linear webhooks |
-| `HmacHeaderOptions` | Interface | Where a generic HMAC signature lives and how it is written. | |
-| `Sanity` | Class | Sanity's `sanity-webhook-signature` scheme. | verify a sanity webhook signature, millisecond timestamp, base64url hmac |
-| `SanityVerified` | Interface | What a verified Sanity delivery carries besides its body. | |
-| `SharedSecret` | Class | A shared secret sent verbatim in a caller-named header, such as Cloudflare's `cf-webhook-auth`, plus the attestation pair that lets an archived delivery be re-verified without archiving the secret. | verify a shared-secret header, constant-time, attest an archived delivery, verify on replay |
-| `SharedSecretAttestOptions` | Interface | What an attestation is bound to. | bind an archived webhook attestation to its route context |
-| `SharedSecretAttestedOptions` | Interface | Where an archived delivery's attestation lives, what it is bound to, and optionally where the live secret is. | accept the live secret or an archived attestation, replay a delivery |
-| `SharedSecretOptions` | Interface | Where a shared secret is delivered. | |
-| `StandardWebhooks` | Class | Standard Webhooks, the scheme Svix signs with (Clerk and Resend send through Svix). | verify svix or standard webhooks signature, whsec secret, rotated v1 keys |
-| `StandardWebhooksVerified` | Interface | What a verified Standard Webhooks delivery carries besides its body. | |
-| `Stripe` | Class | Stripe's `stripe-signature` scheme. | verify a stripe-signature header, timestamped v1 hmac, replay tolerance |
-| `StripeVerified` | Interface | What a verified Stripe delivery carries besides its body. | |
-| `WebhookPreset` | Variable + TypeAlias | The preset that produced a `WebhookVerificationError`. | which webhook verification preset produced a result or failure |
-| `WebhookRequest` | Interface | One inbound delivery, as every preset's `verify` takes it. | |
-| `WebhookVerificationError` | Class | The one error a webhook verifier fails with. | handle webhook verification failure, missing or bad signature, stale timestamp |
-| `WebhookVerificationReason` | Variable + TypeAlias | Why a webhook delivery failed verification. | route a webhook rejection to 401 or 400 by reason |
-| `Webhooks` | Class | Helpers shared across presets. | check webhook timestamp freshness against receive time, default replay tolerance |
+| `GitHub` | Namespace | GitHub's `x-hub-signature-256` scheme. | github webhook verification preset |
+| `GitHub.verify` | Function | Verify a delivery. | verify a github webhook delivery, x-hub-signature-256 sha256 hmac |
+| `HmacHeader` | Namespace | A generic HMAC of the body in a caller-named header, for senders with no timestamp in the signed bytes. | generic hmac-of-body webhook preset |
+| `HmacHeader.Options` | Interface | Where a generic HMAC signature lives and how it is written. | |
+| `HmacHeader.verify` | Function | Verify a delivery. | verify a generic hmac signature header, hex or base64, linear webhooks |
+| `Sanity` | Namespace | Sanity's `sanity-webhook-signature` scheme. | sanity webhook verification preset |
+| `Sanity.Verified` | Interface | What a verified Sanity delivery carries besides its body. | |
+| `Sanity.verify` | Function | Verify a delivery. | verify a sanity webhook signature, millisecond timestamp, base64url hmac |
+| `SharedSecret` | Namespace | A shared secret sent verbatim in a caller-named header, such as Cloudflare's `cf-webhook-auth`, plus the attestation pair that lets an archived delivery be re-verified without archiving the secret. | shared-secret webhook preset with archive attestation |
+| `SharedSecret.ATTESTATION_TAG` | Variable | The versioned domain tag every attestation's signed bytes start with: `effected-attestation.v1`. | versioned domain tag of a webhook attestation prefix |
+| `SharedSecret.AttestOptions` | Interface | What an attestation is bound to. | bind an archived webhook attestation to its route context |
+| `SharedSecret.AttestationContextError` | Class | An attestation context that cannot be encoded unambiguously: a part is empty, or contains the `.` separator. | invalid attestation context part, empty or contains a separator |
+| `SharedSecret.Options` | Interface | Where a shared secret is delivered. | |
+| `SharedSecret.VerifyAttestedOptions` | Interface | Where an archived delivery's attestation lives, what it is bound to, and optionally where the live secret is. | accept the live secret or an archived attestation, replay a delivery |
+| `SharedSecret.attest` | Function | Mint the attestation of a delivery on its route, to archive in place of the secret. | attest an archived shared-secret delivery, mint a proof to store instead of the secret |
+| `SharedSecret.verify` | Function | Verify a delivery. | verify a shared-secret header, constant-time |
+| `SharedSecret.verifyAttested` | Function | Verify a delivery by its live secret or, failing that, by the attestation `SharedSecret.attest` minted. | verify on replay, accept the live secret or an archived attestation |
+| `StandardWebhooks` | Namespace | Standard Webhooks, the scheme Svix signs with (Clerk and Resend send through Svix). | svix, clerk and resend webhook preset |
+| `StandardWebhooks.Verified` | Interface | What a verified Standard Webhooks delivery carries besides its body. | |
+| `StandardWebhooks.verify` | Function | Verify a delivery. | verify svix or standard webhooks signature, whsec secret, rotated v1 keys |
+| `Stripe` | Namespace | Stripe's `stripe-signature` scheme. | stripe webhook verification preset |
+| `Stripe.Verified` | Interface | What a verified Stripe delivery carries besides its body. | |
+| `Stripe.verify` | Function | Verify a delivery. | verify a stripe-signature header, timestamped v1 hmac, replay tolerance |
+| `WebhookRequest` | Namespace | One inbound webhook delivery as plain data, and the freshness option the timestamped presets share. | |
+| `WebhookRequest.FreshnessOptions` | Interface | The tolerance option shared by the timestamped presets. | |
+| `WebhookRequest.WebhookRequest` | Interface | One inbound delivery, as every preset's `verify` takes it. | |
+| `WebhookVerificationError` | Namespace | The one error a webhook verifier fails with, its closed `reason` and `preset` sets, and `make`. | the webhook verification failure and its reason and preset sets |
+| `WebhookVerificationError.Preset` | Variable + TypeAlias | The preset that produced a `WebhookVerificationError`. | which webhook verification preset produced a result or failure |
+| `WebhookVerificationError.Reason` | Variable + TypeAlias | Why a webhook delivery failed verification. | route a webhook rejection to 401 or 400 by reason |
+| `WebhookVerificationError.WebhookVerificationError` | Class | The one error a webhook verifier fails with. | handle webhook verification failure, missing or bad signature, stale timestamp |
+| `WebhookVerificationError.make` | Function | Build a `WebhookVerificationError` from the scheme, the reason and an optional detail. | build a webhook verification failure from scheme, reason and detail |
+| `Webhooks` | Namespace | Helpers shared across presets. | webhook freshness helpers shared across presets |
+| `Webhooks.checkFreshness` | Function | Fail with `stale_timestamp` unless `timestamp` sits within `tolerance` of `receivedAt`, either way. | check webhook timestamp freshness against receive time |
+| `Webhooks.defaultTolerance` | Variable | The tolerance the timestamped presets use when none is given: five minutes either way. | default webhook replay tolerance, five minutes |

@@ -3,8 +3,7 @@ import { MetricSnapshot } from "@effected/testing";
 import { Deferred, Effect, Fiber, Layer } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { S3ClientShape } from "../src/S3Client.js";
-import { S3Client } from "../src/S3Client.js";
+import * as S3Client from "../src/S3Client.js";
 import { CryptoLive, fakeS3, r2Options, xmlError } from "./utils/fake-s3.js";
 
 /**
@@ -21,9 +20,9 @@ const requests = (method: string, statusClass: string, count: number) => ({
 	state: { count, incremental: true },
 });
 
-const run = <A, E>(layer: Layer.Layer<S3Client>, body: (s3: S3ClientShape) => Effect.Effect<A, E>) =>
+const run = <A, E>(layer: Layer.Layer<S3Client.S3Client>, body: (s3: S3Client.Shape) => Effect.Effect<A, E>) =>
 	Effect.gen(function* () {
-		return yield* body(yield* S3Client);
+		return yield* body(yield* S3Client.S3Client);
 	}).pipe(Effect.provide(layer));
 
 const over = (client: HttpClient.HttpClient) =>

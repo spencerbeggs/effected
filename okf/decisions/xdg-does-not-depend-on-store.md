@@ -12,10 +12,10 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2026-12-30T22:27:14Z
 x-okfit-integrity:
   generated:
-    body: fb3fbb9a4d849dd8
+    body: 339659deb992f9ea
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -38,7 +38,7 @@ a database path automatically.
 
 `@effected/xdg` carries **no dependency on `@effected/store`**, and none
 is ever added. Store is integrated tier
-through its one `@effect/sql-sqlite-node` runtime dependency (see
+through the `@effect/sql-sqlite-node` driver its `./node` entry reaches (see
 [store is v4 SQLite](store-v4-sqlite.md)); depending on it would
 propagate that tier onto xdg under [the dependency
 policy](../conventions/dependency-policy.md)'s R2, and drag the SQLite
@@ -47,7 +47,7 @@ that edge out is the entire reason xdg stays boundary tier. Every xdg
 layer instead takes a plain `filename` string or an abstract `SqlClient`
 — it has no idea a database exists.
 
-The glue that wires an `AppDirs`-resolved path into a `Store` or `Cache`
+The glue that wires an `AppDirs`-resolved path into a `Store` or `SqlCache`
 layer belongs one level up, in [app](../modules/app.md), which is the
 only package with peers on both xdg and store simultaneously.
 

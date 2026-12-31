@@ -33,6 +33,7 @@
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",
+		"@effect/sql-sqlite-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/config-file": "workspace:*",
 		"@effected/glob": "workspace:*",
@@ -49,6 +50,7 @@
 		"typescript": "catalog:effected"
 	},
 	"peerDependencies": {
+		"@effect/sql-sqlite-node": "catalog:effected:peers",
 		"@effected/config-file": "workspace:^",
 		"@effected/glob": "workspace:^",
 		"@effected/jsonc": "workspace:^",

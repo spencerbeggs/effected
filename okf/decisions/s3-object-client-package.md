@@ -26,10 +26,10 @@ sources:
     title: "Core effect/encoding/Xml, @stability experimental: event decoding with maxDepth and maxTokenSize, elements() trees, no DOCTYPE entity expansion"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-11-22T05:32:31Z
+  at: 2026-12-31T00:44:06Z
 x-okfit-integrity:
   generated:
-    body: 10c4b8a96defcb5e
+    body: cb15b531e606a5f6
   verified:
     by: human:spencer
     at: 2026-11-24T06:19:30Z
@@ -52,9 +52,9 @@ A service that stores raw objects in R2 or S3 needs conditional `PUT` (`If-None-
 The client is a new package, [`@effected/s3`](../modules/s3.md), at boundary tier: `effect` the only peer, `@effected/crypto` its only dependency, core `HttpClient`, `Digest` and `Mac` required in `R`, and no `node:` import, so it runs on Workers.[^owner] Its listing reader is strict:
 
 - The body is decoded by core `effect/encoding/Xml` (`decode`, then `elements` collecting the root as one tree), behind one internal seam, with a nesting depth of 32, a token limit of 1 MiB and an element limit of 8 MiB. The decoder checks well-formedness, rejects a DOCTYPE entity, and decodes the five predefined entities and every character reference.[^core-xml] No hand-written XML reader exists in the package.
-- A root of `<Error>` on a 200 is the store's failure, `S3RequestFailed` with its `Code`; any other root that is not `ListBucketResult`, and anything the decoder refuses, is `S3MalformedResponse`, naming what was expected and what was seen. A wrong root is never an empty listing.
+- A root of `<Error>` on a 200 is the store's failure, `S3RequestFailedError` with its `Code`; any other root that is not `ListBucketResult`, and anything the decoder refuses, is `S3MalformedResponseError`, naming what was expected and what was seen. A wrong root is never an empty listing.
 - Inside the root, every element the page's meaning depends on is required and checked: `IsTruncated`, each entry's `Key`, `Size` and `LastModified`, the `NextContinuationToken` of a truncated page, and `KeyCount` when present. A missing or malformed one fails the page rather than shortening it. `KeyCount` is accepted when it counts the entries plus the common prefixes (AWS, MinIO) or the entries alone: the second convention has not been observed on a live store, but R2, Ceph and Spaces were not checked, and failing every delimiter listing on a counting convention would trade one silent failure for a loud false one. A page that lost entries matches neither count and still fails.
-- The same rule holds outside the listing. A `get` answered `404` is `S3NotFound` only when the body is an `<Error>` document with `Code` `NoSuchKey`: an HTML page from a proxy, an unbound custom domain or a wrong base path answers `404` for every key, and reading that as a missing object is the listing bug moved to `get`. Timestamps are checked for shape and calendar before they are parsed, because `Date` reads `"1"` as 2001 and rolls `30 Feb` over to March.
+- The same rule holds outside the listing. A `get` answered `404` is `S3NotFoundError` only when the body is an `<Error>` document with `Code` `NoSuchKey`: an HTML page from a proxy, an unbound custom domain or a wrong base path answers `404` for every key, and reading that as a missing object is the listing bug moved to `get`. Timestamps are checked for shape and calendar before they are parsed, because `Date` reads `"1"` as 2001 and rolls `30 Feb` over to March.
 
 ## Alternatives rejected
 
@@ -66,7 +66,7 @@ The client is a new package, [`@effected/s3`](../modules/s3.md), at boundary tie
 ## Consequences
 
 - Core's `Xml` module is `@stability experimental`. It sits behind `src/internal/xml.ts`, and the package re-verifies that seam whenever the installed `effect` moves.
-- A key holding a character XML 1.0 cannot carry, such as a control character, makes the listing that contains it fail with `S3MalformedResponse`, because the client does not request `encoding-type=url`. That is loud rather than silent, and a later option can add URL-encoded listings.
+- A key holding a character XML 1.0 cannot carry, such as a control character, makes the listing that contains it fail with `S3MalformedResponseError`, because the client does not request `encoding-type=url`. That is loud rather than silent, and a later option can add URL-encoded listings.
 - `listAll` is a stream of object summaries only and takes no `delimiter`, so it cannot drop common prefixes without saying so.
 - `S3BlobStore.layer` stays as it is. Moving it onto `@effected/s3` would change its error type and is its own decision.
 

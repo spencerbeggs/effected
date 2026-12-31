@@ -1,6 +1,6 @@
 /**
- * The Node backend for `@effected/jsonl`: {@link NodeJournalWatcher}, which
- * provides the root's `JournalWatcher` over `node:fs`, and {@link JournalFile},
+ * The Node backend for `@effected/jsonl`: `NodeJournalWatcher`, which
+ * provides the root's `JournalWatcher` over `node:fs`, and `JournalFile`,
  * synchronous cursor-resumed reads of a journal file for a consumer with no
  * Effect runtime.
  *
@@ -10,6 +10,15 @@
  * @packageDocumentation
  */
 
-export type { JournalFileError, JournalRead, JournalReset } from "./JournalFile.js";
-export { JournalCursor, JournalFile } from "./JournalFile.js";
-export { NodeJournalWatcher } from "./NodeJournalWatcher.js";
+/**
+ * Synchronous, runtime-free reads of a journal file, resumed from a saved cursor.
+ *
+ * @public
+ */
+export * as JournalFile from "./node/JournalFile.js";
+/**
+ * The `JournalWatcher` layer over `node:fs`.
+ *
+ * @public
+ */
+export * as NodeJournalWatcher from "./node/NodeJournalWatcher.js";

@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export class DriftApply extends Schema.TaggedClass<DriftApply>()("Apply", {}) {}
+export class Apply extends Schema.TaggedClass<Apply>()("Apply", {}) {}
 
 /**
  * Leave the resource alone: the live value matches the baseline, and the
@@ -21,7 +21,7 @@ export class DriftApply extends Schema.TaggedClass<DriftApply>()("Apply", {}) {}
  *
  * @public
  */
-export class DriftUnchanged extends Schema.TaggedClass<DriftUnchanged>()("Unchanged", {}) {}
+export class Unchanged extends Schema.TaggedClass<Unchanged>()("Unchanged", {}) {}
 
 /**
  * Somebody else changed the resource: its live fingerprint no longer matches
@@ -34,7 +34,7 @@ export class DriftUnchanged extends Schema.TaggedClass<DriftUnchanged>()("Unchan
  *
  * @public
  */
-export class DriftDetected extends Schema.TaggedClass<DriftDetected>()("Drift", {
+export class Detected extends Schema.TaggedClass<Detected>()("Drift", {
 	/** The fingerprint last applied: the baseline. */
 	applied: Schema.String,
 	/** The live fingerprint that departed from it. */
@@ -53,7 +53,7 @@ export class DriftDetected extends Schema.TaggedClass<DriftDetected>()("Drift", 
  *
  * @public
  */
-export const DriftDecision = Schema.Union([DriftApply, DriftUnchanged, DriftDetected]);
+export const DriftDecision = Schema.Union([Apply, Unchanged, Detected]);
 
 /**
  * The decoded type of {@link (DriftDecision:variable)}.

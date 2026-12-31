@@ -14,11 +14,13 @@ import {
 	Scope,
 	Stream,
 } from "effect";
-import type { JournalConfig } from "../src/index.js";
-import { Journal, JournalResync, JsonlEvent, Line } from "../src/index.js";
 import type { Item } from "../src/internal/engine.js";
 import { makeEngine } from "../src/internal/engine.js";
 import { PAGE_SIZE } from "../src/internal/tail.js";
+import * as Journal from "../src/Journal.js";
+import * as JsonlError from "../src/JsonlError.js";
+import * as JsonlEvent from "../src/JsonlEvent.js";
+import * as Line from "../src/Line.js";
 import type { MemFs } from "./helpers/memfs.js";
 import { makeMemFs } from "./helpers/memfs.js";
 
@@ -30,7 +32,7 @@ const events = [Noted] as const;
 class WatchJournal extends Journal.Service<WatchJournal>()("test/WatchJournal", { events, config: { path: PATH } }) {}
 
 /** A journal over a config only known at run time — `make`, bound once. */
-const layerFor = (config: JournalConfig) => Layer.effect(WatchJournal, WatchJournal.make(config));
+const layerFor = (config: Journal.Config) => Layer.effect(WatchJournal, WatchJournal.make(config));
 
 const line = (round: number) =>
 	`${JSON.stringify({ at: "2026-01-01T00:00:00.000Z", event: "noted", data: { round } })}\n`;
@@ -283,8 +285,8 @@ describe("watcher — resync", () => {
 			const exit = yield* Fiber.await(running);
 			assert.isTrue(Exit.isFailure(exit), "the stream fails rather than silently reconciling");
 			const failure = yield* Effect.flip(Fiber.join(running));
-			assert.instanceOf(failure, JournalResync);
-			assert.strictEqual((failure as JournalResync).reason, "truncated");
+			assert.instanceOf(failure, JsonlError.JournalResyncError);
+			assert.strictEqual((failure as JsonlError.JournalResyncError).reason, "truncated");
 			yield* Scope.close(scope, Exit.void);
 		}),
 	);
@@ -302,8 +304,12 @@ describe("watcher — resync", () => {
 			yield* Effect.yieldNow;
 
 			const failure = yield* Effect.flip(Fiber.join(running));
-			assert.instanceOf(failure, JournalResync);
-			assert.strictEqual((failure as JournalResync).reason, "replaced", "the breach names identity, not truncation");
+			assert.instanceOf(failure, JsonlError.JournalResyncError);
+			assert.strictEqual(
+				(failure as JsonlError.JournalResyncError).reason,
+				"replaced",
+				"the breach names identity, not truncation",
+			);
 			yield* Scope.close(scope, Exit.void);
 		}),
 	);
@@ -640,7 +646,7 @@ describe("watcher — resync RE-SEEDS from the file as it now is", () => {
 		},
 	] as const) {
 		it.effect(
-			`${breach.reason}: \`latest\` is the NEW file's tail at once, and subscribers end with JournalResync`,
+			`${breach.reason}: \`latest\` is the NEW file's tail at once, and subscribers end with JournalResyncError`,
 			() =>
 				Effect.gen(function* () {
 					const { memfs, scope, journal } = yield* openJournal(line(1) + line(2));
@@ -654,8 +660,8 @@ describe("watcher — resync RE-SEEDS from the file as it now is", () => {
 					const exit = yield* Fiber.join(subscriber);
 					assert.isTrue(Exit.isFailure(exit), "the subscriber ended with the breach");
 					const failed = Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
-					assert.instanceOf(failed, JournalResync, "typed as JournalResync");
-					assert.strictEqual((failed as JournalResync).reason, breach.reason);
+					assert.instanceOf(failed, JsonlError.JournalResyncError, "typed as JournalResyncError");
+					assert.strictEqual((failed as JsonlError.JournalResyncError).reason, breach.reason);
 
 					// Re-seeded from the new file's tail — with NO further append. A reset
 					// to empty, or a stale pre-breach value, both fail here.
@@ -709,7 +715,10 @@ describe("watcher — resync RE-SEEDS from the file as it now is", () => {
 			assert.isFalse(Array.isArray(takes[0]), "the resync Exit comes first");
 			const resync =
 				Exit.isExit(takes[0]) && Exit.isFailure(takes[0]) ? Cause.findErrorOption(takes[0].cause) : Option.none();
-			assert.isTrue(Option.isSome(resync) && resync.value instanceof JournalResync, "and it is a JournalResync");
+			assert.isTrue(
+				Option.isSome(resync) && resync.value instanceof JsonlError.JournalResyncError,
+				"and it is a JournalResyncError",
+			);
 			const rounds = takes.flatMap((take) =>
 				Array.isArray(take)
 					? (take as ReadonlyArray<Item>).map(
@@ -1083,7 +1092,9 @@ describe("review fixes — torn tails and the ingest stat race", () => {
 			assert.isDefined(exit, "the subscriber ended instead of waiting on a journal it no longer describes");
 			const failure = exit !== undefined && Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none();
 			assert.isTrue(
-				Option.isSome(failure) && failure.value instanceof JournalResync && failure.value.reason === "truncated",
+				Option.isSome(failure) &&
+					failure.value instanceof JsonlError.JournalResyncError &&
+					failure.value.reason === "truncated",
 				`ended with a truncation resync: ${String(exit)}`,
 			);
 			yield* Scope.close(scope, Exit.void);
@@ -1159,7 +1170,7 @@ describe("review fixes — torn tails and the ingest stat race", () => {
 			yield* journal.append("noted", { round: 3 });
 
 			const exit = yield* Fiber.await(running);
-			assert.isTrue(Exit.isSuccess(exit), `no JournalResync reached the subscriber: ${String(exit)}`);
+			assert.isTrue(Exit.isSuccess(exit), `no JournalResyncError reached the subscriber: ${String(exit)}`);
 			if (Exit.isSuccess(exit)) {
 				assert.deepStrictEqual(
 					exit.value.map((envelope) => envelope.data),

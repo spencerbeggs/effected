@@ -2,18 +2,11 @@ import { assert, describe, it } from "@effect/vitest";
 import { assertSame } from "@effected/testing";
 import type { DateTime, Result, Schema as SchemaNs } from "effect";
 import { Schema } from "effect";
-import type {
-	DecodeError,
-	Envelope as EnvelopeType,
-	EnvelopeUnion,
-	EnvelopeWithTag,
-	InvalidData,
-	JsonlEvent as JsonlEventType,
-	LinePosition,
-	MalformedLine,
-	UnknownEvent,
-} from "../src/index.js";
-import { Envelope, Journal, JsonlEvent } from "../src/index.js";
+import * as Envelope from "../src/Envelope.js";
+import * as Journal from "../src/Journal.js";
+import type * as JsonlError from "../src/JsonlError.js";
+import * as JsonlEvent from "../src/JsonlEvent.js";
+import type * as LineSlice from "../src/LineSlice.js";
 
 /**
  * The assertions in this file are COMPILE-TIME. `types:check` is what runs
@@ -52,27 +45,27 @@ const boundIsLoadBearing = (): void => {
 // ── the derived union ───────────────────────────────────────────────────────
 
 assertSame<
-	EnvelopeUnion<Registry>,
-	| EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
-	| EnvelopeType<"unlinked", void>
-	| EnvelopeType<"relinked", { readonly reason: string }>
+	Envelope.Union<Registry>,
+	| Envelope.Envelope<"mail-received", { readonly round: number; readonly from: string }>
+	| Envelope.Envelope<"unlinked", void>
+	| Envelope.Envelope<"relinked", { readonly reason: string }>
 >();
 
-assertSame<JsonlEventType.Tag<Registry>, "mail-received" | "unlinked" | "relinked">();
-assertSame<JsonlEventType.Data<Registry, "mail-received">, { readonly round: number; readonly from: string }>();
-assertSame<JsonlEventType.Data<Registry, "unlinked">, void>();
+assertSame<JsonlEvent.Tag<Registry>, "mail-received" | "unlinked" | "relinked">();
+assertSame<JsonlEvent.Data<Registry, "mail-received">, { readonly round: number; readonly from: string }>();
+assertSame<JsonlEvent.Data<Registry, "unlinked">, void>();
 
 // terminal / reopen survive onto the definitions as literals
-assertSame<JsonlEventType.WithTag<Registry, "unlinked">["terminal"], true>();
-assertSame<JsonlEventType.WithTag<Registry, "unlinked">["reopen"], false>();
-assertSame<JsonlEventType.WithTag<Registry, "relinked">["reopen"], true>();
-assertSame<JsonlEventType.WithTag<Registry, "mail-received">["terminal"], false>();
+assertSame<JsonlEvent.WithTag<Registry, "unlinked">["terminal"], true>();
+assertSame<JsonlEvent.WithTag<Registry, "unlinked">["reopen"], false>();
+assertSame<JsonlEvent.WithTag<Registry, "relinked">["reopen"], true>();
+assertSame<JsonlEvent.WithTag<Registry, "mail-received">["terminal"], false>();
 
 // ── an envelope keeps its line's position, never the line ───────────────────
 
-assertSame<EnvelopeUnion<Registry>["position"], LinePosition>();
+assertSame<Envelope.Union<Registry>["position"], LineSlice.LinePosition>();
 
-declare const anEnvelope: EnvelopeUnion<Registry>;
+declare const anEnvelope: Envelope.Union<Registry>;
 
 /** Never called; it exists so the `@ts-expect-error`s below are type-checked. */
 const envelopeCarriesNoLine = (): void => {
@@ -86,12 +79,15 @@ const envelopeCarriesNoLine = (): void => {
 
 type DecodeFailure =
 	ReturnType<typeof Envelope.decodeResult<Registry>> extends Result.Result<infer _A, infer E> ? E : never;
-assertSame<DecodeFailure, DecodeError>();
-assertSame<DecodeError, MalformedLine | InvalidData | UnknownEvent>();
+assertSame<DecodeFailure, JsonlError.DecodeError>();
+assertSame<
+	JsonlError.DecodeError,
+	JsonlError.MalformedLineError | JsonlError.InvalidDataError | JsonlError.UnknownEventError
+>();
 
 assertSame<
-	EnvelopeWithTag<Registry, "mail-received">,
-	EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
+	Envelope.WithTag<Registry, "mail-received">,
+	Envelope.Envelope<"mail-received", { readonly round: number; readonly from: string }>
 >();
 
 // ── encodeResult is typed per tag ───────────────────────────────────────────
@@ -127,7 +123,7 @@ describe("Envelope type-level contract", () => {
 // filter correctly while typing its stream as the full union, and every runtime
 // test would still pass. These assertions are the only thing that catches that.
 
-declare const readJournal: import("../src/index.js").JournalShape<Registry>;
+declare const readJournal: Journal.Shape<Registry>;
 
 /**
  * Never called — it exists so the assertions inside are type-checked without
@@ -138,24 +134,24 @@ const readSurfacesAreNarrowed = (): void => {
 	const narrowedQuery = readJournal.query({ events: ["mail-received"] });
 	assertSame<
 		import("effect").Stream.Success<typeof narrowedQuery>,
-		EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
+		Envelope.Envelope<"mail-received", { readonly round: number; readonly from: string }>
 	>();
 
 	const narrowedChanges = readJournal.changes({ events: ["unlinked"] });
-	assertSame<import("effect").Stream.Success<typeof narrowedChanges>, EnvelopeType<"unlinked", void>>();
+	assertSame<import("effect").Stream.Success<typeof narrowedChanges>, Envelope.Envelope<"unlinked", void>>();
 
 	const twoTags = readJournal.changes({ events: ["mail-received", "relinked"] });
 	assertSame<
 		import("effect").Stream.Success<typeof twoTags>,
-		| EnvelopeType<"mail-received", { readonly round: number; readonly from: string }>
-		| EnvelopeType<"relinked", { readonly reason: string }>
+		| Envelope.Envelope<"mail-received", { readonly round: number; readonly from: string }>
+		| Envelope.Envelope<"relinked", { readonly reason: string }>
 	>();
 
 	// Omitting the slice — or omitting `events` — yields the FULL union.
 	const unsliced = readJournal.query();
-	assertSame<import("effect").Stream.Success<typeof unsliced>, EnvelopeUnion<Registry>>();
+	assertSame<import("effect").Stream.Success<typeof unsliced>, Envelope.Union<Registry>>();
 	const scopedOnly = readJournal.changes({ scopes: ["mailbox-a"] });
-	assertSame<import("effect").Stream.Success<typeof scopedOnly>, EnvelopeUnion<Registry>>();
+	assertSame<import("effect").Stream.Success<typeof scopedOnly>, Envelope.Union<Registry>>();
 
 	// A projection over a slice sees only that slice's variants.
 	const projected = readJournal.projection(0, (total, envelope) => total + envelope.data.round, {

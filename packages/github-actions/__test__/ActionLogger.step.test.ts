@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { WorkflowCommand } from "@effected/github-commands";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import { Context, Effect, Fiber, Latch, Layer } from "effect";
 import { TestConsole } from "effect/testing";
 import { ActionEnvironment, ActionLogger } from "../src/index.js";
@@ -19,7 +19,7 @@ const live = <A, E>(program: Effect.Effect<A, E, ActionLogger>) =>
 	program.pipe(Effect.provide(ActionLogger.layer.pipe(Layer.provide(ActionEnvironment.layerTest({})))));
 
 /** The kit-wide group depth, read the way `@effected/cli-kit`'s `Render.context` reads it. */
-const GroupDepth = Context.Reference<number>(WorkflowCommand.groupDepthKey, { defaultValue: () => 0 });
+const GroupDepth = Context.Reference<number>(WorkflowCommand.GROUP_DEPTH_KEY, { defaultValue: () => 0 });
 
 describe("ActionLogger step", () => {
 	it.effect("a green step with detail folds under its result", () =>

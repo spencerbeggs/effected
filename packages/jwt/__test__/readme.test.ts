@@ -4,8 +4,11 @@ import { assert, layer } from "@effect/vitest";
 import { Effect, Layer, Redacted, Schema } from "effect";
 import { SecureRandom, Signature } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
-import type { Jwk } from "../src/index.js";
-import { JwksResolver, JwksStore, Jwt, JwtKey } from "../src/index.js";
+import type * as Jwk from "../src/Jwk.js";
+import * as JwksResolver from "../src/JwksResolver.js";
+import * as JwksStore from "../src/JwksStore.js";
+import * as Jwt from "../src/Jwt.js";
+import * as JwtKey from "../src/JwtKey.js";
 import { TestIssuer } from "../src/testing.js";
 
 // README: What to provide
@@ -28,19 +31,22 @@ const verifyFromIssuer = (token: string) =>
 		audience: "my-service",
 	});
 // Typechecked only: the live layer needs a real HttpClient.
-export const verifyProgram: Effect.Effect<{ readonly sub: string }, unknown, JwksResolver | Signature.Signature> =
-	verifyFromIssuer("eyJ...");
-export const resolverLayer: Layer.Layer<JwksResolver, never, import("effect/http").HttpClient.HttpClient> =
+export const verifyProgram: Effect.Effect<
+	{ readonly sub: string },
+	unknown,
+	JwksResolver.JwksResolver | Signature.Signature
+> = verifyFromIssuer("eyJ...");
+export const resolverLayer: Layer.Layer<JwksResolver.JwksResolver, never, import("effect/http").HttpClient.HttpClient> =
 	JwksResolver.layer.pipe(Layer.provide(JwksStore.layerMemory));
 
 // README: What to provide (the whole edge layer)
-export const JwtLive: Layer.Layer<JwksResolver | Signature.Signature> = Layer.merge(
+export const JwtLive: Layer.Layer<JwksResolver.JwksResolver | Signature.Signature> = Layer.merge(
 	JwksResolver.layer.pipe(Layer.provide(Layer.merge(FetchHttpClient.layer, JwksStore.layerMemory))),
 	CryptoLive,
 );
 
 // README: Verify with a key you hold
-export const verifyWith = (jwk: Jwk, token: string) =>
+export const verifyWith = (jwk: Jwk.Jwk, token: string) =>
 	Effect.gen(function* () {
 		const key = yield* JwtKey.fromJwk(jwk);
 		return yield* Jwt.verify(token, { key, claims: Schema.Struct({ sub: Schema.String }) });
@@ -79,7 +85,7 @@ layer(CryptoLive, { buildPerTest: true })("README examples", (it) => {
 				claims: Claims,
 				issuer: "https://issuer.test",
 				audience: "my-app",
-			}).pipe(Effect.provide(issuer.resolverLayer));
+			}).pipe(Effect.provide(issuer.layerResolver));
 			assert.strictEqual(claims.sub, "user-1");
 		}),
 	);

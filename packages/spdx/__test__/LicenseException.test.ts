@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Exit, Result } from "effect";
-import { InvalidSpdxExpressionError, License } from "../src/License.js";
-import { LicenseException } from "../src/LicenseException.js";
+import * as License from "../src/License.js";
+import * as LicenseException from "../src/LicenseException.js";
 
 describe("LicenseException", () => {
 	it.effect("makes a known exception id", () =>
@@ -17,7 +17,7 @@ describe("LicenseException", () => {
 			assert.isTrue(Exit.isFailure(exit));
 			// the failure is the shared typed error, never a defect
 			const error = yield* Effect.flip(LicenseException.parse("Not-An-Exception"));
-			assert.instanceOf(error, InvalidSpdxExpressionError);
+			assert.instanceOf(error, License.InvalidSpdxExpressionError);
 			assert.strictEqual(error._tag, "InvalidSpdxExpressionError");
 			assert.strictEqual(error.input, "Not-An-Exception");
 		}),
@@ -37,11 +37,11 @@ describe("LicenseException", () => {
 		assert.isTrue(Result.isSuccess(LicenseException.parseResult("Classpath-exception-2.0")));
 		assert.isTrue(Result.isFailure(LicenseException.parseResult("Not-An-Exception")));
 	});
-	it("of constructs from typed parts", () => {
-		const e = LicenseException.of("Classpath-exception-2.0");
+	it("make constructs from typed parts", () => {
+		const e = LicenseException.make("Classpath-exception-2.0");
 		assert.strictEqual(e.id, "Classpath-exception-2.0");
 		assert.isFalse(e.deprecated);
-		const dep = LicenseException.of("Nokia-Qt-exception-1.1", true);
+		const dep = LicenseException.make("Nokia-Qt-exception-1.1", { deprecated: true });
 		assert.strictEqual(dep.id, "Nokia-Qt-exception-1.1");
 		assert.isTrue(dep.deprecated);
 	});

@@ -26,7 +26,7 @@
 
 import { X509Certificate, verify } from "node:crypto";
 import { assert, describe, it } from "@effect/vitest";
-import { IdentityToken } from "@effected/oidc";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import { Depth } from "@effected/testing";
 import { bundleFromJSON, bundleToJSON } from "@sigstore/bundle";
 import type { Witness } from "@sigstore/sign";

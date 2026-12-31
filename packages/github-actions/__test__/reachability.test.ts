@@ -191,7 +191,8 @@ describe("bundle reachability", () => {
 		// consumer's bundle — and so a stripper that blinded the walker shows up as
 		// an empty set rather than as a pass.
 		assert.deepStrictEqual([...reachableBareImports("ActionOutputs.ts")].sort(), [
-			"@effected/github-commands",
+			"@effected/github-commands/CommandNeutralizer",
+			"@effected/github-commands/WorkflowCommand",
 			"effect",
 		]);
 		assert.deepStrictEqual([...reachableBareImports("BlobEnvelope.ts")].sort(), ["effect"]);
@@ -221,7 +222,8 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("BlobStore.s3.ts")].sort(), [
 			"@effected/crypto/HttpRedaction",
 			"@effected/crypto/SigV4",
-			"@effected/github-commands",
+			"@effected/github-commands/CommandNeutralizer",
+			"@effected/github-commands/WorkflowCommand",
 			"@effected/http/HttpMetrics",
 			"@effected/http/HttpTracing",
 			"effect",
@@ -229,14 +231,15 @@ describe("bundle reachability", () => {
 			"effect/http",
 		]);
 		// The workflow-command protocol is not in this package any more: it lives in the pure
-		// `@effected/github-commands` (which imports only `@effected/source`, not even `effect`), and this package takes it as a peer. The
-		// modules that write commands reach it as one bare import. `@effected/source` is the line splitter behind
+		// `@effected/github-commands` (which imports only `@effected/source`, not even `effect`). The modules
+		// that write commands reach its modules by subpath. `@effected/source` is the line splitter behind
 		// `ActionLogger.command`: pure, with no dependency of its own. `@effected/telemetry` is the subprocess recording
 		// rule: pure, on `effect` alone.
 		assert.deepStrictEqual(
 			[...reachableBareImports("ActionLogger.ts")].filter((name) => name.startsWith("@effected/")).sort(),
 			[
-				"@effected/github-commands",
+				"@effected/github-commands/CommandNeutralizer",
+				"@effected/github-commands/WorkflowCommand",
 				"@effected/source/LineSplitter",
 				"@effected/telemetry/CauseMessage",
 				"@effected/telemetry/SpawnMetrics",
@@ -260,7 +263,8 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("Action.ts")].sort(), [
 			"@effect/platform-node/NodeCrypto",
 			"@effect/platform-node/NodeServices",
-			"@effected/github-commands",
+			"@effected/github-commands/CommandNeutralizer",
+			"@effected/github-commands/WorkflowCommand",
 			"@effected/source/LineSplitter",
 			"@effected/telemetry/CauseMessage",
 			"@effected/telemetry/SpawnMetrics",
@@ -290,16 +294,16 @@ describe("bundle reachability", () => {
 		// the document modules reach the templates region engine, the span seal
 		// (`@effected/telemetry`, on `effect` alone) and no more.
 		assert.deepStrictEqual([...reachableBareImports("CheckState.ts")].sort(), ["effect"]);
-		assert.deepStrictEqual([...reachableBareImports("ManagedDocument.ts")].sort(), [
-			"@effected/telemetry/SpanSeal",
-			"@effected/templates",
-			"effect",
-		]);
-		assert.deepStrictEqual([...reachableBareImports("CheckDocument.ts")].sort(), [
-			"@effected/telemetry/SpanSeal",
-			"@effected/templates",
-			"effect",
-		]);
+		for (const entry of ["ManagedDocument.ts", "CheckDocument.ts"]) {
+			assert.deepStrictEqual([...reachableBareImports(entry)].sort(), [
+				"@effected/telemetry/SpanSeal",
+				"@effected/templates/CommentStyle",
+				"@effected/templates/Section",
+				"@effected/templates/SectionDialect",
+				"@effected/templates/SectionDocument",
+				"effect",
+			]);
+		}
 		assert.deepStrictEqual([...reachableBareImports("GitHubMarkdown.ts")].sort(), ["@effected/markdown", "effect"]);
 	});
 
@@ -354,7 +358,7 @@ describe("bundle reachability", () => {
 			// `Sha256Hex` decodes the digest ToolInstaller verifies an install against.
 			"@effected/crypto/Sha256Hex",
 			// `@effected/github-commands` for `show`'s quoting, through `internal/showLine.ts`: pure, side-effect free.
-			"@effected/github-commands",
+			"@effected/github-commands/CommandNeutralizer",
 			// `@effected/http` for ToolInstaller's outbound HTTP family and propagation-off client: effect-only.
 			"@effected/http/HttpMetrics",
 			"@effected/http/HttpTracing",
@@ -377,7 +381,10 @@ describe("bundle reachability", () => {
 		// heavy modules share a Twirp client and a results-backend reader, and
 		// hoisting the blob transport into either one would put it on the graph
 		// of everything that speaks the protocol.
-		assert.deepStrictEqual([...reachableBareImports("internal/actionsResults.ts")].sort(), ["@effected/jwt", "effect"]);
+		assert.deepStrictEqual([...reachableBareImports("internal/actionsResults.ts")].sort(), [
+			"@effected/jwt/Jws",
+			"effect",
+		]);
 		assert.deepStrictEqual(
 			[...reachableBareImports("internal/twirp.ts")].sort(),
 			// `@effected/crypto` for `HttpRedaction`, which scrubs a kept cause, and `@effected/http` for the retry
@@ -438,9 +445,9 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("internal/unstubbed.ts")].sort(), ["effect"]);
 	});
 
-	it("the OIDC modules reach @effected/oidc and @effected/github's claims, not a JWT codec of their own", () => {
+	it("the OIDC modules reach @effected/jwt and @effected/github's claims, not a JWT codec of their own", () => {
 		// The token issuer reads claims through `Oidc.decodeUnverified` and
-		// `ActionsOidcClaims`' wire codec; the identity adapter closes oidc's
+		// `ActionsOidcClaims`' wire codec; the identity adapter closes jwt's
 		// `IdentityToken`. The first assertion is the control: it proves the
 		// walker sees these modules' package edges at all. `@effected/github-commands`
 		// arrives through `Secret` -> `ActionOutputs`, because the issuer masks
@@ -448,10 +455,11 @@ describe("bundle reachability", () => {
 		assert.deepStrictEqual([...reachableBareImports("OidcTokenIssuer.ts")].sort(), [
 			"@effected/crypto/HttpRedaction",
 			"@effected/github",
-			"@effected/github-commands",
+			"@effected/github-commands/CommandNeutralizer",
+			"@effected/github-commands/WorkflowCommand",
 			"@effected/http/HttpMetrics",
 			"@effected/http/HttpTracing",
-			"@effected/oidc",
+			"@effected/jwt/Oidc",
 			"@effected/telemetry/SpanSeal",
 			"@effected/telemetry/SpanVeil",
 			"effect",
@@ -460,15 +468,22 @@ describe("bundle reachability", () => {
 			"effect/http/HttpClientResponse",
 		]);
 		for (const entry of ["ActionsIdentityToken.ts", "ActionsProvenance.ts"]) {
-			assert.isTrue(reachableBareImports(entry).has("@effected/oidc"), `${entry} does not reach @effected/oidc`);
+			assert.isTrue(
+				reachableBareImports(entry).has("@effected/jwt/Oidc"),
+				`${entry} does not reach @effected/jwt/Oidc`,
+			);
 		}
-		// The identity contract comes from oidc now, never from sbom. The
+		assert.isTrue(
+			reachableBareImports("ActionsIdentityToken.ts").has("@effected/jwt/IdentityToken"),
+			"ActionsIdentityToken does not reach the identity contract",
+		);
+		// The identity contract comes from jwt, never from sbom. The
 		// provenance adapter still reaches sbom (its `SlsaProvenance`), which is
 		// the control that the walker sees the sbom edge at all.
 		assert.isTrue(reachableBareImports("ActionsProvenance.ts").has("@effected/sbom"));
 		assert.isFalse(
 			reachableBareImports("ActionsIdentityToken.ts").has("@effected/sbom"),
-			"ActionsIdentityToken reaches @effected/sbom: the identity contract is oidc's",
+			"ActionsIdentityToken reaches @effected/sbom: the identity contract is jwt's",
 		);
 	});
 

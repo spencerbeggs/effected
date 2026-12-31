@@ -1,4 +1,8 @@
-// The `Journal` service: one append-only, schema-validated JSONL file.
+/**
+ * The journal service: one append-only, schema-validated JSONL file.
+ *
+ * @packageDocumentation
+ */
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -8,19 +12,21 @@ import type * as Option from "effect/Option";
 import type * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
-import type { EnvelopeUnion, EnvelopeWithTag } from "./Envelope.js";
-import type { AppendError, AppendOptions, ChangesError, JournalConfig, QueryError } from "./internal/engine.js";
+import type * as Envelope from "./Envelope.js";
+import type { AppendError, AppendOptions, ChangesError, Config, QueryError } from "./internal/engine.js";
 import { makeEngine } from "./internal/engine.js";
-import type { JournalWatcher } from "./JournalWatcher.js";
-import type { JsonlEvent } from "./JsonlEvent.js";
-import type { Slice } from "./Slice.js";
+import type * as JournalWatcher from "./JournalWatcher.js";
+import type * as JsonlEvent from "./JsonlEvent.js";
+import type * as Slice from "./Slice.js";
+
+export type { AppendError, AppendOptions, ChangesError, Config, QueryError } from "./internal/engine.js";
 
 /**
- * The shape of a `Journal`, typed by its registry.
+ * The shape of a journal, typed by its registry.
  *
  * @public
  */
-export interface JournalShape<R extends JsonlEvent.Registry> {
+export interface Shape<R extends JsonlEvent.Registry> {
 	/**
 	 * Validate, encode and append one envelope.
 	 *
@@ -32,7 +38,7 @@ export interface JournalShape<R extends JsonlEvent.Registry> {
 		event: T,
 		data: JsonlEvent.Data<R, T>,
 		options?: AppendOptions | undefined,
-	) => Effect.Effect<EnvelopeWithTag<R, T>, AppendError>;
+	) => Effect.Effect<Envelope.WithTag<R, T>, AppendError>;
 
 	/**
 	 * Inherit-and-patch: shallow-merge `patch` over the current state's `data`,
@@ -46,7 +52,7 @@ export interface JournalShape<R extends JsonlEvent.Registry> {
 		event: T,
 		patch: Partial<JsonlEvent.Data<R, T>>,
 		options?: AppendOptions | undefined,
-	) => Effect.Effect<EnvelopeWithTag<R, T>, AppendError>;
+	) => Effect.Effect<Envelope.WithTag<R, T>, AppendError>;
 
 	/**
 	 * The journal's current state: its last valid **envelope**.
@@ -54,14 +60,14 @@ export interface JournalShape<R extends JsonlEvent.Registry> {
 	 * "Last valid" means the last valid envelope, never merely the last valid
 	 * JSON. Kept current by local appends and by the watcher.
 	 */
-	readonly latest: Effect.Effect<Option.Option<EnvelopeUnion<R>>>;
+	readonly latest: Effect.Effect<Option.Option<Envelope.Union<R>>>;
 
-	/** {@link JournalShape.latest} as a stream: the current value, then every change. */
-	readonly latestChanges: Stream.Stream<Option.Option<EnvelopeUnion<R>>>;
+	/** {@link Shape.latest} as a stream: the current value, then every change. */
+	readonly latestChanges: Stream.Stream<Option.Option<Envelope.Union<R>>>;
 
 	/**
 	 * Whether the journal is quiescent — its tail is an event marked `terminal`.
-	 * Derived from {@link JournalShape.latest}, so the two cannot disagree.
+	 * Derived from {@link Shape.latest}, so the two cannot disagree.
 	 */
 	readonly quiescent: Effect.Effect<boolean>;
 
@@ -82,8 +88,8 @@ export interface JournalShape<R extends JsonlEvent.Registry> {
 	 * rather than rejected.
 	 */
 	readonly query: <T extends JsonlEvent.Tag<R> = JsonlEvent.Tag<R>>(
-		slice?: Slice<R, T> | undefined,
-	) => Stream.Stream<EnvelopeWithTag<R, T>, QueryError>;
+		slice?: Slice.Slice<R, T> | undefined,
+	) => Stream.Stream<Envelope.WithTag<R, T>, QueryError>;
 
 	/**
 	 * Live read: matching envelopes as they are appended, by this process or any
@@ -92,7 +98,7 @@ export interface JournalShape<R extends JsonlEvent.Registry> {
 	 * With a `cursor`, replay and live tail are **one seam**: no gap and no
 	 * duplicate at the join. The stream **ends** — it never hangs — when the
 	 * journal becomes quiescent or its scope closes, and fails with
-	 * `JournalResync` if the file is truncated or replaced beneath it.
+	 * `JournalResyncError` if the file is truncated or replaced beneath it.
 	 *
 	 * @remarks
 	 * Every append that completed is delivered before the stream ends, provided
@@ -100,18 +106,18 @@ export interface JournalShape<R extends JsonlEvent.Registry> {
 	 * that does not.
 	 */
 	readonly changes: <T extends JsonlEvent.Tag<R> = JsonlEvent.Tag<R>>(
-		slice?: Slice<R, T> | undefined,
-	) => Stream.Stream<EnvelopeWithTag<R, T>, ChangesError>;
+		slice?: Slice.Slice<R, T> | undefined,
+	) => Stream.Stream<Envelope.WithTag<R, T>, ChangesError>;
 
 	/**
-	 * A running fold over {@link JournalShape.changes}, emitted as it advances.
+	 * A running fold over {@link Shape.changes}, emitted as it advances.
 	 * The fold only sees its own slice, so a per-scope state machine is
 	 * exhaustively checkable against that scope's events alone.
 	 */
 	readonly projection: <S, T extends JsonlEvent.Tag<R> = JsonlEvent.Tag<R>>(
 		initial: S,
-		fold: (state: S, envelope: EnvelopeWithTag<R, T>) => S,
-		slice?: Slice<R, T> | undefined,
+		fold: (state: S, envelope: Envelope.WithTag<R, T>) => S,
+		slice?: Slice.Slice<R, T> | undefined,
 	) => Stream.Stream<S, ChangesError>;
 
 	/** Create the journal file if it does not exist. Creation is always explicit. */
@@ -122,12 +128,12 @@ export interface JournalShape<R extends JsonlEvent.Registry> {
 }
 
 /**
- * A per-registry `Journal` service class.
+ * A per-registry journal service class.
  *
  * @public
  */
-export interface JournalClass<Self, Id extends string, R extends JsonlEvent.Registry, E, RC>
-	extends Context.ServiceClass<Self, Id, JournalShape<R>> {
+export interface Class<Self, Id extends string, R extends JsonlEvent.Registry, E, RC>
+	extends Context.ServiceClass<Self, Id, Shape<R>> {
 	/** The registry this journal was defined over. */
 	readonly events: R;
 	/**
@@ -140,82 +146,79 @@ export interface JournalClass<Self, Id extends string, R extends JsonlEvent.Regi
 	 * A journal file that does not exist yet is legal and constructs cleanly; one
 	 * that exists and cannot be read fails with `PlatformError`.
 	 */
-	readonly layer: Layer.Layer<Self, PlatformError.PlatformError | E, FileSystem.FileSystem | JournalWatcher | RC>;
+	readonly layer: Layer.Layer<
+		Self,
+		PlatformError.PlatformError | E,
+		FileSystem.FileSystem | JournalWatcher.JournalWatcher | RC
+	>;
 	/**
 	 * Build a journal over an explicit config, for a path only known at run
 	 * time. Wrap it in `Layer.effect(Class, Class.make(config))` and bind that
 	 * layer once: every build is an independent journal.
 	 */
 	readonly make: (
-		config: JournalConfig,
+		config: Config,
 	) => Effect.Effect<
-		JournalShape<R>,
+		Shape<R>,
 		PlatformError.PlatformError,
-		FileSystem.FileSystem | JournalWatcher | Scope.Scope
+		FileSystem.FileSystem | JournalWatcher.JournalWatcher | Scope.Scope
 	>;
 }
 
 /**
- * Defines journal services.
+ * Define a journal service class over a registry.
+ *
+ * Each registry gets its own uniquely-keyed class, so several journals
+ * coexist in one layer graph, each typed by its own registry. `config` is a
+ * plain record or an `Effect` producing one — so a path can come from
+ * `Config` or another service, resolved when the layer builds.
+ *
+ * @example
+ * ```ts
+ * import { Journal, JsonlEvent } from "@effected/jsonl";
+ * import { NodeJournalWatcher } from "@effected/jsonl/node";
+ * import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+ * import { Effect, Schema } from "effect";
+ *
+ * const events = [JsonlEvent.make("mail", { data: Schema.Struct({ round: Schema.Number }) })] as const;
+ *
+ * class Mail extends Journal.Service<Mail>()("app/Mail", {
+ *   events,
+ *   config: { path: ".app/mail.jsonl" },
+ * }) {}
+ *
+ * const program = Effect.gen(function* () {
+ *   const mail = yield* Mail;
+ *   yield* mail.append("mail", { round: 1 });
+ * }).pipe(
+ *   Effect.provide(Mail.layer),
+ *   Effect.provide([NodeFileSystem.layer, NodeJournalWatcher.layer]),
+ * );
+ * ```
  *
  * @public
  */
-export class Journal {
-	private constructor() {}
-
-	/**
-	 * Define a `Journal` service class over a registry.
-	 *
-	 * Each registry gets its own uniquely-keyed class, so several journals
-	 * coexist in one layer graph, each typed by its own registry. `config` is a
-	 * plain record or an `Effect` producing one — so a path can come from
-	 * `Config` or another service, resolved when the layer builds.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Journal, JsonlEvent } from "@effected/jsonl";
-	 * import { NodeJournalWatcher } from "@effected/jsonl/node";
-	 * import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-	 * import { Effect, Schema } from "effect";
-	 *
-	 * const events = [JsonlEvent.make("mail", { data: Schema.Struct({ round: Schema.Number }) })] as const;
-	 *
-	 * class Mail extends Journal.Service<Mail>()("app/Mail", {
-	 *   events,
-	 *   config: { path: ".app/mail.jsonl" },
-	 * }) {}
-	 *
-	 * const program = Effect.gen(function* () {
-	 *   const mail = yield* Mail;
-	 *   yield* mail.append("mail", { round: 1 });
-	 * }).pipe(
-	 *   Effect.provide(Mail.layer),
-	 *   Effect.provide([NodeFileSystem.layer, NodeJournalWatcher.layer]),
-	 * );
-	 * ```
-	 */
-	static Service<Self>() {
-		return <const Id extends string, const R extends JsonlEvent.Registry, E = never, RC = never>(
-			id: Id,
-			options: {
-				readonly events: R;
-				readonly config: JournalConfig | Effect.Effect<JournalConfig, E, RC>;
-			},
-		): JournalClass<Self, Id, R, E, RC> => {
-			const config = Effect.isEffect(options.config) ? options.config : Effect.succeed(options.config);
-			// The class is built for a caller's `Self`, which is the point of this factory, so its own name is not the Self type.
-			// @effect-diagnostics-next-line classSelfMismatch:off
-			class JournalService extends Context.Service<Self, JournalShape<R>>()(id) {
-				static readonly events = options.events;
-				static readonly make = (config: JournalConfig) =>
-					// The one cast: the engine is registry-erased and typed here, once.
-					Effect.map(makeEngine(id, options.events, config), (engine) => engine.journal as unknown as JournalShape<R>);
-				static readonly layer = Layer.effect(
-					JournalService,
-					Effect.flatMap(config, (resolved) => JournalService.make(resolved)),
-				);
-			}
-			return JournalService as unknown as JournalClass<Self, Id, R, E, RC>;
-		};
-	}
+export function Service<Self>() {
+	return <const Id extends string, const R extends JsonlEvent.Registry, E = never, RC = never>(
+		id: Id,
+		options: {
+			readonly events: R;
+			readonly config: Config | Effect.Effect<Config, E, RC>;
+		},
+	): Class<Self, Id, R, E, RC> => {
+		const config = Effect.isEffect(options.config) ? options.config : Effect.succeed(options.config);
+		// The class is built for a caller's `Self`, which is the point of this factory, so its own name is not the Self type.
+		// @effect-diagnostics-next-line classSelfMismatch:off
+		class JournalService extends Context.Service<Self, Shape<R>>()(id) {
+			static readonly events = options.events;
+			static readonly make = (config: Config) =>
+				// The one cast: the engine is registry-erased and typed here, once.
+				Effect.map(makeEngine(id, options.events, config), (engine) => engine.journal as unknown as Shape<R>);
+			static readonly layer = Layer.effect(
+				JournalService,
+				Effect.flatMap(config, (resolved) => JournalService.make(resolved)),
+			);
+		}
+		return JournalService as unknown as Class<Self, Id, R, E, RC>;
+	};
 }

@@ -2,7 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import spdxParse from "spdx-expression-parse";
 import { ACTIVE_LICENSE_IDS } from "../src/internal/licenseIds.js";
-import { isValidExpression } from "../src/SpdxExpression.js";
+import * as SpdxExpression from "../src/SpdxExpression.js";
 
 const oracleAccepts = (s: string): boolean => {
 	try {
@@ -44,12 +44,12 @@ const CORPUS = [
 describe("differential oracle: @effected/spdx vs spdx-expression-parse", () => {
 	it("agrees on every active license id", () => {
 		for (const id of ACTIVE_LICENSE_IDS) {
-			assert.strictEqual(isValidExpression(id), oracleAccepts(id), `id ${id}`);
+			assert.strictEqual(SpdxExpression.isValid(id), oracleAccepts(id), `id ${id}`);
 		}
 	});
 	it("agrees across the expression corpus", () => {
 		for (const s of CORPUS) {
-			assert.strictEqual(isValidExpression(s), oracleAccepts(s), `expr ${JSON.stringify(s)}`);
+			assert.strictEqual(SpdxExpression.isValid(s), oracleAccepts(s), `expr ${JSON.stringify(s)}`);
 		}
 	});
 });

@@ -38,7 +38,7 @@ export const XML_LIMITS = {
  * character reference (refusing one past `U+10FFFF`), refuses any entity a
  * DOCTYPE declares and never reads an external resource. An empty body, text that
  * is not XML, two roots, or a document past {@link XML_LIMITS} fails with core's
- * `XmlError`, which the client turns into `S3MalformedResponse`.
+ * `XmlError`, which the client turns into `S3MalformedResponseError`.
  *
  * @internal
  */

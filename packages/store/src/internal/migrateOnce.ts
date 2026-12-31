@@ -6,9 +6,9 @@ import * as Option from "effect/Option";
 /** NUL, built at run time: a bundler may print a `\0` escape as a raw byte, which makes git read a bundle as binary. */
 const NUL = String.fromCodePoint(0);
 
-// The process-wide registry behind `Store.migrateOnce`. Facade-free like
+// The process-wide registry behind `NodeStore.migrateOnce`. Facade-free like
 // `migrator.ts`: the facade hands in the work to run, so this module never
-// imports `Store.ts`.
+// imports `Store.ts` or `node/NodeStore.ts`.
 
 /**
  * How a shared run ended.
@@ -25,7 +25,7 @@ const NUL = String.fromCodePoint(0);
  *   `globalThis[Symbol.for("@effected/store/migrateOnce")]`;
  * - the key: `<realpath of the file's directory>/<basename>`, a NUL, then the
  *   JSON fingerprint `{"migrations":[[id,name],…],"adopt":…,"mirror":…}`
- *   (see {@link registryKey} and `Store.migrateOnce`);
+ *   (see {@link registryKey} and `NodeStore.migrateOnce`);
  * - the value: a `Promise` that never rejects, resolving to a plain object
  *   whose `_tag` is one of the four below. No Effect value (`Exit`, `Cause`,
  *   `Deferred`, `Fiber`) is ever stored: those are Effect-instance internals,

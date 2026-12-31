@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2026-12-31T00:02:52Z
 x-okfit-integrity:
   generated:
-    body: 0cb9edc5be837a01
+    body: d43116b4c78e1d13
 ---
 
 # github-actions
@@ -455,7 +455,7 @@ end the first), and `ActionLogger.recording()` is the test double that
 records the log's structure. The rendering contract is
 [the step log interface](../interfaces/actions-step-log.md). The
 open-group count is the fiber-local keyed by
-[`github-commands`](github-commands.md)' `WorkflowCommand.groupDepthKey`, not
+[`github-commands`](github-commands.md)' `WorkflowCommand.GROUP_DEPTH_KEY`, not
 a key of this package's own, so [`cli-kit`](cli-kit.md)'s `Render.context` built
 inside a group sees it and `Doc.print`'s collapsible stays plain there.
 
@@ -577,14 +577,14 @@ The doubles worth knowing before writing a test:
   what makes the provenance path reachable under test. The claims are
   [`github`](github.md)'s `ActionsOidcClaims`, the one Actions claims
   class (see [one Actions OIDC claims class](../decisions/actions-oidc-claims.md)),
-  and the token is read back through [`oidc`](oidc.md)'s
+  and the token is read back through [`jwt`](jwt.md)'s
   `Oidc.decodeUnverified`, which replaced this package's private JWT
   segment codec.
 - `TestOidcRunner.make(options?)` replaces the runner under the **live**
   `OidcTokenIssuer.layer` rather than the issuer: an `HttpClient` answering
   the token route with the runner's bearer check and audience default, the
   two token-request variables, and an `@effected/jwt/testing` `TestIssuer`
-  made under `ActionsOidc.issuer`, whose `resolverLayer` verifies the token
+  made under `ActionsOidc.issuer`, whose `layerResolver` verifies the token
   with `ActionsOidc.verify`. Its `handle(request)` is the same route as a
   web-standard handler, matched on path, for a real server when the action
   under test runs as a separate process, and `envFor(origin)` the

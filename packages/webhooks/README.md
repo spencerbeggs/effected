@@ -39,6 +39,17 @@ pnpm add @effected/webhooks effect
 
 On Node, requires Node.js >=24.11.0; it also runs on any other WebCrypto runtime, Cloudflare Workers included. `effect` v4 is the only peer, and `@effected/crypto` and `@effected/telemetry` come with it. All `@effected/*` packages are ESM-only.
 
+## Import
+
+Each preset is a module, imported from the root or from its own subpath:
+
+```ts
+import { GitHub, Stripe, WebhookVerificationError } from "@effected/webhooks";
+import * as SharedSecret from "@effected/webhooks/SharedSecret";
+```
+
+The modules are `GitHub`, `HmacHeader`, `Sanity`, `SharedSecret`, `StandardWebhooks`, `Stripe`, `WebhookRequest` (the delivery type every verifier takes), `WebhookVerificationError` and `Webhooks`. A bundler such as esbuild keeps every member of a namespace reached through the root, so import the module subpath to drop the members you do not use.
+
 ## What to provide
 
 | Operation | Requires |
@@ -64,7 +75,7 @@ const MacLive = Mac.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypt
 Every verifier takes a `WebhookRequest`: a `header` lookup that the presets call with lower-case names, the raw `body` bytes, the `receivedAt` time as a `DateTime.Utc`, and the endpoint's `secret` as a `Redacted` string, in the form the vendor shows it. Adapting one from a fetch `Request`, as a Worker or any fetch-based server receives it:
 
 ```ts
-import type { WebhookRequest } from "@effected/webhooks";
+import type { WebhookRequest } from "@effected/webhooks/WebhookRequest";
 import { DateTime, Effect, Option } from "effect";
 import type { Redacted } from "effect";
 
@@ -90,11 +101,11 @@ The adapter does not need to trim or filter. The presets treat an empty value as
 ### GitHub
 
 ```ts
-import type { WebhookRequest } from "@effected/webhooks";
+import type { WebhookRequest } from "@effected/webhooks/WebhookRequest";
 import { GitHub } from "@effected/webhooks";
 
 const verifyGitHub = (delivery: WebhookRequest) => GitHub.verify(delivery);
-// Effect<void, WebhookVerificationError, Mac>
+// Effect<void, WebhookVerificationError.WebhookVerificationError, Mac>
 ```
 
 Checks `x-hub-signature-256`: `sha256=` and the lower-case hex HMAC-SHA256 of the body under the secret's UTF-8 bytes. The SHA-1 `x-hub-signature` is ignored. GitHub signs no timestamp, so a replay looks exactly like a redelivery; deduplicate on `x-github-delivery`.
@@ -102,45 +113,45 @@ Checks `x-hub-signature-256`: `sha256=` and the lower-case hex HMAC-SHA256 of th
 ### Stripe
 
 ```ts
-import type { WebhookRequest } from "@effected/webhooks";
+import type { WebhookRequest } from "@effected/webhooks/WebhookRequest";
 import { Stripe } from "@effected/webhooks";
 
 const verifyStripe = (delivery: WebhookRequest) => Stripe.verify(delivery, { tolerance: "10 minutes" });
-// Effect<StripeVerified, WebhookVerificationError, Mac>
+// Effect<Stripe.Verified, WebhookVerificationError.WebhookVerificationError, Mac>
 ```
 
-Checks `stripe-signature`, a list of `key=value` pairs. The last valid `t` (Unix seconds) wins, any `v1` may match, which covers a secret roll when Stripe signs with both secrets, and `v0` is ignored. The key is the `whsec_` secret string itself, undecoded. `StripeVerified` carries the signed `timestamp`. `tolerance` is any `Duration.Input` and defaults to `Webhooks.DEFAULT_TOLERANCE`, five minutes either way.
+Checks `stripe-signature`, a list of `key=value` pairs. The last valid `t` (Unix seconds) wins, any `v1` may match, which covers a secret roll when Stripe signs with both secrets, and `v0` is ignored. The key is the `whsec_` secret string itself, undecoded. `Stripe.Verified` carries the signed `timestamp`. `tolerance` is any `Duration.Input` and defaults to `Webhooks.defaultTolerance`, five minutes either way.
 
 ### Standard Webhooks (Svix, Clerk, Resend)
 
 ```ts
-import type { WebhookRequest } from "@effected/webhooks";
+import type { WebhookRequest } from "@effected/webhooks/WebhookRequest";
 import { StandardWebhooks } from "@effected/webhooks";
 
 const verifySvix = (delivery: WebhookRequest) => StandardWebhooks.verify(delivery);
-// Effect<StandardWebhooksVerified, WebhookVerificationError, Mac>
+// Effect<StandardWebhooks.Verified, WebhookVerificationError.WebhookVerificationError, Mac>
 ```
 
-Reads `svix-id`, `svix-timestamp` and `svix-signature`, each falling back to its unbranded `webhook-` name. The signature header is a space-separated list of `v1,<base64>`, any of which may match. The secret is `whsec_` (the prefix is optional) followed by strict, padded base64, and its decoded bytes are the key. `StandardWebhooksVerified` carries the message `id`, which the sender repeats on every retry, so deduplicate on it, and the signed `timestamp`.
+Reads `svix-id`, `svix-timestamp` and `svix-signature`, each falling back to its unbranded `webhook-` name. The signature header is a space-separated list of `v1,<base64>`, any of which may match. The secret is `whsec_` (the prefix is optional) followed by strict, padded base64, and its decoded bytes are the key. `StandardWebhooks.Verified` carries the message `id`, which the sender repeats on every retry, so deduplicate on it, and the signed `timestamp`.
 
 ### Sanity
 
 ```ts
-import type { WebhookRequest } from "@effected/webhooks";
+import type { WebhookRequest } from "@effected/webhooks/WebhookRequest";
 import { Sanity } from "@effected/webhooks";
 
 const verifySanity = (delivery: WebhookRequest) => Sanity.verify(delivery);
-// Effect<SanityVerified, WebhookVerificationError, Mac>
+// Effect<Sanity.Verified, WebhookVerificationError.WebhookVerificationError, Mac>
 ```
 
-Checks `sanity-webhook-signature`, `t=<unix milliseconds>,v1=<signature>` with exactly one `v1`: the unpadded base64url HMAC-SHA256 of `${t}.` and the body, under the secret's UTF-8 bytes. Note that `t` is in milliseconds, unlike Stripe's. `SanityVerified` carries the signed `timestamp`.
+Checks `sanity-webhook-signature`, `t=<unix milliseconds>,v1=<signature>` with exactly one `v1`: the unpadded base64url HMAC-SHA256 of `${t}.` and the body, under the secret's UTF-8 bytes. Note that `t` is in milliseconds, unlike Stripe's. `Sanity.Verified` carries the signed `timestamp`.
 
 ### Linear
 
 There is no Linear preset, because Linear needs none: it signs the body with a bare hex HMAC in `linear-signature`, which `HmacHeader` checks, and puts its timestamp inside the JSON body as `webhookTimestamp`, in milliseconds. Verify the signature, decode the body, then check freshness with `Webhooks.checkFreshness`:
 
 ```ts
-import type { WebhookRequest } from "@effected/webhooks";
+import type { WebhookRequest } from "@effected/webhooks/WebhookRequest";
 import { HmacHeader, Webhooks } from "@effected/webhooks";
 import { Effect, Schema } from "effect";
 
@@ -152,10 +163,10 @@ const verifyLinear = (delivery: WebhookRequest) =>
     const payload = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(LinearPayload))(
       new TextDecoder().decode(delivery.body),
     );
-    yield* Webhooks.checkFreshness(payload.webhookTimestamp, delivery.receivedAt, Webhooks.DEFAULT_TOLERANCE);
+    yield* Webhooks.checkFreshness(payload.webhookTimestamp, delivery.receivedAt, Webhooks.defaultTolerance);
     return payload;
   });
-// Effect<{ readonly action: string; readonly webhookTimestamp: number }, WebhookVerificationError | SchemaError, Mac>
+// Effect<{ readonly action: string; readonly webhookTimestamp: number }, WebhookVerificationError.WebhookVerificationError | SchemaError, Mac>
 ```
 
 `checkFreshness` takes a `DateTime` or epoch milliseconds. A number no `DateTime` can represent (out of range, `NaN`, infinite) is `stale_timestamp`, never a throw, so a sender-supplied value can go straight in. An optional fourth argument names the preset on the error; it defaults to `HmacHeader`.
@@ -163,12 +174,12 @@ const verifyLinear = (delivery: WebhookRequest) =>
 ### A custom HMAC header
 
 ```ts
-import type { WebhookRequest } from "@effected/webhooks";
+import type { WebhookRequest } from "@effected/webhooks/WebhookRequest";
 import { HmacHeader } from "@effected/webhooks";
 
 const verifyCustom = (delivery: WebhookRequest) =>
   HmacHeader.verify(delivery, { header: "x-signature", encoding: "base64", algorithm: "SHA-512", prefix: "sha512=" });
-// Effect<void, WebhookVerificationError, Mac>
+// Effect<void, WebhookVerificationError.WebhookVerificationError, Mac>
 ```
 
 For any sender that HMACs the body alone under the secret's UTF-8 bytes. `header` is the lower-case header name, `encoding` is `hex` or padded `base64`, `algorithm` is `SHA-256` (the default) or `SHA-512`, and `prefix` is a literal the value starts with. The signature is decoded and compared as bytes, so hex in either case verifies; unpadded base64 does not decode and is `bad_signature`. The four vendor presets instead compare the encoded strings, because their senders write only one spelling.
@@ -176,11 +187,11 @@ For any sender that HMACs the body alone under the secret's UTF-8 bytes. `header
 ### A shared secret
 
 ```ts
-import type { WebhookRequest } from "@effected/webhooks";
+import type { WebhookRequest } from "@effected/webhooks/WebhookRequest";
 import { SharedSecret } from "@effected/webhooks";
 
 const verifyCloudflare = (delivery: WebhookRequest) => SharedSecret.verify(delivery, { header: "cf-webhook-auth" });
-// Effect<void, WebhookVerificationError, Mac>
+// Effect<void, WebhookVerificationError.WebhookVerificationError, Mac>
 ```
 
 For a sender that puts the secret itself in a header, such as Cloudflare's `cf-webhook-auth`, or a path secret your proxy moves into one. It compares with `ConstantTime.secretsEqual` from `@effected/crypto`, which MACs both sides under a fresh key first, so neither the secret's length nor a matching prefix leaks. That is why it needs `Mac` too. The value is compared exactly as the lookup returns it, never trimmed, because trimming would loosen a secret comparison. A fetch `Request`'s `Headers` already strips surrounding whitespace before your lookup sees it, so through the adapter above a padded secret matches.
@@ -190,7 +201,7 @@ For a sender that puts the secret itself in a header, such as Cloudflare's `cf-w
 A shared-secret vendor's "signature" is the route secret itself, so an archive of raw deliveries must never keep that header, and without it an archived delivery cannot be re-verified on replay. `SharedSecret.attest` mints a proof to archive in its place, and `SharedSecret.verifyAttested` accepts either the live secret or that proof:
 
 ```ts
-import type { WebhookRequest } from "@effected/webhooks";
+import type { WebhookRequest } from "@effected/webhooks/WebhookRequest";
 import { SharedSecret } from "@effected/webhooks";
 import { Effect } from "effect";
 
@@ -202,20 +213,20 @@ const receive = (delivery: WebhookRequest) =>
     yield* SharedSecret.verify(delivery, { header: route.header });
     return yield* SharedSecret.attest(delivery, { context: route.context });
   });
-// Effect<string, WebhookVerificationError | AttestationContextError, Mac>
+// Effect<string, WebhookVerificationError.WebhookVerificationError | SharedSecret.AttestationContextError, Mac>
 
 // On arrival or on replay: the live secret when the delivery carries it, else the archived attestation.
 const verifyRoute = (delivery: WebhookRequest) => SharedSecret.verifyAttested(delivery, route);
-// Effect<void, WebhookVerificationError | AttestationContextError, Mac>
+// Effect<void, WebhookVerificationError.WebhookVerificationError | SharedSecret.AttestationContextError, Mac>
 ```
 
-An attestation is the lower-case hex HMAC-SHA256, under the route secret's UTF-8 bytes, of a domain-separated prefix followed by the raw body. The prefix is `effected-attestation.v1.<count>.<part>.<part>.`: the versioned tag (`SharedSecret.ATTESTATION_TAG`), the number of context parts, then each part, every one followed by `.`. For `["cloudflare", "production"]` it is `effected-attestation.v1.2.cloudflare.production.`. The tag keeps an attestation from doubling as any vendor's HMAC of the body under a reused secret, the context binds it to its route, and the count keeps a part from moving across the boundary into the body. Each context part must be non-empty and must not contain `.`; otherwise both functions fail with `AttestationContextError` (with the offending `index` and a `reason` of `empty` or `contains_separator`), before any header is read.
+An attestation is the lower-case hex HMAC-SHA256, under the route secret's UTF-8 bytes, of a domain-separated prefix followed by the raw body. The prefix is `effected-attestation.v1.<count>.<part>.<part>.`: the versioned tag (`SharedSecret.ATTESTATION_TAG`), the number of context parts, then each part, every one followed by `.`. For `["cloudflare", "production"]` it is `effected-attestation.v1.2.cloudflare.production.`. The tag keeps an attestation from doubling as any vendor's HMAC of the body under a reused secret, the context binds it to its route, and the count keeps a part from moving across the boundary into the body. Each context part must be non-empty and must not contain `.`; otherwise both functions fail with `SharedSecret.AttestationContextError` (with the offending `index` and a `reason` of `empty` or `contains_separator`), before any header is read.
 
 `verifyAttested` runs two steps. When `header` is given and the delivery carries it with a non-empty value, the live secret is compared raw, exactly as `SharedSecret.verify` compares it, and that answer is final: a wrong secret is `bad_signature` even beside a valid attestation, and a whitespace-only value is a wrong secret. Otherwise it reads the `attestation` header and checks it with `Hmac.verify` from `@effected/crypto`, which decodes the hex and compares bytes in constant time, so either case verifies. Neither present is `missing_signature`. Omit `header` to accept only the attestation. Archive the attestation under a header name the vendor never sends, and strip that header from what arrives on the wire, so an attestation is only ever read back from your own archive. Forging one needs the secret, so accepting it admits nothing the live secret would not.
 
 ## Errors
 
-Every preset's `verify` fails with `WebhookVerificationError` alone. It carries `reason`, the routing key; `preset`, the scheme being verified (`StandardWebhooks`, `GitHub`, `Stripe`, `Sanity`, `HmacHeader` or `SharedSecret`); and an optional human-readable `detail`. Route on `reason`, never on `message` or `detail`, which never carry the secret, a signature or the body.
+Every preset's `verify` fails with `WebhookVerificationError.WebhookVerificationError` alone. It carries `reason`, the routing key; `preset`, the scheme being verified (`StandardWebhooks`, `GitHub`, `Stripe`, `Sanity`, `HmacHeader` or `SharedSecret`); and an optional human-readable `detail`. Route on `reason`, never on `message` or `detail`, which never carry the secret, a signature or the body.
 
 | `reason` | Meaning | Typical status |
 | --- | --- | --- |
@@ -227,11 +238,11 @@ Every preset's `verify` fails with `WebhookVerificationError` alone. It carries 
 ```ts
 import type { WebhookVerificationError } from "@effected/webhooks";
 
-const statusFor = (error: WebhookVerificationError): 400 | 401 =>
+const statusFor = (error: WebhookVerificationError.WebhookVerificationError): 400 | 401 =>
   error.reason === "missing_signature" || error.reason === "bad_signature" ? 401 : 400;
 ```
 
-Because the signature is checked first, a stale delivery with a bad signature reports `bad_signature`. `SharedSecret.attest` and `SharedSecret.verifyAttested` can also fail with `AttestationContextError` for a context part that is empty or contains `.`; it is typed because a context is usually built from routing, so a caller can answer it rather than crash. A wiring mistake is a defect, not a typed failure: a Standard Webhooks secret that is not `whsec_` base64, an empty secret for an HMAC preset (which core `Mac` refuses as `InvalidKey`), or a `CryptoError` from a misbehaving `Mac` layer. On the WebCrypto layer, a runtime with no `crypto.subtle` dies too. `WebhookVerificationReason` and `WebhookPreset` are exported as schemas.
+Because the signature is checked first, a stale delivery with a bad signature reports `bad_signature`. `SharedSecret.attest` and `SharedSecret.verifyAttested` can also fail with `SharedSecret.AttestationContextError` for a context part that is empty or contains `.`; it is typed because a context is usually built from routing, so a caller can answer it rather than crash. A wiring mistake is a defect, not a typed failure: a Standard Webhooks secret that is not `whsec_` base64, an empty secret for an HMAC preset (which core `Mac` refuses as `InvalidKey`), or a `CryptoError` from a misbehaving `Mac` layer. On the WebCrypto layer, a runtime with no `crypto.subtle` dies too. `WebhookVerificationError.Reason` and `WebhookVerificationError.Preset` are exported as schemas, and `WebhookVerificationError.make(preset, reason, detail?)` builds the error.
 
 ## Testing
 

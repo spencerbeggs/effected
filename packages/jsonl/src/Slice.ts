@@ -1,11 +1,15 @@
-// The one filter shape, shared by every read surface.
-//
+/**
+ * The one filter shape, shared by every read surface.
+ *
+ * @packageDocumentation
+ */
+
 // One vocabulary means one thing to learn: a consumer who can express a
 // subscription can express a query and a projection without translating. Every
 // field here lives on the envelope **frame**, so matching never touches `data`.
 
 import type * as DateTime from "effect/DateTime";
-import type { JsonlEvent } from "./JsonlEvent.js";
+import type * as JsonlEvent from "./JsonlEvent.js";
 
 /**
  * A filter over envelope fields, plus where to resume and what to do with a
@@ -56,44 +60,3 @@ export interface Slice<R extends JsonlEvent.Registry, T extends JsonlEvent.Tag<R
 	 */
 	readonly onInvalid?: "skip" | "fail" | undefined;
 }
-
-/**
- * The frame fields a slice reads. An envelope satisfies it, and so does a
- * decoded frame.
- *
- * @internal
- */
-export interface Framed {
-	readonly at: DateTime.Utc;
-	readonly event: string;
-	readonly scope?: string | undefined;
-}
-
-/**
- * A {@link Slice} with its registry erased — what the engine works with.
- *
- * @internal
- */
-export type AnySlice = Slice<JsonlEvent.Registry, string>;
-
-/**
- * Whether frame fields satisfy a slice.
- *
- * @internal
- */
-export const matchesFrame = (frame: Framed, slice: AnySlice | undefined): boolean => {
-	if (slice === undefined) {
-		return true;
-	}
-	if (slice.events !== undefined && !slice.events.includes(frame.event)) {
-		return false;
-	}
-	if (slice.scopes !== undefined && (frame.scope === undefined || !slice.scopes.includes(frame.scope))) {
-		return false;
-	}
-	const millis = frame.at.epochMilliseconds;
-	if (slice.from !== undefined && millis < slice.from.epochMilliseconds) {
-		return false;
-	}
-	return slice.to === undefined || millis < slice.to.epochMilliseconds;
-};

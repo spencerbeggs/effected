@@ -1,5 +1,5 @@
 import { assert, layer } from "@effect/vitest";
-import type { JwtError } from "@effected/jwt";
+import type * as JwtError from "@effected/jwt/JwtError";
 import { TestIssuer } from "@effected/jwt/testing";
 import { Duration, Effect, Schema } from "effect";
 import type { Signature } from "effect/crypto";
@@ -19,7 +19,7 @@ const withActions = <A, E>(
 		return yield* use(actions);
 	});
 
-const reasonOf = (error: JwtError): string => error.reason;
+const reasonOf = (error: JwtError.JwtError): string => error.reason;
 
 layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 	it.effect("verifies a runner token into typed, camelCase claims with numeric ids", () =>
@@ -27,7 +27,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 			Effect.gen(function* () {
 				const token = yield* actions.sign(ActionsOidc.testClaims({ aud: "silk" }));
 				const claims = yield* ActionsOidc.verify(token, { audience: "silk" }).pipe(
-					Effect.provide(actions.resolverLayer),
+					Effect.provide(actions.layerResolver),
 				);
 				assert.instanceOf(claims, ActionsOidcClaims);
 				assert.strictEqual(claims.iss, ActionsOidc.issuer);
@@ -52,7 +52,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 			Effect.gen(function* () {
 				const token = yield* actions.sign(ActionsOidc.testClaims({ aud: "someone-else" }));
 				const error = yield* Effect.flip(
-					ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.resolverLayer)),
+					ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.layerResolver)),
 				);
 				assert.strictEqual(reasonOf(error), "wrongAudience");
 			}),
@@ -65,7 +65,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 				// A token whose aud is the empty string: verifying against "" would accept it.
 				const token = yield* actions.sign(ActionsOidc.testClaims({ aud: "" }));
 				const error = yield* Effect.flip(
-					ActionsOidc.verify(token, { audience: "" }).pipe(Effect.provide(actions.resolverLayer)),
+					ActionsOidc.verify(token, { audience: "" }).pipe(Effect.provide(actions.layerResolver)),
 				);
 				assert.strictEqual(error._tag, "JwtError");
 				assert.strictEqual(reasonOf(error), "wrongAudience");
@@ -78,7 +78,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 			Effect.gen(function* () {
 				const token = yield* actions.sign(ActionsOidc.testClaims({ aud: "silk", iss: "https://evil.example" }));
 				const error = yield* Effect.flip(
-					ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.resolverLayer)),
+					ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.layerResolver)),
 				);
 				assert.strictEqual(reasonOf(error), "wrongIssuer");
 			}),
@@ -97,7 +97,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 						const token = yield* foreign.sign(ActionsOidc.testClaims({ aud: "silk" }));
 						return reasonOf(
 							yield* Effect.flip(
-								ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.resolverLayer)),
+								ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.layerResolver)),
 							),
 						);
 					}),
@@ -113,7 +113,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 				const { workflow_ref: _dropped, ...rest } = ActionsOidc.testClaims({ aud: "silk" });
 				const token = yield* actions.sign(rest);
 				const error = yield* Effect.flip(
-					ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.resolverLayer)),
+					ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.layerResolver)),
 				);
 				assert.strictEqual(reasonOf(error), "claims");
 			}),
@@ -126,7 +126,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 				for (const run_id of ["abc", "", "12.5", "1e3"]) {
 					const token = yield* actions.sign(ActionsOidc.testClaims({ aud: "silk", run_id }));
 					const error = yield* Effect.flip(
-						ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.resolverLayer)),
+						ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.layerResolver)),
 					);
 					assert.strictEqual(reasonOf(error), "claims", JSON.stringify(run_id));
 				}
@@ -140,7 +140,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 				const read = (wire: string) =>
 					Effect.gen(function* () {
 						const token = yield* actions.sign(ActionsOidc.testClaims({ aud: "silk", ref_protected: wire }));
-						return yield* ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.resolverLayer));
+						return yield* ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.layerResolver));
 					});
 				const protectedRun = yield* read("true");
 				const unprotectedRun = yield* read("false");
@@ -157,7 +157,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 				for (const ref_protected of ["True", "1", "", "yes", true]) {
 					const token = yield* actions.sign(ActionsOidc.testClaims({ aud: "silk", ref_protected }));
 					const error = yield* Effect.flip(
-						ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.resolverLayer)),
+						ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.layerResolver)),
 					);
 					assert.strictEqual(reasonOf(error), "claims", JSON.stringify(ref_protected));
 				}
@@ -171,7 +171,7 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 				const { ref_protected: _dropped, ...rest } = ActionsOidc.testClaims({ aud: "silk" });
 				const token = yield* actions.sign(rest);
 				const error = yield* Effect.flip(
-					ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.resolverLayer)),
+					ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.layerResolver)),
 				);
 				assert.strictEqual(reasonOf(error), "claims");
 			}),
@@ -192,19 +192,19 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 					}),
 				);
 				const claims = yield* ActionsOidc.verify(token, { audience: "silk" }).pipe(
-					Effect.provide(actions.resolverLayer),
+					Effect.provide(actions.layerResolver),
 				);
 				assert.strictEqual(claims.refType, "branch");
 				assert.strictEqual(claims.baseRef, "main");
 				assert.strictEqual(claims.headRef, "feat/x");
 				const tag = yield* actions.sign(ActionsOidc.testClaims({ aud: "silk", ref: "refs/tags/v1", ref_type: "tag" }));
 				const tagClaims = yield* ActionsOidc.verify(tag, { audience: "silk" }).pipe(
-					Effect.provide(actions.resolverLayer),
+					Effect.provide(actions.layerResolver),
 				);
 				assert.strictEqual(tagClaims.refType, "tag");
 				const bogus = yield* actions.sign(ActionsOidc.testClaims({ aud: "silk", ref_type: "commit" }));
 				const error = yield* Effect.flip(
-					ActionsOidc.verify(bogus, { audience: "silk" }).pipe(Effect.provide(actions.resolverLayer)),
+					ActionsOidc.verify(bogus, { audience: "silk" }).pipe(Effect.provide(actions.layerResolver)),
 				);
 				assert.strictEqual(reasonOf(error), "claims");
 			}),
@@ -218,14 +218,14 @@ layer(CryptoLive, { buildPerTest: true })("ActionsOidc.verify", (it) => {
 				// TestIssuer stamps exp ten minutes out; the default tolerance is a minute.
 				yield* TestClock.adjust(Duration.minutes(12));
 				const error = yield* Effect.flip(
-					ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.resolverLayer)),
+					ActionsOidc.verify(token, { audience: "silk" }).pipe(Effect.provide(actions.layerResolver)),
 				);
 				assert.strictEqual(reasonOf(error), "expired");
 				// A wide enough tolerance accepts it, so the option reaches Jwt.verify.
 				const accepted = yield* ActionsOidc.verify(token, {
 					audience: "silk",
 					clockTolerance: Duration.minutes(5),
-				}).pipe(Effect.provide(actions.resolverLayer));
+				}).pipe(Effect.provide(actions.layerResolver));
 				assert.instanceOf(accepted, ActionsOidcClaims);
 			}),
 		),

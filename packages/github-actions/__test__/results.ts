@@ -18,7 +18,7 @@ const segment = (value: unknown): string => Buffer.from(JSON.stringify(value)).t
  *
  * The signature is nonsense on purpose — nothing verifies it, and a fixture
  * that looked signed would suggest something does. It is still canonical
- * base64url, as every real token's is: the decoder (`Jws.decodeUnverified`)
+ * base64url, as every real token's is: the decoder (`Jws.decodeUnverifiedResult`)
  * holds all three segments to the compact serialization.
  */
 export const runtimeToken = (scope = "Actions.Results:run-1:job-1"): string =>

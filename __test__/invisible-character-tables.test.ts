@@ -33,8 +33,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
  */
 const load = async <T>(file: string): Promise<T> => (await import(pathToFileURL(join(ROOT, file)).href)) as T;
 
-const { CommandNeutralizer } = await load<{
-	readonly CommandNeutralizer: { text(text: string): string; quote(text: string): string };
+const CommandNeutralizer = await load<{
+	text(text: string): string;
+	quote(text: string): string;
 }>("packages/github-commands/src/CommandNeutralizer.ts");
 
 const { UntrustedText } = await load<{

@@ -17,7 +17,7 @@ describe("the module surfaces", () => {
 		assert.deepStrictEqual(keys(ConstantTime), ["equal", "secretsEqual"]);
 	});
 	it("DriftDecision exports the union under its own name, and its cases", () => {
-		assert.deepStrictEqual(keys(DriftDecision), ["DriftApply", "DriftDecision", "DriftDetected", "DriftUnchanged"]);
+		assert.deepStrictEqual(keys(DriftDecision), ["Apply", "Detected", "DriftDecision", "Unchanged"]);
 	});
 	it("Fingerprint exports the hash, its text, the decision and its error", () => {
 		assert.deepStrictEqual(keys(Fingerprint), ["FingerprintError", "canonicalizeResult", "decide", "fromUnknown"]);

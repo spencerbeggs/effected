@@ -4,7 +4,7 @@
 
 import { describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
-import { CommandNeutralizer } from "../src/index.js";
+import * as CommandNeutralizer from "../src/CommandNeutralizer.js";
 
 const BOM = String.fromCodePoint(0xfeff);
 const ZWSP = String.fromCodePoint(0x200b);

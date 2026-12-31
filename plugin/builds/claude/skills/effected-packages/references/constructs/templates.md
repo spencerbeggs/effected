@@ -5,20 +5,41 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `CheckOutcome` | Variable + TypeAlias | Constructors and matchers for `CheckOutcome` — e.g. `CheckOutcome.Absent({ id })`, `CheckOutcome.$is("Drifted")`. | report whether a managed section is missing, in sync, or drifted without writing |
-| `CommentStyle` | Class | How a managed section's markers are commented out in a given file format. | pick how BEGIN and END markers are commented per file type |
-| `Eol` | TypeAlias | The line ending a document uses. | |
-| `ManagedSection` | Class | Managed sections in files: read, compare, sync and remove delimited blocks whose surrounding content belongs to the user. | update a generated section in a file, read compare and remove blocks |
-| `ManagedSectionOptions` | Interface | How a `ManagedSection` layer reads and writes markers. | |
-| `ManagedSectionShape` | Interface | The `ManagedSection` service shape. | |
-| `PlacedSection` | Class | A managed section as found in a document, carrying the span it occupies. | locate a managed section's position in a document, span of an existing BEGIN/END block |
-| `Section` | Class | A managed section: an identity plus the content its owner wants between the markers. | declare the content that belongs inside a managed region, identity plus payload |
-| `SectionDialect` | Class | The marker vocabulary: what phrase delimits a managed section, and which comment styles a document is scanned for. | configure the marker phrase and comment styles a document is scanned with |
-| `SectionDocument` | Class | A parsed document: its text, the dialect it was read with, and every managed section found in it. | parse a file into its text plus every managed section found |
-| `SectionFileError` | Class | Raised when the file behind a managed-section operation could not be read or written. | handle a managed-section file that could not be read or written |
-| `SectionId` | Class | What identifies a managed section inside a document: its key and the comment style its markers are written in. | identify a managed section by its key and comment style |
-| `SectionKey` | Variable | The name identifying a managed section, as it literally appears in the file's markers. | the name written inside BEGIN/END markers, validate a managed section key's grammar |
-| `SectionParseError` | Class | Raised when a document's managed-section structure cannot be read without guessing. | handle a document whose managed-section markers are malformed or ambiguous, cannot read BEGIN/END structure |
-| `SectionReconciliation` | Interface | The result of reconciling a declared set of sections against a document. | |
-| `SectionRenderError` | Class | Raised when a section cannot be turned into marker-delimited text. | handle a section that cannot be rendered as marker-delimited text |
-| `SyncOutcome` | Variable + TypeAlias | Constructors and matchers for `SyncOutcome` — e.g. `SyncOutcome.Created({ section })`, `SyncOutcome.$is("Updated")`. | report what a sync did to a declared section, inserted updated or left unchanged |
+| `CommentStyle` | Namespace | How a managed section's markers are commented out: the `CommentStyle` class and the preset styles. | how BEGIN and END markers are commented per file type, the class and its presets |
+| `CommentStyle.CommentStyle` | Class | How a managed section's markers are commented out in a given file format. | pick how BEGIN and END markers are commented per file type |
+| `CommentStyle.block` | Variable | CSS, and the block form of every C-family language. | css or c block comment markers |
+| `CommentStyle.dash` | Variable | SQL, Lua, Haskell. | sql or lua double dash markers |
+| `CommentStyle.hash` | Variable | Shell, YAML, TOML, Python, Dockerfile, `.env`. | shell yaml toml hash comment markers |
+| `CommentStyle.html` | Variable | Markdown, HTML, XML — a wrapped style. | markdown and html comment markers, invisible managed block |
+| `CommentStyle.presets` | Variable | Every preset, in the order a reader would expect: line styles first, then wrapped. | every built-in comment style, scan for all of them |
+| `CommentStyle.semicolon` | Variable | INI, Lisp, assembly. | ini or lisp semicolon comment markers |
+| `CommentStyle.slash` | Variable | JavaScript, TypeScript, C, Go, Rust, JSONC. | javascript typescript jsonc double slash markers |
+| `ManagedSection` | Namespace | The `FileSystem`-backed service that reads, checks, syncs and removes managed sections in files, its layers and its test double. | the managed-section file service, its layers and test double |
+| `ManagedSection.ManagedSection` | Class | Managed sections in files: read, compare, sync and remove delimited blocks whose surrounding content belongs to the user. | update a generated section in a file, read compare and remove blocks |
+| `ManagedSection.Options` | Interface | How a `ManagedSection` layer reads and writes markers. | symlink policy, write confinement and dialect for the section file service |
+| `ManagedSection.SectionFileError` | Class | Raised when the file behind a managed-section operation could not be read or written. | handle a managed-section file that could not be read or written |
+| `ManagedSection.Shape` | Interface | The `ManagedSection.ManagedSection` service shape. | type a function against the managed section service methods |
+| `ManagedSection.layer` | Variable | The default layer, reading and writing `SectionDialect.defaultDialect` markers. | provide the managed section service over the platform filesystem |
+| `ManagedSection.layerTest` | Function | The test layer: `makeTest` behind `Layer.succeed`, so a suite provides only the members it exercises. | stub the managed section service in a test, unstubbed members die |
+| `ManagedSection.layerWith` | Function | A layer with a custom marker dialect. | managed section service with a custom dialect, link policy or confinement |
+| `ManagedSection.makeTest` | Function | A test double. Members a suite does not stub **die when run** (calling one only builds the effect), rather than returning a plausible-looking answer that makes a wrong test pass. | a section service double as a value for tests |
+| `Section` | Namespace | A managed section, the identity that names it, and the span it occupies in a document. | a managed section, its identity and its span |
+| `Section.Id` | Class | What identifies a managed section inside a document: its key and the comment style its markers are written in. | identify a managed section by its key and comment style |
+| `Section.Key` | Variable | The name identifying a managed section, as it literally appears in the file's markers. | the name written inside BEGIN/END markers, validate a managed section key's grammar |
+| `Section.PlacedSection` | Class | A managed section as found in a document, carrying the span it occupies. | locate a managed section's position in a document, span of an existing BEGIN/END block |
+| `Section.Section` | Class | A managed section: an identity plus the content its owner wants between the markers. | declare the content that belongs inside a managed region, identity plus payload |
+| `SectionDialect` | Namespace | The marker vocabulary: the dialect that renders and scans section markers, the default one, and the refusal to render. | the marker vocabulary, rendering and scanning of section markers |
+| `SectionDialect.Eol` | TypeAlias | The line ending a document uses. | the line ending a document uses, lf or crlf |
+| `SectionDialect.SectionDialect` | Class | The marker vocabulary: what phrase delimits a managed section, and which comment styles a document is scanned for. | configure the marker phrase and comment styles a document is scanned with |
+| `SectionDialect.SectionRenderError` | Class | Raised when a section cannot be turned into marker-delimited text. | handle a section that cannot be rendered as marker-delimited text |
+| `SectionDialect.defaultDialect` | Variable | The zero-configuration dialect: the phrase `MANAGED SECTION` and every preset comment style. | the standard MANAGED SECTION marker phrase with every comment preset |
+| `SectionDocument` | Namespace | The pure core: parse a string into its managed sections, then read, check, reconcile and remove them without IO. | parse check reconcile and remove managed sections in a string without IO |
+| `SectionDocument.SectionDocument` | Class | A parsed document: its text, the dialect it was read with, and every managed section found in it. | parse a file into its text plus every managed section found |
+| `SectionDocument.SectionParseError` | Class | Raised when a document's managed-section structure cannot be read without guessing. | handle a document whose managed-section markers are malformed or ambiguous, cannot read BEGIN/END structure |
+| `SectionDocument.SectionReconciliation` | Interface | The result of reconciling a declared set of sections against a document. | the new document text, per-section outcomes and whether it changed |
+| `SectionDocument.makeParseErrorAt` | Function | The same parse failure, attributed to a file. | attach a file path to a section parse error |
+| `SectionDocument.parse` | Function | Parse a document, in `Effect`. | find managed sections in a string, in an Effect |
+| `SectionDocument.parseResult` | Function | Parse a document. The synchronous primitive. | find managed sections in a string synchronously, no runtime |
+| `SectionOutcome` | Namespace | What a sync did to a declared section, and what a check found. | what a sync did and what a check found |
+| `SectionOutcome.CheckOutcome` | Variable + TypeAlias | Constructors and matchers for `CheckOutcome` — e.g. `SectionOutcome.CheckOutcome.Absent({ id })`, `.$is("Drifted")`. | report whether a managed section is missing, in sync, or drifted without writing |
+| `SectionOutcome.SyncOutcome` | Variable + TypeAlias | Constructors and matchers for `SyncOutcome` — e.g. `SectionOutcome.SyncOutcome.Created({ section })`, `.$is("Updated")`. | report what a sync did to a declared section, inserted updated or left unchanged |

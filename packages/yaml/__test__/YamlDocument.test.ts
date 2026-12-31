@@ -284,6 +284,21 @@ describe("YamlDocument", () => {
 			}),
 		);
 
+		it.effect("a plain key of several lines between braces spans the full scalar", () =>
+			Effect.gen(function* () {
+				for (const text of ["{a\n b: v}\n", "{? a\n\n b # c\n : v}\n", "{a\r\n b\t: v}\n"]) {
+					const doc = yield* YamlDocument.parse(text);
+					const root = Option.getOrThrow(Option.fromNullishOr(doc.contents));
+					const found = root.findAtOffset(text.indexOf("b"));
+					if (Option.isNone(found) || !(found.value instanceof YamlNode.YamlScalar)) {
+						return assert.fail(`findAtOffset missed the second line of the key in ${JSON.stringify(text)}`);
+					}
+					assert.strictEqual(found.value.offset, text.indexOf("a"));
+					assert.strictEqual(found.value.offset + found.value.length, text.indexOf("b") + 1);
+				}
+			}),
+		);
+
 		it.effect("a folded plain scalar in a block-seq entry spans the full scalar and keeps sourceMultiline", () =>
 			Effect.gen(function* () {
 				const text = "- first\n  second\n";

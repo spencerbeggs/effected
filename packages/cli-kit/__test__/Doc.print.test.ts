@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { AudienceKind, StreamEnv } from "@effected/env";
 import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
-import { WorkflowCommand } from "@effected/github-commands";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import { Console, Context, Effect, Layer, Option } from "effect";
 import type { Document } from "../src/index.js";
 import { CliLinks, CliTheme, Doc, Glyphs, Render } from "../src/index.js";
@@ -95,9 +95,9 @@ describe("Doc.print: each audience picks its renderer", () => {
 
 	it.effect("printed inside an open Actions log group, the collapsible is plain text rather than a second group", () =>
 		Effect.gen(function* () {
-			// The count `ActionLogger.group` provides lives in the fiber-local keyed by `WorkflowCommand.groupDepthKey`;
+			// The count `ActionLogger.group` provides lives in the fiber-local keyed by `WorkflowCommand.GROUP_DEPTH_KEY`;
 			// a reference built here from that key is the one `Render.context` reads, with no edge to github-actions.
-			const GroupDepth = Context.Reference<number>(WorkflowCommand.groupDepthKey, { defaultValue: () => 0 });
+			const GroupDepth = Context.Reference<number>(WorkflowCommand.GROUP_DEPTH_KEY, { defaultValue: () => 0 });
 			const inside = yield* print({ audience: "ci", stdout: { color: "none" }, ci: "github-actions" }).pipe(
 				Effect.provideService(GroupDepth, 1),
 			);

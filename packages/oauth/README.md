@@ -24,7 +24,7 @@ Many issuers accept a refresh token once, and read a second use as theft: they e
 - **Being offline costs nothing.** Where the connection was certainly never opened, the sign-in stays as it was.
 - **Secrets stay secret.** No token, code or verifier is in an error, a log, a span or a process argument, and the stored file is private to the person.
 
-To verify a token on a server, use [`@effected/jwt`](https://www.npmjs.com/package/@effected/jwt) or [`@effected/oidc`](https://www.npmjs.com/package/@effected/oidc). This package never looks inside one.
+To verify a token on a server, use [`@effected/jwt`](https://www.npmjs.com/package/@effected/jwt). This package never looks inside one.
 
 ## Install
 

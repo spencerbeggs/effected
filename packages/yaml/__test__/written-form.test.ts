@@ -123,14 +123,14 @@ describe("the comment behind the closing bracket of a flow collection of several
 		assertFormats("x: [\n  1\n  # own\n] # c\n", "x:\n  [\n    1\n    # own\n  ] # c\n");
 		const document = Result.getOrThrow(YamlDocument.parseResult("x: [\n  1\n  # own\n] # c\n"));
 		const list = Option.getOrThrow(Option.fromNullOr(document.contents)).find(["x"]);
-		assert.deepInclude(Option.getOrThrow(list), { comment: " own", commentAfter: " c" });
+		assert.deepInclude(Option.getOrThrow(list), { commentInside: " own", comment: " c" });
 	});
 
 	it.effect("is a comment event of its own", () =>
 		Effect.gen(function* () {
 			const events = yield* Stream.runCollect(YamlVisitor.visit("x: [\n  1\n  # own\n] # c\n"));
 			const texts = events.flatMap((event) => (event._tag === "Comment" ? [event.text] : []));
-			assert.deepStrictEqual(texts, [" own", " c"]);
+			assert.deepStrictEqual(texts, [" c", " own"]);
 		}),
 	);
 });
@@ -299,7 +299,7 @@ describe("comments that stand below one another", () => {
 
 	it("keep their order between an indicator and its value", () => {
 		assertFormats("? - a\n: # c\n  # d\n  b\n", "? - a\n: # c\n  # d\n  b\n");
-		assertFormats("? |\n  x\n: # c\n  # d\n  b\n", "? |\n  x\n:\n  # c\n  # d\n  b\n");
+		assertFormats("? |\n  x\n: # c\n  # d\n  b\n", "? |\n  x\n: # c\n  # d\n  b\n");
 		assertFormats("? {\n     1}\n: # c\n  3 # d\n", "? {1: null}\n: # c\n  3 # d\n");
 		assertFormats("-\n# c\n ! # d\n", "# c\n- ! # d\n");
 	});
@@ -311,12 +311,58 @@ describe("comments that stand below one another", () => {
 
 	it("keep their order behind an empty key and its empty value", () => {
 		assertFormats("? { # a\n}\n: # b\n?", "{}: # a\n# b\n:\n");
-		assertFormats("? [ # a\n []] # b\n:\n?", "? [\n    # a\n    []\n  ]\n: # b\n:\n");
-		assertFormats("? [! # a\n] # b\n# c\n:\n?", "? [\n    ! # a\n  ]\n: # b\n# c\n:\n");
+		assertFormats("? [ # a\n []] # b\n:\n?", "? [\n    # a\n    []\n  ] # b\n:\n:\n");
+		assertFormats("? [! # a\n] # b\n# c\n:\n?", "? [\n    ! # a\n  ] # b\n# c\n:\n:\n");
 	});
 
 	it("keep their place behind a key with a blank line between its brackets", () => {
-		assertFormats("? [1,\n\n a]\n: # c\n 4", "? [\n    1,\n\n    a\n  ] # c\n: 4\n");
+		assertFormats("? [1,\n\n a]\n: # c\n 4", "? [\n    1,\n\n    a\n  ]\n: # c\n  4\n");
+	});
+});
+
+describe("a blank line below the colon of an entry with no value", () => {
+	it("stays there where the key is a text that keeps its line breaks", () => {
+		for (const text of [
+			"? |+\n  a\n\n:\n\nb: 1\n",
+			"? |+\n  a\n\n:\n\n# c\n",
+			"? |+\n  a\n\n:\n\n# c\nb: 1\n",
+			"? >+\n  a\n\n:\n\nb: 1\n",
+			"? - |+\n    a\n\n:\n\nb: 1\n",
+			"- ? |+\n    a\n\n  :\n\n- b\n",
+			"- ? |+\n    a\n\n  :\n\n# c\n- b\n",
+			"- - ? |+\n      a\n\n    :\n\n- b\n",
+			"x:\n  ? |+\n    a\n\n  :\n\ny: 1\n",
+			"x:\n  ? |+\n    a\n\n  :\n\n  # c\n",
+			"# d61\n? |+\n  t\n:\n\n&x b: |\n  t\n",
+		]) {
+			assertFormats(text, text);
+		}
+	});
+
+	it("is none where the text of the key holds it", () => {
+		assertFormats("? |+\n  a\n\n? b\n", "? |+\n  a\n\n:\nb:\n");
+		assertFormats("- ? |+\n    a\n\n- b\n", "- ? |+\n    a\n\n  :\n- b\n");
+	});
+});
+
+describe("a comment below a key of several lines with no colon", () => {
+	it("stands above the next entry", () => {
+		assertFormats("? |\n  a\n# k\nb: 1\n", "? |\n  a\n:\n# k\nb: 1\n");
+		assertFormats("? - a\n# k\nb: 1\n", "? - a\n:\n# k\nb: 1\n");
+		assertFormats("- ? |\n    a\n# k\n- b\n", "- ? |\n    a\n  :\n# k\n- b\n");
+		assertFormats("- ? |+\n    a\n\n# c\n- b\n", "- ? |+\n    a\n\n  :\n# c\n- b\n");
+		assertFormats("? |- # h\n  a\n# k\n", "? |- # h\n  a\n:\n# k\n");
+	});
+
+	it("stands above it behind the question mark of that entry too", () => {
+		assertFormats("? |\n  a\n? # z\n  b\n", "? |\n  a\n:\n# z\nb:\n");
+		assertFormats("? - a\n? # z\n  b\n", "? - a\n:\n# z\nb:\n");
+	});
+
+	it("is the key's on the line that the key ends on", () => {
+		assertFormats("? [a] # k\nb: 1\n", "? [a] # k\n:\nb: 1\n");
+		assertFormats("? a # k\nb: 1\n", "a: # k\nb: 1\n");
+		assertFormats('? "a\\nb" # k\nb: 1\n', '? "a\\nb" # k\n:\nb: 1\n');
 	});
 });
 
@@ -327,11 +373,10 @@ describe("a comment behind the colon of a collection key", () => {
 		assertFormats("? - a\n: # c\n  |\n  x\n", "? - a\n: # c\n  |\n  x\n");
 	});
 
-	it("is the `commentAfter` of the key", () => {
+	it("is the `comment` of the entry", () => {
 		const { contents } = Result.getOrThrow(YamlDocument.parseResult("? - a\n: # c\n  - b\n"));
 		assert.instanceOf(contents, YamlNode.YamlMap);
-		const key = (contents as YamlNode.YamlMap).items[0]?.key;
-		assert.strictEqual((key as YamlNode.YamlSeq).commentAfter, " c");
+		assert.strictEqual((contents as YamlNode.YamlMap).items[0]?.comment, " c");
 	});
 });
 
@@ -454,9 +499,9 @@ describe("a text that another pass would have changed", () => {
 });
 
 describe("a comment behind a flow key", () => {
-	it("goes to the one line that the key and its value take", () => {
-		assertFormats("{[d\n] #\n:x}\n", "{\n  [d]: x #\n}\n");
-		assertFormats("? {b\n} #\n: x\n", "? {b: null}\n: x #\n");
+	it("stays ahead of the value", () => {
+		assertFormats("{[d\n] #\n:x}\n", "{\n  [d]: #\n    x\n}\n");
+		assertFormats("? {b\n} #\n: x\n", "? {b: null} #\n: x\n");
 		assertFormats("{a: #\n, b}\n", "{\n  a: null, #\n  b: null\n}\n");
 	});
 });
@@ -468,18 +513,18 @@ describe("a comment behind the header of a block scalar that is written quoted",
 	});
 });
 
-describe("a `commentAfter` on a collection in block style", () => {
+describe("a `commentInside` on a collection in block style", () => {
 	const parsed = Result.getOrThrow(YamlDocument.parseResult("a: 1\n"));
 	const doc = (contents: YamlNode.YamlNode) => YamlDocument.YamlDocument.make({ ...parsed, contents });
 	const made = { offset: 0, length: 0 };
 	const one = YamlNode.YamlScalar.make({ ...made, value: 1, style: "plain" });
 	const key = YamlNode.YamlScalar.make({ ...made, value: "k", style: "plain" });
 
-	it("is written below its last entry", () => {
-		const list = YamlNode.YamlSeq.make({ ...made, items: [one], style: "block", commentAfter: " c" });
+	it("is written below its last entry, above the `comment`", () => {
+		const list = YamlNode.YamlSeq.make({ ...made, items: [one], style: "block", commentInside: " c" });
 		assert.strictEqual(Result.getOrThrow(doc(list).stringifyResult()), "- 1\n# c\n");
 		const items = [YamlNode.YamlPair.make({ key, value: list })];
-		const map = YamlNode.YamlMap.make({ ...made, items, style: "block", comment: " a", commentAfter: " b" });
+		const map = YamlNode.YamlMap.make({ ...made, items, style: "block", commentInside: " a", comment: " b" });
 		assert.strictEqual(Result.getOrThrow(doc(map).stringifyResult()), "k:\n- 1\n# c\n# a\n# b\n");
 	});
 });
@@ -585,5 +630,23 @@ describe("a blank line above a list item is kept", () => {
 
 	it("but is a line of a block scalar that keeps its line breaks", () => {
 		assertFormats("- |+\n  a\n\n-\n", "- |+\n  a\n\n-\n");
+	});
+});
+
+describe("the comments ahead of the colon of an entry with a key of several lines", () => {
+	const written = "? |- # k\n  a\n  b\n";
+
+	it("stay on both sides of the end of a plain or a single-quoted key", () => {
+		for (const key of ["'a\n\n  b'", "a\n\n  b"]) {
+			assertFormats(`? ${key} # k\n# l\n: v\n`, `${written}: v # l\n`);
+			assertFormats(`? ${key} # k\n# l\n:\n`, `${written}: # l\n`);
+			assertFormats(`? ${key} # k\n# l\n# m\n: - v\n`, `${written}: # l\n  # m\n  - v\n`);
+			assertFormats(`? ${key}\n# l\n: v\n`, "? |-\n  a\n  b\n: v # l\n");
+		}
+	});
+
+	it("stay on both sides of the end of a double-quoted key", () => {
+		assertFormats('? "a\\nb" # k\n# l\n: v\n', '? "a\\nb" # k\n: v # l\n');
+		assertFormats('? "a\\nb" # k\n# l\n:\n', '? "a\\nb" # k\n: # l\n');
 	});
 });

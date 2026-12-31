@@ -83,7 +83,10 @@ const reachableBareImports = (entry: string): ReadonlySet<string> => {
 	return bare;
 };
 
+// The signer is `@effected/jwt`, whose modules are reached by subpath: any of them counts.
 const SIGNER = "@effected/jwt";
+const reachesSigner = (entry: string): boolean =>
+	[...reachableBareImports(entry)].some((specifier) => specifier === SIGNER || specifier.startsWith(`${SIGNER}/`));
 // The in-house sealed-box primitives (copied `@noble` code) and the module that composes them.
 const SEALED_BOX = ["crypto", "blake2b", "x25519", "xsalsa20poly1305"].map((name) => join("internal", `${name}.ts`));
 const reachesSealedBox = (entry: string): ReadonlyArray<string> => {
@@ -115,7 +118,7 @@ describe("bundle reachability", () => {
 	it("the App module DOES reach the JWT signer", () => {
 		// The control. Without it, the assertion below could pass because the
 		// walker is broken rather than because the edge is absent.
-		assert.isTrue(reachableBareImports("GitHubApp.ts").has(SIGNER));
+		assert.isTrue(reachesSigner("GitHubApp.ts"));
 	});
 
 	it("the secret writer DOES reach the sealed-box primitives", () => {
@@ -175,7 +178,7 @@ describe("bundle reachability", () => {
 	it("a token-only client does NOT reach the JWT signer", () => {
 		const reachable = reachableBareImports("GitHubClient.ts");
 		assert.isFalse(
-			reachable.has(SIGNER),
+			reachesSigner("GitHubClient.ts"),
 			`GitHubClient reaches ${SIGNER} — layerFromApp's dependency has leaked into the token path`,
 		);
 		assert.isTrue(reachable.has("@effected/http/HttpMetrics"), "but it does reach the transport it needs");
@@ -234,20 +237,18 @@ describe("bundle reachability", () => {
 		);
 	});
 
-	it("the Actions OIDC verifier reaches @effected/oidc but not the REST transport", () => {
+	it("the Actions OIDC verifier reaches @effected/jwt but not the REST transport", () => {
 		// A service that only verifies runner tokens must not link the REST
 		// client. The first assertion is the control: it proves the walker sees
 		// this module's edges, so the absence after it is not a broken walker.
-		// `@effected/jwt` is reached through `@effected/oidc` (a regular
-		// dependency of it); this module names jwt's types only, which erase.
 		// `@effected/telemetry` seals its span, with no graph beyond `effect`.
 		const reachable = reachableBareImports("ActionsOidc.ts");
-		assert.isTrue(reachable.has("@effected/oidc"), "ActionsOidc reaches @effected/oidc");
+		assert.isTrue(reachesSigner("ActionsOidc.ts"), "ActionsOidc reaches @effected/jwt");
 		assert.isFalse(
 			[...reachable].some((specifier) => /^@effected\/http(?:\/|$)/.test(specifier)),
 			"ActionsOidc reaches the REST transport",
 		);
-		assert.deepStrictEqual([...reachable].sort(), ["@effected/oidc", "@effected/telemetry/SpanSeal", "effect"]);
+		assert.deepStrictEqual([...reachable].sort(), ["@effected/jwt/Oidc", "@effected/telemetry/SpanSeal", "effect"]);
 	});
 
 	it("the installation token store reaches neither the JWT signer nor the App module", () => {
@@ -259,7 +260,7 @@ describe("bundle reachability", () => {
 			[...walk("GitHubApp.ts")].some((file) => file.endsWith("InstallationTokenStore.ts")),
 			"control: GitHubApp imports the store",
 		);
-		assert.isFalse(reachableBareImports("InstallationTokenStore.ts").has(SIGNER));
+		assert.isFalse(reachesSigner("InstallationTokenStore.ts"));
 		const reached = walk("InstallationTokenStore.ts");
 		assert.isFalse(
 			[...reached].some((file) => file.endsWith("GitHubApp.ts")),

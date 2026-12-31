@@ -1,3 +1,10 @@
+/**
+ * Sign and verify JWTs (RFC 7519): a JWS whose payload is a claims object,
+ * verified against the clock and the expected issuer and audience.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Clock from "effect/Clock";
 import type { Signature } from "effect/crypto";
@@ -6,17 +13,18 @@ import * as Effect from "effect/Effect";
 import { Jwks as CoreJwks, Jwt as CoreJwt } from "effect/jose";
 import * as Schema from "effect/Schema";
 import { asymmetricAlgorithms, keySetFor, kidOf, makeState, toJwtError, toleranceSeconds } from "./internal/jose.js";
+import type { JwtError } from "./internal/jwtError.js";
+import { make as jwtError } from "./internal/jwtError.js";
 import { observeVerification } from "./internal/metrics.js";
 import type { JoseHeader } from "./Jws.js";
-import { Jws } from "./Jws.js";
-import { JwtError } from "./JwtError.js";
+import * as Jws from "./Jws.js";
 import type { SigningKey, VerificationKey } from "./JwtKey.js";
 
 /** A NumericDate (RFC 7519 §2): seconds since the epoch, finite, fractions allowed. */
 const NumericDate = Schema.Finite;
 
 /**
- * The registered claims of RFC 7519 §4.1, as {@link (Jwt:class).verify}
+ * The registered claims of RFC 7519 §4.1, as {@link Jwt.verify}
  * checks them.
  *
  * @remarks
@@ -54,7 +62,7 @@ export const RegisteredClaims = Schema.StructWithRest(
 export type RegisteredClaims = typeof RegisteredClaims.Type;
 
 /**
- * Options for {@link (Jwt:class).verify}.
+ * Options for {@link Jwt.verify}.
  *
  * @typeParam S - The schema the verified payload is decoded with.
  * @typeParam R - Services the key resolver requires.
@@ -96,7 +104,36 @@ export interface VerifyOptions<S extends Schema.Constraint, R = never> {
 
 const defaultTolerance = Duration.seconds(60);
 
-const verify = <S extends Schema.Constraint, R = never>(
+/**
+ * Verify a JWT and decode its payload with `options.claims`.
+ *
+ * @remarks
+ * Core `effect/jose`'s `Jwt.verifyWithKeySet` runs every check, with this
+ * package's defaults on top. The signature is checked first, exactly as
+ * `Jws.verify` checks it, then the claims, in this order:
+ *
+ * - the payload is a JSON object, else `claims`;
+ * - each registered claim present has its {@link (RegisteredClaims:variable)} type, else `claims`;
+ * - `exp` is present unless `requireExpiry` is `false`, else `claims`;
+ * - `iss` is an accepted issuer, else `wrongIssuer` (a missing `iss` fails when one is expected);
+ * - `aud` contains an accepted audience, else `wrongAudience` (a missing `aud` fails when one is expected);
+ * - the token has not expired (`exp > now - tolerance`), else `expired`;
+ * - `nbf` is not in the future (`nbf <= now + tolerance`), else `notYetValid`;
+ * - the payload decodes with `options.claims`, else `claims`;
+ * - `iat` is not in the future (`iat <= now + tolerance`), else `notYetValid`.
+ *
+ * `now` is `Clock`'s time in whole seconds, so `TestClock` drives it; the
+ * tolerance is 60 seconds by default (core's own default is zero). Requires
+ * core's `Signature` service, plus whatever the key resolver requires.
+ *
+ * A token string is not a unique identifier: ECDSA signatures are
+ * malleable, so one signed payload can have two valid token strings. Key
+ * replay detection, deduplication and revocation on verified claims
+ * (`jti`, or `iss` with `sub` and `iat`), never on the token text.
+ *
+ * @public
+ */
+export const verify = <S extends Schema.Constraint, R = never>(
 	token: string,
 	options: VerifyOptions<S, R>,
 ): Effect.Effect<S["Type"], JwtError, R | S["DecodingServices"] | Signature.Signature> =>
@@ -116,7 +153,7 @@ const verify = <S extends Schema.Constraint, R = never>(
 				// Core reads the claims only once the signature has verified, so an
 				// `InvalidToken` after a key resolved is the payload, not the token.
 				!Schema.isSchemaError(error) && error.reason._tag === "InvalidToken" && state.resolved !== undefined
-					? JwtError.of("claims", "the payload is not a JSON object of registered claims", {
+					? jwtError("claims", "the payload is not a JSON object of registered claims", {
 							...kidOf(state.resolved.kid ?? state.kid),
 							cause: error,
 						})
@@ -128,7 +165,7 @@ const verify = <S extends Schema.Constraint, R = never>(
 		const iat = verified.registeredClaims.iat;
 		const nowSeconds = Math.floor((yield* Clock.currentTimeMillis) / 1000);
 		if (iat !== undefined && iat > nowSeconds + toleranceSeconds(tolerance)) {
-			return yield* JwtError.of(
+			return yield* jwtError(
 				"notYetValid",
 				`the token was issued in the future, at ${iat}`,
 				kidOf(verified.protectedHeader.kid),
@@ -138,58 +175,12 @@ const verify = <S extends Schema.Constraint, R = never>(
 	}).pipe(SpanSeal.seal, Effect.withSpan("effected.jwt.Jwt.verify"), observeVerification);
 
 /**
- * Sign and verify JWTs (RFC 7519): a {@link (Jws:class)} whose payload is
- * a claims object, verified against the clock and the expected issuer and
- * audience.
+ * Sign a claims object as a JWT; `Jws.sign` under the JWT name.
  *
  * @public
  */
-export class Jwt {
-	private constructor() {}
-
-	/**
-	 * Sign a claims object as a JWT; {@link (Jws:class).sign} under the
-	 * JWT name.
-	 *
-	 * @public
-	 */
-	static readonly sign: (
-		claims: Readonly<Record<string, unknown>>,
-		key: SigningKey,
-		header?: Readonly<Record<string, unknown>>,
-	) => Effect.Effect<string, JwtError, Signature.Signature> = Jws.sign;
-
-	/**
-	 * Verify a JWT and decode its payload with `options.claims`.
-	 *
-	 * @remarks
-	 * Core `effect/jose`'s `Jwt.verifyWithKeySet` runs every check, with this
-	 * package's defaults on top. The signature is checked first, exactly as
-	 * {@link (Jws:class).verify} checks it, then the claims, in this order:
-	 *
-	 * - the payload is a JSON object, else `claims`;
-	 * - each registered claim present has its {@link (RegisteredClaims:variable)} type, else `claims`;
-	 * - `exp` is present unless `requireExpiry` is `false`, else `claims`;
-	 * - `iss` is an accepted issuer, else `wrongIssuer` (a missing `iss` fails when one is expected);
-	 * - `aud` contains an accepted audience, else `wrongAudience` (a missing `aud` fails when one is expected);
-	 * - the token has not expired (`exp > now - tolerance`), else `expired`;
-	 * - `nbf` is not in the future (`nbf <= now + tolerance`), else `notYetValid`;
-	 * - the payload decodes with `options.claims`, else `claims`;
-	 * - `iat` is not in the future (`iat <= now + tolerance`), else `notYetValid`.
-	 *
-	 * `now` is `Clock`'s time in whole seconds, so `TestClock` drives it; the
-	 * tolerance is 60 seconds by default (core's own default is zero). Requires
-	 * core's `Signature` service, plus whatever the key resolver requires.
-	 *
-	 * A token string is not a unique identifier: ECDSA signatures are
-	 * malleable, so one signed payload can have two valid token strings. Key
-	 * replay detection, deduplication and revocation on verified claims
-	 * (`jti`, or `iss` with `sub` and `iat`), never on the token text.
-	 *
-	 * @public
-	 */
-	static readonly verify: <S extends Schema.Constraint, R = never>(
-		token: string,
-		options: VerifyOptions<S, R>,
-	) => Effect.Effect<S["Type"], JwtError, R | S["DecodingServices"] | Signature.Signature> = verify;
-}
+export const sign: (
+	claims: Readonly<Record<string, unknown>>,
+	key: SigningKey,
+	header?: Readonly<Record<string, unknown>>,
+) => Effect.Effect<string, JwtError, Signature.Signature> = Jws.sign;

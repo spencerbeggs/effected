@@ -67,13 +67,13 @@ three shapes:
 | Input | Emitted | Chosen by |
 | --- | --- | --- |
 | a catalog identifier (`MIT`) | `[{ license: { id } }]` | `License.isKnownId` |
-| an expression (`MIT OR Apache-2.0`) | `[{ expression }]` — a one-element tuple | `isValidExpression` |
+| an expression (`MIT OR Apache-2.0`) | `[{ expression }]` — a one-element tuple | `SpdxExpression.isValid` |
 | anything else (`UNLICENSED`, `SEE LICENSE IN …`) | `[{ license: { name } }]` | neither |
 
 The expression tuple is exclusive (`maxItems: 1`), so an expression among
 several licenses degrades to a named license rather than an invalid
 document. The id-versus-expression question is `@effected/spdx`'s
-(`License.isKnownId`, `isValidExpression`) — **never** a local regex.
+(`License.isKnownId`, `SpdxExpression.isValid`) — **never** a local regex.
 
 **The purl is `pkg:npm/%40scope/name@version`.** The scope is the purl
 **namespace**, not part of the name: the `@` is percent-encoded, the

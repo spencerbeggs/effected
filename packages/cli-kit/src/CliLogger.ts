@@ -1,4 +1,4 @@
-import { CommandNeutralizer } from "@effected/github-commands";
+import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import { ErrorText } from "@effected/kit";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";

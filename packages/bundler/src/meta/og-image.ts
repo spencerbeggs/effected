@@ -1,9 +1,10 @@
 // `NodeCrypto.layerDigest` is the one backend this module still provides itself: the cache key needs `Digest`, and
 // requiring it in `R` would widen `Bundler.build`'s requirements past `FileSystem | Path`. Files go through `R`.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import type { ImageFormat } from "@effected/images";
-import type { ImageBackendSetParams } from "@effected/images/cache";
-import { ImageBackend, ImageCache, ImageCacheKey } from "@effected/images/cache";
+import * as ImageBackend from "@effected/images/ImageBackend";
+import * as ImageCache from "@effected/images/ImageCache";
+import * as ImageCacheKey from "@effected/images/ImageCacheKey";
+import type * as ImageFormat from "@effected/images/ImageFormat";
 import type * as BundleManifest from "@effected/manifest/BundleManifest";
 import * as CauseMessage from "@effected/telemetry/CauseMessage";
 import * as Data from "effect/Data";
@@ -80,7 +81,7 @@ const isPeerNotFound = (cause: unknown, peer: string): boolean =>
 const OG_RENDERER_PEERS = { satori: ["satori", "@resvg/resvg-js"] } as const;
 
 /** The image types an Open Graph consumer can render; anything else fails rather than shipping a mislabeled file. */
-const ACCEPT = ["png", "jpeg", "webp"] as const satisfies ReadonlyArray<ImageFormat>;
+const ACCEPT = ["png", "jpeg", "webp"] as const satisfies ReadonlyArray<ImageFormat.ImageFormat>;
 
 /**
  * The cache key's params: exactly what the generator receives, so any change to its input is a miss.
@@ -108,12 +109,12 @@ const OgImageInfoKey = Schema.Struct({
  */
 const tolerantDirectory = (directory: string) =>
 	Layer.effect(
-		ImageBackend,
+		ImageBackend.ImageBackend,
 		Effect.gen(function* () {
-			const backend = yield* ImageBackend;
+			const backend = yield* ImageBackend.ImageBackend;
 			return {
 				get: (key: string) => backend.get(key).pipe(Effect.orElseSucceed(() => Option.none())),
-				set: (params: ImageBackendSetParams) => backend.set(params).pipe(Effect.ignore),
+				set: (params: ImageBackend.SetParams) => backend.set(params).pipe(Effect.ignore),
 			};
 		}),
 	).pipe(Layer.provide(ImageBackend.layerDirectory({ directory })));
@@ -168,14 +169,14 @@ export const writeGeneratedOgImage = (
 	options: WriteGeneratedOgImageOptions,
 ): Effect.Effect<BundleManifest.OpenGraphImage, OgGenerateError, FileSystem.FileSystem | Path.Path> => {
 	const { packageName } = options.info;
-	const backend = options.cache === undefined ? ImageBackend.layerNone : tolerantDirectory(options.cache.directory);
+	const backend = options.cache === undefined ? ImageBackend.layerNoop : tolerantDirectory(options.cache.directory);
 	return Effect.gen(function* () {
 		const { bytes, facts } = yield* Effect.gen(function* () {
 			const key = yield* ImageCacheKey.fromParams(OgImageInfoKey, options.info, {
 				salt: options.cache?.salt ?? "",
 				namespace: "og",
 			});
-			const cache = yield* ImageCache;
+			const cache = yield* ImageCache.ImageCache;
 			return yield* cache.getOrGenerate(
 				key,
 				// A consumer-supplied generator: its rejection is passed through for the cache to wrap.

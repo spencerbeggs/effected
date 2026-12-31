@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, PlatformError } from "effect";
-import { ImageBackend, ImageBackendError } from "../src/cache.js";
+import * as ImageBackend from "../src/ImageBackend.js";
 import { fixture } from "./helpers.js";
 
 const DIR = "/cache/og";
@@ -17,7 +17,7 @@ const backend = (faults?: Parameters<typeof MemoryFileSystem.layerWith>[1]) =>
 describe("ImageBackend.layerDirectory", () => {
 	it.effect("round-trips bytes and content type, creating the directory", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			assert.isTrue(Option.isNone(yield* images.get(KEY)));
 			yield* images.set({ key: KEY, value: PNG, contentType: "image/png", tags: ["og"] });
 			const stored = yield* images.get(KEY);
@@ -33,7 +33,7 @@ describe("ImageBackend.layerDirectory", () => {
 
 	it.effect("a rewrite under a different format replaces the old file", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			yield* images.set({ key: KEY, value: PNG, contentType: "image/png" });
 			yield* images.set({ key: KEY, value: JPEG, contentType: "image/jpeg" });
 			const stored = yield* images.get(KEY);
@@ -45,9 +45,9 @@ describe("ImageBackend.layerDirectory", () => {
 
 	it.effect("a rename failing mid-write leaves no hit and no temp file", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			const error = yield* Effect.flip(images.set({ key: KEY, value: PNG, contentType: "image/png" }));
-			assert.instanceOf(error, ImageBackendError);
+			assert.instanceOf(error, ImageBackend.ImageBackendError);
 			assert.strictEqual(error.operation, "set");
 			assert.strictEqual(error.reason, "backend");
 			assert.isTrue(Option.isNone(yield* images.get(KEY)));
@@ -74,7 +74,7 @@ describe("ImageBackend.layerDirectory", () => {
 
 	it.effect("an unsupported content type is a typed set failure", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			const error = yield* Effect.flip(images.set({ key: KEY, value: PNG, contentType: "image/svg+xml" }));
 			assert.strictEqual(error.operation, "set");
 			// Matchable without reading the message, and the message names it too.
@@ -85,7 +85,7 @@ describe("ImageBackend.layerDirectory", () => {
 
 	it.effect("a key that is not a digest dies — it can never become a path", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			for (const bad of ["../escape", "a".repeat(63), "g".repeat(64), ` ${"a".repeat(63)}`]) {
 				const exit = yield* Effect.exit(images.get(bad));
 				assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), bad);
@@ -101,7 +101,7 @@ describe("ImageBackend.layerDirectory", () => {
 
 	it.effect("an upper-case key is lowered, so it names the lower-case key's file", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			yield* images.set({ key: KEY.toUpperCase(), value: PNG, contentType: "image/png" });
 			const fs = yield* FileSystem.FileSystem;
 			assert.deepStrictEqual(yield* fs.readDirectory(DIR), [`${KEY}.png`]);
@@ -114,7 +114,7 @@ describe("ImageBackend.layerDirectory", () => {
 
 	it.effect("inherited object keys are not content types", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			const fs = yield* FileSystem.FileSystem;
 			for (const contentType of ["constructor", "toString", "__proto__"]) {
 				const error = yield* Effect.flip(images.set({ key: KEY, value: PNG, contentType }));
@@ -127,7 +127,7 @@ describe("ImageBackend.layerDirectory", () => {
 
 	it.effect("a read error other than NotFound surfaces as a typed get failure", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			const error = yield* Effect.flip(images.get(KEY));
 			assert.strictEqual(error.operation, "get");
 		}).pipe(
@@ -163,7 +163,7 @@ const interleavedBackend = backend({
 describe("ImageBackend directory concurrency (review focus 4)", () => {
 	it.effect("two concurrent writers for one key leave one writer's complete bytes", () =>
 		Effect.gen(function* () {
-			const images = yield* ImageBackend;
+			const images = yield* ImageBackend.ImageBackend;
 			yield* Effect.all(
 				[
 					images.set({ key: KEY, value: PNG, contentType: "image/png" }),
@@ -192,21 +192,21 @@ describe("ImageBackendError.message", () => {
 	it("appends every distinct message of the cause chain, nearest first", () => {
 		const cause = new Error("read failed", { cause: new Error("EIO: i/o error") });
 		assert.strictEqual(
-			new ImageBackendError({ ...base, cause }).message,
+			new ImageBackend.ImageBackendError({ ...base, cause }).message,
 			`Image backend get failed for key "${KEY}" (backend): read failed: EIO: i/o error`,
 		);
 	});
 
 	it("appends a cross-realm-like plain { message } cause, which instanceof Error would miss", () => {
 		assert.strictEqual(
-			new ImageBackendError({ ...base, cause: { message: "foreign" } }).message,
+			new ImageBackend.ImageBackendError({ ...base, cause: { message: "foreign" } }).message,
 			`Image backend get failed for key "${KEY}" (backend): foreign`,
 		);
 	});
 
 	it("renders the summary alone when the cause's message is empty or absent", () => {
 		const summary = `Image backend get failed for key "${KEY}" (backend)`;
-		assert.strictEqual(new ImageBackendError({ ...base, cause: new Error("") }).message, summary);
-		assert.strictEqual(new ImageBackendError({ ...base, cause: { code: "EIO" } }).message, summary);
+		assert.strictEqual(new ImageBackend.ImageBackendError({ ...base, cause: new Error("") }).message, summary);
+		assert.strictEqual(new ImageBackend.ImageBackendError({ ...base, cause: { code: "EIO" } }).message, summary);
 	});
 });

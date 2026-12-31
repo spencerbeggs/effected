@@ -10,26 +10,28 @@ sources:
     resource: ../../packages/store/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2026-12-30T22:27:14Z
 x-okfit-integrity:
   generated:
-    body: 7823558286293c1a
+    body: c641812392ef8497
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: 5e886d6d0e92bb01
+    at: 2026-12-31T01:26:09Z
+    content: 376bcbf9bf08be4c
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2026-12-31T01:26:09Z
 ---
 
 # Store is named for its primitive, not its backend
 
 ## Context
 
-`@effected/store` ships one runtime dependency, `@effect/sql-sqlite-node`
+`@effected/store` reaches one database driver, `@effect/sql-sqlite-node`
 (see [store is v4 SQLite](store-v4-sqlite.md)), and today that is the
-only driver its `layerSqlite`/`layerTest` convenience layers wire up.
+only driver the layers behind its `./node` and `./testing` entries wire up.
 Naming the package or its services after SQLite would have been the
 obvious shorthand.
 
@@ -37,13 +39,13 @@ obvious shorthand.
 
 The package and its two services are named for what they are — a
 schema-versioned migrated `SqlClient` (`Store`) and a `key -> Uint8Array`
-cache with TTL, tags and eviction (`Cache`) — sharing one
+cache with TTL, tags and eviction (`SqlCache`) — sharing one
 migration-ledger engine, rather than for the SQLite driver that backs
 them today. The driver-agnostic `layer` static on both services requires
 only an abstract `SqlClient` in `R`, so any v4 Effect SQL driver
-satisfies it; the SQLite-naming statics (`layerSqlite`, `layerTest`) are
-explicitly the ones that name the driver, and no store type signature
-outside them exposes a `SqliteClient` type.
+satisfies it; the layers that open SQLite sit behind `./node` and
+`./testing`, and no type signature of the main entry exposes a
+`SqliteClient` type.
 
 ## Alternatives rejected
 
@@ -56,7 +58,7 @@ outside them exposes a `SqliteClient` type.
 ## Consequences
 
 Adding a second SQL driver in the future costs no rename: the package
-name, `Store` and `Cache` already describe the primitive rather than
+name, `Store` and `SqlCache` already describe the primitive rather than
 today's implementation. Any change that would make the driver visible on
 an abstract-facing type signature is a regression against this decision,
 not a refactor to accept.

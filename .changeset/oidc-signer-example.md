@@ -1,5 +1,5 @@
 ---
-"@effected/oidc": patch
+"@effected/jwt": patch
 ---
 
 ## Documentation

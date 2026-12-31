@@ -218,6 +218,9 @@ catalogs:
     '@effect/platform-node':
       specifier: 4.2.2
       version: 4.2.2
+    '@effect/sql-sqlite-node':
+      specifier: 4.2.2
+      version: 4.2.2
     '@effect/tsgo':
       specifier: 0.79.0
       version: 0.79.0
@@ -411,6 +414,9 @@ importers:
       '@effect/platform-node':
         specifier: catalog:effected
         version: 4.2.2(effect@4.2.2)(redis@6.4.0)
+      '@effect/sql-sqlite-node':
+        specifier: catalog:effected
+        version: 4.2.2(effect@4.2.2)
       '@effect/vitest':
         specifier: catalog:effected
         version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
@@ -1104,9 +1110,6 @@ importers:
       '@effected/jwt':
         specifier: workspace:^
         version: link:../jwt
-      '@effected/oidc':
-        specifier: workspace:^
-        version: link:../oidc
       '@effected/semver':
         specifier: workspace:^
         version: link:../semver
@@ -1192,9 +1195,6 @@ importers:
       '@effected/npm':
         specifier: workspace:^
         version: link:../npm
-      '@effected/oidc':
-        specifier: workspace:^
-        version: link:../oidc
       '@effected/sbom':
         specifier: workspace:^
         version: link:../sbom
@@ -1828,31 +1828,6 @@ importers:
         specifier: catalog:effected
         version: 7.1.2
 
-  packages/oidc:
-    dependencies:
-      '@effected/jwt':
-        specifier: workspace:^
-        version: link:../jwt
-      '@effected/telemetry':
-        specifier: workspace:^
-        version: link:../telemetry
-    devDependencies:
-      '@effect/platform-node':
-        specifier: catalog:effected
-        version: 4.2.2(effect@4.2.2)(redis@6.4.0)
-      '@effect/vitest':
-        specifier: catalog:effected
-        version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
-      '@types/node':
-        specifier: catalog:effected
-        version: 26.6.12
-      effect:
-        specifier: catalog:effected
-        version: 4.2.2
-      typescript:
-        specifier: catalog:effected
-        version: 7.1.2
-
   packages/package-json:
     dependencies:
       '@effected/files':
@@ -2109,9 +2084,9 @@ importers:
       '@effected/http':
         specifier: workspace:^
         version: link:../http
-      '@effected/oidc':
+      '@effected/jwt':
         specifier: workspace:^
-        version: link:../oidc
+        version: link:../jwt
       '@effected/package-json':
         specifier: workspace:^
         version: link:../package-json
@@ -2304,13 +2279,13 @@ importers:
 
   packages/store:
     dependencies:
-      '@effect/sql-sqlite-node':
-        specifier: 4.2.2
-        version: 4.2.2(effect@4.2.2)
       '@effected/telemetry':
         specifier: workspace:^
         version: link:../telemetry
     devDependencies:
+      '@effect/sql-sqlite-node':
+        specifier: catalog:effected
+        version: 4.2.2(effect@4.2.2)
       '@effect/vitest':
         specifier: catalog:effected
         version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
@@ -2757,9 +2732,6 @@ importers:
       '@effected/oauth':
         specifier: workspace:*
         version: link:../packages/oauth
-      '@effected/oidc':
-        specifier: workspace:*
-        version: link:../packages/oidc
       '@effected/package-json':
         specifier: workspace:*
         version: link:../packages/package-json

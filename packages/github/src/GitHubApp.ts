@@ -1,4 +1,5 @@
-import { Jwt, JwtKey } from "@effected/jwt";
+import * as Jwt from "@effected/jwt/Jwt";
+import * as JwtKey from "@effected/jwt/JwtKey";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";

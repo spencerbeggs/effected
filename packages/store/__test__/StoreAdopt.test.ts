@@ -7,9 +7,9 @@ import * as SqliteMigrator from "@effect/sql-sqlite-node/SqliteMigrator";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import { Cause, Context, DateTime, Effect, Exit, Layer, Option } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import type { StoreMigration, StoreOptions } from "../src/index.js";
-import { Store, StoreError, StoreMigrationError } from "../src/index.js";
 import { applyPending } from "../src/internal/migrator.js";
+import { NodeStore } from "../src/node.js";
+import * as Store from "../src/Store.js";
 
 const dir = mkdtempSync(join(tmpdir(), "effected-store-adopt-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -49,17 +49,17 @@ const legacyKeys = {
 
 // Migration 1 is a plain CREATE TABLE: re-running it against the adopted
 // database fails, so "no re-run" is observable rather than assumed.
-const initial: StoreMigration = {
+const initial: Store.Migration = {
 	id: 1,
 	name: "initial",
 	up: (sql) => sql`CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)`,
 };
-const testArtifacts: StoreMigration = {
+const testArtifacts: Store.Migration = {
 	id: 2,
 	name: "test_artifacts",
 	up: (sql) => sql`CREATE TABLE artifacts (id INTEGER PRIMARY KEY)`,
 };
-const addTags: StoreMigration = {
+const addTags: Store.Migration = {
 	id: 3,
 	name: "add_tags",
 	up: (sql) => sql`CREATE TABLE tags (name TEXT PRIMARY KEY)`,
@@ -67,13 +67,13 @@ const addTags: StoreMigration = {
 
 const openStore = <A, E>(
 	filename: string,
-	options: StoreOptions,
-	use: (store: Store["Service"]) => Effect.Effect<A, E>,
+	options: Store.Options,
+	use: (store: Store.Store["Service"]) => Effect.Effect<A, E>,
 ) =>
 	Effect.exit(
 		Effect.gen(function* () {
-			return yield* use(yield* Store);
-		}).pipe(Effect.provide(Store.layerSqlite({ ...options, filename }))),
+			return yield* use(yield* Store.Store);
+		}).pipe(Effect.provide(NodeStore.layer({ ...options, filename }))),
 	);
 
 /** Read a database directly, outside any Store, so assertions do not trust the code under test. */
@@ -108,9 +108,9 @@ const failureOf = (exit: Exit.Exit<unknown, unknown>): unknown => {
 
 const assertAdoptFailure = (exit: Exit.Exit<unknown, unknown>, message: RegExp) => {
 	const error = failureOf(exit);
-	assert.instanceOf(error, StoreError);
-	assert.strictEqual((error as StoreError).operation, "adopt");
-	const cause = (error as StoreError).cause;
+	assert.instanceOf(error, Store.StoreError);
+	assert.strictEqual((error as Store.StoreError).operation, "adopt");
+	const cause = (error as Store.StoreError).cause;
 	assert.instanceOf(cause, Error);
 	assert.match(cause instanceof Error ? cause.message : "", message);
 };
@@ -139,8 +139,8 @@ describe("Store adoptMigratorLedger", () => {
 			yield* runEffectMigrator(filename, legacyKeys);
 			const exit = yield* openStore(filename, { migrations: [initial, testArtifacts] }, () => Effect.void);
 			const error = failureOf(exit);
-			assert.instanceOf(error, StoreMigrationError);
-			assert.strictEqual((error as StoreMigrationError).id, 1);
+			assert.instanceOf(error, Store.StoreMigrationError);
+			assert.strictEqual((error as Store.StoreMigrationError).id, 1);
 		}),
 	);
 
@@ -184,7 +184,7 @@ describe("Store adoptMigratorLedger", () => {
 		Effect.gen(function* () {
 			const filename = freshFile();
 			yield* runEffectMigrator(filename, legacyKeys);
-			const options: StoreOptions = { migrations: [initial, testArtifacts, addTags], adoptMigratorLedger: true };
+			const options: Store.Options = { migrations: [initial, testArtifacts, addTags], adoptMigratorLedger: true };
 			assert.isTrue(Exit.isSuccess(yield* openStore(filename, options, () => Effect.void)));
 			const first = ownLedger(filename);
 			assert.isTrue(Exit.isSuccess(yield* openStore(filename, options, () => Effect.void)));
@@ -231,7 +231,7 @@ describe("Store adoptMigratorLedger", () => {
 			Effect.gen(function* () {
 				const filename = freshFile();
 				yield* runEffectMigrator(filename, legacyKeys);
-				const renamed: StoreMigration = { ...initial, name: "0001_initial" };
+				const renamed: Store.Migration = { ...initial, name: "0001_initial" };
 				const exit = yield* openStore(
 					filename,
 					{ migrations: [renamed, testArtifacts, addTags], adoptMigratorLedger: true },
@@ -277,16 +277,18 @@ describe("Store adoptMigratorLedger", () => {
 	});
 });
 
-describe("Store.layerSqliteAs", () => {
+describe("NodeStore.layerAs", () => {
 	it.effect("provides the consumer's key over its own file and ledger, never the inner Store", () =>
 		Effect.gen(function* () {
-			class RegistryStore extends Context.Service<RegistryStore, Store["Service"]>()("store-test/RegistryStore") {}
+			class RegistryStore extends Context.Service<RegistryStore, Store.Store["Service"]>()(
+				"store-test/RegistryStore",
+			) {}
 			const registryFile = freshFile();
 			const leaked = yield* Effect.gen(function* () {
 				const registry = yield* RegistryStore;
 				yield* registry.client`INSERT INTO notes (body) VALUES ('kept')`;
-				return yield* Effect.serviceOption(Store);
-			}).pipe(Effect.provide(Store.layerSqliteAs(RegistryStore, { filename: registryFile, migrations: [initial] })));
+				return yield* Effect.serviceOption(Store.Store);
+			}).pipe(Effect.provide(NodeStore.layerAs(RegistryStore, { filename: registryFile, migrations: [initial] })));
 			assert.isTrue(Option.isNone(leaked));
 			assert.deepStrictEqual(
 				ownLedger(registryFile).map((row) => row.name),
@@ -296,16 +298,18 @@ describe("Store.layerSqliteAs", () => {
 	);
 
 	it("rejects a key whose shape is incompatible or adds members, and outputs only the key", () => {
-		class Keyed extends Context.Service<Keyed, Store["Service"]>()("store-test/Keyed") {}
+		class Keyed extends Context.Service<Keyed, Store.Store["Service"]>()("store-test/Keyed") {}
 		class Unrelated extends Context.Service<Unrelated, { readonly name: string }>()("store-test/Unrelated") {}
-		class Wider extends Context.Service<Wider, Store["Service"] & { readonly extra: string }>()("store-test/Wider") {}
-		const live = Store.layerSqliteAs(Keyed, { filename: ":memory:", migrations: [] });
+		class Wider extends Context.Service<Wider, Store.Store["Service"] & { readonly extra: string }>()(
+			"store-test/Wider",
+		) {}
+		const live = NodeStore.layerAs(Keyed, { filename: ":memory:", migrations: [] });
 		// @ts-expect-error the inner Store is provided internally, never output
-		const withStore: Layer.Layer<Store | Keyed, unknown, unknown> = live;
+		const withStore: Layer.Layer<Store.Store | Keyed, unknown, unknown> = live;
 		// @ts-expect-error a key over an unrelated shape
-		const unrelated = () => Store.layerSqliteAs(Unrelated, { filename: ":memory:", migrations: [] });
+		const unrelated = () => NodeStore.layerAs(Unrelated, { filename: ":memory:", migrations: [] });
 		// @ts-expect-error a key over a wider shape would be handed a value missing `extra`
-		const wider = () => Store.layerSqliteAs(Wider, { filename: ":memory:", migrations: [] });
+		const wider = () => NodeStore.layerAs(Wider, { filename: ":memory:", migrations: [] });
 		assert.isDefined(withStore);
 		assert.isFunction(unrelated);
 		assert.isFunction(wider);
@@ -313,8 +317,8 @@ describe("Store.layerSqliteAs", () => {
 });
 
 /** Reversible twins of the fixtures: rollback must be able to drop what adoption claimed. */
-const initialR: StoreMigration = { ...initial, down: (sql) => sql`DROP TABLE notes` };
-const testArtifactsR: StoreMigration = { ...testArtifacts, down: (sql) => sql`DROP TABLE artifacts` };
+const initialR: Store.Migration = { ...initial, down: (sql) => sql`DROP TABLE notes` };
+const testArtifactsR: Store.Migration = { ...testArtifacts, down: (sql) => sql`DROP TABLE artifacts` };
 
 const marker = (filename: string) =>
 	inspect(filename, (db) => {
@@ -338,7 +342,7 @@ describe("Store adoptMigratorLedger is one-shot", () => {
 		Effect.gen(function* () {
 			const filename = freshFile();
 			yield* runEffectMigrator(filename, legacyKeys);
-			const options: StoreOptions = { migrations: [initialR, testArtifactsR], adoptMigratorLedger: true };
+			const options: Store.Options = { migrations: [initialR, testArtifactsR], adoptMigratorLedger: true };
 
 			assert.isTrue(Exit.isSuccess(yield* openStore(filename, options, (store) => store.rollback(0))));
 			// The rollback really unwound the adopted history.
@@ -404,8 +408,8 @@ describe("Store adoptMigratorLedger is one-shot", () => {
 				() => Effect.void,
 			);
 			const error = failureOf(exit);
-			assert.instanceOf(error, StoreError);
-			assert.strictEqual((error as StoreError).operation, "adopt");
+			assert.instanceOf(error, Store.StoreError);
+			assert.strictEqual((error as Store.StoreError).operation, "adopt");
 			assert.deepStrictEqual(ownLedger(filename), []);
 			assert.deepStrictEqual(marker(filename), []);
 		}),
@@ -478,13 +482,13 @@ describe("Store adoptMigratorLedger records the decision even when nothing is co
 		Effect.gen(function* () {
 			const filename = freshFile();
 			yield* runEffectMigrator(filename, { "0001_initial": legacyKeys["0001_initial"] }, "legacy_migrations");
-			const idempotent: StoreMigration = {
+			const idempotent: Store.Migration = {
 				id: 1,
 				name: "initial",
 				up: (sql) => sql`CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)`,
 				down: (sql) => sql`DROP TABLE notes`,
 			};
-			const custom: StoreOptions = { migrations: [idempotent], adoptMigratorLedger: { table: "legacy_migrations" } };
+			const custom: Store.Options = { migrations: [idempotent], adoptMigratorLedger: { table: "legacy_migrations" } };
 			// Era 1: Store WITHOUT the option fills its own ledger.
 			assert.isTrue(Exit.isSuccess(yield* openStore(filename, { migrations: [idempotent] }, () => Effect.void)));
 			// Era 2: the option is turned on, with a custom table. The own ledger is
@@ -521,7 +525,7 @@ describe("Store adoptMigratorLedger gap rule counts what is adopted", () => {
 				"0001_initial": legacyKeys["0001_initial"],
 				"0003_tags": "CREATE TABLE tags (name TEXT PRIMARY KEY)",
 			});
-			const idempotent = (id: number, name: string, table: string): StoreMigration => ({
+			const idempotent = (id: number, name: string, table: string): Store.Migration => ({
 				id,
 				name,
 				up: (sql) => sql.unsafe(`CREATE TABLE IF NOT EXISTS ${table} (id INTEGER PRIMARY KEY)`),
@@ -566,10 +570,10 @@ describe("Store adoptMigratorLedger outside SQLite", () => {
 		),
 	).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" })));
 
-	const build = (options: StoreOptions) =>
+	const build = (options: Store.Options) =>
 		Effect.exit(
 			Effect.provide(
-				Effect.flatMap(Store, (store) => store.status),
+				Effect.flatMap(Store.Store, (store) => store.status),
 				Store.layer(options).pipe(Layer.provide(PgLike)),
 			),
 		);
@@ -595,7 +599,7 @@ describe("Store adoptMigratorLedger honours rollback history", () => {
 				const filename = freshFile();
 				yield* runEffectMigrator(filename, { "0001_initial": legacyKeys["0001_initial"] });
 				// Era 1, no options: an idempotent migration over the legacy file.
-				const idempotent: StoreMigration = {
+				const idempotent: Store.Migration = {
 					id: 1,
 					name: "initial",
 					up: (sql) => sql`CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)`,

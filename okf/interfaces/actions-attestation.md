@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-09T21:01:21Z
+  at: 2026-12-31T00:02:52Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:24.796Z
@@ -24,13 +24,15 @@ verified:
     at: 2026-11-25T21:38:57Z
   - by: human:spencer
     at: 2026-12-10T01:35:52Z
+  - by: human:spencer
+    at: 2026-12-31T01:26:18Z
 x-okfit-integrity:
   generated:
-    body: e3d5643a2eb21745
+    body: e02bbeeff874bb2a
   verified:
     by: human:spencer
-    at: 2026-12-10T01:35:52Z
-    content: f776181c85957c27
+    at: 2026-12-31T01:26:18Z
+    content: cc0e26bd85e44cf6
 ---
 
 # actions-attestation
@@ -40,7 +42,7 @@ x-okfit-integrity:
 Three modules: the runner's OIDC token issuer, and two adapters —
 `ActionsIdentityToken` and `ActionsProvenance` — that close the inverted
 contracts [`sbom`](../modules/sbom.md) requires: the identity contract
-declared in [`oidc`](../modules/oidc.md), and the provenance source. What lives here is the
+declared in [`jwt`](../modules/jwt.md), and the provenance source. What lives here is the
 runner-shaped half only: reading the token-request variables a workflow
 grants itself with `id-token: write`, and handing the resulting identity
 and workflow facts to a package that must not know it is running inside an
@@ -124,7 +126,7 @@ the runner does. Every token is signed by an `@effected/jwt/testing`
 `TestIssuer` made under `ActionsOidc.issuer`, the one issuer
 `ActionsOidc.verify` accepts, over `ActionsOidc.testClaims` with the caller's
 overrides, and carries its own `jti`, so two tokens minted in one second
-differ. The issuer's `resolverLayer` verifies a minted token; nothing reaches
+differ. The issuer's `layerResolver` verifies a minted token; nothing reaches
 the network. `handle(request: Request)` is the route as a web-standard
 handler, and `httpClient` is built over it, so there is one implementation:
 `handle` matches the path and leaves the host to whatever server mounts it,

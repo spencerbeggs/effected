@@ -376,11 +376,11 @@ describe("comment fidelity (#127)", () => {
 				}),
 		);
 
-		it.effect("flow: an own-line comment after the last item becomes the sequence's trailing comment (PR #338)", () =>
+		it.effect("flow: an own-line comment after the last item stays inside the brackets (PR #338)", () =>
 			Effect.gen(function* () {
 				const doc = yield* YamlDocument.parse("[ a,\nb\n# own\n]\n");
 				const seq = doc.contents as YamlNode.YamlSeq;
-				assert.strictEqual(seq.comment, " own");
+				assert.strictEqual(seq.commentInside, " own");
 				// Pin the exact FIRST emission — a stringifier that dropped or
 				// relocated `# own` could still fixed-point on its reduced output.
 				const out = yield* doc.stringify();
@@ -431,7 +431,7 @@ describe("comment fidelity (#127)", () => {
 					const doc = yield* YamlDocument.parse(source);
 					const seq = firstMap(doc).items[0]?.value;
 					assert.instanceOf(seq, YamlNode.YamlSeq);
-					assert.strictEqual((seq as YamlNode.YamlSeq).comment, "\n tail");
+					assert.strictEqual((seq as YamlNode.YamlSeq).commentInside, "\n tail");
 					const out = YamlFormat.formatToString(source);
 					assert.strictEqual(out, "a:\n  [\n    1,\n    2\n\n    # tail\n  ]\n");
 					assert.strictEqual(YamlFormat.formatToString(out), out);
@@ -998,9 +998,7 @@ describe("comment fidelity (#127)", () => {
 				const events = yield* Stream.runCollect(
 					YamlVisitor.visit("# header\n# section\na: 1 # trailing\n...\n# tail\n"),
 				);
-				const comments = [...events]
-					.filter((e) => e._tag === "Comment")
-					.map((e) => e as { readonly text: string; readonly placement: "leading" | "trailing" });
+				const comments = [...events].filter(YamlVisitor.Event.$is("Comment"));
 				assert.deepStrictEqual(
 					comments.map((c) => [c.placement, c.text]),
 					[

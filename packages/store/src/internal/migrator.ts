@@ -8,10 +8,10 @@ import type { SqlError } from "effect/sql/SqlError";
 import { Attr } from "./telemetry.js";
 
 // The migration-ledger engine shared by `Store` (user migrations over
-// `_store_migrations`) and `Cache` (its fixed schema over `_cache_migrations`).
+// `_store_migrations`) and `SqlCache` (its fixed schema over `_cache_migrations`).
 //
 // The engine is deliberately facade-free: it works over raw records and fails
-// with raw `MigratorFailure` values; `Store.ts` and `Cache.ts` materialize the
+// with raw `MigratorFailure` values; `Store.ts` and `SqlCache.ts` materialize the
 // public error classes. It never imports a facade module.
 
 /** A single migration as the engine sees it; callback values are discarded. */

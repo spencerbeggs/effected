@@ -1,14 +1,14 @@
-import { IdentityToken, IdentityTokenError } from "@effected/oidc";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { OidcTokenIssuer } from "./OidcTokenIssuer.js";
 
 /**
- * Serves `@effected/oidc`'s `IdentityToken` contract from the runner's own OIDC
+ * Serves `@effected/jwt`'s `IdentityToken` contract from the runner's own OIDC
  * token service, so signing an SBOM inside a workflow needs no further wiring.
  *
  * @remarks
- * `@effected/oidc` declares `IdentityToken` — one method, one audience,
+ * `@effected/jwt` declares `IdentityToken` — one method, one audience,
  * one redacted token — precisely so that a consumer of a token, such as
  * `@effected/sbom`'s signer, does not drag the Actions runtime in. This is the
  * layer that closes the inversion from the other side: it serves that contract
@@ -55,11 +55,13 @@ export class ActionsIdentityToken {
 	 * every action using `ActionRuntime.layer` has its requirements at hand —
 	 * does not construct a second one.
 	 */
-	static readonly layer: Layer.Layer<IdentityToken, never, OidcTokenIssuer> = Layer.effect(
-		IdentityToken,
+	static readonly layer: Layer.Layer<IdentityToken.IdentityToken, never, OidcTokenIssuer> = Layer.effect(
+		IdentityToken.IdentityToken,
 		Effect.map(OidcTokenIssuer, (issuer) => ({
 			token: (audience: string) =>
-				issuer.token(audience).pipe(Effect.mapError((cause) => new IdentityTokenError({ audience, cause }))),
+				issuer
+					.token(audience)
+					.pipe(Effect.mapError((cause) => new IdentityToken.IdentityTokenError({ audience, cause }))),
 		})),
 	);
 }

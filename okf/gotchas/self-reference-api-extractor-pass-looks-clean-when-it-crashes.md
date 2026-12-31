@@ -17,10 +17,10 @@ sources:
     title: "The kit's build defaults: declarations = modules"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T19:05:51Z
+  at: 2026-12-30T23:10:27Z
 x-okfit-integrity:
   generated:
-    body: 9fd985fe75b9c94c
+    body: 0971a2bc4be2db17
 ---
 
 # A package that names its own root types once showed one warning or none, until the bundler resolved the self-reference to declarations
@@ -32,9 +32,7 @@ it. `@savvy-web/tsdown-plugins` 2.10.0 gives the second API Extractor pass a
 `paths` mapping from the package's own export specifiers to its built
 declaration files, so a type-only self-reference such as
 `import type * as Jsonl from "@effected/jsonl"` resolves to declarations, not
-to `src`.[^tsdown-plugins] A forced build of `@effected/images` records 0
-warnings and no `ae-wrong-input-file-type` in the `issues.json` it writes. That
-file is build output and is not in version control.
+to `src`.[^tsdown-plugins]
 
 ## What still holds
 

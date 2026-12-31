@@ -4,7 +4,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
-import { CommandNeutralizer } from "../src/index.js";
+import * as CommandNeutralizer from "../src/CommandNeutralizer.js";
 import { LINE_BREAK, commandLines, isCommand } from "./helpers/runnerCommands.js";
 
 /** The marker: U+2800 BRAILLE PATTERN BLANK. */

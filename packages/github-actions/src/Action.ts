@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { WorkflowCommand } from "@effected/github-commands";
+import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import * as Cause from "effect/Cause";
 import type { Digest, Mac, SecureRandom, Signature } from "effect/crypto";
 import * as Effect from "effect/Effect";

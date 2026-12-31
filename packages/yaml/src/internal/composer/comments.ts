@@ -4,11 +4,12 @@
 // already-composed node.
 //
 // Attribution semantics (the NODE-LEVEL model, prior art: the `yaml` npm
-// package). Comments live on NODES; `YamlPair` carries none. An own-line
-// comment attaches FORWARD to the following entry's KEY node as
-// `commentBefore`; a comment on the same line as the end of an entry attaches
-// to that entry's VALUE node as the trailing `comment`; own-line comments
-// after a collection's last entry become the collection's own `comment` when
+// package). Comments live on NODES; a `YamlPair` carries one alone, the comment
+// on the line of its `:` where that line is neither the key's nor the value's
+// (`? [a]` above `: # c`). An own-line comment attaches FORWARD to the
+// following entry's KEY node as `commentBefore`; a comment on the same line as
+// the end of an entry attaches to that entry's VALUE node as the trailing
+// `comment`; own-line comments after a collection's last entry become the collection's own `comment` when
 // at (or beyond) the collection's content column and escape to the outer
 // scope when shallower; `spaceBefore` is set on the key node when a blank
 // line precedes the entry (and its `commentBefore` block); blank lines
@@ -17,7 +18,11 @@
 //
 // Two node slots per entry rather than one pair slot is the whole point: a
 // key-line comment (`a: # kc`) and a value's trailing comment are different
-// fields, so neither has to relocate onto the other's line.
+// fields, so neither has to relocate onto the other's line. The slot of the
+// pair stands for the one line that belongs to no node.
+//
+// A flow collection has two more places, and a field for each: `comment` is
+// behind the closing bracket, `commentInside` in front of it.
 //
 // ── Recorded divergences from the reference `yaml` npm package ─────────────
 //
@@ -48,12 +53,10 @@ import { YamlAlias, YamlMap, YamlPair, YamlScalar, YamlSeq } from "../node.js";
 import { isBlank } from "../white-space.js";
 import { getLineStarts, isBlankLine, lineAt, sameLine } from "./state.js";
 
-/** The comment field triple accepted by {@link withCommentFields}. */
+/** The comment field triple that every node has, accepted by {@link withCommentFields}. */
 export interface CommentFields {
 	commentBefore?: string;
 	comment?: string;
-	/** Behind the closing bracket of a flow collection of several lines; no other node has it. */
-	commentAfter?: string;
 	spaceBefore?: boolean;
 }
 
@@ -146,16 +149,28 @@ export function nodeStart(node: YamlNode, comment = -1): number {
 /**
  * The scalar that the text of `node` ends in: the one reached through the last
  * child of each collection. A comment below a last child ends the text itself.
+ * `isKey` tells that it is in the key of an entry with no value, which is
+ * written with the line of a `:` below it, whether the source has one or not.
  */
-function deepestTrailingScalar(node: YamlNode): YamlScalar | undefined {
+function deepestTrailingScalar(
+	node: YamlNode | undefined,
+): { readonly scalar: YamlScalar; readonly isKey: boolean } | undefined {
 	let current: YamlNode | undefined = node;
+	let isKey = false;
 	while (current instanceof YamlMap || current instanceof YamlSeq) {
-		if (current.comment !== undefined || current.commentAfter !== undefined) return undefined;
+		if (current.comment !== undefined || current.commentInside !== undefined) return undefined;
 		const last: YamlPair | YamlNode | undefined = current.items.at(-1);
+		// With no value the comment behind the `:` ends the entry.
+		if (last instanceof YamlPair && last.value === null && last.comment !== undefined) return undefined;
+		if (last instanceof YamlPair && last.value === null) isKey = true;
 		current = last instanceof YamlPair ? (last.value ?? last.key) : last;
 	}
-	return current instanceof YamlScalar ? current : undefined;
+	return current instanceof YamlScalar ? { scalar: current, isKey } : undefined;
 }
+
+/** True for a block scalar that keeps its line breaks. An empty one is written `""`. */
+const keepsLines = ({ style, chomp, value }: YamlScalar): boolean =>
+	(style === "block-literal" || style === "block-folded") && chomp === "keep" && value !== "";
 
 /**
  * True when the text of `node` ends in a block scalar that keeps its line
@@ -163,13 +178,12 @@ function deepestTrailingScalar(node: YamlNode): YamlScalar | undefined {
  * right behind it would be a part of the string, whatever stood between the
  * two in the source: a blank line of the scalar, one of tabs, or one below the
  * indicator of the next entry. So no `spaceBefore`, and no blank line in front
- * of a comment, is recorded there.
+ * of a comment, is recorded there. Below the `:` of an entry with no value it
+ * is no part of the key.
  */
 export function endsInKeptLines(node: YamlNode | undefined): boolean {
-	const scalar = node === undefined ? undefined : deepestTrailingScalar(node);
-	if (scalar?.style !== "block-literal" && scalar?.style !== "block-folded") return false;
-	// An empty one is written `""`.
-	return scalar.chomp === "keep" && scalar.value !== "";
+	const end = deepestTrailingScalar(node);
+	return end !== undefined && !end.isKey && keepsLines(end.scalar);
 }
 
 /**
@@ -184,8 +198,9 @@ export function isDividedFrom(text: string, above: YamlNode | undefined, offset:
 
 /** True when the line of blanks at `start` is the last line of the block scalar that the text of `node` ends in. */
 function holdsLine(text: string, node: YamlNode, start: number): boolean {
-	const scalar = deepestTrailingScalar(node);
+	const { scalar, isKey = false } = deepestTrailingScalar(node) ?? {};
 	if (typeof scalar?.value !== "string") return false;
+	if (isKey && keepsLines(scalar)) return start < scalar.offset + scalar.length;
 	if (scalar.style !== "block-literal" && scalar.style !== "block-folded") return false;
 	const last = /(?:^|\n)([ \t]+)\n*$/.exec(scalar.value)?.[1];
 	if (last === undefined) return false;
@@ -281,7 +296,7 @@ export function withCommentAbove(node: YamlNode, comment: string): YamlNode {
 /** Rebuild `node` without `field`. */
 export function withoutField(
 	node: YamlNode,
-	field: "commentBefore" | "comment" | "commentAfter" | "spaceBefore",
+	field: "commentBefore" | "comment" | "commentInside" | "spaceBefore",
 ): YamlNode {
 	const { [field as "comment"]: _, ...others } = node;
 	if (others._tag === "YamlMap") return new YamlMap(others);
@@ -300,43 +315,35 @@ function overlaid(node: YamlNode, fields: CommentFields): YamlNode {
 function mergedCommentFields(existing: CommentFields, incoming: CommentFields): CommentFields {
 	const commentBefore = joinOptional(existing.commentBefore, incoming.commentBefore);
 	const comment = joinOptional(existing.comment, incoming.comment);
-	const commentAfter = joinOptional(existing.commentAfter, incoming.commentAfter);
 	const spaceBefore = incoming.spaceBefore ?? existing.spaceBefore;
 	return {
 		...(commentBefore !== undefined ? { commentBefore } : {}),
 		...(comment !== undefined ? { comment } : {}),
-		...(commentAfter !== undefined ? { commentAfter } : {}),
 		...(spaceBefore !== undefined ? { spaceBefore } : {}),
 	};
 }
 
-/** True when a comment stands between the brackets of the flow collection `node`, at any depth, above its own. */
+/** True when a comment stands between the brackets of the flow collection `node`, at any depth. */
 export function holdsComment(node: YamlNode): boolean {
 	const commented = (inner: YamlNode): boolean =>
-		inner.commentBefore !== undefined ||
-		inner.comment !== undefined ||
-		(!(inner instanceof YamlScalar || inner instanceof YamlAlias) && inner.commentAfter !== undefined) ||
-		holdsComment(inner);
+		inner.commentBefore !== undefined || inner.comment !== undefined || holdsComment(inner);
 	if (node instanceof YamlMap) {
-		return node.items.some((pair) => commented(pair.key) || (pair.value !== null && commented(pair.value)));
+		return (
+			node.commentInside !== undefined ||
+			node.items.some(
+				(pair) => pair.comment !== undefined || commented(pair.key) || (pair.value !== null && commented(pair.value)),
+			)
+		);
 	}
-	return node instanceof YamlSeq && node.items.some(commented);
-}
-
-/** True for a flow collection that spans two or more lines of `text`. */
-export function isFlowOfLines(node: YamlNode, text: string): boolean {
-	return (
-		(node instanceof YamlMap || node instanceof YamlSeq) &&
-		node.style === "flow" &&
-		!sameLine(text, node.offset, node.offset + node.length)
-	);
+	return node instanceof YamlSeq && (node.commentInside !== undefined || node.items.some(commented));
 }
 
 /**
- * Rebuild `node` with `comment`, which stands behind it in `text`. Behind a
- * flow collection of several lines it is the `commentAfter`: its `comment` is
- * the run above the closing bracket.
+ * The comments of `node` as they stand behind it when it is written with
+ * nothing inside: `{}` and `[]` have no line for the one between the brackets.
  */
-export function withCommentBehind(node: YamlNode, comment: string, text: string): YamlNode {
-	return withCommentFields(node, isFlowOfLines(node, text) ? { commentAfter: comment } : { comment });
-}
+export const commentOfEmpty = (node: YamlNode): string | undefined =>
+	joinOptional(node instanceof YamlMap || node instanceof YamlSeq ? node.commentInside : undefined, node.comment);
+
+/** Rebuild `node` with `comment`, which stands behind it. */
+export const withCommentBehind = (node: YamlNode, comment: string): YamlNode => withCommentFields(node, { comment });

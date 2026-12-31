@@ -186,7 +186,7 @@ const program = Effect.gen(function* () {
   The depth is fiber-scoped: concurrent sibling groups on separate fibers still
   interleave, a fiber forked inside a group keeps the depth it was forked at,
   and only a writer that reads the shared depth is counted. The depth lives
-  in the fiber-local keyed by `WorkflowCommand.groupDepthKey` (from
+  in the fiber-local keyed by `WorkflowCommand.GROUP_DEPTH_KEY` (from
   `@effected/github-commands`, which holds the key, never the reference),
   and `@effected/cli-kit` reads the same key. A raw `WorkflowCommand.group`, or a
   wrapper that does not read the key, opens a group the count cannot see.
@@ -228,7 +228,7 @@ a recorded step is not detail and still prints, so test `Console` or
 `WorkflowCommand` is **pure** — no IO, no service, just string rendering —
 which is what makes the escaping testable with no runner and reusable
 outside Actions. Members: `render`, `debug`, `notice`, `warning`, `error`,
-`group`, `endGroup`, `addMask`, and the constant `groupDepthKey` — the key of
+`group`, `endGroup`, `addMask`, and the constant `GROUP_DEPTH_KEY` — the key of
 the fiber-local open-group count that `ActionLogger.group` and `@effected/cli-kit`'s
 `Render.context` each build their reference from (the package holds the key,
 never the reference, since it imports no `effect`). The escaping order is

@@ -17,7 +17,10 @@ import {
 	Scope,
 	Stream,
 } from "effect";
-import { Envelope, Journal, JsonlEvent, Line } from "../../src/index.js";
+import * as Envelope from "../../src/Envelope.js";
+import * as Journal from "../../src/Journal.js";
+import * as JsonlEvent from "../../src/JsonlEvent.js";
+import * as Line from "../../src/Line.js";
 import { NodeJournalWatcher } from "../../src/node.js";
 
 /**

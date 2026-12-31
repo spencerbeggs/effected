@@ -73,7 +73,7 @@ const nest = (node: YamlNode.YamlMap, prev: Mapping, next: Mapping): YamlNode.Ya
 		if (under === undefined && inner === pair.value) return pair;
 		changed = true;
 		return YamlNode.YamlPair.make({
-			key: pair.key,
+			...pair,
 			// A flow map goes under its new key as it is; the section around it is a block wherever one can be.
 			value:
 				under === undefined
@@ -144,7 +144,7 @@ const relocate = (root: YamlNode.YamlMap, from: Place, to: Place, next: Mapping)
 			? [top]
 			: [
 					YamlNode.YamlPair.make({
-						key: top.key,
+						...top,
 						value: first ? uncommented(section, rest) : withItems(section, rest),
 					}),
 				];
@@ -156,17 +156,17 @@ const relocate = (root: YamlNode.YamlMap, from: Place, to: Place, next: Mapping)
 		if (existing === top) {
 			// A key renamed inside its own section stays where it is, under the comment it had.
 			const items = existing.value.items.map((p) =>
-				p === pair ? YamlNode.YamlPair.make({ key: renamed(pair, to[1]), value: pair.value }) : p,
+				p === pair ? YamlNode.YamlPair.make({ ...pair, key: renamed(pair, to[1]) }) : p,
 			);
-			const renamedIn = YamlNode.YamlPair.make({ key: top.key, value: withItems(existing.value, items) });
+			const renamedIn = YamlNode.YamlPair.make({ ...top, value: withItems(existing.value, items) });
 			return withItems(root, root.items.toSpliced(at, 1, renamedIn));
 		}
 		const gone =
 			vacated && section !== undefined && top.key instanceof YamlNode.YamlScalar ? top.key.commentBefore : undefined;
 		const comments = [gone, above].filter((text) => text !== undefined);
 		const key = renamed(pair, to[1], comments.length === 0 ? undefined : comments.join("\n"));
-		const items = [...existing.value.items, YamlNode.YamlPair.make({ key, value: pair.value })];
-		const grown = YamlNode.YamlPair.make({ key: existing.key, value: withItems(existing.value, items) });
+		const items = [...existing.value.items, YamlNode.YamlPair.make({ ...pair, key })];
+		const grown = YamlNode.YamlPair.make({ ...existing, value: withItems(existing.value, items) });
 		return withItems(
 			root,
 			root.items.flatMap((p) => (p === top ? left : p === existing ? [grown] : [p])),
@@ -178,10 +178,11 @@ const relocate = (root: YamlNode.YamlMap, from: Place, to: Place, next: Mapping)
 	const outerKey = key ?? (vacated ? renamed(top, to[0]) : scalarKey(to[0]));
 	const innerKey = (name: string) => (section === undefined ? scalarKey(name) : renamed(pair, name, above));
 	const value =
-		to.length === 1
-			? pair.value
-			: mapOf(YamlNode.YamlPair.make({ key: innerKey(to[1]), value: pair.value }), root.style);
-	return withItems(root, root.items.toSpliced(at, 1, ...left, YamlNode.YamlPair.make({ key: outerKey, value })));
+		to.length === 1 ? pair.value : mapOf(YamlNode.YamlPair.make({ ...pair, key: innerKey(to[1]) }), root.style);
+	// The comment on the line of the `:` goes with the key it stands behind.
+	const { comment } = key !== undefined ? pair : vacated ? top : {};
+	const moved = YamlNode.YamlPair.make({ key: outerKey, value, ...(comment === undefined ? {} : { comment }) });
+	return withItems(root, root.items.toSpliced(at, 1, ...left, moved));
 };
 
 /** `root` with each map or list that left one setting for another put there: `catalogs.default` to `catalog.entries`. */

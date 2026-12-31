@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
-import type { Store, StoreShape } from "@effected/store";
+import type * as Store from "@effected/store/Store";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import { Cause, Context, Effect, Exit, Layer, Option, Path } from "effect";
 import type { AppStoreOptions } from "../src/index.js";
@@ -56,9 +56,9 @@ describe("AppStore.layer", () => {
 	});
 });
 
-class ExtraStore extends Context.Service<ExtraStore, StoreShape>()("app-test/ExtraStore") {}
+class ExtraStore extends Context.Service<ExtraStore, Store.Shape>()("app-test/ExtraStore") {}
 class NotAStore extends Context.Service<NotAStore, { readonly name: string }>()("app-test/NotAStore") {}
-class WiderStore extends Context.Service<WiderStore, StoreShape & { readonly extra: string }>()(
+class WiderStore extends Context.Service<WiderStore, Store.Shape & { readonly extra: string }>()(
 	"app-test/WiderStore",
 ) {}
 
@@ -97,15 +97,15 @@ describe("AppStore.layerAs", () => {
 		const live = AppStore.layerAs(ExtraStore, { migrations: [], filename: "extra.db" });
 		const asTag: Layer.Layer<ExtraStore, unknown, unknown> = live;
 		// @ts-expect-error the inner Store service is provided internally, never output
-		const asPrimary: Layer.Layer<Store | ExtraStore, unknown, unknown> = live;
+		const asPrimary: Layer.Layer<Store.Store | ExtraStore, unknown, unknown> = live;
 		assert.isDefined(asTag);
 		assert.isDefined(asPrimary);
 	});
 
-	it("rejects a key whose service is not StoreShape", () => {
+	it("rejects a key whose service is not Store.Shape", () => {
 		// @ts-expect-error a key over an unrelated shape is not a store key
 		const unrelated = () => AppStore.layerAs(NotAStore, { migrations: [], filename: "x.db" });
-		// @ts-expect-error a key over a WIDER shape would be handed a StoreShape missing its extra members
+		// @ts-expect-error a key over a WIDER shape would be handed a Store.Shape missing its extra members
 		const wider = () => AppStore.layerAs(WiderStore, { migrations: [], filename: "x.db" });
 		assert.isFunction(unrelated);
 		assert.isFunction(wider);

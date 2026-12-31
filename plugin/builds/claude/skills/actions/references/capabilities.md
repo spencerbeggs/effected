@@ -71,7 +71,7 @@ errors, masking and test doubles the kit ships.
 | get an OIDC token from the runner | `OidcTokenIssuer` | [supply-chain attestation](supply-chain-attestation.md) |
 | publish with a workload credential minted from the runner's identity | `ActionsRegistryCredential.workload` → `PackagePublish.setupAuth` | [release and publish](release-and-publish.md) |
 | capture SLSA provenance from the runner's claims | `ActionsProvenance.capture` | [supply-chain attestation](supply-chain-attestation.md) |
-| serve `oidc`'s identity contract (what `sbom`'s signer needs) from the runner | `ActionsIdentityToken.layer` | [supply-chain attestation](supply-chain-attestation.md) |
+| serve `jwt`'s identity contract (what `sbom`'s signer needs) from the runner | `ActionsIdentityToken.layer` | [supply-chain attestation](supply-chain-attestation.md) |
 | test any of the above | `makeTest` / `layerTest` on every service | [testing actions](testing.md) |
 
 ## Call sequences — when the capability is a chain, not one service

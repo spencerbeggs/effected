@@ -1,3 +1,9 @@
+/**
+ * The schemas of a JSON Web Key and a JSON Web Key Set (RFC 7517), decodable from the wire.
+ *
+ * @packageDocumentation
+ */
+
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
