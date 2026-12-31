@@ -1,14 +1,11 @@
 // The format/modify offset-splice layer: marker normalization as guarded
 // edits, and node-identity surgical replacement.
 //
-// Two postures pinned here. `format` is conservative by construction: an
-// edit is emitted only when the rewrite is provably safe against re-parse
-// hazards (setext underlines, list merges, intraword `_`, container
-// prefixes); hazardous conversions are skipped, never attempted. `modify`
-// is toml-strict: replacements are node fragments or plain text — both
-// rendered through the canonical stringifier — so every modified document
-// re-parses cleanly by construction; raw markdown replacement is
-// deliberately not offered day one.
+// `format` rewrites a marker only where the document stays the same, and leaves
+// it as written otherwise. `modify` takes node fragments or plain text, both
+// rendered through the canonical stringifier; raw markdown replacement is
+// deliberately not offered. What either does beside a neighbouring block is in
+// `format-neighbours.test.ts`.
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";

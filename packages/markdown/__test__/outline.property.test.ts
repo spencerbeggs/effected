@@ -6,18 +6,15 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
-import { Arbitrary, Equal, Result, Schema } from "effect";
+import { Equal, Result } from "effect";
 import * as Markdown from "../src/Markdown.js";
 import * as MarkdownDocument from "../src/MarkdownDocument.js";
 import * as MarkdownEdit from "../src/MarkdownEdit.js";
 import type * as MarkdownNode from "../src/MarkdownNode.js";
 import * as MarkdownOutline from "../src/MarkdownOutline.js";
 import * as Mdast from "../src/Mdast.js";
-import { loadGfmExtensionsExamples, loadGfmSpecExtensionExamples, loadSpecExamples } from "./e2e/support/corpus.js";
+import { corpus, joinExamples, joins } from "./e2e/support/joins.js";
 
-const corpus = [...loadSpecExamples(), ...loadGfmSpecExtensionExamples(), ...loadGfmExtensionsExamples()].map(
-	(example) => example.markdown,
-);
 const NEW = "Zz new section";
 
 /** A document's root blocks as plain mdast with no positions. */
@@ -172,22 +169,11 @@ describe("MarkdownOutline.insertSectionResult — property", () => {
 		},
 	);
 
-	const Index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: corpus.length - 1 }));
-	const joins = Arbitrary.schema(
-		Schema.Tuple([
-			Schema.Array(Index).check(Schema.isBetweenLength(2, 5)),
-			Schema.Literals(["\n", "\n\n", "\n# H\n", "\n\nH\n--\n"]),
-			Schema.Literals(["\n", "\r\n", "\r"]),
-			Schema.Boolean,
-		]),
-	);
-
 	it.prop(
 		"holds at every place of random joins of corpus examples",
 		[joins],
-		([[indexes, joiner, lineEnding, final]]) => {
-			const text = indexes.map((index) => (corpus[index] ?? "").replace(/\n$/, "")).join(joiner) + (final ? "\n" : "");
-			for (const dialect of DIALECTS) checkEverywhere(text.replace(/\r\n|\r|\n/g, lineEnding), dialect);
+		([join]) => {
+			for (const dialect of DIALECTS) checkEverywhere(joinExamples(join), dialect);
 			return true;
 		},
 		{ arbitrary: { runs: Depth.pick({ sample: 150, full: 2_000 }) }, timeout: 300_000 },

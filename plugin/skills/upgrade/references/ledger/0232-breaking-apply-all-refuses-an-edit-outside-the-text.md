@@ -10,7 +10,7 @@ applies:
   "@effected/yaml": ">=0.37.0"
   "@effected/markdown": ">=0.47.0"
   "@effected/markdown-lint": ">=0.7.0"
-detect: ["(^|[^A-Za-z0-9_])(JsoncEdit|TomlEdit|YamlEdit|MarkdownEdit)[.]applyAll([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])(LintRule[.]make[(]|new[[:space:]]+LintRule[(])", "(^|[^A-Za-z0-9_])YamlLint[.](Rule|Diagnostic)([^A-Za-z0-9_]|$)"]
+detect: ["(^|[^A-Za-z0-9_])(JsoncEdit|TomlEdit|YamlEdit|MarkdownEdit)[.]applyAll([^A-Za-z0-9_]|$)", "(^|[^A-Za-z0-9_])(LintRule[.]make[(]|new[[:space:]]+LintRule[(])", "(^|[^A-Za-z0-9_])YamlLint([.]Rule|[.]Diagnostic)([^A-Za-z0-9_]|$)"]
 exclude: ["*.md"]
 ---
 

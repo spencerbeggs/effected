@@ -15,6 +15,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { isHtmlBlockUnclosed } from "./internal/blocks/htmlBlock.js";
 import { dialectOfDocument } from "./internal/documentDialect.js";
+import { lineEndingOf, lineStartOf } from "./internal/lines.js";
 import { phrasingText, walkTree } from "./internal/navigation.js";
 import type { Code, HeadingDepth, Root } from "./internal/node.js";
 import { Heading, Text } from "./internal/node.js";
@@ -293,16 +294,6 @@ const shapeOf = (section: Section): SectionShape => ({
 	content: section.content,
 	children: section.children.map(shapeOf),
 });
-
-/** The document's own line ending: its first one, or `\n` when it has none. */
-const lineEndingOf = (source: string): string => /\r\n|\n|\r/.exec(source)?.[0] ?? "\n";
-
-/** The offset at which the line holding `offset` starts, not before `floor`. */
-const lineStartOf = (source: string, offset: number, floor: number): number => {
-	let at = offset;
-	while (at > floor && source[at - 1] !== "\n" && source[at - 1] !== "\r") at -= 1;
-	return at;
-};
 
 /** Whether `source` is one heading and nothing else when it opens a document of that dialect. */
 const isHeadingAlone = (source: string, dialect: Dialect): boolean => {

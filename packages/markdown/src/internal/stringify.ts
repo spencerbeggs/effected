@@ -1081,7 +1081,7 @@ const alignCell = (align: "left" | "right" | "center" | null | undefined): strin
  * iff the run of backslashes directly before it has odd length, and needs a
  * `\` iff that run is even, zero included.
  */
-const escapeCellPipes = (content: string): string => {
+export const escapeCellPipes = (content: string): string => {
 	let out = "";
 	let backslashes = 0;
 	for (const char of content) {

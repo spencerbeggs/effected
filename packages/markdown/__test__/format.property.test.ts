@@ -1,0 +1,385 @@
+// @module-tag property
+// MarkdownFormat over the vendored conformance corpora, pairs of short blocks and random joins of corpus examples:
+// formatting changes how a document is spelled and nothing else, and replacing one block or inline node leaves every
+// other block as it was. The fixed cases are in `format-neighbours.test.ts`.
+
+import { assert, describe, it } from "@effect/vitest";
+import { Depth } from "@effected/testing";
+import { Arbitrary, Effect, Exit, Result, Schema } from "effect";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownEdit from "../src/MarkdownEdit.js";
+import * as MarkdownFormat from "../src/MarkdownFormat.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as MarkdownTransform from "../src/MarkdownTransform.js";
+import * as Mdast from "../src/Mdast.js";
+import { corpus, joinExamples, joins } from "./e2e/support/joins.js";
+
+const DIALECTS = ["gfm", "commonmark"] as const;
+
+interface Plain {
+	readonly type: string;
+	spread?: boolean | undefined;
+	readonly children?: Array<Plain>;
+}
+
+const parse = (
+	source: string,
+	options: Parameters<typeof Markdown.ParseOptions.make>[0],
+): MarkdownDocument.MarkdownDocument =>
+	Result.getOrThrow(MarkdownDocument.parseResult(source, Markdown.ParseOptions.make(options)));
+
+const withoutPositions = (tree: unknown): Plain =>
+	JSON.parse(JSON.stringify(tree, (key, value) => (key === "position" ? undefined : value)));
+
+/** A tree as plain mdast with no positions: what the document says, without how it is spelled. */
+const mdastOf = (root: MarkdownNode.Root): Plain => withoutPositions(Mdast.toMdast(root));
+
+/**
+ * A tree with no positions and no record of its spelling. Unlike {@link mdastOf} it says of a list whether it is
+ * loose, and not between which of its items the blank lines are, and it leaves out the indentation in front of raw HTML.
+ */
+const plainOf = (root: MarkdownNode.Root): Plain =>
+	JSON.parse(
+		JSON.stringify(
+			withoutPositions(MarkdownTransform.canonicalize(root)),
+			function (this: { readonly type?: string }, key, value) {
+				return key === "value" && this.type === "html" ? String(value).trimStart() : value;
+			},
+		),
+	);
+
+// Short blocks that read differently beside each other. Every ordered pair of them is a document.
+const BLOCKS = [
+	"text",
+	"# B",
+	"## B",
+	"B\n===",
+	"\tB\n===",
+	"a #\n===",
+	"# <div>",
+	"# [x]: /u",
+	'# "t"',
+	"## |a|",
+	"# _a_",
+	"[foo]: /u",
+	"[foo]",
+	"- a",
+	"* a",
+	"+",
+	"2. x",
+	"- a\n  # C\n- b",
+	"- # A\n\n  text",
+	"+ - -",
+	"+ ***",
+	"* ___",
+	"> q",
+	"> # Q",
+	"> q\n> |a|\n> |-|",
+	"> [foo]: /u\nB\n> ===",
+	"- [foo]: /u\n      B\n  ===",
+	"|a|\n|-|",
+	"***",
+	"---",
+	"    code",
+	"    ---",
+	"```\ncode\n```",
+	"~~~\n    ~~~",
+	"<div>",
+	"</div>",
+	"<a>",
+	"<!-- c -->",
+	"[^1]: note",
+	"foo __*__ *_b_*",
+	"[*foo*]\n\n[*foo*]: /u",
+];
+const pairs = BLOCKS.flatMap((first) => BLOCKS.map((second) => `${first}\n${second}\n`));
+
+type FormatStyle = Parameters<typeof MarkdownFormat.FormatOptions.make>[0];
+
+const STYLES: ReadonlyArray<FormatStyle> = [
+	{ headingStyle: "setext" },
+	{ headingStyle: "atx" },
+	{ bulletChar: "-" },
+	{ bulletChar: "*" },
+	{ bulletChar: "+" },
+	{ emphasisChar: "*" },
+	{ emphasisChar: "_" },
+	{ fenceChar: "`" },
+	{ fenceChar: "~" },
+	{ thematicBreakChar: "*" },
+	{ thematicBreakChar: "-" },
+	{ thematicBreakChar: "_" },
+	{ codeBlockStyle: "fenced" },
+	{ codeBlockStyle: "indented" },
+	{
+		headingStyle: "setext",
+		bulletChar: "*",
+		emphasisChar: "_",
+		fenceChar: "~",
+		thematicBreakChar: "*",
+		codeBlockStyle: "indented",
+	},
+	{
+		headingStyle: "atx",
+		bulletChar: "-",
+		emphasisChar: "*",
+		fenceChar: "`",
+		thematicBreakChar: "-",
+		codeBlockStyle: "fenced",
+	},
+];
+
+/** Returns how many styles changed the text, after asserting that none changed the document. */
+const checkFormat = (source: string): number => {
+	let changed = 0;
+	for (const dialect of DIALECTS) {
+		for (const reading of [{ dialect }, { dialect, frontmatter: true, bom: "skip" as const }]) {
+			const before = mdastOf(parse(source, reading).root);
+			for (const style of STYLES) {
+				const options = MarkdownFormat.FormatOptions.make({ ...style, ...reading });
+				const formatted = MarkdownFormat.formatToString(source, undefined, options);
+				if (formatted === source) continue;
+				changed += 1;
+				const context = JSON.stringify({ source, style, reading, formatted });
+				assert.deepStrictEqual(mdastOf(parse(formatted, reading).root), before, context);
+				const again = MarkdownFormat.formatToString(formatted, undefined, options);
+				assert.strictEqual(again, formatted, `${context}: formatting is not a fixed point`);
+			}
+		}
+	}
+	return changed;
+};
+
+const text = (value: string): MarkdownNode.Text => MarkdownNode.Text.make({ value });
+const paragraph = MarkdownNode.Paragraph.make({ children: [text("n")] });
+const item = MarkdownNode.ListItem.make({ children: [paragraph] });
+
+const FLOW: ReadonlyArray<MarkdownNode.FlowContent | string> = [
+	"n",
+	"",
+	"- n\n# n",
+	paragraph,
+	MarkdownNode.Heading.make({ depth: 2, children: [text("n")] }),
+	MarkdownNode.Heading.make({ depth: 1, headingStyle: "setext", children: [text("n")] }),
+	MarkdownNode.List.make({ ordered: false, children: [item] }),
+	MarkdownNode.List.make({ ordered: true, start: 1, children: [item] }),
+	MarkdownNode.List.make({ ordered: true, start: 2, children: [item] }),
+	MarkdownNode.Code.make({ value: "n" }),
+	MarkdownNode.Code.make({ value: "  n\nn", fenceChar: "`" }),
+	MarkdownNode.Html.make({ value: "<a>" }),
+	MarkdownNode.Html.make({ value: "<div>" }),
+	MarkdownNode.Blockquote.make({ children: [paragraph] }),
+	MarkdownNode.ThematicBreak.make({ markerChar: "-" }),
+	MarkdownNode.Definition.make({ identifier: "zz", label: "zz", url: "/z" }),
+	MarkdownNode.FootnoteDefinition.make({ identifier: "zz", label: "zz", children: [paragraph] }),
+	MarkdownNode.Table.make({
+		align: [null],
+		children: [MarkdownNode.TableRow.make({ children: [MarkdownNode.TableCell.make({ children: [text("n")] })] })],
+	}),
+];
+
+const INLINE: ReadonlyArray<MarkdownNode.PhrasingContent | string> = [
+	"n",
+	"",
+	". n",
+	"===",
+	MarkdownNode.InlineCode.make({ value: "a|b" }),
+	MarkdownNode.Html.make({ value: "<a>" }),
+	MarkdownNode.Emphasis.make({ children: [text("n")] }),
+];
+
+const INLINE_HOSTS: ReadonlySet<string> = new Set(["paragraph", "heading", "tableCell"]);
+const FLOW_PARENTS: ReadonlySet<string> = new Set(["root", "blockquote", "listItem", "footnoteDefinition"]);
+
+/** Where a block sits: the index to take at each level under the root. */
+type BlockPath = ReadonlyArray<number>;
+
+interface Target {
+	readonly node: MarkdownNode.MarkdownNode;
+	/** The block that is replaced, or that holds the replaced inline node. */
+	readonly path: BlockPath;
+	readonly inline: boolean;
+}
+
+const childrenOf = (node: MarkdownNode.MarkdownNode): ReadonlyArray<MarkdownNode.MarkdownNode> =>
+	"children" in node ? node.children : [];
+
+/** Every node of the document that `modify` can replace. */
+const targetsOf = (root: MarkdownNode.Root): ReadonlyArray<Target> => {
+	const targets: Array<Target> = [];
+	const visit = (parent: MarkdownNode.MarkdownNode, path: BlockPath, host: BlockPath | undefined): void => {
+		for (const [index, node] of childrenOf(parent).entries()) {
+			const here = [...path, index];
+			const isBlock = FLOW_PARENTS.has(parent.type);
+			if (isBlock) targets.push({ node, path: here, inline: false });
+			else if (host !== undefined) targets.push({ node, path: host, inline: true });
+			visit(node, here, host ?? (INLINE_HOSTS.has(node.type) ? here : undefined));
+		}
+	};
+	visit(root, [], undefined);
+	return targets;
+};
+
+/** A document's blocks without the one at `path`, which is returned beside them. */
+const without = (root: MarkdownNode.Root, path: BlockPath, count: number): readonly [Plain, Plain | undefined] => {
+	const plain = plainOf(root);
+	const parent = path.slice(0, -1).reduce<Plain | undefined>((node, index) => node?.children?.[index], plain);
+	return [plain, parent?.children?.splice(path.at(-1) ?? 0, count)[0]];
+};
+
+const definesLabels = (node: MarkdownNode.MarkdownNode): boolean =>
+	node.type === "definition" || node.type === "footnoteDefinition" || childrenOf(node).some(definesLabels);
+
+/** The type of every block, for a document whose references an edit was asked to change. */
+const typesOf = (plain: Plain): Plain => ({
+	type: plain.type,
+	...(plain.children === undefined || INLINE_HOSTS.has(plain.type) ? {} : { children: plain.children.map(typesOf) }),
+});
+
+/** Drops `spread` from the ancestors of a removed block that are tight after it: its blank line went with it. */
+const allowTightened = (was: Plain, now: Plain, path: BlockPath): void => {
+	const [index, ...rest] = path;
+	if (now.spread === false) now.spread = was.spread = undefined;
+	const [wasChild, nowChild] = [was, now].map((node) => node.children?.[index ?? 0]);
+	if (rest.length > 0 && wasChild !== undefined && nowChild !== undefined) allowTightened(wasChild, nowChild, rest);
+};
+
+/** Why `edited` is not `document` with the target replaced by `rendered` alone, or `undefined` when it is. */
+const damageOf = (
+	document: MarkdownDocument.MarkdownDocument,
+	target: Target,
+	rendered: string,
+	edited: string,
+	dialect: Markdown.Dialect,
+): string | undefined => {
+	const { root } = parse(edited, { dialect });
+	const [own] = parse(rendered, { dialect }).root.children;
+	const see = definesLabels(target.node) ? typesOf : (plain: Plain): Plain => plain;
+	for (const count of rendered === "" ? [0, 1] : [1]) {
+		const [rest, held] = without(document.root, target.path, 1);
+		const [others, block] = without(root, target.path, count);
+		if (rendered === "") allowTightened(rest, others, target.path);
+		if (JSON.stringify(see(others)) !== JSON.stringify(see(rest))) continue;
+		if (target.inline) {
+			if (count === 0 || held?.type === block?.type) return undefined;
+			return "the block that holds the target became another kind of block";
+		}
+		if (count === 0) return undefined;
+		const asked = own === undefined ? undefined : plainOf(MarkdownNode.Root.make({ children: [own] })).children?.[0];
+		// The replacement's own references resolve in the document and not alone.
+		return JSON.stringify(block) === JSON.stringify(asked) ? undefined : "the replacement is not what was asked for";
+	}
+	return "another block changed";
+};
+
+/** What `replacement` is written as when nothing stands around it. */
+const renderedOf = (replacement: MarkdownNode.MarkdownNode | string): string => {
+	const child = typeof replacement === "string" ? text(replacement) : replacement;
+	const isInline = typeof replacement === "string" || INLINE.includes(replacement as MarkdownNode.PhrasingContent);
+	const block = isInline
+		? MarkdownNode.Paragraph.make({ children: [child as MarkdownNode.PhrasingContent] })
+		: (child as MarkdownNode.FlowContent);
+	return Result.getOrThrow(Markdown.stringifyResult(block)).replace(/\n+$/, "");
+};
+
+/** Returns whether the replacement was made, after asserting what it did, or that refusing it was right. */
+const checkModify = (
+	document: MarkdownDocument.MarkdownDocument,
+	target: Target,
+	replacement: MarkdownNode.MarkdownNode | string,
+	dialect: Markdown.Dialect,
+): boolean => {
+	const { source } = document;
+	const rendered = renderedOf(replacement);
+	const exit = Effect.runSyncExit(MarkdownFormat.modifyToString(document, target.node, replacement));
+	const context = JSON.stringify({ source, target: target.path, type: target.node.type, rendered, dialect });
+	if (Exit.isSuccess(exit)) {
+		const damage = damageOf(document, target, rendered, exit.value, dialect);
+		assert.strictEqual(damage, undefined, `${context} => ${JSON.stringify(exit.value)}`);
+		return true;
+	}
+	if (target.path.length > 1 && rendered.includes("\n")) return false;
+	// A refused replacement damages the document as it is, and at the root with a blank line on both sides too.
+	const { start, end } = target.node.position;
+	const splices = [rendered, ...(target.path.length === 1 && !target.inline ? [`\n${rendered}\n`] : [])];
+	for (const content of splices) {
+		const edit = MarkdownEdit.MarkdownEdit.make({ offset: start.offset, length: end.offset - start.offset, content });
+		const damage = damageOf(document, target, rendered, MarkdownEdit.applyAll(source, [edit]), dialect);
+		assert.isDefined(damage, `${context}: refused, though ${JSON.stringify(content)} can go there`);
+	}
+	return false;
+};
+
+/** Every replacement of every target of `source`; `pick` thins the targets. Returns how many were made and refused. */
+const checkEveryModify = (source: string, pick: (index: number) => boolean = () => true): readonly [number, number] => {
+	let made = 0;
+	let refused = 0;
+	for (const dialect of DIALECTS) {
+		const document = parse(source, { dialect });
+		for (const [index, target] of targetsOf(document.root).entries()) {
+			if (!pick(index)) continue;
+			for (const replacement of target.inline ? INLINE : FLOW) {
+				if (checkModify(document, target, replacement, dialect)) made += 1;
+				else refused += 1;
+			}
+		}
+	}
+	return [made, refused];
+};
+
+describe("MarkdownFormat.format — property", () => {
+	it("keeps every corpus example, alone and directly under a definition", { timeout: 120_000 }, () => {
+		let changed = 0;
+		for (const example of corpus) {
+			changed += checkFormat(example);
+			changed += checkFormat(`[zz]: /u\n${example.replace(/\n+$/, "")}\n===\n`);
+		}
+		assert.isAbove(corpus.length, 600);
+		assert.isAbove(changed, 5_000);
+	});
+
+	it("keeps every pair of short blocks", { timeout: 120_000 }, () => {
+		assert.isAbove(
+			pairs.reduce((changed, pair) => changed + checkFormat(pair), 0),
+			5_000,
+		);
+	});
+
+	it.prop(
+		"keeps random joins of corpus examples",
+		[joins],
+		([join]) => {
+			checkFormat(joinExamples(join));
+			return true;
+		},
+		{ arbitrary: { runs: Depth.pick({ sample: 150, full: 2_000 }) }, timeout: 300_000 },
+	);
+});
+
+describe("MarkdownFormat.modify — property", () => {
+	it("keeps every other block of every pair of short blocks", { timeout: 300_000 }, () => {
+		let made = 0;
+		let refused = 0;
+		for (const [index, pair] of pairs.entries()) {
+			if (index % Depth.pick({ sample: 5, full: 1 }) !== 0) continue;
+			const [here, not] = checkEveryModify(pair);
+			made += here;
+			refused += not;
+		}
+		assert.isAbove(made, 5_000);
+		assert.isAbove(refused, 100);
+	});
+
+	const picks = Arbitrary.schema(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000 })));
+
+	it.prop(
+		"keeps every other block of random joins of corpus examples",
+		[joins, picks],
+		([join, offset]) => {
+			checkEveryModify(joinExamples(join), (index) => (index + offset) % 7 === 0);
+			return true;
+		},
+		{ arbitrary: { runs: Depth.pick({ sample: 100, full: 1_000 }) }, timeout: 600_000 },
+	);
+});

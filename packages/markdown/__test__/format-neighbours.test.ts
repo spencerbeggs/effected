@@ -1,0 +1,183 @@
+// What `MarkdownFormat` does where a rewritten block meets its neighbours. A block means what the lines around it let
+// it mean, so each case here is one shape in which the obvious text changes another block or the block itself.
+// `format.property.test.ts` holds the general rule over the corpora.
+
+import { assert, describe, it } from "@effect/vitest";
+import { Effect, Result } from "effect";
+import * as Markdown from "../src/Markdown.js";
+import * as MarkdownDocument from "../src/MarkdownDocument.js";
+import * as MarkdownFormat from "../src/MarkdownFormat.js";
+import * as MarkdownNode from "../src/MarkdownNode.js";
+import * as Mdast from "../src/Mdast.js";
+
+type FormatStyle = Extract<Parameters<typeof MarkdownFormat.FormatOptions.make>[0], object>;
+
+/** The document as plain mdast without positions. */
+const blocksOf = (source: string, { frontmatter = false }: FormatStyle): string => {
+	const root = Result.getOrThrow(Markdown.parseResult(source, Markdown.ParseOptions.make({ frontmatter })));
+	return JSON.stringify(Mdast.toMdast(root), (key, value) => (key === "position" ? undefined : value));
+};
+
+const SEPARATED: ReadonlyArray<readonly [name: string, style: FormatStyle, source: string, expected: string]> = [
+	["a setext heading from a paragraph", { headingStyle: "setext" }, "text\n# B\n", "text\n\nB\n===\n"],
+	["a setext heading from a list", { headingStyle: "setext" }, "- a\n# B\n", "- a\n\nB\n===\n"],
+	["a setext heading from a quote", { headingStyle: "setext" }, "> q\n# B\n", "> q\n\nB\n===\n"],
+	["a setext heading from a footnote", { headingStyle: "setext" }, "[^1]: note\n# B\n", "[^1]: note\n\nB\n===\n"],
+	["a setext heading from a table", { headingStyle: "setext" }, "|a|\n|-|\n# B\n", "|a|\n|-|\n\nB\n===\n"],
+	["a title-like heading from a definition", { headingStyle: "setext" }, '[f]: /u\n# "t"\n', '[f]: /u\n\n"t"\n===\n'],
+	["with the document's own line ending", { headingStyle: "setext" }, "text\r\n# B\r\n", "text\r\n\r\nB\n===\r\n"],
+];
+
+const RESPELLED: ReadonlyArray<readonly [name: string, style: FormatStyle, source: string, expected: string]> = [
+	["a tab-indented heading under a definition", { headingStyle: "atx" }, "[f]: /u\n\tB\n===\n", "[f]: /u\n# B\n"],
+	["a code-indented heading under a definition", { headingStyle: "atx" }, "[f]: /u\n    B\n===\n", "[f]: /u\n# B\n"],
+	["a heading that starts outside its quote", { headingStyle: "atx" }, "> [f]: /u\nB\n> ===\n", "> [f]: /u\n> # B\n"],
+	["a heading that starts outside its item", { headingStyle: "atx" }, "- [f]: /u\nB\n  ===\n", "- [f]: /u\n  # B\n"],
+	[
+		"an underline that would close frontmatter",
+		{ headingStyle: "setext", frontmatter: true },
+		"---\n## abc\n",
+		"---\nabc\n----\n",
+	],
+	["a heading together with its emphasis", { headingStyle: "atx", emphasisChar: "*" }, "_a_ b\n===\n", "# *a* b\n"],
+	["only the opening of a fence that never closes", { fenceChar: "`" }, "~~~\nx\n    ~~~\n", "```\nx\n    ~~~\n"],
+	["the bullet and not the break", { bulletChar: "-", thematicBreakChar: "-" }, "* ___\n", "- ___\n"],
+	["bullets that can form no break", { bulletChar: "+" }, "+ - -\n", "+ + +\n"],
+	[
+		"no break that opens frontmatter",
+		{ thematicBreakChar: "-", frontmatter: true },
+		"***\na\n\n***\n",
+		"***\na\n\n---\n",
+	],
+];
+
+const LEFT: ReadonlyArray<readonly [name: string, style: FormatStyle, source: string]> = [
+	["a heading whose text is raw HTML", { headingStyle: "setext" }, "# <div>\n"],
+	["a heading whose text is a definition", { headingStyle: "setext" }, "# [x]: /u\n"],
+	["a heading that ends in number signs", { headingStyle: "atx" }, "a #\n===\n"],
+	["bullets that would form a break", { bulletChar: "-" }, "+ - -\n"],
+	["a bullet that would join a break", { bulletChar: "*" }, "+ ***\n"],
+	["a break that would join a bullet", { thematicBreakChar: "-" }, "- ***\n"],
+	["a break that would close frontmatter", { thematicBreakChar: "-", frontmatter: true }, "---\na: 1\n\n***\n"],
+	["a break under a paragraph and a bare \\r", { thematicBreakChar: "-" }, "text\r***\r"],
+	["emphasis whose text is the target marker", { emphasisChar: "*" }, "foo _*_\n"],
+	["emphasis that would pair with a literal marker", { emphasisChar: "_" }, "*foo _bar* baz_\n"],
+	["emphasis that is part of a reference's label", { emphasisChar: "_" }, "[*foo*]\n\n[*foo*]: /u\n"],
+];
+
+describe("MarkdownFormat.format: neighbouring blocks", () => {
+	const check = (style: FormatStyle, source: string, expected: string): void => {
+		const options = MarkdownFormat.FormatOptions.make(style);
+		assert.strictEqual(MarkdownFormat.formatToString(source, undefined, options), expected);
+		assert.strictEqual(MarkdownFormat.formatToString(expected, undefined, options), expected);
+		assert.strictEqual(blocksOf(expected, style), blocksOf(source, style));
+	};
+	describe("sets apart", () => {
+		it.each(SEPARATED)("%s", (_, style, source, expected) => check(style, source, expected));
+	});
+	describe("rewrites", () => {
+		it.each(RESPELLED)("%s", (_, style, source, expected) => check(style, source, expected));
+	});
+	describe("leaves", () => {
+		it.each(LEFT)("%s", (_, style, source) => check(style, source, source));
+	});
+});
+
+const text = (value: string): MarkdownNode.Text => MarkdownNode.Text.make({ value });
+const paragraph = MarkdownNode.Paragraph.make({ children: [text("n")] });
+const item = MarkdownNode.ListItem.make({ children: [paragraph] });
+const bullets = MarkdownNode.List.make({ ordered: false, children: [item] });
+const numbers = (start: number): MarkdownNode.List =>
+	MarkdownNode.List.make({ ordered: true, start, children: [item] });
+const code = MarkdownNode.Code.make({ value: "n" });
+const tag = MarkdownNode.Html.make({ value: "<a>" });
+const dashes = MarkdownNode.ThematicBreak.make({ markerChar: "-" });
+
+type Replacement = MarkdownNode.MarkdownNode | string;
+type Path = ReadonlyArray<number>;
+
+const WRITTEN: ReadonlyArray<
+	readonly [name: string, source: string, path: Path, replacement: Replacement, expected: string]
+> = [
+	["a paragraph above a paragraph", "# A\ntext\n", [0], paragraph, "n\n\ntext\n"],
+	["a paragraph below a paragraph", "text\n# A\n", [1], paragraph, "text\n\nn\n"],
+	["a paragraph in a quote", "> # A\n> text\n", [0, 0], paragraph, "> n\n>\n> text\n"],
+	["with the document's own line ending", "# A\r\ntext\r\n", [0], "n", "n\r\n\r\ntext\r\n"],
+	["a list that starts at 2 below a definition", "[f]: /u\n# A\n", [1], numbers(2), "[f]: /u\n\n2. n\n"],
+	["indented code below a definition", "[f]: /u\n# A\n", [1], code, "[f]: /u\n\n    n\n"],
+	["raw HTML below a definition", "[f]: /u\n# A\n", [1], tag, "[f]: /u\n\n<a>\n"],
+	["raw HTML above a paragraph", "# A\ntext\n", [0], tag, "<a>\n\ntext\n"],
+	["a break below a paragraph", "text\n# A\n", [1], dashes, "text\n\n---\n"],
+	["a paragraph above a table", "text\n|a|\n|-|\n", [0], "n", "n\n|a|\n|-|\n"],
+	["a list with another bullet", "- a\n\n# B\n", [1], bullets, "- a\n\n* n\n"],
+	["a list with another delimiter", "1. a\n\n# B\n", [1], numbers(1), "1. a\n\n1) n\n"],
+	["code fenced below a list", "- a\n\n# B\n", [1], code, "- a\n\n```\nn\n```\n"],
+	["a break of another character in an item", "- a\n", [0, 0, 0], dashes, "- ___\n"],
+	["code without the target's own indentation", "  # C\n", [0], code, "    n\n"],
+	["text in an item whose last child ends the line", "+ - -\n+\n", [0, 0, 0], "n", "+ n\n+\n"],
+	["text where the target starts inside a tab", "-\t\tfoo\n", [0, 0, 0], "n", "- n\n"],
+	["a pipe in a cell", "|a|\n|-|\n", [0, 0, 0], MarkdownNode.InlineCode.make({ value: "a|b" }), "|`a\\|b`|\n|-|\n"],
+	["nothing in a loose item", "- a\n\n  b\n", [0, 0, 1], "", "- a\n\n  \n"],
+];
+
+const REFUSED: ReadonlyArray<readonly [name: string, source: string, path: Path, replacement: Replacement]> = [
+	["a list above indented code, which any list takes in", "# A\n\n    code\n", [0], bullets],
+	["a paragraph that would make a tight list loose", "- a\n  # C\n", [0, 0, 1], paragraph],
+	["no text above a line of dashes", "B\n---\n", [0, 0], ""],
+	["raw HTML as the only text of a paragraph", "text\n", [0, 0], tag],
+];
+
+const nodeAt = (root: MarkdownNode.MarkdownNode, path: Path): MarkdownNode.MarkdownNode => {
+	let node = root;
+	for (const index of path) {
+		const child = "children" in node ? node.children[index] : undefined;
+		if (child === undefined) throw new Error(`no node at ${path.join(".")}`);
+		node = child;
+	}
+	return node;
+};
+
+describe("MarkdownFormat.modify: neighbouring blocks", () => {
+	describe("writes", () => {
+		it.effect.each(WRITTEN)("%s", ([, source, path, replacement, expected]) =>
+			Effect.gen(function* () {
+				const document = yield* MarkdownDocument.parse(source);
+				const modified = yield* MarkdownFormat.modifyToString(document, nodeAt(document.root, path), replacement);
+				assert.strictEqual(modified, expected);
+			}),
+		);
+	});
+
+	describe("refuses", () => {
+		it.effect.each(REFUSED)("%s", ([, source, path, replacement]) =>
+			Effect.gen(function* () {
+				const document = yield* MarkdownDocument.parse(source);
+				const target = nodeAt(document.root, path);
+				const error = yield* Effect.flip(MarkdownFormat.modify(document, target, replacement));
+				assert.strictEqual(error.code, "UnsupportedTarget");
+				assert.strictEqual(error.offset, target.position.start.offset);
+			}),
+		);
+	});
+
+	it.effect.each([
+		["gfm", "n\n|a|\n|-|\n"],
+		["commonmark", "n\n\n|a|\n|-|\n"],
+	] as const)("judges by the dialect the document was parsed in: %s", ([dialect, expected]) =>
+		Effect.gen(function* () {
+			const options = Markdown.ParseOptions.make({ dialect });
+			const document = yield* MarkdownDocument.parse("# A\n|a|\n|-|\n", options);
+			assert.strictEqual(yield* MarkdownFormat.modifyToString(document, nodeAt(document.root, [0]), "n"), expected);
+		}),
+	);
+
+	it.effect("modifies a document that was built and not parsed", () =>
+		Effect.gen(function* () {
+			const parsed = yield* MarkdownDocument.parse("# A\ntext\n");
+			const { source, root, diagnostics, definitions } = parsed;
+			const built = MarkdownDocument.MarkdownDocument.make({ source, root, diagnostics, definitions });
+			const modified = yield* MarkdownFormat.modifyToString(built, nodeAt(built.root, [0]), paragraph);
+			assert.strictEqual(modified, "n\n\ntext\n");
+		}),
+	);
+});

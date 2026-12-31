@@ -104,9 +104,11 @@ Effect.runPromise(program).then(console.log);
 // See the [changelog](./CHANGELOG.md).
 ```
 
-`find` walks the tree in document pre-order and returns the document's own node inside an `Option` — `Option.none()` when nothing matches — so the match feeds `modify` by identity. Replacements are literal strings or node fragments, and both render through the canonical stringifier, so a modified document re-parses cleanly by construction — you cannot splice in raw markdown that reopens a fence or breaks a table.
+`find` walks the tree in document pre-order and returns the document's own node inside an `Option` — `Option.none()` when nothing matches — so the match feeds `modify` by identity. Replacements are literal strings or node fragments, and both render through the canonical stringifier, so you cannot splice in raw markdown that reopens a fence or breaks a table.
 
-`MarkdownFormat.format` handles the other half: conservative marker normalization, never content rewriting. It converts heading style, bullet character, emphasis marker, fence character, thematic-break character and code-block style, and skips any conversion that would not be safe rather than attempting it cleverly:
+Every other block of the document stays the block it was. Where the replacement would run into a neighbour, the edit sets it apart: a paragraph written directly above another one gets a blank line, a list below a list gets another bullet. Where no text does that (a list above indented code takes the code in), `modify` fails with a `MarkdownModificationError` whose `code` is `UnsupportedTarget`. Each edit is judged alone, so parse again between two of them.
+
+`MarkdownFormat.format` handles the other half: conservative marker normalization, never content rewriting. It converts heading style, bullet character, emphasis marker, fence character, thematic-break character and code-block style. The formatted text parses to the same blocks with the same content, so a marker whose other spelling would change the document stays as it is:
 
 ```ts
 import { MarkdownFormat } from "@effected/markdown";
