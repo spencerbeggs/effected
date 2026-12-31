@@ -71,9 +71,9 @@ Each module is a namespace of plain exports, from the root index or from `@effec
 | `internal/attributes.ts` | the marker attribute grammar, shared by renderer and scanner |
 
 Import direction is one-way: `CommentStyle → Section → SectionDialect →
-SectionDocument → ManagedSection`. `internal/` may import concept modules;
-concept modules must not import `SectionDocument` (that is why the scanner
-returns a plain tagged result and `SectionDocument` mints the error).
+SectionDocument → ManagedSection`. `internal/` may import concept modules
+for types; concept modules must not import `SectionDocument` (that is why the
+scanner returns a plain tagged result and `SectionDocument` mints the error).
 
 Spellings to leave alone: the class identifier `SectionId` (the class is `Section.Id`) and the service key `@effected/templates/ManagedSection`.
 
