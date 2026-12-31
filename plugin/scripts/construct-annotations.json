@@ -1655,11 +1655,11 @@
 		"S3Client.make": "s3 client as a value without a service tag, two buckets",
 		"S3ListPage": "one listing page and its object entries",
 		"S3ListPage.S3ListPage": "read one listobjectsv2 page, keys, common prefixes, continuation token",
-		"S3ListPage.S3ObjectSummary": "one listed object, key size last modified, entry in a bucket listing stream",
+		"S3ListPage.ObjectSummary": "one listed object, key size last modified, entry in a bucket listing stream",
 		"S3Object": "downloaded object, its metadata and the write result",
 		"S3Object.S3Object": "read a downloaded object's bytes or text, etag, metadata, content range",
-		"S3Object.S3ObjectHead": "object metadata without the body, etag, size, content type, last modified",
-		"S3Object.S3PutResult": "etag and version id returned by an object write"
+		"S3Object.Head": "object metadata without the body, etag, size, content type, last modified",
+		"S3Object.PutResult": "etag and version id returned by an object write"
 	},
 	"sbom": {
 		"CYCLONEDX_BOM_PREDICATE": "attest an sbom, cyclonedx bom predicate type uri, in-toto predicateType for a bom",

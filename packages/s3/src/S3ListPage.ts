@@ -4,4 +4,4 @@
  * @packageDocumentation
  */
 
-export { S3ListPage, S3ObjectSummary } from "./internal/listPage.js";
+export { ObjectSummary, S3ListPage } from "./internal/listPage.js";

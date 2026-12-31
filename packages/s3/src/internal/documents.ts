@@ -11,7 +11,7 @@ import type { Xml } from "effect/encoding";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { parseIsoDateTime } from "./dates.js";
-import { S3ListPage, S3ObjectSummary } from "./listPage.js";
+import { ObjectSummary, S3ListPage } from "./listPage.js";
 
 /**
  * What a reader expected and what it found, for `S3MalformedResponseError`.
@@ -83,7 +83,7 @@ const count = (text: string, expected: string): Result.Result<number, Mismatch> 
 		: Result.fail({ expected, received: JSON.stringify(text) });
 };
 
-const summary = (entry: Xml.Element, index: number): Result.Result<S3ObjectSummary, Mismatch> => {
+const summary = (entry: Xml.Element, index: number): Result.Result<ObjectSummary, Mismatch> => {
 	const where = `<Contents> ${index + 1}`;
 	return Result.gen(function* () {
 		const key = yield* requiredLeaf(entry, "Key", where);
@@ -99,7 +99,7 @@ const summary = (entry: Xml.Element, index: number): Result.Result<S3ObjectSumma
 		}
 		const etag = yield* optionalLeaf(entry, "ETag", where);
 		const storageClass = yield* optionalLeaf(entry, "StorageClass", where);
-		return S3ObjectSummary.make({
+		return ObjectSummary.make({
 			key,
 			size,
 			lastModified: lastModified.value,
@@ -139,7 +139,7 @@ export const readListPage = (root: Xml.Element): Result.Result<S3ListPage, Misma
 			});
 		}
 		const isTruncated = truncatedText === "true";
-		const keys: Array<S3ObjectSummary> = [];
+		const keys: Array<ObjectSummary> = [];
 		for (const [index, entry] of childrenNamed(root, "Contents").entries()) keys.push(yield* summary(entry, index));
 		const commonPrefixes: Array<string> = [];
 		for (const [index, entry] of childrenNamed(root, "CommonPrefixes").entries()) {

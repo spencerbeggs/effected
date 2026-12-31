@@ -6,9 +6,9 @@
  */
 
 import * as Schema from "effect/Schema";
-import { S3ObjectHead } from "./internal/objectHead.js";
+import { Head } from "./internal/objectHead.js";
 
-export { S3ObjectHead, S3PutResult } from "./internal/objectHead.js";
+export { Head, PutResult } from "./internal/objectHead.js";
 
 /**
  * An object and its metadata, as `get` answers it.
@@ -20,7 +20,7 @@ export { S3ObjectHead, S3PutResult } from "./internal/objectHead.js";
  * @public
  */
 export class S3Object extends Schema.Class<S3Object>("S3Object")({
-	...S3ObjectHead.fields,
+	...Head.fields,
 	/** The object's bytes, or the requested range of them. */
 	body: Schema.Uint8Array,
 	/** The `Content-Range` header of a ranged `get`. */

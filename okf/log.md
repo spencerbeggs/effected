@@ -26,6 +26,7 @@
 * Updated One GitHub Actions OIDC claims class, ActionsOidcClaims in @effected/github
 * Updated Store is named for its primitive, not its backend
 * Updated The image cache backend is a structural port, not a store dependency
+* Updated @effected/s3
 
 ## 2026-12-30
 

@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export class S3ObjectSummary extends Schema.Class<S3ObjectSummary>("S3ObjectSummary")({
+export class ObjectSummary extends Schema.Class<ObjectSummary>("S3ObjectSummary")({
 	/** The object key. */
 	key: Schema.String,
 	/** The size in bytes. */
@@ -33,7 +33,7 @@ export class S3ObjectSummary extends Schema.Class<S3ObjectSummary>("S3ObjectSumm
 export class S3ListPage extends Schema.Class<S3ListPage>("S3ListPage")(
 	Schema.Struct({
 		/** The objects on this page, in the store's order (UTF-8 binary order on S3). */
-		keys: Schema.Array(S3ObjectSummary),
+		keys: Schema.Array(ObjectSummary),
 		/** The common prefixes a `delimiter` rolled up, each with its trailing delimiter. */
 		commonPrefixes: Schema.Array(Schema.String),
 		/** Whether another page follows. */

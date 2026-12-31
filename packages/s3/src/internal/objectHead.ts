@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export class S3PutResult extends Schema.Class<S3PutResult>("S3PutResult")({
+export class PutResult extends Schema.Class<PutResult>("S3PutResult")({
 	/** The new object's ETag, quotes included, as the store sent it: pass it to `ifMatch` unchanged. */
 	etag: Schema.String,
 	/** The version id, on a versioned bucket. */
@@ -22,7 +22,7 @@ export class S3PutResult extends Schema.Class<S3PutResult>("S3PutResult")({
  *
  * @public
  */
-export class S3ObjectHead extends Schema.Class<S3ObjectHead>("S3ObjectHead")({
+export class Head extends Schema.Class<Head>("S3ObjectHead")({
 	/** The object key. */
 	key: Schema.String,
 	/** The ETag, quotes included, as the store sent it. */

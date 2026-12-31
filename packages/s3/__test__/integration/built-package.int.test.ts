@@ -146,7 +146,7 @@ describe("the built package", () => {
 		assert.match(fromRoot, /options: S3Client\.Options\) => Effect\.Effect<S3Client\.Shape, never, /);
 		assert.match(fromRoot, /Effect\.Effect<S3Object\.S3Object, S3Client\.GetError, S3Client\.S3Client>/);
 		assert.match(fromRoot, /Effect\.Effect<S3ListPage\.S3ListPage, S3Client\.ListError, S3Client\.S3Client>/);
-		assert.match(fromRoot, /=> S3Object\.S3PutResult;/);
+		assert.match(fromRoot, /=> S3Object\.PutResult;/);
 		assert.match(fromModule, /import\("@effected\/s3\/S3Client"\)\.Shape, /);
 		assert.notInclude(fromRoot, "internal");
 		assert.notInclude(fromModule, "internal");

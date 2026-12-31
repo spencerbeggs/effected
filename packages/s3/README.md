@@ -106,12 +106,12 @@ The package publishes three modules, `S3Client`, `S3Object` and `S3ListPage`, ea
 | --- | --- |
 | `S3Client.layer(options)` | the `S3Client.S3Client` service for one bucket; needs `HttpClient`, `Digest` and `Mac` |
 | `S3Client.make(options)` | the same client as a value, for a program that talks to two buckets |
-| `put(key, body, options?)` | write a `Uint8Array` or string; `ifNoneMatch` (`"*"` or an ETag), `ifMatch`, `contentType`, `metadata`; answers `S3Object.S3PutResult` (`etag`, `versionId`) |
+| `put(key, body, options?)` | write a `Uint8Array` or string; `ifNoneMatch` (`"*"` or an ETag), `ifMatch`, `contentType`, `metadata`; answers `S3Object.PutResult` (`etag`, `versionId`) |
 | `get(key, options?)` | read an object; `ifNoneMatch`, `range` (`bytes=0-9`); answers `S3Object.S3Object` (`body`, `text`, `etag`, `contentType`, `contentLength`, `lastModified`, `metadata`, `contentRange`) |
-| `head(key)` | read an object's metadata; answers `S3Object.S3ObjectHead` |
+| `head(key)` | read an object's metadata; answers `S3Object.Head` |
 | `delete(key)` | delete an object; deleting a missing object succeeds, as on S3 |
 | `list(options?)` | one ListObjectsV2 page: `prefix`, `delimiter`, `startAfter`, `continuationToken`, `maxKeys`; answers `S3ListPage.S3ListPage` (`keys`, `commonPrefixes`, `isTruncated`, `nextContinuationToken` as an `Option`) |
-| `listAll(options?)` | a `Stream` of every `S3ListPage.S3ObjectSummary` under a prefix, following continuation tokens; `prefix`, `startAfter`, `maxKeys` |
+| `listAll(options?)` | a `Stream` of every `S3ListPage.ObjectSummary` under a prefix, following continuation tokens; `prefix`, `startAfter`, `maxKeys` |
 
 `S3Client.Options` is `bucket`, `region` (`auto` for R2), an optional `endpoint` (AWS's regional endpoint when omitted), `credentials` (`accessKeyId`, `secretAccessKey` and an optional `sessionToken`, all `Redacted`) and `forcePathStyle`, which defaults to `true` with an endpoint and `false` for AWS, except that a bucket name holding a dot is addressed path style over `https` (as a host label it would not match the wildcard certificate). Bad options (an empty bucket, a bucket with `/`, an endpoint that is not an `http:` or `https:` URL) are a wiring mistake: the layer dies when it is built.
 

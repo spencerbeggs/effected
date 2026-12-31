@@ -562,17 +562,17 @@ export interface Shape {
 		key: string,
 		body: Uint8Array | string,
 		options?: PutOptions,
-	) => Effect.Effect<S3Object.S3PutResult, PutError>;
+	) => Effect.Effect<S3Object.PutResult, PutError>;
 	/** Read an object; a `404` `NoSuchKey` is `S3NotFoundError`, any other `404` `S3RequestFailedError`, and `304` is `S3NotModifiedError`. */
 	readonly get: (key: string, options?: GetOptions) => Effect.Effect<S3Object.S3Object, GetError>;
 	/** Read an object's metadata; `404` is `S3NotFoundError`. */
-	readonly head: (key: string) => Effect.Effect<S3Object.S3ObjectHead, HeadError>;
+	readonly head: (key: string) => Effect.Effect<S3Object.Head, HeadError>;
 	/** Delete an object; deleting a missing object succeeds, as on S3. */
 	readonly delete: (key: string) => Effect.Effect<void, DeleteError>;
 	/** Read one ListObjectsV2 page, strictly. */
 	readonly list: (options?: ListOptions) => Effect.Effect<S3ListPage.S3ListPage, ListError>;
 	/** Every object under a prefix, following continuation tokens page by page. */
-	readonly listAll: (options?: ListAllOptions) => Stream.Stream<S3ListPage.S3ObjectSummary, ListError>;
+	readonly listAll: (options?: ListAllOptions) => Stream.Stream<S3ListPage.ObjectSummary, ListError>;
 }
 
 /**
@@ -964,12 +964,12 @@ export const make = (options: Options): Effect.Effect<Shape, never, HttpClient.H
 			readonly first: boolean;
 		}
 
-		const listAll = (listAllOptions?: ListAllOptions): Stream.Stream<S3ListPage.S3ObjectSummary, ListError> =>
+		const listAll = (listAllOptions?: ListAllOptions): Stream.Stream<S3ListPage.ObjectSummary, ListError> =>
 			// One set of seen tokens per run of the stream, mutated in place: copying
 			// it into each cursor would cost O(pages²) on a long listing.
 			Stream.suspend(() => {
 				const seen = new Set<string>();
-				return Stream.paginate<Cursor, S3ListPage.S3ObjectSummary, ListError>(
+				return Stream.paginate<Cursor, S3ListPage.ObjectSummary, ListError>(
 					{ token: Option.none(), first: true },
 					(cursor) =>
 						Effect.gen(function* () {

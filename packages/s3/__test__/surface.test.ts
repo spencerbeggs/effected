@@ -26,8 +26,8 @@ describe("the module surfaces", () => {
 	});
 
 	it("S3ListPage and S3Object export their classes", () => {
-		assert.deepStrictEqual(keys(S3ListPage), ["S3ListPage", "S3ObjectSummary"]);
-		assert.deepStrictEqual(keys(S3Object), ["S3Object", "S3ObjectHead", "S3PutResult"]);
+		assert.deepStrictEqual(keys(S3ListPage), ["ObjectSummary", "S3ListPage"]);
+		assert.deepStrictEqual(keys(S3Object), ["Head", "PutResult", "S3Object"]);
 	});
 
 	it("the index lists the three modules", () => {
@@ -40,10 +40,10 @@ describe("the module surfaces", () => {
 	it("keeps the service key and every class identifier", () => {
 		assert.strictEqual(S3Client.S3Client.key, "@effected/s3/S3Client");
 		assert.strictEqual(S3ListPage.S3ListPage.identifier, "S3ListPage");
-		assert.strictEqual(S3ListPage.S3ObjectSummary.identifier, "S3ObjectSummary");
+		assert.strictEqual(S3ListPage.ObjectSummary.identifier, "S3ObjectSummary");
 		assert.strictEqual(S3Object.S3Object.identifier, "S3Object");
-		assert.strictEqual(S3Object.S3ObjectHead.identifier, "S3ObjectHead");
-		assert.strictEqual(S3Object.S3PutResult.identifier, "S3PutResult");
+		assert.strictEqual(S3Object.Head.identifier, "S3ObjectHead");
+		assert.strictEqual(S3Object.PutResult.identifier, "S3PutResult");
 	});
 
 	it("names every error's identifier and tag after its class", () => {

@@ -8,7 +8,7 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { parseHttpDate } from "./dates.js";
 import type { Mismatch } from "./documents.js";
-import { S3ObjectHead, S3PutResult } from "./objectHead.js";
+import { Head, PutResult } from "./objectHead.js";
 
 /** Response headers, names lower-cased, as core's `Headers` holds them. */
 type ResponseHeaders = Readonly<Record<string, string>>;
@@ -55,10 +55,10 @@ export const metadataOf = (headers: ResponseHeaders): Record<string, string> => 
  *
  * @internal
  */
-export const readPutResult = (headers: ResponseHeaders): Result.Result<S3PutResult, Mismatch> =>
+export const readPutResult = (headers: ResponseHeaders): Result.Result<PutResult, Mismatch> =>
 	Result.map(etagOf(headers), (etag) => {
 		const versionId = header(headers, "x-amz-version-id");
-		return S3PutResult.make({ etag, ...(versionId === undefined ? {} : { versionId }) });
+		return PutResult.make({ etag, ...(versionId === undefined ? {} : { versionId }) });
 	});
 
 /**
@@ -72,11 +72,7 @@ export const readPutResult = (headers: ResponseHeaders): Result.Result<S3PutResu
  *
  * @internal
  */
-export const readHead = (
-	key: string,
-	headers: ResponseHeaders,
-	knownLength?: number,
-): Result.Result<S3ObjectHead, Mismatch> =>
+export const readHead = (key: string, headers: ResponseHeaders, knownLength?: number): Result.Result<Head, Mismatch> =>
 	Result.gen(function* () {
 		const etag = yield* etagOf(headers);
 		let contentLength = knownLength;
@@ -99,7 +95,7 @@ export const readHead = (
 		}
 		const contentType = header(headers, "content-type");
 		const versionId = header(headers, "x-amz-version-id");
-		return S3ObjectHead.make({
+		return Head.make({
 			key,
 			etag,
 			contentLength,

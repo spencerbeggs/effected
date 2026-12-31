@@ -6,5 +6,5 @@ export const layer = (options: S3Client.Options) => S3Client.layer(options);
 export const client = (options: S3Client.Options) => S3Client.make(options);
 export const read = (key: string) => Effect.flatMap(S3Client.S3Client, (s3) => s3.get(key));
 export const page = () => Effect.flatMap(S3Client.S3Client, (s3) => s3.list());
-export const written = (etag: string) => S3Object.S3PutResult.make({ etag });
-export const summary = (entry: S3ListPage.S3ObjectSummary) => entry;
+export const written = (etag: string) => S3Object.PutResult.make({ etag });
+export const summary = (entry: S3ListPage.ObjectSummary) => entry;
