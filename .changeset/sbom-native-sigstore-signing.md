@@ -11,7 +11,7 @@ The signer is now the package's own code over WebCrypto and Effect's `HttpClient
 `SigstoreSigner.layer` and `SigstoreSigner.layerWith(options)` require `IdentityToken | HttpClient`; they required `IdentityToken` alone. Provide any `HttpClient`; in a GitHub Action the runtime's client serves it.
 
 ```ts
-import { IdentityToken } from "@effected/oidc";
+import * as IdentityToken from "@effected/jwt/IdentityToken";
 import { SigstoreSigner } from "@effected/sbom";
 import { Layer, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
