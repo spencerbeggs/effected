@@ -1,7 +1,7 @@
 ---
 type: Measurement
 title: Converting nine small packages took the kit from 13 converted packages to 22 and cut most one-member bundles under rolldown
-description: "Measured 2026-12-30 from base 4ac26be66 on github-commands, spdx, webhooks, s3, templates, jsonl, store, images and jwt with oidc merged in: converted packages went from 13 to 22 and workspace packages from 60 to 59, the span count stayed at 673, 17 budgets were added, a jwt verify fell from 11,890 to 5,433 bytes under rolldown, and a root import under esbuild keeps the whole namespace it names."
+description: "Measured 2026-12-30 from base 4ac26be66 on github-commands, spdx, webhooks, s3, templates, jsonl, store, images and jwt with oidc merged in: converted packages went from 13 to 22 and workspace packages from 60 to 59, the span count stayed at 673, 19 budgets were added, a jwt verify fell from 11,890 to 5,433 bytes under rolldown, and a root import under esbuild keeps the whole namespace it names."
 status: draft
 stale_after: 2027-06-30T00:00:00Z
 tags:
@@ -23,10 +23,10 @@ sources:
     resource: ../../plugin/skills/upgrade/references/ledger
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T00:18:25Z
+  at: 2026-12-31T01:36:40Z
 x-okfit-integrity:
   generated:
-    body: d59978ec364b1339
+    body: 7f3a01ae5ce514d7
 ---
 
 # Converting nine small packages took the kit from 13 converted packages to 22 and cut most one-member bundles under rolldown
@@ -98,12 +98,12 @@ Each cell is rolldown, then esbuild. "None" means the subpath did not exist.
 
 ### Budgets
 
-The budgets went from 27 entries to 44. All 17 new ones belong to these packages: two each for `spdx`, `webhooks`, `s3`, `templates`, `jsonl`, `store` and `images`, and three for `jwt`.[^budgets]
+The budgets went from 27 entries to 46. All 19 new ones belong to these packages: one for `github-commands`, two each for `spdx`, `webhooks`, `s3`, `templates`, `jsonl` and `images`, and three each for `store` and `jwt`.[^budgets]
 
-Two members could not be budgeted, both for limits of the control in `__test__/bundle-budgets.test.ts`:[^budget-test]
+Two of the 19 needed a change to the control in `__test__/bundle-budgets.test.ts`:[^budget-test]
 
-- `github-commands` has no entry. It declares a dependency and its consumer bundle holds no import, and the control requires at least one.
-- `store`'s `Store.layer` has no entry. The control reads the string literal `"import"` in `store`'s migration engine as an import statement. Its entries are `Utf8Bytes.FromString` and `SqlCache.through`.
+- `github-commands` `WorkflowCommand.addMask` from the root, 359 / 1,002 bytes against limits of 1,000 / 2,000. The package declares a dependency and its consumer bundle holds no import, which the entry states with `importFree`.
+- `store` `Store.layer` from the root, 15,263 / 15,649 bytes against limits of 16,000 / 16,500. The control no longer reads the string literal `"import"` in `store`'s migration engine as an import statement.
 
 ## What it rules in or out
 
@@ -111,7 +111,7 @@ Two members could not be budgeted, both for limits of the control in `__test__/b
 - **Rolldown gains at the root with no change of import path**, most where a class held a live layer. `Oidc.verify` fell from 25,133 to 6,424 bytes because the resolver's layer was a static of the class it named.
 - **Moving a driver behind `./node` saves more than the namespace shape does.** `store`'s `Store.layer` root went from 22,972 to 15,645 bytes under rolldown.
 - **A large member barely moves.** `spdx`'s parsers, the `s3` client and the `jwt` resolver layer are within a few percent of their old sizes.
-- **Where no budget could be written, the claim rests elsewhere.** That `Store.layer` reaches no driver rests on the built-package test and the measured bytes.
+- **The `Store.layer` budget also holds that it reaches no driver.** The budget's consumer is given `effect` and the kit packages alone, so a bundle that imported a driver would fail as unresolved.
 
 Not measured: build time, the size of the published packages, any consumer outside this repository, bundlers other than rolldown and esbuild, and the time the work took.
 

@@ -47,7 +47,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the forty-four one-member consumers, each with a number per bundler", () => {
+	it("cover the forty-six one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -78,6 +78,7 @@ describe("the budgets", () => {
 				"@effected/http/ResponseBody readLimited",
 				"@effected/crypto HttpRedaction.url",
 				"@effected/crypto/HttpRedaction url",
+				"@effected/github-commands WorkflowCommand.addMask",
 				"@effected/spdx SpdxExpression.parse",
 				"@effected/spdx/SpdxExpression parse",
 				"@effected/webhooks SharedSecret.verify",
@@ -89,6 +90,7 @@ describe("the budgets", () => {
 				"@effected/jsonl Line.parseResult",
 				"@effected/jsonl/Line parseResult",
 				"@effected/store Utf8Bytes.FromString",
+				"@effected/store Store.layer",
 				"@effected/store/SqlCache through",
 				"@effected/images ImageFacts.decode",
 				"@effected/images/ImageFacts decode",
@@ -108,6 +110,9 @@ describe("the budgets", () => {
 		const { esbuild: _, ...withoutEsbuild } = semver;
 		assert.throws(() => parseBudgets([withoutEsbuild]), /esbuild/);
 		assert.throws(() => parseBudgets([{ ...semver, rollup: rolldown }]), /rollup/);
+		assert.deepStrictEqual(parseBudgets([{ ...semver, importFree: true }]), [{ ...semver, importFree: true }]);
+		// An entry that expects imports leaves the key out, so `false` is a mistake.
+		assert.throws(() => parseBudgets([{ ...semver, importFree: false }]), /importFree/);
 	});
 
 	for (const budget of budgets) {
@@ -227,6 +232,7 @@ describe("a budget the gate must judge", () => {
 			"@effected/http/ResponseBody": "HttpBodyTooLargeError",
 			"@effected/crypto": "ConstantTime.equal",
 			"@effected/crypto/HttpRedaction": "isSensitiveHeader",
+			"@effected/github-commands": "CommandNeutralizer.text",
 			"@effected/spdx": "License.InvalidSpdxExpressionError",
 			"@effected/spdx/SpdxExpression": "LicenseNode",
 			"@effected/webhooks": "GitHub.verify",
@@ -269,10 +275,13 @@ const builtManifest = (name: string): Readonly<Record<string, unknown>> =>
 
 /**
  * Each specifier `code` imports, by `from`, a bare `import` or `import()`. The `from` of an import is no member and is
- * not called, which tells it from the one in `Buffer.from("abc")`.
+ * not called, which tells it from the one in `Buffer.from("abc")`. An `import` statement or call never follows a quote,
+ * a backtick, a dot or a name's character, which tells it from the string `"import"` and from `x.import()`.
  */
 const specifiersOf = (code: string): ReadonlyArray<string> =>
-	[...code.matchAll(/(?:(?<![\w$.])from|\bimport\s*\(?)\s*["'`]([^"'`]+)["'`]/g)].map(([, from]) => from as string);
+	[...code.matchAll(/(?:(?<![\w$.])from|(?<![\w$."'`])import\s*\(?)\s*["'`]([^"'`]+)["'`]/g)].map(
+		([, from]) => from as string,
+	);
 
 /** Whether an install of a package with `manifest` brings nothing else with it. */
 const declaresNoDependency = (manifest: Readonly<Record<string, unknown>>): boolean =>
@@ -280,10 +289,18 @@ const declaresNoDependency = (manifest: Readonly<Record<string, unknown>>): bool
 		(field) => Object.keys(manifest[field] ?? {}).length === 0,
 	);
 
-/** Fails unless the imports of `code` are those a consumer of a package with `manifest` could have. */
-const assertImports = (code: string, manifest: Readonly<Record<string, unknown>>, at: string): void => {
+/**
+ * Fails unless the imports of `code` are those a consumer of a package with `manifest` could have. A budget marked
+ * `importFree` expects none, whatever the manifest declares.
+ */
+const assertImports = (
+	code: string,
+	manifest: Readonly<Record<string, unknown>>,
+	at: string,
+	budget: Pick<Budget, "importFree"> = {},
+): void => {
 	const imports = specifiersOf(code);
-	if (declaresNoDependency(manifest)) {
+	if (budget.importFree || declaresNoDependency(manifest)) {
 		assert.deepStrictEqual(imports, [], at);
 		return;
 	}
@@ -316,6 +333,24 @@ describe("the control over a bundle's imports", () => {
 		assert.deepStrictEqual(specifiersOf('import{a as from}from"effect/A";Buffer.from("abc");'), ["effect/A"]);
 	});
 
+	it("reads no import in a string that says import, nor in a member or a name that ends in import", () => {
+		for (const code of [
+			'kind(["import","effect/A"]);',
+			"kind(['import','effect/A']);",
+			"kind([`import`,`effect/A`]);",
+			'x.import("effect/A");',
+			'$import("effect/A");',
+			'reimport("effect/A");',
+		]) {
+			assert.deepStrictEqual(specifiersOf(code), [], code);
+		}
+		// positive control: the same reading finds an import beside such a string
+		assert.deepStrictEqual(specifiersOf('k="import";import"effect/A";f(`import`,import("effect/B"));'), [
+			"effect/A",
+			"effect/B",
+		]);
+	});
+
 	it("accepts a bundle with no import from a package that declares no dependency", () => {
 		assert.doesNotThrow(() => assertImports("globalThis.keep=1;", none, "a"));
 	});
@@ -339,16 +374,26 @@ describe("the control over a bundle's imports", () => {
 			assert.throws(() => assertImports("globalThis.keep=1;", manifest, "a"), /above \+0/, undefined, field);
 		}
 	});
+
+	it("accepts an empty list from a package with a dependency when the budget says it is import-free", () => {
+		assert.doesNotThrow(() => assertImports("globalThis.keep=1;", some, "a", { importFree: true }));
+	});
+
+	it("refuses any import when the budget says the bundle is import-free", () => {
+		for (const code of ['import{a}from"effect/A";', 'import"node:fs";', 'import("left-pad");']) {
+			assert.throws(() => assertImports(code, some, "a", { importFree: true }), /deeply equal/, undefined, code);
+		}
+	});
 });
 
 describe("a measured bundle", () => {
 	for (const budget of budgets) {
-		it(`of ${budget.package}${budget.entry.slice(1)} ${budget.member} holds no path of this machine and imports nothing but effect and node, or nothing for a package with no dependency`, async () => {
+		it(`of ${budget.package}${budget.entry.slice(1)} ${budget.member} holds no path of this machine and imports nothing but effect and node, or nothing for an import-free one`, async () => {
 			for (const bundler of BUNDLERS) {
 				const at = `${budget.member} under ${bundler}`;
 				const code = await Effect.runPromise(bundle(budget, bundler));
 				for (const path of [ROOT, join(tmpdir(), CONSUMER_PREFIX), "node_modules"]) assert.notInclude(code, path, at);
-				assertImports(code, builtManifest(budget.package), at);
+				assertImports(code, builtManifest(budget.package), at, budget);
 			}
 		});
 	}

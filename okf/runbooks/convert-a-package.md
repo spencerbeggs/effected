@@ -31,10 +31,10 @@ sources:
     resource: ../measurements/small-leaves-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T00:43:06Z
+  at: 2026-12-31T01:36:40Z
 x-okfit-integrity:
   generated:
-    body: 7944171fae963cf9
+    body: bf520bc08296e8da
 ---
 
 # Convert a package to one namespace per module
@@ -207,7 +207,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
    Commit steps 6 and 7 together, with step 8 when you did it here: source, importers, scanners, constructs page, span pages, prose, context files, builds and any budget. The construct annotations and the constructs page fail their check when they sit in different commits. A package that had no budget may take step 8 in a commit of its own. Steps 9 and 10 may join this commit or follow it.
 
-8. Set the budgets. In `lib/configs/bundle-budgets.json` add two entries for a member a consumer is likely to import alone, one at the root and one at its subpath. A package that already has a root entry for its flat name changes that entry and adds the subpath one. Every key but `absent` is required and no other key is accepted:[^budget-schema]
+8. Set the budgets. In `lib/configs/bundle-budgets.json` add two entries for a member a consumer is likely to import alone, one at the root and one at its subpath. A package that already has a root entry for its flat name changes that entry and adds the subpath one. Every key but `absent` and `importFree` is required and no other key is accepted:[^budget-schema]
 
    ```json
    {
@@ -240,7 +240,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
    Keep the root entry of `semver` first among that package's entries. The test takes it as its own fixture and needs its marker.
 
-   Change data there and nothing else: never the control's logic, and never a timeout. If the gate cannot judge your package, report it. It has two known gaps. A package that declares a dependency whose bundles hold no import cannot be budgeted, because the control requires at least one (`github-commands`). And the control reads a string literal `"import"` in bundled code as an import statement, so a bundle that holds one fails (`store`'s `Store.layer`). These are limits of the control: report them and leave the entry out, or budget another member.[^small-leaves] A package that declares no dependency must show no import at all in its bundles, which the test reads from the built manifest. A budget for a package with a third-party runtime dependency cannot be measured, because the consumer gets only `effect` and the kit; report that too.
+   Change data there and nothing else: never the control's logic, and never a timeout. If the gate cannot judge your package, report it. A package that declares no dependency must show no import at all in its bundles, which the test reads from the built manifest. A package that declares a dependency must show at least one, because an empty list would otherwise mean the control reads nothing. Where a member's bundles rightly hold none, because no dependency reaches them, add `"importFree": true` to its entry, as `github-commands` does; the control then refuses any import. A budget for a package with a third-party runtime dependency cannot be measured, because the consumer gets only `effect` and the kit; report that too.
 
    Start both sizes at 0 and run `pnpm bundle:budgets --write`, which sets each limit 500 to 1,000 bytes above the size, on a multiple of 500. Keep the numbers it writes. It rewrites every limit whose headroom has left the band, another package's included. Keep a lowered limit of another package and name it in the commit body. Revert a raised limit of a package you did not change, as happened repeatedly to `yaml`'s root esbuild limit. Then run `EFFECTED_TEST_TIER=e2e pnpm vitest run __test__/bundle-budgets.test.ts`. Expected: it passes. When a budget rises, put the reason in the commit body. Expect the root limit to rise under esbuild for a package that had a flat export: esbuild ships the whole namespace.[^leaf-wave]
 

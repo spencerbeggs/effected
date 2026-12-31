@@ -7,7 +7,8 @@
  * external. `__test__/bundle-budgets.test.ts` fails when a size passes its budget, or when a bundle holds one of the
  * strings the budget lists under `absent` for that bundler, which belong to code the member does not use. The list is
  * per bundler because esbuild keeps every member of a namespace reached through `export * as`, so a package-root
- * consumer can only be held to it under rolldown.
+ * consumer can only be held to it under rolldown. A budget marked `importFree` also asserts that its bundles hold no
+ * import at all, for a member whose package declares a dependency that never reaches its output.
  *
  * The consumer's `node_modules` holds a link to the build of the package and of every kit package it depends on,
  * which is what an install gives it. The workspace's own links resolve to `src`, so a missing build is an error.
@@ -64,6 +65,8 @@ export interface Budget {
 	readonly marker: string;
 	/** By bundler, string literals of code the member does not use, none of which that bundler's output may hold. */
 	readonly absent?: Readonly<Partial<Record<Bundler, ReadonlyArray<string>>>>;
+	/** Set when the bundle holds no import at all, although its package declares a dependency. */
+	readonly importFree?: true;
 	readonly rolldown: number;
 	readonly esbuild: number;
 }
@@ -93,6 +96,7 @@ const Budgets = Schema.Array(
 				esbuild: Schema.optionalKey(Schema.Array(Schema.String)),
 			}),
 		),
+		importFree: Schema.optionalKey(Schema.Literal(true)),
 		rolldown: Schema.Number,
 		esbuild: Schema.Number,
 	}),

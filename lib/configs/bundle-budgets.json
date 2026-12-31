@@ -314,6 +314,18 @@
 		"esbuild": 1500
 	},
 	{
+		"package": "@effected/github-commands",
+		"entry": ".",
+		"member": "WorkflowCommand.addMask",
+		"marker": "add-mask",
+		"absent": {
+			"rolldown": ["endgroup", "@effected/github-commands/GroupDepth", "\\u1CD3\\uFE73"]
+		},
+		"importFree": true,
+		"rolldown": 1000,
+		"esbuild": 2000
+	},
+	{
 		"package": "@effected/spdx",
 		"entry": ".",
 		"member": "SpdxExpression.parse",
@@ -513,6 +525,17 @@
 		},
 		"rolldown": 1500,
 		"esbuild": 1500
+	},
+	{
+		"package": "@effected/store",
+		"entry": ".",
+		"member": "Store.layer",
+		"marker": "effected.store.Store.migrate",
+		"absent": {
+			"rolldown": ["not valid UTF-8", "_cache_migrations", "effected.store.Cache.get", "degrading to a no-op cache"]
+		},
+		"rolldown": 16000,
+		"esbuild": 16500
 	},
 	{
 		"package": "@effected/store",
