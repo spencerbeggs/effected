@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T21:57:03Z
+  at: 2027-01-01T22:09:34Z
 x-okfit-integrity:
   generated:
-    body: de4afa5baf41f5f3
+    body: 3075b0cf5d99c07c
 ---
 
 # @effected/commands
@@ -573,9 +573,9 @@ its veil never sees an elected defect, which `OutputVeil`'s TSDoc spells out
 with the cause-based alternative.
 
 **The internal carriers are classified on the cause, and hold no output.** A
-drained run fails with module-private carriers (`ChildSignaled`, holding the
-signal; `DeadlineExceeded`, holding how the stopped child ended;
-`OutputTooLarge`, holding the byte limit) that `classify` maps to
+drained run fails with package-private carriers (`ChildSignaledError`, holding the
+signal; `DeadlineExceededError`, holding how the stopped child ended;
+`OutputTooLargeError`, holding the byte limit) that `classify` maps to
 `CommandFailedError` or `CommandOutputError`. None holds anything the child
 wrote: a signalled child's streams wait in a module-private `WeakMap` keyed by
 its carrier, and only `classify` reads them. So a carrier that leaves `Run`

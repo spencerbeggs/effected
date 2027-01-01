@@ -16,9 +16,9 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
-import { OutputTooLarge, collectBounded, collectBoundedBytes, collectOrDrop } from "./internal/capture.js";
+import { OutputTooLargeError, collectBounded, collectBoundedBytes, collectOrDrop } from "./internal/capture.js";
 import type { StopPolicy, StopReason, Stopped } from "./internal/deadline.js";
-import { DeadlineExceeded, stopChild, superviseChild } from "./internal/deadline.js";
+import { DeadlineExceededError, stopChild, superviseChild } from "./internal/deadline.js";
 import { boundedLines } from "./internal/lines.js";
 import { spawns } from "./internal/metrics.js";
 import type { Described } from "./internal/spawnCause.js";
@@ -653,34 +653,37 @@ interface Drained<Out> {
  * It holds the signal and nothing the child wrote. The captured streams wait in `signaledOutput`, keyed by the
  * carrier, where only `classify` reads them. So a carrier that leaves `Run` unclassified, by a path nobody has thought
  * of, is inert: no inspection, serialization or walk of it reaches the output, and its message says what it is.
+ *
+ * Exported for this package's tests: the package index does not re-export it.
  */
-class ChildSignaled extends Data.TaggedError("ChildSignaled")<{ readonly signal: string }> {
+export class ChildSignaledError extends Data.TaggedError("ChildSignaledError")<{ readonly signal: string }> {
 	override get message(): string {
 		return `@effected/commands: a child was ended by ${this.signal}, a signal the run did not send, and the run's failure left it unclassified; the child's output is withheld`;
 	}
 }
 
-/** The captured streams of each `ChildSignaled`, by the carrier: nothing reachable from a carrier points here. */
-const signaledOutput = new WeakMap<ChildSignaled, { readonly stdout: string; readonly stderr: string }>();
+/** The captured streams of each `ChildSignaledError`, by the carrier: nothing reachable from a carrier points here. */
+const signaledOutput = new WeakMap<ChildSignaledError, { readonly stdout: string; readonly stderr: string }>();
 
-/** A `ChildSignaled` carrier for `signal`, with the streams kept aside for `classify`. */
-const childSignaled = (signal: string, stdout: string, stderr: string): ChildSignaled => {
-	const carrier = new ChildSignaled({ signal });
+/** A `ChildSignaledError` carrier for `signal`, with the streams kept aside for `classify`. */
+const childSignaled = (signal: string, stdout: string, stderr: string): ChildSignaledError => {
+	const carrier = new ChildSignaledError({ signal });
 	signaledOutput.set(carrier, { stdout, stderr });
 	return carrier;
 };
 
 /** The raw failure modes of one drained run, before `classify` maps them. */
-type RawFailure = PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded | ChildSignaled;
+type RawFailure = PlatformError.PlatformError | OutputTooLargeError | DeadlineExceededError | ChildSignaledError;
 
 const lossy = new TextDecoder();
 
 /**
  * Spawns, collects both streams concurrently, and awaits exit. `collectStdout`
  * decides stdout's form: text for every interpreting helper, bytes for
- * `Run.bytes`. stderr is always text, read by `collectStderr`. A child a signal ended fails
- * `ChildSignaled`, read from the spawner's exit status rather than its
- * `exitCode` failure; a deadline the run enforced stays `DeadlineExceeded`.
+ * `Run.bytes`. stderr is always text, read by `collectStderr`. A child a
+ * signal ended fails `ChildSignaledError`, read from the spawner's exit status
+ * rather than its `exitCode` failure; a deadline the run enforced stays
+ * `DeadlineExceededError`.
  */
 const drain = <Out extends string | Uint8Array>(
 	command: ChildProcess.Command,
@@ -689,7 +692,7 @@ const drain = <Out extends string | Uint8Array>(
 	collectStdout: (
 		stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
 		limit: number,
-	) => Effect.Effect<Out, PlatformError.PlatformError | OutputTooLarge>,
+	) => Effect.Effect<Out, PlatformError.PlatformError | OutputTooLargeError>,
 	collectStderr: typeof collectBounded = collectBounded,
 ): Effect.Effect<Drained<Out>, RawFailure, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.scoped(
@@ -766,7 +769,7 @@ const collectRaw = (
  * @remarks
  * It maps the cause, not only its typed failure. When a finalizer of the spawn's scope dies while it closes, core puts
  * the `Die` beside the run's failure and elects that failure to a defect, so `Effect.catch` would never see it and an
- * internal carrier (a `ChildSignaled` holding the child's output) would leave `Run` unclassified. Here every carrier is
+ * internal carrier (a `ChildSignaledError`, say) would leave `Run` unclassified. Here every carrier is
  * classified wherever it sits, and keeps its reason's kind: a carrier core elected stays a defect, now the classified
  * error, beside the finalizer's own defect. Un-electing it would buy nothing (core elects again at every recovery, so
  * no `catch` absorbs the finalizer's defect either way) and would make the exit report a typed failure no `catch` can
@@ -807,11 +810,11 @@ const classifier = (
 ): ((value: unknown, defect: boolean) => unknown) => {
 	const described = describeCommand(command, options?.redact);
 	return (value, defect) =>
-		value instanceof OutputTooLarge
+		value instanceof OutputTooLargeError
 			? outputOf({ kind: "tooLarge", command: described.command, cause: value })
-			: value instanceof DeadlineExceeded
+			: value instanceof DeadlineExceededError
 				? CommandFailedError.timedOut(command, options?.redact, endedBy(value.stopped))
-				: value instanceof ChildSignaled
+				: value instanceof ChildSignaledError
 					? CommandFailedError.signaled(
 							command,
 							{ signal: value.signal, ...(signaledOutput.get(value) ?? { stdout: "", stderr: "" }) },
@@ -923,7 +926,10 @@ const exitError = (
 
 /** The raw failure modes of one streamed run, before `classifier` maps them; the exit's own failures are public. */
 type StreamFailure =
-	PlatformError.PlatformError | OutputTooLarge | DeadlineExceeded | CommandFailedErrorOf<"nonZero" | "signaled">;
+	| PlatformError.PlatformError
+	| OutputTooLargeError
+	| DeadlineExceededError
+	| CommandFailedErrorOf<"nonZero" | "signaled">;
 
 /**
  * Spawns `command` in the stream's scope and answers its lines, then its exit.
@@ -972,7 +978,7 @@ const streamed = (
 		);
 		const stopped = yield* Deferred.make<Stopped>();
 		const deadline = Effect.flatMap(Deferred.await(stopped), (ended) =>
-			Effect.fail(new DeadlineExceeded({ stopped: ended })),
+			Effect.fail(new DeadlineExceededError({ stopped: ended })),
 		);
 		const timeout = options?.timeout;
 		if (timeout !== undefined) {
@@ -991,14 +997,14 @@ const streamed = (
 		const source = options?.includeStderr === true ? handle.all : handle.stdout;
 		const lines = source.pipe(
 			boundedLines(options?.maxLineBytes ?? DEFAULT_MAX_OUTPUT_BYTES),
-			Stream.catchTag("OutputTooLarge", (error) =>
+			Stream.catchTag("OutputTooLargeError", (error) =>
 				// The timeout claimed the child first: the stream is a timeout, as for the collecting members.
 				Stream.fromEffectDrain(
 					Effect.flatMap(
 						Effect.uninterruptible(
 							Effect.flatMap(claim, (owns) => (owns ? Effect.as(stop("output_limit"), true) : Effect.succeed(false))),
 						),
-						(stopped): Effect.Effect<never, OutputTooLarge | DeadlineExceeded> =>
+						(stopped): Effect.Effect<never, OutputTooLargeError | DeadlineExceededError> =>
 							stopped ? Effect.fail(error) : deadline,
 					),
 				),

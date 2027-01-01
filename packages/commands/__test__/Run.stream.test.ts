@@ -7,7 +7,7 @@ import { Effect, Fiber, Redacted, Stream } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { TestClock } from "effect/testing";
-import { OutputTooLarge } from "../src/internal/capture.js";
+import { OutputTooLargeError } from "../src/internal/capture.js";
 import { boundedLines } from "../src/internal/lines.js";
 import { CommandFailedError, CommandOutputError, Run } from "../src/Run.js";
 import type { ScriptResult } from "../src/ScriptedSpawner.js";
@@ -211,7 +211,7 @@ describe("Run.stream's splitter", () => {
 	it.effect("holds no more than the limit for a line that never ends", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(split(["ok\n", "a".repeat(8), "a".repeat(8), "a"], 16));
-			assert.instanceOf(error, OutputTooLarge);
+			assert.instanceOf(error, OutputTooLargeError);
 			assert.strictEqual(error.limit, 16);
 			assert.isTrue(error.line);
 		}),

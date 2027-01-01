@@ -39,7 +39,7 @@ const rendered = (exit: Exit.Exit<unknown, unknown>): string =>
 	].join("\n");
 
 /** The internal carriers by tag: none may leave `Run`. */
-const CARRIERS = ["ChildSignaled", "DeadlineExceeded", "OutputTooLarge"];
+const CARRIERS = ["ChildSignaledError", "DeadlineExceededError", "OutputTooLargeError"];
 
 /** Every failure value and defect in `cause`. */
 const values = (cause: Cause.Cause<unknown>): ReadonlyArray<unknown> =>
@@ -398,16 +398,16 @@ const carriers: ReadonlyArray<{
 	readonly kind: string;
 	readonly advance?: Duration.Input;
 }> = [
-	{ carrier: "ChildSignaled", options: undefined, result: signaled, tag: "CommandFailedError", kind: "signaled" },
+	{ carrier: "ChildSignaledError", options: undefined, result: signaled, tag: "CommandFailedError", kind: "signaled" },
 	{
-		carrier: "OutputTooLarge",
+		carrier: "OutputTooLargeError",
 		options: { maxOutputBytes: 8 },
 		result: { stdout: `${MARK}${MARK}`, exit: 0 },
 		tag: "CommandOutputError",
 		kind: "tooLarge",
 	},
 	{
-		carrier: "DeadlineExceeded",
+		carrier: "DeadlineExceededError",
 		options: { timeout: "1 second", killGrace: "1 second" },
 		result: { hang: true, stdout: MARK, stderr: MARK },
 		tag: "CommandFailedError",
