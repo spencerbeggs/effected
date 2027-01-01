@@ -772,6 +772,30 @@
 	{
 		"package": "@effected/shell",
 		"entry": ".",
+		"member": "ShellCommand.fromSegment",
+		"marker": "casePattern",
+		"absent": {
+			"rolldown": ["init-file", "UnterminatedSubscript", "ShellCommandWalk"],
+			"esbuild": ["UnterminatedSubscript", "ShellCommandWalk"]
+		},
+		"rolldown": 17000,
+		"esbuild": 20000
+	},
+	{
+		"package": "@effected/shell",
+		"entry": "./ShellCommand",
+		"member": "fromSegment",
+		"marker": "casePattern",
+		"absent": {
+			"rolldown": ["init-file", "UnterminatedSubscript", "ShellCommandWalk"],
+			"esbuild": ["init-file", "UnterminatedSubscript", "ShellCommandWalk"]
+		},
+		"rolldown": 17000,
+		"esbuild": 16000
+	},
+	{
+		"package": "@effected/shell",
+		"entry": ".",
 		"member": "ShellWord.literalWith",
 		"marker": "assignment",
 		"absent": {

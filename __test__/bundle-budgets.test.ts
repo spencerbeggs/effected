@@ -47,7 +47,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the fifty-five one-member consumers, each with a number per bundler", () => {
+	it("cover the fifty-seven one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -104,6 +104,8 @@ describe("the budgets", () => {
 				"@effected/jwt Jwt.verify",
 				"@effected/jwt/Jwt verify",
 				"@effected/jwt/IdentityToken IdentityToken",
+				"@effected/shell ShellCommand.fromSegment",
+				"@effected/shell/ShellCommand fromSegment",
 				"@effected/shell ShellWord.literalWith",
 				"@effected/shell/ShellWord literalWith",
 			],
@@ -265,6 +267,7 @@ describe("a budget the gate must judge", () => {
 			"@effected/jwt/Jwt": "sign",
 			"@effected/jwt/IdentityToken": "IdentityTokenError",
 			"@effected/shell": "ShellGroup.ShellGroup",
+			"@effected/shell/ShellCommand": "splitString",
 			"@effected/shell/ShellWord": "ShellWord",
 		};
 		// esbuild keeps every member of a namespace reached through the root index, and none of these packages has a
