@@ -8,10 +8,10 @@ resource: ../../packages/schema-org
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T02:07:40Z
+  at: 2027-01-01T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: b23f82272a1a867d
+    body: 1debe6494674a57b
 ---
 
 # @effected/schema-org
@@ -67,17 +67,19 @@ The package ships with **zero** `@effected/*` runtime edges.
 
 ## Module layout and the vocabulary table
 
-One module per concept.
+One module per concept, each a namespace on the index and a subpath. A class is
+reached through the module of its name (`Person.Person`), and the functions that
+build or check it are exports beside it.
 
 - `src/NodeRef.ts` — `NodeId` (branded scalar), `NodeRef` (the `{"@id": …}`
   reference node), `InvalidNodeIdError`.
-- `src/Thing.ts` — `ThingFields`, the shared field record every node
+- `src/Thing.ts` — `Fields`, the shared field record every node
   spreads.
 - `src/CreativeWork.ts`, `src/Person.ts`, `src/Organization.ts`,
   `src/SoftwareSourceCode.ts`, `src/TechArticle.ts`, `src/APIReference.ts`
   — one node class per module, plus that class's field record where it is
   shared.
-- `src/JsonLdDocument.ts` — `JsonLdDocument`, `JsonLdNode`, the identity
+- `src/JsonLdDocument.ts` — `JsonLdDocument`, its node union `Node`, the identity
   errors and the serializer.
 - `src/Vocabulary.ts`, `src/Conformance.ts`, `src/internal/vocabulary.ts` —
   the validator half, covered in [the validate interface](../interfaces/schema-org-validate.md).
@@ -100,7 +102,7 @@ general rule, and [the bundle reachability
 convention](../conventions/bundle-reachability-suite.md) for the test shape.
 
 **Public names clear `effect`'s root exports.** The document is
-`JsonLdDocument`, its node union `JsonLdNode` and the reference `NodeRef` —
+`JsonLdDocument`, its node union `JsonLdDocument.Node` and the reference `NodeRef` —
 not `Graph`, `GraphNode` and `Ref`, all of which `effect` exports from its
 root. The collision was not hypothetical here: the generator imports
 `effect`'s `Graph` for an acyclicity assertion, so the two names met inside
@@ -122,8 +124,8 @@ not extend `Article` extends `CreativeWork`. Reproducing schema.org's
 source of truth for a fact that already lives in the vendored dataset — the
 one the validator reads — and the two would drift the first time
 schema.org moves a property up a level. Shared fields are handled by
-spreading a `@public` field record (`...ThingFields`, `...CreativeWorkFields`,
-`...TechArticleFields`): one source of the field definitions, no heritage
+spreading a `@public` field record (`Thing.Fields`, `CreativeWork.Fields`,
+`TechArticle.Fields`): one source of the field definitions, no heritage
 chain, and each class's emitted `.d.ts` lists its own fields. `make` is the
 right constructor for a node — unlike `spdx`, a node has no string form to
 parse, so `make` is not competing with anything.
@@ -217,7 +219,7 @@ reserves `make`. Per [the sync-primitive policy](../conventions/sync-primitive-p
 it is the primitive, returning
 `Result<JsonLdDocument, DuplicateNodeIdError | ConflictingTermError>`, with
 `JsonLdDocument.build` as its `Effect.fromResult` twin behind a span.
-`JsonLdDocument.make` remains the raw structural constructor `Schema.Class`
+`JsonLdDocument.JsonLdDocument.make` remains the raw structural constructor `Schema.Class`
 provides — it runs none of the identity checks and is not the documented
 entry point.
 

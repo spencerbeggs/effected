@@ -7,6 +7,9 @@
 * Updated @effected/schema-org conformance modules
 * Updated A special entry is a measured cost, not a convenience; a module subpath needs no case
 * Updated Two subpaths that differ only in case can build clean
+* Updated A public name must not collide with an effect root export
+* Updated Regenerate the vendored schema.org vocabulary table
+* Updated The committed schema.org vocabulary document
 
 ## 2026-12-31
 

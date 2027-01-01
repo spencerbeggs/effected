@@ -1,6 +1,12 @@
+/**
+ * A created work, and the fields every kind of work shares.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
 import { NodeRef } from "./NodeRef.js";
-import { ThingFields } from "./Thing.js";
+import { Fields as ThingFields } from "./Thing.js";
 
 /**
  * The fields shared by every `CreativeWork` descendant this package models,
@@ -20,7 +26,7 @@ import { ThingFields } from "./Thing.js";
  *
  * @public
  */
-export const CreativeWorkFields = {
+export const Fields = {
 	...ThingFields,
 	/**
 	 * The license(s) the work is offered under, as URLs.
@@ -80,7 +86,7 @@ export const CreativeWorkFields = {
  * ```ts
  * import { CreativeWork } from "@effected/schema-org";
  *
- * const work = CreativeWork.make({
+ * const work = CreativeWork.CreativeWork.make({
  * 	"@id": "https://example.com/#guide",
  * 	name: "Guide",
  * 	license: ["https://spdx.org/licenses/MIT"],
@@ -90,7 +96,7 @@ export const CreativeWorkFields = {
  * @public
  */
 export class CreativeWork extends Schema.Class<CreativeWork>("CreativeWork")({
-	...CreativeWorkFields,
+	...Fields,
 	/** The JSON-LD type discriminator, populated automatically. */
 	"@type": Schema.tag("CreativeWork"),
 }) {}

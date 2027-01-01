@@ -823,10 +823,40 @@
 		"member": "JsonLdDocument.buildResult",
 		"marker": "Two nodes claim the same @id",
 		"absent": {
-			"rolldown": ["AMRadioChannel", "acceptsReservations", "114,115,505,1110,1374", "not conformant with schema.org"],
+			"rolldown": [
+				"AMRadioChannel",
+				"acceptsReservations",
+				"114,115,505,1110,1374",
+				"not conformant with schema.org",
+				"effected.schema_org.JsonLdDocument.build"
+			],
 			"esbuild": ["AMRadioChannel", "acceptsReservations", "114,115,505,1110,1374", "not conformant with schema.org"]
 		},
-		"rolldown": 7000,
+		"rolldown": 5500,
 		"esbuild": 6000
+	},
+	{
+		"package": "@effected/schema-org",
+		"entry": "./JsonLdDocument",
+		"member": "buildResult",
+		"marker": "Two nodes claim the same @id",
+		"absent": {
+			"rolldown": [
+				"AMRadioChannel",
+				"acceptsReservations",
+				"114,115,505,1110,1374",
+				"not conformant with schema.org",
+				"effected.schema_org.JsonLdDocument.build"
+			],
+			"esbuild": [
+				"AMRadioChannel",
+				"acceptsReservations",
+				"114,115,505,1110,1374",
+				"not conformant with schema.org",
+				"effected.schema_org.JsonLdDocument.build"
+			]
+		},
+		"rolldown": 5500,
+		"esbuild": 5000
 	}
 ]

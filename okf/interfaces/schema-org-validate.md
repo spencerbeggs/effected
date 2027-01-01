@@ -8,7 +8,7 @@ resource: ../../packages/schema-org/src/Conformance.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T02:07:40Z
+  at: 2027-01-01T02:21:58Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:42.785Z
@@ -18,7 +18,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 228e7e61d0b41d5d
+    body: 47a019ccb1145a96
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -99,7 +99,7 @@ policy](../conventions/sync-primitive-policy.md):
   behind a span. `validateResult` is defined in terms of `check`, so the
   two cannot drift.
 
-`ConformanceIssue` is a tagged union of `Schema.TaggedClass` variants —
+`Conformance.Issue` is a tagged union of `Schema.TaggedClass` variants —
 unknown term, property-not-on-type, the two
 deprecation kinds and dangling reference — each carrying the offending
 node's `@id`, its `@type` and the property name. Deprecated
@@ -118,7 +118,7 @@ not ship that part*.
 
 Issues carry no severity field. Severity is the consumer's policy, not a
 fact about the graph; `validateResult` fails on the structural kinds by
-default and takes `ConformanceOptions` to widen the gate for deprecations
+default and takes `Conformance.Options` to widen the gate for deprecations
 and dangling references.
 
 **The per-kind gate is exhaustiveness-checked with `satisfies never`, and
@@ -128,10 +128,9 @@ green. Adding an issue kind without deciding its gate behaviour is a
 compile error instead.
 
 `Vocabulary` is the same data as a read API — `hasType`, `isPropertyOn`,
-`propertiesOf`, `ancestorsOf`, `supersededBy`, `version` — exported because
+`propertiesOf`, `ancestorsOf`, `supersededBy`, `VERSION` — exported because
 a consumer building a different algebra over schema.org should not have to
-re-vendor the dataset, and because the package's own tests read it. It is
-a static class.
+re-vendor the dataset, and because the package's own tests read it.
 
 ### What conformance is not
 
@@ -153,7 +152,7 @@ used only to justify the full table below, never carried at runtime.
 
 `lib/data/schemaorg-current-https.jsonld` is schema.org's published
 `-current` release document, committed into this package; the release it
-carries is recorded as `Vocabulary.version`. Full provenance, what derives
+carries is recorded as `Vocabulary.VERSION`. Full provenance, what derives
 from it and what breaks if it falls out of sync are in [the vocabulary data
 model](../models/schema-org-vocabulary-data.md); the regeneration procedure
 is [its own runbook](../runbooks/regenerate-schema-org-vocabulary.md).

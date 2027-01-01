@@ -1,5 +1,11 @@
+/**
+ * A piece of technical documentation, and the fields an API reference shares with it.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
-import { CreativeWorkFields } from "./CreativeWork.js";
+import { Fields as CreativeWorkFields } from "./CreativeWork.js";
 
 /**
  * The fields shared by `TechArticle` and its descendant `APIReference`.
@@ -9,7 +15,7 @@ import { CreativeWorkFields } from "./CreativeWork.js";
  *
  * @public
  */
-export const TechArticleFields = {
+export const Fields = {
 	...CreativeWorkFields,
 	/** The article's headline. Single-valued. */
 	headline: Schema.optional(Schema.String),
@@ -28,7 +34,7 @@ export const TechArticleFields = {
  * ```ts
  * import { NodeRef, TechArticle } from "@effected/schema-org";
  *
- * const doc = TechArticle.make({
+ * const doc = TechArticle.TechArticle.make({
  * 	"@id": "https://example.com/docs#intro",
  * 	headline: "Getting started",
  * 	isPartOf: [NodeRef.to("https://example.com/pkg#source")],
@@ -39,7 +45,7 @@ export const TechArticleFields = {
  * @public
  */
 export class TechArticle extends Schema.Class<TechArticle>("TechArticle")({
-	...TechArticleFields,
+	...Fields,
 	/** The JSON-LD type discriminator, populated automatically. */
 	"@type": Schema.tag("TechArticle"),
 }) {}

@@ -1,6 +1,12 @@
+/**
+ * An author, maintainer or contributor.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
 import { NodeRef } from "./NodeRef.js";
-import { ThingFields } from "./Thing.js";
+import { Fields as ThingFields } from "./Thing.js";
 
 /**
  * A schema.org `Person` — an author, maintainer or contributor.
@@ -14,7 +20,7 @@ import { ThingFields } from "./Thing.js";
  * ```ts
  * import { Person } from "@effected/schema-org";
  *
- * const alice = Person.make({
+ * const alice = Person.Person.make({
  * 	"@id": "https://example.com/#alice",
  * 	name: "Alice Example",
  * 	url: "https://example.com/alice",

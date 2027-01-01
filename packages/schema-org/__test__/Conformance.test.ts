@@ -1,26 +1,19 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
 import { APIReference } from "../src/APIReference.js";
-import {
-	Conformance,
-	DanglingReference,
-	DeprecatedProperty,
-	NonConformantGraphError,
-	PropertyNotOnType,
-	UnknownTerm,
-} from "../src/Conformance.js";
+import * as Conformance from "../src/Conformance.js";
 import { CreativeWork } from "../src/CreativeWork.js";
-import type { JsonLdNode } from "../src/JsonLdDocument.js";
-import { JsonLdDocument } from "../src/JsonLdDocument.js";
-import { NodeRef } from "../src/NodeRef.js";
+import * as JsonLdDocument from "../src/JsonLdDocument.js";
+import * as NodeRef from "../src/NodeRef.js";
 import { Organization } from "../src/Organization.js";
 import { Person } from "../src/Person.js";
 import { SoftwareSourceCode } from "../src/SoftwareSourceCode.js";
 import { TechArticle } from "../src/TechArticle.js";
-import { Vocabulary } from "../src/Vocabulary.js";
+import * as Vocabulary from "../src/Vocabulary.js";
 
 /** Assemble a graph without going through the identity checks, which are not what this suite is about. */
-const graphOf = (...nodes: ReadonlyArray<JsonLdNode>): JsonLdDocument => JsonLdDocument.make({ "@graph": nodes });
+const graphOf = (...nodes: ReadonlyArray<JsonLdDocument.Node>): JsonLdDocument.JsonLdDocument =>
+	JsonLdDocument.JsonLdDocument.make({ "@graph": nodes });
 
 const PKG = "https://example.com/pkg#package";
 
@@ -88,13 +81,13 @@ describe("Conformance.check", () => {
 		const issues = Conformance.check(misplaced);
 		assert.strictEqual(issues.length, 1);
 		const [issue] = issues;
-		assert.instanceOf(issue, PropertyNotOnType);
+		assert.instanceOf(issue, Conformance.PropertyNotOnType);
 		// The issue quotes the term as the author wrote it.
-		if (issue instanceof PropertyNotOnType) assert.strictEqual(issue.property, "schema:softwareVersion");
+		if (issue instanceof Conformance.PropertyNotOnType) assert.strictEqual(issue.property, "schema:softwareVersion");
 
 		const invented = graphOf(CreativeWork.make({ "@id": PKG, additional: { "schema:notATerm": "x" } }));
 		assert.strictEqual(Conformance.check(invented).length, 1);
-		assert.instanceOf(Conformance.check(invented)[0], UnknownTerm);
+		assert.instanceOf(Conformance.check(invented)[0], Conformance.UnknownTerm);
 	});
 
 	it("reports a term whose prefix the vocabulary document never declares", () => {
@@ -106,8 +99,8 @@ describe("Conformance.check", () => {
 		const issues = Conformance.check(graph);
 		assert.strictEqual(issues.length, 1);
 		const [issue] = issues;
-		assert.instanceOf(issue, UnknownTerm);
-		if (issue instanceof UnknownTerm) assert.strictEqual(issue.term, "bogus:telephone");
+		assert.instanceOf(issue, Conformance.UnknownTerm);
+		if (issue instanceof Conformance.UnknownTerm) assert.strictEqual(issue.term, "bogus:telephone");
 	});
 
 	it("skips every prefix the document declares, not just the one in the fixture", () => {
@@ -142,13 +135,12 @@ describe("Conformance.check", () => {
 		const issues = Conformance.check(graph);
 		assert.strictEqual(issues.length, 1);
 		const [issue] = issues;
-		assert.instanceOf(issue, PropertyNotOnType);
+		assert.instanceOf(issue, Conformance.PropertyNotOnType);
 		assert.strictEqual(issue?._tag, "PropertyNotOnType");
-		assert.deepStrictEqual(issue instanceof PropertyNotOnType ? [issue.nodeId, issue.nodeType, issue.property] : [], [
-			PKG,
-			"SoftwareSourceCode",
-			"softwareVersion",
-		]);
+		assert.deepStrictEqual(
+			issue instanceof Conformance.PropertyNotOnType ? [issue.nodeId, issue.nodeType, issue.property] : [],
+			[PKG, "SoftwareSourceCode", "softwareVersion"],
+		);
 	});
 
 	it("reports an invented property as UnknownTerm, never as a domain violation", () => {
@@ -156,8 +148,8 @@ describe("Conformance.check", () => {
 		const issues = Conformance.check(graph);
 		assert.strictEqual(issues.length, 1);
 		const [issue] = issues;
-		assert.instanceOf(issue, UnknownTerm);
-		if (issue instanceof UnknownTerm) {
+		assert.instanceOf(issue, Conformance.UnknownTerm);
+		if (issue instanceof Conformance.UnknownTerm) {
 			assert.strictEqual(issue.kind, "property");
 			assert.strictEqual(issue.term, "codeRepositoryUrl");
 		}
@@ -173,8 +165,8 @@ describe("Conformance.check", () => {
 		const issues = Conformance.check(graph);
 		assert.strictEqual(issues.length, 1);
 		const [issue] = issues;
-		assert.instanceOf(issue, UnknownTerm);
-		if (issue instanceof UnknownTerm) assert.strictEqual(issue.kind, "type");
+		assert.instanceOf(issue, Conformance.UnknownTerm);
+		if (issue instanceof Conformance.UnknownTerm) assert.strictEqual(issue.kind, "type");
 	});
 
 	it("flags a deprecated property with its successor rather than rejecting it", () => {
@@ -185,8 +177,8 @@ describe("Conformance.check", () => {
 		const issues = Conformance.check(graph);
 		assert.strictEqual(issues.length, 1);
 		const [issue] = issues;
-		assert.instanceOf(issue, DeprecatedProperty);
-		if (issue instanceof DeprecatedProperty) {
+		assert.instanceOf(issue, Conformance.DeprecatedProperty);
+		if (issue instanceof Conformance.DeprecatedProperty) {
 			assert.strictEqual(issue.property, "runtime");
 			assert.strictEqual(issue.supersededBy, "runtimePlatform");
 		}
@@ -200,8 +192,8 @@ describe("Conformance.check", () => {
 		const issues = Conformance.check(graph);
 		assert.strictEqual(issues.length, 1);
 		const [issue] = issues;
-		assert.instanceOf(issue, DanglingReference);
-		if (issue instanceof DanglingReference) {
+		assert.instanceOf(issue, Conformance.DanglingReference);
+		if (issue instanceof Conformance.DanglingReference) {
 			assert.strictEqual(issue.property, "author");
 			assert.strictEqual(issue.reference, "https://example.com/#alice");
 		}
@@ -226,7 +218,7 @@ describe("Conformance.validateResult", () => {
 		const result = Conformance.validateResult(misplaced);
 		assert.isTrue(Result.isFailure(result));
 		const error = Result.isFailure(result) ? result.failure : undefined;
-		assert.instanceOf(error, NonConformantGraphError);
+		assert.instanceOf(error, Conformance.NonConformantGraphError);
 		assert.strictEqual(error?.issues.length, 1);
 	});
 
@@ -266,9 +258,9 @@ describe("Conformance.validateResult", () => {
 	it.effect("has an Effect twin defined in terms of the Result form", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(Conformance.validate(misplaced));
-			assert.instanceOf(error, NonConformantGraphError);
+			assert.instanceOf(error, Conformance.NonConformantGraphError);
 			const ok = yield* Conformance.validate(graphOf(Person.make({ "@id": PKG, name: "Alice" })));
-			assert.instanceOf(ok, JsonLdDocument);
+			assert.instanceOf(ok, JsonLdDocument.JsonLdDocument);
 		}),
 	);
 });

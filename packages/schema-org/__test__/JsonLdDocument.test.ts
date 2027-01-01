@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
 import { APIReference } from "../src/APIReference.js";
-import { ConflictingTermError, DuplicateNodeIdError, JsonLdDocument } from "../src/JsonLdDocument.js";
-import { InvalidNodeIdError, NodeRef } from "../src/NodeRef.js";
+import * as JsonLdDocument from "../src/JsonLdDocument.js";
+import * as NodeRef from "../src/NodeRef.js";
 import { Organization } from "../src/Organization.js";
 import { Person } from "../src/Person.js";
 import { SoftwareSourceCode } from "../src/SoftwareSourceCode.js";
@@ -50,8 +50,8 @@ describe("JsonLdDocument.buildResult — identity", () => {
 
 		assert.isTrue(Result.isFailure(built));
 		const error = Result.getFailure(built).pipe((option) => (option._tag === "Some" ? option.value : undefined));
-		assert.instanceOf(error, DuplicateNodeIdError);
-		assert.strictEqual((error as DuplicateNodeIdError).id, ALICE);
+		assert.instanceOf(error, JsonLdDocument.DuplicateNodeIdError);
+		assert.strictEqual((error as JsonLdDocument.DuplicateNodeIdError).id, ALICE);
 	});
 
 	it("rejects a catch-all key that collides with a typed field", () => {
@@ -63,8 +63,8 @@ describe("JsonLdDocument.buildResult — identity", () => {
 
 		assert.isTrue(Result.isFailure(built));
 		const error = Result.getFailure(built).pipe((option) => (option._tag === "Some" ? option.value : undefined));
-		assert.instanceOf(error, ConflictingTermError);
-		assert.strictEqual((error as ConflictingTermError).term, "about");
+		assert.instanceOf(error, JsonLdDocument.ConflictingTermError);
+		assert.strictEqual((error as JsonLdDocument.ConflictingTermError).term, "about");
 	});
 
 	it("rejects a catch-all key colliding with @id or @type", () => {
@@ -87,7 +87,11 @@ describe("JsonLdDocument.buildResult — identity", () => {
 			const built = JsonLdDocument.buildResult([Person.make({ "@id": id })]);
 			assert.isTrue(Result.isFailure(built), `${JSON.stringify(id)} must not be usable as an @id`);
 			const error = Result.getFailure(built).pipe((option) => (option._tag === "Some" ? option.value : undefined));
-			assert.instanceOf(error, InvalidNodeIdError, "identity failures arrive on the error channel, never as a defect");
+			assert.instanceOf(
+				error,
+				NodeRef.InvalidNodeIdError,
+				"identity failures arrive on the error channel, never as a defect",
+			);
 		}
 	});
 
@@ -160,7 +164,7 @@ describe("JsonLdDocument.build — the Effect twin", () => {
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(JsonLdDocument.build([Person.make({ "@id": "bad id" })]));
 
-			assert.instanceOf(error, InvalidNodeIdError);
+			assert.instanceOf(error, NodeRef.InvalidNodeIdError);
 		}),
 	);
 });
@@ -249,7 +253,7 @@ describe("JsonLdDocument — the decode direction is unimplemented, and the asym
 			JsonLdDocument.buildResult([SoftwareSourceCode.make({ "@id": PKG, additional: { alternateName: "ex" } })]),
 		);
 
-		const decoded = Schema.decodeUnknownResult(JsonLdDocument)(graph.toJsonLd());
+		const decoded = Schema.decodeUnknownResult(JsonLdDocument.JsonLdDocument)(graph.toJsonLd());
 
 		assert.isTrue(Result.isSuccess(decoded), "it succeeds — which is precisely the hazard");
 		const node = Result.getOrThrow(decoded)["@graph"][0];
@@ -264,7 +268,9 @@ describe("JsonLdDocument — the decode direction is unimplemented, and the asym
 			JsonLdDocument.buildResult([SoftwareSourceCode.make({ "@id": PKG, additional: { alternateName: "ex" } })]),
 		);
 
-		const decoded = Schema.decodeUnknownResult(JsonLdDocument)(Schema.encodeSync(JsonLdDocument)(graph));
+		const decoded = Schema.decodeUnknownResult(JsonLdDocument.JsonLdDocument)(
+			Schema.encodeSync(JsonLdDocument.JsonLdDocument)(graph),
+		);
 
 		assert.isTrue(Result.isSuccess(decoded));
 		assert.deepStrictEqual(
@@ -281,7 +287,7 @@ describe("JsonLdDocument — the decode direction is unimplemented, and the asym
 
 		assert.notDeepEqual(
 			graph.toJsonLd() as unknown,
-			Schema.encodeSync(JsonLdDocument)(graph) as unknown,
+			Schema.encodeSync(JsonLdDocument.JsonLdDocument)(graph) as unknown,
 			"the wire form flattens; the structural form nests",
 		);
 	});

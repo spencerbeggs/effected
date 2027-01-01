@@ -14,10 +14,10 @@ sources:
     resource: ../../packages/schema-org/src
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T22:27:14Z
+  at: 2027-01-01T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: 7768864f628f2c35
+    body: b5de8b1d0d438743
 ---
 
 # A public name must not collide with an effect root export
@@ -63,7 +63,8 @@ allowed to import.
 
 `@effected/schema-org` moved three names off a collision with a core root
 export: `Graph` → `JsonLdDocument`, `GraphNode` → `JsonLdNode`, and `Ref`
-→ `NodeRef`.[^schema-org-src] Two lessons generalize from it:
+→ `NodeRef`.[^schema-org-src] The node union is `JsonLdDocument.Node` today: a
+member of a module's namespace is not a root export, so it cannot collide. Two lessons generalize from it:
 
 - **`Ref` is the sharpest name to avoid.** Core's `Ref` is among the most
   used constructs in the ecosystem and means a mutable reference cell;
@@ -80,6 +81,6 @@ export: `Graph` → `JsonLdDocument`, `GraphNode` → `JsonLdNode`, and `Ref`
     root barrel that re-exports every top-level module by name, including
     `Ref`, `Graph` and every other collision candidate.
 [^schema-org-src]: `packages/schema-org/src/JsonLdDocument.ts` (which
-    also defines `JsonLdNode`) and `packages/schema-org/src/NodeRef.ts` —
+    also defines the node union `Node`) and `packages/schema-org/src/NodeRef.ts` —
     the classes that would otherwise have collided with core's `Graph`,
     `GraphNode` and `Ref`.

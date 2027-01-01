@@ -2,10 +2,10 @@
  * schema.org as Effect Schema classes: build a JSON-LD graph of typed nodes,
  * and serialize it safely into a `<script>` element.
  *
- * Assemble nodes with {@link JsonLdDocument}, link them with {@link NodeRef},
+ * Assemble nodes with `JsonLdDocument`, link them with `NodeRef`,
  * and write the result with `toScriptBody()`, the escaped serializer. Check it
- * offline against schema.org's vocabulary with {@link Conformance}, and read
- * that vocabulary with {@link Vocabulary}. A bundler leaves the vocabulary
+ * offline against schema.org's vocabulary with `Conformance`, and read
+ * that vocabulary with `Vocabulary`. A bundler leaves the vocabulary
  * table out of a consumer that uses neither. Code that runs unbundled and only
  * builds graphs imports `@effected/schema-org/JsonLdDocument`, which loads no
  * table.
@@ -16,8 +16,8 @@
  * import { Result } from "effect";
  *
  * const built = JsonLdDocument.buildResult([
- * 	SoftwareSourceCode.make({ "@id": "https://example.com/pkg#source", name: "example" }),
- * 	TechArticle.make({
+ * 	SoftwareSourceCode.SoftwareSourceCode.make({ "@id": "https://example.com/pkg#source", name: "example" }),
+ * 	TechArticle.TechArticle.make({
  * 		"@id": "https://example.com/pkg/docs#intro",
  * 		headline: "Getting started",
  * 		isPartOf: [NodeRef.to("https://example.com/pkg#source")],
@@ -30,31 +30,25 @@
  * @packageDocumentation
  */
 
-export { APIReference } from "./APIReference.js";
-export type { ConformanceOptions } from "./Conformance.js";
-export {
-	Conformance,
-	ConformanceIssue,
-	DanglingReference,
-	DeprecatedProperty,
-	DeprecatedType,
-	NonConformantGraphError,
-	PropertyNotOnType,
-	TermKind,
-	UnknownTerm,
-} from "./Conformance.js";
-export { CreativeWork, CreativeWorkFields } from "./CreativeWork.js";
-export {
-	ConflictingTermError,
-	DuplicateNodeIdError,
-	JsonLdDocument,
-	JsonLdNode,
-} from "./JsonLdDocument.js";
-export type { HasNodeId } from "./NodeRef.js";
-export { InvalidNodeIdError, NodeId, NodeRef } from "./NodeRef.js";
-export { Organization } from "./Organization.js";
-export { Person } from "./Person.js";
-export { SoftwareSourceCode } from "./SoftwareSourceCode.js";
-export { TechArticle, TechArticleFields } from "./TechArticle.js";
-export { ThingFields } from "./Thing.js";
-export { Vocabulary } from "./Vocabulary.js";
+/** The documentation of an API surface. */
+export * as APIReference from "./APIReference.js";
+/** The offline check of a document against schema.org's vocabulary, and the issues it reports. */
+export * as Conformance from "./Conformance.js";
+/** A created work, and the fields every kind of work shares. */
+export * as CreativeWork from "./CreativeWork.js";
+/** A JSON-LD document of typed nodes: assembled, checked for identity, and written safely into a page. */
+export * as JsonLdDocument from "./JsonLdDocument.js";
+/** A reference from one node to another, and the rule for a node's identifier. */
+export * as NodeRef from "./NodeRef.js";
+/** A company, project or team. */
+export * as Organization from "./Organization.js";
+/** An author, maintainer or contributor. */
+export * as Person from "./Person.js";
+/** The source of a package. */
+export * as SoftwareSourceCode from "./SoftwareSourceCode.js";
+/** A piece of technical documentation, and the fields an API reference shares with it. */
+export * as TechArticle from "./TechArticle.js";
+/** The fields every node carries. */
+export * as Thing from "./Thing.js";
+/** The schema.org vocabulary: its terms, its hierarchy, and the properties of each type. */
+export * as Vocabulary from "./Vocabulary.js";

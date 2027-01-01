@@ -1,5 +1,11 @@
+/**
+ * The source of a package.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
-import { CreativeWorkFields } from "./CreativeWork.js";
+import { Fields as CreativeWorkFields } from "./CreativeWork.js";
 import { NodeRef } from "./NodeRef.js";
 
 /**
@@ -15,7 +21,7 @@ import { NodeRef } from "./NodeRef.js";
  * ```ts
  * import { NodeRef, SoftwareSourceCode } from "@effected/schema-org";
  *
- * const pkg = SoftwareSourceCode.make({
+ * const pkg = SoftwareSourceCode.SoftwareSourceCode.make({
  * 	"@id": "https://example.com/pkg#source",
  * 	name: "example",
  * 	version: "1.2.3",

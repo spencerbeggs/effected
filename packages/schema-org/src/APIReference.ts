@@ -1,5 +1,11 @@
+/**
+ * The documentation of an API surface.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
-import { TechArticleFields } from "./TechArticle.js";
+import { Fields as TechArticleFields } from "./TechArticle.js";
 
 /**
  * A schema.org `APIReference` — documentation of an API surface.
@@ -11,7 +17,7 @@ import { TechArticleFields } from "./TechArticle.js";
  * ```ts
  * import { APIReference } from "@effected/schema-org";
  *
- * const api = APIReference.make({
+ * const api = APIReference.APIReference.make({
  * 	"@id": "https://example.com/api#v2",
  * 	name: "example API",
  * 	assemblyVersion: "2.0.0",

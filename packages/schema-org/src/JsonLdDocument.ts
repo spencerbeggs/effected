@@ -1,10 +1,20 @@
+/**
+ * A JSON-LD document of typed nodes: assemble it with `buildResult` or `build`,
+ * which check identity, and write it with `toScriptBody()`, the escaped serializer.
+ *
+ * This module reaches none of schema.org's vocabulary. The check against it is
+ * `Conformance`.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { APIReference } from "./APIReference.js";
 import { CreativeWork } from "./CreativeWork.js";
-import { InvalidNodeIdError, NodeRef } from "./NodeRef.js";
+import { InvalidNodeIdError, NodeRef, isValidId } from "./NodeRef.js";
 import { Organization } from "./Organization.js";
 import { Person } from "./Person.js";
 import { SoftwareSourceCode } from "./SoftwareSourceCode.js";
@@ -53,21 +63,14 @@ export class ConflictingTermError extends Schema.TaggedError<ConflictingTermErro
  *
  * @public
  */
-export const JsonLdNode = Schema.Union([
-	SoftwareSourceCode,
-	TechArticle,
-	APIReference,
-	Person,
-	Organization,
-	CreativeWork,
-]);
+export const Node = Schema.Union([SoftwareSourceCode, TechArticle, APIReference, Person, Organization, CreativeWork]);
 
 /**
  * Any node this package can place in a graph.
  *
  * @public
  */
-export type JsonLdNode = typeof JsonLdNode.Type;
+export type Node = typeof Node.Type;
 
 /** Every node class, keyed by its `@type`, for reserved-key lookup. */
 const NODE_SCHEMAS = {
@@ -80,11 +83,10 @@ const NODE_SCHEMAS = {
 } as const;
 
 /** The terms a node's `additional` catch-all may never set. */
-const reservedTerms = (node: JsonLdNode): ReadonlySet<string> =>
-	new Set(Object.keys(NODE_SCHEMAS[node["@type"]].fields));
+const reservedTerms = (node: Node): ReadonlySet<string> => new Set(Object.keys(NODE_SCHEMAS[node["@type"]].fields));
 
 /** Every `@id` a node points at through a `NodeRef`, in any field. */
-const referencedIds = (node: JsonLdNode): ReadonlyArray<string> => {
+const referencedIds = (node: Node): ReadonlyArray<string> => {
 	const ids: Array<string> = [];
 	for (const value of Object.values(node)) {
 		if (value instanceof NodeRef) ids.push(value["@id"]);
@@ -94,7 +96,7 @@ const referencedIds = (node: JsonLdNode): ReadonlyArray<string> => {
 };
 
 /**
- * The three characters escaped by {@link JsonLdDocument.toScriptBody}.
+ * The three characters escaped by {@link JsonLdDocument.JsonLdDocument.toScriptBody}.
  *
  * In a JSON document these can occur only inside string literals — no other
  * JSON token contains them — so a blanket post-`stringify` replacement cannot
@@ -119,7 +121,7 @@ const withoutUndefined = (value: Record<string, unknown>): Record<string, unknow
  * each other by `@id`.
  *
  * `JsonLdDocument` is a `Schema.Class`, so its encode direction is available through the
- * schema as well as through {@link JsonLdDocument.toJsonLd}. **The two are not the same
+ * schema as well as through {@link JsonLdDocument.JsonLdDocument.toJsonLd}. **The two are not the same
  * value**, and the difference is deliberate: `Schema.encodeSync(JsonLdDocument)` produces the
  * structural form, in which each node's catch-all is still nested under an
  * `additional` key, while `toJsonLd` produces the JSON-LD wire form, in which
@@ -139,8 +141,8 @@ const withoutUndefined = (value: Record<string, unknown>): Record<string, unknow
  * import { Result } from "effect";
  *
  * const built = JsonLdDocument.buildResult([
- * 	SoftwareSourceCode.make({ "@id": "https://example.com/pkg#source", name: "example" }),
- * 	TechArticle.make({
+ * 	SoftwareSourceCode.SoftwareSourceCode.make({ "@id": "https://example.com/pkg#source", name: "example" }),
+ * 	TechArticle.TechArticle.make({
  * 		"@id": "https://example.com/docs#intro",
  * 		headline: "Getting started",
  * 		isPartOf: [NodeRef.to("https://example.com/pkg#source")],
@@ -158,59 +160,8 @@ export class JsonLdDocument extends Schema.Class<JsonLdDocument>("JsonLdDocument
 	/** The JSON-LD context, fixed at `https://schema.org` and populated automatically. */
 	"@context": Schema.tag("https://schema.org"),
 	/** The nodes in the document. */
-	"@graph": Schema.Array(JsonLdNode),
+	"@graph": Schema.Array(Node),
 }) {
-	/**
-	 * Assembles nodes into a graph, checking identity.
-	 *
-	 * This is the synchronous primitive; {@link JsonLdDocument.build} is its
-	 * `Effect` twin. Note that
-	 * `make` is reserved by `Schema.Class` for its raw structural constructor,
-	 * which runs none of these checks — `buildResult` is the entry point.
-	 *
-	 * Three failures, all of them caller error rather than reportable issues:
-	 *
-	 * - a malformed `@id` on a node or on a reference ({@link InvalidNodeIdError})
-	 * - two nodes claiming one `@id` ({@link DuplicateNodeIdError})
-	 * - a catch-all key colliding with a typed field ({@link ConflictingTermError})
-	 *
-	 * A **dangling reference is not a failure.** Pointing at a node described
-	 * on another page is legal, common and often correct; refusing it would
-	 * make this package wrong. Read {@link JsonLdDocument.danglingReferences} to gate on
-	 * closure if your graph is meant to be closed.
-	 */
-	static buildResult(
-		nodes: ReadonlyArray<JsonLdNode>,
-	): Result.Result<JsonLdDocument, InvalidNodeIdError | DuplicateNodeIdError | ConflictingTermError> {
-		const seen = new Set<string>();
-		for (const node of nodes) {
-			const id = node["@id"];
-			if (!NodeRef.isValidId(id)) return Result.fail(new InvalidNodeIdError({ input: id }));
-			if (seen.has(id)) return Result.fail(new DuplicateNodeIdError({ id }));
-			seen.add(id);
-
-			for (const referenced of referencedIds(node)) {
-				if (!NodeRef.isValidId(referenced)) return Result.fail(new InvalidNodeIdError({ input: referenced }));
-			}
-
-			const reserved = reservedTerms(node);
-			for (const term of Object.keys(node.additional ?? {})) {
-				if (reserved.has(term)) return Result.fail(new ConflictingTermError({ nodeId: id, term }));
-			}
-		}
-		return Result.succeed(JsonLdDocument.make({ "@graph": nodes }));
-	}
-
-	/**
-	 * The `Effect` twin of {@link JsonLdDocument.buildResult}, derived from it so the
-	 * two cannot drift. Nothing here is asynchronous and nothing does IO, so
-	 * the `Effect` carries only the span and the error channel.
-	 */
-	static readonly build = Effect.fn("effected.schema_org.JsonLdDocument.build")(
-		(nodes: ReadonlyArray<JsonLdNode>) => Effect.fromResult(JsonLdDocument.buildResult(nodes)),
-		SpanSeal.seal,
-	);
-
 	/** The `@id` of every node in the graph. */
 	get nodeIds(): ReadonlySet<string> {
 		return new Set(this["@graph"].map((node) => node["@id"]));
@@ -239,7 +190,7 @@ export class JsonLdDocument extends Schema.Class<JsonLdDocument>("JsonLdDocument
 	 * catch-all flattened into the node object, and every `undefined`-valued
 	 * key dropped.
 	 *
-	 * **If you are producing text, use {@link JsonLdDocument.toScriptBody}. Never
+	 * **If you are producing text, use {@link JsonLdDocument.JsonLdDocument.toScriptBody}. Never
 	 * `JSON.stringify` this value into an HTML page.** `JSON.stringify` does
 	 * not escape `<`, so a description containing the literal `</script>`
 	 * closes the JSON-LD block early and injects markup into the document. That
@@ -311,3 +262,58 @@ export class JsonLdDocument extends Schema.Class<JsonLdDocument>("JsonLdDocument
 		return JSON.stringify(this.toJsonLd()).replace(/[<>&]/g, (char) => SCRIPT_ESCAPES[char] ?? char);
 	}
 }
+
+/**
+ * Assembles nodes into a graph, checking identity.
+ *
+ * This is the synchronous primitive; {@link JsonLdDocument.build} is its
+ * `Effect` twin. Note that
+ * `make` is reserved by `Schema.Class` for its raw structural constructor,
+ * which runs none of these checks — `buildResult` is the entry point.
+ *
+ * Three failures, all of them caller error rather than reportable issues:
+ *
+ * - a malformed `@id` on a node or on a reference ({@link NodeRef.InvalidNodeIdError})
+ * - two nodes claiming one `@id` ({@link JsonLdDocument.DuplicateNodeIdError})
+ * - a catch-all key colliding with a typed field ({@link JsonLdDocument.ConflictingTermError})
+ *
+ * A **dangling reference is not a failure.** Pointing at a node described
+ * on another page is legal, common and often correct; refusing it would
+ * make this package wrong. Read {@link JsonLdDocument.JsonLdDocument.danglingReferences} to gate on
+ * closure if your graph is meant to be closed.
+ *
+ * @public
+ */
+export function buildResult(
+	nodes: ReadonlyArray<Node>,
+): Result.Result<JsonLdDocument, InvalidNodeIdError | DuplicateNodeIdError | ConflictingTermError> {
+	const seen = new Set<string>();
+	for (const node of nodes) {
+		const id = node["@id"];
+		if (!isValidId(id)) return Result.fail(new InvalidNodeIdError({ input: id }));
+		if (seen.has(id)) return Result.fail(new DuplicateNodeIdError({ id }));
+		seen.add(id);
+
+		for (const referenced of referencedIds(node)) {
+			if (!isValidId(referenced)) return Result.fail(new InvalidNodeIdError({ input: referenced }));
+		}
+
+		const reserved = reservedTerms(node);
+		for (const term of Object.keys(node.additional ?? {})) {
+			if (reserved.has(term)) return Result.fail(new ConflictingTermError({ nodeId: id, term }));
+		}
+	}
+	return Result.succeed(JsonLdDocument.make({ "@graph": nodes }));
+}
+
+/**
+ * The `Effect` twin of {@link JsonLdDocument.buildResult}, derived from it so the
+ * two cannot drift. Nothing here is asynchronous and nothing does IO, so
+ * the `Effect` carries only the span and the error channel.
+ *
+ * @public
+ */
+export const build = Effect.fn("effected.schema_org.JsonLdDocument.build")(
+	(nodes: ReadonlyArray<Node>) => Effect.fromResult(buildResult(nodes)),
+	SpanSeal.seal,
+);

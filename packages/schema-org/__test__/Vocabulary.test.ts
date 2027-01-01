@@ -11,7 +11,7 @@ import {
 	TYPE_NAMES,
 	decodeRow,
 } from "../src/internal/vocabulary.js";
-import { Vocabulary } from "../src/Vocabulary.js";
+import * as Vocabulary from "../src/Vocabulary.js";
 
 describe("the generated vocabulary table", () => {
 	it("carries every schema-native term and nothing foreign", () => {
@@ -66,7 +66,7 @@ describe("the generated vocabulary table", () => {
 
 describe("Vocabulary", () => {
 	it("reports the release it was generated from", () => {
-		assert.strictEqual(Vocabulary.version, "30.0");
+		assert.strictEqual(Vocabulary.VERSION, "30.0");
 	});
 
 	it("knows which terms exist", () => {

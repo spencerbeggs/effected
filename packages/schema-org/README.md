@@ -48,8 +48,8 @@ import { JsonLdDocument, NodeRef, SoftwareSourceCode, TechArticle } from "@effec
 import { Result } from "effect";
 
 const built = JsonLdDocument.buildResult([
-  SoftwareSourceCode.make({ "@id": "https://example.com/pkg#source", name: "example", version: "1.2.3" }),
-  TechArticle.make({
+  SoftwareSourceCode.SoftwareSourceCode.make({ "@id": "https://example.com/pkg#source", name: "example", version: "1.2.3" }),
+  TechArticle.TechArticle.make({
     "@id": "https://example.com/pkg/docs#intro",
     headline: "Getting started </script>",
     isPartOf: [NodeRef.to("https://example.com/pkg#source")],
@@ -57,7 +57,7 @@ const built = JsonLdDocument.buildResult([
 ]);
 
 console.log(Result.getOrThrow(built).toScriptBody());
-// {"@context":"https://schema.org","@graph":[{"@id":"https://example.com/pkg#source","@type":"SoftwareSourceCode","name":"example","version":"1.2.3"},{"@id":"https://example.com/pkg/docs#intro","@type":"TechArticle","isPartOf":[{"@id":"https://example.com/pkg#source"}],"headline":"Getting started </script>"}]}
+// {"@context":"https://schema.org","@graph":[{"@id":"https://example.com/pkg#source","@type":"SoftwareSourceCode","name":"example","version":"1.2.3"},{"@id":"https://example.com/pkg/docs#intro","@type":"TechArticle","isPartOf":[{"@id":"https://example.com/pkg#source"}],"headline":"Getting started \u003c/script\u003e"}]}
 ```
 
 Then embed the body verbatim:
@@ -66,9 +66,11 @@ Then embed the body verbatim:
 <script type="application/ld+json">BODY</script>
 ```
 
-`buildResult` is the entry point, not `make`: `Schema.Class` reserves `make` for its raw structural constructor, which runs none of the identity checks. `JsonLdDocument.build` is the `Effect` twin of `buildResult`, derived from it — the synchronous form is the primitive, so a static-site build never has to construct a runtime.
+Each module is a namespace, and the class a module is named after is inside it: `SoftwareSourceCode.SoftwareSourceCode` is the node class, and `JsonLdDocument.JsonLdDocument` is what `buildResult` returns. Every module is also a subpath, such as `@effected/schema-org/JsonLdDocument`, which exports the same names.
 
-Three things fail a build, all of them caller error rather than something to report to a user: a malformed `@id` (`InvalidNodeIdError`), two nodes claiming one `@id` (`DuplicateNodeIdError`), and a catch-all key colliding with a typed field (`ConflictingTermError`). A **dangling reference is legal** — pointing at a node described on another page is correct JSON-LD — so read `danglingReferences` and decide for yourself whether your graph is meant to be closed.
+`JsonLdDocument.buildResult` is the entry point, not `JsonLdDocument.JsonLdDocument.make`: that is `Schema.Class`'s raw structural constructor, which runs none of the identity checks. `JsonLdDocument.build` is the `Effect` twin of `buildResult`, derived from it — the synchronous form is the primitive, so a static-site build never has to construct a runtime.
+
+Three things fail a build, all of them caller error rather than something to report to a user: a malformed `@id` (`NodeRef.InvalidNodeIdError`), two nodes claiming one `@id` (`JsonLdDocument.DuplicateNodeIdError`), and a catch-all key colliding with a typed field (`JsonLdDocument.ConflictingTermError`). A **dangling reference is legal** — pointing at a node described on another page is correct JSON-LD — so read `danglingReferences` and decide for yourself whether your graph is meant to be closed.
 
 ## The serializer is the point
 
@@ -85,7 +87,7 @@ Every string in your graph comes from prose someone wrote. A description contain
 ```ts
 import { Conformance, Vocabulary } from "@effected/schema-org";
 
-console.log(Vocabulary.version);
+console.log(Vocabulary.VERSION);
 // 30.0
 
 for (const issue of Conformance.check(doc)) {
@@ -94,13 +96,13 @@ for (const issue of Conformance.check(doc)) {
 // PropertyNotOnType https://example.com/pkg#source: schema.org does not define "softwareVersion" on SoftwareSourceCode
 ```
 
-`Conformance.check` is total — it never fails and never throws, because reporting is not a failure mode. `Conformance.validateResult` is the gate built on top of it, returning the graph back or a `NonConformantGraphError` carrying every issue, and `Conformance.validate` is its `Effect` twin. By default only the structural kinds close the gate; `ConformanceOptions` widens it to deprecations and dangling references.
+`Conformance.check` is total — it never fails and never throws, because reporting is not a failure mode. `Conformance.validateResult` is the gate built on top of it, returning the graph back or a `Conformance.NonConformantGraphError` carrying every issue, and `Conformance.validate` is its `Effect` twin. By default only the structural kinds close the gate; `Conformance.Options` widens it to deprecations and dangling references.
 
 The vocabulary is vendored, so the gate runs offline and in CI with no network call. It catches the failure that actually happens — not malformed JSON, but a plausible property schema.org does not define on that type. `softwareVersion` on a `SoftwareSourceCode` is the canonical example: it reads correct, serializes fine, and is silently ignored downstream. (The property is `version`.)
 
 Legality is resolved through the full `rdfs:subClassOf` ancestor closure, so inherited properties are accepted — `license` is declared only on `CreativeWork`, and it is legal on `SoftwareSourceCode` because of that chain.
 
-**The vocabulary table is about 73 KB, and only `Conformance` and `Vocabulary` read it.** A bundler drops it from a consumer that imports neither, from the root too. Code that runs unbundled loads everything the root lists, the table included, so a graph-only program imports `@effected/schema-org/JsonLdDocument` instead. `@effected/schema-org/Conformance` and `@effected/schema-org/Vocabulary` load the table without the rest of the root.
+**The vocabulary table is about 73 KB, and only `Conformance` and `Vocabulary` read it.** A bundler drops it from a consumer that imports neither, from the root too. Code that runs unbundled loads everything the root lists, the table included, so a graph-only program imports `@effected/schema-org/JsonLdDocument` instead. `@effected/schema-org/Conformance` and `@effected/schema-org/Vocabulary` load the table without the rest of the root. Under esbuild, import a module's subpath to drop the members of it you do not use.
 
 **Conformance is not Google rich-results eligibility.** Google requires properties schema.org does not, and changes its policy on its own schedule. This tells you schema.org defines the term; it does not promise you a rich result.
 
@@ -113,11 +115,11 @@ Legality is resolved through the full `rdfs:subClassOf` ancestor closure, so inh
 
 ## Features
 
-- `SoftwareSourceCode`, `TechArticle`, `APIReference`, `Person`, `Organization`, `CreativeWork` — the six node classes. Every node requires `@id` and nothing else; every other field is optional and may be passed as `undefined`, which is dropped at serialization.
-- `ThingFields`, `CreativeWorkFields`, `TechArticleFields` — the shared field records the node classes are assembled from, exported for a consumer building a node type this package does not model.
+- `SoftwareSourceCode`, `TechArticle`, `APIReference`, `Person`, `Organization`, `CreativeWork` — the six node classes, each in the module of its name. Every node requires `@id` and nothing else; every other field is optional and may be passed as `undefined`, which is dropped at serialization.
+- `Thing.Fields`, `CreativeWork.Fields`, `TechArticle.Fields` — the shared field records the node classes are assembled from, exported for a consumer building a node type this package does not model.
 - `NodeRef` — a reference to another node by `@id`, with `to` (unchecked, validated at build time), the sync `toCheckedResult` and its `Effect` twin `toChecked`, and the `isValidId` predicate. A node-valued property holds a `NodeRef`, never an embedded node.
 - `JsonLdDocument` — the graph: `buildResult` / `build` to assemble and check identity, `nodeIds` and `danglingReferences` to inspect, `toScriptBody()` to serialize for a page and `toJsonLd()` for a framework that serializes JSON-LD itself.
-- `Vocabulary` — a read API over the vendored schema.org vocabulary: `version`, `hasType`, `hasProperty`, `ancestorsOf`, `propertiesOf`, `isPropertyOn` and `supersededBy`, usable on its own for tooling that never builds a graph.
+- `Vocabulary` — a read API over the vendored schema.org vocabulary: `VERSION`, `hasType`, `hasProperty`, `ancestorsOf`, `propertiesOf`, `isPropertyOn` and `supersededBy`, usable on its own for tooling that never builds a graph.
 - `Conformance` — offline conformance checking, reporting `UnknownTerm`, `PropertyNotOnType`, `DeprecatedType`, `DeprecatedProperty` and `DanglingReference` issues, each with a one-line `message`.
 - A property that repeats is always an array, even at length one — including `license`, because `MIT AND Apache-2.0` is a real dual-license and collapsing it would be silent data loss.
 
