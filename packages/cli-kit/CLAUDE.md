@@ -114,12 +114,12 @@ plane, `cli-kit` the presentation boundary, and neither imports the other.
 `@effected/telemetry` (`ErrorType.fromCause` for the main span's `error.type`; pure),
 `@effected/kit` (the root's `CliRuntime` imports `withDistribution` and
 `withDistributionVersion` for `CliMainOptions.distribution`) and
-`@effected/commands` (ONLY its `./node-sync` subpath, ONLY from
+`@effected/commands` (ONLY its `./node` entry, ONLY from
 `ui/internal/inkChalk.ts`, ONLY by a dynamic `import()` when a screen
 mounts). None of the five has an `@effected` peer, so the peer closure is unchanged.
 `boundary.test.ts` pins that `.` and `./testing` reach no
 `@effected/commands` module and that the Ink loader alone reaches
-`./node-sync`. Why a regular dependency on engine →
+`./node`. Why a regular dependency on engine →
 `@./okf/decisions/cli-engine-edge.md` — Load when: adding an edge to engine
 or commands, or touching `CliMainOptions.distribution`.
 
@@ -221,7 +221,7 @@ snapshot test here uses `expect` for the snapshot alone. `okf/modules/cli-kit.md
   the process streams), `ui/CliUiRouteStream.ts` (imports `node:stream` for
   the `Writable` `CliUi.routeStream` returns) and the testing-only
   `ui/testing/fakeStreams.ts`. `inkChalk.ts` imports no `node:` module: it
-  resolves Ink's own chalk through `@effected/commands/node-sync`'s
+  resolves Ink's own chalk through `@effected/commands/node`'s
   `ModuleResolver`, loaded lazily by the Ink loader, so importing `./ui`
   loads none of it. `boundary.test.ts` holds the waiver list exact —
   `@./okf/decisions/ui-binds-process-streams.md`,
