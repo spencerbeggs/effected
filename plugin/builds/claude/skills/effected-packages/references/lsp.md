@@ -12,7 +12,27 @@ import { LspProbe, LspProcess, LspTestError } from "@effected/lsp/testing";
 
 Each module is a namespace on the root and a subpath of the same name (`@effected/lsp/LspFrame`). A class or type named after its module is read through it: `LspPositionIndex.LspPositionIndex`, `LspMessage.LspMessage`, `LspProcess.LspProcess`, `LspTestError.LspTestError`. Everything else is a member of the module: `LspStdio.SessionEnd`, `LspEdit.TextEdit`, `LspFrame.LspFrameError`.
 
-`./testing` is a separate entry, so the test clients never enter a runtime import graph; its modules have no subpath, and a reachability test pins that `.` never reaches them. A package that emits declarations and exports a value whose inferred type holds the probe's failure imports `LspTestError` beside `LspProbe`, or the compiler reports TS2883.
+`./testing` is a separate entry, so the test clients never enter a runtime import graph; its modules have no subpath, and a reachability test pins that `.` never reaches them.
+
+In a package that emits declarations, annotate every export whose type holds `LspTestError`: the effect of `LspProbe.initialize`, or a function that returns a read of an `LspProcess`, such as `handshake()`. Left inferred, the compiler reports TS2883. Importing the `LspTestError` namespace without the annotation is not enough: the import is unused, so `noUnusedLocals` or an unused-import lint fix removes it.
+
+```ts
+import type { LspMessage } from "@effected/lsp";
+import { LspProbe, type LspProcess, type LspTestError } from "@effected/lsp/testing";
+import type { Effect } from "effect";
+import type { PlatformError } from "effect/PlatformError";
+import { ChildProcess, type ChildProcessSpawner } from "effect/process";
+
+export const probed: Effect.Effect<
+  LspProbe.Result,
+  LspTestError.LspTestError | PlatformError,
+  ChildProcessSpawner.ChildProcessSpawner
+> = LspProbe.initialize(ChildProcess.make("my-lsp", ["--stdio"]));
+
+export const greet = (
+  server: LspProcess.LspProcess,
+): Effect.Effect<LspMessage.LspMessage, LspTestError.LspTestError> => server.handshake();
+```
 
 ## Feature surface
 
@@ -28,7 +48,7 @@ Each module is a namespace on the root and a subpath of the same name (`@effecte
 | `LspStdio.exitCode(end)` | the specification's rule on its own: `exit` without `shutdown` is 1, else 0 |
 | `LspUri.toPath(uri, { platform })` / `LspUri.fromPath(path, { platform })` | a `textDocument.uri` to a file-system path (`Option.none()` for `untitled:` and every other non-path URI) and back — instead of `node:url`'s `fileURLToPath`, which throws, and is not available in a worker |
 | `LspPositionIndex.make(text, encoding?)` | converting between string offsets and LSP positions under the negotiated position encoding, many times over one text |
-| `LspEdit.replacement(before, after, { encoding? })` + `LspEdit.workspace(uri, version, edits)` | turning a rewritten document into the one minimal `TextEdit`, and a versioned `WorkspaceEdit` for `workspace/applyEdit` |
+| `LspEdit.replacement(before, after, { encoding? })` + `LspEdit.makeWorkspaceEdit(uri, version, edits)` | turning a rewritten document into the one minimal `TextEdit`, and a versioned `WorkspaceEdit` for `workspace/applyEdit` |
 | `LspWatchedFiles.registrationResult(capabilities, { id, watchers })` | asking the client to watch files the server chooses, such as a config outside every workspace folder: the `client/registerCapability` and `client/unregisterCapability` requests, or why this client takes none |
 | `LspProbe.initialize(command, options?)` | the LSP half of a packed-install proof: `initialize` → `initialized` → `shutdown` → `exit`, exit 0 |
 | `LspProcess.spawn(command)` | a test that drives a server bin message by message, waits on a stderr report, or proves stdout held only frames (`assertOnlyFrames`) |

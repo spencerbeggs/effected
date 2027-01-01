@@ -31,7 +31,7 @@
  * const edit = LspEdit.replacement(before, "one\r\n2\r\n");
  * console.log(Option.getOrThrow(edit));
  * // => { range: { start: { line: 1, character: 0 }, end: { line: 1, character: 3 } }, newText: "2" }
- * const change = LspEdit.workspace("file:///a.md", 7, Option.toArray(edit));
+ * const change = LspEdit.makeWorkspaceEdit("file:///a.md", 7, Option.toArray(edit));
  * console.log(change.documentChanges[0]?.textDocument);
  * // => { uri: "file:///a.md", version: 7 }
  * ```
@@ -106,7 +106,7 @@ export interface TextDocumentEdit {
  * @public
  */
 export interface WorkspaceEdit {
-	/** One entry per document; {@link LspEdit.workspace} builds exactly one. */
+	/** One entry per document; {@link LspEdit.makeWorkspaceEdit} builds exactly one. */
 	readonly documentChanges: Array<TextDocumentEdit>;
 }
 
@@ -189,6 +189,6 @@ export function replacement(before: string, after: string, options?: Options): O
  *
  * @public
  */
-export function workspace(uri: string, version: number | null, edits: ReadonlyArray<TextEdit>): WorkspaceEdit {
+export function makeWorkspaceEdit(uri: string, version: number | null, edits: ReadonlyArray<TextEdit>): WorkspaceEdit {
 	return { documentChanges: [{ textDocument: { uri, version }, edits: [...edits] }] };
 }

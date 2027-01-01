@@ -4,7 +4,17 @@
 // consumer's own build emits from it. The root globalSetup rebuilds `dist/prod` before every run.
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -164,7 +174,7 @@ describe("a consumer of the built package", () => {
 		});
 	});
 
-	it("infers exports that name the public modules", { timeout: 60_000 }, () => {
+	it("infers and annotates exports that name the public modules", { timeout: 60_000 }, () => {
 		const directory = consumer("types");
 		const compiled = spawnSync(TSC, ["--project", join(directory, "tsconfig.json")], {
 			cwd: directory,
@@ -183,7 +193,30 @@ describe("a consumer of the built package", () => {
 		assert.match(fromModule, /import\("@effected\/lsp\/LspFrame"\)\.LspFrameError/);
 		assert.match(fromModule, /import\("@effected\/lsp\/LspPositionIndex"\)\.LspPositionIndex/);
 		assert.match(fromTesting, /Effect<LspProbe\.Result, LspTestError\.LspTestError \| /);
+		assert.match(fromTesting, /Effect<LspMessage\.LspMessage, LspTestError\.LspTestError>/);
 		assert.match(fromTesting, /Effect<LspProcess\.LspProcess, /);
 		for (const emitted of [fromRoot, fromModule, fromTesting]) assert.notInclude(emitted, "internal");
+	});
+
+	// Why the fixture annotates: an inferred type cannot name the error without the import, and the import alone is unused.
+	it("cannot export an inferred error of the test tooling", { timeout: 60_000 }, () => {
+		const directory = consumer("inferred");
+		const source = (imports: string) =>
+			[
+				`import { LspProbe, type LspProcess${imports} } from "@effected/lsp/testing";`,
+				'import { ChildProcess } from "effect/process";',
+				'export const probed = LspProbe.initialize(ChildProcess.make("server"));',
+				"export const greet = (server: LspProcess.LspProcess) => server.handshake();",
+			].join("\n");
+		writeFileSync(join(directory, "src", "noImport.ts"), source(""));
+		writeFileSync(join(directory, "src", "bareImport.ts"), source(", type LspTestError"));
+		const { stdout } = spawnSync(TSC, ["--project", join(directory, "tsconfig.json"), "--pretty", "false"], {
+			cwd: directory,
+			encoding: "utf8",
+		});
+		const found = [...stdout.matchAll(/^src\/(\w+)\.ts\((\d+),\d+\): error (TS\d+)/gm)].map(
+			([, file, line, code]) => `${file}:${line} ${code}`,
+		);
+		assert.deepStrictEqual(found.sort(), ["bareImport:1 TS6133", "noImport:3 TS2883", "noImport:4 TS2883"]);
 	});
 });

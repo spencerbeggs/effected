@@ -1164,8 +1164,8 @@
 	},
 	"lsp": {
 		"LspEdit": "build lsp text edits module, quick fix or code action edit",
+		"LspEdit.makeWorkspaceEdit": "versioned lsp WorkspaceEdit with documentChanges for one document, workspace/applyEdit",
 		"LspEdit.replacement": "minimal lsp TextEdit from a document's before and after text, utf-8 utf-16 utf-32 position encoding, crlf and surrogate safe",
-		"LspEdit.workspace": "versioned lsp WorkspaceEdit with documentChanges for one document, workspace/applyEdit",
 		"LspFrame": "lsp content-length framing module, encode and decode language server frames",
 		"LspFrame.ErrorCode": "lsp frame error codes, missing content-length, header too large, truncated",
 		"LspFrame.LspFrameError": "malformed or truncated lsp frame, missing or bad content-length, stray stdout log line",

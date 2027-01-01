@@ -5,6 +5,7 @@
 		"exactOptionalPropertyTypes": true,
 		"lib": ["esnext", "dom"],
 		"module": "nodenext",
+		"noUnusedLocals": true,
 		"outDir": "out",
 		"rootDir": "src",
 		"skipLibCheck": true,

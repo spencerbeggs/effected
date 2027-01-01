@@ -37,7 +37,7 @@ const testing = { LspProbe, LspProcess, LspTestError };
 describe("the module surfaces", () => {
 	it("each module exports exactly its runtime names", () => {
 		assert.deepStrictEqual(Object.fromEntries(Object.entries(modules).map(([name, module]) => [name, keys(module)])), {
-			LspEdit: ["replacement", "workspace"],
+			LspEdit: ["makeWorkspaceEdit", "replacement"],
 			LspFrame: [
 				"ErrorCode",
 				"LspFrameError",

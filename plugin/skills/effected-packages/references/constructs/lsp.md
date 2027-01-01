@@ -11,8 +11,8 @@
 | `LspEdit.TextDocumentEdit` | Interface | The edits to one text document at one version: an LSP `TextDocumentEdit` whose `textDocument` is an `OptionalVersionedTextDocumentIdentifier`. | |
 | `LspEdit.TextEdit` | Interface | A replacement of one range of a document: an LSP `TextEdit`. An empty `range` is an insertion and an empty `newText` a deletion. | |
 | `LspEdit.WorkspaceEdit` | Interface | A change to the workspace carried as `documentChanges`: an LSP `WorkspaceEdit`, as a `workspace/applyEdit` request or a code action sends it. | |
+| `LspEdit.makeWorkspaceEdit` | Function | `edits` as a `WorkspaceEdit` over the one document at `uri`, carried as a single `documentChanges` entry versioned with `version`. | versioned lsp WorkspaceEdit with documentChanges for one document, workspace/applyEdit |
 | `LspEdit.replacement` | Function | The one minimal `TextEdit` that turns `before` into `after`, or `Option.none()` when the two are identical. | minimal lsp TextEdit from a document's before and after text, utf-8 utf-16 utf-32 position encoding, crlf and surrogate safe |
-| `LspEdit.workspace` | Function | `edits` as a `WorkspaceEdit` over the one document at `uri`, carried as a single `documentChanges` entry versioned with `version`. | versioned lsp WorkspaceEdit with documentChanges for one document, workspace/applyEdit |
 | `LspFrame` | Namespace | The LSP base protocol's framing: a `Content-Length` header block, a blank line, and a UTF-8 JSON body of exactly that many bytes. | lsp content-length framing module, encode and decode language server frames |
 | `LspFrame.Decoded` | Interface | What `LspFrame.decodeResult` decoded from one buffer. | |
 | `LspFrame.ErrorCode` | Variable + TypeAlias | Why a byte stream is not a sequence of LSP base-protocol frames. | lsp frame error codes, missing content-length, header too large, truncated |

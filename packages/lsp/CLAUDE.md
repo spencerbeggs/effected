@@ -40,7 +40,7 @@ reached through it, as `LspPositionIndex.LspPositionIndex`.
 
 | Module | Members |
 | --- | --- |
-| `LspEdit` | `replacement`, `workspace`; `Options`, `Range`, `TextEdit`, `TextDocumentEdit`, `WorkspaceEdit` |
+| `LspEdit` | `replacement`, `makeWorkspaceEdit`; `Options`, `Range`, `TextEdit`, `TextDocumentEdit`, `WorkspaceEdit` |
 | `LspFrame` | `encode`, `decodeResult`, `decode`, `decodeAllResult`, `decodeAll`, `decodeStream`; `Decoded`, `ErrorCode`, `LspFrameError` |
 | `LspMessage` | `LspMessage`, a type; the module has no runtime export |
 | `LspPositionIndex` | `make`; `LspPositionIndex` (`text`, `encoding`, `lineCount`, `positionAt`, `offsetAt`), `Encoding`, `Position` |
@@ -62,7 +62,9 @@ which have no subpath:
 `initialize` that `send` (or `handshake`) sent: `send` records each
 `initialize` id, so a hand-sent one counts too; `LspProbe` builds its request
 with the same `initializeRequest`. The testing entry re-exports no type of a
-main module, so a consumer takes `LspMessage` from its own subpath.
+main module, so a consumer takes `LspMessage` from its own subpath. No subpath
+names `LspTestError`, so a consumer that emits declarations annotates an export
+whose type holds it; `built-package.int.test.ts` compiles both forms.
 
 These strings are read at run time and never change with a rename: the five
 span names, the `LspUri.fromPath:` and `LspPositionIndex:` prefixes of the

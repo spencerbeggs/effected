@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T02:52:43Z
+  at: 2027-01-01T03:07:21Z
 x-okfit-integrity:
   generated:
-    body: 82f431eac41f1cae
+    body: e5797f32a2cfce7c
 ---
 
 # @effected/lsp
@@ -77,9 +77,11 @@ because `make` is a function beside the class, and its documentation points to `
 nothing behind `./testing`.
 
 An error that exists only behind `./testing` is named by no subpath. A consumer that
-emits declarations and exports a value whose inferred type holds `LspTestError`
-imports that namespace from `./testing` too, or its compiler reports TS2883;
-`__test__/integration/built-package.int.test.ts` compiles such a consumer.
+emits declarations annotates each export whose type holds `LspTestError`, such as the
+effect of `LspProbe.initialize` or a function returning an `LspProcess`'s `handshake()`;
+left inferred, its compiler reports TS2883. The annotation is what uses the import of
+the `LspTestError` namespace: with an inferred type the import alone clears TS2883 but
+fails `noUnusedLocals`. `__test__/integration/built-package.int.test.ts` compiles both forms.
 
 ### `@effected/lsp`
 
@@ -103,7 +105,7 @@ imports that namespace from `./testing` too, or its compiler reports TS2883;
 | `LspUri.fromPath` | `(path: string, options?: LspUri.Options) => string`. The `file:` URI of an absolute path; a path no URI can name faithfully throws `TypeError`. |
 | `LspUri.Options` / `LspUri.Platform` | `{ platform?: "posix" \| "win32" }`, default `"posix"`. |
 | `LspEdit.replacement` | `(before: string, after: string, options?: LspEdit.Options) => Option<LspEdit.TextEdit>`. The one minimal edit turning `before` into `after`, its range over `before`; `Option.none()` for identical texts. See "Text edits" below. |
-| `LspEdit.workspace` | `(uri: string, version: number \| null, edits: ReadonlyArray<LspEdit.TextEdit>) => LspEdit.WorkspaceEdit`. One `documentChanges` entry, a `TextDocumentEdit` whose `textDocument` is `{ uri, version }` (LSP 3.17's `OptionalVersionedTextDocumentIdentifier`; `null` for a document not open); `edits` is copied. |
+| `LspEdit.makeWorkspaceEdit` | `(uri: string, version: number \| null, edits: ReadonlyArray<LspEdit.TextEdit>) => LspEdit.WorkspaceEdit`. One `documentChanges` entry, a `TextDocumentEdit` whose `textDocument` is `{ uri, version }` (LSP 3.17's `OptionalVersionedTextDocumentIdentifier`; `null` for a document not open); `edits` is copied. |
 | `LspWatchedFiles.registrationResult` | `(capabilities: LspWatchedFiles.Capabilities, options: { id: string; watchers: ReadonlyArray<LspWatchedFiles.FileWatcher> }) => Result<LspWatchedFiles.Registration, LspWatchedFiles.LspWatchedFilesUnsupportedError>`. The register and unregister requests of one dynamic `workspace/didChangeWatchedFiles` registration, or the capability the client lacks. See "Watched files" below. |
 | `LspWatchedFiles.LspWatchedFilesUnsupportedError` | `Schema.TaggedError`: `capability` is `"dynamicRegistration"` or `"relativePatternSupport"`. |
 | `LspWatchedFiles.FileWatcher` / `LspWatchedFiles.RelativePattern` / `LspWatchedFiles.Capabilities` / `LspWatchedFiles.Registration` | The wire shapes it reads and builds (types only), assignable to and from `vscode-languageserver-protocol`'s. |
@@ -373,7 +375,7 @@ assumed. The rulings:
 - **Identical texts answer `Option.none()`**, not okfit's empty edit at
   `0:0`: a caller then offers no quick fix and sends no
   `workspace/applyEdit` that changes nothing. `Option.toArray` feeds the
-  result straight into `LspEdit.workspace`.
+  result straight into `LspEdit.makeWorkspaceEdit`.
 - **Plain interfaces, not Schema classes**, as `LspMessage` is: the values
   are built here and sent, never decoded, so a schema would only add a
   constructor between the computation and the wire.

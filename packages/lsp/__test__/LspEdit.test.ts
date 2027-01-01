@@ -202,30 +202,30 @@ describe("LspEdit.replacement", () => {
 	});
 });
 
-describe("LspEdit.workspace", () => {
+describe("LspEdit.makeWorkspaceEdit", () => {
 	it("builds one versioned documentChanges entry (LSP 3.17 TextDocumentEdit)", () => {
 		const textEdit = edit("a", "b");
-		const change = LspEdit.workspace("file:///a.md", 7, [textEdit]);
+		const change = LspEdit.makeWorkspaceEdit("file:///a.md", 7, [textEdit]);
 		assert.deepStrictEqual(change, {
 			documentChanges: [{ textDocument: { uri: "file:///a.md", version: 7 }, edits: [textEdit] }],
 		});
 	});
 
 	it("keeps a null version for a document that is not open, and an empty edit list", () => {
-		assert.deepStrictEqual(LspEdit.workspace("file:///b.md", null, []), {
+		assert.deepStrictEqual(LspEdit.makeWorkspaceEdit("file:///b.md", null, []), {
 			documentChanges: [{ textDocument: { uri: "file:///b.md", version: null }, edits: [] }],
 		});
 	});
 
 	it("copies the edits instead of retaining the caller's array", () => {
 		const edits = [edit("a", "b")];
-		const change = LspEdit.workspace("file:///a.md", 1, edits);
+		const change = LspEdit.makeWorkspaceEdit("file:///a.md", 1, edits);
 		edits.push(edit("c", "d"));
 		assert.strictEqual(change.documentChanges[0]?.edits.length, 1);
 	});
 
 	it("composes with replacement's Option through Option.toArray", () => {
-		const none = LspEdit.workspace("file:///a.md", 1, Option.toArray(LspEdit.replacement("x", "x")));
+		const none = LspEdit.makeWorkspaceEdit("file:///a.md", 1, Option.toArray(LspEdit.replacement("x", "x")));
 		assert.deepStrictEqual(none.documentChanges[0]?.edits, []);
 	});
 });
