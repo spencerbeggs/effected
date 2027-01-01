@@ -1,14 +1,14 @@
 ---
 type: Interface
-title: "@effected/schema-org validate entrypoint"
-description: The offline conformance validator and vocabulary read API over the vendored schema.org dataset, exposed only from the ./validate subpath.
+title: "@effected/schema-org conformance modules"
+description: The offline conformance validator and vocabulary read API over the vendored schema.org dataset, the Conformance and Vocabulary modules.
 status: stable
 x-okfit-kind: api
-resource: ../../packages/schema-org/src/conformance-entry.ts
+resource: ../../packages/schema-org/src/Conformance.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-01T02:07:40Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:42.785Z
@@ -18,21 +18,23 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: ae2a903ac75d1d36
+    body: 228e7e61d0b41d5d
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
     content: 48ff1d2fee38a795
 ---
 
-# @effected/schema-org validate entrypoint
+# @effected/schema-org conformance modules
 
-The `./validate` entrypoint of [`@effected/schema-org`](../modules/schema-org.md):
+The conformance half of [`@effected/schema-org`](../modules/schema-org.md):
 `Conformance`, the offline validator; `Vocabulary`, the read API over the
 vendored schema.org dataset; and the generator that produces that dataset.
-It is a separate entrypoint so that a consumer that only builds graphs
-never loads the vocabulary table — see [the module layout and two
-entrypoints](../modules/schema-org.md#module-layout-and-the-two-entrypoints).
+Both modules are on the index and have a subpath,
+`@effected/schema-org/Conformance` and `@effected/schema-org/Vocabulary`. They
+are the only modules that reach the vocabulary table, so a consumer that only
+builds graphs does not carry it — see [the module layout and the vocabulary
+table](../modules/schema-org.md#module-layout-and-the-vocabulary-table).
 
 The gate answers one question offline: does schema.org define this
 `@type`, and is every property on it `domainIncludes`-legal for that type?
@@ -92,13 +94,13 @@ policy](../conventions/sync-primitive-policy.md):
 - **`Conformance.check(graph)` — total, never fails.** Reporting is not a
   failure mode; a lint host wants a list.
 - **`Conformance.validateResult(graph, options?)`** — the gate
-  (`src/Conformance.ts:400`), whose `NonConformantGraphError` carries the
+  (`src/Conformance.ts`), whose `NonConformantGraphError` carries the
   full issue array. `Conformance.validate` is its `Effect.fromResult` twin
   behind a span. `validateResult` is defined in terms of `check`, so the
   two cannot drift.
 
 `ConformanceIssue` is a tagged union of `Schema.TaggedClass` variants —
-unknown term, property-not-on-type (`src/Conformance.ts:66`), the two
+unknown term, property-not-on-type, the two
 deprecation kinds and dangling reference — each carrying the offending
 node's `@id`, its `@type` and the property name. Deprecated
 (`supersededBy`) terms are valid-but-flagged, never rejected, exactly as

@@ -3,10 +3,12 @@
  * and serialize it safely into a `<script>` element.
  *
  * Assemble nodes with {@link JsonLdDocument}, link them with {@link NodeRef},
- * and write the result with `toScriptBody()`, the escaped serializer. Offline
- * conformance checking against schema.org's vocabulary lives in the separate
- * `@effected/schema-org/validate` entrypoint so a graph-only consumer never
- * loads the vocabulary table.
+ * and write the result with `toScriptBody()`, the escaped serializer. Check it
+ * offline against schema.org's vocabulary with {@link Conformance}, and read
+ * that vocabulary with {@link Vocabulary}. A bundler leaves the vocabulary
+ * table out of a consumer that uses neither. Code that runs unbundled and only
+ * builds graphs imports `@effected/schema-org/JsonLdDocument`, which loads no
+ * table.
  *
  * @example
  * ```ts
@@ -29,6 +31,18 @@
  */
 
 export { APIReference } from "./APIReference.js";
+export type { ConformanceOptions } from "./Conformance.js";
+export {
+	Conformance,
+	ConformanceIssue,
+	DanglingReference,
+	DeprecatedProperty,
+	DeprecatedType,
+	NonConformantGraphError,
+	PropertyNotOnType,
+	TermKind,
+	UnknownTerm,
+} from "./Conformance.js";
 export { CreativeWork, CreativeWorkFields } from "./CreativeWork.js";
 export {
 	ConflictingTermError,
@@ -43,3 +57,4 @@ export { Person } from "./Person.js";
 export { SoftwareSourceCode } from "./SoftwareSourceCode.js";
 export { TechArticle, TechArticleFields } from "./TechArticle.js";
 export { ThingFields } from "./Thing.js";
+export { Vocabulary } from "./Vocabulary.js";

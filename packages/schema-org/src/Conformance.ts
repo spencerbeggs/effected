@@ -307,8 +307,7 @@ function referencesOf(node: JsonLdNode): ReadonlyArray<readonly [property: strin
  *
  * @example
  * ```ts
- * import { JsonLdDocument, SoftwareSourceCode } from "@effected/schema-org";
- * import { Conformance } from "@effected/schema-org/validate";
+ * import { Conformance, JsonLdDocument, SoftwareSourceCode } from "@effected/schema-org";
  * import { Result } from "effect";
  *
  * const graph = Result.getOrThrow(

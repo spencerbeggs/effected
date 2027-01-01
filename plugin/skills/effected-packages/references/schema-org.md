@@ -7,13 +7,10 @@ The relationship to its consumers is the one `@effected/spdx` already has: a val
 ## Import
 
 ```ts
-import { APIReference, JsonLdDocument, NodeRef, SoftwareSourceCode, TechArticle } from "@effected/schema-org";
-import { Conformance, Vocabulary } from "@effected/schema-org/validate";
+import { Conformance, JsonLdDocument, NodeRef, SoftwareSourceCode, TechArticle, Vocabulary } from "@effected/schema-org";
 ```
 
-**Two entrypoints, and the split is load-bearing.** `.` carries the node classes, `NodeRef` and `JsonLdDocument`, and loads no vocabulary data. `./validate` carries `Vocabulary` and `Conformance` and is the only path that reaches the ~75 KB vocabulary table. A consumer that only builds and serializes graphs pays nothing for the validator; a structural test asserts the boundary, because one convenience import would silently undo it.
-
-`./validate` re-exports the node classes **as types only** — validation needs the types, construction needs the values. A call site importing everything from `./validate` gets "only refers to a type" on `NodeRef.to`, which does not obviously point at the subpath.
+**Only `Conformance` and `Vocabulary` reach the ~75 KB vocabulary table.** A bundler drops it from a consumer that uses neither, whether it imports the root or a subpath. Unbundled code loads everything the root lists, so a program that only builds and serializes graphs imports `@effected/schema-org/JsonLdDocument`, which loads no table. `@effected/schema-org/Conformance` and `@effected/schema-org/Vocabulary` are the subpaths for a CI gate.
 
 ## Feature surface
 

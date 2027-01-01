@@ -113,8 +113,7 @@ cut across packages.
   `@effected/pnpm/settings` (`PnpmSettingsCatalog`, which the root entry
   never reaches), `@effected/oauth/node` (`Session`, `TokenStore`,
   `LoopbackCallback`, `Browser`) and `@effected/oauth/testing`
-  (`TestAuthServer`), and `@effected/schema-org/validate` (offline
-  conformance validation). Each package also exports its own `./package.json`
+  (`TestAuthServer`). Each package also exports its own `./package.json`
   for tooling; that is metadata, not API.
 - One platform layer at the edge discharges all IO: `NodeFileSystem.layer` +
   `NodePath.layer` for the fs-only packages (walker, xdg, config-file,

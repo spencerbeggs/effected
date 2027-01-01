@@ -6,8 +6,8 @@ The one dependency is `@effected/telemetry` (which itself depends only on `effec
 
 **Design docs:**
 
-- `@./okf/modules/schema-org.md` — load before changing the `.` entrypoint: the node vocabulary, `JsonLdDocument`, node identity or the serializer.
-- `@./okf/interfaces/schema-org-validate.md` — load before changing the `./validate` entrypoint: `Conformance`, `Vocabulary`, the interned table, the committed data file or the generator.
+- `@./okf/modules/schema-org.md` — load before changing the document half: the node vocabulary, `JsonLdDocument`, node identity or the serializer.
+- `@./okf/interfaces/schema-org-validate.md` — load before changing the conformance half: `Conformance`, `Vocabulary`, the interned table, the committed data file or the generator.
 
 ## The one invariant
 
@@ -17,14 +17,13 @@ The one dependency is `@effected/telemetry` (which itself depends only on `effec
 
 The `__test__/serializer.test.ts` fixture is mandatory and includes a **positive control** asserting `JSON.stringify` of the same graph *does* contain `</script>`. Without it the escaping assertions pass against an empty graph or a stubbed serializer.
 
-## Two entrypoints
+## The vocabulary table stays behind two modules
 
-- `.` — node classes, `NodeRef`, `JsonLdDocument`. Loads no vocabulary data.
-- `./validate` (`src/conformance-entry.ts`) — `Vocabulary`, `Conformance`, and the only path reaching `src/internal/vocabulary.ts` (~73 KB).
+`src/internal/vocabulary.ts` is ~73 KB. `Vocabulary` and `Conformance` are the only modules that may reach it, and nothing `JsonLdDocument` imports may reach either. That is what keeps the table out of a consumer that only builds documents: a bundler drops it, and an unbundled consumer imports `@effected/schema-org/JsonLdDocument`.
 
-`__test__/entrypoints.test.ts` asserts the boundary structurally, with a positive control — review cannot enforce it, since one convenience import would silently undo it and nothing would fail.
+Three checks hold it, since one convenience import would undo it and nothing else would fail: `__test__/entrypoints.test.ts` walks the source with a positive control, `__test__/integration/built-package.int.test.ts` walks the built files, and the bundle budgets of `JsonLdDocument.buildResult` list rows of the table under `absent`.
 
-**A subpath export key must not differ from a module name only in case.** `"./conformance"` + `src/Conformance.ts` emits `Conformance.d.ts` and `conformance2.d.ts`, and API Extractor's entry `conformance.d.ts` resolves case-insensitively onto the *module*, producing a CI-fatal `ae-forgotten-export` for `JsonLdDocument`. The subpath is `./validate` for that reason. The same collision at the source layer is a TS1149 error, which is why the entry file is `conformance-entry.ts` rather than `conformance.ts`.
+**No export key may differ from a module name only in case.** A `"./conformance"` beside `Conformance.ts` is one file with it on macOS and Windows. A module is published under its own name, and a key of another name for it is not needed.
 
 ## Conventions and gotchas
 
@@ -36,7 +35,7 @@ The `__test__/serializer.test.ts` fixture is mandatory and includes a **positive
 - **Identity is validated at graph assembly, not node construction.** `NodeRef.to` and every `make` are total; `JsonLdDocument.buildResult` raises `InvalidNodeIdError`, `DuplicateNodeIdError` and `ConflictingTermError` on the `E` channel. The `@id` rule is deliberately loose (non-empty, no whitespace, no control characters) because absolute IRIs, `_:blank` and fragments are all legal.
 - **A dangling reference is not an error** — it is how a node points at something described on another page. `JsonLdDocument.danglingReferences` reports them so a closed-world consumer can gate; the package refuses to decide whether your graph is closed.
 - **The decode direction is declared unimplemented.** Decoding the wire form **succeeds and silently drops the catch-all**, because a flattened term is an excess key — a half-working round trip, which is worse than a failing one. `__test__/JsonLdDocument.test.ts` pins that asymmetry so it cannot start half-working by accident.
-- **The `./validate` side has its own rules** — the interned table's comma-joined index rows, the generator at `lib/scripts/generate-data.ts` over the committed `lib/data/schemaorg-current-https.jsonld` (v30.0, replaced and regenerated in the same commit), and the three-way resolution of prefixed terms. Read the conformance design doc before touching any of them.
+- **The conformance side has its own rules** — the interned table's comma-joined index rows, the generator at `lib/scripts/generate-data.ts` over the committed `lib/data/schemaorg-current-https.jsonld` (v30.0, replaced and regenerated in the same commit), and the three-way resolution of prefixed terms. Read the conformance design doc before touching any of them.
 - `package.json` stays `"private": true`. The bundler emits the publishable manifest.
 
 ## Test and build

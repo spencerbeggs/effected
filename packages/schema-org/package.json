@@ -19,7 +19,9 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./validate": "./src/conformance-entry.ts",
+		"./Conformance": "./src/Conformance.ts",
+		"./JsonLdDocument": "./src/JsonLdDocument.ts",
+		"./Vocabulary": "./src/Vocabulary.ts",
 		"./package.json": "./package.json"
 	},
 	"scripts": {

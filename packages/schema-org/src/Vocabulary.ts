@@ -95,7 +95,7 @@ function supersedingName(index: number | undefined, names: readonly string[]): O
  *
  * @example
  * ```ts
- * import { Vocabulary } from "@effected/schema-org/validate";
+ * import { Vocabulary } from "@effected/schema-org";
  *
  * // `license` names only CreativeWork in its domainIncludes; this is legal
  * // through SoftwareSourceCode -> CreativeWork.

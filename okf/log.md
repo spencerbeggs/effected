@@ -3,6 +3,10 @@
 ## 2027-01-01
 
 * Updated @effected/shell
+* Updated @effected/schema-org
+* Updated @effected/schema-org conformance modules
+* Updated A special entry is a measured cost, not a convenience; a module subpath needs no case
+* Updated Two subpaths that differ only in case can build clean
 
 ## 2026-12-31
 

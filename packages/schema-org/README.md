@@ -83,7 +83,7 @@ Every string in your graph comes from prose someone wrote. A description contain
 ## Validate offline
 
 ```ts
-import { Conformance, Vocabulary } from "@effected/schema-org/validate";
+import { Conformance, Vocabulary } from "@effected/schema-org";
 
 console.log(Vocabulary.version);
 // 30.0
@@ -100,7 +100,7 @@ The vocabulary is vendored, so the gate runs offline and in CI with no network c
 
 Legality is resolved through the full `rdfs:subClassOf` ancestor closure, so inherited properties are accepted — `license` is declared only on `CreativeWork`, and it is legal on `SoftwareSourceCode` because of that chain.
 
-**Import it from the `./validate` subpath.** The vocabulary table is the whole of what a graph-only consumer avoids: importing `@effected/schema-org` loads the node classes and the serializer and nothing else. `./validate` re-exports the node classes **type-only**, for annotating a signature — reaching for a value through it, such as `NodeRef.to`, fails with "only refers to a type". Import values from the root.
+**The vocabulary table is about 73 KB, and only `Conformance` and `Vocabulary` read it.** A bundler drops it from a consumer that imports neither, from the root too. Code that runs unbundled loads everything the root lists, the table included, so a graph-only program imports `@effected/schema-org/JsonLdDocument` instead. `@effected/schema-org/Conformance` and `@effected/schema-org/Vocabulary` load the table without the rest of the root.
 
 **Conformance is not Google rich-results eligibility.** Google requires properties schema.org does not, and changes its policy on its own schedule. This tells you schema.org defines the term; it does not promise you a rich result.
 

@@ -816,5 +816,17 @@
 		},
 		"rolldown": 1500,
 		"esbuild": 1500
+	},
+	{
+		"package": "@effected/schema-org",
+		"entry": ".",
+		"member": "JsonLdDocument.buildResult",
+		"marker": "Two nodes claim the same @id",
+		"absent": {
+			"rolldown": ["AMRadioChannel", "acceptsReservations", "114,115,505,1110,1374", "not conformant with schema.org"],
+			"esbuild": ["AMRadioChannel", "acceptsReservations", "114,115,505,1110,1374", "not conformant with schema.org"]
+		},
+		"rolldown": 7000,
+		"esbuild": 6000
 	}
 ]

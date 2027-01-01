@@ -54,11 +54,10 @@ describe("the generated vocabulary table", () => {
 		);
 	});
 
-	it("stays within the size budget the entrypoint split is justified by", () => {
-		// The whole table is what a graph-only consumer avoids by importing `.`
-		// rather than `./conformance`; the ceiling is the number that decision
-		// turns on. Measured 74,834 B at v30.0 — a regeneration that doubles it
-		// is a design change, not a data refresh.
+	it("stays within the size a consumer of the conformance modules pays", () => {
+		// A consumer that uses neither module carries none of it. Measured
+		// 74,834 B at v30.0: a regeneration that doubles it is a design change,
+		// not a data refresh.
 		const bytes = readFileSync(fileURLToPath(new URL("../src/internal/vocabulary.ts", import.meta.url))).length;
 		assert.isBelow(bytes, 80_000, `vocabulary table is ${bytes} B`);
 		assert.isAbove(bytes, 60_000, `vocabulary table is ${bytes} B — suspiciously small, did generation half-run?`);
