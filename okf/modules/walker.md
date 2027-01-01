@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/walker/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T16:03:22Z
+  at: 2027-01-01T21:13:32Z
 x-okfit-integrity:
   generated:
-    body: 9de36eadaca938e8
+    body: 5fccdc02d50fed54
 ---
 
 # walker
@@ -79,9 +79,9 @@ be tested or reasoned about.
 
 "Find the first candidate satisfying an absorbing predicate" **is** the
 whole algorithm; everything else is candidate generation. `firstMatch` is
-the single primitive, and the two named operations layer over it:
-`findRoot` is a one-line specialization (candidates are the directories
-themselves, the predicate is a marker test), and `findUpward` first
+the single primitive. Marker-based root discovery is a call of it (the
+candidates are the directories themselves, the predicate is a marker
+test), so there is no second name for it, and `findUpward` first
 **flattens** each directory's candidates into one directory-major list
 before handing that to `firstMatch` — the flattening is the ordering
 invariant, since every candidate in the nearest directory is exhausted
@@ -132,7 +132,7 @@ including the nearest directory holding any of the named entries (any
 kind, so a worktree's `.git` file counts). It is a separate static for the
 reason `ascendWithin` is: a marker probe needs `FileSystem`, and `ascend`'s
 `R` stays `Path`. The probes stop at the hit, which is the point — the
-consumer's `findRoot` over a full `ascend` statted `.git` to the root first.
+consumer's `firstMatch` over a full `ascend` statted `.git` to the root first.
 A failed probe is absorbed. An empty marker list (an unbounded walk asked
 for silently) and an empty marker name (every directory matches) are
 defects, on the line `maxDepth` and a relative `stopAt` already draw.
@@ -157,7 +157,7 @@ It is an `Accept` request in the upward machine, which a driver with no
 predicate answers `true`, so the rules are written once for both forms.
 
 **A no-spawn, ownership-aware repository root is a composition, not an
-export**: `Walker.findRoot` over `ascend`, with a predicate that compares
+export**: `Walker.firstMatch` over `ascend`, with a predicate that compares
 `FileSystem.stat(dir)`'s and `FileSystem.lstat(marker)`'s `uid` with the
 caller's and refuses a link. `lstat` answers the link's own owner, `stat`
 its target's. Walker ships no predicate because which owners to trust is
@@ -187,8 +187,8 @@ over one memfs volume. `ascend` itself is pure arithmetic and reaches the
 machine's `ascendChain` without a driver. The sync forms are `*Sync`, the
 walker precedent for IO-performing sync forms; the upward ones return the
 Effect forms' own value types (`ReadonlyArray<string>`, `Option`) and throw
-a defect. There is no `firstMatchSync`/`findRootSync`: with a synchronous
-predicate those are `Array.find`. `WalkerSyncPath` grew from `{ join }` to
+a defect. There is no `firstMatchSync`: with a synchronous
+predicate that is `Array.find`. `WalkerSyncPath` grew from `{ join }` to
 `{ sep, join, dirname, resolve, isAbsolute }`, mirroring core `Path`, so a
 sync form judges absoluteness and compares ceilings as its twin does.
 

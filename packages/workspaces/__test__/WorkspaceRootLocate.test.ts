@@ -98,6 +98,19 @@ describe("WorkspaceRoot.locate agrees with locateWorkspaceRootSync", () => {
 			);
 		}
 
+		it.effect("answers the nearest root and its own marker when an ancestor is a root too", () =>
+			Effect.gen(function* () {
+				assert.deepStrictEqual(
+					yield* WorkspaceRoot.locate("/repo/pkgs/migrated"),
+					WorkspaceRootMatch.make({
+						root: "/repo/pkgs/migrated",
+						marker: "package.json",
+						path: "/repo/pkgs/migrated/package.json",
+					}),
+				);
+			}),
+		);
+
 		it.effect("reports the matched file, not the starting directory", () =>
 			Effect.gen(function* () {
 				const match = yield* WorkspaceRoot.locate("/repo/pkgs/migrated", { markers: ["pnpm-workspace.yaml"] });

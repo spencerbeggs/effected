@@ -216,7 +216,7 @@ describe("Walker.ascendToMarker", () => {
 		}).pipe(Effect.provide(platform)),
 	);
 
-	// The consumer's complaint: findRoot over a full ascend stats the marker to the
+	// The consumer's complaint: firstMatch over a full ascend stats the marker to the
 	// filesystem root before choosing. The hit here is the start directory itself,
 	// so exactly one probe may happen.
 	it.effect("probes nothing above the directory that holds the marker", () =>

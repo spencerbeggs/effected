@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/xdg/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T04:16:15Z
+  at: 2027-01-01T21:13:32Z
 x-okfit-integrity:
   generated:
-    body: 27d852df55771be3
+    body: ccf18f5477183595
 ---
 
 # xdg
@@ -250,8 +250,7 @@ first hit wins), and defect propagation (`firstMatch` uses `Effect.catch`,
 not `catchCause`). The native resolver has exactly one candidate but goes
 through `firstMatch` too, for the absorption contract. Nothing in xdg
 ascends a directory chain — its candidates come from the environment, not
-the tree — so [walker](walker.md)'s `ascend` and `findRoot` go unused
-here.
+the tree — so [walker](walker.md)'s `ascend` goes unused here.
 
 ## Errors
 

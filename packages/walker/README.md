@@ -5,7 +5,7 @@
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 [![TypeScript 7.0](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org/)
 
-Path traversal as Effect primitives. `Walker.ascend` gives you the directory chain from a starting path to the filesystem root; `Walker.findUpward` returns the nearest existing file among per-directory candidates; `Walker.findRoot` returns the nearest directory a marker predicate accepts. Every probe absorbs its own failure, so a single unreadable ancestor cannot hide a valid `.git` or `pnpm-workspace.yaml` above it. Going the other way, `descend` expands a compiled [`@effected/glob`](https://www.npmjs.com/package/@effected/glob) pattern under a directory into the matching file paths — sorted, symlink-safe, and typed about unreadable subtrees instead of silently swallowing them. `FileSystem` and `Path` arrive from `effect` core, so no platform package is pulled in — not even in tests.
+Path traversal as Effect primitives. `Walker.ascend` gives you the directory chain from a starting path to the filesystem root; `Walker.findUpward` returns the nearest existing file among per-directory candidates; `Walker.firstMatch` returns the nearest directory a marker predicate accepts. Every probe absorbs its own failure, so a single unreadable ancestor cannot hide a valid `.git` or `pnpm-workspace.yaml` above it. Going the other way, `descend` expands a compiled [`@effected/glob`](https://www.npmjs.com/package/@effected/glob) pattern under a directory into the matching file paths — sorted, symlink-safe, and typed about unreadable subtrees instead of silently swallowing them. `FileSystem` and `Path` arrive from `effect` core, so no platform package is pulled in — not even in tests.
 
 > **Pre-`1.0.0`.** This package is part of the `@effected/*` kit, built on stable
 > Effect v4 (`effect` `~4.1.0`) and still in `0.x` development. Stable Effect
@@ -64,7 +64,7 @@ Effect.runPromise(findConfig.pipe(Effect.provide(PlatformLive))).then((found) =>
 // null when no ancestor had one — or when the one that did could not be read
 ```
 
-`findRoot` is the same loop over the directories themselves, with a marker predicate instead of a filename:
+`firstMatch` is the same loop over the directories themselves, with a marker predicate instead of a filename:
 
 ```ts
 import { Walker } from "@effected/walker";
@@ -74,7 +74,7 @@ const findGitRoot = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const dirs = yield* Walker.ascend(process.cwd());
-  return yield* Walker.findRoot(dirs, (dir) => fs.exists(path.join(dir, ".git")));
+  return yield* Walker.firstMatch(dirs, (dir) => fs.exists(path.join(dir, ".git")));
 });
 // Effect<Option<string>, never, FileSystem | Path> — the predicate's failures are absorbed per directory
 ```
@@ -98,7 +98,7 @@ const ownedBy = (uid: number) => (dir: string, marker: string) =>
 const findOwnRoot = (start: string, uid: number) =>
   Effect.gen(function* () {
     const dirs = yield* Walker.ascend(start);
-    return yield* Walker.findRoot(dirs, (dir) => ownedBy(uid)(dir, ".git"));
+    return yield* Walker.firstMatch(dirs, (dir) => ownedBy(uid)(dir, ".git"));
   });
 ```
 
@@ -116,10 +116,9 @@ import { Walker, compileAndExpand, descend } from "@effected/walker";
 
 - `Walker.ascend(start, options?)` — the directory chain from `start` toward the filesystem root, nearest first. `stopAt` halts the ascent inclusively — it must be absolute, and is matched in normalized form, so a trailing separator or a `.`/`..` segment still stops where it names; a relative ceiling is a defect rather than being resolved against the working directory, exactly as an invalid `maxDepth` is. `maxDepth` (default 256) caps the chain. Lexical, not physical: `Path.dirname` does not resolve symlinks, so ascending out of a symlinked directory follows the path you were given.
 - `Walker.ascendWithin(start, ceiling, options?)` — `ascend` bounded by a physical ceiling, passed as an `Option<string>` so an unbounded walk is only ever asked for explicitly (`Option.none()` behaves exactly like `ascend(start)`, the answer outside any repository): it stops at the nearest directory whose real path is the ceiling's real path. Reach for it when the ceiling resolves symlinks — `Git.repoRoot` does — because `ascend`'s lexical `stopAt` never matches such a ceiling from a start reached through a symlink (every macOS tmpdir, any symlinked checkout), and the ascent runs to the filesystem root. The chain stays lexical; a ceiling the chain already spells costs no I/O, and an ancestor whose `realPath` fails is absorbed as "not the ceiling".
-- `Walker.ascendToMarker(start, markers, options?)` — `ascend` stopped at the nearest directory holding any of `markers` (entry names such as `.git`, of any kind), inclusive. With no marker anywhere the chain runs to the filesystem root. `options.accept` judges each marker found, `(dir, marker) => Effect<boolean, E, R>`: one it refuses does not stop the walk, the refused directory stays in the chain, and a directory counts as refused only when every marker it holds is. The predicate's own failure is not absorbed; it fails the walk. When every marker is refused the chain runs to the root too, so use `findRoot` with the same predicate to learn *which* directory was accepted. `Walker.ascendToMarkerSync` takes the same option with a plain `boolean` answer.
-- `Walker.firstMatch(candidates, predicate)` — the first candidate the predicate accepts. Absorbs each predicate failure individually and short-circuits at the first match.
+- `Walker.ascendToMarker(start, markers, options?)` — `ascend` stopped at the nearest directory holding any of `markers` (entry names such as `.git`, of any kind), inclusive. With no marker anywhere the chain runs to the filesystem root. `options.accept` judges each marker found, `(dir, marker) => Effect<boolean, E, R>`: one it refuses does not stop the walk, the refused directory stays in the chain, and a directory counts as refused only when every marker it holds is. The predicate's own failure is not absorbed; it fails the walk. When every marker is refused the chain runs to the root too, so use `firstMatch` with the same predicate to learn *which* directory was accepted. `Walker.ascendToMarkerSync` takes the same option with a plain `boolean` answer.
+- `Walker.firstMatch(candidates, predicate)` — the first candidate the predicate accepts. Absorbs each predicate failure individually and short-circuits at the first match. Over the directories `ascend` gives, it answers the nearest one that is a root.
 - `Walker.findUpward(dirs, candidatesFor)` — the first existing path, directory-major: every candidate in the nearest directory is tried before ascending.
-- `Walker.findRoot(dirs, isRoot)` — the nearest directory a marker predicate accepts. `firstMatch` where the candidate expansion is the identity.
 - `descend(pattern, options)` — the file paths a compiled `@effected/glob` pattern selects under `cwd`, POSIX separators, sorted. `onUnreadable` decides what an unreadable directory mid-walk means: `"fail"` (the default) raises a typed `DescendError`, `"skip"` continues past it and forgets it, and `"record"` continues past it and returns a `DescendResult` — `{ matches, unreadable }`, where each `UnreadableDirectory` carries the directory's `cwd`-relative `path` and the `PlatformError` it failed with, so a report never has to re-read the directory to learn why. The walk base records as `path: ""`, and a directory that vanished mid-walk (`NotFound`) is a benign race, never recorded. `followSymlinks` (default `false`) decides symlinked directories: by default they are never entered (cycle safety); under `true` they are descended under `@actions/glob`'s `traversalChain` cycle guard — a directory is a cycle only when its real path is already an ancestor of the current branch, so link loops terminate while two sibling links resolving to the same target both enumerate; a link whose real path cannot be resolved is never entered, and that failure follows `onUnreadable` exactly as an unreadable directory does — matching `@actions/glob`'s default `followSymbolicLinks: true` (Node's recursive `readdir` also follows links, but keeps no traversal chain and recurses without bound on a loop).
 - `descend` reads only the directories a match can lie in. Without a globstar it never reads deeper than the pattern's segments can reach, so `packages/*/README.md` reads `packages` and each `packages/<name>` and nothing below them; and under `dot: false` it never enters a hidden directory unless a segment of the pattern names one. Neither bound changes what matches, and `maxDepth` applies only to directories the walk actually reads.
 - `Walker.findUpwardSyncWith(dirs, accept, options?)` — the nearest directory in `dirs` that `accept` takes (`accept` answers an `Option`), with the value it answered, or `Option.none()`. It searches upward and validates what it finds, synchronously: an `accept` that reads and parses `package.json` and answers `Option.none()` for one that is missing or malformed finds the nearest *valid* manifest. Take `dirs` from `ascendSync`, `ascendWithinSync` or `ascendToMarkerSync`, so it stops where they stop. `options.cache` (a `Map<string, Option<A>>`, or anything with its `get` and `set`) memoizes each directory's answer, rejections included, so a hot path asks about each ancestor once; invalidating it is the caller's job.

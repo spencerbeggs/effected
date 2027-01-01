@@ -14,7 +14,7 @@ export const findRoot = (cwd: string) =>
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const chain = yield* Walker.ascend(cwd);
-		const holding = (marker: string) => Walker.findRoot(chain, (dir) => fs.exists(path.join(dir, marker)));
+		const holding = (marker: string) => Walker.firstMatch(chain, (dir) => fs.exists(path.join(dir, marker)));
 		const workspace = yield* holding("pnpm-workspace.yaml");
 		return Option.isSome(workspace) ? workspace.value : Option.getOrElse(yield* holding(".git"), () => cwd);
 	});

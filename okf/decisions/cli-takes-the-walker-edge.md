@@ -1,13 +1,13 @@
 ---
 type: Decision
 title: CliLinks finds the project root with @effected/walker
-description: "CliLinks locates the nearest ancestor holding .git or pnpm-workspace.yaml with Walker.ascend and Walker.findRoot, taking @effected/walker as a required peer of @effected/cli-kit, rather than a hand-written ascent."
+description: "CliLinks locates the nearest ancestor holding .git or pnpm-workspace.yaml with Walker.ascend and Walker.firstMatch, taking @effected/walker as a required peer of @effected/cli-kit, rather than a hand-written ascent."
 status: stable
 x-okfit-supersedes: cli-links-inline-ascent.md
 tags: [architecture, deps]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-05T06:55:47Z
+  at: 2027-01-01T21:13:32Z
 verified:
   - by: human:spencer
     at: 2026-10-09T17:01:48Z
@@ -21,7 +21,7 @@ verified:
     at: 2026-11-25T21:38:57Z
 x-okfit-integrity:
   generated:
-    body: 5efdf00eae2716a8
+    body: ba60a121be377c8f
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -42,7 +42,7 @@ or `pnpm-workspace.yaml`) and checks for a `.vscode/` directory there. The
 ## Decision
 
 `CliLinks` takes the `@effected/walker` edge and uses `Walker.ascend`, bounded
-to the working directory and at most 64 ancestors, with `Walker.findRoot` for
+to the working directory and at most 64 ancestors, with `Walker.firstMatch` for
 the marker test. `@effected/walker` is a required `workspace:^` peer of
 `@effected/cli-kit` and a `workspace:*` devDependency. Every workspace consumer of
 `@effected/cli-kit` declares walker, and `@effected/glob`, which walker peers on,

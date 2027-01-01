@@ -30,6 +30,8 @@
 * Updated Convert a package to one namespace per module
 * Added Converting five more leaf packages took the kit from 23 converted packages to 28 and kept two light consumers light without their own entries
 * Updated One name per concept across the kit
+* Updated CliLinks finds the project root with @effected/walker
+* Updated walker
 
 ## 2026-12-31
 

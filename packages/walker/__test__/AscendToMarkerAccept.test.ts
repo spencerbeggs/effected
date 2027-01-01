@@ -216,7 +216,7 @@ describe("an ownership-aware repository root without git", () => {
 	const repositoryRoot = (start: string) =>
 		Effect.gen(function* () {
 			const dirs = yield* Walker.ascend(start);
-			return yield* Walker.findRoot(dirs, (dir) => mine(dir, ".git"));
+			return yield* Walker.firstMatch(dirs, (dir) => mine(dir, ".git"));
 		});
 
 	for (const planted of ["shared", "both", "linked", "theirs"]) {

@@ -306,6 +306,10 @@ export class Walker {
 	 * the tree would hide a valid root above it. Not-found and cannot-look are
 	 * therefore indistinguishable to the caller; discovery is best-effort.
 	 *
+	 * Given the directories {@link Walker.ascend} answers and a marker test (a
+	 * `.git` entry, a `pnpm-workspace.yaml`), it finds the nearest root. No
+	 * candidate after the match is probed.
+	 *
 	 * `Effect.catch` catches failures, **not defects**. A predicate that throws is
 	 * programmer error and surfaces as a defect. Do not change this to
 	 * `Effect.catchCause` — the distinction is load-bearing.
@@ -336,21 +340,6 @@ export class Walker {
 		candidatesFor: (dir: string) => ReadonlyArray<string>,
 	): Effect.Effect<Option.Option<string>, never, FileSystem.FileSystem> {
 		return Effect.map(runUpward(findUpwardMachine(dirs, candidatesFor)), Option.fromUndefinedOr);
-	}
-
-	/**
-	 * The first directory in `dirs` that `isRoot` accepts.
-	 *
-	 * @remarks
-	 * `firstMatch` over the directories themselves — the candidate expansion is the
-	 * identity. `isRoot` is a caller-supplied marker test (a `.git` entry, a
-	 * `pnpm-workspace.yaml`), and its failures are absorbed per directory.
-	 */
-	static findRoot<E, R>(
-		dirs: ReadonlyArray<string>,
-		isRoot: (dir: string) => Effect.Effect<boolean, E, R>,
-	): Effect.Effect<Option.Option<string>, never, R> {
-		return Walker.firstMatch(dirs, isRoot);
 	}
 
 	/**
@@ -389,7 +378,7 @@ export class Walker {
 	 *
 	 * To find the accepted directory itself, such as a repository root that
 	 * another user cannot plant and that needs no `git` process, give the same
-	 * predicate to {@link Walker.findRoot}, which answers `Option.none()` when
+	 * predicate to {@link Walker.firstMatch}, which answers `Option.none()` when
 	 * there is none. The second example does this. It reads owners with
 	 * `FileSystem.lstat`, which describes a link itself, where `stat` would
 	 * answer the owner of the link's target. It is a check of ownership, not
@@ -431,7 +420,7 @@ export class Walker {
 	 * const repositoryRoot = (start: string, uid: number) =>
 	 * 	Effect.gen(function* () {
 	 * 		const dirs = yield* Walker.ascend(start);
-	 * 		return yield* Walker.findRoot(dirs, (dir) => ownedBy(uid)(dir, ".git"));
+	 * 		return yield* Walker.firstMatch(dirs, (dir) => ownedBy(uid)(dir, ".git"));
 	 * 	});
 	 *
 	 * // The same predicate, bounding a chain.

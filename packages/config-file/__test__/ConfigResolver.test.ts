@@ -118,6 +118,26 @@ describe("ConfigResolver — an unreadable ancestor must not abort root discover
 		}).pipe(Effect.provide(Layer.mergeAll(flakyFs, Path.layer))),
 	);
 
+	it.effect("gitRoot answers the nearest root once it can be read", () =>
+		Effect.gen(function* () {
+			const found = yield* ConfigResolver.gitRoot({ filename: ".apprc", cwd: "/a/b/c" }).resolve;
+			assert.strictEqual(Option.getOrNull(found), "/a/b/.apprc");
+		}).pipe(
+			Effect.provide(
+				Layer.mergeAll(
+					MemoryFileSystem.layerWith({
+						"/a/.git": MemoryFileSystem.directory(),
+						"/a/.apprc": "{}",
+						"/a/b/.git": MemoryFileSystem.directory(),
+						"/a/b/.apprc": "{}",
+						"/a/b/c": MemoryFileSystem.directory(),
+					}),
+					Path.layer,
+				),
+			),
+		),
+	);
+
 	it.effect("upwardWalk skips an unreadable directory and keeps ascending", () =>
 		Effect.gen(function* () {
 			const found = yield* ConfigResolver.upwardWalk({ filename: ".apprc", cwd: "/a/b/c" }).resolve;

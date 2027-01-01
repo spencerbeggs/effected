@@ -172,10 +172,10 @@ const locateIn = (
 			...(ceiling === undefined ? {} : { stopAt: ceiling }),
 			...(options?.maxDepth === undefined ? {} : { maxDepth: options.maxDepth }),
 		});
-		// `findRoot` probes sequentially and stops at the first root, so the
+		// `firstMatch` probes sequentially and stops at the first root, so the
 		// marker recorded here is the matched directory's own.
 		let matched: WorkspaceMarker | undefined;
-		const found = yield* Walker.findRoot(chain, (dir) =>
+		const found = yield* Walker.firstMatch(chain, (dir) =>
 			Effect.map(markerOf(dir, markers), (marker) => {
 				if (Option.isNone(marker)) return false;
 				matched = marker.value;
