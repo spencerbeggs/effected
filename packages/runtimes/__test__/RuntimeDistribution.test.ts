@@ -23,7 +23,7 @@ const plain = (d: RuntimeDistribution.RuntimeDistribution): Expected => ({
 });
 
 const succeed = (
-	result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.DistributionError>,
+	result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.RuntimeDistributionError>,
 ): Expected => {
 	if (Result.isFailure(result))
 		assert.fail(`expected a distribution, got ${result.failure._tag}: ${result.failure.message}`);
@@ -32,7 +32,7 @@ const succeed = (
 
 /** The whole answer, `emulated` and `checksum` included, which `succeed` leaves out. */
 const answer = (
-	result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.DistributionError>,
+	result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.RuntimeDistributionError>,
 ): RuntimeDistribution.RuntimeDistribution => {
 	if (Result.isFailure(result))
 		assert.fail(`expected a distribution, got ${result.failure._tag}: ${result.failure.message}`);
@@ -40,8 +40,8 @@ const answer = (
 };
 
 const failure = (
-	result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.DistributionError>,
-): RuntimeDistribution.DistributionError => {
+	result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.RuntimeDistributionError>,
+): RuntimeDistribution.RuntimeDistributionError => {
 	if (Result.isSuccess(result)) assert.fail(`expected a failure, got ${result.success.url}`);
 	return result.failure;
 };
@@ -190,7 +190,7 @@ const unpublished = (hosts: ReadonlyArray<readonly [RuntimeDistribution.Os, Runt
 	);
 
 const assertUnsupportedHost = (
-	error: RuntimeDistribution.DistributionError,
+	error: RuntimeDistribution.RuntimeDistributionError,
 	expected: { runtime: string; version: string; os: RuntimeDistribution.Os; arch: RuntimeDistribution.Arch },
 ) => {
 	assert.instanceOf(error, RuntimeDistribution.UnsupportedHostError);
@@ -513,7 +513,7 @@ describe("Host", () => {
 
 describe("checksum source", () => {
 	const checksum = (
-		result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.DistributionError>,
+		result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.RuntimeDistributionError>,
 	) => {
 		if (Result.isFailure(result)) return assert.fail(`expected a distribution, got ${result.failure._tag}`);
 		const source = result.success.checksum;

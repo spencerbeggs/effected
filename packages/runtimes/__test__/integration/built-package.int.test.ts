@@ -174,11 +174,11 @@ describe("the built package", () => {
 			/Effect<readonly GitHubReleaseFeed\.Tag\[\], GitHubReleaseFeed\.GitHubReleaseFeedError, GitHubReleaseFeed\.GitHubReleaseFeed>/,
 		);
 		assert.match(fromRoot, /Effect<NodeSchedule\.NodeSchedule, NodeSchedule\.InvalidScheduleDateError, never>/);
-		assert.match(fromRoot, /RuntimeDistribution\.DistributionError \| RuntimeChecksum\.RuntimeChecksumError/);
+		assert.match(fromRoot, /RuntimeChecksum\.RuntimeChecksumError \| RuntimeDistribution\.RuntimeDistributionError/);
 		assert.match(fromRoot, /Option<RuntimeDistribution\.Host>/);
 		assert.match(fromModule, /Effect<import\("@effected\/runtimes\/ResolvedVersions"\)\.ResolvedVersions, /);
 		assert.match(fromModule, /import\("@effected\/runtimes\/ResolvedVersions"\)\.NoMatchingVersionError/);
-		assert.match(fromModule, /import\("@effected\/runtimes\/RuntimeDistribution"\)\.DistributionError, never>/);
+		assert.match(fromModule, /import\("@effected\/runtimes\/RuntimeDistribution"\)\.RuntimeDistributionError, never>/);
 		assert.notInclude(fromRoot, "internal");
 		assert.notInclude(fromModule, "internal");
 	});

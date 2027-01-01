@@ -53,7 +53,7 @@ export interface Subject {
  *
  * @public
  */
-export const MAX_BYTES = 65_536;
+export const MAX_BYTES: number = 65_536;
 
 /**
  * How long one attempt may take, response and body together: 10 seconds.
@@ -68,7 +68,7 @@ export const timeout: Duration.Duration = Duration.seconds(10);
  *
  * @public
  */
-export const RETRIES = 2;
+export const RETRIES: number = 2;
 
 /**
  * Per-call bounds for {@link sha256}, each defaulting to the

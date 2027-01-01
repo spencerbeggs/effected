@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T03:35:07Z
+  at: 2027-01-01T05:01:26Z
 x-okfit-integrity:
   generated:
-    body: 03c4a2bf1e890f87
+    body: 82709e5cf7798eea
 ---
 
 # runtimes
@@ -156,7 +156,7 @@ precedes; every other Node.js prerelease (release candidates, nightlies,
 V8-canary builds) is refused. Bun and Deno publish no prerelease release
 from 1.0.0 on, so every Bun or Deno prerelease is refused. How a major
 with only prereleases published is described (by what its alpha builds
-carry) is a comment on the Node.js table. `DistributionError` is the union with
+carry) is a comment on the Node.js table. `RuntimeDistributionError` is the union with
 `@effected/semver`'s `InvalidVersionError`. Bun's standard build is the one
 chosen: no `-baseline`, `-musl` or `-android` variant.
 

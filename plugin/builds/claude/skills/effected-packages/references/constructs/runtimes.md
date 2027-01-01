@@ -80,11 +80,11 @@
 | `RuntimeDistribution` | Namespace | Where a runtime release is downloaded from, and how its archive is laid out. | node, bun or deno download url, archive format, binary path and checksum file location for a version and host, input to provisionArchive |
 | `RuntimeDistribution.Arch` | Variable + TypeAlias | A host CPU architecture, in Node's `process.arch` spelling. | host cpu architecture literal, x64 arm64 arm ia32 ppc64 s390x |
 | `RuntimeDistribution.ChecksumSource` | Class | Where the publisher's SHA-256 checksum for one archive is published. | where a runtime archive's sha256 checksum file is published and its entry name |
-| `RuntimeDistribution.DistributionError` | TypeAlias | Every way a distribution lookup fails. | |
 | `RuntimeDistribution.Host` | Class | The machine a runtime is installed onto: an operating system and an architecture in Node's `process.platform` and `process.arch` spelling. | operating system and architecture to install a runtime onto, from process.platform or `RUNNER_OS`/`RUNNER_ARCH` |
 | `RuntimeDistribution.Os` | Variable + TypeAlias | A host operating system, in Node's `process.platform` spelling. | host operating system literal, linux darwin win32 aix |
 | `RuntimeDistribution.Request` | Interface | What to look up: the release, and the host it runs on. | |
 | `RuntimeDistribution.RuntimeDistribution` | Class | Where a runtime release is downloaded from, and how its archive is laid out. | one runtime archive: its url, format, binary path and checksum file location |
+| `RuntimeDistribution.RuntimeDistributionError` | TypeAlias | Every way a distribution lookup fails. | |
 | `RuntimeDistribution.UnsupportedHostError` | Class | The runtime publishes no archive for this host at this version. | runtime publishes no archive for this os and architecture at this version |
 | `RuntimeDistribution.UnsupportedVersionError` | Class | The version is outside what the distribution tables describe. | runtime version below the distribution table's minimum or a node prerelease |
 | `RuntimeDistribution.bunResult` | Function | Bun, from the `oven-sh/bun` GitHub releases. | bun download url for a version and host |

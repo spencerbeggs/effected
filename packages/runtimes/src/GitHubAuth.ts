@@ -20,7 +20,10 @@ import type { AuthenticationError } from "./internal/httpErrors.js";
  * @public
  */
 export interface Shape {
-	/** Headers to attach to each GitHub request. */
+	/**
+	 * Headers to attach to each GitHub request. A layer of your own that cannot
+	 * produce them fails with `GitHubReleaseFeed.AuthenticationError`.
+	 */
 	readonly headers: Effect.Effect<Readonly<Record<string, string>>, AuthenticationError>;
 }
 

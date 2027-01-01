@@ -152,6 +152,9 @@ describe("the module surfaces", () => {
 		assert.strictEqual(RuntimeChecksum.MAX_BYTES, 65_536);
 		assert.strictEqual(RuntimeChecksum.RETRIES, 2);
 		assert.strictEqual(Duration.toMillis(RuntimeChecksum.timeout), 10_000);
+		// The types are `number`: a literal type would publish the value itself as the contract.
+		const bounds: Array<typeof RuntimeChecksum.MAX_BYTES & typeof RuntimeChecksum.RETRIES> = [0];
+		assert.lengthOf(bounds, 1);
 	});
 
 	it.effect("the Effect and the Result form fail alike", () =>

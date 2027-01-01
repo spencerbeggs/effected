@@ -213,7 +213,7 @@ export class UnsupportedVersionError extends Schema.TaggedError<UnsupportedVersi
  *
  * @public
  */
-export type DistributionError = SemVer.InvalidVersionError | UnsupportedVersionError | UnsupportedHostError;
+export type RuntimeDistributionError = SemVer.InvalidVersionError | UnsupportedVersionError | UnsupportedHostError;
 
 type Version = readonly [major: number, minor: number, patch: number];
 
@@ -333,7 +333,7 @@ const lookup = (
 	minimum: Version,
 	targets: ReadonlyMap<string, Target>,
 	acceptsPrerelease: (prerelease: ReadonlyArray<string | number>) => boolean,
-): Result.Result<Found, DistributionError> => {
+): Result.Result<Found, RuntimeDistributionError> => {
 	const parsed =
 		typeof request.version === "string" ? SemVer.parseResult(request.version) : Result.succeed(request.version);
 	if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
@@ -482,7 +482,7 @@ export class RuntimeDistribution extends Schema.Class<RuntimeDistribution>("Runt
  *
  * @public
  */
-export function nodeResult(request: Request): Result.Result<RuntimeDistribution, DistributionError> {
+export function nodeResult(request: Request): Result.Result<RuntimeDistribution, RuntimeDistributionError> {
 	return Result.map(
 		lookup("node", request, NODE_MINIMUM, NODE_TARGETS, nodeAlpha),
 		({ version, release, target, emulated }) => {
@@ -530,7 +530,7 @@ export function nodeResult(request: Request): Result.Result<RuntimeDistribution,
  *
  * @public
  */
-export function bunResult(request: Request): Result.Result<RuntimeDistribution, DistributionError> {
+export function bunResult(request: Request): Result.Result<RuntimeDistribution, RuntimeDistributionError> {
 	return Result.map(
 		lookup("bun", request, BUN_MINIMUM, BUN_TARGETS, noPrerelease),
 		({ version, release, target, emulated }) => {
@@ -566,7 +566,7 @@ export function bunResult(request: Request): Result.Result<RuntimeDistribution, 
  *
  * @public
  */
-export function denoResult(request: Request): Result.Result<RuntimeDistribution, DistributionError> {
+export function denoResult(request: Request): Result.Result<RuntimeDistribution, RuntimeDistributionError> {
 	return Result.map(
 		lookup("deno", request, DENO_MINIMUM, DENO_TARGETS, noPrerelease),
 		({ version, release, target, emulated }) => {
@@ -595,7 +595,7 @@ export function denoResult(request: Request): Result.Result<RuntimeDistribution,
 export function resolveResult(
 	runtime: JsRuntime,
 	request: Request,
-): Result.Result<RuntimeDistribution, DistributionError> {
+): Result.Result<RuntimeDistribution, RuntimeDistributionError> {
 	switch (runtime) {
 		case "node":
 			return nodeResult(request);
@@ -612,8 +612,12 @@ export function resolveResult(
  *
  * @public
  */
-export const resolve: (runtime: JsRuntime, request: Request) => Effect.Effect<RuntimeDistribution, DistributionError> =
-	Effect.fn("effected.runtimes.RuntimeDistribution.resolve")(function* (runtime: JsRuntime, request: Request) {
-		yield* Effect.annotateCurrentSpan(Attr.runtime, runtime);
-		return yield* Effect.fromResult(resolveResult(runtime, request));
-	}, SpanSeal.seal);
+export const resolve: (
+	runtime: JsRuntime,
+	request: Request,
+) => Effect.Effect<RuntimeDistribution, RuntimeDistributionError> = Effect.fn(
+	"effected.runtimes.RuntimeDistribution.resolve",
+)(function* (runtime: JsRuntime, request: Request) {
+	yield* Effect.annotateCurrentSpan(Attr.runtime, runtime);
+	return yield* Effect.fromResult(resolveResult(runtime, request));
+}, SpanSeal.seal);
