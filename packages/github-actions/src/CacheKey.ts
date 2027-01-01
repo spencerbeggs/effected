@@ -653,7 +653,7 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * @remarks
 	 * Discovery and matching are **two different jobs**, and separating them is
 	 * what makes this testable and correct. The walk is `@effected/walker`'s
-	 * `descend`, run once per include from that include's own literal prefix
+	 * `Descend.descend`, run once per include from that include's own literal prefix
 	 * (a literal include is one `stat`, never a walk) with nothing pruned
 	 * implicitly; the matching is `@effected/glob`'s full minimatch dialect —
 	 * the same dialect `@actions/glob` uses, so a workflow author's
@@ -675,10 +675,10 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	 * other failure to read one is a typed `CacheKeyReadError`, because a key
 	 * derived from an incomplete file set is wrong in a way nothing reports.
 	 *
-	 * Symlinked directories are followed (`descend` under
+	 * Symlinked directories are followed (`Descend.descend` under
 	 * `followSymlinks: true`), matching `@actions/glob`'s default
 	 * `followSymbolicLinks: true` — a file reachable only through a symlinked
-	 * directory contributes to the key, and `descend`'s real-path cycle guard
+	 * directory contributes to the key, and `Descend.descend`'s real-path cycle guard
 	 * keeps link loops finite.
 	 *
 	 * The answer is sorted, so a caller cannot make its key depend on the order
@@ -701,7 +701,7 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 	}) {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		// Resolved here, once, through core's `Path`: `descend` makes a relative
+		// Resolved here, once, through core's `Path`: `Descend.descend` makes a relative
 		// `cwd` a defect (it would walk a different tree from every caller), so an
 		// unresolved `"."` would die rather than fail typed or walk.
 		const workspace = path.resolve(options.workspace);
@@ -709,7 +709,7 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 			Effect.mapError((cause) => new CacheKeyBadPatternError({ pattern: cause.pattern, cause })),
 		);
 		// An absent workspace is a failure naming it, never an empty answer:
-		// `descend` reads a missing base as zero matches, which here would fold
+		// `Descend.descend` reads a missing base as zero matches, which here would fold
 		// into a key that silently caches against a constant.
 		yield* fs.stat(workspace).pipe(Effect.mapError((cause) => new CacheKeyReadError({ path: workspace, cause })));
 

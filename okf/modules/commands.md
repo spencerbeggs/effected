@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T21:38:08Z
+  at: 2027-01-01T21:47:39Z
 x-okfit-integrity:
   generated:
-    body: 67b5e7aace7fc1e0
+    body: 15dae3719e77769e
 ---
 
 # @effected/commands
@@ -73,7 +73,7 @@ fan-out installed), `LocalExec.parse` (read a launcher argv back),
 `ExecutableLookup` (which file does `PATH` name, leaving out files inside
 given directories), `ModuleImport` (import successive versions of a changing
 module, up to a cap), and,
-Node-only behind `./node`, `ModuleResolver` (resolve and load
+Node-only behind `./node-sync`, `ModuleResolver` (resolve and load
 someone else's copy of a package, and notice when it is reinstalled).
 
 One export stands outside all of that: `runBounded`, behind
@@ -107,7 +107,7 @@ still looks correct, because a package can speak core's types faithfully
 and be wrong by supplying them. Concretely, never add: a `Command` type, a
 service wrapping `ChildProcessSpawner`, a spawner backend, a platform
 layer, a `node:child_process` import on the main entry, or a shell helper.
-`nodeSpawnSync` under `./node` is not a backend for core's contract:
+`nodeSpawnSync` under `./node-sync` is not a backend for core's contract:
 it binds the sync facade's own `SyncSpawn` port, the way
 `@effected/workspaces/node-sync` binds its sync file operations. `Run` is free
 functions, not a service, for exactly this reason — core's spawner *is*
@@ -130,11 +130,11 @@ and [the commands-specific rationale](../decisions/commands-workspaces-edge-inve
   pure: [`@effected/source`](source.md), the line splitter behind
   `Run.stream`, and [`@effected/telemetry`](telemetry.md), the span veil and
   the subprocess recording rule. Zero `node:` imports on the main entry. Four files
-  in `src/` import `node:`: `node-sync.ts` (the `./node` entry),
+  in `src/` import `node:`: `node-sync.ts` (the `./node-sync` entry),
   `ModuleResolver.ts` and `internal/anchor.ts` (the one `createRequire`
   call, shared by `ModuleResolver` and `nodePrebuiltHost`), and
   `node-bounded.ts` (the `./node-bounded` entry). The first three are
-  reachable from `./node` only, which `.` never reaches (see
+  reachable from `./node-sync` only, which `.` never reaches (see
   [the sync facade](#the-sync-facade)); the fourth is an entry of its own
   that imports no other module of the package.
 - `./node-bounded` loads without `effect`: its built module imports
@@ -211,13 +211,13 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `RunOnce.ts` | `RunOnce` (`runSync`, `commandSync`, the `Effect` `run`), its options, outcome and host ports, and the `ProcessLiveness` contract |
 | `internal/runOnceMachine.ts` | the run-once protocol as one generator yielding IO requests; every rule lives here and the drivers only answer it; not exported |
 | `PrebuiltBinary.ts` | `PrebuiltBinary` (`candidates`, `resolveSync`), `ResolvedPrebuilt`, `PrebuiltBinaryError`, `PrebuiltBinaryReason`, and the `PrebuiltHost` / `PrebuiltTarget` / `PrebuiltBinarySpec` shapes |
-| `ModuleResolver.ts` | `./node` only: anchored `resolve`, `isStale`, `load` and `loadOptional`, with `ModuleLoadError` and `ModuleLoadReason` |
+| `ModuleResolver.ts` | `./node-sync` only: anchored `resolve`, `isStale`, `load` and `loadOptional`, with `ModuleLoadError` and `ModuleLoadReason` |
 | `ExecutableLookup.ts` | `ExecutableLookup.find`, its answer (`ExecutableSearch`, `FoundExecutable`, `RefusedExecutable`) and `ExecutableLookupError` |
 | `ModuleImport.ts` | `ModuleImport.versioned`, the process-wide import table, `ModuleImportError` and `ModuleImportBudgetError` |
 | `internal/importer.ts` | the one computed `import()`, shared by `ModuleResolver` and `ModuleImport`; platform-free; not exported |
-| `node-sync.ts` | the `./node` entry: `nodeSpawnSync`, `nodePrebuiltHost`, `nodeProcessLiveness`, `nodeRunOnceFileSystem`, `nodeRunSync`, `nodeRunOnceHost`, and the `ModuleResolver` re-export |
+| `node-sync.ts` | the `./node-sync` entry: `nodeSpawnSync`, `nodePrebuiltHost`, `nodeProcessLiveness`, `nodeRunOnceFileSystem`, `nodeRunSync`, `nodeRunOnceHost`, and the `ModuleResolver` re-export |
 | `node-bounded.ts` | the `./node-bounded` entry, one self-contained module: `runBounded`, `BoundedOptions`, `BoundedHost` and the `BoundedResult` variants |
-| `internal/anchor.ts` | `./node` only: anchored CommonJS resolution, the one `createRequire` call; not exported |
+| `internal/anchor.ts` | `./node-sync` only: anchored CommonJS resolution, the one `createRequire` call; not exported |
 | `internal/installed.ts` | whether a package is installed, over a `require.resolve`-shaped function, shared by `PrebuiltBinary` and `ModuleResolver`; platform-free; not exported |
 | `internal/nodeRunSync.ts` | `nodeRunSync` over injected Node operations, so its cleanup paths are testable; not exported |
 | `internal/toolResolution.ts` | the pure resolution core both discovery surfaces share: name refusal, probe args, the presence rule, version reading, the copy decision; not exported |
@@ -829,7 +829,7 @@ that cannot start reported through `error`; a throw also reads as absence).
 - **Context is optional.** Omitted, every tool resolves globally, like
   `LocalExec.layerNone`. Build one with `LocalExec.contextFor`, or derive
   it from a workspace with `@effected/workspaces`' `localExecContextSync`.
-- **`./node` exports `nodeSpawnSync`** — `spawnSync` with utf8, stdin
+- **`./node-sync` exports `nodeSpawnSync`** — `spawnSync` with utf8, stdin
   ignored, stderr discarded, no shell and no timeout (matching
   `ToolDiscovery`; a caller wanting one wraps `spawnSync` itself).[^node-sync-ts]
   It also carries the Node bindings of the other sync surfaces:
@@ -952,7 +952,7 @@ protocol, and why each of its rules is there, is
   the package declares `ProcessLivenessShape` (`pid`, `host`,
   `isAlive(pid)`) and a `Context.Service` around it. The caller wires it:
   `ProcessLiveness.layerFrom(nodeProcessLiveness)`, the Node object being a
-  plain sync value in `./node`, never a layer, and there is no `./node`
+  plain sync value in `./node-sync`, never a layer, and there is no `./node`
   subpath. Bind the layer to a `const`; a parameterized layer memoizes by
   reference.
 - **Testing.** The `Effect` driver runs over `@effected/memfs` and
@@ -1012,7 +1012,7 @@ alias. A binary that is empty or starts with `-` is no invocation (the
 
 ## Anchored module resolution
 
-`ModuleResolver`, exported from `./node` only, is for a long-lived
+`ModuleResolver`, exported from `./node-sync` only, is for a long-lived
 Node process that loads *someone else's* copy of a package (a project's
 own `vitest`, the `chalk` Ink itself imports) and has to notice when that
 copy is reinstalled underneath it.[^module-resolution-ts]
@@ -1130,12 +1130,12 @@ runtime to provide it.
 - **The entry is one module with no relative import.** The built
   `node-bounded.js` imports `node:child_process` and `node:process` only,
   and its declarations import nothing. `__test__/entrypoints.test.ts`
-  walks the built graph, with the built `./node` and `.` as the
+  walks the built graph, with the built `./node-sync` and `.` as the
   control that the walk finds `effect`, then copies the built package to
   a directory where `effect` cannot be resolved and runs a child through
-  it there, with `./node` failing to load as that
+  it there, with `./node-sync` failing to load as that
   control.[^entrypoints-test] Never import another module of this package
-  from it: `ModuleResolver` already puts `effect` behind `./node`.
+  from it: `ModuleResolver` already puts `effect` behind `./node-sync`.
 - **`effect` stays a required peer of the package.** A consumer that
   imports only `./node-bounded` still installs `effect` (pnpm installs it
   automatically; npm does too) and never loads it. A bundled script
@@ -1339,7 +1339,7 @@ spell the name in backticks.
   action work, plus the owner of the two lifecycle halves this package
   declines.
 - **`@effected/cli-kit`** — a regular dependency; its `./ui` Ink loader
-  imports `./node`'s `ModuleResolver` lazily, and nothing in cli
+  imports `./node-sync`'s `ModuleResolver` lazily, and nothing in cli
   imports the main entry.
 - **[savvy-web/systems](../consumers/systems.md)** — `silk-effects`'
   lint-staged handlers (savvy-web/systems#471) run the sync facade, the
@@ -1364,7 +1364,7 @@ spell the name in backticks.
 [^node-sync-ts]: `packages/commands/src/node-sync.ts` — `nodeSpawnSync`.
 [^entrypoints-test]: `packages/commands/__test__/entrypoints.test.ts` — the
     main entry's module graph excludes `node-sync` and every `node:` import,
-    with a positive control that `./node` does import `node:`.
+    with a positive control that `./node-sync` does import `node:`.
 [^run-once-ts]: `packages/commands/src/RunOnce.ts` — `RunOnce`,
     `RunOnceOptions`, `RunOnceOutcome`, `ProcessLiveness`.
 [^prebuilt-binary-ts]: `packages/commands/src/PrebuiltBinary.ts` —

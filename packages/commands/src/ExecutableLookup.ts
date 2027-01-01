@@ -2,7 +2,7 @@
 // given directories? Answered by reading the filesystem, never by a spawn.
 //
 // Containment is judged here rather than through `@effected/walker`:
-// `relativeWithin` answers one `None` for "outside" and for "could not tell",
+// `Confine.relativeWithin` answers one `None` for "outside" and for "could not tell",
 // which an EXCLUSION must keep apart, both walker checks open a span per call,
 // and an edge to it would give every consumer of this package the `glob` peer.
 
