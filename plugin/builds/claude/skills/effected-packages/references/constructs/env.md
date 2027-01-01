@@ -18,6 +18,8 @@
 | `ColorLevel` | Namespace | The colour support of one output stream. | terminal colour level type module, none basic 256 truecolor |
 | `ColorLevel.ColorLevel` | TypeAlias | The colour support of one output stream: none, 16 colours, 256 colours or truecolor. | |
 | `EnvOverride` | Namespace | Reads an environment variable that picks a mode within an audience. | read a mode variable accepted per audience, report rejected values without logging |
+| `EnvOverride.ReadOptions` | Interface | What `read` takes. | |
+| `EnvOverride.ReadOutcomeOptions` | Interface | What `readOutcome` takes: the options of `read`, and where to read. | |
 | `EnvOverride.read` | Function | Read `options.envVar` and accept it only when the current audience accepts it. | read a mode variable for the current audience and log one warning when it is rejected |
 | `EnvOverride.readOutcome` | Function | Read `options.envVar` and say what happened, without logging. | read a mode variable for the current audience without logging, accepted or rejected value |
 | `InnermostAgent` | Namespace | The agent host nearest the running process. | nearest agent host module, nested claude and copilot |

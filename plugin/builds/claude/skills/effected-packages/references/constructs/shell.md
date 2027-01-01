@@ -50,6 +50,7 @@
 | `ShellSyntax.parseEffect` | Function | `ShellSyntax.parse` inside an `Effect`, behind the `ShellSyntax.parseEffect` span. | parse a command string inside an Effect, with a tracing span |
 | `ShellWord` | Namespace | One word of a command line: its source span, its parts with their quoting provenance, and the literal the shell would pass when there is one. | words of a shell command and their literal values |
 | `ShellWord.Context` | TypeAlias | Where a word is read: `"word"`, a command's argument, which bash splits and globs, or `"assignment"`, an assignment's value, which it does not. | read a word as a command argument or an assignment value bash never splits or globs |
+| `ShellWord.LiteralWithOptions` | Interface | What `literalWith` takes beside the word and its variables. | |
 | `ShellWord.ShellWord` | Class | One word of a command line, as written. | read an argument's literal value only if the shell passes it unchanged |
 | `ShellWord.literalWith` | Function | The word's value after quote removal, with every plain `$NAME` or `${NAME}` in it replaced by that name's value in `vars`. | read a word's value with known variables substituted, $dir in a tracked cd target |
 | `ShellWordPart` | Namespace | The parts a word is made of, each carrying its quoting provenance on a `kind` discriminant. | how each part of a shell word is quoted or expanded |

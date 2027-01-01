@@ -14,6 +14,31 @@ import * as Audience from "./Audience.js";
 import { isProvider } from "./internal/envRecord.js";
 
 /**
+ * What {@link read} takes.
+ *
+ * @public
+ */
+export interface ReadOptions<M extends Record<Audience.Kind, ReadonlyArray<string>>> {
+	/** The variable to read. */
+	readonly envVar: string;
+	/** The literals each audience accepts. */
+	readonly accepts: M;
+}
+
+/**
+ * What {@link readOutcome} takes: the options of {@link read}, and where to read.
+ *
+ * @public
+ */
+export interface ReadOutcomeOptions<M extends Record<Audience.Kind, ReadonlyArray<string>>> extends ReadOptions<M> {
+	/**
+	 * Where the variable is read in place of the ambient environment: a record, re-read on every call, or a
+	 * `ConfigProvider`. Omit it to read the `ConfigProvider` of the fiber that runs the read.
+	 */
+	readonly source?: Readonly<Record<string, string | undefined>> | ConfigProvider.ConfigProvider | undefined;
+}
+
+/**
  * Read `options.envVar` and say what happened, without logging.
  *
  * @remarks
@@ -53,11 +78,9 @@ import { isProvider } from "./internal/envRecord.js";
  *
  * @public
  */
-export function readOutcome<const M extends Record<Audience.Kind, ReadonlyArray<string>>>(options: {
-	readonly envVar: string;
-	readonly accepts: M;
-	readonly source?: Readonly<Record<string, string | undefined>> | ConfigProvider.ConfigProvider | undefined;
-}): Effect.Effect<
+export function readOutcome<const M extends Record<Audience.Kind, ReadonlyArray<string>>>(
+	options: ReadOutcomeOptions<M>,
+): Effect.Effect<
 	{
 		readonly audience: Audience.Kind;
 		readonly accepted: Option.Option<M[Audience.Kind][number]>;
@@ -112,10 +135,9 @@ export function readOutcome<const M extends Record<Audience.Kind, ReadonlyArray<
  *
  * @public
  */
-export function read<const M extends Record<Audience.Kind, ReadonlyArray<string>>>(options: {
-	readonly envVar: string;
-	readonly accepts: M;
-}): Effect.Effect<Option.Option<M[Audience.Kind][number]>, never, Audience.Audience> {
+export function read<const M extends Record<Audience.Kind, ReadonlyArray<string>>>(
+	options: ReadOptions<M>,
+): Effect.Effect<Option.Option<M[Audience.Kind][number]>, never, Audience.Audience> {
 	return Effect.gen(function* () {
 		const { accepted, rejected } = yield* readOutcome(options);
 		if (Option.isSome(rejected)) {

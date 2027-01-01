@@ -49,6 +49,16 @@ const doubleQuotedWith = (part: ShellDoubleQuotedPart, vars: ReadonlyMap<string,
 export type Context = "word" | "assignment";
 
 /**
+ * What {@link literalWith} takes beside the word and its variables.
+ *
+ * @public
+ */
+export interface LiteralWithOptions {
+	/** Where the word is read. Defaults to `"word"`. */
+	readonly context?: Context;
+}
+
+/**
  * The word's value after quote removal, with every plain `$NAME` or
  * `${NAME}` in it replaced by that name's value in `vars`.
  *
@@ -112,7 +122,7 @@ export type Context = "word" | "assignment";
 export function literalWith(
 	word: ShellWord,
 	vars: ReadonlyMap<string, string>,
-	options?: { readonly context?: Context },
+	options?: LiteralWithOptions,
 ): Option.Option<string> {
 	const assignment = options?.context === "assignment";
 	let value = "";

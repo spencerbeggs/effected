@@ -31,7 +31,7 @@ exclude: ["*.md"]
 | `ShellOperator` | `ShellSegment.Operator` |
 | `ShellSegmentRole` | `ShellSegment.Role` |
 | `ShellWord` (the class) | `ShellWord.ShellWord` |
-| `ShellWord.literalWith` | unchanged, as an export of `ShellWord` |
+| `ShellWord.literalWith` | unchanged, as an export of `ShellWord`, with the options type `ShellWord.LiteralWithOptions` |
 | `ShellWordContext` | `ShellWord.Context` |
 | `ShellAssignment` (the class) | `ShellAssignment.ShellAssignment` |
 | `ShellAssignment.valueWith` | unchanged, as an export of `ShellAssignment` |

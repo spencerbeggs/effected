@@ -215,3 +215,20 @@ describe("EnvOverride.readOutcome: testing a module-level reader (A8)", () => {
 		}),
 	);
 });
+
+describe("EnvOverride's options types", () => {
+	it.effect("one bag held under its name serves both readers, and the result keeps the literals", () =>
+		Effect.gen(function* () {
+			const options: EnvOverride.ReadOptions<typeof accepts> = { envVar: "VITEST_AGENT_CONSOLE", accepts };
+			const sourced: EnvOverride.ReadOutcomeOptions<typeof accepts> = {
+				...options,
+				source: { VITEST_AGENT_CONSOLE: "stream" },
+			};
+			type Mode = "passthrough" | "silent" | "stream" | "agent" | "ci-annotations";
+			const mode: Option.Option<Mode> = yield* EnvOverride.read(options);
+			const outcome: { readonly accepted: Option.Option<Mode> } = yield* EnvOverride.readOutcome(sourced);
+			assert.deepStrictEqual(mode, Option.some("silent"));
+			assert.deepStrictEqual(outcome.accepted, Option.some("stream"));
+		}).pipe(Effect.provide(Audience.layerTest("human")), withEnv({ VITEST_AGENT_CONSOLE: "silent" })),
+	);
+});

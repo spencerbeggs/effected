@@ -223,7 +223,8 @@ describe("ShellWord.literalWith in an assignment context", () => {
 
 	it("is literalWith's default reading for a word context", () => {
 		const word = wordOf("X=$spaced");
-		assert.deepStrictEqual(ShellWord.literalWith(word, VARS, { context: "word" }), ShellWord.literalWith(word, VARS));
+		const options: ShellWord.LiteralWithOptions = { context: "word" };
+		assert.deepStrictEqual(ShellWord.literalWith(word, VARS, options), ShellWord.literalWith(word, VARS));
 	});
 });
 
