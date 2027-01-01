@@ -47,7 +47,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the sixty-three one-member consumers, each with a number per bundler", () => {
+	it("cover the sixty-seven one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -114,6 +114,8 @@ describe("the budgets", () => {
 				"@effected/lsp/LspFrame encode",
 				"@effected/runtimes RuntimeDistribution.nodeResult",
 				"@effected/runtimes/RuntimeDistribution nodeResult",
+				"@effected/runtimes RuntimeChecksum.sha256",
+				"@effected/runtimes/RuntimeChecksum sha256",
 				"@effected/env Sgr.paint",
 				"@effected/env/Sgr paint",
 			],
@@ -283,6 +285,7 @@ describe("a budget the gate must judge", () => {
 			"@effected/lsp/LspFrame": "ErrorCode",
 			"@effected/runtimes": "JsRuntime.JsRuntime",
 			"@effected/runtimes/RuntimeDistribution": "Os",
+			"@effected/runtimes/RuntimeChecksum": "ChecksumFetchError",
 			"@effected/env": "Audience.detect",
 			"@effected/env/Sgr": "strip",
 		};
