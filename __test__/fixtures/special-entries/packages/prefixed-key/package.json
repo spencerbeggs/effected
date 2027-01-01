@@ -1,0 +1,14 @@
+{
+	"name": "prefixed-key",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./node-sync": "./src/node-sync.ts",
+		"./node-bounded": { "import": "./src/node-bounded.ts" },
+		"./bun-sync": "./src/bun-sync.ts",
+		"./node-closed": null,
+		"./internal/*": null,
+		"./*": "./src/*.ts"
+	}
+}

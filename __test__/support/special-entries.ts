@@ -15,6 +15,20 @@ type Entry = (typeof ENTRIES)[number];
 /** The prefix a module behind a runtime entry takes to stand apart from a main module of its name. */
 const PREFIX: Readonly<Partial<Record<Entry, string>>> = { node: "Node", bun: "Bun" };
 
+/** Package name, then export key, then why that key stays beside the runtime entry it is named after. */
+export type KeptEntries = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+/** The one `./node-*` or `./bun-*` entry a converted package keeps. */
+export const KEPT_ENTRIES: KeptEntries = {
+	"@effected/commands": {
+		"./node-bounded":
+			"it must load without importing Effect, which ./node cannot promise: an import of ./node loads every module behind it",
+	},
+};
+
+/** A key named after a runtime entry, whose first group is the entry. */
+const PREFIXED_KEY = /^\.\/(node|bun)-/;
+
 /** The names of the module files directly in `dir`. */
 const moduleNames = (dir: string): ReadonlyArray<string> => moduleFiles(dir).map(({ name }) => name);
 
@@ -34,9 +48,10 @@ const isBehindEntry = (src: string, target: string): boolean => {
  * @remarks
  * An import is read as the reach gates read one: a type-only statement is erased, so it is none, and an `import()` of a
  * string literal is one. One of the package's own name is read as the path in `src/` it stands for. Every source file
- * is held but the entry files and what sits in their folders, whether or not the manifest has the entry's key.
+ * is held but the entry files and what sits in their folders, whether or not the manifest has the entry's key. A
+ * `./node-*` or `./bun-*` key that publishes something is a problem unless `kept` names it for this package.
  */
-export const specialEntryProblems = (pkg: KitPackage): ReadonlyArray<string> => {
+export const specialEntryProblems = (pkg: KitPackage, kept: KeptEntries = KEPT_ENTRIES): ReadonlyArray<string> => {
 	if (!pkg.converted) return [];
 	const src = join(pkg.dir, "src");
 	const exports = pkg.manifest.exports as Readonly<Record<string, unknown>>;
@@ -47,6 +62,10 @@ export const specialEntryProblems = (pkg: KitPackage): ReadonlyArray<string> => 
 	const namespaces = new Map<Entry, ReadonlyArray<string>>();
 
 	for (const [key, value] of Object.entries(exports)) {
+		const runtime = PREFIXED_KEY.exec(key)?.[1];
+		if (runtime !== undefined && value !== null && kept[pkg.name]?.[key] === undefined) {
+			problems.push(`${pkg.name}: "${key}" is an entry beside ./${runtime}; put its modules behind ./${runtime}`);
+		}
 		for (const entry of ENTRIES) {
 			if (key === `./${entry}`) continue;
 			const targets = exportTargets(value);
@@ -129,3 +148,16 @@ export const specialEntryProblems = (pkg: KitPackage): ReadonlyArray<string> => 
 	}
 	return problems;
 };
+
+/** The exceptions in `kept` that no converted package of `packages` uses, each as `<package> <key>`. */
+export const staleKeptEntries = (
+	packages: ReadonlyArray<KitPackage>,
+	kept: KeptEntries = KEPT_ENTRIES,
+): ReadonlyArray<string> =>
+	Object.entries(kept).flatMap(([name, keys]) => {
+		const pkg = packages.find((each) => each.name === name && each.converted);
+		const exports = (pkg?.manifest.exports ?? {}) as Readonly<Record<string, unknown>>;
+		return Object.keys(keys)
+			.filter((key) => (exports[key] ?? null) === null)
+			.map((key) => `${name} ${key}`);
+	});

@@ -51,10 +51,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T23:03:58Z
+  at: 2027-01-01T23:13:46Z
 x-okfit-integrity:
   generated:
-    body: 74db03b2b15b04ab
+    body: 62d4d322f0ecbbfa
   verified:
     by: human:spencer
     at: 2027-01-01T21:06:05Z
@@ -320,7 +320,11 @@ Root tests, run by `pnpm vitest run --project effected`:
   files and `internal/`. No other file under `src/` imports an entry file or a
   path behind one, type-only imports aside, whether or not the manifest has the
   entry's key. No export key but an entry's own publishes the entry's file or a
-  file of its folder, whether or not the manifest has the entry's key.[^special-entries]
+  file of its folder, whether or not the manifest has the entry's key. No
+  `./node-*` or `./bun-*` key publishes anything unless the gate's
+  `KEPT_ENTRIES` map names it with a reason. The map holds `@effected/commands`'
+  `./node-bounded` alone, and an exception no converted package uses
+  fails.[^special-entries]
 - `__test__/module-re-exports.test.ts`: in a converted package, a module file
   re-exports only named parts of its own `src/internal/`, with no star
   re-export. Every other file under `src/` re-exports nothing, `internal/`
@@ -415,7 +419,8 @@ No gate checks these rules. Review holds them:
     what a file under `src/internal/` may use of a public module, and where an
     error raised by several modules lives.
 [^special-entries]: `__test__/special-entries.test.ts` and
-    `__test__/support/special-entries.ts`: `specialEntryProblems`.
+    `__test__/support/special-entries.ts`: `specialEntryProblems`,
+    `KEPT_ENTRIES` and `staleKeptEntries`.
 [^module-re-exports]: `__test__/module-re-exports.test.ts` and
     `__test__/support/re-exports.ts`: `reExportProblems`.
 [^kit-specifiers]: `__test__/kit-specifiers.test.ts` and

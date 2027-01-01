@@ -4,6 +4,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./node": "./src/other.ts"
+		"./node": "./src/other.ts",
+		"./node-sync": "./src/node-sync.ts"
 	}
 }

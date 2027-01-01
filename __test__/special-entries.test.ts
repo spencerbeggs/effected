@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { assert, describe, it } from "vitest";
 import { ROOT } from "./support/package-counts.js";
 import { kitPackages } from "./support/packages.js";
-import { specialEntryProblems } from "./support/special-entries.js";
+import { KEPT_ENTRIES, specialEntryProblems, staleKeptEntries } from "./support/special-entries.js";
 
 const FIXTURES = join(ROOT, "__test__", "fixtures", "special-entries");
 
@@ -152,10 +152,53 @@ describe("the special-entry check", () => {
 	it("an entry's own key is not another key", () => {
 		assert.deepStrictEqual(problemsOf("node-key-alone"), []);
 	});
+
+	it("names a node- or bun-prefixed key no exception names (positive control)", () => {
+		assert.deepStrictEqual(problemsOf("prefixed-key"), [
+			'prefixed-key: "./node-sync" is an entry beside ./node; put its modules behind ./node',
+			'prefixed-key: "./node-bounded" is an entry beside ./node; put its modules behind ./node',
+			'prefixed-key: "./bun-sync" is an entry beside ./bun; put its modules behind ./bun',
+		]);
+	});
+
+	it("an exception covers its own package's key alone", () => {
+		assert.deepStrictEqual(
+			specialEntryProblems(fixture("prefixed-key"), {
+				"prefixed-key": { "./node-sync": "a reason" },
+				other: { "./node-bounded": "a reason" },
+			}),
+			[
+				'prefixed-key: "./node-bounded" is an entry beside ./node; put its modules behind ./node',
+				'prefixed-key: "./bun-sync" is an entry beside ./bun; put its modules behind ./bun',
+			],
+		);
+	});
+
+	it("names an exception that no converted package uses (positive control)", () => {
+		assert.deepStrictEqual(
+			staleKeptEntries([...fixtures.values()], {
+				"prefixed-key": { "./node-sync": "used", "./node-gone": "no such key", "./node-closed": "a closed key" },
+				unconverted: { "./node-sync": "not converted" },
+				absent: { "./node-sync": "no such package" },
+			}),
+			["prefixed-key ./node-gone", "prefixed-key ./node-closed", "unconverted ./node-sync", "absent ./node-sync"],
+		);
+	});
 });
 
 describe("the kit's converted packages", () => {
 	it("hold their special entries to their folders and their names", () => {
-		assert.deepStrictEqual(kitPackages().flatMap(specialEntryProblems), []);
+		assert.deepStrictEqual(
+			kitPackages().flatMap((pkg) => specialEntryProblems(pkg)),
+			[],
+		);
+	});
+
+	it("keep one prefixed entry, commands' ./node-bounded, and still use it", () => {
+		assert.deepStrictEqual(
+			Object.entries(KEPT_ENTRIES).map(([name, keys]) => [name, Object.keys(keys)]),
+			[["@effected/commands", ["./node-bounded"]]],
+		);
+		assert.deepStrictEqual(staleKeptEntries(kitPackages()), []);
 	});
 });
