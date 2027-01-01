@@ -117,6 +117,23 @@ describe("Run against real processes", () => {
 	);
 
 	it.effect(
+		"exitCode and succeeds read both pipes to the exit, however far past the cap each one goes",
+		() =>
+			// The child exits only once both writes are flushed, so a reader that stopped at the cap would end it by EPIPE.
+			Effect.gen(function* () {
+				const script = [
+					"const big = 'x'.repeat(1024 * 1024);",
+					"process.stdout.write(big);",
+					"process.stderr.write(big);",
+				].join("");
+				const options = { maxOutputBytes: 1024, timeout: "20 seconds" } as const;
+				assert.isTrue(yield* live(Run.succeeds(node(script), options)));
+				assert.strictEqual(yield* live(Run.exitCode(node(`${script}process.exitCode = 3;`), options)), 3);
+			}),
+		30_000,
+	);
+
+	it.effect(
 		"bytes returns NULs and invalid UTF-8 verbatim, draining both pipes under backpressure",
 		() =>
 			// Run.bytes shares collect's concurrent drain: on a raw handle a stream

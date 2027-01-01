@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
-import { OutputTooLarge, collectBounded, collectBoundedBytes } from "./internal/capture.js";
+import { OutputTooLarge, collectBounded, collectBoundedBytes, collectOrDrop } from "./internal/capture.js";
 import type { StopPolicy, StopReason, Stopped } from "./internal/deadline.js";
 import { DeadlineExceeded, stopChild, superviseChild } from "./internal/deadline.js";
 import { boundedLines } from "./internal/lines.js";
@@ -146,6 +146,12 @@ export interface RunOptions {
 	 * nothing is truncated. A stream the command sends elsewhere
 	 * (`ChildProcess.make(cmd, args, { stdout: "inherit" })`, or `"ignore"`) is
 	 * not captured, so it is never counted and its captured text is empty.
+	 *
+	 * {@link Run.exitCode} and {@link Run.succeeds} return no output, so passing
+	 * it neither fails nor stops them: they read the child to its exit and drop
+	 * what it printed. There it bounds only what the error for a child a signal
+	 * ended may carry, and a stream that passed it is empty on that error. Set a
+	 * {@link RunOptions.timeout} to stop a child that never ends.
 	 */
 	readonly maxOutputBytes?: number | undefined;
 }
@@ -525,7 +531,8 @@ export type CommandOutputErrorOf<K extends CommandOutputError["kind"]> = K exten
  * How {@link Run.collect}, {@link Run.collectTee} and {@link Run.exitCode} can fail: the process never started or a
  * stream could not be read (`"spawn"`), a signal the run did not send ended it (`"signaled"`), the run's
  * `RunOptions.timeout` stopped it (`"timeout"`, only when one is set), or its output passed
- * `RunOptions.maxOutputBytes` (`"tooLarge"`). A non-zero exit is a result, never one of these.
+ * `RunOptions.maxOutputBytes` (`"tooLarge"`, never from {@link Run.exitCode}). A non-zero exit is a result, never one
+ * of these.
  *
  * @public
  */
@@ -671,7 +678,7 @@ const lossy = new TextDecoder();
 /**
  * Spawns, collects both streams concurrently, and awaits exit. `collectStdout`
  * decides stdout's form: text for every interpreting helper, bytes for
- * `Run.bytes`. stderr is always text. A child a signal ended fails
+ * `Run.bytes`. stderr is always text, read by `collectStderr`. A child a signal ended fails
  * `ChildSignaled`, read from the spawner's exit status rather than its
  * `exitCode` failure; a deadline the run enforced stays `DeadlineExceeded`.
  */
@@ -683,6 +690,7 @@ const drain = <Out extends string | Uint8Array>(
 		stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
 		limit: number,
 	) => Effect.Effect<Out, PlatformError.PlatformError | OutputTooLarge>,
+	collectStderr: typeof collectBounded = collectBounded,
 ): Effect.Effect<Drained<Out>, RawFailure, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.scoped(
 		Effect.gen(function* () {
@@ -700,7 +708,7 @@ const drain = <Out extends string | Uint8Array>(
 			// buffer fills — the child blocks writing to a full pipe while the
 			// reader that would drain it is still waiting on the other stream.
 			const work = Effect.all(
-				[collectStdout(out, limit), collectBounded(err, limit), SpawnMetrics.observeExitStatus(spawns, handle, start)],
+				[collectStdout(out, limit), collectStderr(err, limit), SpawnMetrics.observeExitStatus(spawns, handle, start)],
 				{
 					concurrency: "unbounded",
 				},
@@ -830,6 +838,20 @@ const collectClassified = (
 	tee: Stdio.Stdio | undefined,
 ): Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> =>
 	classify(command, options, collectRaw(command, options, tee));
+
+/**
+ * The exit code alone, classified. Output past the limit is read and dropped, never a failure: a child's exit does not
+ * depend on how much it printed. Up to the limit it is held, for the error of a child a signal ended.
+ */
+const exitClassified = (
+	command: ChildProcess.Command,
+	options: RunOptions | undefined,
+): Effect.Effect<number, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> =>
+	classify(
+		command,
+		options,
+		Effect.map(drain(command, options, undefined, collectOrDrop, collectOrDrop), ({ exitCode }) => exitCode),
+	);
 
 /** Fails a run whose process exited non-zero. */
 const requireZero = (
@@ -1437,6 +1459,11 @@ export class Run {
 	 * A non-zero exit is a *result* here, not a failure — see {@link Run}'s
 	 * remarks for the split against {@link Run.text}, {@link Run.lines} and
 	 * {@link Run.json}.
+	 *
+	 * How much the child prints does not matter either: its output is read and
+	 * dropped, so this never fails {@link CommandOutputError} of kind
+	 * `"tooLarge"`. A child that never stops printing ends only by a signal or
+	 * by {@link RunOptions.timeout}.
 	 */
 	static readonly exitCode: (
 		command: ChildProcess.Command,
@@ -1444,8 +1471,7 @@ export class Run {
 	) => Effect.Effect<number, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.exitCode")(function* (command: ChildProcess.Command, options?: RunOptions) {
 			yield* annotate(command);
-			const output = yield* collectClassified(command, options, undefined);
-			return output.exitCode;
+			return yield* exitClassified(command, options);
 		}, veiled),
 	);
 
@@ -1453,6 +1479,10 @@ export class Run {
 	 * Runs `command` and resolves with whether it exited zero, collapsing a
 	 * spawn, a signal exit or other classified failure to `false` rather than
 	 * propagating it.
+	 *
+	 * @remarks
+	 * The child's output is read and dropped, as for {@link Run.exitCode}, so a
+	 * child that prints without limit and exits zero succeeded.
 	 */
 	static readonly succeeds: (
 		command: ChildProcess.Command,
@@ -1460,8 +1490,8 @@ export class Run {
 	) => Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
 		Effect.fn("effected.commands.Run.succeeds")(function* (command: ChildProcess.Command, options?: RunOptions) {
 			yield* annotate(command);
-			return yield* collectClassified(command, options, undefined).pipe(
-				Effect.map((output) => output.succeeded),
+			return yield* exitClassified(command, options).pipe(
+				Effect.map((code) => code === 0),
 				Effect.catch(() => Effect.succeed(false)),
 			);
 		}, veiled),

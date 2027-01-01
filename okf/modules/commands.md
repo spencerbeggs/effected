@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T21:47:39Z
+  at: 2027-01-01T21:57:03Z
 x-okfit-integrity:
   generated:
-    body: 15dae3719e77769e
+    body: de4afa5baf41f5f3
 ---
 
 # @effected/commands
@@ -693,6 +693,14 @@ is an exported alias per member, a union with one member per kind, built from
 | `stream` | `RunStreamError` | all four | `tooLarge` |
 | `detach` | `RunSpawnError` | `spawn` | none |
 | `detachSettled` | `RunDetachSettledError` | `nonZero`, `signaled`, `spawn` | none |
+
+`Run.exitCode` shares `RunCollectError` and never raises its `tooLarge`: it
+and `Run.succeeds` answer how the child ended, so output past
+`maxOutputBytes` is read to the end and dropped. Up to the cap it is held, for
+the one error that carries it, a signalled child's, and a stream that passed
+the cap is empty there rather than cut, because a cut can end inside a secret
+that redaction by value would then miss. So a child that never stops printing
+needs a `timeout`.
 
 `Run.succeeds` never fails, and the static factories narrow the same way
 (`CommandFailedError.nonZero` answers `CommandFailedErrorOf<"nonZero">`). The

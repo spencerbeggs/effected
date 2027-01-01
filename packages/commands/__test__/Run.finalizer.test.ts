@@ -371,6 +371,9 @@ const standInBesideTheInterruption = (exit: Exit.Exit<unknown, unknown>, tag: st
 
 const quietStdio = Stdio.layerTest({ stdout: () => Sink.drain, stderr: () => Sink.drain });
 
+/** The members that answer how the child ended and never fail for what it printed. */
+const EXIT_ONLY = ["effected.commands.Run.exitCode", "effected.commands.Run.succeeds"];
+
 /** Every member that drains a child, by span name, built over `options`. */
 const drainingMembers = (
 	options: RunOptions | undefined,
@@ -418,6 +421,7 @@ describe("Run when a finalizer dies while an interruption of the caller is pendi
 		it.effect(`${carrier}: every draining member's span and caller get the classified stand-in, no output`, () =>
 			Effect.gen(function* () {
 				for (const [name, program] of drainingMembers(options)) {
+					if (kind === "tooLarge" && EXIT_ONLY.includes(name)) continue;
 					const { exit, spanExit } = yield* interruptedWhileClosing(name, program, result, {
 						dies: true,
 						...(advance === undefined ? {} : { advance }),

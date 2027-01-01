@@ -18,11 +18,15 @@ additionally requires `Stdio`):
 | `Run.lines` | trimmed, non-empty stdout lines | typed `CommandFailedError` |
 | `Run.json` | stdout parsed as JSON and schema-decoded | typed `CommandFailedError` |
 | `Run.jsonLine` | the LAST stdout line that both JSON-parses and schema-decodes | a **result** — it decodes regardless of the exit code |
-| `Run.exitCode` | just the exit code | a **result** |
+| `Run.exitCode` | just the exit code, however much the child prints | a **result** |
 | `Run.succeeds` | did it run and exit zero? | never fails — answers `false` |
 | `Run.stream` | decoded stdout lines as they arrive, each bounded by `maxLineBytes` | typed `CommandFailedError` at the stream's end, after every line |
 | `Run.detach` | spawn, unref, return the pid | never reported: it fails only if it never started |
 | `Run.detachSettled` | `Option` of the pid, after watching the child for `settle` | typed `CommandFailedError`, if it ends within the window |
+
+`exitCode` and `succeeds` read the child's output to its end and drop it, so
+neither fails `"tooLarge"`, and `maxOutputBytes` does not stop the child. Give
+them a `timeout` when the child may never end.
 
 If a consumer still writes `JSON.parse(output.stdout) as X`, reach for
 `Run.json` instead — it decodes through a `Schema.Codec` and distinguishes
@@ -410,6 +414,7 @@ instances: `catchTag`, `instanceof` and every field work as before.
 | `detach` | `RunSpawnError` | `spawn` | none |
 | `detachSettled` | `RunDetachSettledError` | `spawn`, `nonZero`, `signaled` | none |
 
+`Run.exitCode` declares `RunCollectError` and never raises its `tooLarge`.
 `Run.succeeds` never fails. `timeout` is raised only when the run sets `RunOptions.timeout`. The static
 factories narrow the same way: `CommandFailedError.nonZero` answers
 `CommandFailedErrorOf<"nonZero">`, and likewise `spawn`, `signaled` and

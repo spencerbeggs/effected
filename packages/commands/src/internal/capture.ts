@@ -61,6 +61,33 @@ export const collectBoundedBytes = (
 		return joined;
 	});
 
+/**
+ * Reads a byte stream to its end and answers its text when it held at most `limit` bytes, or `""` when it held more.
+ *
+ * @remarks
+ * For a run whose answer is how the child ended: output past the budget is no failure, and is never kept. What had been
+ * kept goes too, rather than staying as a head: a head cut at a byte count can end inside a secret, which redaction by
+ * value would then miss.
+ */
+export const collectOrDrop = <E, R>(
+	stream: Stream.Stream<Uint8Array, E, R>,
+	limit: number,
+): Effect.Effect<string, E, R> =>
+	Effect.suspend(() => {
+		let kept: Array<Uint8Array> = [];
+		let seen = 0;
+		return Effect.flatMap(
+			Stream.runForEach(stream, (chunk) =>
+				Effect.sync(() => {
+					seen += chunk.length;
+					if (seen > limit) kept = [];
+					else kept.push(chunk);
+				}),
+			),
+			() => Stream.mkString(Stream.decodeText(Stream.fromIterable(kept))),
+		);
+	});
+
 /** `stream`, failing with `OutputTooLarge` the moment more than `limit` bytes have passed through it. */
 const bounded = (
 	stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
