@@ -1,5 +1,5 @@
 // Physical containment. Every case runs through BOTH forms over one memfs
-// volume — `confineReal` through `handle.layer`, `confineRealSync` through the
+// volume — `Confine.real` through `handle.layer`, `Confine.realSync` through the
 // handle's node-shaped sync port, faults mirrored — and asserts the same
 // answer, so the parity claim and the behaviour are pinned together.
 
@@ -7,10 +7,8 @@ import { posix, win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, Effect, Exit, FileSystem, Layer, Path, PlatformError, Result } from "effect";
-import type { ConfineOptions } from "../src/Confine.js";
-import { PathEscapeError } from "../src/Confine.js";
-import { confineReal, confineRealSync } from "../src/ConfineReal.js";
-import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
+import * as Confine from "../src/Confine.js";
+import type * as SyncPort from "../src/SyncPort.js";
 
 const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/srv/site/index.html": "",
@@ -66,7 +64,7 @@ const handle = MemoryFileSystem.makeSync(TREE, {
 				: undefined,
 	},
 });
-const syncFs: WalkerSyncFileSystem = handle.withFaults({
+const syncFs: SyncPort.FileSystem = handle.withFaults({
 	sync: {
 		realPath: (path: string) => {
 			if (path === LOCKED) throw MemoryFileSystem.errno("EACCES", "realpath", path);
@@ -78,23 +76,24 @@ const syncFs: WalkerSyncFileSystem = handle.withFaults({
 		},
 	},
 }).sync;
-const ops: WalkerSyncOps = { fileSystem: syncFs, path: posix };
+const ops: SyncPort.Ops = { fileSystem: syncFs, path: posix };
 const platform = Layer.mergeAll(handle.layer, Path.layer);
 
 type Outcome = { readonly ok: string } | { readonly refused: string } | { readonly defect: string };
 
-const viaEffect = (base: string, candidate: string, options?: ConfineOptions) =>
-	Effect.map(Effect.exit(confineReal(base, candidate, options).pipe(Effect.provide(platform))), (exit): Outcome => {
+const viaEffect = (base: string, candidate: string, options?: Confine.Options) =>
+	Effect.map(Effect.exit(Confine.real(base, candidate, options).pipe(Effect.provide(platform))), (exit): Outcome => {
 		if (Exit.isSuccess(exit)) return { ok: exit.value };
 		const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail");
-		if (failure?._tag === "Fail" && failure.error instanceof PathEscapeError) return { refused: failure.error.reason };
+		if (failure?._tag === "Fail" && failure.error instanceof Confine.PathEscapeError)
+			return { refused: failure.error.reason };
 		const squashed = Cause.squash(exit.cause);
 		return { defect: squashed instanceof Error ? squashed.message.replace(/^Walker\.\w+: /, "") : String(squashed) };
 	});
 
-const viaSync = (base: string, candidate: string, syncOps: WalkerSyncOps = ops, options?: ConfineOptions): Outcome => {
+const viaSync = (base: string, candidate: string, syncOps: SyncPort.Ops = ops, options?: Confine.Options): Outcome => {
 	try {
-		const result = confineRealSync(base, candidate, syncOps, options);
+		const result = Confine.realSync(base, candidate, syncOps, options);
 		return Result.isSuccess(result) ? { ok: result.success } : { refused: result.failure.reason };
 	} catch (error) {
 		return { defect: error instanceof Error ? error.message.replace(/^Walker\.\w+: /, "") : String(error) };
@@ -102,14 +101,14 @@ const viaSync = (base: string, candidate: string, syncOps: WalkerSyncOps = ops, 
 };
 
 /** Asserts both forms give `expected`. */
-const both = (base: string, candidate: string, expected: Outcome, options?: ConfineOptions) =>
+const both = (base: string, candidate: string, expected: Outcome, options?: Confine.Options) =>
 	Effect.gen(function* () {
 		const label = `(${base}, ${candidate}, ${JSON.stringify(options)})`;
-		assert.deepStrictEqual(yield* viaEffect(base, candidate, options), expected, `confineReal${label}`);
-		assert.deepStrictEqual(viaSync(base, candidate, ops, options), expected, `confineRealSync${label}`);
+		assert.deepStrictEqual(yield* viaEffect(base, candidate, options), expected, `Confine.real${label}`);
+		assert.deepStrictEqual(viaSync(base, candidate, ops, options), expected, `Confine.realSync${label}`);
 	});
 
-describe("confineReal / confineRealSync", () => {
+describe("Confine.real / Confine.realSync", () => {
 	it.effect("accepts a relative path inside the base, answering its real path", () =>
 		Effect.gen(function* () {
 			yield* both("/srv/site", "og/card.png", { ok: "/srv/site/og/card.png" });
@@ -123,7 +122,7 @@ describe("confineReal / confineRealSync", () => {
 		}),
 	);
 
-	// The whole point: `confineRelative` accepts `out/y` (lexically inside), but the
+	// The whole point: `Confine.relative` accepts `out/y` (lexically inside), but the
 	// link carries it to `/etc/sub/y`.
 	it.effect("refuses a path a symlink carries outside the base", () =>
 		Effect.gen(function* () {
@@ -215,7 +214,7 @@ describe("confineReal / confineRealSync", () => {
 					lstat: (path: string) => Effect.map(fs.lstat(path), () => ({}) as FileSystem.File.Info),
 				})),
 			).pipe(Layer.provide(handle.layer));
-			const error = yield* Effect.flip(confineReal("/srv/site", "dangling")).pipe(
+			const error = yield* Effect.flip(Confine.real("/srv/site", "dangling")).pipe(
 				Effect.provide(Layer.mergeAll(bare, Path.layer)),
 			);
 			assert.strictEqual(error.reason, "unresolvable");
@@ -228,10 +227,10 @@ describe("confineReal / confineRealSync", () => {
 
 	it.effect("carries the resolution failure as the cause", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(confineReal("/srv/site", "locked/secret"));
+			const error = yield* Effect.flip(Confine.real("/srv/site", "locked/secret"));
 			assert.strictEqual(error.reason, "unresolvable");
 			assert.instanceOf(error.cause, PlatformError.PlatformError);
-			const sync = confineRealSync("/srv/site", "locked/secret", ops);
+			const sync = Confine.realSync("/srv/site", "locked/secret", ops);
 			assert.isTrue(Result.isFailure(sync) && (sync.failure.cause as { code?: string }).code === "EACCES");
 		}).pipe(Effect.provide(platform)),
 	);
@@ -279,22 +278,22 @@ describe("confineReal / confineRealSync", () => {
 
 	it.effect("carries the base's resolution failure as the cause", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(confineReal(LOCKED, "a"));
+			const error = yield* Effect.flip(Confine.real(LOCKED, "a"));
 			assert.strictEqual(error.reason, "baseUnresolvable");
 			assert.strictEqual(error.candidate, "a");
 			assert.instanceOf(error.cause, PlatformError.PlatformError);
 			assert.strictEqual(error.message, 'the path "a" cannot be confined: the base directory could not be resolved');
-			const sync = confineRealSync(LOCKED, "a", ops);
+			const sync = Confine.realSync(LOCKED, "a", ops);
 			assert.isTrue(Result.isFailure(sync) && (sync.failure.cause as { code?: string }).code === "EACCES");
 		}).pipe(Effect.provide(platform)),
 	);
 
 	it.effect("carries the dangling link's resolution failure as the cause", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(confineReal("/srv/site", "dangling"));
+			const error = yield* Effect.flip(Confine.real("/srv/site", "dangling"));
 			assert.strictEqual(error.reason, "unresolvable");
 			assert.instanceOf(error.cause, PlatformError.PlatformError);
-			const sync = confineRealSync("/srv/site", "dangling", ops);
+			const sync = Confine.realSync("/srv/site", "dangling", ops);
 			assert.isTrue(Result.isFailure(sync) && (sync.failure.cause as { code?: string }).code === "ENOENT");
 		}).pipe(Effect.provide(platform)),
 	);
@@ -328,7 +327,7 @@ describe("confineReal / confineRealSync", () => {
 		Effect.gen(function* () {
 			for (const base of ["", "srv/site", ".", `srv${NUL}`]) {
 				const effect = yield* viaEffect(base, "x");
-				assert.isTrue("defect" in effect, `confineReal(${JSON.stringify(base)})`);
+				assert.isTrue("defect" in effect, `Confine.real(${JSON.stringify(base)})`);
 				assert.deepStrictEqual(viaSync(base, "x"), effect);
 			}
 		}),
@@ -345,9 +344,9 @@ const win32Fs = MemoryFileSystem.syncFileSystem(
 	}).volume,
 	{ pathStyle: "win32" },
 );
-const win32Ops: WalkerSyncOps = { fileSystem: win32Fs, path: win32 };
+const win32Ops: SyncPort.Ops = { fileSystem: win32Fs, path: win32 };
 
-describe("confineRealSync on win32 path shapes", () => {
+describe("Confine.realSync on win32 path shapes", () => {
 	const cases: ReadonlyArray<readonly [string, Outcome]> = [
 		["a.txt", { ok: "C:\\repo\\a.txt" }],
 		["sub/../a.txt", { ok: "C:\\repo\\a.txt" }],

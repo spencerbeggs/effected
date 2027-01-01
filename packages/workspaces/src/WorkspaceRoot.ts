@@ -7,7 +7,7 @@
 
 import { PackageJsonFormat } from "@effected/package-json";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import { Walker } from "@effected/walker";
+import * as Walker from "@effected/walker/Walker";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

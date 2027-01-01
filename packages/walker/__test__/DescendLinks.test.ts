@@ -8,10 +8,9 @@ import { assert, describe, it } from "@effect/vitest";
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Result } from "effect";
-import type { DescendOptions, DescendRecordOptions } from "../src/Descend.js";
-import { descend, descendEntries } from "../src/Descend.js";
-import type { WalkerSyncFileSystem } from "../src/DescendSync.js";
-import { descendEntriesSync, descendSync } from "../src/DescendSync.js";
+import * as Descend from "../src/Descend.js";
+import * as DescendSync from "../src/DescendSync.js";
+import type * as SyncPort from "../src/SyncPort.js";
 
 const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/proj/src/a.ts": "",
@@ -39,23 +38,23 @@ const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 const handle = MemoryFileSystem.makeSync(TREE);
 
 // memfs's own sync port, unadapted: it carries `readLink`, so it reports links as the node binding does.
-const ops = { fileSystem: handle.sync satisfies WalkerSyncFileSystem, path: posix };
+const ops = { fileSystem: handle.sync satisfies SyncPort.FileSystem, path: posix };
 
 const compile = (source: string, dot = false): GlobPattern.GlobPattern =>
 	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.Options.make({ dot })));
 
-type Options = Omit<DescendRecordOptions, "cwd" | "onUnreadable">;
+type Options = Omit<Descend.RecordOptions, "cwd" | "onUnreadable">;
 
 /** Both drivers' `links` for one pattern, asserted equal; the Effect answer is returned. */
 const links = (source: string, options: Options = {}, dot = false) =>
 	Effect.gen(function* () {
 		const pattern = compile(source, dot);
 		const all = { cwd: "/proj", onUnreadable: "record", ...options } as const;
-		const viaEffect = yield* descend(pattern, all).pipe(Effect.provide(handle.layer));
-		const viaSync = Result.getOrThrow(descendSync(pattern, { ...all, ...ops }));
+		const viaEffect = yield* Descend.descend(pattern, all).pipe(Effect.provide(handle.layer));
+		const viaSync = Result.getOrThrow(DescendSync.descendSync(pattern, { ...all, ...ops }));
 		assert.deepStrictEqual(viaSync.links, viaEffect.links, `${source} sync parity`);
-		const entries = yield* descendEntries(pattern, all).pipe(Effect.provide(handle.layer));
-		const entriesSync = Result.getOrThrow(descendEntriesSync(pattern, { ...all, ...ops }));
+		const entries = yield* Descend.descendEntries(pattern, all).pipe(Effect.provide(handle.layer));
+		const entriesSync = Result.getOrThrow(DescendSync.descendEntriesSync(pattern, { ...all, ...ops }));
 		assert.deepStrictEqual(entries.links, viaEffect.links, `${source} descendEntries`);
 		assert.deepStrictEqual(entriesSync.links, viaEffect.links, `${source} descendEntriesSync`);
 		return viaEffect.links;
@@ -165,13 +164,13 @@ describe("descend record mode: links", () => {
 	it.effect("the non-record forms keep their bare-array shape", () =>
 		Effect.gen(function* () {
 			const pattern = compile("src/**");
-			const options: DescendOptions = { cwd: "/proj" };
-			const bare = yield* descend(pattern, options).pipe(Effect.provide(handle.layer));
+			const options: Descend.Options = { cwd: "/proj" };
+			const bare = yield* Descend.descend(pattern, options).pipe(Effect.provide(handle.layer));
 			assert.isTrue(Array.isArray(bare));
 			assert.deepStrictEqual(bare, ["src/a.ts", "src/file.ts"]);
-			const bareSync = Result.getOrThrow(descendSync(pattern, { ...options, ...ops }));
+			const bareSync = Result.getOrThrow(DescendSync.descendSync(pattern, { ...options, ...ops }));
 			assert.deepStrictEqual(bareSync, bare);
-			const record = yield* descend(pattern, { cwd: "/proj", onUnreadable: "record" }).pipe(
+			const record = yield* Descend.descend(pattern, { cwd: "/proj", onUnreadable: "record" }).pipe(
 				Effect.provide(handle.layer),
 			);
 			assert.deepStrictEqual(Object.keys(record).sort(), ["links", "matches", "unreadable"]);
@@ -182,8 +181,10 @@ describe("descend record mode: links", () => {
 	it("a sync port without readLink reports no link — dangling ones included — and matches unchanged", () => {
 		const { readLink: _omitted, ...withoutReadLink } = handle.sync;
 		const pattern = compile("src/**");
-		const withPort = (fileSystem: WalkerSyncFileSystem) =>
-			Result.getOrThrow(descendSync(pattern, { cwd: "/proj", onUnreadable: "record", fileSystem, path: posix }));
+		const withPort = (fileSystem: SyncPort.FileSystem) =>
+			Result.getOrThrow(
+				DescendSync.descendSync(pattern, { cwd: "/proj", onUnreadable: "record", fileSystem, path: posix }),
+			);
 		const full = withPort(handle.sync);
 		assert.include(
 			full.links.map((link) => link.kind),
@@ -214,10 +215,12 @@ const specialRun = (source: string, options: Options = {}) =>
 	Effect.gen(function* () {
 		const pattern = compile(source);
 		const all = { cwd: "/proj", onUnreadable: "record", ...options } as const;
-		const viaEffect = yield* descend(pattern, all).pipe(Effect.provide(special.layer));
-		const viaSync = Result.getOrThrow(descendSync(pattern, { ...all, fileSystem: special.sync, path: posix }));
+		const viaEffect = yield* Descend.descend(pattern, all).pipe(Effect.provide(special.layer));
+		const viaSync = Result.getOrThrow(
+			DescendSync.descendSync(pattern, { ...all, fileSystem: special.sync, path: posix }),
+		);
 		assert.deepStrictEqual(viaSync, viaEffect, `${source} sync parity`);
-		const entries = yield* descendEntries(pattern, all).pipe(Effect.provide(special.layer));
+		const entries = yield* Descend.descendEntries(pattern, all).pipe(Effect.provide(special.layer));
 		assert.deepStrictEqual(entries.links, viaEffect.links, `${source} descendEntries`);
 		return viaEffect;
 	});

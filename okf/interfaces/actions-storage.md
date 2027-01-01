@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T03:18:31Z
+  at: 2027-01-01T21:38:08Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -40,7 +40,7 @@ verified:
     at: 2027-01-01T21:06:26Z
 x-okfit-integrity:
   generated:
-    body: 454abf4545af8dfa
+    body: d82e018791b12516
   verified:
     by: human:spencer
     at: 2027-01-01T21:06:26Z
@@ -365,16 +365,16 @@ File hashing is byte-compatible with the official glob action: sorted,
 de-duplicated, each file's digest fed into the accumulator as binary, not
 hex. Discovery and matching are two deliberate halves — `glob` is a
 matcher, not a walker — and `CacheKey.matchingFiles` walks through
-[`walker`](../modules/walker.md)'s `descend` (files only, one root per
+[`walker`](../modules/walker.md)'s `Descend.descend` (files only, one root per
 include, `prune: []` so nothing is skipped implicitly, because the
 runner's own `hashFiles()` prunes nothing either). An include pattern with no slash matches at the workspace root only, so `pnpm-lock.yaml` and `*.yaml` never reach a nested file and `**/pnpm-lock.yaml` is the spelling for any depth. Symlinked directories
 are followed (`followSymlinks: true`) for parity with `@actions/glob`'s
-default, `descend`'s real-path cycle guard keeping link loops finite;
+default, `Descend.descend`'s real-path cycle guard keeping link loops finite;
 note the walk is therefore **not** workspace-bounded under links — a
 symlinked directory targeting outside the workspace is descended and its
 files enter the key, as `@actions/glob` does. `ActionCache`'s own path
 resolution stays hand-rolled, because cache paths are usually directories,
-which `descend` never matches.
+which `Descend.descend` never matches.
 
 ### Tool and package-manager installation
 

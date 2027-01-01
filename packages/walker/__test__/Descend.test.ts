@@ -1,8 +1,7 @@
 import { assert, describe, it, layer } from "@effect/vitest";
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import { Cause, Effect } from "effect";
-import type { DescendOptions, DescendRecordOptions, DescendResult } from "../src/Descend.js";
-import { descend } from "../src/Descend.js";
+import * as Descend from "../src/Descend.js";
 import { platform } from "./fixtures.js";
 
 // The main tree: nesting, a dotfile, both default-pruned directories, and a
@@ -22,21 +21,21 @@ layer(platform(mainTree))("descend, literal fast-path", (it) => {
 	it.effect("returns the source when it resolves to a file", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("readme.md");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), ["readme.md"]);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), ["readme.md"]);
 		}),
 	);
 
 	it.effect("returns empty when the literal resolves to a directory", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), []);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), []);
 		}),
 	);
 
 	it.effect("returns empty when the literal is missing — zero matches, not an error", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("no-such-file.md");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), []);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), []);
 		}),
 	);
 });
@@ -47,7 +46,7 @@ layer(platform(mainTree))("descend, magic patterns", (it) => {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
 			// Walk order is breadth-first (lib/util.ts before lib/deep/core.ts);
 			// sorted output pins deep/core.ts BEFORE util.ts.
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), [
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), [
 				"src/index.ts",
 				"src/lib/deep/core.ts",
 				"src/lib/util.ts",
@@ -58,14 +57,14 @@ layer(platform(mainTree))("descend, magic patterns", (it) => {
 	it.effect("matches a single-level * pattern one level only", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), ["src/index.ts"]);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), ["src/index.ts"]);
 		}),
 	);
 
 	it.effect("never descends the default prune list (node_modules, .git)", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), [
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), [
 				"dist/out.ts",
 				"src/index.ts",
 				"src/lib/deep/core.ts",
@@ -77,7 +76,7 @@ layer(platform(mainTree))("descend, magic patterns", (it) => {
 	it.effect("a custom prune list replaces the default entirely", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("**/*.ts");
-			const found = yield* descend(pattern, { cwd: "/proj", prune: ["src", "dist", ".git"] });
+			const found = yield* Descend.descend(pattern, { cwd: "/proj", prune: ["src", "dist", ".git"] });
 			assert.deepStrictEqual(found, ["node_modules/dep/index.ts"]);
 		}),
 	);
@@ -87,15 +86,15 @@ layer(platform(mainTree))("descend, magic patterns", (it) => {
 			// Dotfile semantics live in the COMPILED pattern, never in the walker.
 			const plain = yield* GlobPattern.compile("src/*.ts");
 			const dotted = yield* GlobPattern.compile("src/*.ts", GlobPattern.Options.make({ dot: true }));
-			assert.deepStrictEqual(yield* descend(plain, { cwd: "/proj" }), ["src/index.ts"]);
-			assert.deepStrictEqual(yield* descend(dotted, { cwd: "/proj" }), ["src/.hidden.ts", "src/index.ts"]);
+			assert.deepStrictEqual(yield* Descend.descend(plain, { cwd: "/proj" }), ["src/index.ts"]);
+			assert.deepStrictEqual(yield* Descend.descend(dotted, { cwd: "/proj" }), ["src/.hidden.ts", "src/index.ts"]);
 		}),
 	);
 
 	it.effect("returns empty when the pattern's base directory is missing", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("missing/**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), []);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), []);
 		}),
 	);
 
@@ -106,7 +105,7 @@ layer(platform(mainTree))("descend, magic patterns", (it) => {
 	it.effect("dies when maxDepth is 0", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const exit = yield* Effect.exit(descend(pattern, { cwd: "/proj", maxDepth: 0 }));
+			const exit = yield* Effect.exit(Descend.descend(pattern, { cwd: "/proj", maxDepth: 0 }));
 			assert.strictEqual(exit._tag, "Failure");
 			if (exit._tag === "Failure") assert.isTrue(Cause.hasDies(exit.cause));
 		}),
@@ -115,7 +114,7 @@ layer(platform(mainTree))("descend, magic patterns", (it) => {
 	it.effect("dies when maxDepth is NaN", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const exit = yield* Effect.exit(descend(pattern, { cwd: "/proj", maxDepth: Number.NaN }));
+			const exit = yield* Effect.exit(Descend.descend(pattern, { cwd: "/proj", maxDepth: Number.NaN }));
 			assert.strictEqual(exit._tag, "Failure");
 			if (exit._tag === "Failure") assert.isTrue(Cause.hasDies(exit.cause));
 		}),
@@ -124,7 +123,7 @@ layer(platform(mainTree))("descend, magic patterns", (it) => {
 	it.effect("dies when maxDepth is not an integer", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const exit = yield* Effect.exit(descend(pattern, { cwd: "/proj", maxDepth: 2.5 }));
+			const exit = yield* Effect.exit(Descend.descend(pattern, { cwd: "/proj", maxDepth: 2.5 }));
 			assert.strictEqual(exit._tag, "Failure");
 			if (exit._tag === "Failure") assert.isTrue(Cause.hasDies(exit.cause));
 		}),
@@ -136,7 +135,7 @@ layer(platform(mainTree))("descend, magic patterns", (it) => {
 			// walk must start at cwd, not at the inner pattern's `src` prefix, or
 			// readme.md and dist/out.ts silently vanish from the answer.
 			const pattern = yield* GlobPattern.compile("!src/*.ts");
-			const found = yield* descend(pattern, { cwd: "/proj" });
+			const found = yield* Descend.descend(pattern, { cwd: "/proj" });
 			assert.include(found, "readme.md");
 			assert.include(found, "dist/out.ts");
 			assert.notInclude(found, "src/index.ts");
@@ -163,7 +162,7 @@ layer(platform(symlinkTree, symlinkOptions))("descend, symlinks", (it) => {
 	it.effect("matches a symlink that resolves to a file and skips a dangling one", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), ["src/a.ts", "src/link.ts"]);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), ["src/a.ts", "src/link.ts"]);
 		}),
 	);
 
@@ -172,14 +171,14 @@ layer(platform(symlinkTree, symlinkOptions))("descend, symlinks", (it) => {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
 			// linkdir/inner.ts must NOT appear; the same file is reachable (and
 			// matched) only through its real path.
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), ["src/a.ts", "src/link.ts"]);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), ["src/a.ts", "src/link.ts"]);
 		}),
 	);
 
 	it.effect("still matches the symlinked directory's files through their real path", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), [
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), [
 				"real/dir/inner.ts",
 				"real/file.ts",
 				"src/a.ts",
@@ -210,7 +209,7 @@ layer(platform(followTree, followOptions))("descend, followSymlinks", (it) => {
 	it.effect("descends into a symlinked directory under followSymlinks: true", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj", followSymlinks: true }), [
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj", followSymlinks: true }), [
 				"src/a.ts",
 				"src/link.ts",
 				"src/linkdir/inner.ts",
@@ -221,7 +220,7 @@ layer(platform(followTree, followOptions))("descend, followSymlinks", (it) => {
 	it.effect("explicit followSymlinks: false keeps the never-descend default", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj", followSymlinks: false }), [
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj", followSymlinks: false }), [
 				"src/a.ts",
 				"src/link.ts",
 			]);
@@ -231,7 +230,7 @@ layer(platform(followTree, followOptions))("descend, followSymlinks", (it) => {
 	it.effect("a dangling link is still no match under followSymlinks: true", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/*.ts");
-			const found = yield* descend(pattern, { cwd: "/proj", followSymlinks: true });
+			const found = yield* Descend.descend(pattern, { cwd: "/proj", followSymlinks: true });
 			assert.notInclude(found, "src/ghost.ts");
 		}),
 	);
@@ -255,7 +254,7 @@ layer(platform(siblingLinkTree, siblingLinkOptions))("descend, followSymlinks si
 	it.effect("two links to one target both enumerate — the guard is per-branch, not walk-global", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj", followSymlinks: true }), [
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj", followSymlinks: true }), [
 				"src/a.ts",
 				"src/one/inner.ts",
 				"src/two/inner.ts",
@@ -280,7 +279,7 @@ layer(platform(baseCycleTree, baseCycleOptions))("descend, followSymlinks base c
 	it.effect("a link to the walk base is skipped and the walk terminates", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("**/*.ts");
-			const found = yield* descend(pattern, { cwd: "/proj", followSymlinks: true });
+			const found = yield* Descend.descend(pattern, { cwd: "/proj", followSymlinks: true });
 			assert.deepStrictEqual(found, ["real/file.ts", "src/a.ts"]);
 			assert.isFalse(found.some((entry) => entry.startsWith("src/up/")));
 		}),
@@ -306,7 +305,7 @@ layer(platform(mutualCycleTree, mutualCycleOptions))("descend, followSymlinks mu
 	it.effect("terminates on a two-directory link cycle, matching files through both link paths", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj", followSymlinks: true }), [
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj", followSymlinks: true }), [
 				"a/to-b/y.ts",
 				"a/x.ts",
 				"b/to-a/x.ts",
@@ -334,7 +333,7 @@ layer(platform(unresolvableTree, unresolvableOptions))("descend, followSymlinks 
 	it.effect("fails typed by default, naming the link as the unreadable directory", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const error = yield* Effect.flip(descend(pattern, { cwd: "/proj", followSymlinks: true }));
+			const error = yield* Effect.flip(Descend.descend(pattern, { cwd: "/proj", followSymlinks: true }));
 			assert.strictEqual(error._tag, "DescendError");
 			assert.strictEqual(error.reason, "unreadableDirectory");
 			assert.strictEqual(error.path, "src/linkdir");
@@ -344,7 +343,7 @@ layer(platform(unresolvableTree, unresolvableOptions))("descend, followSymlinks 
 	it.effect("records the link with the realPath failure under onUnreadable: record", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const result = yield* descend(pattern, { cwd: "/proj", followSymlinks: true, onUnreadable: "record" });
+			const result = yield* Descend.descend(pattern, { cwd: "/proj", followSymlinks: true, onUnreadable: "record" });
 			assert.deepStrictEqual(result.matches, ["src/a.ts"]);
 			assert.strictEqual(result.unreadable.length, 1);
 			const [entry] = result.unreadable;
@@ -357,7 +356,7 @@ layer(platform(unresolvableTree, unresolvableOptions))("descend, followSymlinks 
 	it.effect("skips the link and forgets it under onUnreadable: skip", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const found = yield* descend(pattern, { cwd: "/proj", followSymlinks: true, onUnreadable: "skip" });
+			const found = yield* Descend.descend(pattern, { cwd: "/proj", followSymlinks: true, onUnreadable: "skip" });
 			assert.deepStrictEqual(found, ["src/a.ts"]);
 		}),
 	);
@@ -365,7 +364,7 @@ layer(platform(unresolvableTree, unresolvableOptions))("descend, followSymlinks 
 	it.effect("the resolve never happens under followSymlinks: false, so the fault is unreachable", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), ["src/a.ts"]);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), ["src/a.ts"]);
 		}),
 	);
 });
@@ -380,8 +379,8 @@ layer(platform(unresolvableTree, vanishedLinkOptions))("descend, followSymlinks 
 	it.effect("a NotFound on the resolve is a benign race: silent under fail, never recorded", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj", followSymlinks: true }), ["src/a.ts"]);
-			const result = yield* descend(pattern, { cwd: "/proj", followSymlinks: true, onUnreadable: "record" });
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj", followSymlinks: true }), ["src/a.ts"]);
+			const result = yield* Descend.descend(pattern, { cwd: "/proj", followSymlinks: true, onUnreadable: "record" });
 			assert.deepStrictEqual(result.matches, ["src/a.ts"]);
 			assert.deepStrictEqual(result.unreadable, []);
 		}),
@@ -399,7 +398,7 @@ layer(platform(unreadableTree, unreadableOptions))("descend, unreadable director
 	it.effect("fails typed by default, carrying the pattern and the offending relative directory", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const error = yield* Effect.flip(descend(pattern, { cwd: "/proj" }));
+			const error = yield* Effect.flip(Descend.descend(pattern, { cwd: "/proj" }));
 			assert.strictEqual(error._tag, "DescendError");
 			assert.strictEqual(error.reason, "unreadableDirectory");
 			assert.strictEqual(error.pattern, "src/**/*.ts");
@@ -410,7 +409,7 @@ layer(platform(unreadableTree, unreadableOptions))("descend, unreadable director
 	it.effect("absorbs the subtree and continues under onUnreadable: skip", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const found = yield* descend(pattern, { cwd: "/proj", onUnreadable: "skip" });
+			const found = yield* Descend.descend(pattern, { cwd: "/proj", onUnreadable: "skip" });
 			assert.deepStrictEqual(found, ["src/a.ts"]);
 		}),
 	);
@@ -420,14 +419,14 @@ layer(platform(unreadableTree, unreadableOptions))("descend, unreadable director
 			// src/*.ts cannot match below one level, so descend never descends —
 			// and the unreadable directory cannot fail a walk that never reads it.
 			const pattern = yield* GlobPattern.compile("src/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), ["src/a.ts"]);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), ["src/a.ts"]);
 		}),
 	);
 
 	it.effect("records the unreadable subtree as data under onUnreadable: record, and still finds the rest", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const result = yield* descend(pattern, { cwd: "/proj", onUnreadable: "record" });
+			const result = yield* Descend.descend(pattern, { cwd: "/proj", onUnreadable: "record" });
 			assert.deepStrictEqual(result.matches, ["src/a.ts"]);
 			assert.strictEqual(result.unreadable.length, 1);
 			const [entry] = result.unreadable;
@@ -442,11 +441,11 @@ layer(platform(unreadableTree, unreadableOptions))("descend, unreadable director
 	it.effect("onUnreadable: record does not change the default (fail) or skip behavior", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const error = yield* Effect.flip(descend(pattern, { cwd: "/proj" }));
+			const error = yield* Effect.flip(Descend.descend(pattern, { cwd: "/proj" }));
 			assert.strictEqual(error._tag, "DescendError");
 			assert.strictEqual(error.reason, "unreadableDirectory");
 
-			const skipped = yield* descend(pattern, { cwd: "/proj", onUnreadable: "skip" });
+			const skipped = yield* Descend.descend(pattern, { cwd: "/proj", onUnreadable: "skip" });
 			assert.deepStrictEqual(skipped, ["src/a.ts"]);
 		}),
 	);
@@ -460,14 +459,14 @@ layer(platform(vanishedTree, vanishedOptions))("descend, vanished directory", (i
 	it.effect("treats a NotFound mid-walk as a benign race, even under onUnreadable: fail", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), ["src/a.ts"]);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), ["src/a.ts"]);
 		}),
 	);
 
 	it.effect("a vanished (NotFound) directory is never recorded as unreadable", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("src/**/*.ts");
-			const result = yield* descend(pattern, { cwd: "/proj", onUnreadable: "record" });
+			const result = yield* Descend.descend(pattern, { cwd: "/proj", onUnreadable: "record" });
 			assert.deepStrictEqual(result.matches, ["src/a.ts"]);
 			assert.deepStrictEqual(result.unreadable, []);
 		}),
@@ -484,7 +483,7 @@ layer(platform(unreadableBaseTree, unreadableBaseOptions))("descend, unreadable 
 		Effect.gen(function* () {
 			// No literal prefix, so the walk starts at cwd itself.
 			const pattern = yield* GlobPattern.compile("**/*.ts");
-			const result = yield* descend(pattern, { cwd: "/proj", onUnreadable: "record" });
+			const result = yield* Descend.descend(pattern, { cwd: "/proj", onUnreadable: "record" });
 			assert.deepStrictEqual(result.matches, []);
 			assert.strictEqual(result.unreadable.length, 1);
 			const [entry] = result.unreadable;
@@ -501,7 +500,7 @@ layer(platform(deepTree))("descend, depth cap", (it) => {
 	it.effect("fails typed when the walk would descend past maxDepth — never truncates", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("**/*.ts");
-			const error = yield* Effect.flip(descend(pattern, { cwd: "/proj", maxDepth: 1 }));
+			const error = yield* Effect.flip(Descend.descend(pattern, { cwd: "/proj", maxDepth: 1 }));
 			assert.strictEqual(error._tag, "DescendError");
 			assert.strictEqual(error.reason, "depthExceeded");
 			assert.strictEqual(error.pattern, "**/*.ts");
@@ -513,7 +512,7 @@ layer(platform(deepTree))("descend, depth cap", (it) => {
 	it.effect("succeeds when maxDepth admits the whole tree", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("**/*.ts");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj", maxDepth: 3 }), ["a/b/c/d.ts"]);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj", maxDepth: 3 }), ["a/b/c/d.ts"]);
 		}),
 	);
 });
@@ -530,14 +529,14 @@ layer(platform(escapeTree))("descend, cwd confinement", (it) => {
 	it.effect("a literal pattern climbing above cwd is zero matches, never a read outside", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("../secret/token.txt");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), []);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), []);
 		}),
 	);
 
 	it.effect("a magic pattern whose prefix climbs above cwd is zero matches", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("../secret/**");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), []);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), []);
 		}),
 	);
 
@@ -547,7 +546,7 @@ layer(platform(escapeTree))("descend, cwd confinement", (it) => {
 			// paths carry no "..", so this is still zero matches, but it must not
 			// be conflated with an escape defect: both answers are [] by contract.
 			const pattern = yield* GlobPattern.compile("src/../../secret/token.txt");
-			assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), []);
+			assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), []);
 		}),
 	);
 });
@@ -564,7 +563,7 @@ layer(platform(gitlinkTree))("descend, prune is directory-only", (it) => {
 	it.effect("a file named by a prune entry still matches; the directory of the same name never descends", () =>
 		Effect.gen(function* () {
 			const pattern = yield* GlobPattern.compile("**/*", GlobPattern.Options.make({ dot: true }));
-			const found = yield* descend(pattern, { cwd: "/proj" });
+			const found = yield* Descend.descend(pattern, { cwd: "/proj" });
 			assert.include(found, "sub/.git");
 			assert.include(found, "sub/main.ts");
 			assert.notInclude(found, ".git/config");
@@ -573,9 +572,9 @@ layer(platform(gitlinkTree))("descend, prune is directory-only", (it) => {
 });
 
 // The overloads are a type-level contract, and the thing that makes them safe
-// is what `DescendOptions` REFUSES: if it admitted `"record"`, a value widened
+// is what `Descend.Options` REFUSES: if it admitted `"record"`, a value widened
 // to it would pick the array-returning overload at compile time while the
-// implementation resolved a `DescendResult` at runtime, and every array method
+// implementation resolved a `Descend.Result` at runtime, and every array method
 // on that result would fail with no type error anywhere. These assertions run
 // at typecheck, not at runtime — `types:check` is what enforces them.
 describe("descend — overload resolution", () => {
@@ -583,26 +582,26 @@ describe("descend — overload resolution", () => {
 		type SuccessOf<T> = T extends Effect.Effect<infer A, unknown, unknown> ? A : never;
 		const pattern = GlobPattern.compile("**/*", GlobPattern.Options.make({})) as unknown as GlobPattern.GlobPattern;
 
-		// An inline literal carrying "record" selects the DescendResult overload.
-		const inline = descend(pattern, { cwd: "/x", onUnreadable: "record" });
-		const _inline: SuccessOf<typeof inline> = { matches: [], unreadable: [], links: [] } satisfies DescendResult;
+		// An inline literal carrying "record" selects the Descend.Result overload.
+		const inline = Descend.descend(pattern, { cwd: "/x", onUnreadable: "record" });
+		const _inline: SuccessOf<typeof inline> = { matches: [], unreadable: [], links: [] } satisfies Descend.Result;
 
-		// So does a value annotated as DescendRecordOptions — the case a bare
+		// So does a value annotated as Descend.RecordOptions — the case a bare
 		// intersection got wrong, because widening erased the literal.
-		const recordOpts: DescendRecordOptions = { cwd: "/x", onUnreadable: "record" };
-		const viaRecord = descend(pattern, recordOpts);
-		const _viaRecord: SuccessOf<typeof viaRecord> = { matches: [], unreadable: [], links: [] } satisfies DescendResult;
+		const recordOpts: Descend.RecordOptions = { cwd: "/x", onUnreadable: "record" };
+		const viaRecord = Descend.descend(pattern, recordOpts);
+		const _viaRecord: SuccessOf<typeof viaRecord> = { matches: [], unreadable: [], links: [] } satisfies Descend.Result;
 
-		// DescendOptions is the array contract and stays that way.
-		const plainOpts: DescendOptions = { cwd: "/x", onUnreadable: "skip" };
-		const viaPlain = descend(pattern, plainOpts);
+		// Descend.Options is the array contract and stays that way.
+		const plainOpts: Descend.Options = { cwd: "/x", onUnreadable: "skip" };
+		const viaPlain = Descend.descend(pattern, plainOpts);
 		const _viaPlain: SuccessOf<typeof viaPlain> = ["a.ts"];
 
-		// The guard itself: "record" is not a member of DescendOptions, so it
+		// The guard itself: "record" is not a member of Descend.Options, so it
 		// cannot reach the array-returning overload by being widened first.
-		// @ts-expect-error "record" is deliberately absent from DescendOptions
-		const _refused: DescendOptions = { cwd: "/x", onUnreadable: "record" };
+		// @ts-expect-error "record" is deliberately absent from Descend.Options
+		const _refused: Descend.Options = { cwd: "/x", onUnreadable: "record" };
 
-		assert.isFunction(descend);
+		assert.isFunction(Descend.descend);
 	});
 });

@@ -32,6 +32,11 @@
 * Updated One name per concept across the kit
 * Updated CliLinks finds the project root with @effected/walker
 * Updated walker
+* Updated @effected/commands
+* Updated @effected/files
+* Updated @effected/memfs
+* Updated effected.toml: the build config's tables, defaults and discovery
+* Updated glob
 
 ## 2026-12-31
 

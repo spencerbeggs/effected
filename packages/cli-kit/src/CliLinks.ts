@@ -1,6 +1,6 @@
 import type * as Audience from "@effected/env/Audience";
 import * as RuntimeEnv from "@effected/env/RuntimeEnv";
-import { Walker } from "@effected/walker";
+import * as Walker from "@effected/walker/Walker";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

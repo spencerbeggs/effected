@@ -4,9 +4,8 @@ import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, Layer, Option, Path } from "effect";
-import type { RelativeWithinOptions } from "../src/ConfineReal.js";
-import { relativeWithin, relativeWithinSync } from "../src/ConfineReal.js";
-import type { WalkerSyncOps } from "../src/DescendSync.js";
+import * as Confine from "../src/Confine.js";
+import type * as SyncPort from "../src/SyncPort.js";
 
 const handle = MemoryFileSystem.makeSync({
 	"/srv/site/index.html": "",
@@ -16,14 +15,14 @@ const handle = MemoryFileSystem.makeSync({
 	"/srv/site/dangling": MemoryFileSystem.symlink("/etc/pwned.txt"),
 	"/srv/site/loop": MemoryFileSystem.symlink("/srv/site/loop"),
 });
-const ops: WalkerSyncOps = { fileSystem: handle.sync, path: posix };
+const ops: SyncPort.Ops = { fileSystem: handle.sync, path: posix };
 const platform = Layer.mergeAll(handle.layer, Path.layer);
 
-const both = (base: string, absolute: string, expected: string | undefined, options?: RelativeWithinOptions) =>
+const both = (base: string, absolute: string, expected: string | undefined, options?: Confine.RelativeWithinOptions) =>
 	Effect.gen(function* () {
 		const want = expected === undefined ? Option.none() : Option.some(expected);
-		assert.deepStrictEqual(yield* relativeWithin(base, absolute, options).pipe(Effect.provide(platform)), want);
-		assert.deepStrictEqual(relativeWithinSync(base, absolute, ops, options), want);
+		assert.deepStrictEqual(yield* Confine.relativeWithin(base, absolute, options).pipe(Effect.provide(platform)), want);
+		assert.deepStrictEqual(Confine.relativeWithinSync(base, absolute, ops, options), want);
 	});
 
 describe("relativeWithin / relativeWithinSync", () => {
@@ -84,9 +83,9 @@ describe("relativeWithin / relativeWithinSync", () => {
 
 	it.effect("treats a relative base as a defect", () =>
 		Effect.gen(function* () {
-			const exit = yield* Effect.exit(relativeWithin("srv", "/srv/x").pipe(Effect.provide(platform)));
+			const exit = yield* Effect.exit(Confine.relativeWithin("srv", "/srv/x").pipe(Effect.provide(platform)));
 			assert.isTrue(Exit.isFailure(exit) && exit.cause.reasons.some((reason) => reason._tag === "Die"));
-			assert.throws(() => relativeWithinSync("srv", "/srv/x", ops));
+			assert.throws(() => Confine.relativeWithinSync("srv", "/srv/x", ops));
 		}),
 	);
 });

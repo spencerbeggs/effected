@@ -9,9 +9,8 @@ import { assert, describe, it } from "@effect/vitest";
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Result } from "effect";
-import type { DescendOptions } from "../src/Descend.js";
-import { descend } from "../src/Descend.js";
-import { descendSync } from "../src/DescendSync.js";
+import * as Descend from "../src/Descend.js";
+import * as DescendSync from "../src/DescendSync.js";
 import { segmentBound, skipsHiddenDirectories } from "../src/internal/patternBounds.js";
 
 // The issue's tree: `packages/{a/deep/deeper,a/node_modules/x,.hidden}`.
@@ -52,15 +51,15 @@ const compile = (
 	Result.getOrThrow(GlobPattern.compileResult(source, GlobPattern.Options.make({ ...options, dot })));
 
 /** Both drivers' matches and reads; the two must agree before either is returned. */
-const walk = (pattern: GlobPattern.GlobPattern, options: Omit<DescendOptions, "cwd"> = {}, on = repo) =>
+const walk = (pattern: GlobPattern.GlobPattern, options: Omit<Descend.Options, "cwd"> = {}, on = repo) =>
 	Effect.gen(function* () {
 		const { effectReads, handle, syncReads, ops } = on;
 		effectReads.length = 0;
 		syncReads.length = 0;
-		const viaEffect = yield* Effect.result(descend(pattern, { cwd: "/repo", ...options })).pipe(
+		const viaEffect = yield* Effect.result(Descend.descend(pattern, { cwd: "/repo", ...options })).pipe(
 			Effect.provide(handle.layer),
 		);
-		const viaSync = descendSync(pattern, { cwd: "/repo", ...options, ...ops });
+		const viaSync = DescendSync.descendSync(pattern, { cwd: "/repo", ...options, ...ops });
 		const outcome = (result: typeof viaSync | typeof viaEffect) =>
 			Result.isSuccess(result) ? { matches: result.success } : { reason: result.failure.reason };
 		assert.deepStrictEqual(outcome(viaSync), outcome(viaEffect), `${pattern.source}: drivers disagree on the answer`);
@@ -268,11 +267,11 @@ describe("descend reads only what the pattern can reach", () => {
 		});
 		const lockedOps = { fileSystem: locked.sync, path: posix };
 		assert.deepStrictEqual(
-			Result.getOrThrow(descendSync(compile("packages/*/README.md"), { cwd: "/repo", ...lockedOps })),
+			Result.getOrThrow(DescendSync.descendSync(compile("packages/*/README.md"), { cwd: "/repo", ...lockedOps })),
 			["packages/a/README.md"],
 		);
 		// Control: a pattern that does reach it fails on it.
-		const reaching = descendSync(compile("packages/**/README.md"), { cwd: "/repo", ...lockedOps });
+		const reaching = DescendSync.descendSync(compile("packages/**/README.md"), { cwd: "/repo", ...lockedOps });
 		assert.isTrue(Result.isFailure(reaching) && reaching.failure.reason === "unreadableDirectory");
 	});
 });

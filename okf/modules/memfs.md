@@ -20,10 +20,10 @@ sources:
     resource: ../../packages/memfs/src/MemoryFileSystem.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T04:01:13Z
+  at: 2027-01-01T21:38:08Z
 x-okfit-integrity:
   generated:
-    body: 976da48ae8361300
+    body: 1047aae2428805ff
 ---
 
 # @effected/memfs
@@ -440,8 +440,8 @@ or `Effect`; both take `(volume, { faults?, pathStyle? })`.
   for a non-link and `ENOENT`, `ENOTDIR` or `ELOOP` for an unreachable path,
   all with `syscall: "readlink"` and the caller's path; it is stored text,
   not a volume path, so a win32 port does not respell it. With both the
-  sync port satisfies [walker](walker.md)'s `WalkerSyncFileSystem`
-  structurally, so `descendSync` runs on a memfs handle directly and its
+  sync port satisfies [walker](walker.md)'s `SyncPort.FileSystem`
+  structurally, so `DescendSync.descendSync` runs on a memfs handle directly and its
   record mode reports `links`.
 - `promisesFileSystem(volume)` — `readdir` (with `withFileTypes`), `stat`,
   `lstat` and `readFile` with node's overloads: a `Uint8Array` without an

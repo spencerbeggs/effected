@@ -98,7 +98,7 @@ cut across packages.
   hatch), `@effected/workspaces/testing` (the repo-shape checks),
   `@effected/memfs/node` (`NodeSyncFileSystem`, a read-only synchronous
   `FileSystem` over the real disk), `@effected/commands/node-sync` and
-  `@effected/walker/node-sync` (Node bindings for their sync forms),
+  `@effected/walker/node` (Node bindings for their sync forms),
   `@effected/commands/node-bounded` (`runBounded`, a deadline-bounded child
   process that loads without `effect`),
   `@effected/app/testing` (`AppTest`), `@effected/plugin/testing` (`SpanCapture`, `MetricSnapshot`, `assertSame`), `@effected/mcp-kit/node` (`StdioCapture`),

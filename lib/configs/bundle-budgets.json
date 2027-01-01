@@ -1059,5 +1059,45 @@
 		"importFree": true,
 		"rolldown": 1000,
 		"esbuild": 1000
+	},
+	{
+		"package": "@effected/walker",
+		"entry": ".",
+		"member": "PosixPath.relative",
+		"marker": "PosixPath.relative: one absolute and one relative path",
+		"absent": {
+			"rolldown": [
+				"effected.walker.Walker.descend",
+				"effected.walker.Walker.confineReal",
+				"effected.walker.walk.entries",
+				"GlobExpansionError"
+			]
+		},
+		"importFree": true,
+		"rolldown": 3500,
+		"esbuild": 5000
+	},
+	{
+		"package": "@effected/walker",
+		"entry": "./PosixPath",
+		"member": "relative",
+		"marker": "PosixPath.relative: one absolute and one relative path",
+		"absent": {
+			"rolldown": [
+				"effected.walker.Walker.descend",
+				"effected.walker.Walker.confineReal",
+				"effected.walker.walk.entries",
+				"GlobExpansionError"
+			],
+			"esbuild": [
+				"effected.walker.Walker.descend",
+				"effected.walker.Walker.confineReal",
+				"effected.walker.walk.entries",
+				"GlobExpansionError"
+			]
+		},
+		"importFree": true,
+		"rolldown": 3500,
+		"esbuild": 3500
 	}
 ]

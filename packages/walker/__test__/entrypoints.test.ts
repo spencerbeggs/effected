@@ -1,6 +1,6 @@
 // The main entry imports nothing platform-shaped: `FileSystem` and `Path`
 // arrive through `R`, the sync forms take their port from the caller, and the
-// Node binding lives behind `./node-sync`. This suite walks the main entry's
+// Node binding lives behind `./node`. This suite walks the main entry's
 // relative imports and pins both halves, with a positive control.
 
 import { readFileSync } from "node:fs";
@@ -20,9 +20,9 @@ const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".
 describe("entrypoint boundary", () => {
 	const main = reachableFrom(resolve(SRC, "index.ts"));
 
-	it("nothing reachable from `.` is ./node-sync, and nothing imports a node: built-in", () => {
+	it("nothing reachable from `.` is behind ./node, and nothing imports a node: built-in", () => {
 		assert.deepStrictEqual(
-			main.filter((file) => file.endsWith("src/node-sync.ts")),
+			main.filter((file) => file.endsWith("src/node.ts") || file.includes("src/node/")),
 			[],
 		);
 		assert.deepStrictEqual(
@@ -31,10 +31,11 @@ describe("entrypoint boundary", () => {
 		);
 	});
 
-	it("positive control: `.` reaches the sync walk and the shared machine; ./node-sync imports node:", () => {
+	it("positive control: `.` reaches the sync walk and the shared machine; ./node reaches node:", () => {
 		assert.isTrue(main.some((file) => file.endsWith("src/DescendSync.ts")));
 		assert.isTrue(main.some((file) => file.endsWith("src/internal/descendMachine.ts")));
 		assert.isTrue(main.some((file) => file.endsWith("src/PosixPath.ts")));
-		assert.isTrue(specifiersOf(resolve(SRC, "node-sync.ts")).includes("node:fs"));
+		const node = reachableFrom(resolve(SRC, "node.ts"));
+		assert.isTrue(node.some((file) => specifiersOf(file).includes("node:fs")));
 	});
 });

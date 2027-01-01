@@ -1,7 +1,7 @@
 import * as StableJson from "@effected/crypto/StableJson";
 import * as GlobSet from "@effected/glob/GlobSet";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import { descend } from "@effected/walker";
+import * as Descend from "@effected/walker/Descend";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -753,7 +753,7 @@ export class CacheKey extends Schema.Class<CacheKey>("CacheKey")(
 			if (wildcard.negated) {
 				continue;
 			}
-			const found = yield* descend(wildcard, { cwd: workspace, prune: [], followSymlinks: true }).pipe(
+			const found = yield* Descend.descend(wildcard, { cwd: workspace, prune: [], followSymlinks: true }).pipe(
 				Effect.mapError((cause) => new CacheKeyReadError({ path: path.join(workspace, cause.path), cause })),
 			);
 			for (const match of found) {

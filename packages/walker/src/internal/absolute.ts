@@ -1,5 +1,5 @@
 // The one absoluteness rule for a caller-named root (`descend`'s `cwd`,
-// `confineReal`'s base, a ceiling): absolute AND independent of the process.
+// `Confine.real`'s base, a ceiling): absolute AND independent of the process.
 
 /**
  * A win32 path rooted on the CURRENT drive: one leading separator, not two

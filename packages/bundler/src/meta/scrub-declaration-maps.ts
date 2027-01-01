@@ -1,7 +1,6 @@
 // packages/tsdown-plugins/src/meta/scrub-declaration-maps.ts
 import * as GlobPattern from "@effected/glob/GlobPattern";
-import type { DescendError } from "@effected/walker";
-import { descend } from "@effected/walker";
+import * as Descend from "@effected/walker/Descend";
 import { decode, encode } from "@jridgewell/sourcemap-codec";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -60,12 +59,12 @@ export const scrubSourcelessMappings: (
  */
 export const scrubDeclarationMapsUnder: (
 	dir: string,
-) => Effect.Effect<number, DescendError | PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =
+) => Effect.Effect<number, Descend.DescendError | PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =
 	Effect.fnUntraced(function* (dir: string) {
 		const path = yield* Path.Path;
 		// prune: [], followSymlinks: true and onUnreadable: "skip" keep the hand-rolled walk's reach: it stat-followed links,
 		// pruned nothing, and skipped a directory it could not read.
-		const maps = yield* descend(DECLARATION_MAPS, {
+		const maps = yield* Descend.descend(DECLARATION_MAPS, {
 			cwd: path.resolve(dir),
 			prune: [],
 			followSymlinks: true,

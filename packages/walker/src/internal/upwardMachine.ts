@@ -2,7 +2,7 @@
 // generators that yield filesystem requests — the move `descendMachine.ts`
 // makes for the downward walk.
 //
-// `Walker.*` and `confineReal` answer each request with core's `FileSystem`;
+// `Walker.*` and `Confine.real` answer each request with core's `FileSystem`;
 // their `*Sync` twins answer it from the caller-supplied synchronous port.
 // Every rule — the depth cap, the ceiling comparison, the marker stop, the
 // directory-major candidate order, the segment-wise physical resolution —
@@ -291,7 +291,7 @@ export function* findUpwardAllMachine(
 // Physical confinement.
 
 /**
- * Why `confineReal` refused a candidate, plus the failure an unresolvable path
+ * Why `Confine.real` refused a candidate, plus the failure an unresolvable path
  * carried: the candidate's (`Unresolvable`) or the trusted base's
  * (`BaseUnresolvable`), kept apart so a caller can tell a broken base from a
  * hostile candidate.
@@ -404,7 +404,7 @@ function* resolvePhysical<C>(
 }
 
 /**
- * `confineReal`: the candidate's real path when it lies strictly inside the
+ * `Confine.real`: the candidate's real path when it lies strictly inside the
  * base's real path — or, under `allowBase`, is the base's real path — or why
  * not. A relative `base` is a wiring defect.
  */

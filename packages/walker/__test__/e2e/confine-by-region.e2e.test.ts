@@ -17,15 +17,14 @@ import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { NodeSyncFileSystem } from "@effected/memfs/node";
 import { Effect, Result } from "effect";
-import type { RegionEscapeError, RegionPath } from "../../src/ConfineByRegion.js";
-import { confineByRegion, confineByRegionSync } from "../../src/ConfineByRegion.js";
-import { confineRealSync } from "../../src/ConfineReal.js";
-import { nodeWalkerSyncOps } from "../../src/node-sync.js";
+import * as Confine from "../../src/Confine.js";
+import * as ConfineByRegion from "../../src/ConfineByRegion.js";
+import { NodeSyncPort } from "../../src/node.js";
 
 const SHARP = String.fromCodePoint(0xdf);
 const CAPITAL_SHARP = String.fromCodePoint(0x1e9e);
 
-const answerOf = (result: Result.Result<RegionPath, RegionEscapeError>): unknown =>
+const answerOf = (result: Result.Result<ConfineByRegion.RegionPath, ConfineByRegion.RegionEscapeError>): unknown =>
 	Result.isSuccess(result)
 		? result.success
 		: { reason: result.failure.reason, region: result.failure.region, link: result.failure.link };
@@ -33,9 +32,11 @@ const answerOf = (result: Result.Result<RegionPath, RegionEscapeError>): unknown
 /** Where `target` leads, which both forms must agree on; a defect throws. Regions are `name: path`. */
 const run = (target: string, regions: Readonly<Record<string, string>>): unknown => {
 	const options = { regions: Object.entries(regions).map(([name, real]) => ({ name, real })) };
-	const sync = answerOf(confineByRegionSync(target, options, nodeWalkerSyncOps));
+	const sync = answerOf(ConfineByRegion.confineByRegionSync(target, options, NodeSyncPort.ops));
 	const effect = Effect.runSync(
-		Effect.result(confineByRegion(target, options)).pipe(Effect.provide(NodeSyncFileSystem.layerWithPath)),
+		Effect.result(ConfineByRegion.confineByRegion(target, options)).pipe(
+			Effect.provide(NodeSyncFileSystem.layerWithPath),
+		),
 	);
 	assert.deepStrictEqual(answerOf(effect), sync, target);
 	return sync;
@@ -81,9 +82,9 @@ describe.skipIf(process.platform === "win32")("confineByRegion over real links",
 				within: ["region"],
 			});
 			assert.deepStrictEqual(run(join(base, "mine", "o.md"), { region }), found(join(root, "outside", "o.md")));
-			// `confineReal` asks another question: both of its answers differ.
-			assert.isTrue(Result.isSuccess(confineRealSync(base, "via.md", nodeWalkerSyncOps)));
-			assert.isTrue(Result.isFailure(confineRealSync(base, "mine/o.md", nodeWalkerSyncOps)));
+			// `Confine.real` asks another question: both of its answers differ.
+			assert.isTrue(Result.isSuccess(Confine.realSync(base, "via.md", NodeSyncPort.ops)));
+			assert.isTrue(Result.isFailure(Confine.realSync(base, "mine/o.md", NodeSyncPort.ops)));
 		});
 	});
 
@@ -160,7 +161,7 @@ describe.skipIf(process.platform === "win32")("confineByRegion over real links",
 	it("reports a volume root's inode exactly", (context) => {
 		const root = "/System/Volumes/Data";
 		if (!existsSync(root)) return context.skip();
-		const { ino } = nodeWalkerSyncOps.fileSystem.lstat(root);
+		const { ino } = NodeSyncPort.ops.fileSystem.lstat(root);
 		assert.isTrue(typeof ino === "bigint" || Number.isSafeInteger(ino));
 	});
 

@@ -1,4 +1,4 @@
-import { confineReal } from "@effected/walker";
+import * as Confine from "@effected/walker/Confine";
 import * as Yaml from "@effected/yaml/Yaml";
 import * as YamlFormat from "@effected/yaml/YamlFormat";
 import * as Effect from "effect/Effect";
@@ -77,7 +77,7 @@ export class ActionManifestPath {
 	 *
 	 * @remarks
 	 * With `manifest` absent it is `action.yml` in `cwd`, resolved lexically, as it always was. A set `manifest` is
-	 * resolved against `cwd` and confined to `root` by `@effected/walker`'s `confineReal`, links followed, and the
+	 * resolved against `cwd` and confined to `root` by `@effected/walker`'s `Confine.real`, links followed, and the
 	 * answer is its real path; one that leaves the root, cannot be resolved (a dangling link) or names the root itself
 	 * fails {@link ManifestPathError}. The file need not exist: a missing manifest is validation's to report.
 	 *
@@ -94,7 +94,7 @@ export class ActionManifestPath {
 		const path = yield* Path.Path;
 		if (config.manifest === undefined) return path.resolve(options.cwd, ActionManifestPath.DEFAULT);
 		const configured = config.manifest;
-		return yield* confineReal(path.resolve(options.root), path.resolve(options.cwd, configured)).pipe(
+		return yield* Confine.real(path.resolve(options.root), path.resolve(options.cwd, configured)).pipe(
 			Effect.mapError(
 				(cause) => new ManifestPathError({ path: configured, root: options.root, reason: cause.reason, cause }),
 			),

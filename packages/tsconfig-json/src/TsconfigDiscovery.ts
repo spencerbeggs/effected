@@ -1,4 +1,4 @@
-import { Walker } from "@effected/walker";
+import * as Walker from "@effected/walker/Walker";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Option from "effect/Option";

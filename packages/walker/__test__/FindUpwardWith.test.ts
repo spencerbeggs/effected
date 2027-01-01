@@ -6,7 +6,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Exit, FileSystem, Option } from "effect";
-import { Walker } from "../src/Walker.js";
+import * as Walker from "../src/Walker.js";
 
 const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/repo/package.json": JSON.stringify({ name: "root" }),

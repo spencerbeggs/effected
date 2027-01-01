@@ -35,10 +35,10 @@ sources:
     resource: ../measurements/second-leaves-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T04:36:01Z
+  at: 2027-01-01T21:38:08Z
 x-okfit-integrity:
   generated:
-    body: c9da9c0a620bc15e
+    body: 2e738db3d84345a3
 ---
 
 # Convert a package to one namespace per module
@@ -84,7 +84,7 @@ Run every command from the repository root. `<pkg>` is the directory name under 
    - A service key string and the `_tag` of a value that is not an error never change, even when the module or class is renamed. A change breaks at run time, with no type error, where two copies of a package meet.
    - A span name never changes in a conversion, even when the module that emits it moves or is renamed. Its `<Module>` part is the module's name when the span was added, so `effected.walker.Walker.confineRelative` stays although `Confine` emits it. Renaming a span breaks dashboards: do it on purpose, apart from a conversion, with its own ledger entry.
 
-   Where the ruleset has no clear row, keep the name and report it for the owner. The known cases are the module name for a `./node-sync` entry that exports plain ports, as `walker`'s does, and a function named like its module, such as `Descend.descend`.
+   Where the ruleset has no clear row, keep the name and report it for the owner. The known case is a function named like its module, such as `Descend.descend`. A `./node-sync` entry that exports plain ports becomes `./node` with one module named for the port it binds, as `walker`'s `NodeSyncPort` is.
 
    Expected: a table with no name left out, and a list of names to report.
 
@@ -374,7 +374,7 @@ The package's manifest has `"./*"` and every root gate passes. Its budget entrie
 
 ## What conversions found
 
-Twenty-eight packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`, then `http`, `semver`, `crypto`, `glob` and `jsonc`, then `toml` and `yaml`, then `github-commands`, `spdx`, `webhooks`, `s3`, `templates`, `jsonl`, `store`, `images` and `jwt`, then `markdown`, then `shell`, `schema-org`, `lsp`, `runtimes` and `env`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot], [the foundation wave's](../measurements/foundation-wave-conversion.md)[^wave], [the leaf wave's](../measurements/leaf-wave-conversion.md)[^leaf-wave], [the format wave's](../measurements/format-wave-conversion.md)[^format-wave], [the small leaves'](../measurements/small-leaves-conversion.md)[^small-leaves], [`markdown`'s](../measurements/markdown-conversion.md)[^markdown] and [the second leaves'](../measurements/second-leaves-conversion.md).[^second-leaves] These facts are in none of them:
+Twenty-nine packages have been converted: `files` as the pilot, then `manifest`, `facts`, `telemetry`, `source` and `memfs`, then `http`, `semver`, `crypto`, `glob` and `jsonc`, then `toml` and `yaml`, then `github-commands`, `spdx`, `webhooks`, `s3`, `templates`, `jsonl`, `store`, `images` and `jwt`, then `markdown`, then `shell`, `schema-org`, `lsp`, `runtimes` and `env`, then `walker`. What each one took, the sizes and the review findings are in [the pilot's measurement](../measurements/files-pilot-conversion.md)[^pilot], [the foundation wave's](../measurements/foundation-wave-conversion.md)[^wave], [the leaf wave's](../measurements/leaf-wave-conversion.md)[^leaf-wave], [the format wave's](../measurements/format-wave-conversion.md)[^format-wave], [the small leaves'](../measurements/small-leaves-conversion.md)[^small-leaves], [`markdown`'s](../measurements/markdown-conversion.md)[^markdown] and [the second leaves'](../measurements/second-leaves-conversion.md).[^second-leaves] These facts are in none of them:
 
 - A part declared under a closed `./internal/*` and re-exported by its module builds with no forgotten-export error, and a consumer's inferred types name it through the module. Dropping that re-export from the built declarations fails the consumer with `TS2883`, so the fixture does catch it.
 - On macOS the fixture's scratch directory needs its real path: through the `/var` link the consumer's compile fails with `TS2883` naming `effect` itself.

@@ -1,5 +1,5 @@
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import { PosixPath } from "@effected/walker";
+import * as PosixPath from "@effected/walker/PosixPath";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import type * as Option from "effect/Option";

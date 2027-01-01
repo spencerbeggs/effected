@@ -7,9 +7,8 @@ import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import type { FileSystem } from "effect";
 import { Cause, Effect, Exit, Layer, Path, PlatformError, Result } from "effect";
-import type { ConfineRegion, RegionPath } from "../src/ConfineByRegion.js";
-import { RegionEscapeError, confineByRegion, confineByRegionSync } from "../src/ConfineByRegion.js";
-import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
+import * as ConfineByRegion from "../src/ConfineByRegion.js";
+import type * as SyncPort from "../src/SyncPort.js";
 import type { Identify } from "./regionPorts.js";
 import { distinct, portsOver, respelled } from "./regionPorts.js";
 
@@ -98,7 +97,7 @@ const REGION = { name: "region", real: "/base/region" };
 const INNER = { name: "inner", real: "/base/region/inner" };
 const OTHER = { name: "other", real: "/base/other" };
 const REAL_REGION = { name: "linked", real: "/real-region" };
-const ALL: ReadonlyArray<ConfineRegion> = [INNER, REGION, OTHER, REAL_REGION];
+const ALL: ReadonlyArray<ConfineByRegion.Region> = [INNER, REGION, OTHER, REAL_REGION];
 
 const LSTAT_DENIED = new Set(["/base/own/locked/x", "/base/region/locked/x"]);
 const READLINK_DENIED = new Set(["/base/region/unreadable-link", "/base/unreadable-link"]);
@@ -122,10 +121,10 @@ const denySync = (syscall: string, paths: ReadonlySet<string>) => (path: string)
 const handle = MemoryFileSystem.makeSync(TREE, {
 	faults: { lstat: deny("lstat", LSTAT_DENIED), readLink: deny("readLink", READLINK_DENIED) },
 });
-const syncFs: WalkerSyncFileSystem = handle.withFaults({
+const syncFs: SyncPort.FileSystem = handle.withFaults({
 	sync: { lstat: denySync("lstat", LSTAT_DENIED), readLink: denySync("readlink", READLINK_DENIED) },
 }).sync;
-const ops: WalkerSyncOps = { fileSystem: syncFs, path: posix };
+const ops: SyncPort.Ops = { fileSystem: syncFs, path: posix };
 const platform = Layer.mergeAll(handle.layer, Path.layer);
 
 interface Refusal {
@@ -133,9 +132,9 @@ interface Refusal {
 	readonly region?: string;
 	readonly link: string;
 }
-type Outcome = RegionPath | Refusal | { readonly defect: string };
+type Outcome = ConfineByRegion.RegionPath | Refusal | { readonly defect: string };
 
-const refusalOf = (error: RegionEscapeError): Refusal => ({
+const refusalOf = (error: ConfineByRegion.RegionEscapeError): Refusal => ({
 	reason: error.reason,
 	...(error.region === undefined ? {} : { region: error.region }),
 	link: error.link,
@@ -146,19 +145,27 @@ const defectOf = (error: unknown): Outcome => ({
 
 const viaEffect = (
 	target: string,
-	regions: ReadonlyArray<ConfineRegion>,
+	regions: ReadonlyArray<ConfineByRegion.Region>,
 	layer: Layer.Layer<FileSystem.FileSystem | Path.Path> = platform,
 ) =>
-	Effect.map(Effect.exit(confineByRegion(target, { regions }).pipe(Effect.provide(layer))), (exit): Outcome => {
-		if (Exit.isSuccess(exit)) return exit.value;
-		const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail");
-		if (failure?._tag === "Fail" && failure.error instanceof RegionEscapeError) return refusalOf(failure.error);
-		return defectOf(Cause.squash(exit.cause));
-	});
+	Effect.map(
+		Effect.exit(ConfineByRegion.confineByRegion(target, { regions }).pipe(Effect.provide(layer))),
+		(exit): Outcome => {
+			if (Exit.isSuccess(exit)) return exit.value;
+			const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail");
+			if (failure?._tag === "Fail" && failure.error instanceof ConfineByRegion.RegionEscapeError)
+				return refusalOf(failure.error);
+			return defectOf(Cause.squash(exit.cause));
+		},
+	);
 
-const viaSync = (target: string, regions: ReadonlyArray<ConfineRegion>, syncOps: WalkerSyncOps = ops): Outcome => {
+const viaSync = (
+	target: string,
+	regions: ReadonlyArray<ConfineByRegion.Region>,
+	syncOps: SyncPort.Ops = ops,
+): Outcome => {
 	try {
-		const result = confineByRegionSync(target, { regions }, syncOps);
+		const result = ConfineByRegion.confineByRegionSync(target, { regions }, syncOps);
 		return Result.isSuccess(result) ? result.success : refusalOf(result.failure);
 	} catch (error) {
 		return defectOf(error);
@@ -166,14 +173,22 @@ const viaSync = (target: string, regions: ReadonlyArray<ConfineRegion>, syncOps:
 };
 
 /** Asserts both forms give `expected`. */
-const both = (target: string, expected: Outcome, regions: ReadonlyArray<ConfineRegion> = ALL) =>
+const both = (target: string, expected: Outcome, regions: ReadonlyArray<ConfineByRegion.Region> = ALL) =>
 	Effect.gen(function* () {
 		assert.deepStrictEqual(yield* viaEffect(target, regions), expected, `confineByRegion(${target})`);
 		assert.deepStrictEqual(viaSync(target, regions), expected, `confineByRegionSync(${target})`);
 	});
 
-const at = (real: string, ...within: ReadonlyArray<string>): RegionPath => ({ real, exists: true, within });
-const absent = (real: string, ...within: ReadonlyArray<string>): RegionPath => ({ real, exists: false, within });
+const at = (real: string, ...within: ReadonlyArray<string>): ConfineByRegion.RegionPath => ({
+	real,
+	exists: true,
+	within,
+});
+const absent = (real: string, ...within: ReadonlyArray<string>): ConfineByRegion.RegionPath => ({
+	real,
+	exists: false,
+	within,
+});
 const refused = (reason: string, link: string, region?: string): Refusal => ({
 	reason,
 	...(region === undefined ? {} : { region }),
@@ -424,7 +439,7 @@ describe("input that names nothing", () => {
 				respelled(volume.layer, () => ({ readLink: () => Effect.succeed("") })),
 				Path.layer,
 			);
-			const fileSystem: WalkerSyncFileSystem = { ...volume.sync, readLink: () => "" };
+			const fileSystem: SyncPort.FileSystem = { ...volume.sync, readLink: () => "" };
 			const expected = refused("unresolvable", "/base/empty");
 			assert.deepStrictEqual(yield* viaEffect("/base/empty", [], layer), expected);
 			assert.deepStrictEqual(viaSync("/base/empty", [], { fileSystem, path: posix }), expected);
@@ -449,7 +464,7 @@ describe("input that names nothing", () => {
 				respelled(handle.layer, (fs) => ({ lstat: (path) => deny("lstat", under)(path) ?? fs.lstat(path) })),
 				Path.layer,
 			);
-			const fileSystem: WalkerSyncFileSystem = {
+			const fileSystem: SyncPort.FileSystem = {
 				...syncFs,
 				lstat: (path) => denySync("lstat", under)(path) ?? syncFs.lstat(path),
 			};
@@ -483,24 +498,24 @@ describe("input that names nothing", () => {
 describe("RegionEscapeError", () => {
 	it.effect("carries the target, the failure as its cause, and quotes what it names", () =>
 		Effect.gen(function* () {
-			const locked = yield* Effect.flip(confineByRegion("/base/region/locked/x", { regions: ALL }));
+			const locked = yield* Effect.flip(ConfineByRegion.confineByRegion("/base/region/locked/x", { regions: ALL }));
 			assert.strictEqual(locked.target, "/base/region/locked/x");
 			assert.instanceOf(locked.cause, PlatformError.PlatformError);
 			assert.strictEqual(
 				locked.message,
 				'the path "/base/region/locked/x" cannot be followed: "/base/region/locked/x" of region "region" cannot be read',
 			);
-			const dangling = yield* Effect.flip(confineByRegion("/base/region/dang", { regions: ALL }));
+			const dangling = yield* Effect.flip(ConfineByRegion.confineByRegion("/base/region/dang", { regions: ALL }));
 			assert.instanceOf(dangling.cause, PlatformError.PlatformError);
-			const leaves = yield* Effect.flip(confineByRegion("/base/via.md", { regions: ALL }));
+			const leaves = yield* Effect.flip(ConfineByRegion.confineByRegion("/base/via.md", { regions: ALL }));
 			assert.isUndefined(leaves.cause);
 			assert.strictEqual(
 				leaves.message,
 				'the path "/base/via.md" cannot be followed: the link "/base/region/leaves.md" of region "region" leads out of it',
 			);
-			const own = yield* Effect.flip(confineByRegion("/base/l1", { regions: ALL }));
+			const own = yield* Effect.flip(ConfineByRegion.confineByRegion("/base/l1", { regions: ALL }));
 			assert.strictEqual(own.message, 'the path "/base/l1" cannot be followed: "/base/l1" cannot be resolved');
-			const sync = confineByRegionSync("/base/region/locked/x", { regions: ALL }, ops);
+			const sync = ConfineByRegion.confineByRegionSync("/base/region/locked/x", { regions: ALL }, ops);
 			assert.isTrue(Result.isFailure(sync) && (sync.failure.cause as { code?: string }).code === "EACCES");
 		}).pipe(Effect.provide(platform)),
 	);
@@ -523,7 +538,7 @@ const IDENTITIES: Readonly<Record<string, () => Identify>> = {
 
 interface Layout {
 	readonly seed: Readonly<Record<string, MemoryFileSystem.SeedEntry>>;
-	readonly regions: ReadonlyArray<ConfineRegion>;
+	readonly regions: ReadonlyArray<ConfineByRegion.Region>;
 	/** Each target and its answer under true identities. */
 	readonly rows: ReadonlyArray<readonly [string, Outcome]>;
 }
@@ -712,7 +727,7 @@ describe("a region's own path", () => {
 		"/own/x": "",
 	});
 	const platformOf = Layer.mergeAll(volume.layer, Path.layer);
-	const syncOf: WalkerSyncOps = { fileSystem: volume.sync, path: posix };
+	const syncOf: SyncPort.Ops = { fileSystem: volume.sync, path: posix };
 
 	// A mounted tree can commit a link where a tree is mounted inside it, so this is data, never the caller's mistake.
 	it.effect("refuses every call when it is a link, whatever the link leads to", () =>
@@ -780,13 +795,13 @@ describe("a region's own path", () => {
 				Path.layer,
 			);
 			assert.deepStrictEqual(yield* viaEffect("/own/x", regions, layer), expected);
-			const fileSystem: WalkerSyncFileSystem = {
+			const fileSystem: SyncPort.FileSystem = {
 				...volume.sync,
 				lstat: (path) => denySync("lstat", denied)(path) ?? volume.sync.lstat(path),
 			};
 			assert.deepStrictEqual(viaSync("/own/x", regions, { fileSystem, path: posix }), expected);
 			// A port with no identity, so the region's real path is asked for too.
-			const unresolved: WalkerSyncFileSystem = {
+			const unresolved: SyncPort.FileSystem = {
 				...volume.sync,
 				lstat: (path) => {
 					const { dev: _dev, ino: _ino, ...stats } = volume.sync.lstat(path);
@@ -822,7 +837,7 @@ describe("win32 paths, through the injected Path", () => {
 		"/C:/repo/verbatim": link("\\\\?\\C:\\repo\\shared\\out"),
 	});
 	const win32Fs = MemoryFileSystem.syncFileSystem(volume.volume, { pathStyle: "win32" });
-	const win32Ops: WalkerSyncOps = { fileSystem: win32Fs, path: win32 };
+	const win32Ops: SyncPort.Ops = { fileSystem: win32Fs, path: win32 };
 	const posixOf = (path: string) => `/${path.replaceAll("\\", "/")}`;
 	const win32Path = Layer.effect(
 		Path.Path,
@@ -895,7 +910,7 @@ describe("win32 paths, through the injected Path", () => {
 				})),
 				win32Path,
 			);
-			const fileSystem: WalkerSyncFileSystem = {
+			const fileSystem: SyncPort.FileSystem = {
 				...win32Fs,
 				realPath: (path) => substituted(path) ?? win32Fs.realPath(path),
 			};
@@ -916,7 +931,7 @@ describe("win32 paths, through the injected Path", () => {
 				respelled(volume.layer, (fs) => ({ realPath: (path) => deny("realPath", denied)(path) ?? fs.realPath(path) })),
 				win32Path,
 			);
-			const fileSystem: WalkerSyncFileSystem = {
+			const fileSystem: SyncPort.FileSystem = {
 				...win32Fs,
 				realPath: (path) => denySync("realpath", denied)(path) ?? win32Fs.realPath(path),
 			};

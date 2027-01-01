@@ -168,7 +168,7 @@ export class CliPath {
 	 *
 	 * Nothing confines the result to `base`: a `path` that climbs with `..` resolves outside it. To link a file only
 	 * when it stays under a directory, give the link target a `base` (see {@link LinkTarget}); to refuse an untrusted
-	 * path before reading or writing it, use `confineRelativeResult` from `@effected/walker`.
+	 * path before reading or writing it, use `Confine.relativeResult` from `@effected/walker`.
 	 *
 	 * @param base - the directory a relative `path` is under
 	 * @param path - an absolute path, or one relative to `base`

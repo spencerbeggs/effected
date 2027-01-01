@@ -7,8 +7,8 @@ import { posix } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Option } from "effect";
-import type { WalkerSyncFileSystem, WalkerSyncOps } from "../src/DescendSync.js";
-import { Walker } from "../src/Walker.js";
+import type * as SyncPort from "../src/SyncPort.js";
+import * as Walker from "../src/Walker.js";
 
 const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 	"/repo/package.json": JSON.stringify({ name: "root" }),
@@ -28,8 +28,8 @@ const TREE: Readonly<Record<string, MemoryFileSystem.SeedEntry>> = {
 
 const handle = MemoryFileSystem.makeSync(TREE);
 // Compile-time pin: a memfs handle's sync port satisfies the walker port, readFile included.
-const fileSystem: WalkerSyncFileSystem = handle.sync;
-const ops: WalkerSyncOps = { fileSystem, path: posix };
+const fileSystem: SyncPort.FileSystem = handle.sync;
+const ops: SyncPort.Ops = { fileSystem, path: posix };
 
 /** An accept that reads and parses the candidate manifest, counting every directory it is asked about. */
 const counting = () => {
@@ -60,13 +60,13 @@ const codeOf = (run: () => unknown): unknown => {
 	return assert.fail("expected a throw");
 };
 
-describe("WalkerSyncFileSystem.readFile", () => {
+describe("SyncPort.FileSystem.readFile", () => {
 	it("reads UTF-8 text through links, and throws node-shaped errors", () => {
 		const linked = MemoryFileSystem.makeSync({
 			"/a/real.txt": "héllo",
 			"/a/link.txt": MemoryFileSystem.symlink("/a/real.txt"),
 		});
-		const port: WalkerSyncFileSystem = linked.sync;
+		const port: SyncPort.FileSystem = linked.sync;
 		assert.strictEqual(port.readFile("/a/real.txt"), "héllo");
 		assert.strictEqual(port.readFile("/a/link.txt"), "héllo");
 		assert.strictEqual(

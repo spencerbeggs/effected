@@ -109,6 +109,8 @@ export const READS_OWN_BUILD = [
 	"@effected/templates",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/toml",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/walker",
 	// Its schema-entry test walks the built ./schema graph: the workerd entry must reach `effect` alone.
 	"@effected/workspaces",
 	// Its built-package test reads the built exports, entries and declarations.
@@ -165,6 +167,8 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/store": ["@effected/telemetry"],
 	// The built-package test's consumer installs the builds of files and telemetry, and of source for files.
 	"@effected/templates": ["@effected/files", "@effected/source", "@effected/telemetry"],
+	// The built-package test's consumer installs the builds of the two kit packages walker reaches.
+	"@effected/walker": ["@effected/glob", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of webhooks' two kit dependencies.
 	"@effected/webhooks": ["@effected/crypto", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of source and telemetry, toml's two kit dependencies.

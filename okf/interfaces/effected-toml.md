@@ -39,10 +39,10 @@ sources:
     resource: ../../packages/bundler/src/action/validation-codes.ts
 generated:
   by: "claude-code/sonnet-5.5"
-  at: 2026-12-28T01:09:24Z
+  at: 2027-01-01T21:38:08Z
 x-okfit-integrity:
   generated:
-    body: 87a458a185ebbf5f
+    body: dd377c8bada67e88
 ---
 
 # effected.toml: the build config's tables, defaults and discovery
@@ -339,7 +339,7 @@ manifest = "../action.yml"   # its runs.main is action/dist/main.js
 ```
 
 - **Absent, nothing changes:** the manifest is `action.yml` in the package, resolved lexically, and the persisted copy is byte for byte.
-- **A set path is resolved against the package and confined to the workspace root** by `@effected/walker`'s `confineReal`, links followed. One that leaves the root, cannot be resolved (a dangling link) or names the root itself fails `ManifestPathError` before anything runs, which the CLI reports as a config error (exit 2) and `action_build` as a refusal. `ActionValidation.validate` reports the same refusal as the error `ACTION_YML_PATH_REFUSED`, against `options.root` (the package itself when absent).
+- **A set path is resolved against the package and confined to the workspace root** by `@effected/walker`'s `Confine.real`, links followed. One that leaves the root, cannot be resolved (a dangling link) or names the root itself fails `ManifestPathError` before anything runs, which the CLI reports as a config error (exit 2) and `action_build` as a refusal. `ActionValidation.validate` reports the same refusal as the error `ACTION_YML_PATH_REFUSED`, against `options.root` (the package itself when absent).
 - **Validation reads that file**, and its `runs.main`, `runs.pre` and `runs.post` are relative to the manifest's own directory. After bundling, each one is checked to name a built file: a path in the package's `dist/` is looked up where the bundles were written (the staging directory under `--check` or `dist = false`), and one that names nothing fails `ActionYmlPathError` with the path as the manifest writes it. This check runs with or without a persist.
 - **The persisted `action.yml` has its `runs` paths rewritten** to the persisted layout: each one that resolves inside the package becomes package-relative, so `action/dist/main.js` becomes `dist/main.js` beside the copy. The rewrite is `@effected/yaml`'s `YamlFormat.modifyToStringResult`, so comments and quoting survive. A path that leaves the package is kept as written, and the persisted `runs` check then names it.
 - **`--check` compares the rewritten bytes**, so a persist and then a check is clean, and an edit to the source manifest after the persist is `changed` drift on `action.yml`.

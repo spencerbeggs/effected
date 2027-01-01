@@ -1,10 +1,9 @@
-// confineRelative: table-driven over the escape forms an archive manifest can
+// Confine.relative: table-driven over the escape forms an archive manifest can
 // carry, plus the Effect twin's error channel.
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
-import type { PathEscapeReason } from "../src/Confine.js";
-import { PathEscapeError, confineRelative, confineRelativeResult } from "../src/Confine.js";
+import * as Confine from "../src/Confine.js";
 
 const BASE = "/srv/site";
 
@@ -32,7 +31,7 @@ const confined: ReadonlyArray<readonly [candidate: string, joined: string]> = [
 	["..%2fx", "/srv/site/..%2fx"],
 ];
 
-const refused: ReadonlyArray<readonly [candidate: string, reason: PathEscapeReason]> = [
+const refused: ReadonlyArray<readonly [candidate: string, reason: Confine.PathEscapeReason]> = [
 	["../x", "traversal"],
 	["..", "traversal"],
 	["..\\x", "traversal"],
@@ -92,11 +91,11 @@ const refused: ReadonlyArray<readonly [candidate: string, reason: PathEscapeReas
 	["CON .txt", "reservedName"],
 ];
 
-describe("confineRelativeResult", () => {
+describe("Confine.relativeResult", () => {
 	describe("confined candidates join under the base", () => {
 		for (const [candidate, joined] of confined) {
 			it(JSON.stringify(candidate), () => {
-				assert.deepStrictEqual(confineRelativeResult(BASE, candidate), Result.succeed(joined));
+				assert.deepStrictEqual(Confine.relativeResult(BASE, candidate), Result.succeed(joined));
 			});
 		}
 	});
@@ -105,10 +104,10 @@ describe("confineRelativeResult", () => {
 		for (const base of [BASE, ""]) {
 			for (const [candidate, reason] of refused) {
 				it(`${JSON.stringify(base)} + ${JSON.stringify(candidate)} → ${reason}`, () => {
-					const result = confineRelativeResult(base, candidate);
+					const result = Confine.relativeResult(base, candidate);
 					assert.isTrue(Result.isFailure(result));
 					if (Result.isFailure(result)) {
-						assert.instanceOf(result.failure, PathEscapeError);
+						assert.instanceOf(result.failure, Confine.PathEscapeError);
 						assert.strictEqual(result.failure.reason, reason);
 						assert.strictEqual(result.failure.candidate, candidate);
 					}
@@ -118,31 +117,31 @@ describe("confineRelativeResult", () => {
 	});
 
 	it("strips trailing separators from the base and keeps the rest verbatim", () => {
-		assert.deepStrictEqual(confineRelativeResult("/srv/site/", "x"), Result.succeed("/srv/site/x"));
-		assert.deepStrictEqual(confineRelativeResult("C:\\out\\", "og\\x"), Result.succeed("C:\\out/og/x"));
-		assert.deepStrictEqual(confineRelativeResult("/", "x"), Result.succeed("/x"));
+		assert.deepStrictEqual(Confine.relativeResult("/srv/site/", "x"), Result.succeed("/srv/site/x"));
+		assert.deepStrictEqual(Confine.relativeResult("C:\\out\\", "og\\x"), Result.succeed("C:\\out/og/x"));
+		assert.deepStrictEqual(Confine.relativeResult("/", "x"), Result.succeed("/x"));
 	});
 
 	it("refuses the base itself by default and accepts it, verbatim, under allowBase", () => {
 		for (const candidate of ["", ".", "./", "og/..", "og\\.."]) {
-			const refusedByDefault = confineRelativeResult(BASE, candidate);
+			const refusedByDefault = Confine.relativeResult(BASE, candidate);
 			assert.isTrue(Result.isFailure(refusedByDefault) && refusedByDefault.failure.reason === "empty", candidate);
-			const refusedExplicitly = confineRelativeResult(BASE, candidate, { allowBase: false });
+			const refusedExplicitly = Confine.relativeResult(BASE, candidate, { allowBase: false });
 			assert.isTrue(Result.isFailure(refusedExplicitly) && refusedExplicitly.failure.reason === "empty", candidate);
-			assert.deepStrictEqual(confineRelativeResult(BASE, candidate, { allowBase: true }), Result.succeed(BASE));
+			assert.deepStrictEqual(Confine.relativeResult(BASE, candidate, { allowBase: true }), Result.succeed(BASE));
 		}
-		assert.deepStrictEqual(confineRelativeResult("", ".", { allowBase: true }), Result.succeed(""));
+		assert.deepStrictEqual(Confine.relativeResult("", ".", { allowBase: true }), Result.succeed(""));
 		// It admits the base, nothing wider.
-		const climbing = confineRelativeResult(BASE, "..", { allowBase: true });
+		const climbing = Confine.relativeResult(BASE, "..", { allowBase: true });
 		assert.isTrue(Result.isFailure(climbing) && climbing.failure.reason === "traversal");
 	});
 
 	it("an empty base yields the normalised relative path alone", () => {
-		assert.deepStrictEqual(confineRelativeResult("", "og\\./x"), Result.succeed("og/x"));
+		assert.deepStrictEqual(Confine.relativeResult("", "og\\./x"), Result.succeed("og/x"));
 	});
 
 	it("renders the candidate JSON-quoted, so a control character cannot forge a log line", () => {
-		const result = confineRelativeResult(BASE, "../x\nINFO forged");
+		const result = Confine.relativeResult(BASE, "../x\nINFO forged");
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isFailure(result)) {
 			assert.strictEqual(result.failure.message, 'the path "../x\\nINFO forged" climbs above the base directory');
@@ -150,26 +149,26 @@ describe("confineRelativeResult", () => {
 	});
 });
 
-describe("confineRelative", () => {
+describe("Confine.relative", () => {
 	it.effect("succeeds with the joined path", () =>
 		Effect.gen(function* () {
-			assert.strictEqual(yield* confineRelative(BASE, "og/card.png"), "/srv/site/og/card.png");
+			assert.strictEqual(yield* Confine.relative(BASE, "og/card.png"), "/srv/site/og/card.png");
 		}),
 	);
 
 	it.effect("passes allowBase through", () =>
 		Effect.gen(function* () {
-			assert.strictEqual(yield* confineRelative(BASE, ".", { allowBase: true }), BASE);
-			assert.strictEqual((yield* Effect.flip(confineRelative(BASE, "."))).reason, "empty");
+			assert.strictEqual(yield* Confine.relative(BASE, ".", { allowBase: true }), BASE);
+			assert.strictEqual((yield* Effect.flip(Confine.relative(BASE, "."))).reason, "empty");
 		}),
 	);
 
 	it.effect("fails typed with PathEscapeError, recoverable by tag", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(confineRelative(BASE, "og/../../x"));
+			const error = yield* Effect.flip(Confine.relative(BASE, "og/../../x"));
 			assert.strictEqual(error._tag, "PathEscapeError");
 			assert.strictEqual(error.reason, "traversal");
-			const recovered = yield* confineRelative(BASE, "/abs").pipe(
+			const recovered = yield* Confine.relative(BASE, "/abs").pipe(
 				Effect.catchTag("PathEscapeError", (e) => Effect.succeed(e.reason)),
 			);
 			assert.strictEqual(recovered, "absolute");

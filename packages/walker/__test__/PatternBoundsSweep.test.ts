@@ -13,7 +13,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Result } from "effect";
-import { descendSync } from "../src/DescendSync.js";
+import * as DescendSync from "../src/DescendSync.js";
 import { skipsHiddenDirectories } from "../src/internal/patternBounds.js";
 import { resolveSegments } from "../src/internal/segments.js";
 
@@ -256,7 +256,7 @@ describe("descend over every short pattern", () => {
 							compiled += 1;
 							const pattern = result.success;
 							const label = `${source} ${JSON.stringify(options)}`;
-							const walked = descendSync(pattern, { cwd: "/repo", ...ops });
+							const walked = DescendSync.descendSync(pattern, { cwd: "/repo", ...ops });
 							if (Result.isFailure(walked)) {
 								differences.push(`${label} failed ${walked.failure.reason}`);
 								continue;
@@ -265,7 +265,7 @@ describe("descend over every short pattern", () => {
 							if (!pattern.negated && !pattern.matchesByBasename && !source.includes("**")) {
 								bounded += 1;
 								const maxDepth = Math.max(1, separators(source));
-								const tight = descendSync(pattern, { cwd: "/repo", maxDepth, ...ops });
+								const tight = DescendSync.descendSync(pattern, { cwd: "/repo", maxDepth, ...ops });
 								if (Result.isFailure(tight))
 									differences.push(`${label} maxDepth=${maxDepth} failed ${tight.failure.reason}`);
 								else if (JSON.stringify(tight.success) !== JSON.stringify(walked.success))

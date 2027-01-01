@@ -39,10 +39,10 @@ sources:
     title: "The link check"
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T04:29:04Z
+  at: 2027-01-01T21:38:08Z
 x-okfit-integrity:
   generated:
-    body: 83d102268fe7d757
+    body: d97628c4c5f3075f
 ---
 
 # @effected/bundler
@@ -77,7 +77,7 @@ Module-per-concept under `src/` groups, with `Bundler.ts` the orchestrator over 
 | `report/` | the issue collector, `issues.json`, and `progress.ts`: `BundlerProgress`, the internal `PassTracker` that emits it, and `PassTracking`, the part of it a `buildTargetGroups` seam is handed |
 | `journal/` | the two `.cache/effected/*.jsonl` journals, the `build` and `action` events, and `BuildJournal.previous` |
 | `changesets/` | next versions through `@effected/changesets`, for the optimistic API model and [a local build's manifest](../interfaces/build-artifacts.md#the-next-version-in-a-local-manifest) |
-| `action/` | GitHub Action builds on rolldown, and `progress.ts`: `ActionProgress`. `ActionManifestPath.ts` resolves the `[action] manifest` key (confined to the workspace root by `@effected/walker`'s `confineReal`, failing `ManifestPathError`), checks its `runs` paths from its own directory, and writes the persisted copy with those paths rewritten through `@effected/yaml`'s `YamlFormat` ([the manifest](../interfaces/effected-toml.md#the-action-manifest)) |
+| `action/` | GitHub Action builds on rolldown, and `progress.ts`: `ActionProgress`. `ActionManifestPath.ts` resolves the `[action] manifest` key (confined to the workspace root by `@effected/walker`'s `Confine.real`, failing `ManifestPathError`), checks its `runs` paths from its own directory, and writes the persisted copy with those paths rewritten through `@effected/yaml`'s `YamlFormat` ([the manifest](../interfaces/effected-toml.md#the-action-manifest)) |
 
 ## Progress and the report's numbers
 

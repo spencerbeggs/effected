@@ -12,7 +12,7 @@ sort out later. And check the dependency direction against the peer graph: a
 capability that must import a sibling which already peers on the target closes
 a cycle.
 
-The worked case: a `compileAndExpand` that walks the filesystem, proposed for
+The worked case: an `Expand.compileAndExpand` that walks the filesystem, proposed for
 the pure library `@effected/glob`, is wrong twice. `@effected/walker` peers on
 `glob`, so `glob` importing `walker` closes a `glob → walker → glob` cycle, and
 the function does filesystem IO in a pure library. It belongs in `walker`. Each

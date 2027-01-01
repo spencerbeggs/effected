@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import { MetricSnapshot } from "@effected/testing";
 import { Effect } from "effect";
-import { descend, descendEntries } from "../src/Descend.js";
+import * as Descend from "../src/Descend.js";
 import { platform } from "./fixtures.js";
 
 /**
@@ -25,7 +25,7 @@ describe("descend walk metrics", () => {
 		isolated(
 			Effect.gen(function* () {
 				const pattern = yield* GlobPattern.compile("**/*.ts");
-				assert.deepStrictEqual(yield* descend(pattern, { cwd: "/proj" }), ["src/a.ts", "src/b.ts"]);
+				assert.deepStrictEqual(yield* Descend.descend(pattern, { cwd: "/proj" }), ["src/a.ts", "src/b.ts"]);
 				const state = yield* histogram(ID);
 				assert.strictEqual(state.count, 1);
 				// /proj holds readme.md, other.txt and src; src holds a.ts and b.ts.
@@ -39,8 +39,8 @@ describe("descend walk metrics", () => {
 		isolated(
 			Effect.gen(function* () {
 				const pattern = yield* GlobPattern.compile("**/*.ts");
-				yield* descend(pattern, { cwd: "/proj" });
-				yield* descendEntries(pattern, { cwd: "/proj" });
+				yield* Descend.descend(pattern, { cwd: "/proj" });
+				yield* Descend.descendEntries(pattern, { cwd: "/proj" });
 				const state = yield* histogram(ID);
 				assert.strictEqual(state.count, 2);
 				assert.strictEqual(state.sum, 10);
@@ -52,7 +52,7 @@ describe("descend walk metrics", () => {
 		isolated(
 			Effect.gen(function* () {
 				const pattern = yield* GlobPattern.compile("readme.md");
-				yield* descend(pattern, { cwd: "/proj" });
+				yield* Descend.descend(pattern, { cwd: "/proj" });
 				const state = yield* histogram(ID);
 				assert.strictEqual(state.count, 1);
 				assert.strictEqual(state.sum, 0);
@@ -64,7 +64,7 @@ describe("descend walk metrics", () => {
 		isolated(
 			Effect.gen(function* () {
 				const pattern = yield* GlobPattern.compile("**/*.ts");
-				const error = yield* Effect.flip(descend(pattern, { cwd: "/proj" }));
+				const error = yield* Effect.flip(Descend.descend(pattern, { cwd: "/proj" }));
 				assert.strictEqual(error._tag, "DescendError");
 				const state = yield* histogram(ID);
 				assert.strictEqual(state.count, 1);

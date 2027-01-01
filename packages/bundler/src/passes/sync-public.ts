@@ -1,6 +1,5 @@
 import * as GlobPattern from "@effected/glob/GlobPattern";
-import type { DescendError } from "@effected/walker";
-import { descend } from "@effected/walker";
+import * as Descend from "@effected/walker/Descend";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -19,7 +18,7 @@ const EVERY_FILE = Result.getOrThrow(GlobPattern.compileResult("**", GlobPattern
  *
  * @public
  */
-export type CopyPublicDirError = BuildConfigError | DescendError | PlatformError.PlatformError;
+export type CopyPublicDirError = BuildConfigError | Descend.DescendError | PlatformError.PlatformError;
 
 /** True when both files exist with identical size and bytes. Size is checked first so the byte read is skipped for the common changed case. */
 const sameBytes = Effect.fnUntraced(function* (
@@ -80,7 +79,7 @@ export const copyPublicDir: (
 	if (!(yield* existsLikeNode(sourceDir))) return;
 	// Nothing is pruned, so a `public/.well-known/` or `public/node_modules/` asset still copies; symlinked
 	// directories are not entered.
-	const files = yield* descend(EVERY_FILE, { cwd: path.resolve(sourceDir), prune: [] });
+	const files = yield* Descend.descend(EVERY_FILE, { cwd: path.resolve(sourceDir), prune: [] });
 	for (const rel of files) {
 		const src = path.join(sourceDir, rel);
 		const dst = path.join(outDir, rel);

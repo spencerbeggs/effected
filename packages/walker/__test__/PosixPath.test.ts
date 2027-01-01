@@ -6,7 +6,7 @@
 
 import { posix, win32 } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { PosixPath } from "../src/PosixPath.js";
+import * as PosixPath from "../src/PosixPath.js";
 
 const PATHS: ReadonlyArray<string> = [
 	"",

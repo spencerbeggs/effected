@@ -17,14 +17,14 @@ import { assert, describe, it } from "@effect/vitest";
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Result } from "effect";
-import type { DescendOptions } from "../../src/Descend.js";
+import type * as Descend from "../../src/Descend.js";
+import * as DescendSync from "../../src/DescendSync.js";
+import { NodeSyncPort } from "../../src/node.js";
 
 /** A row's walk options: the root is the tree's, supplied per driver. */
-type RowOptions = Omit<DescendOptions, "cwd">;
+type RowOptions = Omit<Descend.Options, "cwd">;
 
-import { descendSync } from "../../src/DescendSync.js";
 import { resolveSegments } from "../../src/internal/segments.js";
-import { nodeWalkerSyncOps } from "../../src/node-sync.js";
 
 /** The tree, relative to the root: `f.js` is a FILE beside the directories, `link` a link to `real`. */
 const FILES = ["a.js", "f.js", "x/b.js", "real/e/c.js", "real/d.js"] as const;
@@ -180,7 +180,7 @@ describe("dot segments in a pattern resolve as a real filesystem resolves them (
 		withTree((root) => {
 			const walked = rows.map(([source, options]) => [
 				source,
-				Result.getOrThrow(descendSync(compile(source), { cwd: root, ...options, ...nodeWalkerSyncOps })),
+				Result.getOrThrow(DescendSync.descendSync(compile(source), { cwd: root, ...options, ...NodeSyncPort.ops })),
 			]);
 			assert.deepStrictEqual(walked, expectedTable);
 		});
@@ -190,7 +190,7 @@ describe("dot segments in a pattern resolve as a real filesystem resolves them (
 		const ops = memoryOps();
 		const walked = rows.map(([source, options]) => [
 			source,
-			Result.getOrThrow(descendSync(compile(source), { cwd: "/repo", ...options, ...ops })),
+			Result.getOrThrow(DescendSync.descendSync(compile(source), { cwd: "/repo", ...options, ...ops })),
 		]);
 		assert.deepStrictEqual(walked, expectedTable);
 	});

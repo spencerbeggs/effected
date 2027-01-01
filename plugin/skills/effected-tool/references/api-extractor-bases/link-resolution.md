@@ -130,10 +130,9 @@ case above, where the diagnostic says "ambiguous". When the diagnostic says
 *"does not have an export"*, the fix is a plain member reference through the
 exported const — `{@link Walker.ascend}` — with no selector, because `Walker`
 carries a value declaration only. `ConfigMigration.make` in
-`@effected/config-file` and `@effected/walker`'s `Walker` both ship this form
-warnings-clean. Expect the mistake to recur on every kit namespace object
-(`Jsonc`, `ConfigResolver`, `ConfigMigration`, `ConfigCodec`, `MergeStrategy`,
-`Walker`): the failure is invisible to tests and `types:check` and only
+`@effected/config-file` ships this form warnings-clean. Expect the mistake to recur on every kit namespace object
+(`Jsonc`, `ConfigResolver`, `ConfigMigration`, `ConfigCodec`, `MergeStrategy`):
+the failure is invisible to tests and `types:check` and only
 surfaces in the **prod** build's `issues.json`.
 
 ## Four cases where only a backtick span works

@@ -1,5 +1,5 @@
 // @module-tag e2e
-// `@effected/walker/node-sync` over a real filesystem: the sync walk against
+// `@effected/walker/node` over a real filesystem: the sync walk against
 // real `node:fs`, including a real symlink loop under followSymlinks and a real
 // nested-package boundary.
 
@@ -9,10 +9,10 @@ import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as GlobPattern from "@effected/glob/GlobPattern";
 import { Option, Result } from "effect";
-import { confineRealSync } from "../../src/ConfineReal.js";
-import { descendEntriesSync, descendSync } from "../../src/DescendSync.js";
-import { nodeWalkerSyncOps } from "../../src/node-sync.js";
-import { Walker } from "../../src/Walker.js";
+import * as Confine from "../../src/Confine.js";
+import * as DescendSync from "../../src/DescendSync.js";
+import { NodeSyncPort } from "../../src/node.js";
+import * as Walker from "../../src/Walker.js";
 
 const withTree = <A>(f: (root: string) => A): A => {
 	const root = mkdtempSync(join(tmpdir(), "walker-e2e-"));
@@ -36,9 +36,12 @@ describe("descendSync over node:fs", () => {
 	it("a real symlink loop terminates under followSymlinks, and is never entered by default", () => {
 		withTree((root) => {
 			const expected = ["pkg/nested/c.ts", "src/a.ts", "src/lib/b.ts"];
-			assert.deepStrictEqual(Result.getOrThrow(descendSync(all, { cwd: root, ...nodeWalkerSyncOps })), expected);
 			assert.deepStrictEqual(
-				Result.getOrThrow(descendSync(all, { cwd: root, followSymlinks: true, ...nodeWalkerSyncOps })),
+				Result.getOrThrow(DescendSync.descendSync(all, { cwd: root, ...NodeSyncPort.ops })),
+				expected,
+			);
+			assert.deepStrictEqual(
+				Result.getOrThrow(DescendSync.descendSync(all, { cwd: root, followSymlinks: true, ...NodeSyncPort.ops })),
 				expected,
 			);
 		});
@@ -47,7 +50,7 @@ describe("descendSync over node:fs", () => {
 	it("boundaries stop at a real nested package; entries carry real stats", () => {
 		withTree((root) => {
 			const entries = Result.getOrThrow(
-				descendEntriesSync(all, { cwd: root, boundaries: ["package.json"], ...nodeWalkerSyncOps }),
+				DescendSync.descendEntriesSync(all, { cwd: root, boundaries: ["package.json"], ...NodeSyncPort.ops }),
 			);
 			assert.deepStrictEqual(
 				entries.map((entry) => [entry.path, entry.info.size]),
@@ -68,10 +71,10 @@ describe("descendSync over node:fs", () => {
 				writeFileSync(join(root, "a.md"), "");
 				symlinkSync("/dev/null", join(root, "notes.md"));
 				const result = Result.getOrThrow(
-					descendSync(Result.getOrThrow(GlobPattern.compileResult("*.md")), {
+					DescendSync.descendSync(Result.getOrThrow(GlobPattern.compileResult("*.md")), {
 						cwd: root,
 						onUnreadable: "record",
-						...nodeWalkerSyncOps,
+						...NodeSyncPort.ops,
 					}),
 				);
 				assert.deepStrictEqual(result.matches, ["a.md"]);
@@ -83,7 +86,7 @@ describe("descendSync over node:fs", () => {
 	);
 });
 
-describe("confineRealSync over node:fs", () => {
+describe("Confine.realSync over node:fs", () => {
 	const withDangling = <A>(f: (base: string, outside: string) => A): A => {
 		const root = mkdtempSync(join(tmpdir(), "walker-e2e-"));
 		try {
@@ -104,7 +107,7 @@ describe("confineRealSync over node:fs", () => {
 	it("refuses a real dangling link, so no write lands outside the base", () => {
 		withDangling((base, outside) => {
 			for (const candidate of ["dangling", "dangdir/x", "dangling/../../outside/z"]) {
-				const result = confineRealSync(base, candidate, nodeWalkerSyncOps);
+				const result = Confine.realSync(base, candidate, NodeSyncPort.ops);
 				if (Result.isSuccess(result)) writeFileSync(result.success, "x");
 				assert.isTrue(Result.isFailure(result) && result.failure.reason === "unresolvable", candidate);
 			}
@@ -115,7 +118,7 @@ describe("confineRealSync over node:fs", () => {
 	// The control: an absent path with no link in it is still checked lexically.
 	it("accepts an absent path with no link in it, and the write lands inside", () => {
 		withDangling((base) => {
-			const result = confineRealSync(base, "new.txt", nodeWalkerSyncOps);
+			const result = Confine.realSync(base, "new.txt", NodeSyncPort.ops);
 			assert.isTrue(Result.isSuccess(result));
 			if (Result.isSuccess(result)) writeFileSync(result.success, "x");
 			assert.isTrue(existsSync(join(base, "new.txt")));
@@ -128,7 +131,7 @@ describe("readFile and findUpwardSyncWith over node:fs", () => {
 		withTree((root) => {
 			writeFileSync(join(root, "package.json"), JSON.stringify({ name: "héllo" }));
 			writeFileSync(join(root, "src", "package.json"), "{ not json");
-			const { fileSystem, path } = nodeWalkerSyncOps;
+			const { fileSystem, path } = NodeSyncPort.ops;
 			assert.strictEqual(fileSystem.readFile(join(root, "src", "a.ts")), "a");
 			let code: unknown;
 			try {

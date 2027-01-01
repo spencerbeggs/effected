@@ -208,7 +208,7 @@ describe("bundle reachability", () => {
 			"@effected/crypto/StableJson",
 			"@effected/glob/GlobSet",
 			"@effected/telemetry/SpanSeal",
-			"@effected/walker",
+			"@effected/walker/Descend",
 			"effect",
 			"effect/encoding/Hex",
 			"node:crypto",

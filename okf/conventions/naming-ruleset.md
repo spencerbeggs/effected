@@ -49,10 +49,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2027-01-01T04:36:01Z
+  at: 2027-01-01T21:38:08Z
 x-okfit-integrity:
   generated:
-    body: 8cfe4c653d25fa51
+    body: 1b8aeeb0393799ec
   verified:
     by: human:spencer
     at: 2027-01-01T21:06:08Z
@@ -120,7 +120,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | String codec constant and factory | Constant `FromString`, with default options. One factory for each text shape a module reads: `schemaFromString` for one document, and `schemaAllFromString` for a text that holds several (`Yaml` only). In a module that decodes to any value (`Jsonc`, `Toml`, `Yaml`) a factory takes the target schema first, and `Schema.Unknown` is the target for the undecoded value. In a module with one fixed result (`Markdown`, `YamlDocument`) it takes only options. A factory has an options parameter only where the parser has options, which `Toml` does not. | 5 constants and 10 factories, listed in [the list](#new-names-for-each-retired-name) | `chat/ChatThread.ts:119` `FromString`; `http/HttpIncomingMessage.ts:80` `schemaBodyJson`, a function that takes a schema and starts with `schema` |
 | Lint entry verb | `lint` for a rule run over a document that returns findings. `check` for one fixed policy over a model. | 4: `CommitRules.run` and `YamlLint.run` become `lint`, `PeerCheck.run` and `DuplicateCheck.run` become `check` | `ui/testing/Story.ts:632` `check`. Effect has no lint verb, and its `run` executes a program (`Stream.ts:11195`) |
 | View in a terminal region | `mount` starts a view in a terminal region, and closing its scope unmounts it. No public function, constant, type or module is named with the word `live` or `Live`, because it reads as a layer. Decided by the owner.[^owner-mount-ruling] | 8: 3 functions and 5 types, all in `@effected/cli-kit`. `layerLive` is counted under Layers | `ui/Renderer.ts:1056` `mount`, which needs a `Scope` |
-| Module constant | A constant that is a literal string or number is written in capitals, without its module's prefix: `BundleManifest.FILENAME`, `BundleManifest.SPEC`. Nothing else takes capitals. Decided by the owner.[^owner-wave-ruling] | Not counted | None cited |
+| Module constant | A constant that is a literal string or number is written in capitals, without its module's prefix: `BundleManifest.FILENAME`, `BundleManifest.SPEC`. Nothing else takes capitals. Decided by the owner.[^owner-wave-ruling] One constant is exempt: `PosixPath.sep` in `walker` stays in lower case, because it mirrors core's `Path.sep`. | Not counted | None cited |
 | Service keys and data tags | The key string of a service, and the `_tag` of a value that is not an error, are frozen: they do not follow a renamed module or class. An error class's `_tag` still equals its class name and moves with it. Decided by the owner.[^owner-wave-ruling] | 0, because nothing is renamed | None cited |
 | Modules that collide with an Effect root name | See the next table. | 5 names, and 2 more module files | `index.ts` |
 
