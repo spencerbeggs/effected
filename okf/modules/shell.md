@@ -27,10 +27,10 @@ sources:
     title: "GNU Bash Reference Manual: shell syntax, quoting, expansions, redirections"
 generated:
   by: "claude-code/opus-5.5"
-  at: 2026-12-28T18:52:35Z
+  at: 2027-01-01T01:42:28Z
 x-okfit-integrity:
   generated:
-    body: cafcb1a402351dd8
+    body: 4207d472719edee8
 ---
 
 # @effected/shell
@@ -52,7 +52,7 @@ never-fail, never-evaluate contract are recorded in
 `effect` is the only peer, the one
 runtime dependency is [`@effected/telemetry`](telemetry.md) (which itself depends only on `effect`), no `node:` import, no service and no layer.
 `"sideEffects": false`. Line and character positions are deliberately left to
-the caller: every span is a pair of UTF-16 offsets into `ShellScript.source`,
+the caller: every span is a pair of UTF-16 offsets into `ShellScript.ShellScript.source`,
 which `@effected/source`'s `LineIndex` converts if a consumer wants them, so
 this package takes no edge for it.
 
@@ -64,10 +64,10 @@ this package takes no edge for it.
 - **Never fail.** `ShellSyntax.parse` is total and synchronous and never
   throws. Input it cannot finish (an unterminated quote, `$(`, `((`,
   backtick, `${`, heredoc) becomes an `opaque` part running to the end of the
-  input, plus a `ShellDiagnostic` on the script. A guard must never crash or
+  input, plus a `ShellDiagnostic.ShellDiagnostic` on the script. A guard must never crash or
   fall open on odd input. A script records at most 1000 diagnostics, then one
   `DiagnosticLimitReached`.
-- **Fail closed.** `ShellWord.literal` is `Some` only when every part of the
+- **Fail closed.** `ShellWord.ShellWord.literal` is `Some` only when every part of the
   word is bare, single-quoted, double-quoted without expansions, or ANSI-C
   quoted, so a guard reading `git commit` reads exactly what the shell would
   pass. Anything the shell would expand makes it `None`, including brace
@@ -106,7 +106,7 @@ this package takes no edge for it.
   `ShellCommand` unwraps `command` and bash splits `command export X=$y`
   (bash 5.3, probed); the caller passes the context for an operand written
   as `NAME=` under the builtin as written.
-  `ShellDoubleQuotedPart.pieces` gives a double-quoted part's content as
+  `ShellWordPart.ShellDoubleQuotedPart.pieces` gives a double-quoted part's content as
   decoded text runs (strings) and its expansion parts in source order, since
   `value` keeps each expansion's source beside decoded text and an escaped
   `\$b` reads like `$c` there; `literalWith` reads its parts through it.
@@ -116,21 +116,26 @@ this package takes no edge for it.
 
 ## The surface
 
+Each module is a namespace, listed by the index and published at its own
+subpath (`@effected/shell/ShellScript`). A class named after its module is
+reached through it, as `ShellScript.ShellScript`, and what only named a class is
+a function of the module. Exports are written without the module.
+
 | Module | Exports | Concept |
 | --- | --- | --- |
-| `ShellSyntax` | `ShellSyntax` | `parse(input): ShellScript`, total and synchronous; `parseEffect(input)`, the same behind the `ShellSyntax.parseEffect` span with no failure channel. |
-| `ShellScript` | `ShellScript`, `ShellCommandWalk`, `ShellNestedScript`, `ShellTruncation` | `source`, `segments`, `groups`, `comments`, `diagnostics`; `commands()` resolves each segment to a `ShellCommand`; `substitutions()` lists every command and process substitution at this level in source order; `commands({ aliases })` and `allCommands({ commandStrings, shellInput, aliases, shouldStop })` read more; `allCommands({ maxDepth })` parses every distinct substitution body to `maxDepth` (default `ShellScript.defaultMaxDepth`, 16), within an enforced budget (`walkCharacterLimit`, `walkRecordLimit`), into a `ShellCommandWalk`: `scripts` (a `ShellNestedScript` per parsed script, breadth first, with `depth`, `script`, `substitution`, `parent` and `segment`, the index of the parent segment holding the substitution), `truncations` (a `ShellTruncation` per substitution not parsed, with `reason` `"depth"` or `"budget"`, `depth`, `substitution`, `parent` and `segment`), `truncated`, and `commands()` across every script. |
-| `ShellSegment` | `ShellSegment`, `ShellOperator`, `ShellSegmentRole` | One simple command: `words`, `assignments` (leading `FOO=1` prefixes), `redirections`, `operator: Option<ShellOperator>` joining it to the next segment, `groupDepth` (parenthesis nesting), `group: Option<number>` (the innermost `( … )`, an index into `ShellScript.groups`), `role` (`"command"`, `"conditional"` for a `[[ … ]]`'s operands after a split, `"casePattern"`), `inPipeline`, `background`, `start`, `end`; a `heredocs` getter. |
+| `ShellSyntax` | `parse`, `parseEffect` | `parse(input): ShellScript.ShellScript`, total and synchronous; `parseEffect(input)`, the same behind the `ShellSyntax.parseEffect` span with no failure channel. |
+| `ShellScript` | `ShellScript`, `CommandWalk`, `NestedScript`, `Truncation`, `DEFAULT_MAX_DEPTH`, `WALK_RECORD_LIMIT`, `WALK_CHARACTER_LIMIT` | `source`, `segments`, `groups`, `comments`, `diagnostics`; `commands()` resolves each segment to a `ShellCommand.ShellCommand`; `substitutions()` lists every command and process substitution at this level in source order; `commands({ aliases })` and `allCommands({ commandStrings, shellInput, aliases, shouldStop })` read more; `allCommands({ maxDepth })` parses every distinct substitution body to `maxDepth` (default `ShellScript.DEFAULT_MAX_DEPTH`, 16), within an enforced budget (`WALK_CHARACTER_LIMIT`, `WALK_RECORD_LIMIT`), into a `ShellScript.CommandWalk`: `scripts` (a `ShellScript.NestedScript` per parsed script, breadth first, with `depth`, `script`, `substitution`, `parent` and `segment`, the index of the parent segment holding the substitution), `truncations` (a `ShellScript.Truncation` per substitution not parsed, with `reason` `"depth"` or `"budget"`, `depth`, `substitution`, `parent` and `segment`), `truncated`, and `commands()` across every script. |
+| `ShellSegment` | `ShellSegment`, `Operator`, `Role` | One simple command: `words`, `assignments` (leading `FOO=1` prefixes), `redirections`, `operator: Option<ShellSegment.Operator>` joining it to the next segment, `groupDepth` (parenthesis nesting), `group: Option<number>` (the innermost `( … )`, an index into `ShellScript.ShellScript.groups`), `role` (`"command"`, `"conditional"` for a `[[ … ]]`'s operands after a split, `"casePattern"`), `inPipeline`, `background`, `start`, `end`; a `heredocs` getter. |
 | `ShellGroup` | `ShellGroup` | One `( … )` subshell: `start`, `end`, `parent: Option<number>`, `closed`. Groups are numbered in opening order, so a parent precedes its children. |
-| `ShellWord` | `ShellWord` | `start`, `end`, `raw`, `parts`; the derived `joined` (`raw` without the backslash-newlines bash removes, kept only inside a top-level `'…'` or `$'…'` part) and `literal: Option<string>` with ANSI-C escapes decoded; the static `literalWith(word, vars, { context? })` substitutes known plain variables, `context` `"assignment"` (type `ShellWordContext`) reading an assignment's value, which bash neither splits nor globs. |
-| `ShellWordPart` | twelve part classes, `ShellWordPart`, `ShellExpansionPart`, `ShellSubstitutionPart` | Quoting provenance on a domain `kind` discriminant: `bare`, `singleQuoted`, `doubleQuoted` (with its `expansions`, and `pieces`: decoded text runs and expansions apart), `ansiC`, `variable`, `commandSubstitution`, `arithmetic` (the `$((…))` expansion, or with `command` `true` the `((…))` command), `processSubstitution`, `glob`, `brace`, `tilde`, `opaque`. `variable`, `arithmetic`, `brace` and `opaque` carry the `substitutions` inside them. |
-| `ShellAssignment` | `ShellAssignment` | `name`, `append` (`+=`), `value: ShellWord`, `subscript`, `start`, `end`, `raw`, and the derived `joined`; the static `valueWith(assignment, vars?)`, `literalWith` over `value` in the assignment context. |
-| `ShellRedirection` | `ShellRedirection`, `ShellRedirectionOperator`, `ShellRedirectionMode` | `fd: Option<number>`, `variable: Option<string>` (the name in `{fd}<file`), `operator`, `target: ShellWord \| ShellHeredoc`, `start`, `end`; the `mode` getter (`output`, `append`, `input`, `readWrite`, `duplicate`, `heredoc`, `hereString`) and `writes` (output, append, readWrite). `>&` is a duplicate when its fd is not 1 (bash: `2>&f` is an ambiguous redirect and writes nothing) or its literal target is a descriptor (`2`, `2-`, `-`, quoted or escaped); otherwise it writes the file, `>&$x` included (bash 5.3, probed). |
+| `ShellWord` | `ShellWord`, `literalWith`, `Context` | `start`, `end`, `raw`, `parts`; the derived `joined` (`raw` without the backslash-newlines bash removes, kept only inside a top-level `'…'` or `$'…'` part) and `literal: Option<string>` with ANSI-C escapes decoded; `literalWith(word, vars, { context? })` substitutes known plain variables, `context` `"assignment"` (type `Context`) reading an assignment's value, which bash neither splits nor globs. |
+| `ShellWordPart` | twelve part classes, `ShellWordPart`, `ExpansionPart`, `SubstitutionPart` | Quoting provenance on a domain `kind` discriminant: `bare`, `singleQuoted`, `doubleQuoted` (with its `expansions`, and `pieces`: decoded text runs and expansions apart), `ansiC`, `variable`, `commandSubstitution`, `arithmetic` (the `$((…))` expansion, or with `command` `true` the `((…))` command), `processSubstitution`, `glob`, `brace`, `tilde`, `opaque`. `variable`, `arithmetic`, `brace` and `opaque` carry the `substitutions` inside them. |
+| `ShellAssignment` | `ShellAssignment`, `valueWith` | `name`, `append` (`+=`), `value: ShellWord.ShellWord`, `subscript`, `start`, `end`, `raw`, and the derived `joined`; `valueWith(assignment, vars?)`, `literalWith` over `value` in the assignment context. |
+| `ShellRedirection` | `ShellRedirection`, `Operator`, `Mode` | `fd: Option<number>`, `variable: Option<string>` (the name in `{fd}<file`), `operator`, `target: ShellWord.ShellWord \| ShellHeredoc.ShellHeredoc`, `start`, `end`; the `mode` getter (`output`, `append`, `input`, `readWrite`, `duplicate`, `heredoc`, `hereString`) and `writes` (output, append, readWrite). `>&` is a duplicate when its fd is not 1 (bash: `2>&f` is an ambiguous redirect and writes nothing) or its literal target is a descriptor (`2`, `2-`, `-`, quoted or escaped); otherwise it writes the file, `>&$x` included (bash 5.3, probed). |
 | `ShellHeredoc` | `ShellHeredoc` | `delimiter`, `quoted`, `stripTabs` (`<<-`), `body` with `start`/`end` offsets, `terminated`, and `expansions` for an unquoted body; a `text` getter strips `<<-` tabs, and `joined` is the body as bash reads it (backslash-newlines removed from an unquoted body before `<<-` strips each joined line's tabs, kept in a quoted one). |
-| `ShellAssignmentBuiltin` | `ShellAssignmentBuiltin` | `ShellCommand.assignmentBuiltin` for `declare`, `typeset`, `local`, `export`, `readonly`: `builtin`, `options` and `operands` as `internal_getopt` splits them (`+` options for the first three only, `--` in neither list), `resolved` (`false` from a word in option position with no literal), and `associativeFrom: Option<number>`, the first operand whose array keys bash reads as strings, from `fix_assignment_words`' scan of the words as written. |
+| `ShellAssignmentBuiltin` | `ShellAssignmentBuiltin` | `ShellCommand.ShellCommand.assignmentBuiltin` for `declare`, `typeset`, `local`, `export`, `readonly`: `builtin`, `options` and `operands` as `internal_getopt` splits them (`+` options for the first three only, `--` in neither list), `resolved` (`false` from a word in option position with no literal), and `associativeFrom: Option<number>`, the first operand whose array keys bash reads as strings, from `fix_assignment_words`' scan of the words as written. |
 | `ShellComment` | `ShellComment` | A `#` comment's `text`, `start`, `end`. |
-| `ShellDiagnostic` | `ShellDiagnostic`, `ShellDiagnosticCode` | `code`, `offset`, `length`, a derived `message`; the `offset`/`length` pair satisfies `@effected/source`'s `SourceRange`. |
-| `ShellCommand` | `ShellCommand` | `segment`, `name: Option<string>`, `args`, `wrappers`, `evaluated` (the words of every `[[ … ]]` and `((…))` the segment evaluates, skipped or named), `assignmentBuiltin`; `ShellCommand.fromSegment(segment)` unwraps `sudo`, `env`, `command`, `exec`, `nohup` and `time` (matched by last path segment), and skips the words that name no command: reserved words (`!`, `{`, `}`, `if`, `then`, `elif`, `else`, `fi`, `do`, `done`, `while`, `until`, `esac`, `coproc`), `[[ … ]]`, `((…))`, `for`/`select NAME` before `do` or `{`, `function NAME`, and assignments; a `"conditional"` segment names nothing up to its `]]` and a `"casePattern"` segment nothing at all. `ShellCommand.commandString(command, vars?)` returns the script of a shell's `-c` (`bash`, `sh`, `dash`, `zsh`, `ksh`: option clusters, `-o`/`-O` arguments, `--rcfile`, `--` and a lone `-` read) or the space-joined words of `eval`, through `literalWith`, `None` on any non-literal word on the way. |
+| `ShellDiagnostic` | `ShellDiagnostic`, `Code` | `code`, `offset`, `length`, a derived `message`; the `offset`/`length` pair satisfies `@effected/source`'s `SourceRange`. |
+| `ShellCommand` | `ShellCommand`, `fromSegment`, `commandString`, `splitString`, `SplitWord`, `wrapperNames`, `reservedWords` | `segment`, `name: Option<string>`, `args`, `wrappers`, `evaluated` (the words of every `[[ … ]]` and `((…))` the segment evaluates, skipped or named), `assignmentBuiltin`; `ShellCommand.fromSegment(segment)` unwraps `sudo`, `env`, `command`, `exec`, `nohup` and `time` (matched by last path segment), and skips the words that name no command: reserved words (`!`, `{`, `}`, `if`, `then`, `elif`, `else`, `fi`, `do`, `done`, `while`, `until`, `esac`, `coproc`), `[[ … ]]`, `((…))`, `for`/`select NAME` before `do` or `{`, `function NAME`, and assignments; a `"conditional"` segment names nothing up to its `]]` and a `"casePattern"` segment nothing at all. `ShellCommand.commandString(command, vars?)` returns the script of a shell's `-c` (`bash`, `sh`, `dash`, `zsh`, `ksh`: option clusters, `-o`/`-O` arguments, `--rcfile`, `--` and a lone `-` read) or the space-joined words of `eval`, through `literalWith`, `None` on any non-literal word on the way. |
 
 ### Operators and segments
 
@@ -182,7 +187,7 @@ whatever comes instead: a word, an assignment, a redirection or a control
 operator other than a newline, all of which bash rejects, or a `[[ … ]]` or
 `(( … ))` body, which bash accepts and the lexer leaves unmarked
 (over-reporting). Segments carry the innermost one in
-`ShellSegment.function`, and `commands()` still reports body commands, which
+`ShellSegment.ShellSegment.function`, and `commands()` still reports body commands, which
 fails closed. A segment with
 no word, assignment or redirection is dropped. An operator with no command
 before it (`&& b`) records an `EmptyCommand` diagnostic.
@@ -207,7 +212,7 @@ it as a matched pair, spaces, newlines and `#` included, whether or not an
 `=` follows. The lexer does the same: `a[1 << 2]=x` is an assignment, and
 `a[1<<2]` with no `=` a word whose subscript is one `opaque` part. A
 subscript holding a substitution is still an assignment, with the substitution
-on its `subscript` field, so `ShellScript.substitutions` lists it and command
+on its `subscript` field, so `ShellScript.ShellScript.substitutions` lists it and command
 position continues past it. The nested scanner, which does not track command position, reads
 a subscript at every word start inside `$(…)`, which can only over-report.
 When the second parenthesis closes with no `)` right after it (`((cmd) )`),
@@ -268,7 +273,7 @@ an unquoted `${…}` honour the quote in both modes.
 
 ### Command resolution
 
-`ShellCommand.fromSegment` is pure and static, so a consumer can resolve any
+`ShellCommand.fromSegment` is a pure function, so a consumer can resolve any
 segment. It skips the words that name no command, then unwraps the six
 wrappers with their own options (`sudo -u root`, `env -i -u X FOO=1`,
 `exec -a name`, `time -p`, `command -p`). The skipped words include more
@@ -434,10 +439,10 @@ same lead):
   not deduped to the outermost, because an inner part can be one the outer
   body's parse never yields.
 - The walk enforces a budget. Body characters total at most
-  `maxDepth` × the input length, at most `ShellScript.walkCharacterLimit`
-  (64 MiB) whatever the cap, in at most `ShellScript.walkRecordLimit`
+  `maxDepth` × the input length, at most `ShellScript.WALK_CHARACTER_LIMIT`
+  (64 MiB) whatever the cap, in at most `ShellScript.WALK_RECORD_LIMIT`
   (10,000) records, scripts and truncations together. The substitution that
-  would pass it is recorded as a `ShellTruncation` with the reason
+  would pass it is recorded as a `ShellScript.Truncation` with the reason
   `"budget"` and the walk stops, so the guard refuses it like any truncation.
 
 Fix round 2 (rulings of the same lead) closed two linear shapes that still
@@ -445,7 +450,7 @@ cost over a second at 1 MB. Depth truncations were unbudgeted:
 `$(` × 16, then `$()` × 349,000, then `)` × 16 recorded 349,000 of them in
 1,234 ms. And a 100,000-script limit let a cheap fan-out walk for over a
 second (`$($()$()$()$())` repeated to 1 MB: 1,153 ms). So scripts and
-truncation records now share one limit, `ShellScript.walkRecordLimit`, which
+truncation records now share one limit, `ShellScript.WALK_RECORD_LIMIT`, which
 was lowered to 10,000. The queue never holds more substitutions than the
 limit leaves room for (each becomes exactly one record), and the first one
 left out is the walk's one `"budget"` truncation. 10,000 is measured against
@@ -455,7 +460,7 @@ transcripts, the most substitutions one command held, at every depth, was 14
 widest real command.
 
 A command past the cap is never dropped. Each substitution whose body would
-sit deeper than `maxDepth` is recorded as a `ShellTruncation` with the reason
+sit deeper than `maxDepth` is recorded as a `ShellScript.Truncation` with the reason
 `"depth"` (and the depth its body would have had, the part, and the index of
 the script holding it), and `truncated` is `true`; the README guard refuses a
 truncated walk, even when the body is harmless, since it was not read. The
@@ -501,7 +506,7 @@ marked as round 2):
   21 ms (145 scripts, no truncation) at `Infinity`. The 6,171-byte guard
   repro is refused in 3 ms. 48 KB of gadgets walks in 41 ms to its budget
   (822 scripts, 175 MB resident for the whole process).
-- Constructing a `ShellNestedScript` does not re-validate the script it
+- Constructing a `ShellScript.NestedScript` does not re-validate the script it
   holds: 1,000 makes take 2.3 ms over a one-segment script and 1.5 ms over a
   100,000-segment one.
 
@@ -541,12 +546,15 @@ returns a truncation for half a million `$(`; and walks a 4,000-deep chain at
 
 `src/internal/` is the engine: one forward scan producing raw records
 (`internal/lexer.ts`), a nesting-aware skip scanner for opaque bodies
-(`internal/nested.ts`) and the ANSI-C decoder (`internal/ansiC.ts`). It imports
-no public module. `materialize.ts`, a private module and the only importer of
-`internal/lexer.ts`, materializes the records into the Schema classes;
-`ShellSyntax.parse` and `ShellScript.allCommands` both build scripts from it,
-so neither imports the other. Nothing recurses on input depth: the nested scanner keeps an explicit
-frame stack, the bracket-glob scan caches its last failure, and brace
+(`internal/nested.ts`) and the ANSI-C decoder (`internal/ansiC.ts`).
+`internal/materialize.ts`, the only importer of `internal/lexer.ts`,
+materializes the records into the Schema classes; `ShellSyntax.parse` and
+`ShellScript.ShellScript.allCommands` both build scripts from it, so neither
+needs the other. Every class the parse builds is declared in an
+`internal/shell*.ts` file and published by name from its module, so the engine
+never imports the module it serves. `ShellScript`, `NestedScript`, `Truncation`
+and `CommandWalk` are built only by their own module and stay in it.
+Nothing recurses on input depth: the nested scanner keeps an explicit frame stack, the bracket-glob scan caches its last failure, and brace
 expansion is matched with a stack over the word's events, so every input is
 lexed in linear time.
 
@@ -636,7 +644,7 @@ read differently is unread (`zsh -oerrexit -c '…'`, `bash +c '…'`,
 `bash -login -c '…'`), and so is `ksh 'git push'`, because ksh93 expands a
 script's name as shell text.
 
-This was checked against GNU bash 5.3 only, with the reviewed shapes, every position of a backslash-newline in them, and a random differential fuzz. That is evidence, not proof: dash and zsh were not tested, and POSIX-mode bash only for the quote rule above. A guard must not treat `commands()` as a complete gate until these are closed. Three parser modes hide a command with no diagnostic: under `shopt -s extglob` (or an inherited `BASHOPTS`), `echo @(<<E)` and `cat <<E@(x)` read a heredoc bash does not; under `shopt -s expand_aliases` an alias body is never read (`alias c='git commit'`, then `c`); and POSIX mode is otherwise unchecked, except that it expands aliases in a non-interactive shell (`BASH_ALIASES[1]=cmd`, then `1` on the next line). So refuse `shopt`, `alias`, `set -o posix` and any write to `POSIXLY_CORRECT`, assignment tokens or not (`: ${POSIXLY_CORRECT:=1}`, `for POSIXLY_CORRECT in 1`, `select POSIXLY_CORRECT in 1`, `declare {POSIXLY_CORRECT,y}=1` each turned it on), which are reported as command names and assignments, and control the environment (an inherited `POSIXLY_CORRECT`, `BASHOPTS`, `SHELLOPTS` or `PS4`). `hash -p /path/cmd ls`, `enable -n printf` and a write to `BASH_CMDS` or `BASH_ALIASES` with any key, letter-free ones included (`BASH_CMDS[1]=/path/cmd; 1`, `BASH_CMDS=([1]=…)`), make a name run something else, the `alias` class: refuse them too (the README guard refuses any mention of `PS4`, `POSIXLY_CORRECT`, `BASH_CMDS` or `BASH_ALIASES` once quotes and backslashes are removed). A guard matches `joined`, never `raw`: the parse joins `\⏎` (`[\⏎[` is `[[`) but `raw` keeps it, so `[\⏎[ x -eq 0 ]]`, `(\⏎( x ))` and `$\⏎{!x}` slip past a pattern over `raw`. Text handed to another parser is not read: `eval`, `bash -c`, `source`, `xargs`, `find -exec` and `ssh` are reported as their own name, and so are argv wrappers `ShellCommand` does not unwrap (`nice`, `timeout`, `stdbuf`, `setsid`, `doas`, `chroot`, `builtin`). Nor is text bash evaluates as arithmetic, a name or a prompt, where a quoted `'a[$(cmd)]'`, or a variable holding one, runs `cmd` (each checked under bash 5.3): `let`, `trap`, `read`, `declare -i` / `typeset -i` / `local -i` / `export -i` / `readonly -i`, a nameref (`declare -n`) and later assignments to an integer variable, a subscripted name given to `declare` / `typeset` / `local` with any options (`declare 'a[$(cmd)]=1'`, or a name a variable supplies, `declare "$x"`; `export` and `readonly` run nothing for it), `printf -v`, `[ -v` and `test -v`, `[[ … ]]` with an arithmetic test (`-eq -ne -lt -le -gt -ge`, bare names included) or `-v`, `(( … ))` / `$(( … ))` / `$[ … ]` / `for (( … ))` over a variable, a variable as a subscript, array-literal key, substring offset or length, or indirection (`${a[x]}`, `a[x]=2`, `a=([x]=1)`, `${a:x}`, `${@:x}`, `${a[@]:x}`, `${s: -x}`, `${!x}`, special parameters too: `${-:x}`, `${?:x}`, `${$:x}`, `${#:x}`), `${x@P}` and `PS4` under xtrace (`PS4='$(cmd)'; set -x; :`, also `set -o xtrace`, `shopt -so xtrace`, `bash -x`), and an indexed array's key over a name in an assignment builtin's array value (`declare -a x=([k]=1)`, `declare x=(…)`, `export x=(…)`, where the unquoted literal `declare -A h=([k]=1)` evaluates nothing, though an `-A` after the value does not count), and a quoted, escaped or expanded value the builtin re-reads as an array when its target is one, `local` included when the name is already a local array in the same function (`declare -a 'x=($(cmd))'`, `v='($(cmd))'; declare -a x="$v"`, `x=(); declare x='($(cmd))'`), which the parse cannot see because the text is quoted. A guard must refuse these by name, as the README guard does, reading `[[ … ]]` and `((…))` from `ShellCommand.evaluated`. The segmenter also splits a `[[ … ]]` on `&&`, `||` and `(`, so its operands surface as fake command names in later segments (`[[ 0 == 1 || 'a[$(cmd)]' -eq 0 ]]` names `a[$(cmd)]`): the README guard follows a `[[` to its unquoted `]]` across segments. An option a variable supplies (`[ "$op" x ]`) is read only at run time. A script with any diagnostic may hide a command (`x=$(echo a[ )` swallows the lines after it as one unterminated substitution), so treat every diagnostic as a refusal, as the README guard does.
+This was checked against GNU bash 5.3 only, with the reviewed shapes, every position of a backslash-newline in them, and a random differential fuzz. That is evidence, not proof: dash and zsh were not tested, and POSIX-mode bash only for the quote rule above. A guard must not treat `commands()` as a complete gate until these are closed. Three parser modes hide a command with no diagnostic: under `shopt -s extglob` (or an inherited `BASHOPTS`), `echo @(<<E)` and `cat <<E@(x)` read a heredoc bash does not; under `shopt -s expand_aliases` an alias body is never read (`alias c='git commit'`, then `c`); and POSIX mode is otherwise unchecked, except that it expands aliases in a non-interactive shell (`BASH_ALIASES[1]=cmd`, then `1` on the next line). So refuse `shopt`, `alias`, `set -o posix` and any write to `POSIXLY_CORRECT`, assignment tokens or not (`: ${POSIXLY_CORRECT:=1}`, `for POSIXLY_CORRECT in 1`, `select POSIXLY_CORRECT in 1`, `declare {POSIXLY_CORRECT,y}=1` each turned it on), which are reported as command names and assignments, and control the environment (an inherited `POSIXLY_CORRECT`, `BASHOPTS`, `SHELLOPTS` or `PS4`). `hash -p /path/cmd ls`, `enable -n printf` and a write to `BASH_CMDS` or `BASH_ALIASES` with any key, letter-free ones included (`BASH_CMDS[1]=/path/cmd; 1`, `BASH_CMDS=([1]=…)`), make a name run something else, the `alias` class: refuse them too (the README guard refuses any mention of `PS4`, `POSIXLY_CORRECT`, `BASH_CMDS` or `BASH_ALIASES` once quotes and backslashes are removed). A guard matches `joined`, never `raw`: the parse joins `\⏎` (`[\⏎[` is `[[`) but `raw` keeps it, so `[\⏎[ x -eq 0 ]]`, `(\⏎( x ))` and `$\⏎{!x}` slip past a pattern over `raw`. Text handed to another parser is not read: `eval`, `bash -c`, `source`, `xargs`, `find -exec` and `ssh` are reported as their own name, and so are argv wrappers `ShellCommand` does not unwrap (`nice`, `timeout`, `stdbuf`, `setsid`, `doas`, `chroot`, `builtin`). Nor is text bash evaluates as arithmetic, a name or a prompt, where a quoted `'a[$(cmd)]'`, or a variable holding one, runs `cmd` (each checked under bash 5.3): `let`, `trap`, `read`, `declare -i` / `typeset -i` / `local -i` / `export -i` / `readonly -i`, a nameref (`declare -n`) and later assignments to an integer variable, a subscripted name given to `declare` / `typeset` / `local` with any options (`declare 'a[$(cmd)]=1'`, or a name a variable supplies, `declare "$x"`; `export` and `readonly` run nothing for it), `printf -v`, `[ -v` and `test -v`, `[[ … ]]` with an arithmetic test (`-eq -ne -lt -le -gt -ge`, bare names included) or `-v`, `(( … ))` / `$(( … ))` / `$[ … ]` / `for (( … ))` over a variable, a variable as a subscript, array-literal key, substring offset or length, or indirection (`${a[x]}`, `a[x]=2`, `a=([x]=1)`, `${a:x}`, `${@:x}`, `${a[@]:x}`, `${s: -x}`, `${!x}`, special parameters too: `${-:x}`, `${?:x}`, `${$:x}`, `${#:x}`), `${x@P}` and `PS4` under xtrace (`PS4='$(cmd)'; set -x; :`, also `set -o xtrace`, `shopt -so xtrace`, `bash -x`), and an indexed array's key over a name in an assignment builtin's array value (`declare -a x=([k]=1)`, `declare x=(…)`, `export x=(…)`, where the unquoted literal `declare -A h=([k]=1)` evaluates nothing, though an `-A` after the value does not count), and a quoted, escaped or expanded value the builtin re-reads as an array when its target is one, `local` included when the name is already a local array in the same function (`declare -a 'x=($(cmd))'`, `v='($(cmd))'; declare -a x="$v"`, `x=(); declare x='($(cmd))'`), which the parse cannot see because the text is quoted. A guard must refuse these by name, as the README guard does, reading `[[ … ]]` and `((…))` from `ShellCommand.ShellCommand.evaluated`. The segmenter also splits a `[[ … ]]` on `&&`, `||` and `(`, so its operands surface as fake command names in later segments (`[[ 0 == 1 || 'a[$(cmd)]' -eq 0 ]]` names `a[$(cmd)]`): the README guard follows a `[[` to its unquoted `]]` across segments. An option a variable supplies (`[ "$op" x ]`) is read only at run time. A script with any diagnostic may hide a command (`x=$(echo a[ )` swallows the lines after it as one unterminated substitution), so treat every diagnostic as a refusal, as the README guard does.
 
 [^issue-1204]: <https://github.com/spencerbeggs/effected/issues/1204>
 [^systems-guard]: savvy-web/systems,

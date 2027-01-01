@@ -1,11 +1,10 @@
 // A leading variable assignment of a simple command: the `FOO=1` in
 // `FOO=1 git commit`.
 
-import type * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { NO_VARS, removeContinuations } from "./raw.js";
+import { removeContinuations } from "./raw.js";
 import { ShellWord } from "./shellWord.js";
-import { ShellSubstitutionPart } from "./shellWordPart.js";
+import { SubstitutionPart } from "./shellWordPart.js";
 
 /**
  * A `NAME=value` or `NAME+=value` prefix of a simple command.
@@ -16,7 +15,7 @@ import { ShellSubstitutionPart } from "./shellWordPart.js";
  * (`arr[0]`), which is read as bash reads it: a matched `[ … ]` holding
  * spaces, newlines, `#` or `<<` as plain text. `subscript` lists the command
  * and process substitutions inside it (`arr[$(cmd)]=1`), which
- * `ShellScript.substitutions` reaches. `value` is the word after `=`, lexed as
+ * `ShellScript.ShellScript.substitutions` reaches. `value` is the word after `=`, lexed as
  * bash lexes an assignment value: no pathname or brace expansion, and a tilde after `=` or
  * `:` is marked. An empty value is an empty word whose `literal` is
  * `Some("")`. An array value, `arr=(a b)`, is one `opaque` part.
@@ -29,7 +28,7 @@ export class ShellAssignment extends Schema.Class<ShellAssignment>("ShellAssignm
 	name: Schema.String,
 	append: Schema.Boolean,
 	value: ShellWord,
-	subscript: Schema.Array(ShellSubstitutionPart),
+	subscript: Schema.Array(SubstitutionPart),
 	start: Schema.Number,
 	end: Schema.Number,
 	raw: Schema.String,
@@ -40,30 +39,10 @@ export class ShellAssignment extends Schema.Class<ShellAssignment>("ShellAssignm
 	 *
 	 * @remarks
 	 * The name, subscript and operator are joined throughout, and the value
-	 * as {@link ShellWord.joined} joins it. Match a pattern against this,
+	 * as {@link ShellWord.ShellWord.joined} joins it. Match a pattern against this,
 	 * never against `raw`.
 	 */
 	get joined(): string {
 		return removeContinuations(this.raw.slice(0, this.value.start - this.start)) + this.value.joined;
-	}
-
-	/**
-	 * The value bash assigns, with every plain `$NAME` or `${NAME}` in it
-	 * replaced by that name's value in `vars`.
-	 *
-	 * @remarks
-	 * {@link ShellWord.literalWith} over `value` in the `"assignment"`
-	 * context: bash does not split or glob an assignment's value, so
-	 * `X=$y` assigns `$y`'s value whole and `X=*` assigns `*`. Still `None`
-	 * for a name `vars` lacks, any other expansion, a brace span and a tilde
-	 * bash expands (`X=~/a`, `X=a:~/b`). For `+=` this is the text appended,
-	 * not the variable's new value; `subscript` is not read.
-	 *
-	 * @param assignment - The assignment to read.
-	 * @param vars - The known variables, by name; none by default.
-	 * @returns The assigned value, or `None` when it cannot be known.
-	 */
-	static valueWith(assignment: ShellAssignment, vars: ReadonlyMap<string, string> = NO_VARS): Option.Option<string> {
-		return ShellWord.literalWith(assignment.value, vars, { context: "assignment" });
 	}
 }

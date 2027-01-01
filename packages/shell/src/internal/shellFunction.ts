@@ -18,13 +18,13 @@ import * as Schema from "effect/Schema";
  * is part of the definition. bash takes only a compound command as a body,
  * with nothing but newlines before it, and rejects the script otherwise
  * (`f() echo x`, `f(); { x; }`, `f() >o { x; }`); it also accepts a
- * `[[ … ]]` or `(( … ))` body, which is left unmarked, over-reporting. `parent` is the index in `ShellScript.functions` of
+ * `[[ … ]]` or `(( … ))` body, which is left unmarked, over-reporting. `parent` is the index in `ShellScript.ShellScript.functions` of
  * the definition it sits in, `None` at the top level, so definitions are
  * numbered in source order with a parent before its children.
  *
  * Every segment of a definition, its head (`f`, `function f`) included,
- * names it in `ShellSegment.function`. Its commands are still parsed and
- * reported by `ShellScript.commands()`: a guard that allows a definition but
+ * names it in `ShellSegment.ShellSegment.function`. Its commands are still parsed and
+ * reported by `ShellScript.ShellScript.commands()`: a guard that allows a definition but
  * not a call must then track the names a script defines, since `f` later
  * runs the body without naming it.
  *

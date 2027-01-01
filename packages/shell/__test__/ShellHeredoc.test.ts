@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { ShellHeredoc } from "../src/index.js";
-import { ShellSyntax } from "../src/index.js";
+import type * as ShellHeredoc from "../src/ShellHeredoc.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
-const heredocs = (input: string): ReadonlyArray<ShellHeredoc> =>
+const heredocs = (input: string): ReadonlyArray<ShellHeredoc.ShellHeredoc> =>
 	ShellSyntax.parse(input).segments.flatMap((segment) => segment.heredocs);
 
 describe("heredocs", () => {
@@ -122,7 +122,7 @@ describe("heredocs", () => {
 // an unquoted body joins a backslash-newline before `<<-` strips the leading
 // tabs of the joined line, and a quoted body keeps every backslash-newline.
 describe("ShellHeredoc.joined", () => {
-	const first = (input: string): ShellHeredoc => heredocs(input)[0] as ShellHeredoc;
+	const first = (input: string): ShellHeredoc.ShellHeredoc => heredocs(input)[0] as ShellHeredoc.ShellHeredoc;
 
 	it("removes backslash-newlines from an unquoted body, as bash reads it", () => {
 		const heredoc = first("cat <<E\na\\\nb $\\\n{x}\nE\n");

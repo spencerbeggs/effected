@@ -4,8 +4,9 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { ShellWord } from "../src/index.js";
-import { ShellAssignment, ShellSyntax, ShellWord as Word } from "../src/index.js";
+import * as ShellAssignment from "../src/ShellAssignment.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
+import * as ShellWord from "../src/ShellWord.js";
 
 const VARS: ReadonlyMap<string, string> = new Map([
 	["x", "V"],
@@ -21,7 +22,7 @@ const VARS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** The only word of `input`'s only segment, as a command argument or an assignment value. */
-const wordOf = (input: string): ShellWord => {
+const wordOf = (input: string): ShellWord.ShellWord => {
 	const [segment] = ShellSyntax.parse(input).segments;
 	const word = segment?.words[0] ?? segment?.assignments[0]?.value;
 	if (word === undefined) throw new Error(`no word in ${JSON.stringify(input)}`);
@@ -29,7 +30,7 @@ const wordOf = (input: string): ShellWord => {
 };
 
 const literalWith = (input: string, vars: ReadonlyMap<string, string> = VARS): string | null =>
-	Option.getOrNull(Word.literalWith(wordOf(input), vars));
+	Option.getOrNull(ShellWord.literalWith(wordOf(input), vars));
 
 describe("ShellWord.literalWith", () => {
 	describe("substitutes a plain name found in vars", () => {
@@ -163,20 +164,20 @@ describe("ShellWord.literalWith", () => {
 			"*",
 		]) {
 			const word = wordOf(input);
-			assert.deepStrictEqual(Word.literalWith(word, new Map()), word.literal, input);
+			assert.deepStrictEqual(ShellWord.literalWith(word, new Map()), word.literal, input);
 		}
 	});
 });
 
 /** The word at `index` of the first segment's words. */
-const argOf = (input: string, index = 1): ShellWord => {
+const argOf = (input: string, index = 1): ShellWord.ShellWord => {
 	const word = ShellSyntax.parse(input).segments[0]?.words[index];
 	if (word === undefined) throw new Error(`no word ${index} in ${JSON.stringify(input)}`);
 	return word;
 };
 
-const assigned = (word: ShellWord, vars: ReadonlyMap<string, string> = VARS): string | null =>
-	Option.getOrNull(Word.literalWith(word, vars, { context: "assignment" }));
+const assigned = (word: ShellWord.ShellWord, vars: ReadonlyMap<string, string> = VARS): string | null =>
+	Option.getOrNull(ShellWord.literalWith(word, vars, { context: "assignment" }));
 
 // Expected values from GNU bash 5.3: `X=WORD; printf '<%s>' "$X"`, and for a
 // declaration builtin `export X=WORD` in a directory holding files to glob.
@@ -222,7 +223,7 @@ describe("ShellWord.literalWith in an assignment context", () => {
 
 	it("is literalWith's default reading for a word context", () => {
 		const word = wordOf("X=$spaced");
-		assert.deepStrictEqual(Word.literalWith(word, VARS, { context: "word" }), Word.literalWith(word, VARS));
+		assert.deepStrictEqual(ShellWord.literalWith(word, VARS, { context: "word" }), ShellWord.literalWith(word, VARS));
 	});
 });
 
@@ -315,7 +316,7 @@ describe("a tilde in a word written as an assignment", () => {
 			JSON.stringify(word.parts.map((part) => part.kind)),
 		);
 		assert.isNull(Option.getOrNull(word.literal));
-		assert.isNull(Option.getOrNull(Word.literalWith(word, VARS, { context: "assignment" })));
+		assert.isNull(Option.getOrNull(ShellWord.literalWith(word, VARS, { context: "assignment" })));
 	});
 
 	it.each([
@@ -333,7 +334,10 @@ describe("a tilde in a word written as an assignment", () => {
 		["an unclosed subscript", "echo X[a:~/b", "X[a:~/b"],
 	])("keeps a tilde bash leaves in %s", (_, input, expected) => {
 		assert.strictEqual(literalOf(input), expected);
-		assert.strictEqual(Option.getOrNull(Word.literalWith(argOf(input), VARS, { context: "assignment" })), expected);
+		assert.strictEqual(
+			Option.getOrNull(ShellWord.literalWith(argOf(input), VARS, { context: "assignment" })),
+			expected,
+		);
 	});
 
 	it("splits the tilde parts of a value after : as bash reads them", () => {

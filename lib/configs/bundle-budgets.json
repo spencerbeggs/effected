@@ -768,5 +768,29 @@
 		},
 		"rolldown": 1000,
 		"esbuild": 1000
+	},
+	{
+		"package": "@effected/shell",
+		"entry": ".",
+		"member": "ShellWord.literalWith",
+		"marker": "assignment",
+		"absent": {
+			"rolldown": ["ShellAnsiCPart", "UnterminatedSubscript", "ShellCommandWalk"],
+			"esbuild": ["UnterminatedSubscript", "ShellCommandWalk"]
+		},
+		"rolldown": 1500,
+		"esbuild": 5000
+	},
+	{
+		"package": "@effected/shell",
+		"entry": "./ShellWord",
+		"member": "literalWith",
+		"marker": "assignment",
+		"absent": {
+			"rolldown": ["ShellAnsiCPart", "UnterminatedSubscript", "ShellCommandWalk"],
+			"esbuild": ["ShellAnsiCPart", "UnterminatedSubscript", "ShellCommandWalk"]
+		},
+		"rolldown": 1500,
+		"esbuild": 1500
 	}
 ]

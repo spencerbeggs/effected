@@ -9,10 +9,10 @@ import * as Schema from "effect/Schema";
  * @remarks
  * `start` is the offset of its `(` and `end` the offset past its `)`, or the
  * end of the source when it has none (`closed` is then `false`, and bash
- * rejects the script). `parent` is the index in `ShellScript.groups` of the
+ * rejects the script). `parent` is the index in `ShellScript.ShellScript.groups` of the
  * group it sits in, `None` at the top level, so the groups form a tree.
  * Groups are numbered by their `(`, in source order. A segment names its
- * innermost group in `ShellSegment.group`.
+ * innermost group in `ShellSegment.ShellSegment.group`.
  *
  * Only a subshell is a group: the parentheses of `[[ ( … ) ]]`, a `case`
  * pattern's `)` and a function definition's `NAME()` open none, and

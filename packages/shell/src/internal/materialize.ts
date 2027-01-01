@@ -2,7 +2,7 @@
 // into the Schema classes. Cycle firewall: the engine (`lexer.ts` and the files
 // it imports) emits raw records and imports no Schema class, and this is the
 // only module that imports `lexer.ts`. `ShellSyntax.parse` and
-// `ShellScript.allCommands` both build their scripts from it, so neither
+// `ShellScript.ShellScript.allCommands` both build their scripts from it, so neither
 // imports the other.
 
 import * as Option from "effect/Option";
@@ -27,7 +27,7 @@ import { ShellHeredoc } from "./shellHeredoc.js";
 import { ShellRedirection } from "./shellRedirection.js";
 import { ShellSegment } from "./shellSegment.js";
 import { ShellWord } from "./shellWord.js";
-import type { ShellExpansionPart, ShellSubstitutionPart, ShellWordPart } from "./shellWordPart.js";
+import type { ExpansionPart, ShellWordPart, SubstitutionPart } from "./shellWordPart.js";
 import {
 	ShellAnsiCPart,
 	ShellArithmeticPart,
@@ -65,13 +65,13 @@ const processSubstitution = (source: string, raw: RawProcessSubstitution): Shell
 		bodyEnd: raw.bodyEnd,
 	});
 
-const substitution = (source: string, raw: RawSubstitution): ShellSubstitutionPart =>
+const substitution = (source: string, raw: RawSubstitution): SubstitutionPart =>
 	raw.kind === "commandSubstitution" ? commandSubstitution(source, raw) : processSubstitution(source, raw);
 
-const substitutions = (source: string, raws: ReadonlyArray<RawSubstitution>): Array<ShellSubstitutionPart> =>
+const substitutions = (source: string, raws: ReadonlyArray<RawSubstitution>): Array<SubstitutionPart> =>
 	raws.map((inner) => substitution(source, inner));
 
-const expansion = (source: string, raw: RawExpansion): ShellExpansionPart => {
+const expansion = (source: string, raw: RawExpansion): ExpansionPart => {
 	switch (raw.kind) {
 		case "commandSubstitution":
 			return commandSubstitution(source, raw);

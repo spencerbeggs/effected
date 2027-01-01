@@ -62,7 +62,7 @@ export class ShellAssignmentBuiltin extends Schema.Class<ShellAssignmentBuiltin>
  * Read an assignment builtin's arguments: `None` when `name` is not one of
  * the five. `word` is the command's name word as written, `args` the words
  * after it, and `wrapped` whether a wrapper ran it. Not exported from the
- * package; `ShellCommand.assignmentBuiltin` calls it.
+ * package; `ShellCommand.ShellCommand.assignmentBuiltin` calls it.
  */
 export const readAssignmentBuiltin = (
 	name: string,

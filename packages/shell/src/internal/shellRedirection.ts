@@ -19,17 +19,17 @@ import { ShellWord } from "./shellWord.js";
  *
  * @public
  */
-export const ShellRedirectionOperator = Schema.Literals(SHELL_REDIRECTION_OPERATORS);
+export const Operator = Schema.Literals(SHELL_REDIRECTION_OPERATORS);
 
 /**
- * The union of {@link (ShellRedirectionOperator:variable)} string literals.
+ * The union of {@link ShellRedirection.(Operator:variable)} string literals.
  *
  * @public
  */
-export type ShellRedirectionOperator = typeof ShellRedirectionOperator.Type;
+export type Operator = typeof Operator.Type;
 
 /**
- * How a redirection uses its target, from {@link ShellRedirection.mode}.
+ * How a redirection uses its target, from {@link ShellRedirection.ShellRedirection.mode}.
  *
  * @remarks
  * `"output"` creates or truncates a file (`>`, `>|`, `&>`, and `>&` with a
@@ -41,14 +41,14 @@ export type ShellRedirectionOperator = typeof ShellRedirectionOperator.Type;
  *
  * @public
  */
-export const ShellRedirectionMode = Schema.Literals(SHELL_REDIRECTION_MODES);
+export const Mode = Schema.Literals(SHELL_REDIRECTION_MODES);
 
 /**
- * The union of {@link (ShellRedirectionMode:variable)} string literals.
+ * The union of {@link ShellRedirection.(Mode:variable)} string literals.
  *
  * @public
  */
-export type ShellRedirectionMode = typeof ShellRedirectionMode.Type;
+export type Mode = typeof Mode.Type;
 
 /** A `>&` or `<&` target bash reads as a descriptor: digits, then an optional `-` that moves it, or a lone `-`. */
 const DESCRIPTOR = /^(?:[0-9]+-?|-)$/;
@@ -62,8 +62,8 @@ const DESCRIPTOR = /^(?:[0-9]+-?|-)$/;
  * the shell opens a descriptor of its own choice and stores its number in that
  * variable: `fd`, or `a[0]` for an array element. bash 3.2, which macOS ships,
  * reads `{fd}` as a word instead. A subscript that expands (`{a[$i]}<file`) is
- * kept as a word too, and `variable` is `None`. `target` is a {@link ShellHeredoc} for `<<` and `<<-` and a
- * {@link ShellWord} for every other operator, discriminated on `kind`. The
+ * kept as a word too, and `variable` is `None`. `target` is a {@link ShellHeredoc.ShellHeredoc} for `<<` and `<<-` and a
+ * {@link ShellWord.ShellWord} for every other operator, discriminated on `kind`. The
  * one exception is a `<<` inside a `((` the lexer had to treat as two
  * subshells, where it may be an arithmetic shift: there it takes a word
  * target and opens no heredoc, so no line after it is hidden. A
@@ -77,7 +77,7 @@ const DESCRIPTOR = /^(?:[0-9]+-?|-)$/;
 export class ShellRedirection extends Schema.Class<ShellRedirection>("ShellRedirection")({
 	fd: Schema.Option(Schema.Number),
 	variable: Schema.Option(Schema.String),
-	operator: ShellRedirectionOperator,
+	operator: Operator,
 	target: Schema.Union([ShellWord, ShellHeredoc]),
 	start: Schema.Number,
 	end: Schema.Number,
@@ -95,9 +95,9 @@ export class ShellRedirection extends Schema.Class<ShellRedirection>("ShellRedir
 	 * is `"output"` too. bash refuses a file target for `<&` and for `>&`
 	 * with a descriptor other than 1 ("ambiguous redirect"), so those are
 	 * `"duplicate"` and write nothing. See
-	 * {@link (ShellRedirectionMode:variable)}.
+	 * {@link ShellRedirection.(Mode:variable)}.
 	 */
-	get mode(): ShellRedirectionMode {
+	get mode(): Mode {
 		switch (this.operator) {
 			case ">":
 			case ">|":
@@ -130,7 +130,7 @@ export class ShellRedirection extends Schema.Class<ShellRedirection>("ShellRedir
 	 *
 	 * @remarks
 	 * The file is the target word, which a guard reads with
-	 * `ShellWord.literal` or `ShellWord.literalWith`. `/dev/null` counts: the
+	 * `ShellWord.ShellWord.literal` or `ShellWord.literalWith`. `/dev/null` counts: the
 	 * mode says what the redirection does, not what the file is.
 	 */
 	get writes(): boolean {

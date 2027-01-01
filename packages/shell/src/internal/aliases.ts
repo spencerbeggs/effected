@@ -1,6 +1,6 @@
 // Alias expansion: rewrite a script's text as bash rewrites it before it
-// parses, for the aliases a caller knows. `ShellScript.commands` and
-// `ShellScript.allCommands` call it.
+// parses, for the aliases a caller knows. `ShellScript.ShellScript.commands` and
+// `ShellScript.ShellScript.allCommands` call it.
 //
 // bash expands aliases while it tokenizes, so a body can change how the text
 // after it reads. Only a body that cannot is expanded here (`readBody`), so

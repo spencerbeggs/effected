@@ -134,8 +134,9 @@ written. A guard that runs a pattern over `raw` (`/\(\(/`, `/^\[\[$/`,
 `raw`.
 
 Strip continuations before any text match, the way the format does: in
-`@effected/shell`, match `ShellWord.joined` and `ShellAssignment.joined`, never
-`raw`. When the parser offers no joined accessor, join exactly where the
+`@effected/shell`, match `ShellWord.ShellWord.joined` and
+`ShellAssignment.ShellAssignment.joined`, never `raw`. When the parser
+offers no joined accessor, join exactly where the
 format joins (bash keeps `\⏎` inside single quotes and after an escaping
 backslash) and test every position a continuation can take in the pattern's
 input. A port that exposes `raw` should also expose the joined text, so each

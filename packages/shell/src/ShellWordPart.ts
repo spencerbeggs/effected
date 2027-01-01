@@ -7,19 +7,19 @@
  */
 
 export {
+	ExpansionPart,
 	ShellAnsiCPart,
 	ShellArithmeticPart,
 	ShellBarePart,
 	ShellBracePart,
 	ShellCommandSubstitutionPart,
 	ShellDoubleQuotedPart,
-	ShellExpansionPart,
 	ShellGlobPart,
 	ShellOpaquePart,
 	ShellProcessSubstitutionPart,
 	ShellSingleQuotedPart,
-	ShellSubstitutionPart,
 	ShellTildePart,
 	ShellVariablePart,
 	ShellWordPart,
+	SubstitutionPart,
 } from "./internal/shellWordPart.js";

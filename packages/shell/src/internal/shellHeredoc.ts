@@ -2,7 +2,7 @@
 
 import * as Schema from "effect/Schema";
 import { removeContinuations } from "./raw.js";
-import { ShellExpansionPart } from "./shellWordPart.js";
+import { ExpansionPart } from "./shellWordPart.js";
 
 /**
  * `text` with the leading tabs of every line removed. A line ends at a line
@@ -43,7 +43,7 @@ export class ShellHeredoc extends Schema.Class<ShellHeredoc>("ShellHeredoc")({
 	start: Schema.Number,
 	end: Schema.Number,
 	terminated: Schema.Boolean,
-	expansions: Schema.Array(ShellExpansionPart),
+	expansions: Schema.Array(ExpansionPart),
 }) {
 	/**
 	 * The body as the command reads it: with leading tabs removed from every
@@ -61,7 +61,7 @@ export class ShellHeredoc extends Schema.Class<ShellHeredoc>("ShellHeredoc")({
 	 * bash joins a line ending in `\⏎` to the next before it reads an
 	 * unquoted body, and keeps the `\⏎` in a quoted one, which is literal.
 	 * An escaped backslash before a newline (`\\⏎`) is no continuation, and
-	 * other escapes stay as written, as {@link ShellWord.joined} keeps them.
+	 * other escapes stay as written, as {@link ShellWord.ShellWord.joined} keeps them.
 	 * For `<<-` the leading tabs come off each joined line, so a continued
 	 * line keeps its own (`\tA\⏎\tB` reads `A\tB`), where `text` strips
 	 * each physical line. Match a pattern against this, never against `body`:

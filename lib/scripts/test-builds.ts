@@ -87,6 +87,8 @@ export const READS_OWN_BUILD = [
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/semver",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/shell",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/source",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/spdx",
@@ -139,6 +141,8 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/s3": ["@effected/crypto", "@effected/http", "@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, semver's one kit dependency.
 	"@effected/semver": ["@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, shell's one dependency.
+	"@effected/shell": ["@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, spdx's one dependency.
 	"@effected/spdx": ["@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, store's one kit dependency.

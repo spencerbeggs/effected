@@ -4,10 +4,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { ShellCommand } from "../src/index.js";
-import { ShellSyntax } from "../src/index.js";
+import type * as ShellCommand from "../src/ShellCommand.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
-const first = (input: string): ShellCommand => ShellSyntax.parse(input).commands()[0] as ShellCommand;
+const first = (input: string): ShellCommand.ShellCommand =>
+	ShellSyntax.parse(input).commands()[0] as ShellCommand.ShellCommand;
 
 const read = (input: string) => {
 	const command = first(input);

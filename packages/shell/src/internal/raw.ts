@@ -169,7 +169,7 @@ export const NO_VARS: ReadonlyMap<string, string> = new Map();
  *
  * @remarks
  * The lexer's `doubleQuotedContent` builds a double-quoted part's `value`
- * by the same rule; `ShellDoubleQuotedPart.pieces` decodes the runs
+ * by the same rule; `ShellWordPart.ShellDoubleQuotedPart.pieces` decodes the runs
  * between a part's expansions with this, and `__test__/shell.property.test.ts` pins
  * the two together.
  *

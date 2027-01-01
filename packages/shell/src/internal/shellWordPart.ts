@@ -115,14 +115,14 @@ export class ShellProcessSubstitutionPart extends Schema.Class<ShellProcessSubst
  *
  * @public
  */
-export const ShellSubstitutionPart = Schema.Union([ShellCommandSubstitutionPart, ShellProcessSubstitutionPart]);
+export const SubstitutionPart = Schema.Union([ShellCommandSubstitutionPart, ShellProcessSubstitutionPart]);
 
 /**
  * The union of the substitution part classes.
  *
  * @public
  */
-export type ShellSubstitutionPart = typeof ShellSubstitutionPart.Type;
+export type SubstitutionPart = typeof SubstitutionPart.Type;
 
 /**
  * A parameter expansion: `$NAME`, a positional or special parameter (`$1`,
@@ -144,7 +144,7 @@ export class ShellVariablePart extends Schema.Class<ShellVariablePart>("ShellVar
 	raw: Schema.String,
 	braced: Schema.Boolean,
 	expression: Schema.String,
-	substitutions: Schema.Array(ShellSubstitutionPart),
+	substitutions: Schema.Array(SubstitutionPart),
 }) {}
 
 /**
@@ -172,7 +172,7 @@ export class ShellArithmeticPart extends Schema.Class<ShellArithmeticPart>("Shel
 	body: Schema.String,
 	bodyStart: Schema.Number,
 	bodyEnd: Schema.Number,
-	substitutions: Schema.Array(ShellSubstitutionPart),
+	substitutions: Schema.Array(SubstitutionPart),
 }) {}
 
 /**
@@ -181,14 +181,14 @@ export class ShellArithmeticPart extends Schema.Class<ShellArithmeticPart>("Shel
  *
  * @public
  */
-export const ShellExpansionPart = Schema.Union([ShellVariablePart, ShellCommandSubstitutionPart, ShellArithmeticPart]);
+export const ExpansionPart = Schema.Union([ShellVariablePart, ShellCommandSubstitutionPart, ShellArithmeticPart]);
 
 /**
  * The union of the expansion part classes.
  *
  * @public
  */
-export type ShellExpansionPart = typeof ShellExpansionPart.Type;
+export type ExpansionPart = typeof ExpansionPart.Type;
 
 /**
  * A double-quoted string, `"…"`, or a locale-translated `$"…"`
@@ -211,7 +211,7 @@ export class ShellDoubleQuotedPart extends Schema.Class<ShellDoubleQuotedPart>("
 	raw: Schema.String,
 	value: Schema.String,
 	localized: Schema.Boolean,
-	expansions: Schema.Array(ShellExpansionPart),
+	expansions: Schema.Array(ExpansionPart),
 }) {
 	/**
 	 * The part's content in source order: each run of text between
@@ -219,7 +219,7 @@ export class ShellDoubleQuotedPart extends Schema.Class<ShellDoubleQuotedPart>("
 	 *
 	 * @remarks
 	 * A text piece is a `string`, and an expansion is the same
-	 * `ShellExpansionPart` that `expansions` lists, so
+	 * `ShellWordPart.ExpansionPart` that `expansions` lists, so
 	 * `typeof piece === "string"` tells them apart. A text piece is what bash passes for that
 	 * run: a backslash before `$`, a backtick, `"` or another backslash is
 	 * removed, a backslash-newline is dropped, and any other backslash stays.
@@ -238,9 +238,9 @@ export class ShellDoubleQuotedPart extends Schema.Class<ShellDoubleQuotedPart>("
 	 * }
 	 * ```
 	 */
-	get pieces(): ReadonlyArray<string | ShellExpansionPart> {
+	get pieces(): ReadonlyArray<string | ExpansionPart> {
 		const raw = this.raw;
-		const pieces: Array<string | ShellExpansionPart> = [];
+		const pieces: Array<string | ExpansionPart> = [];
 		const text = (from: number, to: number): void => {
 			const run = removeDoubleQuoteEscapes(raw.slice(from, to));
 			if (run !== "") pieces.push(run);
@@ -288,7 +288,7 @@ export class ShellBracePart extends Schema.Class<ShellBracePart>("ShellBracePart
 	start: Schema.Number,
 	end: Schema.Number,
 	raw: Schema.String,
-	substitutions: Schema.Array(ShellSubstitutionPart),
+	substitutions: Schema.Array(SubstitutionPart),
 }) {}
 
 /**
@@ -338,11 +338,11 @@ export class ShellOpaquePart extends Schema.Class<ShellOpaquePart>("ShellOpaqueP
 	start: Schema.Number,
 	end: Schema.Number,
 	raw: Schema.String,
-	substitutions: Schema.Array(ShellSubstitutionPart),
+	substitutions: Schema.Array(SubstitutionPart),
 }) {}
 
 /**
- * One part of a {@link ShellWord}, discriminated on `kind`.
+ * One part of a {@link ShellWord.ShellWord}, discriminated on `kind`.
  *
  * @public
  */

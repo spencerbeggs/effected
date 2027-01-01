@@ -1,5 +1,9 @@
 # Log
 
+## 2027-01-01
+
+* Updated @effected/shell
+
 ## 2026-12-31
 
 * Updated @effected/jwt

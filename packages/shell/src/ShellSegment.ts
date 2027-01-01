@@ -5,4 +5,4 @@
  * @packageDocumentation
  */
 
-export { ShellOperator, ShellSegment, ShellSegmentRole } from "./internal/shellSegment.js";
+export { Operator, Role, ShellSegment } from "./internal/shellSegment.js";

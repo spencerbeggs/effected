@@ -5,7 +5,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { ShellSyntax } from "../src/index.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
 const shape = (input: string): ReadonlyArray<readonly [ReadonlyArray<string | null>, string | null]> =>
 	ShellSyntax.parse(input).segments.map(

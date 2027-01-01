@@ -18,14 +18,14 @@ import { ShellWord } from "./shellWord.js";
  *
  * @public
  */
-export const ShellOperator = Schema.Literals(SHELL_OPERATORS);
+export const Operator = Schema.Literals(SHELL_OPERATORS);
 
 /**
- * The union of {@link (ShellOperator:variable)} string literals.
+ * The union of {@link ShellSegment.(Operator:variable)} string literals.
  *
  * @public
  */
-export type ShellOperator = typeof ShellOperator.Type;
+export type Operator = typeof Operator.Type;
 
 /**
  * What a segment is.
@@ -41,14 +41,14 @@ export type ShellOperator = typeof ShellOperator.Type;
  *
  * @public
  */
-export const ShellSegmentRole = Schema.Literals(SHELL_SEGMENT_ROLES);
+export const Role = Schema.Literals(SHELL_SEGMENT_ROLES);
 
 /**
- * The union of {@link (ShellSegmentRole:variable)} string literals.
+ * The union of {@link ShellSegment.(Role:variable)} string literals.
  *
  * @public
  */
-export type ShellSegmentRole = typeof ShellSegmentRole.Type;
+export type Role = typeof Role.Type;
 
 /**
  * One simple command of a script.
@@ -63,7 +63,7 @@ export type ShellSegmentRole = typeof ShellSegmentRole.Type;
  * reports is the next control operator after it, so in
  * `(cd dir; make) && git commit` the `make` segment reports `&&`.
  * `groupDepth` is the number of `(` open where the segment starts, and
- * `group` the index in `ShellScript.groups` of the innermost one, `None`
+ * `group` the index in `ShellScript.ShellScript.groups` of the innermost one, `None`
  * outside every group, so `(cd a); (rm x)` and `(cd a; rm x)` tell apart.
  * A `case` pattern's `)` and the parentheses inside `[[ … ]]` open and close
  * no group. A segment with no word, assignment or redirection is never
@@ -71,7 +71,7 @@ export type ShellSegmentRole = typeof ShellSegmentRole.Type;
  *
  * `role` says whether the segment is a command, a `[[ … ]]`'s later
  * operands or a `case` clause's patterns (see
- * {@link (ShellSegmentRole:variable)}).
+ * {@link ShellSegment.(Role:variable)}).
  *
  * `inPipeline` is `true` when the segment runs as part of a pipeline, its
  * own `|` or `|&` or the one before it, or inside a compound command that
@@ -84,13 +84,13 @@ export type ShellSegmentRole = typeof ShellSegmentRole.Type;
  * asynchronously in a subshell. A function body is not marked by how the
  * function is later called.
  *
- * `function` is the index in `ShellScript.functions` of the innermost
+ * `function` is the index in `ShellScript.ShellScript.functions` of the innermost
  * function definition the segment sits in, its head (`f` of `f()`,
  * `function f`) included, `None` outside every one. bash runs nothing in a
  * definition where it stands: the body runs when the function is called,
  * by a command that names the function, not the body's commands. The
  * segments are still reported, so a guard can refuse a body's commands or
- * skip them by this field (see {@link ShellFunction}).
+ * skip them by this field (see {@link ShellFunction.ShellFunction}).
  *
  * `start` and `end` span the segment's tokens in the source, excluding its
  * operator and any heredoc body.
@@ -101,11 +101,11 @@ export class ShellSegment extends Schema.Class<ShellSegment>("ShellSegment")({
 	words: Schema.Array(ShellWord),
 	assignments: Schema.Array(ShellAssignment),
 	redirections: Schema.Array(ShellRedirection),
-	operator: Schema.Option(ShellOperator),
+	operator: Schema.Option(Operator),
 	groupDepth: Schema.Number,
 	group: Schema.Option(Schema.Number),
 	function: Schema.Option(Schema.Number),
-	role: ShellSegmentRole,
+	role: Role,
 	inPipeline: Schema.Boolean,
 	background: Schema.Boolean,
 	start: Schema.Number,

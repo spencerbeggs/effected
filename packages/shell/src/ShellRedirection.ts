@@ -4,4 +4,4 @@
  * @packageDocumentation
  */
 
-export { ShellRedirection, ShellRedirectionMode, ShellRedirectionOperator } from "./internal/shellRedirection.js";
+export { Mode, Operator, ShellRedirection } from "./internal/shellRedirection.js";

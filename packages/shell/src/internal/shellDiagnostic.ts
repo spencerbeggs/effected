@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { SHELL_DIAGNOSTIC_CODES } from "./raw.js";
 
 /**
- * What a {@link ShellDiagnostic} reports.
+ * What a {@link ShellDiagnostic.ShellDiagnostic} reports.
  *
  * @remarks
  * - `UnterminatedSingleQuote`, `UnterminatedDoubleQuote`,
@@ -57,7 +57,7 @@ import { SHELL_DIAGNOSTIC_CODES } from "./raw.js";
  * - `EmptyCommand`: a control operator with no command before it, as in
  *   `&& ls`, which bash rejects as a syntax error.
  * - `UnreadAlias`: a word bash expands as an alias, or may, that the alias
- *   expansion of `ShellScript.commands` and `ShellScript.allCommands` left as
+ *   expansion of `ShellScript.ShellScript.commands` and `ShellScript.ShellScript.allCommands` left as
  *   written, so what it runs is not known. One per such word, in the expanded
  *   script alone, after the parse's own; `ShellSyntax.parse` never records it.
  * - `DiagnosticLimitReached`: the parse recorded its limit of 1000
@@ -66,16 +66,16 @@ import { SHELL_DIAGNOSTIC_CODES } from "./raw.js";
  *
  * @public
  */
-export const ShellDiagnosticCode = Schema.Literals(SHELL_DIAGNOSTIC_CODES);
+export const Code = Schema.Literals(SHELL_DIAGNOSTIC_CODES);
 
 /**
- * The union of {@link (ShellDiagnosticCode:variable)} string literals.
+ * The union of {@link ShellDiagnostic.(Code:variable)} string literals.
  *
  * @public
  */
-export type ShellDiagnosticCode = typeof ShellDiagnosticCode.Type;
+export type Code = typeof Code.Type;
 
-const MESSAGES: Readonly<Record<ShellDiagnosticCode, string>> = {
+const MESSAGES: Readonly<Record<Code, string>> = {
 	UnterminatedSingleQuote: "single-quoted string is not closed",
 	UnterminatedDoubleQuote: "double-quoted string is not closed",
 	UnterminatedAnsiCQuote: "ANSI-C quoted string ($'…') is not closed",
@@ -116,7 +116,7 @@ const MESSAGES: Readonly<Record<ShellDiagnosticCode, string>> = {
  * @public
  */
 export class ShellDiagnostic extends Schema.Class<ShellDiagnostic>("ShellDiagnostic")({
-	code: ShellDiagnosticCode,
+	code: Code,
 	offset: Schema.Number,
 	length: Schema.Number,
 }) {

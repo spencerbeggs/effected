@@ -4,9 +4,11 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { ShellCommand, ShellSyntax, ShellWord } from "../src/index.js";
+import * as ShellCommand from "../src/ShellCommand.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
+import * as ShellWord from "../src/ShellWord.js";
 
-const resolve = (input: string): ShellCommand => {
+const resolve = (input: string): ShellCommand.ShellCommand => {
 	const [segment] = ShellSyntax.parse(input).segments;
 	assert.isDefined(segment);
 	return ShellCommand.fromSegment(segment as NonNullable<typeof segment>);

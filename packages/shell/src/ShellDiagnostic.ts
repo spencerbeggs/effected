@@ -5,4 +5,4 @@
  * @packageDocumentation
  */
 
-export { ShellDiagnostic, ShellDiagnosticCode } from "./internal/shellDiagnostic.js";
+export { Code, ShellDiagnostic } from "./internal/shellDiagnostic.js";

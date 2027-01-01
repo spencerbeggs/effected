@@ -6,8 +6,8 @@
 import { describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Option, Schema } from "effect";
-import type { ShellWord } from "../src/index.js";
-import { ShellSyntax, ShellWord as Word } from "../src/index.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
+import * as ShellWord from "../src/ShellWord.js";
 
 describe("structural invariants over random shell-dense strings", () => {
 	// Every character the lexer branches on, so random strings hit quotes,
@@ -55,7 +55,7 @@ describe("structural invariants over random shell-dense strings", () => {
 		Arbitrary.map((chars) => chars.join("")),
 	);
 
-	const wordTiles = (source: string, word: ShellWord): boolean => {
+	const wordTiles = (source: string, word: ShellWord.ShellWord): boolean => {
 		if (word.raw !== source.slice(word.start, word.end)) return false;
 		if (word.parts.length === 0) return word.start === word.end;
 		let cursor = word.start;
@@ -74,7 +74,7 @@ describe("structural invariants over random shell-dense strings", () => {
 	// place, so substituting every plain variable with its own source text
 	// must give back the value: this pins literalWith's decoding of the runs
 	// between expansions to the lexer's. With no vars it is exactly literal.
-	const literalWithHolds = (word: ShellWord): boolean => {
+	const literalWithHolds = (word: ShellWord.ShellWord): boolean => {
 		// Each double-quoted part's pieces: its expansions in order, no empty
 		// text, and text joined with each expansion's source giving `value`.
 		for (const part of word.parts) {
@@ -87,7 +87,7 @@ describe("structural invariants over random shell-dense strings", () => {
 			if (pieces.map((piece) => (typeof piece === "string" ? piece : piece.raw)).join("") !== part.value) return false;
 		}
 		const literal = Option.getOrNull(word.literal);
-		if (Option.getOrNull(Word.literalWith(word, NO_VARS)) !== literal) return false;
+		if (Option.getOrNull(ShellWord.literalWith(word, NO_VARS)) !== literal) return false;
 		const vars = new Map<string, string>();
 		let expected = "";
 		for (const part of word.parts) {
@@ -104,7 +104,7 @@ describe("structural invariants over random shell-dense strings", () => {
 			}
 			expected += part.value;
 		}
-		return Option.getOrNull(Word.literalWith(word, vars)) === expected;
+		return Option.getOrNull(ShellWord.literalWith(word, vars)) === expected;
 	};
 
 	const holds = (source: string): boolean => {

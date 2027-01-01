@@ -1,6 +1,6 @@
 # Fixtures
 
-Both corpora are hand-authored JSON: every expected value was written by
+The two corpora are hand-authored JSON: every expected value was written by
 hand, checked against GNU bash 5.3.20 where bash and the source disagree, and
 none of it was produced by running this package. `corpus.test.ts` asserts each
 file's case count before running its cases, so a truncated file fails loudly.
@@ -15,7 +15,7 @@ reading an expansion as a literal. A segment lists `words`, `operator` (or
 (`[fd, operator, target]`, a heredoc target written as
 `{ "heredoc", "quoted", "body" }`) and `groupDepth`. A script-level
 `comments` or `diagnostics` list defaults to empty. `commands` and
-`substitutions` (agent shapes only) check `ShellScript.commands()` and the
+`substitutions` (agent shapes only) check `ShellScript.ShellScript.commands()` and the
 parse of each substitution body.
 
 ## shell-quote.json
@@ -41,7 +41,7 @@ parse of each substitution body.
   cases (`{ escape: '^' }`), whose option has no counterpart here (the plain
   form of the one control-character case is ported instead), the
   `splitUnquoted` field-splitting cases, which depend on expansion, and the
-  linear-time case, which `hostile.test.ts` covers at a larger size.
+  linear-time case, which `shell.hostile.test.ts` covers at a larger size.
 
 ## agent-shapes.json
 
@@ -53,6 +53,18 @@ parse of each substitution body.
   wrappers; CRLF input; unterminated quotes and heredocs; brace expansion and
   substitutions hiding a command), written from issue 1204 and the
   savvy-web/systems commit guard it replaces. No tool emits them.
-- **What it pins:** that a guard reading `ShellScript.commands()` and
+- **What it pins:** that a guard reading `ShellScript.ShellScript.commands()` and
   `substitutions()` sees every command these shapes would run, and nothing
   inside a heredoc body.
+
+## encoded-classes.json
+
+- **Producing tool:** this package, at commit `49a603436`, the last one whose
+  entrypoint exported each class by its own name. Each key is a class's schema
+  identifier, and its value is one instance of that class, taken from a parse,
+  through `Schema.toCodecJson`.
+- **What it pins:** that a document stored by an earlier build still decodes.
+  `surface.test.ts` decodes each entry with the class of the same identifier,
+  encodes it again and compares.
+- **Do not regenerate it** from the current source: a file written by the code
+  under test proves nothing. A new class adds one entry and leaves the rest.

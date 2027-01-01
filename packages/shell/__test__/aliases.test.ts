@@ -4,12 +4,12 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { ShellCommand } from "../src/index.js";
-import { ShellSyntax } from "../src/index.js";
+import type * as ShellCommand from "../src/ShellCommand.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
 type Aliases = Readonly<Record<string, string>>;
 
-const show = (command: ShellCommand): string =>
+const show = (command: ShellCommand.ShellCommand): string =>
 	[
 		Option.getOrElse(command.name, () => "?"),
 		...command.args.map((arg) => Option.getOrElse(arg.literal, () => arg.raw)),

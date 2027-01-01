@@ -1,33 +1,33 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import type { ShellWord, ShellWordPart } from "../src/index.js";
-import {
-	ShellCommandSubstitutionPart,
-	ShellDiagnostic,
-	ShellDoubleQuotedPart,
-	ShellScript,
-	ShellSyntax,
-	ShellVariablePart,
-} from "../src/index.js";
+import * as ShellDiagnostic from "../src/ShellDiagnostic.js";
+import * as ShellScript from "../src/ShellScript.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
+import type * as ShellWord from "../src/ShellWord.js";
+import * as ShellWordPart from "../src/ShellWordPart.js";
 
-const words = (input: string): ReadonlyArray<ShellWord> => ShellSyntax.parse(input).segments.flatMap((s) => s.words);
+const words = (input: string): ReadonlyArray<ShellWord.ShellWord> =>
+	ShellSyntax.parse(input).segments.flatMap((s) => s.words);
 
-const onlyWord = (input: string): ShellWord => {
+const onlyWord = (input: string): ShellWord.ShellWord => {
 	const all = words(input);
 	assert.lengthOf(all, 1, `expected one word in ${JSON.stringify(input)}`);
-	return all[0] as ShellWord;
+	return all[0] as ShellWord.ShellWord;
 };
 
-const partOf = <K extends ShellWordPart["kind"]>(word: ShellWord, kind: K): Extract<ShellWordPart, { kind: K }> => {
+const partOf = <K extends ShellWordPart.ShellWordPart["kind"]>(
+	word: ShellWord.ShellWord,
+	kind: K,
+): Extract<ShellWordPart.ShellWordPart, { kind: K }> => {
 	const part = word.parts.find((p) => p.kind === kind);
 	if (part === undefined) assert.fail(`no ${kind} part in ${word.raw}`);
-	return part as Extract<ShellWordPart, { kind: K }>;
+	return part as Extract<ShellWordPart.ShellWordPart, { kind: K }>;
 };
 
 describe("ShellSyntax.parse", () => {
 	it("returns a ShellScript keeping the source", () => {
 		const script = ShellSyntax.parse("ls -la");
-		assert.instanceOf(script, ShellScript);
+		assert.instanceOf(script, ShellScript.ShellScript);
 		assert.strictEqual(script.source, "ls -la");
 		assert.lengthOf(script.diagnostics, 0);
 	});
@@ -42,7 +42,7 @@ describe("ShellSyntax.parse", () => {
 		assert.strictEqual(source.slice(first.start, first.end), "FOO=1 git commit -m 'x y'");
 		assert.strictEqual(source.slice(second.start, second.end), "ls");
 		for (const word of first.words) assert.strictEqual(source.slice(word.start, word.end), word.raw);
-		const quoted = first.words[3] as ShellWord;
+		const quoted = first.words[3] as ShellWord.ShellWord;
 		const part = quoted.parts[0];
 		assert.strictEqual(part?.kind, "singleQuoted");
 		assert.strictEqual(source.slice(part?.start, part?.end), "'x y'");
@@ -127,7 +127,7 @@ describe("word parts", () => {
 
 	it("keeps an out-of-range \\U escape and reports it rather than throwing", () => {
 		const script = ShellSyntax.parse("echo $'\\U00110000'");
-		const word = script.segments[0]?.words[1] as ShellWord;
+		const word = script.segments[0]?.words[1] as ShellWord.ShellWord;
 		assert.strictEqual(Option.getOrThrow(word.literal), "\\U00110000");
 		assert.deepStrictEqual(
 			script.diagnostics.map((d) => [d.code, d.offset, d.length]),
@@ -142,7 +142,7 @@ describe("word parts", () => {
 	it("marks double-quoted expansions and keeps their text in the value", () => {
 		const word = onlyWord(`"pre $X \${Y:-z} $(cmd a) $((1 + 2)) \`b\` \\$lit post"`);
 		const part = partOf(word, "doubleQuoted");
-		assert.instanceOf(part, ShellDoubleQuotedPart);
+		assert.instanceOf(part, ShellWordPart.ShellDoubleQuotedPart);
 		assert.strictEqual(part.value, `pre $X \${Y:-z} $(cmd a) $((1 + 2)) \`b\` $lit post`);
 		assert.deepStrictEqual(
 			part.expansions.map((e) => [e.kind, e.raw]),
@@ -170,7 +170,7 @@ describe("word parts", () => {
 
 	it("records variable expressions opaquely", () => {
 		const braced = partOf(onlyWord(`\${x:-default}`), "variable");
-		assert.instanceOf(braced, ShellVariablePart);
+		assert.instanceOf(braced, ShellWordPart.ShellVariablePart);
 		assert.isTrue(braced.braced);
 		assert.strictEqual(braced.expression, "x:-default");
 		const plain = partOf(onlyWord("$HOME_DIR/x"), "variable");
@@ -199,7 +199,7 @@ describe("word parts", () => {
 	it("tells $( (subshell) ) from arithmetic", () => {
 		const word = onlyWord("$((cd x; ls) | wc)");
 		const part = partOf(word, "commandSubstitution");
-		assert.instanceOf(part, ShellCommandSubstitutionPart);
+		assert.instanceOf(part, ShellWordPart.ShellCommandSubstitutionPart);
 		assert.strictEqual(part.body, "(cd x; ls) | wc");
 	});
 
@@ -240,7 +240,7 @@ describe("word parts", () => {
 		// An unclosed bracket is literal in argument position. In command
 		// position bash reads `NAME[` as an unclosed subscript to the end of
 		// the input and rejects it, so the word is opaque with a diagnostic.
-		assert.strictEqual(Option.getOrThrow((words("echo a[b")[1] as ShellWord).literal), "a[b");
+		assert.strictEqual(Option.getOrThrow((words("echo a[b")[1] as ShellWord.ShellWord).literal), "a[b");
 		assert.isTrue(Option.isNone(onlyWord("a[b").literal));
 		assert.deepStrictEqual(
 			ShellSyntax.parse("a[b").diagnostics.map((d) => d.code),
@@ -412,7 +412,7 @@ describe("redirections", () => {
 describe("diagnostics", () => {
 	it("derives a message from the code", () => {
 		const [diagnostic] = ShellSyntax.parse("echo 'x").diagnostics;
-		assert.instanceOf(diagnostic, ShellDiagnostic);
+		assert.instanceOf(diagnostic, ShellDiagnostic.ShellDiagnostic);
 		assert.strictEqual(diagnostic?.message, "single-quoted string is not closed");
 		assert.strictEqual(diagnostic?.offset, 5);
 		assert.strictEqual(diagnostic?.length, 2);

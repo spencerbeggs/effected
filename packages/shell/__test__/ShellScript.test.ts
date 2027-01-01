@@ -7,13 +7,13 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { ShellCommandWalk } from "../src/index.js";
-import { ShellScript, ShellSyntax } from "../src/index.js";
+import * as ShellScript from "../src/ShellScript.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
-const walk = (input: string, maxDepth?: number): ShellCommandWalk =>
+const walk = (input: string, maxDepth?: number): ShellScript.CommandWalk =>
 	ShellSyntax.parse(input).allCommands(maxDepth === undefined ? undefined : { maxDepth });
 
-const names = (result: ShellCommandWalk): ReadonlyArray<string | null> =>
+const names = (result: ShellScript.CommandWalk): ReadonlyArray<string | null> =>
 	result.commands().map((command) => Option.getOrNull(command.name));
 
 const chain = (depth: number, inner = "git commit"): string => `echo ${"$(".repeat(depth)}${inner}${")".repeat(depth)}`;
@@ -32,7 +32,7 @@ describe("ShellScript.allCommands", () => {
 			],
 		);
 		assert.isFalse(result.truncated);
-		assert.strictEqual(result.maxDepth, ShellScript.defaultMaxDepth);
+		assert.strictEqual(result.maxDepth, ShellScript.DEFAULT_MAX_DEPTH);
 		assert.isTrue(Option.isNone(result.scripts[0]?.substitution ?? Option.some(0)));
 		const script = ShellSyntax.parse("a $(b)");
 		assert.strictEqual(script.allCommands().scripts[0]?.script, script);
@@ -116,7 +116,7 @@ describe("ShellScript.allCommands", () => {
 		// `null`, like an absent maxDepth, is the default cap.
 		assert.strictEqual(
 			ShellSyntax.parse(input).allCommands({ maxDepth: null as unknown as number }).maxDepth,
-			ShellScript.defaultMaxDepth,
+			ShellScript.DEFAULT_MAX_DEPTH,
 		);
 		assert.strictEqual(walk(input, 2.9).maxDepth, 2);
 		assert.strictEqual(walk(input, 2.9).truncations[0]?.depth, 3);
@@ -124,7 +124,7 @@ describe("ShellScript.allCommands", () => {
 	});
 
 	it("defaults to 16 levels", () => {
-		assert.strictEqual(ShellScript.defaultMaxDepth, 16);
+		assert.strictEqual(ShellScript.DEFAULT_MAX_DEPTH, 16);
 		assert.isFalse(walk(chain(16)).truncated);
 		assert.include(names(walk(chain(16))), "git");
 		const over = walk(chain(17));
@@ -168,7 +168,7 @@ describe("ShellScript.allCommands", () => {
 	});
 });
 
-describe("ShellNestedScript.segment and ShellTruncation.segment", () => {
+describe("NestedScript.segment and Truncation.segment", () => {
 	it("name the parent segment that holds the substitution", () => {
 		const result = walk("cd a; echo $(b $(c)) && x <(d)\ncat <<E\n$(e)\nE");
 		assert.deepStrictEqual(
@@ -201,10 +201,10 @@ describe("ShellScript.allCommands on hostile input", () => {
 	it("returns a truncation for a megabyte of $( and never throws", { timeout: 60_000 }, () => {
 		const result = walk(chain(1 << 19));
 		assert.isTrue(result.truncated);
-		assert.strictEqual(result.scripts.length, ShellScript.defaultMaxDepth + 1);
+		assert.strictEqual(result.scripts.length, ShellScript.DEFAULT_MAX_DEPTH + 1);
 		assert.deepStrictEqual(
 			result.truncations.map((t) => t.depth),
-			[ShellScript.defaultMaxDepth + 1],
+			[ShellScript.DEFAULT_MAX_DEPTH + 1],
 		);
 	});
 
@@ -237,32 +237,35 @@ describe("ShellScript.allCommands on hostile input", () => {
 			result.truncations.map((t) => t.reason),
 			["budget"],
 		);
-		assert.isAtMost(lexed(result), ShellScript.defaultMaxDepth * input.length);
+		assert.isAtMost(lexed(result), ShellScript.DEFAULT_MAX_DEPTH * input.length);
 		// The same gadget with a smaller cap stops on depth or budget, never
 		// past the budget.
 		for (const maxDepth of [0, 1, 4, 8, 64, Number.POSITIVE_INFINITY]) {
 			const capped = walk(gadget(16, 8), maxDepth);
-			assert.isAtMost(lexed(capped), Math.min(capped.maxDepth * gadget(16, 8).length, ShellScript.walkCharacterLimit));
+			assert.isAtMost(
+				lexed(capped),
+				Math.min(capped.maxDepth * gadget(16, 8).length, ShellScript.WALK_CHARACTER_LIMIT),
+			);
 		}
 	});
 
 	it("stops at the record limit, with one budget truncation", () => {
-		assert.strictEqual(ShellScript.walkRecordLimit, 10_000);
+		assert.strictEqual(ShellScript.WALK_RECORD_LIMIT, 10_000);
 		// Empty bodies cost no characters, so only the record limit stops them.
-		const result = walk("$() ".repeat(ShellScript.walkRecordLimit));
-		assert.strictEqual(result.scripts.length, ShellScript.walkRecordLimit);
+		const result = walk("$() ".repeat(ShellScript.WALK_RECORD_LIMIT));
+		assert.strictEqual(result.scripts.length, ShellScript.WALK_RECORD_LIMIT);
 		assert.deepStrictEqual(
 			result.truncations.map((t) => [t.reason, t.depth]),
 			[["budget", 1]],
 		);
-		assert.isFalse(walk("$() ".repeat(ShellScript.walkRecordLimit - 1)).truncated);
+		assert.isFalse(walk("$() ".repeat(ShellScript.WALK_RECORD_LIMIT - 1)).truncated);
 	});
 
 	it("counts depth truncations against the record limit and ends with one budget truncation", () => {
 		// 16 levels, then far more substitutions past the cap than the limit.
-		const input = `${"$(".repeat(16)}${"$()".repeat(3 * ShellScript.walkRecordLimit)}${")".repeat(16)}`;
+		const input = `${"$(".repeat(16)}${"$()".repeat(3 * ShellScript.WALK_RECORD_LIMIT)}${")".repeat(16)}`;
 		const result = walk(input);
-		assert.strictEqual(result.scripts.length + result.truncations.length, ShellScript.walkRecordLimit + 1);
+		assert.strictEqual(result.scripts.length + result.truncations.length, ShellScript.WALK_RECORD_LIMIT + 1);
 		assert.strictEqual(result.truncations.filter((t) => t.reason === "budget").length, 1);
 		assert.strictEqual(result.truncations.at(-1)?.reason, "budget");
 		assert.isTrue(result.truncations.slice(0, -1).every((t) => t.reason === "depth" && t.depth === 17));
@@ -310,8 +313,12 @@ describe("ShellScript.allCommands on hostile input", () => {
 			for (let i = 0; i < length; i += 1) input += TOKENS[Math.floor(random() * TOKENS.length)];
 			for (const maxDepth of [0, 1, 3, 16, Number.POSITIVE_INFINITY]) {
 				const result = walk(input, maxDepth);
-				assert.isAtMost(lexed(result), Math.min(result.maxDepth * input.length, ShellScript.walkCharacterLimit), input);
-				assert.isAtMost(result.scripts.length + result.truncations.length, ShellScript.walkRecordLimit + 1, input);
+				assert.isAtMost(
+					lexed(result),
+					Math.min(result.maxDepth * input.length, ShellScript.WALK_CHARACTER_LIMIT),
+					input,
+				);
+				assert.isAtMost(result.scripts.length + result.truncations.length, ShellScript.WALK_RECORD_LIMIT + 1, input);
 				// Every substitution the top-level script lists is parsed or
 				// truncated, unless the walk stopped at its budget.
 				if (result.truncations.some((t) => t.reason === "budget")) continue;
@@ -333,5 +340,5 @@ describe("ShellScript.allCommands on hostile input", () => {
 });
 
 /** The characters of substitution bodies a walk lexed. */
-const lexed = (result: ShellCommandWalk): number =>
+const lexed = (result: ShellScript.CommandWalk): number =>
 	result.scripts.slice(1).reduce((total, entry) => total + entry.script.source.length, 0);
