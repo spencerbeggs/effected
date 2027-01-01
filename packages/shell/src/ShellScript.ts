@@ -4,9 +4,9 @@
 
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { AliasTable } from "./aliases.js";
-import { aliasTable, expandAliases } from "./aliases.js";
-import { materialize } from "./materialize.js";
+import type { AliasTable } from "./internal/aliases.js";
+import { aliasTable, expandAliases } from "./internal/aliases.js";
+import { materialize } from "./internal/materialize.js";
 import type { CommandString } from "./ShellCommand.js";
 import { ShellCommand, readCommandString, readInput } from "./ShellCommand.js";
 import { ShellComment } from "./ShellComment.js";

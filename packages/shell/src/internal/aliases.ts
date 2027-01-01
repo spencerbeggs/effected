@@ -1,6 +1,6 @@
 // Alias expansion: rewrite a script's text as bash rewrites it before it
-// parses, for the aliases a caller knows. Private, not exported from the
-// index: `ShellScript.commands` and `ShellScript.allCommands` call it.
+// parses, for the aliases a caller knows. `ShellScript.commands` and
+// `ShellScript.allCommands` call it.
 //
 // bash expands aliases while it tokenizes, so a body can change how the text
 // after it reads. Only a body that cannot is expanded here (`readBody`), so
@@ -9,13 +9,13 @@
 // left as written and marked with an `UnreadAlias` diagnostic. Checked
 // against GNU bash 5.0 to 5.3 and 3.2: where they differ, a use is unread.
 
-import { SHELL_RESERVED_WORDS, removeContinuations } from "./internal/raw.js";
+import { isShellAssignment, keyword, prefixedBetween, prefixesOf, skipPrefix } from "../ShellCommand.js";
+import { ShellDiagnostic } from "../ShellDiagnostic.js";
+import type { ShellSegment } from "../ShellSegment.js";
+import type { ShellWord } from "../ShellWord.js";
 import type { MaterializedScript } from "./materialize.js";
 import { materialize } from "./materialize.js";
-import { isShellAssignment, keyword, prefixedBetween, prefixesOf, skipPrefix } from "./ShellCommand.js";
-import { ShellDiagnostic } from "./ShellDiagnostic.js";
-import type { ShellSegment } from "./ShellSegment.js";
-import type { ShellWord } from "./ShellWord.js";
+import { SHELL_RESERVED_WORDS, removeContinuations } from "./raw.js";
 
 /** How deep aliases may expand inside aliases. The recursion below is bounded by it. */
 const MAX_NESTING = 32;

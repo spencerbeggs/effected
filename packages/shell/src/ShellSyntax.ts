@@ -1,11 +1,11 @@
 // The entry point: lex and segment a command string into a ShellScript.
 //
-// The lexing and materializing live in `materialize.ts`, which
+// The lexing and materializing live in `internal/materialize.ts`, which
 // `ShellScript.allCommands` shares.
 
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
-import { materialize } from "./materialize.js";
+import { materialize } from "./internal/materialize.js";
 import { ShellScript } from "./ShellScript.js";
 
 /**

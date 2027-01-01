@@ -1,33 +1,21 @@
 // Materialization: lex a command string and turn the engine's raw records
-// into the Schema classes. Cycle firewall: the engine under `internal/` emits
-// raw records and imports no public module, and this is the only module that
-// imports `internal/lexer.ts`. `ShellSyntax.parse` and
+// into the Schema classes. Cycle firewall: the engine (`lexer.ts` and the files
+// it imports) emits raw records and imports no Schema class, and this is the
+// only module that imports `lexer.ts`. `ShellSyntax.parse` and
 // `ShellScript.allCommands` both build their scripts from it, so neither
 // imports the other.
 
 import * as Option from "effect/Option";
-import { lex } from "./internal/lexer.js";
-import type {
-	RawCommandSubstitution,
-	RawExpansion,
-	RawHeredoc,
-	RawPart,
-	RawProcessSubstitution,
-	RawRedirection,
-	RawSegment,
-	RawSubstitution,
-	RawWord,
-} from "./internal/raw.js";
-import { ShellAssignment } from "./ShellAssignment.js";
-import { ShellComment } from "./ShellComment.js";
-import { ShellDiagnostic } from "./ShellDiagnostic.js";
-import { ShellFunction } from "./ShellFunction.js";
-import { ShellGroup } from "./ShellGroup.js";
-import { ShellHeredoc } from "./ShellHeredoc.js";
-import { ShellRedirection } from "./ShellRedirection.js";
-import { ShellSegment } from "./ShellSegment.js";
-import { ShellWord } from "./ShellWord.js";
-import type { ShellExpansionPart, ShellSubstitutionPart, ShellWordPart } from "./ShellWordPart.js";
+import { ShellAssignment } from "../ShellAssignment.js";
+import { ShellComment } from "../ShellComment.js";
+import { ShellDiagnostic } from "../ShellDiagnostic.js";
+import { ShellFunction } from "../ShellFunction.js";
+import { ShellGroup } from "../ShellGroup.js";
+import { ShellHeredoc } from "../ShellHeredoc.js";
+import { ShellRedirection } from "../ShellRedirection.js";
+import { ShellSegment } from "../ShellSegment.js";
+import { ShellWord } from "../ShellWord.js";
+import type { ShellExpansionPart, ShellSubstitutionPart, ShellWordPart } from "../ShellWordPart.js";
 import {
 	ShellAnsiCPart,
 	ShellArithmeticPart,
@@ -41,7 +29,19 @@ import {
 	ShellSingleQuotedPart,
 	ShellTildePart,
 	ShellVariablePart,
-} from "./ShellWordPart.js";
+} from "../ShellWordPart.js";
+import { lex } from "./lexer.js";
+import type {
+	RawCommandSubstitution,
+	RawExpansion,
+	RawHeredoc,
+	RawPart,
+	RawProcessSubstitution,
+	RawRedirection,
+	RawSegment,
+	RawSubstitution,
+	RawWord,
+} from "./raw.js";
 
 const commandSubstitution = (source: string, raw: RawCommandSubstitution): ShellCommandSubstitutionPart =>
 	ShellCommandSubstitutionPart.make({
