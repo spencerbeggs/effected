@@ -14,11 +14,13 @@ x-okfit-integrity:
     body: 537d39c0a913f78c
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: 7fea6095f878d028
+    at: 2027-01-01T21:06:18Z
+    content: 73d663979f12bdf3
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2027-01-01T21:06:18Z
 ---
 
 # runtimes reads GitHub over core HttpClient, never Octokit

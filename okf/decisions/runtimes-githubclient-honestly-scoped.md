@@ -13,11 +13,13 @@ x-okfit-integrity:
     body: 3f8090cd7826d869
   verified:
     by: human:spencer
-    at: 2026-10-23T01:00:25Z
-    content: 0cbbbd2144be4970
+    at: 2027-01-01T21:06:15Z
+    content: 42d3d1e0d911c680
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
+  - by: human:spencer
+    at: 2027-01-01T21:06:15Z
 ---
 
 # `GitHubReleaseFeed` keeps only the authenticated REST reads Bun and Deno need
