@@ -50,7 +50,7 @@ describe("the module surfaces", () => {
 			],
 			LspMessage: [],
 			LspPositionIndex: ["LspPositionIndex", "make"],
-			LspStdio: ["exitCode", "launch", "teardown"],
+			LspStdio: ["exitCode", "launch", "makeTeardown"],
 			LspTrace: ["notification", "request"],
 			LspUri: ["fromPath", "toPath"],
 			LspWatchedFiles: ["LspWatchedFilesUnsupportedError", "registrationResult"],

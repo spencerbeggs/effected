@@ -58,12 +58,12 @@ describe("LspStdio.exitCode", () => {
 	});
 });
 
-describe("LspStdio.teardown", () => {
+describe("LspStdio.makeTeardown", () => {
 	it("hands on a numeric success, maps interrupts to 0, keeps a failure's code, and always ends through the host", () => {
 		const { exits, host } = recordingHost();
 		const codes: Array<number> = [];
 		const record = (code: number) => void codes.push(code);
-		const teardown = LspStdio.teardown(host);
+		const teardown = LspStdio.makeTeardown(host);
 		teardown(Exit.succeed(1), record);
 		teardown(Exit.succeed(0), record);
 		teardown(Exit.succeed("not a code"), record);
@@ -77,7 +77,7 @@ describe("LspStdio.teardown", () => {
 
 describe("LspStdio.launch under runMain semantics", () => {
 	it("maps the session end to the specification's exit code", async () => {
-		const teardown = LspStdio.teardown(recordingHost().host);
+		const teardown = LspStdio.makeTeardown(recordingHost().host);
 		assert.strictEqual(
 			await runMainFor(LspStdio.launch(ended({ reason: "exit", shutdownReceived: true })), teardown),
 			0,
@@ -93,7 +93,10 @@ describe("LspStdio.launch under runMain semantics", () => {
 	});
 
 	it("an interrupted session exits 0", async () => {
-		assert.strictEqual(await runMainFor(LspStdio.launch(Effect.interrupt), LspStdio.teardown(recordingHost().host)), 0);
+		assert.strictEqual(
+			await runMainFor(LspStdio.launch(Effect.interrupt), LspStdio.makeTeardown(recordingHost().host)),
+			0,
+		);
 	});
 
 	it("reports a layer that fails to build on stderr only, keeping its exit code", async () => {
@@ -102,7 +105,7 @@ describe("LspStdio.launch under runMain semantics", () => {
 			return { reason: "exit", shutdownReceived: true } as const;
 		}).pipe(Effect.provide(BrokenHome));
 		const { code, out, err } = await captured(() =>
-			runMainFor(LspStdio.launch(program), LspStdio.teardown(recordingHost().host)),
+			runMainFor(LspStdio.launch(program), LspStdio.makeTeardown(recordingHost().host)),
 		);
 		assert.strictEqual(code, 3);
 		assert.deepStrictEqual(out, [], "nothing reached stdout, the LSP wire");
@@ -112,7 +115,7 @@ describe("LspStdio.launch under runMain semantics", () => {
 	it("routes the program's own log lines to stderr", async () => {
 		const program = Effect.log("serving").pipe(Effect.as({ reason: "closed", shutdownReceived: false } as const));
 		const { out, err } = await captured(() =>
-			runMainFor(LspStdio.launch(program), LspStdio.teardown(recordingHost().host)),
+			runMainFor(LspStdio.launch(program), LspStdio.makeTeardown(recordingHost().host)),
 		);
 		assert.deepStrictEqual(out, []);
 		assert.isTrue(err.some((line) => line.includes("serving")));

@@ -8,7 +8,7 @@
  * {@link LspStdio.SessionEnd} when its message loop stops:
  *
  * ```ts
- * NodeRuntime.runMain(LspStdio.launch(serve.pipe(Effect.provide(AppLayer))), { teardown: LspStdio.teardown(process) })
+ * NodeRuntime.runMain(LspStdio.launch(serve.pipe(Effect.provide(AppLayer))), { teardown: LspStdio.makeTeardown(process) })
  * ```
  *
  * - {@link LspStdio.launch} provides `LogToStderr` to the whole program, and
@@ -18,7 +18,7 @@
  * - {@link LspStdio.exitCode} is the specification's rule: `exit` without a
  *   prior `shutdown` exits 1, everything else 0. `launch` applies it to the
  *   program's result.
- * - {@link LspStdio.teardown} keeps that code, maps an interrupt-only exit
+ * - {@link LspStdio.makeTeardown} keeps that code, maps an interrupt-only exit
  *   (SIGINT, SIGTERM) to 0 instead of 130, and ends the process explicitly:
  *   with stdin still open, as the specification leaves it after `exit`, the
  *   event loop never drains on its own.
@@ -66,7 +66,7 @@ export interface SessionEnd {
 }
 
 /**
- * What {@link LspStdio.teardown} needs from the host: a way to end the
+ * What {@link LspStdio.makeTeardown} needs from the host: a way to end the
  * process with a code. Node's `process` satisfies it.
  *
  * @public
@@ -114,7 +114,7 @@ export function exitCode(end: SessionEnd): 0 | 1 {
  * still writes to stdout.
  *
  * The success value is the exit code; pair `launch` with
- * {@link LspStdio.teardown}, which hands it to `runMain` and ends the
+ * {@link LspStdio.makeTeardown}, which hands it to `runMain` and ends the
  * process with it.
  *
  * @public
@@ -153,13 +153,13 @@ export const launch = <E, R>(program: Effect.Effect<SessionEnd, E, R>): Effect.E
  * an editor never does that first. `NodeStdio`'s own stdin is not such a
  * handle: it pauses once its last reader stops.
  *
- * `host` is the process: `LspStdio.teardown(process)`. The package never
+ * `host` is the process: `LspStdio.makeTeardown(process)`. The package never
  * reads `process` itself. A non-zero code is ended by `runMain` before
  * `host.exit` is reached.
  *
  * @public
  */
-export function teardown(host: ExitHost): Runtime.Teardown {
+export function makeTeardown(host: ExitHost): Runtime.Teardown {
 	return (exit, onExit) => {
 		const code = Exit.isSuccess(exit)
 			? typeof exit.value === "number"

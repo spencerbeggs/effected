@@ -44,7 +44,7 @@ reached through it, as `LspPositionIndex.LspPositionIndex`.
 | `LspFrame` | `encode`, `decodeResult`, `decode`, `decodeAllResult`, `decodeAll`, `decodeStream`; `Decoded`, `ErrorCode`, `LspFrameError` |
 | `LspMessage` | `LspMessage`, a type; the module has no runtime export |
 | `LspPositionIndex` | `make`; `LspPositionIndex` (`text`, `encoding`, `lineCount`, `positionAt`, `offsetAt`), `Encoding`, `Position` |
-| `LspStdio` | `exitCode`, `launch`, `teardown`; `SessionEnd`, `ExitHost` |
+| `LspStdio` | `exitCode`, `launch`, `makeTeardown`; `SessionEnd`, `ExitHost` |
 | `LspTrace` | `request`, `notification`: one span per message for the consumer's dispatcher to run each handler under; the kit still owns no loop |
 | `LspUri` | `toPath`, `fromPath`; `Options`, `Platform` |
 | `LspWatchedFiles` | `registrationResult`; `Capabilities`, `FileWatcher`, `RelativePattern`, `Registration`, `LspWatchedFilesUnsupportedError` |
@@ -98,7 +98,7 @@ messages, and the identifiers `LspFrameError`, `LspTestError` and `LspWatchedFil
   an `LspStdio.SessionEnd` (`reason`, `shutdownReceived`) and `LspStdio.exitCode`
   applies the specification's rule (1 only for `exit` without `shutdown`;
   a stdin close is 0). okfit's `ListenOutcome` already has this shape.
-- **`LspStdio.teardown(host)` always ends the process through the host.**
+- **`LspStdio.makeTeardown(host)` always ends the process through the host.**
   `runMain` leaves a code-0 exit to the event loop draining, and any handle
   the server does not own stops it draining: `vscode-languageserver`'s
   `--clientProcessId` liveness interval, or a raw `process.stdin` listener,

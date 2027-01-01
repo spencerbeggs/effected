@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T03:07:21Z
+  at: 2027-01-01T05:00:34Z
 x-okfit-integrity:
   generated:
-    body: e5797f32a2cfce7c
+    body: f26d8a3fa3c48aa9
 ---
 
 # @effected/lsp
@@ -96,7 +96,7 @@ fails `noUnusedLocals`. `__test__/integration/built-package.int.test.ts` compile
 | `LspMessage.LspMessage` | The JSON-RPC 2.0 message shape a frame body carries (type only). |
 | `LspStdio.launch` | `<E, R>(program: Effect<LspStdio.SessionEnd, E, R>) => Effect<0 \| 1, Error, R>`. Provides `LogToStderr` to the whole program, maps its `LspStdio.SessionEnd` through `exitCode`, and reports any non-interrupt failure on stderr itself, re-raising it marked `Runtime.errorReported = false` with its original `Runtime.errorExitCode`. |
 | `LspStdio.exitCode` | `(end: LspStdio.SessionEnd) => 0 \| 1`. 1 only when `exit` arrived without a prior `shutdown`; a stdin close (`"closed"`) is 0. |
-| `LspStdio.teardown` | `(host: LspStdio.ExitHost) => Runtime.Teardown`. A numeric success is the code (any other success 0), an interrupt-only exit is 0, anything else goes to `Runtime.defaultTeardown`; then `host.exit(code)`. |
+| `LspStdio.makeTeardown` | `(host: LspStdio.ExitHost) => Runtime.Teardown`. A numeric success is the code (any other success 0), an interrupt-only exit is 0, anything else goes to `Runtime.defaultTeardown`; then `host.exit(code)`. |
 | `LspStdio.SessionEnd` | `{ reason: "exit" \| "closed"; shutdownReceived: boolean }`, returned by the server's own message loop. |
 | `LspStdio.ExitHost` | `{ exit: (code: number) => void }`; Node's `process` satisfies it. |
 | `LspTrace.request` | `(method: string) => <A, E, R>(self: Effect<A, E, R>) => Effect<A, E, R>`, and the data-first `(self, method)`. Runs a request handler under one `effected.lsp.LspTrace.request` span carrying the method. See "Per-message spans" below. |
@@ -150,7 +150,7 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
   returns an `LspStdio.SessionEnd` and `LspStdio.exitCode` applies the
   specification's rule. okfit's own transport already reports exactly
   this shape (`ListenOutcome`).
-- **`LspStdio.teardown` always ends the process through its host.**
+- **`LspStdio.makeTeardown` always ends the process through its host.**
   `runMain` exits the process itself only for a non-zero code or a
   signal, and leaves code 0 to the event loop draining. Any handle the
   server does not own stops it draining, and after `exit` stdin is still

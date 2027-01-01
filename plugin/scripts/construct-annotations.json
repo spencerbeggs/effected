@@ -1218,7 +1218,7 @@
 		"LspStdio": "run an effect language server over stdio module, keep stdout the lsp wire",
 		"LspStdio.exitCode": "lsp exit code rule, exit 1 on exit without shutdown",
 		"LspStdio.launch": "launch an effect language server over stdio, keep runMain's failure report off stdout",
-		"LspStdio.teardown": "end a language server process on exit when stdin stays open, sigterm exits 0",
+		"LspStdio.makeTeardown": "end a language server process on exit when stdin stays open, sigterm exits 0",
 		"LspTestError": "failure of the language server test tooling module",
 		"LspTestError.LspTestError": "lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout",
 		"LspTrace": "open a span per language server message module",

@@ -14,7 +14,7 @@ How the process ends decides who flushes the exporter:
 
 | The process ends by | What flushes the exporter |
 | :-- | :-- |
-| The `exit` notification, stdin closing, SIGINT or SIGTERM | The program ends, the scope of its `Effect.provide` closes and releases the telemetry layer, which drains the exporter. `LspStdio.teardown` then ends the process |
+| The `exit` notification, stdin closing, SIGINT or SIGTERM | The program ends, the scope of its `Effect.provide` closes and releases the telemetry layer, which drains the exporter. `LspStdio.makeTeardown` then ends the process |
 | The program failing (a layer that fails to build, a defect) | The same release: `LspStdio.launch` reports the failure on stderr and the scope still closes |
 | A guard exit under `ProcessGuard.run`: an uncaught exception or unhandled rejection the policy exits on, or a startup failure | Nothing, unless you register `beforeExit` with `guard.useBeforeExit`: a guard exit skips every finalizer |
 | A crash the policy only logs: `"log"`, or `"exitBeforeConnect"` once `markConnected` has run | Nothing at the crash, and nothing needs to: the process does not exit, `beforeExit` does not run, and the spans flush when the server later ends by one of the rows above |
@@ -73,7 +73,7 @@ await ProcessGuard.run({
     const { LspStdio } = await import("@effected/lsp")
     const { program, telemetry } = await import("./server.js")
     guard.useBeforeExit(telemetry.beforeExit)
-    NodeRuntime.runMain(program, { teardown: LspStdio.teardown(process) })
+    NodeRuntime.runMain(program, { teardown: LspStdio.makeTeardown(process) })
     guard.markConnected()
   },
 })

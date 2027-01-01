@@ -52,7 +52,7 @@
 ## `lsp-main.ts` and `ts-resolve.mjs`
 
 - **Producing tool:** none. `lsp-main.ts` is a hand-written `main.ts` for
-  `LspStdio.test.ts`: `NodeRuntime.runMain(LspStdio.launch(program), { teardown: LspStdio.teardown(process) })`
+  `LspStdio.test.ts`: `NodeRuntime.runMain(LspStdio.launch(program), { teardown: LspStdio.makeTeardown(process) })`
   over the real process stdio, where `program` is the smallest hand-rolled
   message loop (answers `initialize` and `shutdown`, records `shutdown`,
   stops on `exit` or at stdin EOF) provided with `NodeStdio.layer` and a

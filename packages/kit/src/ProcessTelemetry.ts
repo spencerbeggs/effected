@@ -104,7 +104,7 @@ export interface ProcessTelemetryOptions<ROut, E> {
  *   load: async (guard) => {
  *     guard.useBeforeExit(telemetry.beforeExit)
  *     NodeRuntime.runMain(LspStdio.launch(serve.pipe(Effect.provide(telemetry.layer))), {
- *       teardown: LspStdio.teardown(process),
+ *       teardown: LspStdio.makeTeardown(process),
  *     })
  *     guard.markConnected()
  *   },

@@ -72,7 +72,7 @@ An Effect Language Server over stdio has three traps, and `LspStdio` closes each
 
 - **`runMain` reports a failed program on stdout.** Its report runs outside every `Effect.provide` the program applies, so a `LogToStderr` provided inside never reaches it: a layer that fails to build (a missing `HOME`, a bad config) prints its report onto the wire. `LspStdio.launch` provides `LogToStderr` to the whole program, reports a failure on stderr itself, and re-raises it marked as already reported, keeping its exit code.
 - **The exit code is the specification's.** `exit` without a prior `shutdown` exits 1; everything else 0. `LspStdio.exitCode` is that rule, and `launch` applies it to the `LspStdio.SessionEnd` your message loop returns.
-- **A clean exit never happens on its own.** `runMain` ends the process itself only for a non-zero code or a signal, and leaves code 0 to the event loop draining, which it never does while stdin is open — and after `exit`, stdin is still open. `LspStdio.teardown(process)` ends the process explicitly, and maps SIGINT and SIGTERM to 0 instead of 130.
+- **A clean exit never happens on its own.** `runMain` ends the process itself only for a non-zero code or a signal, and leaves code 0 to the event loop draining, which it never does while stdin is open — and after `exit`, stdin is still open. `LspStdio.makeTeardown(process)` ends the process explicitly, and maps SIGINT and SIGTERM to 0 instead of 130.
 
 ```ts
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
@@ -82,7 +82,7 @@ import { AppLayer, serve } from "./server.js";
 
 // `serve` is your server: it runs the message loop and returns how the session ended.
 NodeRuntime.runMain(LspStdio.launch(serve.pipe(Effect.provide(AppLayer))), {
-  teardown: LspStdio.teardown(process),
+  teardown: LspStdio.makeTeardown(process),
 });
 ```
 

@@ -51,5 +51,5 @@ const program = serve.pipe(Effect.provide(Layer.mergeAll(NodeStdio.layer, HomeLa
 
 NodeRuntime.runMain(LspStdio.launch(program), {
 	// --no-host-exit is the control: the same codes with a host whose exit does nothing.
-	teardown: LspStdio.teardown(flags.has("--no-host-exit") ? { exit: () => {} } : process),
+	teardown: LspStdio.makeTeardown(flags.has("--no-host-exit") ? { exit: () => {} } : process),
 });
