@@ -64,10 +64,10 @@ sources:
     resource: ../../packages/telemetry/src/SpawnMetrics.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T23:40:08Z
+  at: 2027-01-01T02:34:18Z
 x-okfit-integrity:
   generated:
-    body: 5847b318cecb4123
+    body: af8b80a2133e4490
 ---
 
 # Observability standards
@@ -673,7 +673,7 @@ one is a minor. A refactor with identical telemetry output is a patch.
     to `GitCommandError`, `ToolInstallerError`, `ArtifactError`,
     `ActionCacheError` and `LspProbe`'s `StreamEnded`, each as a behaviour
     break with a changeset and an upgrade-ledger entry. Its 2026-12-11
-    follow-up extended it to every `LspTestFailure` reason, to
+    follow-up extended it to every `LspTestError` reason, to
     `CatalogAssemblyError` and `BundlerError`, and to log lines inside a kit
     span, and had `Checkout` keep git's complaint in the runner log through
     `messageWithOutput()`.

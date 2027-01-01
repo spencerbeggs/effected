@@ -8,7 +8,7 @@ import { stderrOutput } from "./internal/messages.js";
 import type { LspMessage } from "./LspMessage.js";
 import type { LspHandshakeOptions } from "./LspProcess.js";
 import { initializeRequest, spawnParts } from "./LspProcess.js";
-import { LspTestFailure } from "./LspTestFailure.js";
+import { LspTestError } from "./LspTestError.js";
 
 /**
  * Options for {@link LspProbe.initialize}.
@@ -39,12 +39,12 @@ export interface LspProbeResult {
 }
 
 /**
- * The failure the probe's span may see: an {@link LspTestFailure} without `stderr` and `stdout`, whose message
+ * The failure the probe's span may see: an {@link LspTestError} without `stderr` and `stdout`, whose message
  * already carries none of the server's output. Anything else holds no output and passes as it is.
  */
 const withoutOutput = (error: unknown): unknown =>
-	error instanceof LspTestFailure && (error.stderr !== undefined || error.stdout !== undefined)
-		? LspTestFailure.make({ reason: error.reason, message: error.message })
+	error instanceof LspTestError && (error.stderr !== undefined || error.stdout !== undefined)
+		? LspTestError.make({ reason: error.reason, message: error.message })
 		: error;
 
 /**
@@ -109,7 +109,7 @@ export class LspProbe {
 		options?: LspProbeOptions,
 	) => Effect.Effect<
 		LspProbeResult,
-		LspTestFailure | PlatformError.PlatformError,
+		LspTestError | PlatformError.PlatformError,
 		ChildProcessSpawner.ChildProcessSpawner
 	> = SpanVeil.unveiled(
 		Effect.fn("effected.lsp.LspProbe.initialize")(function* (
@@ -152,7 +152,7 @@ const probe = (command: ChildProcess.Command, options: LspProbeOptions) =>
 			while (true) {
 				const more = yield* Effect.catchIf(
 					Effect.map(server.nextMessage, (message) => messages.push(message) > 0),
-					(failure: LspTestFailure) => failure.reason === "StreamEnded",
+					(failure: LspTestError) => failure.reason === "StreamEnded",
 					() => Effect.succeed(false),
 				);
 				if (!more) break;
@@ -166,7 +166,7 @@ const probe = (command: ChildProcess.Command, options: LspProbeOptions) =>
 				orElse: () =>
 					Effect.gen(function* () {
 						const text = yield* server.stderrSoFar;
-						return yield* LspTestFailure.make({
+						return yield* LspTestError.make({
 							reason: "TimedOut",
 							message: `timed out waiting for ${yield* Ref.get(stage)}`,
 							...stderrOutput(text),

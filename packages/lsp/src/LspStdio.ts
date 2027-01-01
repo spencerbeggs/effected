@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as References from "effect/References";
 import * as Runtime from "effect/Runtime";
-import { LaunchFailed } from "./internal/LaunchFailed.js";
+import { LaunchFailedError } from "./internal/LaunchFailedError.js";
 
 /**
  * How a Language Server session ended, as the server's own message loop
@@ -125,7 +125,7 @@ export class LspStdio {
 					? // An interrupt-only cause holds no Fail reason, so no E can escape through it.
 						Effect.failCause(cause as Cause.Cause<never>)
 					: Effect.logError(cause).pipe(
-							Effect.andThen(Effect.fail(new LaunchFailed(Runtime.getErrorExitCode(Cause.squash(cause))))),
+							Effect.andThen(Effect.fail(new LaunchFailedError(Runtime.getErrorExitCode(Cause.squash(cause))))),
 						),
 			),
 			Effect.provideService(References.LogToStderr, true),

@@ -42,7 +42,7 @@ dispatcher to run each handler under; the kit still owns no loop), `LspUri`
 (`toPath`, `fromPath`), `LspEdit` (`replacement`, `workspace`),
 `LspPositionIndex` (`make`; instances carry `text`, `encoding`,
 `lineCount`, `positionAt`, `offsetAt`), `LspWatchedFiles` (`registration`),
-`LspWatchedFilesUnsupported`, plus the
+`LspWatchedFilesUnsupportedError`, plus the
 `LspFrameDecoded`, `LspMessage`, `LspSessionEnd`, `LspExitHost`,
 `LspUriOptions`, `LspUriPlatform`, `LspEditOptions`, `LspPositionEncoding`,
 `LspPosition`, `LspRange`, `LspTextEdit`, `LspTextDocumentEdit`,
@@ -53,7 +53,7 @@ dispatcher to run each handler under; the kit still owns no loop), `LspUri`
 `LspProcess` (`spawn`; instances carry `send`, `sendRaw`, `nextMessage`,
 `readUntilResponse`, `closeStdin`, `exitCode`, `stderrSoFar`,
 `stderrUntil`, `stderrFinal`, `stdoutSoFar`, `stdoutFinal`,
-`assertOnlyFrames`, `handshake`, `connected`, `pid`, `kill`), `LspTestFailure`, plus the `LspHandshakeOptions` (its `workspaceFolders` is
+`assertOnlyFrames`, `handshake`, `connected`, `pid`, `kill`), `LspTestError`, plus the `LspHandshakeOptions` (its `workspaceFolders` is
 omitted from `initialize` unless given, so `null` and absent stay apart), `LspProbeOptions`
 (which extends it), `LspProbeResult`, `LspProcessStderrUntilOptions`, `LspWorkspaceFolder` and `LspMessage` types. `connected` turns
 true when a reader reads a successful response to an `initialize` that `send` (or `handshake`) sent: `send` records
@@ -79,7 +79,7 @@ each `initialize` id, so a hand-sent one counts too; `LspProbe` builds its reque
   program applies, so a `LogToStderr` provided inside never reaches it and
   a layer that fails to build prints onto the wire. `launch` catches the
   cause inside its own `LogToStderr` provision, logs it, and fails with the
-  internal `LaunchFailed`, marked `Runtime.errorReported = false` and
+  internal `LaunchFailedError`, marked `Runtime.errorReported = false` and
   carrying the original `Runtime.errorExitCode` — the `McpStdio.launch`
   shape. `disableErrorReporting` on `runMain` would also work, but only if
   every consumer remembers it; the marker travels with the failure.
@@ -102,7 +102,7 @@ each `initialize` id, so a hand-sent one counts too; `LspProbe` builds its reque
   `LspProcess.ts` (internal), with a `settle` option that waits for the
   exit code (into `StreamEnded`'s message) and the whole stderr (onto its
   `stderr` field) — safe only under the probe's outer timeout.
-- **No `LspTestFailure` message carries what the server wrote.** Stderr
+- **No `LspTestError` message carries what the server wrote.** Stderr
   goes on `stderr`, a frame excerpt or a non-JSON-RPC body on `stdout`, and
   `messageWithOutput()` renders the tail on request. The
   `effected.lsp.LspProbe.initialize` span is veiled with

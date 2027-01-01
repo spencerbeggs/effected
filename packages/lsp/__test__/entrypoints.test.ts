@@ -10,7 +10,7 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 /** Every module reachable from an entrypoint through relative imports, `import type` included, transitively. */
 const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".ts" }).modules;
 
-const TEST_TOOLING = /src\/(LspProbe|LspProcess|LspTestFailure|testing|internal\/messages)\.ts$/;
+const TEST_TOOLING = /src\/(LspProbe|LspProcess|LspTestError|testing|internal\/messages)\.ts$/;
 
 describe("entrypoint boundary", () => {
 	it("nothing reachable from `.` imports the probe or the process client", () => {
@@ -42,8 +42,8 @@ describe("entrypoint boundary", () => {
 			"LspTrace",
 			"LspUri",
 			"LspWatchedFiles",
-			"LspWatchedFilesUnsupported",
+			"LspWatchedFilesUnsupportedError",
 		]);
-		assert.deepStrictEqual(Object.keys(Testing).sort(), ["LspProbe", "LspProcess", "LspTestFailure"]);
+		assert.deepStrictEqual(Object.keys(Testing).sort(), ["LspProbe", "LspProcess", "LspTestError"]);
 	});
 });

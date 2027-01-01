@@ -15,7 +15,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { frameDetail, frameOutput, isLspMessage, notJsonRpc, stderrOutput, truncate } from "./internal/messages.js";
 import { LspFrame, LspFrameError } from "./LspFrame.js";
 import type { LspMessage } from "./LspMessage.js";
-import { LspTestFailure } from "./LspTestFailure.js";
+import { LspTestError } from "./LspTestError.js";
 
 const concat = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
 	const bytes = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
@@ -114,22 +114,22 @@ const initializeId = (message: unknown): string | number | undefined => {
 export interface ProcessParts {
 	readonly send: (message: unknown) => Effect.Effect<void>;
 	readonly sendRaw: (bytes: string | Uint8Array) => Effect.Effect<void>;
-	readonly nextMessage: Effect.Effect<LspMessage, LspTestFailure>;
+	readonly nextMessage: Effect.Effect<LspMessage, LspTestError>;
 	readonly readUntilResponse: (
 		id: string | number,
-	) => Effect.Effect<{ readonly response: LspMessage; readonly seen: ReadonlyArray<LspMessage> }, LspTestFailure>;
+	) => Effect.Effect<{ readonly response: LspMessage; readonly seen: ReadonlyArray<LspMessage> }, LspTestError>;
 	readonly closeStdin: Effect.Effect<void>;
 	readonly exitCode: Effect.Effect<number, PlatformError.PlatformError>;
 	readonly stderrSoFar: Effect.Effect<string>;
 	readonly stderrUntil: (
 		predicate: (stderr: string) => boolean,
 		options: LspProcessStderrUntilOptions,
-	) => Effect.Effect<string, LspTestFailure>;
+	) => Effect.Effect<string, LspTestError>;
 	readonly stderrFinal: Effect.Effect<string>;
 	readonly stdoutSoFar: Effect.Effect<Uint8Array>;
 	readonly stdoutFinal: Effect.Effect<Uint8Array>;
-	readonly assertOnlyFrames: Effect.Effect<ReadonlyArray<LspMessage>, LspTestFailure>;
-	readonly handshake: (options?: LspHandshakeOptions) => Effect.Effect<LspMessage, LspTestFailure>;
+	readonly assertOnlyFrames: Effect.Effect<ReadonlyArray<LspMessage>, LspTestError>;
+	readonly handshake: (options?: LspHandshakeOptions) => Effect.Effect<LspMessage, LspTestError>;
 	readonly connected: Effect.Effect<boolean>;
 	readonly pid: number;
 	readonly kill: (signal?: ChildProcess.Signal) => Effect.Effect<void, PlatformError.PlatformError>;
@@ -216,11 +216,11 @@ export class LspProcess {
 	 * JSON-RPC 2.0 message. A frame failure is final: every later read fails
 	 * the same way.
 	 */
-	readonly nextMessage: Effect.Effect<LspMessage, LspTestFailure>;
+	readonly nextMessage: Effect.Effect<LspMessage, LspTestError>;
 	/** Read messages up to and including the response with this id; `seen` holds every message read, the response last. */
 	readonly readUntilResponse: (
 		id: string | number,
-	) => Effect.Effect<{ readonly response: LspMessage; readonly seen: ReadonlyArray<LspMessage> }, LspTestFailure>;
+	) => Effect.Effect<{ readonly response: LspMessage; readonly seen: ReadonlyArray<LspMessage> }, LspTestError>;
 	/** End stdin after every frame already sent. */
 	readonly closeStdin: Effect.Effect<void>;
 	/** Wait for the child to exit. */
@@ -244,7 +244,7 @@ export class LspProcess {
 	readonly stderrUntil: (
 		predicate: (stderr: string) => boolean,
 		options: LspProcessStderrUntilOptions,
-	) => Effect.Effect<string, LspTestFailure>;
+	) => Effect.Effect<string, LspTestError>;
 	/** Everything written to stderr, once stderr has ended. Waits for the child to exit. */
 	readonly stderrFinal: Effect.Effect<string>;
 	/** Every byte written to stdout so far, undecoded. */
@@ -265,7 +265,7 @@ export class LspProcess {
 	 * the messages a test already read are still checked. It waits for the
 	 * child to exit: send `exit` (or close stdin) first.
 	 */
-	readonly assertOnlyFrames: Effect.Effect<ReadonlyArray<LspMessage>, LspTestFailure>;
+	readonly assertOnlyFrames: Effect.Effect<ReadonlyArray<LspMessage>, LspTestError>;
 	/**
 	 * Send `initialize` (id 1), read its response, and send `initialized` when it succeeded; answers the response.
 	 *
@@ -274,7 +274,7 @@ export class LspProcess {
 	 * {@link LspProcess.connected} is `true`. A refused `initialize` is still a response, sent no `initialized`:
 	 * assert `response.error === undefined`. Use ids of 2 or more for your own requests.
 	 */
-	readonly handshake: (options?: LspHandshakeOptions) => Effect.Effect<LspMessage, LspTestFailure>;
+	readonly handshake: (options?: LspHandshakeOptions) => Effect.Effect<LspMessage, LspTestError>;
 	/**
 	 * Whether the server has answered an `initialize` request without an error: the request sent by
 	 * {@link LspProcess.handshake} or by `send`, its response read by any reader.
@@ -415,7 +415,7 @@ export const spawnParts = (
 					return predicate(state.text)
 						? Effect.succeed(state.text)
 						: Effect.fail(
-								LspTestFailure.make({
+								LspTestError.make({
 									reason: "StreamEnded",
 									message: "the server's stderr ended before it matched",
 									...stderrOutput(state.text),
@@ -427,7 +427,7 @@ export const spawnParts = (
 					orElse: () =>
 						Effect.flatMap(stderrSoFar, (text) =>
 							Effect.fail(
-								LspTestFailure.make({
+								LspTestError.make({
 									reason: "TimedOut",
 									message: `the server's stderr did not match within ${Duration.format(Duration.fromInputUnsafe(until.timeout))}`,
 									...stderrOutput(text),
@@ -451,7 +451,7 @@ export const spawnParts = (
 						onSuccess: (exitCode) => String(Number(exitCode)),
 					});
 					const text = yield* stderrFinal;
-					return yield* LspTestFailure.make({
+					return yield* LspTestError.make({
 						reason: "StreamEnded",
 						message: `the server's stdout ${why} before ${pending}; the server exited with code ${code}${pumpText}`,
 						...stderrOutput(text),
@@ -459,7 +459,7 @@ export const spawnParts = (
 					});
 				}
 				const text = yield* stderrSoFar;
-				return yield* LspTestFailure.make({
+				return yield* LspTestError.make({
 					reason: "StreamEnded",
 					message: `the server's stdout ${why} before ${pending}${pumpText}`,
 					...stderrOutput(text),
@@ -469,7 +469,7 @@ export const spawnParts = (
 		// The ids of every `initialize` sent; a successful answer to one marks the server connected.
 		const initializeIds = new Set<string | number>();
 		const connected = yield* Ref.make(false);
-		const nextMessage: Effect.Effect<LspMessage, LspTestFailure> = Queue.take(inbox).pipe(
+		const nextMessage: Effect.Effect<LspMessage, LspTestError> = Queue.take(inbox).pipe(
 			Effect.catch((error) =>
 				Cause.isDone(error)
 					? ended("ended")
@@ -477,7 +477,7 @@ export const spawnParts = (
 						? error.code === "Truncated"
 							? ended(`ended inside a frame (${frameDetail(error)})`, error)
 							: Effect.fail(
-									LspTestFailure.make({
+									LspTestError.make({
 										reason: "InvalidFrame",
 										message: `the server's stdout is not LSP frames: ${frameDetail(error)}`,
 										...frameOutput(error),
@@ -510,7 +510,7 @@ export const spawnParts = (
 			const decoded = LspFrame.decodeAllResult(bytes);
 			if (Result.isFailure(decoded)) {
 				return Effect.fail(
-					LspTestFailure.make({
+					LspTestError.make({
 						reason: "InvalidFrame",
 						message: `the server's stdout carried bytes outside a well-formed frame: ${frameDetail(decoded.failure)}`,
 						...frameOutput(decoded.failure),

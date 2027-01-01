@@ -4,7 +4,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import type { LspFileWatcher } from "../src/index.js";
-import { LspUri, LspWatchedFiles, LspWatchedFilesUnsupported } from "../src/index.js";
+import { LspUri, LspWatchedFiles, LspWatchedFilesUnsupportedError } from "../src/index.js";
 
 const supporting = (relativePatternSupport?: boolean) => ({
 	workspace: {
@@ -23,7 +23,7 @@ const RELATIVE: LspFileWatcher = {
 
 const refusedBy = (result: ReturnType<typeof LspWatchedFiles.registration>) => {
 	if (Result.isSuccess(result)) return assert.fail("expected the registration to be refused");
-	assert.instanceOf(result.failure, LspWatchedFilesUnsupported);
+	assert.instanceOf(result.failure, LspWatchedFilesUnsupportedError);
 	return result.failure;
 };
 

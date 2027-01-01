@@ -113,8 +113,8 @@ export interface LspWatchedFilesRegistration {
  *
  * @public
  */
-export class LspWatchedFilesUnsupported extends Schema.TaggedError<LspWatchedFilesUnsupported>()(
-	"LspWatchedFilesUnsupported",
+export class LspWatchedFilesUnsupportedError extends Schema.TaggedError<LspWatchedFilesUnsupportedError>()(
+	"LspWatchedFilesUnsupportedError",
 	{
 		/** The undeclared member of the client's `workspace.didChangeWatchedFiles`. */
 		capability: Schema.Literals(["dynamicRegistration", "relativePatternSupport"]),
@@ -178,15 +178,15 @@ export class LspWatchedFiles {
 	static registration(
 		capabilities: LspWatchedFilesCapabilities,
 		options: { readonly id: string; readonly watchers: ReadonlyArray<LspFileWatcher> },
-	): Result.Result<LspWatchedFilesRegistration, LspWatchedFilesUnsupported> {
+	): Result.Result<LspWatchedFilesRegistration, LspWatchedFilesUnsupportedError> {
 		const { id, watchers } = options;
 		// Read off the wire unchecked, so a `null` anywhere is possible and only a literal `true` is a declaration.
 		const declared = capabilities?.workspace?.didChangeWatchedFiles;
 		if (declared?.dynamicRegistration !== true) {
-			return Result.fail(LspWatchedFilesUnsupported.make({ capability: "dynamicRegistration" }));
+			return Result.fail(LspWatchedFilesUnsupportedError.make({ capability: "dynamicRegistration" }));
 		}
 		if (declared.relativePatternSupport !== true && watchers.some((each) => typeof each.globPattern !== "string")) {
-			return Result.fail(LspWatchedFilesUnsupported.make({ capability: "relativePatternSupport" }));
+			return Result.fail(LspWatchedFilesUnsupportedError.make({ capability: "relativePatternSupport" }));
 		}
 		return Result.succeed({
 			register: {

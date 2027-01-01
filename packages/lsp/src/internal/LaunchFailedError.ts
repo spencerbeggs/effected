@@ -13,12 +13,12 @@ import * as Runtime from "effect/Runtime";
  *
  * @internal
  */
-export class LaunchFailed extends Error {
+export class LaunchFailedError extends Error {
 	readonly #code: number;
 
 	constructor(code: number) {
 		super(`the language server failed (exit ${code})`);
-		this.name = "LaunchFailed";
+		this.name = "LaunchFailedError";
 		this.#code = code;
 	}
 

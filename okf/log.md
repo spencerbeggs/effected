@@ -10,6 +10,9 @@
 * Updated A public name must not collide with an effect root export
 * Updated Regenerate the vendored schema.org vocabulary table
 * Updated The committed schema.org vocabulary document
+* Updated @effected/kit
+* Updated @effected/lsp
+* Updated Observability standards
 
 ## 2026-12-31
 

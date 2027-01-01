@@ -37,5 +37,5 @@ export {
 	LspWatchedFiles,
 	type LspWatchedFilesCapabilities,
 	type LspWatchedFilesRegistration,
-	LspWatchedFilesUnsupported,
+	LspWatchedFilesUnsupportedError,
 } from "./LspWatchedFiles.js";

@@ -2,7 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { LspFrame } from "../src/index.js";
-import type { LspTestFailure } from "../src/testing.js";
+import type { LspTestError } from "../src/testing.js";
 import { LspProcess } from "../src/testing.js";
 import { fakeLspCommand } from "./helpers/fakeLsp.js";
 
@@ -25,7 +25,7 @@ const finish = (server: LspProcess) =>
 		return yield* server.exitCode;
 	});
 
-const reasonOf = (failure: LspTestFailure) => failure.reason;
+const reasonOf = (failure: LspTestError) => failure.reason;
 
 // Every wait reads real streams and real timers: run under the live clock.
 describe("LspProcess", () => {

@@ -27,7 +27,7 @@
 | `LspRelativePattern` | Interface | A glob matched under a base URI: an LSP `RelativePattern`. The base may lie outside every workspace folder. | |
 | `LspSessionEnd` | Interface | How a Language Server session ended, as the server's own message loop observed it. `LspStdio.exitCode` maps it to the exit code the LSP specification requires. | |
 | `LspStdio` | Class | Run an Effect Language Server over stdio without ever writing a log line or a failure report onto stdout, which is the LSP wire, and exit with the code the LSP specification requires. | launch an effect language server over stdio, keep runMain's failure report off stdout, exit 1 on exit without shutdown, end the process on exit when stdin stays open |
-| `LspTestFailure` | Class | Why `LspProbe.initialize` could not prove a Language Server boots, or why an `LspProcess` read failed. | from `@effected/lsp/testing` — lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout |
+| `LspTestError` | Class | Why `LspProbe.initialize` could not prove a Language Server boots, or why an `LspProcess` read failed. | from `@effected/lsp/testing` — lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout |
 | `LspTextDocumentEdit` | Interface | The edits to one text document at one version: an LSP `TextDocumentEdit` whose `textDocument` is an `OptionalVersionedTextDocumentIdentifier`. | |
 | `LspTextEdit` | Interface | A replacement of one range of a document: an LSP `TextEdit`. An empty `range` is an insertion and an empty `newText` a deletion. | |
 | `LspTrace` | Class | One span per Language Server request and per notification, for the server's own dispatcher to run each handler under. | open a span per language server request or notification, wrap a handler in a server span naming the lsp method, trace a handler without recording its params |
@@ -37,6 +37,6 @@
 | `LspWatchedFiles` | Class | Ask the client to watch files for the server: the dynamic registration of `workspace/didChangeWatchedFiles`, the only way the protocol lets a server choose what is watched. Not instantiable. | ask the editor to watch files, client/registerCapability for workspace/didChangeWatchedFiles, dynamic registration and relative patterns |
 | `LspWatchedFilesCapabilities` | Interface | The part of a client's `ClientCapabilities` that `LspWatchedFiles` reads; the whole `initialize` `params.capabilities` is assignable. | |
 | `LspWatchedFilesRegistration` | Interface | The two requests of one dynamic registration, each a `method` and `params` to send as they are. | |
-| `LspWatchedFilesUnsupported` | Class | The client cannot take the registration. | the editor cannot watch the files asked for, which client capability is missing |
+| `LspWatchedFilesUnsupportedError` | Class | The client cannot take the registration. | the editor cannot watch the files asked for, which client capability is missing |
 | `LspWorkspaceEdit` | Interface | A change to the workspace carried as `documentChanges`: an LSP `WorkspaceEdit`, as a `workspace/applyEdit` request or a code action sends it. | |
 | `LspWorkspaceFolder` | Interface | One workspace folder of `initialize`'s `workspaceFolders`: the LSP specification's `WorkspaceFolder`. | from `@effected/lsp/testing` |

@@ -19,4 +19,4 @@ export {
 	type LspProcessStderrUntilOptions,
 	type LspWorkspaceFolder,
 } from "./LspProcess.js";
-export { LspTestFailure } from "./LspTestFailure.js";
+export { LspTestError } from "./LspTestError.js";

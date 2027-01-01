@@ -25,7 +25,7 @@ const tail = (text: string): string => {
  *
  * `message` never carries what the server wrote. A span may record the failure, and a tracer may export its message,
  * so the server's output stays on `stderr` and `stdout`, which a caller reads on purpose.
- * {@link LspTestFailure.messageWithOutput} renders the message with the output's tail for a caller that wants it in
+ * {@link LspTestError.messageWithOutput} renders the message with the output's tail for a caller that wants it in
  * its own report, a test's failure message included.
  *
  * A JSON-RPC error answering `initialize` or `shutdown` is not a failure: it is returned in the result for the caller
@@ -33,7 +33,7 @@ const tail = (text: string): string => {
  *
  * @public
  */
-export class LspTestFailure extends Schema.TaggedError<LspTestFailure>()("LspTestFailure", {
+export class LspTestError extends Schema.TaggedError<LspTestError>()("LspTestError", {
 	/** Which failure occurred; see the list above. */
 	reason: Schema.Literals(["StreamEnded", "InvalidFrame", "NotJsonRpc", "TimedOut"]),
 	/** A human-readable description of what went wrong, without anything the server wrote. */

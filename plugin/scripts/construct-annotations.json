@@ -1172,10 +1172,10 @@
 		"LspProcess": "drive a spawned language server bin from a test, send content-length frames, read until a response, wait for a stderr report, assert stdout carried only lsp frames",
 		"LspStdio": "launch an effect language server over stdio, keep runMain's failure report off stdout, exit 1 on exit without shutdown, end the process on exit when stdin stays open",
 		"LspTrace": "open a span per language server request or notification, wrap a handler in a server span naming the lsp method, trace a handler without recording its params",
-		"LspTestFailure": "lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout",
+		"LspTestError": "lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout",
 		"LspUri": "convert a file uri to a path and back, textDocument uri to fsPath, windows drive and unc paths, without node:url",
 		"LspWatchedFiles": "ask the editor to watch files, client/registerCapability for workspace/didChangeWatchedFiles, dynamic registration and relative patterns",
-		"LspWatchedFilesUnsupported": "the editor cannot watch the files asked for, which client capability is missing"
+		"LspWatchedFilesUnsupportedError": "the editor cannot watch the files asked for, which client capability is missing"
 	},
 	"markdown": {
 		"FrontmatterSource": "split and join frontmatter at string level without parsing, gray-matter style extraction",

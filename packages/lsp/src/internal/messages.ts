@@ -1,6 +1,6 @@
 import { LspFrameError } from "../LspFrame.js";
 import type { LspMessage } from "../LspMessage.js";
-import { LspTestFailure } from "../LspTestFailure.js";
+import { LspTestError } from "../LspTestError.js";
 
 /** How much text a failure message echoes. */
 const ECHO = 2000;
@@ -30,8 +30,8 @@ export const isLspMessage = (value: unknown): value is LspMessage =>
  *
  * @internal
  */
-export const notJsonRpc = (message: unknown): LspTestFailure =>
-	LspTestFailure.make({
+export const notJsonRpc = (message: unknown): LspTestError =>
+	LspTestError.make({
 		reason: "NotJsonRpc",
 		message: "the server sent a frame that is not a JSON-RPC 2.0 message",
 		stdout: JSON.stringify(message) ?? String(message),
@@ -48,7 +48,7 @@ export const frameDetail = (error: LspFrameError): string =>
 
 /**
  * `{ stdout: excerpt }` when `error` carries an excerpt, `{}` otherwise: a conditional spread for an
- * `LspTestFailure`'s optional `stdout`.
+ * `LspTestError`'s optional `stdout`.
  *
  * @internal
  */
@@ -57,7 +57,7 @@ export const frameOutput = (error: LspFrameError): { readonly stdout?: string } 
 
 /**
  * `{ stderr: text }` when the server wrote anything to stderr, `{}` otherwise: a conditional spread for an
- * `LspTestFailure`'s optional `stderr`.
+ * `LspTestError`'s optional `stderr`.
  *
  * @internal
  */
