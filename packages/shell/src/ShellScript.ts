@@ -7,16 +7,16 @@ import * as Schema from "effect/Schema";
 import type { AliasTable } from "./internal/aliases.js";
 import { aliasTable, expandAliases } from "./internal/aliases.js";
 import { materialize } from "./internal/materialize.js";
-import type { CommandString } from "./ShellCommand.js";
-import { ShellCommand, readCommandString, readInput } from "./ShellCommand.js";
-import { ShellComment } from "./ShellComment.js";
-import { ShellDiagnostic } from "./ShellDiagnostic.js";
-import { ShellFunction } from "./ShellFunction.js";
-import { ShellGroup } from "./ShellGroup.js";
-import { ShellSegment } from "./ShellSegment.js";
-import type { ShellWord } from "./ShellWord.js";
-import type { ShellExpansionPart } from "./ShellWordPart.js";
-import { ShellSubstitutionPart } from "./ShellWordPart.js";
+import type { CommandString } from "./internal/shellCommand.js";
+import { ShellCommand, readCommandString, readInput } from "./internal/shellCommand.js";
+import { ShellComment } from "./internal/shellComment.js";
+import { ShellDiagnostic } from "./internal/shellDiagnostic.js";
+import { ShellFunction } from "./internal/shellFunction.js";
+import { ShellGroup } from "./internal/shellGroup.js";
+import { ShellSegment } from "./internal/shellSegment.js";
+import type { ShellWord } from "./internal/shellWord.js";
+import type { ShellExpansionPart } from "./internal/shellWordPart.js";
+import { ShellSubstitutionPart } from "./internal/shellWordPart.js";
 
 /**
  * The result of `ShellSyntax.parse`: a command string lexed and segmented,

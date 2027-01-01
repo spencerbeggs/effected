@@ -1,6 +1,6 @@
 // Raw carriers the engine emits. Plain records, never Schema classes: the
-// engine imports no public module (the cycle firewall), and `ShellSyntax`
-// materializes these into the public classes. Every offset is a UTF-16 index
+// engine imports none of them (the cycle firewall), and `materialize.ts`
+// turns these into the public classes. Every offset is a UTF-16 index
 // into the source string the engine scanned.
 
 /**

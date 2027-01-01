@@ -1,19 +1,7 @@
-// A `#` comment: never a word, never an argument.
-
-import * as Schema from "effect/Schema";
-
 /**
- * A comment, from an unquoted `#` at the start of a word to the end of its
- * line.
+ * A `#` comment: never a word, never an argument.
  *
- * @remarks
- * `text` is everything after the `#`, excluding the line break. A `#` inside
- * a word (`a#b`) is ordinary text, as in bash.
- *
- * @public
+ * @packageDocumentation
  */
-export class ShellComment extends Schema.Class<ShellComment>("ShellComment")({
-	text: Schema.String,
-	start: Schema.Number,
-	end: Schema.Number,
-}) {}
+
+export { ShellComment } from "./internal/shellComment.js";

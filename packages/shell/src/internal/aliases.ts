@@ -9,13 +9,13 @@
 // left as written and marked with an `UnreadAlias` diagnostic. Checked
 // against GNU bash 5.0 to 5.3 and 3.2: where they differ, a use is unread.
 
-import { isShellAssignment, keyword, prefixedBetween, prefixesOf, skipPrefix } from "../ShellCommand.js";
-import { ShellDiagnostic } from "../ShellDiagnostic.js";
-import type { ShellSegment } from "../ShellSegment.js";
-import type { ShellWord } from "../ShellWord.js";
 import type { MaterializedScript } from "./materialize.js";
 import { materialize } from "./materialize.js";
 import { SHELL_RESERVED_WORDS, removeContinuations } from "./raw.js";
+import { isShellAssignment, keyword, prefixedBetween, prefixesOf, skipPrefix } from "./shellCommand.js";
+import { ShellDiagnostic } from "./shellDiagnostic.js";
+import type { ShellSegment } from "./shellSegment.js";
+import type { ShellWord } from "./shellWord.js";
 
 /** How deep aliases may expand inside aliases. The recursion below is bounded by it. */
 const MAX_NESTING = 32;

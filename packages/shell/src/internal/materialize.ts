@@ -6,16 +6,28 @@
 // imports the other.
 
 import * as Option from "effect/Option";
-import { ShellAssignment } from "../ShellAssignment.js";
-import { ShellComment } from "../ShellComment.js";
-import { ShellDiagnostic } from "../ShellDiagnostic.js";
-import { ShellFunction } from "../ShellFunction.js";
-import { ShellGroup } from "../ShellGroup.js";
-import { ShellHeredoc } from "../ShellHeredoc.js";
-import { ShellRedirection } from "../ShellRedirection.js";
-import { ShellSegment } from "../ShellSegment.js";
-import { ShellWord } from "../ShellWord.js";
-import type { ShellExpansionPart, ShellSubstitutionPart, ShellWordPart } from "../ShellWordPart.js";
+import { lex } from "./lexer.js";
+import type {
+	RawCommandSubstitution,
+	RawExpansion,
+	RawHeredoc,
+	RawPart,
+	RawProcessSubstitution,
+	RawRedirection,
+	RawSegment,
+	RawSubstitution,
+	RawWord,
+} from "./raw.js";
+import { ShellAssignment } from "./shellAssignment.js";
+import { ShellComment } from "./shellComment.js";
+import { ShellDiagnostic } from "./shellDiagnostic.js";
+import { ShellFunction } from "./shellFunction.js";
+import { ShellGroup } from "./shellGroup.js";
+import { ShellHeredoc } from "./shellHeredoc.js";
+import { ShellRedirection } from "./shellRedirection.js";
+import { ShellSegment } from "./shellSegment.js";
+import { ShellWord } from "./shellWord.js";
+import type { ShellExpansionPart, ShellSubstitutionPart, ShellWordPart } from "./shellWordPart.js";
 import {
 	ShellAnsiCPart,
 	ShellArithmeticPart,
@@ -29,19 +41,7 @@ import {
 	ShellSingleQuotedPart,
 	ShellTildePart,
 	ShellVariablePart,
-} from "../ShellWordPart.js";
-import { lex } from "./lexer.js";
-import type {
-	RawCommandSubstitution,
-	RawExpansion,
-	RawHeredoc,
-	RawPart,
-	RawProcessSubstitution,
-	RawRedirection,
-	RawSegment,
-	RawSubstitution,
-	RawWord,
-} from "./raw.js";
+} from "./shellWordPart.js";
 
 const commandSubstitution = (source: string, raw: RawCommandSubstitution): ShellCommandSubstitutionPart =>
 	ShellCommandSubstitutionPart.make({
