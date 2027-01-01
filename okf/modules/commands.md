@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T22:09:34Z
+  at: 2027-01-01T22:17:12Z
 x-okfit-integrity:
   generated:
-    body: 3075b0cf5d99c07c
+    body: 3f5c13af85eeb430
 ---
 
 # @effected/commands
@@ -256,7 +256,9 @@ while a class's `static readonly` declarations keep it.
   exit status. `escalated` on the error says whether `SIGKILL` was needed. The
   same stop, with the same grace, runs when captured output passes
   `maxOutputBytes`, so an overflow does not leave a child that ignores
-  `SIGTERM` running. That cap fails rather than truncates:
+  `SIGTERM` running. `Run.exitCode` and `Run.succeeds` are not stopped by the
+  cap, so there only the timeout starts the grace. For every other member the
+  cap fails rather than truncates:
   `CommandOutputError { kind: "tooLarge" }` the moment the extra bytes arrive,
   and a stream the command sends elsewhere (`inherit`, `ignore`) is never
   captured or counted. The stop is one Debug span,

@@ -177,7 +177,8 @@ keeps draining, waits for the exit, then fails.
 
 `killGrace` is how long a child has after that first signal before its process
 group is sent `SIGKILL`; it also applies when captured output passes
-`maxOutputBytes`. Under a `timeout` it defaults to `DEFAULT_KILL_GRACE`, five
+`maxOutputBytes`, except for `exitCode` and `succeeds`, which that cap does
+not stop: there only the `timeout` starts the grace. Under a `timeout` it defaults to `DEFAULT_KILL_GRACE`, five
 seconds, unless the command sets its own `forceKillAfter`, which then bounds
 the stop alone. An explicit value wins; `Duration.infinity` waits without
 limit. The run holds the grace on the `Clock`

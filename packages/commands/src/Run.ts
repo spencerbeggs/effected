@@ -107,7 +107,9 @@ export interface RunOptions {
 	 * more grace for the exit status. The grace applies when the
 	 * {@link RunOptions.timeout} expires and when captured output passes
 	 * {@link RunOptions.maxOutputBytes}, so neither leaves a child that ignores
-	 * `SIGTERM` running.
+	 * `SIGTERM` running. {@link Run.exitCode} and {@link Run.succeeds} are not
+	 * stopped by that cap, so there only the timeout starts the grace, and a
+	 * child that passes the cap runs on until it exits.
 	 *
 	 * It also bounds an interruption from outside the run: a caller's own
 	 * `Effect.timeout`, a fiber interrupt, a parent scope closing. That path
@@ -1466,8 +1468,9 @@ export class Run {
 	 * remarks for the split against {@link Run.text}, {@link Run.lines} and
 	 * {@link Run.json}.
 	 *
-	 * How much the child prints does not matter either: its output is read and
-	 * dropped, so this never fails {@link CommandOutputError} of kind
+	 * How much the child prints does not matter either: output up to
+	 * {@link RunOptions.maxOutputBytes} is held in memory, the rest is read and
+	 * dropped, and this never fails {@link CommandOutputError} of kind
 	 * `"tooLarge"`. A child that never stops printing ends only by a signal or
 	 * by {@link RunOptions.timeout}.
 	 */
@@ -1487,8 +1490,9 @@ export class Run {
 	 * propagating it.
 	 *
 	 * @remarks
-	 * The child's output is read and dropped, as for {@link Run.exitCode}, so a
-	 * child that prints without limit and exits zero succeeded.
+	 * The child's output is never returned and never a failure, as for
+	 * {@link Run.exitCode}, so a child that prints without limit and exits zero
+	 * succeeded.
 	 */
 	static readonly succeeds: (
 		command: ChildProcess.Command,
