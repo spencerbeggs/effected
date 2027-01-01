@@ -35,10 +35,10 @@ sources:
     resource: ../measurements/second-leaves-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T21:38:08Z
+  at: 2027-01-01T22:25:32Z
 x-okfit-integrity:
   generated:
-    body: 2e738db3d84345a3
+    body: 99fc5bee65708c77
 ---
 
 # Convert a package to one namespace per module
@@ -106,9 +106,9 @@ Run every command from the repository root. `<pkg>` is the directory name under 
 
    Expected: each item has a list of sites or the word none. A duplicate whose other copy sits in a package not yet converted may wait for that package's conversion; record it in the commit body.
 
-4. Teach the root scanners the new spelling, before any module converts. A scanner that matches source text by name goes quiet when the name changes: a protected span reads as bare, or a metric tag leaves the generated index with no error. Find them by searching for the package's name and each old name of step 2: `grep -rnE '@effected/<pkg>|<old names>' lib/scripts __test__ plugin/scripts`. For each hit that is a rule and not a test's data, add a failing test for the namespace spelling, from the module subpath and from the root, and for a type written with a dot (`satisfies SpawnMetrics.Instruments`). Then accept both spellings. Commit this alone, and drop the old spelling in step 6. Resolve a name by the module it is imported from, never by the name alone: two converted modules may export one name, as `HttpMetrics` and `SpawnMetrics` both export `Instruments`. Three cases are known in the span scanner:[^span-scanner]
+4. Teach the root scanners the new spelling, before any module converts. A scanner that matches source text by name goes quiet when the name changes: a protected span reads as bare, or a metric tag leaves the generated index with no error. Find them by searching for the package's name and each old name of step 2: `grep -rnE '@effected/<pkg>|<old names>' lib/scripts __test__ plugin/scripts`. For each hit that is a rule and not a test's data, add a failing test for the namespace spelling, from the module subpath and from the root, and for a type written with a dot (`satisfies SpawnMetrics.Instruments`). Then accept both spellings. Commit this alone, and drop the old spelling in step 6. Resolve a name by the module it is imported from, never by the name alone: two converted modules may export one name, as `HttpMetrics` and `SpawnMetrics` both export `Instruments`. These cases are known in the span scanner:[^span-scanner]
 
-   - Converting `commands` must teach it a namespaced `OutputVeil`. It reads only the named import from the package root.
+   - It knows the modules whose member protects a span by their subpath, in `KIT_MEMBERS`: `telemetry`'s `SpanSeal` and `SpanVeil` and `commands`' `OutputVeil`. A package that adds or moves such a module changes its line there.
    - `import { seal } from "@effected/telemetry/SpanSeal"` and `Telemetry.SpanSeal.seal` report `bare` by design. Write `SpanSeal.seal` from a namespace import instead of teaching the scanner either.
    - The type of an instrument family is read only through a namespace import of its module's subpath, as in `satisfies HttpMetrics.Instruments`. Any other spelling is a violation.
 
@@ -395,6 +395,6 @@ Twenty-nine packages have been converted: `files` as the pilot, then `manifest`,
 [^second-leaves]: [The second leaves' measurement](../measurements/second-leaves-conversion.md): its results.
 [^budget-schema]: `lib/scripts/bundle-budgets.ts`: `Budgets`, `parseBudgets` and the header.
 [^budget-test]: `__test__/bundle-budgets.test.ts`: `others`, `rolldownOnly` and `assertImports`.
-[^span-scanner]: `lib/scripts/span-index.ts`: `kitFunction` and `telemetryNamespaces`.
+[^span-scanner]: `lib/scripts/span-index.ts`: `KIT_MEMBERS` and `kitNamespaces`.
 [^built-package-test]: `packages/files/__test__/integration/built-package.int.test.ts`.
 [^test-builds]: `lib/scripts/test-builds.ts`: its header.
