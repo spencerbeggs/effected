@@ -4,7 +4,6 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it, vi } from "@effect/vitest";
 import { Config, Context, Effect, Exit, Layer, Option, References, Runtime } from "effect";
 import { ChildProcess } from "effect/process";
-import type { LspSessionEnd } from "../src/index.js";
 import { LspStdio } from "../src/index.js";
 import { LspProcess } from "../src/testing.js";
 
@@ -48,7 +47,7 @@ class ConfigMissing extends Error {
 class Home extends Context.Service<Home, string>()("test/Home") {}
 /** A layer that fails at build, as a platform layer does without `HOME`. */
 const BrokenHome = Layer.effect(Home, Effect.fail(new ConfigMissing("HOME is not set")));
-const ended = (end: LspSessionEnd) => Effect.succeed(end);
+const ended = (end: LspStdio.SessionEnd) => Effect.succeed(end);
 
 describe("LspStdio.exitCode", () => {
 	it("is 1 only for exit without a prior shutdown", () => {

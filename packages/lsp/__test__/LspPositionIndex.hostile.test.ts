@@ -5,10 +5,9 @@
 
 import { describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
-import type { LspPositionEncoding } from "../src/index.js";
 import { LspPositionIndex } from "../src/index.js";
 
-const ENCODINGS: ReadonlyArray<LspPositionEncoding> = ["utf-8", "utf-16", "utf-32"];
+const ENCODINGS: ReadonlyArray<LspPositionIndex.Encoding> = ["utf-8", "utf-16", "utf-32"];
 
 describe("LspPositionIndex on one long line", () => {
 	for (const encoding of ENCODINGS) {

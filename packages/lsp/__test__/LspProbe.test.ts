@@ -5,8 +5,8 @@ import type { LspTestError } from "../src/testing.js";
 import { LspProbe } from "../src/testing.js";
 import { fakeLspCommand as command } from "./helpers/fakeLsp.js";
 
-const reasonOf = (failure: LspTestError | { readonly _tag: string }) =>
-	failure._tag === "LspTestError" ? (failure as LspTestError).reason : failure._tag;
+const reasonOf = (failure: LspTestError.LspTestError | { readonly _tag: string }) =>
+	failure._tag === "LspTestError" ? (failure as LspTestError.LspTestError).reason : failure._tag;
 
 // The probe's timeout reads Clock, so every test runs under the real clock (`it.live`).
 describe("LspProbe.initialize", () => {

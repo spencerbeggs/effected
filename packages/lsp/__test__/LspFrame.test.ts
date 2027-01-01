@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema, Stream } from "effect";
-import type { LspFrameError } from "../src/index.js";
 import { LspFrame } from "../src/index.js";
 
 const encoder = new TextEncoder();
@@ -11,7 +10,7 @@ const text = (data: Uint8Array): string => new TextDecoder().decode(data);
 const raw = (body: string, header = `Content-Length: ${encoder.encode(body).length}`): string =>
 	`${header}\r\n\r\n${body}`;
 
-const failureOf = <A>(result: Result.Result<A, LspFrameError>): LspFrameError => {
+const failureOf = <A>(result: Result.Result<A, LspFrame.LspFrameError>): LspFrame.LspFrameError => {
 	if (Result.isFailure(result)) return result.failure;
 	return assert.fail(`expected a frame error, got ${JSON.stringify(result.success)}`);
 };

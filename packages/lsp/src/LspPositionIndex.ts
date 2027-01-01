@@ -1,3 +1,23 @@
+/**
+ * Convert between UTF-16 offsets into one text and LSP positions, in the
+ * encoding client and server negotiated.
+ *
+ * @example
+ * ```typescript
+ * import { LspPositionIndex } from "@effected/lsp";
+ *
+ * const index = LspPositionIndex.make("é\r\nx\u{1F600}y", "utf-8");
+ * console.log(index.positionAt(6));
+ * // => { line: 1, character: 5 }
+ * console.log(index.offsetAt({ line: 1, character: 5 }));
+ * // => 6
+ * console.log(index.offsetAt({ line: 0, character: 99 }));
+ * // => 1
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 import { CR, LF, isHighSurrogate, isLowSurrogate, splitsCrlf, splitsPair } from "./internal/codeUnits.js";
 
 /**
@@ -13,17 +33,17 @@ import { CR, LF, isHighSurrogate, isLowSurrogate, splitsCrlf, splitsPair } from 
  *
  * @public
  */
-export type LspPositionEncoding = "utf-8" | "utf-16" | "utf-32";
+export type Encoding = "utf-8" | "utf-16" | "utf-32";
 
 /**
  * A position in a text document: an LSP `Position`.
  *
  * @public
  */
-export interface LspPosition {
+export interface Position {
 	/** Zero-based line. */
 	readonly line: number;
-	/** Zero-based offset into the line, in the negotiated {@link LspPositionEncoding}'s units. */
+	/** Zero-based offset into the line, in the negotiated {@link LspPositionIndex.Encoding}'s units. */
 	readonly character: number;
 }
 
@@ -36,7 +56,7 @@ export interface LspPosition {
 const STRIDE = 64;
 
 /** How many `encoding` units the code point starting at `at` occupies, and how many UTF-16 units it spans. */
-const widthAt = (text: string, at: number, encoding: LspPositionEncoding): readonly [units: number, span: number] => {
+const widthAt = (text: string, at: number, encoding: Encoding): readonly [units: number, span: number] => {
 	const code = text.charCodeAt(at);
 	if (isHighSurrogate(code) && at + 1 < text.length && isLowSurrogate(text.charCodeAt(at + 1))) {
 		return [encoding === "utf-8" ? 4 : encoding === "utf-32" ? 1 : 2, 2];
@@ -67,8 +87,8 @@ const floorIndex = (values: ReadonlyArray<number>, target: number): number => {
 };
 
 /**
- * Converts between UTF-16 offsets into one text and LSP positions in one
- * negotiated encoding, built once per text and queried many times.
+ * An index over one text in one negotiated encoding, built by
+ * {@link LspPositionIndex.make} once per text and queried many times.
  *
  * @remarks
  * An offset is a UTF-16 code-unit index into the JavaScript string. Lines end
@@ -111,35 +131,26 @@ const floorIndex = (values: ReadonlyArray<number>, target: number): number => {
  * At every code-point boundary that is not inside a `\r\n`, `offsetAt`
  * inverts `positionAt` exactly.
  *
- * @example
- * ```typescript
- * import { LspPositionIndex } from "@effected/lsp";
- *
- * const index = LspPositionIndex.make("é\r\nx\u{1F600}y", "utf-8");
- * console.log(index.positionAt(6));
- * // => { line: 1, character: 5 }
- * console.log(index.offsetAt({ line: 1, character: 5 }));
- * // => 6
- * console.log(index.offsetAt({ line: 0, character: 99 }));
- * // => 1
- * ```
- *
  * @public
  */
 export class LspPositionIndex {
 	/** The text this index was built over. */
 	readonly text: string;
 	/** The unit every `character` counts. */
-	readonly encoding: LspPositionEncoding;
+	readonly encoding: Encoding;
 	// Plain fields, not parameter properties: `__test__/fixtures/lsp-main.ts` runs `src/` under Node's
 	// strip-only type stripping, which refuses them.
 	private readonly starts: ReadonlyArray<number>;
 	private readonly marks: ReadonlyArray<number>;
 	private readonly totals: ReadonlyArray<number>;
 
-	private constructor(
+	/**
+	 * Takes the tables of an index that is already built; use {@link LspPositionIndex.make} to build one from a text.
+	 * Nothing here checks that they belong to `text`.
+	 */
+	constructor(
 		text: string,
-		encoding: LspPositionEncoding,
+		encoding: Encoding,
 		starts: ReadonlyArray<number>,
 		marks: ReadonlyArray<number>,
 		totals: ReadonlyArray<number>,
@@ -149,39 +160,6 @@ export class LspPositionIndex {
 		this.starts = starts;
 		this.marks = marks;
 		this.totals = totals;
-	}
-
-	/**
-	 * Build the index for `text` with one forward scan.
-	 *
-	 * @param text - The document's text.
-	 * @param encoding - The negotiated position encoding; defaults to `"utf-16"`.
-	 * @returns The index.
-	 */
-	static make(text: string, encoding: LspPositionEncoding = "utf-16"): LspPositionIndex {
-		const starts: Array<number> = [0];
-		const length = text.length;
-		for (let at = 0; at < length; at++) {
-			const code = text.charCodeAt(at);
-			if (code === LF || (code === CR && text.charCodeAt(at + 1) !== LF)) starts.push(at + 1);
-		}
-		// Under "utf-16" a unit count is the offset itself, so no table is kept.
-		const marks: Array<number> = [0];
-		const totals: Array<number> = [0];
-		if (encoding !== "utf-16") {
-			let at = 0;
-			let units = 0;
-			while (at < length) {
-				const [width, span] = widthAt(text, at, encoding);
-				at += span;
-				units += width;
-				if (at - (marks[marks.length - 1] as number) >= STRIDE) {
-					marks.push(at);
-					totals.push(units);
-				}
-			}
-		}
-		return new LspPositionIndex(text, encoding, starts, marks, totals);
 	}
 
 	/** The number of lines, at least `1`: the empty text has one, and a text ending in a line ending has an empty last line. */
@@ -196,7 +174,7 @@ export class LspPositionIndex {
 	 *   reads as the end of its line, one inside a surrogate pair as the pair's start.
 	 * @returns The position.
 	 */
-	positionAt(offset: number): LspPosition {
+	positionAt(offset: number): Position {
 		requireInteger("offset", offset);
 		let target = clamp(offset, 0, this.text.length);
 		const line = floorIndex(this.starts, target);
@@ -215,7 +193,7 @@ export class LspPositionIndex {
 	 *   end, and one inside a code point as that code point's start.
 	 * @returns The offset.
 	 */
-	offsetAt(position: LspPosition): number {
+	offsetAt(position: Position): number {
 		requireInteger("line", position.line);
 		requireInteger("character", position.character);
 		if (position.line < 0) return 0;
@@ -265,4 +243,39 @@ export class LspPositionIndex {
 		}
 		return at;
 	}
+}
+
+/**
+ * Build the index for `text` with one forward scan.
+ *
+ * @param text - The document's text.
+ * @param encoding - The negotiated position encoding; defaults to `"utf-16"`.
+ * @returns The index.
+ *
+ * @public
+ */
+export function make(text: string, encoding: Encoding = "utf-16"): LspPositionIndex {
+	const starts: Array<number> = [0];
+	const length = text.length;
+	for (let at = 0; at < length; at++) {
+		const code = text.charCodeAt(at);
+		if (code === LF || (code === CR && text.charCodeAt(at + 1) !== LF)) starts.push(at + 1);
+	}
+	// Under "utf-16" a unit count is the offset itself, so no table is kept.
+	const marks: Array<number> = [0];
+	const totals: Array<number> = [0];
+	if (encoding !== "utf-16") {
+		let at = 0;
+		let units = 0;
+		while (at < length) {
+			const [width, span] = widthAt(text, at, encoding);
+			at += span;
+			units += width;
+			if (at - (marks[marks.length - 1] as number) >= STRIDE) {
+				marks.push(at);
+				totals.push(units);
+			}
+		}
+	}
+	return new LspPositionIndex(text, encoding, starts, marks, totals);
 }

@@ -1,91 +1,3 @@
-import * as Option from "effect/Option";
-import { splitsCrlf, splitsPair } from "./internal/codeUnits.js";
-import type { LspPosition, LspPositionEncoding } from "./LspPositionIndex.js";
-import { LspPositionIndex } from "./LspPositionIndex.js";
-
-/**
- * A range in a text document, `end` exclusive: an LSP `Range`.
- *
- * @public
- */
-export interface LspRange {
-	/** The range's first position. */
-	readonly start: LspPosition;
-	/** The position just past the range. */
-	readonly end: LspPosition;
-}
-
-/**
- * A replacement of one range of a document: an LSP `TextEdit`. An empty
- * `range` is an insertion and an empty `newText` a deletion.
- *
- * @public
- */
-export interface LspTextEdit {
-	/** The range of the document, as it was before the edit, that `newText` replaces. */
-	readonly range: LspRange;
-	/** The text that replaces `range`. */
-	readonly newText: string;
-}
-
-/**
- * The edits to one text document at one version: an LSP `TextDocumentEdit`
- * whose `textDocument` is an `OptionalVersionedTextDocumentIdentifier`.
- *
- * @remarks
- * `edits` is a mutable array, as the specification's TypeScript declarations
- * (and `vscode-languageserver-types`) type it, so the value is assignable
- * where a server library expects its own `TextDocumentEdit`.
- *
- * @public
- */
-export interface LspTextDocumentEdit {
-	/** The document, and the version of it the edits were computed against. */
-	readonly textDocument: {
-		/** The document's URI. */
-		readonly uri: string;
-		/**
-		 * The version the edits were computed against, so a client whose buffer has moved on refuses
-		 * them; `null` for a document that is not open in the client.
-		 */
-		readonly version: number | null;
-	};
-	/** The edits, every range over the document at `version`; they must not overlap. */
-	readonly edits: Array<LspTextEdit>;
-}
-
-/**
- * A change to the workspace carried as `documentChanges`: an LSP
- * `WorkspaceEdit`, as a `workspace/applyEdit` request or a code action
- * sends it.
- *
- * @remarks
- * `documentChanges` is a mutable array for the reason
- * {@link LspTextDocumentEdit} gives.
- *
- * @public
- */
-export interface LspWorkspaceEdit {
-	/** One entry per document; {@link LspEdit.workspace} builds exactly one. */
-	readonly documentChanges: Array<LspTextDocumentEdit>;
-}
-
-/**
- * Options for {@link LspEdit.replacement}.
- *
- * @public
- */
-export interface LspEditOptions {
-	/** The unit the edit's `character` offsets count. Defaults to `"utf-16"`. */
-	readonly encoding?: LspPositionEncoding;
-}
-
-/**
- * Whether a split of `text` at UTF-16 offset `offset` would cut a unit an
- * LSP position cannot address: a surrogate pair, or a `\r\n` line ending.
- */
-const splitsUnit = (text: string, offset: number): boolean => splitsPair(text, offset) || splitsCrlf(text, offset);
-
 /**
  * Build LSP text edits from a document's text, without a server framework.
  *
@@ -124,71 +36,159 @@ const splitsUnit = (text: string, offset: number): boolean => splitsPair(text, o
  * // => { uri: "file:///a.md", version: 7 }
  * ```
  *
+ * @packageDocumentation
+ */
+
+import * as Option from "effect/Option";
+import { splitsCrlf, splitsPair } from "./internal/codeUnits.js";
+import * as LspPositionIndex from "./LspPositionIndex.js";
+
+/**
+ * A range in a text document, `end` exclusive: an LSP `Range`.
+ *
  * @public
  */
-export class LspEdit {
-	private constructor() {}
+export interface Range {
+	/** The range's first position. */
+	readonly start: LspPositionIndex.Position;
+	/** The position just past the range. */
+	readonly end: LspPositionIndex.Position;
+}
 
-	/**
-	 * The one minimal `TextEdit` that turns `before` into `after`, or
-	 * `Option.none()` when the two are identical.
-	 *
-	 * @remarks
-	 * The range never splits a surrogate pair or a `\r\n`, and never covers
-	 * a BOM both texts share (see the class remarks). Applying the edit to
-	 * `before` under the same `encoding` gives `after` exactly. Identical
-	 * texts answer `Option.none()` rather than an empty edit at `0:0`, so a
-	 * caller offers no quick fix and sends no `workspace/applyEdit` that
-	 * would change nothing.
-	 *
-	 * @param before - The document's text as the client holds it now.
-	 * @param after - The text it should become.
-	 * @param options - The negotiated position encoding; defaults to `"utf-16"`.
-	 * @returns The edit, its range over `before`, or `Option.none()`.
-	 */
-	static replacement(before: string, after: string, options?: LspEditOptions): Option.Option<LspTextEdit> {
-		if (before === after) return Option.none();
-		const encoding = options?.encoding ?? "utf-16";
-		const limit = Math.min(before.length, after.length);
-		let prefix = 0;
-		while (prefix < limit && before.charCodeAt(prefix) === after.charCodeAt(prefix)) prefix++;
-		// A split is checked in both texts: the shared unit before it is the same in each, but the unit after
-		// it is not, and a split in `after` alone would leave a stray half (or a bare `\n`) in `newText`. One
-		// step back settles it, since a pair and a `\r\n` share no code unit. The prefix settles before the
-		// suffix is scanned, so a unit the prefix gave back can still join the suffix.
-		if (splitsUnit(before, prefix) || splitsUnit(after, prefix)) prefix--;
-		let suffix = 0;
-		while (
-			suffix < limit - prefix &&
-			before.charCodeAt(before.length - 1 - suffix) === after.charCodeAt(after.length - 1 - suffix)
-		) {
-			suffix++;
-		}
-		if (splitsUnit(before, before.length - suffix) || splitsUnit(after, after.length - suffix)) suffix--;
-		const index = LspPositionIndex.make(before, encoding);
-		return Option.some({
-			range: { start: index.positionAt(prefix), end: index.positionAt(before.length - suffix) },
-			newText: after.slice(prefix, after.length - suffix),
-		});
-	}
+/**
+ * A replacement of one range of a document: an LSP `TextEdit`. An empty
+ * `range` is an insertion and an empty `newText` a deletion.
+ *
+ * @public
+ */
+export interface TextEdit {
+	/** The range of the document, as it was before the edit, that `newText` replaces. */
+	readonly range: Range;
+	/** The text that replaces `range`. */
+	readonly newText: string;
+}
 
-	/**
-	 * `edits` as a `WorkspaceEdit` over the one document at `uri`, carried as
-	 * a single `documentChanges` entry versioned with `version`.
-	 *
-	 * @remarks
-	 * A versioned edit is the safe form for `workspace/applyEdit`: a client
-	 * whose buffer has changed since `version` refuses it instead of applying
-	 * it at stale positions. Pass `null` for a document that is not open. The
-	 * client must have advertised `workspace.workspaceEdit.documentChanges`.
-	 * `edits` is copied, never retained.
-	 *
-	 * @param uri - The document's URI, e.g. a `textDocument.uri`.
-	 * @param version - The document version the edits were computed against, or `null`.
-	 * @param edits - The edits, every range over that version; they must not overlap.
-	 * @returns The `WorkspaceEdit`.
-	 */
-	static workspace(uri: string, version: number | null, edits: ReadonlyArray<LspTextEdit>): LspWorkspaceEdit {
-		return { documentChanges: [{ textDocument: { uri, version }, edits: [...edits] }] };
+/**
+ * The edits to one text document at one version: an LSP `TextDocumentEdit`
+ * whose `textDocument` is an `OptionalVersionedTextDocumentIdentifier`.
+ *
+ * @remarks
+ * `edits` is a mutable array, as the specification's TypeScript declarations
+ * (and `vscode-languageserver-types`) type it, so the value is assignable
+ * where a server library expects its own `TextDocumentEdit`.
+ *
+ * @public
+ */
+export interface TextDocumentEdit {
+	/** The document, and the version of it the edits were computed against. */
+	readonly textDocument: {
+		/** The document's URI. */
+		readonly uri: string;
+		/**
+		 * The version the edits were computed against, so a client whose buffer has moved on refuses
+		 * them; `null` for a document that is not open in the client.
+		 */
+		readonly version: number | null;
+	};
+	/** The edits, every range over the document at `version`; they must not overlap. */
+	readonly edits: Array<TextEdit>;
+}
+
+/**
+ * A change to the workspace carried as `documentChanges`: an LSP
+ * `WorkspaceEdit`, as a `workspace/applyEdit` request or a code action
+ * sends it.
+ *
+ * @remarks
+ * `documentChanges` is a mutable array for the reason
+ * {@link LspEdit.TextDocumentEdit} gives.
+ *
+ * @public
+ */
+export interface WorkspaceEdit {
+	/** One entry per document; {@link LspEdit.workspace} builds exactly one. */
+	readonly documentChanges: Array<TextDocumentEdit>;
+}
+
+/**
+ * Options for {@link LspEdit.replacement}.
+ *
+ * @public
+ */
+export interface Options {
+	/** The unit the edit's `character` offsets count. Defaults to `"utf-16"`. */
+	readonly encoding?: LspPositionIndex.Encoding;
+}
+
+/**
+ * Whether a split of `text` at UTF-16 offset `offset` would cut a unit an
+ * LSP position cannot address: a surrogate pair, or a `\r\n` line ending.
+ */
+const splitsUnit = (text: string, offset: number): boolean => splitsPair(text, offset) || splitsCrlf(text, offset);
+
+/**
+ * The one minimal `TextEdit` that turns `before` into `after`, or
+ * `Option.none()` when the two are identical.
+ *
+ * @remarks
+ * The range never splits a surrogate pair or a `\r\n`, and never covers
+ * a BOM both texts share (see the module remarks). Applying the edit to
+ * `before` under the same `encoding` gives `after` exactly. Identical
+ * texts answer `Option.none()` rather than an empty edit at `0:0`, so a
+ * caller offers no quick fix and sends no `workspace/applyEdit` that
+ * would change nothing.
+ *
+ * @param before - The document's text as the client holds it now.
+ * @param after - The text it should become.
+ * @param options - The negotiated position encoding; defaults to `"utf-16"`.
+ * @returns The edit, its range over `before`, or `Option.none()`.
+ *
+ * @public
+ */
+export function replacement(before: string, after: string, options?: Options): Option.Option<TextEdit> {
+	if (before === after) return Option.none();
+	const encoding = options?.encoding ?? "utf-16";
+	const limit = Math.min(before.length, after.length);
+	let prefix = 0;
+	while (prefix < limit && before.charCodeAt(prefix) === after.charCodeAt(prefix)) prefix++;
+	// A split is checked in both texts: the shared unit before it is the same in each, but the unit after
+	// it is not, and a split in `after` alone would leave a stray half (or a bare `\n`) in `newText`. One
+	// step back settles it, since a pair and a `\r\n` share no code unit. The prefix settles before the
+	// suffix is scanned, so a unit the prefix gave back can still join the suffix.
+	if (splitsUnit(before, prefix) || splitsUnit(after, prefix)) prefix--;
+	let suffix = 0;
+	while (
+		suffix < limit - prefix &&
+		before.charCodeAt(before.length - 1 - suffix) === after.charCodeAt(after.length - 1 - suffix)
+	) {
+		suffix++;
 	}
+	if (splitsUnit(before, before.length - suffix) || splitsUnit(after, after.length - suffix)) suffix--;
+	const index = LspPositionIndex.make(before, encoding);
+	return Option.some({
+		range: { start: index.positionAt(prefix), end: index.positionAt(before.length - suffix) },
+		newText: after.slice(prefix, after.length - suffix),
+	});
+}
+
+/**
+ * `edits` as a `WorkspaceEdit` over the one document at `uri`, carried as
+ * a single `documentChanges` entry versioned with `version`.
+ *
+ * @remarks
+ * A versioned edit is the safe form for `workspace/applyEdit`: a client
+ * whose buffer has changed since `version` refuses it instead of applying
+ * it at stale positions. Pass `null` for a document that is not open. The
+ * client must have advertised `workspace.workspaceEdit.documentChanges`.
+ * `edits` is copied, never retained.
+ *
+ * @param uri - The document's URI, e.g. a `textDocument.uri`.
+ * @param version - The document version the edits were computed against, or `null`.
+ * @param edits - The edits, every range over that version; they must not overlap.
+ * @returns The `WorkspaceEdit`.
+ *
+ * @public
+ */
+export function workspace(uri: string, version: number | null, edits: ReadonlyArray<TextEdit>): WorkspaceEdit {
+	return { documentChanges: [{ textDocument: { uri, version }, edits: [...edits] }] };
 }

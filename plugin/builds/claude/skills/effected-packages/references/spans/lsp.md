@@ -9,7 +9,7 @@ for each error, without the fields that can hold a secret or a child's output. T
 | --- | --- | --- | --- |
 | `effected.lsp.LspFrame.decode` | Info | sealed | `packages/lsp/src/LspFrame.ts` |
 | `effected.lsp.LspFrame.decodeAll` | Info | sealed | `packages/lsp/src/LspFrame.ts` |
-| `effected.lsp.LspProbe.initialize` | Info | veiled | `packages/lsp/src/LspProbe.ts` |
+| `effected.lsp.LspProbe.initialize` | Info | veiled | `packages/lsp/src/testing/LspProbe.ts` |
 | `effected.lsp.LspTrace.notification` | Info | sealed | `packages/lsp/src/LspTrace.ts` |
 | `effected.lsp.LspTrace.request` | Info | sealed | `packages/lsp/src/LspTrace.ts` |
 

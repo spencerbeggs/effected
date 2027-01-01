@@ -1,6 +1,6 @@
-import { LspFrameError } from "../LspFrame.js";
-import type { LspMessage } from "../LspMessage.js";
-import { LspTestError } from "../LspTestError.js";
+import { LspTestError } from "../../internal/lspTestError.js";
+import * as LspFrame from "../../LspFrame.js";
+import type * as LspMessage from "../../LspMessage.js";
 
 /** How much text a failure message echoes. */
 const ECHO = 2000;
@@ -18,7 +18,7 @@ export const truncate = (text: string): string => (text.length <= ECHO ? text : 
  *
  * @internal
  */
-export const isLspMessage = (value: unknown): value is LspMessage =>
+export const isLspMessage = (value: unknown): value is LspMessage.LspMessage =>
 	typeof value === "object" &&
 	value !== null &&
 	!Array.isArray(value) &&
@@ -43,8 +43,10 @@ export const notJsonRpc = (message: unknown): LspTestError =>
  *
  * @internal
  */
-export const frameDetail = (error: LspFrameError): string =>
-	error.excerpt === undefined ? error.message : LspFrameError.make({ code: error.code, offset: error.offset }).message;
+export const frameDetail = (error: LspFrame.LspFrameError): string =>
+	error.excerpt === undefined
+		? error.message
+		: LspFrame.LspFrameError.make({ code: error.code, offset: error.offset }).message;
 
 /**
  * `{ stdout: excerpt }` when `error` carries an excerpt, `{}` otherwise: a conditional spread for an
@@ -52,7 +54,7 @@ export const frameDetail = (error: LspFrameError): string =>
  *
  * @internal
  */
-export const frameOutput = (error: LspFrameError): { readonly stdout?: string } =>
+export const frameOutput = (error: LspFrame.LspFrameError): { readonly stdout?: string } =>
 	error.excerpt === undefined ? {} : { stdout: error.excerpt };
 
 /**

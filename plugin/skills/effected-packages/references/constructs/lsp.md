@@ -5,38 +5,61 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `LspEdit` | Class | Build LSP text edits from a document's text, without a server framework. | minimal lsp TextEdit from a document's before and after text, quick fix or code action edit, versioned WorkspaceEdit with documentChanges, utf-8 utf-16 utf-32 position encoding, crlf and surrogate safe |
-| `LspEditOptions` | Interface | Options for `LspEdit.replacement`. | |
-| `LspExitHost` | Interface | What `LspStdio.teardown` needs from the host: a way to end the process with a code. Node's `process` satisfies it. | |
-| `LspFileWatcher` | Interface | The files one watcher reports: an LSP `FileSystemWatcher`. | |
-| `LspFrame` | Class | The LSP base protocol's framing: a `Content-Length` header block, a blank line, and a UTF-8 JSON body of exactly that many bytes. | encode an lsp message with a byte-counted content-length header, decode lsp frames from chunked bytes or a stream |
-| `LspFrameDecoded` | Interface | What `LspFrame.decodeResult` decoded from one buffer. | |
-| `LspFrameError` | Class | A byte stream that is not a sequence of LSP base-protocol frames. | malformed or truncated lsp frame, missing or bad content-length, stray stdout log line |
-| `LspFrameErrorCode` | Variable + TypeAlias | Why a byte stream is not a sequence of LSP base-protocol frames. | lsp frame error codes, missing content-length, header too large, truncated |
-| `LspHandshakeOptions` | Interface | The `initialize` request's parameters, for `LspProcess.handshake`. | from `@effected/lsp/testing` |
-| `LspMessage` | Interface | A JSON-RPC 2.0 message as an LSP frame body carries it: a request (an `id` and a `method`), a notification (a `method`, no `id`) or a response (an `id` and either `result` or `error`). | |
-| `LspPosition` | Interface | A position in a text document: an LSP `Position`. | |
-| `LspPositionEncoding` | TypeAlias | The unit a position's `character` counts, as client and server negotiated it: the LSP `PositionEncodingKind`. | |
-| `LspPositionIndex` | Class | Converts between UTF-16 offsets into one text and LSP positions in one negotiated encoding, built once per text and queried many times. | convert a utf-16 offset to an lsp position and back, prebuilt line index for many diagnostics, utf-8 utf-16 utf-32 position encoding, offsetAt positionAt, clamps like vscode-languageserver-textdocument |
-| `LspProbe` | Class | The smallest proof that an installed Language Server bin boots: the whole LSP lifecycle over stdio, and exit code 0. | from `@effected/lsp/testing` — smoke-test a built language server bin, initialize then shutdown and exit 0 |
-| `LspProbeOptions` | Interface | Options for `LspProbe.initialize`. | from `@effected/lsp/testing` |
-| `LspProbeResult` | Interface | What `LspProbe.initialize` observed. | from `@effected/lsp/testing` |
-| `LspProcess` | Class | A spawned Language Server bin a test writes `Content-Length` frames to while it runs — the LSP twin of `@effected/mcp-kit/testing`'s `McpProcess`. | from `@effected/lsp/testing` — drive a spawned language server bin from a test, send content-length frames, read until a response, wait for a stderr report, assert stdout carried only lsp frames |
-| `LspProcessStderrUntilOptions` | Interface | Options for `LspProcess.stderrUntil`. | from `@effected/lsp/testing` |
-| `LspRange` | Interface | A range in a text document, `end` exclusive: an LSP `Range`. | |
-| `LspRelativePattern` | Interface | A glob matched under a base URI: an LSP `RelativePattern`. The base may lie outside every workspace folder. | |
-| `LspSessionEnd` | Interface | How a Language Server session ended, as the server's own message loop observed it. `LspStdio.exitCode` maps it to the exit code the LSP specification requires. | |
-| `LspStdio` | Class | Run an Effect Language Server over stdio without ever writing a log line or a failure report onto stdout, which is the LSP wire, and exit with the code the LSP specification requires. | launch an effect language server over stdio, keep runMain's failure report off stdout, exit 1 on exit without shutdown, end the process on exit when stdin stays open |
-| `LspTestError` | Class | Why `LspProbe.initialize` could not prove a Language Server boots, or why an `LspProcess` read failed. | from `@effected/lsp/testing` — lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout |
-| `LspTextDocumentEdit` | Interface | The edits to one text document at one version: an LSP `TextDocumentEdit` whose `textDocument` is an `OptionalVersionedTextDocumentIdentifier`. | |
-| `LspTextEdit` | Interface | A replacement of one range of a document: an LSP `TextEdit`. An empty `range` is an insertion and an empty `newText` a deletion. | |
-| `LspTrace` | Class | One span per Language Server request and per notification, for the server's own dispatcher to run each handler under. | open a span per language server request or notification, wrap a handler in a server span naming the lsp method, trace a handler without recording its params |
-| `LspUri` | Class | Conversion between `file:` URIs and absolute file-system paths, the two spellings every Language Server juggles: LSP names documents by URI (`textDocument.uri`, `rootUri`, `workspaceFolders`), the file system by path. Pure, with no `node:url` and no `process` read, so it runs in a worker or a browser. Not instantiable. | convert a file uri to a path and back, textDocument uri to fsPath, windows drive and unc paths, without node:url |
-| `LspUriOptions` | Interface | Options for `LspUri.toPath` and `LspUri.fromPath`. | |
-| `LspUriPlatform` | TypeAlias | Which path syntax `LspUri` reads and writes: `"posix"` (`/home/a`) or `"win32"` (`C:\\Users\\a`, `\\\\server\\share\\a`). | |
-| `LspWatchedFiles` | Class | Ask the client to watch files for the server: the dynamic registration of `workspace/didChangeWatchedFiles`, the only way the protocol lets a server choose what is watched. Not instantiable. | ask the editor to watch files, client/registerCapability for workspace/didChangeWatchedFiles, dynamic registration and relative patterns |
-| `LspWatchedFilesCapabilities` | Interface | The part of a client's `ClientCapabilities` that `LspWatchedFiles` reads; the whole `initialize` `params.capabilities` is assignable. | |
-| `LspWatchedFilesRegistration` | Interface | The two requests of one dynamic registration, each a `method` and `params` to send as they are. | |
-| `LspWatchedFilesUnsupportedError` | Class | The client cannot take the registration. | the editor cannot watch the files asked for, which client capability is missing |
-| `LspWorkspaceEdit` | Interface | A change to the workspace carried as `documentChanges`: an LSP `WorkspaceEdit`, as a `workspace/applyEdit` request or a code action sends it. | |
-| `LspWorkspaceFolder` | Interface | One workspace folder of `initialize`'s `workspaceFolders`: the LSP specification's `WorkspaceFolder`. | from `@effected/lsp/testing` |
+| `LspEdit` | Namespace | Build LSP text edits from a document's text, without a server framework. | build lsp text edits module, quick fix or code action edit |
+| `LspEdit.Options` | Interface | Options for `LspEdit.replacement`. | |
+| `LspEdit.Range` | Interface | A range in a text document, `end` exclusive: an LSP `Range`. | |
+| `LspEdit.TextDocumentEdit` | Interface | The edits to one text document at one version: an LSP `TextDocumentEdit` whose `textDocument` is an `OptionalVersionedTextDocumentIdentifier`. | |
+| `LspEdit.TextEdit` | Interface | A replacement of one range of a document: an LSP `TextEdit`. An empty `range` is an insertion and an empty `newText` a deletion. | |
+| `LspEdit.WorkspaceEdit` | Interface | A change to the workspace carried as `documentChanges`: an LSP `WorkspaceEdit`, as a `workspace/applyEdit` request or a code action sends it. | |
+| `LspEdit.replacement` | Function | The one minimal `TextEdit` that turns `before` into `after`, or `Option.none()` when the two are identical. | minimal lsp TextEdit from a document's before and after text, utf-8 utf-16 utf-32 position encoding, crlf and surrogate safe |
+| `LspEdit.workspace` | Function | `edits` as a `WorkspaceEdit` over the one document at `uri`, carried as a single `documentChanges` entry versioned with `version`. | versioned lsp WorkspaceEdit with documentChanges for one document, workspace/applyEdit |
+| `LspFrame` | Namespace | The LSP base protocol's framing: a `Content-Length` header block, a blank line, and a UTF-8 JSON body of exactly that many bytes. | lsp content-length framing module, encode and decode language server frames |
+| `LspFrame.Decoded` | Interface | What `LspFrame.decodeResult` decoded from one buffer. | |
+| `LspFrame.ErrorCode` | Variable + TypeAlias | Why a byte stream is not a sequence of LSP base-protocol frames. | lsp frame error codes, missing content-length, header too large, truncated |
+| `LspFrame.LspFrameError` | Class | A byte stream that is not a sequence of LSP base-protocol frames. | malformed or truncated lsp frame, missing or bad content-length, stray stdout log line |
+| `LspFrame.decode` | Function | The `Effect` form of `LspFrame.decodeResult`, behind the `LspFrame.decode` span. | decode complete lsp frames from a buffer with a span, Effect form of decodeResult |
+| `LspFrame.decodeAll` | Function | The `Effect` form of `LspFrame.decodeAllResult`, behind the `LspFrame.decodeAll` span. | decode a collected language server stdout with a span, Effect form of decodeAllResult |
+| `LspFrame.decodeAllResult` | Function | Decode a complete buffer — a collected stdout — into its messages. | decode a whole captured lsp stdout into its messages without a runtime |
+| `LspFrame.decodeResult` | Function | Decode every complete frame at the front of `bytes`, returning their bodies and the bytes of an incomplete trailing frame. | decode lsp frames from chunked bytes incrementally, keep the rest of a partial frame |
+| `LspFrame.decodeStream` | Function | Decode a stream of byte chunks into a stream of message bodies. | decode a stream of bytes, a child's stdout, into lsp messages |
+| `LspFrame.encode` | Function | Frame one message: `Content-Length: N\\r\\n\\r\\n` followed by its JSON text, where `N` is the UTF-8 byte length of that text. | encode an lsp message with a byte-counted content-length header |
+| `LspMessage` | Namespace | The shape of a JSON-RPC 2.0 message in an LSP frame body. Types only. | json-rpc 2.0 message shape of an lsp frame body |
+| `LspMessage.LspMessage` | Interface | A JSON-RPC 2.0 message as an LSP frame body carries it: a request (an `id` and a `method`), a notification (a `method`, no `id`) or a response (an `id` and either `result` or `error`). | |
+| `LspPositionIndex` | Namespace | Convert between UTF-16 offsets into one text and LSP positions, in the encoding client and server negotiated. | convert utf-16 offsets to lsp positions and back module, utf-8 utf-16 utf-32 position encoding |
+| `LspPositionIndex.Encoding` | TypeAlias | The unit a position's `character` counts, as client and server negotiated it: the LSP `PositionEncodingKind`. | |
+| `LspPositionIndex.LspPositionIndex` | Class | An index over one text in one negotiated encoding, built by `LspPositionIndex.make` once per text and queried many times. | convert a utf-16 offset to an lsp position and back, prebuilt line index for many diagnostics, utf-8 utf-16 utf-32 position encoding, offsetAt positionAt, clamps like vscode-languageserver-textdocument |
+| `LspPositionIndex.Position` | Interface | A position in a text document: an LSP `Position`. | |
+| `LspPositionIndex.make` | Function | Build the index for `text` with one forward scan. | build the offset to lsp position index of one text, once for many diagnostics |
+| `LspProbe` | Namespace | The smallest proof that an installed Language Server bin boots: the whole LSP lifecycle over stdio, and exit code 0. | from `@effected/lsp/testing` — prove a built language server bin boots module |
+| `LspProbe.Options` | Interface | Options for `LspProbe.initialize`. | from `@effected/lsp/testing` |
+| `LspProbe.Result` | Interface | What `LspProbe.initialize` observed. | from `@effected/lsp/testing` |
+| `LspProbe.initialize` | Function | Spawn `command`, run `initialize` → `initialized` → `shutdown` → `exit`, and collect every server message, stderr and the exit code. | from `@effected/lsp/testing` — smoke-test a built language server bin, initialize then shutdown and exit 0 |
+| `LspProcess` | Namespace | A spawned Language Server a test drives frame by frame. | from `@effected/lsp/testing` — drive a spawned language server from a test module |
+| `LspProcess.HandshakeOptions` | Interface | The `initialize` request's parameters, for `LspProcess.LspProcess.handshake`. | from `@effected/lsp/testing` |
+| `LspProcess.LspProcess` | Class | A spawned Language Server bin a test writes `Content-Length` frames to while it runs — the LSP twin of `@effected/mcp-kit/testing`'s `McpProcess`. | from `@effected/lsp/testing` — drive a spawned language server bin from a test, send content-length frames, read until a response, wait for a stderr report, assert stdout carried only lsp frames |
+| `LspProcess.StderrUntilOptions` | Interface | Options for `LspProcess.LspProcess.stderrUntil`. | from `@effected/lsp/testing` |
+| `LspProcess.WorkspaceFolder` | Interface | One workspace folder of `initialize`'s `workspaceFolders`: the LSP specification's `WorkspaceFolder`. | from `@effected/lsp/testing` |
+| `LspProcess.spawn` | Function | Spawn `command` for the life of the current scope. | from `@effected/lsp/testing` — spawn a language server bin for the life of a test's scope |
+| `LspStdio` | Namespace | Run an Effect Language Server over stdio without ever writing a log line or a failure report onto stdout, which is the LSP wire, and exit with the code the LSP specification requires. | run an effect language server over stdio module, keep stdout the lsp wire |
+| `LspStdio.ExitHost` | Interface | What `LspStdio.teardown` needs from the host: a way to end the process with a code. Node's `process` satisfies it. | |
+| `LspStdio.SessionEnd` | Interface | How a Language Server session ended, as the server's own message loop observed it. `LspStdio.exitCode` maps it to the exit code the LSP specification requires. | |
+| `LspStdio.exitCode` | Function | The specification's exit code for a session: 1 when `exit` arrived without a prior `shutdown`, otherwise 0. | lsp exit code rule, exit 1 on exit without shutdown |
+| `LspStdio.launch` | Function | Run `program` with `LogToStderr` set, map its `LspStdio.SessionEnd` to an exit code with `LspStdio.exitCode`, and report any failure other than an interrupt on stderr here, re-raising it marked as already reported and keeping its exit code. | launch an effect language server over stdio, keep runMain's failure report off stdout |
+| `LspStdio.teardown` | Function | The teardown for `runMain`: a success hands its value on as the exit code when it is a number (0 otherwise), an interrupt-only exit maps to 0, and anything else goes to `Runtime.defaultTeardown`; then `host.exit` ends the process with that code. | end a language server process on exit when stdin stays open, sigterm exits 0 |
+| `LspTestError` | Namespace | The failure of the test tooling: a server that did not boot, or a read that could not be answered. | from `@effected/lsp/testing` — failure of the language server test tooling module |
+| `LspTestError.LspTestError` | Class | Why `LspProbe.initialize` could not prove a Language Server boots, or why an `LspProcess.LspProcess` read failed. | from `@effected/lsp/testing` — lsp probe or process failure, stream ended, invalid frame, not json-rpc, timeout |
+| `LspTrace` | Namespace | One span per Language Server request and per notification, for the server's own dispatcher to run each handler under. | open a span per language server message module |
+| `LspTrace.notification` | Variable | Run a notification handler under one `effected.lsp.LspTrace.notification` span carrying the method. | wrap a language server notification handler in a server span naming the lsp method |
+| `LspTrace.request` | Variable | Run a request handler under one `effected.lsp.LspTrace.request` span carrying the method. | wrap a language server request handler in a server span naming the lsp method, trace it without recording its params |
+| `LspUri` | Namespace | Conversion between `file:` URIs and absolute file-system paths, the two spellings every Language Server juggles: LSP names documents by URI (`textDocument.uri`, `rootUri`, `workspaceFolders`), the file system by path. Pure, with no `node:url` and no `process` read, so it runs in a worker or a browser. | convert file uris to paths and back module, textDocument uri |
+| `LspUri.Options` | Interface | Options for `LspUri.toPath` and `LspUri.fromPath`. | |
+| `LspUri.Platform` | TypeAlias | Which path syntax `LspUri` reads and writes: `"posix"` (`/home/a`) or `"win32"` (`C:\\Users\\a`, `\\\\server\\share\\a`). | |
+| `LspUri.fromPath` | Function | The `file:` URI of an absolute path. | write the file uri of an absolute path, windows drive and unc paths, without node:url |
+| `LspUri.toPath` | Function | The absolute path a `file:` URI names, or `Option.none()` when it names none: a different scheme, or a URI that is malformed or cannot be a path on `options.platform` (see the module remarks for every case). | read a textDocument uri as a file path, fsPath, none for untitled, without node:url |
+| `LspWatchedFiles` | Namespace | Ask the client to watch files for the server: the dynamic registration of `workspace/didChangeWatchedFiles`, the only way the protocol lets a server choose what is watched. | ask the editor to watch files module, workspace/didChangeWatchedFiles |
+| `LspWatchedFiles.Capabilities` | Interface | The part of a client's `ClientCapabilities` that `LspWatchedFiles.registrationResult` reads; the whole `initialize` `params.capabilities` is assignable. | |
+| `LspWatchedFiles.FileWatcher` | Interface | The files one watcher reports: an LSP `FileSystemWatcher`. | |
+| `LspWatchedFiles.LspWatchedFilesUnsupportedError` | Class | The client cannot take the registration. | the editor cannot watch the files asked for, which client capability is missing |
+| `LspWatchedFiles.Registration` | Interface | The two requests of one dynamic registration, each a `method` and `params` to send as they are. | |
+| `LspWatchedFiles.RelativePattern` | Interface | A glob matched under a base URI: an LSP `RelativePattern`. The base may lie outside every workspace folder. | |
+| `LspWatchedFiles.registrationResult` | Function | The requests that register `watchers` under `id` and later end them, or why this client cannot take them. | build client/registerCapability for file watchers, dynamic registration and relative patterns |

@@ -1,52 +1,3 @@
-import * as SpanVeil from "@effected/telemetry/SpanVeil";
-import * as Duration from "effect/Duration";
-import * as Effect from "effect/Effect";
-import type * as PlatformError from "effect/PlatformError";
-import type { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as Ref from "effect/Ref";
-import { stderrOutput } from "./internal/messages.js";
-import type { LspMessage } from "./LspMessage.js";
-import type { LspHandshakeOptions } from "./LspProcess.js";
-import { initializeRequest, spawnParts } from "./LspProcess.js";
-import { LspTestError } from "./LspTestError.js";
-
-/**
- * Options for {@link LspProbe.initialize}.
- *
- * @public
- */
-export interface LspProbeOptions extends LspHandshakeOptions {
-	/** A ceiling over the whole exchange, spawn excluded. Defaults to 30 seconds. */
-	readonly timeout?: Duration.Input;
-}
-
-/**
- * What {@link LspProbe.initialize} observed.
- *
- * @public
- */
-export interface LspProbeResult {
-	/** The id-1 `initialize` response. A refused handshake is still a response: assert `response.error === undefined`. */
-	readonly response: LspMessage;
-	/** The id-2 `shutdown` response; a clean server answers `result: null`. */
-	readonly shutdown: LspMessage;
-	/** Every message the server sent, in order: responses, notifications, and requests the probe left unanswered. */
-	readonly messages: ReadonlyArray<LspMessage>;
-	/** Everything the server wrote to stderr; a clean boot leaves it empty. */
-	readonly stderr: string;
-	/** The server's exit code; 0 means `exit` arrived after `shutdown`, as the specification requires. */
-	readonly exitCode: number;
-}
-
-/**
- * The failure the probe's span may see: an {@link LspTestError} without `stderr` and `stdout`, whose message
- * already carries none of the server's output. Anything else holds no output and passes as it is.
- */
-const withoutOutput = (error: unknown): unknown =>
-	error instanceof LspTestError && (error.stderr !== undefined || error.stdout !== undefined)
-		? LspTestError.make({ reason: error.reason, message: error.message })
-		: error;
-
 /**
  * The smallest proof that an installed Language Server bin boots: the whole
  * LSP lifecycle over stdio, and exit code 0.
@@ -95,33 +46,59 @@ const withoutOutput = (error: unknown): unknown =>
  * // Requires a `ChildProcessSpawner` from the platform layer.
  * ```
  *
+ * @packageDocumentation
+ */
+
+import * as SpanVeil from "@effected/telemetry/SpanVeil";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
+import type { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Ref from "effect/Ref";
+import { LspTestError } from "../internal/lspTestError.js";
+import type * as LspMessage from "../LspMessage.js";
+import { stderrOutput } from "./internal/messages.js";
+import { initializeRequest, spawnParts } from "./internal/process.js";
+import type * as LspProcess from "./LspProcess.js";
+
+/**
+ * Options for {@link LspProbe.initialize}.
+ *
  * @public
  */
-export class LspProbe {
-	private constructor() {}
-
-	/**
-	 * Spawn `command`, run `initialize` → `initialized` → `shutdown` → `exit`,
-	 * and collect every server message, stderr and the exit code.
-	 */
-	static readonly initialize: (
-		command: ChildProcess.Command,
-		options?: LspProbeOptions,
-	) => Effect.Effect<
-		LspProbeResult,
-		LspTestError | PlatformError.PlatformError,
-		ChildProcessSpawner.ChildProcessSpawner
-	> = SpanVeil.unveiled(
-		Effect.fn("effected.lsp.LspProbe.initialize")(function* (
-			command: ChildProcess.Command,
-			options: LspProbeOptions = {},
-		) {
-			return yield* Effect.scoped(probe(command, options));
-		}, SpanVeil.veil(withoutOutput)),
-	);
+export interface Options extends LspProcess.HandshakeOptions {
+	/** A ceiling over the whole exchange, spawn excluded. Defaults to 30 seconds. */
+	readonly timeout?: Duration.Input;
 }
 
-const probe = (command: ChildProcess.Command, options: LspProbeOptions) =>
+/**
+ * What {@link LspProbe.initialize} observed.
+ *
+ * @public
+ */
+export interface Result {
+	/** The id-1 `initialize` response. A refused handshake is still a response: assert `response.error === undefined`. */
+	readonly response: LspMessage.LspMessage;
+	/** The id-2 `shutdown` response; a clean server answers `result: null`. */
+	readonly shutdown: LspMessage.LspMessage;
+	/** Every message the server sent, in order: responses, notifications, and requests the probe left unanswered. */
+	readonly messages: ReadonlyArray<LspMessage.LspMessage>;
+	/** Everything the server wrote to stderr; a clean boot leaves it empty. */
+	readonly stderr: string;
+	/** The server's exit code; 0 means `exit` arrived after `shutdown`, as the specification requires. */
+	readonly exitCode: number;
+}
+
+/**
+ * The failure the probe's span may see: an {@link LspTestError} without `stderr` and `stdout`, whose message
+ * already carries none of the server's output. Anything else holds no output and passes as it is.
+ */
+const withoutOutput = (error: unknown): unknown =>
+	error instanceof LspTestError && (error.stderr !== undefined || error.stdout !== undefined)
+		? LspTestError.make({ reason: error.reason, message: error.message })
+		: error;
+
+const probe = (command: ChildProcess.Command, options: Options) =>
 	Effect.gen(function* () {
 		const stage = yield* Ref.make("the id-1 initialize response");
 		// One stdout reader, shared with LspProcess. `settle` folds the exit code
@@ -130,7 +107,7 @@ const probe = (command: ChildProcess.Command, options: LspProbeOptions) =>
 		// the server must exit on `exit`, not on EOF.
 		const server = yield* spawnParts(command, { pending: Ref.get(stage), settle: true });
 
-		const messages: Array<LspMessage> = [];
+		const messages: Array<LspMessage.LspMessage> = [];
 		const responseTo = (id: number) =>
 			Effect.map(server.readUntilResponse(id), ({ response, seen }) => {
 				messages.push(...seen);
@@ -157,7 +134,7 @@ const probe = (command: ChildProcess.Command, options: LspProbeOptions) =>
 				);
 				if (!more) break;
 			}
-			return { response, shutdown, messages, stderr: yield* server.stderrFinal, exitCode } satisfies LspProbeResult;
+			return { response, shutdown, messages, stderr: yield* server.stderrFinal, exitCode } satisfies Result;
 		});
 
 		return yield* exchange.pipe(
@@ -175,3 +152,19 @@ const probe = (command: ChildProcess.Command, options: LspProbeOptions) =>
 			}),
 		);
 	});
+
+/**
+ * Spawn `command`, run `initialize` → `initialized` → `shutdown` → `exit`,
+ * and collect every server message, stderr and the exit code.
+ *
+ * @public
+ */
+export const initialize: (
+	command: ChildProcess.Command,
+	options?: Options,
+) => Effect.Effect<Result, LspTestError | PlatformError.PlatformError, ChildProcessSpawner.ChildProcessSpawner> =
+	SpanVeil.unveiled(
+		Effect.fn("effected.lsp.LspProbe.initialize")(function* (command: ChildProcess.Command, options: Options = {}) {
+			return yield* Effect.scoped(probe(command, options));
+		}, SpanVeil.veil(withoutOutput)),
+	);

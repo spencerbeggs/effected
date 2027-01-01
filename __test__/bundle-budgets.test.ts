@@ -110,6 +110,8 @@ describe("the budgets", () => {
 				"@effected/shell/ShellWord literalWith",
 				"@effected/schema-org JsonLdDocument.buildResult",
 				"@effected/schema-org/JsonLdDocument buildResult",
+				"@effected/lsp LspFrame.encode",
+				"@effected/lsp/LspFrame encode",
 			],
 		);
 		for (const budget of budgets) {
@@ -273,6 +275,8 @@ describe("a budget the gate must judge", () => {
 			"@effected/shell/ShellWord": "ShellWord",
 			"@effected/schema-org": "Person.Person",
 			"@effected/schema-org/JsonLdDocument": "Node",
+			"@effected/lsp": "LspUri.toPath",
+			"@effected/lsp/LspFrame": "ErrorCode",
 		};
 		// esbuild keeps every member of a namespace reached through the root index, and none of these packages has a
 		// namespace that does not hold the marker's code, so only rolldown can tell its root members apart.

@@ -29,9 +29,9 @@ describe("lsp boundary", () => {
 							{ forbidImports: ["@effected/*"] },
 						],
 						// The modules that open spans take the kit's telemetry helpers, a pure package on `effect` alone.
-						allowRules: { forbidImports: ["LspFrame.ts", "LspProbe.ts", "LspTrace.ts"] },
+						allowRules: { forbidImports: ["LspFrame.ts", "LspTrace.ts", "testing/LspProbe.ts"] },
 					});
-					assert.include(scan.files, "LspProbe.ts", "the scan read the real tree");
+					assert.include(scan.files, "testing/LspProbe.ts", "the scan read the real tree");
 					assert.isAbove(scan.files.length, 2);
 					assert.deepStrictEqual(scan.allowed, []);
 					assert.deepStrictEqual(scan.violations, []);
@@ -39,9 +39,9 @@ describe("lsp boundary", () => {
 						scan.waived.map((offence) => `${offence.file} ${offence.rule} ${offence.detail}`),
 						[
 							"LspFrame.ts forbidImports @effected/telemetry/SpanSeal",
-							"LspProbe.ts forbidImports @effected/telemetry/SpanVeil",
 							"LspTrace.ts forbidImports @effected/telemetry/ErrorType",
 							"LspTrace.ts forbidImports @effected/telemetry/SpanSeal",
+							"testing/LspProbe.ts forbidImports @effected/telemetry/SpanVeil",
 						],
 						"the licences waive exactly these four imports",
 					);

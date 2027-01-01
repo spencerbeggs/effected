@@ -72,6 +72,8 @@ export const READS_OWN_BUILD = [
 	"@effected/jwt",
 	"@effected/kit",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/lsp",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/manifest",
 	// Its subpaths and built-package tests read the built graph: the root must reach no optional frontmatter engine.
 	"@effected/markdown",
@@ -129,6 +131,8 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/jsonl": ["@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of jwt's three kit dependencies.
 	"@effected/jwt": ["@effected/crypto", "@effected/http", "@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, lsp's one kit dependency.
+	"@effected/lsp": ["@effected/telemetry"],
 	// The built-package test's consumers install the builds of markdown's two kit dependencies and its three peers.
 	"@effected/markdown": [
 		"@effected/jsonc",

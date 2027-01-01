@@ -1,3 +1,40 @@
+/**
+ * The LSP base protocol's framing: a `Content-Length` header block, a blank
+ * line, and a UTF-8 JSON body of exactly that many bytes.
+ *
+ * @remarks
+ * `Content-Length` counts **bytes**, never characters. A hand-rolled frame
+ * that writes `body.length` is correct for ASCII and wrong by one for every
+ * extra byte of a multi-byte character, so the server reads into the next
+ * frame and the session fails far from the cause; {@link LspFrame.encode}
+ * counts the UTF-8 encoding.
+ *
+ * The decoder is incremental and pure: {@link LspFrame.decodeResult} takes a
+ * buffer and returns every complete frame plus the bytes of an incomplete
+ * trailing one, so a chunk boundary may fall anywhere — inside a header,
+ * inside a body, inside a multi-byte character — and one chunk may carry
+ * several frames. {@link LspFrame.decodeStream} threads that state across a
+ * `Stream` of chunks.
+ *
+ * Header fields end `\r\n` and the block ends `\r\n\r\n`; field names are
+ * case-insensitive; unknown fields such as `Content-Type` are accepted and
+ * ignored. A header longer than 8 KiB without its terminator fails rather
+ * than buffering without bound.
+ *
+ * @example
+ * ```ts
+ * import { LspFrame } from "@effected/lsp";
+ * import { Result } from "effect";
+ *
+ * const bytes = LspFrame.encode({ jsonrpc: "2.0", method: "exit" });
+ * const decoded = LspFrame.decodeAllResult(bytes);
+ * console.log(Result.isSuccess(decoded) ? decoded.success : decoded.failure.message);
+ * // => [ { jsonrpc: '2.0', method: 'exit' } ]
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -42,7 +79,7 @@ const DIGITS = /^[0-9]+$/;
  *
  * @public
  */
-export const LspFrameErrorCode = Schema.Literals([
+export const ErrorCode = Schema.Literals([
 	"MissingContentLength",
 	"InvalidContentLength",
 	"InvalidHeader",
@@ -52,11 +89,11 @@ export const LspFrameErrorCode = Schema.Literals([
 ]);
 
 /**
- * The `code` of an {@link LspFrameError}.
+ * The `code` of an {@link LspFrame.LspFrameError}.
  *
  * @public
  */
-export type LspFrameErrorCode = typeof LspFrameErrorCode.Type;
+export type ErrorCode = typeof ErrorCode.Type;
 
 /**
  * A byte stream that is not a sequence of LSP base-protocol frames.
@@ -71,8 +108,8 @@ export type LspFrameErrorCode = typeof LspFrameErrorCode.Type;
  * @public
  */
 export class LspFrameError extends Schema.TaggedError<LspFrameError>()("LspFrameError", {
-	/** Which rule the frame broke; see {@link (LspFrameErrorCode:variable)}. */
-	code: LspFrameErrorCode,
+	/** Which rule the frame broke; see {@link LspFrame.(ErrorCode:variable)}. */
+	code: ErrorCode,
 	/** The stream position of the offending frame's first byte. */
 	offset: Schema.Number,
 	/** Up to 80 bytes of the frame's start, JSON-quoted. */
@@ -103,7 +140,7 @@ export class LspFrameError extends Schema.TaggedError<LspFrameError>()("LspFrame
  *
  * @public
  */
-export interface LspFrameDecoded {
+export interface Decoded {
 	/** Every complete frame's parsed JSON body, in order. */
 	readonly messages: ReadonlyArray<unknown>;
 	/** The bytes of an incomplete trailing frame, copied; prepend them to the next chunk. Empty when the buffer ended on a frame boundary. */
@@ -113,7 +150,7 @@ export interface LspFrameDecoded {
 const excerptOf = (bytes: Uint8Array, start: number): string =>
 	JSON.stringify(lenient.decode(bytes.subarray(start, Math.min(bytes.length, start + EXCERPT_BYTES))));
 
-const frameError = (code: LspFrameErrorCode, offset: number, bytes: Uint8Array, start: number): LspFrameError =>
+const frameError = (code: ErrorCode, offset: number, bytes: Uint8Array, start: number): LspFrameError =>
 	LspFrameError.make({ code, offset, excerpt: excerptOf(bytes, start) });
 
 /** The index of the `\r\n\r\n` that ends the header starting at `from`, or -1, scanning at most the header cap. */
@@ -141,7 +178,7 @@ const trimOptionalWhitespace = (value: string): string => {
 };
 
 /** The `Content-Length` of the header block `bytes[from, to)`, or the code it breaks. */
-const contentLength = (bytes: Uint8Array, from: number, to: number): number | LspFrameErrorCode => {
+const contentLength = (bytes: Uint8Array, from: number, to: number): number | ErrorCode => {
 	let text = "";
 	for (let i = from; i < to; i++) {
 		const byte = bytes[i] ?? 0;
@@ -174,7 +211,36 @@ const concatBytes = (left: Uint8Array, right: Uint8Array): Uint8Array => {
 	return joined;
 };
 
-const decodeResult = (bytes: Uint8Array, offset = 0): Result.Result<LspFrameDecoded, LspFrameError> => {
+/**
+ * Frame one message: `Content-Length: N\r\n\r\n` followed by its JSON text,
+ * where `N` is the UTF-8 byte length of that text.
+ *
+ * @remarks
+ * A value JSON cannot encode (a `bigint`, a cycle) is a caller bug and
+ * throws; nothing a server sends reaches this function.
+ *
+ * @public
+ */
+export function encode(message: unknown): Uint8Array {
+	const body = encoder.encode(encodeJson(message));
+	const header = encoder.encode(`Content-Length: ${body.length}\r\n\r\n`);
+	return concatBytes(header, body);
+}
+
+/**
+ * Decode every complete frame at the front of `bytes`, returning their
+ * bodies and the bytes of an incomplete trailing frame.
+ *
+ * @remarks
+ * The sync primitive; {@link LspFrame.decode} is its spanned `Effect`
+ * form. `offset` is the stream position of `bytes[0]` (default 0), so an
+ * error names a stream position rather than a buffer index. To decode a
+ * stream by hand, keep `rest`, prepend it to the next chunk, and advance
+ * `offset` by the bytes consumed.
+ *
+ * @public
+ */
+export const decodeResult = (bytes: Uint8Array, offset = 0): Result.Result<Decoded, LspFrameError> => {
 	const messages: Array<unknown> = [];
 	let position = 0;
 	while (position < bytes.length) {
@@ -214,7 +280,27 @@ const decodeResult = (bytes: Uint8Array, offset = 0): Result.Result<LspFrameDeco
 	return Result.succeed({ messages, rest: bytes.slice(position) });
 };
 
-const decodeAllResult = (input: Uint8Array | string): Result.Result<ReadonlyArray<unknown>, LspFrameError> => {
+/**
+ * The `Effect` form of {@link LspFrame.decodeResult}, behind the `LspFrame.decode` span.
+ *
+ * @public
+ */
+export const decode = Effect.fn("effected.lsp.LspFrame.decode")(
+	(bytes: Uint8Array, offset?: number) => Effect.fromResult(decodeResult(bytes, offset)),
+	SpanSeal.seal,
+);
+
+/**
+ * Decode a complete buffer — a collected stdout — into its messages.
+ *
+ * @remarks
+ * A string is UTF-8 encoded first, so its byte counts are honoured.
+ * Leftover bytes after the last complete frame fail `Truncated`. The sync
+ * primitive; {@link LspFrame.decodeAll} is the spanned `Effect` form.
+ *
+ * @public
+ */
+export const decodeAllResult = (input: Uint8Array | string): Result.Result<ReadonlyArray<unknown>, LspFrameError> => {
 	const bytes = typeof input === "string" ? encoder.encode(input) : input;
 	return Result.flatMap(decodeResult(bytes), ({ messages, rest }) =>
 		rest.length === 0
@@ -224,122 +310,43 @@ const decodeAllResult = (input: Uint8Array | string): Result.Result<ReadonlyArra
 };
 
 /**
- * The LSP base protocol's framing: a `Content-Length` header block, a blank
- * line, and a UTF-8 JSON body of exactly that many bytes.
- *
- * @remarks
- * `Content-Length` counts **bytes**, never characters. A hand-rolled frame
- * that writes `body.length` is correct for ASCII and wrong by one for every
- * extra byte of a multi-byte character, so the server reads into the next
- * frame and the session fails far from the cause; {@link LspFrame.encode}
- * counts the UTF-8 encoding.
- *
- * The decoder is incremental and pure: {@link LspFrame.decodeResult} takes a
- * buffer and returns every complete frame plus the bytes of an incomplete
- * trailing one, so a chunk boundary may fall anywhere — inside a header,
- * inside a body, inside a multi-byte character — and one chunk may carry
- * several frames. {@link LspFrame.decodeStream} threads that state across a
- * `Stream` of chunks.
- *
- * Header fields end `\r\n` and the block ends `\r\n\r\n`; field names are
- * case-insensitive; unknown fields such as `Content-Type` are accepted and
- * ignored. A header longer than 8 KiB without its terminator fails rather
- * than buffering without bound.
- *
- * @example
- * ```ts
- * import { LspFrame } from "@effected/lsp";
- * import { Result } from "effect";
- *
- * const bytes = LspFrame.encode({ jsonrpc: "2.0", method: "exit" });
- * const decoded = LspFrame.decodeAllResult(bytes);
- * console.log(Result.isSuccess(decoded) ? decoded.success : decoded.failure.message);
- * // => [ { jsonrpc: '2.0', method: 'exit' } ]
- * ```
+ * The `Effect` form of {@link LspFrame.decodeAllResult}, behind the `LspFrame.decodeAll` span.
  *
  * @public
  */
-export class LspFrame {
-	private constructor() {}
+export const decodeAll = Effect.fn("effected.lsp.LspFrame.decodeAll")(
+	(input: Uint8Array | string) => Effect.fromResult(decodeAllResult(input)),
+	SpanSeal.seal,
+);
 
-	/**
-	 * Frame one message: `Content-Length: N\r\n\r\n` followed by its JSON text,
-	 * where `N` is the UTF-8 byte length of that text.
-	 *
-	 * @remarks
-	 * A value JSON cannot encode (a `bigint`, a cycle) is a caller bug and
-	 * throws; nothing a server sends reaches this function.
-	 */
-	static encode(message: unknown): Uint8Array {
-		const body = encoder.encode(encodeJson(message));
-		const header = encoder.encode(`Content-Length: ${body.length}\r\n\r\n`);
-		return concatBytes(header, body);
-	}
-
-	/**
-	 * Decode every complete frame at the front of `bytes`, returning their
-	 * bodies and the bytes of an incomplete trailing frame.
-	 *
-	 * @remarks
-	 * The sync primitive; {@link LspFrame.decode} is its spanned `Effect`
-	 * form. `offset` is the stream position of `bytes[0]` (default 0), so an
-	 * error names a stream position rather than a buffer index. To decode a
-	 * stream by hand, keep `rest`, prepend it to the next chunk, and advance
-	 * `offset` by the bytes consumed.
-	 */
-	static decodeResult(bytes: Uint8Array, offset?: number): Result.Result<LspFrameDecoded, LspFrameError> {
-		return decodeResult(bytes, offset);
-	}
-
-	/** The `Effect` form of {@link LspFrame.decodeResult}, behind the `LspFrame.decode` span. */
-	static readonly decode = Effect.fn("effected.lsp.LspFrame.decode")(
-		(bytes: Uint8Array, offset?: number) => Effect.fromResult(decodeResult(bytes, offset)),
-		SpanSeal.seal,
+/**
+ * Decode a stream of byte chunks into a stream of message bodies.
+ *
+ * @remarks
+ * Chunk boundaries may fall anywhere. A malformed frame fails the stream
+ * with an {@link LspFrame.LspFrameError}; a stream that ends inside a frame fails
+ * `Truncated`, so a server that dies mid-write is never read as a clean end.
+ *
+ * @public
+ */
+export function decodeStream<E, R>(
+	self: Stream.Stream<Uint8Array, E, R>,
+): Stream.Stream<unknown, E | LspFrameError, R> {
+	return Stream.concat(self, Stream.succeed(END)).pipe(
+		Stream.mapAccumEffect(
+			(): { readonly rest: Uint8Array; readonly offset: number } => ({ rest: EMPTY, offset: 0 }),
+			(state, chunk) => {
+				if (chunk === END) {
+					return state.rest.length === 0
+						? Effect.succeed([state, []] as const)
+						: Effect.fail(frameError("Truncated", state.offset, state.rest, 0));
+				}
+				const buffer = concatBytes(state.rest, chunk);
+				return Effect.map(Effect.fromResult(decodeResult(buffer, state.offset)), ({ messages, rest }) => [
+					{ rest, offset: state.offset + buffer.length - rest.length },
+					messages,
+				]);
+			},
+		),
 	);
-
-	/**
-	 * Decode a complete buffer — a collected stdout — into its messages.
-	 *
-	 * @remarks
-	 * A string is UTF-8 encoded first, so its byte counts are honoured.
-	 * Leftover bytes after the last complete frame fail `Truncated`. The sync
-	 * primitive; {@link LspFrame.decodeAll} is the spanned `Effect` form.
-	 */
-	static decodeAllResult(input: Uint8Array | string): Result.Result<ReadonlyArray<unknown>, LspFrameError> {
-		return decodeAllResult(input);
-	}
-
-	/** The `Effect` form of {@link LspFrame.decodeAllResult}, behind the `LspFrame.decodeAll` span. */
-	static readonly decodeAll = Effect.fn("effected.lsp.LspFrame.decodeAll")(
-		(input: Uint8Array | string) => Effect.fromResult(decodeAllResult(input)),
-		SpanSeal.seal,
-	);
-
-	/**
-	 * Decode a stream of byte chunks into a stream of message bodies.
-	 *
-	 * @remarks
-	 * Chunk boundaries may fall anywhere. A malformed frame fails the stream
-	 * with an {@link LspFrameError}; a stream that ends inside a frame fails
-	 * `Truncated`, so a server that dies mid-write is never read as a clean end.
-	 */
-	static decodeStream<E, R>(self: Stream.Stream<Uint8Array, E, R>): Stream.Stream<unknown, E | LspFrameError, R> {
-		return Stream.concat(self, Stream.succeed(END)).pipe(
-			Stream.mapAccumEffect(
-				(): { readonly rest: Uint8Array; readonly offset: number } => ({ rest: EMPTY, offset: 0 }),
-				(state, chunk) => {
-					if (chunk === END) {
-						return state.rest.length === 0
-							? Effect.succeed([state, []] as const)
-							: Effect.fail(frameError("Truncated", state.offset, state.rest, 0));
-					}
-					const buffer = concatBytes(state.rest, chunk);
-					return Effect.map(Effect.fromResult(decodeResult(buffer, state.offset)), ({ messages, rest }) => [
-						{ rest, offset: state.offset + buffer.length - rest.length },
-						messages,
-					]);
-				},
-			),
-		);
-	}
 }

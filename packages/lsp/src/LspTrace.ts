@@ -1,16 +1,3 @@
-import * as ErrorType from "@effected/telemetry/ErrorType";
-import * as SpanSeal from "@effected/telemetry/SpanSeal";
-import type * as Cause from "effect/Cause";
-import * as Effect from "effect/Effect";
-import { dual } from "effect/Function";
-import { Attr } from "./internal/telemetry.js";
-
-/** Sets `error.type` on the current span when `cause` is more than an interrupt. */
-const annotateFailure = <E>(cause: Cause.Cause<E>): Effect.Effect<void> => {
-	const type = ErrorType.fromCause(cause);
-	return type === undefined ? Effect.void : Effect.annotateCurrentSpan("error.type", type);
-};
-
 /**
  * One span per Language Server request and per notification, for the server's own dispatcher to run each handler
  * under.
@@ -46,43 +33,57 @@ const annotateFailure = <E>(cause: Cause.Cause<E>): Effect.Effect<void> => {
  * const onDidOpen = (params: unknown) => didOpen(params).pipe(LspTrace.notification("textDocument/didOpen"));
  * ```
  *
+ * @packageDocumentation
+ */
+
+import * as ErrorType from "@effected/telemetry/ErrorType";
+import * as SpanSeal from "@effected/telemetry/SpanSeal";
+import type * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import { dual } from "effect/Function";
+import { Attr } from "./internal/telemetry.js";
+
+/** Sets `error.type` on the current span when `cause` is more than an interrupt. */
+const annotateFailure = <E>(cause: Cause.Cause<E>): Effect.Effect<void> => {
+	const type = ErrorType.fromCause(cause);
+	return type === undefined ? Effect.void : Effect.annotateCurrentSpan("error.type", type);
+};
+
+/**
+ * Run a request handler under one `effected.lsp.LspTrace.request` span carrying the method.
+ *
  * @public
  */
-export class LspTrace {
-	private constructor() {}
+export const request: {
+	(method: string): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+	<A, E, R>(self: Effect.Effect<A, E, R>, method: string): Effect.Effect<A, E, R>;
+} = dual(
+	2,
+	<A, E, R>(self: Effect.Effect<A, E, R>, method: string): Effect.Effect<A, E, R> =>
+		self.pipe(
+			Effect.onError(annotateFailure),
+			SpanSeal.seal,
+			Effect.withSpan("effected.lsp.LspTrace.request", { kind: "server", attributes: { [Attr.method]: method } }),
+		),
+);
 
-	/**
-	 * Run a request handler under one `effected.lsp.LspTrace.request` span carrying the method.
-	 */
-	static readonly request: {
-		(method: string): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
-		<A, E, R>(self: Effect.Effect<A, E, R>, method: string): Effect.Effect<A, E, R>;
-	} = dual(
-		2,
-		<A, E, R>(self: Effect.Effect<A, E, R>, method: string): Effect.Effect<A, E, R> =>
-			self.pipe(
-				Effect.onError(annotateFailure),
-				SpanSeal.seal,
-				Effect.withSpan("effected.lsp.LspTrace.request", { kind: "server", attributes: { [Attr.method]: method } }),
-			),
-	);
-
-	/**
-	 * Run a notification handler under one `effected.lsp.LspTrace.notification` span carrying the method.
-	 */
-	static readonly notification: {
-		(method: string): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
-		<A, E, R>(self: Effect.Effect<A, E, R>, method: string): Effect.Effect<A, E, R>;
-	} = dual(
-		2,
-		<A, E, R>(self: Effect.Effect<A, E, R>, method: string): Effect.Effect<A, E, R> =>
-			self.pipe(
-				Effect.onError(annotateFailure),
-				SpanSeal.seal,
-				Effect.withSpan("effected.lsp.LspTrace.notification", {
-					kind: "server",
-					attributes: { [Attr.method]: method },
-				}),
-			),
-	);
-}
+/**
+ * Run a notification handler under one `effected.lsp.LspTrace.notification` span carrying the method.
+ *
+ * @public
+ */
+export const notification: {
+	(method: string): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+	<A, E, R>(self: Effect.Effect<A, E, R>, method: string): Effect.Effect<A, E, R>;
+} = dual(
+	2,
+	<A, E, R>(self: Effect.Effect<A, E, R>, method: string): Effect.Effect<A, E, R> =>
+		self.pipe(
+			Effect.onError(annotateFailure),
+			SpanSeal.seal,
+			Effect.withSpan("effected.lsp.LspTrace.notification", {
+				kind: "server",
+				attributes: { [Attr.method]: method },
+			}),
+		),
+);

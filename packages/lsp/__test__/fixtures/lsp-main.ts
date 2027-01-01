@@ -3,7 +3,6 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeStdio from "@effect/platform-node/NodeStdio";
 import { Config, Context, Effect, Layer, Stdio, Stream } from "effect";
-import type { LspSessionEnd } from "../../src/index.js";
 import { LspFrame, LspStdio } from "../../src/index.js";
 
 const flags = new Set(process.argv.slice(2));
@@ -41,7 +40,7 @@ const serve = Effect.gen(function* () {
 			}
 		}),
 	);
-	return { reason: exited ? "exit" : "closed", shutdownReceived } satisfies LspSessionEnd;
+	return { reason: exited ? "exit" : "closed", shutdownReceived } satisfies LspStdio.SessionEnd;
 });
 
 // --hold-handle keeps a handle the server does not own, as vscode-languageserver's

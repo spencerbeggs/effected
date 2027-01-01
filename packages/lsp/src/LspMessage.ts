@@ -1,4 +1,10 @@
 /**
+ * The shape of a JSON-RPC 2.0 message in an LSP frame body. Types only.
+ *
+ * @packageDocumentation
+ */
+
+/**
  * A JSON-RPC 2.0 message as an LSP frame body carries it: a request (an `id`
  * and a `method`), a notification (a `method`, no `id`) or a response (an
  * `id` and either `result` or `error`).

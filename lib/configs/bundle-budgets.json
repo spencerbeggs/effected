@@ -858,5 +858,29 @@
 		},
 		"rolldown": 5500,
 		"esbuild": 5000
+	},
+	{
+		"package": "@effected/lsp",
+		"entry": ".",
+		"member": "LspFrame.encode",
+		"marker": "Content-Length: ",
+		"absent": {
+			"rolldown": ["effected.lsp.LspFrame.decode", "MissingContentLength", "surrogate", "client/registerCapability"],
+			"esbuild": ["surrogate", "client/registerCapability"]
+		},
+		"rolldown": 1500,
+		"esbuild": 5500
+	},
+	{
+		"package": "@effected/lsp",
+		"entry": "./LspFrame",
+		"member": "encode",
+		"marker": "Content-Length: ",
+		"absent": {
+			"rolldown": ["effected.lsp.LspFrame.decode", "MissingContentLength", "surrogate", "client/registerCapability"],
+			"esbuild": ["effected.lsp.LspFrame.decode", "MissingContentLength", "surrogate", "client/registerCapability"]
+		},
+		"rolldown": 1500,
+		"esbuild": 1000
 	}
 ]

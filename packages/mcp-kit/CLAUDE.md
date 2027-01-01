@@ -240,7 +240,7 @@ carry `initialize`, `initializeWith`, `sentSoFar`, `receivedSoFar`, `settle`, `r
   test did this — proves nothing against a server that stops at EOF without
   answering what is in flight: it drops the in-flight response, exits
   0, and reads as a pass with no response.
-- **`McpProcess.connected` is `LspProcess.connected`'s contract.** `send` records each `initialize` id, and
+- **`McpProcess.connected` is the contract of `LspProcess`'s own `connected`.** `send` records each `initialize` id, and
   `nextLine` (under every reader) marks the process connected when it takes an error-free response to one; a
   stateless `server/discover` handshake leaves it `false`.
 - **`McpProcess.handshake` always uses id 1.** A test's own requests should

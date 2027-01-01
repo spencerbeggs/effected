@@ -3,8 +3,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import type { LspFileWatcher } from "../src/index.js";
-import { LspUri, LspWatchedFiles, LspWatchedFilesUnsupportedError } from "../src/index.js";
+import { LspUri, LspWatchedFiles } from "../src/index.js";
 
 const supporting = (relativePatternSupport?: boolean) => ({
 	workspace: {
@@ -15,22 +14,22 @@ const supporting = (relativePatternSupport?: boolean) => ({
 	},
 });
 
-const GLOB: LspFileWatcher = { globPattern: "**/.okfit.toml" };
-const RELATIVE: LspFileWatcher = {
+const GLOB: LspWatchedFiles.FileWatcher = { globPattern: "**/.okfit.toml" };
+const RELATIVE: LspWatchedFiles.FileWatcher = {
 	globPattern: { baseUri: LspUri.fromPath("/home/me/shared profile"), pattern: "**/*.toml" },
 	kind: 1 | 4,
 };
 
-const refusedBy = (result: ReturnType<typeof LspWatchedFiles.registration>) => {
+const refusedBy = (result: ReturnType<typeof LspWatchedFiles.registrationResult>) => {
 	if (Result.isSuccess(result)) return assert.fail("expected the registration to be refused");
-	assert.instanceOf(result.failure, LspWatchedFilesUnsupportedError);
+	assert.instanceOf(result.failure, LspWatchedFiles.LspWatchedFilesUnsupportedError);
 	return result.failure;
 };
 
-describe("LspWatchedFiles.registration", () => {
+describe("LspWatchedFiles.registrationResult", () => {
 	it("gives the register and unregister requests, under one id, with the protocol's own spelling", () => {
 		const registration = Result.getOrThrow(
-			LspWatchedFiles.registration(supporting(true), { id: "watch-1", watchers: [GLOB, RELATIVE] }),
+			LspWatchedFiles.registrationResult(supporting(true), { id: "watch-1", watchers: [GLOB, RELATIVE] }),
 		);
 		assert.deepStrictEqual(registration, {
 			register: {
@@ -58,14 +57,14 @@ describe("LspWatchedFiles.registration", () => {
 	});
 
 	it("is refused unless the client declared dynamicRegistration as true", () => {
-		const capabilities: ReadonlyArray<Parameters<typeof LspWatchedFiles.registration>[0]> = [
+		const capabilities: ReadonlyArray<Parameters<typeof LspWatchedFiles.registrationResult>[0]> = [
 			{},
 			{ workspace: {} },
 			{ workspace: { didChangeWatchedFiles: {} } },
 			{ workspace: { didChangeWatchedFiles: { dynamicRegistration: false, relativePatternSupport: true } } },
 		];
 		for (const capability of capabilities) {
-			const error = refusedBy(LspWatchedFiles.registration(capability, { id: "a", watchers: [GLOB] }));
+			const error = refusedBy(LspWatchedFiles.registrationResult(capability, { id: "a", watchers: [GLOB] }));
 			assert.strictEqual(error.capability, "dynamicRegistration");
 			assert.include(error.message, "workspace.didChangeWatchedFiles.dynamicRegistration");
 		}
@@ -79,26 +78,30 @@ describe("LspWatchedFiles.registration", () => {
 			'{"workspace":{"didChangeWatchedFiles":null}}',
 			'{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":"yes"}}}',
 		]) {
-			const error = refusedBy(LspWatchedFiles.registration(JSON.parse(wire), { id: "a", watchers: [GLOB] }));
+			const error = refusedBy(LspWatchedFiles.registrationResult(JSON.parse(wire), { id: "a", watchers: [GLOB] }));
 			assert.strictEqual(error.capability, "dynamicRegistration", wire);
 		}
 	});
 
 	it("refuses the whole registration when one watcher is relative and the client takes none", () => {
 		for (const capabilities of [supporting(), supporting(false)]) {
-			const error = refusedBy(LspWatchedFiles.registration(capabilities, { id: "a", watchers: [GLOB, RELATIVE] }));
+			const error = refusedBy(
+				LspWatchedFiles.registrationResult(capabilities, { id: "a", watchers: [GLOB, RELATIVE] }),
+			);
 			assert.strictEqual(error.capability, "relativePatternSupport");
 			assert.include(error.message, "workspace.didChangeWatchedFiles.relativePatternSupport");
 		}
 	});
 
 	it("needs no relativePatternSupport for string globs", () => {
-		assert.isTrue(Result.isSuccess(LspWatchedFiles.registration(supporting(false), { id: "a", watchers: [GLOB] })));
+		assert.isTrue(
+			Result.isSuccess(LspWatchedFiles.registrationResult(supporting(false), { id: "a", watchers: [GLOB] })),
+		);
 	});
 
 	it("copies the watchers, so a later push does not reach a built request", () => {
 		const watchers = [GLOB];
-		const { register } = Result.getOrThrow(LspWatchedFiles.registration(supporting(), { id: "a", watchers }));
+		const { register } = Result.getOrThrow(LspWatchedFiles.registrationResult(supporting(), { id: "a", watchers }));
 		watchers.push(GLOB);
 		assert.lengthOf(register.params.registrations[0]?.registerOptions.watchers ?? [], 1);
 	});

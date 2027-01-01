@@ -29,7 +29,7 @@ flusher. It returns `layer`, for the program, and `beforeExit`, for the guard.
 
 ```ts
 import { ProcessTelemetry, TraceLevel } from "@effected/kit"
-import { LspStdio, type LspSessionEnd } from "@effected/lsp"
+import { LspStdio } from "@effected/lsp"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Otlp, OtlpExporter, OtlpSerialization } from "effect/observability"
@@ -37,7 +37,7 @@ import { Otlp, OtlpExporter, OtlpSerialization } from "effect/observability"
 // Your server's own version, from your build, its own layers, and its message loop.
 const VERSION = "1.0.0"
 declare const AppLayer: Layer.Layer<never>
-declare const serve: Effect.Effect<LspSessionEnd>
+declare const serve: Effect.Effect<LspStdio.SessionEnd>
 
 // One build of the exporter, shared by the program and the guard's flush.
 export const telemetry = ProcessTelemetry.make({

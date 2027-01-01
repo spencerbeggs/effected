@@ -6,17 +6,25 @@
  *
  * @remarks
  * A separate entrypoint, so a runtime import graph never loads test code.
- * This module is an entry point that api-extractor models as its own
- * surface, so every type its signatures name is re-exported here.
  *
  * @packageDocumentation
  */
-export type { LspMessage } from "./LspMessage.js";
-export { LspProbe, type LspProbeOptions, type LspProbeResult } from "./LspProbe.js";
-export {
-	type LspHandshakeOptions,
-	LspProcess,
-	type LspProcessStderrUntilOptions,
-	type LspWorkspaceFolder,
-} from "./LspProcess.js";
-export { LspTestError } from "./LspTestError.js";
+
+/**
+ * The smallest proof that an installed Language Server bin boots.
+ *
+ * @public
+ */
+export * as LspProbe from "./testing/LspProbe.js";
+/**
+ * A spawned Language Server a test drives frame by frame.
+ *
+ * @public
+ */
+export * as LspProcess from "./testing/LspProcess.js";
+/**
+ * The failure of the test tooling.
+ *
+ * @public
+ */
+export * as LspTestError from "./testing/LspTestError.js";

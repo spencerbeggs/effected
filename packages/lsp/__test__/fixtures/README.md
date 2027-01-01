@@ -1,5 +1,14 @@
 # Fixtures
 
+## `consumer/`
+
+- **Producing tool:** none. Hand-written: a package that installs the built
+  `@effected/lsp`, for `integration/built-package.int.test.ts`. `exchange.js`
+  is a program that takes a part from each entry, and `src/` holds exports with
+  inferred types, compiled to declarations from the root, from a module subpath
+  and from `./testing`.
+- **Regenerating:** there is nothing to regenerate. Edit by hand.
+
 ## `fake-lsp.mjs`
 
 - **Producing tool:** none. A hand-written, plain Node.js Language Server

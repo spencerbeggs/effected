@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { LspPositionEncoding, LspTextEdit } from "../src/index.js";
+import type { LspPositionIndex } from "../src/index.js";
 import { LspEdit } from "../src/index.js";
 import { applyEdit } from "./helpers/applyEdit.js";
 
-const ENCODINGS: ReadonlyArray<LspPositionEncoding> = ["utf-8", "utf-16", "utf-32"];
+const ENCODINGS: ReadonlyArray<LspPositionIndex.Encoding> = ["utf-8", "utf-16", "utf-32"];
 
-const edit = (before: string, after: string, encoding: LspPositionEncoding = "utf-16"): LspTextEdit => {
+const edit = (before: string, after: string, encoding: LspPositionIndex.Encoding = "utf-16"): LspEdit.TextEdit => {
 	const result = LspEdit.replacement(before, after, { encoding });
 	if (Option.isNone(result)) throw new Error("expected an edit");
 	return result.value;
@@ -183,7 +183,7 @@ describe("LspEdit.replacement", () => {
 		const before = "é\u{1F600}€-x\né\u{1F600}€-x";
 		const after = "é\u{1F600}€-y\né\u{1F600}€-y";
 
-		const expected: Record<LspPositionEncoding, number> = { "utf-16": 5, "utf-8": 10, "utf-32": 4 };
+		const expected: Record<LspPositionIndex.Encoding, number> = { "utf-16": 5, "utf-8": 10, "utf-32": 4 };
 
 		for (const encoding of ENCODINGS) {
 			it(`${encoding} counts the character offset in its own units`, () => {

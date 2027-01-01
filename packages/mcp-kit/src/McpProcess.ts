@@ -234,7 +234,7 @@ export class McpProcess {
 	 * `initialize` is the earliest a client can observe, and the moment to send a crash injected at `"connected"`.
 	 * `false` until a reader has read that response, so a test that waits for it reads the response first. The
 	 * stateless revision has no `initialize`: a `server/discover` handshake leaves it `false`. The same contract as
-	 * `@effected/lsp/testing`'s `LspProcess.connected`.
+	 * `@effected/lsp/testing`'s `LspProcess.LspProcess.connected`.
 	 */
 	readonly connected: Effect.Effect<boolean>;
 	/** The child's process id, for a signal {@link McpProcess.kill} does not send, such as one that does not end it. */

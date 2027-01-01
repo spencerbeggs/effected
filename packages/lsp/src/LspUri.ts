@@ -1,3 +1,84 @@
+/**
+ * Conversion between `file:` URIs and absolute file-system paths, the two
+ * spellings every Language Server juggles: LSP names documents by URI
+ * (`textDocument.uri`, `rootUri`, `workspaceFolders`), the file system by
+ * path. Pure, with no `node:url` and no `process` read, so it runs in a
+ * worker or a browser.
+ *
+ * @remarks
+ * Follows RFC 8089 and RFC 3986, and agrees with Node's `fileURLToPath` /
+ * `pathToFileURL` and VS Code's `vscode-uri` (`URI.file`, `fsPath`) wherever
+ * they agree with each other. The rulings where they do not:
+ *
+ * - **A non-`file:` scheme (`untitled:`, `vscode-notebook-cell:`) or a
+ *   malformed URI is `Option.none()`, never a throw**: a client may name
+ *   any document, and only `file:` documents have paths. So is a `%2F`
+ *   inside a segment (it would smuggle a separator into one name), a `%5C`
+ *   under `"win32"` (the same), a `%00`, a malformed or non-UTF-8 escape, a
+ *   relative `file:` URI, a host under `"posix"`, and a rooted path with no
+ *   drive or share under `"win32"`. Node throws for each of these.
+ * - **`toPath` never answers a Win32 device or namespace path**, nor any
+ *   other path `fromPath` would refuse: `file://./pipe/x` and
+ *   `file://%3F/C:/x` would read as `\\.\pipe\x` and `\\?\C:\x`, and
+ *   are `Option.none()`, as is a host spelled inside the path
+ *   (`file:////./x`). A host must be a plain hostname: dot-separated labels
+ *   of ASCII letters, digits, `-` and `_`. The authority is matched as
+ *   written, never percent-decoded, so a percent-encoded host is
+ *   `Option.none()`, as is a `.` or `?` host, a separator, `%`, NUL,
+ *   userinfo, a port, an IPv6 literal, and a UNC share of `.` or `..`.
+ * - **`toPath` never answers a path win32 would open as something else**,
+ *   and `fromPath` refuses one, through the same check: a segment naming a
+ *   DOS device (`CON`, `PRN`, `AUX`, `NUL`, `COM0`-`COM9`, `LPT0`-`LPT9`,
+ *   their superscript-digit variants, `CONIN$`, `CONOUT$`), in any case and
+ *   with or without an extension (`file:///c:/con` and `file:///c:/a/nul.txt`
+ *   are `Option.none()`); a segment holding a `:` after the drive (an NTFS
+ *   alternate data stream, `file:///c:/a/b:stream`); and a segment ending in
+ *   a dot or a space, which win32 trims, so `c:\a.` would open `c:\a`. Node
+ *   reads all of these as paths.
+ * - **`.` and `..` segments are removed (RFC 3986 §5.2.4) and never climb
+ *   above the root**, in both directions, including their encoded forms
+ *   (`%2E%2E`). Node's WHATWG parser collapses them the same way; `vscode-uri`
+ *   keeps them. A URI is never a path traversal: `file:///a/../../etc` is
+ *   `/etc`.
+ * - **A Windows drive letter is lowercase in both directions.** `toPath`
+ *   answers `c:\…` for `file:///C:/…`, `file:///c:/…` and VS Code's
+ *   `file:///c%3A/…` alike, as `vscode-uri`'s `fsPath` does, so the paths of
+ *   one file agree however a client spelled its URI; `fromPath` writes
+ *   `file:///c:/…`, RFC 8089's form, with the colon literal. Compare
+ *   documents by path, or by a URI this module wrote, never by the client's
+ *   URI string.
+ * - **Encoding.** `fromPath` percent-encodes every character outside RFC
+ *   3986's unreserved set, `/` aside (non-ASCII as UTF-8 bytes, uppercase
+ *   hex), as `vscode-uri` does; Node leaves more characters bare. Every
+ *   decoder reads both.
+ * - **`localhost` is the local machine** (RFC 8089 §2): `file://localhost/a`
+ *   is `/a`. Any other host is a UNC path under `"win32"`
+ *   (`file://server/share/a` is `\\server\share\a`, host lowercased) and
+ *   `Option.none()` under `"posix"`. So `file://localhost/share/a` is
+ *   `Option.none()` under `"win32"`, as Node refuses it; `fromPath` writes a
+ *   UNC path whose server is literally `localhost` with the host inside the
+ *   path, `file:////localhost/share/a`, which `toPath` reads back as
+ *   `\\localhost\share\a`. (Node's `pathToFileURL` writes that path as
+ *   `file:///share/a`, a different file, and its `fileURLToPath` reads
+ *   neither spelling.) An IDN host is read and written only in
+ *   its ASCII (punycode) form; neither direction converts it.
+ * - A query or fragment is ignored, as Node ignores it.
+ *
+ * @example
+ * ```ts
+ * import { LspUri } from "@effected/lsp";
+ *
+ * console.log(LspUri.toPath("file:///home/me/My%20Project/a.ts"));
+ * // => Option.some("/home/me/My Project/a.ts")
+ * console.log(LspUri.toPath("untitled:Untitled-1"));
+ * // => Option.none()
+ * console.log(LspUri.fromPath("C:\\Users\\me\\a.ts", { platform: "win32" }));
+ * // => "file:///c:/Users/me/a.ts"
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 import * as Option from "effect/Option";
 
 /**
@@ -12,16 +93,16 @@ import * as Option from "effect/Option";
  *
  * @public
  */
-export type LspUriPlatform = "posix" | "win32";
+export type Platform = "posix" | "win32";
 
 /**
  * Options for {@link LspUri.toPath} and {@link LspUri.fromPath}.
  *
  * @public
  */
-export interface LspUriOptions {
+export interface Options {
 	/** The path syntax to read or write. Defaults to `"posix"`. */
-	readonly platform?: LspUriPlatform;
+	readonly platform?: Platform;
 }
 
 // RFC 3986 `scheme ":"` for `file`, case-insensitively (RFC 3986 §3.1).
@@ -167,179 +248,99 @@ const toWin32 = (host: string, tail: ReadonlyArray<string>): Option.Option<strin
 	Option.filter(toWin32Path(host, tail), (path) => win32Refusal(path) === undefined);
 
 /**
- * Conversion between `file:` URIs and absolute file-system paths, the two
- * spellings every Language Server juggles: LSP names documents by URI
- * (`textDocument.uri`, `rootUri`, `workspaceFolders`), the file system by
- * path. Pure, with no `node:url` and no `process` read, so it runs in a
- * worker or a browser. Not instantiable.
+ * The absolute path a `file:` URI names, or `Option.none()` when it names
+ * none: a different scheme, or a URI that is malformed or cannot be a path
+ * on `options.platform` (see the module remarks for every case).
  *
- * @remarks
- * Follows RFC 8089 and RFC 3986, and agrees with Node's `fileURLToPath` /
- * `pathToFileURL` and VS Code's `vscode-uri` (`URI.file`, `fsPath`) wherever
- * they agree with each other. The rulings where they do not:
- *
- * - **A non-`file:` scheme (`untitled:`, `vscode-notebook-cell:`) or a
- *   malformed URI is `Option.none()`, never a throw**: a client may name
- *   any document, and only `file:` documents have paths. So is a `%2F`
- *   inside a segment (it would smuggle a separator into one name), a `%5C`
- *   under `"win32"` (the same), a `%00`, a malformed or non-UTF-8 escape, a
- *   relative `file:` URI, a host under `"posix"`, and a rooted path with no
- *   drive or share under `"win32"`. Node throws for each of these.
- * - **`toPath` never answers a Win32 device or namespace path**, nor any
- *   other path `fromPath` would refuse: `file://./pipe/x` and
- *   `file://%3F/C:/x` would read as `\\.\pipe\x` and `\\?\C:\x`, and
- *   are `Option.none()`, as is a host spelled inside the path
- *   (`file:////./x`). A host must be a plain hostname: dot-separated labels
- *   of ASCII letters, digits, `-` and `_`. The authority is matched as
- *   written, never percent-decoded, so a percent-encoded host is
- *   `Option.none()`, as is a `.` or `?` host, a separator, `%`, NUL,
- *   userinfo, a port, an IPv6 literal, and a UNC share of `.` or `..`.
- * - **`toPath` never answers a path win32 would open as something else**,
- *   and `fromPath` refuses one, through the same check: a segment naming a
- *   DOS device (`CON`, `PRN`, `AUX`, `NUL`, `COM0`-`COM9`, `LPT0`-`LPT9`,
- *   their superscript-digit variants, `CONIN$`, `CONOUT$`), in any case and
- *   with or without an extension (`file:///c:/con` and `file:///c:/a/nul.txt`
- *   are `Option.none()`); a segment holding a `:` after the drive (an NTFS
- *   alternate data stream, `file:///c:/a/b:stream`); and a segment ending in
- *   a dot or a space, which win32 trims, so `c:\a.` would open `c:\a`. Node
- *   reads all of these as paths.
- * - **`.` and `..` segments are removed (RFC 3986 §5.2.4) and never climb
- *   above the root**, in both directions, including their encoded forms
- *   (`%2E%2E`). Node's WHATWG parser collapses them the same way; `vscode-uri`
- *   keeps them. A URI is never a path traversal: `file:///a/../../etc` is
- *   `/etc`.
- * - **A Windows drive letter is lowercase in both directions.** `toPath`
- *   answers `c:\…` for `file:///C:/…`, `file:///c:/…` and VS Code's
- *   `file:///c%3A/…` alike, as `vscode-uri`'s `fsPath` does, so the paths of
- *   one file agree however a client spelled its URI; `fromPath` writes
- *   `file:///c:/…`, RFC 8089's form, with the colon literal. Compare
- *   documents by path, or by a URI this module wrote, never by the client's
- *   URI string.
- * - **Encoding.** `fromPath` percent-encodes every character outside RFC
- *   3986's unreserved set, `/` aside (non-ASCII as UTF-8 bytes, uppercase
- *   hex), as `vscode-uri` does; Node leaves more characters bare. Every
- *   decoder reads both.
- * - **`localhost` is the local machine** (RFC 8089 §2): `file://localhost/a`
- *   is `/a`. Any other host is a UNC path under `"win32"`
- *   (`file://server/share/a` is `\\server\share\a`, host lowercased) and
- *   `Option.none()` under `"posix"`. So `file://localhost/share/a` is
- *   `Option.none()` under `"win32"`, as Node refuses it; `fromPath` writes a
- *   UNC path whose server is literally `localhost` with the host inside the
- *   path, `file:////localhost/share/a`, which `toPath` reads back as
- *   `\\localhost\share\a`. (Node's `pathToFileURL` writes that path as
- *   `file:///share/a`, a different file, and its `fileURLToPath` reads
- *   neither spelling.) An IDN host is read and written only in
- *   its ASCII (punycode) form; neither direction converts it.
- * - A query or fragment is ignored, as Node ignores it.
- *
- * @example
- * ```ts
- * import { LspUri } from "@effected/lsp";
- *
- * console.log(LspUri.toPath("file:///home/me/My%20Project/a.ts"));
- * // => Option.some("/home/me/My Project/a.ts")
- * console.log(LspUri.toPath("untitled:Untitled-1"));
- * // => Option.none()
- * console.log(LspUri.fromPath("C:\\Users\\me\\a.ts", { platform: "win32" }));
- * // => "file:///c:/Users/me/a.ts"
- * ```
+ * @param uri - A URI as a client sent it, e.g. a `textDocument.uri`.
+ * @param options - The path syntax to answer in; defaults to `"posix"`.
+ * @returns The path, `.` and `..` segments removed, or `Option.none()`.
  *
  * @public
  */
-export class LspUri {
-	private constructor() {}
-
-	/**
-	 * The absolute path a `file:` URI names, or `Option.none()` when it names
-	 * none: a different scheme, or a URI that is malformed or cannot be a path
-	 * on `options.platform` (see the class remarks for every case).
-	 *
-	 * @param uri - A URI as a client sent it, e.g. a `textDocument.uri`.
-	 * @param options - The path syntax to answer in; defaults to `"posix"`.
-	 * @returns The path, `.` and `..` segments removed, or `Option.none()`.
-	 */
-	static toPath(uri: string, options?: LspUriOptions): Option.Option<string> {
-		if (!FILE_SCHEME.test(uri)) return Option.none();
-		let rest = uri.slice("file:".length);
-		const hash = rest.indexOf("#");
-		if (hash !== -1) rest = rest.slice(0, hash);
-		const query = rest.indexOf("?");
-		if (query !== -1) rest = rest.slice(0, query);
-		let authority = "";
-		let path = rest;
-		if (rest.startsWith("//")) {
-			const slash = rest.indexOf("/", 2);
-			authority = slash === -1 ? rest.slice(2) : rest.slice(2, slash);
-			path = slash === -1 ? "" : rest.slice(slash);
-		}
-		if (!path.startsWith("/")) return Option.none();
-		// The host is never percent-decoded: a host is a plain hostname, so an
-		// encoded one (`%2E`, `%3F`, `a%2Fb`) stays as written and is refused,
-		// rather than decoded into a device root or a separator.
-		const win32 = options?.platform === "win32";
-		const tail: Array<string> = [];
-		for (const raw of path.slice(1).split("/")) {
-			const segment = decode(raw);
-			if (segment === undefined || segment.includes("/") || segment.includes("\0")) return Option.none();
-			if (win32 && segment.includes("\\")) return Option.none();
-			tail.push(segment);
-		}
-		const local = authority.toLowerCase() === "localhost" ? "" : authority;
-		return win32 ? toWin32(local, tail) : toPosixPath(local, tail);
+export function toPath(uri: string, options?: Options): Option.Option<string> {
+	if (!FILE_SCHEME.test(uri)) return Option.none();
+	let rest = uri.slice("file:".length);
+	const hash = rest.indexOf("#");
+	if (hash !== -1) rest = rest.slice(0, hash);
+	const query = rest.indexOf("?");
+	if (query !== -1) rest = rest.slice(0, query);
+	let authority = "";
+	let path = rest;
+	if (rest.startsWith("//")) {
+		const slash = rest.indexOf("/", 2);
+		authority = slash === -1 ? rest.slice(2) : rest.slice(2, slash);
+		path = slash === -1 ? "" : rest.slice(slash);
 	}
-
-	/**
-	 * The `file:` URI of an absolute path.
-	 *
-	 * @remarks
-	 * The path is taken literally apart from its `.` and `..` segments, which
-	 * are removed so the URI round-trips: `toPath(fromPath(p))` is `p`
-	 * normalized, and `p` itself for an already-normalized path (a Windows
-	 * drive letter lowercased). Under `"win32"`, `\` and `/` both separate,
-	 * and a UNC path `\\server\share\…` becomes `file://server/share/…`
-	 * (`file:////localhost/share/…` for a server named `localhost`, since
-	 * `file://localhost/` is the local machine).
-	 *
-	 * A path that is not absolute on `options.platform` (`a/b`, `C:a`, or a
-	 * rooted `\a` with no drive), one holding a NUL, a lone surrogate, a Win32
-	 * device or namespace path (`\\?\…`, `\\.\…`, `\??\…`), a UNC path
-	 * whose server is not a plain hostname or whose share is missing, `.` or
-	 * `..`, or, under `"win32"`, a segment naming a DOS device (`con`,
-	 * `nul.txt`), holding a `:` after the drive (`b:stream`) or ending in a
-	 * dot or a space throws a `TypeError`: these are
-	 * programmer errors, since a server's own paths are absolute, and no URI
-	 * could name them faithfully. Resolve a relative path first, with the
-	 * platform's path module.
-	 *
-	 * @param path - An absolute path in `options.platform`'s syntax.
-	 * @param options - The path syntax to read; defaults to `"posix"`.
-	 * @returns The URI, e.g. `"file:///home/me/a%20b.ts"`.
-	 */
-	static fromPath(path: string, options?: LspUriOptions): string {
-		if (path.includes("\0")) throw new TypeError("LspUri.fromPath: a path cannot hold a NUL character");
-		if (options?.platform !== "win32") {
-			if (!path.startsWith("/")) {
-				throw new TypeError(`LspUri.fromPath: ${JSON.stringify(path)} is not an absolute posix path`);
-			}
-			return `file:///${removeDotSegments(path.slice(1).split("/")).map(encode).join("/")}`;
-		}
-		const refusal = win32Refusal(path);
-		if (refusal !== undefined) throw new TypeError(`LspUri.fromPath: ${JSON.stringify(path)} ${refusal}`);
-		const slashed = path.replaceAll("\\", "/");
-		if (slashed.startsWith("//")) {
-			const [server = "", share = "", ...rest] = slashed.slice(2).split("/");
-			const after = rest.length === 0 ? "" : `/${removeDotSegments(rest).map(encode).join("/")}`;
-			const host = server.toLowerCase();
-			// `file://localhost/…` is the local machine (RFC 8089 §2), so a UNC
-			// server literally named `localhost` is spelled inside the path,
-			// `file:////localhost/share/…`, which `toPath` reads back as UNC.
-			return host === "localhost"
-				? `file:////${host}/${encode(share)}${after}`
-				: `file://${host}/${encode(share)}${after}`;
-		}
-		const drive = slashed.charAt(0).toLowerCase();
-		const rest = slashed.slice(2);
-		const segments = rest === "" ? [] : rest.slice(1).split("/");
-		return `file:///${drive}:/${removeDotSegments(segments).map(encode).join("/")}`;
+	if (!path.startsWith("/")) return Option.none();
+	// The host is never percent-decoded: a host is a plain hostname, so an
+	// encoded one (`%2E`, `%3F`, `a%2Fb`) stays as written and is refused,
+	// rather than decoded into a device root or a separator.
+	const win32 = options?.platform === "win32";
+	const tail: Array<string> = [];
+	for (const raw of path.slice(1).split("/")) {
+		const segment = decode(raw);
+		if (segment === undefined || segment.includes("/") || segment.includes("\0")) return Option.none();
+		if (win32 && segment.includes("\\")) return Option.none();
+		tail.push(segment);
 	}
+	const local = authority.toLowerCase() === "localhost" ? "" : authority;
+	return win32 ? toWin32(local, tail) : toPosixPath(local, tail);
+}
+
+/**
+ * The `file:` URI of an absolute path.
+ *
+ * @remarks
+ * The path is taken literally apart from its `.` and `..` segments, which
+ * are removed so the URI round-trips: `toPath(fromPath(p))` is `p`
+ * normalized, and `p` itself for an already-normalized path (a Windows
+ * drive letter lowercased). Under `"win32"`, `\` and `/` both separate,
+ * and a UNC path `\\server\share\…` becomes `file://server/share/…`
+ * (`file:////localhost/share/…` for a server named `localhost`, since
+ * `file://localhost/` is the local machine).
+ *
+ * A path that is not absolute on `options.platform` (`a/b`, `C:a`, or a
+ * rooted `\a` with no drive), one holding a NUL, a lone surrogate, a Win32
+ * device or namespace path (`\\?\…`, `\\.\…`, `\??\…`), a UNC path
+ * whose server is not a plain hostname or whose share is missing, `.` or
+ * `..`, or, under `"win32"`, a segment naming a DOS device (`con`,
+ * `nul.txt`), holding a `:` after the drive (`b:stream`) or ending in a
+ * dot or a space throws a `TypeError`: these are
+ * programmer errors, since a server's own paths are absolute, and no URI
+ * could name them faithfully. Resolve a relative path first, with the
+ * platform's path module.
+ *
+ * @param path - An absolute path in `options.platform`'s syntax.
+ * @param options - The path syntax to read; defaults to `"posix"`.
+ * @returns The URI, e.g. `"file:///home/me/a%20b.ts"`.
+ *
+ * @public
+ */
+export function fromPath(path: string, options?: Options): string {
+	if (path.includes("\0")) throw new TypeError("LspUri.fromPath: a path cannot hold a NUL character");
+	if (options?.platform !== "win32") {
+		if (!path.startsWith("/")) {
+			throw new TypeError(`LspUri.fromPath: ${JSON.stringify(path)} is not an absolute posix path`);
+		}
+		return `file:///${removeDotSegments(path.slice(1).split("/")).map(encode).join("/")}`;
+	}
+	const refusal = win32Refusal(path);
+	if (refusal !== undefined) throw new TypeError(`LspUri.fromPath: ${JSON.stringify(path)} ${refusal}`);
+	const slashed = path.replaceAll("\\", "/");
+	if (slashed.startsWith("//")) {
+		const [server = "", share = "", ...rest] = slashed.slice(2).split("/");
+		const after = rest.length === 0 ? "" : `/${removeDotSegments(rest).map(encode).join("/")}`;
+		const host = server.toLowerCase();
+		// `file://localhost/…` is the local machine (RFC 8089 §2), so a UNC
+		// server literally named `localhost` is spelled inside the path,
+		// `file:////localhost/share/…`, which `toPath` reads back as UNC.
+		return host === "localhost"
+			? `file:////${host}/${encode(share)}${after}`
+			: `file://${host}/${encode(share)}${after}`;
+	}
+	const drive = slashed.charAt(0).toLowerCase();
+	const rest = slashed.slice(2);
+	const segments = rest === "" ? [] : rest.slice(1).split("/");
+	return `file:///${drive}:/${removeDotSegments(segments).map(encode).join("/")}`;
 }
