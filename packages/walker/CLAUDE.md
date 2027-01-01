@@ -1,10 +1,10 @@
 # @effected/walker
 
 Path traversal: upward (`Walker.ascend` / `ascendWithin` / `ascendToMarker` /
-`firstMatch` / `findUpward` / `findUpwardAll` / `findRoot` / `findUpwardWith`, plus `*Sync` twins
+`firstMatch` / `findUpward` / `findUpwardAll` / `findUpwardWith`, plus `*Sync` twins
 including `findUpwardSyncWith`)
-and downward (`descend`, the public glob-file walker), and path containment
-(`confineRelative` lexical, `confineReal` physical, `confineByRegion` by
+and downward (`Descend.descend`, the public glob-file walker), and path containment
+(`Confine.relative` lexical, `Confine.real` physical, `ConfineByRegion.confineByRegion` by
 the tree that stores each link), plus `PosixPath`
 (cwd-free POSIX path arithmetic for pure code). Sixth
 migration; the first package extracted from an already-merged sibling rather
@@ -20,23 +20,24 @@ runtime dependency is `@effected/telemetry` (which itself depends only on
 through the `R` channel from `effect` core, so the consumer's platform layer is
 the single place POSIX-vs-win32 semantics are chosen. Requiring core services
 costs no dependency. The `@effected/glob` peer is mostly type-and-property —
-`descend` imports `GlobPattern.GlobPattern` as a type and calls `matches()`. The one value
-import is `compileAndExpand` (in `Expand.ts`), which calls
+`Descend.descend` imports `GlobPattern.GlobPattern` as a type and calls `matches()`. The one value
+import is `Expand.compileAndExpand`, which calls
 `GlobPattern.compileResult` and references `GlobPattern.GlobPatternError`; the peer was
 already declared, so the dependency graph is unchanged.
 
-Walker needs **no platform package, even in tests** — core's `Path.layer` plus a real in-memory volume from `@effected/memfs` (a devDependency). Do not add `@effect/platform-node`, and do not hand-roll a `FileSystem.layerNoop` tree: `__test__/fixtures.ts` seeds files and symlinks into the volume, and injects the unreadable and vanished directories as `readDirectory` faults — and an unresolvable link as a `realPath` fault — that decline for every other path. The volume owns the parent-directory arithmetic and the symlink semantics `descend` reads, so neither is re-derived in the fixture. The upward suites in `Walker.test.ts` do the same: `findUpward`'s fixtures seed a volume via `MemoryFileSystem.layerWith`, and the denied probe is an `exists` fault on a candidate that is genuinely present — so disarming the fault moves the answer.
+Walker needs **no platform package, even in tests** — core's `Path.layer` plus a real in-memory volume from `@effected/memfs` (a devDependency). Do not add `@effect/platform-node`, and do not hand-roll a `FileSystem.layerNoop` tree: `__test__/fixtures.ts` seeds files and symlinks into the volume, and injects the unreadable and vanished directories as `readDirectory` faults — and an unresolvable link as a `realPath` fault — that decline for every other path. The volume owns the parent-directory arithmetic and the symlink semantics `Descend.descend` reads, so neither is re-derived in the fixture. The upward suites in `Walker.test.ts` do the same: `findUpward`'s fixtures seed a volume via `MemoryFileSystem.layerWith`, and the denied probe is an `exists` fault on a candidate that is genuinely present — so disarming the fault moves the answer.
 
-`Walker` is a static class with a private constructor, not an `as const`
-namespace object — an `as const` object's member types are inferred in the
-built `.d.ts` and lose their TSDoc entirely, while a class's `static readonly`
-declarations keep it. Call syntax is unaffected (`Walker.ascend(...)`).
+Every module is a namespace of the root and a subpath of the same name:
+`Walker`, `Descend`, `DescendSync`, `SyncPort` (the sync port's types),
+`Expand`, `Confine`, `ConfineByRegion`, `PosixPath`. The port over Node is
+`NodeSyncPort`, behind `./node`. Span names and defect prefixes keep
+`Walker.`, so `Confine.real` emits `effected.walker.Walker.confineReal`:
+never rename one to follow a module.
 
 ## The one absorbing loop
 
-`firstMatch` is the whole algorithm. `findRoot` is a genuine one-line
-specialization of it (`firstMatch(dirs, isRoot)` — the candidate expansion is the
-identity). `findUpward` first flattens each directory's candidates in
+`firstMatch` is the whole algorithm, marker-based root discovery included.
+`findUpward` first flattens each directory's candidates in
 **directory-major** order, then reuses the same loop.
 
 Three properties are load-bearing. Each has a test, and each test has been
@@ -56,11 +57,11 @@ watched failing against a deliberately broken implementation:
 
 Every upward error channel is `never` — including `ascend`'s, whose two
 caller-error guards (`maxDepth`, `stopAt`) are **defects**, not failures. The
-one typed error in the package is `descend`'s `DescendError` — see below.
+one typed error in the package is `Descend.descend`'s `Descend.DescendError` — see below.
 
-## `descend` — the downward glob-file walker
+## `Descend.descend` — the downward glob-file walker
 
-`descend(pattern, options)` expands a compiled `@effected/glob`
+`Descend.descend(pattern, options)` expands a compiled `@effected/glob`
 `GlobPattern.GlobPattern` under `options.cwd`, returning matching FILE paths relative to `cwd`, POSIX
 separators, sorted. The walker is **semantics-free**: dotfile behavior and
 every other matching option are carried by the compiled pattern the caller
@@ -122,18 +123,18 @@ hands in — never re-derived here.
   goes through `onUnreadable` like a failed `readDirectory` (NotFound stays
   the silent benign race). Dangling = no match either way.
 - Unreadable directory mid-walk: `onUnreadable: "fail"` (default) fails typed
-  as `DescendError` — the OPPOSITE of the upward per-probe absorption, because
+  as `Descend.DescendError` — the OPPOSITE of the upward per-probe absorption, because
   a swallowed subtree in a downward enumeration is silently missing
   membership. `"skip"` absorbs and continues. `"record"` absorbs and resolves
-  to a `DescendResult { matches, unreadable, links }` instead of a bare array, where
-  each `UnreadableDirectory` is `{ path, cause }` — the absorbed
+  to a `Descend.Result { matches, unreadable, links }` instead of a bare array, where
+  each `Descend.UnreadableDirectory` is `{ path, cause }` — the absorbed
   `readDirectory` (or, for a link under `followSymlinks`, `realPath`)
   `PlatformError` travels with the entry, so a caller that
   must report WHY never re-reads the directory. The walk base records as
   `path: ""`. A NotFound mid-walk is a benign vanished-directory race and
   reads as empty in every mode — it is never recorded.
-- **`links`** (record mode only, on `DescendResult` and
-  `DescendEntriesResult`): each `SkippedLink { path, target, kind }` is a
+- **`links`** (record mode only, on `Descend.Result` and
+  `Descend.EntriesResult`): each `Descend.SkippedLink { path, target, kind }` is a
   link in a directory the walk READ — `path` spelled like `matches`,
   `target` the verbatim `readLink` text. `"directory"`: resolves to a
   directory the walk would have entered had it been plain and did not
@@ -172,7 +173,7 @@ hands in — never re-derived here.
   three segments over a fixed alphabet and every option that rewrites rows,
   pins that nothing pruned matches inside a hidden directory, and walks
   94,528 compilations (braces, classes, extglobs and escapes included, under
-  `matchBase`, `dot` and every level) with `descendSync` over a memfs tree
+  `matchBase`, `dot` and every level) with `DescendSync.descendSync` over a memfs tree
   against a brute-force `matches` filter, plus every bounded one again under
   the tightest `maxDepth` its separators allow: zero differences. The
   literal fast-path classes (a literal running past a file through `.`/`..`,
@@ -193,23 +194,23 @@ hands in — never re-derived here.
 The downward walk is ONE generator, `src/internal/descendMachine.ts`, yielding
 filesystem requests (`Stat`, `Lstat`, `RealPath`, `ReadDirectory`, and in
 record mode `ReadLink`).
-`descend` / `descendEntries` (`Descend.ts`) answer them through core's
-`FileSystem`; `descendSync` / `descendEntriesSync` (`DescendSync.ts`) answer
-them from a caller-supplied `WalkerSyncFileSystem` (a `node:fs`-shaped port:
+`Descend.descend` / `Descend.descendEntries` (`Descend.ts`) answer them through core's
+`FileSystem`; `DescendSync.descendSync` / `DescendSync.descendEntriesSync` (`DescendSync.ts`) answer
+them from a caller-supplied `SyncPort.FileSystem` (a `node:fs`-shaped port:
 `readDirectory`, `stat`, `lstat`, `realPath`, optional `readLink`;
 `code: "ENOENT"` is the benign race). `readLink` is optional so an external
 port written before it still satisfies the interface; **a port without it
 reports no `links` at all** (dangling ones included), which the TSDoc on the
 member and on `links` states and a test pins. memfs's sync port and
-`nodeWalkerFileSystem` both carry it, and `DescendLinks.test.ts` walks the
+`NodeSyncPort.fileSystem` both carry it, and `DescendLinks.test.ts` walks the
 real memfs port — never hand-build a `readLink` there. Every rule lives in the machine — **never put one in a driver**; a
 driver only maps its platform's answers and failures. Path joining is a
 caller function, not a request. The sync forms are on the root entry (pure);
-`@effected/walker/node-sync` binds them to Node (`nodeWalkerSyncOps`), and
+`@effected/walker/node` binds them to Node (`NodeSyncPort.ops`), and
 `__test__/entrypoints.test.ts` pins that `.` never reaches it. Sync
-record-mode causes are `unknown` (`UnreadableDirectory<unknown>`): the port has no
+record-mode causes are `unknown` (`Descend.UnreadableDirectory<unknown>`): the port has no
 `PlatformError`. Otherwise the sync forms return the Effect forms' own types
-(`DescendResult`, `DescendEntry`, `DescendEntriesResult`) — never add parallel
+(`Descend.Result`, `Descend.Entry`, `Descend.EntriesResult`) — never add parallel
 sync result types — and an entry's stat lives on `info`. A memfs handle
 satisfies the sync port directly (its sync interface carries `realPath` and
 `readLink`).
@@ -221,7 +222,7 @@ satisfies the sync port directly (its sync interface carries `realPath` and
   base and to a literal pattern, so the answer never depends on whether the
   pattern has magic. Not `Walker.ascend`'s `stopAt` (an inclusive upward
   ceiling) — keep the names apart.
-- **`descendEntries`** keeps the stat the walk already read (no extra
+- **`Descend.descendEntries`** keeps the stat the walk already read (no extra
   syscall). The kit ships no fingerprint: which fields to hash is the
   consumer's policy.
 - `__test__/DescendSync.test.ts` is a parity matrix — sync vs `Effect` over ONE
@@ -232,16 +233,16 @@ satisfies the sync port directly (its sync interface carries `realPath` and
 
 ## One upward machine, two drivers
 
-The upward forms and `confineReal` run ONE generator,
+The upward forms and `Confine.real` run ONE generator,
 `src/internal/upwardMachine.ts`, yielding `Exists`, `RealPath` and
-`Present` requests (`confineByRegion`'s own machine adds `Entry` and
+`Present` requests (`ConfineByRegion.confineByRegion`'s own machine adds `Entry` and
 `ReadLink`; keep `Present` free of the stats, which other ports may lack); `src/internal/upwardDrivers.ts` answers them through core
 `FileSystem` or the sync port (`stat` succeeding = exists; `realPath`
 throwing `ENOENT` = not found; `lstat` succeeding = present). Same rule as
 the downward walk: **never put a rule in a driver**.
 `ascend` is pure and calls the machine's `ascendChain` with no driver, so its
-`R` stays `Path`. `__test__/WalkerSync.test.ts` and `ConfineReal.test.ts`
-are parity matrices over one memfs volume. `WalkerSyncPath` mirrors core
+`R` stays `Path`. `__test__/WalkerSync.test.ts` and `Confine.real.test.ts`
+are parity matrices over one memfs volume. `SyncPort.Path` mirrors core
 `Path` (`sep`, `join`, `dirname`, `resolve`, `isAbsolute`). The port also
 carries `readFile(path): string` (UTF-8, as memfs's sync port answers it),
 which no walk calls: it serves the caller's own reads beside a walk.
@@ -263,7 +264,7 @@ which no walk calls: it serves the caller's own reads beside a walk.
   driver with no predicate). Refused = absent for the stop, but the directory
   stays in the chain; its failure is NOT absorbed, unlike a probe's.
 - `findUpwardAll` probes the whole nearest hit directory, nothing above it.
-- `confineReal` resolves SEGMENT BY SEGMENT. Never replace that with one
+- `Confine.real` resolves SEGMENT BY SEGMENT. Never replace that with one
   `realPath` of a `..`-bearing path: node's JS `fs.realpath` (the Node
   `FileSystem` off win32) runs `path.resolve` first, so `base/link/../x`
   would read as inside while the OS opens the link target's sibling. memfs's
@@ -272,8 +273,8 @@ which no walk calls: it serves the caller's own reads beside a walk.
   lexical-first `realPath` — no memfs volume behaves that way. Unresolvable
   is refused — `unresolvable` for the candidate, `baseUnresolvable` for the
   base, never merged back into one reason (#1470) — the base itself is
-  `empty` unless `allowBase` opts in (the lexical `confineRelative` takes
-  the same `ConfineOptions`), and a relative base dies.
+  `empty` unless `allowBase` opts in (the lexical `Confine.relative` takes
+  the same `Confine.Options`), and a relative base dies.
 - **`NotFound` from `realPath` is never proof of absence.** A dangling link
   answers it too, and a write through one creates the target wherever it
   points. Every not-found segment is re-asked with `Present` (`lstat`); only
@@ -281,7 +282,7 @@ which no walk calls: it serves the caller's own reads beside a walk.
   dangling link) or a failed `lstat` is `unresolvable`. A dangling link is
   refused even when its target would be inside the base: nothing resolved
   proves where it leads. Never drop the `Present` request to save a syscall.
-- **`confineByRegion`** (`internal/regionMachine.ts`, the same drivers) asks
+- **`ConfineByRegion.confineByRegion`** (`internal/regionMachine.ts`, the same drivers) asks
   which links led to a path, not where it ends: a link stored in a region
   must end inside the innermost region holding it, and any other link is the
   caller's and may lead anywhere. Every link is followed by its TEXT. Never
@@ -289,7 +290,7 @@ which no walk calls: it serves the caller's own reads beside a walk.
   link unseen. A region's link leaves an end marker under its text on the
   step stack, so links on the way are judged first and name themselves.
   **An unrecognised region fails OPEN** (its links read as the caller's), the
-  opposite of `confineReal`'s exact compare. So `dev`/`ino` decide whether a
+  opposite of `Confine.real`'s exact compare. So `dev`/`ino` decide whether a
   directory is a region, and spelling never rules one out: the walk keeps its
   directories as a linked chain of `Place`s, and "inside" is membership in
   that chain. Never compare path prefixes there. A number a directory
@@ -308,7 +309,7 @@ which no walk calls: it serves the caller's own reads beside a walk.
   `\repo` is absolute to `isAbsolute` yet names whichever drive the process
   is on, so it dies like `C:repo`; UNC `\\server\share` is fine. A
   candidate spelled `\x` is refused `absolute`, mirroring `C:x`.
-- `descend`'s `cwd` must be absolute (relative and `""` die: the empty-base
+- `Descend.descend`'s `cwd` must be absolute (relative and `""` die: the empty-base
   drive escape, `join("", "C:/x")`), and a missing `cwd` is an empty answer.
 - `match: "directory" | "any"` matches a directory as its parent's entry, by
   resolved kind; prune/boundaries/unentered links withhold only what lies
@@ -316,7 +317,7 @@ which no walk calls: it serves the caller's own reads beside a walk.
 
 ## `PosixPath`
 
-POSIX path arithmetic as static methods, ported from core's `posixImpl`
+POSIX path arithmetic as functions, ported from core's `posixImpl`
 (`Path.ts`), imported by nothing in the walker. No `resolve`. `relative`
 never reads a working directory: it answers two absolute paths as core does,
 and two relative paths when every working directory agrees. Otherwise it
@@ -340,7 +341,7 @@ call them on untrusted link text, where a throw is a defect on input.
   symlinks, so ascending out of a symlinked directory follows the given path.
   Correct for config discovery. A **physical** ceiling (`Git.repoRoot`'s answer)
   never matches `stopAt` from a symlinked start; that is `Walker.ascendWithin`,
-  a separate static so `ascend`'s `R` stays `Path` alone →
+  a separate function so `ascend`'s `R` stays `Path` alone →
   `okf/decisions/physical-ceiling-is-a-separate-static.md` — Load when:
   touching `stopAt`, `ascendWithin`, or bounding a walk by a repository root.
 - `ascend` is a bounded `for` loop, not recursion. It terminates at `dirname`'s
@@ -386,5 +387,5 @@ call them on untrusted link text, where a throw is a defect on input.
 The bundler's default config carries the one narrow `_base` suppression
 (`{ messageId: "ae-forgotten-export", pattern: "_base" }`) for the synthesized
 base of the class factory behind each of the package's four tagged errors:
-`DescendError`, `PathEscapeError`, `RegionEscapeError` and
-`GlobExpansionError`. It is one pattern covering all four. Never widen it.
+`Descend.DescendError`, `Confine.PathEscapeError`, `ConfineByRegion.RegionEscapeError` and
+`Expand.GlobExpansionError`. It is one pattern covering all four. Never widen it.

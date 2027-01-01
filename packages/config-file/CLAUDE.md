@@ -277,7 +277,7 @@ Read the comments before touching these; each shape is load-bearing.
 - **`isWorkspaceRoot` decodes with a module-level, never-throwing decoder**
   (`ConfigResolver.ts`: `decodeUnknownOption(fromJsonString(Struct({ workspaces:
   Unknown })))`). A parse throw is a defect, not a failure; `Walker.firstMatch`
-  (which `findRoot` calls into) absorbs failures with `Effect.catch`, which does
+  absorbs failures with `Effect.catch`, which does
   **not** catch defects, so a throwing parse would leak a defect through a
   predicate typed `PlatformError.PlatformError`. Do not reintroduce
   `JSON.parse` there. Keep `workspaces` a **required** `Unknown`: an
@@ -349,7 +349,7 @@ that each subpath exports exactly its codec, typed through the root.
 
 **`internal/walkUp.ts` is gone.** `@effected/walker` landed and the resolvers
 — `upwardWalk`, `rootAnchored` (and through it `gitRoot`/`workspaceRoot`) — are
-now expressed over `Walker.ascend`, `Walker.findUpward` and `Walker.findRoot`.
+now expressed over `Walker.ascend`, `Walker.findUpward` and `Walker.firstMatch`.
 
 ## Testing and building
 
