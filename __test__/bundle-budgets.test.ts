@@ -291,12 +291,13 @@ const builtManifest = (name: string): Readonly<Record<string, unknown>> =>
 
 /**
  * Each specifier `code` imports, by `from`, a bare `import` or `import()`. The `from` of an import is no member and is
- * not called, which tells it from the one in `Buffer.from("abc")`. An `import` statement or call never follows a quote,
+ * not called, which tells it from the one in `Buffer.from("abc")`. It never follows a quote, a backtick or a hyphen,
+ * which tells it from the strings `"from"` and `"close-from"`. An `import` statement or call never follows a quote,
  * a backtick, a name's character or a member access's dot, which tells it from the string `"import"` and from
  * `x.import()` and `x?.import()`. The last dot of a spread is no member access, so `...import()` is read.
  */
 const specifiersOf = (code: string): ReadonlyArray<string> =>
-	[...code.matchAll(/(?:(?<![\w$.])from|(?<![\w$"'`]|(?<!\.\.)\.)import\s*\(?)\s*["'`]([^"'`]+)["'`]/g)].map(
+	[...code.matchAll(/(?:(?<![\w$."'`-])from|(?<![\w$"'`]|(?<!\.\.)\.)import\s*\(?)\s*["'`]([^"'`]+)["'`]/g)].map(
 		([, from]) => from as string,
 	);
 
@@ -348,6 +349,22 @@ describe("the control over a bundle's imports", () => {
 		}
 		// positive control: the same reading finds an import beside such a call
 		assert.deepStrictEqual(specifiersOf('import{a as from}from"effect/A";Buffer.from("abc");'), ["effect/A"]);
+	});
+
+	it("reads no import in a string that is or ends in from", () => {
+		for (const code of [
+			'new Set(["close-from","group"]);',
+			"new Set(['close-from','group']);",
+			'kind(["from","effect/A"]);',
+			"kind([`from`,`effect/A`]);",
+		]) {
+			assert.deepStrictEqual(specifiersOf(code), [], code);
+		}
+		// positive control: the same reading finds each form of import beside such a string
+		assert.deepStrictEqual(
+			specifiersOf('k=["close-from","x"];import{a}from"effect/A";import*as b from"effect/B";export*from"effect/C";'),
+			["effect/A", "effect/B", "effect/C"],
+		);
 	});
 
 	it("reads no import in a string that says import, nor in a member or a name that ends in import", () => {
