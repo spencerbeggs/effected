@@ -1,6 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Console, Effect, Exit, Layer, Path, Queue, Runtime, Stdio, Terminal } from "effect";
 import { CliConfig, Command, GlobalFlag, Prompt } from "effect/cli";
@@ -43,9 +45,9 @@ const withEnv = (env: Record<string, string>) => ConfigProvider.fromUnknown(env)
 describe("CliEnv.layer", () => {
 	it.effect("builds every service, and the audience honours the env var", () =>
 		Effect.gen(function* () {
-			const runtime = yield* CurrentRuntimeEnv;
-			const terminal = yield* TerminalEnv;
-			const audience = yield* Audience;
+			const runtime = yield* RuntimeEnv.CurrentRuntimeEnv;
+			const terminal = yield* TerminalEnv.TerminalEnv;
+			const audience = yield* Audience.Audience;
 			const theme = yield* CliTheme;
 			const interactive = yield* CliInteractive;
 			assert.isDefined(runtime);
@@ -64,7 +66,7 @@ describe("CliEnv.layer", () => {
 	it.effect("a human on a terminal is interactive, and the theme follows the terminal's colour", () =>
 		Effect.gen(function* () {
 			assert.strictEqual(yield* CliInteractive, true);
-			assert.strictEqual((yield* Audience).kind, "human");
+			assert.strictEqual((yield* Audience.Audience).kind, "human");
 			assert.strictEqual((yield* CliTheme).color, "256");
 		}).pipe(
 			Effect.provide(CliEnv.layer()),
@@ -85,7 +87,7 @@ describe("CliEnv.layer", () => {
 });
 
 describe("CliRuntime.main with the env option", () => {
-	const observe = (program: Effect.Effect<void, never, CliTheme | Audience | TerminalEnv>) =>
+	const observe = (program: Effect.Effect<void, never, CliTheme | Audience.Audience | TerminalEnv.TerminalEnv>) =>
 		Effect.gen(function* () {
 			const { double, out, err } = capturing();
 			const exit = yield* CliRuntime.main(program, { platform: TTY, env: {} }).pipe(
@@ -100,8 +102,8 @@ describe("CliRuntime.main with the env option", () => {
 		Effect.gen(function* () {
 			const seen: Array<string> = [];
 			const program = Effect.gen(function* () {
-				seen.push((yield* Audience).kind, String(yield* CliInteractive), (yield* CliTheme).color);
-				yield* TerminalEnv;
+				seen.push((yield* Audience.Audience).kind, String(yield* CliInteractive), (yield* CliTheme).color);
+				yield* TerminalEnv.TerminalEnv;
 			});
 			// `observe` returns an effect with R = never: a leaked requirement would not compile here.
 			const { exit } = yield* observe(program);

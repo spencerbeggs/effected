@@ -24,7 +24,7 @@ Every presentation service has a double that needs nothing, and the environment 
 | `CliEnv.layerTest({ tty?, term?, audience?, columns?, color?, theme? })` | the whole environment in one layer: `TerminalEnv`, `Audience` and a `CliTheme` built from them, with `CliInteractive` set by the real rule. Quiet defaults (a pipe, a human, colour `none`), and the host's `TERM` never decides. No `Terminal`, no prompt gates, no `CliLinks` |
 | `Audience.layerTest(kind, source?)` (`@effected/env`) | who the run is for |
 | `TerminalEnv.layerTest({ stdinIsTerminal?, stdout?, stderr? })` (`@effected/env`) | terminal facts: `isTerminal`, `color`, `hyperlinks`, `columns` per stream |
-| `CurrentRuntimeEnv.layerTest({ agent?, ci?, terminal? })` (`@effected/env`) | the detected agent, CI (`github-actions` turns on workflow-command neutralization) and terminal |
+| `RuntimeEnv.layerTest({ agent?, ci?, terminal? })` (`@effected/env`) | the detected agent, CI (`github-actions` turns on workflow-command neutralization) and terminal |
 | `CliTheme.layerTest({ color?, stderrColor?, glyphs? })` | the theme at a fixed colour level |
 | `CliInteractive.layerTest(value)` | whether the run may prompt |
 | `CliLinks.layerTest(mode)` | where file links open |

@@ -2,7 +2,8 @@
 // interactive, through CliInteractive's own decision: a live view prints its final frame once, as for a
 // pipe, and a screen is refused.
 import { assert, describe, it } from "@effect/vitest";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { ConfigProvider, Effect, Layer, Stream } from "effect";
 import { Text } from "ink";
 import { createElement } from "react";

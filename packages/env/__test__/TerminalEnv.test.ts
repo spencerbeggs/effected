@@ -1,9 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer, Option, Stdio, Terminal } from "effect";
-import type { ColorLevel } from "../src/ColorLevel.js";
+import type * as ColorLevel from "../src/ColorLevel.js";
 import type { Env } from "../src/internal/types.js";
-import type { TerminalEnvOptions, TerminalEnvTestOptions } from "../src/TerminalEnv.js";
-import { TerminalEnv } from "../src/TerminalEnv.js";
+import * as TerminalEnv from "../src/TerminalEnv.js";
 
 const withEnv = (env: Env) => Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(env));
 
@@ -32,11 +31,11 @@ const terminal = (columns: number) =>
 const read = <A>(
 	env: Env,
 	io: { readonly stdin?: boolean; readonly stdout: boolean; readonly stderr?: boolean; readonly columns?: number },
-	use: (terminalEnv: TerminalEnv["Service"]) => A,
+	use: (terminalEnv: TerminalEnv.TerminalEnv["Service"]) => A,
 	options?: Parameters<typeof TerminalEnv.layer>[0],
 ) =>
 	Effect.gen(function* () {
-		return use(yield* TerminalEnv);
+		return use(yield* TerminalEnv.TerminalEnv);
 	}).pipe(
 		Effect.provide(TerminalEnv.layer(options)),
 		Effect.provide(Layer.mergeAll(stdio(io), terminal(io.columns ?? 0))),
@@ -183,10 +182,10 @@ describe("TerminalEnv.layerStdio", () => {
 	const readStdio = <A>(
 		env: Env,
 		io: { readonly stdin?: boolean; readonly stdout: boolean },
-		use: (terminalEnv: TerminalEnv["Service"]) => A,
+		use: (terminalEnv: TerminalEnv.TerminalEnv["Service"]) => A,
 	) =>
 		Effect.gen(function* () {
-			return use(yield* TerminalEnv);
+			return use(yield* TerminalEnv.TerminalEnv);
 		}).pipe(Effect.provide(TerminalEnv.layerStdio()), Effect.provide(stdio(io)), withEnv(env));
 
 	it.effect("needs only Stdio, and reports no columns whatever the terminal would say", () =>
@@ -227,7 +226,7 @@ describe("TerminalEnv.layerStdio", () => {
 
 	it.effect("stderrIsTerminal overrides the stderr check, as it does for layer", () =>
 		Effect.gen(function* () {
-			const t = yield* TerminalEnv.pipe(
+			const t = yield* TerminalEnv.TerminalEnv.pipe(
 				Effect.provide(TerminalEnv.layerStdio({ stderrIsTerminal: Effect.succeed(false) })),
 				Effect.provide(stdio({ stdout: true })),
 				withEnv({ TERM: "xterm-256color" }),
@@ -243,7 +242,7 @@ describe("TerminalEnv.layerTest", () => {
 	// has no requirements, and running is the behavioural one.
 	it.effect("is quiet by default and needs no platform services", () =>
 		Effect.gen(function* () {
-			const t = yield* TerminalEnv;
+			const t = yield* TerminalEnv.TerminalEnv;
 			assert.strictEqual(t.stdinIsTerminal, false);
 			for (const stream of [t.stdout, t.stderr]) {
 				assert.deepStrictEqual(stream, { isTerminal: false, color: "none", hyperlinks: false, columns: Option.none() });
@@ -254,7 +253,7 @@ describe("TerminalEnv.layerTest", () => {
 
 	it.effect("a test opts into colour per stream", () =>
 		Effect.gen(function* () {
-			const t = yield* TerminalEnv;
+			const t = yield* TerminalEnv.TerminalEnv;
 			assert.strictEqual(t.stdout.color, "truecolor");
 			assert.strictEqual(t.stderr.color, "none");
 			assert.deepStrictEqual(t.stdout.columns, Option.some(90));
@@ -276,7 +275,7 @@ describe("TerminalEnv.colorLevel", () => {
 	);
 
 	it.effect("needs only Stdio: it is assignable to Effect<ColorLevel, never, Stdio> (no Terminal in R)", () => {
-		const program = TerminalEnv.colorLevel("stdout") satisfies Effect.Effect<ColorLevel, never, Stdio.Stdio>;
+		const program = TerminalEnv.colorLevel("stdout") satisfies Effect.Effect<ColorLevel.ColorLevel, never, Stdio.Stdio>;
 		// A TTY stdout with no colour variables: the terminal table, not the TTY gate, decides.
 		return Effect.map(
 			program.pipe(Effect.provide(stdio({ stdout: true })), withEnv({ TERM: "xterm-256color" })),
@@ -296,8 +295,8 @@ describe("TerminalEnv.colorLevel", () => {
 	);
 
 	it.effect("the named options types are the ones layer and layerTest take", () => {
-		const layerOptions: TerminalEnvOptions = { stderrIsTerminal: Effect.succeed(true) };
-		const testOptions: TerminalEnvTestOptions = { stdinIsTerminal: true, stdout: { color: "basic" } };
+		const layerOptions: TerminalEnv.Options = { stderrIsTerminal: Effect.succeed(true) };
+		const testOptions: TerminalEnv.TestOptions = { stdinIsTerminal: true, stdout: { color: "basic" } };
 		assert.isDefined(TerminalEnv.layer(layerOptions));
 		assert.isDefined(TerminalEnv.layerTest(testOptions));
 		return Effect.void;

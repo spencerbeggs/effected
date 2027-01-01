@@ -51,6 +51,8 @@ export const READS_OWN_BUILD = [
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/crypto",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/env",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/facts",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/files",
@@ -117,6 +119,8 @@ export const READS_OWN_BUILD = [
 export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>> = {
 	// The built-package test's consumer installs the build of telemetry, crypto's one kit dependency.
 	"@effected/crypto": ["@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, env's one kit dependency.
+	"@effected/env": ["@effected/telemetry"],
 	// The built-package test's consumer installs the builds of the kit packages files depends on.
 	"@effected/files": ["@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the build of source, github-commands' one dependency.

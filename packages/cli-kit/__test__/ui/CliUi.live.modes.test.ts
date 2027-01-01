@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Audience } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
 import type { Console } from "effect";
 import { Effect, Exit, Fiber, Queue, Stream } from "effect";
 import { TestClock } from "effect/testing";

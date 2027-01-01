@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind } from "@effected/env";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { ConfigProvider, Effect, Fiber, Layer } from "effect";
 import { CliInteractive } from "../src/index.js";
 
 const decide = (
-	kind: AudienceKind,
+	kind: Audience.Kind,
 	stdinIsTerminal: boolean,
 	stdoutIsTerminal: boolean,
 	env: Record<string, string> = {},
@@ -28,7 +28,7 @@ const decide = (
 	);
 
 describe("CliInteractive.layer", () => {
-	const kinds: ReadonlyArray<AudienceKind> = ["human", "agent", "ci"];
+	const kinds: ReadonlyArray<Audience.Kind> = ["human", "agent", "ci"];
 	for (const kind of kinds) {
 		for (const stdin of [true, false]) {
 			for (const stdout of [true, false]) {

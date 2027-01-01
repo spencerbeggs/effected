@@ -1,4 +1,4 @@
-import type { AudienceKind } from "@effected/env";
+import type * as Audience from "@effected/env/Audience";
 
 /**
  * The four parsed audience flags, as core hands them to a shared-flag command.
@@ -6,7 +6,7 @@ import type { AudienceKind } from "@effected/env";
  * @internal
  */
 export interface AudienceFlagValues {
-	readonly audience: ReadonlyArray<AudienceKind>;
+	readonly audience: ReadonlyArray<Audience.Kind>;
 	readonly human: ReadonlyArray<boolean>;
 	readonly agent: ReadonlyArray<boolean>;
 	readonly ci: ReadonlyArray<boolean>;
@@ -14,7 +14,7 @@ export interface AudienceFlagValues {
 
 /** What the flags named: one entry per TRUE occurrence, and whether that is more than one. */
 export interface AudienceTally {
-	readonly given: ReadonlyArray<AudienceKind>;
+	readonly given: ReadonlyArray<Audience.Kind>;
 	readonly conflict: boolean;
 }
 
@@ -26,11 +26,11 @@ export interface AudienceTally {
  * @internal
  */
 export const tallyAudience = (input: AudienceFlagValues): AudienceTally => {
-	const given: ReadonlyArray<AudienceKind> = [
+	const given: ReadonlyArray<Audience.Kind> = [
 		...input.audience,
-		...input.human.filter(Boolean).map((): AudienceKind => "human"),
-		...input.agent.filter(Boolean).map((): AudienceKind => "agent"),
-		...input.ci.filter(Boolean).map((): AudienceKind => "ci"),
+		...input.human.filter(Boolean).map((): Audience.Kind => "human"),
+		...input.agent.filter(Boolean).map((): Audience.Kind => "agent"),
+		...input.ci.filter(Boolean).map((): Audience.Kind => "ci"),
 	];
 	return { given, conflict: given.length > 1 };
 };
@@ -40,7 +40,7 @@ const KINDS: ReadonlyArray<string> = ["human", "agent", "ci"];
 const TRUE_WORDS: ReadonlyArray<string> = ["true", "yes", "on", "1", "y"];
 const FALSE_WORDS: ReadonlyArray<string> = ["false", "no", "off", "0", "n"];
 
-const isKind = (value: string): value is AudienceKind => KINDS.includes(value);
+const isKind = (value: string): value is Audience.Kind => KINDS.includes(value);
 
 /**
  * Read the audience flags straight out of `argv`, the way core will parse them later.
@@ -56,7 +56,7 @@ const isKind = (value: string): value is AudienceKind => KINDS.includes(value);
  * @internal
  */
 export const scanAudience = (argv: ReadonlyArray<string>): AudienceTally => {
-	const audience: AudienceKind[] = [];
+	const audience: Audience.Kind[] = [];
 	const booleans: Record<"human" | "agent" | "ci", boolean[]> = { human: [], agent: [], ci: [] };
 	const isBoolean = (name: string): name is "human" | "agent" | "ci" =>
 		name === "human" || name === "agent" || name === "ci";

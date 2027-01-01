@@ -418,7 +418,7 @@ export class Xdg extends Context.Service<Xdg, XdgPaths>()("@effected/xdg/Xdg") {
 	 * shared static {@link Xdg.layer} does not give that — the static is
 	 * memoized by reference, so the first provider wins everywhere it is used.
 	 *
-	 * The layer is also `Layer.fresh`, as `CurrentRuntimeEnv.layerFrom` is: one
+	 * The layer is also `Layer.fresh`, as `RuntimeEnv.layerFromEnv` is: one
 	 * returned layer value reads its source again every time it is built, even
 	 * provided again inside a provide of itself, where a memoized layer would
 	 * hand back the first build. The re-read applies to this value only — a

@@ -1,5 +1,5 @@
 import type * as Cli from "@effected/cli-kit";
-import type { ColorLevel } from "@effected/env";
+import type * as ColorLevel from "@effected/env/ColorLevel";
 import type { ReactElement, ReactNode } from "react";
 import { inkModules } from "./internal/ink.js";
 import type { ScreenContextValue } from "./internal/ScreenContext.js";
@@ -70,7 +70,7 @@ const useScreen = (): ScreenContextValue => {
  *
  * @public
  */
-export const inkProps = (style: Cli.Style, color?: ColorLevel): InkTextProps =>
+export const inkProps = (style: Cli.Style, color?: ColorLevel.ColorLevel): InkTextProps =>
 	color === "none"
 		? {}
 		: {

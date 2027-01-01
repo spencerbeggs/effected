@@ -1,4 +1,4 @@
-import { Audience } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
 import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -57,10 +57,10 @@ export class CliMessage {
 		name: N,
 		text: string,
 		options?: CliMessageOptions,
-	): Effect.Effect<void, never, CliTheme | Audience> =>
+	): Effect.Effect<void, never, CliTheme | Audience.Audience> =>
 		Effect.gen(function* () {
 			const theme = yield* CliTheme;
-			const audience = yield* Audience;
+			const audience = yield* Audience.Audience;
 			const def = vocab.def(name);
 			const message = sanitize(text);
 
@@ -85,7 +85,7 @@ export class CliMessage {
 	 *
 	 * @param text - the text after the glyph
 	 */
-	static readonly success = (text: string): Effect.Effect<void, never, CliTheme | Audience> =>
+	static readonly success = (text: string): Effect.Effect<void, never, CliTheme | Audience.Audience> =>
 		CliMessage.status(Status.core, "success", text);
 
 	/**
@@ -93,7 +93,7 @@ export class CliMessage {
 	 *
 	 * @param text - the text after the glyph
 	 */
-	static readonly info = (text: string): Effect.Effect<void, never, CliTheme | Audience> =>
+	static readonly info = (text: string): Effect.Effect<void, never, CliTheme | Audience.Audience> =>
 		CliMessage.status(Status.core, "info", text);
 
 	/**
@@ -101,7 +101,7 @@ export class CliMessage {
 	 *
 	 * @param text - the text after the glyph
 	 */
-	static readonly warning = (text: string): Effect.Effect<void, never, CliTheme | Audience> =>
+	static readonly warning = (text: string): Effect.Effect<void, never, CliTheme | Audience.Audience> =>
 		CliMessage.status(Status.core, "warning", text);
 
 	/**
@@ -109,6 +109,6 @@ export class CliMessage {
 	 *
 	 * @param text - the text after the glyph
 	 */
-	static readonly failure = (text: string): Effect.Effect<void, never, CliTheme | Audience> =>
+	static readonly failure = (text: string): Effect.Effect<void, never, CliTheme | Audience.Audience> =>
 		CliMessage.status(Status.core, "failure", text);
 }

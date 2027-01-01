@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Console, Effect, Layer } from "effect";
 import type { Block, RenderContextOfOptions } from "../src/index.js";
 import { CliLinks, CliTheme, Doc, Glyphs, Render } from "../src/index.js";

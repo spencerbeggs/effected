@@ -42,14 +42,14 @@ All `@effected/*` packages are ESM-only: the exports maps publish only `import` 
 Decide the audience once, as a service, and let anything that prints ask it:
 
 ```ts
-import { Audience, CurrentRuntimeEnv } from "@effected/env";
+import { Audience, RuntimeEnv } from "@effected/env";
 import { Effect, Layer } from "effect";
 
 // A valid MYTOOL_AUDIENCE beats detection; then an agent, then CI, then a human.
-const AudienceLive = Audience.layer({ envVar: "MYTOOL_AUDIENCE" }).pipe(Layer.provide(CurrentRuntimeEnv.layer));
+const AudienceLive = Audience.layer({ envVar: "MYTOOL_AUDIENCE" }).pipe(Layer.provide(RuntimeEnv.layer));
 
 const program = Effect.gen(function* () {
-  const audience = yield* Audience;
+  const audience = yield* Audience.Audience;
   if (audience.kind === "agent") {
     // plain text, no escapes
   }
@@ -66,7 +66,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect } from "effect";
 
 const describe = Effect.gen(function* () {
-  const terminal = yield* TerminalEnv;
+  const terminal = yield* TerminalEnv.TerminalEnv;
   return `${terminal.stdout.color} colour, ${terminal.width()} columns`;
 });
 
@@ -87,11 +87,17 @@ const Environment = Layer.mergeAll(
 
 ## What it exports
 
-- **`RuntimeEnv`**: a schema-class snapshot of the agent, the CI and the terminal program, persistable as plain JSON. `RuntimeEnv.fromRecord(env)` builds one as a pure function.
-- **`CurrentRuntimeEnv`**: that snapshot as a service. `layer` reads the ambient `ConfigProvider` once; `layerFrom(source)` reads a record or provider of your own, fresh on every use, for a long-lived host; `layerTest(overrides)` fixes it.
-- **`TerminalEnv`**: per-stream `isTerminal`, colour level (`none`, `basic`, `256`, `truecolor`), `hyperlinks` and `columns`, plus `width(fallback)`. `layer()` needs `Stdio` and `Terminal`; `layerStdio()` needs only `Stdio`; `colorLevel("stdout")` decides colour alone.
-- **`Audience`**: `human`, `agent` or `ci`, and the `source` that decided it. `layer({ envVar })` decides from `CurrentRuntimeEnv` and an override variable you name.
-- **`EnvOverride`**: reads a variable that picks a mode *within* an audience, accepting only the literals you list per audience. `readResult` reports without logging; `read` logs one warning for a rejected value.
+Each module is a namespace on the package root and a subpath of the same name, `@effected/env/Audience`. A service, class or type named after its module is a member of it, so the service is `Audience.Audience` and its layer `Audience.layer`. An esbuild consumer imports the subpath to drop unused members: esbuild keeps every member of a namespace it reaches through the root.
+
+- **`RuntimeEnv.RuntimeEnv`**: a schema-class snapshot of the agent, the CI and the terminal program, persistable as plain JSON. `RuntimeEnv.fromRecord(env)` builds one as a pure function.
+- **`RuntimeEnv.CurrentRuntimeEnv`**: that snapshot as a service. `RuntimeEnv.layer` reads the ambient `ConfigProvider` once; `RuntimeEnv.layerFromEnv(source)` reads a record or provider of your own, fresh on every use, for a long-lived host; `RuntimeEnv.layerTest(overrides)` fixes it.
+- **`TerminalEnv.TerminalEnv`**: per-stream `isTerminal`, colour level (`none`, `basic`, `256`, `truecolor`), `hyperlinks` and `columns`, plus `width(fallback)`. `layer()` needs `Stdio` and `Terminal`; `layerStdio()` needs only `Stdio`; `colorLevel("stdout")` decides colour alone.
+- **`Audience.Audience`**: `human`, `agent` or `ci`, and the `source` that decided it. `layer({ envVar })` decides from `RuntimeEnv.CurrentRuntimeEnv` and an override variable you name.
+- **`EnvOverride`**: reads a variable that picks a mode *within* an audience, accepting only the literals you list per audience. `readOutcome` reports without logging; `read` logs one warning for a rejected value.
+- **`InnermostAgent.InnermostAgent`**: which agent host is nearest the running process, when one runs inside another.
+- **`ShellExports`**: reads and writes shell export files in one strict dialect, and quotes one word for generated shell.
+- **`Sgr`**: paints and strips the colour and weight escapes of terminal text, with no detection.
+- **`CiName.CiName`** and **`ColorLevel.ColorLevel`**: the literal unions of CI providers and colour levels. These two modules hold types alone.
 
 ## Documentation
 

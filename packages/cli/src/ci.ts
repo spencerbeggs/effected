@@ -8,7 +8,7 @@
  * @internal
  */
 
-import { RuntimeEnv } from "@effected/env";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import * as Option from "effect/Option";
 
 export const isCI = (env: Readonly<Record<string, string | undefined>>): boolean =>

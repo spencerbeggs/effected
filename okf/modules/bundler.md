@@ -39,10 +39,10 @@ sources:
     title: "The link check"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T21:45:43Z
+  at: 2027-01-01T04:16:15Z
 x-okfit-integrity:
   generated:
-    body: d9332279ded9f295
+    body: 071a7aa62e21c838
 ---
 
 # @effected/bundler
@@ -153,7 +153,7 @@ The dts pass takes 1.03 times as long, against the fallback's limit of 2. Both r
 
 What the result rests on:
 
-- **cli-kit alone cannot fail this test.** Its public types are explicit, so its declarations stay byte-identical with every sibling link removed. A probe with inferred types crossing a sibling boundary is what discriminates: from source it emits `import("@effected/env").AudienceKind`, and with the links gone the same source emits `any`.
+- **cli-kit alone cannot fail this test.** Its public types are explicit, so its declarations stay byte-identical with every sibling link removed. A probe with inferred types crossing a sibling boundary is what discriminates: from source it names `Audience.Audience` of `@effected/env`, and with the links gone the same source emits `any`.
 - **A kit-wide sweep agrees.** 48 of the 49 package directories with a `src/` built from source with no `.d.ts` byte difference from the old bundler. `pnpm-plugin-effected` was not compared, since it needs a virtual-module plugin the sweep did not pass. The sweep was a one-off, reading each package's build options from its config of the time by pattern.
 - **API Extractor's output does not move, within what the sweep measured.** A second sweep with the meta pass on built the same 48 packages, and every `.api.json`, meta `package.json`, `tsconfig.json` and `tsdoctor.json` matched the old bundler byte for byte, with no errors. That sweep ran with `ci: false` and no suppressions, so `ae-forgotten-export` could not be fatal in it. Only cli-kit is proven under `ci: true`, with its own suppressions. `kit` and `mcp-kit` also list a stale `engine.api.json` and `mcp.api.json` in the old dist, which neither bundler wrote.
 - **A symlinked `src/` would have answered the wrong question.** tsgo and rolldown realpath it, and its siblings then resolve through the main checkout's links.
@@ -164,7 +164,7 @@ What the result rests on:
 
 Inlining is the other edge: **tsgo declares only the package's own project, so `bundledPackages` naming a sibling inlines the sibling's built declarations rather than its source.** The partition's dts-emit tsconfig maps that sibling, and only that sibling, to `dist/prod/<canonical group>/pkg`, the one case that writes `paths`, and a sibling with no build fails `BuildConfigError` before any pass. A package inlining a sibling therefore needs `dependsOn: ["^build"]`, the single exception to the no-`^build` verdict. The spike pins both halves. In the kit only [`@effected/plugin`](plugin.md) sets `bundledPackages`; [vitest-agent](../consumers/vitest-agent.md) does too, for its reporter and UI API docs.
 
-The edge this leaves: **a sibling's public function whose return type its entry point does not export gives a consumer's inferred declaration an `any` from source**, which tsgo writes without a diagnostic. The rolled-up `dist` gave a different wrong answer for the same site, a dangling name or a copied structure. The kit is guarded twice: the sibling's own API Extractor gate makes a public function returning an unexported type fatal in CI, and the meta pass reports the consumer's `any` itself, as [an inferred-any export](#exports-the-declaration-pass-typed-any).
+The edge this leaves: **a sibling's public function whose return type its entry point does not export gives a consumer's inferred declaration an `any` from source**, which tsgo writes without a diagnostic. From a sibling that exports `"./*"` tsgo names the type by the file that holds it instead, `import("@effected/env/internal/…")` included, though the published manifest's `"./internal/*": null` refuses that path. The spike pins both. The rolled-up `dist` gave a different wrong answer for the same site, a dangling name or a copied structure. The kit is guarded twice: the sibling's own API Extractor gate makes a public function returning an unexported type fatal in CI, and the meta pass reports the consumer's `any` itself, as [an inferred-any export](#exports-the-declaration-pass-typed-any).
 
 ## The two declaration layouts
 

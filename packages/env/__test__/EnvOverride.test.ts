@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Logger, Option } from "effect";
-import { Audience } from "../src/Audience.js";
-import { EnvOverride } from "../src/EnvOverride.js";
+import * as Audience from "../src/Audience.js";
+import * as EnvOverride from "../src/EnvOverride.js";
 
 const withEnv = (env: Record<string, string>) =>
 	Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(env));
@@ -80,18 +80,18 @@ describe("EnvOverride.read", () => {
 		const program = EnvOverride.read({ envVar: "X", accepts });
 		type Accepted = "passthrough" | "silent" | "stream" | "agent" | "ci-annotations";
 		// Assignable to exactly the five literals: a `string` result would not compile here.
-		const ok: Effect.Effect<Option.Option<Accepted>, never, Audience> = program;
+		const ok: Effect.Effect<Option.Option<Accepted>, never, Audience.Audience> = program;
 		// And not narrower than the union: one literal is too small.
 		// @ts-expect-error the union is wider than "stream" alone
-		const tooNarrow: Effect.Effect<Option.Option<"stream">, never, Audience> = program;
+		const tooNarrow: Effect.Effect<Option.Option<"stream">, never, Audience.Audience> = program;
 		assert.isDefined(ok);
 		assert.isDefined(tooNarrow);
 	});
 });
 
-describe("EnvOverride.readResult", () => {
+describe("EnvOverride.readOutcome", () => {
 	const result = (env: Record<string, string>, kind: "human" | "agent" | "ci", lines: Array<string> = []) =>
-		EnvOverride.readResult({ envVar: "VITEST_AGENT_CONSOLE", accepts }).pipe(
+		EnvOverride.readOutcome({ envVar: "VITEST_AGENT_CONSOLE", accepts }).pipe(
 			Effect.provide(Audience.layerTest(kind)),
 			Effect.provide(capture(lines)),
 			withEnv(env),
@@ -148,9 +148,9 @@ describe("EnvOverride.readResult", () => {
 	);
 });
 
-describe("EnvOverride.readResult with a source", () => {
+describe("EnvOverride.readOutcome with a source", () => {
 	const readFrom = (source: Readonly<Record<string, string | undefined>> | ConfigProvider.ConfigProvider) =>
-		EnvOverride.readResult({ envVar: "VITEST_AGENT_CONSOLE", accepts, source }).pipe(
+		EnvOverride.readOutcome({ envVar: "VITEST_AGENT_CONSOLE", accepts, source }).pipe(
 			Effect.provide(Audience.layerTest("human")),
 			// The ambient environment says something else: a source wins over it.
 			withEnv({ VITEST_AGENT_CONSOLE: "silent" }),
@@ -181,7 +181,7 @@ describe("EnvOverride.readResult with a source", () => {
 
 	it.effect("control: without a source the ambient environment is read, as before", () =>
 		Effect.gen(function* () {
-			const result = yield* EnvOverride.readResult({ envVar: "VITEST_AGENT_CONSOLE", accepts }).pipe(
+			const result = yield* EnvOverride.readOutcome({ envVar: "VITEST_AGENT_CONSOLE", accepts }).pipe(
 				Effect.provide(Audience.layerTest("human")),
 				withEnv({ VITEST_AGENT_CONSOLE: "silent" }),
 			);
@@ -190,9 +190,9 @@ describe("EnvOverride.readResult with a source", () => {
 	);
 });
 
-describe("EnvOverride.readResult: testing a module-level reader (A8)", () => {
+describe("EnvOverride.readOutcome: testing a module-level reader (A8)", () => {
 	// A host's reader, built once at module level with no `source`: each read takes the fiber's provider.
-	const consoleMode = EnvOverride.readResult({ envVar: "VITEST_AGENT_CONSOLE", accepts });
+	const consoleMode = EnvOverride.readOutcome({ envVar: "VITEST_AGENT_CONSOLE", accepts });
 	const under = (env: Record<string, string>) =>
 		consoleMode.pipe(Effect.provide(Audience.layerTest("human")), withEnv(env));
 
@@ -206,7 +206,7 @@ describe("EnvOverride.readResult: testing a module-level reader (A8)", () => {
 	it.effect("a host that needs a fixed source builds the options inside a function that takes it", () =>
 		Effect.gen(function* () {
 			const consoleModeFrom = (source: Readonly<Record<string, string | undefined>>) =>
-				EnvOverride.readResult({ envVar: "VITEST_AGENT_CONSOLE", accepts, source });
+				EnvOverride.readOutcome({ envVar: "VITEST_AGENT_CONSOLE", accepts, source });
 			const result = yield* consoleModeFrom({ VITEST_AGENT_CONSOLE: "agent" }).pipe(
 				Effect.provide(Audience.layerTest("human")),
 				withEnv({ VITEST_AGENT_CONSOLE: "silent" }),

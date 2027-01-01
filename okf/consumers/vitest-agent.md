@@ -7,10 +7,10 @@ status: stable
 tags: [architecture, dx]
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-02T15:49:39Z
+  at: 2027-01-01T04:16:15Z
 x-okfit-integrity:
   generated:
-    body: 5a9319c716579d74
+    body: f1f4241f6e12ea77
 ---
 
 # spencerbeggs/vitest-agent
@@ -55,7 +55,7 @@ tarball rather than a workspace link.
   `Render.contextOf` for a pure context outside Effect, and `CliLog` for
   diagnostics, with `format: "auto"` and `argv: process.argv.slice(2)` so an
   audience flag decides NDJSON or plain.
-- [`@effected/env`](../modules/env.md)'s `EnvOverride.readResult`, which
+- [`@effected/env`](../modules/env.md)'s `EnvOverride.readOutcome`, which
   reads its console-mode override variable without logging, so the host owns
   the warning's wording and stream.
 - The tests: `CliUiTest.live` (every live-view behaviour is pinned against it)

@@ -79,7 +79,7 @@ Three consequences, and they are why the design holds together:
   in `Xdg.ts`); `layerFromEnv` takes a **record only** and provides it to that
   resolution as `ConfigProvider.fromEnvRecord(env)` (so `""` reads as unset); it
   is `Layer.fresh`, mirroring
-  `CurrentRuntimeEnv.layerFrom`: one layer value re-reads its source on every build, even
+  `RuntimeEnv.layerFromEnv` of `@effected/env`: one layer value re-reads its source on every build, even
   nested inside a provide of itself (pinned; removing `Layer.fresh` fails that test). Separate
   calls are independent anyway, since each returns a new layer. Never answer "read an env record" by providing a
   `ConfigProvider` beneath the static `Xdg.layer` — it is memoized by reference,

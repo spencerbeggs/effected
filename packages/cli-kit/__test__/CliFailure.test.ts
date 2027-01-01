@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind, StreamEnv } from "@effected/env";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Cause, ConfigProvider, Console, Context, Effect, Exit, Layer, Runtime, Schema, Stdio } from "effect";
 import { Command } from "effect/cli";
 import type { Block, Document, RenderContext } from "../src/index.js";
@@ -23,7 +23,11 @@ import { inertTerminal } from "./helpers/inertTerminal.js";
 const ESC = String.fromCharCode(0x1b);
 const BEL = String.fromCharCode(7);
 
-const layers = (audience: AudienceKind, stdout: Partial<StreamEnv> = {}, stderr: Partial<StreamEnv> = {}) => {
+const layers = (
+	audience: Audience.Kind,
+	stdout: Partial<TerminalEnv.StreamEnv> = {},
+	stderr: Partial<TerminalEnv.StreamEnv> = {},
+) => {
 	const terminal = TerminalEnv.layerTest({
 		stdinIsTerminal: true,
 		stdout: { isTerminal: true, ...stdout },
@@ -39,12 +43,12 @@ const layers = (audience: AudienceKind, stdout: Partial<StreamEnv> = {}, stderr:
 
 /** The context a stderr report is rendered with. */
 const contextFor = (
-	audience: AudienceKind,
-	stderr: Partial<StreamEnv> = {},
+	audience: Audience.Kind,
+	stderr: Partial<TerminalEnv.StreamEnv> = {},
 	options?: { readonly displayPath?: (p: string) => string },
 ) => Effect.runSync(Render.context("stderr", options).pipe(Effect.provide(layers(audience, {}, stderr))));
 
-const plain = (doc: Document, audience: AudienceKind = "agent"): string => Render.plain(doc, contextFor(audience));
+const plain = (doc: Document, audience: Audience.Kind = "agent"): string => Render.plain(doc, contextFor(audience));
 
 class Boom extends Error {
 	readonly _tag = "Boom";

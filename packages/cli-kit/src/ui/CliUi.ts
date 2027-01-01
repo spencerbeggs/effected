@@ -1,7 +1,7 @@
 // Root types are named through the package's own name, never a value import from the root. The emitted declarations
 // import the root's own modules, so a consumer's root layers satisfy these signatures.
 import type * as Cli from "@effected/cli-kit";
-import { Audience } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
 import * as Cause from "effect/Cause";
 import type { Param } from "effect/cli";
 import { Prompt } from "effect/cli";
@@ -103,7 +103,7 @@ export type CliUiFallbackOptions<A> = Cli.CliPromptFallbackOptions<A> & {
  * provided, so it stays out of the requirements.
  */
 const audienceTheme: Effect.Effect<Cli.StreamTheme, never, Cli.CliTheme> = Effect.gen(function* () {
-	const audience = yield* Effect.serviceOption(Audience);
+	const audience = yield* Effect.serviceOption(Audience.Audience);
 	return CliTheme.forAudience(
 		(yield* CliTheme).forStream("stdout"),
 		Option.isSome(audience) ? audience.value.kind : undefined,

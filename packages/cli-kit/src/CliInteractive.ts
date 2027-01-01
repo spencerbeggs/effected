@@ -1,4 +1,5 @@
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Context from "effect/Context";
 import { TerminalCapabilities } from "effect/cli";
 import * as Effect from "effect/Effect";
@@ -55,10 +56,10 @@ export class CliInteractive extends Context.Reference<boolean>("@effected/cli-ki
 	 *
 	 * Bind the layer to a constant and provide it once; `Audience` and `TerminalEnv` come from `@effected/env`.
 	 */
-	static readonly layer: Layer.Layer<never, never, Audience | TerminalEnv> = Layer.effectContext(
+	static readonly layer: Layer.Layer<never, never, Audience.Audience | TerminalEnv.TerminalEnv> = Layer.effectContext(
 		Effect.gen(function* () {
-			const audience = yield* Audience;
-			const terminal = yield* TerminalEnv;
+			const audience = yield* Audience.Audience;
+			const terminal = yield* TerminalEnv.TerminalEnv;
 			return yield* decided(audience.kind === "human" && (yield* canPrompt(terminal)));
 		}),
 	);

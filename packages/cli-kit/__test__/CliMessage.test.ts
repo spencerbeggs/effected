@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind } from "@effected/env";
-import { Audience, CurrentRuntimeEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import { Console, Effect, Layer, Option, References } from "effect";
 import { CliMessage, CliTheme, Status, Token } from "../src/index.js";
 import { commandLines } from "./helpers/runnerCommands.js";
@@ -17,9 +17,9 @@ const capturing = () => {
 };
 
 const run = (
-	program: Effect.Effect<void, never, CliTheme | Audience>,
+	program: Effect.Effect<void, never, CliTheme | Audience.Audience>,
 	options: {
-		readonly audience?: AudienceKind;
+		readonly audience?: Audience.Kind;
 		readonly color?: "none" | "basic" | "truecolor";
 		readonly stderrColor?: "none" | "basic" | "truecolor";
 		readonly glyphs?: "unicode" | "ascii";
@@ -41,7 +41,7 @@ const run = (
 			Effect.provide(
 				options.ci === undefined
 					? Layer.empty
-					: CurrentRuntimeEnv.layerTest({ ci: options.ci === "none" ? Option.none() : Option.some(options.ci) }),
+					: RuntimeEnv.layerTest({ ci: options.ci === "none" ? Option.none() : Option.some(options.ci) }),
 			),
 			Effect.provideService(Console.Console, double),
 		);

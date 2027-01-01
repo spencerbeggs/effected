@@ -3,7 +3,7 @@
 
 import { describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
-import { Sgr } from "../src/Sgr.js";
+import * as Sgr from "../src/Sgr.js";
 
 const ESC = "\u001b";
 

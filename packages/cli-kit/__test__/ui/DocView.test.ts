@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Audience, CurrentRuntimeEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import { Effect, Option, Stream } from "effect";
 import { Box, Text, renderToString } from "ink";
@@ -245,7 +246,7 @@ describe("DocView inside a live view (okf/decisions/live-height-clamp-not-width.
 });
 
 describe("DocView and the live view under GitHub Actions: no workflow command from data", () => {
-	const actions = CurrentRuntimeEnv.layerTest({ ci: Option.some("github-actions") });
+	const actions = RuntimeEnv.layerTest({ ci: Option.some("github-actions") });
 	const injected = [Doc.lines([[Doc.text("::error::injected from test data")], [Doc.text("a ##[warning]legacy one")]])];
 	const printed = (render: () => ReactElement, underActions: boolean) =>
 		Effect.gen(function* () {

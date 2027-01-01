@@ -941,5 +941,63 @@
 		},
 		"rolldown": 11000,
 		"esbuild": 10500
+	},
+	{
+		"package": "@effected/env",
+		"entry": ".",
+		"member": "Sgr.paint",
+		"marker": "underline",
+		"absent": {
+			"rolldown": [
+				"CLAUDECODE",
+				"CLAUDE_CODE_SESSION_ID",
+				"GITHUB_RUN_ID",
+				"/proc/",
+				"COLORTERM",
+				"effected.env.InnermostAgent.resolve",
+				"effected.env.ShellExports.parse"
+			],
+			"esbuild": [
+				"CLAUDECODE",
+				"CLAUDE_CODE_SESSION_ID",
+				"GITHUB_RUN_ID",
+				"/proc/",
+				"COLORTERM",
+				"effected.env.InnermostAgent.resolve",
+				"effected.env.ShellExports.parse"
+			]
+		},
+		"importFree": true,
+		"rolldown": 1000,
+		"esbuild": 1500
+	},
+	{
+		"package": "@effected/env",
+		"entry": "./Sgr",
+		"member": "paint",
+		"marker": "underline",
+		"absent": {
+			"rolldown": [
+				"CLAUDECODE",
+				"CLAUDE_CODE_SESSION_ID",
+				"GITHUB_RUN_ID",
+				"/proc/",
+				"COLORTERM",
+				"effected.env.InnermostAgent.resolve",
+				"effected.env.ShellExports.parse"
+			],
+			"esbuild": [
+				"CLAUDECODE",
+				"CLAUDE_CODE_SESSION_ID",
+				"GITHUB_RUN_ID",
+				"/proc/",
+				"COLORTERM",
+				"effected.env.InnermostAgent.resolve",
+				"effected.env.ShellExports.parse"
+			]
+		},
+		"importFree": true,
+		"rolldown": 1000,
+		"esbuild": 1000
 	}
 ]

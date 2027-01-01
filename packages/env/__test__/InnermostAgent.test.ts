@@ -3,11 +3,10 @@ import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { ConfigProvider, Effect, FileSystem, Layer, Option, Sink, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { InnermostAgentShape } from "../src/InnermostAgent.js";
-import { InnermostAgent } from "../src/InnermostAgent.js";
+import * as InnermostAgent from "../src/InnermostAgent.js";
 import type { ProcessEntry } from "../src/internal/processTable.js";
 import { findAncestor, parseProcStat, parsePsTable, procTable, psTable } from "../src/internal/processTable.js";
-import { CurrentRuntimeEnv, RuntimeEnv } from "../src/RuntimeEnv.js";
+import * as RuntimeEnv from "../src/RuntimeEnv.js";
 
 // The two mixed-nesting environments measured on Claude Code 2.1.336 and Copilot CLI 1.0.120 (agent variables
 // only). They are the same set of names: only the process tree tells them apart.
@@ -86,8 +85,8 @@ const resolveWith = (
 	fs: Layer.Layer<FileSystem.FileSystem>,
 	spawner: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner>,
 ) =>
-	Effect.flatMap(InnermostAgent, (agent: InnermostAgentShape) => agent.resolve).pipe(
-		Effect.provide(InnermostAgent.layer.pipe(Layer.provide([CurrentRuntimeEnv.layerFrom(env), fs, spawner]))),
+	Effect.flatMap(InnermostAgent.InnermostAgent, (agent: InnermostAgent.Shape) => agent.resolve).pipe(
+		Effect.provide(InnermostAgent.layer.pipe(Layer.provide([RuntimeEnv.layerFromEnv(env), fs, spawner]))),
 		Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(env)),
 	);
 
@@ -252,12 +251,12 @@ describe("InnermostAgent", () => {
 		Effect.gen(function* () {
 			const ps = scriptedSpawner(["9001 500 ps", "500 400 node", "400 1 copilot"].join("\n"));
 			const both = Effect.gen(function* () {
-				const agent = yield* InnermostAgent;
+				const agent = yield* InnermostAgent.InnermostAgent;
 				return [yield* agent.resolve, yield* agent.resolve] as const;
 			}).pipe(
 				Effect.provide(
 					InnermostAgent.layer.pipe(
-						Layer.provide([CurrentRuntimeEnv.layerFrom(MIXED), MemoryFileSystem.layerWith(), ps.layer]),
+						Layer.provide([RuntimeEnv.layerFromEnv(MIXED), MemoryFileSystem.layerWith(), ps.layer]),
 					),
 				),
 			);
@@ -274,9 +273,10 @@ describe("InnermostAgent", () => {
 	it.effect("layerTest answers without any requirement", () =>
 		Effect.gen(function* () {
 			const fixed = Option.some({ agent: copilotHost, method: "process-tree" as const, pid: Option.some(7) });
-			const found = yield* Effect.flatMap(InnermostAgent, (agent: InnermostAgentShape) => agent.resolve).pipe(
-				Effect.provide(InnermostAgent.layerTest(fixed)),
-			);
+			const found = yield* Effect.flatMap(
+				InnermostAgent.InnermostAgent,
+				(agent: InnermostAgent.Shape) => agent.resolve,
+			).pipe(Effect.provide(InnermostAgent.layerTest(fixed)));
 			assert.deepStrictEqual(found, fixed);
 		}),
 	);

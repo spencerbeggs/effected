@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind } from "@effected/env";
-import { Audience } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
 import { Console, Effect, Layer, Logger } from "effect";
 import { CliLog, CliLogger, CliMessage, CliTheme, Doc, Glyphs, Render, Status } from "../src/index.js";
 
@@ -20,7 +19,7 @@ const assertNeutralised = (line: string, label: string): void => {
 	assert.notInclude(line, "evil.example", `${label}: no hyperlink target`);
 };
 
-const run = (effect: Effect.Effect<void, never, CliTheme | Audience>, audience: AudienceKind) =>
+const run = (effect: Effect.Effect<void, never, CliTheme | Audience.Audience>, audience: Audience.Kind) =>
 	Effect.gen(function* () {
 		const lines: Array<string> = [];
 		const double: Console.Console = Object.assign(Object.create(console) as Console.Console, {

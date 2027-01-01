@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { CurrentRuntimeEnv } from "@effected/env";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { ConfigProvider, Effect, Layer, Option, Path } from "effect";
 import type { CliLinksShape, EditorLinks } from "../src/index.js";
@@ -24,7 +24,7 @@ interface Setup {
 
 /** Build `CliLinks` over a memfs volume with a fixed runtime and environment. */
 const links = (setup: Setup): Effect.Effect<CliLinksShape> => {
-	const runtime = CurrentRuntimeEnv.layerTest(
+	const runtime = RuntimeEnv.layerTest(
 		setup.terminal === undefined ? {} : { terminal: Option.some({ name: setup.terminal, version: Option.none() }) },
 	);
 	const layer = CliLinks.layer(setup.options).pipe(

@@ -1,4 +1,4 @@
-import type { TerminalEnvShape } from "@effected/env";
+import type * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -11,7 +11,7 @@ import * as Option from "effect/Option";
  *
  * @internal
  */
-export const canPrompt = (terminal: TerminalEnvShape): Effect.Effect<boolean> =>
+export const canPrompt = (terminal: TerminalEnv.Shape): Effect.Effect<boolean> =>
 	terminal.stdinIsTerminal && terminal.stdout.isTerminal
 		? Effect.map(
 				Config.option(Config.String("TERM")).pipe(Effect.orElseSucceed(() => Option.none<string>())),

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { TerminalEnv } from "@effected/env";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { ConfigProvider, Effect, Stdio } from "effect";
 import { CliError, CliOutput } from "effect/cli";
 import { CliColor } from "../src/index.js";

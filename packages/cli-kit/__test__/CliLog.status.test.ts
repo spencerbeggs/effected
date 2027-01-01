@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind } from "@effected/env";
-import { Audience } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
 import type { LogLevel } from "effect";
 import { Console, Effect, Layer, Logger } from "effect";
 import { CliLog, CliLogger, CliTheme, Status } from "../src/index.js";
@@ -10,7 +9,7 @@ const BEL = String.fromCharCode(7);
 /** An injection attempt: repaint, a hyperlink, and a cursor move, in the text a program logs. */
 const HOSTILE = `boom ${ESC}[31mred${ESC}[0m ${ESC}]8;;https://evil.example${BEL}click${ESC}]8;;${BEL} ${ESC}[2A`;
 
-const capture = (effect: Effect.Effect<void, never, CliTheme>, audience: AudienceKind | undefined) =>
+const capture = (effect: Effect.Effect<void, never, CliTheme>, audience: Audience.Kind | undefined) =>
 	Effect.gen(function* () {
 		const out: Array<string> = [];
 		const err: Array<string> = [];

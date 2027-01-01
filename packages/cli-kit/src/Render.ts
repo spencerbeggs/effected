@@ -1,5 +1,6 @@
-import type { AudienceKind, ColorLevel } from "@effected/env";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import type * as ColorLevel from "@effected/env/ColorLevel";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import * as Context from "effect/Context";
@@ -43,9 +44,9 @@ export interface RenderContext {
 	 */
 	readonly width: number;
 	/** Who the output is for. */
-	readonly audience: AudienceKind;
+	readonly audience: Audience.Kind;
 	/** The colour level of the stream being written. */
-	readonly color: ColorLevel;
+	readonly color: ColorLevel.ColorLevel;
 	/** Paints text in a token or a style; the identity at colour `none`. */
 	readonly paint: (token: TokenName | Style, text: string) => string;
 	/** The glyph set: status glyphs, separators, the ellipsis. */
@@ -134,9 +135,9 @@ const GroupDepth = Context.Reference<number>(WorkflowCommand.GROUP_DEPTH_KEY, { 
  */
 export interface RenderContextOfOptions {
 	/** Who the output is for. An `agent` gets no escape of any kind, whatever the other options say. */
-	readonly audience: AudienceKind;
+	readonly audience: Audience.Kind;
 	/** The colour level; `none` by default, which paints nothing. */
-	readonly color?: ColorLevel | undefined;
+	readonly color?: ColorLevel.ColorLevel | undefined;
 	/** The glyph set; Unicode by default. */
 	readonly glyphs?: GlyphSet | undefined;
 	/** The display columns; unbounded (`Infinity`) by default. */
@@ -252,10 +253,10 @@ export class Render {
 	static readonly context = (
 		stream: "stdout" | "stderr",
 		options?: RenderContextOptions,
-	): Effect.Effect<RenderContext, never, CliTheme | TerminalEnv | Audience | CliLinks> =>
+	): Effect.Effect<RenderContext, never, CliTheme | TerminalEnv.TerminalEnv | Audience.Audience | CliLinks> =>
 		Effect.gen(function* () {
-			const terminal = yield* TerminalEnv;
-			const { kind } = yield* Audience;
+			const terminal = yield* TerminalEnv.TerminalEnv;
+			const { kind } = yield* Audience.Audience;
 			const theme = (yield* CliTheme).forStream(stream);
 			const seen = CliTheme.forAudience(theme, kind);
 			const links = yield* CliLinks;
@@ -303,7 +304,7 @@ export class Render {
 	 */
 	static readonly contextOf = (options: RenderContextOfOptions): RenderContext => {
 		const agent = options.audience === "agent";
-		const color: ColorLevel = agent ? "none" : (options.color ?? "none");
+		const color: ColorLevel.ColorLevel = agent ? "none" : (options.color ?? "none");
 		const links = agent ? "off" : (options.links ?? "off");
 		return {
 			width: options.width ?? Number.POSITIVE_INFINITY,

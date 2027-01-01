@@ -242,7 +242,7 @@ export const PROVIDERS = [
 type RowName = [Exclude<CiName, "generic" | (typeof PROVIDERS)[number]["name"]>] extends [never] ? CiName : never;
 
 /**
- * Every {@link CiName}, in detection order, with `generic` last: the literal set `RuntimeEnv.ci` decodes.
+ * Every {@link CiName}, in detection order, with `generic` last: the literal set a snapshot's `ci` decodes.
  *
  * @internal
  */

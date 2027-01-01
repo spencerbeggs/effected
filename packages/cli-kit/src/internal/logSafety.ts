@@ -1,4 +1,4 @@
-import { CurrentRuntimeEnv } from "@effected/env";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import { UntrustedText } from "@effected/kit";
 import * as TerminalText from "@effected/source/TerminalText";
 import * as Context from "effect/Context";
@@ -25,7 +25,7 @@ export const TrustedLine = Context.Reference<boolean>("@effected/cli-kit/Trusted
  * @internal
  */
 export const underActionsIn = (fiber: Fiber.Fiber<unknown, unknown>): boolean => {
-	const runtime = Context.getOption(fiber.context, CurrentRuntimeEnv);
+	const runtime = Context.getOption(fiber.context, RuntimeEnv.CurrentRuntimeEnv);
 	return Option.contains(
 		Option.flatMap(runtime, (env) => env.ci),
 		"github-actions",

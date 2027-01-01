@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { CurrentRuntimeEnv } from "@effected/env";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { ConfigProvider, Effect, Layer, Logger, Option, Path } from "effect";
 import type { CliLinksShape, EditorLinks, LinkTarget } from "../src/index.js";
@@ -30,7 +30,7 @@ const links = (
 			Layer.mergeAll(
 				MemoryFileSystem.layerWith({ "/repo/.git": MemoryFileSystem.directory() }),
 				Path.layer,
-				CurrentRuntimeEnv.layerTest(),
+				RuntimeEnv.layerTest(),
 			),
 		),
 	);

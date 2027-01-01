@@ -5,24 +5,6 @@ import { fileURLToPath } from "node:url";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { SourceBoundary } from "@effected/workspaces/testing";
 
-describe("the @effected/env entrypoint", () => {
-	it("exports exactly the public runtime surface", async () => {
-		const main = await import("../src/index.js");
-		assert.deepStrictEqual(Object.keys(main).sort(), [
-			"Audience",
-			"CurrentRuntimeEnv",
-			"EnvOverride",
-			"InnermostAgent",
-			"RuntimeEnv",
-			"Sgr",
-			"ShellExports",
-			"ShellExportsError",
-			"ShellQuoteError",
-			"TerminalEnv",
-		]);
-	});
-});
-
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
 /**

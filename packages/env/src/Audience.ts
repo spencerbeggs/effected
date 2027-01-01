@@ -3,24 +3,23 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import type { RuntimeEnv } from "./RuntimeEnv.js";
-import { CurrentRuntimeEnv } from "./RuntimeEnv.js";
+import * as RuntimeEnv from "./RuntimeEnv.js";
 
 /**
  * Who the output is for: a person at a terminal, an AI agent, or a CI job.
  *
  * @public
  */
-export type AudienceKind = "human" | "agent" | "ci";
+export type Kind = "human" | "agent" | "ci";
 
 /**
- * The shape of the {@link Audience} service: one immutable value.
+ * The shape of the {@link Audience.Audience} service: one immutable value.
  *
  * @public
  */
-export interface AudienceShape {
+export interface Shape {
 	/** Who the output is for. */
-	readonly kind: AudienceKind;
+	readonly kind: Kind;
 	/**
 	 * What decided the kind: the override environment variable, detection, or a flag. `Audience.layer` produces
 	 * `override` or `detected`; `flag` is for a layer stacked on top (a CLI's `--audience` flag re-provides
@@ -34,12 +33,12 @@ export interface AudienceShape {
  *
  * @public
  */
-export interface AudienceOptions {
+export interface Options {
 	/** The environment variable that overrides detection; without it the audience is always detected. */
 	readonly envVar?: string;
 }
 
-const KINDS: ReadonlyArray<AudienceKind> = ["human", "agent", "ci"];
+const KINDS: ReadonlyArray<Kind> = ["human", "agent", "ci"];
 
 /**
  * Who the output is for, decided once.
@@ -52,77 +51,81 @@ const KINDS: ReadonlyArray<AudienceKind> = ["human", "agent", "ci"];
  *
  * @example
  * ```ts
- * import { Audience, CurrentRuntimeEnv } from "@effected/env"
+ * import { Audience, RuntimeEnv } from "@effected/env"
  * import { Effect, Layer } from "effect"
  *
- * const AudienceLive = Audience.layer({ envVar: "MYTOOL_AUDIENCE" }).pipe(Layer.provide(CurrentRuntimeEnv.layer))
+ * const AudienceLive = Audience.layer({ envVar: "MYTOOL_AUDIENCE" }).pipe(Layer.provide(RuntimeEnv.layer))
  *
  * const program = Effect.gen(function* () {
- * 	const { kind, source } = yield* Audience
+ * 	const { kind, source } = yield* Audience.Audience
  * 	return `${kind} (${source})`
  * }).pipe(Effect.provide(AudienceLive))
  * ```
  *
  * @public
  */
-export class Audience extends Context.Service<Audience, AudienceShape>()("@effected/env/Audience") {
-	/**
-	 * Decide the audience from `CurrentRuntimeEnv`, and from the override variable named by `options.envVar`.
-	 *
-	 * @remarks
-	 * The variable is read through `Config`, lower-cased and matched against `human`, `agent` and `ci`. An empty
-	 * or absent variable is unset. An invalid value logs one warning through `Effect.logWarning` and falls back to
-	 * detection; it never fails the run. That warning is once per layer build, so building the layer a second time
-	 * warns again. The warning goes through `Effect.logWarning`, and Effect's default logger writes to stdout unless
-	 * `References.LogToStderr` is set: an MCP server or any stdio-sensitive host must route logs to stderr (the `cli`
-	 * package's `CliLogger` does). Without `options.envVar` the audience is always detected. A layer-returning function
-	 * mints a fresh layer per call: call it once and bind the result to a constant.
-	 *
-	 * @param options - `envVar` names the override variable
-	 */
-	static layer(options?: AudienceOptions): Layer.Layer<Audience, never, CurrentRuntimeEnv> {
-		return Layer.effect(
-			Audience,
-			Effect.gen(function* () {
-				const runtimeEnv = yield* CurrentRuntimeEnv;
-				const detected: AudienceShape = { kind: Audience.detect(runtimeEnv), source: "detected" };
-				const envVar = options?.envVar;
-				if (envVar === undefined) return detected;
+export class Audience extends Context.Service<Audience, Shape>()("@effected/env/Audience") {}
 
-				const raw = yield* Config.option(Config.String(envVar)).pipe(Effect.orElseSucceed(() => Option.none<string>()));
-				if (Option.isNone(raw) || raw.value === "") return detected;
+/**
+ * Decide the audience from `CurrentRuntimeEnv`, and from the override variable named by `options.envVar`.
+ *
+ * @remarks
+ * The variable is read through `Config`, lower-cased and matched against `human`, `agent` and `ci`. An empty
+ * or absent variable is unset. An invalid value logs one warning through `Effect.logWarning` and falls back to
+ * detection; it never fails the run. That warning is once per layer build, so building the layer a second time
+ * warns again. The warning goes through `Effect.logWarning`, and Effect's default logger writes to stdout unless
+ * `References.LogToStderr` is set: an MCP server or any stdio-sensitive host must route logs to stderr (the `cli`
+ * package's `CliLogger` does). Without `options.envVar` the audience is always detected. A layer-returning function
+ * mints a fresh layer per call: call it once and bind the result to a constant.
+ *
+ * @param options - `envVar` names the override variable
+ *
+ * @public
+ */
+export function layer(options?: Options): Layer.Layer<Audience, never, RuntimeEnv.CurrentRuntimeEnv> {
+	return Layer.effect(
+		Audience,
+		Effect.gen(function* () {
+			const runtimeEnv = yield* RuntimeEnv.CurrentRuntimeEnv;
+			const detected: Shape = { kind: detect(runtimeEnv), source: "detected" };
+			const envVar = options?.envVar;
+			if (envVar === undefined) return detected;
 
-				const value = raw.value.toLowerCase();
-				const kind = KINDS.find((candidate) => candidate === value);
-				if (kind !== undefined) return { kind, source: "override" } satisfies AudienceShape;
+			const raw = yield* Config.option(Config.String(envVar)).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+			if (Option.isNone(raw) || raw.value === "") return detected;
 
-				yield* Effect.logWarning(`${envVar}=${raw.value} is not one of ${KINDS.join("|")}; ignoring it`);
-				return detected;
-			}),
-		);
-	}
+			const value = raw.value.toLowerCase();
+			const kind = KINDS.find((candidate) => candidate === value);
+			if (kind !== undefined) return { kind, source: "override" } satisfies Shape;
 
-	/**
-	 * A fixed audience that touches neither `CurrentRuntimeEnv` nor `Config`.
-	 *
-	 * @remarks
-	 * `source` defaults to `override`, since a test that fixes the kind has decided it. Pass `detected` to test a
-	 * layer stacked on top, such as a CLI flag that only applies when the environment variable did not decide, or
-	 * `flag` to test a consumer of that layer's result.
-	 *
-	 * @param kind - the audience to fix
-	 * @param source - what decided it: `override` (the default), `detected`, or `flag`
-	 */
-	static readonly layerTest = (
-		kind: AudienceKind,
-		source: AudienceShape["source"] = "override",
-	): Layer.Layer<Audience> => Layer.succeed(Audience, { kind, source });
-
-	/**
-	 * The audience a {@link RuntimeEnv} implies, ignoring any override: an agent, else CI, else a human.
-	 *
-	 * @param env - the runtime snapshot to decide from
-	 */
-	static readonly detect = (env: RuntimeEnv): AudienceKind =>
-		Option.isSome(env.agent) ? "agent" : Option.isSome(env.ci) ? "ci" : "human";
+			yield* Effect.logWarning(`${envVar}=${raw.value} is not one of ${KINDS.join("|")}; ignoring it`);
+			return detected;
+		}),
+	);
 }
+
+/**
+ * A fixed audience that touches neither `CurrentRuntimeEnv` nor `Config`.
+ *
+ * @remarks
+ * `source` defaults to `override`, since a test that fixes the kind has decided it. Pass `detected` to test a
+ * layer stacked on top, such as a CLI flag that only applies when the environment variable did not decide, or
+ * `flag` to test a consumer of that layer's result.
+ *
+ * @param kind - the audience to fix
+ * @param source - what decided it: `override` (the default), `detected`, or `flag`
+ *
+ * @public
+ */
+export const layerTest = (kind: Kind, source: Shape["source"] = "override"): Layer.Layer<Audience> =>
+	Layer.succeed(Audience, { kind, source });
+
+/**
+ * The audience a {@link RuntimeEnv.RuntimeEnv} implies, ignoring any override: an agent, else CI, else a human.
+ *
+ * @param env - the runtime snapshot to decide from
+ *
+ * @public
+ */
+export const detect = (env: RuntimeEnv.RuntimeEnv): Kind =>
+	Option.isSome(env.agent) ? "agent" : Option.isSome(env.ci) ? "ci" : "human";

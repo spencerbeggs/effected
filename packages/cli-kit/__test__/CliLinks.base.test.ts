@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { CurrentRuntimeEnv } from "@effected/env";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option, Path } from "effect";
 import type { CliLinksShape } from "../src/index.js";
@@ -22,7 +22,7 @@ const links = (mode: "vscode" | "file"): Effect.Effect<CliLinksShape> =>
 					Layer.mergeAll(
 						MemoryFileSystem.layerWith({ "/work/.git": MemoryFileSystem.directory() }),
 						Path.layer,
-						CurrentRuntimeEnv.layerTest(),
+						RuntimeEnv.layerTest(),
 					),
 				),
 			),

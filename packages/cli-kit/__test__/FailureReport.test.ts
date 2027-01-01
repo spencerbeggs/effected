@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind } from "@effected/env";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Cause, ConfigProvider, Console, Effect, Exit, Layer, Option, Stdio } from "effect";
 import type { Document, FailureDetails, ReportFailuresOptions } from "../src/index.js";
 import { CliDoc, CliLinks, CliLogger, CliRuntime, CliTheme, Doc, Render } from "../src/index.js";
@@ -32,7 +32,7 @@ const dying = (message: string) =>
 		return Effect.die(error);
 	});
 
-const layers = (audience: AudienceKind) => {
+const layers = (audience: Audience.Kind) => {
 	const terminal = TerminalEnv.layerTest({
 		stdinIsTerminal: true,
 		stdout: { isTerminal: true, color: "none" },
@@ -92,7 +92,7 @@ describe("Doc.print forwards displayPath and width", () => {
 		Doc.paragraph(Array.from({ length: 30 }, (_, i) => `word${i}`).join(" ")),
 	];
 
-	const print = (audience: AudienceKind, options: Parameters<typeof Doc.print>[1]) =>
+	const print = (audience: Audience.Kind, options: Parameters<typeof Doc.print>[1]) =>
 		Effect.gen(function* () {
 			const { double, out } = capturing();
 			yield* Doc.print(doc, options).pipe(
@@ -432,7 +432,7 @@ describe("a report target that cannot be built falls back to plain", () => {
 			Effect.gen(function* () {
 				const { double, err } = capturing();
 				const stream = { isTerminal: true, color: "none" as const, hyperlinks: false, columns: Option.none<number>() };
-				const hostileTerminal = Layer.succeed(TerminalEnv, {
+				const hostileTerminal = Layer.succeed(TerminalEnv.TerminalEnv, {
 					stdinIsTerminal: true,
 					stdout: stream,
 					stderr: stream,

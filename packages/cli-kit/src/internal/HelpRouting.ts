@@ -1,4 +1,4 @@
-import { TerminalEnv } from "@effected/env";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Console from "effect/Console";
 import { CliOutput } from "effect/cli";
 import * as Effect from "effect/Effect";
@@ -52,7 +52,7 @@ export const usageErrorsToStderr = (
 					// Only when the kit's TerminalEnv is present (under `env`) and the two streams disagree, and then only the
 					// colour-bearing methods (`formatHelpDoc`, `formatError`, `formatErrors`) are rebuilt; the rest of the installed formatter
 					// stays, and `env.formatter` overrides are applied last so they still win.
-					const terminal = yield* Effect.serviceOption(TerminalEnv);
+					const terminal = yield* Effect.serviceOption(TerminalEnv.TerminalEnv);
 					const current = yield* CliOutput.Formatter;
 					const colors = Option.map(terminal, (t) => ({
 						stdout: t.stdout.color !== "none",

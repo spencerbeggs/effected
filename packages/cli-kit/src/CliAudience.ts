@@ -1,5 +1,5 @@
-import type { AudienceKind, AudienceShape } from "@effected/env";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import type { Command } from "effect/cli";
 import { CliConfig, CliError, Command as CommandModule, Flag, GlobalFlag } from "effect/cli";
 import * as Effect from "effect/Effect";
@@ -12,7 +12,7 @@ import { refreshFailureTarget } from "./internal/failureTarget.js";
 import { scanAudience, tallyAudience } from "./internal/scanAudience.js";
 import { WizardDropped } from "./internal/wizardGate.js";
 
-const KINDS: ReadonlyArray<AudienceKind> = ["human", "agent", "ci"];
+const KINDS: ReadonlyArray<Audience.Kind> = ["human", "agent", "ci"];
 
 /**
  * Whether the run may prompt once a flag has named the audience.
@@ -23,8 +23,8 @@ const KINDS: ReadonlyArray<AudienceKind> = ["human", "agent", "ci"];
  * flag can WIDEN: `--human` under a detected agent on real terminals prompts, and in a pipe it still cannot. With no
  * `TerminalEnv` there is nothing to decide from and the flag only narrows.
  */
-const interactiveWhenFlagged = (kind: AudienceKind, current: boolean): Effect.Effect<boolean> =>
-	Effect.flatMap(Effect.serviceOption(TerminalEnv), (terminal) => {
+const interactiveWhenFlagged = (kind: Audience.Kind, current: boolean): Effect.Effect<boolean> =>
+	Effect.flatMap(Effect.serviceOption(TerminalEnv.TerminalEnv), (terminal) => {
 		if (kind !== "human") return Effect.succeed(false);
 		return Option.isSome(terminal) ? canPrompt(terminal.value) : Effect.succeed(current);
 	});
@@ -36,7 +36,7 @@ const interactiveWhenFlagged = (kind: AudienceKind, current: boolean): Effect.Ef
  */
 export interface AudienceFlagInput {
 	/** Every `--audience <kind>` occurrence. */
-	readonly audience: ReadonlyArray<AudienceKind>;
+	readonly audience: ReadonlyArray<Audience.Kind>;
 	/** Every `--human` occurrence. */
 	readonly human: ReadonlyArray<boolean>;
 	/** Every `--agent` occurrence. */
@@ -73,7 +73,7 @@ export type RequiresAudienceFlags<Input> = [Input] extends [AudienceFlagInput]
 const CONFLICT = "Give at most one of --audience, --human, --agent, --ci (once).";
 
 /** Resolve the four flags into the audience to provide, failing when more than one occurrence was given. */
-const resolve = (input: AudienceFlagInput): Effect.Effect<AudienceShape, CliError.UserError, Audience> => {
+const resolve = (input: AudienceFlagInput): Effect.Effect<Audience.Shape, CliError.UserError, Audience.Audience> => {
 	// The counting rule is shared with `scanAudience`, which reads argv before parsing, so the two cannot drift.
 	const { given: named, conflict } = tallyAudience(input);
 	if (conflict) {
@@ -81,7 +81,7 @@ const resolve = (input: AudienceFlagInput): Effect.Effect<AudienceShape, CliErro
 	}
 	const [kind] = named;
 	// No flag: the ambient audience, the override variable or detection, is read and provided back unchanged.
-	return kind === undefined ? Audience : Effect.succeed({ kind, source: "flag" });
+	return kind === undefined ? Audience.Audience : Effect.succeed({ kind, source: "flag" });
 };
 
 /**
@@ -139,7 +139,7 @@ export class CliAudience {
 	static readonly flags = (
 		options?: CliAudienceFlagsOptions,
 	): {
-		readonly audience: Flag.Flag<ReadonlyArray<AudienceKind>>;
+		readonly audience: Flag.Flag<ReadonlyArray<Audience.Kind>>;
 		readonly human: Flag.Flag<ReadonlyArray<boolean>>;
 		readonly agent: Flag.Flag<ReadonlyArray<boolean>>;
 		readonly ci: Flag.Flag<ReadonlyArray<boolean>>;
@@ -183,8 +183,14 @@ export class CliAudience {
 	 */
 	static readonly provide = <const Name extends string, Input extends AudienceFlagInput, ContextInput, E, R>(
 		command: Command.Command<Name, Input, ContextInput, E, R>,
-	): Command.Command<Name, Input, ContextInput, E | CliError.UserError, Exclude<R, Audience> | Audience> =>
-		CommandModule.provideEffect(command, Audience, (input: Input) => resolve(input)).pipe(
+	): Command.Command<
+		Name,
+		Input,
+		ContextInput,
+		E | CliError.UserError,
+		Exclude<R, Audience.Audience> | Audience.Audience
+	> =>
+		CommandModule.provideEffect(command, Audience.Audience, (input: Input) => resolve(input)).pipe(
 			// A flag decides interactivity for the handler too: the env layer decided it from the DETECTED audience,
 			// before the flag was read, so `--agent` on a terminal would otherwise stay interactive and `--human` under
 			// a detected agent would stay off. See `interactiveWhenFlagged`.
@@ -220,7 +226,7 @@ export class CliAudience {
 	) => Effect.Effect<
 		void,
 		Exclude<E | CliError.UserError, Terminal.QuitError> | CliError.CliError,
-		Exclude<R, Audience> | Audience | Command.Environment
+		Exclude<R, Audience.Audience> | Audience.Audience | Command.Environment
 	>) => {
 		// `provide` is applied here, so there is one wiring and conflict detection cannot be dropped by omission.
 		const core = CommandModule.runWith(
@@ -234,7 +240,7 @@ export class CliAudience {
 			if (kind === undefined) return run;
 			const withAudience = conflict
 				? run
-				: (Effect.provideService(run, Audience, { kind, source: "flag" }) as typeof run);
+				: (Effect.provideService(run, Audience.Audience, { kind, source: "flag" }) as typeof run);
 			return Effect.gen(function* () {
 				const current = yield* CliInteractive;
 				const ambient = yield* CliConfig.CliConfig;
@@ -273,6 +279,6 @@ export class CliAudience {
 	): Effect.Effect<
 		void,
 		Exclude<E | CliError.UserError, Terminal.QuitError> | CliError.CliError,
-		Exclude<R, Audience> | Audience | Command.Environment
+		Exclude<R, Audience.Audience> | Audience.Audience | Command.Environment
 	> => Stdio.Stdio.use(({ args }) => Effect.flatMap(args, (argv) => CliAudience.runWith(command, config)(argv)));
 }

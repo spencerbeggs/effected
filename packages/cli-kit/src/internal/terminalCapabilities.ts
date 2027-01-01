@@ -1,4 +1,4 @@
-import { TerminalEnv } from "@effected/env";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Config from "effect/Config";
 import { TerminalCapabilities } from "effect/cli";
 import * as Effect from "effect/Effect";
@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 /**
- * Installs core's `TerminalCapabilities` from the ambient `TerminalEnv`, through `TerminalEnv.capabilities`, so core's
+ * Installs core's `TerminalCapabilities` from the ambient `TerminalEnv`, through `TerminalEnv.makeCapabilities`, so core's
  * own colour decision follows the kit's rule. `TERM` is read through `Config`, and a read that fails counts as unset.
  *
  * @remarks
@@ -16,11 +16,11 @@ import * as Option from "effect/Option";
  *
  * @internal
  */
-export const capabilitiesLayer: Layer.Layer<never, never, TerminalEnv> = Layer.effect(
+export const capabilitiesLayer: Layer.Layer<never, never, TerminalEnv.TerminalEnv> = Layer.effect(
 	TerminalCapabilities.TerminalCapabilities,
 	Effect.gen(function* () {
-		const terminal = yield* TerminalEnv;
+		const terminal = yield* TerminalEnv.TerminalEnv;
 		const term = yield* Config.option(Config.String("TERM")).pipe(Effect.orElseSucceed(() => Option.none<string>()));
-		return TerminalEnv.capabilities(terminal, Option.getOrUndefined(term));
+		return TerminalEnv.makeCapabilities(terminal, Option.getOrUndefined(term));
 	}),
 );

@@ -21,6 +21,11 @@
 * Updated runtimes' error ladder keeps four distinctions the pipeline must not collapse
 * Updated silk-runtime-action
 * Updated The Node schedule is keyed by release line, not by major
+* Updated @effected/bundler
+* Updated @effected/cli-kit
+* Updated @effected/env
+* Updated spencerbeggs/vitest-agent
+* Updated xdg
 
 ## 2026-12-31
 

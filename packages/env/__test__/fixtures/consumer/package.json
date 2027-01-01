@@ -1,0 +1,5 @@
+{
+	"name": "env-consumer-fixture",
+	"private": true,
+	"type": "module"
+}

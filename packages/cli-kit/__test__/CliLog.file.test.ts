@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { ConfigProvider, Console, Effect, Exit, Fiber, Layer, Option, PlatformError, Scope } from "effect";
 import { TestClock } from "effect/testing";
@@ -51,7 +53,7 @@ const harness = (options: {
 				Layer.mergeAll(
 					Audience.layerTest("agent"),
 					TerminalEnv.layerTest(),
-					options.ci === undefined ? Layer.empty : CurrentRuntimeEnv.layerTest({ ci: Option.some(options.ci) }),
+					options.ci === undefined ? Layer.empty : RuntimeEnv.layerTest({ ci: Option.some(options.ci) }),
 				),
 			),
 			Layer.provide(handle.layer),
@@ -85,10 +87,14 @@ const program = Effect.gen(function* () {
 
 describe("CliLog.layer file option", () => {
 	it("requires FileSystem and Path only when a file is given", () => {
-		const without: Layer.Layer<never, never, Audience | TerminalEnv> = CliLog.layer({ envVar: LEVEL_ENV });
+		const without: Layer.Layer<never, never, Audience.Audience | TerminalEnv.TerminalEnv> = CliLog.layer({
+			envVar: LEVEL_ENV,
+		});
 		assert.isDefined(without);
 		// @ts-expect-error a layer with a file option needs FileSystem and Path, which the narrower type does not allow
-		const narrowed: Layer.Layer<never, never, Audience | TerminalEnv> = CliLog.layer({ file: { path: PATH } });
+		const narrowed: Layer.Layer<never, never, Audience.Audience | TerminalEnv.TerminalEnv> = CliLog.layer({
+			file: { path: PATH },
+		});
 		assert.isDefined(narrowed);
 	});
 

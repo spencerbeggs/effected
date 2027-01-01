@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { Audience } from "@effected/env";
-import { TerminalEnv } from "@effected/env";
+import type * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import type { FileSystem, Path } from "effect";
 import { ConfigProvider, Console, Effect, Layer, Logger, References } from "effect";
 import { CliLog } from "../src/index.js";
@@ -140,7 +140,7 @@ describe("CliLog.layer requirements follow the fixed format", () => {
 
 	it.effect("format pretty needs TerminalEnv alone, for the stderr colour: the level is painted with it, or not", () =>
 		Effect.gen(function* () {
-			const layer: Layer.Layer<never, never, TerminalEnv> = CliLog.layer({
+			const layer: Layer.Layer<never, never, TerminalEnv.TerminalEnv> = CliLog.layer({
 				format: "pretty",
 				plainLogger: false,
 				level: "Info",
@@ -164,8 +164,10 @@ describe("CliLog.layer requirements follow the fixed format", () => {
 	);
 
 	it("format auto and the default still need both, as before", () => {
-		const auto: Layer.Layer<never, never, Audience | TerminalEnv> = CliLog.layer({ format: "auto" });
-		const omitted: Layer.Layer<never, never, Audience | TerminalEnv> = CliLog.layer();
+		const auto: Layer.Layer<never, never, Audience.Audience | TerminalEnv.TerminalEnv> = CliLog.layer({
+			format: "auto",
+		});
+		const omitted: Layer.Layer<never, never, Audience.Audience | TerminalEnv.TerminalEnv> = CliLog.layer();
 		assert.isDefined(auto);
 		assert.isDefined(omitted);
 	});
@@ -175,10 +177,11 @@ describe("CliLog.layer requirements follow the fixed format", () => {
 			format: "json",
 			file: { path: "/x" },
 		});
-		const prettyFile: Layer.Layer<never, never, TerminalEnv | FileSystem.FileSystem | Path.Path> = CliLog.layer({
-			format: "pretty",
-			file: { path: "/x" },
-		});
+		const prettyFile: Layer.Layer<never, never, TerminalEnv.TerminalEnv | FileSystem.FileSystem | Path.Path> =
+			CliLog.layer({
+				format: "pretty",
+				file: { path: "/x" },
+			});
 		assert.isDefined(json);
 		assert.isDefined(prettyFile);
 	});

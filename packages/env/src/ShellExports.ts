@@ -1,10 +1,42 @@
+/**
+ * Read and write shell export files in one strict dialect: what `printf 'export %s=%q\n'` and
+ * {@link ShellExports.format} write, and Claude Code's `session-env` files use.
+ *
+ * @remarks
+ * The dialect is blank lines, `#` comment lines (a comment starts at a line's first non-blank character), and
+ * `export NAME=WORD` statements, one assignment each, ending at an unquoted newline or `;`. NAME matches
+ * `[A-Za-z_][A-Za-z0-9_]*` and is not a variable bash treats specially. WORD concatenates bare characters with no
+ * expansion character (a `~` only where bash would not expand it), `\x` escapes, `'…'`, `"…"` without `$` or a backtick, and `$'…'` (bash's escapes; `\xHH` and
+ * `\nnn` bytes decoded as UTF-8).
+ *
+ * Nothing is interpreted: a text inside the dialect means exactly the variables it names, as bash sourcing it would
+ * export them, and anything else rejects the whole text. That claim assumes the sourcing shell has no `export`
+ * function or alias and no read-only variable the text names. Pure and synchronous: no `process`, no IO.
+ *
+ * Core's `ConfigProvider.fromDotEnvContents` is not enough here: it reads a lenient dotenv grammar (`:` separators,
+ * trailing comments, backtick quotes, no `$'…'` decoding) and skips what it does not understand, so it cannot promise
+ * that what it read is what bash would export.
+ *
+ * @example
+ * ```ts
+ * import { ShellExports } from "@effected/env"
+ * import { Result } from "effect"
+ *
+ * const parsed = ShellExports.parseResult("export GREETING=$'hello\\nworld'\nexport NAME='it'\\''s'\n")
+ * if (Result.isSuccess(parsed)) {
+ * 	parsed.success.GREETING // "hello\nworld"
+ * }
+ * ```
+ *
+ * @packageDocumentation
+ */
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 /**
- * Why {@link ShellExports.parseResult} or {@link ShellExports.parseBytesResult} rejected a text.
+ * Why {@link ShellExports.parseResult} or {@link ShellExports.decodeResult} rejected a text.
  *
  * - `unsupported-statement`: anything but a blank line, a `#` comment line, or one `export NAME=WORD` (a second
  *   assignment, a trailing comment or word, an operator, `export NAME` without a value, `NAME+=`, a subscript,
@@ -23,7 +55,7 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export type ShellExportsErrorReason =
+export type ErrorReason =
 	| "unsupported-statement"
 	| "expansion"
 	| "special-variable"
@@ -32,7 +64,7 @@ export type ShellExportsErrorReason =
 	| "invalid-name";
 
 /**
- * The first place a text leaves the {@link ShellExports} dialect. The whole text is rejected: once one statement is
+ * The first place a text leaves the `ShellExports` dialect. The whole text is rejected: once one statement is
  * not understood, no earlier variable can be trusted.
  *
  * @public
@@ -206,7 +238,7 @@ const utf8Length = (bytes: Uint8Array, at: number): number => {
 /** A rejection at a byte offset; the caller turns it into a line and column. */
 class Reject {
 	constructor(
-		readonly reason: ShellExportsErrorReason,
+		readonly reason: ErrorReason,
 		readonly at: number,
 	) {}
 }
@@ -458,11 +490,11 @@ const quote = (value: string, dialect: "bash" | "posix" = "bash", always = false
 };
 
 /**
- * Options for {@link ShellExports.quote}.
+ * Options for {@link ShellExports.quoteUnsafe}.
  *
  * @public
  */
-export interface ShellQuoteOptions {
+export interface QuoteOptions {
 	/** `"posix"` writes control characters literally inside `'…'` and never `$'…'`. Default `"bash"`. */
 	readonly dialect?: "bash" | "posix";
 	/** Single-quote a value that would be written bare. Default `false`. */
@@ -470,177 +502,153 @@ export interface ShellQuoteOptions {
 }
 
 /**
- * Read and write shell export files in one strict dialect: what `printf 'export %s=%q\n'` and
- * {@link ShellExports.format} write, and Claude Code's `session-env` files use.
+ * Read a text in the dialect: the variables it exports, or the first place it leaves the dialect.
  *
  * @remarks
- * The dialect is blank lines, `#` comment lines (a comment starts at a line's first non-blank character), and
- * `export NAME=WORD` statements, one assignment each, ending at an unquoted newline or `;`. NAME matches
- * `[A-Za-z_][A-Za-z0-9_]*` and is not a variable bash treats specially. WORD concatenates bare characters with no
- * expansion character (a `~` only where bash would not expand it), `\x` escapes, `'…'`, `"…"` without `$` or a backtick, and `$'…'` (bash's escapes; `\xHH` and
- * `\nnn` bytes decoded as UTF-8).
+ * A later export of the same name wins, as in bash. The record has a null prototype, so a `__proto__` name is an
+ * ordinary key. Linear in the text's length.
  *
- * Nothing is interpreted: a text inside the dialect means exactly the variables it names, as bash sourcing it would
- * export them, and anything else rejects the whole text. That claim assumes the sourcing shell has no `export`
- * function or alias and no read-only variable the text names. Pure and synchronous: no `process`, no IO.
+ * @param text - the file's text
  *
- * Core's `ConfigProvider.fromDotEnvContents` is not enough here: it reads a lenient dotenv grammar (`:` separators,
- * trailing comments, backtick quotes, no `$'…'` decoding) and skips what it does not understand, so it cannot promise
- * that what it read is what bash would export.
+ * @public
+ */
+export function parseResult(text: string): Result.Result<Readonly<Record<string, string>>, ShellExportsError> {
+	// A lone surrogate has no UTF-8 form, so it is reported before the text becomes bytes.
+	const surrogate = LONE_SURROGATE.exec(text);
+	if (surrogate !== null) {
+		const prefix = encoder.encode(text.slice(0, surrogate.index));
+		return Result.fail(new ShellExportsError({ ...position(prefix, prefix.length), reason: "invalid-encoding" }));
+	}
+	return run(encoder.encode(text));
+}
+
+/**
+ * Read a file's bytes in the dialect: {@link ShellExports.parseResult} at the byte level, so a value bash wrote
+ * partly as raw bytes reads back whole.
+ *
+ * @remarks
+ * macOS's `/bin/bash` 3.2 writes a non-ASCII value through `printf %q` as raw bytes mixed with octal escapes inside
+ * one `$'…'`: `日` becomes the raw byte 0xE6, the escape `\227`, then the raw byte 0xA5. Decoding the file to a string first
+ * turns those lone raw bytes into U+FFFD, and {@link ShellExports.parseResult} then rightly rejects the text. Here
+ * the raw bytes and byte escapes of each `$'…'` join one byte string, which must be UTF-8 as a whole. Outside
+ * `$'…'`, every non-ASCII byte must begin a whole UTF-8 character, and a `#` comment line is skipped unread.
+ *
+ * The dialect is otherwise the same: for the UTF-8 bytes of any text, the result equals
+ * {@link ShellExports.parseResult}'s for that text, rejection position included. A rejection's column counts
+ * UTF-16 code units of its line decoded as UTF-8, a malformed sequence counting as U+FFFD.
+ *
+ * @param bytes - the file's bytes
+ *
+ * @public
+ */
+export function decodeResult(bytes: Uint8Array): Result.Result<Readonly<Record<string, string>>, ShellExportsError> {
+	return run(bytes);
+}
+
+/**
+ * {@link ShellExports.parseResult} as an `Effect`, with a span.
+ *
+ * @param text - the file's text
+ *
+ * @public
+ */
+export const parse = Effect.fn("effected.env.ShellExports.parse")(
+	(text: string) => Effect.fromResult(parseResult(text)),
+	SpanSeal.seal,
+);
+
+/**
+ * Quote `value` as one shell word: the same word {@link ShellExports.format} writes after `NAME=`, so
+ * `export NAME=${quoteUnsafe(value)}` reads back through {@link ShellExports.parseResult} as exactly `value`, and bash
+ * reads the word as exactly `value` wherever it is an argument.
+ *
+ * @remarks
+ * A value of only `A-Za-z0-9_@%+=:,./-` is written bare; the empty value as `''`; one holding a control character
+ * or DEL (a newline, a tab, a carriage return among them) as `$'…'`, with the control characters as escapes; any
+ * other as `'…'`, with `'` as `'\''`. Every value but NUL and a lone surrogate has a word.
+ *
+ * The word is for bash, in an argument or an assignment's value. `'…'` and bare words are POSIX, but `$'…'` is
+ * bash's own quoting, so a value holding a control character is not portable to every POSIX `sh`. A bare word is
+ * not quoted against command position: as a command's first word, `a=b` is an assignment, and `if` a keyword. A
+ * `~` is always quoted, where macOS `/bin/bash` 3.2's `printf %q` leaves a leading one bare and bash then expands
+ * it.
  *
  * @example
  * ```ts
  * import { ShellExports } from "@effected/env"
- * import { Result } from "effect"
  *
- * const parsed = ShellExports.parseResult("export GREETING=$'hello\\nworld'\nexport NAME='it'\\''s'\n")
- * if (Result.isSuccess(parsed)) {
- * 	parsed.success.GREETING // "hello\nworld"
- * }
+ * console.log(ShellExports.quoteUnsafe("it's here"))
+ * // => 'it'\''s here'
+ * console.log(ShellExports.quoteUnsafe("line one\nline two"))
+ * // => $'line one\nline two'
  * ```
+ *
+ * With `dialect: "posix"` a control character is written literally inside `'…'` (POSIX `sh` takes it as is,
+ * a newline included) and `$'…'` is never written. With `always: true` a value that would be bare is
+ * single-quoted too. Neither option changes how NUL and a lone surrogate are rejected. Only the default
+ * output is the word {@link ShellExports.format} writes.
+ *
+ * @param value - the value the word must mean
+ * @param options - the dialect (default `"bash"`) and whether to always quote (default `false`)
+ * @throws RangeError for a value holding NUL (no bash string holds one) or a lone UTF-16 surrogate (it has no
+ *   UTF-8 form): a caller's mistake, as in {@link ShellExports.format}.
  *
  * @public
  */
-export class ShellExports {
-	private constructor() {}
+export function quoteUnsafe(value: string, options?: QuoteOptions): string {
+	if (value.includes("\0")) throw new RangeError("ShellExports.quote: the value holds NUL");
+	if (LONE_SURROGATE.test(value)) throw new RangeError("ShellExports.quote: the value holds a lone surrogate");
+	return quote(value, options?.dialect, options?.always);
+}
 
-	/**
-	 * Read a text in the dialect: the variables it exports, or the first place it leaves the dialect.
-	 *
-	 * @remarks
-	 * A later export of the same name wins, as in bash. The record has a null prototype, so a `__proto__` name is an
-	 * ordinary key. Linear in the text's length.
-	 *
-	 * @param text - the file's text
-	 */
-	static parseResult(text: string): Result.Result<Readonly<Record<string, string>>, ShellExportsError> {
-		// A lone surrogate has no UTF-8 form, so it is reported before the text becomes bytes.
-		const surrogate = LONE_SURROGATE.exec(text);
-		if (surrogate !== null) {
-			const prefix = encoder.encode(text.slice(0, surrogate.index));
-			return Result.fail(new ShellExportsError({ ...position(prefix, prefix.length), reason: "invalid-encoding" }));
-		}
-		return run(encoder.encode(text));
+/**
+ * {@link ShellExports.quoteUnsafe} without the throw: a value holding NUL or a lone surrogate fails with a
+ * {@link ShellExports.ShellQuoteError} instead of a `RangeError`, so a generator can report it as a typed input error.
+ *
+ * @example
+ * ```ts
+ * import { Result } from "effect"
+ * import { ShellExports } from "@effected/env"
+ *
+ * console.log(Result.isFailure(ShellExports.quoteResult("a\0b")))
+ * // => true
+ * ```
+ *
+ * @param value - the value the word must mean
+ * @param options - the dialect and always-quote options, as for {@link ShellExports.quoteUnsafe}
+ *
+ * @public
+ */
+export function quoteResult(value: string, options?: QuoteOptions): Result.Result<string, ShellQuoteError> {
+	if (value.includes("\0")) return Result.fail(new ShellQuoteError({ reason: "nul" }));
+	if (LONE_SURROGATE.test(value)) return Result.fail(new ShellQuoteError({ reason: "lone-surrogate" }));
+	return Result.succeed(quote(value, options?.dialect, options?.always));
+}
+
+/**
+ * Write `vars` as `export NAME=value` lines in the dialect, one per entry in record order, each value quoted so
+ * that {@link ShellExports.parseResult} and bash read it back exactly.
+ *
+ * @remarks
+ * Each value is the word {@link ShellExports.quoteUnsafe} writes: bare for `A-Za-z0-9_@%+=:,./-`, `$'…'` for a control
+ * character or DEL, `'…'` otherwise. Every line ends in `\n`.
+ *
+ * @param vars - variable name to value
+ * @throws RangeError for a name that is not a shell variable name (`[A-Za-z_][A-Za-z0-9_]*`) or is one bash treats
+ *   specially, or a value holding NUL or a lone UTF-16 surrogate: a caller's mistake, since the dialect cannot
+ *   export any of them.
+ *
+ * @public
+ */
+export function format(vars: Readonly<Record<string, string>>): string {
+	let out = "";
+	for (const [name, value] of Object.entries(vars)) {
+		if (!NAME.test(name)) throw new RangeError(`ShellExports.format: "${name}" is not a shell variable name`);
+		if (isSpecial(name)) throw new RangeError(`ShellExports.format: "${name}" is a variable bash treats specially`);
+		if (value.includes("\0")) throw new RangeError(`ShellExports.format: the value of "${name}" holds NUL`);
+		if (LONE_SURROGATE.test(value))
+			throw new RangeError(`ShellExports.format: the value of "${name}" holds a lone surrogate`);
+		out += `export ${name}=${quote(value)}\n`;
 	}
-
-	/**
-	 * Read a file's bytes in the dialect: {@link ShellExports.parseResult} at the byte level, so a value bash wrote
-	 * partly as raw bytes reads back whole.
-	 *
-	 * @remarks
-	 * macOS's `/bin/bash` 3.2 writes a non-ASCII value through `printf %q` as raw bytes mixed with octal escapes inside
-	 * one `$'…'`: `日` becomes the raw byte 0xE6, the escape `\227`, then the raw byte 0xA5. Decoding the file to a string first
-	 * turns those lone raw bytes into U+FFFD, and {@link ShellExports.parseResult} then rightly rejects the text. Here
-	 * the raw bytes and byte escapes of each `$'…'` join one byte string, which must be UTF-8 as a whole. Outside
-	 * `$'…'`, every non-ASCII byte must begin a whole UTF-8 character, and a `#` comment line is skipped unread.
-	 *
-	 * The dialect is otherwise the same: for the UTF-8 bytes of any text, the result equals
-	 * {@link ShellExports.parseResult}'s for that text, rejection position included. A rejection's column counts
-	 * UTF-16 code units of its line decoded as UTF-8, a malformed sequence counting as U+FFFD.
-	 *
-	 * @param bytes - the file's bytes
-	 */
-	static parseBytesResult(bytes: Uint8Array): Result.Result<Readonly<Record<string, string>>, ShellExportsError> {
-		return run(bytes);
-	}
-
-	/**
-	 * {@link ShellExports.parseResult} as an `Effect`, with a span.
-	 *
-	 * @param text - the file's text
-	 */
-	static readonly parse = Effect.fn("effected.env.ShellExports.parse")(
-		(text: string) => Effect.fromResult(ShellExports.parseResult(text)),
-		SpanSeal.seal,
-	);
-
-	/**
-	 * Quote `value` as one shell word: the same word {@link ShellExports.format} writes after `NAME=`, so
-	 * `export NAME=${quote(value)}` reads back through {@link ShellExports.parseResult} as exactly `value`, and bash
-	 * reads the word as exactly `value` wherever it is an argument.
-	 *
-	 * @remarks
-	 * A value of only `A-Za-z0-9_@%+=:,./-` is written bare; the empty value as `''`; one holding a control character
-	 * or DEL (a newline, a tab, a carriage return among them) as `$'…'`, with the control characters as escapes; any
-	 * other as `'…'`, with `'` as `'\''`. Every value but NUL and a lone surrogate has a word.
-	 *
-	 * The word is for bash, in an argument or an assignment's value. `'…'` and bare words are POSIX, but `$'…'` is
-	 * bash's own quoting, so a value holding a control character is not portable to every POSIX `sh`. A bare word is
-	 * not quoted against command position: as a command's first word, `a=b` is an assignment, and `if` a keyword. A
-	 * `~` is always quoted, where macOS `/bin/bash` 3.2's `printf %q` leaves a leading one bare and bash then expands
-	 * it.
-	 *
-	 * @example
-	 * ```ts
-	 * import { ShellExports } from "@effected/env"
-	 *
-	 * console.log(ShellExports.quote("it's here"))
-	 * // => 'it'\''s here'
-	 * console.log(ShellExports.quote("line one\nline two"))
-	 * // => $'line one\nline two'
-	 * ```
-	 *
-	 * With `dialect: "posix"` a control character is written literally inside `'…'` (POSIX `sh` takes it as is,
-	 * a newline included) and `$'…'` is never written. With `always: true` a value that would be bare is
-	 * single-quoted too. Neither option changes how NUL and a lone surrogate are rejected. Only the default
-	 * output is the word {@link ShellExports.format} writes.
-	 *
-	 * @param value - the value the word must mean
-	 * @param options - the dialect (default `"bash"`) and whether to always quote (default `false`)
-	 * @throws RangeError for a value holding NUL (no bash string holds one) or a lone UTF-16 surrogate (it has no
-	 *   UTF-8 form): a caller's mistake, as in {@link ShellExports.format}.
-	 */
-	static quote(value: string, options?: ShellQuoteOptions): string {
-		if (value.includes("\0")) throw new RangeError("ShellExports.quote: the value holds NUL");
-		if (LONE_SURROGATE.test(value)) throw new RangeError("ShellExports.quote: the value holds a lone surrogate");
-		return quote(value, options?.dialect, options?.always);
-	}
-
-	/**
-	 * {@link ShellExports.quote} without the throw: a value holding NUL or a lone surrogate fails with a
-	 * {@link ShellQuoteError} instead of a `RangeError`, so a generator can report it as a typed input error.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Result } from "effect"
-	 * import { ShellExports } from "@effected/env"
-	 *
-	 * console.log(Result.isFailure(ShellExports.quoteResult("a\0b")))
-	 * // => true
-	 * ```
-	 *
-	 * @param value - the value the word must mean
-	 * @param options - the dialect and always-quote options, as for {@link ShellExports.quote}
-	 */
-	static quoteResult(value: string, options?: ShellQuoteOptions): Result.Result<string, ShellQuoteError> {
-		if (value.includes("\0")) return Result.fail(new ShellQuoteError({ reason: "nul" }));
-		if (LONE_SURROGATE.test(value)) return Result.fail(new ShellQuoteError({ reason: "lone-surrogate" }));
-		return Result.succeed(quote(value, options?.dialect, options?.always));
-	}
-
-	/**
-	 * Write `vars` as `export NAME=value` lines in the dialect, one per entry in record order, each value quoted so
-	 * that {@link ShellExports.parseResult} and bash read it back exactly.
-	 *
-	 * @remarks
-	 * Each value is the word {@link ShellExports.quote} writes: bare for `A-Za-z0-9_@%+=:,./-`, `$'…'` for a control
-	 * character or DEL, `'…'` otherwise. Every line ends in `\n`.
-	 *
-	 * @param vars - variable name to value
-	 * @throws RangeError for a name that is not a shell variable name (`[A-Za-z_][A-Za-z0-9_]*`) or is one bash treats
-	 *   specially, or a value holding NUL or a lone UTF-16 surrogate: a caller's mistake, since the dialect cannot
-	 *   export any of them.
-	 */
-	static format(vars: Readonly<Record<string, string>>): string {
-		let out = "";
-		for (const [name, value] of Object.entries(vars)) {
-			if (!NAME.test(name)) throw new RangeError(`ShellExports.format: "${name}" is not a shell variable name`);
-			if (isSpecial(name)) throw new RangeError(`ShellExports.format: "${name}" is a variable bash treats specially`);
-			if (value.includes("\0")) throw new RangeError(`ShellExports.format: the value of "${name}" holds NUL`);
-			if (LONE_SURROGATE.test(value))
-				throw new RangeError(`ShellExports.format: the value of "${name}" holds a lone surrogate`);
-			out += `export ${name}=${quote(value)}\n`;
-		}
-		return out;
-	}
+	return out;
 }

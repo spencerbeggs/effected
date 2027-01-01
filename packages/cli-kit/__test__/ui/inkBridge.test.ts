@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ColorLevel } from "@effected/env";
+import type * as ColorLevel from "@effected/env/ColorLevel";
 import type { Scope } from "effect";
 import { Deferred, Effect, Fiber, Logger, Option } from "effect";
 import { holdChalkLevel, levelOf, loadInk, withInkColour } from "../../src/ui/internal/ink.js";
@@ -44,8 +44,9 @@ const consumerText: Effect.Effect<string> = Effect.map(loadInk, ({ ink, react })
 
 describe("the Ink bridge", () => {
 	it("maps each colour level to its chalk level", () => {
-		const levels: Record<ColorLevel, ChalkLevel> = { none: 0, basic: 1, "256": 2, truecolor: 3 };
-		for (const [colour, level] of Object.entries(levels)) assert.strictEqual(levelOf(colour as ColorLevel), level);
+		const levels: Record<ColorLevel.ColorLevel, ChalkLevel> = { none: 0, basic: 1, "256": 2, truecolor: 3 };
+		for (const [colour, level] of Object.entries(levels))
+			assert.strictEqual(levelOf(colour as ColorLevel.ColorLevel), level);
 	});
 
 	it.effect("control: with Ink's chalk at level 3, as FORCE_COLOR=3 leaves it, a raw red bold Text carries SGR", () =>

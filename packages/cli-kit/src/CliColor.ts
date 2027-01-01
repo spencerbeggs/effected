@@ -1,4 +1,4 @@
-import { TerminalEnv } from "@effected/env";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { CliOutput } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

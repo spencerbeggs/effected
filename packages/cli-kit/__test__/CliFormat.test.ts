@@ -1,8 +1,9 @@
 // CliFormat: a --format flag with the kit's default, and the one print that honours it.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind } from "@effected/env";
-import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Console, Effect, Exit, Layer, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import type { CliFormatPrintOptions } from "../src/index.js";
@@ -18,14 +19,14 @@ const capturing = () => {
 	return { double, out, err };
 };
 
-const layers = (audience: AudienceKind, actions = false) => {
+const layers = (audience: Audience.Kind, actions = false) => {
 	const terminal = TerminalEnv.layerTest({ stdinIsTerminal: false, stdout: { isTerminal: false, color: "none" } });
 	return Layer.mergeAll(
 		terminal,
 		CliTheme.layer({ glyphs: "unicode" }).pipe(Layer.provide(terminal)),
 		Audience.layerTest(audience),
 		CliLinks.layerTest("off"),
-		actions ? CurrentRuntimeEnv.layerTest({ ci: Option.some("github-actions") }) : Layer.empty,
+		actions ? RuntimeEnv.layerTest({ ci: Option.some("github-actions") }) : Layer.empty,
 	);
 };
 
@@ -34,7 +35,7 @@ const output = {
 	json: () => ({ ok: true, note: "##[error] not a command" }),
 };
 
-const printed = (format: Parameters<typeof CliFormat.print>[0], audience: AudienceKind = "human", actions = false) =>
+const printed = (format: Parameters<typeof CliFormat.print>[0], audience: Audience.Kind = "human", actions = false) =>
 	Effect.gen(function* () {
 		const { double, out, err } = capturing();
 		const exit = yield* CliFormat.print(format, output).pipe(
@@ -111,7 +112,7 @@ describe("CliFormat.printJson", () => {
 		Effect.gen(function* () {
 			const { double, out, err } = capturing();
 			const exit = yield* effect.pipe(
-				actions ? Effect.provide(CurrentRuntimeEnv.layerTest({ ci: Option.some("github-actions") })) : (e) => e,
+				actions ? Effect.provide(RuntimeEnv.layerTest({ ci: Option.some("github-actions") })) : (e) => e,
 				Effect.provideService(Console.Console, double),
 				Effect.exit,
 			);
@@ -162,7 +163,7 @@ describe('escape: "invisible"', () => {
 		Effect.gen(function* () {
 			const { double, out } = capturing();
 			yield* CliFormat.printJson(value, { indent: 0, ...options }).pipe(
-				actions ? Effect.provide(CurrentRuntimeEnv.layerTest({ ci: Option.some("github-actions") })) : (e) => e,
+				actions ? Effect.provide(RuntimeEnv.layerTest({ ci: Option.some("github-actions") })) : (e) => e,
 				Effect.provideService(Console.Console, double),
 			);
 			return out.join("\n");

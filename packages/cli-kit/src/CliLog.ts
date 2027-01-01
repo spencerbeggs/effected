@@ -1,5 +1,6 @@
-import type { AudienceKind, RuntimeEnv } from "@effected/env";
-import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
@@ -155,7 +156,7 @@ export interface CliLogOptions {
 	 * this option, provide `CurrentRuntimeEnv` around the layer, or pass `neutralize: true`. Every `CliLog.layer`
 	 * overload points here.
 	 */
-	readonly runtimeEnv?: RuntimeEnv | undefined;
+	readonly runtimeEnv?: RuntimeEnv.RuntimeEnv | undefined;
 }
 
 /**
@@ -224,10 +225,10 @@ const readLevel = (
  * fiber's `CurrentRuntimeEnv`, or `fallback` where the fiber has none, says GitHub Actions.
  */
 const actionsDecision =
-	(neutralize: boolean | "auto", fallback: Option.Option<RuntimeEnv>) =>
+	(neutralize: boolean | "auto", fallback: Option.Option<RuntimeEnv.RuntimeEnv>) =>
 	(fiber: Fiber.Fiber<unknown, unknown>): boolean => {
 		if (neutralize !== "auto") return neutralize;
-		const inFiber = Context.getOption(fiber.context, CurrentRuntimeEnv);
+		const inFiber = Context.getOption(fiber.context, RuntimeEnv.CurrentRuntimeEnv);
 		const runtime = Option.isSome(inFiber) ? inFiber : fallback;
 		return Option.contains(
 			Option.flatMap(runtime, (env) => env.ci),
@@ -388,7 +389,7 @@ export class CliLog {
 	 */
 	static layer(
 		options: CliLogOptions & { readonly format: "pretty"; readonly file?: undefined },
-	): Layer.Layer<never, never, TerminalEnv>;
+	): Layer.Layer<never, never, TerminalEnv.TerminalEnv>;
 	/**
 	 * The logger set with pretty diagnostics and a file sink; see the first overload.
 	 *
@@ -399,7 +400,7 @@ export class CliLog {
 	 */
 	static layer(
 		options: CliLogFileOptions & { readonly format: "pretty" },
-	): Layer.Layer<never, never, TerminalEnv | FileSystem.FileSystem | PathModule.Path>;
+	): Layer.Layer<never, never, TerminalEnv.TerminalEnv | FileSystem.FileSystem | PathModule.Path>;
 	/**
 	 * The logger set with the format decided by the audience; see the first overload.
 	 *
@@ -410,7 +411,7 @@ export class CliLog {
 	 */
 	static layer(
 		options?: CliLogOptions & { readonly file?: undefined },
-	): Layer.Layer<never, never, Audience | TerminalEnv>;
+	): Layer.Layer<never, never, Audience.Audience | TerminalEnv.TerminalEnv>;
 	/**
 	 * The logger set with the format decided by the audience, and a file sink; see the first overload.
 	 *
@@ -421,21 +422,21 @@ export class CliLog {
 	 */
 	static layer(
 		options: CliLogFileOptions,
-	): Layer.Layer<never, never, Audience | TerminalEnv | FileSystem.FileSystem | PathModule.Path>;
+	): Layer.Layer<never, never, Audience.Audience | TerminalEnv.TerminalEnv | FileSystem.FileSystem | PathModule.Path>;
 	static layer(
 		options: CliLogOptions | CliLogFileOptions = {},
-	): Layer.Layer<never, never, Audience | TerminalEnv | FileSystem.FileSystem | PathModule.Path> {
+	): Layer.Layer<never, never, Audience.Audience | TerminalEnv.TerminalEnv | FileSystem.FileSystem | PathModule.Path> {
 		const file = "file" in options ? options.file : undefined;
 		const format = options.format ?? "auto";
 		return Layer.unwrap(
 			Effect.gen(function* () {
 				// Read only what the format needs, so a fixed format never requires the rest (the overloads say so).
-				const audience = format === "auto" ? yield* Audience : undefined;
-				const terminal = format === "json" ? undefined : yield* TerminalEnv;
+				const audience = format === "auto" ? yield* Audience.Audience : undefined;
+				const terminal = format === "json" ? undefined : yield* TerminalEnv.TerminalEnv;
 				const { level, invalid } = yield* readLevel(options.level, options.envVar);
 				const ambient = yield* References.MinimumLogLevel;
 				// Captured here, not required: the fallback for a record whose own fiber has no CurrentRuntimeEnv.
-				const captured = yield* Effect.serviceOption(CurrentRuntimeEnv);
+				const captured = yield* Effect.serviceOption(RuntimeEnv.CurrentRuntimeEnv);
 				// The option beats the capture: a host that names its environment means it.
 				const fallback = options.runtimeEnv === undefined ? captured : Option.some(options.runtimeEnv);
 				const underActionsIn = actionsDecision(options.neutralize ?? "auto", fallback);
@@ -446,7 +447,7 @@ export class CliLog {
 				// around the whole run), falling back to the one the layer was built with.
 				const isPretty = (record: Logger.Options<unknown>): boolean => {
 					if (format !== "auto") return format === "pretty";
-					const inForce = Context.getOption(record.fiber.context, Audience);
+					const inForce = Context.getOption(record.fiber.context, Audience.Audience);
 					const kind = Option.isSome(inForce) ? inForce.value.kind : audience?.kind;
 					// The audience alone decides, as it does at build time: stderr's terminal state is never consulted.
 					return kind === "human";
@@ -575,7 +576,7 @@ export class CliLog {
 		options?: CliLogStatusOptions,
 	): Effect.Effect<void, never, CliTheme> =>
 		Effect.gen(function* () {
-			const audience = yield* Effect.serviceOption(Audience);
+			const audience = yield* Effect.serviceOption(Audience.Audience);
 			const theme = CliTheme.forAudience(
 				(yield* CliTheme).forStream("stderr"),
 				Option.isSome(audience) ? audience.value.kind : undefined,
@@ -613,16 +614,16 @@ export class CliLog {
 const buildTimeAudience = (
 	argv: ReadonlyArray<string> | undefined,
 	audienceEnvVar: string | undefined,
-	detected: RuntimeEnv,
-): Effect.Effect<AudienceKind> => {
+	detected: RuntimeEnv.RuntimeEnv,
+): Effect.Effect<Audience.Kind> => {
 	const { given, conflict } = scanAudience(argv ?? []);
 	const [flagged] = given;
 	// A conflict is core's usage error later; until then the environment decides, as it does at runtime.
 	if (!conflict && flagged !== undefined) return Effect.succeed(flagged);
-	return Effect.map(Audience, (audience) => audience.kind).pipe(
+	return Effect.map(Audience.Audience, (audience) => audience.kind).pipe(
 		Effect.provide(
 			Audience.layer(audienceEnvVar === undefined ? undefined : { envVar: audienceEnvVar }).pipe(
-				Layer.provide(Layer.succeed(CurrentRuntimeEnv, detected)),
+				Layer.provide(Layer.succeed(RuntimeEnv.CurrentRuntimeEnv, detected)),
 			),
 		),
 		Effect.provideService(Logger.CurrentLoggers, new Set<Logger.Logger<unknown, unknown>>()),
@@ -633,11 +634,11 @@ const buildTimeAudience = (
 const buildTimeDecision = (
 	options: CliLogOptions | CliLogFileOptions,
 	audienceEnvVar: string | undefined,
-): Effect.Effect<{ readonly ndjson: boolean; readonly runtimeEnv: RuntimeEnv }> =>
+): Effect.Effect<{ readonly ndjson: boolean; readonly runtimeEnv: RuntimeEnv.RuntimeEnv }> =>
 	Effect.gen(function* () {
 		// No CurrentRuntimeEnv exists while the platform builds: detect it here, from the environment alone, so the
 		// build-time lines are neutralized under GitHub Actions as the program's are; `runtimeEnv` wins when given.
-		const detected: RuntimeEnv = yield* Effect.provide(CurrentRuntimeEnv, CurrentRuntimeEnv.layer);
+		const detected: RuntimeEnv.RuntimeEnv = yield* Effect.provide(RuntimeEnv.CurrentRuntimeEnv, RuntimeEnv.layer);
 		const format = options.format ?? "auto";
 		const ndjson =
 			format === "json" ||

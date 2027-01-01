@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CliInteractive, CliLinks, CliTheme } from "@effected/cli-kit";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Cause, ConfigProvider, Effect, Exit, Layer, Logger, Option, Runtime } from "effect";
 import { TestConsole } from "effect/testing";

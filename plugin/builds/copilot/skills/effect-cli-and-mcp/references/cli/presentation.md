@@ -40,7 +40,7 @@ More than one audience flag is a usage error (exit `64`) even when they agree, a
 
 ## Audience and interactivity
 
-`@effected/env`'s `Audience` is `{ kind: "human" | "agent" | "ci", source: "override" | "detected" | "flag" }`. Precedence: an audience flag, then a valid value in the override variable you name (`env.audienceEnvVar`), then agent detection, then CI detection, then human. **An agent running inside a CI job is an agent.** `Audience.detect(runtimeEnv)` is the pure detection rule over a `RuntimeEnv` snapshot.
+`@effected/env`'s `Audience.Audience` service is `{ kind: "human" | "agent" | "ci", source: "override" | "detected" | "flag" }`. Precedence: an audience flag, then a valid value in the override variable you name (`env.audienceEnvVar`), then agent detection, then CI detection, then human. **An agent running inside a CI job is an agent.** `Audience.detect(runtimeEnv)` is the pure detection rule over a `RuntimeEnv.RuntimeEnv` snapshot.
 
 `CliInteractive` is a `Context.Reference<boolean>`, read with `yield* CliInteractive` and never in `R`. It is `true` only for a **human** audience with a terminal on **both** stdin and stdout and a `TERM` that is not `dumb`: a dumb terminal cannot move the cursor, so it gets what a pipe gets. `CliInteractive.unless(condition)` switches prompting off for one subtree and can only narrow. `--human` recomputes it from the terminal facts, so a person running the tool inside an agent can ask for the human experience; a non-human flag turns it off and drops core's `--wizard`.
 
@@ -48,7 +48,7 @@ Not interactive, `CliEnv` replaces `Terminal` with a gated one: `readLine` fails
 
 ## `CliEnv`
 
-`CliEnv.layer(options?)` → `Layer<CurrentRuntimeEnv | TerminalEnv | Audience | CliTheme | CliLinks | Terminal, never, Stdio | Terminal>` builds the environment once, in order: the runtime snapshot, the terminal snapshot from the real terminal, the audience, the theme, editor links, then the `CliInteractive` decision and the two gates (`CliPrompt.gateTerminal`, `CliPrompt.gateWizard`) plus `CliTheme.promptTheme`, so core's own prompts follow the theme. Every environment read goes through `Config` and degrades to "unset" when it fails; only `Stdio` or `Terminal` failing fails the layer. Under `CliRuntime.main` pass the same options as `env` rather than providing the layer yourself. A test fixes the same services with `CliEnv.layerTest({ tty?, term?, audience?, columns?, color?, theme? })`, which reads nothing of the host's (see `testing-a-cli.md`).
+`CliEnv.layer(options?)` → `Layer<RuntimeEnv.CurrentRuntimeEnv | TerminalEnv.TerminalEnv | Audience.Audience | CliTheme | CliLinks | Terminal, never, Stdio | Terminal>` builds the environment once, in order: the runtime snapshot, the terminal snapshot from the real terminal, the audience, the theme, editor links, then the `CliInteractive` decision and the two gates (`CliPrompt.gateTerminal`, `CliPrompt.gateWizard`) plus `CliTheme.promptTheme`, so core's own prompts follow the theme. Every environment read goes through `Config` and degrades to "unset" when it fails; only `Stdio` or `Terminal` failing fails the layer. Under `CliRuntime.main` pass the same options as `env` rather than providing the layer yourself. A test fixes the same services with `CliEnv.layerTest({ tty?, term?, audience?, columns?, color?, theme? })`, which reads nothing of the host's (see `testing-a-cli.md`).
 
 | `CliEnvOptions` | What it does |
 | --- | --- |
@@ -75,7 +75,7 @@ Every colour decision is `@effected/env`'s `TerminalEnv`, read through `Config`,
 
 Core's built-in help, version and error output uses an installed `CliOutput.Formatter` when there is one, and otherwise core's own `TerminalCapabilities` reference, whose rule differs: there a non-empty `NO_COLOR` beats `FORCE_COLOR`. `main` and `CliColor.formatterLayer` install the formatter, so help follows the rule above; a program that installs neither gets core's rule for its help and this one for everything else, and with both variables set the two disagree.
 
-`ColorLevel` is `"none" | "basic" | "256" | "truecolor"`, per stream: `TerminalEnv.stdout.color` and `TerminalEnv.stderr.color`. `CliColor.enabled` (`Effect<boolean, never, Stdio>`) is the same decision for stdout as a plain boolean, and `CliColor.formatterLayer(overrides?)` builds core's formatter from it, for a program that does not use `env`. **An agent audience never receives an escape of any kind** — no colour, no hyperlink — whatever the colour level says, and even from an explicit `Render.ansi`.
+`ColorLevel.ColorLevel` is `"none" | "basic" | "256" | "truecolor"`, per stream: `stdout.color` and `stderr.color` of the `TerminalEnv.TerminalEnv` service. `CliColor.enabled` (`Effect<boolean, never, Stdio>`) is the same decision for stdout as a plain boolean, and `CliColor.formatterLayer(overrides?)` builds core's formatter from it, for a program that does not use `env`. **An agent audience never receives an escape of any kind** — no colour, no hyperlink — whatever the colour level says, and even from an explicit `Render.ansi`.
 
 A test fixes the environment with `Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ FORCE_COLOR: "0" }))` or fixes the answer outright with `TerminalEnv.layerTest({ stdout: { color: "none" } })`; never mutate `process.env`.
 
@@ -88,7 +88,7 @@ A test fixes the environment with `Effect.provideService(ConfigProvider.ConfigPr
 
 ## Messages: `CliMessage`
 
-`CliMessage.success`, `info`, `warning`, `failure` and `status(vocab, name, text, { stream? })` each write **one themed line through `Console`, never the logger**, so no log level silences them. `success` and `info` go to stdout; `warning` and `failure` to stderr; `status` defaults to stderr for a rank at or above `warning`'s. Only the glyph is painted; an agent gets the glyph and plain text. They require `CliTheme | Audience`.
+`CliMessage.success`, `info`, `warning`, `failure` and `status(vocab, name, text, { stream? })` each write **one themed line through `Console`, never the logger**, so no log level silences them. `success` and `info` go to stdout; `warning` and `failure` to stderr; `status` defaults to stderr for a rank at or above `warning`'s. Only the glyph is painted; an agent gets the glyph and plain text. They require `CliTheme | Audience.Audience`.
 
 A status line that belongs on the **log channel** (filtered by the level, routed to stderr) is `CliLog.status(vocab, name, text, { level?, indent? })`: the logger sanitises every line a program logs, which would strip a glyph painted by hand, so the kit paints the glyph itself and keeps it, still sanitising `text`. The level follows the status's rank (`Error` from `failure`'s, `Warn` from `warning`'s, else `Info`); `indent` (spaces, or a sanitised string) goes before the glyph, for a line inside an indented report block. To paint lines of your own for an audience, apply the kit's rule with `CliTheme.forAudience(theme.forStream(stream), audience.kind)` (an agent gets the colourless theme) rather than re-implementing it.
 
@@ -123,7 +123,7 @@ const report = [
 ]
 
 // The effectful edge: picks the renderer from the audience and writes with Console.
-export const print: Effect.Effect<void, never, CliTheme | TerminalEnv | Audience | CliLinks> = Doc.print(report)
+export const print: Effect.Effect<void, never, CliTheme | TerminalEnv.TerminalEnv | Audience.Audience | CliLinks> = Doc.print(report)
 
 // Pure, outside Effect: an agent's context is escape-free.
 export const text: string = Render.plain(report, Render.contextOf({ audience: "agent" }))
@@ -170,7 +170,7 @@ To customise it, pass `render(error, details)` to `main`. `details` is `{ cause,
 `CliLog.layer(options?)` **owns the whole logger set**: it installs the plain `CliLogger` for ordinary lines plus a diagnostics sink on stderr, and replaces whatever was installed without reading it. Use it instead of `CliLogger.layer`, never on top of it, and never install your own `Logger.layer([...])` beside it: that silently replaces the set, and the diagnostics go quiet with no error. Under `CliRuntime.main`, pass the options as `env.log`.
 
 - **Level:** `CliLog.Level` is a reference defaulting to `None`, filtered on its own threshold. `level` beats `envVar` (e.g. `"TOOL_LOG_LEVEL"`, read through `Config`); core's `--log-level` beats both while set. An invalid value warns once and never fails the run.
-- **Format:** `"auto"` (the default) decides **by audience alone**: NDJSON for an agent or a CI, a pretty line for a human. Stderr's terminal state never decides the format. `"json"` and `"pretty"` fix it. The requirements follow the format: `json` needs nothing, `pretty` needs `TerminalEnv`, `auto` needs `Audience | TerminalEnv`.
+- **Format:** `"auto"` (the default) decides **by audience alone**: NDJSON for an agent or a CI, a pretty line for a human. Stderr's terminal state never decides the format. `"json"` and `"pretty"` fix it. The requirements follow the format: `json` needs nothing, `pretty` needs `TerminalEnv.TerminalEnv`, `auto` needs `Audience.Audience | TerminalEnv.TerminalEnv`.
 - **NDJSON:** each line is core's `Logger.formatJson`. Stderr is not pure NDJSON while diagnostics are on, so a parser reads the lines that start with `{`.
 - **`component(name)`** annotates a line: `Effect.logInfo("wrote").pipe(CliLog.component("init"))`.
 - **`file: { envVar } | { path }`** adds an async NDJSON file sink; the layer then requires `FileSystem | Path`. It reports its first write error once and then drops lines, and waits at most two seconds for its drain on exit.

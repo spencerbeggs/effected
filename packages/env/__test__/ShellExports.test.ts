@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import { Effect, Result } from "effect";
-import type { ShellExportsErrorReason } from "../src/ShellExports.js";
-import { ShellExports, ShellExportsError } from "../src/ShellExports.js";
+import * as ShellExports from "../src/ShellExports.js";
 
 const ok = (text: string): Record<string, string> => {
 	const parsed = ShellExports.parseResult(text);
@@ -13,7 +12,7 @@ const ok = (text: string): Record<string, string> => {
 	return { ...parsed.success };
 };
 
-const rejection = (text: string): ShellExportsError => {
+const rejection = (text: string): ShellExports.ShellExportsError => {
 	const parsed = ShellExports.parseResult(text);
 	if (Result.isSuccess(parsed)) return assert.fail(`accepted ${JSON.stringify(text)}`);
 	return parsed.failure;
@@ -86,7 +85,7 @@ describe("ShellExports.parseResult: the dialect", () => {
 		Effect.gen(function* () {
 			assert.deepStrictEqual({ ...(yield* ShellExports.parse("export A=1\n")) }, { A: "1" });
 			const failure = yield* Effect.flip(ShellExports.parse("export A=$X\n"));
-			assert.instanceOf(failure, ShellExportsError);
+			assert.instanceOf(failure, ShellExports.ShellExportsError);
 			assert.strictEqual(failure.reason, "expansion");
 		}),
 	);
@@ -94,7 +93,7 @@ describe("ShellExports.parseResult: the dialect", () => {
 
 // Every input the review named, plus the dialect's other edges: each must reject the WHOLE text, at the first
 // offending character, even with valid exports around it.
-const NEGATIVE: ReadonlyArray<readonly [text: string, reason: ShellExportsErrorReason]> = [
+const NEGATIVE: ReadonlyArray<readonly [text: string, reason: ShellExports.ErrorReason]> = [
 	["eval 'export A=1'", "unsupported-statement"],
 	["if true; then export A=1; fi", "unsupported-statement"],
 	["{ export A=1; }", "unsupported-statement"],
@@ -201,7 +200,7 @@ describe("ShellExports.parseResult: anything else rejects the whole text", () =>
 
 	it("the failure is a ShellExportsError with a readable message", () => {
 		const error = rejection("export A=*\n");
-		assert.instanceOf(error, ShellExportsError);
+		assert.instanceOf(error, ShellExports.ShellExportsError);
 		assert.strictEqual(error._tag, "ShellExportsError");
 		assert.strictEqual(error.message, "Not a shell export file: expansion at line 1, column 10");
 	});
@@ -212,18 +211,18 @@ const bytes = (...parts: ReadonlyArray<string | ReadonlyArray<number>>): Uint8Ar
 	new Uint8Array(parts.flatMap((part) => (typeof part === "string" ? [...new TextEncoder().encode(part)] : [...part])));
 
 const okBytes = (input: Uint8Array): Record<string, string> => {
-	const parsed = ShellExports.parseBytesResult(input);
+	const parsed = ShellExports.decodeResult(input);
 	if (Result.isFailure(parsed)) assert.fail(`rejected bytes: ${parsed.failure.message}`);
 	return { ...parsed.success };
 };
 
-const bytesRejection = (input: Uint8Array): ShellExportsError => {
-	const parsed = ShellExports.parseBytesResult(input);
+const bytesRejection = (input: Uint8Array): ShellExports.ShellExportsError => {
+	const parsed = ShellExports.decodeResult(input);
 	if (Result.isSuccess(parsed)) return assert.fail("accepted bytes");
 	return parsed.failure;
 };
 
-describe("ShellExports.parseBytesResult", () => {
+describe("ShellExports.decodeResult", () => {
 	it("bash 3.2's printf %q shape: raw high bytes and octal escapes in one $'…' join into one character", () => {
 		// What macOS /bin/bash 3.2 writes for 日本 under a UTF-8 locale (captured with od -c).
 		const input = bytes("export A=$'", [0xe6], "\\227", [0xa5, 0xe6], "\\234", [0xac], "'\n");
@@ -243,7 +242,7 @@ describe("ShellExports.parseBytesResult", () => {
 		];
 		for (const text of texts)
 			assert.deepStrictEqual(
-				ShellExports.parseBytesResult(new TextEncoder().encode(text)),
+				ShellExports.decodeResult(new TextEncoder().encode(text)),
 				ShellExports.parseResult(text),
 				JSON.stringify(text),
 			);
@@ -280,11 +279,11 @@ describe("ShellExports.parseBytesResult", () => {
 		assert.deepStrictEqual(okBytes(bytes("# ", [0xff, 0xa5], "\nexport A=1\n")), { A: "1" }));
 });
 
-describe("ShellExports.quote", () => {
+describe("ShellExports.quoteUnsafe", () => {
 	it("bare when safe, '' for empty, single quotes otherwise, $'…' for a control character, ~ always quoted", () =>
 		assert.deepStrictEqual(
 			["a/b:c=d", "", "it's here", "x\ny\u0001", "tab\there", "\r", "\u007f", "~", "~/x", "a:~/x", "日本"].map((v) =>
-				ShellExports.quote(v),
+				ShellExports.quoteUnsafe(v),
 			),
 			[
 				"a/b:c=d",
@@ -316,18 +315,18 @@ describe("ShellExports.quote", () => {
 			"''",
 		];
 		for (const value of values)
-			assert.deepStrictEqual(ok(`export A=${ShellExports.quote(value)}\n`), { A: value }, JSON.stringify(value));
+			assert.deepStrictEqual(ok(`export A=${ShellExports.quoteUnsafe(value)}\n`), { A: value }, JSON.stringify(value));
 	});
 
 	it("posix dialect keeps control characters literal inside single quotes", () => {
-		assert.strictEqual(ShellExports.quote("a\nb\x7f", { dialect: "posix" }), "'a\nb\x7f'");
-		assert.strictEqual(ShellExports.quote("it's\t", { dialect: "posix" }), "'it'\\''s\t'");
+		assert.strictEqual(ShellExports.quoteUnsafe("a\nb\x7f", { dialect: "posix" }), "'a\nb\x7f'");
+		assert.strictEqual(ShellExports.quoteUnsafe("it's\t", { dialect: "posix" }), "'it'\\''s\t'");
 	});
 	it("always single-quotes words that would be bare", () => {
-		assert.strictEqual(ShellExports.quote("abc", { always: true }), "'abc'");
-		assert.strictEqual(ShellExports.quote("", { always: true }), "''");
-		assert.strictEqual(ShellExports.quote("a\nb", { always: true }), "$'a\\nb'");
-		assert.throws(() => ShellExports.quote("a\0", { always: true, dialect: "posix" }), RangeError);
+		assert.strictEqual(ShellExports.quoteUnsafe("abc", { always: true }), "'abc'");
+		assert.strictEqual(ShellExports.quoteUnsafe("", { always: true }), "''");
+		assert.strictEqual(ShellExports.quoteUnsafe("a\nb", { always: true }), "$'a\\nb'");
+		assert.throws(() => ShellExports.quoteUnsafe("a\0", { always: true, dialect: "posix" }), RangeError);
 	});
 	it("quoteResult succeeds with the quote word and fails typed on NUL and lone surrogates", () => {
 		assert.deepStrictEqual(ShellExports.quoteResult("it's", { always: true }), Result.succeed("'it'\\''s'"));
@@ -336,18 +335,18 @@ describe("ShellExports.quote", () => {
 		const lone = ShellExports.quoteResult("\ud800");
 		assert.isTrue(Result.isFailure(lone) && lone.failure.reason === "lone-surrogate");
 	});
-	it("is the word format writes: format({ A: v }) is export A=quote(v)", () => {
+	it("is the word format writes: format({ A: v }) is export A=quoteUnsafe(v)", () => {
 		for (const value of ["", "plain", "a b", "x\ny", "it's", "~"])
-			assert.strictEqual(ShellExports.format({ A: value }), `export A=${ShellExports.quote(value)}\n`);
+			assert.strictEqual(ShellExports.format({ A: value }), `export A=${ShellExports.quoteUnsafe(value)}\n`);
 	});
 
 	it("throws RangeError on NUL and on a lone surrogate, high or low, as format does", () => {
-		assert.throws(() => ShellExports.quote("a\0b"), RangeError);
-		assert.throws(() => ShellExports.quote("\0"), RangeError);
-		assert.throws(() => ShellExports.quote("a\uD800"), RangeError);
-		assert.throws(() => ShellExports.quote("\uDC00b"), RangeError);
+		assert.throws(() => ShellExports.quoteUnsafe("a\0b"), RangeError);
+		assert.throws(() => ShellExports.quoteUnsafe("\0"), RangeError);
+		assert.throws(() => ShellExports.quoteUnsafe("a\uD800"), RangeError);
+		assert.throws(() => ShellExports.quoteUnsafe("\uDC00b"), RangeError);
 		// A whole surrogate pair is an ordinary character.
-		assert.strictEqual(ShellExports.quote("😀"), "'😀'");
+		assert.strictEqual(ShellExports.quoteUnsafe("😀"), "'😀'");
 	});
 });
 
@@ -646,7 +645,7 @@ const BASH3 = "/bin/bash";
 const bash3Version = spawnSync(BASH3, ["--version"], { encoding: "utf8", timeout: 10_000 });
 const hasBash3 = bash3Version.status === 0 && /version 3\.2\./.test(bash3Version.stdout ?? "");
 
-describe.skipIf(!hasBash3)("ShellExports.parseBytesResult against bash 3.2", () => {
+describe.skipIf(!hasBash3)("ShellExports.decodeResult against bash 3.2", () => {
 	it("control: bash 3.2 really writes raw high bytes inside $'…', which parseResult cannot read", () => {
 		assert.isAbove(nonAsciiMaps.length, 5);
 		const input = printfBytes(BASH3, Object.assign({}, ...nonAsciiMaps), "en_US.UTF-8");
@@ -655,7 +654,7 @@ describe.skipIf(!hasBash3)("ShellExports.parseBytesResult against bash 3.2", () 
 	});
 
 	for (const lcAll of ["C", "en_US.UTF-8"]) {
-		it(`bash 3.2's printf %q bytes, then parseBytesResult, give back every map (LC_ALL=${lcAll})`, () => {
+		it(`bash 3.2's printf %q bytes, then decodeResult, give back every map (LC_ALL=${lcAll})`, () => {
 			for (const map of bash3Maps) assert.deepStrictEqual(okBytes(printfBytes(BASH3, map, lcAll)), map);
 		});
 	}
@@ -666,7 +665,7 @@ describe.skipIf(!hasBash3)("ShellExports.parseBytesResult against bash 3.2", () 
 		assert.strictEqual(bytesRejection(input).reason, "expansion");
 	});
 
-	it("bash 3.2 sourcing its own printf %q bytes exports exactly what parseBytesResult returns", () => {
+	it("bash 3.2 sourcing its own printf %q bytes exports exactly what decodeResult returns", () => {
 		for (const map of nonAsciiMaps) {
 			const input = printfBytes(BASH3, map, "en_US.UTF-8");
 			const names = Object.keys(map);
@@ -764,14 +763,14 @@ describe.skipIf(!(hasBash3 && hasBash5))("$'…' escapes mean the same to bash 3
 		const input = encode("\\c?");
 		assert.deepStrictEqual(exportedBytes(BASH3, input), [0x1f]);
 		assert.deepStrictEqual(exportedBytes("bash", input), [0x7f]);
-		assert.isTrue(Result.isFailure(ShellExports.parseBytesResult(input)));
+		assert.isTrue(Result.isFailure(ShellExports.decodeResult(input)));
 	});
 
 	it("every escape the dialect accepts exports identically under both, as what parse returns", () => {
 		const targets = new Set<string>();
 		const cases = ESCAPE_BODIES.flatMap((body) => {
 			const input = encode(body);
-			const parsed = ShellExports.parseBytesResult(input);
+			const parsed = ShellExports.decodeResult(input);
 			if (Result.isFailure(parsed)) return [];
 			if (body.startsWith("\\c")) targets.add(body.slice(2, 3));
 			return [{ body, input, expected: [...new TextEncoder().encode(parsed.success.V)] }];
@@ -792,7 +791,7 @@ describe.skipIf(!(hasBash3 && hasBash5))("$'…' escapes mean the same to bash 3
 
 describe.skipIf(!hasBash5)("bash 5's printf %q reads back through both entry points", () => {
 	for (const lcAll of ["C", "en_US.UTF-8"]) {
-		it(`parseResult over the text and parseBytesResult over the bytes give back every map (LC_ALL=${lcAll})`, () => {
+		it(`parseResult over the text and decodeResult over the bytes give back every map (LC_ALL=${lcAll})`, () => {
 			for (const map of maps) {
 				const input = printfBytes("bash", map, lcAll);
 				assert.deepStrictEqual(okBytes(input), map);
@@ -998,7 +997,7 @@ const bashArguments = (bin: string, words: ReadonlyArray<string>, lcAll: string)
 	return args;
 };
 
-describe.skipIf(bashShells.length === 0)("ShellExports.quote against real bash", () => {
+describe.skipIf(bashShells.length === 0)("ShellExports.quoteUnsafe against real bash", () => {
 	it("the oracle input is real: hundreds of values, control characters and quotes among them", () => {
 		assert.isAbove(quoteValues.length, 200);
 		assert.isTrue(quoteValues.some((value) => value.includes("\n")));
@@ -1012,7 +1011,7 @@ describe.skipIf(bashShells.length === 0)("ShellExports.quote against real bash",
 				assert.deepStrictEqual(
 					bashArguments(
 						bin,
-						quoteValues.map((v) => ShellExports.quote(v)),
+						quoteValues.map((v) => ShellExports.quoteUnsafe(v)),
 						lcAll,
 					),
 					quoteValues,
@@ -1021,7 +1020,7 @@ describe.skipIf(bashShells.length === 0)("ShellExports.quote against real bash",
 
 	it.skipIf(!hasBash3)("control: bash 3.2's own printf %q leaves a leading ~ bare, and quote does not", () => {
 		assert.strictEqual(new TextDecoder().decode(printfBytes(BASH3, { A: "~/x" }, "en_US.UTF-8")), "export A=~/x\n");
-		assert.deepStrictEqual(bashArguments(BASH3, [ShellExports.quote("~/x")], "en_US.UTF-8"), ["~/x"]);
+		assert.deepStrictEqual(bashArguments(BASH3, [ShellExports.quoteUnsafe("~/x")], "en_US.UTF-8"), ["~/x"]);
 	});
 });
 
@@ -1044,7 +1043,7 @@ const shArguments = (bin: string, words: ReadonlyArray<string>): ReadonlyArray<s
 const posixShells = [...["/bin/sh", "/bin/dash"].filter((bin) => existsSync(bin)), ...bashShells.map(([bin]) => bin)];
 const portableValues = quoteValues.filter((value) => !value.includes("\0") && !/[\ud800-\udfff]/.test(value));
 
-describe.skipIf(posixShells.length === 0)("ShellExports.quote posix and always against real shells", () => {
+describe.skipIf(posixShells.length === 0)("ShellExports.quoteUnsafe posix and always against real shells", () => {
 	// `always` alone keeps the bash `$'…'` form, which dash does not read.
 	for (const bin of posixShells)
 		for (const options of [{ dialect: "posix" }, { always: true }, { dialect: "posix", always: true }] as const)
@@ -1054,7 +1053,7 @@ describe.skipIf(posixShells.length === 0)("ShellExports.quote posix and always a
 					assert.deepStrictEqual(
 						shArguments(
 							bin,
-							portableValues.map((v) => ShellExports.quote(v, options)),
+							portableValues.map((v) => ShellExports.quoteUnsafe(v, options)),
 						),
 						portableValues,
 					),
@@ -1062,10 +1061,10 @@ describe.skipIf(posixShells.length === 0)("ShellExports.quote posix and always a
 
 	it("posix never writes $'…' and always never writes a bare word", () => {
 		for (const value of portableValues) {
-			assert.isFalse(ShellExports.quote(value, { dialect: "posix" }).startsWith("$'"), JSON.stringify(value));
+			assert.isFalse(ShellExports.quoteUnsafe(value, { dialect: "posix" }).startsWith("$'"), JSON.stringify(value));
 			assert.isTrue(
-				ShellExports.quote(value, { always: true }).startsWith("'") ||
-					ShellExports.quote(value, { always: true }).startsWith("$'"),
+				ShellExports.quoteUnsafe(value, { always: true }).startsWith("'") ||
+					ShellExports.quoteUnsafe(value, { always: true }).startsWith("$'"),
 			);
 		}
 	});

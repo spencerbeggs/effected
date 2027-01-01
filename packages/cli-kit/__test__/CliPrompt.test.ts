@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Cause, Console, Effect, Exit, Layer, Queue, Runtime, Terminal } from "effect";
 import { Command, Flag, Prompt, TerminalCapabilities } from "effect/cli";
 import { CliInteractive, CliPrompt, CliRuntime } from "../src/index.js";

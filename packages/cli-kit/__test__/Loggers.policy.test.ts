@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Cause, Console, Effect, Layer, Option } from "effect";
 import type { CliLogOptions } from "../src/index.js";
 import { CliLog, CliLogger } from "../src/index.js";
@@ -21,7 +23,7 @@ const capturing = () => {
 
 type Ci = "github-actions" | "generic" | "absent";
 
-const runtime = (ci: Ci) => (ci === "absent" ? Layer.empty : CurrentRuntimeEnv.layerTest({ ci: Option.some(ci) }));
+const runtime = (ci: Ci) => (ci === "absent" ? Layer.empty : RuntimeEnv.layerTest({ ci: Option.some(ci) }));
 
 /** Run `program` under the plain CliLogger and a captured Console, with an optional CurrentRuntimeEnv. */
 const plain = (program: Effect.Effect<void>, ci: Ci = "absent", options: Parameters<typeof CliLogger.layer>[0] = {}) =>
