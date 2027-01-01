@@ -39,10 +39,10 @@ sources:
     title: "The link check"
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T04:16:15Z
+  at: 2027-01-01T04:29:04Z
 x-okfit-integrity:
   generated:
-    body: 071a7aa62e21c838
+    body: 83d102268fe7d757
 ---
 
 # @effected/bundler
@@ -164,7 +164,7 @@ What the result rests on:
 
 Inlining is the other edge: **tsgo declares only the package's own project, so `bundledPackages` naming a sibling inlines the sibling's built declarations rather than its source.** The partition's dts-emit tsconfig maps that sibling, and only that sibling, to `dist/prod/<canonical group>/pkg`, the one case that writes `paths`, and a sibling with no build fails `BuildConfigError` before any pass. A package inlining a sibling therefore needs `dependsOn: ["^build"]`, the single exception to the no-`^build` verdict. The spike pins both halves. In the kit only [`@effected/plugin`](plugin.md) sets `bundledPackages`; [vitest-agent](../consumers/vitest-agent.md) does too, for its reporter and UI API docs.
 
-The edge this leaves: **a sibling's public function whose return type its entry point does not export gives a consumer's inferred declaration an `any` from source**, which tsgo writes without a diagnostic. From a sibling that exports `"./*"` tsgo names the type by the file that holds it instead, `import("@effected/env/internal/…")` included, though the published manifest's `"./internal/*": null` refuses that path. The spike pins both. The rolled-up `dist` gave a different wrong answer for the same site, a dangling name or a copied structure. The kit is guarded twice: the sibling's own API Extractor gate makes a public function returning an unexported type fatal in CI, and the meta pass reports the consumer's `any` itself, as [an inferred-any export](#exports-the-declaration-pass-typed-any).
+The edge this leaves: **a sibling's public function whose return type its entry point does not export gives a consumer's inferred declaration an `any` from source**, which tsgo writes without a diagnostic. From a sibling that exports `"./*"` tsgo names the type by the file that holds it instead, `import("@effected/env/internal/…")` included, though the published manifest's `"./internal/*": null` refuses that path. The spike pins both. The rolled-up `dist` gave a different wrong answer for the same site, a dangling name or a copied structure. For every sibling, its own API Extractor gate makes a public function returning an unexported type fatal in CI (`ae-forgotten-export`). For a sibling with a flat index there is a second guard, because the meta pass reports the consumer's `any` as [an inferred-any export](#exports-the-declaration-pass-typed-any). For a sibling that exports `"./*"` no `any` is written, so that check does not see it and the sibling's own gate is the only one.
 
 ## The two declaration layouts
 

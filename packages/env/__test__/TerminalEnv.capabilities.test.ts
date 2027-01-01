@@ -47,25 +47,31 @@ describe("TerminalEnv.colorLevelFrom", () => {
 				{ CI: "true", GITHUB_ACTIONS: "true" },
 				{ NO_COLOR: "1", TERM: "xterm-256color" },
 			]) {
-				assert.strictEqual(TerminalEnv.colorLevelFrom(env, true), nodeDepth(env), JSON.stringify(env));
+				assert.strictEqual(TerminalEnv.colorLevelFrom(env, { isTTY: true }), nodeDepth(env), JSON.stringify(env));
 			}
 		}),
 	);
 
 	it.effect("a stream that is not a terminal has none, unless FORCE_COLOR says otherwise", () =>
 		Effect.sync(() => {
-			assert.strictEqual(TerminalEnv.colorLevelFrom({ TERM: "xterm-256color" }, false), "none");
-			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: "2" }, false), "256");
+			assert.strictEqual(TerminalEnv.colorLevelFrom({ TERM: "xterm-256color" }, { isTTY: false }), "none");
+			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: "2" }, { isTTY: false }), "256");
 			// FORCE_COLOR beats NO_COLOR, as in Node.
-			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: "3", NO_COLOR: "1" }, false), "truecolor");
+			assert.strictEqual(
+				TerminalEnv.colorLevelFrom({ FORCE_COLOR: "3", NO_COLOR: "1" }, { isTTY: false }),
+				"truecolor",
+			);
 		}),
 	);
 
 	it.effect("an empty or undefined value reads as unset, as the layer reads it", () =>
 		Effect.sync(() => {
 			// Unnormalised, FORCE_COLOR="" would force basic colour onto a pipe.
-			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: "" }, false), "none");
-			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: undefined, TERM: "xterm" }, true), "basic");
+			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: "" }, { isTTY: false }), "none");
+			assert.strictEqual(
+				TerminalEnv.colorLevelFrom({ FORCE_COLOR: undefined, TERM: "xterm" }, { isTTY: true }),
+				"basic",
+			);
 		}),
 	);
 
@@ -81,7 +87,11 @@ describe("TerminalEnv.colorLevelFrom", () => {
 						),
 						withEnv(env),
 					);
-					assert.strictEqual(TerminalEnv.colorLevelFrom(env, isTTY), layered, `${JSON.stringify(env)} tty=${isTTY}`);
+					assert.strictEqual(
+						TerminalEnv.colorLevelFrom(env, { isTTY }),
+						layered,
+						`${JSON.stringify(env)} tty=${isTTY}`,
+					);
 				}
 			}
 		}),

@@ -217,7 +217,7 @@ describe("RuntimeEnv.fromRecord", () => {
 	});
 });
 
-describe("CurrentRuntimeEnv.layerFrom", () => {
+describe("RuntimeEnv.layerFromEnv", () => {
 	class First extends Context.Service<First, Option.Option<string>>()("test/First") {}
 	class Second extends Context.Service<Second, Option.Option<string>>()("test/Second") {}
 	const envOf = Effect.gen(function* () {
@@ -275,31 +275,33 @@ describe("CurrentRuntimeEnv.layerFrom", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	it.effect("the same layerFrom value used twice in one graph is read twice: each use sees the provider as it is", () =>
-		Effect.gen(function* () {
-			let reads = 0;
-			const counting = ConfigProvider.make((path) => {
-				reads += 1;
-				return ConfigProvider.fromUnknown({ CLAUDECODE: "1" }).load(path);
-			});
-			const shared = RuntimeEnv.layerFromEnv(counting);
-			const graph = Layer.mergeAll(
-				Layer.effect(First, agentOf).pipe(Layer.provide(shared)),
-				Layer.effect(Second, agentOf).pipe(Layer.provide(shared)),
-			);
-			yield* Layer.build(graph);
-			const perBuild = reads / 2;
-			assert.isAbove(perBuild, 0);
-			assert.strictEqual(Number.isInteger(perBuild), true);
-			// A single build reads each key once; two uses read it twice as often.
-			let single = 0;
-			const once = ConfigProvider.make((path) => {
-				single += 1;
-				return ConfigProvider.fromUnknown({ CLAUDECODE: "1" }).load(path);
-			});
-			yield* Layer.build(Layer.effect(First, agentOf).pipe(Layer.provide(RuntimeEnv.layerFromEnv(once))));
-			assert.strictEqual(reads, single * 2);
-		}).pipe(Effect.scoped),
+	it.effect(
+		"the same layerFromEnv value used twice in one graph is read twice: each use sees the provider as it is",
+		() =>
+			Effect.gen(function* () {
+				let reads = 0;
+				const counting = ConfigProvider.make((path) => {
+					reads += 1;
+					return ConfigProvider.fromUnknown({ CLAUDECODE: "1" }).load(path);
+				});
+				const shared = RuntimeEnv.layerFromEnv(counting);
+				const graph = Layer.mergeAll(
+					Layer.effect(First, agentOf).pipe(Layer.provide(shared)),
+					Layer.effect(Second, agentOf).pipe(Layer.provide(shared)),
+				);
+				yield* Layer.build(graph);
+				const perBuild = reads / 2;
+				assert.isAbove(perBuild, 0);
+				assert.strictEqual(Number.isInteger(perBuild), true);
+				// A single build reads each key once; two uses read it twice as often.
+				let single = 0;
+				const once = ConfigProvider.make((path) => {
+					single += 1;
+					return ConfigProvider.fromUnknown({ CLAUDECODE: "1" }).load(path);
+				});
+				yield* Layer.build(Layer.effect(First, agentOf).pipe(Layer.provide(RuntimeEnv.layerFromEnv(once))));
+				assert.strictEqual(reads, single * 2);
+			}).pipe(Effect.scoped),
 	);
 });
 
@@ -378,7 +380,7 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 		),
 	);
 
-	it.effect("layerFrom over core's env provider reads a lower-case provider variable (bamboo_planKey)", () =>
+	it.effect("layerFromEnv over core's env provider reads a lower-case provider variable (bamboo_planKey)", () =>
 		Effect.gen(function* () {
 			const env = yield* RuntimeEnv.CurrentRuntimeEnv;
 			assert.deepStrictEqual(env.ci, Option.some("bamboo"));

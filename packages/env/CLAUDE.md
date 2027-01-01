@@ -29,12 +29,11 @@ tests.
   (`@effected/env/Sgr`); `src/index.ts` holds `export * as X` lines only.
   `CurrentRuntimeEnv` and its layers are in `RuntimeEnv`. `CiName` and
   `ColorLevel` hold types alone. `__test__/surface.test.ts` pins every module's
-  keys.
+  keys. Detectors live under `src/internal/` and are not exported.
 - `Sgr` imports no module but a type, so `@effected/env/Sgr` stays one file:
   `__test__/integration/built-package.int.test.ts` and a bundle budget hold it.
 - `quoteUnsafe` throws `RangeError` messages that start `ShellExports.quote:`.
   A test pins the text; leave it alone.
-  Detectors live under `src/internal/` and are not exported.
 
 ## The five oracles
 

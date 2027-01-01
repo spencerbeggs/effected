@@ -210,6 +210,16 @@ export const layerTest = (partial?: TestOptions): Layer.Layer<TerminalEnv> => {
 };
 
 /**
+ * The options {@link TerminalEnv.colorLevelFrom} takes.
+ *
+ * @public
+ */
+export interface ColorLevelFromOptions {
+	/** Whether the stream is attached to a terminal. */
+	readonly isTTY: boolean;
+}
+
+/**
  * The colour level of a stream, as a pure function of an environment record and whether the stream is a terminal:
  * no `Config`, no `Stdio`, no service.
  *
@@ -225,19 +235,19 @@ export const layerTest = (partial?: TestOptions): Layer.Layer<TerminalEnv> => {
  * ```ts
  * import { TerminalEnv } from "@effected/env"
  *
- * const level = TerminalEnv.colorLevelFrom({ TERM: "xterm-256color" }, true) // "256"
+ * const level = TerminalEnv.colorLevelFrom({ TERM: "xterm-256color" }, { isTTY: true }) // "256"
  * ```
  *
  * @param env - variable name to value
- * @param isTTY - whether the stream is attached to a terminal
+ * @param options - `isTTY` says whether the stream is attached to a terminal
  *
  * @public
  */
 export function colorLevelFrom(
 	env: Readonly<Record<string, string | undefined>>,
-	isTTY: boolean,
+	options: ColorLevelFromOptions,
 ): ColorLevel.ColorLevel {
-	return colorDepth(normalizeEnv(env), isTTY);
+	return colorDepth(normalizeEnv(env), options.isTTY);
 }
 
 /**

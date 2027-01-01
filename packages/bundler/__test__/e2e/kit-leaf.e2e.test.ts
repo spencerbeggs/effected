@@ -316,7 +316,7 @@ describe.skipIf(!SPIKE_ENABLED)("cli-kit from source siblings", () => {
 					plugins: [],
 					ci: false,
 				}).pipe(Effect.provide(NodeServices.layer));
-				// An entry is matched exactly, so it names the module the declaration imports.
+				// An entry without a glob matches only itself, so it names the subpath the declaration imports.
 				yield* buildCliKit(cwd, { bundledPackages: ["@effected/env/Audience"] });
 				assert.isNotEmpty(inlinedSiblingTypes(readFileSync(join(pkgDir, "index.d.ts"), "utf-8"), siblingNames));
 				rmSync(join(envDir, "dist"), { recursive: true, force: true });

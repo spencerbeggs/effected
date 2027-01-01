@@ -58,6 +58,7 @@
 | `ShellExports.quoteResult` | Function | `ShellExports.quoteUnsafe` without the throw: a value holding NUL or a lone surrogate fails with a `ShellExports.ShellQuoteError` instead of a `RangeError`, so a generator can report it as a typed input error. | quote one shell word, typed failure on nul or lone surrogate |
 | `ShellExports.quoteUnsafe` | Function | Quote `value` as one shell word: the same word `ShellExports.format` writes after `NAME=`, so `export NAME=${quoteUnsafe(value)}` reads back through `ShellExports.parseResult` as exactly `value`, and bash reads the word as exactly `value` wherever it is an argument. | quote one shell word, throws on nul or lone surrogate, posix sh or bash |
 | `TerminalEnv` | Namespace | What the terminal can do, per stream. | terminal facts per stream module, colour hyperlinks width |
+| `TerminalEnv.ColorLevelFromOptions` | Interface | The options `TerminalEnv.colorLevelFrom` takes. | |
 | `TerminalEnv.Options` | Interface | The options `TerminalEnv.layer` takes. | |
 | `TerminalEnv.Shape` | Interface | The shape of the `TerminalEnv.TerminalEnv` service: a snapshot taken when the layer is built, not a live view. | |
 | `TerminalEnv.StreamEnv` | Interface | What one output stream can do. | |
