@@ -2,9 +2,9 @@ import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Fiber, Layer, Metric, Option, Result } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { RuntimeChecksumError, RuntimeChecksumOptions } from "../src/checksum.js";
-import { ChecksumFetchError, ChecksumFileError, RuntimeChecksum } from "../src/checksum.js";
-import { RuntimeDistribution } from "../src/distribution.js";
+import type { RuntimeChecksumError, RuntimeChecksumOptions } from "../src/RuntimeChecksum.js";
+import { ChecksumFetchError, ChecksumFileError, RuntimeChecksum } from "../src/RuntimeChecksum.js";
+import { RuntimeDistribution } from "../src/RuntimeDistribution.js";
 
 const HEX_A = "a".repeat(64);
 const HEX_B = "b".repeat(64);

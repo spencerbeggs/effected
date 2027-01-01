@@ -6,7 +6,7 @@ import * as SemVer from "@effected/semver/SemVer";
 import { ModuleGraph } from "@effected/testing";
 import { Effect, Option, Result, Schema } from "effect";
 import { parseSync } from "oxc-parser";
-import type { DistributionError } from "../src/distribution.js";
+import type { DistributionError } from "../src/RuntimeDistribution.js";
 import {
 	RuntimeArch,
 	RuntimeChecksumSource,
@@ -15,7 +15,7 @@ import {
 	RuntimeOs,
 	UnsupportedHostError,
 	UnsupportedVersionError,
-} from "../src/distribution.js";
+} from "../src/RuntimeDistribution.js";
 
 interface Expected {
 	readonly url: string;
@@ -609,18 +609,18 @@ describe("module isolation", () => {
 	};
 
 	// The module goes into GitHub Action bundles: it must not reach the resolvers, their HTTP code or their snapshots.
-	it("the entry reaches only effect, semver, the span seal, the telemetry keys and the Runtime vocabulary, never the resolution model", () => {
-		assert.deepStrictEqual(reach("distribution.ts"), {
-			files: ["Runtime.ts", "RuntimeDistribution.ts", "distribution.ts", "internal/telemetry.ts"],
+	it("the module reaches only effect, semver, the span seal, the telemetry keys and the Runtime vocabulary, never the resolution model", () => {
+		assert.deepStrictEqual(reach("RuntimeDistribution.ts"), {
+			files: ["Runtime.ts", "RuntimeDistribution.ts", "internal/telemetry.ts"],
 			packages: ["@effected/semver/SemVer", "@effected/telemetry/SpanSeal", "effect"],
 		});
 	});
 
 	// So does the checksum helper: it needs HttpClient, the HTTP metrics and the URL an error message shows, and no resolver, GitHub client or release
 	// snapshot. It reads a distribution structurally, so it does not even reach the tables.
-	it("the checksum entry reaches the HTTP metrics alone, never the resolvers, the GitHub client or snapshots", () => {
-		assert.deepStrictEqual(reach("checksum.ts"), {
-			files: ["RuntimeChecksum.ts", "checksum.ts", "internal/metrics.ts", "internal/shownUrl.ts"],
+	it("the checksum module reaches the HTTP metrics alone, never the resolvers, the GitHub client or snapshots", () => {
+		assert.deepStrictEqual(reach("RuntimeChecksum.ts"), {
+			files: ["RuntimeChecksum.ts", "internal/metrics.ts", "internal/shownUrl.ts"],
 			packages: [
 				"@effected/crypto/HttpRedaction",
 				"@effected/crypto/Sha256Hex",

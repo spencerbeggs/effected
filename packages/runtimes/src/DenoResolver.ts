@@ -6,7 +6,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import type { GitHubReleaseFeed, GitHubReleaseFeedError } from "./GitHub.js";
+import type { GitHubReleaseFeed, GitHubReleaseFeedError } from "./GitHubReleaseFeed.js";
 import { denoDefaults } from "./internal/defaults/deno.js";
 import type { GitHubRuntimeShape } from "./internal/githubRuntime.js";
 import { build } from "./internal/githubRuntime.js";

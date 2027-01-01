@@ -1,5 +1,5 @@
-// Fetching and reading a publisher's checksum file: the effectful half of a runtime digest, behind
-// `@effected/runtimes/checksum`. The pure descriptor says where the file is; this module reads it.
+// Fetching and reading a publisher's checksum file: the effectful half of a runtime digest. The pure
+// descriptor says where the file is; this module reads it.
 
 import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as Sha256Hex from "@effected/crypto/Sha256Hex";
@@ -17,7 +17,7 @@ import { shownUrl } from "./internal/shownUrl.js";
 
 /**
  * Where a checksum file is, and which entry in it to read: the shape of a
- * `RuntimeDistribution`'s `checksum` from `@effected/runtimes/distribution`.
+ * `RuntimeDistribution`'s `checksum`.
  *
  * @public
  */
@@ -302,9 +302,8 @@ const fetchText = (
  *
  * @remarks
  * Needs `HttpClient` alone; provide `FetchHttpClient.layer` at the edge.
- * Lives on `@effected/runtimes/checksum`, apart from the pure
- * `./distribution` subpath and from the resolvers, so an Action bundle that
- * imports it carries neither the resolvers nor their release snapshots.
+ * It reaches neither the download tables, the resolvers nor their release
+ * snapshots, so an Action bundle that imports it carries none of them.
  *
  * @public
  */

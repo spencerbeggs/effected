@@ -21,7 +21,7 @@ import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { parseSync } from "oxc-parser";
-import { GitHubReleaseFeed } from "../../src/GitHub.js";
+import { GitHubReleaseFeed } from "../../src/GitHubReleaseFeed.js";
 import { fetchGitHubReleases, fetchNodeReleases, fetchNodeSchedule, tryParseSemVer } from "../../src/internal/feeds.js";
 import type { RawNodeRelease, RawRelease } from "../../src/internal/types.js";
 import type { NodeScheduleData } from "../../src/NodeSchedule.js";

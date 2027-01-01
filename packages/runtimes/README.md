@@ -132,6 +132,22 @@ const program = Effect.gen(function* () {
 
 The Node schedule is keyed by release *line*, not by major — `nodejs/Release` publishes `v0.8`, `v0.10` and `v0.12` as three distinct lines, and parsing them all down to major `0` collapses them onto whichever came first.
 
+## Downloading
+
+`RuntimeDistribution` maps a version and a host to the archive's URL and layout, and `RuntimeChecksum` fetches the publisher's digest for it. Neither needs a resolver:
+
+```ts
+import { RuntimeChecksum, RuntimeDistribution } from "@effected/runtimes";
+import { Effect } from "effect";
+
+const program = Effect.gen(function* () {
+  const node = yield* RuntimeDistribution.resolve("node", { version: "24.11.0", os: "linux", arch: "x64" });
+  return { url: node.url, sha256: yield* RuntimeChecksum.sha256(node) };
+});
+```
+
+A bundler leaves the resolvers and their snapshots out of a program that uses only these two. A program that runs unbundled imports `@effected/runtimes/RuntimeDistribution` and `@effected/runtimes/RuntimeChecksum`, because the root loads the snapshots.
+
 ## Errors
 
 | Tag | Means | Recovery |
@@ -151,6 +167,8 @@ The Node schedule is keyed by release *line*, not by major — `nodejs/Release` 
 - `ResolvedVersions` — `source`, `versions`, `latest`, and optionally `lts` and `default`. An empty match is an error, not an empty result, so `latest` is always present.
 - `NodeSchedule` / `NodePhase` / `NodeScheduleEntry` — the `nodejs/Release` lifecycle schedule, keyed by release line, with `isLtsPhase` and `nodeReleaseLine` helpers.
 - `GitHubReleaseFeed` / `GitHubAuth` — a minimal GitHub REST client over `HttpClient`, with anonymous, explicit-token and environment-detected auth layers. Pagination is bounded, and a server-supplied `retry-after` is capped before it becomes a sleep.
+- `RuntimeDistribution` — where a release is downloaded from for a host: URL, archive format, executable path and checksum file, with no IO.
+- `RuntimeChecksum` — the publisher's SHA-256 digest for that archive, fetched through `HttpClient`.
 - `BunRelease`, `DenoRelease`, `NodeRelease` — the decoded release models, plus `GitHubTag` and `GitHubReleaseEntry` for the REST payloads they are built from.
 - Tagged errors throughout, each carrying its cause structurally.
 

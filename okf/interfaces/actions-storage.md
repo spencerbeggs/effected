@@ -10,7 +10,7 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T18:01:36Z
+  at: 2027-01-01T03:18:31Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:32.522Z
@@ -38,7 +38,7 @@ verified:
     at: 2026-12-13T19:20:05Z
 x-okfit-integrity:
   generated:
-    body: 68e94dadaeb9a154
+    body: 454abf4545af8dfa
   verified:
     by: human:spencer
     at: 2026-12-13T19:20:05Z
@@ -404,7 +404,7 @@ failed or timed-out attempt, a digest mismatch, an interruption mid-body)
 its directory is removed, so a retried or cancelled download leaves no
 partial file. A destination-less extract's directory is the caller's, and
 nothing removes it. Tool installation takes no edge to [`runtimes`](../modules/runtimes.md):
-that package's `./distribution` subpath answers where a Node.js, Bun or Deno
+that package's `RuntimeDistribution` module answers where a Node.js, Bun or Deno
 release downloads from and how its archive is laid out (`url`, `format`,
 `subdirectory`, `binary`), and this one takes those fields and installs
 files. The descriptor spreads straight into `provisionArchive` beside `tool`

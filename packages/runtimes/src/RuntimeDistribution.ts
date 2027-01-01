@@ -1,4 +1,4 @@
-// Where a runtime release is downloaded from: the tables and the pure lookups behind `@effected/runtimes/distribution`.
+// Where a runtime release is downloaded from: the tables and the pure lookups over them.
 
 import * as SemVer from "@effected/semver/SemVer";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
@@ -371,8 +371,7 @@ const emulation = (emulated: boolean): { readonly emulated?: true } => (emulated
  * such file per release, listing every archive, and Deno one per archive.
  * Deno's Windows archives are the exception in form: their file is
  * PowerShell's `Get-FileHash | Format-List` output, whose `Path` ends in
- * `name`. `RuntimeChecksum.sha256` from `@effected/runtimes/checksum` fetches
- * and reads either form.
+ * `name`. `RuntimeChecksum.sha256` fetches and reads either form.
  *
  * @public
  */
@@ -408,7 +407,7 @@ const checksumOf = (
  *   published, as a {@link RuntimeChecksumSource}; absent when the publisher
  *   ships none for this release (Deno before `2.0.1`). This is a location,
  *   not a digest: the module does no IO, so fetching it is
- *   `RuntimeChecksum.sha256` from `@effected/runtimes/checksum`.
+ *   `RuntimeChecksum.sha256`.
  * - `emulated` — `true` when the archive is the x64 build for an arm64
  *   Windows or macOS host, because the runtime publishes no native arm64
  *   build at that version; absent on every native answer, never `false`.

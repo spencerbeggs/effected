@@ -10,8 +10,7 @@ import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import type { GitHubReleaseFeedError } from "../GitHub.js";
-import { GitHubReleaseFeed } from "../GitHub.js";
+import { GitHubReleaseFeed } from "../GitHubReleaseFeed.js";
 import type {
 	FreshnessError,
 	Increments,
@@ -20,6 +19,7 @@ import type {
 	UnresolvableDefaultError,
 } from "../ResolvedVersions.js";
 import { buildReleases, fetchGitHubReleases } from "./feeds.js";
+import type { GitHubReleaseFeedError } from "./httpErrors.js";
 import { once } from "./once.js";
 import * as ReleaseIndex from "./releaseIndex.js";
 import { resolveWith } from "./resolve.js";

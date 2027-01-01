@@ -23,8 +23,8 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./checksum": "./src/checksum.ts",
-		"./distribution": "./src/distribution.ts",
+		"./RuntimeChecksum": "./src/RuntimeChecksum.ts",
+		"./RuntimeDistribution": "./src/RuntimeDistribution.ts",
 		"./package.json": "./package.json"
 	},
 	"scripts": {

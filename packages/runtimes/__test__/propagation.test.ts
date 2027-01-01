@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
-import { RuntimeChecksum } from "../src/checksum.js";
-import { RuntimeDistribution } from "../src/distribution.js";
 import { GitHubAuth, GitHubReleaseFeed } from "../src/index.js";
+import { RuntimeChecksum } from "../src/RuntimeChecksum.js";
+import { RuntimeDistribution } from "../src/RuntimeDistribution.js";
 
 const release = { tag_name: "v1.0.0", draft: false, prerelease: false, published_at: "2024-03-01T00:00:00Z" };
 

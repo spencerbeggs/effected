@@ -9,6 +9,12 @@
  *
  * Every result carries honest provenance in its `source` field.
  *
+ * `RuntimeDistribution` says where a release is downloaded from, with no IO, and
+ * `RuntimeChecksum` fetches the publisher's SHA-256 digest for that archive.
+ * Neither reaches a resolver or a bundled snapshot. Code that runs unbundled
+ * imports `@effected/runtimes/RuntimeDistribution` and
+ * `@effected/runtimes/RuntimeChecksum`, which load neither.
+ *
  * @example
  * ```ts
  * import { GitHubReleaseFeed, BunResolver, NodeResolver } from "@effected/runtimes";
@@ -37,10 +43,9 @@
 
 export { BunRelease, BunResolver, BunResolverOptions } from "./BunResolver.js";
 export { DenoRelease, DenoResolver, DenoResolverOptions } from "./DenoResolver.js";
+export { GitHubAuth, type GitHubAuthShape } from "./GitHubAuth.js";
 export {
 	AuthenticationError,
-	GitHubAuth,
-	type GitHubAuthShape,
 	GitHubReleaseEntry,
 	GitHubReleaseFeed,
 	type GitHubReleaseFeedError,
@@ -50,7 +55,7 @@ export {
 	NetworkError,
 	RateLimitError,
 	ResponseParseError,
-} from "./GitHub.js";
+} from "./GitHubReleaseFeed.js";
 export { NodeRelease } from "./NodeRelease.js";
 export { NodeResolver, NodeResolverOptions } from "./NodeResolver.js";
 export {
@@ -72,3 +77,23 @@ export {
 	UnresolvableDefaultError,
 } from "./ResolvedVersions.js";
 export { Runtime } from "./Runtime.js";
+export {
+	ChecksumFetchError,
+	ChecksumFileError,
+	type ChecksumLocation,
+	type ChecksumSubject,
+	RuntimeChecksum,
+	type RuntimeChecksumError,
+	type RuntimeChecksumOptions,
+} from "./RuntimeChecksum.js";
+export {
+	type DistributionError,
+	type DistributionRequest,
+	RuntimeArch,
+	RuntimeChecksumSource,
+	RuntimeDistribution,
+	RuntimeHost,
+	RuntimeOs,
+	UnsupportedHostError,
+	UnsupportedVersionError,
+} from "./RuntimeDistribution.js";

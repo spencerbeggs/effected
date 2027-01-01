@@ -9,11 +9,12 @@ import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { GitHubReleaseFeed, GitHubReleaseFeedError } from "../GitHub.js";
-import { mapHttpFailure } from "../GitHub.js";
+import type { GitHubReleaseFeed } from "../GitHubReleaseFeed.js";
 import { NodeRelease } from "../NodeRelease.js";
 import type { NodeScheduleData } from "../NodeSchedule.js";
 import { getJson } from "./http.js";
+import type { GitHubReleaseFeedError } from "./httpErrors.js";
+import { mapHttpFailure } from "./httpErrors.js";
 import type { RawNodeRelease, RawRelease } from "./types.js";
 
 const NODE_DIST_URL = "https://nodejs.org/dist/index.json";

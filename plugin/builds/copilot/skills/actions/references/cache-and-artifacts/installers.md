@@ -119,11 +119,11 @@ An absolute `subdirectory` or one with a `..` segment fails
 `layoutUnexpected` before anything downloads.
 
 Do not hand-write the URL and layout table either:
-`@effected/runtimes/distribution` answers it and its result spreads in.
+`@effected/runtimes/RuntimeDistribution` answers it and its result spreads in.
 
 ```ts
 import { ToolInstaller } from "@effected/github-actions";
-import { RuntimeDistribution, RuntimeHost } from "@effected/runtimes/distribution";
+import { RuntimeDistribution, RuntimeHost } from "@effected/runtimes/RuntimeDistribution";
 import { Effect, Option } from "effect";
 
 const installNode = (version: string) =>
@@ -140,7 +140,7 @@ const installNode = (version: string) =>
 spelling `SHASUMS256.txt` and a release's `.sha256` asset use, and is
 checked by streaming the downloaded file back through the hash before
 anything is extracted or cached. For Node.js, Bun and Deno,
-`RuntimeChecksum.sha256(distribution)` from `@effected/runtimes/checksum`
+`RuntimeChecksum.sha256(distribution)` from `@effected/runtimes/RuntimeChecksum`
 fetches it from the file the distribution's `checksum` names. It answers
 `Option.none()` with no request when the publisher ships none (Deno before
 `2.0.1`), and a typed `ChecksumFetchError` when the file could not be fetched. A mismatch removes the download and

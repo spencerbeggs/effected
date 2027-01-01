@@ -8,10 +8,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-26T23:48:12Z
+  at: 2027-01-01T03:18:31Z
 x-okfit-integrity:
   generated:
-    body: 48fe5a5657b305c9
+    body: 537d39c0a913f78c
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -55,7 +55,7 @@ oversight to "fix" by adding a dependency.
 machinery lives in `internal/http.ts`, and the unauthenticated Node
 fetchers use it without auth headers, while `GitHubReleaseFeed` itself keeps
 only the authenticated REST list operations Bun and Deno need.
-`GitHub.ts` owns the HTTP error family — one concept, a typed HTTP
+`internal/httpErrors.ts` owns the HTTP error family — one concept, a typed HTTP
 transport failure — which the unauthenticated fetchers reuse rather than
 minting a parallel error ladder.
 

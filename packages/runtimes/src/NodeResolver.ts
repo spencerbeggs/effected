@@ -10,7 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import type { GitHubReleaseFeedError } from "./GitHub.js";
+import type { GitHubReleaseFeedError } from "./GitHubReleaseFeed.js";
 import { nodeDefaults, nodeScheduleDefaults } from "./internal/defaults/node.js";
 import { buildNodeReleases, fetchNodeReleases, fetchNodeSchedule } from "./internal/feeds.js";
 import { once } from "./internal/once.js";

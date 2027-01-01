@@ -1,7 +1,7 @@
 ---
 type: Module
 title: runtimes
-description: "Resolves semver-compatible Node.js, Bun and Deno versions from live release feeds, with a bundled offline snapshot as fallback, and on a separate ./distribution subpath maps a release and a host to its download URL and archive layout."
+description: "Resolves semver-compatible Node.js, Bun and Deno versions from live release feeds, with a bundled offline snapshot as fallback, and in a module that loads no resolver maps a release and a host to its download URL and archive layout."
 status: stable
 x-okfit-kind: package
 resource: ../../packages/runtimes
@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T15:29:08Z
+  at: 2027-01-01T03:18:31Z
 x-okfit-integrity:
   generated:
-    body: 8131bac9ea559999
+    body: 52f4933f33bebfe0
 ---
 
 # runtimes
@@ -24,11 +24,12 @@ x-okfit-integrity:
 and Deno from live release feeds, falling back to a bundled offline
 snapshot. Three resolver services (`NodeResolver`, `BunResolver`,
 `DenoResolver`), each exposing three cache strategies, sit over one
-parameterized internal engine. A second, pure entry,
-`@effected/runtimes/distribution`, answers where a resolved release is
-downloaded from (see [the distribution subpath](#the-distribution-subpath)),
-and a third, `@effected/runtimes/checksum`, fetches the publisher's SHA-256
-for that download (see [the checksum subpath](#the-checksum-subpath)).
+parameterized internal engine. Two more modules serve an installer:
+`RuntimeDistribution`, which is pure, answers where a resolved release is
+downloaded from (see [the distribution module](#the-distribution-module)),
+and `RuntimeChecksum` fetches the publisher's SHA-256 for that download (see
+[the checksum module](#the-checksum-module)). Both are on the root and on
+subpaths of their own names, and neither reaches a resolver.
 
 The library and its CLI live in different repositories, deliberately. A
 `runtime-resolver` binary ships from the external `runtime-resolver`
@@ -47,7 +48,7 @@ consumer provides the platform layer at the edge. `peerDependencies` is
 `@effected/crypto`, whose pure `HttpRedaction` scrubs the GitHub token out
 of the `HttpClientError` a `NetworkError` or `ResponseParseError` keeps as
 its `cause` and whose `Sha256Hex.Sha256Hex` validates and lowers every digest the
-checksum subpath reads, and [`@effected/http`](http.md), whose
+checksum module reads, and [`@effected/http`](http.md), whose
 `ResponseBody.readLimitedText` reads a checksum file under its byte cap, and
 [`@effected/telemetry`](telemetry.md), which depends on `effect` alone.
 All four are kit packages with no external runtime dependency of their
@@ -71,11 +72,15 @@ requirements of its own. See
 
 Public concept modules under `src/`: the three resolvers
 (`NodeResolver.ts`, `BunResolver.ts`, `DenoResolver.ts`), plus
-`ResolvedVersions.ts`, `GitHub.ts`, `NodeSchedule.ts` and
-`NodeRelease.ts`, over an `internal/` engine. `Runtime.ts` holds the
+`ResolvedVersions.ts`, `GitHubAuth.ts`, `GitHubReleaseFeed.ts`,
+`NodeSchedule.ts` and `NodeRelease.ts`, over an `internal/` engine. The four
+transport errors every feed fetch reports through are declared in
+`internal/httpErrors.ts`, whose `mapHttpFailure` is the only code that builds
+them, for the GitHub client and the nodejs.org fetchers alike;
+`GitHubReleaseFeed.ts` re-exports them. `Runtime.ts` holds the
 `Runtime` vocabulary (`node`, `bun`, `deno`) alone, so a module that needs
 only the name, the distribution tables among them, does not pull in the
-resolution model and the Node schedule behind it; both entries export it.
+resolution model and the Node schedule behind it.
 
 The strategy collapse is the layout's centerpiece: `internal/strategy.ts`
 is parameterized once, so the three public resolver files expose the
@@ -87,18 +92,20 @@ filter/group/rank/package pipeline. `NodeRelease.ts` and `NodeSchedule.ts`
 stay split for Node alone, because the schedule is a separate concept
 with its own lifecycle model and Node's release carries an extra field.
 
-`RuntimeDistribution.ts` is the distribution concept, reached only through
-`src/distribution.ts`, the `./distribution` subpath's entry, and
-`RuntimeChecksum.ts` the checksum helper, reached only through
-`src/checksum.ts`; the root `src/index.ts` exports neither.
+`RuntimeDistribution.ts` is the distribution concept and
+`RuntimeChecksum.ts` the checksum helper. The package had a `./distribution`
+and a `./checksum` entry for them, to keep the resolvers and the bundled
+snapshots out of an action's bundle. A subpath for each module does that, and
+a bundler drops the rest of the root too; only code that runs unbundled loads
+the snapshots when it imports the root.
 
 `internal/defaults/` holds the three generated offline snapshots — see
 [the bundled defaults data model](../models/runtimes-bundled-defaults.md)
 and [regenerating the bundled defaults](../runbooks/regenerate-runtimes-bundled-defaults.md).
 
-## The distribution subpath
+## The distribution module
 
-`@effected/runtimes/distribution` maps a release and a host to what a tool
+`RuntimeDistribution` maps a release and a host to what a tool
 installer needs: `{ version, os, arch }` in, `{ url, format, subdirectory?,
 binary }` out, the fields `ToolInstaller.provisionArchive` in
 [`github-actions`](github-actions.md) takes, so the answer spreads into it
@@ -144,18 +151,19 @@ carry) is a comment on the Node.js table. `DistributionError` is the union with
 `@effected/semver`'s `InvalidVersionError`. Bun's standard build is the one
 chosen: no `-baseline`, `-musl` or `-android` variant.
 
-**The subpath never imports the resolvers.** It goes into GitHub Action
+**The module never imports the resolvers.** It goes into GitHub Action
 bundles that need download URLs only, so it reaches no resolver, no HTTP
 client and no bundled snapshot. A module-isolation test in
 `__test__/RuntimeDistribution.test.ts` walks every relative import from
-`src/distribution.ts` and pins the exact files it reaches (`distribution.ts`,
-`Runtime.ts`, `RuntimeDistribution.ts` and `internal/telemetry.ts`) and that
-its only packages are `effect` and `@effected/semver`; an import that reaches a
-resolver fails it.
+`src/RuntimeDistribution.ts` and pins the exact files it reaches
+(`RuntimeDistribution.ts`, `Runtime.ts` and `internal/telemetry.ts`) and that
+its only packages are `effect`, `@effected/semver` and `@effected/telemetry`;
+an import that reaches a resolver fails it. The built-package test walks the
+built files the same way.
 
-## The checksum subpath
+## The checksum module
 
-`@effected/runtimes/checksum` is the effectful half of a runtime digest.
+`RuntimeChecksum` is the effectful half of a runtime digest.
 `RuntimeChecksum.sha256(distribution, options?)` needs `HttpClient` alone.
 It fetches the file a distribution's `checksum` names and answers the
 archive's digest as `@effected/crypto`'s branded `Sha256Hex.Sha256Hex` (64 lowercase
@@ -201,10 +209,10 @@ before any request, as the resolvers' numeric bounds are. Because the
 timeout varies, the error's message no longer names a duration.
 
 The parameter is structural (`ChecksumSubject`, an optional
-`ChecksumLocation` as `checksum`), so the subpath reaches no distribution
-table and names no type of another entry. The same module-isolation test
-pins its files (`checksum.ts`, `RuntimeChecksum.ts` and
-`internal/metrics.ts`) and packages (`effect`, `effect/http`,
+`ChecksumLocation` as `checksum`), so the module reaches no distribution
+table and names no type of another module. The same module-isolation test
+pins its files (`RuntimeChecksum.ts`, `internal/metrics.ts` and
+`internal/shownUrl.ts`) and packages (`effect`, `effect/http`,
 `@effected/crypto` and `@effected/http`).
 
 ## Cache-strategy-as-layer
@@ -234,9 +242,9 @@ Named `Effect.fn` spans on each service's public fallible methods,
 uniformly, with span annotations carrying stable identifiers only — no
 payloads, no tokens. Warnings fire on the auto strategy's snapshot
 fallback and on ambiguous credentials; nothing else logs.
-`RuntimeDistribution.resolve` is the distribution subpath's one span; its
+`RuntimeDistribution.resolve` is the distribution module's one span; its
 `Result` functions carry none. `RuntimeChecksum.sha256` is the checksum
-subpath's one span, `effected.runtimes.RuntimeChecksum.sha256`, and its
+module's one span, `effected.runtimes.RuntimeChecksum.sha256`, and its
 requests count in the same HTTP metrics as the feeds', each retry
 included, with no trace context sent to the publisher. The live
 feeds' requests count in `effected.runtimes.http.requests`,

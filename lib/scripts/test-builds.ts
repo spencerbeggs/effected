@@ -85,6 +85,8 @@ export const READS_OWN_BUILD = [
 	"@effected/pnpm",
 	"@effected/pnpm-plugin-effected",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/runtimes",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/s3",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/schema-org",
@@ -143,6 +145,8 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	],
 	// The plugin's entry test loads the engine's built build entry; the engine's own tests read no build.
 	"@effected/plugin": ["@effected/engine"],
+	// The built-package test's consumer installs the builds of runtimes' four kit dependencies.
+	"@effected/runtimes": ["@effected/crypto", "@effected/http", "@effected/semver", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of s3's three kit dependencies.
 	"@effected/s3": ["@effected/crypto", "@effected/http", "@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, schema-org's one dependency.

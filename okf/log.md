@@ -13,6 +13,13 @@
 * Updated @effected/kit
 * Updated @effected/lsp
 * Updated Observability standards
+* Updated GitHubReleaseFeed keeps only the authenticated REST reads Bun and Deno need
+* Updated actions-storage
+* Updated effected
+* Updated runtimes
+* Updated runtimes reads GitHub over core HttpClient, never Octokit
+* Updated runtimes' error ladder keeps four distinctions the pipeline must not collapse
+* Updated silk-runtime-action
 
 ## 2026-12-31
 
