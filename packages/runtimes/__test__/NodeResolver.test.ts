@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Range from "@effected/semver/Range";
 import { DateTime, Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { FreshnessError, NoMatchingVersionError, NodeResolver, UnresolvableDefaultError } from "../src/index.js";
+import { NodeResolver, ResolvedVersions } from "../src/index.js";
 
 /**
  * A date inside the bundled snapshot's coverage, so phase filtering has real
@@ -10,9 +10,9 @@ import { FreshnessError, NoMatchingVersionError, NodeResolver, UnresolvableDefau
  */
 const NOW = DateTime.makeUnsafe("2026-01-15");
 
-const resolve = (options?: Parameters<NodeResolver["Service"]["resolve"]>[0]) =>
+const resolve = (options?: Parameters<NodeResolver.NodeResolver["Service"]["resolve"]>[0]) =>
 	Effect.gen(function* () {
-		const resolver = yield* NodeResolver;
+		const resolver = yield* NodeResolver.NodeResolver;
 		return yield* resolver.resolve(options);
 	}).pipe(Effect.provide(NodeResolver.layerOffline));
 
@@ -46,7 +46,7 @@ describe("NodeResolver", () => {
 	it.effect("a range that matches nothing is a not-found carrying the constraint", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(resolve({ range: ">=999", date: NOW }));
-			assert.instanceOf(error, NoMatchingVersionError);
+			assert.instanceOf(error, ResolvedVersions.NoMatchingVersionError);
 			assert.strictEqual(error.runtime, "node");
 			assert.strictEqual(error.constraint, ">=999");
 			assert.deepStrictEqual(error.phases, ["current", "active-lts"]);
@@ -58,7 +58,7 @@ describe("NodeResolver", () => {
 			// Every matching release is filtered out by phase, so the phase filter must
 			// actually do something for this to pass.
 			const error = yield* Effect.flip(resolve({ range: "^20", phases: ["current"], date: NOW }));
-			assert.instanceOf(error, NoMatchingVersionError);
+			assert.instanceOf(error, ResolvedVersions.NoMatchingVersionError);
 			assert.deepStrictEqual(error.phases, ["current"]);
 		}),
 	);
@@ -135,7 +135,7 @@ describe("NodeResolver", () => {
 			// used to be indistinguishable from having asked for none — the caller named
 			// a version that does not exist and silently got LTS.
 			const error = yield* Effect.flip(resolve({ range: "*", defaultVersion: ">=900", date: NOW }));
-			assert.instanceOf(error, UnresolvableDefaultError);
+			assert.instanceOf(error, ResolvedVersions.UnresolvableDefaultError);
 			assert.strictEqual(error.runtime, "node");
 			assert.strictEqual(error.defaultVersion, ">=900");
 		}),
@@ -177,7 +177,7 @@ describe("NodeResolver", () => {
 				const error = yield* Effect.flip(
 					resolve({ range: "0.8.x", phases: ["current"], increments: "patch", date: JUNE_2015 }),
 				);
-				assert.instanceOf(error, NoMatchingVersionError);
+				assert.instanceOf(error, ResolvedVersions.NoMatchingVersionError);
 			}),
 		);
 	});
@@ -197,14 +197,14 @@ describe("NodeResolver", () => {
 			const after = yield* Effect.flip(
 				resolve({ range: "^20", phases: ["active-lts"], date: DateTime.makeUnsafe("2025-06-01") }),
 			);
-			assert.instanceOf(after, NoMatchingVersionError);
+			assert.instanceOf(after, ResolvedVersions.NoMatchingVersionError);
 		}),
 	);
 
 	it.effect("the auto strategy falls back to the snapshot and marks it as cache", () =>
 		Effect.gen(function* () {
 			const result = yield* Effect.gen(function* () {
-				const resolver = yield* NodeResolver;
+				const resolver = yield* NodeResolver.NodeResolver;
 				return yield* resolver.resolve({ range: ">=20", date: NOW });
 			}).pipe(Effect.provide(NodeResolver.layer.pipe(Layer.provide(deadNetwork))));
 
@@ -220,11 +220,11 @@ describe("NodeResolver", () => {
 			// the wrong error entirely — the type IS the contract here.
 			const error = yield* Effect.flip(
 				Effect.gen(function* () {
-					const resolver = yield* NodeResolver;
+					const resolver = yield* NodeResolver.NodeResolver;
 					return yield* resolver.resolve({ range: ">=20", date: NOW });
 				}).pipe(Effect.provide(NodeResolver.layerFresh.pipe(Layer.provide(deadNetwork)))),
 			);
-			assert.instanceOf(error, FreshnessError);
+			assert.instanceOf(error, ResolvedVersions.FreshnessError);
 			assert.strictEqual(error.runtime, "node");
 		}),
 	);
@@ -270,7 +270,7 @@ describe("NodeResolver", () => {
 			);
 
 			const result = yield* Effect.gen(function* () {
-				const resolver = yield* NodeResolver;
+				const resolver = yield* NodeResolver.NodeResolver;
 				return yield* resolver.resolve({ range: ">=20", phases: ["maintenance-lts"], date: NOW });
 			}).pipe(Effect.provide(NodeResolver.layerFresh.pipe(Layer.provide(delayedNetwork))));
 

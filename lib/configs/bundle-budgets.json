@@ -882,5 +882,64 @@
 		},
 		"rolldown": 1500,
 		"esbuild": 1000
+	},
+	{
+		"package": "@effected/runtimes",
+		"entry": ".",
+		"member": "RuntimeDistribution.nodeResult",
+		"marker": "https://nodejs.org/dist/v",
+		"absent": {
+			"rolldown": [
+				"effected.runtimes.BunResolver.resolve",
+				"effected.runtimes.DenoResolver.resolve",
+				"effected.runtimes.NodeResolver.resolve",
+				"effected.runtimes.NodeSchedule.fromData",
+				"Jod",
+				"effected.runtimes.GitHubReleaseFeed.listTags",
+				"effected.runtimes.RuntimeChecksum.sha256",
+				"oven-sh/bun/releases"
+			],
+			"esbuild": [
+				"effected.runtimes.BunResolver.resolve",
+				"effected.runtimes.DenoResolver.resolve",
+				"effected.runtimes.NodeResolver.resolve",
+				"effected.runtimes.NodeSchedule.fromData",
+				"Jod",
+				"effected.runtimes.GitHubReleaseFeed.listTags",
+				"effected.runtimes.RuntimeChecksum.sha256"
+			]
+		},
+		"rolldown": 11000,
+		"esbuild": 14000
+	},
+	{
+		"package": "@effected/runtimes",
+		"entry": "./RuntimeDistribution",
+		"member": "nodeResult",
+		"marker": "https://nodejs.org/dist/v",
+		"absent": {
+			"rolldown": [
+				"effected.runtimes.BunResolver.resolve",
+				"effected.runtimes.DenoResolver.resolve",
+				"effected.runtimes.NodeResolver.resolve",
+				"effected.runtimes.NodeSchedule.fromData",
+				"Jod",
+				"effected.runtimes.GitHubReleaseFeed.listTags",
+				"effected.runtimes.RuntimeChecksum.sha256",
+				"oven-sh/bun/releases"
+			],
+			"esbuild": [
+				"effected.runtimes.BunResolver.resolve",
+				"effected.runtimes.DenoResolver.resolve",
+				"effected.runtimes.NodeResolver.resolve",
+				"effected.runtimes.NodeSchedule.fromData",
+				"Jod",
+				"effected.runtimes.GitHubReleaseFeed.listTags",
+				"effected.runtimes.RuntimeChecksum.sha256",
+				"oven-sh/bun/releases"
+			]
+		},
+		"rolldown": 11000,
+		"esbuild": 10500
 	}
 ]

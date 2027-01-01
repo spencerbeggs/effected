@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { GitHubAuth } from "./GitHubAuth.js";
+import * as GitHubAuth from "./GitHubAuth.js";
 import { paginate } from "./internal/http.js";
 import type { GitHubReleaseFeedError } from "./internal/httpErrors.js";
 import { mapHttpFailure } from "./internal/httpErrors.js";
@@ -26,7 +26,7 @@ export {
  *
  * @public
  */
-export class GitHubTag extends Schema.Class<GitHubTag>("GitHubTag")({
+export class Tag extends Schema.Class<Tag>("GitHubTag")({
 	name: Schema.String,
 }) {}
 
@@ -35,7 +35,7 @@ export class GitHubTag extends Schema.Class<GitHubTag>("GitHubTag")({
  *
  * @public
  */
-export class GitHubReleaseEntry extends Schema.Class<GitHubReleaseEntry>("GitHubReleaseEntry")({
+export class Entry extends Schema.Class<Entry>("GitHubReleaseEntry")({
 	tag_name: Schema.String,
 	draft: Schema.Boolean,
 	prerelease: Schema.Boolean,
@@ -54,7 +54,7 @@ export class GitHubReleaseEntry extends Schema.Class<GitHubReleaseEntry>("GitHub
  *
  * @public
  */
-export interface GitHubReleaseFeedListOptions {
+export interface ListOptions {
 	/** Items per page. Defaults to 100, GitHub's maximum. */
 	readonly perPage?: number;
 	/** Pages to fetch. Defaults to 5, and is capped regardless. */
@@ -66,23 +66,23 @@ export interface GitHubReleaseFeedListOptions {
  *
  * @public
  */
-export interface GitHubReleaseFeedShape {
+export interface Shape {
 	/** List a repository's tags, newest first. */
 	readonly listTags: (
 		owner: string,
 		repo: string,
-		options?: GitHubReleaseFeedListOptions,
-	) => Effect.Effect<ReadonlyArray<GitHubTag>, GitHubReleaseFeedError>;
+		options?: ListOptions,
+	) => Effect.Effect<ReadonlyArray<Tag>, GitHubReleaseFeedError>;
 	/** List a repository's releases, newest first. */
 	readonly listReleases: (
 		owner: string,
 		repo: string,
-		options?: GitHubReleaseFeedListOptions,
-	) => Effect.Effect<ReadonlyArray<GitHubReleaseEntry>, GitHubReleaseFeedError>;
+		options?: ListOptions,
+	) => Effect.Effect<ReadonlyArray<Entry>, GitHubReleaseFeedError>;
 }
 
-const TagList = Schema.Array(GitHubTag);
-const ReleaseList = Schema.Array(GitHubReleaseEntry);
+const TagList = Schema.Array(Tag);
+const ReleaseList = Schema.Array(Entry);
 
 const listUrl = (owner: string, repo: string, kind: "tags" | "releases") => (page: number, perPage: number) =>
 	`https://api.github.com/repos/${owner}/${repo}/${kind}?per_page=${perPage}&page=${page}`;
@@ -101,56 +101,60 @@ const GITHUB_HEADERS = {
  *
  * @public
  */
-export class GitHubReleaseFeed extends Context.Service<GitHubReleaseFeed, GitHubReleaseFeedShape>()(
+export class GitHubReleaseFeed extends Context.Service<GitHubReleaseFeed, Shape>()(
 	"@effected/runtimes/GitHubReleaseFeed",
-) {
-	/**
-	 * The client, requiring an `HttpClient` and a `GitHubAuth` from the context.
-	 */
-	static readonly layer: Layer.Layer<GitHubReleaseFeed, never, HttpClient.HttpClient | GitHubAuth> = Layer.effect(
-		GitHubReleaseFeed,
-		Effect.gen(function* () {
-			const auth = yield* GitHubAuth;
-			const http = yield* HttpClient.HttpClient;
+) {}
 
-			const list = <A, I>(
-				owner: string,
-				repo: string,
-				kind: "tags" | "releases",
-				schema: Schema.Codec<ReadonlyArray<A>, ReadonlyArray<I>>,
-				options: GitHubReleaseFeedListOptions | undefined,
-			): Effect.Effect<ReadonlyArray<A>, GitHubReleaseFeedError> =>
-				Effect.gen(function* () {
-					const headers = yield* auth.headers;
-					// The credential is whatever the `GitHubAuth` layer produced, so the
-					// only honest reading of "how was this request authenticated" is the
-					// header that actually went out.
-					const method = headers.authorization === undefined ? "anonymous" : "token";
-					return yield* paginate(listUrl(owner, repo, kind), schema, { ...GITHUB_HEADERS, ...headers }, options).pipe(
-						Effect.mapError((failure) => mapHttpFailure(failure, method)),
-					);
-				}).pipe(Effect.provideService(HttpClient.HttpClient, http));
+/**
+ * The client, requiring an `HttpClient` and a `GitHubAuth` from the context.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitHubReleaseFeed, never, HttpClient.HttpClient | GitHubAuth.GitHubAuth> = Layer.effect(
+	GitHubReleaseFeed,
+	Effect.gen(function* () {
+		const auth = yield* GitHubAuth.GitHubAuth;
+		const http = yield* HttpClient.HttpClient;
 
-			return {
-				listTags: Effect.fn("effected.runtimes.GitHubReleaseFeed.listTags")(function* (owner, repo, options) {
-					yield* Effect.annotateCurrentSpan({ [Attr.githubOwner]: owner, [Attr.githubRepo]: repo });
-					return yield* list(owner, repo, "tags", TagList, options);
-				}, SpanSeal.seal),
-				listReleases: Effect.fn("effected.runtimes.GitHubReleaseFeed.listReleases")(function* (owner, repo, options) {
-					yield* Effect.annotateCurrentSpan({ [Attr.githubOwner]: owner, [Attr.githubRepo]: repo });
-					return yield* list(owner, repo, "releases", ReleaseList, options);
-				}, SpanSeal.seal),
-			};
-		}),
-	);
+		const list = <A, I>(
+			owner: string,
+			repo: string,
+			kind: "tags" | "releases",
+			schema: Schema.Codec<ReadonlyArray<A>, ReadonlyArray<I>>,
+			options: ListOptions | undefined,
+		): Effect.Effect<ReadonlyArray<A>, GitHubReleaseFeedError> =>
+			Effect.gen(function* () {
+				const headers = yield* auth.headers;
+				// The credential is whatever the `GitHubAuth` layer produced, so the
+				// only honest reading of "how was this request authenticated" is the
+				// header that actually went out.
+				const method = headers.authorization === undefined ? "anonymous" : "token";
+				return yield* paginate(listUrl(owner, repo, kind), schema, { ...GITHUB_HEADERS, ...headers }, options).pipe(
+					Effect.mapError((failure) => mapHttpFailure(failure, method)),
+				);
+			}).pipe(Effect.provideService(HttpClient.HttpClient, http));
 
-	/**
-	 * The client with batteries: environment-detected auth over `fetch`.
-	 *
-	 * The common wiring, in one import. Use {@link GitHubReleaseFeed.layer} directly
-	 * to supply your own credential or transport.
-	 */
-	static readonly layerDefault: Layer.Layer<GitHubReleaseFeed> = GitHubReleaseFeed.layer.pipe(
-		Layer.provide(Layer.mergeAll(GitHubAuth.layer, FetchHttpClient.layer)),
-	);
-}
+		return {
+			listTags: Effect.fn("effected.runtimes.GitHubReleaseFeed.listTags")(function* (owner, repo, options) {
+				yield* Effect.annotateCurrentSpan({ [Attr.githubOwner]: owner, [Attr.githubRepo]: repo });
+				return yield* list(owner, repo, "tags", TagList, options);
+			}, SpanSeal.seal),
+			listReleases: Effect.fn("effected.runtimes.GitHubReleaseFeed.listReleases")(function* (owner, repo, options) {
+				yield* Effect.annotateCurrentSpan({ [Attr.githubOwner]: owner, [Attr.githubRepo]: repo });
+				return yield* list(owner, repo, "releases", ReleaseList, options);
+			}, SpanSeal.seal),
+		};
+	}),
+);
+
+/**
+ * The client with batteries: environment-detected auth over `fetch`.
+ *
+ * The common wiring, in one import. Use {@link layer} directly
+ * to supply your own credential or transport.
+ *
+ * @public
+ */
+export const layerDefault: Layer.Layer<GitHubReleaseFeed> = layer.pipe(
+	Layer.provide(Layer.mergeAll(GitHubAuth.layer, FetchHttpClient.layer)),
+);

@@ -5,55 +5,92 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `AuthenticationError` | Class | GitHub rejected the credentials. | github rejected credentials, bad token, 401 auth failure |
-| `BunRelease` | Class | One published Bun release. | one published bun version and its release date |
-| `BunResolver` | Class | Resolves a semver range to concrete Bun versions, with release data from GitHub (`oven-sh/bun`) or a bundled snapshot. | resolve a bun version from a semver range, pick a bun release, latest bun |
-| `BunResolverOptions` | Variable + TypeAlias | How to resolve Bun versions. | options for resolving bun versions, range and increments and default |
-| `ChecksumFetchError` | Class | A checksum file could not be fetched. | runtime checksum file could not be downloaded: network, timeout, http status, body too large |
-| `ChecksumFileError` | Class | A checksum file arrived, but does not name exactly one valid digest for the archive. | runtime checksum file malformed, missing the archive entry, or ambiguous duplicate entries |
-| `ChecksumLocation` | Interface | Where a checksum file is, and which entry in it to read: the shape of a `RuntimeDistribution`'s `checksum`. | |
-| `ChecksumSubject` | Interface | What `RuntimeChecksum.sha256` reads: anything carrying an optional `ChecksumLocation` as `checksum`, a `RuntimeDistribution` among them. | |
-| `DenoRelease` | Class | One published Deno release. | one published deno version and its release date |
-| `DenoResolver` | Class | Resolves a semver range to concrete Deno versions, with release data from GitHub (`denoland/deno`) or a bundled snapshot. | resolve a deno version from a semver range, pick a deno release, latest deno |
-| `DenoResolverOptions` | Variable + TypeAlias | How to resolve Deno versions. | options for resolving deno versions, range and increments and default |
-| `DistributionError` | TypeAlias | Every way a distribution lookup fails. | |
-| `DistributionRequest` | Interface | What to look up: the release, and the host it runs on. | |
-| `FreshnessError` | Class | Fresh data was required and could not be obtained. | live runtime feed unreachable, layerFresh failed, no snapshot fallback allowed |
-| `GitHubAuth` | Class | How GitHub requests are authenticated. | how github api requests are authenticated, pat or GITHUB_TOKEN, anonymous auth |
-| `GitHubAuthShape` | Interface | The shape of a GitHub credential: something that can produce request headers. | |
-| `GitHubReleaseEntry` | Class | A release as `GET /repos/{owner}/{repo}/releases` returns it. | one github release as the releases API returns it, tag draft prerelease |
-| `GitHubReleaseFeed` | Class | A repository's tags and releases, read from the GitHub REST API. | list tags and releases from a github repo, github REST client over HttpClient |
-| `GitHubReleaseFeedError` | TypeAlias | Every way a fetch against a release feed can fail. | |
-| `GitHubReleaseFeedListOptions` | Interface | How much of a paginated listing to fetch. | |
-| `GitHubReleaseFeedShape` | Interface | The GitHub REST operations this package needs. | |
-| `GitHubTag` | Class | A tag as `GET /repos/{owner}/{repo}/tags` returns it. | one github tag as the tags API returns it |
-| `Increments` | Variable + TypeAlias | The granularity at which matching versions are grouped. | group matching versions by latest, minor, or patch granularity |
-| `InvalidScheduleDateError` | Class | A date in the release schedule could not be understood. | node release schedule date could not be parsed, malformed schedule.json |
-| `NetworkError` | Class | A request did not complete, or completed with an unusable status. | http request to a runtime feed failed or returned a bad status |
-| `NoMatchingVersionError` | Class | No release matched the constraint. | no runtime release matched the semver range or lifecycle phases searched |
-| `NodePhase` | Variable + TypeAlias | Lifecycle phase of a Node.js major release line. | node lifecycle phase: current, active-lts, maintenance-lts, end-of-life |
-| `NodeRelease` | Class | One published Node.js release: its version, bundled npm version and release date. | one published node version with its npm version, ask if a release is lts |
-| `NodeReleaseLine` | Interface | The parts of a version that decide which release line it belongs to. | |
-| `NodeResolver` | Class | Resolves a semver range to concrete Node.js versions, filtered by lifecycle phase, with release data from the nodejs.org feeds or a bundled snapshot. | resolve a node version from a semver range and lifecycle phase |
-| `NodeResolverOptions` | Variable + TypeAlias | How to resolve Node.js versions. | options for resolving node versions, range, phases, increments, default, date |
-| `NodeSchedule` | Class | An immutable snapshot of the Node.js release schedule. | the node.js release schedule, look up lifecycle phase for a version |
-| `NodeScheduleData` | Variable + TypeAlias | The raw shape of `schedule.json` as `nodejs/Release` publishes it: a map of `"vNN"` to ISO date strings. | raw shape of nodejs/Release schedule.json before parsing |
-| `NodeScheduleEntry` | Class | One release line's lifecycle dates. | one node release line's lifecycle dates: start, lts, maintenance, end, codename |
-| `RateLimitError` | Class | GitHub's rate limit was exhausted. | github api rate limit exhausted, back off using retryAfter |
-| `ResolutionSource` | Variable + TypeAlias | Where a resolution's release data came from. | whether resolved versions came from a live api fetch or the bundled offline snapshot |
-| `ResolvedVersions` | Class | What every resolver returns: the matching versions, the newest one, and where the data came from. | what a runtime resolver returns: matching versions, latest, lts, default, and provenance |
-| `ResponseParseError` | Class | A feed responded, but not with the shape this package expects. | a runtime feed responded in an unexpected shape, upstream feed changed |
-| `Runtime` | Variable + TypeAlias | The JavaScript runtime a resolver targets. | which javascript runtime a resolver targets: node, bun, or deno |
-| `RuntimeArch` | Variable + TypeAlias | A host CPU architecture, in Node's `process.arch` spelling. | host cpu architecture literal, x64 arm64 arm ia32 ppc64 s390x |
-| `RuntimeChecksum` | Class | The publisher's SHA-256 digest for a runtime archive, fetched from the checksum file its `RuntimeDistribution` names. | fetch and verify the publisher sha256 digest for a node, bun or deno archive, SHASUMS256.txt, sha256 for provisionArchive |
-| `RuntimeChecksumError` | TypeAlias | Every way reading a runtime's checksum fails. | |
-| `RuntimeChecksumOptions` | Interface | Per-call bounds for `RuntimeChecksum.sha256`, each defaulting to its static on `RuntimeChecksum`. | |
-| `RuntimeChecksumSource` | Class | Where the publisher's SHA-256 checksum for one archive is published. | where a runtime archive's sha256 checksum file is published and its entry name |
-| `RuntimeDistribution` | Class | Where a runtime release is downloaded from, and how its archive is laid out. | node, bun or deno download url, archive format, binary path and checksum file location for a version and host, input to provisionArchive |
-| `RuntimeHost` | Class | The machine a runtime is installed onto: an operating system and an architecture in Node's `process.platform` and `process.arch` spelling. | operating system and architecture to install a runtime onto, from process.platform or `RUNNER_OS`/`RUNNER_ARCH` |
-| `RuntimeOs` | Variable + TypeAlias | A host operating system, in Node's `process.platform` spelling. | host operating system literal, linux darwin win32 aix |
-| `UnresolvableDefaultError` | Class | An explicit `defaultVersion` was asked for and nothing matched it. | the caller's requested default version range matched nothing |
-| `UnsupportedHostError` | Class | The runtime publishes no archive for this host at this version. | runtime publishes no archive for this os and architecture at this version |
-| `UnsupportedVersionError` | Class | The version is outside what the distribution tables describe. | runtime version below the distribution table's minimum or a node prerelease |
-| `isLtsPhase` | Function | Whether a phase counts as Long-Term Support. | check if a node lifecycle phase counts as long-term support |
-| `nodeReleaseLine` | Function | The release-line key a version belongs to. | compute the node release-line key for a version, e.g. v0.10 vs v20 |
+| `BunResolver` | Namespace | Resolving Bun versions. | resolve a bun version from a semver range, pick a bun release, latest bun |
+| `BunResolver.BunResolver` | Class | Resolves a semver range to concrete Bun versions, with release data from GitHub (`oven-sh/bun`) or a bundled snapshot. | resolve a bun version from a semver range, pick a bun release, latest bun |
+| `BunResolver.Options` | Variable + TypeAlias | How to resolve Bun versions. | options for resolving bun versions, range and increments and default |
+| `BunResolver.Release` | Class | One published Bun release. | one published bun version and its release date |
+| `BunResolver.layer` | Variable | Try GitHub, fall back to the bundled snapshot. | live bun release feed with fallback to the bundled snapshot |
+| `BunResolver.layerFresh` | Variable | GitHub or nothing. | live bun release data or a typed FreshnessError |
+| `BunResolver.layerOffline` | Variable | The bundled snapshot only. Requires nothing and performs no IO — the snapshot is decoded lazily by the first `resolve`, like the live layers. | bun versions from the bundled snapshot, no network |
+| `DenoResolver` | Namespace | Resolving Deno versions. | resolve a deno version from a semver range, pick a deno release, latest deno |
+| `DenoResolver.DenoResolver` | Class | Resolves a semver range to concrete Deno versions, with release data from GitHub (`denoland/deno`) or a bundled snapshot. | resolve a deno version from a semver range, pick a deno release, latest deno |
+| `DenoResolver.Options` | Variable + TypeAlias | How to resolve Deno versions. | options for resolving deno versions, range and increments and default |
+| `DenoResolver.Release` | Class | One published Deno release. | one published deno version and its release date |
+| `DenoResolver.layer` | Variable | Try GitHub, fall back to the bundled snapshot. | live deno release feed with fallback to the bundled snapshot |
+| `DenoResolver.layerFresh` | Variable | GitHub or nothing. | live deno release data or a typed FreshnessError |
+| `DenoResolver.layerOffline` | Variable | The bundled snapshot only. Requires nothing and performs no IO — the snapshot is decoded lazily by the first `resolve`, like the live layers. | deno versions from the bundled snapshot, no network |
+| `GitHubAuth` | Namespace | How requests to GitHub are authenticated. | how github api requests are authenticated, pat or GITHUB_TOKEN, anonymous auth |
+| `GitHubAuth.GitHubAuth` | Class | How GitHub requests are authenticated. | how github api requests are authenticated, pat or GITHUB_TOKEN, anonymous auth |
+| `GitHubAuth.Shape` | Interface | The shape of a GitHub credential: something that can produce request headers. | |
+| `GitHubAuth.layer` | Variable | Detect a credential from the environment, preferring an explicit PAT. | detect a github token from the environment, GITHUB_TOKEN, else anonymous |
+| `GitHubAuth.layerAnonymous` | Variable | Send no credentials. GitHub allows this, at a much lower rate limit. | call the github api without a token |
+| `GitHubAuth.layerToken` | Function | Authenticate with a personal access token. | call the github api with a personal access token |
+| `GitHubReleaseFeed` | Namespace | A repository's tags and releases over the GitHub REST API, and the errors every release feed fails with. | list tags and releases from a github repo, github REST client over HttpClient |
+| `GitHubReleaseFeed.AuthenticationError` | Class | GitHub rejected the credentials. | github rejected credentials, bad token, 401 auth failure |
+| `GitHubReleaseFeed.Entry` | Class | A release as `GET /repos/{owner}/{repo}/releases` returns it. | one github release as the releases API returns it, tag draft prerelease |
+| `GitHubReleaseFeed.GitHubReleaseFeed` | Class | A repository's tags and releases, read from the GitHub REST API. | list tags and releases from a github repo, github REST client over HttpClient |
+| `GitHubReleaseFeed.GitHubReleaseFeedError` | TypeAlias | Every way a fetch against a release feed can fail. | |
+| `GitHubReleaseFeed.ListOptions` | Interface | How much of a paginated listing to fetch. | |
+| `GitHubReleaseFeed.NetworkError` | Class | A request did not complete, or completed with an unusable status. | http request to a runtime feed failed or returned a bad status |
+| `GitHubReleaseFeed.RateLimitError` | Class | GitHub's rate limit was exhausted. | github api rate limit exhausted, back off using retryAfter |
+| `GitHubReleaseFeed.ResponseParseError` | Class | A feed responded, but not with the shape this package expects. | a runtime feed responded in an unexpected shape, upstream feed changed |
+| `GitHubReleaseFeed.Shape` | Interface | The GitHub REST operations this package needs. | |
+| `GitHubReleaseFeed.Tag` | Class | A tag as `GET /repos/{owner}/{repo}/tags` returns it. | one github tag as the tags API returns it |
+| `GitHubReleaseFeed.layer` | Variable | The client, requiring an `HttpClient` and a `GitHubAuth` from the context. | github release feed over your own HttpClient and credential |
+| `GitHubReleaseFeed.layerDefault` | Variable | The client with batteries: environment-detected auth over `fetch`. | github release feed over fetch with an environment-detected token |
+| `JsRuntime` | Namespace | The names of the three JavaScript runtimes. | which javascript runtime a resolver targets: node, bun, or deno |
+| `JsRuntime.JsRuntime` | Variable + TypeAlias | The JavaScript runtime a resolver targets. | which javascript runtime a resolver targets: node, bun, or deno |
+| `NodeRelease` | Namespace | A published Node.js release, and its lifecycle phase under a schedule. | a published node version, ask if a release is lts |
+| `NodeRelease.NodeRelease` | Class | One published Node.js release: its version, bundled npm version and release date. | one published node version with its npm version, ask if a release is lts |
+| `NodeResolver` | Namespace | Resolving Node.js versions. | resolve a node version from a semver range and lifecycle phase |
+| `NodeResolver.NodeResolver` | Class | Resolves a semver range to concrete Node.js versions, filtered by lifecycle phase, with release data from the nodejs.org feeds or a bundled snapshot. | resolve a node version from a semver range and lifecycle phase |
+| `NodeResolver.Options` | Variable + TypeAlias | How to resolve Node.js versions. | options for resolving node versions, range, phases, increments, default, date |
+| `NodeResolver.layer` | Variable | Try the live feeds, fall back to the bundled snapshot. | live node release feed with fallback to the bundled snapshot |
+| `NodeResolver.layerFresh` | Variable | Live feeds or nothing. | live node release data or a typed FreshnessError |
+| `NodeResolver.layerOffline` | Variable | The bundled snapshot only. Requires nothing and performs no IO — the snapshot is decoded lazily by the first `resolve`, like the live layers. | node versions from the bundled snapshot, no network |
+| `NodeSchedule` | Namespace | The Node.js release schedule and the lifecycle phases derived from it. | the node.js release schedule, look up lifecycle phase for a version |
+| `NodeSchedule.Data` | Variable + TypeAlias | The raw shape of `schedule.json` as `nodejs/Release` publishes it: a map of `"vNN"` to ISO date strings. | raw shape of nodejs/Release schedule.json before parsing |
+| `NodeSchedule.Entry` | Class | One release line's lifecycle dates. | one node release line's lifecycle dates: start, lts, maintenance, end, codename |
+| `NodeSchedule.InvalidScheduleDateError` | Class | A date in the release schedule could not be understood. | node release schedule date could not be parsed, malformed schedule.json |
+| `NodeSchedule.NodeSchedule` | Class | An immutable snapshot of the Node.js release schedule. | the node.js release schedule, look up lifecycle phase for a version |
+| `NodeSchedule.Phase` | Variable + TypeAlias | Lifecycle phase of a Node.js major release line. | node lifecycle phase: current, active-lts, maintenance-lts, end-of-life |
+| `NodeSchedule.ReleaseLine` | Interface | The parts of a version that decide which release line it belongs to. | |
+| `NodeSchedule.empty` | Variable | A schedule that knows nothing. | a node release schedule that knows no release line |
+| `NodeSchedule.fromData` | Function | Parse the raw `schedule.json` shape into a schedule. | parse schedule.json from nodejs/Release into a schedule |
+| `NodeSchedule.isLtsPhase` | Function | Whether a phase counts as Long-Term Support. | check if a node lifecycle phase counts as long-term support |
+| `NodeSchedule.releaseLine` | Function | The release-line key a version belongs to. | compute the node release-line key for a version, e.g. v0.10 vs v20 |
+| `ResolvedVersions` | Namespace | What a resolver returns, and how it fails. | what a runtime resolver returns and the errors it fails with |
+| `ResolvedVersions.FreshnessError` | Class | Fresh data was required and could not be obtained. | live runtime feed unreachable, layerFresh failed, no snapshot fallback allowed |
+| `ResolvedVersions.Increments` | Variable + TypeAlias | The granularity at which matching versions are grouped. | group matching versions by latest, minor, or patch granularity |
+| `ResolvedVersions.NoMatchingVersionError` | Class | No release matched the constraint. | no runtime release matched the semver range or lifecycle phases searched |
+| `ResolvedVersions.ResolutionSource` | Variable + TypeAlias | Where a resolution's release data came from. | whether resolved versions came from a live api fetch or the bundled offline snapshot |
+| `ResolvedVersions.ResolvedVersions` | Class | What every resolver returns: the matching versions, the newest one, and where the data came from. | what a runtime resolver returns: matching versions, latest, lts, default, and provenance |
+| `ResolvedVersions.UnresolvableDefaultError` | Class | An explicit `defaultVersion` was asked for and nothing matched it. | the caller's requested default version range matched nothing |
+| `RuntimeChecksum` | Namespace | The publisher's SHA-256 digest for a runtime archive, fetched from the checksum file its `RuntimeDistribution` names. | fetch and verify the publisher sha256 digest for a node, bun or deno archive, SHASUMS256.txt, sha256 for provisionArchive |
+| `RuntimeChecksum.ChecksumFetchError` | Class | A checksum file could not be fetched. | runtime checksum file could not be downloaded: network, timeout, http status, body too large |
+| `RuntimeChecksum.ChecksumFileError` | Class | A checksum file arrived, but does not name exactly one valid digest for the archive. | runtime checksum file malformed, missing the archive entry, or ambiguous duplicate entries |
+| `RuntimeChecksum.Location` | Interface | Where a checksum file is, and which entry in it to read: the shape of a `RuntimeDistribution`'s `checksum`. | |
+| `RuntimeChecksum.MAX_BYTES` | Variable | The most bytes a checksum file may hold: 64 KiB. The largest file published (Node.js's `SHASUMS256.txt`) is about 3 KiB. | largest checksum file read |
+| `RuntimeChecksum.Options` | Interface | Per-call bounds for `sha256`, each defaulting to the constant it names. | |
+| `RuntimeChecksum.RETRIES` | Variable | How many times a transient failure is retried: 2, so at most three attempts, after 500 ms and then 1 s. | default retries of a checksum download |
+| `RuntimeChecksum.RuntimeChecksumError` | TypeAlias | Every way reading a runtime's checksum fails. | |
+| `RuntimeChecksum.Subject` | Interface | What `sha256` reads: anything carrying an optional `Location` as `checksum`, a `RuntimeDistribution` among them. | |
+| `RuntimeChecksum.sha256` | Function | The archive's SHA-256 digest as a `Sha256Hex.Sha256Hex` from `@effected/crypto` (64 lowercase hex digits), from the publisher's checksum file. | fetch the publisher sha256 digest for a node, bun or deno archive, SHASUMS256.txt |
+| `RuntimeChecksum.timeout` | Variable | How long one attempt may take, response and body together: 10 seconds. | default timeout of one checksum download attempt |
+| `RuntimeDistribution` | Namespace | Where a runtime release is downloaded from, and how its archive is laid out. | node, bun or deno download url, archive format, binary path and checksum file location for a version and host, input to provisionArchive |
+| `RuntimeDistribution.Arch` | Variable + TypeAlias | A host CPU architecture, in Node's `process.arch` spelling. | host cpu architecture literal, x64 arm64 arm ia32 ppc64 s390x |
+| `RuntimeDistribution.ChecksumSource` | Class | Where the publisher's SHA-256 checksum for one archive is published. | where a runtime archive's sha256 checksum file is published and its entry name |
+| `RuntimeDistribution.DistributionError` | TypeAlias | Every way a distribution lookup fails. | |
+| `RuntimeDistribution.Host` | Class | The machine a runtime is installed onto: an operating system and an architecture in Node's `process.platform` and `process.arch` spelling. | operating system and architecture to install a runtime onto, from process.platform or `RUNNER_OS`/`RUNNER_ARCH` |
+| `RuntimeDistribution.Os` | Variable + TypeAlias | A host operating system, in Node's `process.platform` spelling. | host operating system literal, linux darwin win32 aix |
+| `RuntimeDistribution.Request` | Interface | What to look up: the release, and the host it runs on. | |
+| `RuntimeDistribution.RuntimeDistribution` | Class | Where a runtime release is downloaded from, and how its archive is laid out. | one runtime archive: its url, format, binary path and checksum file location |
+| `RuntimeDistribution.UnsupportedHostError` | Class | The runtime publishes no archive for this host at this version. | runtime publishes no archive for this os and architecture at this version |
+| `RuntimeDistribution.UnsupportedVersionError` | Class | The version is outside what the distribution tables describe. | runtime version below the distribution table's minimum or a node prerelease |
+| `RuntimeDistribution.bunResult` | Function | Bun, from the `oven-sh/bun` GitHub releases. | bun download url for a version and host |
+| `RuntimeDistribution.denoResult` | Function | Deno, from the `denoland/deno` GitHub releases. | deno download url for a version and host |
+| `RuntimeDistribution.hostFromProcess` | Function | Narrow Node's own `process.platform` and `process.arch` to the host vocabulary. | narrow process.platform and process.arch to a runtime host |
+| `RuntimeDistribution.hostFromRunner` | Function | Map a GitHub Actions runner's `RUNNER_OS` (`Linux`, `macOS`, `Windows`) and `RUNNER_ARCH` (`X86`, `X64`, `ARM`, `ARM64`) onto the host vocabulary. | map `RUNNER_OS` and `RUNNER_ARCH` to a runtime host |
+| `RuntimeDistribution.nodeResult` | Function | Node.js, from `https://nodejs.org/dist`. | node download url for a version and host |
+| `RuntimeDistribution.resolve` | Function | `resolveResult` as an `Effect`, in a span carrying the runtime's name. | download url and archive layout of a runtime release, as an Effect |
+| `RuntimeDistribution.resolveResult` | Function | The distribution of whichever runtime is named. | download url and archive layout of a runtime release, as a Result |

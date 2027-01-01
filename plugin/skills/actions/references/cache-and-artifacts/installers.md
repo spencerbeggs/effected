@@ -123,12 +123,12 @@ Do not hand-write the URL and layout table either:
 
 ```ts
 import { ToolInstaller } from "@effected/github-actions";
-import { RuntimeDistribution, RuntimeHost } from "@effected/runtimes/RuntimeDistribution";
+import * as RuntimeDistribution from "@effected/runtimes/RuntimeDistribution";
 import { Effect, Option } from "effect";
 
 const installNode = (version: string) =>
   Effect.gen(function* () {
-    const host = Option.getOrThrow(RuntimeHost.fromProcess(process.platform, process.arch));
+    const host = Option.getOrThrow(RuntimeDistribution.hostFromProcess(process.platform, process.arch));
     const distribution = yield* RuntimeDistribution.resolve("node", { version, ...host });
     const installer = yield* ToolInstaller;
     const { binDir } = yield* installer.provisionArchive({ tool: "node", version, ...distribution });

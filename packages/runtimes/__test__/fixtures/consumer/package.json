@@ -1,0 +1,5 @@
+{
+	"name": "runtimes-consumer-fixture",
+	"private": true,
+	"type": "module"
+}

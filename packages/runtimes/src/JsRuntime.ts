@@ -9,11 +9,11 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export const Runtime = Schema.Literals(["node", "bun", "deno"]);
+export const JsRuntime = Schema.Literals(["node", "bun", "deno"]);
 
 /**
  * The JavaScript runtime a resolver targets.
  *
  * @public
  */
-export type Runtime = typeof Runtime.Type;
+export type JsRuntime = typeof JsRuntime.Type;

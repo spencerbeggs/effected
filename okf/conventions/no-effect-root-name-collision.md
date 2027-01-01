@@ -14,10 +14,10 @@ sources:
     resource: ../../packages/schema-org/src
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T02:21:58Z
+  at: 2027-01-01T03:35:07Z
 x-okfit-integrity:
   generated:
-    body: b5de8b1d0d438743
+    body: 919a2132cc1d914f
 ---
 
 # A public name must not collide with an effect root export
@@ -44,7 +44,7 @@ only the names it exports: a module can collide although none of its exports
 do. A type or function inside a namespace (`Rest.Data`) takes no root name and
 does not collide.
 
-The modules `SemVer` and `Runtime`, and the file `ConfigProvider` in
+The module `SemVer`, and the file `ConfigProvider` in
 `@effected/config-file`, share a name with a root export today. The draft
 [naming ruleset](naming-ruleset.md#modules-that-collide-with-an-effect-root-name)
 recommends a name for each. It also recommends one exemption, for `SemVer`,

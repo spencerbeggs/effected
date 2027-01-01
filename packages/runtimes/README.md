@@ -55,7 +55,7 @@ import { Effect } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 const program = Effect.gen(function* () {
-  const node = yield* NodeResolver;
+  const node = yield* NodeResolver.NodeResolver;
   return yield* node.resolve({ range: ">=20", phases: ["active-lts"] });
 });
 
@@ -71,6 +71,8 @@ Effect.runPromise(program.pipe(Effect.provide(NodeResolver.layer), Effect.provid
 ```
 
 No credentials are needed for Node: both feeds it reads — nodejs.org's release index and the `nodejs/Release` schedule — are unauthenticated.
+
+Each name the root exports is a module, imported as a namespace, and each has a subpath: `import * as NodeResolver from "@effected/runtimes/NodeResolver"`, or `import { layerOffline } from "@effected/runtimes/NodeResolver"`.
 
 ## Cache strategy as layer
 
@@ -92,7 +94,7 @@ The transport differs by runtime, and that is not an accident:
 | `BunResolver` | GitHub releases for `oven-sh/bun` | `GitHubReleaseFeed` |
 | `DenoResolver` | GitHub releases for `denoland/deno` | `GitHubReleaseFeed` |
 
-`GitHubReleaseFeed.layerDefault` is the batteries-included wiring: environment-detected credentials over `fetch`. Credential precedence is `GITHUB_PERSONAL_ACCESS_TOKEN`, then `GITHUB_TOKEN`, then anonymous — GitHub allows anonymous requests at a much lower rate limit. Supply your own with `GitHubAuth.token(redactedToken)`, or use `GitHubReleaseFeed.layer` directly to bring both a credential and a transport:
+`GitHubReleaseFeed.layerDefault` is the batteries-included wiring: environment-detected credentials over `fetch`. Credential precedence is `GITHUB_PERSONAL_ACCESS_TOKEN`, then `GITHUB_TOKEN`, then anonymous — GitHub allows anonymous requests at a much lower rate limit. Supply your own with `GitHubAuth.layerToken(redactedToken)`, or use `GitHubReleaseFeed.layer` directly to bring both a credential and a transport:
 
 ```ts
 import { BunResolver, DenoResolver, GitHubReleaseFeed, NodeResolver } from "@effected/runtimes";
@@ -106,7 +108,7 @@ export const ResolversLive = Layer.mergeAll(
 );
 ```
 
-`GitHubAuth.token` returns a fresh layer per call, so bind it to a const rather than calling it inline twice — layers are memoized by reference. GitHub App authentication (JWT signing plus the installation-token exchange) is deliberately not implemented, because it would mean a runtime dependency: `GitHubAuth` is a pluggable service, and an application that needs App auth supplies its own `Layer<GitHubAuth>`.
+`GitHubAuth.layerToken` returns a fresh layer per call, so bind it to a const rather than calling it inline twice — layers are memoized by reference. GitHub App authentication (JWT signing plus the installation-token exchange) is deliberately not implemented, because it would mean a runtime dependency: `GitHubAuth` is a pluggable service, and an application that needs App auth supplies its own `Layer<GitHubAuth.GitHubAuth>`.
 
 ## Resolving
 
@@ -117,7 +119,7 @@ import { NodeResolver } from "@effected/runtimes";
 import { Effect } from "effect";
 
 const program = Effect.gen(function* () {
-  const node = yield* NodeResolver;
+  const node = yield* NodeResolver.NodeResolver;
   return yield* node.resolve({
     range: ">=18",
     phases: ["active-lts", "maintenance-lts"],
@@ -150,6 +152,8 @@ A bundler leaves the resolvers and their snapshots out of a program that uses on
 
 ## Errors
 
+Each class is a member of the module that publishes it: `NoMatchingVersionError`, `UnresolvableDefaultError` and `FreshnessError` are in `ResolvedVersions`, the transport errors in `GitHubReleaseFeed`, and `NodeSchedule`, `RuntimeDistribution` and `RuntimeChecksum` each hold the errors of their own functions. `Effect.catchTag` takes the tag alone.
+
 | Tag | Means | Recovery |
 | --- | --- | --- |
 | `InvalidRangeError` | The semver range is malformed. Raised by `@effected/semver`, whose `Range` module exports it. | A typo in a range is a typo, not a not-found. Report it as one. |
@@ -164,12 +168,12 @@ A bundler leaves the resolvers and their snapshots out of a program that uses on
 ## Features
 
 - `NodeResolver`, `BunResolver`, `DenoResolver` — one service per runtime, each with `layer`, `layerFresh` and `layerOffline`.
-- `ResolvedVersions` — `source`, `versions`, `latest`, and optionally `lts` and `default`. An empty match is an error, not an empty result, so `latest` is always present.
-- `NodeSchedule` / `NodePhase` / `NodeScheduleEntry` — the `nodejs/Release` lifecycle schedule, keyed by release line, with `isLtsPhase` and `nodeReleaseLine` helpers.
+- `ResolvedVersions.ResolvedVersions` — `source`, `versions`, `latest`, and optionally `lts` and `default`. An empty match is an error, not an empty result, so `latest` is always present.
+- `NodeSchedule` — the `nodejs/Release` lifecycle schedule (`NodeSchedule.NodeSchedule`, `Entry`, `Phase`), keyed by release line, with `isLtsPhase` and `releaseLine` helpers.
 - `GitHubReleaseFeed` / `GitHubAuth` — a minimal GitHub REST client over `HttpClient`, with anonymous, explicit-token and environment-detected auth layers. Pagination is bounded, and a server-supplied `retry-after` is capped before it becomes a sleep.
 - `RuntimeDistribution` — where a release is downloaded from for a host: URL, archive format, executable path and checksum file, with no IO.
 - `RuntimeChecksum` — the publisher's SHA-256 digest for that archive, fetched through `HttpClient`.
-- `BunRelease`, `DenoRelease`, `NodeRelease` — the decoded release models, plus `GitHubTag` and `GitHubReleaseEntry` for the REST payloads they are built from.
+- `BunResolver.Release`, `DenoResolver.Release`, `NodeRelease.NodeRelease` — the decoded release models, plus `GitHubReleaseFeed.Tag` and `GitHubReleaseFeed.Entry` for the REST payloads they are built from.
 - Tagged errors throughout, each carrying its cause structurally.
 
 ## License

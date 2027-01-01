@@ -20,6 +20,7 @@
 * Updated runtimes reads GitHub over core HttpClient, never Octokit
 * Updated runtimes' error ladder keeps four distinctions the pipeline must not collapse
 * Updated silk-runtime-action
+* Updated The Node schedule is keyed by release line, not by major
 
 ## 2026-12-31
 

@@ -97,20 +97,20 @@ Worked example of the structural fix: `@effected/runtimes/RuntimeChecksum`.
 Its `sha256` takes a `RuntimeDistribution`, which
 `@effected/runtimes/RuntimeDistribution` exports. It reads only the checksum
 file's URL and the archive's name, so it is declared against
-`ChecksumSubject`, an interface its own module exports:
+`Subject`, an interface its own module exports:
 
 ```ts
-export interface ChecksumLocation {
+export interface Location {
   readonly url: string
   readonly name: string
 }
 
-export interface ChecksumSubject {
-  readonly checksum?: ChecksumLocation | undefined
+export interface Subject {
+  readonly checksum?: Location | undefined
 }
 
-// A RuntimeDistribution is a ChecksumSubject, so callers pass it unchanged.
-declare const sha256: (subject: ChecksumSubject) => unknown
+// A RuntimeDistribution is a Subject, so callers pass it unchanged.
+declare const sha256: (subject: Subject) => unknown
 ```
 
 ### The self-import pattern

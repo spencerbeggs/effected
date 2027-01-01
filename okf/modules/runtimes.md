@@ -10,10 +10,10 @@ tags:
   - bundle
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T03:18:31Z
+  at: 2027-01-01T03:35:07Z
 x-okfit-integrity:
   generated:
-    body: 52f4933f33bebfe0
+    body: 03c4a2bf1e890f87
 ---
 
 # runtimes
@@ -70,6 +70,13 @@ requirements of its own. See
 
 ## Module layout
 
+Each concept file is one module, published as a namespace on the root and on a
+subpath of its own name, as [the module shape](../conventions/module-shape.md)
+says. A module's service or class carries the module's name
+(`NodeResolver.NodeResolver`), and its layers and functions are exports beside
+it. The class identifiers, service keys and span names predate the member
+names and did not change with them.
+
 Public concept modules under `src/`: the three resolvers
 (`NodeResolver.ts`, `BunResolver.ts`, `DenoResolver.ts`), plus
 `ResolvedVersions.ts`, `GitHubAuth.ts`, `GitHubReleaseFeed.ts`,
@@ -77,8 +84,10 @@ Public concept modules under `src/`: the three resolvers
 transport errors every feed fetch reports through are declared in
 `internal/httpErrors.ts`, whose `mapHttpFailure` is the only code that builds
 them, for the GitHub client and the nodejs.org fetchers alike;
-`GitHubReleaseFeed.ts` re-exports them. `Runtime.ts` holds the
-`Runtime` vocabulary (`node`, `bun`, `deno`) alone, so a module that needs
+`GitHubReleaseFeed.ts` re-exports them. `internal/resolvedVersions.ts` and
+`internal/nodeRelease.ts` hold what the pipeline and the feeds build, for
+`ResolvedVersions.ts` and `NodeRelease.ts` to re-export. `JsRuntime.ts` holds
+the runtime names (`node`, `bun`, `deno`) alone, so a module that needs
 only the name, the distribution tables among them, does not pull in the
 resolution model and the Node schedule behind it.
 
@@ -113,7 +122,7 @@ beside `tool` and `version`. `RuntimeDistribution.nodeResult`, `bunResult`,
 `denoResult` and `resolveResult` are synchronous and answer a `Result`;
 `RuntimeDistribution.resolve` is the same lookup as an `Effect`, in the span
 `effected.runtimes.RuntimeDistribution.resolve`. The answer also carries
-an optional `checksum`, a `RuntimeChecksumSource` (`{ url, name }`): the
+an optional `checksum`, a `RuntimeDistribution.ChecksumSource` (`{ url, name }`): the
 publisher's checksum file and the archive's entry in it. It is a location,
 not a digest. The tables' `*_CHECKSUMS` spans say which releases publish one:
 Node.js's `SHASUMS256.txt` and Bun's `SHASUMS256.txt` release asset for
@@ -121,8 +130,8 @@ every covered release, and Deno's `<archive>.zip.sha256sum` asset from
 `2.0.1`, so a Deno release before that has no `checksum` key (1.x
 publishes none, and 2.0.0's `.sha256sum` assets hash the executable, not
 the zip). The host vocabulary is
-Node's own `process.platform` and `process.arch` spelling (`RuntimeOs`,
-`RuntimeArch`), and `RuntimeHost.fromProcess` and `RuntimeHost.fromRunner`
+Node's own `process.platform` and `process.arch` spelling (`Os`,
+`Arch`), and `hostFromProcess` and `hostFromRunner`
 (from `RUNNER_OS` and `RUNNER_ARCH`) narrow onto it, each answering an
 `Option`. It is pure: no IO, no clock and no release data, only the
 publishers' layouts as tables.
@@ -156,7 +165,7 @@ bundles that need download URLs only, so it reaches no resolver, no HTTP
 client and no bundled snapshot. A module-isolation test in
 `__test__/RuntimeDistribution.test.ts` walks every relative import from
 `src/RuntimeDistribution.ts` and pins the exact files it reaches
-(`RuntimeDistribution.ts`, `Runtime.ts` and `internal/telemetry.ts`) and that
+(`RuntimeDistribution.ts`, `JsRuntime.ts` and `internal/telemetry.ts`) and that
 its only packages are `effect`, `@effected/semver` and `@effected/telemetry`;
 an import that reaches a resolver fails it. The built-package test walks the
 built files the same way.
@@ -189,27 +198,27 @@ without ever mistaking it for absence:
   file that is not valid UTF-8 is `malformed` with no `line`, and is not
   retried.
 
-The bounds are part of the contract and are statics on the class.
+The bounds are part of the contract and are exports of the module.
 `timeout` is 10 seconds per attempt, response and body together.
-`maxBytes` is 64 KiB, about twenty times the largest file published: the
+`MAX_BYTES` is 64 KiB, about twenty times the largest file published: the
 body is read through `ResponseBody.readLimitedText` from `@effected/http`,
 so a declared `content-length` over it fails before the read and the body
 stream stops at the chunk that crosses it; both map to `too-large`. A
-network failure, a timeout, a `5xx` or a `429` is retried `retries` (2)
+network failure, a timeout, a `5xx` or a `429` is retried `RETRIES` (2)
 times, backing off from 500 ms, so the worst case is about 32 seconds. Any
 other status, an oversized body and a malformed file fail at once.
 
 A caller can tighten the first two per call (#1706): `options.timeout` (a
 `Duration.Input`) and `options.retries` (a whole number, `0` for one
-attempt) default to the statics, and a timeout still fails as a
-`ChecksumFetchError` with `reason: "timeout"`. `maxBytes` stays a static.
+attempt) default to those exports, and a timeout still fails as a
+`ChecksumFetchError` with `reason: "timeout"`. `MAX_BYTES` takes no option.
 A timeout that is not a finite, positive duration, or a `retries` that is
 not a whole number of 0 or more, is a defect naming the option, raised
 before any request, as the resolvers' numeric bounds are. Because the
 timeout varies, the error's message no longer names a duration.
 
-The parameter is structural (`ChecksumSubject`, an optional
-`ChecksumLocation` as `checksum`), so the module reaches no distribution
+The parameter is structural (`RuntimeChecksum.Subject`, an optional
+`Location` as `checksum`), so the module reaches no distribution
 table and names no type of another module. The same module-isolation test
 pins its files (`RuntimeChecksum.ts`, `internal/metrics.ts` and
 `internal/shownUrl.ts`) and packages (`effect`, `effect/http`,

@@ -11,9 +11,9 @@
 
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import { FreshnessError } from "../ResolvedVersions.js";
-import type { Runtime } from "../Runtime.js";
+import type { JsRuntime } from "../JsRuntime.js";
 import type { ReleaseIndex, Versioned } from "./releaseIndex.js";
+import { FreshnessError } from "./resolvedVersions.js";
 import { Attr } from "./telemetry.js";
 
 /** Which strategy a layer implements. */
@@ -35,7 +35,7 @@ export const populateOffline = <R extends Versioned>(
  */
 export const populateFresh = <R extends Versioned, E, RIn>(
 	index: ReleaseIndex<R>,
-	runtime: Runtime,
+	runtime: JsRuntime,
 	live: Effect.Effect<ReadonlyArray<R>, E, RIn>,
 ): Effect.Effect<void, FreshnessError, RIn> =>
 	live.pipe(
@@ -52,7 +52,7 @@ export const populateFresh = <R extends Versioned, E, RIn>(
  */
 export const populateAuto = <R extends Versioned, E, RIn>(
 	index: ReleaseIndex<R>,
-	runtime: Runtime,
+	runtime: JsRuntime,
 	live: Effect.Effect<ReadonlyArray<R>, E, RIn>,
 	offline: Effect.Effect<ReadonlyArray<R>>,
 ): Effect.Effect<void, never, RIn> =>

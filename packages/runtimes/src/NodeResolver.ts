@@ -19,8 +19,7 @@ import { resolveWith } from "./internal/resolve.js";
 import { populateAuto, populateFresh, populateOffline } from "./internal/strategy.js";
 import { Attr } from "./internal/telemetry.js";
 import type { NodeRelease } from "./NodeRelease.js";
-import type { InvalidScheduleDateError } from "./NodeSchedule.js";
-import { NodePhase, NodeSchedule } from "./NodeSchedule.js";
+import * as NodeSchedule from "./NodeSchedule.js";
 import type {
 	FreshnessError,
 	NoMatchingVersionError,
@@ -34,11 +33,11 @@ import { Increments } from "./ResolvedVersions.js";
  *
  * @public
  */
-export const NodeResolverOptions = Schema.Struct({
+export const Options = Schema.Struct({
 	/** The semver range to match. Defaults to `*`. */
 	range: Schema.optionalKey(Schema.String),
 	/** Lifecycle phases to accept. Defaults to `current` and `active-lts`. */
-	phases: Schema.optionalKey(Schema.Array(NodePhase)),
+	phases: Schema.optionalKey(Schema.Array(NodeSchedule.Phase)),
 	/** How to group matches. Defaults to `latest`. */
 	increments: Schema.optionalKey(Increments),
 	/** A range whose newest match becomes the `default` field. Defaults to the LTS pick. */
@@ -52,9 +51,9 @@ export const NodeResolverOptions = Schema.Struct({
  *
  * @public
  */
-export type NodeResolverOptions = typeof NodeResolverOptions.Type;
+export type Options = typeof Options.Type;
 
-const DEFAULT_PHASES: ReadonlyArray<NodePhase> = ["current", "active-lts"];
+const DEFAULT_PHASES: ReadonlyArray<NodeSchedule.Phase> = ["current", "active-lts"];
 
 /**
  * Resolves a semver range to concrete Node.js versions, filtered by lifecycle
@@ -73,7 +72,7 @@ const DEFAULT_PHASES: ReadonlyArray<NodePhase> = ["current", "active-lts"];
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const resolver = yield* NodeResolver;
+ *   const resolver = yield* NodeResolver.NodeResolver;
  *   const result = yield* resolver.resolve({ range: ">=20", phases: ["active-lts"] });
  *   return result.latest;
  * }).pipe(Effect.provide(NodeResolver.layerOffline));
@@ -86,82 +85,60 @@ export class NodeResolver extends Context.Service<
 	{
 		/** Resolve a range to the matching versions, newest first. */
 		readonly resolve: (
-			options?: NodeResolverOptions,
+			options?: Options,
 		) => Effect.Effect<
 			ResolvedVersions,
 			Range.InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
 		>;
 	}
->()("@effected/runtimes/NodeResolver") {
-	/**
-	 * Try the live feeds, fall back to the bundled snapshot.
-	 *
-	 * Lazy: building the layer performs no IO. The feeds are fetched by the
-	 * first `resolve` and shared by every later (and concurrent) one; a
-	 * fallback to the snapshot is memoized like any other successful
-	 * population, recorded as `source: "cache"` and logged, so a caller can
-	 * always tell a live answer from a snapshot.
-	 */
-	static readonly layer: Layer.Layer<NodeResolver, never, HttpClient.HttpClient> = build(this, (index, live, offline) =>
-		populateAuto(index, "node", live, offline),
-	);
+>()("@effected/runtimes/NodeResolver") {}
 
-	/**
-	 * Live feeds or nothing.
-	 *
-	 * Lazy: building the layer performs no IO, so unreachable feeds surface as
-	 * a `FreshnessError` from `resolve`, not from layer acquisition. A failed
-	 * fetch is not memoized — the next `resolve` retries; a successful one is.
-	 * Resolves running concurrently share one fetch and its outcome, so when
-	 * that fetch fails, every one of them fails with its `FreshnessError`.
-	 */
-	static readonly layerFresh: Layer.Layer<NodeResolver, never, HttpClient.HttpClient> = build(this, (index, live) =>
-		populateFresh(index, "node", live),
-	);
+/**
+ * Try the live feeds, fall back to the bundled snapshot.
+ *
+ * Lazy: building the layer performs no IO. The feeds are fetched by the
+ * first `resolve` and shared by every later (and concurrent) one; a
+ * fallback to the snapshot is memoized like any other successful
+ * population, recorded as `source: "cache"` and logged, so a caller can
+ * always tell a live answer from a snapshot.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<NodeResolver, never, HttpClient.HttpClient> = build((index, live, offline) =>
+	populateAuto(index, "node", live, offline),
+);
 
-	/**
-	 * The bundled snapshot only. Requires nothing and performs no IO — the
-	 * snapshot is decoded lazily by the first `resolve`, like the live layers.
-	 */
-	static readonly layerOffline: Layer.Layer<NodeResolver> = build(this, (index, _live, offline) =>
-		populateOffline(index, offline),
-	);
-}
+/**
+ * Live feeds or nothing.
+ *
+ * Lazy: building the layer performs no IO, so unreachable feeds surface as
+ * a `FreshnessError` from `resolve`, not from layer acquisition. A failed
+ * fetch is not memoized — the next `resolve` retries; a successful one is.
+ * Resolves running concurrently share one fetch and its outcome, so when
+ * that fetch fails, every one of them fails with its `FreshnessError`.
+ *
+ * @public
+ */
+export const layerFresh: Layer.Layer<NodeResolver, never, HttpClient.HttpClient> = build((index, live) =>
+	populateFresh(index, "node", live),
+);
+
+/**
+ * The bundled snapshot only. Requires nothing and performs no IO — the
+ * snapshot is decoded lazily by the first `resolve`, like the live layers.
+ *
+ * @public
+ */
+export const layerOffline: Layer.Layer<NodeResolver> = build((index, _live, offline) =>
+	populateOffline(index, offline),
+);
 
 /** The live feed, and the snapshot. Both also refresh the schedule the resolver reads. */
 type Load = Effect.Effect<
 	ReadonlyArray<NodeRelease>,
-	InvalidScheduleDateError | GitHubReleaseFeedError,
+	NodeSchedule.InvalidScheduleDateError | GitHubReleaseFeedError,
 	HttpClient.HttpClient
 >;
-
-/**
- * What `NodeResolver` puts in the context.
- *
- * This restates the shape written inline in the `Context.Service` generic above,
- * and the duplication is load-bearing rather than an oversight. Referencing this
- * interface from the heritage clause instead makes API Extractor emit
- * `ae-forgotten-export` — *"The symbol NodeResolverShape needs to be exported by
- * the entry point index.d.ts"*, `ciFatal: true` — because the synthesized
- * `NodeResolver_base` then names a symbol no consumer can import. The `_base`
- * suppression in the bundler's defaults deliberately does not cover that: it is scoped
- * to the synthesized bases themselves, so a genuine surface leak still fails the
- * gate. (Measured: deduping takes `dist/prod/issues.json` from 0 warnings to 1.)
- *
- * The alternatives are worse than the repetition: exporting the shape would put a
- * second name for the service contract on the public API, and the two GitHub-hosted
- * resolvers already make this same trade for the same reason. Nothing can drift —
- * `build` takes a `Context.Key<NodeResolver, NodeResolverShape>`, so the two
- * spellings must agree or the module does not compile.
- */
-interface NodeResolverShape {
-	readonly resolve: (
-		options?: NodeResolverOptions,
-	) => Effect.Effect<
-		ResolvedVersions,
-		Range.InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
-	>;
-}
 
 /**
  * Assemble a **lazy** Node resolver layer around a strategy.
@@ -177,13 +154,8 @@ interface NodeResolverShape {
  * The strategy's requirement channel still flows straight out into the
  * layer's, so `layerOffline` genuinely requires nothing, and its error channel
  * flows into `resolve`'s — no casts, and the types say what is true.
- *
- * The tag arrives as `this`: a static initializer runs while the module-scope
- * `NodeResolver` binding is still in its temporal dead zone, so naming the class
- * here throws at import time.
  */
 function build<E extends FreshnessError, RIn>(
-	tag: Context.Key<NodeResolver, NodeResolverShape>,
 	strategy: (
 		index: ReleaseIndex.ReleaseIndex<NodeRelease>,
 		live: Load,
@@ -191,7 +163,7 @@ function build<E extends FreshnessError, RIn>(
 	) => Effect.Effect<void, E, RIn>,
 ): Layer.Layer<NodeResolver, never, RIn> {
 	return Layer.effect(
-		tag,
+		NodeResolver,
 		Effect.gen(function* () {
 			const index = yield* ReleaseIndex.make<NodeRelease>();
 			const scheduleRef = yield* Ref.make(NodeSchedule.empty);
@@ -224,7 +196,7 @@ function build<E extends FreshnessError, RIn>(
 			const populate = yield* once(strategy(index, live, offline));
 
 			return {
-				resolve: Effect.fn("effected.runtimes.NodeResolver.resolve")(function* (options?: NodeResolverOptions) {
+				resolve: Effect.fn("effected.runtimes.NodeResolver.resolve")(function* (options?: Options) {
 					yield* populate;
 					const range = options?.range ?? "*";
 					const phases = options?.phases ?? DEFAULT_PHASES;

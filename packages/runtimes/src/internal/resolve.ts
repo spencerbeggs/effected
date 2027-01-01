@@ -5,12 +5,12 @@
 import * as Range from "@effected/semver/Range";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import type { NodePhase } from "../NodeSchedule.js";
+import type { JsRuntime } from "../JsRuntime.js";
+import type { Phase } from "../NodeSchedule.js";
 import type { Increments } from "../ResolvedVersions.js";
-import { NoMatchingVersionError, ResolvedVersions, UnresolvableDefaultError } from "../ResolvedVersions.js";
-import type { Runtime } from "../Runtime.js";
 import type { ReleaseIndex, Versioned } from "./releaseIndex.js";
 import { groupByIncrements } from "./releaseIndex.js";
+import { NoMatchingVersionError, ResolvedVersions, UnresolvableDefaultError } from "./resolvedVersions.js";
 
 /**
  * Filter, group, rank and package a resolution.
@@ -20,7 +20,7 @@ import { groupByIncrements } from "./releaseIndex.js";
  */
 export const resolveWith = <R extends Versioned>(args: {
 	readonly index: ReleaseIndex<R>;
-	readonly runtime: Runtime;
+	readonly runtime: JsRuntime;
 	readonly constraint: string;
 	readonly increments: Increments;
 	readonly defaultVersion: string | undefined;
@@ -29,7 +29,7 @@ export const resolveWith = <R extends Versioned>(args: {
 	/** When no explicit default was asked for, fall back to the LTS pick. Node only. */
 	readonly defaultsToLts: boolean;
 	/** Recorded on the error, so a caller can see what the search was restricted to. */
-	readonly phases?: ReadonlyArray<NodePhase>;
+	readonly phases?: ReadonlyArray<Phase>;
 }): Effect.Effect<ResolvedVersions, Range.InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError> =>
 	Effect.gen(function* () {
 		const { index, runtime, constraint, increments, defaultVersion, refine, pickLts, defaultsToLts, phases } = args;

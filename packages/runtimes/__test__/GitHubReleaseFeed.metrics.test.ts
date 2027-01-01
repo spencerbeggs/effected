@@ -29,9 +29,9 @@ const listReleases = (fake: typeof globalThis.fetch) =>
 
 const listReleasesOver = (http: Layer.Layer<HttpClient.HttpClient>) =>
 	Effect.gen(function* () {
-		const client = yield* GitHubReleaseFeed;
+		const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 		return yield* client.listReleases("oven-sh", "bun", { pages: 1 });
-	}).pipe(Effect.provide(GitHubReleaseFeed.layer.pipe(Layer.provide(Layer.mergeAll(GitHubAuth.anonymous, http)))));
+	}).pipe(Effect.provide(GitHubReleaseFeed.layer.pipe(Layer.provide(Layer.mergeAll(GitHubAuth.layerAnonymous, http)))));
 
 describe("runtimes outbound HTTP metrics", () => {
 	it.effect("counts a 2xx attempt by method and status class and times it once", () =>

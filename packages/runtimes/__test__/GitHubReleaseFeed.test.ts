@@ -2,14 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Fiber, Layer, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import {
-	AuthenticationError,
-	GitHubAuth,
-	GitHubReleaseFeed,
-	NetworkError,
-	RateLimitError,
-	ResponseParseError,
-} from "../src/index.js";
+import { GitHubAuth, GitHubReleaseFeed } from "../src/index.js";
 
 /** A release body GitHub would actually return. */
 const release = (tag: string, extra: Record<string, unknown> = {}) => ({
@@ -37,7 +30,7 @@ const withFetch = (fake: typeof globalThis.fetch) =>
 	GitHubReleaseFeed.layer.pipe(
 		Layer.provide(
 			Layer.mergeAll(
-				GitHubAuth.anonymous,
+				GitHubAuth.layerAnonymous,
 				FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fake))),
 			),
 		),
@@ -56,7 +49,7 @@ describe("GitHubReleaseFeed", () => {
 			};
 
 			const releases = yield* Effect.gen(function* () {
-				const client = yield* GitHubReleaseFeed;
+				const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 				return yield* client.listReleases("oven-sh", "bun", { perPage: 2 });
 			}).pipe(Effect.provide(withFetch(fake)));
 
@@ -77,7 +70,7 @@ describe("GitHubReleaseFeed", () => {
 			};
 
 			yield* Effect.gen(function* () {
-				const client = yield* GitHubReleaseFeed;
+				const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 				return yield* client.listReleases("oven-sh", "bun", { perPage: 1, pages: 3 });
 			}).pipe(Effect.provide(withFetch(fake)));
 
@@ -89,16 +82,16 @@ describe("GitHubReleaseFeed", () => {
 		Effect.gen(function* () {
 			const fake: typeof globalThis.fetch = async () => json({}, { status: 401 });
 			const listTags = Effect.gen(function* () {
-				const client = yield* GitHubReleaseFeed;
+				const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 				return yield* client.listTags("oven-sh", "bun");
 			});
 
-			// `withFetch` wires GitHubAuth.anonymous, so no credential is sent. Reporting
+			// `withFetch` wires GitHubAuth.layerAnonymous, so no credential is sent. Reporting
 			// `method: "token"` here — as the hardcoded version did — makes the
 			// "anonymous" arm of the error unreachable and tells the operator to go check
 			// a token they never supplied.
 			const anonymous = yield* Effect.flip(listTags.pipe(Effect.provide(withFetch(fake))));
-			assert.instanceOf(anonymous, AuthenticationError);
+			assert.instanceOf(anonymous, GitHubReleaseFeed.AuthenticationError);
 			assert.strictEqual(anonymous.method, "anonymous");
 
 			const authed = yield* Effect.flip(
@@ -107,7 +100,7 @@ describe("GitHubReleaseFeed", () => {
 						GitHubReleaseFeed.layer.pipe(
 							Layer.provide(
 								Layer.mergeAll(
-									GitHubAuth.token(Redacted.make("a-token")),
+									GitHubAuth.layerToken(Redacted.make("a-token")),
 									FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fake))),
 								),
 							),
@@ -115,7 +108,7 @@ describe("GitHubReleaseFeed", () => {
 					),
 				),
 			);
-			assert.instanceOf(authed, AuthenticationError);
+			assert.instanceOf(authed, GitHubReleaseFeed.AuthenticationError);
 			assert.strictEqual(authed.method, "token");
 		}),
 	);
@@ -145,7 +138,7 @@ describe("GitHubReleaseFeed", () => {
 			const fiber = yield* Effect.forkChild(
 				Effect.flip(
 					Effect.gen(function* () {
-						const client = yield* GitHubReleaseFeed;
+						const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 						return yield* client.listReleases("oven-sh", "bun", { pages: 1 });
 					}).pipe(Effect.provide(withFetch(fake))),
 				),
@@ -153,7 +146,7 @@ describe("GitHubReleaseFeed", () => {
 			yield* TestClock.adjust("5 minutes");
 			const error = yield* Fiber.join(fiber);
 
-			assert.instanceOf(error, RateLimitError);
+			assert.instanceOf(error, GitHubReleaseFeed.RateLimitError);
 			assert.strictEqual(error.retryAfter, 42, "retryAfter is what a caller needs to back off correctly");
 			assert.strictEqual(error.limit, 60);
 			assert.strictEqual(error.remaining, 0);
@@ -165,11 +158,11 @@ describe("GitHubReleaseFeed", () => {
 			const fake: typeof globalThis.fetch = async () => json({}, { status: 500 });
 			const error = yield* Effect.flip(
 				Effect.gen(function* () {
-					const client = yield* GitHubReleaseFeed;
+					const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 					return yield* client.listTags("oven-sh", "bun");
 				}).pipe(Effect.provide(withFetch(fake))),
 			);
-			assert.instanceOf(error, NetworkError);
+			assert.instanceOf(error, GitHubReleaseFeed.NetworkError);
 			assert.strictEqual(error.status, 500);
 		}),
 	);
@@ -179,11 +172,11 @@ describe("GitHubReleaseFeed", () => {
 			const fake: typeof globalThis.fetch = async () => json([{ nonsense: true }]);
 			const error = yield* Effect.flip(
 				Effect.gen(function* () {
-					const client = yield* GitHubReleaseFeed;
+					const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 					return yield* client.listReleases("oven-sh", "bun");
 				}).pipe(Effect.provide(withFetch(fake))),
 			);
-			assert.instanceOf(error, ResponseParseError);
+			assert.instanceOf(error, GitHubReleaseFeed.ResponseParseError);
 			assert.include(error.source, "api.github.com");
 		}),
 	);
@@ -207,7 +200,7 @@ describe("GitHubReleaseFeed", () => {
 
 			const fiber = yield* Effect.forkChild(
 				Effect.gen(function* () {
-					const client = yield* GitHubReleaseFeed;
+					const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 					return yield* client.listReleases("oven-sh", "bun", { pages: 1 });
 				}).pipe(Effect.provide(withFetch(fake))),
 			);
@@ -238,15 +231,15 @@ describe("GitHubReleaseFeed", () => {
 			Effect.gen(function* () {
 				const error = yield* Effect.flip(
 					Effect.gen(function* () {
-						const client = yield* GitHubReleaseFeed;
+						const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 						return yield* client.listTags("oven-sh", "bun");
 					}).pipe(Effect.provide(withFetch(async () => forbidden()))),
 				);
 
 				// A permission failure reported as a rate limit sends the caller off to
 				// wait for a quota window that was never the problem.
-				assert.notInstanceOf(error, RateLimitError);
-				assert.instanceOf(error, NetworkError);
+				assert.notInstanceOf(error, GitHubReleaseFeed.RateLimitError);
+				assert.instanceOf(error, GitHubReleaseFeed.NetworkError);
 				assert.strictEqual(error.status, 403);
 			}),
 		);
@@ -262,7 +255,7 @@ describe("GitHubReleaseFeed", () => {
 				const fiber = yield* Effect.forkChild(
 					Effect.flip(
 						Effect.gen(function* () {
-							const client = yield* GitHubReleaseFeed;
+							const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 							return yield* client.listTags("oven-sh", "bun");
 						}).pipe(Effect.provide(withFetch(fake))),
 					),
@@ -293,7 +286,7 @@ describe("GitHubReleaseFeed", () => {
 				const fiber = yield* Effect.forkChild(
 					Effect.flip(
 						Effect.gen(function* () {
-							const client = yield* GitHubReleaseFeed;
+							const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 							return yield* client.listTags("oven-sh", "bun");
 						}).pipe(Effect.provide(withFetch(fake))),
 					),
@@ -301,7 +294,7 @@ describe("GitHubReleaseFeed", () => {
 				yield* TestClock.adjust("1 minute");
 				const error = yield* Fiber.join(fiber);
 
-				assert.instanceOf(error, RateLimitError);
+				assert.instanceOf(error, GitHubReleaseFeed.RateLimitError);
 				assert.strictEqual(error.remaining, 0);
 			}),
 		);
@@ -326,7 +319,7 @@ describe("GitHubReleaseFeed", () => {
 				const fiber = yield* Effect.forkChild(
 					Effect.flip(
 						Effect.gen(function* () {
-							const client = yield* GitHubReleaseFeed;
+							const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 							return yield* client.listTags("oven-sh", "bun");
 						}).pipe(Effect.provide(withFetch(fake))),
 					),
@@ -334,7 +327,7 @@ describe("GitHubReleaseFeed", () => {
 				yield* TestClock.adjust("5 minutes");
 				const error = yield* Fiber.join(fiber);
 
-				assert.instanceOf(error, RateLimitError);
+				assert.instanceOf(error, GitHubReleaseFeed.RateLimitError);
 				assert.strictEqual(error.retryAfter, 7);
 			}),
 		);
@@ -367,7 +360,7 @@ describe("GitHubReleaseFeed", () => {
 
 		const listWith = (fake: typeof globalThis.fetch) =>
 			Effect.gen(function* () {
-				const client = yield* GitHubReleaseFeed;
+				const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 				return yield* client.listReleases("oven-sh", "bun", { pages: 1 });
 			}).pipe(Effect.provide(withFetch(fake)));
 
@@ -424,7 +417,7 @@ describe("GitHubReleaseFeed", () => {
 describe("GitHubAuth", () => {
 	const headersUnder = (env: Record<string, string>) =>
 		Effect.gen(function* () {
-			const auth = yield* GitHubAuth;
+			const auth = yield* GitHubAuth.GitHubAuth;
 			return yield* auth.headers;
 		}).pipe(Effect.provide(GitHubAuth.layer), Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))));
 
@@ -455,9 +448,9 @@ describe("GitHubAuth", () => {
 	it.effect("an explicit token layer beats the environment entirely", () =>
 		Effect.gen(function* () {
 			const headers = yield* Effect.gen(function* () {
-				const auth = yield* GitHubAuth;
+				const auth = yield* GitHubAuth.GitHubAuth;
 				return yield* auth.headers;
-			}).pipe(Effect.provide(GitHubAuth.token(Redacted.make("explicit"))));
+			}).pipe(Effect.provide(GitHubAuth.layerToken(Redacted.make("explicit"))));
 			assert.strictEqual(headers.authorization, "Bearer explicit");
 		}),
 	);
@@ -465,9 +458,9 @@ describe("GitHubAuth", () => {
 	it.effect("anonymous sends no headers", () =>
 		Effect.gen(function* () {
 			const headers = yield* Effect.gen(function* () {
-				const auth = yield* GitHubAuth;
+				const auth = yield* GitHubAuth.GitHubAuth;
 				return yield* auth.headers;
-			}).pipe(Effect.provide(GitHubAuth.anonymous));
+			}).pipe(Effect.provide(GitHubAuth.layerAnonymous));
 			assert.deepStrictEqual(headers, {});
 		}),
 	);

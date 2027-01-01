@@ -17,14 +17,14 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export const NodePhase = Schema.Literals(["current", "active-lts", "maintenance-lts", "end-of-life"]);
+export const Phase = Schema.Literals(["current", "active-lts", "maintenance-lts", "end-of-life"]);
 
 /**
  * Lifecycle phase of a Node.js major release line.
  *
  * @public
  */
-export type NodePhase = typeof NodePhase.Type;
+export type Phase = typeof Phase.Type;
 
 /**
  * A date in the release schedule could not be understood.
@@ -59,7 +59,7 @@ export class InvalidScheduleDateError extends Schema.TaggedError<InvalidSchedule
  *
  * @public
  */
-export interface NodeReleaseLine {
+export interface ReleaseLine {
 	/** The major version. */
 	readonly major: number;
 	/** The minor version. Only consulted for the `0.x` lines; defaults to `0`. */
@@ -76,15 +76,15 @@ export interface NodeReleaseLine {
  *
  * @example
  * ```ts
- * import { nodeReleaseLine } from "@effected/runtimes";
+ * import { NodeSchedule } from "@effected/runtimes";
  *
- * nodeReleaseLine({ major: 20, minor: 11 }); // "20"
- * nodeReleaseLine({ major: 0, minor: 12 });  // "0.12"
+ * NodeSchedule.releaseLine({ major: 20, minor: 11 }); // "20"
+ * NodeSchedule.releaseLine({ major: 0, minor: 12 });  // "0.12"
  * ```
  *
  * @public
  */
-export const nodeReleaseLine = (version: NodeReleaseLine): string =>
+export const releaseLine = (version: ReleaseLine): string =>
 	version.major === 0 ? `0.${version.minor ?? 0}` : String(version.major);
 
 /**
@@ -92,7 +92,7 @@ export const nodeReleaseLine = (version: NodeReleaseLine): string =>
  *
  * @public
  */
-export class NodeScheduleEntry extends Schema.Class<NodeScheduleEntry>("NodeScheduleEntry")({
+export class Entry extends Schema.Class<Entry>("NodeScheduleEntry")({
 	/**
 	 * The release line as `nodejs/Release` keys it, without the `v`: `"20"`, or
 	 * `"0.10"` for the three dotted early lines.
@@ -120,7 +120,7 @@ export class NodeScheduleEntry extends Schema.Class<NodeScheduleEntry>("NodeSche
  *
  * @public
  */
-export const NodeScheduleData = Schema.Record(
+export const Data = Schema.Record(
 	Schema.String,
 	Schema.Struct({
 		start: Schema.String,
@@ -136,7 +136,7 @@ export const NodeScheduleData = Schema.Record(
  *
  * @public
  */
-export type NodeScheduleData = typeof NodeScheduleData.Type;
+export type Data = typeof Data.Type;
 
 const decodeDate = Schema.decodeUnknownEffect(Schema.DateTimeUtcFromString);
 
@@ -148,8 +148,8 @@ const parseDate = (key: string, field: string, value: string): Effect.Effect<Dat
  * before `v0.10`, which a plain string or major-only comparison would not do.
  */
 const byLine = Order.combine(
-	Order.mapInput(Order.Number, (entry: NodeScheduleEntry) => entry.major),
-	Order.mapInput(Order.Number, (entry: NodeScheduleEntry) => entry.minor ?? 0),
+	Order.mapInput(Order.Number, (entry: Entry) => entry.major),
+	Order.mapInput(Order.Number, (entry: Entry) => entry.minor ?? 0),
 );
 
 /** `"v20"` or `"v0.10"`, and nothing else — the file has carried other keys. */
@@ -160,7 +160,7 @@ const SCHEDULE_KEY = /^v?(\d+)(?:\.(\d+))?$/;
  *
  * The schedule is a value the caller passes in: phase is a function of
  * `(release, schedule, now)`, so nothing in the model is mutable and
- * {@link NodeRelease} stays a plain data class.
+ * `NodeRelease.NodeRelease` stays a plain data class.
  *
  * @example
  * ```ts
@@ -180,66 +180,13 @@ const SCHEDULE_KEY = /^v?(\d+)(?:\.(\d+))?$/;
  */
 export class NodeSchedule extends Schema.Class<NodeSchedule>("NodeSchedule")({
 	/** The known release lines, ascending by major. */
-	entries: Schema.Array(NodeScheduleEntry),
+	entries: Schema.Array(Entry),
 }) {
-	/**
-	 * A schedule that knows nothing.
-	 *
-	 * `phaseFor` returns `Option.none()` for every major, which is the correct
-	 * answer before a schedule has been loaded.
-	 */
-	static readonly empty: NodeSchedule = NodeSchedule.make({ entries: [] });
-
-	/**
-	 * Parse the raw `schedule.json` shape into a schedule.
-	 *
-	 * Keys that are not of the form `"vNN"` are skipped — the upstream file has
-	 * historically carried non-version keys, and one of them is not a reason to
-	 * fail the whole schedule. A key that *is* a version but whose dates do not
-	 * parse fails with {@link InvalidScheduleDateError}.
-	 */
-	static readonly fromData = Effect.fn("effected.runtimes.NodeSchedule.fromData")(function* (data: NodeScheduleData) {
-		const entries: NodeScheduleEntry[] = [];
-
-		for (const [key, value] of Object.entries(data)) {
-			// `Number.parseInt("0.10")` is `0`, so parsing the key as an integer maps
-			// v0.8, v0.10 and v0.12 onto one another and every 0.x release resolves
-			// against whichever of them happens to be first. The dotted lines are
-			// distinct release lines upstream, and they stay distinct here.
-			const match = SCHEDULE_KEY.exec(key);
-			if (match === null) continue;
-
-			const major = Number(match[1]);
-			const minor = match[2] === undefined ? undefined : Number(match[2]);
-
-			const start = yield* parseDate(key, "start", value.start);
-			const end = yield* parseDate(key, "end", value.end);
-			const lts = value.lts === undefined ? undefined : yield* parseDate(key, "lts", value.lts);
-			const maintenance =
-				value.maintenance === undefined ? undefined : yield* parseDate(key, "maintenance", value.maintenance);
-
-			entries.push(
-				NodeScheduleEntry.make({
-					line: nodeReleaseLine({ major, minor }),
-					major,
-					start,
-					end,
-					codename: value.codename ?? "",
-					...(minor !== undefined ? { minor } : {}),
-					...(lts !== undefined ? { lts } : {}),
-					...(maintenance !== undefined ? { maintenance } : {}),
-				}),
-			);
-		}
-
-		return NodeSchedule.make({ entries: entries.sort(byLine) });
-	}, SpanSeal.seal);
-
 	/**
 	 * The schedule entry for a version's release line, if the schedule knows it.
 	 */
-	entryFor(version: NodeReleaseLine): Option.Option<NodeScheduleEntry> {
-		const line = nodeReleaseLine(version);
+	entryFor(version: ReleaseLine): Option.Option<Entry> {
+		const line = releaseLine(version);
 		return Option.fromUndefinedOr(this.entries.find((entry) => entry.line === line));
 	}
 
@@ -252,7 +199,7 @@ export class NodeSchedule extends Schema.Class<NodeSchedule>("NodeSchedule")({
 	 * Returns `Option.none()` when the schedule does not know the line, or when
 	 * `now` is before the line was released — an unreleased line has no phase.
 	 */
-	phaseFor(version: NodeReleaseLine, now: DateTime.Utc): Option.Option<NodePhase> {
+	phaseFor(version: ReleaseLine, now: DateTime.Utc): Option.Option<Phase> {
 		return this.entryFor(version).pipe(
 			Option.flatMap((entry) => {
 				if (DateTime.isLessThan(now, entry.start)) return Option.none();
@@ -270,8 +217,65 @@ export class NodeSchedule extends Schema.Class<NodeSchedule>("NodeSchedule")({
 }
 
 /**
+ * A schedule that knows nothing.
+ *
+ * `phaseFor` returns `Option.none()` for every major, which is the correct
+ * answer before a schedule has been loaded.
+ *
+ * @public
+ */
+export const empty: NodeSchedule = NodeSchedule.make({ entries: [] });
+
+/**
+ * Parse the raw `schedule.json` shape into a schedule.
+ *
+ * Keys that are not of the form `"vNN"` are skipped — the upstream file has
+ * historically carried non-version keys, and one of them is not a reason to
+ * fail the whole schedule. A key that *is* a version but whose dates do not
+ * parse fails with {@link InvalidScheduleDateError}.
+ *
+ * @public
+ */
+export const fromData = Effect.fn("effected.runtimes.NodeSchedule.fromData")(function* (data: Data) {
+	const entries: Entry[] = [];
+
+	for (const [key, value] of Object.entries(data)) {
+		// `Number.parseInt("0.10")` is `0`, so parsing the key as an integer maps
+		// v0.8, v0.10 and v0.12 onto one another and every 0.x release resolves
+		// against whichever of them happens to be first. The dotted lines are
+		// distinct release lines upstream, and they stay distinct here.
+		const match = SCHEDULE_KEY.exec(key);
+		if (match === null) continue;
+
+		const major = Number(match[1]);
+		const minor = match[2] === undefined ? undefined : Number(match[2]);
+
+		const start = yield* parseDate(key, "start", value.start);
+		const end = yield* parseDate(key, "end", value.end);
+		const lts = value.lts === undefined ? undefined : yield* parseDate(key, "lts", value.lts);
+		const maintenance =
+			value.maintenance === undefined ? undefined : yield* parseDate(key, "maintenance", value.maintenance);
+
+		entries.push(
+			Entry.make({
+				line: releaseLine({ major, minor }),
+				major,
+				start,
+				end,
+				codename: value.codename ?? "",
+				...(minor !== undefined ? { minor } : {}),
+				...(lts !== undefined ? { lts } : {}),
+				...(maintenance !== undefined ? { maintenance } : {}),
+			}),
+		);
+	}
+
+	return NodeSchedule.make({ entries: entries.sort(byLine) });
+}, SpanSeal.seal);
+
+/**
  * Whether a phase counts as Long-Term Support.
  *
  * @public
  */
-export const isLtsPhase = (phase: NodePhase): boolean => phase === "active-lts" || phase === "maintenance-lts";
+export const isLtsPhase = (phase: Phase): boolean => phase === "active-lts" || phase === "maintenance-lts";

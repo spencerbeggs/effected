@@ -6,16 +6,7 @@ import * as SemVer from "@effected/semver/SemVer";
 import { ModuleGraph } from "@effected/testing";
 import { Effect, Option, Result, Schema } from "effect";
 import { parseSync } from "oxc-parser";
-import type { DistributionError } from "../src/RuntimeDistribution.js";
-import {
-	RuntimeArch,
-	RuntimeChecksumSource,
-	RuntimeDistribution,
-	RuntimeHost,
-	RuntimeOs,
-	UnsupportedHostError,
-	UnsupportedVersionError,
-} from "../src/RuntimeDistribution.js";
+import * as RuntimeDistribution from "../src/RuntimeDistribution.js";
 
 interface Expected {
 	readonly url: string;
@@ -24,27 +15,33 @@ interface Expected {
 	readonly binary: string;
 }
 
-const plain = (d: RuntimeDistribution): Expected => ({
+const plain = (d: RuntimeDistribution.RuntimeDistribution): Expected => ({
 	url: d.url,
 	format: d.format,
 	...(d.subdirectory !== undefined ? { subdirectory: d.subdirectory } : {}),
 	binary: d.binary,
 });
 
-const succeed = (result: Result.Result<RuntimeDistribution, DistributionError>): Expected => {
+const succeed = (
+	result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.DistributionError>,
+): Expected => {
 	if (Result.isFailure(result))
 		assert.fail(`expected a distribution, got ${result.failure._tag}: ${result.failure.message}`);
 	return plain(result.success);
 };
 
 /** The whole answer, `emulated` and `checksum` included, which `succeed` leaves out. */
-const answer = (result: Result.Result<RuntimeDistribution, DistributionError>): RuntimeDistribution => {
+const answer = (
+	result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.DistributionError>,
+): RuntimeDistribution.RuntimeDistribution => {
 	if (Result.isFailure(result))
 		assert.fail(`expected a distribution, got ${result.failure._tag}: ${result.failure.message}`);
 	return result.success;
 };
 
-const failure = (result: Result.Result<RuntimeDistribution, DistributionError>): DistributionError => {
+const failure = (
+	result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.DistributionError>,
+): RuntimeDistribution.DistributionError => {
 	if (Result.isSuccess(result)) assert.fail(`expected a failure, got ${result.success.url}`);
 	return result.failure;
 };
@@ -55,7 +52,7 @@ const DENO = "https://github.com/denoland/deno/releases/download/v2.9.9";
 
 // Every host each publisher serves at a current release, checked against the
 // publishers' own listings (nodejs.org/dist/index.json, the GitHub release assets).
-const NODE_HOSTS: ReadonlyArray<readonly [RuntimeOs, RuntimeArch, Expected]> = [
+const NODE_HOSTS: ReadonlyArray<readonly [RuntimeDistribution.Os, RuntimeDistribution.Arch, Expected]> = [
 	[
 		"linux",
 		"x64",
@@ -148,7 +145,7 @@ const NODE_HOSTS: ReadonlyArray<readonly [RuntimeOs, RuntimeArch, Expected]> = [
 	],
 ];
 
-const BUN_HOSTS: ReadonlyArray<readonly [RuntimeOs, RuntimeArch, Expected]> = [
+const BUN_HOSTS: ReadonlyArray<readonly [RuntimeDistribution.Os, RuntimeDistribution.Arch, Expected]> = [
 	["linux", "x64", { url: `${BUN}/bun-linux-x64.zip`, format: "zip", subdirectory: "bun-linux-x64", binary: "bun" }],
 	[
 		"linux",
@@ -173,7 +170,7 @@ const BUN_HOSTS: ReadonlyArray<readonly [RuntimeOs, RuntimeArch, Expected]> = [
 	],
 ];
 
-const DENO_HOSTS: ReadonlyArray<readonly [RuntimeOs, RuntimeArch, Expected]> = [
+const DENO_HOSTS: ReadonlyArray<readonly [RuntimeDistribution.Os, RuntimeDistribution.Arch, Expected]> = [
 	["linux", "x64", { url: `${DENO}/deno-x86_64-unknown-linux-gnu.zip`, format: "zip", binary: "deno" }],
 	["linux", "arm64", { url: `${DENO}/deno-aarch64-unknown-linux-gnu.zip`, format: "zip", binary: "deno" }],
 	["darwin", "x64", { url: `${DENO}/deno-x86_64-apple-darwin.zip`, format: "zip", binary: "deno" }],
@@ -183,21 +180,21 @@ const DENO_HOSTS: ReadonlyArray<readonly [RuntimeOs, RuntimeArch, Expected]> = [
 ];
 
 // Read from the schemas, so a host added to the vocabulary is checked against every table without editing this file.
-const ALL_OS: ReadonlyArray<RuntimeOs> = RuntimeOs.literals;
-const ALL_ARCH: ReadonlyArray<RuntimeArch> = RuntimeArch.literals;
+const ALL_OS: ReadonlyArray<RuntimeDistribution.Os> = RuntimeDistribution.Os.literals;
+const ALL_ARCH: ReadonlyArray<RuntimeDistribution.Arch> = RuntimeDistribution.Arch.literals;
 
 /** Every host in the vocabulary that the table does not list, so each must fail typed. */
-const unpublished = (hosts: ReadonlyArray<readonly [RuntimeOs, RuntimeArch, Expected]>) =>
+const unpublished = (hosts: ReadonlyArray<readonly [RuntimeDistribution.Os, RuntimeDistribution.Arch, Expected]>) =>
 	ALL_OS.flatMap((os) => ALL_ARCH.map((arch) => [os, arch] as const)).filter(
 		([os, arch]) => !hosts.some(([o, a]) => o === os && a === arch),
 	);
 
 const assertUnsupportedHost = (
-	error: DistributionError,
-	expected: { runtime: string; version: string; os: RuntimeOs; arch: RuntimeArch },
+	error: RuntimeDistribution.DistributionError,
+	expected: { runtime: string; version: string; os: RuntimeDistribution.Os; arch: RuntimeDistribution.Arch },
 ) => {
-	assert.instanceOf(error, UnsupportedHostError);
-	if (error instanceof UnsupportedHostError) {
+	assert.instanceOf(error, RuntimeDistribution.UnsupportedHostError);
+	if (error instanceof RuntimeDistribution.UnsupportedHostError) {
 		assert.deepStrictEqual(
 			{ runtime: error.runtime, version: error.version, os: error.os, arch: error.arch },
 			expected,
@@ -257,15 +254,15 @@ describe("RuntimeDistribution.nodeResult", () => {
 		});
 		assert.strictEqual(succeed(x86("17.9.1")).url, "https://nodejs.org/dist/v17.9.1/node-v17.9.1-win-x86.zip");
 		assert.strictEqual(succeed(x86("18.3.0")).url, "https://nodejs.org/dist/v18.3.0/node-v18.3.0-win-x86.zip");
-		assert.instanceOf(failure(x86("18.0.0")), UnsupportedHostError);
-		assert.instanceOf(failure(x86("18.2.0")), UnsupportedHostError);
-		assert.instanceOf(failure(x86("23.0.0")), UnsupportedHostError);
+		assert.instanceOf(failure(x86("18.0.0")), RuntimeDistribution.UnsupportedHostError);
+		assert.instanceOf(failure(x86("18.2.0")), RuntimeDistribution.UnsupportedHostError);
+		assert.instanceOf(failure(x86("23.0.0")), RuntimeDistribution.UnsupportedHostError);
 	});
 
 	it("refuses a release older than 16.0.0", () => {
 		const error = failure(RuntimeDistribution.nodeResult({ version: "15.14.0", os: "linux", arch: "x64" }));
-		assert.instanceOf(error, UnsupportedVersionError);
-		if (error instanceof UnsupportedVersionError) {
+		assert.instanceOf(error, RuntimeDistribution.UnsupportedVersionError);
+		if (error instanceof RuntimeDistribution.UnsupportedVersionError) {
 			assert.strictEqual(error.reason, "below-minimum");
 			assert.strictEqual(error.minimum, "16.0.0");
 		}
@@ -291,8 +288,8 @@ describe("RuntimeDistribution.nodeResult", () => {
 		"refuses %s, which lives outside /dist",
 		(version) => {
 			const error = failure(RuntimeDistribution.nodeResult({ version, os: "linux", arch: "x64" }));
-			assert.instanceOf(error, UnsupportedVersionError);
-			if (error instanceof UnsupportedVersionError) {
+			assert.instanceOf(error, RuntimeDistribution.UnsupportedVersionError);
+			if (error instanceof RuntimeDistribution.UnsupportedVersionError) {
 				assert.strictEqual(error.reason, "prerelease");
 				assert.include(error.message, "/download/rc");
 			}
@@ -310,7 +307,7 @@ describe("RuntimeDistribution.nodeResult", () => {
 		);
 		assert.instanceOf(
 			failure(RuntimeDistribution.nodeResult({ version: "27.0.0", os: "darwin", arch: "x64" })),
-			UnsupportedHostError,
+			RuntimeDistribution.UnsupportedHostError,
 		);
 	});
 
@@ -352,7 +349,7 @@ describe("RuntimeDistribution.bunResult", () => {
 				format: "zip",
 				subdirectory: "bun-windows-x64",
 				binary: "bun.exe",
-				checksum: RuntimeChecksumSource.make({
+				checksum: RuntimeDistribution.ChecksumSource.make({
 					url: "https://github.com/oven-sh/bun/releases/download/bun-v1.3.9/SHASUMS256.txt",
 					name: "bun-windows-x64.zip",
 				}),
@@ -383,15 +380,15 @@ describe("RuntimeDistribution.bunResult", () => {
 
 	it("the emulated answer encodes and decodes with its flag", () => {
 		const emulated = answer(RuntimeDistribution.bunResult({ version: "1.2.0", os: "win32", arch: "arm64" }));
-		const encoded = Schema.encodeSync(RuntimeDistribution)(emulated);
+		const encoded = Schema.encodeSync(RuntimeDistribution.RuntimeDistribution)(emulated);
 		assert.strictEqual(encoded.emulated, true);
-		assert.strictEqual(Schema.decodeUnknownSync(RuntimeDistribution)(encoded).emulated, true);
+		assert.strictEqual(Schema.decodeUnknownSync(RuntimeDistribution.RuntimeDistribution)(encoded).emulated, true);
 	});
 
 	it("Windows starts at 1.1.0", () => {
 		assert.instanceOf(
 			failure(RuntimeDistribution.bunResult({ version: "1.0.36", os: "win32", arch: "x64" })),
-			UnsupportedHostError,
+			RuntimeDistribution.UnsupportedHostError,
 		);
 		assert.strictEqual(
 			succeed(RuntimeDistribution.bunResult({ version: "1.1.0", os: "win32", arch: "x64" })).binary,
@@ -401,8 +398,8 @@ describe("RuntimeDistribution.bunResult", () => {
 
 	it("refuses a release older than 1.0.0", () => {
 		const error = failure(RuntimeDistribution.bunResult({ version: "0.8.1", os: "linux", arch: "x64" }));
-		assert.instanceOf(error, UnsupportedVersionError);
-		if (error instanceof UnsupportedVersionError) assert.strictEqual(error.minimum, "1.0.0");
+		assert.instanceOf(error, RuntimeDistribution.UnsupportedVersionError);
+		if (error instanceof RuntimeDistribution.UnsupportedVersionError) assert.strictEqual(error.minimum, "1.0.0");
 	});
 });
 
@@ -421,7 +418,7 @@ describe("RuntimeDistribution.denoResult", () => {
 	});
 
 	it("ARM targets start where Deno first published them", () => {
-		const deno = (version: string, os: RuntimeOs, arch: RuntimeArch) =>
+		const deno = (version: string, os: RuntimeDistribution.Os, arch: RuntimeDistribution.Arch) =>
 			RuntimeDistribution.denoResult({ version, os, arch });
 		const winEmulated = answer(deno("2.6.7", "win32", "arm64"));
 		assert.strictEqual(
@@ -432,7 +429,7 @@ describe("RuntimeDistribution.denoResult", () => {
 		assert.strictEqual(succeed(deno("2.6.8", "win32", "arm64")).binary, "deno.exe");
 		assert.notProperty(answer(deno("2.6.8", "win32", "arm64")), "emulated");
 		// Linux on ARM has no emulation layer: a missing native build is still refused.
-		assert.instanceOf(failure(deno("1.40.2", "linux", "arm64")), UnsupportedHostError);
+		assert.instanceOf(failure(deno("1.40.2", "linux", "arm64")), RuntimeDistribution.UnsupportedHostError);
 		assert.strictEqual(
 			succeed(deno("1.40.3", "linux", "arm64")).url,
 			"https://github.com/denoland/deno/releases/download/v1.40.3/deno-aarch64-unknown-linux-gnu.zip",
@@ -457,8 +454,8 @@ describe("Bun and Deno prereleases", () => {
 		["deno", "2.9.9-rc.1", "dl.deno.land/canary"],
 	] as const)("%s %s fails typed", (runtime, version, home) => {
 		const error = failure(RuntimeDistribution.resolveResult(runtime, { version, os: "linux", arch: "x64" }));
-		assert.instanceOf(error, UnsupportedVersionError);
-		if (error instanceof UnsupportedVersionError) {
+		assert.instanceOf(error, RuntimeDistribution.UnsupportedVersionError);
+		if (error instanceof RuntimeDistribution.UnsupportedVersionError) {
 			assert.strictEqual(error.runtime, runtime);
 			assert.strictEqual(error.reason, "prerelease");
 			assert.include(error.message, home);
@@ -484,38 +481,40 @@ describe("RuntimeDistribution.resolve", () => {
 	);
 });
 
-describe("RuntimeHost", () => {
+describe("Host", () => {
 	it.each([
 		["Linux", "X64", "linux", "x64"],
 		["macOS", "ARM64", "darwin", "arm64"],
 		["Windows", "X86", "win32", "ia32"],
 		["windows", "arm", "win32", "arm"],
 	] as const)("fromRunner(%s, %s)", (os, arch, hostOs, hostArch) => {
-		const host = Option.getOrThrow(RuntimeHost.fromRunner(os, arch));
+		const host = Option.getOrThrow(RuntimeDistribution.hostFromRunner(os, arch));
 		assert.deepStrictEqual({ os: host.os, arch: host.arch }, { os: hostOs, arch: hostArch });
 	});
 
 	it("fromRunner refuses an undocumented or inherited value", () => {
-		assert.isTrue(Option.isNone(RuntimeHost.fromRunner("FreeBSD", "X64")));
-		assert.isTrue(Option.isNone(RuntimeHost.fromRunner("Linux", "constructor")));
-		assert.isTrue(Option.isNone(RuntimeHost.fromRunner("toString", "X64")));
+		assert.isTrue(Option.isNone(RuntimeDistribution.hostFromRunner("FreeBSD", "X64")));
+		assert.isTrue(Option.isNone(RuntimeDistribution.hostFromRunner("Linux", "constructor")));
+		assert.isTrue(Option.isNone(RuntimeDistribution.hostFromRunner("toString", "X64")));
 	});
 
 	it("fromProcess narrows process.platform and process.arch", () => {
-		const host = Option.getOrThrow(RuntimeHost.fromProcess("darwin", "arm64"));
+		const host = Option.getOrThrow(RuntimeDistribution.hostFromProcess("darwin", "arm64"));
 		assert.deepStrictEqual({ os: host.os, arch: host.arch }, { os: "darwin", arch: "arm64" });
-		assert.isTrue(Option.isNone(RuntimeHost.fromProcess("freebsd", "x64")));
-		assert.isTrue(Option.isNone(RuntimeHost.fromProcess("linux", "riscv64")));
+		assert.isTrue(Option.isNone(RuntimeDistribution.hostFromProcess("freebsd", "x64")));
+		assert.isTrue(Option.isNone(RuntimeDistribution.hostFromProcess("linux", "riscv64")));
 	});
 
 	it("a host spreads into a request", () => {
-		const host = Option.getOrThrow(RuntimeHost.fromRunner("Windows", "ARM64"));
+		const host = Option.getOrThrow(RuntimeDistribution.hostFromRunner("Windows", "ARM64"));
 		assert.strictEqual(succeed(RuntimeDistribution.bunResult({ version: "1.4.5", ...host })).binary, "bun.exe");
 	});
 });
 
 describe("checksum source", () => {
-	const checksum = (result: Result.Result<RuntimeDistribution, DistributionError>) => {
+	const checksum = (
+		result: Result.Result<RuntimeDistribution.RuntimeDistribution, RuntimeDistribution.DistributionError>,
+	) => {
 		if (Result.isFailure(result)) return assert.fail(`expected a distribution, got ${result.failure._tag}`);
 		const source = result.success.checksum;
 		return source === undefined ? undefined : { url: source.url, name: source.name };
@@ -609,9 +608,9 @@ describe("module isolation", () => {
 	};
 
 	// The module goes into GitHub Action bundles: it must not reach the resolvers, their HTTP code or their snapshots.
-	it("the module reaches only effect, semver, the span seal, the telemetry keys and the Runtime vocabulary, never the resolution model", () => {
+	it("the module reaches only effect, semver, the span seal, the telemetry keys and the JsRuntime vocabulary, never the resolution model", () => {
 		assert.deepStrictEqual(reach("RuntimeDistribution.ts"), {
-			files: ["Runtime.ts", "RuntimeDistribution.ts", "internal/telemetry.ts"],
+			files: ["JsRuntime.ts", "RuntimeDistribution.ts", "internal/telemetry.ts"],
 			packages: ["@effected/semver/SemVer", "@effected/telemetry/SpanSeal", "effect"],
 		});
 	});

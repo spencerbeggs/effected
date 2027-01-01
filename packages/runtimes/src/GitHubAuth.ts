@@ -19,7 +19,7 @@ import type { AuthenticationError } from "./internal/httpErrors.js";
  *
  * @public
  */
-export interface GitHubAuthShape {
+export interface Shape {
 	/** Headers to attach to each GitHub request. */
 	readonly headers: Effect.Effect<Readonly<Record<string, string>>, AuthenticationError>;
 }
@@ -44,50 +44,56 @@ const tokenConfig = Config.Redacted("GITHUB_TOKEN").pipe(Config.option);
  *
  * @public
  */
-export class GitHubAuth extends Context.Service<GitHubAuth, GitHubAuthShape>()("@effected/runtimes/GitHubAuth") {
-	/**
-	 * Send no credentials. GitHub allows this, at a much lower rate limit.
-	 */
-	static readonly anonymous: Layer.Layer<GitHubAuth> = Layer.succeed(GitHubAuth)({
-		headers: Effect.succeed({}),
-	});
+export class GitHubAuth extends Context.Service<GitHubAuth, Shape>()("@effected/runtimes/GitHubAuth") {}
 
-	/**
-	 * Authenticate with a personal access token.
-	 *
-	 * This returns a fresh layer per call, so bind it to a constant rather than
-	 * calling it inline twice — layers are memoized by reference.
-	 */
-	static readonly token = (token: Redacted.Redacted<string>): Layer.Layer<GitHubAuth> =>
-		Layer.succeed(GitHubAuth)({ headers: Effect.succeed(bearer(token)) });
+/**
+ * Send no credentials. GitHub allows this, at a much lower rate limit.
+ *
+ * @public
+ */
+export const layerAnonymous: Layer.Layer<GitHubAuth> = Layer.succeed(GitHubAuth)({
+	headers: Effect.succeed({}),
+});
 
-	/**
-	 * Detect a credential from the environment, preferring an explicit PAT.
-	 *
-	 * Precedence is `GITHUB_PERSONAL_ACCESS_TOKEN`, then `GITHUB_TOKEN`, then
-	 * unauthenticated. The variables are read through `Config`, so a test can swap
-	 * the `ConfigProvider` instead of mutating `process.env`.
-	 */
-	static readonly layer: Layer.Layer<GitHubAuth> = Layer.effect(
-		GitHubAuth,
-		Effect.gen(function* () {
-			const pat = yield* patConfig;
-			const token = yield* tokenConfig;
+/**
+ * Authenticate with a personal access token.
+ *
+ * This returns a fresh layer per call, so bind it to a constant rather than
+ * calling it inline twice — layers are memoized by reference.
+ *
+ * @public
+ */
+export const layerToken = (token: Redacted.Redacted<string>): Layer.Layer<GitHubAuth> =>
+	Layer.succeed(GitHubAuth)({ headers: Effect.succeed(bearer(token)) });
 
-			if (Option.isSome(pat)) {
-				if (Option.isSome(token)) {
-					yield* Effect.logWarning("Both GITHUB_PERSONAL_ACCESS_TOKEN and GITHUB_TOKEN are set; using the former");
-				}
-				return { headers: Effect.succeed(bearer(pat.value)) };
-			}
+/**
+ * Detect a credential from the environment, preferring an explicit PAT.
+ *
+ * Precedence is `GITHUB_PERSONAL_ACCESS_TOKEN`, then `GITHUB_TOKEN`, then
+ * unauthenticated. The variables are read through `Config`, so a test can swap
+ * the `ConfigProvider` instead of mutating `process.env`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<GitHubAuth> = Layer.effect(
+	GitHubAuth,
+	Effect.gen(function* () {
+		const pat = yield* patConfig;
+		const token = yield* tokenConfig;
+
+		if (Option.isSome(pat)) {
 			if (Option.isSome(token)) {
-				return { headers: Effect.succeed(bearer(token.value)) };
+				yield* Effect.logWarning("Both GITHUB_PERSONAL_ACCESS_TOKEN and GITHUB_TOKEN are set; using the former");
 			}
-			return { headers: Effect.succeed({}) };
-		}).pipe(
-			// Both reads are optional, so the only way they fail is a broken
-			// ConfigProvider — a wiring defect, not something a caller recovers from.
-			Effect.orDie,
-		),
-	);
-}
+			return { headers: Effect.succeed(bearer(pat.value)) };
+		}
+		if (Option.isSome(token)) {
+			return { headers: Effect.succeed(bearer(token.value)) };
+		}
+		return { headers: Effect.succeed({}) };
+	}).pipe(
+		// Both reads are optional, so the only way they fail is a broken
+		// ConfigProvider — a wiring defect, not something a caller recovers from.
+		Effect.orDie,
+	),
+);

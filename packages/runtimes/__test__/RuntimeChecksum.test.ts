@@ -2,15 +2,16 @@ import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Fiber, Layer, Metric, Option, Result } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
-import type { RuntimeChecksumError, RuntimeChecksumOptions } from "../src/RuntimeChecksum.js";
-import { ChecksumFetchError, ChecksumFileError, RuntimeChecksum } from "../src/RuntimeChecksum.js";
-import { RuntimeDistribution } from "../src/RuntimeDistribution.js";
+import * as RuntimeChecksum from "../src/RuntimeChecksum.js";
+import * as RuntimeDistribution from "../src/RuntimeDistribution.js";
 
 const HEX_A = "a".repeat(64);
 const HEX_B = "b".repeat(64);
 
 /** A descriptor from the real tables, so the checksum URL and entry name are the ones the publishers use. */
-const distribution = (result: Result.Result<RuntimeDistribution, unknown>): RuntimeDistribution => {
+const distribution = (
+	result: Result.Result<RuntimeDistribution.RuntimeDistribution, unknown>,
+): RuntimeDistribution.RuntimeDistribution => {
 	if (Result.isFailure(result)) assert.fail("expected a distribution");
 	return result.success;
 };
@@ -47,16 +48,21 @@ const text =
 	() =>
 		new Response(body, { status });
 
-const sha256 = (d: RuntimeDistribution, fetch: ReturnType<typeof fakeFetch>, options?: RuntimeChecksumOptions) =>
-	RuntimeChecksum.sha256(d, options).pipe(Effect.provide(fetch.layer));
+const sha256 = (
+	d: RuntimeDistribution.RuntimeDistribution,
+	fetch: ReturnType<typeof fakeFetch>,
+	options?: RuntimeChecksum.Options,
+) => RuntimeChecksum.sha256(d, options).pipe(Effect.provide(fetch.layer));
 
-const fileError = (error: RuntimeChecksumError): ChecksumFileError => {
-	if (!(error instanceof ChecksumFileError)) return assert.fail(`expected a ChecksumFileError, got ${error._tag}`);
+const fileError = (error: RuntimeChecksum.RuntimeChecksumError): RuntimeChecksum.ChecksumFileError => {
+	if (!(error instanceof RuntimeChecksum.ChecksumFileError))
+		return assert.fail(`expected a ChecksumFileError, got ${error._tag}`);
 	return error;
 };
 
-const fetchError = (error: RuntimeChecksumError): ChecksumFetchError => {
-	if (!(error instanceof ChecksumFetchError)) return assert.fail(`expected a ChecksumFetchError, got ${error._tag}`);
+const fetchError = (error: RuntimeChecksum.RuntimeChecksumError): RuntimeChecksum.ChecksumFetchError => {
+	if (!(error instanceof RuntimeChecksum.ChecksumFetchError))
+		return assert.fail(`expected a ChecksumFetchError, got ${error._tag}`);
 	return error;
 };
 
@@ -203,7 +209,7 @@ describe("RuntimeChecksum.sha256", () => {
 	it.effect("a body declared larger than the cap fails before it is read", () =>
 		Effect.gen(function* () {
 			const fetch = fakeFetch(
-				() => new Response("x", { status: 200, headers: { "content-length": String(RuntimeChecksum.maxBytes + 1) } }),
+				() => new Response("x", { status: 200, headers: { "content-length": String(RuntimeChecksum.MAX_BYTES + 1) } }),
 			);
 			assert.strictEqual(fetchError(yield* Effect.flip(sha256(NODE, fetch))).reason, "too-large");
 			assert.strictEqual(fetch.urls.length, 1, "an oversized body is not retried");
@@ -225,8 +231,8 @@ describe("RuntimeChecksum.sha256", () => {
 				});
 				return new Response(stream, { status: 200 });
 			});
-			assert.isBelow(chunk.length, RuntimeChecksum.maxBytes);
-			assert.isAbove(chunk.length * 2, RuntimeChecksum.maxBytes);
+			assert.isBelow(chunk.length, RuntimeChecksum.MAX_BYTES);
+			assert.isAbove(chunk.length * 2, RuntimeChecksum.MAX_BYTES);
 			assert.strictEqual(fetchError(yield* Effect.flip(sha256(NODE, fetch))).reason, "too-large");
 		}),
 	);
@@ -234,8 +240,8 @@ describe("RuntimeChecksum.sha256", () => {
 	it.effect("a body at the cap is read", () =>
 		Effect.gen(function* () {
 			const line = `${HEX_A}  node-v24.11.0-linux-x64.tar.gz\n`;
-			const body = line + " ".repeat(RuntimeChecksum.maxBytes - line.length);
-			assert.strictEqual(body.length, RuntimeChecksum.maxBytes);
+			const body = line + " ".repeat(RuntimeChecksum.MAX_BYTES - line.length);
+			assert.strictEqual(body.length, RuntimeChecksum.MAX_BYTES);
 			assert.deepStrictEqual(yield* sha256(NODE, fakeFetch(text(body))), Option.some(HEX_A));
 		}),
 	);
@@ -251,7 +257,7 @@ describe("RuntimeChecksum.sha256", () => {
 			yield* TestClock.adjust("1 second");
 			const error = fetchError(yield* Fiber.join(fiber));
 			assert.strictEqual(error.reason, "network");
-			assert.strictEqual(fetch.urls.length, 1 + RuntimeChecksum.retries);
+			assert.strictEqual(fetch.urls.length, 1 + RuntimeChecksum.RETRIES);
 			const retries = (yield* Metric.snapshot).filter((m) => m.id === "effected.runtimes.http.retries");
 			assert.deepStrictEqual(
 				retries.map((m) => ({ attributes: m.attributes, state: m.state })),
@@ -322,7 +328,7 @@ describe("RuntimeChecksum.sha256 options", () => {
 
 	it.effect("an invalid bound is a defect naming the option, before any request", () =>
 		Effect.gen(function* () {
-			const cases: ReadonlyArray<readonly [RuntimeChecksumOptions, string]> = [
+			const cases: ReadonlyArray<readonly [RuntimeChecksum.Options, string]> = [
 				[{ retries: -1 }, "retries"],
 				[{ retries: Number.NaN }, "retries"],
 				[{ retries: 1.5 }, "retries"],
