@@ -26,6 +26,10 @@
 * Updated @effected/env
 * Updated spencerbeggs/vitest-agent
 * Updated xdg
+* Updated A converted package publishes one namespace per module
+* Updated Convert a package to one namespace per module
+* Added Converting five more leaf packages took the kit from 23 converted packages to 28 and kept two light consumers light without their own entries
+* Updated One name per concept across the kit
 
 ## 2026-12-31
 

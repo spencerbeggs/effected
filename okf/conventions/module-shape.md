@@ -51,10 +51,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T01:55:26Z
+  at: 2027-01-01T04:36:01Z
 x-okfit-integrity:
   generated:
-    body: b7d9176cdf6b2eda
+    body: 6e705b20193f43db
   verified:
     by: human:spencer
     at: 2026-12-31T02:18:15Z
@@ -192,6 +192,9 @@ nothing the index lists may reach it. `subpathOnlyModules` computes which
 modules these are, so there is no list to maintain.[^reach] A guarded lazy
 `import()` counts as reach, so a module that lazy-loads an optional peer or a
 heavy dependency is subpath-only.[^owner-layout-ruling][^index-reach]
+A large module of the package's own is not: `schema-org`'s `Conformance` and
+`Vocabulary` reach a generated table and are index modules, and a consumer that
+must not load the table imports `@effected/schema-org/JsonLdDocument`.
 
 Kit source imports a converted kit package by module subpath, never through its
 index:[^owner-layout-ruling]
@@ -235,6 +238,13 @@ and does not count.[^special-entries]
 - `./testing` holds test doubles, fixtures and test layers that are too heavy
   or too specific to tests for the production module. A small `layerTest`,
   `layerNoop` or `layerMemory` stays on the production module.
+- A class that only a special entry names costs a consumer an annotation. When a
+  consumer that emits declarations exports a value whose inferred type holds the
+  class, TypeScript fails with TS2883. The consumer annotates the export with
+  the type, its namespace imported from that entry. A bare import is no fix:
+  nothing uses it, so `noUnusedLocals` rejects it. `lsp`'s
+  `LspTestError.LspTestError` from `./testing` is such a class. The package's
+  skill page and its ledger entry say so.
 - `./node` holds everything that needs the Node runtime: the layers and the
   sync primitives. There is no separate `./node-sync` or `./node-bounded`. A
   module of sync primitives there imports no Effect code.
