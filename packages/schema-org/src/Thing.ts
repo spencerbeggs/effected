@@ -1,3 +1,9 @@
+/**
+ * The fields every node carries.
+ *
+ * @packageDocumentation
+ */
+
 import * as Schema from "effect/Schema";
 
 /**
@@ -19,7 +25,7 @@ import * as Schema from "effect/Schema";
  *
  * @public
  */
-export const ThingFields = {
+export const Fields = {
 	/**
 	 * The node's identifier, and the only required field on any node.
 	 *

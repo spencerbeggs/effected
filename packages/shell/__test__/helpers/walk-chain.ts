@@ -3,7 +3,7 @@
 // walk built. An iterative walk finishes; one that recursed per depth would
 // throw a RangeError on this stack.
 
-import { ShellSyntax } from "../../src/index.js";
+import * as ShellSyntax from "../../src/ShellSyntax.js";
 
 const depth = Number(process.argv[2]);
 const input = `echo ${"$(".repeat(depth)}c${")".repeat(depth)}`;

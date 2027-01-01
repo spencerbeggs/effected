@@ -2,7 +2,8 @@
 // the watch.
 import { assert, describe, it } from "@effect/vitest";
 import { CliLinks, CliTheme } from "@effected/cli-kit";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Cause, Effect, Exit, Layer, Schema } from "effect";
 import { TestConsole } from "effect/testing";
 import { reportAndContinue } from "../src/commands/watch.js";

@@ -1,7 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceShape } from "@effected/env";
-import { Audience } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
 import { Cause, Console, Effect, Exit, Runtime } from "effect";
 import { Argument, Command } from "effect/cli";
 import { CliAudience, CliInteractive, CliRuntime } from "../src/index.js";
@@ -20,10 +19,10 @@ const capturing = () => {
 const run = (argv: ReadonlyArray<string>, options?: { readonly hidden?: boolean }) =>
 	Effect.gen(function* () {
 		const { double, out, err } = capturing();
-		const seen: AudienceShape[] = [];
+		const seen: Audience.Shape[] = [];
 		const verify = Command.make("verify", { target: Argument.String("target") }, () =>
 			Effect.gen(function* () {
-				seen.push(yield* Audience);
+				seen.push(yield* Audience.Audience);
 			}),
 		);
 		const other = Command.make("other", {}, () => Effect.void);
@@ -44,12 +43,12 @@ const run = (argv: ReadonlyArray<string>, options?: { readonly hidden?: boolean 
 		return { code, seen, out, err };
 	});
 
-const HUMAN_DETECTED: AudienceShape = { kind: "human", source: "detected" };
-const AGENT_FLAG: AudienceShape = { kind: "agent", source: "flag" };
-const CI_FLAG: AudienceShape = { kind: "ci", source: "flag" };
+const HUMAN_DETECTED: Audience.Shape = { kind: "human", source: "detected" };
+const AGENT_FLAG: Audience.Shape = { kind: "agent", source: "flag" };
+const CI_FLAG: Audience.Shape = { kind: "ci", source: "flag" };
 
 describe("CliAudience", () => {
-	const cases: ReadonlyArray<readonly [string, ReadonlyArray<string>, AudienceShape]> = [
+	const cases: ReadonlyArray<readonly [string, ReadonlyArray<string>, Audience.Shape]> = [
 		["no flag leaves the ambient audience untouched", ["verify", "x"], { kind: "human", source: "detected" }],
 		["--agent before the subcommand", ["--agent", "verify", "x"], { kind: "agent", source: "flag" }],
 		["--agent after the subcommand", ["verify", "x", "--agent"], { kind: "agent", source: "flag" }],

@@ -1,6 +1,7 @@
 // A DocView in a live frame links a path when stdout supports hyperlinks, as Doc.print does.
 import { assert, describe, it } from "@effect/vitest";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Effect, Layer, Option, PubSub } from "effect";
 import type { ReactElement } from "react";
 import { createElement } from "react";

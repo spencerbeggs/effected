@@ -1,0 +1,764 @@
+{
+	"ShellAnsiCPart": {
+		"kind": "ansiC",
+		"start": 60,
+		"end": 66,
+		"raw": "$'f\\n'",
+		"value": "f\n"
+	},
+	"ShellArithmeticPart": {
+		"kind": "arithmetic",
+		"start": 79,
+		"end": 89,
+		"raw": "$((1 + 2))",
+		"command": false,
+		"body": "1 + 2",
+		"bodyStart": 82,
+		"bodyEnd": 87,
+		"substitutions": []
+	},
+	"ShellAssignment": {
+		"name": "A",
+		"append": true,
+		"value": {
+			"kind": "word",
+			"start": 28,
+			"end": 29,
+			"raw": "1",
+			"parts": [
+				{
+					"kind": "bare",
+					"start": 28,
+					"end": 29,
+					"raw": "1",
+					"value": "1"
+				}
+			]
+		},
+		"subscript": [],
+		"start": 25,
+		"end": 29,
+		"raw": "A+=1"
+	},
+	"ShellAssignmentBuiltin": {
+		"builtin": "export",
+		"options": [],
+		"operands": [
+			{
+				"kind": "word",
+				"start": 127,
+				"end": 135,
+				"raw": "P=~/q:$r",
+				"parts": [
+					{
+						"kind": "bare",
+						"start": 127,
+						"end": 129,
+						"raw": "P=",
+						"value": "P="
+					},
+					{
+						"kind": "tilde",
+						"start": 129,
+						"end": 130,
+						"raw": "~",
+						"user": ""
+					},
+					{
+						"kind": "bare",
+						"start": 130,
+						"end": 133,
+						"raw": "/q:",
+						"value": "/q:"
+					},
+					{
+						"kind": "variable",
+						"start": 133,
+						"end": 135,
+						"raw": "$r",
+						"braced": false,
+						"expression": "r",
+						"substitutions": []
+					}
+				]
+			}
+		],
+		"resolved": false,
+		"associativeFrom": {
+			"_tag": "None"
+		}
+	},
+	"ShellBarePart": {
+		"kind": "bare",
+		"start": 0,
+		"end": 1,
+		"raw": "f",
+		"value": "f"
+	},
+	"ShellBracePart": {
+		"kind": "brace",
+		"start": 100,
+		"end": 105,
+		"raw": "{x,y}",
+		"substitutions": []
+	},
+	"ShellCommand": {
+		"segment": {
+			"words": [
+				{
+					"kind": "word",
+					"start": 0,
+					"end": 1,
+					"raw": "k",
+					"parts": [
+						{
+							"kind": "bare",
+							"start": 0,
+							"end": 1,
+							"raw": "k",
+							"value": "k"
+						}
+					]
+				}
+			],
+			"assignments": [],
+			"redirections": [],
+			"operator": {
+				"_tag": "None"
+			},
+			"groupDepth": 0,
+			"group": {
+				"_tag": "None"
+			},
+			"function": {
+				"_tag": "None"
+			},
+			"role": "command",
+			"inPipeline": false,
+			"background": false,
+			"start": 0,
+			"end": 1
+		},
+		"name": {
+			"_tag": "Some",
+			"value": "k"
+		},
+		"args": [],
+		"wrappers": [],
+		"evaluated": []
+	},
+	"ShellCommandSubstitutionPart": {
+		"kind": "commandSubstitution",
+		"start": 2,
+		"end": 6,
+		"raw": "$(y)",
+		"style": "dollar",
+		"body": "y",
+		"bodyStart": 4,
+		"bodyEnd": 5
+	},
+	"ShellCommandWalk": {
+		"maxDepth": 1,
+		"scripts": [
+			{
+				"depth": 0,
+				"script": {
+					"source": "a $(b) $(c $(d))",
+					"segments": [
+						{
+							"words": [
+								{
+									"kind": "word",
+									"start": 0,
+									"end": 1,
+									"raw": "a",
+									"parts": [
+										{
+											"kind": "bare",
+											"start": 0,
+											"end": 1,
+											"raw": "a",
+											"value": "a"
+										}
+									]
+								},
+								{
+									"kind": "word",
+									"start": 2,
+									"end": 6,
+									"raw": "$(b)",
+									"parts": [
+										{
+											"kind": "commandSubstitution",
+											"start": 2,
+											"end": 6,
+											"raw": "$(b)",
+											"style": "dollar",
+											"body": "b",
+											"bodyStart": 4,
+											"bodyEnd": 5
+										}
+									]
+								},
+								{
+									"kind": "word",
+									"start": 7,
+									"end": 16,
+									"raw": "$(c $(d))",
+									"parts": [
+										{
+											"kind": "commandSubstitution",
+											"start": 7,
+											"end": 16,
+											"raw": "$(c $(d))",
+											"style": "dollar",
+											"body": "c $(d)",
+											"bodyStart": 9,
+											"bodyEnd": 15
+										}
+									]
+								}
+							],
+							"assignments": [],
+							"redirections": [],
+							"operator": {
+								"_tag": "None"
+							},
+							"groupDepth": 0,
+							"group": {
+								"_tag": "None"
+							},
+							"function": {
+								"_tag": "None"
+							},
+							"role": "command",
+							"inPipeline": false,
+							"background": false,
+							"start": 0,
+							"end": 16
+						}
+					],
+					"groups": [],
+					"functions": [],
+					"comments": [],
+					"diagnostics": []
+				},
+				"substitution": {
+					"_tag": "None"
+				},
+				"parent": {
+					"_tag": "None"
+				},
+				"segment": {
+					"_tag": "None"
+				}
+			},
+			{
+				"depth": 1,
+				"script": {
+					"source": "b",
+					"segments": [
+						{
+							"words": [
+								{
+									"kind": "word",
+									"start": 0,
+									"end": 1,
+									"raw": "b",
+									"parts": [
+										{
+											"kind": "bare",
+											"start": 0,
+											"end": 1,
+											"raw": "b",
+											"value": "b"
+										}
+									]
+								}
+							],
+							"assignments": [],
+							"redirections": [],
+							"operator": {
+								"_tag": "None"
+							},
+							"groupDepth": 0,
+							"group": {
+								"_tag": "None"
+							},
+							"function": {
+								"_tag": "None"
+							},
+							"role": "command",
+							"inPipeline": false,
+							"background": false,
+							"start": 0,
+							"end": 1
+						}
+					],
+					"groups": [],
+					"functions": [],
+					"comments": [],
+					"diagnostics": []
+				},
+				"substitution": {
+					"_tag": "Some",
+					"value": {
+						"kind": "commandSubstitution",
+						"start": 2,
+						"end": 6,
+						"raw": "$(b)",
+						"style": "dollar",
+						"body": "b",
+						"bodyStart": 4,
+						"bodyEnd": 5
+					}
+				},
+				"parent": {
+					"_tag": "Some",
+					"value": 0
+				},
+				"segment": {
+					"_tag": "Some",
+					"value": 0
+				}
+			},
+			{
+				"depth": 1,
+				"script": {
+					"source": "c $(d)",
+					"segments": [
+						{
+							"words": [
+								{
+									"kind": "word",
+									"start": 0,
+									"end": 1,
+									"raw": "c",
+									"parts": [
+										{
+											"kind": "bare",
+											"start": 0,
+											"end": 1,
+											"raw": "c",
+											"value": "c"
+										}
+									]
+								},
+								{
+									"kind": "word",
+									"start": 2,
+									"end": 6,
+									"raw": "$(d)",
+									"parts": [
+										{
+											"kind": "commandSubstitution",
+											"start": 2,
+											"end": 6,
+											"raw": "$(d)",
+											"style": "dollar",
+											"body": "d",
+											"bodyStart": 4,
+											"bodyEnd": 5
+										}
+									]
+								}
+							],
+							"assignments": [],
+							"redirections": [],
+							"operator": {
+								"_tag": "None"
+							},
+							"groupDepth": 0,
+							"group": {
+								"_tag": "None"
+							},
+							"function": {
+								"_tag": "None"
+							},
+							"role": "command",
+							"inPipeline": false,
+							"background": false,
+							"start": 0,
+							"end": 6
+						}
+					],
+					"groups": [],
+					"functions": [],
+					"comments": [],
+					"diagnostics": []
+				},
+				"substitution": {
+					"_tag": "Some",
+					"value": {
+						"kind": "commandSubstitution",
+						"start": 7,
+						"end": 16,
+						"raw": "$(c $(d))",
+						"style": "dollar",
+						"body": "c $(d)",
+						"bodyStart": 9,
+						"bodyEnd": 15
+					}
+				},
+				"parent": {
+					"_tag": "Some",
+					"value": 0
+				},
+				"segment": {
+					"_tag": "Some",
+					"value": 0
+				}
+			}
+		],
+		"truncations": [
+			{
+				"reason": "depth",
+				"depth": 2,
+				"substitution": {
+					"kind": "commandSubstitution",
+					"start": 2,
+					"end": 6,
+					"raw": "$(d)",
+					"style": "dollar",
+					"body": "d",
+					"bodyStart": 4,
+					"bodyEnd": 5
+				},
+				"parent": 2,
+				"segment": 0
+			}
+		],
+		"unread": []
+	},
+	"ShellComment": {
+		"text": " a comment",
+		"start": 12,
+		"end": 23
+	},
+	"ShellDiagnostic": {
+		"code": "UnterminatedSingleQuote",
+		"offset": 229,
+		"length": 5
+	},
+	"ShellDoubleQuotedPart": {
+		"kind": "doubleQuoted",
+		"start": 219,
+		"end": 223,
+		"raw": "\"$z\"",
+		"value": "$z",
+		"localized": false,
+		"expansions": [
+			{
+				"kind": "variable",
+				"start": 220,
+				"end": 222,
+				"raw": "$z",
+				"braced": false,
+				"expression": "z",
+				"substitutions": []
+			}
+		]
+	},
+	"ShellFunction": {
+		"name": "f",
+		"start": 0,
+		"end": 11,
+		"parent": {
+			"_tag": "None"
+		},
+		"closed": true
+	},
+	"ShellGlobPart": {
+		"kind": "glob",
+		"start": 95,
+		"end": 96,
+		"raw": "*"
+	},
+	"ShellGroup": {
+		"start": 24,
+		"end": 116,
+		"parent": {
+			"_tag": "None"
+		},
+		"closed": true
+	},
+	"ShellHeredoc": {
+		"kind": "heredoc",
+		"delimiter": "E",
+		"quoted": false,
+		"stripTabs": false,
+		"body": "body ${s:-$(t)}\n",
+		"start": 159,
+		"end": 175,
+		"terminated": true,
+		"expansions": [
+			{
+				"kind": "variable",
+				"start": 164,
+				"end": 174,
+				"raw": "${s:-$(t)}",
+				"braced": true,
+				"expression": "s:-$(t)",
+				"substitutions": [
+					{
+						"kind": "commandSubstitution",
+						"start": 169,
+						"end": 173,
+						"raw": "$(t)",
+						"style": "dollar",
+						"body": "t",
+						"bodyStart": 171,
+						"bodyEnd": 172
+					}
+				]
+			}
+		]
+	},
+	"ShellNestedScript": {
+		"depth": 1,
+		"script": {
+			"source": "b",
+			"segments": [
+				{
+					"words": [
+						{
+							"kind": "word",
+							"start": 0,
+							"end": 1,
+							"raw": "b",
+							"parts": [
+								{
+									"kind": "bare",
+									"start": 0,
+									"end": 1,
+									"raw": "b",
+									"value": "b"
+								}
+							]
+						}
+					],
+					"assignments": [],
+					"redirections": [],
+					"operator": {
+						"_tag": "None"
+					},
+					"groupDepth": 0,
+					"group": {
+						"_tag": "None"
+					},
+					"function": {
+						"_tag": "None"
+					},
+					"role": "command",
+					"inPipeline": false,
+					"background": false,
+					"start": 0,
+					"end": 1
+				}
+			],
+			"groups": [],
+			"functions": [],
+			"comments": [],
+			"diagnostics": []
+		},
+		"substitution": {
+			"_tag": "Some",
+			"value": {
+				"kind": "commandSubstitution",
+				"start": 2,
+				"end": 6,
+				"raw": "$(b)",
+				"style": "dollar",
+				"body": "b",
+				"bodyStart": 4,
+				"bodyEnd": 5
+			}
+		},
+		"parent": {
+			"_tag": "Some",
+			"value": 0
+		},
+		"segment": {
+			"_tag": "Some",
+			"value": 0
+		}
+	},
+	"ShellOpaquePart": {
+		"kind": "opaque",
+		"start": 229,
+		"end": 234,
+		"raw": "'open",
+		"substitutions": []
+	},
+	"ShellProcessSubstitutionPart": {
+		"kind": "processSubstitution",
+		"start": 90,
+		"end": 94,
+		"raw": "<(j)",
+		"direction": "<",
+		"body": "j",
+		"bodyStart": 92,
+		"bodyEnd": 93
+	},
+	"ShellRedirection": {
+		"fd": {
+			"_tag": "None"
+		},
+		"variable": {
+			"_tag": "None"
+		},
+		"operator": ">",
+		"target": {
+			"kind": "word",
+			"start": 112,
+			"end": 115,
+			"raw": "out",
+			"parts": [
+				{
+					"kind": "bare",
+					"start": 112,
+					"end": 115,
+					"raw": "out",
+					"value": "out"
+				}
+			]
+		},
+		"start": 111,
+		"end": 115
+	},
+	"ShellScript": {
+		"source": "k",
+		"segments": [
+			{
+				"words": [
+					{
+						"kind": "word",
+						"start": 0,
+						"end": 1,
+						"raw": "k",
+						"parts": [
+							{
+								"kind": "bare",
+								"start": 0,
+								"end": 1,
+								"raw": "k",
+								"value": "k"
+							}
+						]
+					}
+				],
+				"assignments": [],
+				"redirections": [],
+				"operator": {
+					"_tag": "None"
+				},
+				"groupDepth": 0,
+				"group": {
+					"_tag": "None"
+				},
+				"function": {
+					"_tag": "None"
+				},
+				"role": "command",
+				"inPipeline": false,
+				"background": false,
+				"start": 0,
+				"end": 1
+			}
+		],
+		"groups": [],
+		"functions": [],
+		"comments": [],
+		"diagnostics": []
+	},
+	"ShellSegment": {
+		"words": [
+			{
+				"kind": "word",
+				"start": 0,
+				"end": 1,
+				"raw": "k",
+				"parts": [
+					{
+						"kind": "bare",
+						"start": 0,
+						"end": 1,
+						"raw": "k",
+						"value": "k"
+					}
+				]
+			}
+		],
+		"assignments": [],
+		"redirections": [],
+		"operator": {
+			"_tag": "None"
+		},
+		"groupDepth": 0,
+		"group": {
+			"_tag": "None"
+		},
+		"function": {
+			"_tag": "None"
+		},
+		"role": "command",
+		"inPipeline": false,
+		"background": false,
+		"start": 0,
+		"end": 1
+	},
+	"ShellSingleQuotedPart": {
+		"kind": "singleQuoted",
+		"start": 56,
+		"end": 59,
+		"raw": "'e'",
+		"value": "e"
+	},
+	"ShellTildePart": {
+		"kind": "tilde",
+		"start": 38,
+		"end": 39,
+		"raw": "~",
+		"user": ""
+	},
+	"ShellTruncation": {
+		"reason": "depth",
+		"depth": 3,
+		"substitution": {
+			"kind": "commandSubstitution",
+			"start": 2,
+			"end": 6,
+			"raw": "$(y)",
+			"style": "dollar",
+			"body": "y",
+			"bodyStart": 4,
+			"bodyEnd": 5
+		},
+		"parent": 6,
+		"segment": 0
+	},
+	"ShellVariablePart": {
+		"kind": "variable",
+		"start": 70,
+		"end": 72,
+		"raw": "$h",
+		"braced": false,
+		"expression": "h",
+		"substitutions": []
+	},
+	"ShellWord": {
+		"kind": "word",
+		"start": 0,
+		"end": 1,
+		"raw": "f",
+		"parts": [
+			{
+				"kind": "bare",
+				"start": 0,
+				"end": 1,
+				"raw": "f",
+				"value": "f"
+			}
+		]
+	}
+}

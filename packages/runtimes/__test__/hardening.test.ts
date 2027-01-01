@@ -1,13 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { GitHubAuth, GitHubReleaseFeed, NetworkError, ResponseParseError } from "../src/index.js";
+import { GitHubAuth, GitHubReleaseFeed } from "../src/index.js";
 
 const withFetch = (fake: typeof globalThis.fetch) =>
 	GitHubReleaseFeed.layer.pipe(
 		Layer.provide(
 			Layer.mergeAll(
-				GitHubAuth.anonymous,
+				GitHubAuth.layerAnonymous,
 				FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fake))),
 			),
 		),
@@ -15,7 +15,7 @@ const withFetch = (fake: typeof globalThis.fetch) =>
 
 const listWith = (fake: typeof globalThis.fetch, options?: { perPage?: number; pages?: number }) =>
 	Effect.gen(function* () {
-		const client = yield* GitHubReleaseFeed;
+		const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 		return yield* client.listReleases("oven-sh", "bun", options);
 	}).pipe(Effect.provide(withFetch(fake)));
 
@@ -67,14 +67,14 @@ describe("hostile input", () => {
 					throw new TypeError("fetch failed");
 				}),
 			);
-			assert.instanceOf(error, NetworkError);
+			assert.instanceOf(error, GitHubReleaseFeed.NetworkError);
 		}),
 	);
 
 	it.effect("an empty body is a parse failure, not an empty success", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(listWith(async () => ok("")));
-			assert.instanceOf(error, ResponseParseError);
+			assert.instanceOf(error, GitHubReleaseFeed.ResponseParseError);
 		}),
 	);
 

@@ -1,5 +1,5 @@
-import type { AudienceKind } from "@effected/env";
-import { CurrentRuntimeEnv } from "@effected/env";
+import type * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import { Walker } from "@effected/walker";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -85,7 +85,7 @@ export interface CliLinksLinkerOptions {
 	/** Whether the stream's terminal renders OSC 8 hyperlinks. */
 	readonly hyperlinks: boolean;
 	/** Who the output is for. */
-	readonly audience: AudienceKind;
+	readonly audience: Audience.Kind;
 }
 
 /** The most directories the ascent climbs above the working directory, so it looks at most at 65. */
@@ -157,9 +157,12 @@ interface Ambient {
 	readonly path: Option.Option<Path.Path>;
 }
 
-const build = (options: CliLinksOptions, ambient: Ambient): Effect.Effect<CliLinksShape, never, CurrentRuntimeEnv> =>
+const build = (
+	options: CliLinksOptions,
+	ambient: Ambient,
+): Effect.Effect<CliLinksShape, never, RuntimeEnv.CurrentRuntimeEnv> =>
 	Effect.gen(function* () {
-		const runtime = yield* CurrentRuntimeEnv;
+		const runtime = yield* RuntimeEnv.CurrentRuntimeEnv;
 		const raw =
 			options.envVar === undefined ? "" : Option.getOrElse(yield* readOption(options.envVar), () => "").trim();
 		const fromEnv = parseSetting(raw);
@@ -205,7 +208,7 @@ const build = (options: CliLinksOptions, ambient: Ambient): Effect.Effect<CliLin
  * Editor-aware links for file targets: where a link to a file opens.
  *
  * @remarks
- * The mode is decided once, when the layer is built. `auto` is `vscode` when `CurrentRuntimeEnv.terminal` is
+ * The mode is decided once, when the layer is built. `auto` is `vscode` when the `CurrentRuntimeEnv` terminal is
  * `vscode` (`TERM_PROGRAM=vscode`) or a `.vscode/` directory sits at the project root, and `file` otherwise. The
  * root is the nearest directory, from the working directory up, that holds `.git` or `pnpm-workspace.yaml`; the
  * climb is bounded, at most 64 directories above the working directory, and stops where `Path.dirname` reaches the
@@ -226,7 +229,7 @@ export class CliLinks extends Context.Service<CliLinks, CliLinksShape>()("@effec
 	 */
 	static readonly layer = (
 		options: CliLinksOptions = {},
-	): LayerType.Layer<CliLinks, never, FileSystem.FileSystem | Path.Path | CurrentRuntimeEnv> =>
+	): LayerType.Layer<CliLinks, never, FileSystem.FileSystem | Path.Path | RuntimeEnv.CurrentRuntimeEnv> =>
 		Layer.effect(
 			CliLinks,
 			Effect.gen(function* () {
@@ -317,7 +320,9 @@ export class CliLinks extends Context.Service<CliLinks, CliLinksShape>()("@effec
  *
  * @internal
  */
-export const ambientLinksLayer = (options: CliLinksOptions = {}): LayerType.Layer<CliLinks, never, CurrentRuntimeEnv> =>
+export const ambientLinksLayer = (
+	options: CliLinksOptions = {},
+): LayerType.Layer<CliLinks, never, RuntimeEnv.CurrentRuntimeEnv> =>
 	Layer.effect(
 		CliLinks,
 		Effect.gen(function* () {

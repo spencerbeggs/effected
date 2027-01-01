@@ -1,7 +1,7 @@
 // JSON-over-HTTP transport, free of the public facade.
 //
 // This is the lowest engine layer: it speaks `HttpClient` and returns **raw
-// failure records**, never the public error classes. The facade (`GitHub.ts`)
+// failure records**, never the public error classes. `httpErrors.ts`
 // materializes those records into `AuthenticationError` / `RateLimitError` /
 // `NetworkError` / `ResponseParseError`. That is what keeps this module
 // importable from every direction without an import cycle.

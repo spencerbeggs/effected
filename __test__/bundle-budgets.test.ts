@@ -47,7 +47,7 @@ const absentNowhere = (budget: Budget): ReadonlyArray<string> => {
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the fifty-three one-member consumers, each with a number per bundler", () => {
+	it("cover the sixty-seven one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -104,6 +104,20 @@ describe("the budgets", () => {
 				"@effected/jwt Jwt.verify",
 				"@effected/jwt/Jwt verify",
 				"@effected/jwt/IdentityToken IdentityToken",
+				"@effected/shell ShellCommand.fromSegment",
+				"@effected/shell/ShellCommand fromSegment",
+				"@effected/shell ShellWord.literalWith",
+				"@effected/shell/ShellWord literalWith",
+				"@effected/schema-org JsonLdDocument.buildResult",
+				"@effected/schema-org/JsonLdDocument buildResult",
+				"@effected/lsp LspFrame.encode",
+				"@effected/lsp/LspFrame encode",
+				"@effected/runtimes RuntimeDistribution.nodeResult",
+				"@effected/runtimes/RuntimeDistribution nodeResult",
+				"@effected/runtimes RuntimeChecksum.sha256",
+				"@effected/runtimes/RuntimeChecksum sha256",
+				"@effected/env Sgr.paint",
+				"@effected/env/Sgr paint",
 			],
 		);
 		for (const budget of budgets) {
@@ -262,6 +276,18 @@ describe("a budget the gate must judge", () => {
 			"@effected/jwt": "JwtKey.fromJwk",
 			"@effected/jwt/Jwt": "sign",
 			"@effected/jwt/IdentityToken": "IdentityTokenError",
+			"@effected/shell": "ShellGroup.ShellGroup",
+			"@effected/shell/ShellCommand": "splitString",
+			"@effected/shell/ShellWord": "ShellWord",
+			"@effected/schema-org": "Person.Person",
+			"@effected/schema-org/JsonLdDocument": "Node",
+			"@effected/lsp": "LspUri.toPath",
+			"@effected/lsp/LspFrame": "ErrorCode",
+			"@effected/runtimes": "JsRuntime.JsRuntime",
+			"@effected/runtimes/RuntimeDistribution": "Os",
+			"@effected/runtimes/RuntimeChecksum": "ChecksumFetchError",
+			"@effected/env": "Audience.detect",
+			"@effected/env/Sgr": "strip",
 		};
 		// esbuild keeps every member of a namespace reached through the root index, and none of these packages has a
 		// namespace that does not hold the marker's code, so only rolldown can tell its root members apart.
@@ -287,12 +313,13 @@ const builtManifest = (name: string): Readonly<Record<string, unknown>> =>
 
 /**
  * Each specifier `code` imports, by `from`, a bare `import` or `import()`. The `from` of an import is no member and is
- * not called, which tells it from the one in `Buffer.from("abc")`. An `import` statement or call never follows a quote,
+ * not called, which tells it from the one in `Buffer.from("abc")`. It never follows a quote, a backtick or a hyphen,
+ * which tells it from the strings `"from"` and `"close-from"`. An `import` statement or call never follows a quote,
  * a backtick, a name's character or a member access's dot, which tells it from the string `"import"` and from
  * `x.import()` and `x?.import()`. The last dot of a spread is no member access, so `...import()` is read.
  */
 const specifiersOf = (code: string): ReadonlyArray<string> =>
-	[...code.matchAll(/(?:(?<![\w$.])from|(?<![\w$"'`]|(?<!\.\.)\.)import\s*\(?)\s*["'`]([^"'`]+)["'`]/g)].map(
+	[...code.matchAll(/(?:(?<![\w$."'`-])from|(?<![\w$"'`]|(?<!\.\.)\.)import\s*\(?)\s*["'`]([^"'`]+)["'`]/g)].map(
 		([, from]) => from as string,
 	);
 
@@ -344,6 +371,22 @@ describe("the control over a bundle's imports", () => {
 		}
 		// positive control: the same reading finds an import beside such a call
 		assert.deepStrictEqual(specifiersOf('import{a as from}from"effect/A";Buffer.from("abc");'), ["effect/A"]);
+	});
+
+	it("reads no import in a string that is or ends in from", () => {
+		for (const code of [
+			'new Set(["close-from","group"]);',
+			"new Set(['close-from','group']);",
+			'kind(["from","effect/A"]);',
+			"kind([`from`,`effect/A`]);",
+		]) {
+			assert.deepStrictEqual(specifiersOf(code), [], code);
+		}
+		// positive control: the same reading finds each form of import beside such a string
+		assert.deepStrictEqual(
+			specifiersOf('k=["close-from","x"];import{a}from"effect/A";import*as b from"effect/B";export*from"effect/C";'),
+			["effect/A", "effect/B", "effect/C"],
+		);
 	});
 
 	it("reads no import in a string that says import, nor in a member or a name that ends in import", () => {

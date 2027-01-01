@@ -1,6 +1,7 @@
 // Root types are named through the package's own name, as every ui file names them; the emitted .d.ts imports the root's modules.
 import type * as Cli from "@effected/cli-kit";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -288,7 +289,7 @@ export const live = <E, S>(
 		// An agent never gets an escape of any kind, whatever the terminal could do: it sees the theme at colour none, as
 		// `Render.context` does, both as Ink's colour level and as the theme the tree reads (its `paint`, its colour-none
 		// markers). Read only when provided, so `Audience` stays out of the requirements.
-		const audience = yield* Effect.serviceOption(Audience);
+		const audience = yield* Effect.serviceOption(Audience.Audience);
 		const cliTheme = yield* CliTheme;
 		const theme = CliTheme.forAudience(
 			cliTheme.forStream("stdout"),
@@ -413,14 +414,14 @@ export const live = <E, S>(
 
 		/** The context `final`'s document is rendered with: `Doc.print`'s when the environment is there. */
 		const finalContext: Effect.Effect<RenderContext> = Effect.gen(function* () {
-			const terminal = yield* Effect.serviceOption(TerminalEnv);
+			const terminal = yield* Effect.serviceOption(TerminalEnv.TerminalEnv);
 			const links = yield* Effect.serviceOption(CliLinks);
 			if (Option.isSome(terminal) && Option.isSome(links) && Option.isSome(audience)) {
 				return yield* Render.context("stdout").pipe(
 					Effect.provideService(CliTheme, cliTheme),
-					Effect.provideService(TerminalEnv, terminal.value),
+					Effect.provideService(TerminalEnv.TerminalEnv, terminal.value),
 					Effect.provideService(CliLinks, links.value),
-					Effect.provideService(Audience, audience.value),
+					Effect.provideService(Audience.Audience, audience.value),
 				);
 			}
 			// No environment: what the view already knows. A run with nobody watching has no width to honour.

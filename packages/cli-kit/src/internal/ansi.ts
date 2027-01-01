@@ -1,4 +1,4 @@
-import type { ColorLevel } from "@effected/env";
+import type * as ColorLevel from "@effected/env/ColorLevel";
 import type { NamedColor, Style } from "../Token.js";
 
 /** Foreground SGR parameter for each named colour: 30 to 37, then 90 to 97. */
@@ -103,7 +103,7 @@ const nearest16 = (rgb: Rgb): number => {
 };
 
 /** The foreground SGR parameters for a colour at a level, or `undefined` for none. */
-const foreground = (fg: NonNullable<Style["fg"]>, level: ColorLevel): string | undefined => {
+const foreground = (fg: NonNullable<Style["fg"]>, level: ColorLevel.ColorLevel): string | undefined => {
 	if (level === "none") return undefined;
 	// A name that is not a colour is ignored, as a malformed hex is, rather than printing `undefined` into an escape.
 	if (!fg.startsWith("#")) return Object.hasOwn(NAMED, fg) ? String(NAMED[fg as NamedColor]) : undefined;
@@ -121,7 +121,7 @@ interface Wrap {
 }
 
 /** The wraps for a style, innermost first: foreground, then dim, bold, italic and underline outward. */
-const wraps = (style: Style, level: ColorLevel): ReadonlyArray<Wrap> => {
+const wraps = (style: Style, level: ColorLevel.ColorLevel): ReadonlyArray<Wrap> => {
 	const result: Wrap[] = [];
 	const fg = style.fg === undefined ? undefined : foreground(style.fg, level);
 	if (fg !== undefined) result.push({ open: `${ESC}${fg}m`, close: `${ESC}39m` });
@@ -139,7 +139,7 @@ const wraps = (style: Style, level: ColorLevel): ReadonlyArray<Wrap> => {
  * inside `text` is followed by the opener again, so a painted span nested in a painted span leaves the outer
  * style in force for the text after it.
  */
-export const paintStyle = (style: Style, level: ColorLevel, text: string): string => {
+export const paintStyle = (style: Style, level: ColorLevel.ColorLevel, text: string): string => {
 	if (level === "none" || text === "") return text;
 	let out = text;
 	for (const { open, close } of wraps(style, level)) {
@@ -149,7 +149,7 @@ export const paintStyle = (style: Style, level: ColorLevel, text: string): strin
 };
 
 /** The raw opening SGR sequence of a style at a level, `""` at `none` or for a style that paints nothing. */
-export const openSequence = (style: Style, level: ColorLevel): string =>
+export const openSequence = (style: Style, level: ColorLevel.ColorLevel): string =>
 	level === "none"
 		? ""
 		: wraps(style, level)

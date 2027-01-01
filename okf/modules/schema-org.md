@@ -8,10 +8,10 @@ resource: ../../packages/schema-org
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2027-01-01T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: 2d3f18f2775cf12f
+    body: 1debe6494674a57b
 ---
 
 # @effected/schema-org
@@ -65,59 +65,44 @@ Two `@effected/*` edges are available and both are declined — see [why
 schema-org declines both kit edges](../decisions/schema-org-declines-kit-edges.md).
 The package ships with **zero** `@effected/*` runtime edges.
 
-## Module layout and the two entrypoints
+## Module layout and the vocabulary table
 
-Module-per-concept; only entrypoints re-export.
+One module per concept, each a namespace on the index and a subpath. A class is
+reached through the module of its name (`Person.Person`), and the functions that
+build or check it are exports beside it.
 
 - `src/NodeRef.ts` — `NodeId` (branded scalar), `NodeRef` (the `{"@id": …}`
   reference node), `InvalidNodeIdError`.
-- `src/Thing.ts` — `ThingFields`, the shared field record every node
+- `src/Thing.ts` — `Fields`, the shared field record every node
   spreads.
 - `src/CreativeWork.ts`, `src/Person.ts`, `src/Organization.ts`,
   `src/SoftwareSourceCode.ts`, `src/TechArticle.ts`, `src/APIReference.ts`
   — one node class per module, plus that class's field record where it is
   shared.
-- `src/JsonLdDocument.ts` — `JsonLdDocument`, `JsonLdNode`, the identity
+- `src/JsonLdDocument.ts` — `JsonLdDocument`, its node union `Node`, the identity
   errors and the serializer.
 - `src/Vocabulary.ts`, `src/Conformance.ts`, `src/internal/vocabulary.ts` —
   the validator half, covered in [the validate interface](../interfaces/schema-org-validate.md).
-- `src/index.ts` — the `.` entrypoint; `src/conformance-entry.ts` — the
-  `./validate` entrypoint.
+- `src/index.ts` — every public module.
 
-**Two published entrypoints, and the split is the answer to "does a
-consumer that only builds graphs pay for the validator".** `.` exports the
-node classes, `NodeRef` and `JsonLdDocument`. `./validate` exports
-`Vocabulary` and `Conformance`, and is the only path that reaches
-`src/internal/vocabulary.ts` (roughly 73 KB as vendored). A bundler sees
-through a re-export barrel, but an unbundled Node consumer importing
-`TechArticle` from a single entrypoint would load the whole vocabulary
-table it never reads. The subpath makes that cost zero for the common
-case, and `__test__/entrypoints.test.ts` asserts the boundary with a
-positive control, since review cannot enforce it. Validation is also the
-build-time half of a consumer's work — a CI gate — while graph assembly
-runs in the page render path; the split matches how the two are used. See
-[the second-published-entrypoint decision](../decisions/second-published-entrypoint.md)
-for the general rule this package instantiates, and [the bundle
-reachability convention](../conventions/bundle-reachability-suite.md) for
-the test shape.
-
-`./validate` re-exports the graph types as `export type` — with exactly
-one value exception, `JsonLdDocument`, which is the parameter type of every
-validator entry point and which API Extractor needs declared as a class by
-that entrypoint. The accepted cost, reported by the first consumer:
-importing *everything* from `./validate` gets `"only refers to a type"` on
-`NodeRef.to`, and the error does not point at the subpath. The README's
-import example shows both entrypoints side by side for that reason.
-
-**The subpath is `./validate`, not `./conformance`.** A subpath export key
-must not differ from a concept module's name only in case — it collides at
-the source layer (TS1149) and, worse, at the declaration layer, where API
-Extractor resolves the emitted `conformance.d.ts` case-insensitively onto
-`Conformance.d.ts` and reports a CI-fatal `ae-forgotten-export` for a
-symbol the entry visibly exports. This package is where that trap bit.
+**Only `Vocabulary` and `Conformance` reach `src/internal/vocabulary.ts`**
+(roughly 73 KB as vendored), and a consumer that only builds documents does not
+pay for it. A bundler drops the table from a consumer that uses neither module,
+the root import included: the bundle budgets of `JsonLdDocument.buildResult`
+list rows of the table under `absent` for rolldown and esbuild. An unbundled
+Node consumer has no tree-shaker and loads all the root lists, so it imports
+`@effected/schema-org/JsonLdDocument`, whose graph does not hold the table.
+`__test__/entrypoints.test.ts` asserts that boundary on the source and
+`__test__/integration/built-package.int.test.ts` on the built files, each with a
+positive control, since review cannot enforce it. There is no special entry for
+the validator: the table is neither an optional peer nor a heavy dependency, so a
+module subpath is enough. See
+[the special-entry decision](../decisions/second-published-entrypoint.md) for the
+general rule, and [the bundle reachability
+convention](../conventions/bundle-reachability-suite.md) for the test shape.
 
 **Public names clear `effect`'s root exports.** The document is
-`JsonLdDocument`, its node union `JsonLdNode` and the reference `NodeRef` —
+`JsonLdDocument`, its node union `JsonLdDocument.Node` and the reference `NodeRef` —
 not `Graph`, `GraphNode` and `Ref`, all of which `effect` exports from its
 root. The collision was not hypothetical here: the generator imports
 `effect`'s `Graph` for an acyclicity assertion, so the two names met inside
@@ -139,8 +124,8 @@ not extend `Article` extends `CreativeWork`. Reproducing schema.org's
 source of truth for a fact that already lives in the vendored dataset — the
 one the validator reads — and the two would drift the first time
 schema.org moves a property up a level. Shared fields are handled by
-spreading a `@public` field record (`...ThingFields`, `...CreativeWorkFields`,
-`...TechArticleFields`): one source of the field definitions, no heritage
+spreading a `@public` field record (`Thing.Fields`, `CreativeWork.Fields`,
+`TechArticle.Fields`): one source of the field definitions, no heritage
 chain, and each class's emitted `.d.ts` lists its own fields. `make` is the
 right constructor for a node — unlike `spdx`, a node has no string form to
 parse, so `make` is not competing with anything.
@@ -234,14 +219,14 @@ reserves `make`. Per [the sync-primitive policy](../conventions/sync-primitive-p
 it is the primitive, returning
 `Result<JsonLdDocument, DuplicateNodeIdError | ConflictingTermError>`, with
 `JsonLdDocument.build` as its `Effect.fromResult` twin behind a span.
-`JsonLdDocument.make` remains the raw structural constructor `Schema.Class`
+`JsonLdDocument.JsonLdDocument.make` remains the raw structural constructor `Schema.Class`
 provides — it runs none of the identity checks and is not the documented
 entry point.
 
 There is deliberately no `SchemaOrg` facade object. Collecting the
 package's surface behind one binding is the kit's namespace-object ban, and
 here it would be load-bearing: a single binding would make the vocabulary
-dataset reachable from every importer and undo the entrypoint split.
+dataset reachable from every importer, bundled ones included.
 
 **The decode direction is declared unimplemented, and that is a
 statement, not an omission.** See [the decode-direction
@@ -349,6 +334,5 @@ Each is a cut with a reason, not an oversight:
 Class factories written inline, with the bundler's default config suppressing
 `ae-forgotten-export` narrowly on the `_base` pattern — never widened. The
 `@public` shared field records are genuine surface, documented as such
-rather than suppressed. Two entrypoints means two `exports` keys and
-`src/conformance-entry.ts` beside `src/index.ts`; everything else is the
+rather than suppressed. Everything else is the
 standard library manifest.

@@ -22,11 +22,18 @@ tests.
   this. `node:` imports are allowed in `__test__/`.
 - Nothing is read at import time. Every read happens inside a layer's
   construction Effect, through `Config`.
-- House style: static classes with private constructors, or `Context.Service`
-  classes carrying static `layer` and `layerTest`. No `as const` namespace
-  objects.
-- One module per concept; `src/index.ts` is the only re-exporting module.
-  Detectors live under `src/internal/` and are not exported.
+- House style: a module's functions and layers are free-standing exports
+  (`Audience.layer`, `Sgr.paint`). A `Context.Service` class has an empty body.
+  No `as const` namespace objects.
+- One module per concept, each a namespace on the root and a subpath
+  (`@effected/env/Sgr`); `src/index.ts` holds `export * as X` lines only.
+  `CurrentRuntimeEnv` and its layers are in `RuntimeEnv`. `CiName` and
+  `ColorLevel` hold types alone. `__test__/surface.test.ts` pins every module's
+  keys. Detectors live under `src/internal/` and are not exported.
+- `Sgr` imports no module but a type, so `@effected/env/Sgr` stays one file:
+  `__test__/integration/built-package.int.test.ts` and a bundle budget hold it.
+- `quoteUnsafe` throws `RangeError` messages that start `ShellExports.quote:`.
+  A test pins the text; leave it alone.
 
 ## The five oracles
 
@@ -46,7 +53,7 @@ Never pin this package's own output as the oracle in a test.
   walk there; the nesting fixtures are the measured Claude Code and Copilot CLI
   environments, which carry both hosts' variables either way round.
 - `ShellExports`: real bash. Generated maps go through bash's own `printf %q` and
-  through `format`, and bash **sources** the result (`quote`'s words are read back by
+  through `format`, and bash **sources** the result (`quoteUnsafe`'s words are read back by
   bash 5 and bash 3.2 as `set --` arguments; the `posix` and `always` options are also read back by `/bin/sh` and dash); the exported values must equal
   what `parseResult` returns. Only dialect-valid text is ever sourced. Run bash with
   `--norc --noprofile`, and give any `BASH_ENV` probe `</dev/null`: bash treats a
@@ -60,7 +67,7 @@ Never pin this package's own output as the oracle in a test.
   and a separate suite pins both positions. Special-name evidence
   needs bash >= 5 (`COMP_WORDBREAKS` is special); `SRANDOM` is special from 5.1 and
   `BASH_MONOSECONDS` / `BASH_TRAPSIG` from 5.3, and the suite asserts them plain below;
-  the bash 3.2 suites (macOS `/bin/bash`) cover `parseBytesResult`'s mixed raw-byte
+  the bash 3.2 suites (macOS `/bin/bash`) cover `decodeResult`'s mixed raw-byte
   `$'…'` form and skip where bash 3.2 is absent.
 
 A posix `HOME`→`USERPROFILE` fallback was declined; `@effected/xdg`, which owns

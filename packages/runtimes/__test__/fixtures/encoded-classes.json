@@ -1,0 +1,322 @@
+{
+	"classes": {
+		"AuthenticationError": {
+			"_tag": "AuthenticationError",
+			"method": "token"
+		},
+		"BunRelease": {
+			"version": {
+				"major": 1,
+				"minor": 4,
+				"patch": 5,
+				"prerelease": [],
+				"build": []
+			},
+			"date": "2024-01-09T00:00:00.000Z"
+		},
+		"ChecksumFetchError": {
+			"_tag": "ChecksumFetchError",
+			"url": "https://nodejs.org/dist/v24.11.0/SHASUMS256.txt",
+			"reason": "status",
+			"status": 503
+		},
+		"ChecksumFileError": {
+			"_tag": "ChecksumFileError",
+			"url": "https://nodejs.org/dist/v24.11.0/SHASUMS256.txt",
+			"name": "node.tar.gz",
+			"reason": "missing"
+		},
+		"DenoRelease": {
+			"version": {
+				"major": 2,
+				"minor": 6,
+				"patch": 8,
+				"prerelease": [],
+				"build": []
+			},
+			"date": "2024-01-09T00:00:00.000Z"
+		},
+		"FreshnessError": {
+			"_tag": "FreshnessError",
+			"runtime": "bun",
+			"cause": "HTTP 503"
+		},
+		"GitHubReleaseEntry": {
+			"tag_name": "v2.6.8",
+			"draft": false,
+			"prerelease": false,
+			"published_at": "2024-01-09T00:00:00.000Z"
+		},
+		"GitHubTag": {
+			"name": "bun-v1.4.5"
+		},
+		"InvalidScheduleDateError": {
+			"_tag": "InvalidScheduleDateError",
+			"key": "v20",
+			"field": "start",
+			"value": "soon"
+		},
+		"NetworkError": {
+			"_tag": "NetworkError",
+			"url": "https://api.github.com/repos/oven-sh/bun/releases",
+			"status": 503,
+			"cause": "HTTP 503"
+		},
+		"NoMatchingVersionError": {
+			"_tag": "NoMatchingVersionError",
+			"runtime": "node",
+			"constraint": "^99",
+			"phases": [
+				"current",
+				"active-lts"
+			]
+		},
+		"NodeRelease": {
+			"version": {
+				"major": 20,
+				"minor": 11,
+				"patch": 0,
+				"prerelease": [],
+				"build": []
+			},
+			"npm": {
+				"major": 10,
+				"minor": 2,
+				"patch": 4,
+				"prerelease": [],
+				"build": []
+			},
+			"date": "2024-01-09T00:00:00.000Z"
+		},
+		"NodeSchedule": {
+			"entries": [
+				{
+					"line": "20",
+					"major": 20,
+					"start": "2024-01-09T00:00:00.000Z",
+					"lts": "2024-01-09T00:00:00.000Z",
+					"end": "2024-01-09T00:00:00.000Z",
+					"codename": "Iron"
+				}
+			]
+		},
+		"NodeScheduleEntry": {
+			"line": "0.10",
+			"major": 0,
+			"minor": 10,
+			"start": "2024-01-09T00:00:00.000Z",
+			"lts": "2024-01-09T00:00:00.000Z",
+			"maintenance": "2024-01-09T00:00:00.000Z",
+			"end": "2024-01-09T00:00:00.000Z",
+			"codename": ""
+		},
+		"RateLimitError": {
+			"_tag": "RateLimitError",
+			"retryAfter": 30,
+			"limit": 60,
+			"remaining": 0
+		},
+		"ResolvedVersions": {
+			"source": "cache",
+			"versions": [
+				"22.11.0",
+				"20.11.0"
+			],
+			"latest": "22.11.0",
+			"lts": "22.11.0",
+			"default": "20.11.0"
+		},
+		"ResponseParseError": {
+			"_tag": "ResponseParseError",
+			"source": "https://nodejs.org/dist/index.json",
+			"cause": "not an array"
+		},
+		"RuntimeChecksumSource": {
+			"url": "https://nodejs.org/dist/v24.11.0/SHASUMS256.txt",
+			"name": "node-v24.11.0-linux-x64.tar.gz"
+		},
+		"RuntimeDistribution": {
+			"url": "https://nodejs.org/dist/v19.0.0/node-v19.0.0-win-x64.zip",
+			"format": "zip",
+			"subdirectory": "node-v19.0.0-win-x64",
+			"binary": "node.exe",
+			"checksum": {
+				"url": "https://nodejs.org/dist/v19.0.0/SHASUMS256.txt",
+				"name": "node-v19.0.0-win-x64.zip"
+			},
+			"emulated": true
+		},
+		"RuntimeHost": {
+			"os": "linux",
+			"arch": "x64"
+		},
+		"UnresolvableDefaultError": {
+			"_tag": "UnresolvableDefaultError",
+			"runtime": "deno",
+			"defaultVersion": "^99"
+		},
+		"UnsupportedHostError": {
+			"_tag": "UnsupportedHostError",
+			"runtime": "deno",
+			"version": "2.9.9",
+			"os": "linux",
+			"arch": "arm"
+		},
+		"UnsupportedVersionError": {
+			"_tag": "UnsupportedVersionError",
+			"runtime": "bun",
+			"version": "0.8.1",
+			"reason": "below-minimum",
+			"minimum": "1.0.0"
+		}
+	},
+	"messages": {
+		"AuthenticationError": "GitHub rejected the token the request was sent with",
+		"ChecksumFetchError": "the checksum file https://nodejs.org/dist/v24.11.0/SHASUMS256.txt answered HTTP 503",
+		"ChecksumFileError": "the checksum file https://nodejs.org/dist/v24.11.0/SHASUMS256.txt has no entry for node.tar.gz",
+		"FreshnessError": "fresh bun release data was required, and the live feed could not provide it",
+		"InvalidScheduleDateError": "the \"start\" date of \"v20\" in the Node.js release schedule cannot be parsed",
+		"NetworkError": "the request to https://api.github.com/repos/oven-sh/bun/releases answered HTTP 503",
+		"NoMatchingVersionError": "no node release matches \"^99\" in the phases current, active-lts",
+		"RateLimitError": "GitHub's rate limit refused the request: 0 of 60 requests left in the window, retry after 30s",
+		"ResponseParseError": "the response from https://nodejs.org/dist/index.json is not in the expected shape",
+		"UnresolvableDefaultError": "no deno release matches the default version \"^99\"",
+		"UnsupportedHostError": "Deno 2.9.9 is not published for linux-arm",
+		"UnsupportedVersionError": "Bun 0.8.1 is older than 1.0.0, the oldest release whose archives are described"
+	},
+	"distributions": [
+		{
+			"runtime": "node",
+			"request": {
+				"version": "24.11.0",
+				"os": "linux",
+				"arch": "x64"
+			},
+			"answer": {
+				"url": "https://nodejs.org/dist/v24.11.0/node-v24.11.0-linux-x64.tar.gz",
+				"format": "tar",
+				"subdirectory": "node-v24.11.0-linux-x64/bin",
+				"binary": "node",
+				"checksum": {
+					"url": "https://nodejs.org/dist/v24.11.0/SHASUMS256.txt",
+					"name": "node-v24.11.0-linux-x64.tar.gz"
+				}
+			}
+		},
+		{
+			"runtime": "node",
+			"request": {
+				"version": "19.0.0",
+				"os": "win32",
+				"arch": "arm64"
+			},
+			"answer": {
+				"url": "https://nodejs.org/dist/v19.0.0/node-v19.0.0-win-x64.zip",
+				"format": "zip",
+				"subdirectory": "node-v19.0.0-win-x64",
+				"binary": "node.exe",
+				"checksum": {
+					"url": "https://nodejs.org/dist/v19.0.0/SHASUMS256.txt",
+					"name": "node-v19.0.0-win-x64.zip"
+				},
+				"emulated": true
+			}
+		},
+		{
+			"runtime": "node",
+			"request": {
+				"version": "27.0.0-alpha.0.2.0",
+				"os": "linux",
+				"arch": "arm64"
+			},
+			"answer": {
+				"url": "https://nodejs.org/dist/v27.0.0-alpha.0.2.0/node-v27.0.0-alpha.0.2.0-linux-arm64.tar.gz",
+				"format": "tar",
+				"subdirectory": "node-v27.0.0-alpha.0.2.0-linux-arm64/bin",
+				"binary": "node",
+				"checksum": {
+					"url": "https://nodejs.org/dist/v27.0.0-alpha.0.2.0/SHASUMS256.txt",
+					"name": "node-v27.0.0-alpha.0.2.0-linux-arm64.tar.gz"
+				}
+			}
+		},
+		{
+			"runtime": "bun",
+			"request": {
+				"version": "1.4.5",
+				"os": "darwin",
+				"arch": "arm64"
+			},
+			"answer": {
+				"url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-aarch64.zip",
+				"format": "zip",
+				"subdirectory": "bun-darwin-aarch64",
+				"binary": "bun",
+				"checksum": {
+					"url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/SHASUMS256.txt",
+					"name": "bun-darwin-aarch64.zip"
+				}
+			}
+		},
+		{
+			"runtime": "deno",
+			"request": {
+				"version": "1.46.3",
+				"os": "linux",
+				"arch": "x64"
+			},
+			"answer": {
+				"url": "https://github.com/denoland/deno/releases/download/v1.46.3/deno-x86_64-unknown-linux-gnu.zip",
+				"format": "zip",
+				"binary": "deno"
+			}
+		},
+		{
+			"runtime": "deno",
+			"request": {
+				"version": "2.6.8",
+				"os": "win32",
+				"arch": "arm64"
+			},
+			"answer": {
+				"url": "https://github.com/denoland/deno/releases/download/v2.6.8/deno-aarch64-pc-windows-msvc.zip",
+				"format": "zip",
+				"binary": "deno.exe",
+				"checksum": {
+					"url": "https://github.com/denoland/deno/releases/download/v2.6.8/deno-aarch64-pc-windows-msvc.zip.sha256sum",
+					"name": "deno-aarch64-pc-windows-msvc.zip"
+				}
+			}
+		},
+		{
+			"runtime": "deno",
+			"request": {
+				"version": "2.9.9",
+				"os": "linux",
+				"arch": "arm"
+			},
+			"answer": {
+				"_tag": "UnsupportedHostError",
+				"runtime": "deno",
+				"version": "2.9.9",
+				"os": "linux",
+				"arch": "arm"
+			}
+		},
+		{
+			"runtime": "bun",
+			"request": {
+				"version": "0.8.1",
+				"os": "linux",
+				"arch": "x64"
+			},
+			"answer": {
+				"_tag": "UnsupportedVersionError",
+				"runtime": "bun",
+				"version": "0.8.1",
+				"reason": "below-minimum",
+				"minimum": "1.0.0"
+			}
+		}
+	]
+}

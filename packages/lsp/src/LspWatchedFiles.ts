@@ -1,3 +1,31 @@
+/**
+ * Ask the client to watch files for the server: the dynamic registration of
+ * `workspace/didChangeWatchedFiles`, the only way the protocol lets a server
+ * choose what is watched.
+ *
+ * @remarks
+ * Pure: it builds the requests and the server sends them, because this
+ * package owns no message loop.
+ *
+ * @example
+ * ```ts
+ * import { Result } from "effect";
+ * import { LspUri, LspWatchedFiles } from "@effected/lsp";
+ *
+ * const registration = LspWatchedFiles.registrationResult(
+ *   { workspace: { didChangeWatchedFiles: { dynamicRegistration: true, relativePatternSupport: true } } },
+ *   {
+ *     id: "shared-config",
+ *     watchers: [{ globPattern: { baseUri: LspUri.fromPath("/etc/acme"), pattern: "*.toml" } }],
+ *   },
+ * );
+ * if (Result.isSuccess(registration)) console.log(registration.success.register.method);
+ * // => "client/registerCapability"
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -9,7 +37,7 @@ const METHOD = "workspace/didChangeWatchedFiles";
  *
  * @public
  */
-export interface LspRelativePattern {
+export interface RelativePattern {
 	/** The URI, or the workspace folder, `pattern` is matched under. {@link LspUri.fromPath} writes one from a path. */
 	readonly baseUri:
 		| string
@@ -28,20 +56,20 @@ export interface LspRelativePattern {
  *
  * @public
  */
-export interface LspFileWatcher {
+export interface FileWatcher {
 	/** A glob the client matches against its workspace, or a pattern under a base URI of the server's choosing. */
-	readonly globPattern: string | LspRelativePattern;
+	readonly globPattern: string | RelativePattern;
 	/** The events wanted, as the sum of 1 (create), 2 (change) and 4 (delete). Absent, all three. */
 	readonly kind?: number;
 }
 
 /**
- * The part of a client's `ClientCapabilities` that {@link LspWatchedFiles}
+ * The part of a client's `ClientCapabilities` that {@link LspWatchedFiles.registrationResult}
  * reads; the whole `initialize` `params.capabilities` is assignable.
  *
  * @public
  */
-export interface LspWatchedFilesCapabilities {
+export interface Capabilities {
 	/** The client's workspace capabilities. */
 	readonly workspace?:
 		| {
@@ -68,7 +96,7 @@ export interface LspWatchedFilesCapabilities {
  *
  * @public
  */
-export interface LspWatchedFilesRegistration {
+export interface Registration {
 	/** The `client/registerCapability` request that starts the watching. */
 	readonly register: {
 		/** The request's method. */
@@ -82,7 +110,7 @@ export interface LspWatchedFilesRegistration {
 				/** The notification registered for. */
 				readonly method: "workspace/didChangeWatchedFiles";
 				/** The watchers. */
-				readonly registerOptions: { readonly watchers: Array<LspFileWatcher> };
+				readonly registerOptions: { readonly watchers: Array<FileWatcher> };
 			}>;
 		};
 	};
@@ -113,8 +141,8 @@ export interface LspWatchedFilesRegistration {
  *
  * @public
  */
-export class LspWatchedFilesUnsupported extends Schema.TaggedError<LspWatchedFilesUnsupported>()(
-	"LspWatchedFilesUnsupported",
+export class LspWatchedFilesUnsupportedError extends Schema.TaggedError<LspWatchedFilesUnsupportedError>()(
+	"LspWatchedFilesUnsupportedError",
 	{
 		/** The undeclared member of the client's `workspace.didChangeWatchedFiles`. */
 		capability: Schema.Literals(["dynamicRegistration", "relativePatternSupport"]),
@@ -126,77 +154,48 @@ export class LspWatchedFilesUnsupported extends Schema.TaggedError<LspWatchedFil
 }
 
 /**
- * Ask the client to watch files for the server: the dynamic registration of
- * `workspace/didChangeWatchedFiles`, the only way the protocol lets a server
- * choose what is watched. Not instantiable.
+ * The requests that register `watchers` under `id` and later end them, or
+ * why this client cannot take them.
  *
  * @remarks
- * Pure: it builds the requests and the server sends them, because this
- * package owns no message loop.
+ * Send `register` after the client's `initialized` notification, not
+ * before. To change the watchers, register the new ones under a new id and
+ * then send the old registration's `unregister`.
  *
- * @example
- * ```ts
- * import { Result } from "effect";
- * import { LspUri, LspWatchedFiles } from "@effected/lsp";
+ * The registration is refused whole. When one watcher is relative and the
+ * client did not declare `relativePatternSupport`, the string globs are not
+ * registered without it, and the pattern is not rewritten as an absolute
+ * string glob: the specification matches a string against the workspace, so
+ * a client may never report a file outside it. A server left without
+ * watchers must find changes some other way, or on the next request.
  *
- * const registration = LspWatchedFiles.registration(
- *   { workspace: { didChangeWatchedFiles: { dynamicRegistration: true, relativePatternSupport: true } } },
- *   {
- *     id: "shared-config",
- *     watchers: [{ globPattern: { baseUri: LspUri.fromPath("/etc/acme"), pattern: "*.toml" } }],
- *   },
- * );
- * if (Result.isSuccess(registration)) console.log(registration.success.register.method);
- * // => "client/registerCapability"
- * ```
+ * @param capabilities - `params.capabilities` from the client's `initialize` request.
+ * @param options - `id`, unique among the server's live registrations, and the `watchers`, which are copied.
+ * @returns Both requests, or the capability the client lacks.
  *
  * @public
  */
-export class LspWatchedFiles {
-	private constructor() {}
-
-	/**
-	 * The requests that register `watchers` under `id` and later end them, or
-	 * why this client cannot take them.
-	 *
-	 * @remarks
-	 * Send `register` after the client's `initialized` notification, not
-	 * before. To change the watchers, register the new ones under a new id and
-	 * then send the old registration's `unregister`.
-	 *
-	 * The registration is refused whole. When one watcher is relative and the
-	 * client did not declare `relativePatternSupport`, the string globs are not
-	 * registered without it, and the pattern is not rewritten as an absolute
-	 * string glob: the specification matches a string against the workspace, so
-	 * a client may never report a file outside it. A server left without
-	 * watchers must find changes some other way, or on the next request.
-	 *
-	 * @param capabilities - `params.capabilities` from the client's `initialize` request.
-	 * @param options - `id`, unique among the server's live registrations, and the `watchers`, which are copied.
-	 * @returns Both requests, or the capability the client lacks.
-	 */
-	static registration(
-		capabilities: LspWatchedFilesCapabilities,
-		options: { readonly id: string; readonly watchers: ReadonlyArray<LspFileWatcher> },
-	): Result.Result<LspWatchedFilesRegistration, LspWatchedFilesUnsupported> {
-		const { id, watchers } = options;
-		// Read off the wire unchecked, so a `null` anywhere is possible and only a literal `true` is a declaration.
-		const declared = capabilities?.workspace?.didChangeWatchedFiles;
-		if (declared?.dynamicRegistration !== true) {
-			return Result.fail(LspWatchedFilesUnsupported.make({ capability: "dynamicRegistration" }));
-		}
-		if (declared.relativePatternSupport !== true && watchers.some((each) => typeof each.globPattern !== "string")) {
-			return Result.fail(LspWatchedFilesUnsupported.make({ capability: "relativePatternSupport" }));
-		}
-		return Result.succeed({
-			register: {
-				method: "client/registerCapability",
-				params: { registrations: [{ id, method: METHOD, registerOptions: { watchers: [...watchers] } }] },
-			},
-			unregister: {
-				method: "client/unregisterCapability",
-				params: { unregisterations: [{ id, method: METHOD }] },
-			},
-		});
+export function registrationResult(
+	capabilities: Capabilities,
+	options: { readonly id: string; readonly watchers: ReadonlyArray<FileWatcher> },
+): Result.Result<Registration, LspWatchedFilesUnsupportedError> {
+	const { id, watchers } = options;
+	// Read off the wire unchecked, so a `null` anywhere is possible and only a literal `true` is a declaration.
+	const declared = capabilities?.workspace?.didChangeWatchedFiles;
+	if (declared?.dynamicRegistration !== true) {
+		return Result.fail(LspWatchedFilesUnsupportedError.make({ capability: "dynamicRegistration" }));
 	}
+	if (declared.relativePatternSupport !== true && watchers.some((each) => typeof each.globPattern !== "string")) {
+		return Result.fail(LspWatchedFilesUnsupportedError.make({ capability: "relativePatternSupport" }));
+	}
+	return Result.succeed({
+		register: {
+			method: "client/registerCapability",
+			params: { registrations: [{ id, method: METHOD, registerOptions: { watchers: [...watchers] } }] },
+		},
+		unregister: {
+			method: "client/unregisterCapability",
+			params: { unregisterations: [{ id, method: METHOD }] },
+		},
+	});
 }

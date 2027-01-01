@@ -1,4 +1,4 @@
-import type { LspPosition, LspPositionEncoding, LspTextEdit } from "../../src/index.js";
+import type { LspEdit, LspPositionIndex } from "../../src/index.js";
 
 /**
  * The test's own oracle for an LSP position: walk `text` code point by code
@@ -8,7 +8,11 @@ import type { LspPosition, LspPositionEncoding, LspTextEdit } from "../../src/in
  * end, or between the halves of a pair it cannot address throws, so an edit
  * that lands there fails the test rather than being clamped.
  */
-export const offsetOf = (text: string, position: LspPosition, encoding: LspPositionEncoding): number => {
+export const offsetOf = (
+	text: string,
+	position: LspPositionIndex.Position,
+	encoding: LspPositionIndex.Encoding,
+): number => {
 	let line = 0;
 	let at = 0;
 	while (line < position.line) {
@@ -40,7 +44,11 @@ export const offsetOf = (text: string, position: LspPosition, encoding: LspPosit
 };
 
 /** `text` with `edit` applied, its positions read under `encoding`. */
-export const applyEdit = (text: string, edit: LspTextEdit, encoding: LspPositionEncoding = "utf-16"): string => {
+export const applyEdit = (
+	text: string,
+	edit: LspEdit.TextEdit,
+	encoding: LspPositionIndex.Encoding = "utf-16",
+): string => {
 	const start = offsetOf(text, edit.range.start, encoding);
 	const end = offsetOf(text, edit.range.end, encoding);
 	if (end < start) throw new Error("the range ends before it starts");
@@ -53,7 +61,11 @@ export const applyEdit = (text: string, edit: LspTextEdit, encoding: LspPosition
  * before it with a regular expression, then the line's characters before it
  * in `encoding`'s units. It shares no code with `LspPositionIndex`.
  */
-export const positionOf = (text: string, offset: number, encoding: LspPositionEncoding): LspPosition => {
+export const positionOf = (
+	text: string,
+	offset: number,
+	encoding: LspPositionIndex.Encoding,
+): LspPositionIndex.Position => {
 	const head = text.slice(0, offset);
 	const endings = [...head.matchAll(/\r\n|\r|\n/g)];
 	const last = endings.at(-1);

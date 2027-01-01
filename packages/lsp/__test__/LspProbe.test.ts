@@ -1,12 +1,12 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import type { LspTestFailure } from "../src/testing.js";
+import type { LspTestError } from "../src/testing.js";
 import { LspProbe } from "../src/testing.js";
 import { fakeLspCommand as command } from "./helpers/fakeLsp.js";
 
-const reasonOf = (failure: LspTestFailure | { readonly _tag: string }) =>
-	failure._tag === "LspTestFailure" ? (failure as LspTestFailure).reason : failure._tag;
+const reasonOf = (failure: LspTestError.LspTestError | { readonly _tag: string }) =>
+	failure._tag === "LspTestError" ? (failure as LspTestError.LspTestError).reason : failure._tag;
 
 // The probe's timeout reads Clock, so every test runs under the real clock (`it.live`).
 describe("LspProbe.initialize", () => {
@@ -87,7 +87,7 @@ describe("LspProbe.initialize", () => {
 			assert.strictEqual(reasonOf(failure), "StreamEnded");
 			assert.include(failure.message, "the id-1 initialize response");
 			assert.include(failure.message, "exited with code 3");
-			if (failure._tag !== "LspTestFailure") return assert.fail(failure._tag);
+			if (failure._tag !== "LspTestError") return assert.fail(failure._tag);
 			assert.notInclude(failure.message, "fatal: config missing");
 			assert.include(failure.stderr ?? "", "fatal: config missing");
 		}).pipe(Effect.provide(NodeServices.layer)),
@@ -115,7 +115,7 @@ describe("LspProbe.initialize", () => {
 		Effect.gen(function* () {
 			const failure = yield* Effect.flip(LspProbe.initialize(yield* command("--noise")));
 			assert.strictEqual(reasonOf(failure), "InvalidFrame");
-			if (failure._tag !== "LspTestFailure") return assert.fail(failure._tag);
+			if (failure._tag !== "LspTestError") return assert.fail(failure._tag);
 			assert.include(failure.stdout ?? "", "server starting");
 			assert.include(failure.messageWithOutput(), "server starting");
 		}).pipe(Effect.provide(NodeServices.layer)),

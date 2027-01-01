@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind } from "@effected/env";
-import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { UntrustedText } from "@effected/kit";
 import { Console, Effect, Layer, Option } from "effect";
 import type { Document } from "../src/index.js";
@@ -130,7 +131,7 @@ describe("characters a reader cannot see, or that reorder what a reader sees", (
 	});
 
 	describe("Doc.print", () => {
-		const printed = (audience: AudienceKind, document: Document) =>
+		const printed = (audience: Audience.Kind, document: Document) =>
 			Effect.gen(function* () {
 				const out: Array<string> = [];
 				const double: Console.Console = Object.assign(Object.create(console) as Console.Console, {
@@ -149,7 +150,7 @@ describe("characters a reader cannot see, or that reorder what a reader sees", (
 							CliTheme.layer({ glyphs: "unicode" }).pipe(Layer.provide(terminal)),
 							Audience.layerTest(audience),
 							CliLinks.layerTest("vscode"),
-							CurrentRuntimeEnv.layerTest({ ci: Option.none() }),
+							RuntimeEnv.layerTest({ ci: Option.none() }),
 						),
 					),
 					Effect.provideService(Console.Console, double),

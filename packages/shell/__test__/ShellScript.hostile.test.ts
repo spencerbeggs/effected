@@ -4,10 +4,10 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
-import type { ShellCommandWalk } from "../src/index.js";
-import { ShellSyntax } from "../src/index.js";
+import type * as ShellScript from "../src/ShellScript.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
-const walk = (input: string, maxDepth?: number): ShellCommandWalk =>
+const walk = (input: string, maxDepth?: number): ShellScript.CommandWalk =>
 	ShellSyntax.parse(input).allCommands(maxDepth === undefined ? undefined : { maxDepth });
 
 const chain = (depth: number, inner = "git commit"): string => `echo ${"$(".repeat(depth)}${inner}${")".repeat(depth)}`;

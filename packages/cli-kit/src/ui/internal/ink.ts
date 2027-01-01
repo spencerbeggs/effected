@@ -1,4 +1,4 @@
-import type { ColorLevel } from "@effected/env";
+import type * as ColorLevel from "@effected/env/ColorLevel";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
@@ -95,14 +95,14 @@ export const fromReact = <T>(build: (react: InkModules["react"]) => T): (() => T
 	};
 };
 
-const LEVELS: Record<ColorLevel, ChalkLevel> = { none: 0, basic: 1, "256": 2, truecolor: 3 };
+const LEVELS: Record<ColorLevel.ColorLevel, ChalkLevel> = { none: 0, basic: 1, "256": 2, truecolor: 3 };
 
 /**
  * A stream's colour level as a chalk level: `none` 0, `basic` 1, `256` 2, `truecolor` 3.
  *
  * @internal
  */
-export const levelOf = (colour: ColorLevel): ChalkLevel => LEVELS[colour];
+export const levelOf = (colour: ColorLevel.ColorLevel): ChalkLevel => LEVELS[colour];
 
 let chalk: Promise<Option.Option<InkChalk>> | undefined;
 const resolveChalk: Effect.Effect<Option.Option<InkChalk>> = Effect.promise(() => {
@@ -120,7 +120,7 @@ let warned = false;
  */
 export const holdChalkLevel = (
 	found: Option.Option<InkChalk>,
-	colour: ColorLevel,
+	colour: ColorLevel.ColorLevel,
 ): Effect.Effect<void, never, Scope.Scope> =>
 	Option.match(found, {
 		onNone: () =>
@@ -151,5 +151,5 @@ export const holdChalkLevel = (
  *
  * @internal
  */
-export const withInkColour = (colour: ColorLevel): Effect.Effect<void, never, Scope.Scope> =>
+export const withInkColour = (colour: ColorLevel.ColorLevel): Effect.Effect<void, never, Scope.Scope> =>
 	Effect.flatMap(resolveChalk, (found) => holdChalkLevel(found, colour));

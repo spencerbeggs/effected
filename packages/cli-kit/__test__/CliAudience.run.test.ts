@@ -4,7 +4,8 @@
 // `CliAudience.run` / `runWith` scan argv first and provide the answer around the whole run.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Cause, ConfigProvider, Console, Effect, Exit, Layer, Runtime } from "effect";
 import { CliConfig, Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import { CliAudience, CliInteractive, CliPrompt, CliRuntime } from "../src/index.js";
@@ -37,7 +38,7 @@ const profile = Flag.String("profile").pipe(
 
 const init = Command.make("init", { profile }, ({ profile }) =>
 	Effect.gen(function* () {
-		const audience = yield* Audience;
+		const audience = yield* Audience.Audience;
 		yield* Console.log(`profile=${profile} audience=${audience.kind}/${audience.source}`);
 	}),
 );
@@ -185,7 +186,7 @@ describe("CliAudience: a flag decides CliInteractive from the TTY facts", () => 
 
 	const probe = Command.make("probe", {}, () =>
 		Effect.gen(function* () {
-			const audience = yield* Audience;
+			const audience = yield* Audience.Audience;
 			yield* Console.log(`interactive=${yield* CliInteractive} audience=${audience.kind}/${audience.source}`);
 		}),
 	);

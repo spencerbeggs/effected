@@ -9,10 +9,10 @@ x-okfit-layer: boundary
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T01:39:52Z
+  at: 2027-01-01T05:00:34Z
 x-okfit-integrity:
   generated:
-    body: 733008fb60c0af7a
+    body: f26d8a3fa3c48aa9
 ---
 
 # @effected/lsp
@@ -45,7 +45,7 @@ hygiene check.
 The main entry does no IO
 of its own: `LspFrame` is pure, and `LspStdio` returns an Effect for the
 caller's `runMain` and a `Runtime.Teardown`, taking the process as a
-structural `LspExitHost` parameter rather than reading it; `./testing` does IO only through core's
+structural `LspStdio.ExitHost` parameter rather than reading it; `./testing` does IO only through core's
 `ChildProcessSpawner`, required in `R`. `effect` is the only peer, and the one dependency is
 [`@effected/telemetry`](telemetry.md) (pure, on `effect` alone), for the span veil
 and `error.type`: no other `@effected/*` edge, no `node:` import and no
@@ -63,35 +63,55 @@ separately.
 
 ## Public surface
 
+One module per name, each a namespace on the index and a subpath. A class or type
+named after its module is reached through it (`LspPositionIndex.LspPositionIndex`),
+and everything else is an export beside it. The modules behind `./testing` live in
+`src/testing/` and have no subpath. `LspTestError` is declared in
+`src/internal/lspTestError.ts`, because the internals that frame and spawn construct
+it, and its module re-exports it by name. The stdout reader and the spawn machinery
+the two test clients share are in `src/testing/internal/`, so no namespace publishes
+them. `LspProcess`'s constructor stays private; `LspPositionIndex`'s is public,
+because `make` is a function beside the class, and its documentation points to `make`.
+
+`LspStdio` raises `LaunchFailedError`, declared in `src/internal/`, and reaches
+nothing behind `./testing`.
+
+An error that exists only behind `./testing` is named by no subpath. A consumer that
+emits declarations annotates each export whose type holds `LspTestError`, such as the
+effect of `LspProbe.initialize` or a function returning an `LspProcess`'s `handshake()`;
+left inferred, its compiler reports TS2883. The annotation is what uses the import of
+the `LspTestError` namespace: with an inferred type the import alone clears TS2883 but
+fails `noUnusedLocals`. `__test__/integration/built-package.int.test.ts` compiles both forms.
+
 ### `@effected/lsp`
 
 | Export | Contract |
 | --- | --- |
 | `LspFrame.encode` | `(message: unknown) => Uint8Array`. `Content-Length: N\r\n\r\n<body>` where the body is the message's JSON text and `N` is its UTF-8 **byte** length, never its UTF-16 length. A value JSON cannot encode is a caller bug and throws. |
-| `LspFrame.decodeResult` | `(bytes: Uint8Array, offset?: number) => Result<LspFrameDecoded, LspFrameError>`. The incremental primitive: every complete frame at the front of `bytes` is decoded, and the bytes of an incomplete trailing frame come back as `rest` for the caller to prepend to the next chunk. A chunk may split a header, a body, or a multi-byte character, and may hold several frames. `offset` is the stream position of `bytes[0]`, so an error names a stream position. |
+| `LspFrame.decodeResult` | `(bytes: Uint8Array, offset?: number) => Result<LspFrame.Decoded, LspFrame.LspFrameError>`. The incremental primitive: every complete frame at the front of `bytes` is decoded, and the bytes of an incomplete trailing frame come back as `rest` for the caller to prepend to the next chunk. A chunk may split a header, a body, or a multi-byte character, and may hold several frames. `offset` is the stream position of `bytes[0]`, so an error names a stream position. |
 | `LspFrame.decode` | The `Effect` form of `decodeResult` behind the `LspFrame.decode` span. |
 | `LspFrame.decodeAllResult` / `decodeAll` | A complete buffer (`Uint8Array` or `string`, UTF-8 encoded first) to its messages; leftover bytes fail `Truncated`. For a collected stdout. |
-| `LspFrame.decodeStream` | `Stream<Uint8Array, E, R> => Stream<unknown, E \| LspFrameError, R>`, threading `rest` and the stream offset across chunks; a stream that ends inside a frame fails `Truncated`. |
-| `LspFrameError` | `Schema.TaggedError`: `code` (`MissingContentLength`, `InvalidContentLength`, `InvalidHeader`, `HeaderTooLarge`, `InvalidBody`, `Truncated`), `offset` (stream position of the frame's first byte) and an optional `cause` (the JSON or UTF-8 failure, as a defect value); `message` is a getter over them. |
-| `LspMessage` | The JSON-RPC 2.0 message shape a frame body carries (type only). |
-| `LspStdio.launch` | `<E, R>(program: Effect<LspSessionEnd, E, R>) => Effect<0 \| 1, Error, R>`. Provides `LogToStderr` to the whole program, maps its `LspSessionEnd` through `exitCode`, and reports any non-interrupt failure on stderr itself, re-raising it marked `Runtime.errorReported = false` with its original `Runtime.errorExitCode`. |
-| `LspStdio.exitCode` | `(end: LspSessionEnd) => 0 \| 1`. 1 only when `exit` arrived without a prior `shutdown`; a stdin close (`"closed"`) is 0. |
-| `LspStdio.teardown` | `(host: LspExitHost) => Runtime.Teardown`. A numeric success is the code (any other success 0), an interrupt-only exit is 0, anything else goes to `Runtime.defaultTeardown`; then `host.exit(code)`. |
-| `LspSessionEnd` | `{ reason: "exit" \| "closed"; shutdownReceived: boolean }`, returned by the server's own message loop. |
-| `LspExitHost` | `{ exit: (code: number) => void }`; Node's `process` satisfies it. |
+| `LspFrame.decodeStream` | `Stream<Uint8Array, E, R> => Stream<unknown, E \| LspFrame.LspFrameError, R>`, threading `rest` and the stream offset across chunks; a stream that ends inside a frame fails `Truncated`. |
+| `LspFrame.LspFrameError` | `Schema.TaggedError`: `code` (`MissingContentLength`, `InvalidContentLength`, `InvalidHeader`, `HeaderTooLarge`, `InvalidBody`, `Truncated`), `offset` (stream position of the frame's first byte) and an optional `cause` (the JSON or UTF-8 failure, as a defect value); `message` is a getter over them. |
+| `LspMessage.LspMessage` | The JSON-RPC 2.0 message shape a frame body carries (type only). |
+| `LspStdio.launch` | `<E, R>(program: Effect<LspStdio.SessionEnd, E, R>) => Effect<0 \| 1, Error, R>`. Provides `LogToStderr` to the whole program, maps its `LspStdio.SessionEnd` through `exitCode`, and reports any non-interrupt failure on stderr itself, re-raising it marked `Runtime.errorReported = false` with its original `Runtime.errorExitCode`. |
+| `LspStdio.exitCode` | `(end: LspStdio.SessionEnd) => 0 \| 1`. 1 only when `exit` arrived without a prior `shutdown`; a stdin close (`"closed"`) is 0. |
+| `LspStdio.makeTeardown` | `(host: LspStdio.ExitHost) => Runtime.Teardown`. A numeric success is the code (any other success 0), an interrupt-only exit is 0, anything else goes to `Runtime.defaultTeardown`; then `host.exit(code)`. |
+| `LspStdio.SessionEnd` | `{ reason: "exit" \| "closed"; shutdownReceived: boolean }`, returned by the server's own message loop. |
+| `LspStdio.ExitHost` | `{ exit: (code: number) => void }`; Node's `process` satisfies it. |
 | `LspTrace.request` | `(method: string) => <A, E, R>(self: Effect<A, E, R>) => Effect<A, E, R>`, and the data-first `(self, method)`. Runs a request handler under one `effected.lsp.LspTrace.request` span carrying the method. See "Per-message spans" below. |
 | `LspTrace.notification` | The same pair of signatures, under one `effected.lsp.LspTrace.notification` span. |
-| `LspUri.toPath` | `(uri: string, options?: LspUriOptions) => Option<string>`. The absolute path a `file:` URI names, `.`/`..` removed, or `Option.none()` when it names none ([#1127](https://github.com/spencerbeggs/effected/issues/1127)). |
-| `LspUri.fromPath` | `(path: string, options?: LspUriOptions) => string`. The `file:` URI of an absolute path; a path no URI can name faithfully throws `TypeError`. |
-| `LspUriOptions` / `LspUriPlatform` | `{ platform?: "posix" \| "win32" }`, default `"posix"`. |
-| `LspEdit.replacement` | `(before: string, after: string, options?: LspEditOptions) => Option<LspTextEdit>`. The one minimal edit turning `before` into `after`, its range over `before`; `Option.none()` for identical texts. See "Text edits" below. |
-| `LspEdit.workspace` | `(uri: string, version: number \| null, edits: ReadonlyArray<LspTextEdit>) => LspWorkspaceEdit`. One `documentChanges` entry, a `TextDocumentEdit` whose `textDocument` is `{ uri, version }` (LSP 3.17's `OptionalVersionedTextDocumentIdentifier`; `null` for a document not open); `edits` is copied. |
-| `LspWatchedFiles.registration` | `(capabilities: LspWatchedFilesCapabilities, options: { id: string; watchers: ReadonlyArray<LspFileWatcher> }) => Result<LspWatchedFilesRegistration, LspWatchedFilesUnsupported>`. The register and unregister requests of one dynamic `workspace/didChangeWatchedFiles` registration, or the capability the client lacks. See "Watched files" below. |
-| `LspWatchedFilesUnsupported` | `Schema.TaggedError`: `capability` is `"dynamicRegistration"` or `"relativePatternSupport"`. |
-| `LspFileWatcher` / `LspRelativePattern` / `LspWatchedFilesCapabilities` / `LspWatchedFilesRegistration` | The wire shapes it reads and builds (types only), assignable to and from `vscode-languageserver-protocol`'s. |
-| `LspEditOptions` / `LspPositionEncoding` | `{ encoding?: "utf-8" \| "utf-16" \| "utf-32" }`, LSP's `PositionEncodingKind`, default `"utf-16"`. |
-| `LspPositionIndex.make` | `(text: string, encoding?: LspPositionEncoding) => LspPositionIndex`. One `O(n)` scan; instances carry `text`, `encoding`, `lineCount`, `positionAt(offset): LspPosition` and `offsetAt(position): number`, each `O(log n)`. Offsets are UTF-16 code-unit indexes. See "Positions" below. |
-| `LspPosition` / `LspRange` / `LspTextEdit` / `LspTextDocumentEdit` / `LspWorkspaceEdit` | The LSP 3.17 wire shapes, as plain interfaces (types only). The two arrays (`edits`, `documentChanges`) are mutable `Array`s so a value assigns to `vscode-languageserver-types`' own types. |
+| `LspUri.toPath` | `(uri: string, options?: LspUri.Options) => Option<string>`. The absolute path a `file:` URI names, `.`/`..` removed, or `Option.none()` when it names none ([#1127](https://github.com/spencerbeggs/effected/issues/1127)). |
+| `LspUri.fromPath` | `(path: string, options?: LspUri.Options) => string`. The `file:` URI of an absolute path; a path no URI can name faithfully throws `TypeError`. |
+| `LspUri.Options` / `LspUri.Platform` | `{ platform?: "posix" \| "win32" }`, default `"posix"`. |
+| `LspEdit.replacement` | `(before: string, after: string, options?: LspEdit.Options) => Option<LspEdit.TextEdit>`. The one minimal edit turning `before` into `after`, its range over `before`; `Option.none()` for identical texts. See "Text edits" below. |
+| `LspEdit.makeWorkspaceEdit` | `(uri: string, version: number \| null, edits: ReadonlyArray<LspEdit.TextEdit>) => LspEdit.WorkspaceEdit`. One `documentChanges` entry, a `TextDocumentEdit` whose `textDocument` is `{ uri, version }` (LSP 3.17's `OptionalVersionedTextDocumentIdentifier`; `null` for a document not open); `edits` is copied. |
+| `LspWatchedFiles.registrationResult` | `(capabilities: LspWatchedFiles.Capabilities, options: { id: string; watchers: ReadonlyArray<LspWatchedFiles.FileWatcher> }) => Result<LspWatchedFiles.Registration, LspWatchedFiles.LspWatchedFilesUnsupportedError>`. The register and unregister requests of one dynamic `workspace/didChangeWatchedFiles` registration, or the capability the client lacks. See "Watched files" below. |
+| `LspWatchedFiles.LspWatchedFilesUnsupportedError` | `Schema.TaggedError`: `capability` is `"dynamicRegistration"` or `"relativePatternSupport"`. |
+| `LspWatchedFiles.FileWatcher` / `LspWatchedFiles.RelativePattern` / `LspWatchedFiles.Capabilities` / `LspWatchedFiles.Registration` | The wire shapes it reads and builds (types only), assignable to and from `vscode-languageserver-protocol`'s. |
+| `LspEdit.Options` / `LspPositionIndex.Encoding` | `{ encoding?: "utf-8" \| "utf-16" \| "utf-32" }`, LSP's `PositionEncodingKind`, default `"utf-16"`. |
+| `LspPositionIndex.make` | `(text: string, encoding?: LspPositionIndex.Encoding) => LspPositionIndex.LspPositionIndex`. One `O(n)` scan; instances carry `text`, `encoding`, `lineCount`, `positionAt(offset): LspPositionIndex.Position` and `offsetAt(position): number`, each `O(log n)`. Offsets are UTF-16 code-unit indexes. See "Positions" below. |
+| `LspPositionIndex.Position` / `LspEdit.Range` / `LspEdit.TextEdit` / `LspEdit.TextDocumentEdit` / `LspEdit.WorkspaceEdit` | The LSP 3.17 wire shapes, as plain interfaces (types only). The two arrays (`edits`, `documentChanges`) are mutable `Array`s so a value assigns to `vscode-languageserver-types`' own types. |
 
 Decoding rules: header fields end `\r\n`, the header ends `\r\n\r\n`,
 names are case-insensitive, `Content-Length` must be one decimal safe
@@ -103,14 +123,14 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
 
 | Export | Contract |
 | --- | --- |
-| `LspProbe.initialize` | `(command: ChildProcess.Command, options?: LspProbeOptions) => Effect<LspProbeResult, LspTestFailure \| PlatformError, ChildProcessSpawner>`. Spawns the bin and runs the whole lifecycle: `initialize` (id 1) → its response → `initialized` → `shutdown` (id 2) → its response → `exit`, then waits for the exit code with stdin still open. |
-| `LspHandshakeOptions` | `initialize`'s parameters: `rootUri` and `processId` (default `null`), `capabilities` (default `{}`), `initializationOptions` (omitted unless given). |
-| `LspProbeOptions` | `LspHandshakeOptions` plus `timeout` (default 30 seconds, over the whole exchange). |
-| `LspProbeResult` | `response` (id 1, an error response included), `shutdown` (id 2), `messages` (every frame the server sent, in order), `stderr`, `exitCode`. |
-| `LspProcess.spawn` | `(command: ChildProcess.Command) => Effect<LspProcess, PlatformError, ChildProcessSpawner \| Scope>`. A child for the life of the scope. Instances: `send` (one `LspFrame.encode` frame), `sendRaw` (bytes as given), `nextMessage` and `readUntilResponse(id)` (`{ response, seen }`), `closeStdin` (`Queue.end`), `exitCode`, `stderrSoFar`, `stderrUntil(predicate, { timeout })`, `stderrFinal`, `stdoutSoFar` and `stdoutFinal` (raw bytes), `assertOnlyFrames`, `handshake(options?)` (sends `initialize` as id 1, reads its response, sends `initialized` when it succeeded, and answers the response), `connected` (`true` once a reader has read an error-free answer to an `initialize` request, sent by `handshake` or by `send`), `pid`, and `kill(signal?)` (`SIGTERM` by default, then waits for the exit with no time limit; a signal that does not end the server goes through `process.kill(server.pid, signal)` instead). |
-| `LspProcess.assertOnlyFrames` | Waits for stdout to end, then `LspFrame.decodeAllResult` over the raw capture: a stray byte before, between or after the frames, or a stream ending inside one, fails `InvalidFrame` with the offset and an excerpt; a body that is no JSON-RPC message fails `NotJsonRpc`. Returns every message. |
-| `LspProcessStderrUntilOptions` | `timeout`, real time. |
-| `LspTestFailure` | `Schema.TaggedError` with `reason` (`StreamEnded`, `InvalidFrame`, `NotJsonRpc`, `TimedOut`), `message`, and the optional `stderr` (the server's stderr for `StreamEnded` and `TimedOut`, whole when the probe waited for the exit, so far otherwise) and `stdout` (the offending frame's start, JSON-quoted, for `InvalidFrame` or a stream ending inside a frame; the body for `NotJsonRpc`), mirroring `McpTestFailure`. `message` never carries what the server wrote; `messageWithOutput()` is the message, then `:\n` and the last 2000 characters of `stderr`, or of `stdout` when stderr is blank. |
+| `LspProbe.initialize` | `(command: ChildProcess.Command, options?: LspProbe.Options) => Effect<LspProbe.Result, LspTestError.LspTestError \| PlatformError, ChildProcessSpawner>`. Spawns the bin and runs the whole lifecycle: `initialize` (id 1) → its response → `initialized` → `shutdown` (id 2) → its response → `exit`, then waits for the exit code with stdin still open. |
+| `LspProcess.HandshakeOptions` | `initialize`'s parameters: `rootUri` and `processId` (default `null`), `capabilities` (default `{}`), `initializationOptions` (omitted unless given). |
+| `LspProbe.Options` | `LspProcess.HandshakeOptions` plus `timeout` (default 30 seconds, over the whole exchange). |
+| `LspProbe.Result` | `response` (id 1, an error response included), `shutdown` (id 2), `messages` (every frame the server sent, in order), `stderr`, `exitCode`. |
+| `LspProcess.spawn` | `(command: ChildProcess.Command) => Effect<LspProcess.LspProcess, PlatformError, ChildProcessSpawner \| Scope>`. A child for the life of the scope. Instances: `send` (one `LspFrame.encode` frame), `sendRaw` (bytes as given), `nextMessage` and `readUntilResponse(id)` (`{ response, seen }`), `closeStdin` (`Queue.end`), `exitCode`, `stderrSoFar`, `stderrUntil(predicate, { timeout })`, `stderrFinal`, `stdoutSoFar` and `stdoutFinal` (raw bytes), `assertOnlyFrames`, `handshake(options?)` (sends `initialize` as id 1, reads its response, sends `initialized` when it succeeded, and answers the response), `connected` (`true` once a reader has read an error-free answer to an `initialize` request, sent by `handshake` or by `send`), `pid`, and `kill(signal?)` (`SIGTERM` by default, then waits for the exit with no time limit; a signal that does not end the server goes through `process.kill(server.pid, signal)` instead). |
+| `assertOnlyFrames` of an instance | Waits for stdout to end, then `LspFrame.decodeAllResult` over the raw capture: a stray byte before, between or after the frames, or a stream ending inside one, fails `InvalidFrame` with the offset and an excerpt; a body that is no JSON-RPC message fails `NotJsonRpc`. Returns every message. |
+| `LspProcess.StderrUntilOptions` | `timeout`, real time. |
+| `LspTestError.LspTestError` | `Schema.TaggedError` with `reason` (`StreamEnded`, `InvalidFrame`, `NotJsonRpc`, `TimedOut`), `message`, and the optional `stderr` (the server's stderr for `StreamEnded` and `TimedOut`, whole when the probe waited for the exit, so far otherwise) and `stdout` (the offending frame's start, JSON-quoted, for `InvalidFrame` or a stream ending inside a frame; the body for `NotJsonRpc`), mirroring `McpTestFailure`. `message` never carries what the server wrote; `messageWithOutput()` is the message, then `:\n` and the last 2000 characters of `stderr`, or of `stdout` when stderr is blank. |
 
 ## Load-bearing decisions
 
@@ -121,16 +141,16 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
   through `console.log` — the wire. okfit hit it as a missing `HOME`
   failing a platform layer. `launch` catches the cause inside its own
   `LogToStderr` provision, logs it, and fails with an internal
-  `LaunchFailed` marked `Runtime.errorReported = false`, the
+  `LaunchFailedError` marked `Runtime.errorReported = false`, the
   `McpStdio.launch` shape. `runMain`'s `disableErrorReporting` would also
   silence the leak, but only in a consumer that remembers to pass it; the
   marker travels with the failure.
 - **The shutdown/exit state lives in the server's message loop.** The kit
   owns no loop, so it cannot observe `shutdown` or `exit`. The program
-  returns an `LspSessionEnd` and `LspStdio.exitCode` applies the
+  returns an `LspStdio.SessionEnd` and `LspStdio.exitCode` applies the
   specification's rule. okfit's own transport already reports exactly
   this shape (`ListenOutcome`).
-- **`LspStdio.teardown` always ends the process through its host.**
+- **`LspStdio.makeTeardown` always ends the process through its host.**
   `runMain` exits the process itself only for a non-zero code or a
   signal, and leaves code 0 to the event loop draining. Any handle the
   server does not own stops it draining, and after `exit` stdin is still
@@ -147,7 +167,7 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
   `LspProcess`, with an option that folds the exit code into
   `StreamEnded`'s message and the whole stderr onto its `stderr` field
   (safe only under the probe's own timeout). `LspProbe` and
-  `LspProcess.handshake` build the same `initialize` request. The
+  the client's `handshake` build the same `initialize` request. The
   raw capture sits ahead of the decoder, so `assertOnlyFrames` checks
   every byte even after a frame error stopped decoding.
 
@@ -175,7 +195,7 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
   the step it was waiting on and carries the stderr so far on `stderr`.
   Closing the probe's scope kills the child.
 - **No span exit or message holds what the server wrote.** An
-  `LspTestFailure`'s `message` names the step, the exit code or the frame
+  `LspTestError`'s `message` names the step, the exit code or the frame
   rule and byte offset, never the server's output, which stays on `stderr`
   and `stdout`. The `effected.lsp.LspProbe.initialize` span is veiled with
   `SpanVeil.veil` from [`@effected/telemetry`](telemetry.md): it
@@ -190,7 +210,7 @@ buffering without bound. The body must be valid UTF-8 and valid JSON.
 
 ## Per-message spans (`LspTrace`)
 
-`LspTrace` is two statics and no service. The consumer's dispatcher wraps
+`LspTrace` is two functions and no service. The consumer's dispatcher wraps
 each handler's effect in one, once per message, so every span the handler
 opens is a child of that message's span rather than a root of its own, and a
 crash guard that flushes on exit has an open span to flush. The rulings:
@@ -319,7 +339,7 @@ default `"lsp"` rule breaks at `\n`, `\r\n` and a lone `\r`) but counts
 UTF-16 only, by design, so it serves a format package's diagnostics and a
 `"utf-16"` session, not a `"utf-8"` or `"utf-32"` one. The package takes no
 `@effected/source` edge either way: the boundary test allows `@effected/telemetry` in
-the two modules that open spans and no other `@effected/*` import in `src/`.
+the three modules that open spans and no other `@effected/*` import in `src/`.
 
 ## Text edits (`LspEdit`)
 
@@ -355,7 +375,7 @@ assumed. The rulings:
 - **Identical texts answer `Option.none()`**, not okfit's empty edit at
   `0:0`: a caller then offers no quick fix and sends no
   `workspace/applyEdit` that changes nothing. `Option.toArray` feeds the
-  result straight into `LspEdit.workspace`.
+  result straight into `LspEdit.makeWorkspaceEdit`.
 - **Plain interfaces, not Schema classes**, as `LspMessage` is: the values
   are built here and sent, never decoded, so a schema would only add a
   constructor between the computation and the wire.
@@ -380,7 +400,7 @@ ranges through it. The rulings:
   file, where a rescan of the line per lookup is quadratic in the
   diagnostics. `LspPositionIndex.hostile.test.ts` pins it with `Growth`
   (a lookup that ignored the checkpoints grew 18x at 4x the size against a
-  bound of 10). No one-shot static duplicates the instance methods,
+  bound of 10). No one-shot function duplicates the instance methods,
   following `LineIndex`, whose docs record that API Extractor cannot link
   both: `LspPositionIndex.make(text).positionAt(offset)` is the one-shot.
 - **Out-of-range input clamps; there is no `Option`.** The specification

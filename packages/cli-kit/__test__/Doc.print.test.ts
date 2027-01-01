@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind, StreamEnv } from "@effected/env";
-import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as WorkflowCommand from "@effected/github-commands/WorkflowCommand";
 import { Console, Context, Effect, Layer, Option } from "effect";
 import type { Document } from "../src/index.js";
@@ -11,11 +12,11 @@ import { contextOf } from "./helpers/renderContext.js";
 const ESC = String.fromCharCode(0x1b);
 
 interface Setup {
-	readonly audience: AudienceKind;
+	readonly audience: Audience.Kind;
 	/** Provide `CurrentRuntimeEnv` with this CI; omitted, the service is not in the environment at all. */
 	readonly ci?: "github-actions" | "generic" | "none";
-	readonly stdout?: Partial<StreamEnv>;
-	readonly stderr?: Partial<StreamEnv>;
+	readonly stdout?: Partial<TerminalEnv.StreamEnv>;
+	readonly stderr?: Partial<TerminalEnv.StreamEnv>;
 	readonly glyphs?: "unicode" | "ascii";
 }
 
@@ -43,12 +44,15 @@ const layers = (setup: Setup) => {
 		CliLinks.layerTest("vscode"),
 		setup.ci === undefined
 			? Layer.empty
-			: CurrentRuntimeEnv.layerTest({ ci: setup.ci === "none" ? Option.none() : Option.some(setup.ci) }),
+			: RuntimeEnv.layerTest({ ci: setup.ci === "none" ? Option.none() : Option.some(setup.ci) }),
 	);
 };
 
 /** Run an effect needing the render services, with a captured Console. */
-const under = <A>(setup: Setup, effect: Effect.Effect<A, never, CliTheme | TerminalEnv | Audience | CliLinks>) =>
+const under = <A>(
+	setup: Setup,
+	effect: Effect.Effect<A, never, CliTheme | TerminalEnv.TerminalEnv | Audience.Audience | CliLinks>,
+) =>
 	Effect.gen(function* () {
 		const { double, out, err } = capturing();
 		const value = yield* effect.pipe(Effect.provide(layers(setup)), Effect.provideService(Console.Console, double));

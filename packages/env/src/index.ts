@@ -4,31 +4,26 @@
  *
  * @remarks
  * Every read goes through `Config`, `Stdio` and `Terminal`, never `process`, so a test swaps the environment with a layer:
- * `CurrentRuntimeEnv.layerTest`, `TerminalEnv.layerTest` and `Audience.layerTest`.
+ * `RuntimeEnv.layerTest`, `TerminalEnv.layerTest` and `Audience.layerTest`.
  *
  * @packageDocumentation
  */
-export type { AudienceKind, AudienceOptions, AudienceShape } from "./Audience.js";
-export { Audience } from "./Audience.js";
-export type { CiName } from "./CiName.js";
-export type { ColorLevel } from "./ColorLevel.js";
-export { EnvOverride } from "./EnvOverride.js";
-export type { InnermostAgentMethod, InnermostAgentResult, InnermostAgentShape } from "./InnermostAgent.js";
-export { InnermostAgent } from "./InnermostAgent.js";
-export type {
-	AgentHost,
-	AgentSession,
-	AgentSessionSource,
-	CiRun,
-	RuntimeEnvOverrides,
-	SessionSource,
-	TermProgram,
-	TerminalSession,
-} from "./RuntimeEnv.js";
-export { CurrentRuntimeEnv, RuntimeEnv } from "./RuntimeEnv.js";
-export type { SgrStyle } from "./Sgr.js";
-export { Sgr } from "./Sgr.js";
-export type { ShellExportsErrorReason, ShellQuoteOptions } from "./ShellExports.js";
-export { ShellExports, ShellExportsError, ShellQuoteError } from "./ShellExports.js";
-export type { StreamEnv, TerminalEnvOptions, TerminalEnvShape, TerminalEnvTestOptions } from "./TerminalEnv.js";
-export { TerminalEnv } from "./TerminalEnv.js";
+
+/** Who the output is for: a person, an agent or a CI job. */
+export * as Audience from "./Audience.js";
+/** The names of the CI providers a runtime snapshot can hold. */
+export * as CiName from "./CiName.js";
+/** The colour support of one output stream. */
+export * as ColorLevel from "./ColorLevel.js";
+/** An environment variable that picks a mode within an audience. */
+export * as EnvOverride from "./EnvOverride.js";
+/** The agent host nearest the running process. */
+export * as InnermostAgent from "./InnermostAgent.js";
+/** Who is running the program: the agent, the CI run, the terminal and its session. */
+export * as RuntimeEnv from "./RuntimeEnv.js";
+/** Strip colour and attribute sequences from terminal text, or paint it. */
+export * as Sgr from "./Sgr.js";
+/** Read and write shell export files in one strict dialect. */
+export * as ShellExports from "./ShellExports.js";
+/** What the terminal can do, per stream. */
+export * as TerminalEnv from "./TerminalEnv.js";

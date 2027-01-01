@@ -1,12 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { ShellSegment } from "../src/index.js";
-import { ShellCommand, ShellSyntax } from "../src/index.js";
+import * as ShellCommand from "../src/ShellCommand.js";
+import type * as ShellSegment from "../src/ShellSegment.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
 const resolve = (
 	input: string,
 ): { name: string | null; args: ReadonlyArray<string>; wrappers: ReadonlyArray<string> } => {
-	const segment = ShellSyntax.parse(input).segments[0] as ShellSegment;
+	const segment = ShellSyntax.parse(input).segments[0] as ShellSegment.ShellSegment;
 	const command = ShellCommand.fromSegment(segment);
 	return { name: Option.getOrNull(command.name), args: command.args.map((a) => a.raw), wrappers: command.wrappers };
 };
@@ -117,7 +118,7 @@ describe("ShellCommand.fromSegment", () => {
 	});
 
 	it("keeps the segment it resolved", () => {
-		const segment = ShellSyntax.parse("sudo git push").segments[0] as ShellSegment;
+		const segment = ShellSyntax.parse("sudo git push").segments[0] as ShellSegment.ShellSegment;
 		assert.strictEqual(ShellCommand.fromSegment(segment).segment, segment);
 	});
 
@@ -129,7 +130,7 @@ describe("ShellCommand.fromSegment", () => {
 
 	it("lists the [[ … ]] and (( … )) words it evaluates in evaluated, skipped or named", () => {
 		const evaluated = (input: string): { name: string | null; evaluated: ReadonlyArray<string> } => {
-			const command = ShellCommand.fromSegment(ShellSyntax.parse(input).segments[0] as ShellSegment);
+			const command = ShellCommand.fromSegment(ShellSyntax.parse(input).segments[0] as ShellSegment.ShellSegment);
 			return { name: Option.getOrNull(command.name), evaluated: command.evaluated.map((w) => w.raw) };
 		};
 		// Run on into `then` or `do`: skipped on the way to the command, and listed.

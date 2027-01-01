@@ -1,5 +1,14 @@
 # Fixtures
 
+## `consumer/`
+
+- **Producing tool:** none. Hand-written: a package that installs the built
+  `@effected/lsp`, for `integration/built-package.int.test.ts`. `exchange.js`
+  is a program that takes a part from each entry, and `src/` holds exports with
+  inferred types, compiled to declarations from the root, from a module subpath
+  and from `./testing`.
+- **Regenerating:** there is nothing to regenerate. Edit by hand.
+
 ## `fake-lsp.mjs`
 
 - **Producing tool:** none. A hand-written, plain Node.js Language Server
@@ -43,7 +52,7 @@
 ## `lsp-main.ts` and `ts-resolve.mjs`
 
 - **Producing tool:** none. `lsp-main.ts` is a hand-written `main.ts` for
-  `LspStdio.test.ts`: `NodeRuntime.runMain(LspStdio.launch(program), { teardown: LspStdio.teardown(process) })`
+  `LspStdio.test.ts`: `NodeRuntime.runMain(LspStdio.launch(program), { teardown: LspStdio.makeTeardown(process) })`
   over the real process stdio, where `program` is the smallest hand-rolled
   message loop (answers `initialize` and `shutdown`, records `shutdown`,
   stops on `exit` or at stdin EOF) provided with `NodeStdio.layer` and a

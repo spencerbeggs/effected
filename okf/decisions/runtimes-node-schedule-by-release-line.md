@@ -1,16 +1,16 @@
 ---
 type: Decision
 title: The Node schedule is keyed by release line, not by major
-description: NodeScheduleEntry carries a line string ("20", "0.10") rather than a numeric major, because early Node majors collapse under Number.parseInt.
+description: NodeSchedule.Entry carries a line string ("20", "0.10") rather than a numeric major, because early Node majors collapse under Number.parseInt.
 status: stable
 tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-01T03:35:07Z
 x-okfit-integrity:
   generated:
-    body: dc43de583223b579
+    body: 851d0f7d625f6b7c
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -31,7 +31,7 @@ maintenance, end-of-life) against that schedule.
 
 ## Decision
 
-`NodeScheduleEntry` carries a **line** string (`"20"`, or `"0.10"`), and
+`NodeSchedule.Entry` carries a **line** string (`"20"`, or `"0.10"`), and
 phase lookups take a version rather than a bare major; asking for the bare
 major `0` honestly returns `None`. `Number.parseInt` maps `v0.8`, `v0.10`
 and `v0.12` all to major `0`, so keying by major would collapse three

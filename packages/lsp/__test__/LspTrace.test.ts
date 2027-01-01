@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import type { CapturedSpan } from "@effected/testing";
 import { SpanCapture } from "@effected/testing";
 import { Effect, Exit, Fiber, Option, Schema } from "effect";
-import { LspStdio } from "../src/LspStdio.js";
-import { LspTrace } from "../src/LspTrace.js";
+import * as LspStdio from "../src/LspStdio.js";
+import * as LspTrace from "../src/LspTrace.js";
 
 const REQUEST = "effected.lsp.LspTrace.request";
 const NOTIFICATION = "effected.lsp.LspTrace.notification";

@@ -19,10 +19,10 @@ sources:
     resource: ../../packages/schema-org/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:34:48Z
+  at: 2027-01-01T02:07:40Z
 x-okfit-integrity:
   generated:
-    body: f971834fb5c5d70a
+    body: 62408adfbefc63f4
 ---
 
 # Two subpaths that differ only in case can build clean
@@ -61,9 +61,9 @@ compares them in lower case.[^gate]
 
 ## The check
 
-Name a subpath for what it does, and give its entry file a name of its own.
-`@effected/schema-org` publishes `./validate` from
-`src/conformance-entry.ts`, beside the module `Conformance.ts`.[^schema-org-package-json] Do not rename
+Publish a module under its own name, as `@effected/schema-org` does with
+`./Conformance`.[^schema-org-package-json] A lowercase key is for a special
+entry, and its file needs a name that no module has in another case. Do not rename
 the module: its name is the API name, per
 [module-per-concept layout](../conventions/module-per-concept-layout.md).
 

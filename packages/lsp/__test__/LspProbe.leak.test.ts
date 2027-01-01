@@ -3,7 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import type { Duration } from "effect";
 import { Cause, Effect, Exit, Option, Tracer } from "effect";
-import { LspProbe, LspTestFailure } from "../src/testing.js";
+import { LspProbe, LspTestError } from "../src/testing.js";
 import { fakeLspCommand } from "./helpers/fakeLsp.js";
 
 /*
@@ -97,9 +97,10 @@ const recorded = (flags: ReadonlyArray<string>, timeout?: Duration.Input) =>
 	}).pipe(Effect.provide(NodeServices.layer));
 
 /** The probe's typed failure, failing the test when the probe succeeded or failed otherwise. */
-const failureOf = (exit: Exit.Exit<unknown, unknown>): LspTestFailure => {
+const failureOf = (exit: Exit.Exit<unknown, unknown>): LspTestError.LspTestError => {
 	const failure = Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
-	if (!(failure instanceof LspTestFailure)) return assert.fail(`expected an LspTestFailure, got ${inspect(exit)}`);
+	if (!(failure instanceof LspTestError.LspTestError))
+		return assert.fail(`expected an LspTestError, got ${inspect(exit)}`);
 	return failure;
 };
 
@@ -173,21 +174,35 @@ describe("the LspProbe.initialize span holds nothing the server wrote", () => {
 	);
 });
 
-describe("LspTestFailure.messageWithOutput", () => {
+describe("LspTestError.messageWithOutput", () => {
 	it("is the message alone when the failure carries no output", () => {
-		const failure = LspTestFailure.make({ reason: "TimedOut", message: "timed out waiting for x" });
+		const failure = LspTestError.LspTestError.make({ reason: "TimedOut", message: "timed out waiting for x" });
 		assert.strictEqual(failure.messageWithOutput(), "timed out waiting for x");
 	});
 
 	it("renders stderr before stdout, after the message and a colon", () => {
-		const failure = LspTestFailure.make({ reason: "StreamEnded", message: "ended", stderr: "err\n", stdout: "out" });
+		const failure = LspTestError.LspTestError.make({
+			reason: "StreamEnded",
+			message: "ended",
+			stderr: "err\n",
+			stdout: "out",
+		});
 		assert.strictEqual(failure.messageWithOutput(), "ended:\nerr");
-		const blank = LspTestFailure.make({ reason: "InvalidFrame", message: "bad", stderr: "  ", stdout: '"noise"' });
+		const blank = LspTestError.LspTestError.make({
+			reason: "InvalidFrame",
+			message: "bad",
+			stderr: "  ",
+			stdout: '"noise"',
+		});
 		assert.strictEqual(blank.messageWithOutput(), 'bad:\n"noise"');
 	});
 
 	it("renders only the last 2000 characters, marking the cut", () => {
-		const failure = LspTestFailure.make({ reason: "StreamEnded", message: "ended", stderr: `HEAD${"x".repeat(2000)}` });
+		const failure = LspTestError.LspTestError.make({
+			reason: "StreamEnded",
+			message: "ended",
+			stderr: `HEAD${"x".repeat(2000)}`,
+		});
 		const rendered = failure.messageWithOutput();
 		assert.notInclude(rendered, "HEAD");
 		assert.include(rendered, "[4 chars truncated from head]");

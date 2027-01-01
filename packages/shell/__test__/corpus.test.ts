@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
-import { ShellSyntax } from "../src/index.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 import type { ProjectedHeredoc, ProjectedSegment, ProjectedWord } from "./helpers/project.js";
 import { normalizeExpected, projectCommand, projectScript } from "./helpers/project.js";
 

@@ -91,10 +91,11 @@ describe("a runtimes fallback in an action", () => {
 
 	it("names the runtime, the feed's URL and the status in the warning", async () => {
 		const { BunResolver, GitHubAuth, GitHubReleaseFeed } = await load<{
-			readonly BunResolver: Context.Service<Resolver, Resolver> & {
+			readonly BunResolver: {
+				readonly BunResolver: Context.Service<Resolver, Resolver>;
 				readonly layer: Layer.Layer<Resolver, never, unknown>;
 			};
-			readonly GitHubAuth: { readonly anonymous: Layer.Layer<unknown> };
+			readonly GitHubAuth: { readonly layerAnonymous: Layer.Layer<unknown> };
 			readonly GitHubReleaseFeed: { readonly layer: Layer.Layer<unknown, never, unknown> };
 		}>("packages/runtimes/src/index.ts");
 		const down = Layer.succeed(
@@ -103,14 +104,14 @@ describe("a runtimes fallback in an action", () => {
 				Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 503 }))),
 			),
 		);
-		const feed = Layer.provide(GitHubReleaseFeed.layer, Layer.merge(GitHubAuth.anonymous, down));
+		const feed = Layer.provide(GitHubReleaseFeed.layer, Layer.merge(GitHubAuth.layerAnonymous, down));
 		const lines: Array<string> = [];
 		const capturing: Console.Console = {
 			...globalThis.console,
 			log: (...args: ReadonlyArray<unknown>) => void lines.push(args.map(String).join(" ")),
 		};
 		const resolved = await Effect.runPromise(
-			Effect.flatMap(BunResolver, (resolver) => resolver.resolve({ range: "*" })).pipe(
+			Effect.flatMap(BunResolver.BunResolver, (resolver) => resolver.resolve({ range: "*" })).pipe(
 				Effect.provide([Layer.provide(BunResolver.layer, feed) as Layer.Layer<Resolver>, ActionLogger.layerLogger]),
 				Effect.provideService(Console.Console, capturing),
 			),

@@ -74,13 +74,19 @@ const inlinedSiblingTypes = (dts: string, siblingNames: ReadonlyArray<string>): 
 		).test(dts),
 	);
 
-/** The names a package's `src/index.ts` exports, which must be statically enumerable for the check to mean anything. */
-const exportedNames = (packageDir: string): ReadonlyArray<string> => {
-	const names = collectExportNames(readFileSync(join(packageDir, "src", "index.ts"), "utf-8"));
-	assert.isTrue(names.complete, `${packageDir} has a star re-export`);
+/** The names one source module exports, which must be statically enumerable for the check to mean anything. */
+const exportedNames = (file: string): ReadonlyArray<string> => {
+	const names = collectExportNames(readFileSync(file, "utf-8"));
+	assert.isTrue(names.complete, `${file} has a star re-export`);
 	assert.isAbove(names.names.size, 0);
 	return [...names.names];
 };
+
+/** The names every module of a package of namespaces exports: its index names only the modules. */
+const moduleExportedNames = (packageDir: string): ReadonlyArray<string> =>
+	exportedNames(join(packageDir, "src", "index.ts")).flatMap((name) =>
+		exportedNames(join(packageDir, "src", `${name}.ts`)),
+	);
 
 const bareSiblingImports = (dts: string): ReadonlyArray<string> =>
 	[...dts.matchAll(/^import .* from "(@effected\/[^"]+)";$/gm)].flatMap((match) => (match[1] ? [match[1]] : []));
@@ -108,7 +114,8 @@ interface Manifest {
 	dependencies?: Record<string, string>;
 	devDependencies?: Record<string, string>;
 	peerDependencies?: Record<string, string>;
-	publishConfig: { directory?: string; linkDirectory?: boolean };
+	/** Absent from a package that never publishes, such as the test kit. */
+	publishConfig?: { directory?: string; linkDirectory?: boolean };
 }
 
 const readManifest = (dir: string): Manifest =>
@@ -150,8 +157,8 @@ const makeWorkspace = (root: string): void => {
 		const from = join(REPO, "packages", dir);
 		const to = join(root, "packages", dir);
 		const manifest = readManifest(from);
-		delete manifest.publishConfig.directory;
-		delete manifest.publishConfig.linkDirectory;
+		delete manifest.publishConfig?.directory;
+		delete manifest.publishConfig?.linkDirectory;
 		delete manifest.scripts;
 		for (const name of Object.keys(manifest.devDependencies ?? {})) {
 			if (name.startsWith("@effected/") && !names.has(name)) delete manifest.devDependencies?.[name];
@@ -225,12 +232,14 @@ describe.skipIf(!SPIKE_ENABLED)("cli-kit from source siblings", () => {
 				const result = yield* buildCliKit(cwd);
 				const dts = readFileSync(join(pkgDir, "index.d.ts"), "utf-8");
 				const imports = bareSiblingImports(dts);
-				assert.include(imports, "@effected/env");
+				assert.include(imports, "@effected/env/Audience");
 				assert.include(imports, "@effected/kit");
+				// A namespaced module's short names can be cli-kit's own (`Style`), so a name cli-kit exports proves nothing.
+				const own = exportedNames(join(cwd, "src", "index.ts"));
 				const siblingNames = [
-					...exportedNames(join(root, "packages", "env")),
-					...exportedNames(join(root, "packages", "kit")),
-				];
+					...moduleExportedNames(join(root, "packages", "env")),
+					...exportedNames(join(root, "packages", "kit", "src", "index.ts")),
+				].filter((name) => !own.includes(name));
 				assert.deepStrictEqual(inlinedSiblingTypes(dts, siblingNames), []);
 				assert.notStrictEqual(process.cwd(), cwd);
 				const emitted = readManifest(pkgDir);
@@ -307,7 +316,8 @@ describe.skipIf(!SPIKE_ENABLED)("cli-kit from source siblings", () => {
 					plugins: [],
 					ci: false,
 				}).pipe(Effect.provide(NodeServices.layer));
-				yield* buildCliKit(cwd, { bundledPackages: ["@effected/env"] });
+				// An entry without a glob matches only itself, so it names the subpath the declaration imports.
+				yield* buildCliKit(cwd, { bundledPackages: ["@effected/env/Audience"] });
 				assert.isNotEmpty(inlinedSiblingTypes(readFileSync(join(pkgDir, "index.d.ts"), "utf-8"), siblingNames));
 				rmSync(join(envDir, "dist"), { recursive: true, force: true });
 
@@ -315,36 +325,44 @@ describe.skipIf(!SPIKE_ENABLED)("cli-kit from source siblings", () => {
 				const manifest = readManifest(cwd);
 				manifest.exports = { ...manifest.exports, "./probe": "./src/probe.ts" };
 				writeFileSync(join(cwd, "package.json"), JSON.stringify(manifest, null, "\t"));
-				const env = join(root, "packages", "env", "src");
-				writeFileSync(join(env, "spikeHidden.ts"), "export interface SpikeHidden { readonly hidden: string }\n");
-				writeFileSync(
-					join(env, "index.ts"),
-					`${readFileSync(join(env, "index.ts"), "utf-8")}
-import type { SpikeHidden } from "./spikeHidden.js";
-export const makeSpikeHidden = (): SpikeHidden => ({ hidden: "x" });
+				const addHidden = (src: string, file: string, name: string) => {
+					writeFileSync(join(src, `${file}.ts`), `export interface ${name} { readonly hidden: string }\n`);
+					writeFileSync(
+						join(src, "index.ts"),
+						`${readFileSync(join(src, "index.ts"), "utf-8")}
+import type { ${name} } from "./${file}.js";
+export const make${name} = (): ${name} => ({ hidden: "x" });
 `,
-				);
+					);
+				};
+				addHidden(join(root, "packages", "env", "src"), "internal/spikeHidden", "HiddenInNamespaced");
+				addHidden(join(root, "packages", "kit", "src"), "spikeHidden", "HiddenInFlat");
 				writeFileSync(
 					join(cwd, "src", "probe.ts"),
-					`import { Audience, makeSpikeHidden } from "@effected/env";
-export const probeLayer = Audience.layerTest;
-export const probeHidden = () => makeSpikeHidden();
+					`import { Audience, makeHiddenInNamespaced } from "@effected/env";
+import { makeHiddenInFlat } from "@effected/kit";
+export const probeLayer = () => Audience.layerTest("ci");
+export const probeNamespaced = () => makeHiddenInNamespaced();
+export const probeFlat = () => makeHiddenInFlat();
 `,
 				);
 
 				yield* buildCliKit(cwd);
 				const fromSource = readFileSync(join(pkgDir, "probe.d.ts"), "utf-8");
-				assert.match(fromSource, /probeLayer: \(kind: import\("@effected\/env"\)\.AudienceKind/);
+				assert.match(fromSource, /probeLayer: \(\) => .*\bAudience\.Audience\b/);
 				assert.deepStrictEqual(inlinedSiblingTypes(fromSource, siblingNames), []);
-				// The known edge, pinned: a sibling's public function returning a type its entry point does not export
-				// degrades to `any`, silently. The kit has no such site today; see okf/modules/bundler.md.
-				assert.match(fromSource, /probeHidden: any;/);
+				// The known edge, pinned: a sibling's public function returning a type its entry point does not export. From
+				// a sibling with a flat index it degrades to `any`, silently. From one that exports `./*` tsgo names the file,
+				// though the sibling's `"./internal/*": null` blocks that path for a consumer. The kit has no such site today;
+				// see okf/modules/bundler.md.
+				assert.match(fromSource, /probeFlat: \(\) => any;|probeFlat: any;/);
+				assert.include(fromSource, '=> import("@effected/env/internal/spikeHidden").HiddenInNamespaced;');
 
 				// The control: with the links gone the same source declares `any`, so the assertions above can fail.
 				const parked = join(root, "parked-links");
 				renameSync(links, parked);
 				yield* buildCliKit(cwd);
-				assert.match(readFileSync(join(pkgDir, "probe.d.ts"), "utf-8"), /probeLayer: any;/);
+				assert.match(readFileSync(join(pkgDir, "probe.d.ts"), "utf-8"), /probeLayer: (?:\(\) => )?any;/);
 				renameSync(parked, links);
 			}),
 		SPIKE_TIMEOUT,

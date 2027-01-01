@@ -190,7 +190,7 @@ export class ErrorText {
 	 * @remarks
 	 * Some kit errors keep a child process's output off `message`, so a span or a log line never carries it, and offer
 	 * `messageWithOutput()` for a caller that chose to show it: `@effected/git`'s `GitCommandError` and
-	 * `SigningFailedError`, `@effected/commands`' `CommandFailedError`, and `@effected/lsp`'s `LspTestFailure`. This
+	 * `SigningFailedError`, `@effected/commands`' `CommandFailedError`, and `@effected/lsp`'s `LspTestError`. This
 	 * reads that method by its shape, without naming any of those classes, so it serves an edge that renders an unknown
 	 * failure (a CLI's last-resort error line, a JSON error envelope, an MCP tool's failure text) and wants the output.
 	 *

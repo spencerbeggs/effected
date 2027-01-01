@@ -1,4 +1,4 @@
-import { RuntimeEnv } from "@effected/env";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Yaml from "@effected/yaml/Yaml";
 import * as Effect from "effect/Effect";

@@ -7,10 +7,10 @@ resource: ../../packages/schema-org/lib/scripts/generate-data.ts
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-01T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: 2feffa80397fa8a6
+    body: 4e5107497636ec7b
 ---
 
 # Regenerate the vendored schema.org vocabulary table
@@ -56,7 +56,7 @@ released document itself.
    oracle-bump discipline this is a **vocabulary review, not a version
    bump**: read what moved (a term that changed domain, a class that
    gained a parent, a newly superseded term) rather than accepting the diff
-   unread. `Vocabulary.version` in the diff should match the new release.
+   unread. `Vocabulary.VERSION` in the diff should match the new release.
 5. Run the package's test suite:
 
    ```bash
@@ -75,7 +75,7 @@ released document itself.
 ## Observable end state
 
 `src/internal/vocabulary.ts` reflects the new schema.org release;
-`Vocabulary.version` matches it; the generator's coverage, cycle and
+`Vocabulary.VERSION` matches it; the generator's coverage, cycle and
 range assertions all passed; `pnpm vitest run packages/schema-org` passes,
 including the byte-size floor/ceiling assertion; and the vocabulary diff
 has been read as a review rather than merged unexamined.

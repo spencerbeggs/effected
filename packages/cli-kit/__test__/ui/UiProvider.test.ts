@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { TerminalEnv } from "@effected/env";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
 import { Box, Text, render, renderToString } from "ink";
 import type { ReactElement, ReactNode } from "react";

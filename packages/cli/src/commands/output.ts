@@ -4,8 +4,8 @@
 import type { CliLinks, CliTheme } from "@effected/cli-kit";
 import { CliInteractive, CliRuntime, Doc, Glyphs, Render } from "@effected/cli-kit";
 import { StepSummary } from "@effected/engine/schema";
-import type { TerminalEnv } from "@effected/env";
-import { Audience } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import type * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Console from "effect/Console";
 import { Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
@@ -26,7 +26,8 @@ export type { Level, Setting } from "../render/RunView.js";
  *
  * @public
  */
-export type CommandServices = Audience | CliLinks | CliTheme | TerminalEnv | FileSystem.FileSystem | Path.Path;
+export type CommandServices =
+	Audience.Audience | CliLinks | CliTheme | TerminalEnv.TerminalEnv | FileSystem.FileSystem | Path.Path;
 
 /**
  * No flags and no arguments: the input of a group, and what any command below the root adds to its subcommands'
@@ -78,9 +79,9 @@ export const resolveOutput = Effect.fnUntraced(function* (input: {
 	readonly quiet: boolean;
 	readonly verbose: boolean;
 	readonly format: Option.Option<"human" | "json">;
-}): Effect.fn.Return<Output, ConflictingLevelError, Audience> {
+}): Effect.fn.Return<Output, ConflictingLevelError, Audience.Audience> {
 	if (input.quiet && input.verbose) return yield* Effect.fail(CliRuntime.reported(new ConflictingLevelError(), 64));
-	const audience = yield* Audience;
+	const audience = yield* Audience.Audience;
 	const interactive = yield* CliInteractive;
 	// `--format` as given, else what the audience reads: JSON for an agent, human text for a person and for CI.
 	const format = Option.getOrElse(input.format, () => (audience.kind === "agent" ? "json" : "human"));

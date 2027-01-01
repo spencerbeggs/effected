@@ -1,0 +1,738 @@
+{
+	"classes": {
+		"SoftwareSourceCode": {
+			"@id": "https://example.com/#source",
+			"name": "Example",
+			"url": "https://example.com",
+			"description": "An example",
+			"identifier": [
+				"pkg:npm/example"
+			],
+			"sameAs": [
+				"https://example.org/example"
+			],
+			"additional": {
+				"softwareVersion": "1.2.3",
+				"notATerm": "x",
+				"runtime": "node",
+				"gs1:telephone": "1"
+			},
+			"license": [
+				"https://spdx.org/licenses/MIT"
+			],
+			"author": [
+				{
+					"@id": "https://example.com/#alice"
+				}
+			],
+			"publisher": [
+				{
+					"@id": "https://example.com/#org"
+				}
+			],
+			"isPartOf": [
+				{
+					"@id": "https://example.com/#site"
+				}
+			],
+			"mainEntity": {
+				"@id": "https://example.com/#api"
+			},
+			"about": [
+				{
+					"@id": "https://example.com/#topic"
+				}
+			],
+			"keywords": [
+				"one",
+				"two"
+			],
+			"datePublished": "2026-01-01",
+			"dateModified": "2026-01-02",
+			"inLanguage": "en",
+			"version": "1.2.3",
+			"@type": "SoftwareSourceCode",
+			"codeRepository": "https://example.com/repo",
+			"programmingLanguage": [
+				"TypeScript"
+			],
+			"runtimePlatform": [
+				"Node.js"
+			],
+			"targetProduct": [
+				{
+					"@id": "https://example.com/#product"
+				}
+			]
+		},
+		"TechArticle": {
+			"@id": "https://example.com/#intro",
+			"name": "Example",
+			"url": "https://example.com",
+			"description": "An example",
+			"identifier": [
+				"pkg:npm/example"
+			],
+			"sameAs": [
+				"https://example.org/example"
+			],
+			"license": [
+				"https://spdx.org/licenses/MIT"
+			],
+			"author": [
+				{
+					"@id": "https://example.com/#alice"
+				}
+			],
+			"publisher": [
+				{
+					"@id": "https://example.com/#org"
+				}
+			],
+			"isPartOf": [
+				{
+					"@id": "https://example.com/#site"
+				}
+			],
+			"mainEntity": {
+				"@id": "https://example.com/#api"
+			},
+			"about": [
+				{
+					"@id": "https://example.com/#topic"
+				}
+			],
+			"keywords": [
+				"one",
+				"two"
+			],
+			"datePublished": "2026-01-01",
+			"dateModified": "2026-01-02",
+			"inLanguage": "en",
+			"version": "1.2.3",
+			"headline": "Getting started",
+			"articleSection": [
+				"Guide"
+			],
+			"proficiencyLevel": "Beginner",
+			"dependencies": "none",
+			"@type": "TechArticle"
+		},
+		"APIReference": {
+			"@id": "https://example.com/#api",
+			"name": "Example",
+			"url": "https://example.com",
+			"description": "An example",
+			"identifier": [
+				"pkg:npm/example"
+			],
+			"sameAs": [
+				"https://example.org/example"
+			],
+			"license": [
+				"https://spdx.org/licenses/MIT"
+			],
+			"author": [
+				{
+					"@id": "https://example.com/#alice"
+				}
+			],
+			"publisher": [
+				{
+					"@id": "https://example.com/#org"
+				}
+			],
+			"isPartOf": [
+				{
+					"@id": "https://example.com/#site"
+				}
+			],
+			"mainEntity": {
+				"@id": "https://example.com/#api"
+			},
+			"about": [
+				{
+					"@id": "https://example.com/#topic"
+				}
+			],
+			"keywords": [
+				"one",
+				"two"
+			],
+			"datePublished": "2026-01-01",
+			"dateModified": "2026-01-02",
+			"inLanguage": "en",
+			"version": "1.2.3",
+			"headline": "Getting started",
+			"articleSection": [
+				"Guide"
+			],
+			"proficiencyLevel": "Beginner",
+			"dependencies": "none",
+			"@type": "APIReference",
+			"assemblyVersion": "2.0.0",
+			"programmingModel": "ESM",
+			"targetPlatform": "Node.js",
+			"executableLibraryName": "index.js"
+		},
+		"Person": {
+			"@id": "https://example.com/#alice",
+			"name": "Alice",
+			"@type": "Person",
+			"email": "alice@example.com",
+			"affiliation": [
+				{
+					"@id": "https://example.com/#org"
+				}
+			]
+		},
+		"Organization": {
+			"@id": "https://example.com/#org",
+			"name": "Example Inc",
+			"@type": "Organization",
+			"legalName": "Example, Incorporated",
+			"logo": "https://example.com/logo.png"
+		},
+		"CreativeWork": {
+			"@id": "https://example.com/#work",
+			"name": "Example",
+			"url": "https://example.com",
+			"description": "An example",
+			"identifier": [
+				"pkg:npm/example"
+			],
+			"sameAs": [
+				"https://example.org/example"
+			],
+			"license": [
+				"https://spdx.org/licenses/MIT"
+			],
+			"author": [
+				{
+					"@id": "https://example.com/#alice"
+				}
+			],
+			"publisher": [
+				{
+					"@id": "https://example.com/#org"
+				}
+			],
+			"isPartOf": [
+				{
+					"@id": "https://example.com/#site"
+				}
+			],
+			"mainEntity": {
+				"@id": "https://example.com/#api"
+			},
+			"about": [
+				{
+					"@id": "https://example.com/#topic"
+				}
+			],
+			"keywords": [
+				"one",
+				"two"
+			],
+			"datePublished": "2026-01-01",
+			"dateModified": "2026-01-02",
+			"inLanguage": "en",
+			"version": "1.2.3",
+			"@type": "CreativeWork"
+		},
+		"NodeRef": {
+			"@id": "https://example.com/#alice"
+		},
+		"JsonLdDocument": {
+			"@context": "https://schema.org",
+			"@graph": [
+				{
+					"@id": "https://example.com/#alice",
+					"name": "Alice",
+					"@type": "Person",
+					"email": "alice@example.com",
+					"affiliation": [
+						{
+							"@id": "https://example.com/#org"
+						}
+					]
+				}
+			]
+		},
+		"InvalidNodeIdError": {
+			"_tag": "InvalidNodeIdError",
+			"input": "has space"
+		},
+		"DuplicateNodeIdError": {
+			"_tag": "DuplicateNodeIdError",
+			"id": "https://example.com/#alice"
+		},
+		"ConflictingTermError": {
+			"_tag": "ConflictingTermError",
+			"nodeId": "https://example.com/#a",
+			"term": "about"
+		},
+		"UnknownTerm": {
+			"_tag": "UnknownTerm",
+			"nodeId": "https://example.com/#a",
+			"nodeType": "Person",
+			"term": "notATerm",
+			"kind": "property"
+		},
+		"PropertyNotOnType": {
+			"_tag": "PropertyNotOnType",
+			"nodeId": "https://example.com/#a",
+			"nodeType": "Person",
+			"property": "license"
+		},
+		"DeprecatedType": {
+			"_tag": "DeprecatedType",
+			"nodeId": "https://example.com/#a",
+			"nodeType": "UserComments",
+			"supersededBy": "InteractionCounter"
+		},
+		"DeprecatedProperty": {
+			"_tag": "DeprecatedProperty",
+			"nodeId": "https://example.com/#a",
+			"nodeType": "Person",
+			"property": "runtime",
+			"supersededBy": "runtimePlatform"
+		},
+		"DanglingReference": {
+			"_tag": "DanglingReference",
+			"nodeId": "https://example.com/#a",
+			"nodeType": "Person",
+			"property": "author",
+			"reference": "https://example.com/#b"
+		},
+		"NonConformantGraphError": {
+			"_tag": "NonConformantGraphError",
+			"issues": [
+				{
+					"_tag": "PropertyNotOnType",
+					"nodeId": "https://example.com/#source",
+					"nodeType": "SoftwareSourceCode",
+					"property": "softwareVersion"
+				},
+				{
+					"_tag": "UnknownTerm",
+					"nodeId": "https://example.com/#source",
+					"nodeType": "SoftwareSourceCode",
+					"term": "notATerm",
+					"kind": "property"
+				},
+				{
+					"_tag": "DeprecatedProperty",
+					"nodeId": "https://example.com/#source",
+					"nodeType": "SoftwareSourceCode",
+					"property": "runtime",
+					"supersededBy": "runtimePlatform"
+				},
+				{
+					"_tag": "DanglingReference",
+					"nodeId": "https://example.com/#source",
+					"nodeType": "SoftwareSourceCode",
+					"property": "isPartOf",
+					"reference": "https://example.com/#site"
+				},
+				{
+					"_tag": "DanglingReference",
+					"nodeId": "https://example.com/#source",
+					"nodeType": "SoftwareSourceCode",
+					"property": "about",
+					"reference": "https://example.com/#topic"
+				},
+				{
+					"_tag": "DanglingReference",
+					"nodeId": "https://example.com/#source",
+					"nodeType": "SoftwareSourceCode",
+					"property": "targetProduct",
+					"reference": "https://example.com/#product"
+				},
+				{
+					"_tag": "DanglingReference",
+					"nodeId": "https://example.com/#intro",
+					"nodeType": "TechArticle",
+					"property": "isPartOf",
+					"reference": "https://example.com/#site"
+				},
+				{
+					"_tag": "DanglingReference",
+					"nodeId": "https://example.com/#intro",
+					"nodeType": "TechArticle",
+					"property": "about",
+					"reference": "https://example.com/#topic"
+				},
+				{
+					"_tag": "DanglingReference",
+					"nodeId": "https://example.com/#api",
+					"nodeType": "APIReference",
+					"property": "isPartOf",
+					"reference": "https://example.com/#site"
+				},
+				{
+					"_tag": "DanglingReference",
+					"nodeId": "https://example.com/#api",
+					"nodeType": "APIReference",
+					"property": "about",
+					"reference": "https://example.com/#topic"
+				},
+				{
+					"_tag": "DanglingReference",
+					"nodeId": "https://example.com/#work",
+					"nodeType": "CreativeWork",
+					"property": "isPartOf",
+					"reference": "https://example.com/#site"
+				},
+				{
+					"_tag": "DanglingReference",
+					"nodeId": "https://example.com/#work",
+					"nodeType": "CreativeWork",
+					"property": "about",
+					"reference": "https://example.com/#topic"
+				}
+			]
+		}
+	},
+	"messages": {
+		"InvalidNodeIdError": "Invalid JSON-LD node id: \"has space\"",
+		"DuplicateNodeIdError": "Two nodes claim the same @id: \"https://example.com/#alice\"",
+		"ConflictingTermError": "Node \"https://example.com/#a\" sets \"about\" in both a typed field and `additional`",
+		"UnknownTerm": "https://example.com/#a: schema.org 30.0 defines no property \"notATerm\"",
+		"PropertyNotOnType": "https://example.com/#a: schema.org does not define \"license\" on Person",
+		"DeprecatedType": "https://example.com/#a: UserComments is superseded by InteractionCounter",
+		"DeprecatedProperty": "https://example.com/#a: runtime is superseded by runtimePlatform",
+		"DanglingReference": "https://example.com/#a: author references \"https://example.com/#b\", which this graph does not define",
+		"NonConformantGraphError": "JsonLdDocument is not conformant with schema.org 30.0: https://example.com/#source: schema.org does not define \"softwareVersion\" on SoftwareSourceCode (and 11 more)"
+	},
+	"graph": {
+		"@context": "https://schema.org",
+		"@graph": [
+			{
+				"@id": "https://example.com/#source",
+				"name": "Example",
+				"url": "https://example.com",
+				"description": "An example",
+				"identifier": [
+					"pkg:npm/example"
+				],
+				"sameAs": [
+					"https://example.org/example"
+				],
+				"additional": {
+					"softwareVersion": "1.2.3",
+					"notATerm": "x",
+					"runtime": "node",
+					"gs1:telephone": "1"
+				},
+				"license": [
+					"https://spdx.org/licenses/MIT"
+				],
+				"author": [
+					{
+						"@id": "https://example.com/#alice"
+					}
+				],
+				"publisher": [
+					{
+						"@id": "https://example.com/#org"
+					}
+				],
+				"isPartOf": [
+					{
+						"@id": "https://example.com/#site"
+					}
+				],
+				"mainEntity": {
+					"@id": "https://example.com/#api"
+				},
+				"about": [
+					{
+						"@id": "https://example.com/#topic"
+					}
+				],
+				"keywords": [
+					"one",
+					"two"
+				],
+				"datePublished": "2026-01-01",
+				"dateModified": "2026-01-02",
+				"inLanguage": "en",
+				"version": "1.2.3",
+				"@type": "SoftwareSourceCode",
+				"codeRepository": "https://example.com/repo",
+				"programmingLanguage": [
+					"TypeScript"
+				],
+				"runtimePlatform": [
+					"Node.js"
+				],
+				"targetProduct": [
+					{
+						"@id": "https://example.com/#product"
+					}
+				]
+			},
+			{
+				"@id": "https://example.com/#intro",
+				"name": "Example",
+				"url": "https://example.com",
+				"description": "An example",
+				"identifier": [
+					"pkg:npm/example"
+				],
+				"sameAs": [
+					"https://example.org/example"
+				],
+				"license": [
+					"https://spdx.org/licenses/MIT"
+				],
+				"author": [
+					{
+						"@id": "https://example.com/#alice"
+					}
+				],
+				"publisher": [
+					{
+						"@id": "https://example.com/#org"
+					}
+				],
+				"isPartOf": [
+					{
+						"@id": "https://example.com/#site"
+					}
+				],
+				"mainEntity": {
+					"@id": "https://example.com/#api"
+				},
+				"about": [
+					{
+						"@id": "https://example.com/#topic"
+					}
+				],
+				"keywords": [
+					"one",
+					"two"
+				],
+				"datePublished": "2026-01-01",
+				"dateModified": "2026-01-02",
+				"inLanguage": "en",
+				"version": "1.2.3",
+				"headline": "Getting started",
+				"articleSection": [
+					"Guide"
+				],
+				"proficiencyLevel": "Beginner",
+				"dependencies": "none",
+				"@type": "TechArticle"
+			},
+			{
+				"@id": "https://example.com/#api",
+				"name": "Example",
+				"url": "https://example.com",
+				"description": "An example",
+				"identifier": [
+					"pkg:npm/example"
+				],
+				"sameAs": [
+					"https://example.org/example"
+				],
+				"license": [
+					"https://spdx.org/licenses/MIT"
+				],
+				"author": [
+					{
+						"@id": "https://example.com/#alice"
+					}
+				],
+				"publisher": [
+					{
+						"@id": "https://example.com/#org"
+					}
+				],
+				"isPartOf": [
+					{
+						"@id": "https://example.com/#site"
+					}
+				],
+				"mainEntity": {
+					"@id": "https://example.com/#api"
+				},
+				"about": [
+					{
+						"@id": "https://example.com/#topic"
+					}
+				],
+				"keywords": [
+					"one",
+					"two"
+				],
+				"datePublished": "2026-01-01",
+				"dateModified": "2026-01-02",
+				"inLanguage": "en",
+				"version": "1.2.3",
+				"headline": "Getting started",
+				"articleSection": [
+					"Guide"
+				],
+				"proficiencyLevel": "Beginner",
+				"dependencies": "none",
+				"@type": "APIReference",
+				"assemblyVersion": "2.0.0",
+				"programmingModel": "ESM",
+				"targetPlatform": "Node.js",
+				"executableLibraryName": "index.js"
+			},
+			{
+				"@id": "https://example.com/#alice",
+				"name": "Alice",
+				"@type": "Person",
+				"email": "alice@example.com",
+				"affiliation": [
+					{
+						"@id": "https://example.com/#org"
+					}
+				]
+			},
+			{
+				"@id": "https://example.com/#org",
+				"name": "Example Inc",
+				"@type": "Organization",
+				"legalName": "Example, Incorporated",
+				"logo": "https://example.com/logo.png"
+			},
+			{
+				"@id": "https://example.com/#work",
+				"name": "Example",
+				"url": "https://example.com",
+				"description": "An example",
+				"identifier": [
+					"pkg:npm/example"
+				],
+				"sameAs": [
+					"https://example.org/example"
+				],
+				"license": [
+					"https://spdx.org/licenses/MIT"
+				],
+				"author": [
+					{
+						"@id": "https://example.com/#alice"
+					}
+				],
+				"publisher": [
+					{
+						"@id": "https://example.com/#org"
+					}
+				],
+				"isPartOf": [
+					{
+						"@id": "https://example.com/#site"
+					}
+				],
+				"mainEntity": {
+					"@id": "https://example.com/#api"
+				},
+				"about": [
+					{
+						"@id": "https://example.com/#topic"
+					}
+				],
+				"keywords": [
+					"one",
+					"two"
+				],
+				"datePublished": "2026-01-01",
+				"dateModified": "2026-01-02",
+				"inLanguage": "en",
+				"version": "1.2.3",
+				"@type": "CreativeWork"
+			}
+		]
+	},
+	"issues": [
+		{
+			"_tag": "PropertyNotOnType",
+			"nodeId": "https://example.com/#source",
+			"nodeType": "SoftwareSourceCode",
+			"property": "softwareVersion"
+		},
+		{
+			"_tag": "UnknownTerm",
+			"nodeId": "https://example.com/#source",
+			"nodeType": "SoftwareSourceCode",
+			"term": "notATerm",
+			"kind": "property"
+		},
+		{
+			"_tag": "DeprecatedProperty",
+			"nodeId": "https://example.com/#source",
+			"nodeType": "SoftwareSourceCode",
+			"property": "runtime",
+			"supersededBy": "runtimePlatform"
+		},
+		{
+			"_tag": "DanglingReference",
+			"nodeId": "https://example.com/#source",
+			"nodeType": "SoftwareSourceCode",
+			"property": "isPartOf",
+			"reference": "https://example.com/#site"
+		},
+		{
+			"_tag": "DanglingReference",
+			"nodeId": "https://example.com/#source",
+			"nodeType": "SoftwareSourceCode",
+			"property": "about",
+			"reference": "https://example.com/#topic"
+		},
+		{
+			"_tag": "DanglingReference",
+			"nodeId": "https://example.com/#source",
+			"nodeType": "SoftwareSourceCode",
+			"property": "targetProduct",
+			"reference": "https://example.com/#product"
+		},
+		{
+			"_tag": "DanglingReference",
+			"nodeId": "https://example.com/#intro",
+			"nodeType": "TechArticle",
+			"property": "isPartOf",
+			"reference": "https://example.com/#site"
+		},
+		{
+			"_tag": "DanglingReference",
+			"nodeId": "https://example.com/#intro",
+			"nodeType": "TechArticle",
+			"property": "about",
+			"reference": "https://example.com/#topic"
+		},
+		{
+			"_tag": "DanglingReference",
+			"nodeId": "https://example.com/#api",
+			"nodeType": "APIReference",
+			"property": "isPartOf",
+			"reference": "https://example.com/#site"
+		},
+		{
+			"_tag": "DanglingReference",
+			"nodeId": "https://example.com/#api",
+			"nodeType": "APIReference",
+			"property": "about",
+			"reference": "https://example.com/#topic"
+		},
+		{
+			"_tag": "DanglingReference",
+			"nodeId": "https://example.com/#work",
+			"nodeType": "CreativeWork",
+			"property": "isPartOf",
+			"reference": "https://example.com/#site"
+		},
+		{
+			"_tag": "DanglingReference",
+			"nodeId": "https://example.com/#work",
+			"nodeType": "CreativeWork",
+			"property": "about",
+			"reference": "https://example.com/#topic"
+		}
+	]
+}

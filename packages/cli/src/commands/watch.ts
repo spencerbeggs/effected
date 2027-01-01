@@ -5,8 +5,8 @@
 import type { CliLinks, CliTheme } from "@effected/cli-kit";
 import { CliFailure, CliRuntime, Doc, Fmt } from "@effected/cli-kit";
 import type { WatchTrigger } from "@effected/engine/build";
-import type { TerminalEnv } from "@effected/env";
-import { Audience } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import type * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -47,7 +47,7 @@ export const triggerLine = (trigger: WatchTrigger): string | undefined => {
  */
 export const reportAndContinue = <A, E, R>(
 	run: Effect.Effect<A, E, R>,
-): Effect.Effect<void, never, R | CliTheme | TerminalEnv | Audience | CliLinks> =>
+): Effect.Effect<void, never, R | CliTheme | TerminalEnv.TerminalEnv | Audience.Audience | CliLinks> =>
 	run.pipe(
 		Effect.asVoid,
 		Effect.catchCause((cause) =>
@@ -58,7 +58,7 @@ export const reportAndContinue = <A, E, R>(
 	);
 
 /** Under the CI audience, fails with CliRuntime.reported(new WatchUnderCiError(), 64); otherwise succeeds. */
-export const refuseUnderCi: Effect.Effect<void, WatchUnderCiError, Audience> = Effect.gen(function* () {
-	const audience = yield* Audience;
+export const refuseUnderCi: Effect.Effect<void, WatchUnderCiError, Audience.Audience> = Effect.gen(function* () {
+	const audience = yield* Audience.Audience;
 	if (audience.kind === "ci") return yield* Effect.fail(CliRuntime.reported(new WatchUnderCiError(), 64));
 });

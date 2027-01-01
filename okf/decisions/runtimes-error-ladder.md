@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-01T03:18:31Z
 x-okfit-integrity:
   generated:
-    body: 3ff971ca116bd58b
+    body: 1777afa4909164cd
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -32,8 +32,8 @@ without anyone noticing until a caller depends on the distinction.
 
 ## Decision
 
-The `Schema.TaggedError` classes live in `ResolvedVersions.ts` and
-`GitHub.ts`. No error carries a free-text `message` field, because that
+The `Schema.TaggedError` classes are published by `ResolvedVersions.ts` and
+`GitHubReleaseFeed.ts`. No error carries a free-text `message` field, because that
 would duplicate what the structured fields already encode. Four
 distinctions the pipeline must not collapse:
 

@@ -7,10 +7,10 @@ resource: ../../packages/schema-org/lib/data/schemaorg-current-https.jsonld
 tags: [architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-01T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: 378637bde3c84548
+    body: 689069f9a944270b
 ---
 
 # The committed schema.org vocabulary document
@@ -34,7 +34,7 @@ legally appear on. The `-current` variant excludes retired terms, which is
 why it is vendored instead of `-all`.
 
 The document additionally names its own release inside its content, which
-the generator surfaces as `Vocabulary.version` (`"30.0"` as vendored, held
+the generator surfaces as `Vocabulary.VERSION` (`"30.0"` as vendored, held
 in `src/internal/vocabulary.ts`'s `VOCABULARY_VERSION` constant).
 
 ## What derives from it
@@ -81,5 +81,5 @@ release document read from it (1.5 MB as vendored) — a submodule's sparse
 configuration does not travel with a clone, so every clone and CI checkout
 would otherwise pay the full upstream history to reach one file. See [the
 generator-input convention](../conventions/generator-input-is-a-committed-file.md).
-`Vocabulary.version` is the provenance marker a consumer's own CI can read
+`Vocabulary.VERSION` is the provenance marker a consumer's own CI can read
 to report which schema.org release its conformance gate ran against.

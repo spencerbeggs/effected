@@ -5,36 +5,70 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `AgentHost` | Interface | One agent host whose markers are present in the environment, with the session id its own variable carries. | |
-| `AgentSession` | Interface | The agent session the process runs in: the id of the conversation whose agent started it, as the host exported it. | |
-| `AgentSessionSource` | TypeAlias | Which agent host an `AgentSession` came from: `claude` (`CLAUDE_CODE_SESSION_ID`, Claude Code) or `copilot` (`COPILOT_AGENT_SESSION_ID`, GitHub Copilot CLI). Each is the agent family `RuntimeEnv.agent` reports for that host. | |
-| `Audience` | Class | Who the output is for, decided once. | tell a human from an agent or CI job, override variable, flag-sourced |
-| `AudienceKind` | TypeAlias | Who the output is for: a person at a terminal, an AI agent, or a CI job. | |
-| `AudienceOptions` | Interface | The options `Audience.layer` takes. | |
-| `AudienceShape` | Interface | The shape of the `Audience` service: one immutable value. | |
-| `CiName` | TypeAlias | The CI providers a `RuntimeEnv` names: std-env 4.3.0's provider set, less the runtime hosts and the rows std-env itself does not call CI, plus `generic` for any other CI signal (`CI`, `CONTINUOUS_INTEGRATION`). | |
-| `CiRun` | Interface | The coordinates of the CI run the process is part of, each read raw from the provider's documented variable. | |
-| `ColorLevel` | TypeAlias | The colour support of one output stream: none, 16 colours, 256 colours or truecolor. | |
-| `CurrentRuntimeEnv` | Class | The `RuntimeEnv` of the running process, as a service. | detect the running agent, CI provider and terminal once, from config |
-| `EnvOverride` | Class | Reads an environment variable that picks a mode within an audience. | read a mode variable accepted per audience, report rejected values without logging |
-| `InnermostAgent` | Class | The agent host nearest the running process, decided from the process tree when the environment cannot say. | which agent host started this process when one agent runs inside another, nested claude and copilot, walk parent processes, agent session id |
-| `InnermostAgentMethod` | TypeAlias | How `InnermostAgent` decided: `environment` when the environment alone settles it (one agent host, or a process table it could not read), `process-tree` when it found the host among the process's ancestors. | |
-| `InnermostAgentResult` | Interface | The agent host nearest the running process, with how it was decided. | |
-| `InnermostAgentShape` | Interface | The shape `InnermostAgent` provides. | |
-| `RuntimeEnv` | Class | A snapshot of who is running the program: the agent and its session, the CI and its run, the terminal, and the terminal session. | agent, agent session id, CI and terminal detection snapshot, every detected agent host, persist as plain JSON |
-| `RuntimeEnvOverrides` | Interface | The fields `CurrentRuntimeEnv.layerTest` can override. | |
-| `SessionSource` | TypeAlias | Where a `TerminalSession` came from, in priority order: `tmux` (`TMUX_PANE`), `screen` (`STY`), `windows-terminal` (`WT_SESSION`), `wezterm` (`WEZTERM_PANE`), `kitty` (`KITTY_WINDOW_ID`), `term-session` (`TERM_SESSION_ID`, set by iTerm2 and Terminal.app). | |
-| `Sgr` | Class | SGR-only terminal text helpers: strip colour and attribute sequences, or paint text with basic styles. | strip colour and attribute escape codes only, keep cursor moves and hyperlinks, paint text bold dim italic underline or basic colours at a colour level |
-| `SgrStyle` | TypeAlias | A basic SGR style: an attribute or one of the 16 base foreground colours. | |
-| `ShellExports` | Class | Read and write shell export files in one strict dialect: what `printf 'export %s=%q\\n'` and `ShellExports.format` write, and Claude Code's `session-env` files use. | parse and write shell export files, read session env, quote one shell word, posix sh quoting, always quote, quote without throwing |
-| `ShellExportsError` | Class | The first place a text leaves the `ShellExports` dialect. The whole text is rejected: once one statement is not understood, no earlier variable can be trusted. | shell export text rejected, line, column and reason |
-| `ShellExportsErrorReason` | TypeAlias | Why `ShellExports.parseResult` or `ShellExports.parseBytesResult` rejected a text. | |
-| `ShellQuoteError` | Class | Why a value has no shell word: it holds NUL (no bash string holds one) or a lone UTF-16 surrogate (it has no UTF-8 form). | shell value cannot be quoted, NUL or lone surrogate |
-| `ShellQuoteOptions` | Interface | Options for `ShellExports.quote`. | |
-| `StreamEnv` | Interface | What one output stream can do. | |
-| `TermProgram` | Interface | `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`, verbatim and independent of each other: the raw values behind `RuntimeEnv.terminal`'s normalized name, kept even when the program is not a known terminal (`tmux`, `zed`). | |
-| `TerminalEnv` | Class | What the terminal can do: per-stream colour level, hyperlink support and columns, and the width to lay out at. | per-stream colour level, `FORCE_COLOR` precedence, sync colour from env record, hyperlinks, width, core TerminalCapabilities |
-| `TerminalEnvOptions` | Interface | The options `TerminalEnv.layer` takes. | |
-| `TerminalEnvShape` | Interface | The shape of the `TerminalEnv` service: a snapshot taken when the layer is built, not a live view. | |
-| `TerminalEnvTestOptions` | Interface | The options `TerminalEnv.layerTest` takes: fields to set over the quiet terminal. | |
-| `TerminalSession` | Interface | The terminal or multiplexer session the process runs in: the identity that survives a re-attach or a new shell in the same pane. | |
+| `Audience` | Namespace | Who the output is for: a person, an agent or a CI job. | who the output is for module, human agent or ci |
+| `Audience.Audience` | Class | Who the output is for, decided once. | tell a human from an agent or CI job, override variable, flag-sourced |
+| `Audience.Kind` | TypeAlias | Who the output is for: a person at a terminal, an AI agent, or a CI job. | |
+| `Audience.Options` | Interface | The options `Audience.layer` takes. | |
+| `Audience.Shape` | Interface | The shape of the `Audience.Audience` service: one immutable value. | |
+| `Audience.detect` | Function | The audience a `RuntimeEnv.RuntimeEnv` implies, ignoring any override: an agent, else CI, else a human. | audience of a runtime snapshot, agent before ci before human, pure |
+| `Audience.layer` | Function | Decide the audience from `CurrentRuntimeEnv`, and from the override variable named by `options.envVar`. | decide the audience from detection and an override variable |
+| `Audience.layerTest` | Function | A fixed audience that touches neither `CurrentRuntimeEnv` nor `Config`. | fix the audience in a test |
+| `CiName` | Namespace | The names of the CI providers a runtime snapshot can hold. | ci provider name type module |
+| `CiName.CiName` | TypeAlias | The CI providers a runtime snapshot names: std-env 4.3.0's provider set, less the runtime hosts and the rows std-env itself does not call CI, plus `generic` for any other CI signal (`CI`, `CONTINUOUS_INTEGRATION`). | |
+| `ColorLevel` | Namespace | The colour support of one output stream. | terminal colour level type module, none basic 256 truecolor |
+| `ColorLevel.ColorLevel` | TypeAlias | The colour support of one output stream: none, 16 colours, 256 colours or truecolor. | |
+| `EnvOverride` | Namespace | Reads an environment variable that picks a mode within an audience. | read a mode variable accepted per audience, report rejected values without logging |
+| `EnvOverride.ReadOptions` | Interface | What `read` takes. | |
+| `EnvOverride.ReadOutcomeOptions` | Interface | What `readOutcome` takes: the options of `read`, and where to read. | |
+| `EnvOverride.read` | Function | Read `options.envVar` and accept it only when the current audience accepts it. | read a mode variable for the current audience and log one warning when it is rejected |
+| `EnvOverride.readOutcome` | Function | Read `options.envVar` and say what happened, without logging. | read a mode variable for the current audience without logging, accepted or rejected value |
+| `InnermostAgent` | Namespace | The agent host nearest the running process. | nearest agent host module, nested claude and copilot |
+| `InnermostAgent.InnermostAgent` | Class | The agent host nearest the running process, decided from the process tree when the environment cannot say. | which agent host started this process when one agent runs inside another, nested claude and copilot, walk parent processes, agent session id |
+| `InnermostAgent.Method` | TypeAlias | How `InnermostAgent.InnermostAgent` decided: `environment` when the environment alone settles it (one agent host, or a process table it could not read), `process-tree` when it found the host among the process's ancestors. | |
+| `InnermostAgent.Result` | Interface | The agent host nearest the running process, with how it was decided. | |
+| `InnermostAgent.Shape` | Interface | The shape `InnermostAgent.InnermostAgent` provides. | |
+| `InnermostAgent.layer` | Variable | Resolves from the process tree, once, the first time `resolve` runs. Reads `CLAUDE_PID` through `Config` when the layer is built. | find the nearest agent host from the environment or the process tree |
+| `InnermostAgent.layerTest` | Function | A fixed answer that never reads the environment or the process table. | fix the nearest agent host in a test |
+| `RuntimeEnv` | Namespace | Who is running the program: the agent, the CI run, the terminal and its session. | detect agent, ci run, terminal and session module |
+| `RuntimeEnv.AgentHost` | Interface | One agent host whose markers are present in the environment, with the session id its own variable carries. | |
+| `RuntimeEnv.AgentSession` | Interface | The agent session the process runs in: the id of the conversation whose agent started it, as the host exported it. | |
+| `RuntimeEnv.AgentSessionSource` | TypeAlias | Which agent host an `RuntimeEnv.AgentSession` came from: `claude` (`CLAUDE_CODE_SESSION_ID`, Claude Code) or `copilot` (`COPILOT_AGENT_SESSION_ID`, GitHub Copilot CLI). Each is the agent family a snapshot's `agent` reports for that host. | |
+| `RuntimeEnv.CiRun` | Interface | The coordinates of the CI run the process is part of, each read raw from the provider's documented variable. | |
+| `RuntimeEnv.CurrentRuntimeEnv` | Class | The `RuntimeEnv.RuntimeEnv` of the running process, as a service. | detect the running agent, CI provider and terminal once, from config |
+| `RuntimeEnv.Overrides` | Interface | The fields `RuntimeEnv.layerTest` can override. | |
+| `RuntimeEnv.RuntimeEnv` | Class | A snapshot of who is running the program: the agent and its session, the CI and its run, the terminal, and the terminal session. | agent, agent session id, CI and terminal detection snapshot, every detected agent host, persist as plain JSON |
+| `RuntimeEnv.SessionSource` | TypeAlias | Where a `RuntimeEnv.TerminalSession` came from, in priority order: `tmux` (`TMUX_PANE`), `screen` (`STY`), `windows-terminal` (`WT_SESSION`), `wezterm` (`WEZTERM_PANE`), `kitty` (`KITTY_WINDOW_ID`), `term-session` (`TERM_SESSION_ID`, set by iTerm2 and Terminal.app). | |
+| `RuntimeEnv.TermProgram` | Interface | `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`, verbatim and independent of each other: the raw values behind the snapshot's normalized `terminal` name, kept even when the program is not a known terminal (`tmux`, `zed`). | |
+| `RuntimeEnv.TerminalSession` | Interface | The terminal or multiplexer session the process runs in: the identity that survives a re-attach or a new shell in the same pane. | |
+| `RuntimeEnv.fromRecord` | Function | The snapshot of an environment record, as a pure function: no `Config`, no `process`, no service. | detect agent, ci and terminal from an environment record without effect, process.env |
+| `RuntimeEnv.layer` | Variable | Reads the environment through `Config` once, when the layer is built. Requires nothing: the provider is read from the ambient `ConfigProvider`. | detect agent, ci and terminal once through Config |
+| `RuntimeEnv.layerFromEnv` | Function | A snapshot of an explicit source: an environment record, or a `ConfigProvider` read instead of the ambient one. | detect from an explicit record or provider, re-read per build, long-lived or watch-mode host |
+| `RuntimeEnv.layerTest` | Function | A fixed snapshot that never touches `Config`: every field is `None` unless `overrides` sets it. | fix the detected agent, ci and terminal in a test |
+| `Sgr` | Namespace | SGR-only terminal text helpers: strip colour and attribute sequences, or paint text with basic styles. | strip colour and attribute escape codes only, keep cursor moves and hyperlinks, paint text bold dim italic underline or basic colours at a colour level |
+| `Sgr.Style` | TypeAlias | A basic SGR style: an attribute or one of the 16 base foreground colours. | |
+| `Sgr.paint` | Function | Wrap `text` in one style or several; the identity at level `none` and for empty text. | colour or style terminal text at a colour level, bold dim underline red |
+| `Sgr.strip` | Function | Remove SGR sequences, the colon form included. Cursor moves and OSC 8 hyperlinks are kept. | remove colour and attribute escape codes, keep hyperlinks and cursor moves |
+| `ShellExports` | Namespace | Read and write shell export files in one strict dialect: what `printf 'export %s=%q\\n'` and `ShellExports.format` write, and Claude Code's `session-env` files use. | parse and write shell export files, read session env, quote one shell word, posix sh quoting, always quote, quote without throwing |
+| `ShellExports.ErrorReason` | TypeAlias | Why `ShellExports.parseResult` or `ShellExports.decodeResult` rejected a text. | |
+| `ShellExports.QuoteOptions` | Interface | Options for `ShellExports.quoteUnsafe`. | |
+| `ShellExports.ShellExportsError` | Class | The first place a text leaves the `ShellExports` dialect. The whole text is rejected: once one statement is not understood, no earlier variable can be trusted. | shell export text rejected, line, column and reason |
+| `ShellExports.ShellQuoteError` | Class | Why a value has no shell word: it holds NUL (no bash string holds one) or a lone UTF-16 surrogate (it has no UTF-8 form). | shell value cannot be quoted, NUL or lone surrogate |
+| `ShellExports.decodeResult` | Function | Read a file's bytes in the dialect: `ShellExports.parseResult` at the byte level, so a value bash wrote partly as raw bytes reads back whole. | parse shell export file bytes, macos bash 3.2 printf %q output |
+| `ShellExports.format` | Function | Write `vars` as `export NAME=value` lines in the dialect, one per entry in record order, each value quoted so that `ShellExports.parseResult` and bash read it back exactly. | write a record as export lines for bash to source, session env file |
+| `ShellExports.parse` | Function | `ShellExports.parseResult` as an `Effect`, with a span. | parse shell export text with a span, Effect form of parseResult |
+| `ShellExports.parseResult` | Function | Read a text in the dialect: the variables it exports, or the first place it leaves the dialect. | parse shell export text to a record without running bash, session env file |
+| `ShellExports.quoteResult` | Function | `ShellExports.quoteUnsafe` without the throw: a value holding NUL or a lone surrogate fails with a `ShellExports.ShellQuoteError` instead of a `RangeError`, so a generator can report it as a typed input error. | quote one shell word, typed failure on nul or lone surrogate |
+| `ShellExports.quoteUnsafe` | Function | Quote `value` as one shell word: the same word `ShellExports.format` writes after `NAME=`, so `export NAME=${quoteUnsafe(value)}` reads back through `ShellExports.parseResult` as exactly `value`, and bash reads the word as exactly `value` wherever it is an argument. | quote one shell word, throws on nul or lone surrogate, posix sh or bash |
+| `TerminalEnv` | Namespace | What the terminal can do, per stream. | terminal facts per stream module, colour hyperlinks width |
+| `TerminalEnv.ColorLevelFromOptions` | Interface | The options `TerminalEnv.colorLevelFrom` takes. | |
+| `TerminalEnv.Options` | Interface | The options `TerminalEnv.layer` takes. | |
+| `TerminalEnv.Shape` | Interface | The shape of the `TerminalEnv.TerminalEnv` service: a snapshot taken when the layer is built, not a live view. | |
+| `TerminalEnv.StreamEnv` | Interface | What one output stream can do. | |
+| `TerminalEnv.TerminalEnv` | Class | What the terminal can do: per-stream colour level, hyperlink support and columns, and the width to lay out at. | per-stream colour level, `FORCE_COLOR` precedence, sync colour from env record, hyperlinks, width, core TerminalCapabilities |
+| `TerminalEnv.TestOptions` | Interface | The options `TerminalEnv.layerTest` takes: fields to set over the quiet terminal. | |
+| `TerminalEnv.colorLevel` | Function | The colour level of a stream. | colour level of stdout alone, FORCE_COLOR and NO_COLOR |
+| `TerminalEnv.colorLevelFrom` | Function | The colour level of a stream, as a pure function of an environment record and whether the stream is a terminal: no `Config`, no `Stdio`, no service. | colour level from an environment record and isTTY, synchronous code |
+| `TerminalEnv.layer` | Function | Build the snapshot from `Stdio`, `Terminal` and the ambient `ConfigProvider`. | snapshot terminal colour, hyperlinks and columns |
+| `TerminalEnv.layerStdio` | Function | The snapshot from `Stdio` and the ambient `ConfigProvider` alone: it never requires or builds `Terminal`, and reports no columns. | snapshot terminal facts without building a Terminal, long-lived host |
+| `TerminalEnv.layerTest` | Function | A fixed snapshot that touches neither `Stdio`, `Terminal` nor `Config`. Everything is quiet unless a field of `partial` sets it. | fix terminal facts in a test, isTerminal color columns |
+| `TerminalEnv.makeCapabilities` | Function | Core's `TerminalCapabilities` value for a terminal snapshot, as a pure function. | core effect/cli TerminalCapabilities value from a terminal snapshot |

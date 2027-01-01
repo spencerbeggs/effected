@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind } from "@effected/env";
-import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Markdown from "@effected/markdown/Markdown";
 import { Cause, ConfigProvider, Console, Effect, Layer, Option, Stdio } from "effect";
 import type { Document } from "../src/index.js";
@@ -23,7 +24,7 @@ const HOSTILE = [
 
 const docOf = (text: string): Document => [Doc.heading(2, "report"), Doc.paragraph(text), Doc.paragraph("tail")];
 
-const layers = (audience: AudienceKind, ci: "github-actions" | "generic" | "none" | "absent") => {
+const layers = (audience: Audience.Kind, ci: "github-actions" | "generic" | "none" | "absent") => {
 	const terminal = TerminalEnv.layerTest({
 		stdinIsTerminal: true,
 		stdout: { isTerminal: true, color: "basic" },
@@ -34,13 +35,11 @@ const layers = (audience: AudienceKind, ci: "github-actions" | "generic" | "none
 		CliTheme.layer({ glyphs: "unicode" }).pipe(Layer.provide(terminal)),
 		Audience.layerTest(audience),
 		CliLinks.layerTest("vscode"),
-		ci === "absent"
-			? Layer.empty
-			: CurrentRuntimeEnv.layerTest({ ci: ci === "none" ? Option.none() : Option.some(ci) }),
+		ci === "absent" ? Layer.empty : RuntimeEnv.layerTest({ ci: ci === "none" ? Option.none() : Option.some(ci) }),
 	);
 };
 
-const contextFor = (audience: AudienceKind, ci: "github-actions" | "generic" | "none" | "absent") =>
+const contextFor = (audience: Audience.Kind, ci: "github-actions" | "generic" | "none" | "absent") =>
 	Effect.runSync(Render.context("stderr").pipe(Effect.provide(layers(audience, ci))));
 
 describe("Render.context: the runner, not the audience, decides", () => {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { CiName } from "../src/CiName.js";
+import type * as CiName from "../src/CiName.js";
 import type { CiProvider } from "../src/internal/ci.js";
 import {
 	PROVIDERS,
@@ -21,7 +21,7 @@ const detectCiRun = (env: Record<string, string | undefined>) => detectCiRunRaw(
 
 // std-env 4.3.0's provider table (dist/index.mjs), transcribed row by row in its declared order: [std-env name, the
 // variable std-env tests, the CiName this package reports, or null where the row is deliberately left out].
-const STD_ENV: ReadonlyArray<readonly [string, string, CiName | null]> = [
+const STD_ENV: ReadonlyArray<readonly [string, string, CiName.CiName | null]> = [
 	["APPVEYOR", "APPVEYOR", "appveyor"],
 	["AWS_AMPLIFY", "AWS_APP_ID", "aws-amplify"],
 	["AZURE_PIPELINES", "SYSTEM_TEAMFOUNDATIONCOLLECTIONURI", "azure-pipelines"],
@@ -101,8 +101,11 @@ describe("detectCi against std-env 4.3.0's provider table", () => {
 	});
 
 	it("the CiName union and the decoded literal set agree (exhaustive record over the type)", () => {
-		const all: Record<CiName, true> = Object.fromEntries(ciNames.map((name) => [name, true])) as Record<CiName, true>;
-		const fromType: ReadonlyArray<CiName> = Object.keys({
+		const all: Record<CiName.CiName, true> = Object.fromEntries(ciNames.map((name) => [name, true])) as Record<
+			CiName.CiName,
+			true
+		>;
+		const fromType: ReadonlyArray<CiName.CiName> = Object.keys({
 			"github-actions": 1,
 			appveyor: 1,
 			"aws-amplify": 1,
@@ -143,7 +146,7 @@ describe("detectCi against std-env 4.3.0's provider table", () => {
 			cleavr: 1,
 			"edgeone-pages": 1,
 			generic: 1,
-		} satisfies Record<CiName, 1>) as ReadonlyArray<CiName>;
+		} satisfies Record<CiName.CiName, 1>) as ReadonlyArray<CiName.CiName>;
 		assert.deepStrictEqual(new Set(Object.keys(all)), new Set(fromType));
 	});
 

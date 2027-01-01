@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { TerminalEnv } from "@effected/env";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { Prompt } from "effect/cli";
 import type { Style, TokenName } from "../src/index.js";

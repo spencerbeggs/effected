@@ -1,5 +1,6 @@
-import type { AudienceKind, ColorLevel } from "@effected/env";
-import { TerminalEnv } from "@effected/env";
+import type * as Audience from "@effected/env/Audience";
+import type * as ColorLevel from "@effected/env/ColorLevel";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import { Prompt } from "effect/cli";
@@ -55,7 +56,7 @@ export interface StreamTheme {
 	/** The glyph set in use. */
 	readonly glyphs: GlyphSet;
 	/** The colour level of the stream. */
-	readonly color: ColorLevel;
+	readonly color: ColorLevel.ColorLevel;
 	/**
 	 * Render a status from a vocabulary: its glyph, sanitised (see `Status.glyph`) and painted with its token, then
 	 * `text` when given, as it is: sanitising `text` is the caller's, as `CliMessage` and `CliLog.status` do.
@@ -82,9 +83,9 @@ export interface CliThemeOptions {
  */
 export interface CliThemeTestOptions {
 	/** The stdout colour level; `none` by default. */
-	readonly color?: ColorLevel | undefined;
+	readonly color?: ColorLevel.ColorLevel | undefined;
 	/** The stderr colour level; the same as `color` by default. */
-	readonly stderrColor?: ColorLevel | undefined;
+	readonly stderrColor?: ColorLevel.ColorLevel | undefined;
 	/** The glyph set; Unicode by default. */
 	readonly glyphs?: "unicode" | "ascii" | undefined;
 }
@@ -97,7 +98,7 @@ export interface CliThemeTestOptions {
 export const streamThemeAt = (
 	resolve: (token: TokenName | Style) => Style,
 	glyphs: GlyphSet,
-	color: ColorLevel,
+	color: ColorLevel.ColorLevel,
 ): StreamTheme => {
 	const paint = (token: TokenName | Style, text: string): string => paintStyle(resolve(token), color, text);
 	return {
@@ -115,11 +116,11 @@ export const streamThemeAt = (
 };
 
 /** The audience rule, shared by `CliTheme.forAudience` and the class's own docs. */
-const forAudience = (theme: StreamTheme, audience: AudienceKind | undefined): StreamTheme =>
+const forAudience = (theme: StreamTheme, audience: Audience.Kind | undefined): StreamTheme =>
 	audience === "agent" && theme.color !== "none" ? streamThemeAt(theme.style, theme.glyphs, "none") : theme;
 
 const make = (
-	colors: { readonly stdout: ColorLevel; readonly stderr: ColorLevel },
+	colors: { readonly stdout: ColorLevel.ColorLevel; readonly stderr: ColorLevel.ColorLevel },
 	glyphs: GlyphSet,
 	overrides: Partial<Record<TokenName, Style>> | undefined,
 ): CliThemeShape => {
@@ -162,11 +163,11 @@ export class CliTheme extends Context.Service<CliTheme, CliThemeShape>()("@effec
 	 *
 	 * @param options - token overrides and the glyph set
 	 */
-	static readonly layer = (options?: CliThemeOptions): Layer.Layer<CliTheme, never, TerminalEnv> =>
+	static readonly layer = (options?: CliThemeOptions): Layer.Layer<CliTheme, never, TerminalEnv.TerminalEnv> =>
 		Layer.effect(
 			CliTheme,
 			Effect.gen(function* () {
-				const terminal = yield* TerminalEnv;
+				const terminal = yield* TerminalEnv.TerminalEnv;
 				const choice = options?.glyphs ?? "auto";
 				// TERM is read through Config (never process) only when it can matter, and handed to the pure selection.
 				const term =
@@ -196,7 +197,7 @@ export class CliTheme extends Context.Service<CliTheme, CliThemeShape>()("@effec
 	 *
 	 * ```ts
 	 * const line = Effect.gen(function* () {
-	 *   const theme = CliTheme.forAudience((yield* CliTheme).forStream("stdout"), (yield* Audience).kind)
+	 *   const theme = CliTheme.forAudience((yield* CliTheme).forStream("stdout"), (yield* Audience.Audience).kind)
 	 *   return theme.status(Status.core, "success", Fmt.sanitize(name))
 	 * })
 	 * ```
@@ -206,7 +207,7 @@ export class CliTheme extends Context.Service<CliTheme, CliThemeShape>()("@effec
 	 * @param theme - a stream's theme, such as `CliTheme.forStream("stdout")`
 	 * @param audience - who the output is for, or `undefined` when that is not known
 	 */
-	static readonly forAudience: (theme: StreamTheme, audience: AudienceKind | undefined) => StreamTheme = forAudience;
+	static readonly forAudience: (theme: StreamTheme, audience: Audience.Kind | undefined) => StreamTheme = forAudience;
 
 	/**
 	 * A fixed theme that needs nothing; `none` colour and Unicode glyphs unless told otherwise.

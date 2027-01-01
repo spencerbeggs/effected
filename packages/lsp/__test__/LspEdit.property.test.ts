@@ -2,7 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Option, Schema } from "effect";
-import type { LspPositionEncoding } from "../src/index.js";
+import type { LspPositionIndex } from "../src/index.js";
 import { LspEdit } from "../src/index.js";
 import { applyEdit, offsetOf } from "./helpers/applyEdit.js";
 
@@ -37,7 +37,7 @@ const pair = Arbitrary.all([text, text, text, text, Arbitrary.schema(Schema.Bool
 	}),
 );
 
-const ENCODINGS: ReadonlyArray<LspPositionEncoding> = ["utf-8", "utf-16", "utf-32"];
+const ENCODINGS: ReadonlyArray<LspPositionIndex.Encoding> = ["utf-8", "utf-16", "utf-32"];
 const runs = Depth.pick({ sample: 2_000, full: 50_000 });
 
 /** Whether splitting `s` at `at` cuts a surrogate pair or a `\r\n`: the test's own copy of the rule. */

@@ -1,5 +1,7 @@
-import type { AudienceKind, ColorLevel, StreamEnv } from "@effected/env";
-import { Audience, CurrentRuntimeEnv, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import type * as ColorLevel from "@effected/env/ColorLevel";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as ConfigProvider from "effect/ConfigProvider";
 import type { CliOutput } from "effect/cli";
 import type * as Effect from "effect/Effect";
@@ -165,7 +167,8 @@ export interface CliEnvOptions {
  *
  * @public
  */
-export type CliEnvServices = CurrentRuntimeEnv | TerminalEnv | Audience | CliTheme | CliLinks | Terminal.Terminal;
+export type CliEnvServices =
+	RuntimeEnv.CurrentRuntimeEnv | TerminalEnv.TerminalEnv | Audience.Audience | CliTheme | CliLinks | Terminal.Terminal;
 
 /**
  * Options for {@link CliEnv.layerTest}: the answers a test fixes. Every field has a quiet default.
@@ -181,11 +184,11 @@ export interface CliEnvTestOptions {
 	 */
 	readonly term?: string | undefined;
 	/** The audience; `human` by default. */
-	readonly audience?: AudienceKind | undefined;
+	readonly audience?: Audience.Kind | undefined;
 	/** The width of the terminal, in columns; none by default, so a width falls back to the reader's (80). */
 	readonly columns?: number | undefined;
 	/** The colour level of both stdout and stderr; `none` by default. Fixed as given: `term` does not change it. */
-	readonly color?: ColorLevel | undefined;
+	readonly color?: ColorLevel.ColorLevel | undefined;
 	/** Options for the theme, as {@link CliEnvOptions.theme}; its glyphs are `auto` by default, so `term` decides. */
 	readonly theme?: CliThemeOptions | undefined;
 }
@@ -195,7 +198,7 @@ export interface CliEnvTestOptions {
  *
  * @public
  */
-export type CliEnvTestServices = TerminalEnv | Audience | CliTheme;
+export type CliEnvTestServices = TerminalEnv.TerminalEnv | Audience.Audience | CliTheme;
 
 /**
  * The environment services a CLI reads, built once and in the right order.
@@ -220,7 +223,7 @@ export type CliEnvTestServices = TerminalEnv | Audience | CliTheme;
  * `Console` or `Stdio`, never `Terminal`. It also installs `CliTheme.promptTheme`, so core's prompts follow the
  * theme.
  *
- * It sets core's `TerminalCapabilities` from `TerminalEnv` (through `TerminalEnv.capabilities` in `@effected/env`), so
+ * It sets core's `TerminalCapabilities` from `TerminalEnv` (through `TerminalEnv.makeCapabilities` in `@effected/env`), so
  * the colour of core's own help, version and error output follows the kit's colour rule, and `canAnimate` is stdout
  * being a terminal that is not `dumb`. `canPrompt` alone is held at `true` whatever the terminal is: core skips a
  * fallback prompt entirely when it is `false`, which would lose `CliPrompt.fallback`'s and `CliUi.fallback`'s
@@ -246,7 +249,7 @@ export class CliEnv {
 		options: CliEnvOptions = {},
 	): Layer.Layer<CliEnvServices, never, Stdio.Stdio | Terminal.Terminal> => {
 		const base = LayerModule.mergeAll(
-			CurrentRuntimeEnv.layer,
+			RuntimeEnv.layer,
 			TerminalEnv.layer(
 				options.stderrIsTerminal === undefined ? undefined : { stderrIsTerminal: options.stderrIsTerminal },
 			),
@@ -296,7 +299,7 @@ export class CliEnv {
 	 */
 	static readonly layerTest = (options: CliEnvTestOptions = {}): Layer.Layer<CliEnvTestServices> => {
 		const tty = options.tty ?? false;
-		const stream: Partial<StreamEnv> = {
+		const stream: Partial<TerminalEnv.StreamEnv> = {
 			isTerminal: tty,
 			color: options.color ?? "none",
 			columns: options.columns === undefined ? Option.none() : Option.some(options.columns),

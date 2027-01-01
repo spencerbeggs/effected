@@ -5,12 +5,13 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { ShellSegment } from "../src/index.js";
-import { ShellCommand, ShellSyntax } from "../src/index.js";
+import * as ShellCommand from "../src/ShellCommand.js";
+import type * as ShellSegment from "../src/ShellSegment.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
-const segmentsOf = (input: string): ReadonlyArray<ShellSegment> => ShellSyntax.parse(input).segments;
+const segmentsOf = (input: string): ReadonlyArray<ShellSegment.ShellSegment> => ShellSyntax.parse(input).segments;
 
-const wordsOf = (segment: ShellSegment): ReadonlyArray<string> => segment.words.map((word) => word.raw);
+const wordsOf = (segment: ShellSegment.ShellSegment): ReadonlyArray<string> => segment.words.map((word) => word.raw);
 
 /** Every redirection at every depth of substitution, as operator and target. */
 const redirectionsOf = (input: string): ReadonlyArray<string> =>
@@ -42,7 +43,7 @@ describe("< and > inside [[ … ]]", () => {
 
 	it("keeps the operator as a word of the test", () => {
 		const [segment] = segmentsOf("[[ $x > y ]]");
-		assert.deepStrictEqual(wordsOf(segment as ShellSegment), ["[[", "$x", ">", "y", "]]"]);
+		assert.deepStrictEqual(wordsOf(segment as ShellSegment.ShellSegment), ["[[", "$x", ">", "y", "]]"]);
 	});
 
 	it.each([
@@ -83,7 +84,7 @@ describe("< and > inside [[ … ]]", () => {
 			["command", "conditional", "conditional", "command"],
 		);
 		assert.deepStrictEqual(namesOf("[[ -f a && a > b || c ]] && rm d"), ["[[", null, null, "rm"]);
-		const continued = ShellCommand.fromSegment(script.segments[1] as ShellSegment);
+		const continued = ShellCommand.fromSegment(script.segments[1] as ShellSegment.ShellSegment);
 		assert.deepStrictEqual(continued.args, []);
 		assert.deepStrictEqual(
 			continued.evaluated.map((w) => w.raw),
@@ -172,7 +173,7 @@ describe("case", () => {
 		assert.deepStrictEqual(script.diagnostics, []);
 		const [substitution] = script.substitutions();
 		assert.match(substitution?.body ?? "", /esac$/);
-		const last = script.segments[script.segments.length - 1] as ShellSegment;
+		const last = script.segments[script.segments.length - 1] as ShellSegment.ShellSegment;
 		assert.deepStrictEqual([wordsOf(last), last.groupDepth], [["rm", "b"], 0]);
 	});
 

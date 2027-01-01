@@ -3,7 +3,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
-import { ShellExports } from "../src/ShellExports.js";
+import * as ShellExports from "../src/ShellExports.js";
 
 const file = (count: number): string =>
 	ShellExports.format(

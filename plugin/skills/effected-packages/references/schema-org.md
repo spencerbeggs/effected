@@ -7,20 +7,20 @@ The relationship to its consumers is the one `@effected/spdx` already has: a val
 ## Import
 
 ```ts
-import { APIReference, JsonLdDocument, NodeRef, SoftwareSourceCode, TechArticle } from "@effected/schema-org";
-import { Conformance, Vocabulary } from "@effected/schema-org/validate";
+import { Conformance, JsonLdDocument, NodeRef, SoftwareSourceCode, TechArticle, Vocabulary } from "@effected/schema-org";
 ```
 
-**Two entrypoints, and the split is load-bearing.** `.` carries the node classes, `NodeRef` and `JsonLdDocument`, and loads no vocabulary data. `./validate` carries `Vocabulary` and `Conformance` and is the only path that reaches the ~75 KB vocabulary table. A consumer that only builds and serializes graphs pays nothing for the validator; a structural test asserts the boundary, because one convenience import would silently undo it.
+Every module is a namespace, on the root and at `@effected/schema-org/<Module>`. The class a module is named after is inside it, so it takes both parts as a schema, a type or a constructor: `Person.Person.make({ ... })`, `JsonLdDocument.JsonLdDocument`. The functions are beside it: `NodeRef.to`, `JsonLdDocument.buildResult`. Under esbuild, import the subpath to drop the members you do not use.
 
-`./validate` re-exports the node classes **as types only** — validation needs the types, construction needs the values. A call site importing everything from `./validate` gets "only refers to a type" on `NodeRef.to`, which does not obviously point at the subpath.
+**Only `Conformance` and `Vocabulary` reach the ~75 KB vocabulary table.** A bundler drops it from a consumer that uses neither, whether it imports the root or a subpath. Unbundled code loads everything the root lists, so a program that only builds and serializes graphs imports `@effected/schema-org/JsonLdDocument`, which loads no table. `@effected/schema-org/Conformance` and `@effected/schema-org/Vocabulary` are the subpaths for a CI gate.
 
 ## Feature surface
 
 | Reach for | When |
 | --- | --- |
-| `SoftwareSourceCode`, `TechArticle`, `APIReference`, `Person`, `Organization`, `CreativeWork` | the six modeled node types; each is its own schema |
-| `ThingFields` / `CreativeWorkFields` / `TechArticleFields` | spreading the shared field sets into a node you are composing |
+| `SoftwareSourceCode`, `TechArticle`, `APIReference`, `Person`, `Organization`, `CreativeWork` | the six modeled node types; each module holds the schema class of its name, built with `Person.Person.make` |
+| `JsonLdDocument.Node` | the union of the six, the type `buildResult` takes an array of |
+| `Thing.Fields` / `CreativeWork.Fields` / `TechArticle.Fields` | spreading the shared field sets into a node you are composing |
 | `NodeRef.to(target)` | pointing one node at another by `@id` — total, never throws |
 | `NodeRef.toCheckedResult` / `.toChecked` / `.isValidId` | validating an id early instead of at assembly |
 | `JsonLdDocument.buildResult(nodes)` | assembling a document with identity checked — **this is the entry point** |
@@ -28,8 +28,8 @@ import { Conformance, Vocabulary } from "@effected/schema-org/validate";
 | `doc.toScriptBody()` | the string to put inside a `<script type="application/ld+json">` |
 | `doc.toJsonLd()` | the encoded value, for a framework that takes an object rather than a string |
 | `Conformance.check(doc)` | every issue, as a list — total, never fails, never throws |
-| `Conformance.validateResult(doc, opts)` / `.validate` | the gate: `Result` / `Effect`, failing with `NonConformantGraphError` |
-| `Vocabulary.hasType` / `.hasProperty` / `.ancestorsOf` / `.propertiesOf` / `.isPropertyOn` / `.supersededBy` / `.version` | asking the vocabulary directly |
+| `Conformance.validateResult(doc, opts)` / `.validate` | the gate: `Result` / `Effect`, failing with `Conformance.NonConformantGraphError`; `Conformance.Options` is the policy |
+| `Vocabulary.hasType` / `.hasProperty` / `.ancestorsOf` / `.propertiesOf` / `.isPropertyOn` / `.supersededBy` / `.VERSION` | asking the vocabulary directly |
 
 ## What to know before using it
 
@@ -37,7 +37,7 @@ import { Conformance, Vocabulary } from "@effected/schema-org/validate";
 - **Do not `JSON.stringify(doc.toJsonLd())` into a page.** `toJsonLd` ships for frameworks that take an object; it is the documented escape hatch, not the serializer.
 - **`@id` is required and always caller-supplied**, never derived — the package cannot know your base URL, and a hash-derived id is unlinkable and churns.
 - **A dangling reference is not an error.** Pointing at an organization described on another page is correct and common. Duplicate `@id` *is* an error, as is a catch-all key colliding with a typed field.
-- **All identity failure lands at assembly, not on the field.** `NodeRef.to` and every `make` are total; `buildResult` is where `InvalidNodeIdError`, `DuplicateNodeIdError` and `ConflictingTermError` surface. `JsonLdDocument.make` exists because `Schema.Class` reserves it and runs none of those checks — reach for `buildResult`.
+- **All identity failure lands at assembly, not on the field.** `NodeRef.to` and every `make` are total; `buildResult` is where `NodeRef.InvalidNodeIdError`, `JsonLdDocument.DuplicateNodeIdError` and `JsonLdDocument.ConflictingTermError` surface. `JsonLdDocument.JsonLdDocument.make` exists because `Schema.Class` reserves it and runs none of those checks — reach for `buildResult`.
 - **Node-valued properties hold a `NodeRef`, never an embedded node.** The package declines the inline form at the type level rather than silently flattening one representation into the other.
 - **Every node carries an open `additional` catch-all, and it is why the validator is not tautological.** Typed fields are correct by construction; the catch-all is the one door an undefined-on-this-type property can walk through.
 - **The decode direction is declared unimplemented — and it half-works, which is worse.** Decoding the wire form *succeeds* and silently drops the catch-all, since a flattened term is just an excess key to the schema. A test pins that loss. Do not assume `decode(encode(doc))` round-trips.

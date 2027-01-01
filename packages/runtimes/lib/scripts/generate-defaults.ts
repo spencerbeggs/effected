@@ -21,10 +21,10 @@ import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { parseSync } from "oxc-parser";
-import { GitHubReleaseFeed } from "../../src/GitHub.js";
+import * as GitHubReleaseFeed from "../../src/GitHubReleaseFeed.js";
 import { fetchGitHubReleases, fetchNodeReleases, fetchNodeSchedule, tryParseSemVer } from "../../src/internal/feeds.js";
 import type { RawNodeRelease, RawRelease } from "../../src/internal/types.js";
-import type { NodeScheduleData } from "../../src/NodeSchedule.js";
+import type * as NodeSchedule from "../../src/NodeSchedule.js";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const defaultsDir = resolve(scriptDir, "../../src/internal/defaults");
@@ -75,7 +75,7 @@ function renderReleases(records: ReadonlyArray<RawRelease>): string {
 }
 
 /** Render the schedule as a braced object literal keyed by release line, one entry per line. */
-function renderSchedule(schedule: NodeScheduleData): string {
+function renderSchedule(schedule: NodeSchedule.Data): string {
 	const entries = Object.entries(schedule);
 	if (entries.length === 0) return "{}";
 	const lines = entries.map(([key, entry]) => {
@@ -154,7 +154,7 @@ function regenerateFile(filePath: string, targets: readonly Target[]): void {
 }
 
 const program = Effect.gen(function* () {
-	const client = yield* GitHubReleaseFeed;
+	const client = yield* GitHubReleaseFeed.GitHubReleaseFeed;
 	console.log("Fetching runtime data from upstream feeds...");
 
 	const [rawNodeReleases, nodeSchedule, rawBunReleases, rawDenoReleases] = yield* Effect.all([

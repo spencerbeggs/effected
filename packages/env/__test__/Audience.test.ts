@@ -1,8 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer, Logger, Option } from "effect";
-import type { AudienceOptions } from "../src/Audience.js";
-import { Audience } from "../src/Audience.js";
-import { CurrentRuntimeEnv, RuntimeEnv } from "../src/RuntimeEnv.js";
+import * as Audience from "../src/Audience.js";
+import * as RuntimeEnv from "../src/RuntimeEnv.js";
 
 const withEnv = (env: Record<string, string>) =>
 	Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(env));
@@ -16,17 +15,17 @@ const capture = (lines: Array<{ readonly level: string; readonly text: string }>
 	]);
 
 const runtime = (fields: { agent?: string; ci?: "github-actions" | "generic" }) =>
-	RuntimeEnv.make({
+	RuntimeEnv.RuntimeEnv.make({
 		agent: Option.fromNullishOr(fields.agent),
 		ci: Option.fromNullishOr(fields.ci),
 		terminal: Option.none(),
 	});
 
-/** `Audience.layer` fed by the real `CurrentRuntimeEnv.layer`, so the whole chain reads one environment. */
+/** `Audience.layer` fed by the real `RuntimeEnv.layer`, so the whole chain reads one environment. */
 const audienceFrom = (env: Record<string, string>, envVar = "OKFIT_AUDIENCE") =>
 	Effect.gen(function* () {
-		return yield* Audience;
-	}).pipe(Effect.provide(Layer.provide(Audience.layer({ envVar }), CurrentRuntimeEnv.layer)), withEnv(env));
+		return yield* Audience.Audience;
+	}).pipe(Effect.provide(Layer.provide(Audience.layer({ envVar }), RuntimeEnv.layer)), withEnv(env));
 
 describe("Audience.detect", () => {
 	it("agent beats CI (an agent inside a CI job gets agent output)", () =>
@@ -103,9 +102,9 @@ describe("Audience.layer", () => {
 	it.effect("an empty override is unset even when the provider preserves empty strings", () => {
 		const lines: Array<{ readonly level: string; readonly text: string }> = [];
 		return Effect.gen(function* () {
-			return yield* Audience;
+			return yield* Audience.Audience;
 		}).pipe(
-			Effect.provide(Layer.provide(Audience.layer({ envVar: "OKFIT_AUDIENCE" }), CurrentRuntimeEnv.layer)),
+			Effect.provide(Layer.provide(Audience.layer({ envVar: "OKFIT_AUDIENCE" }), RuntimeEnv.layer)),
 			Effect.provide(capture(lines)),
 			Effect.provideService(
 				ConfigProvider.ConfigProvider,
@@ -128,10 +127,10 @@ describe("Audience.layer", () => {
 
 	it.effect("without an envVar option the audience is always detected", () =>
 		Effect.gen(function* () {
-			const audience = yield* Audience;
+			const audience = yield* Audience.Audience;
 			assert.deepStrictEqual({ ...audience }, { kind: "agent", source: "detected" });
 		}).pipe(
-			Effect.provide(Layer.provide(Audience.layer(), CurrentRuntimeEnv.layer)),
+			Effect.provide(Layer.provide(Audience.layer(), RuntimeEnv.layer)),
 			withEnv({ CLAUDECODE: "1", OKFIT_AUDIENCE: "human" }),
 		),
 	);
@@ -139,7 +138,7 @@ describe("Audience.layer", () => {
 
 describe("Audience options", () => {
 	it("the named options type is the one layer takes", () => {
-		const options: AudienceOptions = { envVar: "OKFIT_AUDIENCE" };
+		const options: Audience.Options = { envVar: "OKFIT_AUDIENCE" };
 		assert.isDefined(Audience.layer(options));
 	});
 });
@@ -147,7 +146,7 @@ describe("Audience options", () => {
 describe("Audience.layerTest", () => {
 	it.effect("fixes the kind as an override and needs nothing", () =>
 		Effect.gen(function* () {
-			const audience = yield* Audience;
+			const audience = yield* Audience.Audience;
 			assert.deepStrictEqual({ ...audience }, { kind: "ci", source: "override" });
 		}).pipe(Effect.provide(Audience.layerTest("ci"))),
 	);
@@ -155,10 +154,10 @@ describe("Audience.layerTest", () => {
 	it.effect("takes the source as a second argument, so a test can say the variable did not decide", () =>
 		Effect.gen(function* () {
 			const audiences = [
-				yield* Audience.pipe(Effect.provide(Audience.layerTest("human", "detected"))),
-				yield* Audience.pipe(Effect.provide(Audience.layerTest("human", "override"))),
-				yield* Audience.pipe(Effect.provide(Audience.layerTest("agent"))),
-				yield* Audience.pipe(Effect.provide(Audience.layerTest("ci", "flag"))),
+				yield* Audience.Audience.pipe(Effect.provide(Audience.layerTest("human", "detected"))),
+				yield* Audience.Audience.pipe(Effect.provide(Audience.layerTest("human", "override"))),
+				yield* Audience.Audience.pipe(Effect.provide(Audience.layerTest("agent"))),
+				yield* Audience.Audience.pipe(Effect.provide(Audience.layerTest("ci", "flag"))),
 			];
 			assert.deepStrictEqual(
 				audiences.map((audience) => ({ ...audience })),

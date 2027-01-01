@@ -49,10 +49,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-31T02:46:17Z
+  at: 2027-01-01T04:36:01Z
 x-okfit-integrity:
   generated:
-    body: 4b258ad55ba32fd1
+    body: 8cfe4c653d25fa51
   verified:
     by: human:spencer
     at: 2026-12-31T23:16:12Z
@@ -188,7 +188,7 @@ missing here follows from its row in the tables.
 | `Store.sqlClient` | `Store.layerSqlClient` |
 | `CliPrompt.gateTerminal`, `gateWizard` | `CliPrompt.layerGateTerminal`, `layerGateWizard` |
 | `CliTheme.promptTheme` | `CliTheme.layerPromptTheme` |
-| `GitHubAuth.anonymous`, `token` in `@effected/runtimes` | `GitHub.layerAuthAnonymous`, `layerAuthToken` |
+| `GitHubAuth.anonymous`, `token` in `@effected/runtimes` | `GitHubAuth.layerAnonymous`, `GitHubAuth.layerToken` |
 | `RegistryVersions.layerFrom` | `RegistryVersions.layerFromNpmConfig` |
 | `ProcessLiveness.layerFrom` | `RunOnce.layerLiveness` |
 | `CurrentRuntimeEnv.layerFrom` | `RuntimeEnv.layerFromEnv` |

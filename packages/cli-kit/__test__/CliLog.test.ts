@@ -1,7 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind } from "@effected/env";
-import { Audience, CurrentRuntimeEnv, RuntimeEnv, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import type { FileSystem, Path } from "effect";
 import { Cause, ConfigProvider, Console, Effect, Exit, Layer, Logger, Option, Runtime } from "effect";
 import { Command } from "effect/cli";
@@ -23,7 +24,7 @@ const capturing = () => {
 
 interface Setup {
 	readonly env?: Record<string, string>;
-	readonly audience?: AudienceKind;
+	readonly audience?: Audience.Kind;
 	readonly stderrTty?: boolean;
 	readonly color?: "none" | "basic";
 	readonly format?: "auto" | "json" | "pretty";
@@ -472,8 +473,8 @@ describe("CliLog.layer extraLoggers", () => {
 });
 
 describe("CliLog.layer format follows the audience in force for each record", () => {
-	const inside = (kind: AudienceKind) =>
-		Effect.logInfo("hello").pipe(Effect.provideService(Audience, { kind, source: "flag" }));
+	const inside = (kind: Audience.Kind) =>
+		Effect.logInfo("hello").pipe(Effect.provideService(Audience.Audience, { kind, source: "flag" }));
 
 	it.effect("a human terminal with --agent in force gets NDJSON for records logged inside the flagged scope", () =>
 		Effect.gen(function* () {
@@ -518,7 +519,7 @@ describe("CliLog.layer under GitHub Actions captured when it was built", () => {
 			format: "json",
 			plainLogger: false,
 			...(neutralize === undefined ? {} : { neutralize }),
-		}).pipe(Layer.provide(CurrentRuntimeEnv.layerTest({ ci: Option.some("github-actions") })));
+		}).pipe(Layer.provide(RuntimeEnv.layerTest({ ci: Option.some("github-actions") })));
 	const commands = (lines: ReadonlyArray<string>) => lines.flatMap((line) => line.split(LINE_BREAK)).filter(isCommand);
 	const written = (layer: Layer.Layer<never>) =>
 		Effect.gen(function* () {
@@ -551,10 +552,11 @@ describe("CliLog.layer's runtimeEnv option (A9)", () => {
 	const commands = (lines: ReadonlyArray<string>) => lines.flatMap((line) => line.split(LINE_BREAK)).filter(isCommand);
 	const actions = RuntimeEnv.fromRecord({ GITHUB_ACTIONS: "true" });
 	const local = RuntimeEnv.fromRecord({});
-	const written = (layer: Layer.Layer<never>, inFiber?: RuntimeEnv) =>
+	const written = (layer: Layer.Layer<never>, inFiber?: RuntimeEnv.RuntimeEnv) =>
 		Effect.gen(function* () {
 			const { double, err } = capturing();
-			const program = inFiber === undefined ? hostile : Effect.provideService(hostile, CurrentRuntimeEnv, inFiber);
+			const program =
+				inFiber === undefined ? hostile : Effect.provideService(hostile, RuntimeEnv.CurrentRuntimeEnv, inFiber);
 			yield* program.pipe(Effect.provide(layer), Effect.provideService(Console.Console, double));
 			return err;
 		});
@@ -571,7 +573,7 @@ describe("CliLog.layer's runtimeEnv option (A9)", () => {
 
 	it.effect("it beats the captured service", () =>
 		Effect.gen(function* () {
-			const captured = CurrentRuntimeEnv.layerTest({ ci: Option.some("github-actions") });
+			const captured = RuntimeEnv.layerTest({ ci: Option.some("github-actions") });
 			const overridden = CliLog.layer({ level: "Info", format: "json", runtimeEnv: local }).pipe(
 				Layer.provide(captured),
 			);
@@ -602,10 +604,10 @@ describe("CliLog.layer requirements per overload", () => {
 			true satisfies Same<RIn<ReturnType<typeof jsonNoFile>>, never>,
 			true satisfies Same<RIn<typeof jsonFile>, Fs>,
 			true satisfies Same<RIn<ReturnType<typeof jsonMaybe>>, Fs>,
-			true satisfies Same<RIn<ReturnType<typeof prettyNoFile>>, TerminalEnv>,
-			true satisfies Same<RIn<ReturnType<typeof prettyMaybe>>, TerminalEnv | Fs>,
-			true satisfies Same<RIn<ReturnType<typeof autoNoFile>>, Audience | TerminalEnv>,
-			true satisfies Same<RIn<ReturnType<typeof autoMaybe>>, Audience | TerminalEnv | Fs>,
+			true satisfies Same<RIn<ReturnType<typeof prettyNoFile>>, TerminalEnv.TerminalEnv>,
+			true satisfies Same<RIn<ReturnType<typeof prettyMaybe>>, TerminalEnv.TerminalEnv | Fs>,
+			true satisfies Same<RIn<ReturnType<typeof autoNoFile>>, Audience.Audience | TerminalEnv.TerminalEnv>,
+			true satisfies Same<RIn<ReturnType<typeof autoMaybe>>, Audience.Audience | TerminalEnv.TerminalEnv | Fs>,
 		];
 		assert.isTrue(checks.every(Boolean));
 		assert.isUndefined(maybe);
@@ -625,7 +627,7 @@ describe("CliLog.layer's own plain CliLogger neutralizes as its sink does", () =
 		Effect.gen(function* () {
 			const { double, err } = capturing();
 			const hosted = CliLog.layer({ level: "Info", format: "json" }).pipe(
-				Layer.provide(CurrentRuntimeEnv.layerTest({ ci: Option.some("github-actions") })),
+				Layer.provide(RuntimeEnv.layerTest({ ci: Option.some("github-actions") })),
 			);
 			yield* Effect.logWarning("::error::injected").pipe(
 				Effect.provide(hosted),
@@ -640,7 +642,7 @@ describe("CliLog.layer's own plain CliLogger neutralizes as its sink does", () =
 		Effect.gen(function* () {
 			const { double, err } = capturing();
 			const hosted = CliLog.layer({ level: "Info", format: "json", neutralize: false }).pipe(
-				Layer.provide(CurrentRuntimeEnv.layerTest({ ci: Option.some("github-actions") })),
+				Layer.provide(RuntimeEnv.layerTest({ ci: Option.some("github-actions") })),
 			);
 			yield* Effect.logWarning("::error::injected").pipe(
 				Effect.provide(hosted),

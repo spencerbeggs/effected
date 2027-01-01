@@ -1,9 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { LspPositionEncoding } from "../src/index.js";
 import { LspPositionIndex } from "../src/index.js";
 import { offsetOf, positionOf } from "./helpers/applyEdit.js";
 
-const ENCODINGS: ReadonlyArray<LspPositionEncoding> = ["utf-8", "utf-16", "utf-32"];
+const ENCODINGS: ReadonlyArray<LspPositionIndex.Encoding> = ["utf-8", "utf-16", "utf-32"];
 
 /** Every code-point boundary of `text` that is not inside a `\r\n`. */
 const boundaries = (text: string): Array<number> => {
@@ -39,7 +38,7 @@ describe("LspPositionIndex", () => {
 		// "é" 2 bytes, U+1F600 4 bytes and 2 units, "€" 3 bytes: the offset of "x" on line 1.
 		const text = "q\né\u{1F600}€x";
 		const offset = text.indexOf("x");
-		const expected: Record<LspPositionEncoding, number> = { "utf-8": 9, "utf-16": 4, "utf-32": 3 };
+		const expected: Record<LspPositionIndex.Encoding, number> = { "utf-8": 9, "utf-16": 4, "utf-32": 3 };
 		for (const encoding of ENCODINGS) {
 			const index = LspPositionIndex.make(text, encoding);
 			assert.deepStrictEqual(index.positionAt(offset), { line: 1, character: expected[encoding] }, encoding);
@@ -86,7 +85,7 @@ describe("LspPositionIndex", () => {
 	describe("inside a code point", () => {
 		it("an offset between a pair's halves reads as the pair's start, under every encoding", () => {
 			const text = "a\u{1F600}b";
-			const expected: Record<LspPositionEncoding, number> = { "utf-8": 1, "utf-16": 1, "utf-32": 1 };
+			const expected: Record<LspPositionIndex.Encoding, number> = { "utf-8": 1, "utf-16": 1, "utf-32": 1 };
 			for (const encoding of ENCODINGS) {
 				assert.deepStrictEqual(LspPositionIndex.make(text, encoding).positionAt(2), {
 					line: 0,

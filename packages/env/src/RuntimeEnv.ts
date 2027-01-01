@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { CiName } from "./CiName.js";
+import type * as CiName from "./CiName.js";
 import { detectAgent, detectAgents } from "./internal/agentCi.js";
 import { AGENT_SESSION_RULES, detectAgentSession, sessionOf } from "./internal/agentSession.js";
 import { ciCoordinateKeys, ciNames, detectCiState, providerOf } from "./internal/ci.js";
@@ -58,7 +58,7 @@ const CiRunSchema = Schema.Struct({
 const TermProgramSchema = Schema.Struct({ name: optionField(Schema.String), version: optionField(Schema.String) });
 
 /**
- * Where a {@link TerminalSession} came from, in priority order: `tmux` (`TMUX_PANE`), `screen` (`STY`),
+ * Where a {@link RuntimeEnv.TerminalSession} came from, in priority order: `tmux` (`TMUX_PANE`), `screen` (`STY`),
  * `windows-terminal` (`WT_SESSION`), `wezterm` (`WEZTERM_PANE`), `kitty` (`KITTY_WINDOW_ID`), `term-session`
  * (`TERM_SESSION_ID`, set by iTerm2 and Terminal.app).
  *
@@ -73,7 +73,7 @@ export type SessionSource = "tmux" | "screen" | "windows-terminal" | "wezterm" |
  * @public
  */
 export interface TerminalSession {
-	/** Which source matched first: see {@link SessionSource}. */
+	/** Which source matched first: see {@link RuntimeEnv.SessionSource}. */
 	readonly source: SessionSource;
 	/** The name of the environment variable that matched, verbatim, e.g. `TMUX_PANE`. */
 	readonly variable: string;
@@ -87,8 +87,8 @@ export interface TerminalSession {
 }
 
 /**
- * Which agent host an {@link AgentSession} came from: `claude` (`CLAUDE_CODE_SESSION_ID`, Claude Code) or `copilot`
- * (`COPILOT_AGENT_SESSION_ID`, GitHub Copilot CLI). Each is the agent family `RuntimeEnv.agent` reports for that host.
+ * Which agent host an {@link RuntimeEnv.AgentSession} came from: `claude` (`CLAUDE_CODE_SESSION_ID`, Claude Code) or `copilot`
+ * (`COPILOT_AGENT_SESSION_ID`, GitHub Copilot CLI). Each is the agent family a snapshot's `agent` reports for that host.
  *
  * @public
  */
@@ -98,7 +98,7 @@ export type AgentSessionSource = "claude" | "copilot";
  * The agent session the process runs in: the id of the conversation whose agent started it, as the host exported it.
  *
  * @remarks
- * Read only from the detected agent's own host variable, so `source` always equals `RuntimeEnv.agent`: a host
+ * Read only from the detected agent's own host variable, so `source` always equals the snapshot's `agent`: a host
  * started from another host's shell inherits that host's variable, and pairing the two would misattribute the run.
  * It identifies the conversation, not the agent within it: Claude Code gives a subagent's shell the same environment
  * as the main agent's.
@@ -106,7 +106,7 @@ export type AgentSessionSource = "claude" | "copilot";
  * @public
  */
 export interface AgentSession {
-	/** The host that exported the id: see {@link AgentSessionSource}. */
+	/** The host that exported the id: see {@link RuntimeEnv.AgentSessionSource}. */
 	readonly source: AgentSessionSource;
 	/** The name of the environment variable that carried it, verbatim, e.g. `CLAUDE_CODE_SESSION_ID`. */
 	readonly variable: string;
@@ -120,11 +120,11 @@ export interface AgentSession {
  * @public
  */
 export interface AgentHost {
-	/** The agent family, as `RuntimeEnv.agent` names it: `claude`, `copilot`, `codex`. */
+	/** The agent family, as a snapshot's `agent` names it: `claude`, `copilot`, `codex`. */
 	readonly name: string;
 	/**
 	 * The session id this family's own host exported, with the variable's name, or `None` when the family exports
-	 * none (only `claude` and `copilot` do: see {@link AgentSessionSource}).
+	 * none (only `claude` and `copilot` do: see {@link RuntimeEnv.AgentSessionSource}).
 	 */
 	readonly session: Option.Option<{ readonly variable: string; readonly id: string }>;
 }
@@ -133,7 +133,7 @@ export interface AgentHost {
  * The coordinates of the CI run the process is part of, each read raw from the provider's documented variable.
  *
  * @remarks
- * Present exactly when `RuntimeEnv.ci` is. A coordinate the provider does not document, and every coordinate of
+ * Present exactly when the snapshot's `ci` is. A coordinate the provider does not document, and every coordinate of
  * `generic`, is `None`. Values are strings as the provider wrote them: providers disagree on whether an id is a
  * number, a UUID or a slug. For GitHub Actions they are `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT`, `GITHUB_JOB`,
  * `GITHUB_SHA`, `GITHUB_REF_NAME`, and `RUNNER_OS` with `RUNNER_ARCH`.
@@ -157,7 +157,7 @@ export interface CiRun {
 
 /**
  * `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`, verbatim and independent of each other: the raw values behind
- * `RuntimeEnv.terminal`'s normalized name, kept even when the program is not a known terminal (`tmux`, `zed`).
+ * the snapshot's normalized `terminal` name, kept even when the program is not a known terminal (`tmux`, `zed`).
  *
  * @public
  */
@@ -174,7 +174,7 @@ export interface TermProgram {
  *
  * @remarks
  * Each field is an `Option` in memory and `null` when absent on the wire, so the snapshot persists as plain JSON
- * through `Schema.fromJsonString(RuntimeEnv)`. Every field decodes when its key is absent, so a persisted snapshot
+ * through `Schema.fromJsonString(RuntimeEnv.RuntimeEnv)`. Every field decodes when its key is absent, so a persisted snapshot
  * keeps decoding after a field is added. Built from `Config` only (no stream is consulted), so it is safe inside a
  * stdio MCP server.
  *
@@ -187,7 +187,7 @@ export class RuntimeEnv extends Schema.Class<RuntimeEnv>("@effected/env/RuntimeE
 	 */
 	agent: optionField(Schema.String),
 	/**
-	 * The CI the process runs in: {@link CiName}, so a consumer can match it exhaustively, or `None`.
+	 * The CI the process runs in: {@link CiName.CiName}, so a consumer can match it exhaustively, or `None`.
 	 *
 	 * @remarks
 	 * Unlike std-env, a detection variable (`CI` or a provider's own) set to `false`, `0`, `off` or `no` (any case)
@@ -196,12 +196,12 @@ export class RuntimeEnv extends Schema.Class<RuntimeEnv>("@effected/env/RuntimeE
 	ci: optionField(Schema.Literals(ciNames)),
 	/** The identified terminal program and its version when it exposes one, or `None`. */
 	terminal: optionField(Schema.Struct({ name: Schema.String, version: optionField(Schema.String) })),
-	/** The terminal or multiplexer session: see {@link TerminalSession}. Defaults to `None` in `make`. */
+	/** The terminal or multiplexer session: see {@link RuntimeEnv.TerminalSession}. Defaults to `None` in `make`. */
 	session: addedOptionField(TerminalSessionSchema),
-	/** The coordinates of the CI run: see {@link CiRun}. Defaults to `None` in `make`. */
+	/** The coordinates of the CI run: see {@link RuntimeEnv.CiRun}. Defaults to `None` in `make`. */
 	ciRun: addedOptionField(CiRunSchema),
 	/**
-	 * The raw `TERM_PROGRAM` pair: see {@link TermProgram}. Both halves default to `None`, when the key is absent on
+	 * The raw `TERM_PROGRAM` pair: see {@link RuntimeEnv.TermProgram}. Both halves default to `None`, when the key is absent on
 	 * decode and in `make`.
 	 */
 	termProgram: TermProgramSchema.pipe(
@@ -209,12 +209,12 @@ export class RuntimeEnv extends Schema.Class<RuntimeEnv>("@effected/env/RuntimeE
 		Schema.withConstructorDefault(Effect.succeed(noTermProgram)),
 	),
 	/**
-	 * The agent session: see {@link AgentSession}. `None` when no agent is detected, or its host exported no session
+	 * The agent session: see {@link RuntimeEnv.AgentSession}. `None` when no agent is detected, or its host exported no session
 	 * id. Defaults to `None` in `make`.
 	 */
 	agentSession: addedOptionField(AgentSessionSchema),
 	/**
-	 * Every agent host whose markers are present: see {@link AgentHost}. The first entry is `agent`; the rest follow
+	 * Every agent host whose markers are present: see {@link RuntimeEnv.AgentHost}. The first entry is `agent`; the rest follow
 	 * the detection table's order. Empty when no agent is detected, when the key is absent on decode, and in `make`.
 	 *
 	 * @remarks
@@ -226,30 +226,32 @@ export class RuntimeEnv extends Schema.Class<RuntimeEnv>("@effected/env/RuntimeE
 		Schema.withDecodingDefaultTypeKey(Effect.succeed([])),
 		Schema.withConstructorDefault(Effect.succeed([])),
 	),
-}) {
-	/**
-	 * The snapshot of an environment record, as a pure function: no `Config`, no `process`, no service.
-	 *
-	 * @remarks
-	 * It is what {@link CurrentRuntimeEnv.layer} computes from the variables it reads, so the two agree on the same
-	 * record. An `undefined` or empty value reads as unset, under every caller. Use it where a service is in the
-	 * way: a long-lived host that holds its own environment record, or a renderer with no Effect context.
-	 *
-	 * @param env - variable name to value
-	 */
-	static fromRecord(env: Readonly<Record<string, string | undefined>>): RuntimeEnv {
-		const clean = normalizeEnv(env);
-		const agent = detectAgent(clean);
-		return RuntimeEnv.make({
-			agent,
-			agentSession: detectAgentSession(clean, agent),
-			agents: detectAgents(clean).map((name) => ({ name, session: sessionOf(clean, name) })),
-			...detectCiState(clean),
-			terminal: detectOsc8(clean, false, false).terminal,
-			session: detectSession(clean),
-			termProgram: detectTermProgram(clean),
-		});
-	}
+}) {}
+
+/**
+ * The snapshot of an environment record, as a pure function: no `Config`, no `process`, no service.
+ *
+ * @remarks
+ * It is what {@link RuntimeEnv.layer} computes from the variables it reads, so the two agree on the same
+ * record. An `undefined` or empty value reads as unset, under every caller. Use it where a service is in the
+ * way: a long-lived host that holds its own environment record, or a renderer with no Effect context.
+ *
+ * @param env - variable name to value
+ *
+ * @public
+ */
+export function fromRecord(env: Readonly<Record<string, string | undefined>>): RuntimeEnv {
+	const clean = normalizeEnv(env);
+	const agent = detectAgent(clean);
+	return RuntimeEnv.make({
+		agent,
+		agentSession: detectAgentSession(clean, agent),
+		agents: detectAgents(clean).map((name) => ({ name, session: sessionOf(clean, name) })),
+		...detectCiState(clean),
+		terminal: detectOsc8(clean, false, false).terminal,
+		session: detectSession(clean),
+		termProgram: detectTermProgram(clean),
+	});
 }
 
 /**
@@ -263,15 +265,15 @@ const readRuntimeEnv: Effect.Effect<Env> = Effect.gen(function* () {
 });
 
 /**
- * The fields {@link CurrentRuntimeEnv.layerTest} can override.
+ * The fields {@link RuntimeEnv.layerTest} can override.
  *
  * @public
  */
-export interface RuntimeEnvOverrides {
+export interface Overrides {
 	/** Replaces the detected agent. */
 	readonly agent?: Option.Option<string>;
 	/** Replaces the detected CI. */
-	readonly ci?: Option.Option<CiName>;
+	readonly ci?: Option.Option<CiName.CiName>;
 	/** Replaces the detected terminal. */
 	readonly terminal?: Option.Option<{ readonly name: string; readonly version: Option.Option<string> }>;
 	/** Replaces the detected session. */
@@ -287,7 +289,7 @@ export interface RuntimeEnvOverrides {
 }
 
 /**
- * The {@link RuntimeEnv} of the running process, as a service.
+ * The {@link RuntimeEnv.RuntimeEnv} of the running process, as a service.
  *
  * @remarks
  * The service's whole shape is one immutable value, so it is provided with `Layer.succeed` rather than mocked.
@@ -296,70 +298,76 @@ export interface RuntimeEnvOverrides {
  *
  * @example
  * ```ts
- * import { CurrentRuntimeEnv } from "@effected/env"
+ * import { RuntimeEnv } from "@effected/env"
  * import { Effect, Option } from "effect"
  *
  * const program = Effect.gen(function* () {
- * 	const env = yield* CurrentRuntimeEnv
+ * 	const env = yield* RuntimeEnv.CurrentRuntimeEnv
  * 	return Option.getOrElse(env.agent, () => "no agent")
- * }).pipe(Effect.provide(CurrentRuntimeEnv.layerTest({ agent: Option.some("claude") })))
+ * }).pipe(Effect.provide(RuntimeEnv.layerTest({ agent: Option.some("claude") })))
  * ```
  *
  * @public
  */
 export class CurrentRuntimeEnv extends Context.Service<CurrentRuntimeEnv, RuntimeEnv>()(
 	"@effected/env/CurrentRuntimeEnv",
-) {
-	/**
-	 * Reads the environment through `Config` once, when the layer is built. Requires nothing: the provider is read
-	 * from the ambient `ConfigProvider`.
-	 *
-	 * @remarks
-	 * Two things make this a frozen read, and a long-lived host (an MCP server, a watch-mode runner) trips on both.
-	 * Core's default `ConfigProvider.fromEnv()` snapshots `process.env` once per process, so a change after the
-	 * first read is never seen; and this is one static layer, memoized by reference, so two consumers that provide
-	 * different providers in one graph share the first snapshot. Use {@link CurrentRuntimeEnv.layerFrom}, which is
-	 * a fresh layer per call and per use, or provide a fresh `ConfigProvider` for every read.
-	 */
-	static readonly layer: Layer.Layer<CurrentRuntimeEnv> = Layer.effect(
-		this,
-		Effect.map(readRuntimeEnv, (env) => RuntimeEnv.fromRecord(env)),
+) {}
+
+/**
+ * Reads the environment through `Config` once, when the layer is built. Requires nothing: the provider is read
+ * from the ambient `ConfigProvider`.
+ *
+ * @remarks
+ * Two things make this a frozen read, and a long-lived host (an MCP server, a watch-mode runner) trips on both.
+ * Core's default `ConfigProvider.fromEnv()` snapshots `process.env` once per process, so a change after the
+ * first read is never seen; and this is one constant layer, memoized by reference, so two consumers that provide
+ * different providers in one graph share the first snapshot. Use {@link RuntimeEnv.layerFromEnv}, which is
+ * a fresh layer per call and per use, or provide a fresh `ConfigProvider` for every read.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<CurrentRuntimeEnv> = Layer.effect(
+	CurrentRuntimeEnv,
+	Effect.map(readRuntimeEnv, (env) => fromRecord(env)),
+);
+
+/**
+ * A snapshot of an explicit source: an environment record, or a `ConfigProvider` read instead of the ambient
+ * one.
+ *
+ * @remarks
+ * Each call returns a new layer, and the layer is `Layer.fresh`, so it is built again for every use rather
+ * than shared through the build's memo: two calls with different sources in one graph see different values,
+ * and a provider is read again each time the layer is used. A record is read when the layer is built, never
+ * at the call.
+ *
+ * @param source - a variable-name-to-value record, or a `ConfigProvider`
+ *
+ * @public
+ */
+export const layerFromEnv = (
+	source: Readonly<Record<string, string | undefined>> | ConfigProvider.ConfigProvider,
+): Layer.Layer<CurrentRuntimeEnv> =>
+	Layer.fresh(
+		Layer.effect(
+			CurrentRuntimeEnv,
+			isProvider(source)
+				? Effect.map(readRuntimeEnv.pipe(Effect.provideService(ConfigProvider.ConfigProvider, source)), (env) =>
+						fromRecord(env),
+					)
+				: Effect.sync(() => fromRecord(source)),
+		),
 	);
 
-	/**
-	 * A snapshot of an explicit source: an environment record, or a `ConfigProvider` read instead of the ambient
-	 * one.
-	 *
-	 * @remarks
-	 * Each call returns a new layer, and the layer is `Layer.fresh`, so it is built again for every use rather
-	 * than shared through the build's memo: two calls with different sources in one graph see different values,
-	 * and a provider is read again each time the layer is used. A record is read when the layer is built, never
-	 * at the call.
-	 *
-	 * @param source - a variable-name-to-value record, or a `ConfigProvider`
-	 */
-	static readonly layerFrom = (
-		source: Readonly<Record<string, string | undefined>> | ConfigProvider.ConfigProvider,
-	): Layer.Layer<CurrentRuntimeEnv> =>
-		Layer.fresh(
-			Layer.effect(
-				CurrentRuntimeEnv,
-				isProvider(source)
-					? Effect.map(readRuntimeEnv.pipe(Effect.provideService(ConfigProvider.ConfigProvider, source)), (env) =>
-							RuntimeEnv.fromRecord(env),
-						)
-					: Effect.sync(() => RuntimeEnv.fromRecord(source)),
-			),
-		);
-
-	/**
-	 * A fixed snapshot that never touches `Config`: every field is `None` unless `overrides` sets it.
-	 *
-	 * @param overrides - the fields to set
-	 */
-	static readonly layerTest = (overrides: RuntimeEnvOverrides = {}): Layer.Layer<CurrentRuntimeEnv> =>
-		Layer.succeed(
-			CurrentRuntimeEnv,
-			RuntimeEnv.make({ agent: Option.none(), ci: Option.none(), terminal: Option.none(), ...overrides }),
-		);
-}
+/**
+ * A fixed snapshot that never touches `Config`: every field is `None` unless `overrides` sets it.
+ *
+ * @param overrides - the fields to set
+ *
+ * @public
+ */
+export const layerTest = (overrides: Overrides = {}): Layer.Layer<CurrentRuntimeEnv> =>
+	Layer.succeed(
+		CurrentRuntimeEnv,
+		RuntimeEnv.make({ agent: Option.none(), ci: Option.none(), terminal: Option.none(), ...overrides }),
+	);

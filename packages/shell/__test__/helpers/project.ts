@@ -4,7 +4,11 @@
 // pass by reading an expansion as a literal.
 
 import { Option } from "effect";
-import type { ShellCommand, ShellRedirection, ShellScript, ShellSegment, ShellWord } from "../../src/index.js";
+import type * as ShellCommand from "../../src/ShellCommand.js";
+import type * as ShellRedirection from "../../src/ShellRedirection.js";
+import type * as ShellScript from "../../src/ShellScript.js";
+import type * as ShellSegment from "../../src/ShellSegment.js";
+import type * as ShellWord from "../../src/ShellWord.js";
 
 export type ProjectedWord = string | { readonly raw: string; readonly kinds: ReadonlyArray<string> };
 
@@ -28,14 +32,14 @@ export interface ProjectedScript {
 	readonly diagnostics: ReadonlyArray<string>;
 }
 
-export const projectWord = (word: ShellWord): ProjectedWord =>
+export const projectWord = (word: ShellWord.ShellWord): ProjectedWord =>
 	Option.match(word.literal, {
 		onSome: (value) => value,
 		onNone: () => ({ raw: word.raw, kinds: word.parts.map((part) => part.kind) }),
 	});
 
 const projectRedirection = (
-	redirection: ShellRedirection,
+	redirection: ShellRedirection.ShellRedirection,
 ): readonly [number | null, string, ProjectedWord | ProjectedHeredoc] => {
 	const target = redirection.target;
 	return [
@@ -47,7 +51,7 @@ const projectRedirection = (
 	];
 };
 
-export const projectSegment = (segment: ShellSegment): ProjectedSegment => ({
+export const projectSegment = (segment: ShellSegment.ShellSegment): ProjectedSegment => ({
 	words: segment.words.map(projectWord),
 	assignments: segment.assignments.map((assignment) => [assignment.name, projectWord(assignment.value)] as const),
 	redirections: segment.redirections.map(projectRedirection),
@@ -55,14 +59,14 @@ export const projectSegment = (segment: ShellSegment): ProjectedSegment => ({
 	groupDepth: segment.groupDepth,
 });
 
-export const projectScript = (script: ShellScript): ProjectedScript => ({
+export const projectScript = (script: ShellScript.ShellScript): ProjectedScript => ({
 	segments: script.segments.map(projectSegment),
 	comments: script.comments.map((comment) => comment.text),
 	diagnostics: script.diagnostics.map((diagnostic) => diagnostic.code),
 });
 
 /** A command as `[name | null, ...args]`. */
-export const projectCommand = (command: ShellCommand): ReadonlyArray<ProjectedWord | null> => [
+export const projectCommand = (command: ShellCommand.ShellCommand): ReadonlyArray<ProjectedWord | null> => [
 	Option.getOrNull(command.name),
 	...command.args.map(projectWord),
 ];

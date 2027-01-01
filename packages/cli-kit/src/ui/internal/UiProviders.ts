@@ -1,5 +1,6 @@
 import type * as Cli from "@effected/cli-kit";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type { ReactElement, ReactNode } from "react";
@@ -49,8 +50,8 @@ export const treeBase = (theme: Cli.StreamTheme): Effect.Effect<TreeBase> =>
 	Effect.gen(function* () {
 		const neutralize = yield* underGithubActions;
 		const environment = Option.all({
-			terminal: yield* Effect.serviceOption(TerminalEnv),
-			audience: yield* Effect.serviceOption(Audience),
+			terminal: yield* Effect.serviceOption(TerminalEnv.TerminalEnv),
+			audience: yield* Effect.serviceOption(Audience.Audience),
 			links: yield* Effect.serviceOption(CliLinks),
 		});
 		return {

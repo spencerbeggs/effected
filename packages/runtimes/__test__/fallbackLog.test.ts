@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Layer, Logger, Option, References } from "effect";
-import { BunResolver, GitHubReleaseFeed, NetworkError } from "../src/index.js";
+import { BunResolver, GitHubReleaseFeed } from "../src/index.js";
 
 /*
  * The auto strategy's fallback warning. The feed's failure is in the log entry's cause, which an application's
@@ -14,7 +14,7 @@ describe("the fallback warning", () => {
 		"carries the feed's failure as its cause, a plain string naming the runtime, and the runtime as an annotation",
 		() =>
 			Effect.gen(function* () {
-				const failure = new NetworkError({
+				const failure = new GitHubReleaseFeed.NetworkError({
 					url: `https://host.test/hook/${SECRET}`,
 					cause: new Error(`cannot reach ${SECRET}`),
 				});
@@ -32,13 +32,13 @@ describe("the fallback warning", () => {
 						annotations: { ...entry.fiber.getRef(References.CurrentLogAnnotations) },
 					});
 				});
-				const dead = Layer.succeed(GitHubReleaseFeed)({
+				const dead = Layer.succeed(GitHubReleaseFeed.GitHubReleaseFeed)({
 					listReleases: () => Effect.fail(failure),
 					listTags: () => Effect.fail(failure),
 				});
-				const resolved = yield* Effect.flatMap(BunResolver, (resolver) => resolver.resolve({ range: "*" })).pipe(
-					Effect.provide([Layer.provide(BunResolver.layer, dead), Logger.layer([logger])]),
-				);
+				const resolved = yield* Effect.flatMap(BunResolver.BunResolver, (resolver) =>
+					resolver.resolve({ range: "*" }),
+				).pipe(Effect.provide([Layer.provide(BunResolver.layer, dead), Logger.layer([logger])]));
 
 				assert.strictEqual(resolved.source, "cache", "control: the snapshot answered");
 				assert.lengthOf(entries, 1);

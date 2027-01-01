@@ -1,13 +1,12 @@
 // The tier, pinned: `effect` and `@effected/telemetry` are the only imports
-// outside the package, the manifest declares no other runtime dependency, and
-// the entrypoint exports exactly the public surface.
+// outside the package, and the manifest declares no other runtime dependency.
+// `surface.test.ts` holds what each module exports.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { ModuleGraph } from "@effected/testing";
-import * as Shell from "../src/index.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -57,46 +56,5 @@ describe("@effected/shell tier", () => {
 		assert.deepStrictEqual(Object.keys(manifest.dependencies as object), ["@effected/telemetry"]);
 		assert.deepStrictEqual(Object.keys(manifest.peerDependencies as object), ["effect"]);
 		assert.strictEqual(manifest.sideEffects, false);
-	});
-
-	it("exports exactly the public runtime surface", () => {
-		assert.deepStrictEqual(Object.keys(Shell).sort(), [
-			"ShellAnsiCPart",
-			"ShellArithmeticPart",
-			"ShellAssignment",
-			"ShellAssignmentBuiltin",
-			"ShellBarePart",
-			"ShellBracePart",
-			"ShellCommand",
-			"ShellCommandSubstitutionPart",
-			"ShellCommandWalk",
-			"ShellComment",
-			"ShellDiagnostic",
-			"ShellDiagnosticCode",
-			"ShellDoubleQuotedPart",
-			"ShellExpansionPart",
-			"ShellFunction",
-			"ShellGlobPart",
-			"ShellGroup",
-			"ShellHeredoc",
-			"ShellNestedScript",
-			"ShellOpaquePart",
-			"ShellOperator",
-			"ShellProcessSubstitutionPart",
-			"ShellRedirection",
-			"ShellRedirectionMode",
-			"ShellRedirectionOperator",
-			"ShellScript",
-			"ShellSegment",
-			"ShellSegmentRole",
-			"ShellSingleQuotedPart",
-			"ShellSubstitutionPart",
-			"ShellSyntax",
-			"ShellTildePart",
-			"ShellTruncation",
-			"ShellVariablePart",
-			"ShellWord",
-			"ShellWordPart",
-		]);
 	});
 });

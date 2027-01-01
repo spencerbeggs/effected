@@ -1,5 +1,5 @@
-import type { AudienceKind } from "@effected/env";
-import { CurrentRuntimeEnv } from "@effected/env";
+import type * as Audience from "@effected/env/Audience";
+import * as RuntimeEnv from "@effected/env/RuntimeEnv";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -13,7 +13,7 @@ import * as Option from "effect/Option";
  * @internal
  */
 export const underGithubActions: Effect.Effect<boolean> = Effect.gen(function* () {
-	const runtime = yield* Effect.serviceOption(CurrentRuntimeEnv);
+	const runtime = yield* Effect.serviceOption(RuntimeEnv.CurrentRuntimeEnv);
 	return Option.contains(
 		Option.flatMap(runtime, (env) => env.ci),
 		"github-actions",
@@ -29,7 +29,7 @@ export const underGithubActions: Effect.Effect<boolean> = Effect.gen(function* (
  *
  * @internal
  */
-export const autoFormat = (audience: AudienceKind): Effect.Effect<"plain" | "ansi" | "githubLog"> =>
+export const autoFormat = (audience: Audience.Kind): Effect.Effect<"plain" | "ansi" | "githubLog"> =>
 	Effect.gen(function* () {
 		if (audience === "human") return "ansi";
 		if (audience === "agent") return "plain";

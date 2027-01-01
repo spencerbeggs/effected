@@ -2,7 +2,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Depth } from "@effected/testing";
 import { Arbitrary, Schema } from "effect";
-import type { LspPositionEncoding } from "../src/index.js";
 import { LspPositionIndex } from "../src/index.js";
 import { offsetOf, positionOf } from "./helpers/applyEdit.js";
 
@@ -11,7 +10,7 @@ const TOKENS = ["a", "é", "€", "\n", "\r", "\r\n", "\uFEFF", "\u{1F600}", "\u
 const text = Arbitrary.array(Arbitrary.schema(Schema.Literals(TOKENS)), { maxLength: 40 }).pipe(
 	Arbitrary.map((parts) => parts.join("")),
 );
-const ENCODINGS: ReadonlyArray<LspPositionEncoding> = ["utf-8", "utf-16", "utf-32"];
+const ENCODINGS: ReadonlyArray<LspPositionIndex.Encoding> = ["utf-8", "utf-16", "utf-32"];
 const runs = Depth.pick({ sample: 500, full: 10_000 });
 const timeout = Depth.pick({ sample: 30_000, full: 300_000 });
 

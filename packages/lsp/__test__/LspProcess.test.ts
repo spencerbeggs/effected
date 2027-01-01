@@ -2,7 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { LspFrame } from "../src/index.js";
-import type { LspTestFailure } from "../src/testing.js";
+import type { LspTestError } from "../src/testing.js";
 import { LspProcess } from "../src/testing.js";
 import { fakeLspCommand } from "./helpers/fakeLsp.js";
 
@@ -17,7 +17,7 @@ const INITIALIZE = {
 } as const;
 
 /** The rest of a clean lifecycle after `initialize`: `initialized`, `shutdown` (id 2) and `exit`. */
-const finish = (server: LspProcess) =>
+const finish = (server: LspProcess.LspProcess) =>
 	Effect.gen(function* () {
 		yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
 		yield* server.send({ jsonrpc: "2.0", id: 2, method: "shutdown" });
@@ -25,7 +25,7 @@ const finish = (server: LspProcess) =>
 		return yield* server.exitCode;
 	});
 
-const reasonOf = (failure: LspTestFailure) => failure.reason;
+const reasonOf = (failure: LspTestError.LspTestError) => failure.reason;
 
 // Every wait reads real streams and real timers: run under the live clock.
 describe("LspProcess", () => {
@@ -233,7 +233,7 @@ describe("LspProcess.assertOnlyFrames", () => {
 });
 
 /** The methods the fake server received, as its `fixture/received` report before the id-2 shutdown response lists them. */
-const receivedBefore = (server: LspProcess) =>
+const receivedBefore = (server: LspProcess.LspProcess) =>
 	Effect.gen(function* () {
 		yield* server.send({ jsonrpc: "2.0", id: 2, method: "shutdown" });
 		const { seen } = yield* server.readUntilResponse(2);

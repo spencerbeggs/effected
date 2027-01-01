@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Effect, Option } from "effect";
-import { InvalidScheduleDateError, NodeSchedule, isLtsPhase, nodeReleaseLine } from "../src/index.js";
+import { NodeSchedule } from "../src/index.js";
 
 const at = (iso: string): DateTime.Utc => DateTime.makeUnsafe(iso);
 
@@ -64,7 +64,7 @@ describe("NodeSchedule", () => {
 	it.effect("reports an unparseable date rather than defecting", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(NodeSchedule.fromData({ v20: { start: "not-a-date", end: "2026-04-30" } }));
-			assert.instanceOf(error, InvalidScheduleDateError);
+			assert.instanceOf(error, NodeSchedule.InvalidScheduleDateError);
 			assert.strictEqual(error.key, "v20");
 			assert.strictEqual(error.field, "start");
 			assert.strictEqual(error.value, "not-a-date");
@@ -126,19 +126,19 @@ describe("NodeSchedule", () => {
 	);
 
 	it("isLtsPhase covers both LTS phases and neither of the others", () => {
-		assert.isTrue(isLtsPhase("active-lts"));
-		assert.isTrue(isLtsPhase("maintenance-lts"));
-		assert.isFalse(isLtsPhase("current"));
-		assert.isFalse(isLtsPhase("end-of-life"));
+		assert.isTrue(NodeSchedule.isLtsPhase("active-lts"));
+		assert.isTrue(NodeSchedule.isLtsPhase("maintenance-lts"));
+		assert.isFalse(NodeSchedule.isLtsPhase("current"));
+		assert.isFalse(NodeSchedule.isLtsPhase("end-of-life"));
 	});
 
 	describe("the dotted 0.x release lines", () => {
-		it("nodeReleaseLine keys 0.x by minor and everything else by major", () => {
-			assert.strictEqual(nodeReleaseLine({ major: 0, minor: 8 }), "0.8");
-			assert.strictEqual(nodeReleaseLine({ major: 0, minor: 10 }), "0.10");
-			assert.strictEqual(nodeReleaseLine({ major: 0, minor: 12 }), "0.12");
-			assert.strictEqual(nodeReleaseLine({ major: 4, minor: 9 }), "4");
-			assert.strictEqual(nodeReleaseLine({ major: 20, minor: 11 }), "20");
+		it("releaseLine keys 0.x by minor and everything else by major", () => {
+			assert.strictEqual(NodeSchedule.releaseLine({ major: 0, minor: 8 }), "0.8");
+			assert.strictEqual(NodeSchedule.releaseLine({ major: 0, minor: 10 }), "0.10");
+			assert.strictEqual(NodeSchedule.releaseLine({ major: 0, minor: 12 }), "0.12");
+			assert.strictEqual(NodeSchedule.releaseLine({ major: 4, minor: 9 }), "4");
+			assert.strictEqual(NodeSchedule.releaseLine({ major: 20, minor: 11 }), "20");
 		});
 
 		it.effect("keeps v0.8, v0.10 and v0.12 as three distinct entries", () =>

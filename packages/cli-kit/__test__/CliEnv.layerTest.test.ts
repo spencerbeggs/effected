@@ -1,15 +1,16 @@
 // CliEnv.layerTest: the env services a CliEnv.layer would build, from fixed answers, needing nothing and reading no
 // host environment.
 import { assert, describe, it } from "@effect/vitest";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Config, ConfigProvider, Effect, Layer, Option } from "effect";
 import type { CliEnvTestOptions } from "../src/index.js";
 import { CliEnv, CliInteractive, CliTheme } from "../src/index.js";
 
 /** What a program under the layer observes. */
 const observe = Effect.gen(function* () {
-	const terminal = yield* TerminalEnv;
-	const audience = yield* Audience;
+	const terminal = yield* TerminalEnv.TerminalEnv;
+	const audience = yield* Audience.Audience;
 	const theme = yield* CliTheme;
 	return {
 		interactive: yield* CliInteractive,

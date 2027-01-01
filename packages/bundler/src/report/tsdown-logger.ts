@@ -1,4 +1,4 @@
-import { Sgr } from "@effected/env";
+import * as Sgr from "@effected/env/Sgr";
 import type { BuildCollector } from "./collector.js";
 
 /**

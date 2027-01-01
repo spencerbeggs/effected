@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { AudienceKind } from "@effected/env";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import { Console, Effect, Layer, Option } from "effect";
 import { CliLinks, CliTheme, Doc, Render, Status } from "../src/index.js";
 
@@ -18,7 +18,7 @@ const finding = [
 ];
 const PROSE = Array.from({ length: 30 }, (_, i) => `word${i}`).join(" ");
 
-const env = (audience: AudienceKind, isTerminal: boolean, color: "none" | "truecolor" = "none") => {
+const env = (audience: Audience.Kind, isTerminal: boolean, color: "none" | "truecolor" = "none") => {
 	const stream = {
 		isTerminal,
 		color,
@@ -34,7 +34,7 @@ const env = (audience: AudienceKind, isTerminal: boolean, color: "none" | "truec
 	);
 };
 
-const printed = (doc: Parameters<typeof Doc.print>[0], audience: AudienceKind, isTerminal: boolean) =>
+const printed = (doc: Parameters<typeof Doc.print>[0], audience: Audience.Kind, isTerminal: boolean) =>
 	Effect.gen(function* () {
 		const out: Array<string> = [];
 		const double: Console.Console = Object.assign(Object.create(console) as Console.Console, {

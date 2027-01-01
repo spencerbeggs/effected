@@ -1,5 +1,5 @@
-import type { AudienceShape } from "@effected/env";
-import { Audience, TerminalEnv } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import type * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
@@ -89,11 +89,11 @@ export const fallbackTarget: FailureTarget = {
  * Each is read with `serviceOption`, so this never adds a requirement. `audience` overrides the one in context: an
  * audience flag is provided deeper than the environment layer, where the report cannot see it.
  */
-const build = (audience?: AudienceShape, settings: FailureSettings = {}): Effect.Effect<FailureTarget | undefined> =>
+const build = (audience?: Audience.Shape, settings: FailureSettings = {}): Effect.Effect<FailureTarget | undefined> =>
 	Effect.gen(function* () {
 		const theme = yield* Effect.serviceOption(CliTheme);
-		const terminal = yield* Effect.serviceOption(TerminalEnv);
-		const current = yield* Effect.serviceOption(Audience);
+		const terminal = yield* Effect.serviceOption(TerminalEnv.TerminalEnv);
+		const current = yield* Effect.serviceOption(Audience.Audience);
 		const links = yield* Effect.serviceOption(CliLinks);
 		if (Option.isNone(theme) || Option.isNone(terminal) || Option.isNone(links)) return undefined;
 		const shape = audience ?? (Option.isSome(current) ? current.value : undefined);
@@ -101,9 +101,9 @@ const build = (audience?: AudienceShape, settings: FailureSettings = {}): Effect
 		const { displayPath, stackFrames, spans, appModule } = settings;
 		const ctx = yield* Render.context("stderr", displayPath === undefined ? undefined : { displayPath }).pipe(
 			Effect.provideService(CliTheme, theme.value),
-			Effect.provideService(TerminalEnv, terminal.value),
+			Effect.provideService(TerminalEnv.TerminalEnv, terminal.value),
 			Effect.provideService(CliLinks, links.value),
-			Effect.provideService(Audience, shape),
+			Effect.provideService(Audience.Audience, shape),
 		);
 		const format = yield* autoFormat(ctx.audience);
 		return {
@@ -120,7 +120,7 @@ const build = (audience?: AudienceShape, settings: FailureSettings = {}): Effect
  *
  * @internal
  */
-export const refreshFailureTarget = (audience?: AudienceShape, settings?: FailureSettings): Effect.Effect<void> =>
+export const refreshFailureTarget = (audience?: Audience.Shape, settings?: FailureSettings): Effect.Effect<void> =>
 	Effect.gen(function* () {
 		const cell = yield* FailureTargetCell;
 		if (cell === undefined) return;

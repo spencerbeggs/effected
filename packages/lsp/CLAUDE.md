@@ -17,7 +17,7 @@ surface, the framing rules, or the probe's lifecycle sequence.
 
 The main entry does no IO of its own: `LspStdio` returns an Effect for the
 caller's `runMain` and a `Runtime.Teardown`, and takes the process as a
-structural `LspExitHost` parameter rather than reading it. `./testing` does
+structural `LspStdio.ExitHost` parameter rather than reading it. `./testing` does
 IO only through core's `ChildProcessSpawner`, required in `R`. `effect` is
 the only peer, and `@effected/telemetry` (pure: the span veil and `ErrorType.fromCause`)
 the only dependency. `src/` never reads `process`, never imports `node:`,
@@ -34,31 +34,41 @@ guard is `@effected/kit`'s business.
 
 ## Exports
 
-`@effected/lsp` (`src/index.ts`): `LspFrame` (`encode`, `decodeResult`,
-`decode`, `decodeAllResult`, `decodeAll`, `decodeStream`), `LspFrameError`,
-`LspFrameErrorCode`, `LspStdio` (`exitCode`, `launch`, `teardown`), `LspTrace`
-(`request`, `notification`: one span per message for the consumer's
-dispatcher to run each handler under; the kit still owns no loop), `LspUri`
-(`toPath`, `fromPath`), `LspEdit` (`replacement`, `workspace`),
-`LspPositionIndex` (`make`; instances carry `text`, `encoding`,
-`lineCount`, `positionAt`, `offsetAt`), `LspWatchedFiles` (`registration`),
-`LspWatchedFilesUnsupported`, plus the
-`LspFrameDecoded`, `LspMessage`, `LspSessionEnd`, `LspExitHost`,
-`LspUriOptions`, `LspUriPlatform`, `LspEditOptions`, `LspPositionEncoding`,
-`LspPosition`, `LspRange`, `LspTextEdit`, `LspTextDocumentEdit`,
-`LspWorkspaceEdit`, `LspFileWatcher`, `LspRelativePattern`,
-`LspWatchedFilesCapabilities` and `LspWatchedFilesRegistration` types.
+Each module is a namespace on the root and a subpath (`@effected/lsp/LspFrame`),
+under the package's `"./*"` key. A class or type named after its module is
+reached through it, as `LspPositionIndex.LspPositionIndex`.
 
-`@effected/lsp/testing` (`src/testing.ts`): `LspProbe` (`initialize`),
-`LspProcess` (`spawn`; instances carry `send`, `sendRaw`, `nextMessage`,
-`readUntilResponse`, `closeStdin`, `exitCode`, `stderrSoFar`,
-`stderrUntil`, `stderrFinal`, `stdoutSoFar`, `stdoutFinal`,
-`assertOnlyFrames`, `handshake`, `connected`, `pid`, `kill`), `LspTestFailure`, plus the `LspHandshakeOptions` (its `workspaceFolders` is
-omitted from `initialize` unless given, so `null` and absent stay apart), `LspProbeOptions`
-(which extends it), `LspProbeResult`, `LspProcessStderrUntilOptions`, `LspWorkspaceFolder` and `LspMessage` types. `connected` turns
-true when a reader reads a successful response to an `initialize` that `send` (or `handshake`) sent: `send` records
-each `initialize` id, so a hand-sent one counts too; `LspProbe` builds its request with the same `initializeRequest`.
-`testing.ts` re-exports `LspMessage` because its own signatures name it; api-extractor models each entrypoint as its own surface.
+| Module | Members |
+| --- | --- |
+| `LspEdit` | `replacement`, `makeWorkspaceEdit`; `Options`, `Range`, `TextEdit`, `TextDocumentEdit`, `WorkspaceEdit` |
+| `LspFrame` | `encode`, `decodeResult`, `decode`, `decodeAllResult`, `decodeAll`, `decodeStream`; `Decoded`, `ErrorCode`, `LspFrameError` |
+| `LspMessage` | `LspMessage`, a type; the module has no runtime export |
+| `LspPositionIndex` | `make`; `LspPositionIndex` (`text`, `encoding`, `lineCount`, `positionAt`, `offsetAt`), `Encoding`, `Position` |
+| `LspStdio` | `exitCode`, `launch`, `makeTeardown`; `SessionEnd`, `ExitHost` |
+| `LspTrace` | `request`, `notification`: one span per message for the consumer's dispatcher to run each handler under; the kit still owns no loop |
+| `LspUri` | `toPath`, `fromPath`; `Options`, `Platform` |
+| `LspWatchedFiles` | `registrationResult`; `Capabilities`, `FileWatcher`, `RelativePattern`, `Registration`, `LspWatchedFilesUnsupportedError` |
+
+`@effected/lsp/testing` (`src/testing.ts`) lists the modules of `src/testing/`,
+which have no subpath:
+
+| Module | Members |
+| --- | --- |
+| `LspProbe` | `initialize`; `Options` (which extends `LspProcess.HandshakeOptions`), `Result` |
+| `LspProcess` | `spawn`; `LspProcess` (`send`, `sendRaw`, `nextMessage`, `readUntilResponse`, `closeStdin`, `exitCode`, `stderrSoFar`, `stderrUntil`, `stderrFinal`, `stdoutSoFar`, `stdoutFinal`, `assertOnlyFrames`, `handshake`, `connected`, `pid`, `kill`), `HandshakeOptions` (its `workspaceFolders` is omitted from `initialize` unless given, so `null` and absent stay apart), `StderrUntilOptions`, `WorkspaceFolder` |
+| `LspTestError` | `LspTestError`, declared in `src/internal/lspTestError.ts` because the internals construct it |
+
+`connected` turns true when a reader reads a successful response to an
+`initialize` that `send` (or `handshake`) sent: `send` records each
+`initialize` id, so a hand-sent one counts too; `LspProbe` builds its request
+with the same `initializeRequest`. The testing entry re-exports no type of a
+main module, so a consumer takes `LspMessage` from its own subpath. No subpath
+names `LspTestError`, so a consumer that emits declarations annotates an export
+whose type holds it; `built-package.int.test.ts` compiles both forms.
+
+These strings are read at run time and never change with a rename: the five
+span names, the `LspUri.fromPath:` and `LspPositionIndex:` prefixes of the
+messages, and the identifiers `LspFrameError`, `LspTestError` and `LspWatchedFilesUnsupportedError`.
 
 ## Load-bearing decisions
 
@@ -79,16 +89,16 @@ each `initialize` id, so a hand-sent one counts too; `LspProbe` builds its reque
   program applies, so a `LogToStderr` provided inside never reaches it and
   a layer that fails to build prints onto the wire. `launch` catches the
   cause inside its own `LogToStderr` provision, logs it, and fails with the
-  internal `LaunchFailed`, marked `Runtime.errorReported = false` and
+  internal `LaunchFailedError`, marked `Runtime.errorReported = false` and
   carrying the original `Runtime.errorExitCode` — the `McpStdio.launch`
   shape. `disableErrorReporting` on `runMain` would also work, but only if
   every consumer remembers it; the marker travels with the failure.
 - **The shutdown/exit state lives in the server's message loop.** The kit
   owns no loop, so it cannot see `shutdown` or `exit`: the program returns
-  an `LspSessionEnd` (`reason`, `shutdownReceived`) and `LspStdio.exitCode`
+  an `LspStdio.SessionEnd` (`reason`, `shutdownReceived`) and `LspStdio.exitCode`
   applies the specification's rule (1 only for `exit` without `shutdown`;
   a stdin close is 0). okfit's `ListenOutcome` already has this shape.
-- **`LspStdio.teardown(host)` always ends the process through the host.**
+- **`LspStdio.makeTeardown(host)` always ends the process through the host.**
   `runMain` leaves a code-0 exit to the event loop draining, and any handle
   the server does not own stops it draining: `vscode-languageserver`'s
   `--clientProcessId` liveness interval, or a raw `process.stdin` listener,
@@ -99,10 +109,10 @@ each `initialize` id, so a hand-sent one counts too; `LspProbe` builds its reque
   is deliberately no drain-only teardown; `LspStdio.test.ts` pins the hang
   with a no-op host plus a held interval as the control.
 - **One stdout reader.** `LspProbe` runs on `spawnParts` from
-  `LspProcess.ts` (internal), with a `settle` option that waits for the
+  `src/testing/internal/process.ts`, as `LspProcess.spawn` does, with a `settle` option that waits for the
   exit code (into `StreamEnded`'s message) and the whole stderr (onto its
   `stderr` field) — safe only under the probe's outer timeout.
-- **No `LspTestFailure` message carries what the server wrote.** Stderr
+- **No `LspTestError` message carries what the server wrote.** Stderr
   goes on `stderr`, a frame excerpt or a non-JSON-RPC body on `stdout`, and
   `messageWithOutput()` renders the tail on request. The
   `effected.lsp.LspProbe.initialize` span is veiled with
@@ -136,14 +146,17 @@ each `initialize` id, so a hand-sent one counts too; `LspProbe` builds its reque
   uses it. Prebuilt, `O(log n)` per lookup in every encoding (checkpoints
   every 64 units, pinned by `LspPositionIndex.hostile.test.ts`), clamps as
   the specification prescribes (no `Option`), never answers inside a `\r\n`
-  or a code point. No static one-shot duplicates the instance methods.
+  or a code point. No one-shot function duplicates the instance methods.
   Rulings in `okf/modules/lsp.md` ("Positions").
 - **`LspWatchedFiles` refuses a registration whole** and never rewrites a
   relative pattern as a string glob; it builds requests and sends nothing.
   Rulings in `okf/modules/lsp.md` ("Watched files").
 - **`src/` is erasable TypeScript only.** `fixtures/lsp-main.ts` runs it
   under Node's strip-only mode: no parameter properties, enums or
-  namespaces, or every `LspStdio` real-process test dies at load.
+  `namespace` blocks, or every `LspStdio` real-process test dies at load.
+- **`LspProcess`'s constructor is private**, and `spawn` reaches it through a
+  module-local `let` that a `static {}` block assigns. `LspPositionIndex`'s is
+  public, because `make` is a function beside the class.
 - **The `./testing` split mirrors `@effected/mcp-kit`.** `entrypoints.test.ts`
   pins that nothing reachable from `.` imports the probe, with positive
   controls.

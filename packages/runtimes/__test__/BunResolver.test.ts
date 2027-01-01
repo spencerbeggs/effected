@@ -1,38 +1,29 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Range from "@effected/semver/Range";
 import { Effect, Layer } from "effect";
-import {
-	BunResolver,
-	DenoResolver,
-	FreshnessError,
-	GitHubReleaseEntry,
-	GitHubReleaseFeed,
-	NetworkError,
-	NoMatchingVersionError,
-	UnresolvableDefaultError,
-} from "../src/index.js";
+import { BunResolver, DenoResolver, GitHubReleaseFeed, ResolvedVersions } from "../src/index.js";
 
 const release = (tag: string, date = "2024-03-01T00:00:00Z") =>
-	GitHubReleaseEntry.make({ tag_name: tag, draft: false, prerelease: false, published_at: date });
+	GitHubReleaseFeed.Entry.make({ tag_name: tag, draft: false, prerelease: false, published_at: date });
 
 /** A client that serves a canned release list, whatever repository it is asked for. */
-const feedServing = (releases: ReadonlyArray<GitHubReleaseEntry>) =>
-	Layer.succeed(GitHubReleaseFeed)({
+const feedServing = (releases: ReadonlyArray<GitHubReleaseFeed.Entry>) =>
+	Layer.succeed(GitHubReleaseFeed.GitHubReleaseFeed)({
 		listReleases: () => Effect.succeed(releases),
 		listTags: () => Effect.succeed([]),
 	});
 
 /** A client whose every call fails, to drive the auto strategy onto its fallback. */
-const deadFeed = Layer.succeed(GitHubReleaseFeed)({
-	listReleases: () => Effect.fail(new NetworkError({ url: "https://api.github.com", cause: "down" })),
-	listTags: () => Effect.fail(new NetworkError({ url: "https://api.github.com", cause: "down" })),
+const deadFeed = Layer.succeed(GitHubReleaseFeed.GitHubReleaseFeed)({
+	listReleases: () => Effect.fail(new GitHubReleaseFeed.NetworkError({ url: "https://api.github.com", cause: "down" })),
+	listTags: () => Effect.fail(new GitHubReleaseFeed.NetworkError({ url: "https://api.github.com", cause: "down" })),
 });
 
 describe("BunResolver", () => {
 	it.effect("resolves live releases and marks them as api", () =>
 		Effect.gen(function* () {
 			const result = yield* Effect.gen(function* () {
-				const resolver = yield* BunResolver;
+				const resolver = yield* BunResolver.BunResolver;
 				return yield* resolver.resolve({ range: "^1.0.0", increments: "patch" });
 			}).pipe(
 				Effect.provide(
@@ -52,7 +43,7 @@ describe("BunResolver", () => {
 	it.effect("the auto strategy falls back to the snapshot and marks it as cache", () =>
 		Effect.gen(function* () {
 			const result = yield* Effect.gen(function* () {
-				const resolver = yield* BunResolver;
+				const resolver = yield* BunResolver.BunResolver;
 				return yield* resolver.resolve({ range: "^1.0.0" });
 			}).pipe(Effect.provide(BunResolver.layer.pipe(Layer.provide(deadFeed))));
 
@@ -68,11 +59,11 @@ describe("BunResolver", () => {
 			// through, which is precisely what `FreshnessError` exists to wrap.
 			const error = yield* Effect.flip(
 				Effect.gen(function* () {
-					const resolver = yield* BunResolver;
+					const resolver = yield* BunResolver.BunResolver;
 					return yield* resolver.resolve({ range: "^1.0.0" });
 				}).pipe(Effect.provide(BunResolver.layerFresh.pipe(Layer.provide(deadFeed)))),
 			);
-			assert.instanceOf(error, FreshnessError);
+			assert.instanceOf(error, ResolvedVersions.FreshnessError);
 			assert.strictEqual(error.runtime, "bun");
 		}),
 	);
@@ -84,11 +75,11 @@ describe("BunResolver", () => {
 			// caller explicitly asked for is the same defect as node's silent LTS swap.
 			const error = yield* Effect.flip(
 				Effect.gen(function* () {
-					const resolver = yield* BunResolver;
+					const resolver = yield* BunResolver.BunResolver;
 					return yield* resolver.resolve({ range: "^1.0.0", defaultVersion: ">=900" });
 				}).pipe(Effect.provide(BunResolver.layerOffline)),
 			);
-			assert.instanceOf(error, UnresolvableDefaultError);
+			assert.instanceOf(error, ResolvedVersions.UnresolvableDefaultError);
 			assert.strictEqual(error.runtime, "bun");
 			assert.strictEqual(error.defaultVersion, ">=900");
 		}),
@@ -97,7 +88,7 @@ describe("BunResolver", () => {
 	it.effect("a default range that does match is still resolved", () =>
 		Effect.gen(function* () {
 			const result = yield* Effect.gen(function* () {
-				const resolver = yield* BunResolver;
+				const resolver = yield* BunResolver.BunResolver;
 				return yield* resolver.resolve({ range: "^1.0.0", defaultVersion: "^1.0.0" });
 			}).pipe(Effect.provide(BunResolver.layerOffline));
 			assert.isDefined(result.default);
@@ -108,7 +99,7 @@ describe("BunResolver", () => {
 	it.effect("drops drafts, prereleases and undated releases", () =>
 		Effect.gen(function* () {
 			const result = yield* Effect.gen(function* () {
-				const resolver = yield* BunResolver;
+				const resolver = yield* BunResolver.BunResolver;
 				return yield* resolver.resolve({ range: "*", increments: "patch" });
 			}).pipe(
 				Effect.provide(
@@ -116,13 +107,13 @@ describe("BunResolver", () => {
 						Layer.provide(
 							feedServing([
 								release("bun-v1.2.0"),
-								GitHubReleaseEntry.make({
+								GitHubReleaseFeed.Entry.make({
 									tag_name: "bun-v1.3.0",
 									draft: true,
 									prerelease: false,
 									published_at: "2024-04-01T00:00:00Z",
 								}),
-								GitHubReleaseEntry.make({
+								GitHubReleaseFeed.Entry.make({
 									tag_name: "bun-v1.4.0",
 									draft: false,
 									prerelease: true,
@@ -130,13 +121,13 @@ describe("BunResolver", () => {
 								}),
 								// v3 invented `new Date()` for an undated release, which made
 								// every historical one look like it shipped today.
-								GitHubReleaseEntry.make({
+								GitHubReleaseFeed.Entry.make({
 									tag_name: "bun-v1.5.0",
 									draft: false,
 									prerelease: false,
 									published_at: null,
 								}),
-								GitHubReleaseEntry.make({
+								GitHubReleaseFeed.Entry.make({
 									tag_name: "not-a-version",
 									draft: false,
 									prerelease: false,
@@ -156,7 +147,7 @@ describe("BunResolver", () => {
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
 				Effect.gen(function* () {
-					const resolver = yield* BunResolver;
+					const resolver = yield* BunResolver.BunResolver;
 					return yield* resolver.resolve({ range: "%%%" });
 				}).pipe(Effect.provide(BunResolver.layerOffline)),
 			);
@@ -168,11 +159,11 @@ describe("BunResolver", () => {
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
 				Effect.gen(function* () {
-					const resolver = yield* BunResolver;
+					const resolver = yield* BunResolver.BunResolver;
 					return yield* resolver.resolve({ range: ">=900" });
 				}).pipe(Effect.provide(BunResolver.layerOffline)),
 			);
-			assert.instanceOf(error, NoMatchingVersionError);
+			assert.instanceOf(error, ResolvedVersions.NoMatchingVersionError);
 			assert.strictEqual(error.runtime, "bun");
 			assert.isUndefined(error.phases, "phases are a Node concept and must not appear here");
 		}),
@@ -183,7 +174,7 @@ describe("DenoResolver", () => {
 	it.effect("strips a leading v and reports live provenance", () =>
 		Effect.gen(function* () {
 			const result = yield* Effect.gen(function* () {
-				const resolver = yield* DenoResolver;
+				const resolver = yield* DenoResolver.DenoResolver;
 				return yield* resolver.resolve({ range: "^2.0.0", increments: "patch" });
 			}).pipe(
 				Effect.provide(DenoResolver.layer.pipe(Layer.provide(feedServing([release("v2.1.0"), release("v2.0.0")])))),
@@ -197,7 +188,7 @@ describe("DenoResolver", () => {
 	it.effect("resolves from the bundled snapshot offline", () =>
 		Effect.gen(function* () {
 			const result = yield* Effect.gen(function* () {
-				const resolver = yield* DenoResolver;
+				const resolver = yield* DenoResolver.DenoResolver;
 				return yield* resolver.resolve({ range: "^2.0.0" });
 			}).pipe(Effect.provide(DenoResolver.layerOffline));
 
@@ -210,11 +201,11 @@ describe("DenoResolver", () => {
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
 				Effect.gen(function* () {
-					const resolver = yield* DenoResolver;
+					const resolver = yield* DenoResolver.DenoResolver;
 					return yield* resolver.resolve({ range: ">=900" });
 				}).pipe(Effect.provide(DenoResolver.layerOffline)),
 			);
-			assert.instanceOf(error, NoMatchingVersionError);
+			assert.instanceOf(error, ResolvedVersions.NoMatchingVersionError);
 			assert.strictEqual(error.runtime, "deno");
 		}),
 	);

@@ -14,7 +14,7 @@ How the process ends decides who flushes the exporter:
 
 | The process ends by | What flushes the exporter |
 | :-- | :-- |
-| The `exit` notification, stdin closing, SIGINT or SIGTERM | The program ends, the scope of its `Effect.provide` closes and releases the telemetry layer, which drains the exporter. `LspStdio.teardown` then ends the process |
+| The `exit` notification, stdin closing, SIGINT or SIGTERM | The program ends, the scope of its `Effect.provide` closes and releases the telemetry layer, which drains the exporter. `LspStdio.makeTeardown` then ends the process |
 | The program failing (a layer that fails to build, a defect) | The same release: `LspStdio.launch` reports the failure on stderr and the scope still closes |
 | A guard exit under `ProcessGuard.run`: an uncaught exception or unhandled rejection the policy exits on, or a startup failure | Nothing, unless you register `beforeExit` with `guard.useBeforeExit`: a guard exit skips every finalizer |
 | A crash the policy only logs: `"log"`, or `"exitBeforeConnect"` once `markConnected` has run | Nothing at the crash, and nothing needs to: the process does not exit, `beforeExit` does not run, and the spans flush when the server later ends by one of the rows above |
@@ -29,7 +29,7 @@ flusher. It returns `layer`, for the program, and `beforeExit`, for the guard.
 
 ```ts
 import { ProcessTelemetry, TraceLevel } from "@effected/kit"
-import { LspStdio, type LspSessionEnd } from "@effected/lsp"
+import { LspStdio } from "@effected/lsp"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Otlp, OtlpExporter, OtlpSerialization } from "effect/observability"
@@ -37,7 +37,7 @@ import { Otlp, OtlpExporter, OtlpSerialization } from "effect/observability"
 // Your server's own version, from your build, its own layers, and its message loop.
 const VERSION = "1.0.0"
 declare const AppLayer: Layer.Layer<never>
-declare const serve: Effect.Effect<LspSessionEnd>
+declare const serve: Effect.Effect<LspStdio.SessionEnd>
 
 // One build of the exporter, shared by the program and the guard's flush.
 export const telemetry = ProcessTelemetry.make({
@@ -73,7 +73,7 @@ await ProcessGuard.run({
     const { LspStdio } = await import("@effected/lsp")
     const { program, telemetry } = await import("./server.js")
     guard.useBeforeExit(telemetry.beforeExit)
-    NodeRuntime.runMain(program, { teardown: LspStdio.teardown(process) })
+    NodeRuntime.runMain(program, { teardown: LspStdio.makeTeardown(process) })
     guard.markConnected()
   },
 })

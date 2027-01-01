@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer, Option, Stdio, Terminal } from "effect";
 import { TerminalCapabilities } from "effect/cli";
 import type { Env } from "../src/internal/types.js";
-import { TerminalEnv } from "../src/TerminalEnv.js";
+import * as TerminalEnv from "../src/TerminalEnv.js";
 
 const withEnv = (env: Env) => Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(env));
 
@@ -47,25 +47,31 @@ describe("TerminalEnv.colorLevelFrom", () => {
 				{ CI: "true", GITHUB_ACTIONS: "true" },
 				{ NO_COLOR: "1", TERM: "xterm-256color" },
 			]) {
-				assert.strictEqual(TerminalEnv.colorLevelFrom(env, true), nodeDepth(env), JSON.stringify(env));
+				assert.strictEqual(TerminalEnv.colorLevelFrom(env, { isTTY: true }), nodeDepth(env), JSON.stringify(env));
 			}
 		}),
 	);
 
 	it.effect("a stream that is not a terminal has none, unless FORCE_COLOR says otherwise", () =>
 		Effect.sync(() => {
-			assert.strictEqual(TerminalEnv.colorLevelFrom({ TERM: "xterm-256color" }, false), "none");
-			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: "2" }, false), "256");
+			assert.strictEqual(TerminalEnv.colorLevelFrom({ TERM: "xterm-256color" }, { isTTY: false }), "none");
+			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: "2" }, { isTTY: false }), "256");
 			// FORCE_COLOR beats NO_COLOR, as in Node.
-			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: "3", NO_COLOR: "1" }, false), "truecolor");
+			assert.strictEqual(
+				TerminalEnv.colorLevelFrom({ FORCE_COLOR: "3", NO_COLOR: "1" }, { isTTY: false }),
+				"truecolor",
+			);
 		}),
 	);
 
 	it.effect("an empty or undefined value reads as unset, as the layer reads it", () =>
 		Effect.sync(() => {
 			// Unnormalised, FORCE_COLOR="" would force basic colour onto a pipe.
-			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: "" }, false), "none");
-			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: undefined, TERM: "xterm" }, true), "basic");
+			assert.strictEqual(TerminalEnv.colorLevelFrom({ FORCE_COLOR: "" }, { isTTY: false }), "none");
+			assert.strictEqual(
+				TerminalEnv.colorLevelFrom({ FORCE_COLOR: undefined, TERM: "xterm" }, { isTTY: true }),
+				"basic",
+			);
 		}),
 	);
 
@@ -74,14 +80,18 @@ describe("TerminalEnv.colorLevelFrom", () => {
 			for (const env of [{ TERM: "xterm-256color" }, { FORCE_COLOR: "1" }, { FORCE_COLOR: "" }, { NO_COLOR: "x" }]) {
 				for (const isTTY of [true, false]) {
 					const layered = yield* Effect.gen(function* () {
-						return (yield* TerminalEnv).stdout.color;
+						return (yield* TerminalEnv.TerminalEnv).stdout.color;
 					}).pipe(
 						Effect.provide(
 							TerminalEnv.layer().pipe(Layer.provide(Layer.merge(stdio({ stdin: isTTY, stdout: isTTY }), terminal))),
 						),
 						withEnv(env),
 					);
-					assert.strictEqual(TerminalEnv.colorLevelFrom(env, isTTY), layered, `${JSON.stringify(env)} tty=${isTTY}`);
+					assert.strictEqual(
+						TerminalEnv.colorLevelFrom(env, { isTTY }),
+						layered,
+						`${JSON.stringify(env)} tty=${isTTY}`,
+					);
 				}
 			}
 		}),
@@ -97,7 +107,7 @@ const coreCaps = (env: Env, io: { readonly stdin: boolean; readonly stdout: bool
 /** The kit's projection of the same facts: the snapshot `TerminalEnv.layer` builds, and the record's `TERM`. */
 const kitCaps = (env: Env, io: { readonly stdin: boolean; readonly stdout: boolean }) =>
 	Effect.gen(function* () {
-		return TerminalEnv.capabilities(yield* TerminalEnv, env.TERM);
+		return TerminalEnv.makeCapabilities(yield* TerminalEnv.TerminalEnv, env.TERM);
 	}).pipe(Effect.provide(TerminalEnv.layer().pipe(Layer.provide(Layer.merge(stdio(io), terminal)))), withEnv(env));
 
 const IO = [
@@ -107,7 +117,7 @@ const IO = [
 	{ stdin: false, stdout: false },
 ] as const;
 
-describe("TerminalEnv.capabilities", () => {
+describe("TerminalEnv.makeCapabilities", () => {
 	it.effect("match core's detection wherever the colour rules agree", () =>
 		Effect.gen(function* () {
 			for (const env of [{ TERM: "xterm-256color" }, { TERM: "dumb" }, { NO_COLOR: "1", TERM: "xterm" }]) {
@@ -142,14 +152,18 @@ describe("TerminalEnv.capabilities", () => {
 				stderr: { isTerminal: true, color: "256", hyperlinks: false, columns: Option.none() },
 				width: () => 80,
 			} as const;
-			assert.deepStrictEqual(TerminalEnv.capabilities(snapshot), { canColor: true, canAnimate: true, canPrompt: true });
-			assert.deepStrictEqual(TerminalEnv.capabilities(snapshot, "dumb"), {
+			assert.deepStrictEqual(TerminalEnv.makeCapabilities(snapshot), {
+				canColor: true,
+				canAnimate: true,
+				canPrompt: true,
+			});
+			assert.deepStrictEqual(TerminalEnv.makeCapabilities(snapshot, "dumb"), {
 				canColor: true,
 				canAnimate: false,
 				canPrompt: false,
 			});
 			assert.deepStrictEqual(
-				TerminalEnv.capabilities({ ...snapshot, stdout: { ...snapshot.stdout, color: "none" } }, "xterm"),
+				TerminalEnv.makeCapabilities({ ...snapshot, stdout: { ...snapshot.stdout, color: "none" } }, "xterm"),
 				{ canColor: false, canAnimate: true, canPrompt: true },
 			);
 		}),

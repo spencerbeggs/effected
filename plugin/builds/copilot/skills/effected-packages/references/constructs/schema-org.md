@@ -5,31 +5,56 @@
 
 | Construct | Kind | Purpose | Reach for it when |
 | --- | --- | --- | --- |
-| `APIReference` | Class | A schema.org `APIReference` — documentation of an API surface. | schema.org APIReference node, structured data for a documented api surface |
-| `ConflictingTermError` | Class | Indicates that a key in a node's `additional` catch-all collides with a typed field on that node, or with `@id` or `@type`. | handle a catch-all key colliding with a typed field, @id or @type when building a json-ld document |
-| `Conformance` | Class | The offline conformance gate: does schema.org define this `@type`, and is every property on it legal for that type? | from `@effected/schema-org/validate` — validate a json-ld document against schema.org offline, gate structured data in ci without a live validator |
-| `ConformanceIssue` | Variable + TypeAlias | Anything `Conformance.check` can report. | from `@effected/schema-org/validate` — the union of everything conformance checking can report about a json-ld document |
-| `ConformanceOptions` | Interface | Which issue kinds fail `Conformance.validateResult`. | from `@effected/schema-org/validate` |
-| `CreativeWork` | Class | A schema.org `CreativeWork` — the general node for a created work, and the base vocabulary the more specific nodes in this package extend. | schema.org CreativeWork node, the general created-work vocabulary other nodes extend |
-| `CreativeWorkFields` | Variable | The fields shared by every `CreativeWork` descendant this package models, spread into `CreativeWork`, `SoftwareSourceCode`, `TechArticle` and `APIReference`. | the shared CreativeWork field set, spread into a node class you are composing |
-| `DanglingReference` | Class | A reference to an `@id` no node in the graph defines. | from `@effected/schema-org/validate` — a json-ld reference pointing at an @id no node in the document defines, legal but reportable |
-| `DeprecatedProperty` | Class | A property schema.org has deprecated. Valid but flagged, exactly as `DeprecatedType` is. | from `@effected/schema-org/validate` — a schema.org property that is deprecated, valid but flagged |
-| `DeprecatedType` | Class | A node whose `@type` schema.org has deprecated. | from `@effected/schema-org/validate` — a schema.org type that is deprecated, valid but flagged |
-| `DuplicateNodeIdError` | Class | Indicates that two nodes in one graph claim the same `@id`. | handle two json-ld nodes claiming the same @id when assembling a document |
-| `HasNodeId` | Interface | Anything carrying an `@id`. Every node class in this package satisfies it. | |
-| `InvalidNodeIdError` | Class | Indicates that a string is not usable as a JSON-LD node identifier: it is empty, contains whitespace, or contains a control character. | handle a json-ld @id that is empty, has whitespace or carries a control character |
-| `JsonLdDocument` | Class | A JSON-LD document: `@context` plus a flat `@graph` of nodes that reference each other by `@id`. | assemble schema.org nodes into one json-ld document and serialize it safely into a script element |
-| `JsonLdNode` | Variable + TypeAlias | Any node this package can place in a graph. | the union of node types a json-ld document can hold |
-| `NodeId` | Variable | A JSON-LD node identifier: a non-empty string carrying no whitespace and no control characters. | the json-ld node identifier rule as a schema, reuse the @id validity check by identity |
-| `NodeRef` | Class | A reference from one node to another: the `{"@id": "…"}` form. | point one schema.org node at another by @id instead of embedding it |
-| `NonConformantGraphError` | Class | Indicates that a graph carries at least one conformance issue of a kind the gate was configured to fail on. | from `@effected/schema-org/validate` — handle a json-ld document failing its schema.org conformance gate |
-| `Organization` | Class | A schema.org `Organization` — a company, project or team that authors or publishes a work. | schema.org Organization node, structured data for a company or group |
-| `Person` | Class | A schema.org `Person` — an author, maintainer or contributor. | schema.org Person node, structured data for an author or maintainer |
-| `PropertyNotOnType` | Class | A property schema.org defines, used on a type it is not legal on. | from `@effected/schema-org/validate` — a property schema.org does not define on the type carrying it, including by inheritance |
-| `SoftwareSourceCode` | Class | A schema.org `SoftwareSourceCode` — the node describing a package's source. | schema.org SoftwareSourceCode node, structured data for a package's source |
-| `TechArticle` | Class | A schema.org `TechArticle` — a piece of technical documentation. | schema.org TechArticle node, structured data for a documentation page |
-| `TechArticleFields` | Variable | The fields shared by `TechArticle` and its descendant `APIReference`. | the shared TechArticle field set, spread into a node class you are composing |
-| `TermKind` | Variable + TypeAlias | Which kind of term a `UnknownTerm` issue is about. | from `@effected/schema-org/validate` — whether a conformance issue is about a schema.org type or a property |
-| `ThingFields` | Variable | The fields every schema.org node in this package carries, spread into each node class rather than inherited. | the shared Thing field set every schema.org node in this package carries |
-| `UnknownTerm` | Class | A term the vendored schema.org vocabulary does not define at all. | from `@effected/schema-org/validate` — a term schema.org does not define at all, reported and never silently passed |
-| `Vocabulary` | Class | A read API over the vendored schema.org vocabulary: which terms exist, how the class hierarchy runs, and which properties a type may legally carry. | from `@effected/schema-org/validate` — ask the vendored schema.org vocabulary directly about types, properties and inheritance |
+| `APIReference` | Namespace | The documentation of an API surface. | schema.org APIReference node, structured data for a documented api surface |
+| `APIReference.APIReference` | Class | A schema.org `APIReference` — documentation of an API surface. | schema.org APIReference node, build structured data for a documented api surface |
+| `Conformance` | Namespace | The offline conformance gate: does schema.org define this `@type`, and is every property on it legal for that type? | validate a json-ld document against schema.org offline, gate structured data in ci without a live validator |
+| `Conformance.DanglingReference` | Class | A reference to an `@id` no node in the graph defines. | a json-ld reference pointing at an @id no node in the document defines, legal but reportable |
+| `Conformance.DeprecatedProperty` | Class | A property schema.org has deprecated. Valid but flagged, exactly as `Conformance.DeprecatedType` is. | a schema.org property that is deprecated, valid but flagged |
+| `Conformance.DeprecatedType` | Class | A node whose `@type` schema.org has deprecated. | a schema.org type that is deprecated, valid but flagged |
+| `Conformance.Issue` | Variable + TypeAlias | Anything `Conformance.check` can report. | the union of everything conformance checking can report about a json-ld document |
+| `Conformance.NonConformantGraphError` | Class | Indicates that a graph carries at least one conformance issue of a kind the gate was configured to fail on. | handle a json-ld document failing its schema.org conformance gate |
+| `Conformance.Options` | Interface | Which issue kinds fail `Conformance.validateResult`. | |
+| `Conformance.PropertyNotOnType` | Class | A property schema.org defines, used on a type it is not legal on. | a property schema.org does not define on the type carrying it, including by inheritance |
+| `Conformance.TermKind` | Variable + TypeAlias | Which kind of term a `Conformance.UnknownTerm` issue is about. | whether a conformance issue is about a schema.org type or a property |
+| `Conformance.UnknownTerm` | Class | A term the vendored schema.org vocabulary does not define at all. | a term schema.org does not define at all, reported and never silently passed |
+| `Conformance.check` | Function | Every conformance issue in `graph`, in node order. **Total: it never fails and never throws.** | list every schema.org conformance issue in a json-ld document, for a lint report |
+| `Conformance.validate` | Function | The `Effect` twin of `Conformance.validateResult`, derived from it so the two cannot drift. Nothing here is asynchronous and nothing does IO, so the `Effect` carries only the span and the error channel. | the Effect form of the schema.org conformance gate, with a span |
+| `Conformance.validateResult` | Function | The gate: the graph back when it conforms, or `Conformance.NonConformantGraphError` carrying every issue when it does not. | gate a json-ld document on schema.org conformance in ci, choosing which issues fail |
+| `CreativeWork` | Namespace | A created work, and the fields every kind of work shares. | schema.org CreativeWork node, the general created-work vocabulary other nodes extend |
+| `CreativeWork.CreativeWork` | Class | A schema.org `CreativeWork` — the general node for a created work, and the base vocabulary the more specific nodes in this package extend. | schema.org CreativeWork node, build structured data for a work with no more specific type |
+| `CreativeWork.Fields` | Variable | The fields shared by every `CreativeWork` descendant this package models, spread into `CreativeWork`, `SoftwareSourceCode`, `TechArticle` and `APIReference`. | the shared CreativeWork field set, spread into a node class you are composing |
+| `JsonLdDocument` | Namespace | A JSON-LD document of typed nodes: assemble it with `buildResult` or `build`, which check identity, and write it with `toScriptBody()`, the escaped serializer. | assemble schema.org nodes into one json-ld document and serialize it safely into a script element |
+| `JsonLdDocument.ConflictingTermError` | Class | Indicates that a key in a node's `additional` catch-all collides with a typed field on that node, or with `@id` or `@type`. | handle a catch-all key colliding with a typed field, @id or @type when building a json-ld document |
+| `JsonLdDocument.DuplicateNodeIdError` | Class | Indicates that two nodes in one graph claim the same `@id`. | handle two json-ld nodes claiming the same @id when assembling a document |
+| `JsonLdDocument.JsonLdDocument` | Class | A JSON-LD document: `@context` plus a flat `@graph` of nodes that reference each other by `@id`. | a json-ld document, serialize it with toScriptBody into a script element, list its dangling references |
+| `JsonLdDocument.Node` | Variable + TypeAlias | Any node this package can place in a graph. | the union of node types a json-ld document can hold |
+| `JsonLdDocument.build` | Function | The `Effect` twin of `JsonLdDocument.buildResult`, derived from it so the two cannot drift. Nothing here is asynchronous and nothing does IO, so the `Effect` carries only the span and the error channel. | the Effect form of assembling a json-ld document, with a span |
+| `JsonLdDocument.buildResult` | Function | Assembles nodes into a graph, checking identity. | assemble schema.org nodes into a json-ld document with every @id checked |
+| `NodeRef` | Namespace | A reference from one node to another, the rule for a node's identifier, and the failure of an identifier that breaks it. | point one schema.org node at another by @id instead of embedding it |
+| `NodeRef.HasNodeId` | Interface | Anything carrying an `@id`. Every node class in this package satisfies it. | |
+| `NodeRef.InvalidNodeIdError` | Class | Indicates that a string is not usable as a JSON-LD node identifier: it is empty, contains whitespace, or contains a control character. | handle a json-ld @id that is empty, has whitespace or carries a control character |
+| `NodeRef.NodeId` | Variable | A JSON-LD node identifier: a non-empty string carrying no whitespace and no control characters. | the json-ld node identifier rule as a schema, reuse the @id validity check by identity |
+| `NodeRef.NodeRef` | Class | A reference from one node to another: the `{"@id": "…"}` form. | a json-ld reference to another node, the {"@id": ...} form as a schema |
+| `NodeRef.isValidId` | Function | Whether a string is usable as an `@id`: non-empty, no whitespace, no control characters. | test whether a string is usable as a json-ld @id |
+| `NodeRef.to` | Function | Builds a reference to a node you are already holding, or to a bare identifier string. | reference a schema.org node you hold, or a bare @id, without validating it |
+| `NodeRef.toChecked` | Function | The `Effect` twin of `NodeRef.toCheckedResult`, derived from it so the two cannot drift. | the Effect form of a checked json-ld reference, with a span |
+| `NodeRef.toCheckedResult` | Function | Validates an identifier and returns a reference, or fails with `NodeRef.InvalidNodeIdError`. | reference a json-ld node by @id and fail early on a malformed one |
+| `Organization` | Namespace | A company, project or team that authors or publishes a work. | schema.org Organization node, structured data for a company or group |
+| `Organization.Organization` | Class | A schema.org `Organization` — a company, project or team that authors or publishes a work. | schema.org Organization node, build structured data for a company or group |
+| `Person` | Namespace | An author, maintainer or contributor. | schema.org Person node, structured data for an author or maintainer |
+| `Person.Person` | Class | A schema.org `Person` — an author, maintainer or contributor. | schema.org Person node, build structured data for an author or maintainer |
+| `SoftwareSourceCode` | Namespace | The source of a package. | schema.org SoftwareSourceCode node, structured data for a package's source |
+| `SoftwareSourceCode.SoftwareSourceCode` | Class | A schema.org `SoftwareSourceCode` — the node describing a package's source. | schema.org SoftwareSourceCode node, build structured data for a package's source |
+| `TechArticle` | Namespace | A piece of technical documentation, and the fields an API reference shares with it. | schema.org TechArticle node, structured data for a documentation page |
+| `TechArticle.Fields` | Variable | The fields shared by `TechArticle` and its descendant `APIReference`. | the shared TechArticle field set, spread into a node class you are composing |
+| `TechArticle.TechArticle` | Class | A schema.org `TechArticle` — a piece of technical documentation. | schema.org TechArticle node, build structured data for a documentation page |
+| `Thing` | Namespace | The fields every node carries. | the fields every schema.org node carries |
+| `Thing.Fields` | Variable | The fields every schema.org node in this package carries, spread into each node class rather than inherited. | the shared Thing field set every schema.org node in this package carries |
+| `Vocabulary` | Namespace | A read API over the vendored schema.org vocabulary: which terms exist, how the class hierarchy runs, and which properties a type may legally carry. | ask the vendored schema.org vocabulary directly about types, properties and inheritance |
+| `Vocabulary.VERSION` | Variable | The schema.org release the compiled-in vocabulary was generated from, as upstream spells it (`"30.0"`). | which schema.org release the compiled-in vocabulary came from |
+| `Vocabulary.ancestorsOf` | Function | Every supertype of `type`, transitively, **excluding `type` itself**. Empty for an unknown type and for `Thing`, which has no supertype. | every supertype of a schema.org type |
+| `Vocabulary.hasProperty` | Function | Whether `name` is a property schema.org defines — for example `"codeRepository"`. | does schema.org define this property |
+| `Vocabulary.hasType` | Function | Whether `name` is a class schema.org defines — for example `"TechArticle"`. | does schema.org define this type |
+| `Vocabulary.isPropertyOn` | Function | Whether `property` is legal on `type`: is any of the property's `domainIncludes` entries anywhere in the type's ancestor closure? | is a schema.org property legal on a type, inheritance included |
+| `Vocabulary.propertiesOf` | Function | Every property legal on `type`, **including inherited ones**. Empty for an unknown type. | every schema.org property a type may carry, inherited ones too |
+| `Vocabulary.supersededBy` | Function | The term that supersedes `term`, when schema.org has deprecated it — `Vocabulary.supersededBy("episodes")` is `Option.some("episode")`. `Option.none()` for a current term and for an unknown one. | the schema.org term that replaced a deprecated one |

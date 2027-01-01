@@ -7,13 +7,13 @@ status: stable
 tags: [ci, performance]
 generated:
   by: okfit/claude-code
-  at: 2026-12-09T19:44:24Z
+  at: 2027-01-01T03:18:31Z
 sources:
   - id: repo
     resource: "https://github.com/savvy-web/silk-runtime-action"
 x-okfit-integrity:
   generated:
-    body: 1301f1f329aea85e
+    body: 0573665e6be2340d
 ---
 
 # silk-runtime-action
@@ -89,7 +89,7 @@ for moving it somewhere purer.
 - **Per-tool download URLs, archive shapes and platform/arch binary-name
   maps.** The tool-installer mechanism is the kit's; which URL to fetch is
   policy, except for Node.js, Bun and Deno, whose download descriptors the
-  kit now answers from `@effected/runtimes/distribution` in the shape
+  kit now answers from `@effected/runtimes/RuntimeDistribution` in the shape
   `ToolInstaller.provisionArchive` takes.
 - **The detached Turbo server's own Effect runtime.** It legitimately
   builds its own runtime rather than entering through the kit's standard
@@ -104,8 +104,8 @@ for moving it somewhere purer.
 1. **Whether this repository's runtime descriptors move onto the kit's.**
    This action installs Node, Bun and Deno from hand-maintained
    descriptors. [`@effected/runtimes`](../modules/runtimes.md) resolves
-   semver-compatible versions for those three runtimes and, on its
-   `./distribution` subpath, answers each release's download URL and
+   semver-compatible versions for those three runtimes and, in its
+   `RuntimeDistribution` module, answers each release's download URL and
    archive layout, which spreads into
    [`ToolInstaller.provisionArchive`](../interfaces/actions-storage.md#tool-and-package-manager-installation).
    The seam now exists on the kit's side; whether this action adopts it is

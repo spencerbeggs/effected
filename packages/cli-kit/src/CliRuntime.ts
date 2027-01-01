@@ -1,4 +1,5 @@
-import type { Audience, TerminalEnv } from "@effected/env";
+import type * as Audience from "@effected/env/Audience";
+import type * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as CommandNeutralizer from "@effected/github-commands/CommandNeutralizer";
 import type { Distribution, TelemetryRedactor } from "@effected/kit";
 import { TelemetryRedaction, withDistribution, withDistributionVersion } from "@effected/kit";
@@ -925,7 +926,11 @@ export class CliRuntime {
 					(
 						CliLog.layer as (
 							options: CliLogOptions | CliLogFileOptions,
-						) => Layer.Layer<never, never, Audience | TerminalEnv | FileSystem.FileSystem | Path.Path>
+						) => Layer.Layer<
+							never,
+							never,
+							Audience.Audience | TerminalEnv.TerminalEnv | FileSystem.FileSystem | Path.Path
+						>
 					)(envLog).pipe(
 						Layer.provide(env),
 						// The platform and env builds log too (an invalid audience override warns, a platform may log while it

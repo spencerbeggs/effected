@@ -6,8 +6,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Growth } from "@effected/testing";
 import { Option } from "effect";
-import type { ShellScript } from "../src/index.js";
-import { ShellSyntax } from "../src/index.js";
+import type * as ShellScript from "../src/ShellScript.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
 const MEGABYTE = 1 << 20;
 
@@ -52,7 +52,7 @@ const measure = (
 	from = MEASURED / 4,
 	label?: string,
 ): {
-	readonly full: { readonly script: ShellScript };
+	readonly full: { readonly script: ShellScript.ShellScript };
 	readonly ratio: number;
 	readonly detail: string;
 	readonly length: number;
@@ -389,7 +389,7 @@ describe("hostile input", () => {
 });
 
 /** The growth ratio of `work` over `build(size)` to `MEASURED`, as `measure` times a parse. */
-const growth = (build: (length: number) => string, work: (script: ShellScript) => void, label: string) =>
+const growth = (build: (length: number) => string, work: (script: ShellScript.ShellScript) => void, label: string) =>
 	Growth.measure(
 		(size) => {
 			const input = build(size);

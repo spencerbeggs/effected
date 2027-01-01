@@ -51,6 +51,8 @@ export const READS_OWN_BUILD = [
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/crypto",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/env",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/facts",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/files",
@@ -72,6 +74,8 @@ export const READS_OWN_BUILD = [
 	"@effected/jwt",
 	"@effected/kit",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/lsp",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/manifest",
 	// Its subpaths and built-package tests read the built graph: the root must reach no optional frontmatter engine.
 	"@effected/markdown",
@@ -83,9 +87,15 @@ export const READS_OWN_BUILD = [
 	"@effected/pnpm",
 	"@effected/pnpm-plugin-effected",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/runtimes",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/s3",
 	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/schema-org",
+	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/semver",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/shell",
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/source",
 	// Its built-package test reads the built exports, entries and declarations.
@@ -109,6 +119,8 @@ export const READS_OWN_BUILD = [
 export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>> = {
 	// The built-package test's consumer installs the build of telemetry, crypto's one kit dependency.
 	"@effected/crypto": ["@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, env's one kit dependency.
+	"@effected/env": ["@effected/telemetry"],
 	// The built-package test's consumer installs the builds of the kit packages files depends on.
 	"@effected/files": ["@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the build of source, github-commands' one dependency.
@@ -125,6 +137,8 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	"@effected/jsonl": ["@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of jwt's three kit dependencies.
 	"@effected/jwt": ["@effected/crypto", "@effected/http", "@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, lsp's one kit dependency.
+	"@effected/lsp": ["@effected/telemetry"],
 	// The built-package test's consumers install the builds of markdown's two kit dependencies and its three peers.
 	"@effected/markdown": [
 		"@effected/jsonc",
@@ -135,10 +149,16 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 	],
 	// The plugin's entry test loads the engine's built build entry; the engine's own tests read no build.
 	"@effected/plugin": ["@effected/engine"],
+	// The built-package test's consumer installs the builds of runtimes' four kit dependencies.
+	"@effected/runtimes": ["@effected/crypto", "@effected/http", "@effected/semver", "@effected/telemetry"],
 	// The built-package test's consumer installs the builds of s3's three kit dependencies.
 	"@effected/s3": ["@effected/crypto", "@effected/http", "@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, schema-org's one dependency.
+	"@effected/schema-org": ["@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, semver's one kit dependency.
 	"@effected/semver": ["@effected/telemetry"],
+	// The built-package test's consumer installs the build of telemetry, shell's one dependency.
+	"@effected/shell": ["@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, spdx's one dependency.
 	"@effected/spdx": ["@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, store's one kit dependency.

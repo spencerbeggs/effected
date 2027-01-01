@@ -87,14 +87,14 @@ export interface ProcessTelemetryOptions<ROut, E> {
  * import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
  * import { ProcessTelemetry } from "@effected/kit"
  * import { ProcessGuard } from "@effected/kit/guard"
- * import { LspStdio, type LspSessionEnd } from "@effected/lsp"
+ * import { LspStdio } from "@effected/lsp"
  * import { Effect, type Layer } from "effect"
  *
  * // The application's own: its exporter layer, with the exporter's HttpClient provided; the effect that
  * // flushes it, written with that exporter's flusher; and the server's program.
  * declare const Telemetry: Layer.Layer<never>
  * declare const flush: Effect.Effect<void>
- * declare const serve: Effect.Effect<LspSessionEnd>
+ * declare const serve: Effect.Effect<LspStdio.SessionEnd>
  *
  * const telemetry = ProcessTelemetry.make({ layer: Telemetry, flush })
  *
@@ -104,7 +104,7 @@ export interface ProcessTelemetryOptions<ROut, E> {
  *   load: async (guard) => {
  *     guard.useBeforeExit(telemetry.beforeExit)
  *     NodeRuntime.runMain(LspStdio.launch(serve.pipe(Effect.provide(telemetry.layer))), {
- *       teardown: LspStdio.teardown(process),
+ *       teardown: LspStdio.makeTeardown(process),
  *     })
  *     guard.markConnected()
  *   },

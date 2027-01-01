@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Audience } from "@effected/env";
+import * as Audience from "@effected/env/Audience";
 import { Console, Effect } from "effect";
 import type { Document } from "../../src/index.js";
 import { Doc } from "../../src/index.js";

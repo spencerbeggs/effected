@@ -1,22 +1,64 @@
+/**
+ * The offline conformance gate: does schema.org define this `@type`, and is
+ * every property on it legal for that type?
+ *
+ * The failure this exists to catch is not malformed JSON — the serializer
+ * cannot produce that — but a plausible property schema.org does not define on
+ * that type, which reads correct and is silently ignored downstream. Typed
+ * fields are correct by construction; the node's `additional` catch-all is
+ * where such a term enters a graph, and it is the reason this validator is
+ * worth shipping rather than tautological.
+ *
+ * Everything here is offline and pinned: the vocabulary is compiled in at
+ * `Vocabulary.VERSION`, so the same graph gets the same answer on every
+ * machine, forever, with no network.
+ *
+ * **This is not a Google rich-results checker.** Google requires properties
+ * schema.org does not, forbids nothing schema.org allows, and changes its
+ * policy on its own schedule. A clean graph here says schema.org defines your
+ * terms; it says nothing about whether a rich result will appear.
+ *
+ * @example
+ * ```ts
+ * import { Conformance, JsonLdDocument, SoftwareSourceCode } from "@effected/schema-org";
+ * import { Result } from "effect";
+ *
+ * const graph = Result.getOrThrow(
+ * 	JsonLdDocument.buildResult([
+ * 		SoftwareSourceCode.SoftwareSourceCode.make({
+ * 			"@id": "https://example.com/pkg#source",
+ * 			// `softwareVersion` is a real term, but not legal on SoftwareSourceCode.
+ * 			additional: { softwareVersion: "1.2.3" },
+ * 		}),
+ * 	]),
+ * );
+ *
+ * for (const issue of Conformance.check(graph)) console.log(issue.message);
+ * // => https://example.com/pkg#source: schema.org does not define "softwareVersion" on SoftwareSourceCode
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { FOREIGN_PREFIX_SET } from "./internal/vocabulary.js";
-import type { JsonLdDocument, JsonLdNode } from "./JsonLdDocument.js";
+import type { JsonLdDocument, Node } from "./JsonLdDocument.js";
 import { NodeRef } from "./NodeRef.js";
-import { Vocabulary } from "./Vocabulary.js";
+import { VERSION, hasProperty, hasType, isPropertyOn, supersededBy } from "./Vocabulary.js";
 
 /**
- * Which kind of term a {@link UnknownTerm} issue is about.
+ * Which kind of term a {@link Conformance.UnknownTerm} issue is about.
  *
  * @public
  */
 export const TermKind = Schema.Literals(["type", "property"]);
 
 /**
- * Which kind of term a {@link UnknownTerm} issue is about.
+ * Which kind of term a {@link Conformance.UnknownTerm} issue is about.
  *
  * @public
  */
@@ -28,7 +70,7 @@ export type TermKind = typeof TermKind.Type;
  * This is a typo or an invention, and it is **always reported, never silently
  * passed** — a gate that shrugs at a term it does not recognize is
  * decorative. It is deliberately a different issue from
- * {@link PropertyNotOnType}: that one is a real term in the wrong place, this
+ * {@link Conformance.PropertyNotOnType}: that one is a real term in the wrong place, this
  * one is not a term. Different cause, different fix.
  *
  * The distinction is only honest because the whole vocabulary ships. Under a
@@ -49,7 +91,7 @@ export class UnknownTerm extends Schema.TaggedClass<UnknownTerm>()("UnknownTerm"
 }) {
 	/** A one-line description of the issue. */
 	get message(): string {
-		return `${this.nodeId}: schema.org ${Vocabulary.version} defines no ${this.kind} ${JSON.stringify(this.term)}`;
+		return `${this.nodeId}: schema.org ${VERSION} defines no ${this.kind} ${JSON.stringify(this.term)}`;
 	}
 }
 
@@ -105,7 +147,7 @@ export class DeprecatedType extends Schema.TaggedClass<DeprecatedType>()("Deprec
 
 /**
  * A property schema.org has deprecated. Valid but flagged, exactly as
- * {@link DeprecatedType} is.
+ * {@link Conformance.DeprecatedType} is.
  *
  * @public
  */
@@ -160,7 +202,7 @@ export class DanglingReference extends Schema.TaggedClass<DanglingReference>()("
  *
  * @public
  */
-export const ConformanceIssue = Schema.Union([
+export const Issue = Schema.Union([
 	UnknownTerm,
 	PropertyNotOnType,
 	DeprecatedType,
@@ -173,7 +215,7 @@ export const ConformanceIssue = Schema.Union([
  *
  * @public
  */
-export type ConformanceIssue = typeof ConformanceIssue.Type;
+export type Issue = typeof Issue.Type;
 
 /**
  * Indicates that a graph carries at least one conformance issue of a kind the
@@ -187,13 +229,13 @@ export type ConformanceIssue = typeof ConformanceIssue.Type;
  */
 export class NonConformantGraphError extends Schema.TaggedError<NonConformantGraphError>()("NonConformantGraphError", {
 	/** Every issue found in the graph, failing or not. */
-	issues: Schema.Array(ConformanceIssue),
+	issues: Schema.Array(Issue),
 }) {
 	override get message(): string {
 		const first = this.issues[0];
 		const rest = this.issues.length - 1;
 		const suffix = rest > 0 ? ` (and ${rest} more)` : "";
-		return `JsonLdDocument is not conformant with schema.org ${Vocabulary.version}: ${first?.message ?? "no detail"}${suffix}`;
+		return `JsonLdDocument is not conformant with schema.org ${VERSION}: ${first?.message ?? "no detail"}${suffix}`;
 	}
 }
 
@@ -205,20 +247,20 @@ export class NonConformantGraphError extends Schema.TaggedError<NonConformantGra
  *
  * @public
  */
-export interface ConformanceOptions {
+export interface Options {
 	/**
-	 * `"report"` (the default) surfaces an {@link UnknownTerm} without failing;
+	 * `"report"` (the default) surfaces an {@link Conformance.UnknownTerm} without failing;
 	 * `"fail"` is strict mode, for a closed-world caller who controls every
 	 * term in their graph and wants an invented one to break the build.
 	 */
 	readonly unknownTerms?: "report" | "fail";
 	/**
-	 * `"ignore"` (the default) keeps {@link DeprecatedType} and
-	 * {@link DeprecatedProperty} out of the gate; `"report"` makes them fail it.
+	 * `"ignore"` (the default) keeps {@link Conformance.DeprecatedType} and
+	 * {@link Conformance.DeprecatedProperty} out of the gate; `"report"` makes them fail it.
 	 */
 	readonly deprecations?: "ignore" | "report";
 	/**
-	 * `"ignore"` (the default) keeps {@link DanglingReference} out of the gate;
+	 * `"ignore"` (the default) keeps {@link Conformance.DanglingReference} out of the gate;
 	 * `"report"` makes an open graph fail, which is what a consumer whose graph
 	 * is meant to be closed wants.
 	 */
@@ -262,8 +304,8 @@ function nativeTerm(term: string): string | undefined {
 }
 
 /** The terms a node actually asserts: its typed fields plus its flattened catch-all, minus the JSON-LD keywords. */
-function assertedTerms(node: JsonLdNode): ReadonlyArray<string> {
-	const { additional, ...typed } = node as JsonLdNode & { readonly additional?: Record<string, unknown> };
+function assertedTerms(node: Node): ReadonlyArray<string> {
+	const { additional, ...typed } = node as Node & { readonly additional?: Record<string, unknown> };
 	const terms: Array<string> = [];
 	for (const [term, value] of Object.entries(typed)) {
 		if (term === "@id" || term === "@type" || value === undefined) continue;
@@ -274,7 +316,7 @@ function assertedTerms(node: JsonLdNode): ReadonlyArray<string> {
 }
 
 /** Every `NodeRef` a node holds, paired with the property it sits in. */
-function referencesOf(node: JsonLdNode): ReadonlyArray<readonly [property: string, id: string]> {
+function referencesOf(node: Node): ReadonlyArray<readonly [property: string, id: string]> {
 	const out: Array<readonly [string, string]> = [];
 	for (const [property, value] of Object.entries(node)) {
 		if (value instanceof NodeRef) out.push([property, value["@id"]]);
@@ -286,173 +328,135 @@ function referencesOf(node: JsonLdNode): ReadonlyArray<readonly [property: strin
 }
 
 /**
- * The offline conformance gate: does schema.org define this `@type`, and is
- * every property on it legal for that type?
+ * Every conformance issue in `graph`, in node order. **Total: it never
+ * fails and never throws.**
  *
- * The failure this exists to catch is not malformed JSON — the serializer
- * cannot produce that — but a plausible property schema.org does not define on
- * that type, which reads correct and is silently ignored downstream. Typed
- * fields are correct by construction; the node's `additional` catch-all is
- * where such a term enters a graph, and it is the reason this validator is
- * worth shipping rather than tautological.
+ * Reporting is not a failure mode — a caller that wants every problem at
+ * once wants a list, and a lint host wants a function it can simply call.
+ * {@link Conformance.validateResult} is the gate, and it is defined in
+ * terms of this function so the two cannot drift.
  *
- * Everything here is offline and pinned: the vocabulary is compiled in at
- * `Vocabulary.version`, so the same graph gets the same answer on every
- * machine, forever, with no network.
+ * Two rules are worth knowing before reading the output:
  *
- * **This is not a Google rich-results checker.** Google requires properties
- * schema.org does not, forbids nothing schema.org allows, and changes its
- * policy on its own schedule. A clean graph here says schema.org defines your
- * terms; it says nothing about whether a rich result will appear.
- *
- * @example
- * ```ts
- * import { JsonLdDocument, SoftwareSourceCode } from "@effected/schema-org";
- * import { Conformance } from "@effected/schema-org/validate";
- * import { Result } from "effect";
- *
- * const graph = Result.getOrThrow(
- * 	JsonLdDocument.buildResult([
- * 		SoftwareSourceCode.make({
- * 			"@id": "https://example.com/pkg#source",
- * 			// `softwareVersion` is a real term, but not legal on SoftwareSourceCode.
- * 			additional: { softwareVersion: "1.2.3" },
- * 		}),
- * 	]),
- * );
- *
- * for (const issue of Conformance.check(graph)) console.log(issue.message);
- * // => https://example.com/pkg#source: schema.org does not define "softwareVersion" on SoftwareSourceCode
- * ```
+ * - **A term with a prefix schema.org's own document declares is skipped,
+ *   with no issue.** A consumer writing `gs1:telephone` in a catch-all has
+ *   deliberately opted into a vocabulary this package does not claim to
+ *   police. `schema:license` is read as `license`, and a term with any other
+ *   prefix is reported as unknown.
+ * - **When a node's `@type` is unknown, its properties are not checked for
+ *   domain legality** — there is no type to check them against, and
+ *   reporting every property as misplaced would bury the one issue that
+ *   matters. Unrecognized property terms are still reported.
  *
  * @public
  */
-export class Conformance {
-	/**
-	 * Every conformance issue in `graph`, in node order. **Total: it never
-	 * fails and never throws.**
-	 *
-	 * Reporting is not a failure mode — a caller that wants every problem at
-	 * once wants a list, and a lint host wants a function it can simply call.
-	 * {@link Conformance.validateResult} is the gate, and it is defined in
-	 * terms of this function so the two cannot drift.
-	 *
-	 * Two rules are worth knowing before reading the output:
-	 *
-	 * - **A prefixed term is skipped entirely, with no issue.** A consumer
-	 *   writing `gs1:telephone` in a catch-all has deliberately opted into a
-	 *   vocabulary this package does not claim to police, and reporting it
-	 *   would be a false rejection.
-	 * - **When a node's `@type` is unknown, its properties are not checked for
-	 *   domain legality** — there is no type to check them against, and
-	 *   reporting every property as misplaced would bury the one issue that
-	 *   matters. Unrecognized property terms are still reported.
-	 */
-	static check(graph: JsonLdDocument): ReadonlyArray<ConformanceIssue> {
-		const issues: Array<ConformanceIssue> = [];
-		const defined = graph.nodeIds;
+export function check(graph: JsonLdDocument): ReadonlyArray<Issue> {
+	const issues: Array<Issue> = [];
+	const defined = graph.nodeIds;
 
-		for (const node of graph["@graph"]) {
-			const nodeId = node["@id"];
-			const nodeType: string = node["@type"];
-			// A foreign `@type` is not ours to judge, and neither are the
-			// properties hanging off it — there is no schema.org type to check
-			// them against. References are still checked: graph closure is a
-			// question about this document, not about a vocabulary.
-			const typeTerm = nativeTerm(nodeType);
-			const typeKnown = typeTerm !== undefined && Vocabulary.hasType(typeTerm);
+	for (const node of graph["@graph"]) {
+		const nodeId = node["@id"];
+		const nodeType: string = node["@type"];
+		// A foreign `@type` is not ours to judge, and neither are the
+		// properties hanging off it — there is no schema.org type to check
+		// them against. References are still checked: graph closure is a
+		// question about this document, not about a vocabulary.
+		const typeTerm = nativeTerm(nodeType);
+		const typeKnown = typeTerm !== undefined && hasType(typeTerm);
 
-			if (typeTerm !== undefined) {
-				if (!typeKnown) {
-					issues.push(new UnknownTerm({ nodeId, nodeType, term: nodeType, kind: "type" }));
-				} else {
-					const superseded = Vocabulary.supersededBy(typeTerm);
-					if (Option.isSome(superseded)) {
-						issues.push(new DeprecatedType({ nodeId, nodeType, supersededBy: superseded.value }));
-					}
-				}
-			}
-
-			for (const written of typeTerm === undefined ? [] : assertedTerms(node)) {
-				const term = nativeTerm(written);
-				if (term === undefined) continue;
-				if (!Vocabulary.hasProperty(term)) {
-					issues.push(new UnknownTerm({ nodeId, nodeType, term: written, kind: "property" }));
-					continue;
-				}
-				if (typeKnown && typeTerm !== undefined && !Vocabulary.isPropertyOn(term, typeTerm)) {
-					issues.push(new PropertyNotOnType({ nodeId, nodeType, property: written }));
-					continue;
-				}
-				const superseded = Vocabulary.supersededBy(term);
+		if (typeTerm !== undefined) {
+			if (!typeKnown) {
+				issues.push(new UnknownTerm({ nodeId, nodeType, term: nodeType, kind: "type" }));
+			} else {
+				const superseded = supersededBy(typeTerm);
 				if (Option.isSome(superseded)) {
-					issues.push(new DeprecatedProperty({ nodeId, nodeType, property: written, supersededBy: superseded.value }));
-				}
-			}
-
-			for (const [property, reference] of referencesOf(node)) {
-				if (!defined.has(reference)) {
-					issues.push(new DanglingReference({ nodeId, nodeType, property, reference }));
+					issues.push(new DeprecatedType({ nodeId, nodeType, supersededBy: superseded.value }));
 				}
 			}
 		}
 
-		return issues;
-	}
-
-	/**
-	 * The gate: the graph back when it conforms, or
-	 * {@link NonConformantGraphError} carrying every issue when it does not.
-	 *
-	 * This is the synchronous primitive, and it is defined in terms of {@link Conformance.check} — the list and
-	 * the gate cannot disagree about what is wrong with a graph.
-	 *
-	 * By default only the structural kinds close the gate:
-	 * {@link PropertyNotOnType} fails, an {@link UnknownTerm} is reported,
-	 * and deprecations and dangling references are left to the caller's policy.
-	 * {@link ConformanceOptions} widens it.
-	 */
-	static validateResult(
-		graph: JsonLdDocument,
-		options?: ConformanceOptions,
-	): Result.Result<JsonLdDocument, NonConformantGraphError> {
-		const unknownTerms = options?.unknownTerms ?? "report";
-		const deprecations = options?.deprecations ?? "ignore";
-		const danglingReferences = options?.danglingReferences ?? "ignore";
-
-		const issues = Conformance.check(graph);
-		const fails = issues.some((issue) => {
-			switch (issue._tag) {
-				case "PropertyNotOnType":
-					return true;
-				case "UnknownTerm":
-					return unknownTerms === "fail";
-				case "DeprecatedType":
-				case "DeprecatedProperty":
-					return deprecations === "report";
-				case "DanglingReference":
-					return danglingReferences === "report";
-				default:
-					// Exhaustive today. This branch exists so a sixth issue kind is a
-					// TYPE error here rather than a silent non-failure — a `return false`
-					// with no `satisfies never` would quietly let a new issue through
-					// every gate.
-					issue satisfies never;
-					return false;
+		for (const written of typeTerm === undefined ? [] : assertedTerms(node)) {
+			const term = nativeTerm(written);
+			if (term === undefined) continue;
+			if (!hasProperty(term)) {
+				issues.push(new UnknownTerm({ nodeId, nodeType, term: written, kind: "property" }));
+				continue;
 			}
-		});
+			if (typeKnown && typeTerm !== undefined && !isPropertyOn(term, typeTerm)) {
+				issues.push(new PropertyNotOnType({ nodeId, nodeType, property: written }));
+				continue;
+			}
+			const superseded = supersededBy(term);
+			if (Option.isSome(superseded)) {
+				issues.push(new DeprecatedProperty({ nodeId, nodeType, property: written, supersededBy: superseded.value }));
+			}
+		}
 
-		return fails ? Result.fail(new NonConformantGraphError({ issues })) : Result.succeed(graph);
+		for (const [property, reference] of referencesOf(node)) {
+			if (!defined.has(reference)) {
+				issues.push(new DanglingReference({ nodeId, nodeType, property, reference }));
+			}
+		}
 	}
 
-	/**
-	 * The `Effect` twin of {@link Conformance.validateResult}, derived from it
-	 * so the two cannot drift. Nothing here is asynchronous and nothing does
-	 * IO, so the `Effect` carries only the span and the error channel.
-	 */
-	static readonly validate = Effect.fn("effected.schema_org.Conformance.validate")(
-		(graph: JsonLdDocument, options?: ConformanceOptions) =>
-			Effect.fromResult(Conformance.validateResult(graph, options)),
-		SpanSeal.seal,
-	);
+	return issues;
 }
+
+/**
+ * The gate: the graph back when it conforms, or
+ * {@link Conformance.NonConformantGraphError} carrying every issue when it does not.
+ *
+ * This is the synchronous primitive, and it is defined in terms of {@link Conformance.check} — the list and
+ * the gate cannot disagree about what is wrong with a graph.
+ *
+ * By default only the structural kinds close the gate:
+ * {@link Conformance.PropertyNotOnType} fails, an {@link Conformance.UnknownTerm} is reported,
+ * and deprecations and dangling references are left to the caller's policy.
+ * {@link Conformance.Options} widens it.
+ *
+ * @public
+ */
+export function validateResult(
+	graph: JsonLdDocument,
+	options?: Options,
+): Result.Result<JsonLdDocument, NonConformantGraphError> {
+	const unknownTerms = options?.unknownTerms ?? "report";
+	const deprecations = options?.deprecations ?? "ignore";
+	const danglingReferences = options?.danglingReferences ?? "ignore";
+
+	const issues = check(graph);
+	const fails = issues.some((issue) => {
+		switch (issue._tag) {
+			case "PropertyNotOnType":
+				return true;
+			case "UnknownTerm":
+				return unknownTerms === "fail";
+			case "DeprecatedType":
+			case "DeprecatedProperty":
+				return deprecations === "report";
+			case "DanglingReference":
+				return danglingReferences === "report";
+			default:
+				// Exhaustive today. This branch exists so a sixth issue kind is a
+				// TYPE error here rather than a silent non-failure — a `return false`
+				// with no `satisfies never` would quietly let a new issue through
+				// every gate.
+				issue satisfies never;
+				return false;
+		}
+	});
+
+	return fails ? Result.fail(new NonConformantGraphError({ issues })) : Result.succeed(graph);
+}
+
+/**
+ * The `Effect` twin of {@link Conformance.validateResult}, derived from it
+ * so the two cannot drift. Nothing here is asynchronous and nothing does
+ * IO, so the `Effect` carries only the span and the error channel.
+ *
+ * @public
+ */
+export const validate = Effect.fn("effected.schema_org.Conformance.validate")(
+	(graph: JsonLdDocument, options?: Options) => Effect.fromResult(validateResult(graph, options)),
+	SpanSeal.seal,
+);

@@ -5,13 +5,15 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { ShellCommand, ShellWord } from "../src/index.js";
-import { ShellScript, ShellSyntax } from "../src/index.js";
+import type * as ShellCommand from "../src/ShellCommand.js";
+import * as ShellScript from "../src/ShellScript.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
+import type * as ShellWord from "../src/ShellWord.js";
 
 const baseName = (name: string): string => name.slice(name.lastIndexOf("/") + 1);
 
 /** Every command name the script runs, through every substitution, depth-first. */
-const allNames = (script: ShellScript, depth = 0): ReadonlyArray<string | null> => [
+const allNames = (script: ShellScript.ShellScript, depth = 0): ReadonlyArray<string | null> => [
 	...script.commands().map((command) => Option.getOrNull(command.name)),
 	...(depth < 16
 		? script.substitutions().flatMap((part) => allNames(ShellSyntax.parse(part.body), depth + 1))
@@ -687,7 +689,7 @@ describe("smaller fixes", () => {
 });
 
 /** Every diagnostic code, through every substitution, depth-first. */
-const allCodes = (script: ShellScript, depth = 0): ReadonlyArray<string> => [
+const allCodes = (script: ShellScript.ShellScript, depth = 0): ReadonlyArray<string> => [
 	...script.diagnostics.map((d) => d.code),
 	...(depth < 16 ? script.substitutions().flatMap((part) => allCodes(ShellSyntax.parse(part.body), depth + 1)) : []),
 ];
@@ -2243,7 +2245,7 @@ const GIT_OPTIONS_WITH_ARGUMENT: ReadonlySet<string> = new Set([
 	"--config-env",
 ]);
 
-const gitSubcommand = (command: ShellCommand): string | null | undefined => {
+const gitSubcommand = (command: ShellCommand.ShellCommand): string | null | undefined => {
 	const name = Option.getOrUndefined(command.name);
 	if (name === undefined || baseName(name) !== "git") return undefined;
 	const args = command.args.map((word) => Option.getOrNull(word.literal));
@@ -2308,14 +2310,14 @@ const REFUSED_COMMANDS: ReadonlySet<string> = new Set([
 ]);
 const REFUSED_VARIABLE = /(?<!\w)(?:PS4|POSIXLY_CORRECT|BASH_ALIASES|BASH_CMDS)(?!\w)/;
 
-const assignedName = (word: ShellWord): string | null => {
+const assignedName = (word: ShellWord.ShellWord): string | null => {
 	const literal = Option.getOrNull(word.literal);
 	if (literal !== null) return literal.split("=", 1)[0] ?? "";
 	const head = word.joined.split("=", 1)[0] ?? "";
 	return /[$`{]/.test(head) ? null : head.replace(/["'\\]/g, "");
 };
 
-const arrayValue = (word: ShellWord): string | undefined =>
+const arrayValue = (word: ShellWord.ShellWord): string | undefined =>
 	word.parts.find((part) => part.kind === "opaque" && part.raw.startsWith("("))?.raw;
 
 // With an array target the builtin re-reads a quoted or expanded value as a
@@ -2323,7 +2325,7 @@ const arrayValue = (word: ShellWord): string | undefined =>
 // declare -a x="$v"` run cmd. Whether `word` assigns a value bash may re-read
 // that way: one not literal, or holding `=(` once quotes are removed, unless
 // it is the parse's own unquoted `x=( … )` array.
-const mayRereadAsArray = (word: ShellWord): boolean => {
+const mayRereadAsArray = (word: ShellWord.ShellWord): boolean => {
 	if (!word.joined.includes("=")) return false;
 	const literal = Option.getOrNull(word.literal);
 	if (literal !== null) return literal.includes("=(");
@@ -2335,7 +2337,7 @@ const mayRereadAsArray = (word: ShellWord): boolean => {
 	return !parsedArray;
 };
 
-const arithmeticTest = (commands: ReadonlyArray<ShellCommand>): boolean => {
+const arithmeticTest = (commands: ReadonlyArray<ShellCommand.ShellCommand>): boolean => {
 	let inTest = false;
 	for (const command of commands) {
 		for (const word of inTest ? command.segment.words : command.evaluated) {
@@ -2347,7 +2349,7 @@ const arithmeticTest = (commands: ReadonlyArray<ShellCommand>): boolean => {
 	return false;
 };
 
-const evaluatesText = (command: ShellCommand): boolean => {
+const evaluatesText = (command: ShellCommand.ShellCommand): boolean => {
 	const { segment } = command;
 	const texts = [
 		...segment.words.map((word) => word.joined),
@@ -2432,7 +2434,7 @@ const evaluatesText = (command: ShellCommand): boolean => {
 	}
 };
 
-const refuses = (script: ShellScript): boolean => {
+const refuses = (script: ShellScript.ShellScript): boolean => {
 	const walk = script.allCommands();
 	// A substitution too deep to parse is a refusal, never a silent pass.
 	if (walk.truncated) return true;
@@ -2512,7 +2514,7 @@ describe("the README guard", () => {
 	it("refuses a substitution past allCommands' cap, and reads one at the cap", () => {
 		const nest = (depth: number, inner: string, open = "$("): string =>
 			`echo ${`${open}echo `.repeat(depth)}${inner}${")".repeat(depth)}`;
-		const cap = ShellScript.defaultMaxDepth;
+		const cap = ShellScript.DEFAULT_MAX_DEPTH;
 		for (const open of ["$(", "<(", ">("]) {
 			assert.isTrue(refuses(ShellSyntax.parse(nest(cap + 1, "hi", open))), `${open} over the cap`);
 			assert.isFalse(refuses(ShellSyntax.parse(nest(cap, "hi", open))), `${open} at the cap`);

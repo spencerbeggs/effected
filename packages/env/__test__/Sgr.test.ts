@@ -1,7 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import type { SgrStyle } from "../src/Sgr.js";
-import { Sgr } from "../src/Sgr.js";
+import * as Sgr from "../src/Sgr.js";
 
 const ESC = "\u001b";
 
@@ -47,7 +46,7 @@ describe("Sgr.paint", () => {
 	});
 
 	it("emits the known SGR bytes for each style", () => {
-		const expected: ReadonlyArray<readonly [SgrStyle, string, string]> = [
+		const expected: ReadonlyArray<readonly [Sgr.Style, string, string]> = [
 			["bold", "1", "22"],
 			["dim", "2", "22"],
 			["italic", "3", "23"],

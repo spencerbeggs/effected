@@ -1,5 +1,13 @@
-// Fetching and reading a publisher's checksum file: the effectful half of a runtime digest, behind
-// `@effected/runtimes/checksum`. The pure descriptor says where the file is; this module reads it.
+/**
+ * The publisher's SHA-256 digest for a runtime archive, fetched from the
+ * checksum file its `RuntimeDistribution` names.
+ *
+ * Needs `HttpClient` alone; provide `FetchHttpClient.layer` at the edge.
+ * It reaches neither the download tables, the resolvers nor their release
+ * snapshots, so an Action bundle that imports it carries none of them.
+ *
+ * @packageDocumentation
+ */
 
 import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as Sha256Hex from "@effected/crypto/Sha256Hex";
@@ -17,11 +25,11 @@ import { shownUrl } from "./internal/shownUrl.js";
 
 /**
  * Where a checksum file is, and which entry in it to read: the shape of a
- * `RuntimeDistribution`'s `checksum` from `@effected/runtimes/distribution`.
+ * `RuntimeDistribution`'s `checksum`.
  *
  * @public
  */
-export interface ChecksumLocation {
+export interface Location {
 	/** The checksum file's URL. */
 	readonly url: string;
 	/** The archive's file name: the entry inside the file that holds its digest. */
@@ -29,36 +37,54 @@ export interface ChecksumLocation {
 }
 
 /**
- * What {@link RuntimeChecksum.sha256} reads: anything carrying an optional
- * {@link ChecksumLocation} as `checksum`, a `RuntimeDistribution` among them.
+ * What {@link sha256} reads: anything carrying an optional
+ * {@link Location} as `checksum`, a `RuntimeDistribution` among them.
  *
  * @public
  */
-export interface ChecksumSubject {
+export interface Subject {
 	/** Where the publisher's checksum for the archive is; absent when it ships none. */
-	readonly checksum?: ChecksumLocation | undefined;
+	readonly checksum?: Location | undefined;
 }
 
-/** The bounds stated on {@link RuntimeChecksum}. */
-const MAX_BYTES = 65_536;
-const TIMEOUT: Duration.Duration = Duration.seconds(10);
-const RETRIES = 2;
-
 /**
- * Per-call bounds for {@link RuntimeChecksum.sha256}, each defaulting to its
- * static on {@link RuntimeChecksum}.
+ * The most bytes a checksum file may hold: 64 KiB. The largest file
+ * published (Node.js's `SHASUMS256.txt`) is about 3 KiB.
  *
  * @public
  */
-export interface RuntimeChecksumOptions {
+export const MAX_BYTES: number = 65_536;
+
+/**
+ * How long one attempt may take, response and body together: 10 seconds.
+ *
+ * @public
+ */
+export const timeout: Duration.Duration = Duration.seconds(10);
+
+/**
+ * How many times a transient failure is retried: 2, so at most three
+ * attempts, after 500 ms and then 1 s.
+ *
+ * @public
+ */
+export const RETRIES: number = 2;
+
+/**
+ * Per-call bounds for {@link sha256}, each defaulting to the
+ * constant it names.
+ *
+ * @public
+ */
+export interface Options {
 	/**
 	 * How long one attempt may take, response and body together. Must be a
-	 * finite, positive duration. Defaults to {@link RuntimeChecksum.timeout}.
+	 * finite, positive duration. Defaults to {@link (timeout:variable)}.
 	 */
 	readonly timeout?: Duration.Input | undefined;
 	/**
 	 * How many times a transient failure is retried: a whole number, `0` for
-	 * one attempt and no retry. Defaults to {@link RuntimeChecksum.retries}.
+	 * one attempt and no retry. Defaults to {@link RETRIES}.
 	 */
 	readonly retries?: number | undefined;
 }
@@ -70,14 +96,14 @@ export interface RuntimeChecksumOptions {
  * A transport failure, never a statement about the archive: a caller may
  * fall back (to a `--version` probe, say) on this error, but never confuse it
  * with a publisher that ships no checksum, which is `Option.none()` from
- * `RuntimeChecksum.sha256`. `reason` says what happened:
+ * {@link sha256}. `reason` says what happened:
  *
  * - `network` — the request did not complete; `cause` holds the transport
  *   failure, with its request headers redacted.
- * - `timeout` — an attempt outlived its timeout: {@link RuntimeChecksum.timeout},
- *   or the `timeout` option of {@link RuntimeChecksum.sha256}.
+ * - `timeout` — an attempt outlived its timeout: {@link (timeout:variable)},
+ *   or the `timeout` option of {@link sha256}.
  * - `status` — the server answered outside `2xx`; `status` holds the code.
- * - `too-large` — the body passed {@link RuntimeChecksum.maxBytes}, by its
+ * - `too-large` — the body passed {@link MAX_BYTES}, by its
  *   `content-length` or by what arrived.
  *
  * @public
@@ -208,11 +234,11 @@ const parsePowerShell = (lines: ReadonlyArray<string>): Parsed => {
 	return bad !== undefined ? { malformed: bad } : { entries };
 };
 
-const fileError = (source: ChecksumLocation, reason: ChecksumFileError["reason"], line?: number) =>
+const fileError = (source: Location, reason: ChecksumFileError["reason"], line?: number) =>
 	ChecksumFileError.make({ url: source.url, name: source.name, reason, ...(line !== undefined ? { line } : {}) });
 
 /** Read the one digest a checksum file holds for `name`. */
-const digestFor = (text: string, source: ChecksumLocation): Effect.Effect<Sha256Hex.Sha256Hex, ChecksumFileError> => {
+const digestFor = (text: string, source: Location): Effect.Effect<Sha256Hex.Sha256Hex, ChecksumFileError> => {
 	const lines = text.split(/\r?\n/);
 	const powerShell = lines.some((line) => line.trimStart().startsWith("Algorithm"));
 	const parsed = powerShell ? parsePowerShell(lines) : parseSha256sum(lines);
@@ -241,25 +267,25 @@ interface Bounds {
 }
 
 /**
- * Resolve the options over the statics. A bad bound is a wiring error, so it dies naming the option, as the
+ * Resolve the options over the constants. A bad bound is a wiring error, so it dies naming the option, as the
  * resolvers' numeric bounds do. `Duration.fromInput(NaN)` is zero, so a raw non-finite number is refused first.
  */
-const boundsOf = (options: RuntimeChecksumOptions | undefined): Effect.Effect<Bounds> => {
-	const input = options?.timeout ?? TIMEOUT;
-	const timeout = typeof input === "number" && !Number.isFinite(input) ? Option.none() : Duration.fromInput(input);
-	if (Option.isNone(timeout) || !Duration.isFinite(timeout.value) || !Duration.isPositive(timeout.value)) {
+const boundsOf = (options: Options | undefined): Effect.Effect<Bounds> => {
+	const input = options?.timeout ?? timeout;
+	const perAttempt = typeof input === "number" && !Number.isFinite(input) ? Option.none() : Duration.fromInput(input);
+	if (Option.isNone(perAttempt) || !Duration.isFinite(perAttempt.value) || !Duration.isPositive(perAttempt.value)) {
 		return Effect.die(new Error("RuntimeChecksum.sha256: timeout must be a finite, positive duration"));
 	}
 	const retries = options?.retries ?? RETRIES;
 	if (!Number.isSafeInteger(retries) || retries < 0) {
 		return Effect.die(new Error("RuntimeChecksum.sha256: retries must be a whole number, 0 or more"));
 	}
-	return Effect.succeed({ timeout: timeout.value, retries });
+	return Effect.succeed({ timeout: perAttempt.value, retries });
 };
 
 /** One attempt: GET the file and read at most `MAX_BYTES` of it as UTF-8, all within the attempt's timeout. */
 const fetchOnce = (
-	source: ChecksumLocation,
+	source: Location,
 	timeout: Duration.Duration,
 ): Effect.Effect<string, RuntimeChecksumError, HttpClient.HttpClient> => {
 	const { url } = source;
@@ -289,7 +315,7 @@ const fetchOnce = (
 
 /** {@link fetchOnce}, retried on a transient failure with exponential backoff, each retry counted. */
 const fetchText = (
-	source: ChecksumLocation,
+	source: Location,
 	bounds: Bounds,
 ): Effect.Effect<string, RuntimeChecksumError, HttpClient.HttpClient> =>
 	HttpMetrics.countRetries(outbound, "GET", fetchOnce(source, bounds.timeout), (counted) =>
@@ -297,84 +323,55 @@ const fetchText = (
 	);
 
 /**
- * The publisher's SHA-256 digest for a runtime archive, fetched from the
- * checksum file its `RuntimeDistribution` names.
+ * The archive's SHA-256 digest as a `Sha256Hex.Sha256Hex` from `@effected/crypto`
+ * (64 lowercase hex digits), from the publisher's checksum file.
  *
  * @remarks
- * Needs `HttpClient` alone; provide `FetchHttpClient.layer` at the edge.
- * Lives on `@effected/runtimes/checksum`, apart from the pure
- * `./distribution` subpath and from the resolvers, so an Action bundle that
- * imports it carries neither the resolvers nor their release snapshots.
+ * Three outcomes, kept apart so a caller can act on each:
+ *
+ * - `Option.none()` — the distribution has no `checksum`: the publisher
+ *   ships none for this release. No request is sent.
+ * - `Option.some(digest)` — the file names the archive exactly once.
+ * - a {@link ChecksumFetchError} — the file could not be fetched; or a
+ *   {@link ChecksumFileError} — it arrived but does not name exactly one
+ *   valid digest for the archive.
+ *
+ * The file's digests are read in either case and answered in lower case,
+ * so a publisher that prints upper case matches the digest a caller
+ * computes. A file that is not valid UTF-8 is a `malformed`
+ * {@link ChecksumFileError} with no `line`.
+ *
+ * Bounds: each attempt has `options.timeout`, by default
+ * {@link (timeout:variable)} (10 s), for the response and its body,
+ * and the body is cut off past {@link MAX_BYTES} (64 KiB),
+ * by its `content-length` or by what arrives. A network failure, a
+ * timeout, a `5xx` or a `429` is retried `options.retries` times, by
+ * default {@link RETRIES} (2), with exponential backoff
+ * from 500 ms; `retries: 0` makes one attempt. Any other status, an
+ * oversized body and a malformed file fail at once. With the defaults the
+ * worst case is three timed-out attempts, about 32 seconds. A timeout
+ * that is not a finite, positive duration, or a `retries` that is not a
+ * whole number of 0 or more, is a defect. Each attempt counts in
+ * `effected.runtimes.http.requests` and
+ * `effected.runtimes.http.duration`, each retry in
+ * `effected.runtimes.http.retries`, and no trace context is sent.
+ *
+ * @param distribution - the distribution whose archive's digest to fetch: a
+ *   `RuntimeDistribution`, or anything with its optional `checksum`
+ * @param options - per-call bounds, each defaulting to its constant
+ * @returns the digest, or `None` when the publisher ships no checksum
  *
  * @public
  */
-export class RuntimeChecksum {
-	/**
-	 * The most bytes a checksum file may hold: 64 KiB. The largest file
-	 * published (Node.js's `SHASUMS256.txt`) is about 3 KiB.
-	 */
-	static readonly maxBytes: number = MAX_BYTES;
-
-	/**
-	 * How long one attempt may take, response and body together: 10 seconds.
-	 */
-	static readonly timeout: Duration.Duration = TIMEOUT;
-
-	/**
-	 * How many times a transient failure is retried: 2, so at most three
-	 * attempts, after 500 ms and then 1 s.
-	 */
-	static readonly retries: number = RETRIES;
-
-	/**
-	 * The archive's SHA-256 digest as a `Sha256Hex.Sha256Hex` from `@effected/crypto`
-	 * (64 lowercase hex digits), from the publisher's checksum file.
-	 *
-	 * @remarks
-	 * Three outcomes, kept apart so a caller can act on each:
-	 *
-	 * - `Option.none()` — the distribution has no `checksum`: the publisher
-	 *   ships none for this release. No request is sent.
-	 * - `Option.some(digest)` — the file names the archive exactly once.
-	 * - a {@link ChecksumFetchError} — the file could not be fetched; or a
-	 *   {@link ChecksumFileError} — it arrived but does not name exactly one
-	 *   valid digest for the archive.
-	 *
-	 * The file's digests are read in either case and answered in lower case,
-	 * so a publisher that prints upper case matches the digest a caller
-	 * computes. A file that is not valid UTF-8 is a `malformed`
-	 * {@link ChecksumFileError} with no `line`.
-	 *
-	 * Bounds: each attempt has `options.timeout`, by default
-	 * {@link RuntimeChecksum.timeout} (10 s), for the response and its body,
-	 * and the body is cut off past {@link RuntimeChecksum.maxBytes} (64 KiB),
-	 * by its `content-length` or by what arrives. A network failure, a
-	 * timeout, a `5xx` or a `429` is retried `options.retries` times, by
-	 * default {@link RuntimeChecksum.retries} (2), with exponential backoff
-	 * from 500 ms; `retries: 0` makes one attempt. Any other status, an
-	 * oversized body and a malformed file fail at once. With the defaults the
-	 * worst case is three timed-out attempts, about 32 seconds. A timeout
-	 * that is not a finite, positive duration, or a `retries` that is not a
-	 * whole number of 0 or more, is a defect. Each attempt counts in
-	 * `effected.runtimes.http.requests` and
-	 * `effected.runtimes.http.duration`, each retry in
-	 * `effected.runtimes.http.retries`, and no trace context is sent.
-	 *
-	 * @param distribution - the distribution whose archive's digest to fetch: a
-	 *   `RuntimeDistribution`, or anything with its optional `checksum`
-	 * @param options - per-call bounds, each defaulting to its static
-	 * @returns the digest, or `None` when the publisher ships no checksum
-	 */
-	static readonly sha256: (
-		distribution: ChecksumSubject,
-		options?: RuntimeChecksumOptions,
-	) => Effect.Effect<Option.Option<Sha256Hex.Sha256Hex>, RuntimeChecksumError, HttpClient.HttpClient> = Effect.fn(
-		"effected.runtimes.RuntimeChecksum.sha256",
-	)(function* (distribution: ChecksumSubject, options?: RuntimeChecksumOptions) {
-		const bounds = yield* boundsOf(options);
-		const source = distribution.checksum;
-		if (source === undefined) return Option.none<Sha256Hex.Sha256Hex>();
-		const text = yield* fetchText(source, bounds);
-		return Option.some(yield* digestFor(text, source));
-	}, SpanSeal.seal);
-}
+export const sha256: (
+	distribution: Subject,
+	options?: Options,
+) => Effect.Effect<Option.Option<Sha256Hex.Sha256Hex>, RuntimeChecksumError, HttpClient.HttpClient> = Effect.fn(
+	"effected.runtimes.RuntimeChecksum.sha256",
+)(function* (distribution: Subject, options?: Options) {
+	const bounds = yield* boundsOf(options);
+	const source = distribution.checksum;
+	if (source === undefined) return Option.none<Sha256Hex.Sha256Hex>();
+	const text = yield* fetchText(source, bounds);
+	return Option.some(yield* digestFor(text, source));
+}, SpanSeal.seal);

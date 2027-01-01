@@ -2,15 +2,13 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { ModuleGraph } from "@effected/testing";
-import * as Main from "../src/index.js";
-import * as Testing from "../src/testing.js";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
 /** Every module reachable from an entrypoint through relative imports, `import type` included, transitively. */
 const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".ts" }).modules;
 
-const TEST_TOOLING = /src\/(LspProbe|LspProcess|LspTestFailure|testing|internal\/messages)\.ts$/;
+const TEST_TOOLING = /src\/(testing(\/.*)?|internal\/lspTestError)\.ts$/;
 
 describe("entrypoint boundary", () => {
 	it("nothing reachable from `.` imports the probe or the process client", () => {
@@ -26,24 +24,8 @@ describe("entrypoint boundary", () => {
 
 	it("positive control: ./testing DOES reach the probe, and the same pattern sees it", () => {
 		const reachable = reachableFrom(resolve(SRC, "testing.ts"));
-		assert.isTrue(reachable.some((file) => /src\/LspProbe\.ts$/.test(file)));
-		assert.isTrue(reachable.some((file) => /src\/LspProcess\.ts$/.test(file)));
+		assert.isTrue(reachable.some((file) => /src\/testing\/LspProbe\.ts$/.test(file)));
+		assert.isTrue(reachable.some((file) => /src\/testing\/LspProcess\.ts$/.test(file)));
 		assert.isTrue(reachable.some((file) => TEST_TOOLING.test(file)));
-	});
-
-	it("each entrypoint exports exactly its runtime names", () => {
-		assert.deepStrictEqual(Object.keys(Main).sort(), [
-			"LspEdit",
-			"LspFrame",
-			"LspFrameError",
-			"LspFrameErrorCode",
-			"LspPositionIndex",
-			"LspStdio",
-			"LspTrace",
-			"LspUri",
-			"LspWatchedFiles",
-			"LspWatchedFilesUnsupported",
-		]);
-		assert.deepStrictEqual(Object.keys(Testing).sort(), ["LspProbe", "LspProcess", "LspTestFailure"]);
 	});
 });

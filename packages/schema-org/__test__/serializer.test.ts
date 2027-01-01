@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
-import { JsonLdDocument } from "../src/JsonLdDocument.js";
-import { NodeRef } from "../src/NodeRef.js";
+import * as JsonLdDocument from "../src/JsonLdDocument.js";
+import * as NodeRef from "../src/NodeRef.js";
 import { Person } from "../src/Person.js";
 import { SoftwareSourceCode } from "../src/SoftwareSourceCode.js";
 import { TechArticle } from "../src/TechArticle.js";
@@ -14,7 +14,7 @@ import { TechArticle } from "../src/TechArticle.js";
 const HOSTILE_DESCRIPTION =
 	"A summary containing </script><img src=x onerror=alert(1)> and a `<T>` generic, A &amp; B, and Foo & Bar";
 
-const buildOrThrow = (nodes: Parameters<typeof JsonLdDocument.buildResult>[0]): JsonLdDocument => {
+const buildOrThrow = (nodes: Parameters<typeof JsonLdDocument.buildResult>[0]): JsonLdDocument.JsonLdDocument => {
 	const built = JsonLdDocument.buildResult(nodes);
 	assert.isTrue(Result.isSuccess(built), "fixture graph should build");
 	return (built as Extract<typeof built, { readonly _tag: "Success" }>).success;
@@ -57,7 +57,7 @@ const sample = (seed: number): string => {
 	return value;
 };
 
-const hostileGraph = (): JsonLdDocument =>
+const hostileGraph = (): JsonLdDocument.JsonLdDocument =>
 	buildOrThrow([
 		TechArticle.make({
 			"@id": "https://example.com/docs#intro",

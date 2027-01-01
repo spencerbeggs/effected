@@ -2,8 +2,8 @@
 // modules, so a consumer's own layers and screens satisfy these signatures.
 import type * as Cli from "@effected/cli-kit";
 import type { KeyName, LiveHandle, LiveOptions, Screen, ScreenControl } from "@effected/cli-kit/ui";
-import type { ColorLevel } from "@effected/env";
-import { TerminalEnv } from "@effected/env";
+import type * as ColorLevel from "@effected/env/ColorLevel";
+import * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
 import type * as Duration from "effect/Duration";
@@ -48,7 +48,7 @@ export interface CliUiTestOptions {
 	 * Only truecolor keeps tokens apart. Below it, chalk maps every marker `#0000NN` to the same colour
 	 * (`ansi256(16)` at `"256"`, black at `"basic"`), so token identity is lost; do not snapshot tokens from such a run.
 	 */
-	readonly color?: ColorLevel;
+	readonly color?: ColorLevel.ColorLevel;
 	/** The glyph set; Unicode by default. */
 	readonly glyphs?: "unicode" | "ascii";
 	/**

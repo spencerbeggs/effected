@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-26T23:48:12Z
+  at: 2027-01-01T03:18:31Z
 x-okfit-integrity:
   generated:
-    body: 34e9d1776be9f91a
+    body: 3f8090cd7826d869
   verified:
     by: human:spencer
     at: 2026-10-23T01:00:25Z
@@ -35,7 +35,7 @@ latter needs authentication headers.
 The JSON-over-HTTP machinery lives in `internal/http.ts`, and the
 unauthenticated Node fetchers use it **without** auth headers.
 `GitHubReleaseFeed` keeps only the authenticated REST list operations, and
-`GitHub.ts` owns the shared HTTP error family — one concept, a typed HTTP
+`internal/httpErrors.ts` owns the shared HTTP error family — one concept, a typed HTTP
 transport failure — which the unauthenticated fetchers reuse rather than
 minting a parallel error ladder for a mechanically identical failure
 mode.

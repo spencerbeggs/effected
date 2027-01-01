@@ -1,9 +1,9 @@
 /**
- * The CI providers a `RuntimeEnv` names: std-env 4.3.0's provider set, less the runtime hosts and the rows std-env
+ * The CI providers a runtime snapshot names: std-env 4.3.0's provider set, less the runtime hosts and the rows std-env
  * itself does not call CI, plus `generic` for any other CI signal (`CI`, `CONTINUOUS_INTEGRATION`).
  *
  * @remarks
- * A literal union, so a consumer can match `RuntimeEnv.ci` exhaustively; widening it is a breaking change for such a
+ * A literal union, so a consumer can match a snapshot's `ci` exhaustively; widening it is a breaking change for such a
  * consumer. Each name is std-env's provider name lower-cased with `_` as `-`, except `github-actions` and `circleci`.
  *
  * @public

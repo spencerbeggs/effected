@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T21:16:22Z
+  at: 2027-01-01T03:18:31Z
 x-okfit-integrity:
   generated:
-    body: 0dc3f729c55b73c3
+    body: 02b5ff12a8b3938b
 ---
 
 # effected
@@ -45,7 +45,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `xdg` | port of `xdg-effect`; does not depend on `store` |
 | `files` | invention; `AtomicFile.write`, the atomic single-file write adopted across the kit, and `AtomicDirectory.write`, whole-directory replacement, over core `FileSystem` and `Path` in `R` |
 | `workspaces` | port of `workspaces-effect`; discovery, dependency graph, catalogs, change detection; pnpm 12's catalog semantics restated in-package, no `@pnpm/*` dependency |
-| `runtimes` | port of `runtime-resolver`'s library half; a pure `./distribution` subpath, reaching no resolver, maps a Node.js, Bun or Deno release and a host to its download URL and archive layout, and a `./checksum` subpath fetches the publisher's SHA-256 for it through `@effected/http` |
+| `runtimes` | port of `runtime-resolver`'s library half; the pure `RuntimeDistribution` module, reaching no resolver, maps a Node.js, Bun or Deno release and a host to its download URL and archive layout, and `RuntimeChecksum` fetches the publisher's SHA-256 for it through `@effected/http` |
 | `tsconfig-json` | invention; zero `typescript` imports |
 | `git` | invention; typed git introspection over core's `ChildProcessSpawner` |
 | `spdx` | invention; vendored SPDX license expressions as pure schemas |

@@ -1,14 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Result, Schema } from "effect";
 import { APIReference } from "../src/APIReference.js";
-import { CreativeWork, CreativeWorkFields } from "../src/CreativeWork.js";
-import { JsonLdDocument } from "../src/JsonLdDocument.js";
-import { NodeId, NodeRef } from "../src/NodeRef.js";
+import { CreativeWork, Fields as CreativeWorkFields } from "../src/CreativeWork.js";
+import * as JsonLdDocument from "../src/JsonLdDocument.js";
+import * as NodeRef from "../src/NodeRef.js";
 import { Organization } from "../src/Organization.js";
 import { Person } from "../src/Person.js";
 import { SoftwareSourceCode } from "../src/SoftwareSourceCode.js";
-import { TechArticle, TechArticleFields } from "../src/TechArticle.js";
-import { ThingFields } from "../src/Thing.js";
+import { TechArticle, Fields as TechArticleFields } from "../src/TechArticle.js";
+import { Fields as ThingFields } from "../src/Thing.js";
 
 const ID = "https://example.com/#node";
 
@@ -117,7 +117,7 @@ describe("arity is fixed per property", () => {
 	it("keeps mainEntity singular, because schema.org defines it that way", () => {
 		const node = TechArticle.make({ "@id": ID, mainEntity: NodeRef.to("https://example.com/#api") });
 
-		assert.instanceOf(node.mainEntity, NodeRef, "not an array: this collapse belongs to the vocabulary");
+		assert.instanceOf(node.mainEntity, NodeRef.NodeRef, "not an array: this collapse belongs to the vocabulary");
 	});
 });
 
@@ -148,7 +148,7 @@ describe("NodeRef", () => {
 	});
 
 	it("encodes to the {'@id'} form and nothing else", () => {
-		assert.deepStrictEqual(Schema.encodeSync(NodeRef)(NodeRef.to("x")), { "@id": "x" });
+		assert.deepStrictEqual(Schema.encodeSync(NodeRef.NodeRef)(NodeRef.to("x")), { "@id": "x" });
 	});
 
 	it("rejects C1 control characters, not only the C0 block", () => {
@@ -180,7 +180,7 @@ describe("NodeRef", () => {
 			"nel\u0085here",
 			"c1\u0090here",
 		]) {
-			const schemaAccepts = Result.isSuccess(Schema.decodeUnknownResult(NodeId)(id));
+			const schemaAccepts = Result.isSuccess(Schema.decodeUnknownResult(NodeRef.NodeId)(id));
 			assert.strictEqual(
 				NodeRef.isValidId(id),
 				schemaAccepts,

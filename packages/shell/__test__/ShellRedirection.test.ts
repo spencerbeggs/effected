@@ -4,10 +4,10 @@
 // and only for fd 1 (`2>&file` and `<&file` are "ambiguous redirect").
 
 import { assert, describe, it } from "@effect/vitest";
-import type { ShellRedirection } from "../src/index.js";
-import { ShellSyntax } from "../src/index.js";
+import type * as ShellRedirection from "../src/ShellRedirection.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
-const redirectionOf = (input: string): ShellRedirection => {
+const redirectionOf = (input: string): ShellRedirection.ShellRedirection => {
 	const redirection = ShellSyntax.parse(input).segments[0]?.redirections[0];
 	if (redirection === undefined) throw new Error(`no redirection in ${JSON.stringify(input)}`);
 	return redirection;

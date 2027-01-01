@@ -1,7 +1,7 @@
 import { afterEach, assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Context, Effect, Layer, Option, Schema } from "effect";
 import { vi } from "vitest";
-import { CurrentRuntimeEnv, RuntimeEnv } from "../src/RuntimeEnv.js";
+import * as RuntimeEnv from "../src/RuntimeEnv.js";
 
 const withEnv = (env: Record<string, string>) =>
 	Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(env));
@@ -13,7 +13,7 @@ afterEach(() => {
 describe("RuntimeEnv", () => {
 	it.effect("layer reads agent, CI and terminal through Config", () =>
 		Effect.gen(function* () {
-			const env = yield* CurrentRuntimeEnv;
+			const env = yield* RuntimeEnv.CurrentRuntimeEnv;
 			assert.deepStrictEqual(env.agent, Option.some("claude"));
 			assert.deepStrictEqual(env.ci, Option.some("github-actions"));
 			// The name comes from the ported std-osc8 table, where iTerm's entry is named "iTerm.app".
@@ -21,42 +21,42 @@ describe("RuntimeEnv", () => {
 			assert.strictEqual(terminal.name, "iTerm.app");
 			assert.deepStrictEqual(terminal.version, Option.some("3.5.0"));
 		}).pipe(
-			Effect.provide(CurrentRuntimeEnv.layer),
+			Effect.provide(RuntimeEnv.layer),
 			withEnv({ CLAUDECODE: "1", GITHUB_ACTIONS: "true", TERM_PROGRAM: "iTerm.app", TERM_PROGRAM_VERSION: "3.5.0" }),
 		),
 	);
 
 	it.effect("empty environment → all none", () =>
 		Effect.gen(function* () {
-			const env = yield* CurrentRuntimeEnv;
+			const env = yield* RuntimeEnv.CurrentRuntimeEnv;
 			assert.isTrue(Option.isNone(env.agent) && Option.isNone(env.ci) && Option.isNone(env.terminal));
-		}).pipe(Effect.provide(CurrentRuntimeEnv.layer), withEnv({})),
+		}).pipe(Effect.provide(RuntimeEnv.layer), withEnv({})),
 	);
 
 	it.effect("a terminal identified without a version has a None version", () =>
 		Effect.gen(function* () {
-			const env = yield* CurrentRuntimeEnv;
+			const env = yield* RuntimeEnv.CurrentRuntimeEnv;
 			assert.deepStrictEqual(env.terminal, Option.some({ name: "kitty", version: Option.none() }));
-		}).pipe(Effect.provide(CurrentRuntimeEnv.layer), withEnv({ TERM: "xterm-kitty" })),
+		}).pipe(Effect.provide(RuntimeEnv.layer), withEnv({ TERM: "xterm-kitty" })),
 	);
 
 	it.effect("layerTest overrides without touching Config", () =>
 		Effect.gen(function* () {
-			const env = yield* CurrentRuntimeEnv;
+			const env = yield* RuntimeEnv.CurrentRuntimeEnv;
 			assert.deepStrictEqual(env.agent, Option.some("codex"));
 			assert.deepStrictEqual(env.ci, Option.none());
 			assert.deepStrictEqual(env.terminal, Option.none());
-		}).pipe(Effect.provide(CurrentRuntimeEnv.layerTest({ agent: Option.some("codex") })), withEnv({ CI: "true" })),
+		}).pipe(Effect.provide(RuntimeEnv.layerTest({ agent: Option.some("codex") })), withEnv({ CI: "true" })),
 	);
 
 	it.effect("a ConfigProvider whose reads fail yields an all-none snapshot", () =>
 		Effect.gen(function* () {
-			const env = yield* CurrentRuntimeEnv;
+			const env = yield* RuntimeEnv.CurrentRuntimeEnv;
 			assert.deepStrictEqual(env.agent, Option.none());
 			assert.deepStrictEqual(env.ci, Option.none());
 			assert.deepStrictEqual(env.terminal, Option.none());
 		}).pipe(
-			Effect.provide(CurrentRuntimeEnv.layer),
+			Effect.provide(RuntimeEnv.layer),
 			Effect.provideService(
 				ConfigProvider.ConfigProvider,
 				ConfigProvider.make(() => Effect.fail(new ConfigProvider.SourceError({ message: "boom" }))),
@@ -65,8 +65,8 @@ describe("RuntimeEnv", () => {
 	);
 
 	it("round-trips through JSON text (persistable snapshot)", () => {
-		const codec = Schema.fromJsonString(RuntimeEnv);
-		const value = RuntimeEnv.make({
+		const codec = Schema.fromJsonString(RuntimeEnv.RuntimeEnv);
+		const value = RuntimeEnv.RuntimeEnv.make({
 			agent: Option.some("claude"),
 			ci: Option.none(),
 			terminal: Option.some({ name: "iTerm.app", version: Option.some("3.5.0") }),
@@ -84,13 +84,13 @@ describe("RuntimeEnv", () => {
 	const FROZEN_0_1_0 = '{"agent":"claude","ci":null,"terminal":{"name":"iTerm.app","version":"3.5.0"}}';
 
 	it("decodes the frozen 0.1.0 wire literal", () => {
-		const decoded = Schema.decodeSync(Schema.fromJsonString(RuntimeEnv))(FROZEN_0_1_0);
+		const decoded = Schema.decodeSync(Schema.fromJsonString(RuntimeEnv.RuntimeEnv))(FROZEN_0_1_0);
 		assert.deepStrictEqual(decoded.agent, Option.some("claude"));
 		assert.deepStrictEqual(decoded.ci, Option.none());
 		assert.deepStrictEqual(decoded.terminal, Option.some({ name: "iTerm.app", version: Option.some("3.5.0") }));
 		// It re-encodes as itself plus the fields added since, each in its absent form.
 		assert.strictEqual(
-			Schema.encodeSync(Schema.fromJsonString(RuntimeEnv))(decoded),
+			Schema.encodeSync(Schema.fromJsonString(RuntimeEnv.RuntimeEnv))(decoded),
 			`${FROZEN_0_1_0.slice(0, -1)},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null,"agents":[]}`,
 		);
 	});
@@ -100,18 +100,18 @@ describe("RuntimeEnv", () => {
 	const FROZEN_0_1_0_CI = '{"agent":"codex","ci":"github-actions","terminal":null}';
 
 	it("decodes the frozen 0.1.0 wire literal that names a CI, and encodes it back with the added fields absent", () => {
-		const decoded = Schema.decodeSync(Schema.fromJsonString(RuntimeEnv))(FROZEN_0_1_0_CI);
+		const decoded = Schema.decodeSync(Schema.fromJsonString(RuntimeEnv.RuntimeEnv))(FROZEN_0_1_0_CI);
 		assert.deepStrictEqual(decoded.agent, Option.some("codex"));
 		assert.deepStrictEqual(decoded.ci, Option.some("github-actions"));
 		assert.deepStrictEqual(decoded.terminal, Option.none());
 		assert.strictEqual(
-			Schema.encodeSync(Schema.fromJsonString(RuntimeEnv))(decoded),
+			Schema.encodeSync(Schema.fromJsonString(RuntimeEnv.RuntimeEnv))(decoded),
 			`${FROZEN_0_1_0_CI.slice(0, -1)},"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null,"agents":[]}`,
 		);
 	});
 
 	it("every field decodes when its key is absent, so an older or sparser snapshot keeps decoding", () => {
-		const codec = Schema.fromJsonString(RuntimeEnv);
+		const codec = Schema.fromJsonString(RuntimeEnv.RuntimeEnv);
 		const empty = Schema.decodeSync(codec)("{}");
 		assert.deepStrictEqual([empty.agent, empty.ci, empty.terminal], [Option.none(), Option.none(), Option.none()]);
 		assert.deepStrictEqual(
@@ -129,7 +129,7 @@ describe("RuntimeEnv", () => {
 	});
 
 	it("ci is the CiName literal union: every name decodes and encodes, and anything else is rejected", () => {
-		const codec = Schema.fromJsonString(RuntimeEnv);
+		const codec = Schema.fromJsonString(RuntimeEnv.RuntimeEnv);
 		for (const ci of ["github-actions", "generic", "gitlab", "jenkins", "azure-pipelines", "circleci"] as const) {
 			const decoded = Schema.decodeSync(codec)(`{"agent":null,"ci":"${ci}","terminal":null}`);
 			assert.deepStrictEqual(decoded.ci, Option.some(ci));
@@ -151,18 +151,18 @@ describe("RuntimeEnv", () => {
 	it("consumers match ci exhaustively: a Record over CiName must name every provider", () => {
 		const unknown = () =>
 			// @ts-expect-error a CI that is not a CiName is not a RuntimeEnv
-			RuntimeEnv.make({ agent: Option.none(), ci: Option.some("not-a-ci"), terminal: Option.none() });
+			RuntimeEnv.RuntimeEnv.make({ agent: Option.none(), ci: Option.some("not-a-ci"), terminal: Option.none() });
 		assert.throws(unknown);
 		// A widened name constructs.
 		assert.deepStrictEqual(
-			RuntimeEnv.make({ agent: Option.none(), ci: Option.some("jenkins"), terminal: Option.none() }).ci,
+			RuntimeEnv.RuntimeEnv.make({ agent: Option.none(), ci: Option.some("jenkins"), terminal: Option.none() }).ci,
 			Option.some("jenkins"),
 		);
 	});
 
 	it("round-trips the all-none snapshot", () => {
-		const codec = Schema.fromJsonString(RuntimeEnv);
-		const value = RuntimeEnv.make({ agent: Option.none(), ci: Option.none(), terminal: Option.none() });
+		const codec = Schema.fromJsonString(RuntimeEnv.RuntimeEnv);
+		const value = RuntimeEnv.RuntimeEnv.make({ agent: Option.none(), ci: Option.none(), terminal: Option.none() });
 		assert.strictEqual(
 			Schema.encodeSync(codec)(value),
 			'{"agent":null,"ci":null,"terminal":null,"session":null,"ciRun":null,"termProgram":{"name":null,"version":null},"agentSession":null,"agents":[]}',
@@ -196,9 +196,9 @@ describe("RuntimeEnv.fromRecord", () => {
 	for (const record of RECORDS) {
 		it.effect(`equals what the layer reads from the same record: ${JSON.stringify(record)}`, () =>
 			Effect.gen(function* () {
-				const viaLayer = yield* CurrentRuntimeEnv;
+				const viaLayer = yield* RuntimeEnv.CurrentRuntimeEnv;
 				assert.deepStrictEqual(RuntimeEnv.fromRecord(record), viaLayer);
-			}).pipe(Effect.provide(CurrentRuntimeEnv.layer), withEnv(record)),
+			}).pipe(Effect.provide(RuntimeEnv.layer), withEnv(record)),
 		);
 	}
 
@@ -217,30 +217,30 @@ describe("RuntimeEnv.fromRecord", () => {
 	});
 });
 
-describe("CurrentRuntimeEnv.layerFrom", () => {
+describe("RuntimeEnv.layerFromEnv", () => {
 	class First extends Context.Service<First, Option.Option<string>>()("test/First") {}
 	class Second extends Context.Service<Second, Option.Option<string>>()("test/Second") {}
 	const envOf = Effect.gen(function* () {
-		return yield* CurrentRuntimeEnv;
+		return yield* RuntimeEnv.CurrentRuntimeEnv;
 	});
 	const agentOf = Effect.map(envOf, (env) => env.agent);
 
 	it.effect("a record source is read without the ambient provider", () =>
 		Effect.gen(function* () {
-			assert.deepStrictEqual((yield* CurrentRuntimeEnv).agent, Option.none());
-		}).pipe(Effect.provide(CurrentRuntimeEnv.layerFrom({})), withEnv({ CLAUDECODE: "1" })),
+			assert.deepStrictEqual((yield* RuntimeEnv.CurrentRuntimeEnv).agent, Option.none());
+		}).pipe(Effect.provide(RuntimeEnv.layerFromEnv({})), withEnv({ CLAUDECODE: "1" })),
 	);
 
 	it.effect("a ConfigProvider source is read instead of the ambient one", () =>
 		Effect.gen(function* () {
-			assert.deepStrictEqual((yield* CurrentRuntimeEnv).agent, Option.some("claude"));
-		}).pipe(Effect.provide(CurrentRuntimeEnv.layerFrom(ConfigProvider.fromUnknown({ CLAUDECODE: "1" }))), withEnv({})),
+			assert.deepStrictEqual((yield* RuntimeEnv.CurrentRuntimeEnv).agent, Option.some("claude"));
+		}).pipe(Effect.provide(RuntimeEnv.layerFromEnv(ConfigProvider.fromUnknown({ CLAUDECODE: "1" }))), withEnv({})),
 	);
 
 	it.effect("a record source agrees with fromRecord", () =>
 		Effect.gen(function* () {
 			for (const record of RECORDS) {
-				const viaLayer = yield* envOf.pipe(Effect.provide(CurrentRuntimeEnv.layerFrom(record)));
+				const viaLayer = yield* envOf.pipe(Effect.provide(RuntimeEnv.layerFromEnv(record)));
 				assert.deepStrictEqual(viaLayer, RuntimeEnv.fromRecord(record));
 			}
 		}),
@@ -249,8 +249,8 @@ describe("CurrentRuntimeEnv.layerFrom", () => {
 	it.effect("two calls with different records in ONE graph see different values", () =>
 		Effect.gen(function* () {
 			const graph = Layer.mergeAll(
-				Layer.effect(First, agentOf).pipe(Layer.provide(CurrentRuntimeEnv.layerFrom({ CLAUDECODE: "1" }))),
-				Layer.effect(Second, agentOf).pipe(Layer.provide(CurrentRuntimeEnv.layerFrom({ AI_AGENT: "codex" }))),
+				Layer.effect(First, agentOf).pipe(Layer.provide(RuntimeEnv.layerFromEnv({ CLAUDECODE: "1" }))),
+				Layer.effect(Second, agentOf).pipe(Layer.provide(RuntimeEnv.layerFromEnv({ AI_AGENT: "codex" }))),
 			);
 			const context = yield* Layer.build(graph);
 			assert.deepStrictEqual(Context.get(context, First), Option.some("claude"));
@@ -258,15 +258,15 @@ describe("CurrentRuntimeEnv.layerFrom", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	it.effect("control: CurrentRuntimeEnv.layer is ONE shared snapshot, so the second provider is never read", () =>
+	it.effect("control: RuntimeEnv.layer is ONE shared snapshot, so the second provider is never read", () =>
 		Effect.gen(function* () {
 			const graph = Layer.mergeAll(
 				Layer.effect(First, agentOf).pipe(
-					Layer.provide(CurrentRuntimeEnv.layer),
+					Layer.provide(RuntimeEnv.layer),
 					Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ CLAUDECODE: "1" }))),
 				),
 				Layer.effect(Second, agentOf).pipe(
-					Layer.provide(CurrentRuntimeEnv.layer),
+					Layer.provide(RuntimeEnv.layer),
 					Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ AI_AGENT: "codex" }))),
 				),
 			);
@@ -275,31 +275,33 @@ describe("CurrentRuntimeEnv.layerFrom", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	it.effect("the same layerFrom value used twice in one graph is read twice: each use sees the provider as it is", () =>
-		Effect.gen(function* () {
-			let reads = 0;
-			const counting = ConfigProvider.make((path) => {
-				reads += 1;
-				return ConfigProvider.fromUnknown({ CLAUDECODE: "1" }).load(path);
-			});
-			const shared = CurrentRuntimeEnv.layerFrom(counting);
-			const graph = Layer.mergeAll(
-				Layer.effect(First, agentOf).pipe(Layer.provide(shared)),
-				Layer.effect(Second, agentOf).pipe(Layer.provide(shared)),
-			);
-			yield* Layer.build(graph);
-			const perBuild = reads / 2;
-			assert.isAbove(perBuild, 0);
-			assert.strictEqual(Number.isInteger(perBuild), true);
-			// A single build reads each key once; two uses read it twice as often.
-			let single = 0;
-			const once = ConfigProvider.make((path) => {
-				single += 1;
-				return ConfigProvider.fromUnknown({ CLAUDECODE: "1" }).load(path);
-			});
-			yield* Layer.build(Layer.effect(First, agentOf).pipe(Layer.provide(CurrentRuntimeEnv.layerFrom(once))));
-			assert.strictEqual(reads, single * 2);
-		}).pipe(Effect.scoped),
+	it.effect(
+		"the same layerFromEnv value used twice in one graph is read twice: each use sees the provider as it is",
+		() =>
+			Effect.gen(function* () {
+				let reads = 0;
+				const counting = ConfigProvider.make((path) => {
+					reads += 1;
+					return ConfigProvider.fromUnknown({ CLAUDECODE: "1" }).load(path);
+				});
+				const shared = RuntimeEnv.layerFromEnv(counting);
+				const graph = Layer.mergeAll(
+					Layer.effect(First, agentOf).pipe(Layer.provide(shared)),
+					Layer.effect(Second, agentOf).pipe(Layer.provide(shared)),
+				);
+				yield* Layer.build(graph);
+				const perBuild = reads / 2;
+				assert.isAbove(perBuild, 0);
+				assert.strictEqual(Number.isInteger(perBuild), true);
+				// A single build reads each key once; two uses read it twice as often.
+				let single = 0;
+				const once = ConfigProvider.make((path) => {
+					single += 1;
+					return ConfigProvider.fromUnknown({ CLAUDECODE: "1" }).load(path);
+				});
+				yield* Layer.build(Layer.effect(First, agentOf).pipe(Layer.provide(RuntimeEnv.layerFromEnv(once))));
+				assert.strictEqual(reads, single * 2);
+			}).pipe(Effect.scoped),
 	);
 });
 
@@ -312,7 +314,7 @@ const FROZEN_KIT_PORTS =
 	'"termProgram":{"name":"iTerm.app","version":"3.5.0"}}';
 
 describe("RuntimeEnv: session, ciRun and termProgram", () => {
-	const codec = Schema.fromJsonString(RuntimeEnv);
+	const codec = Schema.fromJsonString(RuntimeEnv.RuntimeEnv);
 	const full = RuntimeEnv.fromRecord({
 		CLAUDECODE: "1",
 		GITHUB_ACTIONS: "true",
@@ -336,12 +338,12 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 			`${FROZEN_KIT_PORTS.slice(0, -1)},"agentSession":null,"agents":[]}`,
 		);
 		// It predates `agents`, so it decodes with none, where a fresh read of the same record lists `claude`.
-		assert.deepStrictEqual(decoded, RuntimeEnv.make({ ...full, agents: [] }));
+		assert.deepStrictEqual(decoded, RuntimeEnv.RuntimeEnv.make({ ...full, agents: [] }));
 		assert.deepStrictEqual(full.agents, [{ name: "claude", session: Option.none() }]);
 	});
 
 	it("make defaults the added fields, so a caller written against agent/ci/terminal keeps constructing", () => {
-		const made = RuntimeEnv.make({ agent: Option.none(), ci: Option.none(), terminal: Option.none() });
+		const made = RuntimeEnv.RuntimeEnv.make({ agent: Option.none(), ci: Option.none(), terminal: Option.none() });
 		assert.deepStrictEqual(made.session, Option.none());
 		assert.deepStrictEqual(made.ciRun, Option.none());
 		assert.deepStrictEqual(made.agentSession, Option.none());
@@ -356,10 +358,10 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 
 	it.effect("layer reads the session, run and term-program variables through Config", () =>
 		Effect.gen(function* () {
-			const env = yield* CurrentRuntimeEnv;
+			const env = yield* RuntimeEnv.CurrentRuntimeEnv;
 			assert.deepStrictEqual(env, full);
 		}).pipe(
-			Effect.provide(CurrentRuntimeEnv.layer),
+			Effect.provide(RuntimeEnv.layer),
 			withEnv({
 				CLAUDECODE: "1",
 				GITHUB_ACTIONS: "true",
@@ -378,9 +380,9 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 		),
 	);
 
-	it.effect("layerFrom over core's env provider reads a lower-case provider variable (bamboo_planKey)", () =>
+	it.effect("layerFromEnv over core's env provider reads a lower-case provider variable (bamboo_planKey)", () =>
 		Effect.gen(function* () {
-			const env = yield* CurrentRuntimeEnv;
+			const env = yield* RuntimeEnv.CurrentRuntimeEnv;
 			assert.deepStrictEqual(env.ci, Option.some("bamboo"));
 			assert.deepStrictEqual(
 				Option.flatMap(env.ciRun, (run) => run.runId),
@@ -388,7 +390,7 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 			);
 		}).pipe(
 			Effect.provide(
-				CurrentRuntimeEnv.layerFrom(
+				RuntimeEnv.layerFromEnv(
 					ConfigProvider.fromEnv({ env: { bamboo_planKey: "PROJ-PLAN", bamboo_buildNumber: "12" } }),
 				),
 			),
@@ -397,13 +399,13 @@ describe("RuntimeEnv: session, ciRun and termProgram", () => {
 
 	it.effect("layerTest sets the added fields, and defaults them when not given", () =>
 		Effect.gen(function* () {
-			const env = yield* CurrentRuntimeEnv;
+			const env = yield* RuntimeEnv.CurrentRuntimeEnv;
 			assert.deepStrictEqual(env.session, full.session);
 			assert.deepStrictEqual(env.ciRun, Option.none());
 			assert.deepStrictEqual(env.termProgram, { name: Option.some("zed"), version: Option.none() });
 		}).pipe(
 			Effect.provide(
-				CurrentRuntimeEnv.layerTest({
+				RuntimeEnv.layerTest({
 					session: full.session,
 					termProgram: { name: Option.some("zed"), version: Option.none() },
 				}),
@@ -446,7 +448,7 @@ const CLAUDE_ID = "680f08ad-2739-46af-ac45-24f1d09f215d";
 const COPILOT_ID = "02ee8a53-a5c6-4cb4-bd2b-b8ace08343a3";
 
 describe("RuntimeEnv: agentSession", () => {
-	const codec = Schema.fromJsonString(RuntimeEnv);
+	const codec = Schema.fromJsonString(RuntimeEnv.RuntimeEnv);
 
 	it("Claude Code: CLAUDE_CODE_SESSION_ID, as the shell of Claude Code 2.1.336 carries it", () => {
 		const env = RuntimeEnv.fromRecord({
@@ -500,9 +502,9 @@ describe("RuntimeEnv: agentSession", () => {
 	it.effect("layer reads the session variable through Config, agreeing with fromRecord", () => {
 		const record = { COPILOT_CLI: "1", COPILOT_AGENT_SESSION_ID: COPILOT_ID };
 		return Effect.gen(function* () {
-			assert.deepStrictEqual(yield* CurrentRuntimeEnv, RuntimeEnv.fromRecord(record));
-			assert.isTrue(Option.isSome((yield* CurrentRuntimeEnv).agentSession));
-		}).pipe(Effect.provide(CurrentRuntimeEnv.layer), withEnv(record));
+			assert.deepStrictEqual(yield* RuntimeEnv.CurrentRuntimeEnv, RuntimeEnv.fromRecord(record));
+			assert.isTrue(Option.isSome((yield* RuntimeEnv.CurrentRuntimeEnv).agentSession));
+		}).pipe(Effect.provide(RuntimeEnv.layer), withEnv(record));
 	});
 
 	it("the frozen agent-hosts literal decodes and encodes back identically", () => {
@@ -518,14 +520,14 @@ describe("RuntimeEnv: agentSession", () => {
 
 	it.effect("layerTest sets agentSession without reading Config", () =>
 		Effect.gen(function* () {
-			const env = yield* CurrentRuntimeEnv;
+			const env = yield* RuntimeEnv.CurrentRuntimeEnv;
 			assert.deepStrictEqual(
 				env.agentSession,
 				Option.some({ source: "claude" as const, variable: "CLAUDE_CODE_SESSION_ID", id: CLAUDE_ID }),
 			);
 		}).pipe(
 			Effect.provide(
-				CurrentRuntimeEnv.layerTest({
+				RuntimeEnv.layerTest({
 					agent: Option.some("claude"),
 					agentSession: Option.some({ source: "claude", variable: "CLAUDE_CODE_SESSION_ID", id: CLAUDE_ID }),
 				}),

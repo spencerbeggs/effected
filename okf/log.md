@@ -1,5 +1,36 @@
 # Log
 
+## 2027-01-01
+
+* Updated @effected/shell
+* Updated @effected/schema-org
+* Updated @effected/schema-org conformance modules
+* Updated A special entry is a measured cost, not a convenience; a module subpath needs no case
+* Updated Two subpaths that differ only in case can build clean
+* Updated A public name must not collide with an effect root export
+* Updated Regenerate the vendored schema.org vocabulary table
+* Updated The committed schema.org vocabulary document
+* Updated @effected/kit
+* Updated @effected/lsp
+* Updated Observability standards
+* Updated GitHubReleaseFeed keeps only the authenticated REST reads Bun and Deno need
+* Updated actions-storage
+* Updated effected
+* Updated runtimes
+* Updated runtimes reads GitHub over core HttpClient, never Octokit
+* Updated runtimes' error ladder keeps four distinctions the pipeline must not collapse
+* Updated silk-runtime-action
+* Updated The Node schedule is keyed by release line, not by major
+* Updated @effected/bundler
+* Updated @effected/cli-kit
+* Updated @effected/env
+* Updated spencerbeggs/vitest-agent
+* Updated xdg
+* Updated A converted package publishes one namespace per module
+* Updated Convert a package to one namespace per module
+* Added Converting five more leaf packages took the kit from 23 converted packages to 28 and kept two light consumers light without their own entries
+* Updated One name per concept across the kit
+
 ## 2026-12-31
 
 * Updated @effected/jwt

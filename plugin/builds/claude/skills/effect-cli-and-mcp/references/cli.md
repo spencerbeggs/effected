@@ -42,7 +42,7 @@ exist.
 | `CliRuntime.main`, `CliRuntime.reportFailures` | `@effected/cli-kit` | assembling `main`: platform, environment, failure reporting through your own logger, and the process exit code |
 | `CliAudience` | `@effected/cli-kit` | `--audience`/`--human`/`--agent`/`--ci` on the root, resolved before core parses |
 | `CliEnv` | `@effected/cli-kit` | building audience, terminal, theme and links once, and deciding `CliInteractive` — normally via `main`'s `env`; `CliEnv.layerTest` fixes them in a test |
-| `Audience`, `TerminalEnv`, `CurrentRuntimeEnv`, `EnvOverride` | `@effected/env` | reading who runs the program and what the terminal can do (colour level, width, hyperlinks) |
+| `Audience`, `TerminalEnv`, `RuntimeEnv`, `EnvOverride` | `@effected/env` | reading who runs the program and what the terminal can do (colour level, width, hyperlinks) |
 | `CliInteractive` | `@effected/cli-kit` | asking whether this run may prompt a person |
 | `CliTheme`, `Token`, `Status`, `Glyphs` | `@effected/cli-kit` | painting by token, a typed status vocabulary, Unicode or ASCII glyphs |
 | `CliMessage` | `@effected/cli-kit` | a one-line themed outcome ("created 3 files") that no log level silences |

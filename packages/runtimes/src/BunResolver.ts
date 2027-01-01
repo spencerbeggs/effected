@@ -6,9 +6,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import type { GitHubReleaseFeed, GitHubReleaseFeedError } from "./GitHub.js";
+import type { GitHubReleaseFeed, GitHubReleaseFeedError } from "./GitHubReleaseFeed.js";
 import { bunDefaults } from "./internal/defaults/bun.js";
-import type { GitHubRuntimeShape } from "./internal/githubRuntime.js";
 import { build } from "./internal/githubRuntime.js";
 import type { ReleaseIndex } from "./internal/releaseIndex.js";
 import { populateAuto, populateFresh, populateOffline } from "./internal/strategy.js";
@@ -25,7 +24,7 @@ import { Increments } from "./ResolvedVersions.js";
  *
  * @public
  */
-export class BunRelease extends Schema.Class<BunRelease>("BunRelease")({
+export class Release extends Schema.Class<Release>("BunRelease")({
 	/** The released version. */
 	version: SemVer.SemVer,
 	/** When it was published. */
@@ -37,7 +36,7 @@ export class BunRelease extends Schema.Class<BunRelease>("BunRelease")({
  *
  * @public
  */
-export const BunResolverOptions = Schema.Struct({
+export const Options = Schema.Struct({
 	/** The semver range to match. Defaults to `*`. */
 	range: Schema.optionalKey(Schema.String),
 	/** How to group matches. Defaults to `latest`. */
@@ -51,7 +50,7 @@ export const BunResolverOptions = Schema.Struct({
  *
  * @public
  */
-export type BunResolverOptions = typeof BunResolverOptions.Type;
+export type Options = typeof Options.Type;
 
 /**
  * Resolves a semver range to concrete Bun versions, with release data from GitHub
@@ -69,7 +68,7 @@ export type BunResolverOptions = typeof BunResolverOptions.Type;
  * import { Effect } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const resolver = yield* BunResolver;
+ *   const resolver = yield* BunResolver.BunResolver;
  *   return (yield* resolver.resolve({ range: "^1.0.0" })).latest;
  * }).pipe(Effect.provide(BunResolver.layerOffline));
  * ```
@@ -81,73 +80,68 @@ export class BunResolver extends Context.Service<
 	{
 		/** Resolve a range to the matching versions, newest first. */
 		readonly resolve: (
-			options?: BunResolverOptions,
+			options?: Options,
 		) => Effect.Effect<
 			ResolvedVersions,
 			Range.InvalidRangeError | NoMatchingVersionError | UnresolvableDefaultError | FreshnessError
 		>;
 	}
->()("@effected/runtimes/BunResolver") {
-	/**
-	 * Try GitHub, fall back to the bundled snapshot.
-	 *
-	 * Lazy: building the layer performs no IO. The feed is fetched by the first
-	 * `resolve` and shared by every later (and concurrent) one; a fallback to
-	 * the snapshot is memoized like any other successful population.
-	 */
-	static readonly layer: Layer.Layer<BunResolver, never, GitHubReleaseFeed> = mk(this, (index, live, offline) =>
-		populateAuto(index, "bun", live, offline),
-	);
-
-	/**
-	 * GitHub or nothing.
-	 *
-	 * Lazy: building the layer performs no IO, so an unreachable feed surfaces
-	 * as a `FreshnessError` from `resolve`, not from layer acquisition. A failed
-	 * fetch is not memoized — the next `resolve` retries; a successful one is.
-	 * Resolves running concurrently share one fetch and its outcome, so when
-	 * that fetch fails, every one of them fails with its `FreshnessError`.
-	 */
-	static readonly layerFresh: Layer.Layer<BunResolver, never, GitHubReleaseFeed> = mk(this, (index, live) =>
-		populateFresh(index, "bun", live),
-	);
-
-	/**
-	 * The bundled snapshot only. Requires nothing and performs no IO — the
-	 * snapshot is decoded lazily by the first `resolve`, like the live layers.
-	 */
-	static readonly layerOffline: Layer.Layer<BunResolver> = mk(this, (index, _live, offline) =>
-		populateOffline(index, offline),
-	);
-}
+>()("@effected/runtimes/BunResolver") {}
 
 /**
- * The tag arrives as `this` rather than by name.
+ * Try GitHub, fall back to the bundled snapshot.
  *
- * A static initializer runs while the module-scope `BunResolver` binding is
- * still in its temporal dead zone, so naming the class here throws "Cannot
- * access 'BunResolver' before initialization" at import time. Inside a static
- * initializer `this` *is* the class, which is why `Layer.effect(this, ...)` is
- * the idiomatic v4 spelling.
+ * Lazy: building the layer performs no IO. The feed is fetched by the first
+ * `resolve` and shared by every later (and concurrent) one; a fallback to
+ * the snapshot is memoized like any other successful population.
+ *
+ * @public
  */
+export const layer: Layer.Layer<BunResolver, never, GitHubReleaseFeed> = mk((index, live, offline) =>
+	populateAuto(index, "bun", live, offline),
+);
+
+/**
+ * GitHub or nothing.
+ *
+ * Lazy: building the layer performs no IO, so an unreachable feed surfaces
+ * as a `FreshnessError` from `resolve`, not from layer acquisition. A failed
+ * fetch is not memoized — the next `resolve` retries; a successful one is.
+ * Resolves running concurrently share one fetch and its outcome, so when
+ * that fetch fails, every one of them fails with its `FreshnessError`.
+ *
+ * @public
+ */
+export const layerFresh: Layer.Layer<BunResolver, never, GitHubReleaseFeed> = mk((index, live) =>
+	populateFresh(index, "bun", live),
+);
+
+/**
+ * The bundled snapshot only. Requires nothing and performs no IO — the
+ * snapshot is decoded lazily by the first `resolve`, like the live layers.
+ *
+ * @public
+ */
+export const layerOffline: Layer.Layer<BunResolver> = mk((index, _live, offline) => populateOffline(index, offline));
+
+/** The layer one strategy makes. */
 function mk<E extends FreshnessError, RIn>(
-	tag: Context.Key<BunResolver, GitHubRuntimeShape>,
 	strategy: (
-		index: ReleaseIndex<BunRelease>,
-		live: Effect.Effect<ReadonlyArray<BunRelease>, GitHubReleaseFeedError, GitHubReleaseFeed>,
-		offline: Effect.Effect<ReadonlyArray<BunRelease>>,
+		index: ReleaseIndex<Release>,
+		live: Effect.Effect<ReadonlyArray<Release>, GitHubReleaseFeedError, GitHubReleaseFeed>,
+		offline: Effect.Effect<ReadonlyArray<Release>>,
 	) => Effect.Effect<void, E, RIn>,
 ): Layer.Layer<BunResolver, never, RIn> {
 	return build(
 		{
-			tag,
+			tag: BunResolver,
 			runtime: "bun",
 			owner: "oven-sh",
 			repo: "bun",
 			// span-seal-allow: internal/githubRuntime.ts passes SpanSeal.seal where it applies traceResolve.
 			traceResolve: Effect.fn("effected.runtimes.BunResolver.resolve"),
 			defaults: bunDefaults,
-			make: (fields) => BunRelease.make(fields),
+			make: (fields) => Release.make(fields),
 		},
 		strategy,
 	);

@@ -1,3 +1,10 @@
+/**
+ * A reference from one node to another, the rule for a node's identifier, and the
+ * failure of an identifier that breaks it.
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -49,7 +56,7 @@ const NODE_ID_PATTERN = /^[^\s\p{Cc}]+$/u;
  * Exported so a consumer can reuse the rule by identity rather than re-deriving
  * it. Node classes deliberately type their `@id` as a plain `Schema.String` and
  * defer the check to `JsonLdDocument.buildResult`, so a malformed identifier fails
- * through {@link InvalidNodeIdError} on the error channel instead of throwing
+ * through {@link NodeRef.InvalidNodeIdError} on the error channel instead of throwing
  * out of a constructor.
  *
  * @public
@@ -85,8 +92,8 @@ export interface HasNodeId {
  * ```ts
  * import { Person, NodeRef, TechArticle } from "@effected/schema-org";
  *
- * const author = Person.make({ "@id": "https://example.com/#alice", name: "Alice" });
- * const article = TechArticle.make({
+ * const author = Person.Person.make({ "@id": "https://example.com/#alice", name: "Alice" });
+ * const article = TechArticle.TechArticle.make({
  * 	"@id": "https://example.com/docs#intro",
  * 	author: [NodeRef.to(author)],
  * });
@@ -97,47 +104,55 @@ export interface HasNodeId {
 export class NodeRef extends Schema.Class<NodeRef>("NodeRef")({
 	/** The identifier of the referenced node. */
 	"@id": Schema.String,
-}) {
-	/**
-	 * Builds a reference to a node you are already holding, or to a bare
-	 * identifier string.
-	 *
-	 * Total: it never throws and never validates. A malformed identifier is
-	 * reported by `JsonLdDocument.buildResult` along with every other identity problem,
-	 * so that the whole class of failure arrives typed and in one place rather
-	 * than as a throw at an arbitrary call site.
-	 */
-	static to(target: string | HasNodeId): NodeRef {
-		return NodeRef.make({ "@id": typeof target === "string" ? target : target["@id"] });
-	}
+}) {}
 
-	/**
-	 * Validates an identifier and returns a reference, or fails with
-	 * {@link InvalidNodeIdError}.
-	 *
-	 * The synchronous `Result` form is the primitive; {@link NodeRef.toChecked}
-	 * is its `Effect` twin.
-	 */
-	static toCheckedResult(id: string): Result.Result<NodeRef, InvalidNodeIdError> {
-		return NodeRef.isValidId(id)
-			? Result.succeed(NodeRef.make({ "@id": id }))
-			: Result.fail(new InvalidNodeIdError({ input: id }));
-	}
+/**
+ * Builds a reference to a node you are already holding, or to a bare
+ * identifier string.
+ *
+ * Total: it never throws and never validates. A malformed identifier is
+ * reported by `JsonLdDocument.buildResult` along with every other identity problem,
+ * so that the whole class of failure arrives typed and in one place rather
+ * than as a throw at an arbitrary call site.
+ *
+ * @public
+ */
+export function to(target: string | HasNodeId): NodeRef {
+	return NodeRef.make({ "@id": typeof target === "string" ? target : target["@id"] });
+}
 
-	/**
-	 * The `Effect` twin of {@link NodeRef.toCheckedResult}, derived from it so the
-	 * two cannot drift.
-	 */
-	static readonly toChecked = Effect.fn("effected.schema_org.NodeRef.toChecked")(
-		(id: string) => Effect.fromResult(NodeRef.toCheckedResult(id)),
-		SpanSeal.seal,
-	);
+/**
+ * Validates an identifier and returns a reference, or fails with
+ * {@link NodeRef.InvalidNodeIdError}.
+ *
+ * The synchronous `Result` form is the primitive; {@link NodeRef.toChecked}
+ * is its `Effect` twin.
+ *
+ * @public
+ */
+export function toCheckedResult(id: string): Result.Result<NodeRef, InvalidNodeIdError> {
+	return isValidId(id)
+		? Result.succeed(NodeRef.make({ "@id": id }))
+		: Result.fail(new InvalidNodeIdError({ input: id }));
+}
 
-	/**
-	 * Whether a string is usable as an `@id`: non-empty, no whitespace, no
-	 * control characters.
-	 */
-	static isValidId(id: string): boolean {
-		return NODE_ID_PATTERN.test(id);
-	}
+/**
+ * The `Effect` twin of {@link NodeRef.toCheckedResult}, derived from it so the
+ * two cannot drift.
+ *
+ * @public
+ */
+export const toChecked = Effect.fn("effected.schema_org.NodeRef.toChecked")(
+	(id: string) => Effect.fromResult(toCheckedResult(id)),
+	SpanSeal.seal,
+);
+
+/**
+ * Whether a string is usable as an `@id`: non-empty, no whitespace, no
+ * control characters.
+ *
+ * @public
+ */
+export function isValidId(id: string): boolean {
+	return NODE_ID_PATTERN.test(id);
 }

@@ -1,23 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Deferred, Effect, Fiber, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
-import {
-	BunResolver,
-	DenoResolver,
-	FreshnessError,
-	GitHubReleaseEntry,
-	GitHubReleaseFeed,
-	NetworkError,
-	NodeResolver,
-} from "../src/index.js";
+import { BunResolver, DenoResolver, GitHubReleaseFeed, NodeResolver, ResolvedVersions } from "../src/index.js";
 
 const release = (tag: string, date = "2024-03-01T00:00:00Z") =>
-	GitHubReleaseEntry.make({ tag_name: tag, draft: false, prerelease: false, published_at: date });
+	GitHubReleaseFeed.Entry.make({ tag_name: tag, draft: false, prerelease: false, published_at: date });
 
 /** A release feed that counts every release-list call it serves. */
-const makeCountingFeed = (releases: ReadonlyArray<GitHubReleaseEntry>) => {
+const makeCountingFeed = (releases: ReadonlyArray<GitHubReleaseFeed.Entry>) => {
 	let calls = 0;
-	const layer = Layer.succeed(GitHubReleaseFeed)({
+	const layer = Layer.succeed(GitHubReleaseFeed.GitHubReleaseFeed)({
 		listReleases: () =>
 			Effect.sync(() => {
 				calls += 1;
@@ -58,9 +50,9 @@ describe("lazy layer acquisition", () => {
 
 			// Force acquisition of every service without resolving anything.
 			yield* Effect.gen(function* () {
-				yield* NodeResolver;
-				yield* BunResolver;
-				yield* DenoResolver;
+				yield* NodeResolver.NodeResolver;
+				yield* BunResolver.BunResolver;
+				yield* DenoResolver.DenoResolver;
 			}).pipe(Effect.provide(merged));
 
 			assert.strictEqual(http.calls(), 0, "acquisition must not touch the Node feeds");
@@ -79,7 +71,7 @@ describe("lazy layer acquisition", () => {
 			);
 
 			const result = yield* Effect.gen(function* () {
-				const resolver = yield* BunResolver;
+				const resolver = yield* BunResolver.BunResolver;
 				return yield* resolver.resolve({ range: "^1.0.0" });
 			}).pipe(Effect.provide(merged));
 
@@ -94,7 +86,7 @@ describe("lazy layer acquisition", () => {
 			const client = makeCountingFeed([release("bun-v1.2.0"), release("bun-v1.1.0")]);
 
 			yield* Effect.gen(function* () {
-				const resolver = yield* BunResolver;
+				const resolver = yield* BunResolver.BunResolver;
 				const first = yield* resolver.resolve({ range: "^1.0.0" });
 				const second = yield* resolver.resolve({ range: "^1.1.0" });
 				assert.strictEqual(first.source, "api");
@@ -110,7 +102,7 @@ describe("lazy layer acquisition", () => {
 			const client = makeCountingFeed([release("bun-v1.2.0")]);
 
 			yield* Effect.gen(function* () {
-				const resolver = yield* BunResolver;
+				const resolver = yield* BunResolver.BunResolver;
 				const results = yield* Effect.all(
 					[resolver.resolve({ range: "^1.0.0" }), resolver.resolve({ range: "*" }), resolver.resolve()],
 					{ concurrency: "unbounded" },
@@ -127,21 +119,25 @@ describe("lazy layer acquisition", () => {
 			// The deliberate half of the memoization contract: only success flips
 			// the gate, so a transient network failure cannot poison the layer.
 			let calls = 0;
-			const flaky = Layer.succeed(GitHubReleaseFeed)({
+			const flaky = Layer.succeed(GitHubReleaseFeed.GitHubReleaseFeed)({
 				listReleases: () =>
 					Effect.suspend(() => {
 						calls += 1;
 						return calls === 1
-							? Effect.fail(new NetworkError({ url: "https://api.github.com", cause: "down" }))
+							? Effect.fail(new GitHubReleaseFeed.NetworkError({ url: "https://api.github.com", cause: "down" }))
 							: Effect.succeed([release("bun-v1.2.0")]);
 					}),
 				listTags: () => Effect.succeed([]),
 			});
 
 			yield* Effect.gen(function* () {
-				const resolver = yield* BunResolver;
+				const resolver = yield* BunResolver.BunResolver;
 				const failure = yield* Effect.flip(resolver.resolve({ range: "^1.0.0" }));
-				assert.instanceOf(failure, FreshnessError, "the fresh strategy's typed failure reaches resolve");
+				assert.instanceOf(
+					failure,
+					ResolvedVersions.FreshnessError,
+					"the fresh strategy's typed failure reaches resolve",
+				);
 				const recovered = yield* resolver.resolve({ range: "^1.0.0" });
 				assert.strictEqual(recovered.source, "api");
 			}).pipe(Effect.provide(BunResolver.layerFresh.pipe(Layer.provide(flaky))));
@@ -156,7 +152,7 @@ describe("lazy layer acquisition", () => {
 			// its outcome — a failure included. During an outage that is one fetch,
 			// not one serial fetch per waiter; the next resolve still retries.
 			let calls = 0;
-			const flaky = Layer.succeed(GitHubReleaseFeed)({
+			const flaky = Layer.succeed(GitHubReleaseFeed.GitHubReleaseFeed)({
 				listReleases: () =>
 					Effect.suspend(() => {
 						calls += 1;
@@ -165,7 +161,7 @@ describe("lazy layer acquisition", () => {
 						return Effect.yieldNow.pipe(
 							Effect.andThen(
 								attempt === 1
-									? Effect.fail(new NetworkError({ url: "https://api.github.com", cause: "down" }))
+									? Effect.fail(new GitHubReleaseFeed.NetworkError({ url: "https://api.github.com", cause: "down" }))
 									: Effect.succeed([release("bun-v1.2.0")]),
 							),
 						);
@@ -174,7 +170,7 @@ describe("lazy layer acquisition", () => {
 			});
 
 			yield* Effect.gen(function* () {
-				const resolver = yield* BunResolver;
+				const resolver = yield* BunResolver.BunResolver;
 				const failures = yield* Effect.all(
 					[
 						Effect.flip(resolver.resolve({ range: "^1.0.0" })),
@@ -183,7 +179,7 @@ describe("lazy layer acquisition", () => {
 					],
 					{ concurrency: "unbounded" },
 				);
-				for (const failure of failures) assert.instanceOf(failure, FreshnessError);
+				for (const failure of failures) assert.instanceOf(failure, ResolvedVersions.FreshnessError);
 				assert.strictEqual(calls, 1, "every concurrent waiter shares the one failed attempt");
 
 				const recovered = yield* resolver.resolve({ range: "^1.0.0" });
@@ -201,7 +197,7 @@ describe("lazy layer acquisition", () => {
 			const http = makeCountingDeadFetch();
 
 			yield* Effect.gen(function* () {
-				const resolver = yield* NodeResolver;
+				const resolver = yield* NodeResolver.NodeResolver;
 				const failures = yield* Effect.all(
 					[
 						Effect.flip(resolver.resolve({ range: ">=20" })),
@@ -210,14 +206,14 @@ describe("lazy layer acquisition", () => {
 					],
 					{ concurrency: "unbounded" },
 				);
-				for (const failure of failures) assert.instanceOf(failure, FreshnessError);
+				for (const failure of failures) assert.instanceOf(failure, ResolvedVersions.FreshnessError);
 				const concurrent = http.calls();
 				assert.isAbove(concurrent, 0, "the shared attempt does reach the feeds");
 
 				// One more resolve is exactly one more attempt: the failure is not
 				// memoized, and the concurrent three cost what this one alone costs.
 				const failure = yield* Effect.flip(resolver.resolve({ range: ">=20" }));
-				assert.instanceOf(failure, FreshnessError);
+				assert.instanceOf(failure, ResolvedVersions.FreshnessError);
 				assert.strictEqual(
 					http.calls() - concurrent,
 					concurrent,
@@ -232,7 +228,7 @@ describe("lazy layer acquisition", () => {
 			let calls = 0;
 			const started = yield* Deferred.make<void>();
 			const gate = yield* Deferred.make<void>();
-			const gated = Layer.succeed(GitHubReleaseFeed)({
+			const gated = Layer.succeed(GitHubReleaseFeed.GitHubReleaseFeed)({
 				listReleases: () =>
 					Effect.suspend(() => {
 						calls += 1;
@@ -245,7 +241,7 @@ describe("lazy layer acquisition", () => {
 			});
 
 			yield* Effect.gen(function* () {
-				const resolver = yield* BunResolver;
+				const resolver = yield* BunResolver.BunResolver;
 				const first = yield* Effect.forkChild(resolver.resolve({ range: "^1.0.0" }));
 				yield* Deferred.await(started);
 				// Start the waiter eagerly, so it has joined the in-flight population
@@ -271,7 +267,7 @@ describe("lazy layer acquisition", () => {
 			const NOW = DateTime.makeUnsafe("2026-01-15");
 
 			yield* Effect.gen(function* () {
-				const resolver = yield* NodeResolver;
+				const resolver = yield* NodeResolver.NodeResolver;
 
 				const first = yield* resolver.resolve({ range: ">=20", date: NOW });
 				assert.strictEqual(first.source, "cache", "the fallback answer says so");

@@ -107,7 +107,7 @@ it.live("the bin exports its command span under the run span", () =>
 
 ## Choose the moment of a crash, a signal or an exit
 
-- **`McpProcess` and `LspProcess` expose `pid` and `kill(signal)`.** `kill` sends `SIGTERM` by default and waits for
+- **`McpProcess` and `LspProcess` instances expose `pid` and `kill(signal)`.** `kill` sends `SIGTERM` by default and waits for
   the exit, so a "flushes on `SIGTERM`" test needs no preload that writes a pid file. For a signal the child does not
   end on, call `process.kill(server.pid, signal)` from the test. `exitCode` fails for a process the signal itself
   ended, because it has no exit code; a server that handles the signal and exits has one.
@@ -115,7 +115,7 @@ it.live("the bin exports its command span under the run span", () =>
   (or `McpGuard`'s) arms it. The test makes the request whose span it wants ended, then sends `SIGUSR2`, so the crash
   lands after that span and a policy that exits runs the guard's `beforeExit` flush end to end. `"connected"` fires
   on a timer right after the server starts serving, before any request: use it for the policy, never for a flush.
-- **`LspProcess.connected` is `true` once the server has answered `initialize`**, the first moment a client can see it
+- **`connected` on an `LspProcess` is `true` once the server has answered `initialize`**, the first moment a client can see it
   serving. `handshake()` sends `initialize` and `initialized` for you.
 - **`McpProcess.transcript` is everything the child wrote**, stdout and stderr, once both have ended. A "stdout stays
   JSON-RPC" test splits its `stdout` on newlines and checks every non-empty line, the ones a reader already consumed

@@ -35,6 +35,8 @@ All `@effected/*` packages are ESM-only: the exports maps publish only `import` 
 
 `effect` v4 is the only peer dependency, and the pure `@effected/telemetry` the only runtime one. Boundary tier: the main entry is pure, and `./testing` runs a child process only through core's `ChildProcessSpawner`, which you provide with one platform layer (`NodeServices.layer` from `@effect/platform-node`).
 
+Each module is a namespace on the package root and a subpath of the same name, `@effected/lsp/LspFrame`; the test clients come from `@effected/lsp/testing` alone.
+
 This is not an LSP server framework. It frames the wire, launches a server you wrote, and tests the bin; the message loop and every handler stay with whatever you serve the protocol with.
 
 ## LspFrame
@@ -62,15 +64,15 @@ console.log(Result.getOrThrow(decoded));
 // => [ {}, '✓' ]
 ```
 
-A malformed stream fails with a typed `LspFrameError` whose `code` says which rule broke (`MissingContentLength`, `InvalidContentLength`, `InvalidHeader`, `HeaderTooLarge`, `InvalidBody`, `Truncated`), whose `offset` is the frame's stream position, and whose `excerpt` echoes the frame's start — a log line written to stdout before the first frame shows up there verbatim. `decode` and `decodeAll` are the `Effect` forms.
+A malformed stream fails with a typed `LspFrame.LspFrameError` whose `code` says which rule broke (`MissingContentLength`, `InvalidContentLength`, `InvalidHeader`, `HeaderTooLarge`, `InvalidBody`, `Truncated`), whose `offset` is the frame's stream position, and whose `excerpt` echoes the frame's start — a log line written to stdout before the first frame shows up there verbatim. `decode` and `decodeAll` are the `Effect` forms.
 
 ## LspStdio
 
 An Effect Language Server over stdio has three traps, and `LspStdio` closes each:
 
 - **`runMain` reports a failed program on stdout.** Its report runs outside every `Effect.provide` the program applies, so a `LogToStderr` provided inside never reaches it: a layer that fails to build (a missing `HOME`, a bad config) prints its report onto the wire. `LspStdio.launch` provides `LogToStderr` to the whole program, reports a failure on stderr itself, and re-raises it marked as already reported, keeping its exit code.
-- **The exit code is the specification's.** `exit` without a prior `shutdown` exits 1; everything else 0. `LspStdio.exitCode` is that rule, and `launch` applies it to the `LspSessionEnd` your message loop returns.
-- **A clean exit never happens on its own.** `runMain` ends the process itself only for a non-zero code or a signal, and leaves code 0 to the event loop draining, which it never does while stdin is open — and after `exit`, stdin is still open. `LspStdio.teardown(process)` ends the process explicitly, and maps SIGINT and SIGTERM to 0 instead of 130.
+- **The exit code is the specification's.** `exit` without a prior `shutdown` exits 1; everything else 0. `LspStdio.exitCode` is that rule, and `launch` applies it to the `LspStdio.SessionEnd` your message loop returns.
+- **A clean exit never happens on its own.** `runMain` ends the process itself only for a non-zero code or a signal, and leaves code 0 to the event loop draining, which it never does while stdin is open — and after `exit`, stdin is still open. `LspStdio.makeTeardown(process)` ends the process explicitly, and maps SIGINT and SIGTERM to 0 instead of 130.
 
 ```ts
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
@@ -80,7 +82,7 @@ import { AppLayer, serve } from "./server.js";
 
 // `serve` is your server: it runs the message loop and returns how the session ended.
 NodeRuntime.runMain(LspStdio.launch(serve.pipe(Effect.provide(AppLayer))), {
-  teardown: LspStdio.teardown(process),
+  teardown: LspStdio.makeTeardown(process),
 });
 ```
 
@@ -136,7 +138,7 @@ const program = Effect.gen(function* () {
 }).pipe(Effect.provide(NodeServices.layer));
 ```
 
-- `initialize` goes out with `processId` and `rootUri` `null` and empty client capabilities unless `LspProbeOptions` says otherwise.
+- `initialize` goes out with `processId` and `rootUri` `null` and empty client capabilities unless `LspProbe.Options` says otherwise.
 - Stdin stays open after `exit`: the server must stop on `exit`, as it must under an editor. A server that waits for stdin to close fails with `TimedOut`.
 - Every message the server sent is in `messages`, in order; requests it sends to the client are recorded and never answered.
 - It never hangs: stdout that ends early fails `StreamEnded` with the exit code and stderr, bytes that are not frames fail `InvalidFrame`, and the whole exchange runs under `timeout` (30 seconds by default). Run it under `it.live` — the timeout reads `Clock`.

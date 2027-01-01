@@ -4,13 +4,14 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { ShellCommandWalk } from "../src/index.js";
-import { ShellCommand, ShellSyntax } from "../src/index.js";
+import * as ShellCommand from "../src/ShellCommand.js";
+import type * as ShellScript from "../src/ShellScript.js";
+import * as ShellSyntax from "../src/ShellSyntax.js";
 
-const walk = (input: string, options?: { readonly maxDepth?: number }): ShellCommandWalk =>
+const walk = (input: string, options?: { readonly maxDepth?: number }): ShellScript.CommandWalk =>
 	ShellSyntax.parse(input).allCommands({ shellInput: true, ...options });
 
-const names = (result: ShellCommandWalk): ReadonlyArray<string | null> =>
+const names = (result: ShellScript.CommandWalk): ReadonlyArray<string | null> =>
 	result.commands().map((command) => Option.getOrNull(command.name));
 
 describe("ShellScript.allCommands with shellInput", () => {

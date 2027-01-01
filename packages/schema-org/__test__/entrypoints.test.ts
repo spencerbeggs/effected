@@ -5,59 +5,35 @@ import { ModuleGraph } from "@effected/testing";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
-/** Every module reachable from an entrypoint through relative imports, `import type` included, transitively. */
-const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".ts" }).modules;
+/** Every module reachable from a module through relative imports, `import type` included, transitively. */
+const reachableFrom = (module: string) =>
+	ModuleGraph.walk(resolve(SRC, `${module}.ts`), { extension: ".ts" }).modules.map((file) =>
+		file.slice(SRC.length + 1),
+	);
 
-describe("entrypoint boundary", () => {
+describe("the vocabulary table stays behind the conformance modules", () => {
 	/**
-	 * The whole point of the two-entrypoint split: a consumer who only builds
-	 * graphs must not pay for the vocabulary table. Review cannot enforce this —
-	 * one convenience import from any node module would silently undo it, and
-	 * nothing would fail — so it is asserted structurally.
+	 * A consumer that only builds graphs must not pay for the vocabulary table.
+	 * Review cannot enforce this: one convenience import from any node module
+	 * would undo it, and nothing would fail. The bundle budget of
+	 * `JsonLdDocument` holds the same for a bundled consumer.
 	 */
-	it("nothing reachable from `.` imports the vocabulary dataset", () => {
-		const reachable = reachableFrom(resolve(SRC, "index.ts"));
-
-		const offenders = reachable.filter((file) => /internal\/vocabulary\.ts$/.test(file));
-
+	it("the document module reaches neither the table nor the modules that read it", () => {
+		const reachable = reachableFrom("JsonLdDocument");
 		assert.deepStrictEqual(
-			offenders,
+			reachable.filter((file) => /^(?:internal\/vocabulary|Vocabulary|Conformance)\.ts$/.test(file)),
 			[],
-			"a module reachable from the default entrypoint imports the vocabulary table, which defeats the split",
+			"a module the document needs imports the vocabulary",
 		);
-	});
-
-	it("nothing reachable from `.` imports Vocabulary or Conformance either", () => {
-		const reachable = reachableFrom(resolve(SRC, "index.ts"));
-
-		const offenders = reachable.filter((file) => /src\/(Vocabulary|Conformance)\.ts$/.test(file));
-
-		assert.deepStrictEqual(offenders, [], "the validator and its data belong behind `./conformance`");
-	});
-
-	/**
-	 * The positive control. Without it the two assertions above would pass just
-	 * as well against a typo in the path regex, an empty reachable set, or a
-	 * walker that silently resolves nothing.
-	 */
-	it("positive control: the conformance entrypoint DOES reach the dataset", () => {
-		const reachable = reachableFrom(resolve(SRC, "conformance-entry.ts"));
-
-		assert.isAbove(reachable.length, 1, "the walker must actually resolve imports");
-		assert.isTrue(
-			reachable.some((file) => /src\/Vocabulary\.ts$/.test(file)),
-			"if this fails the walker is broken and the assertions above prove nothing",
-		);
-	});
-
-	it("the walker sees the node modules from `.`, or it is proving nothing", () => {
-		const reachable = reachableFrom(resolve(SRC, "index.ts"));
-
 		for (const module of ["JsonLdDocument.ts", "NodeRef.ts", "TechArticle.ts", "SoftwareSourceCode.ts", "Thing.ts"]) {
-			assert.isTrue(
-				reachable.some((file) => file.endsWith(`/${module}`)),
-				`${module} must be reachable from the default entrypoint`,
-			);
+			assert.include(reachable, module, "the walker must see the node modules, or it proves nothing");
 		}
+	});
+
+	/** The positive control: a typo in the pattern or a walker that resolves nothing would pass the assertion above. */
+	it("positive control: the conformance module does reach the table", () => {
+		const reachable = reachableFrom("Conformance");
+		assert.include(reachable, "Vocabulary.ts");
+		assert.include(reachable, "internal/vocabulary.ts");
 	});
 });

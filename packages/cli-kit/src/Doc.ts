@@ -1,4 +1,5 @@
-import type { Audience, TerminalEnv } from "@effected/env";
+import type * as Audience from "@effected/env/Audience";
+import type * as TerminalEnv from "@effected/env/TerminalEnv";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import type { CliLinks } from "./CliLinks.js";
@@ -1229,7 +1230,7 @@ export class Doc {
 	static readonly print = (
 		doc: Document | Block,
 		options?: DocPrintOptions,
-	): Effect.Effect<void, never, CliTheme | TerminalEnv | Audience | CliLinks> =>
+	): Effect.Effect<void, never, CliTheme | TerminalEnv.TerminalEnv | Audience.Audience | CliLinks> =>
 		Effect.gen(function* () {
 			const stream = options?.stream ?? "stdout";
 			const ctx = yield* Render.context(stream, {

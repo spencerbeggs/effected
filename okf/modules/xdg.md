@@ -15,10 +15,10 @@ sources:
     resource: ../../packages/xdg/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2027-01-01T04:16:15Z
 x-okfit-integrity:
   generated:
-    body: 6b1d84349e41ade4
+    body: 27d852df55771be3
 ---
 
 # xdg
@@ -110,7 +110,7 @@ record instead of the ambient `ConfigProvider`. It shares one resolution
 with `Xdg.layer` (`readPaths` in `Xdg.ts`), rule for rule, and the record
 goes through `ConfigProvider.fromEnvRecord`, so `""` reads as unset, as
 `process.env` does. It takes a record only. Each call returns a new layer,
-and the layer is `Layer.fresh` (as `CurrentRuntimeEnv.layerFrom` is), so one
+and the layer is `Layer.fresh` (as `RuntimeEnv.layerFromEnv` is), so one
 returned value re-reads its source on every build, even nested inside a
 provide of itself. Never answer "read an env record" by providing a
 `ConfigProvider` beneath the static `Xdg.layer`: the static is memoized by
