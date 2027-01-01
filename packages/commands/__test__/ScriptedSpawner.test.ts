@@ -9,9 +9,9 @@ import type { PlatformError } from "effect";
 import { Cause, Effect, Exit, Fiber, Redacted, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { CommandFailedError, Run } from "../src/Run.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as CommandError from "../src/CommandError.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 const cmd = (executable = "tool", args: ReadonlyArray<string> = []) => ChildProcess.make(executable, args);
 
@@ -93,8 +93,8 @@ describe("ScriptedSpawner.make", () => {
 		Effect.gen(function* () {
 			const spawner = ScriptedSpawner.make((command) => ScriptedSpawner.notFound(command));
 			const error = yield* Effect.flip(Run.collect(cmd("missing")).pipe(Effect.provide(spawner.layer)));
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "spawn");
 				assert.isTrue(error.notFound, "a NotFound system error must classify as absent");
 			}
@@ -106,8 +106,8 @@ describe("ScriptedSpawner.make", () => {
 		Effect.gen(function* () {
 			const spawner = ScriptedSpawner.make((command) => ScriptedSpawner.permissionDenied(command));
 			const error = yield* Effect.flip(Run.collect(cmd("blocked")).pipe(Effect.provide(spawner.layer)));
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "spawn");
 				assert.isFalse(error.notFound);
 			}
@@ -122,8 +122,8 @@ describe("ScriptedSpawner.make", () => {
 			);
 			yield* TestClock.adjust("31 seconds");
 			const error = yield* Fiber.join(fiber);
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "timeout");
 			}
 		}),
@@ -161,7 +161,7 @@ describe("ScriptedSpawner.make", () => {
 		Effect.gen(function* () {
 			const spawner = ScriptedSpawner.make(() => ({ signal: "SIGKILL" }));
 			const error = yield* Effect.flip(Run.collect(cmd()).pipe(Effect.provide(spawner.layer)));
-			assert.instanceOf(error, CommandFailedError);
+			assert.instanceOf(error, CommandError.CommandFailedError);
 		}),
 	);
 
@@ -195,10 +195,10 @@ describe("ScriptedSpawner.make", () => {
 
 /** Spawns `result`'s process and hands the handle and its record to `use`, inside one scope. */
 const withHandle = <A>(
-	result: ScriptResult,
+	result: ScriptedSpawner.ScriptResult,
 	use: (
 		handle: ChildProcessSpawner.ChildProcessHandle,
-		spawner: ScriptedSpawner,
+		spawner: ScriptedSpawner.ScriptedSpawner,
 	) => Effect.Effect<A, PlatformError.PlatformError>,
 ) => {
 	const spawner = ScriptedSpawner.make(() => result);

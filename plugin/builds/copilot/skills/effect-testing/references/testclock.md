@@ -131,11 +131,11 @@ it.effect("a sleeping fiber wakes when the clock advances", () =>
   and `setTimeout`, so `TestClock.adjust` never brings the `SIGKILL` forward.
   A test of a child that ignores `SIGTERM` waits the real `forceKillAfter`, under
   `it.live`. A run through `@effected/commands`' `Run` bounds the child on the
-  `Clock` instead: `RunOptions.timeout` runs from the spawn and
-  `RunOptions.killGrace` holds the wait between the first signal and
+  `Clock` instead: `Run.Options.timeout` runs from the spawn and
+  `Run.Options.killGrace` holds the wait between the first signal and
   `SIGKILL`, so `TestClock.adjust` brings both forward. Pair them with
   `ScriptedSpawner`'s `hang: true` and `trap: ["SIGTERM"]` and assert on
-  `SpawnRecord.kills` and `CommandFailedError.escalated`. What stays on native
+  `ScriptedSpawner.SpawnRecord.kills` and `CommandFailedError.escalated`. What stays on native
   time is core's one-second wait on the child's process group after each
   signal, a command's own `forceKillAfter`, and the scope release when an
   outside interruption closes the run.

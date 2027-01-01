@@ -1,7 +1,7 @@
 // @module-tag e2e
 // RunOnce's Node bindings against real processes and a real filesystem: the
 // cross-process race the protocol exists for, signal-0 liveness against a real
-// live and a real dead pid, and nodeRunSync's file-backed capture surviving
+// live and a real dead pid, and runCommandSync's file-backed capture surviving
 // output far past spawnSync's 1 MiB pipe buffer limit.
 
 import { spawn, spawnSync } from "node:child_process";
@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { SourceProcess } from "@effected/testing";
 import { Result } from "effect";
-import { nodeProcessLiveness, nodeRunOnceHost } from "../../src/node-sync.js";
-import { RunOnce } from "../../src/RunOnce.js";
+import { NodeRunOnce } from "../../src/node.js";
+import * as RunOnce from "../../src/RunOnce.js";
 
 const CHILD = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "run-once-child.mjs");
 
@@ -62,37 +62,37 @@ describe("RunOnce across real processes", () => {
 	});
 });
 
-describe("nodeProcessLiveness", () => {
+describe("NodeRunOnce.liveness", () => {
 	it("is alive for a live child, dead for an exited one", async () => {
 		const live = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
 		try {
 			assert.isDefined(live.pid);
-			assert.isTrue(nodeProcessLiveness.isAlive(live.pid ?? 0));
+			assert.isTrue(NodeRunOnce.liveness.isAlive(live.pid ?? 0));
 		} finally {
 			live.kill();
 		}
 		const exited = spawnSync(process.execPath, ["-e", ""]);
-		assert.isFalse(nodeProcessLiveness.isAlive(exited.pid ?? 0));
-		assert.isTrue(nodeProcessLiveness.isAlive(process.pid));
+		assert.isFalse(NodeRunOnce.liveness.isAlive(exited.pid ?? 0));
+		assert.isTrue(NodeRunOnce.liveness.isAlive(process.pid));
 	});
 
 	it("a lock left by a dead process is taken over at once", async () => {
 		await withDir((dir) => {
 			const dead = spawnSync(process.execPath, ["-e", ""]).pid ?? 0;
-			const lock = { pid: dead, host: nodeProcessLiveness.host, nonce: "gone", startedAt: Date.now() };
+			const lock = { pid: dead, host: NodeRunOnce.liveness.host, nonce: "gone", startedAt: Date.now() };
 			writeFileSync(join(dir, "k.lock"), JSON.stringify(lock));
-			const result = RunOnce.runSync({ key: "k", dir }, nodeRunOnceHost, () => Result.succeed("ok"));
+			const result = RunOnce.runSync({ key: "k", dir }, NodeRunOnce.host, () => Result.succeed("ok"));
 			assert.deepStrictEqual(result, Result.succeed({ _tag: "Ran", value: "ok" }));
 		});
 		// The deadline is the assertion: a lock that waited out its holder would not be taken inside it.
 	}, 5_000);
 });
 
-describe("nodeRunSync through RunOnce.commandSync", () => {
+describe("runCommandSync through RunOnce.commandSync", () => {
 	it("a successful build writing 3 MiB of output succeeds, keeping the trailing bytes", async () => {
 		await withDir((dir) => {
 			const script = "process.stdout.write('a'.repeat(3 * 1024 * 1024) + 'END')";
-			const result = RunOnce.commandSync({ key: "k", dir }, nodeRunOnceHost, {
+			const result = RunOnce.commandSync({ key: "k", dir }, NodeRunOnce.host, {
 				argv: [process.execPath, "-e", script],
 				maxOutputBytes: 1024,
 			});
@@ -106,7 +106,7 @@ describe("nodeRunSync through RunOnce.commandSync", () => {
 
 	it("a failing command reports its exit code and the tail of stderr", async () => {
 		await withDir((dir) => {
-			const result = RunOnce.commandSync({ key: "k", dir }, nodeRunOnceHost, {
+			const result = RunOnce.commandSync({ key: "k", dir }, NodeRunOnce.host, {
 				argv: [process.execPath, "-e", "console.error('the real error'); process.exit(3)"],
 			});
 			assert.isTrue(Result.isFailure(result));
@@ -121,7 +121,7 @@ describe("nodeRunSync through RunOnce.commandSync", () => {
 		"a command that kills itself fails signaled with the signal and its output",
 		async () => {
 			await withDir((dir) => {
-				const result = RunOnce.commandSync({ key: "k", dir }, nodeRunOnceHost, {
+				const result = RunOnce.commandSync({ key: "k", dir }, NodeRunOnce.host, {
 					argv: [process.execPath, "-e", "console.error('dying'); process.kill(process.pid, 'SIGKILL')"],
 				});
 				assert.isTrue(Result.isFailure(result));
@@ -137,7 +137,7 @@ describe("nodeRunSync through RunOnce.commandSync", () => {
 
 	it("a NUL byte in argv fails spawn instead of throwing", async () => {
 		await withDir((dir) => {
-			const result = RunOnce.commandSync({ key: "k", dir }, nodeRunOnceHost, {
+			const result = RunOnce.commandSync({ key: "k", dir }, NodeRunOnce.host, {
 				argv: [process.execPath, "-e", "nul\u0000here"],
 			});
 			assert.isTrue(Result.isFailure(result) && result.failure.kind === "spawn");
@@ -146,7 +146,7 @@ describe("nodeRunSync through RunOnce.commandSync", () => {
 
 	it("a missing executable fails spawn", async () => {
 		await withDir((dir) => {
-			const result = RunOnce.commandSync({ key: "k", dir }, nodeRunOnceHost, {
+			const result = RunOnce.commandSync({ key: "k", dir }, NodeRunOnce.host, {
 				argv: ["definitely-not-a-binary-xyz"],
 			});
 			assert.isTrue(Result.isFailure(result) && result.failure.kind === "spawn");

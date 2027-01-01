@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { SpawnScript } from "@effected/commands";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { Effect, Exit, Fiber, Layer, Redacted } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
@@ -36,7 +35,7 @@ const keychainFor = (platform: string): Keychain => {
 	return keychain;
 };
 
-const scripted = (platform: string, script: SpawnScript) => {
+const scripted = (platform: string, script: ScriptedSpawner.SpawnScript) => {
 	const { layer, spawns } = ScriptedSpawner.make(script);
 	const { find, add, remove } = keychainFor(platform);
 	return {
@@ -110,7 +109,7 @@ describe("the system keychain", () => {
 					() => ({ signal: "SIGSEGV", stdout: KEY, stderr: `${KEY} noise` }),
 					() => ({ stdout: KEY.repeat(2_000) }),
 					(command) => ScriptedSpawner.notFound(command),
-				] satisfies ReadonlyArray<SpawnScript>) {
+				] satisfies ReadonlyArray<ScriptedSpawner.SpawnScript>) {
 					const { spawns, find, add, remove } = scripted(platform, script);
 					const { exit, spans } = yield* recordSpans(Effect.all([find, add, remove]));
 					assert.isAbove(spans.length, 0);

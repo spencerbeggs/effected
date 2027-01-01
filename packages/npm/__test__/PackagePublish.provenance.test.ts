@@ -1,7 +1,7 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import type { ScriptResult, SpawnRecord } from "@effected/commands";
-import { LocalExec, ScriptedSpawner } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import { Cause, Effect, Exit, Fiber, Layer, Option, Redacted } from "effect";
@@ -58,7 +58,7 @@ interface SeenAtPublish {
 
 interface Harness {
 	readonly fs: MemoryFileSystem.Handle;
-	readonly spawns: ReadonlyArray<SpawnRecord>;
+	readonly spawns: ReadonlyArray<ScriptedSpawner.SpawnRecord>;
 	readonly seen: Array<SeenAtPublish>;
 	readonly layer: Layer.Layer<PackagePublish>;
 }
@@ -73,9 +73,9 @@ const isVersion = (args: ReadonlyArray<string>): boolean => args.includes("--ver
 const harness = (
 	tarball: Uint8Array,
 	options: {
-		readonly version?: ScriptResult;
-		readonly publish?: ScriptResult;
-		readonly local?: Layer.Layer<LocalExec>;
+		readonly version?: ScriptedSpawner.ScriptResult;
+		readonly publish?: ScriptedSpawner.ScriptResult;
+		readonly local?: Layer.Layer<LocalExec.LocalExec>;
 	} = {},
 ): Harness => {
 	const fs = MemoryFileSystem.makeSync({
@@ -83,7 +83,7 @@ const harness = (
 		[TARBALL]: tarball,
 	});
 	const seen: Array<SeenAtPublish> = [];
-	const holder: { spawns: ReadonlyArray<SpawnRecord> } = { spawns: [] };
+	const holder: { spawns: ReadonlyArray<ScriptedSpawner.SpawnRecord> } = { spawns: [] };
 	const spawner = ScriptedSpawner.make((_command, args) => {
 		if (isVersion(args)) return options.version ?? { stdout: "12.30.1\n" };
 		if (isPublish(args)) {
@@ -98,12 +98,13 @@ const harness = (
 	});
 	holder.spawns = spawner.spawns;
 	const layer = PackagePublish.layer.pipe(
-		Layer.provide(Layer.mergeAll(spawner.layer, fs.layer, fakeDigest, options.local ?? LocalExec.layerNone)),
+		Layer.provide(Layer.mergeAll(spawner.layer, fs.layer, fakeDigest, options.local ?? LocalExec.layerNoop)),
 	);
 	return { fs, spawns: spawner.spawns, seen, layer };
 };
 
-const argsOf = (record: SpawnRecord | undefined): ReadonlyArray<string> => record?.args.map(String) ?? [];
+const argsOf = (record: ScriptedSpawner.SpawnRecord | undefined): ReadonlyArray<string> =>
+	record?.args.map(String) ?? [];
 
 const service = Effect.gen(function* () {
 	return yield* PackagePublish;
@@ -365,7 +366,7 @@ describe("PackagePublish.publishWithProvenance", () => {
 
 	it.effect("runs a pinned pnpm through the launcher, for both the version check and the publish", () =>
 		Effect.gen(function* () {
-			const h = harness(yield* tarballOf(manifest()), { local: LocalExec.layerFor("pnpm") });
+			const h = harness(yield* tarballOf(manifest()), { local: LocalExec.layerFromLauncher("pnpm") });
 			yield* publish(h, { pnpmSpec: "pnpm@12.30.1" });
 			assert.deepStrictEqual(
 				[h.spawns[0]?.command, ...argsOf(h.spawns[0])],

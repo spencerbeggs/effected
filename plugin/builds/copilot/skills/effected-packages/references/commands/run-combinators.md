@@ -1,18 +1,18 @@
 # `Run` combinators, options and errors
 
 Load when: choosing a `Run` combinator for a specific shape of subprocess
-output, tuning `RunOptions`, or classifying a `CommandFailedError`/
+output, tuning `Run.Options`, or classifying a `CommandFailedError`/
 `CommandOutputError`.
 
 ## The combinator table
 
 Every combinator below takes a core `ChildProcess.Command` plus optional
-`RunOptions`, and require `ChildProcessSpawner` in `R` (`collectTee`
+`Run.Options`, and require `ChildProcessSpawner` in `R` (`collectTee`
 additionally requires `Stdio`):
 
 | Combinator | Answers | Non-zero exit |
 | --- | --- | --- |
-| `Run.collect` | a `CommandOutput` — stdout, stderr, exit code | a **result**, not an error |
+| `Run.collect` | a `Run.CommandOutput` — stdout, stderr, exit code | a **result**, not an error |
 | `Run.collectTee` | as `collect`, teeing both streams to `Stdio` live | a **result** |
 | `Run.text` | trimmed stdout | typed `CommandFailedError` |
 | `Run.lines` | trimmed, non-empty stdout lines | typed `CommandFailedError` |
@@ -144,20 +144,21 @@ same. Pass a sensitive argument, a URL with a token in it included, as a
 itself and is held whole. On a member that takes `redact`, a match is scrubbed
 from the error's `command` and a failed start's `cause` too.
 
-## Trap 5 — `RunOptions` carries only what a core `Command` cannot
+## Trap 5 — `Run.Options` carries only what a core `Command` cannot
 
 ```ts
-export interface RunOptions {
+// Run.Options
+export interface Options {
   readonly timeout?: Duration.Input | undefined;   // no default
-  readonly killGrace?: Duration.Input | undefined; // default Run.DEFAULT_KILL_GRACE (5 s) under a timeout
+  readonly killGrace?: Duration.Input | undefined; // default Run.KILL_GRACE (5 s) under a timeout
   readonly redact?: ReadonlyArray<Redacted.Redacted<string>> | undefined;
-  readonly maxOutputBytes?: number | undefined;    // default Run.DEFAULT_MAX_OUTPUT_BYTES (16 MiB)
+  readonly maxOutputBytes?: number | undefined;    // default Run.MAX_OUTPUT_BYTES (16 MiB)
 }
 ```
 
 `cwd`, `env`, `extendEnv`, `stdin`, `shell` and kill signals are core
 `ChildProcess.CommandOptions` fields with core combinators — build them
-through the core `Command` API, never re-declare them on `RunOptions`.
+through the core `Command` API, never re-declare them on `Run.Options`.
 
 One trap in that routing: a bare core `setEnv` call never sets `extendEnv`,
 and the Node spawner resolves the child's environment as the merge only
@@ -178,7 +179,7 @@ keeps draining, waits for the exit, then fails.
 `killGrace` is how long a child has after that first signal before its process
 group is sent `SIGKILL`; it also applies when captured output passes
 `maxOutputBytes`, except for `exitCode` and `succeeds`, which that cap does
-not stop: there only the `timeout` starts the grace. Under a `timeout` it defaults to `DEFAULT_KILL_GRACE`, five
+not stop: there only the `timeout` starts the grace. Under a `timeout` it defaults to `Run.KILL_GRACE`, five
 seconds, unless the command sets its own `forceKillAfter`, which then bounds
 the stop alone. An explicit value wins; `Duration.infinity` waits without
 limit. The run holds the grace on the `Clock`
@@ -407,19 +408,19 @@ instances: `catchTag`, `instanceof` and every field work as before.
 
 | Member | Declared failure | `CommandFailedError` kinds | `CommandOutputError` kinds |
 | --- | --- | --- | --- |
-| `collect`, `collectTee`, `exitCode` | `RunCollectError` | `spawn`, `signaled`, `timeout` | `tooLarge` |
-| `text`, `lines`, `bytes` | `RunTextError` | all four | `tooLarge` |
-| `json` | `RunJsonError` | all four | all three |
-| `jsonLine` | `RunJsonLineError` | `spawn`, `signaled`, `timeout` | all three |
-| `stream` | `RunStreamError` | all four | `tooLarge` |
-| `detach` | `RunSpawnError` | `spawn` | none |
-| `detachSettled` | `RunDetachSettledError` | `spawn`, `nonZero`, `signaled` | none |
+| `collect`, `collectTee`, `exitCode` | `Run.CollectError` | `spawn`, `signaled`, `timeout` | `tooLarge` |
+| `text`, `lines`, `bytes` | `Run.TextError` | all four | `tooLarge` |
+| `json` | `Run.JsonError` | all four | all three |
+| `jsonLine` | `Run.JsonLineError` | `spawn`, `signaled`, `timeout` | all three |
+| `stream` | `Run.StreamError` | all four | `tooLarge` |
+| `detach` | `Run.SpawnError` | `spawn` | none |
+| `detachSettled` | `Run.DetachSettledError` | `spawn`, `nonZero`, `signaled` | none |
 
-`Run.exitCode` declares `RunCollectError` and never raises its `tooLarge`.
-`Run.succeeds` never fails. `timeout` is raised only when the run sets `RunOptions.timeout`. The static
-factories narrow the same way: `CommandFailedError.nonZero` answers
-`CommandFailedErrorOf<"nonZero">`, and likewise `spawn`, `signaled` and
-`timedOut`. `CommandFailedErrorOf<K>` and `CommandOutputErrorOf<K>` name an
+`Run.exitCode` declares `Run.CollectError` and never raises its `tooLarge`.
+`Run.succeeds` never fails. `timeout` is raised only when the run sets `Run.Options.timeout`. The functions
+that build one narrow the same way: `CommandError.nonZero` answers
+`CommandError.CommandFailedErrorOf<"nonZero">`, and likewise `spawn`, `signaled` and
+`timedOut`. `CommandError.CommandFailedErrorOf<K>` and `CommandError.CommandOutputErrorOf<K>` name an
 error narrowed to the kinds in `K`, so a mapping function is typed against
 exactly what it handles.
 
@@ -430,7 +431,7 @@ more (an arm for a kind it cannot raise does not compile), and ends with
 the error is already `never`.
 
 ```ts
-const describe = (error: RunCollectError): string => {
+const describe = (error: Run.CollectError): string => {
   if (error._tag === "CommandOutputError") return "output too large";
   switch (error.kind) {
     case "spawn":

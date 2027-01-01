@@ -3,18 +3,10 @@ import { assertNotSame, assertSame } from "@effected/testing";
 import type { Stream } from "effect";
 import { Effect, Schema } from "effect";
 import { ChildProcess } from "effect/process";
-import type {
-	CommandFailedErrorOf,
-	CommandOutputErrorOf,
-	RunCollectError,
-	RunDetachSettledError,
-	RunJsonError,
-	RunJsonLineError,
-	RunSpawnError,
-	RunStreamError,
-	RunTextError,
-} from "../src/index.js";
-import { CommandFailedError, CommandOutputError, OutputVeil, Run, ScriptedSpawner } from "../src/index.js";
+import * as CommandError from "../src/CommandError.js";
+import * as OutputVeil from "../src/OutputVeil.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 /**
  * Each `Run` member declares exactly the failure kinds it can raise. The assertions are COMPILE-TIME: `types:check`
@@ -34,60 +26,60 @@ type OutputKinds<E> = E extends { readonly _tag: "CommandOutputError"; readonly 
 
 // ── each member's declared failure, by alias ────────────────────────────────
 
-assertSame<ErrorOf<ReturnType<typeof Run.collect>>, RunCollectError>();
-assertSame<ErrorOf<ReturnType<typeof Run.collectTee>>, RunCollectError>();
-assertSame<ErrorOf<ReturnType<typeof Run.exitCode>>, RunCollectError>();
-assertSame<ErrorOf<ReturnType<typeof Run.text>>, RunTextError>();
-assertSame<ErrorOf<ReturnType<typeof Run.lines>>, RunTextError>();
-assertSame<ErrorOf<ReturnType<typeof Run.bytes>>, RunTextError>();
-assertSame<ErrorOf<ReturnType<typeof Run.json<{ readonly ok: boolean }, { readonly ok: boolean }>>>, RunJsonError>();
+assertSame<ErrorOf<ReturnType<typeof Run.collect>>, Run.CollectError>();
+assertSame<ErrorOf<ReturnType<typeof Run.collectTee>>, Run.CollectError>();
+assertSame<ErrorOf<ReturnType<typeof Run.exitCode>>, Run.CollectError>();
+assertSame<ErrorOf<ReturnType<typeof Run.text>>, Run.TextError>();
+assertSame<ErrorOf<ReturnType<typeof Run.lines>>, Run.TextError>();
+assertSame<ErrorOf<ReturnType<typeof Run.bytes>>, Run.TextError>();
+assertSame<ErrorOf<ReturnType<typeof Run.json<{ readonly ok: boolean }, { readonly ok: boolean }>>>, Run.JsonError>();
 assertSame<
 	ErrorOf<ReturnType<typeof Run.jsonLine<{ readonly ok: boolean }, { readonly ok: boolean }>>>,
-	RunJsonLineError
+	Run.JsonLineError
 >();
 assertSame<ErrorOf<ReturnType<typeof Run.succeeds>>, never>();
-assertSame<ErrorOf<ReturnType<typeof Run.detach>>, RunSpawnError>();
-assertSame<ErrorOf<ReturnType<typeof Run.detachSettled>>, RunDetachSettledError>();
+assertSame<ErrorOf<ReturnType<typeof Run.detach>>, Run.SpawnError>();
+assertSame<ErrorOf<ReturnType<typeof Run.detachSettled>>, Run.DetachSettledError>();
 assertSame<
 	ReturnType<typeof Run.stream> extends Stream.Stream<infer _A, infer E, infer _R> ? E : never,
-	RunStreamError
+	Run.StreamError
 >();
 
 // ── each alias, by kind ─────────────────────────────────────────────────────
 
-assertSame<FailedKinds<RunCollectError>, "spawn" | "signaled" | "timeout">();
-assertSame<OutputKinds<RunCollectError>, "tooLarge">();
-assertSame<FailedKinds<RunTextError>, "nonZero" | "spawn" | "signaled" | "timeout">();
-assertSame<OutputKinds<RunTextError>, "tooLarge">();
-assertSame<FailedKinds<RunJsonError>, "nonZero" | "spawn" | "signaled" | "timeout">();
-assertSame<OutputKinds<RunJsonError>, "notJson" | "schema" | "tooLarge">();
-assertSame<FailedKinds<RunJsonLineError>, "spawn" | "signaled" | "timeout">();
-assertSame<OutputKinds<RunJsonLineError>, "notJson" | "schema" | "tooLarge">();
-assertSame<FailedKinds<RunStreamError>, "nonZero" | "spawn" | "signaled" | "timeout">();
-assertSame<OutputKinds<RunStreamError>, "tooLarge">();
-assertSame<FailedKinds<RunSpawnError>, "spawn">();
-assertSame<OutputKinds<RunSpawnError>, never>();
-assertSame<FailedKinds<RunDetachSettledError>, "nonZero" | "signaled" | "spawn">();
-assertSame<OutputKinds<RunDetachSettledError>, never>();
+assertSame<FailedKinds<Run.CollectError>, "spawn" | "signaled" | "timeout">();
+assertSame<OutputKinds<Run.CollectError>, "tooLarge">();
+assertSame<FailedKinds<Run.TextError>, "nonZero" | "spawn" | "signaled" | "timeout">();
+assertSame<OutputKinds<Run.TextError>, "tooLarge">();
+assertSame<FailedKinds<Run.JsonError>, "nonZero" | "spawn" | "signaled" | "timeout">();
+assertSame<OutputKinds<Run.JsonError>, "notJson" | "schema" | "tooLarge">();
+assertSame<FailedKinds<Run.JsonLineError>, "spawn" | "signaled" | "timeout">();
+assertSame<OutputKinds<Run.JsonLineError>, "notJson" | "schema" | "tooLarge">();
+assertSame<FailedKinds<Run.StreamError>, "nonZero" | "spawn" | "signaled" | "timeout">();
+assertSame<OutputKinds<Run.StreamError>, "tooLarge">();
+assertSame<FailedKinds<Run.SpawnError>, "spawn">();
+assertSame<OutputKinds<Run.SpawnError>, never>();
+assertSame<FailedKinds<Run.DetachSettledError>, "nonZero" | "signaled" | "spawn">();
+assertSame<OutputKinds<Run.DetachSettledError>, never>();
 
 // The control: the narrowing is real, not the full class under another name.
-assertNotSame<RunCollectError, CommandFailedError | CommandOutputError>();
+assertNotSame<Run.CollectError, CommandError.CommandFailedError | CommandError.CommandOutputError>();
 // Every kind, but split one member per kind: not the bare classes, whose `kind` does not narrow the error.
-assertNotSame<RunJsonError, CommandFailedError | CommandOutputError>();
-assertNotSame<CommandFailedErrorOf<"spawn">, CommandFailedError>();
-assertNotSame<CommandOutputErrorOf<"tooLarge">, CommandOutputError>();
+assertNotSame<Run.JsonError, CommandError.CommandFailedError | CommandError.CommandOutputError>();
+assertNotSame<CommandError.CommandFailedErrorOf<"spawn">, CommandError.CommandFailedError>();
+assertNotSame<CommandError.CommandOutputErrorOf<"tooLarge">, CommandError.CommandOutputError>();
 
 // ── the factories answer their own kind ─────────────────────────────────────
 
-assertSame<ReturnType<typeof CommandFailedError.nonZero>["kind"], "nonZero">();
-assertSame<ReturnType<typeof CommandFailedError.spawn>["kind"], "spawn">();
-assertSame<ReturnType<typeof CommandFailedError.signaled>["kind"], "signaled">();
-assertSame<ReturnType<typeof CommandFailedError.timedOut>["kind"], "timeout">();
+assertSame<ReturnType<typeof CommandError.nonZero>["kind"], "nonZero">();
+assertSame<ReturnType<typeof CommandError.spawn>["kind"], "spawn">();
+assertSame<ReturnType<typeof CommandError.signaled>["kind"], "signaled">();
+assertSame<ReturnType<typeof CommandError.timedOut>["kind"], "timeout">();
 
 // ── the consumer's exhaustive mapping ───────────────────────────────────────
 
 /** `Run.collect`'s failure, every kind handled and no unreachable arm. */
-const collectArm = (error: RunCollectError): string => {
+const collectArm = (error: Run.CollectError): string => {
 	if (error._tag === "CommandOutputError") {
 		switch (error.kind) {
 			case "tooLarge":
@@ -109,7 +101,7 @@ const collectArm = (error: RunCollectError): string => {
 };
 
 /** Never called: the `@ts-expect-error` lines are what the typecheck reads. */
-const unreachableArms = (error: RunCollectError): void => {
+const unreachableArms = (error: Run.CollectError): void => {
 	if (error._tag === "CommandFailedError") {
 		// @ts-expect-error -- Run.collect never fails "nonZero": a non-zero exit is a result.
 		if (error.kind === "nonZero") return;
@@ -120,7 +112,7 @@ const unreachableArms = (error: RunCollectError): void => {
 };
 
 /** `Run.json`'s failure: every kind of both, narrowed the same way. */
-const jsonArm = (error: RunJsonError): string => {
+const jsonArm = (error: Run.JsonError): string => {
 	switch (error.kind) {
 		case "nonZero":
 		case "spawn":
@@ -136,7 +128,7 @@ const jsonArm = (error: RunJsonError): string => {
 };
 
 /** `Run.jsonLine`'s failure: every output kind, and no `"nonZero"`. */
-const jsonLineArm = (error: RunJsonLineError): string =>
+const jsonLineArm = (error: Run.JsonLineError): string =>
 	error._tag === "CommandOutputError"
 		? error.kind
 		: error.kind === "spawn" || error.kind === "signaled" || error.kind === "timeout"
@@ -158,11 +150,14 @@ describe("Run's declared failures", () => {
 	it("are pinned by the typecheck", () => {
 		// The member calls only build effects; nothing runs.
 		void [Run.collect(command), Run.jsonLine(command, Payload), unreachableArms];
-		const error = CommandFailedError.spawn(command, ScriptedSpawner.notFound("tool"));
+		const error = CommandError.spawn(command, ScriptedSpawner.notFound("tool"));
 		assert.strictEqual(collectArm(error), "could not run");
 		assert.strictEqual(jsonLineArm(error), "spawn");
 		assert.strictEqual(jsonArm(error), "spawn");
-		const tooLarge = CommandOutputError.make({ kind: "tooLarge", command: "tool" }) as CommandOutputErrorOf<"tooLarge">;
+		const tooLarge = CommandError.CommandOutputError.make({
+			kind: "tooLarge",
+			command: "tool",
+		}) as CommandError.CommandOutputErrorOf<"tooLarge">;
 		assert.strictEqual(collectArm(tooLarge), "too long");
 	});
 });

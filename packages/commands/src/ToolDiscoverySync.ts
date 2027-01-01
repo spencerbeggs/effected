@@ -6,7 +6,7 @@
 // the same answers: the refusal, the version reading, the presence rule and the
 // selection are `internal/toolResolution.ts` and `internal/resolvedTool.ts`, shared
 // with the Effect service. Only the spawn and the cache are its own. It imports
-// nothing platform-shaped — `@effected/commands/node-sync` binds the spawn to
+// nothing platform-shaped — `@effected/commands/node` binds the spawn to
 // `node:child_process`.
 
 import * as MutableHashMap from "effect/MutableHashMap";
@@ -55,24 +55,24 @@ export type SyncSpawn = (
 ) => SyncSpawnResult;
 
 /**
- * Options for {@link makeToolDiscoverySync}.
+ * Options for {@link ToolDiscoverySync.make}.
  *
  * @public
  */
-export interface ToolDiscoverySyncOptions {
-	/** The synchronous spawn; `nodeSpawnSync` from `@effected/commands/node-sync` on Node. */
+export interface Options {
+	/** The synchronous spawn; `NodeToolDiscoverySync.spawnSync` from `@effected/commands/node` on Node. */
 	readonly spawn: SyncSpawn;
 	/**
 	 * The project-local execution context — the sync counterpart of the
 	 * `LocalExec` service. Omitted, every tool resolves globally, like
-	 * `LocalExec.layerNone`. Build one with `LocalExec.contextFor`, or derive it
+	 * `LocalExec.layerNoop`. Build one with `LocalExec.makeExecContext`, or derive it
 	 * from a workspace with `@effected/workspaces`' `localExecContextSync`.
 	 */
 	readonly context?: ExecContext | undefined;
 }
 
 /**
- * Every way {@link ToolDiscoverySync.resolve} can fail.
+ * Every way {@link ToolDiscoverySync.ToolDiscoverySync.resolveResult} can fail.
  *
  * @remarks
  * `ToolDiscovery`'s taxonomy minus `LocalExecError`: the execution context is
@@ -90,7 +90,7 @@ export type ToolSyncResolutionFailure = ToolNotFoundError | ToolVersionMismatchE
  */
 export interface ToolDiscoverySync {
 	/** Resolve a tool against its `source`, `onMismatch` and `prefer`. Never throws. */
-	readonly resolve: (tool: Tool) => Result.Result<ResolvedTool, ToolSyncResolutionFailure>;
+	readonly resolveResult: (tool: Tool) => Result.Result<ResolvedTool, ToolSyncResolutionFailure>;
 	/** Whether a tool resolves. Never throws. */
 	readonly isAvailable: (tool: Tool) => boolean;
 	/** Forget one tool's probe evidence. */
@@ -127,22 +127,22 @@ export interface ToolDiscoverySync {
  *
  * @example
  * ```ts
- * import { LocalExec, Tool, makeToolDiscoverySync } from "@effected/commands";
- * import { nodeSpawnSync } from "@effected/commands/node-sync";
+ * import { LocalExec, Tool, ToolDiscoverySync } from "@effected/commands";
+ * import { NodeToolDiscoverySync } from "@effected/commands/node";
  * import { Result } from "effect";
  *
- * const discovery = makeToolDiscoverySync({
- *   spawn: nodeSpawnSync,
- *   context: LocalExec.contextFor("pnpm", { directory: process.cwd() }),
+ * const discovery = ToolDiscoverySync.make({
+ *   spawn: NodeToolDiscoverySync.spawnSync,
+ *   context: LocalExec.makeExecContext("pnpm", { directory: process.cwd() }),
  * });
  *
- * const biome = discovery.resolve(Tool.named("biome", { prefer: "global" }));
+ * const biome = discovery.resolveResult(Tool.make("biome", { prefer: "global" }));
  * const command = Result.isSuccess(biome) ? biome.success.argv("check", "--write").join(" ") : undefined;
  * ```
  *
  * @public
  */
-export const makeToolDiscoverySync = (options: ToolDiscoverySyncOptions): ToolDiscoverySync => {
+export const make = (options: Options): ToolDiscoverySync => {
 	const { spawn, context } = options;
 	const cache = MutableHashMap.empty<EvidenceKey, Evidence>();
 	const keyOf = (tool: Tool): EvidenceKey => EvidenceKey.make({ name: tool.name, probe: tool.version });
@@ -192,14 +192,14 @@ export const makeToolDiscoverySync = (options: ToolDiscoverySyncOptions): ToolDi
 		return evidence;
 	};
 
-	const resolve = (tool: Tool): Result.Result<ResolvedTool, ToolSyncResolutionFailure> =>
+	const resolveResult = (tool: Tool): Result.Result<ResolvedTool, ToolSyncResolutionFailure> =>
 		isRefusedName(tool.name)
 			? Result.fail(new ToolRefusedError({ tool: tool.name }))
 			: resolveFromEvidence(tool, evidenceFor(tool));
 
 	return {
-		resolve,
-		isAvailable: (tool) => Result.isSuccess(resolve(tool)),
+		resolveResult,
+		isAvailable: (tool) => Result.isSuccess(resolveResult(tool)),
 		invalidate: (tool) => {
 			MutableHashMap.remove(cache, keyOf(tool));
 		},

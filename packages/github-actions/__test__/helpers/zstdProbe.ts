@@ -1,6 +1,6 @@
 // The live cache asks `zstd --quiet --version` which method to compress with, so a suite over the real spawner would
 // pass or fail with the machine it runs on. This takes the answer out of the machine's hands.
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { Effect, Layer } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 

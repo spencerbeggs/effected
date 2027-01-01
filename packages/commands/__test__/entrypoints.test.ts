@@ -1,5 +1,5 @@
 // The main entry imports nothing platform-shaped: the spawner arrives through
-// `R`, and the sync facade's Node binding lives behind `./node-sync`. A
+// `R`, and the sync facade's Node binding lives behind `./node`. A
 // re-export of that subpath from `src/index.ts` would put `node:child_process`
 // in front of every consumer, so this suite walks the main entry's relative
 // imports and pins both halves.
@@ -23,11 +23,17 @@ const reachableFrom = (entry: string) => ModuleGraph.walk(entry, { extension: ".
 describe("entrypoint boundary", () => {
 	const main = reachableFrom(resolve(SRC, "index.ts"));
 
-	it("nothing reachable from `.` is ./node-sync", () => {
+	it("nothing reachable from `.` is ./node", () => {
 		assert.deepStrictEqual(
-			main.filter((file) => file.endsWith("src/node-sync.ts")),
+			main.filter((file) => file.endsWith("src/node.ts") || file.includes("src/node/")),
 			[],
 		);
+	});
+
+	it("nothing reachable from `.` or ./node is ./testing", () => {
+		const testing = (file: string) => file.endsWith("src/testing.ts") || file.includes("src/testing/");
+		assert.deepStrictEqual([...main, ...reachableFrom(resolve(SRC, "node.ts"))].filter(testing), []);
+		assert.isTrue(reachableFrom(resolve(SRC, "testing.ts")).some(testing));
 	});
 
 	it("nothing reachable from `.` imports a node: built-in", () => {
@@ -35,12 +41,13 @@ describe("entrypoint boundary", () => {
 		assert.deepStrictEqual(offenders, []);
 	});
 
-	it("positive control: the walker reaches the sync facade, and ./node-sync does import node:", () => {
+	it("positive control: the walker reaches the sync facade, and ./node does import node:", () => {
 		assert.isTrue(main.some((file) => file.endsWith("src/ToolDiscoverySync.ts")));
-		assert.isTrue(specifiersOf(resolve(SRC, "node-sync.ts")).includes("node:child_process"));
+		const node = reachableFrom(resolve(SRC, "node.ts"));
+		assert.isTrue(node.some((file) => specifiersOf(file).includes("node:child_process")));
 	});
 
-	it("positive control: `.` reaches the new pure modules, and only ./node-sync reaches the Node-bound ones", () => {
+	it("positive control: `.` reaches the pure modules, and only ./node reaches the Node-bound ones", () => {
 		for (const module of [
 			"src/RunOnce.ts",
 			"src/internal/runOnceMachine.ts",
@@ -53,10 +60,10 @@ describe("entrypoint boundary", () => {
 				module,
 			);
 		}
-		const nodeSync = reachableFrom(resolve(SRC, "node-sync.ts"));
-		for (const module of ["src/ModuleResolver.ts", "src/internal/anchor.ts"]) {
+		const node = reachableFrom(resolve(SRC, "node.ts"));
+		for (const module of ["src/node/ModuleResolver.ts", "src/node/internal/anchor.ts"]) {
 			assert.isTrue(
-				nodeSync.some((file) => file.endsWith(module)),
+				node.some((file) => file.endsWith(module)),
 				module,
 			);
 			assert.isFalse(
@@ -87,12 +94,19 @@ describe("./node-bounded loads without effect", () => {
 		assert.deepStrictEqual(packages, ["node:child_process", "node:process"]);
 	});
 
+	it("no built module of ./node is reachable from it, and the same filter finds them behind ./node", () => {
+		const ofNode = (modules: ReadonlyArray<string>) =>
+			modules.filter((file) => file === "node.js" || file.startsWith("node/"));
+		assert.deepStrictEqual(ofNode(builtGraphOf("node-bounded.js").modules), []);
+		assert.include(ofNode(builtGraphOf("node.js").modules), "node/NodeRunOnce.js");
+	});
+
 	it("the built declarations import nothing at all", () => {
 		assert.deepStrictEqual(specifiersOf(resolve(BUILT, "node-bounded.d.ts")), []);
 	});
 
-	it("positive control: the same walk finds effect behind ./node-sync and the main entry", () => {
-		assert.include(builtGraphOf("node-sync.js").packages, "effect");
+	it("positive control: the same walk finds effect behind ./node and the main entry", () => {
+		assert.include(builtGraphOf("node.js").packages, "effect");
 		assert.include(builtGraphOf("index.js").packages, "effect");
 	});
 
@@ -107,7 +121,7 @@ describe("./node-bounded loads without effect", () => {
 		});
 	});
 
-	it("it imports and runs where effect cannot be resolved, and ./node-sync does not", () => {
+	it("it imports and runs where effect cannot be resolved, and ./node does not", () => {
 		// A copy of the built package under the OS temp directory has no `node_modules` above it to find `effect` in.
 		const dir = mkdtempSync(join(tmpdir(), "effected-commands-noeffect-"));
 		try {
@@ -137,9 +151,13 @@ describe("./node-bounded loads without effect", () => {
 				stderrTruncated: false,
 			});
 			// Control: `effect` really is unresolvable there, so the pass above is not an accident of the location.
-			const nodeSync = load("node-sync.js", "");
-			assert.notStrictEqual(nodeSync.status, 0);
-			assert.match(nodeSync.stderr, /ERR_MODULE_NOT_FOUND[\s\S]*'effect'|Cannot find package 'effect'/);
+			// `Tool.js` imports `effect` alone, so its failure names it; `./node` may fail at a kit dependency first.
+			const tool = load("Tool.js", "");
+			assert.notStrictEqual(tool.status, 0);
+			assert.match(tool.stderr, /ERR_MODULE_NOT_FOUND[\s\S]*'effect'|Cannot find package 'effect'/);
+			const node = load("node.js", "");
+			assert.notStrictEqual(node.status, 0);
+			assert.match(node.stderr, /ERR_MODULE_NOT_FOUND/);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

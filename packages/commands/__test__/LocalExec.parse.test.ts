@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Arbitrary, Option, Schema } from "effect";
 import { PARSE_TABLE } from "../src/internal/launcher.js";
-import { ExecKind, Launcher, LocalExec } from "../src/LocalExec.js";
+import * as LocalExec from "../src/LocalExec.js";
 
 const FIELD = { exec: "prefix", dlx: "dlxPrefix", script: "scriptPrefix" } as const;
 
@@ -10,8 +10,8 @@ const binaryArb = Arbitrary.schema(Schema.NonEmptyString).pipe(Arbitrary.filter(
 
 describe("LocalExec.parse", () => {
 	it("round-trips every canonical prefix for a fixed matrix, including tricky binaries and rests", () => {
-		for (const launcher of Launcher.literals) {
-			for (const kind of ExecKind.literals) {
+		for (const launcher of LocalExec.Launcher.literals) {
+			for (const kind of LocalExec.ExecKind.literals) {
 				const prefix = LocalExec.prefixes(launcher)[FIELD[kind]];
 				for (const binary of ["vitest", "x", "run", "exec", "dlx"]) {
 					for (const rest of [[], ["--run"], ["--", "a"], ["-x", "--no"], ["vitest"], ["--no-install"]]) {
@@ -28,7 +28,7 @@ describe("LocalExec.parse", () => {
 
 	it.prop(
 		"round-trips any launcher, kind, admitted binary and rest",
-		[Launcher, ExecKind, binaryArb, Schema.Array(Schema.String)],
+		[LocalExec.Launcher, LocalExec.ExecKind, binaryArb, Schema.Array(Schema.String)],
 		([launcher, kind, binary, rest]) => {
 			const parsed = LocalExec.parse([...LocalExec.prefixes(launcher)[FIELD[kind]], binary, ...rest]);
 			return (

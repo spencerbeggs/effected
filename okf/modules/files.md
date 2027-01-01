@@ -10,10 +10,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T21:47:39Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: 6cc98f9849edb66b
+    body: a54121d50a6fee20
 ---
 
 # `@effected/files`
@@ -229,7 +229,7 @@ The `FileSystem` call order is in its TSDoc and pinned in `__test__/AtomicFile.c
   - **The record is overwritten in one write that never shortens the file**, spaces filling the rest, so a reader never finds the lock empty. A taker that judged the old bytes stale compares bytes under its guard and stops.
   - **The refresh ends before the release.** Its fiber sits in the lock's own scope, taken after the lock, so it is stopped and awaited first on every exit, and a refresh that has started is not interrupted.
   - **A failed refresh is ignored** and the next is made as usual. Lost ownership stays untold, as without the option.
-- **The process facts are an option, not a service.** The package reads no `process`. `owner` is `{ pid, host?, isAlive }`, structurally the `ProcessLivenessShape` that [`@effected/commands`](commands.md) already declares, so `nodeProcessLiveness` from `@effected/commands/node-sync`, or the value of its `ProcessLiveness` service, is passed as is. Requiring that service in `R` would make `commands` a peer of this package and of every package that depends on it, and declaring a second tag here would re-declare a kit contract. Without `owner` the lock records process id `0` and nothing is probed.
+- **The process facts are an option, not a service.** The package reads no `process`. `owner` is `{ pid, host?, isAlive }`, structurally the `RunOnce.ProcessLivenessShape` that [`@effected/commands`](commands.md) already declares, so `NodeRunOnce.liveness` from `@effected/commands/node`, or the value of its `RunOnce.ProcessLiveness` service, is passed as is. Requiring that service in `R` would make `commands` a peer of this package and of every package that depends on it, and declaring a second tag here would re-declare a kit contract. Without `owner` the lock records process id `0` and nothing is probed.
 - **A process id is probed only on its own host.** A lock recorded on another host is judged by age alone, as `RunOnce` does. A process id that is not a positive safe integer is never probed, and a probe that throws settles nothing.
 - **Takeover lets one taker win.** Takers create a guard, `<lock>.takeover`, with `create`; a guard whose own holder is stale is removed and the pass retried. Under the guard the lock is read again and must hold the judged bytes. It is renamed to `<lock>.<token>.stale`, which the filesystem grants to one caller, and read back: if those are not the judged bytes, a new holder created its lock since the last look, so the file is linked back and the call fails busy. Then the stale file is removed and the lock created, exclusively again.
 - **What stays open.** A third caller that creates the lock after a live one was renamed away and before it is linked back holds it alongside its rightful holder. The link back can also be refused under `confineTo`, or fail. The call then fails `AtomicFileLockError` (`"confine"` or `"takeover"`) and the lock's name is free, so another caller can take it while the captured holder runs, and that holder is not told. Core `FileSystem` has no compare-and-swap. okfit's guard had the same window; the single guard name and a guard that records its holder are the improvements.

@@ -66,6 +66,7 @@ export const BUILD_READING_TESTS: ReadonlyArray<string> = [
 	"__test__/bundle-budgets.test.ts",
 	"packages/cli-kit/__test__/declarations.test.ts",
 	"packages/commands/__test__/entrypoints.test.ts",
+	"packages/commands/__test__/integration/built-package.int.test.ts",
 	"packages/config-file/__test__/subpaths.test.ts",
 	"packages/crypto/__test__/integration/built-package.int.test.ts",
 	"packages/env/__test__/integration/built-package.int.test.ts",

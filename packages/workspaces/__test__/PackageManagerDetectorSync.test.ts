@@ -11,7 +11,7 @@
 
 import nodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { LocalExec, LocalExecError } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option, Result } from "effect";
 import type { DetectedPackageManager, PackageManagerDetectionFailure, WorkspacesSyncOptions } from "../src/index.js";
@@ -245,7 +245,7 @@ describe("localExecContextSync", () => {
 			memOps({ "/repo/pnpm-workspace.yaml": "", "/repo/package.json": "{ nope" }),
 		);
 		if (Result.isSuccess(result)) return assert.fail("expected a failure");
-		assert.instanceOf(result.failure, LocalExecError);
+		assert.instanceOf(result.failure, LocalExec.LocalExecError);
 		assert.strictEqual(result.failure.directory, "/repo");
 		assert.instanceOf(result.failure.cause, WorkspaceManifestError);
 	});

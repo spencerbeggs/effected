@@ -7,10 +7,10 @@ x-okfit-bounds: ../modules/commands.md
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-27T13:22:20Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: d77327d7ecede403
+    body: 7a577c7c4a9ca888
 ---
 
 # @effected/commands does not supervise or archive processes
@@ -29,20 +29,20 @@ anything to readiness. There is no archive helper of any kind.
 
 One thing that looks like supervision does exist, and is not:
 [`RunOnce`](../decisions/run-once-trust.md) asks whether the pid recorded
-in a lock file is still alive, through the kit-declared `ProcessLiveness`
-contract. Its Node binding, `nodeProcessLiveness` in `./node-sync`, is
+in a lock file is still alive, through the kit-declared `RunOnce.ProcessLiveness`
+contract. Its Node binding, `NodeRunOnce.liveness` in `./node`, is
 `process.kill(pid, 0)`: signal 0 sends nothing and only reports whether the
 process exists (`EPERM` counts as alive, since the process belongs to
 another user). It never signals a process, never waits on one, and never
 reaps one; it answers one question, so a dead owner's lock can be taken
-over. It lives in `./node-sync`, never on the main entry, which still
+over. It lives in `./node`, never on the main entry, which still
 imports no `node:` module.
 
 ## Why this is acceptable
 
 Signalling a bare pid later needs `node:process.kill`, which the
 boundary main entry may not import (the liveness probe's signal-0 call
-sits behind `./node-sync`, and sends no signal), and no handle survives an Actions `main` → `post`
+sits behind `./node`, and sends no signal), and no handle survives an Actions `main` → `post`
 process boundary anyway — the pid is genuinely all that can cross it. The
 reap half and the poll-until-predicate helper both belong to
 `@effected/github-actions`, which is licensed for `node:` imports and

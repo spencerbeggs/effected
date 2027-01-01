@@ -1,9 +1,27 @@
-// Anchored module resolution for a Node process that loads SOMEONE ELSE'S copy
-// of a package — a project's own `vitest`, the `chalk` Ink itself imports — and
-// must notice when that copy is reinstalled underneath it.
-//
-// Node-only, published from `./node-sync` alone: it calls `createRequire`,
-// `realpathSync` and `existsSync`, which `.` must never reach.
+/**
+ * Anchored module resolution, stale-install detection and an injectable
+ * loader, for a long-lived Node process that loads a project's own copy of a
+ * package.
+ *
+ * @remarks
+ * For a process that loads someone else's copy of a package, such as a project's own `vitest`, and must notice when
+ * that copy is reinstalled underneath it. Published from `@effected/commands/node` only. {@link ModuleResolver.load}
+ * is a dynamic import and {@link ModuleResolver.loadOptional} an `Effect`
+ * over one; the other members are synchronous.
+ *
+ * @example
+ * ```ts
+ * import { ModuleResolver } from "@effected/commands/node";
+ * import { Option } from "effect";
+ *
+ * const entry = ModuleResolver.resolve("vitest/node", { from: projectRoot });
+ * if (Option.isSome(entry) && !ModuleResolver.isStale(entry.value)) {
+ *   const vitest = await ModuleResolver.load(entry.value);
+ * }
+ * ```
+ *
+ * @packageDocumentation
+ */
 
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -12,17 +30,17 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { errorCode, errorCodeField } from "../internal/errorCode.js";
+import { dynamicImport } from "../internal/importer.js";
+import { isInstalled } from "../internal/installed.js";
 import { requireFrom, requireResolve, toPath } from "./internal/anchor.js";
-import { errorCode, errorCodeField } from "./internal/errorCode.js";
-import { dynamicImport } from "./internal/importer.js";
-import { isInstalled } from "./internal/installed.js";
 
 /**
  * Options for {@link ModuleResolver.resolve}.
  *
  * @public
  */
-export interface ModuleResolveOptions {
+export interface ResolveOptions {
 	/**
 	 * Where resolution starts, as the module at this location would resolve:
 	 * a module URL (`import.meta.url`), a module file path, or a directory (an
@@ -66,7 +84,7 @@ export interface ModuleResolveOptions {
  *
  * @public
  */
-export interface ModuleLoadOptions {
+export interface LoadOptions {
 	/**
 	 * The dynamic import to run — the test seam. Defaults to `(url) => import(url)`.
 	 *
@@ -140,7 +158,7 @@ const loadError = (reason: ModuleLoadReason, specifier: string, thrown: unknown)
 const packageOf = (specifier: string): string | undefined => /^(?:@[^/]+\/)?[^./@#][^/:]*(?=\/|$)/.exec(specifier)?.[0];
 
 /** {@link ModuleResolver.resolve}'s rule, throwing what CommonJS resolution throws on a miss. */
-const locate = (specifier: string, options: ModuleResolveOptions): string => {
+const locate = (specifier: string, options: ResolveOptions): string => {
 	let resolved: string | undefined;
 	if (options.esm !== undefined) {
 		try {
@@ -168,143 +186,124 @@ const entryPath = (entry: string): string | undefined => {
 };
 
 /**
- * Anchored module resolution, stale-install detection and an injectable
- * loader, for a long-lived Node process that loads a project's own copy of a
- * package.
+ * The absolute file path `specifier` resolves to from `options.from`, or
+ * `Option.none()` when it does not resolve there.
  *
  * @remarks
- * Published from `@effected/commands/node-sync` only. {@link ModuleResolver.load}
- * is a dynamic import and {@link ModuleResolver.loadOptional} an `Effect`
- * over one; the other members are synchronous.
+ * ES-module resolution through `options.esm` is tried first when supplied;
+ * CommonJS resolution from `options.from` answers otherwise. Every failure
+ * — not installed, a subpath the package does not export, an unreadable
+ * manifest — is `Option.none()`: the caller's question is "can I load it
+ * from here", and each of those answers no. Never throws.
+ *
+ * @public
+ */
+export const resolve = (specifier: string, options: ResolveOptions): Option.Option<string> => {
+	try {
+		return Option.some(locate(specifier, options));
+	} catch {
+		return Option.none();
+	}
+};
+
+/**
+ * Whether a previously resolved `entry` is gone from disk — the install
+ * changed under a long-lived process (a lockfile regeneration renamed the
+ * package manager's store directory).
+ *
+ * @remarks
+ * `entry` is an absolute path or a `file:` URL; a bare specifier is not a
+ * location and is never stale. The check is on the exact path that would be
+ * imported, because a long-lived process's resolution caches can hand back
+ * a path that no longer exists.
+ *
+ * @public
+ */
+export const isStale = (entry: string): boolean => {
+	const path = entryPath(entry);
+	return path !== undefined && !existsSync(path);
+};
+
+/**
+ * Imports `entry` — an absolute path, a `file:` URL or a bare specifier —
+ * through `options.importer`.
+ *
+ * @remarks
+ * A path is converted to a `file:` URL first (`pathToFileURL`, so a Windows
+ * drive path imports correctly). The module namespace is returned as
+ * `unknown`: the caller narrows it, because nothing here can know its shape.
+ * Rejects as the importer rejects.
+ *
+ * @public
+ */
+export const load = (entry: string, options?: LoadOptions): Promise<unknown> => {
+	const path = entry.startsWith("file:") ? undefined : entryPath(entry);
+	const url = path === undefined ? entry : pathToFileURL(path).href;
+	return (options?.importer ?? dynamicImport)(url);
+};
+
+/**
+ * Loads an optional dependency, one the program works without, such as a
+ * native SDK in `optionalDependencies`: the module namespace, or
+ * `Option.none()` when the package is not installed at `options.from`.
+ *
+ * @remarks
+ * Absence is decided by resolution, before anything is imported. So a
+ * package that is installed but imports a module that is missing fails as
+ * `"loadFailed"`, and one whose entry does not resolve as `"unresolvable"`:
+ * neither reads as "not installed".
+ *
+ * There is no separate answer for an unsupported platform, because nothing
+ * reports one reliably. A package manager skips an optional dependency whose
+ * `os`, `cpu` or `libc` does not match, which is `Option.none()` here. A
+ * native package that is installed and finds no binding throws a plain
+ * `Error`, which is `"loadFailed"`.
+ *
+ * Pass the calling module's `import.meta.url` as `from`, and its
+ * `import.meta.resolve` as `esm`: CommonJS resolution alone cannot see a
+ * package whose `exports` offer only the `import` condition, which then
+ * fails as `"unresolvable"`.
+ *
+ * The namespace is `unknown`, as it is for {@link ModuleResolver.load}. A
+ * type parameter would be a cast the call site does not show.
  *
  * @example
  * ```ts
- * import { ModuleResolver } from "@effected/commands/node-sync";
- * import { Option } from "effect";
+ * import { ModuleResolver } from "@effected/commands/node";
  *
- * const entry = ModuleResolver.resolve("vitest/node", { from: projectRoot });
- * if (Option.isSome(entry) && !ModuleResolver.isStale(entry.value)) {
- *   const vitest = await ModuleResolver.load(entry.value);
- * }
+ * const sdk = ModuleResolver.loadOptional("@acme/scanner", {
+ *   from: import.meta.url,
+ *   esm: import.meta.resolve,
+ * });
  * ```
  *
  * @public
  */
-export class ModuleResolver {
-	private constructor() {}
-
-	/**
-	 * The absolute file path `specifier` resolves to from `options.from`, or
-	 * `Option.none()` when it does not resolve there.
-	 *
-	 * @remarks
-	 * ES-module resolution through `options.esm` is tried first when supplied;
-	 * CommonJS resolution from `options.from` answers otherwise. Every failure
-	 * — not installed, a subpath the package does not export, an unreadable
-	 * manifest — is `Option.none()`: the caller's question is "can I load it
-	 * from here", and each of those answers no. Never throws.
-	 */
-	static readonly resolve = (specifier: string, options: ModuleResolveOptions): Option.Option<string> => {
-		try {
-			return Option.some(locate(specifier, options));
-		} catch {
-			return Option.none();
-		}
-	};
-
-	/**
-	 * Whether a previously resolved `entry` is gone from disk — the install
-	 * changed under a long-lived process (a lockfile regeneration renamed the
-	 * package manager's store directory).
-	 *
-	 * @remarks
-	 * `entry` is an absolute path or a `file:` URL; a bare specifier is not a
-	 * location and is never stale. The check is on the exact path that would be
-	 * imported, because a long-lived process's resolution caches can hand back
-	 * a path that no longer exists.
-	 */
-	static readonly isStale = (entry: string): boolean => {
-		const path = entryPath(entry);
-		return path !== undefined && !existsSync(path);
-	};
-
-	/**
-	 * Imports `entry` — an absolute path, a `file:` URL or a bare specifier —
-	 * through `options.importer`.
-	 *
-	 * @remarks
-	 * A path is converted to a `file:` URL first (`pathToFileURL`, so a Windows
-	 * drive path imports correctly). The module namespace is returned as
-	 * `unknown`: the caller narrows it, because nothing here can know its shape.
-	 * Rejects as the importer rejects.
-	 */
-	static readonly load = (entry: string, options?: ModuleLoadOptions): Promise<unknown> => {
-		const path = entry.startsWith("file:") ? undefined : entryPath(entry);
-		const url = path === undefined ? entry : pathToFileURL(path).href;
-		return (options?.importer ?? dynamicImport)(url);
-	};
-
-	/**
-	 * Loads an optional dependency, one the program works without, such as a
-	 * native SDK in `optionalDependencies`: the module namespace, or
-	 * `Option.none()` when the package is not installed at `options.from`.
-	 *
-	 * @remarks
-	 * Absence is decided by resolution, before anything is imported. So a
-	 * package that is installed but imports a module that is missing fails as
-	 * `"loadFailed"`, and one whose entry does not resolve as `"unresolvable"`:
-	 * neither reads as "not installed".
-	 *
-	 * There is no separate answer for an unsupported platform, because nothing
-	 * reports one reliably. A package manager skips an optional dependency whose
-	 * `os`, `cpu` or `libc` does not match, which is `Option.none()` here. A
-	 * native package that is installed and finds no binding throws a plain
-	 * `Error`, which is `"loadFailed"`.
-	 *
-	 * Pass the calling module's `import.meta.url` as `from`, and its
-	 * `import.meta.resolve` as `esm`: CommonJS resolution alone cannot see a
-	 * package whose `exports` offer only the `import` condition, which then
-	 * fails as `"unresolvable"`.
-	 *
-	 * The namespace is `unknown`, as it is for {@link ModuleResolver.load}. A
-	 * type parameter would be a cast the call site does not show.
-	 *
-	 * @example
-	 * ```ts
-	 * import { ModuleResolver } from "@effected/commands/node-sync";
-	 *
-	 * const sdk = ModuleResolver.loadOptional("@acme/scanner", {
-	 *   from: import.meta.url,
-	 *   esm: import.meta.resolve,
-	 * });
-	 * ```
-	 */
-	static readonly loadOptional: (
-		specifier: string,
-		options: ModuleResolveOptions & ModuleLoadOptions,
-	) => Effect.Effect<Option.Option<unknown>, ModuleLoadError> = Effect.fn(
-		"effected.commands.ModuleResolver.loadOptional",
-	)(function* (specifier: string, options: ModuleResolveOptions & ModuleLoadOptions) {
-		const entry = yield* Effect.try({
-			try: () => {
-				const found = locate(specifier, options);
-				// `import.meta.resolve` answers without looking for the file; CommonJS resolution looks.
-				return ModuleResolver.isStale(found) ? requireResolve(specifier, options.from) : found;
-			},
-			catch: (thrown) => ({ thrown }),
-		}).pipe(
-			Effect.asSome,
-			Effect.catch(({ thrown }) =>
-				isAbsent(specifier, options.from, thrown)
-					? Effect.succeedNone
-					: Effect.fail(loadError("unresolvable", specifier, thrown)),
-			),
-		);
-		if (Option.isNone(entry)) return Option.none<unknown>();
-		const namespace = yield* Effect.tryPromise({
-			try: () => ModuleResolver.load(entry.value, options),
-			catch: (thrown) => loadError("loadFailed", specifier, thrown),
-		});
-		return Option.some(namespace);
-	}, SpanSeal.seal);
-}
+export const loadOptional: (
+	specifier: string,
+	options: ResolveOptions & LoadOptions,
+) => Effect.Effect<Option.Option<unknown>, ModuleLoadError> = Effect.fn(
+	"effected.commands.ModuleResolver.loadOptional",
+)(function* (specifier: string, options: ResolveOptions & LoadOptions) {
+	const entry = yield* Effect.try({
+		try: () => {
+			const found = locate(specifier, options);
+			// `import.meta.resolve` answers without looking for the file; CommonJS resolution looks.
+			return isStale(found) ? requireResolve(specifier, options.from) : found;
+		},
+		catch: (thrown) => ({ thrown }),
+	}).pipe(
+		Effect.asSome,
+		Effect.catch(({ thrown }) =>
+			isAbsent(specifier, options.from, thrown)
+				? Effect.succeedNone
+				: Effect.fail(loadError("unresolvable", specifier, thrown)),
+		),
+	);
+	if (Option.isNone(entry)) return Option.none<unknown>();
+	const namespace = yield* Effect.tryPromise({
+		try: () => load(entry.value, options),
+		catch: (thrown) => loadError("loadFailed", specifier, thrown),
+	});
+	return Option.some(namespace);
+}, SpanSeal.seal);

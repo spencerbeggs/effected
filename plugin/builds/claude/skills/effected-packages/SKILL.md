@@ -128,7 +128,7 @@ test code that uses it.
 | [package-table.md](references/using-the-kit/package-table.md) | Choosing between packages by what each contains and when to reach for it |
 | [facts.md](references/using-the-kit/facts.md) | Choosing dependencies, wiring platform layers, a subpath entrypoint, optional peers, or a package's shipped test layers |
 | [running-commands.md](references/commands/running-commands.md) | Running a subprocess, capturing output and exit code, finding a CLI tool, the project's launcher, or redacting a secret |
-| [run-combinators.md](references/commands/run-combinators.md) | Choosing a `Run` combinator, tuning `RunOptions`, or classifying a command failure |
+| [run-combinators.md](references/commands/run-combinators.md) | Choosing a `Run` combinator, tuning `Run.Options`, or classifying a command failure |
 | [tool-discovery.md](references/commands/tool-discovery.md) | Resolving a tool's presence or version, or wiring a project-local launcher |
 | [subprocess-traps.md](references/commands/subprocess-traps.md) | Redacting a secret, retrying a transient command failure, or scripting a fake spawner for a test |
 

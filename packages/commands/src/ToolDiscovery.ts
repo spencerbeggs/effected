@@ -17,7 +17,7 @@ import { ABSENT, isPositive, isRefusedName, probeArgs, probeFromRun } from "./in
 import type { LocalExecError } from "./LocalExec.js";
 import { LocalExec } from "./LocalExec.js";
 import { REDACTED } from "./Redaction.js";
-import { Run } from "./Run.js";
+import * as Run from "./Run.js";
 import type { Tool, VersionProbe } from "./Tool.js";
 
 export {
@@ -37,7 +37,7 @@ const CACHE_CAPACITY = 256;
  * @remarks
  * An empty name, or one beginning with `-`, which the operating system would
  * read as a flag rather than an executable. The refusal happens **pre-spawn**,
- * which is the point: `Tool.named("-rf")` never reaches a shell, and this
+ * which is the point: `Tool.make("-rf")` never reaches a shell, and this
  * package never builds a shell command line in the first place.
  *
  * @public
@@ -97,11 +97,11 @@ const veiledResolution = SpanVeil.veil((error) =>
 const veiledAvailability = SpanVeil.veil(commandStandIn);
 
 /**
- * The {@link ToolDiscovery} service shape.
+ * The {@link ToolDiscovery.ToolDiscovery} service shape.
  *
  * @public
  */
-export interface ToolDiscoveryShape {
+export interface Shape {
 	/**
 	 * Resolve a tool against its source requirement and mismatch policy.
 	 *
@@ -199,7 +199,7 @@ const make = Effect.fnUntraced(function* () {
 		isAvailable,
 		invalidate: (tool: Tool) => Cache.invalidate(cache, EvidenceKey.make({ name: tool.name, probe: tool.version })),
 		invalidateAll: Cache.invalidateAll(cache),
-	} satisfies ToolDiscoveryShape;
+	} satisfies Shape;
 });
 
 /** The default for an unstubbed {@link ToolDiscovery.makeTest} member. */
@@ -212,7 +212,7 @@ const notStubbed = (method: string) => () =>
 
 /**
  * Resolves CLI tools: globally on `PATH`, or project-locally through the
- * launcher {@link LocalExec} describes.
+ * launcher {@link LocalExec.LocalExec} describes.
  *
  * @remarks
  * Presence is proven by **running** the tool, never by a shell `command -v` and
@@ -234,16 +234,16 @@ const notStubbed = (method: string) => () =>
  * import { Effect, Layer } from "effect";
  *
  * const program = Effect.gen(function* () {
- *   const discovery = yield* ToolDiscovery;
- *   if (yield* discovery.isAvailable(Tool.named("git"))) {
- *     const git = yield* discovery.resolve(Tool.named("git"));
+ *   const discovery = yield* ToolDiscovery.ToolDiscovery;
+ *   if (yield* discovery.isAvailable(Tool.make("git"))) {
+ *     const git = yield* discovery.resolve(Tool.make("git"));
  *     return yield* Run.text(git.command("--version"));
  *   }
  *   return "no git";
  * });
  *
  * const AppLayer = ToolDiscovery.layer.pipe(
- *   Layer.provide(LocalExec.layerNone),
+ *   Layer.provide(LocalExec.layerNoop),
  *   Layer.provide(NodeServices.layer),
  * );
  *
@@ -252,40 +252,46 @@ const notStubbed = (method: string) => () =>
  *
  * @public
  */
-export class ToolDiscovery extends Context.Service<ToolDiscovery, ToolDiscoveryShape>()(
-	"@effected/commands/ToolDiscovery",
-) {
-	/** Resolves its dependencies once at construction, so every method's `R` is `never`. */
-	static readonly layer: Layer.Layer<ToolDiscovery, never, ChildProcessSpawner.ChildProcessSpawner | LocalExec> =
-		Layer.effect(this, make());
+export class ToolDiscovery extends Context.Service<ToolDiscovery, Shape>()("@effected/commands/ToolDiscovery") {}
 
-	/**
-	 * An in-memory test double: stub only what the test exercises; every other
-	 * member dies with a defect naming itself.
-	 *
-	 * @remarks
-	 * No member has an honest default — a fabricated `ResolvedTool` would leak
-	 * into consumer logic as fact — so an unstubbed call fails loudly rather
-	 * than lying.
-	 */
-	static readonly makeTest = (overrides: Partial<ToolDiscoveryShape> = {}): ToolDiscoveryShape => ({
-		resolve: notStubbed("resolve"),
-		isAvailable: notStubbed("isAvailable"),
-		invalidate: notStubbed("invalidate"),
-		invalidateAll: Effect.die(
-			new Error("ToolDiscovery.makeTest: invalidateAll was used but not stubbed — pass an `invalidateAll` override."),
-		),
-		...overrides,
-	});
+/**
+ * Resolves its dependencies once at construction, so every method's `R` is `never`.
+ *
+ * @public
+ */
+export const layer: Layer.Layer<ToolDiscovery, never, ChildProcessSpawner.ChildProcessSpawner | LocalExec> =
+	Layer.effect(ToolDiscovery, make());
 
-	/**
-	 * {@link ToolDiscovery.makeTest} behind `Layer.succeed`.
-	 *
-	 * @remarks
-	 * A parameterized layer factory mints a fresh reference per call and layers
-	 * memoize by reference — bind the result to a `const` rather than calling it
-	 * at each composition site.
-	 */
-	static readonly layerTest = (overrides: Partial<ToolDiscoveryShape> = {}): Layer.Layer<ToolDiscovery> =>
-		Layer.succeed(ToolDiscovery, ToolDiscovery.makeTest(overrides));
-}
+/**
+ * An in-memory test double: stub only what the test exercises; every other
+ * member dies with a defect naming itself.
+ *
+ * @remarks
+ * No member has an honest default — a fabricated `ResolvedTool` would leak
+ * into consumer logic as fact — so an unstubbed call fails loudly rather
+ * than lying.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	resolve: notStubbed("resolve"),
+	isAvailable: notStubbed("isAvailable"),
+	invalidate: notStubbed("invalidate"),
+	invalidateAll: Effect.die(
+		new Error("ToolDiscovery.makeTest: invalidateAll was used but not stubbed — pass an `invalidateAll` override."),
+	),
+	...overrides,
+});
+
+/**
+ * {@link ToolDiscovery.makeTest} behind `Layer.succeed`.
+ *
+ * @remarks
+ * A parameterized layer factory mints a fresh reference per call and layers
+ * memoize by reference — bind the result to a `const` rather than calling it
+ * at each composition site.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<ToolDiscovery> =>
+	Layer.succeed(ToolDiscovery, makeTest(overrides));

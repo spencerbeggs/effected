@@ -10,10 +10,10 @@ sources:
     title: "The protocol as one generator: decide, observeLock, compareAndDelete, takeBreaker, breakLock, sweepTombs, release"
   - id: run-once
     resource: ../../packages/commands/src/RunOnce.ts
-    title: "RunOnceOptions (staleMs, waitTimeoutMs, trustSequentialMs, a host-local dir), the residual risks, and the sync and Effect drivers"
-  - id: node-sync
-    resource: ../../packages/commands/src/node-sync.ts
-    title: "nodeRunOnceFileSystem: an O_EXCL create whose failed write never removes the file by path"
+    title: "RunOnce.Options (staleMs, waitTimeoutMs, trustSequentialMs, a host-local dir), the residual risks, and the sync and Effect drivers"
+  - id: node-run-once
+    resource: ../../packages/commands/src/node/NodeRunOnce.ts
+    title: "NodeRunOnce.fileSystem: an O_EXCL create whose failed write never removes the file by path"
   - id: model
     resource: ../../packages/commands/__test__/runOnceModel.ts
     title: "A bounded stateless model checker: inode-modelled files, non-atomic writes, a preemption bound, crashes"
@@ -25,10 +25,10 @@ sources:
     title: "The review's full bounds: scenarios a-h and g0 in once, serialize and both mixed orders, each in a child under a hard timeout"
 generated:
   by: "okfit/claude-code"
-  at: 2026-10-28T18:51:45Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: 8bf9a4ce7ff62a4b
+    body: 29c18f2cee00fe75
   verified:
     by: human:spencer
     at: 2026-10-29T00:43:21Z
@@ -54,7 +54,7 @@ sequential re-run after a source edit skips work it should do.
 `RunOnce` ships three drivers over one protocol: `runSync` over a
 caller-supplied host, `commandSync` for an argv command, and the `Effect`
 `run` over core's `FileSystem`, `Clock`, `Random` and the kit-declared
-`ProcessLiveness` (core declares no liveness contract).[^run-once]
+`RunOnce.ProcessLiveness` (core declares no liveness contract).[^run-once]
 
 ## Decision
 
@@ -142,7 +142,7 @@ the caller runs unserialized. Removing it by path could delete a rival's
 live lock: a breaker may have swept the half-written file into its tomb, and
 the rival may have created its lock at the path since. The garbled file
 reads as a lock with no record and is taken over once older than
-`staleMs`.[^node-sync] A non-EEXIST create failure likewise removes
+`staleMs`.[^node-run-once] A non-EEXIST create failure likewise removes
 nothing. A creator whose lock reads back empty (a breaker swept it up
 between its open and its write) repairs it with its own record.
 
@@ -208,12 +208,12 @@ each needs work or a stall that outlives an age limit the caller sets. The
 interruptibility only around a poll's `Sleep` and the work itself, so an
 interrupt never leaves a lock half-released. The signal-0 probe is the one
 place `@effected/commands` looks at another process, and it lives in
-`./node-sync` (`nodeProcessLiveness`), not on the main entry; see
+`./node` (`NodeRunOnce.liveness`), not on the main entry; see
 [the supervision limitation](../limitations/commands-no-process-supervision.md).
 
 [^machine]: `../../packages/commands/src/internal/runOnceMachine.ts`
 [^run-once]: `../../packages/commands/src/RunOnce.ts`
-[^node-sync]: `../../packages/commands/src/node-sync.ts`, `nodeRunOnceFileSystem`
+[^node-run-once]: `../../packages/commands/src/node/NodeRunOnce.ts`, `NodeRunOnce.fileSystem`
 [^model]: `../../packages/commands/__test__/runOnceModel.ts`
 [^model-test]: `../../packages/commands/__test__/RunOnce.model.test.ts`
 [^model-full]: `../../packages/commands/lib/scripts/run-once-model-full.ts`

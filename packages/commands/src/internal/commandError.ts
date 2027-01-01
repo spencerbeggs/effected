@@ -1,11 +1,7 @@
 // The two command errors, and the stand-in a span ends with in place of one.
 
 import * as PlatformError from "effect/PlatformError";
-import type { ChildProcess } from "effect/process";
-import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import type { CommandOutput } from "../Run.js";
-import { describeCommand, safeText } from "./describeCommand.js";
 
 /** Characters of captured output `messageWithOutput` renders, from the tail. */
 const MAX_OUTPUT_TAIL_CHARS = 2000;
@@ -32,7 +28,7 @@ const tail = (text: string): string => {
  * `args` is **always** stored redacted. For `"spawn"`, `cause` is a copy of the platform's `PlatformError`, with the
  * same reason tag, module, method, description and errno facts (`code`, `errno`, `syscall`, `path`), and shows no more
  * of the command line than `command` and `args` do: Node's `spawnargs` is not in it. A plain argument no rule matches
- * is in both. A sensitive one belongs in the command as a `Redacted`, or in {@link RunOptions.redact}.
+ * is in both. A sensitive one belongs in the command as a `Redacted`, or in {@link Run.Options.redact}.
  *
  * The captured `stdout` and `stderr` reach the caller and no span: a `Run` member's span ends with a stand-in of
  * this error, the same `_tag`, `kind`, `command`, `args`, `exitCode` and `signal` with no captured stream, so a tracer
@@ -62,94 +58,12 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 	 */
 	signal: Schema.optionalKey(Schema.String),
 	/**
-	 * For `"timeout"`: whether the child outlived the kill grace (`RunOptions.killGrace`, five seconds by default)
+	 * For `"timeout"`: whether the child outlived the kill grace (`Run.Options.killGrace`, five seconds by default)
 	 * after its first signal and was sent `SIGKILL`. Absent when the run held no grace because the command's own
 	 * `forceKillAfter` decides.
 	 */
 	escalated: Schema.optionalKey(Schema.Boolean),
 }) {
-	/** The process ran and exited non-zero. */
-	static readonly nonZero = (
-		command: ChildProcess.Command,
-		output: CommandOutput,
-		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
-	): CommandFailedErrorOf<"nonZero"> => {
-		const described = describeCommand(command, secrets);
-		return failedOf({
-			kind: "nonZero",
-			command: described.command,
-			args: described.args,
-			exitCode: output.exitCode,
-			stderr: output.stderr,
-			stdout: output.stdout,
-		});
-	};
-
-	/** The process never started. `cause` is stored as a copy, scrubbed as `args` is. */
-	static readonly spawn = (
-		command: ChildProcess.Command,
-		cause: PlatformError.PlatformError,
-		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
-	): CommandFailedErrorOf<"spawn"> => {
-		const described = describeCommand(command, secrets);
-		return failedOf({
-			kind: "spawn",
-			command: described.command,
-			args: described.args,
-			cause: described.cause(cause),
-		});
-	};
-
-	/**
-	 * The process ran and a signal the run did not send ended it.
-	 *
-	 * @remarks
-	 * `ended` carries the signal and both captured streams; the streams are redacted with `secrets` here.
-	 */
-	static readonly signaled = (
-		command: ChildProcess.Command,
-		ended: { readonly signal: string; readonly stdout: string; readonly stderr: string },
-		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
-	): CommandFailedErrorOf<"signaled"> => {
-		const described = describeCommand(command, secrets);
-		return failedOf({
-			kind: "signaled",
-			command: described.command,
-			args: described.args,
-			signal: ended.signal,
-			stderr: safeText(ended.stderr, secrets),
-			stdout: safeText(ended.stdout, secrets),
-		});
-	};
-
-	/**
-	 * A caller-supplied ceiling elapsed and the child was stopped.
-	 *
-	 * @remarks
-	 * `ended` is how the stopped child ended, as far as it could be read: its exit code or the signal that ended it,
-	 * and whether it needed `SIGKILL`. None of the child's output is carried, so neither the error nor its message
-	 * repeats what the child wrote.
-	 */
-	static readonly timedOut = (
-		command: ChildProcess.Command,
-		secrets?: ReadonlyArray<Redacted.Redacted<string>> | undefined,
-		ended?: {
-			readonly exitCode?: number | undefined;
-			readonly signal?: string | undefined;
-			readonly escalated?: boolean | undefined;
-		},
-	): CommandFailedErrorOf<"timeout"> => {
-		const described = describeCommand(command, secrets);
-		return failedOf({
-			kind: "timeout",
-			command: described.command,
-			args: described.args,
-			...(ended?.exitCode === undefined ? {} : { exitCode: ended.exitCode }),
-			...(ended?.signal === undefined ? {} : { signal: ended.signal }),
-			...(ended?.escalated === undefined ? {} : { escalated: ended.escalated }),
-		});
-	};
-
 	/**
 	 * Whether this is a spawn failure caused by the executable not existing —
 	 * the structural "tool is not installed" signal.
@@ -168,7 +82,7 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
 	 * @remarks
 	 * The message is also what a span's stand-in error renders, so it is what an exporter records for a failed run. The
 	 * captured streams stay on `stdout` and `stderr`, which no span receives; a caller that wants them in its own log
-	 * line asks for {@link CommandFailedError.messageWithOutput}.
+	 * line asks for {@link CommandError.CommandFailedError.messageWithOutput}.
 	 */
 	override get message(): string {
 		const rendered = this.args.length > 0 ? `${this.command} ${this.args.join(" ")}` : this.command;
@@ -200,7 +114,7 @@ export class CommandFailedError extends Schema.TaggedError<CommandFailedError>()
  * A command ran, but its output could not be used.
  *
  * @remarks
- * Separate from {@link CommandFailedError} because the process itself
+ * Separate from {@link CommandError.CommandFailedError} because the process itself
  * succeeded: `"notJson"` (stdout is not JSON), `"schema"` (it is JSON but does
  * not decode), `"tooLarge"` (capture exceeded its byte budget). Keeping the two
  * distinguishable is the point — a schema drift and a crashed tool call for
@@ -238,8 +152,8 @@ export class CommandOutputError extends Schema.TaggedError<CommandOutputError>()
 	 * Names the command, the kind, and the exit code when one is carried. Never what the child wrote.
 	 *
 	 * @remarks
-	 * The captured streams stay on `stdout` and `stderr`, for the reason {@link CommandFailedError}'s `message` gives;
-	 * {@link CommandOutputError.messageWithOutput} adds the stderr tail on request.
+	 * The captured streams stay on `stdout` and `stderr`, for the reason {@link CommandError.CommandFailedError}'s `message` gives;
+	 * {@link CommandError.CommandOutputError.messageWithOutput} adds the stderr tail on request.
 	 */
 	override get message(): string {
 		const parts: Array<string> = [];
@@ -268,11 +182,11 @@ export class CommandOutputError extends Schema.TaggedError<CommandOutputError>()
 }
 
 /**
- * A {@link CommandFailedError} whose `kind` is one of `K`: the failure a `Run` member declares when it can raise only
+ * A {@link CommandError.CommandFailedError} whose `kind` is one of `K`: the failure a `Run` member declares when it can raise only
  * those kinds.
  *
  * @remarks
- * A type, not a class: the value is an ordinary {@link CommandFailedError}, so `catchTag("CommandFailedError")`,
+ * A type, not a class: the value is an ordinary {@link CommandError.CommandFailedError}, so `catchTag("CommandFailedError")`,
  * `instanceof` and every field work unchanged. It distributes over `K`, one member per kind, so a `switch` on `kind`
  * narrows the error in each arm, needs an arm for each kind in `K` alone, and leaves the error itself `never` in its
  * `default` (write `error satisfies never` there).
@@ -284,8 +198,8 @@ export type CommandFailedErrorOf<K extends CommandFailedError["kind"]> = K exten
 	: never;
 
 /**
- * A {@link CommandOutputError} whose `kind` is one of `K`, as {@link CommandFailedErrorOf} is for
- * {@link CommandFailedError}.
+ * A {@link CommandError.CommandOutputError} whose `kind` is one of `K`, as {@link CommandError.CommandFailedErrorOf} is for
+ * {@link CommandError.CommandFailedError}.
  *
  * @public
  */
@@ -293,12 +207,12 @@ export type CommandOutputErrorOf<K extends CommandOutputError["kind"]> = K exten
 	? CommandOutputError & { readonly kind: K }
 	: never;
 
-/** A {@link CommandFailedError} typed by the literal `kind` it was built with. */
+/** A {@link CommandError.CommandFailedError} typed by the literal `kind` it was built with. */
 export const failedOf = <K extends CommandFailedError["kind"]>(
 	fields: ConstructorParameters<typeof CommandFailedError>[0] & { readonly kind: K },
 ): CommandFailedErrorOf<K> => new CommandFailedError(fields) as CommandFailedErrorOf<K>;
 
-/** A {@link CommandOutputError} typed by the literal `kind` it was built with. */
+/** A {@link CommandError.CommandOutputError} typed by the literal `kind` it was built with. */
 export const outputOf = <K extends CommandOutputError["kind"]>(
 	fields: ConstructorParameters<typeof CommandOutputError>[0] & { readonly kind: K },
 ): CommandOutputErrorOf<K> => new CommandOutputError(fields) as CommandOutputErrorOf<K>;

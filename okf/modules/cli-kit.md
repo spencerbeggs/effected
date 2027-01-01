@@ -8,10 +8,10 @@ resource: ../../packages/cli-kit
 tags: [dx]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T21:13:32Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: 63dcd5642a5c8431
+    body: 64c99a673d38f5aa
 ---
 
 # @effected/cli-kit
@@ -83,7 +83,7 @@ its own, so they leave the peer closure unchanged: the pure
 [`@effected/kit`](kit.md), for `CliMainOptions.distribution`, whose
 `CurrentDistribution` is a string-keyed `Context.Reference` a duplicate copy
 still meets ([decision](../decisions/cli-engine-edge.md)); and
-[`@effected/commands`](commands.md), of which only the `./node-sync`
+[`@effected/commands`](commands.md), of which only the `./node`
 subpath is imported, lazily, by `./ui`'s Ink loader for
 `ModuleResolver` ([the `./ui` Node licence](../decisions/ui-binds-process-streams.md)).
 The boundary test pins that `.` and `./testing` reach no `@effected/commands`

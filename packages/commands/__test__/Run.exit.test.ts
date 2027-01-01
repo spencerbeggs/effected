@@ -6,29 +6,29 @@ import { Effect, Fiber, Redacted } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { TestClock } from "effect/testing";
-import type { RunOptions } from "../src/Run.js";
-import { CommandFailedError, DEFAULT_MAX_OUTPUT_BYTES, Run } from "../src/Run.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as CommandError from "../src/CommandError.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 const command = ChildProcess.make("tool", ["--token", "s3cret"]);
 
-const CAP: RunOptions = { maxOutputBytes: 4 };
+const CAP: Run.Options = { maxOutputBytes: 4 };
 
 /** One byte more than `CAP` on the named stream. */
 const noisy = (
 	stream: "stdout" | "stderr",
 	rest: { readonly exit?: number; readonly hang?: boolean } = {},
-): ScriptResult => ({ [stream]: "12345", ...rest });
+): ScriptedSpawner.ScriptResult => ({ [stream]: "12345", ...rest });
 
 const run = <A, E>(
 	program: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>,
-	result: ScriptResult,
+	result: ScriptedSpawner.ScriptResult,
 ): Effect.Effect<A, E> => Effect.provide(program, ScriptedSpawner.make(() => result).layer);
 
 /** The fields of a `CommandFailedError`, whole, so a pin sees a field that appears as well as one that goes. */
 const fieldsOf = (error: unknown): Record<string, unknown> => {
-	if (!(error instanceof CommandFailedError)) return assert.fail(`expected CommandFailedError, got ${String(error)}`);
+	if (!(error instanceof CommandError.CommandFailedError))
+		return assert.fail(`expected CommandFailedError, got ${String(error)}`);
 	return { _tag: error._tag, message: error.message, ...Object.fromEntries(Object.entries(error)) };
 };
 
@@ -53,7 +53,7 @@ describe("Run.exitCode and Run.succeeds over a child that prints more than the c
 		Effect.gen(function* () {
 			// One buffer, emitted until the default is passed, so the test itself holds a mebibyte.
 			const chunk = new Uint8Array(1024 * 1024);
-			const stdout = Array.from({ length: DEFAULT_MAX_OUTPUT_BYTES / chunk.length + 1 }, () => chunk);
+			const stdout = Array.from({ length: Run.MAX_OUTPUT_BYTES / chunk.length + 1 }, () => chunk);
 			assert.isTrue(yield* run(Run.succeeds(command), { stdout }));
 			assert.strictEqual(yield* run(Run.exitCode(command), { stdout }), 0);
 		}),
@@ -102,7 +102,7 @@ describe("Run.exitCode and Run.succeeds over a child that prints more than the c
 
 	it.effect('a deadline past the cap is "timeout"', () =>
 		Effect.gen(function* () {
-			const options: RunOptions = { ...CAP, timeout: "1 second", killGrace: "1 second" };
+			const options: Run.Options = { ...CAP, timeout: "1 second", killGrace: "1 second" };
 			const fiber = yield* Effect.forkChild(
 				Effect.flip(run(Run.exitCode(command, options), noisy("stdout", { hang: true }))),
 			);
@@ -113,11 +113,11 @@ describe("Run.exitCode and Run.succeeds over a child that prints more than the c
 });
 
 describe("Run.exitCode and Run.succeeds over a child that did not exit by itself", () => {
-	const killed: ScriptResult = { stdout: "out s3cret", stderr: "err s3cret", signal: "SIGKILL" };
+	const killed: ScriptedSpawner.ScriptResult = { stdout: "out s3cret", stderr: "err s3cret", signal: "SIGKILL" };
 
 	it.effect("a signal the run did not send fails exitCode with both redacted streams, and is false for succeeds", () =>
 		Effect.gen(function* () {
-			const options: RunOptions = { redact: [Redacted.make("s3cret")] };
+			const options: Run.Options = { redact: [Redacted.make("s3cret")] };
 			assert.deepStrictEqual(fieldsOf(yield* Effect.flip(run(Run.exitCode(command, options), killed))), {
 				_tag: "CommandFailedError",
 				message: 'Command "tool --token ***" failed (ended by a signal) (SIGKILL)',
@@ -143,7 +143,7 @@ describe("Run.exitCode and Run.succeeds over a child that did not exit by itself
 
 	it.effect("the deadline stops the child through the same grace and fails timeout", () =>
 		Effect.gen(function* () {
-			const options: RunOptions = { timeout: "10 seconds", killGrace: "2 seconds" };
+			const options: Run.Options = { timeout: "10 seconds", killGrace: "2 seconds" };
 			const spawner = ScriptedSpawner.make(() => ({ hang: true, trap: ["SIGTERM"], stdout: "out", stderr: "err" }));
 			const code = yield* Effect.forkChild(
 				Effect.flip(Run.exitCode(command, options)).pipe(Effect.provide(spawner.layer)),

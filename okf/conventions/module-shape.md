@@ -51,10 +51,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T04:36:01Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: 6e705b20193f43db
+    body: 74db03b2b15b04ab
   verified:
     by: human:spencer
     at: 2027-01-01T21:06:05Z
@@ -248,8 +248,14 @@ and does not count.[^special-entries]
   `LspTestError.LspTestError` from `./testing` is such a class. The package's
   skill page and its ledger entry say so.
 - `./node` holds everything that needs the Node runtime: the layers and the
-  sync primitives. There is no separate `./node-sync` or `./node-bounded`. A
-  module of sync primitives there imports no Effect code.
+  sync primitives. There is no separate `./node-sync`. The one
+  exception is `@effected/commands`' `./node-bounded`, a flat entry with one
+  function, `runBounded`. It must load without importing Effect, for a plain
+  Node program, and `./node` cannot promise that: an import of `./node` loads
+  every module behind it, and some of them are Effect code. So the entry stays
+  on its own and imports nothing from `src/node/`. Everywhere else, a module of
+  sync primitives in `./node` imports no Effect code unless what it binds is
+  typed or built with it, as `commands`' `NodeRunOnce` is.
 - `./bun` offers everything `./node` does, or does not exist. Code the two
   share is factored inside the package, not into a package of its own.
 - `src/index.ts` reaches no Node-only or Bun-only module. The gate's `EXEMPT`

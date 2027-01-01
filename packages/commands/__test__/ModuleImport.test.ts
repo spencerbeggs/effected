@@ -4,8 +4,7 @@ import { SpanCapture } from "@effected/testing";
 import { Effect, Exit, Fiber, Redacted, Result } from "effect";
 import { TestClock } from "effect/testing";
 import { vi } from "vitest";
-import type { ModuleImportOptions } from "../src/ModuleImport.js";
-import { ModuleImport } from "../src/ModuleImport.js";
+import * as ModuleImport from "../src/ModuleImport.js";
 
 /** The key the process-wide table is under: a contract between copies of the package, so spelled out here. */
 const TABLE = Symbol.for("@effected/commands/ModuleImport");
@@ -33,7 +32,7 @@ const recorder = (answer: (url: string) => Promise<unknown> = (url) => Promise.r
 	};
 };
 
-const load = (name: string, digest: string, options: Omit<ModuleImportOptions, "digest"> = {}) =>
+const load = (name: string, digest: string, options: Omit<ModuleImport.Options, "digest"> = {}) =>
 	ModuleImport.versioned(`/m/${name}.mjs`, { digest, ...options });
 
 describe("ModuleImport.versioned", () => {
@@ -204,7 +203,7 @@ describe("ModuleImport.versioned", () => {
 			const { urls, importer } = recorder();
 			yield* load("copies", "d1", { importer, maxVersions: 1 });
 			vi.resetModules();
-			const copy = (yield* Effect.promise(() => import("../src/ModuleImport.js"))).ModuleImport;
+			const copy = yield* Effect.promise(() => import("../src/ModuleImport.js"));
 			assert.notStrictEqual(copy, ModuleImport);
 			yield* copy.versioned("/m/copies.mjs", { digest: "d1", importer });
 			const refused = yield* Effect.flip(copy.versioned("/m/copies.mjs", { digest: "d2", importer, maxVersions: 1 }));

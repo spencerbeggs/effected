@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { Run } from "@effected/commands";
+import * as Run from "@effected/commands/Run";
 import { McpProbe, McpProcess } from "@effected/mcp-kit/testing";
 import { Workspaces } from "@effected/workspaces";
 import type {

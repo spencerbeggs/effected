@@ -1,4 +1,4 @@
-import { LocalExec } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { ChildProcess } from "effect/process";
@@ -21,10 +21,10 @@ export const launch = (
 	binary: string,
 	spec: string | undefined,
 	args: ReadonlyArray<string>,
-): Effect.Effect<ChildProcess.StandardCommand, PublishError, LocalExec> => {
+): Effect.Effect<ChildProcess.StandardCommand, PublishError, LocalExec.LocalExec> => {
 	if (spec === undefined) return Effect.succeed(ChildProcess.make(binary, args));
 	return Effect.gen(function* () {
-		const local = yield* LocalExec;
+		const local = yield* LocalExec.LocalExec;
 		const context = yield* local.context.pipe(
 			Effect.catch((cause) => Effect.fail(new PublishError({ kind: "executor", cause }))),
 		);

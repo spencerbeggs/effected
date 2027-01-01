@@ -2,7 +2,7 @@
 // `Git` member's failure that carries git's. Applied with `@effected/commands`' `OutputVeil` around the spans that
 // enclose a hook replay, a config-dependency fetch or a git read; the caller still receives the whole error.
 
-import { OutputVeil } from "@effected/commands";
+import * as OutputVeil from "@effected/commands/OutputVeil";
 import { Git } from "@effected/git";
 import { CatalogAssemblyError } from "@effected/npm";
 

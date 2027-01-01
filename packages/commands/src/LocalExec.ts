@@ -56,13 +56,13 @@ export class ExecContext extends Schema.Class<ExecContext>("ExecContext")({
 		return this.withPrefix(command, this.prefix);
 	}
 
-	/** As {@link ExecContext.apply}, using `dlxPrefix` — the fetch-and-run launcher. */
+	/** As {@link LocalExec.ExecContext.apply}, using `dlxPrefix` — the fetch-and-run launcher. */
 	applyDlx(command: ChildProcess.StandardCommand): ChildProcess.Command {
 		return this.withPrefix(command, this.dlxPrefix);
 	}
 
 	/**
-	 * As {@link ExecContext.apply}, using `scriptPrefix` — runs a
+	 * As {@link LocalExec.ExecContext.apply}, using `scriptPrefix` — runs a
 	 * `package.json` script by name.
 	 *
 	 * @remarks
@@ -111,7 +111,7 @@ export class LocalExecError extends Schema.TaggedError<LocalExecError>()("LocalE
 }
 
 /**
- * The {@link LocalExec} service shape.
+ * The {@link LocalExec.LocalExec} service shape.
  *
  * @remarks
  * Exported so a consumer can type a bespoke implementation against the contract
@@ -119,7 +119,7 @@ export class LocalExecError extends Schema.TaggedError<LocalExecError>()("LocalE
  *
  * @public
  */
-export interface LocalExecShape {
+export interface Shape {
 	/**
 	 * The project-local execution context, or `Option.none()` when there is no
 	 * project-local way to run tools here.
@@ -144,186 +144,212 @@ export interface LocalExecShape {
  * `@effected/npm`'s `CatalogResolver`, which workspaces also implements.
  *
  * A consumer with no monorepo never needs that implementation:
- * {@link LocalExec.layerNone} (global-only) and {@link LocalExec.layerFor}
+ * {@link LocalExec.layerNoop} (global-only) and {@link LocalExec.layerFromLauncher}
  * (a known package manager) are one-liners.
  *
  * @public
  */
-export class LocalExec extends Context.Service<LocalExec, LocalExecShape>()("@effected/commands/LocalExec") {
-	/** The exec, dlx and script-runner argv prefixes for a launcher — the single home of that knowledge. */
-	static readonly prefixes = (launcher: Launcher): LauncherPrefixes => PREFIXES[launcher];
+export class LocalExec extends Context.Service<LocalExec, Shape>()("@effected/commands/LocalExec") {}
 
-	/**
-	 * The argv prefix that runs a `package.json` script for `launcher`.
-	 *
-	 * @remarks
-	 * A projection of {@link LocalExec.prefixes} for the caller that only runs
-	 * scripts. Every launcher uses the explicit `run` form —
-	 * `["npm", "run", "--"]`, `["pnpm", "run"]` and
-	 * `["bun", "run"]` — and npm's carries a trailing `--` because bare
-	 * `npm run <script> --flag` silently claims `--flag` for npm itself; the
-	 * other two forward post-script arguments without it.
-	 */
-	static readonly scriptPrefix = (launcher: Launcher): ReadonlyArray<string> => PREFIXES[launcher].scriptPrefix;
+/**
+ * The exec, dlx and script-runner argv prefixes for a launcher — the single home of that knowledge.
+ *
+ * @public
+ */
+export const prefixes = (launcher: Launcher): LauncherPrefixes => PREFIXES[launcher];
 
-	/**
-	 * A ready core `Command` that runs `binary` with `args` through
-	 * `launcher`'s project-local prefix — the build direction of
-	 * {@link LocalExec.parse}.
-	 *
-	 * @remarks
-	 * Saves every caller the split of {@link LocalExec.prefixes}' array into an
-	 * executable and the rest. `options.kind` picks the prefix: `"exec"` (the
-	 * default) runs a project-local binary, `"dlx"` fetches and runs a package
-	 * binary, and `"script"` runs a `package.json` script named `binary`.
-	 * `options.cwd` is where the launcher runs, which decides whose
-	 * `node_modules` it resolves; omitted, the command carries no cwd and runs
-	 * in the caller's own.
-	 *
-	 * Uses the canonical prefix table only, never an alias. A `binary` that is
-	 * empty or starts with `-` would put a flag where the binary belongs, so it
-	 * throws: the name is wiring, not runtime input.
-	 *
-	 * @example
-	 * ```ts
-	 * import { LocalExec, Run } from "@effected/commands";
-	 *
-	 * const command = LocalExec.command("pnpm", "biome", ["check", "."], { cwd: "/repo" });
-	 * // pnpm exec biome check . (in /repo)
-	 * const output = Run.text(command);
-	 * ```
-	 */
-	static readonly command = (
-		launcher: Launcher,
-		binary: string,
-		args: ReadonlyArray<string> = [],
-		options?: { readonly kind?: ExecKind | undefined; readonly cwd?: string | undefined },
-	): ChildProcess.StandardCommand => {
-		if (binary === "" || binary.startsWith("-")) {
-			throw new Error(
-				`LocalExec.command: binary must be non-empty and not start with "-", received ${JSON.stringify(binary)}`,
-			);
-		}
-		const [executable = launcher, ...prefixArgs] = PREFIXES[launcher][KIND_FIELD[options?.kind ?? "exec"]];
-		return ChildProcess.make(
-			executable,
-			[...prefixArgs, binary, ...args],
-			options?.cwd === undefined ? undefined : { cwd: options.cwd },
+/**
+ * The argv prefix that runs a `package.json` script for `launcher`.
+ *
+ * @remarks
+ * A projection of {@link LocalExec.prefixes} for the caller that only runs
+ * scripts. Every launcher uses the explicit `run` form —
+ * `["npm", "run", "--"]`, `["pnpm", "run"]` and
+ * `["bun", "run"]` — and npm's carries a trailing `--` because bare
+ * `npm run <script> --flag` silently claims `--flag` for npm itself; the
+ * other two forward post-script arguments without it.
+ *
+ * @public
+ */
+export const scriptPrefix = (launcher: Launcher): ReadonlyArray<string> => PREFIXES[launcher].scriptPrefix;
+
+/**
+ * A ready core `Command` that runs `binary` with `args` through
+ * `launcher`'s project-local prefix — the build direction of
+ * {@link LocalExec.parse}.
+ *
+ * @remarks
+ * Saves every caller the split of {@link LocalExec.prefixes}' array into an
+ * executable and the rest. `options.kind` picks the prefix: `"exec"` (the
+ * default) runs a project-local binary, `"dlx"` fetches and runs a package
+ * binary, and `"script"` runs a `package.json` script named `binary`.
+ * `options.cwd` is where the launcher runs, which decides whose
+ * `node_modules` it resolves; omitted, the command carries no cwd and runs
+ * in the caller's own.
+ *
+ * Uses the canonical prefix table only, never an alias. A `binary` that is
+ * empty or starts with `-` would put a flag where the binary belongs, so it
+ * throws: the name is wiring, not runtime input.
+ *
+ * @example
+ * ```ts
+ * import { LocalExec, Run } from "@effected/commands";
+ *
+ * const command = LocalExec.command("pnpm", "biome", ["check", "."], { cwd: "/repo" });
+ * // pnpm exec biome check . (in /repo)
+ * const output = Run.text(command);
+ * ```
+ *
+ * @public
+ */
+export const command = (
+	launcher: Launcher,
+	binary: string,
+	args: ReadonlyArray<string> = [],
+	options?: { readonly kind?: ExecKind | undefined; readonly cwd?: string | undefined },
+): ChildProcess.StandardCommand => {
+	if (binary === "" || binary.startsWith("-")) {
+		throw new Error(
+			`LocalExec.command: binary must be non-empty and not start with "-", received ${JSON.stringify(binary)}`,
 		);
-	};
+	}
+	const [executable = launcher, ...prefixArgs] = PREFIXES[launcher][KIND_FIELD[options?.kind ?? "exec"]];
+	return ChildProcess.make(
+		executable,
+		[...prefixArgs, binary, ...args],
+		options?.cwd === undefined ? undefined : { cwd: options.cwd },
+	);
+};
 
-	/**
-	 * Splits `argv` back into launcher, prefix kind, binary and arguments — the
-	 * inverse of {@link LocalExec.prefixes}.
-	 *
-	 * @remarks
-	 * Pure. Recognizes every prefix `prefixes` emits, so
-	 * `parse([...prefixes(l).prefix, bin, ...rest])` answers exactly
-	 * `{ launcher: l, kind: "exec", binary: bin, rest }` (and likewise for
-	 * `dlxPrefix` and `scriptPrefix`), plus the real alternative spellings of
-	 * the same launches: `npm exec` (with or without `--`), `npm x`,
-	 * `npx -y` / `--yes`, `npx --no` and `npx --no-install`, `npm run` without
-	 * `--`, `npm run-script`, `pnpx` and
-	 * `bunx` (with or without `--no-install`). The longest matching prefix
-	 * wins.
-	 *
-	 * The binary must be non-empty and must not begin with `-` — the rule
-	 * `ToolRefusedError` applies — so a prefix followed by a flag is not
-	 * an invocation. Implicit forms (`pnpm vitest`, `bun vitest`) are
-	 * `Option.none()`: without the manifest they cannot be told apart from a
-	 * script. A shell command line must be split into argv by the caller; no
-	 * prefix contains quoting, so a whitespace split suffices for the prefix
-	 * itself.
-	 *
-	 * @example
-	 * ```ts
-	 * LocalExec.parse(["bun", "x", "--no-install", "vitest", "run"]);
-	 * // Option.some({ launcher: "bun", kind: "exec", binary: "vitest", rest: ["run"] })
-	 * ```
-	 */
-	static readonly parse = (argv: ReadonlyArray<string>): Option.Option<ParsedInvocation> => {
-		for (const { launcher, kind, tokens } of PARSE_TABLE) {
-			if (argv.length <= tokens.length || !tokens.every((token, index) => argv[index] === token)) continue;
-			const binary = argv[tokens.length];
-			if (binary === undefined || binary === "" || binary.startsWith("-")) continue;
-			return Option.some({ launcher, kind, binary, rest: argv.slice(tokens.length + 1) });
-		}
-		return Option.none();
-	};
+/**
+ * Splits `argv` back into launcher, prefix kind, binary and arguments — the
+ * inverse of {@link LocalExec.prefixes}.
+ *
+ * @remarks
+ * Pure. Recognizes every prefix `prefixes` emits, so
+ * `parse([...prefixes(l).prefix, bin, ...rest])` answers exactly
+ * `{ launcher: l, kind: "exec", binary: bin, rest }` (and likewise for
+ * `dlxPrefix` and `scriptPrefix`), plus the real alternative spellings of
+ * the same launches: `npm exec` (with or without `--`), `npm x`,
+ * `npx -y` / `--yes`, `npx --no` and `npx --no-install`, `npm run` without
+ * `--`, `npm run-script`, `pnpx` and
+ * `bunx` (with or without `--no-install`). The longest matching prefix
+ * wins.
+ *
+ * The binary must be non-empty and must not begin with `-` — the rule
+ * `ToolRefusedError` applies — so a prefix followed by a flag is not
+ * an invocation. Implicit forms (`pnpm vitest`, `bun vitest`) are
+ * `Option.none()`: without the manifest they cannot be told apart from a
+ * script. A shell command line must be split into argv by the caller; no
+ * prefix contains quoting, so a whitespace split suffices for the prefix
+ * itself.
+ *
+ * @example
+ * ```ts
+ * LocalExec.parse(["bun", "x", "--no-install", "vitest", "run"]);
+ * // Option.some({ launcher: "bun", kind: "exec", binary: "vitest", rest: ["run"] })
+ * ```
+ *
+ * @public
+ */
+export const parse = (argv: ReadonlyArray<string>): Option.Option<ParsedInvocation> => {
+	for (const { launcher, kind, tokens } of PARSE_TABLE) {
+		if (argv.length <= tokens.length || !tokens.every((token, index) => argv[index] === token)) continue;
+		const binary = argv[tokens.length];
+		if (binary === undefined || binary === "" || binary.startsWith("-")) continue;
+		return Option.some({ launcher, kind, binary, rest: argv.slice(tokens.length + 1) });
+	}
+	return Option.none();
+};
 
-	/**
-	 * No project-local execution context: every tool resolves globally.
-	 *
-	 * @remarks
-	 * The right wiring for a GitHub Action or any single-package checkout, and
-	 * the reason such a consumer never installs `@effected/workspaces`.
-	 */
-	static readonly layerNone: Layer.Layer<LocalExec> = Layer.succeed(this, {
-		context: Eff.succeed(Option.none()),
+/**
+ * No project-local execution context: every tool resolves globally.
+ *
+ * @remarks
+ * The right wiring for a GitHub Action or any single-package checkout, and
+ * the reason such a consumer never installs `@effected/workspaces`.
+ *
+ * @public
+ */
+export const layerNoop: Layer.Layer<LocalExec> = Layer.succeed(LocalExec, {
+	context: Eff.succeed(Option.none()),
+});
+
+/**
+ * The execution context for a known package manager, from the prefix
+ * table — no layer, no Effect.
+ *
+ * @remarks
+ * The plain-value form of {@link LocalExec.layerFromLauncher}, for a caller that
+ * holds a launcher name and needs the context itself: a sync facade, or code
+ * that reads `context.prefix` to build a command string for another tool to
+ * run. `directory`, when given, is where the prefix must run.
+ *
+ * @example
+ * ```ts
+ * const context = LocalExec.makeExecContext("pnpm", { directory: "/repo" });
+ * context.prefix; // ["pnpm", "exec"]
+ * ```
+ *
+ * @public
+ */
+export const makeExecContext = (
+	launcher: Launcher,
+	options?: { readonly directory?: string | undefined },
+): ExecContext => {
+	const { prefix, dlxPrefix, scriptPrefix } = PREFIXES[launcher];
+	return ExecContext.make({
+		label: launcher,
+		prefix,
+		dlxPrefix,
+		scriptPrefix,
+		...(options?.directory === undefined ? {} : { directory: options.directory }),
 	});
+};
 
-	/**
-	 * The execution context for a known package manager, from the static prefix
-	 * table — no layer, no Effect.
-	 *
-	 * @remarks
-	 * The plain-value form of {@link LocalExec.layerFor}, for a caller that
-	 * holds a launcher name and needs the context itself: a sync facade, or code
-	 * that reads `context.prefix` to build a command string for another tool to
-	 * run. `directory`, when given, is where the prefix must run.
-	 *
-	 * @example
-	 * ```ts
-	 * const context = LocalExec.contextFor("pnpm", { directory: "/repo" });
-	 * context.prefix; // ["pnpm", "exec"]
-	 * ```
-	 */
-	static readonly contextFor = (
-		launcher: Launcher,
-		options?: { readonly directory?: string | undefined },
-	): ExecContext => {
-		const { prefix, dlxPrefix, scriptPrefix } = PREFIXES[launcher];
-		return ExecContext.make({
-			label: launcher,
-			prefix,
-			dlxPrefix,
-			scriptPrefix,
-			...(options?.directory === undefined ? {} : { directory: options.directory }),
-		});
-	};
+/**
+ * A context for a known package manager, from the prefix table.
+ *
+ * @public
+ */
+export const layerFromLauncher = (
+	launcher: Launcher,
+	options?: { readonly directory?: string | undefined },
+): Layer.Layer<LocalExec> => layerFromContext(makeExecContext(launcher, options));
 
-	/** A context for a known package manager, from the static prefix table. */
-	static readonly layerFor = (
-		launcher: Launcher,
-		options?: { readonly directory?: string | undefined },
-	): Layer.Layer<LocalExec> => LocalExec.layerContext(LocalExec.contextFor(launcher, options));
+/**
+ * A caller-supplied context, answered verbatim.
+ *
+ * @public
+ */
+export const layerFromContext = (context: ExecContext): Layer.Layer<LocalExec> =>
+	Layer.succeed(LocalExec, { context: Eff.succeed(Option.some(context)) });
 
-	/** A caller-supplied context, answered verbatim. */
-	static readonly layerContext = (context: ExecContext): Layer.Layer<LocalExec> =>
-		Layer.succeed(LocalExec, { context: Eff.succeed(Option.some(context)) });
+/**
+ * An in-memory test double.
+ *
+ * @remarks
+ * Unlike most `makeTest` doubles in the kit, the unstubbed default here is
+ * **honest rather than loud**: `Option.none()` is a real, correct answer
+ * ("no project-local context"), so a test that does not care about local
+ * resolution gets the global-only behavior instead of a defect.
+ *
+ * @public
+ */
+export const makeTest = (overrides: Partial<Shape> = {}): Shape => ({
+	context: Eff.succeed(Option.none()),
+	...overrides,
+});
 
-	/**
-	 * An in-memory test double.
-	 *
-	 * @remarks
-	 * Unlike most `makeTest` doubles in the kit, the unstubbed default here is
-	 * **honest rather than loud**: `Option.none()` is a real, correct answer
-	 * ("no project-local context"), so a test that does not care about local
-	 * resolution gets the global-only behavior instead of a defect.
-	 */
-	static readonly makeTest = (overrides: Partial<LocalExecShape> = {}): LocalExecShape => ({
-		context: Eff.succeed(Option.none()),
-		...overrides,
-	});
-
-	/**
-	 * {@link LocalExec.makeTest} behind `Layer.succeed`.
-	 *
-	 * @remarks
-	 * A parameterized layer factory mints a fresh reference per call and layers
-	 * memoize by reference — bind the result to a `const` rather than calling it
-	 * at each composition site.
-	 */
-	static readonly layerTest = (overrides: Partial<LocalExecShape> = {}): Layer.Layer<LocalExec> =>
-		Layer.succeed(LocalExec, LocalExec.makeTest(overrides));
-}
+/**
+ * {@link LocalExec.makeTest} behind `Layer.succeed`.
+ *
+ * @remarks
+ * A parameterized layer factory mints a fresh reference per call and layers
+ * memoize by reference — bind the result to a `const` rather than calling it
+ * at each composition site.
+ *
+ * @public
+ */
+export const layerTest = (overrides: Partial<Shape> = {}): Layer.Layer<LocalExec> =>
+	Layer.succeed(LocalExec, makeTest(overrides));

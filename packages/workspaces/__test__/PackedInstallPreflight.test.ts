@@ -1,5 +1,5 @@
 import { assert, describe, it, layer } from "@effect/vitest";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { ConfigProvider, Effect, Layer, Path, Redacted, Stream } from "effect";
 import { WorkspaceDiscovery, WorkspacePackage } from "../src/index.js";

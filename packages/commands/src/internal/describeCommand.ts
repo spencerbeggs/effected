@@ -3,7 +3,7 @@
 
 import { ChildProcess } from "effect/process";
 import type * as Redacted from "effect/Redacted";
-import { Redaction } from "../Redaction.js";
+import * as Redaction from "../Redaction.js";
 import type { Described } from "./spawnCause.js";
 import { describe } from "./spawnCause.js";
 

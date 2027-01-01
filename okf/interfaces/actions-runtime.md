@@ -10,7 +10,7 @@ tags:
   - security
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-28T18:52:35Z
+  at: 2027-01-01T23:03:58Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:12:31.377Z
@@ -32,7 +32,7 @@ verified:
     at: 2026-12-10T15:37:14Z
 x-okfit-integrity:
   generated:
-    body: 71c7f3c17f133b6c
+    body: 7747eaf17002ec40
   verified:
     by: human:spencer
     at: 2026-12-10T15:37:14Z
@@ -461,7 +461,7 @@ of five seconds by default, because a closing scope otherwise waits on a group
 that ignores `SIGTERM` with no limit). `detached` is left unset, so the Node
 spawner gives a POSIX child its own process group, and no `shell` is set: add
 it where `needsShell` says so. Under `@effected/commands`' `Run` the same grace
-goes in as `RunOptions.killGrace`, which bounds the run's timeout on the
+goes in as `Run.Options.killGrace`, which bounds the run's timeout on the
 Effect `Clock` and, because the run copies it onto a command with no
 `forceKillAfter`, an interruption from outside the run too; the command's own
 `forceKillAfter` is what the spawner's release uses. A child given the default

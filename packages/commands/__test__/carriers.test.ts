@@ -4,11 +4,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import { ChildProcess } from "effect/process";
+import * as CommandError from "../src/CommandError.js";
 import * as Capture from "../src/internal/capture.js";
 import * as Signaled from "../src/internal/childSignaled.js";
 import * as Deadline from "../src/internal/deadline.js";
-import * as RunModule from "../src/Run.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 /** Asserts one class: its own name, and the tag and `name` of its instances. */
 const named = (type: abstract new (...args: never) => Error, error: Error, name: string) => {
@@ -48,13 +49,13 @@ describe("the errors Run classifies", () => {
 	it.effect("a caller reads the overflow's tag on the cause, and its name once the error is encoded", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
-				RunModule.Run.collect(ChildProcess.make("tool", []), { maxOutputBytes: 4 }).pipe(
+				Run.collect(ChildProcess.make("tool", []), { maxOutputBytes: 4 }).pipe(
 					Effect.provide(ScriptedSpawner.make(() => ({ stdout: "12345" })).layer),
 				),
 			);
-			if (!(error instanceof RunModule.CommandOutputError)) return assert.fail("expected a CommandOutputError");
+			if (!(error instanceof CommandError.CommandOutputError)) return assert.fail("expected a CommandOutputError");
 			assert.strictEqual((error.cause as { readonly _tag?: unknown })._tag, "OutputTooLargeError");
-			const encoded = yield* Schema.encodeEffect(RunModule.CommandOutputError)(error);
+			const encoded = yield* Schema.encodeEffect(CommandError.CommandOutputError)(error);
 			assert.include(encoded.cause, { name: "OutputTooLargeError" });
 		}),
 	);

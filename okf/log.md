@@ -37,6 +37,17 @@
 * Updated @effected/memfs
 * Updated effected.toml: the build config's tables, defaults and discovery
 * Updated glob
+* Updated @effected/commands does not supervise or archive processes
+* Updated @effected/workspaces: monorepo tooling
+* Updated A tool installed only globally also probes as local, because the package manager's exec falls through to PATH
+* Updated Only ./ui may bind Node's process streams, and only in three named files
+* Updated RunOnce trusts a done marker only from an owner it observed, and breaks a lock through per-contender tickets and a rename-based compare-and-delete
+* Updated The kit sets Ink's colour level on Ink's own chalk, resolved from Ink's location
+* Updated WorkspacesSync is a `*Sync` escape hatch, not a `*Result` pure form
+* Updated actions-runtime
+* Updated commands' workspaces edge inverts rather than dragging four packages integrated
+* Updated npm run silently claims flags meant for the script
+* Updated savvy-web/systems
 
 ## 2026-12-31
 

@@ -10,7 +10,8 @@
 // workspace.
 
 import { assert, describe, it, layer, vi } from "@effect/vitest";
-import { LocalExec, ScriptedSpawner } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { Git, LsTreeEntry } from "@effected/git";
 import { Effect, Layer, Option } from "effect";
 import {
@@ -228,7 +229,7 @@ for (const [name, composite] of Object.entries(gitComposites)) {
 
 describe("stopAt — Workspaces.localExecLayer reads a refused root as None", () => {
 	const contextUnder = (options: { readonly cwd: string; readonly stopAt?: string }) =>
-		Effect.flatMap(LocalExec, (local) => local.context).pipe(
+		Effect.flatMap(LocalExec.LocalExec, (local) => local.context).pipe(
 			Effect.provide(Workspaces.localExecLayer(options).pipe(Layer.provide(unboundedCore))),
 		);
 	layer(platform(nestedCheckout))((it) => {

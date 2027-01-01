@@ -7,17 +7,17 @@ import { Effect, Fiber, Redacted, Stream } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { TestClock } from "effect/testing";
+import * as CommandError from "../src/CommandError.js";
 import { OutputTooLargeError } from "../src/internal/capture.js";
 import { boundedLines } from "../src/internal/lines.js";
-import { CommandFailedError, CommandOutputError, Run } from "../src/Run.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 const command = ChildProcess.make("tool", ["--watch"]);
 
 /** A scripted spawner answering every spawn with `result`, and `program` run against it. */
 const scripted = <A, E>(
-	result: ScriptResult,
+	result: ScriptedSpawner.ScriptResult,
 	program: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>,
 ) => {
 	const spawner = ScriptedSpawner.make(() => result);
@@ -25,7 +25,7 @@ const scripted = <A, E>(
 };
 
 /** The one spawn's kill log. */
-const killsOf = (spawner: ScriptedSpawner) => spawner.spawns[0]?.kills ?? [];
+const killsOf = (spawner: ScriptedSpawner.ScriptedSpawner) => spawner.spawns[0]?.kills ?? [];
 
 /** Every line a stream emits before it ends, and how it ended. */
 const drain = <E, R>(stream: Stream.Stream<string, E, R>) =>
@@ -35,8 +35,9 @@ const drain = <E, R>(stream: Stream.Stream<string, E, R>) =>
 		return { seen, error };
 	});
 
-const failedKind = (error: unknown): CommandFailedError => {
-	if (!(error instanceof CommandFailedError)) return assert.fail(`expected CommandFailedError, got ${String(error)}`);
+const failedKind = (error: unknown): CommandError.CommandFailedError => {
+	if (!(error instanceof CommandError.CommandFailedError))
+		return assert.fail(`expected CommandFailedError, got ${String(error)}`);
 	return error;
 };
 
@@ -121,7 +122,7 @@ describe("Run.stream's line bound", () => {
 			);
 			const { seen, error } = yield* run;
 			assert.deepStrictEqual(seen, ["short"]);
-			if (!(error instanceof CommandOutputError))
+			if (!(error instanceof CommandError.CommandOutputError))
 				return assert.fail(`expected CommandOutputError, got ${String(error)}`);
 			assert.strictEqual(error.kind, "tooLarge");
 			assert.isUndefined(error.stdout);
@@ -139,17 +140,17 @@ describe("Run.stream's line bound", () => {
 			// Six characters, twelve bytes.
 			const wide = yield* scripted({ stdout: `${"é".repeat(6)}\n` }, drain(Run.stream(command, { maxLineBytes: 11 })))
 				.run;
-			assert.instanceOf(wide.error, CommandOutputError);
+			assert.instanceOf(wide.error, CommandError.CommandOutputError);
 		}),
 	);
 
 	it.effect("the default bound is the collected members' 16 MiB", () =>
 		Effect.gen(function* () {
 			const { run } = scripted(
-				{ stdout: "z".repeat(Run.DEFAULT_MAX_OUTPUT_BYTES + 1), hang: true },
+				{ stdout: "z".repeat(Run.MAX_OUTPUT_BYTES + 1), hang: true },
 				drain(Run.stream(command)),
 			);
-			assert.instanceOf((yield* run).error, CommandOutputError);
+			assert.instanceOf((yield* run).error, CommandError.CommandOutputError);
 		}),
 	);
 });
@@ -174,7 +175,7 @@ describe("Run.stream across chunk boundaries", () => {
 			);
 			const { seen, error } = yield* run;
 			assert.deepStrictEqual(seen, ["ok"]);
-			if (!(error instanceof CommandOutputError))
+			if (!(error instanceof CommandError.CommandOutputError))
 				return assert.fail(`expected CommandOutputError, got ${String(error)}`);
 			assert.strictEqual(error.kind, "tooLarge");
 			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
@@ -304,7 +305,7 @@ describe("Run.stream's timeout", () => {
 			);
 			const fiber = yield* Effect.forkChild(run);
 			yield* TestClock.adjust("1 second");
-			yield* TestClock.adjust(Run.DEFAULT_KILL_GRACE);
+			yield* TestClock.adjust(Run.KILL_GRACE);
 			const failed = failedKind((yield* Fiber.join(fiber)).error);
 			assert.strictEqual(failed.kind, "timeout");
 			assert.strictEqual(failed.escalated, true);
@@ -328,7 +329,7 @@ describe("Run.stream's timeout", () => {
 			assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"], "the timeout's stop has begun");
 			yield* TestClock.adjust("1 second");
 			assert.strictEqual(fiber.pollUnsafe(), undefined, "the long line waits for the timeout's stop");
-			yield* TestClock.adjust(Run.DEFAULT_KILL_GRACE);
+			yield* TestClock.adjust(Run.KILL_GRACE);
 			const { seen, error } = yield* Fiber.join(fiber);
 			assert.deepStrictEqual(seen, ["one"]);
 			const failed = failedKind(error);
@@ -350,7 +351,7 @@ describe("Run.stream's timeout", () => {
 				yield* TestClock.adjust("2 seconds");
 				assert.strictEqual(fiber.pollUnsafe(), undefined, "the close waits for the timeout's stop");
 				assert.deepStrictEqual(killsOf(spawner), ["SIGTERM"]);
-				yield* TestClock.adjust(Run.DEFAULT_KILL_GRACE);
+				yield* TestClock.adjust(Run.KILL_GRACE);
 				assert.deepStrictEqual([...(yield* Fiber.join(fiber))], ["one", "two"]);
 				assert.deepStrictEqual(killsOf(spawner), ["SIGTERM", "SIGKILL"]);
 			}),

@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/mcp-kit/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T21:47:39Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: f7b04971aa5db8a1
+    body: 89535dc24d91ffd3
   verified:
     by: human:spencer
     at: 2027-01-01T21:06:24Z
@@ -51,8 +51,8 @@ verified:
 ## Context
 
 Most packages ship a single `.` entrypoint. Among those that do not:
-`@effected/workspaces` and `@effected/commands` each add `./node-sync`,
-`@effected/walker` adds `./node`, `@effected/app`
+`@effected/workspaces` adds `./node-sync`, `@effected/commands` adds
+`./node`, `./testing` and `./node-bounded`, `@effected/walker` adds `./node`, `@effected/app`
 adds `./testing`, and `@effected/mcp-kit` adds
 `./node`.[^workspaces-package-json][^commands-package-json][^walker-package-json][^app-package-json][^mcp-package-json] `"sideEffects": false` sounds like
 it already solves the tree-shaking problem a subpath would solve, and
@@ -90,7 +90,7 @@ is what an unbundled consumer pays. Bulk alone is no longer a case for an
 entry once the package's modules have subpaths: `schema-org` had `./validate`
 for its 73 KB vocabulary table, and a consumer that only builds documents now
 imports `@effected/schema-org/JsonLdDocument`, which does not reach
-it.[^schema-org-package-json] The `./node-sync` splits and walker's `./node` answer a different cost: each holds the `node:` imports
+it.[^schema-org-package-json] `workspaces`' `./node-sync` and the `./node` of `commands` and walker answer a different cost: each holds the `node:` imports
 (`node:fs`/`node:path`, `node:child_process`) that a sync facade's Node binding
 needs and a main entry that takes its platform through `R` must never
 load. Walker's `./node` binds `DescendSync.descendSync` / `DescendSync.descendEntriesSync` to
@@ -184,7 +184,7 @@ the candidate module and write the reachability test before adding the
 [^workspaces-package-json]: `packages/workspaces/package.json` — `exports` carries
     `"./node-sync": "./src/node-sync.ts"` alongside `.`.
 [^commands-package-json]: `packages/commands/package.json` — `exports` carries
-    `"./node-sync": "./src/node-sync.ts"` alongside `.`; its reachability
+    `"./node"`, `"./testing"` and `"./node-bounded"` alongside `.`; its reachability
     test is `__test__/entrypoints.test.ts`.
 [^walker-package-json]: `packages/walker/package.json` — `exports` carries
     `"./node": "./src/node.ts"` alongside `.`; its reachability

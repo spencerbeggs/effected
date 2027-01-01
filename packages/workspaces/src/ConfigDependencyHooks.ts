@@ -28,7 +28,7 @@
 // normalization borrowed here is the prototype-safe `normalize`.
 
 import { pathToFileURL } from "node:url";
-import { Run } from "@effected/commands";
+import * as Run from "@effected/commands/Run";
 import { CatalogAssemblyError } from "@effected/npm";
 import type { PartialReleaseAgeGate } from "@effected/pnpm";
 import { PeerDependencyRules } from "@effected/pnpm";

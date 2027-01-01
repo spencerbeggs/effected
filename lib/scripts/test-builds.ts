@@ -119,6 +119,8 @@ export const READS_OWN_BUILD = [
 
 /** The projects with a test that reads another package's built output, and the packages it reads. */
 export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>> = {
+	// The built-package test's consumer installs the builds of commands' two kit dependencies.
+	"@effected/commands": ["@effected/source", "@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, crypto's one kit dependency.
 	"@effected/crypto": ["@effected/telemetry"],
 	// The built-package test's consumer installs the build of telemetry, env's one kit dependency.

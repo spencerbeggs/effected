@@ -42,7 +42,7 @@ export class ResolvedTool extends Schema.Class<ResolvedTool>("ResolvedTool")({
 	localVersion: Schema.Option(Schema.String),
 	/** Whether the two copies reported different versions. */
 	mismatch: Schema.Boolean,
-	/** The project-local execution context, when {@link ResolvedTool.source} is `"local"`. */
+	/** The project-local execution context, when {@link ToolDiscovery.ResolvedTool.source} is `"local"`. */
 	context: Schema.optionalKey(ExecContext),
 }) {
 	/**
@@ -65,7 +65,7 @@ export class ResolvedTool extends Schema.Class<ResolvedTool>("ResolvedTool")({
 	 *
 	 * @example
 	 * ```ts
-	 * const biome = yield* discovery.resolve(Tool.named("biome"));
+	 * const biome = yield* discovery.resolve(Tool.make("biome"));
 	 * yield* Run.text(biome.command("check", "."));
 	 * ```
 	 */
@@ -83,7 +83,7 @@ export class ResolvedTool extends Schema.Class<ResolvedTool>("ResolvedTool")({
 	 * spawning it here: a lint-staged task, a generated script. The launcher's
 	 * working directory is NOT in the argv — a local resolution's
 	 * `context.directory` says where it must run, and a runner that starts
-	 * elsewhere must honour it. Prefer {@link ResolvedTool.command} whenever
+	 * elsewhere must honour it. Prefer {@link ToolDiscovery.ResolvedTool.command} whenever
 	 * this package or core's spawner runs the process.
 	 *
 	 * @example
@@ -154,7 +154,7 @@ export class EvidenceKey extends Schema.Class<EvidenceKey>("EvidenceKey")({
  * Applies a tool's policy to its evidence, building the public result.
  *
  * @remarks
- * Shared with `makeToolDiscoverySync`, so the Effect service and the sync
+ * Shared with `ToolDiscoverySync.make`, so the Effect service and the sync
  * facade answer identically from identical evidence. The refusal is NOT here:
  * it must happen before any evidence is gathered.
  */

@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
  * edge to `@effected/workspaces` would raise this package's tier; its one
  * `@effected` dependency, `@effected/source`, depends on nothing. The names are a three-value literal; the
  * *detection* of which one owns a directory is what
- * `@effected/workspaces` contributes, through {@link LocalExec}.
+ * `@effected/workspaces` contributes, through {@link LocalExec.LocalExec}.
  *
  * @public
  */

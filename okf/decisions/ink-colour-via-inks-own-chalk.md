@@ -16,10 +16,10 @@ sources:
     title: "chalk 6.0.1, source/index.js:17-37: level is a validating accessor over a stored value every style getter reads"
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-26T23:48:12Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: b047599d5a81402d
+    body: 15457b946efb6edc
   verified:
     by: human:spencer
     at: 2026-11-02T17:04:46Z
@@ -53,7 +53,7 @@ drop colour props from its own widgets.
 When a screen mounts, after the lazy `import("ink")`, the kit:
 
 1. resolves Ink's chalk from Ink's location and imports it, through
-   `@effected/commands/node-sync`'s `ModuleResolver`, loaded by a dynamic
+   `@effected/commands/node`'s `ModuleResolver`, loaded by a dynamic
    `import()` at this point and never when `./ui` is imported:
    `ModuleResolver.resolve("ink", { from: import.meta.url, esm })` finds
    Ink's entry (the kit module's own `import.meta.resolve` first, Node's

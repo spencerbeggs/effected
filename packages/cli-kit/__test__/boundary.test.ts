@@ -100,7 +100,7 @@ const nodeImporters = (entry: string): ReadonlyArray<string> =>
  * The process-streams licence (`okf/decisions/ui-binds-process-streams.md`), one
  * `file rule detail` line per waived offence that is not an `ink` or `react`
  * import. Exactly three files may ever appear here, and each joins when it
- * lands (Ink's chalk resolution left the list when it moved onto `@effected/commands/node-sync`):
+ * lands (Ink's chalk resolution left the list when it moved onto `@effected/commands/node`):
  *
  * - `ui/internal/processStreams.ts`: `process` (reads the three process streams);
  * - `ui/CliUiRouteStream.ts`: `forbidImports` of `node:stream`, for the `Writable` `CliUi.routeStream` returns;
@@ -215,10 +215,10 @@ describe("cli boundary", () => {
 			assert.isTrue(reachableFrom(resolve(SRC, "ui-testing.ts")).has(resolve(SRC, "ui-testing.ts")));
 		});
 
-		it("@effected/commands/node-sync is reached from ./ui's Ink loader, and never from `.` or `./testing`", () => {
+		it("@effected/commands/node is reached from ./ui's Ink loader, and never from `.` or `./testing`", () => {
 			const importersOf = (entry: string): ReadonlyArray<string> =>
 				[...reachableFrom(resolve(SRC, entry))]
-					.filter((file) => specifiersOf(file, readSource).includes("@effected/commands/node-sync"))
+					.filter((file) => specifiersOf(file, readSource).includes("@effected/commands/node"))
 					.map((file) => relativeTo(SRC, file))
 					.sort();
 			assert.deepStrictEqual(importersOf("ui.ts"), ["ui/internal/inkChalk.ts"], "control: the loader reaches it");
@@ -228,7 +228,7 @@ describe("cli boundary", () => {
 			const anyCommands = [...reachableFrom(resolve(SRC, "ui.ts")), ...reachableFrom(resolve(SRC, "index.ts"))]
 				.flatMap((file) => specifiersOf(file, readSource))
 				.filter((specifier) => specifier.startsWith("@effected/commands"));
-			assert.deepStrictEqual([...new Set(anyCommands)], ["@effected/commands/node-sync"]);
+			assert.deepStrictEqual([...new Set(anyCommands)], ["@effected/commands/node"]);
 		});
 
 		it("node: imports reachable from ./ui are exactly the licensed ones", () => {

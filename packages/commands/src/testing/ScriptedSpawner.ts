@@ -10,7 +10,7 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 
 /**
- * One chunk of a scripted stream, given as a list in a {@link ScriptResult}'s
+ * One chunk of a scripted stream, given as a list in a {@link ScriptedSpawner.ScriptResult}'s
  * `stdout` or `stderr`: text (encoded as UTF-8) or raw bytes, emitted as it
  * is, or `{ data, delay }` to emit `data` once `delay` has passed.
  *
@@ -37,7 +37,7 @@ export type ScriptChunk = string | Uint8Array | { readonly data: string | Uint8A
  * A completed run is an object of optional fields — `stdout` and `stderr`
  * default to empty, `exit` to `0`, so `{}` scripts a silent success. Either
  * stream may be raw bytes (a `Uint8Array`) rather than text, for output that
- * is not valid UTF-8, or a list of {@link ScriptChunk}s, each emitted as its
+ * is not valid UTF-8, or a list of {@link ScriptedSpawner.ScriptChunk}s, each emitted as its
  * own chunk and any of them after a delay on the Effect `Clock`. Setting
  * `hang: true` makes the handle's `exitCode` never resolve until the handle is
  * killed, which exercises a caller-supplied timeout (pair it with `TestClock`
@@ -70,9 +70,9 @@ export type ScriptResult =
 	| PlatformError.PlatformError;
 
 /**
- * The script a {@link ScriptedSpawner} answers spawns from: the executable and
- * argv in, a {@link ScriptResult} out. A `Redacted` argument reaches the script
- * as its placeholder (`"<redacted>"`), never its value; the {@link SpawnRecord}
+ * The script a {@link ScriptedSpawner.ScriptedSpawner} answers spawns from: the executable and
+ * argv in, a {@link ScriptedSpawner.ScriptResult} out. A `Redacted` argument reaches the script
+ * as its placeholder (`"<redacted>"`), never its value; the {@link ScriptedSpawner.SpawnRecord}
  * keeps the `Redacted` itself.
  *
  * @public
@@ -171,7 +171,8 @@ const processError = (
  *
  * @example
  * ```ts
- * import { Run, ScriptedSpawner } from "@effected/commands";
+ * import { Run } from "@effected/commands";
+ * import { ScriptedSpawner } from "@effected/commands/testing";
  * import { Effect } from "effect";
  * import { ChildProcess } from "effect/process";
  *
@@ -197,151 +198,158 @@ export class ScriptedSpawner {
 	/** The spawns observed so far, in call order. Reads live — assert after running. */
 	readonly spawns: ReadonlyArray<SpawnRecord>;
 
-	private constructor(layer: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner>, spawns: ReadonlyArray<SpawnRecord>) {
+	/** Use `make`. */
+	constructor(layer: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner>, spawns: ReadonlyArray<SpawnRecord>) {
 		this.layer = layer;
 		this.spawns = spawns;
 	}
+}
 
-	/**
-	 * A scripted spawner: `script` receives the executable and argv of each
-	 * spawn and returns either a completed-run {@link ScriptResult} or a
-	 * `PlatformError` to fail the spawn with.
-	 *
-	 * @remarks
-	 * The handle a completed run serves reports `pid` `4242`, `isRunning`
-	 * `false` (`true` for a `hang: true` process until a kill ends it), and
-	 * drains `stdin`; `exitCode` resolves to the scripted `exit` (under
-	 * `hang: true`, only once a kill ends the process, and then it fails as
-	 * for `signal`), and `exitStatus` to the same code as an
-	 * `Exited` status. Under `signal`, `exitStatus` resolves to a `Signaled`
-	 * status and `exitCode` fails with an `Unknown` `PlatformError` naming the
-	 * signal. Running the handle's `unref` — as `Run.detach` does — flips the
-	 * record's `unrefed` flag.
-	 *
-	 * `kill` of a running process records its signal in the record's `kills`
-	 * and returns at once; it ignores `forceKillAfter`, so a test of an
-	 * escalation drives it from the caller's side. Killing a `hang: true`
-	 * process with a signal its `trap` does not list settles its `exitStatus`
-	 * as `Signaled` with that signal. Killing a process that has already ended
-	 * (one that does not hang, or a hanging one a kill already ended) fails
-	 * with an `Unknown` `PlatformError` from `kill`, records nothing and
-	 * changes nothing, as core's Node backend answers a kill once the child's
-	 * exit is recorded: no signal reaches it. A caller that kills whatever
-	 * the state ignores the failure or reads `isRunning` first.
-	 */
-	static readonly make = (script: SpawnScript): ScriptedSpawner => {
-		const spawns: Array<SpawnRecord> = [];
-		const layer = Layer.succeed(
-			ChildProcessSpawner.ChildProcessSpawner,
-			ChildProcessSpawner.make((command) => {
-				if (!ChildProcess.isStandardCommand(command)) {
-					return Effect.die(
-						new Error(
-							"ScriptedSpawner scripts standard commands only — a piped command (ChildProcess.pipeTo) reached the spawner. Script each side separately, or run the pipeline e2e against a real platform layer.",
-						),
-					);
+/**
+ * A scripted spawner: `script` receives the executable and argv of each
+ * spawn and returns either a completed-run {@link ScriptedSpawner.ScriptResult} or a
+ * `PlatformError` to fail the spawn with.
+ *
+ * @remarks
+ * The handle a completed run serves reports `pid` `4242`, `isRunning`
+ * `false` (`true` for a `hang: true` process until a kill ends it), and
+ * drains `stdin`; `exitCode` resolves to the scripted `exit` (under
+ * `hang: true`, only once a kill ends the process, and then it fails as
+ * for `signal`), and `exitStatus` to the same code as an
+ * `Exited` status. Under `signal`, `exitStatus` resolves to a `Signaled`
+ * status and `exitCode` fails with an `Unknown` `PlatformError` naming the
+ * signal. Running the handle's `unref` — as `Run.detach` does — flips the
+ * record's `unrefed` flag.
+ *
+ * `kill` of a running process records its signal in the record's `kills`
+ * and returns at once; it ignores `forceKillAfter`, so a test of an
+ * escalation drives it from the caller's side. Killing a `hang: true`
+ * process with a signal its `trap` does not list settles its `exitStatus`
+ * as `Signaled` with that signal. Killing a process that has already ended
+ * (one that does not hang, or a hanging one a kill already ended) fails
+ * with an `Unknown` `PlatformError` from `kill`, records nothing and
+ * changes nothing, as core's Node backend answers a kill once the child's
+ * exit is recorded: no signal reaches it. A caller that kills whatever
+ * the state ignores the failure or reads `isRunning` first.
+ *
+ * @public
+ */
+export const make = (script: SpawnScript): ScriptedSpawner => {
+	const spawns: Array<SpawnRecord> = [];
+	const layer = Layer.succeed(
+		ChildProcessSpawner.ChildProcessSpawner,
+		ChildProcessSpawner.make((command) => {
+			if (!ChildProcess.isStandardCommand(command)) {
+				return Effect.die(
+					new Error(
+						"ScriptedSpawner scripts standard commands only — a piped command (ChildProcess.pipeTo) reached the spawner. Script each side separately, or run the pipeline e2e against a real platform layer.",
+					),
+				);
+			}
+			return Effect.suspend(() => {
+				const kills: Array<ChildProcess.Signal> = [];
+				const record = {
+					command: command.command,
+					args: command.args,
+					cwd: command.options.cwd,
+					env: command.options.env,
+					extendEnv: command.options.extendEnv,
+					options: command.options,
+					unrefed: false,
+					kills,
+				};
+				spawns.push(record);
+				const result = script(
+					command.command,
+					command.args.map((arg) => (Redacted.isRedacted(arg) ? String(arg) : arg)),
+				);
+				if (result instanceof PlatformError.PlatformError) {
+					return Effect.fail(result);
 				}
-				return Effect.suspend(() => {
-					const kills: Array<ChildProcess.Signal> = [];
-					const record = {
-						command: command.command,
-						args: command.args,
-						cwd: command.options.cwd,
-						env: command.options.env,
-						extendEnv: command.options.extendEnv,
-						options: command.options,
-						unrefed: false,
-						kills,
-					};
-					spawns.push(record);
-					const result = script(
-						command.command,
-						command.args.map((arg) => (Redacted.isRedacted(arg) ? String(arg) : arg)),
-					);
-					if (result instanceof PlatformError.PlatformError) {
-						return Effect.fail(result);
-					}
-					// A hanging process ends only when a kill it does not trap settles this.
-					const killed = Deferred.makeUnsafe<ChildProcessSpawner.ExitStatus>();
-					const running = (): boolean => result.hang === true && !Deferred.isDoneUnsafe(killed);
-					const outChunks = chunksOf(result.stdout);
-					const errChunks = chunksOf(result.stderr);
-					const stdout = bytes(outChunks);
-					const stderr = bytes(errChunks);
-					const exitStatus: Effect.Effect<ChildProcessSpawner.ExitStatus> =
-						result.hang === true
-							? Deferred.await(killed)
-							: Effect.succeed(
-									result.signal === undefined
-										? { _tag: "Exited", code: ChildProcessSpawner.ExitCode(result.exit ?? 0) }
-										: { _tag: "Signaled", signal: result.signal },
-								);
-					return Effect.succeed(
-						ChildProcessSpawner.makeHandle({
-							pid: ChildProcessSpawner.ProcessId(4242),
-							// Core's backends derive the code from the status and fail it on a signal.
-							exitCode: Effect.flatMap(exitStatus, (status) =>
-								status._tag === "Exited"
-									? Effect.succeed(status.code)
-									: Effect.fail(
-											PlatformError.systemError({
-												_tag: "Unknown",
-												module: "ChildProcess",
-												method: "exitCode",
-												description: `Process interrupted due to receipt of signal: '${status.signal}'`,
-											}),
-										),
-							),
-							exitStatus,
-							isRunning: Effect.sync(running),
-							kill: (options) =>
-								Effect.suspend(() => {
-									// Core's Node backend fails a kill once the exit is recorded, and signals nothing.
-									if (!running())
-										return Effect.fail(
-											processError("Unknown", "kill", `kill ${command.command}: the process has already ended`),
-										);
-									const signal = options?.killSignal ?? "SIGTERM";
-									kills.push(signal);
-									if (signal === "SIGKILL" || !(result.trap ?? []).includes(signal)) {
-										Deferred.doneUnsafe(killed, Effect.succeed({ _tag: "Signaled", signal }));
-									}
-									return Effect.void;
-								}),
-							stdin: Sink.drain,
-							stdout,
-							stderr,
-							all:
-								outChunks.some(isDelayed) || errChunks.some(isDelayed)
-									? Stream.merge(stdout, stderr)
-									: Stream.concat(stdout, stderr),
-							getInputFd: () => Sink.drain,
-							getOutputFd: () => Stream.empty,
-							// `unref` yields a Reref effect; the record flips when unref RUNS.
-							unref: Effect.sync(() => {
-								record.unrefed = true;
+				// A hanging process ends only when a kill it does not trap settles this.
+				const killed = Deferred.makeUnsafe<ChildProcessSpawner.ExitStatus>();
+				const running = (): boolean => result.hang === true && !Deferred.isDoneUnsafe(killed);
+				const outChunks = chunksOf(result.stdout);
+				const errChunks = chunksOf(result.stderr);
+				const stdout = bytes(outChunks);
+				const stderr = bytes(errChunks);
+				const exitStatus: Effect.Effect<ChildProcessSpawner.ExitStatus> =
+					result.hang === true
+						? Deferred.await(killed)
+						: Effect.succeed(
+								result.signal === undefined
+									? { _tag: "Exited", code: ChildProcessSpawner.ExitCode(result.exit ?? 0) }
+									: { _tag: "Signaled", signal: result.signal },
+							);
+				return Effect.succeed(
+					ChildProcessSpawner.makeHandle({
+						pid: ChildProcessSpawner.ProcessId(4242),
+						// Core's backends derive the code from the status and fail it on a signal.
+						exitCode: Effect.flatMap(exitStatus, (status) =>
+							status._tag === "Exited"
+								? Effect.succeed(status.code)
+								: Effect.fail(
+										PlatformError.systemError({
+											_tag: "Unknown",
+											module: "ChildProcess",
+											method: "exitCode",
+											description: `Process interrupted due to receipt of signal: '${status.signal}'`,
+										}),
+									),
+						),
+						exitStatus,
+						isRunning: Effect.sync(running),
+						kill: (options) =>
+							Effect.suspend(() => {
+								// Core's Node backend fails a kill once the exit is recorded, and signals nothing.
+								if (!running())
+									return Effect.fail(
+										processError("Unknown", "kill", `kill ${command.command}: the process has already ended`),
+									);
+								const signal = options?.killSignal ?? "SIGTERM";
+								kills.push(signal);
+								if (signal === "SIGKILL" || !(result.trap ?? []).includes(signal)) {
+									Deferred.doneUnsafe(killed, Effect.succeed({ _tag: "Signaled", signal }));
+								}
 								return Effect.void;
 							}),
+						stdin: Sink.drain,
+						stdout,
+						stderr,
+						all:
+							outChunks.some(isDelayed) || errChunks.some(isDelayed)
+								? Stream.merge(stdout, stderr)
+								: Stream.concat(stdout, stderr),
+						getInputFd: () => Sink.drain,
+						getOutputFd: () => Stream.empty,
+						// `unref` yields a Reref effect; the record flips when unref RUNS.
+						unref: Effect.sync(() => {
+							record.unrefed = true;
+							return Effect.void;
 						}),
-					);
-				});
-			}),
-		);
-		return new ScriptedSpawner(layer, spawns);
-	};
+					}),
+				);
+			});
+		}),
+	);
+	return new ScriptedSpawner(layer, spawns);
+};
 
-	/**
-	 * `PlatformError` for an executable that is not on PATH — the shape the
-	 * platform backend maps ENOENT to, and the shape `ToolDiscovery` classifies
-	 * as "absent".
-	 */
-	static readonly notFound = (command: string): PlatformError.PlatformError =>
-		processError("NotFound", "spawn", `spawn ${command} ENOENT`);
+/**
+ * `PlatformError` for an executable that is not on PATH — the shape the
+ * platform backend maps ENOENT to, and the shape `ToolDiscovery` classifies
+ * as "absent".
+ *
+ * @public
+ */
+export const notFound = (command: string): PlatformError.PlatformError =>
+	processError("NotFound", "spawn", `spawn ${command} ENOENT`);
 
-	/**
-	 * `PlatformError` for a spawn that failed for a reason other than absence —
-	 * the tool exists but could not be run.
-	 */
-	static readonly permissionDenied = (command: string): PlatformError.PlatformError =>
-		processError("PermissionDenied", "spawn", `spawn ${command} EACCES`);
-}
+/**
+ * `PlatformError` for a spawn that failed for a reason other than absence —
+ * the tool exists but could not be run.
+ *
+ * @public
+ */
+export const permissionDenied = (command: string): PlatformError.PlatformError =>
+	processError("PermissionDenied", "spawn", `spawn ${command} EACCES`);

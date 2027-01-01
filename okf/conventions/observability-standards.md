@@ -64,10 +64,10 @@ sources:
     resource: ../../packages/telemetry/src/SpawnMetrics.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T02:34:18Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: af8b80a2133e4490
+    body: 1f2feb8166eead9d
 ---
 
 # Observability standards
@@ -310,7 +310,8 @@ veil in its body instead: the body's only `return` is its last statement,
 span. It accepts the functions by where they are imported from, never by name
 alone: `SpanSeal.seal` and `SpanVeil.veil` of a namespace imported from a
 module subpath (`import * as SpanSeal from "@effected/telemetry/SpanSeal"`) or
-by name from the package root, and `OutputVeil.veil` from `@effected/commands`.
+by name from the package root, and `OutputVeil.veil` of `@effected/commands`,
+imported either way.
 A `seal` or `veil` imported by itself, and a member reached through a namespace
 of the whole package (`Telemetry.SpanSeal.seal`), are reported as bare. It
 follows a veil bound to a `const` in the file or exported by another file of

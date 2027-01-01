@@ -19,7 +19,7 @@ flag carried it, and inside a larger string such as a credential embedded
 in a URL. Matching is longest-value-first — redacting a short secret before
 a longer one that contains it would leak a fragment.
 
-`scrubArgs`'s flag heuristic — the exported `SECRET_FLAGS` set (matching
+`scrubArgs`'s flag heuristic — the exported `Redaction.secretFlags` set (matching
 common secret-carrying flag names and key suffixes) plus a caller-supplied
 extra set — is the **backstop**, for a secret the caller forgot to declare;
 it runs in addition to value-based redaction, never instead of it. `Run`
@@ -41,7 +41,7 @@ Run.text(command).pipe(Effect.retry(Retry.transient()));
 ```
 
 `Retry.isTransient` classifies a `CommandFailedError` as a transport
-hiccup, matched against the exported `TRANSIENT_PATTERNS` list (connection
+hiccup, matched against the exported `Retry.transientPatterns` list (connection
 reset, timed out, DNS failure, generic fetch failure, …) in stderr, stdout
 and an absorbed platform error's message. Two classifications are structural, not textual,
 and matter more than the pattern list: a missing executable (`kind:
@@ -59,13 +59,13 @@ or `Effect.tapError` itself.
 
 ## `ScriptedSpawner` — the shipped scripted double
 
-The package exports `ScriptedSpawner`, `SpawnScript`, `SpawnRecord` and
+`@effected/commands/testing` exports the module `ScriptedSpawner`, with the types `SpawnScript`, `SpawnRecord` and
 `ScriptResult` — a scripted `ChildProcessSpawner` implementation for tests
 that need a specific sequence of commands to return specific output without
 a real subprocess. [testing actions](../../../actions/references/testing.md) describes the ordering trap around
 composing it with `NodeServices.layer` in a merge; this is the actual
 shipped class that recipe is built around — reach for it by name instead of
-hand-rolling a spawner stub per suite. A recorded `SpawnRecord.args` is
+hand-rolling a spawner stub per suite. A recorded `ScriptedSpawner.SpawnRecord.args` is
 `ReadonlyArray<CommandLine.Word>`, so a `Redacted` argument stays `Redacted`
 in the record (compare with `args.map(String)` or against the `Redacted`
 itself); the script function sees it as `"<redacted>"`.
@@ -77,5 +77,5 @@ test can split a line across chunks or have output arrive while a timeout's
 stop waits. Pair delays with `hang: true` for a child still running while it
 writes: a delay never holds the exit of one that does not hang. A `kill` of a
 child that has already ended fails with a `PlatformError` and is not listed in
-`SpawnRecord.kills`, as the Node backend's kill fails then, so `kills` lists
+`ScriptedSpawner.SpawnRecord.kills`, as the Node backend's kill fails then, so `kills` lists
 only signals a running child received.

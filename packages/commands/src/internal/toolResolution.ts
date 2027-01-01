@@ -1,5 +1,5 @@
 // The pure core of tool discovery, shared by `ToolDiscovery` (Effect) and
-// `makeToolDiscoverySync` (the sync facade).
+// `ToolDiscoverySync.make` (the sync facade).
 //
 // Everything here is decided from EVIDENCE — what probing each location
 // learned — and never spawns. The two surfaces differ only in how they spawn a

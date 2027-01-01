@@ -6,7 +6,7 @@
 // repository on disk. `Git` requires core's `ChildProcessSpawner` in `R`, which
 // the consumer's platform layer discharges at the edge.
 
-import { OutputVeil } from "@effected/commands";
+import * as OutputVeil from "@effected/commands/OutputVeil";
 import type { GitCommandError, NotARepositoryError, UnknownRefError } from "@effected/git";
 import { Git } from "@effected/git";
 import * as Context from "effect/Context";

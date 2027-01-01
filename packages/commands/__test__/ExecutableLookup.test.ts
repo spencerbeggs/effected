@@ -17,14 +17,13 @@ import { assert, describe, it } from "@effect/vitest";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { SpanCapture } from "@effected/testing";
 import { Effect, FileSystem, Layer, Option, PlatformError } from "effect";
-import type { ExecutableSearch } from "../src/ExecutableLookup.js";
-import { ExecutableLookup } from "../src/ExecutableLookup.js";
+import * as ExecutableLookup from "../src/ExecutableLookup.js";
 
 const exe = MemoryFileSystem.file("#!", { mode: 0o755 });
 const link = MemoryFileSystem.symlink;
 
 /** The parts of an answer a test compares, as plain values. */
-const plain = (search: ExecutableSearch) => ({
+const plain = (search: ExecutableLookup.ExecutableSearch) => ({
 	found: Option.getOrUndefined(Option.map(search.found, ({ path }) => path)),
 	refused: search.refused.map(({ path, reason }) => [path, reason]),
 	skipped: search.skippedEntries,

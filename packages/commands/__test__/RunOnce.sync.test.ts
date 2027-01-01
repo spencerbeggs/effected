@@ -1,10 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Redacted, Result } from "effect";
+import * as CommandError from "../src/CommandError.js";
 import { decide, stillBreakable } from "../src/internal/runOnceMachine.js";
-import { REDACTED } from "../src/Redaction.js";
-import { CommandFailedError } from "../src/Run.js";
-import type { RunOnceCommandHost, RunOnceOutcome, SyncRunResult } from "../src/RunOnce.js";
-import { RunOnce } from "../src/RunOnce.js";
+import * as Redaction from "../src/Redaction.js";
+import * as RunOnce from "../src/RunOnce.js";
 
 const DIR = "/locks";
 const LOCK = `${DIR}/k.lock`;
@@ -34,7 +33,7 @@ interface Hooks {
 /** A looping regression must FAIL, not hang: every poll reads the clock, so cap the reads. */
 const STEP_CAP = 20_000;
 
-interface TestHost extends RunOnceCommandHost {
+interface TestHost extends RunOnce.CommandHost {
 	readonly files: Map<string, { text: string; mtime: number }>;
 	readonly sleeps: Array<number>;
 	clock: number;
@@ -46,7 +45,7 @@ const owner = (nonce: string, pid = 42, host = "here", startedAt = 0): string =>
 	JSON.stringify({ pid, host, nonce, startedAt });
 const done = (nonce: string, at: number): string => JSON.stringify({ nonce, at });
 
-const makeHost = (hooks: Hooks = {}, runResult?: SyncRunResult): TestHost => {
+const makeHost = (hooks: Hooks = {}, runResult?: RunOnce.SyncRunResult): TestHost => {
 	let counter = 0;
 	let steps = 0;
 	const host: TestHost = {
@@ -108,7 +107,7 @@ const makeHost = (hooks: Hooks = {}, runResult?: SyncRunResult): TestHost => {
 
 const OPTIONS = { key: "k", dir: DIR } as const;
 
-const ranWith = <A>(result: Result.Result<RunOnceOutcome<A>, unknown>): RunOnceOutcome<A> => {
+const ranWith = <A>(result: Result.Result<RunOnce.Outcome<A>, unknown>): RunOnce.Outcome<A> => {
 	assert.isTrue(Result.isSuccess(result));
 	return Result.isSuccess(result) ? result.success : (undefined as never);
 };
@@ -468,7 +467,7 @@ describe("RunOnce.commandSync", () => {
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isFailure(result)) {
 			const error = result.failure;
-			assert.instanceOf(error, CommandFailedError);
+			assert.instanceOf(error, CommandError.CommandFailedError);
 			assert.strictEqual(error.kind, "nonZero");
 			assert.strictEqual(error.exitCode, 2);
 			assert.notInclude(JSON.stringify(error.args), "s3cr3t");
@@ -505,8 +504,8 @@ describe("RunOnce.commandSync", () => {
 			assert.strictEqual(error.kind, "signaled");
 			assert.strictEqual(error.signal, "SIGKILL");
 			assert.isUndefined(error.exitCode);
-			assert.strictEqual(error.stdout, `out ${REDACTED}`);
-			assert.strictEqual(error.stderr, `err ${REDACTED}`);
+			assert.strictEqual(error.stdout, `out ${Redaction.REDACTED}`);
+			assert.strictEqual(error.stderr, `err ${Redaction.REDACTED}`);
 			assert.notInclude(JSON.stringify(error.args), "s3cr3t");
 			assert.include(error.message, "(ended by a signal)");
 		}
@@ -666,7 +665,7 @@ describe("RunOnce review regressions", () => {
 		if (Result.isFailure(result)) {
 			const stderr = result.failure.stderr ?? "";
 			// Fetched 7 + 9 trailing bytes ("xxxSECRET123yyyy"), redacted, then cut to 7.
-			assert.strictEqual(stderr, `${REDACTED}yyyy`);
+			assert.strictEqual(stderr, `${Redaction.REDACTED}yyyy`);
 			assert.notInclude(stderr, "123");
 		}
 	});

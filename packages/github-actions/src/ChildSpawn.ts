@@ -212,7 +212,7 @@ const SCRATCH_CWD = "cwd";
  * `Run`. {@link ChildSpawn.isolateRunnerFiles} answers the `set` overlay that
  * points the child at files of its own.
  *
- * Under `Run`, pass the same grace as `RunOptions.killGrace`:
+ * Under `Run`, pass the same grace as `Run.Options.killGrace`:
  * `Run.exitCode(command, { timeout, killGrace })`. The command's
  * `forceKillAfter` bounds the spawner's own release, when the spawn's scope
  * closes on an interruption from outside the run; `killGrace` bounds the

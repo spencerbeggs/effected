@@ -3,9 +3,8 @@ import { MetricSnapshot } from "@effected/testing";
 import { Effect, Fiber } from "effect";
 import { ChildProcess } from "effect/process";
 import { TestClock } from "effect/testing";
-import { Run } from "../src/Run.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 /**
  * The spawn instruments, behind every collected `Run` helper.
@@ -21,7 +20,7 @@ const spawns = (exitClass: string, count: number) => ({
 	state: { count, incremental: true },
 });
 
-const scripted = (script: () => ScriptResult) => ScriptedSpawner.make(script).layer;
+const scripted = (script: () => ScriptedSpawner.ScriptResult) => ScriptedSpawner.make(script).layer;
 
 const command = ChildProcess.make("tool", ["--flag", "secret"]);
 

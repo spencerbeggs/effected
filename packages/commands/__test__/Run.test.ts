@@ -3,17 +3,16 @@ import type { PlatformError } from "effect";
 import { Effect, Fiber, Option, Redacted, Schema, Sink, Stdio, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import type { RunDetachSettledError } from "../src/Run.js";
-import { CommandFailedError, CommandOutput, CommandOutputError, Run } from "../src/Run.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as CommandError from "../src/CommandError.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 const cmd = (executable = "tool", args: ReadonlyArray<string> = []) => ChildProcess.make(executable, args);
 
 /** The common shape: provide a scripted spawner to a program that requires one. */
 const withScript = <A, E>(
 	program: () => Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>,
-	script: (command: string, args: ReadonlyArray<string>) => ScriptResult,
+	script: (command: string, args: ReadonlyArray<string>) => ScriptedSpawner.ScriptResult,
 ): Effect.Effect<A, E> => Effect.provide(program(), ScriptedSpawner.make(script).layer);
 
 describe("Run.collect", () => {
@@ -27,7 +26,7 @@ describe("Run.collect", () => {
 					exit: 0,
 				}),
 			);
-			assert.instanceOf(output, CommandOutput);
+			assert.instanceOf(output, Run.CommandOutput);
 			assert.strictEqual(output.stdout, "out");
 			assert.strictEqual(output.stderr, "err");
 			assert.strictEqual(output.exitCode, 0);
@@ -55,9 +54,9 @@ describe("Run.collect", () => {
 					() => ScriptedSpawner.notFound("missing"),
 				),
 			);
-			assert.instanceOf(error, CommandFailedError);
+			assert.instanceOf(error, CommandError.CommandFailedError);
 			assert.strictEqual(error._tag, "CommandFailedError");
-			if (error instanceof CommandFailedError) {
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "spawn");
 				assert.strictEqual(error.command, "missing");
 				assert.isTrue(error.notFound, "a NotFound system error must set notFound");
@@ -73,7 +72,7 @@ describe("Run.collect", () => {
 					() => ScriptedSpawner.permissionDenied("blocked"),
 				),
 			);
-			if (error instanceof CommandFailedError) {
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "spawn");
 				assert.isFalse(error.notFound);
 			}
@@ -88,8 +87,8 @@ describe("Run.collect", () => {
 					() => ({ stdout: "0123456789", exit: 0 }),
 				),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) {
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) {
 				assert.strictEqual(error.kind, "tooLarge");
 			}
 		}),
@@ -135,8 +134,8 @@ describe("Run.collect", () => {
 			);
 			yield* TestClock.adjust("31 seconds");
 			const error = yield* Fiber.join(fiber);
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "timeout");
 			}
 		}),
@@ -162,8 +161,8 @@ describe("Run.text", () => {
 					() => ({ stderr: "boom", exit: 2 }),
 				),
 			);
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "nonZero");
 				assert.strictEqual(error.exitCode, 2);
 				assert.strictEqual(error.stderr, "boom");
@@ -217,8 +216,8 @@ describe("Run.bytes", () => {
 					() => ({ stdout: "token hunter2", stderr: "fatal: hunter2", exit: 128 }),
 				),
 			);
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "nonZero");
 				assert.strictEqual(error.exitCode, 128);
 				assert.strictEqual(error.stderr, "fatal: ***");
@@ -245,8 +244,8 @@ describe("Run.bytes", () => {
 					() => ({ stdout: blob }),
 				),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) assert.strictEqual(error.kind, "tooLarge");
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) assert.strictEqual(error.kind, "tooLarge");
 			const exact = yield* withScript(
 				() => Run.bytes(cmd(), { maxOutputBytes: 5 }),
 				() => ({ stdout: blob }),
@@ -267,8 +266,8 @@ describe("Run.bytes", () => {
 			);
 			yield* TestClock.adjust("2 seconds");
 			const error = yield* Fiber.join(fiber);
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) assert.strictEqual(error.kind, "timeout");
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) assert.strictEqual(error.kind, "timeout");
 		}),
 	);
 });
@@ -322,8 +321,8 @@ describe("Run.json", () => {
 					() => ({ stdout: "not json", exit: 0 }),
 				),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) {
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) {
 				assert.strictEqual(error.kind, "notJson");
 			}
 		}),
@@ -337,8 +336,8 @@ describe("Run.json", () => {
 					() => ({ stdout: '{"version":7}', exit: 0 }),
 				),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) {
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) {
 				assert.strictEqual(error.kind, "schema");
 			}
 		}),
@@ -352,7 +351,7 @@ describe("Run.json", () => {
 					() => ({ stderr: "no", exit: 1 }),
 				),
 			);
-			assert.instanceOf(error, CommandFailedError);
+			assert.instanceOf(error, CommandError.CommandFailedError);
 		}),
 	);
 });
@@ -421,8 +420,8 @@ describe("Run.jsonLine", () => {
 					() => ({ stdout: "", stderr: "boom from node", exit: 7 }),
 				),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) {
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) {
 				assert.strictEqual(error.kind, "notJson");
 				assert.strictEqual(error.exitCode, 7);
 				assert.strictEqual(error.stderr, "boom from node");
@@ -441,8 +440,8 @@ describe("Run.jsonLine", () => {
 					() => ({ stdout: "definitely not json\nnor this\n", exit: 0 }),
 				),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) {
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) {
 				assert.strictEqual(error.kind, "notJson");
 				assert.strictEqual(error.exitCode, 0);
 				assert.strictEqual(error.stdout, "definitely not json\nnor this\n");
@@ -460,8 +459,8 @@ describe("Run.jsonLine", () => {
 					() => ({ stdout: '{"ok":"yes"}', exit: 0 }),
 				),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) {
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) {
 				assert.strictEqual(error.kind, "schema");
 				assert.strictEqual(error.exitCode, 0);
 			}
@@ -476,8 +475,8 @@ describe("Run.jsonLine", () => {
 					() => ScriptedSpawner.notFound("missing"),
 				),
 			);
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "spawn");
 			}
 		}),
@@ -491,8 +490,8 @@ describe("Run.jsonLine", () => {
 					() => ({ stdout: "token is s3cr3t", stderr: "auth failed for s3cr3t", exit: 1 }),
 				),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) {
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) {
 				assert.notInclude(error.stdout ?? "", "s3cr3t");
 				assert.notInclude(error.stderr ?? "", "s3cr3t");
 				assert.notInclude(error.message, "s3cr3t");
@@ -558,8 +557,8 @@ describe("Run.jsonLine", () => {
 					() => ({ stdout: '{"ok":"yes"}\ntrailing garbage line\n', stderr: "hook stderr", exit: 3 }),
 				),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) {
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) {
 				assert.strictEqual(error.kind, "schema");
 				assert.strictEqual(error.exitCode, 3);
 				assert.strictEqual(error.stderr, "hook stderr");
@@ -576,8 +575,8 @@ describe("Run.jsonLine", () => {
 					() => ({ stdout: "line one\nline two\n", exit: 5 }),
 				),
 			);
-			assert.instanceOf(error, CommandOutputError);
-			if (error instanceof CommandOutputError) {
+			assert.instanceOf(error, CommandError.CommandOutputError);
+			if (error instanceof CommandError.CommandOutputError) {
 				assert.strictEqual(error.kind, "notJson");
 				assert.strictEqual(error.exitCode, 5);
 				assert.strictEqual(error.stdout, "line one\nline two\n");
@@ -605,7 +604,7 @@ describe("Run.exitCode", () => {
 					() => ScriptedSpawner.notFound("x"),
 				),
 			);
-			assert.instanceOf(error, CommandFailedError);
+			assert.instanceOf(error, CommandError.CommandFailedError);
 		}),
 	);
 });
@@ -656,7 +655,7 @@ describe("Run redaction", () => {
 					() => ({ stderr: "denied", exit: 1 }),
 				),
 			);
-			if (error instanceof CommandFailedError) {
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.notInclude(error.args.join(" "), "s3cr3t");
 				assert.notInclude(error.message, "s3cr3t");
 			}
@@ -671,7 +670,7 @@ describe("Run redaction", () => {
 					() => ({ stderr: "auth failed for s3cr3t", exit: 1 }),
 				),
 			);
-			if (error instanceof CommandFailedError) {
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.notInclude(error.stderr ?? "", "s3cr3t");
 				assert.notInclude(error.message, "s3cr3t");
 			}
@@ -686,7 +685,7 @@ describe("Run redaction", () => {
 					() => ({ stderr: "denied", exit: 1 }),
 				),
 			);
-			if (error instanceof CommandFailedError) {
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.notInclude(error.args.join(" "), "undeclared");
 			}
 		}),
@@ -759,8 +758,8 @@ describe("Run.detach", () => {
 					() => ScriptedSpawner.notFound("missing"),
 				),
 			);
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "spawn");
 			}
 		}),
@@ -834,7 +833,7 @@ describe("Run.detachSettled", () => {
 describe("the standard streams of a detached child", () => {
 	type Start = (
 		command: ChildProcess.Command,
-	) => Effect.Effect<unknown, RunDetachSettledError, ChildProcessSpawner.ChildProcessSpawner>;
+	) => Effect.Effect<unknown, Run.DetachSettledError, ChildProcessSpawner.ChildProcessSpawner>;
 	const members: ReadonlyArray<readonly [string, Start]> = [
 		["detach", (command) => Run.detach(command)],
 		["detachSettled", (command) => Run.detachSettled(command, { settle: "3 seconds" })],
@@ -997,7 +996,7 @@ describe("Run.extendEnv", () => {
 describe("Run over core Command combinators", () => {
 	it.effect("honours cwd and env applied with core's own combinators", () =>
 		Effect.gen(function* () {
-			// RunOptions deliberately carries no cwd/env — those live on the core
+			// Run.Options deliberately carries no cwd/env — those live on the core
 			// Command. This pins that the package consumes them rather than
 			// re-declaring them.
 			const command = ChildProcess.make("tool", ["x"]).pipe(

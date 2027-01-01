@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/testing";
 import { Effect } from "effect";
 import { ChildProcess } from "effect/process";
-import { Run } from "../src/Run.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 /** The command attribute of the one `Run.collect` span the run ended. */
 const commandAttribute = (command: ChildProcess.Command) =>

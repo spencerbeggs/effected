@@ -1,4 +1,4 @@
-// nodeRunSync's cleanup, observed: every descriptor it opens is closed and its
+// runCommandSync's cleanup, observed: every descriptor it opens is closed and its
 // temporary directory removed on EVERY path — success, a failing open, a
 // throwing spawn — and a spawn that throws is reported, not thrown. The real
 // node operations run underneath spies, against a private temporary root.
@@ -8,9 +8,9 @@ import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readSync, read
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, assert, beforeEach, describe, it } from "@effect/vitest";
-import type { NodeRunOps } from "../src/internal/nodeRunSync.js";
-import { makeNodeRunSync } from "../src/internal/nodeRunSync.js";
-import { nodeRunSync } from "../src/node-sync.js";
+import type { NodeRunOps } from "../src/node/internal/nodeRunSync.js";
+import { makeNodeRunSync } from "../src/node/internal/nodeRunSync.js";
+import { NodeRunOnce } from "../src/node.js";
 
 let root: string;
 beforeEach(() => {
@@ -66,7 +66,7 @@ const leftovers = (): ReadonlyArray<string> => readdirSync(root);
 
 const capture = { stdio: "capture", maxOutputBytes: 1024 } as const;
 
-describe("nodeRunSync cleanup", () => {
+describe("runCommandSync cleanup", () => {
 	it("success: both descriptors closed, the temporary directory removed", () => {
 		const s = spy();
 		const result = makeNodeRunSync(s.ops)(
@@ -111,14 +111,14 @@ describe("nodeRunSync cleanup", () => {
 	});
 
 	it("the real binding reports a NUL byte in argv as could-not-start", () => {
-		const result = nodeRunSync(process.execPath, ["-e", "nul\u0000here"], capture);
+		const result = NodeRunOnce.runCommandSync(process.execPath, ["-e", "nul\u0000here"], capture);
 		assert.isDefined(result.error);
 		assert.strictEqual(result.status, null);
 		assert.isFalse(existsSync(join(root, "stdout")));
 	});
 });
 
-describe("nodeRunSync signal", () => {
+describe("runCommandSync signal", () => {
 	const killsItself = [
 		process.execPath,
 		["-e", "console.log('before'); process.kill(process.pid, 'SIGKILL')"],
@@ -128,12 +128,12 @@ describe("nodeRunSync signal", () => {
 	it.skipIf(process.platform === "win32")(
 		"a child that kills itself reports the signal and no status, in both stdio modes",
 		() => {
-			const captured = nodeRunSync(killsItself[0], killsItself[1], capture);
+			const captured = NodeRunOnce.runCommandSync(killsItself[0], killsItself[1], capture);
 			assert.isUndefined(captured.error);
 			assert.strictEqual(captured.status, null);
 			assert.strictEqual(captured.signal, "SIGKILL");
 			assert.strictEqual(captured.stdout.trim(), "before");
-			const inherited = nodeRunSync(process.execPath, ["-e", "process.kill(process.pid, 'SIGKILL')"], {
+			const inherited = NodeRunOnce.runCommandSync(process.execPath, ["-e", "process.kill(process.pid, 'SIGKILL')"], {
 				stdio: "inherit",
 				maxOutputBytes: 1,
 			});
@@ -144,13 +144,13 @@ describe("nodeRunSync signal", () => {
 	);
 
 	it("a child that exits reports no signal key at all", () => {
-		const result = nodeRunSync(process.execPath, ["-e", "process.exit(3)"], capture);
+		const result = NodeRunOnce.runCommandSync(process.execPath, ["-e", "process.exit(3)"], capture);
 		assert.strictEqual(result.status, 3);
 		assert.isFalse(Object.hasOwn(result, "signal"));
 	});
 });
 
-describe("nodeRunSync options", () => {
+describe("runCommandSync options", () => {
 	it("passes windowsVerbatimArguments to spawnSync in both stdio modes, and omits it when unset", () => {
 		const s = spy();
 		const seen: Array<Parameters<NodeRunOps["spawnSync"]>[2]> = [];

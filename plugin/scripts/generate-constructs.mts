@@ -117,6 +117,11 @@ const ALLOWED_DUPLICATES: Readonly<Record<string, AllowedDuplicate>> = Object.fr
 		["package-json", "schema-org"],
 		"each mirrors an outside vocabulary, npm's people field and schema.org's Person; their Schema identifiers differ",
 	),
+	...shared(
+		["CommandError"],
+		["cli", "commands"],
+		"the tool's union of what its own commands fail with, and the module of the errors a subprocess run fails with",
+	),
 	...shared(["main"], ["cli", "mcp"], "each front end's ./main entry exports its own bin's program"),
 	...shared(
 		["MainOptions"],

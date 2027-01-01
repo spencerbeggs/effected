@@ -9,7 +9,7 @@ for each error, without the fields that can hold a secret or a child's output. T
 | --- | --- | --- | --- |
 | `effected.commands.ExecutableLookup.find` | Info | sealed | `packages/commands/src/ExecutableLookup.ts` |
 | `effected.commands.ModuleImport.versioned` | Info | sealed | `packages/commands/src/ModuleImport.ts` |
-| `effected.commands.ModuleResolver.loadOptional` | Info | sealed | `packages/commands/src/ModuleResolver.ts` |
+| `effected.commands.ModuleResolver.loadOptional` | Info | sealed | `packages/commands/src/node/ModuleResolver.ts` |
 | `effected.commands.Run.bytes` | Info | veiled | `packages/commands/src/Run.ts` |
 | `effected.commands.Run.collect` | Info | veiled | `packages/commands/src/Run.ts` |
 | `effected.commands.Run.collectTee` | Info | veiled | `packages/commands/src/Run.ts` |

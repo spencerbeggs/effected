@@ -1,7 +1,6 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import type { ScriptResult } from "@effected/commands";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { PackageManagerPin } from "@effected/npm";
 import { Cause, Effect, Exit, Layer, Logger, Option, Path, References, Tracer } from "effect";
@@ -40,7 +39,7 @@ const tools = new Set(["tar", "unzip", "zip", "pwsh", "powershell"]);
 
 /** Archiving tools print the marker and end with `exit`; `npm --version` (the installer's ambient probe) answers a version no pin asks for. */
 const spawnerFor = (exit: number) =>
-	ScriptedSpawner.make((command): ScriptResult => {
+	ScriptedSpawner.make((command): ScriptedSpawner.ScriptResult => {
 		if (tools.has(command)) return { stdout: `${MARK}-out\n`, stderr: `${MARK}-err\n`, exit };
 		if (command === "npm") return { stdout: "0.0.1\n" };
 		return { stderr: `unscripted ${command}`, exit: 127 };

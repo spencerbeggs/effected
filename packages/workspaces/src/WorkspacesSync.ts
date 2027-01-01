@@ -13,8 +13,7 @@
 // `GlobSet` elsewhere) and walks the same worklist as the Effect enumerator,
 // so `packages/**` means the same thing in both worlds.
 
-import type { ExecContext } from "@effected/commands";
-import { LocalExec, LocalExecError } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
 import { PackageJsonFormat } from "@effected/package-json";
 import * as Yaml from "@effected/yaml/Yaml";
 import * as Effect from "effect/Effect";
@@ -925,7 +924,7 @@ export const detectPackageManagerSync = (
  *
  * @remarks
  * The sync half of the `LocalExec` bridge: hand the context to
- * `@effected/commands`' `makeToolDiscoverySync` and project-local tools
+ * `@effected/commands`' `ToolDiscoverySync.make` and project-local tools
  * resolve through the right launcher, in the workspace root. The rules are the
  * Effect layer's, step for step:
  *
@@ -947,14 +946,17 @@ export const detectPackageManagerSync = (
  *
  * @example
  * ```ts
- * import { makeToolDiscoverySync, Tool } from "@effected/commands";
- * import { nodeSpawnSync } from "@effected/commands/node-sync";
+ * import { ToolDiscoverySync } from "@effected/commands";
+ * import { NodeToolDiscoverySync } from "@effected/commands/node";
  * import { localExecContextSync } from "@effected/workspaces";
  * import { nodeSyncOps } from "@effected/workspaces/node-sync";
  * import { Option, Result } from "effect";
  *
  * const context = Result.getOrElse(localExecContextSync(process.cwd(), nodeSyncOps), () => Option.none());
- * const discovery = makeToolDiscoverySync({ spawn: nodeSpawnSync, context: Option.getOrUndefined(context) });
+ * const discovery = ToolDiscoverySync.make({
+ *   spawn: NodeToolDiscoverySync.spawnSync,
+ *   context: Option.getOrUndefined(context),
+ * });
  * ```
  *
  * @public
@@ -962,7 +964,7 @@ export const detectPackageManagerSync = (
 export const localExecContextSync = (
 	cwd: string,
 	options: FindWorkspaceRootSyncOptions,
-): Result.Result<Option.Option<ExecContext>, LocalExecError> => {
+): Result.Result<Option.Option<LocalExec.ExecContext>, LocalExec.LocalExecError> => {
 	const root = findWorkspaceRootSync(cwd, options);
 	if (root === null) return Result.succeed(Option.none());
 
@@ -970,7 +972,7 @@ export const localExecContextSync = (
 	if (Result.isFailure(detected)) {
 		return detected.failure._tag === "PackageManagerDetectionError"
 			? Result.succeed(Option.none())
-			: Result.fail(new LocalExecError({ directory: root, cause: detected.failure }));
+			: Result.fail(new LocalExec.LocalExecError({ directory: root, cause: detected.failure }));
 	}
-	return Result.succeed(Option.some(LocalExec.contextFor(detected.success.name, { directory: root })));
+	return Result.succeed(Option.some(LocalExec.makeExecContext(detected.success.name, { directory: root })));
 };

@@ -1,3 +1,92 @@
+/**
+ * Structured running of core `ChildProcess.Command` values.
+ *
+ * @remarks
+ * These are free functions over core's contract, **not** a service: core's
+ * `ChildProcessSpawner` already is the subprocess service, and wrapping it in a
+ * second one is the re-declaration this package exists not to repeat. Tests
+ * script the spawner with `ScriptedSpawner` from `@effected/commands/testing`, not
+ * these.
+ *
+ * A non-zero exit is a *result* for {@link Run.collect}, {@link Run.exitCode},
+ * {@link Run.succeeds} and {@link Run.jsonLine}, and a typed *failure* for
+ * {@link Run.text}, {@link Run.lines}, {@link Run.json}, {@link Run.bytes},
+ * which alone hands back stdout undecoded, and {@link Run.stream}, which fails
+ * at its end, after every line — the split is
+ * deliberate, matching core (where a non-zero exit is a success) at the
+ * reporting level while giving the interpreting helpers the ergonomics callers
+ * actually want.
+ *
+ * The interpreting helpers also **trim**: {@link Run.text} strips leading and
+ * trailing whitespace from the whole result — not just a trailing newline —
+ * and {@link Run.lines} trims each line. Fixed-column output whose first
+ * column can be whitespace (`git status --porcelain`) silently loses that
+ * column through either, producing plausible wrong values rather than an
+ * error. Parse that kind of output from the untrimmed `stdout` of
+ * {@link Run.collect}'s {@link Run.CommandOutput} instead.
+ *
+ * **What a span receives.** Every member but {@link Run.stream} is a span
+ * (`effected.commands.Run.<member>`) that covers the child's whole run and
+ * carries the command's name and argument count as attributes, never the
+ * arguments. Nothing the child printed is in what the span receives: not its
+ * attributes, and not its exit. A span ends with an empty token in place of the
+ * success value (a {@link Run.CommandOutput}, the text, the lines, the bytes, the
+ * decoded JSON), and when the run fails, with a stand-in of the error that has
+ * the same `_tag`, `kind`, message, command, redacted arguments, exit code and
+ * signal but no captured stream and no parse or decode `cause`. The span still
+ * ends as a failure, so its status and error kind read as before. The caller
+ * receives the real value and the whole error, output included. Once it holds
+ * them, the caller's own spans, logs and messages are its responsibility: an
+ * `Effect.fn` of its own that returns the output hands that output to its span.
+ *
+ * **A failure can arrive as a defect.** When a finalizer of the run's scope
+ * dies while it closes, core puts its `Die` beside the run's failure and
+ * elects that failure to a defect too, so the caller's cause is
+ * `Die(CommandFailedError), Die(finalizer defect)`: the real error, captured
+ * streams included, in the defect channel, where no `Effect.catch` reaches.
+ * A caller that logs, records or reports defects hands that output on with
+ * them; map the cause through `OutputVeil.commandStandInCause` first, or
+ * wrap its own span with `OutputVeil`. If an interruption of the caller is
+ * pending at that moment, core skips every recovery handler of an
+ * interruptible region. `Run` classifies and veils in an uninterruptible
+ * region, so the span still ends with
+ * `Die(stand-in), Die(finalizer defect), Interrupt`; the unveil outside the
+ * span is skipped, so the caller receives the same stand-ins, without the
+ * output.
+ *
+ * **Two interruptions that read differently.** An interruption pending when
+ * the run fails (the child already ended, its scope still closing, no dying
+ * finalizer) ends the span with `Fail(stand-in), Interrupt` and gives the
+ * caller the interruption alone. An interruption that ends a running child
+ * means the run never fails: the span ends with the interruption alone, and so
+ * does the caller. Neither holds output. An interruption that arrives after
+ * the run returned its failure is different again. The un-veiling is done by
+ * then, so a command error that arrived as a defect stays in the caller's
+ * cause, captured streams included, beside the `Interrupt`; a typed failure
+ * stays too unless the interruption skips a recovery handler, which drops it.
+ * So an interruption in a cause does not mean the errors beside it are
+ * stand-ins. `OutputVeil.catchCauseAlways` maps a cause where no interruption
+ * can skip the mapping.
+ *
+ * @example
+ * ```ts
+ * import { Run } from "@effected/commands";
+ * import * as NodeServices from "@effect/platform-node/NodeServices";
+ * import { Effect } from "effect";
+ * import { ChildProcess } from "effect/process";
+ *
+ * const program = Effect.gen(function* () {
+ *   const sha = yield* Run.text(ChildProcess.make("git", ["rev-parse", "HEAD"]), { timeout: "10 seconds" });
+ *   const clean = yield* Run.succeeds(ChildProcess.make("git", ["diff", "--quiet"]));
+ *   return { sha, clean };
+ * });
+ *
+ * Effect.runPromise(program.pipe(Effect.provide(NodeServices.layer)));
+ * ```
+ *
+ * @packageDocumentation
+ */
+
 import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import * as SpawnMetrics from "@effected/telemetry/SpawnMetrics";
 import * as Clock from "effect/Clock";
@@ -15,6 +104,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
+import * as CommandError from "./CommandError.js";
 import { OutputTooLargeError, collectBounded, collectBoundedBytes, collectOrDrop } from "./internal/capture.js";
 import { ChildSignaledError, childSignaled, signaledOutput } from "./internal/childSignaled.js";
 import type { CommandFailedErrorOf, CommandOutputError, CommandOutputErrorOf } from "./internal/commandError.js";
@@ -25,10 +115,6 @@ import { describeCommand, safeText } from "./internal/describeCommand.js";
 import { boundedLines } from "./internal/lines.js";
 import { spawns } from "./internal/metrics.js";
 import { Attr } from "./internal/telemetry.js";
-import { REDACTED } from "./Redaction.js";
-
-export type { CommandFailedErrorOf, CommandOutputErrorOf } from "./internal/commandError.js";
-export { CommandFailedError, CommandOutputError } from "./internal/commandError.js";
 
 /**
  * Default ceiling on captured bytes per stream (16 MiB).
@@ -40,19 +126,19 @@ export { CommandFailedError, CommandOutputError } from "./internal/commandError.
  *
  * @public
  */
-export const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+export const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 /**
- * Default kill grace (five seconds) of a run with a {@link RunOptions.timeout}.
+ * Default kill grace (five seconds) of a run with a {@link Run.Options.timeout}.
  *
  * @remarks
- * Applies when the run sets no {@link RunOptions.killGrace} and the command
+ * Applies when the run sets no {@link Run.Options.killGrace} and the command
  * sets no `forceKillAfter` of its own, so a child that ignores its first
  * signal cannot outlive a timed-out run.
  *
  * @public
  */
-export const DEFAULT_KILL_GRACE: Duration.Input = "5 seconds";
+export const KILL_GRACE: Duration.Input = "5 seconds";
 
 /**
  * Policy for one run.
@@ -70,7 +156,7 @@ export const DEFAULT_KILL_GRACE: Duration.Input = "5 seconds";
  *
  * @public
  */
-export interface RunOptions {
+export interface Options {
 	/**
 	 * Ceiling for the whole run.
 	 *
@@ -78,7 +164,7 @@ export interface RunOptions {
 	 * **There is no default.** A package-manager install and a `git rev-parse`
 	 * cannot share one, so an unset `timeout` means no ceiling. When set, expiry
 	 * closes the run's scope (killing the child) and fails with
-	 * {@link CommandFailedError} of kind `"timeout"` rather than core's
+	 * {@link CommandError.CommandFailedError} of kind `"timeout"` rather than core's
 	 * `TimeoutError`, so a caller's error channel stays this package's taxonomy.
 	 *
 	 * The ceiling runs from the spawn, on the Effect `Clock`, so a `TestClock`
@@ -87,8 +173,8 @@ export interface RunOptions {
 	 * draining its output, then fails. The error records the child's exit code
 	 * or the signal that ended it, as far as either could be read.
 	 *
-	 * How long that wait may take is {@link RunOptions.killGrace}'s, which
-	 * defaults to {@link DEFAULT_KILL_GRACE} under a timeout. A command that
+	 * How long that wait may take is {@link Run.Options.killGrace}'s, which
+	 * defaults to {@link Run.KILL_GRACE} under a timeout. A command that
 	 * sets its own `forceKillAfter` (see {@link Run.setKillOptions}) and no
 	 * `killGrace` is left to that instead, on native time.
 	 */
@@ -98,16 +184,16 @@ export interface RunOptions {
 	 * its process group is sent `SIGKILL`.
 	 *
 	 * @remarks
-	 * Defaults to {@link DEFAULT_KILL_GRACE} (five seconds) when a
-	 * {@link RunOptions.timeout} is set and the command sets no
+	 * Defaults to {@link Run.KILL_GRACE} (five seconds) when a
+	 * {@link Run.Options.timeout} is set and the command sets no
 	 * `forceKillAfter` of its own; otherwise there is no default. An explicit
 	 * value always wins, and `Duration.infinity` waits without limit. The run
 	 * itself holds the grace on the Effect `Clock` (a `TestClock` drives it),
-	 * and a {@link CommandFailedError} of kind `"timeout"` says in `escalated`
+	 * and a {@link CommandError.CommandFailedError} of kind `"timeout"` says in `escalated`
 	 * whether `SIGKILL` was needed. After `SIGKILL` the run waits at most one
 	 * more grace for the exit status. The grace applies when the
-	 * {@link RunOptions.timeout} expires and when captured output passes
-	 * {@link RunOptions.maxOutputBytes}, so neither leaves a child that ignores
+	 * {@link Run.Options.timeout} expires and when captured output passes
+	 * {@link Run.Options.maxOutputBytes}, so neither leaves a child that ignores
 	 * `SIGTERM` running. {@link Run.exitCode} and {@link Run.succeeds} are not
 	 * stopped by that cap, so there only the timeout starts the grace, and a
 	 * child that passes the cap runs on until it exits.
@@ -141,10 +227,10 @@ export interface RunOptions {
 	 */
 	readonly redact?: ReadonlyArray<Redacted.Redacted<string>> | undefined;
 	/**
-	 * Per-stream captured-byte ceiling. Defaults to {@link DEFAULT_MAX_OUTPUT_BYTES}.
+	 * Per-stream captured-byte ceiling. Defaults to {@link Run.MAX_OUTPUT_BYTES}.
 	 *
 	 * @remarks
-	 * Passing it fails the run with {@link CommandOutputError} of kind
+	 * Passing it fails the run with {@link CommandError.CommandOutputError} of kind
 	 * `"tooLarge"` the moment the extra bytes arrive, before they are kept;
 	 * nothing is truncated. A stream the command sends elsewhere
 	 * (`ChildProcess.make(cmd, args, { stdout: "inherit" })`, or `"ignore"`) is
@@ -154,7 +240,7 @@ export interface RunOptions {
 	 * it neither fails nor stops them: they read the child to its exit and drop
 	 * what it printed. There it bounds only what the error for a child a signal
 	 * ended may carry, and a stream that passed it is empty on that error. Set a
-	 * {@link RunOptions.timeout} to stop a child that never ends.
+	 * {@link Run.Options.timeout} to stop a child that never ends.
 	 */
 	readonly maxOutputBytes?: number | undefined;
 }
@@ -163,7 +249,7 @@ export interface RunOptions {
  * Policy for one {@link Run.stream}.
  *
  * @remarks
- * {@link RunOptions} without `maxOutputBytes`, which bounds what a collecting member keeps and has nothing to bound in
+ * {@link Run.Options} without `maxOutputBytes`, which bounds what a collecting member keeps and has nothing to bound in
  * a stream that keeps nothing, and with the two fields only a stream reads. `timeout`, `killGrace` and `redact` mean
  * what they mean for every other member: the ceiling runs from the spawn whatever pace the consumer reads at, the
  * grace bounds every stop of the child (the timeout's, an over-long line's, and a consumer that stops reading early),
@@ -171,15 +257,15 @@ export interface RunOptions {
  *
  * @public
  */
-export interface RunStreamOptions extends Omit<RunOptions, "maxOutputBytes"> {
+export interface StreamOptions extends Omit<Options, "maxOutputBytes"> {
 	/** Interleave stderr's lines with stdout's. Defaults to `false`: stderr is read and discarded, never emitted. */
 	readonly includeStderr?: boolean | undefined;
 	/**
-	 * The most bytes one line may hold, its line break aside. Defaults to {@link DEFAULT_MAX_OUTPUT_BYTES}.
+	 * The most bytes one line may hold, its line break aside. Defaults to {@link Run.MAX_OUTPUT_BYTES}.
 	 *
 	 * @remarks
 	 * Counted on the raw bytes before decoding, as `maxOutputBytes` is. Passing it fails the stream with
-	 * {@link CommandOutputError} of kind `"tooLarge"` the moment the extra bytes arrive, before they are kept, after
+	 * {@link CommandError.CommandOutputError} of kind `"tooLarge"` the moment the extra bytes arrive, before they are kept, after
 	 * emitting every line that ended before it; nothing is truncated, and the child is stopped. A line is held only
 	 * until its break arrives, so this bounds what the stream holds whatever the child writes.
 	 */
@@ -191,7 +277,7 @@ export interface RunStreamOptions extends Omit<RunOptions, "maxOutputBytes"> {
  *
  * @public
  */
-export interface RunDetachSettledOptions {
+export interface DetachSettledOptions {
 	/**
 	 * How long a child that has not ended is watched before it counts as started.
 	 *
@@ -225,51 +311,51 @@ export class CommandOutput extends Schema.Class<CommandOutput>("CommandOutput")(
 /**
  * How {@link Run.collect}, {@link Run.collectTee} and {@link Run.exitCode} can fail: the process never started or a
  * stream could not be read (`"spawn"`), a signal the run did not send ended it (`"signaled"`), the run's
- * `RunOptions.timeout` stopped it (`"timeout"`, only when one is set), or its output passed
- * `RunOptions.maxOutputBytes` (`"tooLarge"`, never from {@link Run.exitCode}). A non-zero exit is a result, never one
+ * `Options.timeout` stopped it (`"timeout"`, only when one is set), or its output passed
+ * `Options.maxOutputBytes` (`"tooLarge"`, never from {@link Run.exitCode}). A non-zero exit is a result, never one
  * of these.
  *
  * @public
  */
-export type RunCollectError = CommandFailedErrorOf<"spawn" | "signaled" | "timeout"> | CommandOutputErrorOf<"tooLarge">;
+export type CollectError = CommandFailedErrorOf<"spawn" | "signaled" | "timeout"> | CommandOutputErrorOf<"tooLarge">;
 
 /**
- * How {@link Run.text}, {@link Run.lines} and {@link Run.bytes} can fail: {@link RunCollectError}, and a non-zero
+ * How {@link Run.text}, {@link Run.lines} and {@link Run.bytes} can fail: {@link Run.CollectError}, and a non-zero
  * exit as kind `"nonZero"`.
  *
  * @public
  */
-export type RunTextError =
+export type TextError =
 	CommandFailedErrorOf<"nonZero" | "spawn" | "signaled" | "timeout"> | CommandOutputErrorOf<"tooLarge">;
 
 /**
- * How {@link Run.json} can fail: {@link RunTextError}, and stdout that is not JSON (`"notJson"`) or does not decode
+ * How {@link Run.json} can fail: {@link Run.TextError}, and stdout that is not JSON (`"notJson"`) or does not decode
  * (`"schema"`). Every kind of both errors, one union member per kind, so a `switch` on `kind` narrows it as it does
  * the other aliases.
  *
  * @public
  */
-export type RunJsonError =
+export type JsonError =
 	CommandFailedErrorOf<CommandFailedError["kind"]> | CommandOutputErrorOf<CommandOutputError["kind"]>;
 
 /**
- * How {@link Run.jsonLine} can fail: {@link RunCollectError}, and no stdout line that is JSON (`"notJson"`) or
+ * How {@link Run.jsonLine} can fail: {@link Run.CollectError}, and no stdout line that is JSON (`"notJson"`) or
  * decodes (`"schema"`). It parses whatever the exit code, so never kind `"nonZero"`.
  *
  * @public
  */
-export type RunJsonLineError =
+export type JsonLineError =
 	CommandFailedErrorOf<"spawn" | "signaled" | "timeout"> | CommandOutputErrorOf<CommandOutputError["kind"]>;
 
 /**
  * How {@link Run.stream} can fail, at the point the stream reaches it: the process never started or a stream could
  * not be read (`"spawn"`), it exited non-zero (`"nonZero"`) or a signal the run did not send ended it (`"signaled"`),
- * both at the stream's end, its `RunStreamOptions.timeout` stopped it (`"timeout"`, only when one is set), or a line
- * passed `RunStreamOptions.maxLineBytes` (`"tooLarge"`). The kinds of {@link RunTextError}.
+ * both at the stream's end, its `StreamOptions.timeout` stopped it (`"timeout"`, only when one is set), or a line
+ * passed `StreamOptions.maxLineBytes` (`"tooLarge"`). The kinds of {@link Run.TextError}.
  *
  * @public
  */
-export type RunStreamError =
+export type StreamError =
 	CommandFailedErrorOf<"nonZero" | "spawn" | "signaled" | "timeout"> | CommandOutputErrorOf<"tooLarge">;
 
 /**
@@ -277,7 +363,7 @@ export type RunStreamError =
  *
  * @public
  */
-export type RunSpawnError = CommandFailedErrorOf<"spawn">;
+export type SpawnError = CommandFailedErrorOf<"spawn">;
 
 /**
  * How {@link Run.detachSettled} can fail: the process could not be started, or its exit could not be read
@@ -285,7 +371,7 @@ export type RunSpawnError = CommandFailedErrorOf<"spawn">;
  *
  * @public
  */
-export type RunDetachSettledError = CommandFailedErrorOf<"nonZero" | "signaled" | "spawn">;
+export type DetachSettledError = CommandFailedErrorOf<"nonZero" | "signaled" | "spawn">;
 
 /** Applied inside every `Run` span: see `SpanVeil.veil` in `@effected/telemetry`. */
 const veiled = SpanVeil.veil(commandStandIn);
@@ -312,7 +398,7 @@ const lossy = new TextDecoder();
  */
 const drain = <Out extends string | Uint8Array>(
 	command: ChildProcess.Command,
-	options: RunOptions | undefined,
+	options: Options | undefined,
 	tee: Stdio.Stdio | undefined,
 	collectStdout: (
 		stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
@@ -328,7 +414,7 @@ const drain = <Out extends string | Uint8Array>(
 			// The grace backs the spawner's own release too, for an interruption from outside the run.
 			const spawned = grace === undefined ? command : backstopKill(command, grace);
 			const handle = yield* SpawnMetrics.observeSpawn(spawns, spawner.spawn(spawned));
-			const limit = options?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
+			const limit = options?.maxOutputBytes ?? MAX_OUTPUT_BYTES;
 			const out = tee === undefined ? handle.stdout : Stream.tapSink(handle.stdout, tee.stdout());
 			const err = tee === undefined ? handle.stderr : Stream.tapSink(handle.stderr, tee.stderr());
 			// { concurrency: "unbounded" } is load-bearing, not a style choice:
@@ -356,19 +442,17 @@ const drain = <Out extends string | Uint8Array>(
 	);
 
 /** The run's kill grace: `killGrace`, else the default under a timeout unless the command sets its own `forceKillAfter`. */
-const killGraceOf = (command: ChildProcess.Command, options: RunOptions | undefined): Duration.Input | undefined => {
+const killGraceOf = (command: ChildProcess.Command, options: Options | undefined): Duration.Input | undefined => {
 	if (options?.killGrace !== undefined) return options.killGrace;
 	if (options?.timeout === undefined) return undefined;
 	const own = ChildProcess.isStandardCommand(command) ? command.options.forceKillAfter : undefined;
-	return own === undefined ? DEFAULT_KILL_GRACE : undefined;
+	return own === undefined ? KILL_GRACE : undefined;
 };
 
 /** `command` with `forceKillAfter: grace` on every part that sets none of its own. */
 const backstopKill = (command: ChildProcess.Command, grace: Duration.Input): ChildProcess.Command => {
 	if (ChildProcess.isStandardCommand(command)) {
-		return command.options.forceKillAfter === undefined
-			? Run.setKillOptions(command, { forceKillAfter: grace })
-			: command;
+		return command.options.forceKillAfter === undefined ? setKillOptions(command, { forceKillAfter: grace }) : command;
 	}
 	return ChildProcess.pipeTo(backstopKill(command.left, grace), backstopKill(command.right, grace), command.options);
 };
@@ -376,7 +460,7 @@ const backstopKill = (command: ChildProcess.Command, grace: Duration.Input): Chi
 /** Spawns, collects both streams concurrently as text, and awaits exit. */
 const collectRaw = (
 	command: ChildProcess.Command,
-	options: RunOptions | undefined,
+	options: Options | undefined,
 	tee: Stdio.Stdio | undefined,
 ): Effect.Effect<CommandOutput, RawFailure, ChildProcessSpawner.ChildProcessSpawner> =>
 	Effect.map(drain(command, options, tee, collectBounded), ({ stdout, stderr, exitCode }) => {
@@ -407,12 +491,12 @@ const collectRaw = (
  */
 const classify = <A>(
 	command: ChildProcess.Command,
-	options: RunOptions | undefined,
+	options: Options | undefined,
 	raw: Effect.Effect<A, RawFailure, ChildProcessSpawner.ChildProcessSpawner>,
-): Effect.Effect<A, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> => {
+): Effect.Effect<A, CollectError, ChildProcessSpawner.ChildProcessSpawner> => {
 	const classified = classifier(command, options);
 	return SpanVeil.catchCauseAlways(raw, (cause) =>
-		Effect.failCause(SpanVeil.mapCauseValues<RawFailure, RunCollectError>(cause, classified)),
+		Effect.failCause(SpanVeil.mapCauseValues<RawFailure, CollectError>(cause, classified)),
 	);
 };
 
@@ -420,8 +504,8 @@ const classify = <A>(
 const classifySpawn = <A>(
 	command: ChildProcess.Command,
 	raw: Effect.Effect<A, PlatformError.PlatformError, ChildProcessSpawner.ChildProcessSpawner>,
-): Effect.Effect<A, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> =>
-	classify(command, undefined, raw) as Effect.Effect<A, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner>;
+): Effect.Effect<A, SpawnError, ChildProcessSpawner.ChildProcessSpawner> =>
+	classify(command, undefined, raw) as Effect.Effect<A, SpawnError, ChildProcessSpawner.ChildProcessSpawner>;
 
 /**
  * One raw failure mode (or a defect, when `defect` is set) in this package's taxonomy: `classify`'s mapping, which
@@ -431,21 +515,21 @@ const classifySpawn = <A>(
  */
 const classifier = (
 	command: ChildProcess.Command,
-	options: Pick<RunOptions, "redact"> | undefined,
+	options: Pick<Options, "redact"> | undefined,
 ): ((value: unknown, defect: boolean) => unknown) => {
 	const described = describeCommand(command, options?.redact);
 	return (value, defect) =>
 		value instanceof OutputTooLargeError
 			? outputOf({ kind: "tooLarge", command: described.command, cause: value })
 			: value instanceof DeadlineExceededError
-				? CommandFailedError.timedOut(command, options?.redact, endedBy(value.stopped))
+				? CommandError.timedOut(command, options?.redact, endedBy(value.stopped))
 				: value instanceof ChildSignaledError
-					? CommandFailedError.signaled(command, { signal: value.signal, ...signaledOutput(value) }, options?.redact)
+					? CommandError.signaled(command, { signal: value.signal, ...signaledOutput(value) }, options?.redact)
 					: defect
 						? PlatformError.isPlatformError(value)
 							? described.cause(value)
 							: value
-						: CommandFailedError.spawn(command, value as PlatformError.PlatformError, options?.redact);
+						: CommandError.spawn(command, value as PlatformError.PlatformError, options?.redact);
 };
 
 /** How a stopped child ended, in `CommandFailedError.timedOut`'s terms. */
@@ -458,9 +542,9 @@ const endedBy = (stopped: Stopped) => ({
 /** `collectRaw`, classified. */
 const collectClassified = (
 	command: ChildProcess.Command,
-	options: RunOptions | undefined,
+	options: Options | undefined,
 	tee: Stdio.Stdio | undefined,
-): Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<CommandOutput, CollectError, ChildProcessSpawner.ChildProcessSpawner> =>
 	classify(command, options, collectRaw(command, options, tee));
 
 /**
@@ -469,8 +553,8 @@ const collectClassified = (
  */
 const exitClassified = (
 	command: ChildProcess.Command,
-	options: RunOptions | undefined,
-): Effect.Effect<number, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> =>
+	options: Options | undefined,
+): Effect.Effect<number, CollectError, ChildProcessSpawner.ChildProcessSpawner> =>
 	classify(
 		command,
 		options,
@@ -481,9 +565,9 @@ const exitClassified = (
 const requireZero = (
 	command: ChildProcess.Command,
 	output: CommandOutput,
-	options: RunOptions | undefined,
+	options: Options | undefined,
 ): Effect.Effect<CommandOutput, CommandFailedErrorOf<"nonZero">> =>
-	output.succeeded ? Effect.succeed(output) : Effect.fail(CommandFailedError.nonZero(command, output, options?.redact));
+	output.succeeded ? Effect.succeed(output) : Effect.fail(CommandError.nonZero(command, output, options?.redact));
 
 /**
  * The command a span records: the program name, or a fixed `(shell)` for a shell string, whose command is the whole
@@ -564,7 +648,7 @@ type StreamFailure =
  */
 const streamed = (
 	command: ChildProcess.Command,
-	options: RunStreamOptions | undefined,
+	options: StreamOptions | undefined,
 ): Effect.Effect<
 	Stream.Stream<string, StreamFailure>,
 	PlatformError.PlatformError,
@@ -617,7 +701,7 @@ const streamed = (
 		}
 		const source = options?.includeStderr === true ? handle.all : handle.stdout;
 		const lines = source.pipe(
-			boundedLines(options?.maxLineBytes ?? DEFAULT_MAX_OUTPUT_BYTES),
+			boundedLines(options?.maxLineBytes ?? MAX_OUTPUT_BYTES),
 			Stream.catchTag("OutputTooLargeError", (error) =>
 				// The timeout claimed the child first: the stream is a timeout, as for the collecting members.
 				Stream.fromEffectDrain(
@@ -650,748 +734,671 @@ const streamed = (
 	});
 
 /**
- * Structured running of core `ChildProcess.Command` values.
+ * Spawns `command`, collects stdout and stderr concurrently, and resolves
+ * with the {@link Run.CommandOutput} once the process exits.
  *
  * @remarks
- * These are free functions over core's contract, **not** a service: core's
- * `ChildProcessSpawner` already is the subprocess service, and wrapping it in a
- * second one is the re-declaration this package exists not to repeat. Tests
- * script the spawner with {@link ScriptedSpawner}, not these.
+ * A non-zero exit is a *result* here, not a failure — see the module's
+ * remarks for the split against {@link Run.text}, {@link Run.lines} and
+ * {@link Run.json}.
  *
- * A non-zero exit is a *result* for {@link Run.collect}, {@link Run.exitCode},
- * {@link Run.succeeds} and {@link Run.jsonLine}, and a typed *failure* for
- * {@link Run.text}, {@link Run.lines}, {@link Run.json}, {@link Run.bytes},
- * which alone hands back stdout undecoded, and {@link Run.stream}, which fails
- * at its end, after every line — the split is
- * deliberate, matching core (where a non-zero exit is a success) at the
- * reporting level while giving the interpreting helpers the ergonomics callers
- * actually want.
+ * The declared failure is {@link Run.CollectError}, exactly the kinds this
+ * combinator can raise:
  *
- * The interpreting helpers also **trim**: {@link Run.text} strips leading and
- * trailing whitespace from the whole result — not just a trailing newline —
- * and {@link Run.lines} trims each line. Fixed-column output whose first
- * column can be whitespace (`git status --porcelain`) silently loses that
- * column through either, producing plausible wrong values rather than an
- * error. Parse that kind of output from the untrimmed `stdout` of
- * {@link Run.collect}'s {@link CommandOutput} instead.
+ * - {@link CommandError.CommandFailedError} of kind `"spawn"`: the process never started
+ *   (executable missing, platform refused), **or** the platform failed while
+ *   reading a stream or awaiting the exit — this arm absorbs every
+ *   `PlatformError`, not only spawn-time ones.
+ * - {@link CommandError.CommandFailedError} of kind `"signaled"`: the process ran and a
+ *   signal the run did not send ended it (its own `kill -KILL $$`, the
+ *   kernel's OOM killer, another process). The signal is in `signal`, read
+ *   from the spawner's exit status, and both captured streams are carried.
+ * - {@link CommandError.CommandFailedError} of kind `"timeout"`, only when
+ *   {@link Run.Options.timeout} is set: the run stopped the child. It carries
+ *   the stopped child's exit code or signal and, when the run held the
+ *   {@link Run.Options.killGrace}, whether it needed `SIGKILL`.
+ * - {@link CommandError.CommandOutputError} of kind `"tooLarge"`: captured output
+ *   exceeded {@link Run.Options.maxOutputBytes} (default
+ *   {@link Run.MAX_OUTPUT_BYTES}).
  *
- * **What a span receives.** Every member but {@link Run.stream} is a span
- * (`effected.commands.Run.<member>`) that covers the child's whole run and
- * carries the command's name and argument count as attributes, never the
- * arguments. Nothing the child printed is in what the span receives: not its
- * attributes, and not its exit. A span ends with an empty token in place of the
- * success value (a {@link CommandOutput}, the text, the lines, the bytes, the
- * decoded JSON), and when the run fails, with a stand-in of the error that has
- * the same `_tag`, `kind`, message, command, redacted arguments, exit code and
- * signal but no captured stream and no parse or decode `cause`. The span still
- * ends as a failure, so its status and error kind read as before. The caller
- * receives the real value and the whole error, output included. Once it holds
- * them, the caller's own spans, logs and messages are its responsibility: an
- * `Effect.fn` of its own that returns the output hands that output to its span.
+ * Never kind `"nonZero"` — a non-zero exit is a result — and never
+ * `"notJson"` or `"schema"`, which belong to {@link Run.json} and
+ * {@link Run.jsonLine}. An exhaustive `switch` on `kind` therefore has no
+ * arm for them.
  *
- * **A failure can arrive as a defect.** When a finalizer of the run's scope
- * dies while it closes, core puts its `Die` beside the run's failure and
- * elects that failure to a defect too, so the caller's cause is
- * `Die(CommandFailedError), Die(finalizer defect)`: the real error, captured
- * streams included, in the defect channel, where no `Effect.catch` reaches.
- * A caller that logs, records or reports defects hands that output on with
- * them; map the cause through `OutputVeil.commandStandInCause` first, or
- * wrap its own span with `OutputVeil`. If an interruption of the caller is
- * pending at that moment, core skips every recovery handler of an
- * interruptible region. `Run` classifies and veils in an uninterruptible
- * region, so the span still ends with
- * `Die(stand-in), Die(finalizer defect), Interrupt`; the unveil outside the
- * span is skipped, so the caller receives the same stand-ins, without the
- * output.
+ * Any of these can arrive as a defect instead: when a finalizer of the
+ * run's scope dies as it closes, the caller's cause holds the real error,
+ * its captured `stdout` and `stderr` included, as a `Die` beside the
+ * finalizer's. A caller that logs or records defects should pass the cause
+ * through `OutputVeil.commandStandInCause` before it does, so the record
+ * holds the stand-in. Under an interruption pending as that finalizer dies
+ * the caller receives the stand-ins already, but an interruption in the
+ * cause is no proof of that, so map it regardless (see the module's remarks).
  *
- * **Two interruptions that read differently.** An interruption pending when
- * the run fails (the child already ended, its scope still closing, no dying
- * finalizer) ends the span with `Fail(stand-in), Interrupt` and gives the
- * caller the interruption alone. An interruption that ends a running child
- * means the run never fails: the span ends with the interruption alone, and so
- * does the caller. Neither holds output. An interruption that arrives after
- * the run returned its failure is different again. The un-veiling is done by
- * then, so a command error that arrived as a defect stays in the caller's
- * cause, captured streams included, beside the `Interrupt`; a typed failure
- * stays too unless the interruption skips a recovery handler, which drops it.
- * So an interruption in a cause does not mean the errors beside it are
- * stand-ins. `OutputVeil.catchCauseAlways` maps a cause where no interruption
- * can skip the mapping.
- *
- * @example
+ * @example A child whose stdout is read and bounded, stdin and stderr ignored
  * ```ts
  * import { Run } from "@effected/commands";
- * import * as NodeServices from "@effect/platform-node/NodeServices";
  * import { Effect } from "effect";
  * import { ChildProcess } from "effect/process";
  *
- * const program = Effect.gen(function* () {
- *   const sha = yield* Run.text(ChildProcess.make("git", ["rev-parse", "HEAD"]), { timeout: "10 seconds" });
- *   const clean = yield* Run.succeeds(ChildProcess.make("git", ["diff", "--quiet"]));
- *   return { sha, clean };
- * });
- *
- * Effect.runPromise(program.pipe(Effect.provide(NodeServices.layer)));
+ * // stderr is "ignore", so it is never captured and never counted against
+ * // maxOutputBytes: only stdout is read, and the run fails "tooLarge" the
+ * // moment its 1025th byte arrives. The timeout stops a child that never
+ * // answers, and killGrace sends SIGKILL to one that ignores SIGTERM; given
+ * // explicitly, it bounds an interruption from outside the run too.
+ * const version = (file: string) =>
+ *   Run.collect(ChildProcess.make(file, ["--version"], { stdin: "ignore", stderr: "ignore" }), {
+ *     maxOutputBytes: 1024,
+ *     timeout: "30 seconds",
+ *     killGrace: "2 seconds",
+ *   }).pipe(
+ *     Effect.map((output) => (output.exitCode === 0 ? output.stdout.trim() : undefined)),
+ *     Effect.catchTag("CommandFailedError", (error) => {
+ *       switch (error.kind) {
+ *         case "spawn":
+ *         case "signaled":
+ *         case "timeout":
+ *           return Effect.succeed(undefined);
+ *       }
+ *     }),
+ *   );
  * ```
  *
  * @public
  */
-export class Run {
-	private constructor() {}
+export const collect: (
+	command: ChildProcess.Command,
+	options?: Options,
+) => Effect.Effect<CommandOutput, CollectError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
+	Effect.fn("effected.commands.Run.collect")(function* (command: ChildProcess.Command, options?: Options) {
+		yield* annotate(command);
+		return yield* collectClassified(command, options, undefined);
+	}, veiled),
+);
 
-	/**
-	 * Spawns `command`, collects stdout and stderr concurrently, and resolves
-	 * with the {@link CommandOutput} once the process exits.
-	 *
-	 * @remarks
-	 * A non-zero exit is a *result* here, not a failure — see {@link Run}'s
-	 * remarks for the split against {@link Run.text}, {@link Run.lines} and
-	 * {@link Run.json}.
-	 *
-	 * The declared failure is {@link RunCollectError}, exactly the kinds this
-	 * combinator can raise:
-	 *
-	 * - {@link CommandFailedError} of kind `"spawn"`: the process never started
-	 *   (executable missing, platform refused), **or** the platform failed while
-	 *   reading a stream or awaiting the exit — this arm absorbs every
-	 *   `PlatformError`, not only spawn-time ones.
-	 * - {@link CommandFailedError} of kind `"signaled"`: the process ran and a
-	 *   signal the run did not send ended it (its own `kill -KILL $$`, the
-	 *   kernel's OOM killer, another process). The signal is in `signal`, read
-	 *   from the spawner's exit status, and both captured streams are carried.
-	 * - {@link CommandFailedError} of kind `"timeout"`, only when
-	 *   {@link RunOptions.timeout} is set: the run stopped the child. It carries
-	 *   the stopped child's exit code or signal and, when the run held the
-	 *   {@link RunOptions.killGrace}, whether it needed `SIGKILL`.
-	 * - {@link CommandOutputError} of kind `"tooLarge"`: captured output
-	 *   exceeded {@link RunOptions.maxOutputBytes} (default
-	 *   {@link DEFAULT_MAX_OUTPUT_BYTES}).
-	 *
-	 * Never kind `"nonZero"` — a non-zero exit is a result — and never
-	 * `"notJson"` or `"schema"`, which belong to {@link Run.json} and
-	 * {@link Run.jsonLine}. An exhaustive `switch` on `kind` therefore has no
-	 * arm for them.
-	 *
-	 * Any of these can arrive as a defect instead: when a finalizer of the
-	 * run's scope dies as it closes, the caller's cause holds the real error,
-	 * its captured `stdout` and `stderr` included, as a `Die` beside the
-	 * finalizer's. A caller that logs or records defects should pass the cause
-	 * through `OutputVeil.commandStandInCause` before it does, so the record
-	 * holds the stand-in. Under an interruption pending as that finalizer dies
-	 * the caller receives the stand-ins already, but an interruption in the
-	 * cause is no proof of that, so map it regardless (see {@link Run}).
-	 *
-	 * @example A child whose stdout is read and bounded, stdin and stderr ignored
-	 * ```ts
-	 * import { Run } from "@effected/commands";
-	 * import { Effect } from "effect";
-	 * import { ChildProcess } from "effect/process";
-	 *
-	 * // stderr is "ignore", so it is never captured and never counted against
-	 * // maxOutputBytes: only stdout is read, and the run fails "tooLarge" the
-	 * // moment its 1025th byte arrives. The timeout stops a child that never
-	 * // answers, and killGrace sends SIGKILL to one that ignores SIGTERM; given
-	 * // explicitly, it bounds an interruption from outside the run too.
-	 * const version = (file: string) =>
-	 *   Run.collect(ChildProcess.make(file, ["--version"], { stdin: "ignore", stderr: "ignore" }), {
-	 *     maxOutputBytes: 1024,
-	 *     timeout: "30 seconds",
-	 *     killGrace: "2 seconds",
-	 *   }).pipe(
-	 *     Effect.map((output) => (output.exitCode === 0 ? output.stdout.trim() : undefined)),
-	 *     Effect.catchTag("CommandFailedError", (error) => {
-	 *       switch (error.kind) {
-	 *         case "spawn":
-	 *         case "signaled":
-	 *         case "timeout":
-	 *           return Effect.succeed(undefined);
-	 *       }
-	 *     }),
-	 *   );
-	 * ```
-	 */
-	static readonly collect: (
-		command: ChildProcess.Command,
-		options?: RunOptions,
-	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
-		Effect.fn("effected.commands.Run.collect")(function* (command: ChildProcess.Command, options?: RunOptions) {
+/**
+ * Like {@link Run.collect}, but also tees each stream to the `Stdio` in `R`
+ * as it arrives, for a caller that wants live output alongside the captured
+ * {@link Run.CommandOutput}.
+ *
+ * @remarks
+ * Reachability of the error arms is exactly {@link Run.collect}'s, but the
+ * tee adds a second *source* for kind `"spawn"`: a failing `Stdio` sink
+ * (EPIPE when the host's own stdout is a closed pipe) is classified there
+ * too, even though the child started and ran.
+ *
+ * @public
+ */
+export const collectTee: (
+	command: ChildProcess.Command,
+	options?: Options,
+) => Effect.Effect<CommandOutput, CollectError, ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio> =
+	SpanVeil.unveiled(
+		Effect.fn("effected.commands.Run.collectTee")(function* (command: ChildProcess.Command, options?: Options) {
 			yield* annotate(command);
-			return yield* collectClassified(command, options, undefined);
+			const stdio = yield* Stdio.Stdio;
+			return yield* collectClassified(command, options, stdio);
 		}, veiled),
 	);
 
-	/**
-	 * Like {@link Run.collect}, but also tees each stream to the `Stdio` in `R`
-	 * as it arrives, for a caller that wants live output alongside the captured
-	 * {@link CommandOutput}.
-	 *
-	 * @remarks
-	 * Reachability of the error arms is exactly {@link Run.collect}'s, but the
-	 * tee adds a second *source* for kind `"spawn"`: a failing `Stdio` sink
-	 * (EPIPE when the host's own stdout is a closed pipe) is classified there
-	 * too, even though the child started and ran.
-	 */
-	static readonly collectTee: (
-		command: ChildProcess.Command,
-		options?: RunOptions,
-	) => Effect.Effect<CommandOutput, RunCollectError, ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio> =
-		SpanVeil.unveiled(
-			Effect.fn("effected.commands.Run.collectTee")(function* (command: ChildProcess.Command, options?: RunOptions) {
-				yield* annotate(command);
-				const stdio = yield* Stdio.Stdio;
-				return yield* collectClassified(command, options, stdio);
-			}, veiled),
-		);
-
-	/**
-	 * Runs `command` and resolves with its stdout as raw bytes on a zero exit —
-	 * NULs, invalid UTF-8 and all.
-	 *
-	 * @remarks
-	 * For output that is data rather than text: a blob from `git show :path`,
-	 * an archive on stdout, anything a check inspects byte for byte. Every
-	 * other helper decodes stdout as UTF-8, which replaces invalid sequences
-	 * with U+FFFD and so destroys exactly what such a check looks for.
-	 *
-	 * The semantics are {@link Run.text}'s: a non-zero exit fails
-	 * {@link CommandFailedError} of kind `"nonZero"`, a signal exit kind
-	 * `"signaled"`, more than {@link RunOptions.maxOutputBytes} on either stream fails
-	 * {@link CommandOutputError} of kind `"tooLarge"`, and an opted-in
-	 * {@link RunOptions.timeout} fails kind `"timeout"`. stdout and stderr are
-	 * drained concurrently, as every helper here drains them. Any of these
-	 * failures can arrive as a defect carrying the whole error, as
-	 * {@link Run.collect} describes.
-	 *
-	 * {@link RunOptions.redact} scrubs stderr and every error — a failure's
-	 * `stdout` is the bytes decoded as text, then redacted — but **never the
-	 * returned bytes**: redaction rewrites text, and rewriting a blob corrupts
-	 * it. A command whose stdout can carry a secret should not be read this
-	 * way.
-	 */
-	static readonly bytes: (
-		command: ChildProcess.Command,
-		options?: RunOptions,
-	) => Effect.Effect<Uint8Array, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
-		Effect.fn("effected.commands.Run.bytes")(function* (command: ChildProcess.Command, options?: RunOptions) {
-			yield* annotate(command);
-			const drained = yield* classify(command, options, drain(command, options, undefined, collectBoundedBytes));
-			if (drained.exitCode !== 0) {
-				const secrets = options?.redact;
-				const output = CommandOutput.make({
-					stdout: safeText(lossy.decode(drained.stdout), secrets),
-					stderr: safeText(drained.stderr, secrets),
-					exitCode: drained.exitCode,
-				});
-				return yield* Effect.fail(CommandFailedError.nonZero(command, output, secrets));
-			}
-			return drained.stdout;
-		}, veiled),
-	);
-
-	/**
-	 * Runs `command` and resolves with trimmed stdout on a zero exit.
-	 *
-	 * @remarks
-	 * A non-zero exit is a typed failure here — {@link CommandFailedError} —
-	 * unlike {@link Run.collect}, {@link Run.exitCode} and {@link Run.succeeds},
-	 * which treat it as a result.
-	 *
-	 * The trim strips **leading and trailing whitespace**, not just the trailing
-	 * newline. For parse-sensitive output where leading whitespace is data
-	 * (`git status --porcelain`, whose first entry's status column it would
-	 * silently eat), use {@link Run.collect} and read its {@link CommandOutput}'s
-	 * untrimmed `stdout` instead.
-	 */
-	static readonly text: (
-		command: ChildProcess.Command,
-		options?: RunOptions,
-	) => Effect.Effect<string, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
-		Effect.fn("effected.commands.Run.text")(function* (command: ChildProcess.Command, options?: RunOptions) {
-			yield* annotate(command);
-			const output = yield* collectClassified(command, options, undefined);
-			const checked = yield* requireZero(command, output, options);
-			return checked.stdout.trim();
-		}, veiled),
-	);
-
-	/**
-	 * Runs `command` and resolves with stdout split into trimmed, non-empty
-	 * lines on a zero exit.
-	 *
-	 * @remarks
-	 * A non-zero exit is a typed failure here — {@link CommandFailedError} —
-	 * matching {@link Run.text} and {@link Run.json}.
-	 */
-	static readonly lines: (
-		command: ChildProcess.Command,
-		options?: RunOptions,
-	) => Effect.Effect<Array<string>, RunTextError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
-		Effect.fn("effected.commands.Run.lines")(function* (command: ChildProcess.Command, options?: RunOptions) {
-			yield* annotate(command);
-			const output = yield* collectClassified(command, options, undefined);
-			const checked = yield* requireZero(command, output, options);
-			return checked.stdout
-				.split(/\r?\n/)
-				.map((line) => line.trim())
-				.filter((line) => line.length > 0);
-		}, veiled),
-	);
-
-	/**
-	 * Runs `command`, parses stdout as JSON and decodes it against `schema` on
-	 * a zero exit.
-	 *
-	 * @remarks
-	 * Fails with {@link CommandOutputError} when stdout is not JSON or does not
-	 * decode; a non-zero exit fails with {@link CommandFailedError}, matching
-	 * {@link Run.text} and {@link Run.lines}.
-	 *
-	 * This parses the **whole** of stdout and requires a zero exit. For a
-	 * protocol payload located by scanning stdout lines from the end — tolerant
-	 * of noise around it and of a non-zero exit — use {@link Run.jsonLine}
-	 * instead.
-	 */
-	static readonly json: <A, I>(
-		command: ChildProcess.Command,
-		schema: Schema.Codec<A, I>,
-		options?: RunOptions,
-	) => Effect.Effect<A, RunJsonError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
-		Effect.fn("effected.commands.Run.json")(function* <A, I>(
-			command: ChildProcess.Command,
-			schema: Schema.Codec<A, I>,
-			options?: RunOptions,
-		) {
-			yield* annotate(command);
-			const described = describeCommand(command, options?.redact);
-			const output = yield* collectClassified(command, options, undefined);
-			const checked = yield* requireZero(command, output, options);
-			const parsed = yield* Effect.try({
-				try: () => JSON.parse(checked.stdout) as unknown,
-				catch: (cause) => outputOf({ kind: "notJson", command: described.command, cause }),
+/**
+ * Runs `command` and resolves with its stdout as raw bytes on a zero exit —
+ * NULs, invalid UTF-8 and all.
+ *
+ * @remarks
+ * For output that is data rather than text: a blob from `git show :path`,
+ * an archive on stdout, anything a check inspects byte for byte. Every
+ * other helper decodes stdout as UTF-8, which replaces invalid sequences
+ * with U+FFFD and so destroys exactly what such a check looks for.
+ *
+ * The semantics are {@link Run.text}'s: a non-zero exit fails
+ * {@link CommandError.CommandFailedError} of kind `"nonZero"`, a signal exit kind
+ * `"signaled"`, more than {@link Run.Options.maxOutputBytes} on either stream fails
+ * {@link CommandError.CommandOutputError} of kind `"tooLarge"`, and an opted-in
+ * {@link Run.Options.timeout} fails kind `"timeout"`. stdout and stderr are
+ * drained concurrently, as every helper here drains them. Any of these
+ * failures can arrive as a defect carrying the whole error, as
+ * {@link Run.collect} describes.
+ *
+ * {@link Run.Options.redact} scrubs stderr and every error — a failure's
+ * `stdout` is the bytes decoded as text, then redacted — but **never the
+ * returned bytes**: redaction rewrites text, and rewriting a blob corrupts
+ * it. A command whose stdout can carry a secret should not be read this
+ * way.
+ *
+ * @public
+ */
+export const bytes: (
+	command: ChildProcess.Command,
+	options?: Options,
+) => Effect.Effect<Uint8Array, TextError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
+	Effect.fn("effected.commands.Run.bytes")(function* (command: ChildProcess.Command, options?: Options) {
+		yield* annotate(command);
+		const drained = yield* classify(command, options, drain(command, options, undefined, collectBoundedBytes));
+		if (drained.exitCode !== 0) {
+			const secrets = options?.redact;
+			const output = CommandOutput.make({
+				stdout: safeText(lossy.decode(drained.stdout), secrets),
+				stderr: safeText(drained.stderr, secrets),
+				exitCode: drained.exitCode,
 			});
-			return yield* Schema.decodeUnknownEffect(schema)(parsed).pipe(
-				Effect.catch((cause) => Effect.fail(outputOf({ kind: "schema", command: described.command, cause }))),
-			);
-		}, veiled),
-	);
+			return yield* Effect.fail(CommandError.nonZero(command, output, secrets));
+		}
+		return drained.stdout;
+	}, veiled),
+);
 
-	/**
-	 * Runs `command` and, **scanning stdout lines from the end**, resolves with
-	 * the first line that both parses as JSON and decodes against `schema` —
-	 * the framing variant of {@link Run.json}, for a child that reports through
-	 * a single JSON protocol payload near the end of its output.
-	 *
-	 * @remarks
-	 * The framing tolerates noise on **both sides** of the payload: noise before
-	 * it (a subprocess-loaded hook's own `console.log`, a tool's warnings) and
-	 * noise after it (a hook logging from `process.on("exit", ...)` fires after
-	 * the payload has flushed). Lines are split on
-	 * `\r?\n`, whitespace-only lines are dropped, and the scan runs from the last
-	 * line backwards until one decodes. The tolerance is positional, not
-	 * volumetric: the whole of stdout is still captured under
-	 * {@link RunOptions.maxOutputBytes} (default
-	 * {@link DEFAULT_MAX_OUTPUT_BYTES}, 16 MiB), so a child whose noise exceeds
-	 * the ceiling fails typed as `"tooLarge"` before any line is examined —
-	 * raise the ceiling for a child known to be loud in volume.
-	 *
-	 * The scan's consequence: when **multiple** lines decode under `schema`, the
-	 * **last** one wins. A child must therefore never emit two schema-valid
-	 * lines, and a consumer schema should be shaped so an accidental log line
-	 * cannot satisfy it — a discriminated envelope with a required literal field
-	 * (`ok: true | false`, the shape `@effected/workspaces`' `ReplayPayload`
-	 * uses) rather than a permissive record a stray `console.log(someObject)`
-	 * might match.
-	 *
-	 * Unlike {@link Run.json}, this parses **regardless of the exit code** — a
-	 * deliberate posture, not an oversight. A protocol payload discriminates
-	 * success in-band (its own `ok` field, its own error shape), so the payload
-	 * outranks the exit code: a child that crashes *after* flushing its payload
-	 * still reported, and a caller that wants exit-code semantics has
-	 * {@link Run.json}. When no line decodes anywhere, the typed
-	 * {@link CommandOutputError} carries the exit code and both captured streams
-	 * (redacted) as context, so the failure is diagnosable without re-running.
-	 * Its `kind` preserves the near-miss diagnostic: `"schema"` when at least
-	 * one line parsed as JSON but none decoded — with the **last parseable
-	 * line's** decode failure as `cause`, that line being the most probable
-	 * intended payload — and `"notJson"` only when no non-empty line was JSON at
-	 * all (carrying the last non-empty line's parse error). A spawn failure or
-	 * an opted-in timeout still fails with {@link CommandFailedError}.
-	 */
-	static readonly jsonLine: <A, I>(
+/**
+ * Runs `command` and resolves with trimmed stdout on a zero exit.
+ *
+ * @remarks
+ * A non-zero exit is a typed failure here — {@link CommandError.CommandFailedError} —
+ * unlike {@link Run.collect}, {@link Run.exitCode} and {@link Run.succeeds},
+ * which treat it as a result.
+ *
+ * The trim strips **leading and trailing whitespace**, not just the trailing
+ * newline. For parse-sensitive output where leading whitespace is data
+ * (`git status --porcelain`, whose first entry's status column it would
+ * silently eat), use {@link Run.collect} and read its {@link Run.CommandOutput}'s
+ * untrimmed `stdout` instead.
+ *
+ * @public
+ */
+export const text: (
+	command: ChildProcess.Command,
+	options?: Options,
+) => Effect.Effect<string, TextError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
+	Effect.fn("effected.commands.Run.text")(function* (command: ChildProcess.Command, options?: Options) {
+		yield* annotate(command);
+		const output = yield* collectClassified(command, options, undefined);
+		const checked = yield* requireZero(command, output, options);
+		return checked.stdout.trim();
+	}, veiled),
+);
+
+/**
+ * Runs `command` and resolves with stdout split into trimmed, non-empty
+ * lines on a zero exit.
+ *
+ * @remarks
+ * A non-zero exit is a typed failure here — {@link CommandError.CommandFailedError} —
+ * matching {@link Run.text} and {@link Run.json}.
+ *
+ * @public
+ */
+export const lines: (
+	command: ChildProcess.Command,
+	options?: Options,
+) => Effect.Effect<Array<string>, TextError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
+	Effect.fn("effected.commands.Run.lines")(function* (command: ChildProcess.Command, options?: Options) {
+		yield* annotate(command);
+		const output = yield* collectClassified(command, options, undefined);
+		const checked = yield* requireZero(command, output, options);
+		return checked.stdout
+			.split(/\r?\n/)
+			.map((line) => line.trim())
+			.filter((line) => line.length > 0);
+	}, veiled),
+);
+
+/**
+ * Runs `command`, parses stdout as JSON and decodes it against `schema` on
+ * a zero exit.
+ *
+ * @remarks
+ * Fails with {@link CommandError.CommandOutputError} when stdout is not JSON or does not
+ * decode; a non-zero exit fails with {@link CommandError.CommandFailedError}, matching
+ * {@link Run.text} and {@link Run.lines}.
+ *
+ * This parses the **whole** of stdout and requires a zero exit. For a
+ * protocol payload located by scanning stdout lines from the end — tolerant
+ * of noise around it and of a non-zero exit — use {@link Run.jsonLine}
+ * instead.
+ *
+ * @public
+ */
+export const json: <A, I>(
+	command: ChildProcess.Command,
+	schema: Schema.Codec<A, I>,
+	options?: Options,
+) => Effect.Effect<A, JsonError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
+	Effect.fn("effected.commands.Run.json")(function* <A, I>(
 		command: ChildProcess.Command,
 		schema: Schema.Codec<A, I>,
-		options?: RunOptions,
-	) => Effect.Effect<A, RunJsonLineError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
-		Effect.fn("effected.commands.Run.jsonLine")(function* <A, I>(
-			command: ChildProcess.Command,
-			schema: Schema.Codec<A, I>,
-			options?: RunOptions,
-		) {
-			yield* annotate(command);
-			const described = describeCommand(command, options?.redact);
-			const output = yield* collectClassified(command, options, undefined);
-			// The run's context travels on every output error: when the payload line is
-			// missing or unusable, the exit code and captured streams (already redacted
-			// by collectClassified) are the only evidence of what actually went wrong.
-			const context = { exitCode: output.exitCode, stderr: output.stderr, stdout: output.stdout };
-			const candidates = output.stdout.split(/\r?\n/).filter((candidate) => candidate.trim().length > 0);
-			if (candidates.length === 0) {
-				return yield* Effect.fail(
-					outputOf({
-						kind: "notJson",
-						command: described.command,
-						cause: new Error("stdout carried no non-empty line"),
-						...context,
-					}),
-				);
-			}
-			// Scan from the END: the first candidate that both JSON-parses and decodes
-			// under the schema is the payload. The near-miss diagnostics below record
-			// the FIRST failure of each kind encountered by the scan — i.e. the LAST
-			// non-empty line's parse error and the LAST parseable line's decode issue —
-			// because the line nearest the end is the most probable intended payload.
-			let notJsonCause: unknown;
-			let schemaCause: unknown;
-			for (let index = candidates.length - 1; index >= 0; index--) {
-				const candidate = candidates[index];
-				if (candidate === undefined) continue;
-				// `Result.try`, not Schema's JSON codec: the codec drops the host
-				// SyntaxError for a bare "a valid JSON string", and the parse error's
-				// position is the near-miss evidence a "notJson" cause exists to carry
-				// (the same cause Run.json's Effect.try keeps).
-				const parsed = Result.try(() => JSON.parse(candidate) as unknown);
-				if (Result.isFailure(parsed)) {
-					notJsonCause ??= parsed.failure;
-					continue;
-				}
-				const decoded = yield* Effect.result(Schema.decodeUnknownEffect(schema)(parsed.success));
-				if (Result.isSuccess(decoded)) return decoded.success;
-				schemaCause ??= decoded.failure;
-			}
-			// Nothing decoded anywhere. When at least one line parsed as JSON, the
-			// near-miss is a schema drift — report kind "schema" with the last
-			// parseable line's decode failure; otherwise nothing was JSON at all.
+		options?: Options,
+	) {
+		yield* annotate(command);
+		const described = describeCommand(command, options?.redact);
+		const output = yield* collectClassified(command, options, undefined);
+		const checked = yield* requireZero(command, output, options);
+		const parsed = yield* Effect.try({
+			try: () => JSON.parse(checked.stdout) as unknown,
+			catch: (cause) => outputOf({ kind: "notJson", command: described.command, cause }),
+		});
+		return yield* Schema.decodeUnknownEffect(schema)(parsed).pipe(
+			Effect.catch((cause) => Effect.fail(outputOf({ kind: "schema", command: described.command, cause }))),
+		);
+	}, veiled),
+);
+
+/**
+ * Runs `command` and, **scanning stdout lines from the end**, resolves with
+ * the first line that both parses as JSON and decodes against `schema` —
+ * the framing variant of {@link Run.json}, for a child that reports through
+ * a single JSON protocol payload near the end of its output.
+ *
+ * @remarks
+ * The framing tolerates noise on **both sides** of the payload: noise before
+ * it (a subprocess-loaded hook's own `console.log`, a tool's warnings) and
+ * noise after it (a hook logging from `process.on("exit", ...)` fires after
+ * the payload has flushed). Lines are split on
+ * `\r?\n`, whitespace-only lines are dropped, and the scan runs from the last
+ * line backwards until one decodes. The tolerance is positional, not
+ * volumetric: the whole of stdout is still captured under
+ * {@link Run.Options.maxOutputBytes} (default
+ * {@link Run.MAX_OUTPUT_BYTES}, 16 MiB), so a child whose noise exceeds
+ * the ceiling fails typed as `"tooLarge"` before any line is examined —
+ * raise the ceiling for a child known to be loud in volume.
+ *
+ * The scan's consequence: when **multiple** lines decode under `schema`, the
+ * **last** one wins. A child must therefore never emit two schema-valid
+ * lines, and a consumer schema should be shaped so an accidental log line
+ * cannot satisfy it — a discriminated envelope with a required literal field
+ * (`ok: true | false`, the shape `@effected/workspaces`' `ReplayPayload`
+ * uses) rather than a permissive record a stray `console.log(someObject)`
+ * might match.
+ *
+ * Unlike {@link Run.json}, this parses **regardless of the exit code** — a
+ * deliberate posture, not an oversight. A protocol payload discriminates
+ * success in-band (its own `ok` field, its own error shape), so the payload
+ * outranks the exit code: a child that crashes *after* flushing its payload
+ * still reported, and a caller that wants exit-code semantics has
+ * {@link Run.json}. When no line decodes anywhere, the typed
+ * {@link CommandError.CommandOutputError} carries the exit code and both captured streams
+ * (redacted) as context, so the failure is diagnosable without re-running.
+ * Its `kind` preserves the near-miss diagnostic: `"schema"` when at least
+ * one line parsed as JSON but none decoded — with the **last parseable
+ * line's** decode failure as `cause`, that line being the most probable
+ * intended payload — and `"notJson"` only when no non-empty line was JSON at
+ * all (carrying the last non-empty line's parse error). A spawn failure or
+ * an opted-in timeout still fails with {@link CommandError.CommandFailedError}.
+ *
+ * @public
+ */
+export const jsonLine: <A, I>(
+	command: ChildProcess.Command,
+	schema: Schema.Codec<A, I>,
+	options?: Options,
+) => Effect.Effect<A, JsonLineError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
+	Effect.fn("effected.commands.Run.jsonLine")(function* <A, I>(
+		command: ChildProcess.Command,
+		schema: Schema.Codec<A, I>,
+		options?: Options,
+	) {
+		yield* annotate(command);
+		const described = describeCommand(command, options?.redact);
+		const output = yield* collectClassified(command, options, undefined);
+		// The run's context travels on every output error: when the payload line is
+		// missing or unusable, the exit code and captured streams (already redacted
+		// by collectClassified) are the only evidence of what actually went wrong.
+		const context = { exitCode: output.exitCode, stderr: output.stderr, stdout: output.stdout };
+		const candidates = output.stdout.split(/\r?\n/).filter((candidate) => candidate.trim().length > 0);
+		if (candidates.length === 0) {
 			return yield* Effect.fail(
-				schemaCause !== undefined
-					? outputOf({ kind: "schema", command: described.command, cause: schemaCause, ...context })
-					: outputOf({ kind: "notJson", command: described.command, cause: notJsonCause, ...context }),
+				outputOf({
+					kind: "notJson",
+					command: described.command,
+					cause: new Error("stdout carried no non-empty line"),
+					...context,
+				}),
 			);
-		}, veiled),
-	);
-
-	/**
-	 * Runs `command` and resolves with its exit code alone.
-	 *
-	 * @remarks
-	 * A non-zero exit is a *result* here, not a failure — see {@link Run}'s
-	 * remarks for the split against {@link Run.text}, {@link Run.lines} and
-	 * {@link Run.json}.
-	 *
-	 * How much the child prints does not matter either: output up to
-	 * {@link RunOptions.maxOutputBytes} is held in memory, the rest is read and
-	 * dropped, and this never fails {@link CommandOutputError} of kind
-	 * `"tooLarge"`. A child that never stops printing ends only by a signal or
-	 * by {@link RunOptions.timeout}.
-	 */
-	static readonly exitCode: (
-		command: ChildProcess.Command,
-		options?: RunOptions,
-	) => Effect.Effect<number, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
-		Effect.fn("effected.commands.Run.exitCode")(function* (command: ChildProcess.Command, options?: RunOptions) {
-			yield* annotate(command);
-			return yield* exitClassified(command, options);
-		}, veiled),
-	);
-
-	/**
-	 * Runs `command` and resolves with whether it exited zero, collapsing a
-	 * spawn, a signal exit or other classified failure to `false` rather than
-	 * propagating it.
-	 *
-	 * @remarks
-	 * The child's output is never returned and never a failure, as for
-	 * {@link Run.exitCode}, so a child that prints without limit and exits zero
-	 * succeeded.
-	 */
-	static readonly succeeds: (
-		command: ChildProcess.Command,
-		options?: RunOptions,
-	) => Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
-		Effect.fn("effected.commands.Run.succeeds")(function* (command: ChildProcess.Command, options?: RunOptions) {
-			yield* annotate(command);
-			return yield* exitClassified(command, options).pipe(
-				Effect.map((code) => code === 0),
-				Effect.catch(() => Effect.succeed(false)),
-			);
-		}, veiled),
-	);
-
-	/**
-	 * Decoded stdout lines as they arrive, for output too large or too long-lived to collect, then the child's exit.
-	 *
-	 * @remarks
-	 * Lines split as core's `Stream.splitLines` splits them (LF, CRLF or a lone CR, an empty line kept), are decoded as
-	 * UTF-8 and, with {@link RunOptions.redact}, scrubbed. The child is spawned when the stream is run and belongs to
-	 * the stream's scope.
-	 *
-	 * **The exit fails the stream, as it fails {@link Run.text}.** After the last line the stream waits for the exit: a
-	 * zero exit ends it, a non-zero exit fails it with {@link CommandFailedError} of kind `"nonZero"` (with `exitCode`),
-	 * and a signal the run did not send fails it with kind `"signaled"` (with `signal`). Either failure arrives after
-	 * every line, and carries no `stdout` or `stderr`: the lines reached the consumer already, and stderr, unless
-	 * `includeStderr` emits it, is read and discarded. There is no option to read past a failed exit, as there is none
-	 * on {@link Run.text}; a consumer for whom a non-zero exit is a result recovers it on the stream, with
-	 * `Stream.catchIf` on `kind === "nonZero"`, or uses {@link Run.collect} when the output fits in memory.
-	 *
-	 * **Every line is bounded.** A line longer than {@link RunStreamOptions.maxLineBytes} (default
-	 * {@link DEFAULT_MAX_OUTPUT_BYTES}) fails the stream with {@link CommandOutputError} of kind `"tooLarge"` the moment
-	 * it passes the bound, after the lines before it, and stops the child; nothing is truncated, as nothing is for
-	 * `maxOutputBytes`. So the stream holds at most one bounded line, however much or however the child writes.
-	 *
-	 * **The child never outlives the stream.** A consumer that stops reading early (`Stream.take`, an interruption, a
-	 * failure downstream) closes the stream's scope, which stops a child still running with its `killSignal` and waits
-	 * for its exit, escalating to `SIGKILL` after {@link RunOptions.killGrace} when one applies, as every other member
-	 * stops a child. An {@link RunOptions.timeout} runs from the spawn, whatever pace the consumer reads at, and fails
-	 * the stream with kind `"timeout"` once the child is stopped. A spawn or read failure is kind `"spawn"`.
-	 *
-	 * No span covers the stream (its life is the consumer's), and none of its errors carries what the child wrote.
-	 * The spawn metrics count each streamed child once, by how it ended.
-	 *
-	 * @example A follower that reports a failed exit after its last line
-	 * ```ts
-	 * import { Run } from "@effected/commands";
-	 * import { Clock, Effect, Stream } from "effect";
-	 * import { ChildProcess } from "effect/process";
-	 *
-	 * const follow = Run.stream(ChildProcess.make("tool", ["--watch"]), { timeout: "10 minutes", maxLineBytes: 65_536 }).pipe(
-	 *   Stream.runForEach((line) => Effect.log(line)),
-	 *   Effect.catchTag("CommandFailedError", (error) =>
-	 *     error.kind === "nonZero" ? Effect.logWarning(`tool exited ${error.exitCode}`) : Effect.fail(error),
-	 *   ),
-	 * );
-	 * ```
-	 */
-	static stream(
-		command: ChildProcess.Command,
-		options?: RunStreamOptions,
-	): Stream.Stream<string, RunStreamError, ChildProcessSpawner.ChildProcessSpawner> {
-		const classified = classifier(command, options);
-		return Stream.unwrap(streamed(command, options)).pipe(
-			Stream.mapError(
-				(error) => (error instanceof CommandFailedError ? error : classified(error, false)) as RunStreamError,
-			),
+		}
+		// Scan from the END: the first candidate that both JSON-parses and decodes
+		// under the schema is the payload. The near-miss diagnostics below record
+		// the FIRST failure of each kind encountered by the scan — i.e. the LAST
+		// non-empty line's parse error and the LAST parseable line's decode issue —
+		// because the line nearest the end is the most probable intended payload.
+		let notJsonCause: unknown;
+		let schemaCause: unknown;
+		for (let index = candidates.length - 1; index >= 0; index--) {
+			const candidate = candidates[index];
+			if (candidate === undefined) continue;
+			// `Result.try`, not Schema's JSON codec: the codec drops the host
+			// SyntaxError for a bare "a valid JSON string", and the parse error's
+			// position is the near-miss evidence a "notJson" cause exists to carry
+			// (the same cause Run.json's Effect.try keeps).
+			const parsed = Result.try(() => JSON.parse(candidate) as unknown);
+			if (Result.isFailure(parsed)) {
+				notJsonCause ??= parsed.failure;
+				continue;
+			}
+			const decoded = yield* Effect.result(Schema.decodeUnknownEffect(schema)(parsed.success));
+			if (Result.isSuccess(decoded)) return decoded.success;
+			schemaCause ??= decoded.failure;
+		}
+		// Nothing decoded anywhere. When at least one line parsed as JSON, the
+		// near-miss is a schema drift — report kind "schema" with the last
+		// parseable line's decode failure; otherwise nothing was JSON at all.
+		return yield* Effect.fail(
+			schemaCause !== undefined
+				? outputOf({ kind: "schema", command: described.command, cause: schemaCause, ...context })
+				: outputOf({ kind: "notJson", command: described.command, cause: notJsonCause, ...context }),
 		);
-	}
+	}, veiled),
+);
 
-	/**
-	 * Spawns `command` and resolves with its pid without waiting for exit.
-	 *
-	 * @remarks
-	 * Unrefs the child **before** this scope closes, so it survives the
-	 * caller's scope closing — the Node backend's release skips the kill for an
-	 * unref'd child, and reversing that order kills it with the scope instead.
-	 * Fails with {@link CommandFailedError} if the process never starts. A child
-	 * that starts and fails at once is not seen here: use
-	 * {@link Run.detachSettled}.
-	 *
-	 * **The error holds the command's arguments.** `args`, the `message` that
-	 * renders them and `cause`, a copy of the platform's failure that shows no
-	 * more of the command than they do, have only the values of flags that look
-	 * like secrets removed, and the member's span ends with all three. A
-	 * sensitive argument, a URL with a token in it included, belongs in the
-	 * command as a `Redacted`, which none of them shows. A shell string is the
-	 * `command` itself, and is held whole. A pipeline's error names its programs
-	 * and none of their arguments.
-	 *
-	 * **Nothing the child writes is read.** A `stdin`, `stdout` or `stderr` the
-	 * command leaves unset is `"ignore"` here, not core's default pipe, and in a
-	 * pipeline that is the first command's stdin and the last one's stdout and
-	 * stderr. To keep the output, set `stdout` and `stderr` to the descriptor of
-	 * an open file. A stream the command sets is passed on as it is; a `"pipe"`
-	 * has no reader here, so a child that fills it blocks, and Node does not exit
-	 * while the child holds it open.
-	 */
-	static readonly detach: (
-		command: ChildProcess.Command,
-	) => Effect.Effect<ChildProcessSpawner.ProcessId, RunSpawnError, ChildProcessSpawner.ChildProcessSpawner> =
-		SpanVeil.unveiled(
-			Effect.fn("effected.commands.Run.detach")(function* (command: ChildProcess.Command) {
-				yield* annotate(command);
-				return yield* classifySpawn(
-					command,
-					Effect.scoped(
-						Effect.gen(function* () {
-							const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-							const handle = yield* spawner.spawn(ignoringUnset(command, UNREAD));
-							// Order is the whole point of this helper: the Node backend's release
-							// checks an `isReferenced` flag and does NOT kill an unref'd child, so
-							// unref must run BEFORE this scope closes. Reversed, the child dies
-							// with the scope and nothing outlives the process.
-							// `unref` answers with the effect that would re-reference the child. Nothing here wants it.
-							yield* Effect.asVoid(handle.unref);
-							return handle.pid;
-						}),
-					),
-				);
-			}, veiled),
+/**
+ * Runs `command` and resolves with its exit code alone.
+ *
+ * @remarks
+ * A non-zero exit is a *result* here, not a failure — see the module's
+ * remarks for the split against {@link Run.text}, {@link Run.lines} and
+ * {@link Run.json}.
+ *
+ * How much the child prints does not matter either: output up to
+ * {@link Run.Options.maxOutputBytes} is held in memory, the rest is read and
+ * dropped, and this never fails {@link CommandError.CommandOutputError} of kind
+ * `"tooLarge"`. A child that never stops printing ends only by a signal or
+ * by {@link Run.Options.timeout}.
+ *
+ * @public
+ */
+export const exitCode: (
+	command: ChildProcess.Command,
+	options?: Options,
+) => Effect.Effect<number, CollectError, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
+	Effect.fn("effected.commands.Run.exitCode")(function* (command: ChildProcess.Command, options?: Options) {
+		yield* annotate(command);
+		return yield* exitClassified(command, options);
+	}, veiled),
+);
+
+/**
+ * Runs `command` and resolves with whether it exited zero, collapsing a
+ * spawn, a signal exit or other classified failure to `false` rather than
+ * propagating it.
+ *
+ * @remarks
+ * The child's output is never returned and never a failure, as for
+ * {@link Run.exitCode}, so a child that prints without limit and exits zero
+ * succeeded.
+ *
+ * @public
+ */
+export const succeeds: (
+	command: ChildProcess.Command,
+	options?: Options,
+) => Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> = SpanVeil.unveiled(
+	Effect.fn("effected.commands.Run.succeeds")(function* (command: ChildProcess.Command, options?: Options) {
+		yield* annotate(command);
+		return yield* exitClassified(command, options).pipe(
+			Effect.map((code) => code === 0),
+			Effect.catch(() => Effect.succeed(false)),
 		);
+	}, veiled),
+);
 
-	/**
-	 * Starts `command`, reports a failure that comes at once, and otherwise leaves the child running: {@link Run.detach}
-	 * for a caller that must know the child did not fail straight away, such as one that opens a browser.
-	 *
-	 * @remarks
-	 * The child is watched for {@link RunDetachSettledOptions.settle}, and whichever comes first decides:
-	 *
-	 * - it exits zero: `Option.none()`. It did its work, and there is no process left to name;
-	 * - it exits non-zero, or a signal ends it: {@link CommandFailedError} of kind `"nonZero"` (with `exitCode`) or
-	 *   `"signaled"` (with `signal`);
-	 * - the window passes: `Option.some(pid)`. The child runs on, and how it ends later is not reported.
-	 *
-	 * A process that never starts is kind `"spawn"`. Still running is not proof that the child works; ask it, where it
-	 * can answer.
-	 *
-	 * The child is unref'd as soon as it starts, so neither this effect's end nor the program's ends it, and an
-	 * interruption during the window leaves it running too.
-	 *
-	 * **Nothing the child writes is read or reported.** A `stdin`, `stdout` or `stderr` the command leaves unset is
-	 * `"ignore"`, exactly as {@link Run.detach} has it. To keep the output, set `stdout` and `stderr` to the descriptor of
-	 * an open file.
-	 *
-	 * **The error holds the command's arguments**, exactly as {@link Run.detach}'s does: pass a sensitive one as a
-	 * `Redacted`.
-	 *
-	 * @example
-	 * ```ts
-	 * import { Run } from "@effected/commands";
-	 * import { Effect, Redacted } from "effect";
-	 * import { ChildProcess } from "effect/process";
-	 *
-	 * const open = (url: string) =>
-	 *   Run.detachSettled(ChildProcess.make("xdg-open", [Redacted.make(url)]), { settle: "3 seconds" }).pipe(
-	 *     Effect.catchTag("CommandFailedError", (error) => Effect.logWarning(`no browser was opened (${error.kind})`)),
-	 *   );
-	 * ```
-	 */
-	static readonly detachSettled: (
-		command: ChildProcess.Command,
-		options: RunDetachSettledOptions,
-	) => Effect.Effect<
-		Option.Option<ChildProcessSpawner.ProcessId>,
-		RunDetachSettledError,
-		ChildProcessSpawner.ChildProcessSpawner
-	> = SpanVeil.unveiled(
-		Effect.fn("effected.commands.Run.detachSettled")(function* (
-			command: ChildProcess.Command,
-			options: RunDetachSettledOptions,
-		) {
+/**
+ * Decoded stdout lines as they arrive, for output too large or too long-lived to collect, then the child's exit.
+ *
+ * @remarks
+ * Lines split as core's `Stream.splitLines` splits them (LF, CRLF or a lone CR, an empty line kept), are decoded as
+ * UTF-8 and, with {@link Run.Options.redact}, scrubbed. The child is spawned when the stream is run and belongs to
+ * the stream's scope.
+ *
+ * **The exit fails the stream, as it fails {@link Run.text}.** After the last line the stream waits for the exit: a
+ * zero exit ends it, a non-zero exit fails it with {@link CommandError.CommandFailedError} of kind `"nonZero"` (with `exitCode`),
+ * and a signal the run did not send fails it with kind `"signaled"` (with `signal`). Either failure arrives after
+ * every line, and carries no `stdout` or `stderr`: the lines reached the consumer already, and stderr, unless
+ * `includeStderr` emits it, is read and discarded. There is no option to read past a failed exit, as there is none
+ * on {@link Run.text}; a consumer for whom a non-zero exit is a result recovers it on the stream, with
+ * `Stream.catchIf` on `kind === "nonZero"`, or uses {@link Run.collect} when the output fits in memory.
+ *
+ * **Every line is bounded.** A line longer than {@link Run.StreamOptions.maxLineBytes} (default
+ * {@link Run.MAX_OUTPUT_BYTES}) fails the stream with {@link CommandError.CommandOutputError} of kind `"tooLarge"` the moment
+ * it passes the bound, after the lines before it, and stops the child; nothing is truncated, as nothing is for
+ * `maxOutputBytes`. So the stream holds at most one bounded line, however much or however the child writes.
+ *
+ * **The child never outlives the stream.** A consumer that stops reading early (`Stream.take`, an interruption, a
+ * failure downstream) closes the stream's scope, which stops a child still running with its `killSignal` and waits
+ * for its exit, escalating to `SIGKILL` after {@link Run.Options.killGrace} when one applies, as every other member
+ * stops a child. An {@link Run.Options.timeout} runs from the spawn, whatever pace the consumer reads at, and fails
+ * the stream with kind `"timeout"` once the child is stopped. A spawn or read failure is kind `"spawn"`.
+ *
+ * No span covers the stream (its life is the consumer's), and none of its errors carries what the child wrote.
+ * The spawn metrics count each streamed child once, by how it ended.
+ *
+ * @example A follower that reports a failed exit after its last line
+ * ```ts
+ * import { Run } from "@effected/commands";
+ * import { Clock, Effect, Stream } from "effect";
+ * import { ChildProcess } from "effect/process";
+ *
+ * const follow = Run.stream(ChildProcess.make("tool", ["--watch"]), { timeout: "10 minutes", maxLineBytes: 65_536 }).pipe(
+ *   Stream.runForEach((line) => Effect.log(line)),
+ *   Effect.catchTag("CommandFailedError", (error) =>
+ *     error.kind === "nonZero" ? Effect.logWarning(`tool exited ${error.exitCode}`) : Effect.fail(error),
+ *   ),
+ * );
+ * ```
+ *
+ * @public
+ */
+export const stream = (
+	command: ChildProcess.Command,
+	options?: StreamOptions,
+): Stream.Stream<string, StreamError, ChildProcessSpawner.ChildProcessSpawner> => {
+	const classified = classifier(command, options);
+	return Stream.unwrap(streamed(command, options)).pipe(
+		Stream.mapError((error) => (error instanceof CommandFailedError ? error : classified(error, false)) as StreamError),
+	);
+};
+
+/**
+ * Spawns `command` and resolves with its pid without waiting for exit.
+ *
+ * @remarks
+ * Unrefs the child **before** this scope closes, so it survives the
+ * caller's scope closing — the Node backend's release skips the kill for an
+ * unref'd child, and reversing that order kills it with the scope instead.
+ * Fails with {@link CommandError.CommandFailedError} if the process never starts. A child
+ * that starts and fails at once is not seen here: use
+ * {@link Run.detachSettled}.
+ *
+ * **The error holds the command's arguments.** `args`, the `message` that
+ * renders them and `cause`, a copy of the platform's failure that shows no
+ * more of the command than they do, have only the values of flags that look
+ * like secrets removed, and the member's span ends with all three. A
+ * sensitive argument, a URL with a token in it included, belongs in the
+ * command as a `Redacted`, which none of them shows. A shell string is the
+ * `command` itself, and is held whole. A pipeline's error names its programs
+ * and none of their arguments.
+ *
+ * **Nothing the child writes is read.** A `stdin`, `stdout` or `stderr` the
+ * command leaves unset is `"ignore"` here, not core's default pipe, and in a
+ * pipeline that is the first command's stdin and the last one's stdout and
+ * stderr. To keep the output, set `stdout` and `stderr` to the descriptor of
+ * an open file. A stream the command sets is passed on as it is; a `"pipe"`
+ * has no reader here, so a child that fills it blocks, and Node does not exit
+ * while the child holds it open.
+ *
+ * @public
+ */
+export const detach: (
+	command: ChildProcess.Command,
+) => Effect.Effect<ChildProcessSpawner.ProcessId, SpawnError, ChildProcessSpawner.ChildProcessSpawner> =
+	SpanVeil.unveiled(
+		Effect.fn("effected.commands.Run.detach")(function* (command: ChildProcess.Command) {
 			yield* annotate(command);
-			const [pid, status] = yield* classifySpawn(
+			return yield* classifySpawn(
 				command,
 				Effect.scoped(
 					Effect.gen(function* () {
 						const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 						const handle = yield* spawner.spawn(ignoringUnset(command, UNREAD));
-						// At once, not when the window passes: the Node backend ends what is left of a referenced child's process
-						// group when the scope closes, even after a clean exit, and that can be what the child was run to start.
+						// Order is the whole point of this helper: the Node backend's release
+						// checks an `isReferenced` flag and does NOT kill an unref'd child, so
+						// unref must run BEFORE this scope closes. Reversed, the child dies
+						// with the scope and nothing outlives the process.
+						// `unref` answers with the effect that would re-reference the child. Nothing here wants it.
 						yield* Effect.asVoid(handle.unref);
-						return [handle.pid, yield* Effect.timeoutOption(handle.exitStatus, options.settle)] as const;
+						return handle.pid;
 					}),
 				),
 			);
-			if (Option.isNone(status)) return Option.some(pid);
-			const failure = exitError(command, status.value, undefined);
-			return failure === undefined ? Option.none() : yield* Effect.fail(failure);
 		}, veiled),
 	);
 
-	/**
-	 * Adds environment variables to a command WITHOUT losing the parent
-	 * environment: merges `env` over any existing command environment (new values
-	 * win, matching core's `ChildProcess.setEnv`) and sets `extendEnv: true`.
-	 *
-	 * @remarks
-	 * This combinator exists because of a core trap: `ChildProcess.setEnv` merges
-	 * into `options.env` but never sets `extendEnv`, and the Node spawner resolves
-	 * the child environment as `extendEnv ? { ...process.env, ...env } : env` — so
-	 * a command built with bare `setEnv({ SOME_VAR: x })` spawns a child whose
-	 * ENTIRE environment is that one variable: no `PATH`, no `HOME`. The failure is
-	 * silent at the type level and surfaces as "spawned tool cannot find its own
-	 * binary" at runtime.
-	 *
-	 * Deliberately forces `extendEnv: true` even where construction set it `false`
-	 * — inheriting the parent environment is this combinator's entire purpose. A
-	 * caller who wants a hermetic environment uses core's `setEnv` or construction
-	 * options (`ChildProcess.make(cmd, args, { env, extendEnv: false })`) directly.
-	 *
-	 * For a pipeline, applies to every command in the pipeline (mirroring core's
-	 * `setEnv`), preserving the pipe's own options. Composes core's public
-	 * vocabulary (`ChildProcess.make`, `ChildProcess.pipeTo`) — it re-declares
-	 * nothing.
-	 */
-	static readonly extendEnv: {
-		(env: Record<string, string | Redacted.Redacted<string>>): (self: ChildProcess.Command) => ChildProcess.Command;
-		(self: ChildProcess.Command, env: Record<string, string | Redacted.Redacted<string>>): ChildProcess.Command;
-	} = Fn.dual(
-		2,
-		(self: ChildProcess.Command, env: Record<string, string | Redacted.Redacted<string>>): ChildProcess.Command => {
-			if (ChildProcess.isStandardCommand(self)) {
-				const merged = self.options.env === undefined ? env : { ...self.options.env, ...env };
-				return ChildProcess.make(self.command, self.args, { ...self.options, env: merged, extendEnv: true });
-			}
-			return ChildProcess.pipeTo(Run.extendEnv(self.left, env), Run.extendEnv(self.right, env), self.options);
-		},
-	);
+/**
+ * Starts `command`, reports a failure that comes at once, and otherwise leaves the child running: {@link Run.detach}
+ * for a caller that must know the child did not fail straight away, such as one that opens a browser.
+ *
+ * @remarks
+ * The child is watched for {@link Run.DetachSettledOptions.settle}, and whichever comes first decides:
+ *
+ * - it exits zero: `Option.none()`. It did its work, and there is no process left to name;
+ * - it exits non-zero, or a signal ends it: {@link CommandError.CommandFailedError} of kind `"nonZero"` (with `exitCode`) or
+ *   `"signaled"` (with `signal`);
+ * - the window passes: `Option.some(pid)`. The child runs on, and how it ends later is not reported.
+ *
+ * A process that never starts is kind `"spawn"`. Still running is not proof that the child works; ask it, where it
+ * can answer.
+ *
+ * The child is unref'd as soon as it starts, so neither this effect's end nor the program's ends it, and an
+ * interruption during the window leaves it running too.
+ *
+ * **Nothing the child writes is read or reported.** A `stdin`, `stdout` or `stderr` the command leaves unset is
+ * `"ignore"`, exactly as {@link Run.detach} has it. To keep the output, set `stdout` and `stderr` to the descriptor of
+ * an open file.
+ *
+ * **The error holds the command's arguments**, exactly as {@link Run.detach}'s does: pass a sensitive one as a
+ * `Redacted`.
+ *
+ * @example
+ * ```ts
+ * import { Run } from "@effected/commands";
+ * import { Effect, Redacted } from "effect";
+ * import { ChildProcess } from "effect/process";
+ *
+ * const open = (url: string) =>
+ *   Run.detachSettled(ChildProcess.make("xdg-open", [Redacted.make(url)]), { settle: "3 seconds" }).pipe(
+ *     Effect.catchTag("CommandFailedError", (error) => Effect.logWarning(`no browser was opened (${error.kind})`)),
+ *   );
+ * ```
+ *
+ * @public
+ */
+export const detachSettled: (
+	command: ChildProcess.Command,
+	options: DetachSettledOptions,
+) => Effect.Effect<
+	Option.Option<ChildProcessSpawner.ProcessId>,
+	DetachSettledError,
+	ChildProcessSpawner.ChildProcessSpawner
+> = SpanVeil.unveiled(
+	Effect.fn("effected.commands.Run.detachSettled")(function* (
+		command: ChildProcess.Command,
+		options: DetachSettledOptions,
+	) {
+		yield* annotate(command);
+		const [pid, status] = yield* classifySpawn(
+			command,
+			Effect.scoped(
+				Effect.gen(function* () {
+					const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+					const handle = yield* spawner.spawn(ignoringUnset(command, UNREAD));
+					// At once, not when the window passes: the Node backend ends what is left of a referenced child's process
+					// group when the scope closes, even after a clean exit, and that can be what the child was run to start.
+					yield* Effect.asVoid(handle.unref);
+					return [handle.pid, yield* Effect.timeoutOption(handle.exitStatus, options.settle)] as const;
+				}),
+			),
+		);
+		if (Option.isNone(status)) return Option.some(pid);
+		const failure = exitError(command, status.value, undefined);
+		return failure === undefined ? Option.none() : yield* Effect.fail(failure);
+	}, veiled),
+);
 
-	/**
-	 * Sets how a command is killed when its scope closes — a {@link RunOptions.timeout}
-	 * expiring, an interruption — merging `kill` over the command's own
-	 * `killSignal` / `forceKillAfter`.
-	 *
-	 * @remarks
-	 * Core defaults a kill to `SIGTERM` with **no** `SIGKILL` follow-up: the
-	 * platform then waits for the child to exit with no time limit, so a tool
-	 * that ignores `SIGTERM` holds the run past its timeout indefinitely. Set
-	 * `forceKillAfter` to bound that wait — the spawner sends `SIGKILL` once it
-	 * elapses, timed on native time rather than the Effect `Clock` — and
-	 * `killSignal` to change the first signal:
-	 * `Run.collect(Run.setKillOptions(command, { forceKillAfter: "2 seconds" }), { timeout: "30 seconds" })`.
-	 *
-	 * For a run, {@link RunOptions.killGrace} is the bound that a `TestClock`
-	 * drives and that reports whether `SIGKILL` was needed; it uses
-	 * `killSignal` as its first signal and leaves a command's own
-	 * `forceKillAfter` to the scope's release. A command's own
-	 * `forceKillAfter` also stands in for the default grace under a timeout,
-	 * so it alone bounds that stop. `forceKillAfter` remains the
-	 * bound for a child spawned any other way.
-	 *
-	 * Works on any command, `ResolvedTool.command`'s included, so nobody has to
-	 * rebuild a `StandardCommand` from its fields to change these two. A field
-	 * `kill` leaves unset keeps the command's own value. For a pipeline, applies
-	 * to every command in it, preserving the pipe's own options.
-	 */
-	static readonly setKillOptions: {
-		(kill: ChildProcess.KillOptions): (self: ChildProcess.Command) => ChildProcess.Command;
-		(self: ChildProcess.Command, kill: ChildProcess.KillOptions): ChildProcess.Command;
-	} = Fn.dual(2, (self: ChildProcess.Command, kill: ChildProcess.KillOptions): ChildProcess.Command => {
+/**
+ * Adds environment variables to a command WITHOUT losing the parent
+ * environment: merges `env` over any existing command environment (new values
+ * win, matching core's `ChildProcess.setEnv`) and sets `extendEnv: true`.
+ *
+ * @remarks
+ * This combinator exists because of a core trap: `ChildProcess.setEnv` merges
+ * into `options.env` but never sets `extendEnv`, and the Node spawner resolves
+ * the child environment as `extendEnv ? { ...process.env, ...env } : env` — so
+ * a command built with bare `setEnv({ SOME_VAR: x })` spawns a child whose
+ * ENTIRE environment is that one variable: no `PATH`, no `HOME`. The failure is
+ * silent at the type level and surfaces as "spawned tool cannot find its own
+ * binary" at runtime.
+ *
+ * Deliberately forces `extendEnv: true` even where construction set it `false`
+ * — inheriting the parent environment is this combinator's entire purpose. A
+ * caller who wants a hermetic environment uses core's `setEnv` or construction
+ * options (`ChildProcess.make(cmd, args, { env, extendEnv: false })`) directly.
+ *
+ * For a pipeline, applies to every command in the pipeline (mirroring core's
+ * `setEnv`), preserving the pipe's own options. Composes core's public
+ * vocabulary (`ChildProcess.make`, `ChildProcess.pipeTo`) — it re-declares
+ * nothing.
+ *
+ * @public
+ */
+export const extendEnv: {
+	(env: Record<string, string | Redacted.Redacted<string>>): (self: ChildProcess.Command) => ChildProcess.Command;
+	(self: ChildProcess.Command, env: Record<string, string | Redacted.Redacted<string>>): ChildProcess.Command;
+} = Fn.dual(
+	2,
+	(self: ChildProcess.Command, env: Record<string, string | Redacted.Redacted<string>>): ChildProcess.Command => {
 		if (ChildProcess.isStandardCommand(self)) {
-			return ChildProcess.make(self.command, self.args, {
-				...self.options,
-				...(kill.killSignal === undefined ? {} : { killSignal: kill.killSignal }),
-				...(kill.forceKillAfter === undefined ? {} : { forceKillAfter: kill.forceKillAfter }),
-			});
+			const merged = self.options.env === undefined ? env : { ...self.options.env, ...env };
+			return ChildProcess.make(self.command, self.args, { ...self.options, env: merged, extendEnv: true });
 		}
-		return ChildProcess.pipeTo(Run.setKillOptions(self.left, kill), Run.setKillOptions(self.right, kill), self.options);
-	});
+		return ChildProcess.pipeTo(extendEnv(self.left, env), extendEnv(self.right, env), self.options);
+	},
+);
 
-	// Annotated: the module-local const must stay (used by collectRaw and exported).
-	/** Default ceiling on captured bytes per stream. See {@link DEFAULT_MAX_OUTPUT_BYTES}. */
-	static readonly DEFAULT_MAX_OUTPUT_BYTES: number = DEFAULT_MAX_OUTPUT_BYTES;
-
-	// Annotated: the module-local const must stay (used by drain and exported).
-	/** Default kill grace of a run with a timeout. See {@link DEFAULT_KILL_GRACE}. */
-	static readonly DEFAULT_KILL_GRACE: Duration.Input = DEFAULT_KILL_GRACE;
-
-	// Annotated: REDACTED is imported from Redaction and stays a shared module value.
-	/** The placeholder written in place of a redacted secret. See {@link REDACTED}. */
-	static readonly REDACTED: "***" = REDACTED;
-}
+/**
+ * Sets how a command is killed when its scope closes — a {@link Run.Options.timeout}
+ * expiring, an interruption — merging `kill` over the command's own
+ * `killSignal` / `forceKillAfter`.
+ *
+ * @remarks
+ * Core defaults a kill to `SIGTERM` with **no** `SIGKILL` follow-up: the
+ * platform then waits for the child to exit with no time limit, so a tool
+ * that ignores `SIGTERM` holds the run past its timeout indefinitely. Set
+ * `forceKillAfter` to bound that wait — the spawner sends `SIGKILL` once it
+ * elapses, timed on native time rather than the Effect `Clock` — and
+ * `killSignal` to change the first signal:
+ * `Run.collect(Run.setKillOptions(command, { forceKillAfter: "2 seconds" }), { timeout: "30 seconds" })`.
+ *
+ * For a run, {@link Run.Options.killGrace} is the bound that a `TestClock`
+ * drives and that reports whether `SIGKILL` was needed; it uses
+ * `killSignal` as its first signal and leaves a command's own
+ * `forceKillAfter` to the scope's release. A command's own
+ * `forceKillAfter` also stands in for the default grace under a timeout,
+ * so it alone bounds that stop. `forceKillAfter` remains the
+ * bound for a child spawned any other way.
+ *
+ * Works on any command, `ResolvedTool.command`'s included, so nobody has to
+ * rebuild a `StandardCommand` from its fields to change these two. A field
+ * `kill` leaves unset keeps the command's own value. For a pipeline, applies
+ * to every command in it, preserving the pipe's own options.
+ *
+ * @public
+ */
+export const setKillOptions: {
+	(kill: ChildProcess.KillOptions): (self: ChildProcess.Command) => ChildProcess.Command;
+	(self: ChildProcess.Command, kill: ChildProcess.KillOptions): ChildProcess.Command;
+} = Fn.dual(2, (self: ChildProcess.Command, kill: ChildProcess.KillOptions): ChildProcess.Command => {
+	if (ChildProcess.isStandardCommand(self)) {
+		return ChildProcess.make(self.command, self.args, {
+			...self.options,
+			...(kill.killSignal === undefined ? {} : { killSignal: kill.killSignal }),
+			...(kill.forceKillAfter === undefined ? {} : { forceKillAfter: kill.forceKillAfter }),
+		});
+	}
+	return ChildProcess.pipeTo(setKillOptions(self.left, kill), setKillOptions(self.right, kill), self.options);
+});

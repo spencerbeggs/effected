@@ -1,6 +1,5 @@
 // A system keychain in memory behind `ScriptedSpawner`, which answers as the two real ones were seen to.
-import type { ScriptResult, SpawnRecord } from "@effected/commands";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { Effect, Stream } from "effect";
 
 /** What is wrong with the keychain. `locked` is a keyring that answers a lookup as if the item were not there. */
@@ -10,7 +9,7 @@ export type Fault = "none" | "locked" | "no_session" | "not_installed" | "hangs"
 export const NOISE = "secret-noise";
 
 /** What `spawn` gives its child on stdin. */
-export const stdinOf = (spawn: SpawnRecord | undefined): string => {
+export const stdinOf = (spawn: ScriptedSpawner.SpawnRecord | undefined): string => {
 	const stdin = spawn?.options.stdin;
 	return Stream.isStream(stdin)
 		? Effect.runSync(Stream.mkString(Stream.decodeText(stdin as Stream.Stream<Uint8Array>)))
@@ -28,7 +27,7 @@ export const fakeKeychain = () => {
 		during: () => {},
 	};
 
-	const failure = (command: string): ScriptResult | undefined => {
+	const failure = (command: string): ScriptedSpawner.ScriptResult | undefined => {
 		switch (state.fault) {
 			case "not_installed":
 				return ScriptedSpawner.notFound(command);
@@ -42,13 +41,13 @@ export const fakeKeychain = () => {
 				return undefined;
 		}
 	};
-	const keep = (item: string, key: string): ScriptResult => {
+	const keep = (item: string, key: string): ScriptedSpawner.ScriptResult => {
 		if (state.refusesNew) return { exit: 1, stderr: NOISE };
 		items.set(item, state.keepsWrong ? "0".repeat(64) : key);
 		return {};
 	};
 
-	const macos = (args: ReadonlyArray<string>): ScriptResult => {
+	const macos = (args: ReadonlyArray<string>): ScriptedSpawner.ScriptResult => {
 		if (args[0] === "-i") {
 			const [, name, account, key] =
 				/^add-generic-password -s "([^"]+)" -a "([^"]+)" -w "([^"]+)"\n$/.exec(stdinOf(spawns.at(-1))) ?? [];
@@ -65,7 +64,7 @@ export const fakeKeychain = () => {
 		return { exit: 2 };
 	};
 
-	const linux = (args: ReadonlyArray<string>): ScriptResult => {
+	const linux = (args: ReadonlyArray<string>): ScriptedSpawner.ScriptResult => {
 		const [verb, ...rest] = args;
 		const label = verb === "store" ? rest.shift() : undefined;
 		const [service, name, word, account] = rest;

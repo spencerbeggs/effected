@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
-import { ModuleResolver } from "@effected/commands/node-sync";
+import { ModuleResolver } from "@effected/commands/node";
 import { Console, Effect, Option } from "effect";
 import { holdChalkLevel } from "../../src/ui/internal/ink.js";
 import { esmResolve, inkChalk } from "../../src/ui/internal/inkChalk.js";

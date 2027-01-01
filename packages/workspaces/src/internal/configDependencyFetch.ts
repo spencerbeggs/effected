@@ -41,7 +41,7 @@
 import { copyFile, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { Run } from "@effected/commands";
+import * as Run from "@effected/commands/Run";
 import type { ConfigDependencyLock, LockfileFramingError, LockfileParseError } from "@effected/lockfiles";
 import { IntegrityHash } from "@effected/npm";
 import * as Yaml from "@effected/yaml/Yaml";

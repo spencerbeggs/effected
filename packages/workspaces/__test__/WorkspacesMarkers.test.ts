@@ -11,7 +11,8 @@
 
 import nodePath from "node:path";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { LocalExec, ScriptedSpawner } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { Git, LsTreeEntry } from "@effected/git";
 import * as MemoryFileSystem from "@effected/memfs/MemoryFileSystem";
 import { Effect, Layer, Option } from "effect";
@@ -246,7 +247,7 @@ for (const [name, composite] of Object.entries(gitComposites)) {
 
 describe("markers — Workspaces.localExecLayer runs from the pnpm root", () => {
 	const contextUnder = (options: { readonly cwd: string; readonly markers?: ReadonlyArray<"pnpm-workspace.yaml"> }) =>
-		Effect.flatMap(LocalExec, (local) => local.context).pipe(
+		Effect.flatMap(LocalExec.LocalExec, (local) => local.context).pipe(
 			Effect.provide(Workspaces.localExecLayer(options).pipe(Layer.provide(unfilteredCore))),
 		);
 	layer(platform(migratedTree))((it) => {

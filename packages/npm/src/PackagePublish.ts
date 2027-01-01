@@ -1,4 +1,6 @@
-import { LocalExec, OutputVeil, Run } from "@effected/commands";
+import * as LocalExec from "@effected/commands/LocalExec";
+import * as OutputVeil from "@effected/commands/OutputVeil";
+import * as Run from "@effected/commands/Run";
 import * as HttpRedaction from "@effected/crypto/HttpRedaction";
 import * as SemVer from "@effected/semver/SemVer";
 import * as ByteOrderMark from "@effected/source/ByteOrderMark";
@@ -536,7 +538,7 @@ const make = Effect.fnUntraced(function* () {
 	const fs = yield* FileSystem.FileSystem;
 	const digester = yield* Digest.Digest;
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-	const local = yield* LocalExec;
+	const local = yield* LocalExec.LocalExec;
 
 	/**
 	 * Discharges the two services the command path needs, once, here.
@@ -548,11 +550,11 @@ const make = Effect.fnUntraced(function* () {
 	 * this service once and its methods compose anywhere.
 	 */
 	const discharge = <A, E>(
-		effect: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner | LocalExec>,
+		effect: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner | LocalExec.LocalExec>,
 	): Effect.Effect<A, E> =>
 		effect.pipe(
 			Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-			Effect.provideService(LocalExec, local),
+			Effect.provideService(LocalExec.LocalExec, local),
 		);
 
 	/** Runs an npm invocation, mapping a command failure onto `kind`. */
@@ -1041,7 +1043,7 @@ export class PackagePublish extends Context.Service<PackagePublish, PackagePubli
 	static readonly layer: Layer.Layer<
 		PackagePublish,
 		never,
-		FileSystem.FileSystem | Digest.Digest | ChildProcessSpawner.ChildProcessSpawner | LocalExec
+		FileSystem.FileSystem | Digest.Digest | ChildProcessSpawner.ChildProcessSpawner | LocalExec.LocalExec
 	> = Layer.effect(this, make());
 
 	/**

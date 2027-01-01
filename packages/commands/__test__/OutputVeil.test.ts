@@ -2,9 +2,10 @@ import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Data, Deferred, Effect, Exit, Fiber, Option, References, Tracer } from "effect";
 import { ChildProcess } from "effect/process";
-import { OutputVeil } from "../src/OutputVeil.js";
-import { CommandFailedError, CommandOutputError, Run } from "../src/Run.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
+import * as CommandError from "../src/CommandError.js";
+import * as OutputVeil from "../src/OutputVeil.js";
+import * as Run from "../src/Run.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 /*
  * A span of the caller's own that encloses a `Run` call keeps what the child printed out of its exit under
@@ -88,13 +89,13 @@ describe("OutputVeil", () => {
 			);
 			assert.notInclude(rendered(spanExit), MARK);
 			const ours = failureOf(spanExit);
-			if (!(ours instanceof LintError && ours.cause instanceof CommandFailedError)) {
+			if (!(ours instanceof LintError && ours.cause instanceof CommandError.CommandFailedError)) {
 				return assert.fail("expected a LintError over a command error in the span");
 			}
 			assert.strictEqual(ours.cause.kind, "signaled");
 			assert.isUndefined(ours.cause.stdout);
 			const theirs = failureOf(exit);
-			if (!(theirs instanceof LintError && theirs.cause instanceof CommandFailedError)) {
+			if (!(theirs instanceof LintError && theirs.cause instanceof CommandError.CommandFailedError)) {
 				return assert.fail("expected the caller's LintError over a command error");
 			}
 			assert.strictEqual(theirs.cause.stderr, MARK);
@@ -144,14 +145,14 @@ describe("OutputVeil", () => {
 	);
 
 	it("commandStandIn drops a command error's output and passes anything else through", () => {
-		const failed = CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: MARK, stderr: MARK });
+		const failed = CommandError.signaled(command, { signal: "SIGKILL", stdout: MARK, stderr: MARK });
 		const stood = OutputVeil.commandStandIn(failed);
-		if (!(stood instanceof CommandFailedError)) return assert.fail("expected a CommandFailedError");
+		if (!(stood instanceof CommandError.CommandFailedError)) return assert.fail("expected a CommandFailedError");
 		assert.notInclude(inspect(stood, { depth: null, showHidden: true }), MARK);
 		assert.strictEqual(stood.kind, "signaled");
 		assert.strictEqual(stood.message, failed.message);
 
-		const output = CommandOutputError.make({
+		const output = CommandError.CommandOutputError.make({
 			kind: "notJson",
 			command: "tool",
 			exitCode: 0,
@@ -159,7 +160,7 @@ describe("OutputVeil", () => {
 			cause: MARK,
 		});
 		const outputStood = OutputVeil.commandStandIn(output);
-		if (!(outputStood instanceof CommandOutputError)) return assert.fail("expected a CommandOutputError");
+		if (!(outputStood instanceof CommandError.CommandOutputError)) return assert.fail("expected a CommandOutputError");
 		assert.notInclude(inspect(outputStood, { depth: null, showHidden: true }), MARK);
 		assert.strictEqual(outputStood.kind, "notJson");
 
@@ -174,7 +175,7 @@ describe("OutputVeil", () => {
  * No clock is read: the interruption is staged at a `Deferred` gate.
  */
 
-const real = CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: MARK, stderr: MARK });
+const real = CommandError.signaled(command, { signal: "SIGKILL", stdout: MARK, stderr: MARK });
 
 /** The reasons of `exit` in order, each defect named `real`, `stand-in` or `other`. */
 const reasons = (exit: Exit.Exit<unknown, unknown>): ReadonlyArray<string> =>
@@ -182,7 +183,7 @@ const reasons = (exit: Exit.Exit<unknown, unknown>): ReadonlyArray<string> =>
 		? exit.cause.reasons.map((reason) => {
 				if (Cause.isInterruptReason(reason)) return "Interrupt";
 				const value = Cause.isDieReason(reason) ? reason.defect : reason.error;
-				const name = value === real ? "real" : value instanceof CommandFailedError ? "stand-in" : "other";
+				const name = value === real ? "real" : value instanceof CommandError.CommandFailedError ? "stand-in" : "other";
 				return `${reason._tag}(${name})`;
 			})
 		: ["Success"];

@@ -13,10 +13,10 @@ sources:
     resource: ../../packages/workspaces/src/node-sync.ts
 generated:
   by: "okfit/claude-code"
-  at: 2026-11-10T21:32:53Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: ceb04821476e2594
+    body: cbce8057de715c0b
   verified:
     by: human:spencer
     at: 2026-11-10T23:42:08Z
@@ -39,7 +39,7 @@ verified:
 `detectPackageManagerSync` and `localExecContextSync` — positional-path-first
 with an options bag second, with the cwd required rather than read from an
 ambient default.[^workspaces-sync-ts] `@effected/commands`'
-`makeToolDiscoverySync` belongs to the same family, over a caller-supplied
+`ToolDiscoverySync.make` belongs to the same family, over a caller-supplied
 spawn rather than file operations. They exist because Vitest's
 config-time project discovery cannot await: a test runner picking up
 project configuration runs before any Effect runtime exists to drive an

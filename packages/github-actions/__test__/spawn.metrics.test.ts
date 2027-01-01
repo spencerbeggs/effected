@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ScriptResult } from "@effected/commands";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { MetricSnapshot } from "@effected/testing";
 import { Effect, Fiber } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -27,7 +26,7 @@ const command = ChildProcess.make("tool", ["--flag", "secret"]);
 
 type Ending = "zero" | "nonzero" | "signal" | "hang" | "missing";
 
-const endings: Record<Ending, ScriptResult> = {
+const endings: Record<Ending, ScriptedSpawner.ScriptResult> = {
 	zero: {},
 	nonzero: { exit: 3 },
 	signal: { signal: "SIGKILL" },

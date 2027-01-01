@@ -6,15 +6,14 @@ import type { Duration } from "effect";
 import { Cause, Data, Deferred, Effect, Exit, Fiber, Layer, Schema, Sink, Stdio, Tracer } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { ExecContext, LocalExec } from "../src/LocalExec.js";
-import { OutputVeil } from "../src/OutputVeil.js";
-import type { RunOptions } from "../src/Run.js";
-import { CommandFailedError, CommandOutputError, Run } from "../src/Run.js";
-import { ProcessLiveness, RunOnce } from "../src/RunOnce.js";
-import type { ScriptResult } from "../src/ScriptedSpawner.js";
-import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
-import { Tool } from "../src/Tool.js";
-import { ToolDiscovery } from "../src/ToolDiscovery.js";
+import * as CommandError from "../src/CommandError.js";
+import * as LocalExec from "../src/LocalExec.js";
+import * as OutputVeil from "../src/OutputVeil.js";
+import * as Run from "../src/Run.js";
+import * as RunOnce from "../src/RunOnce.js";
+import * as Tool from "../src/Tool.js";
+import * as ToolDiscovery from "../src/ToolDiscovery.js";
+import { ScriptedSpawner } from "../src/testing.js";
 
 /*
  * A finalizer of the spawn's scope that dies while the scope closes puts a `Die` beside the run's failure, and core
@@ -27,7 +26,7 @@ const FINALIZER_DEFECT = "finalizer defect";
 const command = ChildProcess.make("tool", ["--version"]);
 
 /** The scripted spawner, wrapped so the spawn's scope holds one more finalizer, which dies. */
-const dyingFinalizer = (result: ScriptResult) =>
+const dyingFinalizer = (result: ScriptedSpawner.ScriptResult) =>
 	SpawnFaults.dyingFinalizer(ScriptedSpawner.make(() => result).layer, { defect: FINALIZER_DEFECT });
 
 /** Every rendering of `exit` a tracer could make, joined. */
@@ -80,12 +79,14 @@ const classifiedBesideTheDefect = (exit: Exit.Exit<unknown, unknown>): unknown =
 	const found = values(exit.cause);
 	assert.include(found, FINALIZER_DEFECT);
 	for (const value of found) assert.notInclude(CARRIERS, tagOf(value));
-	const classified = found.find((value) => value instanceof CommandFailedError || value instanceof CommandOutputError);
+	const classified = found.find(
+		(value) => value instanceof CommandError.CommandFailedError || value instanceof CommandError.CommandOutputError,
+	);
 	if (classified === undefined) return assert.fail(`no classified error in ${inspect(found)}`);
 	return classified;
 };
 
-const signaled: ScriptResult = { stdout: MARK, stderr: MARK, signal: "SIGKILL" };
+const signaled: ScriptedSpawner.ScriptResult = { stdout: MARK, stderr: MARK, signal: "SIGKILL" };
 
 describe("Run when a finalizer of the spawn's scope dies", () => {
 	it.effect("a signalled child reaches the caller classified, output whole, and the span without it", () =>
@@ -96,7 +97,7 @@ describe("Run when a finalizer of the spawn's scope dies", () => {
 			);
 			assert.notInclude(rendered(spanExit), MARK);
 			const classified = classifiedBesideTheDefect(exit);
-			if (!(classified instanceof CommandFailedError)) return assert.fail("expected a CommandFailedError");
+			if (!(classified instanceof CommandError.CommandFailedError)) return assert.fail("expected a CommandFailedError");
 			assert.strictEqual(classified.kind, "signaled");
 			assert.strictEqual(classified.stdout, MARK);
 			// The span's exit holds the same reasons, the classified error as its stand-in.
@@ -137,7 +138,7 @@ describe("Run when a finalizer of the spawn's scope dies", () => {
 			);
 			assert.notInclude(rendered(spanExit), MARK);
 			const classified = classifiedBesideTheDefect(exit);
-			if (!(classified instanceof CommandOutputError)) return assert.fail("expected a CommandOutputError");
+			if (!(classified instanceof CommandError.CommandOutputError)) return assert.fail("expected a CommandOutputError");
 			assert.strictEqual(classified.kind, "tooLarge");
 		}),
 	);
@@ -156,7 +157,7 @@ describe("Run when a finalizer of the spawn's scope dies", () => {
 			const { exit, spanExit } = yield* Fiber.join(fiber);
 			assert.notInclude(rendered(spanExit), MARK);
 			const classified = classifiedBesideTheDefect(exit);
-			if (!(classified instanceof CommandFailedError)) return assert.fail("expected a CommandFailedError");
+			if (!(classified instanceof CommandError.CommandFailedError)) return assert.fail("expected a CommandFailedError");
 			assert.strictEqual(classified.kind, "timeout");
 		}),
 	);
@@ -175,8 +176,8 @@ const everySpan = <A, E>(program: Effect.Effect<A, E>) =>
 	});
 
 describe("the package's other spans when a probe's or a work's run dies", () => {
-	const pnpmLocal = LocalExec.layerContext(
-		ExecContext.make({
+	const pnpmLocal = LocalExec.layerFromContext(
+		LocalExec.ExecContext.make({
 			label: "pnpm",
 			prefix: ["pnpm", "exec"],
 			dlxPrefix: ["pnpm", "dlx"],
@@ -188,10 +189,10 @@ describe("the package's other spans when a probe's or a work's run dies", () => 
 
 	it.effect("ToolDiscovery.resolve and isAvailable", () =>
 		Effect.gen(function* () {
-			const tool = Tool.named("biome");
-			const programs: ReadonlyArray<Effect.Effect<unknown, unknown, ToolDiscovery>> = [
-				Effect.flatMap(ToolDiscovery, (service) => service.resolve(tool)),
-				Effect.flatMap(ToolDiscovery, (service) => service.isAvailable(tool)),
+			const tool = Tool.make("biome");
+			const programs: ReadonlyArray<Effect.Effect<unknown, unknown, ToolDiscovery.ToolDiscovery>> = [
+				Effect.flatMap(ToolDiscovery.ToolDiscovery, (service) => service.resolve(tool)),
+				Effect.flatMap(ToolDiscovery.ToolDiscovery, (service) => service.isAvailable(tool)),
 			];
 			for (const program of programs) {
 				const { exit, spans } = yield* everySpan(program.pipe(Effect.provide(discovery)));
@@ -206,7 +207,7 @@ describe("the package's other spans when a probe's or a work's run dies", () => 
 		Effect.gen(function* () {
 			const once = Layer.mergeAll(
 				MemoryFileSystem.layer,
-				ProcessLiveness.layerFrom({ pid: 7, host: "here", isAlive: () => true }),
+				RunOnce.layerLiveness({ pid: 7, host: "here", isAlive: () => true }),
 				dyingFinalizer(signaled),
 			);
 			const { exit, spans } = yield* everySpan(
@@ -222,7 +223,7 @@ describe("the package's other spans when a probe's or a work's run dies", () => 
 describe("OutputVeil over a defect", () => {
 	it.effect("a defect the stand-in recognises reaches the span as its stand-in and the caller whole", () =>
 		Effect.gen(function* () {
-			const failed = CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: MARK, stderr: MARK });
+			const failed = CommandError.signaled(command, { signal: "SIGKILL", stdout: MARK, stderr: MARK });
 			const program = Effect.die(failed).pipe(OutputVeil.veil(), Effect.withSpan("Own.die"), OutputVeil.unveil);
 			const { exit, spanExit } = yield* record("Own.die", program);
 			assert.notInclude(rendered(spanExit), MARK);
@@ -259,7 +260,7 @@ describe("OutputVeil over a defect", () => {
 				const guarded = yield* record("Lint.run", ownSpan(OutputVeil.commandStandIn));
 				assert.notInclude(rendered(guarded.spanExit), MARK);
 				const classified = classifiedBesideTheDefect(guarded.exit);
-				assert.instanceOf(classified, CommandFailedError);
+				assert.instanceOf(classified, CommandError.CommandFailedError);
 			}),
 	);
 
@@ -322,7 +323,7 @@ interface Interrupted {
 const interruptedWhileClosing = <A, E>(
 	name: string,
 	program: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner>,
-	result: ScriptResult,
+	result: ScriptedSpawner.ScriptResult,
 	options: Interrupted,
 ) =>
 	Effect.gen(function* () {
@@ -361,7 +362,9 @@ const standInBesideTheInterruption = (exit: Exit.Exit<unknown, unknown>, tag: st
 	const found = values(exit.cause);
 	assert.include(found, FINALIZER_DEFECT, label);
 	for (const value of found) assert.notInclude(CARRIERS, tagOf(value), label);
-	const classified = found.find((value) => value instanceof CommandFailedError || value instanceof CommandOutputError);
+	const classified = found.find(
+		(value) => value instanceof CommandError.CommandFailedError || value instanceof CommandError.CommandOutputError,
+	);
 	if (classified === undefined) return assert.fail(`${label}: no classified error in ${inspect(found)}`);
 	assert.strictEqual(classified._tag, tag, label);
 	assert.strictEqual(classified.kind, kind, label);
@@ -376,7 +379,7 @@ const EXIT_ONLY = ["effected.commands.Run.exitCode", "effected.commands.Run.succ
 
 /** Every member that drains a child, by span name, built over `options`. */
 const drainingMembers = (
-	options: RunOptions | undefined,
+	options: Run.Options | undefined,
 ): ReadonlyArray<readonly [string, Effect.Effect<unknown, unknown, ChildProcessSpawner.ChildProcessSpawner>]> => [
 	["effected.commands.Run.collect", Run.collect(command, options)],
 	["effected.commands.Run.collectTee", Run.collectTee(command, options).pipe(Effect.provide(quietStdio))],
@@ -392,8 +395,8 @@ const drainingMembers = (
 /** Each carrier: the run options and child that produce it, what it classifies to, and any clock to move. */
 const carriers: ReadonlyArray<{
 	readonly carrier: string;
-	readonly options: RunOptions | undefined;
-	readonly result: ScriptResult;
+	readonly options: Run.Options | undefined;
+	readonly result: ScriptedSpawner.ScriptResult;
 	readonly tag: string;
 	readonly kind: string;
 	readonly advance?: Duration.Input;
@@ -461,7 +464,8 @@ describe("Run when a finalizer dies while an interruption of the caller is pendi
 			// The veil ran, so the span reads why the run failed; the unveil was skipped, which drops the typed failure.
 			assert.deepStrictEqual(kinds(spanExit), ["Fail", "Interrupt"]);
 			const standIn = Exit.isFailure(spanExit) ? values(spanExit.cause)[0] : undefined;
-			if (!(standIn instanceof CommandFailedError)) return assert.fail("expected the stand-in in the span");
+			if (!(standIn instanceof CommandError.CommandFailedError))
+				return assert.fail("expected the stand-in in the span");
 			assert.strictEqual(standIn.kind, "signaled");
 			assert.isUndefined(standIn.stdout);
 			assert.isTrue(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause));
@@ -518,8 +522,8 @@ describe("Run when a finalizer dies while an interruption of the caller is pendi
 
 	it.effect("ToolDiscovery.resolve and RunOnce.run keep the output out of every span and the caller", () =>
 		Effect.gen(function* () {
-			const pnpmLocal = LocalExec.layerContext(
-				ExecContext.make({
+			const pnpmLocal = LocalExec.layerFromContext(
+				LocalExec.ExecContext.make({
 					label: "pnpm",
 					prefix: ["pnpm", "exec"],
 					dlxPrefix: ["pnpm", "dlx"],
@@ -527,13 +531,13 @@ describe("Run when a finalizer dies while an interruption of the caller is pendi
 					directory: "/repo",
 				}),
 			);
-			const liveness = ProcessLiveness.layerFrom({ pid: 7, host: "here", isAlive: () => true });
+			const liveness = RunOnce.layerLiveness({ pid: 7, host: "here", isAlive: () => true });
 			const programs: ReadonlyArray<
 				readonly [string, Effect.Effect<unknown, unknown, ChildProcessSpawner.ChildProcessSpawner>]
 			> = [
 				[
 					"effected.commands.ToolDiscovery.resolve",
-					Effect.flatMap(ToolDiscovery, (service) => service.resolve(Tool.named("biome"))).pipe(
+					Effect.flatMap(ToolDiscovery.ToolDiscovery, (service) => service.resolve(Tool.make("biome"))).pipe(
 						Effect.provide(ToolDiscovery.layer.pipe(Layer.provide(pnpmLocal))),
 					),
 				],
@@ -559,8 +563,8 @@ describe("OutputVeil.commandStandInCause", () => {
 		"maps every Fail and Die through commandStandIn, keeping kinds and annotations, and leaves interrupts",
 		() =>
 			Effect.gen(function* () {
-				const failed = CommandFailedError.signaled(command, { signal: "SIGKILL", stdout: MARK, stderr: MARK });
-				const tooLarge = CommandOutputError.make({ kind: "tooLarge", command: "tool", stdout: MARK });
+				const failed = CommandError.signaled(command, { signal: "SIGKILL", stdout: MARK, stderr: MARK });
+				const tooLarge = CommandError.CommandOutputError.make({ kind: "tooLarge", command: "tool", stdout: MARK });
 				const foreign = new Error("not a command error");
 				// Each reason as the runtime annotates it, in one cause.
 				const reasons: Array<Cause.Reason<unknown>> = [];
@@ -582,8 +586,9 @@ describe("OutputVeil.commandStandInCause", () => {
 					exit.cause.reasons.map((reason) => [...reason.annotations.keys()]),
 				);
 				const found = values(mapped);
-				const signaledStandIn = found.find((value) => value instanceof CommandFailedError);
-				if (!(signaledStandIn instanceof CommandFailedError)) return assert.fail("no CommandFailedError stand-in");
+				const signaledStandIn = found.find((value) => value instanceof CommandError.CommandFailedError);
+				if (!(signaledStandIn instanceof CommandError.CommandFailedError))
+					return assert.fail("no CommandFailedError stand-in");
 				assert.strictEqual(signaledStandIn.kind, "signaled");
 				assert.strictEqual(signaledStandIn.signal, "SIGKILL");
 				assert.include(found, foreign);

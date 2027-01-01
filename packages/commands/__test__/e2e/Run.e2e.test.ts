@@ -16,7 +16,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { SourceProcess, SpawnFaults } from "@effected/testing";
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Redacted, Schema, Sink, Stdio, Stream, Tracer } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { CommandFailedError, CommandOutputError, Run } from "../../src/Run.js";
+import * as CommandError from "../../src/CommandError.js";
+import * as Run from "../../src/Run.js";
 
 /** The real platform services, built once for the file. */
 const Platform = NodeServices.layer;
@@ -55,8 +56,8 @@ describe("Run against real processes", () => {
 	it.effect("a real non-zero exit fails typed with the real code", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(live(Run.text(node("process.stderr.write('bad'); process.exit(3)"))));
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "nonZero");
 				assert.strictEqual(error.exitCode, 3);
 				assert.include(error.stderr ?? "", "bad");
@@ -72,8 +73,8 @@ describe("Run against real processes", () => {
 		// against a real spawn, not a fixture.
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(live(Run.text(ChildProcess.make("effected-no-such-binary-xyz", []))));
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "spawn");
 				assert.isTrue(error.notFound, "ENOENT from a real spawn must classify as notFound");
 			}
@@ -164,7 +165,8 @@ describe("Run against real processes", () => {
 				const error = yield* Effect.flip(
 					live(Run.collect(ChildProcess.make("sh", ["-c", "printf before; kill -KILL $$"]))),
 				);
-				if (!(error instanceof CommandFailedError)) return assert.fail(`expected CommandFailedError, got ${error}`);
+				if (!(error instanceof CommandError.CommandFailedError))
+					return assert.fail(`expected CommandFailedError, got ${error}`);
 				assert.strictEqual(error.kind, "signaled");
 				assert.strictEqual(error.signal, "SIGKILL");
 				assert.strictEqual(error.stdout, "before");
@@ -179,7 +181,8 @@ describe("Run against real processes", () => {
 				// The write callback holds the signal until the bytes are in the pipe, which is asynchronous on macOS.
 				const selfTerm = node("process.stderr.write('bye', () => process.kill(process.pid, 'SIGTERM'))");
 				const error = yield* Effect.flip(live(Run.text(selfTerm)));
-				if (!(error instanceof CommandFailedError)) return assert.fail(`expected CommandFailedError, got ${error}`);
+				if (!(error instanceof CommandError.CommandFailedError))
+					return assert.fail(`expected CommandFailedError, got ${error}`);
 				assert.strictEqual(error.kind, "signaled");
 				assert.strictEqual(error.signal, "SIGTERM");
 				assert.strictEqual(error.stderr, "bye");
@@ -212,8 +215,9 @@ describe("Run against real processes", () => {
 				if (!Exit.isFailure(exit)) return assert.fail("expected the run to fail");
 				const defects = exit.cause.reasons.flatMap((reason) => (Cause.isDieReason(reason) ? [reason.defect] : []));
 				assert.include(defects, "finalizer defect");
-				const classified = defects.find((defect) => defect instanceof CommandFailedError);
-				if (!(classified instanceof CommandFailedError)) return assert.fail("expected a classified defect");
+				const classified = defects.find((defect) => defect instanceof CommandError.CommandFailedError);
+				if (!(classified instanceof CommandError.CommandFailedError))
+					return assert.fail("expected a classified defect");
 				assert.strictEqual(classified.kind, "signaled");
 				assert.strictEqual(classified.stdout, marker);
 				const span = ended.find((candidate) => candidate.name === "effected.commands.Run.collect");
@@ -267,7 +271,8 @@ describe("Run against real processes", () => {
 					const standIn = ending.cause.reasons.flatMap((reason) =>
 						Cause.isDieReason(reason) ? [reason.defect] : [],
 					)[0];
-					if (!(standIn instanceof CommandFailedError)) return assert.fail(`${label}: expected the stand-in`);
+					if (!(standIn instanceof CommandError.CommandFailedError))
+						return assert.fail(`${label}: expected the stand-in`);
 					assert.strictEqual(standIn.kind, "signaled", label);
 					assert.isUndefined(standIn.stdout, label);
 					assert.notInclude(inspect(ending, { depth: null, showHidden: true }), marker, label);
@@ -280,7 +285,7 @@ describe("Run against real processes", () => {
 	it.effect('a missing binary and a bad cwd are "spawn", never "signaled"', () =>
 		Effect.gen(function* () {
 			const missing = yield* Effect.flip(live(Run.collect(ChildProcess.make("effected-no-such-binary-xyz", []))));
-			if (!(missing instanceof CommandFailedError)) return assert.fail("expected CommandFailedError");
+			if (!(missing instanceof CommandError.CommandFailedError)) return assert.fail("expected CommandFailedError");
 			assert.strictEqual(missing.kind, "spawn");
 			assert.isUndefined(missing.signal);
 			const badCwd = yield* Effect.flip(
@@ -290,7 +295,7 @@ describe("Run against real processes", () => {
 					),
 				),
 			);
-			if (!(badCwd instanceof CommandFailedError)) return assert.fail("expected CommandFailedError");
+			if (!(badCwd instanceof CommandError.CommandFailedError)) return assert.fail("expected CommandFailedError");
 			assert.strictEqual(badCwd.kind, "spawn");
 			assert.isUndefined(badCwd.signal);
 		}),
@@ -343,15 +348,15 @@ describe("Run.setKillOptions against a real spawn", () => {
 				const stubborn = node("process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);");
 				const command = Run.setKillOptions(stubborn, { forceKillAfter: "300 millis" });
 				const error = yield* Effect.flip(live(Run.collect(command, { timeout: "300 millis" })));
-				assert.instanceOf(error, CommandFailedError);
-				if (error instanceof CommandFailedError) assert.strictEqual(error.kind, "timeout");
+				assert.instanceOf(error, CommandError.CommandFailedError);
+				if (error instanceof CommandError.CommandFailedError) assert.strictEqual(error.kind, "timeout");
 			}),
 		// The deadline is the assertion: without the forced kill the scope's release never returns.
 		10_000,
 	);
 });
 
-describe("RunOptions.killGrace against a real spawn", () => {
+describe("Run.Options.killGrace against a real spawn", () => {
 	// Every child here ends itself after two minutes, so a failing test leaves nothing running for good.
 	const selfEnding = "setTimeout(() => process.exit(0), 120000);";
 
@@ -361,8 +366,8 @@ describe("RunOptions.killGrace against a real spawn", () => {
 			Effect.gen(function* () {
 				const stubborn = node(`process.on('SIGTERM', () => {}); ${selfEnding}`);
 				const error = yield* Effect.flip(live(Run.collect(stubborn, { timeout: "1 second", killGrace: "300 millis" })));
-				assert.instanceOf(error, CommandFailedError);
-				if (error instanceof CommandFailedError) {
+				assert.instanceOf(error, CommandError.CommandFailedError);
+				if (error instanceof CommandError.CommandFailedError) {
 					assert.strictEqual(error.kind, "timeout");
 					assert.strictEqual(error.escalated, true);
 					assert.strictEqual(error.signal, "SIGKILL");
@@ -379,8 +384,8 @@ describe("RunOptions.killGrace against a real spawn", () => {
 				const error = yield* Effect.flip(
 					live(Run.collect(node(selfEnding), { timeout: "1 second", killGrace: "30 seconds" })),
 				);
-				assert.instanceOf(error, CommandFailedError);
-				if (error instanceof CommandFailedError) {
+				assert.instanceOf(error, CommandError.CommandFailedError);
+				if (error instanceof CommandError.CommandFailedError) {
 					assert.strictEqual(error.kind, "timeout");
 					assert.strictEqual(error.escalated, false);
 					assert.strictEqual(error.signal, "SIGTERM");
@@ -596,7 +601,7 @@ describe("the arguments on a failed start's error", () => {
 		ChildProcess.make("no-such-executable-effected", args);
 	type Start = (
 		command: ChildProcess.Command,
-	) => Effect.Effect<unknown, CommandFailedError, ChildProcessSpawner.ChildProcessSpawner>;
+	) => Effect.Effect<unknown, CommandError.CommandFailedError, ChildProcessSpawner.ChildProcessSpawner>;
 	const members: ReadonlyArray<readonly [string, Start]> = [
 		["detach", (command: ChildProcess.Command) => Run.detach(command)],
 		["detachSettled", (command: ChildProcess.Command) => Run.detachSettled(command, { settle: "1 second" })],
@@ -655,7 +660,7 @@ describe("the bounded-stdout recipe on Run.collect", () => {
 	it.effect("stdout past the cap fails tooLarge", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(live(bounded("process.stdout.write('x'.repeat(4096))")));
-			assert.instanceOf(error, CommandOutputError);
+			assert.instanceOf(error, CommandError.CommandOutputError);
 			assert.strictEqual(error.kind, "tooLarge");
 		}),
 	);
@@ -677,8 +682,8 @@ describe("Run.stream against real processes", () => {
 				),
 			);
 			assert.deepStrictEqual(seen, ["one", "two"]);
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "nonZero");
 				assert.strictEqual(error.exitCode, 3);
 			}
@@ -690,8 +695,8 @@ describe("Run.stream against real processes", () => {
 			const error = yield* Effect.flip(
 				live(Stream.runDrain(Run.stream(node("console.log('one'); process.kill(process.pid, 'SIGKILL')")))),
 			);
-			assert.instanceOf(error, CommandFailedError);
-			if (error instanceof CommandFailedError) {
+			assert.instanceOf(error, CommandError.CommandFailedError);
+			if (error instanceof CommandError.CommandFailedError) {
 				assert.strictEqual(error.kind, "signaled");
 				assert.strictEqual(error.signal, "SIGKILL");
 			}
@@ -704,7 +709,7 @@ describe("Run.stream against real processes", () => {
 				`const x = 'x'.repeat(65536); const write = () => process.stdout.write(x, write); write(); ${selfEnding}`,
 			);
 			const error = yield* Effect.flip(live(Stream.runDrain(Run.stream(endless, { maxLineBytes: 1024 * 1024 }))));
-			assert.instanceOf(error, CommandOutputError);
+			assert.instanceOf(error, CommandError.CommandOutputError);
 			assert.strictEqual(error.kind, "tooLarge");
 		}),
 	);
@@ -744,8 +749,8 @@ describe("Run.stream against real processes", () => {
 				const error = yield* Effect.flip(
 					live(Stream.runDrain(Run.stream(node(`console.log('up'); ${selfEnding}`), { timeout: "500 millis" }))),
 				);
-				assert.instanceOf(error, CommandFailedError);
-				if (error instanceof CommandFailedError) {
+				assert.instanceOf(error, CommandError.CommandFailedError);
+				if (error instanceof CommandError.CommandFailedError) {
 					assert.strictEqual(error.kind, "timeout");
 					assert.strictEqual(error.signal, "SIGTERM");
 				}

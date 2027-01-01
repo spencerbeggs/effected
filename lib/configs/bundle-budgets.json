@@ -1099,5 +1099,65 @@
 		"importFree": true,
 		"rolldown": 3500,
 		"esbuild": 3500
+	},
+	{
+		"package": "@effected/commands",
+		"entry": ".",
+		"member": "Run.text",
+		"marker": "effected.commands.Run.text",
+		"absent": {
+			"rolldown": [
+				"effected.commands.Run.json",
+				"effected.commands.Run.detach",
+				"effected.commands.RunOnce.run",
+				"effected.commands.ToolDiscovery.resolve"
+			]
+		},
+		"rolldown": 15000,
+		"esbuild": 24000
+	},
+	{
+		"package": "@effected/commands",
+		"entry": "./Run",
+		"member": "text",
+		"marker": "effected.commands.Run.text",
+		"absent": {
+			"rolldown": [
+				"effected.commands.Run.json",
+				"effected.commands.Run.detach",
+				"effected.commands.RunOnce.run",
+				"effected.commands.ToolDiscovery.resolve"
+			],
+			"esbuild": [
+				"effected.commands.Run.json",
+				"effected.commands.Run.detach",
+				"effected.commands.RunOnce.run",
+				"effected.commands.ToolDiscovery.resolve"
+			]
+		},
+		"rolldown": 15000,
+		"esbuild": 15500
+	},
+	{
+		"package": "@effected/commands",
+		"entry": "./OutputVeil",
+		"member": "veil",
+		"marker": "produced more output than the configured limit",
+		"absent": {
+			"rolldown": [
+				"effected.commands.Run.text",
+				"effected.commands.Run.collect",
+				"effected.commands.spawn.count",
+				"effected.commands.deadline.stopChild"
+			],
+			"esbuild": [
+				"effected.commands.Run.text",
+				"effected.commands.Run.collect",
+				"effected.commands.spawn.count",
+				"effected.commands.deadline.stopChild"
+			]
+		},
+		"rolldown": 4000,
+		"esbuild": 4000
 	}
 ]

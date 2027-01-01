@@ -69,11 +69,14 @@ describe("tier guardrail: the pure vocabulary does not reach IO", () => {
 		it(`${module} imports no IO module`, () => {
 			const code = stripComments(read(module));
 			for (const io of IO_MODULES) {
-				assert.notInclude(
-					code,
-					`from "${io}"`,
-					`${module} must not import ${io} — a contracts-only consumer would link it`,
-				);
+				// The root and every subpath of a package are the same edge.
+				for (const specifier of [`from "${io}"`, `from "${io}/`]) {
+					assert.notInclude(
+						code,
+						specifier,
+						`${module} must not import ${io} — a contracts-only consumer would link it`,
+					);
+				}
 			}
 		});
 	}

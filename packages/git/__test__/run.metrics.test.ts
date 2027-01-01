@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ScriptedSpawner } from "@effected/commands";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { MetricSnapshot } from "@effected/testing";
 import { Effect, Fiber } from "effect";
 import { ChildProcess } from "effect/process";

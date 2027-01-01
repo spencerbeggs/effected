@@ -1,13 +1,13 @@
-// `nodeRunSync`'s implementation over INJECTED node operations, so its cleanup
+// `NodeRunOnce.runCommandSync`'s implementation over INJECTED node operations, so its cleanup
 // paths can be observed directly in a test (every opened descriptor closed,
 // the temporary directory removed, a throwing spawn reported rather than
-// thrown). `node-sync.ts` binds it to the real `node:` functions; nothing here
+// thrown). `NodeRunOnce.ts` binds it to the real `node:` functions; nothing here
 // imports a platform module.
 
-import type { SyncRun, SyncRunResult } from "../RunOnce.js";
-import { describe } from "./spawnCause.js";
+import { describe } from "../../internal/spawnCause.js";
+import type { SyncRun, SyncRunResult } from "../../RunOnce.js";
 
-/** The node operations `nodeRunSync` performs — `node:fs`, `node:os` and `node:child_process` satisfy it. */
+/** The node operations `runCommandSync` performs — `node:fs`, `node:os` and `node:child_process` satisfy it. */
 export interface NodeRunOps {
 	readonly spawnSync: (
 		command: string,
@@ -47,7 +47,7 @@ const tail = (ops: NodeRunOps, fd: number, max: number): string => {
 const signalOf = (result: { readonly signal?: string | null | undefined }): { readonly signal?: string } =>
 	result.signal === null || result.signal === undefined ? {} : { signal: result.signal };
 
-/** Builds the `SyncRun` over `ops`. See `nodeRunSync` in `node-sync.ts` for the contract. */
+/** Builds the `SyncRun` over `ops`. See `runCommandSync` in `NodeRunOnce.ts` for the contract. */
 export const makeNodeRunSync =
 	(ops: NodeRunOps): SyncRun =>
 	(command, args, options) => {

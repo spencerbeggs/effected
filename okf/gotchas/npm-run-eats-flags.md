@@ -10,10 +10,10 @@ tags:
   - compat
 generated:
   by: "okfit/claude-code"
-  at: 2026-09-13T05:33:04Z
+  at: 2027-01-01T23:03:58Z
 x-okfit-integrity:
   generated:
-    body: 7aba7384e283f656
+    body: 1e62d76b27beaac5
 ---
 
 # npm run silently claims flags meant for the script
@@ -53,5 +53,5 @@ present.
 
 [^local-exec]: `packages/commands/src/LocalExec.ts:41-56,191-196` — the
     prefix table's comment documents the live probe result, and
-    `scriptPrefix` is a required `ExecContext` field specifically so no
+    `scriptPrefix` is a required `LocalExec.ExecContext` field specifically so no
     implementation can supply an "obvious" default that gets this wrong.

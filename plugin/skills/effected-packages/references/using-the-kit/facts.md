@@ -97,10 +97,10 @@ cut across packages.
   `@effected/workspaces/node-sync` (Node bindings for the synchronous escape
   hatch), `@effected/workspaces/testing` (the repo-shape checks),
   `@effected/memfs/node` (`NodeSyncFileSystem`, a read-only synchronous
-  `FileSystem` over the real disk), `@effected/commands/node-sync` and
+  `FileSystem` over the real disk), `@effected/commands/node` and
   `@effected/walker/node` (Node bindings for their sync forms),
   `@effected/commands/node-bounded` (`runBounded`, a deadline-bounded child
-  process that loads without `effect`),
+  process that loads without `effect`), `@effected/commands/testing` (`ScriptedSpawner`),
   `@effected/app/testing` (`AppTest`), `@effected/plugin/testing` (`SpanCapture`, `MetricSnapshot`, `assertSame`), `@effected/mcp-kit/node` (`StdioCapture`),
   `@effected/cli-kit/testing` (`CliTest`, `TestTerminal`), `@effected/cli-kit/ui`
   (Ink screens and the live view, behind the optional `ink`/`react` peers),

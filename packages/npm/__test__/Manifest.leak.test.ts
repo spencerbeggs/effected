@@ -1,7 +1,7 @@
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import type { ScriptResult } from "@effected/commands";
-import { Run, ScriptedSpawner } from "@effected/commands";
+import * as Run from "@effected/commands/Run";
+import { ScriptedSpawner } from "@effected/commands/testing";
 import { Cause, Effect, Exit, Layer, Option, Tracer } from "effect";
 import { ChildProcess } from "effect/process";
 import { CatalogAssemblyError } from "../src/CatalogAssemblyError.js";
@@ -73,7 +73,7 @@ const spanLeaks = (span: Tracer.NativeSpan): ReadonlyArray<string> => {
 };
 
 /** A hook replay: a real `Run` over a scripted child, its stdout the range and its failure wrapped as pnpm's is. */
-const replay = (result: ScriptResult) =>
+const replay = (result: ScriptedSpawner.ScriptResult) =>
 	Run.text(ChildProcess.make("node", ["replay-pnpmfile.cjs"])).pipe(
 		Effect.provide(ScriptedSpawner.make(() => result).layer),
 		Effect.map(Option.some),

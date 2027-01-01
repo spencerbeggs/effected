@@ -6,10 +6,10 @@
 import { appendFileSync } from "node:fs";
 import { Result } from "effect";
 import { RunOnce } from "../../../dist/prod/npm/pkg/index.js";
-import { nodeRunOnceHost } from "../../../dist/prod/npm/pkg/node-sync.js";
+import { NodeRunOnce } from "../../../dist/prod/npm/pkg/node.js";
 
 const [dir, key, counter] = process.argv.slice(2);
-const result = RunOnce.runSync({ dir, key, pollMs: 20 }, nodeRunOnceHost, () => {
+const result = RunOnce.runSync({ dir, key, pollMs: 20 }, NodeRunOnce.host, () => {
 	appendFileSync(counter, `${process.pid}\n`);
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
 	return Result.succeed(process.pid);

@@ -5,11 +5,10 @@ import { pathToFileURL } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import { ChildProcess } from "effect/process";
-import { nodePrebuiltHost } from "../src/node-sync.js";
-import type { PrebuiltBinarySpec, PrebuiltHost, PrebuiltTarget } from "../src/PrebuiltBinary.js";
-import { PrebuiltBinary, PrebuiltBinaryError } from "../src/PrebuiltBinary.js";
+import { NodePrebuiltBinary } from "../src/node.js";
+import * as PrebuiltBinary from "../src/PrebuiltBinary.js";
 
-const SPEC: PrebuiltBinarySpec = {
+const SPEC: PrebuiltBinary.Spec = {
 	packages: {
 		"darwin-arm64": "@acme/cli-darwin-arm64",
 		"linux-x64": "@acme/cli-linux-x64",
@@ -21,10 +20,10 @@ const SPEC: PrebuiltBinarySpec = {
 
 /** A host whose resolver answers from a fixed table and throws `code` otherwise; records every specifier. */
 const fakeHost = (
-	target: PrebuiltTarget,
+	target: PrebuiltBinary.PrebuiltTarget,
 	installed: Readonly<Record<string, string>>,
 	code = "MODULE_NOT_FOUND",
-): PrebuiltHost & { readonly seen: Array<string> } => {
+): PrebuiltBinary.PrebuiltHost & { readonly seen: Array<string> } => {
 	const seen: Array<string> = [];
 	return {
 		target,
@@ -38,7 +37,9 @@ const fakeHost = (
 	};
 };
 
-const failure = (result: Result.Result<unknown, PrebuiltBinaryError>): PrebuiltBinaryError => {
+const failure = (
+	result: Result.Result<unknown, PrebuiltBinary.PrebuiltBinaryError>,
+): PrebuiltBinary.PrebuiltBinaryError => {
 	assert.isTrue(Result.isFailure(result));
 	return Result.isFailure(result) ? result.failure : (undefined as never);
 };
@@ -123,7 +124,7 @@ describe("PrebuiltBinary.resolveSync", () => {
 		assert.notInclude(error.message, "reinstall");
 		// An exports map that hides package.json still proves the package is there.
 		const exportsOnly = fakeHost({ platform: "darwin", arch: "arm64" }, {});
-		const hidden: PrebuiltHost = {
+		const hidden: PrebuiltBinary.PrebuiltHost = {
 			target: exportsOnly.target,
 			resolve: (specifier) => {
 				if (specifier.endsWith("/package.json")) {
@@ -136,7 +137,7 @@ describe("PrebuiltBinary.resolveSync", () => {
 	});
 
 	it("a package whose own export is the binary, with the binary deleted, is binaryMissing", () => {
-		const spec: PrebuiltBinarySpec = { packages: SPEC.packages };
+		const spec: PrebuiltBinary.Spec = { packages: SPEC.packages };
 		const host = fakeHost(
 			{ platform: "darwin", arch: "arm64" },
 			{ "@acme/cli-darwin-arm64/package.json": "/nm/pkg.json" },
@@ -151,7 +152,7 @@ describe("PrebuiltBinary.resolveSync", () => {
 	});
 
 	it("reports a broken package over an absent one", () => {
-		const host: PrebuiltHost = {
+		const host: PrebuiltBinary.PrebuiltHost = {
 			target: { platform: "linux", arch: "x64", libc: "musl" },
 			resolve: (specifier) => {
 				const code = specifier.startsWith("@acme/cli-linux-x64-musl")
@@ -174,7 +175,7 @@ describe("PrebuiltBinary.resolveSync", () => {
 	it("fails unsupportedTarget, without resolving anything, for an unpublished target", () => {
 		const host = fakeHost({ platform: "darwin", arch: "x64" }, {});
 		const error = failure(PrebuiltBinary.resolveSync(SPEC, host));
-		assert.instanceOf(error, PrebuiltBinaryError);
+		assert.instanceOf(error, PrebuiltBinary.PrebuiltBinaryError);
 		assert.strictEqual(error.reason, "unsupportedTarget");
 		assert.deepStrictEqual(error.candidates, ["darwin-x64"]);
 		assert.deepStrictEqual(host.seen, []);
@@ -190,7 +191,7 @@ describe("PrebuiltBinary.resolveSync", () => {
 	});
 });
 
-describe("nodePrebuiltHost", () => {
+describe("NodePrebuiltBinary.makeHost", () => {
 	it("resolves an optional dependency from the declaring package's anchor, and only from there", () => {
 		const root = mkdtempSync(join(tmpdir(), "prebuilt-"));
 		try {
@@ -206,9 +207,9 @@ describe("nodePrebuiltHost", () => {
 				}),
 			);
 			writeFileSync(join(platformPkg, "bin", "acme"), "");
-			const spec: PrebuiltBinarySpec = { packages: { [key]: `@acme/cli-${key}` } };
+			const spec: PrebuiltBinary.Spec = { packages: { [key]: `@acme/cli-${key}` } };
 
-			const host = nodePrebuiltHost(pathToFileURL(join(thin, "index.js")));
+			const host = NodePrebuiltBinary.makeHost(pathToFileURL(join(thin, "index.js")));
 			assert.strictEqual(host.target.platform, process.platform);
 			assert.strictEqual(host.target.arch, process.arch);
 			const result = PrebuiltBinary.resolveSync(spec, host);
@@ -216,7 +217,7 @@ describe("nodePrebuiltHost", () => {
 			if (Result.isSuccess(result)) assert.isTrue(result.success.path.endsWith(join("bin", "acme")));
 
 			// From outside the declaring package the same spec does not resolve.
-			const outside = nodePrebuiltHost(join(root, "elsewhere", "index.js"));
+			const outside = NodePrebuiltBinary.makeHost(join(root, "elsewhere", "index.js"));
 			assert.strictEqual(failure(PrebuiltBinary.resolveSync(spec, outside)).reason, "notInstalled");
 
 			// A subpath the package does not export is a packaging fault, not absence.
@@ -239,7 +240,7 @@ describe("nodePrebuiltHost", () => {
 				exports: { exports: { ".": "./bin/acme" } },
 				main: { main: "./bin/acme" },
 			};
-			const host = nodePrebuiltHost(pathToFileURL(join(thin, "index.js")));
+			const host = NodePrebuiltBinary.makeHost(pathToFileURL(join(thin, "index.js")));
 			// Node caches a successful resolution process-wide, so the control (binary
 			// present) and the case (binary deleted) are separate packages.
 			for (const [shape, manifest] of Object.entries(shapes)) {

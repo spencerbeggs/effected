@@ -1,8 +1,8 @@
 // Anchored CommonJS resolution — the one place `createRequire` is called.
 //
-// Node-only: reachable from `./node-sync` and never from `.`, which
+// Node-only: reachable from `./node` and never from `.`, which
 // `__test__/entrypoints.test.ts` pins. Shared by `ModuleResolver` and
-// `nodePrebuiltHost`, because both answer "resolve this specifier as the
+// `NodePrebuiltBinary`, because both answer "resolve this specifier as the
 // module at `from` would".
 
 import { statSync } from "node:fs";

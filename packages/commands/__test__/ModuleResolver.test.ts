@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Option, Redacted } from "effect";
-import { ModuleLoadError, ModuleResolver } from "../src/ModuleResolver.js";
+import { ModuleResolver } from "../src/node.js";
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -260,7 +260,7 @@ describe("ModuleResolver.loadOptional", () => {
 			);
 			if (!Exit.isFailure(exit)) return assert.fail("expected a failure");
 			const error = Option.getOrThrow(Cause.findErrorOption(exit.cause));
-			assert.instanceOf(error, ModuleLoadError);
+			assert.instanceOf(error, ModuleResolver.ModuleLoadError);
 			assert.strictEqual(error.code, "ERR_DLOPEN_FAILED");
 			assert.include(error.message, "ERR_DLOPEN_FAILED");
 			const renderings = [
