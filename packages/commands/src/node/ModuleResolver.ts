@@ -101,14 +101,14 @@ export interface LoadOptions {
  *
  * @public
  */
-export const ModuleLoadReason = Schema.Literals(["unresolvable", "loadFailed"]);
+export const LoadReason = Schema.Literals(["unresolvable", "loadFailed"]);
 
 /**
- * The decoded type of {@link (ModuleLoadReason:variable)}.
+ * The decoded type of {@link (LoadReason:variable)}.
  *
  * @public
  */
-export type ModuleLoadReason = typeof ModuleLoadReason.Type;
+export type LoadReason = typeof LoadReason.Type;
 
 /**
  * An optional module that is installed and still could not be loaded.
@@ -134,7 +134,7 @@ export type ModuleLoadReason = typeof ModuleLoadReason.Type;
  */
 export class ModuleLoadError extends Schema.TaggedError<ModuleLoadError>()("ModuleLoadError", {
 	/** Which step failed. */
-	reason: ModuleLoadReason,
+	reason: LoadReason,
 	/** The specifier asked for, as the caller spelled it. */
 	specifier: Schema.String,
 	/** The thrown value's `code`, when it is an error-code constant. */
@@ -151,7 +151,7 @@ export class ModuleLoadError extends Schema.TaggedError<ModuleLoadError>()("Modu
 	}
 }
 
-const loadError = (reason: ModuleLoadReason, specifier: string, thrown: unknown): ModuleLoadError =>
+const loadError = (reason: LoadReason, specifier: string, thrown: unknown): ModuleLoadError =>
 	ModuleLoadError.make({ reason, specifier, ...errorCodeField(thrown), underlying: Redacted.make(thrown) });
 
 /** The package a bare specifier names (`@acme/sdk/sub` is `@acme/sdk`); `undefined` for a path or a URL. */

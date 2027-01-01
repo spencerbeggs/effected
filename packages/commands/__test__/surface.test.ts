@@ -201,8 +201,8 @@ describe("the module surfaces", () => {
 
 	it("the modules of ./node", () => {
 		assert.deepStrictEqual(keys(ModuleResolver), [
+			"LoadReason",
 			"ModuleLoadError",
-			"ModuleLoadReason",
 			"isStale",
 			"load",
 			"loadOptional",
@@ -217,10 +217,10 @@ describe("the module surfaces", () => {
 
 	it("ScriptedSpawner", () => {
 		assert.deepStrictEqual(keys(ScriptedSpawner), ["ScriptedSpawner", "make", "notFound", "permissionDenied"]);
-		assert.instanceOf(
-			ScriptedSpawner.make(() => ({})),
-			ScriptedSpawner.ScriptedSpawner,
-		);
+		const spawner = ScriptedSpawner.make(() => ({}));
+		assert.isTrue(spawner instanceof ScriptedSpawner.ScriptedSpawner);
+		// @ts-expect-error the constructor is private: `make` builds a spawner
+		assert.isDefined(new ScriptedSpawner.ScriptedSpawner(spawner.layer, spawner.spawns));
 	});
 });
 

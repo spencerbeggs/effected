@@ -51,10 +51,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T23:13:46Z
+  at: 2027-01-01T23:20:11Z
 x-okfit-integrity:
   generated:
-    body: 62d4d322f0ecbbfa
+    body: bd4b88e23c43b571
   verified:
     by: human:spencer
     at: 2027-01-01T21:06:05Z
@@ -253,9 +253,9 @@ and does not count.[^special-entries]
   function, `runBounded`. It must load without importing Effect, for a plain
   Node program, and `./node` cannot promise that: an import of `./node` loads
   every module behind it, and some of them are Effect code. So the entry stays
-  on its own and imports nothing from `src/node/`. Everywhere else, a module of
-  sync primitives in `./node` imports no Effect code unless what it binds is
-  typed or built with it, as `commands`' `NodeRunOnce` is.
+  on its own and imports nothing from `src/node/`. A module of sync
+  primitives in `./node` loads Effect code only where it also exports a layer,
+  or uses a main module that needs it, as `commands`' `NodeRunOnce` does.
 - `./bun` offers everything `./node` does, or does not exist. Code the two
   share is factored inside the package, not into a package of its own.
 - `src/index.ts` reaches no Node-only or Bun-only module. The gate's `EXEMPT`

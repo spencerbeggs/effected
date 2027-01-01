@@ -147,6 +147,12 @@ const processError = (
 	description: string,
 ): PlatformError.PlatformError => PlatformError.systemError({ _tag: tag, module: "ChildProcess", method, description });
 
+// Assigned in the class body, which alone can reach the private constructor.
+let makeSpawner: (
+	layer: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner>,
+	spawns: ReadonlyArray<SpawnRecord>,
+) => ScriptedSpawner;
+
 /**
  * A scripted `ChildProcessSpawner` test double: script each spawn's outcome,
  * read back what was spawned.
@@ -198,10 +204,13 @@ export class ScriptedSpawner {
 	/** The spawns observed so far, in call order. Reads live — assert after running. */
 	readonly spawns: ReadonlyArray<SpawnRecord>;
 
-	/** Use `make`. */
-	constructor(layer: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner>, spawns: ReadonlyArray<SpawnRecord>) {
+	private constructor(layer: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner>, spawns: ReadonlyArray<SpawnRecord>) {
 		this.layer = layer;
 		this.spawns = spawns;
+	}
+
+	static {
+		makeSpawner = (layer, spawns) => new ScriptedSpawner(layer, spawns);
 	}
 }
 
@@ -332,7 +341,7 @@ export const make = (script: SpawnScript): ScriptedSpawner => {
 			});
 		}),
 	);
-	return new ScriptedSpawner(layer, spawns);
+	return makeSpawner(layer, spawns);
 };
 
 /**

@@ -48,6 +48,7 @@
 * Updated commands' workspaces edge inverts rather than dragging four packages integrated
 * Updated npm run silently claims flags meant for the script
 * Updated savvy-web/systems
+* Updated Contract inversion is the default answer to a tier-dragging edge
 
 ## 2026-12-31
 

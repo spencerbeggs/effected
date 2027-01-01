@@ -363,7 +363,7 @@
 		"ModuleImport.versioned": "re-import an edited module, versioned dynamic import, cache-busting import by digest, hot reload user code in a long-lived process, cap leaked module versions",
 		"ModuleResolver": "resolve and load someone else's copy of a package, createRequire anchored elsewhere",
 		"ModuleResolver.ModuleLoadError": "an optional module is installed but does not resolve or fails to load",
-		"ModuleResolver.ModuleLoadReason": "why an installed optional module did not load, unresolvable or loadFailed",
+		"ModuleResolver.LoadReason": "why an installed optional module did not load, unresolvable or loadFailed",
 		"ModuleResolver.isStale": "detect that a resolved module was reinstalled or removed underneath a running process",
 		"ModuleResolver.load": "import a resolved module file by path",
 		"ModuleResolver.loadOptional": "load an optional dependency or native sdk where not installed is none",

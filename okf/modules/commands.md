@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T23:03:58Z
+  at: 2027-01-01T23:20:11Z
 x-okfit-integrity:
   generated:
-    body: b0595078f4921234
+    body: 77b7481f44e58d72
 ---
 
 # @effected/commands
@@ -208,14 +208,14 @@ module in `src/` is a namespace on `.` and a subpath of its own, the modules in
 | `OutputVeil.ts` | the veil for a span over a command run, and its stand-ins |
 | `Redaction.ts` | value-based secret scrubbing plus the secret-flag heuristic backstop |
 | `Retry.ts` | transience classification and the retry policy — vocabulary for `Effect.retry`, not a retrying runner |
-| `LocalExec.ts` | the inverted contract: `LocalExec`, `LocalExec.ExecContext`, `LocalExecError`, the prefix table, the layers, and `LocalExec.parse` with `LocalExec.ExecKind` and `LocalExec.ParsedInvocation` |
+| `LocalExec.ts` | the inverted contract: `LocalExec`, `LocalExec.ExecContext`, `LocalExecError`, the layers, and `LocalExec.parse` with `LocalExec.ExecKind` and `LocalExec.ParsedInvocation` |
 | `Tool.ts` | `Tool`, the `Tool.VersionProbe` union, the `Tool.Source` / `Tool.MismatchPolicy` literals |
 | `ToolDiscovery.ts` | the service and its layer, `ToolDiscovery.ResolvedTool`, the tool errors, the evidence cache |
 | `ToolDiscoverySync.ts` | `ToolDiscoverySync.make`, the `ToolDiscoverySync.SyncSpawn` / `ToolDiscoverySync.SyncSpawnResult` port |
 | `RunOnce.ts` | `runSync`, `commandSync`, the `Effect` `run`, its options, outcome and host ports, and the `RunOnce.ProcessLiveness` contract |
 | `internal/runOnceMachine.ts` | the run-once protocol as one generator yielding IO requests; every rule lives here and the drivers only answer it; not exported |
 | `PrebuiltBinary.ts` | `candidates`, `resolveSync`,  `PrebuiltBinary.ResolvedPrebuilt`, `PrebuiltBinaryError`, `PrebuiltBinary.Reason`, and the `PrebuiltBinary.PrebuiltHost` / `PrebuiltBinary.PrebuiltTarget` / `PrebuiltBinary.Spec` shapes |
-| `node/ModuleResolver.ts` | `./node` only: anchored `resolve`, `isStale`, `load` and `loadOptional`, with `ModuleResolver.ModuleLoadError` and `ModuleResolver.ModuleLoadReason` |
+| `node/ModuleResolver.ts` | `./node` only: anchored `resolve`, `isStale`, `load` and `loadOptional`, with `ModuleResolver.ModuleLoadError` and `ModuleResolver.LoadReason` |
 | `ExecutableLookup.ts` | `ExecutableLookup.find`, its answer (`ExecutableLookup.ExecutableSearch`, `ExecutableLookup.FoundExecutable`, `ExecutableLookup.RefusedExecutable`) and `ExecutableLookupError` |
 | `ModuleImport.ts` | `ModuleImport.versioned`, the process-wide import table, `ModuleImportError` and `ModuleImportBudgetError` |
 | `internal/importer.ts` | the one computed `import()`, shared by `ModuleResolver` and `ModuleImport`; platform-free; not exported |

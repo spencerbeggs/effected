@@ -24,7 +24,8 @@ exclude: ["*.md"]
 | `nodeSpawnSync` | `NodeToolDiscoverySync.spawnSync` |
 | `ModuleResolver.resolve`, `.isStale`, `.load`, `.loadOptional` | the same names, in `ModuleResolver` from `./node` |
 | `ModuleResolveOptions`, `ModuleLoadOptions` | `ModuleResolver.ResolveOptions`, `ModuleResolver.LoadOptions` |
-| `ModuleLoadError`, `ModuleLoadReason` | the same names, in `ModuleResolver` |
+| `ModuleLoadError` | `ModuleResolver.ModuleLoadError` |
+| `ModuleLoadReason` | `ModuleResolver.LoadReason` |
 
 - The entry also re-exported the port types. Import them from the root: `PrebuiltBinary.PrebuiltHost`, `ToolDiscoverySync.SyncSpawn`, `RunOnce.SyncRun` and the rest of entry 0260's table.
 - The values are the same bindings over the same Node modules. `Effect.catchTag("ModuleLoadError", ...)` needs no change.

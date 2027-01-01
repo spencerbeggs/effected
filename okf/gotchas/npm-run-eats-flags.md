@@ -3,17 +3,17 @@ type: Gotcha
 title: npm run silently claims flags meant for the script
 description: "`npm run <script> --flag` delivers nothing to the script itself — npm claims the flag for its own argument parsing — while pnpm, yarn and bun all forward post-script arguments without any extra syntax."
 status: stable
-resource: ../../packages/commands/src/LocalExec.ts
+resource: ../../packages/commands/src/internal/launcher.ts
 stale_after: "2027-03-13T00:00:00Z"
 tags:
   - dx
   - compat
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T23:03:58Z
+  at: 2027-01-01T23:20:11Z
 x-okfit-integrity:
   generated:
-    body: 1e62d76b27beaac5
+    body: c38d02a429c2647e
 ---
 
 # npm run silently claims flags meant for the script
@@ -51,7 +51,8 @@ it.[^local-exec] Never assume a flag appended after an `npm run <script>`
 invocation reaches the script without verifying the `--` separator is
 present.
 
-[^local-exec]: `packages/commands/src/LocalExec.ts:41-56,191-196` — the
-    prefix table's comment documents the live probe result, and
-    `scriptPrefix` is a required `LocalExec.ExecContext` field specifically so no
-    implementation can supply an "obvious" default that gets this wrong.
+[^local-exec]: `packages/commands/src/internal/launcher.ts:46-57` — the
+    prefix table, `PREFIXES`, whose comment documents the live probe result;
+    and `packages/commands/src/LocalExec.ts:42-50`, where `scriptPrefix` is a
+    required `LocalExec.ExecContext` field specifically so no implementation
+    can supply an "obvious" default that gets this wrong.
