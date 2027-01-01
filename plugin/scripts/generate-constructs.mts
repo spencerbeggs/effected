@@ -71,6 +71,7 @@ const ALLOWED_DUPLICATES: Readonly<Record<string, AllowedDuplicate>> = Object.fr
 			"DriftPreset",
 			"DriftTolerance",
 			"DriftVerdict",
+			"FileNameOptions",
 			"FrozenVersion",
 			"GitHubHostedSchemaInput",
 			"HostedSchema",

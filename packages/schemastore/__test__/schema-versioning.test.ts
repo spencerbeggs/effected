@@ -16,14 +16,23 @@ const changesOf = <K extends WriteChange>(members: Record<K, null>): ReadonlyArr
 
 describe("SchemaVersioning appendVersion", () => {
 	it("fileName and schemaUrl drop the suffix only under the versioned layout", () => {
-		assert.strictEqual(SchemaVersioning.fileName("cfg", version("1.2"), "versioned", false), "1.2/cfg.json");
-		assert.strictEqual(SchemaVersioning.fileName("cfg", version("1.2"), "versioned", true), "1.2/cfg-1.2.json");
-		assert.strictEqual(SchemaVersioning.fileName("cfg", undefined, "versioned", false), "cfg.json");
 		assert.strictEqual(
-			SchemaVersioning.schemaUrl("https://x/s", "cfg", version("1.2"), "versioned", false),
+			SchemaVersioning.fileName("cfg", version("1.2"), "versioned", { appendVersion: false }),
+			"1.2/cfg.json",
+		);
+		assert.strictEqual(
+			SchemaVersioning.fileName("cfg", version("1.2"), "versioned", { appendVersion: true }),
+			"1.2/cfg-1.2.json",
+		);
+		assert.strictEqual(SchemaVersioning.fileName("cfg", undefined, "versioned", { appendVersion: false }), "cfg.json");
+		assert.strictEqual(
+			SchemaVersioning.schemaUrl("https://x/s", "cfg", version("1.2"), "versioned", { appendVersion: false }),
 			"https://x/s/1.2/cfg.json",
 		);
-		assert.throws(() => SchemaVersioning.fileName("cfg", version("1.2"), "flat", false), /appendVersion.*flat/);
+		assert.throws(
+			() => SchemaVersioning.fileName("cfg", version("1.2"), "flat", { appendVersion: false }),
+			/appendVersion.*flat/,
+		);
 	});
 
 	it("catalogUrls forwards appendVersion to every URL", () => {

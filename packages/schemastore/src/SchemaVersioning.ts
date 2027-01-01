@@ -169,6 +169,20 @@ const joinUrl = (baseUrl: string, file: string): string => {
 export type SchemaLayout = "flat" | "versioned";
 
 /**
+ * Options for {@link SchemaVersioning.fileName}, which {@link SchemaVersioning.schemaUrl} takes too.
+ *
+ * @public
+ */
+export interface FileNameOptions {
+	/**
+	 * Whether a versioned file name carries the `-<version>` suffix. Defaults
+	 * to `true`. `false` leaves the version directory alone to name the file,
+	 * which only the `"versioned"` layout can do.
+	 */
+	readonly appendVersion?: boolean;
+}
+
+/**
  * The `url`/`versions` half of a catalog entry, as assembled by
  * {@link SchemaVersioning.catalogUrls}.
  *
@@ -342,8 +356,14 @@ export class SchemaVersioning {
 	 * The name must be a simple file base name (no separators, no
 	 * whitespace); anything else is a wiring mistake and throws.
 	 */
-	static fileName(name: string, version?: SchemaVersion, layout: SchemaLayout = "flat", appendVersion = true): string {
+	static fileName(
+		name: string,
+		version?: SchemaVersion,
+		layout: SchemaLayout = "flat",
+		options?: FileNameOptions,
+	): string {
 		assertSimpleName(name);
+		const appendVersion = options?.appendVersion ?? true;
 		if (!appendVersion && layout !== "versioned") {
 			throw new Error(
 				`appendVersion: false requires the "versioned" layout; under "${layout}" every version of "${name}" would share one file name`,
@@ -365,9 +385,9 @@ export class SchemaVersioning {
 		name: string,
 		version?: SchemaVersion,
 		layout: SchemaLayout = "flat",
-		appendVersion = true,
+		options?: FileNameOptions,
 	): string {
-		return joinUrl(baseUrl, SchemaVersioning.fileName(name, version, layout, appendVersion));
+		return joinUrl(baseUrl, SchemaVersioning.fileName(name, version, layout, options));
 	}
 
 	/**
@@ -407,7 +427,7 @@ export class SchemaVersioning {
 		const layout = options.layout ?? "flat";
 		const appendVersion = options.appendVersion ?? true;
 		if (versions === undefined) {
-			return { url: SchemaVersioning.schemaUrl(baseUrl, name, undefined, layout, appendVersion) };
+			return { url: SchemaVersioning.schemaUrl(baseUrl, name, undefined, layout, { appendVersion }) };
 		}
 		if (versions.length === 0) {
 			throw new Error(
@@ -417,7 +437,7 @@ export class SchemaVersioning {
 		const ascending = [...versions].sort(SchemaVersioning.Order);
 		const map: Record<string, string> = {};
 		for (const version of ascending) {
-			map[version] = SchemaVersioning.schemaUrl(baseUrl, name, version, layout, appendVersion);
+			map[version] = SchemaVersioning.schemaUrl(baseUrl, name, version, layout, { appendVersion });
 		}
 		const newest = ascending[ascending.length - 1] as SchemaVersion;
 		const requested = options.current ?? newest;
@@ -425,6 +445,6 @@ export class SchemaVersioning {
 		if (current === undefined) {
 			throw new Error(`catalogUrls: current "${requested}" is not one of the versions of "${name}"`);
 		}
-		return { url: SchemaVersioning.schemaUrl(baseUrl, name, current, layout, appendVersion), versions: map };
+		return { url: SchemaVersioning.schemaUrl(baseUrl, name, current, layout, { appendVersion }), versions: map };
 	}
 }

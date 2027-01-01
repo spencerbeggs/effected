@@ -356,13 +356,9 @@ export class HostedSchema extends Schema.Class<HostedSchema>("HostedSchema")(Hos
 
 	/** The `$id` of the document at `version` (or the unversioned document). */
 	idFor(version?: string): string {
-		return SchemaVersioning.schemaUrl(
-			this.idBase,
-			this.name,
-			parseLabel(this.name, version),
-			this.resolvedLayout,
-			this.resolvedAppendVersion,
-		);
+		return SchemaVersioning.schemaUrl(this.idBase, this.name, parseLabel(this.name, version), this.resolvedLayout, {
+			appendVersion: this.resolvedAppendVersion,
+		});
 	}
 
 	/** The catalog URL of the document at `version` (or the unversioned document). */
@@ -372,18 +368,15 @@ export class HostedSchema extends Schema.Class<HostedSchema>("HostedSchema")(Hos
 			this.name,
 			parseLabel(this.name, version),
 			this.resolvedLayout,
-			this.resolvedAppendVersion,
+			{ appendVersion: this.resolvedAppendVersion },
 		);
 	}
 
 	/** The file name of the document at `version` (or the unversioned document), relative to the output directory. */
 	fileNameFor(version?: string): string {
-		return SchemaVersioning.fileName(
-			this.name,
-			parseLabel(this.name, version),
-			this.resolvedLayout,
-			this.resolvedAppendVersion,
-		);
+		return SchemaVersioning.fileName(this.name, parseLabel(this.name, version), this.resolvedLayout, {
+			appendVersion: this.resolvedAppendVersion,
+		});
 	}
 }
 

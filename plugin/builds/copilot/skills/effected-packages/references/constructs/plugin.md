@@ -22,6 +22,7 @@
 | `DriftPreset` | TypeAlias | A named set of `ChangeRules`: | |
 | `DriftTolerance` | TypeAlias | The drift rules a config declares for a schema: a `DriftPreset` name, or the rules spelled out. | |
 | `DriftVerdict` | TypeAlias | The verdict for one target: write it, or hold it as drift. A target is drift exactly when its `ChangeAction` is not `"write"`. | |
+| `FileNameOptions` | Interface | Options for `SchemaVersioning.fileName`, which `SchemaVersioning.schemaUrl` takes too. | |
 | `FrozenVersion` | Interface | One version of a schema that is advertised (via `versions`) but not the one currently generated — a file the CLI verifies before any write (it exists, and its own `$id` is the derived one — the rest of its content is never compared), never regenerates. | |
 | `GitHubHostedSchemaInput` | Interface | Input to `HostedSchema.github`. | |
 | `HostedSchema` | Class | Where a JSON Schema document is hosted and which version of it is current — the one value an application derives its `$schema` URL from and hands to `defineConfig`, so the URL the code emits and the `$id` the CLI writes cannot disagree. | build a config's hosted schema identity stamped with the tool's version, $id and $schema url from one value |

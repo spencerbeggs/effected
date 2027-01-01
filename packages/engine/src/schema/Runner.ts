@@ -845,7 +845,7 @@ export class Runner {
 						: [
 								SchemaVersioning.fileName(schema.name, version, "flat"),
 								SchemaVersioning.fileName(schema.name, version, "versioned"),
-								SchemaVersioning.fileName(schema.name, version, "versioned", false),
+								SchemaVersioning.fileName(schema.name, version, "versioned", { appendVersion: false }),
 							],
 				),
 			];

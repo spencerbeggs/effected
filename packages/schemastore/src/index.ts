@@ -135,6 +135,7 @@ export {
 } from "./SchemaValidator.js";
 export {
 	type CatalogUrls,
+	type FileNameOptions,
 	InvalidSchemaVersionError,
 	type SchemaLayout,
 	SchemaVersion,

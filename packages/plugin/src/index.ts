@@ -34,6 +34,7 @@ export {
 	type DriftPreset,
 	type DriftTolerance,
 	type DriftVerdict,
+	type FileNameOptions,
 	type FrozenVersion,
 	type GitHubHostedSchemaInput,
 	HostedSchema,
