@@ -43,10 +43,10 @@ sources:
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T22:17:12Z
+  at: 2027-01-01T22:23:15Z
 x-okfit-integrity:
   generated:
-    body: 3f5c13af85eeb430
+    body: 2c0e8373e29bc521
 ---
 
 # @effected/commands
@@ -206,7 +206,7 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `Retry.ts` | transience classification and the retry policy — vocabulary for `Effect.retry`, not a retrying runner |
 | `LocalExec.ts` | the inverted contract: `LocalExec`, `ExecContext`, `LocalExecError`, the prefix table, the layers, and `LocalExec.parse` with `ExecKind` and `ParsedInvocation` |
 | `Tool.ts` | `Tool`, the `VersionProbe` union, the `ToolSource` / `MismatchPolicy` literals |
-| `ToolDiscovery.ts` | the service and its layer, `ResolvedTool`, the tool errors, the evidence cache, `resolveFromEvidence` |
+| `ToolDiscovery.ts` | the service and its layer, `ResolvedTool`, the tool errors, the evidence cache |
 | `ToolDiscoverySync.ts` | `makeToolDiscoverySync`, the `SyncSpawn` / `SyncSpawnResult` port |
 | `RunOnce.ts` | `RunOnce` (`runSync`, `commandSync`, the `Effect` `run`), its options, outcome and host ports, and the `ProcessLiveness` contract |
 | `internal/runOnceMachine.ts` | the run-once protocol as one generator yielding IO requests; every rule lives here and the drivers only answer it; not exported |
@@ -220,6 +220,11 @@ Module-per-concept, no barrels; `src/index.ts` re-exports only. See
 | `internal/anchor.ts` | `./node-sync` only: anchored CommonJS resolution, the one `createRequire` call; not exported |
 | `internal/installed.ts` | whether a package is installed, over a `require.resolve`-shaped function, shared by `PrebuiltBinary` and `ModuleResolver`; platform-free; not exported |
 | `internal/nodeRunSync.ts` | `nodeRunSync` over injected Node operations, so its cleanup paths are testable; not exported |
+| `internal/commandError.ts` | the two command errors and the stand-in every span ends with; `Run` publishes the errors and `OutputVeil` the stand-in |
+| `internal/childSignaled.ts` | the carrier of a child a signal ended, and its streams, kept where nothing reaches them from the carrier; not exported |
+| `internal/describeCommand.ts` | what an error and a span may say about a command, pipelines included; not exported |
+| `internal/launcher.ts` | the prefix table, its aliases and the parse table; `LocalExec` publishes `Launcher`, `ExecKind` and `LauncherPrefixes` |
+| `internal/resolvedTool.ts` | `ResolvedTool`, the two errors a policy ends in, the evidence key and `resolveFromEvidence`; `ToolDiscovery` publishes the classes |
 | `internal/toolResolution.ts` | the pure resolution core both discovery surfaces share: name refusal, probe args, the presence rule, version reading, the copy decision; not exported |
 | `ScriptedSpawner.ts` | the public scripted `ChildProcessSpawner` double |
 | `internal/capture.ts` | bounded stream capture; not exported |
@@ -831,7 +836,7 @@ that cannot start reported through `error`; a throw also reads as absence).
 
 - **Same answers from the same code.** The refusal, the probe args, the
   presence rule, version reading and the copy decision are
-  `internal/toolResolution.ts` plus `resolveFromEvidence`, shared with the
+  `internal/toolResolution.ts` and `internal/resolvedTool.ts`, shared with the
   Effect service; only the spawn and the cache are the facade's own. A
   parity matrix test pins identical answers across the two surfaces.
 - **Same caching rule.** Each instance memoizes positive evidence keyed by

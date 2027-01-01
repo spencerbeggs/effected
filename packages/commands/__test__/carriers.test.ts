@@ -5,6 +5,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import { ChildProcess } from "effect/process";
 import * as Capture from "../src/internal/capture.js";
+import * as Signaled from "../src/internal/childSignaled.js";
 import * as Deadline from "../src/internal/deadline.js";
 import * as RunModule from "../src/Run.js";
 import { ScriptedSpawner } from "../src/ScriptedSpawner.js";
@@ -18,8 +19,8 @@ const named = (type: abstract new (...args: never) => Error, error: Error, name:
 
 describe("the errors Run classifies", () => {
 	it("ChildSignaledError", () => {
-		const error = new RunModule.ChildSignaledError({ signal: "SIGKILL" });
-		named(RunModule.ChildSignaledError, error, "ChildSignaledError");
+		const error = new Signaled.ChildSignaledError({ signal: "SIGKILL" });
+		named(Signaled.ChildSignaledError, error, "ChildSignaledError");
 		assert.strictEqual(
 			error.message,
 			"@effected/commands: a child was ended by SIGKILL, a signal the run did not send, and the run's failure left it unclassified; the child's output is withheld",

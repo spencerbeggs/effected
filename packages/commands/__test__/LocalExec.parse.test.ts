@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Arbitrary, Option, Schema } from "effect";
-import { ExecKind, Launcher, LocalExec, PARSE_TABLE } from "../src/LocalExec.js";
+import { PARSE_TABLE } from "../src/internal/launcher.js";
+import { ExecKind, Launcher, LocalExec } from "../src/LocalExec.js";
 
 const FIELD = { exec: "prefix", dlx: "dlxPrefix", script: "scriptPrefix" } as const;
 

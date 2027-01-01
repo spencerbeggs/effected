@@ -2,7 +2,7 @@ import * as SpanVeil from "@effected/telemetry/SpanVeil";
 import type * as Cause from "effect/Cause";
 import type * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
-import { commandStandIn } from "./Run.js";
+import { commandStandIn } from "./internal/commandError.js";
 
 /**
  * Keeps what a child printed out of a span that encloses a {@link Run} call, while the caller still receives it.

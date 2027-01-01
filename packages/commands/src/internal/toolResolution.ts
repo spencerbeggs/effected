@@ -7,8 +7,7 @@
 // presence rule and the selection all live here once, so they cannot drift.
 //
 // The decision returns plain data rather than `ResolvedTool` or the error
-// classes, so this module imports nothing from `ToolDiscovery.ts`, which
-// imports it.
+// classes, which `resolvedTool.ts` builds from it.
 
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";

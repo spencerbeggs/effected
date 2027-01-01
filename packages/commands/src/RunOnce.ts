@@ -19,12 +19,12 @@ import * as Option from "effect/Option";
 import * as Random from "effect/Random";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
+import { CommandFailedError, commandStandIn } from "./internal/commandError.js";
 import type { MachineConfig, MachineOutcome, Request, Responses } from "./internal/runOnceMachine.js";
 import { runOnceMachine, validate } from "./internal/runOnceMachine.js";
 import { describe } from "./internal/spawnCause.js";
 import { Attr } from "./internal/telemetry.js";
 import { Redaction } from "./Redaction.js";
-import { CommandFailedError, commandStandIn } from "./Run.js";
 
 /**
  * Settings for one run-once key.

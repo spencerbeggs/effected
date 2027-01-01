@@ -4,7 +4,7 @@
 // A lint-staged handler is a plain function called on every commit; there is
 // no Effect runtime to run `ToolDiscovery` in. This module gives that caller
 // the same answers: the refusal, the version reading, the presence rule and the
-// selection are `internal/toolResolution.ts` and `resolveFromEvidence`, shared
+// selection are `internal/toolResolution.ts` and `internal/resolvedTool.ts`, shared
 // with the Effect service. Only the spawn and the cache are its own. It imports
 // nothing platform-shaped — `@effected/commands/node-sync` binds the spawn to
 // `node:child_process`.
@@ -12,12 +12,13 @@
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import type { ResolvedTool, ToolNotFoundError, ToolVersionMismatchError } from "./internal/resolvedTool.js";
+import { EvidenceKey, resolveFromEvidence } from "./internal/resolvedTool.js";
 import type { Evidence, Probe } from "./internal/toolResolution.js";
 import { ABSENT, isPositive, isRefusedName, probeArgs, probeFromRun } from "./internal/toolResolution.js";
 import type { ExecContext } from "./LocalExec.js";
 import type { Tool } from "./Tool.js";
-import type { ResolvedTool, ToolNotFoundError, ToolVersionMismatchError } from "./ToolDiscovery.js";
-import { EvidenceKey, ToolRefusedError, resolveFromEvidence } from "./ToolDiscovery.js";
+import { ToolRefusedError } from "./ToolDiscovery.js";
 
 /**
  * What one synchronous spawn reports — the subset of Node's
