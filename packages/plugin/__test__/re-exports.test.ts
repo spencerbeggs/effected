@@ -11,7 +11,8 @@ import * as SchemastoreHostedSchema from "@effected/schemastore/HostedSchema";
 import * as SchemastoreInstanceValidator from "@effected/schemastore/InstanceValidator";
 import * as SchemastoreKeywordFamilies from "@effected/schemastore/KeywordFamilies";
 import * as SchemastoreConfig from "@effected/schemastore/SchemastoreConfig";
-import type * as SchemastoreSchemaTarget from "@effected/schemastore/SchemaTarget";
+import * as SchemastoreSchemastoreVersion from "@effected/schemastore/SchemastoreVersion";
+import * as SchemastoreSchemaTarget from "@effected/schemastore/SchemaTarget";
 import * as SchemastoreSchemaVersioning from "@effected/schemastore/SchemaVersioning";
 import { assertSame } from "@effected/testing";
 import { BuiltDeclarations } from "@effected/testing/declarations";
@@ -152,6 +153,36 @@ describe("a config's call sites", () => {
 		assert.strictEqual(plugin.InvalidSchemaVersionError, InvalidSchemaVersionError);
 	});
 
+	// Each table is keyed by the module's export names, so an export with no row fails. The row says where the plugin
+	// holds it, which is not always under the same name.
+	it("HostedSchema, CatalogEntry, SchemaTarget and SchemastoreVersion hold every export of their modules", () => {
+		assert.deepStrictEqual(
+			{
+				HostedSchema: plugin.HostedSchema,
+				github: plugin.HostedSchema.github,
+				schemastore: plugin.HostedSchema.schemastore,
+				custom: plugin.HostedSchema.custom,
+				CATALOG_BASE: plugin.SCHEMASTORE_CATALOG_BASE,
+				ID_BASE: plugin.SCHEMASTORE_ID_BASE,
+			},
+			{ ...SchemastoreHostedSchema },
+		);
+		assert.deepStrictEqual(
+			{
+				CatalogEntry: plugin.CatalogEntry,
+				CatalogLintFinding: plugin.CatalogLintFinding,
+				make: plugin.CatalogEntry.assemble,
+				lintFileMatch: plugin.CatalogEntry.lintFileMatch,
+			},
+			{ ...SchemastoreCatalogEntry },
+		);
+		assert.deepStrictEqual({ make: plugin.SchemaTarget.make }, { ...SchemastoreSchemaTarget });
+		assert.deepStrictEqual(
+			{ current: plugin.SchemastoreVersion.current, get: plugin.SchemastoreVersion.of },
+			{ ...SchemastoreSchemastoreVersion },
+		);
+	});
+
 	it("the modules of functions answer through their names", () => {
 		assert.deepStrictEqual(plugin.DriftPolicy.rules("semantic"), plugin.DriftPolicy.presets.semantic);
 		assert.isTrue(plugin.KeywordFamilies.isDeclared("x-intellij-html-description"));
@@ -171,6 +202,21 @@ describe("the ./testing/schema names", () => {
 				"InstanceValidatorOptions",
 				"InstanceValidatorShape",
 			],
+		);
+	});
+
+	it("InstanceValidator and its entry hold every export of their module", () => {
+		const { InstanceValidator } = testingSchema;
+		assert.deepStrictEqual(
+			{
+				InstanceValidator,
+				InstanceFinding: testingSchema.InstanceFinding,
+				InstanceValidatorError: testingSchema.InstanceValidatorError,
+				layerNoop: InstanceValidator.noop,
+				makeTest: InstanceValidator.makeTest,
+				layerTest: InstanceValidator.layerTest,
+			},
+			{ ...SchemastoreInstanceValidator },
 		);
 	});
 

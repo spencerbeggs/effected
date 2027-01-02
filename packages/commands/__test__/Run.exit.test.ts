@@ -17,7 +17,7 @@ const CAP: Run.Options = { maxOutputBytes: 4 };
 /** One byte more than `CAP` on the named stream. */
 const noisy = (
 	stream: "stdout" | "stderr",
-	rest: { readonly exit?: number; readonly hang?: boolean } = {},
+	rest: Omit<ScriptedSpawner.ScriptResult, "stdout" | "stderr"> = {},
 ): ScriptedSpawner.ScriptResult => ({ [stream]: "12345", ...rest });
 
 const run = <A, E>(
@@ -108,6 +108,38 @@ describe("Run.exitCode and Run.succeeds over a child that prints more than the c
 			);
 			yield* TestClock.adjust("1 second");
 			assert.include(fieldsOf(yield* Fiber.join(fiber)), { kind: "timeout", signal: "SIGTERM", escalated: false });
+		}),
+	);
+
+	it.effect("a child past the cap that a signal ended is false for succeeds", () =>
+		Effect.gen(function* () {
+			assert.isFalse(yield* run(Run.succeeds(command, CAP), noisy("stdout", { signal: "SIGKILL" })));
+		}),
+	);
+
+	it.effect("a child past the cap that outlives its deadline is false for succeeds", () =>
+		Effect.gen(function* () {
+			const options: Run.Options = { ...CAP, timeout: "1 second", killGrace: "1 second" };
+			const spawner = ScriptedSpawner.make(() => noisy("stdout", { hang: true }));
+			const fiber = yield* Effect.forkChild(Run.succeeds(command, options).pipe(Effect.provide(spawner.layer)));
+			yield* TestClock.adjust("1 second");
+			assert.isFalse(yield* Fiber.join(fiber));
+			assert.deepStrictEqual(spawner.spawns[0]?.kills, ["SIGTERM"]);
+		}),
+	);
+
+	it.effect("a child past the cap that ignores SIGTERM is killed after the grace", () =>
+		Effect.gen(function* () {
+			const options: Run.Options = { ...CAP, timeout: "10 seconds", killGrace: "2 seconds" };
+			const spawner = ScriptedSpawner.make(() => noisy("stdout", { hang: true, trap: ["SIGTERM"] }));
+			const fiber = yield* Effect.forkChild(
+				Effect.flip(Run.exitCode(command, options)).pipe(Effect.provide(spawner.layer)),
+			);
+			yield* TestClock.adjust("10 seconds");
+			assert.deepStrictEqual(spawner.spawns[0]?.kills, ["SIGTERM"]);
+			yield* TestClock.adjust("2 seconds");
+			assert.include(fieldsOf(yield* Fiber.join(fiber)), { kind: "timeout", signal: "SIGKILL", escalated: true });
+			assert.deepStrictEqual(spawner.spawns[0]?.kills, ["SIGTERM", "SIGKILL"]);
 		}),
 	);
 });
