@@ -32,7 +32,6 @@
 	},
 	"dependencies": {
 		"@effected/crypto": "workspace:^",
-		"@effected/github-references": "workspace:^",
 		"@effected/http": "workspace:^",
 		"@effected/jwt": "workspace:^",
 		"@effected/semver": "workspace:^",

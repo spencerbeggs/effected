@@ -26,12 +26,14 @@
 | `AuthenticatedApp` | Class | The app-level REST surface: the app's own record, its webhook delivery log and redelivery, and uninstalling. | app jwt surface: read the app, webhook deliveries, redeliver, uninstall an installation |
 | `AuthenticatedAppShape` | Interface | The app-level REST surface: the app's own record, its webhook deliveries and removing an installation. | |
 | `AutoMergeRequest` | Class | Auto-merge, as enabled on a pull request. | a pull request's enabled auto-merge, merge method and when it was enabled |
+| `BareLineReference` | Interface | The closing reference a bare line carries, per `parseBareLineReference`. | |
 | `BotIdentity` | Class | Who a bot commits as. | committer name and email for a bot commit, dco signoff trailer, github-actions bot identity |
 | `BotUser` | Class | An app's bot user: the account its installation tokens act as. | a github app bot user's id and login, matched against event actor ids |
 | `BotUserRequest` | Interface | What `GitHubAppShape.botUser` looks up. | |
 | `BranchOutcome` | TypeAlias | What `GitBranchShape.upsert` did. | |
 | `BranchRule` | TypeAlias | One rule in force on a branch. Narrow on `_tag`. | |
 | `BranchRulesSummary` | Class | What a branch's rules mean for someone about to push or open a pull request. | summarize a branch's rules, merge queue required, signed commits required, pull request approvals, required status checks, direct push blocked |
+| `CLOSING_KEYWORDS` | Variable | The nine closing keywords GitHub documents, lowercased. | the nine github closing keywords, close/fix/resolve conjugations |
 | `CachedToken` | Interface | An installation token from `GitHubApp.cachedToken`, and where it came from. | |
 | `CachedTokenRequest` | Interface | What to fetch a cached installation token for. | |
 | `ChangelogInfo` | Class | The commit and pull request facts a changelog line credits, batched into one GraphQL query. | changelog line credit for a commit or pull request, batched graphql, replaces get-github-info |
@@ -44,6 +46,8 @@
 | `CheckRunRef` | Class | A check run as GitHub reports it. | a check run as github reports it: status, conclusion, head sha, urls, timestamps, output |
 | `CheckRunShape` | Interface | Create, update and conclude GitHub check runs on a commit, including a bracket that always concludes the run. | |
 | `CheckRunStatus` | Variable | The phase of its lifecycle a check run is in, as GitHub reports it. | queued `in_progress` completed waiting requested pending, a check run's reported lifecycle phase |
+| `ClosingKeyword` | TypeAlias | One of the nine documented closing keywords, in canonical lowercase form. | |
+| `ClosingList` | Interface | The issues a closing-list line names, per `parseClosingList`. | |
 | `CodeScanning` | Class | Configure CodeQL default setup and read the languages GitHub detects in a repository. | configure codeql default setup, detect repository languages for codeql, enable codeql scanning |
 | `CodeScanningSetup` | Interface | A CodeQL default-setup configuration. | |
 | `CodeScanningShape` | Interface | CodeQL default setup, and the language detection that gates it. | |
@@ -120,6 +124,7 @@
 | `GraphQLErrorEntry` | Class | One entry from a GraphQL response's `errors` array. | one entry from a graphql response's errors array, message and github's error type |
 | `GraphQLPageInfo` | Variable | A GraphQL connection's paging cursor, as GitHub answers it. | graphql connection page info schema, hasNextPage endCursor cursor |
 | `GuardedCheckRunUpdate` | Interface | What `CheckRunShape.updateIfOpen` did: whether it wrote, and the run as GitHub reported it. | |
+| `HarvestedReferenceList` | Interface | A reference list harvested out of running text by `harvestReferenceLists`, with the offsets a prose harvest needs. | |
 | `Installation` | Class | One installation of the app. | one installation of a github app, installation id and account |
 | `InstallationToken` | Class | An installation access token and what GitHub said about it. | a minted app installation token, expiry and permissions, re-mint before it expires |
 | `InstallationTokenStore` | Class | Where `GitHubApp.cachedToken` keeps installation tokens between request scopes. | cache installation tokens across requests or worker isolates, kv-backed token store seam |
@@ -127,6 +132,8 @@
 | `InvalidChangelogRefError` | Class | A changelog lookup was handed a commit sha or pull request number it cannot send. | changelog lookup refused a non-hex sha or non-positive pull request number |
 | `InvalidRepoRefError` | Class | A repository slug was not `owner/repo`. | a repository slug was not owner/repo, malformed repo ref parse failure |
 | `IssueInfo` | Class | An issue, projected to what callers read. | an issue's number title state labels and node id, projected for callers |
+| `IssueKeywordFamily` | TypeAlias | The four keyword families: the twelve keywords collapsed to their stems. | |
+| `IssueReference` | Interface | One closing reference found in prose by `harvestIssueReferences`. | |
 | `LabelInfo` | Class | A label a repository defines. | a repository label's name, color and description |
 | `LatestSemverOptions` | Interface | How to pick the newest version-shaped tag. | |
 | `LinkedIssue` | Class | An issue a pull request closes. | an issue a pull request closes, whether linked manually or github-inferred |
@@ -156,9 +163,12 @@
 | `PullRequestRule` | Class | `pull_request`: changes reach a matching ref only through a pull request. | branch ruleset pull request rule, required approving review count, code owner review, allowed merge methods |
 | `PullRequestShape` | Interface | Read, list, create, update, merge and label pull requests, and control auto-merge. | |
 | `PullRequestWithMergeState` | Interface | One open pull request and where it stands, as `PullRequestShape.listMergeStates` answers. | |
+| `REFERENCE_KEYWORDS` | Variable | The non-closing reference keywords the list dialect accepts, lowercased. | the non-closing reference keywords ref, refs, references |
 | `RateLimitSnapshot` | Class | What GitHub's rate-limit headers said on the most recent REST response. | what github's rate-limit headers said on the last response, remaining requests and reset time |
 | `RawFailure` | Class | A raw HTTP failure recorded for `GitHubClient.layerFixture`, made by `GitHubFixtures.failure`. | a raw github error response recorded in a fixture, classified at call time |
 | `RecordedCall` | Interface | One call served by `GitHubClient.layerFixture`, as recorded in `GitHubFixtures.requested`. | |
+| `ReferenceKeyword` | TypeAlias | One of the non-closing reference keywords, in canonical lowercase form. | |
+| `ReferenceList` | Interface | The issues a reference-list line names, per `parseReferenceList`. | |
 | `ReleaseAsset` | Class | A file attached to a release. | a file attached to a release, its download url and size |
 | `ReleaseInfo` | Class | A release, projected to the fields callers read. | a release's tag name body draft/prerelease flags and upload url |
 | `Repo` | Class | The repository the surrounding program acts on. | which repository the surrounding program acts on, provide a repo coordinate |
@@ -229,8 +239,18 @@
 | `WorkflowDispatchShape` | Interface | Dispatch workflows, wait for the run they start, re-run or cancel a run, and list the repository's workflows. | |
 | `WorkflowInfo` | Interface | One workflow defined in the repository. | |
 | `WorkflowRunStatus` | Class | Where a workflow run has got to. | a workflow run's id status conclusion run attempt and triggering actor, whether a dispatched run has finished |
+| `collectReferenceLists` | Function | Every reference list a text carries, line by line, whether a line is a whole-line list or has lists inline in prose. | extract every closing or reference list from commit or PR body text |
+| `harvestIssueReferences` | Function | Every inline closing reference in `text`, in document order. | find closes/fixes/resolves #12 style references in commit message or pr body prose |
+| `harvestReferenceLists` | Function | Every reference list found inline in `text`, in document order. | find several issue lists inline in running text, e.g. closes #123, fixes #456 |
+| `keywordFamily` | Function | The family a keyword belongs to. | collapse close/closes/closed and similar conjugations to one stem |
 | `paginateConnection` | Function | Collect every node of a GraphQL connection. | page through a graphql connection by cursor, collect every node, pageInfo endCursor, graphql pagination |
 | `paginateConnectionStream` | Function | Walk a GraphQL connection page by page, as a stream of its nodes. | stream a graphql connection page by page by cursor, graphql pagination with maxPages |
+| `parseBareLineReference` | Function | The reference a whole line carries, or `Option.none()`. | parse a whole trailer line as one issue reference, e.g. Closes: #12 |
+| `parseBareLines` | Function | Every bare-line reference a whole text carries, one per line. | parse every bare trailer line in a text into issue references |
+| `parseClosingList` | Function | The closing-only view of `parseReferenceList`: the list a whole line carries under one of the nine closing keywords, or `Option.none()`. | parse a whole line naming several issues under a closing keyword |
+| `parseClosingLists` | Function | Every closing list a whole text carries, one whole-line list per line. | parse every closing-list line in a text |
+| `parseReferenceList` | Function | The issue list a whole line carries under either keyword set, or `Option.none()`. | parse a whole line naming several issues under a closing or ref keyword |
+| `parseReferenceLists` | Function | Every reference list a whole text carries, one whole-line list per line. | parse every reference-list line in a text |
 | `repositoryPatch` | Function | A `RepositoryPatch` from a draft, dropping every explicitly-`undefined` field, plus any settings octokit's types do not know yet. | build a repository settings patch from a draft, drop unset fields |
 | `transformSecurityAndAnalysis` | Function | Translate a user-facing `security_and_analysis` block into the shape `PATCH /repos/{owner}/{repo}` expects. | translate a security_and_analysis block into the shape the repository patch endpoint expects |
 | `versionFromTag` | Variable | The default `VersionFromTag`. | extract a version string out of a tag name, the default tag-to-semver convention |

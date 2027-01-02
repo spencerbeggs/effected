@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
 import {
+	CLOSING_KEYWORDS,
 	REFERENCE_KEYWORDS,
 	collectReferenceLists,
 	harvestReferenceLists,
@@ -8,8 +9,7 @@ import {
 	parseClosingLists,
 	parseReferenceList,
 	parseReferenceLists,
-} from "../src/ClosingList.js";
-import { CLOSING_KEYWORDS } from "../src/IssueReferences.js";
+} from "../src/IssueReferences.js";
 
 // Pure functions get pure tests, with no layer at all.
 

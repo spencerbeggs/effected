@@ -1,10 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ReferenceKeyword } from "../src/ClosingList.js";
-import { REFERENCE_KEYWORDS } from "../src/ClosingList.js";
-import type { ClosingKeyword } from "../src/IssueReferences.js";
-import { CLOSING_KEYWORDS } from "../src/IssueReferences.js";
-import type { IssueKeywordFamily } from "../src/KeywordFamily.js";
-import { keywordFamily } from "../src/KeywordFamily.js";
+import type { ClosingKeyword, IssueKeywordFamily, ReferenceKeyword } from "../src/IssueReferences.js";
+import { CLOSING_KEYWORDS, REFERENCE_KEYWORDS, keywordFamily } from "../src/IssueReferences.js";
 
 // Pure functions get pure tests, with no layer at all.
 

@@ -7,10 +7,10 @@ superseded_by: github-owns-its-rest-transport.md
 tags: [architecture, bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-14T19:22:40Z
+  at: 2027-01-02T03:39:44Z
 x-okfit-integrity:
   generated:
-    body: 0a84403052caaad5
+    body: 35ae8d1e5de5132d
   verified:
     by: human:spencer
     at: 2026-11-25T21:38:57Z
@@ -89,6 +89,5 @@ actually need them (`GitHubApp.ts`, `RepositorySecret.ts`), so that a
 token-only REST consumer never pays for either — see
 [bundle reachability](../modules/github.md#bundle-reachability). A
 consumer that wants none of octokit at all — only the pure permission
-comparator, or the extracted issue-reference grammar — reaches for the
-pure surfaces or for [`@effected/github-references`](../modules/github-references.md)
-instead.
+comparator, or the [issue-reference grammar](../modules/github.md#issue-references) —
+reaches for the pure surfaces instead.

@@ -16,7 +16,6 @@
 				"../files/package.json",
 				"../git/package.json",
 				"../github-actions/package.json",
-				"../github-references/package.json",
 				"../github/package.json",
 				"../glob/package.json",
 				"../http/package.json",

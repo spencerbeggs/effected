@@ -13,6 +13,10 @@
  * deliveries, and `GitHubUserAuth` runs the OAuth web flow an app uses to act
  * as a user.
  *
+ * {@link harvestIssueReferences}, {@link parseClosingList} and the functions
+ * beside them read GitHub's issue references (`fixes #12`) out of text. They
+ * are pure: no client, no layer and no Effect to run.
+ *
  * @example
  * ```ts
  * import { GitHubClient } from "@effected/github";
@@ -31,16 +35,6 @@
  * @packageDocumentation
  */
 
-// Six issue-reference names from `@effected/github-references` are re-exported
-// here for existing consumers; the closing-list dialect is deliberately not.
-export {
-	type BareLineReference,
-	CLOSING_KEYWORDS,
-	type ClosingKeyword,
-	type IssueReference,
-	harvestIssueReferences,
-	parseBareLineReference,
-} from "@effected/github-references";
 export {
 	ActionsOidc,
 	ActionsOidcClaims,
@@ -199,6 +193,28 @@ export {
 	paginateConnectionStream,
 } from "./GraphQL.js";
 export { InstallationTokenStore, type InstallationTokenStoreShape } from "./InstallationTokenStore.js";
+export {
+	type BareLineReference,
+	CLOSING_KEYWORDS,
+	type ClosingKeyword,
+	type ClosingList,
+	type HarvestedReferenceList,
+	type IssueKeywordFamily,
+	type IssueReference,
+	REFERENCE_KEYWORDS,
+	type ReferenceKeyword,
+	type ReferenceList,
+	collectReferenceLists,
+	harvestIssueReferences,
+	harvestReferenceLists,
+	keywordFamily,
+	parseBareLineReference,
+	parseBareLines,
+	parseClosingList,
+	parseClosingLists,
+	parseReferenceList,
+	parseReferenceLists,
+} from "./IssueReferences.js";
 export type { PaginatingRouteNamespaces as RestPaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
 export { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
 export {

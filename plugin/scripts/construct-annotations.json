@@ -833,20 +833,6 @@
 		"WorkflowCommand.GROUP_DEPTH_KEY": "shared open-group depth key, avoid nesting ::group:: across packages",
 		"WorkflowCommand.AnnotationProperties": "title, file, line and column of an annotation"
 	},
-	"github-references": {
-		"CLOSING_KEYWORDS": "the nine github closing keywords, close/fix/resolve conjugations",
-		"REFERENCE_KEYWORDS": "the non-closing reference keywords ref, refs, references",
-		"collectReferenceLists": "extract every closing or reference list from commit or PR body text",
-		"harvestIssueReferences": "find closes/fixes/resolves #12 style references in commit message or pr body prose",
-		"harvestReferenceLists": "find several issue lists inline in running text, e.g. closes #123, fixes #456",
-		"keywordFamily": "collapse close/closes/closed and similar conjugations to one stem",
-		"parseBareLineReference": "parse a whole trailer line as one issue reference, e.g. Closes: #12",
-		"parseBareLines": "parse every bare trailer line in a text into issue references",
-		"parseClosingList": "parse a whole line naming several issues under a closing keyword",
-		"parseClosingLists": "parse every closing-list line in a text",
-		"parseReferenceList": "parse a whole line naming several issues under a closing or ref keyword",
-		"parseReferenceLists": "parse every reference-list line in a text"
-	},
 	"github": {
 		"ActionsOidc": "verify a github actions oidc token from a workflow, authorize a ci caller by repository id",
 		"ActionsOidcClaims": "typed claims of a verified actions oidc token, repository id, run id, job workflow ref",
@@ -989,7 +975,19 @@
 		"transformSecurityAndAnalysis": "translate a security_and_analysis block into the shape the repository patch endpoint expects",
 		"versionFromTag": "extract a version string out of a tag name, the default tag-to-semver convention",
 		"CheckRunAction": "one button on a check run, label description and identifier sent back in the requested_action webhook",
-		"CheckRunActions": "up to three check run buttons"
+		"CheckRunActions": "up to three check run buttons",
+		"CLOSING_KEYWORDS": "the nine github closing keywords, close/fix/resolve conjugations",
+		"REFERENCE_KEYWORDS": "the non-closing reference keywords ref, refs, references",
+		"collectReferenceLists": "extract every closing or reference list from commit or PR body text",
+		"harvestIssueReferences": "find closes/fixes/resolves #12 style references in commit message or pr body prose",
+		"harvestReferenceLists": "find several issue lists inline in running text, e.g. closes #123, fixes #456",
+		"keywordFamily": "collapse close/closes/closed and similar conjugations to one stem",
+		"parseBareLineReference": "parse a whole trailer line as one issue reference, e.g. Closes: #12",
+		"parseBareLines": "parse every bare trailer line in a text into issue references",
+		"parseClosingList": "parse a whole line naming several issues under a closing keyword",
+		"parseClosingLists": "parse every closing-list line in a text",
+		"parseReferenceList": "parse a whole line naming several issues under a closing or ref keyword",
+		"parseReferenceLists": "parse every reference-list line in a text"
 	},
 	"facts": {
 		"FactGraph.FactError": "handle a derived value whose compute function threw, find which fact failed first behind a failed read",

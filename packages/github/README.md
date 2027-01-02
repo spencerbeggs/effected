@@ -145,14 +145,45 @@ const program = Effect.gen(function* () {
 
 The existence check pages the issue's comments to the end and matches the marker in `upsert`'s exact spelling, so a comment either member writes stays findable by the other. It is a look-before-write: two runs racing on the same issue can both see no marker and both post, so treat the marker as the record rather than the check as a lock.
 
-Whether a run should comment at all usually turns on which issues a pull request closes, and that is a grammar rather than an API call. That grammar now lives in [`@effected/github-references`](https://www.npmjs.com/package/@effected/github-references), a pure package with no octokit behind it; this package re-exports the two dialects it used to own so existing code keeps compiling:
+Whether a run should comment at all usually turns on which issues a pull request closes, and that is a grammar rather than an API call. The next section reads it.
+
+## Issue references
+
+Deciding which issues a pull request closes takes no request, only the spelling GitHub links: one of nine closing keywords and `#<number>`. A one-line regex written from memory tends to get it wrong. Accept a colon inline and you harvest references GitHub will not link; accept `closes 123` without the `#` and you report a link GitHub never made; read `Closes #1, #2 and #3` one reference per line and you lose two issues.
+
+These functions are that grammar, with a function for each of the three dialects tools write: inline in prose, one reference per line, and one line naming several issues. They are pure and synchronous, with no client, no layer and no `Effect` to run, so a commit-message check or a release script uses them as plain functions. A bundle of one of them holds nothing of this package's client.
 
 ```ts
-import { harvestIssueReferences, parseBareLineReference } from "@effected/github";
+import { harvestIssueReferences, parseClosingList } from "@effected/github";
 
 console.log(harvestIssueReferences("Fixes #12 and closes #13."));
 // [ { issueNumber: 12, keyword: "fixes", start: 0, end: 9 },
 //   { issueNumber: 13, keyword: "closes", start: 14, end: 24 } ]
+
+console.log(parseClosingList("Closes #247, #248 and #251"));
+// Option.some({ keyword: "closes", issueNumbers: [247, 248, 251] })
+```
+
+### Inline in prose
+
+`harvestIssueReferences` reads the **inline-in-prose** dialect: one of the nine closing keywords in `CLOSING_KEYWORDS`, mandatory whitespace, then `#<number>`, anywhere in the text, case-insensitive, and **no colon** — that is the spelling GitHub itself scans a pull request body for. Every hit carries `start` and `end` offsets into the input, so a caller can underline the match, strip it, or rewrite it in place.
+
+```ts
+import { harvestIssueReferences } from "@effected/github";
+
+console.log(harvestIssueReferences("closes: 123 and fixes #9"));
+// [ { issueNumber: 9, keyword: "fixes", start: 16, end: 24 } ]
+// — the colon spelling is not the inline dialect, and `123` has no `#`
+```
+
+Duplicates come back as written, because whether `fixes #1, fixes #1` means one intent or two is the caller's question. This is the dialect a release pipeline harvests from commit subjects and pull request descriptions.
+
+### Bare lines
+
+`parseBareLineReference` reads the **bare-line** dialect: after trimming, the whole line *is* the reference, the colon is optional, and anything left over rejects the line. That is the shape a generated references block writes, one reference per line. There are no offsets, because in a dialect where the line is the reference an offset would restate a constant.
+
+```ts
+import { parseBareLineReference } from "@effected/github";
 
 console.log(parseBareLineReference("Closes: #12"));
 // Option.some({ issueNumber: 12, keyword: "closes" })
@@ -161,9 +192,96 @@ console.log(parseBareLineReference("closes #12 for real"));
 // Option.none() — the bare-line dialect takes the whole line or nothing
 ```
 
-`harvestIssueReferences` reads the **inline-in-prose** dialect: one of the nine closing keywords (`CLOSING_KEYWORDS`) followed by whitespace and `#<number>`, anywhere in the text, no colon — the spelling GitHub itself scans a pull request body for. Duplicates come back as written, because whether `fixes #1, fixes #1` means one intent or two is the caller's question. `parseBareLineReference` reads the **bare-line** dialect, where the whole trimmed line is the reference and the colon is optional — the shape a generated references block writes, one per line. Cross-repo (`owner/repo#12`) and full-URL references are out of scope.
+### Closing lists
 
-The re-export covers exactly six names — `CLOSING_KEYWORDS`, `ClosingKeyword`, `IssueReference`, `harvestIssueReferences`, `BareLineReference`, `parseBareLineReference` — and may be dropped at a later release. Import from `@effected/github-references` directly for new code; it also carries a third dialect this package does not re-export, the closing list (`Closes #247, #248 and #251`).
+`parseClosingList` reads one whole line naming several issues under a single keyword. Items are `#<digits>` separated by a comma, by `and`, or by the Oxford `, and`, and the keyword's colon is optional as in the bare-line dialect.
+
+```ts
+import { parseClosingList } from "@effected/github";
+
+console.log(parseClosingList("Fixes #1, #2, and #3"));
+// Option.some({ keyword: "fixes", issueNumbers: [1, 2, 3] })
+
+console.log(parseClosingList("Closes #1 and please review"));
+// Option.none() — trailing prose rejects the line rather than parsing a prefix
+```
+
+`parseReferenceList` is the wider reading of the same line. It additionally accepts the non-closing `REFERENCE_KEYWORDS` — `ref`, `refs`, `references` — which associate an issue without closing it, and reports which set matched through a `closing` flag. `parseClosingList` is the closing-only view of exactly that engine, so a `Refs:` line is `Option.none()` there and `closing: false` here:
+
+```ts
+import { parseClosingList, parseReferenceList } from "@effected/github";
+
+console.log(parseReferenceList("Refs #7, #8"));
+// Option.some({ keyword: "refs", closing: false, issueNumbers: [7, 8] })
+
+console.log(parseClosingList("Refs #7, #8"));
+// Option.none() — a reference list, but not a closing one
+```
+
+### Harvesting reference lists inline
+
+`harvestReferenceLists` generalizes the closing-list grammar to the inline-in-prose posture: several lists can share one line of running text, each ending at its own last valid item.
+
+```ts
+import { harvestReferenceLists } from "@effected/github";
+
+console.log(harvestReferenceLists("Closes #123, Fixes #456"));
+// [ { keyword: "closes", closing: true, issueNumbers: [123], start: 0, end: 11 },
+//   { keyword: "fixes", closing: true, issueNumbers: [456], start: 13, end: 23 } ]
+```
+
+Both keyword sets play, exactly as in `parseReferenceList`, and each hit carries `start` / `end` offsets like `harvestIssueReferences`. An issue number past `Number.MAX_SAFE_INTEGER` anywhere in a candidate drops the whole candidate, never a partial list, and scanning resumes after it.
+
+### Reading a multi-line text
+
+`parseBareLines`, `parseClosingLists` and `parseReferenceLists` apply their single-line parser across every line of a text and collect the hits in order. Rejected lines contribute nothing, and results carry no line numbers — a caller that needs positions keeps its own split loop.
+
+```ts
+import { parseBareLines, parseClosingLists } from "@effected/github";
+
+console.log(parseBareLines("Closes: #12\nsome unrelated line\nFixed #34"));
+// [ { issueNumber: 12, keyword: "closes" }, { issueNumber: 34, keyword: "fixed" } ]
+
+console.log(parseClosingLists("Fixes #1, #2\nRefs #9\nCloses #3 and #4"));
+// [ { keyword: "fixes", issueNumbers: [1, 2] }, { keyword: "closes", issueNumbers: [3, 4] } ]
+```
+
+`parseReferenceLists` reads the same lines the wider way, admitting `REFERENCE_KEYWORDS` alongside the closing nine.
+
+#### Collecting both postures at once
+
+`collectReferenceLists` reads a text the way a real trailer/prose interleave actually looks: each line is tried as a whole-line reference list first (colon-tolerant, per `parseReferenceList`), and only a line that isn't one is harvested inline (no colon, per `harvestReferenceLists`). That preference order means a colon-less trailer line contributes its list exactly once, never once per posture. Results carry no offsets — this is the line-granular reading; a caller that needs spans reaches for `harvestReferenceLists` directly.
+
+```ts
+import { collectReferenceLists } from "@effected/github";
+
+console.log(collectReferenceLists("Fixes: #10\nprose mentioning closes #11"));
+// [ { keyword: "fixes", closing: true, issueNumbers: [10] },
+//   { keyword: "closes", closing: true, issueNumbers: [11] } ]
+```
+
+### Keyword families
+
+`keywordFamily(keyword)` collapses any of the twelve keywords across both sets to one of four families — `"close"`, `"fix"`, `"resolve"`, `"ref"` — for a caller building a Closes/Fixes/Refs-style map instead of switching on all twelve spellings by hand.
+
+```ts
+import { keywordFamily } from "@effected/github";
+
+console.log(keywordFamily("resolved"));
+// "resolve"
+```
+
+### Grammar rules worth knowing
+
+- **The `#` is mandatory in every dialect.** `closes: 123` is not a reference; GitHub does not link it, and a parser that accepts it reports links that were never made.
+- **The list dialects are whole-line.** Same-line whitespace is `[ \t]` only, so an embedded newline cannot smuggle a second line past a parser whose contract is one line, and trailing content rejects the line instead of yielding a partial reading.
+- **A list never continues past a newline, inline or whole-line — though an inline one may open across one.** `harvestReferenceLists`'s continuation separators are `[ \t]` only, so once a candidate has its first item the list ends at the line; the one newline-tolerant spot is the opening gap between the keyword and the first `#`, which takes any whitespace exactly like `harvestIssueReferences`. And like that harvest, it takes no colon — the colon spelling belongs to `parseReferenceList` and the bare-line dialect.
+- **Duplicates are preserved, in order.** Whether `#12, #12` means one issue or two is the caller's business; collapsing them would destroy evidence a caller may be linting for.
+- **Keyword case does not matter, and the result is canonical.** `CLOSES`, `Closes` and `closes` all match, and `keyword` always comes back lowercased.
+- **Unsafe issue numbers are treated differently on purpose.** Digits past `Number.MAX_SAFE_INTEGER` make the prose harvest *skip that one match*, while the list dialects — whole-line and inline — reject the *whole line or candidate*: surrounding prose makes no claim about a skipped number, but a list is a single claim about a set of issues that a partial result would misrepresent.
+- **No input is truncated and no length cap applies.** The list dialect is parsed by a single character-by-character scan — no regular expressions at all — so a hostile line cannot trigger catastrophic backtracking and there is nothing to defend with truncation.
+
+Cross-repo references (`owner/repo#12`) and full-URL references (`https://github.com/owner/repo/issues/12`) are real GitHub spellings that these functions do not read. Neither do they classify an issue's state, which is not grammar: ask `GitHubIssue`.
 
 ## Repository configuration
 
@@ -425,7 +543,11 @@ const TestArtifacts = WorkflowArtifact.layer.pipe(
 - `CheckRun` — `withCheckRun` concludes on every exit path; `CheckRunOutput.truncated()` cuts rendered output to GitHub's byte limits.
 - `PullRequest` / `PullRequestComment` — upserts for both, `listFiles` answering with the same full `CommitFile` records a commit read returns, `headSha`/`baseSha` on `PullRequestInfo`, plus `CommentMarker` for finding a sticky comment again. `PullRequestInfo.mergeCommitSha` is read from GraphQL `mergeCommit.oid` for merged pull requests only, because the REST object no longer carries it: `get`, `update` and `upsert` always fill it, while `list` and `listAssociatedWithCommit` fill it only with `mergeCommits: true` (one GraphQL call per 100 merged pull requests).
 - `GitHubIssue` — issues and their comments, including `commentOnce` for a marked comment that is posted exactly once and never edited, `labelOption` to look a label up before adding it, and `linkedIssues` for what a pull request closes.
-- `harvestIssueReferences` / `parseBareLineReference` — a compatibility re-export of the two closing-reference dialects that moved to `@effected/github-references`, with `CLOSING_KEYWORDS` and their result types.
+- `harvestIssueReferences` / `harvestReferenceLists` — the closing references and reference lists in running text, each with `start` / `end` offsets.
+- `parseBareLineReference` / `parseBareLines` — the one reference a whole line carries, for a line or every line of a text.
+- `parseClosingList` / `parseReferenceList` and their `...Lists` forms — the issues one line names, for the closing keywords alone or with `ref`, `refs` and `references` too.
+- `collectReferenceLists` — every reference list in a multi-line text, whole-line first and inline otherwise, so no line counts twice.
+- `keywordFamily`, `CLOSING_KEYWORDS`, `REFERENCE_KEYWORDS` — the two keyword sets, and a keyword's family: `close`, `fix`, `resolve` or `ref`.
 - `GitHubRelease` — releases and asset uploads, including the one route (`uploadAsset`, with the endpoint's optional display label) outside GitHub's generated endpoint map.
 - `RepositorySecret` / `RepositoryVariable` — repository and environment secrets and variables, with the sealed-box encryption GitHub's secrets API demands kept in one module nothing else imports.
 - `Ruleset` / `DeploymentEnvironment` / `RepositorySecurity` / `CodeScanning` — the rest of the configuration tier: rulesets matched by name and scope, idempotent environment writes, the three security toggles GitHub keeps off the repository endpoint, and CodeQL default setup with the language detection that gates it.

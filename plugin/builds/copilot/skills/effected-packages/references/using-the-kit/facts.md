@@ -31,14 +31,11 @@ cut across packages.
   `Repository` from `@effected/package-json`** — a consumer constructing
   `SbomMetadataSource` inputs imports them from `@effected/sbom` directly
   instead of adding the `package-json` edge itself.
-- **`@effected/github` re-exports exactly six names from
-  `@effected/github-references`** (`CLOSING_KEYWORDS`, `ClosingKeyword`,
-  `IssueReference`, `harvestIssueReferences`, `BareLineReference`,
-  `parseBareLineReference`) as a **droppable compat shim** for consumers of the
-  grammar's old home. New consumers import `@effected/github-references`
-  directly — it is pure and octokit-free. The closing-list surfaces are
-  deliberately NOT re-exported from `github`; widening that shim would make it
-  permanent by accident.
+- **GitHub's issue-reference grammar is in `@effected/github`**
+  (`harvestIssueReferences`, `parseClosingList`, `collectReferenceLists` and the
+  functions beside them), as pure functions that need no client or layer. A
+  commit-message rule or a changeset harvester that calls no API still installs
+  `github`'s dependencies; its bundle links none of them.
 - **`@effected/github` deliberately omits `@octokit/rest` and
   `@octokit/auth-app`.** The former is a second spelling of the endpoint types;
   the latter makes ~492 KB of OAuth machinery reachable just to mint installation

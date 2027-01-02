@@ -1,5 +1,5 @@
 ---
-"@effected/github-references": patch
+"@effected/github": patch
 ---
 
 ## Performance

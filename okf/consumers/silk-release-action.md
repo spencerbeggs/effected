@@ -7,13 +7,13 @@ status: stable
 tags: [ci, release]
 generated:
   by: okfit/claude-code
-  at: 2026-12-28T18:52:35Z
+  at: 2027-01-02T03:39:44Z
 sources:
   - id: repo
     resource: "https://github.com/savvy-web/silk-release-action"
 x-okfit-integrity:
   generated:
-    body: c81f51228182fd3a
+    body: 4a8749235d36c544
 ---
 
 # silk-release-action
@@ -31,7 +31,8 @@ confirm the reach: [`@effected/github`](../modules/github.md),
 [`@effected/markdown`](../modules/markdown.md),
 [`@effected/commands`](../modules/commands.md),
 [`@effected/git`](../modules/git.md),
-[`@effected/github-references`](../modules/github-references.md),
+`@effected/github-references` (now
+[part of `@effected/github`](../modules/github.md#issue-references)),
 [`@effected/npm`](../modules/npm.md), [`@effected/sbom`](../modules/sbom.md),
 [`@effected/package-json`](../modules/package-json.md),
 [`@effected/semver`](../modules/semver.md), and

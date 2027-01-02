@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T03:18:31Z
+  at: 2027-01-02T03:39:44Z
 x-okfit-integrity:
   generated:
-    body: 02b5ff12a8b3938b
+    body: a19ac9198840729f
 ---
 
 # effected
@@ -60,8 +60,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `commands` | part-port of `@savvy-web/silk-effects`' `ToolDiscovery` plus invention |
 | `templates` | port of `@savvy-web/silk-effects`' `ManagedSection` |
 | `memfs` | invention; a virtual POSIX volume behind core's `FileSystem` key — carries **no `@effected/*` edge, ever** |
-| `github` | port-with-redesign of `@savvy-web/github-action-effects`'s GitHub half |
-| `github-references` | extraction from `github`; the issue-reference grammar as pure functions |
+| `github` | port-with-redesign of `@savvy-web/github-action-effects`'s GitHub half, with GitHub's issue-reference grammar as pure functions |
 | `github-commands` | extraction from `github-actions`; the workflow-command grammar (`WorkflowCommand`, and `CommandNeutralizer`, the runner's two-parser rule) as pure functions; a regular dependency of `github-actions` and `cli-kit` |
 | `source` | extraction of the line/character conversion `jsonc`, `yaml`, `toml` and `markdown` each hand-rolled; `LineIndex` (offset to LSP-style zero-based `{ line, character }` and back) and the structural `SourcePosition`/`SourceRange`/`SourceSpan`/`SourceLocation`/`SourceDiagnostic` shapes, no dependency at all; also the bounded `LineSplitter` and `TerminalText`, the characters unsafe on a terminal, that seven kit packages shared; a regular dependency for its adopters |
 | `facts` | port of okfit's fact graph; a memoized derivation graph (`FactGraph`: sources, facts, keyed families, one-batch commits with early cutoff, failures and cycles as values) as a contract over core's unstable `effect/reactivity`, which no public type names; `effect` is its only peer and it has no dependency at all |
@@ -87,7 +86,7 @@ The repository holds **libraries, their companions, and one tool**. Standalone t
 | `mcp` | tool; invention; the `effected-mcp` stdio server with the `identity` tool and the `package_build`, `action_build`, `action_init`, `schema_build`, `schema_check` and `schema_validate` tools over `effect/ai`, `mcp-kit` and `engine` |
 | `engine` | tool; invention; the tool's shared logic that both front ends report through: `Identity.report`, and the `./schema` subpath (config loader, runner, report classes, version check, the two shipped ajv engines), and the `./build` subpath (`BuildRun`, `ActionRun` and their result classes), built on `kit`, `schemastore` and `bundler` |
 
-The roster is **57 packages**: 52 libraries, one companion (`pnpm-plugin-effected`) and the four packages of the `effected` tool (`plugin`, `cli`, `mcp`, `engine`), which are an application. `cli-kit`, `mcp-kit`, `kit`, `plugin`, `changesets`, `bundler`, `manifest`, `shell`, `s3`, `pnpm`, `bun`, `facts`, `oauth` and `telemetry` are new npm names, not yet published. `cli`, `mcp` and `engine` published before as the old kit libraries, and their next release is the tool package under the same name. `pnpm-plugin-effected` is already published.
+The roster is **56 packages**: 51 libraries, one companion (`pnpm-plugin-effected`) and the four packages of the `effected` tool (`plugin`, `cli`, `mcp`, `engine`), which are an application. `cli-kit`, `mcp-kit`, `kit`, `plugin`, `changesets`, `bundler`, `manifest`, `shell`, `s3`, `pnpm`, `bun`, `facts`, `oauth` and `telemetry` are new npm names, not yet published. `cli`, `mcp` and `engine` published before as the old kit libraries, and their next release is the tool package under the same name. `pnpm-plugin-effected` is already published.
 
 ### Consumers
 

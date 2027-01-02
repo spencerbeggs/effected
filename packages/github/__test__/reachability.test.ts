@@ -323,6 +323,70 @@ describe("bundle reachability", () => {
 		);
 	});
 
+	it("the issue reference grammar reaches nothing but effect", () => {
+		// A commit-message rule or a changeset harvester imports the grammar and
+		// calls no API, so the module must bring it no client code. The walk
+		// visiting one file says the module has no sibling either; the client
+		// reaching several is the control that the walk follows relative imports.
+		assert.isAbove(walk("GitHubClient.ts").size, 1, "control: the walk follows relative imports");
+		assert.deepStrictEqual([...walk("IssueReferences.ts")], [resolve(SRC, "IssueReferences.ts")]);
+		assert.deepStrictEqual([...reachableBareImports("IssueReferences.ts")], ["effect"]);
+	});
+
+	it("no module but the entrypoint imports the issue reference grammar", () => {
+		// The other direction: a consumer of the client does not pay for the
+		// grammar. The entrypoint is the control that the filter finds an importer.
+		const importers = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+			.filter((name) => name.endsWith(".ts"))
+			.filter((name) =>
+				runtimeSpecifiers(readFileSync(resolve(SRC, name), "utf8")).some((specifier) =>
+					specifier.endsWith("/IssueReferences.js"),
+				),
+			);
+		assert.deepStrictEqual(importers, ["index.ts"]);
+	});
+
+	it("the entrypoint exports every name of the issue reference grammar", async () => {
+		const values = [
+			"CLOSING_KEYWORDS",
+			"REFERENCE_KEYWORDS",
+			"collectReferenceLists",
+			"harvestIssueReferences",
+			"harvestReferenceLists",
+			"keywordFamily",
+			"parseBareLineReference",
+			"parseBareLines",
+			"parseClosingList",
+			"parseClosingLists",
+			"parseReferenceList",
+			"parseReferenceLists",
+		];
+		const types = [
+			"BareLineReference",
+			"ClosingKeyword",
+			"ClosingList",
+			"HarvestedReferenceList",
+			"IssueKeywordFamily",
+			"IssueReference",
+			"ReferenceKeyword",
+			"ReferenceList",
+		];
+		const entry: Record<string, unknown> = await import("../src/index.js");
+		assert.deepStrictEqual(
+			values.filter((name) => entry[name] === undefined),
+			[],
+			"value(s) the entrypoint does not export",
+		);
+		// A type leaves nothing to look up at run time, so the export clause is read instead.
+		const [, clause = ""] =
+			/export \{([^}]*)\} from "\.\/IssueReferences\.js"/.exec(readFileSync(resolve(SRC, "index.ts"), "utf8")) ?? [];
+		const named = clause.split(",").map((name) => name.trim());
+		assert.sameMembers(
+			named.filter((name) => name !== ""),
+			[...values, ...types.map((name) => `type ${name}`)],
+		);
+	});
+
 	it("the package declares itself side-effect free", () => {
 		// The other half of the mechanism: without this a bundler must assume
 		// evaluating an unreferenced module matters, and keeps it.

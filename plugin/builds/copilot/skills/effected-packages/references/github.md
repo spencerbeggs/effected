@@ -16,9 +16,9 @@ bundle, ends its spans without success values through `@effected/telemetry`
 (a runtime dependency), and signs the App JWT with `@effected/jwt` over core
 `effect/jose` (so App auth runs on Workers too, and its layers require core's
 `Signature` service); `@octokit/rest` and `@octokit/auth-app`
-are deliberately absent and must never be reintroduced. Its pure edges are
-`@effected/semver` (for `GitTag.latestSemver`) and `@effected/github-references`
-(a droppable compat re-export of six moved names).
+are deliberately absent and must never be reintroduced. `@effected/semver` is
+there for `GitTag.latestSemver`. The package also holds GitHub's
+[issue-reference grammar](#issue-references), which needs no client.
 
 ## Import
 
@@ -55,6 +55,7 @@ App credentials also need a `Signature` layer (see `GitHubApp` below).
 | `RepositorySecret`, `RepositoryVariable`, `Ruleset`, `DeploymentEnvironment`, `RepositorySecurity`, `CodeScanning` | writing a repository's configuration, repeatedly, across a fleet |
 | `TokenPermissions` | checking a token's grants against what an operation needs, before the call fails at GitHub |
 | `GitHubError`, `RetryPolicy`, `RateLimitSnapshot` | routing failures and tuning retry |
+| `collectReferenceLists`, `harvestIssueReferences`, `parseClosingList` and the rest of the [issue-reference grammar](#issue-references) | reading `Closes #12` out of a commit message, PR body or changelog, with no client |
 | `GraphQLDocument` | a typed GraphQL query — a name, a document and a response codec |
 | `RepoRef`, `BotIdentity`, `CommentMarker`, `PageOptions`, `CheckRunOutput` | pure values that need no layer and reach nothing but `effect` (`RepoRef` also `@effected/telemetry`) |
 
@@ -497,6 +498,71 @@ answers in order, the last one repeated: `{ bytes, declareLength? }`,
 request's `host`, `artifactId`, `url` and `headers`: assert that no `storage`
 one has `authorization`. The default retry policy waits on the `Clock`.
 
+## Issue references
+
+GitHub's issue-reference grammar as pure functions: the nine closing keywords,
+the three separate reference keywords, and **three dialects** for reading them
+out of commit messages, PR bodies and generated trailer blocks. Strings in,
+values out: no client, no layer, no `Effect` to run, and nothing but `effect`
+in the bundle of a consumer that imports only these. **Reach for this before
+hand-rolling a regex**: a hand-rolled copy reports links GitHub never made.
+
+### The three dialects
+
+Route by producer:
+
+| Dialect | Function | Shape | Colon | Offsets |
+| --- | --- | --- | --- | --- |
+| Inline-in-prose | `harvestIssueReferences`, `harvestReferenceLists` | `fixes #12 and closes #13` inside running text | **rejected** | yes |
+| Bare-line | `parseBareLineReference` | the whole trimmed line is the reference: `Closes: #12` | optional | no |
+| Closing-list | `parseReferenceList`, `parseClosingList` | one whole line naming several: `Closes #247, #248 and #251` | optional | no |
+
+**One regex for all three is the tempting simplification and it fails invisibly.** Accepting the colon inline harvests references GitHub will *not* link, so a pipeline reports an issue closing that merging leaves open.
+
+### Which function
+
+| Reach for | When |
+| --- | --- |
+| `collectReferenceLists(text)` | **the default for a whole commit body or PR description** — the trailer/prose interleave, done right |
+| `harvestIssueReferences(text)` | inline prose, one issue per hit, with offsets for highlighting or rewriting |
+| `harvestReferenceLists(text)` | inline prose where one keyword names several issues; hits carry `start`/`end` |
+| `parseBareLineReference(line)` / `parseBareLines(text)` | a generated region where each line *is* one reference |
+| `parseReferenceList(line)` / `parseReferenceLists(text)` | a whole line naming several issues, closing **or** `Refs:` |
+| `parseClosingList(line)` / `parseClosingLists(text)` | the same, filtered to closing keywords only |
+| `keywordFamily(keyword)` | collapse twelve spellings to `"close" \| "fix" \| "resolve" \| "ref"` |
+| `CLOSING_KEYWORDS` / `REFERENCE_KEYWORDS` | the canonical sets themselves |
+
+### The functions
+
+- **`CLOSING_KEYWORDS`** — the canonical nine, lowercase: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves`, `resolved`. `ClosingKeyword` is the derived union. **`REFERENCE_KEYWORDS`** (`ref`, `refs`, `references`) is a **separate, non-closing** set with its own `ReferenceKeyword` type. Never merge them: a `Refs:` line links without closing, and treating it as closing over-reports.
+- **`harvestIssueReferences(text)`** → `ReadonlyArray<IssueReference>` — every inline reference in document order. `IssueReference` is `{ issueNumber, keyword: ClosingKeyword, start, end }`. Closing keywords only; **no colon** accepted; whitespace between keyword and `#` is mandatory. Reads only the *first* issue of a multi-issue inline list — use `harvestReferenceLists` for that shape.
+- **`harvestReferenceLists(text)`** → `ReadonlyArray<HarvestedReferenceList>` — the list grammar worn inline. `HarvestedReferenceList` extends `ReferenceList` with `start`/`end`. Both keyword sets, `closing` reported by set membership; word boundaries hold on both sides (`recloses #1` does not match); the keyword→first-item gap accepts **any** whitespace including newlines, while list continuation accepts `[ \t]` only, so a list can never cross a line. A list ends at its last valid item: `closes #1 and fixes #2` yields `closes: [1]` then `fixes: [2]`.
+- **`parseReferenceList(line)`** → `Option<ReferenceList>` — the whole-line dialect, both keyword sets. `ReferenceList` is `{ keyword, closing: boolean, issueNumbers }`. Colon-tolerant; separators are `,`, ` and `, or the Oxford `, and`; whitespace is `[ \t]` only. Trailing prose **rejects the whole line** rather than yielding a partial reading. **`parseClosingList(line)`** → `Option<ClosingList>` is the closing-only *view* of the same engine (a `Refs:` line gives `Option.none()` here, `closing: false` there), not a second parser.
+- **`parseBareLineReference(line)`** → `Option<BareLineReference>` — `{ issueNumber, keyword: ClosingKeyword }`, no offsets by design: the line *is* the reference, so an offset would restate a constant. Colon optional.
+- **`parseBareLines`, `parseReferenceLists`, `parseClosingLists`** — apply the matching single-line parser across a whole text, one result per matching line, in document order. **No line numbers**, deliberately.
+- **`collectReferenceLists(text)`** → `ReadonlyArray<ReferenceList>` — the composition consumers otherwise hand-roll. Per line: whole-line `parseReferenceList` first (colon-tolerant), and only a line it rejects is harvested inline. That ordering is the **once-per-posture guarantee** — reversing the two probes double-counts a colon-less trailer line. No offsets; use `harvestReferenceLists` directly if you need spans.
+- **`keywordFamily(keyword)`** → `IssueKeywordFamily` — a total `Record` lookup over all twelve keywords, never a `startsWith`, so a new keyword without a family entry is a compile error rather than a silent miscategorization.
+
+```ts
+import { collectReferenceLists, keywordFamily } from "@effected/github";
+
+const body = "Rework the parser.\n\nCloses #247, #248 and #251\nRefs: #12";
+for (const list of collectReferenceLists(body)) {
+  console.log(list.keyword, keywordFamily(list.keyword), list.closing, list.issueNumbers);
+}
+// closes close true [247, 248, 251]
+// refs   ref   false [12]
+```
+
+### Grammar gotchas
+
+- **`#` is mandatory in every dialect.** `closes: 123` is rejected — GitHub will not link it, and the hand-rolled copy that accepted it reported links GitHub never made.
+- **Duplicates are preserved.** Whether `#12, #12` means one issue or two is the caller's business; collapsing them destroys evidence a caller may be linting for.
+- **The unsafe-integer asymmetry is deliberate.** Past `Number.MAX_SAFE_INTEGER`, inline prose **skips that one match**; a list candidate or a whole line is **rejected entirely** — a skipped number claims nothing, a list claims a set. Never "fix" them into agreement.
+- **The inline `and` separator is lowercase-only.** `closes #1 AND #2` harvests only `#1`. Loosening it is a grammar change, not a local fix.
+- **The list functions use no regular expression**: one left-to-right character scan, linear by construction. **No input is truncated** in any dialect, so do not add a length cap "for safety".
+- **Out of scope on purpose:** cross-repo (`owner/repo#N`) and full-URL references, and issue-*state* classification — state is not grammar. To ask GitHub about an issue, use `GitHubIssue`.
+
 ## Gotchas
 
 - **Never add an import from `GitHubClient.ts` to `GitHubApp.ts`.** A
@@ -518,6 +584,3 @@ one has `authorization`. The default retry policy waits on the `Clock`.
   `updateSettings` accepts both a bare `"enabled"` in `security_and_analysis`
   and GitHub's own `{ status: "enabled" }`; the first version silently discarded
   the typed form while the request still returned 200.
-- **The six issue-reference names re-exported here are compat only**, droppable
-  at a later bump. New code takes `@effected/github-references` directly; the
-  closing-list dialect is deliberately not re-exported.

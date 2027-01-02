@@ -34,10 +34,10 @@ sources:
     resource: ../measurements/markdown-conversion.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-31T22:54:32Z
+  at: 2027-01-02T03:39:44Z
 x-okfit-integrity:
   generated:
-    body: 4fcfa16c4b563ddf
+    body: 73c75d1df068f822
   verified:
     by: human:spencer
     at: 2026-12-31T23:03:39Z
@@ -51,7 +51,7 @@ verified:
 
 ## Trigger
 
-A package is folded into another. `oidc` went into `jwt` and `markdown-lint` into `markdown`. `github-references` into `github` is next. Below, the removed package is `<old>` and the one that takes its modules is `<new>`.
+A package is folded into another. `oidc` went into `jwt`, `markdown-lint` into `markdown` and `github-references` into `github`. Below, the removed package is `<old>` and the one that takes its modules is `<new>`.
 
 ## Steps
 
@@ -86,6 +86,7 @@ Run every command from the repository root. The merge is one commit and the conv
 
    - the root `CLAUDE.md`: the workspace count, the publishable count and the roster count, held by `__test__/package-counts.test.ts`. Hand over a patch if you may not edit it, and expect that test red until it is applied.[^counts]
    - `okf/project.md`: the roster count, the breakdown beside it and the row of `<old>`, held by `__test__/package-counts-okf.test.ts`.[^counts-okf]
+   - the package table of the root `README.md`, which no test reads: the row of `<old>`;
    - the `effected-packages` skill: the count in its frontmatter description and in its body, held by `plugin/__test__/effected-packages-index.bats`;
    - the floor in `__test__/effect-subpath-imports.test.ts`, and the convention that repeats it, [Effect modules by subpath](../conventions/effect-modules-by-subpath.md);
    - any other prose count: search for the old number outside `okf/log.md`, `okf/incidents/` and `okf/measurements/`, which keep the number they recorded.
@@ -98,7 +99,7 @@ Run every command from the repository root. The merge is one commit and the conv
 
    `renames` is what selects a consumer of `<old>` alone: the version it had of `<old>` stands as its before version of `<new>`, and `<new>`'s thresholds are then crossed. Such a consumer is also shown the older entries of `<new>` between those two versions, which do not concern it. An unreleased entry that names `@effected/<old>` alone under `applies` no longer selects it, because that version never ships: add `<new>` with its threshold, as `0088` needed for `markdown-lint`. Run `node plugin/skills/upgrade/scripts/applicable.mjs --check`.
 
-9. Update the bundle. Delete `okf/modules/<old>.md` and fold its content into `okf/modules/<new>.md`. Where a Decision made `<old>` a package of its own, do not delete it: write a new Decision, `status: draft`, that supersedes it, and give the old one `superseded_by`. Setting `status: deprecated` on the old one is the owner's call.
+9. Update the bundle. Delete `okf/modules/<old>.md` and fold its content into `okf/modules/<new>.md`. Where a Decision made `<old>` a package of its own, do not delete it: write a new Decision, `status: draft`, that supersedes it, and give the old one `superseded_by`. `x-okfit-supersedes` takes one path, so where the merge ends two Decisions, name the main one there and give both `superseded_by`. Setting `status: deprecated` on the old one is the owner's call. Then point each link to `modules/<old>.md` in the rest of the bundle, `consumers/` and superseded Decisions included, at the section of `<new>` that has the content.
 
 10. Verify the merge commit: the tests of `<new>` and of every dependent, `pnpm turbo run types:check --filter "...@effected/<new>"`, `pnpm build`, `pnpm vitest run --project effected`, `pnpm spans:generate && pnpm spans:check`, `pnpm constructs:generate`, `pnpm constructs:check`, `pnpm ci:construct-index` (the one check that sees the table a removed package leaves), `pnpm bundle:budgets`, `pnpm build --filter @effected/ai-plugins`, `pnpm catalog:check`, `pnpm changeset:floors:check` and `pnpm exec okfit validate`. Commit with `!`: the removed package is a breaking change with no shim.
 

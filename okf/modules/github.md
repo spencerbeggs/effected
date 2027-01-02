@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-30T23:40:08Z
+  at: 2027-01-02T03:39:44Z
 x-okfit-integrity:
   generated:
-    body: 0afc8c59ae2ca793
+    body: 3552145910d6a256
 ---
 
 # @effected/github
@@ -80,7 +80,6 @@ package named for it.
 | `@octokit/types` | the generated endpoint map; ships no JavaScript — types only. The only `@octokit/*` dependency |
 | `@effected/jwt` (`workspace:^`) | signs the App JWT on core `effect/jose` (the `Signature` service, required in `R` by the App layers); kept as the edge because it accepts PKCS#1 and escaped-newline PEMs, which core's `Jwk.importPkcs8` does not — see [`jwt`](jwt.md) |
 | `@effected/semver` (`workspace:^`) | semver-aware tag selection; it brings no external dependency, so the edge is free |
-| `@effected/github-references` (`workspace:^`) | the compat re-export of six issue-reference names — see [`github-references`](github-references.md) |
 | `@effected/http` (`workspace:^`) | `HttpMetrics` and `HttpTracing`, the outbound HTTP family's recording and the propagation-off client the transport in `src/internal/http.ts` is built from — see [`http`](http.md); with an `effect` peer only and no `node:` import |
 | `@effected/crypto` (`workspace:^`) | `HttpRedaction`, which the kept-cause scrubber (`internal/scrub.ts`) builds on: `GitHubGraphQLError.fromThrowable` keeps a credential-free copy of a GraphQL failure — see [`crypto`](crypto.md); with an `effect` peer only and no IO. It pulls core's `effect/http` modules onto the error path |
 | `@effected/telemetry` (`workspace:^`) | `SpanSeal.seal`, which ends each span without the operation's success value; pure, with an `effect` peer only |
@@ -134,6 +133,7 @@ The tree-shakability invariant is measured:
 | the installation token store seam (`InstallationTokenStore`) | nothing but `effect` | the JWT signer, the REST transport |
 | the OAuth user flow (`GitHubUserAuth`) | `effect` (with `effect/http` and `effect/encoding`) `@effected/crypto` (for `HttpRedaction`), `@effected/http` and `@effected/telemetry` | the REST transport, the JWT signer, the sealed-box primitives |
 | `RepositorySecret` | the above plus the in-house sealed-box primitives (no package) | the JWT signer |
+| the [issue-reference grammar](#issue-references) | nothing but `effect` | everything else in the package |
 | the pure classes | nothing but `effect` (the GraphQL error class also reaches `@effected/crypto`, and the repo reference `@effected/telemetry`) | the REST transport |
 
 Measured as a one-import rolldown bundle of `GitHubClient.layerFromToken`
@@ -157,12 +157,10 @@ Three mechanisms carry it:
 3. **The pure surface is genuinely pure.** The permission comparator, bot
    identity, the repo reference, the comment marker, the check-run output
    budgeter and the retry policy are schema classes in modules importing
-   nothing but `effect` (the repo reference also `@effected/telemetry`). The closing-reference grammar is the case that
-   moved out entirely — see [`github-references`](github-references.md) —
-   because hosting a pure vendor rule "in the kit" turned out not to mean
-   "in this package": keeping it here cost nothing to `github`'s own
-   consumers and cost the client-free ones the whole client tree. `github`
-   keeps a six-name compat re-export and nothing else.
+   nothing but `effect` (the repo reference also `@effected/telemetry`), and
+   the [issue-reference grammar](#issue-references) is plain functions in one
+   that does the same. A bundle of one grammar function is at most 2.4 kB and
+   holds no code of the client.[^grammar-bundle]
 
 This invariant gets a test rather than a promise:
 `packages/github/__test__/reachability.test.ts` walks the runtime import
@@ -184,8 +182,8 @@ drop it," not "it is absent from any particular consumer's bundle."
 
 Module-per-concept, no barrels, `src/index.ts` re-exports only. `src/` holds
 the route vocabulary and the client, the App module, the repo coordinate,
-resilience, GraphQL, one module per resource service, and the pure permission
-comparator; `src/internal/` holds the route expansion (`endpoint.ts`), the
+resilience, GraphQL, one module per resource service, the issue-reference
+grammar, and the pure permission comparator; `src/internal/` holds the route expansion (`endpoint.ts`), the
 REST transport (`transport.ts`), the generated paginating-route map, the
 pagination engine, the crypto leaf, the id funnel and header parsing.
 
@@ -448,6 +446,156 @@ runnable anywhere.
   package's tag-name-to-version extraction is a parsing convention, not the
   tag-format authority.
 
+## Issue references
+
+`src/IssueReferences.ts` is GitHub's issue-reference grammar as pure
+functions: the nine closing keywords, a separate non-closing reference set,
+and three dialects that read them. Strings in, values out, with no service,
+no layer and no `R`. It was a package of its own until
+[the merge](../decisions/issue-references-in-github.md).
+
+The module imports nothing but `effect`, and no other module of `src/` but
+the index imports it. `packages/github/__test__/reachability.test.ts` holds
+both, and that the index exports every name of the grammar. The inline and
+bare-line dialects are one regular expression each; the list functions are a
+character scan with none.
+
+One regex for all three is the tempting simplification, and it is wrong in
+a way nobody would notice: accepting the colon inline would harvest
+references GitHub will not link, so a pipeline would report an issue as
+closing when merging the pull request actually leaves it open. The dialects
+differ because their producers differ — prose is written by humans for
+GitHub's scanner, a generated region is written by tooling for humans — and
+that is the rule to apply if a fourth dialect appears.
+
+- **Inline-in-prose** (`harvestIssueReferences`)
+  scans running text — `"fixes #12 and closes #13"` — with mandatory
+  whitespace and no colon, because that is the spelling GitHub's own
+  scanner honours when it decides what a pull request closes. Each hit
+  carries offsets; a digit run outside the safe-integer range is skipped
+  rather than parsed, since rounding it silently yields a different,
+  existing issue number.
+- **Bare-line** (`parseBareLineReference`) takes
+  the whole trimmed line as the reference — `"Closes: #12"` — with an
+  optional colon, because a generated references region writes one
+  reference per line and the colon reads better there. It deliberately
+  carries no offsets: the line *is* the reference, so an offset would be a
+  constant restated.
+- **The closing-list dialect** reads one whole line
+  naming several issues — `Closes #247, #248 and #251` — through two entry
+  points over one engine: `parseClosingList(line)` answers a `ClosingList`
+  (closing keywords only), and `parseReferenceList(line)` answers a
+  `ReferenceList`, the superset that also accepts the non-closing
+  `REFERENCE_KEYWORDS` (`ref`, `refs`, `references`), because GitHub's
+  linker links `Refs #N` without closing it. `closing` is the
+  discriminator, and `parseClosingList` is the closing-only view of the
+  same engine rather than a second parser — a commitlint rule needs the
+  strict closing view, a changesets harvester needs the categorized
+  superset, and a consumer that fused the two would either link nothing for
+  `Refs` or claim `Refs` closes something.
+
+### The list grammar
+
+A whole-line dialect, the bare-line posture rather than the prose one —
+after trimming, the entire line must be `<keyword>[:] <ref-list>`:
+
+- Keyword is case-insensitive, and the result carries the canonical
+  lowercase form.
+- The colon is optional, as in bare-line.
+- Whitespace is `[ \t]` only, so embedded newlines cannot smuggle a second
+  line into a single parse.
+- List items are `#<digits>`, separated by `,`, by `and`, or by the Oxford
+  `, and`. At least one item is required, and `#` is mandatory.
+- Trailing prose rejects the line — a whole-line dialect that ignored a
+  tail would report a partial reading of a line it did not actually
+  understand.
+- Duplicates are preserved; deduplication is the caller's business.
+- Any item whose digits exceed `Number.MAX_SAFE_INTEGER` rejects the whole
+  line — the deliberate contrast with `harvestIssueReferences`, which
+  skips an unsafe match in prose, because in prose the surrounding text is
+  not a claim about the skipped number, while a list line's partial
+  reading would misrepresent it as referencing fewer issues than it does.
+
+The keyword tables are derived from the two keyword constants rather than
+spelled a second time, so a keyword added to either set cannot drift from
+the grammar that reads it, and `closing` is membership in
+`CLOSING_KEYWORDS`, tested once against a widened set so no call site
+casts.
+
+### Drift settlements
+
+Downstream hand-rolled copies of this grammar disagreed with each other.
+The kit is the place that settles the disagreement, and each settlement is
+a ruling, not an average:
+
+| Question | Settlement |
+| --- | --- |
+| Keyword set | The canonical nine GitHub documents; narrower downstream variants converge upward. |
+| Bare `closes: 123` | Rejected — `#` is mandatory, since GitHub requires it for a same-repo closing reference. |
+| The `Refs` category | A separate, non-closing keyword set, surfaced through `parseReferenceList` with `closing: false`. |
+| ReDoS posture | The list functions are a single left-to-right character scan with no regular expressions, so worst-case time is linear by construction. No dialect truncates its input. |
+
+One accepted behaviour delta, agreed downstream in advance: the kit's
+`[ \t]+` separator is tighter than a `\s+` some downstream copies used — a
+whole-line dialect whose separator class contains newlines is not really a
+whole-line dialect. The inline harvester keeps that separator class
+unchanged and admits the wider `\s` set in exactly one place, the
+keyword-to-first-item gap, where the inline posture requires it.
+
+### The companion surfaces
+
+Four surfaces sit beside the dialects, all additive, none reopening a
+ruling above:
+
+- **`harvestReferenceLists(text)`** — the closing-list
+  grammar worn inline (`Closes #123, Fixes #456` on one line), a gap
+  neither original dialect covered on its own. Results are
+  `HarvestedReferenceList` — a `ReferenceList` widened with `start`/`end`
+  offsets. Word boundaries hold on both sides of the keyword; the
+  keyword-to-first-item gap admits any whitespace including newlines, while
+  list continuation keeps `[ \t]` only, so a list cannot cross a newline;
+  an unsafe item anywhere skips the entire candidate rather than yielding a
+  partial list; and the `and` separator stays lowercase-only in prose, so
+  `closes #1 AND #2` harvests only `#1` — loosening it is a grammar change,
+  not a local tweak.
+- **`parseBareLines`, `parseClosingLists`, `parseReferenceLists`** — the
+  per-line application every call site was writing as a `split("\n")` plus
+  an `Option`-collect loop. No line numbers, deliberately: most consumers
+  only aggregate the references, and a consumer that needs positions keeps
+  its own split loop.
+- **`keywordFamily(keyword)`** — the
+  close/fix/resolve/ref projection consumers were spelling as
+  `keyword.startsWith("fix")`, replaced by an explicit total `Record` keyed
+  by every keyword, so a keyword added to either set without a family entry
+  is a compile error rather than a silent miscategorization.
+- **`collectReferenceLists(text)`** — the per-line composition of the
+  whole-line and inline postures, for a text that mixes generated trailer
+  lines with human prose. Per line, `parseReferenceList` is tried first —
+  colon-tolerant, the line dialect's posture — and only a line that is not
+  a whole-line list falls through to `harvestReferenceLists` on that same
+  line. A line that matches whole-line never also gets harvested, so a
+  colon-less trailer line, valid under both readings, contributes its list
+  exactly once.
+
+### Out of scope of the grammar
+
+- **Cross-repo and full-URL references.** Neither dialect's consumers emit
+  them, and guessing their shape would freeze an API nobody has driven.
+- **Issue-state classification.** Issue state is not grammar; a second
+  consumer should drive it, and the first will likely want it from the
+  client rather than from a parser.
+- **A `@changesets/get-github-info` replacement.** That is API-tier work —
+  it queries GitHub — so it is `ChangelogInfo`, never part of the grammar.
+
+### Tests of the grammar
+
+`ClosingList.test.ts`, `IssueReferences.test.ts` and `KeywordFamily.test.ts`
+carry the drift settlements as executable rulings. A hostility case pins the
+list scan: a pathological long line parses in linear time and is not
+truncated. `keywordFamily` is asserted over every keyword rather than
+sampled, and `collectReferenceLists` over a colon-less line, which contributes
+once.
+
 ## Testing
 
 `@effect/vitest`, `it.effect`, `assert.*` — never `expect`; tests in
@@ -559,14 +707,17 @@ error at import time while typechecking clean
 
 ## See also
 
-- [`github-references`](github-references.md) — the extracted issue-reference
-  grammar and the compat re-export back into this package.
+- [the issue-reference grammar is in `github`](../decisions/issue-references-in-github.md)
 - [why `github` owns its REST transport](../decisions/github-owns-its-rest-transport.md)
 - [why `github` owned the octokit runtime](../decisions/github-owns-octokit-runtime.md) (superseded)
 - [the sealed-box primitives are copied into `github`](../decisions/sealed-box-primitives-copied.md)
 - [the GraphQL schema is not owned here](../limitations/github-graphql-schema-not-owned.md)
 - [branch reset closes an open pull request](../gotchas/branch-reset-closes-pull-request.md)
 - [repaired fixtures go green on an impossible state](../gotchas/repaired-fixtures-go-green-on-impossible-state.md)
-- [the compat re-export is droppable](../decisions/github-compat-re-export-droppable.md)
 - [the github-split program](../glossary/github-split.md)
 - [tiers retired for three gates](../decisions/tiers-retired-for-three-gates.md)
+
+[^grammar-bundle]: Measured on 2027-01-02 with `measure` of
+    `lib/scripts/bundle-budgets.ts`, `effect` external, from the package root:
+    `collectReferenceLists` 2,363 bytes under rolldown and 2,408 under esbuild,
+    `harvestIssueReferences` 519 and 538, `keywordFamily` 419 and 487.
