@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T04:13:57Z
+  at: 2027-01-02T04:16:18Z
 x-okfit-integrity:
   generated:
-    body: 021a3eefc64f485e
+    body: fd648833c146e710
 ---
 
 # @effected/github resource services
@@ -497,7 +497,11 @@ signing and SBOM assembly are `@effected/sbom`'s, and the mint-sign-build-attest
 pipeline is consumer composition. Two behaviours are deliberate: the pinned
 API version, which is why this surface uses the decoding request with an
 owned schema rather than a generated response type, and two distinct
-statuses both meaning "no attestations", degraded to an empty list.
+statuses both meaning "no attestations", degraded to an empty list. An
+attestation's web address is built by `webBaseUrlFor`
+(`src/internal/uploads.ts`) from the base URL the client was configured with,
+never from a fixed github.com, and an upload GitHub answers without an id fails
+the decode.
 
 Artifact metadata's endpoint is org-scoped rather than repository-scoped,
 and the organization is nonetheless resolved from the repo coordinate's

@@ -106,6 +106,27 @@ export const uploadsBaseUrlFor = (baseUrl: string | undefined): string => {
 	return trimmed;
 };
 
+/** The web host of github.com. */
+const DOTCOM_WEB_BASE_URL = "https://github.com";
+
+/**
+ * Where a person opens GitHub's pages, for a configured REST base URL.
+ *
+ * @remarks
+ * - absent, or `https://api.github.com` → `https://github.com`;
+ * - a data-residency root `https://api.<name>.ghe.com` → `https://<name>.ghe.com`;
+ * - anything else, a GHES root `https://<host>/api/v3` included → the origin of
+ *   the configured base.
+ *
+ * @internal
+ */
+export const webBaseUrlFor = (baseUrl: string | undefined): string => {
+	if (baseUrl === undefined || trimTrailingSlashes(baseUrl) === DOTCOM_API_BASE_URL) return DOTCOM_WEB_BASE_URL;
+	const origin = originOf(baseUrl);
+	if (origin === undefined) return DOTCOM_WEB_BASE_URL;
+	return origin.endsWith(".ghe.com") ? origin.replace("://api.", "://") : origin;
+};
+
 /**
  * The origin of `url`, or `undefined` when it does not parse as an absolute URL.
  *

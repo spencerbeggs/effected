@@ -7,6 +7,8 @@ import { GitHubClient } from "./GitHubClient.js";
 import type { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import { uploadChannelOf, webBaseUrlFor } from "./internal/uploads.js";
+import type { RepoRef } from "./Repo.js";
 import { Repo } from "./Repo.js";
 
 /**
@@ -30,9 +32,9 @@ const API_VERSION = "2026-03-10";
  * @public
  */
 export class AttestationRecord extends Schema.Class<AttestationRecord>("AttestationRecord")({
-	/** GitHub's id for it, when the response carried one. */
-	id: Schema.optionalKey(Schema.Int),
-	/** Where a human can look at it. */
+	/** GitHub's id for it. */
+	id: Schema.Int,
+	/** Where a person can look at it, on the GitHub the client talks to. */
 	url: Schema.String,
 }) {}
 
@@ -42,13 +44,13 @@ export class AttestationRecord extends Schema.Class<AttestationRecord>("Attestat
  * @public
  */
 export class AttestationListEntry extends Schema.Class<AttestationListEntry>("AttestationListEntry")({
-	/** Where the bundle lives. */
+	/** Where the bundle lives, or the attestation's web page when the listing named no bundle address. */
 	url: Schema.String,
 	/** The in-toto predicate type, when the listing reported one. */
 	predicateType: Schema.optionalKey(Schema.String),
 }) {}
 
-const UploadResponse = Schema.Struct({ id: Schema.optionalKey(Schema.Int) });
+const UploadResponse = Schema.Struct({ id: Schema.Int });
 
 const ListResponse = Schema.Struct({
 	attestations: Schema.optionalKey(
@@ -73,7 +75,7 @@ const ListResponse = Schema.Struct({
  * @public
  */
 export interface AttestationShape {
-	/** Store a signed bundle against the repository. */
+	/** Store a signed bundle against the repository. Fails `decode` when GitHub's answer names no id. */
 	readonly upload: (bundle: unknown) => Effect.Effect<AttestationRecord, GitHubError, Repo>;
 	/**
 	 * Everything attested about a subject digest.
@@ -119,26 +121,29 @@ export class Attestation extends Context.Service<Attestation, AttestationShape>(
 
 const dies = unstubbed("Attestation.makeTest");
 
+/** An attestation's web page, on the GitHub the client was configured for. */
+const pageOf = (client: GitHubClient["Service"], { slug }: RepoRef, id: number): string =>
+	`${webBaseUrlFor(uploadChannelOf(client)?.baseUrl)}/${slug}/attestations/${id}`;
+
 const make = (client: GitHubClient["Service"]): AttestationShape => ({
 	upload: Effect.fn("effected.github.Attestation.upload")(function* (bundle: unknown) {
-		const { owner, repo } = yield* Repo;
+		const target = yield* Repo;
+		const { owner, repo } = target;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo });
 		const stored = yield* client.requestDecoded(
 			"POST /repos/{owner}/{repo}/attestations",
 			{ owner, repo, bundle, headers: { "x-github-api-version": API_VERSION } },
 			UploadResponse,
 		);
-		return AttestationRecord.make({
-			...(stored.id !== undefined ? { id: stored.id } : {}),
-			url: `https://github.com/${owner}/${repo}/attestations/${stored.id ?? ""}`,
-		});
+		return AttestationRecord.make({ id: stored.id, url: pageOf(client, target, stored.id) });
 	}, SpanSeal.seal),
 
 	listForSubject: Effect.fn("effected.github.Attestation.listForSubject")(function* (
 		sha256: string,
 		options?: { readonly predicateType?: string | undefined },
 	) {
-		const { owner, repo } = yield* Repo;
+		const target = yield* Repo;
+		const { owner, repo } = target;
 		const digest = sha256.startsWith("sha256:") ? sha256 : `sha256:${sha256}`;
 		yield* Effect.annotateCurrentSpan({ [Attr.owner]: owner, [Attr.repo]: repo, [Attr.digest]: digest });
 		const listed = yield* client
@@ -160,9 +165,7 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 				),
 			);
 		return (listed.attestations ?? []).flatMap((entry) => {
-			const url =
-				entry.bundle_url ??
-				(entry.id !== undefined ? `https://github.com/${owner}/${repo}/attestations/${entry.id}` : undefined);
+			const url = entry.bundle_url ?? (entry.id !== undefined ? pageOf(client, target, entry.id) : undefined);
 			if (url === undefined) return [];
 			return [
 				AttestationListEntry.make({

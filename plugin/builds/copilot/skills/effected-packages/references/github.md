@@ -433,7 +433,9 @@ tempted to reach for `as`.
   **without interpreting it** — whether a disabled workflow "counts" is a
   server-side rule this package cannot test.
 - **`Attestation` / `ArtifactMetadata`** — `upload(bundle: unknown)` →
-  `AttestationRecord` and `listForSubject(sha256, { predicateType? })`; the
+  `AttestationRecord { id, url }` and `listForSubject(sha256, { predicateType? })`.
+  An `url` is on the GitHub the client's `baseUrl` names, and an answer with no
+  id fails `kind: "decode"`. The
   bundle crosses the seam **structurally**, so there is no `@effected/sbom` edge
   in either direction. `ArtifactMetadata.createStorageRecord(StorageRecordInput)`
   answers the raw bytes.
