@@ -23,4 +23,4 @@ const next = yield* session.replaceToken(token);
 - The compiler finds each use on a typed session. It does not find one on an untyped value, in a JavaScript file, or in a test double that is cast to `Session`: give that double a `replaceToken`.
 - **The span keeps its name**, `effected.oauth.Session.refused`. Leave dashboards, alerts and trace queries as they are.
 - `refused` is also a `reason` of `OAuthRequestFailedError`, `CallbackError` and `OAuthMetadataError`. Those did not change.
-- The search asks for a receiver whose name ends in `session`. It does not find another name, such as `auth.refused(token)`, nor a destructured `const { refused } = session`, nor a call whose `.refused` stands on a line of its own.
+- The search asks for a receiver whose name ends in `session`. It does not find another name, such as `auth.refused(token)`, nor a destructured `const { refused } = session`, nor `(yield* Session.make({ client })).refused(token)`, nor a call whose `.refused` stands on a line of its own. The compiler finds them all on a typed session.
