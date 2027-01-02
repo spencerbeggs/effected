@@ -129,7 +129,8 @@ export interface PollOptions {
 	 * @remarks
 	 * A last check is made when it runs out, so a run that finished in time is
 	 * found whatever the `interval`. That check is one request, not retried and
-	 * given ten seconds at most, and the wait can end that much later.
+	 * given ten seconds at most, and the wait can end that much later. A token
+	 * renewal the check needs is retried inside the same ten seconds.
 	 */
 	readonly timeout?: Duration.Duration | undefined;
 }

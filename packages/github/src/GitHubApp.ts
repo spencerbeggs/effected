@@ -580,6 +580,10 @@ export class GitHubApp extends Context.Service<GitHubApp, GitHubAppShape>()("@ef
 	 * mint is retried by the layer's `RetryPolicy` before that, and the request
 	 * that needed it does not retry it again.
 	 *
+	 * A spent token is renewed before the client looks at the request, so a
+	 * request it refuses still costs a revoke and a mint, and if that renewal
+	 * fails the caller sees the renewal's kind, not `refused`.
+	 *
 	 * The layer copies the whole request when it builds, `appId` and
 	 * `privateKey` included, and every rotation uses that copy: to use a changed
 	 * key, build a new layer.

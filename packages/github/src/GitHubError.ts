@@ -29,7 +29,10 @@ export const GitHubErrorKind = Schema.Literals([
 	"rateLimited",
 	/** The request never got a usable answer: 5xx, a network failure, an abort. Retryable. */
 	"transport",
-	/** A response arrived but did not match the schema it was decoded against. */
+	/**
+	 * An answer arrived that this package could not read or trust: one outside the schema or shape it expects, a
+	 * page walk that would repeat a page, or an entry or a redirect with no usable address. Never carries a `status`.
+	 */
 	"decode",
 ]);
 
@@ -105,7 +108,11 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 	operation: Schema.String,
 	/** Human-readable cause, for logs and messages. Never a routing surface. */
 	reason: Schema.String,
-	/** GitHub's HTTP status, when GitHub answered with a failure. Absent on a `refused` or `decode` error. */
+	/**
+	 * GitHub's HTTP status, when the API answered the request with a failure. Absent otherwise: on a `refused` or
+	 * `decode` error, on a `transport` error with no such answer (a network failure, an abort, a failed download
+	 * from storage), and when a GitHub App client could not mint its token.
+	 */
 	status: Schema.optionalKey(Schema.Int),
 	/**
 	 * A server-advised delay before retrying, in milliseconds.
@@ -173,7 +180,7 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()("GitHubError"
 		return new GitHubError({ kind: "refused", operation, reason });
 	}
 
-	/** A response did not match the schema it was decoded against. */
+	/** An answer arrived that could not be read or trusted. Carries no status. */
 	static decode(operation: string, reason: string, cause?: unknown): GitHubError {
 		return new GitHubError({
 			kind: "decode",

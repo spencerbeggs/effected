@@ -50,7 +50,9 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 	 * `"alreadyExists"` exists here for the same reason it exists on the REST
 	 * error: it lets a caller make a create idempotent without lowercasing the
 	 * message and grepping it. `"refused"` is a check in this package, not GitHub:
-	 * the variables hold a value JSON cannot, and nothing was sent.
+	 * the variables hold a value JSON cannot, and the document was not sent.
+	 * `"decode"` is an answer this package could not read or trust: one outside
+	 * the document's schema, or a page cursor that would repeat the walk.
 	 */
 	kind: Schema.Literals([
 		"alreadyExists",
@@ -82,12 +84,18 @@ export class GitHubGraphQLError extends Schema.TaggedError<GitHubGraphQLError>()
 		return this.kind === "transport" || this.kind === "rateLimited";
 	}
 
-	/** A check in this package refused the call, and nothing was sent. Never retried. */
+	/**
+	 * A check in this package refused the call, and the document was not sent. Never retried.
+	 *
+	 * @remarks
+	 * A GitHub App client renews a spent token before the call reaches this check, and a failed renewal is
+	 * reported in its own kind instead.
+	 */
 	static refused(operation: string, reason: string): GitHubGraphQLError {
 		return new GitHubGraphQLError({ kind: "refused", operation, reason, errors: [] });
 	}
 
-	/** A response arrived but did not match the document's declared schema. */
+	/** An answer arrived that could not be read or trusted, such as one outside the document's schema. */
 	static decode(operation: string, reason: string, cause?: unknown): GitHubGraphQLError {
 		return new GitHubGraphQLError({
 			kind: "decode",
