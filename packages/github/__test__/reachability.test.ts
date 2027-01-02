@@ -410,6 +410,7 @@ describe("bundle reachability", () => {
 				"effect/Duration",
 				"effect/Effect",
 				"effect/Option",
+				"effect/Predicate",
 				"effect/Result",
 				"effect/Schema",
 				"effect/Stream",

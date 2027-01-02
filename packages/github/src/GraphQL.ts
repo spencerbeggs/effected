@@ -6,6 +6,7 @@
 
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -340,7 +341,7 @@ export const paginateConnectionStream = <A, V extends Record<string, unknown> & 
 					}
 					finished = !hasNextPage;
 					after = endCursor;
-					return Effect.succeed(Option.some(page.nodes.filter(isPresent)));
+					return Effect.succeed(Option.some(page.nodes.filter(Predicate.isNotNullish)));
 				});
 			}),
 		};
@@ -367,9 +368,6 @@ export const paginateConnection = <A, V extends Record<string, unknown> & Connec
 	options?: PageOptions,
 ): Effect.Effect<ReadonlyArray<NonNullable<N>>, GitHubGraphQLError> =>
 	Stream.runCollect(paginateConnectionStream(client, document, variables, connection, options));
-
-/** Whether GitHub answered the node itself, and not `null` for one the token cannot see. */
-const isPresent = <N>(node: N): node is NonNullable<N> => node !== null && node !== undefined;
 
 /** GitHub's ceiling for a connection's `first`, and the default page size. */
 const CONNECTION_PAGE_SIZE = 100;
