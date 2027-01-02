@@ -26,13 +26,15 @@ x-okfit-integrity:
     body: 4b699185c40e25c9
   verified:
     by: human:spencer
-    at: 2026-10-31T19:39:48Z
-    content: e9e5c185713e5179
+    at: 2027-01-02T16:26:30Z
+    content: ff208f8ec21528f7
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
   - by: human:spencer
     at: 2026-10-31T19:39:48Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:30Z
 ---
 
 # App auth, OIDC verify and the token store land in @effected/github

@@ -22,13 +22,17 @@ verified:
     at: 2026-12-02T00:23:24Z
   - by: human:spencer
     at: 2026-12-14T20:14:50Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:39Z
 x-okfit-integrity:
   generated:
     body: 118c7fb49d952220
   verified:
     by: human:spencer
-    at: 2026-12-14T20:14:50Z
-    content: 4805c839701e28ac
+    at: 2027-01-02T16:26:39Z
+    content: 43b5faa178b99cf1
+    resources:
+      '../../packages/github/src/GraphQL.ts': 489b3c49a0082ed5
 ---
 
 # @effected/github GraphQL

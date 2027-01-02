@@ -22,13 +22,17 @@ verified:
     at: 2026-12-10T01:35:52Z
   - by: human:spencer
     at: 2026-12-14T20:14:50Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:42Z
 x-okfit-integrity:
   generated:
     body: 7f287e63db3becd0
   verified:
     by: human:spencer
-    at: 2026-12-14T20:14:50Z
-    content: 9aa709d1ee9b1020
+    at: 2027-01-02T16:26:42Z
+    content: ebcfd865b9df08ae
+    resources:
+      '../../packages/github/src/Rest.ts': 43d92c2a88ad898e
 ---
 
 # @effected/github REST client

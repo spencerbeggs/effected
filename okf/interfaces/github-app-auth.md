@@ -28,13 +28,17 @@ verified:
     at: 2026-12-14T20:14:50Z
   - by: human:spencer
     at: 2026-12-23T19:01:50Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:35Z
 x-okfit-integrity:
   generated:
     body: 43ea1719f844d1b9
   verified:
     by: human:spencer
-    at: 2026-12-23T19:01:50Z
-    content: a5c52aaf060895ce
+    at: 2027-01-02T16:26:35Z
+    content: 3db9e96ef2dbd9e8
+    resources:
+      '../../packages/github/src/GitHubApp.ts': 9e817c1f2215ebe9
 ---
 
 # @effected/github App authentication

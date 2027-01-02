@@ -67,8 +67,10 @@ x-okfit-integrity:
     body: dd2a0bfa1b212bee
   verified:
     by: human:spencer
-    at: 2027-01-02T02:42:40Z
-    content: 238ba267929a03fd
+    at: 2027-01-02T16:26:25Z
+    content: 3012081b192b8bf6
+    resources:
+      '../../packages/git/src/GitCommand.ts': f2be6fd813732f37
 verified:
   - by: human:spencer
     at: 2026-12-28T21:58:33Z
@@ -94,6 +96,8 @@ verified:
     at: 2027-01-02T02:06:53Z
   - by: human:spencer
     at: 2027-01-02T02:42:40Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:25Z
 ---
 
 # One name per concept across the kit

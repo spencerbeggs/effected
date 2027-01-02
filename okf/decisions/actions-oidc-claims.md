@@ -25,13 +25,18 @@ x-okfit-integrity:
     body: f0bf9a38aa257d0e
   verified:
     by: human:spencer
-    at: 2026-12-31T01:25:58Z
-    content: 29aa96d2ddcfd9dc
+    at: 2027-01-02T16:26:27Z
+    content: d6e01fda80a68267
+    resources:
+      '../../packages/github-actions/src/OidcTokenIssuer.ts': 34e056f5cbd7df55
+      '../../packages/github/src/ActionsOidc.ts': 7b1905bece40c97f
 verified:
   - by: human:spencer
     at: 2026-10-23T01:00:25Z
   - by: human:spencer
     at: 2026-12-31T01:25:58Z
+  - by: human:spencer
+    at: 2027-01-02T16:26:27Z
 ---
 
 # One GitHub Actions OIDC claims class, ActionsOidc.Claims in @effected/github
