@@ -13,7 +13,8 @@ import {
 	Stream,
 } from "effect";
 import { TestClock } from "effect/testing";
-import type { RecordedCall } from "../src/GitHubClient.js";
+import type { GitHubAppOptions } from "../src/GitHubApp.js";
+import type { GitHubClientOptions, RecordedCall } from "../src/GitHubClient.js";
 import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubRelease } from "../src/GitHubRelease.js";
@@ -39,13 +40,13 @@ const INSTANT_RETRY = RetryPolicy.make({
 const withClient = <A, E>(
 	replies: ReadonlyArray<Reply>,
 	use: (client: GitHubClient["Service"], script: ReturnType<typeof scriptedFetch>) => Effect.Effect<A, E>,
-	options: { retry?: RetryPolicy | "off"; apiVersion?: string } = {},
+	options: { retry?: RetryPolicy; apiVersion?: string } = {},
 ): Effect.Effect<A, E> =>
 	Effect.gen(function* () {
 		const script = scriptedFetch(replies);
 		const layer = GitHubClient.layerFromToken({
 			token: TOKEN,
-			retry: options.retry ?? "off",
+			retry: options.retry ?? RetryPolicy.none,
 			...(options.apiVersion !== undefined ? { apiVersion: options.apiVersion } : {}),
 		}).pipe(Layer.provide(fetchClient(script.fetch)));
 		return yield* Effect.provide(
@@ -595,13 +596,38 @@ describe("GitHubClient.graphql variable confinement", () => {
 				Effect.flatMap(GitHubClient, (client) => client.graphql(ByOwner, { owner: "acme" })),
 				GitHubClient.layerFromToken({
 					token: TOKEN,
-					retry: "off",
+					retry: RetryPolicy.none,
 					baseUrl: "https://ghe.example/api/v3",
 				}).pipe(Layer.provide(fetchClient(script.fetch))),
 			);
 			assert.strictEqual(script.calls[0]?.url, "https://ghe.example/api/graphql");
 		}),
 	);
+});
+
+describe("RetryPolicy.none", () => {
+	it.effect("sends a failure GitHub might recover from once", () =>
+		withClient(
+			[{ status: 500, body: {} }],
+			(client, script) =>
+				Effect.gen(function* () {
+					const error = yield* Effect.flip(client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }));
+					assert.strictEqual(error.kind, "transport");
+					assert.isTrue(error.retryable);
+					assert.strictEqual(script.count(), 1);
+				}),
+			{ retry: RetryPolicy.none },
+		),
+	);
+
+	it("is the only way to say it: retry takes a policy", () => {
+		// @ts-expect-error a policy, not a word
+		const client: GitHubClientOptions = { token: TOKEN, retry: "off" };
+		// @ts-expect-error a policy, not a word
+		const app: GitHubAppOptions = { retry: "off" };
+		assert.isObject(client);
+		assert.isObject(app);
+	});
 });
 
 describe("GitHubClient.layerFromConfig", () => {
@@ -611,7 +637,9 @@ describe("GitHubClient.layerFromConfig", () => {
 			const program = Effect.flatMap(GitHubClient, (client) =>
 				client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 			).pipe(
-				Effect.provide(GitHubClient.layerFromConfig({ retry: "off" }).pipe(Layer.provide(fetchClient(script.fetch)))),
+				Effect.provide(
+					GitHubClient.layerFromConfig({ retry: RetryPolicy.none }).pipe(Layer.provide(fetchClient(script.fetch))),
+				),
 			);
 			const repo = yield* program.pipe(
 				Effect.provideService(
@@ -645,7 +673,7 @@ describe("GitHubClient.layerFromConfig", () => {
 				client.request("GET /repos/{owner}/{repo}", { owner: "o", repo: "r" }),
 			).pipe(
 				Effect.provide(
-					GitHubClient.layerFromConfig({ name: "MY_TOKEN", retry: "off" }).pipe(
+					GitHubClient.layerFromConfig({ name: "MY_TOKEN", retry: RetryPolicy.none }).pipe(
 						Layer.provide(fetchClient(script.fetch)),
 					),
 				),

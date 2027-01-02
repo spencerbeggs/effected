@@ -97,8 +97,9 @@ themselves.
 
 ## Resilience: one policy, in the client; resources never retry
 
-`RetryPolicy` is wired once, in the client layer's `{ retry?: RetryPolicy |
-"off" }` option — every resource inherits it and none carries its own.
+`RetryPolicy` is wired once, in the client layer's `{ retry?: RetryPolicy }`
+option — every resource inherits it and none carries its own. Pass
+`RetryPolicy.none` to turn retrying off.
 Fields: `maxRetries` (0–10, default 4), `baseDelay` (default 1s), `maxDelay`
 (default 30s), `respectRetryAfter` (default true), `maxServerAdvisedDelay`
 (default 60s).

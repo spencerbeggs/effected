@@ -5,6 +5,7 @@ import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
 import { GitHubTransportError } from "../src/internal/http.js";
+import { RetryPolicy } from "../src/Resilience.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 
@@ -49,7 +50,7 @@ const withClient = <A, E>(
 ): Effect.Effect<A, E> =>
 	Effect.provide(
 		Effect.flatMap(GitHubClient, use),
-		GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: "off" }).pipe(
+		GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: RetryPolicy.none }).pipe(
 			Layer.provide(fetchClient(script.fetch)),
 		),
 	);
@@ -115,7 +116,7 @@ describe("a failed REST call carries no credential", () => {
 			const error = yield* Effect.flip(
 				Effect.provide(
 					Effect.flatMap(GitHubClient, createHook),
-					GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: "off" }).pipe(
+					GitHubClient.layerFromToken({ token: Redacted.make(TOKEN), retry: RetryPolicy.none }).pipe(
 						Layer.provide(fetchClient(fetch)),
 					),
 				),

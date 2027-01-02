@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted, Stream } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
+import { RetryPolicy } from "../src/Resilience.js";
 import { PageOptions } from "../src/Rest.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
@@ -24,7 +25,7 @@ const withClient = <A, E>(
 		const script = scriptedFetch(replies);
 		const layer = GitHubClient.layerFromToken({
 			token: Redacted.make("ghs_walk"),
-			retry: "off",
+			retry: RetryPolicy.none,
 			...(baseUrl !== undefined ? { baseUrl } : {}),
 		}).pipe(Layer.provide(fetchClient(script.fetch)));
 		return yield* Effect.provide(
@@ -206,7 +207,7 @@ describe("the Link-header walk", () => {
 				Object.defineProperty(response, "url", { value: "no url" });
 				return response;
 			};
-			const layer = GitHubClient.layerFromToken({ token: Redacted.make("ghs_walk"), retry: "off" }).pipe(
+			const layer = GitHubClient.layerFromToken({ token: Redacted.make("ghs_walk"), retry: RetryPolicy.none }).pipe(
 				Layer.provide(fetchClient(fetch)),
 			);
 			const error = yield* Effect.flatMap(GitHubClient, (client) =>

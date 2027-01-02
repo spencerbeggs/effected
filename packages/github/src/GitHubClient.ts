@@ -180,8 +180,8 @@ export interface GitHubClientShape {
 export interface GitHubClientOptions {
 	/** The token every request authenticates with. */
 	readonly token: Redacted.Redacted<string>;
-	/** Retry behavior. Defaults to {@link RetryPolicy.default}; `"off"` disables it. */
-	readonly retry?: RetryPolicy | "off" | undefined;
+	/** Retry behavior. Defaults to {@link RetryPolicy.default}; {@link RetryPolicy.none} disables it. */
+	readonly retry?: RetryPolicy | undefined;
 	/** A GitHub Enterprise API root, e.g. `https://github.acme.com/api/v3`. */
 	readonly baseUrl?: string | undefined;
 	/** Prepended to the client's own user agent, `@effected/github`. */
@@ -389,9 +389,6 @@ export interface GitHubFixtures {
 	 */
 	readonly requested?: Array<RecordedCall> | undefined;
 }
-
-const resolvePolicy = (retry: RetryPolicy | "off" | undefined): RetryPolicy =>
-	retry === undefined ? RetryPolicy.default : retry === "off" ? RetryPolicy.none : retry;
 
 const perPageOf = (options: PageOptions | undefined): number => options?.perPage ?? DEFAULT_PER_PAGE;
 
@@ -660,7 +657,7 @@ export const makeClientShape = (
 		const apiVersion = yield* resolveApiVersion(options.apiVersion);
 		const transport = yield* makeTransport({
 			token: options.token,
-			retry: resolvePolicy(options.retry),
+			retry: options.retry ?? RetryPolicy.default,
 			baseUrl: options.baseUrl,
 			userAgent: options.userAgent,
 			client: yield* HttpClient.HttpClient,

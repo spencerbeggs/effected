@@ -444,8 +444,8 @@ export interface GitHubAppOptions {
 	readonly baseUrl?: string | undefined;
 	/** Prepended to the client's own user agent, `@effected/github`. */
 	readonly userAgent?: string | undefined;
-	/** Retry behavior for the app's own calls. */
-	readonly retry?: RetryPolicy | "off" | undefined;
+	/** Retry behavior for the app's own calls. Defaults to {@link RetryPolicy.default}; {@link RetryPolicy.none} disables it. */
+	readonly retry?: RetryPolicy | undefined;
 	/**
 	 * The REST api-version the app's clients pin; defaults to `"2026-03-10"`.
 	 *

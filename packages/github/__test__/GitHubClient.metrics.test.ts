@@ -34,7 +34,7 @@ const INSTANT_RETRY = RetryPolicy.make({
 const withClient = <A, E>(
 	fetch: typeof globalThis.fetch,
 	use: (client: GitHubClient["Service"]) => Effect.Effect<A, E>,
-	retry: RetryPolicy | "off" = "off",
+	retry: RetryPolicy = RetryPolicy.none,
 ) =>
 	Effect.provide(
 		Effect.flatMap(GitHubClient, use),
