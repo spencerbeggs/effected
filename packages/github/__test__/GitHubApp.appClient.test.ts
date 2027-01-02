@@ -8,7 +8,7 @@ import { TestClock } from "effect/testing";
 import { GitHubApp } from "../src/GitHubApp.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";

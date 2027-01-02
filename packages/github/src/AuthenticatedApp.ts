@@ -9,7 +9,7 @@ import { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
-import type { PageOptions } from "./Rest.js";
+import type { PageOptions } from "./PageOptions.js";
 
 /**
  * The GitHub App itself, as `GET /app` reports it.

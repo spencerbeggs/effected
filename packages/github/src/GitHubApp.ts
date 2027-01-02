@@ -19,6 +19,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import { BotIdentity } from "./BotIdentity.js";
 import type { GitHubClientShape } from "./GitHubClient.js";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
@@ -35,8 +36,8 @@ import { canonicalScope, isId, scopeBody, storeKey } from "./internal/tokenScope
 import { unstubbed } from "./internal/unstubbed.js";
 import type { UploadChannel } from "./internal/uploads.js";
 import { uploadChannelOf, withUploadChannel } from "./internal/uploads.js";
-import type { RetryPolicy } from "./Resilience.js";
 import type * as Rest from "./Rest.js";
+import type { RetryPolicy } from "./RetryPolicy.js";
 import type { PermissionLevel } from "./TokenPermissions.js";
 
 /**
@@ -274,59 +275,6 @@ const DEFAULT_SKEW = Duration.seconds(60);
 /** Whether a credential expiring at `expiresAtMillis` should be replaced at `nowMillis`. */
 const isSpent = (expiresAtMillis: number, nowMillis: number, skew: Duration.Duration = DEFAULT_SKEW): boolean =>
 	expiresAtMillis - Duration.toMillis(skew) <= nowMillis;
-
-/**
- * Who a bot commits as.
- *
- * @remarks
- * A **pure class**, not a `GitHubApp` service member: a synchronous method on
- * the service shape would be required in every `Layer.mock` and would silently
- * degrade every partial double to a full implementation. Get one from
- * `InstallationToken.botIdentity` or `AppIdentity.botIdentity`.
- *
- * @public
- */
-export class BotIdentity extends Schema.Class<BotIdentity>("BotIdentity")({
-	/** The git author/committer name, e.g. `"my-app[bot]"`. */
-	name: Schema.String,
-	/** The no-reply address GitHub attributes to that account. */
-	email: Schema.String,
-}) {
-	/** The identity for an app, given whatever of its identity is known. */
-	static forApp(source: { readonly appSlug: string; readonly appUserId?: number | undefined }): BotIdentity {
-		const name = `${source.appSlug}[bot]`;
-		return BotIdentity.make({
-			name,
-			email:
-				source.appUserId === undefined
-					? `${name}@users.noreply.github.com`
-					: `${source.appUserId}+${name}@users.noreply.github.com`,
-		});
-	}
-
-	/** The well-known identity of the `github-actions` bot. */
-	static readonly githubActions: BotIdentity = BotIdentity.make({
-		name: "github-actions[bot]",
-		email: "41898282+github-actions[bot]@users.noreply.github.com",
-	});
-
-	/**
-	 * The DCO sign-off trailer for this identity.
-	 *
-	 * @remarks
-	 * `Signed-off-by: name <email>` — DCO 1.1's fixed casing and spacing, with
-	 * only the email in angle brackets, rendered by the type that owns the
-	 * data. Commits created
-	 * through the Git Data API bypass `git commit -s`, so no porcelain adds
-	 * the trailer, and a hand-built one that is subtly wrong fails late as a
-	 * red DCO check on someone else's pull request. Whether a missing
-	 * identity falls back to {@link BotIdentity.githubActions} stays the
-	 * caller's policy.
-	 */
-	get signoff(): string {
-		return `Signed-off-by: ${this.name} <${this.email}>`;
-	}
-}
 
 /**
  * What GitHub knows about the app itself.

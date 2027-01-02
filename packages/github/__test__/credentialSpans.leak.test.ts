@@ -7,7 +7,7 @@ import { Base64 } from "effect/encoding";
 import type { HttpClient } from "effect/http";
 import { GitHubApp } from "../src/GitHubApp.js";
 import { GitHubUserAuth } from "../src/GitHubUserAuth.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";

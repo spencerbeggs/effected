@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GraphQLDocument } from "../src/GraphQL.js";
 import { routeMethod } from "../src/internal/metrics.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, hangingFetch, linkNext, scriptedFetch } from "./fixtures.js";
 

@@ -6,7 +6,7 @@ import { GitHubContent } from "../src/GitHubContent.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitTag } from "../src/GitTag.js";
 import { Repo } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 import { REPO } from "./harness.js";

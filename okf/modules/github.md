@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:41:15Z
+  at: 2027-01-02T08:44:17Z
 x-okfit-integrity:
   generated:
-    body: 14e6488eba4c37f9
+    body: 0db0346557d48d39
 ---
 
 # @effected/github
@@ -182,7 +182,7 @@ drop it," not "it is absent from any particular consumer's bundle."
 
 Module-per-concept, no barrels, `src/index.ts` re-exports only. `src/` holds
 the route vocabulary and the client, the App module, the repo coordinate,
-resilience, GraphQL, one module per resource service, the issue-reference
+the retry policy, GraphQL, one module per resource service, the issue-reference
 grammar, and the pure permission comparator; `src/internal/` holds the route expansion (`endpoint.ts`), the
 REST transport (`transport.ts`), the generated paginating-route map, the
 pagination engine, the crypto leaf, the id funnel and header parsing.
@@ -196,6 +196,10 @@ the transport builds: `GitHubError` and its schemas (`githubError.ts`),
 `clientShape.ts` builds the live client for both `GitHubClient` and `GitHubApp`,
 and `clientDouble.ts` puts the live client's refusals in front of every double.
 `packages/github/__test__/internalDeclarations.test.ts` pins the identities.
+
+`RetryPolicy`, `PageOptions` and `BotIdentity` are values a consumer builds
+without a client, so each has a module of its own that reaches `effect` and no
+sibling. `Rest.ts` is then types alone.
 
 Repository settings and topics live on `GitHubRepository`, not in a service
 of their own, because the endpoint a settings service would want is one

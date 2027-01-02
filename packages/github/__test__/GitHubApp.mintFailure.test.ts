@@ -6,7 +6,7 @@ import { TestClock } from "effect/testing";
 import { GitHubApp, GitHubAppError } from "../src/GitHubApp.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GraphQLDocument } from "../src/GraphQL.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 
 const { privateKey } = generateKeyPairSync("rsa", {

@@ -16,8 +16,8 @@ import { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import type { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
-import type { PageOptions } from "./Rest.js";
 
 /** How a check run finished. @public */
 export const CheckConclusion = Schema.Literals([

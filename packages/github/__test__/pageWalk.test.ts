@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted, Stream } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
-import { RetryPolicy } from "../src/Resilience.js";
-import { PageOptions } from "../src/Rest.js";
+import { PageOptions } from "../src/PageOptions.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, linkNext, scriptedFetch } from "./fixtures.js";
 

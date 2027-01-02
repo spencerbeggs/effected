@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Schema } from "effect";
+import { PageOptions } from "../src/PageOptions.js";
 import { PullRequest, PullRequestMergeState } from "../src/PullRequest.js";
 import { Repo } from "../src/Repo.js";
-import { PageOptions } from "../src/Rest.js";
 import type { Reply } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";
 

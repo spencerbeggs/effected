@@ -11,8 +11,8 @@ import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import type { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
-import type { PageOptions } from "./Rest.js";
 
 /** How many annotated-tag dereferences to follow before giving up. */
 const MAX_TAG_PEEL = 5;

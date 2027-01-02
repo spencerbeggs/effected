@@ -5,7 +5,7 @@ import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
 import { GitHubTransportError } from "../src/internal/http.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 

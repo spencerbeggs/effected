@@ -9,9 +9,9 @@ import { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { uploadChannelOf, webBaseUrlFor } from "./internal/uploads.js";
+import { PageOptions } from "./PageOptions.js";
 import type { RepoRef } from "./Repo.js";
 import { Repo } from "./Repo.js";
-import { PageOptions } from "./Rest.js";
 
 /**
  * A stored attestation.

@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option, Schema } from "effect";
 import { GitHubError } from "../src/GitHubError.js";
+import { PageOptions } from "../src/PageOptions.js";
 import { Repo } from "../src/Repo.js";
-import { PageOptions } from "../src/Rest.js";
 import type { BranchRule } from "../src/Ruleset.js";
 import { BranchRulesSummary, Ruleset } from "../src/Ruleset.js";
 import type { Reply } from "./fixtures.js";

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { PageOptions } from "../src/Rest.js";
+import { PageOptions } from "../src/PageOptions.js";
 
 describe("PageOptions", () => {
 	it("accepts a page size inside GitHub's range", () => {

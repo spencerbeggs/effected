@@ -9,9 +9,9 @@ import { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
 import { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
+import type { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
 import type * as Rest from "./Rest.js";
-import type { PageOptions } from "./Rest.js";
 
 /**
  * A ruleset, as listing returns it.

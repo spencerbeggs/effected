@@ -10,8 +10,8 @@ import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { originOf, uploadChannelOf, uploadsBaseUrlFor } from "./internal/uploads.js";
+import type { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
-import type { PageOptions } from "./Rest.js";
 
 /**
  * A release, projected to the fields callers read.

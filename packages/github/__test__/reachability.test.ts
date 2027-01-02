@@ -307,12 +307,24 @@ describe("bundle reachability", () => {
 		// generated from `plugin-paginate-rest` is an interface. Leaning on them
 		// costs zero runtime bytes, which is why this package types every endpoint
 		// rather than none.
-		const reachable = reachableBareImports("Rest.ts");
-		assert.deepStrictEqual([...reachable].sort(), ["effect"]);
+		// `Rest.ts` holds types alone, so nothing of it is left at run time.
+		const source = readFileSync(resolve(SRC, "Rest.ts"), "utf8");
+		assert.include(source, 'from "@octokit/types"', "control: the module does name the package");
+		assert.deepStrictEqual([...reachableBareImports("Rest.ts")], []);
+	});
+
+	it("the retry policy, the page options and the bot identity each reach effect alone", () => {
+		// Each is a value a consumer builds without a client, so importing one
+		// module must bring no sibling with it. The client reaching the policy is
+		// the control that the walk follows an edge to such a module.
+		assert.include([...walk("GitHubClient.ts")], resolve(SRC, "RetryPolicy.ts"), "control: the client reaches it");
+		for (const entry of ["RetryPolicy.ts", "PageOptions.ts", "BotIdentity.ts"]) {
+			assert.deepStrictEqual([...walk(entry)], [resolve(SRC, entry)], `${entry} reaches a sibling`);
+			assert.deepStrictEqual([...reachableBareImports(entry)], ["effect"], entry);
+		}
 	});
 
 	it("the pure classes reach nothing but effect", () => {
-		assert.deepStrictEqual([...reachableBareImports("Resilience.ts")].sort(), ["effect"], "Resilience.ts");
 		// `effect/http/Headers` reads a `retry-after` date. Core's own `Schema`
 		// imports it, so a module that declares a schema carries it already.
 		assert.deepStrictEqual(

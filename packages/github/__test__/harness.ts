@@ -2,7 +2,7 @@ import type { Exit } from "effect";
 import { Cause, Layer, Redacted } from "effect";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { Repo, RepoRef } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 

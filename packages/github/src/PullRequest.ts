@@ -15,8 +15,8 @@ import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import type { MergeMethod } from "./MergeMethod.js";
 import { MergeMethodFromGitHub } from "./MergeMethod.js";
+import { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
-import { PageOptions } from "./Rest.js";
 
 /**
  * The repository a pull request's head branch lives in.

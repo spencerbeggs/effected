@@ -1,5 +1,4 @@
 import type { Endpoints, RequestHeaders } from "@octokit/types";
-import * as Schema from "effect/Schema";
 import type { PaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
 
 /**
@@ -110,56 +109,3 @@ export type Item<R extends PaginatingRoute> = [PaginatingRouteNamespaces[R]] ext
 	: PaginatingRouteNamespaces[R] extends keyof Endpoints[R]["response"]["data"]
 		? Extract<Endpoints[R]["response"]["data"][PaginatingRouteNamespaces[R]], ReadonlyArray<unknown>>[number]
 		: never;
-
-/**
- * How far a paginated read should go.
- *
- * @remarks
- * `perPage` and `maxPages` are honored by every paginating method in this package. Unset,
- * a read requests 100-item pages and walks until GitHub stops.
- *
- * `perPage` is **validated, not clamped**: GitHub caps a page at 100 and
- * silently ignores anything larger, so a caller asking for 250 has a bug whose
- * arithmetic is already wrong. Failing at the boundary is cheaper than
- * discovering it in production.
- *
- * @public
- */
-export class PageOptions extends Schema.Class<PageOptions>("PageOptions")({
-	/** Items requested per page. GitHub's ceiling is 100. */
-	perPage: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
-	/** Stop after this many pages. Absent means "until GitHub stops". */
-	maxPages: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-	/**
-	 * What a 409 on the first page means: `"empty"`, the default, reads it as an
-	 * empty list, and `"fail"` fails the read with it.
-	 *
-	 * @remarks
-	 * A 409 is how GitHub answers a commit listing on an empty repository, so
-	 * most callers want `"empty"`. The default holds on **every** route, whatever
-	 * the 409 was about. Pass `"fail"` when the caller must not read "I do not
-	 * know" as "there are none": a raw `client.paginate` of an attestation route
-	 * answers an empty list on a 409 unless it asks for `"fail"`, which
-	 * `Attestation.listForSubject` does.
-	 *
-	 * A 409 on any later page fails the read either way. `client.paginate` and
-	 * `client.paginateStream` read this field, and so does a service's list that
-	 * passes its `page` to them. A GraphQL connection walk and
-	 * `GitHubCommit.changedFiles` do not: there a 409 always fails.
-	 */
-	firstPageConflict: Schema.optionalKey(Schema.Literals(["empty", "fail"])),
-}) {
-	/** Reads every page, 100 at a time — GitHub's maximum page size. */
-	static readonly all: PageOptions = PageOptions.make({ perPage: 100 });
-
-	/**
-	 * Reads at most one page of `perPage` items.
-	 *
-	 * @remarks
-	 * The shape a "is there any?" or "give me the newest few" read wants, where
-	 * walking every page is waste.
-	 */
-	static first(perPage: number): PageOptions {
-		return PageOptions.make({ perPage, maxPages: 1 });
-	}
-}

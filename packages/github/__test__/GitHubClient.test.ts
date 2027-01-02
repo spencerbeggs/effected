@@ -19,9 +19,9 @@ import { GitHubClient, GitHubFixtures, RateLimitSnapshot } from "../src/GitHubCl
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubRelease } from "../src/GitHubRelease.js";
 import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
+import { PageOptions } from "../src/PageOptions.js";
 import { Repo } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
-import { PageOptions } from "../src/Rest.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { HangMode, Reply } from "./fixtures.js";
 import { fetchClient, hangingFetch, linkNext, rateLimitHeaders, scriptedFetch } from "./fixtures.js";
 import { defectMessage } from "./harness.js";

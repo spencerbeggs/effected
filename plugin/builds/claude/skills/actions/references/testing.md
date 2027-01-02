@@ -178,7 +178,7 @@ separate follow-up.
 The reason is specific. Converting the runner installs a `TestClock` **at the
 epoch** and a shared `TestConsole` across every converted test in one move. Any
 `Effect.sleep` still live in `src` — release-age gates, SBOM timestamps,
-`@effected/github` `Resilience` schedules — then stops advancing and hangs to
+`@effected/github` `RetryPolicy` schedules — then stops advancing and hangs to
 the Vitest timeout **naming nothing**: no service, no step, no clock. The
 failure surfaces at the point furthest from its cause.
 

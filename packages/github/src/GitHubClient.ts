@@ -17,9 +17,9 @@ import { makeClientShape, perPageOf } from "./internal/clientShape.js";
 import { fromArray, paginate } from "./internal/paginate.js";
 import type { RateLimitSnapshot } from "./internal/rateLimitSnapshot.js";
 import { unstubbed } from "./internal/unstubbed.js";
-import type { RetryPolicy } from "./Resilience.js";
+import type { PageOptions } from "./PageOptions.js";
 import type * as Rest from "./Rest.js";
-import type { PageOptions } from "./Rest.js";
+import type { RetryPolicy } from "./RetryPolicy.js";
 
 export { RateLimitSnapshot } from "./internal/rateLimitSnapshot.js";
 

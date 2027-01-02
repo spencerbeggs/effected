@@ -56,6 +56,7 @@ export {
 	type DeliveriesOptions,
 	DeliveryAttempt,
 } from "./AuthenticatedApp.js";
+export { BotIdentity } from "./BotIdentity.js";
 export {
 	ChangelogInfo,
 	type ChangelogInfoShape,
@@ -109,7 +110,6 @@ export {
 export {
 	type AppCredentials,
 	AppIdentity,
-	BotIdentity,
 	BotUser,
 	type BotUserRequest,
 	type CachedToken,
@@ -240,6 +240,7 @@ export {
 } from "./IssueReferences.js";
 export type { PaginatingRouteNamespaces as RestPaginatingRouteNamespaces } from "./internal/paginatingRoutes.js";
 export { MergeMethod, MergeMethodFromGitHub } from "./MergeMethod.js";
+export { PageOptions } from "./PageOptions.js";
 export {
 	AutoMergeRequest,
 	type CreatePullRequestOptions,
@@ -275,7 +276,6 @@ export {
 	type RepositorySecurityShape,
 } from "./RepositorySecurity.js";
 export { RepositoryVariable, type RepositoryVariableShape, type VariableInfo } from "./RepositoryVariable.js";
-export { RetryPolicy, type RetryableFailure } from "./Resilience.js";
 export type {
 	Data as RestData,
 	Item as RestItem,
@@ -285,7 +285,7 @@ export type {
 	Response as RestResponse,
 	Route as RestRoute,
 } from "./Rest.js";
-export { PageOptions } from "./Rest.js";
+export { RetryPolicy, type RetryableFailure } from "./RetryPolicy.js";
 export {
 	type BranchRule,
 	BranchRulesSummary,

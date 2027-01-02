@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing";
 import { CheckRun } from "../src/CheckRun.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { Repo } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import { REPO } from "./harness.js";
 
 // How long the bracket waits for GitHub to answer its concluding write. Nothing

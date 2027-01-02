@@ -6,7 +6,7 @@ import { Effect, Exit, Layer, Redacted, Tracer } from "effect";
 import type { HttpClientResponse } from "effect/http";
 import type { GitHubAppShape } from "../src/GitHubApp.js";
 import { GitHubApp, GitHubAppError } from "../src/GitHubApp.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";

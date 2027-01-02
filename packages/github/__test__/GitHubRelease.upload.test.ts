@@ -9,7 +9,7 @@ import { GitHubError } from "../src/GitHubError.js";
 import { GitHubRelease, ReleaseInfo } from "../src/GitHubRelease.js";
 import { uploadsBaseUrlFor } from "../src/internal/uploads.js";
 import { Repo } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply, ScriptedFetch } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";

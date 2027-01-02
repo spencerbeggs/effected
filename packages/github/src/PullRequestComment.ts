@@ -9,8 +9,8 @@ import type { GitHubError } from "./GitHubError.js";
 import { numericId } from "./internal/ids.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import type { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
-import type { PageOptions } from "./Rest.js";
 
 /**
  * The hidden marker that makes a comment findable again.

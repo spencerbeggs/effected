@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:41:15Z
+  at: 2027-01-02T08:44:17Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 7effbe2e5e165ce4
+    body: 59fe2e5747be2d9d
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -165,7 +165,8 @@ nobody provides it.
   "the delay depends on the failure", so no hand-rolled recursive retry
   loop is needed.
 
-Resilience imports no error class at all: it declares a structural shape —
+`RetryPolicy` (`packages/github/src/RetryPolicy.ts`) imports no error class and
+no other module of the package: it declares a structural shape —
 retryable, plus an optional advised delay — so one policy serves both the
 REST and the GraphQL error, and every policy decision is testable against a
 two-field literal.

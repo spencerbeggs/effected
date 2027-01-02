@@ -12,8 +12,8 @@ import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
+import type { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
-import type { PageOptions } from "./Rest.js";
 
 export { CommitFile, FileStatus } from "./internal/commitFile.js";
 

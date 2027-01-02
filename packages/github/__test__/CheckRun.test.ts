@@ -10,8 +10,8 @@ import {
 	CheckRunRef,
 	ReportedCheckRunOutput,
 } from "../src/CheckRun.js";
+import { PageOptions } from "../src/PageOptions.js";
 import type { Repo } from "../src/Repo.js";
-import { PageOptions } from "../src/Rest.js";
 import type { Reply } from "./fixtures.js";
 import { linkNext } from "./fixtures.js";
 import { defectMessage, harness } from "./harness.js";

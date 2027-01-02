@@ -7,7 +7,7 @@ import type { GitHubClientShape } from "./GitHubClient.js";
 import { GitHubGraphQLError } from "./internal/graphqlError.js";
 import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
-import type { PageOptions } from "./Rest.js";
+import type { PageOptions } from "./PageOptions.js";
 
 export { GitHubGraphQLError, GraphQLErrorEntry } from "./internal/graphqlError.js";
 

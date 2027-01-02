@@ -8,7 +8,7 @@ import {
 	paginateConnection,
 	paginateConnectionStream,
 } from "../src/GraphQL.js";
-import { PageOptions } from "../src/Rest.js";
+import { PageOptions } from "../src/PageOptions.js";
 import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
 

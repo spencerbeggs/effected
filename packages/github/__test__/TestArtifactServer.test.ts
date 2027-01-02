@@ -8,7 +8,7 @@ import type { GitHubClientOptions } from "../src/GitHubClient.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { Repo } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import { TestArtifactServer } from "../src/TestArtifactServer.js";
 import { ArtifactGoneError, WorkflowArtifact } from "../src/WorkflowArtifact.js";
 import { REPO } from "./harness.js";

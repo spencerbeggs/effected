@@ -3,7 +3,7 @@ import { Cause, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { ChangelogInfo, CommitChangelogInfo, PullRequestChangelogInfo } from "../src/ChangelogInfo.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { Repo } from "../src/Repo.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { Reply } from "./fixtures.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";
 import { REPO, defectMessage, harness } from "./harness.js";

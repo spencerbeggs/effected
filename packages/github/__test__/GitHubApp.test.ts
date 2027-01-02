@@ -6,20 +6,13 @@ import { SpanCapture } from "@effected/testing";
 import { Cause, DateTime, Duration, Effect, Exit, Layer, Logger, Option, Redacted, Schema, Tracer } from "effect";
 import type { Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
+import { BotIdentity } from "../src/BotIdentity.js";
 import type { TokenRequest } from "../src/GitHubApp.js";
-import {
-	AppIdentity,
-	BotIdentity,
-	BotUser,
-	GitHubApp,
-	GitHubAppError,
-	Installation,
-	InstallationToken,
-} from "../src/GitHubApp.js";
+import { AppIdentity, BotUser, GitHubApp, GitHubAppError, Installation, InstallationToken } from "../src/GitHubApp.js";
 import { GitHubClient } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { InstallationTokenStore } from "../src/InstallationTokenStore.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { PermissionLevel } from "../src/TokenPermissions.js";
 import { CryptoLive } from "./crypto.js";
 import type { Reply } from "./fixtures.js";

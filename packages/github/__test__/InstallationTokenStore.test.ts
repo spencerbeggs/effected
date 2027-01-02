@@ -21,7 +21,7 @@ import { GitHubApp, GitHubAppError, InstallationToken } from "../src/GitHubApp.j
 import { GitHubClient } from "../src/GitHubClient.js";
 import type { InstallationTokenStoreShape } from "../src/InstallationTokenStore.js";
 import { InstallationTokenStore } from "../src/InstallationTokenStore.js";
-import { RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/RetryPolicy.js";
 import type { PermissionLevel } from "../src/TokenPermissions.js";
 import { CryptoLive } from "./crypto.js";
 import { fetchClient, scriptedFetch } from "./fixtures.js";

@@ -13,8 +13,8 @@ import { numericId } from "./internal/ids.js";
 import { SingleAttempt } from "./internal/singleAttempt.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed, unstubbedRead } from "./internal/unstubbed.js";
+import { PageOptions } from "./PageOptions.js";
 import { Repo } from "./Repo.js";
-import { PageOptions } from "./Rest.js";
 
 /**
  * The wait for a dispatched run ran out before the run was seen to finish.
