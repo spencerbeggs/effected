@@ -137,6 +137,20 @@ describe("a refresh that failed in another copy's client", () => {
 		}),
 	);
 
+	inWorld("as not_sent of an exchange, which says nothing of the refresh token, sends nothing again", {}, (world) =>
+		Effect.gen(function* () {
+			const error = OAuthClient.OAuthRequestFailedError.make({ ...request, operation: "exchange" });
+			const { session, calls } = yield* failingOnce(world, error);
+			assert.strictEqual(yield* outcome(session.accessToken), "exchange not_sent");
+			const left = yield* world.stored;
+			assertHolds(left, { refreshToken: refreshToken(1) });
+			assert.isDefined(left?.pending);
+			assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError in_doubt");
+			assert.strictEqual(calls.count, 1);
+			assert.deepStrictEqual(yield* world.sent, []);
+		}),
+	);
+
 	inWorld("the control: this copy's OAuthExpiredError empties the store", {}, (world) =>
 		Effect.gen(function* () {
 			const { session, calls } = yield* failingOnce(world, OAuthClient.OAuthExpiredError.make({ message }));

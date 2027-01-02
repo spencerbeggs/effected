@@ -436,6 +436,17 @@ describe("OAuthClient.isRefreshTokenUnspent", () => {
 			...fields,
 		});
 	const message = "what happened";
+	const thrower = (): never => {
+		throw new Error("it was read");
+	};
+	/** An object that would be `true`, but for the one field. */
+	const unreadable = (field: string) =>
+		Object.defineProperty(
+			{ _tag: "OAuthRequestFailedError", operation: "refresh", reason: "refused", status: 400, code: "a_code" },
+			field,
+			{ get: thrower },
+		);
+	const throwingProxy = new Proxy({}, { get: thrower, has: thrower, getPrototypeOf: thrower });
 
 	const cases: ReadonlyArray<readonly [what: string, error: unknown, unspent: boolean]> = [
 		["a refresh that was not sent", failed({ reason: "not_sent" }), true],
@@ -474,6 +485,10 @@ describe("OAuthClient.isRefreshTokenUnspent", () => {
 		["a text", "not_sent", false],
 		["undefined", undefined, false],
 		["null", null, false],
+		...(["_tag", "operation", "reason", "status", "code"] as const).map(
+			(field) => [`an error whose ${field} throws when it is read`, unreadable(field), false] as const,
+		),
+		["a proxy that throws at every step", throwingProxy, false],
 	];
 	for (const [what, error, unspent] of cases) {
 		it(`is ${unspent} for ${what}`, () => assert.strictEqual(OAuthClient.isRefreshTokenUnspent(error), unspent));

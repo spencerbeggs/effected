@@ -63,8 +63,8 @@ export class OAuthRequestFailedError extends Schema.TaggedError<OAuthRequestFail
  * It is `true` for an {@link OAuthClient.OAuthRequestFailedError} of a refresh
  * in two cases: the request was `not_sent`, or the issuer itself refused it,
  * with a status from 400 to 499 and a `code` other than `invalid_grant`. It is
- * `false` for anything else, whatever it is. That includes an error of an
- * exchange or a revocation, which sent no refresh token to spend. An error of
+ * `false` for anything else, whatever it is. It is `false` for an error of an
+ * exchange or a revocation: the question is only about a `refresh`. An error of
  * another installed copy of this package counts by its tag and its fields.
  *
  * Three things it cannot know, and each can make `true` wrong:
@@ -99,20 +99,25 @@ export class OAuthRequestFailedError extends Schema.TaggedError<OAuthRequestFail
  * @public
  */
 export const isRefreshTokenUnspent = (error: unknown): boolean => {
-	// By tag, since another installed copy has a class of its own.
-	if (!Predicate.isTagged(error, "OAuthRequestFailedError")) return false;
-	const { operation, reason, status, code }: Partial<Record<keyof OAuthRequestFailedError, unknown>> = error;
-	if (operation !== "refresh") return false;
-	if (reason === "not_sent") return true;
-	// A proxy sends no OAuth error code.
-	return (
-		reason === "refused" &&
-		Predicate.isNumber(status) &&
-		status >= 400 &&
-		status < 500 &&
-		Predicate.isString(code) &&
-		code !== "invalid_grant"
-	);
+	try {
+		// By tag, since another installed copy has a class of its own.
+		if (!Predicate.isTagged(error, "OAuthRequestFailedError")) return false;
+		const { operation, reason, status, code }: Partial<Record<keyof OAuthRequestFailedError, unknown>> = error;
+		if (operation !== "refresh") return false;
+		if (reason === "not_sent") return true;
+		// A proxy sends no OAuth error code.
+		return (
+			reason === "refused" &&
+			Predicate.isNumber(status) &&
+			status >= 400 &&
+			status < 500 &&
+			Predicate.isString(code) &&
+			code !== "invalid_grant"
+		);
+	} catch {
+		// A property that throws when it is read proves nothing.
+		return false;
+	}
 };
 
 /**
