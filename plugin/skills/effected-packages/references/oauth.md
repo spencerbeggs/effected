@@ -79,7 +79,7 @@ export const Live = Store.pipe(Layer.provideMerge(Layer.merge(Crypto, FetchHttpC
   - `authorizeUrl({ challenge, state, redirectUri })`, `exchange({ code, verifier, redirectUri })`, `refresh({ tokens, save? })`, `revoke({ tokens })`.
   - `validate(tokens)` refuses a token set, such as the wrong account's: the tokens are revoked and the caller gets your error.
   - Each request may take `timeout`, 30 seconds by default.
-  - `OAuthClient.callbackIssuer(client)` → `Option` of `{ issuer, issuerRequired }`, for a callback you receive yourself: refuse an `iss` that differs or comes twice, and a missing one where `issuerRequired`. It is `none` for a client rebuilt member by member, whose callback `Session.signIn` does not check either: wrap one as `{ ...client, refresh }`.
+  - `OAuthClient.callbackIssuer(client)` → `Option` of `{ issuer, issuerRequired }`, for a callback you receive yourself: refuse an `iss` that differs or comes twice, and a missing one where `issuerRequired`. It is `none` for a client rebuilt member by member, and `Session.make` dies on such a client: wrap one as `{ ...client, refresh }`.
 - **`OAuthMetadata.discover(issuer)`** reads the endpoints alone: RFC 8414's address first, and OpenID Connect Discovery's after a 404. Keep the answer to spare later runs the request.
 - **`Pkce.make`** → `{ verifier, challenge }`, `Pkce.challengeOf(verifier)`, and `Pkce.state`.
 - **`TokenSet`** has `accessToken`, `refreshToken?`, `expiresAt?` and `scope?`, the tokens `Redacted`. `TokenSet.isExpired(tokens, now, skew?)`. Encoding the class to JSON fails on purpose. `TokenSet.Stored` is the codec that writes the secrets, for a store.

@@ -95,7 +95,7 @@ export interface SessionOptions<E> {
 	 * this session, which would wait for the lock that its own refresh holds.
 	 *
 	 * Wrap a client as `{ ...client, refresh }`. One rebuilt member by member has
-	 * no issuer to check a callback against, so `signIn` takes any issuer's.
+	 * no issuer to check a callback against, and `make` dies on it.
 	 *
 	 * A `refresh` of your own passes `save` on to the client's. The new tokens
 	 * are then stored before the client answers. Where `save` was not called,
@@ -401,6 +401,10 @@ export class Session<E = never> {
 	 * are for whatever client they are given. A copy such as
 	 * `{ ...store, write }` is still checked. Build a store of your own member by
 	 * member.
+	 *
+	 * It also dies where `OAuthClient.callbackIssuer` answers `none` for the
+	 * client, since `signIn` would then take a callback from any issuer. Build
+	 * the client with `OAuthClient.make`, or copy one with a spread.
 	 */
 	static readonly make: <E = never>(options: SessionOptions<E>) => Effect.Effect<Session<E>, never, TokenStore> = <
 		E = never,
@@ -410,6 +414,14 @@ export class Session<E = never> {
 	}: SessionOptions<E>) =>
 		Effect.gen(function* () {
 			const store = yield* TokenStore;
+			const issuer = Option.getOrUndefined(callbackIssuerOf(client));
+			if (issuer === undefined) {
+				return yield* Effect.die(
+					new Error(
+						"Session.make: the client names no issuer that a callback could be checked against. Build it with OAuthClient.make, or copy such a client with a spread, as in { ...client, refresh }, which keeps its issuer.",
+					),
+				);
+			}
 			const differ = differences(store, client);
 			if (differ.length > 0) {
 				return yield* Effect.die(
@@ -614,9 +626,8 @@ export class Session<E = never> {
 				const authorized = Effect.scoped(
 					Effect.gen(function* () {
 						const { verifier, challenge } = yield* Pkce.make;
-						const issuer = Option.getOrUndefined(callbackIssuerOf(client));
 						const { redirectUri, state, code } = yield* LoopbackCallback.listen({
-							...(issuer === undefined ? {} : { issuer }),
+							issuer,
 							...(timeout === undefined ? {} : { timeout }),
 							...(port === undefined ? {} : { port }),
 						});

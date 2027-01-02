@@ -1,7 +1,7 @@
 // A store and a client that are not for the same sign-in: `Session.make` says so before anything is read or sent.
 import { inspect } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
-import { Cause, Effect, Exit } from "effect";
+import { Cause, Effect, Exit, Redacted } from "effect";
 import type { OAuthClientOptions, OAuthEndpoints } from "../src/index.js";
 import { OAuthClient } from "../src/index.js";
 import type { TokenStoreShape } from "../src/node.js";
@@ -109,4 +109,47 @@ describe("Session.make over a store that is for no sign-in of its own", () => {
 			assert.isUndefined(defectOf(yield* makeWith(client, { read, write, clear, withLock, protection })));
 		}),
 	);
+});
+
+describe("Session.make over a client with no issuer to check a callback against", () => {
+	const ISSUER_MARK = Symbol.for("@effected/oauth/callback-issuer/1");
+	const wiped = Redacted.make([ISSUER, false]);
+	Redacted.wipeUnsafe(wiped);
+
+	for (const [what, change] of [
+		[
+			"built member by member",
+			({ authorizeUrl, exchange, refresh, revoke }: OAuthClient) => ({ authorizeUrl, exchange, refresh, revoke }),
+		],
+		[
+			"whose issuer is of another shape",
+			(client: OAuthClient) => ({ ...client, [ISSUER_MARK]: Redacted.make([ISSUER]) }),
+		],
+		["whose issuer this copy of effect cannot open", (client: OAuthClient) => ({ ...client, [ISSUER_MARK]: wiped })],
+	] as const) {
+		it.effect(`${what}: is a defect that says how to build one, before the store is used`, () =>
+			Effect.gen(function* () {
+				for (const endpoints of [ENDPOINTS, undefined]) {
+					const client = yield* clientFor({ ...PLAIN, issuer: PRIVATE }, endpoints);
+					const untouched = Effect.die(new Error("the store was used"));
+					const store: TokenStoreShape = {
+						read: untouched,
+						write: () => untouched,
+						clear: untouched,
+						withLock: () => untouched,
+						protection: untouched,
+					};
+					// The control: the client itself and a copy of it make a session over the same store.
+					assert.isUndefined(defectOf(yield* makeWith(client, store)));
+					assert.isUndefined(defectOf(yield* makeWith({ ...client }, store)));
+					const message = defectOf(yield* makeWith(change(client), store)) ?? "";
+					assert.include(message, "Session.make: the client names no issuer");
+					assert.include(message, "OAuthClient.make");
+					assert.include(message, "{ ...client, refresh }");
+					assert.notInclude(message, "hunter2");
+					assert.notInclude(message, "example.com");
+				}
+			}),
+		);
+	}
 });
