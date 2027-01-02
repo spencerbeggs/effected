@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Fiber, Ref } from "effect";
 import { TestClock } from "effect/testing";
+import { RateLimitSnapshot } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import type { RetryableFailure } from "../src/Resilience.js";
-import { RateLimitSnapshot, RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/Resilience.js";
 
 const failure = (options: { retryable: boolean; retryAfterMillis?: number }): RetryableFailure => ({
 	retryable: options.retryable,

@@ -8,7 +8,7 @@ resource: ../../packages/github/src/GitHubError.ts
 tags: [bundle]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T07:53:48Z
+  at: 2027-01-02T08:41:15Z
 verified:
   - by: human:spencer
     at: 2026-09-24T00:11:34.761Z
@@ -22,7 +22,7 @@ verified:
     at: 2026-12-14T20:14:50Z
 x-okfit-integrity:
   generated:
-    body: 810722fda9be5678
+    body: 7effbe2e5e165ce4
   verified:
     by: human:spencer
     at: 2026-12-14T20:14:50Z
@@ -47,7 +47,9 @@ discriminant; package-wide framing is in
 
 The package declares one error for the REST surface, one for GraphQL, one
 for App authentication and one raised by the pure permission comparator
-(`packages/github/src/GitHubError.ts` and its siblings). Classification
+(`packages/github/src/GitHubError.ts` and its siblings). The transport
+constructs the first two, so each is declared under `src/internal/`
+(`githubError.ts`, `graphqlError.ts`) and re-exported by its module. Classification
 happens in exactly one place, the shared classifier, reached through
 `GitHubError.fromResponse(operation, { status, headers?, body? }, nowMillis)`
 for a REST answer (the package's own transport calls it for every failed
@@ -62,7 +64,7 @@ real classifier rather than a hand-built error.
 
 The load-bearing field is `kind`: not-found, already-exists, rejected,
 refused, unauthorized, rate-limited, transport, decode
-(`GitHubErrorKind` in `packages/github/src/GitHubError.ts`). It is what replaces every string
+(`GitHubErrorKind` in `packages/github/src/internal/githubError.ts`). It is what replaces every string
 sniff, and the sizing follows what consumers actually read — a reason
 string, a status, an operation name and a tag — so nothing beyond those is
 mandatory. `operation` names the resource method or the raw route; `reason`

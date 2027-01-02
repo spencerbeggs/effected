@@ -127,6 +127,7 @@ export {
 	type GitHubClientOptions,
 	type GitHubClientShape,
 	GitHubFixtures,
+	RateLimitSnapshot,
 	RawFailure,
 	type RecordedCall,
 } from "./GitHubClient.js";
@@ -274,7 +275,7 @@ export {
 	type RepositorySecurityShape,
 } from "./RepositorySecurity.js";
 export { RepositoryVariable, type RepositoryVariableShape, type VariableInfo } from "./RepositoryVariable.js";
-export { RateLimitSnapshot, RetryPolicy, type RetryableFailure } from "./Resilience.js";
+export { RetryPolicy, type RetryableFailure } from "./Resilience.js";
 export type {
 	Data as RestData,
 	Item as RestItem,

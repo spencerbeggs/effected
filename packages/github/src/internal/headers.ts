@@ -92,3 +92,21 @@ export const retryAfterMillisFrom = (
 	const spentUntil = spentUntilMillis(headers);
 	return spentUntil !== undefined && spentUntil > nowMillis ? spentUntil - nowMillis : undefined;
 };
+
+/**
+ * The primary rate-limit budget these headers report, or `undefined` when any
+ * of the three is missing.
+ *
+ * @remarks
+ * Every response carries it, a successful one included, so the transport reads
+ * it each time to keep its rate-limit snapshot current.
+ */
+export const readRateLimitHeaders = (
+	headers: Readonly<Record<string, unknown>> | undefined,
+): { remaining: number; limit: number; resetEpochSeconds: number } | undefined => {
+	const remaining = headerNumber(headers, "x-ratelimit-remaining");
+	const limit = headerNumber(headers, "x-ratelimit-limit");
+	const reset = headerNumber(headers, "x-ratelimit-reset");
+	if (remaining === undefined || limit === undefined || reset === undefined) return undefined;
+	return { remaining, limit, resetEpochSeconds: reset };
+};

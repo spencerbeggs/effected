@@ -15,12 +15,12 @@ import {
 import { TestClock } from "effect/testing";
 import type { GitHubAppOptions } from "../src/GitHubApp.js";
 import type { GitHubClientOptions, RecordedCall } from "../src/GitHubClient.js";
-import { GitHubClient, GitHubFixtures } from "../src/GitHubClient.js";
+import { GitHubClient, GitHubFixtures, RateLimitSnapshot } from "../src/GitHubClient.js";
 import { GitHubError } from "../src/GitHubError.js";
 import { GitHubRelease } from "../src/GitHubRelease.js";
 import { GitHubGraphQLError, GraphQLDocument } from "../src/GraphQL.js";
 import { Repo } from "../src/Repo.js";
-import { RateLimitSnapshot, RetryPolicy } from "../src/Resilience.js";
+import { RetryPolicy } from "../src/Resilience.js";
 import { PageOptions } from "../src/Rest.js";
 import type { HangMode, Reply } from "./fixtures.js";
 import { fetchClient, hangingFetch, linkNext, rateLimitHeaders, scriptedFetch } from "./fixtures.js";

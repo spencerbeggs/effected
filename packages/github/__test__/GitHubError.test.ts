@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { GitHubError, readRateLimitHeaders } from "../src/GitHubError.js";
+import { GitHubError } from "../src/GitHubError.js";
+import { readRateLimitHeaders } from "../src/internal/headers.js";
 
 /** A failed response as the live client hands it to the classifier: a status, its headers and its JSON body. */
 const failed = (options: {

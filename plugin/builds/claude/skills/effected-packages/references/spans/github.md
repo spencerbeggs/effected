@@ -50,10 +50,10 @@ for each error, without the fields that can hold a secret or a child's output. T
 | `effected.github.GitHubApp.installations` | Info | sealed | `packages/github/src/GitHubApp.ts` |
 | `effected.github.GitHubApp.revoke` | Info | sealed | `packages/github/src/GitHubApp.ts` |
 | `effected.github.GitHubApp.token` | Info | sealed | `packages/github/src/GitHubApp.ts` |
-| `effected.github.GitHubClient.graphql` | Info | sealed | `packages/github/src/GitHubClient.ts` |
-| `effected.github.GitHubClient.paginate` | Info | sealed | `packages/github/src/GitHubClient.ts` |
-| `effected.github.GitHubClient.request` | Info | sealed | `packages/github/src/GitHubClient.ts` |
-| `effected.github.GitHubClient.requestDecoded` | Info | sealed | `packages/github/src/GitHubClient.ts` |
+| `effected.github.GitHubClient.graphql` | Info | sealed | `packages/github/src/internal/clientShape.ts` |
+| `effected.github.GitHubClient.paginate` | Info | sealed | `packages/github/src/internal/clientShape.ts` |
+| `effected.github.GitHubClient.request` | Info | sealed | `packages/github/src/internal/clientShape.ts` |
+| `effected.github.GitHubClient.requestDecoded` | Info | sealed | `packages/github/src/internal/clientShape.ts` |
 | `effected.github.GitHubCommit.changedFiles` | Info | sealed | `packages/github/src/GitHubCommit.ts` |
 | `effected.github.GitHubCommit.compare` | Info | sealed | `packages/github/src/GitHubCommit.ts` |
 | `effected.github.GitHubCommit.get` | Info | sealed | `packages/github/src/GitHubCommit.ts` |

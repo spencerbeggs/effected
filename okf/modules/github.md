@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T08:24:22Z
+  at: 2027-01-02T08:41:15Z
 x-okfit-integrity:
   generated:
-    body: 1ae2faaf41a453c2
+    body: 14e6488eba4c37f9
 ---
 
 # @effected/github
@@ -186,6 +186,16 @@ resilience, GraphQL, one module per resource service, the issue-reference
 grammar, and the pure permission comparator; `src/internal/` holds the route expansion (`endpoint.ts`), the
 REST transport (`transport.ts`), the generated paginating-route map, the
 pagination engine, the crypto leaf, the id funnel and header parsing.
+
+What the internals construct is declared there too, and the module that
+publishes it re-exports it by name, so the class a caller matches on is the one
+the transport builds: `GitHubError` and its schemas (`githubError.ts`),
+`GitHubGraphQLError` with `GraphQLErrorEntry` (`graphqlError.ts`),
+`RateLimitSnapshot` (`rateLimitSnapshot.ts`), published by `GitHubClient`, and
+`CommitFile` with `FileStatus` (`commitFile.ts`), published by `GitHubCommit`.
+`clientShape.ts` builds the live client for both `GitHubClient` and `GitHubApp`,
+and `clientDouble.ts` puts the live client's refusals in front of every double.
+`packages/github/__test__/internalDeclarations.test.ts` pins the identities.
 
 Repository settings and topics live on `GitHubRepository`, not in a service
 of their own, because the endpoint a settings service would want is one

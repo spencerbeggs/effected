@@ -8,7 +8,7 @@
 // copy of the rules: a double that skipped them would let a test pass a call
 // the real client refuses.
 
-import { GitHubError } from "../GitHubError.js";
+import { GitHubError } from "./githubError.js";
 import { reservedRawParam } from "./requestOptions.js";
 import { originOf } from "./uploads.js";
 

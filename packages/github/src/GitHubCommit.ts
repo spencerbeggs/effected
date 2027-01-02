@@ -7,12 +7,15 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubClient } from "./GitHubClient.js";
 import { GitHubError } from "./GitHubError.js";
+import { CommitFile, filesOf } from "./internal/commitFile.js";
 import type { PageSource } from "./internal/paginate.js";
 import { paginate } from "./internal/paginate.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { Repo } from "./Repo.js";
 import type { PageOptions } from "./Rest.js";
+
+export { CommitFile, FileStatus } from "./internal/commitFile.js";
 
 /**
  * A commit, projected to what callers read.
@@ -45,39 +48,6 @@ export class CommitSummary extends Schema.Class<CommitSummary>("CommitSummary")(
 		return this.message.split("\n", 1)[0] ?? "";
 	}
 }
-
-/**
- * How a file changed in a commit or a comparison.
- *
- * @public
- */
-export const FileStatus = Schema.Literals([
-	"added",
-	"removed",
-	"modified",
-	"renamed",
-	"copied",
-	"changed",
-	"unchanged",
-]);
-
-/**
- * One changed file.
- *
- * @public
- */
-export class CommitFile extends Schema.Class<CommitFile>("CommitFile")({
-	/** Repository-relative path, after any rename. */
-	path: Schema.String,
-	/** What happened to it. */
-	status: FileStatus,
-	/** Lines added. */
-	additions: Schema.Int,
-	/** Lines removed. */
-	deletions: Schema.Int,
-	/** The path before a rename or copy. */
-	previousPath: Schema.optionalKey(Schema.String),
-}) {}
 
 /**
  * The result of comparing two refs.
@@ -216,47 +186,6 @@ const summarize = (raw: RawCommit): CommitSummary =>
 		url: raw.html_url,
 		parents: raw.parents.map((parent) => parent.sha),
 	});
-
-/**
- * The minimum of GitHub's `diff-entry` payload the {@link CommitFile}
- * projection reads. Exported for `PullRequest.listFiles`, whose files endpoint
- * answers with the same wire shape; not re-exported from the package
- * entrypoint.
- */
-export interface RawFile {
-	readonly filename: string;
-	readonly status: string;
-	readonly additions: number;
-	readonly deletions: number;
-	readonly previous_filename?: string | undefined;
-}
-
-const isFileStatus = Schema.is(FileStatus);
-
-/**
- * Project `diff-entry`s to {@link CommitFile}s, failing `decode` in
- * `operation`'s name on a status {@link FileStatus} does not list. Shared with
- * `PullRequest.listFiles`; not re-exported from the package entrypoint.
- */
-export const filesOf = (
-	operation: string,
-	files: ReadonlyArray<RawFile>,
-): Effect.Effect<ReadonlyArray<CommitFile>, GitHubError> =>
-	Effect.forEach(files, (raw) =>
-		isFileStatus(raw.status)
-			? Effect.succeed(
-					CommitFile.make({
-						path: raw.filename,
-						status: raw.status,
-						additions: raw.additions,
-						deletions: raw.deletions,
-						...(raw.previous_filename !== undefined ? { previousPath: raw.previous_filename } : {}),
-					}),
-				)
-			: Effect.fail(
-					GitHubError.decode(operation, `GitHub answered an unknown file status: ${JSON.stringify(raw.status)}`),
-				),
-	);
 
 const make = (client: GitHubClient["Service"]): GitHubCommitShape => ({
 	get: Effect.fn("effected.github.GitHubCommit.get")(function* (ref: string) {

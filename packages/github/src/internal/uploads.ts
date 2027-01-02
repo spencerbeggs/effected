@@ -10,7 +10,7 @@
 
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-import type { GitHubError } from "../GitHubError.js";
+import type { GitHubError } from "./githubError.js";
 
 /** The upload host on github.com. @internal */
 export const DOTCOM_UPLOADS_BASE_URL = "https://uploads.github.com";

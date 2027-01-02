@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import type { GitHubError } from "../GitHubError.js";
+import type { GitHubError } from "./githubError.js";
 
 /**
  * A source of pages, whatever they come from.

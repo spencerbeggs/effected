@@ -1,34 +1,27 @@
-import * as SpanSeal from "@effected/telemetry/SpanSeal";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { HttpClient } from "effect/http";
+import type { HttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitHubError } from "./GitHubError.js";
 import type { GraphQLDocument } from "./GraphQL.js";
 import { GitHubGraphQLError } from "./GraphQL.js";
-import { API_VERSION_PATTERN, DEFAULT_API_VERSION } from "./internal/apiVersion.js";
-import { rawRequestRefusal, refusedRequest } from "./internal/confinement.js";
-import { withDownload } from "./internal/downloads.js";
+import { DEFAULT_API_VERSION } from "./internal/apiVersion.js";
+import { confineDouble } from "./internal/clientDouble.js";
+import { makeClientShape, perPageOf } from "./internal/clientShape.js";
 import { fromArray, paginate } from "./internal/paginate.js";
-import { Attr } from "./internal/telemetry.js";
-import { expandOnDotcom, makeTransport } from "./internal/transport.js";
+import type { RateLimitSnapshot } from "./internal/rateLimitSnapshot.js";
 import { unstubbed } from "./internal/unstubbed.js";
-import { DOTCOM_API_BASE_URL, originOf, uploadsBaseUrlFor, withUploadChannel } from "./internal/uploads.js";
-import { graphqlBody, wireRefusal } from "./internal/wireBody.js";
-import type { RateLimitSnapshot } from "./Resilience.js";
-import { RetryPolicy } from "./Resilience.js";
+import type { RetryPolicy } from "./Resilience.js";
 import type * as Rest from "./Rest.js";
 import type { PageOptions } from "./Rest.js";
 
-/** GitHub's own maximum page size, and the default this package requests. */
-const DEFAULT_PER_PAGE = 100;
+export { RateLimitSnapshot } from "./internal/rateLimitSnapshot.js";
 
 /**
  * The typed GitHub transport: one request, one paginated read, one GraphQL
@@ -413,75 +406,10 @@ export interface GitHubFixtures {
 	readonly requested?: Array<RecordedCall> | undefined;
 }
 
-const perPageOf = (options: PageOptions | undefined): number => options?.perPage ?? DEFAULT_PER_PAGE;
-
 const dies = unstubbed(
 	"GitHubClient.makeTest",
 	"pass an override, or use GitHubClient.layerFixture for recorded responses.",
 );
-
-const DOTCOM_API_ORIGIN = originOf(DOTCOM_API_BASE_URL);
-
-// Why a double must refuse this call, under the live client's own rules
-// (`internal/confinement.ts`, then `internal/wireBody.ts`). A double has no
-// configured base, so it is held to github.com's REST root, exactly as an
-// unconfigured live client is. A page is sent with no body, so only the method
-// of a paged route can refuse it on the wire.
-const doubleRefusal = (surface: "call" | "page", route: string, params: unknown): string | undefined => {
-	const record = typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
-	const confined = rawRequestRefusal(expandOnDotcom, route, record, DOTCOM_API_ORIGIN);
-	if (confined !== undefined) return confined;
-	const request = expandOnDotcom(route, record);
-	return wireRefusal(surface === "call" ? request : { method: request.method });
-};
-
-/**
- * `shape` with the live client's refusals applied in front of its four raw
- * members and of `graphql`: the token-confinement rules, and the check that the
- * request can be written for the wire. So a suite on a double sees the
- * `refused` failure production would raise. A refused call never reaches the
- * double's handler, stub, fixture or `requested` log, as a refused live call
- * never reaches the wire.
- */
-const confineDouble = (shape: GitHubClientShape): GitHubClientShape => ({
-	...shape,
-	request: <R extends Rest.Route>(route: R, params: Rest.Params<R>) =>
-		Effect.suspend(() => {
-			const reason = doubleRefusal("call", route, params);
-			return reason !== undefined ? Effect.fail(refusedRequest(route, reason)) : shape.request(route, params);
-		}),
-	requestDecoded: <A, I>(
-		route: string,
-		params: Record<string, unknown> & Rest.RequestExtras & { readonly baseUrl?: never },
-		schema: Schema.Codec<A, I>,
-	) =>
-		Effect.suspend(() => {
-			const reason = doubleRefusal("call", route, params);
-			return reason !== undefined
-				? Effect.fail(refusedRequest(route, reason))
-				: shape.requestDecoded(route, params, schema);
-		}),
-	paginate: <R extends Rest.PaginatingRoute>(route: R, params: Rest.Params<R>, options?: PageOptions) =>
-		Effect.suspend(() => {
-			const reason = doubleRefusal("page", route, params);
-			return reason !== undefined ? Effect.fail(refusedRequest(route, reason)) : shape.paginate(route, params, options);
-		}),
-	paginateStream: <R extends Rest.PaginatingRoute>(route: R, params: Rest.Params<R>, options?: PageOptions) =>
-		Stream.suspend(() => {
-			const reason = doubleRefusal("page", route, params);
-			return reason !== undefined
-				? Stream.fail(refusedRequest(route, reason))
-				: shape.paginateStream(route, params, options);
-		}),
-	graphql: <A, V extends Record<string, unknown>>(document: GraphQLDocument<A, V>, variables: V) =>
-		Effect.suspend(() => {
-			const body = graphqlBody(document, variables);
-			const reason = Result.isFailure(body) ? body.failure : wireRefusal({ method: "POST", body: body.success });
-			return reason !== undefined
-				? Effect.fail(GitHubGraphQLError.refused(document.name, reason))
-				: shape.graphql(document, variables);
-		}),
-});
 
 /**
  * The typed GitHub API client.
@@ -653,158 +581,6 @@ export class GitHubClient extends Context.Service<GitHubClient, GitHubClientShap
 	static readonly layerFixture = (fixtures: GitHubFixtures): Layer.Layer<GitHubClient> =>
 		Layer.succeed(GitHubClient, confineDouble(makeFixture(fixtures)));
 }
-
-/**
- * The api-version a client pins: the option when it is a calendar version,
- * the default when it is absent, and a defect naming the option otherwise.
- *
- * @remarks
- * A defect, not a typed failure: a malformed version is a wiring mistake no
- * caller recovers from, and every layer that builds a client would otherwise
- * widen its error channel for it. Exported for `GitHubApp`, which validates
- * eagerly at its own layer construction. Not part of the public surface.
- *
- * @internal
- */
-export const resolveApiVersion = (option: string | undefined): Effect.Effect<string> =>
-	option === undefined
-		? Effect.succeed(DEFAULT_API_VERSION)
-		: API_VERSION_PATTERN.test(option)
-			? Effect.succeed(option)
-			: Effect.die(
-					new Error(
-						`GitHubClient: the apiVersion option must be a calendar version like "${DEFAULT_API_VERSION}" (YYYY-MM-DD), got ${JSON.stringify(option)}`,
-					),
-				);
-
-/**
- * Builds the live shape over a constructed transport.
- *
- * @remarks
- * Exported for `GitHubApp`, which builds clients of its own — one speaking as
- * the app (JWT), one as an installation, and one unauthenticated for the bot-user
- * lookup that rejects an app JWT. Not part of the public surface.
- *
- * @internal
- */
-export const makeClientShape = (
-	options: Omit<GitHubClientOptions, "token"> & { readonly token?: Redacted.Redacted<string> | undefined },
-): Effect.Effect<GitHubClientShape, never, HttpClient.HttpClient> =>
-	Effect.gen(function* () {
-		const apiVersion = yield* resolveApiVersion(options.apiVersion);
-		const transport = yield* makeTransport({
-			token: options.token,
-			retry: options.retry ?? RetryPolicy.default,
-			baseUrl: options.baseUrl,
-			userAgent: options.userAgent,
-			client: yield* HttpClient.HttpClient,
-			apiVersion,
-		});
-
-		const request = Effect.fn("effected.github.GitHubClient.request")(function* <R extends Rest.Route>(
-			route: R,
-			params: Rest.Params<R>,
-		) {
-			yield* Effect.annotateCurrentSpan({ [Attr.route]: route });
-			const response = yield* transport.request<Rest.Data<R>>(route, route, params as Record<string, unknown>);
-			return response.data;
-		}, SpanSeal.seal);
-
-		const decodeWith =
-			<A, I>(route: string, schema: Schema.Codec<A, I>) =>
-			(data: unknown): Effect.Effect<A, GitHubError> =>
-				Schema.decodeUnknownEffect(schema)(data).pipe(
-					Effect.catchTag("SchemaError", (error) =>
-						Effect.fail(GitHubError.decode(route, "response did not match its schema", error)),
-					),
-				);
-
-		const requestDecoded = Effect.fn("effected.github.GitHubClient.requestDecoded")(function* <A, I>(
-			route: string,
-			params: Record<string, unknown> & Rest.RequestExtras & { readonly baseUrl?: never },
-			schema: Schema.Codec<A, I>,
-		) {
-			yield* Effect.annotateCurrentSpan({ [Attr.route]: route });
-			const response = yield* transport.request<unknown>(route, route, params);
-			return yield* decodeWith(route, schema)(response.data);
-		}, SpanSeal.seal);
-
-		// The release-asset upload channel: the one request that leaves the API
-		// host, to the upload host derived from the CONFIGURED base. It is not on
-		// the public shape; `GitHubRelease.uploadAsset` reaches it through the
-		// module-private carrier in `internal/uploads.ts`. The span is the
-		// caller's (`GitHubRelease.uploadAsset`).
-		const uploadsBaseUrl = uploadsBaseUrlFor(options.baseUrl);
-		const upload = <A, I>(route: string, params: Record<string, unknown>, schema: Schema.Codec<A, I>) =>
-			Effect.flatMap(transport.requestAt<unknown>(route, route, params, uploadsBaseUrl), (response) =>
-				decodeWith(route, schema)(response.data),
-			);
-
-		const paginateStream = <R extends Rest.PaginatingRoute>(
-			route: R,
-			params: Rest.Params<R>,
-			options?: PageOptions,
-		): Stream.Stream<Rest.Item<R>, GitHubError> =>
-			paginate<Rest.Item<R>>(
-				() =>
-					transport.pageSource<Rest.Item<R>>(
-						route,
-						route,
-						{ per_page: perPageOf(options), ...(params as Record<string, unknown>) },
-						options?.firstPageConflict,
-					),
-				options?.maxPages,
-			);
-
-		const paginateAll = Effect.fn("effected.github.GitHubClient.paginate")(function* <R extends Rest.PaginatingRoute>(
-			route: R,
-			params: Rest.Params<R>,
-			options?: PageOptions,
-		) {
-			yield* Effect.annotateCurrentSpan({
-				[Attr.route]: route,
-				[Attr.perPage]: perPageOf(options),
-				[Attr.maxPages]: options?.maxPages ?? -1,
-			});
-			return yield* Stream.runCollect(paginateStream(route, params, options));
-		}, SpanSeal.seal);
-
-		const graphql = Effect.fn("effected.github.GitHubClient.graphql")(function* <A, V extends Record<string, unknown>>(
-			document: GraphQLDocument<A, V>,
-			variables: V,
-		) {
-			yield* Effect.annotateCurrentSpan({ [Attr.graphqlDocument]: document.name });
-			const body = graphqlBody(document, variables);
-			if (Result.isFailure(body)) return yield* GitHubGraphQLError.refused(document.name, body.failure);
-			const raw = yield* transport.graphql(document.name, body.success, document.headers);
-			return yield* document.decode(raw).pipe(
-				// Normalized at the boundary: a SchemaError never escapes into
-				// application logic.
-				Effect.catchTag("SchemaError", (error) =>
-					Effect.fail(GitHubGraphQLError.decode(document.name, "response did not match its schema", error)),
-				),
-			);
-		}, SpanSeal.seal);
-
-		// Carry the upload channel on the shape, off its public type
-		// (`internal/uploads.ts`).
-		// The storage download rides the same way (`internal/downloads.ts`).
-		return withDownload(
-			withUploadChannel(
-				{
-					request,
-					requestDecoded,
-					paginate: paginateAll,
-					paginateStream,
-					graphql,
-					rateLimit: transport.rateLimit,
-					apiVersion,
-				},
-				{ baseUrl: options.baseUrl, upload },
-			),
-			(route, params, limit) => transport.download(route, route, params, limit),
-		);
-	});
 
 const makeFixture = (fixtures: GitHubFixtures): GitHubClientShape => {
 	const requested = fixtures.requested;
