@@ -66,10 +66,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2027-01-02T18:17:46Z
+  at: 2027-01-02T18:29:05Z
 x-okfit-integrity:
   generated:
-    body: 25dfd9f21e04c327
+    body: f79c2cc881e3304c
 ---
 
 # `@effected/oauth`
@@ -166,7 +166,7 @@ Offline, a client with a `retry` of its own directly on it gives `no_answer` whe
 - An `error` settles as `refused`, also beside a `code`. Its text is kept only when it is a single OAuth error code, by the pattern `OAuthRequestFailedError` uses. It is then `CallbackError.code`, which is never the authorization code.
 - With `issuer`, which holds the issuer and `issuerRequired` as one pair, a callback with the right `state` whose `iss` is another one, is there twice, or is missing where `issuerRequired`, settles as `issuer_mismatch` before its `code` or `error` is used.[^rfc-9207] It settles and does not wait on: who knows the `state` can end the sign-in anyway, and a person whose program has the issuer written wrongly learns it now and not after five minutes. Both are compared as strings, so a slash at the end counts. The message shows nothing of the request.
 - That is the defence against a mix-up: in a program with several issuers a bad one sends the browser on to an honest one with this sign-in's `state` and challenge, and would get the honest one's code with the verifier. An issuer that sends no `iss` and does not announce it leaves such a program exposed. One with a single fixed issuer is not.
-- `Session.signIn` always passes the client's issuer. A program that calls `listen` itself passes the pair in `OAuthClient.callbackIssuer(client)`, which is an `Option` so that a client without a mark cannot be taken for one that was checked. The options have a `_tag` that is never set, so that a spread of the `Option` into them, which would bring no issuer, does not compile. At run time `listen` dies where the key `issuer` is there and holds anything else than the pair, `undefined` and `null` included, since a value of another shape would check less than the caller asked for. It is a static that reads a mark, and not a member of the client: a member would show an issuer that may hold a password to whoever prints the client, and would break the type of a wrapper that lacks it. A client built member by member has no mark, so its callback could not be checked, and `Session.make` dies on it.
+- `Session.signIn` always passes the client's issuer. A program that calls `listen` itself passes the pair in `OAuthClient.callbackIssuer(client)`, which is an `Option` so that a client without a mark cannot be taken for one that was checked. The options have a `_tag` that is never set, so that a spread of the `Option` into them, which would bring no issuer, does not compile. At run time `listen` dies where the key `issuer` is there and holds anything else than the pair, `undefined` and `null` included, where `issuerRequired` stands beside it or alone, and where the options are an `Option` or had one that holds a pair spread into them, since each would check less than the caller asked for. An untyped spread of a `none` leaves no key, so it goes unseen and checks nothing. It is a static that reads a mark, and not a member of the client: a member would show an issuer that may hold a password to whoever prints the client, and would break the type of a wrapper that lacks it. A client built member by member has no mark, so its callback could not be checked, and `Session.make` dies on it.
 - `code` settles once, by the first callback that counts or by the time limit, which runs on the `Clock` from `listen`. The page follows what was settled and not the request: a reload after success still says that it worked, and a callback after the time limit does not. A caller's `page` is therefore shown only for a code.
 - A failure to listen on a port is `port_taken`, a permission that is missing included. A `port` that is no port number and a `path` that is no URL path are defects.
 - The page's address holds the code. Every answer has `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `nosniff` and a Content-Security-Policy that allows inline styles, for a caller's page, and nothing else.

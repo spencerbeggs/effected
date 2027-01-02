@@ -73,7 +73,11 @@ export interface Options {
 	 * is a defect.
 	 */
 	readonly issuer?: OAuthClient.CallbackIssuer;
-	/** Never set. It has the compiler refuse an `Option` spread in here, which would bring no `issuer`. */
+	/**
+	 * Never set. It has the compiler refuse an `Option` spread in here, which
+	 * would bring no `issuer`. Where the types do not stop it, `listen` dies on
+	 * one that holds a pair. A spread of `none` leaves nothing to see.
+	 */
 	readonly _tag?: never;
 	/**
 	 * The port, for an issuer that accepts no other. Defaults to a free one, as
@@ -156,14 +160,18 @@ const isPair = (value: unknown): value is OAuthClient.CallbackIssuer =>
 	Predicate.hasProperty(value, "issuerRequired") &&
 	Predicate.isBoolean(value.issuerRequired);
 
-/** Why `issuer` of a caller that the types did not stop is unusable. A wrong one would check less than was asked for. */
-const unusableIssuer = (issuer: unknown): Error => {
-	const why = Predicate.isNullish(issuer)
+/**
+ * What is wrong with how a caller that the types did not stop names the issuer, and `undefined` where nothing is. Each of
+ * these would check less than was asked for. By the keys, inherited ones too: `value` is what a spread `Option` leaves,
+ * and an `issuer` that is `undefined` is what `Option.getOrUndefined` answers for a client with none.
+ */
+const misnamedIssuer = (options: Options): string | undefined => {
+	if ("value" in options || "_tag" in options) return "the options are an Option, or one was spread into them";
+	if ("issuerRequired" in options) return "issuerRequired is no option of its own: it belongs inside the pair";
+	if (!("issuer" in options) || isPair(options.issuer)) return undefined;
+	return Predicate.isNullish(options.issuer)
 		? "issuer is there and holds nothing: leave the key out where no issuer is to be checked"
 		: "issuer is not the pair of a string issuer and a boolean issuerRequired";
-	return new Error(
-		`LoopbackCallback.listen: ${why}. Option.getOrThrow(OAuthClient.callbackIssuer(client)) answers the pair.`,
-	);
 };
 
 /** Whether a callback that names these issuers comes from the expected one. */
@@ -271,8 +279,14 @@ export const listen: (
 	if (URL.parse(`http://127.0.0.1${path}`)?.pathname !== path) {
 		return yield* Effect.die(new Error("LoopbackCallback.listen: path is not a URL path with a leading slash"));
 	}
-	// By the key, since `Option.getOrUndefined` of a client with no issuer would otherwise switch the check off.
-	if ("issuer" in options && !isPair(expected)) return yield* Effect.die(unusableIssuer(expected));
+	const misnamed = misnamedIssuer(options);
+	if (misnamed !== undefined) {
+		return yield* Effect.die(
+			new Error(
+				`LoopbackCallback.listen: ${misnamed}. Pass Option.getOrThrow(OAuthClient.callbackIssuer(client)) as issuer.`,
+			),
+		);
+	}
 	const state = yield* Pkce.makeState;
 	const code = yield* Effect.acquireRelease(
 		Deferred.make<Redacted.Redacted<string>, CallbackError>(),

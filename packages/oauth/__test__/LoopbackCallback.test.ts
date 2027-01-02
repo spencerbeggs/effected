@@ -272,17 +272,22 @@ describe("the issuer in a callback", () => {
 		listen({ ...options, issuer: pair });
 	});
 
-	it.live("is not checked where an untyped call spreads the Option, and is where the pair is passed", () =>
+	it.live("is not checked where an untyped call spreads the Option of an unmarked client, which leaves no trace", () =>
 		Effect.gen(function* () {
 			const client = yield* OAuthClient.make(clientOptions).pipe(Effect.provide(fakeFetch(never).layer));
-			const found = OAuthClient.callbackIssuer(client);
+			const { authorizeUrl } = client;
 			const foreign = (listener: LoopbackCallback.Listener) =>
 				ask(at(listener, [...CODE, ["state", listener.state], ["iss", OTHER]]));
-			const mistaken = yield* listen({ ...found, timeout: "1 minute" } as never);
+			const mistaken = yield* listen({
+				...OAuthClient.callbackIssuer({ authorizeUrl }),
+				timeout: "1 minute",
+			} as never);
 			yield* foreign(mistaken);
 			assert.strictEqual(yield* received(mistaken), "the-code");
 
-			const listener = yield* listen({ issuer: Option.getOrThrow(found), timeout: "1 minute" });
+			// The control: the pair of the client itself, passed as it should be.
+			const issuer = Option.getOrThrow(OAuthClient.callbackIssuer(client));
+			const listener = yield* listen({ issuer, timeout: "1 minute" });
 			yield* foreign(listener);
 			assert.strictEqual((yield* Effect.flip(listener.code)).reason, "issuer_mismatch");
 		}),
@@ -291,14 +296,24 @@ describe("the issuer in a callback", () => {
 	const PAIR: OAuthClient.CallbackIssuer = { issuer: ISSUER, issuerRequired: true };
 	const noPair = "issuer is not the pair of a string issuer and a boolean issuerRequired";
 	const nothing = "issuer is there and holds nothing: leave the key out";
+	const option = "the options are an Option, or one was spread into them";
+	const flag = "issuerRequired is no option of its own: it belongs inside the pair";
 	for (const [what, options, says] of [
-		["a text, with issuerRequired beside it", { issuer: ISSUER, issuerRequired: true }, noPair],
+		["an Option of the pair, spread", { ...Option.some(PAIR), timeout: "1 minute" }, option],
+		["an Option of the pair in place of the options", Option.some(PAIR), option],
+		["an Option of nothing in place of the options", Option.none(), option],
+		["issuerRequired alone", { issuerRequired: true }, flag],
+		["a text, with issuerRequired beside it", { issuer: ISSUER, issuerRequired: true }, flag],
+		["the pair, with issuerRequired beside it", { issuer: PAIR, issuerRequired: false }, flag],
+		["a text", { issuer: ISSUER }, noPair],
 		["an Option of the pair", { issuer: Option.some(PAIR) }, noPair],
 		["an Option of nothing", { issuer: Option.none() }, noPair],
 		["a pair without issuerRequired", { issuer: { issuer: ISSUER } }, noPair],
 		["a pair whose issuer is no text", { issuer: { issuer: undefined, issuerRequired: true } }, noPair],
 		["undefined, as Option.getOrUndefined answers", { issuer: undefined }, nothing],
 		["null", { issuer: null }, nothing],
+		["undefined, inherited by the options", Object.create({ issuer: undefined }), nothing],
+		["a text, inherited by the options", Object.create({ issuer: ISSUER }), noPair],
 	] as const) {
 		it.live(`is a defect as ${what}`, () =>
 			Effect.gen(function* () {
