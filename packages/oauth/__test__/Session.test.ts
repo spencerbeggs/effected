@@ -1304,6 +1304,48 @@ describe("a wrapped client that does not pass save on", () => {
 		...client,
 		refresh: ((options: Parameters<typeof client.refresh>[0]) => client.refresh(options)) as World["client"]["refresh"],
 	});
+	/** The client's `refresh`, with `save` passed on or not, and the set it was given where that fails. */
+	const fallingBack = <E>(client: OAuthClient<E>, passesSave: boolean): OAuthClient<E> => ({
+		...client,
+		// Through `unknown`, since a function that always succeeds overlaps with no overload.
+		refresh: ((options: Parameters<typeof client.refresh>[0]) =>
+			Effect.catch(passesSave ? client.refresh(options) : client.refresh({ tokens: options.tokens }), () =>
+				Effect.succeed(options.tokens),
+			)) as unknown as OAuthClient<E>["refresh"],
+	});
+	for (const passesSave of [true, false]) {
+		const how = `and ${passesSave ? "passes save on" : "drops save"}`;
+
+		inWorld(`stays in doubt where the wrapper falls back to the old tokens ${how}`, {}, (world) =>
+			Effect.gen(function* () {
+				const session = yield* ended(world, fallingBack(world.client, passesSave));
+				yield* world.server.next("drop_answer");
+				assert.strictEqual(yield* outcome(session.accessToken), access(1));
+				assertHolds(yield* world.stored, { refreshToken: refreshToken(1) });
+				assert.isDefined((yield* world.stored)?.pending);
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError in_doubt");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1]);
+				assert.isFalse(yield* world.server.signInEnded);
+			}),
+		);
+
+		inWorld(`stays in doubt where validate refused the new tokens and the wrapper falls back ${how}`, {}, (world) =>
+			Effect.gen(function* () {
+				const refusing = yield* world.clientWith({ validate: () => Effect.fail("wrong account" as const) });
+				yield* signedIn(world);
+				yield* anHourLater;
+				const session = yield* Session.make({ client: fallingBack(refusing, passesSave) }).pipe(
+					Effect.provideService(TokenStore, world.store),
+				);
+				assert.strictEqual(yield* outcome(session.accessToken), access(1));
+				assert.isDefined((yield* world.stored)?.pending);
+				assert.strictEqual(yield* outcome(session.accessToken), "SignInRequiredError in_doubt");
+				assert.deepStrictEqual(yield* world.sent, [REFRESH_1, `revoke ${refreshToken(2)}`]);
+				assert.isFalse(yield* world.server.signInEnded);
+			}),
+		);
+	}
+
 	for (const [what, wrap] of [
 		["as it was made", (client: World["client"]) => client],
 		["wrapped, with save passed on", passing],
@@ -1311,12 +1353,15 @@ describe("a wrapped client that does not pass save on", () => {
 		inWorld(`the control: a client ${what} writes pending and the tokens, and nothing else`, {}, (world) =>
 			Effect.gen(function* () {
 				const session = yield* ended(world, wrap(world.client));
-				let writes = 0;
-				world.state.beforeWrite = Effect.sync(() => {
-					writes += 1;
-				});
+				const steps: Array<string> = [];
+				world.state.around = (point) => Effect.sync(() => void steps.push(point));
 				assert.strictEqual(yield* outcome(session.accessToken), access(2));
-				assert.strictEqual(writes, 2);
+				// Without the lock and under it, then `pending`, then the tokens after a read of their own, once.
+				assert.deepStrictEqual(
+					steps.filter((point) => point.startsWith("before ")),
+					["before read", "before read", "before write", "before read", "before write"],
+				);
+				world.state.around = () => Effect.void;
 				assertHolds(yield* world.stored, { refreshToken: refreshToken(2), pending: undefined });
 			}),
 		);

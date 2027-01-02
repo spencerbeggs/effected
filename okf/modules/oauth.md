@@ -66,10 +66,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "claude-code/opus-5.6"
-  at: 2027-01-02T17:24:41Z
+  at: 2027-01-02T17:30:44Z
 x-okfit-integrity:
   generated:
-    body: 2834712c75d0f0dd
+    body: d4909f301b697a78
 ---
 
 # `@effected/oauth`
@@ -265,7 +265,8 @@ The stored record is in one of these states. **Good** means that the access toke
 | What happens after `pending` is written | The record then | The call |
 | --- | --- | --- |
 | new tokens | the new tokens, nothing pending | the new token |
-| new tokens from a wrapped client that did not call `save` | the same: the session stores what `refresh` answered | the new token |
+| new tokens from a wrapped client that did not call `save` | the same: the session stores the new tokens that `refresh` answered | the new token |
+| a wrapped client answers the set that was sent, as a fallback, and did not call `save` | `pending` stays: the set may be spent | the old token |
 | a wrapped client that did not call `save` fails after the client's answer | cleared; the new tokens are lost and not revoked | its own failure |
 | `not_sent` | what was there before, an earlier `pending` included | `OAuthRequestFailedError` |
 | `refused`, 4xx, with an OAuth code other than `invalid_grant` | what was there before; after a second request `pending` stays | `OAuthRequestFailedError` |

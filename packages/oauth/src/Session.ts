@@ -99,8 +99,10 @@ export interface SessionOptions<E> {
 	 *
 	 * A `refresh` of your own passes `save` on to the client's. The new tokens
 	 * are then stored before the client answers. Where `save` was not called,
-	 * the session stores the tokens that `refresh` answers, and whatever fails
-	 * or stops between the client's answer and the wrapper's own loses them.
+	 * the session stores the new tokens that `refresh` answers, and whatever
+	 * fails or stops between the client's answer and the wrapper's own loses
+	 * them. A wrapper that answers the set it was given, as a fallback, has no
+	 * new ones: the refresh stays pending, as after one that got no answer.
 	 *
 	 * The client and the store are the program's own and are trusted: a getter
 	 * or proxy of theirs that throws is a defect here.
@@ -554,6 +556,8 @@ export class Session<E = never> {
 						.pipe(heeding(reached), Effect.exit);
 
 					if (Exit.isSuccess(exit)) {
+						// The set that was sent is no new one: a wrapper fell back to it, and it may be spent. `pending` stays.
+						if (saving.ended === undefined && hasTokens(tokens)({ tokens: exit.value })) return exit.value.accessToken;
 						const own = yield* saving.ended ?? (yield* keep(exit.value));
 						return own ? exit.value.accessToken : yield* answerStored(refused);
 					}
