@@ -267,7 +267,7 @@ of scope for this page).
 | Member | Signature | Notes |
 | --- | --- | --- |
 | `upload` | `(bundle: unknown) => Effect<AttestationRecord>` | `{ id, url }`, the `url` on the GitHub the client's `baseUrl` names; an answer with no id fails `kind: "decode"`. |
-| `listForSubject` | `(sha256, options?: {predicateType?}) => Effect<ReadonlyArray<AttestationListEntry>>` | 404 and 422 both mean "none", degraded to an empty list rather than an error |
+| `listForSubject` | `(sha256, options?: {predicateType?}) => Effect<ReadonlyArray<AttestationListEntry>>` | 404 and 422 both mean "none", degraded to an empty list rather than an error; a listed entry with no `bundle_url` and no `id` fails `kind: "decode"` |
 
 `sha256` is normalized to `sha256:<hex>` if the caller didn't prefix it.
 

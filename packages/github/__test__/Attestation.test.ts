@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Cause, Effect, Exit, Layer } from "effect";
 import { Attestation } from "../src/Attestation.js";
+import { GitHubError } from "../src/GitHubError.js";
 import { webBaseUrlFor } from "../src/internal/uploads.js";
 import type { Reply } from "./fixtures.js";
 import { harness } from "./harness.js";
@@ -54,6 +55,44 @@ describe("Attestation's web addresses", () => {
 				const error = yield* Effect.flip(upload).pipe(Effect.provide(layer));
 				assert.strictEqual(error.kind, "decode");
 			}
+		}),
+	);
+
+	it.effect("a listed attestation with no bundle address and no id fails the decode, wherever it is in the list", () =>
+		Effect.gen(function* () {
+			for (const [attestations, position] of [
+				[[{}], 1],
+				[[{ id: 1 }, { predicate_type: "https://slsa.dev/provenance/v1" }, { id: 3 }], 2],
+			] as const) {
+				const { layer } = drive({ status: 200, body: { attestations } });
+				const exit = yield* Effect.exit(list).pipe(Effect.provide(layer));
+				if (Exit.isSuccess(exit)) return assert.fail(`answered ${exit.value.length} of ${attestations.length}`);
+				const error = Cause.squash(exit.cause);
+				assert.instanceOf(error, GitHubError);
+				assert.deepStrictEqual(
+					[error.kind, error.operation, error.reason, error.status],
+					[
+						"decode",
+						"Attestation.listForSubject",
+						`listed attestation ${position} of ${attestations.length} has no bundle_url and no id`,
+						undefined,
+					],
+				);
+			}
+		}),
+	);
+
+	it.effect("a listed attestation with either field is read", () =>
+		Effect.gen(function* () {
+			const { layer } = drive({
+				status: 200,
+				body: { attestations: [{ bundle_url: "https://b/1" }, { id: 2 }, { id: 3, bundle_url: "https://b/3" }] },
+			});
+			const entries = yield* list.pipe(Effect.provide(layer));
+			assert.deepStrictEqual(
+				entries.map((entry) => entry.url),
+				["https://b/1", "https://github.com/acme/widget/attestations/2", "https://b/3"],
+			);
 		}),
 	);
 

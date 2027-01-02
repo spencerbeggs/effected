@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T06:06:38Z
+  at: 2027-01-02T06:17:24Z
 x-okfit-integrity:
   generated:
-    body: 9569792a3437a920
+    body: c16c1248a3dcf3c8
 ---
 
 # @effected/github resource services
@@ -521,7 +521,10 @@ signing and SBOM assembly are `@effected/sbom`'s, and the mint-sign-build-attest
 pipeline is consumer composition. Two behaviours are deliberate: the decoding
 request with an owned schema rather than a generated response type, because the
 generated types describe another API version than the one the client sends, and
-two distinct statuses both meaning "no attestations", degraded to an empty list. An
+two distinct statuses both meaning "no attestations", degraded to an empty list. A
+listed entry with neither a `bundle_url` nor an `id` fails `kind: "decode"`
+rather than being left out: a verifier that silently sees fewer attestations
+than exist is the unsafe direction. An
 attestation's web address is built by `webBaseUrlFor`
 (`src/internal/uploads.ts`) from the base URL the client was configured with,
 never from a fixed github.com, and an upload GitHub answers without an id fails

@@ -443,7 +443,8 @@ tempted to reach for `as`.
 - **`Attestation` / `ArtifactMetadata`** — `upload(bundle: unknown)` →
   `AttestationRecord { id, url }` and `listForSubject(sha256, { predicateType? })`.
   An `url` is on the GitHub the client's `baseUrl` names, and an answer with no
-  id fails `kind: "decode"`. The
+  id fails `kind: "decode"`, as does a listed entry with no `bundle_url` and no
+  `id`. The
   bundle crosses the seam **structurally**, so there is no `@effected/sbom` edge
   in either direction. `ArtifactMetadata.createStorageRecord(StorageRecordInput)`
   answers the raw bytes.

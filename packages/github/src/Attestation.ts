@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { GitHubClient } from "./GitHubClient.js";
-import type { GitHubError } from "./GitHubError.js";
+import { GitHubError } from "./GitHubError.js";
 import { Attr } from "./internal/telemetry.js";
 import { unstubbed } from "./internal/unstubbed.js";
 import { uploadChannelOf, webBaseUrlFor } from "./internal/uploads.js";
@@ -71,6 +71,10 @@ export interface AttestationShape {
 	 * **404 and 422 both mean "none"**, not "broken" — GitHub answers a digest it
 	 * has never seen either way depending on the path, and a caller asking "is
 	 * this attested?" wants an empty list for both.
+	 *
+	 * An entry GitHub lists with neither a bundle address nor an id fails the
+	 * whole call `kind: "decode"`, because leaving it out would say that fewer
+	 * attestations exist than GitHub listed.
 	 */
 	readonly listForSubject: (
 		sha256: string,
@@ -150,15 +154,24 @@ const make = (client: GitHubClient["Service"]): AttestationShape => ({
 					() => Effect.succeed({ attestations: [] as ReadonlyArray<never> }),
 				),
 			);
-		return (listed.attestations ?? []).flatMap((entry) => {
+		const found = listed.attestations ?? [];
+		const entries: Array<AttestationListEntry> = [];
+		for (const [index, entry] of found.entries()) {
 			const url = entry.bundle_url ?? (entry.id !== undefined ? pageOf(client, target, entry.id) : undefined);
-			if (url === undefined) return [];
-			return [
+			// Left out, it would tell a verifier that fewer attestations exist than GitHub listed.
+			if (url === undefined) {
+				return yield* GitHubError.decode(
+					"Attestation.listForSubject",
+					`listed attestation ${index + 1} of ${found.length} has no bundle_url and no id`,
+				);
+			}
+			entries.push(
 				AttestationListEntry.make({
 					url,
 					...(entry.predicate_type !== undefined ? { predicateType: entry.predicate_type } : {}),
 				}),
-			];
-		});
+			);
+		}
+		return entries;
 	}, SpanSeal.seal),
 });
