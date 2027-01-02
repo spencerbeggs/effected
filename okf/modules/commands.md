@@ -39,14 +39,16 @@ sources:
     resource: ../../packages/commands/__test__/e2e/ModuleImport.e2e.test.ts
   - id: local-exec-ts
     resource: ../../packages/commands/src/LocalExec.ts
+  - id: effect-stream
+    resource: ../../.repos/effect/packages/effect/src/Stream.ts
   - id: veil-ts
     resource: ../../packages/telemetry/src/SpanVeil.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T23:20:11Z
+  at: 2027-01-02T00:48:45Z
 x-okfit-integrity:
   generated:
-    body: 77b7481f44e58d72
+    body: d4913c7334e6c6e9
 ---
 
 # @effected/commands
@@ -151,7 +153,7 @@ and [the commands-specific rationale](../decisions/commands-workspaces-edge-inve
 ## The workspaces edge inverts
 
 `ToolDiscovery`'s local resolution needs to know how to run a
-project-local binary (`pnpm exec`, `npx --no --`, `yarn exec`, `bun x
+project-local binary (`pnpm exec`, `npx --no --`, `bun x
 --no-install`), which means knowing the workspace root and the package
 manager — both `@effected/workspaces`' knowledge, and `workspaces` is
 a much larger dependency tree. Taking that edge directly would give this package that tree
@@ -168,7 +170,7 @@ and a directory (`LocalExec.ExecContext`), not a workspace model.
 - **`commands` never touches a path or an ambient `cwd`.** The whole
   question moves behind the contract.
 - **The prefix table lives here, once.** `LocalExec.prefixes(launcher)` is
-  the single home of the four package managers' argv; `LocalExec.makeExecContext(launcher,
+  the single home of the argv of the three launchers, npm, pnpm and bun; `LocalExec.makeExecContext(launcher,
   { directory })` turns it into a plain `LocalExec.ExecContext` value, and `layerFromLauncher`
   delegates to it — `exec`, `dlx` and
   script-runner prefixes. `scriptPrefix` is a required `LocalExec.ExecContext`
@@ -176,7 +178,7 @@ and a directory (`LocalExec.ExecContext`), not a workspace model.
   "what does absent mean?", which an execution context has no honest
   answer to. npm's script prefix carries a trailing `--`
   (`["npm", "run", "--"]`), live-probed: bare `npm run <script> --flag`
-  silently claims the flag for npm itself, while the other three managers
+  silently claims the flag for npm itself, while the other two managers
   forward post-script arguments without help — see
   [npm run eats a flag meant for the script](../gotchas/npm-run-eats-flags.md).
 - **`LocalExec.command(launcher, binary, args?, { kind?, cwd? })` is the
@@ -268,7 +270,8 @@ A service sits in the module of its name (`ToolDiscovery.ToolDiscovery`,
   same stop, with the same grace, runs when captured output passes
   `maxOutputBytes`, so an overflow does not leave a child that ignores
   `SIGTERM` running. `Run.exitCode` and `Run.succeeds` are not stopped by the
-  cap, so there only the timeout starts the grace. For every other member the
+  cap, so there only the timeout starts the grace, and a child that may never
+  end needs a `timeout`. For every other member the
   cap fails rather than truncates:
   `CommandOutputError { kind: "tooLarge" }` the moment the extra bytes arrive,
   and a stream the command sends elsewhere (`inherit`, `ignore`) is never
@@ -346,6 +349,18 @@ A service sits in the module of its name (`ToolDiscovery.ToolDiscovery`,
   `CommandOutputError` rather than dying. Genuinely large output is
   `Run.stream`'s job, which holds one bounded line at a time (see
   [`Run.stream` fails at its end](#runstream-fails-at-its-end-and-bounds-every-line)).
+- **The cap is the package's own, not core's `Stream.limitBytes`.** The two
+  agree at the cap, one byte under it and one over, on an empty stream, on a
+  single chunk larger than the cap and on invalid UTF-8 split across chunks. They
+  differ when the cap is not a non-negative safe integer: `limitBytes` reads it as
+  a `ByteSize` and dies with `Invalid ByteSize` on a fraction, `Infinity`, `NaN`
+  and a negative number.[^effect-stream] Here a fraction compares as a number,
+  `Infinity` and `NaN` mean no cap, and a negative cap lets an empty stream
+  through and fails on the first byte. `Infinity` decides it: it is the natural way to ask for
+  no cap, and it would become a defect. Probed against Effect 4.2.2 on
+  2027-01-01. `Stream.mkUint8Array` matched the chunk join in every case, so that
+  part could move to core alone. Probe again when core's `limitBytes` accepts an
+  unlimited size.
 - **`Run.collect` is the kit's one spawn-and-collect implementation, and
   it is public on purpose.** A consumer needing `@effected/git`-shaped
   discipline for a command `Git` does not model composes `Run.collect`
@@ -1143,7 +1158,8 @@ core's `ChildProcessSpawner`, it adds no `Command` type and no service, and
 nothing in the package builds on it. It is a plain function over
 `node:child_process` on an entry of its own, the way `NodeToolDiscoverySync.spawnSync` is,
 for the one caller core's contract cannot serve: one with no Effect
-runtime to provide it.
+runtime to provide it. Why it is an entry of its own, beside `./node`, is
+[a decision](../decisions/commands-node-bounded-entry.md).
 
 - **The entry is one module with no relative import.** The built
   `node-bounded.js` imports `node:child_process` and `node:process` only,
@@ -1397,7 +1413,9 @@ spell the name in backticks.
     `ModuleImport.versioned` and the `TABLE` key.
 [^module-import-e2e]: `packages/commands/__test__/e2e/ModuleImport.e2e.test.ts`
     — each documented limit, over Node's own loader.
-[^local-exec-ts]: `packages/commands/src/LocalExec.ts` — `LocalExec.parse`
-    and the alias table.
+[^local-exec-ts]: `packages/commands/src/LocalExec.ts` — `LocalExec.parse`. Its
+    alias table is in `packages/commands/src/internal/launcher.ts`.
+[^effect-stream]: `.repos/effect/packages/effect/src/Stream.ts` — `limitBytes`,
+    which converts the limit with `ByteSize.fromInputUnsafe`.
 [^veil-ts]: `packages/telemetry/src/SpanVeil.ts` — `SpanVeil.veil`, `SpanVeil.unveil` and
     the `WeakMap` holding the real values.

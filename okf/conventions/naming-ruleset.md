@@ -41,6 +41,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencer
     last_modified: "2026-12-30T00:00:00Z"
+  - id: owner-sync-ruling
+    resource: conversation with the repository owner
+    author: human:spencer
+    last_modified: "2027-01-01T00:00:00Z"
   - id: effect-src
     resource: ../../.repos/effect/packages/effect/src
   - id: kit-src
@@ -49,10 +53,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2027-01-01T22:09:34Z
+  at: 2027-01-02T00:48:45Z
 x-okfit-integrity:
   generated:
-    body: 6120af321a997205
+    body: 6b76837f65330104
   verified:
     by: human:spencer
     at: 2027-01-01T21:06:08Z
@@ -101,7 +105,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Concept | Rule | Spellings it retires | Affected | Effect |
 | --- | --- | --- | --- | --- |
 | Text to model | `parse` for text, `decode` for unknown values and bytes. The bare name is the `Effect` form, and the `Result` form is `parseResult` or `decodeResult`. A parser whose only miss is absence returns `Option` and one that cannot fail returns the value, both under the bare name with no `Result` twin. The traced `Effect` form of a function that cannot fail is `parseEffect`: the suffix `Effect` on the bare name. In any module, the suffix `Result` is only for a function that returns a `Result`, or an array of them (`Envelope.decodeAllResult`). | `parseSync`; `decode` and `decodeResult` on text (`ActionManifest`); `decode` as an error constructor (`GitHubError`, `GitHubGraphQLError`); `readResult` that returns an `Effect` (`EnvOverride`) | 6 renamed, 9 gain a `Result` twin. `ShellSyntax.parseEffect` and `MarkdownLint.lintEffect` already conform | `SemVer.ts:373` `parse`; `Schema.ts:1741` `decodeUnknownResult`; `Number.ts:742` `parse` as `Option`; `encoding/Ndjson.ts:334` `decode`; `Schema.ts:1540` `decodeUnknownEffect` for the suffix |
-| Function that returns a `Result` and has no `Effect` twin | It takes the suffix `Result` all the same: `StableJson.encodeResult`, `GlobPattern.alternativeCountResult`. The suffix says what comes back, not that another form exists. Decided by the owner.[^owner-result-ruling] An instance method takes it too (`SectionDialect.renderResult`, `SectionDocument.reconcileResult`), decided by the owner too.[^owner-leaf-ruling] It will reach methods of packages still to convert, such as `GitConfig.set`, `MarkdownOutline.insertSection` and `PnpmSettings.versioning`. | A bare verb or noun that returns a `Result` | 2 | None cited |
+| Function that returns a `Result` and has no `Effect` twin | It takes the suffix `Result` all the same: `StableJson.encodeResult`, `GlobPattern.alternativeCountResult`. The suffix says what comes back, not that another form exists. Decided by the owner.[^owner-result-ruling] An instance method takes it too (`SectionDialect.renderResult`, `SectionDocument.reconcileResult`), decided by the owner too.[^owner-leaf-ruling] A blocking function is the one exception: it ends in `Sync` and nothing more ([its row](#names-that-had-no-rule)). The rule will reach methods of packages still to convert, such as `GitConfig.set`, `MarkdownOutline.insertSection` and `PnpmSettings.versioning`. | A bare verb or noun that returns a `Result` | 2 | None cited |
 | String codec schema | The constant is `FromString`. | `JsoncFromString`, `YamlFromString`, `TomlFromString`, `MarkdownFromString`, `TsconfigJsonFromString` | 5 (12 already conform) | `chat/ChatThread.ts:119` `FromString` |
 | Other codecs | A codec constant is `FromX`, where X is the encoded side: `FromRecord`, `FromValue`, `FromField`. `schema` is only a function that returns a `Config` (`ActionInput.schema`). | `schema` as a record codec (`Manifest`, `Package`, `PackageManifest`, `Person`); `schema` as a decoder builder (`MarkdownFrontmatter`, which becomes `decodeWith`) | 5 (5 `FromX` and `ActionInput.schema` stay) | `cluster/Snowflake.ts:115` `SnowflakeFromBigInt`, for naming the encoded side only: it repeats its module's name, which this ruleset does not; `Config.ts:868` `schema` |
 | Structured to model | `make` from fields, `fromX` from another value, named for its source. `empty` stays. In a module with more than one type, `make` builds the main type and `makeX` another one, helpers included (`MemoryFileSystem.makeRecorder`).[^owner-wave-ruling] New names are in [the list](#new-names-for-each-retired-name). | `of` (17), `assemble` (2), `named` (2), bare nouns in `MemoryFileSystem` (4) | 25 | `SemVer.ts:310` `make`; `SemVer.ts:410` `fromInput`; `Chunk.ts:318` `empty`; `DateTime.ts:788` `makeZoned` |
@@ -120,7 +124,9 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | String codec constant and factory | Constant `FromString`, with default options. One factory for each text shape a module reads: `schemaFromString` for one document, and `schemaAllFromString` for a text that holds several (`Yaml` only). In a module that decodes to any value (`Jsonc`, `Toml`, `Yaml`) a factory takes the target schema first, and `Schema.Unknown` is the target for the undecoded value. In a module with one fixed result (`Markdown`, `YamlDocument`) it takes only options. A factory has an options parameter only where the parser has options, which `Toml` does not. | 5 constants and 10 factories, listed in [the list](#new-names-for-each-retired-name) | `chat/ChatThread.ts:119` `FromString`; `http/HttpIncomingMessage.ts:80` `schemaBodyJson`, a function that takes a schema and starts with `schema` |
 | Lint entry verb | `lint` for a rule run over a document that returns findings. `check` for one fixed policy over a model. | 4: `CommitRules.run` and `YamlLint.run` become `lint`, `PeerCheck.run` and `DuplicateCheck.run` become `check` | `ui/testing/Story.ts:632` `check`. Effect has no lint verb, and its `run` executes a program (`Stream.ts:11195`) |
 | View in a terminal region | `mount` starts a view in a terminal region, and closing its scope unmounts it. No public function, constant, type or module is named with the word `live` or `Live`, because it reads as a layer. Decided by the owner.[^owner-mount-ruling] | 8: 3 functions and 5 types, all in `@effected/cli-kit`. `layerLive` is counted under Layers | `ui/Renderer.ts:1056` `mount`, which needs a `Scope` |
-| Module constant | A constant that is a literal string or number is written in capitals, without its module's prefix: `BundleManifest.FILENAME`, `BundleManifest.SPEC`. Nothing else takes capitals. Decided by the owner.[^owner-wave-ruling] One constant is exempt: `PosixPath.sep` in `walker` stays in lower case, because it mirrors core's `Path.sep`. | Not counted | None cited |
+| Module constant | A constant that is a literal string or number is written in capitals, without its module's prefix: `BundleManifest.FILENAME`, `BundleManifest.SPEC`. Nothing else takes capitals. Decided by the owner.[^owner-wave-ruling] One constant is exempt: `PosixPath.sep` in `walker` stays in lower case, because it mirrors core's `Path.sep`. Approved by the owner.[^owner-sync-ruling] | Not counted | `Path.ts:99` `sep` |
+| Blocking function that returns a `Result` | It keeps the suffix `Sync` and takes no `Result` suffix: `Confine.realSync`, `DescendSync.descendSync`, `PrebuiltBinary.resolveSync`, `RunOnce.runSync`. Decided by the owner.[^owner-sync-ruling] A member with no `Sync` in its own name takes `Result` as any other does, even where its module's name ends in `Sync`: `ToolDiscoverySync`'s method is `resolveResult`. | 0, because nothing is renamed | None cited |
+| Function named like its module | It keeps the name when the module is that operation: `Descend.descend` in `walker`, and `StructWithAdditional.StructWithAdditional` in `schemastore`, which is a type too. When the module is better named for the thing the function works on, rename both, and the function is a bare verb: `annotateEncodedKey` became `EncodedKey.annotate`. Approved by the owner.[^owner-sync-ruling] | 1 | None cited |
 | Service keys and data tags | The key string of a service, and the `_tag` of a value that is not an error, are frozen: they do not follow a renamed module or class. An error class's `_tag` still equals its class name and moves with it. Decided by the owner.[^owner-wave-ruling] | 0, because nothing is renamed | None cited |
 | Modules that collide with an Effect root name | See the next table. | 5 names, and 2 more module files | `index.ts` |
 
@@ -239,6 +245,17 @@ alternative.
     does.[^owner-leaf-ruling]
   - Rejected: the bare name, because it would change if the function gained an
     `Effect` form.
+- **Blocking function that returns a `Result`.** Decided by the owner on
+  2027-01-01.[^owner-sync-ruling]
+  - Decided: `Sync` alone. It already sets the function apart from its `Effect`
+    twin, and it says that the call blocks.
+  - Rejected: both suffixes, as in `Confine.realSyncResult`.
+- **Function named like its module.** Approved by the owner on
+  2027-01-01.[^owner-sync-ruling]
+  - Recommended: keep the name where the module is the operation, because no
+    shorter verb says what `Descend.descend` does.
+  - Rejected: rename every such function, because the new verb would be a second
+    word for the same operation.
 - **`Effect` form of a parser that cannot fail.**
   - Recommended: `parseEffect`, because the bare name is already the plain
     value and the suffix names what differs.
@@ -438,7 +455,8 @@ Inside a namespace:[^owner-prefix-ruling]
 - `ModuleResolver.load` and `loadOptional` import a module. The disk-read rule
   does not cover them, nor a `read` of an environment variable or saved state.
 - `*Sync` stays for functions that do blocking IO, as the
-  [sync-primitive policy](sync-primitive-policy.md) says.
+  [sync-primitive policy](sync-primitive-policy.md) says, with no `Result` after
+  it.[^owner-sync-ruling]
 
 ## Why
 
@@ -478,6 +496,10 @@ even when a schema and a type share it.
     an error's module follows from how many modules raise it, a secondary
     schema class drops its module's prefix, and a struct field that holds a
     layer starts with `layer`.
+[^owner-sync-ruling]: conversation with the repository owner, 2027-01-01: a
+    blocking function that returns a `Result` keeps `Sync` and takes no `Result`
+    suffix. The owner also approved the plan that kept `Descend.descend` and
+    `PosixPath.sep` and renamed `annotateEncodedKey`.
 [^owner-node-ruling]: conversation with the repository owner, 2026-12-29: node
     classes keep their module's prefix as a family, and the enumerations and
     plain types beside them drop it. The ruling did not name unions: that a

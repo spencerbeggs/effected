@@ -13,6 +13,13 @@
 * Updated The effected schema command writes tab-indented, fully expanded JSON only
 * Updated The validation gate ships a real ajv engine, closed by default
 * Updated effected.toml: the build config's tables, defaults and discovery
+* Updated @effected/commands
+* Added @effected/commands keeps ./node-bounded beside ./node, because it must load without importing Effect
+* Updated A converted package publishes one namespace per module
+* Added A namespace export disappears from a rolled-up declaration file when the entry also exports a type of its name
+* Updated A special entry is a measured cost, not a convenience; a module subpath needs no case
+* Added Converting walker, commands and schemastore took the kit from 28 converted packages to 31 and cut their one-member bundles by 38 to 54 percent under rolldown
+* Updated One name per concept across the kit
 
 ## 2027-01-01
 

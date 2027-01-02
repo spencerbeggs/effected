@@ -21,10 +21,10 @@ sources:
     resource: ../../packages/mcp-kit/package.json
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T23:03:58Z
+  at: 2027-01-02T00:48:45Z
 x-okfit-integrity:
   generated:
-    body: 89535dc24d91ffd3
+    body: f07c1170082a3411
   verified:
     by: human:spencer
     at: 2027-01-01T21:06:24Z
@@ -93,7 +93,7 @@ imports `@effected/schema-org/JsonLdDocument`, which does not reach
 it.[^schema-org-package-json] `workspaces`' `./node-sync` and the `./node` of `commands` and walker answer a different cost: each holds the `node:` imports
 (`node:fs`/`node:path`, `node:child_process`) that a sync facade's Node binding
 needs and a main entry that takes its platform through `R` must never
-load. Walker's `./node` binds `DescendSync.descendSync` / `DescendSync.descendEntriesSync` to
+load. `commands`' `./node-bounded` has [its own decision](commands-node-bounded-entry.md). Walker's `./node` binds `DescendSync.descendSync` / `DescendSync.descendEntriesSync` to
 `node:fs` and `node:path` (`NodeSyncPort.fileSystem`, `NodeSyncPort.path`,
 `NodeSyncPort.ops`). `app`'s `./testing` is the same mechanism for test
 code: `AppTest.layer` reaches `@effected/memfs`, an optional peer, which a

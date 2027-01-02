@@ -51,10 +51,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-01T23:20:11Z
+  at: 2027-01-02T00:48:45Z
 x-okfit-integrity:
   generated:
-    body: bd4b88e23c43b571
+    body: bbbbbb0bece6ddce
   verified:
     by: human:spencer
     at: 2027-01-01T21:06:05Z
@@ -224,9 +224,12 @@ with a namespace line:[^owner-layout-ruling][^special-entries]
 export * as NodeGit from "./node/NodeGit.js";
 ```
 
-A module in `src/node/` that supplies the runtime layer of a main-entry service
-takes the prefix: `NodeGit` beside `Git`, and `BunGit` in `src/bun/`. A module
-that exists only there keeps its own name. No module in `src/node/` or
+A module in `src/node/` that binds a main-entry module to Node takes the prefix.
+It may supply the runtime layer of a service, as `NodeGit` does beside `Git`
+(and `BunGit` in `src/bun/`), or the port or host a main module's sync functions
+take, as `walker`'s `NodeSyncPort` does beside `SyncPort` and `commands`'
+`NodeRunOnce` beside `RunOnce`. A module that exists only there keeps its own
+name, as `commands`' `ModuleResolver` does. No module in `src/node/` or
 `src/bun/` shares a name with a module in `src/`.[^owner-layout-ruling]
 
 Such a folder holds its modules, each named in PascalCase, and an `internal/`
@@ -253,7 +256,8 @@ and does not count.[^special-entries]
   function, `runBounded`. It must load without importing Effect, for a plain
   Node program, and `./node` cannot promise that: an import of `./node` loads
   every module behind it, and some of them are Effect code. So the entry stays
-  on its own and imports nothing from `src/node/`. A module of sync
+  on its own and imports nothing from `src/node/`
+  ([the decision](../decisions/commands-node-bounded-entry.md)). A module of sync
   primitives in `./node` loads Effect code only where it also exports a layer,
   or uses a main module that needs it, as `commands`' `NodeRunOnce` does.
 - `./bun` offers everything `./node` does, or does not exist. Code the two
@@ -403,8 +407,8 @@ No gate checks these rules. Review holds them:
 - Names follow the [naming ruleset](naming-ruleset.md).
 - Kit source imports a converted kit package by module subpath. The span
   scanner checks the type of an instrument family and nothing else.
-- A module behind `./node` or `./bun` that supplies a main-entry service's layer
-  takes the prefix.
+- A module behind `./node` or `./bun` that binds a main-entry module to its
+  runtime takes the prefix.
 - A module file name does not collide with an export of Effect's root, unless
   the naming ruleset exempts it.
 - `./bun` offers every member `./node` does. The special-entry gate compares
