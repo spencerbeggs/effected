@@ -8,10 +8,10 @@ resource: ../../packages/github/src
 tags: [bundle]
 generated:
   by: "claude-code/opus-5.5"
-  at: 2027-01-02T05:24:08Z
+  at: 2027-01-02T05:39:46Z
 x-okfit-integrity:
   generated:
-    body: e7f783a50b434996
+    body: 4ddf500a7c7068a0
 ---
 
 # @effected/github resource services
@@ -168,7 +168,10 @@ members' documentation carries it.
   check still waiting when it runs out. It then makes one last check, so a run
   that finished after the previous check is still found. That check is one
   request: `SingleAttempt` (`internal/singleAttempt.ts`) makes the transport
-  skip its retries, and ten seconds bound it. Running out fails with
+  skip its retries, and ten seconds bound it. A rotating App client whose token
+  is spent by then mints a new one first, and `makeRotatingClient` takes that
+  mint out of the single attempt: a failed mint reads as `unauthorized`, which
+  would end the wait as a refused credential. Running out fails with
   `RunTimeoutError`, never with a status GitHub did not send. The run is not
   cancelled. An interval or a timeout that
   is not longer than zero is `refused` before the dispatch.

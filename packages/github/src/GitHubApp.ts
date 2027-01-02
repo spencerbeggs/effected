@@ -27,6 +27,7 @@ import { InstallationTokenStore } from "./InstallationTokenStore.js";
 import type { Download } from "./internal/downloads.js";
 import { downloadOf, withDownload } from "./internal/downloads.js";
 import { numericId } from "./internal/ids.js";
+import { SingleAttempt } from "./internal/singleAttempt.js";
 import { Attr } from "./internal/telemetry.js";
 import type { TokenScopeBody } from "./internal/tokenScope.js";
 import { canonicalScope, isId, scopeBody, storeKey } from "./internal/tokenScope.js";
@@ -1359,7 +1360,13 @@ const makeRotatingClient = (
 			Option.isSome(current)
 				? Effect.succeed(current.value)
 				: lock.withPermit(
-						Effect.flatMap(live, (rechecked) => (Option.isSome(rechecked) ? Effect.succeed(rechecked.value) : rotate)),
+						Effect.flatMap(live, (rechecked) =>
+							Option.isSome(rechecked)
+								? Effect.succeed(rechecked.value)
+								: // A caller that sends its own request once still gets a mint that is retried: a mint that fails
+									// reads as a refused credential, which no caller retries.
+									Effect.provideService(rotate, SingleAttempt, false),
+						),
 					),
 		);
 
