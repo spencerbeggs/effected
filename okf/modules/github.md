@@ -8,10 +8,10 @@ resource: ../../packages/github
 tags: [bundle, architecture]
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T15:42:15Z
+  at: 2027-01-02T15:48:01Z
 x-okfit-integrity:
   generated:
-    body: 9f8a555031e15e40
+    body: 18a0166a3f456adc
 ---
 
 # @effected/github
@@ -733,8 +733,9 @@ and `TestArtifactServer` are published by `@effected/github/testing` alone.
 - An unstubbed fixture route dies naming the route (`unstubbed: "die"`, the
   default); a recorded `GitHubError` value is how a suite stubs a 404, a 422
   or a rate limit deliberately, and a `GitHubGraphQLError` recorded under
-  `graphql` fails that document. A raw failure recorded there dies naming the
-  document under every `unstubbed` setting, since it is a REST answer. A missing fixture is test wiring, not a
+  `graphql` fails that document. A `GitHubError` or a raw failure recorded there
+  dies naming the document under every `unstubbed` setting, since it is a REST
+  failure. A missing fixture is test wiring, not a
   domain outcome, and a typed failure is only loud in code that does not
   catch — a consumer catching `GitHubError` per resource turns a missing
   stub into a different execution path whose failures name no fixture.

@@ -525,7 +525,7 @@ A recorded `GitHubError.GitHubError` **is** the failure; so is
 `GitHubFixtures.makeRawFailure({ status, headers?, body? })`, a branded raw response
 classified at call time by the real classifier (against `Clock`), which is the
 better choice when the test is about what GitHub actually answers. Under `graphql`
-the failure is a recorded `GraphQL.GitHubGraphQLError`; a raw failure there is refused: the call dies, naming the document.
+the failure is a recorded `GraphQL.GitHubGraphQLError`; a `GitHubError.GitHubError` or a raw failure there is refused: the call dies, naming the document.
 `GitHubFixtures.GitHubFixtures` is a memberless class (private constructor)
 merged with the same-named interface that types the fixtures table: write one
 as an object literal.
