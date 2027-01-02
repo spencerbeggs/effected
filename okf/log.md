@@ -65,6 +65,7 @@
 * Updated The system keychain holds a key, and a file holds the sign-in
 * Added Converting oauth took 99 bytes off its discover bundle under rolldown and added 151 from the root under esbuild
 * Updated Testing standards
+* Updated The oauth conversion branch took 99 bytes off the discover bundle under rolldown and added 151 from the root under esbuild
 
 ## 2027-01-01
 

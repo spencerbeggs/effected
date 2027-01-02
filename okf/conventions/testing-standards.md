@@ -37,6 +37,16 @@ sources:
     resource: ../../packages/github/src/internal/unstubbed.ts
   - id: workspace-discovery
     resource: ../../packages/workspaces/src/WorkspaceDiscovery.ts
+  - id: action-cache
+    resource: ../../packages/github-actions/src/ActionCache.ts
+  - id: local-exec
+    resource: ../../packages/commands/src/LocalExec.ts
+  - id: action-logger
+    resource: ../../packages/github-actions/src/ActionLogger.ts
+  - id: action-environment
+    resource: ../../packages/github-actions/src/ActionEnvironment.ts
+  - id: dry-run
+    resource: ../../packages/github-actions/src/DryRun.ts
   - id: token-store
     resource: ../../packages/oauth/src/node/TokenStore.ts
   - id: owner-with-lock
@@ -45,10 +55,10 @@ sources:
     last_modified: "2027-01-02T00:00:00Z"
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T19:40:05Z
+  at: 2027-01-02T19:52:28Z
 x-okfit-integrity:
   generated:
-    body: 86a486e84dbbe3ad
+    body: 80472798710e2dc2
 ---
 
 # Testing standards
@@ -134,14 +144,30 @@ not.[^github-unstubbed][^workspace-discovery]
   built.** The member answers `Effect.die(...)`. A member that is an effect and
   no function holds that effect. So a test that never uses the member passes.
 - **A member with an honest default answers it.** `WorkspaceDiscovery.makeTest`
-  lists no packages and derives its lookups from `listPackages`, and dies on
-  `info`, for which any answer would be invented.[^workspace-discovery]
-  The double's TSDoc says what each member does.
-- **The one member that runs its argument is `withLock` of `oauth`'s
-  `TokenStore.makeTest`**: unstubbed, it runs the effect it is given and locks
+  lists no packages, derives its lookups from `listPackages` and answers
+  `refresh`, and dies on `info`, `infoIn` and `listPackagesIn`, for which any
+  answer would be invented.[^workspace-discovery] `ActionCache.makeTest` answers
+  a miss to `restore`, the answer every caller has to handle, and dies on
+  `save`.[^action-cache] `LocalExec.makeTest` answers `Option.none()`, no
+  project-local context.[^local-exec] The double's TSDoc says what each member
+  does.
+- **`withLock` is the exception in `oauth`.** Unstubbed, `withLock` of
+  `TokenStore.makeTest` runs the effect it is given and locks
   nothing.[^token-store] `Session` reads, refreshes and writes inside it, so a
   test of a failing `write` would have to restate it. Decided by the
-  owner.[^owner-with-lock] Take another exception to the owner.
+  owner.[^owner-with-lock]
+- **Three doubles of `github-actions` are exceptions too**, each recorded as one
+  in the TSDoc of its `makeTest`:
+  - `ActionLogger` is silent: `group`, `phase`, `step` and `annotated` run their
+    effect unchanged and `notice` does nothing. A logger that dies when a suite
+    logs would make every double unusable.[^action-logger]
+  - `ActionEnvironment` answers from a full set of `GITHUB_*` and `RUNNER_*`
+    variables, which have one correct shape that every suite would otherwise
+    repeat. A payload that is not served fails with a typed
+    error.[^action-environment]
+  - `DryRun` is the real implementation in rehearsal, the mode that changes
+    nothing.[^dry-run]
+- Take another exception to the owner, and record it in the double's TSDoc.
 
 Each package writes the defect's text itself, `github`, `github-actions` and
 `sbom` in an `internal/unstubbed.ts`. No gate checks the rule.
@@ -417,10 +443,20 @@ property that was never in doubt.
     — the comment on why the run of slashes alone does not show the
     backtracking.
 [^github-unstubbed]: `packages/github/src/internal/unstubbed.ts` — its header,
-    `unstubbed` for a function and `unread` for a member that is an effect.
+    `unstubbed` for a function and `unstubbedRead` for a member that is an
+    effect.
 [^workspace-discovery]: `packages/workspaces/src/WorkspaceDiscovery.ts` — the
     remarks of `makeTest`: each default, and why `info` is a defect and no
-    typed error.
+    typed error. The comment in its body says why `infoIn` and `listPackagesIn`
+    die.
+[^action-cache]: `packages/github-actions/src/ActionCache.ts` — the remarks of
+    `makeTest`.
+[^local-exec]: `packages/commands/src/LocalExec.ts` — the remarks of `makeTest`.
+[^action-logger]: `packages/github-actions/src/ActionLogger.ts` — the remarks of
+    `makeTest`.
+[^action-environment]: `packages/github-actions/src/ActionEnvironment.ts` — the
+    remarks of `makeTest`.
+[^dry-run]: `packages/github-actions/src/DryRun.ts` — the remarks of `makeTest`.
 [^token-store]: `packages/oauth/src/node/TokenStore.ts` — `makeTest`.
 [^owner-with-lock]: conversation with the repository owner, 2027-01-02: an
     unstubbed `withLock` of `TokenStore.makeTest` runs its effect.

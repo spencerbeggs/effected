@@ -53,10 +53,10 @@ sources:
     resource: ../../.repos/effect/packages/effect/src/Hash.ts
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T19:40:05Z
+  at: 2027-01-02T19:52:28Z
 x-okfit-integrity:
   generated:
-    body: 26e7600c1d464a80
+    body: 93870aba66f90aac
   verified:
     by: human:spencer
     at: 2027-01-02T01:23:24Z
@@ -247,10 +247,10 @@ and does not count.[^special-entries]
 - `./testing` holds test doubles, fixtures and test layers that are too heavy
   or too specific to tests for the production module. A small `layerTest`,
   `layerNoop` or `layerMemory` stays on the production module.
-- A class that only a special entry names can stop a consumer that emits
-  declarations. When it exports a value whose inferred type holds the class, in
-  a file that does not import the class's namespace, TypeScript fails with
-  TS2883. The cause is that a special entry exports namespaces only and its
+- A type that only a special entry names can stop a consumer that emits
+  declarations. This holds for a class and for an interface. When the consumer
+  exports a value whose inferred type names it, in a file that does not import
+  its namespace, TypeScript fails with TS2883. The cause is that a special entry exports namespaces only and its
   per-module files have no key in the export map, so the compiler has no path to
   write. There are two remedies:[^oauth-consumer]
   - Import the entry as one namespace and use it:
@@ -261,8 +261,8 @@ and does not count.[^special-entries]
     namespace that is imported and not used is no fix, because `noUnusedLocals`
     rejects it.
 
-  `lsp`'s `LspTestError.LspTestError` from `./testing` is such a class, and so
-  is every class behind `oauth`'s `./node`. The package's skill page and its
+  `lsp`'s `LspTestError.LspTestError` from `./testing` is such a type, and so
+  is every type behind `oauth`'s `./node`. The package's skill page and its
   ledger entry say so.
 - `./node` holds everything that needs the Node runtime: the layers and the
   sync primitives. There is no separate `./node-sync`. The one

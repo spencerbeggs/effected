@@ -18,6 +18,10 @@ sources:
     resource: conversation with the repository owner
     author: human:spencerbeggs
     last_modified: 2026-12-23T00:00:00Z
+  - id: owner-with-lock
+    resource: conversation with the repository owner
+    author: human:spencerbeggs
+    last_modified: 2027-01-02T00:00:00Z
   - id: core-http-client
     resource: ../../.repos/effect/packages/effect/src/http/HttpClient.ts
     title: "Core HttpClient: preprocess and postprocess, withScope, the client span and its exit"
@@ -66,10 +70,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T19:42:34Z
+  at: 2027-01-02T19:52:28Z
 x-okfit-integrity:
   generated:
-    body: a3c9b315cf87ca55
+    body: a061e9f88f45c3e3
 ---
 
 # `@effected/oauth`
@@ -82,7 +86,7 @@ x-okfit-integrity:
 
 ## Modules
 
-Each entry lists namespaces and nothing else, by [the module shape](../conventions/module-shape.md): `OAuthClient`, `OAuthMetadata`, `Pkce` and `TokenSet` from the root, each with a subpath of its own, `Browser`, `LoopbackCallback`, `Session` and `TokenStore` from `./node`, and `TestAuthServer` from `./testing`. The modules behind `./node` and `./testing` have no subpath. So a consumer that emits declarations and exports an effect built on `Session.make`, with no annotation, meets TS2883 wherever the type holds a class of `./node` whose module the file does not import. It imports the entry as one namespace, or annotates the export. `__test__/integration/built-package.int.test.ts` compiles both forms against the built package, and the form that fails.
+Each entry lists namespaces and nothing else, by [the module shape](../conventions/module-shape.md): `OAuthClient`, `OAuthMetadata`, `Pkce` and `TokenSet` from the root, each with a subpath of its own, `Browser`, `LoopbackCallback`, `Session` and `TokenStore` from `./node`, and `TestAuthServer` from `./testing`. The modules behind `./node` and `./testing` have no subpath. So a consumer that emits declarations and exports an effect built on `Session.make`, with no annotation, meets TS2883 wherever the inferred type names a type of `./node` whose module the file does not import. It imports the entry as one namespace, or annotates the export. `__test__/integration/built-package.int.test.ts` compiles both forms against the built package, and the form that fails.
 
 `OAuthClient.OAuthClient` and `Session.Session` are interfaces, and each `make` answers a plain object, so `{ ...client, refresh }` has the type of a client.
 
@@ -250,7 +254,7 @@ On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, a
 - The price: a holder suspended for longer than a day can lose the lock while it is alive, and is not told. So `pending` has an `id`, by which a holder that resumes sees whether the stored record is still its own. The store only keeps it.
 - A wait ends as `busy` after 90 seconds. That is longer than a refresh with a keychain that answers, and shorter than one whose keychain calls run into their limits. The caller can ask again, and nothing is lost.
 
-**The double.** `layerMemory` is the store for a test in which the store works. `TokenStore.makeTest` and `layerTest` are for one in which it fails: `read`, `write`, `clear` and `protection` die when they are run unless the test stubs them, as [the testing standards](../conventions/testing-standards.md#an-unstubbed-member-of-a-service-double-dies) ask. `withLock` is the exception and runs its effect, by the owner's decision.[^owner] `Session` reads, refreshes and writes inside it, so a test of a failing `write` would otherwise have to restate it each time. It keeps nobody out. The double is for no issuer and no client id, so `Session.make` takes it with any client.
+**The double.** `layerMemory` is the store for a test in which the store works. `TokenStore.makeTest` and `layerTest` are for one in which it fails: `read`, `write`, `clear` and `protection` die when they are run unless the test stubs them, as [the testing standards](../conventions/testing-standards.md#an-unstubbed-member-of-a-service-double-dies) ask. `withLock` is the exception and runs its effect, by the owner's decision.[^owner-with-lock] `Session` reads, refreshes and writes inside it, so a test of a failing `write` would otherwise have to restate it each time. It keeps nobody out. The double is for no issuer and no client id, so `Session.make` takes it with any client.
 
 ## The session
 
@@ -258,9 +262,9 @@ On 2026-12-23 a person ran the built package on macOS with `TokenStore.layer`, a
 
 A store in a file and the client each carry their issuer, client id and `resource`, and `make` dies where they differ: the program would store the tokens of one sign-in as another's. It is a defect because it is a mistake in the program, and it names the fields and no value, since an issuer may hold a password. Both are compared by the values that name the store's file, so exactly the pairs that share a file pass, and an empty `resource` is not a missing one. `make` also dies where the client has no issuer mark that it can read, since `signIn` would then take a callback from any issuer. That is a mistake in the program as well: each client that `OAuthClient.make` answers is marked, whatever its options, and a spread keeps the mark. They are carried under a symbol, redacted, so the public types do not show them and a copy such as `{ ...store }` keeps them. The symbol is a registered one, so two installed copies of the package compare as well, and so are those of the check before a sign-in and of the issuer a callback must come from. What each carries is therefore a contract between versions: its key ends in a number that changes with the shape, and a value of another shape counts as none. Two copies that do not share one `effect` cannot open each other's identity, so nothing is compared there. Nor can they open the issuer, so `make` dies on such a client. The store and the client themselves are trusted: they come from the program, whose code runs in the same process, so a getter or proxy of theirs that throws is a defect, and `mark.ts` does not guard against one. `layerMemory`, `makeTest` and a caller's own store carry none and take any client.
 
-**All installed copies of the package have to be of one version.** `Session` knows its client's errors by `_tag`, because a class of another copy is another class, and a copy of 0.3 has the tags `OAuthExpired` and `OAuthRequestFailed` where this one has `OAuthExpiredError` and `OAuthRequestFailedError`. Where the client is of one and the session of the other, no failure is recognized: every refresh that failed leaves `pending`, an offline one and an ended sign-in included, and the next call that needs a token ends as `in_doubt`, so the person signs in again. It fails on the safe side, since no refresh token is sent twice unless `resendWithin` allows it, and there is no fallback for the old tags. The compiler refuses the pair, so only a cast or JavaScript gets there. `__test__/Session.copies.test.ts` pins that.
+**All installed copies of the package have to be of one version.** `Session` knows its client's errors by `_tag`, because a class of another copy is another class, and a copy of 0.3 has the tags `OAuthExpired` and `OAuthRequestFailed` where this one has `OAuthExpiredError` and `OAuthRequestFailedError`. Where the client is of one and the session of the other, no failure before the issuer's grant is recognized: such a refresh leaves `pending`, an offline one and an ended sign-in included, and the next call that needs a token ends as `in_doubt`, so the person signs in again. A failure after the grant, such as `validate`'s own, still clears the store. The client reports the grant through a `Context.Reference`, whose key 0.3.1 has as well, and `Session` looks at that before it looks at the error. That this holds across two copies was read from the source and not run. It fails on the safe side, since no refresh token is sent twice unless `resendWithin` allows it, and there is no fallback for the old tags. The compiler refuses the pair, so only a cast or JavaScript gets there. `__test__/Session.copies.test.ts` pins the failures before the grant.
 
-The type of a session holds what the client's `validate` fails with, and is the plain `Session.Session` over a client without one. `Session.Options` reads that type from `exchange` alone, since a wrapper or another copy brings a `refresh` with failures of its own, which a session never fails with.
+The type of a session holds what the client's `validate` fails with, and is the plain `Session.Session` over a client without one. `Session.Options` reads that type from `exchange` alone, since a wrapper or another copy brings a `refresh` with failures of its own, which the session's type leaves out. At run time such a failure is passed on.
 
 `accessToken` and `replaceToken` need nothing more, and only `signIn` needs `SecureRandom` and `Digest`, and `ChildProcessSpawner` where the caller opens nothing itself.
 
@@ -347,6 +351,7 @@ What it leaves out is listed in its TSDoc: registration, client secrets, `resour
 
 [^issue-1792]: <https://github.com/spencerbeggs/effected/issues/1792>
 [^owner]: conversation with the repository owner
+[^owner-with-lock]: conversation with the repository owner, 2027-01-02: an unstubbed `withLock` of `TokenStore.makeTest` runs its effect
 [^core-http-client]: `.repos/effect/packages/effect/src/http/HttpClient.ts` — `make`, `endSpanWithStatusError`, `withScope`
 [^http-tracing]: `packages/http/src/HttpTracing.ts` — `HttpTracing.withoutPropagation`
 [^rfc-6749]: <https://www.rfc-editor.org/rfc/rfc6749> — section 4.1.2

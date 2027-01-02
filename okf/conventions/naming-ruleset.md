@@ -65,10 +65,10 @@ sources:
     resource: ../../packages/git/src/GitCommand.ts
 generated:
   by: okfit/claude-code
-  at: 2027-01-02T19:40:05Z
+  at: 2027-01-02T19:52:28Z
 x-okfit-integrity:
   generated:
-    body: 563318d8b5ff8d5b
+    body: eed7ef5b71a9c314
   verified:
     by: human:spencer
     at: 2027-01-02T16:26:25Z
@@ -150,7 +150,7 @@ Paths in the Effect column are relative to `packages/effect/src` at Effect
 | Blocking function that returns a `Result` | It keeps the suffix `Sync` and takes no `Result` suffix: `Confine.realSync`, `DescendSync.descendSync`, `PrebuiltBinary.resolveSync`, `RunOnce.runSync`. Decided by the owner.[^owner-sync-ruling] A member with no `Sync` in its own name takes `Result` as any other does, even where its module's name ends in `Sync`: `ToolDiscoverySync`'s method is `resolveResult`. | 0, because nothing is renamed | None cited |
 | Function named like its module | It keeps the name when the module is that operation: `Descend.descend` in `walker`, and `StructWithAdditional.StructWithAdditional` in `schemastore`, which is a type too. When the module is better named for the thing the function works on, rename both, and the function is a bare verb: `annotateEncodedKey` became `EncodedKey.annotate`. Approved by the owner.[^owner-sync-ruling] | 1 | None cited |
 | Function whose module's name states its qualifier | It drops the qualifier: `confineByRegion` is `ConfineByRegion.confine`, and its blocking twin is `ConfineByRegion.confineSync`. Its span name and the prefix of its defect messages do not follow. Decided by the owner.[^owner-short-name-ruling] | 2 | None cited |
-| Class with a private constructor whose only static is `make` | It may become an exported interface of the same name, and `make` answers a plain object: `OAuthClient.OAuthClient` and `Session.Session` in `oauth`. The name is then a type and no key of its module. Use it where nothing tests `instanceof` and callers copy the value with a spread. `TestAuthServer` in the same package stays a class. Decided by the owner.[^owner-oauth-ruling] | 2 | None cited |
+| Class with a private constructor whose statics become module exports | It may become an exported interface of the same name, and `make` answers a plain object. The name is then a type and no key of its module. The owner decided this for two classes of `oauth`, `OAuthClient.OAuthClient` and `Session.Session`.[^owner-oauth-ruling] `TestAuthServer` in the same package stays a class. Propose another case to the owner, where nothing tests `instanceof` and callers copy the value with a spread. | 2 | None cited |
 | Service keys and data tags | The key string of a service, and the `_tag` of a value that is not an error, are frozen: they do not follow a renamed module or class. An error class's `_tag` still equals its class name and moves with it. Decided by the owner.[^owner-wave-ruling] | 0, because nothing is renamed | None cited |
 | Modules that collide with an Effect root name | See the next table. | 5 names, and 2 more module files | `index.ts` |
 
@@ -304,8 +304,9 @@ alternative.
   - Decided: `ConfineByRegion.confine`, because the module's name already says by
     region.
   - Rejected: `ConfineByRegion.confineByRegion`, because it says so twice.
-- **Class with a private constructor whose only static is `make`.** Decided by
-  the owner on 2027-01-02.[^owner-oauth-ruling]
+- **Class with a private constructor whose statics become module exports.**
+  Decided by the owner on 2027-01-02 for `OAuthClient` and `Session` of
+  `oauth`.[^owner-oauth-ruling] Another case is proposed to the owner.
   - Decided: an interface. A caller wraps the value as `{ ...client, refresh }`,
     which was never an instance of the class, and no constructor is published.
   - Rejected: a class with a public constructor marked "use `make`", because its
