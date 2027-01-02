@@ -251,9 +251,10 @@ export interface WorkflowDispatchShape {
 	 * when GitHub reports the run it created, exactly that run is polled, so
 	 * concurrent dispatches cannot be confused. When it does not (a 204 from an
 	 * older api-version), the run is found
-	 * instead by branch, creation time and workflow path — and on that fallback
-	 * alone, concurrent dispatches of the same workflow on the same ref can be
-	 * confused.
+	 * instead by branch, creation time and workflow: the run's `workflow_id`
+	 * when `workflow` is a numeric id, otherwise the whole file name in its
+	 * path. On that fallback alone, concurrent dispatches of the same workflow
+	 * on the same ref can be confused.
 	 */
 	readonly dispatchAndWait: (
 		workflow: string,
@@ -334,6 +335,23 @@ const statusOf = (raw: {
 		...(raw.run_attempt != null ? { runAttempt: raw.run_attempt } : {}),
 		...(raw.triggering_actor != null ? { triggeringActor: raw.triggering_actor.login } : {}),
 	});
+
+/** A run's `path` can name its ref after the file, as `.github/workflows/ci.yml@main`. */
+const PATH_REF = /(\.ya?ml)@.*$/;
+
+/**
+ * Is this a run of `workflow`, which GitHub takes as an id or a file name? A
+ * name matches whole path segments, so `ci.yml` is not `other-ci.yml`, and a
+ * run that reports no path is no workflow's.
+ */
+const isRunOf = (
+	workflow: string,
+	run: { readonly path?: string | null | undefined; readonly workflow_id?: number | bigint | undefined },
+): boolean => {
+	if (/^\d+$/.test(workflow)) return String(run.workflow_id) === workflow;
+	const path = run.path?.replace(PATH_REF, "$1");
+	return path === workflow || (path?.endsWith(`/${workflow}`) ?? false);
+};
 
 /** The statuses GitHub refuses a re-run with; a 403 among them only when it is not a rate limit. */
 const isRerunRefusal = (error: GitHubError): boolean =>
@@ -520,14 +538,14 @@ const make = (client: GitHubClient["Service"]): WorkflowDispatchShape => {
 					// same workflow on the same ref cannot be mistaken for it.
 					Effect.map(runStatus(dispatched.value.runId), Option.some)
 				: // No run details (an older GitHub Enterprise Server): find the run by
-					// creation time, branch and workflow path.
+					// creation time, branch and workflow.
 					Effect.gen(function* () {
 						const runs = yield* client.paginate(
 							"GET /repos/{owner}/{repo}/actions/runs",
 							{ owner, repo, created: `>=${dispatchedAt}`, branch: ref },
 							PageOptions.make({ perPage: 10, maxPages: 1 }),
 						);
-						const match = runs.find((run) => run.path?.endsWith(workflow) ?? true);
+						const match = runs.find((run) => isRunOf(workflow, run));
 						return match === undefined ? Option.none<WorkflowRunStatus>() : Option.some(statusOf(match));
 					});
 
