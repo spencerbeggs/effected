@@ -26,7 +26,7 @@ errors, masking and test doubles the kit ships.
 | test a program that checks out, without real git | `Checkout.recording(answer?)`, `Checkout.layerTest` | [actions runtime](runtime.md) |
 | write the job summary | `ActionOutputs.summary` | [action reporting](reporting.md) |
 | read a published package's contents before installing it | `PackageTarball.extract` (scoped) + `resolveEntryPoint` | [release and publish](release-and-publish.md) |
-| create a check run or annotate a PR | `CheckRun`, `CheckRun.withCheckRun` | [action reporting](reporting.md) |
+| create a check run or annotate a PR | `CheckRun`, and `withCheckRun` on `CheckRun.CheckRun` | [action reporting](reporting.md) |
 | post or update a sticky PR comment | `PullRequestComment.upsert` + `CommentMarker` | [action reporting](reporting.md) |
 | write GitHub-flavored markdown / a findings table | `GitHubMarkdown`, `GitHubMarkdown.tableFor` | [action reporting](reporting.md) |
 | maintain a sticky-comment or PR-description document | `ManagedDocument` (marker-delimited regions) | [action reporting](reporting.md) |
@@ -51,7 +51,7 @@ errors, masking and test doubles the kit ships.
 | ask whether a repository has **workflows** | `WorkflowDispatch.list` — repository *languages* come from linguist and can never report `actions`, which GitHub validates against workflow files | [GitHub API](github-api.md) |
 | **re-run** or cancel a workflow run | `WorkflowDispatch.rerun` (`"rerun"` or `"refused"`, with a lost reply settled by reading the run) and `WorkflowDispatch.cancelRun` | [GitHub API](github-api.md) |
 | render a DCO sign-off trailer on a bot commit | `BotIdentity.signoff` | [GitHub API](github-api.md) |
-| authenticate as a GitHub App | `GitHubApp`, `GitHubApp.clientLayer` | [GitHub App tokens](github-app-tokens.md) |
+| authenticate as a GitHub App | `GitHubApp`, `GitHubApp.layerClient` | [GitHub App tokens](github-app-tokens.md) |
 | mint a token in `pre` and revoke it in `post` | `GitHubToken` provision → read → dispose | [GitHub App tokens](github-app-tokens.md) |
 | cache a directory between runs | `ActionCache` | [action caches and artifacts](cache-and-artifacts.md) |
 | upload or download a workflow artifact | `Artifact` | [action caches and artifacts](cache-and-artifacts.md) |

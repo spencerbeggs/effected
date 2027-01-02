@@ -1,7 +1,7 @@
 # Check runs and PR comments (`@effected/github`)
 
-Both services follow the package's usual shape: a `Context.Service` with a
-`.layer` requiring `GitHubClient`, `Repo` resolved **per call** (not at layer
+Both services follow the package's usual shape: a module holding a `Context.Service` of the same name,
+with a `layer` requiring `GitHubClient.GitHubClient`, `Repo.Repo` resolved **per call** (not at layer
 construction, so `Repo.provide(other)` works for a multi-repository caller),
 and `makeTest`/`layerTest` doubles whose unstubbed members die when run,
 naming themselves: calling one only builds the effect, so the defect is in
@@ -10,7 +10,10 @@ the `Exit` (`Cause.hasDies`), never thrown at the call site.
 ## `CheckRun`
 
 ```ts
-import { CheckRun, CheckRunOutput } from "@effected/github";
+import { CheckRun } from "@effected/github";
+
+// the service: yield* CheckRun.CheckRun
+// its rendered body: CheckRun.Output
 ```
 
 ### The bracket: `withCheckRun`
@@ -19,8 +22,8 @@ import { CheckRun, CheckRunOutput } from "@effected/github";
 readonly withCheckRun: <A, E, R>(
   name: string,
   headSha: string,
-  use: (id: number, conclude: ConcludeCheckRun) => Effect.Effect<A, E, R>,
-) => Effect.Effect<A, E | GitHubError, R | Repo>;
+  use: (id: number, conclude: Conclude) => Effect.Effect<A, E, R>,
+) => Effect.Effect<A, E | GitHubError.GitHubError, R | Repo.Repo>;
 ```
 
 `use` keeps its own `R` **and** its own `A` — the callback is never forced
@@ -73,10 +76,11 @@ the *check* go", which is a different question and the only one `use` can
 answer:
 
 ```ts
-type ConcludeCheckRun = (
-  conclusion: (typeof CheckConclusion.literals)[number],
-  output?: CheckRunOutput,
-  options?: CompleteCheckRunOptions, // { detailsUrl?, actions? }
+// CheckRun.Conclude
+type Conclude = (
+  conclusion: (typeof Conclusion.literals)[number],
+  output?: Output,
+  options?: CompleteOptions, // { detailsUrl?, actions? }
 ) => Effect.Effect<void>;
 ```
 
@@ -126,26 +130,28 @@ the bracket's scope, or when the run outlives the effect that created it.
 
 | Member | Signature | Note |
 | --- | --- | --- |
-| `create(name, headSha, options?)` | `Effect<CheckRunRef, GitHubError, Repo>` | Starts `in_progress`; `options` can queue it and set `externalId` / `detailsUrl` |
-| `get(id)` | `Effect<CheckRunRef, GitHubError, Repo>` | |
-| `update(id, output?, options?)` | `Effect<void, GitHubError, Repo>` | Output truncated on the way out; omit it (`undefined`) to send no `output` key and change only `status` / `detailsUrl` |
-| `complete(id, conclusion, output?, options?)` | `Effect<void, GitHubError, Repo>` | `output` optional, truncated when present; `options.detailsUrl` links the finished run |
+| `create(name, headSha, options?)` | `Effect<CheckRunRef, GitHubError.GitHubError, Repo.Repo>` | Starts `in_progress`; `options` can queue it and set `externalId` / `detailsUrl` |
+| `get(id)` | `Effect<CheckRunRef, GitHubError.GitHubError, Repo.Repo>` | |
+| `update(id, output?, options?)` | `Effect<CheckRunRef, GitHubError.GitHubError, Repo.Repo>` | Output truncated on the way out; omit it (`undefined`) to send no `output` key and change only `status` / `detailsUrl` |
+| `complete(id, conclusion, output?, options?)` | `Effect<CheckRunRef, GitHubError.GitHubError, Repo.Repo>` | `output` optional, truncated when present; `options.detailsUrl` links the finished run |
 
-`CheckRunRef` is `{ id, name, url, status }`; `url` falls back to `""` when
+`CheckRun.CheckRunRef` carries `id`, `name`, `url` and `status` among its fields; `url` falls back to `""` when
 GitHub's `html_url` is absent.
 
-### `CheckRunOutput`: automatic truncation, not a caller's job
+### `CheckRun.Output`: automatic truncation, not a caller's job
 
 ```ts
-class CheckRunOutput extends Schema.Class<CheckRunOutput>("CheckRunOutput")({
+// in the CheckRun module
+const LIMIT_BYTES = 65_535;
+const MAX_ANNOTATIONS = 50;
+
+class Output extends Schema.Class<Output>("CheckRunOutput")({
   title: Schema.String,
   summary: Schema.String,
   text: Schema.optionalKey(Schema.String),
   annotations: Schema.optionalKey(Schema.Array(Annotation)),
 }) {
-  static readonly LIMIT_BYTES = 65_535;
-  static readonly MAX_ANNOTATIONS = 50;
-  truncated(): CheckRunOutput { … }
+  truncated(): Output { … }
 }
 ```
 
@@ -164,9 +170,9 @@ it directly only when you need the cut value before sending it — logging
 what will actually reach GitHub, for instance.
 
 ```ts
-import { CheckRunOutput } from "@effected/github";
+import { CheckRun } from "@effected/github";
 
-const output = CheckRunOutput.make({
+const output = CheckRun.Output.make({
   title: "lint",
   summary: "3 findings.",
   // text and annotations are optionalKey — omit the key entirely to leave
@@ -177,33 +183,33 @@ const output = CheckRunOutput.make({
 **Two ways to get burned here.**
 
 **Trap (a) — the bare object literal, and a compile error that lies to
-you.** Passing a plain `{ title, summary }` literal where a `CheckRunOutput`
+you.** Passing a plain `{ title, summary }` literal where a `CheckRun.Output`
 is expected (e.g. straight into `conclude(...)`) fails at compile time
 naming `truncated` as missing. The compiler is demanding the instance
 *method* — a class instance is not a plain object — but its error text
 names `truncated` as if it were a data field, which is exactly how a reader
 ends up hunting for a field that doesn't exist. There is no `truncated`
-field on the schema; construct through `CheckRunOutput.make({...})` and the
+field on the schema; construct through `CheckRun.Output.make({...})` and the
 literal becomes a real instance, method included.
 
 **Trap (b) — explicit `undefined` on an `optionalKey`, a runtime throw.**
 This is the package's general v4 constructor rule, not something special
 to check runs: `text` and `annotations` being `optionalKey` means the
 **key** may be omitted, not that the value may be `undefined` —
-`CheckRunOutput.make({ title, summary, text: maybeUndefinedString })`
+`CheckRun.Output.make({ title, summary, text: maybeUndefinedString })`
 throws at construction the moment `maybeUndefinedString` actually is
 `undefined`, and the thrown error names a schema issue, not "you passed
 `text: undefined`." Build the object with a conditional spread instead:
 
 ```ts
-CheckRunOutput.make({
+CheckRun.Output.make({
   title,
   summary,
   ...(renderedText === undefined ? {} : { text: renderedText }),
 });
 ```
 
-This is the same conditional-spread discipline `CheckRunOutput.truncated()`
+This is the same conditional-spread discipline `truncated()`
 follows internally, and that [idioms](../../../effect/references/idioms.md) states generally — check
 runs are simply where a caller is most likely to have an optional
 `text`/`annotations` value already in hand.
@@ -229,10 +235,10 @@ annotations, kept consistent across both packages.
 ## `PullRequestComment`
 
 ```ts
-import { CommentMarker, PullRequestComment } from "@effected/github";
+import { PullRequestComment } from "@effected/github";
 ```
 
-### `CommentMarker`: the hidden marker that makes a comment findable again
+### `PullRequestComment.CommentMarker`: the hidden marker that makes a comment findable again
 
 ```ts
 class CommentMarker extends Schema.Class<CommentMarker>("CommentMarker")({
@@ -251,10 +257,10 @@ general-purpose package has no opinion about whose comments these are.
 
 | Member | Signature | Note |
 | --- | --- | --- |
-| `create(issueNumber, body)` | `Effect<CommentRecord, GitHubError, Repo>` | |
-| `find(issueNumber, marker, options?)` | `Effect<Option.Option<CommentRecord>, GitHubError, Repo>` | **Paginates** — see below |
-| `upsert(issueNumber, marker, body)` | `Effect<CommentRecord, GitHubError, Repo>` | Appends the marker, `find`s, then creates or updates |
-| `delete(commentId)` | `Effect<void, GitHubError, Repo>` | |
+| `create(issueNumber, body)` | `Effect<CommentRecord, GitHubError.GitHubError, Repo.Repo>` | |
+| `find(issueNumber, marker, options?)` | `Effect<Option.Option<CommentRecord>, GitHubError.GitHubError, Repo.Repo>` | **Paginates** — see below |
+| `upsert(issueNumber, marker, body)` | `Effect<CommentRecord, GitHubError.GitHubError, Repo.Repo>` | Appends the marker, `find`s, then creates or updates |
+| `delete(commentId)` | `Effect<void, GitHubError.GitHubError, Repo.Repo>` | |
 
 `CommentRecord` is `{ id, body, url }`, with `body` defaulting to `""` when
 GitHub's payload omits it.
@@ -265,7 +271,7 @@ single-page lookup that stops at the first hundred comments would let a
 marker silently vanish on a busy pull request, and every `upsert` after
 that would post a duplicate instead of updating the existing comment. There
 is no size limit to reason about here beyond what pagination already
-handles — unlike `CheckRunOutput`, comment bodies carry no enforced
+handles — unlike `CheckRun.Output`, comment bodies carry no enforced
 truncation in this package.
 
 ### `upsert`'s exact flow
@@ -293,13 +299,13 @@ marker is always appended fresh so a comment `upsert` writes is always
 findable by the same marker on the next call.
 
 ```ts
-import { CommentMarker, PullRequestComment } from "@effected/github";
+import { PullRequestComment } from "@effected/github";
 import { Effect } from "effect";
 
-const marker = CommentMarker.make({ namespace: "release-action", key: "release-summary" });
+const marker = PullRequestComment.CommentMarker.make({ namespace: "release-action", key: "release-summary" });
 
 const program = Effect.gen(function* () {
-  const comments = yield* PullRequestComment;
+  const comments = yield* PullRequestComment.PullRequestComment;
   yield* comments.upsert(issueNumber, marker, "## Release summary\n\n…");
 });
 ```

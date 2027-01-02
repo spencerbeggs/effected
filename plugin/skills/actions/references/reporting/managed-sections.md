@@ -61,7 +61,7 @@ sentinel-less text are all a legal fresh document. Apply with
 (`unterminatedRegion`, `orphanedEnd`, `overlappingRegions`,
 `duplicateRegion`) and two declaration refusals (`markerInContent`,
 `duplicateDeclaration`) — each a case where a silent choice would corrupt
-content a human wrote. `PullRequestComment`'s `CommentMarker` renders the
+content a human wrote. `PullRequestComment.CommentMarker` renders the
 **same** sentinel for the same namespace and key, which is what stitches
 `ManagedDocument` and `PullRequestComment` together.
 
@@ -87,7 +87,7 @@ across multiple runs:
 
 ### Payload budgets are a design step, not a runtime discovery
 
-`CheckRunOutput`'s 65535-byte cap is enforced automatically by the API
+`CheckRun.Output`'s 65535-byte cap is enforced automatically by the API
 client on every `update`/`complete` call — but a program that assembles a
 large findings table should design its own truncation policy (what to cut,
 in what order, with what notice) rather than discover the cap by watching

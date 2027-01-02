@@ -1,20 +1,20 @@
 # Pagination, retry and the error taxonomy
 
 Load when: tuning a paginating call's request budget, debugging a retry
-sequence, or classifying/catching a `GitHubError` or `GitHubGraphQLError`.
+sequence, or classifying/catching a `GitHubError.GitHubError` or `GraphQL.GitHubGraphQLError`.
 `SKILL.md` states the standards this reference explains the mechanism for.
 
 ## Route typing: the type-level surface behind `client.request`
 
-`RestRoute` is every REST route GitHub documents, as a `"<METHOD> <path>"`
-literal — the key the whole typed surface turns on. `RestParams<R>` and
-`RestData<R>`, both generic over `R extends RestRoute`, resolve a route
+`Rest.Route` is every REST route GitHub documents, as a `"<METHOD> <path>"`
+literal — the key the whole typed surface turns on. `Rest.Params<R>` and
+`Rest.Data<R>`, both generic over `R extends Rest.Route`, resolve a route
 literal's parameter shape and response shape straight out of the generated
 endpoint map GitHub's own OpenAPI description produces — a caller never names
 a payload type by hand, and the map costs zero runtime bytes since it ships
 as types only.
 
-`RestParams<R>` intersects a **two-field** `RestExtras` (`headers`,
+`Rest.Params<R>` intersects a **two-field** `Rest.RequestExtras` (`headers`,
 `mediaType`) — never octokit's own, more permissive parameters type, whose
 open index signature would silently accept a misspelled parameter as if it
 were real. These two survive because real call sites need exactly them:
@@ -24,7 +24,7 @@ were real. These two survive because real call sites need exactly them:
 **A client's token only ever goes to the host it was configured with.**
 There is no `baseUrl` extra: passing one is a compile error. The raw members
 (`request`, `requestDecoded`, `paginate`, `paginateStream`) refuse, with a
-`GitHubError` of `kind: "refused"`, no status and nothing sent:
+`GitHubError.GitHubError` of `kind: "refused"`, no status and nothing sent:
 
 - a `baseUrl`, `url`, `request` or `method` parameter that arrives through a
   cast;
@@ -41,7 +41,7 @@ inside `data`, which is never read as an option.
 channel the built client carries, derived from the configured base.
 
 **The test doubles refuse the same calls.** `GitHubClient.makeTest`,
-`layerTest` and `layerFixture` apply the live client's checks before an
+`GitHubClient.layerTest` and `GitHubFixtures.layer` (from `@effected/github/testing`) apply the live client's checks before an
 override or a fixture answers, and fail with the same `kind: "refused"`
 error. A double has no configured base, so it is held to github.com: an
 absolute-URL route on a double must name `api.github.com`. A body or GraphQL
@@ -65,9 +65,9 @@ synthetic stream), not real undici sockets, and a transport that ignores its
 abort signal leaves the request running on the wire. There is no `timeout` option on the client; bound a
 call with `Effect.timeout`.
 
-`RestPaginatingRoute` is narrower than `RestRoute` — only the routes octokit's
+`Rest.PaginatingRoute` is narrower than `Rest.Route` — only the routes octokit's
 pagination plugin knows how to walk, generated from its map into
-`RestPaginatingRouteNamespaces` (route to the envelope key its items sit
+`Rest.PaginatingRouteNamespaces` (route to the envelope key its items sit
 under, or `null` for a bare array). Handing a non-paginating route
 to `client.paginate` is therefore a **compile** error, not a runtime
 surprise: the type system rejects it before the request is ever built.
@@ -81,7 +81,7 @@ generated paginating-route map at all) all build a page source and hand it
 to the same walk. `maxPages` bounds **requests issued**, not items
 collected — the walk stops rather than fetching everything and slicing.
 
-`PageOptions` has `perPage` (validated between 1 and 100) and `maxPages`
+`PageOptions.PageOptions` has `perPage` (validated between 1 and 100) and `maxPages`
 (validated greater than 0). `perPage` is **validated, not clamped**: GitHub
 silently caps a page at 100, so a caller asking for 250 has a bug whose
 arithmetic is already wrong — failing typed at the boundary beats
@@ -93,8 +93,8 @@ answers a commit listing on an empty repository. The rule holds on every route.
 Pass `firstPageConflict: "fail"` in `PageOptions` when "I do not know" must not
 read as "there are none": a raw `client.paginate` of an attestation route needs
 it, and `Attestation.listForSubject` passes it for you. A 409 on a later page
-always fails the walk. `GitHubClient.layerFixture` follows the same rule for a
-`GitHubFixtures.failure({ status: 409 })` under `paginate`.
+always fails the walk. `GitHubFixtures.layer` follows the same rule for a
+`GitHubFixtures.makeRawFailure({ status: 409 })` under `paginate`.
 
 `client.paginate` collects everything (`Stream.runCollect` over the same
 walk `client.paginateStream` exposes); `client.paginateStream` is lazy in
@@ -108,7 +108,7 @@ themselves.
 
 ## Resilience: one policy, in the client; resources never retry
 
-`RetryPolicy` is wired once, in the client layer's `{ retry?: RetryPolicy }`
+`RetryPolicy.RetryPolicy` is wired once, in the client layer's `{ retry?: RetryPolicy.RetryPolicy }`
 option — every resource inherits it and none carries its own. Pass
 `RetryPolicy.none` to turn retrying off.
 Fields: `maxRetries` (0–10, default 4), `baseDelay` (default 1s), `maxDelay`
@@ -116,8 +116,8 @@ Fields: `maxRetries` (0–10, default 4), `baseDelay` (default 1s), `maxDelay`
 (default 60s).
 
 Only `kind ∈ {"transport", "rateLimited"}` retries; everything else fails on
-the first attempt. Both `GitHubError` and `GitHubGraphQLError` satisfy a
-small two-field `RetryableFailure` interface (`retryable`,
+the first attempt. Both `GitHubError.GitHubError` and `GraphQL.GitHubGraphQLError` satisfy a
+small two-field `RetryPolicy.RetryableFailure` interface (`retryable`,
 `retryAfterMillis?`) rather than `RetryPolicy` importing either error class
 directly — that seam is what makes every retry decision testable against a
 plain two-field literal instead of a constructed error, and what lets the
@@ -132,7 +132,7 @@ failure, not a hang. Otherwise delay is full jitter in
 `[0, min(baseDelay·2^attempt, maxDelay)]`.
 
 `client.rateLimit` is an **effect-valued property**
-(`Effect<Option<RateLimitSnapshot>>`), not a getter — that is what keeps
+(`Effect<Option<GitHubClient.RateLimitSnapshot>>`), not a getter — that is what keeps
 `Layer.mock`/`Partial<Shape>` stubbing meaningful for it like every other
 member. There is no `RateLimiter` service and no proactive throttling, and
 none should be added — a writer/reader pair coupled through an optional
@@ -144,32 +144,32 @@ exhausted-budget case correctly.
 
 ## Errors: one `GitHubError`, classified once
 
-`GitHubErrorKind` is a closed literal union: `notFound`, `alreadyExists`,
+`GitHubError.Kind` is a closed literal union: `notFound`, `alreadyExists`,
 `rejected`, `refused`, `unauthorized`, `rateLimited`, `transport`, `decode`.
 `refused` is a check in the package saying no, not GitHub (a request to another
 host, an empty branch or tag name, a directory read as a file, a role name the
 organization does not have), and it never carries a `status`. `rejected` is
 always GitHub's own answer.
-Classification happens once, in `GitHubError`'s shared classifier, reached
+Classification happens once, in the `GitHubError` module's shared classifier, reached
 through `GitHubError.fromResponse(operation, { status, headers?, body? },
 nowMillis)` for a raw response (the client's own transport calls it for every
 failed REST answer) — nothing else in the package inspects a status
-code. In a test, record a raw response with `GitHubFixtures.failure({ status,
-headers?, body? })` on `GitHubClient.layerFixture` and it is classified the same
+code. In a test, record a raw response with `GitHubFixtures.makeRawFailure({ status,
+headers?, body? })` on `GitHubFixtures.layer` and it is classified the same
 way at call time.
 `retryable` is a derived getter over `kind`, not a stored field.
 
-Ergonomic statics cover every hand-construction site: `GitHubError.notFound(operation,
+Functions of the module cover every hand-construction site: `GitHubError.notFound(operation,
 subject)` (status 404), `.alreadyExists(operation, subject)` (status 422),
 `.rejected(operation, status, reason)`, `.refused(operation, reason)` (no status),
-`.decode(operation, reason, cause?)`.
+`.decodeFailed(operation, reason, cause?)`.
 Two predicate builders serve `Effect.catchIf` guards: `.hasKind(...kinds)`
 routes on `kind`, and `.hasValidationCode(...codes)` routes on a 422's
 validation entries.
 
 A 422 carries GitHub's `data.errors[]` as `validation:
-ReadonlyArray<GitHubValidationEntry>` (`resource`, `field`, `code`,
-`message`, all optional), absent when GitHub sent none. `GitHubValidationCode`
+ReadonlyArray<GitHubError.ValidationEntry>` (`resource`, `field`, `code`,
+`message`, all optional), absent when GitHub sent none. `GitHubError.ValidationCode`
 names the six documented codes — `missing`, `missing_field`, `invalid`,
 `already_exists`, `unprocessable`, `custom`. Only `already_exists` has a
 `kind` of its own (`alreadyExists`); the other five classify as `rejected`,
@@ -178,16 +178,16 @@ so branch on `hasValidationCode` when the distinction matters, never on
 referred to (a commit sha, an assignee), not the one it acted on. Some 422s
 ("Update is not a fast forward") are prose only and carry no `validation`.
 
-`GitHubGraphQLError` has the same `kind` vocabulary and keeps
+`GraphQL.GitHubGraphQLError` has the same `kind` vocabulary and keeps
 `errors: ReadonlyArray<{message, type?, path?}>`. Its `refused` is a variable
 the document's `variables` schema refuses, or one JSON cannot hold, such as a
-`bigint` or a cycle: nothing is sent and nothing is retried. Build one with `GitHubGraphQLError.refused(operation, reason)`. `GitHubAppError` (auth) and
-`TokenPermissionError` (the pure comparator) are separate classes — see
-[GitHub App tokens](../github-app-tokens.md) for `GitHubAppError` and `resources.md` for
+`bigint` or a cycle: nothing is sent and nothing is retried. Build one with `GraphQL.refused(operation, reason)`. `GitHubApp.GitHubAppError` (auth) and
+`TokenPermissions.TokenPermissionError` (the pure comparator) are separate classes — see
+[GitHub App tokens](../github-app-tokens.md) for `GitHubApp.GitHubAppError` and `resources.md` for
 `TokenPermissions`.
 
 **Migration caveat**: a consumer that today catches a resource-specific
-error tag will catch `GitHubError` after porting — across a real survey of
+error tag will catch `GitHubError.GitHubError` after porting — across a real survey of
 consumer repos, a resource-specific tag was matched exactly once, and that
 call site disappears entirely once it moves onto `GitBranch.upsert`.
 
@@ -196,14 +196,14 @@ call site disappears entirely once it moves onto `GitBranch.upsert`.
 `client.graphql(document, variables)` encodes the variables, posts the
 document, and decodes the response, each through a schema of the document —
 there is no separate GraphQL layer to wire. One call builds a
-`GraphQLDocument<A, V>` and infers both types, `V` from `variables` and `A`
+`GraphQL.Document<A, V>` and infers both types, `V` from `variables` and `A`
 from `response`:
 
 ```ts
-import { GraphQLDocument } from "@effected/github";
+import { GraphQL } from "@effected/github";
 import { Schema } from "effect";
 
-const OwnerLogin = GraphQLDocument.make({
+const OwnerLogin = GraphQL.makeDocument({
   name: "ownerLogin",
   document: `query ($owner: String!) { repositoryOwner(login: $owner) { login } }`,
   variables: Schema.Struct({ owner: Schema.String }),
@@ -221,18 +221,18 @@ const OwnerLogin = GraphQLDocument.make({
   `Date` and sends its string.
 
 A decode failure never escapes as a raw schema error — it is normalized to
-`GitHubGraphQLError { kind: "decode" }` with the schema error on `cause`.
+`GraphQL.GitHubGraphQLError { kind: "decode" }` with the schema error on `cause`.
 The kit owns the documents its own resources need (`GitBranch.createLinked`,
 `GitHubIssue.linkedIssues`, `PullRequest.setAutoMerge`); a consumer with its
-own GraphQL domain builds its own `GraphQLDocument` and gets the same typing
+own GraphQL domain builds its own `GraphQL.Document` and gets the same typing
 and error taxonomy without this package knowing about its schema.
 
-## Layer statics wrap the factory in an arrow
+## Layers wrap the factory in an arrow
 
-Every resource's `layer` static is `Layer.effect(this, Effect.map(GitHubClient,
+Every resource module's `layer` is `Layer.effect(<Name>, Effect.map(GitHubClient,
 (client) => make(client)))` — never `Effect.map(GitHubClient, make)` passed
 directly. Passing the factory directly throws "Cannot access 'make' before
-initialization" **at import time**, with a clean typecheck: the static
+initialization" **at import time**, with a clean typecheck: the layer's
 initializer runs while the module body is still evaluating, and `make` is
 declared further down the file. Wrapping it in an arrow defers the read to
 when the layer is *built*. Every resource module in the package follows this

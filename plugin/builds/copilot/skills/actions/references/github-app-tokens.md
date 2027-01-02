@@ -4,7 +4,7 @@ Two packages, one lifecycle: how a GitHub credential comes into existence,
 where it lives, and when it dies. `@effected/github` mints and revokes;
 `@effected/github-actions` persists a mint across a process boundary and
 guarantees it dies exactly once. Load [GitHub API](github-api.md) before you make
-requests with the token (`client.request`, `GitHubError`, pagination),
+requests with the token (`client.request`, `GitHubError.GitHubError`, pagination),
 [actions runtime](runtime.md) before you wire `Action.run` and `ActionRunOptions.layer`,
 and [action state and secrets](state-and-secrets.md) before you touch the `Secret` seam or
 `ActionState`.
@@ -15,7 +15,7 @@ and [action state and secrets](state-and-secrets.md) before you touch the `Secre
 | --- | --- | --- |
 | `GitHubClient.layerFromToken` | `import { GitHubClient } from "@effected/github"` | You already hold a `Redacted<string>` token |
 | `GitHubClient.layerFromConfig` | `@effected/github` | The workflow's own runner-issued token is enough |
-| `GitHubApp` (`.token`, `.scopedToken`, `.revoke`, `.identity`, `.botUser`, `.installations`, `.clientLayer`, `.appClientLayer`, `.cachedToken`, `.cachedClientLayer`) | `@effected/github` | Minting/revoking an installation token directly, outside an Action's process boundary; speaking as the app itself; reusing a token across request scopes through an `InstallationTokenStore` |
+| `GitHubApp` (`.token`, `.scopedToken`, `.revoke`, `.identity`, `.botUser`, `.installations`, `.layerClient`, `.layerAppClient`, `.cachedToken`, `.layerCachedClient`) | `@effected/github` | Minting/revoking an installation token directly, outside an Action's process boundary; speaking as the app itself; reusing a token across request scopes through an `InstallationTokenStore` |
 | `TokenPermissions` | `@effected/github` | Comparing a token's granted scopes against what a program requires |
 | `BotIdentity` | `@effected/github` | Rendering a DCO trailer, or naming the bot identity behind a token |
 | `GitHubToken` (`.provision`, `.read`, `.botIdentity`, `.clientLayer`, `.dispose`) | `import { GitHubToken } from "@effected/github-actions"` | Bridging an App-minted token across an Action's `pre`/`main`/`post` process boundary |
@@ -27,15 +27,15 @@ and [action state and secrets](state-and-secrets.md) before you touch the `Secre
   App auth only when the runner's own token can't provide a permission or a
   distinct bot identity your program needs.
 - **Ask for the narrowest token that does the work.** `token`, `scopedToken`,
-  `cachedToken`, `clientLayer` and `cachedClientLayer` take `permissions`,
+  `cachedToken`, `layerClient` and `layerCachedClient` take `permissions`,
   and `repositories` or `repositoryIds`. See
   [`references/client-construction.md`](github-app-tokens/client-construction.md).
-- **`GitHubApp.clientLayer` lives on `GitHubApp`, not `GitHubClient`.** A
+- **`GitHubApp.layerClient` lives in `GitHubApp`, not `GitHubClient`.** A
   layer variant belongs to the module that owns the dependency it
   needs; putting it on `GitHubClient` would drag the JWT signer into every
   token-only consumer's bundle. See
   [`references/client-construction.md`](github-app-tokens/client-construction.md).
-- **Use `GitHubToken`, never `GitHubApp.scopedToken`/`.clientLayer`, inside
+- **Use `GitHubToken`, never `GitHubApp`'s `scopedToken` or `layerClient`, inside
   an Action.** Both revoke on their `Scope`'s close, and in an Action the
   scope closes at the end of `pre` — before `main` runs a single request.
   `GitHubToken` persists the mint through `GITHUB_STATE` instead.
@@ -69,7 +69,7 @@ and [action state and secrets](state-and-secrets.md) before you touch the `Secre
   expecting to outlive the hour calls `provision` itself.
 - The scope-verification field is named `required`, **not** `permissions` —
   `permissions` is the field on the *minted* token, and on
-  `@effected/github`'s `TokenRequest`, where it narrows the token.
+  `@effected/github`'s `GitHubApp.TokenRequest`, where it narrows the token.
   `GitHubToken.provision` does not narrow. A double or migration
   script that writes `permissions` on `ProvisionOptions` compiles clean and
   silently skips verification. See
@@ -100,7 +100,7 @@ and [action state and secrets](state-and-secrets.md) before you touch the `Secre
 
 ## Pointers
 
-- The request surface (`client.request`, `GitHubError`'s `kind` taxonomy,
+- The request surface (`client.request`, `GitHubError.GitHubError`'s `kind` taxonomy,
   pagination, GraphQL) — [GitHub API](github-api.md).
 - Wiring `Action.run`, `ActionRuntime.layer`, and the `ActionRunOptions.layer`
   type-level constraint `clientLayer()`'s fallible construction runs into —

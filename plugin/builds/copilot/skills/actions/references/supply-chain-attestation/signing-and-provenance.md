@@ -182,7 +182,9 @@ time has the kind of the step it was in and core's `TimeoutError` as `cause`.
 import { Attestation, Repo } from "@effected/github";
 import { Effect } from "effect";
 
-const record = yield* Attestation.upload(bundle).pipe(Effect.provide(Repo.layer({ owner, repo })));
+const record = yield* (yield* Attestation.Attestation).upload(bundle).pipe(
+  Effect.provide(Repo.layer(Repo.RepoRef.make({ owner, repo }))),
+);
 ```
 
 `upload` types `bundle` as `unknown` — the Sigstore bundle crosses this
