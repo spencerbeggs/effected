@@ -66,10 +66,10 @@ sources:
     title: "OAuth 2.0 Token Revocation"
 generated:
   by: "okfit/claude-code"
-  at: 2027-01-02T19:40:05Z
+  at: 2027-01-02T19:42:34Z
 x-okfit-integrity:
   generated:
-    body: d1dcbd65110238e9
+    body: a3c9b315cf87ca55
 ---
 
 # `@effected/oauth`
@@ -115,7 +115,7 @@ Each entry lists namespaces and nothing else, by [the module shape](../conventio
 | `src/internal/discovery.ts` | an issuer's endpoints from its published metadata |
 | `src/internal/neverSent.ts` | whether a transport's error proves that nothing was sent |
 | `src/internal/answer.ts` | reading a grant or a refusal out of an answer's text |
-| `src/internal/endpoints.ts` | which issuer and endpoint addresses are accepted, where an issuer's metadata is, and the `OAuthMetadataError` of an insecure one |
+| `src/internal/endpoints.ts` | which issuer and endpoint addresses are accepted, where an issuer's metadata is, and the function that builds an `OAuthMetadataError` |
 
 ## The rules a request follows
 
