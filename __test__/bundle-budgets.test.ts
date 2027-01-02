@@ -76,7 +76,7 @@ const absentNowhere = async (budget: Budget): Promise<ReadonlyArray<string>> => 
 const semver = budgets.find((budget) => budget.package === "@effected/semver") as Budget;
 
 describe("the budgets", () => {
-	it("cover the seventy-seven one-member consumers, each with a number per bundler", () => {
+	it("cover the seventy-nine one-member consumers, each with a number per bundler", () => {
 		assert.deepStrictEqual(
 			budgets.map((budget) => `${budget.package}${budget.entry.slice(1)} ${budget.member}`),
 			[
@@ -157,6 +157,8 @@ describe("the budgets", () => {
 				"@effected/github GitHubClient.layerFromToken",
 				"@effected/github/GitHubClient layerFromToken",
 				"@effected/github/RetryPolicy none",
+				"@effected/oauth OAuthMetadata.discover",
+				"@effected/oauth/OAuthMetadata discover",
 			],
 		);
 		for (const budget of budgets) {
@@ -351,6 +353,8 @@ describe("a budget the gate must judge", () => {
 			"@effected/github": "GitHubError",
 			"@effected/github/GitHubClient": "RateLimitSnapshot",
 			"@effected/github/RetryPolicy": "standard",
+			"@effected/oauth": "TokenSet.isExpired",
+			"@effected/oauth/OAuthMetadata": "OAuthMetadataError",
 		};
 		// esbuild keeps every member of a namespace reached through the root index, and none of these packages has a
 		// namespace that does not hold the marker's code, so only rolldown can tell its root members apart.

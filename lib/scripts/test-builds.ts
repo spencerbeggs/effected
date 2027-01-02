@@ -85,6 +85,8 @@ export const READS_OWN_BUILD = [
 	// Its built-package test reads the built exports, entries and declarations.
 	"@effected/memfs",
 	"@effected/npm",
+	// Its built-package test reads the built exports, entries and declarations.
+	"@effected/oauth",
 	"@effected/plugin",
 	"@effected/pnpm",
 	"@effected/pnpm-plugin-effected",
@@ -162,6 +164,15 @@ export const READS_OTHER_BUILDS: Readonly<Record<string, ReadonlyArray<string>>>
 		"@effected/telemetry",
 		"@effected/toml",
 		"@effected/yaml",
+	],
+	// The built-package test's consumer installs the builds of oauth's five kit dependencies, and of source for commands and files.
+	"@effected/oauth": [
+		"@effected/commands",
+		"@effected/crypto",
+		"@effected/files",
+		"@effected/http",
+		"@effected/source",
+		"@effected/telemetry",
 	],
 	// The plugin's entry test loads the engine's built build entry; the engine's own tests read no build.
 	"@effected/plugin": ["@effected/engine"],
